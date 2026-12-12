@@ -1,7 +1,7 @@
 ---
-name: V4 工程任务
+name: Libravion 工程任务
 about: 记录任务范围、授权、验收和执行证据
-title: "[V4] "
+title: "[Libravion] "
 ---
 
 ## 目标与输入
