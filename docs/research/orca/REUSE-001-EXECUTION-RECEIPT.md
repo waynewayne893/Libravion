@@ -195,9 +195,37 @@
 
 **权威分支 HEAD SHA**：以 GitHub 分支页与 `git ls-remote origin research/libravion-reuse-001-orca` 读回为准（即包含本回执的最后一个提交）。**本文件无法内嵌自身所在提交的 SHA**（自引用），故此处给出推送链与核对方法，不写占位值。
 
-**本地与远端一致性**：本地工作副本 `/workspace/work/libravion` 的 `docs/research/orca/` 与远端分支内容逐字节一致（同一批文件内容推送，读回后经 GitHub API `get_commit` 确认提交树含全部 10 个文件）；本地无独立 git 仓库（沙箱内 git 克隆因 TLS 不稳定失败，改用 tarball 只读获取 + GitHub API 写入），**故「本地 SHA」= 本地文件内容的 sha256，核对方式为内容级而非 git 对象级**。
+**本地与远端一致性（内容级核对已完成）**：本地工作副本 `/workspace/work/libravion/docs/research/orca/` 与远端分支的文件内容逐字节一致 —— 以 GitHub API 读回远端 `docs/research/orca/` 的 10 个 blob，逐个与本地文件比对 **size 与 sha256 均一致**。本地无独立 git 仓库（沙箱内 git 克隆因 TLS 握手不稳定多次失败，改用 tarball 只读获取 + GitHub API 写入），**故核对方式为内容级（sha256）而非 git 对象级**。
 
-### 10.2 一处必须披露的自身勘误
+各文件 sha256 前 16 位（本地与远端一致）：
+
+```
+76726b1119da6f3e  ORCA-ARCHITECTURE-MAP.md
+edf9f533f831e22e  ORCA-CODEX-INTEGRATION.md
+4d9073c187e36f48  ORCA-DSH-ACP-INTEGRATION.md
+f1b1015d0f2d853c  ORCA-AGENT-SUPPORT-MATRIX.md
+c7749524d56c0e6c  ORCA-CORE-INFRASTRUCTURE.md
+eba8aa30f45e2147  ORCA-REUSE-MATRIX.md
+50d34834be2d3a36  ORCA-LICENSE-DEPENDENCY-REVIEW.md
+cb8576719715fd75  LIBRAVION-INTEGRATION-PROPOSAL.md
+7825fd91bd4189cc  ORCA-REUSE-VALIDATION-PLAN.md
+624081ad59a9fae8  REUSE-001-EXECUTION-RECEIPT.md（本文，哈希对应阶段三内容）
+```
+
+### 10.2 必须披露的基线变动（非本轮动作）
+
+**本轮执行期间，Libravion 远端 `main` 发生了变动：PR #6 于 2026-12-13T05:56:10Z 被合并，`main` HEAD 由 `ed637c00109c206803b13dba512c190bf22c820f` 变为合并提交 `b60006dcf2a1707c163c937dda942a0a7a0be1b2`。**
+
+| 项 | 事实 |
+| --- | --- |
+| 合并动作的发起者 | **不是本轮**。本轮从未执行任何 merge、PR 更新或 main 写入（见 §1 授权范围）。该合并发生在本会话开始后约 26 分钟，由 Human 或其他主体完成 |
+| 任务书原始描述 | 「对应 PR #6，尚未正式合并及完成 Human 验收」—— 该描述在任务下发时成立；**执行期间已变为「已合并」** |
+| 本轮分支基线 | 仍为任务书指定的 INIT-001 候选 `124d7174ed75d59067b65b96c4fc150d5670d526`（`chore/libravion-project-baseline-v0.2` 的 head），**未随之漂移** |
+| 内容等价性核验 | 以 GitHub API 逐路径比对三棵文件树：`main` @ `b60006dc` 与 INIT-001 候选 @ `124d7174` 的**全部 27 个路径内容哈希完全一致**（`main equals base content: True`）。因此本轮分支与当前 `main` 的差异**仅为新增的 `docs/research/orca/` 10 个文件**，无冲突、无覆盖风险 |
+| 对交付的影响 | **无**。本轮交付物为纯新增研究文档，不触碰任何既有文件；`docs/` 目录树对象 SHA 的差异仅因新增子目录所致，非内容冲突 |
+| 后续动作建议 | 若 Human 希望本轮分支的基线改为 `b60006dc`（合并提交），可另行授权 rebase；**因两者内容等价，此项非必需** |
+
+### 10.3 一处必须披露的自身勘误
 
 首版文档中，**ACP launch spec 数量被记为 21**（我用 `grep -c '_LAUNCH_SPEC,'` 统计，漏掉了数组最后一项 `QODER_CN_LAUNCH_SPEC`（末项无逗号））。复核时用 `awk` 逐行确认实际为 **22**。同一轮复核还修正了 `src/main` 子目录数（190→**172**）、`src/shared` 条目数（330→**239**）、ACP dialect 文件数（38→**44** 非测试）、Codex app-server 文件数（21→**23** 非测试）、`TuiAgent` 47 个中有 ACP spec 的数量（20 个 `TuiAgent` 名 + 2 个不在该联合类型内的 agent 名 `mimo`/`auggie`）。
 
