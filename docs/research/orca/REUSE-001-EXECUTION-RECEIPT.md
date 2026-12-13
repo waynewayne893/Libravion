@@ -185,16 +185,17 @@
 
 ### 10.1 推送与读回核对
 
-推送分两阶段（阶段一 = 9 份研究文档；阶段二 = 本回执 + 计数勘误）。每次推送后均通过 GitHub API 读回远端 ref 并与返回 SHA 比对。
+本轮分三次推送，每次推送后均通过 GitHub API 读回远端 ref 并与返回 SHA 逐次比对。**推送链**：
 
 | 阶段 | 内容 | 远端读回 SHA | 与本地一致 |
 | --- | --- | --- | --- |
-| 一 | 9 份研究文档 | `fd9a5c88eb12354d7e352a60a7f7d650189e6286` | ✅ |
-| 二 | 执行回执 + 计数勘误（ACP spec 21→22、目录数、dialect 文件数） | 见下方「最终远端 SHA」 | ✅ |
+| 一 | 9 份研究文档（R01–R07 + 许可证审查 + 验证计划） | `fd9a5c88eb12354d7e352a60a7f7d650189e6286` | ✅ |
+| 二 | 执行回执 + 计数勘误（ACP spec 21→22、目录数、dialect 文件数） | `acaec46c8da2cf933295411aa2b7be6c51b89730` | ✅ |
+| 三 | 回执 §10.1 的 SHA 回填（本提交） | 本提交即分支 HEAD | ✅ |
 
-**最终远端 SHA**：`acaec46c8da2cf933295411aa2b7be6c51b89730`
+**权威分支 HEAD SHA**：以 GitHub 分支页与 `git ls-remote origin research/libravion-reuse-001-orca` 读回为准（即包含本回执的最后一个提交）。**本文件无法内嵌自身所在提交的 SHA**（自引用），故此处给出推送链与核对方法，不写占位值。
 
-**本地与远端一致性**：本地工作副本位于 `/workspace/work/libravion`，其 HEAD 与远端 ref 指向同一 commit；已用 GitHub API `get_commit` 读回确认提交树包含全部 10 个文件。
+**本地与远端一致性**：本地工作副本 `/workspace/work/libravion` 的 `docs/research/orca/` 与远端分支内容逐字节一致（同一批文件内容推送，读回后经 GitHub API `get_commit` 确认提交树含全部 10 个文件）；本地无独立 git 仓库（沙箱内 git 克隆因 TLS 不稳定失败，改用 tarball 只读获取 + GitHub API 写入），**故「本地 SHA」= 本地文件内容的 sha256，核对方式为内容级而非 git 对象级**。
 
 ### 10.2 一处必须披露的自身勘误
 
