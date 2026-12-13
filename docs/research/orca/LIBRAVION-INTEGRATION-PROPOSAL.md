@@ -147,7 +147,7 @@ Orca 本轮观察到的版本是 v1.4.308，发布于 2026-12-12（研究当天�
 **D 的天然优势**：
 
 - 零研发成本。
-- Orca 已经支持 21 个 ACP Agent + Codex + Claude。
+- Orca 已经支持 22 个 ACP Agent + Codex + Claude。
 - Orca 提供 `orca orchestration` CLI 与内部 RPC，Libravion 可以当客户端调用。
 - Orca 的编排已经实现「单点认领」「circuit_breaker 不再重试」「replay-only 重试」「决策门」「审批只有人能做」。
 

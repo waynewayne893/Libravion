@@ -35,7 +35,7 @@ ZCode 原始报告未被修改；其编号在引用处同时保留。
 2. **核心资产是「一套统一的结构化会话抽象 + 两个协议适配器 + 一套编排/运行时基础设施」**，而不是任何单一 Agent 的集成。这套抽象本身是可读的、可移植性中等、可复用的。
 3. **Agent 适配有三类路径**：
    - **原生协议适配**（每家一套）：`codex`（Codex App Server，JSON-RPC over stdio）、`claude`（Claude Agent SDK）、`amp` 等。
-   - **ACP 通用适配**（一套多厂商）：`src/main/acp/` 下 21 个 `AcpLaunchSpec` 覆盖 Grok、OpenCode、Antigravity、DSH、Cursor、Kimi、Gemini、Devin 等。
+   - **ACP 通用适配**（一套多厂商）：`src/main/acp/` 下 22 个 `AcpLaunchSpec` 覆盖 Grok、OpenCode、Antigravity、DSH、Cursor、Kimi、Gemini、Devin 等。
    - 其余 Agent 走 **终端嵌入**（PTY 里跑 CLI，靠标题/进程名识别状态）。
 4. **Agent 注册采用「能力声明 + 适配器实现」双轨制**（`src/main/native-chat/agent-session-wire/providers/structured-agent-registry.ts:33-52`）：注册时校验「声明的能力必须有对应适配器方法」，否则构造期直接抛错。这是本次研究中最值得 Libravion 借鉴的工程模式之一。
 5. **远程执行是「运行位置」维度，不是「厂商云端」维度。** Orca 的四种运行模式（本地桌面 / SSH 目标 / Remote Orca Server / 每工作区云 VM）全部是「用户自己拥有的机器或自己账号下的云主机」；文档明确写「Orca does **not** sell managed VPS hosting」。**未发现任何厂商原生托管 Agent 执行路径**（Codex Cloud 等）的实现。
@@ -48,10 +48,10 @@ ZCode 原始报告未被修改；其编号在引用处同时保留。
 
 | 目录 | 角色 | 证据 |
 | --- | --- | --- |
-| `src/main` | Electron 主进程。承载所有 provider 进程管理、PTY、持久化、编排、远程、网络。约 190 个一级子目录。 | `src/main/index.ts:1-60` 的启动序列 |
+| `src/main` | Electron 主进程。承载所有 provider 进程管理、PTY、持久化、编排、远程、网络。172 个一级子目录。 | `src/main/index.ts:1-60` 的启动序列 |
 | `src/preload` | 渲染进程桥。`src/preload/api-types.ts` 汇总各域 API 类型（accounts、hooks、usage、filesystem、git、mobile 等）。 | `src/preload/api-types.ts:1-40` |
 | `src/renderer` | React 渲染层。含 `src/renderer/src`、`index.html`、`web-index.html`、`space.html`、`popout.html`（多窗口形态）。 | `ls src/renderer` |
-| `src/shared` | 主/渲染/CLI/移动端共享的纯类型与纯函数。约 330 个一级条目。**这是可移植性最高的层**。 | `ls src/shared` |
+| `src/shared` | 主/渲染/CLI/移动端共享的纯类型与纯函数。239 个一级条目。**这是可移植性最高的层**。 | `ls src/shared` |
 | `src/cli` | `orca` CLI（`src/cli/cli-main.ts`）。含 `agents`、`orchestration`、`runtime`、`terminals`、`workspaces`、`skills` 等子命令族。 | `src/cli/cli-main.ts` |
 | `src/mobile` | React Native 移动端，含 `rpc-foundation`、`modules`、`packages`。 | `ls src/mobile` |
 | `src/packages/process-host` | 唯一的内部 workspace 包（`@orca/process-host`，`private: true`），负责子进程 spawn、取消、进程树终止。**独立可抽离**。 | `src/packages/process-host/package.json` |
@@ -175,8 +175,8 @@ export const CODEX_STRUCTURED_AGENT: DirectoryAccountAgentDefinition = {
 
 | 传输 | 目录 | 协议 | 承载 Agent |
 | --- | --- | --- | --- |
-| Codex App Server | `src/main/codex/app-server/`（21 个文件 + `shared-servers/`） | JSON-RPC over stdio（每行一个 JSON） | Codex |
-| ACP | `src/main/acp/transport/` + `src/main/acp/protocol/` | NDJSON JSON-RPC over stdio | 21 个 ACP Agent |
+| Codex App Server | `src/main/codex/app-server/`（23 个非测试文件 + `shared-servers/`） | JSON-RPC over stdio（每行一个 JSON） | Codex |
+| ACP | `src/main/acp/transport/` + `src/main/acp/protocol/` | NDJSON JSON-RPC over stdio | 22 个 ACP Agent |
 | Claude | `src/main/claude/sdk-transport/`、`claude-stream-json-connection.ts` | Claude Agent SDK / stream-json | Claude |
 
 ### 5.2 ACP 协议生成（供应链可验证的范例）
@@ -460,7 +460,7 @@ export type RuntimeEnvironmentHost<T> =
 | O07 | `src/main/codex/structured/launch/codex-structured-agent-definition.ts` | Codex 能力声明实例 |
 | O08 | `src/main/acp/session/acp-structured-agent-definitions.ts` | ACP 能力声明实例 |
 | O09 | `src/main/acp/launch/acp-launch-contract.ts` | ACP launch spec 契约（432 行） |
-| O10 | `src/main/acp/launch/acp-launch-registry.ts` | 21 个 ACP launch spec 清单 |
+| O10 | `src/main/acp/launch/acp-launch-registry.ts` | 22 个 ACP launch spec 清单 |
 | O11 | `src/main/acp/generated/acp-protocol.generated.ts` | ACP schema 版本、Apache-2.0、输入/输出哈希 |
 | O12 | `config/scripts/acp/generate-protocol.mjs` | 生成与离线校验机制 |
 | O13 | `src/main/acp/transport/acp-json-rpc-peer.ts` | ACP 传输层限额与错误语义 |

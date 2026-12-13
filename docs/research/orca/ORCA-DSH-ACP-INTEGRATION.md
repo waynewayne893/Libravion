@@ -18,7 +18,7 @@
 ## 1. 结论速览
 
 1. **是，Orca 采用了官方 ACP**，且 DSH 是**默认 ACP 目标**之一。启动命令固定为 `dsh --profile acp`（`src/shared/agent-launch/catalog/acp-chat-command-display.ts:14`），协议为 NDJSON JSON-RPC，schema 版本 **ACP `schema-v1.21.0`**（`src/main/acp/generated/acp-protocol.generated.ts:3`），运行时 `ACP_PROTOCOL_VERSION = 1`。
-2. **ACP 在 Orca 里已经是通用协议适配层**，不是为 DSH 特设的。21 个 `AcpLaunchSpec` 共用同一套传输、协议、权限、会话与事件代码；每家差异被收敛到 **dialect**（`src/main/acp/acp-dialects/`，38 个文件）与 **launch spec**（`src/main/acp/launch/acp-launch-contract.ts`，432 行）两个扩展点。**任务书 R03 的核心假设成立。**
+2. **ACP 在 Orca 里已经是通用协议适配层**，不是为 DSH 特设的。22 个 `AcpLaunchSpec` 共用同一套传输、协议、权限、会话与事件代码；每家差异被收敛到 **dialect**（`src/main/acp/acp-dialects/`，44 个非测试文件）与 **launch spec**（`src/main/acp/launch/acp-launch-contract.ts`，432 行）两个扩展点。**任务书 R03 的核心假设成立。**
 3. **但 DSH 的启动被强制绕过终端设置**：`ignoreAgentCommandSetting: true`，注释：**「The terminal agent's Command setting runs `dsh-tui`, not the official `dsh` ACP server.」** 这是一个重要事实 —— **同一个 DSH 产品有两条完全不同的接入路径**（ACP server vs `dsh-tui`）。
 4. **Orca 对 DSH 声明的能力低于 DSH 本身可能提供的**：DSH 的 ACP profile 声明 `resumePreference: 'resume'`、`keepsEverySession: true`，即 DSH 不支持 `session/delete`；Orca 因此在 ACP 层把 DSH 的 `fork` 降级为 `portable`，把 `threadGoal` 设为 `false`。
 5. **权限模型与 Bridge 研究的结论一致**：ACP 路径下 `approvalEnforcement: 'orca'`（由 Orca 回答权限请求），但 `scrubDshAcpEnvironment` 明确**移除 `DSH_PERMISSION_MODE` 环境变量**，注释：**「DSH reads this for its sandbox and approval policy; Chat permissions come from Orca.」** —— 即 **Orca 主动接管了 DSH 的权限判定权**，不是让 DSH 自己判。
@@ -438,7 +438,7 @@ session_info_update | usage_update
 | 探测会话的历史隔离 | `dshListingSessionFolderArgs` |
 | 会话 resume（`session/resume`） | `resumePreference: 'resume'` |
 | 取消（`session/cancel` 通知 + 宽限期 + 进程树证明） | `acp-structured-stop.ts` + `codex-app-server-connection.ts` 的 `processTreeUnproven` |
-| 21 个 Agent 共用一套 ACP 适配 | `acp-launch-registry.ts` |
+| 22 个 Agent 共用一套 ACP 适配 | `acp-launch-registry.ts` |
 
 ### 11.2 WF5 已验证（Bridge 历史研究，E2 静态）
 
@@ -521,7 +521,7 @@ session_info_update | usage_update
 | A10 | `src/main/dsh/dsh-acp-launch-spec.ts` | DSH launch spec 全字段、权限清洗、探测隔离、安装目录 |
 | A11 | `src/shared/agent-launch/catalog/acp-chat-command-display.ts` | 三个忽略终端设置的 ACP 目标 |
 | A12 | `src/main/acp/launch/acp-launch-contract.ts` | launch spec 契约 |
-| A13 | `src/main/acp/launch/acp-launch-registry.ts` | 21 个 ACP spec 清单 |
+| A13 | `src/main/acp/launch/acp-launch-registry.ts` | 22 个 ACP spec 清单 |
 | A14 | `src/main/acp/session/acp-structured-agent-definitions.ts` | ACP 系能力声明（orca 审批、portable fork） |
 | A15 | `src/main/acp/acp-dialects/acp-dialect.ts` | dialect 扩展点定义 |
 | A16 | `src/main/acp/journal/` | 事件通道、背压、同序投递 |

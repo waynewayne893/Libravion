@@ -12,7 +12,7 @@
 
 1. **类型层**：`src/shared/agent-launch/catalog/tui-agent.ts` 的 `TuiAgent` 联合类型 —— 决定「Orca 是否把它当作一等 Agent」。
 2. **启动层**：`src/shared/agent-launch/catalog/tui-agent-config.ts` 的 `TUI_AGENT_CONFIG_SOURCE` —— 决定「怎么启动、怎么注入 prompt」。
-3. **结构化层**：`src/main/acp/launch/acp-launch-registry.ts` 的 `ACP_LAUNCH_SPECS`（21 项）与 `src/main/codex/structured/launch/codex-structured-agent-definition.ts` —— 决定「是否有协议级会话」。
+3. **结构化层**：`src/main/acp/launch/acp-launch-registry.ts` 的 `ACP_LAUNCH_SPECS`（22 项）与 `src/main/codex/structured/launch/codex-structured-agent-definition.ts` —— 决定「是否有协议级会话」。
 4. **额度层**：`src/main/rate-limits/providers/` 的厂商目录 —— 决定「是否能读额度」。
 5. **文档层**：`docs/site/content/docs/agents/supported.mdx` 的支持表 —— 交叉验证（E1）。
 
@@ -32,8 +32,8 @@
 
 1. **Antigravity 是 Orca 支持最深的一批 Agent 之一**：ACP 协议接入 + 原生账号体系（多登录、凭据编解码、账号切换、启动恢复）+ 额度读取 + hooks + transcript 对账 + 子会话观察 + 额度通知解析。**但它没有「厂商原生云端执行」**。
 2. **MiniMax 是「CLI-TERMINAL + 额度读取」级支持**：有 TUI Agent 配置（`mcode` 启动、`minimax-code` 进程名、prompt 注入语法）、有独立的凭据存储（API Key / session cookie）、有额度抓取器（海外站 + 国内站）。**没有 ACP spec、没有结构化会话、没有原生协议适配。**
-3. **Orca 的 ACP 适配层覆盖 21 个 Agent**（Grok、OpenCode、OpenCode2、OMP、Antigravity、Copilot、Kimi、Cursor、Hermes、Kiro、Goose、Auggie、Kilo、Mimo、Gemini、Droid、Qwen Code、Cline、Devin、CodeBuddy、DSH、Qoder CN 中的 21 个），**Codex 与 Claude 走各自原生协议**。
-4. **47 个 `TuiAgent` 中，只有 21 个有 ACP spec，1 个（Codex）有原生 app-server，1 个（Claude）有 Claude Agent SDK**。其余约 24 个是纯终端嵌入。
+3. **Orca 的 ACP 适配层覆盖 22 个 Agent**（Grok、OpenCode、OpenCode2、OMP、Antigravity、Copilot、Kimi、Cursor、Hermes、Kiro、Goose、Auggie、Kilo、Mimo、Gemini、Droid、Qwen Code、Cline、Devin、CodeBuddy、DSH、Qoder CN —— 共 22 个），**Codex 与 Claude 走各自原生协议**。
+4. **`TuiAgent` 共 47 个**：其中 20 个有 ACP spec（另 2 个 ACP spec 的 agent 名 `mimo` / `auggie` 不在 `TuiAgent` 联合类型内，故 ACP spec 合计 22 个），1 个（Codex）有原生 app-server，1 个（Claude）有 Claude Agent SDK。**其余 25 个是纯终端嵌入**（含 `minimax-code`、`mimo-code`、`zcode`、`muse`、`qoder` 等）。
 5. **不存在厂商原生托管 Agent（如 Codex Cloud）的接入**。Antigravity、Codex、MiniMax 的模型推理都在厂商云端，但 **Agent 循环与工具执行始终在用户自己的机器上**。
 
 ## 2. Antigravity 专项
@@ -277,7 +277,7 @@ Orca 对 Antigravity 使用的是 **ACP（Agent Client Protocol）**，不是 Go
 | --- | --- | --- |
 | G01 | `src/shared/agent-launch/catalog/tui-agent.ts` | 47 个 TuiAgent |
 | G02 | `src/shared/agent-launch/catalog/tui-agent-config.ts` | 终端启动方言 |
-| G03 | `src/main/acp/launch/acp-launch-registry.ts` | 21 个 ACP spec 清单 |
+| G03 | `src/main/acp/launch/acp-launch-registry.ts` | 22 个 ACP spec 清单 |
 | G04 | `src/main/antigravity/antigravity-acp-launch-spec.ts` | Antigravity ACP launch spec |
 | G05 | `src/main/antigravity/antigravity-chat-route.ts` | 登录路由 |
 | G06 | `src/main/antigravity/native-account-service.ts` 等 12 个 `native-*` 文件 | Antigravity 原生账号体系 |
