@@ -148,16 +148,16 @@
 
 | # | 文件 | 字节 | 行 |
 | --- | --- | --- | --- |
-| 1 | `docs/research/orca/ORCA-ARCHITECTURE-MAP.md` | 37,730 | 492 |
-| 2 | `docs/research/orca/ORCA-CODEX-INTEGRATION.md` | 33,344 | 441 |
-| 3 | `docs/research/orca/ORCA-DSH-ACP-INTEGRATION.md` | 34,287 | 535 |
-| 4 | `docs/research/orca/ORCA-AGENT-SUPPORT-MATRIX.md` | 22,523 | 298 |
-| 5 | `docs/research/orca/ORCA-CORE-INFRASTRUCTURE.md` | 30,529 | 477 |
-| 6 | `docs/research/orca/ORCA-REUSE-MATRIX.md` | 32,156 | 190 |
-| 7 | `docs/research/orca/ORCA-LICENSE-DEPENDENCY-REVIEW.md` | 16,953 | 235 |
-| 8 | `docs/research/orca/LIBRAVION-INTEGRATION-PROPOSAL.md` | 19,715 | 237 |
-| 9 | `docs/research/orca/ORCA-REUSE-VALIDATION-PLAN.md` | 16,012 | 290 |
-| 10 | `docs/research/orca/REUSE-001-EXECUTION-RECEIPT.md` | 本文件 | — |
+| 1 | `docs/research/orca/ORCA-ARCHITECTURE-MAP.md` | 37851 | 493 |
+| 2 | `docs/research/orca/ORCA-CODEX-INTEGRATION.md` | 33576 | 442 |
+| 3 | `docs/research/orca/ORCA-DSH-ACP-INTEGRATION.md` | 34296 | 536 |
+| 4 | `docs/research/orca/ORCA-AGENT-SUPPORT-MATRIX.md` | 22718 | 299 |
+| 5 | `docs/research/orca/ORCA-CORE-INFRASTRUCTURE.md` | 30529 | 478 |
+| 6 | `docs/research/orca/ORCA-REUSE-MATRIX.md` | 32156 | 191 |
+| 7 | `docs/research/orca/ORCA-LICENSE-DEPENDENCY-REVIEW.md` | 16953 | 236 |
+| 8 | `docs/research/orca/LIBRAVION-INTEGRATION-PROPOSAL.md` | 19715 | 238 |
+| 9 | `docs/research/orca/ORCA-REUSE-VALIDATION-PLAN.md` | 16012 | 291 |
+| 10 | `docs/research/orca/REUSE-001-EXECUTION-RECEIPT.md` | 24942 | 266（本文件，最终字节数随本节填写而变） |
 
 **未修改任何既有文件**：未动 `AGENTS.md`、`HANDOFF.md`、`docs/README.md`、`docs/v5/`、`docs/architecture/`、品牌与 UI/UX 资产，未动 main，未合并 PR。
 
@@ -221,7 +221,7 @@ eba8aa30f45e2147  ORCA-REUSE-MATRIX.md
 50d34834be2d3a36  ORCA-LICENSE-DEPENDENCY-REVIEW.md
 cb8576719715fd75  LIBRAVION-INTEGRATION-PROPOSAL.md
 7825fd91bd4189cc  ORCA-REUSE-VALIDATION-PLAN.md
-624081ad59a9fae8  REUSE-001-EXECUTION-RECEIPT.md（本文，哈希对应阶段三内容）
+（本文自身哈希随每次修订变化 —— 它包含自己的哈希列表，故不可自洽；以远端 blob 读回为准）
 ```
 
 ### 10.2 必须披露的基线变动（非本轮动作）
