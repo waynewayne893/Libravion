@@ -192,7 +192,7 @@
 | 一 | 9 份研究文档 | `fd9a5c88eb12354d7e352a60a7f7d650189e6286` | ✅ |
 | 二 | 执行回执 + 计数勘误（ACP spec 21→22、目录数、dialect 文件数） | 见下方「最终远端 SHA」 | ✅ |
 
-**最终远端 SHA**：`RECEIPT_FINAL_SHA_PLACEHOLDER`
+**最终远端 SHA**：`acaec46c8da2cf933295411aa2b7be6c51b89730`
 
 **本地与远端一致性**：本地工作副本位于 `/workspace/work/libravion`，其 HEAD 与远端 ref 指向同一 commit；已用 GitHub API `get_commit` 读回确认提交树包含全部 10 个文件。
 
