@@ -1,5 +1,16 @@
 # 当前交接
 
+## Libravion v0.2 研发基线候选
+
+- [√] 核验输入为 GitHub `main` 的 `ed637c00109c206803b13dba512c190bf22c820f`。
+- [√] 索引 Human 归档的 [v0.2 Complete 设计候选](docs/design/README.md)，保留 v0.1 专业 Control Center 和原始原型。
+- [√] 建立 [Master Blueprint](docs/architecture/master-blueprint.md) 候选索引，沿用 [DB-01 / DB-02 工程治理](AGENTS.md)。
+- [ ] Human 复核候选分支及公开范围，并决定后续蓝图任务的授权和顺序。
+
+[WF5-CORE-G0-001](https://github.com/waynewayne893/Libravion/issues/3) 已关闭，[PR #4](https://github.com/waynewayne893/Libravion/pull/4) 已合并至输入基线。其他研究见 [WF5 研究与历史](docs/README.md#wf5-研究与历史)。旧路线、旧仓库名与证据链接按记录形成时的语境保留。
+
+以下为输入基线所载的历史交接快照，其阶段状态以记录形成时为准。历史文中的 DB-00-R01 选型证据可从[冻结内容所在的基线 README](https://github.com/waynewayne893/Libravion/blob/ed637c00109c206803b13dba512c190bf22c820f/README.md#r01-证据索引)查阅。
+
 ## V5.0 G0.3 候选交接
 
 [WF5-CORE-G0-001](https://github.com/waynewayne893/ai-workflow/issues/3) 的正式输入为 `e137c9d17b0e1b6c1bf545aaf96758f7bbc8579c`，Sandbox 对照为 `bdd1dad076a6da610882965d87b9dd14e9e2cab2`。原候选 `b998865892bb257568cc058472cb30c7a3ec03ae` 获 REQUEST CHANGES。FIX01 固定候选 `3f9eed2f382907ff2aa5a5561b101f66a40c83f6` 的八项限定文档整改通过，联合复审发现跨 Stage 排他冲突。FIX02 沿用 `docs/wf5-g0-bootstrap`，待 ChatGPT 独立复审及 Human 验收。 [Draft PR #4](https://github.com/waynewayne893/ai-workflow/pull/4)
@@ -19,7 +30,7 @@
 
 | 记录 | 状态 | 验收范围与证据 |
 | --- | --- | --- |
-| DB-00-R01 | PASS | 限定静态技术选型。原生能力与七个候选的关键源码见 [README 的选型与证据索引](README.md#r01-证据索引)。账户权益、认证调用和端到端调度待实测。 |
+| DB-00-R01 | PASS | 限定静态技术选型。原生能力与七个候选的关键源码见 [README 的选型与证据索引](https://github.com/waynewayne893/Libravion/blob/ed637c00109c206803b13dba512c190bf22c820f/README.md#r01-证据索引)。账户权益、认证调用和端到端调度待实测。 |
 | DB-00-R02 | PASS | 限定历史资产迁移预检。依据战略层交接，未取得独立远端验收记录，也未对全部历史资产完成安全审计。 |
 | DB-00-R03 | PASS | 限定 GitHub 最小基线迁移。战略层独立核验了远端五个文件、合计 7,978 字节、初始 Commit SHA 和历史指南哈希。可从 [验收基线](https://github.com/waynewayne893/ai-workflow/tree/ed7c043c275b8990a4e9a31b9cd562ff6669aa73) 复核版本与文件树。 |
 | DB-00-R04 | PASS | 限定 Codex Cloud 工程上下文恢复与基础执行。Cloud 读回指定提交和四份文档，四份哈希与战略层独立读取一致。Git、Python、Node 基础执行及 Docker 客户端和服务端查询可用。 |
