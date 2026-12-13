@@ -191,9 +191,13 @@
 | --- | --- | --- | --- |
 | 一 | 9 份研究文档（R01–R07 + 许可证审查 + 验证计划） | `fd9a5c88eb12354d7e352a60a7f7d650189e6286` | ✅ |
 | 二 | 执行回执 + 计数勘误（ACP spec 21→22、目录数、dialect 文件数） | `acaec46c8da2cf933295411aa2b7be6c51b89730` | ✅ |
-| 三 | 回执 §10.1 的 SHA 回填（本提交） | 本提交即分支 HEAD | ✅ |
+| 三 | 回执 §10.1 的 SHA 回填 | `438a6988e5a364297f946ec7f0d45c0fef80ac4b` | ✅ |
+| 四 | 计数勘误复核后的回执（§10.1 表述修正） | `2e7df302b3522ebf022f7dfa72ad314301d63a66` | ✅ |
+| 五 | 基线变动披露 + 内容级核对清单（**最终 HEAD**） | `a0d918d0c3138f5eaf41ed8a665485493f8de1c4` | ✅ |
 
-**权威分支 HEAD SHA**：以 GitHub 分支页与 `git ls-remote origin research/libravion-reuse-001-orca` 读回为准（即包含本回执的最后一个提交）。**本文件无法内嵌自身所在提交的 SHA**（自引用），故此处给出推送链与核对方法，不写占位值。
+**权威分支 HEAD SHA**：`a0d918d0c3138f5eaf41ed8a665485493f8de1c4`（推送链最后一步，即包含本回执最终版本的提交；已用 `git ls-remote` 独立读回确认）。
+
+**注**：本回执在阶段三曾用占位符写入自身 SHA，但每次推送都会改变 HEAD、形成自引用，故最终改为**写出推送链 + 权威 HEAD SHA + 独立读回方法**。阶段三的 SHA（`438a6988…`）如实保留在链表中，未删除。
 
 **本地与远端一致性（内容级核对已完成）**：本地工作副本 `/workspace/work/libravion/docs/research/orca/` 与远端分支的文件内容逐字节一致 —— 以 GitHub API 读回远端 `docs/research/orca/` 的 10 个 blob，逐个与本地文件比对 **size 与 sha256 均一致**。本地无独立 git 仓库（沙箱内 git 克隆因 TLS 握手不稳定多次失败，改用 tarball 只读获取 + GitHub API 写入），**故核对方式为内容级（sha256）而非 git 对象级**。
 
