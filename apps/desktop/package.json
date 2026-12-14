@@ -1,0 +1,23 @@
+{
+  "name": "@libravion/desktop",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "node --test test/mock.test.mjs"
+  },
+  "dependencies": {
+    "lucide-react": "0.552.0",
+    "react": "19",
+    "react-dom": "19"
+  },
+  "devDependencies": {
+    "@types/react": "19",
+    "@types/react-dom": "19",
+    "typescript": "5.9.3",
+    "vite": "7"
+  }
+}

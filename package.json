@@ -1,0 +1,14 @@
+{
+  "name": "libravion",
+  "private": true,
+  "workspaces": [
+    "apps/desktop"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w @libravion/desktop",
+    "typecheck": "npm run typecheck -w @libravion/desktop",
+    "build": "npm run build -w @libravion/desktop",
+    "preview": "npm run preview -w @libravion/desktop",
+    "test": "npm run test -w @libravion/desktop"
+  }
+}
