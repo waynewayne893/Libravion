@@ -1,0 +1,32 @@
+{
+  "productName": "Libravion",
+  "version": "0.1.0",
+  "identifier": "com.libravion.desktop",
+  "build": {
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [],
+    "withGlobalTauri": false,
+    "security": {
+      "capabilities": [
+        {
+          "identifier": "mock-workspace",
+          "description": "Embedded Mock UI without native commands.",
+          "windows": [
+            "main"
+          ],
+          "permissions": []
+        }
+      ],
+      "csp": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'"
+    }
+  },
+  "bundle": {
+    "active": false,
+    "icon": [
+      "icons/icon.ico",
+      "icons/icon.png"
+    ]
+  }
+}
