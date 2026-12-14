@@ -10,6 +10,7 @@
     "test": "node --test test/mock.test.mjs"
   },
   "dependencies": {
+    "@tauri-apps/api": "2.13.0",
     "lucide-react": "0.552.0",
     "react": "19",
     "react-dom": "19"

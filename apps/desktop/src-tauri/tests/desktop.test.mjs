@@ -16,7 +16,7 @@ test('only the production frontend is embedded, without a dev server', () => {
   }
 })
 
-test('the only declared capability grants no native commands', () => {
+test('the only declared capability grants no plugin permissions', () => {
   const { windows, withGlobalTauri, security } = config.app
   assert.deepEqual(windows, []) // Rust creates the window with navigation guards.
   assert.equal(withGlobalTauri, false)
@@ -27,9 +27,10 @@ test('the only declared capability grants no native commands', () => {
   assert.equal(capability.remote, undefined)
   assert.equal(security.assetProtocol?.enable ?? false, false)
   const directives = security.csp.split(';').map(d => d.trim())
-  for (const name of ['default-src', 'connect-src', 'frame-src', 'form-action']) {
+  for (const name of ['default-src', 'frame-src', 'form-action']) {
     assert.ok(directives.includes(name + " 'none'"))
   }
+  assert.ok(directives.includes('connect-src ipc: https://ipc.localhost'))
   assert.equal(config.bundle.externalBin, undefined)
 })
 

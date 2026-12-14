@@ -1,0 +1,42 @@
+.native.app { --rail:clamp(186px,18vw,260px); grid-template-rows:50px minmax(0,1fr) 32px }
+.native .brand { font-size:16px; gap:10px; padding:0 16px }
+.native header { gap:16px }
+.native .crumb,.library span,.native-bar strong { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+.native .crumb { flex:1; color:var(--muted) }
+.library { grid-row:2/4; padding:16px 12px; overflow:auto; background:var(--side); border-right:1px solid var(--line) }
+.library>button { padding:9px; width:100%; margin-bottom:3px }
+.library small { margin:8px }
+.library button[aria-pressed=true] { color:var(--ink); background:var(--selected) }
+.library .between { margin:20px 0 6px; border-top:1px solid var(--border); padding-top:14px }
+.library .between h3 { margin:0 8px }
+.native-bar { display:flex; align-items:center; gap:10px; padding:10px 20px; border-bottom:1px solid var(--line) }
+.native-bar .outline { margin-left:auto }
+.native [role=alert] { padding:12px; background:var(--amber-bg); color:var(--amber); overflow-wrap:anywhere }
+.columns { display:flex; min-height:0; flex:1 }
+.resources { flex:0 0 clamp(170px,20vw,320px); padding:18px; border-left:1px solid var(--line); overflow:auto }
+.resources p { margin:10px 0 20px }
+.resources details { border-top:1px solid var(--line); padding:12px 0; overflow-wrap:anywhere }
+.resources summary { cursor:pointer }
+.resources details div { margin:12px 0; color:var(--sub); white-space:pre-wrap }
+.chat { display:flex; flex-direction:column; min-width:0; flex:1 }
+.chat main { padding:26px max(20px,calc((100% - 780px)/2)) }
+.chat .tags { margin-bottom:20px }
+.welcome,.loading { display:grid; justify-items:center; text-align:center; gap:15px; padding:10vh 12px }
+.welcome svg.lucide-message-square { width:44px; height:44px; color:var(--focus) }
+.welcome .primary { padding:9px 20px }
+.chat article { padding-bottom:18px; border-top:1px solid var(--line); overflow-wrap:anywhere }
+.chat article small { display:block; margin:18px 0 6px; color:var(--focus) }
+.chat article div,.preview { font-size:15px; line-height:1.75; white-space:pre-wrap }
+.native .compose { padding:14px; margin:12px auto 24px; width:min(780px,100% - 36px); background:var(--panel); border:1px solid var(--border); border-radius:12px }
+.compose textarea { display:block; width:100%; height:72px; resize:vertical; margin-bottom:8px }
+.compose select { background:var(--panel); color:var(--sub); max-width:100%; height:30px }
+.edit { display:grid; grid-template-columns:minmax(0,1fr); overflow-wrap:anywhere; gap:16px }
+.edit .preview { max-height:36vh; overflow:auto }
+.native footer { gap:10px }
+.native footer span:last-child { margin-left:auto }
+@media(max-width:900px) {
+  .native .brand { width:var(--rail) }
+  .resources { padding:12px }
+  .chat main { padding:18px }
+  .compose .actions { font-size:12px }
+}

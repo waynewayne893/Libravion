@@ -1,11 +1,12 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import { isTauri } from '@tauri-apps/api/core'
+import './styles.css'
+import { Desktop } from './Desktop'
 import { App } from './App'
 import { createMockProvider } from './mock'
-import './styles.css'
 
-// Web composition root. Native APIs and window permissions stay outside React.
-const provider = createMockProvider()
+const embedded = isTauri() || location.hostname === 'tauri.localhost'
 createRoot(document.getElementById('root')!).render(
-  <StrictMode><App provider={provider} /></StrictMode>
+  <StrictMode>{embedded ? <Desktop/> : <App provider={createMockProvider()}/>}</StrictMode>
 )

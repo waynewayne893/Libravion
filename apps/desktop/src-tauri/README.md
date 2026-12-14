@@ -14,12 +14,18 @@ cargo build --release --locked
 cargo test --release --locked
 ```
 
-　　默认产物为 `target/release/Libravion.exe`。设置了 `CARGO_TARGET_DIR` 时，产物位于该目录的 `release` 子目录。将 EXE 单独复制到空目录，确认 5173 和 4173 端口均未监听后双击。切换 Workspace 与 Control Center，关闭后再次打开。每次更新前端都要先重新构建 Web 资源，再重新编译宿主。
+　　默认产物为 `target/release/Libravion.exe`。设置了 `CARGO_TARGET_DIR` 时，在该目录的 `release` 子目录中取文件。每次更新前端都需先构建前端，再编译宿主。宿主静态检查可在仓库根目录运行 `node --test apps/desktop/src-tauri/tests/desktop.test.mjs`。Rust 测试中的合成子进程使用 Node，不连接真实账号。
 
-　　仅开发 Web 界面时，仍可在仓库根目录运行 `npm run dev`。原生窗口使用系统标题栏，启动时最大化。主题偏好由 WebView2 独立保存，模拟会话在退出时重置。
+## 本地工作区
 
-## 边界
+　　将 EXE 放入当前用户独享、可写的空目录后打开。它在同级 `workspace-v1/workspace.sqlite3` 中保存明文项目、会话、笔记、资源和原生线程映射。一次只打开一个实例。关闭程序后再备份或移动整个目录。不要上传数据库、运行目录和 `webview2-data`。在新目录单独启动 EXE 会看到新的工作区。
 
-　　宿主限定加载内嵌首页。只创建 main 窗口，拒绝外部导航、弹窗和下载。应用未注册业务 IPC、Shell、文件系统插件或真实 Provider。WebView2 本身会维护浏览器用户数据。这里的权限约束针对应用授予前端的能力。
+　　新建项目或选择独立会话，再新建会话。项目资源仅保存文本或链接。笔记只保存在本机。浏览器预览及其模拟 Control Center 仍可通过 `npm run dev` 使用，与桌面数据隔离。
+
+## Codex
+
+　　仅在获得授权后连接。程序在 PATH 对应的 npm 全局目录中寻找 Windows x64 的 Codex 原生程序，也可由启动进程指定 `LIBRAVION_CODEX_EXE` 绝对路径。确认程序来源与路径后发现模型。每次发送前确认消息和额度，完成或出错后重新连接。仅支持已有 ChatGPT 登录，无法确认普通用量时停止。资源和笔记不会拼入请求。Codex 自身也会保存线程，其保留策略独立于本机 SQLite。
+
+　　协议以本机 CLI 0.175.0 生成的类型为依据。使用 stdio 和实验性空 environments，关闭工具相关功能并拒绝客户端请求。只读设置不能替代进程级安全隔离。只在可信环境下运行。连接超时、未确认完成或程序异常退出后，先核对原生线程，程序不会自动重发。当前版本没有对账后解锁入口。
 
 　　图标由官方 Tauri CLI 2.13.1 从 `docs/assets/brand/libravion-mark-dark.svg` 生成。使用 `tauri icon` 输出到空的临时目录，仅取 `icon.ico` 和 `icon.png`。

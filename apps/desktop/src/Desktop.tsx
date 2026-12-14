@@ -1,0 +1,192 @@
+import { Channel, invoke } from '@tauri-apps/api/core'
+import { useEffect, useRef, useState } from 'react'
+import { ArrowUp, Cable, Check, Database, FileText, Folder, FolderPlus, MessageSquare, Moon, Pencil, Plus, Sun, Trash2 } from 'lucide-react'
+import darkMark from '../../../docs/assets/brand/libravion-mark-dark.svg'
+import lightMark from '../../../docs/assets/brand/libravion-mark-light.svg'
+import { Dialog } from './parts'
+import './desktop.css'
+
+type Item = { id: number, name: string }
+type Resource = Item & { text: string }
+type Snapshot = {
+  projects: Item[], sessions: Item[], resources: Resource[]
+  project: number | null, session: number | null
+  turns: { id: number, prompt: string, reply: string | null, model: string | null,
+    state: 'completed' | 'unknown' | 'pending' | 'note' }[]
+}
+type Adapter = { executable: string | null }
+const titles = {
+  project: '新建项目', session: '新建会话', resource: '添加项目资源',
+  renameProject: '重命名项目', renameSession: '重命名会话', removeResource: '移除资源',
+  connect: '连接 Codex', send: '确认发送',
+}
+type Modal = keyof typeof titles
+const read = (edit?: object) => invoke<Snapshot>('workspace', { edit: edit ?? null })
+
+export function Desktop() {
+  const [data, setData] = useState<Snapshot>()
+  const [adapter, setAdapter] = useState<Adapter>()
+  const [busy, setBusy] = useState('')
+  const [error, setError] = useState('')
+  const [modal, setModal] = useState<Modal>()
+  const [name, setName] = useState('')
+  const [text, setText] = useState('')
+  const [resource, setResource] = useState<Resource>()
+  const [models, setModels] = useState<string[]>([])
+  const [model, setModel] = useState('')
+  const [drafts, setDrafts] = useState<Record<number,string>>({})
+  const [delta, setDelta] = useState('')
+  const [light, setLight] = useState(() => localStorage.getItem('libravion.theme') === 'light')
+  const end = useRef<HTMLDivElement>(null)
+  const working = useRef(false)
+  const project = data?.projects.find(p => p.id === data.project)
+  const session = data?.sessions.find(s => s.id === data.session)
+  const draft = session ? drafts[session.id] ?? '' : ''
+  const unresolved = data?.turns.some(t => ['pending','unknown'].includes(t.state))
+  useEffect(() => {
+    let current = true
+    Promise.all([read(), invoke<Adapter>('adapter')]).then(([db, runtime]) => {
+      if (current) { setData(db); setAdapter(runtime) }
+    }).catch(e => { if (current) setError(String(e)) })
+    return () => { current = false }
+  }, [])
+  useEffect(() => {
+    document.documentElement.dataset.theme = light ? 'light' : 'dark'
+    localStorage.setItem('libravion.theme', light ? 'light' : 'dark')
+  }, [light])
+  useEffect(() => { end.current?.scrollIntoView() }, [data, delta])
+
+  function open(kind: Modal, initial = '') {
+    setError(''); setName(initial); setText(''); setModal(kind)
+  }
+  async function run(label: string, fn: () => Promise<void>) {
+    if (working.current) return
+    working.current = true
+    setBusy(label); setError('')
+    try { await fn(); setModal(undefined) }
+    catch (e) { setError(String(e)) }
+    finally { working.current = false; setBusy(''); setDelta('') }
+  }
+  const save = (edit: object) => run('正在保存', async () => { setData(await read(edit)) })
+  const select = (project: number | null, session: number | null = null) => save({ kind:'select', project, session })
+  function update(value: string) {
+    if (session) setDrafts(prev => ({...prev, [session.id]: value}))
+  }
+  function confirm(kind: Modal) {
+    if (kind === 'connect') return run('正在发现模型', async () => {
+      setModels([]); setModel('')
+      const found = await invoke<string[]>('connect')
+      setModels(found); setModel(found[0]!)
+    })
+    if (kind === 'send' && session) return run('等待 Codex 回复', async () => {
+      setModal(undefined)
+      const stream = new Channel<string>()
+      stream.onmessage = part => setDelta(prev => prev + part)
+      try {
+        await invoke('send_text', {session:session.id, model, prompt:draft, stream})
+        update('')
+      } finally {
+        setModels([]); setModel(''); setData(await read())
+      }
+    })
+    if (kind === 'project') return save({kind, name})
+    if (kind === 'session') return save({kind, name, project:data?.project})
+    if (kind === 'resource') return save({kind, name, text, project:data?.project})
+    if (kind === 'removeResource') return save({kind, project:data?.project, id:resource?.id})
+    return save({kind, name, id:kind === 'renameProject' ? project?.id : session?.id})
+  }
+  if (!data) return <div className="loading">{error || '正在读取本地工作区…'}</div>
+  const entry = modal && !['connect','send','removeResource'].includes(modal)
+  return <div className="app native">
+    <header>
+      <div className="brand"><img alt="" src={light ? lightMark : darkMark}/>Libravion<code>本地</code></div>
+      <strong>Workspace</strong><span className="crumb">{project?.name ?? '独立会话'}</span>
+      <button className="outline" disabled={!!busy} onClick={() => open('connect')}>
+        <Cable/>{models.length ? '重新连接' : '连接 Codex'}</button>
+      <button className="icon" aria-label="切换主题" onClick={() => setLight(!light)}>{light ? <Moon/> : <Sun/>}</button>
+    </header>
+    <aside className="library">
+      <button className="primary" disabled={!!busy} onClick={() => open('project')}><FolderPlus/>新建项目</button>
+      <h3>工作空间</h3>
+      <button aria-pressed={!project} disabled={!!busy} onClick={() => select(null)}><MessageSquare/>独立会话</button>
+      {data.projects.map(p => <button key={p.id} aria-pressed={project?.id === p.id} disabled={!!busy}
+        onClick={() => select(p.id)}><Folder/><span>{p.name}</span></button>)}
+      <div className="between"><h3>当前会话</h3><button aria-label="添加会话" className="icon" disabled={!!busy}
+        onClick={() => open('session')}><Plus/></button></div>
+      {data.sessions.map(s => <button key={s.id} disabled={!!busy} aria-pressed={session?.id === s.id}
+        onClick={() => select(data.project,s.id)}><MessageSquare/><span>{s.name}</span></button>)}
+      {!data.sessions.length && <small>这里还没有会话</small>}
+    </aside>
+    <div className="body">
+      <div className="native-bar">
+        <strong>{project?.name ?? '独立会话'}</strong>
+        {project && <button className="icon" aria-label="重命名项目" disabled={!!busy}
+          onClick={() => open('renameProject',project.name)}><Pencil/></button>}
+        <button className="outline" disabled={!!busy} onClick={() => open('session')}><Plus/>新建会话</button>
+      </div>
+      {error && !modal && <div role="alert">{error}</div>}
+      <div className="columns">
+        <div className="chat">
+          <main>
+            {!session ? <div className="welcome">
+              <MessageSquare/><h1>{project ? '开始项目会话' : '开始一段独立会话'}</h1>
+              <p>会话记录保存在此设备。连接 Codex 前，可以先记录本地笔记。</p>
+              <button className="primary" disabled={!!busy} onClick={() => open('session')}><Plus/>创建会话</button>
+            </div> : <>
+              <div className="tags"><h1>{session.name}</h1><button aria-label="重命名会话" className="icon" disabled={!!busy}
+                onClick={() => open('renameSession',session.name)}><Pencil/></button></div>
+              {!data.turns.length && <p>尚无消息。笔记和项目资源只保存在本地。</p>}
+              {data.turns.map(t => <article key={t.id}>
+                <small>{t.state === 'note' ? '本地笔记' : '你'}</small><div>{t.prompt}</div>
+                {t.reply && <><small>Codex · {t.model}</small><div>{t.reply}</div></>}
+                {['unknown','pending'].includes(t.state) && <p role="alert">发送结果待核对，已暂停本会话的后续发送。</p>}
+              </article>)}
+              {busy === '等待 Codex 回复' && <article><small>Codex · {model}</small><div>{delta || busy}</div></article>}
+              <div ref={end}/>
+            </>}
+          </main>
+          {session && <section className="compose panel">
+            <textarea aria-label="消息" value={draft} placeholder="写下笔记，或发送给 Codex…" disabled={!!busy}
+              maxLength={10000} onChange={e => update(e.target.value)}/>
+            <div className="actions">
+              <select aria-label="模型" disabled={!models.length || !!busy} value={model} onChange={e => setModel(e.target.value)}>
+                {!models.length && <option value="">未连接 Codex</option>}
+                {models.map(m => <option key={m}>{m}</option>)}
+              </select>
+              <button disabled={!draft.trim() || !!busy} onClick={() => run('正在保存', async () => {
+                setData(await read({kind:'note',session:session.id,text:draft})); update('')
+              })}><FileText/>存为笔记</button>
+              <button className="primary" disabled={!draft.trim() || !!busy || !model || unresolved}
+                onClick={() => open('send')}>发送<ArrowUp/></button>
+            </div>
+          </section>}
+        </div>
+        {project && <section className="resources">
+          <div className="between"><h2>项目资源 · {data.resources.length}</h2><button aria-label="添加资源" className="icon"
+            disabled={!!busy} onClick={() => open('resource')}><Plus/></button></div>
+          <p>可保存文本或链接，不会自动发送给模型。</p>
+          {data.resources.map(r => <details key={r.id}>
+            <summary>{r.name}</summary><div>{r.text}</div>
+            <button className="outline" disabled={!!busy} onClick={() => {setResource(r); open('removeResource')}}><Trash2/>移除</button>
+          </details>)}
+        </section>}
+      </div>
+    </div>
+    <footer><Database/>SQLite · 本机<span>{busy || (models.length ? '已发现 ' + models.length + ' 个模型' : '未连接')}</span>
+      <span>{data.turns.length} 条记录</span></footer>
+    {modal && <Dialog title={titles[modal]} close={() => {if (!busy) setModal(undefined)}}>
+      <form className="edit" onSubmit={e => {e.preventDefault(); confirm(modal)}}>
+        {entry && <label>名称<input autoFocus required maxLength={80} value={name} onChange={e => setName(e.target.value)}/></label>}
+        {modal === 'resource' && <label>内容<textarea required maxLength={20000} value={text} onChange={e => setText(e.target.value)}/></label>}
+        {modal === 'removeResource' && <p>将从本地项目中移除「{resource?.name}」，此操作无法撤销。</p>}
+        {modal === 'connect' && <><p>将启动下列程序，使用已有登录状态获取模型列表。请确认路径可信。</p>
+          <code>{adapter?.executable ?? '未找到原生程序，请通过 LIBRAVION_CODEX_EXE 指定 codex.exe 绝对路径后重启。'}</code></>}
+        {modal === 'send' && <><p>仅将这条消息发给 {model}，继续当前 Codex 线程并消耗已有额度。原生运行时也会保留线程。发送后自动断开。</p>
+          <div className="preview">{draft}</div></>}
+        {error && <div role="alert">{error}</div>}
+        <button className="primary" disabled={!!busy || (entry && !name.trim()) || (modal === 'resource' && !text.trim()) ||
+          (modal === 'connect' && !adapter?.executable)}><Check/>{busy || (modal === 'send' ? '确认发送一次' : modal === 'connect' ? '确认连接' : modal === 'removeResource' ? '确认移除' : '保存')}</button>
+      </form>
+    </Dialog>}
+  </div>
+}

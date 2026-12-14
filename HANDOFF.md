@@ -1,5 +1,15 @@
 # 当前交接
 
+## M2–M3 · [工程任务 #15](https://github.com/waynewayne893/Libravion/issues/15)
+
+- [√] 本地分支 `codex/m2-m3-implementation` 基于已核验的 `f3575d6cddeecd80c9e6fe6acae4e995afba9597`。已包含 #14、#13。Recovery 最终 EXE 哈希与既有窗口验证记录一致，Human 实测文件身份待核。#12 仅作 Mock 对照。参考 REUSE-001（`da1391efde98fd44105bcb7fba97370a28dc6e5d`）的 stdio、进程生命周期和线程映射思路，未引入 Orca 源码。
+- [√] 真实数据入口、SQLite 单实例状态和本地笔记已接通。[构建与操作](apps/desktop/src-tauri/README.md)。本机验证创建项目、会话、资源和笔记，退出后重开，核对选中项、正文和数据完整性。浏览器仍为模拟预览。
+- [√] Rust 8 项和 Node 6 项通过，含合成协议子进程及既有 Web Mock 测试。Windows 诊断版与本机 CLI 0.175.0 无账号隔离握手成功，返回 11 条目录记录。不能据此确定账号可用模型。
+- [ ] 原登录环境第一次连接在返回模型目录前关闭。经 Human 单独批准，诊断版第二次连接在 initialize 阶段标准输出关闭，错误归类为拒绝访问。两次均未提交提示，均确认测试窗口和直系进程已退出。拒绝访问的具体对象与首次失败根因未确认。未改凭据、ACL 或账户。真实输出与重启恢复原生回复仍待验证。再次连接需新授权。
+- [ ] 工程复核、人工验收待定。总体 execution=blocked，review=pending，acceptance=pending。本地提交和哈希以 #15 更新为准，无推送、PR 或主分支改动。
+
+以下保留输入版本的历史记录。
+
 ## 公开展示候选
 
 - [√] [PR #6](https://github.com/waynewayne893/Libravion/pull/6) 已合并，公开展示以 `b60006dcf2a1707c163c937dda942a0a7a0be1b2` 为输入。
