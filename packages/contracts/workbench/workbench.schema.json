@@ -1,0 +1,4199 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "DataSource": {
+      "enum": [
+        "mock"
+      ]
+    },
+    "Coordinator": {
+      "enum": [
+        "Active",
+        "Standby",
+        "Degraded / Low Quota",
+        "Failover Pending",
+        "Handed Off",
+        "Unavailable"
+      ]
+    },
+    "Quota": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "enum": [
+                "unknown"
+              ]
+            },
+            "reason": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+            },
+            "remaining": {
+              "type": "null"
+            }
+          },
+          "required": [
+            "kind",
+            "reason",
+            "remaining"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "enum": [
+                "known"
+              ]
+            },
+            "remaining": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "unit": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+            },
+            "source": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+            },
+            "observedAt": {
+              "type": "string",
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$"
+            },
+            "validUntil": {
+              "type": "string",
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$"
+            }
+          },
+          "required": [
+            "kind",
+            "remaining",
+            "unit",
+            "source",
+            "observedAt",
+            "validUntil"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "Checkpoint": {
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "logicalTaskId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "stage": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "attempt": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "ownerEpoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "dispatchId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "inputSha": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{40}$"
+        },
+        "lastSeq": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "snapshotHash": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "artifactId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "sourceVersion": {
+          "enum": [
+            "0.1.0"
+          ]
+        },
+        "source": {
+          "enum": [
+            "mock"
+          ]
+        }
+      },
+      "required": [
+        "projectId",
+        "logicalTaskId",
+        "stage",
+        "attempt",
+        "ownerEpoch",
+        "dispatchId",
+        "inputSha",
+        "lastSeq",
+        "snapshotHash",
+        "artifactId",
+        "sourceVersion",
+        "source"
+      ],
+      "additionalProperties": false
+    },
+    "Session": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "agentId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "runtimeId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "modelId": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "projectId": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "surface": {
+          "enum": [
+            "chat",
+            "terminal",
+            "external"
+          ]
+        },
+        "lifecycle": {
+          "enum": [
+            "open",
+            "detached",
+            "closed"
+          ]
+        },
+        "resume": {
+          "enum": [
+            "resume",
+            "continue",
+            "history",
+            "unsupported",
+            "external",
+            "archived"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "agentId",
+        "runtimeId",
+        "modelId",
+        "projectId",
+        "surface",
+        "lifecycle",
+        "resume"
+      ],
+      "additionalProperties": false
+    },
+    "Project": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "governance": {
+          "enum": [
+            "personal",
+            "governed"
+          ]
+        },
+        "coordinatorId": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "coordinatorEpoch": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "resourceIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "governance",
+        "coordinatorId",
+        "coordinatorEpoch",
+        "resourceIds"
+      ],
+      "additionalProperties": false
+    },
+    "Resource": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "kind": {
+          "enum": [
+            "local-dir",
+            "cloud-drive",
+            "github",
+            "cloud-workspace"
+          ]
+        },
+        "reference": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "verification": {
+          "enum": [
+            "verified",
+            "unverified"
+          ]
+        },
+        "mode": {
+          "enum": [
+            "metadata-only"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "reference",
+        "verification",
+        "mode"
+      ],
+      "additionalProperties": false
+    },
+    "Agent": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "vendor": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "capabilityIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "vendor",
+        "capabilityIds"
+      ],
+      "additionalProperties": false
+    },
+    "Model": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "agentId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "midSessionSwitch": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        }
+      },
+      "required": [
+        "id",
+        "agentId",
+        "midSessionSwitch"
+      ],
+      "additionalProperties": false
+    },
+    "Account": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "agentId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "alias": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "quota": {
+          "$ref": "#/$defs/Quota"
+        }
+      },
+      "required": [
+        "id",
+        "agentId",
+        "alias",
+        "quota"
+      ],
+      "additionalProperties": false
+    },
+    "Runtime": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "environment": {
+          "enum": [
+            "local",
+            "native-cloud",
+            "remote",
+            "external-hosted"
+          ]
+        },
+        "availability": {
+          "enum": [
+            "available",
+            "unavailable",
+            "unknown"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "environment",
+        "availability"
+      ],
+      "additionalProperties": false
+    },
+    "Role": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "projectId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "agentId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "scope": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        }
+      },
+      "required": [
+        "id",
+        "projectId",
+        "agentId",
+        "scope"
+      ],
+      "additionalProperties": false
+    },
+    "Task": {
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "logicalTaskId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "issueRefs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+          }
+        },
+        "stage": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "dependsOn": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+          }
+        },
+        "criteriaVersion": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        }
+      },
+      "required": [
+        "projectId",
+        "logicalTaskId",
+        "issueRefs",
+        "stage",
+        "dependsOn",
+        "criteriaVersion"
+      ],
+      "additionalProperties": false
+    },
+    "Attempt": {
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "logicalTaskId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "stage": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "attempt": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "inputSha": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{40}$"
+        },
+        "candidateSha": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^[a-f0-9]{40}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "executorId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "authorizationId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "criteriaVersion": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "parameterHash": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      },
+      "required": [
+        "projectId",
+        "logicalTaskId",
+        "stage",
+        "attempt",
+        "inputSha",
+        "candidateSha",
+        "executorId",
+        "authorizationId",
+        "criteriaVersion",
+        "parameterHash"
+      ],
+      "additionalProperties": false
+    },
+    "Dispatch": {
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "logicalTaskId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "stage": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "attempt": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "ownerEpoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "dispatchId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "target": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "payloadHash": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "intent": {
+          "enum": [
+            "recorded",
+            "unknown"
+          ]
+        },
+        "runId": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "observation": {
+          "enum": [
+            "started",
+            "not-started-confirmed",
+            "unknown"
+          ]
+        }
+      },
+      "required": [
+        "projectId",
+        "logicalTaskId",
+        "stage",
+        "attempt",
+        "ownerEpoch",
+        "dispatchId",
+        "target",
+        "payloadHash",
+        "intent",
+        "runId",
+        "observation"
+      ],
+      "additionalProperties": false
+    },
+    "Authorization": {
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "logicalTaskId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "stage": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "attempt": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "actorId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "action": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "target": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "environment": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "scopeHash": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "authorizationId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "issuerId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "level": {
+          "enum": [
+            "R1",
+            "R2",
+            "R3"
+          ]
+        },
+        "dataClass": {
+          "enum": [
+            "synthetic"
+          ]
+        },
+        "fee": {
+          "enum": [
+            "none"
+          ]
+        },
+        "validFrom": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$"
+        },
+        "validUntil": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$"
+        },
+        "revoked": {
+          "type": "boolean"
+        },
+        "basis": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        }
+      },
+      "required": [
+        "projectId",
+        "logicalTaskId",
+        "stage",
+        "attempt",
+        "actorId",
+        "action",
+        "target",
+        "environment",
+        "scopeHash",
+        "authorizationId",
+        "issuerId",
+        "level",
+        "dataClass",
+        "fee",
+        "validFrom",
+        "validUntil",
+        "revoked",
+        "basis"
+      ],
+      "additionalProperties": false
+    },
+    "Approval": {
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "logicalTaskId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "stage": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "attempt": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "actorId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "action": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "target": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "environment": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "scopeHash": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "requestId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "source": {
+          "enum": [
+            "mock-human",
+            "tool",
+            "unknown"
+          ]
+        },
+        "decision": {
+          "enum": [
+            "approve",
+            "reject",
+            "pending"
+          ]
+        },
+        "reviewerId": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "at": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$"
+        },
+        "reason": {
+          "type": "string",
+          "pattern": "\\S"
+        }
+      },
+      "required": [
+        "projectId",
+        "logicalTaskId",
+        "stage",
+        "attempt",
+        "actorId",
+        "action",
+        "target",
+        "environment",
+        "scopeHash",
+        "requestId",
+        "source",
+        "decision",
+        "reviewerId",
+        "at",
+        "reason"
+      ],
+      "additionalProperties": false
+    },
+    "Artifact": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "reference": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "mediaType": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "authorId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        }
+      },
+      "required": [
+        "id",
+        "reference",
+        "bytes",
+        "sha256",
+        "mediaType",
+        "authorId"
+      ],
+      "additionalProperties": false
+    },
+    "Evidence": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "artifactId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "source": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "method": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "reviewerId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "at": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$"
+        },
+        "result": {
+          "enum": [
+            "verified",
+            "mismatch",
+            "unverified"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "artifactId",
+        "source",
+        "method",
+        "reviewerId",
+        "at",
+        "result"
+      ],
+      "additionalProperties": false
+    },
+    "Event": {
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "logicalTaskId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "stage": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "attempt": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "ownerEpoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "dispatchId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "eventId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "streamId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "commandId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "instanceId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "previousRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "actorId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "at": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$"
+        },
+        "type": {
+          "enum": [
+            "claimed",
+            "intent",
+            "observed",
+            "blocked",
+            "released",
+            "delivered",
+            "reviewed",
+            "accepted",
+            "rejected"
+          ]
+        },
+        "payloadHash": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "redacted": {
+          "enum": [
+            true
+          ]
+        }
+      },
+      "required": [
+        "projectId",
+        "logicalTaskId",
+        "stage",
+        "attempt",
+        "ownerEpoch",
+        "dispatchId",
+        "eventId",
+        "streamId",
+        "seq",
+        "commandId",
+        "instanceId",
+        "previousRevision",
+        "revision",
+        "actorId",
+        "at",
+        "type",
+        "payloadHash",
+        "redacted"
+      ],
+      "additionalProperties": false
+    },
+    "Execution": {
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "logicalTaskId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "stage": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "attempt": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "execution": {
+          "enum": [
+            "not_started",
+            "queued",
+            "running",
+            "succeeded",
+            "failed",
+            "cancelled",
+            "blocked"
+          ]
+        },
+        "fact": {
+          "enum": [
+            "NOT_STARTED",
+            "RUNNING",
+            "SUCCEEDED",
+            "FAILED",
+            "CANCELLED",
+            "UNKNOWN"
+          ]
+        },
+        "stop": {
+          "enum": [
+            "NOT_REQUESTED",
+            "CANCEL_REQUESTED",
+            "STOP_UNKNOWN",
+            "STOP_CONFIRMED"
+          ]
+        },
+        "ownership": {
+          "enum": [
+            "UNCLAIMED",
+            "HELD",
+            "RELEASE_PENDING",
+            "RELEASED"
+          ]
+        }
+      },
+      "required": [
+        "projectId",
+        "logicalTaskId",
+        "stage",
+        "attempt",
+        "execution",
+        "fact",
+        "stop",
+        "ownership"
+      ],
+      "additionalProperties": false
+    },
+    "Review": {
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "logicalTaskId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "stage": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "attempt": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "status": {
+          "enum": [
+            "pending",
+            "passed",
+            "failed",
+            "blocked"
+          ]
+        },
+        "reviewerId": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "evidenceId": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "projectId",
+        "logicalTaskId",
+        "stage",
+        "attempt",
+        "status",
+        "reviewerId",
+        "evidenceId"
+      ],
+      "additionalProperties": false
+    },
+    "Acceptance": {
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "logicalTaskId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "stage": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "attempt": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "status": {
+          "enum": [
+            "pending",
+            "accepted",
+            "rejected"
+          ]
+        },
+        "humanId": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "decisionId": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "projectId",
+        "logicalTaskId",
+        "stage",
+        "attempt",
+        "status",
+        "humanId",
+        "decisionId"
+      ],
+      "additionalProperties": false
+    },
+    "Delivery": {
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "logicalTaskId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "stage": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "attempt": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "authorId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "deliveryActor": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "artifactHash": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "target": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "status": {
+          "enum": [
+            "pending",
+            "succeeded",
+            "failed",
+            "unknown"
+          ]
+        },
+        "remoteSha": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^[a-f0-9]{40}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "projectId",
+        "logicalTaskId",
+        "stage",
+        "attempt",
+        "authorId",
+        "deliveryActor",
+        "artifactHash",
+        "target",
+        "status",
+        "remoteSha"
+      ],
+      "additionalProperties": false
+    },
+    "Node": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "projectId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "templateId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "inputs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+          }
+        },
+        "outputs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+          }
+        },
+        "requires": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "projectId",
+        "templateId",
+        "inputs",
+        "outputs",
+        "requires"
+      ],
+      "additionalProperties": false
+    },
+    "Edge": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "from": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "output": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "to": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "input": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "eventId": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "from",
+        "output",
+        "to",
+        "input",
+        "eventId"
+      ],
+      "additionalProperties": false
+    },
+    "Workflow": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "projectId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "nodes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+              },
+              "projectId": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+              },
+              "templateId": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+              },
+              "inputs": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+                }
+              },
+              "outputs": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+                }
+              },
+              "requires": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+                }
+              }
+            },
+            "required": [
+              "id",
+              "projectId",
+              "templateId",
+              "inputs",
+              "outputs",
+              "requires"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "edges": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+              },
+              "from": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+              },
+              "output": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+              },
+              "to": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+              },
+              "input": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+              },
+              "eventId": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "from",
+              "output",
+              "to",
+              "input",
+              "eventId"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "id",
+        "projectId",
+        "revision",
+        "nodes",
+        "edges"
+      ],
+      "additionalProperties": false
+    },
+    "Capability": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "environment": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "evidenceRef": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "support": {
+          "enum": [
+            "NATIVE",
+            "CONFIG",
+            "PLUGIN",
+            "CUSTOM",
+            "UNSUPPORTED",
+            "UNKNOWN"
+          ]
+        },
+        "evidence": {
+          "enum": [
+            "DOCUMENTED",
+            "STATIC_VERIFIED",
+            "RUNTIME_VERIFIED",
+            "UNVERIFIED"
+          ]
+        },
+        "availability": {
+          "enum": [
+            "AVAILABLE",
+            "UNAVAILABLE",
+            "UNKNOWN"
+          ]
+        },
+        "admission": {
+          "enum": [
+            "ALLOWED",
+            "RESTRICTED",
+            "BLOCKED",
+            "PENDING"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "environment",
+        "evidenceRef",
+        "support",
+        "evidence",
+        "availability",
+        "admission"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "enum": [
+            "0.1.0"
+          ]
+        },
+        "dataSource": {
+          "enum": [
+            "mock"
+          ]
+        },
+        "requestId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "entity": {
+          "enum": [
+            "DataSource"
+          ]
+        },
+        "payload": {
+          "$ref": "#/$defs/DataSource"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "dataSource",
+        "requestId",
+        "entity",
+        "payload"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "enum": [
+            "0.1.0"
+          ]
+        },
+        "dataSource": {
+          "enum": [
+            "mock"
+          ]
+        },
+        "requestId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "entity": {
+          "enum": [
+            "Coordinator"
+          ]
+        },
+        "payload": {
+          "$ref": "#/$defs/Coordinator"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "dataSource",
+        "requestId",
+        "entity",
+        "payload"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "enum": [
+            "0.1.0"
+          ]
+        },
+        "dataSource": {
+          "enum": [
+            "mock"
+          ]
+        },
+        "requestId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "entity": {
+          "enum": [
+            "Quota"
+          ]
+        },
+        "payload": {
+          "$ref": "#/$defs/Quota"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "dataSource",
+        "requestId",
+        "entity",
+        "payload"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "enum": [
+            "0.1.0"
+          ]
+        },
+        "dataSource": {
+          "enum": [
+            "mock"
+          ]
+        },
+        "requestId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "entity": {
+          "enum": [
+            "Checkpoint"
+          ]
+        },
+        "payload": {
+          "$ref": "#/$defs/Checkpoint"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "dataSource",
+        "requestId",
+        "entity",
+        "payload"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "enum": [
+            "0.1.0"
+          ]
+        },
+        "dataSource": {
+          "enum": [
+            "mock"
+          ]
+        },
+        "requestId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "entity": {
+          "enum": [
+            "Session"
+          ]
+        },
+        "payload": {
+          "$ref": "#/$defs/Session"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "dataSource",
+        "requestId",
+        "entity",
+        "payload"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "enum": [
+            "0.1.0"
+          ]
+        },
+        "dataSource": {
+          "enum": [
+            "mock"
+          ]
+        },
+        "requestId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "entity": {
+          "enum": [
+            "Project"
+          ]
+        },
+        "payload": {
+          "$ref": "#/$defs/Project"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "dataSource",
+        "requestId",
+        "entity",
+        "payload"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "enum": [
+            "0.1.0"
+          ]
+        },
+        "dataSource": {
+          "enum": [
+            "mock"
+          ]
+        },
+        "requestId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "entity": {
+          "enum": [
+            "Resource"
+          ]
+        },
+        "payload": {
+          "$ref": "#/$defs/Resource"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "dataSource",
+        "requestId",
+        "entity",
+        "payload"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "enum": [
+            "0.1.0"
+          ]
+        },
+        "dataSource": {
+          "enum": [
+            "mock"
+          ]
+        },
+        "requestId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "entity": {
+          "enum": [
+            "Agent"
+          ]
+        },
+        "payload": {
+          "$ref": "#/$defs/Agent"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "dataSource",
+        "requestId",
+        "entity",
+        "payload"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "enum": [
+            "0.1.0"
+          ]
+        },
+        "dataSource": {
+          "enum": [
+            "mock"
+          ]
+        },
+        "requestId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "entity": {
+          "enum": [
+            "Model"
+          ]
+        },
+        "payload": {
+          "$ref": "#/$defs/Model"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "dataSource",
+        "requestId",
+        "entity",
+        "payload"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "enum": [
+            "0.1.0"
+          ]
+        },
+        "dataSource": {
+          "enum": [
+            "mock"
+          ]
+        },
+        "requestId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "entity": {
+          "enum": [
+            "Account"
+          ]
+        },
+        "payload": {
+          "$ref": "#/$defs/Account"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "dataSource",
+        "requestId",
+        "entity",
+        "payload"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "enum": [
+            "0.1.0"
+          ]
+        },
+        "dataSource": {
+          "enum": [
+            "mock"
+          ]
+        },
+        "requestId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "entity": {
+          "enum": [
+            "Runtime"
+          ]
+        },
+        "payload": {
+          "$ref": "#/$defs/Runtime"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "dataSource",
+        "requestId",
+        "entity",
+        "payload"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "enum": [
+            "0.1.0"
+          ]
+        },
+        "dataSource": {
+          "enum": [
+            "mock"
+          ]
+        },
+        "requestId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "entity": {
+          "enum": [
+            "Role"
+          ]
+        },
+        "payload": {
+          "$ref": "#/$defs/Role"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "dataSource",
+        "requestId",
+        "entity",
+        "payload"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "enum": [
+            "0.1.0"
+          ]
+        },
+        "dataSource": {
+          "enum": [
+            "mock"
+          ]
+        },
+        "requestId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "entity": {
+          "enum": [
+            "Task"
+          ]
+        },
+        "payload": {
+          "$ref": "#/$defs/Task"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "dataSource",
+        "requestId",
+        "entity",
+        "payload"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "enum": [
+            "0.1.0"
+          ]
+        },
+        "dataSource": {
+          "enum": [
+            "mock"
+          ]
+        },
+        "requestId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "entity": {
+          "enum": [
+            "Attempt"
+          ]
+        },
+        "payload": {
+          "$ref": "#/$defs/Attempt"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "dataSource",
+        "requestId",
+        "entity",
+        "payload"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "enum": [
+            "0.1.0"
+          ]
+        },
+        "dataSource": {
+          "enum": [
+            "mock"
+          ]
+        },
+        "requestId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "entity": {
+          "enum": [
+            "Dispatch"
+          ]
+        },
+        "payload": {
+          "$ref": "#/$defs/Dispatch"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "dataSource",
+        "requestId",
+        "entity",
+        "payload"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "enum": [
+            "0.1.0"
+          ]
+        },
+        "dataSource": {
+          "enum": [
+            "mock"
+          ]
+        },
+        "requestId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "entity": {
+          "enum": [
+            "Authorization"
+          ]
+        },
+        "payload": {
+          "$ref": "#/$defs/Authorization"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "dataSource",
+        "requestId",
+        "entity",
+        "payload"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "enum": [
+            "0.1.0"
+          ]
+        },
+        "dataSource": {
+          "enum": [
+            "mock"
+          ]
+        },
+        "requestId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "entity": {
+          "enum": [
+            "Approval"
+          ]
+        },
+        "payload": {
+          "$ref": "#/$defs/Approval"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "dataSource",
+        "requestId",
+        "entity",
+        "payload"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "enum": [
+            "0.1.0"
+          ]
+        },
+        "dataSource": {
+          "enum": [
+            "mock"
+          ]
+        },
+        "requestId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "entity": {
+          "enum": [
+            "Artifact"
+          ]
+        },
+        "payload": {
+          "$ref": "#/$defs/Artifact"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "dataSource",
+        "requestId",
+        "entity",
+        "payload"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "enum": [
+            "0.1.0"
+          ]
+        },
+        "dataSource": {
+          "enum": [
+            "mock"
+          ]
+        },
+        "requestId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "entity": {
+          "enum": [
+            "Evidence"
+          ]
+        },
+        "payload": {
+          "$ref": "#/$defs/Evidence"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "dataSource",
+        "requestId",
+        "entity",
+        "payload"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "enum": [
+            "0.1.0"
+          ]
+        },
+        "dataSource": {
+          "enum": [
+            "mock"
+          ]
+        },
+        "requestId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "entity": {
+          "enum": [
+            "Event"
+          ]
+        },
+        "payload": {
+          "$ref": "#/$defs/Event"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "dataSource",
+        "requestId",
+        "entity",
+        "payload"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "enum": [
+            "0.1.0"
+          ]
+        },
+        "dataSource": {
+          "enum": [
+            "mock"
+          ]
+        },
+        "requestId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "entity": {
+          "enum": [
+            "Execution"
+          ]
+        },
+        "payload": {
+          "$ref": "#/$defs/Execution"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "dataSource",
+        "requestId",
+        "entity",
+        "payload"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "enum": [
+            "0.1.0"
+          ]
+        },
+        "dataSource": {
+          "enum": [
+            "mock"
+          ]
+        },
+        "requestId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "entity": {
+          "enum": [
+            "Review"
+          ]
+        },
+        "payload": {
+          "$ref": "#/$defs/Review"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "dataSource",
+        "requestId",
+        "entity",
+        "payload"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "enum": [
+            "0.1.0"
+          ]
+        },
+        "dataSource": {
+          "enum": [
+            "mock"
+          ]
+        },
+        "requestId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "entity": {
+          "enum": [
+            "Acceptance"
+          ]
+        },
+        "payload": {
+          "$ref": "#/$defs/Acceptance"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "dataSource",
+        "requestId",
+        "entity",
+        "payload"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "enum": [
+            "0.1.0"
+          ]
+        },
+        "dataSource": {
+          "enum": [
+            "mock"
+          ]
+        },
+        "requestId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "entity": {
+          "enum": [
+            "Delivery"
+          ]
+        },
+        "payload": {
+          "$ref": "#/$defs/Delivery"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "dataSource",
+        "requestId",
+        "entity",
+        "payload"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "enum": [
+            "0.1.0"
+          ]
+        },
+        "dataSource": {
+          "enum": [
+            "mock"
+          ]
+        },
+        "requestId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "entity": {
+          "enum": [
+            "Node"
+          ]
+        },
+        "payload": {
+          "$ref": "#/$defs/Node"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "dataSource",
+        "requestId",
+        "entity",
+        "payload"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "enum": [
+            "0.1.0"
+          ]
+        },
+        "dataSource": {
+          "enum": [
+            "mock"
+          ]
+        },
+        "requestId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "entity": {
+          "enum": [
+            "Edge"
+          ]
+        },
+        "payload": {
+          "$ref": "#/$defs/Edge"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "dataSource",
+        "requestId",
+        "entity",
+        "payload"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "enum": [
+            "0.1.0"
+          ]
+        },
+        "dataSource": {
+          "enum": [
+            "mock"
+          ]
+        },
+        "requestId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "entity": {
+          "enum": [
+            "Workflow"
+          ]
+        },
+        "payload": {
+          "$ref": "#/$defs/Workflow"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "dataSource",
+        "requestId",
+        "entity",
+        "payload"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "enum": [
+            "0.1.0"
+          ]
+        },
+        "dataSource": {
+          "enum": [
+            "mock"
+          ]
+        },
+        "requestId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "entity": {
+          "enum": [
+            "Capability"
+          ]
+        },
+        "payload": {
+          "$ref": "#/$defs/Capability"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "dataSource",
+        "requestId",
+        "entity",
+        "payload"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "enum": [
+            "0.1.0"
+          ]
+        },
+        "dataSource": {
+          "enum": [
+            "mock"
+          ]
+        },
+        "requestId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "commandId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "expectedRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "operation": {
+          "enum": [
+            "createSession"
+          ]
+        },
+        "payload": {
+          "$ref": "#/$defs/Session"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "dataSource",
+        "requestId",
+        "commandId",
+        "expectedRevision",
+        "operation",
+        "payload"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "enum": [
+            "0.1.0"
+          ]
+        },
+        "dataSource": {
+          "enum": [
+            "mock"
+          ]
+        },
+        "requestId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "commandId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "expectedRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "operation": {
+          "enum": [
+            "switchModel"
+          ]
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "sessionId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+            },
+            "modelId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+            },
+            "capabilityId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+            }
+          },
+          "required": [
+            "sessionId",
+            "modelId",
+            "capabilityId"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "dataSource",
+        "requestId",
+        "commandId",
+        "expectedRevision",
+        "operation",
+        "payload"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "enum": [
+            "0.1.0"
+          ]
+        },
+        "dataSource": {
+          "enum": [
+            "mock"
+          ]
+        },
+        "requestId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "commandId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "expectedRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "operation": {
+          "enum": [
+            "attachResource"
+          ]
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "projectId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+            },
+            "resourceId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+            }
+          },
+          "required": [
+            "projectId",
+            "resourceId"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "dataSource",
+        "requestId",
+        "commandId",
+        "expectedRevision",
+        "operation",
+        "payload"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "enum": [
+            "0.1.0"
+          ]
+        },
+        "dataSource": {
+          "enum": [
+            "mock"
+          ]
+        },
+        "requestId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "commandId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "expectedRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "operation": {
+          "enum": [
+            "updateSettings"
+          ]
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "theme": {
+              "enum": [
+                "dark",
+                "light",
+                "system"
+              ]
+            },
+            "density": {
+              "enum": [
+                "default",
+                "compact"
+              ]
+            }
+          },
+          "required": [
+            "theme",
+            "density"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "dataSource",
+        "requestId",
+        "commandId",
+        "expectedRevision",
+        "operation",
+        "payload"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "enum": [
+            "0.1.0"
+          ]
+        },
+        "dataSource": {
+          "enum": [
+            "mock"
+          ]
+        },
+        "requestId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "commandId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "expectedRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "operation": {
+          "enum": [
+            "observe"
+          ]
+        },
+        "payload": {
+          "$ref": "#/$defs/Event"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "dataSource",
+        "requestId",
+        "commandId",
+        "expectedRevision",
+        "operation",
+        "payload"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "enum": [
+            "0.1.0"
+          ]
+        },
+        "dataSource": {
+          "enum": [
+            "mock"
+          ]
+        },
+        "requestId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "commandId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "expectedRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "operation": {
+          "enum": [
+            "verifyEvidence"
+          ]
+        },
+        "payload": {
+          "$ref": "#/$defs/Evidence"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "dataSource",
+        "requestId",
+        "commandId",
+        "expectedRevision",
+        "operation",
+        "payload"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "enum": [
+            "0.1.0"
+          ]
+        },
+        "dataSource": {
+          "enum": [
+            "mock"
+          ]
+        },
+        "requestId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "commandId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "expectedRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "operation": {
+          "enum": [
+            "recordReview"
+          ]
+        },
+        "payload": {
+          "$ref": "#/$defs/Review"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "dataSource",
+        "requestId",
+        "commandId",
+        "expectedRevision",
+        "operation",
+        "payload"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "enum": [
+            "0.1.0"
+          ]
+        },
+        "dataSource": {
+          "enum": [
+            "mock"
+          ]
+        },
+        "requestId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "commandId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "expectedRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "operation": {
+          "enum": [
+            "recordAcceptance"
+          ]
+        },
+        "payload": {
+          "$ref": "#/$defs/Acceptance"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "dataSource",
+        "requestId",
+        "commandId",
+        "expectedRevision",
+        "operation",
+        "payload"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "enum": [
+            "0.1.0"
+          ]
+        },
+        "dataSource": {
+          "enum": [
+            "mock"
+          ]
+        },
+        "requestId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "commandId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "expectedRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "operation": {
+          "enum": [
+            "restoreCheckpoint"
+          ]
+        },
+        "payload": {
+          "$ref": "#/$defs/Checkpoint"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "dataSource",
+        "requestId",
+        "commandId",
+        "expectedRevision",
+        "operation",
+        "payload"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "enum": [
+            "0.1.0"
+          ]
+        },
+        "dataSource": {
+          "enum": [
+            "mock"
+          ]
+        },
+        "requestId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "commandId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "expectedRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "operation": {
+          "enum": [
+            "claim"
+          ]
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "projectId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+            },
+            "logicalTaskId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+            },
+            "stage": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+            },
+            "attempt": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "executorId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+            },
+            "authorizationId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+            },
+            "inputSha": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{40}$"
+            }
+          },
+          "required": [
+            "projectId",
+            "logicalTaskId",
+            "stage",
+            "attempt",
+            "executorId",
+            "authorizationId",
+            "inputSha"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "dataSource",
+        "requestId",
+        "commandId",
+        "expectedRevision",
+        "operation",
+        "payload"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "enum": [
+            "0.1.0"
+          ]
+        },
+        "dataSource": {
+          "enum": [
+            "mock"
+          ]
+        },
+        "requestId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "commandId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "expectedRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "operation": {
+          "enum": [
+            "recordIntent"
+          ]
+        },
+        "payload": {
+          "$ref": "#/$defs/Dispatch"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "dataSource",
+        "requestId",
+        "commandId",
+        "expectedRevision",
+        "operation",
+        "payload"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "enum": [
+            "0.1.0"
+          ]
+        },
+        "dataSource": {
+          "enum": [
+            "mock"
+          ]
+        },
+        "requestId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "commandId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "expectedRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "operation": {
+          "enum": [
+            "reconcile"
+          ]
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "projectId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+            },
+            "logicalTaskId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+            },
+            "stage": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+            },
+            "attempt": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "ownerEpoch": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "dispatchId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+            }
+          },
+          "required": [
+            "projectId",
+            "logicalTaskId",
+            "stage",
+            "attempt",
+            "ownerEpoch",
+            "dispatchId"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "dataSource",
+        "requestId",
+        "commandId",
+        "expectedRevision",
+        "operation",
+        "payload"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "enum": [
+            "0.1.0"
+          ]
+        },
+        "dataSource": {
+          "enum": [
+            "mock"
+          ]
+        },
+        "requestId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "commandId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "expectedRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "operation": {
+          "enum": [
+            "requestStop"
+          ]
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "projectId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+            },
+            "logicalTaskId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+            },
+            "stage": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+            },
+            "attempt": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "ownerEpoch": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "dispatchId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+            }
+          },
+          "required": [
+            "projectId",
+            "logicalTaskId",
+            "stage",
+            "attempt",
+            "ownerEpoch",
+            "dispatchId"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "dataSource",
+        "requestId",
+        "commandId",
+        "expectedRevision",
+        "operation",
+        "payload"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "enum": [
+            "0.1.0"
+          ]
+        },
+        "dataSource": {
+          "enum": [
+            "mock"
+          ]
+        },
+        "requestId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "commandId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "expectedRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "operation": {
+          "enum": [
+            "release"
+          ]
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "projectId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+            },
+            "logicalTaskId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+            },
+            "stage": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+            },
+            "attempt": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "ownerEpoch": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "dispatchId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+            }
+          },
+          "required": [
+            "projectId",
+            "logicalTaskId",
+            "stage",
+            "attempt",
+            "ownerEpoch",
+            "dispatchId"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "dataSource",
+        "requestId",
+        "commandId",
+        "expectedRevision",
+        "operation",
+        "payload"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "enum": [
+            "0.1.0"
+          ]
+        },
+        "dataSource": {
+          "enum": [
+            "mock"
+          ]
+        },
+        "requestId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "commandId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "expectedRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "operation": {
+          "enum": [
+            "takeover"
+          ]
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "projectId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+            },
+            "logicalTaskId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+            },
+            "stage": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+            },
+            "attempt": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "ownerEpoch": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "dispatchId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+            },
+            "checkpointHash": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "nextExecutorId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+            }
+          },
+          "required": [
+            "projectId",
+            "logicalTaskId",
+            "stage",
+            "attempt",
+            "ownerEpoch",
+            "dispatchId",
+            "checkpointHash",
+            "nextExecutorId"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "dataSource",
+        "requestId",
+        "commandId",
+        "expectedRevision",
+        "operation",
+        "payload"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "enum": [
+            "0.1.0"
+          ]
+        },
+        "dataSource": {
+          "enum": [
+            "mock"
+          ]
+        },
+        "requestId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "commandId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "expectedRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "operation": {
+          "enum": [
+            "decideApproval"
+          ]
+        },
+        "payload": {
+          "$ref": "#/$defs/Approval"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "dataSource",
+        "requestId",
+        "commandId",
+        "expectedRevision",
+        "operation",
+        "payload"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "enum": [
+            "0.1.0"
+          ]
+        },
+        "dataSource": {
+          "enum": [
+            "mock"
+          ]
+        },
+        "requestId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "commandId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "expectedRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "operation": {
+          "enum": [
+            "recordDelivery"
+          ]
+        },
+        "payload": {
+          "$ref": "#/$defs/Delivery"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "dataSource",
+        "requestId",
+        "commandId",
+        "expectedRevision",
+        "operation",
+        "payload"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "enum": [
+            "0.1.0"
+          ]
+        },
+        "dataSource": {
+          "enum": [
+            "mock"
+          ]
+        },
+        "requestId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "commandId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "expectedRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "operation": {
+          "enum": [
+            "saveWorkflow"
+          ]
+        },
+        "payload": {
+          "$ref": "#/$defs/Workflow"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "dataSource",
+        "requestId",
+        "commandId",
+        "expectedRevision",
+        "operation",
+        "payload"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "enum": [
+            "0.1.0"
+          ]
+        },
+        "dataSource": {
+          "enum": [
+            "mock"
+          ]
+        },
+        "requestId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "commandId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "expectedRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "operation": {
+          "enum": [
+            "simulate"
+          ]
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "projectId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+            },
+            "workflowId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "fixtureId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+            }
+          },
+          "required": [
+            "projectId",
+            "workflowId",
+            "revision",
+            "fixtureId"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "dataSource",
+        "requestId",
+        "commandId",
+        "expectedRevision",
+        "operation",
+        "payload"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "enum": [
+            "0.1.0"
+          ]
+        },
+        "dataSource": {
+          "enum": [
+            "mock"
+          ]
+        },
+        "requestId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "commandId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "expectedRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "operation": {
+          "enum": [
+            "closeSession"
+          ]
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "sessionId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+            },
+            "mode": {
+              "enum": [
+                "tab",
+                "detach",
+                "stop-local",
+                "cancel-remote",
+                "unlink"
+              ]
+            }
+          },
+          "required": [
+            "sessionId",
+            "mode"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "dataSource",
+        "requestId",
+        "commandId",
+        "expectedRevision",
+        "operation",
+        "payload"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "enum": [
+            "0.1.0"
+          ]
+        },
+        "dataSource": {
+          "enum": [
+            "mock"
+          ]
+        },
+        "requestId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "operation": {
+          "enum": [
+            "exportCheckpoint"
+          ]
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "projectId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+            },
+            "logicalTaskId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+            },
+            "stage": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+            },
+            "attempt": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "ownerEpoch": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "dispatchId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+            }
+          },
+          "required": [
+            "projectId",
+            "logicalTaskId",
+            "stage",
+            "attempt",
+            "ownerEpoch",
+            "dispatchId"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "dataSource",
+        "requestId",
+        "operation",
+        "payload"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "enum": [
+            "0.1.0"
+          ]
+        },
+        "dataSource": {
+          "enum": [
+            "mock"
+          ]
+        },
+        "requestId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "operation": {
+          "enum": [
+            "getSnapshot"
+          ]
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "projectId": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "projectId"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "dataSource",
+        "requestId",
+        "operation",
+        "payload"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "enum": [
+            "0.1.0"
+          ]
+        },
+        "dataSource": {
+          "enum": [
+            "mock"
+          ]
+        },
+        "requestId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "operation": {
+          "enum": [
+            "listEvents"
+          ]
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "streamId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+            },
+            "afterSeq": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "streamId",
+            "afterSeq"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "dataSource",
+        "requestId",
+        "operation",
+        "payload"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "enum": [
+            "0.1.0"
+          ]
+        },
+        "dataSource": {
+          "enum": [
+            "mock"
+          ]
+        },
+        "requestId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "operation": {
+          "enum": [
+            "listWorkflows"
+          ]
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "projectId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+            }
+          },
+          "required": [
+            "projectId"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "dataSource",
+        "requestId",
+        "operation",
+        "payload"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "enum": [
+            "0.1.0"
+          ]
+        },
+        "dataSource": {
+          "enum": [
+            "mock"
+          ]
+        },
+        "requestId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "operation": {
+          "enum": [
+            "getWorkflow"
+          ]
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "projectId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+            },
+            "workflowId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "projectId",
+            "workflowId",
+            "revision"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "dataSource",
+        "requestId",
+        "operation",
+        "payload"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "enum": [
+            "0.1.0"
+          ]
+        },
+        "dataSource": {
+          "enum": [
+            "mock"
+          ]
+        },
+        "requestId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "operation": {
+          "enum": [
+            "validateWorkflow"
+          ]
+        },
+        "payload": {
+          "$ref": "#/$defs/Workflow"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "dataSource",
+        "requestId",
+        "operation",
+        "payload"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "enum": [
+            "0.1.0"
+          ]
+        },
+        "dataSource": {
+          "enum": [
+            "mock"
+          ]
+        },
+        "requestId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "operation": {
+          "enum": [
+            "getRun"
+          ]
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "runId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+            }
+          },
+          "required": [
+            "runId"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "dataSource",
+        "requestId",
+        "operation",
+        "payload"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "enum": [
+            "0.1.0"
+          ]
+        },
+        "dataSource": {
+          "enum": [
+            "mock"
+          ]
+        },
+        "requestId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+        },
+        "operation": {
+          "enum": [
+            "replay"
+          ]
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "runId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$"
+            },
+            "afterSeq": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "runId",
+            "afterSeq"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "dataSource",
+        "requestId",
+        "operation",
+        "payload"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}
