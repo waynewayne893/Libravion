@@ -137,21 +137,131 @@ fn check_id(path: &Path) -> std::io::Result<()> {
     handle.try_lock_shared().map_err(std::io::Error::from)
 }
 
-pub fn access_warning() -> Option<String> {
-    let home = std::env::var_os("CODEX_HOME")
-        .filter(|s| !s.is_empty())
-        .map(PathBuf::from)
-        .or_else(|| std::env::home_dir().map(|p| p.join(".codex")))?;
-    if !home.is_absolute() {
-        return None;
+#[cfg(windows)]
+fn process_is_low_integrity() -> Option<bool> {
+    use std::ffi::c_void;
+
+    const TOKEN_QUERY: u32 = 0x0008;
+    const TOKEN_INTEGRITY_LEVEL: u32 = 25;
+    const SECURITY_MANDATORY_MEDIUM_RID: u32 = 0x2000;
+
+    #[repr(C)]
+    struct SidAndAttributes {
+        sid: *mut c_void,
+        attributes: u32,
     }
-    let error = check_id(&home.join("installation_id")).err()?;
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetCurrentProcess() -> *mut c_void;
+        fn CloseHandle(handle: *mut c_void) -> i32;
+    }
+
+    #[link(name = "advapi32")]
+    extern "system" {
+        fn OpenProcessToken(
+            process_handle: *mut c_void,
+            desired_access: u32,
+            token_handle: *mut *mut c_void,
+        ) -> i32;
+        fn GetTokenInformation(
+            token_handle: *mut c_void,
+            token_information_class: u32,
+            token_information: *mut c_void,
+            token_information_length: u32,
+            return_length: *mut u32,
+        ) -> i32;
+        fn GetSidSubAuthorityCount(sid: *mut c_void) -> *mut u8;
+        fn GetSidSubAuthority(sid: *mut c_void, sub_authority: u32) -> *mut u32;
+    }
+
+    unsafe {
+        let mut token: *mut c_void = std::ptr::null_mut();
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 || token.is_null()
+        {
+            return None;
+        }
+
+        let mut needed: u32 = 0;
+        let _ = GetTokenInformation(
+            token,
+            TOKEN_INTEGRITY_LEVEL,
+            std::ptr::null_mut(),
+            0,
+            &mut needed,
+        );
+        if needed < std::mem::size_of::<SidAndAttributes>() as u32 {
+            CloseHandle(token);
+            return None;
+        }
+
+        let words = (needed as usize).div_ceil(std::mem::size_of::<usize>());
+        let mut buf = vec![0usize; words];
+        let ok = GetTokenInformation(
+            token,
+            TOKEN_INTEGRITY_LEVEL,
+            buf.as_mut_ptr() as *mut c_void,
+            needed,
+            &mut needed,
+        );
+        CloseHandle(token);
+        if ok == 0 {
+            return None;
+        }
+
+        let label = &*(buf.as_ptr() as *const SidAndAttributes);
+        if label.sid.is_null() {
+            return None;
+        }
+        let count_ptr = GetSidSubAuthorityCount(label.sid);
+        if count_ptr.is_null() || *count_ptr == 0 {
+            return None;
+        }
+        let rid_ptr = GetSidSubAuthority(label.sid, u32::from(*count_ptr - 1));
+        if rid_ptr.is_null() {
+            return None;
+        }
+        Some(*rid_ptr < SECURITY_MANDATORY_MEDIUM_RID)
+    }
+}
+
+#[cfg(not(windows))]
+fn process_is_low_integrity() -> Option<bool> {
+    None
+}
+
+fn format_access_warning(low_integrity: bool, probe: std::io::Result<()>) -> Option<String> {
+    if low_integrity {
+        return Some(
+            "当前 Libravion 进程运行在 Windows 低完整性级别（通常因程序位于带低完整性标签的目录或由受限沙箱启动），子进程 Codex 将无法读写 installation_id（Windows 5）。请将 Libravion.exe 复制到正常目录（如 D:\\Libravion 下的独立空目录）后再运行，无需修改 .codex 权限。"
+                .to_owned(),
+        );
+    }
+    let error = probe.err()?;
     let reason = match error.raw_os_error() {
         Some(5) => "拒绝访问（Windows 5）".to_owned(),
         Some(n) => format!("系统错误 {n}"),
         None => "文件类型或锁状态异常".to_owned(),
     };
-    Some(format!("Libravion 无法以读写方式打开并共享锁定 Codex 的 installation_id，{reason}。请先核对当前用户的文件访问限制。未读取标识内容。"))
+    Some(format!(
+        "Libravion 无法以读写方式打开并共享锁定 Codex 的 installation_id，{reason}。请勿放宽 .codex 目录权限，请先核对进程启动来源或宿主安全拦截策略。未读取标识内容。"
+    ))
+}
+
+pub fn access_warning() -> Option<String> {
+    let low_integrity = process_is_low_integrity().unwrap_or(false);
+    let home = std::env::var_os("CODEX_HOME")
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| std::env::home_dir().map(|p| p.join(".codex")))?;
+    if !home.is_absolute() {
+        return if low_integrity {
+            format_access_warning(true, Ok(()))
+        } else {
+            None
+        };
+    }
+    format_access_warning(low_integrity, check_id(&home.join("installation_id")))
 }
 
 fn desktop_runtime() -> Option<PathBuf> {
@@ -478,6 +588,34 @@ fn event<'a>(v: &'a Value, thread: &str, turn: &str) -> Result<Event<'a>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn low_integrity_warning_guides_relocation_not_acl_edits() {
+        let ok_probe = format_access_warning(true, Ok(()))
+            .expect("low integrity should warn before connecting");
+        assert!(ok_probe.contains("低完整性级别"));
+        assert!(ok_probe.contains("无需修改 .codex 权限"));
+
+        let os5_probe = format_access_warning(
+            true,
+            Err(std::io::Error::from_raw_os_error(5)),
+        )
+        .expect("low integrity with os error 5 should warn");
+        assert!(os5_probe.contains("低完整性级别"));
+        assert!(os5_probe.contains("无需修改 .codex 权限"));
+
+        assert_eq!(format_access_warning(false, Ok(())), None);
+        let medium_os5 = format_access_warning(false, Err(std::io::Error::from_raw_os_error(5)))
+            .expect("medium integrity os error 5 should warn");
+        assert!(medium_os5.contains("拒绝访问（Windows 5）"));
+        assert!(medium_os5.contains("请勿放宽 .codex 目录权限"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_integrity_probe_reads_current_token() {
+        assert!(process_is_low_integrity().is_some());
+    }
 
     #[test]
     fn id_probe_neither_creates_nor_rewrites() -> Result<()> {

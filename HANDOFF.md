@@ -2,6 +2,12 @@
 
 ## M2–M3 · [工程任务 #15](https://github.com/waynewayne893/Libravion/issues/15)
 
+- [√] **Antigravity 接续（基于 `6ad0392cc9d11f1a160ce3e61efa6befe5f2972f`）**：已核实原 Codex 进程与下游无残留测试活动、`verify / 5` 为 `not_started`；保留已有 Core（SQLite）、IPC、Workspace 与 Codex Adapter 实现。
+- [√] **定位并实证 Windows OS Error 5 根因**：`<DESKTOP_WORKSPACE>\Libravion` 目录带有可继承的 NTFS `S:AI(ML;OICI;NW;;;LW)`（`Low Mandatory Level`，No-Write-Up）标签，导致其下编译或存放的 `Libravion.exe` 与 `probe.exe` 及子进程 `codex.exe` 继承低完整性级别，在写打开处于 Medium IL 的 `%USERPROFILE%\.codex\installation_id` 时被 Windows MIC 拦截报 Windows 5（而 `installation_id` 本身 `IsReadOnly=False`、`0 DENY ACEs`、`Everyone:(F)`）。未修改任何 ACL，仅将 `probe.exe` 复制至普通完整性目录 `D:\Libravion\ops\M2-M3\agy-check\probe.exe` 后即实测 `installation_id` 返回 `rw+shared Ok(true)`。
+- [√] **最小化离线诊断修复与文档补充**：在 `native.rs` 新增 Windows 进程令牌完整性级别检测（`process_is_low_integrity()`），在低完整性上下文中提前给出迁移至普通目录（如 `D:\Libravion` 子目录）指引而不诱导修改 `.codex` ACL；更新 `apps/desktop/src-tauri/README.md`，并通过离线 `npm run build`、`node --test`、Rust 单测与 `cargo build --release --locked --offline`。
+- [ ] **等待 Human 重新授权真实 Codex Runtime 连接（`verify / 5`）**：已将干净 Medium IL 候选产物暂存至 `D:\Libravion\ops\M2-M3\verify5-candidate\Libravion.exe`（SHA-256 `bbc31a0416f892f0d3f8b9fd805f623f3838aaede97726c6d6936e30d0aba7cc`，Rust 12/12、Node 6/6 通过），待 Human 批准后以普通完整性宿主执行已登录原生连接、模型发现、首次流式回复及重启恢复验收（`review=pending`，`acceptance=pending`）。
+
+### 此前 Codex 本地交接记录（截至 `07f135d9` / `6ad0392c`）
 - [√] 本地分支 `codex/m2-m3-implementation` 基于已核验的 `f3575d6cddeecd80c9e6fe6acae4e995afba9597`。已包含 #14、#13。Recovery 最终 EXE 哈希与既有窗口验证记录一致，Human 实测文件身份待核。#12 仅作 Mock 对照。参考 REUSE-001（`da1391efde98fd44105bcb7fba97370a28dc6e5d`）的 stdio、进程生命周期和线程映射思路，未引入 Orca 源码。
 - [√] 真实数据入口、SQLite 单实例状态和本地笔记已接通。[构建与操作](apps/desktop/src-tauri/README.md)。本机验证创建项目、会话、资源和笔记，退出后重开，核对选中项、正文和数据完整性。浏览器仍为模拟预览。
 - [√] Rust 8 项和 Node 6 项通过，含合成协议子进程及既有 Web Mock 测试。Windows 诊断版与本机 CLI 0.175.0 无账号隔离握手成功，返回 11 条目录记录。不能据此确定账号可用模型。

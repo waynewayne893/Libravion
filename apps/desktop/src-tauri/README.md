@@ -18,7 +18,7 @@ cargo test --release --locked
 
 ## 本地工作区
 
-　　将 EXE 放入当前用户独享、可写的空目录后打开。它在同级 `workspace-v1/workspace.sqlite3` 中保存明文项目、会话、笔记、资源和原生线程映射。一次只打开一个实例。关闭程序后再备份或移动整个目录。不要上传数据库、运行目录和 `webview2-data`。在新目录单独启动 EXE 会看到新的工作区。
+　　将 EXE 放入当前用户独享、可写的普通完整性级别空目录（如 `D:\Libravion` 下的独立子目录）后打开。不要将 EXE 置于曾被 Windows 沙箱打上低完整性标签（`Low Mandatory Level`）的目录中，否则 Windows MIC 会使宿主及子进程 Codex 降级为低完整性并导致 `installation_id` 报 Windows 5。它在同级 `workspace-v1/workspace.sqlite3` 中保存明文项目、会话、笔记、资源和原生线程映射。一次只打开一个实例。关闭程序后再备份或移动整个目录。不要上传数据库、运行目录和 `webview2-data`。在新目录单独启动 EXE 会看到新的工作区。
 
 　　新建项目或选择独立会话，再新建会话。项目资源仅保存文本或链接。笔记只保存在本机。浏览器预览及其模拟 Control Center 仍可通过 `npm run dev` 使用，与桌面数据隔离。
 
