@@ -14,7 +14,7 @@ type Snapshot = {
   turns: { id: number, prompt: string, reply: string | null, model: string | null,
     state: 'completed' | 'unknown' | 'pending' | 'note' }[]
 }
-type Adapter = { executable: string | null }
+type Adapter = { executable: string | null, warning: string | null }
 const titles = {
   project: '新建项目', session: '新建会话', resource: '添加项目资源',
   renameProject: '重命名项目', renameSession: '重命名会话', removeResource: '移除资源',
@@ -45,8 +45,8 @@ export function Desktop() {
   const unresolved = data?.turns.some(t => ['pending','unknown'].includes(t.state))
   useEffect(() => {
     let current = true
-    Promise.all([read(), invoke<Adapter>('adapter')]).then(([db, runtime]) => {
-      if (current) { setData(db); setAdapter(runtime) }
+    read().then(db => {
+      if (current) setData(db)
     }).catch(e => { if (current) setError(String(e)) })
     return () => { current = false }
   }, [])
@@ -57,6 +57,10 @@ export function Desktop() {
   useEffect(() => { end.current?.scrollIntoView() }, [data, delta])
 
   function open(kind: Modal, initial = '') {
+    if (kind === 'connect') {
+      setAdapter(undefined)
+      invoke<Adapter>('adapter').then(setAdapter).catch(e => setError(String(e)))
+    }
     setError(''); setName(initial); setText(''); setModal(kind)
   }
   async function run(label: string, fn: () => Promise<void>) {
@@ -180,7 +184,8 @@ export function Desktop() {
         {modal === 'resource' && <label>内容<textarea required maxLength={20000} value={text} onChange={e => setText(e.target.value)}/></label>}
         {modal === 'removeResource' && <p>将从本地项目中移除「{resource?.name}」，此操作无法撤销。</p>}
         {modal === 'connect' && <><p>将启动下列程序，使用已有登录状态获取模型列表。请确认路径可信。</p>
-          <code>{adapter?.executable ?? '未找到原生程序，请通过 LIBRAVION_CODEX_EXE 指定 codex.exe 绝对路径后重启。'}</code></>}
+          {adapter?.warning && !error && <p role="alert">{adapter.warning}</p>}
+          <code>{!adapter ? '正在检查本机运行环境…' : adapter.executable ?? '未找到原生程序，请通过 LIBRAVION_CODEX_EXE 指定 codex.exe 绝对路径后重启。'}</code></>}
         {modal === 'send' && <><p>仅将这条消息发给 {model}，继续当前 Codex 线程并消耗已有额度。原生运行时也会保留线程。发送后自动断开。</p>
           <div className="preview">{draft}</div></>}
         {error && <div role="alert">{error}</div>}

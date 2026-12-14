@@ -36,7 +36,7 @@ fn workspace(core: State<'_, Core>, edit: Option<Edit>) -> Ipc<Value> {
 #[tauri::command]
 fn adapter(core: State<'_, Core>) -> Ipc<Value> {
     let r = core.registry.try_lock().map_err(|_| "Codex 正忙")?;
-    Ok(json!({"provider":"codex","executable":r.codex}))
+    Ok(json!({"provider":"codex","executable":r.codex,"warning":native::access_warning()}))
 }
 
 #[tauri::command]

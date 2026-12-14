@@ -22,6 +22,7 @@ impl Registry {
             "codex-win32-x64/vendor/x86_64-pc-windows-msvc/bin/codex.exe"
         );
         let codex = configured
+            .or_else(desktop_runtime)
             .or_else(|| {
                 let dirs = std::env::var_os("PATH")?;
                 std::env::split_paths(&dirs)
@@ -41,7 +42,15 @@ impl Registry {
     pub fn connect(&mut self, dir: &Path) -> Result<Vec<String>> {
         self.connection = None;
         let mut server = Server::open(self.codex.as_deref().ok_or("未找到 Codex Runtime")?, dir)?;
-        server.initialize()?;
+        server.initialize().map_err(|e| {
+            let reason = e.to_string();
+            if reason.contains("拒绝访问") {
+                if let Some(note) = access_warning() {
+                    return format!("{reason}。{note}");
+                }
+            }
+            reason
+        })?;
         let models = server.models.clone();
         self.connection = Some(server);
         Ok(models)
@@ -90,7 +99,9 @@ fn frame(reader: &mut impl BufRead) -> std::result::Result<Value, &'static str> 
 // Classify locally. Never send raw diagnostics, account data or paths to the webview.
 fn category(bytes: &[u8]) -> Option<&'static str> {
     let line = String::from_utf8_lossy(bytes).to_ascii_lowercase();
-    if line.contains("access is denied")
+    if line.contains("sqlite state runtime") || line.contains("failed to open state db") {
+        Some("状态数据库不可用")
+    } else if line.contains("access is denied")
         || line.contains("os error 5)")
         || line.contains("permission denied")
     {
@@ -107,6 +118,66 @@ fn category(bytes: &[u8]) -> Option<&'static str> {
         None
     }
 }
+// Check the access needed by Codex 0.177.4 without creating, reading or
+// modifying the installation ID. This is the host's view, not a guarantee
+// that a different executable has the same Windows permissions.
+fn check_id(path: &Path) -> std::io::Result<()> {
+    let metadata = match std::fs::symlink_metadata(path) {
+        Ok(m) => m,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(e),
+    };
+    if !metadata.is_file() {
+        return Err(std::io::Error::other("not a regular file"));
+    }
+    let handle = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(path)?;
+    handle.try_lock_shared().map_err(std::io::Error::from)
+}
+
+pub fn access_warning() -> Option<String> {
+    let home = std::env::var_os("CODEX_HOME")
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| std::env::home_dir().map(|p| p.join(".codex")))?;
+    if !home.is_absolute() {
+        return None;
+    }
+    let error = check_id(&home.join("installation_id")).err()?;
+    let reason = match error.raw_os_error() {
+        Some(5) => "拒绝访问（Windows 5）".to_owned(),
+        Some(n) => format!("系统错误 {n}"),
+        None => "文件类型或锁状态异常".to_owned(),
+    };
+    Some(format!("Libravion 无法以读写方式打开并共享锁定 Codex 的 installation_id，{reason}。请先核对当前用户的文件访问限制。未读取标识内容。"))
+}
+
+fn desktop_runtime() -> Option<PathBuf> {
+    if let Some(exe) = std::env::var_os("CODEX_APP_RUNTIME_CLI_PATH")
+        .map(PathBuf::from)
+        .filter(|p| {
+            p.is_absolute() && p.is_file() && p.file_name().is_some_and(|s| s == "codex.exe")
+        })
+    {
+        return Some(exe);
+    }
+    let root = PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("OpenAI/Codex/bin");
+    if !root.is_absolute() {
+        return None;
+    }
+    let mut choices = std::fs::read_dir(root)
+        .ok()?
+        .flatten()
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+        .map(|e| e.path().join("codex.exe"))
+        .filter(|p| p.is_file());
+    let exe = choices.next()?;
+    // Do not guess the active version if an update left several installations.
+    choices.next().is_none().then_some(exe)
+}
+
 impl Server {
     fn open(exe: &Path, dir: &Path) -> Result<Self> {
         std::fs::create_dir_all(dir)?;
@@ -136,6 +207,7 @@ impl Server {
             cmd.args(["--disable", key]);
         }
         for setting in [
+            "notify=[]",
             "agents.enabled=false",
             "web_search=\"disabled\"",
             "mcp_servers={}",
@@ -406,6 +478,49 @@ fn event<'a>(v: &'a Value, thread: &str, turn: &str) -> Result<Event<'a>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn id_probe_neither_creates_nor_rewrites() -> Result<()> {
+        let root = std::env::temp_dir().join(format!(
+            "lv-probe-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)?
+                .as_nanos()
+        ));
+        std::fs::create_dir(&root)?;
+        let path = root.join("installation_id");
+        check_id(&path)?;
+        assert!(!path.exists());
+        assert!(check_id(&root).is_err());
+        std::fs::write(&path, b"fixture")?;
+        check_id(&path)?;
+        let other = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(&path)?;
+        other.try_lock()?;
+        assert!(check_id(&path).is_err());
+        drop(other);
+        assert_eq!(std::fs::read(&path)?, b"fixture");
+        std::fs::remove_file(path)?;
+        std::fs::remove_dir(root)?;
+        Ok(())
+    }
+
+    #[test]
+    fn classify_without_disclosing_paths() {
+        assert_eq!(
+            category(b"Error: permission denied (os error 5)"),
+            Some("拒绝访问")
+        );
+        assert_eq!(
+            category(b"failed to initialize SQLite state runtime under /private: os error 5)"),
+            Some("状态数据库不可用")
+        );
+        assert_eq!(category(b"opaque data /private"), None);
+    }
+
     #[test]
     fn scoped_events_only() -> Result<()> {
         let v = json!({"method":"item/agentMessage/delta","params":{"threadId":"a","turnId":"b","delta":"hello"}});
