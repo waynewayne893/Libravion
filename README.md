@@ -103,6 +103,18 @@ affiliation, or verified integration.
 - [WF5-Core architecture](docs/v5/architecture.md) · [WF5-Bridge tracks](docs/v5/tracks.md) · [Shared contract](docs/v5/shared-contract.md)
 - [WF5 research and historical records](docs/README.md#wf5-研究与历史) · [V4 archive](docs/history/v4/archive.md) · [V4 frozen decision and evidence](https://github.com/waynewayne893/Libravion/blob/ed637c00109c206803b13dba512c190bf22c820f/README.md#r01-证据索引)
 
+- ## Acknowledgements
+
+Libravion gratefully acknowledges [Orca](https://github.com/stablyai/orca), developed by Lovecast Inc. and its open-source contributors.
+
+Orca's work on native AI agent integration, session management, process isolation, and remote development infrastructure has provided valuable technical references for the development of Libravion.
+
+We deeply appreciate the time, expertise, and effort that the Orca team and its contributors have invested in advancing the open-source AI developer ecosystem.
+
+Libravion is an independently developed project with its own architecture, user experience, and human-governed workflow model. Any reused third-party components will be attributed and distributed in accordance with their respective licenses.
+
+We believe that open-source innovation advances through shared knowledge, transparent attribution, and mutual respect.
+
 ## Contributing & License
 
 Please discuss proposed changes in [GitHub Issues](https://github.com/waynewayne893/Libravion/issues)
