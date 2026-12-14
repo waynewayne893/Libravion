@@ -7,6 +7,7 @@
 | [设计归档](design/README.md) | v0.2 Complete、品牌母版、版本优先级与本地归档校验。 |
 | [Master Blueprint](architecture/master-blueprint.md) | BP-001 至 BP-010，技术蓝图候选。 |
 | [工程治理](../AGENTS.md) | DB-01 权限与接续，DB-02 证据与验收。新任务使用[工程任务模板](../.github/ISSUE_TEMPLATE/engineering-task.md)。 |
+| [E0-002 工程实施准备](engineering/README.md) | D01–D07 规划、设计资产核验、Mock 场景、并行计划、验收与阻碍登记（`DSH Attempt 2`；`review/acceptance=pending`）。 |
 
 ## WF5 研究与历史
 

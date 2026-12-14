@@ -1,5 +1,16 @@
 # 当前交接
 
+## LIBRAVION-ENG-E0-002 · UI/UX 工程实施准备（DSH Attempt 2）
+
+- [√] MiniMax Attempt 1 恢复核验：本机 **0/9** 份原始文档可恢复；未删除、覆盖或伪造原记录。远端此前无 E0-002 分支、PR、Issue 或提交。证据见[接管回执](docs/engineering/E0-002-DSH-TAKEOVER-RECEIPT.md)。
+- [√] 设计输入核验通过：`libravion-desktop-complete-handoff-v0.2.zip` SHA-256 与索引一致；Manifest 89/89、PDF 52 页、52 张 1920×1080 画板、Tokens 与包内同字节。见 [D01](docs/engineering/D01-DESIGN-ASSET-VERIFICATION.md)。
+- [√] DSH Attempt 2 重建 D01–D07、接管回执、执行回执与 [ChatGPT 战略复核请求](docs/engineering/E0-002-CHATGPT-STRATEGIC-REVIEW-REQUEST.md)；重建件均标注 Attempt 2，不冒充 MiniMax 原文。
+- [√] 任务记录：[Issue #10](https://github.com/waynewayne893/Libravion/issues/10)；任务分支 `docs/libravion-eng-e0-002-ui-engineering`，输入基线 `c204d52f457cfc73dd2395f5c820ae81cd96f84c`。
+- [ ] 独立复核（`review`）与 Human 验收（`acceptance`）待完成；ChatGPT 复核为外部顾问意见，不自动改变任务状态。
+- [ ] 远端候选 SHA 与 Draft PR 以 Issue #10 评论和 `git ls-remote` 回填为准；本文生成时尚未推送。
+
+> DB-02 口径：`execution=succeeded`（仅限 R2 文档重建与静态核验；零运行期实测、零凭据接触）；`review=pending`；`acceptance=pending`。E1 编码、依赖安装、真实 Provider 调用与云端运行须另行授权。
+
 ## 公开展示候选
 
 - [√] [PR #6](https://github.com/waynewayne893/Libravion/pull/6) 已合并，公开展示以 `b60006dcf2a1707c163c937dda942a0a7a0be1b2` 为输入。
