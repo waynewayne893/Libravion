@@ -13,7 +13,9 @@ fn is_entry(url: &Url) -> bool {
 fn main() {
     tauri::Builder::default()
         .setup(|app| {
+            let data_dir = std::env::current_exe()?.parent().ok_or(std::io::Error::other("missing executable directory"))?.join("webview2-data");
             WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+                .data_directory(data_dir)
                 .title("Libravion")
                 .inner_size(1280.0, 800.0)
                 .min_inner_size(800.0, 560.0)
