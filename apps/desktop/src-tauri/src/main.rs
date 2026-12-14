@@ -36,11 +36,17 @@ fn workspace(core: State<'_, Core>, edit: Option<Edit>) -> Ipc<Value> {
 #[tauri::command]
 fn adapter(core: State<'_, Core>) -> Ipc<Value> {
     let r = core.registry.try_lock().map_err(|_| "Codex 正忙")?;
-    Ok(json!({"provider":"codex","executable":r.codex,"warning":native::access_warning()}))
+    let status = native::access_status();
+    Ok(json!({
+        "provider": "codex",
+        "executable": r.codex,
+        "warning": status.warning,
+        "blocked": status.blocked
+    }))
 }
 
 #[tauri::command]
-async fn connect(app: tauri::AppHandle) -> Ipc<Vec<String>> {
+async fn connect(app: tauri::AppHandle) -> Ipc<native::Catalog> {
     tauri::async_runtime::spawn_blocking(move || {
         let core = app.state::<Core>();
         let mut r = core.registry.try_lock().map_err(|_| "Codex 正忙")?;
@@ -54,25 +60,42 @@ async fn connect(app: tauri::AppHandle) -> Ipc<Vec<String>> {
 async fn send_text(
     app: tauri::AppHandle,
     session: i64,
+    catalog_epoch: u64,
     model: String,
+    effort: Option<String>,
     prompt: String,
     stream: Channel<String>,
 ) -> Ipc<()> {
     tauri::async_runtime::spawn_blocking(move || {
+        if prompt.trim().is_empty() {
+            return Err("消息内容为空，未发送".to_owned());
+        }
         let core = app.state::<Core>();
         let mut r = core.registry.try_lock().map_err(|_| "Codex 正忙")?;
-        let mut server = r.connection.take().ok_or("请先连接 Codex")?;
+        let mut server = r.take_connection(catalog_epoch).map_err(|e| e.to_string())?;
         let existing = core.db()?.thread(session).map_err(|e| e.to_string())?;
-        let thread = server
-            .prepare(existing.as_deref(), &model)
+        let prepared = server
+            .prepare(existing.as_deref(), &model, effort.as_deref())
             .map_err(|e| e.to_string())?;
         let id = core
             .db()?
-            .begin(session, &thread, &model, &prompt)
+            .begin(
+                session,
+                &prepared.thread_id,
+                &model,
+                prepared.requested_effort.as_deref(),
+                prepared.effective_effort.as_deref(),
+                &prompt,
+            )
             .map_err(|e| e.to_string())?;
-        match server.turn(&thread, prompt.trim(), |delta| {
-            let _ = stream.send(delta.to_owned());
-        }) {
+        match server.turn(
+            &prepared.thread_id,
+            prepared.requested_effort.as_deref(),
+            prompt.trim(),
+            |delta| {
+                let _ = stream.send(delta.to_owned());
+            },
+        ) {
             Ok((turn, reply)) => {
                 core.db()?
                     .finish(id, Some((&turn, &reply)))

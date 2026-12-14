@@ -5,10 +5,10 @@ CREATE TABLE selection(id INTEGER PRIMARY KEY CHECK(id=1),project INTEGER REFERE
 INSERT INTO selection(id) VALUES(1);
 CREATE TABLE turns(
  id INTEGER PRIMARY KEY,session INTEGER NOT NULL REFERENCES sessions,
- native_id TEXT UNIQUE,model TEXT,prompt TEXT NOT NULL,reply TEXT,
+ native_id TEXT UNIQUE,model TEXT,requested_effort TEXT,effective_effort TEXT,prompt TEXT NOT NULL,reply TEXT,
  state TEXT NOT NULL CHECK(state IN ('note','pending','completed','unknown')),
  CHECK((state='completed')=(reply IS NOT NULL AND native_id IS NOT NULL))
 );
 CREATE INDEX session_project ON sessions(project);
 CREATE INDEX session_turns ON turns(session);
-PRAGMA user_version=1;
+PRAGMA user_version=2;

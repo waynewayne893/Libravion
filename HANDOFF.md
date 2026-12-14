@@ -2,6 +2,16 @@
 
 ## M2–M3 · [工程任务 #15](https://github.com/waynewayne893/Libravion/issues/15)
 
+- [√] **Human 普通桌面 `verify / 5` 阶段性实测（部分执行 · 因额度耗尽暂停）**：Human 在普通 Windows 桌面启动候选 `D:\Libravion\ops\M2-M3\verify5-candidate\Libravion.exe`（SHA-256 `bbc31a0416f892f0d3f8b9fd805f623f3838aaede97726c6d6936e30d0aba7cc`，来自 `477f9cf2e73912e5d30fce45faa3dc02262d9e5c`），Windows Error 5 未复现，原生连接 Codex 成功，动态模型目录返回 9 个模型（`gpt-6.3-astra`、`gpt-6.2-sol`、`gpt-6.2-astra`、`gpt-6.1-terra`、`gpt-6.1-sol`、`gpt-6-astra`、`gpt-6-sol`、`gpt-6-luna`、`gpt-5.6-luna`），并成功创建独立会话。已归档至 [Issue #15 阶段证据评论](https://github.com/waynewayne893/Libravion/issues/15#issuecomment-7710631041)。真实宿主/子进程完整性级别、账户额度检查、真实模型流式输出与原生重启恢复仍待验证。
+- [√] **M3 Native Adapter 思考强度（Reasoning Effort）与安全护栏离线补齐（基于 `477f9cf2`）**：
+  - 依据 Codex `0.175.0` / `0.177.4` App Server 协议实现 `model/list` 动态解析 `id` / `displayName` / `supportedReasoningEfforts` / `defaultReasoningEffort`（严格区分 `supported` / `unsupported` / `unknown` 三态，不硬编码模型能力也不猜测默认值）。
+  - 在模型选择器旁新增动态思考强度选择器（`models.ts` / `Desktop.tsx`），切换模型自动匹配默认档位、清除不兼容旧档位，拒绝不支持或未知档位（零静默降级）。
+  - 经 Tauri IPC（含 `catalogEpoch` 目录代次校验）向 `thread/start` / `thread/resume`（`config.model_reasoning_effort`）及 `turn/start`（`effort`）传参，核验协议返回 `reasoningEffort` 一致性并向后兼容升级 SQLite `user_version=1 -> 2`（持久化 `requested_effort` / `effective_effort`）。
+  - 安全加固：`IntegrityLevel` 探测失败标为 `Unknown` 且在后端 `Registry::connect()` 硬门禁阻断受限/OS 5 上下文。
+  - 离线验证通过：`tsc --noEmit && vite build` 通过；Node 确定性测试 **10/10**（含 `reasoning.test.mjs`）；Rust 离线锁定单测 **18/18**（含多模型、切换、拒绝、缺失能力、降级拦截、`catalogEpoch`、`v1 -> v2` 迁移等）；新干净 Medium-IL 候选 EXE 暂存于 `D:\Libravion\ops\M2-M3\verify5-reasoning-candidate\Libravion.exe`（SHA-256 `b0e96cc60d17845a873d2f741ef25314cfd118dc0ee2d0911b4cd6681d6d65c8`），原有回退 EXE（`bbc31a04...`）完整保留。
+- [ ] **待额度恢复及 Human 专项授权后接续 `verify / 5`**：当前仅完成离线研发与构建，不启动真实推理，不推送远端。
+
+### 此前 Antigravity 接续与 Codex 本地交接记录（`477f9cf2` / `6ad0392c` / `07f135d9`）
 - [√] **Antigravity 接续（基于 `6ad0392cc9d11f1a160ce3e61efa6befe5f2972f`）**：已核实原 Codex 进程与下游无残留测试活动、`verify / 5` 为 `not_started`；保留已有 Core（SQLite）、IPC、Workspace 与 Codex Adapter 实现。
 - [√] **定位并实证 Windows OS Error 5 根因**：`<DESKTOP_WORKSPACE>\Libravion` 目录带有可继承的 NTFS `S:AI(ML;OICI;NW;;;LW)`（`Low Mandatory Level`，No-Write-Up）标签，导致其下编译或存放的 `Libravion.exe` 与 `probe.exe` 及子进程 `codex.exe` 继承低完整性级别，在写打开处于 Medium IL 的 `%USERPROFILE%\.codex\installation_id` 时被 Windows MIC 拦截报 Windows 5（而 `installation_id` 本身 `IsReadOnly=False`、`0 DENY ACEs`、`Everyone:(F)`）。未修改任何 ACL，仅将 `probe.exe` 复制至普通完整性目录 `D:\Libravion\ops\M2-M3\agy-check\probe.exe` 后即实测 `installation_id` 返回 `rw+shared Ok(true)`。
 - [√] **最小化离线诊断修复与文档补充**：在 `native.rs` 新增 Windows 进程令牌完整性级别检测（`process_is_low_integrity()`），在低完整性上下文中提前给出迁移至普通目录（如 `D:\Libravion` 子目录）指引而不诱导修改 `.codex` ACL；更新 `apps/desktop/src-tauri/README.md`，并通过离线 `npm run build`、`node --test`、Rust 单测与 `cargo build --release --locked --offline`。

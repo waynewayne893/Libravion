@@ -1,4 +1,5 @@
 use crate::Result;
+use serde::Serialize;
 use serde_json::{json, Value};
 use std::{
     io::{BufRead, BufReader, Read, Write},
@@ -8,9 +9,64 @@ use std::{
     time::{Duration, Instant},
 };
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ReasoningCapability {
+    Supported,
+    Unsupported,
+    Unknown,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EffortOption {
+    pub value: String,
+    pub description: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelSpec {
+    pub id: String,
+    pub model: String,
+    pub display_name: String,
+    pub reasoning_capability: ReasoningCapability,
+    pub supported_reasoning_efforts: Vec<EffortOption>,
+    pub default_reasoning_effort: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Catalog {
+    pub epoch: u64,
+    pub models: Vec<ModelSpec>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PreparedThread {
+    pub thread_id: String,
+    pub requested_effort: Option<String>,
+    pub effective_effort: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum IntegrityLevel {
+    Low,
+    Normal,
+    Unknown,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccessStatus {
+    pub warning: Option<String>,
+    pub blocked: bool,
+}
+
 pub struct Registry {
     pub codex: Option<PathBuf>,
     pub connection: Option<Server>,
+    pub catalog_epoch: u64,
 }
 
 impl Registry {
@@ -36,24 +92,46 @@ impl Registry {
         Self {
             codex,
             connection: None,
+            catalog_epoch: 0,
         }
     }
 
-    pub fn connect(&mut self, dir: &Path) -> Result<Vec<String>> {
+    pub fn connect(&mut self, dir: &Path) -> Result<Catalog> {
         self.connection = None;
+        let status = access_status();
+        if status.blocked {
+            return Err(status
+                .warning
+                .unwrap_or_else(|| "当前进程访问受限，已阻止启动 Codex".to_owned())
+                .into());
+        }
         let mut server = Server::open(self.codex.as_deref().ok_or("未找到 Codex Runtime")?, dir)?;
         server.initialize().map_err(|e| {
             let reason = e.to_string();
             if reason.contains("拒绝访问") {
-                if let Some(note) = access_warning() {
+                if let Some(note) = access_status().warning {
                     return format!("{reason}。{note}");
                 }
             }
             reason
         })?;
-        let models = server.models.clone();
+        self.catalog_epoch += 1;
+        let catalog = Catalog {
+            epoch: self.catalog_epoch,
+            models: server.models.clone(),
+        };
         self.connection = Some(server);
-        Ok(models)
+        Ok(catalog)
+    }
+
+    pub fn take_connection(&mut self, expected_epoch: u64) -> Result<Server> {
+        if self.connection.is_none() {
+            return Err("请先连接 Codex".into());
+        }
+        if self.catalog_epoch != expected_epoch {
+            return Err("模型目录已更新，请重新确认模型与思考强度后再发送".into());
+        }
+        Ok(self.connection.take().expect("checked is_some"))
     }
 }
 
@@ -63,7 +141,7 @@ pub struct Server {
     frames: Receiver<std::result::Result<Value, &'static str>>,
     diagnostics: Receiver<&'static str>,
     seq: u64,
-    models: Vec<String>,
+    models: Vec<ModelSpec>,
 }
 
 impl Drop for Server {
@@ -138,7 +216,7 @@ fn check_id(path: &Path) -> std::io::Result<()> {
 }
 
 #[cfg(windows)]
-fn process_is_low_integrity() -> Option<bool> {
+pub fn process_integrity() -> IntegrityLevel {
     use std::ffi::c_void;
 
     const TOKEN_QUERY: u32 = 0x0008;
@@ -179,7 +257,7 @@ fn process_is_low_integrity() -> Option<bool> {
         let mut token: *mut c_void = std::ptr::null_mut();
         if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 || token.is_null()
         {
-            return None;
+            return IntegrityLevel::Unknown;
         }
 
         let mut needed: u32 = 0;
@@ -192,7 +270,7 @@ fn process_is_low_integrity() -> Option<bool> {
         );
         if needed < std::mem::size_of::<SidAndAttributes>() as u32 {
             CloseHandle(token);
-            return None;
+            return IntegrityLevel::Unknown;
         }
 
         let words = (needed as usize).div_ceil(std::mem::size_of::<usize>());
@@ -206,62 +284,98 @@ fn process_is_low_integrity() -> Option<bool> {
         );
         CloseHandle(token);
         if ok == 0 {
-            return None;
+            return IntegrityLevel::Unknown;
         }
 
         let label = &*(buf.as_ptr() as *const SidAndAttributes);
         if label.sid.is_null() {
-            return None;
+            return IntegrityLevel::Unknown;
         }
         let count_ptr = GetSidSubAuthorityCount(label.sid);
         if count_ptr.is_null() || *count_ptr == 0 {
-            return None;
+            return IntegrityLevel::Unknown;
         }
         let rid_ptr = GetSidSubAuthority(label.sid, u32::from(*count_ptr - 1));
         if rid_ptr.is_null() {
-            return None;
+            return IntegrityLevel::Unknown;
         }
-        Some(*rid_ptr < SECURITY_MANDATORY_MEDIUM_RID)
+        if *rid_ptr < SECURITY_MANDATORY_MEDIUM_RID {
+            IntegrityLevel::Low
+        } else {
+            IntegrityLevel::Normal
+        }
     }
 }
 
 #[cfg(not(windows))]
-fn process_is_low_integrity() -> Option<bool> {
-    None
+pub fn process_integrity() -> IntegrityLevel {
+    IntegrityLevel::Unknown
 }
 
-fn format_access_warning(low_integrity: bool, probe: std::io::Result<()>) -> Option<String> {
-    if low_integrity {
-        return Some(
-            "当前 Libravion 进程运行在 Windows 低完整性级别（通常因程序位于带低完整性标签的目录或由受限沙箱启动），子进程 Codex 将无法读写 installation_id（Windows 5）。请将 Libravion.exe 复制到正常目录（如 D:\\Libravion 下的独立空目录）后再运行，无需修改 .codex 权限。"
-                .to_owned(),
-        );
-    }
-    let error = probe.err()?;
-    let reason = match error.raw_os_error() {
+fn format_probe_reason(error: &std::io::Error) -> String {
+    match error.raw_os_error() {
         Some(5) => "拒绝访问（Windows 5）".to_owned(),
         Some(n) => format!("系统错误 {n}"),
         None => "文件类型或锁状态异常".to_owned(),
-    };
-    Some(format!(
-        "Libravion 无法以读写方式打开并共享锁定 Codex 的 installation_id，{reason}。请勿放宽 .codex 目录权限，请先核对进程启动来源或宿主安全拦截策略。未读取标识内容。"
-    ))
+    }
 }
 
-pub fn access_warning() -> Option<String> {
-    let low_integrity = process_is_low_integrity().unwrap_or(false);
+fn assess_access(integrity: IntegrityLevel, probe: std::io::Result<()>) -> AccessStatus {
+    match integrity {
+        IntegrityLevel::Low => AccessStatus {
+            warning: Some(
+                "当前 Libravion 进程运行在 Windows 低完整性级别（通常因程序位于带低完整性标签的目录或由受限沙箱启动），子进程 Codex 将无法读写 installation_id（Windows 5）。请将 Libravion.exe 复制到正常目录（如 D:\\Libravion 下的独立空目录）后再运行，无需修改 .codex 权限。"
+                    .to_owned(),
+            ),
+            blocked: true,
+        },
+        IntegrityLevel::Unknown => {
+            if let Err(ref error) = probe {
+                let reason = format_probe_reason(error);
+                AccessStatus {
+                    warning: Some(format!(
+                        "无法确认当前进程完整性级别，且无法读写打开并共享锁定 Codex 的 installation_id（{reason}）。请核对运行目录、沙箱状态或宿主安全策略，勿放宽 .codex 权限。未读取标识内容。"
+                    )),
+                    blocked: error.raw_os_error() == Some(5),
+                }
+            } else {
+                AccessStatus {
+                    warning: Some(
+                        "无法确认当前 Windows 进程完整性级别（令牌探测失败），请核对运行目录与沙箱环境，勿放宽 .codex 权限。"
+                            .to_owned(),
+                    ),
+                    blocked: false,
+                }
+            }
+        }
+        IntegrityLevel::Normal => match probe {
+            Ok(()) => AccessStatus {
+                warning: None,
+                blocked: false,
+            },
+            Err(error) => {
+                let reason = format_probe_reason(&error);
+                AccessStatus {
+                    warning: Some(format!(
+                        "Libravion 无法以读写方式打开并共享锁定 Codex 的 installation_id，{reason}。请勿放宽 .codex 目录权限，请先核对进程启动来源或宿主安全拦截策略。未读取标识内容。"
+                    )),
+                    blocked: error.raw_os_error() == Some(5),
+                }
+            }
+        },
+    }
+}
+
+pub fn access_status() -> AccessStatus {
+    let integrity = process_integrity();
     let home = std::env::var_os("CODEX_HOME")
         .filter(|s| !s.is_empty())
         .map(PathBuf::from)
-        .or_else(|| std::env::home_dir().map(|p| p.join(".codex")))?;
-    if !home.is_absolute() {
-        return if low_integrity {
-            format_access_warning(true, Ok(()))
-        } else {
-            None
-        };
-    }
-    format_access_warning(low_integrity, check_id(&home.join("installation_id")))
+        .or_else(|| std::env::home_dir().map(|p| p.join(".codex")));
+    let Some(home) = home.filter(|p| p.is_absolute()) else {
+        return assess_access(integrity, Ok(()));
+    };
+    assess_access(integrity, check_id(&home.join("installation_id")))
 }
 
 fn desktop_runtime() -> Option<PathBuf> {
@@ -457,12 +571,12 @@ impl Server {
                 if m["hidden"] == true {
                     continue;
                 }
-                let name = field(m, "model")?.to_string();
-                if !self.models.contains(&name) {
+                let spec = parse_model(m)?;
+                if !self.models.iter().any(|existing| existing.model == spec.model) {
                     if m["isDefault"] == true {
-                        self.models.insert(0, name)
+                        self.models.insert(0, spec)
                     } else {
-                        self.models.push(name)
+                        self.models.push(spec)
                     }
                 }
             }
@@ -476,10 +590,13 @@ impl Server {
         }
         Err("模型分页超限".into())
     }
-    pub fn prepare(&mut self, previous: Option<&str>, model: &str) -> Result<String> {
-        if !self.models.iter().any(|m| m == model) {
-            return Err("请选择本次发现的模型".into());
-        }
+    pub fn prepare(
+        &mut self,
+        previous: Option<&str>,
+        model: &str,
+        effort: Option<&str>,
+    ) -> Result<PreparedThread> {
+        let requested_effort = validate_effort_for_model(&self.models, model, effort)?;
         let account = self.call("account/read", json!({"refreshToken":false}))?;
         if account["account"]["type"] != "chatgpt" {
             return Err("仅允许使用现有 ChatGPT 登录".into());
@@ -490,6 +607,9 @@ impl Server {
         }
         let mut args = json!({"model":model,"modelProvider":"openai","sandbox":"read-only","approvalPolicy":"never",
             "developerInstructions":"Respond only with plain text. Never use any tools, files, commands, agents or web search."});
+        if let Some(ref req) = requested_effort {
+            args["config"] = json!({"model_reasoning_effort": req});
+        }
         let method = if let Some(id) = previous {
             args["threadId"] = json!(id);
             "thread/resume"
@@ -509,16 +629,45 @@ impl Server {
         {
             return Err("线程、模型或隔离策略不匹配，未发送".into());
         }
-        Ok(id.to_owned())
+        let effective_effort = match r.get("reasoningEffort") {
+            None | Some(Value::Null) => None,
+            Some(Value::String(s)) => {
+                let trimmed = s.trim();
+                if trimmed.is_empty() {
+                    None
+                } else {
+                    Some(trimmed.to_owned())
+                }
+            }
+            Some(_) => return Err("Codex 返回了无效的思考强度字段".into()),
+        };
+        if let (Some(ref req), Some(ref eff)) = (&requested_effort, &effective_effort) {
+            if eff != req {
+                return Err(format!(
+                    "Codex 实际生效思考强度为「{eff}」，与请求的「{req}」不一致，未发送"
+                )
+                .into());
+            }
+        }
+        Ok(PreparedThread {
+            thread_id: id.to_owned(),
+            requested_effort,
+            effective_effort,
+        })
     }
     pub fn turn(
         &mut self,
         thread: &str,
+        effort: Option<&str>,
         prompt: &str,
         mut emit: impl FnMut(&str),
     ) -> Result<(String, String)> {
-        let r=self.call("turn/start",json!({"threadId":thread,"input":[{"type":"text","text":prompt,"text_elements":[]}],
-            "environments":[],"serviceTierForTurn":"default","sandboxPolicy":{"type":"readOnly","networkAccess":false},"approvalPolicy":"never"}))?;
+        let mut params = json!({"threadId":thread,"input":[{"type":"text","text":prompt,"text_elements":[]}],
+            "environments":[],"serviceTierForTurn":"default","sandboxPolicy":{"type":"readOnly","networkAccess":false},"approvalPolicy":"never"});
+        if let Some(eff) = effort {
+            params["effort"] = json!(eff);
+        }
+        let r = self.call("turn/start", params)?;
         let turn = field(&r["turn"], "id")?;
         let deadline = Instant::now() + Duration::from_secs(120);
         let mut reply = String::new();
@@ -536,6 +685,129 @@ impl Server {
                 Event::Done => return Err("未收到完整的文本消息".into()),
                 Event::Skip => {}
             }
+        }
+    }
+}
+
+fn parse_model(m: &Value) -> Result<ModelSpec> {
+    let model = field(m, "model")?.trim();
+    if model.is_empty() {
+        return Err("模型标识为空".into());
+    }
+    let id = m["id"]
+        .as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(model)
+        .to_owned();
+    let display_name = m["displayName"]
+        .as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(model)
+        .to_owned();
+
+    let (reasoning_capability, supported_reasoning_efforts, default_reasoning_effort) =
+        match m.get("supportedReasoningEfforts") {
+            None | Some(Value::Null) => (ReasoningCapability::Unknown, Vec::new(), None),
+            Some(Value::Array(items)) if items.is_empty() => {
+                (ReasoningCapability::Unsupported, Vec::new(), None)
+            }
+            Some(Value::Array(items)) => {
+                let mut options: Vec<EffortOption> = Vec::new();
+                for item in items {
+                    let value = field(item, "reasoningEffort")?.trim();
+                    if value.is_empty() {
+                        return Err("模型思考强度选项为空".into());
+                    }
+                    let description = item["description"]
+                        .as_str()
+                        .map(str::trim)
+                        .unwrap_or("")
+                        .to_owned();
+                    if !options.iter().any(|existing| existing.value == value) {
+                        options.push(EffortOption {
+                            value: value.to_owned(),
+                            description,
+                        });
+                    }
+                }
+                let default = match m.get("defaultReasoningEffort") {
+                    None | Some(Value::Null) => None,
+                    Some(Value::String(s)) => {
+                        let trimmed = s.trim();
+                        if trimmed.is_empty() {
+                            None
+                        } else if options.iter().any(|o| o.value == trimmed) {
+                            Some(trimmed.to_owned())
+                        } else {
+                            return Err("模型默认思考强度不在支持列表中".into());
+                        }
+                    }
+                    Some(_) => return Err("模型默认思考强度格式无效".into()),
+                };
+                (ReasoningCapability::Supported, options, default)
+            }
+            Some(_) => return Err("模型思考强度能力格式无效".into()),
+        };
+
+    Ok(ModelSpec {
+        id,
+        model: model.to_owned(),
+        display_name,
+        reasoning_capability,
+        supported_reasoning_efforts,
+        default_reasoning_effort,
+    })
+}
+
+pub fn validate_effort_for_model(
+    models: &[ModelSpec],
+    model: &str,
+    effort: Option<&str>,
+) -> Result<Option<String>> {
+    let spec = models
+        .iter()
+        .find(|m| m.model == model)
+        .ok_or("请选择本次发现的模型")?;
+    let normalized = match effort {
+        None => None,
+        Some(raw) => {
+            let trimmed = raw.trim();
+            if trimmed.is_empty() {
+                None
+            } else if trimmed.len() > 64 || trimmed.chars().any(char::is_control) {
+                return Err("思考强度参数无效，未发送".into());
+            } else {
+                Some(trimmed)
+            }
+        }
+    };
+    match spec.reasoning_capability {
+        ReasoningCapability::Supported => {
+            let Some(req) = normalized else {
+                return Err("当前模型需选择受支持的思考强度，未发送".into());
+            };
+            if !spec
+                .supported_reasoning_efforts
+                .iter()
+                .any(|o| o.value == req)
+            {
+                return Err(format!("当前模型不支持思考强度「{req}」，未发送").into());
+            }
+            Ok(Some(req.to_owned()))
+        }
+        ReasoningCapability::Unsupported => {
+            if normalized.is_some() {
+                return Err("当前模型不支持调整思考强度，未发送".into());
+            }
+            Ok(None)
+        }
+        ReasoningCapability::Unknown => {
+            if normalized.is_some() {
+                return Err("当前模型思考强度能力未知，拒绝猜测或传参，未发送".into());
+            }
+            Ok(None)
         }
     }
 }
@@ -590,31 +862,86 @@ mod tests {
     use super::*;
 
     #[test]
-    fn low_integrity_warning_guides_relocation_not_acl_edits() {
-        let ok_probe = format_access_warning(true, Ok(()))
-            .expect("low integrity should warn before connecting");
-        assert!(ok_probe.contains("低完整性级别"));
-        assert!(ok_probe.contains("无需修改 .codex 权限"));
+    fn integrity_guard_blocks_low_and_warns_unknown() {
+        let low_ok = assess_access(IntegrityLevel::Low, Ok(()));
+        assert!(low_ok.blocked);
+        let low_msg = low_ok.warning.expect("low integrity should warn");
+        assert!(low_msg.contains("低完整性级别"));
+        assert!(low_msg.contains("无需修改 .codex 权限"));
 
-        let os5_probe = format_access_warning(
-            true,
+        let unknown_ok = assess_access(IntegrityLevel::Unknown, Ok(()));
+        assert!(!unknown_ok.blocked);
+        let unknown_msg = unknown_ok.warning.expect("unknown integrity must never be treated as normal");
+        assert!(unknown_msg.contains("无法确认当前 Windows 进程完整性级别"));
+
+        let unknown_os5 = assess_access(
+            IntegrityLevel::Unknown,
             Err(std::io::Error::from_raw_os_error(5)),
-        )
-        .expect("low integrity with os error 5 should warn");
-        assert!(os5_probe.contains("低完整性级别"));
-        assert!(os5_probe.contains("无需修改 .codex 权限"));
+        );
+        assert!(unknown_os5.blocked);
+        assert!(unknown_os5.warning.unwrap().contains("拒绝访问（Windows 5）"));
 
-        assert_eq!(format_access_warning(false, Ok(())), None);
-        let medium_os5 = format_access_warning(false, Err(std::io::Error::from_raw_os_error(5)))
-            .expect("medium integrity os error 5 should warn");
-        assert!(medium_os5.contains("拒绝访问（Windows 5）"));
-        assert!(medium_os5.contains("请勿放宽 .codex 目录权限"));
+        let normal_ok = assess_access(IntegrityLevel::Normal, Ok(()));
+        assert_eq!(normal_ok, AccessStatus { warning: None, blocked: false });
+
+        let normal_os5 = assess_access(
+            IntegrityLevel::Normal,
+            Err(std::io::Error::from_raw_os_error(5)),
+        );
+        assert!(normal_os5.blocked);
+        let normal_msg = normal_os5.warning.expect("normal integrity os error 5 should warn");
+        assert!(normal_msg.contains("拒绝访问（Windows 5）"));
+        assert!(normal_msg.contains("请勿放宽 .codex 目录权限"));
     }
 
     #[cfg(windows)]
     #[test]
     fn windows_integrity_probe_reads_current_token() {
-        assert!(process_is_low_integrity().is_some());
+        assert_ne!(process_integrity(), IntegrityLevel::Unknown);
+    }
+
+    #[test]
+    fn model_catalog_parses_three_capability_states() -> Result<()> {
+        let supported = parse_model(&json!({
+            "id": "m-1",
+            "model": "m-1",
+            "displayName": "Model One",
+            "supportedReasoningEfforts": [
+                {"reasoningEffort": "low", "description": "Fast"},
+                {"reasoningEffort": "high", "description": "Deep"},
+                {"reasoningEffort": "high", "description": "Duplicate ignored"}
+            ],
+            "defaultReasoningEffort": "high"
+        }))?;
+        assert_eq!(supported.reasoning_capability, ReasoningCapability::Supported);
+        assert_eq!(supported.supported_reasoning_efforts.len(), 2);
+        assert_eq!(supported.default_reasoning_effort.as_deref(), Some("high"));
+
+        let unsupported = parse_model(&json!({
+            "model": "plain",
+            "supportedReasoningEfforts": [],
+            "defaultReasoningEffort": ""
+        }))?;
+        assert_eq!(unsupported.reasoning_capability, ReasoningCapability::Unsupported);
+        assert!(unsupported.supported_reasoning_efforts.is_empty());
+        assert_eq!(unsupported.default_reasoning_effort, None);
+
+        let unknown = parse_model(&json!({ "model": "legacy" }))?;
+        assert_eq!(unknown.reasoning_capability, ReasoningCapability::Unknown);
+        assert!(unknown.supported_reasoning_efforts.is_empty());
+        assert_eq!(unknown.default_reasoning_effort, None);
+
+        assert!(parse_model(&json!({
+            "model": "bad-default",
+            "supportedReasoningEfforts": [{"reasoningEffort": "low", "description": ""}],
+            "defaultReasoningEffort": "xhigh"
+        })).is_err());
+
+        assert!(parse_model(&json!({
+            "model": "bad-type",
+            "supportedReasoningEfforts": "high"
+        })).is_err());
+        Ok(())
     }
 
     #[test]
@@ -693,21 +1020,92 @@ mod tests {
     #[test]
     fn subprocess_pagination_and_turn() -> Result<()> {
         let mut server = fixture("allow")?;
-        assert_eq!(server.models, ["a", "b"]);
-        assert!(server.prepare(None, "hidden").is_err());
-        let thread = server.prepare(None, "a")?;
+        let names: Vec<&str> = server.models.iter().map(|m| m.model.as_str()).collect();
+        assert_eq!(names, ["a", "b", "plain", "legacy"]);
+        assert_eq!(server.models[0].default_reasoning_effort.as_deref(), Some("low"));
+        assert_eq!(server.models[1].default_reasoning_effort.as_deref(), Some("medium"));
+        assert_eq!(server.models[2].reasoning_capability, ReasoningCapability::Unsupported);
+        assert_eq!(server.models[3].reasoning_capability, ReasoningCapability::Unknown);
+
+        assert!(server.prepare(None, "hidden", Some("low")).is_err());
+        let prepared_a = server.prepare(None, "a", Some("high"))?;
+        assert_eq!(prepared_a.requested_effort.as_deref(), Some("high"));
+        assert_eq!(prepared_a.effective_effort.as_deref(), Some("high"));
+
         let mut stream = String::new();
-        let (_, reply) = server.turn(&thread, "hi", |d| stream.push_str(d))?;
+        let (_, reply) = server.turn(&prepared_a.thread_id, Some("high"), "hi", |d| stream.push_str(d))?;
         assert_eq!(stream, "hel");
         assert_eq!(reply, "hello");
-        assert_eq!(server.prepare(Some(&thread), "b")?, thread);
-        assert!(server.prepare(Some("different"), "b").is_err());
+
+        let prepared_b = server.prepare(Some(&prepared_a.thread_id), "b", Some("xhigh"))?;
+        assert_eq!(prepared_b.thread_id, prepared_a.thread_id);
+        assert_eq!(prepared_b.effective_effort.as_deref(), Some("xhigh"));
+
+        let prepared_plain = server.prepare(Some(&prepared_a.thread_id), "plain", None)?;
+        assert_eq!(prepared_plain.requested_effort, None);
+        assert_eq!(prepared_plain.effective_effort, None);
+
+        let prepared_legacy = server.prepare(Some(&prepared_a.thread_id), "legacy", None)?;
+        assert_eq!(prepared_legacy.requested_effort, None);
+        assert_eq!(prepared_legacy.effective_effort, None);
+
+        assert!(server.prepare(Some("different"), "b", Some("medium")).is_err());
         Ok(())
     }
+
+    #[test]
+    fn unsupported_and_unknown_effort_rejected_before_rpc() -> Result<()> {
+        let mut server = fixture("allow")?;
+        let initial_seq = server.seq;
+        assert!(server.prepare(None, "a", Some("xhigh")).is_err());
+        assert!(server.prepare(None, "a", None).is_err());
+        assert!(server.prepare(None, "a", Some(" ")).is_err());
+        assert!(server.prepare(None, "plain", Some("low")).is_err());
+        assert!(server.prepare(None, "legacy", Some("low")).is_err());
+        assert!(server.prepare(None, "missing-model", Some("low")).is_err());
+        assert_eq!(server.seq, initial_seq);
+        Ok(())
+    }
+
+    #[test]
+    fn silent_effort_downgrade_is_rejected() -> Result<()> {
+        let mut server = fixture("downgrade")?;
+        let err = server.prepare(None, "a", Some("high")).unwrap_err();
+        assert!(err.to_string().contains("不一致"));
+        Ok(())
+    }
+
+    #[test]
+    fn missing_effective_effort_echo_is_recorded_honestly() -> Result<()> {
+        let mut server = fixture("no_echo")?;
+        let prepared = server.prepare(None, "a", Some("high"))?;
+        assert_eq!(prepared.requested_effort.as_deref(), Some("high"));
+        assert_eq!(prepared.effective_effort, None);
+        Ok(())
+    }
+
+    #[test]
+    fn stale_catalog_epoch_rejected_without_dropping_connection() -> Result<()> {
+        let server = fixture("allow")?;
+        let mut reg = Registry {
+            codex: None,
+            connection: Some(server),
+            catalog_epoch: 2,
+        };
+        let err = match reg.take_connection(1) {
+            Ok(_) => panic!("stale epoch must be rejected"),
+            Err(e) => e,
+        };
+        assert!(err.to_string().contains("模型目录已更新"));
+        assert!(reg.connection.is_some());
+        assert!(reg.take_connection(2).is_ok());
+        Ok(())
+    }
+
     #[test]
     fn no_included_usage_no_thread() -> Result<()> {
         let mut server = fixture("deny")?;
-        assert!(server.prepare(None, "a").is_err());
+        assert!(server.prepare(None, "a", Some("low")).is_err());
         assert_eq!(server.seq, 5);
         Ok(())
     }

@@ -51,6 +51,19 @@ fn valid(s: &str, max: usize) -> Result<&str> {
     Ok(s)
 }
 
+fn valid_effort(effort: Option<&str>) -> Result<Option<&str>> {
+    match effort {
+        None => Ok(None),
+        Some(s) => {
+            let trimmed = s.trim();
+            if trimmed.is_empty() || trimmed.len() > 64 || trimmed.chars().any(char::is_control) {
+                return Err("思考强度字段无效".into());
+            }
+            Ok(Some(trimmed))
+        }
+    }
+}
+
 fn changed(n: usize) -> Result<()> {
     if n == 1 {
         Ok(())
@@ -69,7 +82,12 @@ impl Store {
         )?;
         match db.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? {
             0 => db.execute_batch(include_str!("schema.sql"))?,
-            1 => (),
+            1 => db.execute_batch(
+                "ALTER TABLE turns ADD COLUMN requested_effort TEXT;
+                 ALTER TABLE turns ADD COLUMN effective_effort TEXT;
+                 PRAGMA user_version=2;",
+            )?,
+            2 => (),
             _ => return Err("不支持的数据库版本".into()),
         }
         db.execute_batch("UPDATE turns SET state='unknown' WHERE state='pending'; COMMIT;")?;
@@ -154,7 +172,7 @@ impl Store {
             "projects":list("SELECT json_object('id',id,'name',name) FROM projects WHERE ?1 IS NULL ORDER BY id DESC",None)?,
             "sessions":list("SELECT json_object('id',id,'name',name) FROM sessions WHERE project IS ? ORDER BY id DESC",project)?,
             "resources":list("SELECT json_object('id',id,'name',name,'text',body) FROM resources WHERE project=? ORDER BY id DESC",project)?,
-            "turns":list("SELECT json_object('id',id,'state',state,'prompt',prompt,'reply',reply,'model',model) FROM turns WHERE session=? ORDER BY id",session)?
+            "turns":list("SELECT json_object('id',id,'state',state,'prompt',prompt,'reply',reply,'model',model,'requestedEffort',requested_effort,'effectiveEffort',effective_effort) FROM turns WHERE session=? ORDER BY id",session)?
         }))
     }
     pub fn thread(&self, session: i64) -> Result<Option<String>> {
@@ -168,7 +186,17 @@ impl Store {
             .optional()?
             .ok_or("会话不存在或上次发送状态未确认，请先核对".into())
     }
-    pub fn begin(&mut self, session: i64, thread: &str, model: &str, text: &str) -> Result<i64> {
+    pub fn begin(
+        &mut self,
+        session: i64,
+        thread: &str,
+        model: &str,
+        requested_effort: Option<&str>,
+        effective_effort: Option<&str>,
+        text: &str,
+    ) -> Result<i64> {
+        let req_effort = valid_effort(requested_effort)?;
+        let eff_effort = valid_effort(effective_effort)?;
         self.thread(session)?;
         let tx = self.0.transaction()?;
         changed(tx.execute(
@@ -176,8 +204,8 @@ impl Store {
             params![valid(thread, 256)?, session],
         )?)?;
         tx.execute(
-            "INSERT INTO turns(session,model,prompt,state) VALUES (?,?,?,'pending')",
-            params![session, model, valid(text, 32768)?],
+            "INSERT INTO turns(session,model,requested_effort,effective_effort,prompt,state) VALUES (?,?,?,?,?,'pending')",
+            params![session, model, req_effort, eff_effort, valid(text, 32768)?],
         )?;
         let id = tx.last_insert_rowid();
         tx.commit()?;
@@ -263,21 +291,88 @@ mod tests {
                 project: None,
                 name: "independent".into(),
             })?;
-            let id = db.begin(1, "t", "test", "hello")?;
-            assert!(db.begin(1, "t", "test", "twice").is_err());
+            let id = db.begin(1, "t", "test", Some("high"), Some("high"), "hello")?;
+            assert!(db.begin(1, "t", "test", Some("high"), Some("high"), "twice").is_err());
             db.finish(id, Some(("u", "fixture")))?;
             assert!(db.finish(id, None).is_err());
-            assert!(db.begin(1, "other", "test", "no").is_err());
-            db.begin(1, "t", "test", "unknown")?;
+            assert!(db.begin(1, "other", "test", Some("low"), None, "no").is_err());
+            db.begin(1, "t", "test", Some("low"), None, "unknown")?;
             assert!(Store::open(&file).is_err());
         }
         let db = Store::open(&file)?;
         let s = db.snapshot()?;
         assert_eq!(s["session"], 1);
         assert_eq!(s["turns"][0]["reply"], "fixture");
+        assert_eq!(s["turns"][0]["requestedEffort"], "high");
+        assert_eq!(s["turns"][0]["effectiveEffort"], "high");
         assert_eq!(s["turns"][1]["state"], "unknown");
+        assert_eq!(s["turns"][1]["requestedEffort"], "low");
+        assert_eq!(s["turns"][1]["effectiveEffort"], Value::Null);
         assert!(db.thread(1).is_err());
         drop(db);
+        std::fs::remove_file(file)?;
+        Ok(())
+    }
+    #[test]
+    fn migrates_legacy_v1_workspace_and_preserves_data() -> Result<()> {
+        let file = std::env::temp_dir().join(format!(
+            "libravion-v1-{}-{}.db",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)?
+                .as_nanos()
+        ));
+        {
+            let conn = Connection::open(&file)?;
+            conn.execute_batch(
+                "PRAGMA foreign_keys=ON;
+                 CREATE TABLE projects(id INTEGER PRIMARY KEY,name TEXT NOT NULL UNIQUE);
+                 CREATE TABLE sessions(id INTEGER PRIMARY KEY,project INTEGER REFERENCES projects,name TEXT NOT NULL,thread TEXT UNIQUE);
+                 CREATE TABLE resources(id INTEGER PRIMARY KEY AUTOINCREMENT,project INTEGER NOT NULL REFERENCES projects,name TEXT NOT NULL,body TEXT NOT NULL,UNIQUE(project,name));
+                 CREATE TABLE selection(id INTEGER PRIMARY KEY CHECK(id=1),project INTEGER REFERENCES projects,session INTEGER REFERENCES sessions);
+                 INSERT INTO selection(id) VALUES(1);
+                 CREATE TABLE turns(
+                  id INTEGER PRIMARY KEY,session INTEGER NOT NULL REFERENCES sessions,
+                  native_id TEXT UNIQUE,model TEXT,prompt TEXT NOT NULL,reply TEXT,
+                  state TEXT NOT NULL CHECK(state IN ('note','pending','completed','unknown')),
+                  CHECK((state='completed')=(reply IS NOT NULL AND native_id IS NOT NULL))
+                 );
+                 INSERT INTO projects(id,name) VALUES(1,'遗留项目');
+                 INSERT INTO sessions(id,project,name,thread) VALUES(1,1,'旧会话','thread-v1');
+                 INSERT INTO selection(id,project,session) VALUES(1,1,1)
+                   ON CONFLICT(id) DO UPDATE SET project=excluded.project,session=excluded.session;
+                 INSERT INTO turns(id,session,native_id,model,prompt,reply,state)
+                   VALUES(1,1,'turn-v1','gpt-6.3-astra','hi','ok','completed');
+                 PRAGMA user_version=1;",
+            )?;
+        }
+        {
+            let mut db = Store::open(&file)?;
+            let snap = db.snapshot()?;
+            assert_eq!(snap["projects"][0]["name"], "遗留项目");
+            assert_eq!(snap["turns"][0]["reply"], "ok");
+            assert_eq!(snap["turns"][0]["requestedEffort"], Value::Null);
+            assert_eq!(snap["turns"][0]["effectiveEffort"], Value::Null);
+
+            let id = db.begin(1, "thread-v1", "gpt-6.3-astra", Some("xhigh"), None, "follow up")?;
+            db.finish(id, Some(("turn-v2", "done")))?;
+        }
+        {
+            let db = Store::open(&file)?;
+            let snap = db.snapshot()?;
+            assert_eq!(snap["turns"][1]["requestedEffort"], "xhigh");
+            assert_eq!(snap["turns"][1]["effectiveEffort"], Value::Null);
+            assert_eq!(snap["turns"][1]["state"], "completed");
+            let integrity: String =
+                db.0.query_row("PRAGMA integrity_check", [], |r| r.get(0))?;
+            assert_eq!(integrity, "ok");
+            let fk_count: i64 = db
+                .0
+                .prepare("PRAGMA foreign_key_check")?
+                .query_map([], |_| Ok(1i64))?
+                .count() as i64;
+            assert_eq!(fk_count, 0);
+        }
         std::fs::remove_file(file)?;
         Ok(())
     }

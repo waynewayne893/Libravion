@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ArrowUp, Cable, Check, Database, FileText, Folder, FolderPlus, MessageSquare, Moon, Pencil, Plus, Sun, Trash2 } from 'lucide-react'
 import darkMark from '../../../docs/assets/brand/libravion-mark-dark.svg'
 import lightMark from '../../../docs/assets/brand/libravion-mark-light.svg'
+import { type Catalog, effortPlaceholder, type ModelSpec, selectEffortOnModelChange, validateSelection } from './models'
 import { Dialog } from './parts'
 import './desktop.css'
 
@@ -12,9 +13,10 @@ type Snapshot = {
   projects: Item[], sessions: Item[], resources: Resource[]
   project: number | null, session: number | null
   turns: { id: number, prompt: string, reply: string | null, model: string | null,
+    requestedEffort: string | null, effectiveEffort: string | null,
     state: 'completed' | 'unknown' | 'pending' | 'note' }[]
 }
-type Adapter = { executable: string | null, warning: string | null }
+type Adapter = { executable: string | null, warning: string | null, blocked: boolean }
 const titles = {
   project: '新建项目', session: '新建会话', resource: '添加项目资源',
   renameProject: '重命名项目', renameSession: '重命名会话', removeResource: '移除资源',
@@ -32,8 +34,10 @@ export function Desktop() {
   const [name, setName] = useState('')
   const [text, setText] = useState('')
   const [resource, setResource] = useState<Resource>()
-  const [models, setModels] = useState<string[]>([])
+  const [catalogEpoch, setCatalogEpoch] = useState<number | null>(null)
+  const [models, setModels] = useState<ModelSpec[]>([])
   const [model, setModel] = useState('')
+  const [effort, setEffort] = useState('')
   const [drafts, setDrafts] = useState<Record<number,string>>({})
   const [delta, setDelta] = useState('')
   const [light, setLight] = useState(() => localStorage.getItem('libravion.theme') === 'light')
@@ -41,6 +45,8 @@ export function Desktop() {
   const working = useRef(false)
   const project = data?.projects.find(p => p.id === data.project)
   const session = data?.sessions.find(s => s.id === data.session)
+  const currentModel = models.find(m => m.model === model)
+  const selection = validateSelection(models, model, effort || null)
   const draft = session ? drafts[session.id] ?? '' : ''
   const unresolved = data?.turns.some(t => ['pending','unknown'].includes(t.state))
   useEffect(() => {
@@ -76,21 +82,38 @@ export function Desktop() {
   function update(value: string) {
     if (session) setDrafts(prev => ({...prev, [session.id]: value}))
   }
+  function selectModel(nextModel: string) {
+    setModel(nextModel)
+    setEffort(selectEffortOnModelChange(models, nextModel))
+  }
   function confirm(kind: Modal) {
     if (kind === 'connect') return run('正在发现模型', async () => {
-      setModels([]); setModel('')
-      const found = await invoke<string[]>('connect')
-      setModels(found); setModel(found[0]!)
+      setCatalogEpoch(null); setModels([]); setModel(''); setEffort('')
+      const catalog = await invoke<Catalog>('connect')
+      const first = catalog.models[0]?.model ?? ''
+      setCatalogEpoch(catalog.epoch)
+      setModels(catalog.models)
+      setModel(first)
+      setEffort(selectEffortOnModelChange(catalog.models, first))
     })
     if (kind === 'send' && session) return run('等待 Codex 回复', async () => {
+      if (catalogEpoch === null) throw new Error('请先连接 Codex')
+      if (!selection.ok) throw new Error(selection.reason)
       setModal(undefined)
       const stream = new Channel<string>()
       stream.onmessage = part => setDelta(prev => prev + part)
       try {
-        await invoke('send_text', {session:session.id, model, prompt:draft, stream})
+        await invoke('send_text', {
+          session: session.id,
+          catalogEpoch,
+          model,
+          effort: selection.effort,
+          prompt: draft,
+          stream,
+        })
         update('')
       } finally {
-        setModels([]); setModel(''); setData(await read())
+        setCatalogEpoch(null); setModels([]); setModel(''); setEffort(''); setData(await read())
       }
     })
     if (kind === 'project') return save({kind, name})
@@ -142,10 +165,18 @@ export function Desktop() {
               {!data.turns.length && <p>尚无消息。笔记和项目资源只保存在本地。</p>}
               {data.turns.map(t => <article key={t.id}>
                 <small>{t.state === 'note' ? '本地笔记' : '你'}</small><div>{t.prompt}</div>
-                {t.reply && <><small>Codex · {t.model}</small><div>{t.reply}</div></>}
-                {['unknown','pending'].includes(t.state) && <p role="alert">发送结果待核对，已暂停本会话的后续发送。</p>}
+                {t.reply && <>
+                  <small>
+                    Codex · {t.model}
+                    {t.effectiveEffort ? ` · 思考 ${t.effectiveEffort}` : t.requestedEffort ? ` · 请求思考 ${t.requestedEffort}（生效值未返回）` : ''}
+                  </small>
+                  <div>{t.reply}</div>
+                </>}
+                {['unknown','pending'].includes(t.state) && <p role="alert">
+                  {t.requestedEffort ? `请求思考强度：${t.requestedEffort} · ` : ''}发送结果待核对，已暂停本会话的后续发送。
+                </p>}
               </article>)}
-              {busy === '等待 Codex 回复' && <article><small>Codex · {model}</small><div>{delta || busy}</div></article>}
+              {busy === '等待 Codex 回复' && <article><small>Codex · {model}{selection.ok && selection.effort ? ` · 请求思考 ${selection.effort}` : ''}</small><div>{delta || busy}</div></article>}
               <div ref={end}/>
             </>}
           </main>
@@ -153,14 +184,31 @@ export function Desktop() {
             <textarea aria-label="消息" value={draft} placeholder="写下笔记，或发送给 Codex…" disabled={!!busy}
               maxLength={10000} onChange={e => update(e.target.value)}/>
             <div className="actions">
-              <select aria-label="模型" disabled={!models.length || !!busy} value={model} onChange={e => setModel(e.target.value)}>
+              <select aria-label="模型" disabled={!models.length || !!busy} value={model} onChange={e => selectModel(e.target.value)}>
                 {!models.length && <option value="">未连接 Codex</option>}
-                {models.map(m => <option key={m}>{m}</option>)}
+                {models.map(m => <option key={m.model} value={m.model}>{m.displayName === m.model ? m.model : `${m.displayName} (${m.model})`}</option>)}
+              </select>
+              <select
+                aria-label="思考强度"
+                disabled={!models.length || !!busy || currentModel?.reasoningCapability !== 'supported'}
+                value={effort}
+                onChange={e => setEffort(e.target.value)}
+              >
+                {currentModel?.reasoningCapability === 'supported'
+                  ? <>
+                    {!currentModel.defaultReasoningEffort && <option value="">请选择思考强度</option>}
+                    {currentModel.supportedReasoningEfforts.map(opt => (
+                      <option key={opt.value} value={opt.value} title={opt.description}>
+                        {opt.value === currentModel.defaultReasoningEffort ? `${opt.value}（默认）` : opt.value}
+                      </option>
+                    ))}
+                  </>
+                  : <option value="">{effortPlaceholder(currentModel)}</option>}
               </select>
               <button disabled={!draft.trim() || !!busy} onClick={() => run('正在保存', async () => {
                 setData(await read({kind:'note',session:session.id,text:draft})); update('')
               })}><FileText/>存为笔记</button>
-              <button className="primary" disabled={!draft.trim() || !!busy || !model || unresolved}
+              <button className="primary" disabled={!draft.trim() || !!busy || catalogEpoch === null || !selection.ok || unresolved}
                 onClick={() => open('send')}>发送<ArrowUp/></button>
             </div>
           </section>}
@@ -186,11 +234,11 @@ export function Desktop() {
         {modal === 'connect' && <><p>将启动下列程序，使用已有登录状态获取模型列表。请确认路径可信。</p>
           {adapter?.warning && !error && <p role="alert">{adapter.warning}</p>}
           <code>{!adapter ? '正在检查本机运行环境…' : adapter.executable ?? '未找到原生程序，请通过 LIBRAVION_CODEX_EXE 指定 codex.exe 绝对路径后重启。'}</code></>}
-        {modal === 'send' && <><p>仅将这条消息发给 {model}，继续当前 Codex 线程并消耗已有额度。原生运行时也会保留线程。发送后自动断开。</p>
+        {modal === 'send' && <><p>仅将这条消息发给 {model}（{selection.ok && selection.effort ? `思考强度：${selection.effort}` : effortPlaceholder(currentModel)}），继续当前 Codex 线程并消耗已有额度。原生运行时也会保留线程。发送后自动断开。</p>
           <div className="preview">{draft}</div></>}
         {error && <div role="alert">{error}</div>}
         <button className="primary" disabled={!!busy || (entry && !name.trim()) || (modal === 'resource' && !text.trim()) ||
-          (modal === 'connect' && !adapter?.executable)}><Check/>{busy || (modal === 'send' ? '确认发送一次' : modal === 'connect' ? '确认连接' : modal === 'removeResource' ? '确认移除' : '保存')}</button>
+          (modal === 'connect' && (!adapter?.executable || adapter.blocked))}><Check/>{busy || (modal === 'send' ? '确认发送一次' : modal === 'connect' ? '确认连接' : modal === 'removeResource' ? '确认移除' : '保存')}</button>
       </form>
     </Dialog>}
   </div>

@@ -18,15 +18,15 @@ cargo test --release --locked
 
 ## 本地工作区
 
-　　将 EXE 放入当前用户独享、可写的普通完整性级别空目录（如 `D:\Libravion` 下的独立子目录）后打开。不要将 EXE 置于曾被 Windows 沙箱打上低完整性标签（`Low Mandatory Level`）的目录中，否则 Windows MIC 会使宿主及子进程 Codex 降级为低完整性并导致 `installation_id` 报 Windows 5。它在同级 `workspace-v1/workspace.sqlite3` 中保存明文项目、会话、笔记、资源和原生线程映射。一次只打开一个实例。关闭程序后再备份或移动整个目录。不要上传数据库、运行目录和 `webview2-data`。在新目录单独启动 EXE 会看到新的工作区。
+　　将 EXE 放入当前用户独享、可写的普通完整性级别空目录（如 `D:\Libravion` 下的独立子目录）后打开。不要将 EXE 置于曾被 Windows 沙箱打上低完整性标签（`Low Mandatory Level`）的目录中，否则 Windows MIC 会使宿主及子进程 Codex 降级为低完整性并导致 `installation_id` 报 Windows 5。它在同级 `workspace-v1/workspace.sqlite3` 中保存明文项目、会话、笔记、资源、请求及生效的思考强度与原生线程映射（`user_version=2`，支持从 `user_version=1` 向后兼容迁移）。一次只打开一个实例。关闭程序后再备份或移动整个目录。不要上传数据库、运行目录和 `webview2-data`。在新目录单独启动 EXE 会看到新的工作区。
 
 　　新建项目或选择独立会话，再新建会话。项目资源仅保存文本或链接。笔记只保存在本机。浏览器预览及其模拟 Control Center 仍可通过 `npm run dev` 使用，与桌面数据隔离。
 
 ## Codex
 
-　　仅在获得授权后连接。若启动进程显式提供 `LIBRAVION_CODEX_EXE`，只使用该绝对路径。否则优先使用桌面端提供的 CLI 路径或唯一的桌面安装版本，最后检查 PATH 中 npm 的 Windows x64 原生版本。确认程序来源与路径后发现模型。每次发送前确认消息和额度，完成或出错后重新连接。仅支持已有 ChatGPT 登录，无法确认普通用量时停止。资源和笔记不会拼入请求。Codex 自身也会保存线程，其保留策略独立于本机 SQLite。
+　　仅在获得授权后连接。若启动进程显式提供 `LIBRAVION_CODEX_EXE`，只使用该绝对路径。否则优先使用桌面端提供的 CLI 路径或唯一的桌面安装版本，最后检查 PATH 中 npm 的 Windows x64 原生版本。确认程序来源与路径后通过 `model/list` 动态解析模型列表及 `supportedReasoningEfforts` / `defaultReasoningEffort`（区分支持、不支持与协议未知三态，不硬编码也不猜测）。每次发送前核验目录代次（`catalogEpoch`）、受支持的思考强度（不静默降级）、消息内容及普通用量，经 `thread/start` / `thread/resume` 的 `config.model_reasoning_effort` 与 `turn/start` 的 `effort` 传递并在协议返回 `reasoningEffort` 时核对一致性，完成或出错后重新连接。仅支持已有 ChatGPT 登录，无法确认普通用量时停止。资源和笔记不会拼入请求。Codex 自身也会保存线程，其保留策略独立于本机 SQLite。
 
-　　打开连接对话框时，宿主先检查 Codex 登录目录中已有的 `installation_id` 能否以读写方式打开并取得共享锁，随后立即释放。不读取内容、不创建文件、不修改权限。预检只反映 Libravion 的访问结果，Codex 子进程可能不同。出现 Windows 错误 5 时先取消，核对文件访问策略。仅确认连接才启动子进程。继承 Codex 原有存储配置，不把历史索引重定向到工作区。模型工作目录 `workspace-v1/runtime` 应为空。
+　　打开连接对话框时，宿主先探测当前 Windows 进程令牌完整性级别（未知或低完整性均不会静默放行，低完整性直接阻断启动），并检查 Codex 登录目录中已有的 `installation_id` 能否以读写方式打开并取得共享锁，随后立即释放。不读取内容、不创建文件、不修改权限。出现 Windows 错误 5 时先取消，勿放宽 `.codex` 目录权限。仅确认连接且访问未阻断时才启动子进程。继承 Codex 原有存储配置，不把历史索引重定向到工作区。模型工作目录 `workspace-v1/runtime` 应为空。
 
 　　协议参考本机 CLI 0.175.0 与 0.177.4 生成的类型。使用 stdio 和实验性空 environments，关闭工具相关功能并拒绝客户端请求。只读设置不能替代进程级安全隔离。只在可信环境下运行。连接超时、未确认完成或程序异常退出后，先核对原生线程，程序不会自动重发。当前版本没有对账后解锁入口。
 
