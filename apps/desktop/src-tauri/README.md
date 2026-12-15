@@ -22,6 +22,10 @@ cargo test --release --locked
 
 　　新建项目或选择独立会话，再新建会话。项目资源仅保存文本或链接。笔记只保存在本机。浏览器预览及其模拟 Control Center 仍可通过 `npm run dev` 使用，与桌面数据隔离。
 
+## Agent Adapter Core
+
+　　M5-A 的厂商无关身份、`AgentRegistry`、统一 Adapter 契约、Codex 兼容投影、DSH 扩展边界、M4 Core 观察关联与 Scheduler 输入位于 `src/agent_adapter/`，接口和离线测试见 [ADAPTERS.md](ADAPTERS.md)。它是后端离线核心；当前不新增 IPC 或 UI，不改变 M3 的实时发送路径，也不开放 DSH 或真实工程写入。
+
 ## Codex
 
 　　仅在获得授权后连接。若启动进程显式提供 `LIBRAVION_CODEX_EXE`，只使用该绝对路径。否则优先使用桌面端提供的 CLI 路径或唯一的桌面安装版本，最后检查 PATH 中 npm 的 Windows x64 原生版本。确认程序来源与路径后通过 `model/list` 动态解析模型列表及 `supportedReasoningEfforts` / `defaultReasoningEffort`（区分支持、不支持与协议未知三态，不硬编码也不猜测）。每次发送前核验目录代次（`catalogEpoch`）、受支持的思考强度（不静默降级）、消息内容及普通用量，经 `thread/start` / `thread/resume` 的 `config.model_reasoning_effort` 与 `turn/start` 的 `effort` 传递并在协议返回 `reasoningEffort` 时核对一致性，正常完成后保留连接。可主动断开，空闲 15 分钟后自动回收。每次发送均需明确确认。仅支持已有 ChatGPT 登录，无法确认普通用量时停止。资源和笔记不会拼入请求。Codex 自身也会保存线程，其保留策略独立于本机 SQLite。

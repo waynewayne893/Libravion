@@ -1,5 +1,12 @@
 # 当前交接
 
+## M5-A · Unified Agent Adapter Core（离线核心）
+
+- [√] 固定输入 `codex/m4-persistent-goal` @ `2c5e265e21076ad02d646289e4f7a61715fc081e`；参考 Master Blueprint `79a095aa09ad148519923110eef1884136a94011`、WF5-Core FIX05 `57e070cac766a24ba446337b7a143b416c5493cf`、WF5-Bridge Integration FIX02 `b8dbdf258557c71550dcb134600471b98c91dd7a`。在独立分支 `codex/m5-agent-adapter-core` 的隔离工作树实施，未改 AGY 前端文件，未改 M3/M4 所有权语义或数据库 schema。
+- [√] 新增 [ADAPTERS.md](apps/desktop/src-tauri/ADAPTERS.md) 与 `src/agent_adapter/`：厂商无关身份/注册表、四维能力门禁 `AdapterHub`、WF5 11 + M3 5 项统一契约、Codex 兼容投影、DSH 未准入接口与合成夹具、经身份核验的 M4 `CoreLink` 观察入口、无自动派工的 `SchedulerInput`。
+- [√] 锁定离线 Rust 67/67（原 M3/M4 52 项 + M5-A 15 项）、Node 26/26、TypeScript/Vite、Windows Release 构建通过。Release SHA-256 `fdecc54ab6a53937cb9eca21ef1890a051f4b500337e303f0f14ae661bee50fd`。未触发真实模型调用或新增凭据。
+- [ ] `review=pending`、`acceptance=pending`。本阶段仅离线 Adapter Core：没有新的真实 Codex 调用路径、没有真实 DSH 协议/证据、没有新增 IPC/UI；注册表为进程内对象。既有 strict Medium IL、symlink 1314、真实审批/授权与跨节点停止边界继续保留。
+
 ## [#16](https://github.com/waynewayne893/Libravion/issues/16) · M4 Persistent Goal · implementation / 1
 
 - [√] Codex 在独立分支 codex/m4-persistent-goal 实施，输入 agy/harness-ui-15 的 b3240dbe42986ab341cee78506d322c31affdc2d。见 [Neon 接口及恢复说明](apps/desktop/src-tauri/CONTINUITY.md)。参考 Blueprint 79a095aa、WF5 FIX05 57e070ca 的身份与排他约束，未继承 Mock 的生产能力假设。

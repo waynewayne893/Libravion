@@ -2,6 +2,7 @@
 
 use tauri::{webview::NewWindowResponse, Url, WebviewUrl, WebviewWindowBuilder};
 
+pub mod agent_adapter;
 pub mod continuity;
 mod events;
 mod harness;

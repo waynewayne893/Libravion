@@ -83,6 +83,12 @@ pub(super) fn source(db: &Connection, d: &str) -> Result<Intent> {
     require(i.dispatch == d && hash(raw.as_bytes()) == fp && i.contract_digest == contract_digest(db, i.task)?, "source integrity")?;
     Ok(i)
 }
+
+/// Read-only bridge for sibling modules that need the already-verified source
+/// binding of a Dispatch. It never grants ownership or mutates continuity.
+pub(crate) fn intent_for_dispatch(db: &Connection, d: &str) -> Result<Intent> {
+    source(db, d)
+}
 fn freeze(db: &Connection, d: &str) -> Result<()> {
     db.execute("UPDATE attempts SET conflict=1,stop='STOP_UNKNOWN',progress='blocked',seq=seq+1
         WHERE dispatch=? AND ownership!='RELEASED'", [d])?;
