@@ -5,6 +5,7 @@ import {
   buildProfileCatalog,
   cancelBindingKey,
   canRequestCancel,
+  createEmptyWorkspaceBinding,
   evaluateSecurityGates,
   isLiveChatAdmitted,
   isProfileAdmittedForLive,
@@ -107,6 +108,16 @@ test('workspace binding validation enforces workspace_guard rules and stays decl
   assert.equal(valid.backendEnforced, false)
   assert.equal(valid.provenanceVerified, false)
   assert.equal(valid.normalizedRoot, 'D:\\Libravion\\worktrees\\harness-ui-15\\Libravion')
+
+  const fromEmpty = validateWorkspaceBinding({
+    ...createEmptyWorkspaceBinding(1),
+    repository: 'waynewayne893/Libravion',
+    inputSha: '58a1eecdccda4e8ce7a75f1ea94cd03a3bbf225b',
+    worktreeId: 'harness-ui-15',
+    rootPath: 'D:\\Libravion\\worktrees\\harness-ui-15\\Libravion',
+    cwdPath: 'D:\\Libravion\\worktrees\\harness-ui-15\\Libravion',
+  })
+  assert.equal(fromEmpty.valid, true)
 
   const invalidCases = [
     { inputSha: '58a1eecd' },

@@ -400,7 +400,7 @@ export function createEmptyWorkspaceBinding(projectId: number): WorkspaceBinding
     rootPath: '',
     cwdPath: '',
     allowPaths: ['src'],
-    denyPaths: ['.git'],
+    denyPaths: ['src/private'],
     taskRef: '',
     updatedAt: Date.now(),
   }

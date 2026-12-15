@@ -118,7 +118,7 @@ export function Desktop() {
     createEmptyWorkspaceBinding(0),
   )
   const [allowPathsText, setAllowPathsText] = useState('src')
-  const [denyPathsText, setDenyPathsText] = useState('.git')
+  const [denyPathsText, setDenyPathsText] = useState('src/private')
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const [modal, setModal] = useState<Modal>()
@@ -1092,7 +1092,7 @@ export function Desktop() {
                 <label>
                   Deny 相对路径（逗号或换行分隔）
                   <input
-                    placeholder=".git, secrets"
+                    placeholder="src/private, secrets"
                     value={denyPathsText}
                     onChange={e => setDenyPathsText(e.target.value)}
                   />

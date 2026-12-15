@@ -17,7 +17,7 @@
   - `npm.cmd run build`（`tsc --noEmit && vite build`）：通过。
   - `node --test apps/desktop/test/*.test.mjs apps/desktop/src-tauri/tests/desktop.test.mjs`：**26/26 通过**（含新增 [harness.test.mjs](apps/desktop/test/harness.test.mjs)）。
   - `cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --release --locked --offline -j 4`：**33/33 通过**；`cargo build --release --locked --offline -j 4` 通过。
-  - 干净 Medium-IL 候选 EXE：`D:\Libravion\ops\m3-harness-ui-15\Libravion.exe`（`10,995,200` 字节，SHA-256 `1813c680c660236fbb855870c32a8629e97c2d205d96761b28fc313f46f361bf`）。
+  - 干净 Medium-IL 候选 EXE：`D:\Libravion\ops\m3-harness-ui-15\Libravion.exe`（`10,995,200` 字节，SHA-256 `3de01abcded47e758a8808353ce44ae96812ddfc69485c9202ced2ddbea41334`）。
   - 隔离离线冒烟测试（`LIBRAVION_CODEX_EXE=C:\nonexistent-codex.exe`，目录 `D:\Libravion\ops\m3-harness-ui-15\isolated-smoke`）：正常退出码 `0`，SQLite `user_version=3`、`integrity_check=ok`、`foreign_key_check=[]`、残留进程 `0`。
   - 脱敏证据目录：工作树本地 `reports/harness-ui/`。本轮新增真实模型调用 **0 次**，无远端推送、PR 或 `main` 合并；`execution=succeeded`（仅限离线前端/UI 接入与构建验证），`review=pending`，`acceptance=pending`。
 
