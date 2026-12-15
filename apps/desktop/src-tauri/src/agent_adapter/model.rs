@@ -655,9 +655,7 @@ pub enum TerminalOutcome {
     Cancelled,
 }
 
-/// Six independent stop scopes plus the reconciliation receipt. A
-/// Reconciled observation is admitted only when all fields are present and
-/// non-empty.
+/// Offline fact digests. Completeness checks syntax only. M4 verifies all contents.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StopEvidence {
     pub instance: String,
@@ -681,7 +679,7 @@ impl StopEvidence {
             &self.reconciliation,
         ]
         .iter()
-        .all(|s| !s.trim().is_empty() && !s.chars().any(char::is_control))
+        .all(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()))
     }
 }
 
@@ -694,6 +692,7 @@ pub enum CoreEventFrame {
     Started,
     Paused,
     QuotaExhausted,
+    ScopedExhaustion { scope: crate::continuity::LimitScope },
     Unknown,
     RuntimeExit,
     LocalStop,

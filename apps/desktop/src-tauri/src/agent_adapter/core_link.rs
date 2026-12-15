@@ -61,6 +61,7 @@ fn observation(frame: &CoreEventFrame) -> Observation {
         CoreEventFrame::Started => Observation::Started,
         CoreEventFrame::Paused => Observation::Pause,
         CoreEventFrame::QuotaExhausted => Observation::Exhausted,
+        CoreEventFrame::ScopedExhaustion { scope } => Observation::Limited(*scope),
         CoreEventFrame::Unknown => Observation::Unknown,
         CoreEventFrame::RuntimeExit => Observation::RuntimeExit,
         CoreEventFrame::LocalStop => Observation::LocalStop,
@@ -69,7 +70,7 @@ fn observation(frame: &CoreEventFrame) -> Observation {
             Observation::Reconciled(
                 outcome(*value),
                 continuity::StopProof {
-                    instance: stop.instance.clone(),
+                    instance_ref: stop.instance.clone(),
                     process_tree: stop.process_tree.clone(),
                     jobs: stop.jobs.clone(),
                     child_agents: stop.child_agents.clone(),

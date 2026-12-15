@@ -1,4 +1,7 @@
 # 当前交接
+## [#19](https://github.com/waynewayne893/Libravion/issues/19) · M5-SR-FIX · implementation / 1
+
+固定输入 5ecf1a7b465d29c09f68ad538b89b827580c4449。离线修复范围为 SR-01 至 SR-05，涵盖证明、额度、迁移和受控结算。见 [v6 接口和回退](apps/desktop/src-tauri/SAFETY.md)。云端缺少 Rust 工具链和完整前端依赖。候选须补齐 Windows 离线构建与回归，再由原独立节点进行 Delta Review。人工验收保持独立，真实工程与派工权限保持关闭。
 
 ## [#18](https://github.com/waynewayne893/Libravion/issues/18) · M5 Resource Scheduler · implementation / 1
 

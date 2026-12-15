@@ -126,18 +126,25 @@ pub struct Checkpoint {
     pub owner_epoch: i64,
     pub execution: String,
     pub proof: Option<String>,
+    #[serde(default)]
+    pub proof_digest: Option<String>,
     pub work: Work,
 }
-#[derive(Serialize, Clone)]
+#[derive(Serialize, Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
 pub struct Binding {
     pub dispatch: String,
     pub instance: String,
     pub epoch: i64,
     pub seq: i64,
 }
-#[derive(Serialize, Clone)]
+/// Seven SHA-256 references to scoped offline facts, never instance IDs.
+#[derive(Serialize, Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
 pub struct StopProof {
-    pub instance: String,
+    // Keep the adapter wire spelling. The execution ID lives in Binding.
+    #[serde(rename="instance")]
+    pub instance_ref: String,
     pub process_tree: String,
     pub jobs: String,
     pub child_agents: String,
@@ -145,12 +152,16 @@ pub struct StopProof {
     pub other_writers: String,
     pub reconciliation: String,
 }
-#[derive(Serialize, Clone, Copy, PartialEq)]
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum Outcome {Succeeded, Failed, Cancelled}
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum LimitScope { Runtime, Account, Pool, Unknown }
+
 #[derive(Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Observation {
-    Started, Pause, Exhausted, Unknown, RuntimeExit, LocalStop,
+    Started, Pause, Exhausted, Limited(LimitScope), Unknown, RuntimeExit, LocalStop,
     Terminal(Outcome), Reconciled(Outcome, StopProof),
 }

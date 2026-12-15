@@ -161,7 +161,7 @@ impl Round<'_> {
                 }
             }
             if let Some(k) = &r.resource_pool {
-                pool = pool::snapshot(db, k, self.now, self.exclude)?;
+                pool = pool::snapshot(db, k, self.now, self.exclude, Some(r))?;
             }
             verified = history(db, r, t)?;
         } else { b.push("runtime_missing".into()); }

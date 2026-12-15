@@ -451,16 +451,10 @@ fn core_event(
     }
 }
 
-fn complete_stop() -> StopEvidence {
-    StopEvidence {
-        instance: "e-codex".into(),
-        process_tree: "tree-proof".into(),
-        jobs: "job-proof".into(),
-        child_agents: "child-proof".into(),
-        remote_runs: "remote-proof".into(),
-        other_writers: "writer-proof".into(),
-        reconciliation: "receipt-proof".into(),
-    }
+fn complete_stop(db: &mut Connection) -> Result<StopEvidence> {
+    let b = ledger_binding(&core_binding(db,"d-codex"));
+    let proof = continuity::settlement::fixture_proof(db,&b,None,continuity::Outcome::Succeeded)?;
+    Ok(serde_json::from_value(serde_json::to_value(proof)?)?)
 }
 
 fn ledger_binding(value: &CoreExecutionBinding) -> continuity::Binding {
@@ -1082,7 +1076,7 @@ fn incomplete_stop_and_terminal_without_proof_keep_ownership_frozen() -> Result<
     claim(&mut db, 1, &family, "d-codex", "e-codex")?;
     let started = core_event(&family, &core_binding(&db, "d-codex"), "started", CoreEventFrame::Started);
     CoreLink::ingest(&mut db, &registry, &started)?;
-    let mut partial = complete_stop();
+    let mut partial = complete_stop(&mut db)?;
     partial.remote_runs.clear();
     let event = core_event(
         &family,
@@ -1228,13 +1222,14 @@ fn linked_checkpoint_digest_is_read_back_from_core() -> Result<()> {
     let (_, _) = claim(&mut db, 1, &family, "d-codex", "e-codex")?;
     let started = core_event(&family, &core_binding(&db, "d-codex"), "started", CoreEventFrame::Started);
     CoreLink::ingest(&mut db, &registry, &started)?;
+    let current_stop = core_binding(&db, "d-codex");
     let stop = core_event(
         &family,
-        &core_binding(&db, "d-codex"),
+        &current_stop,
         "stop",
         CoreEventFrame::Reconciled {
             outcome: TerminalOutcome::Succeeded,
-            stop: complete_stop(),
+            stop: complete_stop(&mut db)?,
         },
     );
     CoreLink::ingest(&mut db, &registry, &stop)?;

@@ -217,7 +217,7 @@ fn two_connections_cannot_overbook_shared_pool() -> Result<()> {
 
 #[test]
 fn claim_fault_then_unknown_restart_and_controlled_settlement() -> Result<()> {
-    use continuity::{checkpoint,Observation,Outcome,StopProof,Work};
+    use continuity::{checkpoint,Observation,Outcome,Work};
     let mut db = setup_db()?;
     let p = fixture(&mut db)?;
     let first = p.evaluate(&mut db,1)?;
@@ -248,10 +248,8 @@ fn claim_fault_then_unknown_restart_and_controlled_settlement() -> Result<()> {
     assert_eq!(ledger::lookup(&db,&a.dispatch)?,state);
     assert_eq!(p.query(&mut db,Query::Pools{})?["data"][0]["reserved"],2);
     assert!(ledger::release(&mut db,&b,"invalid").is_err());
-    ledger::observe(&mut db,&b,"receipt",Observation::Reconciled(Outcome::Succeeded,StopProof{
-        instance:"instance".into(),process_tree:"tree".into(),jobs:"jobs".into(),child_agents:"children".into(),
-        remote_runs:"remote".into(),other_writers:"writers".into(),reconciliation:"receipt".into(),
-    }))?;
+    let proof = continuity::settlement::fixture_proof(&mut db,&b,None,Outcome::Succeeded)?;
+    ledger::observe(&mut db,&b,"receipt",Observation::Reconciled(Outcome::Succeeded,proof))?;
     b.seq += 1;
     assert!(ledger::release(&mut db,&b,"no-checkpoint").is_err());
     let output = "b".repeat(40);
@@ -263,6 +261,7 @@ fn claim_fault_then_unknown_restart_and_controlled_settlement() -> Result<()> {
         files:vec![], patch:None, evidence:"fixture".into(), artifacts:[("binary".into(),artifact)].into(),
         tests:[("unit".into(),test)].into(),recipient:"b".into(),access:"offline".into(),
     })?;
+    continuity::settlement::fixture_approval(&mut db,&b,"approved",None)?;
     ledger::release(&mut db,&b,"approved")?;
     assert_eq!(p.query(&mut db,Query::Reservations{task:1})?["data"][0]["state"],"settled");
     assert_eq!(p.query(&mut db,Query::Pools{})?["data"][0]["reserved"],0);
@@ -368,7 +367,7 @@ fn migration_from_v4_preserves_task_and_rolls_back_partial_schema() -> Result<()
     let copy = path();
     std::fs::copy(&original,&copy)?;
     let upgraded = Store::open(&copy)?.0;
-    assert_eq!(upgraded.query_row("PRAGMA user_version",[],|r|r.get::<_,i64>(0))?,5);
+    assert_eq!(upgraded.query_row("PRAGMA user_version",[],|r|r.get::<_,i64>(0))?,6);
     assert_eq!(ledger::contract_digest(&upgraded,1)?,before);
     assert_eq!(upgraded.query_row("PRAGMA integrity_check",[],|r|r.get::<_,String>(0))?,"ok");
     let bad = path();
@@ -456,5 +455,188 @@ fn managed_workspace_rejects_spoofed_pool_and_changed_estimate() -> Result<()> {
     offer(&mut p,"a").micros = Some(Estimate { value: 8, grade: Grade::Estimated, evidence: "changed".into() });
     assert!(p.claim_reserved(&mut db,1,&rtid("a")).is_err());
     assert_eq!(p.query(&mut db,Query::Reservations{task:1})?["data"][0]["state"],"reserved");
+    Ok(())
+}
+
+#[test]
+fn exhaustion_fences_existing_reservations_and_survives_restart() -> Result<()> {
+    use continuity::{Observation::*,LimitScope};
+    let mut db = setup_db()?;
+    let mut p = fixture(&mut db)?;
+    for (task,only) in [(1,"a"),(2,"b"),(3,"b")] {
+        p.jobs.get_mut(&task).unwrap().offers.retain(|k,_| k.as_str()==only);
+    }
+    let first = p.evaluate(&mut db,1)?;
+    p.reserve(&mut db,&first)?;
+    let mut b = p.claim_reserved(&mut db,1,&rtid("a"))?;
+    ledger::observe(&mut db,&b,"start",Started)?;
+    b.seq+=1;
+    let second = p.evaluate(&mut db,2)?;
+    let third = p.evaluate(&mut db,3)?;
+    p.reserve(&mut db,&second)?;
+    let event = || Limited(LimitScope::Pool);
+    db.execute_batch("CREATE TEMP TRIGGER fault BEFORE UPDATE ON attempts BEGIN SELECT RAISE(ABORT,'fault'); END;")?;
+    assert!(ledger::observe(&mut db,&b,"exhaustion",event()).is_err());
+    assert_eq!(db.query_row("SELECT count(*) FROM quota_invalidations",[],|r|r.get::<_,i64>(0))?,0);
+    db.execute_batch("DROP TRIGGER fault")?;
+    ledger::observe(&mut db,&b,"exhaustion",event())?;
+    assert!(ledger::observe(&mut db,&b,"exhaustion",event()).is_err());
+    assert!(ledger::observe(&mut db,&b,"late",event()).is_err());
+    assert!(p.claim_reserved(&mut db,2,&rtid("b")).is_err());
+    let file = path();
+    db.execute("VACUUM INTO ?",[file.to_str().unwrap()])?;
+    drop(db);
+    let mut db=Store::open(&file)?.0;
+    assert_eq!(ledger::lookup(&db,&b.dispatch)?["execution"],"UNKNOWN");
+    assert!(p.claim_reserved(&mut db,2,&rtid("b")).is_err());
+    let a=second.intent.unwrap();
+    cancel_unstarted(&mut db,&a.dispatch,&a.fingerprint,"never claimed")?;
+    blocked(&p.evaluate(&mut db,3)?,"b","quota_stale");
+    assert!(p.reserve(&mut db,&third).is_err());
+    // Move fixture times backwards, preserving their order, without sleeps.
+    db.execute("UPDATE quota_invalidations SET invalidated=unixepoch()-20",[])?;
+    for window in ["day","week"] {
+        let mut fresh=sample(&db,window);
+        fresh.observed=now(&db)-1;
+        observe_quota(&db,&poolid("shared"),&fresh)?;
+        assert_eq!(p.evaluate(&mut db,3)?.blocked,window=="day");
+    }
+    assert_eq!(p.query(&mut db,Query::Pools{})?["data"][0]["reserved"],2);
+    Ok(())
+}
+
+#[test]
+fn exhaustion_scopes_do_not_use_caller_supplied_pool_ids() -> Result<()> {
+    use continuity::{Observation,LimitScope::*};
+    for scope in [Runtime,Account,Pool,Unknown] {
+        let mut db=setup_db()?;
+        let p=fixture(&mut db)?;
+        let d=p.evaluate(&mut db,1)?;
+        p.reserve(&mut db,&d)?;
+        let mut b=p.claim_reserved(&mut db,1,&rtid("a"))?;
+        ledger::observe(&mut db,&b,"start",Observation::Started)?;
+        b.seq+=1;
+        ledger::observe(&mut db,&b,"limit",Observation::Limited(scope))?;
+        let other=p.evaluate(&mut db,2)?;
+        blocked(&other,"a","quota_stale");
+        let stale = |id| other.rejected.iter().any(|c| c.runtime==rtid(id) &&
+            c.blockers.iter().any(|s|s.starts_with("quota_stale/")));
+        assert_eq!(stale("b"),matches!(scope,Pool|Unknown));
+        assert_eq!(stale("c"),matches!(scope,Unknown));
+    }
+    Ok(())
+}
+
+#[test]
+fn v4_active_instances_need_new_proof_and_post_release_samples() -> Result<()> {
+    use continuity::{checkpoint,settlement,Binding,Observation,Outcome,Work};
+    use sha2::{Digest,Sha256};
+    for (execution,known) in [("RUNNING",false),("UNKNOWN",true),("SUCCEEDED",false)] {
+        let file=path();
+        let mut db=Connection::open(&file)?;
+        db.execute_batch(include_str!("../schema.sql"))?;
+        db.execute_batch("ALTER TABLE turns ADD COLUMN runtime_id TEXT; ALTER TABLE turns ADD COLUMN request_id TEXT;
+            CREATE UNIQUE INDEX turn_request ON turns(request_id);")?;
+        db.execute_batch(include_str!("../continuity/schema.sql"))?;
+        db.execute("INSERT INTO projects(name) VALUES('old')",[])?;
+        continuity::request(&mut db,continuity::Request::Create{project:1,goal:continuity::Goal{
+            objective:"legacy".into(),scope:"offline".into(),constraints:"local".into(),criteria:vec!["code".into()]}})?;
+        add_task(&mut db,"old")?;
+        let mut registry=AgentRegistry::new();
+        let family=register_family(&mut registry,"vendor","a","1","a","a","a","shared");
+        let i=intent(&db,1,&family,"old","original")?;
+        ledger::register(&db,&i,"human",now(&db)+3600)?;
+        let raw=serde_json::to_string(&i)?;
+        let fp:String=Sha256::digest(raw.as_bytes()).iter().map(|v|format!("{v:02x}")).collect();
+        db.execute("UPDATE tasks SET epoch=1 WHERE id=1",[])?;
+        db.execute("INSERT INTO attempts(dispatch,task,epoch,stage,attempt,instance,permit,intent,fingerprint,execution)
+            VALUES('old',1,1,'build',1,'original',?,?,?,?)",rusqlite::params![i.permit,raw,fp,execution])?;
+        db.execute("INSERT INTO journal(dispatch,kind,detail) VALUES('old','intent',?)",[&fp])?;
+        let old=checkpoint::deposit(&db,b"preserved legacy evidence")?;
+        let w=Work {output:None,done:vec![],remaining:vec!["work".into()],blockers:vec![],files:vec![],
+            patch:Some(old.clone()),evidence:"fixture".into(),artifacts:BTreeMap::new(),tests:BTreeMap::new(),
+            recipient:"b".into(),access:"offline".into()};
+        if execution=="UNKNOWN" { db.execute("UPDATE attempts SET stop='STOP_UNKNOWN'",[])?; }
+        if execution=="SUCCEEDED" {
+            db.execute_batch("UPDATE attempts SET ownership='RELEASE_PENDING',stop='STOP_CONFIRMED',
+                proof='legacy',checkpoint=1; INSERT INTO journal(dispatch,event,kind,detail)
+                VALUES('old','legacy','observation','[]');")?;
+            let body=serde_json::to_string(&json!({"schema":1,"revision":1,"source":i,"fingerprint":fp,
+                "owner_epoch":1,"execution":execution,"proof":"legacy","work":w}))?;
+            let digest:String=Sha256::digest(body.as_bytes()).iter().map(|v|format!("{v:02x}")).collect();
+            db.execute("INSERT INTO checkpoints(dispatch,revision,body,digest) VALUES('old',1,?,?)",
+                rusqlite::params![body,digest])?;
+            db.execute("INSERT INTO journal(dispatch,kind,detail) VALUES('old','checkpoint',?)",[digest])?;
+        }
+        drop(db);
+        let mut db=Store::open(&file)?.0;
+        let p=fixture(&mut db)?;
+        let a=ledger::lookup(&db,"old")?;
+        assert_eq!(a["stop"],"STOP_UNKNOWN");
+        assert!(a["proof"].is_null());
+        assert!(p.evaluate(&mut db,2)?.blockers.contains(&"legacy_occupancy_unknown".into()));
+        if known {
+            let witness=checkpoint::deposit(&db,&serde_json::to_vec(&json!({"schema":1,"dispatch":"old",
+                "instance":"original","epoch":1,"fingerprint":fp,"runtime":"a","account":"a",
+                "pool":"shared","origin":"offline","verified":true}))?)?;
+            link_legacy(&mut db,p.hub.registry(),&LegacyLink{dispatch:"old".into(),instance:"original".into(),
+                epoch:1,fingerprint:fp,runtime:rtid("a"),account:acid("a"),pool:poolid("shared"),witness})?;
+        }
+        let mut b=Binding{dispatch:"old".into(),instance:"original".into(),epoch:1,seq:a["seq"].as_i64().unwrap()};
+        let proof=settlement::fixture_proof(&mut db,&b,None,Outcome::Succeeded)?;
+        ledger::observe(&mut db,&b,"recheck",Observation::Reconciled(Outcome::Succeeded,proof))?;
+        b.seq+=1;
+        checkpoint::save(&mut db,&b,a["checkpoint"].as_i64().unwrap(),w)?;
+        settlement::fixture_approval(&mut db,&b,"review",None)?;
+        db.execute_batch("CREATE TEMP TRIGGER fault BEFORE INSERT ON quota_invalidations BEGIN SELECT RAISE(ABORT,'fault'); END;")?;
+        assert!(ledger::release(&mut db,&b,"review").is_err());
+        assert_eq!(ledger::lookup(&db,"old")?["ownership"],"RELEASE_PENDING");
+        db.execute_batch("DROP TRIGGER fault")?;
+        ledger::release(&mut db,&b,"review")?;
+        let d=p.evaluate(&mut db,2)?;
+        blocked(&d,"a","quota_stale");
+        assert_eq!(d.blocked,!known);
+        assert_eq!(db.query_row("SELECT count(*) FROM reservations",[],|r|r.get::<_,i64>(0))?,0);
+        assert_eq!(checkpoint::bytes(&db,&old)?.as_slice(),b"preserved legacy evidence");
+    }
+    Ok(())
+}
+
+#[test]
+fn recovery_release_is_atomic_with_bound_resources() -> Result<()> {
+    use continuity::{checkpoint,settlement,Observation,Outcome,Work};
+    use settlement::{Action,RecoveryPermit};
+    let mut db=setup_db()?;
+    let p=fixture(&mut db)?;
+    let d=p.evaluate(&mut db,1)?;
+    p.reserve(&mut db,&d)?;
+    let mut b=p.claim_reserved(&mut db,1,&rtid("a"))?;
+    ledger::observe(&mut db,&b,"lost",Observation::Unknown)?;
+    b.seq+=1;
+    ledger::revoke(&db,"permit-a-1")?;
+    let grant=RecoveryPermit {reference:"recovery".into(),issuer:"operator".into(),
+        expires:now(&db)+600,authority:"reviewed".into(),
+        actions:[Action::Evidence,Action::Confirm,Action::Checkpoint,Action::Settle].into()};
+    settlement::grant_recovery(&mut db,&b,&grant)?;
+    let token=Some(grant.reference.as_str());
+    let proof=settlement::fixture_proof(&mut db,&b,token,Outcome::Cancelled)?;
+    ledger::recover_stop(&mut db,&b,"receipt",Outcome::Cancelled,proof,&grant.reference)?;
+    b.seq+=1;
+    let w=Work {output:None,done:vec![],remaining:vec!["work".into()],blockers:vec![],files:vec![],
+        patch:None,evidence:"fixture".into(),artifacts:BTreeMap::new(),tests:BTreeMap::new(),
+        recipient:"b".into(),access:"offline".into()};
+    checkpoint::save_with_permit(&mut db,&b,0,w,token)?;
+    settlement::fixture_approval(&mut db,&b,"review",token)?;
+    db.execute_batch("CREATE TEMP TRIGGER fault BEFORE INSERT ON journal WHEN NEW.kind='release'
+        BEGIN SELECT RAISE(ABORT,'fault'); END;")?;
+    assert!(ledger::release(&mut db,&b,"review").is_err());
+    let held=p.query(&mut db,Query::Reservations{task:1})?;
+    assert_eq!(held["data"][0]["state"],"bound");
+    assert_eq!(held["data"][0]["ownership"],"RELEASE_PENDING");
+    db.execute_batch("DROP TRIGGER fault")?;
+    ledger::release(&mut db,&b,"review")?;
+    assert!(ledger::release(&mut db,&b,"review").is_err());
+    assert_eq!(p.query(&mut db,Query::Reservations{task:1})?["data"][0]["state"],"settled");
+    blocked(&p.evaluate(&mut db,2)?,"b","quota_stale");
     Ok(())
 }

@@ -47,10 +47,8 @@ fn start(db: &mut Connection) -> Result<Binding> {
     b.seq += 1;
     Ok(b)
 }
-fn proof() -> StopProof {
-    StopProof {instance: "instance".into(), process_tree: "tree".into(), jobs: "jobs".into(), child_agents: "children".into(),
-        remote_runs: "remote".into(), other_writers: "writers".into(), reconciliation: "receipt".into()}
-}
+use settlement::{fixture_proof,fixture_approval};
+
 fn work(db: &Connection, b: &Binding) -> Result<Work> {
     let artifact = deposit(db, b"release")?;
     let output = "b".repeat(40);
@@ -61,10 +59,12 @@ fn work(db: &Connection, b: &Binding) -> Result<Work> {
         tests: [("unit".into(), test)].into(), recipient: "b".into(), access: "offline".into()})
 }
 fn finish(db: &mut Connection, b: &mut Binding) -> Result<String> {
-    observe(db, b, "stop", Reconciled(Outcome::Succeeded, proof()))?;
+    let proof = fixture_proof(db,b,None,Outcome::Succeeded)?;
+    observe(db, b, "stop", Reconciled(Outcome::Succeeded, proof))?;
     b.seq += 1;
     let w = work(db, b)?;
     let digest = save(db, b, 0, w)?;
+    fixture_approval(db,b,"decision",None)?;
     release(db, b, "decision")?;
     Ok(digest)
 }
@@ -161,7 +161,7 @@ fn quota_pause_and_partial_stop_keep_ownership() -> Result<()> {
     observe(&mut db, &b, "local", LocalStop)?;
     b.seq += 1;
     assert!(release(&mut db, &b, "bad").is_err());
-    let mut p = proof();
+    let mut p = fixture_proof(&mut db,&b,None,Outcome::Cancelled)?;
     p.remote_runs.clear();
     assert!(observe(&mut db, &b, "partial", Reconciled(Outcome::Cancelled, p)).is_err());
     b.seq += 1;
@@ -267,7 +267,8 @@ fn versioned_checkpoint_and_stop_freshness() -> Result<()> {
     let w = work(&db, &b)?;
     let first = save(&mut db, &b, 0, w.clone())?;
     assert!(save(&mut db, &b, 0, w.clone()).is_err());
-    observe(&mut db, &b, "positive", Reconciled(Outcome::Failed, proof()))?;
+    let proof = fixture_proof(&mut db,&b,None,Outcome::Failed)?;
+    observe(&mut db, &b, "positive", Reconciled(Outcome::Failed, proof))?;
     b.seq += 1;
     assert!(release(&mut db, &b, "stale").is_err());
     let second = save(&mut db, &b, 1, w)?;
@@ -282,7 +283,8 @@ fn versioned_checkpoint_and_stop_freshness() -> Result<()> {
 fn conflicting_evidence_freezes_release() -> Result<()> {
     let mut db = fixture()?;
     let mut b = start(&mut db)?;
-    observe(&mut db, &b, "stop", Reconciled(Outcome::Succeeded, proof()))?;
+    let proof = fixture_proof(&mut db,&b,None,Outcome::Succeeded)?;
+    observe(&mut db, &b, "stop", Reconciled(Outcome::Succeeded, proof))?;
     b.seq += 1;
     let w = work(&db, &b)?;
     save(&mut db, &b, 0, w)?;
@@ -315,11 +317,13 @@ fn ordinary_task_needs_real_test_record_not_pass_text() -> Result<()> {
         let mut db = fixture()?;
         db.execute_batch("UPDATE tasks SET spec=json_set(spec,'$.risk_review',json('false'),'$.human',json('false'))")?;
         let mut b = start(&mut db)?;
-        observe(&mut db, &b, "stop", Reconciled(Outcome::Succeeded, proof()))?;
+        let proof = fixture_proof(&mut db,&b,None,Outcome::Succeeded)?;
+        observe(&mut db, &b, "stop", Reconciled(Outcome::Succeeded, proof))?;
         b.seq += 1;
         let mut w = work(&db, &b)?;
         if !pass {w.tests.insert("unit".into(), deposit(&db, b"PASS")?);}
         save(&mut db, &b, 0, w)?;
+        fixture_approval(&mut db,&b,"decision",None)?;
         release(&mut db, &b, "decision")?;
         assert_eq!(complete(&db, 1).is_ok(), pass);
     }
@@ -342,7 +346,7 @@ fn v3_copy_preserves_workspace_and_rolls_back_on_error() -> Result<()> {
     let copy = path();std::fs::copy(&original, &copy)?;
     for _ in 0..2 {
         let db = Store::open(&copy)?.0;
-        assert_eq!(scalar(&db, "PRAGMA user_version", [])?, 5);
+        assert_eq!(scalar(&db, "PRAGMA user_version", [])?, 6);
         assert_eq!(scalar(&db, "SELECT count(*) FROM turns JOIN sessions ON turns.session=sessions.id JOIN resources USING(project)
             JOIN selection ON selection.session=sessions.id WHERE thread='thread' AND runtime_id='runtime' AND request_id='request'
             AND prompt='q' AND reply='a' AND body='body'", [])?, 1);
@@ -372,16 +376,18 @@ fn stale_contradiction_and_missing_proof_are_fenced() -> Result<()> {
         let mut db = fixture()?;
         let mut b = start(&mut db)?;
         let old = b.clone();
-        observe(&mut db, &b, "stop", Reconciled(Outcome::Succeeded, proof()))?;
+        let proof = fixture_proof(&mut db,&b,None,Outcome::Succeeded)?;
+        observe(&mut db, &b, "stop", Reconciled(Outcome::Succeeded, proof))?;
         b.seq += 1;
         let w = work(&db, &b)?;
         save(&mut db, &b, 0, w)?;
+        fixture_approval(&mut db,&b,"invalid",None)?;
         if stale {
             assert!(observe(&mut db, &old, "stale", Terminal(Outcome::Failed)).is_err());
             assert_eq!(lookup(&db, &b.dispatch)?["conflict"], 1);
             b.seq += 1;
         } else {
-            db.execute("DELETE FROM journal WHERE event='stop'", [])?;
+            db.execute("UPDATE journal SET detail='[]' WHERE event='stop'", [])?;
         }
         assert!(release(&mut db, &b, "invalid").is_err());
     }
@@ -413,5 +419,162 @@ fn offline_ipc_contract_keeps_runtime_out_of_manifest() -> Result<()> {
     let manifest = request(&mut db, req)?;
     assert_eq!(manifest["fixed"]["spec"]["sources"][0], "src/lib.rs");
     assert!(!manifest.to_string().contains("sensitive-message"));
+    Ok(())
+}
+
+fn reviewed_stop(db: &mut Connection, b: &mut Binding) -> Result<()> {
+    let proof = fixture_proof(db,b,None,Outcome::Succeeded)?;
+    observe(db,b,"reconciled",Reconciled(Outcome::Succeeded,proof))?;
+    b.seq += 1;
+    let w = work(db,b)?;
+    save(db,b,0,w)?;
+    fixture_approval(db,b,"reviewed",None)
+}
+
+#[test]
+fn stop_record_and_every_nested_witness_must_survive_review() -> Result<()> {
+    for sql in [
+        "UPDATE journal SET detail=json_remove(detail,'$[1].reconciled[1].remote_runs') WHERE event='reconciled'",
+        "UPDATE stop_records SET body=json_remove(body,'$.facts.jobs')",
+        "UPDATE stop_records SET digest=lower(hex(randomblob(32)))",
+        "UPDATE stop_records SET body=json_set(body,'$.target.instance','other')",
+        "UPDATE evidence SET content=x'00' WHERE digest=(SELECT json_extract(body,'$.facts.remote_runs') FROM stop_records)",
+        "UPDATE evidence SET content=x'00' WHERE digest=(SELECT json_extract(CAST(content AS TEXT),'$.attachment') FROM evidence
+          WHERE digest=(SELECT json_extract(body,'$.facts.jobs') FROM stop_records))",
+        "UPDATE release_decisions SET body=json_set(body,'$.actor','changed')",
+    ] {
+        let mut db = fixture()?;
+        let mut b = start(&mut db)?;
+        reviewed_stop(&mut db,&mut b)?;
+        assert_eq!(db.execute(sql,[])?,1);
+        assert!(release(&mut db,&b,"reviewed").is_err(),"{sql}");
+        assert_eq!(lookup(&db,&b.dispatch)?["ownership"],"RELEASE_PENDING");
+    }
+    Ok(())
+}
+
+#[test]
+fn cross_execution_and_scope_replay_are_not_proofs() -> Result<()> {
+    let mut db = fixture()?;
+    let a = start(&mut db)?;
+    let mut proof = fixture_proof(&mut db,&a,None,Outcome::Succeeded)?;
+    request(&mut db,task("second"))?;
+    let mut i = intent(&db,"other");
+    i.task=2;
+    i.contract_digest=contract_digest(&db,2)?;
+    grant(&db,&i)?;
+    let b = claim(&mut db,&i,&resource("other"),&baseline())?;
+    assert!(observe(&mut db,&b,"wrong",Reconciled(Outcome::Succeeded,proof.clone())).is_err());
+    assert_eq!(lookup(&db,&b.dispatch)?["stop"],"STOP_UNKNOWN");
+    proof.remote_runs = proof.jobs.clone();
+    assert!(observe(&mut db,&a,"swapped",Reconciled(Outcome::Succeeded,proof)).is_err());
+    assert_eq!(scalar(&db,"SELECT count(*) FROM stop_records",[])?,0);
+    Ok(())
+}
+
+#[test]
+fn revision_replacement_requires_new_decision_even_with_same_binding() -> Result<()> {
+    let mut db = fixture()?;
+    let mut b = start(&mut db)?;
+    reviewed_stop(&mut db,&mut b)?;
+    let mut revised = work(&db,&b)?;
+    revised.recipient = "other".into();
+    save(&mut db,&b,1,revised)?;
+    assert!(release(&mut db,&b,"reviewed").is_err());
+    assert!(fixture_approval(&mut db,&b,"reviewed",None).is_err());
+    fixture_approval(&mut db,&b,"second-review",None)?;
+    release(&mut db,&b,"second-review")?;
+    assert!(release(&mut db,&b,"second-review").is_err());
+    Ok(())
+}
+
+fn recovery_grant(db: &Connection, name: &str) -> Result<settlement::RecoveryPermit> {
+    use settlement::Action;
+    Ok(settlement::RecoveryPermit {
+        reference:name.into(), issuer:"human".into(), authority:"offline decision 19".into(),
+        expires:scalar(db,"SELECT unixepoch()+600",[])?,
+        actions:[Action::Evidence,Action::Confirm,Action::Checkpoint,Action::Settle].into(),
+    })
+}
+
+#[test]
+fn expired_or_revoked_execution_can_only_be_settled() -> Result<()> {
+    for revoked in [true,false] {
+        let mut db = fixture()?;
+        let i = intent(&db,"a");
+        grant(&db,&i)?;
+        let mut b = claim(&mut db,&i,&resource("a"),&baseline())?;
+        if revoked { revoke(&db,&i.permit)?; }
+        else { db.execute("UPDATE permits SET expires=unixepoch()-1",[])?; }
+        let p = recovery_grant(&db,"recovery")?;
+        settlement::grant_recovery(&mut db,&b,&p)?;
+        assert!(observe(&mut db,&b,"start",Started).is_err());
+        let mut reused = i.clone();
+        reused.permit=p.reference.clone();
+        assert!(grant(&db,&reused).is_err());
+        assert!(authorized(&db,&reused).is_err());
+        assert!(fixture_proof(&mut db,&b,None,Outcome::Cancelled).is_err());
+        let recovery = Some(p.reference.as_str());
+        let proof = fixture_proof(&mut db,&b,recovery,Outcome::Cancelled)?;
+        assert!(observe(&mut db,&b,"denied",Reconciled(Outcome::Cancelled,proof.clone())).is_err());
+        recover_stop(&mut db,&b,"late-stop",Outcome::Cancelled,proof,&p.reference)?;
+        b.seq += 1;
+        let w = work(&db,&b)?;
+        assert!(save(&mut db,&b,0,w.clone()).is_err());
+        let digest = save_with_permit(&mut db,&b,0,w,recovery)?;
+        fixture_approval(&mut db,&b,"recover",recovery)?;
+        release(&mut db,&b,"recover")?;
+        assert!(authorized(&db,&i).is_err());
+        let mut second = next(&db,digest);
+        assert!(claim(&mut db,&second,&resource("b"),&baseline()).is_err());
+        second.permit=p.reference.clone();
+        assert!(grant(&db,&second).is_err());
+        second.permit="fresh".into();
+        grant(&db,&second)?;
+        assert_eq!(claim(&mut db,&second,&resource("b"),&baseline())?.epoch,2);
+    }
+    Ok(())
+}
+
+#[test]
+fn recovery_checks_scope_expiry_and_revocation_at_use() -> Result<()> {
+    for revoke_now in [true,false] {
+        let mut db = fixture()?;
+        let mut b = start(&mut db)?;
+        reviewed_stop(&mut db,&mut b)?;
+        revoke(&db,"permit-a")?;
+        let mut p = recovery_grant(&db,"limited")?;
+        p.actions=[settlement::Action::Settle].into();
+        let mut wrong = b.clone();
+        wrong.epoch+=1;
+        assert!(settlement::grant_recovery(&mut db,&wrong,&p).is_err());
+        settlement::grant_recovery(&mut db,&b,&p)?;
+        let w = work(&db,&b)?;
+        assert!(save_with_permit(&mut db,&b,1,w,Some("limited")).is_err());
+        assert!(fixture_proof(&mut db,&b,Some("limited"),Outcome::Succeeded).is_err());
+        fixture_approval(&mut db,&b,"limited-release",Some("limited"))?;
+        if revoke_now { settlement::revoke_recovery(&db,"limited")?; }
+        else {
+            // Explicit fixture clock jump after approval.
+            db.execute_batch("DROP TRIGGER immutable_recovery;
+                UPDATE recovery_permits SET issued=unixepoch()-10,expires=unixepoch()-1;")?;
+        }
+        assert!(release(&mut db,&b,"limited-release").is_err());
+        assert_eq!(lookup(&db,&b.dispatch)?["ownership"],"RELEASE_PENDING");
+    }
+    Ok(())
+}
+
+#[test]
+fn offline_evidence_rejects_text_or_mislabelled_provider() -> Result<()> {
+    use settlement::{Scope,deposit_fact};
+    let mut db = fixture()?;
+    let b = start(&mut db)?;
+    assert!(deposit_fact(&mut db,&b,None,Outcome::Succeeded,Scope::RemoteRuns,b"stopped").is_err());
+    let raw = serde_json::to_vec(&json!({"schema":1,"origin":"provider","target":{
+        "task":1,"stage":"build","attempt":1,"dispatch":b.dispatch,"instance":b.instance,"epoch":1,
+        "outcome":"SUCCEEDED"},"scope":"remote_runs","result":"stopped","witness":"synthetic"}))?;
+    assert!(deposit_fact(&mut db,&b,None,Outcome::Succeeded,Scope::RemoteRuns,&raw).is_err());
+    assert_eq!(scalar(&db,"SELECT count(*) FROM journal WHERE kind='offline_fact'",[])?,0);
     Ok(())
 }

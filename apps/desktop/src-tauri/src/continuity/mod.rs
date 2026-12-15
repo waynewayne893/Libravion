@@ -1,6 +1,7 @@
 //! Offline authority for a single workspace. Only Request is deserializable as IPC.
 mod model;
 pub mod ledger;
+pub mod settlement;
 pub mod checkpoint;
 #[cfg(test)] mod tests;
 pub use model::*;

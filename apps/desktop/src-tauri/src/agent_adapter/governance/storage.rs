@@ -114,7 +114,7 @@ impl Planner {
                 let mut pools = vec![];
                 let mut q = db.prepare("SELECT pool FROM pool_limits ORDER BY pool")?;
                 for id in q.query_map([], |r| r.get::<_, String>(0))? {
-                    pools.push(pool::snapshot(db, &PoolId::new(id?)?, now, None)?);
+                    pools.push(pool::snapshot(db, &PoolId::new(id?)?, now, None, None)?);
                 }
                 json!(pools)
             }

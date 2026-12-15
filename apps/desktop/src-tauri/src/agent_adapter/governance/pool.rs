@@ -74,7 +74,7 @@ pub fn observe_quota(db: &Connection, pool: &PoolId, sample: &Sample) -> Result<
 
 // A reset is an expiry boundary, never proof of replenishment. Require fresh
 // evidence after settlement so spent units cannot be repeatedly allocated.
-pub(super) fn snapshot(db: &Connection, id: &PoolId, now: i64, exclude: Option<&str>) -> Result<Option<Pool>> {
+pub(super) fn snapshot(db: &Connection, id: &PoolId, now: i64, exclude: Option<&str>, runtime: Option<&RuntimeEntity>) -> Result<Option<Pool>> {
     let Some((capacity, concurrency, state, windows, revision)) = db.query_row(
         "SELECT capacity,concurrency,state,windows,revision FROM pool_limits WHERE pool=?", [id.as_str()],
         |r| Ok((r.get(0)?, r.get(1)?, r.get::<_, String>(2)?, r.get::<_, String>(3)?, r.get(4)?))).optional()? else { return Ok(None) };
@@ -83,21 +83,29 @@ pub(super) fn snapshot(db: &Connection, id: &PoolId, now: i64, exclude: Option<&
         "SELECT coalesce(sum(units) FILTER(WHERE state IN ('reserved','bound')),0),
          count(*) FILTER(WHERE state IN ('reserved','bound')),max(changed) FILTER(WHERE state='settled')
          FROM reservations WHERE pool=? AND dispatch IS NOT ?", params![id.as_str(), exclude], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+    let invalidated: Option<i64> = db.query_row(
+        "SELECT max(invalidated) FROM quota_invalidations WHERE scope='workspace'
+         OR (scope='pool' AND subject=?1) OR (scope='account' AND subject=?2)
+         OR (scope='runtime' AND subject=?3)",
+        params![id.as_str(),runtime.map(|r|r.account_id.as_str()),runtime.map(|r|r.id.as_str())], |r|r.get(0))?;
     let mut blockers = vec![];
     let mut samples = BTreeMap::new();
     let mut remaining = None;
     let mut until = None;
     let mut unknown = false;
     for w in &limits.windows {
-        let Some((key, body)) = db.query_row("SELECT id,body FROM quota_samples WHERE pool=? AND window=? ORDER BY observed DESC LIMIT 1",
-            params![id.as_str(), w], |r| Ok((r.get(0)?, r.get::<_, String>(1)?))).optional()? else {
+        let Some((key, body, fresh)) = db.query_row(
+            "SELECT id,body,observed>coalesce(?3,-1) AND observed=json_extract(body,'$.observed')
+             FROM quota_samples WHERE pool=?1 AND window=?2 ORDER BY observed DESC LIMIT 1",
+            params![id.as_str(), w, settled.max(invalidated)],
+            |r| Ok((r.get(0)?, r.get::<_, String>(1)?, r.get::<_,bool>(2)?))).optional()? else {
             blockers.push(format!("quota_missing/{w}"));
             unknown = true;
             continue
         };
         let s: Sample = serde_json::from_str(&body)?;
         let end = s.valid_until.min(s.reset.unwrap_or(s.valid_until));
-        if s.observed > now || end <= now || settled.is_some_and(|t| s.observed <= t) {
+        if s.observed > now || end <= now || !fresh {
             blockers.push(format!("quota_stale/{w}"));
             unknown = true;
         } else if s.grade != Grade::Observed || s.status == Quota::Unknown {
@@ -119,4 +127,100 @@ pub(super) fn snapshot(db: &Connection, id: &PoolId, now: i64, exclude: Option<&
     if concurrent >= i64::from(concurrency) { blockers.push("concurrency".into()); }
     Ok(Some(Pool { id: id.clone(), revision, limits, reserved, free: (i64::from(capacity) - reserved).max(0),
                 concurrent, samples, remaining: if unknown { None } else { remaining }, valid_until: until, blockers }))
+}
+
+/// Only a reviewed, exact historical linkage may narrow the workspace fallback.
+/// The registry alone cannot prove where a legacy execution consumed quota.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LegacyLink {
+    pub dispatch: String,
+    pub instance: String,
+    pub epoch: i64,
+    pub fingerprint: String,
+    pub runtime: RuntimeId,
+    pub account: AccountId,
+    pub pool: PoolId,
+    pub witness: String,
+}
+
+fn verified_link(db: &Connection, link: &LegacyLink) -> Result<()> {
+    let bytes = m4::checkpoint::bytes(db,&link.witness)?;
+    let receipt: Value = serde_json::from_slice(&bytes)?;
+    ensure(receipt==json!({"schema":1,"dispatch":link.dispatch,"instance":link.instance,
+        "epoch":link.epoch,"fingerprint":link.fingerprint,"runtime":link.runtime,
+        "account":link.account,"pool":link.pool,"origin":"offline","verified":true}),
+        "historical receipt mismatch")
+}
+
+pub fn link_legacy(db: &mut Connection, registry: &AgentRegistry, link: &LegacyLink) -> Result<()> {
+    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let i = ledger::intent_for_dispatch(&tx,&link.dispatch)?;
+    verified_link(&tx,link)?;
+    let r = registry.runtime(&link.runtime).ok_or("missing runtime")?;
+    registry.verify_pool(r,&link.pool)?;
+    ensure(i.agent == r.agent_id.as_str() && i.runtime == r.id.as_str() && r.account_id == link.account
+        && i.instance == link.instance && digest(&i)? == link.fingerprint && label(&link.witness),
+        "unverified historical identity")?;
+    ensure(!tx.query_row("SELECT EXISTS(SELECT 1 FROM release_decisions WHERE dispatch=?)",
+        [&link.dispatch], |r|r.get::<_,bool>(0))?, "historical mapping already reviewed")?;
+    let evidence = m4::checkpoint::deposit(&tx,encode(link)?.as_bytes())?;
+    ensure(tx.execute("INSERT INTO legacy_pool_links(dispatch,fingerprint,pool,evidence)
+        SELECT dispatch,fingerprint,?,? FROM attempts a WHERE dispatch=? AND instance=? AND epoch=?
+        AND ownership!='RELEASED' AND NOT EXISTS(SELECT 1 FROM reservations h WHERE h.dispatch=a.dispatch)",
+        params![link.pool.as_str(),evidence,link.dispatch,link.instance,link.epoch])? == 1,"not legacy")?;
+    tx.commit()?;
+    Ok(())
+}
+
+fn legacy_pool(db: &Connection, dispatch: &str) -> Result<Option<String>> {
+    let row: Option<(String,String)> = db.query_row("SELECT l.pool,l.evidence FROM legacy_pool_links l
+        JOIN attempts a USING(dispatch,fingerprint) WHERE dispatch=?", [dispatch],
+        |r|Ok((r.get(0)?,r.get(1)?))).optional()?;
+    let Some((pool,evidence)) = row else {return Ok(None)};
+    let link: LegacyLink = serde_json::from_slice(&m4::checkpoint::bytes(db,&evidence)?)?;
+    let i = ledger::intent_for_dispatch(db,dispatch)?;
+    verified_link(db,&link)?;
+    ensure(link.dispatch==dispatch && link.fingerprint==digest(&i)? && link.pool.as_str()==pool
+        && link.instance==i.instance && link.epoch==i.expected_epoch+1 && link.runtime.as_str()==i.runtime,
+        "legacy evidence mismatch")?;
+    Ok(Some(pool))
+}
+
+// Resolve the subject from the durable assignment, never from event-supplied IDs.
+pub(crate) fn invalidate(db: &Connection, dispatch: &str, scope: m4::LimitScope, reason: &str) -> Result<()> {
+    use m4::LimitScope::*;
+    let i = ledger::intent_for_dispatch(db,dispatch)?;
+    let assigned: Option<(String,String)> = db.query_row(
+        "SELECT h.pool,json_extract(h.plan,'$.account') FROM reservations h JOIN attempts a
+         USING(dispatch,instance,task,fingerprint) WHERE dispatch=? AND h.state IN ('bound','settled')
+         AND json_extract(h.plan,'$.runtime')=json_extract(a.intent,'$.runtime')
+         AND json_extract(h.plan,'$.pool.id')=h.pool", [dispatch], |r| Ok((r.get(0)?,r.get(1)?))).optional()?;
+    let (kind,subject) = match (scope,assigned) {
+        (Runtime,_) => ("runtime",Some(i.runtime)),
+        (Account,Some((_,id))) => ("account",Some(id)),
+        (Pool,Some((pool,_))) => ("pool",Some(pool)),
+        (Pool,None) => match legacy_pool(db,dispatch)? {
+            Some(pool) => ("pool",Some(pool)),
+            None => ("workspace",None),
+        },
+        _ => ("workspace",None),
+    };
+    db.execute("INSERT INTO quota_invalidations(dispatch,reason,scope,subject) VALUES(?,?,?,?)",
+        params![dispatch,reason,kind,subject])?;
+    Ok(())
+}
+
+pub(crate) fn settle(db: &Connection, b: &m4::Binding, decision: &str) -> Result<()> {
+    let updated = db.execute("UPDATE reservations SET state='settled',reason=?,changed=unixepoch()
+        WHERE dispatch=? AND instance=? AND state='bound' AND EXISTS(
+        SELECT 1 FROM attempts a WHERE a.dispatch=reservations.dispatch AND a.task=reservations.task
+        AND a.fingerprint=reservations.fingerprint AND a.epoch=? AND a.ownership='RELEASED')",
+        params![decision,b.dispatch,b.instance,b.epoch])?;
+    if updated == 0 {
+        ensure(!db.query_row("SELECT EXISTS(SELECT 1 FROM reservations WHERE dispatch=? OR instance=?)",
+            params![b.dispatch,b.instance], |r|r.get::<_,bool>(0))?, "inconsistent reservation")?;
+        invalidate(db,&b.dispatch,m4::LimitScope::Pool,"legacy_release")?;
+    }
+    Ok(())
 }

@@ -8,7 +8,7 @@ pub fn deposit(db: &Connection, bytes: &[u8]) -> Result<String> {
     db.execute("INSERT INTO evidence VALUES(?,?) ON CONFLICT DO NOTHING", params![digest, bytes])?;
     Ok(digest)
 }
-fn bytes(db: &Connection, digest: &str) -> Result<Vec<u8>> {
+pub(crate) fn bytes(db: &Connection, digest: &str) -> Result<Vec<u8>> {
     let data: Vec<u8> = db.query_row("SELECT content FROM evidence WHERE digest=?", [digest], |r|r.get(0))?;
     require(hash(&data) == digest, "artifact digest mismatch")?;
     Ok(data)
@@ -22,22 +22,31 @@ fn verify(db: &Connection, w: &Work) -> Result<()> {
     Ok(())
 }
 pub fn save(db: &mut Connection, b: &Binding, expected: i64, work: Work) -> Result<String> {
+    save_with_permit(db,b,expected,work,None)
+}
+pub fn save_with_permit(db: &mut Connection, b: &Binding, expected: i64, work: Work, recovery: Option<&str>) -> Result<String> {
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let a = lookup(&tx, &b.dispatch)?;
     require(a["instance"] == b.instance && a["epoch"] == b.epoch && a["seq"] == b.seq && a["ownership"] != "RELEASED"
          && a["checkpoint"] == expected && a["conflict"] == 0, "checkpoint CAS")?;
-    let i = source(&tx, &b.dispatch)?;
-    ledger::authorized(&tx, &i)?;
+    let i = settlement::owner(&tx,b)?;
+    settlement::authorize(&tx,&i,recovery,settlement::Action::Checkpoint)?;
     if expected>0 {read(&tx, &b.dispatch)?;}
     verify(&tx, &work)?;
     require(i.candidate.is_none() || i.candidate == work.output, "candidate binding")?;
-    let cp = Checkpoint {schema: 1, revision: expected+1, source: i, fingerprint: a["fingerprint"].as_str().ok_or("fingerprint")?.into(),
+    let execution = a["execution"].as_str().ok_or("state")?;
+    let proof_digest = a["proof"].as_str().map(|event| settlement::proof_digest(&tx,&i,event,execution)).transpose()?;
+    let cp = Checkpoint {schema: 2, proof_digest, revision: expected+1, source: i, fingerprint: a["fingerprint"].as_str().ok_or("fingerprint")?.into(),
         owner_epoch: b.epoch, execution: a["execution"].as_str().ok_or("state")?.into(),
         proof: serde_json::from_value(a["proof"].clone())?, work};
     let body = encode(&cp)?;
     let digest = hash(body.as_bytes());
     tx.execute("INSERT INTO checkpoints(dispatch,revision,body,digest) VALUES(?,?,?,?)", params![b.dispatch, cp.revision, body, digest])?;
     tx.execute("INSERT INTO journal(dispatch,kind,detail) VALUES(?,'checkpoint',?)", params![b.dispatch, digest])?;
+    if let Some(reference) = recovery {
+        tx.execute("INSERT INTO journal(dispatch,kind,detail) VALUES(?,'recovery_checkpoint',?)",
+            params![b.dispatch,encode(&(reference,&digest))?])?;
+    }
     tx.execute("UPDATE attempts SET checkpoint=checkpoint+1 WHERE dispatch=?", [&b.dispatch])?;
     tx.commit()?;
     Ok(digest)
@@ -49,9 +58,13 @@ pub fn read(db: &Connection, d: &str) -> Result<(Checkpoint, String)> {
     let cp: Checkpoint = serde_json::from_str(&body)?;
     let a = lookup(db, d)?;
     let i = source(db, d)?;
-    require(cp.schema == 1 && cp.revision == a["checkpoint"] && encode(&cp.source)? == encode(&i)?
+    require(matches!(cp.schema,1|2) && cp.revision == a["checkpoint"] && encode(&cp.source)? == encode(&i)?
          && cp.owner_epoch == a["epoch"] && cp.source.instance == a["instance"] && cp.source.task == a["task"]
          && cp.source.stage == a["stage"] && cp.source.attempt == a["attempt"] && cp.fingerprint == a["fingerprint"], "checkpoint source")?;
+    if cp.schema == 2 {
+        let actual = cp.proof.as_deref().map(|event| settlement::proof_digest(db,&i,event,&cp.execution)).transpose()?;
+        require(cp.proof_digest == actual, "checkpoint stop digest mismatch")?;
+    }
     if a["ownership"] == "RELEASED"{
         require(scalar(db, "SELECT count(*) FROM journal WHERE dispatch=? AND kind='release' AND json_extract(detail,'$[1]')=?", params![d, digest])? == 1, "release witness missing")?;
     }

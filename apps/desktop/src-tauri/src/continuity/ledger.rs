@@ -50,6 +50,7 @@ pub(crate) fn preflight(tx: &Connection, i: &Intent, resource: &Resource, observ
         require(old["ownership"] == "RELEASED" && old["conflict"] == 0 && old["stop"] == "STOP_CONFIRMED" && old["decision"].is_string(), "old ownership unresolved")?;
         let (cp, digest) = checkpoint::read(tx, old["dispatch"].as_str().ok_or("dispatch")?)?;
         require(cp.work.recipient == i.agent && i.resume_digest.as_ref() == Some(&digest) && cp.proof.is_some()
+             && cp.schema == 2 && cp.proof_digest.is_some()
              && old["proof"] == json!(cp.proof) && old["execution"] == cp.execution, "handoff mismatch")?;
     }else {require(i.resume_digest.is_none(), "unexpected resume")?;}
     authorized(tx, i)?;
@@ -135,11 +136,25 @@ fn matches_owner(a: &Value, b: &Binding) -> bool {
     a["instance"] == b.instance && a["epoch"] == b.epoch && a["seq"] == b.seq && a["ownership"] != "RELEASED"
 }
 pub fn observe(db: &mut Connection, b: &Binding, event: &str, o: Observation) -> Result<()> {
+    observe_inner(db,b,event,o,None)
+}
+
+/// Recovery is deliberately typed to accept only a terminal reconciliation.
+pub fn recover_stop(db: &mut Connection, b: &Binding, event: &str, outcome: Outcome,
+                    proof: StopProof, permit: &str) -> Result<()> {
+    observe_inner(db,b,event,Observation::Reconciled(outcome,proof),Some(permit))
+}
+
+fn observe_inner(db: &mut Connection, b: &Binding, event: &str, o: Observation, recovery: Option<&str>) -> Result<()> {
     use Observation::*;
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let a = lookup(&tx, &b.dispatch)?;
     let current = matches_owner(&a, b);
     require(valid(event), "event")?;
+    if recovery.is_some() {
+        let i = settlement::owner(&tx,b)?;
+        settlement::authorize(&tx,&i,recovery,settlement::Action::Confirm)?;
+    }
     let detail = encode(&(b, &o))?;
     let prior: Option<String> = tx.query_row("SELECT detail FROM journal WHERE event=?", [event], |r|r.get(0)).optional()?;
     if let Some(original) = prior {
@@ -151,6 +166,17 @@ pub fn observe(db: &mut Connection, b: &Binding, event: &str, o: Observation) ->
         return Err("duplicate or conflicting event".into())
     }
     tx.execute("INSERT INTO journal(dispatch,event,kind,detail) VALUES(?,?,?,?)", params![b.dispatch, event, if current {"observation"}else {"late"}, detail])?;
+    let limit = match &o {
+        Exhausted => Some(LimitScope::Unknown),
+        Limited(scope) => Some(*scope),
+        _ => None,
+    };
+    // A late matching exhaustion may tighten a fence, never restore quota or change ownership.
+    if let Some(scope) = limit {
+        if a["instance"] == b.instance && a["epoch"] == b.epoch {
+            crate::agent_adapter::governance::invalidate(&tx,&b.dispatch,scope,"exhausted")?;
+        }
+    }
     if !current {
         if a["instance"] == b.instance && a["epoch"] == b.epoch && contradicts(&a, &o) {
             freeze(&tx, &b.dispatch)?;
@@ -175,16 +201,21 @@ pub fn observe(db: &mut Connection, b: &Binding, event: &str, o: Observation) ->
                 tx.commit()?;
                 return Err("conflicting terminal evidence".into())
             }
+            require(a["proof"].is_null(), "already reconciled")?;
             let proof = if let Reconciled(_, p) = o {
-                if ![&p.instance, &p.process_tree, &p.jobs, &p.child_agents, &p.remote_runs, &p.other_writers, &p.reconciliation]
-                    .iter().all(|s|valid(s)) {
+                let i = settlement::owner(&tx,b)?;
+                settlement::authorize(&tx,&i,recovery,settlement::Action::Confirm)?;
+                if !settlement::record(&tx,&i,b,event,result,p)? {
                     tx.execute("UPDATE attempts SET stop='STOP_UNKNOWN',proof=NULL,progress='blocked',seq=seq+1 WHERE dispatch=?", [d])?;
                     tx.commit()?;
                     return Err("incomplete stop proof".into())
                 }
+                if let Some(reference) = recovery {
+                    tx.execute("INSERT INTO journal(dispatch,kind,detail) VALUES(?,'recovery_stop',?)",
+                        params![d,encode(&(event,reference))?])?;
+                }
                 Some(event)
             }else {None};
-            require(a["proof"].is_null(), "already reconciled")?;
             tx.execute("UPDATE attempts SET execution=?1,progress=lower(?1),pause=NULL,proof=?2,
                 stop=CASE WHEN ?2 IS NULL THEN 'STOP_UNKNOWN' ELSE 'STOP_CONFIRMED' END,
                 ownership='RELEASE_PENDING',seq=seq+1 WHERE dispatch=?3", params![next, proof, d])?;
@@ -196,7 +227,11 @@ pub fn observe(db: &mut Connection, b: &Binding, event: &str, o: Observation) ->
             require(scalar(&tx, "SELECT count(*) FROM tasks t JOIN goals g ON t.goal=g.id WHERE t.id=? AND g.state='active' AND g.rev=t.rev", [i.task])? == 1, "goal frozen")?;
             tx.execute("UPDATE attempts SET execution='RUNNING',progress='running',seq=seq+1 WHERE dispatch=?", [d])?;
         }
-        Pause|Exhausted => {
+        Pause|Exhausted|Limited(_) => {
+            if limit.is_some() && (exec != "RUNNING" || !a["pause"].is_null()) {
+                tx.commit()?;
+                return Ok(());
+            }
             require(exec == "RUNNING" && a["pause"].is_null(), "not running")?;
             tx.execute("UPDATE attempts SET progress='blocked',pause=?,seq=seq+1 WHERE dispatch=?", params![if matches!(o, Pause) {"manual"}else {"quota"}, d])?;
         }
@@ -211,19 +246,11 @@ pub fn observe(db: &mut Connection, b: &Binding, event: &str, o: Observation) ->
 
 pub fn release(db: &mut Connection, b: &Binding, decision: &str) -> Result<()> {
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    let a = lookup(&tx, &b.dispatch)?;
-    require(matches_owner(&a, b) && a["ownership"] == "RELEASE_PENDING" && a["conflict"] == 0 &&
-        a["stop"] == "STOP_CONFIRMED" && a["proof"].is_string() && valid(decision), "release blocked")?;
-    let i = source(&tx, &b.dispatch)?;
-    authorized(&tx, &i)?;
-    let (cp, digest) = checkpoint::read(&tx, &b.dispatch)?;
-    require(scalar(&tx, "SELECT count(*) FROM journal WHERE dispatch=?1 AND event=?2 AND kind='observation'
-        AND json_extract(detail,'$[0].instance')=?3 AND json_extract(detail,'$[0].epoch')=?4
-        AND json_extract(detail,'$[1].reconciled[0]')=?5",
-        params![b.dispatch, cp.proof, b.instance, b.epoch, cp.execution])? == 1, "reconciliation receipt missing")?;
-    require(a["execution"] == cp.execution && a["proof"] == json!(cp.proof), "fresh checkpoint required")?;
-    tx.execute("UPDATE attempts SET ownership='RELEASED',decision=?,seq=seq+1 WHERE dispatch=?", params![decision, b.dispatch])?;
-    tx.execute("UPDATE reservations SET state='settled',reason=?,changed=unixepoch() WHERE dispatch=? AND state='bound'", params![decision,b.dispatch])?;
+    let digest = settlement::reviewed(&tx,b,decision)?;
+    require(tx.execute("UPDATE attempts SET ownership='RELEASED',decision=?,seq=seq+1
+        WHERE dispatch=? AND instance=? AND epoch=? AND seq=? AND ownership='RELEASE_PENDING'",
+        params![decision,b.dispatch,b.instance,b.epoch,b.seq])? == 1, "release CAS")?;
+    crate::agent_adapter::governance::settle(&tx,b,decision)?;
     tx.execute("INSERT INTO journal(dispatch,kind,detail) VALUES(?,'release',?)", params![b.dispatch, encode(&(decision, digest))?])?;
     tx.commit()?;
     Ok(())
