@@ -31,6 +31,34 @@ impl Events {
         self.thread = None;
         self.turn = None;
     }
+    pub fn binding(&self) -> Option<crate::stop::Binding> {
+        Some(crate::stop::Binding {
+            runtime_id: self.runtime.clone(),
+            session_id: self.session?,
+            request_id: self.request.clone()?,
+            thread_id: self.thread.clone()?,
+            turn_id: self.turn.clone()?,
+        })
+    }
+    #[cfg(windows)]
+    pub fn matches(
+        &self,
+        runtime: &str,
+        session: i64,
+        request: &str,
+        thread: &str,
+        turn: &str,
+    ) -> bool {
+        self.runtime == runtime
+            && self.session == Some(session)
+            && self.request.as_deref() == Some(request)
+            && self.thread.as_deref() == Some(thread)
+            && self.turn.as_deref() == Some(turn)
+    }
+    pub fn approval(&mut self, data: Value) -> u64 {
+        self.data("approval.requested", data);
+        self.sequence
+    }
     pub fn emit(&mut self, kind: &'static str) {
         self.data(kind, Value::Null);
     }

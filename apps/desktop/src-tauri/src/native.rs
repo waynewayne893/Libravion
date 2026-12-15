@@ -50,13 +50,17 @@ pub struct PreparedThread {
     pub effective_effort: Option<String>,
 }
 
+#[cfg(windows)]
+use crate::process_host::{IntegrityLevel, ProcessTree};
+#[cfg(not(windows))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum IntegrityLevel {
     Low,
-    Normal,
+    Medium,
+    High,
+    System,
     Unknown,
 }
-
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AccessStatus {
@@ -119,6 +123,9 @@ impl Registry {
             events.emit("connection.failed");
             e
         })?;
+        #[cfg(windows)]
+        events.data("process.started",json!({"pid":server.child.id(),"host":server.tree.owner,"child":server.tree.root,"contained":true}));
+        #[cfg(not(windows))]
         events.data("process.started", json!({"pid":server.child.id()}));
         server.events = events;
         self.connection = Some(server);
@@ -159,6 +166,11 @@ impl Registry {
                 match server.frames.try_recv() {
                     Err(std::sync::mpsc::TryRecvError::Empty) => break,
                     Ok(Ok(v)) if v.get("id").is_none() => {}
+                    Ok(Ok(v)) if v.get("method").is_some() => {
+                        let denial = crate::harness::reject_native(&v, &mut server.events);
+                        let _ = server.write(denial);
+                        return self.close("unexpected-request");
+                    }
                     _ => return self.close("transport"),
                 }
             }
@@ -183,6 +195,10 @@ impl Registry {
 type WriteRequest = (Value, std::sync::mpsc::SyncSender<std::io::Result<()>>);
 pub struct Server {
     child: Child,
+    pub control: crate::stop::Control,
+    pub stop: crate::stop::Stop,
+    #[cfg(windows)]
+    tree: ProcessTree,
     pub events: Events,
     pub touched: Instant,
     exited: bool,
@@ -204,25 +220,45 @@ impl Server {
         if self.exited {
             return Ok(());
         }
-        self.events.clear();
+        if !self.stop.requested {
+            self.events.clear();
+        }
         self.events
             .data("runtime.closing", json!({"reason":reason}));
         self.input.take();
         let mut forced = false;
         for attempt in 0..60 {
-            if let Ok(Some(status)) = self.child.try_wait() {
+            #[cfg(windows)]
+            let tree_empty = matches!(self.tree.active(), Ok(0));
+            #[cfg(not(windows))]
+            let tree_empty = true;
+            if let (true, Ok(Some(status))) = (tree_empty, self.child.try_wait()) {
                 self.exited = true;
                 self.events.data(
                     "process.exit",
-                    json!({"pid":self.child.id(),"code":status.code(),"forced":forced}),
+                    json!({"pid":self.child.id(),"code":status.code(),"forced":forced,"treeConfirmed":cfg!(windows)}),
                 );
+                if self.stop.requested {
+                    self.events.emit(self.stop.verdict(cfg!(windows)));
+                    self.events.clear()
+                }
                 self.events.emit("runtime.disconnected");
                 return Ok(());
             }
             if attempt == 19 {
-                forced = self.child.kill().is_ok();
+                #[cfg(windows)]
+                {
+                    forced = self.tree.terminate().is_ok();
+                }
+                #[cfg(not(windows))]
+                {
+                    forced = self.child.kill().is_ok();
+                }
             }
             std::thread::sleep(Duration::from_millis(25));
+        }
+        if self.stop.requested {
+            self.events.emit(self.stop.verdict(false))
         }
         self.events.emit("process.unknown");
         Err("子进程退出未确认，禁止重新连接".into())
@@ -288,95 +324,10 @@ fn check_id(path: &Path) -> std::io::Result<()> {
 
 #[cfg(windows)]
 pub fn process_integrity() -> IntegrityLevel {
-    use std::ffi::c_void;
-
-    const TOKEN_QUERY: u32 = 0x0008;
-    const TOKEN_INTEGRITY_LEVEL: u32 = 25;
-    const SECURITY_MANDATORY_MEDIUM_RID: u32 = 0x2000;
-
-    #[repr(C)]
-    struct SidAndAttributes {
-        sid: *mut c_void,
-        attributes: u32,
-    }
-
-    #[link(name = "kernel32")]
-    extern "system" {
-        fn GetCurrentProcess() -> *mut c_void;
-        fn CloseHandle(handle: *mut c_void) -> i32;
-    }
-
-    #[link(name = "advapi32")]
-    extern "system" {
-        fn OpenProcessToken(
-            process_handle: *mut c_void,
-            desired_access: u32,
-            token_handle: *mut *mut c_void,
-        ) -> i32;
-        fn GetTokenInformation(
-            token_handle: *mut c_void,
-            token_information_class: u32,
-            token_information: *mut c_void,
-            token_information_length: u32,
-            return_length: *mut u32,
-        ) -> i32;
-        fn GetSidSubAuthorityCount(sid: *mut c_void) -> *mut u8;
-        fn GetSidSubAuthority(sid: *mut c_void, sub_authority: u32) -> *mut u32;
-    }
-
-    unsafe {
-        let mut token: *mut c_void = std::ptr::null_mut();
-        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 || token.is_null() {
-            return IntegrityLevel::Unknown;
-        }
-
-        let mut needed: u32 = 0;
-        let _ = GetTokenInformation(
-            token,
-            TOKEN_INTEGRITY_LEVEL,
-            std::ptr::null_mut(),
-            0,
-            &mut needed,
-        );
-        if needed < std::mem::size_of::<SidAndAttributes>() as u32 {
-            CloseHandle(token);
-            return IntegrityLevel::Unknown;
-        }
-
-        let words = (needed as usize).div_ceil(std::mem::size_of::<usize>());
-        let mut buf = vec![0usize; words];
-        let ok = GetTokenInformation(
-            token,
-            TOKEN_INTEGRITY_LEVEL,
-            buf.as_mut_ptr() as *mut c_void,
-            needed,
-            &mut needed,
-        );
-        CloseHandle(token);
-        if ok == 0 {
-            return IntegrityLevel::Unknown;
-        }
-
-        let label = &*(buf.as_ptr() as *const SidAndAttributes);
-        if label.sid.is_null() {
-            return IntegrityLevel::Unknown;
-        }
-        let count_ptr = GetSidSubAuthorityCount(label.sid);
-        if count_ptr.is_null() || *count_ptr == 0 {
-            return IntegrityLevel::Unknown;
-        }
-        let rid_ptr = GetSidSubAuthority(label.sid, u32::from(*count_ptr - 1));
-        if rid_ptr.is_null() {
-            return IntegrityLevel::Unknown;
-        }
-        if *rid_ptr < SECURITY_MANDATORY_MEDIUM_RID {
-            IntegrityLevel::Low
-        } else {
-            IntegrityLevel::Normal
-        }
-    }
+    crate::process_host::host()
+        .map(|p| p.integrity)
+        .unwrap_or(IntegrityLevel::Unknown)
 }
-
 #[cfg(not(windows))]
 pub fn process_integrity() -> IntegrityLevel {
     IntegrityLevel::Unknown
@@ -418,7 +369,7 @@ fn assess_access(integrity: IntegrityLevel, probe: std::io::Result<()>) -> Acces
                 }
             }
         }
-        IntegrityLevel::Normal => match probe {
+        IntegrityLevel::Medium|IntegrityLevel::High|IntegrityLevel::System => match probe {
             Ok(()) => AccessStatus {
                 warning: None,
                 blocked: false,
@@ -438,6 +389,12 @@ fn assess_access(integrity: IntegrityLevel, probe: std::io::Result<()>) -> Acces
 
 pub fn access_status() -> AccessStatus {
     let integrity = process_integrity();
+    if integrity == IntegrityLevel::Unknown {
+        return AccessStatus {
+            blocked: true,
+            warning: Some("无法确认进程完整性，禁止启动".into()),
+        };
+    }
     let home = std::env::var_os("CODEX_HOME")
         .filter(|s| !s.is_empty())
         .map(PathBuf::from)
@@ -479,11 +436,6 @@ impl Server {
             return Err("运行目录非空，已停止连接".into());
         }
         let mut cmd = Command::new(exe);
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            cmd.creation_flags(0x08000000);
-        }
         cmd.current_dir(dir).args(["app-server", "--stdio"]);
         for key in [
             "hooks",
@@ -525,14 +477,27 @@ impl Server {
         ] {
             cmd.env_remove(key);
         }
-        Self::spawn(cmd)
+        Self::spawn_checked(cmd, false)
     }
-    fn spawn(mut cmd: Command) -> Result<Self> {
-        let mut child = cmd
-            .stdin(Stdio::piped())
+    #[cfg(test)]
+    fn spawn(cmd: Command) -> Result<Self> {
+        Self::spawn_checked(cmd, true)
+    }
+    fn spawn_checked(mut cmd: Command, fixture: bool) -> Result<Self> {
+        cmd.stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()?;
+            .stderr(Stdio::piped());
+        #[cfg(windows)]
+        let (mut child, tree) = ProcessTree::spawn(&mut cmd, |host, child| {
+            (cfg!(test) && fixture)
+                || (!matches!(
+                    child.integrity,
+                    IntegrityLevel::Low | IntegrityLevel::Unknown
+                ) && (!child.elevated || host.elevated)
+                    && child.rid <= host.rid)
+        })?;
+        #[cfg(not(windows))]
+        let mut child = cmd.spawn()?;
         // A dead reader must not hold the runtime mutex indefinitely. Only
         // one frame may be outstanding. A timeout always retires the process.
         let mut pipe = child.stdin.take().unwrap();
@@ -574,11 +539,15 @@ impl Server {
         });
         Ok(Self {
             diagnostics,
+            control: Default::default(),
+            stop: Default::default(),
             events: Events::default(),
             touched: Instant::now(),
             exited: false,
             early: Vec::new(),
             child,
+            #[cfg(windows)]
+            tree,
             input,
             frames,
             seq: 0,
@@ -596,33 +565,55 @@ impl Server {
         Ok(())
     }
     fn next(&mut self, deadline: Instant) -> Result<Value> {
-        let remaining = deadline
-            .checked_duration_since(Instant::now())
-            .ok_or("Codex 超时")?;
-        let v = match self.frames.recv_timeout(remaining) {
-            Ok(Ok(value)) => value,
-            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
-                return Err("Codex 等待响应超时".into())
+        let v = loop {
+            let cancellable = self.events.turn.is_some() && self.stop.rpc.is_none();
+            if cancellable && self.control.requested()? {
+                self.events.emit("cancel.requested");
+                self.seq += 1;
+                self.stop.requested = true;
+                self.stop.deadline = Some(Instant::now() + Duration::from_secs(5));
+                self.stop.rpc = Some(self.seq);
+                self.write(json!({"method":"turn/interrupt","id":self.seq,"params":{"threadId":self.events.thread,"turnId":self.events.turn}}))?;
             }
-            result => {
-                let reason = result
-                    .ok()
-                    .and_then(|v| v.err())
-                    .unwrap_or("读取线程已结束");
-                let detail = self
-                    .diagnostics
-                    .recv_timeout(Duration::from_millis(120))
-                    .unwrap_or("无附加诊断");
-                let status = self
-                    .child
-                    .try_wait()?
-                    .map(|s| s.to_string())
-                    .unwrap_or_else(|| "退出状态未确认".into());
-                return Err(format!("Codex {reason} · {status} · {detail}").into());
+            let deadline = self
+                .stop
+                .deadline
+                .map_or(deadline, |limit| limit.min(deadline));
+            let remaining = deadline
+                .checked_duration_since(Instant::now())
+                .ok_or("Codex 超时")?;
+            let wait = if cancellable {
+                remaining.min(Duration::from_millis(80))
+            } else {
+                remaining
+            };
+            match self.frames.recv_timeout(wait) {
+                Ok(Ok(value)) => break value,
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) if remaining > wait => continue,
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                    return Err("Codex 等待响应超时".into())
+                }
+                result => {
+                    let reason = result
+                        .ok()
+                        .and_then(|v| v.err())
+                        .unwrap_or("读取线程已结束");
+                    let detail = self
+                        .diagnostics
+                        .recv_timeout(Duration::from_millis(120))
+                        .unwrap_or("无附加诊断");
+                    let status = self
+                        .child
+                        .try_wait()?
+                        .map(|s| s.to_string())
+                        .unwrap_or_else(|| "退出状态未确认".into());
+                    return Err(format!("Codex {reason} · {status} · {detail}").into());
+                }
             }
         };
         if v.get("id").is_some() && v.get("method").is_some() {
-            self.write(json!({"id":v["id"],"error":{"code":-32601,"message":"Denied by client"}}))?;
+            let denial = crate::harness::reject_native(&v, &mut self.events);
+            self.write(denial)?;
             return Err("已拒绝 Codex 客户端请求".into());
         }
         Ok(v)
@@ -892,6 +883,10 @@ impl Server {
                 return Err("原生轮次未成功启动".into());
             }
         }
+        self.stop = Default::default();
+        if let Some(binding) = self.events.binding() {
+            self.control.bind(binding)?;
+        }
         self.events.emit("turn.started");
         let mut early = std::mem::take(&mut self.early).into_iter();
         let mut seen = std::collections::HashSet::new();
@@ -902,7 +897,30 @@ impl Server {
                 Some(v) => v,
                 None => self.next(deadline)?,
             };
+            if let Some(rpc) = self.stop.rpc {
+                if v["id"] == rpc
+                    && v["result"] == json!({})
+                    && v.get("error").is_none()
+                    && !self.stop.acknowledged
+                {
+                    self.stop.acknowledged = true;
+                    self.events.emit("cancel.acknowledged");
+                    continue;
+                }
+            }
             let p = &v["params"];
+            if v["method"] == "turn/completed"
+                && p["threadId"] == thread
+                && p["turn"]["id"] == turn
+                && matches!(
+                    p["turn"]["status"].as_str(),
+                    Some("completed" | "failed" | "interrupted")
+                )
+            {
+                self.stop.terminated = true;
+                self.events
+                    .data("turn.terminated", json!({"status":p["turn"]["status"]}));
+            }
             if p["threadId"] == thread
                 && p["turnId"] == turn
                 && matches!(
@@ -913,6 +931,11 @@ impl Server {
                 let item = &p["item"];
                 let kind = field(item, "type")?;
                 if !matches!(kind, "agentMessage" | "userMessage" | "reasoning" | "plan") {
+                    crate::harness::public_activity(
+                        &mut self.events,
+                        v["method"].as_str().unwrap_or_default(),
+                        item,
+                    );
                     return Err("已停止非文本操作".into());
                 }
                 let id = field(item, "id")?;
@@ -1159,7 +1182,7 @@ mod tests {
             .unwrap()
             .contains("拒绝访问（Windows 5）"));
 
-        let normal_ok = assess_access(IntegrityLevel::Normal, Ok(()));
+        let normal_ok = assess_access(IntegrityLevel::Medium, Ok(()));
         assert_eq!(
             normal_ok,
             AccessStatus {
@@ -1169,7 +1192,7 @@ mod tests {
         );
 
         let normal_os5 = assess_access(
-            IntegrityLevel::Normal,
+            IntegrityLevel::Medium,
             Err(std::io::Error::from_raw_os_error(5)),
         );
         assert!(normal_os5.blocked);

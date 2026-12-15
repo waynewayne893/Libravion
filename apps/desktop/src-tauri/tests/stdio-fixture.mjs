@@ -125,6 +125,16 @@ for await (const line of createInterface({ input: process.stdin })) {
       })
       break
     }
+    case 'turn/interrupt':
+      assert.deepEqual(params,{threadId,turnId:'turn-1'})
+      respond({})
+      // Deliberately still running after acknowledgement.
+      emit({method:'item/agentMessage/delta',params:{threadId,turnId:'turn-1',itemId:'i',delta:'still running'}})
+      if (mode==='cancel-disconnect') process.exit(3)
+      if (mode==='cancel-terminal') {
+        emit({method:'turn/completed',params:{threadId,turn:{id:'turn-1',status:'interrupted'}}})
+      }
+      break
     case 'turn/start': {
       if (mode==='persistent') {
         assert.equal(accounts,started+1)
@@ -147,6 +157,7 @@ for await (const line of createInterface({ input: process.stdin })) {
       const send=(method,extra)=>emit({method,params:{threadId,turnId,...extra}})
       if (mode==='persistent') send('item/agentMessage/delta',{itemId:'i',delta:'early'})
       respond({turn:{id:turnId,status:'inProgress'}})
+      if (mode.startsWith('cancel-')) break
       if (mode==='crash') process.exit(24)
       if (mode==='failed') {
         send('turn/completed',{turn:{id:turnId,status:'failed'}})

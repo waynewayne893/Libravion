@@ -28,6 +28,7 @@ fn setup(mode: &str) -> Result<(Core, Log)> {
         })?;
     }
     let core = Core {
+        control: Default::default(),
         db: Mutex::new(db),
         registry: Arc::new(Mutex::new(Registry {
             codex: None,
@@ -260,5 +261,98 @@ fn provider_approval_request_is_never_granted() -> Result<()> {
         .unwrap()
         .iter()
         .any(|e| e["kind"] == "process.exit"));
+    Ok(())
+}
+
+#[test]
+fn cancellation_requires_both_terminal_and_exit() -> Result<()> {
+    for mode in ["cancel-terminal", "cancel-disconnect", "cancel-stalled"] {
+        let (core, log) = setup(mode)?;
+        let ctl = core.control.clone();
+        let history = log.clone();
+        let req = request(mode, 1, 1);
+        let binding = crate::stop::Binding {
+            runtime_id: mode.into(),
+            session_id: 1,
+            request_id: req.request_id.clone(),
+            thread_id: "thread-1".into(),
+            turn_id: "turn-1".into(),
+        };
+        let mut stale = binding.clone();
+        stale.session_id = 2;
+        assert!(ctl.request(&binding).is_err());
+        core.registry
+            .lock()
+            .unwrap()
+            .connection
+            .as_mut()
+            .unwrap()
+            .events = Events::new(mode.into(), move |v| {
+            if v["kind"] == "turn.started" {
+                assert!(ctl.request(&stale).is_err());
+                ctl.request(&binding).unwrap();
+                assert!(ctl.request(&binding).is_err());
+            }
+            history.lock().unwrap().push(v);
+        });
+        assert!(core.execute(req).is_err());
+        assert!(core.db()?.thread(1).is_err());
+        let events = log.lock().unwrap();
+        let kinds: Vec<_> = events.iter().map(|e| e["kind"].as_str().unwrap()).collect();
+        let index = |k: &str| kinds.iter().position(|v| *v == k).unwrap();
+        assert!(index("cancel.requested") < index("cancel.acknowledged"));
+        assert!(index("cancel.acknowledged") < index("text.delta"));
+        assert!(index("text.delta") < index("process.exit"));
+        if mode == "cancel-terminal" {
+            assert!(index("turn.terminated") < index("process.exit"));
+            assert!(index("process.exit") < index("stop.confirmed"));
+        } else {
+            assert!(!kinds.contains(&"stop.confirmed"));
+            assert!(index("process.exit") < index("stop.unknown"));
+        }
+    }
+    Ok(())
+}
+#[test]
+fn unproven_exit_never_releases() {
+    let stop = crate::stop::Stop {
+        requested: true,
+        deadline: None,
+        rpc: Some(1),
+        acknowledged: true,
+        terminated: true,
+    };
+    assert_eq!(stop.verdict(false), "stop.unknown");
+}
+
+#[cfg(windows)]
+#[test]
+fn missing_job_accounting_retains_owner_until_proven() -> Result<()> {
+    let (core, log) = setup("cancel-terminal")?;
+    let mut registry = core.registry.lock().unwrap();
+    let server = registry.connection.as_mut().unwrap();
+    server.tree.unavailable = true;
+    server.stop.requested = true;
+    server.stop.terminated = true;
+    assert!(registry.close("cancel").is_err());
+    assert!(registry.connection.is_some());
+    assert!(registry.connection(1).is_err());
+    {
+        let entries = log.lock().unwrap();
+        for kind in ["process.unknown", "stop.unknown"] {
+            assert!(entries.iter().any(|e| e["kind"] == kind));
+        }
+        assert!(!entries
+            .iter()
+            .any(|e| e["kind"] == "stop.confirmed" || e["kind"] == "process.exit"));
+    }
+    registry.connection.as_mut().unwrap().tree.unavailable = false;
+    registry.close("exit")?;
+    assert!(registry.connection.is_none());
+    assert!(log
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|e| e["kind"] == "stop.confirmed"));
     Ok(())
 }

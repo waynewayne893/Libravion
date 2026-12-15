@@ -69,6 +69,7 @@ impl Core {
                 return Err(e);
             }
         };
+        s.control = self.control.clone();
         let result = s
             .submit(
                 &p.thread_id,
@@ -79,10 +80,19 @@ impl Core {
                 |turn| self.db()?.acknowledge(id, turn),
             )
             .and_then(|(turn, reply)| self.db()?.finish(id, Some((&turn, &reply))));
+        let cancelled = self.control.finish()?;
+        if cancelled && !s.stop.requested {
+            s.stop.requested = true;
+            s.events.emit("cancel.requested");
+        }
         match result {
             Ok(()) => {
                 s.events.emit("turn.completed");
-                ready(s);
+                if cancelled {
+                    registry.close("cancel")?;
+                } else {
+                    ready(s);
+                }
                 Ok(())
             }
             Err(e) => {
@@ -93,7 +103,7 @@ impl Core {
                     .map_err(|e| e.into())
                     .and_then(|db| db.finish(id, None));
                 s.events.emit("turn.unknown");
-                registry.close("unknown")?;
+                registry.close(if cancelled { "cancel" } else { "unknown" })?;
                 marked?;
                 Err(format!("{e}，请先核对原生轮次").into())
             }

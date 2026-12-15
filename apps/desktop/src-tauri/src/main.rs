@@ -3,8 +3,12 @@
 use tauri::{webview::NewWindowResponse, Url, WebviewUrl, WebviewWindowBuilder};
 
 mod events;
+mod harness;
 mod native;
+#[cfg(windows)]
+mod process_host;
 mod runtime;
+mod stop;
 mod store;
 
 use native::Registry;
@@ -16,6 +20,7 @@ use tauri::{ipc::Channel, Manager, State};
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
 type Ipc<T> = std::result::Result<T, String>;
 struct Core {
+    control: stop::Control,
     db: Mutex<Store>,
     registry: std::sync::Arc<Mutex<Registry>>,
     cwd: std::path::PathBuf,
@@ -33,6 +38,15 @@ fn workspace(core: State<'_, Core>, edit: Option<Edit>) -> Ipc<Value> {
         None => db.snapshot(),
     }
     .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn harness_capabilities() -> Value {
+    harness::capabilities()
+}
+#[tauri::command]
+fn cancel_turn(core: State<'_, Core>, binding: stop::Binding) -> Ipc<()> {
+    core.control.request(&binding).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -96,6 +110,7 @@ async fn send_text(
 
 impl Core {
     fn guard(&self) -> Ipc<()> {
+        harness::admit_live(harness::Profile::ChatOnly).map_err(|e| e.to_string())?;
         let access = native::access_status();
         if access.blocked
             || self
@@ -149,7 +164,14 @@ fn is_entry(url: &Url) -> bool {
 fn main() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
-            workspace, adapter, connect, send_text, disconnect, reconcile
+            workspace,
+            adapter,
+            connect,
+            send_text,
+            disconnect,
+            reconcile,
+            harness_capabilities,
+            cancel_turn
         ])
         .setup(|app| {
             let exe = std::env::current_exe()?;
@@ -169,6 +191,7 @@ fn main() {
                 };
             });
             app.manage(Core {
+                control: Default::default(),
                 db: Mutex::new(
                     Store::open(&base.join("workspace.sqlite3")).map_err(std::io::Error::other)?,
                 ),

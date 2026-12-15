@@ -1,5 +1,13 @@
 # 当前交接
 
+## [#15](https://github.com/waynewayne893/Libravion/issues/15) · m3-harness / 1（本地离线）
+
+- [√] 输入为 Neon 的 `agy/runtime-ui-15` 上的 `517508700610d2e81bb6e3bbc0226764366a5ec7`。Human 指定本地增量范围，独立分支 `codex/m3-harness-15`，未改 Neon UI 和 SQLite schema。
+- [√] [M3 契约与接入步骤](apps/desktop/src-tauri/HARNESS.md) 覆盖单次授权、只读夹具、审批拒绝、Windows Job、主动取消与停止证明。工程模式全部禁用。
+- [√] Rust Release 离线测试 33/33、前端与桌面回归 18/18、TypeScript、Vite 和 Release 构建通过。当前测试宿主 Low IL，TokenElevation 为真。普通 symlink 创建失败 1314，未提权。证据位于独立工作树本地 reports/m3。执行成功，独立复核与 Human 验收待办。
+- [√] 沿用 verify/5 和 [verify/6](https://github.com/waynewayne893/Libravion/issues/15#issuecomment-7721990149) 历史记录，后者对应 verify 阶段第 6 次尝试。M3 新增真实调用 0 次。旧候选的结果不替代 M3 验收。
+- [ ] Neon 适配能力查询、审批只读展示和取消状态。严格 Medium IL、真实中断、工程权限复核与专项准入待完成。保留原版 EXE 与数据库，不原地升级。
+
 ## [#15](https://github.com/waynewayne893/Libravion/issues/15) · runtime-ui / 1（离线 UI 接入与 Activity Panel）
 
 - [√] 固定输入：分支 `codex/persistent-runtime-15`（`8e22d88ff87472d5a3fe7a81c1eb7d9cec4627e5`），严格遵循 [Native Runtime v1 接口契约](apps/desktop/src-tauri/RUNTIME.md)，在独立工作树分支 `agy/runtime-ui-15` 完成前端产品接入，**未修改核心 Rust Runtime 状态机**。
