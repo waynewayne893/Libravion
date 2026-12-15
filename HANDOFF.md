@@ -1,5 +1,12 @@
 # 当前交接
 
+## [#15](https://github.com/waynewayne893/Libravion/issues/15) · persistent-runtime / 1
+
+- [√] Human 确认 Neon 无冲突，仅授权本地登记实施。Codex 本地分支 codex/persistent-runtime-15，输入 `61ad71507e6fd1cac1b5b0e1d82ba2b9973a5745`。单进程串行多轮、手动断开、空闲回收、SQLite v3 请求关联、受限对账与 [Neon 事件接口](apps/desktop/src-tauri/RUNTIME.md) 已实现。
+- [√] 锁定离线 Rust 24/24，Node 12/12，TypeScript、Vite、Windows Release 通过。隔离副本禁用原生路径启动，窗口响应、建库、正常退出码 0。EXE SHA-256 `265ddea615dee6df42904e87a60fa5f3c28fcf5e8cd671baabc408c45b6e1863`。本地证据与补丁见任务工作树 reports/checkpoint，未上传。
+- [√] [verify/5 旧记录](https://github.com/waynewayne893/Libravion/issues/15#issuecomment-7710631041) 仍为部分执行。只读主库快照中，早期候选 0 轮，思考强度实测库 1 轮 completed 且有原生 ID。未据此推定完整消费或原生接续。本次真实调用 0。
+- [ ] execution=succeeded 仅限离线实施。review=pending，acceptance=pending。真实多轮、账户用量、原生重启接续须重新核对并另获 Human 授权。无跨客户端互斥保证，缺少可靠关联时保持锁定。回退保留原 EXE 和未升级的工作区，避免旧版打开 v3 库。
+
 ## M2–M3 · [工程任务 #15](https://github.com/waynewayne893/Libravion/issues/15)
 
 - [√] **Human 普通桌面 `verify / 5` 阶段性实测（部分执行 · 因额度耗尽暂停）**：Human 在普通 Windows 桌面启动候选 `D:\Libravion\ops\M2-M3\verify5-candidate\Libravion.exe`（SHA-256 `bbc31a0416f892f0d3f8b9fd805f623f3838aaede97726c6d6936e30d0aba7cc`，来自 `477f9cf2e73912e5d30fce45faa3dc02262d9e5c`），Windows Error 5 未复现，原生连接 Codex 成功，动态模型目录返回 9 个模型（`gpt-6.3-astra`、`gpt-6.2-sol`、`gpt-6.2-astra`、`gpt-6.1-terra`、`gpt-6.1-sol`、`gpt-6-astra`、`gpt-6-sol`、`gpt-6-luna`、`gpt-5.6-luna`），并成功创建独立会话。已归档至 [Issue #15 阶段证据评论](https://github.com/waynewayne893/Libravion/issues/15#issuecomment-7710631041)。真实宿主/子进程完整性级别、账户额度检查、真实模型流式输出与原生重启恢复仍待验证。

@@ -1,0 +1,264 @@
+use super::*;
+use crate::{
+    runtime::Request,
+    store::{Edit, Store},
+    Core,
+};
+use std::sync::{Arc, Mutex};
+type Log = Arc<Mutex<Vec<Value>>>;
+
+fn attach(core: &Core, mode: &str, log: &Log) -> Result<()> {
+    let mut cmd = Command::new("node");
+    cmd.args(["tests/stdio-fixture.mjs", mode]);
+    let mut server = Server::spawn(cmd)?;
+    let history = log.clone();
+    server.events = Events::new(mode.into(), move |v| history.lock().unwrap().push(v));
+    server.initialize()?;
+    let mut registry = core.registry.lock().unwrap();
+    assert!(registry.connection.is_none());
+    registry.connection = Some(server);
+    Ok(())
+}
+fn setup(mode: &str) -> Result<(Core, Log)> {
+    let mut db = Store::open(Path::new(":memory:"))?;
+    for name in ["A", "B"] {
+        db.edit(Edit::Session {
+            project: None,
+            name: name.into(),
+        })?;
+    }
+    let core = Core {
+        db: Mutex::new(db),
+        registry: Arc::new(Mutex::new(Registry {
+            codex: None,
+            connection: None,
+            catalog_epoch: 1,
+        })),
+        cwd: PathBuf::new(),
+    };
+    let log = Log::default();
+    attach(&core, mode, &log)?;
+    Ok((core, log))
+}
+fn request(runtime: &str, n: i64, session: i64) -> Request {
+    let (model, effort) = if session == 1 {
+        ("a", "high")
+    } else {
+        ("b", "medium")
+    };
+    Request {
+        runtime_id: runtime.into(),
+        catalog_epoch: 1,
+        request_id: format!("00000000-0000-4000-8000-{n:012}"),
+        session,
+        model: model.into(),
+        effort: Some(effort.into()),
+        prompt: "hi".into(),
+    }
+}
+
+#[test]
+fn persistent_interleaved_sessions_dedupe_and_process_release() -> Result<()> {
+    let (core, log) = setup("persistent")?;
+    let pid = {
+        let mut r = core.registry.lock().unwrap();
+        assert!(core.execute(request("persistent", 1, 1)).is_err());
+        r.connection(1)?.child.id()
+    };
+    core.execute(request("persistent", 1, 1))?;
+    assert!(core.execute(request("persistent", 1, 1)).is_err());
+    assert!(core.execute(request("previous", 2, 1)).is_err());
+    core.execute(request("persistent", 2, 2))?;
+    core.execute(request("persistent", 3, 1))?;
+    let db = core.db()?;
+    assert_eq!(db.thread(1)?.as_deref(), Some("thread-1"));
+    assert_eq!(db.thread(2)?.as_deref(), Some("thread-2"));
+    assert_eq!(db.last_turn(1)?.as_deref(), Some("turn-3"));
+    let b = db.snapshot()?;
+    assert_eq!(b["turns"][0]["reply"], "hello");
+    assert_eq!(b["turns"][0]["runtimeId"], "persistent");
+    assert_eq!(b["turns"][0]["requestedEffort"], "medium");
+    drop(db);
+    let mut r = core.registry.lock().unwrap();
+    assert_eq!(r.connection(1)?.child.id(), pid);
+    r.close("user")?;
+    assert!(r.connection.is_none());
+    let log = log.lock().unwrap();
+    for (i, e) in log.iter().enumerate() {
+        assert_eq!(e["version"], 1);
+        assert_eq!(e["seq"], i + 1);
+        if e["kind"] == "text.delta" {
+            assert!(matches!(e["data"]["text"].as_str(), Some("hel" | "early")));
+            assert!(
+                e["turnId"].is_string() && e["sessionId"].is_number() && e["requestId"].is_string()
+            );
+        }
+    }
+    assert!(!format!("{log:?}").contains("PRIVATE"));
+    for (kind, count) in [
+        ("text.delta", 6),
+        ("thread.resumed", 1),
+        ("turn.started", 3),
+        ("turn.completed", 3),
+        ("process.exit", 1),
+        ("runtime.disconnected", 1),
+    ] {
+        assert_eq!(
+            log.iter().filter(|v| v["kind"] == kind).count(),
+            count,
+            "{kind}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn second_turn_gate_changes_never_issue_turn_start() -> Result<()> {
+    for mode in [
+        "exhaust",
+        "logout",
+        "drift",
+        "active",
+        "notice",
+        "different-head",
+        "racing",
+    ] {
+        let (core, log) = setup(mode)?;
+        core.execute(request(mode, 1, 1))?;
+        assert!(core.execute(request(mode, 2, 1)).is_err());
+        assert_eq!(core.db()?.last_turn(1)?.as_deref(), Some("turn-1"));
+        assert_eq!(
+            log.lock()
+                .unwrap()
+                .iter()
+                .filter(|v| v["kind"] == "turn.started")
+                .count(),
+            1
+        );
+        assert!(core.db()?.thread(1).is_ok());
+    }
+    Ok(())
+}
+
+#[test]
+fn lost_ack_and_exit_require_positive_reconciliation() -> Result<()> {
+    for mode in ["lost", "crash", "failed"] {
+        let (core, log) = setup(mode)?;
+        assert!(core.execute(request(mode, 1, 1)).is_err());
+        assert!(core.db()?.thread(1).is_err());
+        assert_eq!(core.db()?.unresolved(1)?.3.is_none(), mode == "lost");
+        assert!(core.registry.lock().unwrap().connection.is_none());
+        assert!(log
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|e| e["kind"] == "turn.unknown"));
+        if mode == "failed" {
+            assert!(log
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|e| e["kind"] == "turn.failed"));
+            continue;
+        }
+        attach(&core, "wrong-client", &log)?;
+        assert!(core.execute(request("wrong-client", 2, 1)).is_err());
+        assert!(core.reconcile("wrong-client", 1).is_err());
+        assert!(core.db()?.thread(1).is_err());
+        attach(&core, "reopen", &log)?;
+        core.reconcile("reopen", 1)?;
+        assert_eq!(core.db()?.last_turn(1)?.as_deref(), Some("turn-1"));
+        assert!(core.execute(request("reopen", 1, 1)).is_err());
+        core.execute(request("reopen", 2, 1))?;
+        assert_eq!(core.db()?.last_turn(1)?.as_deref(), Some("turn-2"));
+    }
+    Ok(())
+}
+
+#[test]
+fn idle_and_unexpected_process_exit_are_reaped() -> Result<()> {
+    for mode in ["allow", "exit"] {
+        let (core, log) = setup(mode)?;
+        core.execute(request(mode, 1, 1))?;
+        let mut r = core.registry.lock().unwrap();
+        if mode == "exit" {
+            r.connection.as_mut().unwrap().child.wait()?;
+        }
+        r.maintain(Instant::now() + Duration::from_secs(if mode == "allow" { 901 } else { 0 }))?;
+        assert!(r.connection.is_none());
+        let log = log.lock().unwrap();
+        let exit = log.iter().find(|e| e["kind"] == "process.exit").unwrap();
+        assert_eq!(exit["data"]["code"], if mode == "exit" { 25 } else { 0 });
+    }
+    Ok(())
+}
+
+#[test]
+fn restart_keeps_ledger_but_needs_a_new_native_connection() -> Result<()> {
+    let file = std::env::temp_dir().join(format!(
+        "runtime-v2-{}-{}.sqlite",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)?
+            .as_nanos()
+    ));
+    {
+        let legacy = rusqlite::Connection::open(&file)?;
+        legacy.execute_batch(include_str!("schema.sql"))?;
+        legacy.execute_batch(
+            "INSERT INTO sessions(id,name) VALUES(1,'old');
+        UPDATE selection SET session=1;
+        INSERT INTO turns(session,prompt,state) VALUES(1,'local','note');",
+        )?;
+    }
+    {
+        let (core, _) = setup("first")?;
+        *core.db()? = Store::open(&file)?;
+        core.execute(request("first", 1, 1))?;
+        core.registry.lock().unwrap().close("window")?;
+    }
+    {
+        let (core, log) = setup("reopen")?;
+        *core.db()? = Store::open(&file)?;
+        let snap = core.db()?.snapshot()?;
+        assert_eq!(snap["turns"][0]["prompt"], "local");
+        assert_eq!(snap["turns"][1]["turnId"], "turn-1");
+        assert_eq!(snap["turns"][1]["runtimeId"], "first");
+        assert!(core.execute(request("first", 2, 1)).is_err());
+        assert!(core.execute(request("reopen", 1, 1)).is_err());
+        assert!(!log
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|e| e["kind"] == "thread.resumed"));
+        core.execute(request("reopen", 2, 1))?;
+        let snap = core.db()?.snapshot()?;
+        assert_eq!(snap["turns"][2]["threadId"], "thread-1");
+        assert_eq!(snap["turns"][2]["turnId"], "turn-2");
+        assert_eq!(snap["turns"][2]["runtimeId"], "reopen");
+        assert!(log
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|e| e["kind"] == "thread.resumed"));
+    }
+    std::fs::remove_file(file)?;
+    Ok(())
+}
+
+#[test]
+fn provider_approval_request_is_never_granted() -> Result<()> {
+    let (core, log) = setup("forbidden")?;
+    assert!(core
+        .execute(request("forbidden", 1, 1))
+        .unwrap_err()
+        .to_string()
+        .contains("已拒绝"));
+    assert!(core.db()?.thread(1).is_err());
+    assert!(log
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|e| e["kind"] == "process.exit"));
+    Ok(())
+}

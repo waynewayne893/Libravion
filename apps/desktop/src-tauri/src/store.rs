@@ -80,15 +80,24 @@ impl Store {
         db.execute_batch(
             "PRAGMA foreign_keys=ON; PRAGMA locking_mode=EXCLUSIVE; BEGIN EXCLUSIVE;",
         )?;
-        match db.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? {
+        let version = db.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))?;
+        match version {
             0 => db.execute_batch(include_str!("schema.sql"))?,
             1 => db.execute_batch(
                 "ALTER TABLE turns ADD COLUMN requested_effort TEXT;
                  ALTER TABLE turns ADD COLUMN effective_effort TEXT;
                  PRAGMA user_version=2;",
             )?,
-            2 => (),
+            2 | 3 => (),
             _ => return Err("不支持的数据库版本".into()),
+        }
+        if version < 3 {
+            db.execute_batch(
+                "ALTER TABLE turns ADD COLUMN runtime_id TEXT;
+                              ALTER TABLE turns ADD COLUMN request_id TEXT;
+                              CREATE UNIQUE INDEX turn_request ON turns(request_id);
+                              PRAGMA user_version=3;",
+            )?;
         }
         db.execute_batch("UPDATE turns SET state='unknown' WHERE state='pending'; COMMIT;")?;
         Ok(Self(db))
@@ -172,7 +181,7 @@ impl Store {
             "projects":list("SELECT json_object('id',id,'name',name) FROM projects WHERE ?1 IS NULL ORDER BY id DESC",None)?,
             "sessions":list("SELECT json_object('id',id,'name',name) FROM sessions WHERE project IS ? ORDER BY id DESC",project)?,
             "resources":list("SELECT json_object('id',id,'name',name,'text',body) FROM resources WHERE project=? ORDER BY id DESC",project)?,
-            "turns":list("SELECT json_object('id',id,'state',state,'prompt',prompt,'reply',reply,'model',model,'requestedEffort',requested_effort,'effectiveEffort',effective_effort) FROM turns WHERE session=? ORDER BY id",session)?
+            "turns":list("SELECT json_object('id',id,'state',state,'runtimeId',runtime_id,'requestId',request_id,'threadId',(SELECT thread FROM sessions WHERE id=turns.session AND turns.state!='note'),'turnId',native_id,'prompt',prompt,'reply',reply,'model',model,'requestedEffort',requested_effort,'effectiveEffort',effective_effort) FROM turns WHERE session=? ORDER BY id",session)?
         }))
     }
     pub fn thread(&self, session: i64) -> Result<Option<String>> {
@@ -186,6 +195,49 @@ impl Store {
             .optional()?
             .ok_or("会话不存在或上次发送状态未确认，请先核对".into())
     }
+    pub fn runtime_id(&self) -> Result<String> {
+        Ok(self
+            .0
+            .query_row("SELECT lower(hex(randomblob(16)))", [], |r| r.get(0))?)
+    }
+    pub fn check_request(&self, request: &str, prompt: &str) -> Result<()> {
+        valid(prompt, 32768)?;
+        if request.len() != 36
+            || !request.bytes().enumerate().all(|(i, c)| {
+                if [8, 13, 18, 23].contains(&i) {
+                    c == b'-'
+                } else {
+                    c.is_ascii_hexdigit() && !c.is_ascii_uppercase()
+                }
+            })
+        {
+            return Err("请求标识无效".into());
+        }
+        if self.0.query_row(
+            "SELECT EXISTS(SELECT 1 FROM turns WHERE request_id=?)",
+            [request],
+            |r| r.get::<_, bool>(0),
+        )? {
+            return Err("请求已登记，禁止重发".into());
+        }
+        Ok(())
+    }
+    pub fn last_turn(&self, session: i64) -> Result<Option<String>> {
+        Ok(self.0.query_row("SELECT native_id FROM turns WHERE session=? AND state='completed' ORDER BY id DESC LIMIT 1",[session],|r|r.get(0)).optional()?)
+    }
+    pub fn unresolved(&self, session: i64) -> Result<(i64, String, String, Option<String>)> {
+        Ok(self.0.query_row("SELECT t.id,s.thread,t.request_id,t.native_id FROM turns t JOIN sessions s ON s.id=t.session WHERE t.session=? AND t.state='unknown' AND t.request_id IS NOT NULL ORDER BY t.id DESC LIMIT 1",[session],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?)))?)
+    }
+    pub fn acknowledge(&self, id: i64, turn: &str) -> Result<()> {
+        changed(self.0.execute(
+            "UPDATE turns SET native_id=? WHERE id=? AND state='pending' AND native_id IS NULL",
+            params![valid(turn, 256)?, id],
+        )?)
+    }
+    pub fn reconcile(&self, id: i64, turn: &str, reply: &str) -> Result<()> {
+        changed(self.0.execute("UPDATE turns SET native_id=?1,reply=?2,state='completed' WHERE id=?3 AND state='unknown' AND (native_id IS NULL OR native_id=?1)",params![turn,reply,id])?)
+    }
+    #[cfg(test)]
     pub fn begin(
         &mut self,
         session: i64,
@@ -194,6 +246,28 @@ impl Store {
         requested_effort: Option<&str>,
         effective_effort: Option<&str>,
         text: &str,
+    ) -> Result<i64> {
+        self.reserve(
+            session,
+            thread,
+            model,
+            requested_effort,
+            effective_effort,
+            text,
+            None,
+            None,
+        )
+    }
+    pub fn reserve(
+        &mut self,
+        session: i64,
+        thread: &str,
+        model: &str,
+        requested_effort: Option<&str>,
+        effective_effort: Option<&str>,
+        text: &str,
+        runtime: Option<&str>,
+        request: Option<&str>,
     ) -> Result<i64> {
         let req_effort = valid_effort(requested_effort)?;
         let eff_effort = valid_effort(effective_effort)?;
@@ -204,8 +278,8 @@ impl Store {
             params![valid(thread, 256)?, session],
         )?)?;
         tx.execute(
-            "INSERT INTO turns(session,model,requested_effort,effective_effort,prompt,state) VALUES (?,?,?,?,?,'pending')",
-            params![session, model, req_effort, eff_effort, valid(text, 32768)?],
+            "INSERT INTO turns(session,model,requested_effort,effective_effort,prompt,state,runtime_id,request_id) VALUES (?,?,?,?,?,'pending',?,?)",
+            params![session, model, req_effort, eff_effort, valid(text, 32768)?,runtime,request],
         )?;
         let id = tx.last_insert_rowid();
         tx.commit()?;
@@ -217,7 +291,7 @@ impl Store {
             None => (None, None, "unknown"),
         };
         changed(self.0.execute(
-            "UPDATE turns SET native_id=?,reply=?,state=? WHERE id=? AND state='pending'",
+            "UPDATE turns SET native_id=coalesce(?1,native_id),reply=?2,state=?3 WHERE id=?4 AND state='pending' AND (?1 IS NULL OR native_id IS NULL OR native_id=?1)",
             params![turn, text, state, id],
         )?)
     }
@@ -292,10 +366,14 @@ mod tests {
                 name: "independent".into(),
             })?;
             let id = db.begin(1, "t", "test", Some("high"), Some("high"), "hello")?;
-            assert!(db.begin(1, "t", "test", Some("high"), Some("high"), "twice").is_err());
+            assert!(db
+                .begin(1, "t", "test", Some("high"), Some("high"), "twice")
+                .is_err());
             db.finish(id, Some(("u", "fixture")))?;
             assert!(db.finish(id, None).is_err());
-            assert!(db.begin(1, "other", "test", Some("low"), None, "no").is_err());
+            assert!(db
+                .begin(1, "other", "test", Some("low"), None, "no")
+                .is_err());
             db.begin(1, "t", "test", Some("low"), None, "unknown")?;
             assert!(Store::open(&file).is_err());
         }
@@ -354,7 +432,14 @@ mod tests {
             assert_eq!(snap["turns"][0]["requestedEffort"], Value::Null);
             assert_eq!(snap["turns"][0]["effectiveEffort"], Value::Null);
 
-            let id = db.begin(1, "thread-v1", "gpt-6.3-astra", Some("xhigh"), None, "follow up")?;
+            let id = db.begin(
+                1,
+                "thread-v1",
+                "gpt-6.3-astra",
+                Some("xhigh"),
+                None,
+                "follow up",
+            )?;
             db.finish(id, Some(("turn-v2", "done")))?;
         }
         {
@@ -363,14 +448,12 @@ mod tests {
             assert_eq!(snap["turns"][1]["requestedEffort"], "xhigh");
             assert_eq!(snap["turns"][1]["effectiveEffort"], Value::Null);
             assert_eq!(snap["turns"][1]["state"], "completed");
-            let integrity: String =
-                db.0.query_row("PRAGMA integrity_check", [], |r| r.get(0))?;
+            let integrity: String = db.0.query_row("PRAGMA integrity_check", [], |r| r.get(0))?;
             assert_eq!(integrity, "ok");
-            let fk_count: i64 = db
-                .0
-                .prepare("PRAGMA foreign_key_check")?
-                .query_map([], |_| Ok(1i64))?
-                .count() as i64;
+            let fk_count: i64 =
+                db.0.prepare("PRAGMA foreign_key_check")?
+                    .query_map([], |_| Ok(1i64))?
+                    .count() as i64;
             assert_eq!(fk_count, 0);
         }
         std::fs::remove_file(file)?;

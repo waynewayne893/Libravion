@@ -4,6 +4,7 @@ import { ArrowUp, Cable, Check, Database, FileText, Folder, FolderPlus, MessageS
 import darkMark from '../../../docs/assets/brand/libravion-mark-dark.svg'
 import lightMark from '../../../docs/assets/brand/libravion-mark-light.svg'
 import { type Catalog, effortPlaceholder, type ModelSpec, selectEffortOnModelChange, validateSelection } from './models'
+import { eventCursor, sessionChoice, type RuntimeEvent } from './runtime'
 import { Dialog } from './parts'
 import './desktop.css'
 
@@ -36,8 +37,10 @@ export function Desktop() {
   const [resource, setResource] = useState<Resource>()
   const [catalogEpoch, setCatalogEpoch] = useState<number | null>(null)
   const [models, setModels] = useState<ModelSpec[]>([])
-  const [model, setModel] = useState('')
-  const [effort, setEffort] = useState('')
+  const [choices, setChoices] = useState<Record<number,{model:string,effort:string}>>({})
+  const runtime = useRef('')
+  const active = useRef('')
+  const [activity, setActivity] = useState('')
   const [drafts, setDrafts] = useState<Record<number,string>>({})
   const [delta, setDelta] = useState('')
   const [light, setLight] = useState(() => localStorage.getItem('libravion.theme') === 'light')
@@ -45,6 +48,12 @@ export function Desktop() {
   const working = useRef(false)
   const project = data?.projects.find(p => p.id === data.project)
   const session = data?.sessions.find(s => s.id === data.session)
+  const first = models[0]?.model ?? ''
+  const choice = sessionChoice(choices,session?.id,data?.turns ?? [],{
+    model:first, effort:selectEffortOnModelChange(models,first)
+  })
+  const model = models.some(m => m.model === choice.model) ? choice.model : ''
+  const effort = validateSelection(models,model,choice.effort || null).ok ? choice.effort : ''
   const currentModel = models.find(m => m.model === model)
   const selection = validateSelection(models, model, effort || null)
   const draft = session ? drafts[session.id] ?? '' : ''
@@ -82,38 +91,68 @@ export function Desktop() {
   function update(value: string) {
     if (session) setDrafts(prev => ({...prev, [session.id]: value}))
   }
-  function selectModel(nextModel: string) {
-    setModel(nextModel)
-    setEffort(selectEffortOnModelChange(models, nextModel))
+  function selectModel(nextModel: string, nextEffort = selectEffortOnModelChange(models, nextModel)) {
+    if (session) setChoices(prev => ({...prev,[session.id]:{model:nextModel,effort:nextEffort}}))
+  }
+  function clearConnection() {
+    runtime.current = ''
+    setModels([])
+    setCatalogEpoch(null)
+    setActivity('')
+  }
+  function disconnect() {
+    return run('正在断开',async () => {
+      await invoke('disconnect',{runtimeId:runtime.current})
+      clearConnection()
+    })
   }
   function confirm(kind: Modal) {
     if (kind === 'connect') return run('正在发现模型', async () => {
-      setCatalogEpoch(null); setModels([]); setModel(''); setEffort('')
-      const catalog = await invoke<Catalog>('connect')
-      const first = catalog.models[0]?.model ?? ''
+      const events = new Channel<RuntimeEvent>()
+      const accept = eventCursor()
+      events.onmessage = event => {
+        const result = accept(event)
+        if (result === 'ignored' || event.runtimeId !== runtime.current) return
+        if (result === 'gap') setError('事件有缺口，请核对本地记录。')
+        if (event.kind === 'runtime.disconnected') {
+          clearConnection()
+          return
+        }
+        if (event.kind === 'process.unknown') setError('子进程退出待确认')
+        if (!active.current || event.requestId !== active.current) return
+        const labels: Record<string,string> = {
+          'session.checking':'正在检查会话', 'account.checked':'已核验登录',
+          'resource.checked':'已核验普通额度', 'models.checked':'已核验模型',
+          'thread.resumed':'已接续原生线程', 'thread.started':'已建立原生线程',
+          'turn.started':'原生轮次已开始', 'provider.activity':'正在接收消息'
+        }
+        const label = labels[event.kind]
+        if (label) setActivity(label)
+        if (event.kind === 'text.delta' && event.data?.text) {
+          const part = event.data.text
+          setDelta(prev => prev + part)
+        }
+      }
+      const catalog = await invoke<Catalog>('connect',{events})
+      runtime.current = catalog.runtimeId
       setCatalogEpoch(catalog.epoch)
       setModels(catalog.models)
-      setModel(first)
-      setEffort(selectEffortOnModelChange(catalog.models, first))
     })
     if (kind === 'send' && session) return run('等待 Codex 回复', async () => {
       if (catalogEpoch === null) throw new Error('请先连接 Codex')
       if (!selection.ok) throw new Error(selection.reason)
       setModal(undefined)
-      const stream = new Channel<string>()
-      stream.onmessage = part => setDelta(prev => prev + part)
+      active.current = crypto.randomUUID()
       try {
         await invoke('send_text', {
-          session: session.id,
-          catalogEpoch,
-          model,
-          effort: selection.effort,
-          prompt: draft,
-          stream,
+          session: session.id, runtimeId:runtime.current, requestId:active.current,
+          catalogEpoch, model, effort: selection.effort, prompt: draft,
         })
         update('')
       } finally {
-        setCatalogEpoch(null); setModels([]); setModel(''); setEffort(''); setData(await read())
+        active.current = ''
+        setActivity('')
+        setData(await read())
       }
     })
     if (kind === 'project') return save({kind, name})
@@ -128,8 +167,8 @@ export function Desktop() {
     <header>
       <div className="brand"><img alt="" src={light ? lightMark : darkMark}/>Libravion<code>本地</code></div>
       <strong>Workspace</strong><span className="crumb">{project?.name ?? '独立会话'}</span>
-      <button className="outline" disabled={!!busy} onClick={() => open('connect')}>
-        <Cable/>{models.length ? '重新连接' : '连接 Codex'}</button>
+      <button className="outline" disabled={!!busy} onClick={() => models.length ? disconnect() : open('connect')}>
+        <Cable/>{models.length ? '断开 Codex' : '连接 Codex'}</button>
       <button className="icon" aria-label="切换主题" onClick={() => setLight(!light)}>{light ? <Moon/> : <Sun/>}</button>
     </header>
     <aside className="library">
@@ -174,9 +213,15 @@ export function Desktop() {
                 </>}
                 {['unknown','pending'].includes(t.state) && <p role="alert">
                   {t.requestedEffort ? `请求思考强度：${t.requestedEffort} · ` : ''}发送结果待核对，已暂停本会话的后续发送。
+                  {t.state === 'unknown' && models.length > 0 && <button disabled={!!busy}
+                    onClick={() => run('正在核对',async () => {
+                      await invoke('reconcile',{runtimeId:runtime.current,session:session.id})
+                      if (draft.trim() === t.prompt) update('')
+                      setData(await read())
+                    })}>核对原生记录</button>}
                 </p>}
               </article>)}
-              {busy === '等待 Codex 回复' && <article><small>Codex · {model}{selection.ok && selection.effort ? ` · 请求思考 ${selection.effort}` : ''}</small><div>{delta || busy}</div></article>}
+              {busy === '等待 Codex 回复' && <article><small>Codex · {model}{selection.ok && selection.effort ? ` · 请求思考 ${selection.effort}` : ''}</small><div>{delta || activity || busy}</div></article>}
               <div ref={end}/>
             </>}
           </main>
@@ -185,18 +230,18 @@ export function Desktop() {
               maxLength={10000} onChange={e => update(e.target.value)}/>
             <div className="actions">
               <select aria-label="模型" disabled={!models.length || !!busy} value={model} onChange={e => selectModel(e.target.value)}>
-                {!models.length && <option value="">未连接 Codex</option>}
+                {!model && <option value="">{models.length ? '请重新选择模型' : '未连接 Codex'}</option>}
                 {models.map(m => <option key={m.model} value={m.model}>{m.displayName === m.model ? m.model : `${m.displayName} (${m.model})`}</option>)}
               </select>
               <select
                 aria-label="思考强度"
                 disabled={!models.length || !!busy || currentModel?.reasoningCapability !== 'supported'}
                 value={effort}
-                onChange={e => setEffort(e.target.value)}
+                onChange={e => selectModel(model,e.target.value)}
               >
                 {currentModel?.reasoningCapability === 'supported'
                   ? <>
-                    {!currentModel.defaultReasoningEffort && <option value="">请选择思考强度</option>}
+                    {!effort && <option value="">请选择思考强度</option>}
                     {currentModel.supportedReasoningEfforts.map(opt => (
                       <option key={opt.value} value={opt.value} title={opt.description}>
                         {opt.value === currentModel.defaultReasoningEffort ? `${opt.value}（默认）` : opt.value}
@@ -234,7 +279,7 @@ export function Desktop() {
         {modal === 'connect' && <><p>将启动下列程序，使用已有登录状态获取模型列表。请确认路径可信。</p>
           {adapter?.warning && !error && <p role="alert">{adapter.warning}</p>}
           <code>{!adapter ? '正在检查本机运行环境…' : adapter.executable ?? '未找到原生程序，请通过 LIBRAVION_CODEX_EXE 指定 codex.exe 绝对路径后重启。'}</code></>}
-        {modal === 'send' && <><p>仅将这条消息发给 {model}（{selection.ok && selection.effort ? `思考强度：${selection.effort}` : effortPlaceholder(currentModel)}），继续当前 Codex 线程并消耗已有额度。原生运行时也会保留线程。发送后自动断开。</p>
+        {modal === 'send' && <><p>仅将这条消息发给 {model}（{selection.ok && selection.effort ? `思考强度：${selection.effort}` : effortPlaceholder(currentModel)}），继续当前 Codex 线程并消耗已有额度。原生运行时也会保留线程。连接会保留至手动断开或空闲 15 分钟。</p>
           <div className="preview">{draft}</div></>}
         {error && <div role="alert">{error}</div>}
         <button className="primary" disabled={!!busy || (entry && !name.trim()) || (modal === 'resource' && !text.trim()) ||

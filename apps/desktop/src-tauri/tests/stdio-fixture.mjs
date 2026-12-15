@@ -4,7 +4,16 @@ import assert from 'node:assert/strict'
 
 const emit = v => console.log(JSON.stringify(v))
 const mode = process.argv[2] ?? 'allow'
-const threadId = 'thread-1', turnId = 'turn-1'
+let threadId, model, created=0, started=0, accounts=0, resources=0, catalogs=0
+const history = new Map()
+const saved = {id:'turn-1',status:'completed',itemsView:'full',items:[
+  {type:'userMessage',clientId:mode==='wrong-client'?'other':'00000000-0000-4000-8000-000000000001'},
+  {type:'agentMessage',id:'item-1',text:'hello'}
+]}
+if (['reopen','wrong-client'].includes(mode)) {
+  history.set('thread-1',[saved])
+  started=1
+}
 
 const modelsPage1 = [
   { model: 'hidden', hidden: true },
@@ -57,6 +66,8 @@ for await (const line of createInterface({ input: process.stdin })) {
     case 'initialized':
       break
     case 'model/list':
+      if (!params.cursor) catalogs++
+      if (mode==='drift' && catalogs>=3) modelsPage1[1].supportedReasoningEfforts.pop()
       respond(
         params.cursor
           ? { data: modelsPage2, nextCursor: null }
@@ -64,10 +75,24 @@ for await (const line of createInterface({ input: process.stdin })) {
       )
       break
     case 'account/read':
-      respond({ account: { type: 'chatgpt' } })
+      accounts++
+      respond({ account: { type: mode==='logout' && accounts>1 ? 'apiKey' : 'chatgpt' } })
       break
     case 'account/rateLimits/read':
-      respond({ ordinaryUsageAllowed: mode !== 'deny' })
+      resources++
+      respond({ ordinaryUsageAllowed: mode !== 'deny' && !(mode==='exhaust' && resources>1) })
+      break
+    case 'thread/turns/list':
+      assert.equal(params.limit,1)
+      assert.equal(params.sortDirection,'desc')
+      assert.ok(history.has(params.threadId))
+      respond({data:mode==='different-head'?[{id:'other',status:'completed'}]:history.get(params.threadId).slice(-1)})
+      break
+    case 'thread/read':
+      assert.equal(params.includeTurns,false)
+      if (mode==='notice') emit({method:'turn/started',params:{threadId:params.threadId,turn:{id:'external'}}})
+      assert.ok(history.has(params.threadId))
+      respond({thread:{id:params.threadId,status:{type:mode==='racing'?'active':'idle'},turns:[]}})
       break
     case 'thread/resume':
     case 'thread/start': {
@@ -80,6 +105,9 @@ for await (const line of createInterface({ input: process.stdin })) {
       } else {
         assert.equal(params.config, undefined, 'unsupported/unknown model must not send effort override')
       }
+      model=params.model
+      threadId=method==='thread/start'?'thread-'+(++created):params.threadId
+      if (method==='thread/start') history.set(threadId,[])
       expectedEffort = reqEffort
       let echoedEffort = reqEffort
       if (mode === 'downgrade' && reqEffort === 'high') {
@@ -89,7 +117,7 @@ for await (const line of createInterface({ input: process.stdin })) {
       }
       respond({
         model: params.model,
-        thread: { id: threadId, status: { type: 'idle' } },
+        thread: { id: history.has(threadId)?threadId:'unexpected', status: { type: mode==='active' && started?'active':'idle' } },
         modelProvider: 'openai',
         sandbox: { type: 'readOnly', networkAccess: false },
         approvalPolicy: 'never',
@@ -97,16 +125,47 @@ for await (const line of createInterface({ input: process.stdin })) {
       })
       break
     }
-    case 'turn/start':
+    case 'turn/start': {
+      if (mode==='persistent') {
+        assert.equal(accounts,started+1)
+        assert.equal(resources,started+1)
+        assert.equal(catalogs,started+2)
+      }
+      const turnId='turn-'+(++started)
+      assert.equal(params.model,model)
+      assert.equal(params.approvalPolicy,'never')
+      assert.deepEqual(params.sandboxPolicy,{type:'readOnly',networkAccess:false})
       assert.equal(params.threadId, threadId)
       assert.deepEqual(params.environments, [])
       assert.deepEqual(params.input, [{ type: 'text', text: 'hi', text_elements: [] }])
       assert.equal(params.effort ?? null, expectedEffort)
-      respond({ turn: { id: turnId } })
-      emit({ method: 'item/agentMessage/delta', params: { turnId, threadId, delta: 'hel' } })
-      emit({ method: 'item/completed', params: { turnId, threadId, item: { type: 'agentMessage', text: 'hello' } } })
-      emit({ method: 'turn/completed', params: { threadId, turn: { id: turnId, status: 'completed' } } })
+      if (mode==='forbidden') {
+        emit({id:900,method:'item/commandExecution/requestApproval',params:{}})
+        continue
+      }
+      if (mode==='lost') process.exit(23)
+      const send=(method,extra)=>emit({method,params:{threadId,turnId,...extra}})
+      if (mode==='persistent') send('item/agentMessage/delta',{itemId:'i',delta:'early'})
+      respond({turn:{id:turnId,status:'inProgress'}})
+      if (mode==='crash') process.exit(24)
+      if (mode==='failed') {
+        send('turn/completed',{turn:{id:turnId,status:'failed'}})
+        break
+      }
+      send('item/agentMessage/delta',{turnId:'stale',itemId:'i',delta:'wrong'})
+      send('item/started',{item:{id:'r',type:'reasoning',content:['PRIVATE']}})
+      send('item/reasoning/textDelta',{delta:'PRIVATE'})
+      send('item/started',{item:{id:'i',type:'agentMessage'}})
+      send('item/agentMessage/delta',{itemId:'i',delta:'hel'})
+      const item={id:'i',type:'agentMessage',text:'hello'}
+      send('item/completed',{item})
+      send('item/completed',{item})
+      history.get(threadId).push({...saved,id:turnId})
+      send('turn/completed',{turn:{id:turnId,status:'completed'}})
+      send('item/agentMessage/delta',{itemId:'i',delta:'late'})
+      if (mode==='exit') process.exit(25)
       break
+    }
     default:
       throw Error('unexpected method')
   }

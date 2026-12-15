@@ -15,6 +15,7 @@ export type ModelSpec = {
 }
 
 export type Catalog = {
+  runtimeId: string
   epoch: number
   models: ModelSpec[]
 }

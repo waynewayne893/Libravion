@@ -2,7 +2,9 @@
 
 use tauri::{webview::NewWindowResponse, Url, WebviewUrl, WebviewWindowBuilder};
 
+mod events;
 mod native;
+mod runtime;
 mod store;
 
 use native::Registry;
@@ -15,7 +17,7 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>
 type Ipc<T> = std::result::Result<T, String>;
 struct Core {
     db: Mutex<Store>,
-    registry: Mutex<Registry>,
+    registry: std::sync::Arc<Mutex<Registry>>,
     cwd: std::path::PathBuf,
 }
 impl Core {
@@ -46,11 +48,18 @@ fn adapter(core: State<'_, Core>) -> Ipc<Value> {
 }
 
 #[tauri::command]
-async fn connect(app: tauri::AppHandle) -> Ipc<native::Catalog> {
+async fn connect(app: tauri::AppHandle, events: Channel<Value>) -> Ipc<native::Catalog> {
     tauri::async_runtime::spawn_blocking(move || {
         let core = app.state::<Core>();
         let mut r = core.registry.try_lock().map_err(|_| "Codex 正忙")?;
-        r.connect(&core.cwd).map_err(|e| e.to_string())
+        let runtime = core.db()?.runtime_id().map_err(|e| e.to_string())?;
+        r.connect(
+            &core.cwd,
+            events::Events::new(runtime, move |v| {
+                let _ = events.send(v);
+            }),
+        )
+        .map_err(|e| e.to_string())
     })
     .await
     .map_err(|_| "连接中断")?
@@ -60,56 +69,73 @@ async fn connect(app: tauri::AppHandle) -> Ipc<native::Catalog> {
 async fn send_text(
     app: tauri::AppHandle,
     session: i64,
+    runtime_id: String,
     catalog_epoch: u64,
+    request_id: String,
     model: String,
     effort: Option<String>,
     prompt: String,
-    stream: Channel<String>,
 ) -> Ipc<()> {
     tauri::async_runtime::spawn_blocking(move || {
-        if prompt.trim().is_empty() {
-            return Err("消息内容为空，未发送".to_owned());
-        }
         let core = app.state::<Core>();
-        let mut r = core.registry.try_lock().map_err(|_| "Codex 正忙")?;
-        let mut server = r.take_connection(catalog_epoch).map_err(|e| e.to_string())?;
-        let existing = core.db()?.thread(session).map_err(|e| e.to_string())?;
-        let prepared = server
-            .prepare(existing.as_deref(), &model, effort.as_deref())
-            .map_err(|e| e.to_string())?;
-        let id = core
-            .db()?
-            .begin(
-                session,
-                &prepared.thread_id,
-                &model,
-                prepared.requested_effort.as_deref(),
-                prepared.effective_effort.as_deref(),
-                &prompt,
-            )
-            .map_err(|e| e.to_string())?;
-        match server.turn(
-            &prepared.thread_id,
-            prepared.requested_effort.as_deref(),
-            prompt.trim(),
-            |delta| {
-                let _ = stream.send(delta.to_owned());
-            },
-        ) {
-            Ok((turn, reply)) => {
-                core.db()?
-                    .finish(id, Some((&turn, &reply)))
-                    .map_err(|e| e.to_string())?;
-                Ok(())
-            }
-            Err(e) => {
-                core.db()?.finish(id, None).map_err(|e| e.to_string())?;
-                Err(e.to_string())
-            }
-        }
+        core.guard()?;
+        core.execute(runtime::Request {
+            session,
+            runtime_id,
+            catalog_epoch,
+            request_id,
+            model,
+            effort,
+            prompt,
+        })
+        .map_err(|e| e.to_string())
     })
     .await
     .map_err(|_| "发送状态未知，请核对会话")?
+}
+
+impl Core {
+    fn guard(&self) -> Ipc<()> {
+        let access = native::access_status();
+        if access.blocked
+            || self
+                .cwd
+                .read_dir()
+                .map_err(|_| "运行目录不可用")?
+                .next()
+                .is_some()
+        {
+            return Err("访问受限或运行目录非空，已阻止操作".into());
+        }
+        Ok(())
+    }
+}
+
+#[tauri::command]
+async fn disconnect(app: tauri::AppHandle, runtime_id: String) -> Ipc<()> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let core = app.state::<Core>();
+        let mut r = core.registry.try_lock().map_err(|_| "Codex 正忙")?;
+        if r.connection.is_none() {
+            return Ok(());
+        }
+        r.identify(&runtime_id).map_err(|e| e.to_string())?;
+        r.close("user").map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|_| "退出状态未知")?
+}
+
+#[tauri::command]
+async fn reconcile(app: tauri::AppHandle, runtime_id: String, session: i64) -> Ipc<()> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let core = app.state::<Core>();
+        core.guard()?;
+        core.reconcile(&runtime_id, session)
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|_| "核对中断")?
 }
 
 // This single-page application has no remote views or deep links.
@@ -123,7 +149,7 @@ fn is_entry(url: &Url) -> bool {
 fn main() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
-            workspace, adapter, connect, send_text
+            workspace, adapter, connect, send_text, disconnect, reconcile
         ])
         .setup(|app| {
             let exe = std::env::current_exe()?;
@@ -133,11 +159,20 @@ fn main() {
             let base = home.join("workspace-v1");
             std::fs::create_dir_all(&base)
                 .map_err(|e| std::io::Error::other(format!("workspace directory: {e}")))?;
+            let registry = std::sync::Arc::new(Mutex::new(Registry::discover()));
+            let watcher = std::sync::Arc::downgrade(&registry);
+            std::thread::spawn(move || loop {
+                std::thread::sleep(std::time::Duration::from_secs(2));
+                let Some(r) = watcher.upgrade() else { break };
+                if let Ok(mut r) = r.try_lock() {
+                    let _ = r.maintain(std::time::Instant::now());
+                };
+            });
             app.manage(Core {
                 db: Mutex::new(
                     Store::open(&base.join("workspace.sqlite3")).map_err(std::io::Error::other)?,
                 ),
-                registry: Mutex::new(Registry::discover()),
+                registry,
                 cwd: base.join("runtime"),
             });
             let data_dir = home.join("webview2-data");
@@ -156,6 +191,19 @@ fn main() {
                 .on_download(|_, _| false)
                 .build()?;
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                let core = window.state::<Core>();
+                match core.registry.try_lock() {
+                    Ok(mut registry) => {
+                        if registry.close("window").is_err() {
+                            api.prevent_close()
+                        }
+                    }
+                    Err(_) => api.prevent_close(),
+                };
+            }
         })
         .run(tauri::generate_context!())
         .expect("Libravion desktop host failed to start");

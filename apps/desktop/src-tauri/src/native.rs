@@ -1,10 +1,10 @@
-use crate::Result;
+use crate::{events::Events, Result};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::{
     io::{BufRead, BufReader, Read, Write},
     path::{Path, PathBuf},
-    process::{Child, ChildStdin, Command, Stdio},
+    process::{Child, Command, Stdio},
     sync::mpsc::{sync_channel, Receiver},
     time::{Duration, Instant},
 };
@@ -38,6 +38,7 @@ pub struct ModelSpec {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Catalog {
+    pub runtime_id: String,
     pub epoch: u64,
     pub models: Vec<ModelSpec>,
 }
@@ -96,48 +97,97 @@ impl Registry {
         }
     }
 
-    pub fn connect(&mut self, dir: &Path) -> Result<Catalog> {
-        self.connection = None;
+    pub fn connect(&mut self, dir: &Path, mut events: Events) -> Result<Catalog> {
+        if self.connection.is_some() {
+            return Err("请先断开已有连接".into());
+        }
+        events.emit("runtime.connecting");
         let status = access_status();
         if status.blocked {
+            events.emit("connection.failed");
             return Err(status
                 .warning
                 .unwrap_or_else(|| "当前进程访问受限，已阻止启动 Codex".to_owned())
                 .into());
         }
-        let mut server = Server::open(self.codex.as_deref().ok_or("未找到 Codex Runtime")?, dir)?;
-        server.initialize().map_err(|e| {
-            let reason = e.to_string();
-            if reason.contains("拒绝访问") {
-                if let Some(note) = access_status().warning {
-                    return format!("{reason}。{note}");
-                }
-            }
-            reason
+        let Some(exe) = self.codex.as_deref() else {
+            events.emit("connection.failed");
+            return Err("未找到 Codex Runtime".into());
+        };
+        let server = Server::open(exe, dir);
+        let mut server = server.map_err(|e| {
+            events.emit("connection.failed");
+            e
         })?;
+        events.data("process.started", json!({"pid":server.child.id()}));
+        server.events = events;
+        self.connection = Some(server);
+        let server = self.connection.as_mut().unwrap();
+        if let Err(e) = server.initialize() {
+            server.events.emit("initialization.failed");
+            self.close("initialization")?;
+            return Err(e);
+        }
         self.catalog_epoch += 1;
+        server.events.emit("runtime.ready");
         let catalog = Catalog {
+            runtime_id: server.events.runtime.clone(),
             epoch: self.catalog_epoch,
             models: server.models.clone(),
         };
-        self.connection = Some(server);
+
         Ok(catalog)
     }
 
-    pub fn take_connection(&mut self, expected_epoch: u64) -> Result<Server> {
+    pub fn close(&mut self, reason: &'static str) -> Result<()> {
+        if let Some(server) = self.connection.as_mut() {
+            server.shutdown(reason)?;
+        }
+        self.connection = None;
+        Ok(())
+    }
+    pub fn maintain(&mut self, now: Instant) -> Result<()> {
+        if let Some(server) = self.connection.as_mut() {
+            if server.input.is_none() || !matches!(server.child.try_wait(), Ok(None)) {
+                return self.close("exit");
+            }
+            if now.saturating_duration_since(server.touched) >= Duration::from_secs(900) {
+                return self.close("idle");
+            }
+            // Drain late notifications only while no RPC owns the stream.
+            for _ in 0..32 {
+                match server.frames.try_recv() {
+                    Err(std::sync::mpsc::TryRecvError::Empty) => break,
+                    Ok(Ok(v)) if v.get("id").is_none() => {}
+                    _ => return self.close("transport"),
+                }
+            }
+        }
+        Ok(())
+    }
+    pub fn connection(&mut self, expected_epoch: u64) -> Result<&mut Server> {
         if self.connection.is_none() {
             return Err("请先连接 Codex".into());
         }
         if self.catalog_epoch != expected_epoch {
             return Err("模型目录已更新，请重新确认模型与思考强度后再发送".into());
         }
-        Ok(self.connection.take().expect("checked is_some"))
+        let s = self.connection.as_mut().unwrap();
+        if s.input.is_none() || s.child.try_wait()?.is_some() {
+            return Err("原生进程已断开".into());
+        }
+        Ok(s)
     }
 }
 
+type WriteRequest = (Value, std::sync::mpsc::SyncSender<std::io::Result<()>>);
 pub struct Server {
     child: Child,
-    input: Option<ChildStdin>,
+    pub events: Events,
+    pub touched: Instant,
+    exited: bool,
+    early: Vec<Value>,
+    input: Option<std::sync::mpsc::SyncSender<WriteRequest>>,
     frames: Receiver<std::result::Result<Value, &'static str>>,
     diagnostics: Receiver<&'static str>,
     seq: u64,
@@ -146,15 +196,36 @@ pub struct Server {
 
 impl Drop for Server {
     fn drop(&mut self) {
+        let _ = self.shutdown("drop");
+    }
+}
+impl Server {
+    fn shutdown(&mut self, reason: &'static str) -> Result<()> {
+        if self.exited {
+            return Ok(());
+        }
+        self.events.clear();
+        self.events
+            .data("runtime.closing", json!({"reason":reason}));
         self.input.take();
-        for _ in 0..20 {
-            if let Ok(Some(_)) = self.child.try_wait() {
-                return;
+        let mut forced = false;
+        for attempt in 0..60 {
+            if let Ok(Some(status)) = self.child.try_wait() {
+                self.exited = true;
+                self.events.data(
+                    "process.exit",
+                    json!({"pid":self.child.id(),"code":status.code(),"forced":forced}),
+                );
+                self.events.emit("runtime.disconnected");
+                return Ok(());
+            }
+            if attempt == 19 {
+                forced = self.child.kill().is_ok();
             }
             std::thread::sleep(Duration::from_millis(25));
         }
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        self.events.emit("process.unknown");
+        Err("子进程退出未确认，禁止重新连接".into())
     }
 }
 
@@ -255,8 +326,7 @@ pub fn process_integrity() -> IntegrityLevel {
 
     unsafe {
         let mut token: *mut c_void = std::ptr::null_mut();
-        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 || token.is_null()
-        {
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 || token.is_null() {
             return IntegrityLevel::Unknown;
         }
 
@@ -463,7 +533,20 @@ impl Server {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()?;
-        let input = child.stdin.take();
+        // A dead reader must not hold the runtime mutex indefinitely. Only
+        // one frame may be outstanding. A timeout always retires the process.
+        let mut pipe = child.stdin.take().unwrap();
+        let (writer, writes) = sync_channel::<WriteRequest>(1);
+        std::thread::spawn(move || {
+            while let Ok((value, ack)) = writes.recv() {
+                let result = writeln!(pipe, "{value}").and_then(|_| pipe.flush());
+                let failed = result.is_err();
+                if ack.send(result).is_err() || failed {
+                    break;
+                }
+            }
+        });
+        let input = Some(writer);
         let mut reader = BufReader::new(child.stdout.take().unwrap());
         let mut stderr = BufReader::new(child.stderr.take().unwrap());
         let (errors, diagnostics) = sync_channel(4);
@@ -491,6 +574,10 @@ impl Server {
         });
         Ok(Self {
             diagnostics,
+            events: Events::default(),
+            touched: Instant::now(),
+            exited: false,
+            early: Vec::new(),
             child,
             input,
             frames,
@@ -499,9 +586,13 @@ impl Server {
         })
     }
     fn write(&mut self, value: Value) -> Result<()> {
-        let pipe = self.input.as_mut().ok_or("连接已关闭")?;
-        writeln!(pipe, "{value}")?;
-        pipe.flush()?;
+        let writer = self.input.as_ref().ok_or("连接已关闭")?;
+        let (ack, done) = sync_channel(1);
+        writer
+            .try_send((value, ack))
+            .map_err(|_| "写入通道不可用")?;
+        done.recv_timeout(Duration::from_secs(5))
+            .map_err(|_| "未确认写入")??;
         Ok(())
     }
     fn next(&mut self, deadline: Instant) -> Result<Value> {
@@ -543,6 +634,34 @@ impl Server {
         loop {
             let mut v = self.next(deadline).map_err(|e| format!("{method} · {e}"))?;
             if v.get("id").is_none() {
+                // A notification racing the last metadata read invalidates admission.
+                if method == "thread/read"
+                    && v["params"]["threadId"] == params["threadId"]
+                    && (v["method"] == "turn/started"
+                        || (v["method"] == "thread/status/changed"
+                            && v["params"]["status"]["type"] == "active"))
+                {
+                    return Err("检测到活动轮次，已停止".into());
+                }
+                if method == "turn/start"
+                    && matches!(
+                        v["method"].as_str(),
+                        Some(
+                            "item/started"
+                                | "item/completed"
+                                | "item/agentMessage/delta"
+                                | "turn/completed"
+                        )
+                    )
+                {
+                    if v["params"]["item"]["type"] == "reasoning" {
+                        continue;
+                    }
+                    if self.early.len() >= 64 {
+                        return Err("提前通知过多".into());
+                    }
+                    self.early.push(v);
+                }
                 continue;
             }
             if v["id"] != self.seq {
@@ -561,6 +680,11 @@ impl Server {
     fn initialize(&mut self) -> Result<()> {
         self.call("initialize",json!({"clientInfo":{"name":"libravion","title":"Libravion","version":"0.1.0"},"capabilities":{"experimentalApi":true}}))?;
         self.write(json!({"method":"initialized","params":{}}))?;
+        self.events.emit("connection.initialized");
+        self.catalog()
+    }
+    fn catalog(&mut self) -> Result<()> {
+        self.models.clear();
         let mut cursor = Value::Null;
         for _ in 0..16 {
             let page = self.call(
@@ -572,7 +696,11 @@ impl Server {
                     continue;
                 }
                 let spec = parse_model(m)?;
-                if !self.models.iter().any(|existing| existing.model == spec.model) {
+                if !self
+                    .models
+                    .iter()
+                    .any(|existing| existing.model == spec.model)
+                {
                     if m["isDefault"] == true {
                         self.models.insert(0, spec)
                     } else {
@@ -590,6 +718,14 @@ impl Server {
         }
         Err("模型分页超限".into())
     }
+    fn check_account(&mut self) -> Result<()> {
+        let account = self.call("account/read", json!({"refreshToken":false}))?;
+        if account["account"]["type"] != "chatgpt" {
+            return Err("仅允许使用现有 ChatGPT 登录".into());
+        }
+        self.events.emit("account.checked");
+        Ok(())
+    }
     pub fn prepare(
         &mut self,
         previous: Option<&str>,
@@ -597,14 +733,18 @@ impl Server {
         effort: Option<&str>,
     ) -> Result<PreparedThread> {
         let requested_effort = validate_effort_for_model(&self.models, model, effort)?;
-        let account = self.call("account/read", json!({"refreshToken":false}))?;
-        if account["account"]["type"] != "chatgpt" {
-            return Err("仅允许使用现有 ChatGPT 登录".into());
-        }
+        self.check_account()?;
         let limits = self.call("account/rateLimits/read", json!({}))?;
         if limits["ordinaryUsageAllowed"] != true {
             return Err("未确认可用订阅额度，未发送".into());
         }
+        self.events.emit("resource.checked");
+        let old = self.models.clone();
+        self.catalog()?;
+        if old != self.models {
+            return Err("模型目录发生变化，请重新连接".into());
+        }
+        self.events.emit("models.checked");
         let mut args = json!({"model":model,"modelProvider":"openai","sandbox":"read-only","approvalPolicy":"never",
             "developerInstructions":"Respond only with plain text. Never use any tools, files, commands, agents or web search."});
         if let Some(ref req) = requested_effort {
@@ -612,6 +752,7 @@ impl Server {
         }
         let method = if let Some(id) = previous {
             args["threadId"] = json!(id);
+            args["excludeTurns"] = json!(true);
             "thread/resume"
         } else {
             args["environments"] = json!([]);
@@ -625,7 +766,10 @@ impl Server {
             || r["approvalPolicy"] != "never"
             || r["sandbox"]["type"] != "readOnly"
             || r["sandbox"]["networkAccess"] != false
-            || r["thread"]["status"]["type"] == "active"
+            || r["thread"]["status"]["type"] != "idle"
+            || r["thread"]["turns"]
+                .as_array()
+                .is_some_and(|ts| ts.iter().any(|t| t["status"] == "inProgress"))
         {
             return Err("线程、模型或隔离策略不匹配，未发送".into());
         }
@@ -641,6 +785,9 @@ impl Server {
             }
             Some(_) => return Err("Codex 返回了无效的思考强度字段".into()),
         };
+        if requested_effort.is_none() && effective_effort.is_some() {
+            return Err("未请求思考强度，但原生线程保留了该参数".into());
+        }
         if let (Some(ref req), Some(ref eff)) = (&requested_effort, &effective_effort) {
             if eff != req {
                 return Err(format!(
@@ -649,32 +796,158 @@ impl Server {
                 .into());
             }
         }
+        self.events.thread = Some(id.to_owned());
         Ok(PreparedThread {
             thread_id: id.to_owned(),
             requested_effort,
             effective_effort,
         })
     }
-    pub fn turn(
+    // Bound history reads: request only the latest native turn. Recheck
+    // liveness after the page, immediately before admitting a new submission.
+    fn latest(&mut self, thread: &str, recovery: bool) -> Result<Value> {
+        let view = if recovery { "full" } else { "summary" };
+        let mut page = self.call(
+            "thread/turns/list",
+            json!({"threadId":thread,"sortDirection":"desc","limit":1,"itemsView":view}),
+        )?;
+        let latest = page["data"].get_mut(0).ok_or("无可核对轮次")?.take();
+        let r = self.call(
+            "thread/read",
+            json!({"threadId":thread,"includeTurns":false}),
+        )?;
+        let t = &r["thread"];
+        let status = &t["status"]["type"];
+        if t["id"] != thread
+            || latest["status"] != "completed"
+            || !(status == "idle" || (recovery && status == "notLoaded"))
+        {
+            return Err("原生线程忙或历史不一致，未发送".into());
+        }
+        Ok(latest)
+    }
+    pub fn verify_head(&mut self, thread: &str, last: &str) -> Result<()> {
+        if self.latest(thread, false)?["id"] != last {
+            return Err("原生轮次与本地记录不一致，未发送".into());
+        }
+        Ok(())
+    }
+    pub fn recover(
         &mut self,
         thread: &str,
-        effort: Option<&str>,
-        prompt: &str,
-        mut emit: impl FnMut(&str),
+        request: &str,
+        known: Option<&str>,
     ) -> Result<(String, String)> {
-        let mut params = json!({"threadId":thread,"input":[{"type":"text","text":prompt,"text_elements":[]}],
+        self.check_account()?;
+        let latest = &self.latest(thread, true)?;
+        let id = field(latest, "id")?;
+        let items = latest["items"].as_array().ok_or("缺少完整消息")?;
+        let users: Vec<_> = items
+            .iter()
+            .filter(|i| i["type"] == "userMessage")
+            .collect();
+        if latest["itemsView"] != "full"
+            || users.len() != 1
+            || known.is_some_and(|k| k != id)
+            || (known.is_none() || !users[0]["clientId"].is_null())
+                && users[0]["clientId"] != request
+        {
+            return Err("无法唯一核对原生轮次，仍禁止发送".into());
+        }
+        let mut messages = vec![];
+        for i in items {
+            match i["type"].as_str() {
+                Some("agentMessage") => messages.push(field(i, "text")?),
+                Some("userMessage" | "plan" | "reasoning") => {}
+                _ => return Err("非文本轮次不可恢复".into()),
+            }
+        }
+        let reply = messages.join("\n");
+        if reply.trim().is_empty() {
+            return Err("回复不完整".into());
+        }
+        Ok((id.to_owned(), reply))
+    }
+    pub fn submit(
+        &mut self,
+        thread: &str,
+        model: &str,
+        effort: Option<&str>,
+        request: &str,
+        prompt: &str,
+        acknowledge: impl FnOnce(&str) -> Result<()>,
+    ) -> Result<(String, String)> {
+        let mut params = json!({"threadId":thread,"model":model,"clientUserMessageId":request,"input":[{"type":"text","text":prompt,"text_elements":[]}],
             "environments":[],"serviceTierForTurn":"default","sandboxPolicy":{"type":"readOnly","networkAccess":false},"approvalPolicy":"never"});
         if let Some(eff) = effort {
             params["effort"] = json!(eff);
         }
         let r = self.call("turn/start", params)?;
         let turn = field(&r["turn"], "id")?;
+        self.events.turn = Some(turn.to_owned());
+        acknowledge(turn)?;
+        if let Some(status) = r["turn"]["status"].as_str() {
+            if matches!(status, "failed" | "interrupted") {
+                self.events.data("turn.failed", json!({"status":status}));
+                return Err("原生轮次未成功启动".into());
+            }
+        }
+        self.events.emit("turn.started");
+        let mut early = std::mem::take(&mut self.early).into_iter();
+        let mut seen = std::collections::HashSet::new();
         let deadline = Instant::now() + Duration::from_secs(120);
         let mut reply = String::new();
         loop {
-            let v = self.next(deadline)?;
+            let v = match early.next() {
+                Some(v) => v,
+                None => self.next(deadline)?,
+            };
+            let p = &v["params"];
+            if p["threadId"] == thread
+                && p["turnId"] == turn
+                && matches!(
+                    v["method"].as_str(),
+                    Some("item/started" | "item/completed")
+                )
+            {
+                let item = &p["item"];
+                let kind = field(item, "type")?;
+                if !matches!(kind, "agentMessage" | "userMessage" | "reasoning" | "plan") {
+                    return Err("已停止非文本操作".into());
+                }
+                let id = field(item, "id")?;
+                if kind == "userMessage"
+                    && !item["clientId"].is_null()
+                    && item["clientId"] != request
+                {
+                    return Err("原生用户消息标识冲突".into());
+                }
+                if !seen.insert((v["method"].clone(), id.to_owned())) {
+                    continue;
+                }
+                if matches!(kind, "agentMessage" | "userMessage") {
+                    self.events.data(
+                        "provider.activity",
+                        json!({"method":v["method"],"itemType":kind,"itemId":id}),
+                    );
+                }
+            }
+            if v["method"] == "turn/completed"
+                && p["threadId"] == thread
+                && p["turn"]["id"] == turn
+                && matches!(p["turn"]["status"].as_str(), Some("failed" | "interrupted"))
+            {
+                self.events
+                    .data("turn.failed", json!({"status":p["turn"]["status"]}));
+            }
             match event(&v, thread, turn)? {
-                Event::Delta(s) => emit(s),
+                Event::Delta(s) => {
+                    let id = field(p, "itemId")?;
+                    if !seen.contains(&(json!("item/completed"), id.to_owned())) {
+                        self.events
+                            .data("text.delta", json!({"itemId":id,"text":s}));
+                    }
+                }
                 Event::Message(s) => {
                     if !reply.is_empty() {
                         reply.push('\n')
@@ -871,7 +1144,9 @@ mod tests {
 
         let unknown_ok = assess_access(IntegrityLevel::Unknown, Ok(()));
         assert!(!unknown_ok.blocked);
-        let unknown_msg = unknown_ok.warning.expect("unknown integrity must never be treated as normal");
+        let unknown_msg = unknown_ok
+            .warning
+            .expect("unknown integrity must never be treated as normal");
         assert!(unknown_msg.contains("无法确认当前 Windows 进程完整性级别"));
 
         let unknown_os5 = assess_access(
@@ -879,17 +1154,28 @@ mod tests {
             Err(std::io::Error::from_raw_os_error(5)),
         );
         assert!(unknown_os5.blocked);
-        assert!(unknown_os5.warning.unwrap().contains("拒绝访问（Windows 5）"));
+        assert!(unknown_os5
+            .warning
+            .unwrap()
+            .contains("拒绝访问（Windows 5）"));
 
         let normal_ok = assess_access(IntegrityLevel::Normal, Ok(()));
-        assert_eq!(normal_ok, AccessStatus { warning: None, blocked: false });
+        assert_eq!(
+            normal_ok,
+            AccessStatus {
+                warning: None,
+                blocked: false
+            }
+        );
 
         let normal_os5 = assess_access(
             IntegrityLevel::Normal,
             Err(std::io::Error::from_raw_os_error(5)),
         );
         assert!(normal_os5.blocked);
-        let normal_msg = normal_os5.warning.expect("normal integrity os error 5 should warn");
+        let normal_msg = normal_os5
+            .warning
+            .expect("normal integrity os error 5 should warn");
         assert!(normal_msg.contains("拒绝访问（Windows 5）"));
         assert!(normal_msg.contains("请勿放宽 .codex 目录权限"));
     }
@@ -913,7 +1199,10 @@ mod tests {
             ],
             "defaultReasoningEffort": "high"
         }))?;
-        assert_eq!(supported.reasoning_capability, ReasoningCapability::Supported);
+        assert_eq!(
+            supported.reasoning_capability,
+            ReasoningCapability::Supported
+        );
         assert_eq!(supported.supported_reasoning_efforts.len(), 2);
         assert_eq!(supported.default_reasoning_effort.as_deref(), Some("high"));
 
@@ -922,7 +1211,10 @@ mod tests {
             "supportedReasoningEfforts": [],
             "defaultReasoningEffort": ""
         }))?;
-        assert_eq!(unsupported.reasoning_capability, ReasoningCapability::Unsupported);
+        assert_eq!(
+            unsupported.reasoning_capability,
+            ReasoningCapability::Unsupported
+        );
         assert!(unsupported.supported_reasoning_efforts.is_empty());
         assert_eq!(unsupported.default_reasoning_effort, None);
 
@@ -935,12 +1227,14 @@ mod tests {
             "model": "bad-default",
             "supportedReasoningEfforts": [{"reasoningEffort": "low", "description": ""}],
             "defaultReasoningEffort": "xhigh"
-        })).is_err());
+        }))
+        .is_err());
 
         assert!(parse_model(&json!({
             "model": "bad-type",
             "supportedReasoningEfforts": "high"
-        })).is_err());
+        }))
+        .is_err());
         Ok(())
     }
 
@@ -1022,19 +1316,43 @@ mod tests {
         let mut server = fixture("allow")?;
         let names: Vec<&str> = server.models.iter().map(|m| m.model.as_str()).collect();
         assert_eq!(names, ["a", "b", "plain", "legacy"]);
-        assert_eq!(server.models[0].default_reasoning_effort.as_deref(), Some("low"));
-        assert_eq!(server.models[1].default_reasoning_effort.as_deref(), Some("medium"));
-        assert_eq!(server.models[2].reasoning_capability, ReasoningCapability::Unsupported);
-        assert_eq!(server.models[3].reasoning_capability, ReasoningCapability::Unknown);
+        assert_eq!(
+            server.models[0].default_reasoning_effort.as_deref(),
+            Some("low")
+        );
+        assert_eq!(
+            server.models[1].default_reasoning_effort.as_deref(),
+            Some("medium")
+        );
+        assert_eq!(
+            server.models[2].reasoning_capability,
+            ReasoningCapability::Unsupported
+        );
+        assert_eq!(
+            server.models[3].reasoning_capability,
+            ReasoningCapability::Unknown
+        );
 
         assert!(server.prepare(None, "hidden", Some("low")).is_err());
         let prepared_a = server.prepare(None, "a", Some("high"))?;
         assert_eq!(prepared_a.requested_effort.as_deref(), Some("high"));
         assert_eq!(prepared_a.effective_effort.as_deref(), Some("high"));
 
-        let mut stream = String::new();
-        let (_, reply) = server.turn(&prepared_a.thread_id, Some("high"), "hi", |d| stream.push_str(d))?;
-        assert_eq!(stream, "hel");
+        let (tx, rx) = std::sync::mpsc::channel();
+        server.events = Events::new("fixture".into(), move |v| {
+            if v["kind"] == "text.delta" {
+                tx.send(v["data"]["text"].clone()).unwrap()
+            }
+        });
+        let (_, reply) = server.submit(
+            &prepared_a.thread_id,
+            "a",
+            Some("high"),
+            "fixture",
+            "hi",
+            |_| Ok(()),
+        )?;
+        assert_eq!(rx.try_recv()?, "hel");
         assert_eq!(reply, "hello");
 
         let prepared_b = server.prepare(Some(&prepared_a.thread_id), "b", Some("xhigh"))?;
@@ -1049,7 +1367,9 @@ mod tests {
         assert_eq!(prepared_legacy.requested_effort, None);
         assert_eq!(prepared_legacy.effective_effort, None);
 
-        assert!(server.prepare(Some("different"), "b", Some("medium")).is_err());
+        assert!(server
+            .prepare(Some("different"), "b", Some("medium"))
+            .is_err());
         Ok(())
     }
 
@@ -1092,13 +1412,13 @@ mod tests {
             connection: Some(server),
             catalog_epoch: 2,
         };
-        let err = match reg.take_connection(1) {
+        let err = match reg.connection(1) {
             Ok(_) => panic!("stale epoch must be rejected"),
             Err(e) => e,
         };
         assert!(err.to_string().contains("模型目录已更新"));
         assert!(reg.connection.is_some());
-        assert!(reg.take_connection(2).is_ok());
+        assert!(reg.connection(2).is_ok());
         Ok(())
     }
 
@@ -1110,3 +1430,7 @@ mod tests {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "runtime_tests.rs"]
+mod runtime_tests;
