@@ -1,5 +1,12 @@
 # 当前交接
 
+## [#16](https://github.com/waynewayne893/Libravion/issues/16) · M4 Persistent Goal · implementation / 1
+
+- [√] Codex 在独立分支 codex/m4-persistent-goal 实施，输入 agy/harness-ui-15 的 b3240dbe42986ab341cee78506d322c31affdc2d。见 [Neon 接口及恢复说明](apps/desktop/src-tauri/CONTINUITY.md)。参考 Blueprint 79a095aa、WF5 FIX05 57e070ca 的身份与排他约束，未继承 Mock 的生产能力假设。
+- [√] 单库离线 Core、v4 原子迁移、版本契约、检查点、占用与对账、完成判定及资源接口。锁定离线 Rust 52/52（含原 M3 33 项和崩溃子进程入口）、Node 26/26、TypeScript/Vite、Windows Release 通过。M3 空工作区副本 v3 → v4 两次启动退出正常，旧表摘要不变。非空旧会话、消息和运行标识保留另用合成副本测试。原 M3 EXE 和库未升级。
+- [√] 本地 Release SHA-256 为 fd49399d969719dc0e0e87f8cdb1aabba618b5f8d560d66bcbe3ef5f9eb320ed。交接目录为本任务工作树 reports/m4，含固定提交记录、补丁、验证日志及清单。本地 execution=succeeded 仅限上述范围。
+- [ ] review=pending，acceptance=pending。集成复核重点为并发认领、回执丢失、六项停止证据、检查点来源、撤销及重启。测试宿主 High IL。严格 Medium IL、真实授权与跨节点接管未验证，M3 真实工程准入保持关闭。未推送或发布。
+
 ## [#15](https://github.com/waynewayne893/Libravion/issues/15) · harness-ui / 1（本地离线 Harness UI 接入）
 
 - [√] **固定输入与独立工作树**：输入为 Astra `codex/m3-harness-15` 固定提交 `58a1eecdccda4e8ce7a75f1ea94cd03a3bbf225b`，在干净 Medium-IL 独立工作树 `D:\Libravion\worktrees\harness-ui-15\Libravion`（分支 `agy/harness-ui-15`）完成前端 Harness 接入；**零修改 Rust 后端、Policy Guard、Process Host 与 SQLite schema**。

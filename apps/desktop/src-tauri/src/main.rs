@@ -2,6 +2,7 @@
 
 use tauri::{webview::NewWindowResponse, Url, WebviewUrl, WebviewWindowBuilder};
 
+pub mod continuity;
 mod events;
 mod harness;
 mod native;
@@ -38,6 +39,21 @@ fn workspace(core: State<'_, Core>, edit: Option<Edit>) -> Ipc<Value> {
         None => db.snapshot(),
     }
     .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn continuity(
+    core: State<'_, Core>,
+    request: continuity::Request,
+    events: Channel<Value>,
+) -> Ipc<Value> {
+    use continuity::Request::{Inspect, List, Lookup};
+    let write = !matches!(request, List { .. } | Inspect { .. } | Lookup { .. });
+    let result = continuity::request(&mut core.db()?.0, request).map_err(|e| e.to_string())?;
+    if write {
+        let _ = events.send(json!({"schema":1,"kind":"continuity.changed","id":result["id"]}));
+    }
+    Ok(result)
 }
 
 #[tauri::command]
@@ -170,6 +186,7 @@ fn main() {
             send_text,
             disconnect,
             reconcile,
+            continuity,
             harness_capabilities,
             cancel_turn
         ])

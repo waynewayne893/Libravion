@@ -4,7 +4,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use std::path::Path;
 
-pub struct Store(Connection);
+pub struct Store(pub(crate) Connection);
 
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
@@ -88,7 +88,7 @@ impl Store {
                  ALTER TABLE turns ADD COLUMN effective_effort TEXT;
                  PRAGMA user_version=2;",
             )?,
-            2 | 3 => (),
+            2..=4 => (),
             _ => return Err("不支持的数据库版本".into()),
         }
         if version < 3 {
@@ -99,6 +99,10 @@ impl Store {
                               PRAGMA user_version=3;",
             )?;
         }
+        if version < 4 {
+            db.execute_batch(include_str!("continuity/schema.sql"))?;
+        }
+        crate::continuity::startup(&db)?;
         db.execute_batch("UPDATE turns SET state='unknown' WHERE state='pending'; COMMIT;")?;
         Ok(Self(db))
     }
