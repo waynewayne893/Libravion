@@ -88,7 +88,7 @@ impl Store {
                  ALTER TABLE turns ADD COLUMN effective_effort TEXT;
                  PRAGMA user_version=2;",
             )?,
-            2..=4 => (),
+            2..=5 => (),
             _ => return Err("不支持的数据库版本".into()),
         }
         if version < 3 {
@@ -101,6 +101,9 @@ impl Store {
         }
         if version < 4 {
             db.execute_batch(include_str!("continuity/schema.sql"))?;
+        }
+        if version < 5 {
+            db.execute_batch(include_str!("agent_adapter/governance.sql"))?;
         }
         crate::continuity::startup(&db)?;
         db.execute_batch("UPDATE turns SET state='unknown' WHERE state='pending'; COMMIT;")?;

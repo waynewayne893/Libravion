@@ -1,5 +1,12 @@
 # 当前交接
 
+## [#18](https://github.com/waynewayne893/Libravion/issues/18) · M5 Resource Scheduler · implementation / 1
+
+- [√] Codex 在独立本地分支 `codex/m5-resource-scheduler` 实施。输入 `codex/m5-a-targeted-fix` @ `0353b28ee224fcd6d7988d09fe8c381379f42d2f`，已核对本地 origin 追踪引用。授权限本次 R2 离线候选与该 Issue 登记、更新。
+- [√] [调度接口、复现与回退](apps/desktop/src-tauri/SCHEDULER.md)。沿用 F01–03、M4 唯一所有权和 DB-02 三轴。v5 增加容量、窗口、策略、预占、用量记录。配置首个池后，该库新认领须经预占。重启和 UNKNOWN 不释放占用。宿主默认不加载真实节点或许可，IPC 只读。未改 AGY 前端。
+- [√] 合成及离线验证通过。Rust 87/87（含新增 14 项），Node 26/26，TypeScript/Vite 与 Windows Release 构建通过。复用同锁文件本机依赖副本，核对 23 项。候选未启动。补丁、EXE、示例、DB-02 证据和清单在原工作区 `reports/m5-scheduler-18/`，固定候选 SHA 见 Issue 与 evidence.json。
+- [ ] `execution=succeeded` 限本机离线范围，`review=pending`、`acceptance=pending`。复核重点为宿主登记、许可范围、并发及恢复释放。未验证真实额度、真实授权、跨设备互斥和 UI 集成。无派工、推送、PR、合并或发布。
+
 ## [#17](https://github.com/waynewayne893/Libravion/issues/17) · M5-A Targeted Fix · targeted-fix / 1
 
 - [√] Codex 接续 DSH 交付的 `codex/m5-agent-adapter-core` @ `47517a287c3e387b67dd1b3e41982bfa6888220c`。已核验远端 SHA、前一工作树干净、构建与测试结束，未见同任务继续执行。独立本地分支 `codex/m5-a-targeted-fix`，以本地补丁交付。

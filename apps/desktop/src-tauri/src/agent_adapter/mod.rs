@@ -4,17 +4,16 @@
 //! runtime and M4 Persistent Goal Core. It contains identities, a validated
 //! agent registry, capability/availability/admission gates, a small unified
 //! contract, Codex compatibility projection, an honest DSH extension point,
-//! a one-way verified Core observation bridge, and a non-dispatching scheduler
-//! input contract.
-//!
-//! It does not open a new live model call path, read credentials, grant or
-//! release M4 ownership, mint Attempts, or change M3 engineering gates.
+//! a verified Core observation bridge and offline scheduling. Only the
+//! explicit native claim_reserved operation requests an M4 claim. The Core
+//! remains the sole ownership authority. No outbound dispatch or new live calls.
 
 pub mod codex;
 pub mod contract;
 pub mod core_link;
 pub mod dsh;
 pub mod hub;
+pub mod governance;
 pub mod model;
 pub mod registry;
 pub mod scheduler;

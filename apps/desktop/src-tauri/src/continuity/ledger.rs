@@ -26,15 +26,47 @@ pub(super) fn authorized(db: &Connection, i: &Intent) -> Result<()> {
         AND issued<=unixepoch() AND expires>unixepoch()", params![i.permit, encode(i)?])? == 1, "authorization missing, mismatched or expired")
 }
 
-pub fn claim(db: &mut Connection, i: &Intent, resource: &Resource, observed: &Baseline) -> Result<Binding> {
-    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    let t = spec(&tx, i.task)?;
+fn check_binding(tx: &Connection, i: &Intent, observed: &Baseline) -> Result<Task> {
+    let t = spec(tx, i.task)?;
     require(key(&i.stage) && valid(&i.agent) && valid(&i.runtime) && valid(&i.dispatch) && valid(&i.instance)
          && hex(&i.params_digest, 64) && i.candidate.as_ref().is_none_or(|s|hex(s, 40))
-         && encode(&i.baseline)? == encode(&t.baseline)? && encode(observed)? == encode(&t.baseline)? && contract_digest(&tx, i.task)? == i.contract_digest, "binding mismatch")?;
+         && encode(&i.baseline)? == encode(&t.baseline)? && encode(observed)? == encode(&t.baseline)? && contract_digest(tx, i.task)? == i.contract_digest, "binding mismatch")?;
+    Ok(t)
+}
+
+/// Side-effect free. Preview and actual claim share the same Core gates.
+pub(crate) fn preflight(tx: &Connection, i: &Intent, resource: &Resource, observed: &Baseline) -> Result<()> {
+    let t = check_binding(tx, i, observed)?;
+    require(scalar(tx, "SELECT count(*) FROM attempts WHERE dispatch=? OR instance=? OR permit=?",
+        params![i.dispatch,i.instance,i.permit])? == 0, "execution already recorded")?;
+    authorized(tx, i)?;
+    require(resource.agent == i.agent && resource.evaluate(&t).eligibility == Availability::Available, "ineligible")?;
+    require(scalar(tx, "SELECT count(*) FROM tasks t JOIN goals g ON t.goal=g.id
+        WHERE t.id=? AND t.epoch=? AND g.state='active' AND t.rev=g.rev", params![i.task, i.expected_epoch])? == 1, "stale ownership or goal")?;
+    require(scalar(tx, "SELECT coalesce(max(attempt),0)+1 FROM attempts WHERE task=? AND stage=?", params![i.task, i.stage])? == i.attempt, "attempt sequence")?;
+    checkpoint::dependencies(tx, i.task).map_err(|e|format!("dependencies: {e}"))?;
+    if i.expected_epoch>0 {
+        let old = latest(tx, i.task)?;
+        require(old["ownership"] == "RELEASED" && old["conflict"] == 0 && old["stop"] == "STOP_CONFIRMED" && old["decision"].is_string(), "old ownership unresolved")?;
+        let (cp, digest) = checkpoint::read(tx, old["dispatch"].as_str().ok_or("dispatch")?)?;
+        require(cp.work.recipient == i.agent && i.resume_digest.as_ref() == Some(&digest) && cp.proof.is_some()
+             && old["proof"] == json!(cp.proof) && old["execution"] == cp.execution, "handoff mismatch")?;
+    }else {require(i.resume_digest.is_none(), "unexpected resume")?;}
+    authorized(tx, i)?;
+    Ok(())
+}
+
+pub fn claim(db: &mut Connection, i: &Intent, resource: &Resource, observed: &Baseline) -> Result<Binding> {
+    claim_inner(db, i, resource, observed, None)
+}
+
+pub(crate) fn claim_inner(db: &mut Connection, i: &Intent, resource: &Resource, observed: &Baseline,
+    planner: Option<&crate::agent_adapter::governance::Planner>) -> Result<Binding> {
+    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let intent = encode(i)?;
     let fp = hash(intent.as_bytes());
     if let Some(existing) = tx.query_row("SELECT fingerprint FROM attempts WHERE dispatch=?", [&i.dispatch], |r|r.get::<_, String>(0)).optional()?{
+        check_binding(&tx, i, observed)?;
         if existing != fp {
             tx.execute("INSERT INTO journal(dispatch,kind,detail) VALUES(?,'binding_conflict',?)", params![i.dispatch, fp])?;
             tx.execute("UPDATE attempts SET conflict=1,progress='blocked',seq=seq+1 WHERE dispatch=? AND ownership!='RELEASED'", [&i.dispatch])?;
@@ -42,19 +74,8 @@ pub fn claim(db: &mut Connection, i: &Intent, resource: &Resource, observed: &Ba
         }
         return Err("dispatch already recorded, reconcile only".into())
     }
-    authorized(&tx, i)?;
-    require(resource.agent == i.agent && resource.evaluate(&t).eligibility == Availability::Available, "ineligible")?;
-    require(scalar(&tx, "SELECT count(*) FROM tasks t JOIN goals g ON t.goal=g.id
-        WHERE t.id=? AND t.epoch=? AND g.state='active' AND t.rev=g.rev", params![i.task, i.expected_epoch])? == 1, "stale ownership or goal")?;
-    require(scalar(&tx, "SELECT coalesce(max(attempt),0)+1 FROM attempts WHERE task=? AND stage=?", params![i.task, i.stage])? == i.attempt, "attempt sequence")?;
-    checkpoint::dependencies(&tx, i.task)?;
-    if i.expected_epoch>0 {
-        let old = latest(&tx, i.task)?;
-        require(old["ownership"] == "RELEASED" && old["conflict"] == 0 && old["stop"] == "STOP_CONFIRMED" && old["decision"].is_string(), "old ownership unresolved")?;
-        let (cp, digest) = checkpoint::read(&tx, old["dispatch"].as_str().ok_or("dispatch")?)?;
-        require(cp.work.recipient == i.agent && i.resume_digest.as_ref() == Some(&digest) && cp.proof.is_some()
-             && old["proof"] == json!(cp.proof) && old["execution"] == cp.execution, "handoff mismatch")?;
-    }else {require(i.resume_digest.is_none(), "unexpected resume")?;}
+    preflight(&tx, i, resource, observed)?;
+    crate::agent_adapter::governance::bind(&tx, i, &fp, planner)?;
     authorized(&tx, i)?;
     require(tx.execute("UPDATE tasks SET epoch=epoch+1 WHERE id=? AND epoch=?", params![i.task, i.expected_epoch])? == 1, "lost CAS")?;
     let epoch = i.expected_epoch+1;
@@ -202,6 +223,7 @@ pub fn release(db: &mut Connection, b: &Binding, decision: &str) -> Result<()> {
         params![b.dispatch, cp.proof, b.instance, b.epoch, cp.execution])? == 1, "reconciliation receipt missing")?;
     require(a["execution"] == cp.execution && a["proof"] == json!(cp.proof), "fresh checkpoint required")?;
     tx.execute("UPDATE attempts SET ownership='RELEASED',decision=?,seq=seq+1 WHERE dispatch=?", params![decision, b.dispatch])?;
+    tx.execute("UPDATE reservations SET state='settled',reason=?,changed=unixepoch() WHERE dispatch=? AND state='bound'", params![decision,b.dispatch])?;
     tx.execute("INSERT INTO journal(dispatch,kind,detail) VALUES(?,'release',?)", params![b.dispatch, encode(&(decision, digest))?])?;
     tx.commit()?;
     Ok(())

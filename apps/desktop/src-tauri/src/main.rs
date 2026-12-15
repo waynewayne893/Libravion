@@ -43,6 +43,16 @@ fn workspace(core: State<'_, Core>, edit: Option<Edit>) -> Ipc<Value> {
 }
 
 #[tauri::command]
+fn scheduler(
+    core: State<'_, Core>,
+    planner: State<'_, Mutex<agent_adapter::governance::Planner>>,
+    request: agent_adapter::governance::Query,
+) -> Ipc<Value> {
+    let host = planner.lock().map_err(|_| "调度器已锁定".to_owned())?;
+    host.query(&mut core.db()?.0, request).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 fn continuity(
     core: State<'_, Core>,
     request: continuity::Request,
@@ -188,6 +198,7 @@ fn main() {
             disconnect,
             reconcile,
             continuity,
+            scheduler,
             harness_capabilities,
             cancel_turn
         ])
@@ -208,6 +219,7 @@ fn main() {
                     let _ = r.maintain(std::time::Instant::now());
                 };
             });
+            app.manage(Mutex::new(agent_adapter::governance::Planner::default()));
             app.manage(Core {
                 control: Default::default(),
                 db: Mutex::new(

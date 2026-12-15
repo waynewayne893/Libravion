@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 /// Set by the host at registration, never parsed from a descriptor or request.
 enum HostPolicy {
     DescriptorOnly,
+    OfflineProjection,
     CodexSnapshot,
     #[cfg(test)]
     FixtureEvents,
@@ -26,6 +27,16 @@ impl HostPolicy {
             (Self::FixtureEvents, Events) => Ok(()),
             _ => Err(AdapterError::AuthorizationDenied),
         }
+    }
+}
+
+struct Projection(CapabilityDescriptor);
+
+impl UnifiedAdapter for Projection {
+    fn identity(&self) -> &AdapterIdentity { &self.0.identity }
+    fn capabilities(&self) -> CapabilityDescriptor { self.0.clone() }
+    fn call(&mut self, _: AdapterRequest) -> AdapterResult<AdapterResponse> {
+        Err(AdapterError::AuthorizationDenied)
     }
 }
 
@@ -53,6 +64,15 @@ impl AdapterHub {
 
     pub fn register_adapter(&mut self, adapter: Box<dyn UnifiedAdapter>) -> AdapterResult<()> {
         self.register(adapter, HostPolicy::DescriptorOnly)
+    }
+
+    // Native planning snapshots never enter the invocation path for Start.
+    pub fn register_projection(&mut self, descriptor: CapabilityDescriptor) -> AdapterResult<()> {
+        self.register(Box::new(Projection(descriptor)), HostPolicy::OfflineProjection)
+    }
+
+    pub(super) fn admits_projection(&self, id: &AdapterIdentity) -> bool {
+        self.adapters.get(id).is_some_and(|r| matches!(r.policy, HostPolicy::OfflineProjection))
     }
 
     /// Only the concrete, offline M3 projection can receive this policy.

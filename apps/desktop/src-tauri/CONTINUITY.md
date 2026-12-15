@@ -1,5 +1,7 @@
 # M4 · Persistent Goal Core
 
+　　本文描述 v4 基线。当前 Store 顺序升级到 [v5](SCHEDULER.md)，首个资源池配置后，新认领统一经 claim_reserved 调回本账本，受控释放同时结算占用。未配置池时保留原 claim 入口。
+
 　　[#16](https://github.com/waynewayne893/Libravion/issues/16) 对应本机单库、离线实施。入口见 [Rust 类型](src/continuity/model.rs)、[SQLite v4](src/continuity/schema.sql)、[Neon 封装](../src/continuity.ts) 和[行为测试](src/continuity/tests.rs)。不连接 Provider，不改变 [Harness](HARNESS.md) 的准入。
 
 ## Neon

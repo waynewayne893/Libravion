@@ -9,6 +9,9 @@ use std::sync::Arc;
 
 use crate::Result;
 
+#[path = "governance_tests.rs"]
+mod governance_tests;
+
 const MODEL: &str = "gpt-6.3-astra";
 const REQUEST_ID: &str = "00000000-0000-0000-0000-000000000001";
 

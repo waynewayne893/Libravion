@@ -1,5 +1,7 @@
 # M5-A · Unified Agent Adapter Core
 
+　　后续 M5 调度、资源预占和只读 IPC 见 [SCHEDULER.md](SCHEDULER.md)。下文保留 M5-A 基线范围。
+
 　　[#17 定向修正](https://github.com/waynewayne893/Libravion/issues/17) 的固定输入为 `codex/m5-agent-adapter-core` @ `47517a287c3e387b67dd1b3e41982bfa6888220c`。下文描述修正后的进程内接口。
 
 　　原 M5-A 固定输入：`codex/m4-persistent-goal` @ `2c5e265e21076ad02d646289e4f7a61715fc081e`。参考 Master Blueprint `79a095aa09ad148519923110eef1884136a94011` 的 BP-004、WF5-Core FIX05 `57e070cac766a24ba446337b7a143b416c5493cf`、WF5-Bridge Integration FIX02 `b8dbdf258557c71550dcb134600471b98c91dd7a`。

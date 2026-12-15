@@ -37,7 +37,7 @@ fn goal_data(g: Goal) -> Result<String> {
     require(valid(&g.objective) && valid(&g.scope) && valid(&g.constraints) && !g.criteria.is_empty() && fields(&g.criteria), "invalid goal")?;
     encode(&g)
 }
-fn spec(db: &Connection, id: i64) -> Result<Task> {
+pub(crate) fn spec(db: &Connection, id: i64) -> Result<Task> {
     Ok(serde_json::from_str(&db.query_row("SELECT spec FROM tasks WHERE id=?", [id], |r|r.get::<_, String>(0))?)?)
 }
 fn depend(db: &Connection, id: i64, other: i64) -> Result<()> {
