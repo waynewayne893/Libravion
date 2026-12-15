@@ -10,7 +10,7 @@
 .library .between { margin:20px 0 6px; border-top:1px solid var(--border); padding-top:14px }
 .library .between h3 { margin:0 8px }
 .native-bar { display:flex; align-items:center; gap:10px; padding:10px 20px; border-bottom:1px solid var(--line) }
-.native-bar .outline { margin-left:auto }
+.native-bar-actions { display:flex; align-items:center; gap:8px; margin-left:auto }
 .native [role=alert] { padding:12px; background:var(--amber-bg); color:var(--amber); overflow-wrap:anywhere }
 .columns { display:flex; min-height:0; flex:1 }
 .resources { flex:0 0 clamp(170px,20vw,320px); padding:18px; border-left:1px solid var(--line); overflow:auto }
@@ -21,23 +21,50 @@
 .chat { display:flex; flex-direction:column; min-width:0; flex:1 }
 .chat main { padding:26px max(20px,calc((100% - 780px)/2)) }
 .chat .tags { margin-bottom:20px }
+.continuity-badge { font-weight:500 }
 .welcome,.loading { display:grid; justify-items:center; text-align:center; gap:15px; padding:10vh 12px }
 .welcome svg.lucide-message-square { width:44px; height:44px; color:var(--focus) }
 .welcome .primary { padding:9px 20px }
 .chat article { padding-bottom:18px; border-top:1px solid var(--line); overflow-wrap:anywhere }
 .chat article small { display:block; margin:18px 0 6px; color:var(--focus) }
 .chat article div,.preview { font-size:15px; line-height:1.75; white-space:pre-wrap }
+.reconcile-box { display:grid; gap:8px; margin-top:12px; border:1px solid var(--amber-edge); border-radius:6px }
+.reconcile-meta { margin:0 !important; color:var(--amber) !important }
+.reconcile-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px }
 .native .compose { padding:14px; margin:12px auto 24px; width:min(780px,100% - 36px); background:var(--panel); border:1px solid var(--border); border-radius:12px }
 .compose textarea { display:block; width:100%; height:72px; resize:vertical; margin-bottom:8px }
+.compose-hint { display:block; margin-bottom:8px; color:var(--amber) }
 .compose .actions { flex-wrap:wrap }
 .compose select { background:var(--panel); color:var(--sub); max-width:100%; height:30px }
 .edit { display:grid; grid-template-columns:minmax(0,1fr); overflow-wrap:anywhere; gap:16px }
 .edit .preview { max-height:36vh; overflow:auto }
 .native footer { gap:10px }
 .native footer span:last-child { margin-left:auto }
+
+.activity-panel { flex:0 0 clamp(270px,26vw,380px); display:flex; flex-direction:column; gap:12px; padding:16px; border-left:1px solid var(--line); background:var(--side); overflow:auto; min-height:0 }
+.activity-header { padding-bottom:10px; border-bottom:1px solid var(--line) }
+.activity-header .tags { margin:0; gap:6px; flex-wrap:wrap }
+.activity-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; padding:10px; border:1px solid var(--line); border-radius:8px; background:var(--panel) }
+.activity-grid > div { display:grid; gap:2px; min-width:0 }
+.activity-grid small { font-size:11px; color:var(--muted) }
+.activity-grid span,.activity-grid code { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.activity-controls { display:flex; gap:8px }
+.activity-controls button { width:100%; justify-content:center }
+.activity-alert { border-radius:6px; font-size:12px; border:1px solid var(--amber-edge) }
+.activity-toolbar { padding-top:4px }
+.activity-toolbar .switch button { font-size:12px; padding:2px 8px }
+.activity-events { flex:1; min-height:120px; overflow:auto; display:flex; flex-direction:column; gap:8px }
+.activity-empty { padding:12px; border:1px dashed var(--border); border-radius:6px }
+.activity-event { padding:9px 10px; border:1px solid var(--line); border-radius:6px; background:var(--panel); display:grid; gap:6px }
+.activity-event code { color:var(--muted) }
+.activity-event-meta { display:flex; flex-wrap:wrap; align-items:center; gap:6px }
+.activity-footnote { font-size:11px; color:var(--muted); border-top:1px solid var(--line); padding-top:8px }
+
 @media(max-width:900px) {
   .native .brand { width:var(--rail) }
   .resources { padding:12px }
   .chat main { padding:18px }
   .compose .actions { font-size:12px }
+  .columns { flex-direction:column }
+  .activity-panel { flex:0 0 auto; max-height:48dvh; border-left:none; border-top:1px solid var(--line) }
 }

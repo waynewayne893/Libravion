@@ -1,5 +1,24 @@
 # 当前交接
 
+## [#15](https://github.com/waynewayne893/Libravion/issues/15) · runtime-ui / 1（离线 UI 接入与 Activity Panel）
+
+- [√] 固定输入：分支 `codex/persistent-runtime-15`（`8e22d88ff87472d5a3fe7a81c1eb7d9cec4627e5`），严格遵循 [Native Runtime v1 接口契约](apps/desktop/src-tauri/RUNTIME.md)，在独立工作树分支 `agy/runtime-ui-15` 完成前端产品接入，**未修改核心 Rust Runtime 状态机**。
+- [√] 接入交付内容（[runtime.ts](apps/desktop/src/runtime.ts)、[ActivityPanel.tsx](apps/desktop/src/ActivityPanel.tsx)、[Desktop.tsx](apps/desktop/src/Desktop.tsx)、[desktop.css](apps/desktop/src/desktop.css)）：
+  - **修复连接初始化事件丢失**：在 `connect({ events })` 按尝试批次立即从首个通过校验的事件绑定 `runtimeId`，完整保留 `runtime.connecting`、`process.started { pid }`、`connection.initialized`、`runtime.ready` 及失败事件，不再因等待 `connect` 返回而丢弃。
+  - **可展开 Agent Activity Panel**：展示持续连接阶段、Runtime ID、子进程 PID/退出码/强制标志/关闭原因、运行时长、当前模型与思考强度、当前会话、Turn 状态与流式计数，以及按 `(runtimeId, seq)` 排序去重、默认会话隔离（支持切换全部）的结构化事件时间线。
+  - **区分本地历史恢复与真实 `thread.resumed`**：持久连接断开或未核验前，SQLite 既有 `thread` 仅标为「本地历史恢复（尚未 thread.resumed）」；仅在当前连接收到真实 `thread.resumed` 后升级为已验证原生接续。
+  - **Unknown State 对账与异常退出展示**：展示 `unknown` 记录的 `runtimeId` / `requestId` / `turnId` 索引与防重发提示，按是否存在 `requestId` 与连接状态提供只读「核对原生记录」或「连接 Codex 以核对」入口；明确区分主动断开（`user`/`window`）、空闲 15 分钟自动回收（`idle`）、异常退出及 `process.unknown`（禁连与复核出口）。
+- [√] **登记后端契约观察（未改动 Rust 核心）**：
+  - `disconnect` 在后台已异步释放连接时直接返回 `Ok(())` 而不补发新事件；前端已通过 `markManualDisconnect` 保护已有 `exited_idle` / `exited_abnormal` / `process_unknown` 状态不被覆盖。
+  - 后台 `maintain()`（2 秒周期 `try_lock`）与失败路径的 `registry.close(...)` 均依赖初始 `connect` 的 `events` 通道持续存活；前端在 `runtime.disconnected` 后保留退出的原因与事件时间线。
+- [√] **离线验证与候选产物**：
+  - `npm.cmd run build`（`tsc --noEmit && vite build`）：通过。
+  - `node --test test/mock.test.mjs test/reasoning.test.mjs test/runtime.test.mjs src-tauri/tests/desktop.test.mjs`：**18/18 通过**。
+  - `cargo test --release --locked --offline -j 4`（按源文件字节一致性校验后的离线隔离构建树）：**24/24 通过**；`cargo build --release --locked --offline -j 4` 通过。
+  - 干净 Medium-IL 候选 EXE（`LABEL_SDDL=''`）：`D:\Libravion\ops\M2-M3\verify6-runtime-ui-candidate\Libravion.exe`（`10,936,832` 字节，SHA-256 `ef65f09a8780170f4b90d827f26d1a532a3c13a35fded27c899b766397c76d05`）。
+  - 隔离备份副本 SQLite `v2 -> v3` 迁移实测（禁用原生路径 `C:\nonexistent-codex.exe`）：窗口正常启动并退出码 `0`，副本库升至 `user_version=3`、`integrity_check=ok`、`foreign_key_check=[]`、新增 `runtime_id` / `request_id` 与唯一索引 `turn_request` 并完整保留既有会话与轮次。原工作区库（`bb0b3177...`、`c10e55cd...`）及回退 EXE（`bbc31a04...`、`b0e96cc6...`）哈希未变。
+- [ ] 本轮不触发真实 Codex 模型调用、不重复 `verify / 6`、不推送远端、不合并 `main`；`execution=succeeded`（仅限离线构建/单测/隔离备份迁移），`review=pending`，`acceptance=pending`。
+
 ## [#15](https://github.com/waynewayne893/Libravion/issues/15) · persistent-runtime / 1
 
 - [√] Human 确认 Neon 无冲突，仅授权本地登记实施。Codex 本地分支 codex/persistent-runtime-15，输入 `61ad71507e6fd1cac1b5b0e1d82ba2b9973a5745`。单进程串行多轮、手动断开、空闲回收、SQLite v3 请求关联、受限对账与 [Neon 事件接口](apps/desktop/src-tauri/RUNTIME.md) 已实现。

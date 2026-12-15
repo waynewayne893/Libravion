@@ -1,10 +1,28 @@
 import { Channel, invoke } from '@tauri-apps/api/core'
 import { useEffect, useRef, useState } from 'react'
-import { ArrowUp, Cable, Check, Database, FileText, Folder, FolderPlus, MessageSquare, Moon, Pencil, Plus, Sun, Trash2 } from 'lucide-react'
+import { Activity, ArrowUp, Cable, Check, Database, FileText, Folder, FolderPlus, MessageSquare, Moon, Pencil, Plus, Sun, Trash2 } from 'lucide-react'
 import darkMark from '../../../docs/assets/brand/libravion-mark-dark.svg'
 import lightMark from '../../../docs/assets/brand/libravion-mark-light.svg'
+import { ActivityPanel } from './ActivityPanel'
 import { type Catalog, effortPlaceholder, type ModelSpec, selectEffortOnModelChange, validateSelection } from './models'
-import { eventCursor, sessionChoice, type RuntimeEvent } from './runtime'
+import {
+  beginConnectAttempt,
+  completeConnectAttempt,
+  connectionPhaseLabel,
+  connectionPhaseTone,
+  createActivityState,
+  eventCursor,
+  failConnectAttempt,
+  formatElapsed,
+  isConnectedPhase,
+  markManualDisconnect,
+  reduceRuntimeEvent,
+  resolveThreadContinuity,
+  sessionChoice,
+  shortId,
+  type RuntimeActivityState,
+  type RuntimeEvent,
+} from './runtime'
 import { Dialog } from './parts'
 import './desktop.css'
 
@@ -15,6 +33,7 @@ type Snapshot = {
   project: number | null, session: number | null
   turns: { id: number, prompt: string, reply: string | null, model: string | null,
     requestedEffort: string | null, effectiveEffort: string | null,
+    runtimeId: string | null, requestId: string | null, threadId: string | null, turnId: string | null,
     state: 'completed' | 'unknown' | 'pending' | 'note' }[]
 }
 type Adapter = { executable: string | null, warning: string | null, blocked: boolean }
@@ -39,8 +58,13 @@ export function Desktop() {
   const [models, setModels] = useState<ModelSpec[]>([])
   const [choices, setChoices] = useState<Record<number,{model:string,effort:string}>>({})
   const runtime = useRef('')
+  const connectAttempt = useRef(0)
   const active = useRef('')
+  const activeSession = useRef<number | null>(null)
   const [activity, setActivity] = useState('')
+  const [activityState, setActivityState] = useState<RuntimeActivityState>(() => createActivityState())
+  const [activityOpen, setActivityOpen] = useState(false)
+  const [nowMs, setNowMs] = useState(() => Date.now())
   const [drafts, setDrafts] = useState<Record<number,string>>({})
   const [delta, setDelta] = useState('')
   const [light, setLight] = useState(() => localStorage.getItem('libravion.theme') === 'light')
@@ -58,6 +82,7 @@ export function Desktop() {
   const selection = validateSelection(models, model, effort || null)
   const draft = session ? drafts[session.id] ?? '' : ''
   const unresolved = data?.turns.some(t => ['pending','unknown'].includes(t.state))
+  const continuity = resolveThreadContinuity(session?.id, data?.turns ?? [], activityState)
   useEffect(() => {
     let current = true
     read().then(db => {
@@ -69,6 +94,12 @@ export function Desktop() {
     document.documentElement.dataset.theme = light ? 'light' : 'dark'
     localStorage.setItem('libravion.theme', light ? 'light' : 'dark')
   }, [light])
+  useEffect(() => {
+    if (!isConnectedPhase(activityState.phase) && !busy) return
+    setNowMs(Date.now())
+    const timer = window.setInterval(() => setNowMs(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [activityState.phase, busy])
   useEffect(() => { end.current?.scrollIntoView() }, [data, delta])
 
   function open(kind: Modal, initial = '') {
@@ -94,37 +125,67 @@ export function Desktop() {
   function selectModel(nextModel: string, nextEffort = selectEffortOnModelChange(models, nextModel)) {
     if (session) setChoices(prev => ({...prev,[session.id]:{model:nextModel,effort:nextEffort}}))
   }
-  function clearConnection() {
-    runtime.current = ''
+  function clearConnection(keepRuntimeForRetry = false) {
+    if (!keepRuntimeForRetry) runtime.current = ''
     setModels([])
     setCatalogEpoch(null)
     setActivity('')
   }
   function disconnect() {
-    return run('正在断开',async () => {
-      await invoke('disconnect',{runtimeId:runtime.current})
+    return run('正在断开', async () => {
+      await invoke('disconnect', { runtimeId: runtime.current })
       clearConnection()
+      setActivityState(prev => markManualDisconnect(prev))
     })
   }
   function confirm(kind: Modal) {
     if (kind === 'connect') return run('正在发现模型', async () => {
+      const attempt = ++connectAttempt.current
+      let boundRuntime = ''
+      let sawProcessUnknown = false
+      setActivityState(prev => beginConnectAttempt(prev))
       const events = new Channel<RuntimeEvent>()
       const accept = eventCursor()
       events.onmessage = event => {
+        if (attempt !== connectAttempt.current) return
         const result = accept(event)
-        if (result === 'ignored' || event.runtimeId !== runtime.current) return
-        if (result === 'gap') setError('事件有缺口，请核对本地记录。')
+        if (result === 'ignored') return
+        if (!boundRuntime) {
+          boundRuntime = event.runtimeId
+          runtime.current = event.runtimeId
+        } else if (event.runtimeId !== boundRuntime) {
+          return
+        }
+        setActivityState(prev => reduceRuntimeEvent(prev, event, result))
+        if (result === 'gap') {
+          setError('事件有缺口，请核对本地记录。')
+          if (!working.current) read().then(setData).catch(() => {})
+        }
         if (event.kind === 'runtime.disconnected') {
           clearConnection()
           return
         }
-        if (event.kind === 'process.unknown') setError('子进程退出待确认')
-        if (!active.current || event.requestId !== active.current) return
+        if (event.kind === 'process.unknown') {
+          sawProcessUnknown = true
+          clearConnection(true)
+          setError('子进程退出待确认，已禁止发起新连接')
+          return
+        }
+        if (
+          !active.current ||
+          event.requestId !== active.current ||
+          (event.sessionId !== null && event.sessionId !== activeSession.current)
+        ) {
+          return
+        }
         const labels: Record<string,string> = {
           'session.checking':'正在检查会话', 'account.checked':'已核验登录',
           'resource.checked':'已核验普通额度', 'models.checked':'已核验模型',
           'thread.resumed':'已接续原生线程', 'thread.started':'已建立原生线程',
-          'turn.started':'原生轮次已开始', 'provider.activity':'正在接收消息'
+          'turn.started':'原生轮次已开始', 'provider.activity':'正在接收消息',
+          'reconciliation.started':'正在核对原生记录',
+          'reconciliation.completed':'对账完成',
+          'reconciliation.blocked':'对账未通过',
         }
         const label = labels[event.kind]
         if (label) setActivity(label)
@@ -133,16 +194,27 @@ export function Desktop() {
           setDelta(prev => prev + part)
         }
       }
-      const catalog = await invoke<Catalog>('connect',{events})
-      runtime.current = catalog.runtimeId
-      setCatalogEpoch(catalog.epoch)
-      setModels(catalog.models)
+      try {
+        const catalog = await invoke<Catalog>('connect',{events})
+        if (attempt !== connectAttempt.current) return
+        runtime.current = catalog.runtimeId
+        setCatalogEpoch(catalog.epoch)
+        setModels(catalog.models)
+        setActivityState(prev => completeConnectAttempt(prev, catalog.runtimeId))
+      } catch (e) {
+        if (attempt === connectAttempt.current) {
+          setActivityState(prev => failConnectAttempt(prev, String(e)))
+          clearConnection(sawProcessUnknown)
+        }
+        throw e
+      }
     })
     if (kind === 'send' && session) return run('等待 Codex 回复', async () => {
       if (catalogEpoch === null) throw new Error('请先连接 Codex')
       if (!selection.ok) throw new Error(selection.reason)
       setModal(undefined)
       active.current = crypto.randomUUID()
+      activeSession.current = session.id
       try {
         await invoke('send_text', {
           session: session.id, runtimeId:runtime.current, requestId:active.current,
@@ -151,6 +223,7 @@ export function Desktop() {
         update('')
       } finally {
         active.current = ''
+        activeSession.current = null
         setActivity('')
         setData(await read())
       }
@@ -167,8 +240,19 @@ export function Desktop() {
     <header>
       <div className="brand"><img alt="" src={light ? lightMark : darkMark}/>Libravion<code>本地</code></div>
       <strong>Workspace</strong><span className="crumb">{project?.name ?? '独立会话'}</span>
-      <button className="outline" disabled={!!busy} onClick={() => models.length ? disconnect() : open('connect')}>
-        <Cable/>{models.length ? '断开 Codex' : '连接 Codex'}</button>
+      <span
+        className={`badge ${connectionPhaseTone(activityState.phase)}`}
+        title={activityState.runtimeId ?? undefined}
+      >
+        {connectionPhaseLabel(activityState.phase)}
+        {activityState.process.pid && isConnectedPhase(activityState.phase) ? ` · PID ${activityState.process.pid}` : ''}
+      </span>
+      <button
+        className="outline"
+        disabled={!!busy}
+        onClick={() => models.length || activityState.phase === 'process_unknown' ? disconnect() : open('connect')}
+      >
+        <Cable/>{activityState.phase === 'process_unknown' ? '复核进程退出' : models.length ? '断开 Codex' : '连接 Codex'}</button>
       <button className="icon" aria-label="切换主题" onClick={() => setLight(!light)}>{light ? <Moon/> : <Sun/>}</button>
     </header>
     <aside className="library">
@@ -188,7 +272,16 @@ export function Desktop() {
         <strong>{project?.name ?? '独立会话'}</strong>
         {project && <button className="icon" aria-label="重命名项目" disabled={!!busy}
           onClick={() => open('renameProject',project.name)}><Pencil/></button>}
-        <button className="outline" disabled={!!busy} onClick={() => open('session')}><Plus/>新建会话</button>
+        <div className="native-bar-actions">
+          <button
+            className="outline"
+            aria-expanded={activityOpen}
+            onClick={() => setActivityOpen(v => !v)}
+          >
+            <Activity/>Agent 活动{activityState.events.length ? ` (${activityState.events.length})` : ''}
+          </button>
+          <button className="outline" disabled={!!busy} onClick={() => open('session')}><Plus/>新建会话</button>
+        </div>
       </div>
       {error && !modal && <div role="alert">{error}</div>}
       <div className="columns">
@@ -199,8 +292,17 @@ export function Desktop() {
               <p>会话记录保存在此设备。连接 Codex 前，可以先记录本地笔记。</p>
               <button className="primary" disabled={!!busy} onClick={() => open('session')}><Plus/>创建会话</button>
             </div> : <>
-              <div className="tags"><h1>{session.name}</h1><button aria-label="重命名会话" className="icon" disabled={!!busy}
-                onClick={() => open('renameSession',session.name)}><Pencil/></button></div>
+              <div className="tags">
+                <h1>{session.name}</h1>
+                <button aria-label="重命名会话" className="icon" disabled={!!busy}
+                  onClick={() => open('renameSession',session.name)}><Pencil/></button>
+                <span
+                  className={`badge continuity-badge ${continuity.status === 'native-resumed' ? 'teal' : continuity.status === 'native-started' ? 'blue' : 'neutral'}`}
+                  title={continuity.detail}
+                >
+                  {continuity.label}{continuity.threadId ? ` · ${shortId(continuity.threadId)}` : ''}
+                </span>
+              </div>
               {!data.turns.length && <p>尚无消息。笔记和项目资源只保存在本地。</p>}
               {data.turns.map(t => <article key={t.id}>
                 <small>{t.state === 'note' ? '本地笔记' : '你'}</small><div>{t.prompt}</div>
@@ -211,15 +313,59 @@ export function Desktop() {
                   </small>
                   <div>{t.reply}</div>
                 </>}
-                {['unknown','pending'].includes(t.state) && <p role="alert">
-                  {t.requestedEffort ? `请求思考强度：${t.requestedEffort} · ` : ''}发送结果待核对，已暂停本会话的后续发送。
-                  {t.state === 'unknown' && models.length > 0 && <button disabled={!!busy}
-                    onClick={() => run('正在核对',async () => {
-                      await invoke('reconcile',{runtimeId:runtime.current,session:session.id})
-                      if (draft.trim() === t.prompt) update('')
-                      setData(await read())
-                    })}>核对原生记录</button>}
-                </p>}
+                {['unknown','pending'].includes(t.state) && <div role="alert" className="reconcile-box">
+                  <div>
+                    {t.requestedEffort ? `请求思考强度：${t.requestedEffort} · ` : ''}
+                    {t.state === 'pending'
+                      ? '发送进行中状态尚未落定，已暂停本会话的后续发送。'
+                      : '发送结果待核对，已暂停本会话的后续发送（切勿重发）。'}
+                  </div>
+                  {(t.requestId || t.turnId || t.runtimeId) && (
+                    <small className="reconcile-meta">
+                      {t.runtimeId ? `runtime ${shortId(t.runtimeId)} · ` : ''}
+                      {t.requestId ? `request ${shortId(t.requestId)} · ` : ''}
+                      {t.turnId ? `turn ${shortId(t.turnId)}` : ''}
+                    </small>
+                  )}
+                  {t.state === 'unknown' && (
+                    <div className="reconcile-actions">
+                      {!t.requestId ? (
+                        <small>该未知记录缺少请求标识，按安全策略保持锁定，不支持强制解锁。</small>
+                      ) : models.length > 0 ? (
+                        <button
+                          className="outline"
+                          disabled={!!busy}
+                          onClick={() => run('正在核对', async () => {
+                            active.current = t.requestId ?? ''
+                            activeSession.current = session.id
+                            try {
+                              await invoke('reconcile', { runtimeId: runtime.current, session: session.id })
+                              if (draft.trim() === t.prompt) update('')
+                            } finally {
+                              active.current = ''
+                              activeSession.current = null
+                              setActivity('')
+                              setData(await read())
+                            }
+                          })}
+                        >
+                          核对原生记录
+                        </button>
+                      ) : (
+                        <>
+                          <small>连接 Codex 后可只读核对远端原生记录（不会重发消息）。</small>
+                          <button
+                            className="outline"
+                            disabled={!!busy || activityState.phase === 'process_unknown'}
+                            onClick={() => open('connect')}
+                          >
+                            连接 Codex 以核对
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  )}
+                </div>}
               </article>)}
               {busy === '等待 Codex 回复' && <article><small>Codex · {model}{selection.ok && selection.effort ? ` · 请求思考 ${selection.effort}` : ''}</small><div>{delta || activity || busy}</div></article>}
               <div ref={end}/>
@@ -228,6 +374,7 @@ export function Desktop() {
           {session && <section className="compose panel">
             <textarea aria-label="消息" value={draft} placeholder="写下笔记，或发送给 Codex…" disabled={!!busy}
               maxLength={10000} onChange={e => update(e.target.value)}/>
+            {unresolved && <small className="compose-hint">当前会话存在待核对记录，暂不可继续发送，请先完成原生核对。</small>}
             <div className="actions">
               <select aria-label="模型" disabled={!models.length || !!busy} value={model} onChange={e => selectModel(e.target.value)}>
                 {!model && <option value="">{models.length ? '请重新选择模型' : '未连接 Codex'}</option>}
@@ -267,10 +414,32 @@ export function Desktop() {
             <button className="outline" disabled={!!busy} onClick={() => {setResource(r); open('removeResource')}}><Trash2/>移除</button>
           </details>)}
         </section>}
+        {activityOpen && (
+          <ActivityPanel
+            state={activityState}
+            sessionId={session?.id}
+            sessionName={session?.name}
+            turns={data.turns}
+            model={model}
+            currentModel={currentModel}
+            effort={effort}
+            busy={busy}
+            nowMs={nowMs}
+            onDisconnect={() => disconnect()}
+            onClose={() => setActivityOpen(false)}
+          />
+        )}
       </div>
     </div>
-    <footer><Database/>SQLite · 本机<span>{busy || (models.length ? '已发现 ' + models.length + ' 个模型' : '未连接')}</span>
-      <span>{data.turns.length} 条记录</span></footer>
+    <footer>
+      <Database/>SQLite · 本机
+      <span>
+        {busy || (isConnectedPhase(activityState.phase)
+          ? `${connectionPhaseLabel(activityState.phase)} · ${models.length} 个模型 · rt ${shortId(activityState.runtimeId)} · ${formatElapsed(activityState.connectedAt, nowMs)}`
+          : connectionPhaseLabel(activityState.phase))}
+      </span>
+      <span>{data.turns.length} 条记录</span>
+    </footer>
     {modal && <Dialog title={titles[modal]} close={() => {if (!busy) setModal(undefined)}}>
       <form className="edit" onSubmit={e => {e.preventDefault(); confirm(modal)}}>
         {entry && <label>名称<input autoFocus required maxLength={80} value={name} onChange={e => setName(e.target.value)}/></label>}
