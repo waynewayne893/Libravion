@@ -2,14 +2,41 @@
 //! default-deny capability gate before delegating to an adapter implementation
 //! and verifies that the response matches the requested operation domain.
 
+use super::codex::CodexNativeAdapter;
 use super::contract::{AdapterRequest, AdapterResponse, UnifiedAdapter};
 use super::model::*;
 use super::registry::AgentRegistry;
 use std::collections::BTreeMap;
 
+/// Set by the host at registration, never parsed from a descriptor or request.
+enum HostPolicy {
+    DescriptorOnly,
+    CodexSnapshot,
+    #[cfg(test)]
+    FixtureEvents,
+}
+
+impl HostPolicy {
+    fn authorize(&self, operation: AdapterOperation) -> AdapterResult<()> {
+        use AdapterOperation::*;
+        match (self, operation) {
+            (_, Capabilities) => Ok(()),
+            (Self::CodexSnapshot, Health | ModelDiscovery) => Ok(()),
+            #[cfg(test)]
+            (Self::FixtureEvents, Events) => Ok(()),
+            _ => Err(AdapterError::AuthorizationDenied),
+        }
+    }
+}
+
+struct Registration {
+    adapter: Box<dyn UnifiedAdapter>,
+    policy: HostPolicy,
+}
+
 pub struct AdapterHub {
     registry: AgentRegistry,
-    adapters: BTreeMap<AdapterIdentity, Box<dyn UnifiedAdapter>>,
+    adapters: BTreeMap<AdapterIdentity, Registration>,
 }
 
 impl AdapterHub {
@@ -25,6 +52,20 @@ impl AdapterHub {
     }
 
     pub fn register_adapter(&mut self, adapter: Box<dyn UnifiedAdapter>) -> AdapterResult<()> {
+        self.register(adapter, HostPolicy::DescriptorOnly)
+    }
+
+    /// Only the concrete, offline M3 projection can receive this policy.
+    pub fn register_codex_snapshot(&mut self, adapter: CodexNativeAdapter) -> AdapterResult<()> {
+        self.register(Box::new(adapter), HostPolicy::CodexSnapshot)
+    }
+
+    #[cfg(test)]
+    pub(super) fn register_event_fixture(&mut self, adapter: Box<dyn UnifiedAdapter>) -> AdapterResult<()> {
+        self.register(adapter, HostPolicy::FixtureEvents)
+    }
+
+    fn register(&mut self, adapter: Box<dyn UnifiedAdapter>, policy: HostPolicy) -> AdapterResult<()> {
         let identity = adapter.identity().clone();
         self.registry.verify_identity(&identity)?;
         if self.adapters.contains_key(&identity) {
@@ -40,7 +81,7 @@ impl AdapterHub {
             ));
         }
         descriptor.validate()?;
-        self.adapters.insert(identity, adapter);
+        self.adapters.insert(identity, Registration { adapter, policy });
         Ok(())
     }
 
@@ -49,11 +90,11 @@ impl AdapterHub {
     }
 
     pub fn descriptor(&self, identity: &AdapterIdentity) -> AdapterResult<CapabilityDescriptor> {
-        let adapter = self
+        let registration = self
             .adapters
             .get(identity)
             .ok_or_else(|| AdapterError::NotFound("adapter instance".into()))?;
-        let descriptor = adapter.capabilities();
+        let descriptor = registration.adapter.capabilities();
         descriptor.validate()?;
         if descriptor.identity != *identity {
             return Err(AdapterError::IdentityMismatch(
@@ -80,19 +121,15 @@ impl AdapterHub {
         request: AdapterRequest,
     ) -> AdapterResult<AdapterResponse> {
         let operation = request.operation();
-        let adapter = self
-            .adapters
-            .get_mut(identity)
-            .ok_or_else(|| AdapterError::NotFound("adapter instance".into()))?;
-        let descriptor = adapter.capabilities();
-        descriptor.validate()?;
-        if descriptor.identity != *identity {
-            return Err(AdapterError::IdentityMismatch(
-                "capability descriptor identity".into(),
-            ));
-        }
+        let descriptor = self.descriptor(identity)?;
         descriptor.gate(operation)?;
-        let response = adapter.call(request)?;
+        let registration = self.adapters.get_mut(identity)
+            .ok_or_else(|| AdapterError::NotFound("adapter instance".into()))?;
+        registration.policy.authorize(operation)?;
+        if operation == AdapterOperation::Capabilities {
+            return Ok(AdapterResponse::Capabilities(descriptor));
+        }
+        let response = registration.adapter.call(request)?;
         if !response.matches_operation(operation) {
             return Err(AdapterError::Invalid(format!(
                 "adapter returned the wrong response domain for {operation}"

@@ -40,19 +40,32 @@ pub struct AdapterEvent {
 impl AdapterEvent {
     /// Namespaced Core journal event key. Provider-native ids are only unique
     /// inside one adapter/agent/runtime boundary, so the namespace includes
-    /// provider, agent, adapter id and adapter version.
+    /// the complete adapter identity and runtime. Keep the native id opaque:
+    /// it can itself contain separators. The tuple can't alias a legacy key.
     pub fn core_event_key(&self) -> AdapterResult<String> {
         if !valid_event_label(&self.event_id) {
             return Err(AdapterError::Invalid("invalid adapter event id".into()));
         }
-        Ok(format!(
+        let namespace = serde_json::to_string(&(
+            &self.identity.provider_id,
+            &self.identity.agent_id,
+            &self.identity.adapter_id,
+            &self.identity.adapter_version,
+            &self.runtime_id,
+        ))
+        .map_err(|e| AdapterError::Invalid(e.to_string()))?;
+        Ok(format!("adapter:v2:{namespace}:{}", self.event_id))
+    }
+
+    pub(super) fn legacy_event_key(&self) -> String {
+        format!(
             "adapter:{}:{}:{}@{}:{}",
             self.identity.provider_id,
             self.identity.agent_id,
             self.identity.adapter_id,
             self.identity.adapter_version,
             self.event_id
-        ))
+        )
     }
 }
 
@@ -336,7 +349,7 @@ impl AdapterResponse {
 
 /// Provider adapter extension point. Implementations return their true
 /// capability matrix, and perform work only when called through
-/// [`super::hub::AdapterHub::invoke`], which applies the four-dimensional gate.
+/// [`super::hub::AdapterHub::invoke`], which checks both descriptor and host policy.
 pub trait UnifiedAdapter: Send + Sync {
     fn identity(&self) -> &AdapterIdentity;
     fn capabilities(&self) -> CapabilityDescriptor;

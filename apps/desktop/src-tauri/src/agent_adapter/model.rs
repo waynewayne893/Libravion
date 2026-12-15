@@ -548,7 +548,7 @@ impl CapabilityDescriptor {
         Ok(())
     }
 
-    /// The single default-deny gate used by the adapter hub. It checks all
+    /// Adapter-side claims only. The hub also requires host policy. Checks all
     /// four dimensions independently and never promotes
     /// Support/Evidence into Admission.
     pub fn gate(&self, operation: AdapterOperation) -> AdapterResult<&OperationCapability> {

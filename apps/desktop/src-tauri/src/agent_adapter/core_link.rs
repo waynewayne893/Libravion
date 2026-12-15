@@ -14,7 +14,7 @@ use super::contract::{AdapterEvent, AdapterReceipt, CheckpointKind, CheckpointRe
 use super::model::*;
 use super::registry::AgentRegistry;
 use crate::continuity::{self, checkpoint, ledger, Observation};
-use rusqlite::Connection;
+use rusqlite::{Connection, OptionalExtension};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CoreIngest {
@@ -174,7 +174,20 @@ impl CoreLink {
             ));
         }
 
-        let event_key = event.core_event_key()?;
+        let mut event_key = event.core_event_key()?;
+        // A pre-v2 journal row is a replay candidate only for its original
+        // runtime. Let M4 retain its normal duplicate/conflict semantics.
+        let legacy = event.legacy_event_key();
+        let previous: Option<String> = db
+            .query_row("SELECT dispatch FROM journal WHERE event=?", [&legacy], |r| r.get(0))
+            .optional()
+            .map_err(core_error)?;
+        if let Some(dispatch) = previous {
+            let source = ledger::intent_for_dispatch(db, &dispatch).map_err(core_error)?;
+            if source.runtime == intent.runtime && source.agent == intent.agent {
+                event_key = legacy;
+            }
+        }
         let core_binding = continuity::Binding {
             dispatch: binding.dispatch.clone(),
             instance: binding.instance.clone(),

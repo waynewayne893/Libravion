@@ -102,6 +102,7 @@ fn register_family(
             })
             .unwrap();
     }
+    registry.bind_account_pool(&account_id, &pool_id).unwrap();
     registry
         .register_runtime(RuntimeEntity {
             id: runtime_id.clone(),
@@ -494,6 +495,7 @@ fn registry_keeps_entities_separate_and_models_do_not_create_pools() {
             fault_domain_group: "shared-local".into(),
         })
         .unwrap();
+    registry.bind_account_pool(&second_account, &family.pool).unwrap();
     let second_runtime = rtid("rt-codex-2");
     registry
         .register_runtime(RuntimeEntity {
@@ -659,14 +661,15 @@ fn hub_rejects_unsupported_ops_without_calling_adapter() {
     assert_eq!(calls.load(Ordering::SeqCst), 0);
     let caps = ok(hub.invoke(&family.identity, AdapterRequest::Capabilities));
     assert!(matches!(caps, AdapterResponse::Capabilities(_)));
-    assert_eq!(calls.load(Ordering::SeqCst), 1);
+    // The host returns the validated descriptor without entering call().
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
 }
 
 #[test]
 fn codex_adapter_projects_dynamic_models_request_and_event_v1() -> Result<()> {
     let (registry, family, adapter) = codex_setup();
     let mut hub = AdapterHub::new(registry.clone());
-    hub.register_adapter(Box::new(adapter.clone())).unwrap();
+    hub.register_codex_snapshot(adapter.clone()).unwrap();
     let descriptor = ok(hub.descriptor(&family.identity));
     assert_eq!(descriptor.get(AdapterOperation::Capabilities).admission, Admission::Allowed);
     assert_eq!(descriptor.get(AdapterOperation::Start).admission, Admission::Restricted);
@@ -825,7 +828,7 @@ fn dsh_placeholder_and_synthetic_extension_are_explicit() {
         "dsh-pool-2",
     );
     let mut hub2 = AdapterHub::new(registry);
-    hub2.register_adapter(Box::new(synthetic_dsh(family.identity.clone()))).unwrap();
+    hub2.register_event_fixture(Box::new(synthetic_dsh(family.identity.clone()))).unwrap();
     assert!(matches!(
         hub2.invoke(&family.identity, AdapterRequest::Events),
         Ok(AdapterResponse::Events(_))
@@ -866,6 +869,7 @@ fn scheduler_input_is_minimal_deterministic_and_never_dispatches() {
     let good = SchedulerInput {
         agent_id: family.identity.agent_id.clone(),
         runtime_id: family.runtime.clone(),
+        account_id: family.account.clone(),
         agent_availability: Availability::Available,
         capability_eligibility: CapabilityEligibility::Eligible,
         resource_pool: Some(family.pool.clone()),
@@ -880,27 +884,27 @@ fn scheduler_input_is_minimal_deterministic_and_never_dispatches() {
         admission_state: Admission::Allowed,
         blocker_reason: None,
     };
-    let decision = evaluate(&good);
+    let decision = evaluate(&registry, &good);
     assert!(decision.eligible);
     assert!(decision.blockers.is_empty());
     assert!(!decision.automatic_dispatch);
     let mut unknown = good.clone();
     unknown.admission_state = Admission::Pending;
-    let decision = evaluate(&unknown);
+    let decision = evaluate(&registry, &unknown);
     assert!(!decision.eligible);
     assert!(decision.blockers.contains(&BlockerReason::AdmissionPending));
     assert!(!decision.automatic_dispatch);
     let mut unknown_quota = good.clone();
     unknown_quota.resource_state.quota = Availability::Unknown;
-    let decision = evaluate(&unknown_quota);
+    let decision = evaluate(&registry, &unknown_quota);
     assert!(decision.blockers.contains(&BlockerReason::ResourceQuotaUnknown));
     let mut missing_pool = good.clone();
     missing_pool.resource_pool = None;
-    assert!(evaluate(&missing_pool)
+    assert!(evaluate(&registry, &missing_pool)
         .blockers
         .contains(&BlockerReason::ResourcePoolMissing));
     // Stable list order and no hidden ranking or time-dependent choice.
-    assert_eq!(evaluate(&unknown).blockers, evaluate(&unknown).blockers);
+    assert_eq!(evaluate(&registry, &unknown).blockers, evaluate(&registry, &unknown).blockers);
     assert_eq!(registry.runtime(&family.runtime).unwrap().resource_pool.as_ref(), Some(&family.pool));
 }
 
@@ -941,11 +945,11 @@ fn scheduler_from_m4_resource_maps_unknown_quota_and_admission() -> Result<()> {
     assert_eq!(input.runtime_id, family.runtime);
     assert_eq!(input.resource_pool, Some(family.pool.clone()));
     assert_eq!(input.capability_eligibility, CapabilityEligibility::Eligible);
-    assert!(evaluate(&input).eligible);
+    assert!(evaluate(&registry, &input).eligible);
     let mut unknown = res.clone();
     unknown.quota = continuity::Availability::Unknown;
     let input = from_m4_resource(&registry, &descriptor, &family.runtime, &unknown, &spec, "offline")?;
-    assert!(evaluate(&input)
+    assert!(evaluate(&registry, &input)
         .blockers
         .contains(&BlockerReason::ResourceQuotaUnknown));
     Ok(())
@@ -976,7 +980,7 @@ fn two_adapters_have_isolated_identity_and_core_event_keys() -> Result<()> {
     );
     let (_, _, codex_adapter) = codex_setup();
     let mut hub = AdapterHub::new(registry.clone());
-    hub.register_adapter(Box::new(codex_adapter)).unwrap();
+    hub.register_codex_snapshot(codex_adapter).unwrap();
     hub.register_adapter(Box::new(synthetic_dsh(dsh.identity.clone()))).unwrap();
     assert_eq!(hub.identities().count(), 2);
     let caps_codex = ok(hub.invoke(&codex.identity, AdapterRequest::Capabilities));
@@ -1030,7 +1034,7 @@ fn two_adapters_have_isolated_identity_and_core_event_keys() -> Result<()> {
 fn adapter_hub_operations_do_not_change_core_ownership() -> Result<()> {
     let (registry, family, adapter) = codex_setup();
     let mut hub = AdapterHub::new(registry.clone());
-    hub.register_adapter(Box::new(adapter)).unwrap();
+    hub.register_codex_snapshot(adapter).unwrap();
     let mut db = setup_db()?;
     claim(&mut db, 1, &family, "d-codex", "e-codex")?;
     let before = (
@@ -1297,5 +1301,211 @@ fn duplicate_dispatch_does_not_mint_another_attempt_or_owner() -> Result<()> {
     assert_eq!(lookup(&db, "d-codex")["conflict"], 1);
     assert_eq!(lookup(&db, "d-codex")["ownership"], "HELD");
     assert_eq!(db.query_row("SELECT count(*) FROM attempts", [], |r| r.get::<_, i64>(0))?, 1);
+    Ok(())
+}
+
+#[test]
+fn targeted_runtime_local_ids_are_independent_in_the_m4_journal() -> Result<()> {
+    let (mut registry, first, _) = codex_setup();
+    let second = Family {
+        runtime: rtid("rt-second"),
+        identity: first.identity.clone(),
+        account: first.account.clone(),
+        pool: first.pool.clone(),
+    };
+    registry.register_runtime(RuntimeEntity {
+        id: second.runtime.clone(),
+        ..registry.runtime(&first.runtime).unwrap().clone()
+    })?;
+    let mut db = setup_db()?;
+    let task = add_task(&mut db, "parallel")?;
+    claim(&mut db, 1, &first, "d1", "i1")?;
+    claim(&mut db, task, &second, "d2", "i2")?;
+    let a = core_event(&first, &core_binding(&db, "d1"), "native:1", CoreEventFrame::Started);
+    let b = core_event(&second, &core_binding(&db, "d2"), "native:1", CoreEventFrame::Started);
+    for event in [&a, &b] {
+        assert!(matches!(CoreLink::ingest(&mut db, &registry, event)?, CoreIngest::Applied { .. }));
+    }
+    assert_ne!(a.core_event_key()?, b.core_event_key()?);
+    for (event, dispatch) in [(&a, "d1"), (&b, "d2")] {
+        let before = lookup(&db, dispatch);
+        assert_eq!(before["execution"], "RUNNING");
+        assert_eq!(before["conflict"], 0);
+        assert_eq!(CoreLink::ingest(&mut db, &registry, event), Err(AdapterError::DuplicateEvent));
+        assert_eq!(lookup(&db, dispatch), before);
+    }
+    Ok(())
+}
+
+#[test]
+fn targeted_scheduler_rejects_another_registered_pool() -> Result<()> {
+    let (mut registry, family, _) = codex_setup();
+    let other = register_family(
+        &mut registry, "openai", "other", "v1", "other", "other-account", "rt-other", "other-pool",
+    );
+    let descriptor = CapabilityDescriptor::new(family.identity.clone())
+        .with(AdapterOperation::Start, allowed());
+    let wrong = resource(family.identity.agent_id.as_str(), other.pool.as_str());
+    assert!(matches!(
+        from_m4_resource(&registry, &descriptor, &family.runtime, &wrong, &task_spec(), "offline"),
+        Err(AdapterError::IdentityMismatch(_))
+    ));
+    Ok(())
+}
+
+#[test]
+fn targeted_host_denies_self_authorized_adapter_before_call() -> Result<()> {
+    let (registry, family, _) = codex_setup();
+    let mut descriptor = CapabilityDescriptor::new(family.identity.clone());
+    for op in ALL_OPERATIONS {
+        descriptor = descriptor.with(op, OperationCapability {
+            evidence: Evidence::RuntimeVerified,
+            ..allowed()
+        });
+    }
+    let adapter = CountingAdapter::new(family.identity.clone(), descriptor);
+    let calls = adapter.calls.clone();
+    let mut hub = AdapterHub::new(registry);
+    hub.register_adapter(Box::new(adapter))?;
+    let handle = RunHandle {
+        binding: binding(), runtime_id: family.runtime.clone(), session_id: None,
+    };
+    for request in [
+        AdapterRequest::Start(start_request(&family)),
+        AdapterRequest::Resume(start_request(&family)),
+        AdapterRequest::RuntimeLifecycle(RuntimeLifecycleRequest {
+            runtime_id: family.runtime.clone(), connect: true,
+        }),
+        AdapterRequest::Approval(ApprovalRequest {
+            binding: binding(), request_id: REQUEST_ID.into(), action: "write".into(), expires_at: None,
+        }),
+        AdapterRequest::Cancel(handle.clone()),
+        AdapterRequest::Checkpoint(handle.clone()),
+        AdapterRequest::Receipt(handle.clone()),
+        AdapterRequest::Status(handle.clone()),
+        AdapterRequest::VerifyStop(handle),
+        AdapterRequest::Reconcile(ReconcileRequest { dispatch: binding().dispatch }),
+        AdapterRequest::SessionCreate(SessionCreateRequest {
+            runtime_id: family.runtime.clone(), account_id: family.account.clone(),
+            model_id: None, project: None, title: None,
+        }),
+        AdapterRequest::Quota,
+        AdapterRequest::Health,
+        AdapterRequest::ModelDiscovery,
+        AdapterRequest::Events,
+    ] {
+        let result = hub.invoke(&family.identity, request);
+        assert_eq!(calls.load(Ordering::SeqCst), 0);
+        assert_eq!(result, Err(AdapterError::AuthorizationDenied));
+    }
+    Ok(())
+}
+
+#[test]
+fn targeted_legacy_replay_is_scoped_to_its_verified_runtime() -> Result<()> {
+    let (mut registry, first, _) = codex_setup();
+    let second = Family {
+        runtime: rtid("rt-after-upgrade"),
+        identity: first.identity.clone(),
+        account: first.account.clone(),
+        pool: first.pool.clone(),
+    };
+    registry.register_runtime(RuntimeEntity {
+        id: second.runtime.clone(),
+        ..registry.runtime(&first.runtime).unwrap().clone()
+    })?;
+    let mut db = setup_db()?;
+    let task = add_task(&mut db, "other")?;
+    let (_, original) = claim(&mut db, 1, &first, "old", "i1")?;
+    claim(&mut db, task, &second, "new", "i2")?;
+    let a = core_event(&first, &core_binding(&db, "old"), "n:1", CoreEventFrame::Started);
+    let b = core_event(&second, &core_binding(&db, "new"), "n:1", CoreEventFrame::Started);
+    // Seed the original wire format independently of the v2 implementation.
+    let key = "adapter:openai:codex:codex-native@m3-compat-1:n:1";
+    ledger::observe(&mut db, &original, key, continuity::Observation::Started)?;
+    let before = lookup(&db, "old");
+    assert_eq!(CoreLink::ingest(&mut db, &registry, &a), Err(AdapterError::DuplicateEvent));
+    assert!(matches!(CoreLink::ingest(&mut db, &registry, &b)?, CoreIngest::Applied { .. }));
+    assert_eq!(lookup(&db, "old"), before);
+    assert_eq!(lookup(&db, "new")["conflict"], 0);
+    let conflict = core_event(&first, &core_binding(&db, "old"), "n:1", CoreEventFrame::Unknown);
+    assert_eq!(CoreLink::ingest(&mut db, &registry, &conflict), Err(AdapterError::DuplicateEvent));
+    assert_eq!(lookup(&db, "old")["conflict"], 1);
+    assert_eq!(lookup(&db, "new")["conflict"], 0);
+    Ok(())
+}
+
+#[test]
+fn targeted_shared_pool_requires_account_membership_and_runtime_binding() -> Result<()> {
+    let (mut registry, first, _) = codex_setup();
+    let second = acid("second");
+    registry.register_account(AccountEntity {
+        id: second.clone(),
+        ..registry.account(&first.account).unwrap().clone()
+    })?;
+    let runtime = RuntimeEntity {
+        id: rtid("second"),
+        account_id: second.clone(),
+        ..registry.runtime(&first.runtime).unwrap().clone()
+    };
+    assert!(matches!(
+        registry.register_runtime(runtime.clone()),
+        Err(AdapterError::IdentityMismatch(_))
+    ));
+    registry.bind_account_pool(&second, &first.pool)?;
+    registry.register_runtime(runtime.clone())?;
+    let descriptor = CapabilityDescriptor::new(first.identity.clone())
+        .with(AdapterOperation::Start, allowed());
+    let res = resource("codex", first.pool.as_str());
+    for (id, account) in [(&first.runtime, &first.account), (&runtime.id, &second)] {
+        let mut input = from_m4_resource(&registry, &descriptor, id, &res, &task_spec(), "offline")?;
+        assert_eq!(&input.account_id, account);
+        let preview = evaluate(&registry, &input);
+        assert!(preview.eligible && !preview.automatic_dispatch);
+        input.account_id = if account == &second { first.account.clone() } else { second.clone() };
+        assert_eq!(evaluate(&registry, &input).blockers, [BlockerReason::ResourceBindingMismatch]);
+    }
+
+    // Membership in two pools does not let a runtime borrow the other pool's capacity.
+    let other = poolid("alternate");
+    registry.register_pool(ResourcePoolEntity {
+        id: other.clone(), provider_id: None, display_name: "alternate".into(),
+    })?;
+    registry.bind_account_pool(&second, &other)?;
+    let mut input = from_m4_resource(&registry, &descriptor, &runtime.id, &res, &task_spec(), "offline")?;
+    input.resource_pool = Some(other);
+    assert_eq!(evaluate(&registry, &input).blockers, [BlockerReason::ResourceBindingMismatch]);
+    let unbound = rtid("unbound");
+    registry.register_runtime(RuntimeEntity {
+        id: unbound.clone(), resource_pool: None, ..runtime
+    })?;
+    assert!(matches!(
+        from_m4_resource(&registry, &descriptor, &unbound, &res, &task_spec(), "offline"),
+        Err(AdapterError::IdentityMismatch(_))
+    ));
+    Ok(())
+}
+
+#[test]
+fn targeted_foreign_pool_and_live_preview_remain_blocked() -> Result<()> {
+    let (mut registry, family, _) = codex_setup();
+    let foreign = register_family(
+        &mut registry, "foreign", "other", "v1", "other", "other-account", "rt-other", "foreign-pool",
+    );
+    assert!(matches!(
+        registry.bind_account_pool(&family.account, &foreign.pool),
+        Err(AdapterError::IdentityMismatch(_))
+    ));
+    let descriptor = CapabilityDescriptor::new(family.identity.clone())
+        .with(AdapterOperation::Start, allowed());
+    let mut res = resource("codex", family.pool.as_str());
+    res.profiles.push("engineering".into());
+    let input = from_m4_resource(
+        &registry, &descriptor, &family.runtime, &res, &task_spec(), "engineering",
+    )?;
+    assert_eq!(input.admission_state, Admission::Allowed);
+    let decision = evaluate(&registry, &input);
+    assert_eq!(decision.blockers, [BlockerReason::HostAdmissionDenied]);
+    assert!(!decision.eligible && !decision.automatic_dispatch);
     Ok(())
 }

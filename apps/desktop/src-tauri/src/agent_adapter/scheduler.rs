@@ -31,6 +31,8 @@ pub enum BlockerReason {
     AdmissionRestricted,
     AdmissionPending,
     ResourcePoolMissing,
+    ResourceBindingMismatch,
+    HostAdmissionDenied,
     ResourceUnavailable,
     ResourceUnknown,
     ResourceQuotaUnavailable,
@@ -45,12 +47,14 @@ pub enum BlockerReason {
 pub struct SchedulerInput {
     pub agent_id: AgentId,
     pub runtime_id: RuntimeId,
+    pub account_id: AccountId,
     pub agent_availability: Availability,
     pub capability_eligibility: CapabilityEligibility,
     pub resource_pool: Option<PoolId>,
     pub resource_state: ResourceState,
     pub execution_profile: String,
     pub task_requirements: TaskRequirements,
+    /// Adapter declaration only. Never a host grant.
     pub admission_state: Admission,
     pub blocker_reason: Option<BlockerReason>,
 }
@@ -63,7 +67,9 @@ pub struct SchedulerDecision {
     pub automatic_dispatch: bool,
 }
 
-pub fn evaluate(input: &SchedulerInput) -> SchedulerDecision {
+/// A preview is a local eligibility calculation only. There is no live
+/// execution profile admitted by the M5-A host.
+pub fn evaluate(registry: &AgentRegistry, input: &SchedulerInput) -> SchedulerDecision {
     let mut blockers = Vec::new();
     if let Some(reason) = &input.blocker_reason {
         blockers.push(reason.clone());
@@ -87,8 +93,22 @@ pub fn evaluate(input: &SchedulerInput) -> SchedulerDecision {
         Admission::Restricted => blockers.push(BlockerReason::AdmissionRestricted),
         Admission::Pending => blockers.push(BlockerReason::AdmissionPending),
     }
-    if input.resource_pool.is_none() {
-        blockers.push(BlockerReason::ResourcePoolMissing);
+    if input.execution_profile != "offline" {
+        blockers.push(BlockerReason::HostAdmissionDenied);
+    }
+    match &input.resource_pool {
+        None => blockers.push(BlockerReason::ResourcePoolMissing),
+        Some(pool) => {
+            // SchedulerInput can be deserialized or changed after projection.
+            let bound = registry.runtime(&input.runtime_id).is_some_and(|runtime| {
+                runtime.agent_id == input.agent_id
+                    && runtime.account_id == input.account_id
+                    && registry.verify_pool(runtime, pool).is_ok()
+            });
+            if !bound {
+                blockers.push(BlockerReason::ResourceBindingMismatch);
+            }
+        }
     }
     match input.resource_state.availability {
         Availability::Available => {}
@@ -135,6 +155,7 @@ pub fn from_m4_resource(
     task: &continuity::Task,
     execution_profile: &str,
 ) -> AdapterResult<SchedulerInput> {
+    descriptor.validate()?;
     let runtime = registry
         .runtime(runtime_id)
         .ok_or_else(|| AdapterError::NotFound(format!("runtime {runtime_id}")))?;
@@ -155,7 +176,8 @@ pub fn from_m4_resource(
     let resource_pool = match &resource.pool {
         Some(value) => {
             let pool = PoolId::new(value.clone())?;
-            registry.pool(&pool).map(|_| pool)
+            registry.verify_pool(runtime, &pool)?;
+            Some(pool)
         }
         None => None,
     };
@@ -175,6 +197,7 @@ pub fn from_m4_resource(
     Ok(SchedulerInput {
         agent_id: runtime.agent_id.clone(),
         runtime_id: runtime.id.clone(),
+        account_id: runtime.account_id.clone(),
         agent_availability: map_m4_availability(&resource.availability),
         capability_eligibility,
         resource_pool,

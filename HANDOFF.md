@@ -1,5 +1,12 @@
 # 当前交接
 
+## [#17](https://github.com/waynewayne893/Libravion/issues/17) · M5-A Targeted Fix · targeted-fix / 1
+
+- [√] Codex 接续 DSH 交付的 `codex/m5-agent-adapter-core` @ `47517a287c3e387b67dd1b3e41982bfa6888220c`。已核验远端 SHA、前一工作树干净、构建与测试结束，未见同任务继续执行。独立本地分支 `codex/m5-a-targeted-fix`，以本地补丁交付。
+- [√] [接口说明](apps/desktop/src-tauri/ADAPTERS.md) 已更新。F01 按 Runtime 隔离事件并兼容旧日志。F02 显式登记账户与池的关联，投影和评估均核对 Runtime 绑定，保留合法共享。F03 Hub 使用宿主注册策略，普通 Adapter 仅返回描述符，Codex 快照保留只读投影。
+- [√] 在固定输入仅添加测试后，三项反例均失败。修正后定向测试 6/6，Rust 锁定离线回归 73/73（含前述 6 项），Node 26/26、TypeScript/Vite 与 Windows Release 构建通过。离线 npm 缓存缺失，复用同锁文件的本机依赖副本，核对 23 项安装版本。未启动 Release 应用。本地交付包 `reports/m5-a-17/` 保存补丁、日志和 DB-02 证据。
+- [ ] `execution=succeeded` 限以上本地范围，`review=pending`、`acceptance=pending`。未改 AGY 前端、M3 权限、M4 账本或 schema，未启用真实 DSH、工程权限或自动派工。Resource Scheduler 需另行登记授权。无代码推送、PR、合并或发布。
+
 ## M5-A · Unified Agent Adapter Core（离线核心）
 
 - [√] 固定输入 `codex/m4-persistent-goal` @ `2c5e265e21076ad02d646289e4f7a61715fc081e`；参考 Master Blueprint `79a095aa09ad148519923110eef1884136a94011`、WF5-Core FIX05 `57e070cac766a24ba446337b7a143b416c5493cf`、WF5-Bridge Integration FIX02 `b8dbdf258557c71550dcb134600471b98c91dd7a`。在独立分支 `codex/m5-agent-adapter-core` 的隔离工作树实施，未改 AGY 前端文件，未改 M3/M4 所有权语义或数据库 schema。

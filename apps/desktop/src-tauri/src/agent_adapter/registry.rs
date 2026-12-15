@@ -6,7 +6,7 @@
 
 use super::contract::AdapterEvent;
 use super::model::*;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Debug, Default)]
 pub struct AgentRegistry {
@@ -16,6 +16,7 @@ pub struct AgentRegistry {
     accounts: BTreeMap<AccountId, AccountEntity>,
     models: BTreeMap<ModelId, ModelEntity>,
     pools: BTreeMap<PoolId, ResourcePoolEntity>,
+    pool_accounts: BTreeMap<PoolId, BTreeSet<AccountId>>,
     runtimes: BTreeMap<RuntimeId, RuntimeEntity>,
     sessions: BTreeMap<SessionId, SessionEntity>,
 }
@@ -132,6 +133,33 @@ impl AgentRegistry {
         Ok(())
     }
 
+    /// Membership is explicit even for provider-neutral pools. Registering
+    /// a runtime never gives its account access to another pool.
+    pub fn bind_account_pool(&mut self, account: &AccountId, pool: &PoolId) -> AdapterResult<()> {
+        let owner = self.account(account)
+            .ok_or_else(|| AdapterError::NotFound(format!("account {account}")))?;
+        let entity = self.pool(pool)
+            .ok_or_else(|| AdapterError::NotFound(format!("pool {pool}")))?;
+        if entity.provider_id.as_ref().is_some_and(|id| id != &owner.provider_id) {
+            return Err(AdapterError::IdentityMismatch("pool/account provider".into()));
+        }
+        self.pool_accounts.entry(pool.clone()).or_default().insert(account.clone());
+        Ok(())
+    }
+
+    pub(super) fn verify_pool(
+        &self,
+        runtime: &RuntimeEntity,
+        pool: &PoolId,
+    ) -> AdapterResult<()> {
+        if runtime.resource_pool.as_ref() != Some(pool)
+            || !self.pool_accounts.get(pool).is_some_and(|ids| ids.contains(&runtime.account_id))
+        {
+            return Err(AdapterError::IdentityMismatch("runtime/account/pool binding".into()));
+        }
+        Ok(())
+    }
+
     pub fn register_runtime(&mut self, runtime: RuntimeEntity) -> AdapterResult<()> {
         let agent = self
             .agents
@@ -159,9 +187,7 @@ impl AgentRegistry {
             return Err(AdapterError::IdentityMismatch("runtime/account provider".into()));
         }
         if let Some(pool) = &runtime.resource_pool {
-            if !self.pools.contains_key(pool) {
-                return Err(AdapterError::NotFound(format!("pool {pool}")));
-            }
+            self.verify_pool(&runtime, pool)?;
         }
         if self.runtimes.contains_key(&runtime.id) {
             return Err(AdapterError::Duplicate(format!("runtime {}", runtime.id)));

@@ -1,6 +1,8 @@
 # M5-A · Unified Agent Adapter Core
 
-　　固定输入：`codex/m4-persistent-goal` @ `2c5e265e21076ad02d646289e4f7a61715fc081e`。参考 Master Blueprint `79a095aa09ad148519923110eef1884136a94011` 的 BP-004、WF5-Core FIX05 `57e070cac766a24ba446337b7a143b416c5493cf`、WF5-Bridge Integration FIX02 `b8dbdf258557c71550dcb134600471b98c91dd7a`。
+　　[#17 定向修正](https://github.com/waynewayne893/Libravion/issues/17) 的固定输入为 `codex/m5-agent-adapter-core` @ `47517a287c3e387b67dd1b3e41982bfa6888220c`。下文描述修正后的进程内接口。
+
+　　原 M5-A 固定输入：`codex/m4-persistent-goal` @ `2c5e265e21076ad02d646289e4f7a61715fc081e`。参考 Master Blueprint `79a095aa09ad148519923110eef1884136a94011` 的 BP-004、WF5-Core FIX05 `57e070cac766a24ba446337b7a143b416c5493cf`、WF5-Bridge Integration FIX02 `b8dbdf258557c71550dcb134600471b98c91dd7a`。
 
 　　本模块是离线 Adapter Core，不新增真实 Provider 调用路径。M3 Codex 的聊天发送仍只经过原有 `guard()` / `Core::execute` / `stop` 路径；M4 `continuity::ledger` 仍是任务所有权的唯一来源。M5-A 不修改 UI、不启用 DSH、不放宽任何既有权衡门禁。
 
@@ -11,7 +13,7 @@
 | `src/agent_adapter/model.rs` | 各类身份 ID、Provider/Agent/Adapter/Account/Model/Runtime/Session/Pool 实体、`ExecutionLocation`、四维 `OperationCapability` / `CapabilityDescriptor`、`AdapterOperation`、`CoreExecutionBinding`、`CoreEventFrame` 与状态枚举 |
 | `src/agent_adapter/registry.rs` | `AgentRegistry`：实体注册、重复/引用/身份一致性校验、事件来源链校验 |
 | `src/agent_adapter/contract.rs` | `UnifiedAdapter` trait、`AdapterRequest` / `AdapterResponse`、`AdapterEvent`、Checkpoint/Stop/Reconciliation 等结构 |
-| `src/agent_adapter/hub.rs` | `AdapterHub`：注册实现、四维门禁、响应类型校验；唯一统一调用入口 `invoke` |
+| `src/agent_adapter/hub.rs` | `AdapterHub`：注册实现、四维门禁、宿主准入、响应类型校验；唯一统一调用入口 `invoke` |
 | `src/agent_adapter/codex.rs` | `CodexNativeAdapter`：M3 既有类型的最小投影 |
 | `src/agent_adapter/dsh.rs` | `DshAdapter` 扩展接口与 `DshNotAdmitted` 诚实占位 |
 | `src/agent_adapter/core_link.rs` | `CoreLink`：经身份校验的 M4 观察入口与只读回执/检查点关联 |
@@ -22,7 +24,8 @@
 
 　　`AgentRegistry` 以独立类型和独立集合保存 `ProviderId`、`AdapterKey`（provider + adapter id + version）、`AgentId`、`AccountId`、`ModelId`、`RuntimeId`、`SessionId`、`PoolId`。
 
-- 同一 Provider 可登记多个 Account 和多个 Runtime；Runtime 必须绑定既有 Agent、该 Agent 的 Adapter 版本、同 Provider 的 Account 和显式资源池。
+- 同一 Provider 可登记多个 Account 和多个 Runtime；Runtime 必须绑定既有 Agent、该 Agent 的 Adapter 版本、同 Provider 的 Account。资源池可缺省，缺省时无法通过调度评估。
+- 先登记 Account 和 Pool，再调用 `bind_account_pool(account, pool)`，最后登记有池的 Runtime。指定 Provider 的池只接受同一 Provider 的账户。共享池可显式绑定多个账户，未指定 Provider 也须逐一绑定。账户可加入多个池，每个 Runtime 只使用自身登记的池。
 - Model 有独立身份并绑定 Provider/Agent；`register_model` **不会**创建资源池，资源池只能由 `register_pool` 显式登记。
 - `ExecutionLocation` 支持 `local`、`native_cloud`、`remote_runtime`、`external_hosted` 的结构表达。位置字段不构成可用性证明；云端和远端没有实现，不能由结构存在推导出可用。
 - Session 绑定 Runtime、可选 Model，并校验位置一致性。
@@ -32,7 +35,9 @@
 
 ## 3. 统一 Adapter 契约
 
-　　`UnifiedAdapter` 的调用路径固定为：`AdapterHub::invoke(identity, request)` → 验证 Descriptor 身份与结构 → `CapabilityDescriptor::gate(operation)` → `UnifiedAdapter::call` → 验证响应域。
+　　`UnifiedAdapter` 的调用路径固定为：`AdapterHub::invoke(identity, request)` → 验证 Descriptor 身份与结构 → `CapabilityDescriptor::gate(operation)` → 宿主检查该注册项的 `HostPolicy` → 返回已验证的描述符或调用获准的投影并验证响应域。
+
+　　四维信息均为 Adapter 自述。普通 `register_adapter` 只允许读取已核对的描述符，不调用 `call`。宿主以 `register_codex_snapshot` 注册具体的 `CodexNativeAdapter` 后，另允许读取本地 Health 和 ModelDiscovery 快照。测试夹具 Events 的入口仅在 `cfg(test)` 下编译。自报相同身份、版本、`RuntimeVerified` 和 `Allowed` 均不能取得该政策。没有真实操作的放行分支。此检查约束 Hub 调用，仍以进程内实现可信、`capabilities()` 无副作用为前提，不提供第三方代码沙箱。
 
 　　WF5-Bridge 的 11 个逻辑操作保持原名：`capabilities`、`health`、`quota`、`start`、`status`、`cancel`、`checkpoint`、`resume`、`receipt`、`reconcile`、`verify_stop`。为保留会话型 M3 Runtime，另外增加五个**追加**操作：`runtime_lifecycle`、`model_discovery`、`session_create`、`events`、`approval`。没有另设第二套 Adapter trait。
 
@@ -43,7 +48,7 @@
 - `Availability`：`AVAILABLE | UNAVAILABLE | UNKNOWN`
 - `Admission`：`ALLOWED | RESTRICTED | BLOCKED | PENDING`
 
-　　缺省查询不存在的操作返回 `Support::Unknown / Availability::Unknown / Admission::Pending`，调用在门禁处即被拒绝，不进入 Adapter 实现。`ALLOWED` 要求非 Unknown/Unsupported 的支持、非 Unverified 的证据且 Available；`validate()` 强制该组合约束。其他三个维度不会互相推导。
+　　缺省查询不存在的操作返回 `Support::Unknown / Availability::Unknown / Admission::Pending`，调用在门禁处即被拒绝，不进入 Adapter 的 `call`。`ALLOWED` 要求非 Unknown/Unsupported 的支持、非 Unverified 的证据且 Available；`validate()` 强制该组合约束。其他三个维度不会互相推导。
 
 ## 4. Codex Native Adapter（最小投影）
 
@@ -69,7 +74,7 @@
 1. Dispatch 的已验证 `Intent`（包括指纹与 contract digest）存在；`goal/task/stage/attempt/dispatch` 精确匹配。
 2. 注册表来源链：Provider → Agent → Adapter 版本 → Account → Runtime（以及事件携带的 Session）。
 3. 事件 Agent/Runtime 与 Intent 一致；Intent 已绑定的 session/thread/request/turn 若存在则必须一致。
-4. 事件键按 `adapter:{provider}:{agent}:{adapter}@{version}:{event_id}` 命名空间化，两个 Adapter 使用相同 native event id 不会合并。
+4. 新键使用 `adapter:v2:`、按 Provider、Agent、Adapter、版本、Runtime 排列的 JSON 数组、分隔符 `:` 和原生事件 ID。不同 Runtime 可重用原生 ID，同一 Runtime 内重放仍由 M4 去重。若命中旧键，先核验原 Dispatch 的 Intent，仅同一 Agent 和 Runtime 复用旧键执行 M4 去重与冲突检查。历史行保留原字节，未更改数据库结构。
 
 　　结果：
 
@@ -97,7 +102,9 @@
 
 ## 7. Resource Scheduler 输入契约
 
-　　`SchedulerInput` 明确包含：`agent_availability`、`capability_eligibility`、`resource_pool`、`resource_state`、`execution_profile`、`task_requirements`、`admission_state`、`blocker_reason`，以及 Agent/Runtime 身份。`scheduler::evaluate` 是纯函数，返回 `eligible`、有序 `blockers` 和恒为 `false` 的 `automatic_dispatch`。
+　　`SchedulerInput` 明确包含：`agent_availability`、`capability_eligibility`、`resource_pool`、`resource_state`、`execution_profile`、`task_requirements`、`admission_state`、`blocker_reason`，以及 Agent、Runtime 和 Account 身份。`scheduler::evaluate(registry, input)` 是纯函数，返回 `eligible`、有序 `blockers` 和恒为 `false` 的 `automatic_dispatch`。
+
+　　`from_m4_resource` 拒绝与 Runtime 绑定不一致的池。M4 Resource 没有独立的 Account 字段，账户从已登记的 Runtime 取得。评估时对照注册表再次检查 Agent、Runtime、Account 与 Pool，避免修改投影后借用额度。`admission_state` 仅记录 Adapter 声明。宿主只允许 `offline` 的资格预览，其余配置返回 `HostAdmissionDenied`。预览结果不授予执行权限。
 
 　　`from_m4_resource` 可从现有 M4 `Resource` / `Task` 与 Adapter Descriptor 读取构建输入；未知额度、缺失池、准入未允许、能力未知/不支持、容量未知或不足都会产生确定性 blocker。没有优先级分数、模型排行榜、自动派工或新 Attempt。
 
@@ -107,11 +114,15 @@
 
 ```powershell
 cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --release --locked --offline -j 4
-# 67 passed; 0 failed（52 项既有 M3/M4 回归 + 15 项 M5-A 测试）
+# 73 passed; 0 failed（52 项 M3/M4 回归 + 15 项原 M5-A 测试 + 6 项定向测试）
+cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --release --locked --offline -j 4 targeted_
+# 6 passed; 0 failed（已计入 73 项）
 npm run build
 node --test apps/desktop/test/*.test.mjs apps/desktop/src-tauri/tests/desktop.test.mjs
 # 26 passed（与既有 M3/M4 行为一致）
 ```
+
+　　定向测试覆盖多 Runtime 同 ID、旧键重放与冲突、同 Provider 错池、共享池与账户错配、跨 Provider 拒绝、非离线预览，以及自报全权限的合成 Adapter 在 15 项非描述操作中调用次数为零。
 
 　　M5-A 测试覆盖：Registry 身份/多 Account/多 Runtime/Session、模型不生成资源池、未知能力默认拒绝、Supported 不自动 Allowed、显式 Unsupported、Codex 模型目录/effort/Request/Event v1 投影、DSH 未准入占位与合成扩展、M4 事件身份隔离、回执/检查点只读关联、未知启动、授权撤销、重复事件、旧实例归档、重复 Dispatch、不完整停止证明冻结、所有权不被 Adapter 修改、Scheduler 未知额度/准入阻断且不自动派工。
 
