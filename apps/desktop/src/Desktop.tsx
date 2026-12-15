@@ -9,6 +9,8 @@ import {
   FileText,
   Folder,
   FolderPlus,
+  House,
+  LayoutGrid,
   MessageSquare,
   Moon,
   Pencil,
@@ -21,6 +23,37 @@ import {
 import darkMark from '../../../docs/assets/brand/libravion-mark-dark.svg'
 import lightMark from '../../../docs/assets/brand/libravion-mark-light.svg'
 import { ActivityPanel } from './ActivityPanel'
+import { ContinuityPanel } from './ContinuityPanel'
+import { ControlCenterNative, deriveCodexLiveStatus } from './ControlCenterNative'
+import {
+  continuityInspect,
+  continuityList,
+  continuityLookup,
+  continuityMutate,
+  type AttemptLookup,
+  type Baseline,
+  type Goal,
+  type GoalState,
+  type GoalSummary,
+  type TaskInspect,
+  type TaskSpec,
+} from './continuity'
+import {
+  schedulerAgents,
+  schedulerEvaluate,
+  schedulerPolicy,
+  schedulerPools,
+  schedulerQuota,
+  schedulerReservations,
+  schedulerUsage,
+  type PolicySnapshot,
+  type PoolSnapshot,
+  type QuotaHistoryEntry,
+  type ReservationRecord,
+  type SchedulerAgentEntry,
+  type SchedulerDecision,
+  type UsageLedgerRecord,
+} from './scheduler'
 import {
   cancelBindingKey,
   canRequestCancel,
@@ -143,6 +176,28 @@ export function Desktop() {
   const [drafts, setDrafts] = useState<Record<number, string>>({})
   const [delta, setDelta] = useState('')
   const [light, setLight] = useState(() => localStorage.getItem('libravion.theme') === 'light')
+  const [view, setView] = useState<'workspace' | 'control'>('workspace')
+  const [rightTab, setRightTab] = useState<'continuity' | 'workspace'>('continuity')
+  const [goals, setGoals] = useState<GoalSummary[]>([])
+  const [continuityError, setContinuityError] = useState('')
+  const [selectedGoalId, setSelectedGoalId] = useState<number | null>(null)
+  const [selectedTaskId, setSelectedTaskId] = useState<number | null>(null)
+  const [taskInspect, setTaskInspect] = useState<TaskInspect | null>(null)
+  const [inspectError, setInspectError] = useState('')
+  const [continuityBusy, setContinuityBusy] = useState(false)
+  const [ambiguousReceipt, setAmbiguousReceipt] = useState('')
+  const [lookupResult, setLookupResult] = useState<AttemptLookup | null>(null)
+  const [lookupError, setLookupError] = useState('')
+  const [pools, setPools] = useState<PoolSnapshot[]>([])
+  const [selectedPoolId, setSelectedPoolId] = useState<string | null>(null)
+  const [quotaHistory, setQuotaHistory] = useState<QuotaHistoryEntry[]>([])
+  const [agentsList, setAgentsList] = useState<SchedulerAgentEntry[]>([])
+  const [schedulerPolicyData, setSchedulerPolicyData] = useState<PolicySnapshot | null>(null)
+  const [decision, setDecision] = useState<SchedulerDecision | null>(null)
+  const [reservations, setReservations] = useState<ReservationRecord[]>([])
+  const [usageList, setUsageList] = useState<UsageLedgerRecord[]>([])
+  const [schedulerLoading, setSchedulerLoading] = useState(false)
+  const [schedulerErrors, setSchedulerErrors] = useState<string[]>([])
   const end = useRef<HTMLDivElement>(null)
   const working = useRef(false)
 
@@ -183,6 +238,137 @@ export function Desktop() {
     adapter,
     runtime: activityState,
   })
+  const codexLiveStatus = deriveCodexLiveStatus({
+    capabilityState,
+    adapter,
+    activityState,
+    selectedProfile,
+  })
+  const activeGoal = goals.find(g => g.id === selectedGoalId) ?? goals[0] ?? null
+  const activeTaskSummary =
+    goals.flatMap(g => g.tasks).find(t => t.id === selectedTaskId) ?? null
+
+  async function refreshContinuity(projectId: number | undefined) {
+    if (!projectId) {
+      setGoals([])
+      setSelectedGoalId(null)
+      setSelectedTaskId(null)
+      setTaskInspect(null)
+      setContinuityError('')
+      setInspectError('')
+      return
+    }
+    try {
+      const list = await continuityList(projectId)
+      setGoals(list)
+      setContinuityError('')
+      const nextGoal = list.find(g => g.id === selectedGoalId) ?? list[0] ?? null
+      setSelectedGoalId(nextGoal ? nextGoal.id : null)
+      const allTasks = list.flatMap(g => g.tasks)
+      const keepTask = allTasks.find(t => t.id === selectedTaskId) ?? nextGoal?.tasks[0] ?? null
+      if (keepTask) {
+        setSelectedTaskId(keepTask.id)
+        try {
+          const inspected = await continuityInspect(keepTask.id, keepTask.baseline)
+          setTaskInspect(inspected)
+          setInspectError('')
+        } catch (err) {
+          setTaskInspect(null)
+          setInspectError(String(err))
+        }
+      } else {
+        setSelectedTaskId(null)
+        setTaskInspect(null)
+        setInspectError('')
+      }
+    } catch (err) {
+      setContinuityError(String(err))
+    }
+  }
+
+  async function inspectTaskById(taskId: number, baseline: Baseline) {
+    setSelectedTaskId(taskId)
+    setLookupResult(null)
+    setLookupError('')
+    try {
+      const inspected = await continuityInspect(taskId, baseline)
+      setTaskInspect(inspected)
+      setInspectError('')
+    } catch (err) {
+      setTaskInspect(null)
+      setInspectError(String(err))
+    }
+  }
+
+  async function refreshScheduler(taskId: number | null, poolId: string | null) {
+    setSchedulerLoading(true)
+    const nextErrors: string[] = []
+    let loadedPools: PoolSnapshot[] = []
+
+    try {
+      loadedPools = await schedulerPools()
+      setPools(loadedPools)
+    } catch (err) {
+      setPools([])
+      nextErrors.push(`pools: ${String(err)}`)
+    }
+
+    try {
+      setSchedulerPolicyData(await schedulerPolicy())
+    } catch (err) {
+      setSchedulerPolicyData(null)
+      nextErrors.push(`policy: ${String(err)}`)
+    }
+
+    const effectivePool =
+      poolId && loadedPools.some(p => p.id === poolId) ? poolId : loadedPools[0]?.id ?? null
+    setSelectedPoolId(effectivePool)
+    if (effectivePool) {
+      try {
+        setQuotaHistory(await schedulerQuota(effectivePool))
+      } catch (err) {
+        setQuotaHistory([])
+        nextErrors.push(`quota(${effectivePool}): ${String(err)}`)
+      }
+    } else {
+      setQuotaHistory([])
+    }
+
+    if (taskId !== null) {
+      try {
+        setAgentsList(await schedulerAgents(taskId))
+      } catch (err) {
+        setAgentsList([])
+        nextErrors.push(`agents: ${String(err)}`)
+      }
+      try {
+        setDecision(await schedulerEvaluate(taskId))
+      } catch (err) {
+        setDecision(null)
+        nextErrors.push(`evaluate: ${String(err)}`)
+      }
+      try {
+        setReservations(await schedulerReservations(taskId))
+      } catch (err) {
+        setReservations([])
+        nextErrors.push(`reservations: ${String(err)}`)
+      }
+      try {
+        setUsageList(await schedulerUsage(taskId))
+      } catch (err) {
+        setUsageList([])
+        nextErrors.push(`usage: ${String(err)}`)
+      }
+    } else {
+      setAgentsList([])
+      setDecision(null)
+      setReservations([])
+      setUsageList([])
+    }
+
+    setSchedulerErrors(nextErrors)
+    setSchedulerLoading(false)
+  }
 
   useEffect(() => {
     let current = true
@@ -239,6 +425,28 @@ export function Desktop() {
   useEffect(() => {
     end.current?.scrollIntoView()
   }, [data, delta])
+
+  useEffect(() => {
+    void refreshContinuity(project?.id)
+  }, [project?.id])
+
+  useEffect(() => {
+    if (view === 'control') {
+      void refreshScheduler(selectedTaskId, selectedPoolId)
+    }
+  }, [view, selectedTaskId, selectedPoolId])
+
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (modal || !(event.ctrlKey || event.metaKey) || event.altKey || event.isComposing) return
+      if (event.shiftKey && event.key.toLowerCase() === 'm') {
+        event.preventDefault()
+        setView(v => (v === 'workspace' ? 'control' : 'workspace'))
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [modal])
 
   function open(kind: Modal, initial = '') {
     if (kind === 'connect') {
@@ -525,7 +733,24 @@ export function Desktop() {
           <img alt="" src={light ? lightMark : darkMark} />
           Libravion<code>本地</code>
         </div>
-        <strong>Workspace</strong>
+        <nav className="switch" aria-label="工作模式">
+          <button
+            type="button"
+            aria-pressed={view === 'workspace'}
+            onClick={() => setView('workspace')}
+          >
+            <House />
+            Workspace
+          </button>
+          <button
+            type="button"
+            aria-pressed={view === 'control'}
+            onClick={() => setView('control')}
+          >
+            <LayoutGrid />
+            Control Center
+          </button>
+        </nav>
         <span className="crumb">{project?.name ?? '独立会话'}</span>
         <span
           className={`badge ${connectionPhaseTone(activityState.phase)}`}
@@ -657,6 +882,43 @@ export function Desktop() {
 
         {error && !modal && <div role="alert">{error}</div>}
 
+        {view === 'control' ? (
+          <div className="control-scroll">
+            <ControlCenterNative
+              projectName={project?.name}
+              goals={goals}
+              selectedTaskId={selectedTaskId}
+              taskInspect={taskInspect}
+              onSelectTaskId={id => {
+                setSelectedTaskId(id)
+                const found = goals.flatMap(g => g.tasks).find(t => t.id === id)
+                if (id !== null && found) {
+                  void inspectTaskById(id, found.baseline)
+                } else {
+                  setTaskInspect(null)
+                }
+              }}
+              pools={pools}
+              selectedPoolId={selectedPoolId}
+              onSelectPoolId={poolId => setSelectedPoolId(poolId)}
+              quotaHistory={quotaHistory}
+              agents={agentsList}
+              policy={schedulerPolicyData}
+              decision={decision}
+              reservations={reservations}
+              usage={usageList}
+              loading={schedulerLoading}
+              errors={schedulerErrors}
+              onRefresh={() => void refreshScheduler(selectedTaskId, selectedPoolId)}
+              onBackToWorkspace={() => setView('workspace')}
+              capabilityState={capabilityState}
+              selectedProfile={selectedProfile}
+              adapter={adapter}
+              activityState={activityState}
+              currentModelName={model}
+            />
+          </div>
+        ) : (
         <div className="columns">
           <div className="chat">
             <main>
@@ -689,6 +951,36 @@ export function Desktop() {
                       {continuity.label}
                       {continuity.threadId ? ` · ${shortId(continuity.threadId)}` : ''}
                     </span>
+                  </div>
+                  <div className="session-context-bar" aria-label="会话 Agent 与 Goal 上下文">
+                    <div className="tags">
+                      <span className="badge neutral">单会话单 Agent</span>
+                      <strong>Codex Native</strong>
+                      <span className={`badge ${codexLiveStatus.tone}`}>
+                        {codexLiveStatus.label}
+                      </span>
+                    </div>
+                    <div className="session-context-meta">
+                      <small>
+                        Runtime: <code>{activityState.runtimeId ? shortId(activityState.runtimeId, 10) : '未启动'}</code>
+                      </small>
+                      <small>
+                        模型: <code>{model || '未选择'}</code>
+                      </small>
+                      <small>
+                        执行位置: <code>local</code>
+                      </small>
+                      <small>
+                        Goal / Task:{' '}
+                        {!project
+                          ? '独立会话（未绑定项目）'
+                          : activeTaskSummary
+                            ? `Goal #${activeGoal?.id ?? '?'} · Task #${activeTaskSummary.id} (${activeTaskSummary.logical})`
+                            : activeGoal
+                              ? `Goal #${activeGoal.id} (rev ${activeGoal.revision})`
+                              : '尚无 Goal'}
+                      </small>
+                    </div>
                   </div>
                   {!data.turns.length && <p>尚无消息。笔记和项目资源只保存在本地。</p>}
                   {data.turns.map(t => (
@@ -902,44 +1194,205 @@ export function Desktop() {
 
           {project && (
             <section className="resources">
-              <WorkspaceIdentityCard
-                projectName={project.name}
-                binding={projectBinding}
-                busy={busy}
-                onOpenEditor={() => open('workspaceBinding')}
-                onClear={() =>
-                  setWorkspaceBindings(prev => removeWorkspaceBinding(prev, project.id))
-                }
-              />
-              <div className="between resources-head">
-                <h2>项目资源 · {data.resources.length}</h2>
+              <div className="switch resources-switch" role="tablist" aria-label="项目右侧栏">
                 <button
-                  aria-label="添加资源"
-                  className="icon"
-                  disabled={!!busy}
-                  onClick={() => open('resource')}
+                  type="button"
+                  role="tab"
+                  aria-selected={rightTab === 'continuity'}
+                  aria-pressed={rightTab === 'continuity'}
+                  onClick={() => setRightTab('continuity')}
                 >
-                  <Plus />
+                  Goals & Tasks
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={rightTab === 'workspace'}
+                  aria-pressed={rightTab === 'workspace'}
+                  onClick={() => setRightTab('workspace')}
+                >
+                  工作区与资源
                 </button>
               </div>
-              <p>可保存文本或链接，不会自动发送给模型。</p>
-              {data.resources.map(r => (
-                <details key={r.id}>
-                  <summary>{r.name}</summary>
-                  <div>{r.text}</div>
-                  <button
-                    className="outline"
-                    disabled={!!busy}
-                    onClick={() => {
-                      setResource(r)
-                      open('removeResource')
-                    }}
-                  >
-                    <Trash2 />
-                    移除
-                  </button>
-                </details>
-              ))}
+              {rightTab === 'continuity' ? (
+                <ContinuityPanel
+                  projectId={project.id}
+                  projectName={project.name}
+                  goals={goals}
+                  listError={continuityError}
+                  selectedGoalId={selectedGoalId}
+                  selectedTaskId={selectedTaskId}
+                  taskInspect={taskInspect}
+                  inspectError={inspectError}
+                  busy={continuityBusy}
+                  ambiguousReceipt={ambiguousReceipt}
+                  lookupResult={lookupResult}
+                  lookupError={lookupError}
+                  onSelectGoal={goalId => {
+                    setSelectedGoalId(goalId)
+                    const g = goals.find(item => item.id === goalId)
+                    const firstTask = g?.tasks[0]
+                    if (firstTask) {
+                      void inspectTaskById(firstTask.id, firstTask.baseline)
+                    } else {
+                      setSelectedTaskId(null)
+                      setTaskInspect(null)
+                    }
+                  }}
+                  onSelectTask={(taskId, baseline) => void inspectTaskById(taskId, baseline)}
+                  onRefresh={() => void refreshContinuity(project.id)}
+                  onCreateGoal={async (goal: Goal) => {
+                    setContinuityBusy(true)
+                    try {
+                      const res = await continuityMutate(
+                        { kind: 'create', project: project.id, goal },
+                        () => refreshContinuity(project.id),
+                      )
+                      if (!res.ok) {
+                        setAmbiguousReceipt(res.error)
+                        return false
+                      }
+                      setAmbiguousReceipt('')
+                      setSelectedGoalId(res.id)
+                      await refreshContinuity(project.id)
+                      return true
+                    } finally {
+                      setContinuityBusy(false)
+                    }
+                  }}
+                  onReviseGoal={async (id: number, version: number, goal: Goal) => {
+                    setContinuityBusy(true)
+                    try {
+                      const res = await continuityMutate(
+                        { kind: 'revise', id, version, goal },
+                        () => refreshContinuity(project.id),
+                      )
+                      if (!res.ok) {
+                        setAmbiguousReceipt(res.error)
+                        return false
+                      }
+                      setAmbiguousReceipt('')
+                      await refreshContinuity(project.id)
+                      return true
+                    } finally {
+                      setContinuityBusy(false)
+                    }
+                  }}
+                  onLifecycleGoal={async (id: number, version: number, state: GoalState) => {
+                    setContinuityBusy(true)
+                    try {
+                      const res = await continuityMutate(
+                        { kind: 'lifecycle', id, version, state },
+                        () => refreshContinuity(project.id),
+                      )
+                      if (!res.ok) {
+                        setAmbiguousReceipt(res.error)
+                        return false
+                      }
+                      setAmbiguousReceipt('')
+                      await refreshContinuity(project.id)
+                      return true
+                    } finally {
+                      setContinuityBusy(false)
+                    }
+                  }}
+                  onCreateTask={async (
+                    goalId: number,
+                    version: number,
+                    logical: string,
+                    spec: TaskSpec,
+                    dependencies: number[],
+                  ) => {
+                    setContinuityBusy(true)
+                    try {
+                      const res = await continuityMutate(
+                        { kind: 'task', goal: goalId, version, logical, spec, dependencies },
+                        () => refreshContinuity(project.id),
+                      )
+                      if (!res.ok) {
+                        setAmbiguousReceipt(res.error)
+                        return false
+                      }
+                      setAmbiguousReceipt('')
+                      setSelectedTaskId(res.id)
+                      await refreshContinuity(project.id)
+                      return true
+                    } finally {
+                      setContinuityBusy(false)
+                    }
+                  }}
+                  onAddDependency={async (taskId: number, dependencyId: number) => {
+                    setContinuityBusy(true)
+                    try {
+                      const res = await continuityMutate(
+                        { kind: 'depend', task: taskId, dependency: dependencyId },
+                        () => refreshContinuity(project.id),
+                      )
+                      if (!res.ok) {
+                        setAmbiguousReceipt(res.error)
+                        return false
+                      }
+                      setAmbiguousReceipt('')
+                      await refreshContinuity(project.id)
+                      return true
+                    } finally {
+                      setContinuityBusy(false)
+                    }
+                  }}
+                  onInspectTask={(taskId, baseline) => void inspectTaskById(taskId, baseline)}
+                  onLookupDispatch={dispatch => {
+                    setLookupError('')
+                    void continuityLookup(dispatch)
+                      .then(res => setLookupResult(res))
+                      .catch(err => {
+                        setLookupResult(null)
+                        setLookupError(String(err))
+                      })
+                  }}
+                  onOpenControlCenter={() => setView('control')}
+                />
+              ) : (
+                <>
+                  <WorkspaceIdentityCard
+                    projectName={project.name}
+                    binding={projectBinding}
+                    busy={busy}
+                    onOpenEditor={() => open('workspaceBinding')}
+                    onClear={() =>
+                      setWorkspaceBindings(prev => removeWorkspaceBinding(prev, project.id))
+                    }
+                  />
+                  <div className="between resources-head">
+                    <h2>项目资源 · {data.resources.length}</h2>
+                    <button
+                      aria-label="添加资源"
+                      className="icon"
+                      disabled={!!busy}
+                      onClick={() => open('resource')}
+                    >
+                      <Plus />
+                    </button>
+                  </div>
+                  <p>可保存文本或链接，不会自动发送给模型。</p>
+                  {data.resources.map(r => (
+                    <details key={r.id}>
+                      <summary>{r.name}</summary>
+                      <div>{r.text}</div>
+                      <button
+                        className="outline"
+                        disabled={!!busy}
+                        onClick={() => {
+                          setResource(r)
+                          open('removeResource')
+                        }}
+                      >
+                        <Trash2 />
+                        移除
+                      </button>
+                    </details>
+                  ))}
+                </>
+              )}
             </section>
           )}
 
@@ -965,6 +1418,7 @@ export function Desktop() {
             />
           )}
         </div>
+        )}
       </div>
 
       <footer>
@@ -976,7 +1430,7 @@ export function Desktop() {
               ? `${connectionPhaseLabel(activityState.phase)} · ${models.length} 个模型 · rt ${shortId(activityState.runtimeId)} · ${formatElapsed(activityState.connectedAt, nowMs)}`
               : connectionPhaseLabel(activityState.phase))}
         </span>
-        <span>{data.turns.length} 条记录</span>
+        <span>{view === 'control' ? 'Control Center · Ctrl+Shift+M 切换' : `${data.turns.length} 条记录`}</span>
       </footer>
 
       {modal && (

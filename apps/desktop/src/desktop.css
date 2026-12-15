@@ -13,7 +13,9 @@
 .native-bar-actions { display:flex; align-items:center; gap:8px; margin-left:auto; flex-wrap:wrap }
 .native [role=alert] { padding:12px; background:var(--amber-bg); color:var(--amber); overflow-wrap:anywhere }
 .columns { display:flex; min-height:0; flex:1 }
-.resources { flex:0 0 clamp(210px,22vw,340px); padding:18px; border-left:1px solid var(--line); overflow:auto; display:flex; flex-direction:column; gap:12px }
+.resources { flex:0 0 clamp(260px,27vw,430px); padding:16px; border-left:1px solid var(--line); overflow:auto; display:flex; flex-direction:column; gap:12px }
+.resources-switch { align-self:flex-start }
+.resources-switch button { font-size:12px; padding:3px 10px }
 .resources-head { padding-top:8px; border-top:1px solid var(--line) }
 .resources p { margin:0 0 6px }
 .resources details { border-top:1px solid var(--line); padding:12px 0; overflow-wrap:anywhere }
@@ -104,6 +106,54 @@
 .approval-meta > div { display:grid; gap:2px }
 .approval-caveat { font-size:11px; color:var(--muted) }
 
+.session-context-bar { display:grid; gap:6px; padding:10px 12px; margin-bottom:14px; border:1px solid var(--line); border-radius:8px; background:var(--panel) }
+.session-context-bar .tags { margin:0 }
+.session-context-meta { display:flex; flex-wrap:wrap; gap:10px; font-size:12px }
+.session-context-meta code { color:var(--sub) }
+
+.continuity-panel { display:grid; gap:10px }
+.goal-list { display:grid; gap:8px }
+.goal-card { border:1px solid var(--line); border-radius:8px; background:var(--panel); overflow:hidden }
+.goal-card.selected { border-color:var(--focus) }
+.goal-card-head { width:100%; display:grid; gap:4px; padding:10px 12px; text-align:left; border-radius:0 }
+.goal-card-body { display:grid; gap:10px; padding:10px 12px; border-top:1px solid var(--line); background:var(--inset) }
+.goal-contract-meta { display:grid; gap:6px }
+.goal-contract-meta > div { display:grid; gap:2px }
+.goal-contract-meta span,.goal-contract-meta code { overflow-wrap:anywhere }
+.goal-actions { flex-wrap:wrap; gap:6px }
+.goal-history { border-top:1px solid var(--line); padding-top:6px }
+.goal-history summary { cursor:pointer; display:flex; align-items:center; gap:6px; font-size:12px; color:var(--sub) }
+.goal-rev-row { display:grid; gap:2px; padding:6px 0; border-top:1px solid var(--line) }
+.task-list { display:grid; gap:6px }
+.task-row { width:100%; display:grid; gap:4px; padding:8px 10px; border:1px solid var(--line); border-radius:6px; background:var(--panel); text-align:left }
+.task-row.selected { border-color:var(--focus); background:var(--selected) }
+
+.inspect-box { display:grid; gap:10px; padding:12px; border:1px solid var(--border); border-radius:8px; background:var(--panel) }
+.inspect-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px }
+.inspect-grid > div { display:grid; gap:2px; min-width:0 }
+.inspect-grid small { font-size:11px; color:var(--muted) }
+.inspect-grid code,.inspect-grid span { overflow-wrap:anywhere }
+.baseline-recheck { display:grid; gap:6px; padding-top:8px; border-top:1px solid var(--line) }
+.baseline-recheck input { border:1px solid var(--border); background:var(--bg); padding:4px 8px; border-radius:4px; font-size:12px; min-width:90px; flex:1 }
+.ownership-box,.checkpoint-box,.blocks-box,.lookup-box { display:grid; gap:6px; padding-top:8px; border-top:1px solid var(--line) }
+.ownership-warning { display:flex; align-items:flex-start; gap:6px; color:var(--amber); font-size:12px }
+.attempt-status-grid { display:grid; gap:6px }
+.attempt-status-grid > div { display:grid; gap:2px }
+.lookup-box input { border:1px solid var(--border); background:var(--bg); padding:4px 8px; border-radius:4px; font-size:12px; flex:1 }
+.lookup-result { display:grid; gap:6px; padding:8px; border:1px solid var(--line); border-radius:6px; background:var(--inset) }
+.checkbox-inline { display:flex !important; align-items:center; gap:6px; width:auto }
+.checkbox-inline input { width:auto !important }
+
+.control-scroll { flex:1; min-height:0; overflow:auto }
+.control-task-bar { margin-bottom:12px }
+.control-task-bar select { border:1px solid var(--border); background:var(--bg); padding:4px 8px; border-radius:5px; max-width:100% }
+.metric-card { display:grid; gap:4px; padding:12px 14px }
+.metric-card b { font-size:20px; color:var(--ink) }
+.scheduler-eval-body { display:grid; gap:10px; padding:10px 14px }
+.scheduler-candidate-card { display:grid; gap:8px; padding:10px; border:1px solid var(--line); border-radius:6px; background:var(--inset) }
+.pool-relation-row,.unknown-occupancy-item { display:grid; gap:4px; padding:8px 0 }
+.pool-relation-row + .pool-relation-row,.unknown-occupancy-item + .unknown-occupancy-item { border-top:1px solid var(--line) }
+
 @media(max-width:1180px) {
   .profile-grid { grid-template-columns:repeat(2,minmax(0,1fr)) }
 }
@@ -114,5 +164,6 @@
   .compose .actions { font-size:12px }
   .columns { flex-direction:column }
   .profile-grid { grid-template-columns:minmax(0,1fr) }
+  .inspect-grid { grid-template-columns:minmax(0,1fr) }
   .activity-panel { flex:0 0 auto; max-height:56dvh; border-left:none; border-top:1px solid var(--line) }
 }

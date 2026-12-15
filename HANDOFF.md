@@ -1,5 +1,27 @@
 # 当前交接
 
+## [#18](https://github.com/waynewayne893/Libravion/issues/18) · M4+M5 Product Integration（本地离线桌面整合）
+
+- [√] **固定输入与独立集成工作树**：基于 `codex/m5-resource-scheduler` 固定提交 `5ecf1a7b465d29c09f68ad538b89b827580c4449`（线性包含 M3 UI `b3240dbe`、M4 Core `2c5e265e`、M5-A `0353b28e` 与 M5-B `5ecf1a7b`），在独立工作树 `D:\Libravion\worktrees\m5-product-integration\Libravion`（分支 `agy/m5-product-integration`）完成 M4 Continuity 与 M5 Resource Scheduler 前端集成；**零修改 Rust 后端安全机制、Policy Guard、Process Host、M4 Core、M5 Scheduler 与 SQLite schema**。
+- [√] **Workspace 与 M4 Continuity 交付**（[continuityModel.ts](apps/desktop/src/continuityModel.ts)、[continuity.ts](apps/desktop/src/continuity.ts)、[ContinuityPanel.tsx](apps/desktop/src/ContinuityPanel.tsx)、[Desktop.tsx](apps/desktop/src/Desktop.tsx)）：
+  - 保留「单会话单 Agent」设计，并在会话顶部上下文栏展示 Agent、原生连接/未连接/未准入/状态未知、Runtime、模型、执行位置（`local`）及关联 Goal/Task。
+  - 接入 `continuity` 8 项 IPC（`create`/`revise`/`lifecycle`/`task`/`depend`/`list`/`inspect`/`lookup`），按 `schema === 1` fail-closed 解析，通道事件丢失或写回执不明时仅刷新 SQLite 持久化状态，禁止自动重发。
+  - 目标修订保留历史契约版本与旧任务原引用修订；未绑定远端 Issue 的任务明确标明「本地草稿（未绑定远端 Issue）」；独立展示 Execution、Stop 观察、Ownership 与 DB-02 三轴状态（明确标明 M3 局部停止确认不等于 M4 所有权已释放、`空 blocks 不授权执行`）。
+- [√] **Control Center 与 M5 只读调度治理交付**（[schedulerModel.ts](apps/desktop/src/schedulerModel.ts)、[scheduler.ts](apps/desktop/src/scheduler.ts)、[ControlCenterNative.tsx](apps/desktop/src/ControlCenterNative.tsx)、[desktop.css](apps/desktop/src/desktop.css)）：
+  - 在保持 Libravion 原有品牌与 Dark/Light 设计体系下接入 `Workspace | Control Center` 切换视图（含 `Ctrl+Shift+M`）。
+  - 严格对照 [SCHEDULER.md](apps/desktop/src-tauri/SCHEDULER.md) 接入 7 项只读 `scheduler` IPC（`pools`/`quota`/`agents`/`policy`/`evaluate`/`reservations`/`usage`），完整展示 Agent 列表、Resource Pool、共享额度池关系、额度窗口与重置边界、资源预占、当前调度策略、候选推荐、候选淘汰原因、UNKNOWN 占用与 Usage Ledger；默认空 Planner 诚实展示空状态与待配置原因，无派工/审批/改额/强释按钮。
+- [√] **登记后端接口观察（未改核心）**：
+  - `continuity::list` 仅返回 Task 摘要（`id`/`logical`/`revision`/`epoch`/`baseline`），未包含 `issues` 别名数组；前端对未点击 `inspect` 的任务标为「未核验 Issue 绑定」，点击 `inspect` 后按 `issues` 区分本地草稿与已绑定 Issue。
+  - `scheduler::query` 的 `agents` 与 `evaluate` 仅在宿主向内存 `Planner.jobs` 注入现场 `Demand`/`Offer` 后返回候选；默认生产宿主启动时 `Planner` 为空，UI 保持诚实空态与阻塞提示。
+- [√] **离线验证、SQLite v5 隔离迁移与候选产物**：
+  - `npm.cmd run build`（`tsc --noEmit && vite build`）：通过。
+  - `node --test apps/desktop/test/*.test.mjs apps/desktop/src-tauri/tests/desktop.test.mjs`：**34/34 通过**（含新增 [continuity.test.mjs](apps/desktop/test/continuity.test.mjs) 与 [scheduler.test.mjs](apps/desktop/test/scheduler.test.mjs)）。
+  - `cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --release --locked --offline -j 4`：**87/87 通过**；`cargo build --release --locked --offline -j 4` 通过。
+  - 独立候选 EXE：`D:\Libravion\ops\m5-product-integration\Libravion.exe`（`11,824,640` 字节，SHA-256 `c1772757db48df605a74a55d5d6947c2989bc0a0e410531d5d8b589cba093129`）。`icacls /L` 确认该 EXE 文件不带 `Low Mandatory Level` NTFS 标签（仅证明文件标签状态，不代表实际运行进程令牌为 Medium IL；`strictMediumVerified=false`）。
+  - 全新 v5 隔离启动（`LIBRAVION_CODEX_EXE=C:\nonexistent-codex.exe`）与合成 `v4 -> v5` 隔离副本迁移均正常启动并退出码 `0`、`user_version=5`、`integrity_check=ok`、`foreign_key_check=[]`、既有 `projects`/`sessions`/`turns`/`goals`/`tasks` 全量保留且 5 张 v5 新表建表完成、残留进程 `0`，附窗口截图与 SHA-256 清单（`reports/m5-product-integration/`）。
+  - **回退说明**：保持历史 EXE 与未升级数据库副本完整不动；回退时关闭新宿主、封存 v5 升级副本，使用原阶段 EXE 与原未升级副本目录启动，禁止手动降级 `user_version`。
+  - **边界声明**：本轮新增真实模型调用 **0 次**，不开放真实 DSH 工程权限、真实授权、派工或跨节点停止证明；无远端推送、PR 或 `main` 合并；`execution=succeeded`（仅限上述离线集成、单测、构建与隔离迁移），`review=pending`，`acceptance=pending`。
+
 ## [#18](https://github.com/waynewayne893/Libravion/issues/18) · M5 Resource Scheduler · implementation / 1
 
 - [√] Codex 在独立本地分支 `codex/m5-resource-scheduler` 实施。输入 `codex/m5-a-targeted-fix` @ `0353b28ee224fcd6d7988d09fe8c381379f42d2f`，已核对本地 origin 追踪引用。授权限本次 R2 离线候选与该 Issue 登记、更新。
