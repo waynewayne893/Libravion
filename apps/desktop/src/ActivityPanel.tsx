@@ -1,5 +1,16 @@
 import { useState } from 'react'
 import { Activity, X } from 'lucide-react'
+import {
+  profileLabel,
+  type ExecutionProfileId,
+  type HarnessCapabilityState,
+  type WorkspaceBindingDraft,
+} from './harness'
+import {
+  ApprovalSection,
+  EngineeringActivitySection,
+  StopLifecycleCard,
+} from './HarnessPanels'
 import { effortPlaceholder, type ModelSpec } from './models'
 import {
   closeReasonLabel,
@@ -13,6 +24,8 @@ import {
   resolveThreadContinuity,
   shortId,
   turnStatusLabel,
+  type EventScopeFilter,
+  type ProcessIdentity,
   type RecordedEvent,
   type RuntimeActivityState,
   type SavedTurnSummary,
@@ -20,6 +33,9 @@ import {
 
 type ActivityPanelProps = {
   state: RuntimeActivityState
+  capabilityState: HarnessCapabilityState
+  selectedProfile: ExecutionProfileId
+  workspaceBinding: WorkspaceBindingDraft | undefined
   sessionId: number | undefined
   sessionName: string | undefined
   turns: readonly SavedTurnSummary[]
@@ -28,6 +44,9 @@ type ActivityPanelProps = {
   effort: string
   busy: string
   nowMs: number
+  canCancel: boolean
+  cancelPending: boolean
+  onCancelTurn: () => void
   onDisconnect: () => void
   onClose: () => void
 }
@@ -35,13 +54,15 @@ type ActivityPanelProps = {
 function processSummary(state: RuntimeActivityState): string {
   const { process } = state
   if (process.state === 'running') {
-    return process.pid ? `运行中 · PID ${process.pid}` : '运行中'
+    const pidText = process.pid ? `运行中 · PID ${process.pid}` : '运行中'
+    return process.contained ? `${pidText} · Job 受控` : pidText
   }
   if (process.state === 'exited') {
     const pidPart = process.pid ? `PID ${process.pid} · ` : ''
     const codePart = process.exitCode === null ? '退出码未知' : `code=${process.exitCode}`
     const forcedPart = process.forced ? ' · 强制' : ''
-    return `已退出 · ${pidPart}${codePart}${forcedPart}`
+    const treePart = process.treeConfirmed === true ? ' · treeConfirmed' : ''
+    return `已退出 · ${pidPart}${codePart}${forcedPart}${treePart}`
   }
   if (process.state === 'unknown') {
     return process.pid ? `退出未确认 · PID ${process.pid}` : '退出未确认'
@@ -49,23 +70,49 @@ function processSummary(state: RuntimeActivityState): string {
   return '未启动'
 }
 
+function identitySummary(identity: ProcessIdentity | null): string {
+  if (!identity) return '未采集'
+  const ridText = identity.rid !== null ? ` (RID 0x${identity.rid.toString(16)})` : ''
+  const elevText = identity.elevated ? 'elevated=true' : 'elevated=false'
+  return `PID ${identity.pid} · IL=${identity.integrity}${ridText} · ${elevText}`
+}
+
 function eventMeta(ev: RecordedEvent): string[] {
-  const parts: string[] = []
-  if (ev.sessionId !== null) parts.push(`会话 #${ev.sessionId}`)
+  const parts: string[] = [`rt#${ev.runtimeOrder}`]
+  if (ev.sessionId !== null) {
+    parts.push(`会话 #${ev.sessionId}`)
+  }
   if (ev.threadId) parts.push(`thread ${shortId(ev.threadId)}`)
   if (ev.turnId) parts.push(`turn ${shortId(ev.turnId)}`)
   if (ev.data?.pid !== undefined) parts.push(`pid=${ev.data.pid}`)
+  if (ev.data?.contained !== undefined) parts.push(`contained=${String(ev.data.contained)}`)
+  if (ev.data?.treeConfirmed !== undefined) parts.push(`treeConfirmed=${String(ev.data.treeConfirmed)}`)
   if (ev.data?.code !== undefined) parts.push(`code=${ev.data.code === null ? 'null' : ev.data.code}`)
   if (ev.data?.forced) parts.push('forced')
   if (ev.data?.reason) parts.push(closeReasonLabel(ev.data.reason))
-  if (ev.data?.status) parts.push(ev.data.status)
+  if (ev.data?.status) parts.push(`status=${ev.data.status}`)
   if (ev.data?.itemType) parts.push(ev.data.itemType)
+  if (ev.data?.action) parts.push(`action=${ev.data.action}`)
+  if (ev.data?.decision) parts.push(`decision=${ev.data.decision}`)
+  if (ev.data?.requestSeq !== undefined) parts.push(`reqSeq=#${ev.data.requestSeq}`)
+  if (ev.data?.kind) parts.push(`kind=${ev.data.kind}`)
+  if (ev.data?.changeCount !== undefined && ev.data.changeCount !== null) {
+    parts.push(`changes=${ev.data.changeCount}`)
+  }
+  if (ev.data?.testStatus) parts.push(`testStatus=${ev.data.testStatus}`)
+  if (ev.data?.authorized !== undefined) parts.push(`authorized=${String(ev.data.authorized)}`)
+  if (ev.data?.bytes !== undefined) parts.push(`bytes=${ev.data.bytes}`)
+  if (ev.data?.sha256) parts.push(`sha256=${shortId(ev.data.sha256, 10)}`)
+  if (ev.data?.source) parts.push(`source=${ev.data.source}`)
   if (ev.gap) parts.push('序号跳号')
   return parts
 }
 
 export function ActivityPanel({
   state,
+  capabilityState,
+  selectedProfile,
+  workspaceBinding,
   sessionId,
   sessionName,
   turns,
@@ -74,10 +121,13 @@ export function ActivityPanel({
   effort,
   busy,
   nowMs,
+  canCancel,
+  cancelPending,
+  onCancelTurn,
   onDisconnect,
   onClose,
 }: ActivityPanelProps) {
-  const [showAll, setShowAll] = useState(false)
+  const [scopeFilter, setScopeFilter] = useState<EventScopeFilter>('all')
 
   const connected = isConnectedPhase(state.phase)
   const continuity = resolveThreadContinuity(sessionId, turns, state)
@@ -85,7 +135,7 @@ export function ActivityPanel({
   const savedLatest = [...turns].reverse().find(t => t.state && t.state !== 'note')
   const runtimeEndMs = connected ? nowMs : state.disconnectedAt
   const turnEndMs = sessionTurn.finishedAt ?? (sessionTurn.startedAt !== null ? nowMs : null)
-  const filteredEvents = filterEventsForSession(state.events, sessionId, showAll)
+  const filteredEvents = filterEventsForSession(state.events, sessionId, scopeFilter)
   const orderedEvents = [...filteredEvents].reverse()
 
   const canDisconnect =
@@ -98,6 +148,9 @@ export function ActivityPanel({
     : savedLatest?.requestedEffort
       ? `上次请求 ${savedLatest.requestedEffort}${savedLatest.effectiveEffort ? ` / 生效 ${savedLatest.effectiveEffort}` : ''}`
       : '未连接'
+
+  const nativeApprovalEnabled =
+    capabilityState.status === 'ready' && capabilityState.capabilities.nativeApproval
 
   return (
     <aside className="activity-panel" aria-label="Agent Activity Panel">
@@ -116,6 +169,20 @@ export function ActivityPanel({
 
       <div className="activity-grid">
         <div>
+          <small>Execution Profile</small>
+          <span title={profileLabel(selectedProfile)}>
+            {profileLabel(selectedProfile)}
+          </span>
+        </div>
+        <div>
+          <small>工作区身份绑定</small>
+          <span>
+            {workspaceBinding?.repository
+              ? `${workspaceBinding.repository} (声明)`
+              : '未绑定工程工作区'}
+          </span>
+        </div>
+        <div>
           <small>Runtime ID</small>
           <code title={state.runtimeId ?? undefined}>{shortId(state.runtimeId, 12)}</code>
         </div>
@@ -130,6 +197,18 @@ export function ActivityPanel({
         <div>
           <small>关闭 / 回收原因</small>
           <span>{closeReasonLabel(state.process.closeReason)}</span>
+        </div>
+        <div>
+          <small>宿主完整性 / 提权</small>
+          <code title={identitySummary(state.process.host)}>
+            {identitySummary(state.process.host)}
+          </code>
+        </div>
+        <div>
+          <small>子进程完整性 / 提权</small>
+          <code title={identitySummary(state.process.child)}>
+            {identitySummary(state.process.child)}
+          </code>
         </div>
         <div>
           <small>当前模型</small>
@@ -203,22 +282,48 @@ export function ActivityPanel({
         </div>
       )}
 
+      <StopLifecycleCard
+        stopState={state.stopState}
+        process={state.process}
+        turnStatus={sessionTurn.status}
+        canCancel={canCancel}
+        cancelPending={cancelPending}
+        onCancelTurn={onCancelTurn}
+      />
+
+      <ApprovalSection
+        approvals={state.approvals}
+        nativeApprovalEnabled={nativeApprovalEnabled}
+      />
+
+      <EngineeringActivitySection activities={state.engineeringActivities} />
+
       <div className="between activity-toolbar">
-        <strong>结构化事件流 · {orderedEvents.length}</strong>
+        <strong>
+          结构化事件流 · {orderedEvents.length}
+          {state.droppedEventCount > 0 ? `（已淘汰旧事件 ${state.droppedEventCount}）` : ''}
+        </strong>
         <div className="switch">
           <button
             type="button"
-            aria-pressed={!showAll}
-            onClick={() => setShowAll(false)}
+            aria-pressed={scopeFilter === 'all'}
+            onClick={() => setScopeFilter('all')}
+          >
+            全部
+          </button>
+          <button
+            type="button"
+            aria-pressed={scopeFilter === 'session'}
+            onClick={() => setScopeFilter('session')}
           >
             当前会话
           </button>
           <button
             type="button"
-            aria-pressed={showAll}
-            onClick={() => setShowAll(true)}
+            aria-pressed={scopeFilter === 'unassociated'}
+            onClick={() => setScopeFilter('unassociated')}
           >
-            全部
+            无会话关联
           </button>
         </div>
       </div>
@@ -226,7 +331,9 @@ export function ActivityPanel({
       <div className="activity-events">
         {orderedEvents.length === 0 ? (
           <p className="activity-empty">
-            尚无运行事件。连接 Codex 后将在此记录连接握手、线程核验与运行状态事件。
+            {scopeFilter === 'session'
+              ? '当前会话尚无直接关联事件；全局与未关联事件请在「全部」或「无会话关联」中查看。'
+              : '尚无运行事件。连接 Codex 后将在此记录连接握手、线程核验与运行状态事件。'}
           </p>
         ) : (
           orderedEvents.map(ev => {
@@ -234,15 +341,19 @@ export function ActivityPanel({
             return (
               <div key={`${ev.runtimeId}:${ev.seq}`} className="activity-event">
                 <div className="between">
-                  <span className={`badge ${ev.tone}`}>{ev.label}</span>
+                  <div className="tags">
+                    <span className={`badge ${ev.tone}`}>{ev.label}</span>
+                    {ev.sessionId === null && <span className="badge neutral">无会话关联</span>}
+                    {ev.isUnknownKind && <span className="badge warning">未知 kind</span>}
+                  </div>
                   <code>
                     #{ev.seq} · {formatClock(ev.receivedAt)}
                   </code>
                 </div>
                 <div className="activity-event-meta">
                   <code>{ev.kind}</code>
-                  {meta.map(m => (
-                    <small key={m}>{m}</small>
+                  {meta.map((m, idx) => (
+                    <small key={`${idx}-${m}`}>{m}</small>
                   ))}
                 </div>
               </div>
@@ -252,7 +363,7 @@ export function ActivityPanel({
       </div>
 
       <small className="activity-footnote">
-        仅展示本地运行时与原生协议真实事件；不含原始报文、提示词或未返回的推理内容。
+        仅展示本地运行时与原生协议真实事件；不含原始报文、提示词、绝对文件路径或未返回的推理内容。
       </small>
     </aside>
   )

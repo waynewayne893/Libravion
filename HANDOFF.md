@@ -1,5 +1,26 @@
 # 当前交接
 
+## [#15](https://github.com/waynewayne893/Libravion/issues/15) · harness-ui / 1（本地离线 Harness UI 接入）
+
+- [√] **固定输入与独立工作树**：输入为 Astra `codex/m3-harness-15` 固定提交 `58a1eecdccda4e8ce7a75f1ea94cd03a3bbf225b`，在干净 Medium-IL 独立工作树 `D:\Libravion\worktrees\harness-ui-15\Libravion`（分支 `agy/harness-ui-15`）完成前端 Harness 接入；**零修改 Rust 后端、Policy Guard、Process Host 与 SQLite schema**。
+- [√] **交付内容**（[harness.ts](apps/desktop/src/harness.ts)、[runtime.ts](apps/desktop/src/runtime.ts)、[HarnessPanels.tsx](apps/desktop/src/HarnessPanels.tsx)、[ActivityPanel.tsx](apps/desktop/src/ActivityPanel.tsx)、[Desktop.tsx](apps/desktop/src/Desktop.tsx)、[desktop.css](apps/desktop/src/desktop.css)）：
+  - **Execution Profile 与能力门禁（fail-closed）**：接入 `harness_capabilities` v1，严格区分 `真实可用 (Chat Only)`、`仅合成测试 (Engineering Read-Only)` 与 `未准入 (Workspace Write / Tool Execution)`；能力查询失败、版本未知或非 `Chat Only` 时阻断真实连接与发送。
+  - **Engineering Workspace 与项目身份绑定**：为项目提供仓库、40 位基线 Commit SHA、Worktree 标识、盘符根目录（`cwd === root`）及 `allow` / `deny` 相对路径的本地声明编辑器与 `workspace_guard.rs` 规则预检，明确标注「仅前端声明 · 未授予后端文件访问 · 非仓库来源证明」。
+  - **Human Approval 与工程活动事件**：按 `(runtimeId, requestSeq)` 配对 `approval.requested` / `approval.resolved` / `evidence.linked`，只读展示授权范围、目标、有效期、结果及「仅表示本地决定」声明（无同意按钮，无 Mock 审批绕过）；接入 `tool.started` / `tool.ended`（`authorized=false` 触发安全门禁告警，`testStatus` 仅原文透传）及 `engineering.requested` / `file.read` / `evidence.linked`（标注 `fixture`）。
+  - **任务取消与六态分离展示**：在流式卡片与活动面板提供单次 `cancel_turn` 入口（绕过 `working` 发送锁、禁止轮询重发），独立展示 `Cancel Requested`、`Provider Acknowledged`、`Turn Terminated`、`Process Exited`、`Stop Confirmed` 与 `Stop Unknown`，并与本地结果状态（`turn.completed` / `turn.unknown`）严格分离；分离展示宿主与子进程 `integrity`/`rid`/`elevated`/`contained`/`treeConfirmed`。
+  - **跨连接事件排序与保留上限修复**：`runtime.ts` 改用单调 `runtimeOrder` + `seq` 排序并按时间头部淘汰（上限 `160` 条，保留 `seenEventKeys` 与 `droppedEventCount`），修复随机十六进制 `runtimeId` 导致新连接事件排在旧连接前并被提前淘汰的问题；`filterEventsForSession` 区分 `全部` / `当前会话` / `无会话关联`，并保留未知事件 `kind`。
+- [√] **登记后端契约观察（未改动 Astra 后端）**：
+  - `apps/desktop/src-tauri/src/main.rs` 的 `workspace` IPC 未提供工程工作区身份持久化命令，当前绑定声明暂存于 WebView `localStorage`（仅前端声明，不越权授予后端文件访问）。
+  - `harness.rs` 真实环境 `approval.requested` / `approval.resolved` 仅携带 `action`、`available=false`、`requestSeq`、`decision="denied"`、`reason="disabled"`（无真实路径/命令与到期字段），UI 已据实脱敏展示。
+  - `adapter()` 仅返回 `executable`、`warning`、`blocked`，未返回结构化 `integrity` / `elevated`，该两项仅在连接启动 `process.started` 后从 `host`/`child` 字段取得。
+- [√] **离线验证与候选产物**：
+  - `npm.cmd run build`（`tsc --noEmit && vite build`）：通过。
+  - `node --test apps/desktop/test/*.test.mjs apps/desktop/src-tauri/tests/desktop.test.mjs`：**26/26 通过**（含新增 [harness.test.mjs](apps/desktop/test/harness.test.mjs)）。
+  - `cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --release --locked --offline -j 4`：**33/33 通过**；`cargo build --release --locked --offline -j 4` 通过。
+  - 干净 Medium-IL 候选 EXE：`D:\Libravion\ops\m3-harness-ui-15\Libravion.exe`（`10,995,200` 字节，SHA-256 `1813c680c660236fbb855870c32a8629e97c2d205d96761b28fc313f46f361bf`）。
+  - 隔离离线冒烟测试（`LIBRAVION_CODEX_EXE=C:\nonexistent-codex.exe`，目录 `D:\Libravion\ops\m3-harness-ui-15\isolated-smoke`）：正常退出码 `0`，SQLite `user_version=3`、`integrity_check=ok`、`foreign_key_check=[]`、残留进程 `0`。
+  - 脱敏证据目录：工作树本地 `reports/harness-ui/`。本轮新增真实模型调用 **0 次**，无远端推送、PR 或 `main` 合并；`execution=succeeded`（仅限离线前端/UI 接入与构建验证），`review=pending`，`acceptance=pending`。
+
 ## [#15](https://github.com/waynewayne893/Libravion/issues/15) · m3-harness / 1（本地离线）
 
 - [√] 输入为 Neon 的 `agy/runtime-ui-15` 上的 `517508700610d2e81bb6e3bbc0226764366a5ec7`。Human 指定本地增量范围，独立分支 `codex/m3-harness-15`，未改 Neon UI 和 SQLite schema。

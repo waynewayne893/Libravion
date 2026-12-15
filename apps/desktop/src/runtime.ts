@@ -1,13 +1,39 @@
+import type { CancelTurnBinding } from './harness.ts'
+
+export type ProcessIdentity = {
+  pid: number
+  created: string
+  integrity: string
+  rid: number | null
+  elevated: boolean
+}
+
 export type RuntimeEventData = {
   text?: string
   reason?: string
   pid?: number
   code?: number | null
   forced?: boolean
-  status?: string
+  status?: string | null
   itemId?: string
   itemType?: string
   method?: string
+  contained?: boolean
+  host?: Partial<ProcessIdentity> | null
+  child?: Partial<ProcessIdentity> | null
+  treeConfirmed?: boolean
+  action?: string
+  available?: boolean
+  requestSeq?: number
+  decision?: string
+  source?: string
+  expires?: number
+  kind?: string
+  changeCount?: number | null
+  testStatus?: string | null
+  authorized?: boolean
+  bytes?: number
+  sha256?: string
 } | null
 
 export type RuntimeEvent = {
@@ -26,9 +52,11 @@ export type EventTone = 'neutral' | 'blue' | 'teal' | 'warning' | 'violet'
 
 export type RecordedEvent = RuntimeEvent & {
   receivedAt: number
+  runtimeOrder: number
   gap: boolean
   label: string
   tone: EventTone
+  isUnknownKind: boolean
 }
 
 export type ConnectionPhase =
@@ -42,6 +70,7 @@ export type ConnectionPhase =
   | 'failed'
   | 'exited_user'
   | 'exited_idle'
+  | 'exited_cancel'
   | 'exited_abnormal'
   | 'process_unknown'
 
@@ -50,6 +79,10 @@ export type ProcessStatus = {
   state: 'idle' | 'running' | 'exited' | 'unknown'
   exitCode: number | null
   forced: boolean | null
+  treeConfirmed: boolean | null
+  contained: boolean | null
+  host: ProcessIdentity | null
+  child: ProcessIdentity | null
   closeReason: string | null
 }
 
@@ -90,17 +123,87 @@ export type ThreadContinuityView = {
   detail: string
 }
 
+export type ApprovalRecord = {
+  key: string
+  runtimeId: string
+  requestSeq: number
+  resolvedSeq: number | null
+  sessionId: number | null
+  requestId: string | null
+  threadId: string | null
+  turnId: string | null
+  action: string
+  source: 'live' | 'fixture'
+  available: boolean
+  expires: number | null
+  decision: string | null
+  reason: string | null
+  evidenceSha256: string | null
+  localDecisionOnly: boolean
+  requestedAt: number
+  resolvedAt: number | null
+}
+
+export type EngineeringActivityRecord = {
+  key: string
+  runtimeId: string
+  seq: number
+  kind: 'tool.started' | 'tool.ended' | 'engineering.requested' | 'file.read' | 'evidence.linked'
+  sessionId: number | null
+  requestId: string | null
+  threadId: string | null
+  turnId: string | null
+  source: string
+  action: string | null
+  toolKind: string | null
+  status: string | null
+  changeCount: number | null
+  testStatus: string | null
+  authorized: boolean | null
+  bytes: number | null
+  requestSeq: number | null
+  sha256: string | null
+  receivedAt: number
+}
+
+export type StopLifecycleState = {
+  binding: CancelTurnBinding | null
+  cancelInvokeAcceptedAt: number | null
+  cancelRequested: { seq: number; at: number } | null
+  providerAcknowledged: { seq: number; at: number } | null
+  turnTerminated: { seq: number; status: string | null; at: number } | null
+  processExited: {
+    seq: number
+    pid: number | null
+    code: number | null
+    forced: boolean | null
+    treeConfirmed: boolean | null
+    at: number
+  } | null
+  stopConfirmed: { seq: number; at: number; preemptedByCompletion: boolean } | null
+  stopUnknown: { seq: number; at: number; active: boolean; reason: string } | null
+}
+
 export type RuntimeActivityState = {
   runtimeId: string | null
+  runtimeOrder: Record<string, number>
+  nextRuntimeOrder: number
+  droppedEventCount: number
+  seenEventKeys: Record<string, true>
   phase: ConnectionPhase
   process: ProcessStatus
   connectedAt: number | null
   disconnectedAt: number | null
   activeSessionId: number | null
   activeRequestId: string | null
+  activeTurnBinding: CancelTurnBinding | null
   activeTurn: TurnActivity
   sessionTurns: Record<number, TurnActivity>
   sessionContinuity: Record<number, SessionContinuityRecord>
+  stopState: StopLifecycleState
+  approvals: ApprovalRecord[]
+  engineeringActivities: EngineeringActivityRecord[]
+  unauthorizedToolDetected: boolean
   events: RecordedEvent[]
   hasGap: boolean
   lastError: string | null
@@ -117,10 +220,14 @@ export type SavedTurnSummary = {
   requestId?: string | null
 }
 
+export type EventScopeFilter = 'all' | 'session' | 'unassociated'
+
 type Choice = { model: string; effort: string }
 type Saved = { model: string | null; requestedEffort: string | null }
 
-const MAX_EVENTS = 160
+export const MAX_RETAINED_EVENTS = 160
+const MAX_APPROVAL_RECORDS = 64
+const MAX_ENGINEERING_ACTIVITIES = 80
 
 // A single Tauri Channel preserves order. Gaps must never initiate another send.
 export function eventCursor() {
@@ -150,7 +257,8 @@ export function sessionChoice(
   fallback: Choice,
 ): Choice {
   if (!id) return fallback
-  if (choices[id]) return choices[id]
+  const existing = choices[id]
+  if (existing) return existing
   const saved = [...turns].reverse().find(t => t.model)
   return saved?.model ? { model: saved.model, effort: saved.requestedEffort ?? '' } : fallback
 }
@@ -168,24 +276,50 @@ export function emptyTurnActivity(): TurnActivity {
   }
 }
 
+export function emptyStopLifecycleState(): StopLifecycleState {
+  return {
+    binding: null,
+    cancelInvokeAcceptedAt: null,
+    cancelRequested: null,
+    providerAcknowledged: null,
+    turnTerminated: null,
+    processExited: null,
+    stopConfirmed: null,
+    stopUnknown: null,
+  }
+}
+
 export function createActivityState(): RuntimeActivityState {
   return {
     runtimeId: null,
+    runtimeOrder: {},
+    nextRuntimeOrder: 1,
+    droppedEventCount: 0,
+    seenEventKeys: {},
     phase: 'disconnected',
     process: {
       pid: null,
       state: 'idle',
       exitCode: null,
       forced: null,
+      treeConfirmed: null,
+      contained: null,
+      host: null,
+      child: null,
       closeReason: null,
     },
     connectedAt: null,
     disconnectedAt: null,
     activeSessionId: null,
     activeRequestId: null,
+    activeTurnBinding: null,
     activeTurn: emptyTurnActivity(),
     sessionTurns: {},
     sessionContinuity: {},
+    stopState: emptyStopLifecycleState(),
+    approvals: [],
+    engineeringActivities: [],
+    unauthorizedToolDetected: false,
     events: [],
     hasGap: false,
     lastError: null,
@@ -202,95 +336,221 @@ export function beginConnectAttempt(prev: RuntimeActivityState): RuntimeActivity
       state: 'idle',
       exitCode: null,
       forced: null,
+      treeConfirmed: null,
+      contained: null,
+      host: null,
+      child: null,
       closeReason: null,
     },
     connectedAt: null,
     disconnectedAt: null,
     activeSessionId: null,
     activeRequestId: null,
+    activeTurnBinding: null,
     activeTurn: emptyTurnActivity(),
     sessionContinuity: {},
+    stopState: emptyStopLifecycleState(),
+    unauthorizedToolDetected: false,
     hasGap: false,
     lastError: null,
   }
 }
 
-export function describeRuntimeEvent(event: RuntimeEvent): { label: string; tone: EventTone } {
-  const d = event.data
-  switch (event.kind) {
-    case 'runtime.connecting':
-      return { label: '开始连接原生 Runtime', tone: 'blue' }
-    case 'connection.failed':
-      return { label: '连接预检或进程启动失败', tone: 'warning' }
-    case 'process.started':
-      return { label: d?.pid ? `子进程已启动 (PID ${d.pid})` : '子进程已启动', tone: 'blue' }
-    case 'connection.initialized':
-      return { label: '协议握手并发现模型目录', tone: 'blue' }
-    case 'initialization.failed':
-      return { label: '协议握手或模型发现失败', tone: 'warning' }
-    case 'runtime.ready':
-      return { label: '持久连接就绪', tone: 'teal' }
-    case 'session.checking':
-      return { label: '正在检查会话状态', tone: 'blue' }
-    case 'account.checked':
-      return { label: '已核验 ChatGPT 登录状态', tone: 'blue' }
-    case 'resource.checked':
-      return { label: '已核验普通订阅额度', tone: 'blue' }
-    case 'models.checked':
-      return { label: '已复验模型目录一致性', tone: 'blue' }
-    case 'thread.started':
-      return { label: '已创建新的原生线程', tone: 'teal' }
-    case 'thread.resumed':
-      return { label: '已接续原生线程并核对最新轮次', tone: 'teal' }
-    case 'request.rejected':
-      return { label: '发送前门禁校验未通过，已阻止提交', tone: 'warning' }
-    case 'turn.started':
-      return { label: '原生轮次已开始', tone: 'violet' }
-    case 'text.delta':
-      return { label: '已开始接收流式文本输出', tone: 'violet' }
-    case 'provider.activity': {
-      const itemType = d?.itemType ?? 'item'
-      const action = d?.method === 'item/completed' ? '完成' : '开始'
-      const itemLabel = itemType === 'userMessage' ? '用户消息' : itemType === 'agentMessage' ? '助手回复' : itemType
-      return { label: `原生项目${action} · ${itemLabel}`, tone: 'blue' }
-    }
-    case 'turn.completed':
-      return { label: '原生轮次完成并已提交 SQLite', tone: 'teal' }
-    case 'turn.failed':
-      return { label: d?.status ? `原生轮次未完成 (${d.status})` : '原生轮次失败或中断', tone: 'warning' }
-    case 'turn.unknown':
-      return { label: '发送结果未知，会话已锁定待核对', tone: 'warning' }
-    case 'reconciliation.started':
-      return { label: '开始只读核对原生记录', tone: 'blue' }
-    case 'reconciliation.completed':
-      return { label: '对账核对成功，已补录完整回复', tone: 'teal' }
-    case 'reconciliation.blocked':
-      return { label: '对账核对未通过，继续保持锁定', tone: 'warning' }
-    case 'runtime.closing':
-      return { label: `正在关闭连接 (${closeReasonLabel(d?.reason ?? null)})`, tone: 'neutral' }
-    case 'process.exit': {
-      const codeText = d?.code === null || d?.code === undefined ? '未知' : String(d.code)
-      const forceText = d?.forced ? ' · 强制结束' : ''
-      return { label: `子进程已退出 (code=${codeText}${forceText})`, tone: d?.code === 0 ? 'neutral' : 'warning' }
-    }
-    case 'process.unknown':
-      return { label: '子进程退出未确认，禁止发起新连接', tone: 'warning' }
-    case 'runtime.disconnected':
-      return { label: '原生持久连接已释放', tone: 'neutral' }
-    default:
-      return { label: event.kind, tone: 'neutral' }
+export function markCancelInvokeAccepted(
+  prev: RuntimeActivityState,
+  binding: CancelTurnBinding,
+  nowMs = Date.now(),
+): RuntimeActivityState {
+  return {
+    ...prev,
+    stopState: {
+      ...prev.stopState,
+      binding,
+      cancelInvokeAcceptedAt: nowMs,
+    },
   }
 }
 
-export function eventSortKeyCompare(a: RuntimeEvent, b: RuntimeEvent): number {
+function parseProcessIdentity(raw: Partial<ProcessIdentity> | null | undefined): ProcessIdentity | null {
+  if (!raw || typeof raw !== 'object') return null
+  if (typeof raw.pid !== 'number' || typeof raw.integrity !== 'string') return null
+  return {
+    pid: raw.pid,
+    created: typeof raw.created === 'string' ? raw.created : '',
+    integrity: raw.integrity,
+    rid: typeof raw.rid === 'number' ? raw.rid : null,
+    elevated: raw.elevated === true,
+  }
+}
+
+export function describeRuntimeEvent(event: RuntimeEvent): {
+  label: string
+  tone: EventTone
+  isUnknownKind: boolean
+} {
+  const d = event.data
+  switch (event.kind) {
+    case 'runtime.connecting':
+      return { label: '开始连接原生 Runtime', tone: 'blue', isUnknownKind: false }
+    case 'connection.failed':
+      return { label: '连接预检或进程启动失败', tone: 'warning', isUnknownKind: false }
+    case 'process.started':
+      return {
+        label: d?.pid ? `子进程已启动 (PID ${d.pid})` : '子进程已启动',
+        tone: 'blue',
+        isUnknownKind: false,
+      }
+    case 'connection.initialized':
+      return { label: '协议握手并发现模型目录', tone: 'blue', isUnknownKind: false }
+    case 'initialization.failed':
+      return { label: '协议握手或模型发现失败', tone: 'warning', isUnknownKind: false }
+    case 'runtime.ready':
+      return { label: '持久连接就绪', tone: 'teal', isUnknownKind: false }
+    case 'session.checking':
+      return { label: '正在检查会话状态', tone: 'blue', isUnknownKind: false }
+    case 'account.checked':
+      return { label: '已核验 ChatGPT 登录状态', tone: 'blue', isUnknownKind: false }
+    case 'resource.checked':
+      return { label: '已核验普通订阅额度', tone: 'blue', isUnknownKind: false }
+    case 'models.checked':
+      return { label: '已复验模型目录一致性', tone: 'blue', isUnknownKind: false }
+    case 'thread.started':
+      return { label: '已创建新的原生线程', tone: 'teal', isUnknownKind: false }
+    case 'thread.resumed':
+      return { label: '已接续原生线程并核对最新轮次', tone: 'teal', isUnknownKind: false }
+    case 'request.rejected':
+      return { label: '发送前门禁校验未通过，已阻止提交', tone: 'warning', isUnknownKind: false }
+    case 'turn.started':
+      return { label: '原生轮次已开始', tone: 'violet', isUnknownKind: false }
+    case 'text.delta':
+      return { label: '已开始接收流式文本输出', tone: 'violet', isUnknownKind: false }
+    case 'provider.activity': {
+      const itemType = d?.itemType ?? 'item'
+      const action = d?.method === 'item/completed' ? '完成' : '开始'
+      const itemLabel =
+        itemType === 'userMessage'
+          ? '用户消息'
+          : itemType === 'agentMessage'
+            ? '助手回复'
+            : itemType
+      return { label: `原生项目${action} · ${itemLabel}`, tone: 'blue', isUnknownKind: false }
+    }
+    case 'turn.completed':
+      return { label: '原生轮次完成并已提交 SQLite', tone: 'teal', isUnknownKind: false }
+    case 'turn.failed':
+      return {
+        label: d?.status ? `原生轮次未完成 (${d.status})` : '原生轮次失败或中断',
+        tone: 'warning',
+        isUnknownKind: false,
+      }
+    case 'turn.unknown':
+      return { label: '发送结果未知，会话已锁定待核对', tone: 'warning', isUnknownKind: false }
+    case 'reconciliation.started':
+      return { label: '开始只读核对原生记录', tone: 'blue', isUnknownKind: false }
+    case 'reconciliation.completed':
+      return { label: '对账核对成功，已补录完整回复', tone: 'teal', isUnknownKind: false }
+    case 'reconciliation.blocked':
+      return { label: '对账核对未通过，继续保持锁定', tone: 'warning', isUnknownKind: false }
+    case 'approval.requested': {
+      const action = d?.action ?? 'unknown'
+      const sourceLabel = d?.source === 'fixture' ? '合成夹具' : '真实环境已禁用'
+      return { label: `收到权限审批请求 (${action} · ${sourceLabel})`, tone: 'warning', isUnknownKind: false }
+    }
+    case 'approval.resolved': {
+      const decision = d?.decision ?? 'denied'
+      return {
+        label: `本地审批决定：${decision}`,
+        tone: decision === 'allowed' ? 'teal' : 'warning',
+        isUnknownKind: false,
+      }
+    }
+    case 'tool.started': {
+      const kind = d?.kind ?? 'tool'
+      return {
+        label: d?.authorized ? `工具活动开始 (${kind})` : `未授权工具活动开始 (${kind})`,
+        tone: d?.authorized ? 'blue' : 'warning',
+        isUnknownKind: false,
+      }
+    }
+    case 'tool.ended': {
+      const kind = d?.kind ?? 'tool'
+      return {
+        label: d?.authorized ? `工具活动结束 (${kind})` : `未授权工具活动结束 (${kind})`,
+        tone: d?.authorized ? 'blue' : 'warning',
+        isUnknownKind: false,
+      }
+    }
+    case 'cancel.requested':
+      return { label: 'Cancel Requested · 宿主已登记取消请求', tone: 'warning', isUnknownKind: false }
+    case 'cancel.acknowledged':
+      return { label: 'Provider Acknowledged · 原生已确认收到中断请求', tone: 'blue', isUnknownKind: false }
+    case 'turn.terminated':
+      return {
+        label: d?.status ? `Turn Terminated (${d.status})` : 'Turn Terminated · 原生轮次已终结',
+        tone: d?.status === 'completed' ? 'teal' : 'warning',
+        isUnknownKind: false,
+      }
+    case 'stop.confirmed':
+      return { label: 'Stop Confirmed · 已证实原生终态与进程树退出', tone: 'teal', isUnknownKind: false }
+    case 'stop.unknown':
+      return { label: 'Stop Unknown · 停止证明缺失（禁止重派）', tone: 'warning', isUnknownKind: false }
+    case 'engineering.requested':
+      return { label: '工程请求 · 仅合成夹具 (fixture)', tone: 'blue', isUnknownKind: false }
+    case 'file.read':
+      return {
+        label:
+          typeof d?.bytes === 'number'
+            ? `合成夹具只读 (${d.bytes} B)`
+            : '合成夹具只读 (fixture)',
+        tone: 'blue',
+        isUnknownKind: false,
+      }
+    case 'evidence.linked':
+      return { label: '合成夹具证据已关联 SHA-256', tone: 'teal', isUnknownKind: false }
+    case 'runtime.closing':
+      return {
+        label: `正在关闭连接 (${closeReasonLabel(d?.reason ?? null)})`,
+        tone: 'neutral',
+        isUnknownKind: false,
+      }
+    case 'process.exit': {
+      const codeText = d?.code === null || d?.code === undefined ? '未知' : String(d.code)
+      const forceText = d?.forced ? ' · 强制结束' : ''
+      return {
+        label: `Process Exited (code=${codeText}${forceText})`,
+        tone: d?.code === 0 ? 'neutral' : 'warning',
+        isUnknownKind: false,
+      }
+    }
+    case 'process.unknown':
+      return { label: '子进程退出未确认，禁止发起新连接', tone: 'warning', isUnknownKind: false }
+    case 'runtime.disconnected':
+      return { label: '原生持久连接已释放', tone: 'neutral', isUnknownKind: false }
+    default:
+      return { label: `未知事件 (${event.kind})`, tone: 'neutral', isUnknownKind: true }
+  }
+}
+
+export function eventSortKeyCompare(
+  a: RuntimeEvent & { runtimeOrder?: number },
+  b: RuntimeEvent & { runtimeOrder?: number },
+  orderMap?: Record<string, number>,
+): number {
+  const orderA = orderMap?.[a.runtimeId] ?? a.runtimeOrder
+  const orderB = orderMap?.[b.runtimeId] ?? b.runtimeOrder
+  if (orderA !== undefined && orderB !== undefined && orderA !== orderB) {
+    return orderA - orderB
+  }
   if (a.runtimeId === b.runtimeId) return a.seq - b.seq
-  return a.runtimeId.localeCompare(b.runtimeId)
+  return 0
 }
 
 function appendSortedDeduped(
   existing: readonly RecordedEvent[],
   nextEvent: RecordedEvent,
-): RecordedEvent[] {
+  orderMap: Record<string, number>,
+  maxEvents: number,
+): { events: RecordedEvent[]; dropped: number } {
   const seen = new Set<string>()
   const merged: RecordedEvent[] = []
   let replaced = false
@@ -311,23 +571,40 @@ function appendSortedDeduped(
       merged.push(nextEvent)
     }
   }
-  merged.sort(eventSortKeyCompare)
-  if (merged.length > MAX_EVENTS) {
-    return merged.slice(merged.length - MAX_EVENTS)
+  merged.sort((a, b) => eventSortKeyCompare(a, b, orderMap))
+  if (merged.length > maxEvents) {
+    const dropped = merged.length - maxEvents
+    return { events: merged.slice(dropped), dropped }
   }
-  return merged
+  return { events: merged, dropped: 0 }
 }
 
-export function sortAndDedupeEvents<T extends RuntimeEvent>(events: readonly T[]): T[] {
+export function sortAndDedupeEvents<T extends RuntimeEvent>(
+  events: readonly T[],
+  runtimeOrder?: Record<string, number>,
+): T[] {
+  const effectiveOrder: Record<string, number> = { ...runtimeOrder }
+  let nextFallback =
+    Object.values(effectiveOrder).reduce((max, n) => (n > max ? n : max), 0) + 1
   const byKey = new Map<string, T>()
   for (const ev of events) {
     if (!ev.runtimeId || !Number.isSafeInteger(ev.seq)) continue
+    if (effectiveOrder[ev.runtimeId] === undefined) {
+      const embedded = (ev as { runtimeOrder?: unknown }).runtimeOrder
+      if (typeof embedded === 'number' && Number.isFinite(embedded)) {
+        effectiveOrder[ev.runtimeId] = embedded
+      } else {
+        effectiveOrder[ev.runtimeId] = nextFallback++
+      }
+    }
     const key = `${ev.runtimeId}:${ev.seq}`
     if (!byKey.has(key)) {
       byKey.set(key, ev)
     }
   }
-  return Array.from(byKey.values()).sort(eventSortKeyCompare)
+  return Array.from(byKey.values()).sort((a, b) =>
+    eventSortKeyCompare(a, b, effectiveOrder),
+  )
 }
 
 function mapDisconnectedPhase(reason: string | null, currentPhase: ConnectionPhase): ConnectionPhase {
@@ -338,6 +615,8 @@ function mapDisconnectedPhase(reason: string | null, currentPhase: ConnectionPha
       return 'exited_user'
     case 'idle':
       return 'exited_idle'
+    case 'cancel':
+      return 'exited_cancel'
     case 'initialization':
       return 'failed'
     default:
@@ -352,27 +631,87 @@ function ensureSessionTurn(
   return state.sessionTurns[sessionId] ?? emptyTurnActivity()
 }
 
+function upsertApproval(
+  list: readonly ApprovalRecord[],
+  updated: ApprovalRecord,
+): ApprovalRecord[] {
+  const index = list.findIndex(item => item.key === updated.key)
+  const next =
+    index >= 0
+      ? list.map((item, i) => (i === index ? updated : item))
+      : [...list, updated]
+  return next.length > MAX_APPROVAL_RECORDS
+    ? next.slice(next.length - MAX_APPROVAL_RECORDS)
+    : next
+}
+
+function appendEngineeringActivity(
+  list: readonly EngineeringActivityRecord[],
+  item: EngineeringActivityRecord,
+): EngineeringActivityRecord[] {
+  if (list.some(existing => existing.key === item.key)) return [...list]
+  const next = [...list, item]
+  return next.length > MAX_ENGINEERING_ACTIVITIES
+    ? next.slice(next.length - MAX_ENGINEERING_ACTIVITIES)
+    : next
+}
+
+function extractTurnBinding(event: RuntimeEvent): CancelTurnBinding | null {
+  if (
+    event.runtimeId.trim().length > 0 &&
+    typeof event.sessionId === 'number' &&
+    Number.isSafeInteger(event.sessionId) &&
+    event.sessionId > 0 &&
+    typeof event.requestId === 'string' &&
+    event.requestId.trim().length > 0 &&
+    typeof event.threadId === 'string' &&
+    event.threadId.trim().length > 0 &&
+    typeof event.turnId === 'string' &&
+    event.turnId.trim().length > 0
+  ) {
+    return {
+      runtimeId: event.runtimeId,
+      sessionId: event.sessionId,
+      requestId: event.requestId,
+      threadId: event.threadId,
+      turnId: event.turnId,
+    }
+  }
+  return null
+}
+
 export function reduceRuntimeEvent(
   prev: RuntimeActivityState,
   event: RuntimeEvent,
   cursorResult: 'next' | 'gap' | 'ignored',
   nowMs = Date.now(),
+  options?: { maxEvents?: number },
 ): RuntimeActivityState {
   if (cursorResult === 'ignored') return prev
 
-  const duplicate = prev.events.some(
-    e => e.runtimeId === event.runtimeId && e.seq === event.seq,
-  )
-  if (duplicate) return prev
+  const eventKey = `${event.runtimeId}:${event.seq}`
+  if (prev.seenEventKeys[eventKey]) return prev
+
+  const existingOrder = prev.runtimeOrder[event.runtimeId]
+  const order = existingOrder ?? prev.nextRuntimeOrder
+  const runtimeOrder =
+    existingOrder !== undefined
+      ? prev.runtimeOrder
+      : { ...prev.runtimeOrder, [event.runtimeId]: order }
+  const nextRuntimeOrder =
+    existingOrder !== undefined ? prev.nextRuntimeOrder : prev.nextRuntimeOrder + 1
+  const seenEventKeys: Record<string, true> = { ...prev.seenEventKeys, [eventKey]: true }
 
   const isGap = cursorResult === 'gap'
   const meta = describeRuntimeEvent(event)
   const recorded: RecordedEvent = {
     ...event,
     receivedAt: nowMs,
+    runtimeOrder: order,
     gap: isGap,
     label: meta.label,
     tone: meta.tone,
+    isUnknownKind: meta.isUnknownKind,
   }
 
   let phase = prev.phase
@@ -381,9 +720,14 @@ export function reduceRuntimeEvent(
   let disconnectedAt = prev.disconnectedAt
   let activeSessionId = prev.activeSessionId
   let activeRequestId = prev.activeRequestId
+  let activeTurnBinding = prev.activeTurnBinding
   let activeTurn = { ...prev.activeTurn }
   const sessionTurns = { ...prev.sessionTurns }
   let sessionContinuity = { ...prev.sessionContinuity }
+  let stopState: StopLifecycleState = { ...prev.stopState }
+  let approvals = prev.approvals
+  let engineeringActivities = prev.engineeringActivities
+  let unauthorizedToolDetected = prev.unauthorizedToolDetected
   let lastError = prev.lastError
 
   // Bind runtimeId immediately on the first accepted event so initialization events are never dropped.
@@ -415,6 +759,11 @@ export function reduceRuntimeEvent(
       process.state = 'running'
       process.exitCode = null
       process.forced = null
+      process.treeConfirmed = null
+      process.contained =
+        typeof event.data?.contained === 'boolean' ? event.data.contained : process.contained
+      process.host = parseProcessIdentity(event.data?.host) ?? process.host
+      process.child = parseProcessIdentity(event.data?.child) ?? process.child
       process.closeReason = null
       break
     case 'connection.initialized':
@@ -431,6 +780,7 @@ export function reduceRuntimeEvent(
       disconnectedAt = null
       activeSessionId = null
       activeRequestId = null
+      activeTurnBinding = null
       lastError = null
       break
     case 'session.checking':
@@ -486,6 +836,7 @@ export function reduceRuntimeEvent(
       break
     case 'request.rejected':
       lastError = meta.label
+      activeTurnBinding = null
       updateSessionTurn(cur => ({
         ...cur,
         status: 'rejected',
@@ -493,10 +844,16 @@ export function reduceRuntimeEvent(
         lastLabel: meta.label,
       }))
       break
-    case 'turn.started':
+    case 'turn.started': {
       phase = 'running'
       activeSessionId = sid ?? activeSessionId
       activeRequestId = event.requestId ?? activeRequestId
+      const binding = extractTurnBinding(event)
+      activeTurnBinding = binding
+      stopState = {
+        ...emptyStopLifecycleState(),
+        binding,
+      }
       updateSessionTurn(cur => ({
         ...cur,
         status: 'running',
@@ -508,6 +865,7 @@ export function reduceRuntimeEvent(
         lastLabel: meta.label,
       }))
       break
+    }
     case 'provider.activity':
       phase = 'running'
       updateSessionTurn(cur => ({
@@ -535,7 +893,31 @@ export function reduceRuntimeEvent(
       }))
       break
     }
+    case 'cancel.requested':
+      stopState = {
+        ...stopState,
+        cancelRequested: { seq: event.seq, at: nowMs },
+      }
+      break
+    case 'cancel.acknowledged':
+      stopState = {
+        ...stopState,
+        providerAcknowledged: { seq: event.seq, at: nowMs },
+      }
+      break
+    case 'turn.terminated':
+      activeTurnBinding = null
+      stopState = {
+        ...stopState,
+        turnTerminated: {
+          seq: event.seq,
+          status: typeof event.data?.status === 'string' ? event.data.status : null,
+          at: nowMs,
+        },
+      }
+      break
     case 'turn.completed':
+      activeTurnBinding = null
       updateSessionTurn(cur => ({
         ...cur,
         status: 'completed',
@@ -546,6 +928,7 @@ export function reduceRuntimeEvent(
       }))
       break
     case 'turn.failed':
+      activeTurnBinding = null
       lastError = meta.label
       updateSessionTurn(cur => ({
         ...cur,
@@ -557,6 +940,7 @@ export function reduceRuntimeEvent(
       }))
       break
     case 'turn.unknown':
+      activeTurnBinding = null
       lastError = meta.label
       updateSessionTurn(cur => ({
         ...cur,
@@ -567,6 +951,139 @@ export function reduceRuntimeEvent(
         lastLabel: meta.label,
       }))
       break
+    case 'approval.requested': {
+      const recordKey = `${event.runtimeId}:${event.seq}`
+      const existing = approvals.find(item => item.key === recordKey)
+      const source = event.data?.source === 'fixture' ? 'fixture' : 'live'
+      approvals = upsertApproval(approvals, {
+        key: recordKey,
+        runtimeId: event.runtimeId,
+        requestSeq: event.seq,
+        resolvedSeq: existing?.resolvedSeq ?? null,
+        sessionId: event.sessionId,
+        requestId: event.requestId,
+        threadId: event.threadId,
+        turnId: event.turnId,
+        action: typeof event.data?.action === 'string' ? event.data.action : 'unknown',
+        source,
+        available: event.data?.available === true,
+        expires: typeof event.data?.expires === 'number' ? event.data.expires : null,
+        decision: existing?.decision ?? null,
+        reason: existing?.reason ?? null,
+        evidenceSha256: existing?.evidenceSha256 ?? null,
+        localDecisionOnly: true,
+        requestedAt: nowMs,
+        resolvedAt: existing?.resolvedAt ?? null,
+      })
+      break
+    }
+    case 'approval.resolved': {
+      const reqSeq =
+        typeof event.data?.requestSeq === 'number' && Number.isSafeInteger(event.data.requestSeq)
+          ? event.data.requestSeq
+          : event.seq
+      const recordKey = `${event.runtimeId}:${reqSeq}`
+      const existing = approvals.find(item => item.key === recordKey)
+      const source =
+        event.data?.source === 'fixture'
+          ? 'fixture'
+          : existing?.source ?? 'live'
+      approvals = upsertApproval(approvals, {
+        key: recordKey,
+        runtimeId: event.runtimeId,
+        requestSeq: reqSeq,
+        resolvedSeq: event.seq,
+        sessionId: existing?.sessionId ?? event.sessionId,
+        requestId: existing?.requestId ?? event.requestId,
+        threadId: existing?.threadId ?? event.threadId,
+        turnId: existing?.turnId ?? event.turnId,
+        action: existing?.action ?? 'unknown',
+        source,
+        available: existing?.available ?? false,
+        expires: existing?.expires ?? null,
+        decision: typeof event.data?.decision === 'string' ? event.data.decision : 'denied',
+        reason: typeof event.data?.reason === 'string' ? event.data.reason : null,
+        evidenceSha256: existing?.evidenceSha256 ?? null,
+        localDecisionOnly: true,
+        requestedAt: existing?.requestedAt ?? nowMs,
+        resolvedAt: nowMs,
+      })
+      break
+    }
+    case 'tool.started':
+    case 'tool.ended': {
+      const authorized = event.data?.authorized === true
+      if (!authorized) {
+        unauthorizedToolDetected = true
+        lastError = meta.label
+      }
+      engineeringActivities = appendEngineeringActivity(engineeringActivities, {
+        key: eventKey,
+        runtimeId: event.runtimeId,
+        seq: event.seq,
+        kind: event.kind,
+        sessionId: event.sessionId,
+        requestId: event.requestId,
+        threadId: event.threadId,
+        turnId: event.turnId,
+        source: typeof event.data?.source === 'string' ? event.data.source : 'provider',
+        action: null,
+        toolKind: typeof event.data?.kind === 'string' ? event.data.kind : null,
+        status: typeof event.data?.status === 'string' ? event.data.status : null,
+        changeCount:
+          typeof event.data?.changeCount === 'number' ? event.data.changeCount : null,
+        // Strictly verbatim from trusted driver field; never infer from text.
+        testStatus:
+          typeof event.data?.testStatus === 'string' ? event.data.testStatus : null,
+        authorized,
+        bytes: null,
+        requestSeq: null,
+        sha256: null,
+        receivedAt: nowMs,
+      })
+      break
+    }
+    case 'engineering.requested':
+    case 'file.read':
+    case 'evidence.linked': {
+      const reqSeq =
+        typeof event.data?.requestSeq === 'number' && Number.isSafeInteger(event.data.requestSeq)
+          ? event.data.requestSeq
+          : null
+      const sha256 = typeof event.data?.sha256 === 'string' ? event.data.sha256 : null
+      if (event.kind === 'evidence.linked' && reqSeq !== null && sha256) {
+        const approvalKey = `${event.runtimeId}:${reqSeq}`
+        const existing = approvals.find(item => item.key === approvalKey)
+        if (existing) {
+          approvals = upsertApproval(approvals, {
+            ...existing,
+            evidenceSha256: sha256,
+          })
+        }
+      }
+      engineeringActivities = appendEngineeringActivity(engineeringActivities, {
+        key: eventKey,
+        runtimeId: event.runtimeId,
+        seq: event.seq,
+        kind: event.kind,
+        sessionId: event.sessionId,
+        requestId: event.requestId,
+        threadId: event.threadId,
+        turnId: event.turnId,
+        source: typeof event.data?.source === 'string' ? event.data.source : 'fixture',
+        action: typeof event.data?.action === 'string' ? event.data.action : null,
+        toolKind: null,
+        status: null,
+        changeCount: null,
+        testStatus: null,
+        authorized: null,
+        bytes: typeof event.data?.bytes === 'number' ? event.data.bytes : null,
+        requestSeq: reqSeq,
+        sha256,
+        receivedAt: nowMs,
+      })
+      break
+    }
     case 'reconciliation.started':
       phase = 'reconciling'
       activeSessionId = sid ?? activeSessionId
@@ -607,23 +1124,66 @@ export function reduceRuntimeEvent(
       phase = prev.phase === 'failed' ? 'failed' : 'closing'
       process.closeReason = event.data?.reason ?? process.closeReason
       break
-    case 'process.exit':
-      if (typeof event.data?.pid === 'number') {
-        process.pid = event.data.pid
-      }
-      process.state = 'exited'
-      process.exitCode =
+    case 'process.exit': {
+      const pid = typeof event.data?.pid === 'number' ? event.data.pid : process.pid
+      const exitCode =
         typeof event.data?.code === 'number' ? event.data.code : event.data?.code ?? null
-      process.forced = typeof event.data?.forced === 'boolean' ? event.data.forced : null
+      const forced = typeof event.data?.forced === 'boolean' ? event.data.forced : null
+      const treeConfirmed =
+        typeof event.data?.treeConfirmed === 'boolean' ? event.data.treeConfirmed : null
+      process.pid = pid
+      process.state = 'exited'
+      process.exitCode = exitCode
+      process.forced = forced
+      process.treeConfirmed = treeConfirmed
+      stopState = {
+        ...stopState,
+        processExited: {
+          seq: event.seq,
+          pid,
+          code: exitCode,
+          forced,
+          treeConfirmed,
+          at: nowMs,
+        },
+      }
       break
+    }
     case 'process.unknown':
       phase = 'process_unknown'
       process.state = 'unknown'
+      process.treeConfirmed = false
       disconnectedAt = nowMs
       activeSessionId = null
       activeRequestId = null
+      activeTurnBinding = null
       sessionContinuity = {}
       lastError = meta.label
+      break
+    case 'stop.confirmed':
+      stopState = {
+        ...stopState,
+        stopConfirmed: {
+          seq: event.seq,
+          at: nowMs,
+          preemptedByCompletion: stopState.turnTerminated?.status === 'completed',
+        },
+        stopUnknown: stopState.stopUnknown
+          ? { ...stopState.stopUnknown, active: false }
+          : null,
+      }
+      break
+    case 'stop.unknown':
+      lastError = meta.label
+      stopState = {
+        ...stopState,
+        stopUnknown: {
+          seq: event.seq,
+          at: nowMs,
+          active: true,
+          reason: '缺少原生终态或本地进程树退出证明，禁止重派、接管或重连。',
+        },
+      }
       break
     case 'runtime.disconnected':
       phase = mapDisconnectedPhase(process.closeReason, prev.phase)
@@ -633,25 +1193,40 @@ export function reduceRuntimeEvent(
       disconnectedAt = nowMs
       activeSessionId = null
       activeRequestId = null
+      activeTurnBinding = null
       sessionContinuity = {}
       break
     default:
       break
   }
 
+  const maxEvents = options?.maxEvents ?? MAX_RETAINED_EVENTS
+  const timelineResult = appendToTimeline
+    ? appendSortedDeduped(prev.events, recorded, runtimeOrder, maxEvents)
+    : { events: prev.events, dropped: 0 }
+
   return {
     ...prev,
     runtimeId,
+    runtimeOrder,
+    nextRuntimeOrder,
+    droppedEventCount: prev.droppedEventCount + timelineResult.dropped,
+    seenEventKeys,
     phase,
     process,
     connectedAt,
     disconnectedAt,
     activeSessionId,
     activeRequestId,
+    activeTurnBinding,
     activeTurn,
     sessionTurns,
     sessionContinuity,
-    events: appendToTimeline ? appendSortedDeduped(prev.events, recorded) : prev.events,
+    stopState,
+    approvals,
+    engineeringActivities,
+    unauthorizedToolDetected,
+    events: timelineResult.events,
     hasGap: prev.hasGap || isGap,
     lastError,
   }
@@ -696,6 +1271,7 @@ export function markManualDisconnect(
   if (
     prev.phase === 'exited_user' ||
     prev.phase === 'exited_idle' ||
+    prev.phase === 'exited_cancel' ||
     prev.phase === 'exited_abnormal' ||
     prev.phase === 'process_unknown'
   ) {
@@ -712,6 +1288,7 @@ export function markManualDisconnect(
     disconnectedAt: prev.disconnectedAt ?? nowMs,
     activeSessionId: null,
     activeRequestId: null,
+    activeTurnBinding: null,
     sessionContinuity: {},
   }
 }
@@ -764,13 +1341,18 @@ export function resolveThreadContinuity(
   }
 }
 
+// Preserve empty association (sessionId === null) distinctly from session-bound events.
 export function filterEventsForSession(
   events: readonly RecordedEvent[],
   sessionId: number | undefined,
-  showAll: boolean,
+  scope: EventScopeFilter | boolean = 'all',
 ): RecordedEvent[] {
-  if (showAll || !sessionId) return [...events]
-  return events.filter(ev => ev.sessionId === null || ev.sessionId === sessionId)
+  const mode: EventScopeFilter =
+    typeof scope === 'boolean' ? (scope ? 'all' : 'session') : scope
+  if (mode === 'all') return [...events]
+  if (mode === 'unassociated') return events.filter(ev => ev.sessionId === null)
+  if (!sessionId) return []
+  return events.filter(ev => ev.sessionId === sessionId)
 }
 
 export function isConnectedPhase(phase: ConnectionPhase): boolean {
@@ -799,6 +1381,8 @@ export function connectionPhaseLabel(phase: ConnectionPhase): string {
       return '已主动断开'
     case 'exited_idle':
       return '空闲自动回收'
+    case 'exited_cancel':
+      return '已因取消关闭'
     case 'exited_abnormal':
       return '异常退出已断开'
     case 'process_unknown':
@@ -824,6 +1408,7 @@ export function connectionPhaseTone(phase: ConnectionPhase): EventTone {
     case 'closing':
     case 'exited_user':
     case 'exited_idle':
+    case 'exited_cancel':
       return 'neutral'
   }
 }
@@ -834,6 +1419,10 @@ export function closeReasonLabel(reason: string | null): string {
       return '用户主动断开'
     case 'idle':
       return '空闲 15 分钟自动回收'
+    case 'cancel':
+      return '主动取消轮次关闭'
+    case 'unexpected-request':
+      return '拒绝未授权客户端请求并关闭'
     case 'exit':
       return '子进程提前退出'
     case 'transport':

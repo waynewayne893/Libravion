@@ -111,7 +111,7 @@ test('events are ordered and deduplicated by (runtimeId, seq) and isolate sessio
     makeEvent(2, 'turn.completed', { runtimeId: 'rt-a', sessionId: 1 }),
     makeEvent(1, 'runtime.ready', { runtimeId: 'rt-a' }),
   ]
-  const ordered = sortAndDedupeEvents(unsorted)
+  const ordered = sortAndDedupeEvents(unsorted, { 'rt-a': 1, 'rt-b': 2 })
   assert.deepEqual(
     ordered.map(e => `${e.runtimeId}:${e.seq}`),
     ['rt-a:1', 'rt-a:2', 'rt-b:1', 'rt-b:3'],
@@ -145,13 +145,19 @@ test('events are ordered and deduplicated by (runtimeId, seq) and isolate sessio
   assert.equal(state.sessionTurns[2].turnId, 'turn-2')
 
   // Only one timeline milestone should be recorded for multiple text.delta frames.
-  const s1Events = filterEventsForSession(state.events, 1, false)
+  // Session filter must strictly isolate sessionId === 1 without attributing null events to it.
+  const s1Events = filterEventsForSession(state.events, 1, 'session')
   assert.equal(s1Events.filter(e => e.kind === 'text.delta').length, 1)
   assert.equal(s1Events.some(e => e.sessionId === 2), false)
-  assert.equal(s1Events.some(e => e.sessionId === null && e.kind === 'runtime.ready'), true)
+  assert.equal(s1Events.some(e => e.sessionId === null), false)
 
-  const allEvents = filterEventsForSession(state.events, 1, true)
+  const unassociatedEvents = filterEventsForSession(state.events, 1, 'unassociated')
+  assert.equal(unassociatedEvents.every(e => e.sessionId === null), true)
+  assert.equal(unassociatedEvents.some(e => e.kind === 'runtime.ready'), true)
+
+  const allEvents = filterEventsForSession(state.events, 1, 'all')
   assert.equal(allEvents.some(e => e.sessionId === 2), true)
+  assert.equal(allEvents.some(e => e.sessionId === null && e.kind === 'runtime.ready'), true)
 })
 
 test('distinguishes local SQLite history recovery from verified native thread.resumed', () => {
