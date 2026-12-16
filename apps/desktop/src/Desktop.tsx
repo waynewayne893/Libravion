@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import {
   Activity,
   ArrowUp,
+  Bot,
   Cable,
   Check,
   Database,
@@ -23,6 +24,7 @@ import {
 import darkMark from '../../../docs/assets/brand/libravion-mark-dark.svg'
 import lightMark from '../../../docs/assets/brand/libravion-mark-light.svg'
 import { ActivityPanel } from './ActivityPanel'
+import { DshNativePanel } from './DshNativePanel'
 import { ContinuityPanel } from './ContinuityPanel'
 import { ControlCenterNative, deriveCodexLiveStatus } from './ControlCenterNative'
 import {
@@ -190,7 +192,7 @@ export function Desktop() {
   const [drafts, setDrafts] = useState<Record<number, string>>({})
   const [delta, setDelta] = useState('')
   const [light, setLight] = useState(() => localStorage.getItem('libravion.theme') === 'light')
-  const [view, setView] = useState<'workspace' | 'control'>('workspace')
+  const [view, setView] = useState<'workspace' | 'control' | 'dsh'>('workspace')
   const [rightTab, setRightTab] = useState<'continuity' | 'workspace'>('continuity')
   const [continuityObservations, setContinuityObservations] = useState<ContinuityObservationBook>(
     () => emptyContinuityObservationBook(),
@@ -1124,6 +1126,14 @@ export function Desktop() {
             <LayoutGrid />
             Control Center
           </button>
+          <button
+            type="button"
+            aria-pressed={view === 'dsh'}
+            onClick={() => setView('dsh')}
+          >
+            <Bot />
+            DSH Native
+          </button>
         </nav>
         <span className="crumb">{project?.name ?? '独立会话'}</span>
         <span
@@ -1317,6 +1327,10 @@ export function Desktop() {
               activityState={activityState}
               currentModelName={model}
             />
+          </div>
+        ) : view === 'dsh' ? (
+          <div className="control-scroll">
+            <DshNativePanel />
           </div>
         ) : (
         <div className="columns">
@@ -1802,7 +1816,7 @@ export function Desktop() {
               ? `${connectionPhaseLabel(activityState.phase)} · ${models.length} 个模型 · rt ${shortId(activityState.runtimeId)} · ${formatElapsed(activityState.connectedAt, nowMs)}`
               : connectionPhaseLabel(activityState.phase))}
         </span>
-        <span>{view === 'control' ? 'Control Center · Ctrl+Shift+M 切换' : `${data.turns.length} 条记录`}</span>
+        <span>{view === 'control' ? 'Control Center · Ctrl+Shift+M 切换' : view === 'dsh' ? 'DSH Native · Chat-only · fixture' : `${data.turns.length} 条记录`}</span>
       </footer>
 
       {modal && (

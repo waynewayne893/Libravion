@@ -4,6 +4,7 @@ use tauri::{webview::NewWindowResponse, Url, WebviewUrl, WebviewWindowBuilder};
 
 pub mod agent_adapter;
 pub mod continuity;
+pub mod dsh_native;
 mod events;
 mod harness;
 mod native;
@@ -180,6 +181,53 @@ async fn reconcile(app: tauri::AppHandle, runtime_id: String, session: i64) -> I
     .map_err(|_| "核对中断")?
 }
 
+// M5-C Chat-only native DSH surface. These commands expose only discovery and
+// explicitly labelled offline fixtures; there is no live send/resume command.
+#[tauri::command]
+fn dsh_native_status() -> Ipc<Value> {
+    Ok(dsh_native::status_value())
+}
+
+#[tauri::command]
+fn dsh_native_snapshot(
+    host: State<'_, Mutex<dsh_native::DshNativeHost>>,
+) -> Ipc<Value> {
+    let host = host.lock().map_err(|_| "DSH 原生 chat 状态已锁定".to_owned())?;
+    Ok(host.snapshot())
+}
+
+#[tauri::command]
+fn dsh_native_fixture_seed(
+    host: State<'_, Mutex<dsh_native::DshNativeHost>>,
+) -> Ipc<Value> {
+    let mut host = host.lock().map_err(|_| "DSH 原生 chat 状态已锁定".to_owned())?;
+    host.seed_fixture().map_err(|e| e.to_string())?;
+    Ok(host.snapshot())
+}
+
+#[tauri::command]
+fn dsh_native_fixture_send(
+    host: State<'_, Mutex<dsh_native::DshNativeHost>>,
+    session_id: String,
+    prompt: String,
+) -> Ipc<Value> {
+    let mut host = host.lock().map_err(|_| "DSH 原生 chat 状态已锁定".to_owned())?;
+    host.fixture_send(&session_id, &prompt).map_err(|e| e.to_string())?;
+    Ok(host.snapshot())
+}
+
+#[tauri::command]
+fn dsh_native_fixture_set_config(
+    host: State<'_, Mutex<dsh_native::DshNativeHost>>,
+    session_id: String,
+    config_id: String,
+    value: String,
+) -> Ipc<Value> {
+    let mut host = host.lock().map_err(|_| "DSH 原生 chat 状态已锁定".to_owned())?;
+    host.fixture_set_config(&session_id, &config_id, &value).map_err(|e| e.to_string())?;
+    Ok(host.snapshot())
+}
+
 // This single-page application has no remote views or deep links.
 fn is_entry(url: &Url) -> bool {
     matches!(
@@ -200,7 +248,12 @@ fn main() {
             continuity,
             scheduler,
             harness_capabilities,
-            cancel_turn
+            cancel_turn,
+            dsh_native_status,
+            dsh_native_snapshot,
+            dsh_native_fixture_seed,
+            dsh_native_fixture_send,
+            dsh_native_fixture_set_config
         ])
         .setup(|app| {
             let exe = std::env::current_exe()?;
@@ -228,6 +281,9 @@ fn main() {
                 registry,
                 cwd: base.join("runtime"),
             });
+            let dsh_host = dsh_native::DshNativeHost::open(base.join("dsh-native-chat.json"))
+                .map_err(std::io::Error::other)?;
+            app.manage(Mutex::new(dsh_host));
             let data_dir = home.join("webview2-data");
             WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .data_directory(data_dir)

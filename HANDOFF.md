@@ -1,5 +1,17 @@
 # 当前交接
 
+## [#21](https://github.com/waynewayne893/Libravion/issues/21) · M5-C · DeepSeek Harness Native ACP Adapter (Chat-only) · implementation / 1
+
+- [√] 固定基线 `0c1425456e5e42c2f3e7276f2fffe97fdcc7a81f`（tree `53367b50583a1be8b1f8e01c202b9a6bbdf27143`），隔离分支 `dsh/m5-c-native-adapter` / worktree `.agents/worktrees/m5-c-native-adapter`；认领评论见 Issue #21。
+- [√] 原生 ACP：新增 `src/agent_adapter/dsh_acp.rs`（newline JSON-RPC stdio transport、request id、timeout/disconnect、initialize、session/new|list|resume|close、set_config_option、session/prompt、session/update text/thought/usage、cancel；未验证能力保持 Unknown/Blocked）。`DshNativeAdapter` 实现 `UnifiedAdapter + DshAdapter`，动态读取 configOptions（model/reasoning_effort，Account/API 值不隐式切换），quota UNKNOWN；既有 `DshNotAdmitted` 与 AdapterHub policy 保留。
+- [√] Chat-only 安全：`CHAT_ONLY_REQUIRED_DISABLED` 32 项、overlay builder（read-only/approval never/chat-only/session log off/隔离 DSH_HOME、DSH_AGENTS_HOME、cwd、session root）、实际 effective-config gate evaluator 与 fail-closed launch spec；permission request 一律拒绝；不读写凭据；overlay 不是 OS sandbox / strict Medium IL，不能证明 STOP。
+- [√] 持久化 / UI：`src/dsh_native.rs` 用独立 JSON `workspace-v1/dsh-native-chat.json` 保存 fixture session/request/native session/message/selection/usage（不升级 SQLite v7）；`DshNativePanel.tsx` + `dshNativeModel.ts` 在 Workspace 顶部新增 DSH Native tab，显示 Agent/连接证据状态、model/effort、消息、usage、fixture 标签，仅提供显式离线 fixture 命令，无可发送的 live command。`DSH_NATIVE_ACP.md` 含协议映射与操作手册。
+- [√] **版本漂移阻断**：M5-B-R2 的运行时证据仅为 DSH **0.3.0-rc.2**；本轮直接只读探测到本机为 **0.3.0-rc.3**（EXE hash 也变化），`discovery-installed.json` 记录。liveAdmitted=false；合成 peer 与非 Provider fixture 只验证代码路径，不构成 rc.3 的运行时准入。
+- [√] 验证：`npm run typecheck` 0；`npm run build` 0（1703 modules）；Node **78/78**（既有 76 + DSH UI 2）；`cargo test --release --locked --offline` **120/120**（新增 18 个 DSH/ACP/gate 测试，含 Node synthetic ACP stdio peer）；`cargo build --release --locked --offline` 0；`safety_sql.py` **11/11**。Release EXE `e03d2b2ef93a6575036ae563a650dc5bd380c1a949694468c168c2f5faad9fcb`（12,301,824 bytes）。
+- [√] 隔离 GUI 冒烟（真实 Release EXE，非 Provider，`LIBRAVION_CODEX_EXE=C:\nonexistent-codex.exe`）：Workspace → Control Center（M5-I Policy Known null/未安装一致）→ DSH Native tab → 加载并重启保留 fixture → 显式修改 model/effort → 发送合成 fixture 消息/usage，见 `reports/m5-c-native-adapter/SMOKE.md`。低完整性 EXE 的报告为 DSH not_found；正常只读元数据探测为 rc.3；两种结果仍未准入。
+- 边界：无真实 DSH 进程、无 Provider 推理、无凭据读取；未改 F01/F02/F04 既有 SQLite v7 / quota fence / M4 ownership / Codex path；无 push、无 PR、main 未合并、无 M5-C 自动派工或 Engineering Write。未验证真实 rc.3 协议、真实 resume/cancel/审批拒绝与 OS 沙箱 / strict Medium IL。
+- [ ] `execution=succeeded`（本地离线实现 + 合成验证 + EXE 冒烟）· `review=pending` · `acceptance=pending`。证据见 `reports/m5-c-native-adapter/`。
+
 ## [#20](https://github.com/waynewayne893/Libravion/issues/20) · M5-I-FIX-002 · targeted remediation / 2
 
 - [√] 缺陷依据：`M5-I-INDEPENDENT-DELTA-003` 的两项 UI 问题；固定输入 `ee714f15ac1d5c452ef6c1a6bfad187dcc3e3f22`（tree `9ad2b775be9521bb9e04794de01d664350faaaf0`），分支 `dsh/m5-i-fix-002`、隔离 worktree `.agents/worktrees/m5-i-fix-002`。Issue #20 既有 remediation attempt 1 记录保留；本轮认领为 attempt=2。

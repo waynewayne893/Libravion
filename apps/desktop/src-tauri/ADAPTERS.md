@@ -1,5 +1,7 @@
 # M5-A · Unified Agent Adapter Core
 
+> M5-C adds the DeepSeek Harness native ACP Chat-only implementation alongside the retained DSH placeholder. See [DSH_NATIVE_ACP.md](DSH_NATIVE_ACP.md). Current installed DSH 0.3.0-rc.3 differs from the verified rc.2 evidence; live admission remains blocked and only offline fixtures/synthetic peer tests run.
+
 　　后续 M5 调度、资源预占和只读 IPC 见 [SCHEDULER.md](SCHEDULER.md)。下文保留 M5-A 基线范围。
 
 　　[#17 定向修正](https://github.com/waynewayne893/Libravion/issues/17) 的固定输入为 `codex/m5-agent-adapter-core` @ `47517a287c3e387b67dd1b3e41982bfa6888220c`。下文描述修正后的进程内接口。

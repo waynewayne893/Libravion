@@ -12,6 +12,7 @@ pub mod codex;
 pub mod contract;
 pub mod core_link;
 pub mod dsh;
+pub mod dsh_acp;
 pub mod hub;
 pub mod governance;
 pub mod model;
