@@ -281,8 +281,9 @@ fn main() {
                 registry,
                 cwd: base.join("runtime"),
             });
-            let dsh_host = dsh_native::DshNativeHost::open(base.join("dsh-native-chat.json"))
-                .map_err(std::io::Error::other)?;
+            // DSH fixture corruption is local to the DSH panel. It must not abort
+            // setup before the main window (or the Codex workspace) is created.
+            let dsh_host = dsh_native::DshNativeHost::open_for_app(base.join("dsh-native-chat.json"));
             app.manage(Mutex::new(dsh_host));
             let data_dir = home.join("webview2-data");
             WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))

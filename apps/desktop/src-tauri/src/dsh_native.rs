@@ -76,6 +76,9 @@ impl Default for DshChatStore {
 
 impl DshChatStore {
     pub fn seed_fixture(&mut self) -> Result<bool, String> {
+        if self.sessions.iter().any(|session| !session.fixture) {
+            return Err("cannot seed synthetic fixtures into a store containing non-fixture sessions".into());
+        }
         if !self.sessions.is_empty() { return Ok(false); }
         let catalog = fixture_catalog();
         let model = catalog.current_model.clone();
@@ -124,39 +127,48 @@ impl DshChatStore {
     pub fn fixture_send(&mut self, session_id: &str, prompt: &str) -> Result<(), String> {
         let text = prompt.trim();
         if text.is_empty() || text.len() > 10000 { return Err("fixture prompt must be 1..=10000 bytes".into()); }
+        let index = self.sessions.iter().position(|session| session.id == session_id)
+            .ok_or("dsh fixture session not found")?;
+        if !self.sessions[index].fixture {
+            return Err("only an explicitly labelled fixture session may be used in this build".into());
+        }
+        let next_request = self.next_request.checked_add(1).ok_or("fixture request sequence exhausted")?;
         let request = format!("dsh-fixture-req-{}", self.next_request);
-        self.next_request += 1;
-        let session = self.sessions.iter_mut().find(|s| s.id == session_id).ok_or("dsh fixture session not found")?;
-        if !session.fixture { return Err("only an explicitly labelled fixture session may be used in this build".into()); }
-        let model = session.selected_model.clone().unwrap_or_else(|| "unknown".into());
-        let effort = session.selected_effort.clone().unwrap_or_else(|| "unknown".into());
-        session.messages.push(DshChatMessage {
+        let model = self.sessions[index].selected_model.clone().unwrap_or_else(|| "unknown".into());
+        let effort = self.sessions[index].selected_effort.clone().unwrap_or_else(|| "unknown".into());
+        let user = DshChatMessage {
             id: format!("{request}-user"), request_id: Some(request.clone()), role: "user".into(), text: text.to_string(),
             state: "fixture-sent".into(), stop_reason: None, stop_confirmed: false, text_chunks: 1, usage_updates: Vec::new(), permission_requested: false, note: None,
-        });
-        session.messages.push(DshChatMessage {
+        };
+        let assistant = DshChatMessage {
             id: format!("{request}-assistant"), request_id: Some(request), role: "assistant".into(),
             text: format!("[OFFLINE FIXTURE / 非真实 Provider] 已收到合成文本（{} 字符）。当前选择：{} · 思考 {}。", text.chars().count(), model, effort),
             state: "fixture-reply".into(), stop_reason: Some("end_turn".into()), stop_confirmed: false, text_chunks: 1,
             usage_updates: vec![AcpUsageUpdate { used: 275, size: 1048576 }], permission_requested: false,
             note: Some("fixture — no live DSH process; end_turn is display-only, not a stop proof".into()),
-        });
+        };
+        self.sessions[index].messages.push(user);
+        self.sessions[index].messages.push(assistant);
+        self.next_request = next_request;
         Ok(())
     }
 
     pub fn fixture_set_config(&mut self, session_id: &str, config_id: &str, value: &str) -> Result<(), String> {
         let catalog = fixture_catalog();
-        if catalog.model_config_id.as_deref() != Some(config_id) && catalog.effort_config_id.as_deref() != Some(config_id) {
-            return Err("unknown config option id".into());
+        let is_model = catalog.model_config_id.as_deref() == Some(config_id);
+        let is_effort = catalog.effort_config_id.as_deref() == Some(config_id);
+        if !is_model && !is_effort { return Err("unknown config option id".into()); }
+        if is_model && !catalog.model_value_allowed(value) { return Err("model value not in discovered fixture options".into()); }
+        if is_effort && !catalog.effort_value_allowed(value) { return Err("effort value not in discovered fixture options".into()); }
+        let index = self.sessions.iter().position(|session| session.id == session_id)
+            .ok_or("dsh fixture session not found")?;
+        if !self.sessions[index].fixture {
+            return Err("only an explicitly labelled fixture session may be used in this build".into());
         }
-        let session = self.sessions.iter_mut().find(|s| s.id == session_id).ok_or("dsh fixture session not found")?;
-        if !session.fixture { return Err("only an explicitly labelled fixture session may be used in this build".into()); }
-        if catalog.model_config_id.as_deref() == Some(config_id) {
-            if !catalog.model_value_allowed(value) { return Err("model value not in discovered fixture options".into()); }
-            session.selected_model = Some(value.to_string());
+        if is_model {
+            self.sessions[index].selected_model = Some(value.to_string());
         } else {
-            if !catalog.effort_value_allowed(value) { return Err("effort value not in discovered fixture options".into()); }
-            session.selected_effort = Some(value.to_string());
+            self.sessions[index].selected_effort = Some(value.to_string());
         }
         Ok(())
     }
@@ -165,6 +177,7 @@ impl DshChatStore {
 pub struct DshNativeHost {
     path: PathBuf,
     pub store: DshChatStore,
+    unavailable_reason: Option<String>,
 }
 
 impl DshNativeHost {
@@ -179,29 +192,76 @@ impl DshNativeHost {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => DshChatStore::default(),
             Err(e) => return Err(format!("cannot read DSH native chat state: {e}")),
         };
-        Ok(Self { path, store })
+        Ok(Self { path, store, unavailable_reason: None })
     }
 
-    fn persist(&self) -> Result<(), String> {
-        if let Some(parent) = self.path.parent() { std::fs::create_dir_all(parent).map_err(|e| e.to_string())?; }
-        let tmp = self.path.with_extension("json.tmp");
-        let bytes = serde_json::to_vec_pretty(&self.store).map_err(|e| e.to_string())?;
-        std::fs::write(&tmp, bytes).map_err(|e| e.to_string())?;
-        std::fs::rename(&tmp, &self.path).map_err(|e| e.to_string())
+    /// Application-startup entry point: a corrupt, unsupported or unreadable
+    /// fixture only disables the DSH panel. The original file is left untouched
+    /// and the main window / Codex workspace can still start normally.
+    pub fn open_for_app(path: impl Into<PathBuf>) -> Self {
+        let path = path.into();
+        match Self::open(&path) {
+            Ok(host) => host,
+            Err(reason) => Self {
+                path,
+                store: DshChatStore::default(),
+                unavailable_reason: Some(reason),
+            },
+        }
+    }
+
+    pub fn is_available(&self) -> bool { self.unavailable_reason.is_none() }
+    pub fn unavailable_reason(&self) -> Option<&str> { self.unavailable_reason.as_deref() }
+
+    fn require_available(&self) -> Result<(), String> {
+        match &self.unavailable_reason {
+            Some(reason) => Err(format!("DSH native fixture is unavailable; original data retained: {reason}")),
+            None => Ok(()),
+        }
+    }
+
+    fn persist_store(path: &std::path::Path, store: &DshChatStore) -> Result<(), String> {
+        if let Some(parent) = path.parent() { std::fs::create_dir_all(parent).map_err(|e| e.to_string())?; }
+        let tmp = path.with_extension("json.tmp");
+        let bytes = serde_json::to_vec_pretty(store).map_err(|e| e.to_string())?;
+        if let Err(error) = std::fs::write(&tmp, bytes) {
+            let _ = std::fs::remove_file(&tmp);
+            return Err(error.to_string());
+        }
+        if let Err(error) = std::fs::rename(&tmp, path) {
+            let _ = std::fs::remove_file(&tmp);
+            return Err(error.to_string());
+        }
+        Ok(())
     }
 
     pub fn seed_fixture(&mut self) -> Result<bool, String> {
-        let changed = self.store.seed_fixture()?;
-        if changed { self.persist()?; }
+        self.require_available()?;
+        let mut next = self.store.clone();
+        let changed = next.seed_fixture()?;
+        if changed {
+            Self::persist_store(&self.path, &next)?;
+            self.store = next;
+        }
         Ok(changed)
     }
+
     pub fn fixture_send(&mut self, session_id: &str, prompt: &str) -> Result<(), String> {
-        self.store.fixture_send(session_id, prompt)?;
-        self.persist()
+        self.require_available()?;
+        let mut next = self.store.clone();
+        next.fixture_send(session_id, prompt)?;
+        Self::persist_store(&self.path, &next)?;
+        self.store = next;
+        Ok(())
     }
+
     pub fn fixture_set_config(&mut self, session_id: &str, config_id: &str, value: &str) -> Result<(), String> {
-        self.store.fixture_set_config(session_id, config_id, value)?;
-        self.persist()
+        self.require_available()?;
+        let mut next = self.store.clone();
+        next.fixture_set_config(session_id, config_id, value)?;
+        Self::persist_store(&self.path, &next)?;
+        self.store = next;
+        Ok(())
     }
 
     pub fn snapshot(&self) -> Value {
@@ -209,13 +269,18 @@ impl DshNativeHost {
             "schema": 1,
             "sessions": self.store.sessions,
             "fixtureCatalog": fixture_catalog(),
+            "fixtureAvailable": self.unavailable_reason.is_none(),
+            "unavailableReason": self.unavailable_reason,
             "productionLiveAdmitted": false,
         })
     }
 }
 
 pub fn status_value() -> Value {
-    let probe = DshInstallProbe::probe_installed();
+    status_value_for_probe(DshInstallProbe::probe_installed())
+}
+
+fn status_value_for_probe(probe: DshInstallProbe) -> Value {
     let adapter = DshNativeAdapter::new(dsh_chat_identity(), probe.clone(), Some(fixture_catalog()));
     json!({
         "probe": probe,
@@ -234,11 +299,11 @@ pub fn ensure_fixture(host: &mut DshNativeHost) -> Result<Value, String> {
     Ok(host.snapshot())
 }
 
-/// True only when the installed path/version check matches verified evidence and
-/// a measured effective-config gate would allow a Chat-only launch. The product
-/// remains blocked regardless in this offline M5-C attempt (no live admission).
-pub fn live_path_could_be_admitted(probe: &DshInstallProbe, gate_ok: bool) -> bool {
-    probe.live_evidence_ready() && gate_ok
+/// Offline-only precondition helper for tests: historical evidence match plus a
+/// caller-supplied placeholder gate. This NEVER means admission; the product
+/// status hardcodes liveAdmitted=false and no production launch path is wired.
+pub fn offline_evidence_preconditions_met(probe: &DshInstallProbe, gate_placeholder: bool) -> bool {
+    probe.live_evidence_ready() && gate_placeholder
 }
 
 #[cfg(test)]
@@ -281,9 +346,26 @@ mod tests {
         assert_eq!(drift.state, "version_drift");
         assert!(drift.package_version.as_deref() == Some("0.3.0-rc.3"));
         assert!(!drift.live_evidence_ready());
-        assert!(!live_path_could_be_admitted(&drift, true));
-        assert!(live_path_could_be_admitted(&matched, true));
+        assert!(!offline_evidence_preconditions_met(&drift, true));
+        assert!(offline_evidence_preconditions_met(&matched, true));
+        let matched_status = status_value_for_probe(matched.clone());
+        assert_eq!(matched_status["liveAdmitted"], json!(false), "evidence match must still not admit live");
+        assert_eq!(matched_status["productionLiveAdmitted"], Value::Null);
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn f01_discovery_success_never_implies_live_admission() {
+        let matched = DshInstallProbe {
+            cli_path: Some("fixture-cli".into()), executable_path: Some("fixture-exe".into()),
+            package_version: Some(ACP_EVIDENCE_VERSION.into()), evidence_version: ACP_EVIDENCE_VERSION.into(),
+            version_matches_evidence: true, installed: true, read_method: Some("asar".into()),
+            state: "evidence_version_match".into(), detail: "synthetic evidence match".into(),
+        };
+        let status = status_value_for_probe(matched);
+        assert_eq!(status["liveAdmitted"], json!(false));
+        assert_eq!(status["fixtureOnly"], json!(true));
+        assert_ne!(status["adapterCapabilities"]["operations"]["model_discovery"]["admission"], json!("ALLOWED"));
     }
 
     #[test]
@@ -304,23 +386,7 @@ mod tests {
 
     #[test]
     fn measured_effective_chat_gate_must_pass_all_conditions() {
-        let valid = json!({
-            "row_count": 106,
-            "gate_pass": true,
-            "missing_required_rows": [],
-            "required_disabled_total": 32,
-            "required_disabled_ok": 32,
-            "active_tool_provider_rows": [],
-            "active_mcp_rows": [],
-            "errors": [],
-            "session_log_enabled": false,
-            "approval_policy": "never",
-            "sandbox_mode": "read-only",
-            "sandbox_workspaceRoot": "C:/work",
-            "permission_defaultPreset": "chat-only",
-            "permission_chat_only": {"sandbox":"read-only","approval":"never"},
-            "session_root": "C:/sessions"
-        });
+        let valid = full_r2_gate_summary();
         assert!(crate::agent_adapter::dsh_acp::evaluate_effective_chat_gate(&valid, "C:/work", "C:/sessions").is_ok());
         let mut active = valid.clone(); active["active_tool_provider_rows"] = json!(["tool-bash"]);
         assert!(crate::agent_adapter::dsh_acp::evaluate_effective_chat_gate(&active, "C:/work", "C:/sessions").is_err());
@@ -353,6 +419,222 @@ mod tests {
         assert_eq!(reopened.store.sessions[0].selected_model.as_deref(), Some(selected));
         assert_eq!(reopened.store.sessions[0].selected_effort.as_deref(), Some("low"));
         assert!(reopened.store.sessions[0].messages.len() >= 3);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    fn full_r2_gate_summary() -> Value {
+        json!({
+            "path": "synthetic/config-gate.isolated.json",
+            "row_count": 106,
+            "missing_required_rows": [],
+            "required_disabled_ok": 32,
+            "required_disabled_total": 32,
+            "active_tool_provider_rows": [],
+            "active_mcp_rows": [],
+            "acp_config": "deepseek-account",
+            "acp_model": "deepseek-flash",
+            "session_log_enabled": false,
+            "telemetry_disabled": true,
+            "llm_retry_disabled": true,
+            "compaction_disabled": true,
+            "approval_policy": "never",
+            "sandbox_mode": "read-only",
+            "sandbox_workspaceRoot": "C:/work",
+            "permission_defaultPreset": "chat-only",
+            "permission_chat_only": {"sandbox":"read-only","approval":"never"},
+            "session_root": "C:/sessions",
+            "errors": [],
+            "gate_pass": true
+        })
+    }
+
+    #[test]
+    fn f06_counterexample_gate_must_reject_false_disable_details() {
+        let valid = full_r2_gate_summary();
+        assert!(crate::agent_adapter::dsh_acp::evaluate_effective_chat_gate(&valid, "C:/work", "C:/sessions").is_ok());
+        for field in ["telemetry_disabled", "llm_retry_disabled", "compaction_disabled"] {
+            let mut gate = valid.clone();
+            gate[field] = json!(false);
+            assert!(
+                crate::agent_adapter::dsh_acp::evaluate_effective_chat_gate(&gate, "C:/work", "C:/sessions").is_err(),
+                "gate summary pass must not hide false {field}"
+            );
+        }
+    }
+
+    #[test]
+    fn f06_gate_rejects_each_missing_field_wrong_type_and_contradiction() {
+        let valid = full_r2_gate_summary();
+        assert!(crate::agent_adapter::dsh_acp::evaluate_effective_chat_gate(&valid, "C:/work", "C:/sessions").is_ok());
+        let keys = [
+            "path", "row_count", "missing_required_rows", "required_disabled_ok", "required_disabled_total",
+            "active_tool_provider_rows", "active_mcp_rows", "acp_config", "acp_model", "session_log_enabled",
+            "telemetry_disabled", "llm_retry_disabled", "compaction_disabled", "approval_policy", "sandbox_mode",
+            "sandbox_workspaceRoot", "permission_defaultPreset", "permission_chat_only", "session_root", "errors", "gate_pass",
+        ];
+        for key in keys {
+            let mut missing = valid.clone();
+            missing.as_object_mut().unwrap().remove(key);
+            assert!(crate::agent_adapter::dsh_acp::evaluate_effective_chat_gate(&missing, "C:/work", "C:/sessions").is_err(), "missing field must reject: {key}");
+            let mut wrong_type = valid.clone();
+            wrong_type[key] = json!(["wrong-type"]);
+            assert!(crate::agent_adapter::dsh_acp::evaluate_effective_chat_gate(&wrong_type, "C:/work", "C:/sessions").is_err(), "wrong type must reject: {key}");
+        }
+        let contradictions: Vec<(&str, Value)> = vec![
+            ("gate_pass", json!(false)),
+            ("errors", json!(["contradiction"])),
+            ("missing_required_rows", json!(["llm-retry"])),
+            ("active_tool_provider_rows", json!(["tool-bash"])),
+            ("active_mcp_rows", json!(["mcp-client"])),
+            ("required_disabled_total", json!(31)),
+            ("required_disabled_ok", json!(31)),
+            ("row_count", json!(31)),
+            ("session_log_enabled", json!(true)),
+            ("telemetry_disabled", json!(false)),
+            ("llm_retry_disabled", json!(false)),
+            ("compaction_disabled", json!(false)),
+            ("approval_policy", json!("ask")),
+            ("sandbox_mode", json!("workspace-write")),
+            ("sandbox_workspaceRoot", json!("C:/other")),
+            ("permission_defaultPreset", json!("workspace-write")),
+            ("permission_chat_only", json!({"sandbox":"workspace-write","approval":"never"})),
+            ("permission_chat_only", json!({"sandbox":"read-only","approval":"ask"})),
+            ("session_root", json!("C:/other-sessions")),
+            ("acp_config", json!("")),
+            ("acp_model", json!("")),
+            ("path", json!("")),
+        ];
+        for (key, value) in contradictions {
+            let mut gate = valid.clone();
+            gate[key] = value;
+            assert!(crate::agent_adapter::dsh_acp::evaluate_effective_chat_gate(&gate, "C:/work", "C:/sessions").is_err(), "contradiction must reject: {key}");
+        }
+    }
+
+    #[test]
+    fn f06_actual_r2_gate_summary_is_complete_positive() {
+        let gate: Value = serde_json::from_str(include_str!("../tests/r2-config-gate.isolated.json")).unwrap();
+        let workspace = gate["sandbox_workspaceRoot"].as_str().unwrap();
+        let sessions = gate["session_root"].as_str().unwrap();
+        assert_eq!(gate["gate_pass"], json!(true));
+        assert!(crate::agent_adapter::dsh_acp::evaluate_effective_chat_gate(&gate, workspace, sessions).is_ok());
+    }
+
+    fn force_tmp_collision(path: &std::path::Path) -> PathBuf {
+        let tmp = path.with_extension("json.tmp");
+        fs::create_dir(&tmp).unwrap();
+        tmp
+    }
+
+    #[test]
+    fn f07_counterexample_failed_send_persist_leaves_no_message_or_request_counter_change() {
+        let root = temp_dir("f07-send");
+        let path = root.join("dsh-native-chat.json");
+        let mut host = DshNativeHost::open(&path).unwrap();
+        host.seed_fixture().unwrap();
+        let before_messages = host.store.sessions[0].messages.len();
+        let before_next = host.store.next_request;
+        let before_file = fs::read(&path).unwrap();
+        let tmp = force_tmp_collision(&path);
+        let err = host.fixture_send("dsh-fixture-tab-1", "must not remain in memory when save fails").unwrap_err();
+        assert!(!err.is_empty());
+        assert_eq!(host.store.sessions[0].messages.len(), before_messages, "failed save must not retain extra messages");
+        assert_eq!(host.store.next_request, before_next, "failed save must not consume a request id");
+        assert_eq!(fs::read(&path).unwrap(), before_file, "failed save must preserve the original file bytes");
+        let _ = fs::remove_dir(&tmp);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn f07_counterexample_failed_config_persist_leaves_no_selection_change() {
+        let root = temp_dir("f07-config");
+        let path = root.join("dsh-native-chat.json");
+        let mut host = DshNativeHost::open(&path).unwrap();
+        host.seed_fixture().unwrap();
+        let before_model = host.store.sessions[0].selected_model.clone();
+        let before_effort = host.store.sessions[0].selected_effort.clone();
+        let before_file = fs::read(&path).unwrap();
+        let target_model = "[\"deepseek-account\",\"deepseek-v4-pro\"]";
+        let tmp = force_tmp_collision(&path);
+        let err = host.fixture_set_config("dsh-fixture-tab-1", "model", target_model).unwrap_err();
+        assert!(!err.is_empty());
+        assert_eq!(host.store.sessions[0].selected_model, before_model, "failed save must not keep new model selection");
+        assert_eq!(host.store.sessions[0].selected_effort, before_effort);
+        assert_eq!(fs::read(&path).unwrap(), before_file);
+        let _ = fs::remove_dir(&tmp);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn f07_counterexample_failed_seed_persist_leaves_store_empty() {
+        let root = temp_dir("f07-seed");
+        let path = root.join("dsh-native-chat.json");
+        let mut host = DshNativeHost::open(&path).unwrap();
+        let tmp = force_tmp_collision(&path);
+        let err = host.seed_fixture().unwrap_err();
+        assert!(!err.is_empty());
+        assert!(host.store.sessions.is_empty(), "failed seed save must not retain fixture sessions in memory");
+        assert!(!path.exists(), "failed seed save must not create the state file");
+        let _ = fs::remove_dir(&tmp);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn f07_corrupt_unsupported_and_unreadable_fixture_only_disables_dsh_locally() {
+        for (name, bytes) in [
+            ("corrupt", Some(b"{not-json".to_vec())),
+            ("unsupported", Some(br#"{"schema":99,"nextRequest":1,"sessions":[]}"#.to_vec())),
+            ("unreadable", None),
+        ] {
+            let root = temp_dir(&format!("f07-isolated-{name}"));
+            let path = root.join("dsh-native-chat.json");
+            if let Some(bytes) = &bytes {
+                fs::write(&path, bytes).unwrap();
+            } else {
+                fs::create_dir(&path).unwrap();
+            }
+            assert!(DshNativeHost::open(&path).is_err(), "strict open should report {name}");
+            let mut host = DshNativeHost::open_for_app(&path);
+            assert!(!host.is_available(), "{name} fixture must make only DSH unavailable");
+            assert!(host.unavailable_reason().is_some());
+            let snap = host.snapshot();
+            assert_eq!(snap["fixtureAvailable"], json!(false));
+            assert_eq!(snap["sessions"], json!([]));
+            assert_eq!(snap["productionLiveAdmitted"], json!(false));
+            assert!(snap["unavailableReason"].as_str().is_some_and(|value| !value.is_empty()));
+            assert!(host.seed_fixture().is_err());
+            assert!(host.fixture_send("dsh-fixture-tab-1", "no mutation").is_err());
+            assert!(host.fixture_set_config("dsh-fixture-tab-1", "model", "[\"deepseek-account\",\"deepseek-v4-pro\"]").is_err());
+            if let Some(bytes) = &bytes {
+                assert_eq!(&fs::read(&path).unwrap(), bytes, "corrupt/unsupported original bytes must be preserved");
+            } else {
+                assert!(path.is_dir(), "unreadable original object must be preserved");
+            }
+            let _ = fs::remove_dir_all(root);
+        }
+    }
+
+    #[test]
+    fn f07_non_fixture_records_are_refused_by_synthetic_operations() {
+        let root = temp_dir("f07-nonfixture");
+        let path = root.join("dsh-native-chat.json");
+        let mut host = DshNativeHost::open(&path).unwrap();
+        host.seed_fixture().unwrap();
+        let mut tampered = host.store.clone();
+        tampered.sessions[0].fixture = false;
+        fs::write(&path, serde_json::to_vec(&tampered).unwrap()).unwrap();
+        let before_file = fs::read(&path).unwrap();
+        let mut host = DshNativeHost::open(&path).unwrap();
+        let before_messages = host.store.sessions[0].messages.len();
+        let before_next = host.store.next_request;
+        let before_model = host.store.sessions[0].selected_model.clone();
+        assert!(host.fixture_send("dsh-fixture-tab-1", "should be refused").is_err());
+        assert!(host.fixture_set_config("dsh-fixture-tab-1", "model", "[\"deepseek-account\",\"deepseek-v4-pro\"]").is_err());
+        assert!(host.seed_fixture().is_err());
+        assert_eq!(host.store.sessions[0].messages.len(), before_messages);
+        assert_eq!(host.store.next_request, before_next);
+        assert_eq!(host.store.sessions[0].selected_model, before_model);
+        assert_eq!(fs::read(&path).unwrap(), before_file);
         fs::remove_dir_all(root).unwrap();
     }
 }

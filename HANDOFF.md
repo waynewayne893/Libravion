@@ -1,5 +1,20 @@
 # 当前交接
 
+## [#21](https://github.com/waynewayne893/Libravion/issues/21) · M5-C-TARGETED-FIX-001 · implementation / 2
+
+- [√] 固定修复输入 `d73daf74fb791547b95d9d714e634ef658f7529c`（tree `6cef1f18f2e1106b41f7383202ee01741cf785b2`），从该提交创建独立分支 `dsh/m5-c-targeted-fix-001` / worktree `.agents/worktrees/m5-c-targeted-fix-001`；Human 授权见 [comment 7778085760](https://github.com/waynewayne893/Libravion/issues/21#issuecomment-7778085760)，DSH 认领见 [comment 7778120940](https://github.com/waynewayne893/Libravion/issues/21#issuecomment-7778120940)。仅修 F01–F08；原 attempt 1 候选、证据与 review=failed 保留。
+- [√] F01：发现改为只读解析 Windows ASAR 头与所需条目，实际本机探测得 DSH `0.3.0-rc.3` / `version_drift`（`installed=true`、`readMethod=asar`），不再把 ASAR 当普通目录；原 `not_found` 不归因 Low IL。合成归档与注入错误覆盖 not_found / permission_denied / archive_corrupt / cli_missing / unknown_version / version_drift / evidence_version_match；发现成功仍 `liveAdmitted=false`。
+- [√] F02：`AcpClient` 按 runtime、native session、cwd 绑定已验证 configOptions；不同目录/同名 ID 跨 runtime 隔离，未知、已关闭、错 cwd 与越权值均在发送前拒绝。set_config 响应须等于“旧 catalog 仅明确选中字段变为请求值”；未经选择的 Account→API 或 effort 变化置 `NeedsReconcile` 并阻断，需显式 `session/resume` 对账；关闭清除 config，恢复后重新绑定。
+- [√] F03：移除整个 notification 内容签名去重；相同 `ha` 分块追加为 `haha`，相同 usage 快照幂等保存一次且不报错；仍拒绝错会话、multiple message ids、unsupported update 与错响应 ID。原“重复 usage 必须失败”的反向断言已改。
+- [√] F04：引入 `(runtimeId, sessionId, requestId)` 与本地 JSON-RPC id、per-session UNKNOWN 锁及 `AcpRecoveryState`。超时/断线/协议错/错 ID/空或未知 stopReason 后，同会话任何再次提交都在发送前拒绝；其他会话不受影响。`poll_unknown_turn` 可消费迟到正确回复而不重发；显式 `reconcile_unknown_turn` 后新 request id 可发、同文本也可发；关闭的请求 id 不可复用；已对账旧响应在后续请求中被忽略。`stop_reason`、`business_result`（含 `empty`）、`stop_confirmed=false` 分离；取消通知不清锁。
+- [√] F05：`agent_thought_chunk` 在接收分支不读取、不克隆正文；删除 notification 缓存。以合成 marker 验证 success / timeout / disconnect / RPC error / wrong-id 出口的 outcome、error、sent 与 recovery 状态均不含 marker。
+- [√] F06：effective gate evaluator 校验完整 R2 字段明细/汇总一致（含 telemetry、llm_retry、compaction）；逐字段缺省、错类型与矛盾拒绝，实际 R2 gate summary 作为正例通过。32 项、工具/MCP、日志、权限与目录检查保留；`offline_gate_placeholder_ok` 仅离线占位，状态 `liveAdmitted` 硬编码 false。
+- [√] F07：fixture seed/send/set_config 先 clone→持久化→成功后换入内存；保存失败不增消息/选择/请求计数，原字节不变。`open_for_app` 将损坏、不支持或不可读 fixture 折成 DSH 局部不可用（`fixtureAvailable:false`/`unavailableReason`）并保留原件，setup 不再阻断主窗口；非 fixture 记录被合成操作拒绝。
+- [√] F08：`DshNativePanel` 以会话 id 保存草稿/错误/忙碌，以全局请求代次及 per-session generation 管理快照/错误；旧 reload 不覆盖新消息，A 的延迟失败只在 A 显示，A pending 不锁 B，发送失败保留草稿，tab 切换保留各自草稿，活动会话消失不回落首 tab、不转移草稿。
+- [√] 协议说明 `apps/desktop/src-tauri/DSH_NATIVE_ACP.md` 已更新；明确区分分块接收与实时 UI 推送、取消通知与活动轮次取消、`end_turn`/进程退出与完整停止证明。冻结 Codex Runtime、M4、M5 Scheduler、SQLite v7、quota fence、ownership/settlement、AdapterHub 宿主策略、工程 Start/Resume 与 #20 核心未改。
+- [√] 本地离线验证：`npm run typecheck` 0；`npm run build` 0；Node **83/83**；Rust `cargo test --release --locked --offline` **150 passed / 0 failed / 1 ignored**（ignored 是需本机 DSH 的只读 ASAR 实测，显式 --ignored 运行通过）；该显式测试读到 rc.3 version_drift。隔离 Release EXE/损坏 fixture 启动与 GUI 冒烟见 `reports/m5-c-targeted-fix-001/`。没有真实 DSH 进程、Provider、凭据、正式库或 Live/Engineering Write。
+- [ ] `execution=succeeded`（限本次 F01–F08 离线定向修复、验证与本地候选） · 新候选 `review=pending` · `acceptance=pending` · **Live=BLOCKED**。未推送、未建 PR、未合并 main；交付后等待 Codex 独立复核与 Human 验收。证据见 `reports/m5-c-targeted-fix-001/`。
+
 ## [#21](https://github.com/waynewayne893/Libravion/issues/21) · M5-C · DeepSeek Harness Native ACP Adapter (Chat-only) · implementation / 1
 
 - [√] 固定基线 `0c1425456e5e42c2f3e7276f2fffe97fdcc7a81f`（tree `53367b50583a1be8b1f8e01c202b9a6bbdf27143`），隔离分支 `dsh/m5-c-native-adapter` / worktree `.agents/worktrees/m5-c-native-adapter`；认领评论见 Issue #21。

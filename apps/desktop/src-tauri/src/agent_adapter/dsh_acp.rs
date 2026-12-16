@@ -11,9 +11,10 @@ use super::dsh::DshAdapter;
 use super::model::*;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
-use std::io::{BufRead, BufReader, Write};
+use std::fs::File;
+use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
@@ -66,7 +67,13 @@ pub struct DshInstallProbe {
     pub package_version: Option<String>,
     pub evidence_version: String,
     pub version_matches_evidence: bool,
-    /// not_found | unknown_version | version_drift | evidence_version_match
+    /// True when an install directory or readable ASAR archive was found. It
+    /// does not by itself admit live execution (admission is a separate gate).
+    pub installed: bool,
+    /// directory | asar: how the read-only metadata was obtained.
+    pub read_method: Option<String>,
+    /// not_found | permission_denied | archive_corrupt | archive_unreadable |
+    /// cli_missing | unknown_version | version_drift | evidence_version_match
     pub state: String,
     pub detail: String,
 }
@@ -75,25 +82,63 @@ impl DshInstallProbe {
     pub fn probe_installed() -> Self {
         match default_dsh_root() {
             Some(root) => Self::probe_root(&root),
-            None => Self::not_found("LOCALAPPDATA is unset"),
+            None => Self::probe_failed("not_found", "LOCALAPPDATA is unset", None),
         }
     }
 
+    /// Probe either an unpacked directory or the path of a directory inside an
+    /// Electron ASAR archive (the shape used by the real Windows installation:
+    /// resources/app.asar/dsh). The archive is read only; no CLI is launched.
     pub fn probe_root(root: &Path) -> Self {
-        let cli = root.join("node_modules").join("@deepseek-ai").join("dsh-desktop-host").join("lib").join("cli.js");
-        let executable = root
-            .parent()
-            .and_then(Path::parent)
-            .and_then(Path::parent)
-            .map(|p| p.join("DeepSeek Harness.exe"));
-        let package_version = read_package_version(root);
-        let exists = cli.is_file();
-        let (state, detail) = if !exists {
-            ("not_found", "DSH desktop CLI was not found at the expected app.asar path".to_string())
-        } else if package_version.is_none() {
-            ("unknown_version", "DSH package version could not be read from the local runtime metadata".to_string())
+        let access = match locate_install_source(root) {
+            Ok(Some(access)) => access,
+            Ok(None) => {
+                return Self::probe_failed(
+                    "not_found",
+                    "DSH installation archive or directory was not found",
+                    None,
+                )
+            }
+            Err(error) => return Self::probe_error(root, &error),
+        };
+        let read_method = Some(access.kind().to_string()).or(None);
+        let cli_path_buf = root
+            .join("node_modules")
+            .join("@deepseek-ai")
+            .join("dsh-desktop-host")
+            .join("lib")
+            .join("cli.js");
+        match access.read(DSH_CLI_REL, DSH_PROBE_META_LIMIT) {
+            Ok(Some(_)) => {}
+            Ok(None) => {
+                return Self {
+                    cli_path: None,
+                    executable_path: find_dsh_executable(root),
+                    package_version: read_install_version(&access).ok().flatten(),
+                    evidence_version: ACP_EVIDENCE_VERSION.to_string(),
+                    version_matches_evidence: false,
+                    installed: true,
+                    read_method,
+                    state: "cli_missing".to_string(),
+                    detail: "DSH installation was found but the expected ACP CLI entry is missing".to_string(),
+                }
+            }
+            Err(error) => return Self::probe_error_with_method(root, &error, read_method),
+        }
+        let package_version = match read_install_version(&access) {
+            Ok(version) => version,
+            Err(error) => return Self::probe_error_with_method(root, &error, read_method),
+        };
+        let (state, detail) = if package_version.is_none() {
+            (
+                "unknown_version",
+                "DSH installation and CLI were found, but runtime package metadata could not establish a version".to_string(),
+            )
         } else if package_version.as_deref() == Some(ACP_EVIDENCE_VERSION) {
-            ("evidence_version_match", format!("matches M5-B-R2 evidence version {ACP_EVIDENCE_VERSION}"))
+            (
+                "evidence_version_match",
+                format!("installed DSH matches M5-B-R2 evidence version {ACP_EVIDENCE_VERSION}; live admission is still false"),
+            )
         } else {
             (
                 "version_drift",
@@ -104,31 +149,276 @@ impl DshInstallProbe {
             )
         };
         Self {
-            cli_path: exists.then(|| cli.to_string_lossy().into_owned()),
-            executable_path: executable.filter(|p| p.is_file()).map(|p| p.to_string_lossy().into_owned()),
+            cli_path: Some(cli_path_buf.to_string_lossy().into_owned()),
+            executable_path: find_dsh_executable(root),
             package_version,
             evidence_version: ACP_EVIDENCE_VERSION.to_string(),
             version_matches_evidence: state == "evidence_version_match",
+            installed: true,
+            read_method,
             state: state.to_string(),
             detail,
         }
     }
 
-    fn not_found(detail: &str) -> Self {
+    fn probe_failed(state: &str, detail: &str, read_method: Option<String>) -> Self {
         Self {
             cli_path: None,
             executable_path: None,
             package_version: None,
             evidence_version: ACP_EVIDENCE_VERSION.to_string(),
             version_matches_evidence: false,
-            state: "not_found".to_string(),
+            installed: false,
+            read_method,
+            state: state.to_string(),
             detail: detail.to_string(),
         }
     }
 
-    pub fn live_evidence_ready(&self) -> bool {
-        self.version_matches_evidence && self.cli_path.is_some()
+    fn probe_error(root: &Path, error: &DshProbeError) -> Self {
+        Self::probe_error_with_method(root, error, None)
     }
+
+    fn probe_error_with_method(root: &Path, error: &DshProbeError, read_method: Option<String>) -> Self {
+        Self {
+            cli_path: None,
+            executable_path: find_dsh_executable(root),
+            package_version: None,
+            evidence_version: ACP_EVIDENCE_VERSION.to_string(),
+            version_matches_evidence: false,
+            installed: false,
+            read_method,
+            state: error.state().to_string(),
+            detail: error.detail(),
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn probe_injected_error(error: &DshProbeError) -> Self {
+        Self::probe_failed(error.state(), &error.detail(), None)
+    }
+
+    pub fn live_evidence_ready(&self) -> bool {
+        self.installed && self.version_matches_evidence && self.cli_path.is_some()
+    }
+}
+
+const DSH_CLI_REL: &str = "node_modules/@deepseek-ai/dsh-desktop-host/lib/cli.js";
+const DSH_PROBE_META_LIMIT: u64 = 32 * 1024 * 1024;
+const DSH_ASAR_MAX_HEADER: u64 = 64 * 1024 * 1024;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum DshProbeError {
+    NotFound,
+    PermissionDenied,
+    Corrupt(String),
+    Unreadable(String),
+}
+
+impl DshProbeError {
+    fn state(&self) -> &'static str {
+        match self {
+            Self::NotFound => "not_found",
+            Self::PermissionDenied => "permission_denied",
+            Self::Corrupt(_) => "archive_corrupt",
+            Self::Unreadable(_) => "archive_unreadable",
+        }
+    }
+    fn detail(&self) -> String {
+        match self {
+            Self::NotFound => "DSH installation archive or directory was not found".to_string(),
+            Self::PermissionDenied => "access was denied while reading DSH installation metadata (read-only probe; not a version result)".to_string(),
+            Self::Corrupt(message) => format!("DSH ASAR archive is malformed: {message}"),
+            Self::Unreadable(message) => format!("DSH installation metadata could not be read: {message}"),
+        }
+    }
+}
+
+fn probe_io_error(error: &std::io::Error) -> DshProbeError {
+    match error.kind() {
+        std::io::ErrorKind::NotFound => DshProbeError::NotFound,
+        std::io::ErrorKind::PermissionDenied => DshProbeError::PermissionDenied,
+        _ => DshProbeError::Unreadable(clipped(&error.to_string(), 200)),
+    }
+}
+
+enum InstallAccess {
+    Directory(PathBuf),
+    Archive { path: PathBuf, data_start: u64, file_len: u64, root: Value, prefix: Vec<String> },
+}
+
+impl InstallAccess {
+    fn kind(&self) -> &'static str {
+        match self {
+            Self::Directory(_) => "directory",
+            Self::Archive { .. } => "asar",
+        }
+    }
+
+    fn read(&self, relative: &str, limit: u64) -> Result<Option<Vec<u8>>, DshProbeError> {
+        match self {
+            Self::Directory(root) => read_directory_entry(&root.join(relative), limit),
+            Self::Archive { path, data_start, file_len, root, prefix } => {
+                read_archive_entry(path, *data_start, *file_len, root, prefix, relative, limit)
+            }
+        }
+    }
+}
+
+fn read_directory_entry(path: &Path, limit: u64) -> Result<Option<Vec<u8>>, DshProbeError> {
+    let meta = match std::fs::metadata(path) {
+        Ok(meta) => meta,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(probe_io_error(&error)),
+    };
+    if !meta.is_file() { return Ok(None); }
+    if meta.len() > limit {
+        return Err(DshProbeError::Corrupt("installation metadata entry exceeds the read limit".into()));
+    }
+    std::fs::read(path).map(Some).map_err(|error| probe_io_error(&error))
+}
+
+fn read_archive_entry(
+    path: &Path,
+    data_start: u64,
+    file_len: u64,
+    header: &Value,
+    prefix: &[String],
+    relative: &str,
+    limit: u64,
+) -> Result<Option<Vec<u8>>, DshProbeError> {
+    let mut node = header;
+    for part in prefix.iter().map(String::as_str).chain(relative.split('/')) {
+        if part.is_empty() { continue; }
+        let files = match node.get("files").and_then(Value::as_object) {
+            Some(files) => files,
+            None => return Ok(None),
+        };
+        match files.get(part) {
+            Some(child) => node = child,
+            None => return Ok(None),
+        }
+    }
+    if node.get("files").is_some() { return Ok(None); }
+    if node.get("unpacked").and_then(Value::as_bool) == Some(true) {
+        return Err(DshProbeError::Corrupt("required metadata entry is unpacked and not inside the archive".into()));
+    }
+    if node.get("link").is_some() {
+        return Err(DshProbeError::Corrupt("required metadata entry is a link and cannot be read directly".into()));
+    }
+    let size = node.get("size").and_then(Value::as_u64)
+        .ok_or_else(|| DshProbeError::Corrupt("archive file entry lacks a numeric size".into()))?;
+    let offset = node.get("offset").and_then(Value::as_str)
+        .ok_or_else(|| DshProbeError::Corrupt("archive file entry lacks an offset".into()))?
+        .parse::<u64>()
+        .map_err(|_| DshProbeError::Corrupt("archive file entry offset is not a number".into()))?;
+    if size > limit {
+        return Err(DshProbeError::Corrupt("archive metadata entry exceeds the read limit".into()));
+    }
+    let start = data_start.checked_add(offset)
+        .ok_or_else(|| DshProbeError::Corrupt("archive file offset overflow".into()))?;
+    let end = start.checked_add(size)
+        .ok_or_else(|| DshProbeError::Corrupt("archive file length overflow".into()))?;
+    if end > file_len {
+        return Err(DshProbeError::Corrupt("archive file entry extends beyond the archive".into()));
+    }
+    let mut file = File::open(path).map_err(|error| probe_io_error(&error))?;
+    file.seek(SeekFrom::Start(start)).map_err(|error| probe_io_error(&error))?;
+    let mut bytes = vec![0u8; size as usize];
+    file.read_exact(&mut bytes).map_err(|error| probe_io_error(&error))?;
+    Ok(Some(bytes))
+}
+
+fn locate_install_source(root: &Path) -> Result<Option<InstallAccess>, DshProbeError> {
+    match std::fs::metadata(root) {
+        Ok(meta) if meta.is_dir() => return Ok(Some(InstallAccess::Directory(root.to_path_buf()))),
+        Ok(_) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(probe_io_error(&error)),
+    }
+    // A path under resources/app.asar is not a normal filesystem directory.
+    // Walk up until the first existing object: if it is a file, treat it as an
+    // Electron ASAR archive and probe its JSON directory without extracting it.
+    for ancestor in root.ancestors().skip(1) {
+        match std::fs::metadata(ancestor) {
+            Ok(meta) if meta.is_file() => {
+                let inner = root.strip_prefix(ancestor).map_err(|_| DshProbeError::Unreadable("installation path is not below the archive".into()))?;
+                let prefix: Vec<String> = inner.components()
+                    .filter_map(|part| match part { std::path::Component::Normal(value) => Some(value.to_string_lossy().into_owned()), _ => None })
+                    .collect();
+                return open_asar_archive(ancestor, prefix).map(Some);
+            }
+            Ok(_) => return Ok(None),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(error) => return Err(probe_io_error(&error)),
+        }
+    }
+    Ok(None)
+}
+
+fn open_asar_archive(path: &Path, prefix: Vec<String>) -> Result<InstallAccess, DshProbeError> {
+    let mut file = File::open(path).map_err(|error| probe_io_error(&error))?;
+    let file_len = file.metadata().map_err(|error| probe_io_error(&error))?.len();
+    let mut header_sizes = [0u8; 16];
+    file.read_exact(&mut header_sizes).map_err(|error| {
+        if error.kind() == std::io::ErrorKind::UnexpectedEof { DshProbeError::Corrupt("ASAR header is shorter than 16 bytes".into()) }
+        else { probe_io_error(&error) }
+    })?;
+    let first = u32::from_le_bytes(header_sizes[0..4].try_into().unwrap());
+    let header_pickle = u32::from_le_bytes(header_sizes[4..8].try_into().unwrap()) as u64;
+    let size_pickle = u32::from_le_bytes(header_sizes[8..12].try_into().unwrap()) as u64;
+    let json_len = u32::from_le_bytes(header_sizes[12..16].try_into().unwrap()) as u64;
+    if first != 4
+        || header_pickle != size_pickle + 4
+        || json_len + 4 > size_pickle
+        || header_pickle > DSH_ASAR_MAX_HEADER
+        || 8u64.checked_add(header_pickle).map_or(true, |start| start > file_len)
+    {
+        return Err(DshProbeError::Corrupt("invalid ASAR header size fields".into()));
+    }
+    let mut header_bytes = vec![0u8; json_len as usize];
+    file.seek(SeekFrom::Start(16)).map_err(|error| probe_io_error(&error))?;
+    file.read_exact(&mut header_bytes).map_err(|error| probe_io_error(&error))?;
+    let root: Value = serde_json::from_slice(&header_bytes)
+        .map_err(|_| DshProbeError::Corrupt("ASAR header JSON is invalid".into()))?;
+    if root.get("files").and_then(Value::as_object).is_none() {
+        return Err(DshProbeError::Corrupt("ASAR header lacks a files directory".into()));
+    }
+    Ok(InstallAccess::Archive {
+        path: path.to_path_buf(),
+        data_start: 8 + header_pickle,
+        file_len,
+        root,
+        prefix,
+    })
+}
+
+fn read_install_version(access: &InstallAccess) -> Result<Option<String>, DshProbeError> {
+    if let Some(bytes) = access.read("desktop-runtime.json", DSH_PROBE_META_LIMIT)? {
+        if let Ok(value) = serde_json::from_slice::<Value>(&bytes) {
+            if let Some(version) = value.pointer("/release/version").and_then(Value::as_str) {
+                return Ok(Some(version.to_string()));
+            }
+        }
+    }
+    if let Some(bytes) = access.read("package.json", DSH_PROBE_META_LIMIT)? {
+        if let Ok(value) = serde_json::from_slice::<Value>(&bytes) {
+            if let Some(version) = value.get("version").and_then(Value::as_str) {
+                return Ok(Some(version.to_string()));
+            }
+        }
+    }
+    Ok(None)
+}
+
+fn find_dsh_executable(root: &Path) -> Option<String> {
+    for ancestor in root.ancestors().skip(1).take(5) {
+        let candidate = ancestor.join("DeepSeek Harness.exe");
+        if candidate.is_file() {
+            return Some(candidate.to_string_lossy().into_owned());
+        }
+    }
+    None
 }
 
 fn default_dsh_root() -> Option<PathBuf> {
@@ -142,20 +432,6 @@ fn default_dsh_root() -> Option<PathBuf> {
     Some(PathBuf::from(local).join("Programs").join("DeepSeek Harness").join("resources").join("app.asar").join("dsh"))
 }
 
-fn read_package_version(root: &Path) -> Option<String> {
-    let runtime = std::fs::read_to_string(root.join("desktop-runtime.json")).ok();
-    if let Some(text) = runtime {
-        if let Ok(value) = serde_json::from_str::<Value>(&text) {
-            if let Some(version) = value.pointer("/release/version").and_then(Value::as_str) {
-                return Some(version.to_string());
-            }
-        }
-    }
-    let package = std::fs::read_to_string(root.join("package.json")).ok()?;
-    let value: Value = serde_json::from_str(&package).ok()?;
-    value.get("version").and_then(Value::as_str).map(str::to_owned)
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AcpError {
     Io(String),
@@ -164,6 +440,7 @@ pub enum AcpError {
     Protocol(String),
     Rpc(i64, String),
     Invalid(String),
+    Unknown(String),
 }
 
 impl fmt::Display for AcpError {
@@ -175,6 +452,7 @@ impl fmt::Display for AcpError {
             Self::Protocol(s) => write!(f, "ACP protocol error: {s}"),
             Self::Rpc(code, s) => write!(f, "ACP RPC error {code}: {s}"),
             Self::Invalid(s) => write!(f, "ACP invalid request: {s}"),
+            Self::Unknown(s) => write!(f, "ACP UNKNOWN turn outcome: {s}"),
         }
     }
 }
@@ -299,7 +577,7 @@ impl Drop for StdioAcpTransport {
     fn drop(&mut self) { self.shutdown(); }
 }
 
-#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct AcpInitialize {
     pub protocol_version: u64,
@@ -310,7 +588,7 @@ pub struct AcpInitialize {
     pub session_close: bool,
 }
 
-#[derive(Clone, Debug, Default, Serialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct AcpConfigCatalog {
     pub model_config_id: Option<String>,
@@ -321,7 +599,7 @@ pub struct AcpConfigCatalog {
     pub current_effort: Option<String>,
 }
 
-#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct AcpModelOption {
     pub group: String,
@@ -331,7 +609,7 @@ pub struct AcpModelOption {
     pub description: Option<String>,
 }
 
-#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct AcpEffortOption {
     pub value: String,
@@ -425,7 +703,9 @@ pub struct AcpSessionList {
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct AcpSessionOpen {
+    pub runtime_id: String,
     pub session_id: String,
+    pub cwd: String,
     pub config: AcpConfigCatalog,
 }
 
@@ -433,12 +713,24 @@ pub struct AcpSessionOpen {
 #[serde(rename_all = "camelCase")]
 pub struct AcpUsageUpdate { pub used: u64, pub size: u64 }
 
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum AcpBusinessResult { Text, Empty, Truncated, Refused, Cancelled }
+
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct AcpPromptOutcome {
+    pub runtime_id: String,
+    pub session_id: String,
+    /// Caller-visible stable identity for this logical turn.
+    pub request_id: String,
+    /// Locally allocated JSON-RPC id; persisted in recovery state so late replies cannot alias a new request.
+    pub json_rpc_id: u64,
     pub text: String,
     pub message_id: Option<String>,
+    /// Protocol termination reason, not a business result or a stop proof.
     pub stop_reason: String,
+    pub business_result: AcpBusinessResult,
     pub usage_updates: Vec<AcpUsageUpdate>,
     pub text_chunks: usize,
     pub permission_requested: bool,
@@ -446,25 +738,240 @@ pub struct AcpPromptOutcome {
     pub stop_confirmed: bool,
 }
 
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AcpPromptProgress {
+    pub text: String,
+    pub message_id: Option<String>,
+    pub usage_updates: Vec<AcpUsageUpdate>,
+    pub text_chunks: usize,
+}
+
+impl AcpPromptProgress {
+    fn observe_update(&mut self, msg: &Value, expected_session: &str) -> Result<(), AcpError> {
+        if msg.get("method").and_then(Value::as_str) != Some("session/update") {
+            return Err(AcpError::Protocol("unexpected notification during prompt".into()));
+        }
+        let params = msg.get("params").ok_or_else(|| AcpError::Protocol("session/update lacks params".into()))?;
+        if params.get("sessionId").and_then(Value::as_str) != Some(expected_session) {
+            return Err(AcpError::Protocol("session/update belongs to another session".into()));
+        }
+        let update = params.get("update").ok_or_else(|| AcpError::Protocol("session/update lacks update".into()))?;
+        match update.get("sessionUpdate").and_then(Value::as_str).unwrap_or("") {
+            "agent_message_chunk" => {
+                if update.get("content").and_then(|c| c.get("type")).and_then(Value::as_str) != Some("text") {
+                    return Err(AcpError::Protocol("non-text agent_message_chunk is outside Chat-only text mode".into()));
+                }
+                let chunk = update.get("content").and_then(|c| c.get("text")).and_then(Value::as_str)
+                    .ok_or_else(|| AcpError::Protocol("text chunk misses text".into()))?;
+                if self.text.len().saturating_add(chunk.len()) > 2_000_000 {
+                    return Err(AcpError::Protocol("assistant text exceeds local safety limit".into()));
+                }
+                self.text_chunks += 1;
+                self.text.push_str(chunk);
+                if let Some(id) = update.get("messageId").and_then(Value::as_str) {
+                    if self.message_id.as_deref().is_some_and(|prev| prev != id) {
+                        return Err(AcpError::Protocol("multiple assistant message ids in one turn".into()));
+                    }
+                    self.message_id = Some(id.to_string());
+                }
+            }
+            // This branch deliberately does not read or clone the content. The raw
+            // notification Value is dropped at receipt and no thought text enters
+            // progress, recovery state, errors, logs or snapshots.
+            "agent_thought_chunk" => {}
+            "usage_update" => {
+                let used = update.get("used").and_then(Value::as_u64)
+                    .ok_or_else(|| AcpError::Protocol("usage_update lacks used".into()))?;
+                let size = update.get("size").and_then(Value::as_u64)
+                    .ok_or_else(|| AcpError::Protocol("usage_update lacks size".into()))?;
+                let snapshot = AcpUsageUpdate { used, size };
+                // usage_update is a latest-context snapshot, not a text event. Equal
+                // snapshots are idempotent and never added twice; no event is dropped
+                // based on text/content equality.
+                if self.usage_updates.last() != Some(&snapshot) {
+                    self.usage_updates.push(snapshot);
+                }
+            }
+            _ => return Err(AcpError::Protocol("unsupported sessionUpdate kind during prompt".into())),
+        }
+        Ok(())
+    }
+
+    fn into_outcome(
+        self,
+        result: &Value,
+        runtime_id: &str,
+        session_id: &str,
+        request_id: &str,
+        json_rpc_id: u64,
+        permission_requested: bool,
+    ) -> Result<AcpPromptOutcome, AcpError> {
+        let stop_reason = result.get("stopReason").and_then(Value::as_str)
+            .ok_or_else(|| AcpError::Protocol("prompt response lacks stopReason".into()))?;
+        let business_result = match stop_reason {
+            "end_turn" => if self.text.trim().is_empty() { AcpBusinessResult::Empty } else { AcpBusinessResult::Text },
+            "max_tokens" | "max_turn_requests" => AcpBusinessResult::Truncated,
+            "refusal" => AcpBusinessResult::Refused,
+            "cancelled" => AcpBusinessResult::Cancelled,
+            _ => return Err(AcpError::Protocol("unknown stopReason in prompt response".into())),
+        };
+        Ok(AcpPromptOutcome {
+            runtime_id: runtime_id.to_string(),
+            session_id: session_id.to_string(),
+            request_id: request_id.to_string(),
+            json_rpc_id,
+            text: self.text,
+            message_id: self.message_id,
+            stop_reason: stop_reason.to_string(),
+            business_result,
+            usage_updates: self.usage_updates,
+            text_chunks: self.text_chunks,
+            permission_requested,
+            stop_confirmed: false,
+        })
+    }
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum AcpSessionLifecycle { Active, Closed, NeedsReconcile }
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AcpUnknownTurn {
+    pub request_id: String,
+    pub json_rpc_id: u64,
+    pub reason: String,
+    pub progress: AcpPromptProgress,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AcpSessionBinding {
+    pub runtime_id: String,
+    pub session_id: String,
+    pub cwd: String,
+    pub lifecycle: AcpSessionLifecycle,
+    pub config: Option<AcpConfigCatalog>,
+    pub unknown_turn: Option<AcpUnknownTurn>,
+    /// Request identities that reached a terminal (success, explicit RPC error or
+    /// explicit reconciliation). Reusing one does not submit another turn.
+    pub closed_request_ids: Vec<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AcpRecoveryState {
+    pub schema: u32,
+    pub runtime_id: String,
+    pub next_jsonrpc_id: u64,
+    pub next_request_seq: u64,
+    pub retired_response_ids: Vec<u64>,
+    pub initialize: Option<AcpInitialize>,
+    pub permission_requests: usize,
+    pub sessions: Vec<AcpSessionBinding>,
+}
+
+pub const ACP_RECOVERY_SCHEMA: u32 = 1;
+
+enum PromptFrame {
+    Continue,
+    Response(Value),
+}
+
 pub struct AcpClient<T: AcpTransport> {
     transport: T,
+    runtime_id: String,
     next_id: u64,
-    notifications: Vec<Value>,
+    next_request_seq: u64,
+    sessions: BTreeMap<String, AcpSessionBinding>,
+    retired_response_ids: BTreeSet<u64>,
     pub initialize: Option<AcpInitialize>,
-    pub config: Option<AcpConfigCatalog>,
     pub permission_requests: usize,
 }
 
 impl<T: AcpTransport> AcpClient<T> {
     pub fn new(transport: T) -> Self {
-        Self { transport, next_id: 1, notifications: Vec::new(), initialize: None, config: None, permission_requests: 0 }
+        Self::new_for_runtime("acp-runtime-local", transport)
     }
+
+    pub fn new_for_runtime(runtime_id: &str, transport: T) -> Self {
+        Self {
+            transport,
+            runtime_id: runtime_id.to_string(),
+            next_id: 1,
+            next_request_seq: 1,
+            sessions: BTreeMap::new(),
+            retired_response_ids: BTreeSet::new(),
+            initialize: None,
+            permission_requests: 0,
+        }
+    }
+
+    pub fn runtime_id(&self) -> &str { &self.runtime_id }
     pub fn transport(&self) -> &T { &self.transport }
     pub fn shutdown(&mut self) { self.transport.shutdown(); }
     pub fn transport_mut(&mut self) -> &mut T { &mut self.transport }
+    pub fn session(&self, session_id: &str) -> Option<&AcpSessionBinding> { self.sessions.get(session_id) }
+    pub fn pending_unknown(&self, session_id: &str) -> Option<&AcpUnknownTurn> {
+        self.sessions.get(session_id).and_then(|binding| binding.unknown_turn.as_ref())
+    }
+
+    pub fn recovery_state(&self) -> AcpRecoveryState {
+        AcpRecoveryState {
+            schema: ACP_RECOVERY_SCHEMA,
+            runtime_id: self.runtime_id.clone(),
+            next_jsonrpc_id: self.next_id,
+            next_request_seq: self.next_request_seq,
+            retired_response_ids: self.retired_response_ids.iter().copied().collect(),
+            initialize: self.initialize.clone(),
+            permission_requests: self.permission_requests,
+            sessions: self.sessions.values().cloned().collect(),
+        }
+    }
+
+    pub fn restore_from_recovery(transport: T, state: AcpRecoveryState) -> Result<Self, AcpError> {
+        if state.schema != ACP_RECOVERY_SCHEMA {
+            return Err(AcpError::Invalid("unsupported ACP recovery state schema".into()));
+        }
+        if state.runtime_id.trim().is_empty() {
+            return Err(AcpError::Invalid("recovery state lacks a runtime id".into()));
+        }
+        if state.next_jsonrpc_id == 0 {
+            return Err(AcpError::Invalid("recovery state next JSON-RPC id must be positive".into()));
+        }
+        let mut sessions = BTreeMap::new();
+        let mut max_seen_jsonrpc = 0u64;
+        for binding in &state.sessions {
+            if binding.runtime_id != state.runtime_id {
+                return Err(AcpError::Invalid("recovery session runtime id does not match the client runtime".into()));
+            }
+            if binding.session_id.trim().is_empty() || sessions.contains_key(&binding.session_id) {
+                return Err(AcpError::Invalid("recovery state has an empty or duplicate native session id".into()));
+            }
+            if let Some(unknown) = &binding.unknown_turn {
+                max_seen_jsonrpc = max_seen_jsonrpc.max(unknown.json_rpc_id);
+            }
+            sessions.insert(binding.session_id.clone(), binding.clone());
+        }
+        if state.next_jsonrpc_id <= max_seen_jsonrpc {
+            return Err(AcpError::Invalid("recovery state next JSON-RPC id does not advance past an unknown turn".into()));
+        }
+        Ok(Self {
+            transport,
+            runtime_id: state.runtime_id,
+            next_id: state.next_jsonrpc_id,
+            next_request_seq: state.next_request_seq.max(1),
+            sessions,
+            retired_response_ids: state.retired_response_ids.into_iter().collect(),
+            initialize: state.initialize,
+            permission_requests: state.permission_requests,
+        })
+    }
 
     fn response_result(msg: Value) -> Result<Value, AcpError> {
-        if let Some(err) = msg.get("error") {
+        if let Some(err) = msg.get("error").filter(|value| !value.is_null()) {
             let code = err.get("code").and_then(Value::as_i64).unwrap_or(-32603);
             let message = err.get("message").and_then(Value::as_str).unwrap_or("unknown ACP RPC error");
             return Err(AcpError::Rpc(code, redact_for_log(message)));
@@ -491,13 +998,27 @@ impl<T: AcpTransport> AcpClient<T> {
         let deadline = Instant::now() + timeout;
         loop {
             let now = Instant::now();
-            if now >= deadline { return Err(AcpError::Timeout(format!("{method} did not answer in time; request id {id} is now ambiguous"))); }
+            if now >= deadline {
+                return Err(AcpError::Timeout(format!("{method} did not answer in time; request id {id} is now ambiguous")));
+            }
             let msg = self.transport.recv(deadline - now)?;
             if msg.get("method").is_some() {
-                if msg.get("id").is_some() { self.reject_server_request(&msg)?; } else { self.notifications.push(msg); }
+                if msg.get("id").is_some() {
+                    self.reject_server_request(&msg)?;
+                }
+                // Notifications received outside an active prompt are not cached.
+                // This is especially important for private thought notifications.
                 continue;
             }
-            if msg.get("id").and_then(Value::as_u64) == Some(id) { return Self::response_result(msg); }
+            let response_id = msg.get("id").and_then(Value::as_u64);
+            if response_id == Some(id) {
+                return Self::response_result(msg);
+            }
+            if response_id.is_some_and(|other| self.retired_response_ids.contains(&other)) {
+                // An explicitly reconciled, late reply from an older prompt must
+                // never satisfy a new request. Ignore it and keep waiting for this ID.
+                continue;
+            }
             return Err(AcpError::Protocol(format!("unexpected or out-of-order response id while awaiting {id}")));
         }
     }
@@ -525,24 +1046,85 @@ impl<T: AcpTransport> AcpClient<T> {
         Ok(init)
     }
 
+    fn parse_validated_config(result: &Value, operation: &str) -> Result<AcpConfigCatalog, AcpError> {
+        let value = result.get("configOptions").ok_or_else(|| AcpError::Protocol(format!("{operation} lacks configOptions")))?;
+        let config = AcpConfigCatalog::from_config_options(value)?;
+        config.validate_for_binding()?;
+        Ok(config)
+    }
+
     pub fn new_session(&mut self, cwd: &str, timeout: Duration) -> Result<AcpSessionOpen, AcpError> {
+        if cwd.trim().is_empty() { return Err(AcpError::Invalid("session/new requires a non-empty cwd".into())); }
         let result = self.request("session/new", json!({"cwd": cwd, "mcpServers": []}), timeout)?;
         let session_id = required_str(&result, "sessionId", "session/new")?;
-        let config = match result.get("configOptions") {
-            Some(v) => AcpConfigCatalog::from_config_options(v)?,
-            None => return Err(AcpError::Protocol("session/new lacks configOptions".into())),
-        };
-        self.config = Some(config.clone());
-        Ok(AcpSessionOpen { session_id, config })
+        if session_id.trim().is_empty() { return Err(AcpError::Protocol("session/new returned an empty session id".into())); }
+        let config = Self::parse_validated_config(&result, "session/new")?;
+        if self.sessions.contains_key(&session_id) {
+            return Err(AcpError::Protocol("session/new returned an already-bound native session id".into()));
+        }
+        self.sessions.insert(session_id.clone(), AcpSessionBinding {
+            runtime_id: self.runtime_id.clone(),
+            session_id: session_id.clone(),
+            cwd: cwd.to_string(),
+            lifecycle: AcpSessionLifecycle::Active,
+            config: Some(config.clone()),
+            unknown_turn: None,
+            closed_request_ids: Vec::new(),
+        });
+        Ok(AcpSessionOpen { runtime_id: self.runtime_id.clone(), session_id, cwd: cwd.to_string(), config })
+    }
+
+    fn mark_needs_reconcile(&mut self, session_id: &str) {
+        if let Some(binding) = self.sessions.get_mut(session_id) {
+            if binding.lifecycle != AcpSessionLifecycle::Closed {
+                binding.lifecycle = AcpSessionLifecycle::NeedsReconcile;
+            }
+        }
     }
 
     pub fn resume_session(&mut self, session_id: &str, cwd: &str, timeout: Duration) -> Result<AcpConfigCatalog, AcpError> {
-        let result = self.request("session/resume", json!({"sessionId": session_id, "cwd": cwd, "mcpServers": []}), timeout)?;
-        let config = match result.get("configOptions") {
-            Some(v) => AcpConfigCatalog::from_config_options(v)?,
-            None => return Err(AcpError::Protocol("session/resume lacks configOptions".into())),
+        if session_id.trim().is_empty() || cwd.trim().is_empty() {
+            return Err(AcpError::Invalid("session/resume requires non-empty sessionId and cwd".into()));
+        }
+        if let Some(binding) = self.sessions.get(session_id) {
+            if binding.cwd != cwd {
+                return Err(AcpError::Invalid("session/resume cwd differs from the native session binding".into()));
+            }
+        }
+        let result = match self.request("session/resume", json!({"sessionId": session_id, "cwd": cwd, "mcpServers": []}), timeout) {
+            Ok(result) => result,
+            Err(error) => {
+                self.mark_needs_reconcile(session_id);
+                return Err(error);
+            }
         };
-        self.config = Some(config.clone());
+        let config = match Self::parse_validated_config(&result, "session/resume") {
+            Ok(config) => config,
+            Err(error) => {
+                self.mark_needs_reconcile(session_id);
+                return Err(error);
+            }
+        };
+        match self.sessions.get_mut(session_id) {
+            Some(binding) => {
+                binding.cwd = cwd.to_string();
+                binding.config = Some(config.clone());
+                binding.lifecycle = AcpSessionLifecycle::Active;
+                // An unresolved prompt is deliberately retained: a resume is not
+                // proof that the earlier turn completed or was never delivered.
+            }
+            None => {
+                self.sessions.insert(session_id.to_string(), AcpSessionBinding {
+                    runtime_id: self.runtime_id.clone(),
+                    session_id: session_id.to_string(),
+                    cwd: cwd.to_string(),
+                    lifecycle: AcpSessionLifecycle::Active,
+                    config: Some(config.clone()),
+                    unknown_turn: None,
+                    closed_request_ids: Vec::new(),
+                });
+            }
+        }
         Ok(config)
     }
 
@@ -565,83 +1147,339 @@ impl<T: AcpTransport> AcpClient<T> {
     }
 
     pub fn close_session(&mut self, session_id: &str, timeout: Duration) -> Result<(), AcpError> {
-        self.request("session/close", json!({"sessionId": session_id}), timeout)?;
-        Ok(())
+        match self.sessions.get(session_id) {
+            None => return Err(AcpError::Invalid("unknown DSH native session".into())),
+            Some(binding) if binding.lifecycle == AcpSessionLifecycle::Closed => {
+                return Err(AcpError::Invalid("DSH native session is already closed".into()));
+            }
+            Some(_) => {}
+        }
+        let result = self.request("session/close", json!({"sessionId": session_id}), timeout);
+        match result {
+            Ok(_) => {
+                if let Some(binding) = self.sessions.get_mut(session_id) {
+                    binding.lifecycle = AcpSessionLifecycle::Closed;
+                    binding.config = None;
+                }
+                Ok(())
+            }
+            Err(error) => {
+                self.mark_needs_reconcile(session_id);
+                Err(error)
+            }
+        }
     }
 
     pub fn set_config_option(&mut self, session_id: &str, config_id: &str, value: &str, timeout: Duration) -> Result<AcpConfigCatalog, AcpError> {
-        let current = self.config.as_ref().ok_or_else(|| AcpError::Invalid("no configOptions have been discovered".into()))?;
-        let is_model = current.model_config_id.as_deref() == Some(config_id);
-        let is_effort = current.effort_config_id.as_deref() == Some(config_id);
-        if !is_model && !is_effort { return Err(AcpError::Invalid("unknown config option id (only discovered options may be set)".into())); }
-        if is_model && !current.model_value_allowed(value) { return Err(AcpError::Invalid("model value is not in the discovered options".into())); }
-        if is_effort && !current.effort_value_allowed(value) { return Err(AcpError::Invalid("reasoning_effort value is not in the discovered options".into())); }
-        let result = self.request("session/set_config_option", json!({"sessionId":session_id,"configId":config_id,"value":value}), timeout)?;
-        let config = AcpConfigCatalog::from_config_options(result.get("configOptions").ok_or_else(|| AcpError::Protocol("set_config_option lacks configOptions".into()))?)?;
-        if is_model && config.current_model.as_deref() != Some(value) { return Err(AcpError::Protocol("set_config_option did not confirm the requested model".into())); }
-        if is_effort && config.current_effort.as_deref() != Some(value) { return Err(AcpError::Protocol("set_config_option did not confirm the requested reasoning effort".into())); }
-        self.config = Some(config.clone());
+        let (current, is_model, is_effort) = {
+            let binding = self.sessions.get(session_id).ok_or_else(|| AcpError::Invalid("unknown DSH native session".into()))?;
+            if binding.unknown_turn.is_some() {
+                return Err(AcpError::Unknown("an earlier prompt has UNKNOWN outcome; reconcile it before changing config".into()));
+            }
+            match binding.lifecycle {
+                AcpSessionLifecycle::Active => {}
+                AcpSessionLifecycle::Closed => return Err(AcpError::Invalid("closed DSH native session cannot be reconfigured".into())),
+                AcpSessionLifecycle::NeedsReconcile => return Err(AcpError::Invalid("session config must be reconciled with session/resume before another change".into())),
+            }
+            let current = binding.config.as_ref().cloned().ok_or_else(|| AcpError::Invalid("session has no validated configOptions".into()))?;
+            let is_model = current.model_config_id.as_deref() == Some(config_id);
+            let is_effort = current.effort_config_id.as_deref() == Some(config_id);
+            if !is_model && !is_effort { return Err(AcpError::Invalid("unknown config option id (only discovered options may be set)".into())); }
+            if is_model && !current.model_value_allowed(value) { return Err(AcpError::Invalid("model value is not in this session's discovered options".into())); }
+            if is_effort && !current.effort_value_allowed(value) { return Err(AcpError::Invalid("reasoning_effort value is not in this session's discovered options".into())); }
+            (current, is_model, is_effort)
+        };
+        let result = match self.request("session/set_config_option", json!({"sessionId":session_id,"configId":config_id,"value":value}), timeout) {
+            Ok(result) => result,
+            Err(error) => {
+                self.mark_needs_reconcile(session_id);
+                return Err(error);
+            }
+        };
+        let config = match Self::parse_validated_config(&result, "set_config_option") {
+            Ok(config) => config,
+            Err(error) => {
+                self.mark_needs_reconcile(session_id);
+                return Err(error);
+            }
+        };
+        let mut expected = current;
+        if is_model { expected.current_model = Some(value.to_string()); }
+        if is_effort { expected.current_effort = Some(value.to_string()); }
+        if config != expected {
+            self.mark_needs_reconcile(session_id);
+            return Err(AcpError::Protocol("set_config_option response drifted from the explicitly selected change; reconcile with session/resume".into()));
+        }
+        if let Some(binding) = self.sessions.get_mut(session_id) {
+            binding.config = Some(config.clone());
+        }
         Ok(config)
     }
 
     pub fn cancel(&mut self, session_id: &str) -> Result<(), AcpError> {
+        match self.sessions.get(session_id) {
+            None => return Err(AcpError::Invalid("unknown DSH native session".into())),
+            Some(binding) if binding.lifecycle == AcpSessionLifecycle::Closed => {
+                return Err(AcpError::Invalid("cannot cancel a closed DSH native session".into()));
+            }
+            Some(_) => {}
+        }
+        // This is only a notification. It neither clears UNKNOWN nor proves that
+        // an active turn was cancelled.
         self.transport.send(&json!({"jsonrpc":"2.0","method":"session/cancel","params":{"sessionId":session_id}}))
     }
 
-    fn prompt_outcome(&mut self, updates: Vec<Value>, session_id: &str, result: &Value) -> Result<AcpPromptOutcome, AcpError> {
-        let mut text = String::new();
-        let mut message_id: Option<String> = None;
-        let mut usage_updates = Vec::new();
-        let mut text_chunks = 0usize;
-        let mut seen = BTreeSet::new();
-        for msg in updates {
-            if msg.get("method").and_then(Value::as_str) != Some("session/update") {
+    fn classify_prompt_frame(
+        &mut self,
+        msg: Value,
+        session_id: &str,
+        rpc_id: u64,
+        progress: &mut AcpPromptProgress,
+    ) -> Result<PromptFrame, AcpError> {
+        if let Some(method) = msg.get("method").and_then(Value::as_str) {
+            if msg.get("id").is_some() {
+                self.reject_server_request(&msg)?;
+                return Ok(PromptFrame::Continue);
+            }
+            if method != "session/update" {
                 return Err(AcpError::Protocol("unexpected notification during prompt".into()));
             }
-            let signature = serde_json::to_string(&msg).unwrap_or_default();
-            if !seen.insert(signature) { return Err(AcpError::Protocol("duplicate session/update; turn is ambiguous".into())); }
-            let params = msg.get("params").cloned().unwrap_or(Value::Null);
-            if params.get("sessionId").and_then(Value::as_str) != Some(session_id) {
-                return Err(AcpError::Protocol("session/update belongs to another session".into()));
-            }
-            let update = params.get("update").cloned().unwrap_or(Value::Null);
-            match update.get("sessionUpdate").and_then(Value::as_str).unwrap_or("") {
-                "agent_message_chunk" => {
-                    if update.get("content").and_then(|c| c.get("type")).and_then(Value::as_str) != Some("text") {
-                        return Err(AcpError::Protocol("non-text agent_message_chunk is outside Chat-only text mode".into()));
-                    }
-                    let chunk = update.get("content").and_then(|c| c.get("text")).and_then(Value::as_str).ok_or_else(|| AcpError::Protocol("text chunk misses text".into()))?;
-                    text_chunks += 1;
-                    text.push_str(chunk);
-                    if text.len() > 2_000_000 { return Err(AcpError::Protocol("assistant text exceeds local safety limit".into())); }
-                    if let Some(id) = update.get("messageId").and_then(Value::as_str) {
-                        if message_id.as_deref().is_some_and(|prev| prev != id) { return Err(AcpError::Protocol("multiple assistant message ids in one turn".into())); }
-                        message_id = Some(id.to_string());
-                    }
-                }
-                "agent_thought_chunk" => { /* intentionally discarded: private thought is never retained */ }
-                "usage_update" => {
-                    let used = update.get("used").and_then(Value::as_u64).ok_or_else(|| AcpError::Protocol("usage_update lacks used".into()))?;
-                    let size = update.get("size").and_then(Value::as_u64).ok_or_else(|| AcpError::Protocol("usage_update lacks size".into()))?;
-                    usage_updates.push(AcpUsageUpdate { used, size });
-                }
-                other => return Err(AcpError::Protocol(format!("unsupported sessionUpdate kind: {other}"))),
+            progress.observe_update(&msg, session_id)?;
+            return Ok(PromptFrame::Continue);
+        }
+        let response_id = msg.get("id").and_then(Value::as_u64);
+        if response_id == Some(rpc_id) { return Ok(PromptFrame::Response(msg)); }
+        if response_id.is_some_and(|other| self.retired_response_ids.contains(&other)) {
+            return Ok(PromptFrame::Continue);
+        }
+        Err(AcpError::Protocol(format!("unexpected or out-of-order response id while awaiting {rpc_id}")))
+    }
+
+    fn record_unknown_turn(&mut self, session_id: &str, request_id: &str, json_rpc_id: u64, reason: String, progress: AcpPromptProgress) {
+        if let Some(binding) = self.sessions.get_mut(session_id) {
+            if binding.closed_request_ids.iter().any(|id| id == request_id) { return; }
+            binding.unknown_turn = Some(AcpUnknownTurn {
+                request_id: request_id.to_string(),
+                json_rpc_id,
+                reason,
+                progress,
+            });
+        }
+    }
+
+    fn update_unknown_progress(&mut self, session_id: &str, progress: AcpPromptProgress, reason: String) {
+        if let Some(unknown) = self.sessions.get_mut(session_id).and_then(|binding| binding.unknown_turn.as_mut()) {
+            unknown.progress = progress;
+            unknown.reason = reason;
+        }
+    }
+
+    fn accept_prompt_outcome(&mut self, session_id: &str, request_id: &str) {
+        if let Some(binding) = self.sessions.get_mut(session_id) {
+            binding.unknown_turn = None;
+            if !binding.closed_request_ids.iter().any(|id| id == request_id) {
+                binding.closed_request_ids.push(request_id.to_string());
             }
         }
-        let stop_reason = result.get("stopReason").and_then(Value::as_str).ok_or_else(|| AcpError::Protocol("prompt response lacks stopReason".into()))?;
-        match stop_reason { "end_turn" | "max_tokens" | "max_turn_requests" | "refusal" | "cancelled" => {}, other => return Err(AcpError::Protocol(format!("unknown stopReason: {other}"))) }
-        Ok(AcpPromptOutcome { text, message_id, stop_reason: stop_reason.to_string(), usage_updates, text_chunks, permission_requested: false, stop_confirmed: false })
     }
 
     pub fn prompt(&mut self, session_id: &str, text: &str, timeout: Duration) -> Result<AcpPromptOutcome, AcpError> {
         if text.trim().is_empty() || text.len() > 32768 { return Err(AcpError::Invalid("prompt must be 1..=32768 bytes".into())); }
-        let before = self.notifications.len();
+        let sequence = self.next_request_seq;
+        self.next_request_seq = self.next_request_seq.saturating_add(1);
+        let request_id = format!("{}-turn-{sequence}", self.runtime_id);
+        self.prompt_with_request_id(session_id, &request_id, text, timeout)
+    }
+
+    /// Submit a logical turn with a caller-owned stable request id. Reusing a
+    /// finished id is refused; a new id after explicit reconciliation is allowed.
+    pub fn prompt_with_request_id(
+        &mut self,
+        session_id: &str,
+        request_id: &str,
+        text: &str,
+        timeout: Duration,
+    ) -> Result<AcpPromptOutcome, AcpError> {
+        if text.trim().is_empty() || text.len() > 32768 { return Err(AcpError::Invalid("prompt must be 1..=32768 bytes".into())); }
+        if request_id.trim().is_empty() { return Err(AcpError::Invalid("prompt request_id must not be empty".into())); }
+        {
+            let binding = self.sessions.get(session_id).ok_or_else(|| AcpError::Invalid("unknown DSH native session".into()))?;
+            if let Some(unknown) = &binding.unknown_turn {
+                return Err(AcpError::Unknown(format!(
+                    "previous prompt request {} is UNKNOWN; reconcile it before submitting another turn",
+                    unknown.request_id
+                )));
+            }
+            match binding.lifecycle {
+                AcpSessionLifecycle::Active => {}
+                AcpSessionLifecycle::Closed => return Err(AcpError::Invalid("closed DSH native session cannot send a prompt".into())),
+                AcpSessionLifecycle::NeedsReconcile => return Err(AcpError::Invalid("session config needs reconciliation with session/resume before a prompt".into())),
+            }
+            if binding.config.is_none() { return Err(AcpError::Invalid("session has no validated configOptions".into())); }
+            if binding.closed_request_ids.iter().any(|id| id == request_id) {
+                return Err(AcpError::Invalid("prompt request_id was already closed; use a new logical request id".into()));
+            }
+        }
+        let rpc_id = self.next_id;
+        self.next_id = self.next_id.saturating_add(1);
         let before_permissions = self.permission_requests;
-        let result = self.request("session/prompt", json!({"sessionId": session_id, "prompt":[{"type":"text","text":text}]}), timeout)?;
-        let updates = self.notifications.split_off(before);
-        let mut outcome = self.prompt_outcome(updates, session_id, &result)?;
-        outcome.permission_requested = self.permission_requests > before_permissions;
-        Ok(outcome)
+        let send_result = self.transport.send(&json!({
+            "jsonrpc":"2.0","id":rpc_id,"method":"session/prompt",
+            "params":{"sessionId":session_id,"prompt":[{"type":"text","text":text}]}
+        }));
+        if let Err(error) = send_result {
+            self.record_unknown_turn(session_id, request_id, rpc_id, format!("send result is ambiguous: {error}"), AcpPromptProgress::default());
+            return Err(error);
+        }
+        let deadline = Instant::now() + timeout;
+        let mut progress = AcpPromptProgress::default();
+        loop {
+            let now = Instant::now();
+            if now >= deadline {
+                let error = AcpError::Timeout("session/prompt did not answer in time; outcome is UNKNOWN".into());
+                self.record_unknown_turn(session_id, request_id, rpc_id, error.to_string(), progress);
+                return Err(error);
+            }
+            let msg = match self.transport.recv(deadline - now) {
+                Ok(msg) => msg,
+                Err(error) => {
+                    self.record_unknown_turn(session_id, request_id, rpc_id, error.to_string(), progress);
+                    return Err(error);
+                }
+            };
+            let frame = match self.classify_prompt_frame(msg, session_id, rpc_id, &mut progress) {
+                Ok(frame) => frame,
+                Err(error) => {
+                    self.record_unknown_turn(session_id, request_id, rpc_id, error.to_string(), progress);
+                    return Err(error);
+                }
+            };
+            match frame {
+                PromptFrame::Continue => continue,
+                PromptFrame::Response(response) => {
+                    match Self::response_result(response) {
+                        Ok(result) => match progress.clone().into_outcome(&result, &self.runtime_id, session_id, request_id, rpc_id, self.permission_requests > before_permissions) {
+                            Ok(outcome) => {
+                                self.accept_prompt_outcome(session_id, request_id);
+                                return Ok(outcome);
+                            }
+                            Err(error) => {
+                                self.record_unknown_turn(session_id, request_id, rpc_id, error.to_string(), progress);
+                                return Err(error);
+                            }
+                        },
+                        Err(error @ AcpError::Rpc(_, _)) => {
+                            self.accept_prompt_outcome(session_id, request_id);
+                            return Err(error);
+                        }
+                        Err(error) => {
+                            self.record_unknown_turn(session_id, request_id, rpc_id, error.to_string(), progress);
+                            return Err(error);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Poll the original transport once for a late response to an UNKNOWN
+    /// prompt. A timeout leaves the lock in place. This never submits a prompt.
+    pub fn poll_unknown_turn(&mut self, session_id: &str, wait: Duration) -> Result<Option<AcpPromptOutcome>, AcpError> {
+        let unknown = match self.sessions.get(session_id).and_then(|binding| binding.unknown_turn.clone()) {
+            Some(unknown) => unknown,
+            None => return Ok(None),
+        };
+        let before_permissions = self.permission_requests;
+        let deadline = Instant::now() + wait;
+        let mut progress = unknown.progress.clone();
+        loop {
+            let now = Instant::now();
+            if now >= deadline { return Ok(None); }
+            let msg = match self.transport.recv(deadline - now) {
+                Ok(msg) => msg,
+                Err(error @ AcpError::Timeout(_)) => {
+                    self.update_unknown_progress(session_id, progress, error.to_string());
+                    return Ok(None);
+                }
+                Err(error) => {
+                    self.update_unknown_progress(session_id, progress, error.to_string());
+                    return Err(error);
+                }
+            };
+            let frame = match self.classify_prompt_frame(msg, session_id, unknown.json_rpc_id, &mut progress) {
+                Ok(frame) => frame,
+                Err(error) => {
+                    self.update_unknown_progress(session_id, progress, error.to_string());
+                    return Err(error);
+                }
+            };
+            match frame {
+                PromptFrame::Continue => continue,
+                PromptFrame::Response(response) => match Self::response_result(response) {
+                    Ok(result) => match progress.clone().into_outcome(&result, &self.runtime_id, session_id, &unknown.request_id, unknown.json_rpc_id, self.permission_requests > before_permissions) {
+                        Ok(outcome) => {
+                            self.accept_prompt_outcome(session_id, &unknown.request_id);
+                            return Ok(Some(outcome));
+                        }
+                        Err(error) => {
+                            self.update_unknown_progress(session_id, progress, error.to_string());
+                            return Err(error);
+                        }
+                    },
+                    Err(error @ AcpError::Rpc(_, _)) => {
+                        self.accept_prompt_outcome(session_id, &unknown.request_id);
+                        return Err(error);
+                    }
+                    Err(error) => {
+                        self.update_unknown_progress(session_id, progress, error.to_string());
+                        return Err(error);
+                    }
+                },
+            }
+        }
+    }
+
+    /// Clear an UNKNOWN lock only after the caller has explicitly reconciled the
+    /// earlier turn against an independent record / operator decision. This
+    /// method does not contact the runtime or claim that the old turn completed.
+    pub fn reconcile_unknown_turn(&mut self, session_id: &str) -> Result<(), AcpError> {
+        let unknown = match self.sessions.get_mut(session_id) {
+            Some(binding) => binding.unknown_turn.take().ok_or_else(|| AcpError::Invalid("no UNKNOWN prompt turn to reconcile".into()))?,
+            None => return Err(AcpError::Invalid("unknown DSH native session".into())),
+        };
+        if let Some(binding) = self.sessions.get_mut(session_id) {
+            if !binding.closed_request_ids.iter().any(|id| id == &unknown.request_id) {
+                binding.closed_request_ids.push(unknown.request_id.clone());
+            }
+        }
+        self.retired_response_ids.insert(unknown.json_rpc_id);
+        Ok(())
+    }
+
+    pub fn reconcile_unknown(&mut self, session_id: &str) -> Result<(), AcpError> {
+        self.reconcile_unknown_turn(session_id)
+    }
+}
+
+impl AcpConfigCatalog {
+    fn validate_for_binding(&self) -> Result<(), AcpError> {
+        let model_id = self.model_config_id.as_deref().filter(|id| !id.trim().is_empty())
+            .ok_or_else(|| AcpError::Protocol("configOptions lacks a usable model selector".into()))?;
+        let _ = model_id;
+        let current_model = self.current_model.as_deref()
+            .ok_or_else(|| AcpError::Protocol("configOptions lacks a current model value".into()))?;
+        if !self.model_value_allowed(current_model) {
+            return Err(AcpError::Protocol("configOptions current model is not among its discovered options".into()));
+        }
+        if let Some(effort_id) = self.effort_config_id.as_deref() {
+            if effort_id.trim().is_empty() { return Err(AcpError::Protocol("configOptions has an empty effort selector".into())); }
+            let current_effort = self.current_effort.as_deref()
+                .ok_or_else(|| AcpError::Protocol("configOptions lacks a current reasoning_effort value".into()))?;
+            if !self.effort_value_allowed(current_effort) {
+                return Err(AcpError::Protocol("configOptions current reasoning_effort is not among its discovered options".into()));
+            }
+        }
+        Ok(())
     }
 }
 
@@ -734,24 +1572,108 @@ pub fn chat_only_overlay(workspace: &str, sessions: &str, credential_path: &str,
 
 /// Validate the normalized gate output produced from the actual effective
 /// config (the R2 inspect-effective-config.py shape), never just an overlay.
+/// Both detail flags and summary counts must agree; a summary "gate_pass" cannot
+/// hide a false telemetry/retry/compaction detail. This is an offline gate
+/// evaluator, not live admission or a stop proof.
 pub fn evaluate_effective_chat_gate(gate: &Value, expected_workspace: &str, expected_sessions: &str) -> Result<(), Vec<String>> {
     let mut errors = Vec::new();
-    let rows = gate.get("row_count").and_then(Value::as_u64).unwrap_or(0);
-    if rows == 0 { errors.push("effective config has no rows".into()); }
-    if gate.get("gate_pass").and_then(Value::as_bool) != Some(true) { errors.push("measured gate did not report pass".into()); }
-    for key in ["missing_required_rows", "active_tool_provider_rows", "active_mcp_rows", "errors"] {
-        if gate.get(key).and_then(Value::as_array).map(|a| !a.is_empty()).unwrap_or(true) { errors.push(format!("{key} is not empty")); }
+    let Some(_) = gate.as_object() else {
+        return Err(vec!["effective config gate must be a JSON object".into()]);
+    };
+
+    match gate.get("path") {
+        Some(Value::String(path)) if !path.trim().is_empty() => {}
+        Some(Value::String(_)) => errors.push("gate path must not be empty".into()),
+        Some(_) => errors.push("gate path must be a string".into()),
+        None => errors.push("gate path is missing".into()),
     }
-    if gate.get("required_disabled_total").and_then(Value::as_u64) != Some(32) { errors.push("required_disabled_total must be 32".into()); }
-    if gate.get("required_disabled_ok").and_then(Value::as_u64) != Some(32) { errors.push("required_disabled_ok must be 32".into()); }
-    if gate.get("session_log_enabled").and_then(Value::as_bool) != Some(false) { errors.push("session_log_enabled must be false".into()); }
-    if gate.get("approval_policy").and_then(Value::as_str) != Some("never") { errors.push("approval_policy must be never".into()); }
-    if gate.get("sandbox_mode").and_then(Value::as_str) != Some("read-only") { errors.push("sandbox_mode must be read-only".into()); }
-    if gate.get("permission_defaultPreset").and_then(Value::as_str) != Some("chat-only") { errors.push("permission_defaultPreset must be chat-only".into()); }
-    let chat_only = gate.get("permission_chat_only");
-    if chat_only.and_then(|c| c.get("sandbox")).and_then(Value::as_str) != Some("read-only") || chat_only.and_then(|c| c.get("approval")).and_then(Value::as_str) != Some("never") { errors.push("permission chat-only preset must be read-only/never".into()); }
-    if gate.get("sandbox_workspaceRoot").and_then(Value::as_str) != Some(expected_workspace) { errors.push("sandbox_workspaceRoot does not match the isolated workspace".into()); }
-    if gate.get("session_root").and_then(Value::as_str) != Some(expected_sessions) { errors.push("session_root does not match the isolated session root".into()); }
+    let rows = match gate.get("row_count") {
+        Some(Value::Number(number)) => match number.as_u64() {
+            Some(rows) => rows,
+            None => { errors.push("row_count must be a non-negative integer".into()); 0 }
+        },
+        Some(_) => { errors.push("row_count must be a number".into()); 0 }
+        None => { errors.push("row_count is missing".into()); 0 }
+    };
+    if rows == 0 { errors.push("effective config has no rows".into()); }
+    if gate.get("gate_pass").and_then(Value::as_bool) != Some(true) {
+        errors.push("measured gate did not report a boolean true pass".into());
+    }
+    for key in ["missing_required_rows", "active_tool_provider_rows", "active_mcp_rows", "errors"] {
+        match gate.get(key) {
+            Some(Value::Array(items)) if items.is_empty() => {}
+            Some(Value::Array(_)) => errors.push(format!("{key} is not empty")),
+            Some(_) => errors.push(format!("{key} must be an array")),
+            None => errors.push(format!("{key} is missing")),
+        }
+    }
+    match gate.get("required_disabled_total") {
+        Some(Value::Number(number)) if number.as_u64() == Some(CHAT_ONLY_REQUIRED_DISABLED.len() as u64) => {}
+        Some(_) => errors.push("required_disabled_total must be 32".into()),
+        None => errors.push("required_disabled_total is missing".into()),
+    }
+    let ok = match gate.get("required_disabled_ok") {
+        Some(Value::Number(number)) => match number.as_u64() {
+            Some(ok) => ok,
+            None => { errors.push("required_disabled_ok must be a non-negative integer".into()); 0 }
+        },
+        Some(_) => { errors.push("required_disabled_ok must be a number".into()); 0 }
+        None => { errors.push("required_disabled_ok is missing".into()); 0 }
+    };
+    if ok != CHAT_ONLY_REQUIRED_DISABLED.len() as u64 { errors.push("required_disabled_ok must be 32".into()); }
+    if rows < CHAT_ONLY_REQUIRED_DISABLED.len() as u64 {
+        errors.push("row_count is smaller than the 32 required disabled rows".into());
+    }
+    for (key, expected) in [("session_log_enabled", false), ("telemetry_disabled", true), ("llm_retry_disabled", true), ("compaction_disabled", true)] {
+        match gate.get(key) {
+            Some(Value::Bool(actual)) if *actual == expected => {}
+            Some(Value::Bool(_)) => errors.push(format!("{key} must be {expected}")),
+            Some(_) => errors.push(format!("{key} must be a boolean")),
+            None => errors.push(format!("{key} is missing")),
+        }
+    }
+    match gate.get("approval_policy").and_then(Value::as_str) {
+        Some("never") => {}
+        Some(_) => errors.push("approval_policy must be never".into()),
+        None => errors.push("approval_policy is missing or not a string".into()),
+    }
+    match gate.get("sandbox_mode").and_then(Value::as_str) {
+        Some("read-only") => {}
+        Some(_) => errors.push("sandbox_mode must be read-only".into()),
+        None => errors.push("sandbox_mode is missing or not a string".into()),
+    }
+    match gate.get("permission_defaultPreset").and_then(Value::as_str) {
+        Some("chat-only") => {}
+        Some(_) => errors.push("permission_defaultPreset must be chat-only".into()),
+        None => errors.push("permission_defaultPreset is missing or not a string".into()),
+    }
+    match gate.get("permission_chat_only") {
+        Some(Value::Object(preset)) => {
+            let sandbox_ok = matches!(preset.get("sandbox"), Some(Value::String(value)) if value == "read-only");
+            let approval_ok = matches!(preset.get("approval"), Some(Value::String(value)) if value == "never");
+            if !sandbox_ok || !approval_ok { errors.push("permission chat-only preset must be read-only/never".into()); }
+        }
+        Some(_) => errors.push("permission_chat_only must be an object".into()),
+        None => errors.push("permission_chat_only is missing".into()),
+    }
+    match gate.get("sandbox_workspaceRoot").and_then(Value::as_str) {
+        Some(root) if root == expected_workspace => {}
+        Some(_) => errors.push("sandbox_workspaceRoot does not match the isolated workspace".into()),
+        None => errors.push("sandbox_workspaceRoot is missing or not a string".into()),
+    }
+    match gate.get("session_root").and_then(Value::as_str) {
+        Some(root) if root == expected_sessions => {}
+        Some(_) => errors.push("session_root does not match the isolated session root".into()),
+        None => errors.push("session_root is missing or not a string".into()),
+    }
+    for key in ["acp_config", "acp_model"] {
+        match gate.get(key) {
+            Some(Value::String(value)) if !value.trim().is_empty() => {}
+            Some(Value::String(_)) => errors.push(format!("{key} must not be empty")),
+            Some(_) => errors.push(format!("{key} must be a string")),
+            None => errors.push(format!("{key} is missing")),
+        }
+    }
     if errors.is_empty() { Ok(()) } else { Err(errors) }
 }
 
@@ -767,12 +1689,12 @@ pub struct DshChatLaunchSpec {
     pub session_root: String,
 }
 
-/// Build, but do not execute, the isolated Chat-only launch plan. A live caller
-/// must also prove the measured effective-config gate and hold Human admission;
-/// this M5-C task stops at the offline implementation and synthetic peer.
-pub fn chat_only_launch_spec(probe: &DshInstallProbe, runtime_root: &str, workspace: &str, credential_ref: &str, provider: &str, model: &str, effective_gate_ok: bool) -> Result<DshChatLaunchSpec, String> {
+/// Build, but do not execute, the isolated Chat-only launch plan. The boolean
+/// below is only an OFFLINE TEST PLACEHOLDER; it is not live admission evidence.
+/// No production path calls this to start DSH and `liveAdmitted` remains false.
+pub fn chat_only_launch_spec(probe: &DshInstallProbe, runtime_root: &str, workspace: &str, credential_ref: &str, provider: &str, model: &str, offline_gate_placeholder_ok: bool) -> Result<DshChatLaunchSpec, String> {
     if !probe.live_evidence_ready() { return Err(format!("DSH evidence version mismatch or missing CLI: {}", probe.detail)); }
-    if !effective_gate_ok { return Err("effective Chat-only config gate has not passed".into()); }
+    if !offline_gate_placeholder_ok { return Err("offline effective-config gate placeholder has not passed".into()); }
     let cli = probe.cli_path.clone().ok_or_else(|| "DSH CLI path missing".to_string())?;
     let exe = probe.executable_path.clone().ok_or_else(|| "DSH executable path missing".to_string())?;
     let overlay = format!("{runtime_root}\\overlay\\chat-only.override.yml");
@@ -843,6 +1765,14 @@ mod tests {
         client
     }
 
+    fn bound_s1_client(next: Vec<Result<Value, AcpError>>) -> AcpClient<FakeTransport> {
+        let mut items = vec![Ok(response(2, json!({"sessionId":"s1","configOptions":fixture_options()})))];
+        items.extend(next);
+        let mut client = initialized_transport(items);
+        client.new_session("C:\\fixture\\work", Duration::from_secs(1)).unwrap();
+        client
+    }
+
     #[test]
     fn initialize_requires_protocol_one_and_reads_session_capabilities() {
         let mut client = AcpClient::new(FakeTransport::from_ok(vec![response(1, init_result())]));
@@ -902,44 +1832,57 @@ mod tests {
 
     #[test]
     fn prompt_assembles_message_text_and_usage_but_discards_private_thought() {
-        let updates = vec![Ok(update("s1", json!({"sessionUpdate":"agent_thought_chunk","messageId":"m1","content":{"type":"text","text":"PRIVATE_THOUGHT_MUST_NOT_LEAK"}}))), Ok(update("s1", json!({"sessionUpdate":"agent_message_chunk","messageId":"m1","content":{"type":"text","text":"hel"}}))), Ok(update("s1", json!({"sessionUpdate":"agent_message_chunk","messageId":"m1","content":{"type":"text","text":"lo"}}))), Ok(update("s1", json!({"sessionUpdate":"usage_update","used":275,"size":1048576}))), Ok(response(1, json!({"stopReason":"end_turn"})))];
-        let mut client = AcpClient::new(FakeTransport::new(updates));
+        let mut client = bound_s1_client(vec![
+            Ok(update("s1", json!({"sessionUpdate":"agent_thought_chunk","messageId":"m1","content":{"type":"text","text":"PRIVATE_THOUGHT_MUST_NOT_LEAK"}}))),
+            Ok(update("s1", json!({"sessionUpdate":"agent_message_chunk","messageId":"m1","content":{"type":"text","text":"hel"}}))),
+            Ok(update("s1", json!({"sessionUpdate":"agent_message_chunk","messageId":"m1","content":{"type":"text","text":"lo"}}))),
+            Ok(update("s1", json!({"sessionUpdate":"usage_update","used":275,"size":1048576}))),
+            Ok(response(3, json!({"stopReason":"end_turn"}))),
+        ]);
         let outcome = client.prompt("s1", "hello", Duration::from_secs(1)).unwrap();
         assert_eq!(outcome.text, "hello");
         assert_eq!(outcome.text_chunks, 2);
         assert_eq!(outcome.message_id.as_deref(), Some("m1"));
         assert_eq!(outcome.usage_updates, vec![AcpUsageUpdate { used: 275, size: 1048576 }]);
         assert_eq!(outcome.stop_reason, "end_turn");
+        assert_eq!(outcome.business_result, AcpBusinessResult::Text);
+        assert_eq!(outcome.request_id, "acp-runtime-local-turn-1");
+        assert_eq!(outcome.session_id, "s1");
         assert!(!outcome.permission_requested);
         assert!(!outcome.stop_confirmed);
         assert!(!serde_json::to_string(&outcome).unwrap().contains("PRIVATE_THOUGHT_MUST_NOT_LEAK"));
-        assert_eq!(client.transport().sent[0]["method"], "session/prompt");
-        assert_eq!(client.transport().sent[0]["params"]["prompt"][0]["text"], "hello");
+        let prompt_frames: Vec<_> = client.transport().sent.iter().filter(|m| m["method"] == "session/prompt").collect();
+        assert_eq!(prompt_frames.len(), 1);
+        assert_eq!(prompt_frames[0]["params"]["prompt"][0]["text"], "hello");
     }
 
     #[test]
-    fn prompt_rejects_wrong_session_duplicate_update_unknown_update_and_unknown_stop_reason() {
-        let cases: Vec<(Vec<Value>, &str)> = vec![
-            (vec![update("other-session", json!({"sessionUpdate":"agent_message_chunk","messageId":"m","content":{"type":"text","text":"x"}})), response(1, json!({"stopReason":"end_turn"}))], "another session"),
-            (vec![update("s1", json!({"sessionUpdate":"usage_update","used":1,"size":2})), update("s1", json!({"sessionUpdate":"usage_update","used":1,"size":2})), response(1, json!({"stopReason":"end_turn"}))], "duplicate"),
-            (vec![update("s1", json!({"sessionUpdate":"plan","content":"x"})), response(1, json!({"stopReason":"end_turn"}))], "unsupported"),
-            (vec![response(1, json!({"stopReason":"mystery"}))], "unknown stopReason"),
+    fn prompt_rejects_wrong_session_unknown_update_and_unknown_stop_reason() {
+        let cases: Vec<(Vec<Result<Value, AcpError>>, &str)> = vec![
+            (vec![Ok(update("other-session", json!({"sessionUpdate":"agent_message_chunk","messageId":"m","content":{"type":"text","text":"x"}})))], "another session"),
+            (vec![Ok(update("s1", json!({"sessionUpdate":"plan","content":"x"})))], "unsupported"),
+            (vec![Ok(response(3, json!({"stopReason":"mystery"})))], "unknown stopReason"),
+            (vec![Ok(response(99, json!({"stopReason":"end_turn"})))], "out-of-order response id"),
         ];
         for (items, needle) in cases {
-            let mut client = AcpClient::new(FakeTransport::from_ok(items));
+            let mut client = bound_s1_client(items);
             let err = client.prompt("s1", "hi", Duration::from_secs(1)).unwrap_err();
             assert!(err.to_string().contains(needle), "unexpected error for {needle}: {err}");
+            assert!(client.pending_unknown("s1").is_some(), "ambiguous prompt must leave an UNKNOWN lock for {needle}");
         }
     }
 
     #[test]
     fn permission_request_is_rejected_without_grant() {
         let permission = json!({"jsonrpc":"2.0","id":99,"method":"session/request_permission","params":{"sessionId":"s1","toolCall":{"toolCallId":"t1"},"options":[{"optionId":"allow","name":"Allow","kind":"allow_once"}]}});
-        let mut client = AcpClient::new(FakeTransport::from_ok(vec![permission, update("s1", json!({"sessionUpdate":"agent_message_chunk","messageId":"m","content":{"type":"text","text":"done"}})), response(1, json!({"stopReason":"end_turn"}))]));
+        let mut client = bound_s1_client(vec![
+            Ok(permission),
+            Ok(update("s1", json!({"sessionUpdate":"agent_message_chunk","messageId":"m","content":{"type":"text","text":"done"}}))),
+            Ok(response(3, json!({"stopReason":"end_turn"}))),
+        ]);
         let outcome = client.prompt("s1", "hi", Duration::from_secs(1)).unwrap();
         assert!(outcome.permission_requested);
-        let sent = client.transport().sent.last().unwrap();
-        assert_eq!(sent["id"], 99);
+        let sent = client.transport().sent.iter().find(|m| m["id"] == 99).unwrap();
         assert_eq!(sent["result"]["outcome"]["outcome"], "cancelled");
         assert_eq!(client.permission_requests, 1);
         assert!(client.transport().sent.iter().all(|m| m.to_string() != "allow"));
@@ -982,7 +1925,8 @@ mod tests {
     fn adapter_capabilities_keep_unproven_operations_blocked() {
         let probe = DshInstallProbe {
             cli_path: Some("fixture".into()), executable_path: None, package_version: Some(ACP_EVIDENCE_VERSION.into()),
-            evidence_version: ACP_EVIDENCE_VERSION.into(), version_matches_evidence: true, state: "evidence_version_match".into(), detail: "fixture".into(),
+            evidence_version: ACP_EVIDENCE_VERSION.into(), version_matches_evidence: true, installed: true,
+            read_method: Some("directory".into()), state: "evidence_version_match".into(), detail: "fixture".into(),
         };
         let mut adapter = DshNativeAdapter::new(crate::dsh_native::dsh_chat_identity(), probe, Some(crate::dsh_native::fixture_catalog()));
         let descriptor = UnifiedAdapter::capabilities(&adapter);
@@ -1029,7 +1973,8 @@ mod tests {
     fn chat_only_launch_spec_is_fail_closed_on_drift_or_gate_failure() {
         let matched = DshInstallProbe {
             cli_path: Some("C:/fixture/cli.js".into()), executable_path: Some("C:/fixture/Harness.exe".into()), package_version: Some(ACP_EVIDENCE_VERSION.into()),
-            evidence_version: ACP_EVIDENCE_VERSION.into(), version_matches_evidence: true, state: "evidence_version_match".into(), detail: "fixture".into(),
+            evidence_version: ACP_EVIDENCE_VERSION.into(), version_matches_evidence: true, installed: true,
+            read_method: Some("directory".into()), state: "evidence_version_match".into(), detail: "fixture".into(),
         };
         let spec = chat_only_launch_spec(&matched, "C:/runtime/dsh", "C:/workspace", "C:/cred/ref", "deepseek-account", "deepseek-flash", true).unwrap();
         assert_eq!(spec.args[2], "--profile");
@@ -1046,7 +1991,7 @@ mod tests {
 
     #[test]
     fn cancel_is_a_notification_not_an_ack_or_stop_proof() {
-        let mut client = AcpClient::new(FakeTransport::new(vec![]));
+        let mut client = bound_s1_client(vec![]);
         client.cancel("s1").unwrap();
         let sent = client.transport().sent.last().unwrap();
         assert_eq!(sent["method"], "session/cancel");
@@ -1061,4 +2006,516 @@ mod tests {
         assert_eq!(redact_for_log("ordinary protocol error"), "ordinary protocol error");
     }
 
+
+    static COUNTER_FIX_NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+    fn fix_temp_dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "libravion-m5c-fix-{}-{}-{name}",
+            std::process::id(),
+            COUNTER_FIX_NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn align4(n: usize) -> usize { (n + 3) & !3 }
+
+    fn insert_synthetic_asar(dir: &mut serde_json::Map<String, Value>, parts: &[&str], size: usize, offset: usize) {
+        if parts.len() == 1 {
+            dir.insert(parts[0].to_string(), json!({"size": size, "offset": offset.to_string()}));
+            return;
+        }
+        let child = dir.entry(parts[0].to_string()).or_insert_with(|| json!({"files": {}}));
+        let files = child.get_mut("files").unwrap().as_object_mut().unwrap();
+        insert_synthetic_asar(files, &parts[1..], size, offset);
+    }
+
+    /// Minimal synthetic Electron ASAR: 16-byte header-size fields, JSON directory
+    /// padded to four bytes, then file data. No real package or provider data.
+    fn write_synthetic_asar(path: &Path, entries: &[(&str, &[u8])]) {
+        let mut files = serde_json::Map::new();
+        let mut data = Vec::new();
+        for (name, bytes) in entries {
+            let offset = data.len();
+            data.extend_from_slice(bytes);
+            let parts: Vec<&str> = name.split('/').collect();
+            insert_synthetic_asar(&mut files, &parts, bytes.len(), offset);
+        }
+        let json_bytes = serde_json::to_vec(&json!({"files": files})).unwrap();
+        let size_pickle = align4(4 + json_bytes.len());
+        let header_pickle = size_pickle + 4;
+        let mut out = Vec::new();
+        out.extend_from_slice(&4u32.to_le_bytes());
+        out.extend_from_slice(&(header_pickle as u32).to_le_bytes());
+        out.extend_from_slice(&(size_pickle as u32).to_le_bytes());
+        out.extend_from_slice(&(json_bytes.len() as u32).to_le_bytes());
+        out.extend_from_slice(&json_bytes);
+        out.resize(8 + header_pickle, 0);
+        out.extend_from_slice(&data);
+        std::fs::write(path, out).unwrap();
+    }
+
+    fn synthetic_asar_root(name: &str, version: Option<&str>, include_cli: bool) -> (PathBuf, PathBuf) {
+        let dir = fix_temp_dir(name);
+        let resources = dir.join("resources");
+        std::fs::create_dir_all(&resources).unwrap();
+        let asar = resources.join("app.asar");
+        let mut entries: Vec<(&str, &[u8])> = Vec::new();
+        let cli_js = b"// synthetic asar cli; never executed\n";
+        if include_cli { entries.push(("dsh/node_modules/@deepseek-ai/dsh-desktop-host/lib/cli.js", cli_js)); }
+        if let Some(version) = version {
+            let runtime = format!("{{\"release\":{{\"version\":\"{version}\"}}}}");
+            let runtime_box: &'static [u8] = Box::leak(runtime.into_boxed_str()).as_bytes();
+            entries.push(("dsh/desktop-runtime.json", runtime_box));
+        }
+        write_synthetic_asar(&asar, &entries);
+        (dir, asar.join("dsh"))
+    }
+
+    #[test]
+    fn f01_counterexample_synthetic_asar_should_be_probed_read_only() {
+        let (dir, root) = synthetic_asar_root("f01-asar", Some(ACP_EVIDENCE_VERSION), true);
+        let probe = DshInstallProbe::probe_root(&root);
+        assert_eq!(probe.state, "evidence_version_match", "detail={}", probe.detail);
+        assert_eq!(probe.package_version.as_deref(), Some(ACP_EVIDENCE_VERSION));
+        assert!(probe.cli_path.as_deref().unwrap_or("").contains("app.asar"));
+        assert!(probe.live_evidence_ready());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn f01_probe_distinguishes_install_version_cli_missing_corrupt_permission_and_absent() {
+        let (dir, root) = synthetic_asar_root("f01-states", Some("0.3.0-rc.3"), true);
+        let drift = DshInstallProbe::probe_root(&root);
+        assert_eq!(drift.state, "version_drift");
+        assert!(drift.installed);
+        assert_eq!(drift.read_method.as_deref(), Some("asar"));
+        assert_eq!(drift.package_version.as_deref(), Some("0.3.0-rc.3"));
+        assert!(!drift.live_evidence_ready());
+        struct ProbeCase<'a> { version: Option<&'a str>, cli: bool, expected: &'a str }
+        for case in [
+            ProbeCase { version: Some(ACP_EVIDENCE_VERSION), cli: true, expected: "evidence_version_match" },
+            ProbeCase { version: None, cli: true, expected: "unknown_version" },
+            ProbeCase { version: Some(ACP_EVIDENCE_VERSION), cli: false, expected: "cli_missing" },
+        ] {
+            let (case_dir, case_root) = synthetic_asar_root("f01-case", case.version, case.cli);
+            let probe = DshInstallProbe::probe_root(&case_root);
+            assert_eq!(probe.state, case.expected, "case expected {} detail {}", case.expected, probe.detail);
+            assert_eq!(probe.installed, case.expected != "unknown_version" || case.cli);
+            assert_eq!(probe.read_method.as_deref(), Some("asar"));
+            assert!(!probe.live_evidence_ready() || case.expected == "evidence_version_match");
+            let _ = std::fs::remove_dir_all(case_dir);
+        }
+        // Valid archive was replaced by non-ASAR bytes: a corrupt archive, not absent.
+        let corrupt_resources = dir.join("resources");
+        let corrupt_asar = corrupt_resources.join("app.asar");
+        std::fs::write(&corrupt_asar, b"not an asar archive").unwrap();
+        let corrupt = DshInstallProbe::probe_root(&root);
+        assert_eq!(corrupt.state, "archive_corrupt");
+        assert!(!corrupt.installed);
+        // Missing archive/root is distinct from a readable archive with missing CLI.
+        let empty_root = fix_temp_dir("f01-missing").join("resources").join("app.asar").join("dsh");
+        std::fs::create_dir_all(empty_root.parent().unwrap()).unwrap();
+        assert_eq!(DshInstallProbe::probe_root(&empty_root).state, "not_found");
+        let permission = DshInstallProbe::probe_injected_error(&DshProbeError::PermissionDenied);
+        assert_eq!(permission.state, "permission_denied");
+        assert!(!permission.installed);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    #[ignore = "requires the local installed DeepSeek Harness; run explicitly for F01 evidence"]
+    fn actual_windows_install_probe_uses_read_only_asar() {
+        let probe = DshInstallProbe::probe_installed();
+        eprintln!("actual_install_probe={}", serde_json::to_string(&probe).unwrap());
+        assert!(probe.installed, "detail={}", probe.detail);
+        assert_eq!(probe.read_method.as_deref(), Some("asar"));
+        assert!(probe.cli_path.as_deref().unwrap_or("").to_lowercase().contains("app.asar"));
+        assert_ne!(probe.state, "not_found");
+        assert!(probe.package_version.is_some());
+        assert_eq!(probe.version_matches_evidence, probe.package_version.as_deref() == Some(ACP_EVIDENCE_VERSION));
+        assert!(!probe.live_evidence_ready() || probe.version_matches_evidence);
+    }
+
+    fn remove_model_option(options: &mut Value, value: &str) {
+        for group in options[0]["options"].as_array_mut().unwrap() {
+            if let Some(children) = group.get_mut("options").and_then(Value::as_array_mut) {
+                children.retain(|child| child.get("value").and_then(Value::as_str) != Some(value));
+            }
+        }
+    }
+
+    #[test]
+    fn f02_counterexample_later_session_catalog_cannot_authorize_earlier_session_value() {
+        let value = "[\"deepseek-account\",\"deepseek-v4-pro\"]";
+        let mut a_options = fixture_options();
+        remove_model_option(&mut a_options, value);
+        let b_options = fixture_options();
+        let mut changed = fixture_options();
+        changed[0]["currentValue"] = json!(value);
+        let mut client = initialized_transport(vec![
+            Ok(response(2, json!({"sessionId":"session-a","configOptions":a_options}))),
+            Ok(response(3, json!({"sessionId":"session-b","configOptions":b_options}))),
+            Ok(response(4, json!({"configOptions":changed}))),
+        ]);
+        client.new_session("C:\\fixture\\dir-a", Duration::from_secs(1)).unwrap();
+        client.new_session("C:\\fixture\\dir-b", Duration::from_secs(1)).unwrap();
+        let before = client.transport().sent.len();
+        let res = client.set_config_option("session-a", "model", value, Duration::from_secs(1));
+        assert!(res.is_err(), "session-a must not be authorized by session-b's catalog: {res:?}");
+        assert_eq!(client.transport().sent.len(), before, "rejected value must be rejected before sending");
+    }
+
+    #[test]
+    fn f02_counterexample_effort_change_cannot_silently_switch_account_to_api_model() {
+        let mut switched = fixture_options();
+        switched[0]["currentValue"] = json!("[\"deepseek-official\",\"deepseek-flash\"]");
+        switched[1]["currentValue"] = json!("low");
+        let mut client = initialized_transport(vec![
+            Ok(response(2, json!({"sessionId":"s1","configOptions":fixture_options()}))),
+            Ok(response(3, json!({"configOptions":switched}))),
+        ]);
+        client.new_session("C:\\fixture\\work", Duration::from_secs(1)).unwrap();
+        let res = client.set_config_option("s1", "reasoning_effort", "low", Duration::from_secs(1));
+        assert!(res.is_err(), "unrequested Account→API mode switch must be blocked: {res:?}");
+    }
+
+    #[test]
+    fn f03_counterexample_identical_chunks_are_meaningful_text() {
+        let mut client = initialized_transport(vec![
+            Ok(response(2, json!({"sessionId":"s1","configOptions":fixture_options()}))),
+            Ok(update("s1", json!({"sessionUpdate":"agent_message_chunk","messageId":"m1","content":{"type":"text","text":"ha"}}))),
+            Ok(update("s1", json!({"sessionUpdate":"agent_message_chunk","messageId":"m1","content":{"type":"text","text":"ha"}}))),
+            Ok(response(3, json!({"stopReason":"end_turn"}))),
+        ]);
+        client.new_session("C:\\fixture\\work", Duration::from_secs(1)).unwrap();
+        let outcome = client.prompt("s1", "say haha", Duration::from_secs(1)).expect("identical text chunks must append");
+        assert_eq!(outcome.text, "haha");
+        assert_eq!(outcome.text_chunks, 2);
+    }
+
+    #[test]
+    fn f03_counterexample_identical_usage_snapshots_are_idempotent_not_duplicate_failure() {
+        let usage = json!({"sessionUpdate":"usage_update","used":275,"size":1048576});
+        let mut client = initialized_transport(vec![
+            Ok(response(2, json!({"sessionId":"s1","configOptions":fixture_options()}))),
+            Ok(update("s1", usage.clone())),
+            Ok(update("s1", usage)),
+            Ok(response(3, json!({"stopReason":"end_turn"}))),
+        ]);
+        client.new_session("C:\\fixture\\work", Duration::from_secs(1)).unwrap();
+        let outcome = client.prompt("s1", "usage", Duration::from_secs(1)).expect("equal usage snapshots must not fail the turn");
+        assert_eq!(outcome.usage_updates, vec![AcpUsageUpdate { used: 275, size: 1048576 }]);
+    }
+
+    #[test]
+    fn f04_counterexample_timeout_unknown_locks_same_turn_before_duplicate_send() {
+        let mut client = initialized_transport(vec![
+            Ok(response(2, json!({"sessionId":"s1","configOptions":fixture_options()}))),
+            Err(AcpError::Timeout("synthetic receipt lost after send".into())),
+        ]);
+        client.new_session("C:\\fixture\\work", Duration::from_secs(1)).unwrap();
+        assert!(client.prompt("s1", "first prompt", Duration::from_secs(1)).is_err());
+        assert!(client.prompt("s1", "different text is not a new turn identity", Duration::from_secs(1)).is_err());
+        let sends = client.transport().sent.iter().filter(|m| m["method"] == "session/prompt").count();
+        assert_eq!(sends, 1, "an unreconciled UNKNOWN turn must not be sent twice");
+    }
+
+    #[test]
+    fn f05_counterexample_thought_is_dropped_at_receipt_not_cached_on_error() {
+        let marker = "SYNTHETIC_PRIVATE_THOUGHT_F05_MARKER_DO_NOT_STORE";
+        let thought = update("s1", json!({"sessionUpdate":"agent_thought_chunk","messageId":"m1","content":{"type":"text","text":marker}}));
+        let mut client = initialized_transport(vec![
+            Ok(response(2, json!({"sessionId":"s1","configOptions":fixture_options()}))),
+            Ok(thought),
+            Err(AcpError::Timeout("synthetic timeout after thought".into())),
+        ]);
+        client.new_session("C:\\fixture\\work", Duration::from_secs(1)).unwrap();
+        let err = client.prompt("s1", "hi", Duration::from_secs(1)).unwrap_err();
+        assert!(!err.to_string().contains(marker));
+        let cached = serde_json::to_string(&client.recovery_state()).unwrap();
+        assert!(!cached.contains(marker), "thought content remained in recovery/notification state after error");
+    }
+
+
+    fn prompt_sends(client: &AcpClient<FakeTransport>) -> usize {
+        client.transport().sent.iter().filter(|m| m["method"] == "session/prompt").count()
+    }
+
+    #[test]
+    fn f02_same_native_session_id_in_two_runtimes_is_isolated_and_outcome_carries_both_ids() {
+        let mut a = AcpClient::new_for_runtime("runtime-a", FakeTransport::from_ok(vec![
+            response(1, init_result()),
+            response(2, json!({"sessionId":"shared-native","configOptions":fixture_options()})),
+            response(3, json!({"stopReason":"end_turn"})),
+        ]));
+        let mut b = AcpClient::new_for_runtime("runtime-b", FakeTransport::from_ok(vec![
+            response(1, init_result()),
+            response(2, json!({"sessionId":"shared-native","configOptions":fixture_options()})),
+        ]));
+        a.initialize(Duration::from_secs(1)).unwrap();
+        b.initialize(Duration::from_secs(1)).unwrap();
+        let opened_a = a.new_session("C:\\dir-a", Duration::from_secs(1)).unwrap();
+        let opened_b = b.new_session("C:\\dir-b", Duration::from_secs(1)).unwrap();
+        assert_eq!(opened_a.runtime_id, "runtime-a");
+        assert_eq!(opened_b.runtime_id, "runtime-b");
+        assert_eq!(opened_a.session_id, opened_b.session_id);
+        assert_eq!(a.session("shared-native").unwrap().cwd, "C:\\dir-a");
+        assert_eq!(b.session("shared-native").unwrap().cwd, "C:\\dir-b");
+        let out = a.prompt("shared-native", "hi", Duration::from_secs(1)).unwrap();
+        assert_eq!(out.runtime_id, "runtime-a");
+        assert_eq!(out.session_id, "shared-native");
+        assert_eq!(out.json_rpc_id, 3);
+        assert_eq!(b.transport().sent.len(), 2, "runtime-b transport must not be used by runtime-a");
+        assert_eq!(a.transport().sent.len(), 3);
+    }
+
+    #[test]
+    fn f02_unknown_or_closed_sessions_never_receive_config_prompt_cancel_or_close() {
+        let mut client = bound_s1_client(vec![
+            Ok(response(3, json!({}))),
+            Ok(response(4, json!({"configOptions": fixture_options()}))),
+            Ok(update("s1", json!({"sessionUpdate":"agent_message_chunk","messageId":"m","content":{"type":"text","text":"after resume"}}))),
+            Ok(response(5, json!({"stopReason":"end_turn"}))),
+        ]);
+        let before_unknown = client.transport().sent.len();
+        assert!(client.set_config_option("missing", "model", "[\"deepseek-account\",\"deepseek-v4-pro\"]", Duration::from_secs(1)).is_err());
+        assert!(client.prompt("missing", "hi", Duration::from_secs(1)).is_err());
+        assert!(client.cancel("missing").is_err());
+        assert!(client.close_session("missing", Duration::from_secs(1)).is_err());
+        assert_eq!(client.transport().sent.len(), before_unknown, "unknown session must fail before send");
+
+        let before_wrong_cwd = client.transport().sent.len();
+        assert!(client.resume_session("s1", "C:\\different-cwd", Duration::from_secs(1)).is_err());
+        assert_eq!(client.transport().sent.len(), before_wrong_cwd, "resume with another cwd must fail before send");
+
+        client.close_session("s1", Duration::from_secs(1)).unwrap();
+        assert_eq!(client.session("s1").unwrap().lifecycle, AcpSessionLifecycle::Closed);
+        assert!(client.session("s1").unwrap().config.is_none());
+        let after_close = client.transport().sent.len();
+        assert!(client.set_config_option("s1", "model", "[\"deepseek-account\",\"deepseek-v4-pro\"]", Duration::from_secs(1)).is_err());
+        assert!(client.prompt("s1", "closed", Duration::from_secs(1)).is_err());
+        assert!(client.cancel("s1").is_err());
+        assert!(client.close_session("s1", Duration::from_secs(1)).is_err());
+        assert_eq!(client.transport().sent.len(), after_close, "closed binding must not send");
+
+        let cfg = client.resume_session("s1", "C:\\fixture\\work", Duration::from_secs(1)).unwrap();
+        assert_eq!(cfg.current_effort.as_deref(), Some("high"));
+        assert_eq!(client.session("s1").unwrap().lifecycle, AcpSessionLifecycle::Active);
+        let outcome = client.prompt("s1", "after explicit resume", Duration::from_secs(1)).unwrap();
+        assert_eq!(outcome.text, "after resume");
+    }
+
+    #[test]
+    fn f02_config_response_drift_blocks_then_explicit_resume_reconciles() {
+        let mut switched = fixture_options();
+        switched[0]["currentValue"] = json!("[\"deepseek-official\",\"deepseek-flash\"]");
+        switched[1]["currentValue"] = json!("low");
+        let mut client = bound_s1_client(vec![
+            Ok(response(3, json!({"configOptions": switched}))),
+            Ok(response(4, json!({"configOptions": fixture_options()}))),
+            Ok(update("s1", json!({"sessionUpdate":"agent_message_chunk","messageId":"m","content":{"type":"text","text":"reconciled"}}))),
+            Ok(response(5, json!({"stopReason":"end_turn"}))),
+        ]);
+        assert!(client.set_config_option("s1", "reasoning_effort", "low", Duration::from_secs(1)).is_err());
+        assert_eq!(client.session("s1").unwrap().lifecycle, AcpSessionLifecycle::NeedsReconcile);
+        assert_eq!(client.session("s1").unwrap().config.as_ref().unwrap().current_model.as_deref(), Some("[\"deepseek-account\",\"deepseek-flash\"]"));
+        assert_eq!(client.session("s1").unwrap().config.as_ref().unwrap().current_effort.as_deref(), Some("high"));
+        let after_drift = client.transport().sent.len();
+        assert!(client.prompt_with_request_id("s1", "blocked-after-drift", "hi", Duration::from_secs(1)).is_err());
+        assert!(client.set_config_option("s1", "model", "[\"deepseek-account\",\"deepseek-v4-pro\"]", Duration::from_secs(1)).is_err());
+        assert_eq!(client.transport().sent.len(), after_drift, "drifted config must block before send");
+        let cfg = client.resume_session("s1", "C:\\fixture\\work", Duration::from_secs(1)).unwrap();
+        assert_eq!(cfg.current_effort.as_deref(), Some("high"));
+        assert_eq!(client.session("s1").unwrap().lifecycle, AcpSessionLifecycle::Active);
+        let outcome = client.prompt_with_request_id("s1", "after-reconcile", "hi", Duration::from_secs(1)).unwrap();
+        assert_eq!(outcome.text, "reconciled");
+    }
+
+    #[test]
+    fn f02_unrequested_effort_drift_when_setting_model_also_blocks() {
+        let mut drifted = fixture_options();
+        drifted[0]["currentValue"] = json!("[\"deepseek-account\",\"deepseek-v4-pro\"]");
+        drifted[1]["currentValue"] = json!("low");
+        let mut client = bound_s1_client(vec![Ok(response(3, json!({"configOptions": drifted})))]);
+        assert!(client.set_config_option("s1", "model", "[\"deepseek-account\",\"deepseek-v4-pro\"]", Duration::from_secs(1)).is_err());
+        assert_eq!(client.session("s1").unwrap().lifecycle, AcpSessionLifecycle::NeedsReconcile);
+    }
+
+    #[test]
+    fn f04_unknown_lock_survives_restart_is_per_session_and_reconciles_explicitly() {
+        let mut client = initialized_transport(vec![
+            Ok(response(2, json!({"sessionId":"s1","configOptions":fixture_options()}))),
+            Ok(response(3, json!({"sessionId":"s2","configOptions":fixture_options()}))),
+            Err(AcpError::Timeout("synthetic lost receipt for s1".into())),
+            Ok(update("s2", json!({"sessionUpdate":"agent_message_chunk","messageId":"m2","content":{"type":"text","text":"independent result"}}))),
+            Ok(response(5, json!({"stopReason":"end_turn"}))),
+        ]);
+        client.new_session("C:\\dir-one", Duration::from_secs(1)).unwrap();
+        client.new_session("C:\\dir-two", Duration::from_secs(1)).unwrap();
+        assert!(client.prompt_with_request_id("s1", "req-a", "first prompt", Duration::from_secs(1)).is_err());
+        assert!(client.pending_unknown("s1").is_some());
+        assert!(client.pending_unknown("s2").is_none());
+        assert!(client.prompt_with_request_id("s1", "req-new", "same text is irrelevant here", Duration::from_secs(1)).is_err());
+        assert_eq!(prompt_sends(&client), 1, "s1 UNKNOWN must not send again");
+        let independent = client.prompt_with_request_id("s2", "req-b", "different session", Duration::from_secs(1)).unwrap();
+        assert_eq!(independent.text, "independent result");
+        assert_eq!(prompt_sends(&client), 2);
+        assert_eq!(client.session("s1").unwrap().lifecycle, AcpSessionLifecycle::Active);
+        assert!(client.pending_unknown("s1").is_some());
+
+        let state = client.recovery_state();
+        let encoded = serde_json::to_string(&state).unwrap();
+        let decoded: AcpRecoveryState = serde_json::from_str(&encoded).unwrap();
+        let expected_next = decoded.next_jsonrpc_id;
+        let mut restored = AcpClient::restore_from_recovery(
+            FakeTransport::from_ok(vec![response(expected_next, json!({"stopReason":"end_turn"}))]),
+            decoded,
+        ).unwrap();
+        assert_eq!(restored.runtime_id(), "acp-runtime-local");
+        assert!(restored.pending_unknown("s1").is_some(), "restart must retain UNKNOWN lock");
+        assert!(restored.prompt_with_request_id("s1", "req-after-restart", "another attempt", Duration::from_secs(1)).is_err());
+        assert_eq!(restored.transport().sent.len(), 0, "restored UNKNOWN must not send before reconcile");
+        restored.reconcile_unknown_turn("s1").unwrap();
+        let outcome = restored.prompt_with_request_id("s1", "req-after-restart", "another attempt", Duration::from_secs(1)).unwrap();
+        assert!(restored.pending_unknown("s1").is_none());
+        assert_eq!(outcome.request_id, "req-after-restart");
+        assert_eq!(restored.transport().sent.len(), 1);
+    }
+
+    #[test]
+    fn f04_explicit_reconciliation_allows_same_text_with_new_request_id_but_not_duplicate_closed_id() {
+        let mut client = bound_s1_client(vec![
+            Err(AcpError::Timeout("unknown receipt".into())),
+            Ok(update("s1", json!({"sessionUpdate":"agent_message_chunk","messageId":"m","content":{"type":"text","text":"reconciled answer"}}))),
+            Ok(response(4, json!({"stopReason":"end_turn"}))),
+        ]);
+        assert!(client.prompt_with_request_id("s1", "req-a", "same text", Duration::from_secs(1)).is_err());
+        assert!(client.prompt_with_request_id("s1", "req-b", "same text", Duration::from_secs(1)).is_err());
+        client.reconcile_unknown_turn("s1").unwrap();
+        let outcome = client.prompt_with_request_id("s1", "req-b", "same text", Duration::from_secs(1)).unwrap();
+        assert_eq!(outcome.text, "reconciled answer");
+        assert_eq!(outcome.request_id, "req-b");
+        let before = prompt_sends(&client);
+        assert!(client.prompt_with_request_id("s1", "req-b", "same text", Duration::from_secs(1)).is_err());
+        assert_eq!(prompt_sends(&client), before, "closed request id must not submit a duplicate turn");
+    }
+
+    #[test]
+    fn f04_late_old_response_after_reconcile_is_ignored_and_cannot_satisfy_new_request() {
+        let mut client = bound_s1_client(vec![
+            Err(AcpError::Timeout("lost receipt".into())),
+            Ok(response(3, json!({"stopReason":"end_turn"}))),
+            Ok(update("s1", json!({"sessionUpdate":"agent_message_chunk","messageId":"m","content":{"type":"text","text":"new result"}}))),
+            Ok(response(4, json!({"stopReason":"end_turn"}))),
+        ]);
+        assert!(client.prompt_with_request_id("s1", "req-a", "same text", Duration::from_secs(1)).is_err());
+        client.reconcile_unknown_turn("s1").unwrap();
+        let outcome = client.prompt_with_request_id("s1", "req-b", "same text", Duration::from_secs(1)).unwrap();
+        assert_eq!(outcome.text, "new result");
+        assert_eq!(outcome.json_rpc_id, 4);
+        assert_eq!(prompt_sends(&client), 2);
+    }
+
+    #[test]
+    fn f04_late_response_can_be_reconciled_by_polling_without_resending() {
+        let mut client = bound_s1_client(vec![Err(AcpError::Timeout("lost receipt".into()))]);
+        assert!(client.prompt_with_request_id("s1", "req-a", "prompt", Duration::from_secs(1)).is_err());
+        assert!(client.poll_unknown_turn("s1", Duration::from_millis(1)).unwrap().is_none());
+        assert!(client.pending_unknown("s1").is_some());
+        client.transport_mut().incoming.push_back(Ok(update("s1", json!({"sessionUpdate":"agent_message_chunk","messageId":"m","content":{"type":"text","text":"late result"}}))));
+        client.transport_mut().incoming.push_back(Ok(response(3, json!({"stopReason":"end_turn"}))));
+        let outcome = client.poll_unknown_turn("s1", Duration::from_secs(1)).unwrap().expect("late response must resolve UNKNOWN");
+        assert_eq!(outcome.text, "late result");
+        assert_eq!(outcome.request_id, "req-a");
+        assert!(client.pending_unknown("s1").is_none());
+        assert_eq!(prompt_sends(&client), 1, "polling a late reply must not resend");
+        assert_eq!(client.session("s1").unwrap().lifecycle, AcpSessionLifecycle::Active);
+    }
+
+    #[test]
+    fn f04_disconnect_protocol_error_and_cancel_keep_unknown_until_reconciled() {
+        for error in [AcpError::Disconnected("synthetic disconnect".into()), AcpError::Protocol("synthetic protocol error".into())] {
+            let mut client = bound_s1_client(vec![Err(error)]);
+            assert!(client.prompt_with_request_id("s1", "req-a", "prompt", Duration::from_secs(1)).is_err());
+            assert!(client.pending_unknown("s1").is_some());
+            assert!(client.prompt_with_request_id("s1", "req-b", "prompt", Duration::from_secs(1)).is_err());
+            assert_eq!(prompt_sends(&client), 1);
+            client.cancel("s1").unwrap();
+            assert!(client.pending_unknown("s1").is_some(), "cancel notification is not reconciliation");
+            assert!(client.prompt_with_request_id("s1", "req-b", "prompt", Duration::from_secs(1)).is_err());
+            assert_eq!(prompt_sends(&client), 1);
+        }
+    }
+
+    #[test]
+    fn f04_empty_end_turn_is_a_business_result_not_unknown_or_stop_proof() {
+        let mut client = bound_s1_client(vec![Ok(response(3, json!({"stopReason":"end_turn"})))]);
+        let empty = client.prompt_with_request_id("s1", "req-empty", "hi", Duration::from_secs(1)).unwrap();
+        assert_eq!(empty.text, "");
+        assert_eq!(empty.text_chunks, 0);
+        assert_eq!(empty.stop_reason, "end_turn");
+        assert_eq!(empty.business_result, AcpBusinessResult::Empty);
+        assert!(!empty.stop_confirmed);
+        assert!(client.pending_unknown("s1").is_none());
+        client.transport_mut().incoming.push_back(Ok(response(4, json!({"stopReason":"end_turn"}))));
+        assert!(client.prompt_with_request_id("s1", "req-next", "next" , Duration::from_secs(1)).is_ok());
+    }
+
+    #[test]
+    fn f04_missing_or_unknown_stop_reason_and_rpc_error_are_distinct_exits() {
+        for (exit, expect_unknown) in [
+            (json!({}), true),
+            (json!({"stopReason":"error"}), true),
+            (json!({"jsonrpc":"2.0","id":3,"error":{"code":-32000,"message":"synthetic rpc failure"}}), false),
+        ] {
+            let mut client = bound_s1_client(vec![Ok(if exit.get("jsonrpc").is_some() { exit } else { json!({"jsonrpc":"2.0","id":3,"result":exit}) })]);
+            let err = client.prompt_with_request_id("s1", "req-a", "prompt", Duration::from_secs(1)).unwrap_err();
+            assert!(matches!(err, AcpError::Protocol(_) | AcpError::Rpc(_, _)), "unexpected exit: {err}");
+            assert_eq!(client.pending_unknown("s1").is_some(), expect_unknown);
+        }
+    }
+
+    #[test]
+    fn f04_cancelled_stop_reason_is_separate_from_stop_proof() {
+        let mut client = bound_s1_client(vec![Ok(response(3, json!({"stopReason":"cancelled"})))]);
+        let outcome = client.prompt_with_request_id("s1", "req-cancel-stop", "prompt", Duration::from_secs(1)).unwrap();
+        assert_eq!(outcome.stop_reason, "cancelled");
+        assert_eq!(outcome.business_result, AcpBusinessResult::Cancelled);
+        assert!(!outcome.stop_confirmed);
+        assert!(client.pending_unknown("s1").is_none());
+    }
+
+    fn leak_surface(client: &AcpClient<FakeTransport>) -> String {
+        let state = serde_json::to_string(&client.recovery_state()).unwrap();
+        let sent = serde_json::to_string(&client.transport().sent).unwrap();
+        format!("{state}\n{sent}")
+    }
+
+    #[test]
+    fn f05_thought_marker_is_absent_from_all_success_and_error_exits() {
+        let marker = "SYNTHETIC_PRIVATE_THOUGHT_F05_MARKER_DO_NOT_STORE";
+        let thought = update("s1", json!({"sessionUpdate":"agent_thought_chunk","messageId":"m1","content":{"type":"text","text":marker}}));
+        let cases: Vec<(&str, Vec<Result<Value, AcpError>>, bool)> = vec![
+            ("success", vec![Ok(thought.clone()), Ok(update("s1", json!({"sessionUpdate":"agent_message_chunk","messageId":"m1","content":{"type":"text","text":"visible"}}))), Ok(response(3, json!({"stopReason":"end_turn"})))], false),
+            ("timeout", vec![Ok(thought.clone()), Err(AcpError::Timeout("synthetic timeout".into()))], true),
+            ("disconnect", vec![Ok(thought.clone()), Err(AcpError::Disconnected("synthetic disconnect".into()))], true),
+            ("rpc-error", vec![Ok(thought.clone()), Ok(json!({"jsonrpc":"2.0","id":3,"error":{"code":-32000,"message":"synthetic rpc error"}}))], false),
+            ("wrong-id", vec![Ok(thought.clone()), Ok(response(99, json!({"stopReason":"end_turn"})))], true),
+        ];
+        for (name, items, should_be_unknown) in cases {
+            let mut client = bound_s1_client(items);
+            let result = client.prompt_with_request_id("s1", "req", "hi", Duration::from_secs(1));
+            let rendered = match &result {
+                Ok(outcome) => format!("{:?}\n{}", outcome, serde_json::to_string(outcome).unwrap()),
+                Err(error) => format!("{:?}\n{}", error, error),
+            };
+            assert!(!rendered.contains(marker), "{name}: thought marker in outcome/error");
+            assert!(!leak_surface(&client).contains(marker), "{name}: thought marker in recovery/sent surface");
+            assert_eq!(client.pending_unknown("s1").is_some(), should_be_unknown, "{name}: wrong unknown state");
+        }
+        let thought_json = serde_json::to_string(&thought).unwrap();
+        assert!(thought_json.contains(marker), "test fixture must actually contain the synthetic marker");
+    }
 }

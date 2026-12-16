@@ -5,6 +5,8 @@ export type DshInstallProbe = {
   packageVersion: string | null
   evidenceVersion: string
   versionMatchesEvidence: boolean
+  installed?: boolean
+  readMethod?: string | null
   state: string
   detail: string
 }
@@ -55,6 +57,8 @@ export type DshNativeSnapshot = {
   sessions: DshChatSession[]
   fixtureCatalog: AcpConfigCatalog
   productionLiveAdmitted: boolean
+  fixtureAvailable?: boolean
+  unavailableReason?: string | null
 }
 export type DshNativeStatus = {
   probe: DshInstallProbe
