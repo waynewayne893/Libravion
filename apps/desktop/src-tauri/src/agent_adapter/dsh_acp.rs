@@ -477,7 +477,18 @@ pub fn redact_for_log(input: &str) -> String {
     clipped(input, 240)
 }
 
+// Local stream identity, never a permission or a provider authentication token.
+fn new_stream_id() -> String {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default().as_nanos();
+    format!("{}-{now}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed))
+}
+
 pub trait AcpTransport: Send {
+    /// Stable for the lifetime of one connection, including across moves.
+    fn stream_id(&self) -> &str;
     fn send(&mut self, message: &Value) -> Result<(), AcpError>;
     fn recv(&mut self, timeout: Duration) -> Result<Value, AcpError>;
     fn shutdown(&mut self);
@@ -486,6 +497,7 @@ pub trait AcpTransport: Send {
 /// Real piped stdio transport. One stdout line is one JSON-RPC message; the
 /// read loop owns blocking reads, while the caller can impose request deadlines.
 pub struct StdioAcpTransport {
+    stream_id: String,
     child: Option<Child>,
     stdin: Option<ChildStdin>,
     rx: Receiver<Result<Value, String>>,
@@ -511,6 +523,15 @@ impl StdioAcpTransport {
                     Ok(line) if line.trim().is_empty() => continue,
                     Ok(line) => match serde_json::from_str::<Value>(&line) {
                         Ok(value) => {
+                            // Private notifications must never enter the channel, even
+                            // if the foreground consumer already returned or timed out.
+                            if value.get("id").is_none()
+                                && value.get("method").and_then(Value::as_str) == Some("session/update")
+                                && value.pointer("/params/update/sessionUpdate").and_then(Value::as_str)
+                                    == Some("agent_thought_chunk")
+                            {
+                                continue;
+                            }
                             if tx.send(Ok(value)).is_err() { break; }
                         }
                         Err(e) => {
@@ -536,7 +557,7 @@ impl StdioAcpTransport {
                 if guard.len() > 20 { guard.remove(0); }
             }
         });
-        Ok(Self { child: Some(child), stdin: Some(stdin), rx, stderr_tail: tail })
+        Ok(Self { stream_id: new_stream_id(), child: Some(child), stdin: Some(stdin), rx, stderr_tail: tail })
     }
 
     pub fn pid(&self) -> Option<u32> { self.child.as_ref().map(Child::id) }
@@ -547,6 +568,7 @@ impl StdioAcpTransport {
 }
 
 impl AcpTransport for StdioAcpTransport {
+    fn stream_id(&self) -> &str { &self.stream_id }
     fn send(&mut self, message: &Value) -> Result<(), AcpError> {
         let stdin = self.stdin.as_mut().ok_or_else(|| AcpError::Disconnected("stdin closed".into()))?;
         let mut line = serde_json::to_vec(message).map_err(|e| AcpError::Invalid(e.to_string()))?;
@@ -741,6 +763,8 @@ pub struct AcpPromptOutcome {
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct AcpPromptProgress {
+    /// A rejected frame cannot subsequently become a successful result.
+    pub invalid: bool,
     pub text: String,
     pub message_id: Option<String>,
     pub usage_updates: Vec<AcpUsageUpdate>,
@@ -749,6 +773,15 @@ pub struct AcpPromptProgress {
 
 impl AcpPromptProgress {
     fn observe_update(&mut self, msg: &Value, expected_session: &str) -> Result<(), AcpError> {
+        if self.invalid {
+            return Err(AcpError::Protocol("turn already invalidated".into()));
+        }
+        let result = self.apply_update(msg, expected_session);
+        if result.is_err() { self.invalid = true; }
+        result
+    }
+
+    fn apply_update(&mut self, msg: &Value, expected_session: &str) -> Result<(), AcpError> {
         if msg.get("method").and_then(Value::as_str) != Some("session/update") {
             return Err(AcpError::Protocol("unexpected notification during prompt".into()));
         }
@@ -767,14 +800,14 @@ impl AcpPromptProgress {
                 if self.text.len().saturating_add(chunk.len()) > 2_000_000 {
                     return Err(AcpError::Protocol("assistant text exceeds local safety limit".into()));
                 }
-                self.text_chunks += 1;
-                self.text.push_str(chunk);
                 if let Some(id) = update.get("messageId").and_then(Value::as_str) {
                     if self.message_id.as_deref().is_some_and(|prev| prev != id) {
                         return Err(AcpError::Protocol("multiple assistant message ids in one turn".into()));
                     }
                     self.message_id = Some(id.to_string());
                 }
+                self.text_chunks += 1;
+                self.text.push_str(chunk);
             }
             // This branch deliberately does not read or clone the content. The raw
             // notification Value is dropped at receipt and no thought text enters
@@ -807,6 +840,9 @@ impl AcpPromptProgress {
         json_rpc_id: u64,
         permission_requested: bool,
     ) -> Result<AcpPromptOutcome, AcpError> {
+        if self.invalid {
+            return Err(AcpError::Protocol("invalidated turn requires reconciliation".into()));
+        }
         let stop_reason = result.get("stopReason").and_then(Value::as_str)
             .ok_or_else(|| AcpError::Protocol("prompt response lacks stopReason".into()))?;
         let business_result = match stop_reason {
@@ -844,6 +880,8 @@ pub struct AcpUnknownTurn {
     pub json_rpc_id: u64,
     pub reason: String,
     pub progress: AcpPromptProgress,
+    /// Only a stop reason or an RPC error code, never a raw protocol frame.
+    pub late_reply: Option<Result<String, i64>>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -854,6 +892,9 @@ pub struct AcpSessionBinding {
     pub cwd: String,
     pub lifecycle: AcpSessionLifecycle,
     pub config: Option<AcpConfigCatalog>,
+    // Keep the last accepted selection even when close invalidates the catalog.
+    pub selected_model: String,
+    pub selected_effort: Option<String>,
     pub unknown_turn: Option<AcpUnknownTurn>,
     /// Request identities that reached a terminal (success, explicit RPC error or
     /// explicit reconciliation). Reusing one does not submit another turn.
@@ -863,6 +904,7 @@ pub struct AcpSessionBinding {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct AcpRecoveryState {
+    pub stream_id: String,
     pub schema: u32,
     pub runtime_id: String,
     pub next_jsonrpc_id: u64,
@@ -873,7 +915,7 @@ pub struct AcpRecoveryState {
     pub sessions: Vec<AcpSessionBinding>,
 }
 
-pub const ACP_RECOVERY_SCHEMA: u32 = 1;
+pub const ACP_RECOVERY_SCHEMA: u32 = 2;
 
 enum PromptFrame {
     Continue,
@@ -887,6 +929,9 @@ pub struct AcpClient<T: AcpTransport> {
     next_request_seq: u64,
     sessions: BTreeMap<String, AcpSessionBinding>,
     retired_response_ids: BTreeSet<u64>,
+    // Only turns from a previous transport may be explicitly retired without
+    // draining their response. ACP update notifications carry no request id.
+    detached_turns: BTreeSet<u64>,
     pub initialize: Option<AcpInitialize>,
     pub permission_requests: usize,
 }
@@ -904,6 +949,7 @@ impl<T: AcpTransport> AcpClient<T> {
             next_request_seq: 1,
             sessions: BTreeMap::new(),
             retired_response_ids: BTreeSet::new(),
+            detached_turns: BTreeSet::new(),
             initialize: None,
             permission_requests: 0,
         }
@@ -921,6 +967,7 @@ impl<T: AcpTransport> AcpClient<T> {
     pub fn recovery_state(&self) -> AcpRecoveryState {
         AcpRecoveryState {
             schema: ACP_RECOVERY_SCHEMA,
+            stream_id: self.transport.stream_id().to_owned(),
             runtime_id: self.runtime_id.clone(),
             next_jsonrpc_id: self.next_id,
             next_request_seq: self.next_request_seq,
@@ -931,9 +978,14 @@ impl<T: AcpTransport> AcpClient<T> {
         }
     }
 
+    /// The supplied transport must be fresh, isolated from the previous peer's
+    /// unread frames. Recovery data does not itself authorize a retry.
     pub fn restore_from_recovery(transport: T, state: AcpRecoveryState) -> Result<Self, AcpError> {
         if state.schema != ACP_RECOVERY_SCHEMA {
             return Err(AcpError::Invalid("unsupported ACP recovery state schema".into()));
+        }
+        if state.stream_id.is_empty() || transport.stream_id().is_empty() || state.stream_id == transport.stream_id() {
+            return Err(AcpError::Invalid("recovery requires a fresh ACP transport".into()));
         }
         if state.runtime_id.trim().is_empty() {
             return Err(AcpError::Invalid("recovery state lacks a runtime id".into()));
@@ -943,6 +995,7 @@ impl<T: AcpTransport> AcpClient<T> {
         }
         let mut sessions = BTreeMap::new();
         let mut max_seen_jsonrpc = 0u64;
+        let mut detached_turns = BTreeSet::new();
         for binding in &state.sessions {
             if binding.runtime_id != state.runtime_id {
                 return Err(AcpError::Invalid("recovery session runtime id does not match the client runtime".into()));
@@ -951,6 +1004,11 @@ impl<T: AcpTransport> AcpClient<T> {
                 return Err(AcpError::Invalid("recovery state has an empty or duplicate native session id".into()));
             }
             if let Some(unknown) = &binding.unknown_turn {
+                if unknown.json_rpc_id == 0 || !detached_turns.insert(unknown.json_rpc_id)
+                    || state.retired_response_ids.contains(&unknown.json_rpc_id)
+                {
+                    return Err(AcpError::Invalid("ambiguous recovery RPC identity".into()));
+                }
                 max_seen_jsonrpc = max_seen_jsonrpc.max(unknown.json_rpc_id);
             }
             sessions.insert(binding.session_id.clone(), binding.clone());
@@ -961,6 +1019,7 @@ impl<T: AcpTransport> AcpClient<T> {
         Ok(Self {
             transport,
             runtime_id: state.runtime_id,
+            detached_turns,
             next_id: state.next_jsonrpc_id,
             next_request_seq: state.next_request_seq.max(1),
             sessions,
@@ -991,6 +1050,54 @@ impl<T: AcpTransport> AcpClient<T> {
         self.transport.send(&response)
     }
 
+    /// All foreground waits share one ordered transport. Route a known late
+    /// frame to its owner without consuming the foreground request's deadline.
+    fn recv_for(&mut self, rpc: u64, deadline: Instant) -> Result<Value, AcpError> {
+        loop {
+            let remaining = deadline.checked_duration_since(Instant::now())
+                .ok_or_else(|| AcpError::Timeout("ACP receive deadline".into()))?;
+            let msg = self.transport.recv(remaining)?;
+            if let Some(method) = msg.get("method") {
+                if method == "session/update" && msg.get("id").is_none() {
+                    if let Some(sid) = msg.pointer("/params/sessionId").and_then(Value::as_str) {
+                        if let Some(turn) = self.sessions.get_mut(sid).and_then(|s| s.unknown_turn.as_mut()) {
+                            if turn.json_rpc_id != rpc {
+                                if turn.late_reply.is_some() || self.detached_turns.contains(&turn.json_rpc_id) {
+                                    turn.progress.invalid = true;
+                                } else if let Err(error) = turn.progress.observe_update(&msg, sid) {
+                                    turn.reason = error.to_string();
+                                }
+                                continue;
+                            }
+                        }
+                    }
+                }
+                return Ok(msg);
+            }
+            let Some(id) = msg.get("id").and_then(Value::as_u64) else { return Ok(msg) };
+            if id == rpc { return Ok(msg); }
+            if self.retired_response_ids.contains(&id) { continue; }
+            let owner = self.sessions.values_mut()
+                .filter_map(|binding| binding.unknown_turn.as_mut())
+                .find(|turn| turn.json_rpc_id == id);
+            let Some(turn) = owner else { return Ok(msg) };
+            if turn.late_reply.is_some() {
+                turn.progress.invalid = true;
+                continue;
+            }
+            match Self::response_result(msg) {
+                Ok(result) => match result.get("stopReason").and_then(Value::as_str) {
+                    Some(reason @ ("end_turn" | "max_tokens" | "max_turn_requests" | "refusal" | "cancelled")) => {
+                        turn.late_reply = Some(Ok(reason.to_owned()));
+                    }
+                    _ => turn.progress.invalid = true,
+                },
+                Err(AcpError::Rpc(code, _)) => turn.late_reply = Some(Err(code)),
+                Err(_) => turn.progress.invalid = true,
+            }
+        }
+    }
+
     fn request(&mut self, method: &str, params: Value, timeout: Duration) -> Result<Value, AcpError> {
         let id = self.next_id;
         self.next_id = self.next_id.saturating_add(1);
@@ -1001,7 +1108,7 @@ impl<T: AcpTransport> AcpClient<T> {
             if now >= deadline {
                 return Err(AcpError::Timeout(format!("{method} did not answer in time; request id {id} is now ambiguous")));
             }
-            let msg = self.transport.recv(deadline - now)?;
+            let msg = self.recv_for(id, deadline)?;
             if msg.get("method").is_some() {
                 if msg.get("id").is_some() {
                     self.reject_server_request(&msg)?;
@@ -1013,11 +1120,6 @@ impl<T: AcpTransport> AcpClient<T> {
             let response_id = msg.get("id").and_then(Value::as_u64);
             if response_id == Some(id) {
                 return Self::response_result(msg);
-            }
-            if response_id.is_some_and(|other| self.retired_response_ids.contains(&other)) {
-                // An explicitly reconciled, late reply from an older prompt must
-                // never satisfy a new request. Ignore it and keep waiting for this ID.
-                continue;
             }
             return Err(AcpError::Protocol(format!("unexpected or out-of-order response id while awaiting {id}")));
         }
@@ -1068,6 +1170,8 @@ impl<T: AcpTransport> AcpClient<T> {
             cwd: cwd.to_string(),
             lifecycle: AcpSessionLifecycle::Active,
             config: Some(config.clone()),
+            selected_model: config.current_model.clone().expect("validated model"),
+            selected_effort: config.current_effort.clone(),
             unknown_turn: None,
             closed_request_ids: Vec::new(),
         });
@@ -1107,6 +1211,12 @@ impl<T: AcpTransport> AcpClient<T> {
         };
         match self.sessions.get_mut(session_id) {
             Some(binding) => {
+                if config.current_model.as_deref() != Some(binding.selected_model.as_str())
+                    || config.current_effort != binding.selected_effort
+                {
+                    binding.lifecycle = AcpSessionLifecycle::NeedsReconcile;
+                    return Err(AcpError::Protocol("resume changed the accepted model or effort".into()));
+                }
                 binding.cwd = cwd.to_string();
                 binding.config = Some(config.clone());
                 binding.lifecycle = AcpSessionLifecycle::Active;
@@ -1120,6 +1230,8 @@ impl<T: AcpTransport> AcpClient<T> {
                     cwd: cwd.to_string(),
                     lifecycle: AcpSessionLifecycle::Active,
                     config: Some(config.clone()),
+                    selected_model: config.current_model.clone().expect("validated model"),
+                    selected_effort: config.current_effort.clone(),
                     unknown_turn: None,
                     closed_request_ids: Vec::new(),
                 });
@@ -1211,6 +1323,8 @@ impl<T: AcpTransport> AcpClient<T> {
             return Err(AcpError::Protocol("set_config_option response drifted from the explicitly selected change; reconcile with session/resume".into()));
         }
         if let Some(binding) = self.sessions.get_mut(session_id) {
+            binding.selected_model = config.current_model.clone().expect("validated model");
+            binding.selected_effort = config.current_effort.clone();
             binding.config = Some(config.clone());
         }
         Ok(config)
@@ -1249,9 +1363,6 @@ impl<T: AcpTransport> AcpClient<T> {
         }
         let response_id = msg.get("id").and_then(Value::as_u64);
         if response_id == Some(rpc_id) { return Ok(PromptFrame::Response(msg)); }
-        if response_id.is_some_and(|other| self.retired_response_ids.contains(&other)) {
-            return Ok(PromptFrame::Continue);
-        }
         Err(AcpError::Protocol(format!("unexpected or out-of-order response id while awaiting {rpc_id}")))
     }
 
@@ -1263,6 +1374,7 @@ impl<T: AcpTransport> AcpClient<T> {
                 json_rpc_id,
                 reason,
                 progress,
+                late_reply: None,
             });
         }
     }
@@ -1276,7 +1388,9 @@ impl<T: AcpTransport> AcpClient<T> {
 
     fn accept_prompt_outcome(&mut self, session_id: &str, request_id: &str) {
         if let Some(binding) = self.sessions.get_mut(session_id) {
-            binding.unknown_turn = None;
+            if let Some(turn) = binding.unknown_turn.take() {
+                self.detached_turns.remove(&turn.json_rpc_id);
+            }
             if !binding.closed_request_ids.iter().any(|id| id == request_id) {
                 binding.closed_request_ids.push(request_id.to_string());
             }
@@ -1340,7 +1454,7 @@ impl<T: AcpTransport> AcpClient<T> {
                 self.record_unknown_turn(session_id, request_id, rpc_id, error.to_string(), progress);
                 return Err(error);
             }
-            let msg = match self.transport.recv(deadline - now) {
+            let msg = match self.recv_for(rpc_id, deadline) {
                 Ok(msg) => msg,
                 Err(error) => {
                     self.record_unknown_turn(session_id, request_id, rpc_id, error.to_string(), progress);
@@ -1391,11 +1505,31 @@ impl<T: AcpTransport> AcpClient<T> {
         };
         let before_permissions = self.permission_requests;
         let deadline = Instant::now() + wait;
+        if unknown.progress.invalid {
+            return Err(AcpError::Protocol("invalidated turn requires reconciliation".into()));
+        }
+        if let Some(reply) = unknown.late_reply {
+            let outcome = match reply {
+                Ok(reason) => Ok(unknown.progress.into_outcome(
+                    &json!({"stopReason":reason}), &self.runtime_id, session_id,
+                    &unknown.request_id, unknown.json_rpc_id, false,
+                )?),
+                Err(code) => Err(AcpError::Rpc(code, "late ACP RPC error".into())),
+            };
+            self.accept_prompt_outcome(session_id, &unknown.request_id);
+            return outcome.map(Some);
+        }
+        if self.detached_turns.contains(&unknown.json_rpc_id) {
+            return Err(AcpError::Unknown("old transport detached; reconcile explicitly".into()));
+        }
         let mut progress = unknown.progress.clone();
         loop {
             let now = Instant::now();
-            if now >= deadline { return Ok(None); }
-            let msg = match self.transport.recv(deadline - now) {
+            if now >= deadline {
+                self.update_unknown_progress(session_id, progress, "poll deadline".into());
+                return Ok(None);
+            }
+            let msg = match self.recv_for(unknown.json_rpc_id, deadline) {
                 Ok(msg) => msg,
                 Err(error @ AcpError::Timeout(_)) => {
                     self.update_unknown_progress(session_id, progress, error.to_string());
@@ -1443,6 +1577,13 @@ impl<T: AcpTransport> AcpClient<T> {
     /// earlier turn against an independent record / operator decision. This
     /// method does not contact the runtime or claim that the old turn completed.
     pub fn reconcile_unknown_turn(&mut self, session_id: &str) -> Result<(), AcpError> {
+        let id = self.pending_unknown(session_id)
+            .ok_or_else(|| AcpError::Invalid("no UNKNOWN prompt turn to reconcile".into()))?.json_rpc_id;
+        if !self.detached_turns.remove(&id) {
+            return Err(AcpError::Unknown(
+                "undrained ACP stream: poll the original reply or recover on a fresh transport".into(),
+            ));
+        }
         let unknown = match self.sessions.get_mut(session_id) {
             Some(binding) => binding.unknown_turn.take().ok_or_else(|| AcpError::Invalid("no UNKNOWN prompt turn to reconcile".into()))?,
             None => return Err(AcpError::Invalid("unknown DSH native session".into())),
@@ -1725,16 +1866,18 @@ mod tests {
     use std::collections::VecDeque;
 
     struct FakeTransport {
+        stream_id: String,
         sent: Vec<Value>,
         incoming: VecDeque<Result<Value, AcpError>>,
     }
     impl FakeTransport {
         fn new(items: Vec<Result<Value, AcpError>>) -> Self {
-            Self { sent: Vec::new(), incoming: items.into() }
+            Self { stream_id: new_stream_id(), sent: Vec::new(), incoming: items.into() }
         }
         fn from_ok(items: Vec<Value>) -> Self { Self::new(items.into_iter().map(Ok).collect()) }
     }
     impl AcpTransport for FakeTransport {
+        fn stream_id(&self) -> &str { &self.stream_id }
         fn send(&mut self, message: &Value) -> Result<(), AcpError> { self.sent.push(message.clone()); Ok(()) }
         fn recv(&mut self, _timeout: Duration) -> Result<Value, AcpError> {
             self.incoming.pop_front().unwrap_or_else(|| Err(AcpError::Timeout("fake timeout".into())))
@@ -2393,6 +2536,13 @@ mod tests {
         ]);
         assert!(client.prompt_with_request_id("s1", "req-a", "same text", Duration::from_secs(1)).is_err());
         assert!(client.prompt_with_request_id("s1", "req-b", "same text", Duration::from_secs(1)).is_err());
+        // A caller decision alone cannot disambiguate updates still in flight.
+        assert!(client.reconcile_unknown_turn("s1").is_err());
+        let state = client.recovery_state();
+        assert_eq!(prompt_sends(&client), 1, "exactly one send on the original stream");
+        let next_peer = FakeTransport::new(client.transport_mut().incoming.drain(..).collect());
+        drop(client);
+        let mut client = AcpClient::restore_from_recovery(next_peer, state).unwrap();
         client.reconcile_unknown_turn("s1").unwrap();
         let outcome = client.prompt_with_request_id("s1", "req-b", "same text", Duration::from_secs(1)).unwrap();
         assert_eq!(outcome.text, "reconciled answer");
@@ -2411,11 +2561,18 @@ mod tests {
             Ok(response(4, json!({"stopReason":"end_turn"}))),
         ]);
         assert!(client.prompt_with_request_id("s1", "req-a", "same text", Duration::from_secs(1)).is_err());
+        // A caller decision alone cannot disambiguate updates still in flight.
+        assert!(client.reconcile_unknown_turn("s1").is_err());
+        let state = client.recovery_state();
+        assert_eq!(prompt_sends(&client), 1, "exactly one send on the original stream");
+        let next_peer = FakeTransport::new(client.transport_mut().incoming.drain(..).collect());
+        drop(client);
+        let mut client = AcpClient::restore_from_recovery(next_peer, state).unwrap();
         client.reconcile_unknown_turn("s1").unwrap();
         let outcome = client.prompt_with_request_id("s1", "req-b", "same text", Duration::from_secs(1)).unwrap();
         assert_eq!(outcome.text, "new result");
         assert_eq!(outcome.json_rpc_id, 4);
-        assert_eq!(prompt_sends(&client), 2);
+        assert_eq!(prompt_sends(&client), 1, "exactly one send on the replacement stream");
     }
 
     #[test]
@@ -2517,5 +2674,145 @@ mod tests {
         }
         let thought_json = serde_json::to_string(&thought).unwrap();
         assert!(thought_json.contains(marker), "test fixture must actually contain the synthetic marker");
+    }
+
+    const WAIT: Duration = Duration::from_secs(1);
+
+    #[test]
+    fn g03_restoring_the_same_stream_does_not_release_a_lock() {
+        let mut c = bound_s1_client(vec![lost(), Ok(chunk("s1", "old", "late")), Ok(end(3))]);
+        assert!(c.prompt("s1", "first", WAIT).is_err());
+        let state = c.recovery_state();
+        assert!(AcpClient::restore_from_recovery(c.transport, state).is_err());
+    }
+
+    #[test]
+    fn g02_control_rpc_does_not_lose_another_turn_or_its_usage() {
+        let mut c = bound_s1_client(vec![lost(),
+            Ok(update("s1", json!({"sessionUpdate":"usage_update","used":4,"size":10}))),
+            Ok(end(3)), Ok(response(4, json!({"sessions":[]}))),
+        ]);
+        assert!(c.prompt("s1", "first", WAIT).is_err());
+        c.list_sessions(None, None, WAIT).unwrap();
+        let state = serde_json::from_value(serde_json::to_value(c.recovery_state()).unwrap()).unwrap();
+        let mut fresh = AcpClient::restore_from_recovery(FakeTransport::new(vec![]), state).unwrap();
+        let outcome = fresh.poll_unknown_turn("s1", WAIT).unwrap().unwrap();
+        assert_eq!(outcome.usage_updates, vec![AcpUsageUpdate { used: 4, size: 10 }]);
+        assert_eq!(outcome.json_rpc_id, 3);
+        assert_eq!(prompt_sends(&fresh), 0);
+    }
+
+    #[test]
+    fn g04_wrong_message_during_late_poll_stays_blocked_across_restart() {
+        let mut c = bound_s1_client(vec![Ok(chunk("s1","valid","first")), lost(),
+            Ok(chunk("s1","wrong","REJECTED_TEXT")), Ok(end(3))]);
+        assert!(c.prompt("s1", "first", WAIT).is_err());
+        assert!(c.poll_unknown_turn("s1", WAIT).is_err());
+        let snapshot = serde_json::to_string(&c.recovery_state()).unwrap();
+        assert!(!snapshot.contains("REJECTED_TEXT"));
+        let mut fresh = AcpClient::restore_from_recovery(
+            FakeTransport::from_ok(vec![end(3)]), serde_json::from_str(&snapshot).unwrap(),
+        ).unwrap();
+        assert!(fresh.poll_unknown_turn("s1", WAIT).is_err());
+        assert!(fresh.pending_unknown("s1").is_some());
+    }
+    fn end(id: u64) -> Value { response(id, json!({"stopReason":"end_turn"})) }
+    fn chunk(sid: &str, id: &str, text: &str) -> Value {
+        update(sid, json!({"sessionUpdate":"agent_message_chunk","messageId":id,
+                          "content":{"type":"text","text":text}}))
+    }
+    fn lost() -> Result<Value, AcpError> { Err(AcpError::Timeout("lost".into())) }
+
+    #[test]
+    fn g01_resume_never_authorizes_account_change() {
+        for action in ["resume", "effort", "close"] {
+            let mut api = fixture_options();
+            api[0]["currentValue"] = json!("[\"deepseek-official\",\"deepseek-flash\"]");
+            let mut c = bound_s1_client(vec![]);
+            if action == "effort" {
+                api[1]["currentValue"] = json!("low");
+                c.transport_mut().incoming.push_back(Ok(response(3, json!({"configOptions":api}))));
+                assert!(c.set_config_option("s1","reasoning_effort","low",WAIT).is_err());
+            } else if action == "close" {
+                c.transport_mut().incoming.push_back(Ok(response(3,json!({}))));
+                c.close_session("s1", WAIT).unwrap();
+            }
+            let id = c.next_id;
+            c.transport_mut().incoming.push_back(Ok(response(id,json!({"configOptions":api}))));
+            assert!(c.resume_session("s1", "C:\\fixture\\work", WAIT).is_err(), "{action}");
+            assert!(c.prompt("s1","blocked",WAIT).is_err());
+            assert_eq!(prompt_sends(&c),0);
+        }
+    }
+
+    #[test]
+    fn g02_late_terminal_alone_does_not_lock_session_b() {
+        let mut c = bound_s1_client(vec![
+            Ok(response(3, json!({"sessionId":"B","configOptions":fixture_options()}))),
+            lost(), Ok(end(4)), Ok(chunk("B", "b", "only B")), Ok(end(5)),
+        ]);
+        c.new_session("other", WAIT).unwrap();
+        assert!(c.prompt("s1", "a", WAIT).is_err());
+        assert_eq!(c.prompt("B", "b", WAIT).unwrap().text, "only B");
+        assert!(c.pending_unknown("B").is_none());
+        let late = c.poll_unknown_turn("s1", WAIT).unwrap().unwrap();
+        assert_eq!(late.json_rpc_id, 4);
+        assert_eq!(late.business_result, AcpBusinessResult::Empty);
+        assert_eq!(prompt_sends(&c), 2);
+    }
+
+    #[test]
+    fn g02_late_reply_is_routed_to_its_original_session() {
+        let mut c = bound_s1_client(vec![
+            Ok(response(3,json!({"sessionId":"B","configOptions":fixture_options()}))),
+            lost(), Ok(chunk("s1","a","late A")), Ok(end(4)),
+            Ok(chunk("B","b","only B")), Ok(end(5)),
+        ]);
+        c.new_session("other",WAIT).unwrap();
+        assert!(c.prompt("s1","a",WAIT).is_err());
+        assert_eq!(c.prompt("B","b",WAIT).unwrap().text,"only B");
+        assert_eq!(c.poll_unknown_turn("s1",WAIT).unwrap().unwrap().text,"late A");
+        assert_eq!(prompt_sends(&c),2);
+    }
+
+    #[test]
+    fn g03_no_new_turn_on_an_undrained_stream() {
+        let mut c = bound_s1_client(vec![lost(), Ok(chunk("s1","old","OLD_ONLY")),
+            Ok(update("s1",json!({"sessionUpdate":"usage_update","used":10,"size":20}))),
+            Ok(end(3)),Ok(end(4))]);
+        assert!(c.prompt("s1","a",WAIT).is_err());
+        let _ = c.reconcile_unknown_turn("s1");
+        assert!(c.prompt("s1","b",WAIT).is_err());
+        assert_eq!(prompt_sends(&c),1);
+        let old = c.poll_unknown_turn("s1",WAIT).unwrap().unwrap();
+        assert_eq!(old.text,"OLD_ONLY");
+        let new = c.prompt("s1","b",WAIT).unwrap();
+        assert!(new.text.is_empty() && new.message_id.is_none() && new.usage_updates.is_empty());
+    }
+
+    #[test]
+    fn g04_message_conflict_cannot_be_promoted_by_poll() {
+        let mut c = bound_s1_client(vec![Ok(chunk("s1","a","first")),
+            Ok(chunk("s1","b","WRONG_ID")),Ok(end(3))]);
+        assert!(c.prompt("s1","a",WAIT).is_err());
+        assert!(c.poll_unknown_turn("s1",WAIT).is_err());
+        assert_eq!(c.pending_unknown("s1").unwrap().progress.text,"first");
+        assert_eq!(c.pending_unknown("s1").unwrap().progress.text_chunks,1);
+    }
+
+    #[test]
+    fn g05_stdio_drops_thought_before_queue_even_after_terminal() {
+        let mut cmd = Command::new("node");
+        cmd.args(["-e",r#"
+            const thought = {method:"session/update",params:{sessionId:"s1",
+                update:{sessionUpdate:"agent_thought_chunk",content:{text:"PRIVATE_SYNTHETIC"}}}};
+            for (const frame of [thought,{id:1,result:{}},thought,{id:2,result:{}}])
+                console.log(JSON.stringify(frame));
+        "#]);
+        let pipe = StdioAcpTransport::spawn(cmd).unwrap();
+        for id in [1,2] {
+            let frame = pipe.rx.recv_timeout(Duration::from_secs(10)).unwrap().unwrap();
+            assert_eq!(frame.get("id").and_then(Value::as_u64),Some(id));
+        }
     }
 }

@@ -1,5 +1,12 @@
 # 当前交接
 
+## [#21](https://github.com/waynewayne893/Libravion/issues/21) · M5-C-TARGETED-FIX-002 · Codex implementation / 3
+
+- [√] [review/2](https://github.com/waynewayne893/Libravion/issues/21#issuecomment-7779704527) 对上一候选裁决 REQUEST CHANGES。[本轮认领](https://github.com/waynewayne893/Libravion/issues/21#issuecomment-7779711421)，固定输入 `9561e651da0ba3f76c004c0bc8442cef42b30036`，本地分支 `codex/m5-c-targeted-fix-002`。
+- [√] G01 保留已确认的模式与强度。G02 将迟到回执交还原会话。G03 未排空的连接不得直接解除 UNKNOWN。G04 身份冲突进度不能转为成功。G05 思考通知在进入 stdio 接收队列前丢弃。
+- [√] 五个反例先失败后通过。最终 Rust 定向回归 57 通过、0 失败、1 默认忽略，单独只读 ASAR 探测 1 通过（rc.3 版本漂移）。记录与补丁在项目本地 `reports/m5-c-targeted-fix-002/`。仅离线测试，未重建发布包或重跑 GUI。
+- [ ] 新候选独立复核及 Human 验收待完成。执行者 Codex 的测试不替代独立复核。Live=BLOCKED。离线恢复快照升至 schema 2，旧快照拒绝恢复，fixture 与 SQLite 格式不变。详见 [协议说明](apps/desktop/src-tauri/DSH_NATIVE_ACP.md)。
+
 ## [#21](https://github.com/waynewayne893/Libravion/issues/21) · M5-C-TARGETED-FIX-001 · implementation / 2
 
 - [√] 固定修复输入 `d73daf74fb791547b95d9d714e634ef658f7529c`（tree `6cef1f18f2e1106b41f7383202ee01741cf785b2`），从该提交创建独立分支 `dsh/m5-c-targeted-fix-001` / worktree `.agents/worktrees/m5-c-targeted-fix-001`；Human 授权见 [comment 7778085760](https://github.com/waynewayne893/Libravion/issues/21#issuecomment-7778085760)，DSH 认领见 [comment 7778120940](https://github.com/waynewayne893/Libravion/issues/21#issuecomment-7778120940)。仅修 F01–F08；原 attempt 1 候选、证据与 review=failed 保留。

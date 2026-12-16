@@ -1,10 +1,7 @@
 # M5-C · DeepSeek Harness Native ACP Adapter (Chat-only)
 
 Original baseline: `0c1425456e5e42c2f3e7276f2fffe97fdcc7a81f` (tree `53367b50583a1be8b1f8e01c202b9a6bbdf27143`).
-Current targeted-fix input: `d73daf74fb791547b95d9d714e634ef658f7529c` (tree `6cef1f18f2e1106b41f7383202ee01741cf785b2`),
-branch `dsh/m5-c-targeted-fix-001`. This document describes attempt 2 after
-`M5-C-INDEPENDENT-REVIEW-001` requested F01–F08. The original candidate and its
-evidence remain unchanged.
+Attempt 3, M5-C-TARGETED-FIX-002, starts at `9561e651da0ba3f76c004c0bc8442cef42b30036` on branch `codex/m5-c-targeted-fix-002`. [Review 2](https://github.com/waynewayne893/Libravion/issues/21#issuecomment-7779704527) defines G01–G05.
 
 ## Scope and admission
 
@@ -56,13 +53,21 @@ rc.2 only. The independent R1 original was not located and is not restated.
 | Finding | Implemented behavior |
 | --- | --- |
 | F01 | Read-only ASAR header/entry probing for the Windows install. Synthetic archives test installed/missing/corrupt/denied/CLI-missing/unknown/drift. The actual installed rc.3 probe is `version_drift`; discovery never sets `liveAdmitted`. |
-| F02 | `AcpClient` binds every native session to its runtime id, cwd and validated config catalog. `new_for_runtime` keeps same native ids isolated across runtimes. Unknown sessions, wrong cwd, closed sessions and drifted config responses fail before sending. A config response must equal the previous catalog with only the explicitly selected field changed; an unrequested Account→API or effort change sets `NeedsReconcile` and blocks until explicit `session/resume` reconciliation. Close clears the binding config; resume rebinds it. |
+| F02 / G01 | Each runtime and native session retains its accepted model value and effort across close and resume. A changed selection in a resume reply keeps the session blocked. Only a confirmed explicit selection replaces that baseline. An initial resume has no previous selection to compare. |
 | F03 | Text chunks append by arrival, including two identical `ha` chunks (same `messageId`). There is no content-signature dedupe and no event-id claim. Equal consecutive usage snapshots are idempotent (one stored snapshot, no error). Wrong-session updates, multiple message ids, unsupported kinds and wrong response ids still fail. The old negative assertion requiring duplicate usage to fail was removed. |
-| F04 | Each prompt has caller-visible identity `(runtimeId, sessionId, requestId)` plus a persisted local JSON-RPC id. After a sent request whose receipt is lost (timeout, disconnect, protocol error, malformed/late/wrong-id outcome), the session holds an `AcpUnknownTurn` lock. Any further prompt on that session is rejected before send (regardless of text or new request id) until an explicit reconciliation. Other sessions are unaffected. `poll_unknown_turn` can consume a late matching reply without resending; `reconcile_unknown_turn` (alias `reconcile_unknown`) clears the lock only after an explicit caller reconciliation and retires the old JSON-RPC id so a late reply cannot satisfy a new request. Closed request ids cannot be submitted again. `AcpRecoveryState` serializes the lock and counters across a client restart in the offline tests; live host wiring is not claimed. |
-| F05 | `agent_thought_chunk` content is not read or cloned. Raw notifications are never queued or cached. Tests check success, timeout, disconnect, RPC-error and wrong-id exits with a synthetic marker in outcome/error/recovery/sent surfaces. |
+| F04 / G02–G04 | The client routes pending updates by session and pending replies by RPC ID during prompt, poll and control waits. One unresolved turn per session holds the send lock. Identity conflicts invalidate progress before text is appended. See recovery below. |
+| F05 / G05 | The stdio reader drops private thought notifications after JSON decoding and before enqueueing. Custom transports must also avoid retaining raw private frames. The client ignores thought contents in injected frames. |
 | F06 | The gate evaluator checks full R2 fields: path, row count, all empty error/active lists, 32/32 disabled, session-log off, telemetry/retry/compaction disabled details, never approval, read-only sandbox, chat-only preset, matching workspace/session root, non-empty ACP config/model. Missing keys, wrong types and contradictions reject. The actual R2 summary fixture is a complete positive. The boolean passed to `chat_only_launch_spec` is only an offline placeholder; no production admission path consumes it. |
 | F07 | Seed/send/set-config clone the store, persist atomically, and only then commit memory. A failed write leaves messages, selection, request counter and original bytes unchanged. `DshNativeHost::open_for_app` turns corrupt/unsupported/unreadable JSON into a local DSH-unavailable snapshot (`fixtureAvailable:false`, `unavailableReason`), preserving the file; it no longer aborts app setup. Non-fixture sessions are refused by synthetic operations. |
 | F08 | `DshNativePanel` stores draft, error and busy state per session id, rejects stale snapshot completions with a request generation token, and keeps per-session request generations for errors. Switching tabs preserves drafts. An older read cannot overwrite a newer snapshot. When the active session vanishes, no first-tab fallback or draft move occurs. A failed send keeps the draft; success clears only that sent draft. |
+
+## Offline recovery contract
+
+A timeout keeps the original turn locked. Use `poll_unknown_turn` to collect its terminal response, including replies routed while another session was waiting. A valid terminal response ends that ordered stream of updates. A message identity conflict keeps the result invalid, even when a later terminal frame arrives.
+
+For an undrainable stream, stop using the old peer. Restore the serialized state on a fresh isolated transport, independently reconcile the unresolved request, and only then call `reconcile_unknown_turn`. A caller decision on the original connection cannot release the lock. Each transport must provide a stable, distinct stream ID. This comparison catches accidental object reuse. The host still has to isolate the replacement peer and establish the reconciliation evidence. ACP notifications lack a turn ID, so the protocol assumes the peer emits no old updates after the matching terminal response.
+
+Offline recovery schema 2 includes the stream ID, accepted selection, invalid progress flag and a compact late reply. Schema 1 snapshots lack those guarantees and are rejected. Preserve older evidence and reconcile externally. This has no effect on the fixture store or SQLite schema.
 
 ## Semantics that remain distinct (not live features)
 
@@ -146,28 +151,19 @@ the only launch spec path is a builder, never wired to a production command.
 
 ## Re-run (offline, no provider)
 
-Use the local repository toolchain when needed and a writable workspace temp dir:
+With the existing Rust toolchain, cached dependencies, frontend assets and Node available, use a writable isolated checkout and temporary directory.
 
 ```powershell
-$env:TEMP = "$PWD\reports\m5-c-targeted-fix-001\tmp"; $env:TMP = $env:TEMP
-$tc = "D:\HuaweiMoveData\Users\86191\Desktop\Libravion\ops\toolchain"
-$env:CARGO_HOME = "$tc\cargo"; $env:RUSTUP_HOME = "$tc\rustup"
-& "$tc\cargo\bin\cargo.exe" test --manifest-path apps/desktop/src-tauri/Cargo.toml --release --locked --offline
-npm run typecheck
-node --test apps/desktop/test/*.test.mjs apps/desktop/src-tauri/tests/desktop.test.mjs
+cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --release --locked --offline -- agent_adapter::dsh_acp:: dsh_native:: --test-threads=1
 ```
 
-The explicit installed-probe evidence test is ignored by default because it
-requires the local DSH installation:
+The installation probe is separate and reads only local metadata.
 
 ```powershell
-& "$tc\cargo\bin\cargo.exe" test --manifest-path apps/desktop/src-tauri/Cargo.toml --release --locked --offline actual_windows_install_probe_uses_read_only_asar -- --ignored --nocapture
+cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --release --locked --offline -- --ignored actual_windows_install_probe_uses_read_only_asar --nocapture
 ```
 
-Evidence, raw logs, patch, EXE and checklist are in
-`reports/m5-c-targeted-fix-001/` (untracked; old `reports/m5-c-native-adapter/`
-was not modified). Execution is DSH's self-report; independent review and Human
-acceptance remain separate.
+See `reports/m5-c-targeted-fix-002/` in the local project evidence directory for the patch, logs and checksums. The earlier EXE and GUI smoke belong to attempt 2.
 
 ## Out of scope / known limits
 
