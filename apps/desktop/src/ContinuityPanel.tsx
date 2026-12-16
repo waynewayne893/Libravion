@@ -14,6 +14,7 @@ import {
   allowedGoalTransitions,
   describeContinuityBlocker,
   goalStateLabel,
+  legacyCheckpointNote,
   ownershipSeparationNote,
   taskIssueIdentity,
   validateGoalInput,
@@ -672,11 +673,25 @@ export function ContinuityPanel({
                   <small>尚无经过校验的工程检查点。</small>
                 ) : (
                   <div className="inspect-grid">
+                    {legacyCheckpointNote(taskInspect.checkpoint) && (
+                      <small className="ownership-warning">
+                        <ShieldAlert /> {legacyCheckpointNote(taskInspect.checkpoint)}
+                      </small>
+                    )}
                     <div>
                       <small>检查点修订 / 状态</small>
                       <code>
                         rev {taskInspect.checkpoint.revision} ·{' '}
                         {taskInspect.checkpoint.execution}
+                      </code>
+                    </div>
+                    <div>
+                      <small>Checkpoint schema / Proof digest</small>
+                      <code>
+                        schema {taskInspect.checkpoint.schema ?? '未提供'} · proof_digest{' '}
+                        {taskInspect.checkpoint.proof_digest
+                          ? shortId(taskInspect.checkpoint.proof_digest, 16)
+                          : '缺失'}
                       </code>
                     </div>
                     <div>

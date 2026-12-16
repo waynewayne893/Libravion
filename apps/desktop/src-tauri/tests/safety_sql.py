@@ -107,6 +107,28 @@ class Safety(unittest.TestCase):
         self.db.executescript("BEGIN EXCLUSIVE;" + V6 + STARTUP + "COMMIT;")
         self.assertGreaterEqual(self.watermark("any","any","any"),self.now)
 
+    def test_v5_late_exhaustion_after_settled_release(self):
+        # v5 already has a released attempt whose reservation was settled.
+        # A *late* exhausted observation (kind='late') for that same instance
+        # was recorded after the release. v6 observe() would still widen the
+        # invalidation; the v5->v6 migration must preserve that fence.
+        self.db.executescript(V5)
+        self.x("INSERT INTO pool_limits(pool,capacity,concurrency,state,windows) VALUES('shared',4,2,'\"available\"',?)", (body(['day']),))
+        self.x("INSERT INTO scheduling_policy VALUES(1,'{}')")
+        fingerprint = self.one("SELECT fingerprint FROM attempts WHERE dispatch='d1'")
+        self.x("UPDATE attempts SET execution='SUCCEEDED',stop='STOP_CONFIRMED',ownership='RELEASED',proof='stop' WHERE dispatch='d1'")
+        self.x("INSERT INTO reservations(dispatch,instance,task,fingerprint,pool,units,policy,revision,expires,plan,state,changed) "
+               "VALUES('d1','i1',1,?,'shared',2,1,1,unixepoch()+600,'{}','settled',unixepoch()-20)", (fingerprint,))
+        detail = body([{'instance':'i1','epoch':1,'seq':0},'exhausted'])
+        self.x("INSERT INTO journal(dispatch,event,kind,detail) VALUES('d1','late-exhaustion','late',?)", (detail,))
+        self.assertEqual(self.one("SELECT state FROM reservations WHERE dispatch='d1'"), 'settled')
+        self.now = self.one("SELECT unixepoch()")
+        self.db.executescript("BEGIN EXCLUSIVE;" + V6 + STARTUP + "COMMIT;")
+        self.assertEqual(self.one("PRAGMA user_version"), 6)
+        self.assertEqual(self.one("SELECT ownership FROM attempts WHERE dispatch='d1'"), 'RELEASED')
+        self.assertEqual(self.one("SELECT state FROM reservations WHERE dispatch='d1'"), 'settled')
+        self.assertGreaterEqual(self.watermark('shared','a','r1'), self.now)
+
     def watermark(self, pool, account, runtime):
         return self.one(query("SELECT max(invalidated)"), pool, account, runtime)
 

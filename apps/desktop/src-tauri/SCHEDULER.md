@@ -67,3 +67,7 @@ cargo build --release --locked --offline
 　　关闭旧宿主，保留原 EXE 和完整 workspace-v1。复制关闭后的整个工作区到隔离候选 EXE 旁。Store::open 在原独占事务中顺序升级到 [v5](src/agent_adapter/governance.sql)。检查 user_version、integrity_check、foreign_key_check 及旧目标、任务、会话、执行和检查点。失败回滚。回退时关闭新宿主并封存升级库，使用旧 EXE 和未升级副本，禁止直接调低版本。旧副本不包含新写入，若已认领必须先对账，禁止用旧副本重新派工。
 
 　　独立复核优先尝试伪造登记与许可、把同一额度拆成不同池、并发争用、认领事务中断、迟到停止证据和恢复时重复释放。离线测试没有证明真实身份、厂商额度、跨机排他、系统时钟可靠性或恶意整库篡改防护。
+
+## UI 范围说明（M5-I）
+
+`scheduler::query` 的 `evaluate`、`reservations`、`usage` 均按 task 查询；没有权威的全局 UNKNOWN 占用 API。UI 的 UNKNOWN / 未释放占用只能标注为所选 Task 范围，未选择 Task 时必须显示 UNKNOWN（无权威全局观测），不得用当前 Task 的计数冒充全局。

@@ -17,6 +17,7 @@ import { isConnectedPhase, shortId, type RuntimeActivityState } from './runtime'
 import {
   deriveSharedPoolRelations,
   deriveUnknownOccupancy,
+  describeUnknownOccupancyScope,
   describeEmptyPlannerState,
   describePendingFactor,
   describeSchedulerBlocker,
@@ -246,6 +247,7 @@ export function ControlCenterNative({
     decision,
     inspect: taskInspect,
   })
+  const unknownScope = describeUnknownOccupancyScope(selectedTaskId, unknownOccupancy.length)
 
   return (
     <div className="control" aria-label="Libravion Control Center">
@@ -341,11 +343,14 @@ export function ControlCenterNative({
           <span>{policy ? 'scheduling_policy 已安装' : 'policy=null（阻断评估）'}</span>
         </div>
         <div className="panel metric-card">
-          <small>UNKNOWN / 未释放占用</small>
+          <small>{unknownScope.label}</small>
           <b>
-            {unknownOccupancy.length} <small>项</small>
+            {unknownScope.count === null ? 'UNKNOWN' : <>{unknownScope.count} <small>项</small></>}
           </b>
-          <span>{unknownOccupancy.length > 0 ? '需人工对账，禁止静默改派' : '当前无未释放占用'}</span>
+          <span>
+            {unknownScope.note}
+            {unknownOccupancy.length > 0 ? ' 需人工对账，禁止静默改派。' : ''}
+          </span>
         </div>
       </div>
 
@@ -874,9 +879,13 @@ export function ControlCenterNative({
               <AlertTriangle />
               10. UNKNOWN 占用与移交门禁
             </h2>
+            <p className="empty" data-unknown-scope={unknownScope.taskScoped ? `task:${unknownScope.taskId}` : 'global-unknown'}>
+              {unknownScope.note}
+            </p>
             {unknownOccupancy.length === 0 ? (
               <div className="compact">
-                <strong>无 UNKNOWN 或未释放占用</strong>
+                <strong>{unknownScope.taskScoped ? '所选 Task 未见未释放占用项（非全局）' : 'UNKNOWN（无权威全局观测）'}</strong>
+                <small>{unknownScope.empty}</small>
                 <small>
                   仅当存在未结算预占、legacy_occupancy_unknown 或 M4 所有权未释放时显示阻断详情；当前无强制释放按钮。
                 </small>

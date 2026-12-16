@@ -34,8 +34,14 @@ ScopedExhaustion 对应 Observation::Limited。Runtime 和 Account 使指定身�
 
 关闭宿主并保留原程序及完整工作区的离线副本。在隔离副本上打开新程序。Store::open 在 EXCLUSIVE 事务内顺序升级至 v6，核验 integrity_check 和 foreign_key_check，失败回滚。对比迁移前后实例、目标、检查点及证据。已知旧耗尽记录或无结算的旧释放会触发全库重新观测。未完成的旧停止确认保留原 journal 和检查点，取消事件级确认并要求重新对账。RUNNING 和 NOT_STARTED 重启成为 UNKNOWN，占用保留。旧 v1 检查点仍可读取。已经释放且只有 v1 检查点的历史记录不自动重新认领，须交 Human 对账，当前没有自动升级证明的入口。
 
+v5 迁移边界（M5-I 定向补验）：v5 journal 中的 `kind='late'` 同实例 exhausted 记录同样触发全库重新观测，即使旧 Attempt 已 RELEASED 且其预占已 settled；否则迁移会丢失历史迟到耗尽留下的额度围栏。只扩展迁移读取，不改当前 observe 语义。见 `safety_sql.py::test_v5_late_exhaustion_after_settled_release` 与 `v5_late_exhaustion_survives_v6_migration_with_settled_release`。
+
+时钟回拨限制（fail-closed）：失效时间、观察时间与结算时间均来自本机 SQLite `unixepoch()`。系统时钟回拨可能使旧观察被判定为未来或过期，导致额度门禁持续阻断，直到时钟追回并重新观测；其时不会放宽门禁，也不得用改库绕过。本机未验证系统时钟异常、跨机时钟一致性或恶意整库篡改。
+
 回退时关闭候选并封存整个 v6 工作区，使用原程序和升级前副本。不得调低 user_version，不得将还原副本用于重复调度。升级后发生的认领、撤销或结算必须先逐项对账。
 
 ## 定向验证
 
 在 src-tauri 目录运行 python3 -IB tests/safety_sql.py。该程序只在内存中执行 SQL，未覆盖 Rust 控制流。已有依赖的 Windows 隔离宿主应先在仓库根目录执行 npm run build、node --test apps/desktop/test/*.test.mjs apps/desktop/src-tauri/tests/desktop.test.mjs，随后在 src-tauri 执行 cargo test --release --locked --offline 和 cargo build --release --locked --offline。独立复核限 SR-01 至 SR-05 与受影响的事务。DB-02 三轴独立。
+
+M5-I 定向补验补充：`continuity::inspect` 的 checkpoint 只读载荷附带 `schema` 与 `proof_digest`，UI 对旧 v1（或 proof digest 缺失）显示不可用于释放/恢复结算的诊断。`CoreLink::ingest` 的 ScopedExhaustion 回归断言作用域来自已登记预占；LegacyLink 的 witness 在登记后被篡改时使 release 失败并保持 RELEASE_PENDING（`core_link_ingest_scoped_exhaustion_uses_registered_pool`、`legacy_link_witness_tamper_blocks_release`）。这些是只读诊断或回归，不放宽任何既有门禁。

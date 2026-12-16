@@ -98,6 +98,7 @@ import {
   type RuntimeEvent,
 } from './runtime'
 import { Dialog } from './parts'
+import { createRequestGate } from './requestGate'
 import './desktop.css'
 
 type Item = { id: number; name: string }
@@ -204,6 +205,16 @@ export function Desktop() {
   const project = data?.projects.find(p => p.id === data.project)
   const session = data?.sessions.find(s => s.id === data.session)
   const projectBinding = project ? workspaceBindings[project.id] : undefined
+  const continuityGate = useRef(createRequestGate())
+  const inspectGate = useRef(createRequestGate())
+  const lookupGate = useRef(createRequestGate())
+  const schedulerGate = useRef(createRequestGate())
+  // Selection keys captured by async responses. Mutated together with state
+  // so a response for a previous Task, Goal, Pool or request cannot land.
+  const selectionRef = useRef({ goalId: selectedGoalId, taskId: selectedTaskId, poolId: selectedPoolId })
+  selectionRef.current.goalId = selectedGoalId
+  selectionRef.current.taskId = selectedTaskId
+  selectionRef.current.poolId = selectedPoolId
   const first = models[0]?.model ?? ''
   const choice = sessionChoice(choices, session?.id, data?.turns ?? [], {
     model: first,
@@ -249,6 +260,10 @@ export function Desktop() {
     goals.flatMap(g => g.tasks).find(t => t.id === selectedTaskId) ?? null
 
   async function refreshContinuity(projectId: number | undefined) {
+    const gate = continuityGate.current
+    const request = gate.begin()
+    inspectGate.current.invalidate()
+    lookupGate.current.invalidate()
     if (!projectId) {
       setGoals([])
       setSelectedGoalId(null)
@@ -256,79 +271,105 @@ export function Desktop() {
       setTaskInspect(null)
       setContinuityError('')
       setInspectError('')
+      selectionRef.current.goalId = null
+      selectionRef.current.taskId = null
       return
     }
     try {
       const list = await continuityList(projectId)
+      if (!gate.isCurrent(request)) return
       setGoals(list)
       setContinuityError('')
-      const nextGoal = list.find(g => g.id === selectedGoalId) ?? list[0] ?? null
+      const selected = selectionRef.current
+      const nextGoal = list.find(g => g.id === selected.goalId) ?? list[0] ?? null
       setSelectedGoalId(nextGoal ? nextGoal.id : null)
+      selectionRef.current.goalId = nextGoal ? nextGoal.id : null
       const allTasks = list.flatMap(g => g.tasks)
-      const keepTask = allTasks.find(t => t.id === selectedTaskId) ?? nextGoal?.tasks[0] ?? null
+      const keepTask = allTasks.find(t => t.id === selected.taskId) ?? nextGoal?.tasks[0] ?? null
       if (keepTask) {
+        selectionRef.current.taskId = keepTask.id
         setSelectedTaskId(keepTask.id)
-        try {
-          const inspected = await continuityInspect(keepTask.id, keepTask.baseline)
-          setTaskInspect(inspected)
-          setInspectError('')
-        } catch (err) {
-          setTaskInspect(null)
-          setInspectError(String(err))
-        }
+        await inspectTaskById(keepTask.id, keepTask.baseline)
       } else {
+        selectionRef.current.taskId = null
         setSelectedTaskId(null)
         setTaskInspect(null)
         setInspectError('')
       }
     } catch (err) {
+      if (!gate.isCurrent(request)) return
       setContinuityError(String(err))
     }
   }
 
   async function inspectTaskById(taskId: number, baseline: Baseline) {
+    const gate = inspectGate.current
+    const request = gate.begin()
+    lookupGate.current.invalidate()
+    selectionRef.current.taskId = taskId
     setSelectedTaskId(taskId)
+    setTaskInspect(null)
     setLookupResult(null)
     setLookupError('')
     try {
       const inspected = await continuityInspect(taskId, baseline)
+      if (!gate.isCurrent(request) || selectionRef.current.taskId !== taskId) return
       setTaskInspect(inspected)
       setInspectError('')
     } catch (err) {
+      if (!gate.isCurrent(request) || selectionRef.current.taskId !== taskId) return
       setTaskInspect(null)
       setInspectError(String(err))
     }
   }
 
   async function refreshScheduler(taskId: number | null, poolId: string | null) {
+    const gate = schedulerGate.current
+    const request = gate.begin()
+    const isCurrent = () =>
+      gate.isCurrent(request) &&
+      selectionRef.current.taskId === taskId &&
+      selectionRef.current.poolId === poolId
     setSchedulerLoading(true)
     const nextErrors: string[] = []
     let loadedPools: PoolSnapshot[] = []
 
     try {
       loadedPools = await schedulerPools()
+      if (!isCurrent()) return
       setPools(loadedPools)
     } catch (err) {
+      if (!isCurrent()) return
       setPools([])
-      nextErrors.push(`pools: ${String(err)}`)
+      nextErrors.push('pools: ' + String(err))
     }
 
     try {
-      setSchedulerPolicyData(await schedulerPolicy())
+      const policy = await schedulerPolicy()
+      if (!isCurrent()) return
+      setSchedulerPolicyData(policy)
     } catch (err) {
+      if (!isCurrent()) return
       setSchedulerPolicyData(null)
-      nextErrors.push(`policy: ${String(err)}`)
+      nextErrors.push('policy: ' + String(err))
     }
 
     const effectivePool =
       poolId && loadedPools.some(p => p.id === poolId) ? poolId : loadedPools[0]?.id ?? null
-    setSelectedPoolId(effectivePool)
+    if (effectivePool !== poolId) {
+      selectionRef.current.poolId = effectivePool
+      setSelectedPoolId(effectivePool)
+      return
+    }
     if (effectivePool) {
       try {
-        setQuotaHistory(await schedulerQuota(effectivePool))
+        const history = await schedulerQuota(effectivePool)
+        if (!isCurrent()) return
+        setQuotaHistory(history)
       } catch (err) {
+        if (!isCurrent()) return
         setQuotaHistory([])
-        nextErrors.push(`quota(${effectivePool}): ${String(err)}`)
+        nextErrors.push('quota(' + effectivePool + '): ' + String(err))
       }
     } else {
       setQuotaHistory([])
@@ -336,28 +377,40 @@ export function Desktop() {
 
     if (taskId !== null) {
       try {
-        setAgentsList(await schedulerAgents(taskId))
+        const agents = await schedulerAgents(taskId)
+        if (!isCurrent()) return
+        setAgentsList(agents)
       } catch (err) {
+        if (!isCurrent()) return
         setAgentsList([])
-        nextErrors.push(`agents: ${String(err)}`)
+        nextErrors.push('agents: ' + String(err))
       }
       try {
-        setDecision(await schedulerEvaluate(taskId))
+        const nextDecision = await schedulerEvaluate(taskId)
+        if (!isCurrent()) return
+        setDecision(nextDecision)
       } catch (err) {
+        if (!isCurrent()) return
         setDecision(null)
-        nextErrors.push(`evaluate: ${String(err)}`)
+        nextErrors.push('evaluate: ' + String(err))
       }
       try {
-        setReservations(await schedulerReservations(taskId))
+        const nextReservations = await schedulerReservations(taskId)
+        if (!isCurrent()) return
+        setReservations(nextReservations)
       } catch (err) {
+        if (!isCurrent()) return
         setReservations([])
-        nextErrors.push(`reservations: ${String(err)}`)
+        nextErrors.push('reservations: ' + String(err))
       }
       try {
-        setUsageList(await schedulerUsage(taskId))
+        const nextUsage = await schedulerUsage(taskId)
+        if (!isCurrent()) return
+        setUsageList(nextUsage)
       } catch (err) {
+        if (!isCurrent()) return
         setUsageList([])
-        nextErrors.push(`usage: ${String(err)}`)
+        nextErrors.push('usage: ' + String(err))
       }
     } else {
       setAgentsList([])
@@ -366,6 +419,7 @@ export function Desktop() {
       setUsageList([])
     }
 
+    if (!isCurrent()) return
     setSchedulerErrors(nextErrors)
     setSchedulerLoading(false)
   }
@@ -428,6 +482,12 @@ export function Desktop() {
 
   useEffect(() => {
     void refreshContinuity(project?.id)
+    return () => {
+      continuityGate.current.invalidate()
+      inspectGate.current.invalidate()
+      lookupGate.current.invalidate()
+      schedulerGate.current.invalidate()
+    }
   }, [project?.id])
 
   useEffect(() => {
@@ -890,17 +950,26 @@ export function Desktop() {
               selectedTaskId={selectedTaskId}
               taskInspect={taskInspect}
               onSelectTaskId={id => {
+                inspectGate.current.invalidate()
+                lookupGate.current.invalidate()
+                schedulerGate.current.invalidate()
+                selectionRef.current.taskId = id
                 setSelectedTaskId(id)
                 const found = goals.flatMap(g => g.tasks).find(t => t.id === id)
                 if (id !== null && found) {
                   void inspectTaskById(id, found.baseline)
                 } else {
                   setTaskInspect(null)
+                  setInspectError('')
                 }
               }}
               pools={pools}
               selectedPoolId={selectedPoolId}
-              onSelectPoolId={poolId => setSelectedPoolId(poolId)}
+              onSelectPoolId={poolId => {
+                schedulerGate.current.invalidate()
+                selectionRef.current.poolId = poolId
+                setSelectedPoolId(poolId)
+              }}
               quotaHistory={quotaHistory}
               agents={agentsList}
               policy={schedulerPolicyData}
@@ -1230,13 +1299,19 @@ export function Desktop() {
                   lookupError={lookupError}
                   onSelectGoal={goalId => {
                     setSelectedGoalId(goalId)
+                    selectionRef.current.goalId = goalId
                     const g = goals.find(item => item.id === goalId)
                     const firstTask = g?.tasks[0]
                     if (firstTask) {
                       void inspectTaskById(firstTask.id, firstTask.baseline)
                     } else {
+                      inspectGate.current.invalidate()
+                      lookupGate.current.invalidate()
+                      schedulerGate.current.invalidate()
+                      selectionRef.current.taskId = null
                       setSelectedTaskId(null)
                       setTaskInspect(null)
+                      setInspectError('')
                     }
                   }}
                   onSelectTask={(taskId, baseline) => void inspectTaskById(taskId, baseline)}
@@ -1254,6 +1329,7 @@ export function Desktop() {
                       }
                       setAmbiguousReceipt('')
                       setSelectedGoalId(res.id)
+                      selectionRef.current.goalId = res.id
                       await refreshContinuity(project.id)
                       return true
                     } finally {
@@ -1315,6 +1391,7 @@ export function Desktop() {
                       }
                       setAmbiguousReceipt('')
                       setSelectedTaskId(res.id)
+                      selectionRef.current.taskId = res.id
                       await refreshContinuity(project.id)
                       return true
                     } finally {
@@ -1341,10 +1418,15 @@ export function Desktop() {
                   }}
                   onInspectTask={(taskId, baseline) => void inspectTaskById(taskId, baseline)}
                   onLookupDispatch={dispatch => {
+                    const request = lookupGate.current.begin()
                     setLookupError('')
+                    setLookupResult(null)
                     void continuityLookup(dispatch)
-                      .then(res => setLookupResult(res))
+                      .then(res => {
+                        if (lookupGate.current.isCurrent(request)) setLookupResult(res)
+                      })
                       .catch(err => {
+                        if (!lookupGate.current.isCurrent(request)) return
                         setLookupResult(null)
                         setLookupError(String(err))
                       })

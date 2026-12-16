@@ -137,7 +137,8 @@ pub(super) fn inspect(db: &Connection, id: i64, baseline: &Baseline) -> Result<V
         if head["stop"] != "STOP_CONFIRMED" || head["conflict"] != 0 {blocks.push("reconciliation");}
         let d = head["dispatch"].as_str().ok_or("dispatch")?;
         match read(db, d) {
-            Ok((cp, digest)) => checkpoint = json!({"digest": digest, "revision": cp.revision, "work": cp.work, "execution": cp.execution}),
+            Ok((cp, digest)) => checkpoint = json!({"schema": cp.schema, "digest": digest, "revision": cp.revision,
+                "execution": cp.execution, "proof_digest": cp.proof_digest, "work": cp.work}),
             Err(_) => blocks.push("checkpoint_missing_or_invalid")
         }
     }

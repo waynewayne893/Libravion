@@ -116,9 +116,12 @@ export type CheckpointWork = {
 }
 
 export type VerifiedCheckpoint = {
+  // null means an older backend did not expose the checkpoint body schema.
+  schema: number | null
   digest: string
   revision: number
   execution: string
+  proof_digest: string | null
   work: CheckpointWork
 }
 
@@ -354,9 +357,17 @@ export function parseContinuityInspect(raw: unknown): TaskInspect {
     }
     const w = raw.checkpoint.work
     checkpoint = {
+      schema:
+        raw.checkpoint.schema === undefined
+          ? null
+          : asNumber(raw.checkpoint.schema, 'checkpoint.schema'),
       digest: asString(raw.checkpoint.digest, 'checkpoint.digest'),
       revision: asNumber(raw.checkpoint.revision, 'checkpoint.revision'),
       execution: asString(raw.checkpoint.execution, 'checkpoint.execution'),
+      proof_digest:
+        raw.checkpoint.proof_digest === undefined
+          ? null
+          : asOptionalString(raw.checkpoint.proof_digest, 'checkpoint.proof_digest'),
       work: {
         output: asOptionalString(w.output, 'checkpoint.work.output'),
         done: asStringArray(w.done, 'checkpoint.work.done'),
@@ -571,4 +582,20 @@ export function ownershipSeparationNote(head: AttemptLookup | null): string {
     return '当前实例已完成正向对账与释放；后续接手仍需新许可（requires_new_permit=true）。'
   }
   return 'M3 局部停止确认（stop.confirmed）仅代表 LocalStop，不能直接视为 M4 所有权已释放（须经正向对账、六项停止证明、有效检查点与独立释放决定）。'
+}
+
+// UI note from M5-SR acceptance: legacy schema=1 checkpoints have no stop
+// proof digest and must never be presented as release/resume evidence.
+export function legacyCheckpointNote(checkpoint: VerifiedCheckpoint | null): string | null {
+  if (!checkpoint) return null
+  if (checkpoint.schema === null) {
+    return '检查点 schema 未由后端提供：无法判断是否为旧 v1；按未核验处理，不授予释放或恢复资格。'
+  }
+  if (checkpoint.schema < 2) {
+    return '旧 v1 检查点仅可读取：没有 stop proof_digest，不能作为新 Attempt 的释放或恢复结算依据；须重新核验检查点或人工对账。'
+  }
+  if (checkpoint.proof_digest === null) {
+    return 'v2 检查点缺少 stop proof_digest：不能作为释放或恢复结算依据，须重新核验。'
+  }
+  return null
 }

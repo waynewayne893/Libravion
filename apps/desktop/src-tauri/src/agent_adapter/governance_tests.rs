@@ -382,6 +382,37 @@ fn migration_from_v4_preserves_task_and_rolls_back_partial_schema() -> Result<()
 }
 
 #[test]
+fn v5_late_exhaustion_survives_v6_migration_with_settled_release() -> Result<()> {
+    let file = path();
+    {
+        let db = Connection::open(&file)?;
+        db.execute_batch(include_str!("../schema.sql"))?;
+        db.execute_batch("ALTER TABLE turns ADD COLUMN runtime_id TEXT; ALTER TABLE turns ADD COLUMN request_id TEXT;
+            CREATE UNIQUE INDEX turn_request ON turns(request_id);")?;
+        db.execute_batch(include_str!("../continuity/schema.sql"))?;
+        db.execute_batch(include_str!("../agent_adapter/governance.sql"))?;
+        db.execute("INSERT INTO projects(name) VALUES('old')", [])?;
+        db.execute("INSERT INTO goals(project) VALUES(1)", [])?;
+        db.execute("INSERT INTO revisions(goal,rev,contract) VALUES(1,1,'{}')", [])?;
+        db.execute("INSERT INTO tasks(project,logical,goal,rev,spec,epoch) VALUES(1,'late',1,1,'{}',1)", [])?;
+        db.execute("INSERT INTO permits(ref,binding,approver,expires) VALUES('p','{}','human',unixepoch()+600)", [])?;
+        db.execute("INSERT INTO attempts(dispatch,task,epoch,stage,attempt,instance,permit,intent,fingerprint,execution,stop,ownership,proof,decision) VALUES('old',1,1,'build',1,'inst','p','{}','fp','SUCCEEDED','STOP_CONFIRMED','RELEASED','stop','review')", [])?;
+        db.execute("INSERT INTO pool_limits(pool,capacity,concurrency,state,windows) VALUES('shared',4,2,'\"available\"','[\"day\"]')", [])?;
+        db.execute("INSERT INTO scheduling_policy VALUES(1,'{}')", [])?;
+        db.execute("INSERT INTO reservations(dispatch,instance,task,fingerprint,pool,units,policy,revision,expires,plan,state,changed) VALUES('old','inst',1,'fp','shared',2,1,1,unixepoch()+600,'{}','settled',unixepoch()-20)", [])?;
+        let detail = serde_json::to_string(&json!([{"instance":"inst","epoch":1,"seq":0},"exhausted"]))?;
+        db.execute("INSERT INTO journal(dispatch,event,kind,detail) VALUES('old','late-exhaustion','late',?)", [detail])?;
+    }
+    let db = Store::open(&file)?.0;
+    assert_eq!(db.query_row("PRAGMA user_version",[],|r|r.get::<_,i64>(0))?, 6);
+    assert_eq!(db.query_row("SELECT ownership FROM attempts WHERE dispatch='old'",[],|r|r.get::<_,String>(0))?, "RELEASED");
+    assert_eq!(db.query_row("SELECT state FROM reservations WHERE dispatch='old'",[],|r|r.get::<_,String>(0))?, "settled");
+    let invalidated: Option<i64> = db.query_row("SELECT max(invalidated) FROM quota_invalidations WHERE dispatch='old'", [], |r| r.get(0))?;
+    assert!(invalidated.is_some(), "v5 late exhaustion must fence the migrated workspace");
+    Ok(())
+}
+
+#[test]
 fn runtime_health_and_credible_estimates_drive_fallback() -> Result<()> {
     let mut db = setup_db()?;
     let mut planner = fixture(&mut db)?;
@@ -599,6 +630,88 @@ fn v4_active_instances_need_new_proof_and_post_release_samples() -> Result<()> {
         assert_eq!(db.query_row("SELECT count(*) FROM reservations",[],|r|r.get::<_,i64>(0))?,0);
         assert_eq!(checkpoint::bytes(&db,&old)?.as_slice(),b"preserved legacy evidence");
     }
+    Ok(())
+}
+
+#[test]
+fn core_link_ingest_scoped_exhaustion_uses_registered_pool() -> Result<()> {
+    use continuity::LimitScope;
+    let mut db = setup_db()?;
+    let p = fixture(&mut db)?;
+    let d = p.evaluate(&mut db, 1)?;
+    p.reserve(&mut db, &d)?;
+    let binding = p.claim_reserved(&mut db, 1, &rtid("a"))?;
+    let r = p.hub.registry().runtime(&rtid("a")).unwrap();
+    let family = Family {
+        identity: AdapterIdentity::new(r.provider_id.clone(), r.agent_id.clone(), r.adapter_id.clone(), r.adapter_version.clone()).unwrap(),
+        account: r.account_id.clone(), runtime: r.id.clone(), pool: r.resource_pool.clone().unwrap(),
+    };
+    let dispatch = binding.dispatch.clone();
+    let started = core_event(&family, &core_binding(&db, &dispatch), "core-started", CoreEventFrame::Started);
+    assert!(matches!(CoreLink::ingest(&mut db, p.hub.registry(), &started)?, CoreIngest::Applied { .. }));
+    let limited = core_event(&family, &core_binding(&db, &dispatch), "core-scoped-pool",
+        CoreEventFrame::ScopedExhaustion { scope: LimitScope::Pool });
+    assert!(matches!(CoreLink::ingest(&mut db, p.hub.registry(), &limited)?, CoreIngest::Applied { .. }));
+    let row: (String, Option<String>) = db.query_row(
+        "SELECT scope,subject FROM quota_invalidations WHERE dispatch=? ORDER BY id DESC LIMIT 1",
+        [&dispatch], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    assert_eq!(row.0, "pool");
+    assert_eq!(row.1.as_deref(), Some("shared"));
+    assert_eq!(ledger::lookup(&db, &dispatch)?["pause"], "quota");
+    assert_eq!(ledger::lookup(&db, &dispatch)?["execution"], "RUNNING");
+    blocked(&p.evaluate(&mut db, 2)?, "b", "quota_stale");
+    Ok(())
+}
+
+#[test]
+fn legacy_link_witness_tamper_blocks_release() -> Result<()> {
+    use continuity::{checkpoint,settlement,Binding,Observation,Outcome,Work};
+    use sha2::{Digest,Sha256};
+    let file=path();
+    let mut db=Connection::open(&file)?;
+    db.execute_batch(include_str!("../schema.sql"))?;
+    db.execute_batch("ALTER TABLE turns ADD COLUMN runtime_id TEXT; ALTER TABLE turns ADD COLUMN request_id TEXT;
+        CREATE UNIQUE INDEX turn_request ON turns(request_id);")?;
+    db.execute_batch(include_str!("../continuity/schema.sql"))?;
+    db.execute("INSERT INTO projects(name) VALUES('old')",[])?;
+    continuity::request(&mut db,continuity::Request::Create{project:1,goal:continuity::Goal{
+        objective:"legacy".into(),scope:"offline".into(),constraints:"local".into(),criteria:vec!["code".into()]}})?;
+    add_task(&mut db,"old")?;
+    let mut registry=AgentRegistry::new();
+    let family=register_family(&mut registry,"vendor","a","1","a","a","a","shared");
+    let i=intent(&db,1,&family,"old","original")?;
+    ledger::register(&db,&i,"human",now(&db)+3600)?;
+    let raw=serde_json::to_string(&i)?;
+    let fp:String=Sha256::digest(raw.as_bytes()).iter().map(|v|format!("{v:02x}")).collect();
+    db.execute("UPDATE tasks SET epoch=1 WHERE id=1",[])?;
+    db.execute("INSERT INTO attempts(dispatch,task,epoch,stage,attempt,instance,permit,intent,fingerprint,execution)
+        VALUES('old',1,1,'build',1,'original',?,?,?,?)",rusqlite::params![i.permit,raw,fp,"UNKNOWN"])?;
+    db.execute("INSERT INTO journal(dispatch,kind,detail) VALUES('old','intent',?)",[&fp])?;
+    db.execute("UPDATE attempts SET stop='STOP_UNKNOWN'",[])?;
+    let old=checkpoint::deposit(&db,b"preserved legacy evidence")?;
+    let w=Work {output:None,done:vec![],remaining:vec!["work".into()],blockers:vec![],files:vec![],
+        patch:Some(old.clone()),evidence:"fixture".into(),artifacts:BTreeMap::new(),tests:BTreeMap::new(),
+        recipient:"b".into(),access:"offline".into()};
+    drop(db);
+    let mut db=Store::open(&file)?.0;
+    let p=fixture(&mut db)?;
+    let a=ledger::lookup(&db,"old")?;
+    let witness=checkpoint::deposit(&db,&serde_json::to_vec(&json!({"schema":1,"dispatch":"old",
+        "instance":"original","epoch":1,"fingerprint":fp,"runtime":"a","account":"a",
+        "pool":"shared","origin":"offline","verified":true}))?)?;
+    link_legacy(&mut db,p.hub.registry(),&LegacyLink{dispatch:"old".into(),instance:"original".into(),
+        epoch:1,fingerprint:fp,runtime:rtid("a"),account:acid("a"),pool:poolid("shared"),witness:witness.clone()})?;
+    assert_eq!(db.execute("UPDATE evidence SET content=x'00' WHERE digest=?",[&witness])?,1,
+        "tamper must hit the stored witness");
+    let mut b=Binding{dispatch:"old".into(),instance:"original".into(),epoch:1,seq:a["seq"].as_i64().unwrap()};
+    let proof=settlement::fixture_proof(&mut db,&b,None,Outcome::Succeeded)?;
+    ledger::observe(&mut db,&b,"recheck",Observation::Reconciled(Outcome::Succeeded,proof))?;
+    b.seq+=1;
+    checkpoint::save(&mut db,&b,a["checkpoint"].as_i64().unwrap(),w)?;
+    settlement::fixture_approval(&mut db,&b,"review",None)?;
+    let failure=ledger::release(&mut db,&b,"review").unwrap_err().to_string();
+    assert!(failure.contains("artifact digest mismatch")||failure.contains("legacy"),"unexpected release error: {failure}");
+    assert_eq!(ledger::lookup(&db,"old")?["ownership"],"RELEASE_PENDING");
     Ok(())
 }
 

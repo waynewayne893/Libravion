@@ -212,6 +212,42 @@ export type UnknownOccupancyItem = {
   pool: string | null
 }
 
+// UI-F06: scheduler queries are task-scoped. There is no authoritative global
+// UNKNOWN-occupancy projection, so a selected Task's item count must never be
+// presented as a workspace-wide total.
+export type UnknownOccupancyScope = {
+  taskScoped: boolean
+  taskId: number | null
+  count: number | null
+  label: string
+  note: string
+  empty: string
+}
+
+export function describeUnknownOccupancyScope(
+  taskId: number | null,
+  count: number,
+): UnknownOccupancyScope {
+  if (taskId === null) {
+    return {
+      taskScoped: false,
+      taskId: null,
+      count: null,
+      label: 'UNKNOWN / 未释放占用（无权威全局观测）',
+      note: '未选择治理 Task；调度器没有权威全局观测，全局 UNKNOWN / 未释放占用未知，不能推断为 0。',
+      empty: 'UNKNOWN：未选择治理 Task。scheduler IPC 只有按 task 的 reservations/evaluate 查询，没有权威全局观测，不能确认全局无 UNKNOWN 或未释放占用。',
+    }
+  }
+  return {
+    taskScoped: true,
+    taskId,
+    count,
+    label: `UNKNOWN / 未释放占用（仅 Task #${taskId}，非全局）`,
+    note: `仅所选 Task #${taskId} 的 reservations/evaluate/inspect 结果；非全局计数，无权威全局观测。`,
+    empty: `Task #${taskId} 当前未返回未释放占用项；仅此 Task 范围，不能推断其他 Task 或全局无占用。`,
+  }
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }

@@ -5,6 +5,7 @@ import {
   allowedGoalTransitions,
   describeContinuityBlocker,
   executeContinuityMutation,
+  legacyCheckpointNote,
   ownershipSeparationNote,
   parseContinuityInspect,
   parseContinuityList,
@@ -247,9 +248,11 @@ test('distinguishes local draft identity, fixed revision retention, and M3 Local
     issues: [],
     history: ['disp-1'],
     checkpoint: {
+      schema: 2,
       digest: 'cd'.repeat(32),
       revision: 1,
       execution: 'SUCCEEDED',
+      proof_digest: 'ef'.repeat(32),
       work: {
         output: 'ef'.repeat(20),
         done: ['C1'],
@@ -276,6 +279,14 @@ test('distinguishes local draft identity, fixed revision retention, and M3 Local
   assert.equal(inspected.head?.status.review, 'pending')
   assert.match(ownershipSeparationNote(inspected.head), /不能直接视为 M4 所有权已释放/)
   assert.match(describeContinuityBlocker('owner_held'), /RELEASED/)
+  assert.equal(inspected.checkpoint?.schema, 2)
+  assert.equal(inspected.checkpoint?.proof_digest, 'ef'.repeat(32))
+  assert.equal(legacyCheckpointNote(inspected.checkpoint), null)
+  const legacy = { ...inspected.checkpoint, schema: 1, proof_digest: null }
+  assert.match(legacyCheckpointNote(legacy) ?? '', /旧 v1 检查点仅可读取/)
+  assert.match(legacyCheckpointNote(legacy) ?? '', /proof_digest/)
+  assert.match(legacyCheckpointNote({ ...inspected.checkpoint, schema: null }) ?? '', /无法判断/)
+  assert.match(legacyCheckpointNote({ ...inspected.checkpoint, proof_digest: null }) ?? '', /缺少/)
 })
 
 test('ContinuityPanel.tsx exposes only authorized continuity IPCs and shows local-draft/ownership guards', () => {
@@ -283,5 +294,6 @@ test('ContinuityPanel.tsx exposes only authorized continuity IPCs and shows loca
   assert.match(panel, /本地草稿（未绑定远端 Issue）/)
   assert.match(panel, /空 blocks 不授权执行/)
   assert.match(panel, /ownershipSeparationNote/)
+  assert.match(panel, /legacyCheckpointNote/)
   assert.doesNotMatch(panel, /bind_issue|ledger::release|ledger::claim|checkpoint::save|强行释放/)
 })

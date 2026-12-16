@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import {
   deriveSharedPoolRelations,
   deriveUnknownOccupancy,
+  describeUnknownOccupancyScope,
   describeEmptyPlannerState,
   describePendingFactor,
   describeSchedulerBlocker,
@@ -428,4 +429,39 @@ test('ControlCenterNative.tsx and Desktop.tsx wire read-only scheduler governanc
   assert.match(desktop, /ContinuityPanel/)
   assert.match(desktop, /单会话单 Agent/)
   assert.match(desktop, /执行位置:/)
+})
+
+test('UI-F06 scopes UNKNOWN occupancy to the selected Task and never invents a global zero', () => {
+  const globalUnknown = describeUnknownOccupancyScope(null, 0)
+  assert.equal(globalUnknown.taskScoped, false)
+  assert.equal(globalUnknown.count, null)
+  assert.match(globalUnknown.label, /无权威全局观测/)
+  assert.match(globalUnknown.note, /未知/)
+  assert.match(globalUnknown.empty, /不能确认全局/)
+  const scoped = describeUnknownOccupancyScope(7, 2)
+  assert.equal(scoped.taskScoped, true)
+  assert.equal(scoped.taskId, 7)
+  assert.equal(scoped.count, 2)
+  assert.match(scoped.label, /仅 Task #7/)
+  assert.match(scoped.label, /非全局/)
+  assert.match(scoped.note, /非全局计数/)
+  const cc = readFileSync(new URL('../src/ControlCenterNative.tsx', import.meta.url), 'utf8')
+  assert.match(cc, /describeUnknownOccupancyScope/)
+  assert.match(cc, /无权威全局观测/)
+  assert.match(cc, /data-unknown-scope/)
+  assert.doesNotMatch(cc, /当前无未释放占用/)
+})
+
+test('UI-F07 guards refresh, inspect and scheduler responses by generation and selection', () => {
+  const desktop = readFileSync(new URL('../src/Desktop.tsx', import.meta.url), 'utf8')
+  assert.match(desktop, /createRequestGate/)
+  for (const gate of ['continuityGate', 'inspectGate', 'lookupGate', 'schedulerGate']) {
+    assert.ok(desktop.includes(gate + '.current'), `missing request gate: ${gate}`)
+  }
+  assert.ok(desktop.includes('gate.isCurrent(request)'))
+  assert.ok(desktop.includes('selectionRef.current.taskId === taskId'))
+  assert.ok(desktop.includes('selectionRef.current.poolId === poolId'))
+  assert.ok(desktop.includes('selectionRef.current.taskId !== taskId'))
+  assert.ok(desktop.includes('schedulerGate.current.invalidate()'))
+  assert.ok(desktop.includes('inspectGate.current.invalidate()'))
 })

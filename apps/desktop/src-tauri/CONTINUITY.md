@@ -34,3 +34,7 @@
 ## 迁移和回退
 
 　　退出旧宿主，保留旧 EXE 与原 workspace-v1，复制整个关闭后的目录至隔离候选 EXE 旁。Store::open 在原独占事务内顺序升级至 v4，任何迁移失败回滚。复查 user_version、integrity_check、foreign_key_check 和旧表摘要。回退时关闭新宿主并回到原 EXE 与未升级库，勿降级覆盖。离线验证命令沿用 [HARNESS.md](HARNESS.md)。
+
+## UI 只读诊断（M5-I）
+
+`inspect` 的 checkpoint 载荷附带 `schema` 与 `proof_digest`。旧 v1 检查点只可读取，缺少 stop proof_digest；UI 必须显示该诊断并说明它不能作为新 Attempt 的释放或恢复结算依据。

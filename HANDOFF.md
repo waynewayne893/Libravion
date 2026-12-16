@@ -1,4 +1,12 @@
 # 当前交接
+
+## [#20](https://github.com/waynewayne893/Libravion/issues/20) · M5-I Offline Product Integration · implementation / 1
+
+- [√] 固定输入：安全基线 `6fd06fed51d355a523b9dd1635fbf8fbcd7a85b8`（tree `f7b68222f1be8bb9b315e816b37fa61a0dcd9218`），UI 输入 `0755d4a83975eb02a02d5ff6ddda0a0ce0f7523e`（tree `660a94bf7392cc90266f1f2dbe4f455364106026`），共同父 `5ecf1a7b465d29c09f68ad538b89b827580c4449`。在隔离 worktree `.agents/worktrees/m5-i-product-integration`（分支 `dsh/m5-i-product-integration`）导入，合并提交 `e8459870909eed9a9654f645916b1ae6539377a3`；未改动原始工作树或历史候选。
+- [√] 保留 SQLite v6、只读 IPC schema 与受信宿主授权；未将 settlement / ledger::observe / release / grant_recovery 暴露为不可信 IPC。UI-F06：UNKNOWN 计数仅标注所选 Task 范围，未选 Task 显示 UNKNOWN（无权威全局观测）；UI-F07：refresh / inspect / scheduler / lookup 的响应按选择与请求代次隔离，过期响应不覆盖新状态。
+- [√] #19 Notes：v5 late exhaustion 迁移边界（含已 RELEASED 且预占 settled 的场景）发现 workspace invalidation 缺失并修复为同时读取 `kind IN (observation, late)`；旧 v1 checkpoint 诊断（inspect 附带 schema / proof_digest，UI 显示仅可读、不能用于释放或恢复结算）；CoreLink::ingest ScopedExhaustion、LegacyLink witness 事后篡改回归；时钟回拨 fail-closed 限制记录在 SAFETY.md。
+- [√] 验证：`npm run build`（tsc --noEmit && vite build）、Node **39/39**、`safety_sql.py` **9/9**（101 SQL）、Rust **100/100**（新增 3 项）、Windows Release 构建通过。隔离 GUI 冒烟（`LIBRAVION_CODEX_EXE=C:\nonexistent-codex.exe`，零真实 Provider）：fresh 空状态/未连接、UNKNOWN 占用、v1 检查点诊断、重启持久化；截图/日志/EXE 在 `reports/m5-i-product-integration/`。
+- [ ] `execution=succeeded`（仅本轮本地离线集成与验证），`review=pending`、`acceptance=pending`。未推送远端、未创建 PR、未合并 main、未启动真实 Provider、未实施 M5-C。UI 层主要测试与 `safety_sql.py` 覆盖 SQL 夹具；独立复核仍需关注 v5 late-exhaustion 迁移语义与 UI 竞态。
 ## [#19](https://github.com/waynewayne893/Libravion/issues/19) · M5-SR-FIX · implementation / 1
 
 固定输入 5ecf1a7b465d29c09f68ad538b89b827580c4449。离线修复范围为 SR-01 至 SR-05，涵盖证明、额度、迁移和受控结算。见 [v6 接口和回退](apps/desktop/src-tauri/SAFETY.md)。云端缺少 Rust 工具链和完整前端依赖。候选须补齐 Windows 离线构建与回归，再由原独立节点进行 Delta Review。人工验收保持独立，真实工程与派工权限保持关闭。

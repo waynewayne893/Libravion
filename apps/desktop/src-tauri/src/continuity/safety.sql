@@ -40,10 +40,12 @@ CREATE TABLE legacy_pool_links(
 ) STRICT;
 
 -- No trustworthy v5 invalidation watermark exists for these histories.
+-- Include recorded late exhaustion: v5 journaled it as kind='late' without
+-- changing state, while v6 observation semantics would still fence quota.
 INSERT INTO quota_invalidations(dispatch,reason,scope)
  SELECT a.dispatch,'migration','workspace' FROM attempts a
  WHERE a.pause='quota' OR EXISTS(SELECT 1 FROM journal j WHERE j.dispatch=a.dispatch
-  AND j.kind='observation' AND json_extract(j.detail,'$[1]')='exhausted')
+  AND j.kind IN ('observation','late') AND json_extract(j.detail,'$[1]')='exhausted')
  OR (a.ownership='RELEASED' AND NOT EXISTS(
    SELECT 1 FROM reservations r WHERE r.dispatch=a.dispatch AND r.state='settled'));
 
