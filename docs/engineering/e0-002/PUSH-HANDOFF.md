@@ -7,6 +7,18 @@
 
 ---
 
+## 0. 状态：本交接**已执行完毕**（推送于 2026-08 完成）
+
+**[V]** 候选分支 `docs/libravion-eng-e0-002-ui-engineering` **已推送**，13 份文件位于
+`docs/engineering/e0-002/`。远端内容经 `git archive` 回取并 `sha256sum -c` **12/12 逐字节通过**。
+
+**具体 HEAD SHA 以 `git ls-remote origin refs/heads/docs/libravion-eng-e0-002-ui-engineering` 为准**
+（本文件不写死该值，以避免提交自引用）。
+
+**说明：** 本文保留原始交接流程作为过程记录；以下步骤若需重跑（例如换基点或重建分支）仍然有效。
+
+---
+
 ## 1. 授权边界（推送前必读）
 
 ### 1.1 本次**可以**推送

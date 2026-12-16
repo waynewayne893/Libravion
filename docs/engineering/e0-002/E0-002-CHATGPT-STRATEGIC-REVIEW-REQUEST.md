@@ -44,9 +44,9 @@
 | PR #9 新增提交 | `2b52e77§ 同步 origin/main(c204d52) 入分支 · `79a095aa§ 冲突解决后恢复完整 HANDOFF |
 | PR #9 实际改动 | `README.md§（双语公开展示页）、`HANDOFF.md§（+9 行记录同步引用）、main 的 4 个品牌/预览资产 |
 | **PR #9 对本轮所引架构内容的改动** | **零** —— `docs/architecture/§、`docs/v5/§、`docs/design/§、`docs/engineering/§ **字节未变** |
-| **本任务候选分支 `docs/libravion-eng-e0-002-ui-engineering`** | **尚未推送**（远端 48 个 ref 中不存在） |
+| **本任务候选分支 `docs/libravion-eng-e0-002-ui-engineering`** | **已推送**（MiniMax Attempt 1+2 全套 13 份，位于 `docs/engineering/e0-002/`） |
 
-**[P] 本表为撰写时状态（2026-12-13）。** 候选分支推送后，请据实更新本表与 §9 DEV-5；本回执**不**预先声称已推送。
+**[V] 状态更新：** 本回执初稿撰写于 2026-12-13，当时候选分支尚未推送；**其后已推送**。请以**本表当前内容**为准，不要采信任何更早版本中「尚未推送」的表述。
 
 **[V] 候选内容的可移交性：** 候选已封装为 git bundle（`e0-002-candidate.bundle`），以 `c204d52f` 为 prerequisite，仅含本任务一个提交。接收方执行**一条** `git fetch` 即可获得**逐字节一致、提交 SHA 完全相同**的候选分支（已做 fresh-clone 端到端演练：SHA 一致、12/12 校验通过、零二进制、main 零改动）。因此**本回执的内容标识以 `SHA256SUMS`（内容寻址）为准**，不依赖推送时刻的提交 SHA。
 
@@ -57,7 +57,10 @@
 （保留 main 的公开展示内容与交接记录）；其 HANDOFF 记载「双方条目并存解决，双方记录均保留，
 未覆盖任一方结论」。**方向正确。**
 
-**[P] 请 ChatGPT 注意：** 本任务的候选分支**尚未推送**，其内容只能通过本文件的
+**[V] 请 ChatGPT 注意：** 候选分支**已推送**，内容位于 `docs/engineering/e0-002/`（13 份）。
+可直接下载 `SHA256SUMS` 并用 `sha256sum -c` 独立复核（12/12 逐字节通过）。
+**注意：本分支上另有一份 DSH Attempt 2 重建集位于 `docs/engineering/`（扁平路径），两者并存、互不覆盖；
+请以本目录这份为准，并在评审意见中说明所审对象。**
 `SHA256SUMS` 校验值与随附证据链复核。若需要按 PR 评审，请在候选推送后进行。
 
 ---
@@ -232,7 +235,7 @@ OD-05 Constellation P0 形态），实质待裁决**收敛为 5 项**，均已�
 | DEV-2 | git over HTTPS 不稳定（`GnuTLS recv error (-110)`）、api.github.com 限流 | 已用重试与端点切换处理 |
 | DEV-3 | **无 GitHub 凭据**，远端写入全部由本地环境执行；本轮**不能**建 PR、**不能**读 Issue 讨论区 | 已在 §2 披露 |
 | DEV-4 | 本轮**未**做任何运行时验证（未建工程、未装依赖、未渲染界面、未跑测试） | 全部文档为**方案** |
-| DEV-5 | 候选分支**尚未推送**，仅本地提交 | 见 §2 |
+| DEV-5 | 候选分支**已推送**至 `origin/docs/libravion-eng-e0-002-ui-engineering`（13 份，路径 `docs/engineering/e0-002/`）；具体 HEAD SHA 以 `git ls-remote origin` 为准 | 已推送，并经 `git archive` 回取 + `sha256sum -c` 12/12 逐字节复核 |
 | DEV-6 | 沙箱绝对路径已从交付物脱敏 | 已复查 CLEAN |
 | UNK-1 | Tauri / Electron 在真实 Windows 11 宿主上的构建 / 启动 / 内存 / 包体 | **UNKNOWN**（未实测） |
 | UNK-2 | 真实厂商额度、费用、取消的实际停止行为 | **UNKNOWN**（E1 全程 Mock；一律 `STOP_UNKNOWN`） |

@@ -55,6 +55,7 @@
 | 4 | 读取 Unified Specification 全文并提取 17 条不变量 | R1 | §4.6 |
 | 5 | 在独立工作区生成 12 份工程文档 | 限定 R2 | §6 |
 | 6 | 在本地候选分支提交该文档集 | 限定 R2（本地可逆） | §7 |
+| 7 | **推送候选分支并复核**（经 GitHub App 连接器） | Human 授权 | 已推送至 `origin/docs/libravion-eng-e0-002-ui-engineering`，13 份位于 `docs/engineering/e0-002/`；远端回取 `sha256sum -c` 12/12 OK |
 
 ### 3.2 **未**执行（禁止项）
 
@@ -133,10 +134,10 @@
 | `D05-MOCK-SCENARIO-REGISTER.md` | 13,115 | `c7af74ea408babe00ae81db539c0cd5493f8fcebd5a80d6a2a2832fe5e8f5a8a` |
 | `D06-PARALLEL-DEVELOPMENT-PLAN.md` | 24,607 | `59bbfa6b889e52bffcd020bdabc8546ce58d6eb754df67b348df0166e3a3ca1a` |
 | `D07-ACCEPTANCE-BLOCKER-REGISTER.md` | 23,685 | `110c94f00012e8dd16df385f20d00cd0958e7c71a1a9fe054cde6a49c6458e5e` |
-| `PUSH-HANDOFF.md` | 6,842 | `33eacaa9c39572b6331d5da386b18ccd0d253d4ac70face931697f02726de60a` |
+| `PUSH-HANDOFF.md` | 7,445 | `f72d5e0af7518de55034609b822989b807c07a7be0e0866b229616f725da72a8` |
 | `PR-DRAFT.md` | 6,079 | `6ddf5b11bf015fc64a79a2a836b2cd2807f94a83780accf2ed6fd60fd2a9c266` |
 | `ISSUE-DRAFT.md` | 3,118 | `0f5767a747ee5cd4b714bd94629912183774dd2b6dade1217f6daba245f7ba6f` |
-| `E0-002-CHATGPT-STRATEGIC-REVIEW-REQUEST.md` | 17,561 | `937cc8d93f4568cdf321f600f57c5d05e30ea977f7e83f5720247a8328c3fa7d` |
+| `E0-002-CHATGPT-STRATEGIC-REVIEW-REQUEST.md` | 18,176 | `5011048dda94a4cac0def957155d5a6637fb109096ae821289df7f8fd9d9a940` |
 | `E0-002-EXECUTION-RECEIPT.md` | 本文件 | 见 `SHA256SUMS`（自引用排除） |
 
 **完整性：** 全部文件经 `sha256sum` 计算；代码围栏成对；`sha256sum -c SHA256SUMS` 全绿。
@@ -239,12 +240,12 @@
     {"path": "docs/engineering/e0-002/D05-MOCK-SCENARIO-REGISTER.md", "sha256": "c7af74ea408babe00ae81db539c0cd5493f8fcebd5a80d6a2a2832fe5e8f5a8a"},
     {"path": "docs/engineering/e0-002/D06-PARALLEL-DEVELOPMENT-PLAN.md", "sha256": "59bbfa6b889e52bffcd020bdabc8546ce58d6eb754df67b348df0166e3a3ca1a"},
     {"path": "docs/engineering/e0-002/D07-ACCEPTANCE-BLOCKER-REGISTER.md", "sha256": "110c94f00012e8dd16df385f20d00cd0958e7c71a1a9fe054cde6a49c6458e5e"},
-    {"path": "docs/engineering/e0-002/PUSH-HANDOFF.md", "sha256": "33eacaa9c39572b6331d5da386b18ccd0d253d4ac70face931697f02726de60a"},
+    {"path": "docs/engineering/e0-002/PUSH-HANDOFF.md", "sha256": "f72d5e0af7518de55034609b822989b807c07a7be0e0866b229616f725da72a8"},
     {"path": "docs/engineering/e0-002/PR-DRAFT.md", "sha256": "6ddf5b11bf015fc64a79a2a836b2cd2807f94a83780accf2ed6fd60fd2a9c266"},
     {"path": "docs/engineering/e0-002/ISSUE-DRAFT.md", "sha256": "0f5767a747ee5cd4b714bd94629912183774dd2b6dade1217f6daba245f7ba6f"},
-    {"path": "docs/engineering/e0-002/E0-002-CHATGPT-STRATEGIC-REVIEW-REQUEST.md", "sha256": "937cc8d93f4568cdf321f600f57c5d05e30ea977f7e83f5720247a8328c3fa7d"},
+    {"path": "docs/engineering/e0-002/E0-002-CHATGPT-STRATEGIC-REVIEW-REQUEST.md", "sha256": "5011048dda94a4cac0def957155d5a6637fb109096ae821289df7f8fd9d9a940"},
     {"path": "docs/engineering/e0-002/E0-002-EXECUTION-RECEIPT.md", "sha256": "见 SHA256SUMS"}
-  ],": {
+  ],: {
     "execution": "succeeded",
     "review": "pending",
     "acceptance": "pending"
