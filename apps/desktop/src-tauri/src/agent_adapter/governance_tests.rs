@@ -367,7 +367,7 @@ fn migration_from_v4_preserves_task_and_rolls_back_partial_schema() -> Result<()
     let copy = path();
     std::fs::copy(&original,&copy)?;
     let upgraded = Store::open(&copy)?.0;
-    assert_eq!(upgraded.query_row("PRAGMA user_version",[],|r|r.get::<_,i64>(0))?,6);
+    assert_eq!(upgraded.query_row("PRAGMA user_version",[],|r|r.get::<_,i64>(0))?, 7);
     assert_eq!(ledger::contract_digest(&upgraded,1)?,before);
     assert_eq!(upgraded.query_row("PRAGMA integrity_check",[],|r|r.get::<_,String>(0))?,"ok");
     let bad = path();
@@ -404,7 +404,7 @@ fn v5_late_exhaustion_survives_v6_migration_with_settled_release() -> Result<()>
         db.execute("INSERT INTO journal(dispatch,event,kind,detail) VALUES('old','late-exhaustion','late',?)", [detail])?;
     }
     let db = Store::open(&file)?.0;
-    assert_eq!(db.query_row("PRAGMA user_version",[],|r|r.get::<_,i64>(0))?, 6);
+    assert_eq!(db.query_row("PRAGMA user_version",[],|r|r.get::<_,i64>(0))?, 7);
     assert_eq!(db.query_row("SELECT ownership FROM attempts WHERE dispatch='old'",[],|r|r.get::<_,String>(0))?, "RELEASED");
     assert_eq!(db.query_row("SELECT state FROM reservations WHERE dispatch='old'",[],|r|r.get::<_,String>(0))?, "settled");
     let invalidated: Option<i64> = db.query_row("SELECT max(invalidated) FROM quota_invalidations WHERE dispatch='old'", [], |r| r.get(0))?;
@@ -712,6 +712,62 @@ fn legacy_link_witness_tamper_blocks_release() -> Result<()> {
     let failure=ledger::release(&mut db,&b,"review").unwrap_err().to_string();
     assert!(failure.contains("artifact digest mismatch")||failure.contains("legacy"),"unexpected release error: {failure}");
     assert_eq!(ledger::lookup(&db,"old")?["ownership"],"RELEASE_PENDING");
+    Ok(())
+}
+
+#[test]
+fn quota_sequence_fence_survives_clock_rollback_after_invalidation() -> Result<()> {
+    use continuity::{Observation, LimitScope};
+    let mut db=setup_db()?;
+    let p=fixture(&mut db)?;
+    let d=p.evaluate(&mut db,1)?;
+    p.reserve(&mut db,&d)?;
+    let mut b=p.claim_reserved(&mut db,1,&rtid("a"))?;
+    ledger::observe(&mut db,&b,"start",Observation::Started)?;
+    b.seq+=1;
+    ledger::observe(&mut db,&b,"limit",Observation::Limited(LimitScope::Pool))?;
+    let floor: i64 = db.query_row("SELECT max(after_sample) FROM quota_invalidations",[],|r|r.get(0))?;
+    assert!(floor>0);
+    // Time-only v6 check would accept after this rollback/catch-up. The durable
+    // sample-sequence fence must keep the historical sample invalid.
+    db.execute("UPDATE quota_invalidations SET invalidated=unixepoch()-3600",[])?;
+    blocked(&p.evaluate(&mut db,2)?,"b","quota_stale");
+    let file=path();
+    db.execute("VACUUM INTO ?",[file.to_str().unwrap()])?;
+    drop(db);
+    let mut db=Store::open(&file)?.0;
+    blocked(&p.evaluate(&mut db,2)?,"b","quota_stale");
+    // Only genuinely new observations (new quota_samples.id above the fence) reopen quota.
+    for window in ["day","week"] {
+        let mut fresh=sample(&db,window);
+        fresh.observed=now(&db)-1;
+        observe_quota(&db,&poolid("shared"),&fresh)?;
+    }
+    assert!(!p.evaluate(&mut db,2)?.blocked);
+    Ok(())
+}
+
+#[test]
+fn quota_sequence_fence_survives_clock_rollback_after_settlement() -> Result<()> {
+    let mut db=setup_db()?;
+    let p=fixture(&mut db)?;
+    let d=p.evaluate(&mut db,1)?;
+    p.reserve(&mut db,&d)?;
+    let b=p.claim_reserved(&mut db,1,&rtid("a"))?;
+    db.execute("UPDATE attempts SET ownership='RELEASED' WHERE dispatch=?",[&b.dispatch])?;
+    crate::agent_adapter::governance::settle(&db,&b,"simulated-review")?;
+    let floor: Option<i64> = db.query_row("SELECT after_sample FROM reservations WHERE dispatch=?",[&b.dispatch],|r|r.get(0))?;
+    assert!(floor.unwrap()>0);
+    // Simulate a rolled-back clock whose time later catches up. Without the
+    // sequence fence the settled reservation would accept the old observation.
+    db.execute("UPDATE reservations SET changed=unixepoch()-3600 WHERE dispatch=?",[&b.dispatch])?;
+    blocked(&p.evaluate(&mut db,2)?,"b","quota_stale");
+    for window in ["day","week"] {
+        let mut fresh=sample(&db,window);
+        fresh.observed=now(&db)-1;
+        observe_quota(&db,&poolid("shared"),&fresh)?;
+    }
+    assert!(!p.evaluate(&mut db,2)?.blocked);
     Ok(())
 }
 

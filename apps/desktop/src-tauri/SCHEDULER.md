@@ -1,6 +1,6 @@
 # M5 资源调度与算力治理
 
-> v6 的证明、许可、资源失效及迁移步骤以 [M5-SR-FIX](SAFETY.md) 为准。下文保留原版本契约。
+> v7（M5-I-FIX-001）的额度观测序号栅栏与迁移、以及 v6 的证明、许可、资源失效步骤以 [M5-SR-FIX](SAFETY.md) 为准。下文保留原版本契约。
 
 　　[任务 #18](https://github.com/waynewayne893/Libravion/issues/18) 的实现位于 [governance](src/agent_adapter/governance/mod.rs)。调度器回答谁满足条件、为何优先、使用哪个池、还缺什么证据。它没有启动或接管 Agent 的能力。以下接口均限本机单库。所有时间均为 Unix 秒。费用单位为用户在同一工作区选定的单一币种的百万分之一，不做换算。
 

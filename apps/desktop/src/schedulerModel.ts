@@ -1,4 +1,6 @@
 import type { TaskInspect } from './continuityModel.ts'
+import type { Observation, ObservationStatus } from './observation.ts'
+import { aggregateObservationStatus, isCompleteKnown } from './observation.ts'
 
 export type SchedulerQuery =
   | { kind: 'pools' }
@@ -226,7 +228,7 @@ export type UnknownOccupancyScope = {
 
 export function describeUnknownOccupancyScope(
   taskId: number | null,
-  count: number,
+  count: number | null,
 ): UnknownOccupancyScope {
   if (taskId === null) {
     return {
@@ -238,13 +240,23 @@ export function describeUnknownOccupancyScope(
       empty: 'UNKNOWN：未选择治理 Task。scheduler IPC 只有按 task 的 reservations/evaluate 查询，没有权威全局观测，不能确认全局无 UNKNOWN 或未释放占用。',
     }
   }
+  if (count === null) {
+    return {
+      taskScoped: true,
+      taskId,
+      count: null,
+      label: `UNKNOWN / 未释放占用（仅 Task #${taskId}，非全局；观测未完成）`,
+      note: `仅所选 Task #${taskId} 的 reservations/evaluate/inspect 结果；观测未完成或不完整，不能给出确定计数（不能推断为 0）。`,
+      empty: `Task #${taskId} 的观测未完成或不完整；不能确认无未释放占用。`,
+    }
+  }
   return {
     taskScoped: true,
     taskId,
     count,
     label: `UNKNOWN / 未释放占用（仅 Task #${taskId}，非全局）`,
-    note: `仅所选 Task #${taskId} 的 reservations/evaluate/inspect 结果；非全局计数，无权威全局观测。`,
-    empty: `Task #${taskId} 当前未返回未释放占用项；仅此 Task 范围，不能推断其他 Task 或全局无占用。`,
+    note: `仅所选 Task #${taskId} 的 reservations/evaluate/inspect 完整观测；非全局计数（按 dispatch 去重的实例数），另列阻断信号数。`,
+    empty: `Task #${taskId} 的完整观测未返回未释放执行实例；仅此 Task 范围，不能推断其他 Task 或全局无占用。`,
   }
 }
 
@@ -704,12 +716,60 @@ export function deriveSharedPoolRelations(params: {
   return { relations, unboundRuntimes }
 }
 
-export function deriveUnknownOccupancy(params: {
+export type UnknownOccupancyInstance = {
+  dispatch: string
+  sources: UnknownOccupancyItem['source'][]
+  title: string
+  detail: string
+  runtime: string | null
+  pool: string | null
+}
+
+export type UnknownOccupancyReport = {
+  signals: UnknownOccupancyItem[]
+  instances: UnknownOccupancyInstance[]
+  signalCount: number
+  instanceCount: number
+}
+
+export type UnknownOccupancySummary = {
+  status: ObservationStatus
+  complete: boolean
+  count: number | null
+  signalCount: number | null
+  report: UnknownOccupancyReport | null
+  scope: UnknownOccupancyScope
+  missing: string[]
+}
+
+// A reservation and a continuity head with the same dispatch are the same
+// execution instance. Count distinct execution instances by dispatch; keep
+// decision/handover blockers as separately named blocking signals.
+export function deriveUnknownOccupancyReport(params: {
   reservations: readonly ReservationRecord[]
   decision: SchedulerDecision | null
   inspect: TaskInspect | null
-}): UnknownOccupancyItem[] {
-  const items: UnknownOccupancyItem[] = []
+}): UnknownOccupancyReport {
+  const signals: UnknownOccupancyItem[] = []
+  const instances = new Map<string, UnknownOccupancyInstance>()
+  const addInstance = (
+    dispatch: string,
+    source: UnknownOccupancyItem['source'],
+    title: string,
+    detail: string,
+    runtime: string | null,
+    pool: string | null,
+  ) => {
+    const existing = instances.get(dispatch)
+    if (existing) {
+      if (!existing.sources.includes(source)) existing.sources.push(source)
+      if (!existing.detail.includes(detail)) existing.detail += ' · ' + detail
+      existing.runtime = existing.runtime ?? runtime
+      existing.pool = existing.pool ?? pool
+    } else {
+      instances.set(dispatch, { dispatch, sources: [source], title, detail, runtime, pool })
+    }
+  }
 
   for (const r of params.reservations) {
     const isUnknownOrHeld =
@@ -718,21 +778,24 @@ export function deriveUnknownOccupancy(params: {
       r.execution === 'UNKNOWN' ||
       (r.ownership !== null && r.ownership !== 'RELEASED')
     if (isUnknownOrHeld) {
-      items.push({
+      const title = r.dispatch
+      const detail = `ownership=${r.ownership ?? '未绑定(reserved)'} · execution=${r.execution ?? '未开始'} · units=${r.units}`
+      signals.push({
         source: 'reservation',
         title: `预占 ${r.dispatch} (${r.state})`,
-        detail: `ownership=${r.ownership ?? '未绑定(reserved)'} · execution=${r.execution ?? '未开始'} · units=${r.units}`,
+        detail,
         dispatch: r.dispatch,
         runtime: r.plan?.runtime ?? null,
         pool: r.pool,
       })
+      addInstance(r.dispatch, 'reservation', title, detail, r.plan?.runtime ?? null, r.pool)
     }
   }
 
   if (params.decision) {
     for (const blocker of params.decision.blockers) {
       if (blocker === 'legacy_occupancy_unknown' || blocker.startsWith('ownership/')) {
-        items.push({
+        signals.push({
           source: 'decision',
           title: `调度阻断：${blocker}`,
           detail: describeSchedulerBlocker(blocker),
@@ -744,7 +807,7 @@ export function deriveUnknownOccupancy(params: {
     }
     if (params.decision.handover) {
       const h = params.decision.handover
-      items.push({
+      signals.push({
         source: 'handover',
         title: `移交受阻 · 前实例运行 ${h.previous_runtime} (${h.execution})`,
         detail: `禁止静默改派（${h.blocked_alternatives.join(', ') || '无备选'}），必须满足：${h.requires.join(' → ')}`,
@@ -757,17 +820,59 @@ export function deriveUnknownOccupancy(params: {
 
   if (params.inspect?.head && params.inspect.head.ownership !== 'RELEASED') {
     const h = params.inspect.head
-    items.push({
+    const detail = `execution=${h.execution} · stop=${h.stop} · conflict=${h.conflict} · pause=${h.pause ?? '无'}`
+    signals.push({
       source: 'continuity',
       title: `M4 所有权未释放 (${h.ownership}) · ${h.dispatch}`,
-      detail: `execution=${h.execution} · stop=${h.stop} · conflict=${h.conflict} · pause=${h.pause ?? '无'}`,
+      detail,
       dispatch: h.dispatch,
       runtime: h.runtime,
       pool: null,
     })
+    addInstance(h.dispatch, 'continuity', h.dispatch, detail, h.runtime, null)
   }
 
-  return items
+  const list = [...instances.values()]
+  return { signals, instances: list, signalCount: signals.length, instanceCount: list.length }
+}
+
+export function summarizeUnknownOccupancyObservation(params: {
+  taskId: number | null
+  reservations: Observation<ReservationRecord[]>
+  decision: Observation<SchedulerDecision | null>
+  inspect: Observation<TaskInspect | null>
+}): UnknownOccupancySummary {
+  const required = [params.reservations, params.decision, params.inspect] as Observation<unknown>[]
+  if (params.taskId === null) {
+    return {
+      status: 'not_loaded',
+      complete: false,
+      count: null,
+      signalCount: null,
+      report: null,
+      scope: describeUnknownOccupancyScope(null, null),
+      missing: ['未选择治理 Task'],
+    }
+  }
+  const status = aggregateObservationStatus(required.map(item => item.status))
+  const complete = required.every(item => isCompleteKnown(item))
+  const report =
+    complete
+      ? deriveUnknownOccupancyReport({
+          reservations: params.reservations.data ?? [],
+          decision: params.decision.data,
+          inspect: params.inspect.data,
+        })
+      : null
+  return {
+    status,
+    complete,
+    count: report ? report.instanceCount : null,
+    signalCount: report ? report.signalCount : null,
+    report,
+    scope: describeUnknownOccupancyScope(params.taskId, report ? report.instanceCount : null),
+    missing: status === 'known' && !complete ? ['观测数据不完整'] : [],
+  }
 }
 
 export function describeSchedulerBlocker(code: string): string {

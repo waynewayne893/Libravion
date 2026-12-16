@@ -346,7 +346,7 @@ fn v3_copy_preserves_workspace_and_rolls_back_on_error() -> Result<()> {
     let copy = path();std::fs::copy(&original, &copy)?;
     for _ in 0..2 {
         let db = Store::open(&copy)?.0;
-        assert_eq!(scalar(&db, "PRAGMA user_version", [])?, 6);
+        assert_eq!(scalar(&db, "PRAGMA user_version", [])?, 7);
         assert_eq!(scalar(&db, "SELECT count(*) FROM turns JOIN sessions ON turns.session=sessions.id JOIN resources USING(project)
             JOIN selection ON selection.session=sessions.id WHERE thread='thread' AND runtime_id='runtime' AND request_id='request'
             AND prompt='q' AND reply='a' AND body='body'", [])?, 1);

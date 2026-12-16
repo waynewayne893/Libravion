@@ -1,6 +1,6 @@
 # M5-SR-FIX · 单库离线安全结算
 
-适用于 #19，自 v6 起覆盖 CONTINUITY.md 和 SCHEDULER.md 中旧的结算步骤。受信 Rust 宿主负责鉴别批准人、批准范围、证据来源和稳定身份。没有新增 IPC 写入入口、Provider 执行资格、接管或后台派工。
+适用于 #19，自 v6 起覆盖 CONTINUITY.md 和 SCHEDULER.md 中旧的结算步骤；M5-I-FIX-001 的 v7 序号栅栏修订适用于 #20 的额度失效与结算路径。受信 Rust 宿主负责鉴别批准人、批准范围、证据来源和稳定身份。没有新增 IPC 写入入口、Provider 执行资格、接管或后台派工。
 
 ## SR-01 与 SR-04
 
@@ -14,6 +14,8 @@
 ScopedExhaustion 对应 Observation::Limited。Runtime 和 Account 使指定身份失效，Pool 使整个共享池失效，Unknown 和原 QuotaExhausted 保守使工作区失效。不得从不可信输入推断更窄范围。Runtime 和 Account 的限制体现在逐候选评估中，Pools 仅返回池及工作区的公共限制。
 
 失效时间跟随事件同事务登记。迟到的同实例耗尽信号可追加限制，不能改写当前执行或恢复余额。每个必需窗口均须取得严格晚于适用失效时间和最近结算秒的新鲜有效观测。同秒更新不放行。旧预占保留且受原观测指纹约束，确认未启动后显式取消并重新评估。已绑定实例始终经过受控释放。
+
+v7 额度观测序号栅栏（M5-I-FIX-001 / F04）：`quota_invalidations.after_sample` 与 `reservations.after_sample` 在失效/成功结算的同一事务中记录当时最大的 `quota_samples.id`。`pool::snapshot` 保留原有失效/结算时间水位、`valid_until`/`reset` 和未来时间异常检查，但同时要求候选样本 `id > max(适用 after_sample)`。因此被失效事件覆盖的历史样本，即使时钟回拨后追平、重启或迁移，也不能在没有新可信观测时重新取得资格；只有新插入的观测行（更大的 id）才可能恢复正常。时间仍用于有效期、reset 与异常检查，但不再是失效后恢复资格的唯一依据。旧 v6→v7 迁移在一个 EXCLUSIVE 事务中 `ALTER TABLE` 新增两列并保守回填：已有 `quota_invalidations.after_sample` 及已 `settled` 的 `reservations.after_sample` 都设为迁移时最大 `quota_samples.id`；这会迫使重新观测，但不会删除样本、释放占用或降低新鲜度要求。迁移失败整体回滚，回退时封存整个 v7 工作区，禁止降级 `user_version`。保留既有 reserved/bound 占用、ownership、UNKNOWN 证据与结算决定不变。
 
 历史实例没有预占时不推算消费。受信宿主如有确切依据，可在批准释放前用 link_legacy 导入 LegacyLink，其 witness 为已存入 checkpoint::deposit 的审核记录摘要。记录必须包含 schema 1、origin offline、verified true、dispatch、instance、epoch、fingerprint、runtime、account 和 pool，并与原 Intent、登记身份和成员关系匹配。无法核实则不登记。释放时已核实的历史池失效，未登记则全库失效。损坏的已登记证据须先人工对账。
 
@@ -32,13 +34,13 @@ ScopedExhaustion 对应 Observation::Limited。Runtime 和 Account 使指定身�
 
 ## 迁移和回退
 
-关闭宿主并保留原程序及完整工作区的离线副本。在隔离副本上打开新程序。Store::open 在 EXCLUSIVE 事务内顺序升级至 v6，核验 integrity_check 和 foreign_key_check，失败回滚。对比迁移前后实例、目标、检查点及证据。已知旧耗尽记录或无结算的旧释放会触发全库重新观测。未完成的旧停止确认保留原 journal 和检查点，取消事件级确认并要求重新对账。RUNNING 和 NOT_STARTED 重启成为 UNKNOWN，占用保留。旧 v1 检查点仍可读取。已经释放且只有 v1 检查点的历史记录不自动重新认领，须交 Human 对账，当前没有自动升级证明的入口。
+关闭宿主并保留原程序及完整工作区的离线副本。在隔离副本上打开新程序。Store::open 在 EXCLUSIVE 事务内顺序升级至 v7（v6→v7 新增 `safety_v7.sql`），核验 integrity_check 和 foreign_key_check，失败回滚。对比迁移前后实例、目标、检查点及证据。已知旧耗尽记录或无结算的旧释放会触发全库重新观测。未完成的旧停止确认保留原 journal 和检查点，取消事件级确认并要求重新对账。RUNNING 和 NOT_STARTED 重启成为 UNKNOWN，占用保留。旧 v1 检查点仍可读取。已经释放且只有 v1 检查点的历史记录不自动重新认领，须交 Human 对账，当前没有自动升级证明的入口。
 
 v5 迁移边界（M5-I 定向补验）：v5 journal 中的 `kind='late'` 同实例 exhausted 记录同样触发全库重新观测，即使旧 Attempt 已 RELEASED 且其预占已 settled；否则迁移会丢失历史迟到耗尽留下的额度围栏。只扩展迁移读取，不改当前 observe 语义。见 `safety_sql.py::test_v5_late_exhaustion_after_settled_release` 与 `v5_late_exhaustion_survives_v6_migration_with_settled_release`。
 
-时钟回拨限制（fail-closed）：失效时间、观察时间与结算时间均来自本机 SQLite `unixepoch()`。系统时钟回拨可能使旧观察被判定为未来或过期，导致额度门禁持续阻断，直到时钟追回并重新观测；其时不会放宽门禁，也不得用改库绕过。本机未验证系统时钟异常、跨机时钟一致性或恶意整库篡改。
+时钟回拨限制（v7 修正，M5-I-FIX-001）：失效时间、观察时间与结算时间仍来自本机 SQLite `unixepoch()`。旧 v6 只按时间水位判断时，时钟回拨发生后旧样本先被未来时间阻断，时间追平或迁移后却可能重新合格；这正是 M5-I-INDEPENDENT-DELTA-002 F04 的反例。v7 的持久化序号栅栏使该路径失败关闭：无新观测时 `reserve` 与 `claim_reserved` 仍拒绝，重启后同样保持失效。系统时钟继续回拨仍会使新观察/到期检查 fail-closed。时间仍用于 `valid_until`、`reset`、异常检查；不用于证明新的观测。未验证系统时钟异常、跨机时钟一致性、恶意整库篡改或手工改库。
 
-回退时关闭候选并封存整个 v6 工作区，使用原程序和升级前副本。不得调低 user_version，不得将还原副本用于重复调度。升级后发生的认领、撤销或结算必须先逐项对账。
+回退时关闭候选并封存整个 v7 工作区，使用原程序和升级前副本。不得调低 user_version，不得将还原副本用于重复调度。升级后发生的认领、撤销或结算必须先逐项对账。
 
 ## 定向验证
 

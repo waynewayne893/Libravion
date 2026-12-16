@@ -12,12 +12,13 @@ import {
   Users,
 } from 'lucide-react'
 import type { GoalSummary, TaskInspect } from './continuityModel'
+import { isCompleteKnown, observationStatusLabel, type Observation } from './observation'
+import type { ControlCenterObservationBook } from './observationModel'
 import { isLiveChatAdmitted, type ExecutionProfileId, type HarnessCapabilityState, profileLabel } from './harness'
 import { isConnectedPhase, shortId, type RuntimeActivityState } from './runtime'
 import {
   deriveSharedPoolRelations,
-  deriveUnknownOccupancy,
-  describeUnknownOccupancyScope,
+  summarizeUnknownOccupancyObservation,
   describeEmptyPlannerState,
   describePendingFactor,
   describeSchedulerBlocker,
@@ -34,6 +35,7 @@ import {
 } from './schedulerModel'
 
 export type ControlCenterNativeProps = {
+  observations: ControlCenterObservationBook
   projectName: string | undefined
   goals: readonly GoalSummary[]
   selectedTaskId: number | null
@@ -196,10 +198,10 @@ function CandidateCard({
 }
 
 export function ControlCenterNative({
+  observations,
   projectName,
   goals,
   selectedTaskId,
-  taskInspect,
   onSelectTaskId,
   pools,
   selectedPoolId,
@@ -242,12 +244,36 @@ export function ControlCenterNative({
     decision,
     reservations,
   })
-  const unknownOccupancy = deriveUnknownOccupancy({
-    reservations,
-    decision,
-    inspect: taskInspect,
+  const unknownSummary = summarizeUnknownOccupancyObservation({
+    taskId: selectedTaskId,
+    reservations: observations.reservations,
+    decision: observations.decision,
+    inspect: observations.inspect,
   })
-  const unknownScope = describeUnknownOccupancyScope(selectedTaskId, unknownOccupancy.length)
+  const unknownScope = unknownSummary.scope
+  const observationStatuses = [
+    ['Pools', observations.pools.status],
+    ['Policy', observations.policy.status],
+    ['Quota', observations.quota.status],
+    ['Agents', observations.agents.status],
+    ['Decision', observations.decision.status],
+    ['Reservations', observations.reservations.status],
+    ['Usage', observations.usage.status],
+    ['Inspect', observations.inspect.status],
+  ] as const
+  const allObservationsComplete = observationStatuses.every(
+    ([, status]) => status === 'known',
+  )
+  const plannerInputsComplete =
+    isCompleteKnown(observations.pools) &&
+    isCompleteKnown(observations.policy) &&
+    isCompleteKnown(observations.agents) &&
+    isCompleteKnown(observations.decision)
+  const pendingObservation = <T,>(name: string, observation: Observation<T>) => (
+    <p className="empty">
+      {name} 观测：{observationStatusLabel[observation.status]}；未完成完整有效观测，不显示空集或 0。
+    </p>
+  )
 
   return (
     <div className="control" aria-label="Libravion Control Center">
@@ -302,6 +328,39 @@ export function ControlCenterNative({
         </div>
       </div>
 
+      <div className="panel compact" aria-label="观测快照身份与完整性">
+        <div className="between">
+          <div className="tags">
+            <strong>观测快照</strong>
+            <span className="badge neutral">
+              Project {observations.pools.scope.projectId ?? '—'} · Task{' '}
+              {observations.inspect.scope.taskId ?? '—'} · Pool{' '}
+              {observations.quota.scope.poolId ?? '—'}
+            </span>
+            <span className="badge neutral">
+              epoch P{observations.pools.selectionEpoch}/T{observations.inspect.selectionEpoch}/Q
+              {observations.quota.selectionEpoch} · request #{observations.inspect.requestId}
+            </span>
+            <span className={`badge ${allObservationsComplete ? 'teal' : 'warning'}`}>
+              {allObservationsComplete ? '完整观测 (Known)' : '观测未完整'}
+            </span>
+          </div>
+        </div>
+        <div className="tags">
+          {observationStatuses.map(([name, status]) => (
+            <span
+              key={name}
+              className={`badge ${status === 'known' ? 'teal' : status === 'error' ? 'warning' : 'neutral'}`}
+            >
+              {name}: {observationStatusLabel[status]}
+            </span>
+          ))}
+        </div>
+        <small>
+          快照身份含 Project / Task / Pool、请求代次、选择代次与观测完整性；只有全部 Known 且无缺失才展示确定计数。切换 Project / Task / Pool 后旧快照立即不可见。
+        </small>
+      </div>
+
       {errors.length > 0 && (
         <div role="alert" className="alert badge warning">
           <AlertTriangle size={17} />
@@ -312,7 +371,7 @@ export function ControlCenterNative({
         </div>
       )}
 
-      {emptyReasons.length > 0 && (
+      {plannerInputsComplete && emptyReasons.length > 0 && (
         <div role="alert" className="alert badge warning">
           <ShieldAlert size={17} />
           <div>
@@ -326,30 +385,69 @@ export function ControlCenterNative({
         <div className="panel metric-card">
           <small>Resource Pools</small>
           <b>
-            {pools.length} <small>个显式池</small>
+            {isCompleteKnown(observations.pools) ? (
+              <>
+                {pools.length} <small>个显式池</small>
+              </>
+            ) : (
+              observationStatusLabel[observations.pools.status]
+            )}
           </b>
-          <span>{relations.filter(r => r.shared).length} 个共享额度池</span>
+          <span>
+            {isCompleteKnown(observations.pools)
+              ? `${relations.filter(r => r.shared).length} 个共享额度池`
+              : '未完成有效观测，不显示 0 或空集'}
+          </span>
         </div>
         <div className="panel metric-card">
           <small>已登记调度节点 (Agents)</small>
           <b>
-            {agents.length} <small>个 Runtime</small>
+            {isCompleteKnown(observations.agents) ? (
+              <>
+                {agents.length} <small>个 Runtime</small>
+              </>
+            ) : (
+              observationStatusLabel[observations.agents.status]
+            )}
           </b>
           <span>M3 本地 Codex：{codexLive.label}</span>
         </div>
         <div className="panel metric-card">
           <small>当前调度策略</small>
-          <b>{policy ? `v${policy.version}` : '未安装'}</b>
-          <span>{policy ? 'scheduling_policy 已安装' : 'policy=null（阻断评估）'}</span>
+          <b>
+            {isCompleteKnown(observations.policy)
+              ? policy
+                ? `v${policy.version}`
+                : '未安装'
+              : observationStatusLabel[observations.policy.status]}
+          </b>
+          <span>
+            {isCompleteKnown(observations.policy)
+              ? policy
+                ? 'scheduling_policy 已安装'
+                : 'policy=null（阻断评估）'
+              : '未完成有效观测，不推断未安装'}
+          </span>
         </div>
         <div className="panel metric-card">
           <small>{unknownScope.label}</small>
           <b>
-            {unknownScope.count === null ? 'UNKNOWN' : <>{unknownScope.count} <small>项</small></>}
+            {unknownSummary.complete ? (
+              <>
+                {unknownSummary.count} <small>个执行实例</small>
+              </>
+            ) : (
+              observationStatusLabel[unknownSummary.status]
+            )}
           </b>
           <span>
             {unknownScope.note}
-            {unknownOccupancy.length > 0 ? ' 需人工对账，禁止静默改派。' : ''}
+            {unknownSummary.signalCount !== null
+              ? ` 阻断信号 ${unknownSummary.signalCount} 条（与实例数分开命名）。`
+              : ''}
+            {unknownSummary.signalCount !== null && unknownSummary.signalCount > 0
+              ? ' 需人工对账，禁止静默改派。'
+              : ''}
           </span>
         </div>
       </div>
@@ -378,7 +476,9 @@ export function ControlCenterNative({
               </div>
               <span className="badge warning">未准入 (BLOCKED)</span>
             </div>
-            {agents.length === 0 ? (
+            {!isCompleteKnown(observations.agents) ? (
+              pendingObservation('Agent', observations.agents)
+            ) : agents.length === 0 ? (
               <p className="empty">
                 调度器 AgentRegistry 当前未登记 Runtime（默认生产 Planner 为空，不会自动生成虚拟 Agent）。
               </p>
@@ -439,7 +539,9 @@ export function ControlCenterNative({
               <Database />
               2. Resource Pool（显式资源池）
             </h2>
-            {pools.length === 0 ? (
+            {!isCompleteKnown(observations.pools) ? (
+              pendingObservation('Resource Pool', observations.pools)
+            ) : pools.length === 0 ? (
               <p className="empty">尚未配置 Resource Pool（pool_limits 为空）。</p>
             ) : (
               <table>
@@ -506,7 +608,9 @@ export function ControlCenterNative({
               <Layers />
               3. 共享额度池关系（显式绑定与故障域）
             </h2>
-            {relations.length === 0 && unboundRuntimes.length === 0 ? (
+            {!isCompleteKnown(observations.pools) ? (
+              pendingObservation('Resource Pool', observations.pools)
+            ) : relations.length === 0 && unboundRuntimes.length === 0 ? (
               <p className="empty">尚无显式池绑定关系；调度器从不按模型名称推断资源池。</p>
             ) : (
               <div className="compact">
@@ -548,7 +652,9 @@ export function ControlCenterNative({
                 注意：<code>reset</code> 仅代表到期边界，不构成自动充值证明；每次结算后须有晚于结算秒的新 Observed 样本。
               </small>
             </div>
-            {pools.some(p => Object.keys(p.samples).length > 0) ? (
+            {!isCompleteKnown(observations.pools) ? (
+              pendingObservation('额度窗口快照', observations.pools)
+            ) : pools.some(p => Object.keys(p.samples).length > 0) ? (
               <table>
                 <thead>
                   <tr>
@@ -598,8 +704,18 @@ export function ControlCenterNative({
             )}
             {selectedPoolId && (
               <div className="compact">
-                <strong>池「{selectedPoolId}」完整观测历史 ({quotaHistory.length})</strong>
-                {quotaHistory.length === 0 ? (
+                <strong>
+                池「{selectedPoolId}」完整观测历史 (
+                {isCompleteKnown(observations.quota)
+                  ? quotaHistory.length
+                  : observationStatusLabel[observations.quota.status]}
+                )
+              </strong>
+                {!isCompleteKnown(observations.quota) ? (
+                  <small>
+                    额度历史观测：{observationStatusLabel[observations.quota.status]}；未完成完整有效观测，不显示空集或 0。
+                  </small>
+                ) : quotaHistory.length === 0 ? (
                   <small>该池尚无历史样本记录。</small>
                 ) : (
                   quotaHistory.map(q => (
@@ -626,6 +742,8 @@ export function ControlCenterNative({
             </h2>
             {!selectedTaskId ? (
               <p className="empty">请先在上方选择 M4 Task 以执行只读调度评估。</p>
+            ) : !isCompleteKnown(observations.decision) ? (
+              pendingObservation('调度评估', observations.decision)
             ) : !decision ? (
               <p className="empty">尚未取得 Task #{selectedTaskId} 的调度评估结果。</p>
             ) : (
@@ -712,6 +830,8 @@ export function ControlCenterNative({
             </h2>
             {!selectedTaskId ? (
               <p className="empty">请选择 Task 以查看其资源预占与绑定状态。</p>
+            ) : !isCompleteKnown(observations.reservations) ? (
+              pendingObservation('资源预占', observations.reservations)
             ) : reservations.length === 0 ? (
               <p className="empty">Task #{selectedTaskId} 尚无资源预占记录。</p>
             ) : (
@@ -773,6 +893,8 @@ export function ControlCenterNative({
             </h2>
             {!selectedTaskId ? (
               <p className="empty">请选择 Task 以查看已登记的 Usage Ledger。</p>
+            ) : !isCompleteKnown(observations.usage) ? (
+              pendingObservation('Usage Ledger', observations.usage)
             ) : usage.length === 0 ? (
               <p className="empty">Task #{selectedTaskId} 尚无 Usage Ledger 记录（未知字段保留 null，不从套餐价倒推）。</p>
             ) : (
@@ -879,26 +1001,63 @@ export function ControlCenterNative({
               <AlertTriangle />
               10. UNKNOWN 占用与移交门禁
             </h2>
-            <p className="empty" data-unknown-scope={unknownScope.taskScoped ? `task:${unknownScope.taskId}` : 'global-unknown'}>
+            <p
+              className="empty"
+              data-unknown-scope={unknownScope.taskScoped ? `task:${unknownScope.taskId}` : 'global-unknown'}
+            >
               {unknownScope.note}
             </p>
-            {unknownOccupancy.length === 0 ? (
-              <div className="compact">
-                <strong>{unknownScope.taskScoped ? '所选 Task 未见未释放占用项（非全局）' : 'UNKNOWN（无权威全局观测）'}</strong>
-                <small>{unknownScope.empty}</small>
-                <small>
-                  仅当存在未结算预占、legacy_occupancy_unknown 或 M4 所有权未释放时显示阻断详情；当前无强制释放按钮。
-                </small>
-              </div>
+            {unknownSummary.complete && unknownSummary.report ? (
+              unknownSummary.report.instances.length === 0 &&
+              unknownSummary.report.signals.length === 0 ? (
+                <div className="compact">
+                  <strong>完整观测：所选 Task 未发现未释放执行实例或阻断信号（非全局）</strong>
+                  <small>{unknownScope.empty}</small>
+                  <small>
+                    仅当存在未结算预占、legacy_occupancy_unknown 或 M4 所有权未释放时显示阻断详情；当前无强制释放按钮。
+                  </small>
+                </div>
+              ) : (
+                <div className="compact">
+                  <strong>
+                    去重执行实例 {unknownSummary.report.instanceCount} 个 · 阻断信号{' '}
+                    {unknownSummary.report.signalCount} 条
+                  </strong>
+                  <small>
+                    执行实例按 dispatch 去重（reservation 与 continuity 同一实例只计一次）；此外列出的阻断信号可能不属于某个执行实例，不能当实例数。
+                  </small>
+                  {unknownSummary.report.instances.map(item => (
+                    <div key={item.dispatch} className="unknown-occupancy-item">
+                      <span className="badge warning">instance</span>
+                      <strong>{item.title}</strong>
+                      <small>
+                        {item.detail} · sources: {item.sources.join(' + ')}
+                      </small>
+                    </div>
+                  ))}
+                  {unknownSummary.report.signals.length > 0 && (
+                    <>
+                      <strong>阻断信号 {unknownSummary.report.signalCount} 条</strong>
+                      {unknownSummary.report.signals.map((item, idx) => (
+                        <div key={`${item.source}-${idx}`} className="unknown-occupancy-item">
+                          <span className="badge warning">{item.source}</span>
+                          <strong>{item.title}</strong>
+                          <small>{item.detail}</small>
+                        </div>
+                      ))}
+                    </>
+                  )}
+                  <small>仅完整观测后显示计数；缺失或失败不视为 0。</small>
+                </div>
+              )
             ) : (
               <div className="compact">
-                {unknownOccupancy.map((item, idx) => (
-                  <div key={`${item.source}-${idx}`} className="unknown-occupancy-item">
-                    <span className="badge warning">{item.source}</span>
-                    <strong>{item.title}</strong>
-                    <small>{item.detail}</small>
-                  </div>
-                ))}
+                <strong>
+                  UNKNOWN（{observationStatusLabel[unknownSummary.status]}）· 观测未完成
+                </strong>
+                <small>
+                  只有 reservations / evaluate / inspect 全部 Known 且无缺失时才显示确定计数；当前不能确认零占用。
+                </small>
               </div>
             )}
           </div>

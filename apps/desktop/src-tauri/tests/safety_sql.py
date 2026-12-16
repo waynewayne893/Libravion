@@ -1,4 +1,4 @@
-"""Offline v6 SQL probes. Run python3 -B tests/safety_sql.py from src-tauri.
+"""Offline v7 SQL probes. Run python3 -B tests/safety_sql.py from src-tauri.
 Uses actual SQL literals, no Rust execution. All databases are in memory.
 """
 from pathlib import Path
@@ -36,6 +36,7 @@ def schema(name):
 
 V5 = schema("agent_adapter/governance.sql")
 V6 = schema("continuity/safety.sql")
+V7 = schema("continuity/safety_v7.sql")
 STARTUP = query("INSERT INTO journal(dispatch,kind,detail) SELECT dispatch,'restart'")
 
 
@@ -68,8 +69,8 @@ class Safety(unittest.TestCase):
         return self.x(sql, args).fetchone()[0]
 
     def migrate(self):
-        self.db.executescript("BEGIN EXCLUSIVE;" + V5 + V6 + STARTUP + "COMMIT;")
-        self.assertEqual(self.one("PRAGMA user_version"), 6)
+        self.db.executescript("BEGIN EXCLUSIVE;" + V5 + V6 + V7 + STARTUP + "COMMIT;")
+        self.assertEqual(self.one("PRAGMA user_version"), 7)
         self.assertEqual(self.one("PRAGMA integrity_check"), "ok")
         self.assertFalse(self.x("PRAGMA foreign_key_check").fetchall())
 
@@ -88,7 +89,7 @@ class Safety(unittest.TestCase):
     def test_active_v4_and_migration_abort(self):
         self.x("CREATE TABLE release_decisions(sentinel)")
         with self.assertRaisesRegex(sqlite3.OperationalError, "already exists"):
-            self.db.executescript("BEGIN EXCLUSIVE;" + V5 + V6)
+            self.db.executescript("BEGIN EXCLUSIVE;" + V5 + V6 + V7)
         self.db.rollback()
         self.assertEqual(self.one("PRAGMA user_version"),4)
         self.assertEqual(self.one("SELECT count(*) FROM sqlite_master WHERE name IN ('pool_limits','stop_records')"),0)
@@ -104,7 +105,7 @@ class Safety(unittest.TestCase):
     def test_v5_prior_exhaustion(self):
         self.db.executescript(V5)
         self.x("INSERT INTO journal(dispatch,kind,detail) VALUES('d2','observation',?)",(body([{},'exhausted']),))
-        self.db.executescript("BEGIN EXCLUSIVE;" + V6 + STARTUP + "COMMIT;")
+        self.db.executescript("BEGIN EXCLUSIVE;" + V6 + V7 + STARTUP + "COMMIT;")
         self.assertGreaterEqual(self.watermark("any","any","any"),self.now)
 
     def test_v5_late_exhaustion_after_settled_release(self):
@@ -123,8 +124,8 @@ class Safety(unittest.TestCase):
         self.x("INSERT INTO journal(dispatch,event,kind,detail) VALUES('d1','late-exhaustion','late',?)", (detail,))
         self.assertEqual(self.one("SELECT state FROM reservations WHERE dispatch='d1'"), 'settled')
         self.now = self.one("SELECT unixepoch()")
-        self.db.executescript("BEGIN EXCLUSIVE;" + V6 + STARTUP + "COMMIT;")
-        self.assertEqual(self.one("PRAGMA user_version"), 6)
+        self.db.executescript("BEGIN EXCLUSIVE;" + V6 + V7 + STARTUP + "COMMIT;")
+        self.assertEqual(self.one("PRAGMA user_version"), 7)
         self.assertEqual(self.one("SELECT ownership FROM attempts WHERE dispatch='d1'"), 'RELEASED')
         self.assertEqual(self.one("SELECT state FROM reservations WHERE dispatch='d1'"), 'settled')
         self.assertGreaterEqual(self.watermark('shared','a','r1'), self.now)
@@ -191,8 +192,9 @@ class Safety(unittest.TestCase):
         self.x(query("INSERT INTO quota_invalidations"),("d1","exhausted","pool",pool))
         watermark=self.watermark("shared","a2","r2")
         self.assertGreaterEqual(watermark,self.now)
-        self.assertEqual(self.x(query("SELECT coalesce(sum(units)"),("shared","d2")).fetchone(),(2,1,None))
-        fresh=lambda w:self.x(query("SELECT id,body,observed>"),("shared",w,watermark)).fetchone()[2]
+        self.assertEqual(self.x(query("SELECT coalesce(sum(units)"),("shared","d2")).fetchone(),(2,1,None,None))
+        seq_gate=self.one("SELECT max(after_sample) FROM quota_invalidations")
+        fresh=lambda w:self.x(query("SELECT id,body,observed>"),("shared",w,watermark,seq_gate)).fetchone()[2]
         self.assertEqual([fresh("day"),fresh("week")],[0,0])
         # Test strictly-later SQL comparison with a synthetic DB time.
         observe("day",watermark)
@@ -265,6 +267,47 @@ class Safety(unittest.TestCase):
         self.assertEqual(self.one(check,"expired",*args[:4],'"settle"'),0)
         self.assertEqual(self.one("SELECT count(*) FROM permits WHERE revoked IS NULL"),0)
 
+
+    def test_v5_to_v7_clock_catchup_does_not_revive_sample(self):
+        self.db.executescript(V5)
+        self.x("INSERT INTO pool_limits(pool,capacity,concurrency,state,windows) VALUES('shared',4,2,'\"available\"',?)", (body(["day"]),))
+        self.x("INSERT INTO scheduling_policy VALUES(1,'{}')")
+        observed = self.now - 10
+        self.x("INSERT INTO quota_samples(pool,window,observed,body) VALUES('shared','day',?,?)", (observed, body({"observed": observed})))
+        sid = self.one("SELECT id FROM quota_samples WHERE pool='shared' AND window='day'")
+        self.x("INSERT INTO journal(dispatch,kind,detail) VALUES('d1','observation',?)", (body([{}, "exhausted"]),))
+        self.db.executescript("BEGIN EXCLUSIVE;" + V6 + V7 + STARTUP + "COMMIT;")
+        self.assertEqual(self.one("PRAGMA user_version"), 7)
+        self.assertEqual(self.one("SELECT after_sample FROM quota_invalidations"), sid)
+        # Simulate time catching up (the old v6 time-only watermark would now accept).
+        self.x("UPDATE quota_invalidations SET invalidated=unixepoch()-3600")
+        watermark = self.one("SELECT max(invalidated) FROM quota_invalidations")
+        seq = self.one("SELECT max(after_sample) FROM quota_invalidations")
+        self.assertGreater(self.one("SELECT observed FROM quota_samples WHERE id=?", sid), watermark)
+        self.assertEqual(self.x(query("SELECT id,body,observed>"), ("shared", "day", watermark, seq)).fetchone()[2], 0)
+        # A new observation has a new id and may qualify again.
+        at = self.one("SELECT unixepoch()")
+        self.x(query("INSERT INTO quota_samples"), ("shared", "day", at, body({"observed": at})))
+        self.assertEqual(self.x(query("SELECT id,body,observed>"), ("shared", "day", watermark, seq)).fetchone()[2], 1)
+
+    def test_existing_v6_upgrade_adds_sequence_fences(self):
+        self.db.executescript(V5 + V6)
+        self.assertEqual(self.one("PRAGMA user_version"), 6)
+        self.x("INSERT INTO pool_limits(pool,capacity,concurrency,state,windows) VALUES('shared',4,2,'\"available\"',?)", (body(["day"]),))
+        self.x("INSERT INTO scheduling_policy VALUES(1,'{}')")
+        observed = self.now - 10
+        self.x("INSERT INTO quota_samples(pool,window,observed,body) VALUES('shared','day',?,?)", (observed, body({"observed": observed})))
+        sid = self.one("SELECT max(id) FROM quota_samples")
+        fingerprint = self.one("SELECT fingerprint FROM attempts WHERE dispatch='d1'")
+        self.x("INSERT INTO reservations(dispatch,instance,task,fingerprint,pool,units,policy,revision,expires,plan,state,changed) "
+               "VALUES('d1','i1',1,?,'shared',1,1,1,unixepoch()+600,'{}','settled',unixepoch()-20)", (fingerprint,))
+        self.x("INSERT INTO quota_invalidations(dispatch,reason,scope,subject) VALUES('d1','exhausted','workspace',NULL)")
+        self.db.executescript("BEGIN EXCLUSIVE;" + V7 + "COMMIT;")
+        self.assertEqual(self.one("PRAGMA user_version"), 7)
+        self.assertEqual(self.one("SELECT after_sample FROM quota_invalidations"), sid)
+        self.assertEqual(self.one("SELECT after_sample FROM reservations"), sid)
+        self.assertEqual(self.one("PRAGMA integrity_check"), "ok")
+        self.assertFalse(self.x("PRAGMA foreign_key_check").fetchall())
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

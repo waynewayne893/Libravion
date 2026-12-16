@@ -32,11 +32,8 @@ import {
   continuityMutate,
   type AttemptLookup,
   type Baseline,
-  type Goal,
-  type GoalState,
   type GoalSummary,
   type TaskInspect,
-  type TaskSpec,
 } from './continuity'
 import {
   schedulerAgents,
@@ -99,6 +96,21 @@ import {
 } from './runtime'
 import { Dialog } from './parts'
 import { createRequestGate } from './requestGate'
+import {
+  beginObservation,
+  emptyObservation,
+  selectTaskAfterList,
+  settleObservation,
+  visibleObservation,
+  type ObservationScope,
+} from './observation'
+import {
+  emptyContinuityObservationBook,
+  emptySchedulerObservationBook,
+  type ContinuityObservationBook,
+  type ControlCenterObservationBook,
+  type SchedulerObservationBook,
+} from './observationModel'
 import './desktop.css'
 
 type Item = { id: number; name: string }
@@ -179,26 +191,18 @@ export function Desktop() {
   const [light, setLight] = useState(() => localStorage.getItem('libravion.theme') === 'light')
   const [view, setView] = useState<'workspace' | 'control'>('workspace')
   const [rightTab, setRightTab] = useState<'continuity' | 'workspace'>('continuity')
-  const [goals, setGoals] = useState<GoalSummary[]>([])
-  const [continuityError, setContinuityError] = useState('')
+  const [continuityObservations, setContinuityObservations] = useState<ContinuityObservationBook>(
+    () => emptyContinuityObservationBook(),
+  )
+  const [schedulerObservations, setSchedulerObservations] = useState<SchedulerObservationBook>(
+    () => emptySchedulerObservationBook(),
+  )
   const [selectedGoalId, setSelectedGoalId] = useState<number | null>(null)
   const [selectedTaskId, setSelectedTaskId] = useState<number | null>(null)
-  const [taskInspect, setTaskInspect] = useState<TaskInspect | null>(null)
-  const [inspectError, setInspectError] = useState('')
-  const [continuityBusy, setContinuityBusy] = useState(false)
-  const [ambiguousReceipt, setAmbiguousReceipt] = useState('')
-  const [lookupResult, setLookupResult] = useState<AttemptLookup | null>(null)
-  const [lookupError, setLookupError] = useState('')
-  const [pools, setPools] = useState<PoolSnapshot[]>([])
   const [selectedPoolId, setSelectedPoolId] = useState<string | null>(null)
-  const [quotaHistory, setQuotaHistory] = useState<QuotaHistoryEntry[]>([])
-  const [agentsList, setAgentsList] = useState<SchedulerAgentEntry[]>([])
-  const [schedulerPolicyData, setSchedulerPolicyData] = useState<PolicySnapshot | null>(null)
-  const [decision, setDecision] = useState<SchedulerDecision | null>(null)
-  const [reservations, setReservations] = useState<ReservationRecord[]>([])
-  const [usageList, setUsageList] = useState<UsageLedgerRecord[]>([])
-  const [schedulerLoading, setSchedulerLoading] = useState(false)
-  const [schedulerErrors, setSchedulerErrors] = useState<string[]>([])
+  // Busy/error UI is bound to the exact Project + selection context that started it.
+  const [continuityBusyFor, setContinuityBusyFor] = useState<string | null>(null)
+  const [ambiguousReceipt, setAmbiguousReceipt] = useState('')
   const end = useRef<HTMLDivElement>(null)
   const working = useRef(false)
 
@@ -211,10 +215,129 @@ export function Desktop() {
   const schedulerGate = useRef(createRequestGate())
   // Selection keys captured by async responses. Mutated together with state
   // so a response for a previous Task, Goal, Pool or request cannot land.
-  const selectionRef = useRef({ goalId: selectedGoalId, taskId: selectedTaskId, poolId: selectedPoolId })
+  const selectionRef = useRef({
+    projectId: project?.id ?? null,
+    goalId: selectedGoalId,
+    taskId: selectedTaskId,
+    poolId: selectedPoolId,
+  })
+  selectionRef.current.projectId = project?.id ?? null
   selectionRef.current.goalId = selectedGoalId
   selectionRef.current.taskId = selectedTaskId
   selectionRef.current.poolId = selectedPoolId
+  // Snapshots carry per-dimension selection generations. context is bumped by
+  // explicit selection changes and is what old mutation receipts are bound to.
+  const epochsRef = useRef({ project: 0, task: 0, pool: 0, context: 0 })
+  const lastObservedProjectId = useRef<number | null | undefined>(undefined)
+  const taskClearedRef = useRef(false)
+  const contextKey = `${project?.id ?? 'none'}:${epochsRef.current.context}`
+  const contextKeyRef = useRef(contextKey)
+  contextKeyRef.current = contextKey
+
+  const projectScope: ObservationScope = {
+    projectId: project?.id ?? null,
+    taskId: null,
+    poolId: null,
+  }
+  const taskScope: ObservationScope = {
+    projectId: project?.id ?? null,
+    taskId: selectedTaskId,
+    poolId: null,
+  }
+  const poolScope: ObservationScope = {
+    projectId: project?.id ?? null,
+    taskId: null,
+    poolId: selectedPoolId,
+  }
+  const goalsView = visibleObservation(
+    continuityObservations.goals,
+    projectScope,
+    epochsRef.current.project,
+  )
+  const inspectView = visibleObservation(
+    continuityObservations.inspect,
+    taskScope,
+    epochsRef.current.task,
+  )
+  const lookupView = visibleObservation(
+    continuityObservations.lookup,
+    taskScope,
+    epochsRef.current.task,
+  )
+  const poolsView = visibleObservation(
+    schedulerObservations.pools,
+    projectScope,
+    epochsRef.current.project,
+  )
+  const policyView = visibleObservation(
+    schedulerObservations.policy,
+    projectScope,
+    epochsRef.current.project,
+  )
+  const quotaView = visibleObservation(schedulerObservations.quota, poolScope, epochsRef.current.pool)
+  const agentsView = visibleObservation(
+    schedulerObservations.agents,
+    taskScope,
+    epochsRef.current.task,
+  )
+  const decisionView = visibleObservation(
+    schedulerObservations.decision,
+    taskScope,
+    epochsRef.current.task,
+  )
+  const reservationsView = visibleObservation(
+    schedulerObservations.reservations,
+    taskScope,
+    epochsRef.current.task,
+  )
+  const usageView = visibleObservation(
+    schedulerObservations.usage,
+    taskScope,
+    epochsRef.current.task,
+  )
+
+  const goals = goalsView?.data ?? []
+  const taskInspect = inspectView?.data ?? null
+  const lookupResult = lookupView?.data ?? null
+  const pools = poolsView?.data ?? []
+  const quotaHistory = quotaView?.data ?? []
+  const agentsList = agentsView?.data ?? []
+  const schedulerPolicyData = policyView?.data ?? null
+  const decision = decisionView?.data ?? null
+  const reservations = reservationsView?.data ?? []
+  const usageList = usageView?.data ?? []
+  const continuityError =
+    goalsView?.status === 'error' ? (goalsView.error ?? 'continuity list observation error') : ''
+  const inspectError =
+    inspectView?.status === 'error' ? (inspectView.error ?? 'task inspect observation error') : ''
+  const lookupError =
+    lookupView?.status === 'error' ? (lookupView.error ?? 'lookup observation error') : ''
+  const schedulerViews = [
+    poolsView,
+    policyView,
+    quotaView,
+    agentsView,
+    decisionView,
+    reservationsView,
+    usageView,
+  ]
+  const schedulerLoading = schedulerViews.some(view => view?.status === 'loading')
+  const schedulerErrors = schedulerViews.flatMap(view =>
+    view && (view.status === 'error' || view.status === 'partial')
+      ? [view.error ?? (view.missing.join(', ') || 'observation incomplete')]
+      : [],
+  )
+  const continuityBusy = continuityBusyFor === contextKey
+  const controlCenterObservations: ControlCenterObservationBook = {
+    pools: poolsView ?? emptyObservation<PoolSnapshot[]>(),
+    policy: policyView ?? emptyObservation<PolicySnapshot | null>(),
+    quota: quotaView ?? emptyObservation<QuotaHistoryEntry[]>(),
+    agents: agentsView ?? emptyObservation<SchedulerAgentEntry[]>(),
+    decision: decisionView ?? emptyObservation<SchedulerDecision | null>(),
+    reservations: reservationsView ?? emptyObservation<ReservationRecord[]>(),
+    usage: usageView ?? emptyObservation<UsageLedgerRecord[]>(),
+    inspect: inspectView ?? emptyObservation<TaskInspect | null>(),
+  }
   const first = models[0]?.model ?? ''
   const choice = sessionChoice(choices, session?.id, data?.turns ?? [], {
     model: first,
@@ -265,40 +388,63 @@ export function Desktop() {
     inspectGate.current.invalidate()
     lookupGate.current.invalidate()
     if (!projectId) {
-      setGoals([])
       setSelectedGoalId(null)
       setSelectedTaskId(null)
-      setTaskInspect(null)
-      setContinuityError('')
-      setInspectError('')
       selectionRef.current.goalId = null
       selectionRef.current.taskId = null
+      setContinuityObservations(prev => ({
+        ...prev,
+        goals: emptyObservation<GoalSummary[]>(),
+        inspect: emptyObservation<TaskInspect | null>(),
+        lookup: emptyObservation<AttemptLookup | null>(),
+      }))
       return
     }
+    const projectEpoch = epochsRef.current.project
+    const scope: ObservationScope = { projectId, taskId: null, poolId: null }
+    const token = { scope, selectionEpoch: projectEpoch, requestId: request }
+    setContinuityObservations(prev => ({
+      ...prev,
+      goals: beginObservation(prev.goals, scope, projectEpoch, request),
+    }))
     try {
       const list = await continuityList(projectId)
-      if (!gate.isCurrent(request)) return
-      setGoals(list)
-      setContinuityError('')
+      if (!gate.isCurrent(request) || epochsRef.current.project !== projectEpoch) return
+      setContinuityObservations(prev => ({
+        ...prev,
+        goals: settleObservation(prev.goals, token, { status: 'known', data: list }),
+      }))
       const selected = selectionRef.current
       const nextGoal = list.find(g => g.id === selected.goalId) ?? list[0] ?? null
-      setSelectedGoalId(nextGoal ? nextGoal.id : null)
-      selectionRef.current.goalId = nextGoal ? nextGoal.id : null
+      if ((nextGoal?.id ?? null) !== selected.goalId) {
+        selectionRef.current.goalId = nextGoal?.id ?? null
+        setSelectedGoalId(nextGoal?.id ?? null)
+      }
       const allTasks = list.flatMap(g => g.tasks)
-      const keepTask = allTasks.find(t => t.id === selected.taskId) ?? nextGoal?.tasks[0] ?? null
+      const keepTask = selectTaskAfterList(
+        selected.taskId,
+        taskClearedRef.current,
+        allTasks,
+        nextGoal?.tasks[0] ?? null,
+      )
       if (keepTask) {
-        selectionRef.current.taskId = keepTask.id
-        setSelectedTaskId(keepTask.id)
         await inspectTaskById(keepTask.id, keepTask.baseline)
       } else {
+        if (selectionRef.current.taskId !== null) epochsRef.current.task += 1
         selectionRef.current.taskId = null
         setSelectedTaskId(null)
-        setTaskInspect(null)
-        setInspectError('')
+        setContinuityObservations(prev => ({
+          ...prev,
+          inspect: emptyObservation<TaskInspect | null>(),
+          lookup: emptyObservation<AttemptLookup | null>(),
+        }))
       }
     } catch (err) {
-      if (!gate.isCurrent(request)) return
-      setContinuityError(String(err))
+      if (!gate.isCurrent(request) || epochsRef.current.project !== projectEpoch) return
+      setContinuityObservations(prev => ({
+        ...prev,
+        goals: settleObservation(prev.goals, token, { status: 'error', error: String(err) }),
+      }))
     }
   }
 
@@ -306,122 +452,271 @@ export function Desktop() {
     const gate = inspectGate.current
     const request = gate.begin()
     lookupGate.current.invalidate()
+    if (selectionRef.current.taskId !== taskId) epochsRef.current.task += 1
+    const taskEpoch = epochsRef.current.task
+    const scope: ObservationScope = {
+      projectId: selectionRef.current.projectId,
+      taskId,
+      poolId: null,
+    }
+    const token = { scope, selectionEpoch: taskEpoch, requestId: request }
     selectionRef.current.taskId = taskId
+    taskClearedRef.current = false
     setSelectedTaskId(taskId)
-    setTaskInspect(null)
-    setLookupResult(null)
-    setLookupError('')
+    setContinuityObservations(prev => ({
+      ...prev,
+      inspect: beginObservation(prev.inspect, scope, taskEpoch, request),
+      lookup: emptyObservation<AttemptLookup | null>(),
+    }))
     try {
       const inspected = await continuityInspect(taskId, baseline)
-      if (!gate.isCurrent(request) || selectionRef.current.taskId !== taskId) return
-      setTaskInspect(inspected)
-      setInspectError('')
+      if (
+        !gate.isCurrent(request) ||
+        selectionRef.current.taskId !== taskId ||
+        epochsRef.current.task !== taskEpoch
+      )
+        return
+      setContinuityObservations(prev => ({
+        ...prev,
+        inspect: settleObservation(prev.inspect, token, { status: 'known', data: inspected }),
+      }))
     } catch (err) {
-      if (!gate.isCurrent(request) || selectionRef.current.taskId !== taskId) return
-      setTaskInspect(null)
-      setInspectError(String(err))
+      if (
+        !gate.isCurrent(request) ||
+        selectionRef.current.taskId !== taskId ||
+        epochsRef.current.task !== taskEpoch
+      )
+        return
+      setContinuityObservations(prev => ({
+        ...prev,
+        inspect: settleObservation(prev.inspect, token, { status: 'error', error: String(err) }),
+      }))
     }
   }
 
   async function refreshScheduler(taskId: number | null, poolId: string | null) {
     const gate = schedulerGate.current
     const request = gate.begin()
+    const projectId = selectionRef.current.projectId
+    const projectEpoch = epochsRef.current.project
+    const taskEpoch = epochsRef.current.task
+    const poolEpoch = epochsRef.current.pool
     const isCurrent = () =>
       gate.isCurrent(request) &&
+      selectionRef.current.projectId === projectId &&
       selectionRef.current.taskId === taskId &&
-      selectionRef.current.poolId === poolId
-    setSchedulerLoading(true)
-    const nextErrors: string[] = []
-    let loadedPools: PoolSnapshot[] = []
+      selectionRef.current.poolId === poolId &&
+      epochsRef.current.project === projectEpoch &&
+      epochsRef.current.task === taskEpoch &&
+      epochsRef.current.pool === poolEpoch
+    const projectScope: ObservationScope = { projectId, taskId: null, poolId: null }
+    const taskScope: ObservationScope = { projectId, taskId, poolId: null }
+    const poolScope: ObservationScope = { projectId, taskId: null, poolId }
+    const projectToken = { scope: projectScope, selectionEpoch: projectEpoch, requestId: request }
+    const taskToken = { scope: taskScope, selectionEpoch: taskEpoch, requestId: request }
+    const poolToken = { scope: poolScope, selectionEpoch: poolEpoch, requestId: request }
 
+    setSchedulerObservations(prev => ({
+      ...prev,
+      pools: beginObservation(prev.pools, projectScope, projectEpoch, request),
+      policy: beginObservation(prev.policy, projectScope, projectEpoch, request),
+      quota: poolId
+        ? beginObservation(prev.quota, poolScope, poolEpoch, request)
+        : emptyObservation<QuotaHistoryEntry[]>(),
+      agents:
+        taskId !== null
+          ? beginObservation(prev.agents, taskScope, taskEpoch, request)
+          : emptyObservation<SchedulerAgentEntry[]>(),
+      decision:
+        taskId !== null
+          ? beginObservation(prev.decision, taskScope, taskEpoch, request)
+          : emptyObservation<SchedulerDecision | null>(),
+      reservations:
+        taskId !== null
+          ? beginObservation(prev.reservations, taskScope, taskEpoch, request)
+          : emptyObservation<ReservationRecord[]>(),
+      usage:
+        taskId !== null
+          ? beginObservation(prev.usage, taskScope, taskEpoch, request)
+          : emptyObservation<UsageLedgerRecord[]>(),
+    }))
+
+    let loadedPools: PoolSnapshot[] = []
+    let poolsKnown = true
     try {
       loadedPools = await schedulerPools()
       if (!isCurrent()) return
-      setPools(loadedPools)
+      setSchedulerObservations(prev => ({
+        ...prev,
+        pools: settleObservation(prev.pools, projectToken, { status: 'known', data: loadedPools }),
+      }))
     } catch (err) {
       if (!isCurrent()) return
-      setPools([])
-      nextErrors.push('pools: ' + String(err))
+      poolsKnown = false
+      setSchedulerObservations(prev => ({
+        ...prev,
+        pools: settleObservation(prev.pools, projectToken, {
+          status: 'error',
+          error: 'pools: ' + String(err),
+        }),
+      }))
     }
 
     try {
       const policy = await schedulerPolicy()
       if (!isCurrent()) return
-      setSchedulerPolicyData(policy)
+      setSchedulerObservations(prev => ({
+        ...prev,
+        policy: settleObservation(prev.policy, projectToken, { status: 'known', data: policy }),
+      }))
     } catch (err) {
       if (!isCurrent()) return
-      setSchedulerPolicyData(null)
-      nextErrors.push('policy: ' + String(err))
+      setSchedulerObservations(prev => ({
+        ...prev,
+        policy: settleObservation(prev.policy, projectToken, {
+          status: 'error',
+          error: 'policy: ' + String(err),
+        }),
+      }))
     }
 
-    const effectivePool =
-      poolId && loadedPools.some(p => p.id === poolId) ? poolId : loadedPools[0]?.id ?? null
-    if (effectivePool !== poolId) {
-      selectionRef.current.poolId = effectivePool
-      setSelectedPoolId(effectivePool)
-      return
+    if (poolsKnown) {
+      const effectivePool =
+        poolId && loadedPools.some(p => p.id === poolId) ? poolId : loadedPools[0]?.id ?? null
+      if (effectivePool !== poolId) {
+        epochsRef.current.pool += 1
+        selectionRef.current.poolId = effectivePool
+        setSelectedPoolId(effectivePool)
+        return
+      }
     }
-    if (effectivePool) {
+
+    if (poolId) {
       try {
-        const history = await schedulerQuota(effectivePool)
+        const history = await schedulerQuota(poolId)
         if (!isCurrent()) return
-        setQuotaHistory(history)
+        setSchedulerObservations(prev => ({
+          ...prev,
+          quota: settleObservation(prev.quota, poolToken, { status: 'known', data: history }),
+        }))
       } catch (err) {
         if (!isCurrent()) return
-        setQuotaHistory([])
-        nextErrors.push('quota(' + effectivePool + '): ' + String(err))
+        setSchedulerObservations(prev => ({
+          ...prev,
+          quota: settleObservation(prev.quota, poolToken, {
+            status: 'error',
+            error: 'quota(' + poolId + '): ' + String(err),
+          }),
+        }))
       }
-    } else {
-      setQuotaHistory([])
     }
 
     if (taskId !== null) {
       try {
         const agents = await schedulerAgents(taskId)
         if (!isCurrent()) return
-        setAgentsList(agents)
+        setSchedulerObservations(prev => ({
+          ...prev,
+          agents: settleObservation(prev.agents, taskToken, { status: 'known', data: agents }),
+        }))
       } catch (err) {
         if (!isCurrent()) return
-        setAgentsList([])
-        nextErrors.push('agents: ' + String(err))
+        setSchedulerObservations(prev => ({
+          ...prev,
+          agents: settleObservation(prev.agents, taskToken, {
+            status: 'error',
+            error: 'agents: ' + String(err),
+          }),
+        }))
       }
       try {
         const nextDecision = await schedulerEvaluate(taskId)
         if (!isCurrent()) return
-        setDecision(nextDecision)
+        setSchedulerObservations(prev => ({
+          ...prev,
+          decision: settleObservation(prev.decision, taskToken, {
+            status: 'known',
+            data: nextDecision,
+          }),
+        }))
       } catch (err) {
         if (!isCurrent()) return
-        setDecision(null)
-        nextErrors.push('evaluate: ' + String(err))
+        setSchedulerObservations(prev => ({
+          ...prev,
+          decision: settleObservation(prev.decision, taskToken, {
+            status: 'error',
+            error: 'evaluate: ' + String(err),
+          }),
+        }))
       }
       try {
         const nextReservations = await schedulerReservations(taskId)
         if (!isCurrent()) return
-        setReservations(nextReservations)
+        setSchedulerObservations(prev => ({
+          ...prev,
+          reservations: settleObservation(prev.reservations, taskToken, {
+            status: 'known',
+            data: nextReservations,
+          }),
+        }))
       } catch (err) {
         if (!isCurrent()) return
-        setReservations([])
-        nextErrors.push('reservations: ' + String(err))
+        setSchedulerObservations(prev => ({
+          ...prev,
+          reservations: settleObservation(prev.reservations, taskToken, {
+            status: 'error',
+            error: 'reservations: ' + String(err),
+          }),
+        }))
       }
       try {
         const nextUsage = await schedulerUsage(taskId)
         if (!isCurrent()) return
-        setUsageList(nextUsage)
+        setSchedulerObservations(prev => ({
+          ...prev,
+          usage: settleObservation(prev.usage, taskToken, {
+            status: 'known',
+            data: nextUsage,
+          }),
+        }))
       } catch (err) {
         if (!isCurrent()) return
-        setUsageList([])
-        nextErrors.push('usage: ' + String(err))
+        setSchedulerObservations(prev => ({
+          ...prev,
+          usage: settleObservation(prev.usage, taskToken, {
+            status: 'error',
+            error: 'usage: ' + String(err),
+          }),
+        }))
       }
-    } else {
-      setAgentsList([])
-      setDecision(null)
-      setReservations([])
-      setUsageList([])
     }
+  }
 
-    if (!isCurrent()) return
-    setSchedulerErrors(nextErrors)
-    setSchedulerLoading(false)
+  async function runContinuityWrite(
+    request: Parameters<typeof continuityMutate>[0],
+    onSuccess?: (id: number | null) => void,
+  ): Promise<boolean> {
+    const guard = contextKeyRef.current
+    const projectId = selectionRef.current.projectId
+    setContinuityBusyFor(guard)
+    try {
+      const res = await continuityMutate(request, () =>
+        contextKeyRef.current === guard && projectId !== null
+          ? refreshContinuity(projectId)
+          : Promise.resolve(),
+      )
+      if (contextKeyRef.current !== guard) return res.ok
+      if (!res.ok) {
+        setAmbiguousReceipt(res.error)
+        return false
+      }
+      setAmbiguousReceipt('')
+      onSuccess?.(res.id)
+      if (projectId !== null) await refreshContinuity(projectId)
+      return true
+    } finally {
+      setContinuityBusyFor(prev => (prev === guard ? null : prev))
+    }
   }
 
   useEffect(() => {
@@ -481,6 +776,29 @@ export function Desktop() {
   }, [data, delta])
 
   useEffect(() => {
+    const projectId = project?.id ?? null
+    if (lastObservedProjectId.current !== projectId) {
+      lastObservedProjectId.current = projectId
+      epochsRef.current.project += 1
+      epochsRef.current.task += 1
+      epochsRef.current.pool += 1
+      epochsRef.current.context += 1
+      taskClearedRef.current = false
+      selectionRef.current.goalId = null
+      selectionRef.current.taskId = null
+      selectionRef.current.poolId = null
+      setSelectedGoalId(null)
+      setSelectedTaskId(null)
+      setSelectedPoolId(null)
+      setAmbiguousReceipt('')
+      setSchedulerObservations(emptySchedulerObservationBook())
+      setContinuityObservations(prev => ({
+        ...prev,
+        goals: emptyObservation<GoalSummary[]>(),
+        inspect: emptyObservation<TaskInspect | null>(),
+        lookup: emptyObservation<AttemptLookup | null>(),
+      }))
+    }
     void refreshContinuity(project?.id)
     return () => {
       continuityGate.current.invalidate()
@@ -495,6 +813,10 @@ export function Desktop() {
       void refreshScheduler(selectedTaskId, selectedPoolId)
     }
   }, [view, selectedTaskId, selectedPoolId])
+
+  useEffect(() => {
+    setAmbiguousReceipt('')
+  }, [contextKey])
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -953,22 +1275,39 @@ export function Desktop() {
                 inspectGate.current.invalidate()
                 lookupGate.current.invalidate()
                 schedulerGate.current.invalidate()
-                selectionRef.current.taskId = id
-                setSelectedTaskId(id)
+                epochsRef.current.context += 1
+                setAmbiguousReceipt('')
+                if (id === null) {
+                  taskClearedRef.current = true
+                  epochsRef.current.task += 1
+                  selectionRef.current.taskId = null
+                  setSelectedTaskId(null)
+                  setContinuityObservations(prev => ({
+                    ...prev,
+                    inspect: emptyObservation<TaskInspect | null>(),
+                    lookup: emptyObservation<AttemptLookup | null>(),
+                  }))
+                  return
+                }
                 const found = goals.flatMap(g => g.tasks).find(t => t.id === id)
-                if (id !== null && found) {
+                if (found) {
                   void inspectTaskById(id, found.baseline)
                 } else {
-                  setTaskInspect(null)
-                  setInspectError('')
+                  taskClearedRef.current = false
+                  selectionRef.current.taskId = id
+                  setSelectedTaskId(id)
                 }
               }}
+              observations={controlCenterObservations}
               pools={pools}
               selectedPoolId={selectedPoolId}
               onSelectPoolId={poolId => {
                 schedulerGate.current.invalidate()
+                epochsRef.current.context += 1
+                epochsRef.current.pool += 1
                 selectionRef.current.poolId = poolId
                 setSelectedPoolId(poolId)
+                setAmbiguousReceipt('')
               }}
               quotaHistory={quotaHistory}
               agents={agentsList}
@@ -1298,6 +1637,8 @@ export function Desktop() {
                   lookupResult={lookupResult}
                   lookupError={lookupError}
                   onSelectGoal={goalId => {
+                    epochsRef.current.context += 1
+                    setAmbiguousReceipt('')
                     setSelectedGoalId(goalId)
                     selectionRef.current.goalId = goalId
                     const g = goals.find(item => item.id === goalId)
@@ -1308,127 +1649,83 @@ export function Desktop() {
                       inspectGate.current.invalidate()
                       lookupGate.current.invalidate()
                       schedulerGate.current.invalidate()
+                      epochsRef.current.task += 1
                       selectionRef.current.taskId = null
                       setSelectedTaskId(null)
-                      setTaskInspect(null)
-                      setInspectError('')
+                      setContinuityObservations(prev => ({
+                        ...prev,
+                        inspect: emptyObservation<TaskInspect | null>(),
+                        lookup: emptyObservation<AttemptLookup | null>(),
+                      }))
                     }
                   }}
-                  onSelectTask={(taskId, baseline) => void inspectTaskById(taskId, baseline)}
+                  onSelectTask={(taskId, baseline) => {
+                    epochsRef.current.context += 1
+                    setAmbiguousReceipt('')
+                    void inspectTaskById(taskId, baseline)
+                  }}
                   onRefresh={() => void refreshContinuity(project.id)}
-                  onCreateGoal={async (goal: Goal) => {
-                    setContinuityBusy(true)
-                    try {
-                      const res = await continuityMutate(
-                        { kind: 'create', project: project.id, goal },
-                        () => refreshContinuity(project.id),
-                      )
-                      if (!res.ok) {
-                        setAmbiguousReceipt(res.error)
-                        return false
-                      }
-                      setAmbiguousReceipt('')
-                      setSelectedGoalId(res.id)
-                      selectionRef.current.goalId = res.id
-                      await refreshContinuity(project.id)
-                      return true
-                    } finally {
-                      setContinuityBusy(false)
-                    }
+                  onCreateGoal={goal =>
+                    runContinuityWrite({ kind: 'create', project: project.id, goal }, id => {
+                      if (id === null) return
+                      setSelectedGoalId(id)
+                      selectionRef.current.goalId = id
+                    })
+                  }
+                  onReviseGoal={(id, version, goal) =>
+                    runContinuityWrite({ kind: 'revise', id, version, goal })
+                  }
+                  onLifecycleGoal={(id, version, state) =>
+                    runContinuityWrite({ kind: 'lifecycle', id, version, state })
+                  }
+                  onCreateTask={(goalId, version, logical, spec, dependencies) =>
+                    runContinuityWrite(
+                      { kind: 'task', goal: goalId, version, logical, spec, dependencies },
+                      id => {
+                        if (id === null) return
+                        taskClearedRef.current = false
+                        setSelectedTaskId(id)
+                        selectionRef.current.taskId = id
+                      },
+                    )
+                  }
+                  onAddDependency={(taskId, dependencyId) =>
+                    runContinuityWrite({ kind: 'depend', task: taskId, dependency: dependencyId })
+                  }
+                  onInspectTask={(taskId, baseline) => {
+                    epochsRef.current.context += 1
+                    setAmbiguousReceipt('')
+                    void inspectTaskById(taskId, baseline)
                   }}
-                  onReviseGoal={async (id: number, version: number, goal: Goal) => {
-                    setContinuityBusy(true)
-                    try {
-                      const res = await continuityMutate(
-                        { kind: 'revise', id, version, goal },
-                        () => refreshContinuity(project.id),
-                      )
-                      if (!res.ok) {
-                        setAmbiguousReceipt(res.error)
-                        return false
-                      }
-                      setAmbiguousReceipt('')
-                      await refreshContinuity(project.id)
-                      return true
-                    } finally {
-                      setContinuityBusy(false)
-                    }
-                  }}
-                  onLifecycleGoal={async (id: number, version: number, state: GoalState) => {
-                    setContinuityBusy(true)
-                    try {
-                      const res = await continuityMutate(
-                        { kind: 'lifecycle', id, version, state },
-                        () => refreshContinuity(project.id),
-                      )
-                      if (!res.ok) {
-                        setAmbiguousReceipt(res.error)
-                        return false
-                      }
-                      setAmbiguousReceipt('')
-                      await refreshContinuity(project.id)
-                      return true
-                    } finally {
-                      setContinuityBusy(false)
-                    }
-                  }}
-                  onCreateTask={async (
-                    goalId: number,
-                    version: number,
-                    logical: string,
-                    spec: TaskSpec,
-                    dependencies: number[],
-                  ) => {
-                    setContinuityBusy(true)
-                    try {
-                      const res = await continuityMutate(
-                        { kind: 'task', goal: goalId, version, logical, spec, dependencies },
-                        () => refreshContinuity(project.id),
-                      )
-                      if (!res.ok) {
-                        setAmbiguousReceipt(res.error)
-                        return false
-                      }
-                      setAmbiguousReceipt('')
-                      setSelectedTaskId(res.id)
-                      selectionRef.current.taskId = res.id
-                      await refreshContinuity(project.id)
-                      return true
-                    } finally {
-                      setContinuityBusy(false)
-                    }
-                  }}
-                  onAddDependency={async (taskId: number, dependencyId: number) => {
-                    setContinuityBusy(true)
-                    try {
-                      const res = await continuityMutate(
-                        { kind: 'depend', task: taskId, dependency: dependencyId },
-                        () => refreshContinuity(project.id),
-                      )
-                      if (!res.ok) {
-                        setAmbiguousReceipt(res.error)
-                        return false
-                      }
-                      setAmbiguousReceipt('')
-                      await refreshContinuity(project.id)
-                      return true
-                    } finally {
-                      setContinuityBusy(false)
-                    }
-                  }}
-                  onInspectTask={(taskId, baseline) => void inspectTaskById(taskId, baseline)}
                   onLookupDispatch={dispatch => {
                     const request = lookupGate.current.begin()
-                    setLookupError('')
-                    setLookupResult(null)
+                    const taskId = selectionRef.current.taskId
+                    if (taskId === null) return
+                    const taskEpoch = epochsRef.current.task
+                    const scope: ObservationScope = {
+                      projectId: selectionRef.current.projectId,
+                      taskId,
+                      poolId: null,
+                    }
+                    const token = { scope, selectionEpoch: taskEpoch, requestId: request }
+                    setContinuityObservations(prev => ({
+                      ...prev,
+                      lookup: beginObservation(prev.lookup, scope, taskEpoch, request),
+                    }))
                     void continuityLookup(dispatch)
                       .then(res => {
-                        if (lookupGate.current.isCurrent(request)) setLookupResult(res)
+                        if (!lookupGate.current.isCurrent(request)) return
+                        setContinuityObservations(prev => ({
+                          ...prev,
+                          lookup: settleObservation(prev.lookup, token, { status: 'known', data: res }),
+                        }))
                       })
                       .catch(err => {
                         if (!lookupGate.current.isCurrent(request)) return
-                        setLookupResult(null)
-                        setLookupError(String(err))
+                        setContinuityObservations(prev => ({
+                          ...prev,
+                          lookup: settleObservation(prev.lookup, token, { status: 'error', error: String(err) }),
+                        }))
                       })
                   }}
                   onOpenControlCenter={() => setView('control')}

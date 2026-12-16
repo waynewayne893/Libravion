@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
   deriveSharedPoolRelations,
-  deriveUnknownOccupancy,
+  deriveUnknownOccupancyReport,
+  summarizeUnknownOccupancyObservation,
   describeUnknownOccupancyScope,
   describeEmptyPlannerState,
   describePendingFactor,
@@ -390,15 +391,48 @@ test('parses synthetic M5 scheduler queries, shared pools, rejections, unknown o
     complete: false,
   })
 
-  const unknownItems = deriveUnknownOccupancy({
+  const unknownReport = deriveUnknownOccupancyReport({
     reservations,
     decision,
     inspect: dummyInspect,
   })
-  assert.ok(unknownItems.some(i => i.source === 'reservation'))
-  assert.ok(unknownItems.some(i => i.source === 'decision'))
-  assert.ok(unknownItems.some(i => i.source === 'handover'))
-  assert.ok(unknownItems.some(i => i.source === 'continuity'))
+  assert.equal(unknownReport.instanceCount, 1)
+  assert.equal(unknownReport.instances[0].dispatch, 'd-old')
+  assert.deepEqual(unknownReport.instances[0].sources, ['reservation', 'continuity'])
+  assert.ok(unknownReport.signals.some(i => i.source === 'reservation'))
+  assert.ok(unknownReport.signals.some(i => i.source === 'decision'))
+  assert.ok(unknownReport.signals.some(i => i.source === 'handover'))
+  assert.ok(unknownReport.signals.some(i => i.source === 'continuity'))
+  assert.equal(unknownReport.signalCount, 4)
+
+  const completeObservations = {
+    taskId: 1,
+    reservations: { scope: { projectId: 1, taskId: 1, poolId: null }, selectionEpoch: 2, requestId: 3, status: 'known', data: reservations, error: null, missing: [] },
+    decision: { scope: { projectId: 1, taskId: 1, poolId: null }, selectionEpoch: 2, requestId: 3, status: 'known', data: decision, error: null, missing: [] },
+    inspect: { scope: { projectId: 1, taskId: 1, poolId: null }, selectionEpoch: 2, requestId: 4, status: 'known', data: dummyInspect, error: null, missing: [] },
+  }
+  assert.equal(summarizeUnknownOccupancyObservation(completeObservations).count, 1)
+  assert.equal(summarizeUnknownOccupancyObservation(completeObservations).signalCount, 4)
+  for (const failed of ['loading', 'error', 'partial', 'unknown', 'not_loaded']) {
+    const gated = summarizeUnknownOccupancyObservation({
+      ...completeObservations,
+      reservations: { ...completeObservations.reservations, status: failed },
+    })
+    assert.equal(gated.complete, false)
+    assert.equal(gated.count, null, 'deterministic zero/count must require all three observations Known')
+    assert.equal(gated.signalCount, null)
+    assert.equal(gated.scope.count, null)
+  }
+  const unscoped = summarizeUnknownOccupancyObservation({
+    ...completeObservations,
+    taskId: null,
+    reservations: { ...completeObservations.reservations, data: [] },
+    decision: { ...completeObservations.decision, data: null },
+    inspect: { ...completeObservations.inspect, data: null },
+  })
+  assert.equal(unscoped.complete, false)
+  assert.equal(unscoped.count, null)
+  assert.equal(unscoped.scope.taskScoped, false)
 
   assert.match(describeSchedulerBlocker('host_not_admitted'), /AdapterHub/)
   assert.match(describePendingFactor('synthetic_only'), /Synthetic/)
@@ -446,9 +480,10 @@ test('UI-F06 scopes UNKNOWN occupancy to the selected Task and never invents a g
   assert.match(scoped.label, /非全局/)
   assert.match(scoped.note, /非全局计数/)
   const cc = readFileSync(new URL('../src/ControlCenterNative.tsx', import.meta.url), 'utf8')
-  assert.match(cc, /describeUnknownOccupancyScope/)
-  assert.match(cc, /无权威全局观测/)
+  assert.match(cc, /summarizeUnknownOccupancyObservation/)
+  assert.match(cc, /observationStatusLabel/)
   assert.match(cc, /data-unknown-scope/)
+  assert.match(cc, /unknownSummary.complete/)
   assert.doesNotMatch(cc, /当前无未释放占用/)
 })
 

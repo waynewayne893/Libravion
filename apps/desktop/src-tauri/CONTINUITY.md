@@ -1,6 +1,6 @@
 # M4 · Persistent Goal Core
 
-> v6 的证明、许可、资源失效及迁移步骤以 [M5-SR-FIX](SAFETY.md) 为准。下文保留原版本契约。
+> v7（M5-I-FIX-001）的额度观测序号栅栏与迁移、以及 v6 的证明、许可、资源失效步骤以 [M5-SR-FIX](SAFETY.md) 为准。下文保留原版本契约。
 
 　　本文描述 v4 基线。当前 Store 顺序升级到 [v5](SCHEDULER.md)，首个资源池配置后，新认领统一经 claim_reserved 调回本账本，受控释放同时结算占用。未配置池时保留原 claim 入口。
 

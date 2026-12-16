@@ -1,5 +1,17 @@
 # 当前交接
 
+## [#20](https://github.com/waynewayne893/Libravion/issues/20) · M5-I-FIX-001 · targeted remediation / 1
+
+- [√] 缺陷依据：`M5-I-INDEPENDENT-DELTA-002` 的 F01–F04；固定输入 `4f4eac78bce9fa240f97f610fa51d28282fed10f`（tree `8e024f2d8ada39570423acd9bef40997b6932bd7`）。在隔离 worktree `.agents/worktrees/m5-i-targeted-fix`（分支 `dsh/m5-i-targeted-fix`）修正，不覆盖原候选/原分支。
+- [√] F01–F03：新增统一观测快照（`observation.ts`：Project/Task/Pool scope、requestId、selectionEpoch、status、missing；`observationModel.ts` 为 continuity/scheduler 两个 observation book）。视图只显示 identity 匹配的快照；状态显式区分 Not Loaded / Loading / Known / Unknown / Partial / Error。只有全部必需观测 Known 且无 missing 时，occupancy 才显示确定计数（包括 0）。新增 `selectTaskAfterList` 保留显式清空意图；连续性 mutation 回执与 refresh 经 `contextKey`/`contextKeyRef` 捕获原 Project+选择上下文，旧上下文不写数据、错误、选择或 busy。显式 token 只保留原有“UNKNOWN 不自动重发”原则。
+- [√] F03 语义：occupancy 现按 dispatch 去重 reservation 与 continuity 同一执行实例，另列 `signalCount`；阻断信号条目来自 decision/handover 等，明确标注“阻断信号”，不冒充实例数。
+- [√] F04：新增 `continuity/safety_v7.sql`（v6→v7；新增 `quota_invalidations.after_sample`、`reservations.after_sample`，保守回填 max quota_samples.id）及 `pool.rs` 序号栅栏：失效/成功结算同事务记录 after_sample；`pool::snapshot` 在保留时间水位、valid_until/reset 检查外，要求 `quota_samples.id > max(after_sample)`；`invalidate` 记录当时 max sample id；`settle` 记录当时 max sample id。v6 旧库可升级，迁移失败回滚；保留占用/ownership/UNKNOWN。
+- [√] 修复前反例：`reports/m5-i-targeted-fix/logs/00-prefix-v6-clock-counterexample.log`（旧 v6 时间水位时钟追平后 fresh=true）、`00-prefix-ui-occupancy-counterexample.log`（旧 occupancy 同一 dispatch 被计 2 次）。
+- [√] 验证：typecheck 0；Vite build 0；Node（desktop test + src-tauri desktop.test.mjs）**46/46**；`safety_sql.py` **11/11**（102 statements）；`cargo test --release --locked --offline -j 4` **102/102**；`cargo build --release --locked --offline -j 4` 0。日志、退出码与哈希见 `reports/m5-i-targeted-fix/`。
+- [√] Release EXE：`apps/desktop/src-tauri/target/release/Libravion.exe`，11,974,144 bytes，SHA-256 `b07d6c4e66cba89384ef568d703406c874348ecbde9249a6bda8419738536243`。
+- [ ] `execution=succeeded`（限本地定向修复/验证），`review=pending`、`acceptance=pending`。未推送、无 PR、未合并 main、未启动真实 Provider、未修改正式数据库、未实施 M5-C。
+- 未验证边界：本轮未重新做 GUI/WebView 端到端冒烟，F01–F03 以状态机行为测试 + TS/Vite build 为准；v6→v7 由 Rust 单测与 SQL 夹具覆盖，未做独立 EXE 的真实旧库启动迁移；系统时钟真实回拨、跨机时钟、恶意整库篡改未验证。旧 v6 升级会保守迫使新观测（after_sample 回填），不删除样本/不释放占用。
+
 ## [#20](https://github.com/waynewayne893/Libravion/issues/20) · M5-I Offline Product Integration · implementation / 1
 
 - [√] 固定输入：安全基线 `6fd06fed51d355a523b9dd1635fbf8fbcd7a85b8`（tree `f7b68222f1be8bb9b315e816b37fa61a0dcd9218`），UI 输入 `0755d4a83975eb02a02d5ff6ddda0a0ce0f7523e`（tree `660a94bf7392cc90266f1f2dbe4f455364106026`），共同父 `5ecf1a7b465d29c09f68ad538b89b827580c4449`。在隔离 worktree `.agents/worktrees/m5-i-product-integration`（分支 `dsh/m5-i-product-integration`）导入，合并提交 `e8459870909eed9a9654f645916b1ae6539377a3`；未改动原始工作树或历史候选。

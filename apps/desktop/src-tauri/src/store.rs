@@ -88,7 +88,7 @@ impl Store {
                  ALTER TABLE turns ADD COLUMN effective_effort TEXT;
                  PRAGMA user_version=2;",
             )?,
-            2..=6 => (),
+            2..=7 => (),
             _ => return Err("不支持的数据库版本".into()),
         }
         if version < 3 {
@@ -111,6 +111,14 @@ impl Store {
             let violations: i64 = db.query_row("SELECT count(*) FROM pragma_foreign_key_check", [], |r| r.get(0))?;
             if integrity != "ok" || violations != 0 {
                 return Err("workspace migration integrity check failed".into());
+            }
+        }
+        if version < 7 {
+            db.execute_batch(include_str!("continuity/safety_v7.sql"))?;
+            let integrity: String = db.query_row("PRAGMA integrity_check", [], |r| r.get(0))?;
+            let violations: i64 = db.query_row("SELECT count(*) FROM pragma_foreign_key_check", [], |r| r.get(0))?;
+            if integrity != "ok" || violations != 0 {
+                return Err("workspace v7 migration integrity check failed".into());
             }
         }
         crate::continuity::startup(&db)?;

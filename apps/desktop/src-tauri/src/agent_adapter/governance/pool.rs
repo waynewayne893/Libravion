@@ -79,15 +79,22 @@ pub(super) fn snapshot(db: &Connection, id: &PoolId, now: i64, exclude: Option<&
         "SELECT capacity,concurrency,state,windows,revision FROM pool_limits WHERE pool=?", [id.as_str()],
         |r| Ok((r.get(0)?, r.get(1)?, r.get::<_, String>(2)?, r.get::<_, String>(3)?, r.get(4)?))).optional()? else { return Ok(None) };
     let limits = Limits { capacity, concurrency, state: serde_json::from_str(&state)?, windows: serde_json::from_str(&windows)? };
-    let (reserved, concurrent, settled): (i64, i64, Option<i64>) = db.query_row(
+    let (reserved, concurrent, settled, settled_seq): (i64, i64, Option<i64>, Option<i64>) = db.query_row(
         "SELECT coalesce(sum(units) FILTER(WHERE state IN ('reserved','bound')),0),
-         count(*) FILTER(WHERE state IN ('reserved','bound')),max(changed) FILTER(WHERE state='settled')
-         FROM reservations WHERE pool=? AND dispatch IS NOT ?", params![id.as_str(), exclude], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+         count(*) FILTER(WHERE state IN ('reserved','bound')),max(changed) FILTER(WHERE state='settled'),
+         max(after_sample) FILTER(WHERE state='settled')
+         FROM reservations WHERE pool=? AND dispatch IS NOT ?", params![id.as_str(), exclude], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?;
     let invalidated: Option<i64> = db.query_row(
         "SELECT max(invalidated) FROM quota_invalidations WHERE scope='workspace'
          OR (scope='pool' AND subject=?1) OR (scope='account' AND subject=?2)
          OR (scope='runtime' AND subject=?3)",
         params![id.as_str(),runtime.map(|r|r.account_id.as_str()),runtime.map(|r|r.id.as_str())], |r|r.get(0))?;
+    let invalidated_seq: Option<i64> = db.query_row(
+        "SELECT max(after_sample) FROM quota_invalidations WHERE scope='workspace'
+         OR (scope='pool' AND subject=?1) OR (scope='account' AND subject=?2)
+         OR (scope='runtime' AND subject=?3)",
+        params![id.as_str(),runtime.map(|r|r.account_id.as_str()),runtime.map(|r|r.id.as_str())], |r|r.get(0))?;
+    let sequence_floor = invalidated_seq.unwrap_or(0).max(settled_seq.unwrap_or(0));
     let mut blockers = vec![];
     let mut samples = BTreeMap::new();
     let mut remaining = None;
@@ -95,9 +102,9 @@ pub(super) fn snapshot(db: &Connection, id: &PoolId, now: i64, exclude: Option<&
     let mut unknown = false;
     for w in &limits.windows {
         let Some((key, body, fresh)) = db.query_row(
-            "SELECT id,body,observed>coalesce(?3,-1) AND observed=json_extract(body,'$.observed')
-             FROM quota_samples WHERE pool=?1 AND window=?2 ORDER BY observed DESC LIMIT 1",
-            params![id.as_str(), w, settled.max(invalidated)],
+            "SELECT id,body,observed>coalesce(?3,-1) AND id>coalesce(?4,0) AND observed=json_extract(body,'$.observed')
+             FROM quota_samples WHERE pool=?1 AND window=?2 ORDER BY id DESC LIMIT 1",
+            params![id.as_str(), w, settled.max(invalidated), sequence_floor],
             |r| Ok((r.get(0)?, r.get::<_, String>(1)?, r.get::<_,bool>(2)?))).optional()? else {
             blockers.push(format!("quota_missing/{w}"));
             unknown = true;
@@ -206,13 +213,14 @@ pub(crate) fn invalidate(db: &Connection, dispatch: &str, scope: m4::LimitScope,
         },
         _ => ("workspace",None),
     };
-    db.execute("INSERT INTO quota_invalidations(dispatch,reason,scope,subject) VALUES(?,?,?,?)",
+    db.execute("INSERT INTO quota_invalidations(dispatch,reason,scope,subject,after_sample) VALUES(?,?,?,?,(SELECT coalesce(max(id),0) FROM quota_samples))",
         params![dispatch,reason,kind,subject])?;
     Ok(())
 }
 
 pub(crate) fn settle(db: &Connection, b: &m4::Binding, decision: &str) -> Result<()> {
-    let updated = db.execute("UPDATE reservations SET state='settled',reason=?,changed=unixepoch()
+    let updated = db.execute("UPDATE reservations SET state='settled',reason=?,changed=unixepoch(),
+        after_sample=(SELECT coalesce(max(id),0) FROM quota_samples)
         WHERE dispatch=? AND instance=? AND state='bound' AND EXISTS(
         SELECT 1 FROM attempts a WHERE a.dispatch=reservations.dispatch AND a.task=reservations.task
         AND a.fingerprint=reservations.fingerprint AND a.epoch=? AND a.ownership='RELEASED')",
