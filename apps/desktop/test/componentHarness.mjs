@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url'
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
 const desktopRoot = fileURLToPath(new URL('../', import.meta.url))
+const desktopContinuityStub = fileURLToPath(new URL('./desktopContinuityStub.mjs', import.meta.url))
 let serverPromise = null
 
 export async function loadDesktopModule(path) {
@@ -18,6 +19,15 @@ export async function loadDesktopModule(path) {
       appType: 'custom',
       server: { middlewareMode: true, hmr: { port: 30000 + (process.pid % 10000) } },
       optimizeDeps: { noDiscovery: true },
+      plugins: [{
+        name: 'm5-i-fix-002-desktop-stub',
+        enforce: 'pre',
+        resolveId(source, importer) {
+          if (source === './continuity' && importer && /[\\/]src[\\/]Desktop\.tsx$/.test(importer.split('?')[0]) && globalThis.__M5I_FIX_002_DESKTOP_STUB) {
+            return desktopContinuityStub
+          }
+        },
+      }],
     })
   }
   const server = await serverPromise
