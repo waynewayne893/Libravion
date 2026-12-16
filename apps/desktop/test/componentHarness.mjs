@@ -1,0 +1,52 @@
+// Test-only harness: loads the actual TSX sources through Vite's SSR transform
+// and renders them with React's test renderer. No browser DOM is required.
+import React from 'react'
+import TestRenderer, { act } from 'react-test-renderer'
+import { createServer } from 'vite'
+import { fileURLToPath } from 'node:url'
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
+
+const desktopRoot = fileURLToPath(new URL('../', import.meta.url))
+let serverPromise = null
+
+export async function loadDesktopModule(path) {
+  if (!serverPromise) {
+    serverPromise = createServer({
+      root: desktopRoot,
+      logLevel: 'error',
+      appType: 'custom',
+      server: { middlewareMode: true, hmr: { port: 30000 + (process.pid % 10000) } },
+      optimizeDeps: { noDiscovery: true },
+    })
+  }
+  const server = await serverPromise
+  return server.ssrLoadModule(path)
+}
+
+export async function closeComponentServer() {
+  if (!serverPromise) return
+  const server = await serverPromise
+  serverPromise = null
+  await server.close()
+}
+
+export function textOf(node) {
+  if (node === null || node === undefined || typeof node === 'boolean') return ''
+  if (typeof node === 'string' || typeof node === 'number') return String(node)
+  if (Array.isArray(node)) return node.map(textOf).join('')
+  if (Array.isArray(node.children)) return node.children.map(textOf).join('')
+  if (node.props && node.props.children !== undefined) return textOf(node.props.children)
+  return ''
+}
+
+export function buttonByText(root, needle) {
+  const buttons = root.findAll(node => node.type === 'button')
+  const hits = buttons.filter(node => textOf(node).replace(/\s+/g, ' ').includes(needle))
+  if (hits.length !== 1) {
+    throw new Error(`expected one button containing ${JSON.stringify(needle)}, got ${hits.length}`)
+  }
+  return hits[0]
+}
+
+export { React, TestRenderer, act }

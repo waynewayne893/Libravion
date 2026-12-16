@@ -995,6 +995,45 @@ export function describeEmptyPlannerState(params: {
   return reasons
 }
 
+export type PolicyObservationState =
+  | { kind: 'installed'; status: 'known'; policy: PolicySnapshot }
+  | { kind: 'absent'; status: 'known'; policy: null }
+  | { kind: 'pending'; status: 'not_loaded' | 'loading'; policy: null }
+  | { kind: 'incomplete'; status: ObservationStatus; policy: null; missing: string[] }
+
+// SMOKE-FINDING-01: policy=null is a legitimate Known result (no policy is
+// installed), unlike a missing/unloaded policy read. Keep this policy-specific:
+// the generic isCompleteKnown still treats `data === null` as incomplete for
+// occupancy and other observations.
+export function policyObservationState(
+  observation: Observation<PolicySnapshot | null>,
+): PolicyObservationState {
+  if (observation.status === 'known') {
+    if (observation.error !== null || observation.missing.length > 0) {
+      return { kind: 'incomplete', status: 'known', policy: null, missing: observation.missing }
+    }
+    return observation.data === null
+      ? { kind: 'absent', status: 'known', policy: null }
+      : { kind: 'installed', status: 'known', policy: observation.data }
+  }
+  if (observation.status === 'loading' || observation.status === 'not_loaded') {
+    return { kind: 'pending', status: observation.status, policy: null }
+  }
+  return {
+    kind: 'incomplete',
+    status: observation.status,
+    policy: null,
+    missing: observation.missing,
+  }
+}
+
+export function isPolicyObservationComplete(
+  observation: Observation<PolicySnapshot | null>,
+): boolean {
+  const state = policyObservationState(observation)
+  return state.kind === 'installed' || state.kind === 'absent'
+}
+
 export function formatUnixSeconds(sec: number | null): string {
   if (sec === null || sec === undefined) return '未知 (null)'
   const d = new Date(sec * 1000)

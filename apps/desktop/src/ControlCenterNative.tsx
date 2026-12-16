@@ -18,6 +18,7 @@ import { isLiveChatAdmitted, type ExecutionProfileId, type HarnessCapabilityStat
 import { isConnectedPhase, shortId, type RuntimeActivityState } from './runtime'
 import {
   deriveSharedPoolRelations,
+  policyObservationState,
   summarizeUnknownOccupancyObservation,
   describeEmptyPlannerState,
   describePendingFactor,
@@ -251,6 +252,8 @@ export function ControlCenterNative({
     inspect: observations.inspect,
   })
   const unknownScope = unknownSummary.scope
+  const policyState = policyObservationState(observations.policy)
+  const policyComplete = policyState.kind === 'installed' || policyState.kind === 'absent'
   const observationStatuses = [
     ['Pools', observations.pools.status],
     ['Policy', observations.policy.status],
@@ -261,14 +264,61 @@ export function ControlCenterNative({
     ['Usage', observations.usage.status],
     ['Inspect', observations.inspect.status],
   ] as const
-  const allObservationsComplete = observationStatuses.every(
-    ([, status]) => status === 'known',
-  )
-  const plannerInputsComplete =
+  const allObservationsComplete =
     isCompleteKnown(observations.pools) &&
-    isCompleteKnown(observations.policy) &&
+    policyComplete &&
+    isCompleteKnown(observations.quota) &&
     isCompleteKnown(observations.agents) &&
-    isCompleteKnown(observations.decision)
+    isCompleteKnown(observations.decision) &&
+    isCompleteKnown(observations.reservations) &&
+    isCompleteKnown(observations.usage) &&
+    isCompleteKnown(observations.inspect)
+  const plannerInputItems = [
+    {
+      name: 'Resource Pools',
+      complete: isCompleteKnown(observations.pools),
+      status: observationStatusLabel[observations.pools.status],
+    },
+    {
+      name: 'Policy',
+      complete: policyComplete,
+      status: observationStatusLabel[observations.policy.status],
+    },
+    {
+      name: 'Agents',
+      complete: isCompleteKnown(observations.agents),
+      status: observationStatusLabel[observations.agents.status],
+    },
+    {
+      name: 'Decision',
+      complete: isCompleteKnown(observations.decision),
+      status: observationStatusLabel[observations.decision.status],
+    },
+  ]
+  const plannerInputsComplete = plannerInputItems.every(item => item.complete)
+  const incompletePlannerInputs = plannerInputItems.filter(item => !item.complete)
+  // For the default-Planner hint, only state facts from observations known to
+  // be complete. Missing inputs stay explicitly incomplete rather than being
+  // rendered as empty arrays.
+  const knownPlannerReasons: string[] = []
+  if (isCompleteKnown(observations.pools) && pools.length === 0) {
+    knownPlannerReasons.push('尚未配置任何 Resource Pool（pool_limits 为空）；默认 Planner 保持空白只读。')
+  }
+  if (policyState.kind === 'absent') {
+    knownPlannerReasons.push('尚未安装调度策略（policy=null）；所有评估保持 blocked。')
+  }
+  if (isCompleteKnown(observations.agents) && agents.length === 0) {
+    knownPlannerReasons.push('当前宿主进程内 AgentRegistry 未登记运行节点（默认生产 Planner 为空）。')
+  }
+  if (selectedTaskId === null) {
+    knownPlannerReasons.push('尚未选择 M4 Task，无法评估任务级候选推荐、淘汰原因、预占与 Usage Ledger。')
+  } else if (isCompleteKnown(observations.decision) && decision?.blockers.includes('host_inputs_missing')) {
+    knownPlannerReasons.push(
+      `任务 #${selectedTaskId} 在默认 Planner 中无宿主注入的 Demand/Offer（host_inputs_missing）。`,
+    )
+  }
+  const plannerReasons = plannerInputsComplete ? emptyReasons : knownPlannerReasons
+  const showPlannerPrompt = !plannerInputsComplete || plannerReasons.length > 0
   const pendingObservation = <T,>(name: string, observation: Observation<T>) => (
     <p className="empty">
       {name} 观测：{observationStatusLabel[observation.status]}；未完成完整有效观测，不显示空集或 0。
@@ -371,12 +421,21 @@ export function ControlCenterNative({
         </div>
       )}
 
-      {plannerInputsComplete && emptyReasons.length > 0 && (
+      {showPlannerPrompt && (
         <div role="alert" className="alert badge warning">
           <ShieldAlert size={17} />
           <div>
-            <strong>默认 Planner 空状态 / 待配置原因：</strong>
-            {emptyReasons.join(' ')}
+            <strong>
+              默认 Planner 空状态 / 待配置原因{plannerInputsComplete ? '：' : '（观测未完成）：'}
+            </strong>
+            {plannerReasons.join(' ')}
+            {!plannerInputsComplete && (
+              <span>
+                {' '}尚未完成观测：
+                {incompletePlannerInputs.map(item => `${item.name}（${item.status}）`).join('、')}
+                ；不能推断其余空状态原因。
+              </span>
+            )}
           </div>
         </div>
       )}
@@ -412,21 +471,25 @@ export function ControlCenterNative({
           </b>
           <span>M3 本地 Codex：{codexLive.label}</span>
         </div>
-        <div className="panel metric-card">
+        <div className="panel metric-card" data-policy-state={policyState.kind}>
           <small>当前调度策略</small>
           <b>
-            {isCompleteKnown(observations.policy)
-              ? policy
-                ? `v${policy.version}`
-                : '未安装'
-              : observationStatusLabel[observations.policy.status]}
+            {policyState.kind === 'installed'
+              ? `v${policyState.policy.version}`
+              : policyState.kind === 'absent'
+                ? '未安装'
+                : policyState.kind === 'pending'
+                  ? observationStatusLabel[policyState.status]
+                  : '查询失败或观测不完整'}
           </b>
           <span>
-            {isCompleteKnown(observations.policy)
-              ? policy
-                ? 'scheduling_policy 已安装'
-                : 'policy=null（阻断评估）'
-              : '未完成有效观测，不推断未安装'}
+            {policyState.kind === 'installed'
+              ? 'scheduling_policy 已安装（Known）'
+              : policyState.kind === 'absent'
+                ? '已完成观测 (Known)：policy=null，未安装调度策略'
+                : policyState.kind === 'pending'
+                  ? `尚未完成观测（${observationStatusLabel[policyState.status]}）`
+                  : `观测不完整（${observationStatusLabel[policyState.status]}${policyState.missing.length ? ` · missing: ${policyState.missing.join(', ')}` : ''}）；不能推断策略缺失`}
           </span>
         </div>
         <div className="panel metric-card">
@@ -952,44 +1015,59 @@ export function ControlCenterNative({
               <ShieldAlert />
               9. 当前调度策略 (Policy)
             </h2>
-            {!policy ? (
-              <div className="compact">
+            {policyState.kind === 'pending' ? (
+              <div className="compact" data-policy-state="pending">
+                <strong>尚未完成观测（{observationStatusLabel[policyState.status]}）</strong>
+                <small>策略观测尚未完成；当前不能断言是否已安装策略。</small>
+              </div>
+            ) : policyState.kind === 'incomplete' ? (
+              <div className="compact" data-policy-state="incomplete">
+                <strong>
+                  查询失败或观测不完整
+                  {policyState.missing.length > 0
+                    ? `（${observationStatusLabel[policyState.status]} · missing: ${policyState.missing.join(', ')}）`
+                    : `（${observationStatusLabel[policyState.status]}）`}
+                </strong>
+                <small>观测不完整，不能断言是否已安装策略。</small>
+              </div>
+            ) : policyState.kind === 'absent' ? (
+              <div className="compact" data-policy-state="absent">
                 <strong>未安装调度策略 (policy=null)</strong>
-                <small>在安装经宿主审查的 Policy 前，Planner 评估保持阻断。</small>
+                <small>已完成有效观测 (Known)：policy=null；在安装经宿主审查的 Policy 前，Planner 评估保持阻断。</small>
               </div>
             ) : (
-              <div className="compact">
+              <div className="compact" data-policy-state="installed">
                 <div className="between">
                   <span>策略版本</span>
-                  <code>v{policy.version}</code>
+                  <code>v{policyState.policy.version}</code>
                 </div>
                 <div className="between">
                   <span>固定 Agent</span>
-                  <code>{policy.policy.agent ?? '未限制'}</code>
+                  <code>{policyState.policy.policy.agent ?? '未限制'}</code>
                 </div>
                 <div className="between">
                   <span>优先节点 (preferred)</span>
-                  <code>{policy.policy.preferred.join(', ') || '无'}</code>
+                  <code>{policyState.policy.policy.preferred.join(', ') || '无'}</code>
                 </div>
                 <div className="between">
                   <span>禁止节点 (forbidden)</span>
-                  <code>{policy.policy.forbidden.join(', ') || '无'}</code>
+                  <code>{policyState.policy.policy.forbidden.join(', ') || '无'}</code>
                 </div>
                 <div className="between">
                   <span>费用上限 (max_micros)</span>
-                  <code>{formatCostMicros(policy.policy.max_micros)}</code>
+                  <code>{formatCostMicros(policyState.policy.policy.max_micros)}</code>
                 </div>
                 <div>
                   <small>池保留下限 (reserve)</small>
-                  <code>{JSON.stringify(policy.policy.reserve)}</code>
+                  <code>{JSON.stringify(policyState.policy.policy.reserve)}</code>
                 </div>
                 <div>
                   <small>复杂度门槛 (min_complexity)</small>
-                  <code>{JSON.stringify(policy.policy.min_complexity)}</code>
+                  <code>{JSON.stringify(policyState.policy.policy.min_complexity)}</code>
                 </div>
                 <div>
                   <small>能力偏好 (prefer_by_capability)</small>
-                  <code>{JSON.stringify(policy.policy.prefer_by_capability)}</code>
+                  <code>{JSON.stringify(policyState.policy.policy.prefer_by_capability)}</code>
                 </div>
               </div>
             )}

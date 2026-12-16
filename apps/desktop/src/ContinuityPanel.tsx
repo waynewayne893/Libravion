@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   AlertTriangle,
   GitBranch,
@@ -30,8 +30,12 @@ import {
 import { Dialog } from './parts'
 import { shortId } from './runtime'
 import { formatUnixSeconds } from './schedulerModel'
+import type { ContinuityWriteOutcome } from './continuityWrite'
+
+type FormKind = 'createGoal' | 'reviseGoal' | 'createTask' | 'addDepend'
 
 type ContinuityPanelProps = {
+  contextKey: string
   projectId: number | undefined
   projectName: string | undefined
   goals: readonly GoalSummary[]
@@ -47,17 +51,17 @@ type ContinuityPanelProps = {
   onSelectGoal: (goalId: number) => void
   onSelectTask: (taskId: number, baseline: Baseline) => void
   onRefresh: () => void
-  onCreateGoal: (goal: Goal) => Promise<boolean>
-  onReviseGoal: (id: number, version: number, goal: Goal) => Promise<boolean>
-  onLifecycleGoal: (id: number, version: number, state: GoalState) => Promise<boolean>
+  onCreateGoal: (goal: Goal) => Promise<ContinuityWriteOutcome>
+  onReviseGoal: (id: number, version: number, goal: Goal) => Promise<ContinuityWriteOutcome>
+  onLifecycleGoal: (id: number, version: number, state: GoalState) => Promise<ContinuityWriteOutcome>
   onCreateTask: (
     goalId: number,
     version: number,
     logical: string,
     spec: TaskSpec,
     dependencies: number[],
-  ) => Promise<boolean>
-  onAddDependency: (taskId: number, dependencyId: number) => Promise<boolean>
+  ) => Promise<ContinuityWriteOutcome>
+  onAddDependency: (taskId: number, dependencyId: number) => Promise<ContinuityWriteOutcome>
   onInspectTask: (taskId: number, baseline: Baseline) => void
   onLookupDispatch: (dispatch: string) => void
   onOpenControlCenter: () => void
@@ -86,6 +90,7 @@ function lifecycleActionLabel(next: GoalState): string {
 }
 
 export function ContinuityPanel({
+  contextKey,
   projectId,
   projectName,
   goals,
@@ -110,9 +115,7 @@ export function ContinuityPanel({
   onLookupDispatch,
   onOpenControlCenter,
 }: ContinuityPanelProps) {
-  const [modal, setModal] = useState<'createGoal' | 'reviseGoal' | 'createTask' | 'addDepend' | null>(
-    null,
-  )
+  const [modal, setModal] = useState<FormKind | null>(null)
   const [formError, setFormError] = useState('')
 
   const [objective, setObjective] = useState('')
@@ -147,6 +150,36 @@ export function ContinuityPanel({
   const selectedGoal = goals.find(g => g.id === selectedGoalId) ?? goals[0] ?? null
   const allProjectTasks = goals.flatMap(g => g.tasks)
 
+  // A form instance belongs to the context in which it was opened. Submission
+  // completion/error handling must match both the instance and that context.
+  const formInstanceRef = useRef(0)
+  const latestContextKeyRef = useRef(contextKey)
+  latestContextKeyRef.current = contextKey
+
+  function openForm(next: FormKind) {
+    formInstanceRef.current += 1
+    setFormError('')
+    setModal(next)
+  }
+
+  function closeForm() {
+    formInstanceRef.current += 1
+    setFormError('')
+    setModal(null)
+  }
+
+  function isCurrentForm(instance: number, submittedContext: string) {
+    return formInstanceRef.current === instance && latestContextKeyRef.current === submittedContext
+  }
+
+  // Changing Project/selection context invalidates any open form and all
+  // pending submissions that were opened for the previous context.
+  useEffect(() => {
+    formInstanceRef.current += 1
+    setFormError('')
+    setModal(null)
+  }, [contextKey])
+
   useEffect(() => {
     if (taskInspect) {
       setInspectSha(taskInspect.fixed.spec.baseline.sha)
@@ -177,8 +210,7 @@ export function ContinuityPanel({
     setGoalScope('')
     setConstraints('')
     setGoalCriteriaText('')
-    setFormError('')
-    setModal('createGoal')
+    openForm('createGoal')
   }
 
   function openReviseGoal() {
@@ -188,8 +220,7 @@ export function ContinuityPanel({
     setGoalScope(latest?.scope ?? '')
     setConstraints(latest?.constraints ?? '')
     setGoalCriteriaText(latest?.criteria.join('\n') ?? '')
-    setFormError('')
-    setModal('reviseGoal')
+    openForm('reviseGoal')
   }
 
   function openCreateTask() {
@@ -200,8 +231,7 @@ export function ContinuityPanel({
     setTaskCriteriaText(latest?.criteria[0] ?? '')
     setSha('')
     setDepInput('')
-    setFormError('')
-    setModal('createTask')
+    openForm('createTask')
   }
 
   async function submitGoalForm() {
@@ -216,13 +246,18 @@ export function ContinuityPanel({
       setFormError(issues[0] ?? '目标字段无效')
       return
     }
-    const ok =
-      modal === 'createGoal'
-        ? await onCreateGoal(goalPayload)
-        : selectedGoal
-          ? await onReviseGoal(selectedGoal.id, selectedGoal.version, goalPayload)
-          : false
-    if (ok) setModal(null)
+    const instance = formInstanceRef.current
+    const submittedContext = contextKey
+    let outcome: ContinuityWriteOutcome
+    if (modal === 'createGoal') outcome = await onCreateGoal(goalPayload)
+    else if (selectedGoal) outcome = await onReviseGoal(selectedGoal.id, selectedGoal.version, goalPayload)
+    else return
+    if (!isCurrentForm(instance, submittedContext) || outcome.stale) return
+    if (outcome.ok) {
+      closeForm()
+      return
+    }
+    setFormError(outcome.error)
   }
 
   async function submitTaskForm() {
@@ -254,14 +289,21 @@ export function ContinuityPanel({
       setFormError(issues[0] ?? '任务字段无效')
       return
     }
-    const ok = await onCreateTask(
+    const instance = formInstanceRef.current
+    const submittedContext = contextKey
+    const outcome = await onCreateTask(
       selectedGoal.id,
       selectedGoal.version,
       logical.trim(),
       spec,
       deps,
     )
-    if (ok) setModal(null)
+    if (!isCurrentForm(instance, submittedContext) || outcome.stale) return
+    if (outcome.ok) {
+      closeForm()
+      return
+    }
+    setFormError(outcome.error)
   }
 
   async function submitDependForm() {
@@ -271,8 +313,15 @@ export function ContinuityPanel({
       setFormError('请输入有效的前置依赖 Task 整数 ID')
       return
     }
-    const ok = await onAddDependency(selectedTaskId, depId)
-    if (ok) setModal(null)
+    const instance = formInstanceRef.current
+    const submittedContext = contextKey
+    const outcome = await onAddDependency(selectedTaskId, depId)
+    if (!isCurrentForm(instance, submittedContext) || outcome.stale) return
+    if (outcome.ok) {
+      closeForm()
+      return
+    }
+    setFormError(outcome.error)
   }
 
   const issueInfo = taskInspect
@@ -542,8 +591,7 @@ export function ContinuityPanel({
                         disabled={busy}
                         onClick={() => {
                           setDependTargetId('')
-                          setFormError('')
-                          setModal('addDepend')
+                          openForm('addDepend')
                         }}
                       >
                         <Link2 />
@@ -813,7 +861,7 @@ export function ContinuityPanel({
                   ? `在 Goal #${selectedGoal?.id ?? ''} 下登记 Task`
                   : `为 Task #${selectedTaskId ?? ''} 添加依赖`
           }
-          close={() => setModal(null)}
+          close={() => closeForm()}
         >
           <form
             className="edit"

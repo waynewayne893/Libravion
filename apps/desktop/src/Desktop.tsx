@@ -96,6 +96,7 @@ import {
 } from './runtime'
 import { Dialog } from './parts'
 import { createRequestGate } from './requestGate'
+import { runContextBoundContinuityWrite, type ContinuityWriteOutcome } from './continuityWrite'
 import {
   beginObservation,
   emptyObservation,
@@ -692,31 +693,22 @@ export function Desktop() {
     }
   }
 
-  async function runContinuityWrite(
+  function runContinuityWrite(
     request: Parameters<typeof continuityMutate>[0],
     onSuccess?: (id: number | null) => void,
-  ): Promise<boolean> {
-    const guard = contextKeyRef.current
-    const projectId = selectionRef.current.projectId
-    setContinuityBusyFor(guard)
-    try {
-      const res = await continuityMutate(request, () =>
-        contextKeyRef.current === guard && projectId !== null
-          ? refreshContinuity(projectId)
-          : Promise.resolve(),
-      )
-      if (contextKeyRef.current !== guard) return res.ok
-      if (!res.ok) {
-        setAmbiguousReceipt(res.error)
-        return false
-      }
-      setAmbiguousReceipt('')
-      onSuccess?.(res.id)
-      if (projectId !== null) await refreshContinuity(projectId)
-      return true
-    } finally {
-      setContinuityBusyFor(prev => (prev === guard ? null : prev))
-    }
+  ): Promise<ContinuityWriteOutcome> {
+    return runContextBoundContinuityWrite(
+      {
+        contextKey: () => contextKeyRef.current,
+        projectId: () => selectionRef.current.projectId,
+        write: continuityMutate,
+        refreshContinuity,
+        setContinuityBusyFor,
+        setAmbiguousReceipt,
+      },
+      request,
+      onSuccess,
+    )
   }
 
   useEffect(() => {
@@ -1624,6 +1616,7 @@ export function Desktop() {
               </div>
               {rightTab === 'continuity' ? (
                 <ContinuityPanel
+                  contextKey={contextKey}
                   projectId={project.id}
                   projectName={project.name}
                   goals={goals}

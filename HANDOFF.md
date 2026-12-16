@@ -1,5 +1,15 @@
 # 当前交接
 
+## [#20](https://github.com/waynewayne893/Libravion/issues/20) · M5-I-FIX-002 · targeted remediation / 2
+
+- [√] 缺陷依据：`M5-I-INDEPENDENT-DELTA-003` 的两项 UI 问题；固定输入 `ee714f15ac1d5c452ef6c1a6bfad187dcc3e3f22`（tree `9ad2b775be9521bb9e04794de01d664350faaaf0`），分支 `dsh/m5-i-fix-002`、隔离 worktree `.agents/worktrees/m5-i-fix-002`。Issue #20 既有 remediation attempt 1 记录保留；本轮认领为 attempt=2。
+- [√] F03-R1：将 `Desktop.runContinuityWrite` 的实现抽到 `apps/desktop/src/continuityWrite.ts` 的 `runContextBoundContinuityWrite` 并由 Desktop 调用。写入返回改为 `ContinuityWriteOutcome`：只有当前上下文成功才是 `{ok:true,stale:false}`；上下文在 mutation 返回处或后续 `refreshContinuity` 完成后改变时均返回 `{ok:false,stale:true}`。`ContinuityPanel` 增加 `contextKey`、form instance token 与上下文变更失效逻辑；所有关闭/清空/错误/完成处理先验证发起时的 form instance 与 context；正常失败在当前表单内显示具体 error，不自动重发。
+- [√] SMOKE-FINDING-01：`schedulerModel.ts` 新增 Policy 专用 `policyObservationState` / `isPolicyObservationComplete`：Known 且 `data=null` 是完整观测（明确未安装）；installed 显示版本与内容；Loading/Not Loaded 显示尚未完成观测；Error/Unknown/Partial 及 Known+missing 显示查询失败或观测不完整，不断言未安装。`ControlCenterNative` 顶部卡片、第 9 节、完整性标记与默认 Planner 提示统一使用该分类；Planner 原因仅来自已知完整输入，其余输入明确标成未完成。通用 `isCompleteKnown` 的数据完整性约束未移除。
+- [√] 冻结范围：未改 Rust/SQLite/`safety_v7.sql`/`pool.rs`/`store.rs`；F01/F02/F04 原有行为回归继续通过。
+- [√] 验证（最小前端验证，无 Rust/SQL 全量）：`npm run typecheck` 0；`npm run build` 0（Vite 1698 modules）；Node 全量 **64/64**；F03-R1 runner tests 6/6、ContinuityPanel tests 7/7、Policy/ControlCenter tests 5/5。新增 devDependency `react-test-renderer@19.3.1` + `react-is@19.3.1` 仅用于实际 React 组件测试（Vite SSR + test renderer）。
+- 未验证边界：本轮未做真实 GUI/WebView 端到端运行、未重做 EXE 冒烟；组件测试使用 React test renderer 与 stub props，不等于真实 GUI 实测。未重复 Rust、SQLite、safety_sql 全量。无推送、无 PR、未合并 main、未实施 M5-C、无真实 Provider、无正式数据库访问。
+- [ ] `execution=succeeded`（仅本地定向修复/验证）· `review=pending` · `acceptance=pending`。候选/证据见 `reports/m5-i-fix-002/`。
+
 ## [#20](https://github.com/waynewayne893/Libravion/issues/20) · M5-I-FIX-001 · targeted remediation / 1
 
 - [√] 缺陷依据：`M5-I-INDEPENDENT-DELTA-002` 的 F01–F04；固定输入 `4f4eac78bce9fa240f97f610fa51d28282fed10f`（tree `8e024f2d8ada39570423acd9bef40997b6932bd7`）。在隔离 worktree `.agents/worktrees/m5-i-targeted-fix`（分支 `dsh/m5-i-targeted-fix`）修正，不覆盖原候选/原分支。
