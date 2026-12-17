@@ -11,25 +11,34 @@
   ],
   "service_providers": {
     "actionCards": [
-      "dsh-action-cards"
+      "dsh-action-cards",
+      "dsh-cordis-host-runner"
+    ],
+    "agentDefaultModel": [
+      "dsh-cordis-host-runner"
     ],
     "agentLoop": [
-      "dsh-agent-loop"
+      "dsh-agent-loop",
+      "dsh-cordis-host-runner"
     ],
     "agentPresets": [
-      "dsh-agent-preset-registry"
+      "dsh-agent-preset-registry",
+      "dsh-cordis-host-runner"
     ],
     "agentTeams": [
-      "dsh-agent-team"
+      "dsh-agent-team",
+      "dsh-cordis-host-runner"
     ],
     "agents": [
-      "dsh-agent"
+      "dsh-agent",
+      "dsh-cordis-host-runner"
     ],
     "appCast": [
       "dsh-app-cast"
     ],
     "appCastOverlays": [
-      "dsh-app-cast"
+      "dsh-app-cast",
+      "dsh-cordis-host-runner"
     ],
     "appExit": [
       "dsh-cmdline"
@@ -38,61 +47,92 @@
       "dsh-cmdline"
     ],
     "approval": [
+      "dsh-cordis-host-runner",
       "dsh-user-approval"
     ],
     "attachments": [
-      "dsh-attachment"
+      "dsh-attachment",
+      "dsh-cordis-host-runner"
     ],
     "authorization": [
-      "dsh-authorization"
+      "dsh-authorization",
+      "dsh-cordis-host-runner"
+    ],
+    "browserUse": [
+      "dsh-cordis-host-runner"
+    ],
+    "claudeCodeMods": [
+      "dsh-cordis-host-runner"
     ],
     "cliAccounts": [
-      "dsh-cli-account"
+      "dsh-cli-account",
+      "dsh-cordis-host-runner"
     ],
     "clientModules": [
-      "dsh-client-modules"
+      "dsh-client-modules",
+      "dsh-cordis-host-runner"
     ],
     "cmdlineArgs": [
       "dsh-cmdline"
     ],
     "commands": [
-      "dsh-commands"
+      "dsh-commands",
+      "dsh-cordis-host-runner"
     ],
     "compaction": [
-      "dsh-compaction"
+      "dsh-compaction",
+      "dsh-cordis-host-runner"
     ],
     "computerUse": [
-      "dsh-computer-use"
+      "dsh-computer-use",
+      "dsh-cordis-host-runner"
+    ],
+    "config": [
+      "dsh-cordis-host-runner"
+    ],
+    "configEditor": [
+      "dsh-cordis-host-runner"
     ],
     "connection": [
-      "dsh-client-connection"
+      "dsh-client-connection",
+      "dsh-cordis-host-runner"
     ],
     "connection.authentication": [
-      "dsh-client-connection"
+      "dsh-client-connection",
+      "dsh-cordis-host-runner"
     ],
     "connectorAccounts": [
-      "dsh-client-ui-connector-account"
+      "dsh-client-ui-connector-account",
+      "dsh-cordis-host-runner"
     ],
     "connectors": [
-      "dsh-client-ui-connectors"
+      "dsh-client-ui-connectors",
+      "dsh-cordis-host-runner"
     ],
     "cordisInspect": [
       "dsh-cordis-host-runner"
     ],
     "cotTranslation": [
+      "dsh-cordis-host-runner",
       "dsh-experimental-client-ui-cot-translation"
     ],
     "credentials": [
+      "dsh-cordis-host-runner",
       "dsh-credentials"
     ],
     "credentialsController": [
-      "dsh-api-settings-controller"
+      "dsh-api-settings-controller",
+      "dsh-cordis-host-runner"
     ],
     "cuaAccess": [
+      "dsh-cordis-host-runner",
       "dsh-cua"
     ],
     "cuaAnimationPreference": [
       "dsh-cua"
+    ],
+    "cuaCompanionLauncher": [
+      "dsh-cordis-host-runner"
     ],
     "cuaEnabled": [
       "dsh-cua"
@@ -104,34 +144,43 @@
       "dsh-cua"
     ],
     "cuaPrograms": [
+      "dsh-cordis-host-runner",
       "dsh-cua"
     ],
     "deepseekAccount": [
+      "dsh-cordis-host-runner",
       "dsh-deepseek-account"
     ],
     "deepseekAuth": [
+      "dsh-cordis-host-runner",
       "dsh-deepseek-auth"
     ],
     "deepseekChatImport": [
+      "dsh-cordis-host-runner",
       "dsh-deepseek-chat-import"
     ],
     "deepseekLlmApiExtensions": [
+      "dsh-cordis-host-runner",
       "dsh-deepseek-llm-api-extensions"
     ],
     "desktopFiles": [
-      "dsh-api-workspace-files"
+      "dsh-api-workspace-files",
+      "dsh-cordis-host-runner"
     ],
     "desktopFrameReceiver": [
       "dsh-desktop-host"
     ],
     "deviceHub": [
+      "dsh-cordis-host-runner",
       "dsh-device-hub"
     ],
     "directoryPicker": [
+      "dsh-cordis-host-runner",
       "dsh-host-directory-picker"
     ],
     "directoryPickerController": [
-      "dsh-api-workspace-controller"
+      "dsh-api-workspace-controller",
+      "dsh-cordis-host-runner"
     ],
     "dshHomePath": [
       "dsh-app-boot"
@@ -143,89 +192,138 @@
       "dsh-cordis-host-runner"
     ],
     "execHostOption": [
-      "dsh-client-ui-exec-host"
+      "dsh-client-ui-exec-host",
+      "dsh-cordis-host-runner"
     ],
     "execHosts": [
+      "dsh-cordis-host-runner",
       "dsh-exec-host"
     ],
     "fileReferences": [
+      "dsh-cordis-host-runner",
       "dsh-file-reference"
     ],
-    "fileUploads": [
+    "fileUpload": [
       "dsh-client-file-upload"
     ],
+    "fileUploads": [
+      "dsh-client-file-upload",
+      "dsh-cordis-host-runner"
+    ],
     "forge": [
+      "dsh-cordis-host-runner",
       "dsh-experimental-forge"
     ],
     "forgePanel": [
+      "dsh-cordis-host-runner",
       "dsh-experimental-client-ui-forge"
     ],
     "forgeSession": [
+      "dsh-cordis-host-runner",
       "dsh-experimental-forge-session"
     ],
     "frameForwarding": [
       "dsh-frame-forwarding"
     ],
     "fs": [
+      "dsh-cordis-host-runner",
       "dsh-fs"
     ],
     "goals": [
+      "dsh-cordis-host-runner",
       "dsh-goal"
     ],
+    "headlessStartup": [
+      "dsh-cordis-host-runner"
+    ],
     "hmr": [
+      "dsh-cordis-host-runner",
       "dsh-hmr"
     ],
+    "im": [
+      "dsh-cordis-host-runner"
+    ],
+    "imConnector": [
+      "dsh-cordis-host-runner"
+    ],
+    "imConnectorController": [
+      "dsh-cordis-host-runner"
+    ],
     "inspector": [
+      "dsh-cordis-host-runner",
       "dsh-experimental-inspector"
     ],
     "jobController": [
-      "dsh-api-job-controller"
+      "dsh-api-job-controller",
+      "dsh-cordis-host-runner"
     ],
     "jobs": [
+      "dsh-api-job-controller",
+      "dsh-cordis-host-runner",
       "dsh-jobs"
     ],
     "liveshareShares": [
+      "dsh-cordis-host-runner",
       "dsh-experimental-liveshare"
     ],
     "llm": [
+      "dsh-cordis-host-runner",
       "dsh-llm",
       "dsh-repeat-tool-reminder",
+      "dsh-session-persistence-jsonl",
+      "dsh-session-persistence-sqlite",
       "dsh-tmux-context"
     ],
     "loader": [
       "cordis-plugin-loader"
     ],
+    "lsp": [
+      "dsh-cordis-host-runner"
+    ],
     "mcpAccounts": [
+      "dsh-cordis-host-runner",
       "dsh-mcp-account"
     ],
     "mcpClientHost": [
+      "dsh-cordis-host-runner",
       "dsh-mcp-client"
     ],
     "mcpManager": [
+      "dsh-cordis-host-runner",
       "dsh-mcp-manager"
     ],
     "mcpResources": [
+      "dsh-cordis-host-runner",
       "dsh-mcp-resources"
     ],
     "messageFeedback": [
+      "dsh-cordis-host-runner",
       "dsh-message-feedback"
     ],
     "modelController": [
-      "dsh-api-settings-controller"
+      "dsh-api-settings-controller",
+      "dsh-cordis-host-runner"
     ],
     "officeKit": [
+      "dsh-cordis-host-runner",
       "dsh-office-kit"
     ],
     "officePreview": [
       "dsh-client-ui-office-frame-forwarding"
     ],
     "otel": [
+      "dsh-cordis-host-runner",
       "dsh-otel"
     ],
     "permissionPresets": [
+      "dsh-cordis-host-runner",
       "dsh-permission-presets"
     ],
+    "piAiProviders": [
+      "dsh-cordis-host-runner"
+    ],
     "planMode": [
+      "dsh-cordis-host-runner",
       "dsh-plan-mode"
     ],
     "pluginEvents": [
@@ -235,210 +333,305 @@
       "dsh-host-plugin-inventory"
     ],
     "pluginManager": [
+      "dsh-cordis-host-runner",
       "dsh-plugin-manager"
     ],
     "pluginMarket": [
+      "dsh-cordis-host-runner",
       "dsh-plugin-market"
     ],
     "pluginPackages": [
       "dsh-app-boot"
     ],
     "pluginRecommendations": [
+      "dsh-cordis-host-runner",
       "dsh-plugin-recommendations"
     ],
     "pluginRegistryProbe": [
-      "dsh-client-ui-plugin-manager"
+      "dsh-client-ui-plugin-manager",
+      "dsh-cordis-host-runner"
     ],
     "productAnalytics": [
-      "dsh-client-product-analytics"
+      "dsh-client-product-analytics",
+      "dsh-cordis-host-runner"
     ],
     "productTelemetry": [
+      "dsh-cordis-host-runner",
       "dsh-host-product-telemetry-otel"
     ],
+    "profileContext": [
+      "dsh",
+      "dsh-cordis-host-runner"
+    ],
     "ptcRuntime": [
+      "dsh-cordis-host-runner",
       "dsh-ptc-runtime"
     ],
     "readAloud": [
+      "dsh-cordis-host-runner",
       "dsh-read-aloud"
     ],
+    "remote": [
+      "dsh-api-gateway"
+    ],
     "remoteAccess": [
-      "dsh-api-remote-access"
+      "dsh-api-remote-access",
+      "dsh-cordis-host-runner"
     ],
     "remoteConfig": [
+      "dsh-cordis-host-runner",
       "dsh-remote-config"
     ],
     "remoteConnection": [
-      "dsh-client-remote-connection"
+      "dsh-client-remote-connection",
+      "dsh-cordis-host-runner"
     ],
     "sandbox": [
+      "dsh-cordis-host-runner",
       "dsh-sandbox"
     ],
     "sandboxPolicy": [
+      "dsh-cordis-host-runner",
       "dsh-sandbox-policy"
     ],
     "schedule": [
+      "dsh-cordis-host-runner",
       "dsh-schedule"
     ],
     "sdkSessionActivation": [
       "dsh-sdk-jsonrpc-server"
     ],
     "sessionAutoResume": [
+      "dsh-cordis-host-runner",
       "dsh-session-auto-resume"
     ],
     "sessionController": [
-      "dsh-api-session-controller"
+      "dsh-api-session-controller",
+      "dsh-cordis-host-runner"
     ],
     "sessionData": [
+      "dsh-cordis-host-runner",
       "dsh-session-data"
     ],
     "sessionFeedback": [
-      "dsh-command-feedback"
+      "dsh-command-feedback",
+      "dsh-cordis-host-runner"
     ],
     "sessionLogDeepSeek": [
+      "dsh-cordis-host-runner",
       "dsh-session-log-deepseek"
     ],
     "sessionPersistence": [
+      "dsh-cordis-host-runner",
       "dsh-session-persistence"
     ],
     "sessionProjectionCache": [
+      "dsh-cordis-host-runner",
       "dsh-session-projection-cache"
     ],
     "sessionProjections": [
+      "dsh-cordis-host-runner",
       "dsh-session-projection"
     ],
     "sessionQuery": [
+      "dsh-cordis-host-runner",
       "dsh-session-query"
     ],
     "sessionReferenceResolver": [
+      "dsh-cordis-host-runner",
       "dsh-session-reference"
     ],
     "sessionSkillCatalog": [
-      "dsh-api-session-controller"
+      "dsh-api-session-controller",
+      "dsh-cordis-host-runner"
     ],
     "sessionStatus": [
-      "dsh-client-ui-session-status"
+      "dsh-client-ui-session-status",
+      "dsh-cordis-host-runner"
     ],
     "sessionTelemetry": [
+      "dsh-cordis-host-runner",
       "dsh-session-telemetry"
     ],
     "sessionTitle": [
+      "dsh-cordis-host-runner",
       "dsh-session-title"
     ],
     "sessionToolResults": [
       "dsh-client-ui-trajectory"
     ],
     "sessions": [
+      "dsh-api-session-controller",
+      "dsh-cordis-host-runner",
       "dsh-session-store"
     ],
+    "settings": [
+      "dsh-cordis-host-runner"
+    ],
     "settingsController": [
-      "dsh-api-settings-controller"
+      "dsh-api-settings-controller",
+      "dsh-cordis-host-runner"
     ],
     "sharedTexture": [
+      "dsh-cordis-host-runner",
       "dsh-shared-texture"
     ],
     "shell": [
+      "dsh-cordis-host-runner",
       "dsh-shell"
     ],
     "shellEnv": [
+      "dsh-cordis-host-runner",
       "dsh-shell-env"
     ],
+    "sidechat": [
+      "dsh-cordis-host-runner"
+    ],
     "skills": [
+      "dsh-cordis-host-runner",
       "dsh-skill"
     ],
     "speechController": [
+      "dsh-cordis-host-runner",
       "dsh-experimental-api-speech-to-text"
     ],
     "speechToText": [
+      "dsh-cordis-host-runner",
       "dsh-experimental-speech-to-text"
     ],
     "spillStore": [
+      "dsh-cordis-host-runner",
       "dsh-spill"
     ],
+    "ssh": [
+      "dsh-cordis-host-runner"
+    ],
     "storage": [
+      "dsh-cordis-host-runner",
       "dsh-storage"
     ],
     "storageDomain": [
+      "dsh-cordis-host-runner",
       "dsh-storage-domain"
     ],
+    "subagentModelSelection": [
+      "dsh-cordis-host-runner",
+      "dsh-tool-subagent"
+    ],
     "subagents": [
+      "dsh-cordis-host-runner",
       "dsh-subagent"
     ],
     "subprocess": [
+      "dsh-cordis-host-runner",
       "dsh-subprocess"
     ],
     "systemPrompt": [
+      "dsh-cordis-host-runner",
       "dsh-system-prompt"
     ],
     "terminalController": [
-      "dsh-api-terminal-controller"
+      "dsh-api-terminal-controller",
+      "dsh-cordis-host-runner"
     ],
     "terminals": [
+      "dsh-cordis-host-runner",
       "dsh-terminal"
     ],
     "textToSpeech": [
+      "dsh-cordis-host-runner",
       "dsh-text-to-speech"
     ],
     "timeline": [
       "dsh-timeline"
     ],
     "timer": [
-      "cordis-plugin-timer"
+      "cordis-plugin-timer",
+      "dsh-cordis-host-runner"
     ],
     "tokenMeter": [
+      "dsh-cordis-host-runner",
       "dsh-token-meter"
     ],
     "toolExecHosts": [
+      "dsh-cordis-host-runner",
       "dsh-tool-exec-host"
     ],
     "toolResultPruner": [
-      "dsh-compaction-tool-result-pruner"
+      "dsh-compaction-tool-result-pruner",
+      "dsh-cordis-host-runner"
     ],
     "tools": [
+      "dsh-cordis-host-runner",
       "dsh-tools"
     ],
     "translator": [
+      "dsh-cordis-host-runner",
       "dsh-experimental-translator"
     ],
     "typert": [
+      "dsh-cordis-host-runner",
       "dsh-typert-registry"
     ],
     "typertGateway": [
-      "dsh-api-gateway"
+      "dsh-api-gateway",
+      "dsh-cordis-host-runner"
     ],
     "upstreamSkills": [
+      "dsh-cordis-host-runner",
       "dsh-upstream-skills"
     ],
     "userQuestions": [
+      "dsh-cordis-host-runner",
       "dsh-user-questions"
     ],
     "web": [
+      "dsh-cordis-host-runner",
       "dsh-web"
     ],
     "webApp": [
+      "dsh-cordis-host-runner",
       "dsh-web-app"
     ],
     "webServer": [
+      "dsh-cordis-host-runner",
       "dsh-host-webserver"
     ],
+    "webTerminals": [
+      "dsh-api-terminal-controller"
+    ],
+    "webhookRuntime": [
+      "dsh-cordis-host-runner"
+    ],
     "workflowEngine": [
+      "dsh-cordis-host-runner",
       "dsh-workflow"
     ],
     "workingDirectory": [
+      "dsh-cordis-host-runner",
       "dsh-working-directory"
     ],
     "workspaceChanges": [
+      "dsh-cordis-host-runner",
       "dsh-workspace-changes"
     ],
     "workspaceController": [
-      "dsh-api-workspace-controller"
+      "dsh-api-workspace-controller",
+      "dsh-cordis-host-runner"
     ],
     "workspaceFiles": [
-      "dsh-api-workspace-files"
+      "dsh-api-workspace-files",
+      "dsh-cordis-host-runner"
     ],
     "workspaceRegistry": [
+      "dsh-cordis-host-runner",
       "dsh-workspace"
     ],
+    "workspaces": [
+      "dsh-api-workspace-controller"
+    ],
     "worktrees": [
+      "dsh-cordis-host-runner",
       "dsh-experimental-worktree"
     ]
   },
@@ -457,7 +650,10 @@
       "kind": "plugin",
       "required_services": [
         "loader",
-        "profileContext"
+        "pluginManager",
+        "profileContext",
+        "sandboxPolicy",
+        "tools"
       ]
     },
     {
@@ -528,6 +724,7 @@
       "package": "dsh-api-gateway",
       "kind": "plugin",
       "required_services": [
+        "connection",
         "remoteAccess",
         "typert"
       ]
@@ -537,7 +734,10 @@
       "name": "@deepseek-ai/dsh-api-remote-access",
       "package": "dsh-api-remote-access",
       "kind": "plugin",
-      "required_services": []
+      "required_services": [
+        "remote",
+        "slots"
+      ]
     },
     {
       "id": "session-title",
@@ -671,7 +871,8 @@
       "package": "dsh-llm-pi-ai",
       "kind": "plugin",
       "required_services": [
-        "llm"
+        "llm",
+        "piAiProviders"
       ]
     },
     {
@@ -1010,6 +1211,7 @@
       "package": "dsh-command-feedback",
       "kind": "plugin",
       "required_services": [
+        "commands",
         "sessions"
       ]
     },

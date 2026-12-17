@@ -15,6 +15,7 @@
 | 候选 EXE | `apps/desktop/src-tauri/target/release/Libravion.exe` | 见交付报告 | — |
 | 隔离 GUI 冒烟 | `LIBRAVION_CODEX_EXE=C:\nonexistent\codex.exe` | 进程存活、窗口标题 `Libravion`、产物留在隔离目录、无真实 Provider | `09-gui-smoke.log` |
 | 修复前反例（受审输入 `0a0a7570`） | 一次性 worktree + 同一份断言 | **18 passed / 0 failed**，其中 c1–c7 七条缺陷断言全部成立 | `14-baseline-counterexamples.log` |
+| 修复后反例（候选 `b68ebc92`） | 同一份断言 | **12 passed / 6 failed**：c1–c6 全部失败（缺陷行为已纠正），c7 仍成立（Live 门禁本就应拒绝旧摘要） | `15-candidate-counterexamples.log` |
 | Node | `node --test`（17 个测试文件） | **85 pass / 0 fail** | `13-node-tests.log` |
 | SQL | `python -B apps/desktop/src-tauri/tests/safety_sql.py` | **11/11** | — |
 | TypeScript | `npm run typecheck` | 退出码 0 | `11-typescript-typecheck.log` |
@@ -37,7 +38,7 @@
 - 宿主门禁绑定报告的 `effective_sha256`、`row_count`、`row_identity_sha256` 与被钉住的文件。
 - permission 与 persistence 必须挂载；活动清单必须全空；上传明细与 `all_log_upload_disabled` 不得矛盾。
 - 106 行 id↔包名、工具分类与服务提供关系由 `ops/m5-c-live-b1/rc3-row-identity.json` 钉住；测量不再按 ID 前缀判断工具行。
-- 依赖图复核：47 个启用行的必需服务全部可用（0 违规），`ptcRuntime` 由核心包 `dsh-ptc-runtime` 提供。
+- 依赖图复核：对 rc.3 ASAR 内 388 个包的全部 `lib/**` 与 `src/**` 源文件扫描必需注入与提供关系，47 个启用行的必需服务全部可用（0 违规），`ptcRuntime` 由核心包 `dsh-ptc-runtime` 提供，`piAiProviders` 由宿主包 `dsh-cordis-host-runner` 的服务注册表提供。扫描结果已钉进 `ops/m5-c-live-b1/rc3-row-identity.json`。
 - 反例：受审输入的门禁不看 permission 与 persistence 证据（c6）。
 
 ### H3 Windows 文件身份
@@ -51,7 +52,7 @@
 
 - `evaluate_r2_offline_gate` 保留 #21 的 R2 语义，历史夹具 `tests/r2-config-gate.isolated.json` 仍是完整正例。
 - `evaluate_effective_chat_gate` 是 rc.3 Live 门禁，拒绝旧摘要；R2 入口不参与生产准入，也不让 Live 门禁降级。
-- 反例：受审输入没有版本化 R2 入口，历史正例被改写成预期拒绝（c7）。
+- 反例：受审输入没有版本化 R2 入口，历史正例被改写成预期拒绝（c7，在候选上该断言仍成立，因为 Live 门禁本就应拒绝旧摘要；M1 的修复由版本化 R2 入口与恢复的历史正例证明）。
 
 ## 3. 下一轮零推理验证程序（本轮只准备）
 
