@@ -18,7 +18,9 @@
 | Rust 测试 | `cargo test --release --locked --offline -- --test-threads=1` | **193 passed / 0 failed / 1 ignored** | `07-cargo-test.log` |
 | Release 构建 | `cargo build --release --locked --offline` | 退出码 0 | `08-cargo-build-release.log` |
 | 候选 EXE | `apps/desktop/src-tauri/target/release/Libravion.exe` | 13,171,712 字节，SHA-256 `bee6f3e7f0ed386ee0d6df44ea95a828ffaf54889da72f913cb4ea8f882e357a` | — |
-| 隔离 GUI 冒烟 | `LIBRAVION_CODEX_EXE=C:\nonexistent\codex.exe` | 进程存活、窗口标题 `Libravion`、产物全部留在隔离目录、无真实 Provider | `09-gui-smoke.log` |
+| 隔离 GUI 冒烟 | `LIBRAVION_CODEX_EXE=C:\nonexistent\codex.exe` | 进程存活、窗口标题 `Libravion`、隔离目录内生成 `workspace-v1/workspace.sqlite3` 与 WebView2 配置、无真实 Provider | `09-gui-smoke.log` |
+| 修复前反例（基线） | 基线 worktree `634ebd8b` 上运行同一份断言 | **14 passed / 0 failed**（三条基线缺陷断言全部成立） | `10-baseline-counterexamples.log` |
+| 修复后反例（候选） | 候选 worktree `e9f1a960` 上运行同一份断言 | **11 passed / 3 failed**（三条断言全部失败 = 行为已纠正） | `11-candidate-counterexamples.log` |
 
 T-B1-01～T-B1-08 全部在 `07-cargo-test.log` 中实际执行并通过（`dsh_live::tests::t_b1_01` … `t_b1_08`）。1 项 ignored 是需本机真实 DSH 安装的只读 ASAR 探测，与既有基线一致。
 
@@ -33,8 +35,21 @@ Node 85 项包含 `test/dsh-live.test.mjs` 与 `src-tauri/tests/desktop.test.mjs
 - 本会话进程为低完整性级别，无法写 `C:\Users\86191\.cargo`（rustup 首次安装报 os error 5）→ 经 Human 授权后把 `CARGO_HOME`/`RUSTUP_HOME` 放在工作区内，并以 `--no-modify-path` 保持系统 PATH 不变。
 - rustup 自带下载器在 78 MB 的 `rustc-1.100.1-x86_64-pc-windows-msvc.tar.xz` 上超时 → 按官方 channel manifest 用 curl 断点续传该组件，SHA-256 与 manifest 完全一致后装入干净的 `RUSTUP_HOME`。最终工具链：rustc 1.100.1 (20ddd0171 2026-11-25)。
 - MSVC 与 Windows SDK 本机可用：VS 生成工具 2022（17.14.37930.15）、MSVC 14.44.35207（`cl.exe`/`link.exe`）、Windows SDK 10.0.26100.0。本轮早期曾误判为「无 MSVC」，该结论已更正。
+- 候选 EXE 由低完整性级别进程构建并启动；该哈希只覆盖本次构建，复核者以 Medium IL 重建可能得到不同字节。
 
-## 2. 编译期发现并修复的缺陷
+## 2. 修复前后反例
+
+反例断言写在同一份文件里，依次在两个一次性 worktree 上运行：基线 `634ebd8b` 与候选 `e9f1a960`。断言描述的是**基线的错误行为**，因此在基线上必须全部通过、在候选上必须全部失败。
+
+| 反例 | 基线 `634ebd8b` | 候选 `e9f1a960` |
+| --- | --- | --- |
+| C1 基线拒绝正确的 rc.3 profile home（`dsh-home/profiles/acp` 四个真实文件） | 通过 → 缺陷成立 | **失败** → 候选接受真实 profile home |
+| C2 基线接受 rc.3 拒绝的扁平会话布局（`sessions/one.jsonl`） | 通过 → 缺陷成立 | **失败** → 候选拒绝扁平布局 |
+| C3 基线门禁无法区分布尔与 `!!js` 表达式（逐行证据为 `"!!js true"` 仍通过） | 通过 → 缺陷成立 | **失败** → 候选拒绝表达式值 |
+
+反例文件只存在于两个一次性 worktree（`baseline/`、`after/`），不进入候选树，也不在候选中留下痕迹。
+
+## 3. 编译期发现并修复的缺陷
 
 人工逐行复查 804 行 Rust 后仍遗漏 4 项，由编译器发现：
 
@@ -47,7 +62,7 @@ Node 85 项包含 `test/dsh-live.test.mjs` 与 `src-tauri/tests/desktop.test.mjs
 
 人工自审先前已修正、编译器亦确认无错的 3 项：重复的 `#[test]` 属性、`BTreeSet<&str>` 借用生命周期、`Command::args` 数组元素类型不一致。
 
-## 3. 未执行验证
+## 4. 未执行验证
 
 | 项目 | 状态 | 原因 |
 | --- | --- | --- |
@@ -58,7 +73,7 @@ Node 85 项包含 `test/dsh-live.test.mjs` 与 `src-tauri/tests/desktop.test.mjs
 | 独立复核 | pending | 由 Issue #22 契约指定的复核方执行，执行者不得代替 |
 | Human 验收 | pending | 不能由执行者自行宣布 |
 
-## 4. 下一轮最小验证矩阵
+## 5. 下一轮最小验证矩阵
 
 1. `cargo test --release --locked --offline -- --test-threads=1`（本轮已通过，可作基线）。
 2. `cargo build --release --locked --offline`（本轮已通过，可作基线）。
