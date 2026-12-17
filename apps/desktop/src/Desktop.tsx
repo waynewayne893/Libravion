@@ -192,6 +192,7 @@ export function Desktop() {
   const [drafts, setDrafts] = useState<Record<number, string>>({})
   const [delta, setDelta] = useState('')
   const [light, setLight] = useState(() => localStorage.getItem('libravion.theme') === 'light')
+  const [dshVisited, setDshVisited] = useState(false)
   const [view, setView] = useState<'workspace' | 'control' | 'dsh'>('workspace')
   const [rightTab, setRightTab] = useState<'continuity' | 'workspace'>('continuity')
   const [continuityObservations, setContinuityObservations] = useState<ContinuityObservationBook>(
@@ -1129,12 +1130,13 @@ export function Desktop() {
           <button
             type="button"
             aria-pressed={view === 'dsh'}
-            onClick={() => setView('dsh')}
+            onClick={() => { setDshVisited(true); setView('dsh') }}
           >
             <Bot />
             DSH Native
           </button>
         </nav>
+        {view !== 'dsh' && <>
         <span className="crumb">{project?.name ?? '独立会话'}</span>
         <span
           className={`badge ${connectionPhaseTone(activityState.phase)}`}
@@ -1161,12 +1163,14 @@ export function Desktop() {
               ? '断开 Codex'
               : '连接 Codex'}
         </button>
+        </>}
         <button className="icon" aria-label="切换主题" onClick={() => setLight(!light)}>
           {light ? <Moon /> : <Sun />}
         </button>
       </header>
 
       <aside className="library">
+        {view === 'dsh' ? <><h3>DSH Native</h3><small>DeepSeek Account · 仅聊天</small></> : <>
         <button className="primary" disabled={!!busy} onClick={() => open('project')}>
           <FolderPlus />
           新建项目
@@ -1210,9 +1214,11 @@ export function Desktop() {
           </button>
         ))}
         {!data.sessions.length && <small>这里还没有会话</small>}
+        </>}
       </aside>
 
       <div className="body">
+        {view !== 'dsh' && <>
         <div className="native-bar">
           <strong>{project?.name ?? '独立会话'}</strong>
           {project && (
@@ -1266,6 +1272,10 @@ export function Desktop() {
 
         {error && !modal && <div role="alert">{error}</div>}
 
+        </>}
+        {dshVisited && <div className="control-scroll" hidden={view !== 'dsh'}>
+          <DshNativePanel />
+        </div>}
         {view === 'control' ? (
           <div className="control-scroll">
             <ControlCenterNative
@@ -1328,11 +1338,7 @@ export function Desktop() {
               currentModelName={model}
             />
           </div>
-        ) : view === 'dsh' ? (
-          <div className="control-scroll">
-            <DshNativePanel />
-          </div>
-        ) : (
+        ) : view === 'dsh' ? null : (
         <div className="columns">
           <div className="chat">
             <main>
@@ -1809,6 +1815,7 @@ export function Desktop() {
 
       <footer>
         <Database />
+        {view !== 'dsh' && <>
         SQLite · 本机
         <span>
           {busy ||
@@ -1816,7 +1823,8 @@ export function Desktop() {
               ? `${connectionPhaseLabel(activityState.phase)} · ${models.length} 个模型 · rt ${shortId(activityState.runtimeId)} · ${formatElapsed(activityState.connectedAt, nowMs)}`
               : connectionPhaseLabel(activityState.phase))}
         </span>
-        <span>{view === 'control' ? 'Control Center · Ctrl+Shift+M 切换' : view === 'dsh' ? 'DSH Native · Chat-only · fixture' : `${data.turns.length} 条记录`}</span>
+        </>}
+        <span>{view === 'control' ? 'Control Center · Ctrl+Shift+M 切换' : view === 'dsh' ? 'DSH Native · Chat-only' : `${data.turns.length} 条记录`}</span>
       </footer>
 
       {modal && (

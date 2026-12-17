@@ -1,0 +1,52 @@
+// Test-only ACP process. No DSH or network. A prompt that requires a
+// permission reply or cancellation cannot finish until the host responds.
+import { createInterface } from 'node:readline'
+import { readFileSync, appendFileSync } from 'node:fs'
+const config = JSON.parse(readFileSync(new URL('../src/dsh_native_fixture_config.json', import.meta.url)))
+const cwd=process.cwd()
+const sessions=new Set(['one','two'])
+let count=0, pending, cancelCount=0
+const send = obj => process.stdout.write(JSON.stringify({jsonrpc:'2.0',...obj})+'\n')
+const reply=(id,result={})=>send({id,result})
+const finish=reason=>{reply(pending,{stopReason:reason});pending=null}
+createInterface({input:process.stdin}).on('line',line=>{
+  const {id,method,params:p,result}=JSON.parse(line)
+  switch(method){
+    case 'initialize':
+      return reply(id,{protocolVersion:1,agentInfo:{name:'synthetic',version:'1'},agentCapabilities:{sessionCapabilities:{resume:{},list:{},close:{}}}})
+    case 'session/new':return reply(id,{sessionId:['one','two'][count++],configOptions:config})
+    case 'session/resume':return reply(id,{configOptions:config})
+    case 'session/list':return reply(id,{sessions:[...sessions].map(sessionId=>({sessionId,cwd}))})
+    case 'session/set_config_option':
+      config.find(c=>c.id===p.configId).currentValue=p.value
+      if(p.value==='max')config[0].currentValue=config[0].options[0].options[0].value
+      return reply(id,{configOptions:config})
+    case 'session/prompt':{
+      pending=id
+      const text=p.prompt[0].text
+      appendFileSync('dispatch-count','1')
+      const sessionId=text==='wrong'?'two':p.sessionId
+      const update=data=>send({method:'session/update',params:{sessionId,update:data}})
+      update({sessionUpdate:'agent_thought_chunk',content:{type:'text',text:'DO_NOT_RETAIN'}})
+      process.stderr.write('DO_NOT_RETAIN\n')
+      update({sessionUpdate:'agent_message_chunk',messageId:'m1',content:{type:'text',text:'hello'}})
+      update({sessionUpdate:'usage_update',used:7,size:2048})
+      if(text==='topology'){
+        finish('end_turn')
+        update({sessionUpdate:'config_option_update',configOptions:[]})
+        return
+      }
+      if(text==='crash')return setTimeout(()=>process.exit(17),30)
+      if(text==='wait')return
+      if(text==='permission')return send({id:810,method:'session/request_permission',params:{sessionId}})
+      return setTimeout(()=>finish('end_turn'),100)
+    }
+    case 'session/cancel':
+      appendFileSync('cancel-count','1')
+      if(++cancelCount>1)process.exit(19)
+      return setTimeout(()=>finish('cancelled'),100)
+    default:
+      if(id===810 && result?.outcome?.outcome==='cancelled')return finish('refusal')
+      process.exit(24)
+  }
+})

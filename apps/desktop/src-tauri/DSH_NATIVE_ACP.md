@@ -1,5 +1,7 @@
 # M5-C · DeepSeek Harness Native ACP Adapter (Chat-only)
 
+> Historical #21 offline baseline. For #22 implementation, current admission, evidence and the Phase B plan see [DSH Live](DSH_LIVE.md).
+
 Original baseline: `0c1425456e5e42c2f3e7276f2fffe97fdcc7a81f` (tree `53367b50583a1be8b1f8e01c202b9a6bbdf27143`).
 Attempt 3, M5-C-TARGETED-FIX-002, starts at `9561e651da0ba3f76c004c0bc8442cef42b30036` on branch `codex/m5-c-targeted-fix-002`. [Review 2](https://github.com/waynewayne893/Libravion/issues/21#issuecomment-7779704527) defines G01–G05.
 

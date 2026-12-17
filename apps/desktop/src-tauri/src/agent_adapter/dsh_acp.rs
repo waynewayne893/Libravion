@@ -3,8 +3,7 @@
 //! Protocol shapes follow the verified M5-B-R2 rc.2 pilot transcripts in
 //! ops/m5-b-r2-chat/final-run-1/evidence. The currently installed DSH is
 //! 0.3.0-rc.3; discovery reports that version drift and live admission stays
-//! blocked. This module is an offline implementation and does not launch a real
-//! provider on its own.
+//! blocked. The dsh_live host owns admission and Job-managed process launch.
 
 use super::contract::{AdapterHealth, AdapterRequest, AdapterResponse, UnifiedAdapter};
 use super::dsh::DshAdapter;
@@ -16,9 +15,9 @@ use std::fmt;
 use std::fs::File;
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
-use std::sync::{Arc, Mutex};
+
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -489,6 +488,7 @@ fn new_stream_id() -> String {
 pub trait AcpTransport: Send {
     /// Stable for the lifetime of one connection, including across moves.
     fn stream_id(&self) -> &str;
+    fn supports_ticks(&self) -> bool { false }
     fn send(&mut self, message: &Value) -> Result<(), AcpError>;
     fn recv(&mut self, timeout: Duration) -> Result<Value, AcpError>;
     fn shutdown(&mut self);
@@ -499,35 +499,45 @@ pub trait AcpTransport: Send {
 pub struct StdioAcpTransport {
     stream_id: String,
     child: Option<Child>,
-    stdin: Option<ChildStdin>,
+    stdin: Option<mpsc::SyncSender<Vec<u8>>>,
+    writes: Receiver<std::io::Result<()>>,
     rx: Receiver<Result<Value, String>>,
-    stderr_tail: Arc<Mutex<Vec<String>>>,
+
 }
 
 impl StdioAcpTransport {
     pub fn spawn(mut command: Command) -> Result<Self, AcpError> {
-        let mut child = command
+        let child = command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
             .map_err(|e| AcpError::Io(e.to_string()))?;
-        let stdin = child.stdin.take().ok_or_else(|| AcpError::Io("missing child stdin".into()))?;
+        Self::attach(child)
+    }
+
+    pub(crate) fn attach(mut child: Child) -> Result<Self, AcpError> {
+        let mut stdin = child.stdin.take().ok_or_else(|| AcpError::Io("missing child stdin".into()))?;
         let stdout = child.stdout.take().ok_or_else(|| AcpError::Io("missing child stdout".into()))?;
         let stderr = child.stderr.take().ok_or_else(|| AcpError::Io("missing child stderr".into()))?;
-        let (tx, rx) = mpsc::channel();
+        let (tx, rx) = mpsc::sync_channel(64);
         thread::spawn(move || {
-            let reader = BufReader::new(stdout);
-            for line in reader.lines() {
+            let mut reader = BufReader::new(stdout);
+            loop {
+                let mut raw = String::new();
+                let line = match reader.by_ref().take(4_194_305).read_line(&mut raw) {
+                    Ok(0) => break,
+                    Ok(n) if n > 4_194_304 => break,
+                    Ok(_) => Ok(raw),
+                    Err(e) => Err(e),
+                };
                 match line {
                     Ok(line) if line.trim().is_empty() => continue,
                     Ok(line) => match serde_json::from_str::<Value>(&line) {
                         Ok(value) => {
                             // Private notifications must never enter the channel, even
                             // if the foreground consumer already returned or timed out.
-                            if value.get("id").is_none()
-                                && value.get("method").and_then(Value::as_str) == Some("session/update")
-                                && value.pointer("/params/update/sessionUpdate").and_then(Value::as_str)
+                            if value.pointer("/params/update/sessionUpdate").and_then(Value::as_str)
                                     == Some("agent_thought_chunk")
                             {
                                 continue;
@@ -547,34 +557,55 @@ impl StdioAcpTransport {
             }
             let _ = tx.send(Err("ACP peer closed stdout".into()));
         });
-        let tail = Arc::new(Mutex::new(Vec::<String>::new()));
-        let tail_clone = Arc::clone(&tail);
+
+        // Peer diagnostics may include private content. Drain without retaining.
+        thread::spawn(move || { let _ = std::io::copy(&mut BufReader::new(stderr), &mut std::io::sink()); });
+        // Bound blocked writes too. Never enqueue a second write until the
+        // original completes. A write timeout quarantines the host connection.
+        let (writer, lines) = mpsc::sync_channel::<Vec<u8>>(1);
+        let (done, writes) = mpsc::channel();
         thread::spawn(move || {
-            let reader = BufReader::new(stderr);
-            for line in reader.lines().flatten() {
-                let mut guard = tail_clone.lock().unwrap_or_else(|e| e.into_inner());
-                guard.push(redact_for_log(&line));
-                if guard.len() > 20 { guard.remove(0); }
+            for line in lines {
+                let result = stdin.write_all(&line).and_then(|_| stdin.flush());
+                if done.send(result).is_err() { break; }
             }
         });
-        Ok(Self { stream_id: new_stream_id(), child: Some(child), stdin: Some(stdin), rx, stderr_tail: tail })
+        Ok(Self { stream_id: new_stream_id(), child: Some(child), stdin: Some(writer), writes, rx })
+    }
+
+    /// No queued update from a prior turn or account topology change may
+    /// silently spill into a subsequent prompt on this stream.
+    pub(crate) fn ensure_quiet(&mut self) -> Result<(), AcpError> {
+        match self.rx.try_recv() {
+            Err(mpsc::TryRecvError::Empty) => Ok(()),
+            Ok(Ok(frame)) => {
+                if frame["method"] == "session/request_permission" && frame.get("id").is_some() {
+                    self.send(&json!({"jsonrpc":"2.0","id":frame["id"],"result":{"outcome":{"outcome":"cancelled"}}}))?;
+                }
+                Err(AcpError::Protocol("unsolicited frame before dispatch".into()))
+            }
+            _ => Err(AcpError::Disconnected("reader closed".into())),
+        }
     }
 
     pub fn pid(&self) -> Option<u32> { self.child.as_ref().map(Child::id) }
 
     pub fn stderr_tail(&self) -> Vec<String> {
-        self.stderr_tail.lock().map(|g| g.clone()).unwrap_or_default()
+        Vec::new()
     }
 }
 
 impl AcpTransport for StdioAcpTransport {
+    fn supports_ticks(&self) -> bool { true }
     fn stream_id(&self) -> &str { &self.stream_id }
     fn send(&mut self, message: &Value) -> Result<(), AcpError> {
         let stdin = self.stdin.as_mut().ok_or_else(|| AcpError::Disconnected("stdin closed".into()))?;
         let mut line = serde_json::to_vec(message).map_err(|e| AcpError::Invalid(e.to_string()))?;
         line.push(b'\n');
-        stdin.write_all(&line).map_err(|e| AcpError::Io(e.to_string()))?;
-        stdin.flush().map_err(|e| AcpError::Io(e.to_string()))
+        stdin.try_send(line).map_err(|_| AcpError::Disconnected("writer unavailable".into()))?;
+        self.writes.recv_timeout(Duration::from_secs(5))
+            .map_err(|_| AcpError::Unknown("unconfirmed ACP write".into()))?
+            .map_err(|e| AcpError::Io(e.to_string()))
     }
 
     fn recv(&mut self, timeout: Duration) -> Result<Value, AcpError> {
@@ -739,7 +770,7 @@ pub struct AcpUsageUpdate { pub used: u64, pub size: u64 }
 #[serde(rename_all = "snake_case")]
 pub enum AcpBusinessResult { Text, Empty, Truncated, Refused, Cancelled }
 
-#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct AcpPromptOutcome {
     pub runtime_id: String,
@@ -1115,6 +1146,9 @@ impl<T: AcpTransport> AcpClient<T> {
                 if msg.get("id").is_some() {
                     self.reject_server_request(&msg)?;
                 }
+                if msg.pointer("/params/update/sessionUpdate").and_then(Value::as_str) == Some("config_option_update") {
+                    return Err(AcpError::Protocol("ACP topology changed; reconnect and verify selection".into()));
+                }
                 // Notifications received outside an active prompt are not cached.
                 // This is especially important for private thought notifications.
                 continue;
@@ -1416,6 +1450,15 @@ impl<T: AcpTransport> AcpClient<T> {
         text: &str,
         timeout: Duration,
     ) -> Result<AcpPromptOutcome, AcpError> {
+        self.prompt_streaming(session_id, request_id, text, timeout, |_| Ok(false))
+    }
+
+    /// The observer sees validated public progress only. It may request one
+    /// cancellation while stdout is quiet, without a second writer on stdin.
+    pub(crate) fn prompt_streaming(
+        &mut self, session_id: &str, request_id: &str, text: &str, timeout: Duration,
+        mut observe: impl FnMut(&AcpPromptProgress) -> Result<bool, AcpError>,
+    ) -> Result<AcpPromptOutcome, AcpError> {
         if text.trim().is_empty() || text.len() > 32768 { return Err(AcpError::Invalid("prompt must be 1..=32768 bytes".into())); }
         if request_id.trim().is_empty() { return Err(AcpError::Invalid("prompt request_id must not be empty".into())); }
         {
@@ -1449,15 +1492,28 @@ impl<T: AcpTransport> AcpClient<T> {
         }
         let deadline = Instant::now() + timeout;
         let mut progress = AcpPromptProgress::default();
+        let mut cancelled = false;
         loop {
+            let tick = observe(&progress).and_then(|cancel| {
+                if cancel && !cancelled {
+                    cancelled = true;
+                    self.cancel(session_id)?;
+                }
+                Ok(())
+            });
+            if let Err(error) = tick {
+                self.record_unknown_turn(session_id, request_id, rpc_id, "observer or cancel failed".into(), progress);
+                return Err(error);
+            }
             let now = Instant::now();
             if now >= deadline {
                 let error = AcpError::Timeout("session/prompt did not answer in time; outcome is UNKNOWN".into());
                 self.record_unknown_turn(session_id, request_id, rpc_id, error.to_string(), progress);
                 return Err(error);
             }
-            let msg = match self.recv_for(rpc_id, deadline) {
+            let msg = match self.recv_for(rpc_id, if self.transport.supports_ticks() { deadline.min(now + Duration::from_millis(50)) } else { deadline }) {
                 Ok(msg) => msg,
+                Err(AcpError::Timeout(_)) if self.transport.supports_ticks() && Instant::now() < deadline => continue,
                 Err(error) => {
                     self.record_unknown_turn(session_id, request_id, rpc_id, error.to_string(), progress);
                     return Err(error);
@@ -1701,7 +1757,7 @@ pub fn chat_only_overlay(workspace: &str, sessions: &str, credential_path: &str,
     let mut out = String::new();
     out.push_str("# Libravion M5-C Chat-only overlay (launch-time only).\n");
     out.push_str(&format!("- id: acp\n  config:\n    provider: {}\n    model: {}\n", q(provider), q(model)));
-    out.push_str(&format!("- id: credentials\n  config:\n    path: {}\n    watch: true\n", q(credential_path)));
+    out.push_str(&format!("- id: credentials\n  config:\n    path: {}\n    watch: false\n", q(credential_path)));
     out.push_str(&format!("- id: session-persistence-jsonl\n  config:\n    root: {}\n", q(sessions)));
     out.push_str("- id: session-log-deepseek\n  config:\n    enabled: false\n");
     for id in CHAT_ONLY_REQUIRED_DISABLED {
@@ -1832,12 +1888,10 @@ pub struct DshChatLaunchSpec {
     pub session_root: String,
 }
 
-/// Build, but do not execute, the isolated Chat-only launch plan. The boolean
-/// below is only an OFFLINE TEST PLACEHOLDER; it is not live admission evidence.
-/// No production path calls this to start DSH and `liveAdmitted` remains false.
-pub fn chat_only_launch_spec(probe: &DshInstallProbe, runtime_root: &str, workspace: &str, credential_ref: &str, provider: &str, model: &str, offline_gate_placeholder_ok: bool) -> Result<DshChatLaunchSpec, String> {
-    if !probe.live_evidence_ready() { return Err(format!("DSH evidence version mismatch or missing CLI: {}", probe.detail)); }
-    if !offline_gate_placeholder_ok { return Err("offline effective-config gate placeholder has not passed".into()); }
+/// Construct data only. The host independently verifies the complete plan,
+/// measured effective configuration, file pins and Human grant before spawn.
+pub(crate) fn chat_only_launch_spec(probe: &DshInstallProbe, runtime_root: &str, workspace: &str, credential_ref: &str, model: &str) -> Result<DshChatLaunchSpec, String> {
+    if !probe.installed || probe.package_version.is_none() { return Err("DSH metadata missing".into()); }
     let cli = probe.cli_path.clone().ok_or_else(|| "DSH CLI path missing".to_string())?;
     let exe = probe.executable_path.clone().ok_or_else(|| "DSH executable path missing".to_string())?;
     let overlay = format!("{runtime_root}\\overlay\\chat-only.override.yml");
@@ -1857,13 +1911,13 @@ pub fn chat_only_launch_spec(probe: &DshInstallProbe, runtime_root: &str, worksp
             ("DSH_TELEMETRY_DISABLED".into(), "1".into()),
         ],
         overlay_path: overlay,
-        overlay_yaml: chat_only_overlay(workspace, &sessions, credential_ref, provider, model),
+        overlay_yaml: chat_only_overlay(workspace, &sessions, credential_ref, "deepseek-account", model),
         session_root: sessions,
     })
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::collections::VecDeque;
 
@@ -2115,13 +2169,13 @@ mod tests {
     }
 
     #[test]
-    fn chat_only_launch_spec_is_fail_closed_on_drift_or_gate_failure() {
+    fn chat_only_launch_plan_requires_installation_metadata() {
         let matched = DshInstallProbe {
             cli_path: Some("C:/fixture/cli.js".into()), executable_path: Some("C:/fixture/Harness.exe".into()), package_version: Some(ACP_EVIDENCE_VERSION.into()),
             evidence_version: ACP_EVIDENCE_VERSION.into(), version_matches_evidence: true, installed: true,
             read_method: Some("directory".into()), state: "evidence_version_match".into(), detail: "fixture".into(),
         };
-        let spec = chat_only_launch_spec(&matched, "C:/runtime/dsh", "C:/workspace", "C:/cred/ref", "deepseek-account", "deepseek-flash", true).unwrap();
+        let spec = chat_only_launch_spec(&matched, "C:/runtime/dsh", "C:/workspace", "C:/cred/ref", "deepseek-flash").unwrap();
         assert_eq!(spec.args[2], "--profile");
         assert_eq!(spec.args[3], "acp");
         assert_eq!(spec.cwd, "C:/workspace");
@@ -2129,9 +2183,8 @@ mod tests {
         assert!(spec.env.iter().any(|(k, _)| k == "DSH_AGENTS_HOME"));
         assert!(spec.env.iter().any(|(k, v)| k == "DSH_PERMISSION_MODE" && v == "read-only"));
         assert!(spec.env.iter().any(|(k, v)| k == "DSH_TELEMETRY_DISABLED" && v == "1"));
-        assert!(chat_only_launch_spec(&matched, "C:/r", "C:/w", "C:/c", "p", "m", false).is_err());
-        let mut drift = matched.clone(); drift.version_matches_evidence = false;
-        assert!(chat_only_launch_spec(&drift, "C:/r", "C:/w", "C:/c", "p", "m", true).is_err());
+        let mut missing = matched.clone(); missing.package_version = None;
+        assert!(chat_only_launch_spec(&missing, "C:/r", "C:/w", "C:/c", "m").is_err());
     }
 
     #[test]
@@ -2201,7 +2254,7 @@ mod tests {
         std::fs::write(path, out).unwrap();
     }
 
-    fn synthetic_asar_root(name: &str, version: Option<&str>, include_cli: bool) -> (PathBuf, PathBuf) {
+    pub(crate) fn synthetic_asar_root(name: &str, version: Option<&str>, include_cli: bool) -> (PathBuf, PathBuf) {
         let dir = fix_temp_dir(name);
         let resources = dir.join("resources");
         std::fs::create_dir_all(&resources).unwrap();

@@ -1,3 +1,4 @@
+import { DshLive } from './DshLive'
 import { invoke } from '@tauri-apps/api/core'
 import { useEffect, useRef, useState } from 'react'
 import {
@@ -147,12 +148,15 @@ export function DshNativePanel() {
       </div>
 
       <div role="alert" className="activity-alert">
-        <strong>离线实现：</strong>生产 live ACP 默认未准入/不可发送；本页只加载明确标注的合成 fixture。
+        <strong>生产 live ACP 默认未准入</strong> · 连接前须核验宿主与账户配置。
         {status && <span> {dshEvidenceLine(status)}</span>}
       </div>
       {admission && <p>{admission.detail}</p>}
       {!status && !loadError && <p>正在读取 DSH 安装探测与本地 fixture…</p>}
       {loadError && <div role="alert">DSH Native 状态错误：{loadError}</div>}
+      <DshLive />
+      <details>
+        <summary>离线实现 · 合成 fixture 诊断</summary>
       {snapshot && !fixtureAvailable && (
         <div role="alert">
           DSH Native 本地 fixture 不可用：{unavailableReason ?? '状态格式不受支持'}。原始文件保持不变；主窗口与 Codex 工作区不受影响。
@@ -255,6 +259,7 @@ export function DshNativePanel() {
           )}
         </>
       )}
+      </details>
     </section>
   )
 }

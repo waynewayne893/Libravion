@@ -1,5 +1,11 @@
 # 当前交接
 
+## [#22](https://github.com/waynewayne893/Libravion/issues/22) · M5-C Live · Codex implementation / 1
+
+- [√] 固定输入 `bbbb557a771a5c692040579032766211783c1638`，Tree `ee4c3c49a0b499cc90aa0b3a11d5cf12ae1eaa00`，本地分支 `codex/m5-c-live-runtime`。承接 [#21 离线验收](https://github.com/waynewayne893/Libravion/issues/21#issuecomment-7791349816)。
+- [√] Phase A 实施与合成验证。Windows Job、受控启动计划、Account 目录、类型化 IPC、增量事件、活动取消、隔离 SQLite 与 Schema 2 恢复已接入。Rust 173 项、独立只读 ASAR 探测 1 项、Node 85 项、SQLite 11 项通过。Windows Release 与隔离 GUI 阻断态冒烟通过。核验方式与限制见 [DSH Live](apps/desktop/src-tauri/DSH_LIVE.md)。
+- [ ] execution=succeeded（仅 Phase A），review=pending，acceptance=pending，Live=BLOCKED。未配置准入摘要。rc.3 实际有效配置、真实账户、推理、取消和重启均 not_run。独立定向复核及 Human 单独授权后方可执行 Phase B。本地证据与候选标识见任务工作树 reports/delivery/result.json。未推送或写入 Issue。
+
 ## [#21](https://github.com/waynewayne893/Libravion/issues/21) · M5-C-TARGETED-FIX-003 · Codex implementation / 4
 
 - [√] [AGY review/3](https://github.com/waynewayne893/Libravion/issues/21#issuecomment-7780647106) 对 `bc378af9a378bf944bd49a89e3e497b3cb1f2317` 裁决 REQUEST CHANGES。[本轮认领](https://github.com/waynewayne893/Libravion/issues/21#issuecomment-7790727513) 以该提交为固定输入，分支 `codex/m5-c-targeted-fix-003`。

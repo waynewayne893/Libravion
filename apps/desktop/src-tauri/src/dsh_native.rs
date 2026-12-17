@@ -1,7 +1,6 @@
 //! M5-C offline DSH native Chat-only state and fixture.
 //!
-//! No live DSH process or provider is started here. The only callable product
-//! path in this round is an explicitly labelled synthetic fixture. Persistence
+//! No live DSH process or provider is started here. Live IPC lives in dsh_live. Persistence
 //! is a separate JSON document, so the SQLite v7 schema is untouched.
 
 use crate::agent_adapter::dsh_acp::{AcpConfigCatalog, AcpUsageUpdate, DshInstallProbe, DshNativeAdapter, ACP_EVIDENCE_VERSION};
@@ -286,7 +285,7 @@ fn status_value_for_probe(probe: DshInstallProbe) -> Value {
         "probe": probe,
         "evidenceVersion": ACP_EVIDENCE_VERSION,
         "liveAdmitted": false,
-        "liveBlockedReason": if probe.live_evidence_ready() { "M5-C is offline-only; live admission remains pending" } else { "version drift or missing DSH evidence blocks live admission" },
+        "liveBlockedReason": if probe.live_evidence_ready() { "Phase B approval and measured effective configuration required" } else { "version drift or missing DSH evidence blocks live admission" },
         "adapterCapabilities": adapter.capabilities(),
         "fixtureCatalog": fixture_catalog(),
         "fixtureOnly": true,
@@ -299,12 +298,6 @@ pub fn ensure_fixture(host: &mut DshNativeHost) -> Result<Value, String> {
     Ok(host.snapshot())
 }
 
-/// Offline-only precondition helper for tests: historical evidence match plus a
-/// caller-supplied placeholder gate. This NEVER means admission; the product
-/// status hardcodes liveAdmitted=false and no production launch path is wired.
-pub fn offline_evidence_preconditions_met(probe: &DshInstallProbe, gate_placeholder: bool) -> bool {
-    probe.live_evidence_ready() && gate_placeholder
-}
 
 #[cfg(test)]
 mod tests {
@@ -346,8 +339,6 @@ mod tests {
         assert_eq!(drift.state, "version_drift");
         assert!(drift.package_version.as_deref() == Some("0.3.0-rc.3"));
         assert!(!drift.live_evidence_ready());
-        assert!(!offline_evidence_preconditions_met(&drift, true));
-        assert!(offline_evidence_preconditions_met(&matched, true));
         let matched_status = status_value_for_probe(matched.clone());
         assert_eq!(matched_status["liveAdmitted"], json!(false), "evidence match must still not admit live");
         assert_eq!(matched_status["productionLiveAdmitted"], Value::Null);

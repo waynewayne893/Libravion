@@ -72,6 +72,12 @@ export type DshNativeStatus = {
 
 export function dshAdmissionView(status: DshNativeStatus): { label: string; tone: 'teal' | 'warning' | 'neutral'; detail: string } {
   if (status.liveAdmitted) return { label: '已准入', tone: 'teal', detail: 'live ACP 连接已获授权' }
+  const failure: Record<string, string> = {
+    not_found: '未安装或路径不存在', permission_denied: '安装目录权限不足',
+    cli_missing: '未发现 ACP CLI', unknown_version: '无法识别版本',
+    archive_corrupt: '安装归档损坏', archive_unreadable: '安装归档读取失败',
+  }
+  if (failure[status.probe.state]) return { label: failure[status.probe.state]!, tone: 'warning', detail: status.probe.detail }
   if (status.probe.versionMatchesEvidence) {
     return { label: '未准入', tone: 'warning', detail: status.liveBlockedReason }
   }

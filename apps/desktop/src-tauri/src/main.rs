@@ -5,6 +5,7 @@ use tauri::{webview::NewWindowResponse, Url, WebviewUrl, WebviewWindowBuilder};
 pub mod agent_adapter;
 pub mod continuity;
 pub mod dsh_native;
+mod dsh_live;
 mod events;
 mod harness;
 mod native;
@@ -181,8 +182,13 @@ async fn reconcile(app: tauri::AppHandle, runtime_id: String, session: i64) -> I
     .map_err(|_| "核对中断")?
 }
 
-// M5-C Chat-only native DSH surface. These commands expose only discovery and
-// explicitly labelled offline fixtures; there is no live send/resume command.
+#[tauri::command]
+async fn dsh_live_request(app: tauri::AppHandle, request: dsh_live::Request, events: Channel<Value>) -> Ipc<Value> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<dsh_live::Host>().handle(request, |event| { let _ = events.send(event); })
+    }).await.map_err(|_| "DSH 宿主中断，请检查持久化记录")?
+}
+
 #[tauri::command]
 fn dsh_native_status() -> Ipc<Value> {
     Ok(dsh_native::status_value())
@@ -249,6 +255,7 @@ fn main() {
             scheduler,
             harness_capabilities,
             cancel_turn,
+            dsh_live_request,
             dsh_native_status,
             dsh_native_snapshot,
             dsh_native_fixture_seed,
@@ -285,6 +292,7 @@ fn main() {
             // setup before the main window (or the Codex workspace) is created.
             let dsh_host = dsh_native::DshNativeHost::open_for_app(base.join("dsh-native-chat.json"));
             app.manage(Mutex::new(dsh_host));
+            app.manage(dsh_live::Host::new(base.join("dsh-live")));
             let data_dir = home.join("webview2-data");
             WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .data_directory(data_dir)
@@ -304,6 +312,10 @@ fn main() {
         })
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if !window.state::<dsh_live::Host>().close() {
+                    api.prevent_close();
+                    return;
+                }
                 let core = window.state::<Core>();
                 match core.registry.try_lock() {
                     Ok(mut registry) => {
