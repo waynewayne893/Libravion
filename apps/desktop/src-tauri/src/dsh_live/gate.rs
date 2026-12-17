@@ -552,8 +552,15 @@ impl Gate {
             match leaf {
                 "workspace" | "sessions" | "agents-home" | "dsh-home" | "overlay" | "effective.yml"
                 | "approval.json" | "owner.lock" => {}
-                // The exclusive SQLite sidecar and its transient siblings.
-                _ if leaf.starts_with("chat.sqlite3") => {}
+                // The exclusive SQLite sidecar: four exact names, each a
+                // regular file with a single link. A prefix match would let an
+                // unreviewed subtree or a cross boundary hard link hide here.
+                "chat.sqlite3" | "chat.sqlite3-journal" | "chat.sqlite3-wal" | "chat.sqlite3-shm" => {
+                    if !path.is_file() {
+                        return Err(DRIFT.into());
+                    }
+                    single_link_file(&path)?;
+                }
                 _ => return Err(DRIFT.into()),
             }
         }

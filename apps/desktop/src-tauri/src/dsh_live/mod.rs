@@ -256,19 +256,32 @@ impl Connection {
         self.ledger.save(&self.book)
     }
     fn listed(&mut self, g: &Gate) -> Result<BTreeSet<String>, String> {
+        self.list_pages(g, true)
+    }
+    /// A read-only inventory for the recovery path. It never gates on the
+    /// directory invariant: a drifted tree must stay readable so that the
+    /// ownership can be preserved and reported instead of silently lost.
+    fn listed_readonly(&mut self, g: &Gate) -> Result<BTreeSet<String>, String> {
+        self.list_pages(g, false)
+    }
+    fn list_pages(&mut self, g: &Gate, gated: bool) -> Result<BTreeSet<String>, String> {
         let mut cursor = None;
         let mut found = BTreeSet::new();
         for _ in 0..64 {
             // Every page is a business RPC of its own and is checked
             // before and after the peer answered, because the peer can
             // change the isolated tree while it answers.
-            g.check_dirs(gate::Phase::Running)?;
+            if gated {
+                g.check_dirs(gate::Phase::Running)?;
+            }
             let page = self
                 .peer
                 .client
                 .list_sessions(Some(&g.cwd()), cursor.as_deref(), WAIT)
                 .map_err(protocol)?;
-            g.check_dirs(gate::Phase::Running)?;
+            if gated {
+                g.check_dirs(gate::Phase::Running)?;
+            }
             for row in page.sessions {
                 if row.cwd != g.cwd() || !found.insert(row.session_id) {
                     return Err("会话路径或身份冲突".into());
@@ -296,6 +309,8 @@ impl Connection {
                     .client
                     .new_session(&g.cwd(), WAIT)
                     .map_err(protocol)?;
+                // The peer may have changed the tree while it answered.
+                g.check_dirs(gate::Phase::Running)?;
                 account(&s.config)?;
                 let selected: [String;2] = serde_json::from_str(s.config.current_model.as_deref().ok_or(UNKNOWN)?).map_err(|_| UNKNOWN)?;
                 if g.grant.report["acp_model"] != selected[1] { return Err("初始账户模型漂移".into()); }
@@ -344,6 +359,8 @@ impl Connection {
                     .client
                     .set_config_option(&sid, &key, &value, WAIT)
                     .map_err(protocol)?;
+                // The peer may have changed the tree while it answered.
+                g.check_dirs(gate::Phase::Running)?;
                 account(&cfg)?;
             }
             Request::Send { id, request, text } => {
@@ -352,10 +369,18 @@ impl Connection {
             Request::Reconcile { id } => {
                 let sid = self.book.resolve(&id)?;
                 // Read-only on ACP. Presence on session/list alone never
-                // proves delivery, completion or stop.
-                if !self.listed(g)?.contains(&sid) {
+                // proves delivery, completion or stop. The inventory is read
+                // without the directory gate, because a drifted tree must stay
+                // observable, but a drift never settles the turn.
+                if !self.listed_readonly(g)?.contains(&sid) {
                     return Err(UNKNOWN.into());
                 }
+                // A drifted tree keeps the UNKNOWN ownership: the turn is not
+                // settled and the operator must disconnect and recover on a
+                // new transport.
+                g.check_dirs(gate::Phase::Running).map_err(|_| {
+                    "隔离目录已漂移，未知轮次所有权保留；请断开并在新的传输上恢复".to_string()
+                })?;
                 let t = self
                     .book
                     .turns

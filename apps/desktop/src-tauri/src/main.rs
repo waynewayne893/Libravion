@@ -3,6 +3,8 @@
 use tauri::{webview::NewWindowResponse, Url, WebviewUrl, WebviewWindowBuilder};
 
 pub mod agent_adapter;
+mod b1_controller;
+mod b1_controller_support;
 pub mod continuity;
 pub mod dsh_native;
 mod dsh_live;
@@ -243,6 +245,43 @@ fn is_entry(url: &Url) -> bool {
 }
 
 fn main() {
+    // The B-1 measurement controller and the shared gate check are explicit
+    // entry points of this binary. They never open the desktop window.
+    let args: Vec<String> = std::env::args().collect();
+    if let Some(index) = args.iter().position(|a| a == "--b1-controller") {
+        let config_path = args.get(index + 1).cloned().unwrap_or_default();
+        let raw = std::fs::read_to_string(&config_path).unwrap_or_default();
+        let value: Value = serde_json::from_str(&raw).unwrap_or_else(|_| json!({}));
+        let outcome = crate::b1_controller::ControllerConfig::from_value(&value)
+            .and_then(|config| crate::b1_controller::run(&config));
+        match outcome {
+            Ok(report) => println!("{}", serde_json::to_string_pretty(&report).unwrap_or_default()),
+            Err(error) => {
+                eprintln!("{error}");
+                std::process::exit(1);
+            }
+        }
+        return;
+    }
+    if let Some(index) = args.iter().position(|a| a == "--b1-gate-check") {
+        let report_path = args.get(index + 1).cloned().unwrap_or_default();
+        let workspace = args.get(index + 2).cloned().unwrap_or_default();
+        let sessions = args.get(index + 3).cloned().unwrap_or_default();
+        let raw = std::fs::read_to_string(&report_path).unwrap_or_default();
+        let value: Value = serde_json::from_str(&raw).unwrap_or_else(|_| json!({}));
+        let errors = crate::agent_adapter::dsh_acp::evaluate_effective_chat_gate(
+            &value, &workspace, &sessions,
+        )
+        .err()
+        .unwrap_or_default();
+        let ok = errors.is_empty();
+        let verdict = json!({"gate_pass": ok, "errors": errors});
+        let _ = std::fs::write(
+            report_path.replace(".json", ".gate.json"),
+            serde_json::to_vec_pretty(&verdict).unwrap_or_default(),
+        );
+        std::process::exit(if ok { 0 } else { 1 });
+    }
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             workspace,

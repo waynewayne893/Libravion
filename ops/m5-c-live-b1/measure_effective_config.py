@@ -18,7 +18,7 @@ Usage:
         --run <isolated run dir> --plan <run/plan.json> --out <evidence dir> \
         [--evidence-kind dump-static|synthetic]
 """
-import argparse, hashlib, json, sys
+import argparse, hashlib, json, os, subprocess, sys
 from pathlib import Path
 
 import yaml
@@ -147,11 +147,30 @@ def main() -> int:
         errors.append('credential watching is not disabled')
     if (cfg('acp') or {}).get('provider') != 'deepseek-account':
         errors.append('the acp profile is not the account route')
+    # The same core constraints the Rust gate enforces. A static check that
+    # disagrees with the host gate is a defect, not a second opinion.
+    if cfg('approval').get('policy') != 'never':
+        errors.append('the approval policy must be never')
+    if cfg('sandbox-policy').get('mode') != 'read-only':
+        errors.append('the sandbox mode must be read-only')
+    if cfg('permission').get('defaultPreset') != 'chat-only':
+        errors.append('the permission default preset must be chat-only')
+    preset = (cfg('permission').get('presets') or {}).get('chat-only') or {}
+    if preset.get('sandbox') != 'read-only' or preset.get('approval') != 'never':
+        errors.append('the chat-only preset must be read-only/never')
+    if cfg('session-persistence-jsonl').get('root') != str(sessions_root):
+        errors.append('the session root does not match the isolated session root')
+    if not sessions_root.is_dir():
+        errors.append('the isolated session root does not exist')
+    if cfg('session-log-deepseek').get('enabled') is not False:
+        errors.append('the session log plugin is not disabled')
+    if not (cfg('acp').get('model') or '').strip():
+        errors.append('the acp model must not be empty')
     # Every enabled row must find each service it requires. The providers are
     # pinned from the rc.3 sources, and a provider that is a plugin row must
     # itself be enabled.
-    providers = {svc: set(provs) for svc, provs in identity['service_providers'].items()}
-    plugin_packages = {row['package'] for row in identity['rows']}
+    plugin_providers = {svc: set(provs) for svc, provs in identity.get('plugin_service_providers', {}).items()}
+    host_builtin = {svc: set(provs) for svc, provs in identity.get('host_builtin_services', {}).items()}
     ids_by_package = {}
     for row in identity['rows']:
         ids_by_package.setdefault(row['package'], []).append(row['id'])
@@ -161,17 +180,29 @@ def main() -> int:
             continue
         for svc in services.get(rid, []):
             live = set()
-            for prov in providers.get(svc, []):
-                if prov not in plugin_packages:
-                    live.add(prov)
-                    continue
+            for prov in plugin_providers.get(svc, []):
                 for pid in ids_by_package.get(prov, []):
                     if pid in by and not off(pid):
                         live.add(prov)
+            # A host built-in is confirmed by the pinned source evidence.
+            for prov in host_builtin.get(svc, []):
+                live.add(prov)
             if not live:
                 missing_services.append(f'{rid} requires {svc}')
-    for missing in missing_services:
-        errors.append('a required service is not mounted: ' + missing)
+    for absent in missing_services:
+        errors.append('a required service is not mounted: ' + absent)
+    # A relation that cannot be confirmed from the sources is UNKNOWN. An
+    # unknown relation never passes.
+    unknown_services = []
+    for rid in sorted(by):
+        if off(rid):
+            continue
+        for svc in services.get(rid, []):
+            provs = plugin_providers.get(svc, set()) | host_builtin.get(svc, set())
+            if not provs:
+                unknown_services.append(f'{rid} requires {svc} (no confirmed provider)')
+    for unknown in unknown_services:
+        errors.append('a required service has no confirmed provider: ' + unknown)
 
     report = dict(
         evidence_kind=args.evidence_kind,
@@ -202,6 +233,7 @@ def main() -> int:
         active_subagent_rows=present('subagent agent-team'),
         active_workflow_rows=present('workflow-ptc ptc-runtime'),
         unknown_active_rows=unknown,
+        unknown_required_services=unknown_services,
         missing_required_services=missing_services,
         unexpected_active_rows=present(
             'goal goal-round-driver command-goal command-compact command-feedback commands '
@@ -244,6 +276,36 @@ def main() -> int:
     )
     report['errors'] = errors
     report['gate_pass'] = not errors
+    # The verdict belongs to the Rust gate: this script produces the evidence
+    # and asks the deterministic verifier for the decision, so the two cannot
+    # disagree.
+    (out / 'normalized.json').write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding='utf-8')
+    gate_bin = os.environ.get('LIBRAVION_GATE_BIN', '')
+    if gate_bin:
+        verdict = subprocess.run(
+            [gate_bin, '--b1-gate-check', str(out / 'normalized.json'), str(run / 'workspace'), str(sessions_root)],
+            capture_output=True,
+            text=True,
+        )
+        gate_report = {}
+        gate_file = out / 'normalized.gate.json'
+        if gate_file.is_file():
+            try:
+                gate_report = json.loads(gate_file.read_text(encoding='utf-8'))
+            except (OSError, json.JSONDecodeError):
+                gate_report = {}
+        report['rust_gate'] = {
+            'binary': gate_bin,
+            'exit_code': verdict.returncode,
+            'gate_pass': gate_report.get('gate_pass'),
+            'errors': gate_report.get('errors', []),
+        }
+        if gate_report.get('gate_pass') is not True:
+            report['gate_pass'] = False
+            for error in gate_report.get('errors', []):
+                if error not in report['errors']:
+                    report['errors'].append(error)
+    report['errors'] = errors
 
     (out / 'normalized.json').write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding='utf-8')
     (out / 'config-rows.json').write_text(

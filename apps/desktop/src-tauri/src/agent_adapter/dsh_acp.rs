@@ -1071,6 +1071,12 @@ pub struct AcpClient<T: AcpTransport> {
     detached_turns: BTreeSet<u64>,
     pub initialize: Option<AcpInitialize>,
     pub permission_requests: usize,
+    /// Optional RPC method whitelist. When it is set, a method that is not on
+    /// the list is refused before any frame reaches the peer.
+    allowed_methods: Option<Vec<String>>,
+    /// Every method that was sent, in order. This is the raw protocol evidence
+    /// a measurement controller reports.
+    pub sent_methods: Vec<String>,
 }
 
 impl<T: AcpTransport> AcpClient<T> {
@@ -1089,10 +1095,21 @@ impl<T: AcpTransport> AcpClient<T> {
             detached_turns: BTreeSet::new(),
             initialize: None,
             permission_requests: 0,
+            allowed_methods: None,
+            sent_methods: Vec::new(),
         }
     }
 
     pub fn runtime_id(&self) -> &str { &self.runtime_id }
+    /// Restrict the client to an explicit RPC method whitelist. The list is
+    /// checked before every frame is written to the peer.
+    pub fn restrict_to(&mut self, allowed: &[&str]) {
+        self.allowed_methods = Some(allowed.iter().map(|m| m.to_string()).collect());
+    }
+    /// The methods that were actually sent, in order.
+    pub fn sent_methods(&self) -> &[String] {
+        &self.sent_methods
+    }
     pub fn transport(&self) -> &T { &self.transport }
     pub fn shutdown(&mut self) { self.transport.shutdown(); }
     pub fn transport_mut(&mut self) -> &mut T { &mut self.transport }
@@ -1162,6 +1179,8 @@ impl<T: AcpTransport> AcpClient<T> {
             sessions,
             retired_response_ids: state.retired_response_ids.into_iter().collect(),
             initialize: state.initialize,
+            allowed_methods: None,
+            sent_methods: Vec::new(),
             permission_requests: state.permission_requests,
         })
     }
@@ -1254,6 +1273,16 @@ impl<T: AcpTransport> AcpClient<T> {
     }
 
     fn request(&mut self, method: &str, params: Value, timeout: Duration) -> Result<Value, AcpError> {
+        // The whitelist is enforced before the frame is written, so a refused
+        // method never reaches the peer.
+        if let Some(allowed) = &self.allowed_methods {
+            if !allowed.iter().any(|m| m == method) {
+                return Err(AcpError::Invalid(format!(
+                    "RPC method {method} is not on the whitelist"
+                )));
+            }
+        }
+        self.sent_methods.push(method.to_string());
         self.transport.before_control()?;
         let id = self.next_id;
         self.next_id = self.next_id.saturating_add(1);
