@@ -25,6 +25,7 @@ import darkMark from '../../../docs/assets/brand/libravion-mark-dark.svg'
 import lightMark from '../../../docs/assets/brand/libravion-mark-light.svg'
 import { ActivityPanel } from './ActivityPanel'
 import { DshNativePanel } from './DshNativePanel'
+import { NativePreview } from './NativePreview'
 import { ContinuityPanel } from './ContinuityPanel'
 import { ControlCenterNative, deriveCodexLiveStatus } from './ControlCenterNative'
 import {
@@ -193,7 +194,8 @@ export function Desktop() {
   const [delta, setDelta] = useState('')
   const [light, setLight] = useState(() => localStorage.getItem('libravion.theme') === 'light')
   const [dshVisited, setDshVisited] = useState(false)
-  const [view, setView] = useState<'workspace' | 'control' | 'dsh'>('workspace')
+  const [previewVisited, setPreviewVisited] = useState(false)
+  const [view, setView] = useState<'workspace' | 'control' | 'dsh' | 'preview'>('workspace')
   const [rightTab, setRightTab] = useState<'continuity' | 'workspace'>('continuity')
   const [continuityObservations, setContinuityObservations] = useState<ContinuityObservationBook>(
     () => emptyContinuityObservationBook(),
@@ -1135,8 +1137,16 @@ export function Desktop() {
             <Bot />
             DSH Native
           </button>
+          <button
+            type="button"
+            aria-pressed={view === 'preview'}
+            onClick={() => { setPreviewVisited(true); setView('preview') }}
+          >
+            <Bot />
+            Native Preview
+          </button>
         </nav>
-        {view !== 'dsh' && <>
+        {view !== 'dsh' && view !== 'preview' && <>
         <span className="crumb">{project?.name ?? '独立会话'}</span>
         <span
           className={`badge ${connectionPhaseTone(activityState.phase)}`}
@@ -1170,7 +1180,7 @@ export function Desktop() {
       </header>
 
       <aside className="library">
-        {view === 'dsh' ? <><h3>DSH Native</h3><small>DeepSeek Account · 仅聊天</small></> : <>
+        {view === 'preview' ? <><h3>Native Preview</h3><small>三 Agent · Human 手动操作</small></> : view === 'dsh' ? <><h3>DSH Native</h3><small>DeepSeek Account · 仅聊天</small></> : <>
         <button className="primary" disabled={!!busy} onClick={() => open('project')}>
           <FolderPlus />
           新建项目
@@ -1218,7 +1228,7 @@ export function Desktop() {
       </aside>
 
       <div className="body">
-        {view !== 'dsh' && <>
+        {view !== 'dsh' && view !== 'preview' && <>
         <div className="native-bar">
           <strong>{project?.name ?? '独立会话'}</strong>
           {project && (
@@ -1275,6 +1285,19 @@ export function Desktop() {
         </>}
         {dshVisited && <div className="control-scroll" hidden={view !== 'dsh'}>
           <DshNativePanel />
+        </div>}
+        {previewVisited && <div className="control-scroll" hidden={view !== 'preview'}>
+          <NativePreview
+            codex={{
+              phase: connectionPhaseLabel(activityState.phase),
+              connected: isConnectedPhase(activityState.phase),
+              model: model || null,
+              effort: effort || null,
+              sessions: data.sessions.length,
+              turns: data.turns.length,
+            }}
+            onOpenCodex={() => setView('workspace')}
+          />
         </div>}
         {view === 'control' ? (
           <div className="control-scroll">
@@ -1338,7 +1361,7 @@ export function Desktop() {
               currentModelName={model}
             />
           </div>
-        ) : view === 'dsh' ? null : (
+        ) : view === 'dsh' || view === 'preview' ? null : (
         <div className="columns">
           <div className="chat">
             <main>
@@ -1815,7 +1838,7 @@ export function Desktop() {
 
       <footer>
         <Database />
-        {view !== 'dsh' && <>
+        {view !== 'dsh' && view !== 'preview' && <>
         SQLite · 本机
         <span>
           {busy ||
@@ -1824,7 +1847,7 @@ export function Desktop() {
               : connectionPhaseLabel(activityState.phase))}
         </span>
         </>}
-        <span>{view === 'control' ? 'Control Center · Ctrl+Shift+M 切换' : view === 'dsh' ? 'DSH Native · Chat-only' : `${data.turns.length} 条记录`}</span>
+        <span>{view === 'control' ? 'Control Center · Ctrl+Shift+M 切换' : view === 'dsh' ? 'DSH Native · Chat-only' : view === 'preview' ? 'Native Preview · Human 手动 · 默认不启动' : `${data.turns.length} 条记录`}</span>
       </footer>
 
       {modal && (

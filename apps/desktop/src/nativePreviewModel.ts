@@ -1,0 +1,187 @@
+// Native Preview UI model. Mirrors the serde(camelCase) shapes of native_preview.rs.
+export type PreviewAgent = 'dsh' | 'antigravity'
+export type PreviewModelOption = {
+  group: string
+  groupName: string
+  value: string
+  name: string
+  description?: string | null
+}
+export type PreviewEffortOption = { value: string; name: string; description?: string | null }
+export type PreviewCatalog = {
+  modelConfigId: string | null
+  effortConfigId: string | null
+  models: PreviewModelOption[]
+  efforts: PreviewEffortOption[]
+  currentModel: string | null
+  currentEffort: string | null
+}
+export type PreviewOutcome = {
+  runtimeId: string
+  sessionId: string
+  requestId: string
+  jsonRpcId: number
+  text: string
+  messageId: string | null
+  stopReason: string
+  businessResult: 'text' | 'empty' | 'truncated' | 'refused' | 'cancelled'
+  usageUpdates: { used: number; size: number }[]
+  textChunks: number
+  permissionRequested: boolean
+  stopConfirmed: boolean
+}
+export type PreviewTurn = {
+  request: string
+  prompt: string
+  state: 'pending' | 'unknown' | 'notSent' | 'completed' | string
+  outcome: PreviewOutcome | null
+  cancelRegistered: boolean
+  reconciled: boolean
+}
+export type PreviewSession = {
+  id: string
+  agent: PreviewAgent
+  title: string
+  nativeSessionId: string | null
+  cwd: string
+  createdAt: number
+  model: string | null
+  effort: string | null
+  config: PreviewCatalog | null
+  open: boolean
+  present: boolean
+  locked: boolean
+  history: PreviewTurn[]
+}
+export type PreviewQuotaBucket = {
+  group: string
+  bucketId: string
+  bucketName: string
+  window?: string | null
+  remainingPercent: number
+  usedPercent: number
+  resetTime?: string | null
+}
+export type PreviewQuota = { status: string; detail?: string | null; sampledAt?: number | null; buckets: PreviewQuotaBucket[] }
+export type PreviewHello = {
+  protocolVersion: number
+  agentName: string
+  agentVersion: string
+  sessionList: boolean
+  sessionResume: boolean
+  sessionClose: boolean
+}
+export type PreviewAgentState = {
+  label: string
+  connected: boolean
+  blocked: boolean
+  reason: string | null
+  runtime: string | null
+  transport: string | null
+  hello: PreviewHello | null
+  jobActive: number | null
+  next: string | null
+  install: Record<string, unknown>
+  quota: PreviewQuota
+}
+export type PreviewSnapshot = {
+  schema: number
+  mode: string
+  productionAdmission: boolean
+  autoDispatch: boolean
+  strongIsolation: boolean
+  stopConfirmed: boolean
+  storeError: string | null
+  agents: Record<PreviewAgent, PreviewAgentState>
+  sessions: PreviewSession[]
+}
+export type PreviewStreamEvent = {
+  agent: PreviewAgent
+  runtime: string
+  transport: string
+  session: string
+  nativeSession: string
+  request: string
+  sequence: number
+  kind: string
+  payload: unknown
+  message: string | null
+}
+
+export const PREVIEW_STREAM_LABELS: Record<string, string> = {
+  registered: '请求已登记',
+  delta: '正在回复',
+  usage: '正在回复',
+  terminal: '收到原生终态，正在保存',
+  committed: '已保存',
+  cancelRegistered: '取消已登记，等待原生终态',
+  unknown: 'UNKNOWN · 禁止重发',
+  notSent: '未发送',
+}
+
+export const PREVIEW_BUSINESS_LABELS: Record<string, string> = {
+  text: '文本回复',
+  empty: '空回复',
+  truncated: '回复截断',
+  refused: '拒绝',
+  cancelled: '已取消',
+}
+
+export const PREVIEW_NOTICE =
+  'Human 手动实验路径：默认不启动、不发送；不接 M4/M5 自动派工、不继承生产准入；拒绝所有原生权限请求，工具/子 Agent 事件会使轮次进入 UNKNOWN。无 OS 沙箱与完整停止证明，effectiveIsolationProven=false。'
+
+export function previewModelLabel(option: Pick<PreviewModelOption, 'groupName' | 'name' | 'value'>): string {
+  const name = option.name || option.value
+  return option.groupName && option.groupName !== name ? `${option.groupName} · ${name}` : name
+}
+
+export function previewTurnStatus(turn: PreviewTurn): string {
+  if (turn.state === 'completed' && turn.outcome) {
+    const result = PREVIEW_BUSINESS_LABELS[turn.outcome.businessResult] ?? turn.outcome.businessResult
+    const cancel = turn.cancelRegistered ? '取消已登记 · ' : ''
+    return `${cancel}${result} · ${turn.outcome.stopReason} · 已保存`
+  }
+  if (turn.state === 'notSent') return '未发送 · 未扣额度'
+  if (turn.reconciled) return 'UNKNOWN · 已人工核对（不代表成功或停止）'
+  if (turn.state === 'unknown' || turn.state === 'pending') return 'UNKNOWN · 禁止重发'
+  return turn.state
+}
+
+export function previewQuotaLabel(quota: PreviewQuota): string {
+  switch (quota.status) {
+    case 'ok': return '已采样（只读，非账单）'
+    case 'notRead': return '未读取'
+    case 'unknown': return 'UNKNOWN · 无已核验接口'
+    case 'unavailable': return '不可用 / 无法解析'
+    default: return quota.status
+  }
+}
+
+export function previewQuotaBucketLabel(bucket: PreviewQuotaBucket): string {
+  const parts = [bucket.group]
+  if (bucket.bucketName) parts.push(bucket.bucketName)
+  if (bucket.window) parts.push(bucket.window)
+  return parts.join(' · ')
+}
+
+export function previewSessionStateLabel(session: PreviewSession): string {
+  if (session.locked) return 'UNKNOWN 锁'
+  if (session.open) return '已打开'
+  if (session.present) return '待恢复'
+  return '未在原生清单'
+}
+
+export function previewSendGuard(snapshot: PreviewSnapshot, agent: PreviewAgent, session: PreviewSession | null, draft: string): string | null {
+  const state = snapshot.agents[agent]
+  if (!state.connected) return '请先连接该 Agent 的 Preview'
+  if (state.blocked) return '连接已锁定，请断开并重新连接后再核对/恢复'
+  if (!state.next) return '当前没有可用的请求身份，请刷新或重新连接'
+  if (!session) return '请选择或新建一个会话'
+  if (session.agent !== agent) return '会话不属于当前 Agent'
+  if (session.locked) return '会话存在 UNKNOWN 轮次；请只读核对并解除本地锁（不会重发）'
+  if (!session.open) return '会话尚未打开；请恢复原会话或新建会话'
+  if (!session.config) return '会话没有已验证的模型/强度选项'
+  if (!draft.trim()) return '请输入文本'
+  if (new TextEncoder().encode(draft).length > 32768) return '文本超过 32768 字节上限'
+  return null
+}

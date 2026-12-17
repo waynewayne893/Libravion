@@ -1,0 +1,165 @@
+// Test-only synthetic ACP peer for Native Preview. No DSH/AGY, no network.
+// Sessions persist in the synthetic workspace so explicit resume can be tested.
+import { createInterface } from 'node:readline'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+const agent = process.argv[2] || 'dsh'
+const scenario = process.env.LIBRAVION_PREVIEW_SCENARIO || 'normal'
+const cwd = process.cwd()
+const stateFile = join(cwd, 'peer-sessions.json')
+let sessions = {}
+try { sessions = JSON.parse(readFileSync(stateFile, 'utf8')) } catch { sessions = {} }
+let seq = Object.keys(sessions).length
+const save = () => writeFileSync(stateFile, JSON.stringify(sessions))
+const dshFixture = JSON.parse(readFileSync(new URL('../src/dsh_native_fixture_config.json', import.meta.url), 'utf8'))
+const dshModelDefault = dshFixture.find(o => o.id === 'model').currentValue
+const dshEffortDefault = dshFixture.find(o => o.id === 'reasoning_effort').currentValue
+const agyEfforts = model => model === 'gemini-4-carbon' ? ['low', 'medium', 'high'] : ['low', 'medium', 'high', 'xhigh']
+const send = obj => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...obj }) + '\n')
+const reply = (id, result = {}) => send({ id, result })
+const fail = (id, code, message) => send({ id, error: { code, message } })
+const optionsFor = s => {
+  if (agent === 'dsh') {
+    const snapshot = structuredClone(dshFixture)
+    snapshot.find(o => o.id === 'model').currentValue = s.model
+    snapshot.find(o => o.id === 'reasoning_effort').currentValue = s.effort
+    return snapshot
+  }
+  return [
+    { id: 'model', category: 'model', type: 'select', currentValue: s.model, options: [
+      { value: 'gemini-4-neon', name: 'Gemini 4 Neon' },
+      { value: 'gemini-4-carbon', name: 'Gemini 4 Carbon' },
+    ] },
+    { id: 'thought_level', category: 'thought_level', type: 'select', currentValue: s.effort,
+      options: agyEfforts(s.model).map(value => ({ value, name: value })) },
+    { id: 'mode', category: 'mode', type: 'select', currentValue: 'default', options: [{ value: 'default', name: 'Default' }] },
+  ]
+}
+function newSession(sessionCwd) {
+  let sid
+  do { sid = 'native-' + agent + '-' + (++seq) } while (sessions[sid])
+  sessions[sid] = {
+    cwd: sessionCwd,
+    model: agent === 'dsh' ? dshModelDefault : 'gemini-4-neon',
+    effort: agent === 'dsh' ? dshEffortDefault : 'high',
+  }
+  save()
+  return sid
+}
+let pendingPrompt = null
+let cancelCount = 0
+let pendingPermission = null
+let permissionSession = null
+let permissionResponse = null
+
+function finishPrompt(update, stopReason = 'end_turn', chunks = null, usage = null) {
+  if (pendingPrompt === null) return
+  const id = pendingPrompt
+  pendingPrompt = null
+  if (chunks !== null) {
+    if (agent === 'antigravity') update({ sessionUpdate: 'available_commands_update', availableCommands: [] })
+    update({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'PRIVATE_THOUGHT_MARKER' } })
+    for (const chunk of chunks) update({ sessionUpdate: 'agent_message_chunk', messageId: 'm1', content: { type: 'text', text: chunk } })
+    if (usage !== null) update({ sessionUpdate: 'usage_update', used: usage[0], size: usage[1] })
+  }
+  update({ sessionUpdate: 'usage_update', used: usage ? usage[0] + 1 : 9, size: usage ? usage[1] : 4096 })
+  setTimeout(() => reply(id, { stopReason }), 15)
+}
+
+createInterface({ input: process.stdin, crlfDelay: Infinity }).on('line', line => {
+  let msg
+  try { msg = JSON.parse(line) } catch { process.exit(21) }
+  if (msg.method === undefined) {
+    if (pendingPermission !== null && msg.id === pendingPermission) {
+      permissionResponse = msg.result?.outcome?.outcome ?? 'missing'
+      const sid = permissionSession
+      const id = pendingPrompt
+      pendingPermission = null
+      pendingPrompt = null
+      send({ method: 'session/update', params: { sessionId: sid, update: { sessionUpdate: 'agent_message_chunk', messageId: 'm-perm', content: { type: 'text', text: 'permission:' + permissionResponse } } } })
+      setTimeout(() => reply(id, { stopReason: 'end_turn' }), 15)
+      return
+    }
+    return
+  }
+  const { id, method, params: p = {} } = msg
+  const update = data => send({ method: 'session/update', params: { sessionId: p.sessionId, update: data } })
+  switch (method) {
+    case 'initialize':
+      return reply(id, {
+        protocolVersion: 1,
+        agentInfo: agent === 'dsh'
+          ? { name: 'deepseek-harness-acp', version: '0.3.0-rc.3' }
+          : { name: 'antigravity-acp', version: '1.5.32' },
+        agentCapabilities: { sessionCapabilities: { list: {}, resume: {}, close: {} }, loadSession: agent === 'antigravity' },
+        promptCapabilities: { image: false, audio: false, embeddedContext: false },
+        authMethods: [],
+      })
+    case 'session/new': {
+      const sid = newSession(p.cwd)
+      return reply(id, { sessionId: sid, configOptions: optionsFor(sessions[sid]) })
+    }
+    case 'session/list': {
+      const rows = Object.entries(sessions)
+        .filter(([, s]) => !p.cwd || s.cwd === p.cwd)
+        .map(([sessionId, s]) => ({ sessionId, cwd: s.cwd }))
+      return reply(id, { sessions: rows })
+    }
+    case 'session/resume': {
+      const s = sessions[p.sessionId]
+      if (!s) return fail(id, -32002, 'Session not found: ' + p.sessionId)
+      if (s.cwd !== p.cwd) return fail(id, -32602, 'session cwd does not match')
+      if (scenario === 'resume-no-config') return reply(id, {})
+      return reply(id, { configOptions: optionsFor(s) })
+    }
+    case 'session/close': return reply(id, {})
+    case 'session/set_config_option': {
+      const s = sessions[p.sessionId]
+      if (!s) return fail(id, -32002, 'Session not found: ' + p.sessionId)
+      if (p.configId === 'model' || p.configId === 'thought_level' || p.configId === 'reasoning_effort') {
+        const current = optionsFor(s).find(o => o.id === p.configId)
+        const allowed = current ? current.options.flatMap(o => o.options ? o.options.map(x => x.value) : [o.value]) : []
+        if (!current || !allowed.includes(p.value)) return fail(id, -32602, 'bad option value')
+        if (p.configId === 'model') {
+          s.model = p.value
+          if (agent === 'antigravity') s.effort = 'high'
+        } else s.effort = p.value
+        save()
+        return reply(id, { configOptions: optionsFor(s) })
+      }
+      return fail(id, -32602, 'bad option id')
+    }
+    case 'session/cancel': {
+      cancelCount += 1
+      if (cancelCount > 1) process.exit(19)
+      if (pendingPrompt !== null) {
+        const target = pendingPrompt
+        pendingPrompt = null
+        setTimeout(() => reply(target, { stopReason: 'cancelled' }), 30)
+      }
+      return
+    }
+    case 'session/prompt': {
+      pendingPrompt = id
+      const text = p.prompt?.[0]?.text ?? ''
+      if (text === 'crash') return setTimeout(() => process.exit(17), 20)
+      if (text === 'hang') return
+      if (text === 'tool') return update({ sessionUpdate: 'tool_call', toolCallId: 't1', title: 'synthetic tool' })
+      if (text === 'subagent') return update({ sessionUpdate: 'subagent_update' })
+      if (text === 'permission') {
+        pendingPermission = 900
+        permissionSession = p.sessionId
+        return send({ id: 900, method: 'session/request_permission', params: { sessionId: p.sessionId, options: [] } })
+      }
+      if (text === 'empty') return finishPrompt(update, 'end_turn')
+      if (text === 'max') return finishPrompt(update, 'max_tokens', ['trunc'], null)
+      if (text === 'wait') return
+      if (text === 'slow') return setTimeout(() => finishPrompt(update, 'end_turn', ['slow done'], null), 500)
+      if (agent === 'dsh') return finishPrompt(update, 'end_turn', ['Hello ', 'world'], [7, 2048])
+      return finishPrompt(update, 'end_turn', ['Agy ', 'OK'], [7, 2048])
+    }
+    default:
+      return fail(id, -32601, 'unknown method')
+  }
+})

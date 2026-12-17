@@ -1,0 +1,431 @@
+use super::*;
+use serde_json::json;
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
+
+static NEXT: AtomicU64 = AtomicU64::new(1);
+
+fn temp_root(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!(
+        "libravion-native-preview-{}-{name}-{}",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+fn node() -> PathBuf {
+    std::env::split_paths(&std::env::var_os("PATH").unwrap())
+        .map(|p| p.join("node.exe"))
+        .find(|p| p.is_file())
+        .expect("node.exe on PATH for synthetic ACP peer")
+}
+
+fn peer_script() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/native-preview-peer.mjs")
+}
+
+fn host_at(root: &Path, scenario: &str) -> Host {
+    Host::new(root.to_path_buf()).with_test_peer(node(), peer_script(), scenario)
+}
+
+fn host_for(name: &str, scenario: &str) -> Host {
+    host_at(&temp_root(name), scenario)
+}
+
+fn parse(v: Value) -> Request {
+    serde_json::from_value(v).expect("preview request shape")
+}
+
+fn call(h: &Host, v: Value) -> Result<Value, String> {
+    h.handle(parse(v), |_| {})
+}
+
+fn ok(h: &Host, v: Value) -> Value {
+    let label = v.to_string();
+    call(h, v).unwrap_or_else(|e| panic!("preview operation {label}: {e}"))
+}
+
+#[test]
+fn status_is_honest_and_no_webview_authority() {
+    let h = Host::new(temp_root("status"));
+    let s = ok(&h, json!({"op":"status"}));
+    assert_eq!(s["mode"], "human-preview");
+    assert_eq!(s["productionAdmission"], false);
+    assert_eq!(s["autoDispatch"], false);
+    assert_eq!(s["strongIsolation"], false);
+    assert_eq!(s["stopConfirmed"], false);
+    assert_eq!(s["agents"]["dsh"]["connected"], false);
+    assert_eq!(s["agents"]["antigravity"]["connected"], false);
+    assert_eq!(s["agents"]["dsh"]["quota"]["status"], "unknown");
+    assert!(s["sessions"].as_array().unwrap().is_empty());
+
+    assert!(call(&h, json!({"op":"new","agent":"dsh"})).is_err());
+    assert!(call(&h, json!({"op":"send","agent":"dsh","id":"x","request":"r","text":"hi"})).is_err());
+    assert!(call(&h, json!({"op":"cancel","agent":"dsh","id":"x","request":"r"})).is_err());
+
+    for bad in [
+        json!({"op":"connect","agent":"codex"}),
+        json!({"op":"connect","agent":"dsh","exe":"C:\\evil.exe"}),
+        json!({"op":"connect","agent":"antigravity","env":{"X":"1"}}),
+        json!({"op":"connect","agent":"dsh","cwd":"C:\\"}),
+        json!({"op":"send","agent":"dsh","id":"a","request":"r","text":"x","cwd":"."}),
+    ] {
+        assert!(serde_json::from_value::<Request>(bad).is_err(), "webview must not add command/env fields");
+    }
+}
+
+#[test]
+fn dsh_preview_dynamic_config_streams_and_persists_public_text_only() {
+    let h = host_for("dsh", "normal");
+    let s = ok(&h, json!({"op":"connect","agent":"dsh"}));
+    assert_eq!(s["agents"]["dsh"]["connected"], true);
+    assert_eq!(s["agents"]["dsh"]["blocked"], false);
+    assert_eq!(s["agents"]["dsh"]["hello"]["agentName"], "deepseek-harness-acp");
+
+    let s = ok(&h, json!({"op":"new","agent":"dsh"}));
+    assert_eq!(s["sessions"].as_array().unwrap().len(), 1);
+    let id = s["sessions"][0]["id"].as_str().unwrap().to_string();
+    assert_eq!(s["sessions"][0]["agent"], "dsh");
+    assert_eq!(s["sessions"][0]["open"], true);
+    assert_eq!(s["sessions"][0]["locked"], false);
+    let config = &s["sessions"][0]["config"];
+    assert_eq!(config["modelConfigId"], "model");
+    assert_eq!(config["effortConfigId"], "reasoning_effort");
+    assert_eq!(config["models"].as_array().unwrap().len(), 4);
+    let alt_model = config["models"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["value"] != config["currentModel"])
+        .unwrap()["value"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let s = ok(&h, json!({"op":"select","agent":"dsh","id":id,"key":"model","value":alt_model}));
+    assert_eq!(s["sessions"][0]["model"], alt_model);
+    let current_effort = s["sessions"][0]["config"]["currentEffort"].as_str().unwrap().to_string();
+    let alt_effort = s["sessions"][0]["config"]["efforts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["value"] != current_effort.as_str())
+        .unwrap()["value"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let s = ok(&h, json!({"op":"select","agent":"dsh","id":id,"key":"reasoning_effort","value":alt_effort}));
+    assert_eq!(s["sessions"][0]["effort"], alt_effort);
+
+    let next = s["agents"]["dsh"]["next"].as_str().unwrap().to_string();
+    let events = Rc::new(RefCell::new(Vec::<Value>::new()));
+    let got = h
+        .handle(
+            parse(json!({"op":"send","agent":"dsh","id":id,"request":next,"text":"hello"})),
+            |event| events.borrow_mut().push(event),
+        )
+        .unwrap();
+    let events = events.borrow();
+    let kinds: Vec<&str> = events.iter().map(|e| e["kind"].as_str().unwrap()).collect();
+    assert_eq!(kinds[0], "registered");
+    assert!(kinds.contains(&"delta"));
+    assert!(kinds.contains(&"usage"));
+    assert!(kinds.contains(&"terminal"));
+    assert!(kinds.contains(&"committed"));
+    assert!(events.iter().all(|e| e["agent"] == "dsh" && e["request"] == next));
+    let deltas: String = events
+        .iter()
+        .filter(|e| e["kind"] == "delta")
+        .map(|e| e["payload"].as_str().unwrap())
+        .collect();
+    assert_eq!(deltas, "Hello world");
+
+    let history = got["sessions"][0]["history"].as_array().unwrap();
+    assert_eq!(history.len(), 1);
+    let turn = &history[0];
+    assert_eq!(turn["state"], "completed");
+    assert_eq!(turn["outcome"]["text"], "Hello world");
+    assert_eq!(turn["outcome"]["stopReason"], "end_turn");
+    assert_eq!(turn["outcome"]["businessResult"], "text");
+    assert_eq!(turn["outcome"]["stopConfirmed"], false);
+    assert_eq!(got["sessions"][0]["locked"], false);
+    assert!(!serde_json::to_string(&got).unwrap().contains("PRIVATE_THOUGHT_MARKER"));
+    assert!(!std::fs::read_to_string(h.book_path.clone()).unwrap().contains("PRIVATE_THOUGHT_MARKER"));
+
+    assert!(call(&h, json!({"op":"send","agent":"dsh","id":id,"request":next,"text":"replay"})).is_err());
+}
+
+#[test]
+fn antigravity_preview_dynamic_model_refreshes_effort_and_streams() {
+    let h = host_for("agy", "normal");
+    let s = ok(&h, json!({"op":"connect","agent":"antigravity"}));
+    assert_eq!(s["agents"]["antigravity"]["hello"]["agentVersion"], "1.5.32");
+    let s = ok(&h, json!({"op":"new","agent":"antigravity"}));
+    let id = s["sessions"][0]["id"].as_str().unwrap().to_string();
+    assert_eq!(s["sessions"][0]["agent"], "antigravity");
+    assert_eq!(s["sessions"][0]["config"]["effortConfigId"], "thought_level");
+    assert_eq!(s["sessions"][0]["config"]["currentModel"], "gemini-4-neon");
+    assert_eq!(s["sessions"][0]["config"]["efforts"].as_array().unwrap().len(), 4);
+
+    let s = ok(&h, json!({"op":"select","agent":"antigravity","id":id,"key":"model","value":"gemini-4-carbon"}));
+    assert_eq!(s["sessions"][0]["model"], "gemini-4-carbon");
+    let efforts = s["sessions"][0]["config"]["efforts"].as_array().unwrap();
+    assert_eq!(efforts.len(), 3);
+    assert_eq!(efforts[0]["value"], "low");
+    assert_eq!(s["sessions"][0]["config"]["currentEffort"], "high");
+
+    let s = ok(&h, json!({"op":"select","agent":"antigravity","id":id,"key":"thought_level","value":"low"}));
+    assert_eq!(s["sessions"][0]["effort"], "low");
+    assert!(call(&h, json!({"op":"select","agent":"antigravity","id":id,"key":"thought_level","value":"xhigh"})).is_err());
+
+    let next = s["agents"]["antigravity"]["next"].as_str().unwrap().to_string();
+    let events = Rc::new(RefCell::new(Vec::<Value>::new()));
+    let got = h
+        .handle(
+            parse(json!({"op":"send","agent":"antigravity","id":id,"request":next,"text":"hello agy"})),
+            |event| events.borrow_mut().push(event),
+        )
+        .unwrap();
+    let events = events.borrow();
+    assert!(events.iter().any(|e| e["kind"] == "delta"));
+    let deltas: String = events
+        .iter()
+        .filter(|e| e["kind"] == "delta")
+        .map(|e| e["payload"].as_str().unwrap())
+        .collect();
+    assert_eq!(deltas, "Agy OK");
+    let turn = &got["sessions"][0]["history"][0];
+    assert_eq!(turn["state"], "completed");
+    assert_eq!(turn["outcome"]["text"], "Agy OK");
+    assert_eq!(turn["outcome"]["stopReason"], "end_turn");
+    let usage = turn["outcome"]["usageUpdates"].as_array().unwrap();
+    assert_eq!(usage.last().unwrap()["used"], 8);
+    assert_eq!(got["sessions"][0]["config"]["currentModel"], "gemini-4-carbon");
+    assert!(!serde_json::to_string(&got).unwrap().contains("PRIVATE_THOUGHT_MARKER"));
+}
+
+#[test]
+fn antigravity_resume_accepts_ack_without_config_by_rebinding_persisted_catalog() {
+    let root = temp_root("agy-resume");
+    let h = host_at(&root, "resume-no-config");
+    ok(&h, json!({"op":"connect","agent":"antigravity"}));
+    let s = ok(&h, json!({"op":"new","agent":"antigravity"}));
+    let id = s["sessions"][0]["id"].as_str().unwrap().to_string();
+    ok(&h, json!({"op":"select","agent":"antigravity","id":id,"key":"model","value":"gemini-4-carbon"}));
+    ok(&h, json!({"op":"disconnect","agent":"antigravity"}));
+    let s = ok(&h, json!({"op":"connect","agent":"antigravity"}));
+    assert_eq!(s["sessions"][0]["open"], false);
+    assert_eq!(s["sessions"][0]["present"], true);
+    let s = ok(&h, json!({"op":"resume","agent":"antigravity","id":id}));
+    assert_eq!(s["sessions"][0]["open"], true);
+    assert_eq!(s["sessions"][0]["model"], "gemini-4-carbon");
+    assert_eq!(s["sessions"][0]["config"]["currentModel"], "gemini-4-carbon");
+    let next = s["agents"]["antigravity"]["next"].as_str().unwrap().to_string();
+    let s = ok(&h, json!({"op":"send","agent":"antigravity","id":id,"request":next,"text":"resume"}));
+    assert_eq!(s["sessions"][0]["history"][0]["outcome"]["text"], "Agy OK");
+}
+
+#[test]
+fn sessions_are_independent_and_restart_requires_explicit_resume() {
+    let root = temp_root("sessions");
+    let h = host_at(&root, "normal");
+    ok(&h, json!({"op":"connect","agent":"dsh"}));
+    ok(&h, json!({"op":"new","agent":"dsh"}));
+    let s = ok(&h, json!({"op":"new","agent":"dsh"}));
+    let a = s["sessions"][0]["id"].as_str().unwrap().to_string();
+    let b = s["sessions"][1]["id"].as_str().unwrap().to_string();
+    let next = s["agents"]["dsh"]["next"].as_str().unwrap().to_string();
+    ok(&h, json!({"op":"send","agent":"dsh","id":a,"request":next,"text":"first"}));
+    let s = ok(&h, json!({"op":"status"}));
+    assert_eq!(s["sessions"][0]["history"].as_array().unwrap().len(), 1);
+    assert_eq!(s["sessions"][1]["history"].as_array().unwrap().len(), 0);
+
+    let s = ok(&h, json!({"op":"disconnect","agent":"dsh"}));
+    assert_eq!(s["agents"]["dsh"]["connected"], false);
+    assert_eq!(s["sessions"][0]["open"], false);
+    ok(&h, json!({"op":"connect","agent":"dsh"}));
+    let s = ok(&h, json!({"op":"list","agent":"dsh"}));
+    assert_eq!(s["sessions"][0]["present"], true);
+    assert_eq!(s["sessions"][0]["open"], false);
+    let next = s["agents"]["dsh"]["next"].as_str().unwrap().to_string();
+    let err = call(&h, json!({"op":"send","agent":"dsh","id":a,"request":next,"text":"blocked"})).unwrap_err();
+    assert!(err.contains("打开") || err.contains("恢复"), "{err}");
+    let s = ok(&h, json!({"op":"resume","agent":"dsh","id":a}));
+    assert_eq!(s["sessions"][0]["open"], true);
+    assert_eq!(s["sessions"][0]["history"].as_array().unwrap().len(), 1);
+    assert_eq!(s["sessions"][1]["open"], false);
+    assert!(call(&h, json!({"op":"resume","agent":"dsh","id":a})).is_err());
+    let next = s["agents"]["dsh"]["next"].as_str().unwrap().to_string();
+    let s = ok(&h, json!({"op":"send","agent":"dsh","id":a,"request":next,"text":"second"}));
+    assert_eq!(s["sessions"][0]["history"].as_array().unwrap().len(), 2);
+    assert_eq!(s["sessions"][1]["history"].as_array().unwrap().len(), 0);
+
+    drop(h);
+    let h2 = host_at(&root, "normal");
+    let s = ok(&h2, json!({"op":"status"}));
+    assert_eq!(s["sessions"].as_array().unwrap().len(), 2);
+    assert_eq!(s["sessions"][0]["open"], false);
+    assert_eq!(s["sessions"][0]["history"].as_array().unwrap().len(), 2);
+    assert_eq!(s["sessions"][0]["history"].as_array().unwrap().last().unwrap()["outcome"]["text"], "Hello world");
+    let _ = b;
+}
+
+#[test]
+fn unknown_turn_locks_until_disconnect_reconcile_and_explicit_resume() {
+    let root = temp_root("unknown");
+    let h = host_at(&root, "normal");
+    ok(&h, json!({"op":"connect","agent":"dsh"}));
+    let s = ok(&h, json!({"op":"new","agent":"dsh"}));
+    let id = s["sessions"][0]["id"].as_str().unwrap().to_string();
+    let next = s["agents"]["dsh"]["next"].as_str().unwrap().to_string();
+    let err = call(&h, json!({"op":"send","agent":"dsh","id":id,"request":next,"text":"crash"})).unwrap_err();
+    assert!(err.contains("UNKNOWN") || err.contains("中断") || err.contains("异常"), "{err}");
+
+    let s = ok(&h, json!({"op":"status"}));
+    assert_eq!(s["agents"]["dsh"]["blocked"], true);
+    assert_eq!(s["sessions"][0]["locked"], true);
+    assert_eq!(s["sessions"][0]["history"][0]["state"], "unknown");
+    assert!(s["sessions"][0]["history"][0]["outcome"].is_null());
+    assert!(s["agents"]["dsh"]["next"].is_null());
+    assert!(call(&h, json!({"op":"send","agent":"dsh","id":id,"request":"blocked","text":"again"})).is_err());
+    assert!(call(&h, json!({"op":"reconcile","agent":"dsh","id":id})).is_err());
+    ok(&h, json!({"op":"disconnect","agent":"dsh"}));
+    drop(h);
+
+    let h2 = host_at(&root, "normal");
+    let s = ok(&h2, json!({"op":"status"}));
+    assert_eq!(s["sessions"][0]["locked"], true);
+    assert_eq!(s["sessions"][0]["history"][0]["state"], "unknown");
+    ok(&h2, json!({"op":"connect","agent":"dsh"}));
+    let s = ok(&h2, json!({"op":"reconcile","agent":"dsh","id":id}));
+    assert_eq!(s["sessions"][0]["locked"], false);
+    assert_eq!(s["sessions"][0]["history"][0]["state"], "unknown");
+    assert_eq!(s["sessions"][0]["history"][0]["reconciled"], true);
+    assert_eq!(s["sessions"][0]["open"], false);
+    let s = ok(&h2, json!({"op":"resume","agent":"dsh","id":id}));
+    let next = s["agents"]["dsh"]["next"].as_str().unwrap().to_string();
+    let s = ok(&h2, json!({"op":"send","agent":"dsh","id":id,"request":next,"text":"after reconcile"}));
+    let history = s["sessions"][0]["history"].as_array().unwrap();
+    assert_eq!(history.len(), 2);
+    assert_eq!(history[0]["reconciled"], true);
+    assert_eq!(history[1]["outcome"]["text"], "Hello world");
+}
+
+#[test]
+fn tool_and_subagent_events_never_become_success_and_permission_is_always_denied() {
+    let h = host_for("tool", "normal");
+    ok(&h, json!({"op":"connect","agent":"dsh"}));
+    let s = ok(&h, json!({"op":"new","agent":"dsh"}));
+    let id = s["sessions"][0]["id"].as_str().unwrap().to_string();
+    let next = s["agents"]["dsh"]["next"].as_str().unwrap().to_string();
+    assert!(call(&h, json!({"op":"send","agent":"dsh","id":id,"request":next,"text":"tool"})).is_err());
+    let s = ok(&h, json!({"op":"status"}));
+    assert_eq!(s["agents"]["dsh"]["blocked"], true);
+    assert_eq!(s["sessions"][0]["history"][0]["state"], "unknown");
+    assert!(s["sessions"][0]["history"][0]["outcome"].is_null());
+
+    let h = host_for("permission", "normal");
+    ok(&h, json!({"op":"connect","agent":"dsh"}));
+    let s = ok(&h, json!({"op":"new","agent":"dsh"}));
+    let id = s["sessions"][0]["id"].as_str().unwrap().to_string();
+    let next = s["agents"]["dsh"]["next"].as_str().unwrap().to_string();
+    let s = ok(&h, json!({"op":"send","agent":"dsh","id":id,"request":next,"text":"permission"}));
+    let turn = &s["sessions"][0]["history"][0];
+    assert_eq!(turn["state"], "completed");
+    assert_eq!(turn["outcome"]["text"], "permission:cancelled");
+    assert_eq!(turn["outcome"]["permissionRequested"], true);
+    assert_eq!(turn["outcome"]["stopConfirmed"], false);
+    assert!(!serde_json::to_string(&s).unwrap().contains("permission:approved"));
+}
+
+#[test]
+fn cancel_is_queued_while_prompt_is_in_flight_and_never_claims_stop_proof() {
+    let root = temp_root("cancel");
+    let h = Arc::new(host_at(&root, "normal"));
+    ok(&h, json!({"op":"connect","agent":"dsh"}));
+    let s = ok(&h, json!({"op":"new","agent":"dsh"}));
+    let id = s["sessions"][0]["id"].as_str().unwrap().to_string();
+    let next = s["agents"]["dsh"]["next"].as_str().unwrap().to_string();
+    let (tx, rx) = std::sync::mpsc::channel::<Value>();
+    let sender = Arc::clone(&h);
+    let send_id = id.clone();
+    let send_next = next.clone();
+    let worker = std::thread::spawn(move || {
+        sender.handle(
+            parse(json!({"op":"send","agent":"dsh","id":send_id,"request":send_next,"text":"slow"})),
+            |event| {
+                let _ = tx.send(event);
+            },
+        )
+    });
+    let first = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+    assert_eq!(first["kind"], "registered");
+    let cancelled = ok(&h, json!({"op":"cancel","agent":"dsh","id":id,"request":next}));
+    assert_eq!(cancelled["queued"], true);
+    assert_eq!(cancelled["stopConfirmed"], false);
+    let mut kinds = vec![first["kind"].as_str().unwrap().to_string()];
+    while let Ok(event) = rx.recv_timeout(Duration::from_secs(10)) {
+        kinds.push(event["kind"].as_str().unwrap().to_string());
+        if event["kind"] == "committed" {
+            break;
+        }
+    }
+    let s = worker.join().unwrap().unwrap();
+    assert!(kinds.iter().any(|k| k == "cancelRegistered"), "{kinds:?}");
+    let turn = &s["sessions"][0]["history"][0];
+    assert_eq!(turn["cancelRegistered"], true);
+    assert_eq!(turn["state"], "completed");
+    assert_eq!(turn["outcome"]["stopReason"], "cancelled");
+    assert_eq!(turn["outcome"]["businessResult"], "cancelled");
+    assert_eq!(turn["outcome"]["stopConfirmed"], false);
+    assert!(call(&h, json!({"op":"cancel","agent":"dsh","id":id,"request":next})).is_err());
+}
+
+#[test]
+fn agy_usage_parser_and_dsh_unknown_quota_are_minimal_and_honest() {
+    let sample = concat!(
+        "noise before json\n",
+        "{\"status\":\"SUCCESS\",\"command\":{\"name\":\"usage\",\"data\":{\"num_turns\":0,\"total_tokens\":0,\"groups\":[",
+        "{\"name\":\"Gemini Models\",\"buckets\":[",
+        "{\"id\":\"gemini-weekly\",\"name\":\"Weekly\",\"window\":\"weekly\",\"remaining_fraction\":0.0648,\"reset_time\":\"2026-12-20T00:00:00Z\"},",
+        "{\"id\":\"gemini-5h\",\"name\":\"Session\",\"window\":\"5h\",\"remaining_fraction\":0.9,\"reset_time\":\"1970-01-01T00:00:00Z\"}]},",
+        "{\"name\":\"Claude and GPT Models\",\"buckets\":[",
+        "{\"id\":\"3p-weekly\",\"name\":\"Weekly\",\"window\":\"weekly\",\"remaining_fraction\":0.5,\"disabled\":true}]}]}}}"
+    );
+    let buckets = parse_agy_usage(sample).expect("verified AGY usage envelope shape");
+    assert_eq!(buckets.len(), 2);
+    assert_eq!(buckets[0]["group"], "Gemini Models");
+    assert_eq!(buckets[0]["window"], "weekly");
+    assert_eq!(buckets[0]["bucketId"], "gemini-weekly");
+    assert_eq!(buckets[0]["remainingPercent"], 6);
+    assert_eq!(buckets[0]["usedPercent"], 94);
+    assert_eq!(buckets[0]["resetTime"], "2026-12-20T00:00:00Z");
+    assert_eq!(buckets[1]["remainingPercent"], 90);
+
+    assert!(parse_agy_usage("{\"status\":\"ERROR\",\"error\":\"denied\"}").is_none());
+    assert!(parse_agy_usage(&sample.replace("\"num_turns\":0", "\"num_turns\":1")).is_none());
+    assert!(parse_agy_usage("not json").is_none());
+
+    let h = Host::new(temp_root("quota"));
+    let s = ok(&h, json!({"op":"quota","agent":"dsh"}));
+    assert_eq!(s["agents"]["dsh"]["quota"]["status"], "unknown");
+    assert!(s["agents"]["dsh"]["quota"]["buckets"].as_array().unwrap().is_empty());
+    assert_eq!(s["agents"]["antigravity"]["quota"]["status"], "notRead");
+}
+
+#[test]
+fn preview_environment_is_host_allowlisted() {
+    let dsh = preview_env(PreviewAgent::Dsh);
+    assert!(dsh.iter().any(|(k, v)| k == "ELECTRON_RUN_AS_NODE" && v == "1"));
+    assert!(!dsh.iter().any(|(k, _)| k.to_string_lossy().eq_ignore_ascii_case("DSH_PERMISSION_MODE")));
+    let agy = preview_env(PreviewAgent::Antigravity);
+    assert!(agy.iter().any(|(k, v)| k == "AGY_CLI_DISABLE_AUTO_UPDATE" && v == "true"));
+    for (k, _) in dsh.iter().chain(agy.iter()) {
+        let name = k.to_string_lossy().to_ascii_lowercase();
+        assert!(!name.starts_with("orca_"), "{name}");
+        assert!(!name.contains("api_key") && !name.contains("token") && !name.contains("secret"), "{name}");
+    }
+}

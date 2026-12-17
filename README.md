@@ -86,6 +86,7 @@ affiliation, or verified integration.
 - **Implemented** — This repository contains [engineering rules](AGENTS.md), a [task template](.github/ISSUE_TEMPLATE/engineering-task.md), and [research records](docs/README.md#wf5-研究与历史).
 - **Experimentally Verified** — Earlier supervised Codex and Antigravity trials have [limited acceptance records](HANDOFF.md). The results apply only to those trials.
 - **In Design** — Workspace, Control Center, the Harness, and provider adapters.
+- **Candidate (local, Windows, #23)** — A Human-operated *Native Preview* workbench for Codex, DeepSeek Harness, and Antigravity exists in the desktop source. It is tested with synthetic peers only; production admission remains blocked and no real account session has been run. See [Native Preview limits](apps/desktop/src-tauri/NATIVE_PREVIEW.md).
 - **Planned** — Define implementation tasks and acceptance criteria for human approval.
 - **Not Yet Verified** — Cross-provider dispatch, session isolation, cancellation, recovery, and unattended operation.
 

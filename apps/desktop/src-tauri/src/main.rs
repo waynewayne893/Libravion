@@ -6,6 +6,7 @@ pub mod agent_adapter;
 pub mod continuity;
 pub mod dsh_native;
 mod dsh_live;
+mod native_preview;
 mod events;
 mod harness;
 mod native;
@@ -190,6 +191,13 @@ async fn dsh_live_request(app: tauri::AppHandle, request: dsh_live::Request, eve
 }
 
 #[tauri::command]
+async fn native_preview_request(app: tauri::AppHandle, request: native_preview::Request, events: Channel<Value>) -> Ipc<Value> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<native_preview::Host>().handle(request, |event| { let _ = events.send(event); })
+    }).await.map_err(|_| "Native Preview 宿主中断，请核对持久化记录")?
+}
+
+#[tauri::command]
 fn dsh_native_status() -> Ipc<Value> {
     Ok(dsh_native::status_value())
 }
@@ -256,6 +264,7 @@ fn main() {
             harness_capabilities,
             cancel_turn,
             dsh_live_request,
+            native_preview_request,
             dsh_native_status,
             dsh_native_snapshot,
             dsh_native_fixture_seed,
@@ -293,6 +302,7 @@ fn main() {
             let dsh_host = dsh_native::DshNativeHost::open_for_app(base.join("dsh-native-chat.json"));
             app.manage(Mutex::new(dsh_host));
             app.manage(dsh_live::Host::new(base.join("dsh-live")));
+            app.manage(native_preview::Host::new(base.join("native-preview")));
             let data_dir = home.join("webview2-data");
             WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .data_directory(data_dir)
@@ -313,6 +323,10 @@ fn main() {
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 if !window.state::<dsh_live::Host>().close() {
+                    api.prevent_close();
+                    return;
+                }
+                if !window.state::<native_preview::Host>().close() {
                     api.prevent_close();
                     return;
                 }

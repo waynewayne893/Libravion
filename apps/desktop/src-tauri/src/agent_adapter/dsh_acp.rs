@@ -1282,6 +1282,30 @@ impl<T: AcpTransport> AcpClient<T> {
     }
 
     pub fn resume_session(&mut self, session_id: &str, cwd: &str, timeout: Duration) -> Result<AcpConfigCatalog, AcpError> {
+        self.resume_session_inner(session_id, cwd, timeout, None)
+    }
+
+    /// Native Preview only: an agent such as Antigravity may acknowledge
+    /// `session/resume` without echoing `configOptions`. The previously
+    /// persisted and validated catalog is then re-bound unchanged. DSH Live
+    /// keeps the strict `resume_session` path above.
+    pub fn resume_session_with_catalog(
+        &mut self,
+        session_id: &str,
+        cwd: &str,
+        timeout: Duration,
+        fallback: AcpConfigCatalog,
+    ) -> Result<AcpConfigCatalog, AcpError> {
+        self.resume_session_inner(session_id, cwd, timeout, Some(fallback))
+    }
+
+    fn resume_session_inner(
+        &mut self,
+        session_id: &str,
+        cwd: &str,
+        timeout: Duration,
+        fallback: Option<AcpConfigCatalog>,
+    ) -> Result<AcpConfigCatalog, AcpError> {
         if session_id.trim().is_empty() || cwd.trim().is_empty() {
             return Err(AcpError::Invalid("session/resume requires non-empty sessionId and cwd".into()));
         }
@@ -1297,11 +1321,27 @@ impl<T: AcpTransport> AcpClient<T> {
                 return Err(error);
             }
         };
-        let config = match self.parse_validated_config(&result, "session/resume") {
-            Ok(config) => config,
-            Err(error) => {
-                self.mark_needs_reconcile(session_id);
-                return Err(error);
+        let config = if result.get("configOptions").is_some() {
+            match self.parse_validated_config(&result, "session/resume") {
+                Ok(config) => config,
+                Err(error) => {
+                    self.mark_needs_reconcile(session_id);
+                    return Err(error);
+                }
+            }
+        } else {
+            match fallback {
+                Some(config) => {
+                    if let Err(error) = config.validate_for_binding() {
+                        self.mark_needs_reconcile(session_id);
+                        return Err(error);
+                    }
+                    config
+                }
+                None => {
+                    self.mark_needs_reconcile(session_id);
+                    return Err(AcpError::Protocol("session/resume lacks configOptions".into()));
+                }
             }
         };
         match self.sessions.get_mut(session_id) {
@@ -1379,6 +1419,19 @@ impl<T: AcpTransport> AcpClient<T> {
     }
 
     pub fn set_config_option(&mut self, session_id: &str, config_id: &str, value: &str, timeout: Duration) -> Result<AcpConfigCatalog, AcpError> {
+        self.set_config_option_inner(session_id, config_id, value, timeout, false)
+    }
+
+    /// Native Preview only: Antigravity refreshes dependent effort options
+    /// after a model change. The requested selector must still be confirmed and
+    /// the model catalog must not change; only the dependent effort catalog and
+    /// its current value may be refreshed by the agent. DSH Live keeps using
+    /// the strict method above.
+    pub fn set_config_option_relaxed(&mut self, session_id: &str, config_id: &str, value: &str, timeout: Duration) -> Result<AcpConfigCatalog, AcpError> {
+        self.set_config_option_inner(session_id, config_id, value, timeout, true)
+    }
+
+    fn set_config_option_inner(&mut self, session_id: &str, config_id: &str, value: &str, timeout: Duration, relaxed: bool) -> Result<AcpConfigCatalog, AcpError> {
         let (current, is_model, is_effort) = {
             let binding = self.sessions.get(session_id).ok_or_else(|| AcpError::Invalid("unknown DSH native session".into()))?;
             if binding.unknown_turn.is_some() {
@@ -1411,10 +1464,19 @@ impl<T: AcpTransport> AcpClient<T> {
                 return Err(error);
             }
         };
-        let mut expected = current;
+        let mut expected = current.clone();
         if is_model { expected.current_model = Some(value.to_string()); }
         if is_effort { expected.current_effort = Some(value.to_string()); }
-        if config != expected {
+        let confirmed = if relaxed {
+            let selected_confirmed = if is_model { config.current_model.as_deref() == Some(value) } else { config.current_effort.as_deref() == Some(value) };
+            let selectors_same = config.model_config_id == current.model_config_id && config.effort_config_id == current.effort_config_id;
+            let model_catalog_same = config.models.len() == current.models.len()
+                && config.models.iter().all(|m| current.models.iter().any(|old| old.value == m.value));
+            selected_confirmed && selectors_same && model_catalog_same
+        } else {
+            config == expected
+        };
+        if !confirmed {
             self.mark_needs_reconcile(session_id);
             return Err(AcpError::Protocol("set_config_option response drifted from the explicitly selected change; reconcile with session/resume".into()));
         }

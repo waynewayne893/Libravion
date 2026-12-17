@@ -174,3 +174,18 @@
 .dsh-native-messages article { display:grid; gap:4px; padding-bottom:10px; border-bottom:1px solid var(--line) }
 .dsh-native-messages article:last-child { border-bottom:none }
 .dsh-native-panel textarea { min-height:64px }
+
+/* Native Preview · human-operated three-agent workbench (no production admission) */
+.native-preview h1 { font-size:20px; margin:0 }
+.native-preview h2 { font-size:16px; margin:0 }
+.native-preview .between { flex-wrap:wrap; gap:8px }
+.native-preview .preview-notice { padding:10px 12px; border:1px solid var(--amber-edge); background:var(--amber-bg); color:var(--amber); border-radius:8px; font-size:12px; margin:0; overflow-wrap:anywhere }
+.preview-agent-tabs { flex-wrap:wrap }
+.preview-codex { display:grid; gap:10px; padding:14px; border:1px solid var(--line); border-radius:8px; background:var(--panel) }
+.preview-muted { color:var(--sub); font-size:12px }
+.native-preview .dsh-native-messages { max-height:42dvh }
+.native-preview label { display:flex; align-items:center; gap:6px }
+.native-preview select { background:var(--panel); color:var(--sub); height:28px; max-width:320px }
+.preview-quota { display:grid; gap:8px; padding:12px; border:1px solid var(--line); border-radius:8px; background:var(--panel) }
+.preview-quota-buckets { display:grid; gap:6px }
+.preview-quota-buckets > div { display:flex; flex-wrap:wrap; gap:10px; align-items:center; font-size:12px; border-top:1px solid var(--line); padding-top:6px }
