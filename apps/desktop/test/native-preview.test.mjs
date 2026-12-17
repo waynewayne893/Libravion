@@ -26,7 +26,8 @@ const catalog = {
 function agentState(label, extra = {}) {
   return {
     label, connected: false, blocked: false, reason: null, runtime: null, transport: null, hello: null,
-    jobActive: null, next: null,
+    jobActive: null, connecting: false, lastError: null, safeToStart: true,
+    autoReconnectUsed: false, manualDisconnect: false, next: null,
     install: { available: true, detail: 'synthetic install', probe: { state: 'version_drift', packageVersion: '0.3.0-rc.3' } },
     quota: { status: 'unknown', detail: 'DSH 无已核验额度接口', buckets: [] },
     ...extra,
@@ -34,7 +35,7 @@ function agentState(label, extra = {}) {
 }
 function snapshot(sessions = [], dsh = {}, agy = {}) {
   return {
-    schema: 1, mode: 'human-preview', productionAdmission: false, autoDispatch: false, strongIsolation: false,
+    schema: 1, mode: 'persistent-preview', productionAdmission: false, autoDispatch: false, strongIsolation: false,
     stopConfirmed: false, storeError: null,
     agents: { dsh: agentState('DeepSeek Harness', dsh), antigravity: agentState('Antigravity', agy) },
     sessions,
@@ -53,8 +54,10 @@ const buttons = (root, needle) => root.findAll(node => node.type === 'button' &&
 const tabs = root => root.findAll(node => node.props && node.props.role === 'tab')
 
 test('Native Preview model helpers stay honest about locks, quota and send guards', () => {
-  assert.match(PREVIEW_NOTICE, /默认不启动、不发送/)
+  assert.match(PREVIEW_NOTICE, /自动初始化/)
+  assert.match(PREVIEW_NOTICE, /有限重连一次/)
   assert.match(PREVIEW_NOTICE, /不继承生产准入/)
+  assert.match(PREVIEW_NOTICE, /隔离 home/)
   assert.equal(previewModelLabel(catalog.models[0]), 'Gemini 4 Neon')
   assert.equal(previewQuotaLabel({ status: 'unknown', buckets: [] }), 'UNKNOWN · 无已核验接口')
   const completed = { request: 'r1', prompt: 'hi', state: 'completed', cancelRegistered: false, reconciled: false,
@@ -72,30 +75,37 @@ test('Native Preview model helpers stay honest about locks, quota and send guard
   assert.match(previewSendGuard(connected, 'dsh', connected.sessions[0], ''), /请输入文本/)
 })
 
-test('NativePreview has codex, DSH and Antigravity tabs, manual preview labels and an honest default', async () => {
+test('NativePreview mounts hidden-safe, requests AutoStart once and keeps an honest disconnected tab when no agent is safe', async () => {
   let opened = false
-  let current = snapshot()
+  let current = snapshot([], {}, { safeToStart: false })
+  const ops = []
   globalThis.__TAURI_INTERNALS__ = {
     transformCallback: () => 1,
     async invoke(command, args) {
       assert.equal(command, 'native_preview_request')
-      assert.equal(args.request.op, 'status')
+      ops.push(args.request.op)
       return current
     },
   }
   let r
   await act(async () => { r = TestRenderer.create(React.createElement(NativePreview, { codex, onOpenCodex: () => { opened = true } })) })
-  await waitFor(() => tabs(r.root).length === 3, 'three agent tabs')
+  await waitFor(() => tabs(r.root).length === 3 && ops.includes('autoStart'), 'three agent tabs and AutoStart')
+  assert.deepEqual(ops.slice(0, 2), ['status', 'autoStart'])
   assert.match(textOf(r.root), /Native Preview · 三 Agent 通用工作台/)
-  assert.match(textOf(r.root), /HUMAN PREVIEW/)
+  assert.match(textOf(r.root), /PERSISTENT PREVIEW/)
+  assert.match(textOf(r.root), /持久连接：自动初始化/)
   assert.match(textOf(r.root), /Codex Native · 现有连接/)
   await act(async () => { buttons(r.root, '前往 Codex 原生会话')[0].props.onClick() })
   assert.equal(opened, true)
   await act(async () => { tabs(r.root).find(tab => textOf(tab).includes('DeepSeek Harness')).props.onClick() })
   await settle(5)
-  assert.match(textOf(r.root), /Human 手动实验路径/)
+  assert.match(textOf(r.root), /持久连接 Preview/)
   assert.match(textOf(r.root), /未连接/)
   assert.equal(buttons(r.root, '连接 DeepSeek Harness')[0].props.disabled, false)
+  await act(async () => { tabs(r.root).find(tab => textOf(tab).includes('Antigravity')).props.onClick() })
+  await settle(5)
+  assert.match(textOf(r.root), /安全启动条件未满足/)
+  assert.equal(buttons(r.root, '连接 Antigravity')[0].props.disabled, true, 'unsafe AGY must not be manually connectable either')
   assert.equal(buttons(r.root, '新建会话')[0].props.disabled, true)
   await act(async () => { r.unmount() })
 })
@@ -111,7 +121,7 @@ test('NativePreview streams validated deltas, edits dynamic model and sends the 
       assert.equal(command, 'native_preview_request')
       const request = args.request
       calls.push(request)
-      if (request.op === 'status') return current
+      if (request.op === 'status' || request.op === 'autoStart') return current
       if (request.op === 'connect') {
         assert.equal(request.agent, 'dsh')
         current = snapshot([], { connected: true, runtime: 'rt-dsh-1', transport: 'tr-1', next: 'rt-dsh-1-1', hello: { protocolVersion: 1, agentName: 'deepseek-harness-acp', agentVersion: '0.3.0-rc.3', sessionList: true, sessionResume: true, sessionClose: true } })

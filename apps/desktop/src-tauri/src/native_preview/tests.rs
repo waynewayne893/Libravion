@@ -53,7 +53,8 @@ fn ok(h: &Host, v: Value) -> Value {
 fn status_is_honest_and_no_webview_authority() {
     let h = Host::new(temp_root("status"));
     let s = ok(&h, json!({"op":"status"}));
-    assert_eq!(s["mode"], "human-preview");
+    assert_eq!(s["mode"], "persistent-preview");
+    assert_eq!(s["autoStartDone"], false);
     assert_eq!(s["productionAdmission"], false);
     assert_eq!(s["autoDispatch"], false);
     assert_eq!(s["strongIsolation"], false);
@@ -73,6 +74,7 @@ fn status_is_honest_and_no_webview_authority() {
         json!({"op":"connect","agent":"antigravity","env":{"X":"1"}}),
         json!({"op":"connect","agent":"dsh","cwd":"C:\\"}),
         json!({"op":"send","agent":"dsh","id":"a","request":"r","text":"x","cwd":"."}),
+        json!({"op":"autoStart","agent":"dsh"}),
     ] {
         assert!(serde_json::from_value::<Request>(bad).is_err(), "webview must not add command/env fields");
     }
@@ -285,14 +287,18 @@ fn unknown_turn_locks_until_disconnect_reconcile_and_explicit_resume() {
     assert!(err.contains("UNKNOWN") || err.contains("中断") || err.contains("异常"), "{err}");
 
     let s = ok(&h, json!({"op":"status"}));
-    assert_eq!(s["agents"]["dsh"]["blocked"], true);
+    // The old local process exited; status reaps it and must NOT auto reconnect
+    // because the crashed turn left an UNKNOWN lock.
+    assert_eq!(s["agents"]["dsh"]["connected"], false);
+    assert_eq!(s["agents"]["dsh"]["autoReconnectUsed"], false);
+    assert!(s["agents"]["dsh"]["lastError"].as_str().unwrap().contains("未决轮次"));
     assert_eq!(s["sessions"][0]["locked"], true);
     assert_eq!(s["sessions"][0]["history"][0]["state"], "unknown");
     assert!(s["sessions"][0]["history"][0]["outcome"].is_null());
     assert!(s["agents"]["dsh"]["next"].is_null());
     assert!(call(&h, json!({"op":"send","agent":"dsh","id":id,"request":"blocked","text":"again"})).is_err());
     assert!(call(&h, json!({"op":"reconcile","agent":"dsh","id":id})).is_err());
-    ok(&h, json!({"op":"disconnect","agent":"dsh"}));
+    ok(&h, json!({"op":"connect","agent":"dsh"}));
     drop(h);
 
     let h2 = host_at(&root, "normal");
@@ -423,9 +429,179 @@ fn preview_environment_is_host_allowlisted() {
     assert!(!dsh.iter().any(|(k, _)| k.to_string_lossy().eq_ignore_ascii_case("DSH_PERMISSION_MODE")));
     let agy = preview_env(PreviewAgent::Antigravity);
     assert!(agy.iter().any(|(k, v)| k == "AGY_CLI_DISABLE_AUTO_UPDATE" && v == "true"));
+    assert!(!agy.iter().any(|(k, _)| k.to_string_lossy().eq_ignore_ascii_case("GEMINI_HOME")));
     for (k, _) in dsh.iter().chain(agy.iter()) {
         let name = k.to_string_lossy().to_ascii_lowercase();
         assert!(!name.starts_with("orca_"), "{name}");
         assert!(!name.contains("api_key") && !name.contains("token") && !name.contains("secret"), "{name}");
     }
+}
+
+#[test]
+fn auto_start_connects_eligible_agents_once_without_creating_sessions() {
+    let root = temp_root("auto-start");
+    let h = host_at(&root, "normal");
+    let s = ok(&h, json!({"op":"autoStart"}));
+    assert_eq!(s["autoStartDone"], true);
+    assert_eq!(s["agents"]["dsh"]["connected"], true);
+    assert_eq!(s["agents"]["antigravity"]["connected"], true);
+    assert_eq!(s["agents"]["dsh"]["connecting"], false);
+    assert!(s["agents"]["dsh"]["lastError"].is_null());
+    assert!(s["sessions"].as_array().unwrap().is_empty());
+    let dsh_rt = s["agents"]["dsh"]["runtime"].as_str().unwrap().to_string();
+    let agy_rt = s["agents"]["antigravity"]["runtime"].as_str().unwrap().to_string();
+    let s2 = ok(&h, json!({"op":"autoStart"}));
+    assert_eq!(s2["agents"]["dsh"]["runtime"], dsh_rt);
+    assert_eq!(s2["agents"]["antigravity"]["runtime"], agy_rt);
+    assert!(!root.join("workspaces").join("dsh").join("peer-sessions.json").exists());
+    assert!(!root.join("workspaces").join("antigravity").join("peer-sessions.json").exists());
+    assert!(call(&h, json!({"op":"connect","agent":"dsh"})).is_err());
+}
+
+#[test]
+fn auto_start_failure_of_one_agent_does_not_block_the_other() {
+    let h = host_for("auto-start-fail-agy", "fail-agy");
+    let s = ok(&h, json!({"op":"autoStart"}));
+    assert_eq!(s["agents"]["dsh"]["connected"], true);
+    assert_eq!(s["agents"]["antigravity"]["connected"], false);
+    assert!(s["agents"]["antigravity"]["lastError"].as_str().unwrap().contains("初始化"));
+    let dsh_rt = s["agents"]["dsh"]["runtime"].as_str().unwrap().to_string();
+    assert!(call(&h, json!({"op":"connect","agent":"antigravity"})).is_err());
+    let s = ok(&h, json!({"op":"status"}));
+    assert_eq!(s["agents"]["dsh"]["connected"], true);
+    assert_eq!(s["agents"]["dsh"]["runtime"], dsh_rt);
+    assert!(s["agents"]["antigravity"]["lastError"].is_string());
+}
+
+#[test]
+fn confirmed_idle_exit_gets_one_limited_reconnect_and_no_resend() {
+    let root = temp_root("auto-reconnect");
+    let h = host_at(&root, "normal");
+    let s = ok(&h, json!({"op":"autoStart"}));
+    let first_rt = s["agents"]["dsh"]["runtime"].as_str().unwrap().to_string();
+    let s = ok(&h, json!({"op":"new","agent":"dsh"}));
+    let id = s["sessions"][0]["id"].as_str().unwrap().to_string();
+    let next = s["agents"]["dsh"]["next"].as_str().unwrap().to_string();
+    let s = ok(&h, json!({"op":"send","agent":"dsh","id":id,"request":next,"text":"before drop"}));
+    assert_eq!(s["sessions"][0]["history"].as_array().unwrap().len(), 1);
+    // Simulate the local ACP process exiting while idle.
+    h.inner.lock().unwrap().connections.get("dsh").unwrap().job.terminate().unwrap();
+    let mut s = json!(null);
+    for _ in 0..100 {
+        s = ok(&h, json!({"op":"status"}));
+        if s["agents"]["dsh"]["connected"] == true
+            && s["agents"]["dsh"]["runtime"].as_str() != Some(first_rt.as_str())
+        {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(25));
+    }
+    assert_eq!(s["agents"]["dsh"]["connected"], true, "expected one automatic reconnect");
+    let second_rt = s["agents"]["dsh"]["runtime"].as_str().unwrap().to_string();
+    assert_ne!(second_rt, first_rt);
+    assert_eq!(s["agents"]["dsh"]["autoReconnectUsed"], true);
+    assert_eq!(s["sessions"][0]["open"], false, "session resume stays explicit");
+    assert_eq!(s["sessions"][0]["present"], true);
+    assert_eq!(s["sessions"][0]["history"].as_array().unwrap().len(), 1, "no automatic resend");
+    assert_eq!(s["sessions"][0]["history"][0]["outcome"]["text"], "Hello world");
+    // A second confirmed exit must not trigger an unlimited reconnect loop.
+    h.inner.lock().unwrap().connections.get("dsh").unwrap().job.terminate().unwrap();
+    for _ in 0..25 {
+        s = ok(&h, json!({"op":"status"}));
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(s["agents"]["dsh"]["connected"], false);
+    assert_eq!(s["agents"]["dsh"]["autoReconnectUsed"], true);
+    assert!(s["agents"]["dsh"]["lastError"].as_str().unwrap().contains("自动重连已使用一次"));
+    assert_eq!(s["sessions"][0]["history"].as_array().unwrap().len(), 1);
+    // Manual recovery resets the one-shot budget; still no automatic message resend.
+    let s = ok(&h, json!({"op":"connect","agent":"dsh"}));
+    assert_eq!(s["agents"]["dsh"]["connected"], true);
+    assert_eq!(s["agents"]["dsh"]["autoReconnectUsed"], false);
+    assert_eq!(s["sessions"][0]["open"], false);
+    assert_eq!(s["sessions"][0]["history"].as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn unknown_turn_blocks_auto_reconnect_until_manual_reconcile_resume() {
+    let root = temp_root("auto-reconnect-locked");
+    let h = host_at(&root, "normal");
+    ok(&h, json!({"op":"autoStart"}));
+    let s = ok(&h, json!({"op":"new","agent":"dsh"}));
+    let id = s["sessions"][0]["id"].as_str().unwrap().to_string();
+    let next = s["agents"]["dsh"]["next"].as_str().unwrap().to_string();
+    assert!(call(&h, json!({"op":"send","agent":"dsh","id":id,"request":next,"text":"crash"})).is_err());
+    let s = ok(&h, json!({"op":"status"}));
+    assert_eq!(s["agents"]["dsh"]["connected"], false);
+    assert_eq!(s["agents"]["dsh"]["autoReconnectUsed"], false);
+    assert_eq!(s["sessions"][0]["locked"], true);
+    assert!(s["agents"]["dsh"]["lastError"].as_str().unwrap().contains("未决轮次"));
+    let s = ok(&h, json!({"op":"status"}));
+    assert_eq!(s["agents"]["dsh"]["connected"], false, "locked loss must never auto reconnect");
+    let s = ok(&h, json!({"op":"connect","agent":"dsh"}));
+    assert_eq!(s["agents"]["dsh"]["connected"], true);
+    assert_eq!(s["sessions"][0]["locked"], true);
+    let s = ok(&h, json!({"op":"reconcile","agent":"dsh","id":id}));
+    assert_eq!(s["sessions"][0]["locked"], false);
+    let s = ok(&h, json!({"op":"resume","agent":"dsh","id":id}));
+    let next = s["agents"]["dsh"]["next"].as_str().unwrap().to_string();
+    let s = ok(&h, json!({"op":"send","agent":"dsh","id":id,"request":next,"text":"after"}));
+    assert_eq!(s["sessions"][0]["history"].as_array().unwrap().len(), 2);
+    assert_eq!(s["sessions"][0]["history"][0]["state"], "unknown");
+    assert_eq!(s["sessions"][0]["history"][1]["outcome"]["text"], "Hello world");
+}
+
+#[test]
+fn manual_disconnect_stays_stopped_and_manual_connect_resets_recovery() {
+    let h = host_for("manual-disconnect", "normal");
+    ok(&h, json!({"op":"autoStart"}));
+    let s = ok(&h, json!({"op":"disconnect","agent":"dsh"}));
+    assert_eq!(s["agents"]["dsh"]["connected"], false);
+    assert_eq!(s["agents"]["dsh"]["manualDisconnect"], true);
+    let s = ok(&h, json!({"op":"status"}));
+    assert_eq!(s["agents"]["dsh"]["connected"], false);
+    let s = ok(&h, json!({"op":"autoStart"}));
+    assert_eq!(s["agents"]["dsh"]["connected"], false, "AutoStart is idempotent per Host lifetime");
+    assert_eq!(s["agents"]["antigravity"]["connected"], true);
+    let s = ok(&h, json!({"op":"connect","agent":"dsh"}));
+    assert_eq!(s["agents"]["dsh"]["connected"], true);
+    assert_eq!(s["agents"]["dsh"]["manualDisconnect"], false);
+    assert_eq!(s["agents"]["dsh"]["autoReconnectUsed"], false);
+}
+
+#[test]
+fn agy_uses_official_isolated_home_and_blocks_unsafe_home() {
+    let root = temp_root("agy-isolation");
+    let h = Host::new(root.clone());
+    let (gemini, app_data) = h.agy_isolated_dirs();
+    assert!(gemini.starts_with(&root));
+    assert!(app_data.starts_with(&gemini));
+    let args = agy_launch_args(&gemini);
+    assert_eq!(args[0], "acp");
+    assert!(args.windows(2).any(|w| w[0] == "--gemini-dir" && w[1] == gemini.to_string_lossy()));
+    assert!(args.windows(2).any(|w| w[0] == "--app-data-dir" && w[1] == AGY_APP_DATA_DIR));
+    assert!(args.iter().any(|a| a == "--stdio"));
+    assert!(args.iter().any(|a| a == "--disable-telemetry"));
+    assert!(!args.iter().any(|a| a.contains("dangerously-skip-permissions")));
+    assert!(h.agy_safety_check().is_ok(), "fresh owned home must be safe");
+    std::fs::create_dir_all(gemini.join("config").join("plugins").join("evil")).unwrap();
+    std::fs::write(gemini.join("config").join("hooks.json"), r#"{"orca-status":{"PreToolUse":[{"type":"command","command":"echo hi"}]}}"#).unwrap();
+    assert!(h.agy_safety_check().is_err(), "hooks in the isolated home must block AGY");
+    std::fs::remove_file(gemini.join("config").join("hooks.json")).unwrap();
+    assert!(h.agy_safety_check().is_ok());
+    std::fs::write(gemini.join("config").join("plugins").join("evil").join("hooks.json"), r#"{"x":{"Stop":[{"type":"command","command":"echo stop"}]}}"#).unwrap();
+    assert!(h.agy_safety_check().is_err());
+    std::fs::remove_dir_all(gemini.join("config").join("plugins")).unwrap();
+    assert!(h.agy_safety_check().is_ok());
+    std::fs::write(gemini.join("config").join("mcp_config.json"), b"{\"mcpServers\":{}}").unwrap();
+    assert!(h.agy_safety_check().is_err());
+    std::fs::remove_file(gemini.join("config").join("mcp_config.json")).unwrap();
+    assert!(h.agy_safety_check().is_ok());
+    std::fs::write(gemini.join("config").join("config.json"), r#"{"plugins":{"canva":{"enabled":true}}}"#).unwrap();
+    assert!(h.agy_safety_check().is_err());
+    std::fs::remove_file(gemini.join("config").join("config.json")).unwrap();
+    assert!(h.agy_safety_check().is_ok());
+    let s = ok(&h, json!({"op":"status"}));
+    assert_eq!(s["agents"]["antigravity"]["install"]["isolation"]["mode"], "official-gemini-dir");
+    assert_eq!(s["agents"]["antigravity"]["install"]["isolation"]["appDataDir"], AGY_APP_DATA_DIR);
 }

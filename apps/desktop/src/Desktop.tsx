@@ -26,6 +26,7 @@ import lightMark from '../../../docs/assets/brand/libravion-mark-light.svg'
 import { ActivityPanel } from './ActivityPanel'
 import { DshNativePanel } from './DshNativePanel'
 import { NativePreview } from './NativePreview'
+import { codexAutoConnectBlock, codexAutoReconnectBlock } from './connectionLifecycle'
 import { ContinuityPanel } from './ContinuityPanel'
 import { ControlCenterNative, deriveCodexLiveStatus } from './ControlCenterNative'
 import {
@@ -194,8 +195,11 @@ export function Desktop() {
   const [delta, setDelta] = useState('')
   const [light, setLight] = useState(() => localStorage.getItem('libravion.theme') === 'light')
   const [dshVisited, setDshVisited] = useState(false)
-  const [previewVisited, setPreviewVisited] = useState(false)
   const [view, setView] = useState<'workspace' | 'control' | 'dsh' | 'preview'>('workspace')
+  const [autoConnectNote, setAutoConnectNote] = useState('')
+  const autoConnectAttempted = useRef(false)
+  const autoReconnectUsed = useRef(false)
+  const autoReconnectInFlight = useRef(false)
   const [rightTab, setRightTab] = useState<'continuity' | 'workspace'>('continuity')
   const [continuityObservations, setContinuityObservations] = useState<ContinuityObservationBook>(
     () => emptyContinuityObservationBook(),
@@ -756,6 +760,57 @@ export function Desktop() {
     }
   }, [])
 
+  // Persistent workbench: once the local data, adapter and harness capability
+  // are all known, try Codex exactly once. A failure is shown and leaves the
+  // manual "连接 Codex" recovery path untouched; there is no retry loop.
+  useEffect(() => {
+    if (autoConnectAttempted.current) return
+    if (!data || adapter === undefined || capabilityState.status === 'loading') return
+    if (busy || working.current || models.length > 0 || activityState.phase !== 'disconnected') return
+    autoConnectAttempted.current = true
+    const blocker = codexAutoConnectBlock({
+      dataLoaded: true,
+      adapter,
+      capabilityState,
+      stopBlocked,
+      phase: activityState.phase,
+      hasModels: models.length > 0,
+      busy: false,
+    })
+    if (blocker) {
+      setAutoConnectNote(`Codex 未自动初始化：${blocker}`)
+      return
+    }
+    autoReconnectUsed.current = false
+    void run('正在自动连接 Codex', connectCodex)
+  }, [data, adapter, capabilityState, busy, models.length, activityState.phase, stopBlocked])
+
+  // One limited reconnect only after a confirmed old-process exit and with no
+  // pending/unknown turn. It connects (no message resend) and never loops.
+  useEffect(() => {
+    if (autoReconnectUsed.current || autoReconnectInFlight.current) return
+    const blocker = codexAutoReconnectBlock({
+      activityState,
+      adapter,
+      capabilityState,
+      busy: !!busy || working.current,
+      unresolved,
+      autoReconnectUsed: autoReconnectUsed.current,
+    })
+    if (blocker) return
+    autoReconnectUsed.current = true
+    autoReconnectInFlight.current = true
+    autoConnectAttempted.current = true
+    setAutoConnectNote('Codex 异常断线：旧进程退出已确认且无未决轮次，正在执行一次有限重连（不重发消息）…')
+    void run('正在有限重连 Codex', async () => {
+      try {
+        await connectCodex()
+      } finally {
+        autoReconnectInFlight.current = false
+      }
+    })
+  }, [activityState, adapter, capabilityState, busy, unresolved])
+
   useEffect(() => {
     document.documentElement.dataset.theme = light ? 'light' : 'dark'
     localStorage.setItem('libravion.theme', light ? 'light' : 'dark')
@@ -920,6 +975,101 @@ export function Desktop() {
     }
   }
 
+  async function connectCodex() {
+    if (!chatAdmitted) {
+      throw new Error('Harness 能力查询未通过或 chatOnly 未准入，已关闭连接入口')
+    }
+    if (stopBlocked) {
+      throw new Error('停止证明缺失（Stop Unknown），禁止重新连接')
+    }
+    const attempt = ++connectAttempt.current
+    let boundRuntime = ''
+    let sawUnknownStopOrProcess = false
+    setActivityState(prev => beginConnectAttempt(prev))
+    const events = new Channel<RuntimeEvent>()
+    const accept = eventCursor()
+    events.onmessage = event => {
+      if (attempt !== connectAttempt.current) return
+      const result = accept(event)
+      if (result === 'ignored') return
+      if (!boundRuntime) {
+        boundRuntime = event.runtimeId
+        runtime.current = event.runtimeId
+      } else if (event.runtimeId !== boundRuntime) {
+        return
+      }
+      setActivityState(prev => reduceRuntimeEvent(prev, event, result))
+      if (result === 'gap') {
+        setError('事件有缺口，请核对本地记录。')
+        if (!working.current) read().then(setData).catch(() => {})
+      }
+      if (event.kind === 'stop.unknown') {
+        sawUnknownStopOrProcess = true
+        clearConnection(true)
+        setError('停止状态未证实（Stop Unknown），禁止重派或重连')
+        return
+      }
+      if (event.kind === 'runtime.disconnected') {
+        clearConnection()
+        return
+      }
+      if (event.kind === 'process.unknown') {
+        sawUnknownStopOrProcess = true
+        clearConnection(true)
+        setError('子进程退出待确认，已禁止发起新连接')
+        return
+      }
+      if (
+        !active.current ||
+        event.requestId !== active.current ||
+        (event.sessionId !== null && event.sessionId !== activeSession.current)
+      ) {
+        return
+      }
+      const labels: Record<string, string> = {
+        'session.checking': '正在检查会话',
+        'account.checked': '已核验登录',
+        'resource.checked': '已核验普通额度',
+        'models.checked': '已核验模型',
+        'thread.resumed': '已接续原生线程',
+        'thread.started': '已建立原生线程',
+        'turn.started': '原生轮次已开始',
+        'provider.activity': '正在接收消息',
+        'cancel.requested': '已登记取消请求',
+        'cancel.acknowledged': '原生已回执取消（等待终态）',
+        'turn.terminated': '原生轮次已终结',
+        'approval.requested': '收到原生审批请求（真实环境自动拒绝）',
+        'approval.resolved': '已本地拒绝审批请求',
+        'tool.started': '检测到未授权工具活动，正在中止',
+        'tool.ended': '工具活动已结束',
+        'reconciliation.started': '正在核对原生记录',
+        'reconciliation.completed': '对账完成',
+        'reconciliation.blocked': '对账未通过',
+      }
+      const label = labels[event.kind]
+      if (label) setActivity(label)
+      if (event.kind === 'text.delta' && event.data?.text) {
+        const part = event.data.text
+        setDelta(prev => prev + part)
+      }
+    }
+    try {
+      const catalog = await invoke<Catalog>('connect', { events })
+      if (attempt !== connectAttempt.current) return
+      runtime.current = catalog.runtimeId
+      setCatalogEpoch(catalog.epoch)
+      setModels(catalog.models)
+      setActivityState(prev => completeConnectAttempt(prev, catalog.runtimeId))
+      setAutoConnectNote('')
+    } catch (e) {
+      if (attempt === connectAttempt.current) {
+        setActivityState(prev => failConnectAttempt(prev, String(e)))
+        clearConnection(sawUnknownStopOrProcess)
+      }
+      throw e
+    }
+  }
+
   function confirm(kind: Modal) {
     if (kind === 'workspaceBinding') {
       if (!project) return
@@ -948,97 +1098,9 @@ export function Desktop() {
 
     if (kind === 'connect') {
       return run('正在发现模型', async () => {
-        if (!chatAdmitted) {
-          throw new Error('Harness 能力查询未通过或 chatOnly 未准入，已关闭连接入口')
-        }
-        if (stopBlocked) {
-          throw new Error('停止证明缺失（Stop Unknown），禁止重新连接')
-        }
-        const attempt = ++connectAttempt.current
-        let boundRuntime = ''
-        let sawUnknownStopOrProcess = false
-        setActivityState(prev => beginConnectAttempt(prev))
-        const events = new Channel<RuntimeEvent>()
-        const accept = eventCursor()
-        events.onmessage = event => {
-          if (attempt !== connectAttempt.current) return
-          const result = accept(event)
-          if (result === 'ignored') return
-          if (!boundRuntime) {
-            boundRuntime = event.runtimeId
-            runtime.current = event.runtimeId
-          } else if (event.runtimeId !== boundRuntime) {
-            return
-          }
-          setActivityState(prev => reduceRuntimeEvent(prev, event, result))
-          if (result === 'gap') {
-            setError('事件有缺口，请核对本地记录。')
-            if (!working.current) read().then(setData).catch(() => {})
-          }
-          if (event.kind === 'stop.unknown') {
-            sawUnknownStopOrProcess = true
-            clearConnection(true)
-            setError('停止状态未证实（Stop Unknown），禁止重派或重连')
-            return
-          }
-          if (event.kind === 'runtime.disconnected') {
-            clearConnection()
-            return
-          }
-          if (event.kind === 'process.unknown') {
-            sawUnknownStopOrProcess = true
-            clearConnection(true)
-            setError('子进程退出待确认，已禁止发起新连接')
-            return
-          }
-          if (
-            !active.current ||
-            event.requestId !== active.current ||
-            (event.sessionId !== null && event.sessionId !== activeSession.current)
-          ) {
-            return
-          }
-          const labels: Record<string, string> = {
-            'session.checking': '正在检查会话',
-            'account.checked': '已核验登录',
-            'resource.checked': '已核验普通额度',
-            'models.checked': '已核验模型',
-            'thread.resumed': '已接续原生线程',
-            'thread.started': '已建立原生线程',
-            'turn.started': '原生轮次已开始',
-            'provider.activity': '正在接收消息',
-            'cancel.requested': '已登记取消请求',
-            'cancel.acknowledged': '原生已回执取消（等待终态）',
-            'turn.terminated': '原生轮次已终结',
-            'approval.requested': '收到原生审批请求（真实环境自动拒绝）',
-            'approval.resolved': '已本地拒绝审批请求',
-            'tool.started': '检测到未授权工具活动，正在中止',
-            'tool.ended': '工具活动已结束',
-            'reconciliation.started': '正在核对原生记录',
-            'reconciliation.completed': '对账完成',
-            'reconciliation.blocked': '对账未通过',
-          }
-          const label = labels[event.kind]
-          if (label) setActivity(label)
-          if (event.kind === 'text.delta' && event.data?.text) {
-            const part = event.data.text
-            setDelta(prev => prev + part)
-          }
-        }
-        try {
-          const catalog = await invoke<Catalog>('connect', { events })
-          if (attempt !== connectAttempt.current) return
-          runtime.current = catalog.runtimeId
-          setCatalogEpoch(catalog.epoch)
-          setModels(catalog.models)
-          setActivityState(prev => completeConnectAttempt(prev, catalog.runtimeId))
-        } catch (e) {
-          if (attempt === connectAttempt.current) {
-            setActivityState(prev => failConnectAttempt(prev, String(e)))
-            clearConnection(sawUnknownStopOrProcess)
-          }
-          throw e
-        }
+        autoReconnectUsed.current = false
+        setAutoConnectNote('')
+        await connectCodex()
       })
     }
 
@@ -1140,7 +1202,7 @@ export function Desktop() {
           <button
             type="button"
             aria-pressed={view === 'preview'}
-            onClick={() => { setPreviewVisited(true); setView('preview') }}
+            onClick={() => setView('preview')}
           >
             <Bot />
             Native Preview
@@ -1271,6 +1333,12 @@ export function Desktop() {
           onSelectChatOnly={() => setSelectedProfile('chatOnly')}
         />
 
+        {autoConnectNote && (
+          <div className="gate-banner" role="status">
+            <div className="gate-item"><small>{autoConnectNote}</small></div>
+          </div>
+        )}
+
         {profileOpen && (
           <ExecutionProfilePanel
             capState={capabilityState}
@@ -1286,7 +1354,7 @@ export function Desktop() {
         {dshVisited && <div className="control-scroll" hidden={view !== 'dsh'}>
           <DshNativePanel />
         </div>}
-        {previewVisited && <div className="control-scroll" hidden={view !== 'preview'}>
+        <div className="control-scroll" hidden={view !== 'preview'}>
           <NativePreview
             codex={{
               phase: connectionPhaseLabel(activityState.phase),
@@ -1298,7 +1366,7 @@ export function Desktop() {
             }}
             onOpenCodex={() => setView('workspace')}
           />
-        </div>}
+        </div>
         {view === 'control' ? (
           <div className="control-scroll">
             <ControlCenterNative
@@ -2015,7 +2083,7 @@ export function Desktop() {
                     ? `思考强度：${selection.effort}`
                     : effortPlaceholder(currentModel)}
                   ），继续当前 Codex 线程并消耗已有额度。当前配置：{profileLabel(selectedProfile)}
-                  。原生运行时也会保留线程。连接会保留至手动断开或空闲 15 分钟。
+                  。原生运行时也会保留线程。连接会随工作台保持至退出软件或手动断开；异常断线仅在无未决轮次且旧进程退出已确认时有限重连一次，不自动重发消息。
                 </p>
                 <div className="preview">{draft}</div>
               </>

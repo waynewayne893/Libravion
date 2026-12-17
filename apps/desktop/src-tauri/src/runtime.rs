@@ -3,7 +3,6 @@ use crate::{
     Core, Result,
 };
 use std::time::Instant;
-
 pub struct Request {
     pub runtime_id: String,
     pub catalog_epoch: u64,
@@ -138,7 +137,6 @@ impl Core {
 }
 
 fn ready(server: &mut Server) {
-    server.touched = Instant::now();
     server.events.clear();
     server.events.emit("runtime.ready");
 }

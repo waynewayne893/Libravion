@@ -87,6 +87,7 @@ createInterface({ input: process.stdin, crlfDelay: Infinity }).on('line', line =
   const update = data => send({ method: 'session/update', params: { sessionId: p.sessionId, update: data } })
   switch (method) {
     case 'initialize':
+      if (scenario === 'fail-agy' && agent === 'antigravity') process.exit(5)
       return reply(id, {
         protocolVersion: 1,
         agentInfo: agent === 'dsh'

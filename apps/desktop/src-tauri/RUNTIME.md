@@ -1,6 +1,6 @@
 # Native Runtime v1 · Neon 接口
 
-　　一次显式 connect({events}) 建立一个 Channel 和一个 runtimeId，返回 {runtimeId, epoch, models}。send_text({runtimeId, catalogEpoch, requestId, session, model, effort, prompt}) 仅在用户确认时调用一次，requestId 为每次确认生成的唯一 UUID。disconnect({runtimeId}) 在空闲时回收。reconcile({runtimeId, session}) 只核对历史，不提交输入。忙时拒绝并发，不排队。
+　　工作台打开后，在本地数据、adapter 与 harness 能力均已读取且满足启动条件时自动调用一次 connect({events})（不自动发送、不自动建会话）；用户也可手动重连。一次 connect 建立一个 Channel 和一个 runtimeId，返回 {runtimeId, epoch, models}。send_text({runtimeId, catalogEpoch, requestId, session, model, effort, prompt}) 仅在用户确认时调用一次，requestId 为每次确认生成的唯一 UUID。disconnect({runtimeId}) 由用户手动断开时释放。reconcile({runtimeId, session}) 只核对历史，不提交输入。忙时拒绝并发，不排队。
 
 　　事件 v1 采用 {version, runtimeId, seq, kind, sessionId, requestId, threadId, turnId, data}。未知关联为 null，按 (runtimeId, seq) 排序去重。seq 从 1 开始，连接内递增。事件为即时通知，缺口需刷新 workspace，不能据此重发。会话记录来自 SQLite，只有 thread.resumed 表示本次原生接续通过检查。
 
@@ -24,6 +24,6 @@
 
 　　同一宿主仅一个发送者。发送前校验运行目录、访问状态、目录代次、模型能力、登录和普通额度，核对只读沙箱、网络关闭、禁止审批及线程空闲。已有线程经 thread/resume 和 thread/turns/list 核对最新已完成 ID，再以 thread/read 复查状态。外部客户端仍能在检查与提交之间改变线程，不能跨客户端原子互斥。
 
-　　SQLite v3 添加 runtime_id 和唯一 request_id。原生提交前写 pending，收到确认立刻记录 native_id。异常留下 unknown，重启将 pending 转为 unknown。手动核对要求最新轮次已完成、完整消息且 ID 匹配。丢失回执时依赖原生 userMessage.clientId 与 requestId 一致。旧记录无请求键、冲突、无完整文本或失败轮次继续锁定，不提供强制解锁。断开不等于取消远端任务。连接空闲 15 分钟后回收，检查周期 2 秒。运行中禁止关闭窗口或并发断开，写入、RPC 与流等待上限分别为 5、35、120 秒。
+　　SQLite v3 添加 runtime_id 和唯一 request_id。原生提交前写 pending，收到确认立刻记录 native_id。异常留下 unknown，重启将 pending 转为 unknown。手动核对要求最新轮次已完成、完整消息且 ID 匹配。丢失回执时依赖原生 userMessage.clientId 与 requestId 一致。旧记录无请求键、冲突、无完整文本或失败轮次继续锁定，不提供强制解锁。断开不等于取消远端任务。连接保持至退出软件或手动断开（不因空闲、切换 Agent 或会话而释放）；maintain 继续每 2 秒确认进程退出/拒绝意外请求，但不再做空闲回收。异常断线仅在无未决轮次且旧进程退出已确认时允许一次有限重连（只连接，不重发消息）。运行中禁止关闭窗口或并发断开，写入、RPC 与流等待上限分别为 5、35、120 秒。
 
 　　关闭宿主后备份整个旧工作区，在新目录验证副本。旧 EXE 不读取 v3 库。离线回归使用 npm run build、node --test apps/desktop/test/*.test.mjs apps/desktop/src-tauri/tests/desktop.test.mjs 和 cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --release --locked --offline。协议依据本机 0.175.0 与 0.177.4 生成类型。真实连接和推理须另行授权。

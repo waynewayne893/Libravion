@@ -26,6 +26,7 @@ export type CodexSummary = {
 
 type Operation =
   | { op: 'status' }
+  | { op: 'autoStart' }
   | { op: 'connect' | 'disconnect' | 'new' | 'list' | 'quota'; agent: PreviewAgent }
   | { op: 'resume' | 'reconcile'; agent: PreviewAgent; id: string }
   | { op: 'select'; agent: PreviewAgent; id: string; key: string; value: string }
@@ -48,7 +49,7 @@ function ipc(request: Operation, receive: (frame: PreviewStreamEvent) => void = 
 }
 
 function alertKeyFor(action: Operation): string {
-  if (action.op === 'status') return 'global'
+  if (action.op === 'status' || action.op === 'autoStart') return 'global'
   if ('id' in action) return `${action.agent}:${action.id}`
   return action.agent
 }
@@ -66,11 +67,55 @@ export function NativePreview({ codex, onOpenCodex }: { codex: CodexSummary; onO
   const [stream, setStream] = useState<StreamState | null | undefined>(null)
   const [cancelling, setCancelling] = useState(false)
   const generation = useRef(0)
+  const snapshotSeq = useRef(0)
+  const busyRef = useRef(false)
+  const loadingRef = useRef(true)
+  busyRef.current = busy
+  loadingRef.current = loading
 
+  function commitSnapshot(next: PreviewSnapshot) {
+    snapshotSeq.current += 1
+    setSnapshot(next)
+  }
+
+  // Opening the workbench initializes every configured, safe-to-start agent
+  // once (backend AutoStart is idempotent). It never creates or sends a turn.
   useEffect(() => {
-    void load()
-    return () => { generation.current++ }
+    const token = ++generation.current
+    let cancelled = false
+    const boot = async () => {
+      try {
+        const initial = await ipc({ op: 'status' })
+        if (cancelled || token !== generation.current) return
+        commitSnapshot(initial)
+        const started = await ipc({ op: 'autoStart' })
+        if (cancelled || token !== generation.current) return
+        commitSnapshot(started)
+      } catch (e) {
+        if (!cancelled && token === generation.current) setAlert({ key: 'global', text: String(e) })
+      } finally {
+        if (!cancelled && token === generation.current) setLoading(false)
+      }
+    }
+    void boot()
+    return () => { cancelled = true; generation.current++ }
   }, [])
+
+  // Polling only observes and lets the host detect a confirmed dead ACP job
+  // (and perform its one allowed reconnect). It runs only while idle and
+  // discards a response if any newer snapshot or operation exists.
+  useEffect(() => {
+    if (loading) return
+    const timer = window.setInterval(() => {
+      if (busyRef.current || loadingRef.current) return
+      const token = generation.current
+      const seq = snapshotSeq.current
+      void ipc({ op: 'status' }).then(next => {
+        if (token === generation.current && seq === snapshotSeq.current && !busyRef.current) commitSnapshot(next)
+      }).catch(() => {})
+    }, 2500)
+    return () => window.clearInterval(timer)
+  }, [loading])
 
   useEffect(() => {
     if (!snapshot) return
@@ -93,7 +138,7 @@ export function NativePreview({ codex, onOpenCodex }: { codex: CodexSummary; onO
     try {
       const next = await ipc({ op: 'status' })
       if (token !== generation.current) return
-      setSnapshot(next)
+      commitSnapshot(next)
       setAlert(null)
     } catch (e) {
       if (token === generation.current) setAlert({ key: 'global', text: String(e) })
@@ -138,7 +183,7 @@ export function NativePreview({ codex, onOpenCodex }: { codex: CodexSummary; onO
       const next = await ipc(action, receive)
       finished = true
       if (token !== generation.current) return
-      setSnapshot(next)
+      commitSnapshot(next)
       if (action.op === 'new') {
         const added = next.sessions.find(session => session.agent === action.agent && !snapshot?.sessions.some(old => old.id === session.id))
         if (added) setSelected(previous => ({ ...previous, [action.agent]: added.id }))
@@ -152,7 +197,7 @@ export function NativePreview({ codex, onOpenCodex }: { codex: CodexSummary; onO
       if (action.op !== 'status') {
         try {
           const status = await ipc({ op: 'status' })
-          if (token === generation.current) setSnapshot(status)
+          if (token === generation.current) commitSnapshot(status)
         } catch { /* status refresh failure keeps the previous snapshot */ }
       }
     } finally {
@@ -188,7 +233,7 @@ export function NativePreview({ codex, onOpenCodex }: { codex: CodexSummary; onO
   const visibleAlert = alert && (alert.key === 'global' || alert.key === activeAgent || (active && alert.key === `${activeAgent}:${active.id}`))
     ? alert.text
     : ''
-  const canOperate = !!state && state.connected && !state.blocked && !busy
+  const canOperate = !!state && state.connected && !state.blocked && !state.connecting && !busy
   const draft = active ? drafts[active.id] ?? '' : ''
   const ready = !!active && active.open && !active.locked && !!active.config && canOperate
   const sendBlock = snapshot && activeAgent && active ? previewSendGuard(snapshot, activeAgent, active, draft) : '请先加载 Native Preview 状态'
@@ -197,18 +242,23 @@ export function NativePreview({ codex, onOpenCodex }: { codex: CodexSummary; onO
     detail?: string
     path?: string | null
     probe?: { state?: string; packageVersion?: string | null; detail?: string }
+    isolation?: { safe?: boolean; blockedReason?: string | null; geminiDir?: string; appDataDir?: string; globalHooksPresent?: boolean; note?: string }
   }
+  const safetyBlockedReason = state?.safeToStart === false
+    ? (install.isolation?.blockedReason ?? `${state.label} 未满足启动安全条件；不影响 Codex 或其他 Agent。`)
+    : ''
 
   return (
     <section className="dsh-native-panel native-preview" aria-label="Native Preview 三 Agent 通用工作台">
       <div className="between">
         <div>
           <h1>Native Preview · 三 Agent 通用工作台</h1>
-          <small>Human 手动操作 · 不继承生产准入 · 不接 M4/M5 自动派工 · 不声明强隔离 / 完整停止证明</small>
+          <small>持久连接：自动初始化已配置且满足启动安全条件的 Agent · 保持连接至退出软件 · 不继承生产准入 · 不自动发送/重发</small>
         </div>
         <div className="tags">
-          <span className="badge warning">HUMAN PREVIEW</span>
+          <span className="badge warning">PERSISTENT PREVIEW</span>
           <span className="badge neutral">auto dispatch: OFF</span>
+          <span className="badge neutral">auto send: OFF</span>
           <button className="outline" disabled={busy || loading} onClick={() => void load()}>刷新状态</button>
         </div>
       </div>
@@ -256,8 +306,10 @@ export function NativePreview({ codex, onOpenCodex }: { codex: CodexSummary; onO
               </small>
             </div>
             <div className="tags">
-              <button className="primary" disabled={busy || state.connected || !install.available || !!snapshot.storeError}
-                onClick={() => void run({ op: 'connect', agent: activeAgent })}>连接 {state.label}</button>
+              <button className="primary" disabled={busy || state.connected || state.connecting || !state.safeToStart || !!snapshot.storeError}
+                onClick={() => void run({ op: 'connect', agent: activeAgent })}>
+                {state.connecting ? '正在连接…' : state.lastError ? `重新连接 ${state.label}` : `连接 ${state.label}`}
+              </button>
               <button className="outline" disabled={busy || !state.connected}
                 onClick={() => void run({ op: 'disconnect', agent: activeAgent })}>断开 {state.label}</button>
               <button className="outline" disabled={!canOperate}
@@ -270,9 +322,14 @@ export function NativePreview({ codex, onOpenCodex }: { codex: CodexSummary; onO
             安装：{install.available ? '已找到固定启动入口' : '不可用'}。
             {install.detail ? ` ${install.detail}` : ''}
             {install.probe?.packageVersion ? ` · DSH 探测版本 ${install.probe.packageVersion}（${install.probe.state}）` : ''}
+            {install.isolation?.safe ? ` · AGY 隔离 home：${install.isolation.geminiDir ?? ''}（官方 --gemini-dir；不修改用户全局 hooks/plugins）` : ''}
           </p>
+          {state.connecting && <p role="status">正在连接 {state.label}（ACP 初始化）…</p>}
+          {state.lastError && <p role="alert">{state.lastError}</p>}
+          {safetyBlockedReason && <p role="alert">安全启动条件未满足：{safetyBlockedReason}</p>}
           {state.reason && <p role="status">{state.reason}</p>}
           {state.blocked && <p role="alert">连接已锁定：请断开并重新连接；恢复会话或核对 UNKNOWN 轮次都需要显式人工操作，不会自动重发。</p>}
+          {state.autoReconnectUsed && state.connected && <small>本次连接已自动有限重连一次；再次断线需人工恢复（不会自动重发消息）。</small>}
 
           <div className="tags" role="tablist" aria-label={`${state.label} Preview 会话`}>
             {sessions.map(session => (

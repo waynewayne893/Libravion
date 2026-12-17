@@ -46,12 +46,22 @@ impl PreviewAgent {
             Self::Antigravity => "Antigravity",
         }
     }
+    fn from_key(key: &str) -> Option<Self> {
+        match key {
+            "dsh" => Some(Self::Dsh),
+            "antigravity" => Some(Self::Antigravity),
+            _ => None,
+        }
+    }
 }
+
+const AGY_APP_DATA_DIR: &str = "antigravity-acp";
 
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Request {
     Status {},
+    AutoStart {},
     Connect { agent: PreviewAgent },
     Disconnect { agent: PreviewAgent },
     New { agent: PreviewAgent },
@@ -176,7 +186,7 @@ fn preview_env(agent: PreviewAgent) -> Vec<(OsString, OsString)> {
         "LOCALAPPDATA", "PROGRAMDATA", "ProgramFiles", "ProgramFiles(x86)", "CommonProgramFiles",
         "CommonProgramFiles(x86)", "PATH", "PATHEXT", "COMSPEC", "TEMP", "TMP", "OS",
         "PROCESSOR_ARCHITECTURE", "NUMBER_OF_PROCESSORS", "LANG", "LC_ALL", "USERNAME",
-        "DSH_HOME", "DSH_AGENTS_HOME", "GEMINI_HOME", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY",
+        "DSH_HOME", "DSH_AGENTS_HOME", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY",
         "ALL_PROXY", "SSL_CERT_FILE", "SSL_CERT_DIR",
     ];
     let allowed: BTreeSet<String> = ALLOW.iter().map(|key| key.to_ascii_lowercase()).collect();
@@ -210,6 +220,133 @@ fn agy_command_path() -> Option<PathBuf> {
     let local = std::env::var_os("LOCALAPPDATA")?;
     let candidate = PathBuf::from(local).join("agy").join("bin").join("agy.exe");
     candidate.is_file().then_some(candidate)
+}
+
+/// Official AGY ACP isolation flags (verified by `agy acp --help`): both the
+/// Gemini home and the CLI application-data directory are redirected into a
+/// Libravion-owned directory. The user's global ~/.gemini hooks/plugins are not
+/// modified and are not inside this path.
+fn agy_launch_args(gemini_dir: &Path) -> Vec<String> {
+    vec![
+        "acp".into(),
+        "--stdio".into(),
+        "--disable-telemetry".into(),
+        "--gemini-dir".into(),
+        gemini_dir.to_string_lossy().into_owned(),
+        "--app-data-dir".into(),
+        AGY_APP_DATA_DIR.into(),
+    ]
+}
+
+fn is_reparse(path: &Path) -> bool {
+    let Ok(meta) = std::fs::symlink_metadata(path) else { return false };
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        meta.file_attributes() & 0x400 != 0
+    }
+    #[cfg(not(windows))]
+    {
+        meta.file_type().is_symlink()
+    }
+}
+
+fn assert_no_reparse_chain(root: &Path, path: &Path) -> Result<(), String> {
+    if !path.starts_with(root) {
+        return Err("隔离路径不在 Native Preview 根目录内".into());
+    }
+    for ancestor in path.ancestors() {
+        if !ancestor.starts_with(root) {
+            break;
+        }
+        if ancestor.exists() && is_reparse(ancestor) {
+            return Err(format!("隔离路径含 reparse/symlink 点：{}", ancestor.display()));
+        }
+    }
+    Ok(())
+}
+
+fn hooks_file_has_entries(text: &str) -> bool {
+    match serde_json::from_str::<Value>(text) {
+        Ok(Value::Object(groups)) => groups.values().any(|group| {
+            group
+                .as_object()
+                .is_some_and(|events| events.values().any(|entries| entries.as_array().is_some_and(|items| !items.is_empty())))
+        }),
+        Ok(_) => false,
+        Err(_) => !text.trim().is_empty(),
+    }
+}
+
+/// Read-only safety audit of the Libravion-owned AGY isolated home. It never
+/// touches the user's global config. Any hooks / plugin entries / non-empty MCP
+/// config in the isolated home blocks the AGY launch (reason returned).
+fn audit_agy_isolated_home(gemini_dir: &Path) -> Result<(), String> {
+    let config = gemini_dir.join("config");
+    let hooks = config.join("hooks.json");
+    if hooks.exists() {
+        let text = std::fs::read_to_string(&hooks)
+            .map_err(|_| "隔离 AGY home 的 hooks.json 无法只读确认".to_string())?;
+        if hooks_file_has_entries(&text) {
+            return Err("隔离 AGY home 中存在非空 hooks.json；已阻止 AGY 启动".into());
+        }
+    }
+    let plugins = config.join("plugins");
+    if plugins.is_dir() {
+        let mut stack = vec![plugins.clone()];
+        let mut seen = 0usize;
+        while let Some(dir) = stack.pop() {
+            seen += 1;
+            if seen > 200 {
+                return Err("隔离 AGY home 的 plugins 目录过大，无法确认无 hooks".into());
+            }
+            if is_reparse(&dir) {
+                return Err("隔离 AGY home 的 plugins 目录含 reparse 点".into());
+            }
+            let Ok(entries) = std::fs::read_dir(&dir) else {
+                return Err("隔离 AGY home 的 plugins 目录无法只读确认".into());
+            };
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if is_reparse(&path) {
+                    return Err("隔离 AGY home 的 plugins 目录含 reparse 点".into());
+                }
+                if path.is_dir() {
+                    stack.push(path);
+                } else if path.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.eq_ignore_ascii_case("hooks.json")) {
+                    let text = std::fs::read_to_string(&path).unwrap_or_default();
+                    if hooks_file_has_entries(&text) {
+                        return Err("隔离 AGY home 存在插件 hooks.json；已阻止 AGY 启动".into());
+                    }
+                }
+            }
+        }
+    }
+    let config_json = config.join("config.json");
+    if config_json.is_file() {
+        if let Ok(text) = std::fs::read_to_string(&config_json) {
+            if let Ok(value) = serde_json::from_str::<Value>(&text) {
+                if value.get("plugins").and_then(Value::as_object).is_some_and(|m| !m.is_empty()) {
+                    return Err("隔离 AGY home 的 config.json 含插件条目，无法确认安全启动".into());
+                }
+            } else if !text.trim().is_empty() {
+                return Err("隔离 AGY home 的 config.json 无法解析，无法确认安全启动".into());
+            }
+        }
+    }
+    let mcp = config.join("mcp_config.json");
+    if let Ok(meta) = std::fs::metadata(&mcp) {
+        if meta.len() > 2 {
+            return Err("隔离 AGY home 存在非空 mcp_config.json，无法确认安全启动".into());
+        }
+    }
+    Ok(())
+}
+
+fn user_global_agy_hooks_present() -> bool {
+    let Some(profile) = std::env::var_os("USERPROFILE") else { return false };
+    let hooks = PathBuf::from(profile).join(".gemini").join("config").join("hooks.json");
+    std::fs::metadata(hooks).map(|m| m.len() > 2).unwrap_or(false)
 }
 
 /// Synthetic ACP peer used only by unit tests (no DSH/AGY executable involved).
@@ -307,6 +444,11 @@ struct Inner {
     store_error: Option<String>,
     connections: BTreeMap<String, Connection>,
     quota: BTreeMap<String, Value>,
+    connecting: BTreeSet<String>,
+    auto_start_done: bool,
+    auto_reconnect_used: BTreeMap<String, bool>,
+    manual_disconnect: BTreeSet<String>,
+    last_error: BTreeMap<String, String>,
 }
 
 struct Active {
@@ -369,6 +511,11 @@ impl Host {
                 store_error,
                 connections: BTreeMap::new(),
                 quota: BTreeMap::new(),
+                connecting: BTreeSet::new(),
+                auto_start_done: false,
+                auto_reconnect_used: BTreeMap::new(),
+                manual_disconnect: BTreeSet::new(),
+                last_error: BTreeMap::new(),
             }),
             active: Mutex::new(None),
             #[cfg(test)]
@@ -388,6 +535,69 @@ impl Host {
 
     fn workspace(&self, agent: PreviewAgent) -> PathBuf {
         self.root.join("workspaces").join(agent.key())
+    }
+
+    /// Libravion-owned isolated AGY home: <root>/antigravity-home/gemini with
+    /// app data at <gemini>/antigravity-acp (official --gemini-dir / --app-data-dir).
+    fn agy_isolated_dirs(&self) -> (PathBuf, PathBuf) {
+        let gemini = self.root.join("antigravity-home").join("gemini");
+        let app_data = gemini.join(AGY_APP_DATA_DIR);
+        (gemini, app_data)
+    }
+
+    fn agy_safety_check(&self) -> Result<(), String> {
+        let (gemini, _) = self.agy_isolated_dirs();
+        assert_no_reparse_chain(&self.root, &gemini)?;
+        if gemini.exists() {
+            if !gemini.is_dir() {
+                return Err("隔离 AGY gemini 路径不是目录".into());
+            }
+            let config = gemini.join("config");
+            if config.exists() {
+                assert_no_reparse_chain(&self.root, &config)?;
+                audit_agy_isolated_home(&gemini)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn agent_safe_to_start(&self, agent: PreviewAgent) -> Result<(), String> {
+        #[cfg(test)]
+        if self.test_peer.is_some() {
+            return Ok(());
+        }
+        match agent {
+            PreviewAgent::Dsh => {
+                let probe = dsh_install();
+                dsh_launch(&probe)
+                    .map(|_| ())
+                    .ok_or_else(|| "未找到可用的官方 DSH 安装 / ACP CLI".to_string())
+            }
+            PreviewAgent::Antigravity => {
+                if agy_command_path().is_none() {
+                    return Err("未找到已验证的 Antigravity CLI 路径（%LOCALAPPDATA%\\agy\\bin\\agy.exe）".into());
+                }
+                self.agy_safety_check()
+            }
+        }
+    }
+
+    fn agy_isolation_view(&self) -> Value {
+        let (gemini, _) = self.agy_isolated_dirs();
+        let blocked = if agy_command_path().is_none() {
+            Some("未找到已验证的 Antigravity CLI 路径（%LOCALAPPDATA%\\agy\\bin\\agy.exe）".to_string())
+        } else {
+            self.agy_safety_check().err()
+        };
+        json!({
+            "mode": "official-gemini-dir",
+            "geminiDir": gemini.to_string_lossy(),
+            "appDataDir": AGY_APP_DATA_DIR,
+            "safe": blocked.is_none(),
+            "blockedReason": blocked,
+            "globalHooksPresent": user_global_agy_hooks_present(),
+            "note": "AGY 使用官方 acp --gemini-dir/--app-data-dir 隔离 home；不修改用户全局 hooks/plugins；未做实时实机证明",
+        })
     }
 
     fn build_command(&self, agent: PreviewAgent, workspace: &Path) -> Result<Command, String> {
@@ -416,9 +626,16 @@ impl Host {
             PreviewAgent::Antigravity => {
                 let program = agy_command_path()
                     .ok_or("未找到已验证的 Antigravity CLI 路径（%LOCALAPPDATA%\\agy\\bin\\agy.exe）；未启动")?;
+                self.agy_safety_check()?;
+                let (gemini, app_data) = self.agy_isolated_dirs();
+                std::fs::create_dir_all(&gemini).map_err(|e| format!("无法创建隔离 AGY home：{e}"))?;
+                std::fs::create_dir_all(&app_data).map_err(|e| format!("无法创建隔离 AGY app-data：{e}"))?;
                 let mut command = Command::new(program);
-                command.args(["acp", "--stdio", "--disable-telemetry"]);
-                command.current_dir(workspace).env_clear().envs(preview_env(agent));
+                command.args(agy_launch_args(&gemini));
+                let mut env = preview_env(agent);
+                env.retain(|(key, _)| !key.to_string_lossy().eq_ignore_ascii_case("GEMINI_HOME"));
+                env.push(("GEMINI_HOME".into(), gemini.as_os_str().to_os_string()));
+                command.current_dir(workspace).env_clear().envs(env);
                 Ok(command)
             }
         }
@@ -451,31 +668,86 @@ impl Host {
             active.cancel = true;
             return Ok(json!({"queued": true, "stopConfirmed": false}));
         }
-        let mut inner = self.inner.lock().map_err(|_| "Native Preview 状态已锁定".to_string())?;
         match request {
-            Request::Status {} => {}
-            Request::Connect { agent } => self.connect(&mut inner, agent)?,
-            Request::Disconnect { agent } => self.disconnect(&mut inner, agent)?,
-            Request::New { agent } => self.new_session(&mut inner, agent)?,
-            Request::List { agent } => self.refresh_presence(&mut inner, agent)?,
-            Request::Resume { agent, id } => self.resume(&mut inner, agent, &id)?,
-            Request::Select { agent, id, key, value } => self.select(&mut inner, agent, &id, &key, &value)?,
-            Request::Send { agent, id, request, text } => self.send(&mut inner, agent, &id, &request, &text, &mut emit)?,
-            Request::Reconcile { agent, id } => self.reconcile(&mut inner, agent, &id)?,
-            Request::Quota { agent } => self.read_quota(&mut inner, agent)?,
-            Request::Cancel { .. } => unreachable!(),
+            Request::Connect { agent } => {
+                self.connect_agent(agent, true)?;
+                self.snapshot_current()
+            }
+            Request::AutoStart {} => {
+                self.auto_start();
+                self.snapshot_current()
+            }
+            Request::Status {} => {
+                let retries = {
+                    let mut inner = self.inner.lock().map_err(|_| "Native Preview 状态已锁定".to_string())?;
+                    self.detect_lost_connections(&mut inner)
+                };
+                for agent in retries {
+                    let _ = self.connect_agent(agent, false);
+                }
+                self.snapshot_current()
+            }
+            other => {
+                let mut inner = self.inner.lock().map_err(|_| "Native Preview 状态已锁定".to_string())?;
+                match other {
+                    Request::Disconnect { agent } => self.disconnect(&mut inner, agent)?,
+                    Request::New { agent } => self.new_session(&mut inner, agent)?,
+                    Request::List { agent } => self.refresh_presence(&mut inner, agent)?,
+                    Request::Resume { agent, id } => self.resume(&mut inner, agent, &id)?,
+                    Request::Select { agent, id, key, value } => self.select(&mut inner, agent, &id, &key, &value)?,
+                    Request::Send { agent, id, request, text } => self.send(&mut inner, agent, &id, &request, &text, &mut emit)?,
+                    Request::Reconcile { agent, id } => self.reconcile(&mut inner, agent, &id)?,
+                    Request::Quota { agent } => self.read_quota(&mut inner, agent)?,
+                    Request::Cancel { .. } | Request::Connect { .. } | Request::AutoStart {} | Request::Status {} => unreachable!(),
+                }
+                Ok(self.snapshot(&inner))
+            }
         }
+    }
+
+    fn snapshot_current(&self) -> Result<Value, String> {
+        let inner = self.inner.lock().map_err(|_| "Native Preview 状态已锁定".to_string())?;
         Ok(self.snapshot(&inner))
     }
 
-    fn connect(&self, inner: &mut Inner, agent: PreviewAgent) -> Result<(), String> {
+    fn connect_agent(&self, agent: PreviewAgent, manual: bool) -> Result<(), String> {
         let key = agent.key().to_string();
-        if inner.connections.contains_key(&key) {
-            return Err("该 Agent 已有 Preview 连接，禁止重复启动".into());
+        {
+            let mut inner = self.inner.lock().map_err(|_| "Native Preview 状态已锁定".to_string())?;
+            if inner.connecting.contains(&key) {
+                return Err("该 Agent 正在连接".into());
+            }
+            if inner.connections.contains_key(&key) {
+                return Err("该 Agent 已有 Preview 连接，禁止重复启动".into());
+            }
+            if let Some(error) = &inner.store_error {
+                return Err(format!("本地 Preview 记录不可用，已保留原文件：{error}"));
+            }
+            if manual {
+                inner.manual_disconnect.remove(&key);
+                inner.auto_reconnect_used.insert(key.clone(), false);
+            }
+            inner.connecting.insert(key.clone());
+            inner.last_error.remove(&key);
         }
-        if let Some(error) = &inner.store_error {
-            return Err(format!("本地 Preview 记录不可用，已保留原文件：{error}"));
+        let result = self.open_connection(agent);
+        let mut inner = self.inner.lock().map_err(|_| "Native Preview 状态已锁定".to_string())?;
+        inner.connecting.remove(&key);
+        match result {
+            Ok(conn) => {
+                inner.connections.insert(key.clone(), conn);
+                inner.last_error.remove(&key);
+                Ok(())
+            }
+            Err(error) => {
+                inner.last_error.insert(key, error.clone());
+                Err(error)
+            }
         }
+    }
+
+    fn open_connection(&self, agent: PreviewAgent) -> Result<Connection, String> {
+        let key = agent.key().to_string();
         let workspace = self.workspace(agent);
         std::fs::create_dir_all(&workspace).map_err(|e| format!("无法创建 Preview 工作目录：{e}"))?;
         let cwd = workspace.to_string_lossy().into_owned();
@@ -523,21 +795,122 @@ impl Host {
                 return Err(error);
             }
         };
-        inner.connections.insert(
-            key,
-            Connection {
-                client,
-                job,
-                hello,
-                runtime_id,
-                cwd,
-                present,
-                open: BTreeSet::new(),
-                blocked: false,
-                block_reason: None,
-            },
-        );
-        Ok(())
+        Ok(Connection {
+            client,
+            job,
+            hello,
+            runtime_id,
+            cwd,
+            present,
+            open: BTreeSet::new(),
+            blocked: false,
+            block_reason: None,
+        })
+    }
+
+    /// Open the workbench: initialize every configured, safe-to-start agent once
+    /// per Host lifetime. Agents connect concurrently and independently; a failure
+    /// is recorded per agent and never automatically retried as a startup loop.
+    fn auto_start(&self) {
+        let targets: Vec<PreviewAgent> = {
+            let Ok(mut inner) = self.inner.lock() else { return };
+            if inner.auto_start_done {
+                return;
+            }
+            inner.auto_start_done = true;
+            if inner.store_error.is_some() {
+                return;
+            }
+            // Host-side operator/test switch (not a WebView request field).
+            // Normal operation never sets it; it lets an isolated GUI smoke
+            // prove the workbench boots without starting real agent processes.
+            if std::env::var("LIBRAVION_NATIVE_PREVIEW_AUTOSTART").ok().as_deref() == Some("0") {
+                for agent in [PreviewAgent::Dsh, PreviewAgent::Antigravity] {
+                    inner.last_error.insert(
+                        agent.key().to_string(),
+                        "自动初始化已禁用（LIBRAVION_NATIVE_PREVIEW_AUTOSTART=0；操作员/测试开关）".into(),
+                    );
+                }
+                return;
+            }
+            let mut targets = Vec::new();
+            for agent in [PreviewAgent::Dsh, PreviewAgent::Antigravity] {
+                let key = agent.key();
+                if inner.connections.contains_key(key) || inner.connecting.contains(key) {
+                    continue;
+                }
+                match self.agent_safe_to_start(agent) {
+                    Ok(()) => targets.push(agent),
+                    Err(reason) => {
+                        inner.last_error.insert(key.to_string(), format!("自动初始化未启动：{reason}"));
+                    }
+                }
+            }
+            targets
+        };
+        if targets.len() > 1 {
+            std::thread::scope(|scope| {
+                for agent in targets {
+                    scope.spawn(move || {
+                        let _ = self.connect_agent(agent, false);
+                    });
+                }
+            });
+        } else if let Some(agent) = targets.first().copied() {
+            let _ = self.connect_agent(agent, false);
+        }
+    }
+
+    /// Only a confirmed dead job (ActiveProcesses == 0) with no unknown/pending
+    /// turn and no active prompt is eligible for ONE automatic reconnect. The
+    /// old client is dropped first; nothing is resent and sessions stay closed
+    /// until the human explicitly resumes them.
+    fn detect_lost_connections(&self, inner: &mut Inner) -> Vec<PreviewAgent> {
+        let keys: Vec<String> = inner.connections.keys().cloned().collect();
+        let mut retries = Vec::new();
+        for key in keys {
+            let active = match inner.connections.get(&key) {
+                Some(conn) => conn.job.active(),
+                None => continue,
+            };
+            match active {
+                Ok(0) => {
+                    if let Some(mut conn) = inner.connections.remove(&key) {
+                        conn.client.shutdown();
+                        let _ = stop_job(&conn.job);
+                    }
+                    let Some(agent) = PreviewAgent::from_key(&key) else { continue };
+                    let locked = inner.book.sessions.iter().any(|s| s.agent == key && session_locked(s));
+                    let active_turn = self.active.lock().map(|slot| slot.is_some()).unwrap_or(true);
+                    let manual = inner.manual_disconnect.contains(&key);
+                    let used = inner.auto_reconnect_used.get(&key).copied().unwrap_or(false);
+                    if !locked && !active_turn && !manual && !used {
+                        inner.auto_reconnect_used.insert(key.clone(), true);
+                        retries.push(agent);
+                    } else {
+                        let reason = if locked {
+                            "ACP 本地进程已退出，但存在未决轮次（UNKNOWN 锁）；不自动重连，请人工恢复并只读核对。"
+                        } else if active_turn {
+                            "ACP 本地进程已退出，但仍有活动轮次；不自动重连。"
+                        } else if manual {
+                            "已手动断开，不自动重连。"
+                        } else {
+                            "ACP 本地进程已退出；自动重连已使用一次，请人工恢复。"
+                        };
+                        inner.last_error.insert(key, reason.to_string());
+                    }
+                }
+                Ok(_) => {}
+                Err(_) => {
+                    if let Some(conn) = inner.connections.get_mut(&key) {
+                        conn.blocked = true;
+                        conn.block_reason = Some("无法确认本地 ACP 进程退出状态，未自动重连".into());
+                    }
+                    inner.last_error.insert(key, "无法确认本地 ACP 进程退出状态，未自动重连".into());
+                }
+            }
+        }
+        retries
     }
 
     fn disconnect(&self, inner: &mut Inner, agent: PreviewAgent) -> Result<(), String> {
@@ -548,6 +921,8 @@ impl Host {
             inner.connections.insert(key.to_string(), conn);
             return Err("Windows Job 退出状态未知，保留连接所有权，请再次断开".into());
         }
+        inner.manual_disconnect.insert(key.to_string());
+        inner.last_error.remove(key);
         Ok(())
     }
 
@@ -1046,26 +1421,37 @@ impl Host {
         let dsh_probe = dsh_install();
         let dsh_ready = dsh_launch(&dsh_probe).is_some();
         let agy_path = agy_command_path();
+        let agy_available = agy_path.is_some();
+        let agy_isolation = self.agy_isolation_view();
+        let agy_safe = agy_isolation["safe"].as_bool().unwrap_or(false);
+        let agy_detail = if !agy_available {
+            "未找到 %LOCALAPPDATA%\\agy\\bin\\agy.exe".to_string()
+        } else if agy_safe {
+            "官方 --gemini-dir/--app-data-dir 隔离 home；满足安全条件时自动初始化 agy acp --stdio --disable-telemetry".to_string()
+        } else {
+            "AGY 安全启动条件未满足；仅 AGY 被阻断，不影响 Codex/DSH".to_string()
+        };
         let agents = json!({
             "dsh": self.agent_view(inner, PreviewAgent::Dsh, json!({
                 "kind": "dsh",
                 "available": dsh_ready,
                 "probe": dsh_probe,
-                "detail": if dsh_ready { "官方安装探测完成；仅人工点击后启动 dsh --profile acp（沿用现有登录）" }
+                "detail": if dsh_ready { "官方安装探测完成；满足启动安全条件时随工作台自动初始化 dsh --profile acp（沿用现有登录）" }
                     else { "未找到可用的官方 DSH 安装 / ACP CLI" },
             })),
             "antigravity": self.agent_view(inner, PreviewAgent::Antigravity, json!({
                 "kind": "antigravity",
-                "available": agy_path.is_some(),
+                "available": agy_available,
                 "path": agy_path.as_ref().map(|p| p.to_string_lossy().into_owned()),
-                "detail": if agy_path.is_some() { "已验证路径 agy acp --stdio --disable-telemetry；沿用现有登录" }
-                    else { "未找到 %LOCALAPPDATA%\\agy\\bin\\agy.exe" },
+                "detail": agy_detail,
+                "isolation": agy_isolation,
             })),
         });
         let sessions: Vec<Value> = inner.book.sessions.iter().map(|s| self.session_view(inner, s)).collect();
         json!({
             "schema": PREVIEW_SCHEMA,
-            "mode": "human-preview",
+            "mode": "persistent-preview",
+            "autoStartDone": inner.auto_start_done,
             "productionAdmission": false,
             "autoDispatch": false,
             "strongIsolation": false,
@@ -1109,6 +1495,11 @@ impl Host {
             "transport": conn.map(|c| c.client.transport().stream_id().to_owned()),
             "hello": conn.map(|c| c.hello.clone()),
             "jobActive": conn.and_then(|c| c.job.active().ok()),
+            "connecting": inner.connecting.contains(key),
+            "lastError": inner.last_error.get(key),
+            "safeToStart": self.agent_safe_to_start(agent).is_ok(),
+            "autoReconnectUsed": inner.auto_reconnect_used.get(key).copied().unwrap_or(false),
+            "manualDisconnect": inner.manual_disconnect.contains(key),
             "next": next,
             "install": install,
             "quota": quota,

@@ -153,13 +153,13 @@ impl Registry {
         self.connection = None;
         Ok(())
     }
-    pub fn maintain(&mut self, now: Instant) -> Result<()> {
+    pub fn maintain(&mut self, _now: Instant) -> Result<()> {
         if let Some(server) = self.connection.as_mut() {
+            // The Codex runtime is persistent for the lifetime of the workbench.
+            // There is no idle reclaim: only an explicit disconnect, window close,
+            // a confirmed process exit or a protocol/transport fault closes it.
             if server.input.is_none() || !matches!(server.child.try_wait(), Ok(None)) {
                 return self.close("exit");
-            }
-            if now.saturating_duration_since(server.touched) >= Duration::from_secs(900) {
-                return self.close("idle");
             }
             // Drain late notifications only while no RPC owns the stream.
             for _ in 0..32 {
@@ -200,7 +200,6 @@ pub struct Server {
     #[cfg(windows)]
     tree: ProcessTree,
     pub events: Events,
-    pub touched: Instant,
     exited: bool,
     early: Vec<Value>,
     input: Option<std::sync::mpsc::SyncSender<WriteRequest>>,
@@ -542,7 +541,6 @@ impl Server {
             control: Default::default(),
             stop: Default::default(),
             events: Events::default(),
-            touched: Instant::now(),
             exited: false,
             early: Vec::new(),
             child,

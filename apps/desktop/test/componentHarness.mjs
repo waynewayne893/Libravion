@@ -15,6 +15,7 @@ export async function loadDesktopModule(path) {
   if (!serverPromise) {
     serverPromise = createServer({
       root: desktopRoot,
+      configFile: false,
       logLevel: 'error',
       appType: 'custom',
       server: { middlewareMode: true, hmr: { port: 30000 + (process.pid % 10000) } },

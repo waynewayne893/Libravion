@@ -177,20 +177,27 @@ fn lost_ack_and_exit_require_positive_reconciliation() -> Result<()> {
 }
 
 #[test]
-fn idle_and_unexpected_process_exit_are_reaped() -> Result<()> {
-    for mode in ["allow", "exit"] {
-        let (core, log) = setup(mode)?;
-        core.execute(request(mode, 1, 1))?;
+fn idle_connection_is_kept_and_unexpected_process_exit_is_reaped() -> Result<()> {
+    let (core, _log) = setup("allow")?;
+    core.execute(request("allow", 1, 1))?;
+    {
         let mut r = core.registry.lock().unwrap();
-        if mode == "exit" {
-            r.connection.as_mut().unwrap().child.wait()?;
-        }
-        r.maintain(Instant::now() + Duration::from_secs(if mode == "allow" { 901 } else { 0 }))?;
-        assert!(r.connection.is_none());
-        let log = log.lock().unwrap();
-        let exit = log.iter().find(|e| e["kind"] == "process.exit").unwrap();
-        assert_eq!(exit["data"]["code"], if mode == "exit" { 25 } else { 0 });
+        // More than 24h of inactivity must not release the connected runtime.
+        r.maintain(Instant::now() + Duration::from_secs(24 * 60 * 60))?;
+        assert!(
+            r.connection.is_some(),
+            "persistent workbench connection must survive idle time"
+        );
     }
+    let (core, log) = setup("exit")?;
+    core.execute(request("exit", 1, 1))?;
+    let mut r = core.registry.lock().unwrap();
+    r.connection.as_mut().unwrap().child.wait()?;
+    r.maintain(Instant::now())?;
+    assert!(r.connection.is_none());
+    let log = log.lock().unwrap();
+    let exit = log.iter().find(|e| e["kind"] == "process.exit").unwrap();
+    assert_eq!(exit["data"]["code"], 25);
     Ok(())
 }
 
