@@ -2030,7 +2030,7 @@ pub fn evaluate_effective_chat_gate(gate: &Value, expected_workspace: &str, expe
     match gate.get("required_disabled_values") {
         Some(Value::Object(values)) => {
             for id in CHAT_ONLY_REQUIRED_DISABLED {
-                match values.get(*id) {
+                match values.get(id) {
                     Some(Value::Bool(true)) => {}
                     Some(Value::Bool(_)) => errors.push(format!("required disabled row {id} must be boolean true")),
                     Some(_) => errors.push(format!("required disabled row {id} must be a boolean, not an expression or string")),
@@ -2050,7 +2050,7 @@ pub fn evaluate_effective_chat_gate(gate: &Value, expected_workspace: &str, expe
     match gate.get("required_enabled_values") {
         Some(Value::Object(values)) => {
             for id in CHAT_ONLY_REQUIRED_ENABLED {
-                match values.get(*id) {
+                match values.get(id) {
                     Some(Value::Bool(false)) => {}
                     Some(Value::Bool(_)) => errors.push(format!("required enabled row {id} must be boolean false")),
                     Some(_) => errors.push(format!("required enabled row {id} must be a boolean, not an expression or string")),
@@ -2434,6 +2434,7 @@ pub(crate) mod tests {
         std::fs::write(out, overlay).expect("overlay file");
     }
 
+    #[test]
     fn chat_only_launch_plan_requires_installation_metadata() {
         let matched = DshInstallProbe {
             cli_path: Some("C:/fixture/cli.js".into()), executable_path: Some("C:/fixture/Harness.exe".into()), package_version: Some(ACP_EVIDENCE_VERSION.into()),

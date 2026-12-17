@@ -13,46 +13,57 @@
 | Vite | `npm run build`（`tsc --noEmit && vite build`） | 退出码 0，1704 modules | `02-vite-build.log` |
 | Node | `node --test`（17 个测试文件） | **85 pass / 0 fail** | `03-node-tests.log` |
 | SQL | `python -B apps/desktop/src-tauri/tests/safety_sql.py` | **11/11 OK** | `04-safety-sql.log` |
-| 离线测量 | `python ops/m5-c-live-b1/measure_effective_config.py`（合成运行目录） | 106 行、`required_disabled_total/ok = 59`、`session_compression = zstd`、`gate_pass = true` | `05-measure-synthetic.log` |
+| 离线合成测量 | `python ops/m5-c-live-b1/measure_effective_config.py`（合成运行目录） | 106 行、`required_disabled_total/ok = 59`、`session_compression = zstd`、`gate_pass = true` | `05-measure-synthetic.log` |
+| crates 依赖 | `cargo fetch --locked` | 退出码 0 | `06-cargo-fetch.log` |
+| Rust 测试 | `cargo test --release --locked --offline -- --test-threads=1` | **193 passed / 0 failed / 1 ignored** | `07-cargo-test.log` |
+| Release 构建 | `cargo build --release --locked --offline` | 退出码 0 | `08-cargo-build-release.log` |
+| 候选 EXE | `apps/desktop/src-tauri/target/release/Libravion.exe` | 13,171,712 字节，SHA-256 `bee6f3e7f0ed386ee0d6df44ea95a828ffaf54889da72f913cb4ea8f882e357a` | — |
+| 隔离 GUI 冒烟 | `LIBRAVION_CODEX_EXE=C:\nonexistent\codex.exe` | 进程存活、窗口标题 `Libravion`、产物全部留在隔离目录、无真实 Provider | `09-gui-smoke.log` |
+
+T-B1-01～T-B1-08 全部在 `07-cargo-test.log` 中实际执行并通过（`dsh_live::tests::t_b1_01` … `t_b1_08`）。1 项 ignored 是需本机真实 DSH 安装的只读 ASAR 探测，与既有基线一致。
 
 Node 85 项包含 `test/dsh-live.test.mjs` 与 `src-tauri/tests/desktop.test.mjs`（后者需要 `dist/index.html`，由本轮 Vite 构建产出）。
 
 离线测量是**合成运行**：输入为按候选 Overlay 构造的 `effective.yml`，`--dump-config` 不装载插件、不求值 `!!js`。它验证的是测量脚本与门禁形状的一致性，不是真实 profile boot 的实测结果。主机侧字段（`libravion_host_zero_retention`、`dsh_native_private_content_storage`、`auxiliary_inference_disabled`）在合成输出中保持 `null`，由审批流程凭证据填写。
 
-环境备注：本机全局 npm 损坏（`pacote/lib/util/cache-dir.js` 缺失），本轮使用下载到 worktree 外部临时目录的独立 npm 11.17.0 副本执行 `npm ci`；Vite 构建在默认 `%TEMP%` 下因 esbuild 临时文件删除被拒绝而失败，改用独立 `TMP`/`TEMP`/`TMPDIR` 目录后通过。两者都不改动系统安装。
+### 环境备注（均可回溯）
 
-## 2. 未执行验证与阻断
+- 全局 npm 损坏（`pacote/lib/util/cache-dir.js` 缺失）→ 使用下载到 worktree 外部临时目录的独立 npm 11.17.0 副本执行 `npm ci`，不改动系统安装。
+- Vite 在默认 `%TEMP%` 下因 esbuild 临时文件删除被拒而失败 → 指向独立 `TMP`/`TEMP`/`TMPDIR` 后通过。
+- 本会话进程为低完整性级别，无法写 `C:\Users\86191\.cargo`（rustup 首次安装报 os error 5）→ 经 Human 授权后把 `CARGO_HOME`/`RUSTUP_HOME` 放在工作区内，并以 `--no-modify-path` 保持系统 PATH 不变。
+- rustup 自带下载器在 78 MB 的 `rustc-1.100.1-x86_64-pc-windows-msvc.tar.xz` 上超时 → 按官方 channel manifest 用 curl 断点续传该组件，SHA-256 与 manifest 完全一致后装入干净的 `RUSTUP_HOME`。最终工具链：rustc 1.100.1 (20ddd0171 2026-11-25)。
+- MSVC 与 Windows SDK 本机可用：VS 生成工具 2022（17.14.37930.15）、MSVC 14.44.35207（`cl.exe`/`link.exe`）、Windows SDK 10.0.26100.0。本轮早期曾误判为「无 MSVC」，该结论已更正。
+
+## 2. 编译期发现并修复的缺陷
+
+人工逐行复查 804 行 Rust 后仍遗漏 4 项，由编译器发现：
+
+1. `dsh_acp.rs` `required_disabled_values` 循环 `values.get(*id)` 多余解引用 → `values.get(id)`。
+2. `dsh_acp.rs` `required_enabled_values` 循环同一问题 → `values.get(id)`。
+3. `gate.rs` `check_dsh_home` 中 `seen` 已改为 `BTreeSet<String>`，但插入仍传入 `&str` → `leaf.to_string()`。
+4. `dsh_acp.rs` 插入新测试时把既有 `chat_only_launch_plan_requires_installation_metadata` 的 `#[test]` 属性顶掉，该测试不再运行（计数 192 而非 193）→ 恢复属性。
+
+结论：**逐行人工自审不足以替代编译验证。** 执行者的自审与自测 PASS 只作执行记录（DB-02 `execution` 轴），不构成独立复核（`review` 轴）。
+
+人工自审先前已修正、编译器亦确认无错的 3 项：重复的 `#[test]` 属性、`BTreeSet<&str>` 借用生命周期、`Command::args` 数组元素类型不一致。
+
+## 3. 未执行验证
 
 | 项目 | 状态 | 原因 |
 | --- | --- | --- |
-| `cargo test`（含 T-B1-01～T-B1-08） | not_run | 本机无 `cargo`/`rustc`/`rustup` |
-| `cargo build --release --locked --offline` | not_run | 同上（仅缺 Rust 工具链；MSVC 与 Windows SDK 可用） |
-| Windows Release EXE | not_run | 同上 |
-| 隔离 GUI 冒烟 | not_run | 依赖 Release EXE |
-| 真实 rc.3 profile boot / 有效配置实测 | not_run | 本轮禁止启动真实 DSH |
-
-MSVC 核验（更正）：`vswhere -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64` 返回安装路径 `D:\HuaweiMoveData\Users\86191\Desktop\Libravion\B`（Visual Studio 生成工具 2022 / 17.14.37930.15）。该安装**可用**：`VC\Tools\MSVC\14.44.35207\bin\Hostx64\x64\cl.exe` 与 `link.exe` 均存在，Windows SDK `10.0.26100.0` 位于 `C:\Program Files (x86)\Windows Kits\10\Lib`。本轮早期曾按空目录结论误判为「无 MSVC」，该结论已更正。
-
-安装 Rust 工具链（rustup）属于系统软件变更，需 Human 明确授权；本轮未执行任何安装。生成工具与 SDK 无需安装。
-
-## 3. 无编译器条件下的自审
-
-对 804 行 Rust 改动逐文件复查（`dsh_acp.rs`、`gate.rs`、`mod.rs`、`tests.rs`、`dsh_native.rs`），发现并修复三处必然编译错误：
-
-1. `dump_chat_only_overlay_for_measurement` 上重复的 `#[test]` 属性。
-2. `check_dsh_home` 中 `seen: BTreeSet<&str>` 持有循环内 `PathBuf` 的借用，生命周期不合法；改为 `BTreeSet<String>`。
-3. `junction()` 中 `Command::args` 数组混用 `&str` 与 `&Cow<str>`，类型不一致；改为统一 `&str`。
-
-同时确认：`verify()` 通过 `evaluate_effective_chat_gate` 校验 `required_disabled_values`，因此 T-B1-01/02 的反例断言链路成立；`CHAT_ONLY_REQUIRED_DISABLED` 声明长度 59 与实际元素数一致且无重复；合成 peer 只写 workspace 计数文件、ledger 只写根目录 SQLite，严格的 sessions 规则不会破坏既有 `boot()` 流程；历史夹具不含 `session_private_content_disabled` 键，新门禁对基线夹具成立。
-
-**以上为人工静态复查，不等于编译器验证。**
+| 真实 rc.3 profile boot 与有效配置实测 | not_run | 本轮禁止启动真实 DSH |
+| 原生会话三层布局实测 | not_run | 同上；布局仍是静态源码候选规则 |
+| ACP `initialize → new → list → close → resume` | not_run | 同上 |
+| Windows Medium IL 与 Job 生命周期实测 | not_run | 同上 |
+| 独立复核 | pending | 由 Issue #22 契约指定的复核方执行，执行者不得代替 |
+| Human 验收 | pending | 不能由执行者自行宣布 |
 
 ## 4. 下一轮最小验证矩阵
 
-1. `cargo test --release --locked --offline -- --test-threads=1`，确认 T-B1-01～T-B1-08 与既有 Rust 回归。
-2. `cargo build --release --locked --offline`，产出候选 EXE 并记录大小与 SHA-256。
+1. `cargo test --release --locked --offline -- --test-threads=1`（本轮已通过，可作基线）。
+2. `cargo build --release --locked --offline`（本轮已通过，可作基线）。
 3. `python ops/m5-c-live-b1/prepare_overlay.py`，由被测 Rust 代码导出 Overlay。
 4. 零推理 B-1 实测：真实 profile boot 后确认 59 行布尔禁用、`pwsh-sandbox` 保持启用、`dsh-home` 仅 `profiles/acp` 四文件。
 5. ACP `initialize → session/new → list → close → resume`，确认三层会话布局与 zstd 文件名。
 6. Windows Medium IL 与 Job 生命周期复核。
-7. 隔离 GUI 冒烟（`LIBRAVION_CODEX_EXE=C:\nonexistent\codex.exe`）。
+7. 隔离 GUI 冒烟（本轮已通过，可作基线）。

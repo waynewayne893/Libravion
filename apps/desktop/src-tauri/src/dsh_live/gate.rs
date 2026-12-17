@@ -513,7 +513,7 @@ impl Gate {
             let Some(entry) = ACP_PROFILE_FILES.iter().find(|entry| entry.0 == leaf) else {
                 return Err(DRIFT.into());
             };
-            if !path.is_file() || !seen.insert(leaf) {
+            if !path.is_file() || !seen.insert(leaf.to_string()) {
                 return Err(DRIFT.into());
             }
             // Never deny writes here: prepareProfile rewrites cordis.yml on
