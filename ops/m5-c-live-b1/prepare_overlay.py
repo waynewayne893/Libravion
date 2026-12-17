@@ -63,8 +63,12 @@ def main() -> int:
     disabled = sorted(i for i, r in rows.items() if r.get("disabled") is True)
     enabled = sorted(i for i, r in rows.items() if r.get("disabled") is False)
     problems = []
-    if len(disabled) != len(rows) - len(enabled):
-        problems.append("a row carries a non-boolean disabled value")
+    # Rows that only carry `config:` (acp, credentials, sandbox-policy, ...) have no
+    # `disabled` key at all and are enabled by default. Only a row that *has*
+    # the key must carry a real boolean; a missing key is not a non-boolean value.
+    for row_id, row in rows.items():
+        if "disabled" in row and not isinstance(row["disabled"], bool):
+            problems.append(f"row {row_id} carries a non-boolean disabled value")
     log = rows.get("session-log-deepseek", {})
     if log.get("disabled") is not True or (log.get("config") or {}).get("enabled") is not False:
         problems.append("session-log-deepseek must be disabled and enabled:false")

@@ -21,6 +21,8 @@
 | 隔离 GUI 冒烟 | `LIBRAVION_CODEX_EXE=C:\nonexistent\codex.exe` | 进程存活、窗口标题 `Libravion`、隔离目录内生成 `workspace-v1/workspace.sqlite3` 与 WebView2 配置、无真实 Provider | `09-gui-smoke.log` |
 | 修复前反例（基线） | 基线 worktree `634ebd8b` 上运行同一份断言 | **14 passed / 0 failed**（三条基线缺陷断言全部成立） | `10-baseline-counterexamples.log` |
 | 修复后反例（候选） | 候选 worktree `e9f1a960` 上运行同一份断言 | **11 passed / 3 failed**（三条断言全部失败 = 行为已纠正） | `11-candidate-counterexamples.log` |
+| Overlay 由被测代码导出 | `python ops/m5-c-live-b1/prepare_overlay.py` | 成功：59 项禁用、`pwsh-sandbox` 启用、Overlay SHA-256 `ef1478a7a986ea92aa8bef50fac7b34ec350077bf5186fb22bdca7ee7dcf798f` | `12-measure-from-real-plan.log` |
+| 测量链闭环 | `measure_effective_config.py` 读取**上面这份真实 plan** | `gate_pass = true`、106 行、无错误 | `12-measure-from-real-plan.log` |
 
 T-B1-01～T-B1-08 全部在 `07-cargo-test.log` 中实际执行并通过（`dsh_live::tests::t_b1_01` … `t_b1_08`）。1 项 ignored 是需本机真实 DSH 安装的只读 ASAR 探测，与既有基线一致。
 
@@ -61,6 +63,10 @@ Node 85 项包含 `test/dsh-live.test.mjs` 与 `src-tauri/tests/desktop.test.mjs
 结论：**逐行人工自审不足以替代编译验证。** 执行者的自审与自测 PASS 只作执行记录（DB-02 `execution` 轴），不构成独立复核（`review` 轴）。
 
 人工自审先前已修正、编译器亦确认无错的 3 项：重复的 `#[test]` 属性、`BTreeSet<&str>` 借用生命周期、`Command::args` 数组元素类型不一致。
+
+### ops 脚本缺陷（工具链就绪后运行脚本时暴露）
+
+`prepare_overlay.py` 首次运行时把「没有 `disabled` 键的行」（acp、credentials、sandbox-policy 等纯 config 行）判为「非布尔 disabled 值」而拒绝。该不变式本身是错的，已改为「**带** `disabled` 键的行必须是布尔」。修正后脚本成功导出 Overlay 并写出 plan.json。这是执行者脚本的缺陷，不是候选代码的缺陷。
 
 ## 4. 未执行验证
 

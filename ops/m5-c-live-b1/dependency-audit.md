@@ -52,12 +52,24 @@
 | --- | --- | --- | --- |
 | `session-projection-cache` | `sessionProjectionCache` | `session-data-persisted` 明确注释 “neither service is a declared injection”，仅 `ctx.get("sessionProjectionCache")?.` | 可禁用；副作用是 `dsh-home/storages` 不再产生 `session_projcache` 域 |
 | `storage-json` | `storage.backend.json` | `storage-domain` 通过 `ctx.inject(backendServices, ...)` 可选组合；`storageDomain` 仅被 `session-projection-cache` 必需 | 可禁用；`storage` hub 与 `storage-domain` 插件本身不抛错 |
-| `attachment-local` | `attachments` | `llm`、`llm-pi-ai`、`spill-policy`、`acp` 全部使用 `ctx.get("attachments")` 可选读取；`tool-fs` 为 `ctx.inject` 可选 | 可禁用；避免 `dsh-home/attachments/v1` |
+| `attachment-local` | `attachments` | `llm`、`llm-pi-ai`、`spill-policy`、`acp` 全部使用 `ctx.get("attachments")` 可选读取；`tool-fs` 为 `ctx.inject` 可选 | 可禁用；避免 `dsh-home/attachments/v1`。**限制**：`dsh-acp` 在图像路径上对缺失的附件存储 fail closed（`AcpContentError("no attachment store is mounted")` 与 `"cannot deliver assistant image: no attachment store is mounted"`），纯文本 Chat-only 不受影响，图像附件与图像回复不可用 |
 | `spill-local` | `spillStore` | `spill-policy` 在 `bound()` 内 `ctx.get("spillStore")` 后抛错，但该路径被 try/catch 包裹且仅在工具结果超限时触发（工具已全禁用）；无启用插件在激活期访问 | 可禁用 |
 | `session-title` | `sessionTitle` | 仅 `session-title-llm`（已禁用）必需 | 可禁用 |
 | `tool-result-pruner` | `toolResultPruner` | 仅 `compaction-basic`（已禁用）必需 | 可禁用 |
 | `image-offload` | 无服务 | `const inject = ["agents","sessions"]` 仅挂监听 | 可禁用 |
 | `repeat-tool-reminder` | 无服务 | `export { Config, apply, name }`，`apply` 仅注册 `tools/post-execute` 与 `agent/pre-step` 监听；包内 `super(ctx, "llm")` 属随包携带的 `LlmRuntime` 类定义，插件从不实例化（`new LlmRuntime` 出现 0 次） | 可禁用 |
+
+### 3.2 启用插件的二次复核（2026-12-17，工具链就绪后重做）
+
+对**保持启用**的插件逐一复核其是否引用本轮禁用的服务，来源为本机 rc.3 ASAR 只读解包产物
+（`reports/b1-compat/analysis/out/`）：
+
+- `dsh-session-persistence-jsonl`（**启用**）：全文不出现 `storageDomain`、`spillStore`、`attachments`。禁用 `storage-json` / `spill-local` / `attachment-local` 不会破坏会话持久化本身。
+- `dsh-session-projection-cache`（禁用）：`static inject = ["storageDomain", ...]` 是 `storageDomain` 的唯一必需消费方，而它本身在禁用清单内。
+- `dsh-storage-domain`（启用）：`const inject = ["storage"]`，并以 `ctx.inject(backendServices, ...)` 提供 `storageDomain`，属可选组合，缺失不致其抛错。
+- `dsh-acp`（**启用**）：`ctx.get("attachments")` 为可选读取；能力判定处缺失即 `return false`，图像路径处缺失即抛 `AcpContentError`（见 §3.1 的限制说明）。
+
+结论：上述依赖推理在启用插件上逐条成立；仍需下一轮真实 profile boot 确认无隐式装载。
 
 ## 4. 未验证范围（必须由下一轮零推理 B-1 补齐）
 
