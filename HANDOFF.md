@@ -1,11 +1,18 @@
 # 当前交接
 
+## [#21](https://github.com/waynewayne893/Libravion/issues/21) · M5-C-TARGETED-FIX-003 · Codex implementation / 4
+
+- [√] [AGY review/3](https://github.com/waynewayne893/Libravion/issues/21#issuecomment-7780647106) 对 `bc378af9a378bf944bd49a89e3e497b3cb1f2317` 裁决 REQUEST CHANGES。[本轮认领](https://github.com/waynewayne893/Libravion/issues/21#issuecomment-7790727513) 以该提交为固定输入，分支 `codex/m5-c-targeted-fix-003`。
+- [√] G03-R3-01 在接收时拒收替换连接上指向旧轮次的 RPC 终态及错误，保留 UNKNOWN 锁，要求显式对账。原连接在快照前捕获的合法回执仍可取回。恢复格式仍为 schema 2。
+- [√] 离线合成反例 3 项修复前均失败，修复后均通过。ACP 与 fixture 定向回归 60 通过、0 失败、1 默认忽略。日志、补丁与 Bundle 见本地 `reports/m5-c-targeted-fix-003/`。本轮未重跑实机探测、GUI 或发布构建。
+- [ ] 本地候选待独立复核及 Human 验收。Live 保持 BLOCKED。宿主仍需证明连接隔离、真实对账及 rc.3 兼容性。
+
 ## [#21](https://github.com/waynewayne893/Libravion/issues/21) · M5-C-TARGETED-FIX-002 · Codex implementation / 3
 
 - [√] [review/2](https://github.com/waynewayne893/Libravion/issues/21#issuecomment-7779704527) 对上一候选裁决 REQUEST CHANGES。[本轮认领](https://github.com/waynewayne893/Libravion/issues/21#issuecomment-7779711421)，固定输入 `9561e651da0ba3f76c004c0bc8442cef42b30036`，本地分支 `codex/m5-c-targeted-fix-002`。
 - [√] G01 保留已确认的模式与强度。G02 将迟到回执交还原会话。G03 未排空的连接不得直接解除 UNKNOWN。G04 身份冲突进度不能转为成功。G05 思考通知在进入 stdio 接收队列前丢弃。
 - [√] 五个反例先失败后通过。最终 Rust 定向回归 57 通过、0 失败、1 默认忽略，单独只读 ASAR 探测 1 通过（rc.3 版本漂移）。记录与补丁在项目本地 `reports/m5-c-targeted-fix-002/`。仅离线测试，未重建发布包或重跑 GUI。
-- [ ] 新候选独立复核及 Human 验收待完成。执行者 Codex 的测试不替代独立复核。Live=BLOCKED。离线恢复快照升至 schema 2，旧快照拒绝恢复，fixture 与 SQLite 格式不变。详见 [协议说明](apps/desktop/src-tauri/DSH_NATIVE_ACP.md)。
+- [√] AGY review/3 已完成，结论为 REQUEST CHANGES，阻断项 G03-R3-01 见上。Human 尚未验收。Live=BLOCKED。离线恢复快照升至 schema 2，旧快照拒绝恢复，fixture 与 SQLite 格式不变。详见 [协议说明](apps/desktop/src-tauri/DSH_NATIVE_ACP.md)。
 
 ## [#21](https://github.com/waynewayne893/Libravion/issues/21) · M5-C-TARGETED-FIX-001 · implementation / 2
 

@@ -1081,7 +1081,9 @@ impl<T: AcpTransport> AcpClient<T> {
                 .filter_map(|binding| binding.unknown_turn.as_mut())
                 .find(|turn| turn.json_rpc_id == id);
             let Some(turn) = owner else { return Ok(msg) };
-            if turn.late_reply.is_some() {
+            // A replacement stream cannot complete a turn from the old stream.
+            // Only replies already captured in the snapshot are eligible for polling.
+            if turn.late_reply.is_some() || self.detached_turns.contains(&id) {
                 turn.progress.invalid = true;
                 continue;
             }
@@ -2773,6 +2775,63 @@ mod tests {
         assert_eq!(c.prompt("B","b",WAIT).unwrap().text,"only B");
         assert_eq!(c.poll_unknown_turn("s1",WAIT).unwrap().unwrap().text,"late A");
         assert_eq!(prompt_sends(&c),2);
+    }
+
+    fn check_detached_response(leaked: Value, during_prompt: bool) {
+        let mut original = bound_s1_client(vec![
+            Ok(response(3, json!({"sessionId":"B","configOptions":fixture_options()}))),
+            Ok(chunk("s1", "a", "TRUNCATED_PARTIAL")), lost(),
+        ]);
+        original.new_session("other", WAIT).unwrap();
+        assert!(original.prompt("s1", "first", WAIT).is_err());
+        let snapshot = serde_json::to_vec(&original.recovery_state()).unwrap();
+        let frames = if during_prompt {
+            vec![leaked, chunk("B", "b", "only B"), end(5)]
+        } else {
+            vec![leaked, response(5, json!({"sessions":[]}))]
+        };
+        let mut fresh = AcpClient::restore_from_recovery(
+            FakeTransport::from_ok(frames), serde_json::from_slice(&snapshot).unwrap(),
+        ).unwrap();
+        assert!(matches!(fresh.poll_unknown_turn("s1", WAIT), Err(AcpError::Unknown(_))));
+        if during_prompt {
+            assert_eq!(fresh.prompt("B", "other", WAIT).unwrap().text, "only B");
+            assert!(fresh.pending_unknown("B").is_none());
+        } else {
+            fresh.list_sessions(None, None, WAIT).unwrap();
+        }
+
+        let polled = fresh.poll_unknown_turn("s1", WAIT);
+        assert!(matches!(polled, Err(AcpError::Protocol(_))),
+            "poll={polled:?}, locked={}", fresh.pending_unknown("s1").is_some());
+        let turn = fresh.pending_unknown("s1").unwrap();
+        assert_eq!(turn.json_rpc_id, 4);
+        assert!(turn.progress.invalid && turn.late_reply.is_none());
+        assert!(matches!(fresh.prompt("s1", "retry", WAIT), Err(AcpError::Unknown(_))));
+        assert_eq!(prompt_sends(&fresh), usize::from(during_prompt));
+
+        let mut restored = AcpClient::restore_from_recovery(
+            FakeTransport::new(vec![]), fresh.recovery_state(),
+        ).unwrap();
+        assert!(matches!(restored.poll_unknown_turn("s1", WAIT), Err(AcpError::Protocol(_))));
+        restored.reconcile_unknown_turn("s1").unwrap();
+        assert!(restored.pending_unknown("s1").is_none());
+        assert_eq!(prompt_sends(&restored), 0);
+    }
+
+    #[test]
+    fn g03_detached_end_during_list_requires_reconciliation() {
+        check_detached_response(end(4), false);
+    }
+
+    #[test]
+    fn g03_detached_end_during_other_prompt_requires_reconciliation() {
+        check_detached_response(end(4), true);
+    }
+
+    #[test]
+    fn g03_detached_rpc_error_cannot_unlock_the_old_turn() {
+        check_detached_response(json!({"jsonrpc":"2.0","id":4,"error":{"code":-32001,"message":"old"}}), false);
     }
 
     #[test]

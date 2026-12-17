@@ -65,6 +65,8 @@ rc.2 only. The independent R1 original was not located and is not restated.
 
 A timeout keeps the original turn locked. Use `poll_unknown_turn` to collect its terminal response, including replies routed while another session was waiting. A valid terminal response ends that ordered stream of updates. A message identity conflict keeps the result invalid, even when a later terminal frame arrives.
 
+A replacement transport cannot supply a terminal result or RPC error for a detached turn. Either frame invalidates that turn, leaves it locked for explicit reconciliation and lets the foreground request continue. A late reply captured on the original stream before the snapshot remains pollable after recovery.
+
 For an undrainable stream, stop using the old peer. Restore the serialized state on a fresh isolated transport, independently reconcile the unresolved request, and only then call `reconcile_unknown_turn`. A caller decision on the original connection cannot release the lock. Each transport must provide a stable, distinct stream ID. This comparison catches accidental object reuse. The host still has to isolate the replacement peer and establish the reconciliation evidence. ACP notifications lack a turn ID, so the protocol assumes the peer emits no old updates after the matching terminal response.
 
 Offline recovery schema 2 includes the stream ID, accepted selection, invalid progress flag and a compact late reply. Schema 1 snapshots lack those guarantees and are rejected. Preserve older evidence and reconcile externally. This has no effect on the fixture store or SQLite schema.
@@ -163,7 +165,7 @@ The installation probe is separate and reads only local metadata.
 cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --release --locked --offline -- --ignored actual_windows_install_probe_uses_read_only_asar --nocapture
 ```
 
-See `reports/m5-c-targeted-fix-002/` in the local project evidence directory for the patch, logs and checksums. The earlier EXE and GUI smoke belong to attempt 2.
+Local evidence for G03-R3-01 is in `reports/m5-c-targeted-fix-003/`. The previous G01–G05 evidence remains in `reports/m5-c-targeted-fix-002/`. The earlier EXE and GUI smoke belong to attempt 2.
 
 ## Out of scope / known limits
 
