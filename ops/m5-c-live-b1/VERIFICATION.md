@@ -26,14 +26,14 @@ Node 85 项包含 `test/dsh-live.test.mjs` 与 `src-tauri/tests/desktop.test.mjs
 | 项目 | 状态 | 原因 |
 | --- | --- | --- |
 | `cargo test`（含 T-B1-01～T-B1-08） | not_run | 本机无 `cargo`/`rustc`/`rustup` |
-| `cargo build --release --locked --offline` | not_run | 同上，且无 MSVC 生成工具 |
+| `cargo build --release --locked --offline` | not_run | 同上（仅缺 Rust 工具链；MSVC 与 Windows SDK 可用） |
 | Windows Release EXE | not_run | 同上 |
 | 隔离 GUI 冒烟 | not_run | 依赖 Release EXE |
 | 真实 rc.3 profile boot / 有效配置实测 | not_run | 本轮禁止启动真实 DSH |
 
-MSVC 核验：`vswhere -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64` 返回安装路径 `D:\HuaweiMoveData\Users\86191\Desktop\Libravion\B`（Visual Studio 生成工具 2022 / 17.14.37930.15），但该目录下不存在 `cl.exe` 与 `link.exe`，无法链接。
+MSVC 核验（更正）：`vswhere -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64` 返回安装路径 `D:\HuaweiMoveData\Users\86191\Desktop\Libravion\B`（Visual Studio 生成工具 2022 / 17.14.37930.15）。该安装**可用**：`VC\Tools\MSVC\14.44.35207\bin\Hostx64\x64\cl.exe` 与 `link.exe` 均存在，Windows SDK `10.0.26100.0` 位于 `C:\Program Files (x86)\Windows Kits\10\Lib`。本轮早期曾按空目录结论误判为「无 MSVC」，该结论已更正。
 
-安装 Rust 工具链与生成工具属于系统软件变更，需 Human 明确授权；本轮未执行任何安装。
+安装 Rust 工具链（rustup）属于系统软件变更，需 Human 明确授权；本轮未执行任何安装。生成工具与 SDK 无需安装。
 
 ## 3. 无编译器条件下的自审
 
