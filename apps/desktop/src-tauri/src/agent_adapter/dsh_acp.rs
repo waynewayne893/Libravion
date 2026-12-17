@@ -1972,7 +1972,13 @@ pub fn chat_only_overlay(workspace: &str, sessions: &str, credential_path: &str,
 /// Both detail flags and summary counts must agree; a summary "gate_pass" cannot
 /// hide a false telemetry/retry/compaction detail. This is an offline gate
 /// evaluator, not live admission or a stop proof.
-pub fn evaluate_effective_chat_gate(gate: &Value, expected_workspace: &str, expected_sessions: &str) -> Result<(), Vec<String>> {
+fn evaluate_chat_gate(
+    gate: &Value,
+    expected_workspace: &str,
+    expected_sessions: &str,
+    required_disabled: usize,
+    rc3: bool,
+) -> Result<(), Vec<String>> {
     let mut errors = Vec::new();
     let Some(_) = gate.as_object() else {
         return Err(vec!["effective config gate must be a JSON object".into()]);
@@ -2005,8 +2011,8 @@ pub fn evaluate_effective_chat_gate(gate: &Value, expected_workspace: &str, expe
         }
     }
     match gate.get("required_disabled_total") {
-        Some(Value::Number(number)) if number.as_u64() == Some(CHAT_ONLY_REQUIRED_DISABLED.len() as u64) => {}
-        Some(_) => errors.push(format!("required_disabled_total must be {}", CHAT_ONLY_REQUIRED_DISABLED.len())),
+        Some(Value::Number(number)) if number.as_u64() == Some(required_disabled as u64) => {}
+        Some(_) => errors.push(format!("required_disabled_total must be {}", required_disabled)),
         None => errors.push("required_disabled_total is missing".into()),
     }
     let ok = match gate.get("required_disabled_ok") {
@@ -2017,17 +2023,18 @@ pub fn evaluate_effective_chat_gate(gate: &Value, expected_workspace: &str, expe
         Some(_) => { errors.push("required_disabled_ok must be a number".into()); 0 }
         None => { errors.push("required_disabled_ok is missing".into()); 0 }
     };
-    if ok != CHAT_ONLY_REQUIRED_DISABLED.len() as u64 {
-        errors.push(format!("required_disabled_ok must be {}", CHAT_ONLY_REQUIRED_DISABLED.len()));
+    if ok != required_disabled as u64 {
+        errors.push(format!("required_disabled_ok must be {}", required_disabled));
     }
-    if rows < CHAT_ONLY_REQUIRED_DISABLED.len() as u64 {
-        errors.push(format!("row_count is smaller than the {} required disabled rows", CHAT_ONLY_REQUIRED_DISABLED.len()));
+    if rows < required_disabled as u64 {
+        errors.push(format!("row_count is smaller than the {} required disabled rows", required_disabled));
     }
-    // Per-row evidence. A summary count can never prove that a row carries a
-    // boolean `disabled: true`: rc.3 ships `!!js` conditionals such as
-    // `!ctx.get('profileContext')` that a full profile boot evaluates to
-    // false. Strings, numbers, null and missing rows are all rejected.
-    match gate.get("required_disabled_values") {
+    if rc3 {
+        // Per-row evidence. A summary count can never prove that a row carries a
+        // boolean `disabled: true`: rc.3 ships `!!js` conditionals such as
+        // `!ctx.get('profileContext')` that a full profile boot evaluates to
+        // false. Strings, numbers, null and missing rows are all rejected.
+        match gate.get("required_disabled_values") {
         Some(Value::Object(values)) => {
             for id in CHAT_ONLY_REQUIRED_DISABLED {
                 match values.get(id) {
@@ -2066,17 +2073,60 @@ pub fn evaluate_effective_chat_gate(gate: &Value, expected_workspace: &str, expe
         Some(_) => errors.push("required_enabled_values must be an object".into()),
         None => errors.push("required_enabled_values is missing".into()),
     }
-    match gate.get("session_compression").and_then(Value::as_str) {
-        Some("zstd") => {}
-        Some(_) => errors.push("session_compression must be zstd".into()),
-        None => errors.push("session_compression is missing or not a string".into()),
+        match gate.get("session_compression").and_then(Value::as_str) {
+            Some("zstd") => {}
+            Some(_) => errors.push("session_compression must be zstd".into()),
+            None => errors.push("session_compression is missing or not a string".into()),
+        }
     }
-    for (key, expected) in [("session_log_enabled", false), ("telemetry_disabled", true), ("llm_retry_disabled", true), ("compaction_disabled", true)] {
+    for (key, expected) in [
+        ("session_log_enabled", false),
+        ("telemetry_disabled", true),
+        ("llm_retry_disabled", true),
+        ("compaction_disabled", true),
+    ] {
         match gate.get(key) {
             Some(Value::Bool(actual)) if *actual == expected => {}
             Some(Value::Bool(_)) => errors.push(format!("{key} must be {expected}")),
             Some(_) => errors.push(format!("{key} must be a boolean")),
             None => errors.push(format!("{key} is missing")),
+        }
+    }
+    if rc3 {
+        // The permission preset and the session persistence plugin must stay
+        // mounted: a report that disables them describes a configuration in
+        // which the chat-only preset has no carrier and no session is kept.
+        for (key, expected) in [
+            ("permission_enabled", true),
+            ("persistence_enabled", true),
+            ("all_log_upload_disabled", true),
+        ] {
+            match gate.get(key) {
+                Some(Value::Bool(actual)) if *actual == expected => {}
+                Some(Value::Bool(_)) => errors.push(format!("{key} must be {expected}")),
+                Some(_) => errors.push(format!("{key} must be a boolean")),
+                None => errors.push(format!("{key} is missing")),
+            }
+        }
+    }
+    if rc3 {
+        // Every list that must be empty is checked here as well, so the
+        // evaluator alone refuses a summary with active workflow, sub-agent,
+        // upload or unknown rows.
+        for key in [
+            "active_upload_rows",
+            "active_workflow_rows",
+            "active_subagent_rows",
+            "unexpected_active_rows",
+            "unknown_active_rows",
+            "missing_required_services",
+        ] {
+            match gate.get(key) {
+                Some(Value::Array(items)) if items.is_empty() => {}
+                Some(Value::Array(_)) => errors.push(format!("{key} is not empty")),
+                Some(_) => errors.push(format!("{key} must be an array")),
+                None => errors.push(format!("{key} is missing")),
+            }
         }
     }
     match gate.get("approval_policy").and_then(Value::as_str) {
@@ -2122,6 +2172,38 @@ pub fn evaluate_effective_chat_gate(gate: &Value, expected_workspace: &str, expe
         }
     }
     if errors.is_empty() { Ok(()) } else { Err(errors) }
+}
+
+/// The rc.3 live gate. It requires the per-row boolean evidence, the
+/// required enabled row, the pinned compression and the empty activity
+/// lists of the current candidate. This is the only evaluator the live
+/// admission path consumes.
+pub fn evaluate_effective_chat_gate(
+    gate: &Value,
+    expected_workspace: &str,
+    expected_sessions: &str,
+) -> Result<(), Vec<String>> {
+    evaluate_chat_gate(
+        gate,
+        expected_workspace,
+        expected_sessions,
+        CHAT_ONLY_REQUIRED_DISABLED.len(),
+        true,
+    )
+}
+
+/// The versioned R2 offline verification entry point of #21. It keeps the
+/// historical meaning of the rc.2 era summary — 32 of 32 required rows
+/// disabled, all activity lists empty, chat-only preset — so the accepted
+/// historical fixture stays a complete positive. It is an offline
+/// consistency check only: no production admission path calls it, it
+/// cannot admit rc.3 and it never downgrades the live gate.
+pub fn evaluate_r2_offline_gate(
+    gate: &Value,
+    expected_workspace: &str,
+    expected_sessions: &str,
+) -> Result<(), Vec<String>> {
+    evaluate_chat_gate(gate, expected_workspace, expected_sessions, 32, false)
 }
 
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]

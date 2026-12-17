@@ -1,0 +1,1460 @@
+{
+  "source": "B-1 attempt 1 measured rc.3 --dump-config (106 rows)",
+  "source_sha256": "b4d9e86791e42b32cf708014f5fb7c93e78ed9b5323e410b61affa2dab22a483",
+  "row_count": 106,
+  "row_identity_sha256": "d1cc3f6a940e4d87176be438482f5c64f44ba0ec101134842d8e369252778c37",
+  "kinds": [
+    "mcp",
+    "plugin",
+    "tool",
+    "tool-registry"
+  ],
+  "service_providers": {
+    "actionCards": [
+      "dsh-action-cards"
+    ],
+    "agentLoop": [
+      "dsh-agent-loop"
+    ],
+    "agentPresets": [
+      "dsh-agent-preset-registry"
+    ],
+    "agentTeams": [
+      "dsh-agent-team"
+    ],
+    "agents": [
+      "dsh-agent"
+    ],
+    "appCast": [
+      "dsh-app-cast"
+    ],
+    "appCastOverlays": [
+      "dsh-app-cast"
+    ],
+    "appExit": [
+      "dsh-cmdline"
+    ],
+    "appReady": [
+      "dsh-cmdline"
+    ],
+    "approval": [
+      "dsh-user-approval"
+    ],
+    "attachments": [
+      "dsh-attachment"
+    ],
+    "authorization": [
+      "dsh-authorization"
+    ],
+    "cliAccounts": [
+      "dsh-cli-account"
+    ],
+    "clientModules": [
+      "dsh-client-modules"
+    ],
+    "cmdlineArgs": [
+      "dsh-cmdline"
+    ],
+    "commands": [
+      "dsh-commands"
+    ],
+    "compaction": [
+      "dsh-compaction"
+    ],
+    "computerUse": [
+      "dsh-computer-use"
+    ],
+    "connection": [
+      "dsh-client-connection"
+    ],
+    "connection.authentication": [
+      "dsh-client-connection"
+    ],
+    "connectorAccounts": [
+      "dsh-client-ui-connector-account"
+    ],
+    "connectors": [
+      "dsh-client-ui-connectors"
+    ],
+    "cordisInspect": [
+      "dsh-cordis-host-runner"
+    ],
+    "cotTranslation": [
+      "dsh-experimental-client-ui-cot-translation"
+    ],
+    "credentials": [
+      "dsh-credentials"
+    ],
+    "credentialsController": [
+      "dsh-api-settings-controller"
+    ],
+    "cuaAccess": [
+      "dsh-cua"
+    ],
+    "cuaAnimationPreference": [
+      "dsh-cua"
+    ],
+    "cuaEnabled": [
+      "dsh-cua"
+    ],
+    "cuaInputPreference": [
+      "dsh-cua"
+    ],
+    "cuaPreviewPreference": [
+      "dsh-cua"
+    ],
+    "cuaPrograms": [
+      "dsh-cua"
+    ],
+    "deepseekAccount": [
+      "dsh-deepseek-account"
+    ],
+    "deepseekAuth": [
+      "dsh-deepseek-auth"
+    ],
+    "deepseekChatImport": [
+      "dsh-deepseek-chat-import"
+    ],
+    "deepseekLlmApiExtensions": [
+      "dsh-deepseek-llm-api-extensions"
+    ],
+    "desktopFiles": [
+      "dsh-api-workspace-files"
+    ],
+    "desktopFrameReceiver": [
+      "dsh-desktop-host"
+    ],
+    "deviceHub": [
+      "dsh-device-hub"
+    ],
+    "directoryPicker": [
+      "dsh-host-directory-picker"
+    ],
+    "directoryPickerController": [
+      "dsh-api-workspace-controller"
+    ],
+    "dshHomePath": [
+      "dsh-app-boot"
+    ],
+    "dshPath": [
+      "dsh-app-boot"
+    ],
+    "dynamicCordisRunner": [
+      "dsh-cordis-host-runner"
+    ],
+    "execHostOption": [
+      "dsh-client-ui-exec-host"
+    ],
+    "execHosts": [
+      "dsh-exec-host"
+    ],
+    "fileReferences": [
+      "dsh-file-reference"
+    ],
+    "fileUploads": [
+      "dsh-client-file-upload"
+    ],
+    "forge": [
+      "dsh-experimental-forge"
+    ],
+    "forgePanel": [
+      "dsh-experimental-client-ui-forge"
+    ],
+    "forgeSession": [
+      "dsh-experimental-forge-session"
+    ],
+    "frameForwarding": [
+      "dsh-frame-forwarding"
+    ],
+    "fs": [
+      "dsh-fs"
+    ],
+    "goals": [
+      "dsh-goal"
+    ],
+    "hmr": [
+      "dsh-hmr"
+    ],
+    "inspector": [
+      "dsh-experimental-inspector"
+    ],
+    "jobController": [
+      "dsh-api-job-controller"
+    ],
+    "jobs": [
+      "dsh-jobs"
+    ],
+    "liveshareShares": [
+      "dsh-experimental-liveshare"
+    ],
+    "llm": [
+      "dsh-llm",
+      "dsh-repeat-tool-reminder",
+      "dsh-tmux-context"
+    ],
+    "loader": [
+      "cordis-plugin-loader"
+    ],
+    "mcpAccounts": [
+      "dsh-mcp-account"
+    ],
+    "mcpClientHost": [
+      "dsh-mcp-client"
+    ],
+    "mcpManager": [
+      "dsh-mcp-manager"
+    ],
+    "mcpResources": [
+      "dsh-mcp-resources"
+    ],
+    "messageFeedback": [
+      "dsh-message-feedback"
+    ],
+    "modelController": [
+      "dsh-api-settings-controller"
+    ],
+    "officeKit": [
+      "dsh-office-kit"
+    ],
+    "officePreview": [
+      "dsh-client-ui-office-frame-forwarding"
+    ],
+    "otel": [
+      "dsh-otel"
+    ],
+    "permissionPresets": [
+      "dsh-permission-presets"
+    ],
+    "planMode": [
+      "dsh-plan-mode"
+    ],
+    "pluginEvents": [
+      "dsh-client-hmr"
+    ],
+    "pluginInventory": [
+      "dsh-host-plugin-inventory"
+    ],
+    "pluginManager": [
+      "dsh-plugin-manager"
+    ],
+    "pluginMarket": [
+      "dsh-plugin-market"
+    ],
+    "pluginPackages": [
+      "dsh-app-boot"
+    ],
+    "pluginRecommendations": [
+      "dsh-plugin-recommendations"
+    ],
+    "pluginRegistryProbe": [
+      "dsh-client-ui-plugin-manager"
+    ],
+    "productAnalytics": [
+      "dsh-client-product-analytics"
+    ],
+    "productTelemetry": [
+      "dsh-host-product-telemetry-otel"
+    ],
+    "ptcRuntime": [
+      "dsh-ptc-runtime"
+    ],
+    "readAloud": [
+      "dsh-read-aloud"
+    ],
+    "remoteAccess": [
+      "dsh-api-remote-access"
+    ],
+    "remoteConfig": [
+      "dsh-remote-config"
+    ],
+    "remoteConnection": [
+      "dsh-client-remote-connection"
+    ],
+    "sandbox": [
+      "dsh-sandbox"
+    ],
+    "sandboxPolicy": [
+      "dsh-sandbox-policy"
+    ],
+    "schedule": [
+      "dsh-schedule"
+    ],
+    "sdkSessionActivation": [
+      "dsh-sdk-jsonrpc-server"
+    ],
+    "sessionAutoResume": [
+      "dsh-session-auto-resume"
+    ],
+    "sessionController": [
+      "dsh-api-session-controller"
+    ],
+    "sessionData": [
+      "dsh-session-data"
+    ],
+    "sessionFeedback": [
+      "dsh-command-feedback"
+    ],
+    "sessionLogDeepSeek": [
+      "dsh-session-log-deepseek"
+    ],
+    "sessionPersistence": [
+      "dsh-session-persistence"
+    ],
+    "sessionProjectionCache": [
+      "dsh-session-projection-cache"
+    ],
+    "sessionProjections": [
+      "dsh-session-projection"
+    ],
+    "sessionQuery": [
+      "dsh-session-query"
+    ],
+    "sessionReferenceResolver": [
+      "dsh-session-reference"
+    ],
+    "sessionSkillCatalog": [
+      "dsh-api-session-controller"
+    ],
+    "sessionStatus": [
+      "dsh-client-ui-session-status"
+    ],
+    "sessionTelemetry": [
+      "dsh-session-telemetry"
+    ],
+    "sessionTitle": [
+      "dsh-session-title"
+    ],
+    "sessionToolResults": [
+      "dsh-client-ui-trajectory"
+    ],
+    "sessions": [
+      "dsh-session-store"
+    ],
+    "settingsController": [
+      "dsh-api-settings-controller"
+    ],
+    "sharedTexture": [
+      "dsh-shared-texture"
+    ],
+    "shell": [
+      "dsh-shell"
+    ],
+    "shellEnv": [
+      "dsh-shell-env"
+    ],
+    "skills": [
+      "dsh-skill"
+    ],
+    "speechController": [
+      "dsh-experimental-api-speech-to-text"
+    ],
+    "speechToText": [
+      "dsh-experimental-speech-to-text"
+    ],
+    "spillStore": [
+      "dsh-spill"
+    ],
+    "storage": [
+      "dsh-storage"
+    ],
+    "storageDomain": [
+      "dsh-storage-domain"
+    ],
+    "subagents": [
+      "dsh-subagent"
+    ],
+    "subprocess": [
+      "dsh-subprocess"
+    ],
+    "systemPrompt": [
+      "dsh-system-prompt"
+    ],
+    "terminalController": [
+      "dsh-api-terminal-controller"
+    ],
+    "terminals": [
+      "dsh-terminal"
+    ],
+    "textToSpeech": [
+      "dsh-text-to-speech"
+    ],
+    "timeline": [
+      "dsh-timeline"
+    ],
+    "timer": [
+      "cordis-plugin-timer"
+    ],
+    "tokenMeter": [
+      "dsh-token-meter"
+    ],
+    "toolExecHosts": [
+      "dsh-tool-exec-host"
+    ],
+    "toolResultPruner": [
+      "dsh-compaction-tool-result-pruner"
+    ],
+    "tools": [
+      "dsh-tools"
+    ],
+    "translator": [
+      "dsh-experimental-translator"
+    ],
+    "typert": [
+      "dsh-typert-registry"
+    ],
+    "typertGateway": [
+      "dsh-api-gateway"
+    ],
+    "upstreamSkills": [
+      "dsh-upstream-skills"
+    ],
+    "userQuestions": [
+      "dsh-user-questions"
+    ],
+    "web": [
+      "dsh-web"
+    ],
+    "webApp": [
+      "dsh-web-app"
+    ],
+    "webServer": [
+      "dsh-host-webserver"
+    ],
+    "workflowEngine": [
+      "dsh-workflow"
+    ],
+    "workingDirectory": [
+      "dsh-working-directory"
+    ],
+    "workspaceChanges": [
+      "dsh-workspace-changes"
+    ],
+    "workspaceController": [
+      "dsh-api-workspace-controller"
+    ],
+    "workspaceFiles": [
+      "dsh-api-workspace-files"
+    ],
+    "workspaceRegistry": [
+      "dsh-workspace"
+    ],
+    "worktrees": [
+      "dsh-experimental-worktree"
+    ]
+  },
+  "rows": [
+    {
+      "id": "tool-plugin-manager",
+      "name": "@deepseek-ai/dsh-plugin-manager/tools",
+      "package": "dsh-plugin-manager/tools",
+      "kind": "tool",
+      "required_services": []
+    },
+    {
+      "id": "plugin-manager",
+      "name": "@deepseek-ai/dsh-plugin-manager",
+      "package": "dsh-plugin-manager",
+      "kind": "plugin",
+      "required_services": [
+        "loader",
+        "profileContext"
+      ]
+    },
+    {
+      "id": "timer",
+      "name": "@deepseek-ai/cordis-plugin-timer",
+      "package": "cordis-plugin-timer",
+      "kind": "plugin",
+      "required_services": []
+    },
+    {
+      "id": "hmr",
+      "name": "@deepseek-ai/dsh-hmr",
+      "package": "dsh-hmr",
+      "kind": "plugin",
+      "required_services": []
+    },
+    {
+      "id": "llm",
+      "name": "@deepseek-ai/dsh-llm",
+      "package": "dsh-llm",
+      "kind": "plugin",
+      "required_services": []
+    },
+    {
+      "id": "deepseek-llm-api-extensions",
+      "name": "@deepseek-ai/dsh-deepseek-llm-api-extensions",
+      "package": "dsh-deepseek-llm-api-extensions",
+      "kind": "plugin",
+      "required_services": []
+    },
+    {
+      "id": "session",
+      "name": "@deepseek-ai/dsh-session-store",
+      "package": "dsh-session-store",
+      "kind": "plugin",
+      "required_services": []
+    },
+    {
+      "id": "session-log-deepseek",
+      "name": "@deepseek-ai/dsh-session-log-deepseek",
+      "package": "dsh-session-log-deepseek",
+      "kind": "plugin",
+      "required_services": [
+        "deepseekLlmApiExtensions",
+        "sessions"
+      ]
+    },
+    {
+      "id": "typert",
+      "name": "@deepseek-ai/dsh-typert-registry",
+      "package": "dsh-typert-registry",
+      "kind": "plugin",
+      "required_services": []
+    },
+    {
+      "id": "typert-loader",
+      "name": "@deepseek-ai/dsh-typert-loader",
+      "package": "dsh-typert-loader",
+      "kind": "plugin",
+      "required_services": [
+        "loader",
+        "typert"
+      ]
+    },
+    {
+      "id": "typert-gateway",
+      "name": "@deepseek-ai/dsh-api-gateway",
+      "package": "dsh-api-gateway",
+      "kind": "plugin",
+      "required_services": [
+        "remoteAccess",
+        "typert"
+      ]
+    },
+    {
+      "id": "remote-access",
+      "name": "@deepseek-ai/dsh-api-remote-access",
+      "package": "dsh-api-remote-access",
+      "kind": "plugin",
+      "required_services": []
+    },
+    {
+      "id": "session-title",
+      "name": "@deepseek-ai/dsh-session-title",
+      "package": "dsh-session-title",
+      "kind": "plugin",
+      "required_services": [
+        "agents",
+        "sessionProjections",
+        "sessions"
+      ]
+    },
+    {
+      "id": "session-title-llm",
+      "name": "@deepseek-ai/dsh-session-title-first-prompt-llm",
+      "package": "dsh-session-title-first-prompt-llm",
+      "kind": "plugin",
+      "required_services": [
+        "llm",
+        "sessionTitle",
+        "sessions"
+      ]
+    },
+    {
+      "id": "user-questions",
+      "name": "@deepseek-ai/dsh-user-questions",
+      "package": "dsh-user-questions",
+      "kind": "plugin",
+      "required_services": []
+    },
+    {
+      "id": "agent",
+      "name": "@deepseek-ai/dsh-agent",
+      "package": "dsh-agent",
+      "kind": "plugin",
+      "required_services": [
+        "sessionProjections"
+      ]
+    },
+    {
+      "id": "plugin-package-inventory-deepseek",
+      "name": "@deepseek-ai/dsh-plugin-package-inventory-deepseek",
+      "package": "dsh-plugin-package-inventory-deepseek",
+      "kind": "plugin",
+      "required_services": [
+        "agents",
+        "deepseekLlmApiExtensions",
+        "loader"
+      ]
+    },
+    {
+      "id": "agent-default-model",
+      "name": "@deepseek-ai/dsh-agent-default-model",
+      "package": "dsh-agent-default-model",
+      "kind": "plugin",
+      "required_services": []
+    },
+    {
+      "id": "jobs",
+      "name": "@deepseek-ai/dsh-jobs-local",
+      "package": "dsh-jobs-local",
+      "kind": "plugin",
+      "required_services": []
+    },
+    {
+      "id": "llm-retry",
+      "name": "@deepseek-ai/dsh-llm-retry",
+      "package": "dsh-llm-retry",
+      "kind": "plugin",
+      "required_services": [
+        "agents",
+        "sessionProjections"
+      ]
+    },
+    {
+      "id": "config-editor",
+      "name": "@deepseek-ai/dsh-config-editor",
+      "package": "dsh-config-editor",
+      "kind": "plugin",
+      "required_services": [
+        "loader",
+        "profileContext"
+      ]
+    },
+    {
+      "id": "settings",
+      "name": "@deepseek-ai/dsh-settings",
+      "package": "dsh-settings",
+      "kind": "plugin",
+      "required_services": [
+        "configEditor",
+        "profileContext"
+      ]
+    },
+    {
+      "id": "authorization",
+      "name": "@deepseek-ai/dsh-authorization",
+      "package": "dsh-authorization",
+      "kind": "plugin",
+      "required_services": [
+        "credentials"
+      ]
+    },
+    {
+      "id": "deepseek-account",
+      "name": "@deepseek-ai/dsh-deepseek-account",
+      "package": "dsh-deepseek-account",
+      "kind": "plugin",
+      "required_services": [
+        "authorization",
+        "credentials"
+      ]
+    },
+    {
+      "id": "deepseek-auth",
+      "name": "@deepseek-ai/dsh-deepseek-auth",
+      "package": "dsh-deepseek-auth",
+      "kind": "plugin",
+      "required_services": []
+    },
+    {
+      "id": "credentials",
+      "name": "@deepseek-ai/dsh-credentials-local",
+      "package": "dsh-credentials-local",
+      "kind": "plugin",
+      "required_services": []
+    },
+    {
+      "id": "llm-pi-ai",
+      "name": "@deepseek-ai/dsh-llm-pi-ai",
+      "package": "dsh-llm-pi-ai",
+      "kind": "plugin",
+      "required_services": [
+        "llm"
+      ]
+    },
+    {
+      "id": "session-persistence-jsonl",
+      "name": "@deepseek-ai/dsh-session-persistence-jsonl",
+      "package": "dsh-session-persistence-jsonl",
+      "kind": "plugin",
+      "required_services": []
+    },
+    {
+      "id": "session-data-persisted",
+      "name": "@deepseek-ai/dsh-session-data-persisted",
+      "package": "dsh-session-data-persisted",
+      "kind": "plugin",
+      "required_services": []
+    },
+    {
+      "id": "attachment-local",
+      "name": "@deepseek-ai/dsh-attachment-local",
+      "package": "dsh-attachment-local",
+      "kind": "plugin",
+      "required_services": []
+    },
+    {
+      "id": "session-query-sqlite",
+      "name": "@deepseek-ai/dsh-session-query-sqlite",
+      "package": "dsh-session-query-sqlite",
+      "kind": "plugin",
+      "required_services": [
+        "sessionProjections",
+        "sessions"
+      ]
+    },
+    {
+      "id": "working-directory",
+      "name": "@deepseek-ai/dsh-working-directory",
+      "package": "dsh-working-directory",
+      "kind": "plugin",
+      "required_services": [
+        "fs",
+        "sessionProjections"
+      ]
+    },
+    {
+      "id": "working-directory-context",
+      "name": "@deepseek-ai/dsh-working-directory-context",
+      "package": "dsh-working-directory-context",
+      "kind": "plugin",
+      "required_services": [
+        "systemPrompt",
+        "workingDirectory"
+      ]
+    },
+    {
+      "id": "session-projection",
+      "name": "@deepseek-ai/dsh-session-projection",
+      "package": "dsh-session-projection",
+      "kind": "plugin",
+      "required_services": [
+        "sessionData"
+      ]
+    },
+    {
+      "id": "agent-preset-registry",
+      "name": "@deepseek-ai/dsh-agent-preset-registry",
+      "package": "dsh-agent-preset-registry",
+      "kind": "plugin",
+      "required_services": [
+        "agents",
+        "loader",
+        "sessionProjections"
+      ]
+    },
+    {
+      "id": "storage",
+      "name": "@deepseek-ai/dsh-storage",
+      "package": "dsh-storage",
+      "kind": "plugin",
+      "required_services": []
+    },
+    {
+      "id": "storage-json",
+      "name": "@deepseek-ai/dsh-storage-json",
+      "package": "dsh-storage-json",
+      "kind": "plugin",
+      "required_services": [
+        "storage"
+      ]
+    },
+    {
+      "id": "storage-domain",
+      "name": "@deepseek-ai/dsh-storage-domain",
+      "package": "dsh-storage-domain",
+      "kind": "plugin",
+      "required_services": [
+        "storage"
+      ]
+    },
+    {
+      "id": "session-projection-cache",
+      "name": "@deepseek-ai/dsh-session-projection-cache",
+      "package": "dsh-session-projection-cache",
+      "kind": "plugin",
+      "required_services": [
+        "sessionData",
+        "sessions",
+        "storageDomain"
+      ]
+    },
+    {
+      "id": "otel",
+      "name": "@deepseek-ai/dsh-otel",
+      "package": "dsh-otel",
+      "kind": "plugin",
+      "required_services": []
+    },
+    {
+      "id": "session-telemetry-otel",
+      "name": "@deepseek-ai/dsh-session-telemetry-otel",
+      "package": "dsh-session-telemetry-otel",
+      "kind": "plugin",
+      "required_services": [
+        "otel",
+        "sessions"
+      ]
+    },
+    {
+      "id": "subprocess",
+      "name": "@deepseek-ai/dsh-subprocess-local",
+      "package": "dsh-subprocess-local",
+      "kind": "plugin",
+      "required_services": []
+    },
+    {
+      "id": "cli-account",
+      "name": "@deepseek-ai/dsh-cli-account",
+      "package": "dsh-cli-account",
+      "kind": "plugin",
+      "required_services": [
+        "subprocess",
+        "systemPrompt"
+      ]
+    },
+    {
+      "id": "sandbox",
+      "name": "@deepseek-ai/dsh-sandbox-local",
+      "package": "dsh-sandbox-local",
+      "kind": "plugin",
+      "required_services": []
+    },
+    {
+      "id": "sandbox-policy",
+      "name": "@deepseek-ai/dsh-sandbox-policy",
+      "package": "dsh-sandbox-policy",
+      "kind": "plugin",
+      "required_services": [
+        "sessionProjections"
+      ]
+    },
+    {
+      "id": "bash-sandbox",
+      "name": "@deepseek-ai/dsh-bash-sandbox",
+      "package": "dsh-bash-sandbox",
+      "kind": "plugin",
+      "required_services": [
+        "sandbox",
+        "sandboxPolicy",
+        "subprocess"
+      ]
+    },
+    {
+      "id": "pwsh-sandbox",
+      "name": "@deepseek-ai/dsh-pwsh-sandbox",
+      "package": "dsh-pwsh-sandbox",
+      "kind": "plugin",
+      "required_services": [
+        "sandbox",
+        "sandboxPolicy",
+        "subprocess"
+      ]
+    },
+    {
+      "id": "approval",
+      "name": "@deepseek-ai/dsh-user-approval",
+      "package": "dsh-user-approval",
+      "kind": "plugin",
+      "required_services": [
+        "sessionProjections"
+      ]
+    },
+    {
+      "id": "permission",
+      "name": "@deepseek-ai/dsh-permission-presets",
+      "package": "dsh-permission-presets",
+      "kind": "plugin",
+      "required_services": [
+        "agents",
+        "approval",
+        "sessionProjections",
+        "sessions",
+        "shell"
+      ]
+    },
+    {
+      "id": "shell-env",
+      "name": "@deepseek-ai/dsh-shell-env",
+      "package": "dsh-shell-env",
+      "kind": "plugin",
+      "required_services": []
+    },
+    {
+      "id": "tool-bash",
+      "name": "@deepseek-ai/dsh-tool-bash",
+      "package": "dsh-tool-bash",
+      "kind": "tool",
+      "required_services": [
+        "shell",
+        "shellEnv",
+        "systemPrompt",
+        "tools",
+        "workingDirectory"
+      ]
+    },
+    {
+      "id": "tool-pwsh",
+      "name": "@deepseek-ai/dsh-tool-pwsh",
+      "package": "dsh-tool-pwsh",
+      "kind": "tool",
+      "required_services": [
+        "shell",
+        "shellEnv",
+        "systemPrompt",
+        "tools",
+        "workingDirectory"
+      ]
+    },
+    {
+      "id": "tool-jobs",
+      "name": "@deepseek-ai/dsh-tool-jobs",
+      "package": "dsh-tool-jobs",
+      "kind": "tool",
+      "required_services": [
+        "jobs",
+        "systemPrompt",
+        "tools"
+      ]
+    },
+    {
+      "id": "fs-observation-policy",
+      "name": "@deepseek-ai/dsh-fs-observation-policy",
+      "package": "dsh-fs-observation-policy",
+      "kind": "plugin",
+      "required_services": []
+    },
+    {
+      "id": "tool-fs",
+      "name": "@deepseek-ai/dsh-tool-fs",
+      "package": "dsh-tool-fs",
+      "kind": "tool",
+      "required_services": [
+        "fs",
+        "systemPrompt",
+        "tools",
+        "workingDirectory"
+      ]
+    },
+    {
+      "id": "tool-fs-search",
+      "name": "@deepseek-ai/dsh-tool-fs-search",
+      "package": "dsh-tool-fs-search",
+      "kind": "tool",
+      "required_services": [
+        "subprocess",
+        "systemPrompt",
+        "tools",
+        "workingDirectory"
+      ]
+    },
+    {
+      "id": "agent-instructions",
+      "name": "@deepseek-ai/dsh-agent-instructions",
+      "package": "dsh-agent-instructions",
+      "kind": "plugin",
+      "required_services": [
+        "agents",
+        "workingDirectory"
+      ]
+    },
+    {
+      "id": "skill",
+      "name": "@deepseek-ai/dsh-skill",
+      "package": "dsh-skill",
+      "kind": "plugin",
+      "required_services": []
+    },
+    {
+      "id": "skill-filesystem",
+      "name": "@deepseek-ai/dsh-skill-filesystem",
+      "package": "dsh-skill-filesystem",
+      "kind": "plugin",
+      "required_services": [
+        "skills"
+      ]
+    },
+    {
+      "id": "tool-skill",
+      "name": "@deepseek-ai/dsh-tool-skill",
+      "package": "dsh-tool-skill",
+      "kind": "tool",
+      "required_services": [
+        "agents",
+        "skills",
+        "tools",
+        "workingDirectory"
+      ]
+    },
+    {
+      "id": "upstream-skills",
+      "name": "@deepseek-ai/dsh-upstream-skills",
+      "package": "dsh-upstream-skills",
+      "kind": "plugin",
+      "required_services": [
+        "skills"
+      ]
+    },
+    {
+      "id": "commands",
+      "name": "@deepseek-ai/dsh-commands",
+      "package": "dsh-commands",
+      "kind": "plugin",
+      "required_services": []
+    },
+    {
+      "id": "command-feedback",
+      "name": "@deepseek-ai/dsh-command-feedback",
+      "package": "dsh-command-feedback",
+      "kind": "plugin",
+      "required_services": [
+        "sessions"
+      ]
+    },
+    {
+      "id": "goal",
+      "name": "@deepseek-ai/dsh-goal",
+      "package": "dsh-goal",
+      "kind": "plugin",
+      "required_services": [
+        "agents",
+        "sessionProjections"
+      ]
+    },
+    {
+      "id": "goal-round-driver",
+      "name": "@deepseek-ai/dsh-goal-round-driver",
+      "package": "dsh-goal-round-driver",
+      "kind": "plugin",
+      "required_services": [
+        "agents",
+        "goals",
+        "sessions"
+      ]
+    },
+    {
+      "id": "command-goal",
+      "name": "@deepseek-ai/dsh-command-goal",
+      "package": "dsh-command-goal",
+      "kind": "plugin",
+      "required_services": [
+        "commands",
+        "goals"
+      ]
+    },
+    {
+      "id": "plan-mode",
+      "name": "@deepseek-ai/dsh-plan-mode",
+      "package": "dsh-plan-mode",
+      "kind": "plugin",
+      "required_services": [
+        "agents",
+        "sessionProjections",
+        "systemPrompt",
+        "tools"
+      ]
+    },
+    {
+      "id": "token-meter",
+      "name": "@deepseek-ai/dsh-token-meter",
+      "package": "dsh-token-meter",
+      "kind": "plugin",
+      "required_services": [
+        "sessionProjections"
+      ]
+    },
+    {
+      "id": "compaction-basic",
+      "name": "@deepseek-ai/dsh-compaction-basic",
+      "package": "dsh-compaction-basic",
+      "kind": "plugin",
+      "required_services": [
+        "llm",
+        "sessionProjections",
+        "sessions",
+        "tokenMeter"
+      ]
+    },
+    {
+      "id": "command-compact",
+      "name": "@deepseek-ai/dsh-command-compact",
+      "package": "dsh-command-compact",
+      "kind": "plugin",
+      "required_services": [
+        "commands",
+        "compaction"
+      ]
+    },
+    {
+      "id": "subagent",
+      "name": "@deepseek-ai/dsh-subagent",
+      "package": "dsh-subagent",
+      "kind": "plugin",
+      "required_services": [
+        "sessionProjections",
+        "workingDirectory"
+      ]
+    },
+    {
+      "id": "agent-team",
+      "name": "@deepseek-ai/dsh-agent-team",
+      "package": "dsh-agent-team",
+      "kind": "plugin",
+      "required_services": [
+        "agents",
+        "sessionPersistence",
+        "sessionProjections",
+        "sessions",
+        "subagents"
+      ]
+    },
+    {
+      "id": "tool-agent-team",
+      "name": "@deepseek-ai/dsh-tool-agent-team",
+      "package": "dsh-tool-agent-team",
+      "kind": "tool",
+      "required_services": [
+        "agentTeams",
+        "agents",
+        "subagents",
+        "systemPrompt",
+        "tools"
+      ]
+    },
+    {
+      "id": "subagent-spawn-in-process",
+      "name": "@deepseek-ai/dsh-subagent-spawn-in-process",
+      "package": "dsh-subagent-spawn-in-process",
+      "kind": "plugin",
+      "required_services": [
+        "subagents"
+      ]
+    },
+    {
+      "id": "subagent-fork-in-process",
+      "name": "@deepseek-ai/dsh-subagent-fork-in-process",
+      "package": "dsh-subagent-fork-in-process",
+      "kind": "plugin",
+      "required_services": [
+        "subagents"
+      ]
+    },
+    {
+      "id": "tool-subagent-control",
+      "name": "@deepseek-ai/dsh-tool-subagent-control",
+      "package": "dsh-tool-subagent-control",
+      "kind": "tool",
+      "required_services": [
+        "agents",
+        "subagents",
+        "systemPrompt",
+        "tools"
+      ]
+    },
+    {
+      "id": "tool-subagent",
+      "name": "@deepseek-ai/dsh-tool-subagent",
+      "package": "dsh-tool-subagent",
+      "kind": "tool",
+      "required_services": [
+        "subagents",
+        "systemPrompt",
+        "tools"
+      ]
+    },
+    {
+      "id": "tool-subagent-fork",
+      "name": "@deepseek-ai/dsh-tool-subagent",
+      "package": "dsh-tool-subagent",
+      "kind": "tool",
+      "required_services": [
+        "subagents",
+        "systemPrompt",
+        "tools"
+      ]
+    },
+    {
+      "id": "ptc-runtime",
+      "name": "@deepseek-ai/dsh-ptc-runtime-node",
+      "package": "dsh-ptc-runtime-node",
+      "kind": "plugin",
+      "required_services": [
+        "fs",
+        "sandbox",
+        "sandboxPolicy",
+        "subprocess"
+      ]
+    },
+    {
+      "id": "workflow-ptc",
+      "name": "@deepseek-ai/dsh-workflow-ptc",
+      "package": "dsh-workflow-ptc",
+      "kind": "plugin",
+      "required_services": [
+        "ptcRuntime",
+        "sandboxPolicy",
+        "subagents",
+        "workingDirectory"
+      ]
+    },
+    {
+      "id": "tool-workflow",
+      "name": "@deepseek-ai/dsh-tool-workflow",
+      "package": "dsh-tool-workflow",
+      "kind": "tool",
+      "required_services": [
+        "systemPrompt",
+        "tools",
+        "workflowEngine"
+      ]
+    },
+    {
+      "id": "timeout-policy",
+      "name": "@deepseek-ai/dsh-tool-call-timeout-policy",
+      "package": "dsh-tool-call-timeout-policy",
+      "kind": "plugin",
+      "required_services": [
+        "tools"
+      ]
+    },
+    {
+      "id": "spill-local",
+      "name": "@deepseek-ai/dsh-spill-local",
+      "package": "dsh-spill-local",
+      "kind": "plugin",
+      "required_services": []
+    },
+    {
+      "id": "spill-policy",
+      "name": "@deepseek-ai/dsh-spill-policy",
+      "package": "dsh-spill-policy",
+      "kind": "plugin",
+      "required_services": [
+        "tools"
+      ]
+    },
+    {
+      "id": "session-checkpoint-policy",
+      "name": "@deepseek-ai/dsh-session-checkpoint-policy",
+      "package": "dsh-session-checkpoint-policy",
+      "kind": "plugin",
+      "required_services": [
+        "llm",
+        "sessionPersistence",
+        "sessions",
+        "tools"
+      ]
+    },
+    {
+      "id": "tool-result-pruner",
+      "name": "@deepseek-ai/dsh-compaction-tool-result-pruner",
+      "package": "dsh-compaction-tool-result-pruner",
+      "kind": "plugin",
+      "required_services": [
+        "tokenMeter"
+      ]
+    },
+    {
+      "id": "image-offload",
+      "name": "@deepseek-ai/dsh-compaction-image-offload",
+      "package": "dsh-compaction-image-offload",
+      "kind": "plugin",
+      "required_services": [
+        "agents",
+        "sessions"
+      ]
+    },
+    {
+      "id": "tool-todo",
+      "name": "@deepseek-ai/dsh-tool-todo",
+      "package": "dsh-tool-todo",
+      "kind": "tool",
+      "required_services": [
+        "sessionProjections",
+        "tools"
+      ]
+    },
+    {
+      "id": "tool-goal",
+      "name": "@deepseek-ai/dsh-tool-goal",
+      "package": "dsh-tool-goal",
+      "kind": "tool",
+      "required_services": [
+        "agents",
+        "goals",
+        "sessionProjections",
+        "systemPrompt",
+        "tools"
+      ]
+    },
+    {
+      "id": "repeat-tool-reminder",
+      "name": "@deepseek-ai/dsh-repeat-tool-reminder",
+      "package": "dsh-repeat-tool-reminder",
+      "kind": "plugin",
+      "required_services": []
+    },
+    {
+      "id": "web",
+      "name": "@deepseek-ai/dsh-web",
+      "package": "dsh-web",
+      "kind": "plugin",
+      "required_services": []
+    },
+    {
+      "id": "web-search-deepseek",
+      "name": "@deepseek-ai/dsh-web-search-deepseek",
+      "package": "dsh-web-search-deepseek",
+      "kind": "plugin",
+      "required_services": [
+        "deepseekAuth",
+        "web"
+      ]
+    },
+    {
+      "id": "web-deepseek-api",
+      "name": "@deepseek-ai/dsh-web-deepseek-api",
+      "package": "dsh-web-deepseek-api",
+      "kind": "plugin",
+      "required_services": [
+        "deepseekAuth",
+        "web"
+      ]
+    },
+    {
+      "id": "web-fetch-http",
+      "name": "@deepseek-ai/dsh-web-fetch-http",
+      "package": "dsh-web-fetch-http",
+      "kind": "plugin",
+      "required_services": [
+        "web"
+      ]
+    },
+    {
+      "id": "tool-web",
+      "name": "@deepseek-ai/dsh-tool-web",
+      "package": "dsh-tool-web",
+      "kind": "tool",
+      "required_services": [
+        "agents",
+        "systemPrompt",
+        "tools",
+        "web"
+      ]
+    },
+    {
+      "id": "mcp-resources",
+      "name": "@deepseek-ai/dsh-mcp-resources",
+      "package": "dsh-mcp-resources",
+      "kind": "mcp",
+      "required_services": [
+        "tools"
+      ]
+    },
+    {
+      "id": "tools",
+      "name": "@deepseek-ai/dsh-tools",
+      "package": "dsh-tools",
+      "kind": "plugin",
+      "required_services": [
+        "systemPrompt"
+      ]
+    },
+    {
+      "id": "tool-registry-native",
+      "name": "@deepseek-ai/dsh-tool-registry-native",
+      "package": "dsh-tool-registry-native",
+      "kind": "tool-registry",
+      "required_services": [
+        "tools"
+      ]
+    },
+    {
+      "id": "tool-registry-ptc",
+      "name": "@deepseek-ai/dsh-tool-registry-ptc",
+      "package": "dsh-tool-registry-ptc",
+      "kind": "tool-registry",
+      "required_services": [
+        "ptcRuntime",
+        "systemPrompt",
+        "tools"
+      ]
+    },
+    {
+      "id": "system-prompt",
+      "name": "@deepseek-ai/dsh-system-prompt",
+      "package": "dsh-system-prompt",
+      "kind": "plugin",
+      "required_services": [
+        "sessionProjections"
+      ]
+    },
+    {
+      "id": "agent-loop",
+      "name": "@deepseek-ai/dsh-agent-loop",
+      "package": "dsh-agent-loop",
+      "kind": "plugin",
+      "required_services": [
+        "agents",
+        "llm",
+        "sessionData",
+        "sessionProjections",
+        "sessions",
+        "systemPrompt",
+        "tools"
+      ]
+    },
+    {
+      "id": "fs-sandbox",
+      "name": "@deepseek-ai/dsh-fs-sandbox",
+      "package": "dsh-fs-sandbox",
+      "kind": "plugin",
+      "required_services": [
+        "sandboxPolicy"
+      ]
+    },
+    {
+      "id": "llm-deepseek",
+      "name": "@deepseek-ai/dsh-llm-deepseek-api-key",
+      "package": "dsh-llm-deepseek-api-key",
+      "kind": "plugin",
+      "required_services": [
+        "deepseekAuth",
+        "llm"
+      ]
+    },
+    {
+      "id": "llm-deepseek-account",
+      "name": "@deepseek-ai/dsh-llm-deepseek-account",
+      "package": "dsh-llm-deepseek-account",
+      "kind": "plugin",
+      "required_services": [
+        "deepseekAuth",
+        "llm"
+      ]
+    },
+    {
+      "id": "acp-app-startup",
+      "name": "@deepseek-ai/dsh-acp-app",
+      "package": "dsh-acp-app",
+      "kind": "plugin",
+      "required_services": [
+        "cmdlineArgs"
+      ]
+    },
+    {
+      "id": "acp",
+      "name": "@deepseek-ai/dsh-acp",
+      "package": "dsh-acp",
+      "kind": "plugin",
+      "required_services": [
+        "agents",
+        "llm",
+        "sessionPersistence",
+        "sessions"
+      ]
+    }
+  ]
+}

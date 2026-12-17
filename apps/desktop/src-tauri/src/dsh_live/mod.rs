@@ -190,9 +190,24 @@ impl Host {
             return Err("需断开并在新传输上恢复".into());
         }
 
-        let result = g
-            .check_dirs(gate::Phase::Running)
-            .and_then(|_| c.run(g, r, &self.active, &mut emit));
+        // Only business operations are gated by the directory invariant.
+        // Status, connect, disconnect, cancel and reconcile must keep
+        // working even when the tree drifted, otherwise a lost control
+        // capability would be the consequence of a configuration error.
+        let gated = matches!(
+            r,
+            Request::New {}
+                | Request::List {}
+                | Request::Resume { .. }
+                | Request::Select { .. }
+                | Request::Send { .. }
+        );
+        let result = if gated {
+            g.check_dirs(gate::Phase::Running)
+                .and_then(|_| c.run(g, r, &self.active, &mut emit))
+        } else {
+            c.run(g, r, &self.active, &mut emit)
+        };
         if result.is_err() {
             // Never keep using a client with uncertain native configuration,
             // an uncommitted mutation or a damaged stream.
@@ -244,11 +259,16 @@ impl Connection {
         let mut cursor = None;
         let mut found = BTreeSet::new();
         for _ in 0..64 {
+            // Every page is a business RPC of its own and is checked
+            // before and after the peer answered, because the peer can
+            // change the isolated tree while it answers.
+            g.check_dirs(gate::Phase::Running)?;
             let page = self
                 .peer
                 .client
                 .list_sessions(Some(&g.cwd()), cursor.as_deref(), WAIT)
                 .map_err(protocol)?;
+            g.check_dirs(gate::Phase::Running)?;
             for row in page.sessions {
                 if row.cwd != g.cwd() || !found.insert(row.session_id) {
                     return Err("会话路径或身份冲突".into());
@@ -270,6 +290,7 @@ impl Connection {
     ) -> Result<(), String> {
         match r {
             Request::New {} => {
+                g.check_dirs(gate::Phase::Running)?;
                 let s = self
                     .peer
                     .client
@@ -297,11 +318,15 @@ impl Connection {
                 if self.open.contains(&sid) || !self.listed(g)?.contains(&sid) {
                     return Err("无法恢复该原生会话".into());
                 }
+                // The resume is authorized against the tree as it is now,
+                // not against the state observed before the list.
+                g.check_dirs(gate::Phase::Running)?;
                 let config = self
                     .peer
                     .client
                     .resume_session(&sid, &g.cwd(), WAIT)
                     .map_err(protocol)?;
+                g.check_dirs(gate::Phase::Running)?;
                 account(&config)?;
                 self.open.insert(sid);
             }

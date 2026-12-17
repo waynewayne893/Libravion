@@ -17,7 +17,26 @@ fn fixture() -> Gate {
         fs::create_dir_all(root.join(d)).unwrap()
     }
     fs::write(install.join("DeepSeek Harness.exe"), b"inert").unwrap();
-    fs::write(root.join("effective.yml"), b"synthetic").unwrap();
+    // A synthetic effective configuration with the same row identity shape as
+    // the measured rc.3 dump: every row carries an id and a package name, so
+    // the host can bind the report to the pinned file.
+    let mut ids: Vec<&str> = CHAT_ONLY_REQUIRED_DISABLED.to_vec();
+    ids.extend_from_slice(&CHAT_ONLY_REQUIRED_ENABLED);
+    ids.extend_from_slice(&[
+        "acp",
+        "credentials",
+        "session-persistence-jsonl",
+        "sandbox-policy",
+        "approval",
+        "permission",
+    ]);
+    let mut effective = String::new();
+    for id in ids {
+        effective.push_str(&format!("- id: {id}\n  name: '@deepseek-ai/{id}'\n"));
+    }
+    let effective_bytes = effective.as_bytes();
+    fs::write(root.join("effective.yml"), effective_bytes).unwrap();
+    let effective_rows = gate::effective_rows(effective_bytes);
     let mut report: Value =
         serde_json::from_str(include_str!("../../tests/r2-config-gate.isolated.json")).unwrap();
     report["sandbox_workspaceRoot"] = json!(root.join("workspace"));
@@ -42,6 +61,14 @@ fn fixture() -> Gate {
             .collect(),
     );
     report["session_compression"] = json!("zstd");
+    report["row_count"] = json!(effective_rows.len());
+    report["effective_sha256"] = json!(digest(effective_bytes));
+    report["row_identity_sha256"] = json!(gate::row_identity_digest(&effective_rows));
+    report["permission_enabled"] = json!(true);
+    report["persistence_enabled"] = json!(true);
+    report["active_upload_rows"] = json!([]);
+    report["unknown_active_rows"] = json!([]);
+    report["missing_required_services"] = json!([]);
     report["libravion_host_zero_retention"] = json!(true);
     report["dsh_native_private_content_storage"] = json!("isolated-local-sessions");
     report["all_log_upload_disabled"] = json!(true);
@@ -65,7 +92,7 @@ fn fixture() -> Gate {
         dependencies: BTreeMap::new(),
         install,
         launch_hash: String::new(),
-        effective_hash: digest(b"synthetic"),
+        effective_hash: digest(effective_bytes),
         report,
         credential_ref: "inert".into(),
         agent_name: "synthetic".into(),
@@ -684,6 +711,18 @@ fn junction(link: &Path, target: &Path) {
     assert!(out.status.success(), "junction creation failed: {out:?}");
 }
 
+
+/// A file with more than one hard link cannot prove that its writes stay
+/// inside the isolated tree, so the host refuses it.
+fn hard_link(src: &Path, dst: &Path) {
+    fs::hard_link(src, dst).expect("hard link creation failed");
+}
+
+/// Windows only creates a file whose name is a reserved device name
+/// through the verbatim (`\\?\`) path form.
+fn verbatim(path: &Path) -> String {
+    format!("\\\\?\\{}", path.to_string_lossy())
+}
 #[test]
 fn t_b1_01_conditional_disable_expressions_are_refused() {
     let base = fixture();
@@ -807,6 +846,7 @@ fn t_b1_04_home_drift_is_refused() {
 #[test]
 fn t_b1_05_empty_and_bound_session_layouts_pass() {
     let g = fixture();
+    write_profile(&g);
     assert!(g.check_dirs(gate::Phase::Cold).is_ok());
     let dir = session_dir(&g, "sess-1");
     fs::create_dir_all(&dir).unwrap();
@@ -821,7 +861,7 @@ fn t_b1_05_empty_and_bound_session_layouts_pass() {
     assert!(g.check_dirs(gate::Phase::Running).is_ok());
     fs::remove_file(&transient).unwrap();
 
-    let migration = dir.join("session.migration.ab12.jsonl.zstd.tmp");
+    let migration = dir.join("session.migration.0123456789abcdef.jsonl.zstd.tmp");
     fs::write(&migration, b"t").unwrap();
     assert!(g.check_dirs(gate::Phase::Cold).is_err());
     assert!(g.check_dirs(gate::Phase::Running).is_ok());
@@ -913,6 +953,191 @@ fn t_b1_07_private_content_boundary_is_honest() {
     assert!(!serde_json::to_string(&c.book).unwrap().contains("DO_NOT_RETAIN"));
 }
 
+
+// ---- H1 · 运行期目录不变式 ----
+
+#[test]
+fn h1_running_requires_the_exact_profile_group() {
+    let g = fixture();
+    // Cold: DSH has not created the profile yet, so an empty home is the
+    // expected first start state.
+    assert!(g.check_dirs(gate::Phase::Cold).is_ok());
+    // Running: the group must exist. An empty home is never a pass.
+    assert!(g.check_dirs(gate::Phase::Running).is_err());
+    write_profile(&g);
+    assert!(g.check_dirs(gate::Phase::Running).is_ok());
+    // The whole group may not disappear again.
+    fs::remove_dir_all(acp_home(&g).parent().unwrap()).unwrap();
+    assert!(g.check_dirs(gate::Phase::Running).is_err());
+}
+
+#[test]
+fn h1_no_prompt_is_sent_after_the_profile_group_disappears() {
+    let g = fixture();
+    fs::write(g.root.join("workspace").join("remove-profiles"), "1").unwrap();
+    let h = Host::with_gate(Ok(g));
+    // The peer removes the profile group before it answers the handshake.
+    assert!(h.handle(Connect {}, |_| {}).is_err());
+    assert_eq!(count(&h, "dispatch-count"), 0, "no prompt may be dispatched");
+}
+
+#[test]
+fn h1_list_is_refused_when_the_peer_changes_the_home_during_the_call() {
+    let (h, v) = boot();
+    run(&h, send(&v, "hello"));
+    run(&h, Disconnect {});
+    run(&h, Connect {});
+    fs::write(
+        h.gate.as_ref().unwrap().root.join("workspace").join("home-patch-on-list"),
+        "1",
+    )
+    .unwrap();
+    // The peer writes a home level patch while it answers the list, so the
+    // check that follows the call has to refuse it.
+    assert!(h.handle(List {}, |_| {}).is_err());
+}
+
+#[test]
+fn h1_resume_is_refused_when_the_peer_changes_the_home_during_the_list() {
+    let (h, v) = boot();
+    run(&h, send(&v, "hello"));
+    run(&h, Disconnect {});
+    run(&h, Connect {});
+    fs::write(
+        h.gate.as_ref().unwrap().root.join("workspace").join("home-patch-on-list"),
+        "1",
+    )
+    .unwrap();
+    assert!(h.handle(List {}, |_| {}).is_err());
+    assert!(h.handle(Resume { id: id(&v) }, |_| {}).is_err());
+    assert_eq!(count(&h, "resume-count"), 0, "the resume must not be sent");
+}
+
+#[test]
+fn h1_cancel_and_disconnect_keep_working_after_the_tree_drifted() {
+    let (h, v) = boot();
+    run(&h, send(&v, "hello"));
+    fs::remove_dir_all(
+        h.gate
+            .as_ref()
+            .unwrap()
+            .root
+            .join("dsh-home")
+            .join("profiles")
+            .join("acp"),
+    )
+    .unwrap();
+    // The business gate still refuses to create a session.
+    assert!(h.handle(New {}, |_| {}).is_err(), "the business gate still applies");
+    // The control capabilities must survive the drift: a cancel is not
+    // refused because of the directory gate.
+    let cancel = h.handle(
+        Cancel { id: id(&v), request: v["next"].as_str().unwrap().into() },
+        |_| {},
+    )
+    .unwrap_err();
+    assert!(!cancel.contains("profile"), "the cancel must not be blocked by the directory gate: {cancel}");
+    assert!(h.handle(Disconnect {}, |_| {}).is_ok(), "the exit capability must survive");
+}
+
+// ---- H2 · 配置证据契约 ----
+
+#[test]
+fn h2_the_report_must_describe_the_pinned_effective_file() {
+    let base = fixture();
+    base.verify().unwrap();
+    for (key, value) in [
+        ("row_count", json!(59)),
+        ("effective_sha256", json!("0".repeat(64))),
+        ("row_identity_sha256", json!("1".repeat(64))),
+    ] {
+        let g = variant(&base, |r| r[key] = value.clone());
+        assert!(g.verify().is_err(), "{key}");
+    }
+}
+
+// ---- H3 · Windows 文件身份 ----
+
+#[test]
+fn h3_windows_reserved_device_names_are_refused() {
+    let g = fixture();
+    write_profile(&g);
+    let device = g.root.join("sessions").join("CON.txt");
+    fs::write(verbatim(&device), "x").unwrap();
+    assert!(g.check_dirs(gate::Phase::Cold).is_err(), "reserved device file");
+    fs::remove_file(verbatim(&device)).unwrap();
+
+    let project = gate::project_key(&g.cwd());
+    fs::create_dir_all(g.root.join("sessions").join(&project)).unwrap();
+    let lpt = g.root.join("sessions").join(&project).join("lpt1");
+    fs::create_dir(verbatim(&lpt)).unwrap();
+    assert!(g.check_dirs(gate::Phase::Cold).is_err(), "reserved device directory");
+    fs::remove_dir(verbatim(&lpt)).unwrap();
+    assert!(g.check_dirs(gate::Phase::Cold).is_ok());
+}
+
+#[test]
+fn h3_hard_linked_session_files_are_refused() {
+    let g = fixture();
+    write_profile(&g);
+    let dir = session_dir(&g, "sess-1");
+    fs::create_dir_all(&dir).unwrap();
+    let artifact = dir.join("session.v4.jsonl.zstd");
+    fs::write(&artifact, b"zstd").unwrap();
+    assert!(g.check_dirs(gate::Phase::Cold).is_ok());
+    let outside = std::env::temp_dir().join(format!("libravion-b1-link-{}.bin", std::process::id()));
+    let _ = fs::remove_file(&outside);
+    hard_link(&artifact, &outside);
+    assert!(g.check_dirs(gate::Phase::Cold).is_err(), "a second hard link breaks the isolation proof");
+    let _ = fs::remove_file(&outside);
+}
+
+#[test]
+fn h3_transient_names_follow_the_rc3_pattern() {
+    let g = fixture();
+    write_profile(&g);
+    let dir = session_dir(&g, "sess-1");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("session.v4.jsonl.zstd"), b"zstd").unwrap();
+    // Atomic write: exactly 12 lowercase hex digits.
+    fs::write(dir.join("session.v4.jsonl.zstd.0123456789ab.tmp"), b"t").unwrap();
+    assert!(g.check_dirs(gate::Phase::Running).is_ok());
+    assert!(g.check_dirs(gate::Phase::Cold).is_err());
+    // Migration: exactly 16 lowercase hex digits and the pinned suffix.
+    fs::write(dir.join("session.migration.0123456789abcdef.jsonl.zstd.tmp"), b"t").unwrap();
+    assert!(g.check_dirs(gate::Phase::Running).is_ok());
+    // The accepted transient files are removed first: a file system that
+    // ignores the case would map an uppercase variant onto the lowercase
+    // one and hide the defect.
+    fs::remove_file(dir.join("session.v4.jsonl.zstd.0123456789ab.tmp")).unwrap();
+    fs::remove_file(dir.join("session.migration.0123456789abcdef.jsonl.zstd.tmp")).unwrap();
+    for bad in [
+        "session.migration.ab12.jsonl.zstd.tmp",
+        "session.migration.NOT_A_TOKEN.jsonl.tmp",
+        "session.migration.0123456789abcdef.jsonl.tmp",
+        "session.v4.jsonl.0123456789ab.tmp",
+        "session.v4.jsonl.zstd.0123456789AB.tmp",
+        "session.v4.jsonl.zstd.0123456789a.tmp",
+    ] {
+        fs::write(dir.join(bad), b"t").unwrap();
+        assert!(g.check_dirs(gate::Phase::Running).is_err(), "{bad}");
+        fs::remove_file(dir.join(bad)).unwrap();
+    }
+}
+
+// ---- M1 · 历史契约 ----
+
+#[test]
+fn m1_the_live_gate_must_not_downgrade_to_the_r2_summary() {
+    let mut g = fixture();
+    let mut report: Value =
+        serde_json::from_str(include_str!("../../tests/r2-config-gate.isolated.json")).unwrap();
+    report["sandbox_workspaceRoot"] = json!(g.root.join("workspace"));
+    report["session_root"] = json!(g.root.join("sessions"));
+    report["path"] = json!(g.root.join("effective.yml"));
+    g.grant.report = report;
+    assert!(g.verify().is_err(), "the rc.3 live gate must refuse the historical summary");
+}
 #[test]
 fn t_b1_08_production_manifest_stays_unapproved() {
     assert!(Gate::production(PathBuf::from("C:/libravion-not-approved")).is_err());

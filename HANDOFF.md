@@ -1,5 +1,16 @@
 # 当前交接
 
+## [#22](https://github.com/waynewayne893/Libravion/issues/22) · M5-C-LIVE-B1-COMPAT-FIX-002 · MiniMax remediation / 2
+
+- [√] 固定输入 `0a0a7570ed9af1b45301119b756846fa5f22c3e6`（Tree `ab9914b0f73bc8312e74d7a0c8e27ca229e176cf`），独立 worktree 与分支 `minimax/m5-c-live-b1-compat-fix-002`。修复契约与裁决见[独立复核](https://github.com/waynewayne893/Libravion/issues/22#issuecomment-7805272421)（REQUEST CHANGES）。
+- [√] H1：`check_dsh_home` 区分 Cold/Running，Running 强制 `profiles/acp` 精确 4/4；业务 RPC（new、list 每页、resume、select、send）调用前后逐次复核目录；取消、连接、断开、状态、对账不受该门禁牵连。
+- [√] H2：五层证据分离（Overlay 意图 / dump 静态检查 / profile boot / ACP 运行 / 生产准入），后三层保持 `not_measured`；宿主门禁绑定 `effective_sha256`、`row_count`、`row_identity_sha256` 与被钉住文件，并要求 permission 与 persistence 挂载、活动清单全空；106 行 id↔包名、工具分类与服务提供关系由 `ops/m5-c-live-b1/rc3-row-identity.json` 钉住，测量不再按 ID 前缀猜测。
+- [√] H3：拒绝 Windows 保留设备名及其扩展名/大小写/上标等价形式，隔离根条目纳入白名单；文件按可信句柄检查链接数，多硬链接文件拒绝；瞬时文件按 rc.3 源码收紧为原子写 12 位小写 hex、迁移 16 位小写 hex 且后缀与钉住的 zstd 一致。
+- [√] M1：评估器拆为版本化双入口 `evaluate_r2_offline_gate`（保留 #21 的 32/32 历史正例）与 `evaluate_effective_chat_gate`（rc.3 Live 门禁，拒绝旧摘要）；R2 入口不参与生产准入、不降级 Live 门禁。
+- [√] 修复前反例在受审输入 `0a0a7570` 上成立：c1–c7 七条断言全部 `ok`（空 profile 在 Running 下被接受、保留设备名与保留设备目录被接受、硬链接会话文件被接受、自由形式的迁移 token 被接受、门禁不看 permission 证据、无版本化 R2 入口）。候选侧的同类断言全部失败。
+- [√] 已执行验证：Rust `cargo test --release --locked --offline -- --test-threads=1` **204 passed / 0 failed / 1 ignored**（新增 H1×5、H2×1、H3×3、M1×1 与恢复的历史正例）；Node **85 pass / 0 fail**；`safety_sql.py` **11/11**；TypeScript 0；Vite build 0；Release 构建成功；隔离 GUI 冒烟通过；Overlay 由被测 Rust 代码导出（59 项禁用 + `pwsh-sandbox` 启用）；测量链用该真实 plan 闭环 `gate_pass=true`（106 行，合成输入，标注为 synthetic）。
+- [√] 下一轮零推理验证程序已准备并用合成对端验证：`ops/m5-c-live-b1/attempt2/PROGRAM.md`、`snapshot_runtime.py`（零保留设备名、零重解析点、零多链接文件）、`acp_frame_log.py`（帧账本，`prompt_count = 0`）、`host_identity.ps1`（宿主完整性标签，实测 Medium）、`synthetic_probe.mjs`。`B1-ATTEMPT2-PLAN.md` 的过时工具链描述已更正。
+- [ ] execution=**succeeded**（限本轮离线实现与全部可执行验证）· review=pending · acceptance=pending · Live=BLOCKED · `APPROVED_MANIFEST_SHA256` 保持 None。未启动真实 DSH、未调用 Provider、未读取秘密、未修改全局配置或正式数据库、未开放 Engineering Write、未合并 main、未自行宣布 Human Acceptance。
 ## [#22](https://github.com/waynewayne893/Libravion/issues/22) · M5-C-LIVE-B1-COMPAT-001 · MiniMax remediation / 1
 
 - [√] 固定输入 `634ebd8bc03fd62938bff0bd932ec0d6891a514a`（Tree `8bf22f0ebd857d35f76d6e4355f51110b947adf7`，Parent `b239785da5f0de77a35628121e265733c5ddd78a`），独立 worktree 与分支 `minimax/m5-c-live-b1-compat`。修复契约见[独立复核第六节](https://github.com/waynewayne893/Libravion/issues/22#issuecomment-7798107465)。

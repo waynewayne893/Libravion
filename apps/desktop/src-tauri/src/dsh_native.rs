@@ -441,6 +441,15 @@ mod tests {
             "session_compression": "zstd",
             "active_tool_provider_rows": [],
             "active_mcp_rows": [],
+            "active_upload_rows": [],
+            "active_workflow_rows": [],
+            "active_subagent_rows": [],
+            "unexpected_active_rows": [],
+            "unknown_active_rows": [],
+            "missing_required_services": [],
+            "permission_enabled": true,
+            "persistence_enabled": true,
+            "all_log_upload_disabled": true,
             "acp_config": "deepseek-account",
             "acp_model": "deepseek-flash",
             "session_log_enabled": false,
@@ -480,6 +489,8 @@ mod tests {
             "path", "row_count", "missing_required_rows", "required_disabled_ok", "required_disabled_total",
             "required_disabled_values", "required_enabled_values", "session_compression",
             "active_tool_provider_rows", "active_mcp_rows", "acp_config", "acp_model", "session_log_enabled",
+            "active_upload_rows", "active_workflow_rows", "active_subagent_rows", "unexpected_active_rows",
+            "unknown_active_rows", "missing_required_services", "permission_enabled", "persistence_enabled", "all_log_upload_disabled",
             "telemetry_disabled", "llm_retry_disabled", "compaction_disabled", "approval_policy", "sandbox_mode",
             "sandbox_workspaceRoot", "permission_defaultPreset", "permission_chat_only", "session_root", "errors", "gate_pass",
         ];
@@ -504,6 +515,15 @@ mod tests {
             ("required_disabled_values", json!({"subagent": "!!js true"})),
             ("required_enabled_values", json!({"pwsh-sandbox": true})),
             ("session_log_enabled", json!(true)),
+            ("permission_enabled", json!(false)),
+            ("persistence_enabled", json!(false)),
+            ("all_log_upload_disabled", json!(false)),
+            ("active_upload_rows", json!(["otel"])),
+            ("active_workflow_rows", json!(["workflow-ptc"])),
+            ("active_subagent_rows", json!(["subagent"])),
+            ("unexpected_active_rows", json!(["plugin-manager"])),
+            ("unknown_active_rows", json!(["row-107"])),
+            ("missing_required_services", json!(["tool-bash requires bash"])),
             ("telemetry_disabled", json!(false)),
             ("llm_retry_disabled", json!(false)),
             ("compaction_disabled", json!(false)),
@@ -526,18 +546,31 @@ mod tests {
     }
 
     #[test]
-    fn f06_historical_r2_gate_summary_is_no_longer_sufficient() {
-        // The rc.2-era summary predates the per-row boolean evidence and the
-        // extended disable list. It is kept as a historical artifact and must
-        // now be refused rather than silently accepted.
+    fn f06_actual_r2_gate_summary_is_complete_positive() {
+        // The accepted #21 fixture keeps its historical meaning. It is a
+        // complete positive for the versioned R2 offline verifier, which is
+        // the only entry point that may judge it.
         let gate: Value = serde_json::from_str(include_str!("../tests/r2-config-gate.isolated.json")).unwrap();
         let workspace = gate["sandbox_workspaceRoot"].as_str().unwrap();
         let sessions = gate["session_root"].as_str().unwrap();
         assert_eq!(gate["gate_pass"], json!(true));
+        assert!(
+            crate::agent_adapter::dsh_acp::evaluate_r2_offline_gate(&gate, workspace, sessions).is_ok(),
+            "the historical R2 summary must stay a complete positive"
+        );
+    }
+
+    #[test]
+    fn f06_rc3_live_gate_must_refuse_the_r2_summary() {
+        // The rc.3 live gate is a different, stricter contract. It refuses
+        // the historical summary, and it never falls back to the R2 rules.
+        let gate: Value = serde_json::from_str(include_str!("../tests/r2-config-gate.isolated.json")).unwrap();
+        let workspace = gate["sandbox_workspaceRoot"].as_str().unwrap();
+        let sessions = gate["session_root"].as_str().unwrap();
         let errors = crate::agent_adapter::dsh_acp::evaluate_effective_chat_gate(&gate, workspace, sessions)
-            .expect_err("legacy summary must be refused");
-        assert!(errors.iter().any(|e| e.contains("required_disabled_values")), "{errors:?}");
+            .expect_err("the rc.3 live gate must refuse the historical summary");
         assert!(errors.iter().any(|e| e.contains("required_disabled_total")), "{errors:?}");
+        assert!(errors.iter().any(|e| e.contains("required_disabled_values")), "{errors:?}");
     }
 
     fn force_tmp_collision(path: &std::path::Path) -> PathBuf {

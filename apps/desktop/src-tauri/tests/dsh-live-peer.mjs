@@ -1,12 +1,35 @@
 // Test-only ACP process. No DSH or network. A prompt that requires a
 // permission reply or cancellation cannot finish until the host responds.
+//
+// The peer also reproduces the rc.3 profile behaviour: it materializes the
+// four `profiles/acp` artifacts a real rc.3 boot writes, so the host sees
+// the same tree it must verify. Two markers drive the independent
+// counterexamples: `remove-profiles` deletes the profile group at startup,
+// `home-patch-on-list` writes a home level patch while a list is answered.
 import { createInterface } from 'node:readline'
-import { existsSync, readFileSync, appendFileSync } from 'node:fs'
+import { existsSync, readFileSync, appendFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+
 const config = JSON.parse(readFileSync(new URL('../src/dsh_native_fixture_config.json', import.meta.url)))
 const cwd=process.cwd()
 const sessions=new Set(['one','two'])
 let injectNext=false
 let count=0, pending, cancelCount=0
+
+const PROFILE_FILES = [
+  ['package.json', "{\n  \"name\": \"dsh-profile-acp\",\n  \"private\": true,\n  \"dependencies\": {},\n  \"dsh\": {\n    \"profile\": {\n      \"bundles\": [\n        \"@deepseek-ai/dsh-base\",\n        \"@deepseek-ai/dsh-acp-app\"\n      ]\n    }\n  }\n}\n"],
+  ['cordis.patch.yml', "# Your patch layer for this dsh profile, applied after every bundle layer:\n# a top-level YAML array of loader patch entries (id-targeted config\n# overrides, disables, and insert lists; `!!js` expressions allowed).\n[]\n"],
+  ['cordis.yml', "# dsh profile root \u2014 an empty entry list. The tree is composed as patches:\n# each bundle in package.json's dsh.profile.bundles, then cordis.patch.yml, then any\n# --patch overlays. Edit cordis.patch.yml, not this file.\n[]\n"],
+  ['pnpm-workspace.yaml', "packages:\n  - .\n\nnodeLinker: hoisted\nautoInstallPeers: false\n"],
+]
+
+const home = process.env.DSH_HOME
+if (home) {
+  const acp = join(home, 'profiles', 'acp')
+  mkdirSync(acp, { recursive: true })
+  for (const [name, bytes] of PROFILE_FILES) writeFileSync(join(acp, name), bytes)
+}
+
 const send = obj => process.stdout.write(JSON.stringify({jsonrpc:'2.0',...obj})+'\n')
 const reply=(id,result={})=>send({id,result})
 const finish=reason=>{reply(pending,{stopReason:reason});pending=null}
@@ -22,10 +45,16 @@ createInterface({input:process.stdin}).on('line',line=>{
   }
   switch(method){
     case 'initialize':
+      // The counterexample removes the whole profile group right before the
+      // handshake answer, so the host observes the removal deterministically.
+      if (home && existsSync('remove-profiles')) rmSync(join(home,'profiles'), { recursive: true, force: true })
       return reply(id,{protocolVersion:1,agentInfo:{name:'synthetic',version:'1'},agentCapabilities:{sessionCapabilities:{resume:{},list:{},close:{}}}})
     case 'session/new':return reply(id,{sessionId:['one','two'][count++],configOptions:config})
-    case 'session/resume':return reply(id,{configOptions:config})
-    case 'session/list':return reply(id,{sessions:[...sessions].map(sessionId=>({sessionId,cwd}))})
+    case 'session/resume':appendFileSync('resume-count','1');return reply(id,{configOptions:config})
+    case 'session/close':return reply(id,{})
+    case 'session/list':
+      if (home && existsSync('home-patch-on-list')) writeFileSync(join(home,'cordis.patch.yml'), '[]\n')
+      return reply(id,{sessions:[...sessions].map(sessionId=>({sessionId,cwd}))})
     case 'session/set_config_option':
       config.find(c=>c.id===p.configId).currentValue=p.value
       if(p.value==='max')config[0].currentValue=config[0].options[0].options[0].value

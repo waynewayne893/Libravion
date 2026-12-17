@@ -51,4 +51,35 @@ Input `634ebd8bc03fd62938bff0bd932ec0d6891a514a` (tree `8bf22f0ebd857d35f76d6e43
 - B1-F02. `check_dirs` takes `Phase::{Cold, Running}`. Cold is used by `verify()` before spawn; Running is used after `initialize` and by every queue guard. The only difference is the two recorded transient write patterns of `dsh-session-persistence-jsonl` (atomic write `session.v4.jsonl[.zstd].<12 lowercase hex>.tmp` and generation migration `session.migration.<token>.jsonl[.zstd].tmp`), which a quiescent tree must not contain. Profile artifacts are hashed through a share-all read-only handle so `prepareProfile` can keep rewriting `cordis.yml`.
 - B1-F03. `project_key`, `encode_units`, `decode_units` and `canonical_segment` re-implement `projectKey` and `encodeSegment` on UTF-16 code units: uppercase `~XXXX` escapes, `.` and `..` special cases, 251-unit body bound, `root` fallback and single-dash separator runs. A session directory is accepted only when it is the canonical encoding of some id, which rejects traversal, separators, reserved names and non-canonical escapes. **This layout is derived from static rc.3 source and is not a measured layout.**
 - Private content. The false `session_private_content_disabled: true` requirement is removed and inverted into an explicit refusal, replaced by the honest four-field boundary above. Live admission still requires Human acceptance of the native local storage boundary.
-- Verified in this round. `cargo test --release --locked --offline -- --test-threads=1` passes **193 / 0 failed / 1 ignored** (the ignored one is the real-installation read-only ASAR probe), so T-B1-01 to T-B1-08 actually ran. `cargo build --release --locked --offline` produces the candidate EXE, and an isolated GUI smoke with `LIBRAVION_CODEX_EXE=C:\nonexistent\codex.exe` opens the window and keeps every artifact inside the isolated directory with no real Provider. The compiler found three type errors and one dropped `#[test]` that a line-by-line manual review had missed; all four are fixed. `APPROVED_MANIFEST_SHA256` stays `None`, and the real rc.3 profile boot, the native session layout and the ACP session lifecycle remain unmeasured.
+- Verified in the attempt 1 round. `cargo test --release --locked --offline -- --test-threads=1` passes **193 / 0 failed / 1 ignored** (the ignored one is the real-installation read-only ASAR probe), so T-B1-01 to T-B1-08 actually ran. `cargo build --release --locked --offline` produces the candidate EXE, and an isolated GUI smoke with `LIBRAVION_CODEX_EXE=C:\nonexistent\codex.exe` opens the window and keeps every artifact inside the isolated directory with no real Provider. The compiler found three type errors and one dropped `#[test]` that a line-by-line manual review had missed; all four are fixed. `APPROVED_MANIFEST_SHA256` stays `None`, and the real rc.3 profile boot, the native session layout and the ACP session lifecycle remain unmeasured.
+## B-1 Attempt 2 · 兼容性修复（GO M5-C-LIVE-B1-COMPAT-FIX-002）
+
+输入 `0a0a7570ed9af1b45301119b756846fa5f22c3e6`（Tree `ab9914b0f73bc8312e74d7a0c8e27ca229e176cf`），
+分支 `minimax/m5-c-live-b1-compat-fix-002`，Executor MiniMax，R2 离线研发，单 Attempt。
+契约与裁决：[独立复核](https://github.com/waynewayne893/Libravion/issues/22#issuecomment-7805272421)（REQUEST CHANGES）。
+
+- **H1 运行期目录不变式。** `check_dsh_home` 区分 Cold 与 Running：只有首次启动前的 Cold
+  允许空 `dsh-home`，Running 自 `initialize` 之后强制 `profiles/acp` 精确 4/4，整个
+  `profiles` 组消失一律拒绝。业务 RPC（new、list 的每一页、resume、select、send）在调用前
+  与调用后逐次复核目录；取消、连接、断开、状态与对账不受该门禁牵连，配置漂移不会让控制
+  能力失效。
+- **H2 配置证据契约。** 五层证据分离：Overlay 意图、dump 静态检查、profile boot 证据、
+  ACP 运行证据、生产准入。测量脚本只产出前两层，其余保持 `not_measured`，合成输入也不再
+  冒充 rc.3 CLI 来源。宿主门禁要求报告的 `effective_sha256`、`row_count` 与
+  `row_identity_sha256` 与被钉住的文件逐字节一致，要求 permission 预设与会话持久化插件仍
+  挂载、所有活动清单为空、上传明细与 `all_log_upload_disabled` 不矛盾。106 行 id↔包名、
+  工具分类与服务提供关系由 `ops/m5-c-live-b1/rc3-row-identity.json` 钉住，测量不再按 ID
+  前缀猜测工具行。
+- **H3 Windows 文件身份。** 拒绝 Windows 保留设备名（CON/PRN/AUX/NUL、COM1-9、LPT1-9，
+  含扩展名、大小写与上标数字等价形式），隔离根的条目也纳入白名单。文件通过可信句柄检查
+  链接数，多硬链接文件一律拒绝。瞬时文件按 rc.3 源码收紧：原子写为
+  `session.v4.jsonl.zstd.<12 位小写 hex>.tmp`，迁移为
+  `session.migration.<16 位小写 hex>.jsonl.zstd.tmp`，与钉住的 zstd 配置一致；静止状态
+  不得残留。
+- **M1 历史契约。** 评估器拆成两个版本化入口：`evaluate_r2_offline_gate` 保留 #21 的 R2
+  语义（32/32），历史夹具仍是完整正例；`evaluate_effective_chat_gate` 是 rc.3 Live 门禁，
+  拒绝旧摘要。R2 入口只用于离线一致性检查，不参与生产准入，也不会让 Live 门禁降级。
+- **保留成果。** `pwsh-sandbox` 仍为显式布尔启用；工具、API 路由、MCP、子 Agent 与
+  workflow 保持禁用；宿主零留存与 DSH 原生隔离存储的诚实边界不变；全量安装依赖身份核验、
+  SQLite v7、Codex Runtime 与 M4/M5 治理核心未改。
+
