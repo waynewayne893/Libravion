@@ -364,10 +364,16 @@ mod tests {
         let overlay = crate::agent_adapter::dsh_acp::chat_only_overlay(
             "C:/isolated/work", "C:/isolated/sessions", "C:/ref/credentials", "deepseek-account", "deepseek-flash",
         );
-        assert_eq!(crate::agent_adapter::dsh_acp::CHAT_ONLY_REQUIRED_DISABLED.len(), 32);
+        assert_eq!(crate::agent_adapter::dsh_acp::CHAT_ONLY_REQUIRED_DISABLED.len(), 59);
         for id in crate::agent_adapter::dsh_acp::CHAT_ONLY_REQUIRED_DISABLED {
             assert_eq!(overlay.matches(&format!("- id: {id}\n")).count(), 1, "overlay row {id}");
         }
+        for id in crate::agent_adapter::dsh_acp::CHAT_ONLY_REQUIRED_ENABLED {
+            assert_eq!(overlay.matches(&format!("- id: {id}\n")).count(), 1, "overlay row {id}");
+            assert!(overlay.contains(&format!("- id: {id}\n  disabled: false\n")), "enabled row {id}");
+        }
+        assert!(overlay.contains("- id: session-log-deepseek\n  disabled: true\n  config:\n    enabled: false\n"));
+        assert!(overlay.contains("compression: zstd"));
         assert!(overlay.contains("approval: never"));
         assert!(overlay.contains("defaultPreset: chat-only"));
         assert!(overlay.contains("mode: read-only"));
@@ -414,12 +420,25 @@ mod tests {
     }
 
     fn full_r2_gate_summary() -> Value {
+        let disabled: serde_json::Map<String, Value> =
+            crate::agent_adapter::dsh_acp::CHAT_ONLY_REQUIRED_DISABLED
+                .iter()
+                .map(|id| (id.to_string(), json!(true)))
+                .collect();
+        let enabled: serde_json::Map<String, Value> =
+            crate::agent_adapter::dsh_acp::CHAT_ONLY_REQUIRED_ENABLED
+                .iter()
+                .map(|id| (id.to_string(), json!(false)))
+                .collect();
         json!({
             "path": "synthetic/config-gate.isolated.json",
             "row_count": 106,
             "missing_required_rows": [],
-            "required_disabled_ok": 32,
-            "required_disabled_total": 32,
+            "required_disabled_ok": 59,
+            "required_disabled_total": 59,
+            "required_disabled_values": disabled,
+            "required_enabled_values": enabled,
+            "session_compression": "zstd",
             "active_tool_provider_rows": [],
             "active_mcp_rows": [],
             "acp_config": "deepseek-account",
@@ -459,6 +478,7 @@ mod tests {
         assert!(crate::agent_adapter::dsh_acp::evaluate_effective_chat_gate(&valid, "C:/work", "C:/sessions").is_ok());
         let keys = [
             "path", "row_count", "missing_required_rows", "required_disabled_ok", "required_disabled_total",
+            "required_disabled_values", "required_enabled_values", "session_compression",
             "active_tool_provider_rows", "active_mcp_rows", "acp_config", "acp_model", "session_log_enabled",
             "telemetry_disabled", "llm_retry_disabled", "compaction_disabled", "approval_policy", "sandbox_mode",
             "sandbox_workspaceRoot", "permission_defaultPreset", "permission_chat_only", "session_root", "errors", "gate_pass",
@@ -477,9 +497,12 @@ mod tests {
             ("missing_required_rows", json!(["llm-retry"])),
             ("active_tool_provider_rows", json!(["tool-bash"])),
             ("active_mcp_rows", json!(["mcp-client"])),
-            ("required_disabled_total", json!(31)),
-            ("required_disabled_ok", json!(31)),
-            ("row_count", json!(31)),
+            ("required_disabled_total", json!(58)),
+            ("required_disabled_ok", json!(58)),
+            ("row_count", json!(58)),
+            ("session_compression", json!("none")),
+            ("required_disabled_values", json!({"subagent": "!!js true"})),
+            ("required_enabled_values", json!({"pwsh-sandbox": true})),
             ("session_log_enabled", json!(true)),
             ("telemetry_disabled", json!(false)),
             ("llm_retry_disabled", json!(false)),
@@ -503,12 +526,18 @@ mod tests {
     }
 
     #[test]
-    fn f06_actual_r2_gate_summary_is_complete_positive() {
+    fn f06_historical_r2_gate_summary_is_no_longer_sufficient() {
+        // The rc.2-era summary predates the per-row boolean evidence and the
+        // extended disable list. It is kept as a historical artifact and must
+        // now be refused rather than silently accepted.
         let gate: Value = serde_json::from_str(include_str!("../tests/r2-config-gate.isolated.json")).unwrap();
         let workspace = gate["sandbox_workspaceRoot"].as_str().unwrap();
         let sessions = gate["session_root"].as_str().unwrap();
         assert_eq!(gate["gate_pass"], json!(true));
-        assert!(crate::agent_adapter::dsh_acp::evaluate_effective_chat_gate(&gate, workspace, sessions).is_ok());
+        let errors = crate::agent_adapter::dsh_acp::evaluate_effective_chat_gate(&gate, workspace, sessions)
+            .expect_err("legacy summary must be refused");
+        assert!(errors.iter().any(|e| e.contains("required_disabled_values")), "{errors:?}");
+        assert!(errors.iter().any(|e| e.contains("required_disabled_total")), "{errors:?}");
     }
 
     fn force_tmp_collision(path: &std::path::Path) -> PathBuf {

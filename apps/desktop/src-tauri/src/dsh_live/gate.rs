@@ -100,6 +100,171 @@ fn pin(path: &Path, hash: &str) -> Result<File, String> {
     }
     Ok(file)
 }
+/// The four artifacts `dsh-app-boot` writes into `dsh-home/profiles/acp`
+/// for `0.3.0-rc.3`, measured in B-1 attempt 1 and recomputed from the rc.3
+/// sources by the independent review. Any byte change fails closed and
+/// requires a new measurement rather than a relaxed rule.
+pub(super) const ACP_PROFILE_FILES: [(&str, &str, u64); 4] = [
+    ("package.json", "d6511d00d6e12e0a83115fe34a71425d736f7cea71fb50fe3ebf4c35e602ccf2", 207),
+    ("cordis.patch.yml", "ef189a8c27db6d63930aa3046a3040482e952eafcb7487c644d508e8d461f027", 217),
+    ("cordis.yml", "c300dcf2ebc5f02062d6591268d29d3db6fe45e0cb138f5467276fe2ba06076e", 223),
+    ("pnpm-workspace.yaml", "ae7c5b68e2f157528e62885804e69e88583897b775e03c86fcbe52feaf498aba", 61),
+];
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum Phase {
+    Cold,
+    Running,
+}
+
+fn safe_unit(unit: u16) -> bool {
+    unit < 0x80
+        && char::from_u32(unit as u32)
+            .is_some_and(|c| c != '~' && (c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-')))
+}
+
+/// `encodeSegment` from `dsh-session-persistence-jsonl`, operating on UTF-16
+/// code units so lone surrogates are escaped exactly like the JavaScript
+/// original.
+fn encode_units(units: &[u16]) -> Option<String> {
+    if units.is_empty() {
+        return None;
+    }
+    if units.len() == 1 && units[0] == b'.' as u16 {
+        return Some("~002E".into());
+    }
+    if units.len() == 2 && units[0] == b'.' as u16 && units[1] == b'.' as u16 {
+        return Some("~002E~002E".into());
+    }
+    let mut out = String::new();
+    for &unit in units {
+        if safe_unit(unit) {
+            out.push(char::from_u32(unit as u32)?);
+        } else {
+            out.push_str(&format!("~{unit:04X}"));
+        }
+    }
+    Some(out)
+}
+
+fn decode_units(name: &str) -> Option<Vec<u16>> {
+    let units: Vec<u16> = name.encode_utf16().collect();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < units.len() {
+        if units[i] == b'~' as u16 {
+            if i + 4 >= units.len() {
+                return None;
+            }
+            let mut code: u16 = 0;
+            for k in 1..=4 {
+                let c = char::from_u32(units[i + k] as u32)?;
+                if !c.is_ascii_hexdigit() || c.is_ascii_lowercase() {
+                    return None;
+                }
+                code = code.checked_mul(16)?.checked_add(c.to_digit(16)? as u16)?;
+            }
+            out.push(code);
+            i += 5;
+        } else {
+            out.push(units[i]);
+            i += 1;
+        }
+    }
+    Some(out)
+}
+
+/// A directory name is accepted only when it is the canonical encoding of some
+/// session id, which rejects traversal, separators, reserved names and any
+/// non-canonical or lowercase escape.
+pub(super) fn canonical_segment(name: &str) -> bool {
+    if name.is_empty() || name == "." || name == ".." || name.contains(['/', '\\', ':', '\0']) {
+        return false;
+    }
+    decode_units(name).and_then(|units| encode_units(&units)).as_deref() == Some(name)
+}
+
+/// `projectKey` from `dsh-session-persistence-jsonl`: separators and drive
+/// colons collapse to a single `-`, unsafe units use the same escape, leading
+/// dashes are trimmed and the body is bounded to 251 units.
+pub(super) fn project_key(cwd: &str) -> String {
+    let mut readable = String::new();
+    let mut separator_run = false;
+    for unit in cwd.encode_utf16() {
+        let ch = char::from_u32(unit as u32);
+        if matches!(ch, Some('/' | '\\' | ':')) {
+            if !separator_run {
+                readable.push('-');
+            }
+            separator_run = true;
+        } else if safe_unit(unit) {
+            readable.push(char::from_u32(unit as u32).unwrap_or('?'));
+            separator_run = false;
+        } else {
+            readable.push_str(&format!("~{unit:04X}"));
+            separator_run = false;
+        }
+    }
+    let trimmed = readable.trim_start_matches('-');
+    let body: String = if trimmed.is_empty() {
+        "root".into()
+    } else {
+        trimmed.chars().take(251).collect()
+    };
+    format!("--{body}--")
+}
+
+/// The two transient write patterns in `dsh-session-persistence-jsonl`
+/// (atomic write and generation migration). They are accepted only while the
+/// peer is running; a quiescent tree must not contain them.
+fn transient_session_file(name: &str) -> bool {
+    let Some(stem) = name.strip_suffix(".tmp") else {
+        return false;
+    };
+    for base in ["session.v4.jsonl.zstd.", "session.v4.jsonl."] {
+        if let Some(token) = stem.strip_prefix(base) {
+            return token.len() == 12
+                && token.chars().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase());
+        }
+    }
+    let Some(rest) = stem.strip_prefix("session.migration.") else {
+        return false;
+    };
+    rest.strip_suffix(".jsonl.zstd")
+        .or_else(|| rest.strip_suffix(".jsonl"))
+        .is_some_and(|token| {
+            !token.is_empty()
+                && token.len() <= 64
+                && token.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+        })
+}
+
+/// Hash without denying writes to other processes. `pin()` intentionally
+/// blocks writers for install files; the profile artifacts are rewritten by
+/// DSH on every start and must never be locked that way.
+fn digest_shared(path: &Path) -> Result<String, String> {
+    let mut file = OpenOptions::new()
+        .read(true)
+        .share_mode(7)
+        .custom_flags(0x00200000)
+        .open(path)
+        .map_err(|_| DRIFT)?;
+    let meta = file.metadata().map_err(|_| DRIFT)?;
+    if !meta.is_file() || meta.file_attributes() & 0x400 != 0 {
+        return Err(DRIFT.into());
+    }
+    let mut sha = Sha256::new();
+    let mut buf = [0; 65536];
+    loop {
+        let n = file.read(&mut buf).map_err(|_| DRIFT)?;
+        if n == 0 {
+            break;
+        }
+        sha.update(&buf[..n]);
+    }
+    Ok(sha.finalize().iter().map(|b| format!("{b:02x}")).collect())
+}
+
 fn entries(dir: &Path) -> Result<Vec<PathBuf>, String> {
     plain(dir)?;
     let mut out = Vec::new();
@@ -266,32 +431,130 @@ impl Gate {
         ));
         Ok(spec)
     }
-    pub fn check_dirs(&self) -> Result<(), String> {
-        for dir in [
-            "workspace",
-            "sessions",
-            "agents-home",
-            "dsh-home",
-            "overlay",
-        ] {
+    /// `Cold` is the pre-spawn state; `Running` is every check after
+    /// `initialize`. The only difference is the two transient write patterns
+    /// that `dsh-session-persistence-jsonl` may leave inside a session
+    /// directory while the peer is alive.
+    pub fn check_dirs(&self, phase: Phase) -> Result<(), String> {
+        for dir in ["workspace", "sessions", "agents-home", "dsh-home", "overlay"] {
             let p = self.root.join(dir);
             plain(&p)?;
             if !p.is_dir() {
                 return Err(DRIFT.into());
             }
         }
-        for name in ["agents-home", "dsh-home", "workspace", "overlay", "sessions"] {
+        for path in entries(&self.root.join("overlay"))? {
+            if path.file_name().and_then(|n| n.to_str()) != Some("chat-only.override.yml")
+                || !path.is_file()
+            {
+                return Err(DRIFT.into());
+            }
+        }
+        for name in ["agents-home", "workspace"] {
             for path in entries(&self.root.join(name))? {
-                let leaf = path.file_name().and_then(|n| n.to_str()).ok_or(DRIFT)?;
-                let allowed = match name {
-                    "overlay" => leaf == "chat-only.override.yml",
-                    "sessions" => leaf.strip_suffix(".jsonl").is_some_and(|id| !id.is_empty()
-                        && id.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))),
-                    #[cfg(test)]
-                    "workspace" if self.synthetic.is_some() => matches!(leaf, "dispatch-count" | "cancel-count" | "inject"),
-                    _ => false,
-                };
-                if !allowed || !path.is_file() { return Err(DRIFT.into()); }
+                if !self.synthetic_workspace_marker(name, &path) {
+                    return Err(DRIFT.into());
+                }
+            }
+        }
+        self.check_dsh_home()?;
+        self.check_sessions(phase)
+    }
+
+    /// The synthetic test peer writes counters into the isolated workspace;
+    /// a real host must keep it empty.
+    #[cfg(test)]
+    fn synthetic_workspace_marker(&self, name: &str, path: &Path) -> bool {
+        name == "workspace"
+            && self.synthetic.is_some()
+            && path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|leaf| matches!(leaf, "dispatch-count" | "cancel-count" | "inject"))
+    }
+    #[cfg(not(test))]
+    fn synthetic_workspace_marker(&self, _name: &str, _path: &Path) -> bool {
+        false
+    }
+
+    /// `dsh-home` is either untouched (first start) or holds exactly the four
+    /// rc.3 profile artifacts under `profiles/acp` with byte-exact hashes.
+    /// A home-level `cordis.patch.yml` is loaded automatically by
+    /// `profile-boot` and is therefore refused outright, as are credentials,
+    /// `.env`, `node_modules` and any other profile directory.
+    fn check_dsh_home(&self) -> Result<(), String> {
+        let home = self.root.join("dsh-home");
+        let mut profiles = 0usize;
+        for path in entries(&home)? {
+            if path.file_name().and_then(|n| n.to_str()) != Some("profiles") || !path.is_dir() {
+                return Err(DRIFT.into());
+            }
+            profiles += 1;
+        }
+        if profiles == 0 {
+            return Ok(());
+        }
+        let dir = home.join("profiles").join("acp");
+        // Owned names: `leaf` borrows the per-iteration `PathBuf`, which cannot
+        // outlive the loop body.
+        let mut seen: BTreeSet<String> = BTreeSet::new();
+        let mut acp = 0usize;
+        for path in entries(&home.join("profiles"))? {
+            if path.file_name().and_then(|n| n.to_str()) != Some("acp") || !path.is_dir() {
+                return Err(DRIFT.into());
+            }
+            acp += 1;
+        }
+        if acp != 1 {
+            return Err(DRIFT.into());
+        }
+        for path in entries(&dir)? {
+            let leaf = path.file_name().and_then(|n| n.to_str()).ok_or(DRIFT)?;
+            let Some(entry) = ACP_PROFILE_FILES.iter().find(|entry| entry.0 == leaf) else {
+                return Err(DRIFT.into());
+            };
+            if !path.is_file() || !seen.insert(leaf) {
+                return Err(DRIFT.into());
+            }
+            // Never deny writes here: prepareProfile rewrites cordis.yml on
+            // every start, so the check must stay share-all and read-only.
+            if digest_shared(&path)? != entry.1
+                || std::fs::metadata(&path).map_err(|_| DRIFT)?.len() != entry.2
+            {
+                return Err(DRIFT.into());
+            }
+        }
+        if seen.len() != ACP_PROFILE_FILES.len() {
+            return Err(DRIFT.into());
+        }
+        Ok(())
+    }
+
+    /// `sessions/` is empty or holds exactly
+    /// `<project_key(cwd)>/<encodeSegment(sessionId)>/session.v4.jsonl.zstd`
+    /// plus the lease file. The flat layout that earlier candidates accepted
+    /// is refused by rc.3 itself (`legacyLayout`).
+    fn check_sessions(&self, phase: Phase) -> Result<(), String> {
+        let root = self.root.join("sessions");
+        let project = project_key(&self.cwd());
+        for path in entries(&root)? {
+            if path.file_name().and_then(|n| n.to_str()) != Some(project.as_str()) || !path.is_dir() {
+                return Err(DRIFT.into());
+            }
+            for session in entries(&path)? {
+                let name = session.file_name().and_then(|n| n.to_str()).ok_or(DRIFT)?;
+                if !canonical_segment(name) || !session.is_dir() {
+                    return Err(DRIFT.into());
+                }
+                for artifact in entries(&session)? {
+                    let file = artifact.file_name().and_then(|n| n.to_str()).ok_or(DRIFT)?;
+                    let allowed = artifact.is_file()
+                        && (matches!(file, "session.v4.jsonl.zstd" | "session.lock")
+                            || (phase == Phase::Running && transient_session_file(file)));
+                    if !allowed {
+                        return Err(DRIFT.into());
+                    }
+                }
             }
         }
         Ok(())
@@ -299,7 +562,7 @@ impl Gate {
     pub fn verify(&self) -> Result<(DshChatLaunchSpec, Vec<File>), String> {
         self.valid()?;
         let a = &self.grant;
-        self.check_dirs()?;
+        self.check_dirs(Phase::Cold)?;
         let mut pins = install_pins(a)?;
         if let Some(expected) = APPROVED_MANIFEST_SHA256 {
             pins.push(pin(&self.root.join("approval.json"), expected)?);
@@ -312,7 +575,16 @@ impl Gate {
             || a.report["unexpected_active_rows"] != json!([])
             || a.report["auxiliary_inference_disabled"] != true
             || a.report["credential_ref"] != a.credential_ref
-            || a.report["session_private_content_disabled"] != true
+            // rc.3 has no switch that stops DSH from writing private session
+            // content into the isolated session root, so a grant claiming
+            // otherwise is refused instead of trusted. The honest boundary is
+            // split in two: the Libravion host retains nothing, and the DSH
+            // side stays local, isolated and never uploaded.
+            || a.report["session_private_content_disabled"] == true
+            || a.report["libravion_host_zero_retention"] != true
+            || a.report["dsh_native_private_content_storage"] != "isolated-local-sessions"
+            || a.report["all_log_upload_disabled"] != true
+            || a.report["api_route_disabled"] != true
             || a.report["active_workflow_rows"] != json!([])
             || a.report["active_subagent_rows"] != json!([])
             || a.report["credentials_watch_disabled"] != true
@@ -374,7 +646,7 @@ impl Gate {
         {
             return Err("ACP 身份或能力漂移".into());
         }
-        self.check_dirs()?;
+        self.check_dirs(Phase::Running)?;
         self.valid()?;
         let Startup {job, pins} = startup.take().ok_or(DRIFT)?;
         Ok(Peer {

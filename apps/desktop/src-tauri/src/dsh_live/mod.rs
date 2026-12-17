@@ -190,7 +190,9 @@ impl Host {
             return Err("需断开并在新传输上恢复".into());
         }
 
-        let result = g.check_dirs().and_then(|_| c.run(g, r, &self.active, &mut emit));
+        let result = g
+            .check_dirs(gate::Phase::Running)
+            .and_then(|_| c.run(g, r, &self.active, &mut emit));
         if result.is_err() {
             // Never keep using a client with uncertain native configuration,
             // an uncommitted mutation or a damaged stream.
@@ -447,7 +449,10 @@ impl Connection {
         let (mut bytes, mut usages, mut cancel) = (0, 0, false);
         let answer =
             client.prompt_streaming(&sid, &request, &text, Duration::from_secs(120),
-                &mut || g.check_dirs().and_then(|_| g.valid()).map_err(AcpError::Invalid), &mut submitted, |p| {
+                &mut || g
+                    .check_dirs(gate::Phase::Running)
+                    .and_then(|_| g.valid())
+                    .map_err(AcpError::Invalid), &mut submitted, |p| {
                 let mid = p.message_id.as_deref();
                 if p.text.len() > bytes {
                     event("delta", json!(&p.text[bytes..]), mid);

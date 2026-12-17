@@ -25,7 +25,27 @@ fn fixture() -> Gate {
     report["path"] = json!(root.join("effective.yml"));
     report["unexpected_active_rows"] = json!([]);
     report["auxiliary_inference_disabled"] = json!(true);
-    report["session_private_content_disabled"] = json!(true);
+    // rc.3 offers no switch that stops DSH from persisting private session
+    // content, so the grant states the honest split instead of a false claim.
+    report["required_disabled_total"] = json!(CHAT_ONLY_REQUIRED_DISABLED.len());
+    report["required_disabled_ok"] = json!(CHAT_ONLY_REQUIRED_DISABLED.len());
+    report["required_disabled_values"] = Value::Object(
+        CHAT_ONLY_REQUIRED_DISABLED
+            .iter()
+            .map(|id| (id.to_string(), json!(true)))
+            .collect(),
+    );
+    report["required_enabled_values"] = Value::Object(
+        CHAT_ONLY_REQUIRED_ENABLED
+            .iter()
+            .map(|id| (id.to_string(), json!(false)))
+            .collect(),
+    );
+    report["session_compression"] = json!("zstd");
+    report["libravion_host_zero_retention"] = json!(true);
+    report["dsh_native_private_content_storage"] = json!("isolated-local-sessions");
+    report["all_log_upload_disabled"] = json!(true);
+    report["api_route_disabled"] = json!(true);
     report["active_workflow_rows"] = json!([]);
     report["active_subagent_rows"] = json!([]);
     report["credentials_watch_disabled"] = json!(true);
@@ -503,6 +523,10 @@ fn directory_inventory_session_policy_and_watch() {
     fs::write(g.root.join("sessions/one.jsonl"),"{}").unwrap();
     assert!(!g.plan().unwrap().args[1].contains('/'));
     assert!(gate::plain(&g.root.join("sessions/../workspace")).is_err());
+    // rc.3 refuses the flat layout itself (legacyLayout), so the host must
+    // not accept it either.
+    assert!(g.verify().is_err());
+    fs::remove_file(g.root.join("sessions/one.jsonl")).unwrap();
     g.verify().unwrap();
     for flag in [Value::Null,json!(false),json!("true")] {
         g.grant.report["credentials_watch_disabled"]=flag;
@@ -600,4 +624,296 @@ fn abrupt_host_exit_rolls_back_uncommitted_sidecar() {
     let (_,book)=Ledger::open(&g).unwrap();
     assert_eq!(book.turns.len(),1);
     assert_eq!(book.turns[0].state(),"confirmed");
+}
+
+// The four rc.3 profile artifacts, byte for byte. The host pins their SHA-256;
+// these literals let the offline suite prove both the positive and the
+// tampered case without touching a real installation.
+const PROFILE_PACKAGE_JSON: &str = "{\n  \"name\": \"dsh-profile-acp\",\n  \"private\": true,\n  \"dependencies\": {},\n  \"dsh\": {\n    \"profile\": {\n      \"bundles\": [\n        \"@deepseek-ai/dsh-base\",\n        \"@deepseek-ai/dsh-acp-app\"\n      ]\n    }\n  }\n}\n";
+const PROFILE_CORDIS_PATCH_YML: &str = "# Your patch layer for this dsh profile, applied after every bundle layer:\n# a top-level YAML array of loader patch entries (id-targeted config\n# overrides, disables, and insert lists; `!!js` expressions allowed).\n[]\n";
+const PROFILE_CORDIS_YML: &str = "# dsh profile root \u{2014} an empty entry list. The tree is composed as patches:\n# each bundle in package.json's dsh.profile.bundles, then cordis.patch.yml, then any\n# --patch overlays. Edit cordis.patch.yml, not this file.\n[]\n";
+const PROFILE_PNPM_WORKSPACE_YAML: &str = "packages:\n  - .\n\nnodeLinker: hoisted\nautoInstallPeers: false\n";
+const PROFILE_FILES: [(&str, &str); 4] = [
+    ("package.json", PROFILE_PACKAGE_JSON),
+    ("cordis.patch.yml", PROFILE_CORDIS_PATCH_YML),
+    ("cordis.yml", PROFILE_CORDIS_YML),
+    ("pnpm-workspace.yaml", PROFILE_PNPM_WORKSPACE_YAML),
+];
+
+fn variant(base: &Gate, mutate: impl FnOnce(&mut Value)) -> Gate {
+    let mut grant = base.grant.clone();
+    mutate(&mut grant.report);
+    Gate {
+        clock: Mutex::default(),
+        root: base.root.clone(),
+        grant,
+        synthetic: base.synthetic.clone(),
+    }
+}
+fn acp_home(g: &Gate) -> PathBuf {
+    g.root.join("dsh-home").join("profiles").join("acp")
+}
+fn write_profile(g: &Gate) {
+    let dir = acp_home(g);
+    fs::create_dir_all(&dir).unwrap();
+    for (name, bytes) in PROFILE_FILES {
+        fs::write(dir.join(name), bytes).unwrap();
+    }
+}
+fn session_dir(g: &Gate, id: &str) -> PathBuf {
+    g.root
+        .join("sessions")
+        .join(gate::project_key(&g.cwd()))
+        .join(id)
+}
+fn junction(link: &Path, target: &Path) {
+    fs::create_dir_all(target).unwrap();
+    // All arguments must share one type for the array literal.
+    let link_arg = link.to_string_lossy().to_string();
+    let target_arg = target.to_string_lossy().to_string();
+    let out = std::process::Command::new("cmd")
+        .args([
+            "/C",
+            "mklink",
+            "/J",
+            link_arg.as_str(),
+            target_arg.as_str(),
+        ])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "junction creation failed: {out:?}");
+}
+
+#[test]
+fn t_b1_01_conditional_disable_expressions_are_refused() {
+    let base = fixture();
+    base.verify().unwrap();
+    for id in ["plugin-manager", "config-editor", "settings", "bash-sandbox"] {
+        for expression in [
+            "!ctx.get('profileContext')",
+            "process.platform === 'win32'",
+            "true",
+        ] {
+            let g = variant(&base, |r| r["required_disabled_values"][id] = json!(expression));
+            assert!(g.verify().is_err(), "{id} {expression}");
+        }
+    }
+}
+
+#[test]
+fn t_b1_02_every_required_row_needs_an_explicit_boolean() {
+    let base = fixture();
+    base.verify().unwrap();
+    for id in CHAT_ONLY_REQUIRED_DISABLED {
+        for bad in [json!(false), json!(null), json!("true"), json!(1), json!([])] {
+            let g = variant(&base, |r| r["required_disabled_values"][id] = bad.clone());
+            assert!(g.verify().is_err(), "{id} {bad}");
+        }
+        let g = variant(&base, |r| {
+            r["required_disabled_values"].as_object_mut().unwrap().remove(id);
+        });
+        assert!(g.verify().is_err(), "missing {id}");
+    }
+    for bad in [json!(true), json!("process.platform !== 'win32'"), json!(null)] {
+        let g = variant(&base, |r| {
+            r["required_enabled_values"]["pwsh-sandbox"] = bad.clone()
+        });
+        assert!(g.verify().is_err(), "pwsh-sandbox {bad}");
+    }
+    for key in ["required_disabled_total", "required_disabled_ok"] {
+        let g = variant(&base, |r| r[key] = json!(CHAT_ONLY_REQUIRED_DISABLED.len() - 1));
+        assert!(g.verify().is_err(), "{key}");
+    }
+}
+
+#[test]
+fn t_b1_03_empty_home_and_exact_profile_artifacts_both_pass() {
+    let g = fixture();
+    for (name, bytes) in PROFILE_FILES {
+        let entry = gate::ACP_PROFILE_FILES
+            .iter()
+            .find(|entry| entry.0 == name)
+            .unwrap();
+        assert_eq!(gate::digest(bytes.as_bytes()), entry.1, "{name}");
+        assert_eq!(bytes.len() as u64, entry.2, "{name}");
+    }
+    assert!(g.check_dirs(gate::Phase::Cold).is_ok());
+    write_profile(&g);
+    assert!(g.check_dirs(gate::Phase::Cold).is_ok());
+    assert!(g.check_dirs(gate::Phase::Running).is_ok());
+    assert!(g.verify().is_ok());
+}
+
+#[test]
+fn t_b1_04_home_drift_is_refused() {
+    let g = fixture();
+    write_profile(&g);
+    g.check_dirs(gate::Phase::Cold).unwrap();
+
+    // profile-boot loads $DSH_HOME/cordis.patch.yml automatically.
+    let home_patch = g.root.join("dsh-home").join("cordis.patch.yml");
+    fs::write(&home_patch, "[]\n").unwrap();
+    assert!(g.check_dirs(gate::Phase::Cold).is_err());
+    fs::remove_file(&home_patch).unwrap();
+
+    for name in [".credentials.yaml", ".env", "storages", "node_modules"] {
+        let path = g.root.join("dsh-home").join(name);
+        if name.ends_with("node_modules") || name == "storages" {
+            fs::create_dir(&path).unwrap();
+            assert!(g.check_dirs(gate::Phase::Cold).is_err(), "{name}");
+            fs::remove_dir(&path).unwrap();
+        } else {
+            fs::write(&path, "x").unwrap();
+            assert!(g.check_dirs(gate::Phase::Cold).is_err(), "{name}");
+            fs::remove_file(&path).unwrap();
+        }
+    }
+
+    let desktop = g.root.join("dsh-home").join("profiles").join("desktop");
+    fs::create_dir(&desktop).unwrap();
+    assert!(g.check_dirs(gate::Phase::Cold).is_err());
+    fs::remove_dir(&desktop).unwrap();
+
+    for (name, tampered) in [
+        ("package.json", "{\"name\":\"dsh-profile-acp\"}\n"),
+        ("cordis.yml", "[]\n"),
+        ("pnpm-workspace.yaml", "packages: []\n"),
+        ("cordis.patch.yml", "- id: skill\n  disabled: false\n"),
+    ] {
+        let path = acp_home(&g).join(name);
+        let original = fs::read(&path).unwrap();
+        fs::write(&path, tampered).unwrap();
+        assert!(g.check_dirs(gate::Phase::Cold).is_err(), "{name}");
+        fs::write(&path, original).unwrap();
+    }
+
+    let extra = acp_home(&g).join("extra.yml");
+    fs::write(&extra, "[]\n").unwrap();
+    assert!(g.check_dirs(gate::Phase::Cold).is_err());
+    fs::remove_file(&extra).unwrap();
+
+    let missing = acp_home(&g).join("cordis.yml");
+    fs::remove_file(&missing).unwrap();
+    assert!(g.check_dirs(gate::Phase::Cold).is_err());
+    fs::write(&missing, PROFILE_CORDIS_YML).unwrap();
+
+    let link = acp_home(&g).join("linked");
+    junction(&link, &g.root.join("workspace"));
+    assert!(g.check_dirs(gate::Phase::Cold).is_err());
+    fs::remove_dir(&link).unwrap();
+    g.check_dirs(gate::Phase::Cold).unwrap();
+}
+
+#[test]
+fn t_b1_05_empty_and_bound_session_layouts_pass() {
+    let g = fixture();
+    assert!(g.check_dirs(gate::Phase::Cold).is_ok());
+    let dir = session_dir(&g, "sess-1");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("session.v4.jsonl.zstd"), b"zstd").unwrap();
+    fs::write(dir.join("session.lock"), b"").unwrap();
+    assert!(g.check_dirs(gate::Phase::Cold).is_ok());
+    assert!(g.check_dirs(gate::Phase::Running).is_ok());
+
+    let transient = dir.join("session.v4.jsonl.zstd.0123456789ab.tmp");
+    fs::write(&transient, b"t").unwrap();
+    assert!(g.check_dirs(gate::Phase::Cold).is_err());
+    assert!(g.check_dirs(gate::Phase::Running).is_ok());
+    fs::remove_file(&transient).unwrap();
+
+    let migration = dir.join("session.migration.ab12.jsonl.zstd.tmp");
+    fs::write(&migration, b"t").unwrap();
+    assert!(g.check_dirs(gate::Phase::Cold).is_err());
+    assert!(g.check_dirs(gate::Phase::Running).is_ok());
+    fs::remove_file(&migration).unwrap();
+}
+
+#[test]
+fn t_b1_06_unbound_session_layouts_are_refused() {
+    for bad in ["", ".", "..", "a/b", "a\\b", "~002e", "sess 1", "~00", "sess-1~"] {
+        assert!(!gate::canonical_segment(bad), "{bad}");
+    }
+    for good in ["sess-1", "~002E", "A_b.c-1"] {
+        assert!(gate::canonical_segment(good), "{good}");
+    }
+
+    let g = fixture();
+    let project = gate::project_key(&g.cwd());
+    let bound = session_dir(&g, "sess-1");
+    fs::create_dir_all(&bound).unwrap();
+    fs::write(bound.join("session.v4.jsonl.zstd"), b"z").unwrap();
+    g.check_dirs(gate::Phase::Cold).unwrap();
+
+    for dir in ["_no-cwd", "--C--other--"] {
+        let path = g.root.join("sessions").join(dir);
+        fs::create_dir_all(path.join("sess-1")).unwrap();
+        fs::write(path.join("sess-1").join("session.v4.jsonl.zstd"), b"z").unwrap();
+        assert!(g.check_dirs(gate::Phase::Cold).is_err(), "{dir}");
+        fs::remove_dir_all(&path).unwrap();
+    }
+
+    let root_flat = g.root.join("sessions").join("one.jsonl");
+    fs::write(&root_flat, b"{}").unwrap();
+    assert!(g.check_dirs(gate::Phase::Cold).is_err());
+    fs::remove_file(&root_flat).unwrap();
+
+    let project_flat = g.root.join("sessions").join(&project).join("one.jsonl");
+    fs::write(&project_flat, b"{}").unwrap();
+    assert!(g.check_dirs(gate::Phase::Cold).is_err());
+    fs::remove_file(&project_flat).unwrap();
+
+    let nested = bound.join("nested");
+    fs::create_dir(&nested).unwrap();
+    assert!(g.check_dirs(gate::Phase::Cold).is_err());
+    fs::remove_dir(&nested).unwrap();
+
+    for artifact in ["session.v4.jsonl", "session.jsonl.zstd", "notes.txt"] {
+        let path = bound.join(artifact);
+        fs::write(&path, b"x").unwrap();
+        assert!(g.check_dirs(gate::Phase::Cold).is_err(), "{artifact}");
+        fs::remove_file(&path).unwrap();
+    }
+
+    for bad in ["sess 1", "~002e"] {
+        let path = g.root.join("sessions").join(&project).join(bad);
+        fs::create_dir(&path).unwrap();
+        assert!(g.check_dirs(gate::Phase::Cold).is_err(), "{bad}");
+        fs::remove_dir(&path).unwrap();
+    }
+
+    let link = g.root.join("sessions").join(&project).join("linked");
+    junction(&link, &g.root.join("workspace"));
+    assert!(g.check_dirs(gate::Phase::Cold).is_err());
+    fs::remove_dir(&link).unwrap();
+    g.check_dirs(gate::Phase::Cold).unwrap();
+}
+
+#[test]
+fn t_b1_07_private_content_boundary_is_honest() {
+    let base = fixture();
+    base.verify().unwrap();
+    let forged = variant(&base, |r| r["session_private_content_disabled"] = json!(true));
+    assert!(forged.verify().is_err());
+    for key in ["libravion_host_zero_retention", "all_log_upload_disabled", "api_route_disabled"] {
+        let g = variant(&base, |r| {
+            r.as_object_mut().unwrap().remove(key);
+        });
+        assert!(g.verify().is_err(), "{key}");
+    }
+    for value in [json!("disabled"), json!(true), json!("uploaded")] {
+        let g = variant(&base, |r| r["dsh_native_private_content_storage"] = value.clone());
+        assert!(g.verify().is_err(), "{value}");
+    }
+
+    let (h, v) = boot();
+    let out = h.handle(send(&v, "hello"), |_| {}).unwrap();
+    assert!(!out.to_string().contains("DO_NOT_RETAIN"));
+    let slot = h.connection.lock().unwrap();
+    let c = slot.as_ref().unwrap();
+    assert!(!serde_json::to_string(&c.book).unwrap().contains("DO_NOT_RETAIN"));
+}
+
+#[test]
+fn t_b1_08_production_manifest_stays_unapproved() {
+    assert!(Gate::production(PathBuf::from("C:/libravion-not-approved")).is_err());
 }

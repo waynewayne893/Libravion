@@ -1,5 +1,15 @@
 # 当前交接
 
+## [#22](https://github.com/waynewayne893/Libravion/issues/22) · M5-C-LIVE-B1-COMPAT-001 · MiniMax remediation / 1
+
+- [√] 固定输入 `634ebd8bc03fd62938bff0bd932ec0d6891a514a`（Tree `8bf22f0ebd857d35f76d6e4355f51110b947adf7`，Parent `b239785da5f0de77a35628121e265733c5ddd78a`），独立 worktree 与分支 `minimax/m5-c-live-b1-compat`。修复契约见[独立复核第六节](https://github.com/waynewayne893/Libravion/issues/22#issuecomment-7798107465)。
+- [√] B1-F01：必需禁用由 32 扩至 59 个真实 rc.3 行并逐行显式布尔；新增 `CHAT_ONLY_REQUIRED_ENABLED` 将 `pwsh-sandbox` 固定为 `disabled: false`（`permission` 必需注入 `shell`，Windows 上唯一提供者为 `pwsh-sandbox`，与复核清单存在有据偏离）；`session-persistence-jsonl` 固定 `compression: zstd`，`session-log-deepseek` 同时带 `disabled: true` 与 `config.enabled: false`。门禁新增 `required_disabled_values` / `required_enabled_values` / `session_compression` 逐行证据，拒绝 `!!js` 表达式、字符串、数字、缺失行与多余行。依赖核验见 `ops/m5-c-live-b1/dependency-audit.md`。
+- [√] B1-F02：`check_dirs(Phase)` 区分 Cold（spawn 前）与 Running（initialize 后及每次队列守卫）；`dsh-home` 仅允许空目录或 `profiles/acp` 精确四文件（SHA-256 + 字节数），哈希使用 share-all 只读句柄，不拒绝 `prepareProfile` 的正常重写。
+- [√] B1-F03：按 rc.3 源码实现 `projectKey` / `encodeSegment` 候选规则（UTF-16 码元、`~XXXX` 大写转义、`.`/`..` 特例、251 截断、`root` 回退），会话目录仅接受规范编码，瞬时 `.tmp` 仅 Running 允许。**该布局是静态源码结论，不是实测布局。**
+- [√] 私有内容边界诚实化：移除 `session_private_content_disabled == true` 要求并改为显式拒绝，改由 `libravion_host_zero_retention` / `dsh_native_private_content_storage: isolated-local-sessions` / `all_log_upload_disabled` / `api_route_disabled` 承载。历史夹具 `tests/r2-config-gate.isolated.json` 保持不改，改为断言其在新门禁下被拒绝。
+- [√] 已执行验证：TypeScript `tsc --noEmit` 0；Vite build 0；Node **85/85**（含 `dsh-live.test.mjs` 与 `desktop.test.mjs`）；`safety_sql.py` **11/11**；离线合成测量 106 行、`required_disabled_total/ok = 59`、`session_compression = zstd`、`gate_pass = true`（合成运行，非实测）。原始日志在交付证据包。
+- [ ] **未执行**：本机无 Rust 工具链（无 `cargo`/`rustc`/`rustup`），且 vswhere 登记的生成工具目录下无 `cl.exe`/`link.exe`，因此 `cargo test`（含 T-B1-01～T-B1-08）、`cargo build --release`、Windows Release EXE 与隔离 GUI 冒烟均 **not_run**。804 行 Rust 改动只经逐行人工自审，已修正三处必然编译错误（重复 `#[test]`、`BTreeSet<&str>` 借用生命周期、`Command::args` 数组元素类型不一致）。
+- [ ] execution=**blocked**（阻断原因：缺少 Rust 工具链与 MSVC 生成工具，安装属需 Human 明确授权的系统软件变更；其余工作已完成）· review=pending · acceptance=pending · Live=BLOCKED · `APPROVED_MANIFEST_SHA256` 保持 None。未启动真实 DSH、未调用 Provider、未读取秘密、未改全局配置或正式数据库、未开放 Engineering Write、未合并 main。
 ## [#22](https://github.com/waynewayne893/Libravion/issues/22) · M5-C-LIVE-FIX-001 · Codex remediation / 1
 
 - [√] 本地任务分支 `codex/m5-c-live-fix-001`，输入 `b239785da5f0de77a35628121e265733c5ddd78a`，Tree `26b3bbb152ddea9ddb99267ed4a5160b92a124ff`。[独立复核](https://github.com/waynewayne893/Libravion/issues/22#issuecomment-7792880473) 对原输入裁决 REQUEST CHANGES。Human 本轮授权仅限本地修复、隔离验证与交付。

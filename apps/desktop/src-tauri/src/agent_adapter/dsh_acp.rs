@@ -23,7 +23,21 @@ use std::time::{Duration, Instant};
 
 pub const ACP_PROTOCOL_VERSION: u64 = 1;
 pub const ACP_EVIDENCE_VERSION: &str = "0.3.0-rc.2";
-pub const CHAT_ONLY_REQUIRED_DISABLED: [&str; 32] = [
+/// Every id below is a real `0.3.0-rc.3` plugin row (measured `config-rows.json`,
+/// 106 rows) and must carry a boolean `disabled: true` in the effective
+/// configuration. Ids whose rc.3 default is a `!!js` conditional
+/// (`plugin-manager`, `config-editor`, `settings`, `bash-sandbox`) are listed
+/// precisely because a full profile boot evaluates those expressions and would
+/// otherwise mount them.
+///
+/// Each addition was verified against the installed rc.3 sources: no plugin
+/// that stays enabled declares a *required* `inject` on a service that only a
+/// listed plugin provides, and no enabled plugin reads such a service directly
+/// at activation time. The audit is recorded in
+/// `ops/m5-c-live-b1/dependency-audit.md`; the next zero-inference B-1 run
+/// must still confirm the real boot.
+pub const CHAT_ONLY_REQUIRED_DISABLED: [&str; 59] = [
+    // Tool, MCP, plan, telemetry, retry, compaction and skill surfaces.
     "tool-plugin-manager",
     "tool-bash",
     "tool-pwsh",
@@ -55,8 +69,61 @@ pub const CHAT_ONLY_REQUIRED_DISABLED: [&str; 32] = [
     "web-fetch-http",
     "plugin-package-inventory-deepseek",
     "subagent-spawn-in-process",
-    "subagent-fork-in-process"
+    "subagent-fork-in-process",
+    // Sub-agent, agent-team, workflow and PTC runtimes. Every required
+    // consumer of `subagents` / `agentTeams` / `ptcRuntime` / `workflowEngine`
+    // is itself listed or already disabled in rc.3.
+    "subagent",
+    "agent-team",
+    "workflow-ptc",
+    "ptc-runtime",
+    // Goal and command domain. `permission` composes `commands` through an
+    // optional `ctx.inject`, so removing the registry only drops the
+    // `/permission` command entry.
+    "goal",
+    "goal-round-driver",
+    "command-goal",
+    "command-compact",
+    "command-feedback",
+    "commands",
+    // Profile management and file-writing configuration surfaces. These three
+    // default to `!ctx.get('profileContext')`, which a full boot evaluates to
+    // false, i.e. they would be mounted.
+    "plugin-manager",
+    "config-editor",
+    "settings",
+    // Telemetry, log upload and remote gateways.
+    "otel",
+    "session-log-deepseek",
+    "remote-access",
+    "typert-gateway",
+    // Shell executors: rc.3 disables `bash-sandbox` on Windows through a
+    // `!!js` expression; pinning the boolean removes the expression.
+    "bash-sandbox",
+    // API-key model route. Chat-only keeps `llm-deepseek-account` only.
+    "llm-deepseek",
+    // Local writers and auxiliary inference verified to have no required
+    // consumer: `session-projection-cache` is read through an optional
+    // `ctx.get`, `attachments` and `spillStore` are optional everywhere,
+    // `storageDomain` is only required by `session-projection-cache`, and
+    // `sessionTitle` / `toolResultPruner` are required only by already
+    // disabled plugins.
+    "session-projection-cache",
+    "storage-json",
+    "attachment-local",
+    "spill-local",
+    "session-title",
+    "tool-result-pruner",
+    "image-offload",
+    "repeat-tool-reminder"
 ];
+
+/// Rows that must stay mounted with an explicit boolean `disabled: false`.
+/// `pwsh-sandbox` is the only `ctx.shell` implementation on Windows and
+/// `permission` declares a required `inject` on `shell`, throwing when the
+/// mounted executor does not confine. Disabling it would silently drop the
+/// chat-only permission presets, so the overlay pins it on instead.
+pub const CHAT_ONLY_REQUIRED_ENABLED: [&str; 1] = ["pwsh-sandbox"];
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -1878,10 +1945,21 @@ pub fn chat_only_overlay(workspace: &str, sessions: &str, credential_path: &str,
     out.push_str("# Libravion M5-C Chat-only overlay (launch-time only).\n");
     out.push_str(&format!("- id: acp\n  config:\n    provider: {}\n    model: {}\n", q(provider), q(model)));
     out.push_str(&format!("- id: credentials\n  config:\n    path: {}\n    watch: false\n", q(credential_path)));
-    out.push_str(&format!("- id: session-persistence-jsonl\n  config:\n    root: {}\n", q(sessions)));
-    out.push_str("- id: session-log-deepseek\n  config:\n    enabled: false\n");
+    // `compression` is a verified rc.3 config field of this plugin; pinning it
+    // keeps the on-disk artifact name (`session.v4.jsonl.zstd`) deterministic
+    // instead of relying on the package default.
+    out.push_str(&format!("- id: session-persistence-jsonl\n  config:\n    root: {}\n    compression: zstd\n", q(sessions)));
     for id in CHAT_ONLY_REQUIRED_DISABLED {
-        out.push_str(&format!("- id: {id}\n  disabled: true\n"));
+        // `session-log-deepseek` keeps its `enabled: false` config next to the
+        // explicit disable: the config alone leaves the service mounted.
+        if id == "session-log-deepseek" {
+            out.push_str("- id: session-log-deepseek\n  disabled: true\n  config:\n    enabled: false\n");
+        } else {
+            out.push_str(&format!("- id: {id}\n  disabled: true\n"));
+        }
+    }
+    for id in CHAT_ONLY_REQUIRED_ENABLED {
+        out.push_str(&format!("- id: {id}\n  disabled: false\n"));
     }
     out.push_str(&format!("- id: sandbox-policy\n  config:\n    mode: read-only\n    workspaceRoot: {}\n", q(workspace)));
     out.push_str("- id: approval\n  config:\n    policy: never\n");
@@ -1928,7 +2006,7 @@ pub fn evaluate_effective_chat_gate(gate: &Value, expected_workspace: &str, expe
     }
     match gate.get("required_disabled_total") {
         Some(Value::Number(number)) if number.as_u64() == Some(CHAT_ONLY_REQUIRED_DISABLED.len() as u64) => {}
-        Some(_) => errors.push("required_disabled_total must be 32".into()),
+        Some(_) => errors.push(format!("required_disabled_total must be {}", CHAT_ONLY_REQUIRED_DISABLED.len())),
         None => errors.push("required_disabled_total is missing".into()),
     }
     let ok = match gate.get("required_disabled_ok") {
@@ -1939,9 +2017,59 @@ pub fn evaluate_effective_chat_gate(gate: &Value, expected_workspace: &str, expe
         Some(_) => { errors.push("required_disabled_ok must be a number".into()); 0 }
         None => { errors.push("required_disabled_ok is missing".into()); 0 }
     };
-    if ok != CHAT_ONLY_REQUIRED_DISABLED.len() as u64 { errors.push("required_disabled_ok must be 32".into()); }
+    if ok != CHAT_ONLY_REQUIRED_DISABLED.len() as u64 {
+        errors.push(format!("required_disabled_ok must be {}", CHAT_ONLY_REQUIRED_DISABLED.len()));
+    }
     if rows < CHAT_ONLY_REQUIRED_DISABLED.len() as u64 {
-        errors.push("row_count is smaller than the 32 required disabled rows".into());
+        errors.push(format!("row_count is smaller than the {} required disabled rows", CHAT_ONLY_REQUIRED_DISABLED.len()));
+    }
+    // Per-row evidence. A summary count can never prove that a row carries a
+    // boolean `disabled: true`: rc.3 ships `!!js` conditionals such as
+    // `!ctx.get('profileContext')` that a full profile boot evaluates to
+    // false. Strings, numbers, null and missing rows are all rejected.
+    match gate.get("required_disabled_values") {
+        Some(Value::Object(values)) => {
+            for id in CHAT_ONLY_REQUIRED_DISABLED {
+                match values.get(*id) {
+                    Some(Value::Bool(true)) => {}
+                    Some(Value::Bool(_)) => errors.push(format!("required disabled row {id} must be boolean true")),
+                    Some(_) => errors.push(format!("required disabled row {id} must be a boolean, not an expression or string")),
+                    None => errors.push(format!("required disabled row {id} is missing")),
+                }
+            }
+            for id in values.keys() {
+                if !CHAT_ONLY_REQUIRED_DISABLED.contains(&id.as_str()) {
+                    errors.push(format!("unexpected required disabled row {id}"));
+                }
+            }
+        }
+        Some(_) => errors.push("required_disabled_values must be an object".into()),
+        None => errors.push("required_disabled_values is missing".into()),
+    }
+    // Rows that must stay mounted, proven with an explicit boolean as well.
+    match gate.get("required_enabled_values") {
+        Some(Value::Object(values)) => {
+            for id in CHAT_ONLY_REQUIRED_ENABLED {
+                match values.get(*id) {
+                    Some(Value::Bool(false)) => {}
+                    Some(Value::Bool(_)) => errors.push(format!("required enabled row {id} must be boolean false")),
+                    Some(_) => errors.push(format!("required enabled row {id} must be a boolean, not an expression or string")),
+                    None => errors.push(format!("required enabled row {id} is missing")),
+                }
+            }
+            for id in values.keys() {
+                if !CHAT_ONLY_REQUIRED_ENABLED.contains(&id.as_str()) {
+                    errors.push(format!("unexpected required enabled row {id}"));
+                }
+            }
+        }
+        Some(_) => errors.push("required_enabled_values must be an object".into()),
+        None => errors.push("required_enabled_values is missing".into()),
+    }
+    match gate.get("session_compression").and_then(Value::as_str) {
+        Some("zstd") => {}
+        Some(_) => errors.push("session_compression must be zstd".into()),
+        None => errors.push("session_compression is missing or not a string".into()),
     }
     for (key, expected) in [("session_log_enabled", false), ("telemetry_disabled", true), ("llm_retry_disabled", true), ("compaction_disabled", true)] {
         match gate.get(key) {
@@ -2288,7 +2416,24 @@ pub(crate) mod tests {
         client.transport_mut().shutdown();
     }
 
+    /// Offline helper for the next measurement round: the measurement harness
+    /// must never re-implement the overlay, so it asks the tested code for the
+    /// exact bytes instead. Inactive unless `LIBRAVION_OVERLAY_OUT` is set.
     #[test]
+    fn dump_chat_only_overlay_for_measurement() {
+        let Ok(out) = std::env::var("LIBRAVION_OVERLAY_OUT") else {
+            return;
+        };
+        let overlay = chat_only_overlay(
+            &std::env::var("LIBRAVION_OVERLAY_WORKSPACE").expect("workspace"),
+            &std::env::var("LIBRAVION_OVERLAY_SESSIONS").expect("sessions"),
+            &std::env::var("LIBRAVION_OVERLAY_CREDENTIAL").expect("credential reference"),
+            "deepseek-account",
+            &std::env::var("LIBRAVION_OVERLAY_MODEL").expect("model"),
+        );
+        std::fs::write(out, overlay).expect("overlay file");
+    }
+
     fn chat_only_launch_plan_requires_installation_metadata() {
         let matched = DshInstallProbe {
             cli_path: Some("C:/fixture/cli.js".into()), executable_path: Some("C:/fixture/Harness.exe".into()), package_version: Some(ACP_EVIDENCE_VERSION.into()),
