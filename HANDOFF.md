@@ -1,5 +1,12 @@
 # 当前交接
 
+## [#22](https://github.com/waynewayne893/Libravion/issues/22) · M5-C-LIVE-FIX-001 · Codex remediation / 1
+
+- [√] 本地任务分支 `codex/m5-c-live-fix-001`，输入 `b239785da5f0de77a35628121e265733c5ddd78a`，Tree `26b3bbb152ddea9ddb99267ed4a5160b92a124ff`。[独立复核](https://github.com/waynewayne893/Libravion/issues/22#issuecomment-7792880473) 对原输入裁决 REQUEST CHANGES。Human 本轮授权仅限本地修复、隔离验证与交付。
+- [√] 修复前在临时副本复现授权末检失败、List 消费违规帧、未绑定插件和冲突回执四组反例。H-01～H-03、M-01～M-05、L-01～L-03 的处理与限制见 [DSH Live](apps/desktop/src-tauri/DSH_LIVE.md)。合成测试包含部分写入、异常退出、时间回拨和初始化退出证明不可用。
+- [√] execution=succeeded。Rust 184 项及只读 ASAR 探测 1 项、Node 85 项、SQL 11 项、TypeScript、Vite、Windows Release 和隔离 GUI 阻断态冒烟通过。候选身份、原始日志与校验清单位于此工作树的 `reports/delivery/`，本地复核包入口为 REVIEW.md。
+- [ ] review=pending，acceptance=pending，Live=BLOCKED。清单摘要保持 None。真实 DSH 启动、账户、Provider、取消、会话布局与运行时依赖实测均未执行。未推送、未写 Issue、未合并。复核包仅本地可用，外部移交需另行授权。
+
 ## [#22](https://github.com/waynewayne893/Libravion/issues/22) · M5-C Live · Codex implementation / 1
 
 - [√] 固定输入 `bbbb557a771a5c692040579032766211783c1638`，Tree `ee4c3c49a0b499cc90aa0b3a11d5cf12ae1eaa00`，本地分支 `codex/m5-c-live-runtime`。承接 [#21 离线验收](https://github.com/waynewayne893/Libravion/issues/21#issuecomment-7791349816)。

@@ -67,6 +67,7 @@ pub struct Host {
     gate: Result<Gate, String>,
     connection: Mutex<Option<Connection>>,
     active: Mailbox,
+    failed_start: Mutex<Option<(gate::Startup, Ledger)>>,
 }
 struct Connection {
     peer: Peer,
@@ -74,6 +75,7 @@ struct Connection {
     book: Book,
     open: BTreeSet<String>,
     blocked: bool,
+    refund: Option<Book>,
 }
 impl Host {
     pub fn new(root: PathBuf) -> Self {
@@ -84,17 +86,27 @@ impl Host {
             gate,
             connection: Mutex::new(None),
             active: Mutex::new(None),
+            failed_start: Mutex::new(None),
         }
     }
     pub fn close(&self) -> bool {
         let Ok(mut slot) = self.connection.try_lock() else {
             return false;
         };
-        Self::stop(&mut slot).is_ok()
+        self.stop(&mut slot).is_ok()
     }
-    fn stop(slot: &mut Option<Connection>) -> Result<(), String> {
+    fn stop(&self, slot: &mut Option<Connection>) -> Result<(), String> {
+        let mut failed = self.failed_start.lock().map_err(|_| UNKNOWN)?;
+        if let Some((start, _)) = failed.as_ref() {
+            if !start.stop() { return Err("初始化失败，Windows Job 退出状态未知".into()); }
+            failed.take();
+        }
         if let Some(c) = slot {
             c.blocked = true;
+            if let Some(book) = &c.refund {
+                c.ledger.save(book)?;
+                c.refund = None;
+            }
             if !c.peer.stop() {
                 return Err("Windows Job 退出状态未知，保留所有权".into());
             }
@@ -114,8 +126,14 @@ impl Host {
         }
         let mut slot = self.connection.try_lock().map_err(|_| "DSH 正在处理请求")?;
         if matches!(r, Request::Disconnect {}) {
-            Self::stop(&mut slot)?;
+            self.stop(&mut slot)?;
             return Ok(json!({"connected":false,"jobEmpty":true,"stopConfirmed":false}));
+        }
+        if self.failed_start.lock().map_err(|_| UNKNOWN)?.is_some() {
+            if matches!(r, Request::Status {}) {
+                return Ok(json!({"connected":true,"admitted":false,"sessions":[],"remaining":0,"reason":"初始化失败，需断开并确认进程树退出"}));
+            }
+            return Err("初始化失败，保留所有权".into());
         }
         let auth = self.gate.as_ref().map_err(Clone::clone).and_then(|g| {
             g.valid()?;
@@ -135,6 +153,9 @@ impl Host {
                 json!({"admitted":reason.is_none(),"reason":reason,"connected":false,"sessions":[]}),
             );
         }
+        if auth.is_err() {
+            if let Some(c) = slot.as_mut() { c.blocked = true; }
+        }
         let g = auth?;
         if matches!(r, Request::Connect {}) {
             if slot.is_some() {
@@ -142,13 +163,25 @@ impl Host {
             }
             g.verify()?;
             let (ledger, book) = Ledger::open(g)?;
-            let peer = g.spawn(book.recovery.clone())?;
+            let mut startup = None;
+            let peer = match g.spawn(book.recovery.clone(), &mut startup) {
+                Ok(peer) => peer,
+                Err(e) => {
+                    if let Some(start) = startup {
+                        if !start.stop() {
+                            *self.failed_start.lock().map_err(|_| UNKNOWN)? = Some((start, ledger));
+                        }
+                    }
+                    return Err(e);
+                }
+            };
             *slot = Some(Connection {
                 peer,
                 ledger,
                 book,
                 open: BTreeSet::new(),
                 blocked: false,
+                refund: None,
             });
             return Ok(slot.as_ref().unwrap().view(Some(g)));
         }
@@ -157,13 +190,17 @@ impl Host {
             return Err("需断开并在新传输上恢复".into());
         }
 
-        let result = c.run(g, r, &self.active, &mut emit);
+        let result = g.check_dirs().and_then(|_| c.run(g, r, &self.active, &mut emit));
         if result.is_err() {
             // Never keep using a client with uncertain native configuration,
             // an uncommitted mutation or a damaged stream.
             c.blocked = true;
             // Failed writes must not appear as committed results in Status.
-            c.book = c.ledger.read().unwrap_or_default();
+            c.book = c.ledger.committed.clone();
+            let disk = c.ledger.read()?;
+            if serde_json::to_vec(&disk).map_err(|_| WRITE)? != serde_json::to_vec(&c.book).map_err(|_| WRITE)? {
+                return Err(WRITE.into());
+            }
         }
         result.map(|_| c.view(Some(g)))
     }
@@ -174,9 +211,9 @@ impl Connection {
         let sessions:Vec<_>=self.book.ids.iter().filter_map(|(sid,id)|{
             let b=self.book.recovery.as_ref()?.sessions.iter().find(|s|&s.session_id==sid)?;
             let history:Vec<_>=self.book.turns.iter().filter(|t| &t.session_id==sid)
-                .map(|t|json!({"request":t.request_id,"prompt":t.prompt,"outcome":t.outcome,"cancelRegistered":t.cancel_registered})).collect();
+                .map(|t|json!({"request":t.request_id,"prompt":t.prompt,"state":t.state(),"outcome":t.outcome,"cancelRegistered":t.cancel_registered})).collect();
             Some(json!({"id":id,"session":sid,"open":self.open.contains(sid),
-                "locked":b.unknown_turn.is_some() || history.iter().any(|h|h["outcome"].is_null()),
+                "locked":b.unknown_turn.is_some(),
                 "config":b.config.as_ref().and_then(|cfg|account(cfg).ok()),"history":history}))
         }).collect();
         let reason = self
@@ -193,7 +230,7 @@ impl Connection {
             self.book
                 .turns
                 .iter()
-                .filter(|t| t.authorization == g.grant.authorization)
+                .filter(|t| !t.not_sent && t.authorization == g.grant.authorization)
                 .count(),
         )
     }
@@ -237,6 +274,8 @@ impl Connection {
                     .new_session(&g.cwd(), WAIT)
                     .map_err(protocol)?;
                 account(&s.config)?;
+                let selected: [String;2] = serde_json::from_str(s.config.current_model.as_deref().ok_or(UNKNOWN)?).map_err(|_| UNKNOWN)?;
+                if g.grant.report["acp_model"] != selected[1] { return Err("初始账户模型漂移".into()); }
                 let local = format!("{}-s{}", s.runtime_id, self.book.ids.len() + 1);
                 self.book.ids.insert(s.session_id.clone(), local);
                 self.open.insert(s.session_id);
@@ -294,7 +333,7 @@ impl Connection {
                     .book
                     .turns
                     .iter_mut()
-                    .find(|t| t.session_id == sid && t.outcome.is_none())
+                    .find(|t| t.session_id == sid && t.pending())
                     .ok_or(UNKNOWN)?;
                 let u = self.peer.client.pending_unknown(&sid).ok_or(UNKNOWN)?;
                 if t.transport == self.peer.client.transport().stream_id()
@@ -347,7 +386,7 @@ impl Connection {
                 .book
                 .turns
                 .iter()
-                .filter(|t| t.authorization == g.grant.authorization)
+                .filter(|t| !t.not_sent && t.authorization == g.grant.authorization)
                 .count()
                 >= g.grant.budget
         {
@@ -389,21 +428,26 @@ impl Connection {
             model: cfg.current_model.ok_or(UNKNOWN)?,
             effort: cfg.current_effort,
             authorization: g.grant.authorization.clone(),
+            not_sent: false,
             cancel_registered: false,
             outcome: None,
             receipt: None,
         });
+        let mut mailbox = active.lock().map_err(|_| UNKNOWN)?;
+        if mailbox.is_some() { return Err(UNKNOWN.into()); }
         self.ledger.save(&self.book)?;
-        g.valid()?;
-        *active.lock().map_err(|_| UNKNOWN)? = Some(Active {
+        *mailbox = Some(Active {
             id: id.clone(),
             request: request.clone(),
             cancel: false,
         });
+        drop(mailbox);
+        let mut submitted = false;
         event("registered", Value::Null, None);
         let (mut bytes, mut usages, mut cancel) = (0, 0, false);
         let answer =
-            client.prompt_streaming(&sid, &request, &text, Duration::from_secs(120), |p| {
+            client.prompt_streaming(&sid, &request, &text, Duration::from_secs(120),
+                &mut || g.check_dirs().and_then(|_| g.valid()).map_err(AcpError::Invalid), &mut submitted, |p| {
                 let mid = p.message_id.as_deref();
                 if p.text.len() > bytes {
                     event("delta", json!(&p.text[bytes..]), mid);
@@ -429,6 +473,25 @@ impl Connection {
                 Ok(false)
             });
         active.lock().map_err(|_| UNKNOWN)?.take();
+        if !submitted {
+            // Only the local writer can establish non-submission. Never
+            // infer it from an RPC error, peer silence or process exit.
+            let mut refund = self.ledger.committed.clone();
+            let turn = refund.turns.last_mut().ok_or(UNKNOWN)?;
+            let binding = refund.recovery.as_mut().ok_or(UNKNOWN)?.sessions.iter_mut()
+                .find(|b| b.session_id == sid).ok_or(UNKNOWN)?;
+            let pending = binding.unknown_turn.take().ok_or(UNKNOWN)?;
+            if turn.request_id != request || turn.rpc != rpc || turn.transport != transport
+                || pending.request_id != request || pending.json_rpc_id != rpc { return Err(UNKNOWN.into()); }
+            turn.not_sent = true;
+            binding.closed_request_ids.push(request.clone());
+            if self.ledger.save(&refund).is_err() {
+                self.refund = Some(refund);
+                return Err(WRITE.into());
+            }
+            event("notSent", Value::Null, None);
+            return Err("未发送，已退回本次额度，请断开后恢复".into());
+        }
         let outcome = match answer {
             Ok(o) => o,
             Err(e) => {

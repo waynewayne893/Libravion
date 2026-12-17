@@ -31,6 +31,9 @@ pub(super) struct Approval {
     pub signer: String,
     pub exe_hash: String,
     pub archive_hash: String,
+    // Exact install inventory beyond the two mandatory pins, including
+    // unpacked ASAR entries, native modules and side-by-side DLLs.
+    pub dependencies: BTreeMap<String, String>,
     pub launch_hash: String,
     pub effective_hash: String,
     pub report: Value,
@@ -51,7 +54,10 @@ pub(super) fn digest(bytes: &[u8]) -> String {
         .collect()
 }
 pub(super) fn plain(path: &Path) -> Result<(), String> {
-    if !path.is_absolute() {
+    let raw = path.to_str().ok_or(DRIFT)?;
+    if !path.is_absolute() || !matches!(path.components().next(), Some(std::path::Component::Prefix(p)) if matches!(p.kind(), std::path::Prefix::Disk(_)))
+        || raw[2..].contains(':') || raw.split(['/', '\\']).any(|c| c.ends_with([' ', '.']))
+        || raw.contains('\0') {
         return Err(DRIFT.into());
     }
     for p in path.ancestors() {
@@ -69,8 +75,11 @@ fn pin(path: &Path, hash: &str) -> Result<File, String> {
     let mut file = OpenOptions::new()
         .read(true)
         .share_mode(1)
+        .custom_flags(0x00200000) // FILE_FLAG_OPEN_REPARSE_POINT
         .open(path)
         .map_err(|_| "文件被占用或无法只读锁定")?;
+    let meta = file.metadata().map_err(|_| DRIFT)?;
+    if !meta.is_file() || meta.file_attributes() & 0x400 != 0 { return Err(DRIFT.into()); }
     let mut sha = Sha256::new();
     let mut buf = [0; 65536];
     loop {
@@ -91,11 +100,72 @@ fn pin(path: &Path, hash: &str) -> Result<File, String> {
     }
     Ok(file)
 }
+fn entries(dir: &Path) -> Result<Vec<PathBuf>, String> {
+    plain(dir)?;
+    let mut out = Vec::new();
+    for e in dir.read_dir().map_err(|_| DRIFT)? {
+        let path = e.map_err(|_| DRIFT)?.path();
+        plain(&path)?;
+        out.push(path);
+    }
+    Ok(out)
+}
+
+fn install_pins(a: &Approval) -> Result<Vec<File>, String> {
+    let mut pending = a.dependencies.clone();
+    if pending.insert("DeepSeek Harness.exe".into(), a.exe_hash.clone()).is_some()
+        || pending.insert("resources/app.asar".into(), a.archive_hash.clone()).is_some() {
+        return Err(DRIFT.into());
+    }
+    let mut dirs = vec![a.install.clone()];
+    let mut pins = Vec::new();
+    while let Some(dir) = dirs.pop() {
+        for path in entries(&dir)? {
+            let key = path.strip_prefix(&a.install).map_err(|_| DRIFT)?.to_str().ok_or(DRIFT)?.replace('\\', "/");
+            if path.is_dir() {
+                if !pending.keys().any(|k| k.starts_with(&format!("{key}/"))) { return Err(DRIFT.into()); }
+                dirs.push(path);
+            } else {
+                pins.push(pin(&path, &pending.remove(&key).ok_or(DRIFT)?)?);
+            }
+        }
+    }
+    if !pending.is_empty() { return Err(DRIFT.into()); }
+    Ok(pins)
+}
+
+#[derive(Default)]
+pub(super) struct Clock {
+    anchor: Option<(u64, std::time::Instant)>,
+    denied: bool,
+    high_water: u64,
+}
+impl Clock {
+    pub(super) fn check(&mut self, a: &Approval, wall: u64) -> Result<(), String> {
+        let (start, tick) = *self.anchor.get_or_insert((wall, std::time::Instant::now()));
+        if self.denied || wall < a.measured || wall >= a.expires
+            || wall < self.high_water || start.saturating_add(tick.elapsed().as_secs()) >= a.expires {
+            self.denied = true;
+            return Err(DRIFT.into());
+        }
+        self.high_water = wall;
+        Ok(())
+    }
+}
+
 pub(super) struct Gate {
+    pub clock: Mutex<Clock>,
     pub root: PathBuf,
     pub grant: Approval,
     #[cfg(test)]
     pub synthetic: Option<(PathBuf, PathBuf)>,
+}
+pub(super) struct Startup {
+    pub job: ProcessTree,
+    pins: Vec<File>,
+}
+impl Startup {
+    pub fn stop(&self) -> bool { stop_job(&self.job) }
 }
 pub(super) struct Peer {
     pub client: AcpClient<StdioAcpTransport>,
@@ -105,15 +175,18 @@ pub(super) struct Peer {
 impl Peer {
     pub fn stop(&mut self) -> bool {
         self.client.shutdown();
-        let _ = self.job.terminate();
-        for _ in 0..50 {
-            if matches!(self.job.active(), Ok(0)) {
-                return true;
-            }
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        false
+        stop_job(&self.job)
     }
+}
+fn stop_job(job: &ProcessTree) -> bool {
+    let _ = job.terminate();
+    for _ in 0..50 {
+        if matches!(job.active(), Ok(0)) {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    false
 }
 impl Gate {
     pub fn production(root: PathBuf) -> Result<Self, String> {
@@ -127,6 +200,7 @@ impl Gate {
         let grant = serde_json::from_slice(&bytes).map_err(|_| DRIFT)?;
         Ok(Self {
             root,
+            clock: Mutex::default(),
             grant,
             #[cfg(test)]
             synthetic: None,
@@ -148,8 +222,7 @@ impl Gate {
             || a.agent_name.is_empty()
             || a.agent_version.is_empty()
             || a.measured == 0
-            || a.measured > now()
-            || a.expires <= now()
+            || self.clock.lock().map_err(|_| DRIFT)?.check(a, now()).is_err()
             || a.budget == 0
             || (self.provenance() == "dsh-native" && a.version != "0.3.0-rc.3")
             || a.version == ACP_EVIDENCE_VERSION
@@ -166,7 +239,7 @@ impl Gate {
     }
     pub fn plan(&self) -> Result<DshChatLaunchSpec, String> {
         let a = &self.grant;
-        let probe = DshInstallProbe::probe_root(&a.install.join("resources/app.asar/dsh"));
+        let probe = DshInstallProbe::probe_root(&a.install.join("resources").join("app.asar").join("dsh"));
         if probe.read_method.as_deref() != Some("asar")
             || probe.package_version.as_ref() != Some(&a.version)
             || probe.executable_path.as_deref().map(Path::new)
@@ -193,9 +266,7 @@ impl Gate {
         ));
         Ok(spec)
     }
-    pub fn verify(&self) -> Result<(DshChatLaunchSpec, Vec<File>), String> {
-        self.valid()?;
-        let a = &self.grant;
+    pub fn check_dirs(&self) -> Result<(), String> {
         for dir in [
             "workspace",
             "sessions",
@@ -209,10 +280,27 @@ impl Gate {
                 return Err(DRIFT.into());
             }
         }
-        let mut pins = vec![
-            pin(&a.install.join("DeepSeek Harness.exe"), &a.exe_hash)?,
-            pin(&a.install.join("resources/app.asar"), &a.archive_hash)?,
-        ];
+        for name in ["agents-home", "dsh-home", "workspace", "overlay", "sessions"] {
+            for path in entries(&self.root.join(name))? {
+                let leaf = path.file_name().and_then(|n| n.to_str()).ok_or(DRIFT)?;
+                let allowed = match name {
+                    "overlay" => leaf == "chat-only.override.yml",
+                    "sessions" => leaf.strip_suffix(".jsonl").is_some_and(|id| !id.is_empty()
+                        && id.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))),
+                    #[cfg(test)]
+                    "workspace" if self.synthetic.is_some() => matches!(leaf, "dispatch-count" | "cancel-count" | "inject"),
+                    _ => false,
+                };
+                if !allowed || !path.is_file() { return Err(DRIFT.into()); }
+            }
+        }
+        Ok(())
+    }
+    pub fn verify(&self) -> Result<(DshChatLaunchSpec, Vec<File>), String> {
+        self.valid()?;
+        let a = &self.grant;
+        self.check_dirs()?;
+        let mut pins = install_pins(a)?;
         if let Some(expected) = APPROVED_MANIFEST_SHA256 {
             pins.push(pin(&self.root.join("approval.json"), expected)?);
         }
@@ -227,6 +315,7 @@ impl Gate {
             || a.report["session_private_content_disabled"] != true
             || a.report["active_workflow_rows"] != json!([])
             || a.report["active_subagent_rows"] != json!([])
+            || a.report["credentials_watch_disabled"] != true
             || a.report["account_mode"] != ACCOUNT
             || evaluate_effective_chat_gate(&a.report, &spec.cwd, &spec.session_root).is_err()
         {
@@ -239,7 +328,7 @@ impl Gate {
         )?);
         Ok((spec, pins))
     }
-    pub fn spawn(&self, prior: Option<AcpRecoveryState>) -> Result<Peer, String> {
+    pub fn spawn(&self, prior: Option<AcpRecoveryState>, startup: &mut Option<Startup>) -> Result<Peer, String> {
         let (spec, pins) = self.verify()?;
         let mut cmd = Command::new(&spec.program);
         cmd.args(&spec.args);
@@ -265,7 +354,10 @@ impl Gate {
                     .all(|p| p.integrity == IntegrityLevel::Medium && !p.elevated)
         })
         .map_err(|_| "进程权限或 Windows Job 验证失败")?;
-        let io = StdioAcpTransport::attach(child).map_err(|_| "ACP 管道失败")?;
+        *startup = Some(Startup { job, pins });
+        #[cfg(test)]
+        if self.grant.agent_name == "unprovable" { startup.as_mut().unwrap().job.unavailable = true; }
+        let io = StdioAcpTransport::attach(child, true).map_err(|_| "ACP 管道失败")?;
         let mut client = match prior {
             Some(s) => AcpClient::restore_from_recovery(io, s).map_err(|_| "Schema 2 恢复失败")?,
             None => {
@@ -282,6 +374,9 @@ impl Gate {
         {
             return Err("ACP 身份或能力漂移".into());
         }
+        self.check_dirs()?;
+        self.valid()?;
+        let Startup {job, pins} = startup.take().ok_or(DRIFT)?;
         Ok(Peer {
             client,
             job,
@@ -291,23 +386,6 @@ impl Gate {
 }
 
 pub(super) fn account(config: &AcpConfigCatalog) -> Result<AcpConfigCatalog, String> {
-    let mut safe = config.clone();
-    safe.models.retain(|m| {
-        let Ok([group, id]) = serde_json::from_str::<[String; 2]>(&m.value) else {
-            return false;
-        };
-        group == ACCOUNT
-            && m.group == ACCOUNT
-            && !id.is_empty()
-            && config.models.iter().filter(|n| n.value == m.value).count() == 1
-    });
-    if safe.model_config_id == safe.effort_config_id
-        || !safe
-            .current_model
-            .as_ref()
-            .is_some_and(|v| safe.model_value_allowed(v))
-    {
-        return Err("认证或账户模式不符，仅支持 DeepSeek Account，禁止 API".into());
-    }
-    Ok(safe)
+    config.validate_live().map_err(protocol)?;
+    Ok(config.clone())
 }

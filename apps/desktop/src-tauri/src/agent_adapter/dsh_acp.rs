@@ -489,6 +489,13 @@ pub trait AcpTransport: Send {
     /// Stable for the lifetime of one connection, including across moves.
     fn stream_id(&self) -> &str;
     fn supports_ticks(&self) -> bool { false }
+    fn live(&self) -> bool { false }
+    fn before_control(&mut self) -> Result<(), AcpError> { Ok(()) }
+    fn submit(&mut self, frame: &Value, check: &mut dyn FnMut() -> Result<(), AcpError>, submitted: &mut bool) -> Result<(), AcpError> {
+        check()?;
+        *submitted = true;
+        self.send(frame)
+    }
     fn send(&mut self, message: &Value) -> Result<(), AcpError>;
     fn recv(&mut self, timeout: Duration) -> Result<Value, AcpError>;
     fn shutdown(&mut self);
@@ -497,6 +504,9 @@ pub trait AcpTransport: Send {
 /// Real piped stdio transport. One stdout line is one JSON-RPC message; the
 /// read loop owns blocking reads, while the caller can impose request deadlines.
 pub struct StdioAcpTransport {
+    live: bool,
+    #[cfg(test)]
+    pub(crate) partial: bool,
     stream_id: String,
     child: Option<Child>,
     stdin: Option<mpsc::SyncSender<Vec<u8>>>,
@@ -513,10 +523,10 @@ impl StdioAcpTransport {
             .stderr(Stdio::piped())
             .spawn()
             .map_err(|e| AcpError::Io(e.to_string()))?;
-        Self::attach(child)
+        Self::attach(child, false)
     }
 
-    pub(crate) fn attach(mut child: Child) -> Result<Self, AcpError> {
+    pub(crate) fn attach(mut child: Child, live: bool) -> Result<Self, AcpError> {
         let mut stdin = child.stdin.take().ok_or_else(|| AcpError::Io("missing child stdin".into()))?;
         let stdout = child.stdout.take().ok_or_else(|| AcpError::Io("missing child stdout".into()))?;
         let stderr = child.stderr.take().ok_or_else(|| AcpError::Io("missing child stderr".into()))?;
@@ -534,13 +544,22 @@ impl StdioAcpTransport {
                 match line {
                     Ok(line) if line.trim().is_empty() => continue,
                     Ok(line) => match serde_json::from_str::<Value>(&line) {
-                        Ok(value) => {
-                            // Private notifications must never enter the channel, even
-                            // if the foreground consumer already returned or timed out.
+                        Ok(mut value) => {
+                            // Keep only routing metadata for Live. Never let a
+                            // private body suppress an RPC or cross-session fault.
                             if value.pointer("/params/update/sessionUpdate").and_then(Value::as_str)
-                                    == Some("agent_thought_chunk")
+                                == Some("agent_thought_chunk")
                             {
-                                continue;
+                                if value["method"] != "session/update" || value.get("id").is_some()
+                                    || value.get("result").is_some() || value.get("error").is_some()
+                                {
+                                    let _ = tx.send(Err("invalid private notification envelope".into()));
+                                    break;
+                                }
+                                if !live { continue; }
+                                value = json!({"jsonrpc":value["jsonrpc"],"method":"session/update",
+                                    "params":{"sessionId":value["params"]["sessionId"],
+                                    "update":{"sessionUpdate":"agent_thought_chunk"}}});
                             }
                             if tx.send(Ok(value)).is_err() { break; }
                         }
@@ -570,7 +589,7 @@ impl StdioAcpTransport {
                 if done.send(result).is_err() { break; }
             }
         });
-        Ok(Self { stream_id: new_stream_id(), child: Some(child), stdin: Some(writer), writes, rx })
+        Ok(Self { live, #[cfg(test)] partial: false, stream_id: new_stream_id(), child: Some(child), stdin: Some(writer), writes, rx })
     }
 
     /// No queued update from a prior turn or account topology change may
@@ -599,10 +618,30 @@ impl AcpTransport for StdioAcpTransport {
     fn supports_ticks(&self) -> bool { true }
     fn stream_id(&self) -> &str { &self.stream_id }
     fn send(&mut self, message: &Value) -> Result<(), AcpError> {
+        self.submit(message, &mut || Ok(()), &mut false)
+    }
+    fn live(&self) -> bool { self.live }
+    fn before_control(&mut self) -> Result<(), AcpError> {
+        if self.live { self.ensure_quiet()?; }
+        Ok(())
+    }
+    fn submit(&mut self, message: &Value, check: &mut dyn FnMut() -> Result<(), AcpError>, submitted: &mut bool) -> Result<(), AcpError> {
+        if self.live && message["method"] == "session/prompt" { self.ensure_quiet()?; }
         let stdin = self.stdin.as_mut().ok_or_else(|| AcpError::Disconnected("stdin closed".into()))?;
         let mut line = serde_json::to_vec(message).map_err(|e| AcpError::Invalid(e.to_string()))?;
         line.push(b'\n');
+        check()?;
+        #[cfg(test)]
+        if self.partial { line.truncate(5); }
         stdin.try_send(line).map_err(|_| AcpError::Disconnected("writer unavailable".into()))?;
+        // Queue ownership transferred. Even timeout or a short write
+        // after this point must consume the reservation.
+        *submitted = true;
+        #[cfg(test)]
+        if self.partial {
+            self.writes.recv_timeout(Duration::from_secs(5)).unwrap().unwrap();
+            return Err(AcpError::Io("synthetic partial write".into()));
+        }
         self.writes.recv_timeout(Duration::from_secs(5))
             .map_err(|_| AcpError::Unknown("unconfirmed ACP write".into()))?
             .map_err(|e| AcpError::Io(e.to_string()))
@@ -1088,6 +1127,16 @@ impl<T: AcpTransport> AcpClient<T> {
             let remaining = deadline.checked_duration_since(Instant::now())
                 .ok_or_else(|| AcpError::Timeout("ACP receive deadline".into()))?;
             let msg = self.transport.recv(remaining)?;
+            if self.transport.live() {
+                let notification = msg.get("method").is_some();
+                if msg["jsonrpc"] != "2.0"
+                    || (notification && (!msg["method"].is_string() || msg.get("result").is_some() || msg.get("error").is_some()))
+                    || (!notification && (msg.get("result").is_some() == msg.get("error").is_some() || msg.get("params").is_some()))
+                    || msg.pointer("/params/update/sessionUpdate").and_then(Value::as_str) == Some("config_option_update")
+                {
+                    return Err(AcpError::Protocol("invalid envelope or topology drift".into()));
+                }
+            }
             if let Some(method) = msg.get("method") {
                 if method == "session/update" && msg.get("id").is_none() {
                     if let Some(sid) = msg.pointer("/params/sessionId").and_then(Value::as_str) {
@@ -1095,7 +1144,9 @@ impl<T: AcpTransport> AcpClient<T> {
                             if turn.json_rpc_id != rpc {
                                 if turn.late_reply.is_some() || self.detached_turns.contains(&turn.json_rpc_id) {
                                     turn.progress.invalid = true;
+                                    if self.transport.live() { return Err(AcpError::Protocol("detached or completed update".into())); }
                                 } else if let Err(error) = turn.progress.observe_update(&msg, sid) {
+                                    if self.transport.live() { return Err(error); }
                                     turn.reason = error.to_string();
                                 }
                                 continue;
@@ -1107,7 +1158,10 @@ impl<T: AcpTransport> AcpClient<T> {
             }
             let Some(id) = msg.get("id").and_then(Value::as_u64) else { return Ok(msg) };
             if id == rpc { return Ok(msg); }
-            if self.retired_response_ids.contains(&id) { continue; }
+            if self.retired_response_ids.contains(&id) {
+                if self.transport.live() { return Err(AcpError::Protocol("retired reply".into())); }
+                continue;
+            }
             let owner = self.sessions.values_mut()
                 .filter_map(|binding| binding.unknown_turn.as_mut())
                 .find(|turn| turn.json_rpc_id == id);
@@ -1116,6 +1170,7 @@ impl<T: AcpTransport> AcpClient<T> {
             // Only replies already captured in the snapshot are eligible for polling.
             if turn.late_reply.is_some() || self.detached_turns.contains(&id) {
                 turn.progress.invalid = true;
+                if self.transport.live() { return Err(AcpError::Protocol("detached or duplicate reply".into())); }
                 continue;
             }
             match Self::response_result(msg) {
@@ -1132,6 +1187,7 @@ impl<T: AcpTransport> AcpClient<T> {
     }
 
     fn request(&mut self, method: &str, params: Value, timeout: Duration) -> Result<Value, AcpError> {
+        self.transport.before_control()?;
         let id = self.next_id;
         self.next_id = self.next_id.saturating_add(1);
         self.transport.send(&json!({"jsonrpc":"2.0","id":id,"method":method,"params":params}))?;
@@ -1146,7 +1202,7 @@ impl<T: AcpTransport> AcpClient<T> {
                 if msg.get("id").is_some() {
                     self.reject_server_request(&msg)?;
                 }
-                if msg.pointer("/params/update/sessionUpdate").and_then(Value::as_str) == Some("config_option_update") {
+                if self.transport.live() || msg.pointer("/params/update/sessionUpdate").and_then(Value::as_str) == Some("config_option_update") {
                     return Err(AcpError::Protocol("ACP topology changed; reconnect and verify selection".into()));
                 }
                 // Notifications received outside an active prompt are not cached.
@@ -1184,8 +1240,11 @@ impl<T: AcpTransport> AcpClient<T> {
         Ok(init)
     }
 
-    fn parse_validated_config(result: &Value, operation: &str) -> Result<AcpConfigCatalog, AcpError> {
+    fn parse_validated_config(&self, result: &Value, operation: &str) -> Result<AcpConfigCatalog, AcpError> {
         let value = result.get("configOptions").ok_or_else(|| AcpError::Protocol(format!("{operation} lacks configOptions")))?;
+        if self.transport.live() {
+            return AcpConfigCatalog::live_options(value);
+        }
         let config = AcpConfigCatalog::from_config_options(value)?;
         config.validate_for_binding()?;
         Ok(config)
@@ -1196,7 +1255,7 @@ impl<T: AcpTransport> AcpClient<T> {
         let result = self.request("session/new", json!({"cwd": cwd, "mcpServers": []}), timeout)?;
         let session_id = required_str(&result, "sessionId", "session/new")?;
         if session_id.trim().is_empty() { return Err(AcpError::Protocol("session/new returned an empty session id".into())); }
-        let config = Self::parse_validated_config(&result, "session/new")?;
+        let config = self.parse_validated_config(&result, "session/new")?;
         if self.sessions.contains_key(&session_id) {
             return Err(AcpError::Protocol("session/new returned an already-bound native session id".into()));
         }
@@ -1238,7 +1297,7 @@ impl<T: AcpTransport> AcpClient<T> {
                 return Err(error);
             }
         };
-        let config = match Self::parse_validated_config(&result, "session/resume") {
+        let config = match self.parse_validated_config(&result, "session/resume") {
             Ok(config) => config,
             Err(error) => {
                 self.mark_needs_reconcile(session_id);
@@ -1247,7 +1306,8 @@ impl<T: AcpTransport> AcpClient<T> {
         };
         match self.sessions.get_mut(session_id) {
             Some(binding) => {
-                if config.current_model.as_deref() != Some(binding.selected_model.as_str())
+                if (self.transport.live() && binding.config.as_ref() != Some(&config))
+                    || config.current_model.as_deref() != Some(binding.selected_model.as_str())
                     || config.current_effort != binding.selected_effort
                 {
                     binding.lifecycle = AcpSessionLifecycle::NeedsReconcile;
@@ -1344,7 +1404,7 @@ impl<T: AcpTransport> AcpClient<T> {
                 return Err(error);
             }
         };
-        let config = match Self::parse_validated_config(&result, "set_config_option") {
+        let config = match self.parse_validated_config(&result, "set_config_option") {
             Ok(config) => config,
             Err(error) => {
                 self.mark_needs_reconcile(session_id);
@@ -1389,6 +1449,12 @@ impl<T: AcpTransport> AcpClient<T> {
         if let Some(method) = msg.get("method").and_then(Value::as_str) {
             if msg.get("id").is_some() {
                 self.reject_server_request(&msg)?;
+                if self.transport.live() && (method != "session/request_permission"
+                    || msg.pointer("/params/sessionId").and_then(Value::as_str) != Some(session_id)
+                    || !(msg["id"].is_u64() || msg["id"].is_string()))
+                {
+                    return Err(AcpError::Protocol("unexpected peer request".into()));
+                }
                 return Ok(PromptFrame::Continue);
             }
             if method != "session/update" {
@@ -1450,13 +1516,14 @@ impl<T: AcpTransport> AcpClient<T> {
         text: &str,
         timeout: Duration,
     ) -> Result<AcpPromptOutcome, AcpError> {
-        self.prompt_streaming(session_id, request_id, text, timeout, |_| Ok(false))
+        self.prompt_streaming(session_id, request_id, text, timeout, &mut || Ok(()), &mut false, |_| Ok(false))
     }
 
     /// The observer sees validated public progress only. It may request one
     /// cancellation while stdout is quiet, without a second writer on stdin.
     pub(crate) fn prompt_streaming(
         &mut self, session_id: &str, request_id: &str, text: &str, timeout: Duration,
+        check: &mut dyn FnMut() -> Result<(), AcpError>, submitted: &mut bool,
         mut observe: impl FnMut(&AcpPromptProgress) -> Result<bool, AcpError>,
     ) -> Result<AcpPromptOutcome, AcpError> {
         if text.trim().is_empty() || text.len() > 32768 { return Err(AcpError::Invalid("prompt must be 1..=32768 bytes".into())); }
@@ -1482,10 +1549,10 @@ impl<T: AcpTransport> AcpClient<T> {
         let rpc_id = self.next_id;
         self.next_id = self.next_id.saturating_add(1);
         let before_permissions = self.permission_requests;
-        let send_result = self.transport.send(&json!({
+        let send_result = self.transport.submit(&json!({
             "jsonrpc":"2.0","id":rpc_id,"method":"session/prompt",
             "params":{"sessionId":session_id,"prompt":[{"type":"text","text":text}]}
-        }));
+        }), check, submitted);
         if let Err(error) = send_result {
             self.record_unknown_turn(session_id, request_id, rpc_id, format!("send result is ambiguous: {error}"), AcpPromptProgress::default());
             return Err(error);
@@ -1661,6 +1728,59 @@ impl<T: AcpTransport> AcpClient<T> {
 }
 
 impl AcpConfigCatalog {
+    pub(crate) fn live_options(value: &Value) -> Result<Self, AcpError> {
+        let bad = || AcpError::Protocol("ambiguous Live configOptions".into());
+        let mut keys = BTreeSet::new();
+        for option in value.as_array().ok_or_else(bad)? {
+            let id = option["id"].as_str().ok_or_else(bad)?;
+            let choices = option["options"].as_array().ok_or_else(bad)?;
+            if !keys.insert(id) || option["type"] != "select" || choices.is_empty() { return Err(bad()); }
+            match id {
+                "model" if option["category"] == "model" => {
+                    let mut groups = BTreeSet::new();
+                    for g in choices {
+                        let name = g["group"].as_str().ok_or_else(bad)?;
+                        let items = g["options"].as_array().ok_or_else(bad)?;
+                        if !matches!(name, "deepseek-account" | "deepseek-official")
+                            || !groups.insert(name) || g.get("value").is_some() || items.is_empty()
+                            || items.iter().any(|m| m.get("options").is_some() || m.get("group").is_some())
+                        { return Err(bad()); }
+                    }
+                }
+                "reasoning_effort" if option["category"] == "thought_level" => {
+                    if choices.iter().any(|e| !e["value"].is_string() || e.get("options").is_some() || e.get("group").is_some()) { return Err(bad()); }
+                }
+                _ => return Err(bad()),
+            }
+        }
+        let mut config = Self::from_config_options(value)?;
+        let mut seen = BTreeSet::new();
+        for m in &config.models {
+            let pair: [String;2] = serde_json::from_str(&m.value).map_err(|_| bad())?;
+            if pair[0] != m.group || pair[1].trim().is_empty() || pair[1].trim() != pair[1]
+                || !seen.insert(pair) { return Err(bad()); }
+        }
+        config.models.retain(|m| m.group == "deepseek-account");
+        config.validate_live()?;
+        Ok(config)
+    }
+
+    pub(crate) fn validate_live(&self) -> Result<(), AcpError> {
+        self.validate_for_binding()?;
+        let mut models = BTreeSet::new();
+        let mut efforts = BTreeSet::new();
+        if self.model_config_id.as_deref() != Some("model")
+            || !matches!(self.effort_config_id.as_deref(), None | Some("reasoning_effort"))
+            || (self.effort_config_id.is_none() && (!self.efforts.is_empty() || self.current_effort.is_some()))
+            || self.efforts.iter().any(|e| e.value.trim().is_empty() || e.value.trim() != e.value || !efforts.insert(&e.value))
+            || self.models.iter().any(|m| {
+                let Ok([group,id]) = serde_json::from_str::<[String;2]>(&m.value) else { return true };
+                group != "deepseek-account" || group != m.group || id.trim().is_empty() || id.trim() != id || !models.insert(id)
+            })
+        { return Err(AcpError::Protocol("invalid Account catalog".into())); }
+        Ok(())
+    }
+
     fn validate_for_binding(&self) -> Result<(), AcpError> {
         let model_id = self.model_config_id.as_deref().filter(|id| !id.trim().is_empty())
             .ok_or_else(|| AcpError::Protocol("configOptions lacks a usable model selector".into()))?;

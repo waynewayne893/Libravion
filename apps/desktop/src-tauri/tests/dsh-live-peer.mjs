@@ -1,16 +1,25 @@
 // Test-only ACP process. No DSH or network. A prompt that requires a
 // permission reply or cancellation cannot finish until the host responds.
 import { createInterface } from 'node:readline'
-import { readFileSync, appendFileSync } from 'node:fs'
+import { existsSync, readFileSync, appendFileSync } from 'node:fs'
 const config = JSON.parse(readFileSync(new URL('../src/dsh_native_fixture_config.json', import.meta.url)))
 const cwd=process.cwd()
 const sessions=new Set(['one','two'])
+let injectNext=false
 let count=0, pending, cancelCount=0
 const send = obj => process.stdout.write(JSON.stringify({jsonrpc:'2.0',...obj})+'\n')
 const reply=(id,result={})=>send({id,result})
 const finish=reason=>{reply(pending,{stopReason:reason});pending=null}
 createInterface({input:process.stdin}).on('line',line=>{
   const {id,method,params:p,result}=JSON.parse(line)
+  if (injectNext || existsSync('inject')) {
+    const mode=injectNext?'stray':readFileSync('inject','utf8')
+    if(mode==='reply')reply(4,{stopReason:'end_turn'})
+    else send({method:'session/update',params:{sessionId:'one',update:{
+      sessionUpdate:mode==='topology'?'config_option_update':'usage_update',used:1,size:100
+    }}})
+    injectNext=false
+  }
   switch(method){
     case 'initialize':
       return reply(id,{protocolVersion:1,agentInfo:{name:'synthetic',version:'1'},agentCapabilities:{sessionCapabilities:{resume:{},list:{},close:{}}}})
@@ -27,6 +36,15 @@ createInterface({input:process.stdin}).on('line',line=>{
       appendFileSync('dispatch-count','1')
       const sessionId=text==='wrong'?'two':p.sessionId
       const update=data=>send({method:'session/update',params:{sessionId,update:data}})
+      if(text.startsWith('during-'))injectNext=true
+      if(text==='stray'){finish('end_turn');update({sessionUpdate:'tool_call'});return}
+      if(text==='unexpected')send({id:77,method:'fs/read_text_file',params:{sessionId}})
+      if(text==='private-request'||text==='foreign-thought'){
+        send({method:'session/update',...(text==='private-request'?{id:78}:{}),params:{
+          sessionId:text==='foreign-thought'?'two':sessionId,
+          update:{sessionUpdate:'agent_thought_chunk',content:{text:'DO_NOT_RETAIN'}}
+        }})
+      }
       update({sessionUpdate:'agent_thought_chunk',content:{type:'text',text:'DO_NOT_RETAIN'}})
       process.stderr.write('DO_NOT_RETAIN\n')
       update({sessionUpdate:'agent_message_chunk',messageId:'m1',content:{type:'text',text:'hello'}})

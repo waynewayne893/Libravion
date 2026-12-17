@@ -2,7 +2,6 @@ import { DshLive } from './DshLive'
 import { invoke } from '@tauri-apps/api/core'
 import { useEffect, useRef, useState } from 'react'
 import {
-  dshAdmissionView,
   dshEvidenceLine,
   dshFixtureNotice,
   dshModelLabel,
@@ -129,7 +128,6 @@ export function DshNativePanel() {
   const activeBusy = activeUi.busy > 0
   const anyBusy = Object.values(uiBySession).some(ui => ui.busy > 0)
   const catalog = snapshot?.fixtureCatalog ?? status?.fixtureCatalog ?? null
-  const admission = status ? dshAdmissionView(status) : null
   const fixtureAvailable = snapshot?.fixtureAvailable !== false
   const unavailableReason = snapshot?.unavailableReason ?? null
 
@@ -142,21 +140,19 @@ export function DshNativePanel() {
         </div>
         <div className="tags">
           <span className="badge neutral">Agent: DSH Native (ACP)</span>
-          {admission && <span className={`badge ${admission.tone}`}>{admission.label}</span>}
+          {status && <span>安装版本 {status.probe.packageVersion ?? "未知"}</span>}
           <button className="outline" disabled={loading || seedBusy || anyBusy} onClick={() => void load()}>重新读取</button>
         </div>
       </div>
 
-      <div role="alert" className="activity-alert">
-        <strong>生产 live ACP 默认未准入</strong> · 连接前须核验宿主与账户配置。
-        {status && <span> {dshEvidenceLine(status)}</span>}
-      </div>
-      {admission && <p>{admission.detail}</p>}
-      {!status && !loadError && <p>正在读取 DSH 安装探测与本地 fixture…</p>}
-      {loadError && <div role="alert">DSH Native 状态错误：{loadError}</div>}
       <DshLive />
       <details>
         <summary>离线实现 · 合成 fixture 诊断</summary>
+        <strong>离线证据对照（不决定实时准入）</strong>
+        {status && <span> {dshEvidenceLine(status)}</span>}
+        {status && <p>{status.probe.detail}</p>}
+      {!status && !loadError && <p>正在读取 DSH 安装探测与本地 fixture…</p>}
+      {loadError && <div role="alert">DSH Native 状态错误：{loadError}</div>}
       {snapshot && !fixtureAvailable && (
         <div role="alert">
           DSH Native 本地 fixture 不可用：{unavailableReason ?? '状态格式不受支持'}。原始文件保持不变；主窗口与 Codex 工作区不受影响。

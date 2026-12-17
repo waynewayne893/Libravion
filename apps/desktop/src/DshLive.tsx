@@ -5,7 +5,7 @@ import type { AcpConfigCatalog, DshUsageUpdate } from './dshNativeModel'
 type Outcome = { text: string; stopReason: string; businessResult: string; usageUpdates: DshUsageUpdate[] }
 type Session = {
   id: string; session: string; open: boolean; locked: boolean; config: AcpConfigCatalog | null
-  history: { request: string; prompt: string; outcome: Outcome | null; cancelRegistered: boolean }[]
+  history: { state: 'notSent' | 'unknown' | 'receipt' | 'confirmed'; request: string; prompt: string; outcome: Outcome | null; cancelRegistered: boolean }[]
 }
 type Snapshot = {
   admitted: boolean; connected: boolean; reason?: string; runtime: string; transport: string
@@ -27,8 +27,11 @@ function ipc(request: Operation, receive: (frame: Frame) => void = () => {}) {
   return invoke<Snapshot>('dsh_live_request', { request, events })
 }
 const labels: Record<string, string> = {
-  registered: '请求已登记', delta: '正在回复', usage: '正在回复', terminal: '收到原生终态，正在保存',
+  notSent: '未发送 · 未扣额度', registered: '请求已登记', delta: '正在回复', usage: '正在回复', terminal: '收到原生终态，正在保存',
   committed: '已保存', cancelRegistered: '取消已登记，等待原生终态', unknown: 'UNKNOWN · 禁止重发',
+}
+const results: Record<string, string> = {
+  text: '文本回复', empty: '空回复', truncated: '回复截断', refused: '拒绝', cancelled: '已取消',
 }
 export function DshLive() {
   const [view, setView] = useState<Snapshot>()
@@ -107,9 +110,15 @@ export function DshLive() {
   async function cancel() {
     if (!view || !active || cancelling) return
     const token = generation.current
+    setError('')
     setCancelling(true)
     try { await ipc({ op: 'cancel', id: active.id, request: view.next }) }
-    catch (e) { if (token === generation.current) setError(String(e)) }
+    catch (e) {
+      if (token === generation.current) {
+        setCancelling(false)
+        setError(`取消失败 · ${String(e)}`)
+      }
+    }
   }
   return <section aria-label="DeepSeek Account 实时会话">
     <div className="between">
@@ -151,7 +160,8 @@ export function DshLive() {
       <div className="dsh-native-messages" ref={transcript}>
         {active.history.map(t => <article key={t.request}>
           <small>你</small><div>{t.prompt}</div>
-          <small>DSH · {t.cancelRegistered && '取消已登记 · '}{t.outcome ? t.outcome.stopReason + ' · 已保存' : 'UNKNOWN · 禁止重发'}</small>
+          <small>DSH · {t.cancelRegistered && '取消已登记 · '}{t.outcome ? `${results[t.outcome.businessResult] ?? t.outcome.businessResult} · ${t.outcome.stopReason} · 已保存`
+            : t.state === 'notSent' ? '未发送 · 未扣额度' : t.state === 'receipt' ? '已收到回执 · 待核对' : 'UNKNOWN · 禁止重发'}</small>
           <div>{t.outcome?.text}</div>
         </article>)}
         {stream && <article aria-live="polite">

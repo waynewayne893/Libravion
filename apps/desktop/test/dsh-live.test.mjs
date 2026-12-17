@@ -27,7 +27,7 @@ test('IPC channel renders before completion, drops late and foreign events and s
     assert.equal(command,'dsh_live_request')
     if(request.op==='status')return view
     if(request.op==='send'){channel=events;return new Promise(resolve=>{finish=resolve})}
-    if(request.op==='cancel'){cancel=request;return {queued:true}}
+    if(request.op==='cancel'){if(!cancel){cancel=request;throw Error('mailbox')} return {queued:true}}
     throw Error('unexpected')
   })
   await act(async()=>button(r,'native').props.onClick())
@@ -46,9 +46,14 @@ test('IPC channel renders before completion, drops late and foreign events and s
   assert.match(textOf(r.root),/8 \/ 100/)
   assert.doesNotMatch(textOf(r.root),/bad/)
   await act(async()=>button(r,'取消本轮').props.onClick())
+  assert.match(textOf(r.root), /取消失败 · Error: mailbox/)
+  assert.equal(button(r,'取消本轮').props.disabled,false)
+  await act(async()=>button(r,'取消本轮').props.onClick())
   assert.deepEqual(cancel,{op:'cancel',id:'local',request:'q'})
   assert.ok(button(r,'取消本轮').props.disabled)
-  await act(async()=>finish({...view,remaining:0}))
+  const history=[{request:'q',prompt:'test',outcome:{businessResult:'empty',text:'',stopReason:'end_turn'}}]
+  await act(async()=>finish({...view,remaining:0,sessions:[{...session,history}]}))
+  assert.match(textOf(r.root), /空回复 · end_turn · 已保存/)
   await act(async()=>push({sequence:3}))
   assert.doesNotMatch(textOf(r.root),/bad/)
   assert.ok(button(r,'发送消息').props.disabled)

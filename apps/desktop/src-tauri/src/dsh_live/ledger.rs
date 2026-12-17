@@ -21,6 +21,9 @@ pub(super) struct Turn {
     pub model: String,
     pub effort: Option<String>,
     pub authorization: String,
+    // Old rows without transport evidence must never be refunded.
+    #[serde(default)]
+    pub not_sent: bool,
     pub cancel_registered: bool,
     pub outcome: Option<AcpPromptOutcome>,
     // Only the original client can populate this before settlement.
@@ -32,6 +35,13 @@ pub(super) struct Book {
     pub recovery: Option<AcpRecoveryState>,
     pub ids: BTreeMap<String, String>,
     pub turns: Vec<Turn>,
+}
+impl Turn {
+    pub fn pending(&self) -> bool { !self.not_sent && self.outcome.is_none() }
+    pub fn state(&self) -> &'static str {
+        if self.not_sent { "notSent" } else if self.outcome.is_some() { "confirmed" }
+        else if self.receipt.is_some() { "receipt" } else { "unknown" }
+    }
 }
 impl Book {
     pub fn validate(&self, cwd: &str) -> Result<(), String> {
@@ -50,7 +60,9 @@ impl Book {
         {
             return Err(INVALID.into());
         }
+        let mut sessions = BTreeSet::new();
         for b in &s.sessions {
+            if !sessions.insert(&b.session_id) { return Err(INVALID.into()); }
             if b.cwd != cwd || b.runtime_id != s.runtime_id || !self.ids.contains_key(&b.session_id)
             {
                 return Err(INVALID.into());
@@ -64,7 +76,7 @@ impl Book {
             let pending: Vec<_> = self
                 .turns
                 .iter()
-                .filter(|t| t.session_id == b.session_id && t.outcome.is_none())
+                .filter(|t| t.session_id == b.session_id && t.pending())
                 .collect();
             match (&b.unknown_turn, &pending[..]) {
                 (None, []) => {}
@@ -76,7 +88,13 @@ impl Book {
             }
         }
         let mut seen = BTreeSet::new();
+        let mut rpcs = BTreeSet::new();
         for t in &self.turns {
+            if (t.outcome.is_some() && t.receipt.is_some())
+                || (t.not_sent && (t.outcome.is_some() || t.receipt.is_some() || t.cancel_registered))
+                || t.rpc >= s.next_jsonrpc_id || !rpcs.insert(t.rpc)
+                || t.authorization.trim().is_empty() || t.request_id.trim().is_empty()
+            { return Err(INVALID.into()); }
             if !seen.insert(&t.request_id)
                 || self.ids.get(&t.session_id) != Some(&t.local_id)
                 || t.transport.is_empty()
@@ -94,7 +112,7 @@ impl Book {
                     return Err(INVALID.into());
                 }
             }
-            if t.outcome.is_some()
+            if !t.pending()
                 && !s.sessions.iter().any(|b| {
                     b.session_id == t.session_id && b.closed_request_ids.contains(&t.request_id)
                 })
@@ -114,6 +132,9 @@ impl Book {
 }
 pub(super) struct Ledger {
     pub db: Connection,
+    pub committed: Book,
+    #[cfg(test)]
+    pub fail_read: bool,
     _owner: File,
     cwd: String,
     #[cfg(test)]
@@ -131,6 +152,7 @@ impl Ledger {
             .write(true)
             .create(true)
             .truncate(false)
+            .custom_flags(0x00200000)
             .share_mode(0)
             .open(lock)
             .map_err(|_| "另一个宿主占用 DSH 账本或权限不足")?;
@@ -142,8 +164,19 @@ impl Ledger {
         if exists {
             gate::plain(&path)?
         }
-        let db = Connection::open(path).map_err(|_| INVALID)?;
-        db.execute_batch("PRAGMA synchronous=FULL; PRAGMA trusted_schema=OFF;")
+        for suffix in ["-journal", "-wal", "-shm"] {
+            let aux = g.root.join(format!("chat.sqlite3{suffix}"));
+            match aux.symlink_metadata() {
+                Ok(_) => gate::plain(&aux)?,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
+                _ => return Err(INVALID.into()),
+            }
+        }
+        let db = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE
+            | rusqlite::OpenFlags::SQLITE_OPEN_NOFOLLOW
+            | if exists { rusqlite::OpenFlags::empty() } else { rusqlite::OpenFlags::SQLITE_OPEN_CREATE }).map_err(|_| INVALID)?;
+        db.execute_batch("PRAGMA trusted_schema=OFF; PRAGMA locking_mode=EXCLUSIVE; PRAGMA synchronous=FULL;
+            BEGIN EXCLUSIVE; COMMIT;")
             .map_err(|_| WRITE)?;
         if !exists {
             let initial = serde_json::to_string(&Book {
@@ -167,7 +200,10 @@ impl Ledger {
         if version != 1 {
             return Err(INVALID.into());
         }
-        let ledger = Self {
+        let mut ledger = Self {
+            committed: Book::default(),
+            #[cfg(test)]
+            fail_read: false,
             db,
             _owner: owner,
             cwd: g.cwd(),
@@ -178,9 +214,12 @@ impl Ledger {
         if book.provenance != g.provenance() {
             return Err(INVALID.into());
         }
+        ledger.committed = book.clone();
         Ok((ledger, book))
     }
     pub fn read(&self) -> Result<Book, String> {
+        #[cfg(test)]
+        if self.fail_read { return Err(INVALID.into()); }
         let data: String = self
             .db
             .query_row("SELECT data FROM live WHERE id=1", [], |r| r.get(0))
@@ -191,6 +230,7 @@ impl Ledger {
     }
     pub fn save(&mut self, b: &Book) -> Result<(), String> {
         b.validate(&self.cwd)?;
+        if b.provenance != self.committed.provenance { return Err(INVALID.into()); }
         #[cfg(test)]
         if let Some(n) = &mut self.fail_at {
             if *n == 0 {
@@ -199,14 +239,17 @@ impl Ledger {
             *n -= 1;
         }
         let data = serde_json::to_string(b).map_err(|_| WRITE)?;
-        if self
-            .db
-            .execute("UPDATE live SET data=?1 WHERE id=1", [data])
+        let tx = self.db.transaction().map_err(|_| WRITE)?;
+        if tx.execute("UPDATE live SET data=?1 WHERE id=1", [&data])
             .map_err(|_| WRITE)?
             != 1
         {
             return Err(WRITE.into());
         }
+        let stored: String = tx.query_row("SELECT data FROM live WHERE id=1", [], |row| row.get(0)).map_err(|_| WRITE)?;
+        if stored != data { return Err(WRITE.into()); }
+        tx.commit().map_err(|_| WRITE)?;
+        self.committed = b.clone();
         Ok(())
     }
 }

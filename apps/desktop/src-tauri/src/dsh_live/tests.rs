@@ -6,7 +6,7 @@ use Request::*;
 fn fixture() -> Gate {
     let (install, _) =
         crate::agent_adapter::dsh_acp::tests::synthetic_asar_root("host", Some("test-3"), true);
-    let root = install.join("isolated");
+    let root = install.with_extension("isolated");
     for d in [
         "workspace",
         "overlay",
@@ -28,6 +28,7 @@ fn fixture() -> Gate {
     report["session_private_content_disabled"] = json!(true);
     report["active_workflow_rows"] = json!([]);
     report["active_subagent_rows"] = json!([]);
+    report["credentials_watch_disabled"] = json!(true);
     report["account_mode"] = json!("deepseek-account");
     report["credential_ref"] = json!("inert");
     let grant = Approval {
@@ -41,6 +42,7 @@ fn fixture() -> Gate {
         signer: "test".into(),
         exe_hash: digest(b"inert"),
         archive_hash: digest(&fs::read(install.join("resources/app.asar")).unwrap()),
+        dependencies: BTreeMap::new(),
         install,
         launch_hash: String::new(),
         effective_hash: digest(b"synthetic"),
@@ -55,6 +57,7 @@ fn fixture() -> Gate {
         .unwrap();
     let mut g = Gate {
         grant,
+        clock: Mutex::default(),
         root,
         synthetic: Some((
             node,
@@ -138,7 +141,7 @@ fn evidence_drift_and_replacement() {
     }
     g.grant = good;
     fs::write(g.grant.install.join("DeepSeek Harness.exe"), b"other").unwrap();
-    assert!(g.spawn(None).is_err());
+    assert!(g.spawn(None, &mut None).is_err());
 }
 #[test]
 fn streaming_active_cancel_is_single_and_not_stop() {
@@ -358,4 +361,243 @@ fn queued_topology_change_blocks_next_dispatch() {
     std::thread::sleep(Duration::from_millis(200));
     assert!(h.handle(send(&next, "unsafe"), |_| {}).is_err());
     assert_eq!(count(&h, "dispatch-count"), 1);
+}
+
+#[test]
+fn final_expiry_refunds_only_before_queue_and_survives_restart() {
+    for fail_refund in [false,true] {
+        let (h,v) = boot();
+        let g = h.gate.as_ref().unwrap();
+        if fail_refund {
+            h.connection.lock().unwrap().as_mut().unwrap().ledger.fail_at = Some(1);
+        }
+        let answer = h.handle(send(&v,"expire"), |e| {
+            if e["kind"] == "registered" {
+                assert!(g.clock.lock().unwrap().check(&g.grant, g.grant.expires).is_err());
+            }
+        });
+        assert!(answer.is_err());
+        assert_eq!(count(&h,"dispatch-count"),0);
+        if fail_refund {
+            assert!(!h.close());
+            h.connection.lock().unwrap().as_mut().unwrap().ledger.fail_at = None;
+        }
+        assert!(h.close());
+        let mut g = h.gate.unwrap();
+        g.clock = Mutex::default();
+        let restarted = Host::with_gate(Ok(g));
+        let restored = run(&restarted, Connect{});
+        assert_eq!(restored["remaining"],3);
+        assert_eq!(restored["sessions"][0]["locked"],false);
+        assert_eq!(restored["sessions"][0]["history"][0]["state"],"notSent");
+        let resumed = run(&restarted, Resume{id:id(&v)});
+        assert_ne!(resumed["next"],v["next"]);
+        assert_eq!(run(&restarted,send(&resumed,"ok"))["remaining"],2);
+        assert_eq!(count(&restarted,"dispatch-count"),1);
+    }
+}
+
+#[test]
+fn rollback_and_expiry_latch_without_status() {
+    let (h,_) = boot();
+    let g=h.gate.as_ref().unwrap();
+    let mut clock=gate::Clock::default();
+    clock.check(&g.grant,g.grant.measured+5).unwrap();
+    assert!(clock.check(&g.grant,g.grant.measured+4).is_err());
+    assert!(clock.check(&g.grant,g.grant.measured+6).is_err());
+    assert!(g.clock.lock().unwrap().check(&g.grant,g.grant.expires).is_err());
+    assert!(h.handle(List{}, |_|{}).is_err());
+    assert!(h.connection.lock().unwrap().as_ref().unwrap().blocked);
+    assert!(g.valid().is_err());
+}
+
+#[test]
+fn partial_line_consumes_budget_even_without_peer_dispatch() {
+    let (h,v)=boot();
+    h.connection.lock().unwrap().as_mut().unwrap().peer.client.transport_mut().partial=true;
+    assert!(h.handle(send(&v,"partial"), |_|{}).is_err());
+    assert_eq!(count(&h,"dispatch-count"),0);
+    run(&h,Disconnect{});
+    let out=run(&h,Connect{});
+    assert_eq!(out["sessions"][0]["locked"],true);
+    assert_eq!(out["remaining"],2);
+    assert!(h.handle(Reconcile{id:id(&v)}, |_|{}).is_err());
+}
+
+#[test]
+fn control_isolation_and_private_envelopes() {
+    for mode in ["stray","private-request","foreign-thought","unexpected","during-list","during-select","during-new"] {
+        let (h,v)=boot();
+        let result=h.handle(send(&v,mode), |_|{});
+        if mode.starts_with("during") || mode=="stray" {
+            result.unwrap();
+            let op=match mode {
+                "during-select"=>Select{id:id(&v),key:"reasoning_effort".into(),value:"low".into()},
+                "during-new"=>New{},
+                _=>List{},
+            };
+            assert!(h.handle(op, |_|{}).is_err(), "{mode}");
+        } else { assert!(result.is_err(), "{mode}"); }
+        assert!(!run(&h,Status{}).to_string().contains("DO_NOT_RETAIN"));
+        assert!(h.handle(send(&v,"unsafe"), |_|{}).is_err());
+        assert_eq!(count(&h,"dispatch-count"),1);
+    }
+}
+
+#[test]
+fn detached_updates_block_list_resume_reconcile_and_other_prompt() {
+    for mode in ["list","resume","reconcile","prompt","topology","reply"] {
+        let (h,v)=boot();
+        let two=run(&h,New{})["sessions"][1]["id"].as_str().unwrap().to_owned();
+        assert!(h.handle(send(&v,"crash"), |_|{}).is_err());
+        run(&h,Disconnect{});
+        run(&h,Connect{});
+        let op=match mode {
+            "list"=>List{},
+            "resume"=>Resume{id:two},
+            "reconcile"=>Reconcile{id:id(&v)},
+            _=>{
+                let snap=run(&h,Resume{id:two.clone()});
+                Send{id:two, request:snap["next"].as_str().unwrap().into(), text:"ok".into()}
+            }
+        };
+        fs::write(h.gate.as_ref().unwrap().root.join("workspace/inject"),mode).unwrap();
+        let err=h.handle(op, |_|{}).unwrap_err();
+        assert!(err.contains("协议异常"),"{mode}: {err}");
+        assert_eq!(run(&h,Status{})["sessions"][0]["locked"],true);
+    }
+}
+
+#[test]
+fn catalog_rejects_ambiguous_selectors_and_strips_api() {
+    let raw: Value=serde_json::from_str(include_str!("../dsh_native_fixture_config.json")).unwrap();
+    for i in 0..8 {
+        let mut bad=raw.clone();
+        match i {
+            0=>bad.as_array_mut().unwrap().push(raw[0].clone()),
+            1=>bad[1]["category"]=json!("model"),
+            2=>bad[1]["id"]=json!("extra"),
+            3=>bad[1]["options"][1]=raw[1]["options"][0].clone(),
+            4=>bad[0]["options"][1]["options"][0]=raw[0]["options"][0]["options"][0].clone(),
+            5=>bad[0]["currentValue"]=raw[0]["options"][0]["options"][0]["value"].clone(),
+            6=>bad[0]["options"][1]["options"][1]["value"]=json!(r#"["deepseek-account", "deepseek-flash"]"#),
+            _=>bad[0]["options"][0]["group"]=json!("unknown"),
+        }
+        assert!(AcpConfigCatalog::live_options(&bad).is_err(),"{i}");
+    }
+    let (h,_)=boot();
+    let slot=h.connection.lock().unwrap();
+    let c=slot.as_ref().unwrap();
+    assert!(!json!(c.peer.client.recovery_state()).to_string().contains("deepseek-official"));
+    assert!(!json!(c.ledger.read().unwrap()).to_string().contains("deepseek-official"));
+}
+
+#[test]
+fn directory_inventory_session_policy_and_watch() {
+    for dir in ["agents-home","dsh-home","overlay","workspace","sessions"] {
+        let g=fixture();
+        fs::write(g.root.join(dir).join("config.yml"),"inert").unwrap();
+        assert!(g.verify().is_err(),"{dir}");
+    }
+    let mut g=fixture();
+    fs::write(g.root.join("sessions/one.jsonl"),"{}").unwrap();
+    assert!(!g.plan().unwrap().args[1].contains('/'));
+    assert!(gate::plain(&g.root.join("sessions/../workspace")).is_err());
+    g.verify().unwrap();
+    for flag in [Value::Null,json!(false),json!("true")] {
+        g.grant.report["credentials_watch_disabled"]=flag;
+        assert!(g.verify().is_err());
+    }
+    g.grant.report["credentials_watch_disabled"]=json!(true);
+    for rel in ["resources/app.asar.unpacked/native.node","chrome.dll"] {
+        let file=g.grant.install.join(rel);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(&file,b"inert").unwrap();
+        assert!(g.verify().is_err());
+        g.grant.dependencies.insert(rel.into(),digest(b"inert"));
+        g.verify().unwrap();
+        fs::write(&file,b"drift").unwrap();
+        assert!(g.verify().is_err());
+        fs::write(&file,b"inert").unwrap();
+    }
+}
+
+#[test]
+fn failed_hello_without_job_proof_keeps_owner() {
+    let mut g=fixture();
+    g.grant.agent_name="unprovable".into();
+    let h=Host::with_gate(Ok(g));
+    assert!(h.handle(Connect{}, |_|{}).is_err());
+    assert!(!h.close());
+    assert!(Ledger::open(h.gate.as_ref().unwrap()).is_err());
+    h.failed_start.lock().unwrap().as_mut().unwrap().0.job.unavailable=false;
+    assert!(h.close());
+    assert!(Ledger::open(h.gate.as_ref().unwrap()).is_ok());
+}
+
+#[test]
+fn exclusive_db_read_error_and_conflicting_receipt() {
+    let (h,v)=boot();
+    run(&h,send(&v,"ok"));
+    let g=h.gate.as_ref().unwrap();
+    let other=rusqlite::Connection::open(g.root.join("chat.sqlite3")).unwrap();
+    other.busy_timeout(Duration::ZERO).unwrap();
+    assert!(other.execute_batch("BEGIN IMMEDIATE").is_err());
+    {
+        let mut slot=h.connection.lock().unwrap();
+        let c=slot.as_mut().unwrap();
+        let mut b=c.book.clone();
+        b.turns[0].receipt=b.turns[0].outcome.clone();
+        assert!(c.ledger.save(&b).is_err());
+        c.ledger.fail_read=true;
+        c.ledger.fail_at=Some(0);
+    }
+    assert!(h.handle(New{}, |_|{}).is_err());
+    let snapshot=run(&h,Status{});
+    assert_eq!(snapshot["admitted"],false);
+    assert_eq!(snapshot["sessions"].as_array().unwrap().len(),1);
+    assert_eq!(snapshot["sessions"][0]["history"][0]["state"],"confirmed");
+}
+
+#[test]
+fn profile_drift_at_submit_never_reaches_writer() {
+    let (h,v)=boot();
+    let g=h.gate.as_ref().unwrap();
+    let out=h.handle(send(&v,"before"), |e| {
+        if e["kind"]=="registered" {
+            fs::write(g.root.join("dsh-home/plugin.yml"),"inert").unwrap();
+        }
+    });
+    assert!(out.is_err());
+    assert_eq!(count(&h,"dispatch-count"),0);
+    let status=run(&h,Status{});
+    assert_eq!(status["remaining"],3);
+    assert_eq!(status["sessions"][0]["history"][0]["state"],"notSent");
+}
+
+#[test]
+fn abrupt_host_exit_rolls_back_uncommitted_sidecar() {
+    const CHILD: &str = "LIBRAVION_SYNTHETIC_SQLITE_EXIT";
+    if std::env::var_os(CHILD).is_some() {
+        let (h,v)=boot();
+        run(&h,send(&v,"ok"));
+        let slot=h.connection.lock().unwrap();
+        let c=slot.as_ref().unwrap();
+        c.ledger.db.execute_batch("BEGIN IMMEDIATE; UPDATE live SET data='incomplete';").unwrap();
+        println!("SYNTHETIC_ROOT={}",h.gate.as_ref().unwrap().root.display());
+        std::process::exit(23); // no Drop, no COMMIT
+    }
+    let output=std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact","dsh_live::tests::abrupt_host_exit_rolls_back_uncommitted_sidecar","--nocapture"])
+        .env(CHILD,"1").output().unwrap();
+    assert_eq!(output.status.code(),Some(23));
+    let stdout=String::from_utf8(output.stdout).unwrap();
+    let path=stdout.split_once("SYNTHETIC_ROOT=").unwrap().1.lines().next().unwrap();
+    let mut g=fixture();
+    g.root=PathBuf::from(path);
+    assert_eq!(g.root.parent().unwrap(),std::env::temp_dir());
+    assert!(g.root.file_name().unwrap().to_string_lossy().starts_with("libravion-m5c-fix-"));
+    let (_,book)=Ledger::open(&g).unwrap();
+    assert_eq!(book.turns.len(),1);
+    assert_eq!(book.turns[0].state(),"confirmed");
 }
