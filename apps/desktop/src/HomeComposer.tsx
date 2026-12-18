@@ -113,10 +113,13 @@ export function HomeComposer({
             placeholder="输入你的问题或任务…（Enter 发送，Shift+Enter 换行）"
             onChange={event => onTextChange(event.target.value)}
             onKeyDown={event => {
-              if (event.key === 'Enter' && !event.shiftKey) {
-                event.preventDefault()
-                onSubmit()
-              }
+              if (event.key !== 'Enter' || event.shiftKey) return
+              // While an IME composition is active, Enter confirms the candidate
+              // word. It must never send the message.
+              if (event.nativeEvent.isComposing) return
+              event.preventDefault()
+              if (!canSubmit || disabled) return
+              onSubmit()
             }}
           />
           <div className="alpha2-controlbar">

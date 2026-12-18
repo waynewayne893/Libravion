@@ -7,7 +7,7 @@
 //   - a red card for a local process that exited unexpectedly, which must
 //     never be described as paused or resumable.
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { AlertTriangle, ArrowUp, Info, Square, XOctagon } from 'lucide-react'
 import { AgentBadge, AgentPicker } from './AgentPicker'
 import type { AgentCapabilityManifest, AgentId } from './agentCapability'
@@ -28,7 +28,13 @@ export type UnifiedSessionViewProps = {
   canSend: boolean
   sendHint: string
   streamingText?: string | null
+  /** True while the Agent is producing an answer. */
+  streaming?: boolean
+  /** True once a cancel request was registered. It is not a stop proof. */
+  cancelPending?: boolean
   onStop?: () => void
+  /** Agent specific recovery actions (connect, resume, read-only reconcile). */
+  actions?: ReactNode
   unknownOutcome?: { detail: string } | null
   onCheckStatus?: () => void
   processExit?: { exitCode: number | null } | null
@@ -53,7 +59,10 @@ export function UnifiedSessionView({
   canSend,
   sendHint,
   streamingText,
+  streaming = false,
+  cancelPending = false,
   onStop,
+  actions,
   unknownOutcome,
   onCheckStatus,
   processExit,
@@ -171,10 +180,13 @@ export function UnifiedSessionView({
             placeholder={'继续向 ' + manifest.displayName + ' 提问…'}
             onChange={event => onDraftChange(event.target.value)}
             onKeyDown={event => {
-              if (event.key === 'Enter' && !event.shiftKey) {
-                event.preventDefault()
-                onSend()
-              }
+              if (event.key !== 'Enter' || event.shiftKey) return
+              // While an IME composition is active, Enter confirms the candidate
+              // word. It must never send the message.
+              if (event.nativeEvent.isComposing) return
+              event.preventDefault()
+              if (!canSend || disabled) return
+              onSend()
             }}
           />
           <div className="alpha2-controlbar">
@@ -198,10 +210,15 @@ export function UnifiedSessionView({
               <Info size={12} />
               对话模式（工程写入未准入）
             </span>
-            {streamingText !== null && streamingText !== undefined && onStop ? (
-              <button type="button" className="control-chip alpha2-stop" onClick={onStop}>
+            {streaming && onStop ? (
+              <button
+                type="button"
+                className="control-chip alpha2-stop"
+                disabled={cancelPending}
+                onClick={onStop}
+              >
                 <Square size={12} />
-                停止
+                {cancelPending ? '取消已登记，等待原生终态' : '停止'}
               </button>
             ) : (
               <button
@@ -217,6 +234,7 @@ export function UnifiedSessionView({
           </div>
           {sendHint && <p className="alpha2-compose-hint">{sendHint}</p>}
           {lockedNotice && <p className="alpha2-compose-hint is-warning">{lockedNotice}</p>}
+          {actions && <div className="alpha2-session-actions">{actions}</div>}
         </div>
       </div>
     </div>

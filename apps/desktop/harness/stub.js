@@ -273,6 +273,7 @@ function runtimeEvent(kind, data, sessionId, requestId) {
 }
 
 window.__harness = {
+  failNewSession: false,
   markRunning() {
     if (lastChannel) {
       deliver(lastChannel, runtimeEvent('turn.started', { text: '原生轮次已开始' }, 11, 'req-harness-running'))
@@ -364,6 +365,9 @@ window.__TAURI_INTERNALS__ = {
         return JSON.parse(JSON.stringify(preview))
       }
       if (request.op === 'send') {
+        // The turn stays open so the running state, the stop control and the
+        // cancel path can be observed.
+        await new Promise(resolve => setTimeout(resolve, 4000))
         const session = preview.sessions.find(item => item.id === request.id)
         let sequence = 0
         const push = kind => {
@@ -420,6 +424,9 @@ window.__TAURI_INTERNALS__ = {
         return JSON.parse(JSON.stringify(preview))
       }
       if (request.op === 'new') {
+        if (window.__harness.failNewSession) {
+          throw new Error('harness: 新建会话被宿主拒绝')
+        }
         const created = {
           id: 'dsh-session-' + (preview.sessions.length + 1),
           agent: 'dsh',

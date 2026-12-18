@@ -5,7 +5,7 @@
 // settings) lives here; the Codex runtime, the multi-agent host and the
 // workspace store stay in Desktop.tsx.
 
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Inbox, Search, X } from 'lucide-react'
 import { Alpha2Sidebar } from './Alpha2Sidebar'
 import { Alpha2Topbar } from './Alpha2Topbar'
@@ -28,6 +28,8 @@ export type CodexSessionViewModel = {
   canSend: boolean
   sendHint: string
   streamingText: string | null
+  /** True while the Agent is producing an answer. */
+  streaming: boolean
   unknownOutcome: { detail: string } | null
   processExit: { exitCode: number | null } | null
   manifest: AgentCapabilityManifest
@@ -42,8 +44,18 @@ export type DshSessionViewModel = {
   canSend: boolean
   sendHint: string
   streamingText: string | null
+  /** True while the Agent is producing an answer. */
+  streaming: boolean
+  /** True once a cancel request was registered. It is not a stop proof. */
+  cancelPending: boolean
   unknownOutcome: { detail: string } | null
   lockedNotice: string
+  /** The local Agent runtime is not connected. */
+  connected: boolean
+  /** The historical session is known but not open yet. */
+  needsResume: boolean
+  /** The session carries an unconfirmed turn and stays locked. */
+  needsReconcile: boolean
   manifest: AgentCapabilityManifest
 }
 
@@ -59,12 +71,16 @@ export type Alpha2AppProps = {
   activeProjectId: number | null
   onSelectProject: (projectId: number | null) => void
   onCreateProject: () => void
-  onSendCodex: (text: string, model: string, effort: string) => void
-  onSendDsh: (text: string, model: string, effort: string) => void
-  onStartCodexSession: (text: string, model: string, effort: string) => void
-  onStartDshSession: (text: string, model: string, effort: string) => void
+  onSendCodex: (text: string, model: string, effort: string) => Promise<boolean>
+  onSendDsh: (text: string, model: string, effort: string) => Promise<boolean>
+  onStartCodexSession: (text: string, model: string, effort: string) => Promise<boolean>
+  onStartDshSession: (text: string, model: string, effort: string) => Promise<boolean>
   onStopCodex: () => void
   onStopDsh: () => void
+  onDshConnect: () => void
+  onDshDisconnect: () => void
+  onDshResume: () => void
+  onDshReconcile: () => void
   onCheckStatus: () => void
   onReconnect: () => void
   onOpenDiagnostics: () => void
@@ -100,6 +116,8 @@ export function Alpha2App(props: Alpha2AppProps) {
   const [composerThinking, setComposerThinking] = useState('')
   const [composerText, setComposerText] = useState('')
   const [composerProjectId, setComposerProjectId] = useState<number | null>(null)
+  const [sending, setSending] = useState(false)
+  const sendingRef = useRef(false)
 
   const filteredSessions = useMemo(() => {
     const needle = query.trim().toLowerCase()
@@ -156,16 +174,54 @@ export function Alpha2App(props: Alpha2AppProps) {
     setComposerThinking(defaultThinkingFor(model))
   }
 
-  function submitComposer() {
+  // One readiness rule for the button and for Enter: the Agent must be
+  // selectable, connected and idle, and the message must not be empty.
+  const composerReady =
+    composerText.trim().length > 0 &&
+    composerManifest?.availability === 'ready' &&
+    !sending
+
+  async function submitComposer() {
     const text = composerText.trim()
-    if (!text) return
-    if (composerAgentId === 'codex') {
-      props.onStartCodexSession(text, composerModelId, composerThinking)
-    } else {
-      props.onStartDshSession(text, composerModelId, composerThinking)
+    if (!text || !composerReady) return
+    if (sendingRef.current) return
+    sendingRef.current = true
+    setSending(true)
+    try {
+      const sent =
+        composerAgentId === 'codex'
+          ? await props.onStartCodexSession(text, composerModelId, composerThinking)
+          : await props.onStartDshSession(text, composerModelId, composerThinking)
+      // The draft is only cleared when the message really left the workspace.
+      // A failed send keeps the text so nothing is lost.
+      if (sent) {
+        setComposerText('')
+        setView('session')
+      }
+    } finally {
+      sendingRef.current = false
+      setSending(false)
     }
-    setComposerText('')
-    setView('session')
+  }
+
+  async function sendInSession(agent: 'codex' | 'deepseek-harness') {
+    if (sendingRef.current) return
+    sendingRef.current = true
+    setSending(true)
+    try {
+      if (agent === 'codex') {
+        const view = props.codexView
+        if (!view) return
+        await props.onSendCodex(view.draft, view.modelId, view.thinking)
+      } else {
+        const view = props.dshView
+        if (!view) return
+        await props.onSendDsh(view.draft, view.modelId, view.thinking)
+      }
+    } finally {
+      sendingRef.current = false
+      setSending(false)
+    }
   }
 
   const composerHint = !composerManifest
@@ -275,7 +331,7 @@ export function Alpha2App(props: Alpha2AppProps) {
                 text={composerText}
                 onTextChange={setComposerText}
                 onSubmit={submitComposer}
-                canSubmit={composerText.trim().length > 0}
+                canSubmit={composerReady}
                 submitHint={composerHint}
                 projects={props.projects}
                 projectId={composerProjectId}
@@ -295,10 +351,11 @@ export function Alpha2App(props: Alpha2AppProps) {
                 agentId="codex"
                 draft={props.codexView.draft}
                 onDraftChange={props.onCodexDraftChange}
-                onSend={() => props.onSendCodex(props.codexView?.draft ?? '', props.codexView?.modelId ?? '', props.codexView?.thinking ?? '')}
-                canSend={props.codexView.canSend}
+                onSend={() => void sendInSession('codex')}
+                canSend={props.codexView.canSend && !sending}
                 sendHint={props.codexView.sendHint}
                 streamingText={props.codexView.streamingText}
+                streaming={props.codexView.streaming}
                 onStop={props.onStopCodex}
                 unknownOutcome={props.codexView.unknownOutcome}
                 onCheckStatus={props.onCheckStatus}
@@ -323,14 +380,43 @@ export function Alpha2App(props: Alpha2AppProps) {
                 agentId="deepseek-harness"
                 draft={props.dshView.draft}
                 onDraftChange={props.onDshDraftChange}
-                onSend={() => props.onSendDsh(props.dshView?.draft ?? '', props.dshView?.modelId ?? '', props.dshView?.thinking ?? '')}
-                canSend={props.dshView.canSend}
+                onSend={() => void sendInSession('deepseek-harness')}
+                canSend={props.dshView.canSend && !sending}
                 sendHint={props.dshView.sendHint}
                 streamingText={props.dshView.streamingText}
+                streaming={props.dshView.streaming}
+                cancelPending={props.dshView.cancelPending}
                 onStop={props.onStopDsh}
                 unknownOutcome={props.dshView.unknownOutcome}
                 lockedNotice={props.dshView.lockedNotice}
+                actions={
+                  <>
+                    {!props.dshView.connected && (
+                      <button type="button" className="control-chip" onClick={props.onDshConnect}>
+                        连接 DeepSeek Harness
+                      </button>
+                    )}
+                    {props.dshView.connected && (
+                      <button type="button" className="control-chip" onClick={props.onDshDisconnect}>
+                        断开 DeepSeek Harness
+                      </button>
+                    )}
+                    {props.dshView.needsResume && (
+                      <button type="button" className="control-chip" onClick={props.onDshResume}>
+                        恢复原会话
+                      </button>
+                    )}
+                    {props.dshView.needsReconcile && (
+                      <button type="button" className="control-chip" onClick={props.onDshReconcile}>
+                        只读核对并解除本地锁
+                      </button>
+                    )}
+                  </>
+                }
               />
+            )}
+            {view === 'session' && !props.codexView && !props.dshView && (
+              <p className="alpha2-session-placeholder">正在打开会话…</p>
             )}
             {view === 'project' && <div className="alpha2-project">{props.projectPanel}</div>}
             {view === 'settings' && (

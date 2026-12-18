@@ -34,6 +34,8 @@ export type PreviewStream = {
   request: string
   text: string
   phase: string
+  /** True once the host registered a cancel request. It is not a stop proof. */
+  cancelRegistered: boolean
 }
 
 export type PreviewHost = {
@@ -44,7 +46,21 @@ export type PreviewHost = {
   stream: PreviewStream | null
   refresh: () => Promise<void>
   run: (operation: PreviewOperation) => Promise<PreviewSnapshot | null>
-  cancel: (agent: PreviewAgent, id: string, request: string) => Promise<void>
+  cancel: (agent: PreviewAgent, id: string, request: string) => Promise<boolean>
+  /** The last host error, readable synchronously by the caller. */
+  lastErrorRef: { current: string }
+}
+
+/** User facing stream phases. No engineering identifiers reach the interface. */
+const STREAM_PHASES: Record<string, string> = {
+  registered: '请求已登记',
+  delta: '正在回复',
+  usage: '正在回复',
+  terminal: '收到原生终态，正在保存',
+  committed: '已保存',
+  cancelRegistered: '取消已登记，等待原生终态',
+  unknown: '上一条指令状态尚未确认',
+  notSent: '未发送',
 }
 
 function previewIpc(
@@ -64,6 +80,7 @@ export function usePreviewHost(): PreviewHost {
   const [stream, setStream] = useState<PreviewStream | null>(null)
   const generation = useRef(0)
   const busyRef = useRef(false)
+  const lastErrorRef = useRef('')
   busyRef.current = busy
 
   const commit = useCallback((next: PreviewSnapshot) => {
@@ -97,6 +114,7 @@ export function usePreviewHost(): PreviewHost {
             request: operation.request,
             text: '',
             phase: '请求已登记',
+            cancelRegistered: false,
           })
           let sequence = 0
           receive = frame => {
@@ -114,7 +132,9 @@ export function usePreviewHost(): PreviewHost {
                 ? {
                     ...current,
                     text: current.text + (frame.kind === 'delta' && typeof frame.payload === 'string' ? frame.payload : ''),
-                    phase: frame.kind === 'delta' ? '正在回复' : frame.kind === 'usage' ? '正在回复' : '处理中',
+                    phase: STREAM_PHASES[frame.kind] ?? '处理中',
+                    cancelRegistered:
+                      current.cancelRegistered || frame.kind === 'cancelRegistered',
                   }
                 : current,
             )
@@ -126,6 +146,7 @@ export function usePreviewHost(): PreviewHost {
         return next
       } catch (e) {
         finished = true
+        lastErrorRef.current = String(e)
         if (token === generation.current) setError(String(e))
         return null
       } finally {
@@ -140,11 +161,31 @@ export function usePreviewHost(): PreviewHost {
     [commit],
   )
 
+  // A cancel request must always reach the host, even while a turn is running.
+  // It bypasses the single flight gate on purpose: a busy workspace must not make
+  // a running turn unstoppable. The host answers with a registered cancel,
+  // which is not a proof that the turn stopped.
   const cancel = useCallback(
-    async (agent: PreviewAgent, id: string, request: string) => {
-      await run({ op: 'cancel', agent, id, request })
+    async (agent: PreviewAgent, id: string, request: string): Promise<boolean> => {
+      try {
+        const next = await previewIpc({ op: 'cancel', agent, id, request })
+        commit(next)
+        setStream(current =>
+          current && current.agent === agent && current.id === id
+            ? {
+                ...current,
+                phase: STREAM_PHASES.cancelRegistered ?? '取消已登记，等待原生终态',
+                cancelRegistered: true,
+              }
+            : current,
+        )
+        return true
+      } catch (e) {
+        setError('取消请求未送达：' + String(e))
+        return false
+      }
     },
-    [run],
+    [commit],
   )
 
   // Opening the workbench initializes every configured, safe-to-start agent
@@ -186,5 +227,5 @@ export function usePreviewHost(): PreviewHost {
     return () => window.clearInterval(timer)
   }, [loading, commit])
 
-  return { snapshot, loading, busy, error, stream, refresh, run, cancel }
+  return { snapshot, loading, busy, error, stream, refresh, run, cancel, lastErrorRef }
 }

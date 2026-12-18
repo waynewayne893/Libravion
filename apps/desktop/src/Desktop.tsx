@@ -189,6 +189,11 @@ export function Desktop() {
   const [diagnosticCopyState, setDiagnosticCopyState] = useState('')
   const [dshDrafts, setDshDrafts] = useState<Record<string, string>>({})
   const [exitAcknowledged, setExitAcknowledged] = useState(false)
+  // The session the user picked, tracked until the workspace store confirms it.
+  const [sessionOverride, setSessionOverride] = useState<number | null>(null)
+  // The Codex session whose turn is currently streaming, so a background turn is
+  // never rendered inside an unrelated session.
+  const [streamingSessionId, setStreamingSessionId] = useState<number | null>(null)
   // The runtime resets its process record when a new connection attempt
   // starts. The interrupted execution is remembered here so the workspace can
   // still tell the user that the running turn was cut off and never resumed.
@@ -907,21 +912,24 @@ export function Desktop() {
     setModal(kind)
   }
 
-  async function run(label: string, fn: () => Promise<void>) {
-    if (working.current) return
+  async function run(label: string, fn: () => Promise<void>): Promise<boolean> {
+    if (working.current) return false
     working.current = true
     setBusy(label)
     setError('')
+    let ok = true
     try {
       await fn()
       setModal(undefined)
     } catch (e) {
+      ok = false
       setError(String(e))
     } finally {
       working.current = false
       setBusy('')
       setDelta('')
     }
+    return ok
   }
 
   const save = (edit: object) =>
@@ -1159,6 +1167,9 @@ export function Desktop() {
     : session
       ? 'codex:' + session.id
       : null
+  // While the store has not caught up with the picked session, the previous
+  // session must not stay on screen with the new title.
+  const codexSessionReady = sessionOverride === null || sessionOverride === session?.id
 
   const unresolvedTurn =
     data?.turns.find(turn => turn.state === 'unknown' || turn.state === 'pending') ?? null
@@ -1172,6 +1183,7 @@ export function Desktop() {
     : null
   const dshUnknown = dshLastTurn?.state === 'unknown'
   const dshConnected = preview.snapshot?.agents?.dsh?.connected === true
+  const dshStreaming = preview.stream !== null && preview.stream.agent === 'dsh'
 
   const codexSendHint = !profileAdmitted
     ? '当前仅准入纯文本对话模式，发送入口保持关闭。'
@@ -1179,9 +1191,11 @@ export function Desktop() {
       ? '停止状态尚未确认，禁止发送。'
       : unresolved
         ? '当前会话存在待确认记录，请先完成只读核对。'
-        : catalogEpoch === null
-          ? 'Codex 尚未连接本地运行时，正在自动初始化…'
-          : ''
+        : busy === '等待 Codex 回复' && streamingSessionId !== null && streamingSessionId !== session?.id
+          ? 'Codex 正在另一段会话中执行，请等待其完成。'
+          : catalogEpoch === null
+            ? 'Codex 尚未连接本地运行时，正在自动初始化…'
+            : ''
 
   const dshSendHint = !dshConnected
     ? 'DeepSeek Harness 尚未连接本地运行时，正在自动初始化…'
@@ -1191,10 +1205,12 @@ export function Desktop() {
         ? '该会话存在尚未确认的轮次，需先只读核对并解除本地锁。'
         : !activeDshSession.open
           ? '该会话尚未打开，请先恢复原会话或新建会话。'
-          : ''
+          : preview.busy
+            ? 'DeepSeek Harness 正在执行另一轮，请等待其完成。'
+            : ''
 
   const codexView: CodexSessionViewModel | null =
-    activeDshSessionId || !session
+    activeDshSessionId || !session || !codexSessionReady
       ? null
       : {
           title: session.name,
@@ -1218,7 +1234,11 @@ export function Desktop() {
             profileAdmitted &&
             !stopBlocked,
           sendHint: codexSendHint,
-          streamingText: busy === '等待 Codex 回复' ? delta || activity || busy : null,
+          streaming: busy === '等待 Codex 回复' && streamingSessionId === session.id,
+          streamingText:
+            busy === '等待 Codex 回复' && streamingSessionId === session.id
+              ? delta || activity || busy
+              : null,
           unknownOutcome: unresolvedTurn
             ? {
                 detail:
@@ -1246,8 +1266,19 @@ export function Desktop() {
           dshConnected &&
           !activeDshSession.locked &&
           activeDshSession.open &&
-          !dshUnknown,
+          !dshUnknown &&
+          !preview.busy &&
+          !dshStreaming,
         sendHint: dshSendHint,
+        streaming:
+          preview.stream !== null && preview.stream.id === activeDshSession.id,
+        cancelPending:
+          preview.stream !== null &&
+          preview.stream.id === activeDshSession.id &&
+          preview.stream.cancelRegistered,
+        connected: dshConnected,
+        needsResume: !activeDshSession.open,
+        needsReconcile: activeDshSession.locked,
         streamingText:
           preview.stream && preview.stream.id === activeDshSession.id
             ? preview.stream.text
@@ -1289,11 +1320,17 @@ export function Desktop() {
   function selectUnifiedSession(item: UnifiedSession) {
     if (item.agentId === 'codex') {
       setActiveDshSessionId(null)
+      setSessionOverride(Number(item.sourceId))
       void select(data?.project ?? null, Number(item.sourceId))
       return
     }
+    setSessionOverride(null)
     setActiveDshSessionId(item.sourceId)
   }
+
+  useEffect(() => {
+    setSessionOverride(null)
+  }, [data?.session])
 
   async function sendToCodex(
     sessionId: number,
@@ -1308,11 +1345,12 @@ export function Desktop() {
     if (catalogEpoch === null) throw new Error('Codex 尚未连接本地运行时，请稍候重试。')
     const validated = validateSelection(models, modelOverride, effortOverride || null)
     if (!validated.ok) throw new Error(validated.reason)
-    await run('等待 Codex 回复', async () => {
+    return run('等待 Codex 回复', async () => {
       cancelSentRef.current = null
       setSentCancelKey(null)
       active.current = crypto.randomUUID()
       activeSession.current = sessionId
+      setStreamingSessionId(sessionId)
       try {
         await invoke('send_text', {
           session: sessionId,
@@ -1323,20 +1361,27 @@ export function Desktop() {
           effort: validated.effort,
           prompt,
         })
+        // The draft is cleared only after the message really left the workspace.
+        setDrafts(prev => ({ ...prev, [sessionId]: '' }))
       } finally {
         active.current = ''
         activeSession.current = null
         cancelSentRef.current = null
         setSentCancelKey(null)
+        setStreamingSessionId(null)
         setActivity('')
         setData(await read())
       }
     })
   }
 
-  async function sendCodexMessage(text: string, modelOverride: string, effortOverride: string) {
+  async function sendCodexMessage(
+    text: string,
+    modelOverride: string,
+    effortOverride: string,
+  ): Promise<boolean> {
     const prompt = text.trim()
-    if (!prompt) return
+    if (!prompt) return false
     try {
       let targetId = session?.id ?? null
       if (targetId === null) {
@@ -1349,14 +1394,19 @@ export function Desktop() {
         setChoices(prev => ({ ...prev, [fresh.id]: { model: modelOverride, effort: effortOverride } }))
         targetId = fresh.id
       }
-      await sendToCodex(targetId, prompt, modelOverride, effortOverride)
+      return await sendToCodex(targetId, prompt, modelOverride, effortOverride)
     } catch (e) {
       setError(String(e))
+      return false
     }
   }
 
-  async function applyDshSelection(modelValue: string, effortValue: string) {
-    const target = activeDshSession
+  async function applyDshSelection(
+    modelValue: string,
+    effortValue: string,
+    sessionTarget?: PreviewSession | null,
+  ) {
+    const target = sessionTarget ?? activeDshSession
     if (!target?.config) return
     try {
       if (modelValue && target.config.modelConfigId && target.config.currentModel !== modelValue) {
@@ -1382,9 +1432,13 @@ export function Desktop() {
     }
   }
 
-  async function startCodexSession(text: string, modelOverride: string, effortOverride: string) {
+  async function startCodexSession(
+    text: string,
+    modelOverride: string,
+    effortOverride: string,
+  ): Promise<boolean> {
     const prompt = text.trim()
-    if (!prompt) return
+    if (!prompt) return false
     try {
       const created = await read({ kind: 'session', name: prompt.slice(0, 40), project: data?.project ?? null })
       setData(created)
@@ -1393,30 +1447,56 @@ export function Desktop() {
       const selected = await read({ kind: 'select', project: created.project, session: fresh.id })
       setData(selected)
       setChoices(prev => ({ ...prev, [fresh.id]: { model: modelOverride, effort: effortOverride } }))
-      await sendToCodex(fresh.id, prompt, modelOverride, effortOverride)
+      return await sendToCodex(fresh.id, prompt, modelOverride, effortOverride)
     } catch (e) {
       setError(String(e))
+      return false
     }
   }
 
-  function startDshSession(text: string, modelOverride: string, effortOverride: string) {
+  async function startDshSession(
+    text: string,
+    modelOverride: string,
+    effortOverride: string,
+  ): Promise<boolean> {
     const prompt = text.trim()
-    if (!prompt) return
-    void (async () => {
+    if (!prompt) return false
+    return await (async () => {
       try {
-        // A new conversation always opens a new host session, so the session
-        // list gains a row for it.
+        // A new conversation always opens a new host session. When the host
+        // refuses, the send stops here: falling back to an older session would
+        // put the message into a conversation the user did not pick.
+        const known = new Set(dshSessions.map(item => item.id))
         const created = await preview.run({ op: 'new', agent: 'dsh' })
-        const list = (created ?? preview.snapshot)?.sessions.filter(item => item.agent === 'dsh') ?? []
-        const target = list[list.length - 1] ?? activeDshSession ?? dshSessions[0] ?? null
-        if (!target) {
-          setError('DeepSeek Harness 尚未建立会话，请稍候重试。')
-          return
+        if (!created) {
+          setError(
+            'DeepSeek Harness 未能新建会话，已停止发送，未向任何既有会话发送内容。' +
+              (preview.lastErrorRef.current ? '（' + preview.lastErrorRef.current + '）' : ''),
+          )
+          return false
         }
-        setActiveDshSessionId(target.id)
-        await sendDshMessage(prompt, modelOverride, effortOverride, target)
+        const fresh =
+          created.sessions
+            .filter(item => item.agent === 'dsh')
+            .find(item => !known.has(item.id)) ?? null
+        if (!fresh) {
+          setError('DeepSeek Harness 未返回新会话，已停止发送，未向任何既有会话发送内容。')
+          return false
+        }
+        if (modelOverride && !fresh.config?.modelConfigId) {
+          setError('新会话尚未取得模型目录，无法应用所选模型，已停止发送。')
+          return false
+        }
+        if (effortOverride && !fresh.config?.effortConfigId) {
+          setError('新会话尚未取得思考强度选项，无法应用所选强度，已停止发送。')
+          return false
+        }
+        setActiveDshSessionId(fresh.id)
+        await applyDshSelection(modelOverride, effortOverride, fresh)
+        return await sendDshMessage(prompt, modelOverride, effortOverride, fresh)
       } catch (e) {
         setError(String(e))
+        return false
       }
     })()
   }
@@ -1426,32 +1506,62 @@ export function Desktop() {
     modelOverride: string,
     effortOverride: string,
     sessionTarget?: PreviewSession,
-  ) {
+  ): Promise<boolean> {
     const prompt = text.trim()
-    if (!prompt) return
-    const target = sessionTarget ?? activeDshSession ?? dshSessions[0] ?? null
+    if (!prompt) return false
+    // A send always targets the session the user is looking at. There is no
+    // fallback to another session.
+    const target = sessionTarget ?? activeDshSession
     const state = preview.snapshot?.agents?.dsh
-    if (!target || !state?.connected) {
+    if (!target) {
+      setError('尚未建立 DeepSeek Harness 会话，已停止发送。')
+      return false
+    }
+    if (!state?.connected) {
       setError('DeepSeek Harness 尚未连接本地运行时，请稍候重试。')
-      return
+      return false
     }
     if (!state.next) {
       setError('当前没有可用的请求标识，请重新连接 DeepSeek Harness。')
-      return
+      return false
     }
     try {
-      await applyDshSelection(modelOverride, effortOverride)
-      await preview.run({ op: 'send', agent: 'dsh', id: target.id, request: state.next, text: prompt })
-      setDshDrafts(prev => ({ ...prev, [target.id]: '' }))
+      await applyDshSelection(modelOverride, effortOverride, target)
+      const sent = await preview.run({ op: 'send', agent: 'dsh', id: target.id, request: state.next, text: prompt })
+      // The draft is cleared only when the host accepted the turn.
+      if (sent) setDshDrafts(prev => ({ ...prev, [target.id]: '' }))
+      return sent !== null
     } catch (e) {
       setError(String(e))
+      return false
     }
   }
 
+  // The cancel request must reach the host even while the turn is running.
+  // A registered cancel is not a proof that the turn stopped.
   async function stopDshTurn() {
     const stream = preview.stream
     if (!stream) return
-    await preview.cancel('dsh', stream.id, stream.request)
+    const accepted = await preview.cancel('dsh', stream.id, stream.request)
+    if (!accepted) setError('取消请求未送达，当前轮次仍在运行。')
+  }
+
+  async function connectDsh() {
+    await preview.run({ op: 'connect', agent: 'dsh' })
+  }
+
+  async function disconnectDsh() {
+    await preview.run({ op: 'disconnect', agent: 'dsh' })
+  }
+
+  async function resumeDshSession(id: string) {
+    await preview.run({ op: 'resume', agent: 'dsh', id })
+  }
+
+  // A read only reconcile clears the local unknown lock. It never resends the
+  // turn and it never reports the turn as successful or stopped.
+  async function reconcileDshSession(id: string) {
+    await preview.run({ op: 'reconcile', agent: 'dsh', id })
   }
 
   async function checkStatus() {
@@ -1925,6 +2035,14 @@ export function Desktop() {
         onStartDshSession={startDshSession}
         onStopCodex={cancelActiveTurn}
         onStopDsh={() => void stopDshTurn()}
+        onDshConnect={() => void connectDsh()}
+        onDshDisconnect={() => void disconnectDsh()}
+        onDshResume={() => {
+          if (activeDshSession) void resumeDshSession(activeDshSession.id)
+        }}
+        onDshReconcile={() => {
+          if (activeDshSession) void reconcileDshSession(activeDshSession.id)
+        }}
         onCheckStatus={() => void checkStatus()}
         onReconnect={() => void reconnectCodex()}
         onOpenDiagnostics={() => setDiagnosticsOpen(true)}

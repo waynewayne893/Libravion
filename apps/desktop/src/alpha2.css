@@ -725,6 +725,21 @@
   color: var(--warning);
 }
 
+.alpha2-session-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.alpha2-session-placeholder {
+  padding: 40px 24px;
+  font-size: 13px;
+  color: var(--muted);
+  text-align: center;
+}
+
 .alpha2-quick {
   display: grid;
   gap: 8px;
