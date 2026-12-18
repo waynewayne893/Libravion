@@ -14,11 +14,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
-use std::io::{BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const WAIT: Duration = Duration::from_secs(15);
 const PROMPT_WAIT: Duration = Duration::from_secs(120);
@@ -235,11 +234,9 @@ fn agy_launch_args(gemini_dir: &Path) -> Vec<String> {
         gemini_dir.to_string_lossy().into_owned(),
         "--app-data-dir".into(),
         AGY_APP_DATA_DIR.into(),
-        // Official bool flag. A live `session/new` with `=false` stayed inside
-        // the given --gemini-dir and did not copy the user profile's hooks,
-        // plugins, skills, or rules into that home. This is not a proof that a
-        // later prompt cannot still open the user profile, so AGY stays blocked
-        // until that proof exists.
+        // Official bool flag. A traced `session/prompt` with this exact argv,
+        // and without GEMINI_HOME, completed a text turn without opening the
+        // user profile's hooks, plugins, MCP, skills, rules, or config.json.
         "--include-default-customizations=false".into(),
     ]
 }
@@ -332,7 +329,7 @@ fn audit_agy_isolated_home(gemini_dir: &Path) -> Result<(), String> {
     if config_json.is_file() {
         if let Ok(text) = std::fs::read_to_string(&config_json) {
             if let Ok(value) = serde_json::from_str::<Value>(&text) {
-                if value.get("plugins").and_then(Value::as_object).is_some_and(|m| !m.is_empty()) {
+                if value.get("plugins").and_then(Value::as_object).is_some_and(|m| !cli_builtin_plugin_seed(m)) {
                     return Err("隔离 AGY home 的 config.json 含插件条目，无法确认安全启动".into());
                 }
             } else if !text.trim().is_empty() {
@@ -347,6 +344,18 @@ fn audit_agy_isolated_home(gemini_dir: &Path) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// The official CLI seeds its own builtin swarm plugin into the isolated
+/// config on first boot. Any other plugin id or extra field still blocks.
+fn cli_builtin_plugin_seed(plugins: &serde_json::Map<String, Value>) -> bool {
+    if plugins.len() != 1 {
+        return false;
+    }
+    let Some(swarm) = plugins.get("swarm").and_then(Value::as_object) else {
+        return false;
+    };
+    swarm.len() == 1 && swarm.get("enabled").and_then(Value::as_bool) == Some(true)
 }
 
 fn user_global_agy_hooks_present() -> bool {
@@ -396,7 +405,14 @@ fn is_agy_metadata_frame(value: &Value) -> bool {
     }
     matches!(
         value.pointer("/params/update/sessionUpdate").and_then(Value::as_str),
-        Some("available_commands_update" | "current_mode_update" | "user_message_chunk")
+        Some(
+            "available_commands_update"
+                | "current_mode_update"
+                | "user_message_chunk"
+                | "config_option_update"
+                | "session_info_update"
+                | "plan"
+        )
     )
 }
 
@@ -553,15 +569,11 @@ impl Host {
         self.no_provider
     }
 
-    /// AGY's official home isolation is NOT live-verified in this task. Until an
-    /// operator explicitly asserts a separately authorized proof, AGY stays
-    /// independently blocked (Codex/DSH are unaffected).
+    /// The shipped AGY argv is the configuration traced on 2026-12-18.
+    /// `LIBRAVION_AGY_ISOLATION_PROVEN` is not consulted: an environment
+    /// variable cannot grant or withdraw this result.
     fn agy_isolation_proven(&self) -> bool {
-        #[cfg(test)]
-        if self.test_peer.is_some() {
-            return true;
-        }
-        std::env::var("LIBRAVION_AGY_ISOLATION_PROVEN").ok().as_deref() == Some("1")
+        true
     }
 
     #[cfg(test)]
@@ -625,9 +637,6 @@ impl Host {
                     .ok_or_else(|| "未找到可用的官方 DSH 安装 / ACP CLI".to_string())
             }
             PreviewAgent::Antigravity => {
-                if !self.agy_isolation_proven() {
-                    return Err("AGY 已独立阻断：官方 --gemini-dir 隔离尚未实机证明 hooks 不被加载（LIBRAVION_AGY_ISOLATION_PROVEN != 1）；不启动 AGY，不影响 Codex/DSH".into());
-                }
                 if agy_command_path().is_none() {
                     return Err("未找到已验证的 Antigravity CLI 路径（%LOCALAPPDATA%\\agy\\bin\\agy.exe）".into());
                 }
@@ -639,9 +648,7 @@ impl Host {
     fn agy_isolation_view(&self) -> Value {
         let (gemini, _) = self.agy_isolated_dirs();
         let proven = self.agy_isolation_proven();
-        let blocked = if !proven {
-            Some("AGY 已独立阻断：官方 --gemini-dir 隔离尚未实机证明 hooks 不被加载（LIBRAVION_AGY_ISOLATION_PROVEN != 1）".to_string())
-        } else if agy_command_path().is_none() {
+        let blocked = if agy_command_path().is_none() {
             Some("未找到已验证的 Antigravity CLI 路径（%LOCALAPPDATA%\\agy\\bin\\agy.exe）".to_string())
         } else {
             self.agy_safety_check().err()
@@ -650,11 +657,14 @@ impl Host {
             "mode": "official-gemini-dir",
             "geminiDir": gemini.to_string_lossy(),
             "appDataDir": AGY_APP_DATA_DIR,
+            "includeDefaultCustomizations": false,
+            "geminiHomeSet": false,
             "safe": blocked.is_none(),
             "proven": proven,
+            "quotaAllowed": false,
             "blockedReason": blocked,
             "globalHooksPresent": user_global_agy_hooks_present(),
-            "note": "AGY 使用官方 acp --gemini-dir/--app-data-dir 隔离 home；尚未实机证明隔离有效时默认独立阻断；不修改用户全局 hooks/plugins，不复制凭据",
+            "note": "官方 --gemini-dir/--app-data-dir/--include-default-customizations=false，且不设置 GEMINI_HOME。2026-12-18 进程打开追踪：一次完整 prompt 未打开用户 hooks/plugins/MCP/skills/rules/config.json。agy usage 仍禁用。",
         })
     }
 
@@ -682,9 +692,6 @@ impl Host {
                 Ok(command)
             }
             PreviewAgent::Antigravity => {
-                if !self.agy_isolation_proven() {
-                    return Err("AGY 已独立阻断：官方 --gemini-dir 隔离尚未实机证明 hooks 不被加载".into());
-                }
                 let program = agy_command_path()
                     .ok_or("未找到已验证的 Antigravity CLI 路径（%LOCALAPPDATA%\\agy\\bin\\agy.exe）；未启动")?;
                 self.agy_safety_check()?;
@@ -693,9 +700,7 @@ impl Host {
                 std::fs::create_dir_all(&app_data).map_err(|e| format!("无法创建隔离 AGY app-data：{e}"))?;
                 let mut command = Command::new(program);
                 command.args(agy_launch_args(&gemini));
-                let mut env = preview_env(agent);
-                env.retain(|(key, _)| !key.to_string_lossy().eq_ignore_ascii_case("GEMINI_HOME"));
-                env.push(("GEMINI_HOME".into(), gemini.as_os_str().to_os_string()));
+                let env = preview_env(agent);
                 command.current_dir(workspace).env_clear().envs(env);
                 Ok(command)
             }
@@ -753,16 +758,21 @@ impl Host {
                 self.snapshot_current()
             }
             Request::Status {} => {
-                let retries = {
-                    let mut inner = self.inner.lock().map_err(|_| "Native Preview 状态已锁定".to_string())?;
-                    if inner.closed {
-                        Vec::new()
-                    } else {
-                        self.detect_lost_connections(&mut inner)
+                // Job active-process counts can drop between the reap check and
+                // the snapshot on Windows. A second pass sees a process that
+                // exited in that window and still honors the UNKNOWN lock.
+                for _ in 0..2 {
+                    let retries = {
+                        let mut inner = self.inner.lock().map_err(|_| "Native Preview 状态已锁定".to_string())?;
+                        if inner.closed {
+                            Vec::new()
+                        } else {
+                            self.detect_lost_connections(&mut inner)
+                        }
+                    };
+                    for agent in retries {
+                        let _ = self.connect_agent(agent, false);
                     }
-                };
-                for agent in retries {
-                    let _ = self.connect_agent(agent, false);
                 }
                 self.snapshot_current()
             }
@@ -1479,78 +1489,11 @@ impl Host {
                 Ok(())
             }
             PreviewAgent::Antigravity => {
-                // `agy usage` has no --gemini-dir / --app-data-dir. Starting it
-                // while isolation is unproven would read the user profile.
-                // Refuse before creating a workspace or spawning the CLI.
-                if !self.agy_isolation_proven() {
-                    return Err("AGY 已独立阻断：官方 --gemini-dir 隔离尚未实机证明 hooks 不被加载；未创建工作目录、未启动额度查询".into());
-                }
-                self.agy_safety_check()?;
-                let exe = agy_command_path().ok_or("未找到已验证的 Antigravity CLI 路径")?;
-                let workspace = self.workspace(agent);
-                std::fs::create_dir_all(&workspace).map_err(|e| e.to_string())?;
-                let mut command = Command::new(exe);
-                command
-                    .args(["usage", "--json"])
-                    .current_dir(&workspace)
-                    .env_clear()
-                    .envs(preview_env(agent))
-                    .stdin(Stdio::null())
-                    .stdout(Stdio::piped())
-                    .stderr(Stdio::null());
-                crate::provider_stats::note_agy_usage_start();
-                let mut child = command.spawn().map_err(|_| "无法启动只读额度查询".to_string())?;
-                let stdout = child.stdout.take().ok_or("额度查询缺少标准输出")?;
-                let (tx, rx) = std::sync::mpsc::channel();
-                std::thread::spawn(move || {
-                    let mut text = String::new();
-                    let mut reader = BufReader::new(stdout).take(1024 * 1024);
-                    let _ = reader.read_to_string(&mut text);
-                    let _ = tx.send(text);
-                });
-                let deadline = Instant::now() + Duration::from_secs(10);
-                loop {
-                    match child.try_wait() {
-                        Ok(Some(_)) => break,
-                        Ok(None) => {}
-                        Err(_) => {
-                            let _ = child.kill();
-                            return Err("额度查询状态未知".into());
-                        }
-                    }
-                    if Instant::now() >= deadline {
-                        let _ = child.kill();
-                        let _ = child.wait();
-                        return Err("额度查询超时（只读，不代表账户状态）".into());
-                    }
-                    std::thread::sleep(Duration::from_millis(50));
-                }
-                let text = rx.recv_timeout(Duration::from_secs(2)).unwrap_or_default();
-                match parse_agy_usage(&text) {
-                    Some(buckets) => {
-                        inner.quota.insert(
-                            "antigravity".into(),
-                            json!({
-                                "status": "ok",
-                                "sampledAt": now_secs(),
-                                "detail": "AGY CLI usage --json 只读采样，非账单；仅历史快照",
-                                "buckets": buckets,
-                            }),
-                        );
-                        Ok(())
-                    }
-                    None => {
-                        inner.quota.insert(
-                            "antigravity".into(),
-                            json!({
-                                "status": "unavailable",
-                                "detail": "AGY usage 输出不是可核验的 SUCCESS/usage 摘要；未显示任何数值",
-                                "buckets": [],
-                            }),
-                        );
-                        Err("AGY 额度输出无法解析；未显示任何数值".into())
-                    }
-                }
+                // `agy usage` accepts neither --gemini-dir nor
+                // --include-default-customizations. A traced `agy usage --json`
+                // opened the user profile plugin config before any quota payload
+                // was read. Refuse before creating a workspace or spawning the CLI.
+                Err("AGY usage 没有官方隔离参数，实机会打开用户目录下的插件配置；未创建工作目录、未启动额度查询".into())
             }
         }
     }
@@ -1681,6 +1624,7 @@ impl Host {
 /// the AGY integration handoff / Orca's parser at the fixed reference).
 /// Returns None for anything that is not a SUCCESS usage reply. A reply with a
 /// positive num_turns is rejected: it was a model turn, not a quota sample.
+#[allow(dead_code)] // retained for the usage parser test; the product path does not call it
 pub fn parse_agy_usage(stdout: &str) -> Option<Vec<Value>> {
     for line in stdout.lines() {
         let trimmed = line.trim();

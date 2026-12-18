@@ -21,6 +21,16 @@
 - [√] 浏览器验收：`apps/desktop/harness/` 为 dev-only 桩化 IPC 验收入口（不进生产包），覆盖 UX-01~UX-10 十条交互证据。
 - [ ] 独立复核（`review`）与人工验收（`acceptance`）待 Human 授权后另行发起；远端候选 SHA 与 Draft PR 未创建。
 - **验证范围与限制**：浏览器验收使用桩化 Tauri IPC，真实 Rust 宿主（Codex / DSH 进程、Antigravity 隔离判定、SQLite 读回）未被实机驱动；`continuity` / `scheduler` 观测在桩环境恒为 Not Loaded，快照数据内容以真实后端为准。Codex 会话列表受后端 `store.rs` 契约限制，只返回当前项目下的会话。窄窗（<1024px）层级已写入 CSS，未在本次浏览器环境中做视觉核验。
+
+## [#23](https://github.com/waynewayne893/Libravion/issues/23) · AGY-NATIVE-002
+
+- 分支 `grokbuild/agy-native-002`，输入 `3015dd735fe1cd85f3796bb975cc2f64d5cabed3`（Alpha.1，AGY 仍阻断）。未改 `minimax/ux-001-alpha2-p0` 工作树，未合并 main。
+- [√] 官方参数 `--gemini-dir`、`--app-data-dir antigravity-acp`、`--include-default-customizations=false`，且不设置 `GEMINI_HOME`。硬件断点追踪到一次完整 prompt 回复 `OK`，用户 hooks / plugins / MCP / skills / rules / `config.json` 打开次数为 0。阳性对照能看到对本机 `hooks.json` 的打开。
+- [√] 会话门禁改为这条已追踪的启动配置。`LIBRAVION_AGY_ISOLATION_PROVEN` 不再被读取。
+- [√] `agy usage` 在读到结果前打开用户 `antigravity-cli\secplugins\config.json`。额度在创建目录和启动 CLI 之前拒绝，不阻塞会话。
+- [√] 产品路径实机：钥匙串自动连接、动态模型、`thought_level=low`、流式 OK、关闭后 Runtime 为 0、历史 resume、hooks 失败后的人工恢复、取消登记且 `stopConfirmed=false`。Rust `native_preview::tests` 24 passed。Node `native-preview.test.mjs` 8 passed。
+- 候选：`D:\Libravion\agy-native-002-proof\candidate\Libravion.exe`，13,837,824 bytes，SHA-256 `B6C097F6E37AF0600F4216A2EA5112CB8A57AB76C7C6C690CA56F3CFB44F6541`。未做窗口冒烟。
+- 残余：daemon 目录对象；额度禁用；无 OS 沙箱；取消不证明停止。CLI 内置 `plugins.swarm` 种子允许重启，其他插件仍阻断。Alpha.2 接续说明见 [AGY-NATIVE-002](docs/delivery/AGY-NATIVE-002.md)。
 ## [#23](https://github.com/waynewayne893/Libravion/issues/23) · Windows Personal Alpha v0.1.0-alpha.1
 
 - 状态：**READY FOR HUMAN HANDS-ON TEST — PARTIAL AGENT SUPPORT**。`review=pending`，`acceptance=pending`。执行者自测不是 Human 验收。
