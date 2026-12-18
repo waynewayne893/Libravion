@@ -4,7 +4,8 @@
 | --- | --- |
 | Task | LIBRAVION-UX-001 · Alpha.2 Unified Workspace（P0 闭环） |
 | 输入基线 | `dsh/mvp-triple-agent-connection-001` @ `3015dd735` |
-| 候选提交 | `minimax/ux-001-alpha2-p0` @ `750de3797`（本记录随附一次文档提交） |
+| 候选提交 | `minimax/ux-001-alpha2-p0`：`750de3797`（功能）、`730003f46`（本交付记录） |
+| 远端候选 SHA | `origin/minimax/ux-001-alpha2-p0` @ `730003f469afdb200646f60e4d0bad3b5863e470`（`git ls-remote` 回填） |
 | 工作树 | `worktrees/ux-001-alpha2-p0/Libravion` |
 | 权威输入 | `libravion-ux-001-engineering-handoff-spec.md`（主规范）、`libravion-ux-001-unified-workspace-prototype.html`（视觉与交互参考） |
 | 范围 | 仅 P0 前端信息架构与状态呈现重组；未改后端、适配器协议、安全门禁与 DB-02 取证结构 |
@@ -93,4 +94,4 @@ npm run test       # node --test test/mock.test.mjs — 3 pass / 0 fail
 - `continuity` / `scheduler` 观测在桩环境恒为 `Not Loaded`，诊断页的观测**渲染路径**已验证，**数据内容**以真实后端为准。
 - Codex 会话列表受后端 `store.rs` 契约限制：`workspace` 只返回当前项目下的会话与当前选中会话的 turns，因此统一列表中的 Codex 会话按项目过滤，`needs_human` 状态只归属于当前选中会话。
 - 窄窗层级（<1024px 浮层侧栏 / 覆盖式抽屉）已写入 CSS 断点，未在本次浏览器环境中做视觉核验（浏览器窗口尺寸不可控）。
-- 未推送远端、未创建 PR；独立复核与人工验收待 Human 授权后另行发起。
+- 已按 Human 授权推送任务分支 `origin/minimax/ux-001-alpha2-p0`；未创建 PR。独立复核与人工验收待另行发起。
