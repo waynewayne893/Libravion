@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Libravion Alpha.2 UI Harness (dev only)</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <!-- Dev-only harness: stubs the Tauri IPC layer so the Alpha.2 shell can be
+         exercised in a plain browser. Not part of the shipped desktop bundle. -->
+    <script type="module">
+      import('./stub.js?t=' + Date.now()).then(() => import('./main.tsx'))
+    </script>
+  </body>
+</html>

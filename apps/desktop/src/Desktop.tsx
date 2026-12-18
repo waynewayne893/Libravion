@@ -1,31 +1,7 @@
 import { Channel, invoke } from '@tauri-apps/api/core'
 import { useEffect, useRef, useState } from 'react'
-import {
-  Activity,
-  ArrowUp,
-  Bot,
-  Cable,
-  Check,
-  Database,
-  FileText,
-  Folder,
-  FolderPlus,
-  House,
-  LayoutGrid,
-  MessageSquare,
-  Moon,
-  Pencil,
-  Plus,
-  ShieldCheck,
-  Square,
-  Sun,
-  Trash2,
-} from 'lucide-react'
-import darkMark from '../../../docs/assets/brand/libravion-mark-dark.svg'
-import lightMark from '../../../docs/assets/brand/libravion-mark-light.svg'
+import { Check, Pencil, Plus, Trash2 } from 'lucide-react'
 import { ActivityPanel } from './ActivityPanel'
-import { DshNativePanel } from './DshNativePanel'
-import { NativePreview } from './NativePreview'
 import { codexAutoConnectBlock, codexAutoReconnectBlock } from './connectionLifecycle'
 import { ContinuityPanel } from './ContinuityPanel'
 import { ControlCenterNative, deriveCodexLiveStatus } from './ControlCenterNative'
@@ -73,21 +49,15 @@ import {
   type HarnessCapabilityState,
   type WorkspaceBindingDraft,
 } from './harness'
-import {
-  ExecutionProfilePanel,
-  SecurityGatesBanner,
-  WorkspaceIdentityCard,
-} from './HarnessPanels'
-import { type Catalog, effortPlaceholder, type ModelSpec, selectEffortOnModelChange, validateSelection } from './models'
+import { WorkspaceIdentityCard } from './HarnessPanels'
+import { type Catalog, type ModelSpec, selectEffortOnModelChange, validateSelection } from './models'
 import {
   beginConnectAttempt,
   completeConnectAttempt,
   connectionPhaseLabel,
-  connectionPhaseTone,
   createActivityState,
   eventCursor,
   failConnectAttempt,
-  formatElapsed,
   isConnectedPhase,
   markCancelInvokeAccepted,
   markManualDisconnect,
@@ -116,7 +86,31 @@ import {
   type ControlCenterObservationBook,
   type SchedulerObservationBook,
 } from './observationModel'
+import { Alpha2App, type CodexSessionViewModel, type DshSessionViewModel } from './Alpha2App'
+import { usePreviewHost } from './previewHost'
+import {
+  agyIsolationGate,
+  buildAgyManifest,
+  buildCodexManifest,
+  buildDshManifest,
+  orderedManifests,
+  type AgentCapabilityManifest,
+} from './agentCapability'
+import {
+  codexSessionsToUnified,
+  codexTurnsToMessages,
+  dshSessionMessages,
+  dshSessionsToUnified,
+  groupUnifiedSessions,
+  type UnifiedSession,
+} from './unifiedSession'
+import type { PendingDecision } from './GlobalActivityDrawer'
+import type { PreviewSession } from './nativePreviewModel'
+import { copyToClipboard } from './clipboard'
+import { DshFixtureDiagnostics } from './DshNativePanel'
+import { DshLive } from './DshLive'
 import './desktop.css'
+import './alpha2.css'
 
 type Item = { id: number; name: string }
 type Resource = Item & { text: string }
@@ -150,8 +144,6 @@ const titles = {
   renameSession: '重命名会话',
   removeResource: '移除资源',
   workspaceBinding: '绑定工程工作区身份（本地声明）',
-  connect: '连接 Codex',
-  send: '确认发送',
 }
 type Modal = keyof typeof titles
 const read = (edit?: object) => invoke<Snapshot>('workspace', { edit: edit ?? null })
@@ -160,8 +152,7 @@ export function Desktop() {
   const [data, setData] = useState<Snapshot>()
   const [adapter, setAdapter] = useState<Adapter>()
   const [capabilityState, setCapabilityState] = useState<HarnessCapabilityState>({ status: 'loading' })
-  const [selectedProfile, setSelectedProfile] = useState<ExecutionProfileId>('chatOnly')
-  const [profileOpen, setProfileOpen] = useState(false)
+  const [selectedProfile] = useState<ExecutionProfileId>('chatOnly')
   const [workspaceBindings, setWorkspaceBindings] = useState<Record<number, WorkspaceBindingDraft>>(
     () => loadWorkspaceBindings(),
   )
@@ -189,19 +180,25 @@ export function Desktop() {
   const [activityState, setActivityState] = useState<RuntimeActivityState>(() =>
     createActivityState(),
   )
-  const [activityOpen, setActivityOpen] = useState(false)
   const [nowMs, setNowMs] = useState(() => Date.now())
   const [drafts, setDrafts] = useState<Record<number, string>>({})
   const [delta, setDelta] = useState('')
   const [light, setLight] = useState(() => localStorage.getItem('libravion.theme') === 'light')
-  const [dshVisited, setDshVisited] = useState(false)
-  const [view, setView] = useState<'workspace' | 'control' | 'dsh' | 'preview'>('workspace')
+  const [activeDshSessionId, setActiveDshSessionId] = useState<string | null>(null)
+  const [diagnosticsOpen, setDiagnosticsOpen] = useState(false)
+  const [diagnosticCopyState, setDiagnosticCopyState] = useState('')
+  const [dshDrafts, setDshDrafts] = useState<Record<string, string>>({})
+  const [exitAcknowledged, setExitAcknowledged] = useState(false)
+  // The runtime resets its process record when a new connection attempt
+  // starts. The interrupted execution is remembered here so the workspace can
+  // still tell the user that the running turn was cut off and never resumed.
+  const [lastExit, setLastExit] = useState<{ exitCode: number | null; at: number } | null>(null)
+  const preview = usePreviewHost()
   const [autoConnectNote, setAutoConnectNote] = useState('')
   const [noProviderMode, setNoProviderMode] = useState<boolean | null>(null)
   const autoConnectAttempted = useRef(false)
   const autoReconnectUsed = useRef(false)
   const autoReconnectInFlight = useRef(false)
-  const [rightTab, setRightTab] = useState<'continuity' | 'workspace'>('continuity')
   const [continuityObservations, setContinuityObservations] = useState<ContinuityObservationBook>(
     () => emptyContinuityObservationBook(),
   )
@@ -877,10 +874,9 @@ export function Desktop() {
   }, [project?.id])
 
   useEffect(() => {
-    if (view === 'control') {
-      void refreshScheduler(selectedTaskId, selectedPoolId)
-    }
-  }, [view, selectedTaskId, selectedPoolId])
+    if (!diagnosticsOpen) return
+    void refreshScheduler(selectedTaskId, selectedPoolId)
+  }, [diagnosticsOpen, selectedTaskId, selectedPoolId])
 
   useEffect(() => {
     setAmbiguousReceipt('')
@@ -889,9 +885,9 @@ export function Desktop() {
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       if (modal || !(event.ctrlKey || event.metaKey) || event.altKey || event.isComposing) return
-      if (event.shiftKey && event.key.toLowerCase() === 'm') {
+      if (event.key.toLowerCase() === 'k') {
         event.preventDefault()
-        setView(v => (v === 'workspace' ? 'control' : 'workspace'))
+        window.dispatchEvent(new CustomEvent('libravion:open-search'))
       }
     }
     window.addEventListener('keydown', onKeyDown)
@@ -899,12 +895,6 @@ export function Desktop() {
   }, [modal])
 
   function open(kind: Modal, initial = '') {
-    if (kind === 'connect') {
-      setAdapter(undefined)
-      invoke<Adapter>('adapter')
-        .then(setAdapter)
-        .catch(e => setError(String(e)))
-    }
     if (kind === 'workspaceBinding' && project) {
       const existing = workspaceBindings[project.id] ?? createEmptyWorkspaceBinding(project.id)
       setBindingForm(existing)
@@ -1017,6 +1007,11 @@ export function Desktop() {
       } else if (event.runtimeId !== boundRuntime) {
         return
       }
+      if (event.kind === 'process.exit') {
+        const exitCode = typeof event.data?.code === 'number' ? event.data.code : null
+        setExitAcknowledged(false)
+        setLastExit({ exitCode, at: Date.now() })
+      }
       setActivityState(prev => reduceRuntimeEvent(prev, event, result))
       if (result === 'gap') {
         setError('事件有缺口，请核对本地记录。')
@@ -1115,51 +1110,6 @@ export function Desktop() {
       return
     }
 
-    if (kind === 'connect') {
-      return run('正在发现模型', async () => {
-        autoReconnectUsed.current = false
-        setAutoConnectNote('')
-        await connectCodex()
-      })
-    }
-
-    if (kind === 'send' && session) {
-      return run('等待 Codex 回复', async () => {
-        if (!profileAdmitted) {
-          throw new Error('真实环境仅允许 Chat Only，所选工程模式尚未准入')
-        }
-        if (stopBlocked || activityState.phase === 'process_unknown') {
-          throw new Error('当前存在未证实停止或未确认退出进程，禁止发送')
-        }
-        if (catalogEpoch === null) throw new Error('请先连接 Codex')
-        if (!selection.ok) throw new Error(selection.reason)
-        setModal(undefined)
-        cancelSentRef.current = null
-        setSentCancelKey(null)
-        active.current = crypto.randomUUID()
-        activeSession.current = session.id
-        try {
-          await invoke('send_text', {
-            session: session.id,
-            runtimeId: runtime.current,
-            requestId: active.current,
-            catalogEpoch,
-            model,
-            effort: selection.effort,
-            prompt: draft,
-          })
-          update('')
-        } finally {
-          active.current = ''
-          activeSession.current = null
-          cancelSentRef.current = null
-          setSentCancelKey(null)
-          setActivity('')
-          setData(await read())
-        }
-      })
-    }
-
     if (kind === 'project') return save({ kind, name })
     if (kind === 'session') return save({ kind, name, project: data?.project })
     if (kind === 'resource') return save({ kind, name, text, project: data?.project })
@@ -1167,9 +1117,402 @@ export function Desktop() {
     return save({ kind, name, id: kind === 'renameProject' ? project?.id : session?.id })
   }
 
+  // ---- Alpha.2 capability manifests (driven by real adapter state) --------
+  const dshSessions = preview.snapshot?.sessions.filter(item => item.agent === 'dsh') ?? []
+  const activeDshSession = dshSessions.find(item => item.id === activeDshSessionId) ?? null
+  const dshCatalog = activeDshSession?.config ?? dshSessions.find(item => item.config)?.config ?? null
+
+  const codexManifest: AgentCapabilityManifest = buildCodexManifest({
+    models,
+    capabilityState,
+    adapterBlocked: adapter?.blocked === true,
+    adapterWarning: adapter?.warning ?? null,
+    connected: isConnectedPhase(activityState.phase),
+  })
+  const dshManifest: AgentCapabilityManifest = buildDshManifest({
+    state: preview.snapshot?.agents?.dsh,
+    catalog: dshCatalog,
+    installedVersion: null,
+  })
+  const agyGate = agyIsolationGate(preview.snapshot)
+  const agyManifest: AgentCapabilityManifest = buildAgyManifest({
+    state: preview.snapshot?.agents?.antigravity,
+    blockedReason: agyGate.blockedReason,
+    installAvailable: agyGate.installAvailable,
+  })
+  const manifests = orderedManifests([codexManifest, dshManifest, agyManifest])
+
+  // ---- Cross-vendor unified session list ---------------------------------
+  const unifiedCodex = codexSessionsToUnified({
+    sessions: data?.sessions ?? [],
+    turns: data?.turns ?? [],
+    selectedSessionId: session?.id ?? null,
+    activityState,
+    busy: busy === '等待 Codex 回复',
+    projectId: data?.project ?? null,
+  })
+  const unifiedDsh = dshSessionsToUnified(preview.snapshot, preview.stream?.id ?? null)
+  const unifiedSessions = [...unifiedCodex, ...unifiedDsh]
+  const sessionGroups = groupUnifiedSessions(unifiedSessions)
+  const activeSessionKey = activeDshSession
+    ? 'dsh:' + activeDshSession.id
+    : session
+      ? 'codex:' + session.id
+      : null
+
+  const unresolvedTurn =
+    data?.turns.find(turn => turn.state === 'unknown' || turn.state === 'pending') ?? null
+  // A local process that exited with a non-zero code interrupts the running
+  // turn. It is reported even when the one allowed reconnect restored the
+  // connection, because the interrupted turn itself is never resumed.
+  const codexExited =
+    lastExit !== null && lastExit.exitCode !== null && lastExit.exitCode !== 0 && !exitAcknowledged
+  const dshLastTurn = activeDshSession
+    ? activeDshSession.history[activeDshSession.history.length - 1] ?? null
+    : null
+  const dshUnknown = dshLastTurn?.state === 'unknown'
+  const dshConnected = preview.snapshot?.agents?.dsh?.connected === true
+
+  const codexSendHint = !profileAdmitted
+    ? '当前仅准入纯文本对话模式，发送入口保持关闭。'
+    : stopBlocked
+      ? '停止状态尚未确认，禁止发送。'
+      : unresolved
+        ? '当前会话存在待确认记录，请先完成只读核对。'
+        : catalogEpoch === null
+          ? 'Codex 尚未连接本地运行时，正在自动初始化…'
+          : ''
+
+  const dshSendHint = !dshConnected
+    ? 'DeepSeek Harness 尚未连接本地运行时，正在自动初始化…'
+    : !activeDshSession
+      ? '尚未建立 DeepSeek Harness 会话。'
+      : activeDshSession.locked
+        ? '该会话存在尚未确认的轮次，需先只读核对并解除本地锁。'
+        : !activeDshSession.open
+          ? '该会话尚未打开，请先恢复原会话或新建会话。'
+          : ''
+
+  const codexView: CodexSessionViewModel | null =
+    activeDshSessionId || !session
+      ? null
+      : {
+          title: session.name,
+          draft,
+          messages: codexTurnsToMessages(
+            (data?.turns ?? []).map(turn => ({
+              id: turn.id,
+              prompt: turn.prompt,
+              reply: turn.reply,
+              state: turn.state,
+            })),
+          ),
+          modelId: model,
+          thinking: effort,
+          canSend:
+            draft.trim().length > 0 &&
+            !busy &&
+            catalogEpoch !== null &&
+            selection.ok &&
+            !unresolved &&
+            profileAdmitted &&
+            !stopBlocked,
+          sendHint: codexSendHint,
+          streamingText: busy === '等待 Codex 回复' ? delta || activity || busy : null,
+          unknownOutcome: unresolvedTurn
+            ? {
+                detail:
+                  '该记录的结果尚未确认，系统不会自动重发；只读核对不会触发任何新指令。',
+              }
+            : null,
+          processExit: codexExited
+            ? { exitCode: lastExit?.exitCode ?? null }
+            : null,
+          manifest: codexManifest,
+        }
+
+  const dshView: DshSessionViewModel | null = activeDshSession
+    ? {
+        title: activeDshSession.title,
+        draft: dshDrafts[activeDshSession.id] ?? '',
+        messages: dshSessionMessages(activeDshSession),
+        modelId:
+          dshManifest.models.find(item => item.id === activeDshSession.model)?.id ??
+          activeDshSession.model ??
+          '',
+        thinking: activeDshSession.effort ?? '',
+        canSend:
+          (dshDrafts[activeDshSession.id] ?? '').trim().length > 0 &&
+          dshConnected &&
+          !activeDshSession.locked &&
+          activeDshSession.open &&
+          !dshUnknown,
+        sendHint: dshSendHint,
+        streamingText:
+          preview.stream && preview.stream.id === activeDshSession.id
+            ? preview.stream.text
+            : null,
+        unknownOutcome: dshUnknown
+          ? { detail: '该轮次的结果尚未确认，系统不会自动重发。' }
+          : null,
+        lockedNotice: activeDshSession.locked
+          ? '该会话存在尚未确认的轮次，需先只读核对并解除本地锁（不会重发）。'
+          : '',
+        manifest: dshManifest,
+      }
+    : null
+
+  const pendingDecisions: PendingDecision[] = [
+    ...unifiedCodex
+      .filter(item => item.status === 'needs_human')
+      .map(item => ({
+        id: item.key,
+        typeLabel: '状态待确认',
+        risk: '需要人工核对',
+        title: '「' + item.title + '」存在尚未确认的指令结果',
+        source: '会话：' + item.title,
+        agentId: 'codex' as const,
+      })),
+    ...unifiedDsh
+      .filter(item => item.status === 'needs_human')
+      .map(item => ({
+        id: item.key,
+        typeLabel: '状态待确认',
+        risk: '需要人工核对',
+        title: '「' + item.title + '」存在尚未确认的指令结果',
+        source: '会话：' + item.title,
+        agentId: 'deepseek-harness' as const,
+      })),
+  ]
+
+  // ---- Alpha.2 actions ----------------------------------------------------
+  function selectUnifiedSession(item: UnifiedSession) {
+    if (item.agentId === 'codex') {
+      setActiveDshSessionId(null)
+      void select(data?.project ?? null, Number(item.sourceId))
+      return
+    }
+    setActiveDshSessionId(item.sourceId)
+  }
+
+  async function sendToCodex(
+    sessionId: number,
+    prompt: string,
+    modelOverride: string,
+    effortOverride: string,
+  ) {
+    if (!profileAdmitted) throw new Error('真实环境仅准入纯文本对话模式。')
+    if (stopBlocked || activityState.phase === 'process_unknown') {
+      throw new Error('当前存在未证实的停止状态或未确认退出的进程，禁止发送。')
+    }
+    if (catalogEpoch === null) throw new Error('Codex 尚未连接本地运行时，请稍候重试。')
+    const validated = validateSelection(models, modelOverride, effortOverride || null)
+    if (!validated.ok) throw new Error(validated.reason)
+    await run('等待 Codex 回复', async () => {
+      cancelSentRef.current = null
+      setSentCancelKey(null)
+      active.current = crypto.randomUUID()
+      activeSession.current = sessionId
+      try {
+        await invoke('send_text', {
+          session: sessionId,
+          runtimeId: runtime.current,
+          requestId: active.current,
+          catalogEpoch,
+          model: modelOverride,
+          effort: validated.effort,
+          prompt,
+        })
+      } finally {
+        active.current = ''
+        activeSession.current = null
+        cancelSentRef.current = null
+        setSentCancelKey(null)
+        setActivity('')
+        setData(await read())
+      }
+    })
+  }
+
+  async function sendCodexMessage(text: string, modelOverride: string, effortOverride: string) {
+    const prompt = text.trim()
+    if (!prompt) return
+    try {
+      let targetId = session?.id ?? null
+      if (targetId === null) {
+        const created = await read({ kind: 'session', name: prompt.slice(0, 40), project: data?.project ?? null })
+        setData(created)
+        const fresh = created.sessions[0]
+        if (!fresh) throw new Error('无法创建本地会话。')
+        const selected = await read({ kind: 'select', project: created.project, session: fresh.id })
+        setData(selected)
+        setChoices(prev => ({ ...prev, [fresh.id]: { model: modelOverride, effort: effortOverride } }))
+        targetId = fresh.id
+      }
+      await sendToCodex(targetId, prompt, modelOverride, effortOverride)
+    } catch (e) {
+      setError(String(e))
+    }
+  }
+
+  async function applyDshSelection(modelValue: string, effortValue: string) {
+    const target = activeDshSession
+    if (!target?.config) return
+    try {
+      if (modelValue && target.config.modelConfigId && target.config.currentModel !== modelValue) {
+        await preview.run({
+          op: 'select',
+          agent: 'dsh',
+          id: target.id,
+          key: target.config.modelConfigId,
+          value: modelValue,
+        })
+      }
+      if (effortValue && target.config.effortConfigId && target.config.currentEffort !== effortValue) {
+        await preview.run({
+          op: 'select',
+          agent: 'dsh',
+          id: target.id,
+          key: target.config.effortConfigId,
+          value: effortValue,
+        })
+      }
+    } catch (e) {
+      setError(String(e))
+    }
+  }
+
+  async function startCodexSession(text: string, modelOverride: string, effortOverride: string) {
+    const prompt = text.trim()
+    if (!prompt) return
+    try {
+      const created = await read({ kind: 'session', name: prompt.slice(0, 40), project: data?.project ?? null })
+      setData(created)
+      const fresh = created.sessions[0]
+      if (!fresh) throw new Error('无法创建本地会话。')
+      const selected = await read({ kind: 'select', project: created.project, session: fresh.id })
+      setData(selected)
+      setChoices(prev => ({ ...prev, [fresh.id]: { model: modelOverride, effort: effortOverride } }))
+      await sendToCodex(fresh.id, prompt, modelOverride, effortOverride)
+    } catch (e) {
+      setError(String(e))
+    }
+  }
+
+  function startDshSession(text: string, modelOverride: string, effortOverride: string) {
+    const prompt = text.trim()
+    if (!prompt) return
+    void (async () => {
+      try {
+        // A new conversation always opens a new host session, so the session
+        // list gains a row for it.
+        const created = await preview.run({ op: 'new', agent: 'dsh' })
+        const list = (created ?? preview.snapshot)?.sessions.filter(item => item.agent === 'dsh') ?? []
+        const target = list[list.length - 1] ?? activeDshSession ?? dshSessions[0] ?? null
+        if (!target) {
+          setError('DeepSeek Harness 尚未建立会话，请稍候重试。')
+          return
+        }
+        setActiveDshSessionId(target.id)
+        await sendDshMessage(prompt, modelOverride, effortOverride, target)
+      } catch (e) {
+        setError(String(e))
+      }
+    })()
+  }
+
+  async function sendDshMessage(
+    text: string,
+    modelOverride: string,
+    effortOverride: string,
+    sessionTarget?: PreviewSession,
+  ) {
+    const prompt = text.trim()
+    if (!prompt) return
+    const target = sessionTarget ?? activeDshSession ?? dshSessions[0] ?? null
+    const state = preview.snapshot?.agents?.dsh
+    if (!target || !state?.connected) {
+      setError('DeepSeek Harness 尚未连接本地运行时，请稍候重试。')
+      return
+    }
+    if (!state.next) {
+      setError('当前没有可用的请求标识，请重新连接 DeepSeek Harness。')
+      return
+    }
+    try {
+      await applyDshSelection(modelOverride, effortOverride)
+      await preview.run({ op: 'send', agent: 'dsh', id: target.id, request: state.next, text: prompt })
+      setDshDrafts(prev => ({ ...prev, [target.id]: '' }))
+    } catch (e) {
+      setError(String(e))
+    }
+  }
+
+  async function stopDshTurn() {
+    const stream = preview.stream
+    if (!stream) return
+    await preview.cancel('dsh', stream.id, stream.request)
+  }
+
+  async function checkStatus() {
+    if (!session || !unresolvedTurn?.requestId) return
+    const requestId = unresolvedTurn.requestId
+    await run('正在核对连接状态', async () => {
+      active.current = requestId
+      activeSession.current = session.id
+      try {
+        await invoke('reconcile', { runtimeId: runtime.current, session: session.id })
+      } finally {
+        active.current = ''
+        activeSession.current = null
+        setActivity('')
+        setData(await read())
+      }
+    })
+  }
+
+  async function reconnectCodex() {
+    setExitAcknowledged(true)
+    setLastExit(null)
+    autoReconnectUsed.current = false
+    autoConnectAttempted.current = true
+    await run('正在重新连接 Codex', connectCodex)
+  }
+
+  async function copyDiagnosticBundle() {
+    const bundle = {
+      schema: 'libravion.diagnostic.v1',
+      generatedAt: new Date().toISOString(),
+      codex: {
+        phase: activityState.phase,
+        runtimeId: activityState.runtimeId,
+        process: activityState.process,
+        stopState: activityState.stopState,
+        capabilities: capabilityState,
+        sessionTurns: activityState.sessionTurns,
+      },
+      agents: preview.snapshot?.agents ?? null,
+      providerStarts: preview.snapshot?.providerStarts ?? null,
+      scheduler: {
+        pools,
+        policy: schedulerPolicyData,
+        quota: quotaHistory,
+        agents: agentsList,
+        decision,
+        reservations,
+        usage: usageList,
+      },
+      continuity: { goals, taskInspect },
+    }
+    const ok = await copyToClipboard(JSON.stringify(bundle, null, 2))
+    setDiagnosticCopyState(
+      ok
+        ? '诊断包已复制到剪贴板（运行时、进程、门禁与只读观测快照）。'
+        : '当前宿主不允许访问剪贴板，请手动复制诊断内容。',
+    )
+  }
   if (!data) return <div className="loading">{error || '正在读取本地工作区…'}</div>
-  const entry =
-    modal && !['connect', 'send', 'removeResource', 'workspaceBinding'].includes(modal)
+  const entry = modal && !['removeResource', 'workspaceBinding'].includes(modal)
   const workspaceValidation =
     modal === 'workspaceBinding' && project
       ? validateWorkspaceBinding({
@@ -1180,763 +1523,430 @@ export function Desktop() {
         })
       : null
 
-  const connectButtonDisabled =
-    noProviderMode === true ||
-    !!busy ||
-    (!models.length &&
-      activityState.phase !== 'process_unknown' &&
-      (!chatAdmitted || stopBlocked))
-
-  return (
-    <div className="app native">
-      <header>
-        <div className="brand">
-          <img alt="" src={light ? lightMark : darkMark} />
-          Libravion<code>本地</code>
+  const agentAccountPanel = (
+    <section className="alpha2-settings-section">
+      <h3>DeepSeek 账户与授权</h3>
+      <p className="alpha2-settings-note">
+        DeepSeek Harness 在本机运行并使用已有账户授权。该连接的可用额度、原生会话记录与授权明细在开发者诊断页查看。
+      </p>
+      <div className="alpha2-agent-facts">
+        <div>
+          <small>安装来源</small>
+          <span>本机 DeepSeek Harness</span>
         </div>
-        <nav className="switch" aria-label="工作模式">
-          <button
-            type="button"
-            aria-pressed={view === 'workspace'}
-            onClick={() => setView('workspace')}
-          >
-            <House />
-            Workspace
-          </button>
-          <button
-            type="button"
-            aria-pressed={view === 'control'}
-            onClick={() => setView('control')}
-          >
-            <LayoutGrid />
-            Control Center
-          </button>
-          <button
-            type="button"
-            aria-pressed={view === 'dsh'}
-            onClick={() => { setDshVisited(true); setView('dsh') }}
-          >
-            <Bot />
-            DSH Native
-          </button>
-          <button
-            type="button"
-            aria-pressed={view === 'preview'}
-            onClick={() => setView('preview')}
-          >
-            <Bot />
-            Native Preview
-          </button>
-        </nav>
-        {view !== 'dsh' && view !== 'preview' && <>
-        <span className="crumb">{project?.name ?? '独立会话'}</span>
-        <span
-          className={`badge ${connectionPhaseTone(activityState.phase)}`}
-          title={activityState.runtimeId ?? undefined}
-        >
-          {connectionPhaseLabel(activityState.phase)}
-          {activityState.process.pid && isConnectedPhase(activityState.phase)
-            ? ` · PID ${activityState.process.pid}`
-            : ''}
-        </span>
-        <button
-          className="outline"
-          disabled={connectButtonDisabled}
-          onClick={() =>
-            models.length || activityState.phase === 'process_unknown'
-              ? disconnect()
-              : open('connect')
-          }
-        >
-          <Cable />
-          {activityState.phase === 'process_unknown'
-            ? '复核进程退出'
-            : models.length
-              ? '断开 Codex'
-              : '连接 Codex'}
-        </button>
-        </>}
-        <button className="icon" aria-label="切换主题" onClick={() => setLight(!light)}>
-          {light ? <Moon /> : <Sun />}
-        </button>
-      </header>
+        <div>
+          <small>运行位置</small>
+          <span>本地</span>
+        </div>
+        <div>
+          <small>额度</small>
+          <span>未知</span>
+        </div>
+      </div>
+    </section>
+  )
 
-      <aside className="library">
-        {view === 'preview' ? <><h3>Native Preview</h3><small>三 Agent · Human 手动操作</small></> : view === 'dsh' ? <><h3>DSH Native</h3><small>DeepSeek Account · 仅聊天</small></> : <>
-        <button className="primary" disabled={!!busy} onClick={() => open('project')}>
-          <FolderPlus />
-          新建项目
-        </button>
-        <h3>工作空间</h3>
-        <button aria-pressed={!project} disabled={!!busy} onClick={() => select(null)}>
-          <MessageSquare />
-          独立会话
-        </button>
-        {data.projects.map(p => (
-          <button
-            key={p.id}
-            aria-pressed={project?.id === p.id}
-            disabled={!!busy}
-            onClick={() => select(p.id)}
-          >
-            <Folder />
-            <span>{p.name}</span>
-          </button>
+  const diagnosticsPanel = (
+    <div className="alpha2-diagnostics">
+      <section className="alpha2-diag-section">
+        <h3>安全门禁观测</h3>
+        {gateNotices.map(notice => (
+          <div key={notice.id} className="alpha2-diag-box">
+            <small>{notice.title}</small>
+            <span>{notice.detail}</span>
+          </div>
         ))}
-        <div className="between">
-          <h3>当前会话</h3>
+        {autoConnectNote && (
+          <div className="alpha2-diag-box">
+            <small>自动初始化</small>
+            <span>{autoConnectNote}</span>
+          </div>
+        )}
+      </section>
+
+      <section className="alpha2-diag-section">
+        <h3>Codex 运行时观测</h3>
+        <ActivityPanel
+          state={activityState}
+          capabilityState={capabilityState}
+          selectedProfile={selectedProfile}
+          workspaceBinding={projectBinding}
+          sessionId={session?.id}
+          sessionName={session?.name}
+          turns={data.turns}
+          model={model}
+          currentModel={currentModel}
+          effort={effort}
+          busy={busy}
+          nowMs={nowMs}
+          canCancel={canCancel}
+          cancelPending={cancelPending}
+          onCancelTurn={cancelActiveTurn}
+          onDisconnect={() => void disconnect()}
+        />
+      </section>
+
+      <section className="alpha2-diag-section">
+        <h3>Control Center 只读观测快照</h3>
+        <ControlCenterNative
+          projectName={project?.name}
+          goals={goals}
+          selectedTaskId={selectedTaskId}
+          taskInspect={taskInspect}
+          onSelectTaskId={id => {
+            inspectGate.current.invalidate()
+            lookupGate.current.invalidate()
+            schedulerGate.current.invalidate()
+            epochsRef.current.context += 1
+            setAmbiguousReceipt('')
+            if (id === null) {
+              taskClearedRef.current = true
+              epochsRef.current.task += 1
+              selectionRef.current.taskId = null
+              setSelectedTaskId(null)
+              setContinuityObservations(prev => ({
+                ...prev,
+                inspect: emptyObservation<TaskInspect | null>(),
+                lookup: emptyObservation<AttemptLookup | null>(),
+              }))
+              return
+            }
+            const found = goals.flatMap(g => g.tasks).find(t => t.id === id)
+            if (found) {
+              void inspectTaskById(id, found.baseline)
+            } else {
+              taskClearedRef.current = false
+              selectionRef.current.taskId = id
+              setSelectedTaskId(id)
+            }
+          }}
+          observations={controlCenterObservations}
+          pools={pools}
+          selectedPoolId={selectedPoolId}
+          onSelectPoolId={poolId => {
+            schedulerGate.current.invalidate()
+            epochsRef.current.context += 1
+            epochsRef.current.pool += 1
+            selectionRef.current.poolId = poolId
+            setSelectedPoolId(poolId)
+            setAmbiguousReceipt('')
+          }}
+          quotaHistory={quotaHistory}
+          agents={agentsList}
+          policy={schedulerPolicyData}
+          decision={decision}
+          reservations={reservations}
+          usage={usageList}
+          loading={schedulerLoading}
+          errors={schedulerErrors}
+          onRefresh={() => void refreshScheduler(selectedTaskId, selectedPoolId)}
+          onBackToWorkspace={() => setDiagnosticsOpen(true)}
+          capabilityState={capabilityState}
+          selectedProfile={selectedProfile}
+          adapter={adapter}
+          activityState={activityState}
+          currentModelName={model}
+        />
+      </section>
+
+      <section className="alpha2-diag-section">
+        <h3>本地多 Agent 宿主观测</h3>
+        <div className="alpha2-diag-grid">
+          <div className="alpha2-diag-box">
+            <small>连接阶段</small>
+            <span>{connectionPhaseLabel(activityState.phase)}</span>
+          </div>
+          <div className="alpha2-diag-box">
+            <small>Runtime ID</small>
+            <span>{activityState.runtimeId ? shortId(activityState.runtimeId, 12) : '未启动'}</span>
+          </div>
+          <div className="alpha2-diag-box">
+            <small>进程</small>
+            <span>
+              {activityState.process.pid ? 'PID ' + activityState.process.pid : '未启动'}
+              {activityState.process.exitCode === null ? '' : ' · code=' + activityState.process.exitCode}
+            </span>
+          </div>
+          <div className="alpha2-diag-box">
+            <small>执行配置</small>
+            <span>{profileLabel(selectedProfile)}</span>
+          </div>
+          <div className="alpha2-diag-box">
+            <small>连接状态</small>
+            <span>{codexLiveStatus.label}</span>
+          </div>
+          <div className="alpha2-diag-box">
+            <small>线程接续</small>
+            <span>{continuity.label}</span>
+          </div>
+          <div className="alpha2-diag-box">
+            <small>严格 Medium IL</small>
+            <span>
+              {capabilityState.status === 'ready'
+                ? String(capabilityState.capabilities.strictMediumVerified)
+                : '未知'}
+            </span>
+          </div>
+          <div className="alpha2-diag-box">
+            <small>AGY 隔离标志</small>
+            <span>
+              {agyGate.installAvailable ? '入口已发现 · 隔离未证明' : '入口不可用'}
+            </span>
+            {agyGate.blockedReason && <span>{agyGate.blockedReason}</span>}
+          </div>
+        </div>
+        <div className="alpha2-diag-grid">
+          <div className="alpha2-diag-box">
+            <small>Provider 启动次数</small>
+            <span>
+              {preview.snapshot?.providerStarts
+                ? Object.entries(preview.snapshot.providerStarts)
+                    .map(([key, value]) => key + '=' + String(value))
+                    .join(' · ')
+                : '未读取'}
+            </span>
+          </div>
+          <div className="alpha2-diag-box">
+            <small>DSH 额度</small>
+            <span>未知</span>
+          </div>
+        </div>
+        <details>
+          <summary>DeepSeek Account 连接面板（授权额度与原生会话）</summary>
+          <DshLive />
+        </details>
+        <details>
+          <summary>DSH 离线合成 fixture 诊断</summary>
+          <DshFixtureDiagnostics />
+        </details>
+      </section>
+    </div>
+  )
+
+  const projectPanel = project ? (
+    <div className="alpha2-project-panel">
+      <div className="alpha2-card">
+        <div className="alpha2-card-row">
+          <div>
+            <strong>{project.name}</strong>
+            <small>通用项目容器 · 绑定代码仓库与本地目录均为可选 · 任务与多 Agent 协作视图即将支持</small>
+            <small>
+              {activeGoal
+                ? '当前 Goal #' +
+                  (activeGoal?.id ?? '?') +
+                  ' · rev ' +
+                  activeGoal.revision +
+                  (activeTaskSummary
+                    ? ' · Task #' + activeTaskSummary.id + ' (' + activeTaskSummary.logical + ')'
+                    : '')
+                : '当前项目尚无 Goal'}
+            </small>
+          </div>
           <button
-            aria-label="添加会话"
+            aria-label="重命名项目"
             className="icon"
             disabled={!!busy}
-            onClick={() => open('session')}
+            onClick={() => open('renameProject', project.name)}
+          >
+            <Pencil />
+          </button>
+        </div>
+      </div>
+
+      <WorkspaceIdentityCard
+        projectName={project.name}
+        binding={projectBinding}
+        busy={busy}
+        onOpenEditor={() => open('workspaceBinding')}
+        onClear={() => setWorkspaceBindings(prev => removeWorkspaceBinding(prev, project.id))}
+      />
+
+      <div className="alpha2-card">
+        <div className="alpha2-card-row">
+          <div>
+            <strong>项目资源 · {data.resources.length}</strong>
+            <small>可保存文本或链接，不会自动发送给模型</small>
+          </div>
+          <button
+            aria-label="添加资源"
+            className="icon"
+            disabled={!!busy}
+            onClick={() => open('resource')}
           >
             <Plus />
           </button>
         </div>
-        {data.sessions.map(s => (
-          <button
-            key={s.id}
-            disabled={!!busy}
-            aria-pressed={session?.id === s.id}
-            onClick={() => select(data.project, s.id)}
-          >
-            <MessageSquare />
-            <span>{s.name}</span>
-          </button>
-        ))}
-        {!data.sessions.length && <small>这里还没有会话</small>}
-        </>}
-      </aside>
-
-      <div className="body">
-        {view !== 'dsh' && view !== 'preview' && <>
-        <div className="native-bar">
-          <strong>{project?.name ?? '独立会话'}</strong>
-          {project && (
+        {data.resources.map(item => (
+          <details key={item.id}>
+            <summary>{item.name}</summary>
+            <div>{item.text}</div>
             <button
-              className="icon"
-              aria-label="重命名项目"
+              className="outline"
               disabled={!!busy}
-              onClick={() => open('renameProject', project.name)}
-            >
-              <Pencil />
-            </button>
-          )}
-          <div className="native-bar-actions">
-            <button
-              className="outline"
-              aria-expanded={profileOpen}
-              onClick={() => setProfileOpen(v => !v)}
-            >
-              <ShieldCheck />
-              {profileLabel(selectedProfile)} ·{' '}
-              {profileAdmitted ? '真实可用' : selectedProfile === 'engineeringReadOnly' ? '仅合成测试' : '未准入'}
-            </button>
-            <button
-              className="outline"
-              aria-expanded={activityOpen}
-              onClick={() => setActivityOpen(v => !v)}
-            >
-              <Activity />
-              Agent 活动{activityState.events.length ? ` (${activityState.events.length})` : ''}
-            </button>
-            <button className="outline" disabled={!!busy} onClick={() => open('session')}>
-              <Plus />
-              新建会话
-            </button>
-          </div>
-        </div>
-
-        <SecurityGatesBanner
-          notices={gateNotices}
-          onSelectChatOnly={() => setSelectedProfile('chatOnly')}
-        />
-
-        {autoConnectNote && (
-          <div className="gate-banner" role="status">
-            <div className="gate-item"><small>{autoConnectNote}</small></div>
-          </div>
-        )}
-
-        {profileOpen && (
-          <ExecutionProfilePanel
-            capState={capabilityState}
-            selectedProfile={selectedProfile}
-            onSelectProfile={setSelectedProfile}
-            onClose={() => setProfileOpen(false)}
-          />
-        )}
-
-        {error && !modal && <div role="alert">{error}</div>}
-
-        </>}
-        {dshVisited && <div className="control-scroll" hidden={view !== 'dsh'}>
-          <DshNativePanel />
-        </div>}
-        <div className="control-scroll" hidden={view !== 'preview'}>
-          <NativePreview
-            codex={{
-              phase: connectionPhaseLabel(activityState.phase),
-              connected: isConnectedPhase(activityState.phase),
-              model: model || null,
-              effort: effort || null,
-              sessions: data.sessions.length,
-              turns: data.turns.length,
-            }}
-            onOpenCodex={() => setView('workspace')}
-          />
-        </div>
-        {view === 'control' ? (
-          <div className="control-scroll">
-            <ControlCenterNative
-              projectName={project?.name}
-              goals={goals}
-              selectedTaskId={selectedTaskId}
-              taskInspect={taskInspect}
-              onSelectTaskId={id => {
-                inspectGate.current.invalidate()
-                lookupGate.current.invalidate()
-                schedulerGate.current.invalidate()
-                epochsRef.current.context += 1
-                setAmbiguousReceipt('')
-                if (id === null) {
-                  taskClearedRef.current = true
-                  epochsRef.current.task += 1
-                  selectionRef.current.taskId = null
-                  setSelectedTaskId(null)
-                  setContinuityObservations(prev => ({
-                    ...prev,
-                    inspect: emptyObservation<TaskInspect | null>(),
-                    lookup: emptyObservation<AttemptLookup | null>(),
-                  }))
-                  return
-                }
-                const found = goals.flatMap(g => g.tasks).find(t => t.id === id)
-                if (found) {
-                  void inspectTaskById(id, found.baseline)
-                } else {
-                  taskClearedRef.current = false
-                  selectionRef.current.taskId = id
-                  setSelectedTaskId(id)
-                }
+              onClick={() => {
+                setResource(item)
+                open('removeResource')
               }}
-              observations={controlCenterObservations}
-              pools={pools}
-              selectedPoolId={selectedPoolId}
-              onSelectPoolId={poolId => {
-                schedulerGate.current.invalidate()
-                epochsRef.current.context += 1
-                epochsRef.current.pool += 1
-                selectionRef.current.poolId = poolId
-                setSelectedPoolId(poolId)
-                setAmbiguousReceipt('')
-              }}
-              quotaHistory={quotaHistory}
-              agents={agentsList}
-              policy={schedulerPolicyData}
-              decision={decision}
-              reservations={reservations}
-              usage={usageList}
-              loading={schedulerLoading}
-              errors={schedulerErrors}
-              onRefresh={() => void refreshScheduler(selectedTaskId, selectedPoolId)}
-              onBackToWorkspace={() => setView('workspace')}
-              capabilityState={capabilityState}
-              selectedProfile={selectedProfile}
-              adapter={adapter}
-              activityState={activityState}
-              currentModelName={model}
-            />
-          </div>
-        ) : view === 'dsh' || view === 'preview' ? null : (
-        <div className="columns">
-          <div className="chat">
-            <main>
-              {!session ? (
-                <div className="welcome">
-                  <MessageSquare />
-                  <h1>{project ? '开始项目会话' : '开始一段独立会话'}</h1>
-                  <p>会话记录保存在此设备。连接 Codex 前，可以先记录本地笔记。</p>
-                  <button className="primary" disabled={!!busy} onClick={() => open('session')}>
-                    <Plus />
-                    创建会话
-                  </button>
-                </div>
-              ) : (
-                <>
-                  <div className="tags">
-                    <h1>{session.name}</h1>
-                    <button
-                      aria-label="重命名会话"
-                      className="icon"
-                      disabled={!!busy}
-                      onClick={() => open('renameSession', session.name)}
-                    >
-                      <Pencil />
-                    </button>
-                    <span
-                      className={`badge continuity-badge ${continuity.status === 'native-resumed' ? 'teal' : continuity.status === 'native-started' ? 'blue' : 'neutral'}`}
-                      title={continuity.detail}
-                    >
-                      {continuity.label}
-                      {continuity.threadId ? ` · ${shortId(continuity.threadId)}` : ''}
-                    </span>
-                  </div>
-                  <div className="session-context-bar" aria-label="会话 Agent 与 Goal 上下文">
-                    <div className="tags">
-                      <span className="badge neutral">单会话单 Agent</span>
-                      <strong>Codex Native</strong>
-                      <span className={`badge ${codexLiveStatus.tone}`}>
-                        {codexLiveStatus.label}
-                      </span>
-                    </div>
-                    <div className="session-context-meta">
-                      <small>
-                        Runtime: <code>{activityState.runtimeId ? shortId(activityState.runtimeId, 10) : '未启动'}</code>
-                      </small>
-                      <small>
-                        模型: <code>{model || '未选择'}</code>
-                      </small>
-                      <small>
-                        执行位置: <code>local</code>
-                      </small>
-                      <small>
-                        Goal / Task:{' '}
-                        {!project
-                          ? '独立会话（未绑定项目）'
-                          : activeTaskSummary
-                            ? `Goal #${activeGoal?.id ?? '?'} · Task #${activeTaskSummary.id} (${activeTaskSummary.logical})`
-                            : activeGoal
-                              ? `Goal #${activeGoal.id} (rev ${activeGoal.revision})`
-                              : '尚无 Goal'}
-                      </small>
-                    </div>
-                  </div>
-                  {!data.turns.length && <p>尚无消息。笔记和项目资源只保存在本地。</p>}
-                  {data.turns.map(t => (
-                    <article key={t.id}>
-                      <small>{t.state === 'note' ? '本地笔记' : '你'}</small>
-                      <div>{t.prompt}</div>
-                      {t.reply && (
-                        <>
-                          <small>
-                            Codex · {t.model}
-                            {t.effectiveEffort
-                              ? ` · 思考 ${t.effectiveEffort}`
-                              : t.requestedEffort
-                                ? ` · 请求思考 ${t.requestedEffort}（生效值未返回）`
-                                : ''}
-                          </small>
-                          <div>{t.reply}</div>
-                        </>
-                      )}
-                      {['unknown', 'pending'].includes(t.state) && (
-                        <div role="alert" className="reconcile-box">
-                          <div>
-                            {t.requestedEffort ? `请求思考强度：${t.requestedEffort} · ` : ''}
-                            {t.state === 'pending'
-                              ? '发送进行中状态尚未落定，已暂停本会话的后续发送。'
-                              : '发送结果待核对，已暂停本会话的后续发送（切勿重发）。'}
-                          </div>
-                          {(t.requestId || t.turnId || t.runtimeId) && (
-                            <small className="reconcile-meta">
-                              {t.runtimeId ? `runtime ${shortId(t.runtimeId)} · ` : ''}
-                              {t.requestId ? `request ${shortId(t.requestId)} · ` : ''}
-                              {t.turnId ? `turn ${shortId(t.turnId)}` : ''}
-                            </small>
-                          )}
-                          {t.state === 'unknown' && (
-                            <div className="reconcile-actions">
-                              {!t.requestId ? (
-                                <small>
-                                  该未知记录缺少请求标识，按安全策略保持锁定，不支持强制解锁。
-                                </small>
-                              ) : models.length > 0 ? (
-                                <button
-                                  className="outline"
-                                  disabled={!!busy || stopBlocked}
-                                  onClick={() =>
-                                    run('正在核对', async () => {
-                                      active.current = t.requestId ?? ''
-                                      activeSession.current = session.id
-                                      try {
-                                        await invoke('reconcile', {
-                                          runtimeId: runtime.current,
-                                          session: session.id,
-                                        })
-                                        if (draft.trim() === t.prompt) update('')
-                                      } finally {
-                                        active.current = ''
-                                        activeSession.current = null
-                                        setActivity('')
-                                        setData(await read())
-                                      }
-                                    })
-                                  }
-                                >
-                                  核对原生记录
-                                </button>
-                              ) : (
-                                <>
-                                  <small>连接 Codex 后可只读核对远端原生记录（不会重发消息）。</small>
-                                  <button
-                                    className="outline"
-                                    disabled={
-                                      !!busy ||
-                                      activityState.phase === 'process_unknown' ||
-                                      stopBlocked ||
-                                      !chatAdmitted
-                                    }
-                                    onClick={() => open('connect')}
-                                  >
-                                    连接 Codex 以核对
-                                  </button>
-                                </>
-                              )}
-                            </div>
-                          )}
-                        </div>
-                      )}
-                    </article>
-                  ))}
-                  {busy === '等待 Codex 回复' && (
-                    <article className="streaming-turn">
-                      <div className="between">
-                        <small>
-                          Codex · {model}
-                          {selection.ok && selection.effort
-                            ? ` · 请求思考 ${selection.effort}`
-                            : ''}
-                        </small>
-                        <button
-                          type="button"
-                          className="outline cancel-turn-btn"
-                          disabled={!canCancel || cancelPending}
-                          onClick={cancelActiveTurn}
-                        >
-                          <Square />
-                          {cancelPending ? '已申请取消' : '取消当前轮次'}
-                        </button>
-                      </div>
-                      <div>{delta || activity || busy}</div>
-                    </article>
-                  )}
-                  <div ref={end} />
-                </>
-              )}
-            </main>
-
-            {session && (
-              <section className="compose panel">
-                <textarea
-                  aria-label="消息"
-                  value={draft}
-                  placeholder="写下笔记，或发送给 Codex…"
-                  disabled={!!busy}
-                  maxLength={10000}
-                  onChange={e => update(e.target.value)}
-                />
-                {unresolved && (
-                  <small className="compose-hint">
-                    当前会话存在待核对记录，暂不可继续发送，请先完成原生核对。
-                  </small>
-                )}
-                {!profileAdmitted && (
-                  <small className="compose-hint">
-                    当前 Execution Profile（{profileLabel(selectedProfile)}）未准入真实环境，请切换回 Chat Only 后再发送。
-                  </small>
-                )}
-                <div className="actions">
-                  <select
-                    aria-label="模型"
-                    disabled={!models.length || !!busy}
-                    value={model}
-                    onChange={e => selectModel(e.target.value)}
-                  >
-                    {!model && (
-                      <option value="">
-                        {models.length ? '请重新选择模型' : '未连接 Codex'}
-                      </option>
-                    )}
-                    {models.map(m => (
-                      <option key={m.model} value={m.model}>
-                        {m.displayName === m.model ? m.model : `${m.displayName} (${m.model})`}
-                      </option>
-                    ))}
-                  </select>
-                  <select
-                    aria-label="思考强度"
-                    disabled={
-                      !models.length ||
-                      !!busy ||
-                      currentModel?.reasoningCapability !== 'supported'
-                    }
-                    value={effort}
-                    onChange={e => selectModel(model, e.target.value)}
-                  >
-                    {currentModel?.reasoningCapability === 'supported' ? (
-                      <>
-                        {!effort && <option value="">请选择思考强度</option>}
-                        {currentModel.supportedReasoningEfforts.map(opt => (
-                          <option key={opt.value} value={opt.value} title={opt.description}>
-                            {opt.value === currentModel.defaultReasoningEffort
-                              ? `${opt.value}（默认）`
-                              : opt.value}
-                          </option>
-                        ))}
-                      </>
-                    ) : (
-                      <option value="">{effortPlaceholder(currentModel)}</option>
-                    )}
-                  </select>
-                  <button
-                    disabled={!draft.trim() || !!busy}
-                    onClick={() =>
-                      run('正在保存', async () => {
-                        setData(await read({ kind: 'note', session: session.id, text: draft }))
-                        update('')
-                      })
-                    }
-                  >
-                    <FileText />
-                    存为笔记
-                  </button>
-                  <button
-                    className="primary"
-                    disabled={
-                      !draft.trim() ||
-                      !!busy ||
-                      catalogEpoch === null ||
-                      !selection.ok ||
-                      unresolved ||
-                      !profileAdmitted ||
-                      stopBlocked
-                    }
-                    onClick={() => open('send')}
-                  >
-                    发送
-                    <ArrowUp />
-                  </button>
-                </div>
-              </section>
-            )}
-          </div>
-
-          {project && (
-            <section className="resources">
-              <div className="switch resources-switch" role="tablist" aria-label="项目右侧栏">
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={rightTab === 'continuity'}
-                  aria-pressed={rightTab === 'continuity'}
-                  onClick={() => setRightTab('continuity')}
-                >
-                  Goals & Tasks
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={rightTab === 'workspace'}
-                  aria-pressed={rightTab === 'workspace'}
-                  onClick={() => setRightTab('workspace')}
-                >
-                  工作区与资源
-                </button>
-              </div>
-              {rightTab === 'continuity' ? (
-                <ContinuityPanel
-                  contextKey={contextKey}
-                  projectId={project.id}
-                  projectName={project.name}
-                  goals={goals}
-                  listError={continuityError}
-                  selectedGoalId={selectedGoalId}
-                  selectedTaskId={selectedTaskId}
-                  taskInspect={taskInspect}
-                  inspectError={inspectError}
-                  busy={continuityBusy}
-                  ambiguousReceipt={ambiguousReceipt}
-                  lookupResult={lookupResult}
-                  lookupError={lookupError}
-                  onSelectGoal={goalId => {
-                    epochsRef.current.context += 1
-                    setAmbiguousReceipt('')
-                    setSelectedGoalId(goalId)
-                    selectionRef.current.goalId = goalId
-                    const g = goals.find(item => item.id === goalId)
-                    const firstTask = g?.tasks[0]
-                    if (firstTask) {
-                      void inspectTaskById(firstTask.id, firstTask.baseline)
-                    } else {
-                      inspectGate.current.invalidate()
-                      lookupGate.current.invalidate()
-                      schedulerGate.current.invalidate()
-                      epochsRef.current.task += 1
-                      selectionRef.current.taskId = null
-                      setSelectedTaskId(null)
-                      setContinuityObservations(prev => ({
-                        ...prev,
-                        inspect: emptyObservation<TaskInspect | null>(),
-                        lookup: emptyObservation<AttemptLookup | null>(),
-                      }))
-                    }
-                  }}
-                  onSelectTask={(taskId, baseline) => {
-                    epochsRef.current.context += 1
-                    setAmbiguousReceipt('')
-                    void inspectTaskById(taskId, baseline)
-                  }}
-                  onRefresh={() => void refreshContinuity(project.id)}
-                  onCreateGoal={goal =>
-                    runContinuityWrite({ kind: 'create', project: project.id, goal }, id => {
-                      if (id === null) return
-                      setSelectedGoalId(id)
-                      selectionRef.current.goalId = id
-                    })
-                  }
-                  onReviseGoal={(id, version, goal) =>
-                    runContinuityWrite({ kind: 'revise', id, version, goal })
-                  }
-                  onLifecycleGoal={(id, version, state) =>
-                    runContinuityWrite({ kind: 'lifecycle', id, version, state })
-                  }
-                  onCreateTask={(goalId, version, logical, spec, dependencies) =>
-                    runContinuityWrite(
-                      { kind: 'task', goal: goalId, version, logical, spec, dependencies },
-                      id => {
-                        if (id === null) return
-                        taskClearedRef.current = false
-                        setSelectedTaskId(id)
-                        selectionRef.current.taskId = id
-                      },
-                    )
-                  }
-                  onAddDependency={(taskId, dependencyId) =>
-                    runContinuityWrite({ kind: 'depend', task: taskId, dependency: dependencyId })
-                  }
-                  onInspectTask={(taskId, baseline) => {
-                    epochsRef.current.context += 1
-                    setAmbiguousReceipt('')
-                    void inspectTaskById(taskId, baseline)
-                  }}
-                  onLookupDispatch={dispatch => {
-                    const request = lookupGate.current.begin()
-                    const taskId = selectionRef.current.taskId
-                    if (taskId === null) return
-                    const taskEpoch = epochsRef.current.task
-                    const scope: ObservationScope = {
-                      projectId: selectionRef.current.projectId,
-                      taskId,
-                      poolId: null,
-                    }
-                    const token = { scope, selectionEpoch: taskEpoch, requestId: request }
-                    setContinuityObservations(prev => ({
-                      ...prev,
-                      lookup: beginObservation(prev.lookup, scope, taskEpoch, request),
-                    }))
-                    void continuityLookup(dispatch)
-                      .then(res => {
-                        if (!lookupGate.current.isCurrent(request)) return
-                        setContinuityObservations(prev => ({
-                          ...prev,
-                          lookup: settleObservation(prev.lookup, token, { status: 'known', data: res }),
-                        }))
-                      })
-                      .catch(err => {
-                        if (!lookupGate.current.isCurrent(request)) return
-                        setContinuityObservations(prev => ({
-                          ...prev,
-                          lookup: settleObservation(prev.lookup, token, { status: 'error', error: String(err) }),
-                        }))
-                      })
-                  }}
-                  onOpenControlCenter={() => setView('control')}
-                />
-              ) : (
-                <>
-                  <WorkspaceIdentityCard
-                    projectName={project.name}
-                    binding={projectBinding}
-                    busy={busy}
-                    onOpenEditor={() => open('workspaceBinding')}
-                    onClear={() =>
-                      setWorkspaceBindings(prev => removeWorkspaceBinding(prev, project.id))
-                    }
-                  />
-                  <div className="between resources-head">
-                    <h2>项目资源 · {data.resources.length}</h2>
-                    <button
-                      aria-label="添加资源"
-                      className="icon"
-                      disabled={!!busy}
-                      onClick={() => open('resource')}
-                    >
-                      <Plus />
-                    </button>
-                  </div>
-                  <p>可保存文本或链接，不会自动发送给模型。</p>
-                  {data.resources.map(r => (
-                    <details key={r.id}>
-                      <summary>{r.name}</summary>
-                      <div>{r.text}</div>
-                      <button
-                        className="outline"
-                        disabled={!!busy}
-                        onClick={() => {
-                          setResource(r)
-                          open('removeResource')
-                        }}
-                      >
-                        <Trash2 />
-                        移除
-                      </button>
-                    </details>
-                  ))}
-                </>
-              )}
-            </section>
-          )}
-
-          {activityOpen && (
-            <ActivityPanel
-              state={activityState}
-              capabilityState={capabilityState}
-              selectedProfile={selectedProfile}
-              workspaceBinding={projectBinding}
-              sessionId={session?.id}
-              sessionName={session?.name}
-              turns={data.turns}
-              model={model}
-              currentModel={currentModel}
-              effort={effort}
-              busy={busy}
-              nowMs={nowMs}
-              canCancel={canCancel}
-              cancelPending={cancelPending}
-              onCancelTurn={cancelActiveTurn}
-              onDisconnect={() => disconnect()}
-              onClose={() => setActivityOpen(false)}
-            />
-          )}
-        </div>
-        )}
+            >
+              <Trash2 />
+              移除
+            </button>
+          </details>
+        ))}
       </div>
 
-      <footer>
-        <Database />
-        {view !== 'dsh' && view !== 'preview' && <>
-        SQLite · 本机
-        <span>
-          {busy ||
-            (isConnectedPhase(activityState.phase)
-              ? `${connectionPhaseLabel(activityState.phase)} · ${models.length} 个模型 · rt ${shortId(activityState.runtimeId)} · ${formatElapsed(activityState.connectedAt, nowMs)}`
-              : connectionPhaseLabel(activityState.phase))}
-        </span>
-        </>}
-        <span>{view === 'control' ? 'Control Center · Ctrl+Shift+M 切换' : view === 'dsh' ? 'DSH Native · Chat-only' : view === 'preview' ? 'Native Preview · Human 手动 · 默认不启动' : `${data.turns.length} 条记录`}</span>
-      </footer>
+      <ContinuityPanel
+        contextKey={contextKey}
+        projectId={project.id}
+        projectName={project.name}
+        goals={goals}
+        listError={continuityError}
+        selectedGoalId={selectedGoalId}
+        selectedTaskId={selectedTaskId}
+        taskInspect={taskInspect}
+        inspectError={inspectError}
+        busy={continuityBusy}
+        ambiguousReceipt={ambiguousReceipt}
+        lookupResult={lookupResult}
+        lookupError={lookupError}
+        onSelectGoal={goalId => {
+          epochsRef.current.context += 1
+          setAmbiguousReceipt('')
+          setSelectedGoalId(goalId)
+          selectionRef.current.goalId = goalId
+          const g = goals.find(item => item.id === goalId)
+          const firstTask = g?.tasks[0]
+          if (firstTask) {
+            void inspectTaskById(firstTask.id, firstTask.baseline)
+          } else {
+            inspectGate.current.invalidate()
+            lookupGate.current.invalidate()
+            schedulerGate.current.invalidate()
+            epochsRef.current.task += 1
+            selectionRef.current.taskId = null
+            setSelectedTaskId(null)
+            setContinuityObservations(prev => ({
+              ...prev,
+              inspect: emptyObservation<TaskInspect | null>(),
+              lookup: emptyObservation<AttemptLookup | null>(),
+            }))
+          }
+        }}
+        onSelectTask={(taskId, baseline) => {
+          epochsRef.current.context += 1
+          setAmbiguousReceipt('')
+          void inspectTaskById(taskId, baseline)
+        }}
+        onRefresh={() => void refreshContinuity(project.id)}
+        onCreateGoal={goal =>
+          runContinuityWrite({ kind: 'create', project: project.id, goal }, id => {
+            if (id === null) return
+            setSelectedGoalId(id)
+            selectionRef.current.goalId = id
+          })
+        }
+        onReviseGoal={(id, version, goal) => runContinuityWrite({ kind: 'revise', id, version, goal })}
+        onLifecycleGoal={(id, version, state) =>
+          runContinuityWrite({ kind: 'lifecycle', id, version, state })
+        }
+        onCreateTask={(goalId, version, logical, spec, dependencies) =>
+          runContinuityWrite(
+            { kind: 'task', goal: goalId, version, logical, spec, dependencies },
+            id => {
+              if (id === null) return
+              taskClearedRef.current = false
+              setSelectedTaskId(id)
+              selectionRef.current.taskId = id
+            },
+          )
+        }
+        onAddDependency={(taskId, dependencyId) =>
+          runContinuityWrite({ kind: 'depend', task: taskId, dependency: dependencyId })
+        }
+        onInspectTask={(taskId, baseline) => {
+          epochsRef.current.context += 1
+          setAmbiguousReceipt('')
+          void inspectTaskById(taskId, baseline)
+        }}
+        onLookupDispatch={dispatch => {
+          const request = lookupGate.current.begin()
+          const taskId = selectionRef.current.taskId
+          if (taskId === null) return
+          const taskEpoch = epochsRef.current.task
+          const scope: ObservationScope = {
+            projectId: selectionRef.current.projectId,
+            taskId,
+            poolId: null,
+          }
+          const token = { scope, selectionEpoch: taskEpoch, requestId: request }
+          setContinuityObservations(prev => ({
+            ...prev,
+            lookup: beginObservation(prev.lookup, scope, taskEpoch, request),
+          }))
+          void continuityLookup(dispatch)
+            .then(res => {
+              if (!lookupGate.current.isCurrent(request)) return
+              setContinuityObservations(prev => ({
+                ...prev,
+                lookup: settleObservation(prev.lookup, token, { status: 'known', data: res }),
+              }))
+            })
+            .catch(err => {
+              if (!lookupGate.current.isCurrent(request)) return
+              setContinuityObservations(prev => ({
+                ...prev,
+                lookup: settleObservation(prev.lookup, token, { status: 'error', error: String(err) }),
+              }))
+            })
+        }}
+        onOpenControlCenter={() => setDiagnosticsOpen(true)}
+      />
+    </div>
+  ) : (
+    <p className="alpha2-side-empty">请选择一个项目，或从左侧新建一个通用项目。</p>
+  )
+  return (
+    <>
+      <Alpha2App
+        light={light}
+        onToggleTheme={() => setLight(value => !value)}
+        manifests={manifests}
+        sessions={unifiedSessions}
+        groups={sessionGroups}
+        activeSessionKey={activeSessionKey}
+        onSelectSession={selectUnifiedSession}
+        projects={data.projects.map(item => ({ id: item.id, name: item.name }))}
+        activeProjectId={data.project}
+        onSelectProject={projectId => void select(projectId)}
+        onCreateProject={() => open('project')}
+        onSendCodex={sendCodexMessage}
+        onSendDsh={sendDshMessage}
+        onStartCodexSession={startCodexSession}
+        onStartDshSession={startDshSession}
+        onStopCodex={cancelActiveTurn}
+        onStopDsh={() => void stopDshTurn()}
+        onCheckStatus={() => void checkStatus()}
+        onReconnect={() => void reconnectCodex()}
+        onOpenDiagnostics={() => setDiagnosticsOpen(true)}
+        codexView={codexView}
+        dshView={dshView}
+        onCodexDraftChange={value => update(value)}
+        onDshDraftChange={value => {
+          if (!activeDshSession) return
+          setDshDrafts(prev => ({ ...prev, [activeDshSession.id]: value }))
+        }}
+        onCodexModelChange={(modelValue, effortValue) => selectModel(modelValue, effortValue)}
+        onDshModelChange={(modelValue, effortValue) => void applyDshSelection(modelValue, effortValue)}
+        pendingDecisions={pendingDecisions}
+        onCopyDiagnosticBundle={() => void copyDiagnosticBundle()}
+        diagnosticCopyState={diagnosticCopyState}
+        agentAccountPanel={agentAccountPanel}
+        diagnosticsPanel={diagnosticsPanel}
+        projectPanel={projectPanel}
+        capabilityState={capabilityState}
+        previewSnapshot={preview.snapshot}
+        projectName={project?.name ?? null}
+      />
 
       {modal && (
         <Dialog
@@ -2021,7 +2031,7 @@ export function Desktop() {
                   工作树根目录（本机盘符独立子目录）
                   <input
                     required
-                    placeholder="D:\Libravion\worktrees\harness-ui-15\Libravion"
+                    placeholder="D:\\Libravion\\worktrees\\harness-ui-15\\Libravion"
                     value={bindingForm.rootPath}
                     onChange={e =>
                       setBindingForm(prev => ({ ...prev, rootPath: e.target.value }))
@@ -2032,7 +2042,7 @@ export function Desktop() {
                   运行 cwd（必须等于根目录）
                   <input
                     required
-                    placeholder="D:\Libravion\worktrees\harness-ui-15\Libravion"
+                    placeholder="D:\\Libravion\\worktrees\\harness-ui-15\\Libravion"
                     value={bindingForm.cwdPath}
                     onChange={e =>
                       setBindingForm(prev => ({ ...prev, cwdPath: e.target.value }))
@@ -2075,39 +2085,6 @@ export function Desktop() {
                 )}
               </>
             )}
-            {modal === 'connect' && (
-              <>
-                <p>将启动下列程序，使用已有登录状态获取模型列表。请确认路径可信。</p>
-                {!chatAdmitted && (
-                  <p role="alert">
-                    Harness 能力校验未通过或 chatOnly 未准入，禁止启动原生连接。
-                  </p>
-                )}
-                {stopBlocked && (
-                  <p role="alert">停止状态未知（Stop Unknown），禁止建立新连接。</p>
-                )}
-                {adapter?.warning && !error && <p role="alert">{adapter.warning}</p>}
-                <code>
-                  {!adapter
-                    ? '正在检查本机运行环境…'
-                    : (adapter.executable ??
-                      '未找到原生程序，请通过 LIBRAVION_CODEX_EXE 指定 codex.exe 绝对路径后重启。')}
-                </code>
-              </>
-            )}
-            {modal === 'send' && (
-              <>
-                <p>
-                  仅将这条消息发给 {model}（
-                  {selection.ok && selection.effort
-                    ? `思考强度：${selection.effort}`
-                    : effortPlaceholder(currentModel)}
-                  ），继续当前 Codex 线程并消耗已有额度。当前配置：{profileLabel(selectedProfile)}
-                  。原生运行时也会保留线程。连接会随工作台保持至退出软件或手动断开；异常断线仅在无未决轮次且旧进程退出已确认时有限重连一次，不自动重发消息。
-                </p>
-                <div className="preview">{draft}</div>
-              </>
-            )}
             {error && <div role="alert">{error}</div>}
             <button
               className="primary"
@@ -2115,24 +2092,15 @@ export function Desktop() {
                 !!busy ||
                 (entry && !name.trim()) ||
                 (modal === 'resource' && !text.trim()) ||
-                (modal === 'workspaceBinding' && !workspaceValidation?.valid) ||
-                (modal === 'connect' &&
-                  (!adapter?.executable || adapter.blocked || !chatAdmitted || stopBlocked))
+                (modal === 'workspaceBinding' && !workspaceValidation?.valid)
               }
             >
               <Check />
-              {busy ||
-                (modal === 'send'
-                  ? '确认发送一次'
-                  : modal === 'connect'
-                    ? '确认连接'
-                    : modal === 'removeResource'
-                      ? '确认移除'
-                      : '保存')}
+              {busy || '保存'}
             </button>
           </form>
         </Dialog>
       )}
-    </div>
+    </>
   )
 }

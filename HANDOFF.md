@@ -1,5 +1,17 @@
 # 当前交接
 
+## LIBRAVION-UX-001 · Alpha.2 Unified Workspace P0 前端重构（MiniMax）
+
+- [√] 输入基线：`dsh/mvp-triple-agent-connection-001` @ `3015dd735`（Alpha.1 四模式实机形态所在分支）；任务分支 `minimax/ux-001-alpha2-p0`，工作树 `worktrees/ux-001-alpha2-p0/Libravion`。未推送远端、未创建 PR。
+- [√] 导航与框架重构：单一左侧栏（标准 260px / 紧凑 236px，可折叠）+ 48px 顶栏 + 主工作区 + 320px 右侧全局活动抽屉。顶栏四模式切换、`PID` 徽章、「断开 Codex」、底部 `SQLite · 本机 · rt …` 工程状态栏、空态引导「连接 Codex 前，可以先记录本地笔记」与常驻门禁横幅全部移除。
+- [√] 能力驱动契约：`apps/desktop/src/agentCapability.ts` 依据适配器真实声明渲染 Agent / 模型 / 思考强度控件；模型不支持思考强度时该控件整体隐藏（不置灰、不伪装）；Antigravity 可见但灰置，用户文案固定且不透传后端门禁原文，不触发额度查询。
+- [√] 跨厂商统一会话列表与 `<UnifiedSessionView />`：Codex 与 DeepSeek Harness 会话同栏混排（双字母徽标 + 状态点）；内联流式输出与停止、`TURN_UNKNOWN` 琥珀条（不自动重发）、本地进程意外退出红色错误卡（明确「无法自动续跑」，不写「暂停 / 可恢复」）。
+- [√] 设置四分栏：`通用` / `Agent 与账户` / `安全与权限` / `诊断（开发者）`。诊断页保留 Alpha.1 全部 7 个只读调度观测接口、Runtime ID / PID / IL / Cancel-Ack / AGY 隔离标志与 DSH fixture 诊断，并提供一键「复制诊断包」。
+- [√] 门禁：后端适配器协议、安全隔离门禁与 DB-02 取证结构未改动；仅前端信息架构与状态呈现重组。工程写入、自动派工、云端接力在「安全与权限」中如实标注「尚未正式准入」，无假开关。
+- [√] 工程检查：`npm run typecheck`、`npm run build`、`npm run test` 全部通过（仓库无 lint 脚本）。
+- [√] 浏览器验收：`apps/desktop/harness/` 为 dev-only 桩化 IPC 验收入口（不进生产包），覆盖 UX-01~UX-10 十条交互证据。
+- [ ] 独立复核（`review`）与人工验收（`acceptance`）待 Human 授权后另行发起；远端候选 SHA 与 Draft PR 未创建。
+- **验证范围与限制**：浏览器验收使用桩化 Tauri IPC，真实 Rust 宿主（Codex / DSH 进程、Antigravity 隔离判定、SQLite 读回）未被实机驱动；`continuity` / `scheduler` 观测在桩环境恒为 Not Loaded，快照数据内容以真实后端为准。Codex 会话列表受后端 `store.rs` 契约限制，只返回当前项目下的会话。窄窗（<1024px）层级已写入 CSS，未在本次浏览器环境中做视觉核验。
 ## [#23](https://github.com/waynewayne893/Libravion/issues/23) · Windows Personal Alpha v0.1.0-alpha.1
 
 - 状态：**READY FOR HUMAN HANDS-ON TEST — PARTIAL AGENT SUPPORT**。`review=pending`，`acceptance=pending`。执行者自测不是 Human 验收。
