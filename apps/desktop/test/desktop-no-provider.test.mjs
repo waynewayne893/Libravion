@@ -1,4 +1,4 @@
-import { test, after } from 'node:test'
+import { test, after, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { closeComponentServer, loadDesktopModule, textOf, buttonByText, React, TestRenderer, act } from './componentHarness.mjs'
 
@@ -70,6 +70,14 @@ globalThis.__TAURI_INTERNALS__ = {
 const { Desktop } = await loadDesktopModule('/src/Desktop.tsx')
 after(closeComponentServer)
 
+let mounted = null
+afterEach(async () => {
+  if (mounted) {
+    await act(async () => { mounted.unmount() })
+    mounted = null
+  }
+})
+
 async function tick(ms = 10) {
   await act(async () => { await new Promise(resolve => setTimeout(resolve, ms)) })
 }
@@ -81,33 +89,43 @@ async function waitFor(predicate, label) {
   assert.fail('timed out waiting for ' + label)
 }
 
-test('Unified no-provider GUI mode: Codex auto-init is skipped and DSH/AGY start counts stay zero', async () => {
+test('Alpha.2 no-provider GUI mode: Codex auto-init is skipped and the host start counters stay zero', async () => {
   let renderer
   await act(async () => {
     renderer = TestRenderer.create(React.createElement(Desktop), {
       createNodeMock: () => ({ showModal() {}, close() {}, scrollIntoView() {} }),
     })
   })
-  await waitFor(() => textOf(renderer.root).includes('无 Provider GUI 测试模式：已禁止 Codex 自动初始化'), 'no-provider workspace note')
+  mounted = renderer
+  await waitFor(() => commandCalls.includes('gui_test_mode'), 'Desktop must ask the host for the unified switch')
   await tick(80)
-  assert.ok(commandCalls.includes('gui_test_mode'), 'Desktop must ask the host for the unified switch')
   assert.equal(connectCalls, 0, 'Codex must not be auto-initialized in no-provider mode')
   assert.equal(sendCalls, 0)
   assert.equal(disconnectCalls, 0)
   assert.equal(adapterCalls >= 1, true)
-  await waitFor(() => previewCalls.includes('autoStart'), 'hidden NativePreview AutoStart call')
-  assert.equal(previewCalls.includes('connect'), false, 'no Preview provider connect in no-provider mode')
-  assert.equal(buttonByText(renderer.root, '连接 Codex').props.disabled, true, 'Codex connect entry is disabled')
-  await act(async () => { buttonByText(renderer.root, 'Native Preview').props.onClick() })
+  await waitFor(() => previewCalls.includes('autoStart'), 'host auto start call')
+  assert.equal(previewCalls.includes('connect'), false, 'no provider connect in no-provider mode')
+
+  // The Alpha.1 manual connect button is gone from the default interface.
+  assert.equal(
+    renderer.root.findAll(node => node.type === 'button' && textOf(node).includes('连接 Codex')).length,
+    0,
+  )
+
+  // The developer diagnostics keep the no-provider note and the start counters.
+  const settings = renderer.root.findAll(
+    node => node.type === 'button' && node.props['aria-label'] === '设置、安全与开发者诊断',
+  )[0]
+  assert.ok(settings, 'settings entry')
+  await act(async () => { settings.props.onClick() })
   await tick(20)
-  assert.match(textOf(renderer.root), /无 Provider GUI 测试模式/)
-  for (const id of ['provider-starts-codex', 'provider-starts-dsh', 'provider-starts-antigravity', 'provider-starts-agy-usage']) {
-    const control = renderer.root.findAll(node => node.props?.id === id)[0]
-    assert.ok(control, id)
-    assert.match(control.props['aria-label'], /启动次数 0$/)
-    assert.doesNotMatch(control.props['aria-label'], /缺失/)
-  }
+  await act(async () => { buttonByText(renderer.root, '诊断（开发者）').props.onClick() })
+  await tick(30)
+  assert.match(textOf(renderer.root), /无 Provider GUI 测试模式：已禁止 Codex 自动初始化/)
+  assert.match(textOf(renderer.root), /Provider 启动次数/)
+  assert.match(textOf(renderer.root), /codex=0/)
+  assert.match(textOf(renderer.root), /dsh=0/)
+  assert.match(textOf(renderer.root), /antigravity=0/)
   assert.equal(connectCalls, 0, 'switching views must not start Codex in no-provider mode')
   assert.equal(previewCalls.includes('connect'), false)
-  await act(async () => { renderer.unmount() })
 })

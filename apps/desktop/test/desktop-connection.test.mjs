@@ -1,4 +1,4 @@
-import { test, after } from 'node:test'
+import { test, after, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { closeComponentServer, loadDesktopModule, textOf, buttonByText, React, TestRenderer, act } from './componentHarness.mjs'
 
@@ -114,6 +114,16 @@ globalThis.__TAURI_INTERNALS__ = {
 const { Desktop } = await loadDesktopModule('/src/Desktop.tsx')
 after(closeComponentServer)
 
+// The host keeps a polling timer alive. Unmounting in every case keeps a failed
+// assertion from hanging the whole test process.
+let mounted = null
+afterEach(async () => {
+  if (mounted) {
+    await act(async () => { mounted.unmount() })
+    mounted = null
+  }
+})
+
 async function tick(ms = 10) {
   await act(async () => { await new Promise(resolve => setTimeout(resolve, ms)) })
 }
@@ -125,42 +135,56 @@ async function waitFor(predicate, label) {
   assert.fail('timed out waiting for ' + label)
 }
 
-test('Codex auto-connects once, persists across switches, reconnects once after confirmed exit and never resends', async () => {
+test('Alpha.2 Codex auto-connects once, survives session switches, reconnects once after a confirmed exit and never resends', async () => {
   let renderer
   await act(async () => {
     renderer = TestRenderer.create(React.createElement(Desktop), {
       createNodeMock: () => ({ showModal() {}, close() {}, scrollIntoView() {} }),
     })
   })
+  mounted = renderer
   await waitFor(() => connectCalls === 1, 'startup auto connect')
-  await waitFor(() => textOf(renderer.root).includes('断开 Codex'), 'connected header')
   assert.equal(sendCalls, 0, 'startup must not send any message')
-  await waitFor(() => previewCalls.includes('autoStart'), 'NativePreview AutoStart requested while hidden')
+  await waitFor(() => previewCalls.includes('autoStart'), 'host auto start requested')
   assert.equal(previewCalls[0], 'status')
 
-  // Switching the selected session must not release the connected Codex runtime.
+  // The Alpha.2 shell has no four mode switch and no manual connect button.
+  assert.doesNotMatch(textOf(renderer.root), /Native Preview/)
+  assert.doesNotMatch(textOf(renderer.root), /DSH Native/)
+  assert.equal(
+    renderer.root.findAll(node => node.type === 'button' && textOf(node).includes('断开 Codex')).length,
+    0,
+    'the manual Codex disconnect button stays out of the default interface',
+  )
+
+  // The agent status strip reports the live connection.
+  const codexChip = () =>
+    renderer.root.findAll(
+      node => node.type === 'button' && String(node.props['aria-label'] || '').startsWith('Codex 状态'),
+    )[0]
+  await waitFor(() => {
+    const chip = codexChip()
+    const dot =
+      chip &&
+      chip.findAll(
+        node => typeof node.props.className === 'string' && node.props.className.includes('status-dot'),
+      )[0]
+    return Boolean(dot && dot.props.className.includes('is-ready'))
+  }, 'codex agent status is ready')
+
+  // Switching the selected session must not release the connected runtime.
   await act(async () => { buttonByText(renderer.root, 'Session B').props.onClick() })
   await tick(40)
   assert.equal(connectCalls, 1)
-  assert.equal(disconnectCalls, 0)
-  assert.match(textOf(renderer.root), /断开 Codex/)
+  assert.equal(disconnectCalls,  0)
 
-  // Switching Agent / top-level views must not release it either.
-  await act(async () => { buttonByText(renderer.root, 'Native Preview').props.onClick() })
-  await tick(20)
-  await act(async () => { buttonByText(renderer.root, 'Workspace').props.onClick() })
-  await tick(20)
-  assert.equal(disconnectCalls, 0)
-  assert.match(textOf(renderer.root), /断开 Codex/)
-
-  // Confirmed abnormal exit with no pending turn: one automatic reconnect, no message resend.
+  // Confirmed abnormal exit with no pending turn: one automatic reconnect, no resend.
   await act(async () => {
     emit('runtime.closing', { data: { reason: 'exit' } })
     emit('process.exit', { data: { pid: 4301, code: 17, forced: false, treeConfirmed: true } })
     emit('runtime.disconnected')
   })
   await waitFor(() => connectCalls === 2, 'one limited automatic reconnect')
-  await waitFor(() => textOf(renderer.root).includes('断开 Codex'), 'reconnected header')
   assert.equal(sendCalls, 0)
 
   // A second confirmed exit must not start an endless reconnect loop.
@@ -169,16 +193,16 @@ test('Codex auto-connects once, persists across switches, reconnects once after 
     emit('process.exit', { data: { pid: 4302, code: 17, forced: false, treeConfirmed: true } })
     emit('runtime.disconnected')
   })
-  await waitFor(() => textOf(renderer.root).includes('异常退出已断开'), 'second exit stays stopped')
+  await waitFor(
+    () => textOf(renderer.root).includes('本地 Agent 进程已意外退出'),
+    'the exit card stays in the unified session view',
+  )
   await tick(80)
   assert.equal(connectCalls, 2, 'second exit needs manual recovery')
   assert.equal(sendCalls, 0)
 
-  // Manual recovery entry remains available.
-  const recover = buttonByText(renderer.root, '连接 Codex')
-  assert.equal(recover.props.disabled, false)
-  await act(async () => { recover.props.onClick() })
-  await waitFor(() => textOf(renderer.root).includes('确认连接'), 'manual recovery dialog')
+  // Manual recovery is offered inside the unified session view.
+  const recover = buttonByText(renderer.root, '重新连接 Codex')
+  assert.notEqual(recover.props.disabled, true)
   assert.equal(capabilityCalls >= 1 && adapterCalls >= 1, true)
-  await act(async () => { renderer.unmount() })
 })

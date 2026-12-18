@@ -33,7 +33,7 @@ fake = async (cmd, args) => {
   throw new Error('unexpected invoke ' + cmd)
 }
 let snapshot = emptySnapshot()
-const { DshNativePanel } = await loadDesktopModule('/src/DshNativePanel.tsx')
+const { DshFixtureDiagnostics } = await loadDesktopModule('/src/DshNativePanel.tsx')
 after(closeComponentServer)
 
 async function settle(ms = 0) { await act(async () => { await new Promise(r => setTimeout(r, ms)) }) }
@@ -47,16 +47,16 @@ test('M5-C DSH UI helpers expose version-drift unadmitted state honestly', () =>
   const s = session('x', 'x', false); assert.match(dshFixtureNotice(s), /离线合成 fixture/);
 })
 
-test('M5-C actual DshNativePanel loads a labelled fixture tab, discovers models and sends a synthetic message', async () => {
+test('M5-C the fixture diagnostics panel loads a labelled fixture tab, discovers models and sends a synthetic message', async () => {
   calls = []; snapshot = emptySnapshot()
-  let r; await act(async () => { r = TestRenderer.create(React.createElement(DshNativePanel)) }); await settle(20)
+  let r; await act(async () => { r = TestRenderer.create(React.createElement(DshFixtureDiagnostics)) }); await settle(20)
   await waitFor(() => textOf(r.root).includes('加载离线合成 fixture'), 'seed button')
   assert.match(textOf(r.root), /离线实现/)
   assert.doesNotMatch(textOf(r.root), /生产 live ACP 默认未准入/)
   assert.match(textOf(r.root), /离线证据对照/)
   await act(async () => { buttons(r.root, '加载离线合成 fixture')[0].props.onClick() }); await settle(20)
   assert.equal(r.root.findAll(n => n.props && n.props.role === 'tab').length, 2)
-  assert.match(textOf(r.root), /DSH Native \(ACP\)/)
+  assert.match(textOf(r.root), /Agent: DSH Native/)
   assert.match(textOf(r.root), /离线合成 fixture/)
   assert.equal(r.root.findAllByType('select').length, 2)
   const selects = r.root.findAllByType('select')

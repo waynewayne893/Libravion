@@ -461,8 +461,12 @@ test('ControlCenterNative.tsx and Desktop.tsx wire read-only scheduler governanc
 
   assert.match(desktop, /ControlCenterNative/)
   assert.match(desktop, /ContinuityPanel/)
-  assert.match(desktop, /单会话单 Agent/)
-  assert.match(desktop, /执行位置:/)
+  // Alpha.2 states the execution scope and the one-session-one-agent rule in
+  // the unified workspace instead of the retired workspace context bar.
+  const unified = readFileSync(new URL('../src/UnifiedSessionView.tsx', import.meta.url), 'utf8')
+  const app = readFileSync(new URL('../src/Alpha2App.tsx', import.meta.url), 'utf8')
+  assert.match(unified, /lockAgent/)
+  assert.match(app, /对话模式 · 本地/)
 })
 
 test('UI-F06 scopes UNKNOWN occupancy to the selected Task and never invents a global zero', () => {

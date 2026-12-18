@@ -74,7 +74,10 @@ export function UnifiedSessionView({
   const end = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    end.current?.scrollIntoView({ block: 'end' })
+    const anchor = end.current as { scrollIntoView?: (arg: unknown) => void } | null
+    if (anchor && typeof anchor.scrollIntoView === 'function') {
+      anchor.scrollIntoView({ block: 'end' })
+    }
   }, [messages, streamingText])
 
   const messageClass = (message: UnifiedMessage) =>

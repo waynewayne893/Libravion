@@ -7,7 +7,7 @@
     "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit && node --require ./scripts/viteWindowsGuard.cjs ../../node_modules/vite/bin/vite.js build --configLoader native",
     "preview": "vite preview",
-    "test": "node --test test/mock.test.mjs"
+    "test": "node --test \"test/*.test.mjs\""
   },
   "dependencies": {
     "@tauri-apps/api": "2.13.0",

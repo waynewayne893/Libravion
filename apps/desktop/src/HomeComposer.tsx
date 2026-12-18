@@ -82,7 +82,9 @@ export function HomeComposer({
   const input = useRef<HTMLTextAreaElement>(null)
 
   useEffect(() => {
-    input.current?.focus()
+    // The test renderer has no DOM focus implementation.
+    const field = input.current as { focus?: () => void } | null
+    if (field && typeof field.focus === 'function') field.focus()
   }, [])
 
   const current = manifests.find(manifest => manifest.agentId === agentId)
