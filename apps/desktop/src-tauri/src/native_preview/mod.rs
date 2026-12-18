@@ -1454,6 +1454,12 @@ impl Host {
     }
 
     fn read_quota(&self, inner: &mut Inner, agent: PreviewAgent) -> Result<(), String> {
+        // Unified no-provider GUI mode: reject AGY quota BEFORE any workspace
+        // directory creation or `agy usage --json` CLI launch. DSH quota is a
+        // local static value and does not spawn anything; only AGY has a start.
+        if matches!(agent, PreviewAgent::Antigravity) && self.is_no_provider_mode() {
+            return Err("无 Provider GUI 测试模式已禁用 AGY 只读额度查询（LIBRAVION_GUI_NO_PROVIDER=1）；未创建工作目录、未启动 CLI".into());
+        }
         match agent {
             PreviewAgent::Dsh => {
                 inner.quota.insert(
@@ -1479,6 +1485,7 @@ impl Host {
                     .stdin(Stdio::null())
                     .stdout(Stdio::piped())
                     .stderr(Stdio::null());
+                crate::provider_stats::note_agy_usage_start();
                 let mut child = command.spawn().map_err(|_| "无法启动只读额度查询".to_string())?;
                 let stdout = child.stdout.take().ok_or("额度查询缺少标准输出")?;
                 let (tx, rx) = std::sync::mpsc::channel();

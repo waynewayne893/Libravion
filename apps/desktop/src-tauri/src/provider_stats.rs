@@ -11,6 +11,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 static CODEX_STARTS: AtomicU64 = AtomicU64::new(0);
 static DSH_STARTS: AtomicU64 = AtomicU64::new(0);
 static AGY_STARTS: AtomicU64 = AtomicU64::new(0);
+static AGY_USAGE_STARTS: AtomicU64 = AtomicU64::new(0);
 
 pub fn no_provider_mode_from(value: Option<&str>) -> bool {
     matches!(value.map(str::trim), Some("1") | Some("true") | Some("TRUE") | Some("yes") | Some("YES"))
@@ -25,7 +26,18 @@ pub fn start_counts() -> Value {
         "codex": CODEX_STARTS.load(Ordering::SeqCst),
         "dsh": DSH_STARTS.load(Ordering::SeqCst),
         "antigravity": AGY_STARTS.load(Ordering::SeqCst),
+        "agyUsage": AGY_USAGE_STARTS.load(Ordering::SeqCst),
     })
+}
+
+/// Counts attempted `agy usage --json` launches (a CLI start, not a chat turn).
+#[cfg(test)]
+pub fn agy_usage_starts() -> u64 {
+    AGY_USAGE_STARTS.load(Ordering::SeqCst)
+}
+
+pub fn note_agy_usage_start() {
+    AGY_USAGE_STARTS.fetch_add(1, Ordering::SeqCst);
 }
 
 pub fn note_codex_start() {

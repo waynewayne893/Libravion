@@ -10,7 +10,7 @@ $env:LIBRAVION_GUI_NO_PROVIDER='1'
 $beforeProviders=@(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -match 'codex|agy|deepseek' } | ForEach-Object { $_.Id } | Sort-Object -Unique)
 $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS='--force-renderer-accessibility --disable-background-networking'
 $env:WEBVIEW2_USER_DATA_FOLDER=Join-Path $folder 'webview2-data'
-$p=Start-Process -FilePath $Exe -WorkingDirectory $folder -WindowStyle Hidden -PassThru
+$p=Start-Process -FilePath $Exe -WorkingDirectory $folder -WindowStyle Hidden -PassThru -RedirectStandardError (Join-Path $folder 'gui-smoke-app-stderr.txt') -RedirectStandardOutput (Join-Path $folder 'gui-smoke-app-stdout.txt')
 try {
   for($i=0;$i -lt 60;$i++){
     Start-Sleep -Milliseconds 300
@@ -65,6 +65,24 @@ try {
     }
     throw "Missing button $label"
   }
+  function Find-StableButton([string]$automationId,[string]$ariaLabel){
+    # Stable identifiers only: the element id (UIA AutomationId when exposed) and the fixed
+    # aria-label. Never match the state-dependent visible text ("连接"/"重新连接").
+    for($j=0;$j -lt 30;$j++){
+      $byId=[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::AutomationIdProperty,$automationId)
+      foreach($el in $window.FindAll([Windows.Automation.TreeScope]::Descendants,$byId)){
+        $patterns=$el.GetSupportedPatterns() | ForEach-Object { $_.ProgrammaticName }
+        if($patterns -contains 'InvokePatternIdentifiers.Pattern'){return $el}
+      }
+      $byName=[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty,$ariaLabel)
+      foreach($el in $window.FindAll([Windows.Automation.TreeScope]::Descendants,$byName)){
+        $patterns=$el.GetSupportedPatterns() | ForEach-Object { $_.ProgrammaticName }
+        if($patterns -contains 'InvokePatternIdentifiers.Pattern'){return $el}
+      }
+      Start-Sleep -Milliseconds 300
+    }
+    throw "Missing stable button automationId=$automationId aria-label=$ariaLabel"
+  }
   "Window: $($p.MainWindowTitle) responding=$($p.Responding) PID=$($p.Id)"
   # Unified no-provider GUI smoke: LIBRAVION_GUI_NO_PROVIDER=1 alone suppresses
   # Codex, DSH and AGY auto-init; no real provider process should appear.
@@ -87,18 +105,22 @@ try {
   $null=Wait-Text '未连接'
   $null=Wait-Text '尚无会话'
   $null=Wait-Text '本宿启动次数 0'
-  $dshConnect=Find-ButtonExact '连接 DeepSeek Harness'
+  $dshConnect=Find-StableButton 'preview-connect-dsh' '连接 DeepSeek Harness'
   if($dshConnect.Current.IsEnabled){throw 'DSH connect must be disabled in unified no-provider mode'}
-  "DSH tab: no-provider diagnosis shown, startAttempts 0, connect disabled, no session."
+  "DSH tab: no-provider diagnosis shown, startAttempts 0, stable connect control disabled, no session."
 
   $null=Invoke-NamedButton 'Antigravity · ACP Preview'
   $null=Wait-Text 'AGY 已独立阻断'
   $null=Wait-Text 'AGY 官方隔离尚未实机证明'
   $null=Wait-Text '未连接'
   $null=Wait-Text '本宿启动次数 0'
-  $agyConnect=Find-ButtonExact '连接 Antigravity'
+  $agyConnect=Find-StableButton 'preview-connect-antigravity' '连接 Antigravity'
   if($agyConnect.Current.IsEnabled){throw 'AGY connect must be disabled (isolation unproven / no-provider mode)'}
-  "Antigravity tab: independently blocked, startAttempts 0, connect disabled."
+  $null=Wait-Text '已禁用只读额度查询'
+  $null=Wait-Text '启动 AGY usage CLI 前拒绝'
+  $agyQuota=Find-StableButton 'preview-quota-antigravity' '读取 Antigravity 只读额度'
+  if($agyQuota.Current.IsEnabled){throw 'AGY read-only quota must be disabled in no-provider mode'}
+  "Antigravity tab: independently blocked, startAttempts 0, connect and quota disabled."
 
   $null=Invoke-NamedButton 'Codex · 现有 Native'
   $null=Find-Exact 'Codex Native · 现有连接（未改造）'
@@ -112,11 +134,20 @@ try {
   if(Test-Path (Join-Path $folder 'workspace-v1\native-preview')){throw 'Preview created connection state despite disabled provider starts'}
   if(Test-Path (Join-Path $folder 'workspace-v1\dsh-live')){throw 'Production dsh-live directory unexpectedly created'}
   if(!(Test-Path (Join-Path $folder 'workspace-v1\workspace.sqlite3'))){throw 'Isolated workspace database missing'}
-  "No Preview state, no dsh-live; isolated SQLite created; NO-PROVIDER GUI SMOKE PASS"
+  "All UI assertions passed; asking the window to close normally."
+
+  # PASS requires BOTH a normal window close and exit code 0, after every assertion above.
+  if($p.HasExited){throw "App exited before requested close with code $($p.ExitCode)"}
+  if(-not $p.CloseMainWindow()){throw 'CloseMainWindow returned false'}
+  if(-not $p.WaitForExit(10000)){throw 'Window did not close within 10s'}
+  $exitCode=$p.ExitCode
+  if($exitCode -ne 0){throw "App exited with code $exitCode after normal close (expected 0)"}
+  "Closed normally with exit code 0."
+  "NO-PROVIDER GUI SMOKE PASS"
 } finally {
-  if(!$p.HasExited){
-    $null=$p.CloseMainWindow()
-    if(!$p.WaitForExit(10000)){throw 'Window did not close'}
-    "Closed exit=$($p.ExitCode)"
+  # Cleanup only; never print PASS from here. Do not mask the original failure.
+  if($p -and !$p.HasExited){
+    try { $null=$p.CloseMainWindow(); [void]$p.WaitForExit(5000) } catch { }
+    if(!$p.HasExited){ try { $p.Kill() } catch { } }
   }
 }

@@ -312,7 +312,8 @@ export function NativePreview({ codex, onOpenCodex }: { codex: CodexSummary; onO
               </small>
             </div>
             <div className="tags">
-              <button className="primary" disabled={busy || snapshot.noProviderMode === true || state.connected || state.connecting || !state.safeToStart || !!snapshot.storeError}
+              <button className="primary" id={`preview-connect-${activeAgent}`} aria-label={`连接 ${state.label}`}
+                disabled={busy || snapshot.noProviderMode === true || state.connected || state.connecting || !state.safeToStart || !!snapshot.storeError}
                 onClick={() => void run({ op: 'connect', agent: activeAgent })}>
                 {state.connecting ? '正在连接…' : state.lastError ? `重新连接 ${state.label}` : `连接 ${state.label}`}
               </button>
@@ -436,8 +437,12 @@ export function NativePreview({ codex, onOpenCodex }: { codex: CodexSummary; onO
           <section className="preview-quota" aria-label={`${state.label} 最小只读额度`}>
             <div className="between">
               <strong>最小额度显示 · {previewQuotaLabel(state.quota as PreviewQuota)}</strong>
-              <button className="outline" disabled={busy} onClick={() => void run({ op: 'quota', agent: activeAgent })}>读取只读额度</button>
+              <button className="outline" id={`preview-quota-${activeAgent}`} aria-label={`读取 ${state.label} 只读额度`}
+                disabled={busy || snapshot.noProviderMode === true} onClick={() => void run({ op: 'quota', agent: activeAgent })}>读取只读额度</button>
             </div>
+            {snapshot.noProviderMode === true && (
+              <small>无 Provider GUI 测试模式：已禁用只读额度查询；后端在创建工作目录或启动 AGY usage CLI 前拒绝。</small>
+            )}
             {state.quota.detail && <small>{state.quota.detail}</small>}
             {state.quota.buckets.length > 0 && (
               <div className="preview-quota-buckets">

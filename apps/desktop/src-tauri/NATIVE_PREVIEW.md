@@ -9,6 +9,8 @@ MVP-1B 定向修复：关闭/connecting 并发、统一无 Provider GUI 测试�
 干净可复现标准构建，以及启动即退出/连接中退出/异常重连/UNKNOWN/手动断开/重复挂载回归。
 生产准入门禁和真实账户边界保持不变。
 
+独立验收 **REQUEST CHANGES** 两项小修（同分支）：no-provider 下 AGY「读取只读额度」的后端门禁前移到创建工作目录 / 启动 CLI 之前，前端同步禁用并说明原因；GUI 冒烟脚本改用稳定的 aria-label/id 定位控件，并且只在其余断言通过、窗口正常关闭且退出码 0 后才打印 PASS。
+
 ## 硬边界（保持原样）
 
 - #22 的 `APPROVED_MANIFEST_SHA256 = None`、`dsh_live` Host / Gate / Ledger、#21 的 DSH Native
@@ -97,14 +99,27 @@ MVP-1B 定向修复：关闭/connecting 并发、统一无 Provider GUI 测试�
     每个 agent 增加 `startAttempts`；UI 显示横幅与三个 Provider 的启动次数，并禁用连接按钮。
   - `provider_stats.rs` 用进程级 `AtomicU64` 统计实际 spawn 前的启动尝试（Codex 在 `Registry::connect`
     守卫之后、`Server::open` 之前记录；DSH/AGY 在 `open_connection` 通过安全/safety/closed 检查
-    后、`ProcessTree::spawn` 前记录）。
+    后、`ProcessTree::spawn` 前记录）；另含 `agyUsage` 计数，仅在正常模式 `read_quota` 实际 spawn
+    `agy usage --json` 前递增。
+  - **AGY「读取只读额度」的后端门禁**：no-provider 时 `read_quota` 在访问 `agy_command_path`、
+    `workspace(agent)` / `create_dir_all` 和 `Command::spawn` **之前**直接返回
+    「无 Provider GUI 测试模式已禁用 AGY 只读额度查询…」；不创建工作目录、不更新 quota、不启动 CLI。
+    前端 `NativePreview` 在 `noProviderMode` 下禁用「读取只读额度」按钮并显示原因
+    「已禁用只读额度查询；后端在创建工作目录或启动 AGY usage CLI 前拒绝」。正常模式路径不变。
 - 证据：Rust `no_provider_env_switch_proves_zero_provider_starts_in_a_fresh_process` 用隔离的子进程
   真实设置环境变量，断言首次快照 `providerStarts = {codex:0,dsh:0,antigravity:0}`、两 Agent
-  `startAttempts=0`、无连接且 connect 被拒；Node `desktop-no-provider.test.mjs` 用 `gui_test_mode=true`
-  断言 Codex `connect` 调用 0 次、Preview `connect` 调用 0 次、UI 显示 0/0/0 并禁用按钮。
+  `startAttempts=0`、无连接且 connect 被拒；并在子进程中调用 AGY quota，断言被拒且 `agyUsage=0`。
+  `no_provider_quota_gate_rejects_agy_before_workspace_or_cli` 单独断言：请求返回错误、
+  `workspaces/antigravity` 目录不存在、`agyUsage` 计数未变（启动入口未被调用）、quota 仍为 `notRead`。
+  Node `desktop-no-provider.test.mjs` 用 `gui_test_mode=true` 断言 Codex `connect` 调用 0 次、
+  Preview `connect` 调用 0 次、UI 显示 0/0/0 并禁用按钮；`native-preview.test.mjs` 的 no-provider UI 断言
+  连接按钮用稳定 aria-label/id 且可禁用、AGY quota 按钮禁用、显示原因、`quota` 请求 0 次。
 - 旧 `LIBRAVION_NATIVE_PREVIEW_AUTOSTART=0` 保留为兼容的 **仅 Preview** 开关（只禁止 DSH/AGY autoStart，
   不影响 Codex；新的统一开关优先）。两者都只禁自动初始化/启动，不写配置。
-- 本轮无 Provider GUI 冒烟仍因桌面权限受限未能运行，见「验证」节；未宣称 GUI PASS。
+- REQUEST CHANGES 后按授权只跑一次无 Provider GUI 冒烟：普通沙箱窗口创建后因 WebView2 退出，
+  标 **GUI BLOCKED**（未宣称 PASS）。脚本 `apps/desktop/scripts/no-provider-gui-smoke.ps1` 已改为
+  用 `id`/`aria-label` 稳定定位连接与额度按钮并继续断言禁用；只有全部断言通过、正常关闭窗口且
+  `ExitCode == 0` 才打印 NO-PROVIDER GUI SMOKE PASS。
 
 ## AGY 目录与 hooks 安全边界（MVP-1B 复核）
 
@@ -192,28 +207,31 @@ AGY（当 proven 且审计通过时）使用上述隔离 home 参数。环境 al
   让 Node 直接加载 `vite.config.ts`，不经过 esbuild 打包配置。
 - `test/componentHarness.mjs` 动态 `import('vite')` 前先 require 同一 guard，并复用
   `typescriptTransform` + `esbuild:false`；组件测试因此也在干净 node_modules 下工作。
-- 标准构建产物（本地 dist）：`index.html`、`index-*.js`（约 1.14 MB，gzip 218.7 kB，**未压缩**）、
-  `index-*.css`（30.5 kB）、`libravion-mark-dark-*.svg`；无 node_modules 修改、未改 package-lock/依赖。
+- 标准构建产物（本地 dist）：`index.html`、`index-DyMKfV6v.js`（1,144,739 B，gzip 218.81 kB，**未压缩**）、
+  `index-Br6Z0Zhf.css`（30,497 B）、`libravion-mark-dark-Fo34u6vZ.svg`（956 B）；无 node_modules 修改、未改 package-lock/依赖。
 - 验证命令在普通机器上仍为标准命令；本沙箱因 `node --test` 的测试运行器会 spawn 子进程而改用
   “每个文件单独 `node <file>`”跑同一套测试（见下）。所有测试运行期间 node_modules 均为原样，无 shim。
 
 ## 验证（合成对端，零真实推理/零真实 DSH/AGY 进程）
 
-- Rust：`cargo test --release --locked --offline -- --test-threads=1` → **206 passed / 0 failed / 1 ignored**
-  （ignored 为既有本机 DSH ASAR 只读探测）。NativePreview 21 项（+5）：新增
-  close during connecting、close before autoStart、no-provider 模式、AGY unproven 独立阻断、
-  真实环境变量子进程零启动计数；`provider_stats` 开关解析 1 项；既有异常重连/UNKNOWN/手动断开保留。
+- Rust：`cargo test --release --locked --offline -- --test-threads=1` → **207 passed / 0 failed / 1 ignored**
+  （ignored 为既有本机 DSH ASAR 只读探测）。NativePreview 22 项（+6）：close during connecting、
+  close before autoStart、no-provider 模式、AGY unproven 独立阻断、真实环境变量子进程零启动计数、
+  no-provider AGY quota 后端门禁；`provider_stats` 开关解析 1 项；既有异常重连/UNKNOWN/手动断开保留。
 - Node：**97 tests / 97 pass / 0 fail**（21 个测试文件；新增 `desktop-no-provider.test.mjs` 1 项；
   `native-preview.test.mjs` 4→7 项：StrictMode 重复挂载、boot 前卸载（启动即退出）、no-provider UI；
+  no-provider UI 断言已加强：连接按钮稳定 aria-label/id、AGY quota 按钮禁用并显示原因、quota 调用 0 次；
   `desktop-connection.test.mjs` 保持 1 项并适配统一开关）。旧套件全部通过。
 - `python -B apps/desktop/src-tauri/tests/safety_sql.py` → **102 statements prepared / OK**。
 - `tsc --noEmit` 通过；**干净 node_modules 下 `npm run build` 通过**（Vite 7.3.8：1707 modules；
-  dist index-ZpedaIjU.js 1,144,229 bytes / css 30,497 / svg 956 / index.html 558）。
+  dist index-DyMKfV6v.js 1,144,739 bytes / css 30,497 / svg 956 / index.html 558）。
 - Windows Release：`cargo build --release --locked --offline` 生成候选 EXE；哈希与摘要见
   GitHub 交付评论 / `docs/delivery/MVP-1B-TRIPLE-AGENT-CONNECTION.md` 与本地
-  `reports/mvp-triple-agent-connection-001/`（本地报告不入 Git）。
-- 隔离 GUI 冒烟：**本轮仍未能运行**（权限通道无响应；WebView2 在此会话沙箱中无法创建）。
-  具体错误/阻断与复跑步骤见 GitHub 证据文档。**未宣称 GUI PASS**。
+  `reports/mvp-1b-acceptance-followup-001/`（本地报告不入 Git）。
+- 隔离 GUI 冒烟：**GUI BLOCKED**。按授权只运行一次：窗口创建成功（`Window: Libravion responding=True`），
+  随后等待 UI 文案时应用退出；stderr 显示 Tauri setup 失败
+  `failed to create webview: WebView2 error WindowsError(HRESULT 0x8000FFFF)`（panic 退出）。
+  未再重试；**未宣称 GUI PASS**。具体错误/阻断与复跑步骤见 GitHub 证据文档。
 
 **未验证 / 限制**：未启动真实 DSH 或 AGY 进程、未使用真实账户、未发真实 prompt、未实测真实 ACP
 rc.3 / AGY 1.5.32 线上 Preview 行为（合成对端只验证代码路径）。AGY 官方隔离的实机 hooks 语义未证明，

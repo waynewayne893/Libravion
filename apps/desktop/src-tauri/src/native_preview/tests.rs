@@ -648,12 +648,40 @@ fn no_provider_env_switch_proves_zero_provider_starts_in_a_fresh_process() {
     assert!(s["agents"]["dsh"]["lastError"].as_str().unwrap().contains("无 Provider GUI 测试模式"));
     assert!(call(&h, json!({"op":"connect","agent":"dsh"})).is_err());
     assert!(call(&h, json!({"op":"connect","agent":"antigravity"})).is_err());
+    // The AGY read-only quota request has its own no-provider backend gate:
+    // it must be rejected before workspace creation or an `agy usage` spawn.
+    let agy_workspace = h.workspace(PreviewAgent::Antigravity);
+    assert!(!agy_workspace.exists(), "no-provider gate must not create the AGY workspace");
+    let quota_error = call(&h, json!({"op":"quota","agent":"antigravity"})).unwrap_err();
+    assert!(quota_error.contains("无 Provider GUI 测试模式") && quota_error.contains("AGY 只读额度查询"), "{quota_error}");
+    assert!(!agy_workspace.exists(), "refused quota must not create the AGY workspace");
     let s = ok(&h, json!({"op":"status"}));
     assert_eq!(s["providerStarts"]["codex"], 0);
     assert_eq!(s["providerStarts"]["dsh"], 0);
     assert_eq!(s["providerStarts"]["antigravity"], 0);
+    assert_eq!(s["providerStarts"]["agyUsage"], 0, "quota gate must not reach the AGY usage CLI spawn");
+    assert_eq!(s["agents"]["antigravity"]["quota"]["status"], "notRead");
     assert_eq!(s["agents"]["dsh"]["startAttempts"], 0);
     assert_eq!(s["agents"]["antigravity"]["startAttempts"], 0);
+}
+
+#[test]
+fn no_provider_quota_gate_rejects_agy_before_workspace_or_cli() {
+    let root = temp_root("no-provider-quota");
+    let h = Host::new(root).with_no_provider(true);
+    let agy_workspace = h.workspace(PreviewAgent::Antigravity);
+    assert!(!agy_workspace.exists());
+    let before = crate::provider_stats::agy_usage_starts();
+    let error = call(&h, json!({"op":"quota","agent":"antigravity"})).unwrap_err();
+    assert!(error.contains("无 Provider GUI 测试模式") && error.contains("AGY 只读额度查询"), "{error}");
+    assert!(!agy_workspace.exists(), "quota gate must run before create_dir_all(workspace)");
+    assert_eq!(crate::provider_stats::agy_usage_starts(), before, "quota gate must not reach the CLI spawn");
+    let s = ok(&h, json!({"op":"status"}));
+    assert_eq!(s["agents"]["antigravity"]["quota"]["status"], "notRead");
+    assert_eq!(s["providerStarts"]["agyUsage"], before);
+    // DSH quota is a local static value (no workspace / CLI); its behavior is unchanged.
+    let s = ok(&h, json!({"op":"quota","agent":"dsh"}));
+    assert_eq!(s["agents"]["dsh"]["quota"]["status"], "unknown");
 }
 
 #[test]

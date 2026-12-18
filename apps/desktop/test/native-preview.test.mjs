@@ -259,6 +259,7 @@ test('NativePreview unmounted before boot resolves performs no AutoStart and no 
 
 test('NativePreview no-provider GUI mode shows zero starts and disables provider starts', async () => {
   let connects = 0
+  let quotaCalls = 0
   const current = {
     ...snapshot([], { lastError: '无 Provider GUI 测试模式：已禁用自动初始化（LIBRAVION_GUI_NO_PROVIDER=1）' }, { lastError: '无 Provider GUI 测试模式：已禁用自动初始化（LIBRAVION_GUI_NO_PROVIDER=1）' }),
     noProviderMode: true,
@@ -269,6 +270,7 @@ test('NativePreview no-provider GUI mode shows zero starts and disables provider
     async invoke(command, args) {
       assert.equal(command, 'native_preview_request')
       if (args.request.op === 'connect') connects += 1
+      if (args.request.op === 'quota') quotaCalls += 1
       return current
     },
   }
@@ -283,7 +285,20 @@ test('NativePreview no-provider GUI mode shows zero starts and disables provider
     const connectButton = buttons(r.root, '连接 DeepSeek Harness')[0]
     assert.ok(connectButton, 'connect button for no-provider DSH tab')
     assert.equal(connectButton.props.disabled, true, 'no-provider mode must disable preview connects')
+    // Stable identifier for GUI automation: aria-label/id do not follow the visible connect/reconnect text.
+    assert.equal(connectButton.props['aria-label'], '连接 DeepSeek Harness')
+    assert.equal(connectButton.props.id, 'preview-connect-dsh')
+    assert.match(textOf(connectButton), /重新连接 DeepSeek Harness/)
     assert.equal(connects, 0, 'no-provider mode must never send a preview connect')
+    assert.equal(buttons(r.root, '读取只读额度')[0].props.disabled, true, 'no-provider mode disables quota controls')
+    await act(async () => { tabs(r.root).find(tab => textOf(tab).includes('Antigravity')).props.onClick() })
+    await settle(5)
+    const agyQuota = buttons(r.root, '读取只读额度')[0]
+    assert.ok(agyQuota, 'AGY quota button')
+    assert.equal(agyQuota.props.disabled, true, 'no-provider mode must disable the AGY read-only quota entry')
+    assert.match(textOf(r.root), /已禁用只读额度查询/)
+    assert.match(textOf(r.root), /启动 AGY usage CLI 前拒绝/)
+    assert.equal(quotaCalls, 0, 'no-provider mode must never invoke a quota request')
   } finally {
     await act(async () => { r?.unmount() })
   }
