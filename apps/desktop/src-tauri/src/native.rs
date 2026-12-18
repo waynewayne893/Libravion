@@ -2,6 +2,7 @@ use crate::{events::Events, Result};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::{
+    collections::HashMap,
     io::{BufRead, BufReader, Read, Write},
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
@@ -212,9 +213,17 @@ pub struct Server {
     diagnostics: Receiver<&'static str>,
     seq: u64,
     models: Vec<ModelSpec>,
-    // Thread already admitted by this stdio runtime. A later turn reads it
-    // instead of calling thread/resume again.
-    loaded: Option<String>,
+    // Threads already admitted by this stdio runtime. A later turn on any of
+    // them is read, not resumed. Policy fields come from that admission.
+    loaded: HashMap<String, AdmittedThread>,
+}
+
+struct AdmittedThread {
+    model: String,
+    approval_policy: String,
+    sandbox_type: String,
+    network_access: bool,
+    reasoning_effort: Option<String>,
 }
 
 fn public_rpc(method: &str, error: &Value) -> String {
@@ -577,7 +586,7 @@ impl Server {
             frames,
             seq: 0,
             models: vec![],
-            loaded: None,
+            loaded: HashMap::new(),
         })
     }
     fn write(&mut self, value: Value) -> Result<()> {
@@ -758,7 +767,8 @@ impl Server {
             return Err("模型目录发生变化，请重新连接".into());
         }
         self.events.emit("models.checked");
-        let r = if previous.is_some_and(|id| self.loaded.as_deref() == Some(id)) {
+        let (id, effective_effort) = if previous.is_some_and(|tid| self.loaded.contains_key(tid))
+        {
             let id = previous.unwrap();
             let read = self.call(
                 "thread/read",
@@ -775,14 +785,22 @@ impl Server {
             {
                 return Err("原生线程忙或历史不一致，未发送".into());
             }
-            json!({
-                "model": model,
-                "modelProvider": "openai",
-                "approvalPolicy": "never",
-                "sandbox": {"type": "readOnly", "networkAccess": false},
-                "reasoningEffort": requested_effort,
-                "thread": t.clone(),
-            })
+            let admitted = self.loaded.get(id).ok_or("已加载线程缺少已确认策略")?;
+            if admitted.model != model {
+                return Err("已加载线程的模型与本次请求不一致，未发送".into());
+            }
+            if admitted.approval_policy != "never"
+                || admitted.sandbox_type != "readOnly"
+                || admitted.network_access
+            {
+                return Err("线程、模型或隔离策略不匹配，未发送".into());
+            }
+            let effective = match &admitted.reasoning_effort {
+                Some(eff) => Some(eff.clone()),
+                None if requested_effort.is_some() => Some("unknown".to_owned()),
+                None => None,
+            };
+            (id.to_owned(), effective)
         } else {
             let mut args = json!({"model":model,"modelProvider":"openai","sandbox":"read-only","approvalPolicy":"never",
                 "developerInstructions":"Respond only with plain text. Never use any tools, files, commands, agents or web search."});
@@ -797,49 +815,64 @@ impl Server {
                 args["environments"] = json!([]);
                 "thread/start"
             };
-            self.call(method, args)?
-        };
-        let id = field(&r["thread"], "id")?;
-        if previous.is_some_and(|p| p != id)
-            || r["modelProvider"] != "openai"
-            || r["model"] != model
-            || r["approvalPolicy"] != "never"
-            || r["sandbox"]["type"] != "readOnly"
-            || r["sandbox"]["networkAccess"] != false
-            || r["thread"]["status"]["type"] != "idle"
-            || r["thread"]["turns"]
-                .as_array()
-                .is_some_and(|ts| ts.iter().any(|t| t["status"] == "inProgress"))
-        {
-            return Err("线程、模型或隔离策略不匹配，未发送".into());
-        }
-        let effective_effort = match r.get("reasoningEffort") {
-            None | Some(Value::Null) => None,
-            Some(Value::String(s)) => {
-                let trimmed = s.trim();
-                if trimmed.is_empty() {
-                    None
-                } else {
-                    Some(trimmed.to_owned())
-                }
+            let r = self.call(method, args)?;
+            let id = field(&r["thread"], "id")?;
+            if previous.is_some_and(|p| p != id)
+                || r["modelProvider"] != "openai"
+                || r["model"] != model
+                || r["approvalPolicy"] != "never"
+                || r["sandbox"]["type"] != "readOnly"
+                || r["sandbox"]["networkAccess"] != false
+                || r["thread"]["status"]["type"] != "idle"
+                || r["thread"]["turns"]
+                    .as_array()
+                    .is_some_and(|ts| ts.iter().any(|t| t["status"] == "inProgress"))
+            {
+                return Err("线程、模型或隔离策略不匹配，未发送".into());
             }
-            Some(_) => return Err("Codex 返回了无效的思考强度字段".into()),
+            let echoed = match r.get("reasoningEffort") {
+                None | Some(Value::Null) => None,
+                Some(Value::String(s)) => {
+                    let trimmed = s.trim();
+                    if trimmed.is_empty() {
+                        None
+                    } else {
+                        Some(trimmed.to_owned())
+                    }
+                }
+                Some(_) => return Err("Codex 返回了无效的思考强度字段".into()),
+            };
+            let effective = match &echoed {
+                None if requested_effort.is_some() => Some("unknown".to_owned()),
+                other => other.clone(),
+            };
+            self.loaded.insert(
+                id.to_owned(),
+                AdmittedThread {
+                    model: model.to_owned(),
+                    approval_policy: "never".to_owned(),
+                    sandbox_type: "readOnly".to_owned(),
+                    network_access: false,
+                    reasoning_effort: echoed,
+                },
+            );
+            (id.to_owned(), effective)
         };
-        if requested_effort.is_none() && effective_effort.is_some() {
+        if requested_effort.is_none() && effective_effort.as_deref().is_some_and(|eff| eff != "unknown")
+        {
             return Err("未请求思考强度，但原生线程保留了该参数".into());
         }
         if let (Some(ref req), Some(ref eff)) = (&requested_effort, &effective_effort) {
-            if eff != req {
+            if eff != "unknown" && eff != req {
                 return Err(format!(
                     "Codex 实际生效思考强度为「{eff}」，与请求的「{req}」不一致，未发送"
                 )
                 .into());
             }
         }
-        self.events.thread = Some(id.to_owned());
-        self.loaded = Some(id.to_owned());
+        self.events.thread = Some(id.clone());
         Ok(PreparedThread {
-            thread_id: id.to_owned(),
+            thread_id: id,
             requested_effort,
             effective_effort,
         })
@@ -1428,15 +1461,21 @@ mod tests {
         assert_eq!(rx.try_recv()?, "hel");
         assert_eq!(reply, "hello");
 
-        let prepared_b = server.prepare(Some(&prepared_a.thread_id), "b", Some("xhigh"))?;
+        let prepared_b = server.prepare(Some(&prepared_a.thread_id), "a", Some("high"))?;
         assert_eq!(prepared_b.thread_id, prepared_a.thread_id);
-        assert_eq!(prepared_b.effective_effort.as_deref(), Some("xhigh"));
+        assert_eq!(prepared_b.effective_effort.as_deref(), Some("high"));
 
-        let prepared_plain = server.prepare(Some(&prepared_a.thread_id), "plain", None)?;
+        assert!(server
+            .prepare(Some(&prepared_a.thread_id), "b", Some("xhigh"))
+            .unwrap_err()
+            .to_string()
+            .contains("模型与本次请求不一致"));
+
+        let prepared_plain = server.prepare(None, "plain", None)?;
         assert_eq!(prepared_plain.requested_effort, None);
         assert_eq!(prepared_plain.effective_effort, None);
 
-        let prepared_legacy = server.prepare(Some(&prepared_a.thread_id), "legacy", None)?;
+        let prepared_legacy = server.prepare(None, "legacy", None)?;
         assert_eq!(prepared_legacy.requested_effort, None);
         assert_eq!(prepared_legacy.effective_effort, None);
 
@@ -1450,10 +1489,68 @@ mod tests {
     fn loaded_thread_is_not_resumed_again() -> Result<()> {
         let mut server = fixture("loaded")?;
         let first = server.prepare(None, "a", Some("high"))?;
-        let second = server.prepare(Some(&first.thread_id), "b", Some("xhigh"))?;
+        let second = server.prepare(Some(&first.thread_id), "a", Some("high"))?;
         assert_eq!(second.thread_id, first.thread_id);
-        assert_eq!(second.effective_effort.as_deref(), Some("xhigh"));
-        assert_eq!(server.loaded.as_deref(), Some(first.thread_id.as_str()));
+        assert_eq!(second.effective_effort.as_deref(), Some("high"));
+        assert!(server.loaded.contains_key(&first.thread_id));
+        Ok(())
+    }
+
+    #[test]
+    fn switching_back_to_an_admitted_thread_does_not_resume() -> Result<()> {
+        let mut server = fixture("loaded")?;
+        let first = server.prepare(None, "a", Some("high"))?;
+        let second = server.prepare(None, "b", Some("xhigh"))?;
+        assert_ne!(first.thread_id, second.thread_id);
+        let back = server.prepare(Some(&first.thread_id), "a", Some("high"))?;
+        assert_eq!(back.thread_id, first.thread_id);
+        assert_eq!(back.effective_effort.as_deref(), Some("high"));
+        let again = server.prepare(Some(&second.thread_id), "b", Some("xhigh"))?;
+        assert_eq!(again.thread_id, second.thread_id);
+        assert_eq!(server.loaded.len(), 2);
+        Ok(())
+    }
+
+    #[test]
+    fn active_loaded_thread_is_rejected_without_resume() -> Result<()> {
+        let mut server = fixture("racing")?;
+        let first = server.prepare(None, "a", Some("high"))?;
+        let err = server
+            .prepare(Some(&first.thread_id), "a", Some("high"))
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("忙或历史不一致"), "{err}");
+        assert!(!err.contains("-32600"), "{err}");
+        Ok(())
+    }
+
+    #[test]
+    fn missing_loaded_effort_stays_unknown_across_reread() -> Result<()> {
+        let mut server = fixture("no_echo")?;
+        let first = server.prepare(None, "a", Some("high"))?;
+        assert_eq!(first.effective_effort.as_deref(), Some("unknown"));
+        let second = server.prepare(Some(&first.thread_id), "a", Some("high"))?;
+        assert_eq!(second.thread_id, first.thread_id);
+        assert_eq!(second.effective_effort.as_deref(), Some("unknown"));
+        assert_ne!(second.effective_effort.as_deref(), Some("high"));
+        Ok(())
+    }
+
+    #[test]
+    fn loaded_thread_rejects_a_config_change() -> Result<()> {
+        let mut server = fixture("loaded")?;
+        let first = server.prepare(None, "a", Some("high"))?;
+        let model = server
+            .prepare(Some(&first.thread_id), "b", Some("xhigh"))
+            .unwrap_err()
+            .to_string();
+        assert!(model.contains("模型与本次请求不一致"), "{model}");
+        let effort = server
+            .prepare(Some(&first.thread_id), "a", Some("low"))
+            .unwrap_err()
+            .to_string();
+        assert!(effort.contains("不一致"), "{effort}");
+        assert!(!effort.contains("-32600"), "{effort}");
         Ok(())
     }
 
@@ -1496,7 +1593,7 @@ mod tests {
         let mut server = fixture("no_echo")?;
         let prepared = server.prepare(None, "a", Some("high"))?;
         assert_eq!(prepared.requested_effort.as_deref(), Some("high"));
-        assert_eq!(prepared.effective_effort, None);
+        assert_eq!(prepared.effective_effort.as_deref(), Some("unknown"));
         Ok(())
     }
 

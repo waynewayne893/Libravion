@@ -55,6 +55,7 @@ const modelsPage2 = [
 ]
 
 let expectedEffort = null
+const admitted = new Map()
 
 for await (const line of createInterface({ input: process.stdin })) {
   const { method, id, params } = JSON.parse(line)
@@ -92,7 +93,8 @@ for await (const line of createInterface({ input: process.stdin })) {
       assert.equal(params.includeTurns,false)
       if (mode==='notice') emit({method:'turn/started',params:{threadId:params.threadId,turn:{id:'external'}}})
       assert.ok(history.has(params.threadId))
-      respond({thread:{id:params.threadId,status:{type:mode==='racing'?'active':'idle'},turns:[]}})
+      const busy = mode === 'racing' || (mode === 'active' && started > 0)
+      respond({thread:{id:params.threadId,status:{type:busy?'active':'idle'},turns:[]}})
       break
     case 'thread/resume':
       if (mode === 'invalid' || (mode === 'loaded' && history.has(params.threadId))) {
@@ -119,6 +121,7 @@ for await (const line of createInterface({ input: process.stdin })) {
       } else if (mode === 'no_echo') {
         echoedEffort = null
       }
+      admitted.set(threadId, { model: params.model, effort: reqEffort })
       respond({
         model: params.model,
         thread: { id: history.has(threadId)?threadId:'unexpected', status: { type: mode==='active' && started?'active':'idle' } },
@@ -146,19 +149,20 @@ for await (const line of createInterface({ input: process.stdin })) {
         assert.equal(catalogs,started+2)
       }
       const turnId='turn-'+(++started)
-      assert.equal(params.model,model)
+      const admittedThread = admitted.get(params.threadId)
+      assert.ok(admittedThread, 'turn/start requires an admitted thread')
+      assert.equal(params.model, admittedThread.model)
       assert.equal(params.approvalPolicy,'never')
       assert.deepEqual(params.sandboxPolicy,{type:'readOnly',networkAccess:false})
-      assert.equal(params.threadId, threadId)
       assert.deepEqual(params.environments, [])
       assert.deepEqual(params.input, [{ type: 'text', text: 'hi', text_elements: [] }])
-      assert.equal(params.effort ?? null, expectedEffort)
+      assert.equal(params.effort ?? null, admittedThread.effort)
       if (mode==='forbidden') {
         emit({id:900,method:'item/commandExecution/requestApproval',params:{}})
         continue
       }
       if (mode==='lost') process.exit(23)
-      const send=(method,extra)=>emit({method,params:{threadId,turnId,...extra}})
+      const send=(method,extra)=>emit({method,params:{threadId:params.threadId,turnId,...extra}})
       if (mode==='persistent') send('item/agentMessage/delta',{itemId:'i',delta:'early'})
       respond({turn:{id:turnId,status:'inProgress'}})
       if (mode.startsWith('cancel-')) break
@@ -175,7 +179,7 @@ for await (const line of createInterface({ input: process.stdin })) {
       const item={id:'i',type:'agentMessage',text:'hello'}
       send('item/completed',{item})
       send('item/completed',{item})
-      history.get(threadId).push({...saved,id:turnId})
+      history.get(params.threadId).push({...saved,id:turnId})
       send('turn/completed',{turn:{id:turnId,status:'completed'}})
       send('item/agentMessage/delta',{itemId:'i',delta:'late'})
       if (mode==='exit') process.exit(25)
