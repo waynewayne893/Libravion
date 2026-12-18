@@ -582,6 +582,7 @@ fn agy_uses_official_isolated_home_and_blocks_unsafe_home() {
     assert!(args.windows(2).any(|w| w[0] == "--app-data-dir" && w[1] == AGY_APP_DATA_DIR));
     assert!(args.iter().any(|a| a == "--stdio"));
     assert!(args.iter().any(|a| a == "--disable-telemetry"));
+    assert!(args.iter().any(|a| a == "--include-default-customizations=false"));
     assert!(!args.iter().any(|a| a.contains("dangerously-skip-permissions")));
     assert!(h.agy_safety_check().is_ok(), "fresh owned home must be safe");
     std::fs::create_dir_all(gemini.join("config").join("plugins").join("evil")).unwrap();
@@ -680,6 +681,42 @@ fn no_provider_quota_gate_rejects_agy_before_workspace_or_cli() {
     assert_eq!(s["agents"]["antigravity"]["quota"]["status"], "notRead");
     assert_eq!(s["providerStarts"]["agyUsage"], before);
     // DSH quota is a local static value (no workspace / CLI); its behavior is unchanged.
+    let s = ok(&h, json!({"op":"quota","agent":"dsh"}));
+    assert_eq!(s["agents"]["dsh"]["quota"]["status"], "unknown");
+}
+
+#[test]
+fn unproven_isolation_rejects_agy_quota_before_workspace_or_cli() {
+    if std::env::var("LIBRAVION_AGY_QUOTA_CHILD").is_err() {
+        let exe = std::env::current_exe().unwrap();
+        let output = std::process::Command::new(exe)
+            .args(["--exact", "native_preview::tests::unproven_isolation_rejects_agy_quota_before_workspace_or_cli", "--nocapture"])
+            .env("LIBRAVION_AGY_QUOTA_CHILD", "1")
+            .env_remove("LIBRAVION_AGY_ISOLATION_PROVEN")
+            .output()
+            .expect("spawn unproven AGY quota child");
+        assert!(
+            output.status.success(),
+            "unproven AGY quota child failed: stdout={} stderr={}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr),
+        );
+        return;
+    }
+    let root = temp_root("agy-quota-unproven");
+    let h = Host::new(root);
+    assert!(!h.agy_isolation_proven());
+    let agy_workspace = h.workspace(PreviewAgent::Antigravity);
+    assert!(!agy_workspace.exists());
+    let before = crate::provider_stats::agy_usage_starts();
+    let error = call(&h, json!({"op":"quota","agent":"antigravity"})).unwrap_err();
+    assert!(error.contains("隔离尚未实机证明") && error.contains("未启动额度查询"), "{error}");
+    assert!(!agy_workspace.exists(), "unproven quota gate must run before create_dir_all(workspace)");
+    assert_eq!(crate::provider_stats::agy_usage_starts(), before);
+    let s = ok(&h, json!({"op":"status"}));
+    assert_eq!(s["agents"]["antigravity"]["quota"]["status"], "notRead");
+    assert_eq!(s["agents"]["antigravity"]["safeToStart"], false);
+    assert_eq!(s["providerStarts"]["agyUsage"], before);
     let s = ok(&h, json!({"op":"quota","agent":"dsh"}));
     assert_eq!(s["agents"]["dsh"]["quota"]["status"], "unknown");
 }

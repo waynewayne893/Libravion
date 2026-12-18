@@ -235,6 +235,12 @@ fn agy_launch_args(gemini_dir: &Path) -> Vec<String> {
         gemini_dir.to_string_lossy().into_owned(),
         "--app-data-dir".into(),
         AGY_APP_DATA_DIR.into(),
+        // Official bool flag. A live `session/new` with `=false` stayed inside
+        // the given --gemini-dir and did not copy the user profile's hooks,
+        // plugins, skills, or rules into that home. This is not a proof that a
+        // later prompt cannot still open the user profile, so AGY stays blocked
+        // until that proof exists.
+        "--include-default-customizations=false".into(),
     ]
 }
 
@@ -1473,6 +1479,13 @@ impl Host {
                 Ok(())
             }
             PreviewAgent::Antigravity => {
+                // `agy usage` has no --gemini-dir / --app-data-dir. Starting it
+                // while isolation is unproven would read the user profile.
+                // Refuse before creating a workspace or spawning the CLI.
+                if !self.agy_isolation_proven() {
+                    return Err("AGY 已独立阻断：官方 --gemini-dir 隔离尚未实机证明 hooks 不被加载；未创建工作目录、未启动额度查询".into());
+                }
+                self.agy_safety_check()?;
                 let exe = agy_command_path().ok_or("未找到已验证的 Antigravity CLI 路径")?;
                 let workspace = self.workspace(agent);
                 std::fs::create_dir_all(&workspace).map_err(|e| e.to_string())?;

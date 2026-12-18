@@ -1,5 +1,15 @@
 # 当前交接
 
+## [#23](https://github.com/waynewayne893/Libravion/issues/23) · Windows Personal Alpha v0.1.0-alpha.1
+
+- 状态：**READY FOR HUMAN HANDS-ON TEST — PARTIAL AGENT SUPPORT**。`review=pending`，`acceptance=pending`。执行者自测不是 Human 验收。
+- 输入基线 `3d96c936c1263a94a5aeba07c2a57d04c0c2680f`，分支 `dsh/mvp-triple-agent-connection-001`。远端在改动前与该提交一致。
+- [√] AGY 额度查询在隔离未证明时于创建工作目录和 `agy usage` 之前拒绝；按钮在 `safeToStart=false` 时禁用。`agy usage` 没有 `--gemini-dir`，因此也不会对着用户 profile 启动。
+- [√] 启动参数增加官方 `--include-default-customizations=false`。实机 `session/new` 接受该参数，隔离 home 没有出现用户全局 hooks、plugins、skills 或 rules。后续 prompt 是否仍会打开全局 hooks 仍未证明，AGY 继续独立阻断，未设置 `LIBRAVION_AGY_ISOLATION_PROVEN`。
+- [√] Codex 与 DeepSeek 的既有实机证据复用，本轮未重跑完整专项。Rust 214 passed / 0 failed / 1 ignored。本轮 Node 改动文件通过；全量 Node 有一次与并发 Cargo 测试抢文件锁导致的失败，单独重跑 `desktop-form-context.test.mjs` 为 3 passed。`tsc` 与 `npm run build` 通过。
+- 便携包：`D:\Libravion\personal-alpha\v0.1.0-alpha.1\Libravion.exe`，13,838,336 bytes，SHA-256 `4A8D263E761505A04CD47F9851086C91BE33D6FC1271195F0F46CEE40FCCE7F6`。同目录 zip 4,567,314 bytes，SHA-256 `6D9E07421A98AB3585BF029C5863B5217E1CB3C90656E871D0189240D8159D18`。本机无 NSIS，未生成安装向导。解包后的 EXE 已启动到 Tauri 窗口并正常退出 0。
+- 安装与限制见 [Windows Personal Alpha](docs/delivery/WINDOWS-PERSONAL-ALPHA.md)。未合并 main，未发正式 Release。
+
 ## [#23](https://github.com/waynewayne893/Libravion/issues/23) · MVP-1B REQUEST CHANGES follow-up / 1
 
 - 基线：已评审 `b251a8b4007108a2eb1c8271d25b9276227203ba`（远端 HEAD 核对无后续提交）；分支 `dsh/mvp-triple-agent-connection-001`；固定输入仍为 `0805dd82…`。状态：**READY FOR INDEPENDENT REVIEW**；`review=pending`、`acceptance=pending`。

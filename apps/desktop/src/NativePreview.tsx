@@ -444,10 +444,13 @@ export function NativePreview({ codex, onOpenCodex }: { codex: CodexSummary; onO
             <div className="between">
               <strong>最小额度显示 · {previewQuotaLabel(state.quota as PreviewQuota)}</strong>
               <button className="outline" id={`preview-quota-${activeAgent}`} aria-label={`读取 ${state.label} 只读额度`}
-                disabled={busy || snapshot.noProviderMode === true} onClick={() => void run({ op: 'quota', agent: activeAgent })}>读取只读额度</button>
+                disabled={busy || snapshot.noProviderMode === true || (activeAgent === 'antigravity' && !state.safeToStart)} onClick={() => void run({ op: 'quota', agent: activeAgent })}>读取只读额度</button>
             </div>
             {snapshot.noProviderMode === true && (
               <small>无 Provider GUI 测试模式：已禁用只读额度查询；后端在创建工作目录或启动 AGY usage CLI 前拒绝。</small>
+            )}
+            {snapshot.noProviderMode !== true && activeAgent === 'antigravity' && !state.safeToStart && (
+              <small>AGY 隔离尚未实机证明：已禁用额度查询，不会启动 agy usage。</small>
             )}
             {state.quota.detail && <small>{state.quota.detail}</small>}
             {state.quota.buckets.length > 0 && (

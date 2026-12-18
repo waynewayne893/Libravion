@@ -317,3 +317,34 @@ test('NativePreview no-provider GUI mode shows zero starts and disables provider
     await act(async () => { r?.unmount() })
   }
 })
+
+test('unproven AGY isolation disables the quota button and does not send a quota request', async () => {
+  let quotaCalls = 0
+  const current = snapshot([], { safeToStart: true }, {
+    safeToStart: false,
+    lastError: 'AGY 已独立阻断：官方 --gemini-dir 隔离尚未实机证明 hooks 不被加载',
+  })
+  globalThis.__TAURI_INTERNALS__ = {
+    transformCallback: () => 1,
+    async invoke(_command, args) {
+      if (args.request.op === 'quota') quotaCalls += 1
+      return current
+    },
+  }
+  let r
+  try {
+    await act(async () => { r = TestRenderer.create(React.createElement(NativePreview, { codex, onOpenCodex: () => {} })) })
+    await waitFor(() => tabs(r.root).length > 0, 'preview tabs')
+    await act(async () => { tabs(r.root).find(tab => textOf(tab).includes('DeepSeek Harness')).props.onClick() })
+    await settle(5)
+    assert.equal(buttons(r.root, '读取只读额度')[0].props.disabled, false, 'DSH quota stays available while AGY is blocked')
+    await act(async () => { tabs(r.root).find(tab => textOf(tab).includes('Antigravity')).props.onClick() })
+    await settle(5)
+    const agyQuota = buttons(r.root, '读取只读额度')[0]
+    assert.equal(agyQuota.props.disabled, true)
+    assert.match(textOf(r.root), /不会启动 agy usage/)
+    assert.equal(quotaCalls, 0)
+  } finally {
+    await act(async () => { r?.unmount() })
+  }
+})
