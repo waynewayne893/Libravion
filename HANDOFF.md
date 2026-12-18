@@ -10,7 +10,7 @@
 - [√] 验证：Rust **206 passed / 0 failed / 1 ignored**；Node **97/97**（21 文件；Node runner 在沙箱不能 spawn，逐文件 `node <file>` 运行同一套测试，期间 node_modules 原样）；SQL 102 statements OK；tsc 通过；`npm run build` 通过；Release EXE `reports/mvp-1b-triple-agent-convergence-001/Libravion.exe` 13,811,712 B / SHA-256 `9BCD7C6628967FB7F43EB22B8EF9E9935C258764B8B1032B1C2987C0599DEB6B`。
 - [ ] **无 Provider GUI 冒烟本轮仍未完成**：非受限沙箱下候选窗口能创建后因 WebView2 `HRESULT 0x8000FFFF` panic 退出（code 101）；请求 desktop 权限的审批超时未派发。脚本 `apps/desktop/scripts/no-provider-gui-smoke.ps1` 已提交；未宣称 GUI PASS，未启动真实 Provider。
 - [ ] main 只读核对：本地 `origin/main` 已 fetch 到 `6a430f45b7171ed02cf0af7e71e48113d4ce8418`（merge-base `c204d52f`；main +2、分支 +38）。main 新 commits 只改 README 末尾 Acknowledgements；与我们修改的 README 不同位置，`git merge-tree --write-tree origin/main HEAD` exit 0（无文本冲突），仍建议集成者复核 README 语义。未合并、未重写历史。
-- 候选实现提交：待回填。后续证据与复核步骤见 `docs/delivery/MVP-1B-TRIPLE-AGENT-CONNECTION.md` 与 Issue 评论。
+- 候选实现提交：`8c85a2985c247d98e9baabed0c03c74773d1689c`（tree `1619a4e9d58e0e4d6080f23c491d14968ca786f8`）。后续证据与复核步骤见 `docs/delivery/MVP-1B-TRIPLE-AGENT-CONNECTION.md` 与 Issue 评论。
 
 ## [#23](https://github.com/waynewayne893/Libravion/issues/23) · LIBRAVION-MVP-TRIPLE-AGENT-CONNECTION-001 · implementation / 1
 
