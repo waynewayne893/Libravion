@@ -96,3 +96,69 @@ npm run test       # node --test test/mock.test.mjs — 3 pass / 0 fail
 - Codex 会话列表受后端 `store.rs` 契约限制：`workspace` 只返回当前项目下的会话与当前选中会话的 turns，因此统一列表中的 Codex 会话按项目过滤，`needs_human` 状态只归属于当前选中会话。
 - 窄窗层级（<1024px 浮层侧栏 / 覆盖式抽屉）已写入 CSS 断点，未在本次浏览器环境中做视觉核验（浏览器窗口尺寸不可控）。
 - 已按 Human 授权推送任务分支 `origin/minimax/ux-001-alpha2-p0` 并创建 Draft PR [#24](https://github.com/waynewayne893/Libravion/pull/24)。PR 的 base 为经核验输入基线 `dsh/mvp-triple-agent-connection-001`；以 `main` 为 base 会连带 48 个与 P0 无关的未合入提交，等同于把 dsh 谱系并入 `main`（R3），未获单独授权。独立复核与人工验收待另行发起。
+
+## 6. Alpha.2 P0 收敛修复（第二轮，审查基线 `b8d67bc2`）
+
+| # | 修复项 | 落点 | 证据 |
+| --- | --- | --- | --- |
+| 1 | DSH 新建会话失败必须停止发送，禁止回退旧会话；模型与思考强度作用于实际新建的会话 | `Desktop.tsx` `startDshSession` / `applyDshSelection(target)` | 宿主拒绝 `op:'new'` 时直接失败并提示「已停止发送，未向任何既有会话发送内容」，不再回退到 `dshSessions[0]`；模型/强度在发送前写入新会话 id |
+| 2 | 运行中停止不得被普通 busy 门禁拦截；取消登记 ≠ 确认停止 | `previewHost.ts` 独立的 `cancel()` 通道，绕过 single-flight 门禁 | 停止按钮在轮次进行中可见可点；已登记后按钮显示「取消已登记，等待原生终态」并禁用 |
+| 3 | 恢复 DSH 人工重连、历史会话恢复、UNKNOWN 只读核对与解锁 | `Desktop.tsx` `connectDsh` / `disconnectDsh` / `resumeDshSession` / `reconcileDshSession`，经 `UnifiedSessionView` 的 actions 槽呈现 | 会话视图同时提供「连接 DeepSeek Harness」「恢复原会话」「只读核对并解除本地锁」 |
+| 4 | 发送按钮与 Enter 统一能力/连接/忙碌检查；失败保留输入；兼容中文输入法；禁止未就绪发送与重复发送 | `Alpha2App.tsx` `composerReady` + `sendingRef`；`HomeComposer.tsx` 与 `UnifiedSessionView.tsx` 的 `isComposing` 守卫 | IME 组合期间 Enter 不发送；失败保留输入且停留首页；未连接时按钮禁用且 Enter 不发送；成功只发送一次 |
+| 5 | 跨 Agent 新会话切换、会话选中状态与后台消息显示 | `Desktop.tsx` `sessionOverride` / `streamingSessionId`；`unifiedSession.ts` 只把 turns 归属当前选中会话 | 切换会话时旧会话的消息不再串台；后台轮次的流式文本只出现在其所属会话 |
+
+对应回归用例见 `apps/desktop/test/alpha2-unified-workspace.test.mjs` 与 `apps/desktop/test/desktop-connection.test.mjs`。
+
+## 7. 完整桌面端回归测试
+
+`npm test` 现运行**全部**桌面端用例（此前只跑 `mock.test.mjs`）：
+
+```
+npm test  ->  node --test "test/*.test.mjs"
+tests 97   pass 97   fail 0   duration_ms 12388
+```
+
+旧页面用例的迁移去向：
+
+| 旧用例 | 去向 |
+| --- | --- |
+| `native-preview.test.mjs`（已删除） | `alpha2-agent-gate.test.mjs`：宿主模型助手断言保留；Antigravity 门禁改在 Agent 选择器与能力清单中验证（用户文案不得出现后端门禁原文，且没有任何启用/跳过/绕过控件） |
+| `dsh-native-ui.test.mjs` / `dsh-native-ui-async.test.mjs` | 改为渲染 `DshFixtureDiagnostics`（原 `DshNativePanel` 的离线 fixture 诊断部分，现位于诊断页） |
+| `desktop-connection.test.mjs` / `desktop-no-provider.test.mjs` | 断言 Alpha.2 外壳：无四模式切换、无手动连接按钮、状态条显示连接状态、诊断页保留无 Provider 提示与 Provider 启动计数 |
+| `desktop-form-context.test.mjs` | 先进入项目视图再操作 Goals & Tasks（该面板现位于项目视图） |
+| `reasoning.test.mjs` / `runtime.test.mjs` / `scheduler.test.mjs` / `harness.test.mjs` | 源代码扫描断言改指新的落点（`AgentPicker.tsx` / `UnifiedSessionView.tsx` / `Alpha2App.tsx`），并新增「Alpha.2 不得回归四模式切换与常驻门禁横幅」的断言 |
+
+## 8. Windows Release 构建与 Alpha.2 产物
+
+### 8.1 原生宿主：本机策略阻断（未完成）
+
+| 证据 | 结果 |
+| --- | --- |
+| `cl.exe -c -Fo<out>.o` | `fatal error C1083: 无法打开编译器生成的文件 … Permission denied`（在 `D:\lvbuild` 全新目录同样失败） |
+| `link.exe /OUT:<exe>` | `LINK : fatal error LNK1104: 无法打开文件` |
+| 在桌面终端（cmd.exe）内执行同一命令 | 同样失败 → 属宿主文件写入策略，不是 bash 沙箱限制 |
+| `rustc --emit=obj` | 成功 → 仅 MSVC 编译器与链接器被拦截 |
+| 缓存的 C 构建产物 | 各 `target` 树中的 `vswom-sys` 目录已被移除，`cargo build` 必须重新调用 `cl.exe` |
+
+因此本机无法产出 `Libravion.exe`。完整构建步骤已固化在 `apps/desktop/scripts/build-windows-release.ps1`（离线 cargo、MSVC/SDK 环境、目标目录、前端构建），在允许写二进制产物的机器上执行即可补出宿主。
+
+### 8.2 已产出的 Alpha.2 产物
+
+`personal-alpha/v0.1.0-alpha.2/`：
+
+| 内容 | 说明 |
+| --- | --- |
+| `frontend/` | Alpha.2 生产构建产物（`npm run build` 输出，与将嵌入宿主的同一份前端） |
+| `SHA256SUMS.txt` / `ZIP-SHA256.txt` | 校验文件，已抽样复核一致 |
+| `build/` | 补出原生宿主的构建脚本与包清单 |
+| `WINDOWS-PERSONAL-ALPHA.md` | 交付说明与原生宿主状态 |
+| `Libravion-0.1.0-alpha.2-frontend-bundle.zip` | 便携压缩包 |
+
+`personal-alpha/v0.1.0-alpha.1/` **未被覆盖或改动**（`Libravion.exe` 时间戳保持不变），其中的 `workspace-v1` 用户数据未触碰。
+
+## 9. 本轮验证范围与限制
+
+- 组件级回归 97 例全部通过，覆盖本轮全部修复项；它们渲染真实的 `Alpha2App` / `UnifiedSessionView` / `HomeComposer` / `AgentPicker` 与真实能力清单层，只桩化 Tauri IPC。
+- **原生宿主未实机运行**：本机 MSVC 编译器与链接器被宿主策略拦截（见 8.1），无法产出 `Libravion.exe`，因此以真实账户驱动 Codex / DeepSeek Harness 的桌面端端到端验证**未完成**；已验证的是前端生产构建产物与上述组件级回归。
+- 修复后的浏览器复检未重跑：Chrome 的 MiniMax Code 扩展在构建排障过程中断开连接，无法再驱动页面；同等的界面行为由组件级回归覆盖。
+- `dsh_live`（DeepSeek Account 授权额度）路径仍保留在诊断页，其会话尚未并入统一会话列表（计划内 P1）。
