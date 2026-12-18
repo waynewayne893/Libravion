@@ -1,5 +1,17 @@
 # 当前交接
 
+## [#23](https://github.com/waynewayne893/Libravion/issues/23) · MVP-1B REQUEST CHANGES follow-up / 1
+
+- 基线：已评审 `b251a8b4007108a2eb1c8271d25b9276227203ba`（远端 HEAD 核对无后续提交）；分支 `dsh/mvp-triple-agent-connection-001`；固定输入仍为 `0805dd82…`。状态：**READY FOR INDEPENDENT REVIEW**；`review=pending`、`acceptance=pending`。
+- **候选**：`da2089165bb6e5cd0185a9cf14b586651b81db65`（tree `ba757b23c46004d59c7cf43d964d311cbb6ce835`）。只修两项，无其他范围变化。
+- [√] **AGY 额度后端门禁**：`read_quota` 在 `no_provider` 时对 AGY 于 `agy_command_path/workspace/create_dir_all/Command::spawn` 之前拒绝；不建目录、不写 quota、不启动 CLI。`provider_stats` 新增 `agyUsage`（仅正常模式 spawn 前递增）；前端 no-provider 时禁用「读取只读额度」并说明原因。Rust 新增 `no_provider_quota_gate_rejects_agy_before_workspace_or_cli`（断言 workspace 不存在、`agyUsage` 未变）并扩展环境子进程测试；Node no-provider UI 断言 quota 禁用、原因文案与 quota 调用 0 次。
+- [√] **GUI 冒烟脚本**：连接/额度按钮加稳定 `aria-label`+`id`；脚本 `Find-StableButton` 先按 UIA AutomationId 再按 aria-label 定位（不再用会变化的连接/重新连接文案），仍断言连接/额度按钮禁用。只有全部断言通过、`CloseMainWindow()` 成功、`WaitForExit` 且 `ExitCode=0` 后才打印 PASS；finally 仅清理不打印 PASS；新增 app stderr 捕获。
+- [√] 验证：Rust **207 passed / 0 failed / 1 ignored**（NativePreview 22、provider_stats 1）；Node **97/97**（21 文件逐文件）；SQL 102 OK；tsc 通过；标准 `npm run build` 通过（1707 modules，`index-DyMKfV6v.js` 1,144,739 B）；Release 构建通过且无 warning。
+- 候选 EXE：`reports/mvp-1b-acceptance-followup-001/Libravion.exe`，13,811,712 B，SHA-256 `31CC5F79BF1FC1D9DF5D907B9FFF81D5ACAEEA2D4B9A6B81D019E91000E795FE`。
+- [ ] **GUI BLOCKED（未宣称 PASS）**：按授权只跑一次（沙箱）：窗口创建后于等待 UI 文案时退出；`gui-smoke-app-stderr.txt` 为 Tauri setup 失败 `failed to create webview: WebView2 error WindowsError(HRESULT 0x8000FFFF)`。未再重试；未启动真实 Provider。
+- main 只读核对结论沿用上轮：`origin/main 6a430f45…`、merge-base `c204d52f…`；本轮候选上 count `2 41`，`git merge-tree --write-tree origin/main HEAD` exit 0（tree `267c86b0…`）。未合并、未重写历史。
+- 证据：`docs/delivery/MVP-1B-TRIPLE-AGENT-CONNECTION.md` 已更新本轮候选/哈希/测试/限制/复核步骤；Issue #23 最终回填评论为交付入口。
+
 ## [#23](https://github.com/waynewayne893/Libravion/issues/23) · LIBRAVION-MVP-1B-TRIPLE-AGENT-CONNECTION-001 · targeted convergence / 1
 
 - [√] 固定输入 `0805dd82c2586378583bdd385b42045a8762b045`，沿用分支 `dsh/mvp-triple-agent-connection-001`（承接上轮 `a1b1bc61` / `0805dd82`）。状态：**READY FOR INDEPENDENT REVIEW**；`review=pending`、`acceptance=pending`。
