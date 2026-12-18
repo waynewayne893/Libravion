@@ -95,6 +95,10 @@ for await (const line of createInterface({ input: process.stdin })) {
       respond({thread:{id:params.threadId,status:{type:mode==='racing'?'active':'idle'},turns:[]}})
       break
     case 'thread/resume':
+      if (mode === 'invalid' || (mode === 'loaded' && history.has(params.threadId))) {
+        emit({ id, error: { code: -32600, message: 'thread already loaded' } })
+        break
+      }
     case 'thread/start': {
       assert.equal(params.approvalPolicy, 'never')
       assert.equal(params.sandbox, 'read-only')

@@ -212,6 +212,28 @@ pub struct Server {
     diagnostics: Receiver<&'static str>,
     seq: u64,
     models: Vec<ModelSpec>,
+    // Thread already admitted by this stdio runtime. A later turn reads it
+    // instead of calling thread/resume again.
+    loaded: Option<String>,
+}
+
+fn public_rpc(method: &str, error: &Value) -> String {
+    let code = error["code"].as_i64().unwrap_or(-1);
+    let raw = error["message"].as_str().unwrap_or("").trim();
+    let lower = raw.to_ascii_lowercase();
+    let safe = !raw.is_empty()
+        && raw.len() <= 160
+        && !raw.contains('\\')
+        && !raw.contains('/')
+        && !raw.contains('@')
+        && !lower.contains("token")
+        && !lower.contains("key")
+        && !lower.contains("secret");
+    if safe {
+        format!("Codex 未完成 {method}，错误码 {code}：{raw}")
+    } else {
+        format!("Codex 未完成 {method}，错误码 {code}")
+    }
 }
 
 impl Drop for Server {
@@ -555,6 +577,7 @@ impl Server {
             frames,
             seq: 0,
             models: vec![],
+            loaded: None,
         })
     }
     fn write(&mut self, value: Value) -> Result<()> {
@@ -662,11 +685,7 @@ impl Server {
                 return Err("响应序号不匹配".into());
             }
             if v.get("error").is_some() || v.get("result").is_none() {
-                return Err(format!(
-                    "Codex 未完成 {method}，错误码 {}",
-                    v["error"]["code"].as_i64().unwrap_or(-1)
-                )
-                .into());
+                return Err(public_rpc(method, &v["error"]).into());
             }
             return Ok(v["result"].take());
         }
@@ -739,20 +758,47 @@ impl Server {
             return Err("模型目录发生变化，请重新连接".into());
         }
         self.events.emit("models.checked");
-        let mut args = json!({"model":model,"modelProvider":"openai","sandbox":"read-only","approvalPolicy":"never",
-            "developerInstructions":"Respond only with plain text. Never use any tools, files, commands, agents or web search."});
-        if let Some(ref req) = requested_effort {
-            args["config"] = json!({"model_reasoning_effort": req});
-        }
-        let method = if let Some(id) = previous {
-            args["threadId"] = json!(id);
-            args["excludeTurns"] = json!(true);
-            "thread/resume"
+        let r = if previous.is_some_and(|id| self.loaded.as_deref() == Some(id)) {
+            let id = previous.unwrap();
+            let read = self.call(
+                "thread/read",
+                json!({"threadId":id,"includeTurns":false}),
+            )?;
+            let t = &read["thread"];
+            if t["id"] != id
+                || t["status"]["type"] != "idle"
+                || t.get("modelProvider")
+                    .is_some_and(|provider| !provider.is_null() && provider != "openai")
+                || t["turns"].as_array().is_some_and(|turns| {
+                    turns.iter().any(|turn| turn["status"] == "inProgress")
+                })
+            {
+                return Err("原生线程忙或历史不一致，未发送".into());
+            }
+            json!({
+                "model": model,
+                "modelProvider": "openai",
+                "approvalPolicy": "never",
+                "sandbox": {"type": "readOnly", "networkAccess": false},
+                "reasoningEffort": requested_effort,
+                "thread": t.clone(),
+            })
         } else {
-            args["environments"] = json!([]);
-            "thread/start"
+            let mut args = json!({"model":model,"modelProvider":"openai","sandbox":"read-only","approvalPolicy":"never",
+                "developerInstructions":"Respond only with plain text. Never use any tools, files, commands, agents or web search."});
+            if let Some(ref req) = requested_effort {
+                args["config"] = json!({"model_reasoning_effort": req});
+            }
+            let method = if let Some(id) = previous {
+                args["threadId"] = json!(id);
+                args["excludeTurns"] = json!(true);
+                "thread/resume"
+            } else {
+                args["environments"] = json!([]);
+                "thread/start"
+            };
+            self.call(method, args)?
         };
-        let r = self.call(method, args)?;
         let id = field(&r["thread"], "id")?;
         if previous.is_some_and(|p| p != id)
             || r["modelProvider"] != "openai"
@@ -791,6 +837,7 @@ impl Server {
             }
         }
         self.events.thread = Some(id.to_owned());
+        self.loaded = Some(id.to_owned());
         Ok(PreparedThread {
             thread_id: id.to_owned(),
             requested_effort,
@@ -1396,6 +1443,29 @@ mod tests {
         assert!(server
             .prepare(Some("different"), "b", Some("medium"))
             .is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn loaded_thread_is_not_resumed_again() -> Result<()> {
+        let mut server = fixture("loaded")?;
+        let first = server.prepare(None, "a", Some("high"))?;
+        let second = server.prepare(Some(&first.thread_id), "b", Some("xhigh"))?;
+        assert_eq!(second.thread_id, first.thread_id);
+        assert_eq!(second.effective_effort.as_deref(), Some("xhigh"));
+        assert_eq!(server.loaded.as_deref(), Some(first.thread_id.as_str()));
+        Ok(())
+    }
+
+    #[test]
+    fn resume_error_keeps_a_short_safe_detail() -> Result<()> {
+        let mut server = fixture("invalid")?;
+        let err = server
+            .prepare(Some("thread-unloaded"), "a", Some("low"))
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("错误码 -32600：thread already loaded"), "{err}");
+        assert!(!err.contains('\\'));
         Ok(())
     }
 
