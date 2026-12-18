@@ -598,6 +598,8 @@ fn agy_uses_official_isolated_home_and_blocks_unsafe_home() {
     assert!(h.agy_safety_check().is_err());
     std::fs::remove_file(gemini.join("config").join("mcp_config.json")).unwrap();
     assert!(h.agy_safety_check().is_ok());
+    std::fs::write(gemini.join("config").join("config.json"), r#"{"plugins":{"swarm":{"enabled":true}}}"#).unwrap();
+    assert!(h.agy_safety_check().is_ok(), "CLI builtin swarm seed must not block the isolated home");
     std::fs::write(gemini.join("config").join("config.json"), r#"{"plugins":{"canva":{"enabled":true}}}"#).unwrap();
     assert!(h.agy_safety_check().is_err());
     std::fs::remove_file(gemini.join("config").join("config.json")).unwrap();
@@ -686,15 +688,15 @@ fn no_provider_quota_gate_rejects_agy_before_workspace_or_cli() {
 }
 
 #[test]
-fn unproven_isolation_rejects_agy_quota_before_workspace_or_cli() {
+fn usage_without_isolation_flags_rejects_agy_quota_before_workspace_or_cli() {
     if std::env::var("LIBRAVION_AGY_QUOTA_CHILD").is_err() {
         let exe = std::env::current_exe().unwrap();
         let output = std::process::Command::new(exe)
-            .args(["--exact", "native_preview::tests::unproven_isolation_rejects_agy_quota_before_workspace_or_cli", "--nocapture"])
+            .args(["--exact", "native_preview::tests::usage_without_isolation_flags_rejects_agy_quota_before_workspace_or_cli", "--nocapture"])
             .env("LIBRAVION_AGY_QUOTA_CHILD", "1")
-            .env_remove("LIBRAVION_AGY_ISOLATION_PROVEN")
+            .env("LIBRAVION_AGY_ISOLATION_PROVEN", "1")
             .output()
-            .expect("spawn unproven AGY quota child");
+            .expect("spawn AGY quota child");
         assert!(
             output.status.success(),
             "unproven AGY quota child failed: stdout={} stderr={}",
@@ -703,19 +705,19 @@ fn unproven_isolation_rejects_agy_quota_before_workspace_or_cli() {
         );
         return;
     }
-    let root = temp_root("agy-quota-unproven");
+    let root = temp_root("agy-quota-disabled");
     let h = Host::new(root);
-    assert!(!h.agy_isolation_proven());
+    assert!(h.agy_isolation_proven(), "session isolation does not come from an environment variable");
     let agy_workspace = h.workspace(PreviewAgent::Antigravity);
     assert!(!agy_workspace.exists());
     let before = crate::provider_stats::agy_usage_starts();
     let error = call(&h, json!({"op":"quota","agent":"antigravity"})).unwrap_err();
-    assert!(error.contains("隔离尚未实机证明") && error.contains("未启动额度查询"), "{error}");
-    assert!(!agy_workspace.exists(), "unproven quota gate must run before create_dir_all(workspace)");
+    assert!(error.contains("没有官方隔离参数") && error.contains("未启动额度查询"), "{error}");
+    assert!(!agy_workspace.exists(), "usage gate must run before create_dir_all(workspace)");
     assert_eq!(crate::provider_stats::agy_usage_starts(), before);
     let s = ok(&h, json!({"op":"status"}));
     assert_eq!(s["agents"]["antigravity"]["quota"]["status"], "notRead");
-    assert_eq!(s["agents"]["antigravity"]["safeToStart"], false);
+    assert_eq!(s["agents"]["antigravity"]["install"]["isolation"]["quotaAllowed"], false);
     assert_eq!(s["providerStarts"]["agyUsage"], before);
     let s = ok(&h, json!({"op":"quota","agent":"dsh"}));
     assert_eq!(s["agents"]["dsh"]["quota"]["status"], "unknown");
@@ -813,20 +815,119 @@ fn no_provider_gui_mode_blocks_preview_autostart_and_connect_with_zero_starts() 
 }
 
 #[test]
-fn agy_isolation_unproven_blocks_only_agy_independently() {
-    let root = temp_root("agy-unproven");
+fn agy_session_isolation_is_the_shipped_flag_set_and_does_not_spawn() {
+    let root = temp_root("agy-proven");
     let h = Host::new(root);
-    let err = h.agent_safe_to_start(PreviewAgent::Antigravity).unwrap_err();
-    assert!(err.contains("独立阻断") && err.contains("尚未实机证明"), "{err}");
     let s = ok(&h, json!({"op":"status"}));
-    assert_eq!(s["agents"]["antigravity"]["safeToStart"], false);
-    assert_eq!(s["agents"]["antigravity"]["install"]["isolation"]["proven"], false);
-    assert!(s["agents"]["antigravity"]["install"]["isolation"]["blockedReason"].as_str().unwrap().contains("尚未实机证明"));
-    assert!(call(&h, json!({"op":"connect","agent":"antigravity"})).is_err());
-    let s = ok(&h, json!({"op":"status"}));
+    let isolation = &s["agents"]["antigravity"]["install"]["isolation"];
+    assert_eq!(isolation["proven"], true);
+    assert_eq!(isolation["includeDefaultCustomizations"], false);
+    assert_eq!(isolation["geminiHomeSet"], false);
+    assert_eq!(isolation["quotaAllowed"], false);
+    if let Some(reason) = isolation["blockedReason"].as_str() {
+        assert!(!reason.contains("尚未实机证明") && !reason.contains("LIBRAVION_AGY_ISOLATION_PROVEN"), "{reason}");
+    }
     assert_eq!(s["agents"]["antigravity"]["connected"], false);
     assert_eq!(s["agents"]["antigravity"]["startAttempts"], 0);
-    // The synthetic test peer path is treated as a separately proven safe start.
-    let peer = host_for("agy-unproven-peer", "normal");
+    let peer = host_for("agy-proven-peer", "normal");
     assert!(peer.agent_safe_to_start(PreviewAgent::Antigravity).is_ok());
+}
+
+fn agy_processes_for(gemini: &std::path::Path) -> i32 {
+    let needle = gemini.display().to_string().replace('\'', "");
+    let script = format!(
+        "$n = @(Get-CimInstance Win32_Process -Filter \"Name = 'agy.exe'\" | Where-Object {{ $_.CommandLine -like '*{needle}*' }}).Count; Write-Output $n"
+    );
+    let output = std::process::Command::new("powershell")
+        .args(["-NoProfile", "-Command", &script])
+        .output()
+        .expect("count agy processes");
+    String::from_utf8_lossy(&output.stdout).trim().parse().unwrap_or(-1)
+}
+
+/// Real Antigravity subscription session. Skipped unless LIBRAVION_AGY_LIVE=1.
+#[test]
+fn agy_live_native_session_when_authorized() {
+    if std::env::var("LIBRAVION_AGY_LIVE").ok().as_deref() != Some("1") {
+        return;
+    }
+    let root = PathBuf::from(r"D:\Libravion\agy-native-002-proof\product-live");
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    let (id, gemini) = {
+        let h = Host::new(root.clone());
+        let s = ok(&h, json!({"op":"connect","agent":"antigravity"}));
+        assert_eq!(s["agents"]["antigravity"]["connected"], true, "{s}");
+        assert!(s["agents"]["antigravity"]["jobActive"].as_u64().unwrap_or(0) >= 1);
+        let s = ok(&h, json!({"op":"new","agent":"antigravity"}));
+        let id = s["sessions"][0]["id"].as_str().unwrap().to_string();
+        assert!(s["sessions"][0]["config"]["models"].as_array().unwrap().len() >= 2, "{s}");
+        assert_eq!(s["sessions"][0]["config"]["effortConfigId"], "thought_level");
+        let s = ok(&h, json!({"op":"select","agent":"antigravity","id":id,"key":"thought_level","value":"low"}));
+        assert_eq!(s["sessions"][0]["effort"], "low");
+        let next = s["agents"]["antigravity"]["next"].as_str().unwrap().to_string();
+        let mut deltas = 0u32;
+        let sent = h.handle(
+            parse(json!({"op":"send","agent":"antigravity","id":id,"request":next,"text":"Reply with exactly OK"})),
+            |event| {
+                if event["kind"] == "delta" {
+                    deltas += 1;
+                }
+            },
+        ).expect("live prompt");
+        let text = sent["sessions"][0]["history"][0]["outcome"]["text"].as_str().unwrap_or("");
+        assert!(text.contains("OK"), "{text}");
+        assert!(deltas >= 1, "streaming delta was not observed");
+        assert_eq!(sent["stopConfirmed"], false);
+        let gemini = h.agy_isolated_dirs().0;
+        assert!(h.close());
+        assert_eq!(agy_processes_for(&gemini), 0, "runtime was not released");
+        (id, gemini)
+    };
+
+    let h = Host::new(root.clone());
+    let s = ok(&h, json!({"op":"connect","agent":"antigravity"}));
+    assert_eq!(s["agents"]["antigravity"]["connected"], true);
+    assert!(s["sessions"][0]["history"][0]["outcome"]["text"].as_str().unwrap_or("").contains("OK"));
+    let s = ok(&h, json!({"op":"resume","agent":"antigravity","id":id}));
+    assert_eq!(s["sessions"][0]["open"], true);
+    assert_eq!(s["sessions"][0]["history"].as_array().unwrap().len(), 1);
+
+    ok(&h, json!({"op":"disconnect","agent":"antigravity"}));
+    let hooks = gemini.join("config").join("hooks.json");
+    std::fs::create_dir_all(hooks.parent().unwrap()).unwrap();
+    std::fs::write(&hooks, r#"{"probe":{"Stop":[{"type":"command","command":"echo no"}]}}"#).unwrap();
+    let err = call(&h, json!({"op":"connect","agent":"antigravity"})).unwrap_err();
+    assert!(err.contains("hooks"), "{err}");
+    assert_eq!(ok(&h, json!({"op":"status"}))["agents"]["antigravity"]["connected"], false);
+    std::fs::remove_file(&hooks).unwrap();
+    ok(&h, json!({"op":"connect","agent":"antigravity"}));
+    let s = ok(&h, json!({"op":"resume","agent":"antigravity","id":id}));
+    assert_eq!(s["agents"]["antigravity"]["connected"], true);
+    assert_eq!(s["sessions"][0]["history"].as_array().unwrap().len(), 1);
+
+    let next = s["agents"]["antigravity"]["next"].as_str().unwrap().to_string();
+    let h = Arc::new(h);
+    let sender = Arc::clone(&h);
+    let send_id = id.clone();
+    let send_next = next.clone();
+    let (tx, rx) = std::sync::mpsc::channel::<Value>();
+    let worker = std::thread::spawn(move || {
+        sender.handle(
+            parse(json!({"op":"send","agent":"antigravity","id":send_id,"request":send_next,"text":"Count from 1 to 20, one number per line."})),
+            move |event| {
+                let _ = tx.send(event);
+            },
+        )
+    });
+    let first = rx.recv_timeout(Duration::from_secs(30)).expect("cancel registration event");
+    assert_eq!(first["kind"], "registered");
+    let queued = ok(&h, json!({"op":"cancel","agent":"antigravity","id":id,"request":next}));
+    assert_eq!(queued["queued"], true);
+    assert_eq!(queued["stopConfirmed"], false);
+    worker.join().unwrap().ok();
+    let s = ok(&h, json!({"op":"status"}));
+    assert_eq!(s["stopConfirmed"], false);
+    assert!(h.close());
+    assert_eq!(agy_processes_for(&gemini), 0, "runtime was not released after cancel");
 }

@@ -36,6 +36,8 @@ pub fn agy_usage_starts() -> u64 {
     AGY_USAGE_STARTS.load(Ordering::SeqCst)
 }
 
+/// The usage gate returns before any CLI spawn, so this counter stays at zero.
+#[allow(dead_code)]
 pub fn note_agy_usage_start() {
     AGY_USAGE_STARTS.fetch_add(1, Ordering::SeqCst);
 }

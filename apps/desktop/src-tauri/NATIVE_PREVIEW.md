@@ -128,25 +128,15 @@ PreToolUse/PostToolUse 命令钩子）以及插件 hooks 会在全局 config 下
 `cancelled` 不能阻止这些进程内 hooks。官方只读 `agy acp --help` 只有
 `--gemini-dir` / `--app-data-dir`，没有发现单独的禁用 hooks 开关。
 
-**MVP-1B 结论：官方隔离仍属未实机证明，默认独立阻断 AGY。**
-- `agy_isolation_proven()` 默认 false；只有宿主操作员在另行授权的实机验证中显式设置
-  `LIBRAVION_AGY_ISOLATION_PROVEN=1` 才为 true（测试合成对端也视为 true）。在 false 时：
-  `agent_safe_to_start(Antigravity)` 与 `build_command` 都返回「AGY 已独立阻断：官方 --gemini-dir
-  隔离尚未实机证明 hooks 不被加载（LIBRAVION_AGY_ISOLATION_PROVEN != 1）；不启动 AGY，不影响 Codex/DSH」；
-  `autoStart` 不为 AGY 启动进程（只写 lastError）；显式 `connect` 也被拒绝；`snapshot.agents.antigravity.safeToStart=false`。
-  **只有 AGY 被阻断，Codex/DSH 的正常路径不受影响**（独立能力保留）。
-- 代码仍保留官方隔离实现供未来授权证明后启用：
-  - 固定隔离目录 `<exe>/workspace-v1/native-preview/antigravity-home/gemini`；
-    AGY 启动参数 `agy.exe acp --stdio --disable-telemetry --gemini-dir <owned> --app-data-dir antigravity-acp`，
-    子进程 `GEMINI_HOME` 显式指向隔离 gemini（父进程值被清除）。不传 `--dangerously-skip-permissions`。
-  - `agy_safety_check`：隔离路径链不含 reparse；隔离 home 内非空 `config/hooks.json`、
-    `config/plugins/**/hooks.json` 非空 hooks、`config/config.json` 非空 `plugins`、
-    非空 `config/mcp_config.json`，以及 **工作目录或其任一祖先存在非空 `.agents/hooks.json`**，均阻断。
-  - `snapshot.agents.antigravity.install.isolation` 增加 `proven` 字段与更新说明；
-    本机 `globalHooksPresent=true` 只作只读展示，从未修改 `~/.gemini` 任何文件、未复制凭据、未扩大信任/目录。
-- 局限：官方 `--gemini-dir` 隔离的实机语义仍未验证（未启动真实 AGY 进程）。在 Human 另行授权
-  实机 smoke 并证明 hooks 未加载之前，默认阻断保持不变；无法证明时不要设置 `LIBRAVION_AGY_ISOLATION_PROVEN=1`。
-  若实机出现 hook 执行或未知工具事件，按 UNKNOWN 处理并停止，不点击解除本地锁，不宣称为强隔离。
+**AGY-NATIVE-002 结论：官方启动参数下的会话隔离已由进程打开追踪证明。额度读取仍然禁用。**
+- 证明配置就是产品启动参数：`agy.exe acp --stdio --disable-telemetry --gemini-dir <owned> --app-data-dir antigravity-acp --include-default-customizations=false`。不设置 `GEMINI_HOME`。`LIBRAVION_AGY_ISOLATION_PROVEN` 不再被读取，也不能用来打开或关闭 AGY。
+- 2026-12-18 在该参数下完成一次 `session/prompt`（回复 `OK`）。对子进程 `NtCreateFile` / `NtOpenFile` 的硬件断点先用本机打开用户 `hooks.json` 做了阳性对照，再观察 AGY。用户 `hooks.json`、`config.json`、`mcp_config.json`、plugins、skills、rules 与 `.orca` hook 脚本均为 0 次打开。追踪器能解析全部对象名（unresolved = 0）。
+- 残余：同一次 prompt 打开了用户目录下的 `~\.gemini\antigravity\daemon`、`antigravity-ide\daemon`、`antigravity-backup\daemon` 目录对象，没有打开这些目录里的文件。这不是 hooks / plugins / MCP 加载。
+- `agy usage --json` 没有上述隔离参数。同日追踪在读到额度结果之前就打开了用户 `~\.gemini\antigravity-cli\secplugins\config.json`，进程随即被终止。因此 `read_quota` 在创建工作目录和启动 CLI 之前拒绝，`isolation.quotaAllowed=false`，按钮保持禁用。
+- `agy_safety_check` 仍然阻断隔离 home 里的非空 hooks、插件 hooks、用户插件条目、非空 mcp，以及工作目录祖先上的非空 `.agents/hooks.json`。官方 CLI 首次启动写入的唯一内置条目 `plugins.swarm.enabled=true` 不阻断；其他插件 id 或额外字段仍然阻断。
+- AGY 传输在交给既有 ACP Client 之前丢掉 `available_commands_update`、`current_mode_update`、`user_message_chunk`、`config_option_update`、`session_info_update`、`plan`。这些帧不进入文本，也不改已绑定的模型。`tool_call` 与 subagent 更新仍使轮次 UNKNOWN。
+- 不修改用户全局配置，不复制凭据。官方 CLI 会把钥匙串里的现有账户写进隔离 app-data 目录；该目录留在本机预览根下，不进入 Git。
+- 若实机出现 hook 执行或未知工具事件，按 UNKNOWN 处理并停止，不点击解除本地锁，不宣称为 OS 沙箱。
 
 ## Native Preview 后端（既有 + 本轮变更）
 
@@ -158,8 +148,8 @@ PreToolUse/PostToolUse 命令钩子）以及插件 hooks 会在全局 config 下
 
 固定启动规格（DSH 未改）：`DeepSeek Harness.exe --expose-internals <app.asar/.../dsh-desktop-host/lib/cli.js>
 --profile acp`，`ELECTRON_RUN_AS_NODE=1`，allowlist env，cwd `workspaces/dsh`；
-AGY（当 proven 且审计通过时）使用上述隔离 home 参数。环境 allowlist 在 `preview_env`，不继承
-`GEMINI_HOME`（AGY 显式设置为隔离路径）、`DSH_PERMISSION_MODE`、`ORCA_*`、API key/token。
+AGY（审计通过时）使用上述隔离 home 参数。环境 allowlist 在 `preview_env`，不设置也不继承
+`GEMINI_HOME`、`DSH_PERMISSION_MODE`、`ORCA_*`、API key/token。
 
 快照新增：顶层 `closed`、`noProviderMode`、`providerStarts`；agent 字段 `connecting`、`startAttempts`、
 `lastError`、`safeToStart`、`autoReconnectUsed`、`manualDisconnect`；`mode=persistent-preview`，
@@ -175,8 +165,7 @@ AGY（当 proven 且审计通过时）使用上述隔离 home 参数。环境 al
 - Orca 固定参考：`stablyai/orca@5f8f45dfdefc76b3ee165eac29b1ff744afe6b5a`（MIT, Copyright (c) 2026
   Lovecast Inc.）。参考 `antigravity-agy-orca-home.ts`、`antigravity-session-origin.ts`、
   `antigravity-host-acp.ts` 的官方隔离 home 用法；Rust 实现为本仓库原创，未复制第三方源码。
-- AGY Native Integration Lab 移交：CLI 1.5.32 手工实测；本轮仍以 `agy acp --help` 只读确认官方隔离参数，
-  **未启动真实 AGY 进程**。
+- AGY Native Integration Lab 移交：CLI 1.5.32。本轮在既有账户上跑了产品路径的最小真实会话，见 AGY-NATIVE-002 契约。
 
 ## 前端
 
@@ -238,3 +227,4 @@ rc.3 / AGY 1.5.32 线上 Preview 行为（合成对端只验证代码路径）�
 因此默认独立阻断；未验证隔离 home 的登录方式与真实账户可用性。无 OS 沙箱/严格 Medium IL 证明，
 无完整进程树停止确认；Antigravity hooks/MCP/自动策略与 DSH 既有全局配置未纳入本轮验证。
 真实三 Agent 连通以 Human 后续单独授权的实机 smoke 证据为准。`review` / `acceptance` 仍 pending。
+上一段是 MVP-1B 当时的限制。AGY-NATIVE-002 已用现有账户完成最小 AGY 会话，见上文结论与 `docs/delivery/AGY-NATIVE-002.md`。Codex / DSH 本轮只回归了 Native Preview 变更范围。
