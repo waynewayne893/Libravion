@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from 'react'
 import {
   PREVIEW_NOTICE,
   PREVIEW_STREAM_LABELS,
+  PROVIDER_START_CONTROLS,
+  providerStartAccessibleName,
   previewModelLabel,
   previewQuotaBucketLabel,
   previewQuotaLabel,
@@ -264,10 +266,14 @@ export function NativePreview({ codex, onOpenCodex }: { codex: CodexSummary; onO
       </div>
       <p className="preview-notice" role="note">{PREVIEW_NOTICE}</p>
       {snapshot?.noProviderMode && (
-        <p className="preview-notice" role="status">
-          无 Provider GUI 测试模式：已禁用 Codex / DSH / AGY 自动初始化 · Provider 启动次数 Codex {snapshot.providerStarts?.codex ?? 0} · DSH {snapshot.providerStarts?.dsh ?? 0} · AGY {snapshot.providerStarts?.antigravity ?? 0}
-        </p>
+        <p className="preview-notice" role="note">无 Provider GUI 测试模式：已禁用 Codex / DSH / AGY 自动初始化</p>
       )}
+      <div className="tags" aria-label="Provider 启动次数">
+        {PROVIDER_START_CONTROLS.map(control => {
+          const name = providerStartAccessibleName(control.label, snapshot?.providerStarts?.[control.key])
+          return <span key={control.id} id={control.id} role="status" aria-label={name}>{name}</span>
+        })}
+      </div>
       {snapshot?.storeError && <div role="alert">本地 Preview 记录不可用，已保留原文件：{snapshot.storeError}</div>}
       {visibleAlert && <div role="alert">{visibleAlert}</div>}
 

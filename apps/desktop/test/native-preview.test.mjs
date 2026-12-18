@@ -8,6 +8,7 @@ import {
   previewSendGuard,
   previewSessionStateLabel,
   previewTurnStatus,
+  providerStartAccessibleName,
 } from '../src/nativePreviewModel.ts'
 
 globalThis.window = globalThis
@@ -263,7 +264,7 @@ test('NativePreview no-provider GUI mode shows zero starts and disables provider
   const current = {
     ...snapshot([], { lastError: '无 Provider GUI 测试模式：已禁用自动初始化（LIBRAVION_GUI_NO_PROVIDER=1）' }, { lastError: '无 Provider GUI 测试模式：已禁用自动初始化（LIBRAVION_GUI_NO_PROVIDER=1）' }),
     noProviderMode: true,
-    providerStarts: { codex: 0, dsh: 0, antigravity: 0 },
+    providerStarts: { codex: 0, dsh: 0, antigravity: 0, agyUsage: 0 },
   }
   globalThis.__TAURI_INTERNALS__ = {
     transformCallback: () => 1,
@@ -278,7 +279,20 @@ test('NativePreview no-provider GUI mode shows zero starts and disables provider
   try {
     await act(async () => { r = TestRenderer.create(React.createElement(NativePreview, { codex, onOpenCodex: () => {} })) })
     await waitFor(() => textOf(r.root).includes('无 Provider GUI 测试模式'), 'no-provider banner')
-    assert.match(textOf(r.root), /Provider 启动次数 Codex 0 · DSH 0 · AGY 0/)
+    for (const [id, label] of [
+      ['provider-starts-codex', 'Codex'],
+      ['provider-starts-dsh', 'DSH'],
+      ['provider-starts-antigravity', 'AGY'],
+      ['provider-starts-agy-usage', 'AGY Usage'],
+    ]) {
+      const control = r.root.findAll(node => node.props?.id === id)[0]
+      assert.ok(control, id)
+      assert.equal(control.props.role, 'status')
+      assert.equal(control.props['aria-label'], `${label} 启动次数 0`)
+    }
+    assert.equal(providerStartAccessibleName('Codex', undefined), 'Codex 启动次数 缺失')
+    assert.equal(providerStartAccessibleName('AGY Usage', null), 'AGY Usage 启动次数 缺失')
+    assert.doesNotMatch(providerStartAccessibleName('DSH', undefined), /0/)
     await act(async () => { tabs(r.root).find(tab => textOf(tab).includes('DeepSeek Harness')).props.onClick() })
     await settle(5)
     assert.match(textOf(r.root), /本宿启动次数 0/)

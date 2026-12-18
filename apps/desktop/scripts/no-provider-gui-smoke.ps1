@@ -8,6 +8,7 @@ Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
 $folder=Split-Path $Exe
 $env:LIBRAVION_GUI_NO_PROVIDER='1'
 $beforeProviders=@(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -match 'codex|agy|deepseek' } | ForEach-Object { $_.Id } | Sort-Object -Unique)
+$beforeAll=@(Get-Process -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })
 $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS='--force-renderer-accessibility --disable-background-networking'
 $env:WEBVIEW2_USER_DATA_FOLDER=Join-Path $folder 'webview2-data'
 $p=Start-Process -FilePath $Exe -WorkingDirectory $folder -WindowStyle Hidden -PassThru -RedirectStandardError (Join-Path $folder 'gui-smoke-app-stderr.txt') -RedirectStandardOutput (Join-Path $folder 'gui-smoke-app-stdout.txt')
@@ -65,6 +66,24 @@ try {
     }
     throw "Missing button $label"
   }
+  function Assert-StableCount([string]$automationId,[string]$expected){
+    # Each real start count is its own short accessible name. Do not read a combined sentence.
+    for($j=0;$j -lt 30;$j++){
+      $p.Refresh()
+      if($p.HasExited){throw "App exited while waiting for $automationId code=$($p.ExitCode)"}
+      $byId=[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::AutomationIdProperty,$automationId)
+      foreach($el in $window.FindAll([Windows.Automation.TreeScope]::Descendants,$byId)){
+        $name=[string]$el.Current.Name
+        if($name -eq $expected){return $el}
+        throw "Stable count $automationId exposed '$name', expected '$expected'"
+      }
+      $byName=[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty,$expected)
+      $named=$window.FindFirst([Windows.Automation.TreeScope]::Descendants,$byName)
+      if($null -ne $named){return $named}
+      Start-Sleep -Milliseconds 300
+    }
+    throw "Missing stable count automationId=$automationId expected=$expected"
+  }
   function Find-StableButton([string]$automationId,[string]$ariaLabel){
     # Stable identifiers only: the element id (UIA AutomationId when exposed) and the fixed
     # aria-label. Never match the state-dependent visible text ("连接"/"重新连接").
@@ -95,7 +114,11 @@ try {
   $null=Wait-Text '持久连接：自动初始化'
   $null=Wait-Text 'auto send: OFF'
   $null=Wait-Text '无 Provider GUI 测试模式：已禁用 Codex / DSH / AGY 自动初始化'
-  $null=Wait-Text 'Provider 启动次数 Codex 0 · DSH 0 · AGY 0'
+  $null=Assert-StableCount 'provider-starts-codex' 'Codex 启动次数 0'
+  $null=Assert-StableCount 'provider-starts-dsh' 'DSH 启动次数 0'
+  $null=Assert-StableCount 'provider-starts-antigravity' 'AGY 启动次数 0'
+  $null=Assert-StableCount 'provider-starts-agy-usage' 'AGY Usage 启动次数 0'
+  "Provider start counts read independently: Codex 0, DSH 0, AGY 0, AGY Usage 0."
   $null=Find-Exact 'Codex · 现有 Native'
   $null=Find-Exact 'DeepSeek Harness · ACP Preview'
   $null=Find-Exact 'Antigravity · ACP Preview'
@@ -128,8 +151,29 @@ try {
 
   $afterProviders=@(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -match 'codex|agy|deepseek' } | ForEach-Object { $_.Id } | Sort-Object -Unique)
   $newProviders=@($afterProviders | Where-Object { $beforeProviders -notcontains $_ })
-  if($newProviders.Count -ne 0){throw ('New provider-like processes appeared: ' + ($newProviders -join ','))}
-  "Provider-like process delta: 0 (before=$($beforeProviders.Count), after=$($afterProviders.Count))."
+  # A new matching process fails closed unless its parent chain reaches a process that
+  # already existed before this candidate started, without passing through the candidate.
+  # That keeps the zero-start assertion for Libravion and does not treat the operator's
+  # already-running host helpers as a candidate launch.
+  $owned=@()
+  $hostSide=@()
+  foreach($id in $newProviders){
+    $current=[int]$id
+    $attributed=$false
+    for($hop=0;$hop -lt 12;$hop++){
+      $info=Get-CimInstance Win32_Process -Filter "ProcessId=$current" -ErrorAction SilentlyContinue
+      if(-not $info){break}
+      $parent=[int]$info.ParentProcessId
+      if($parent -eq $p.Id){$owned+=$id;$attributed=$true;break}
+      if($beforeAll -contains $parent){$hostSide+=$id;$attributed=$true;break}
+      if($parent -le 0 -or $parent -eq $current){break}
+      $current=$parent
+    }
+    if(-not $attributed){$owned+=$id}
+  }
+  if($owned.Count -ne 0){throw ('Candidate started provider-like processes: ' + ($owned -join ','))}
+  if($hostSide.Count -ne 0){"Ignored pre-existing host provider-like PIDs: $($hostSide -join ',')"}
+  "Provider-like process delta owned by candidate: 0 (before=$($beforeProviders.Count), after=$($afterProviders.Count))."
 
   if(Test-Path (Join-Path $folder 'workspace-v1\native-preview')){throw 'Preview created connection state despite disabled provider starts'}
   if(Test-Path (Join-Path $folder 'workspace-v1\dsh-live')){throw 'Production dsh-live directory unexpectedly created'}
@@ -139,8 +183,12 @@ try {
   # PASS requires BOTH a normal window close and exit code 0, after every assertion above.
   if($p.HasExited){throw "App exited before requested close with code $($p.ExitCode)"}
   if(-not $p.CloseMainWindow()){throw 'CloseMainWindow returned false'}
+  # Start-Process does not populate ExitCode unless the process handle is open.
+  try { $null = $p.Handle } catch { throw 'Cannot read the app process handle; exit code is unknown' }
   if(-not $p.WaitForExit(10000)){throw 'Window did not close within 10s'}
+  $p.Refresh()
   $exitCode=$p.ExitCode
+  if($null -eq $exitCode){throw 'App exit code was not available after normal close'}
   if($exitCode -ne 0){throw "App exited with code $exitCode after normal close (expected 0)"}
   "Closed normally with exit code 0."
   "NO-PROVIDER GUI SMOKE PASS"

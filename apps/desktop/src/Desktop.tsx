@@ -777,7 +777,7 @@ export function Desktop() {
     if (noProviderMode === null) return
     if (noProviderMode) {
       autoConnectAttempted.current = true
-      setAutoConnectNote('无 Provider GUI 测试模式：已禁止 Codex 自动初始化（Provider 启动次数 0）')
+      setAutoConnectNote('无 Provider GUI 测试模式：已禁止 Codex 自动初始化')
       return
     }
     if (!data || adapter === undefined || capabilityState.status === 'loading') return

@@ -32,7 +32,7 @@ function previewAgent(label) {
 }
 const previewSnapshot = () => ({
   schema: 1, mode: 'persistent-preview', autoStartDone: true, closed: false, noProviderMode: true,
-  providerStarts: { codex: 0, dsh: 0, antigravity: 0 },
+  providerStarts: { codex: 0, dsh: 0, antigravity: 0, agyUsage: 0 },
   productionAdmission: false, autoDispatch: false, strongIsolation: false, stopConfirmed: false, storeError: null,
   agents: { dsh: previewAgent('DeepSeek Harness'), antigravity: previewAgent('Antigravity') },
   sessions: [],
@@ -56,7 +56,7 @@ globalThis.__TAURI_INTERNALS__ = {
       }
     }
     if (cmd === 'adapter') { adapterCalls += 1; return { executable: 'C:/fixture/codex.exe', warning: null, blocked: false } }
-    if (cmd === 'gui_test_mode') return { noProvider: true, starts: { codex: 0, dsh: 0, antigravity: 0 } }
+    if (cmd === 'gui_test_mode') return { noProvider: true, starts: { codex: 0, dsh: 0, antigravity: 0, agyUsage: 0 } }
     if (cmd === 'connect') { connectCalls += 1; return { runtimeId: 'rt-should-not-exist', epoch: 1, models: [] } }
     if (cmd === 'disconnect') { disconnectCalls += 1; return null }
     if (cmd === 'send_text') { sendCalls += 1; return null }
@@ -101,7 +101,12 @@ test('Unified no-provider GUI mode: Codex auto-init is skipped and DSH/AGY start
   await act(async () => { buttonByText(renderer.root, 'Native Preview').props.onClick() })
   await tick(20)
   assert.match(textOf(renderer.root), /无 Provider GUI 测试模式/)
-  assert.match(textOf(renderer.root), /Provider 启动次数 Codex 0 · DSH 0 · AGY 0/)
+  for (const id of ['provider-starts-codex', 'provider-starts-dsh', 'provider-starts-antigravity', 'provider-starts-agy-usage']) {
+    const control = renderer.root.findAll(node => node.props?.id === id)[0]
+    assert.ok(control, id)
+    assert.match(control.props['aria-label'], /启动次数 0$/)
+    assert.doesNotMatch(control.props['aria-label'], /缺失/)
+  }
   assert.equal(connectCalls, 0, 'switching views must not start Codex in no-provider mode')
   assert.equal(previewCalls.includes('connect'), false)
   await act(async () => { renderer.unmount() })

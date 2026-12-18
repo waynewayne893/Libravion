@@ -96,7 +96,7 @@ export type PreviewSnapshot = {
   autoStartDone?: boolean
   closed?: boolean
   noProviderMode?: boolean
-  providerStarts?: { codex: number; dsh: number; antigravity: number }
+  providerStarts?: ProviderStartCounts
   productionAdmission: boolean
   autoDispatch: boolean
   strongIsolation: boolean
@@ -139,6 +139,26 @@ export const PREVIEW_BUSINESS_LABELS: Record<string, string> = {
 
 export const PREVIEW_NOTICE =
   '持久连接 Preview：打开工作台即自动初始化已配置且满足启动安全条件的 Agent，并保持连接至退出软件；切换 Agent 或会话不释放 Runtime。异常断线仅在无未决轮次、旧进程退出已确认时有限重连一次，绝不自动重发消息。不继承生产准入；权限请求一律拒绝；无 OS 沙箱或完整停止证明。AGY 使用官方 --gemini-dir/--app-data-dir 隔离 home；在实机证明隔离有效前保持独立阻断，不修改用户全局 hooks/plugins。'
+
+export type ProviderStartCounts = {
+  codex?: number
+  dsh?: number
+  antigravity?: number
+  agyUsage?: number
+}
+
+export const PROVIDER_START_CONTROLS = [
+  { id: 'provider-starts-codex', label: 'Codex', key: 'codex' },
+  { id: 'provider-starts-dsh', label: 'DSH', key: 'dsh' },
+  { id: 'provider-starts-antigravity', label: 'AGY', key: 'antigravity' },
+  { id: 'provider-starts-agy-usage', label: 'AGY Usage', key: 'agyUsage' },
+] as const
+
+/** A missing or non-integer count stays visible as 缺失. Never substitute 0. */
+export function providerStartAccessibleName(label: string, value: unknown): string {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) return `${label} 启动次数 缺失`
+  return `${label} 启动次数 ${value}`
+}
 
 export function previewModelLabel(option: Pick<PreviewModelOption, 'groupName' | 'name' | 'value'>): string {
   const name = option.name || option.value
