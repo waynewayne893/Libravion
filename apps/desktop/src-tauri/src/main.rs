@@ -7,6 +7,7 @@ pub mod continuity;
 pub mod dsh_native;
 mod dsh_live;
 mod native_preview;
+mod provider_stats;
 mod events;
 mod harness;
 mod native;
@@ -203,6 +204,14 @@ fn dsh_native_status() -> Ipc<Value> {
 }
 
 #[tauri::command]
+fn gui_test_mode() -> Value {
+    json!({
+        "noProvider": provider_stats::no_provider_mode(),
+        "starts": provider_stats::start_counts(),
+    })
+}
+
+#[tauri::command]
 fn dsh_native_snapshot(
     host: State<'_, Mutex<dsh_native::DshNativeHost>>,
 ) -> Ipc<Value> {
@@ -265,6 +274,7 @@ fn main() {
             cancel_turn,
             dsh_live_request,
             native_preview_request,
+            gui_test_mode,
             dsh_native_status,
             dsh_native_snapshot,
             dsh_native_fixture_seed,

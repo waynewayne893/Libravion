@@ -449,6 +449,8 @@ struct Inner {
     auto_reconnect_used: BTreeMap<String, bool>,
     manual_disconnect: BTreeSet<String>,
     last_error: BTreeMap<String, String>,
+    closed: bool,
+    start_attempts: BTreeMap<String, u64>,
 }
 
 struct Active {
@@ -463,8 +465,11 @@ pub struct Host {
     book_path: PathBuf,
     inner: Mutex<Inner>,
     active: Mutex<Option<Active>>,
+    no_provider: bool,
     #[cfg(test)]
     test_peer: Option<TestPeer>,
+    #[cfg(test)]
+    no_provider_override: Option<bool>,
 }
 
 fn list_native(client: &mut AcpClient<PreviewTransport>, cwd: &str) -> Result<BTreeSet<String>, String> {
@@ -516,11 +521,41 @@ impl Host {
                 auto_reconnect_used: BTreeMap::new(),
                 manual_disconnect: BTreeSet::new(),
                 last_error: BTreeMap::new(),
+                closed: false,
+                start_attempts: BTreeMap::new(),
             }),
             active: Mutex::new(None),
+            no_provider: crate::provider_stats::no_provider_mode(),
             #[cfg(test)]
             test_peer: None,
+            #[cfg(test)]
+            no_provider_override: None,
         }
+    }
+
+    #[cfg(test)]
+    fn with_no_provider(mut self, value: bool) -> Self {
+        self.no_provider_override = Some(value);
+        self
+    }
+
+    fn is_no_provider_mode(&self) -> bool {
+        #[cfg(test)]
+        if let Some(value) = self.no_provider_override {
+            return value;
+        }
+        self.no_provider
+    }
+
+    /// AGY's official home isolation is NOT live-verified in this task. Until an
+    /// operator explicitly asserts a separately authorized proof, AGY stays
+    /// independently blocked (Codex/DSH are unaffected).
+    fn agy_isolation_proven(&self) -> bool {
+        #[cfg(test)]
+        if self.test_peer.is_some() {
+            return true;
+        }
+        std::env::var("LIBRAVION_AGY_ISOLATION_PROVEN").ok().as_deref() == Some("1")
     }
 
     #[cfg(test)]
@@ -546,6 +581,16 @@ impl Host {
     }
 
     fn agy_safety_check(&self) -> Result<(), String> {
+        // AGY may also read workspace-level hook files from the working
+        // directory or an ancestor; reject any non-empty .agents/hooks.json.
+        for ancestor in self.workspace(PreviewAgent::Antigravity).ancestors() {
+            let candidate = ancestor.join(".agents").join("hooks.json");
+            if let Ok(meta) = std::fs::metadata(&candidate) {
+                if meta.len() > 2 {
+                    return Err(format!("AGY 工作目录祖先存在非空 .agents/hooks.json：{}；已独立阻断 AGY", candidate.display()));
+                }
+            }
+        }
         let (gemini, _) = self.agy_isolated_dirs();
         assert_no_reparse_chain(&self.root, &gemini)?;
         if gemini.exists() {
@@ -574,6 +619,9 @@ impl Host {
                     .ok_or_else(|| "未找到可用的官方 DSH 安装 / ACP CLI".to_string())
             }
             PreviewAgent::Antigravity => {
+                if !self.agy_isolation_proven() {
+                    return Err("AGY 已独立阻断：官方 --gemini-dir 隔离尚未实机证明 hooks 不被加载（LIBRAVION_AGY_ISOLATION_PROVEN != 1）；不启动 AGY，不影响 Codex/DSH".into());
+                }
                 if agy_command_path().is_none() {
                     return Err("未找到已验证的 Antigravity CLI 路径（%LOCALAPPDATA%\\agy\\bin\\agy.exe）".into());
                 }
@@ -584,7 +632,10 @@ impl Host {
 
     fn agy_isolation_view(&self) -> Value {
         let (gemini, _) = self.agy_isolated_dirs();
-        let blocked = if agy_command_path().is_none() {
+        let proven = self.agy_isolation_proven();
+        let blocked = if !proven {
+            Some("AGY 已独立阻断：官方 --gemini-dir 隔离尚未实机证明 hooks 不被加载（LIBRAVION_AGY_ISOLATION_PROVEN != 1）".to_string())
+        } else if agy_command_path().is_none() {
             Some("未找到已验证的 Antigravity CLI 路径（%LOCALAPPDATA%\\agy\\bin\\agy.exe）".to_string())
         } else {
             self.agy_safety_check().err()
@@ -594,9 +645,10 @@ impl Host {
             "geminiDir": gemini.to_string_lossy(),
             "appDataDir": AGY_APP_DATA_DIR,
             "safe": blocked.is_none(),
+            "proven": proven,
             "blockedReason": blocked,
             "globalHooksPresent": user_global_agy_hooks_present(),
-            "note": "AGY 使用官方 acp --gemini-dir/--app-data-dir 隔离 home；不修改用户全局 hooks/plugins；未做实时实机证明",
+            "note": "AGY 使用官方 acp --gemini-dir/--app-data-dir 隔离 home；尚未实机证明隔离有效时默认独立阻断；不修改用户全局 hooks/plugins，不复制凭据",
         })
     }
 
@@ -624,6 +676,9 @@ impl Host {
                 Ok(command)
             }
             PreviewAgent::Antigravity => {
+                if !self.agy_isolation_proven() {
+                    return Err("AGY 已独立阻断：官方 --gemini-dir 隔离尚未实机证明 hooks 不被加载".into());
+                }
                 let program = agy_command_path()
                     .ok_or("未找到已验证的 Antigravity CLI 路径（%LOCALAPPDATA%\\agy\\bin\\agy.exe）；未启动")?;
                 self.agy_safety_check()?;
@@ -645,6 +700,19 @@ impl Host {
         let Ok(mut inner) = self.inner.try_lock() else {
             return false;
         };
+        if inner.closed {
+            return true;
+        }
+        // A connection attempt in flight is part of the ownership state. While
+        // any `connecting` slot exists we refuse to finish closing (the main
+        // CloseRequested handler prevents teardown), so the attempt can never
+        // register a connection into an already-closing window. Once it settles
+        // a later close drains the registered connection. Only after all
+        // connections and connecting slots are clear do we latch `closed`; every
+        // later connect / autoStart / status reconnect sees that latch.
+        if !inner.connecting.is_empty() {
+            return false;
+        }
         let keys: Vec<String> = inner.connections.keys().cloned().collect();
         for key in keys {
             if let Some(mut conn) = inner.connections.remove(&key) {
@@ -655,6 +723,7 @@ impl Host {
                 }
             }
         }
+        inner.closed = true;
         true
     }
 
@@ -680,7 +749,11 @@ impl Host {
             Request::Status {} => {
                 let retries = {
                     let mut inner = self.inner.lock().map_err(|_| "Native Preview 状态已锁定".to_string())?;
-                    self.detect_lost_connections(&mut inner)
+                    if inner.closed {
+                        Vec::new()
+                    } else {
+                        self.detect_lost_connections(&mut inner)
+                    }
                 };
                 for agent in retries {
                     let _ = self.connect_agent(agent, false);
@@ -689,6 +762,9 @@ impl Host {
             }
             other => {
                 let mut inner = self.inner.lock().map_err(|_| "Native Preview 状态已锁定".to_string())?;
+                if inner.closed {
+                    return Err("工作台已关闭，拒绝新的 Native Preview 操作".into());
+                }
                 match other {
                     Request::Disconnect { agent } => self.disconnect(&mut inner, agent)?,
                     Request::New { agent } => self.new_session(&mut inner, agent)?,
@@ -714,6 +790,14 @@ impl Host {
         let key = agent.key().to_string();
         {
             let mut inner = self.inner.lock().map_err(|_| "Native Preview 状态已锁定".to_string())?;
+            if inner.closed {
+                return Err("工作台已关闭，拒绝建立新的 Preview 连接".into());
+            }
+            if self.is_no_provider_mode() {
+                let message = "无 Provider GUI 测试模式已禁用 Agent 启动（LIBRAVION_GUI_NO_PROVIDER=1）".to_string();
+                inner.last_error.insert(key, message.clone());
+                return Err(message);
+            }
             if inner.connecting.contains(&key) {
                 return Err("该 Agent 正在连接".into());
             }
@@ -733,6 +817,14 @@ impl Host {
         let result = self.open_connection(agent);
         let mut inner = self.inner.lock().map_err(|_| "Native Preview 状态已锁定".to_string())?;
         inner.connecting.remove(&key);
+        if inner.closed {
+            drop(inner);
+            if let Ok(mut conn) = result {
+                conn.client.shutdown();
+                let _ = stop_job(&conn.job);
+            }
+            return Err("工作台已关闭，连接已取消并释放".into());
+        }
         match result {
             Ok(conn) => {
                 inner.connections.insert(key.clone(), conn);
@@ -747,11 +839,20 @@ impl Host {
     }
 
     fn open_connection(&self, agent: PreviewAgent) -> Result<Connection, String> {
+        self.agent_safe_to_start(agent)?;
         let key = agent.key().to_string();
         let workspace = self.workspace(agent);
         std::fs::create_dir_all(&workspace).map_err(|e| format!("无法创建 Preview 工作目录：{e}"))?;
         let cwd = workspace.to_string_lossy().into_owned();
         let mut command = self.build_command(agent, &workspace)?;
+        {
+            let mut inner = self.inner.lock().map_err(|_| "Native Preview 状态已锁定".to_string())?;
+            if inner.closed {
+                return Err("工作台已关闭，取消启动 Preview 进程".into());
+            }
+            *inner.start_attempts.entry(key.clone()).or_insert(0) += 1;
+        }
+        crate::provider_stats::note_preview_start(&key);
         command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
         let (child, job) = ProcessTree::spawn(&mut command, |_host, _root| {
             #[cfg(test)]
@@ -814,6 +915,9 @@ impl Host {
     fn auto_start(&self) {
         let targets: Vec<PreviewAgent> = {
             let Ok(mut inner) = self.inner.lock() else { return };
+            if inner.closed {
+                return;
+            }
             if inner.auto_start_done {
                 return;
             }
@@ -821,9 +925,20 @@ impl Host {
             if inner.store_error.is_some() {
                 return;
             }
-            // Host-side operator/test switch (not a WebView request field).
-            // Normal operation never sets it; it lets an isolated GUI smoke
-            // prove the workbench boots without starting real agent processes.
+            // Unified host-side operator/test switch (never a WebView request
+            // field): disables auto-start for Codex (Desktop + Registry guard)
+            // and for both Preview agents here, so a GUI smoke can prove zero
+            // provider starts for Codex, DSH and AGY.
+            if self.is_no_provider_mode() {
+                for agent in [PreviewAgent::Dsh, PreviewAgent::Antigravity] {
+                    inner.last_error.insert(
+                        agent.key().to_string(),
+                        "无 Provider GUI 测试模式：已禁用自动初始化（LIBRAVION_GUI_NO_PROVIDER=1）".into(),
+                    );
+                }
+                return;
+            }
+            // Legacy Preview-only operator switch kept for old smoke scripts.
             if std::env::var("LIBRAVION_NATIVE_PREVIEW_AUTOSTART").ok().as_deref() == Some("0") {
                 for agent in [PreviewAgent::Dsh, PreviewAgent::Antigravity] {
                     inner.last_error.insert(
@@ -866,6 +981,9 @@ impl Host {
     /// old client is dropped first; nothing is resent and sessions stay closed
     /// until the human explicitly resumes them.
     fn detect_lost_connections(&self, inner: &mut Inner) -> Vec<PreviewAgent> {
+        if inner.closed {
+            return Vec::new();
+        }
         let keys: Vec<String> = inner.connections.keys().cloned().collect();
         let mut retries = Vec::new();
         for key in keys {
@@ -1452,6 +1570,9 @@ impl Host {
             "schema": PREVIEW_SCHEMA,
             "mode": "persistent-preview",
             "autoStartDone": inner.auto_start_done,
+            "closed": inner.closed,
+            "noProviderMode": self.is_no_provider_mode(),
+            "providerStarts": crate::provider_stats::start_counts(),
             "productionAdmission": false,
             "autoDispatch": false,
             "strongIsolation": false,
@@ -1496,6 +1617,7 @@ impl Host {
             "hello": conn.map(|c| c.hello.clone()),
             "jobActive": conn.and_then(|c| c.job.active().ok()),
             "connecting": inner.connecting.contains(key),
+            "startAttempts": inner.start_attempts.get(key).copied().unwrap_or(0),
             "lastError": inner.last_error.get(key),
             "safeToStart": self.agent_safe_to_start(agent).is_ok(),
             "autoReconnectUsed": inner.auto_reconnect_used.get(key).copied().unwrap_or(false),

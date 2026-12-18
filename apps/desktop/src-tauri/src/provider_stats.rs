@@ -1,0 +1,59 @@
+//! Process-wide provider start counters and the unified no-provider GUI test switch.
+//!
+//! The switch is an operator/CI environment variable read by the Rust host only
+//! (never a WebView request field): `LIBRAVION_GUI_NO_PROVIDER=1` disables all
+//! automatic provider initialization and refuses any Codex / ACP provider start
+//! so an isolated GUI smoke can prove zero provider starts for Codex, DSH, AGY.
+
+use serde_json::{json, Value};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static CODEX_STARTS: AtomicU64 = AtomicU64::new(0);
+static DSH_STARTS: AtomicU64 = AtomicU64::new(0);
+static AGY_STARTS: AtomicU64 = AtomicU64::new(0);
+
+pub fn no_provider_mode_from(value: Option<&str>) -> bool {
+    matches!(value.map(str::trim), Some("1") | Some("true") | Some("TRUE") | Some("yes") | Some("YES"))
+}
+
+pub fn no_provider_mode() -> bool {
+    no_provider_mode_from(std::env::var("LIBRAVION_GUI_NO_PROVIDER").ok().as_deref())
+}
+
+pub fn start_counts() -> Value {
+    json!({
+        "codex": CODEX_STARTS.load(Ordering::SeqCst),
+        "dsh": DSH_STARTS.load(Ordering::SeqCst),
+        "antigravity": AGY_STARTS.load(Ordering::SeqCst),
+    })
+}
+
+pub fn note_codex_start() {
+    CODEX_STARTS.fetch_add(1, Ordering::SeqCst);
+}
+
+pub fn note_preview_start(agent: &str) {
+    match agent {
+        "dsh" => { DSH_STARTS.fetch_add(1, Ordering::SeqCst); }
+        "antigravity" => { AGY_STARTS.fetch_add(1, Ordering::SeqCst); }
+        _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn no_provider_switch_parses_only_explicit_truthy_values() {
+        for yes in ["1", "true", "TRUE", "yes", "YES", " 1 "] {
+            assert!(no_provider_mode_from(Some(yes)), "{yes}");
+        }
+        for no in [None, Some(""), Some("0"), Some("false"), Some("off")] {
+            assert!(!no_provider_mode_from(no), "{no:?}");
+        }
+        let starts = start_counts();
+        assert!(starts["codex"].is_number());
+        assert!(starts["dsh"].is_number());
+        assert!(starts["antigravity"].is_number());
+    }
+}

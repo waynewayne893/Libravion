@@ -1,5 +1,17 @@
 # 当前交接
 
+## [#23](https://github.com/waynewayne893/Libravion/issues/23) · LIBRAVION-MVP-1B-TRIPLE-AGENT-CONNECTION-001 · targeted convergence / 1
+
+- [√] 固定输入 `0805dd82c2586378583bdd385b42045a8762b045`，沿用分支 `dsh/mvp-triple-agent-connection-001`（承接上轮 `a1b1bc61` / `0805dd82`）。状态：**READY FOR INDEPENDENT REVIEW**；`review=pending`、`acceptance=pending`。
+- [√] **connecting/退出并发**：`Host::close` 在 `connecting` 非空时返回 false（主窗口 `prevent_close`，不在连接中退出）；连接落定后再次 close 回收并 `stop_job`；成功后置 `closed` 闩锁，之后 `autoStart`/`connect`/status 重连全部拒绝，迟到连接防御性 shutdown + stop。新增 `close_while_connecting_*` 与 `close_before_autostart_*` 测试（slow-init 对端）。
+- [√] **统一无 Provider GUI 开关**：`LIBRAVION_GUI_NO_PROVIDER=1` 同时禁止 Codex/DSH/AGY 自动初始化并拒绝真实启动；新增 `gui_test_mode` 命令、`provider_stats` 计数（`providerStarts` / `startAttempts`）；Desktop 跳过 Codex auto-connect、按钮禁用；新 Rust 子进程环境变量测试断言 `providerStarts = {codex:0,dsh:0,antigravity:0}`；新 Node `desktop-no-provider.test.mjs` 断言 Codex/Preview connect 调用 0 次。旧 `LIBRAVION_NATIVE_PREVIEW_AUTOSTART=0` 仅兼容保留。
+- [√] **AGY 隔离未证明 → 独立阻断**：`agy_isolation_proven()` 默认 false（仅宿主 `LIBRAVION_AGY_ISOLATION_PROVEN=1` 操作员声明或测试对端为 true）；未证明时 AGY 的 autoStart/connect 被拒、`safeToStart=false`，不影响 Codex/DSH。保留官方 `--gemini-dir`/`--app-data-dir` 隔离代码与只读审计，并新增 workspace/祖先非空 `.agents/hooks.json` 阻断。未改全局 hooks、未复制凭据。
+- [√] **干净可复现标准构建**：撤销上一轮本地 node_modules 修改并恢复原样（哈希与基线副本一致）；新增仓库内 `scripts/viteTsTransform.mjs`（TypeScript 进程内转译 + NODE_ENV 替换）、`scripts/viteWindowsGuard.cjs`（仅跳过 Windows `net use` 探测）；`vite.config.ts` `esbuild:false`、`keepProcessEnv`、无 minify；`npm run build` 在干净 node_modules 下通过（dist JS 1,144,229 B / gzip 218.7 kB）。未改 package-lock。
+- [√] 验证：Rust **206 passed / 0 failed / 1 ignored**；Node **97/97**（21 文件；Node runner 在沙箱不能 spawn，逐文件 `node <file>` 运行同一套测试，期间 node_modules 原样）；SQL 102 statements OK；tsc 通过；`npm run build` 通过；Release EXE `reports/mvp-1b-triple-agent-convergence-001/Libravion.exe` 13,811,712 B / SHA-256 `9BCD7C6628967FB7F43EB22B8EF9E9935C258764B8B1032B1C2987C0599DEB6B`。
+- [ ] **无 Provider GUI 冒烟本轮仍未完成**：非受限沙箱下候选窗口能创建后因 WebView2 `HRESULT 0x8000FFFF` panic 退出（code 101）；请求 desktop 权限的审批超时未派发。脚本 `apps/desktop/scripts/no-provider-gui-smoke.ps1` 已提交；未宣称 GUI PASS，未启动真实 Provider。
+- [ ] main 只读核对：本地 `origin/main` 已 fetch 到 `6a430f45b7171ed02cf0af7e71e48113d4ce8418`（merge-base `c204d52f`；main +2、分支 +38）。main 新 commits 只改 README 末尾 Acknowledgements；与我们修改的 README 不同位置，`git merge-tree --write-tree origin/main HEAD` exit 0（无文本冲突），仍建议集成者复核 README 语义。未合并、未重写历史。
+- 候选实现提交：待回填。后续证据与复核步骤见 `docs/delivery/MVP-1B-TRIPLE-AGENT-CONNECTION.md` 与 Issue 评论。
+
 ## [#23](https://github.com/waynewayne893/Libravion/issues/23) · LIBRAVION-MVP-TRIPLE-AGENT-CONNECTION-001 · implementation / 1
 
 - [√] 固定输入 `1cbaeb049f16e04128a38bfd365a21008bbad009`（tree `0613d12910fef9a8dd4fe5d6000b17a5e2bf7249`），独立 worktree `.agents/worktrees/mvp-triple-agent-connection-001`，分支 `dsh/mvp-triple-agent-connection-001`。沿用 #22 生产准入门禁（`APPROVED_MANIFEST_SHA256=None`，Engineering Admission / Live BLOCKED）。

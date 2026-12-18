@@ -81,6 +81,7 @@ export type PreviewAgentState = {
   hello: PreviewHello | null
   jobActive: number | null
   connecting: boolean
+  startAttempts?: number
   lastError: string | null
   safeToStart: boolean
   autoReconnectUsed: boolean
@@ -92,6 +93,10 @@ export type PreviewAgentState = {
 export type PreviewSnapshot = {
   schema: number
   mode: string
+  autoStartDone?: boolean
+  closed?: boolean
+  noProviderMode?: boolean
+  providerStarts?: { codex: number; dsh: number; antigravity: number }
   productionAdmission: boolean
   autoDispatch: boolean
   strongIsolation: boolean
@@ -133,7 +138,7 @@ export const PREVIEW_BUSINESS_LABELS: Record<string, string> = {
 }
 
 export const PREVIEW_NOTICE =
-  '持久连接 Preview：打开工作台即自动初始化已配置且满足启动安全条件的 Agent，并保持连接至退出软件；切换 Agent 或会话不释放 Runtime。异常断线仅在无未决轮次、旧进程退出已确认时有限重连一次，绝不自动重发消息。不继承生产准入；权限请求一律拒绝；无 OS 沙箱或完整停止证明。AGY 使用官方 --gemini-dir/--app-data-dir 隔离 home，不修改用户全局 hooks/plugins。'
+  '持久连接 Preview：打开工作台即自动初始化已配置且满足启动安全条件的 Agent，并保持连接至退出软件；切换 Agent 或会话不释放 Runtime。异常断线仅在无未决轮次、旧进程退出已确认时有限重连一次，绝不自动重发消息。不继承生产准入；权限请求一律拒绝；无 OS 沙箱或完整停止证明。AGY 使用官方 --gemini-dir/--app-data-dir 隔离 home；在实机证明隔离有效前保持独立阻断，不修改用户全局 hooks/plugins。'
 
 export function previewModelLabel(option: Pick<PreviewModelOption, 'groupName' | 'name' | 'value'>): string {
   const name = option.name || option.value

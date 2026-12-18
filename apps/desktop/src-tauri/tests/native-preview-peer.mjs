@@ -86,9 +86,9 @@ createInterface({ input: process.stdin, crlfDelay: Infinity }).on('line', line =
   const { id, method, params: p = {} } = msg
   const update = data => send({ method: 'session/update', params: { sessionId: p.sessionId, update: data } })
   switch (method) {
-    case 'initialize':
+    case 'initialize': {
       if (scenario === 'fail-agy' && agent === 'antigravity') process.exit(5)
-      return reply(id, {
+      const hello = {
         protocolVersion: 1,
         agentInfo: agent === 'dsh'
           ? { name: 'deepseek-harness-acp', version: '0.3.0-rc.3' }
@@ -96,7 +96,13 @@ createInterface({ input: process.stdin, crlfDelay: Infinity }).on('line', line =
         agentCapabilities: { sessionCapabilities: { list: {}, resume: {}, close: {} }, loadSession: agent === 'antigravity' },
         promptCapabilities: { image: false, audio: false, embeddedContext: false },
         authMethods: [],
-      })
+      }
+      if (scenario === 'slow-init') {
+        setTimeout(() => reply(id, hello), 600)
+        return
+      }
+      return reply(id, hello)
+    }
     case 'session/new': {
       const sid = newSession(p.cwd)
       return reply(id, { sessionId: sid, configOptions: optionsFor(sessions[sid]) })

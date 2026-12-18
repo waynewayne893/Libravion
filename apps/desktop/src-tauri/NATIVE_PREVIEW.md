@@ -1,12 +1,13 @@
-# MVP-1 · Native Preview 持久连接三 Agent 通用工作台
+# MVP-1B · Native Preview 持久连接三 Agent 通用工作台（定向收敛）
 
 Issue: [waynewayne893/Libravion#23](https://github.com/waynewayne893/Libravion/issues/23)
-当前任务：LIBRAVION-MVP-TRIPLE-AGENT-CONNECTION-001（单 Agent、attempt 1）。
-固定输入：`1cbaeb049f16e04128a38bfd365a21008bbad009`（此前实现 `19439a4ad811f3df149d7f1bae4c98845b148f32`）。
-分支：`dsh/mvp-triple-agent-connection-001`。
+当前任务：LIBRAVION-MVP-1B-TRIPLE-AGENT-CONNECTION-001（单 Agent；承接上轮持久连接候选）。
+固定输入：`0805dd82c2586378583bdd385b42045a8762b045`（上一实现 `a1b1bc6174fe3cf457f4588a6553de7efffd3c06`；上上输入 `1cbaeb049f16e04128a38bfd365a21008bbad009`）。
+分支：`dsh/mvp-triple-agent-connection-001`。状态：**READY FOR INDEPENDENT REVIEW**（review / acceptance 仍 pending）。
 
-本轮只做两件事：把三个 Agent 改为**随工作台存活的持久连接**（取消 Codex 15 分钟空闲回收、自动初始化、有限重连），
-以及用 AGY 官方配置隔离解决 GrokBuild 指出的用户全局 hooks 实机阻断。生产准入边界保持不变。
+MVP-1B 定向修复：关闭/connecting 并发、统一无 Provider GUI 测试开关、AGY 未证明时的独立阻断、
+干净可复现标准构建，以及启动即退出/连接中退出/异常重连/UNKNOWN/手动断开/重复挂载回归。
+生产准入门禁和真实账户边界保持不变。
 
 ## 硬边界（保持原样）
 
@@ -16,16 +17,17 @@ Issue: [waynewayne893/Libravion#23](https://github.com/waynewayne893/Libravion/i
 - **自动初始化只建立连接，不自动发送 prompt、不自动创建会话、不自动恢复会话。**
   仅 Human 点击「发送消息」才提交文本；发送前仍需显式 `resume`（重连/重启后 `open=false`）。
 - WebView 只能提交带 `deny_unknown_fields` 的 `Request`：没有任意命令、可执行路径、cwd、环境变量。
-  启动命令/参数/工作目录/环境由 Rust 宿主固定。
+  启动命令/参数/工作目录/环境由 Rust 宿主固定。`LIBRAVION_GUI_NO_PROVIDER`
+  与 `LIBRAVION_AGY_ISOLATION_PROVEN` 只由宿主环境读取，WebView 不可设置。
 - 所有权限请求由客户端回复 `outcome: cancelled`（不自动批准、不自动继续）；任何 tool / subagent /
   未知 sessionUpdate 都会让该轮协议失败并进入 UNKNOWN 锁。这不是 OS 沙箱：`effectiveIsolationProven=false`、
   `providerExecutionStopConfirmed=false`。真实账户、真实工具边界仍需 Human 后续单独授权。
 - 不保存/转发私有思考：既有 `StdioAcpTransport` 在非 live 读路径直接丢弃 `agent_thought_chunk`。
 - 不自动重发：UNKNOWN 锁持久化；重启、重连、`list` 都不清锁或补发。只有「只读核对并解除本地锁」
   在 `session/list` 仍包含该会话且新连接没有未决轮次时允许；它不代表原轮次成功或停止。
-- 无新增付费 API 或凭据；只复用现有安装与现有账户文件/登录态。
+- 无新增付费 API 或凭据；只复用现有安装与现有账户文件/登录态；未修改用户全局 hooks/plugins，未复制凭据。
 
-## 持久连接（本轮新增）
+## 持久连接
 
 ### 打开工作台即初始化
 
@@ -40,13 +42,26 @@ Issue: [waynewayne893/Libravion#23](https://github.com/waynewayne893/Libravion/i
   互不阻塞，UI 也不会被连接过程阻塞。
 - 启动安全条件：
   - DSH：只读探测到官方 `DeepSeek Harness.exe` + 应用内 ACP CLI（`dsh --profile acp`）。
-  - Antigravity：官方 CLI 存在，且本仓库拥有的隔离 AGY home 通过只读审计（见下节）。
-- Host 侧操作员/测试开关 `LIBRAVION_NATIVE_PREVIEW_AUTOSTART=0`：仅用于无 Provider 的隔离 GUI 冒烟，
-  设置后 autoStart 不启动任何进程，只把诊断写入两个 Agent 的 `lastError`；WebView 无法设置环境变量。
+  - Antigravity：官方 CLI 存在、本仓库拥有的隔离 AGY home 通过只读审计，并且 **隔离已实机证明**
+    （默认尚未证明 → 独立阻断，见下节）。
+
+### 关闭工作台与 connecting（MVP-1B 修复）
+
+- Host 新增 `closed` 闩锁与 `connecting` 覆盖（`Host::close`）：
+  - 只要任一 Agent 处于 `connecting`，`close()` 返回 `false`，主窗口 `CloseRequested` 调用
+    `api.prevent_close()`，**窗口不会在连接中退出**；连接落定后再次关闭会停止该连接并置 `closed=true`。
+  - 关闭成功前不会置 `closed`，所以连接完成后第二次 close 仍能正常回收并 `stop_job` 确认进程退出。
+  - 空连接状态下 `close()` 立即置 `closed`。之后 `autoStart` 是 no-op（不改变 `autoStartDone`），
+    `connect` 返回错误，`status` 跳过死进程检测与自动重连；其余操作返回「工作台已关闭」。
+  - 已排队但尚未开始的 `autoStart`/`connect` 看到 `closed` 直接返回/报错；`connect_agent` 在真正启动前
+    再检查一次 `closed`；`open_connection` 成功但返回时发现 `closed` 会防御性 shutdown + `stop_job`，不注册。
+  - 因此：退出期间不会在关闭后注册新连接、不会遗留子进程，`closed` 后也不会触发自动重连。
+- 回归：`close_while_connecting_blocks_teardown_and_never_registers_after_close`（slow-init 对端）、
+  `close_before_autostart_prevents_new_connections_after_exit`。
 
 ### 切换不释放 Runtime
 
-- Codex 的 15 分钟空闲回收已移除（`native::Registry::maintain` 只保留进程退出/传输故障/未授权请求检查）。
+- Codex 的 15 分钟空闲回收保持移除（`native::Registry::maintain` 只保留进程退出/传输故障/未授权请求检查）。
   连接保留到显式「断开 Codex」、窗口关闭、确认的进程退出或协议故障。
 - 切换 Agent 标签、切换会话、切换 Workspace / Control Center / Native Preview 视图都不会调用
   `disconnect` 或关闭 ACP 连接；前端只在用户明确点击断开时断开。
@@ -64,59 +79,78 @@ Issue: [waynewayne893/Libravion#23](https://github.com/waynewayne893/Libravion/i
   UNKNOWN/pending 锁、活动 prompt 或已手动断开，则只清理死连接并记录 `lastError`，**不重连**。
   否则 `auto_reconnect_used` 置位后做一次 `connect_agent`。重连后的会话 `open=false`，仍需人工
   `resume`；历史不重放、不自动重发。前端每 2.5 秒静默 `status`（仅空闲时）让 Host 有机会发现死进程并重连；
-  新快照会丢弃迟到/过期的轮询回包。
+  新快照会丢弃迟到/过期的轮询回包。`closed` 或 `noProviderMode` 时前端不自动重连。
 - 连接失败会在对应 Agent 的诊断文本与 `lastError` 中展示；人工恢复入口为「连接/重新连接 …」按钮，
-  不会自动重试第二次。
+  不会自动重试第二次。重复挂载 / React StrictMode 的 boot 用 generation 令牌丢弃第一次 effect；后端
+  `autoStart` 又以 `auto_start_done` 锁保证幂等，重复挂载不会重复连接或重复启动 Provider。
 
-## AGY 官方配置隔离（解决 GrokBuild 阻断）
+## 统一无 Provider GUI 测试开关（MVP-1B）
+
+- 宿主环境变量 **`LIBRAVION_GUI_NO_PROVIDER=1`**（operator/CI 开关，仅 Rust 宿主读取）：
+  - `Desktop` 启动时调用新增 Tauri 命令 `gui_test_mode`；为 true 时不调用 Codex `connect`，
+    显示「无 Provider GUI 测试模式：已禁止 Codex 自动初始化」，`连接 Codex` 按钮禁用。
+    `connectCodex` 自身也有同一守卫（纵深防御）。
+  - `native::Registry::connect` 在启动 Codex 子进程前拒绝连接并发出 `connection.failed`。
+  - `native_preview::Host::autoStart` 对 DSH 与 AGY 都不启动，写入「无 Provider GUI 测试模式：已禁用自动初始化」；
+    `connect_agent` 直接拒绝并记录 `lastError`；`connect` API 同样被拒。
+  - `NativePreview` 快照新增 `noProviderMode`、`providerStarts`（`codex/dsh/antigravity`），
+    每个 agent 增加 `startAttempts`；UI 显示横幅与三个 Provider 的启动次数，并禁用连接按钮。
+  - `provider_stats.rs` 用进程级 `AtomicU64` 统计实际 spawn 前的启动尝试（Codex 在 `Registry::connect`
+    守卫之后、`Server::open` 之前记录；DSH/AGY 在 `open_connection` 通过安全/safety/closed 检查
+    后、`ProcessTree::spawn` 前记录）。
+- 证据：Rust `no_provider_env_switch_proves_zero_provider_starts_in_a_fresh_process` 用隔离的子进程
+  真实设置环境变量，断言首次快照 `providerStarts = {codex:0,dsh:0,antigravity:0}`、两 Agent
+  `startAttempts=0`、无连接且 connect 被拒；Node `desktop-no-provider.test.mjs` 用 `gui_test_mode=true`
+  断言 Codex `connect` 调用 0 次、Preview `connect` 调用 0 次、UI 显示 0/0/0 并禁用按钮。
+- 旧 `LIBRAVION_NATIVE_PREVIEW_AUTOSTART=0` 保留为兼容的 **仅 Preview** 开关（只禁止 DSH/AGY autoStart，
+  不影响 Codex；新的统一开关优先）。两者都只禁自动初始化/启动，不写配置。
+- 本轮无 Provider GUI 冒烟仍因桌面权限受限未能运行，见「验证」节；未宣称 GUI PASS。
+
+## AGY 目录与 hooks 安全边界（MVP-1B 复核）
 
 GrokBuild 复核实机阻断：用户 `~/.gemini/config/hooks.json`（Orca 安装的 Pre/PostInvocation、Stop、
 PreToolUse/PostToolUse 命令钩子）以及插件 hooks 会在全局 config 下被 AGY 加载；仅回复 ACP permission
-`cancelled` 不能阻止这些进程内 hooks。
+`cancelled` 不能阻止这些进程内 hooks。官方只读 `agy acp --help` 只有
+`--gemini-dir` / `--app-data-dir`，没有发现单独的禁用 hooks 开关。
 
-官方能力（只读核验 `agy acp --help`）：
-
-- `--gemini-dir  Path where Gemini files are stored (default .gemini)`
-- `--app-data-dir  Path where application data is stored (default antigravity-cli)`
-- 没有发现单独的 `--disable-hooks` / `--no-hooks` 开关。
-
-本轮采用**官方 `--gemini-dir` + `--app-data-dir` 隔离 home**，不修改用户全局配置、不复制凭据：
-
-- 固定隔离目录：`<exe>/workspace-v1/native-preview/antigravity-home/gemini`，
-  `--gemini-dir` 指向它，`--app-data-dir antigravity-acp`（沿用 Orca 的官方 app-data 目录名），
-  同时设置子进程 `GEMINI_HOME` 为该隔离目录（父进程值被清除）。
-- AGY 启动参数：`agy.exe acp --stdio --disable-telemetry --gemini-dir <owned> --app-data-dir antigravity-acp`。
-  不传 `--dangerously-skip-permissions`。
-- **只读审计**（`agy_safety_check`）：启动前检查隔离路径链不含 reparse/symlink；隔离 home 的
-  `config/hooks.json` 若含非空 hooks、`config/plugins/**/hooks.json` 有非空 hooks、
-  `config/config.json` 有非空 `plugins` 对象、`config/mcp_config.json` 非空，都会返回明确阻断原因，
-  该 Agent 的 autoStart/显式连接都被拒绝（仅 AGY 被阻断，Codex/DSH 不受影响）。
-- 只读诊断 `snapshot.agents.antigravity.install.isolation` 暴露 `mode=official-gemini-dir`、
-  `geminiDir`、`appDataDir`、`safe`、`blockedReason`、`globalHooksPresent`、说明文字。
-  本轮机器上用户全局 hooks 存在（`globalHooksPresent=true`），但不在隔离 home 的路径中，用户文件未改动。
-- 局限：`--gemini-dir` 隔离的官方语义来自 AGY 自己的 acp help 与 Orca 固定参考
-  (`antigravity-agy-orca-home.ts` 的 `agyOrcaHomeArgs` / `ANTIGRAVITY_ACP_HOME`)；**本轮未启动真实 AGY 进程
-  验证全局 hooks 在实机上确实不被加载**。隔离 home 使用全新登录状态（不复制用户登录文件/凭据）；
-  是否需要人工在隔离 home 登录由 Human 后续实机授权决定。若实机仍出现 hook 执行或未知工具事件，按
-  UNKNOWN 处理并停止，不点击解除本地锁，不宣称为强隔离。
-- 未修改用户 `~/.gemini` 任何文件；未移动/删除 hooks；未扩大 trustedWorkspaces。
+**MVP-1B 结论：官方隔离仍属未实机证明，默认独立阻断 AGY。**
+- `agy_isolation_proven()` 默认 false；只有宿主操作员在另行授权的实机验证中显式设置
+  `LIBRAVION_AGY_ISOLATION_PROVEN=1` 才为 true（测试合成对端也视为 true）。在 false 时：
+  `agent_safe_to_start(Antigravity)` 与 `build_command` 都返回「AGY 已独立阻断：官方 --gemini-dir
+  隔离尚未实机证明 hooks 不被加载（LIBRAVION_AGY_ISOLATION_PROVEN != 1）；不启动 AGY，不影响 Codex/DSH」；
+  `autoStart` 不为 AGY 启动进程（只写 lastError）；显式 `connect` 也被拒绝；`snapshot.agents.antigravity.safeToStart=false`。
+  **只有 AGY 被阻断，Codex/DSH 的正常路径不受影响**（独立能力保留）。
+- 代码仍保留官方隔离实现供未来授权证明后启用：
+  - 固定隔离目录 `<exe>/workspace-v1/native-preview/antigravity-home/gemini`；
+    AGY 启动参数 `agy.exe acp --stdio --disable-telemetry --gemini-dir <owned> --app-data-dir antigravity-acp`，
+    子进程 `GEMINI_HOME` 显式指向隔离 gemini（父进程值被清除）。不传 `--dangerously-skip-permissions`。
+  - `agy_safety_check`：隔离路径链不含 reparse；隔离 home 内非空 `config/hooks.json`、
+    `config/plugins/**/hooks.json` 非空 hooks、`config/config.json` 非空 `plugins`、
+    非空 `config/mcp_config.json`，以及 **工作目录或其任一祖先存在非空 `.agents/hooks.json`**，均阻断。
+  - `snapshot.agents.antigravity.install.isolation` 增加 `proven` 字段与更新说明；
+    本机 `globalHooksPresent=true` 只作只读展示，从未修改 `~/.gemini` 任何文件、未复制凭据、未扩大信任/目录。
+- 局限：官方 `--gemini-dir` 隔离的实机语义仍未验证（未启动真实 AGY 进程）。在 Human 另行授权
+  实机 smoke 并证明 hooks 未加载之前，默认阻断保持不变；无法证明时不要设置 `LIBRAVION_AGY_ISOLATION_PROVEN=1`。
+  若实机出现 hook 执行或未知工具事件，按 UNKNOWN 处理并停止，不点击解除本地锁，不宣称为强隔离。
 
 ## Native Preview 后端（既有 + 本轮变更）
 
-模块：`src/native_preview/mod.rs`（测试 `src/native_preview/tests.rs`，合成对端 `tests/native-preview-peer.mjs`）。
-Tauri 命令：`native_preview_request(request, events)`（新增 `op=autoStart`；`status` 会在返回快照前
-检测已确认退出的本地 job 并触发有限重连）。状态文件：`<exe>/workspace-v1/native-preview/preview.json`
+模块：`src/native_preview/mod.rs`（测试 `src/native_preview/tests.rs`，合成对端 `tests/native-preview-peer.mjs`，
+新增 `slow-init` 场景）。Tauri 命令：`native_preview_request(request, events)`（`op=autoStart`；
+`status` 会在返回快照前检测已确认退出的本地 job 并触发有限重连）。新增 `gui_test_mode` 命令
+（返回 `{noProvider, starts}`）与 `provider_stats` 模块。状态文件：`<exe>/workspace-v1/native-preview/preview.json`
 （schema 1，原子写）。
 
 固定启动规格（DSH 未改）：`DeepSeek Harness.exe --expose-internals <app.asar/.../dsh-desktop-host/lib/cli.js>
 --profile acp`，`ELECTRON_RUN_AS_NODE=1`，allowlist env，cwd `workspaces/dsh`；
-AGY 使用上述隔离 home 参数。环境 allowlist 在 `preview_env`，不再继承 `GEMINI_HOME`（AGY 显式设置为隔离路径）、
-`DSH_PERMISSION_MODE`、`ORCA_*`、API key/token。
+AGY（当 proven 且审计通过时）使用上述隔离 home 参数。环境 allowlist 在 `preview_env`，不继承
+`GEMINI_HOME`（AGY 显式设置为隔离路径）、`DSH_PERMISSION_MODE`、`ORCA_*`、API key/token。
 
-快照新增 agent 字段：`connecting`、`lastError`、`safeToStart`、`autoReconnectUsed`、`manualDisconnect`；
-`mode` 改为 `persistent-preview`，并带 `autoStartDone`。其余操作语义（new/list/resume/select/send/cancel/
-reconcile/quota、UNKNOWN 持久化、权限一律 cancelled、工具事件使轮次 UNKNOWN、AGY usage 只读解析、
-DSH UNKNOWN、Codex 沿用既有 ordinaryUsageAllowed）保持上一版。
+快照新增：顶层 `closed`、`noProviderMode`、`providerStarts`；agent 字段 `connecting`、`startAttempts`、
+`lastError`、`safeToStart`、`autoReconnectUsed`、`manualDisconnect`；`mode=persistent-preview`，
+并带 `autoStartDone`。其余操作语义（new/list/resume/select/send/cancel/reconcile/quota、UNKNOWN 持久化、
+权限一律 cancelled、工具事件使轮次 UNKNOWN、AGY usage 只读解析、DSH UNKNOWN、Codex 沿用
+`ordinaryUsageAllowed`）保持上一版。
 
 ### 复用与许可
 
@@ -124,41 +158,65 @@ DSH UNKNOWN、Codex 沿用既有 ordinaryUsageAllowed）保持上一版。
   `AcpConfigCatalog` / `AcpPromptProgress` 等：此前版本的两个 Preview 专用方法
   （`set_config_option_relaxed`、`resume_session_with_catalog`）保持，未改变 DSH Live 严格路径。
 - Orca 固定参考：`stablyai/orca@5f8f45dfdefc76b3ee165eac29b1ff744afe6b5a`（MIT, Copyright (c) 2026
-  Lovecast Inc.）。本轮额外参考 `antigravity-agy-orca-home.ts`、`antigravity-session-origin.ts`、
-  `antigravity-host-acp.ts` 的官方隔离 home 用法（`--gemini-dir` / `--app-data-dir` 与
-  `antigravity-acp` 目录名）；Rust 实现为本仓库原创，未复制第三方源码。
-- AGY Native Integration Lab 移交：CLI 1.5.32 手工实测；本轮以 `agy acp --help` 只读确认官方隔离参数。
+  Lovecast Inc.）。参考 `antigravity-agy-orca-home.ts`、`antigravity-session-origin.ts`、
+  `antigravity-host-acp.ts` 的官方隔离 home 用法；Rust 实现为本仓库原创，未复制第三方源码。
+- AGY Native Integration Lab 移交：CLI 1.5.32 手工实测；本轮仍以 `agy acp --help` 只读确认官方隔离参数，
+  **未启动真实 AGY 进程**。
 
 ## 前端
 
-- `src/NativePreview.tsx`：启动即 `status` → `autoStart`（每个挂载一次）；空闲时 2.5s 静默 `status`
-  触发 Host 的死进程检测；所有快照更新带序号防止过期轮询覆盖新操作结果。三个 Agent 标签保留；
-  显示 `connecting`/`lastError`/`safeToStart` 诊断、隔离 home 说明与自动重连提示；
-  手动「连接/重新连接」「断开」、恢复、只读核对、模型/强度选择、发送、取消、额度仍可用。
-- 文案从「Human 手动操作」更新为「持久连接：自动初始化已配置且满足启动安全条件的 Agent · 保持连接至退出软件」；
-  `PREVIEW_NOTICE` 明确：不自动发送/重发、不自动恢复会话、不继承生产准入、无 OS 沙箱、AGY 官方隔离 home。
-- `src/connectionLifecycle.ts`：Codex 自动连接/有限重连的纯条件函数（`codexAutoConnectBlock`、
-  `codexAutoReconnectBlock`），`Desktop.tsx` 的 effect 使用它们，无子 Agent/无调度。
+- `src/NativePreview.tsx`：启动即 `status` → `autoStart`（每个挂载一次；StrictMode/重复挂载由 generation
+  令牌去重，后端 auto_start_done 再保证幂等）；空闲时 2.5s 静默 `status` 触发 Host 的死进程检测；
+  所有快照更新带序号防止过期轮询覆盖新操作结果。显示 `connecting`/`lastError`/`safeToStart` 诊断、
+  AGY 隔离/proven 说明、`本宿启动次数` 与自动重连提示；`noProviderMode` 时显示 Provider 启动次数横幅并禁用连接。
+- `src/Desktop.tsx`：自动连接 effect 等 `gui_test_mode`（缺失时按 false）；`noProviderMode=true` 时只显示
+  诊断不连接；`connectCodex` guard 与按钮禁用；自动重连 effect 在 noProvider 模式不运行；
+  其余持久连接/有限重连行为保留。`src/connectionLifecycle.ts` 纯条件函数未变。
+- 新增 `src-tauri/src/provider_stats.rs`：统一开关解析 + 三 Provider 启动计数（仅宿主读写）。
+
+## 干净、可复现的标准构建（MVP-1B）
+
+上一轮的 Vite 构建/组件测试依赖未登记的 `node_modules` 临时修改（esbuild/Vite shim），本轮已全部撤销；
+工作区 `node_modules` 恢复为与未改动的基线副本逐字节一致（esbuild main.js、Vite config chunk 哈希匹配）。
+**标准 `npm run build` 现在在干净 node_modules 下可直接通过**：
+
+- `apps/desktop/scripts/viteTsTransform.mjs`（仓库内、已登记）：使用已锁定的 TypeScript 依赖在进程内
+  `transpileModule` TS/TSX（React automatic runtime），并提供 `nodeEnvDefine` 进程内替换
+  `process.env.NODE_ENV`（React CJS 分支需要）；`vite.config.ts` 设置 `esbuild:false`、
+  `environments.client.keepProcessEnv:true`、`build.minify:false`、`build.cssMinify:false`，
+  从而不再触发 Vite esbuild 子进程（define 插件路径也被避免）。
+- `apps/desktop/scripts/viteWindowsGuard.cjs`：tiny preload，**只在 win32** 跳过 Vite 首次 Windows
+  realpath 查询里的可选 `exec("net use")`（本沙箱禁止 Node 子进程管道而直接抛 EPERM）；不改变其他任何命令。
+- `apps/desktop/package.json`：`build` 改为 `tsc --noEmit && node --require ./scripts/viteWindowsGuard.cjs
+  ../../node_modules/vite/bin/vite.js build --configLoader native`（`dev` 同步）；`--configLoader native`
+  让 Node 直接加载 `vite.config.ts`，不经过 esbuild 打包配置。
+- `test/componentHarness.mjs` 动态 `import('vite')` 前先 require 同一 guard，并复用
+  `typescriptTransform` + `esbuild:false`；组件测试因此也在干净 node_modules 下工作。
+- 标准构建产物（本地 dist）：`index.html`、`index-*.js`（约 1.14 MB，gzip 218.7 kB，**未压缩**）、
+  `index-*.css`（30.5 kB）、`libravion-mark-dark-*.svg`；无 node_modules 修改、未改 package-lock/依赖。
+- 验证命令在普通机器上仍为标准命令；本沙箱因 `node --test` 的测试运行器会 spawn 子进程而改用
+  “每个文件单独 `node <file>`”跑同一套测试（见下）。所有测试运行期间 node_modules 均为原样，无 shim。
 
 ## 验证（合成对端，零真实推理/零真实 DSH/AGY 进程）
 
-- Rust：`cargo test --release --locked --offline -- --test-threads=1` → **200 passed / 0 failed / 1 ignored**
-  （ignored 为既有本机 DSH ASAR 只读探测）。新增：autoStart 一次性与失败隔离、确认退出后单次有限重连
-  不重发、确认退出不重连的未知轮次锁、手动断开不自动重连、AGY 官方隔离参数与不安全 home 阻断。
-- Node：**93 tests / 93 pass / 0 fail**（20 个测试文件，含新增 `connection-lifecycle.test.mjs` 3 项、
-  `desktop-connection.test.mjs` 1 项；既有 Native Preview 4 项更新为 autoStart 场景）。
-- `python -B apps/desktop/src-tauri/tests/safety_sql.py` → 102 statements prepared / OK。
-- `tsc --noEmit` 通过；Vite 生产构建通过（本轮本地沙箱因禁止 esbuild 子进程，用
-  `vite build --configLoader native` + 本地 TypeScript 转译 shim 完成 transform；生产 JS 未压缩，
-  产物大小约 2.4 MB；未改仓库源码依赖，仅本地 node_modules 测试适配）。
-- Windows Release：`cargo build --release --locked --offline` 生成候选 EXE；
-  产物、哈希与日志见本地 `reports/mvp-triple-agent-connection-001/`（不入 Git）。
-- 隔离 GUI：本轮环境 WebView2 在非授权沙箱下无法创建（HRESULT 0x8000FFFF），且既有权限通道无响应，
-  故未能重新完成 GUI 冒烟；`GUI 冒烟脚本` 已更新为无 Provider 的 AutoStart-off 版本，待 Human 在有桌面
-  权限环境复跑。既有组件测试作为 UI 证据。
+- Rust：`cargo test --release --locked --offline -- --test-threads=1` → **206 passed / 0 failed / 1 ignored**
+  （ignored 为既有本机 DSH ASAR 只读探测）。NativePreview 21 项（+5）：新增
+  close during connecting、close before autoStart、no-provider 模式、AGY unproven 独立阻断、
+  真实环境变量子进程零启动计数；`provider_stats` 开关解析 1 项；既有异常重连/UNKNOWN/手动断开保留。
+- Node：**97 tests / 97 pass / 0 fail**（21 个测试文件；新增 `desktop-no-provider.test.mjs` 1 项；
+  `native-preview.test.mjs` 4→7 项：StrictMode 重复挂载、boot 前卸载（启动即退出）、no-provider UI；
+  `desktop-connection.test.mjs` 保持 1 项并适配统一开关）。旧套件全部通过。
+- `python -B apps/desktop/src-tauri/tests/safety_sql.py` → **102 statements prepared / OK**。
+- `tsc --noEmit` 通过；**干净 node_modules 下 `npm run build` 通过**（Vite 7.3.8：1707 modules；
+  dist index-ZpedaIjU.js 1,144,229 bytes / css 30,497 / svg 956 / index.html 558）。
+- Windows Release：`cargo build --release --locked --offline` 生成候选 EXE；哈希与摘要见
+  GitHub 交付评论 / `docs/delivery/MVP-1B-TRIPLE-AGENT-CONNECTION.md` 与本地
+  `reports/mvp-triple-agent-connection-001/`（本地报告不入 Git）。
+- 隔离 GUI 冒烟：**本轮仍未能运行**（权限通道无响应；WebView2 在此会话沙箱中无法创建）。
+  具体错误/阻断与复跑步骤见 GitHub 证据文档。**未宣称 GUI PASS**。
 
 **未验证 / 限制**：未启动真实 DSH 或 AGY 进程、未使用真实账户、未发真实 prompt、未实测真实 ACP
-rc.3 / AGY 1.5.32 线上 Preview 行为（合成对端只验证代码路径）。未实机确认 AGY `--gemini-dir`
-隔离后全局 hooks 不加载、未验证隔离 home 的登录方式与真实账户可用性。无 OS 沙箱/严格 Medium IL 证明，
+rc.3 / AGY 1.5.32 线上 Preview 行为（合成对端只验证代码路径）。AGY 官方隔离的实机 hooks 语义未证明，
+因此默认独立阻断；未验证隔离 home 的登录方式与真实账户可用性。无 OS 沙箱/严格 Medium IL 证明，
 无完整进程树停止确认；Antigravity hooks/MCP/自动策略与 DSH 既有全局配置未纳入本轮验证。
-真实三 Agent 连通以 Human 后续单独授权的实机 smoke 证据为准。
+真实三 Agent 连通以 Human 后续单独授权的实机 smoke 证据为准。`review` / `acceptance` 仍 pending。

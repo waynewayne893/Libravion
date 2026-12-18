@@ -242,7 +242,7 @@ export function NativePreview({ codex, onOpenCodex }: { codex: CodexSummary; onO
     detail?: string
     path?: string | null
     probe?: { state?: string; packageVersion?: string | null; detail?: string }
-    isolation?: { safe?: boolean; blockedReason?: string | null; geminiDir?: string; appDataDir?: string; globalHooksPresent?: boolean; note?: string }
+    isolation?: { safe?: boolean; proven?: boolean; blockedReason?: string | null; geminiDir?: string; appDataDir?: string; globalHooksPresent?: boolean; note?: string }
   }
   const safetyBlockedReason = state?.safeToStart === false
     ? (install.isolation?.blockedReason ?? `${state.label} 未满足启动安全条件；不影响 Codex 或其他 Agent。`)
@@ -263,6 +263,11 @@ export function NativePreview({ codex, onOpenCodex }: { codex: CodexSummary; onO
         </div>
       </div>
       <p className="preview-notice" role="note">{PREVIEW_NOTICE}</p>
+      {snapshot?.noProviderMode && (
+        <p className="preview-notice" role="status">
+          无 Provider GUI 测试模式：已禁用 Codex / DSH / AGY 自动初始化 · Provider 启动次数 Codex {snapshot.providerStarts?.codex ?? 0} · DSH {snapshot.providerStarts?.dsh ?? 0} · AGY {snapshot.providerStarts?.antigravity ?? 0}
+        </p>
+      )}
       {snapshot?.storeError && <div role="alert">本地 Preview 记录不可用，已保留原文件：{snapshot.storeError}</div>}
       {visibleAlert && <div role="alert">{visibleAlert}</div>}
 
@@ -303,10 +308,11 @@ export function NativePreview({ codex, onOpenCodex }: { codex: CodexSummary; onO
                 {state.runtime ? ` · runtime ${state.runtime}` : ''}
                 {state.transport ? ` · transport ${state.transport}` : ''}
                 {state.hello ? ` · ${state.hello.agentName} ${state.hello.agentVersion}` : ''}
+                {` · 本宿启动次数 ${state.startAttempts ?? 0}`}
               </small>
             </div>
             <div className="tags">
-              <button className="primary" disabled={busy || state.connected || state.connecting || !state.safeToStart || !!snapshot.storeError}
+              <button className="primary" disabled={busy || snapshot.noProviderMode === true || state.connected || state.connecting || !state.safeToStart || !!snapshot.storeError}
                 onClick={() => void run({ op: 'connect', agent: activeAgent })}>
                 {state.connecting ? '正在连接…' : state.lastError ? `重新连接 ${state.label}` : `连接 ${state.label}`}
               </button>
@@ -323,6 +329,7 @@ export function NativePreview({ codex, onOpenCodex }: { codex: CodexSummary; onO
             {install.detail ? ` ${install.detail}` : ''}
             {install.probe?.packageVersion ? ` · DSH 探测版本 ${install.probe.packageVersion}（${install.probe.state}）` : ''}
             {install.isolation?.safe ? ` · AGY 隔离 home：${install.isolation.geminiDir ?? ''}（官方 --gemini-dir；不修改用户全局 hooks/plugins）` : ''}
+            {install.isolation?.proven === false ? ' · AGY 官方隔离尚未实机证明：保留独立阻断，不启动 AGY' : ''}
           </p>
           {state.connecting && <p role="status">正在连接 {state.label}（ACP 初始化）…</p>}
           {state.lastError && <p role="alert">{state.lastError}</p>}

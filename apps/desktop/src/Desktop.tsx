@@ -197,6 +197,7 @@ export function Desktop() {
   const [dshVisited, setDshVisited] = useState(false)
   const [view, setView] = useState<'workspace' | 'control' | 'dsh' | 'preview'>('workspace')
   const [autoConnectNote, setAutoConnectNote] = useState('')
+  const [noProviderMode, setNoProviderMode] = useState<boolean | null>(null)
   const autoConnectAttempted = useRef(false)
   const autoReconnectUsed = useRef(false)
   const autoReconnectInFlight = useRef(false)
@@ -755,6 +756,14 @@ export function Desktop() {
           })
         }
       })
+    invoke<{ noProvider?: boolean }>('gui_test_mode')
+      .then(mode => {
+        if (current) setNoProviderMode(mode?.noProvider === true)
+      })
+      .catch(() => {
+        // Older hosts/tests without the command keep normal operation.
+        if (current) setNoProviderMode(false)
+      })
     return () => {
       current = false
     }
@@ -765,6 +774,12 @@ export function Desktop() {
   // manual "连接 Codex" recovery path untouched; there is no retry loop.
   useEffect(() => {
     if (autoConnectAttempted.current) return
+    if (noProviderMode === null) return
+    if (noProviderMode) {
+      autoConnectAttempted.current = true
+      setAutoConnectNote('无 Provider GUI 测试模式：已禁止 Codex 自动初始化（Provider 启动次数 0）')
+      return
+    }
     if (!data || adapter === undefined || capabilityState.status === 'loading') return
     if (busy || working.current || models.length > 0 || activityState.phase !== 'disconnected') return
     autoConnectAttempted.current = true
@@ -783,11 +798,12 @@ export function Desktop() {
     }
     autoReconnectUsed.current = false
     void run('正在自动连接 Codex', connectCodex)
-  }, [data, adapter, capabilityState, busy, models.length, activityState.phase, stopBlocked])
+  }, [data, adapter, capabilityState, busy, models.length, activityState.phase, stopBlocked, noProviderMode])
 
   // One limited reconnect only after a confirmed old-process exit and with no
   // pending/unknown turn. It connects (no message resend) and never loops.
   useEffect(() => {
+    if (noProviderMode) return
     if (autoReconnectUsed.current || autoReconnectInFlight.current) return
     const blocker = codexAutoReconnectBlock({
       activityState,
@@ -809,7 +825,7 @@ export function Desktop() {
         autoReconnectInFlight.current = false
       }
     })
-  }, [activityState, adapter, capabilityState, busy, unresolved])
+  }, [activityState, adapter, capabilityState, busy, unresolved, noProviderMode])
 
   useEffect(() => {
     document.documentElement.dataset.theme = light ? 'light' : 'dark'
@@ -976,6 +992,9 @@ export function Desktop() {
   }
 
   async function connectCodex() {
+    if (noProviderMode) {
+      throw new Error('无 Provider GUI 测试模式已禁用 Codex 连接（LIBRAVION_GUI_NO_PROVIDER=1）')
+    }
     if (!chatAdmitted) {
       throw new Error('Harness 能力查询未通过或 chatOnly 未准入，已关闭连接入口')
     }
@@ -1162,6 +1181,7 @@ export function Desktop() {
       : null
 
   const connectButtonDisabled =
+    noProviderMode === true ||
     !!busy ||
     (!models.length &&
       activityState.phase !== 'process_unknown' &&

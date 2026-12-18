@@ -7,7 +7,7 @@
 | [设计归档](design/README.md) | v0.2 Complete、品牌母版、版本优先级与本地归档校验。 |
 | [Master Blueprint](architecture/master-blueprint.md) | BP-001 至 BP-010，技术蓝图候选。 |
 | [工程治理](../AGENTS.md) | DB-01 权限与接续，DB-02 证据与验收。新任务使用[工程任务模板](../.github/ISSUE_TEMPLATE/engineering-task.md)。 |
-| [Native Preview 候选（#23）](../apps/desktop/src-tauri/NATIVE_PREVIEW.md) | 持久连接三 Agent ACP Preview 的边界、固定启动规格、合成验证与限制；生产准入仍 BLOCKED。 |
+| [Native Preview 候选（#23）](../apps/desktop/src-tauri/NATIVE_PREVIEW.md) | 持久连接三 Agent ACP Preview 的边界、固定启动规格、合成验证与限制；AGY 隔离未证明时独立阻断，生产准入仍 BLOCKED。 |
 
 ## WF5 研究与历史
 

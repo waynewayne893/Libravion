@@ -203,3 +203,88 @@ test('NativePreview shows a blocked connection, refuses auto retry and exposes r
   assert.match(textOf(r.root), new RegExp(PREVIEW_NOTICE.slice(0, 20).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
   await act(async () => { r.unmount() })
 })
+
+test('NativePreview duplicate mount (StrictMode) requests AutoStart once and never duplicates a connection', async () => {
+  let statusCalls = 0
+  let autoStartCalls = 0
+  let connectCalls = 0
+  let current = snapshot()
+  globalThis.__TAURI_INTERNALS__ = {
+    transformCallback: () => 1,
+    async invoke(command, args) {
+      assert.equal(command, 'native_preview_request')
+      const op = args.request.op
+      if (op === 'status') { statusCalls += 1; return current }
+      if (op === 'autoStart') { autoStartCalls += 1; return current }
+      if (op === 'connect') { connectCalls += 1; return current }
+      throw new Error('unexpected ' + op)
+    },
+  }
+  let r
+  await act(async () => {
+    r = TestRenderer.create(React.createElement(React.StrictMode, null, React.createElement(NativePreview, { codex, onOpenCodex: () => {} })))
+  })
+  await waitFor(() => autoStartCalls >= 1, 'autoStart after duplicate mount')
+  await settle(25)
+  assert.equal(autoStartCalls, 1, 'duplicate React mount must not issue a second AutoStart')
+  assert.equal(connectCalls, 0, 'duplicate mount must not start a provider connection')
+  assert.ok(statusCalls >= 1)
+  await act(async () => { r.unmount() })
+})
+
+test('NativePreview unmounted before boot resolves performs no AutoStart and no late state update', async () => {
+  let resolveStatus
+  let statusCalls = 0
+  let autoStartCalls = 0
+  globalThis.__TAURI_INTERNALS__ = {
+    transformCallback: () => 1,
+    invoke(command, args) {
+      assert.equal(command, 'native_preview_request')
+      const op = args.request.op
+      if (op === 'status') {
+        statusCalls += 1
+        return new Promise(resolve => { resolveStatus = resolve })
+      }
+      autoStartCalls += 1
+      return Promise.resolve(snapshot())
+    },
+  }
+  let r
+  await act(async () => { r = TestRenderer.create(React.createElement(NativePreview, { codex, onOpenCodex: () => {} })) })
+  await waitFor(() => statusCalls === 1, 'boot status request')
+  await act(async () => { r.unmount() })
+  await act(async () => { resolveStatus(snapshot()); await new Promise(resolve => setTimeout(resolve, 15)) })
+  assert.equal(autoStartCalls, 0, 'unmount before boot resolves must not issue AutoStart')
+})
+
+test('NativePreview no-provider GUI mode shows zero starts and disables provider starts', async () => {
+  let connects = 0
+  const current = {
+    ...snapshot([], { lastError: '无 Provider GUI 测试模式：已禁用自动初始化（LIBRAVION_GUI_NO_PROVIDER=1）' }, { lastError: '无 Provider GUI 测试模式：已禁用自动初始化（LIBRAVION_GUI_NO_PROVIDER=1）' }),
+    noProviderMode: true,
+    providerStarts: { codex: 0, dsh: 0, antigravity: 0 },
+  }
+  globalThis.__TAURI_INTERNALS__ = {
+    transformCallback: () => 1,
+    async invoke(command, args) {
+      assert.equal(command, 'native_preview_request')
+      if (args.request.op === 'connect') connects += 1
+      return current
+    },
+  }
+  let r
+  try {
+    await act(async () => { r = TestRenderer.create(React.createElement(NativePreview, { codex, onOpenCodex: () => {} })) })
+    await waitFor(() => textOf(r.root).includes('无 Provider GUI 测试模式'), 'no-provider banner')
+    assert.match(textOf(r.root), /Provider 启动次数 Codex 0 · DSH 0 · AGY 0/)
+    await act(async () => { tabs(r.root).find(tab => textOf(tab).includes('DeepSeek Harness')).props.onClick() })
+    await settle(5)
+    assert.match(textOf(r.root), /本宿启动次数 0/)
+    const connectButton = buttons(r.root, '连接 DeepSeek Harness')[0]
+    assert.ok(connectButton, 'connect button for no-provider DSH tab')
+    assert.equal(connectButton.props.disabled, true, 'no-provider mode must disable preview connects')
+    assert.equal(connects, 0, 'no-provider mode must never send a preview connect')
+  } finally {
+    await act(async () => { r?.unmount() })
+  }
+})

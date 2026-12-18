@@ -601,7 +601,167 @@ fn agy_uses_official_isolated_home_and_blocks_unsafe_home() {
     assert!(h.agy_safety_check().is_err());
     std::fs::remove_file(gemini.join("config").join("config.json")).unwrap();
     assert!(h.agy_safety_check().is_ok());
+    // A non-empty workspace/ancestor .agents/hooks.json also blocks AGY.
+    let ws_hooks = root.join("workspaces").join("antigravity").join(".agents").join("hooks.json");
+    std::fs::create_dir_all(ws_hooks.parent().unwrap()).unwrap();
+    std::fs::write(&ws_hooks, r#"{"workspaceHook":true}"#).unwrap();
+    assert!(h.agy_safety_check().is_err(), "workspace ancestor hooks must block AGY");
+    std::fs::remove_file(&ws_hooks).unwrap();
+    assert!(h.agy_safety_check().is_ok());
     let s = ok(&h, json!({"op":"status"}));
     assert_eq!(s["agents"]["antigravity"]["install"]["isolation"]["mode"], "official-gemini-dir");
     assert_eq!(s["agents"]["antigravity"]["install"]["isolation"]["appDataDir"], AGY_APP_DATA_DIR);
+}
+
+
+#[test]
+fn no_provider_env_switch_proves_zero_provider_starts_in_a_fresh_process() {
+    if std::env::var("LIBRAVION_MVP1B_NO_PROVIDER_CHILD").is_err() {
+        let exe = std::env::current_exe().unwrap();
+        let output = std::process::Command::new(exe)
+            .args(["--exact", "native_preview::tests::no_provider_env_switch_proves_zero_provider_starts_in_a_fresh_process", "--nocapture"])
+            .env("LIBRAVION_MVP1B_NO_PROVIDER_CHILD", "1")
+            .env("LIBRAVION_GUI_NO_PROVIDER", "1")
+            .output()
+            .expect("spawn no-provider env probe child");
+        assert!(
+            output.status.success(),
+            "no-provider env probe child failed: stdout={} stderr={}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr),
+        );
+        return;
+    }
+    // Fresh child process: provider counters start at zero. The unified host
+    // switch must block all Preview starts and expose zero for Codex too.
+    let h = Host::new(temp_root("no-provider-env"));
+    assert!(h.is_no_provider_mode());
+    let s = ok(&h, json!({"op":"autoStart"}));
+    assert_eq!(s["noProviderMode"], true);
+    assert_eq!(s["agents"]["dsh"]["connected"], false);
+    assert_eq!(s["agents"]["antigravity"]["connected"], false);
+    assert_eq!(s["providerStarts"]["codex"], 0);
+    assert_eq!(s["providerStarts"]["dsh"], 0);
+    assert_eq!(s["providerStarts"]["antigravity"], 0);
+    assert_eq!(s["agents"]["dsh"]["startAttempts"], 0);
+    assert_eq!(s["agents"]["antigravity"]["startAttempts"], 0);
+    assert!(s["agents"]["dsh"]["lastError"].as_str().unwrap().contains("无 Provider GUI 测试模式"));
+    assert!(call(&h, json!({"op":"connect","agent":"dsh"})).is_err());
+    assert!(call(&h, json!({"op":"connect","agent":"antigravity"})).is_err());
+    let s = ok(&h, json!({"op":"status"}));
+    assert_eq!(s["providerStarts"]["codex"], 0);
+    assert_eq!(s["providerStarts"]["dsh"], 0);
+    assert_eq!(s["providerStarts"]["antigravity"], 0);
+    assert_eq!(s["agents"]["dsh"]["startAttempts"], 0);
+    assert_eq!(s["agents"]["antigravity"]["startAttempts"], 0);
+}
+
+#[test]
+fn close_while_connecting_blocks_teardown_and_never_registers_after_close() {
+    let root = temp_root("close-connecting");
+    let h = Arc::new(host_at(&root, "slow-init"));
+    let worker = {
+        let h = Arc::clone(&h);
+        std::thread::spawn(move || h.handle(parse(json!({"op":"connect","agent":"dsh"})), |_| {}))
+    };
+    let mut saw_connecting = false;
+    for _ in 0..200 {
+        let inner = h.inner.lock().unwrap();
+        if inner.connecting.contains("dsh") {
+            saw_connecting = true;
+            break;
+        }
+        drop(inner);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(saw_connecting, "connect must expose its connecting state");
+    let s = ok(&h, json!({"op":"status"}));
+    assert_eq!(s["agents"]["dsh"]["connecting"], true);
+    assert!(!h.close(), "close must refuse to complete while a connection attempt is in flight");
+    let s = ok(&h, json!({"op":"status"}));
+    assert_eq!(s["closed"], false, "window remains alive after a refused close");
+    worker.join().unwrap().unwrap();
+    let s = ok(&h, json!({"op":"status"}));
+    assert_eq!(s["agents"]["dsh"]["connected"], true);
+    assert_eq!(s["agents"]["dsh"]["startAttempts"], 1);
+    assert!(h.close(), "a later close drains the connection and latches closed");
+    let s = ok(&h, json!({"op":"status"}));
+    assert_eq!(s["closed"], true);
+    assert_eq!(s["agents"]["dsh"]["connected"], false);
+    assert_eq!(s["agents"]["dsh"]["connecting"], false);
+    assert_eq!(s["agents"]["dsh"]["startAttempts"], 1);
+    let s = ok(&h, json!({"op":"status"}));
+    assert_eq!(s["agents"]["dsh"]["connected"], false, "closed host must not auto reconnect");
+    assert_eq!(s["agents"]["dsh"]["autoReconnectUsed"], false);
+    let s = ok(&h, json!({"op":"autoStart"}));
+    assert_eq!(s["agents"]["dsh"]["connected"], false);
+    assert_eq!(s["agents"]["dsh"]["startAttempts"], 1, "autoStart after close must not spawn");
+    assert_eq!(s["agents"]["antigravity"]["startAttempts"], 0);
+    assert!(call(&h, json!({"op":"connect","agent":"dsh"})).is_err());
+    assert!(call(&h, json!({"op":"connect","agent":"antigravity"})).is_err());
+    let s = ok(&h, json!({"op":"status"}));
+    assert_eq!(s["agents"]["dsh"]["connected"], false);
+    assert_eq!(s["agents"]["dsh"]["startAttempts"], 1);
+}
+
+#[test]
+fn close_before_autostart_prevents_new_connections_after_exit() {
+    let root = temp_root("close-early");
+    let h = host_at(&root, "normal");
+    assert!(h.close());
+    let s = ok(&h, json!({"op":"status"}));
+    assert_eq!(s["closed"], true);
+    assert_eq!(s["autoStartDone"], false);
+    let s = ok(&h, json!({"op":"autoStart"}));
+    assert_eq!(s["autoStartDone"], false, "autoStart must not run after close");
+    assert_eq!(s["agents"]["dsh"]["startAttempts"], 0);
+    assert_eq!(s["agents"]["antigravity"]["startAttempts"], 0);
+    assert!(call(&h, json!({"op":"connect","agent":"dsh"})).is_err());
+    let s = ok(&h, json!({"op":"status"}));
+    assert_eq!(s["agents"]["dsh"]["connected"], false);
+    assert_eq!(s["agents"]["antigravity"]["connected"], false);
+    assert_eq!(s["agents"]["dsh"]["startAttempts"], 0);
+    assert_eq!(s["agents"]["antigravity"]["startAttempts"], 0);
+}
+
+#[test]
+fn no_provider_gui_mode_blocks_preview_autostart_and_connect_with_zero_starts() {
+    let root = temp_root("no-provider");
+    let h = host_at(&root, "normal").with_no_provider(true);
+    let s = ok(&h, json!({"op":"autoStart"}));
+    assert_eq!(s["noProviderMode"], true);
+    assert_eq!(s["autoStartDone"], true);
+    assert_eq!(s["agents"]["dsh"]["connected"], false);
+    assert_eq!(s["agents"]["antigravity"]["connected"], false);
+    assert!(s["agents"]["dsh"]["lastError"].as_str().unwrap().contains("无 Provider GUI 测试模式"));
+    assert!(s["agents"]["antigravity"]["lastError"].as_str().unwrap().contains("无 Provider GUI 测试模式"));
+    assert_eq!(s["agents"]["dsh"]["startAttempts"], 0);
+    assert_eq!(s["agents"]["antigravity"]["startAttempts"], 0);
+    assert!(call(&h, json!({"op":"connect","agent":"dsh"})).is_err());
+    assert!(call(&h, json!({"op":"connect","agent":"antigravity"})).is_err());
+    let s = ok(&h, json!({"op":"status"}));
+    assert_eq!(s["agents"]["dsh"]["connected"], false);
+    assert_eq!(s["agents"]["antigravity"]["connected"], false);
+    assert_eq!(s["agents"]["dsh"]["startAttempts"], 0);
+    assert_eq!(s["agents"]["antigravity"]["startAttempts"], 0);
+    assert!(s["agents"]["dsh"]["lastError"].as_str().unwrap().contains("无 Provider GUI 测试模式"));
+}
+
+#[test]
+fn agy_isolation_unproven_blocks_only_agy_independently() {
+    let root = temp_root("agy-unproven");
+    let h = Host::new(root);
+    let err = h.agent_safe_to_start(PreviewAgent::Antigravity).unwrap_err();
+    assert!(err.contains("独立阻断") && err.contains("尚未实机证明"), "{err}");
+    let s = ok(&h, json!({"op":"status"}));
+    assert_eq!(s["agents"]["antigravity"]["safeToStart"], false);
+    assert_eq!(s["agents"]["antigravity"]["install"]["isolation"]["proven"], false);
+    assert!(s["agents"]["antigravity"]["install"]["isolation"]["blockedReason"].as_str().unwrap().contains("尚未实机证明"));
+    assert!(call(&h, json!({"op":"connect","agent":"antigravity"})).is_err());
+    let s = ok(&h, json!({"op":"status"}));
+    assert_eq!(s["agents"]["antigravity"]["connected"], false);
+    assert_eq!(s["agents"]["antigravity"]["startAttempts"], 0);
+    // The synthetic test peer path is treated as a separately proven safe start.
+    let peer = host_for("agy-unproven-peer", "normal");
+    assert!(peer.agent_safe_to_start(PreviewAgent::Antigravity).is_ok());
 }

@@ -2,8 +2,14 @@
 // and renders them with React's test renderer. No browser DOM is required.
 import React from 'react'
 import TestRenderer, { act } from 'react-test-renderer'
-import { createServer } from 'vite'
 import { fileURLToPath } from 'node:url'
+import { createRequire } from 'node:module'
+// Evaluates the narrow Windows 'net use' probe guard before Vite is imported,
+// so Vite's static child_process binding sees the patched exec.
+const require = createRequire(import.meta.url)
+require('../scripts/viteWindowsGuard.cjs')
+const { createServer } = await import('vite')
+import { typescriptTransform } from '../scripts/viteTsTransform.mjs'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
@@ -20,7 +26,8 @@ export async function loadDesktopModule(path) {
       appType: 'custom',
       server: { middlewareMode: true, hmr: { port: 30000 + (process.pid % 10000) } },
       optimizeDeps: { noDiscovery: true },
-      plugins: [{
+      esbuild: false,
+      plugins: [typescriptTransform(), {
         name: 'm5-i-fix-002-desktop-stub',
         enforce: 'pre',
         resolveId(source, importer) {

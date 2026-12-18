@@ -97,6 +97,7 @@ globalThis.__TAURI_INTERNALS__ = {
       emit('runtime.ready')
       return { runtimeId: activeRuntime, epoch: connectCalls, models: [modelSpec] }
     }
+    if (cmd === 'gui_test_mode') return { noProvider: false, starts: { codex: 0, dsh: 0, antigravity: 0 } }
     if (cmd === 'disconnect') { disconnectCalls += 1; return null }
     if (cmd === 'send_text') { sendCalls += 1; return null }
     if (cmd === 'native_preview_request') {

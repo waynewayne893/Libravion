@@ -105,6 +105,10 @@ impl Registry {
         if self.connection.is_some() {
             return Err("请先断开已有连接".into());
         }
+        if crate::provider_stats::no_provider_mode() {
+            events.emit("connection.failed");
+            return Err("无 Provider GUI 测试模式已禁用 Codex 连接（LIBRAVION_GUI_NO_PROVIDER=1）".into());
+        }
         events.emit("runtime.connecting");
         let status = access_status();
         if status.blocked {
@@ -118,6 +122,7 @@ impl Registry {
             events.emit("connection.failed");
             return Err("未找到 Codex Runtime".into());
         };
+        crate::provider_stats::note_codex_start();
         let server = Server::open(exe, dir);
         let mut server = server.map_err(|e| {
             events.emit("connection.failed");
