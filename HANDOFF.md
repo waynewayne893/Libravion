@@ -2,7 +2,7 @@
 
 ## LIBRAVION-UX-001 · Alpha.2 Unified Workspace P0 前端重构（MiniMax）
 
-- [√] 输入基线：`dsh/mvp-triple-agent-connection-001` @ `3015dd735`（Alpha.1 四模式实机形态所在分支）；任务分支 `minimax/ux-001-alpha2-p0`，工作树 `worktrees/ux-001-alpha2-p0/Libravion`。已按 Human 授权推送任务分支，远端候选 SHA `730003f469afdb200646f60e4d0bad3b5863e470`（`git ls-remote` 回填，`origin/minimax/ux-001-alpha2-p0`）；未创建 PR。
+- [√] 输入基线：`dsh/mvp-triple-agent-connection-001` @ `3015dd735`（Alpha.1 四模式实机形态所在分支）；任务分支 `minimax/ux-001-alpha2-p0`，工作树 `worktrees/ux-001-alpha2-p0/Libravion`。已按 Human 授权推送任务分支至 `origin/minimax/ux-001-alpha2-p0`（分支头以 `git ls-remote --heads origin minimax/ux-001-alpha2-p0` 回填；功能候选提交 `750de3797`）；未创建 PR。
 - [√] 导航与框架重构：单一左侧栏（标准 260px / 紧凑 236px，可折叠）+ 48px 顶栏 + 主工作区 + 320px 右侧全局活动抽屉。顶栏四模式切换、`PID` 徽章、「断开 Codex」、底部 `SQLite · 本机 · rt …` 工程状态栏、空态引导「连接 Codex 前，可以先记录本地笔记」与常驻门禁横幅全部移除。
 - [√] 能力驱动契约：`apps/desktop/src/agentCapability.ts` 依据适配器真实声明渲染 Agent / 模型 / 思考强度控件；模型不支持思考强度时该控件整体隐藏（不置灰、不伪装）；Antigravity 可见但灰置，用户文案固定且不透传后端门禁原文，不触发额度查询。
 - [√] 跨厂商统一会话列表与 `<UnifiedSessionView />`：Codex 与 DeepSeek Harness 会话同栏混排（双字母徽标 + 状态点）；内联流式输出与停止、`TURN_UNKNOWN` 琥珀条（不自动重发）、本地进程意外退出红色错误卡（明确「无法自动续跑」，不写「暂停 / 可恢复」）。

@@ -5,7 +5,7 @@
 | Task | LIBRAVION-UX-001 · Alpha.2 Unified Workspace（P0 闭环） |
 | 输入基线 | `dsh/mvp-triple-agent-connection-001` @ `3015dd735` |
 | 候选提交 | `minimax/ux-001-alpha2-p0`：`750de3797`（功能）、`730003f46`（本交付记录） |
-| 远端候选 SHA | `origin/minimax/ux-001-alpha2-p0` @ `730003f469afdb200646f60e4d0bad3b5863e470`（`git ls-remote` 回填） |
+| 远端任务分支 | 已推送至 `origin/minimax/ux-001-alpha2-p0`；分支头用 `git ls-remote --heads origin minimax/ux-001-alpha2-p0` 回填（功能候选 `750de3797`，本记录提交只追加证据） |
 | 工作树 | `worktrees/ux-001-alpha2-p0/Libravion` |
 | 权威输入 | `libravion-ux-001-engineering-handoff-spec.md`（主规范）、`libravion-ux-001-unified-workspace-prototype.html`（视觉与交互参考） |
 | 范围 | 仅 P0 前端信息架构与状态呈现重组；未改后端、适配器协议、安全门禁与 DB-02 取证结构 |
