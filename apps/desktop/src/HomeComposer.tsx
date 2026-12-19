@@ -19,7 +19,7 @@ export type QuickStart = {
   prompt: string
 }
 
-const QUICK_START_CONTENT: Record<AgentId, QuickStart> = {
+const QUICK_START_CONTENT: Partial<Record<AgentId, QuickStart>> = {
   codex: {
     agentId: 'codex',
     title: '审阅技术方案与契约',
@@ -92,6 +92,7 @@ export function HomeComposer({
     .filter(manifest => isAgentSelectable(manifest) && manifest.models.length > 0)
     .slice(0, 3)
     .map(manifest => QUICK_START_CONTENT[manifest.agentId])
+    .filter((card): card is QuickStart => card !== undefined)
 
   return (
     <div className="alpha2-home">

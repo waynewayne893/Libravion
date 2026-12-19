@@ -94,6 +94,8 @@ import {
   buildCodexManifest,
   buildDshManifest,
   orderedManifests,
+  buildPendingAcpManifests,
+  previewHostFor,
   type AgentCapabilityManifest,
   type HostAgentId,
 } from './agentCapability'
@@ -115,7 +117,9 @@ import {
 
 /** Maps the product Agent id onto the key the local host uses. */
 function hostAgentOf(agent: HostAgentId): PreviewAgent {
-  return agent === 'antigravity' ? 'antigravity' : 'dsh'
+  const host = previewHostFor(agent)
+  if (host === null) throw new Error('Agent is not admitted to the local preview host')
+  return host
 }
 import { copyToClipboard } from './clipboard'
 import { DshFixtureDiagnostics } from './DshNativePanel'
@@ -1169,7 +1173,7 @@ export function Desktop() {
     catalog: agyCatalog,
     isolation: agyGate.isolation,
   })
-  const manifests = orderedManifests([codexManifest, dshManifest, agyManifest])
+  const manifests = orderedManifests([codexManifest, dshManifest, agyManifest, ...buildPendingAcpManifests()])
 
   // ---- Cross-vendor unified session list ---------------------------------
   const unifiedCodex = codexSessionsToUnified({

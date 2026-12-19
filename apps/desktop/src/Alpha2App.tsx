@@ -20,6 +20,8 @@ import {
   type AgentCapabilityManifest,
   type AgentId,
   type HostAgentId,
+  findComposerManifest,
+  isPreviewHostAgent,
 } from './agentCapability'
 import type { HarnessCapabilityState } from './harness'
 import type { PreviewSnapshot } from './nativePreviewModel'
@@ -147,7 +149,7 @@ export function Alpha2App(props: Alpha2AppProps) {
   const recentSessions = props.sessions.filter(session => session.status !== 'running')
 
   const composerManifest =
-    props.manifests.find(manifest => manifest.agentId === composerAgentId) ?? props.manifests[0]
+    findComposerManifest(props.manifests, composerAgentId)
 
   useEffect(() => {
     function onOpenAgentSettings() {
@@ -197,6 +199,8 @@ export function Alpha2App(props: Alpha2AppProps) {
   const composerReady =
     composerText.trim().length > 0 &&
     composerManifest?.availability === 'ready' &&
+    composerManifest.capabilities.plainTextChat &&
+    (composerAgentId === 'codex' || isPreviewHostAgent(composerAgentId)) &&
     !sending
 
   async function submitComposer() {
@@ -209,7 +213,9 @@ export function Alpha2App(props: Alpha2AppProps) {
       const sent =
         composerAgentId === 'codex'
           ? await props.onStartCodexSession(text, composerModelId, composerThinking)
-          : await props.onStartPreviewSession(text, composerModelId, composerThinking, composerAgentId)
+          : isPreviewHostAgent(composerAgentId)
+            ? await props.onStartPreviewSession(text, composerModelId, composerThinking, composerAgentId)
+            : false
       // The draft is only cleared when the message really left the workspace.
       // A failed send keeps the text so nothing is lost.
       if (sent) {
@@ -234,7 +240,7 @@ export function Alpha2App(props: Alpha2AppProps) {
         return
       }
       const view = previewView
-      if (!view) return
+      if (!view || view.agentId !== agent || !isPreviewHostAgent(agent)) return
       await props.onSendPreview(view.draft, view.modelId, view.thinking)
     } finally {
       sendingRef.current = false

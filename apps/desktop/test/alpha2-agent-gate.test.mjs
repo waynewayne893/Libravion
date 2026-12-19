@@ -14,7 +14,7 @@ import {
   previewTurnStatus,
   providerStartAccessibleName,
 } from '../src/nativePreviewModel.ts'
-import { AGY_BLOCK_REASON, DSH_BLOCK_REASON, buildAgyManifest, buildDshManifest } from '../src/agentCapability.ts'
+import { AGY_BLOCK_REASON, DSH_BLOCK_REASON, buildAgyManifest, buildDshManifest, buildPendingAcpManifests } from '../src/agentCapability.ts'
 
 globalThis.window = globalThis
 globalThis.document = {
@@ -153,7 +153,7 @@ test('the Alpha.2 agent picker keeps Antigravity visible but locked and offers n
   await act(async () => {
     r = TestRenderer.create(
       React.createElement(AgentPicker, {
-        manifests: [dsh, agy],
+        manifests: [dsh, agy, ...buildPendingAcpManifests()],
         agentId: 'deepseek-harness',
         modelId: 'gemini-4-neon',
         thinking: 'high',
@@ -172,6 +172,8 @@ test('the Alpha.2 agent picker keeps Antigravity visible but locked and offers n
   assert.match(text, /可用/)
   assert.match(text, /暂不可用/)
   assert.match(text, /Antigravity/)
+  assert.match(text, /MiniMax Code/)
+  assert.match(text, /Cursor \/ Grok Build/)
   assert.match(text, /安全隔离门禁阻断/)
   assert.doesNotMatch(text, /LIBRAVION_AGY_ISOLATION_PROVEN/)
   // The blocked agent can never be picked.

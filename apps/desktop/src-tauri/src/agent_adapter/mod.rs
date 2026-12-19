@@ -19,6 +19,8 @@ pub mod model;
 pub mod registry;
 pub mod scheduler;
 #[cfg(test)]
+mod vendor_acp_probe;
+#[cfg(test)]
 mod tests;
 
 pub use codex::{CodexNativeAdapter, CodexSnapshot};

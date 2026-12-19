@@ -5,11 +5,12 @@
 // allowed to branch on a vendor name: a control exists because a manifest
 // declares the capability, and disappears when it does not.
 
+import { VENDOR_ACP_CANDIDATES } from './vendorAcpCandidate.ts'
 import type { ModelSpec } from './models'
 import type { HarnessCapabilityState } from './harness'
 import type { PreviewAgentState, PreviewCatalog, PreviewSnapshot } from './nativePreviewModel'
 
-export type AgentId = 'codex' | 'deepseek-harness' | 'antigravity'
+export type AgentId = 'codex' | 'deepseek-harness' | 'antigravity' | 'minimax-code' | 'cursor-agent'
 
 /** The agents that are driven by the local multi-agent host. */
 export type HostAgentId = 'deepseek-harness' | 'antigravity'
@@ -57,12 +58,16 @@ export const AGENT_DISPLAY_NAMES: Record<AgentId, string> = {
   codex: 'Codex',
   'deepseek-harness': 'DeepSeek Harness',
   antigravity: 'Antigravity',
+  'minimax-code': VENDOR_ACP_CANDIDATES['minimax-code'].label,
+  'cursor-agent': VENDOR_ACP_CANDIDATES['cursor-agent'].label,
 }
 
 export const AGENT_BADGE_CODES: Record<AgentId, string> = {
   codex: 'CX',
   'deepseek-harness': 'DS',
   antigravity: 'AG',
+  'minimax-code': 'MM',
+  'cursor-agent': 'CU',
 }
 
 export const THINKING_LEVEL_LABELS: Record<ThinkingLevel, string> = {
@@ -332,6 +337,34 @@ export function buildAgyManifest(input: AgyManifestInput): AgentCapabilityManife
 // ---------------------------------------------------------------------------
 // Registry
 // ---------------------------------------------------------------------------
+
+export function buildPendingAcpManifests(): AgentCapabilityManifest[] {
+  return (['minimax-code', 'cursor-agent'] as const).map(agentId => ({
+    agentId, displayName: AGENT_DISPLAY_NAMES[agentId], badgeCode: AGENT_BADGE_CODES[agentId],
+    availability: 'blocked_by_gate', executionScope: 'local', models: [],
+    blockReasonUserCopy: '本机连接与安全隔离尚未验证，暂不可用。',
+    capabilities: {
+      plainTextChat: false, attachments: false, workspaceWriteAdmitted: false,
+      cloudRelayAdmitted: false, autoDispatchAdmitted: false, quotaReporting: 'disabled_by_gate',
+    },
+  }))
+}
+
+export function findComposerManifest(
+  manifests: readonly AgentCapabilityManifest[], agentId: AgentId,
+): AgentCapabilityManifest | undefined {
+  return manifests.find(manifest => manifest.agentId === agentId)
+}
+
+export function isPreviewHostAgent(agentId: string): agentId is HostAgentId {
+  return agentId === 'deepseek-harness' || agentId === 'antigravity'
+}
+
+export function previewHostFor(agentId: string): 'dsh' | 'antigravity' | null {
+  if (agentId === 'deepseek-harness') return 'dsh'
+  if (agentId === 'antigravity') return 'antigravity'
+  return null
+}
 
 export type AgentRegistry = {
   manifests: AgentCapabilityManifest[]

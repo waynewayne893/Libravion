@@ -11,6 +11,7 @@ on:
     branches:
       - minimax/ux-001-alpha2-p0
       - minimax/ux-001-triple-agent
+      - dot/alpha2-dual-acp-validation
     paths:
       - 'apps/desktop/**'
       - 'package.json'
