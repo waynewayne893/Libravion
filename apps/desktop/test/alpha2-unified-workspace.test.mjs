@@ -364,7 +364,7 @@ test('the turn policy refuses a turn that may not run', () => {
 
   const locked = decidePreviewTurn({ ...facts, sessionLocked: true })
   assert.equal(locked.ok, false)
-  assert.match(locked.reason, /只读核对并解除本地锁/)
+  assert.match(locked.reason, /只读核对结果/)
 
   const notOpen = decidePreviewTurn({ ...facts, sessionOpen: false })
   assert.equal(notOpen.ok, false)
@@ -530,7 +530,7 @@ test('the DeepSeek Harness session view offers connect, resume and read-only rec
   assert.ok(textOf(header).includes(textOf(selected)), 'header and model picker share the exact catalog label')
   assert.ok(!textOf(header).includes(wireModel), 'provider wire model details stay out of the primary UI')
   await act(async () => { r.root.findAll(node => node.type === 'button' && textOf(node).includes('恢复原会话'))[0].props.onClick() })
-  await act(async () => { r.root.findAll(node => node.type === 'button' && textOf(node).includes('只读核对并解除本地锁'))[0].props.onClick() })
+  await act(async () => { r.root.findAll(node => node.type === 'button' && textOf(node).includes('只读核对结果'))[0].props.onClick() })
   await act(async () => { r.root.findAll(node => node.type === 'button' && textOf(node).includes('连接 DeepSeek Harness'))[0].props.onClick() })
   assert.deepEqual(calls, ['resume:deepseek-harness', 'reconcile:deepseek-harness', 'connect:deepseek-harness'])
   await act(async () => { r.unmount() })
@@ -636,7 +636,7 @@ test('Preview actions retain the displayed or drawer-row session identity after 
   try {
     await openSession(r, 1)
     const resume = r.root.findAll(node => node.type === 'button' && textOf(node).includes('恢复原会话'))[0].props.onClick
-    const reconcile = r.root.findAll(node => node.type === 'button' && textOf(node).includes('只读核对并解除本地锁'))[0].props.onClick
+    const reconcile = r.root.findAll(node => node.type === 'button' && textOf(node).includes('只读核对结果'))[0].props.onClick
     await act(async () => {
       r.update(React.createElement(Alpha2App, { ...props, activeSessionKey: 'dsh:dsh-s2', previewView: { ...view, id: 'dsh-s2', title: 'Second DSH' } }))
       resume()
@@ -674,7 +674,7 @@ test('a delayed cancel receipt cannot update a later turn in the same Preview se
   const deferred = new Map()
   const snapshot = {
     agents: { dsh: { runtime: 'rt', transport: 'acp', next: 'first' } },
-    sessions: [{ agent: 'dsh', id: 'same', nativeSessionId: 'native', history: [] }],
+    sessions: [{ agent: 'dsh', id: 'same', nativeSessionId: 'native', locked: false, history: [] }],
   }
   globalThis.__TAURI_INTERNALS__ = {
     invoke(command, { request }) {
@@ -703,7 +703,7 @@ test('a delayed cancel receipt cannot update a later turn in the same Preview se
     const completed = {
       agents: { dsh: { ...snapshot.agents.dsh, next: 'second' } },
       sessions: [{ ...snapshot.sessions[0], history: [{
-        request: 'first', state: 'completed',
+        request: 'first', prompt: 'fixture one', state: 'completed',
         outcome: { runtimeId: 'rt', sessionId: 'native', requestId: 'first' },
       }] }],
     }
@@ -723,6 +723,8 @@ test('a delayed cancel receipt cannot update a later turn in the same Preview se
       deferred.get('send:second')(completed)
       assert.equal(await second, null, 'a stale final snapshot must not acknowledge the new send')
     })
+    assert.equal(host.snapshot.sessions[0].locked, true)
+    assert.equal(host.snapshot.sessions[0].history.at(-1).request, 'second')
   } finally {
     if (renderer) await act(async () => { renderer.unmount() })
     globalThis.__TAURI_INTERNALS__ = previousTauri

@@ -213,6 +213,7 @@ export function Desktop() {
   // developer diagnostics.
   const [previewNotice, setPreviewNotice] = useState<{
     agent: 'deepseek-harness' | 'antigravity'
+    sessionId?: string
     text: string
   } | null>(null)
   const [exitAcknowledged, setExitAcknowledged] = useState(false)
@@ -1277,10 +1278,12 @@ export function Desktop() {
   const previewLastTurn = activePreviewSession
     ? activePreviewSession.history[activePreviewSession.history.length - 1] ?? null
     : null
-  const previewUnknown = previewLastTurn?.state === 'unknown'
+  const previewUnknown = activePreviewSession?.locked || previewLastTurn?.state === 'unknown' ||
+    previewLastTurn?.state === 'pending'
   const previewAgentKey = activePreviewSession?.agent ?? 'dsh'
   const previewConnected = preview.snapshot?.agents?.[previewAgentKey]?.connected === true
-  const previewStreaming = preview.stream !== null && preview.stream.agent === previewAgentKey
+  const previewStreaming = preview.stream !== null && preview.stream.agent === previewAgentKey &&
+    preview.stream.id === activePreviewSession?.id
   const previewAgentName =
     previewAgentKey === 'antigravity' ? 'Antigravity' : 'DeepSeek Harness'
   const previewManifest = previewAgentKey === 'antigravity' ? agyManifest : dshManifest
@@ -1302,7 +1305,7 @@ export function Desktop() {
     : !activePreviewSession
       ? '尚未建立 ' + previewAgentName + ' 会话。'
       : activePreviewSession.locked
-        ? '该会话存在尚未确认的轮次，需先只读核对并解除本地锁。'
+        ? '该会话存在尚未确认的轮次，需先只读核对结果。'
         : !activePreviewSession.open
           ? '该会话尚未打开，请先恢复原会话或新建会话。'
           : preview.busy
@@ -1369,6 +1372,8 @@ export function Desktop() {
         canSend:
           (dshDrafts[activePreviewSession.id] ?? '').trim().length > 0 &&
           previewConnected &&
+          !preview.snapshot?.agents[previewAgentKey].blocked &&
+          Boolean(preview.snapshot?.agents[previewAgentKey].next) &&
           !activePreviewSession.locked &&
           !activePreviewSession.configRecheckNeeded &&
           activePreviewSession.open &&
@@ -1396,10 +1401,10 @@ export function Desktop() {
             ? preview.stream.text
             : null,
         unknownOutcome: previewUnknown
-          ? { detail: '该轮次的结果尚未确认，系统不会自动重发。' }
+          ? { detail: '结果待核对。只有本次请求的确认记录才能解除锁定。' }
           : null,
         lockedNotice: activePreviewSession.locked
-          ? '该会话存在尚未确认的轮次，需先只读核对并解除本地锁（不会重发）。'
+          ? '该会话存在尚未确认的轮次，需先只读核对结果（不会重发）。'
           : '',
         manifest: previewManifest,
       }
@@ -1537,8 +1542,9 @@ export function Desktop() {
    * fixed and free of engineering identifiers; the raw host reason stays in
    * the developer diagnostics.
    */
-  function notePreviewFailure(agent: PreviewAgent, text: string) {
+  function notePreviewFailure(agent: PreviewAgent, text: string, sessionId?: string) {
     setPreviewNotice({
+      ...(sessionId ? { sessionId } : {}),
       agent: agent === 'antigravity' ? 'antigravity' : 'deepseek-harness',
       text,
     })
@@ -1682,6 +1688,7 @@ export function Desktop() {
       // The policy only allows the turn when a request identity exists.
       if (request === null) return false
       setPreviewNotice(null)
+      setDshDrafts(previous => ({ ...previous, [fresh.id]: prompt }))
       return await sendPreviewTurn(prompt, agent, fresh, request, prepared.selection)
     } catch (e) {
       notePreviewFailure(agent, agentName + ' 未能开始这次对话，已停止发送。')
@@ -1757,10 +1764,10 @@ export function Desktop() {
       })
       // The draft is cleared only when the host accepted the turn.
       if (sent) setDshDrafts(prev => prev[target.id]?.trim() === prompt ? { ...prev, [target.id]: '' } : prev)
-      else notePreviewFailure(agent, '该会话未接受这条消息，输入已保留。')
+      else if (preview.notSentRef.current) notePreviewFailure(agent, '未发送，输入已保留。', target.id)
       return sent !== null
     } catch (e) {
-      notePreviewFailure(agent, '这条消息未能发送，输入已保留。')
+      notePreviewFailure(agent, '未收到完成确认，输入已保留。', target.id)
       return false
     }
   }
@@ -1792,10 +1799,9 @@ export function Desktop() {
     await preview.run({ op: 'resume', agent, id })
   }
 
-  // A read only reconcile clears the local unknown lock. It never resends the
-  // turn and it never reports the turn as successful or stopped.
   async function reconcilePreviewSession(agent: PreviewAgent, id: string) {
-    await preview.run({ op: 'reconcile', agent, id })
+    const request = previewSessions.find(s => s.agent === agent && s.id === id)?.history.at(-1)?.request
+    if (request) await preview.run({ op: 'reconcile', agent, id, request })
   }
 
   async function checkStatus() {
@@ -2332,7 +2338,7 @@ export function Desktop() {
         onOpenDiagnostics={() => setDiagnosticsOpen(true)}
         codexView={codexView}
         previewView={previewView}
-        previewNotice={previewNotice}
+        previewNotice={previewNotice?.sessionId && (previewNotice.sessionId !== activePreviewSession?.id || previewUnknown) ? null : previewNotice}
         onCodexDraftChange={value => update(value)}
         onPreviewDraftChange={value => {
           if (!activePreviewSession) return

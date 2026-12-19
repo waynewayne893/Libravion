@@ -140,7 +140,9 @@ export function isPreviewSnapshot(value: unknown): value is PreviewSnapshot {
     typeof value === 'object' &&
     value !== null &&
     'agents' in value &&
-    'sessions' in value
+    value.agents !== null && typeof value.agents === 'object' &&
+    'sessions' in value && Array.isArray(value.sessions) &&
+    value.sessions.every(s => s && typeof s.id === 'string' && Array.isArray(s.history))
   )
 }
 
@@ -248,7 +250,7 @@ export function previewSendGuard(snapshot: PreviewSnapshot, agent: PreviewAgent,
   if (!state.next) return '当前没有可用的请求身份，请刷新或重新连接'
   if (!session) return '请选择或新建一个会话'
   if (session.agent !== agent) return '会话不属于当前 Agent'
-  if (session.locked) return '会话存在 UNKNOWN 轮次；请只读核对并解除本地锁（不会重发）'
+  if (session.locked) return '会话存在 UNKNOWN 轮次；请只读核对结果（不会重发）'
   if (!session.open) return '会话尚未打开；请恢复原会话或新建会话'
   if (!session.config) return '会话没有已验证的模型/强度选项'
   if (!draft.trim()) return '请输入文本'

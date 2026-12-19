@@ -15,6 +15,7 @@ import {
   matchesPreviewTurn,
   resolveCancelReceipt,
   type PreviewAgent,
+  type PreviewSession,
   type PreviewSnapshot,
   type PreviewStreamEvent,
 } from './nativePreviewModel'
@@ -28,7 +29,7 @@ export type PreviewOperation =
   | { op: 'newInProject'; agent: PreviewAgent; projectId: number }
   | { op: 'list'; agent: PreviewAgent }
   | { op: 'resume'; agent: PreviewAgent; id: string }
-  | { op: 'reconcile'; agent: PreviewAgent; id: string }
+  | { op: 'reconcile'; agent: PreviewAgent; id: string; request: string }
   | { op: 'recheckConfig'; agent: PreviewAgent; id: string }
   | { op: 'select'; agent: PreviewAgent; id: string; key: string; value: string }
   | { op: 'send'; agent: PreviewAgent; id: string; request: string; text: string; selection: PreviewExpectedSelection }
@@ -60,6 +61,7 @@ export type PreviewHost = {
   run: (operation: PreviewOperation) => Promise<PreviewSnapshot | null>
   cancel: (agent: PreviewAgent, id: string, request: string) => Promise<boolean>
   /** The last host error, readable synchronously by the caller. */
+  notSentRef: { current: boolean }
   lastErrorRef: { current: string }
 }
 
@@ -89,6 +91,23 @@ function previewIpc<T = PreviewSnapshot>(
   return invoke<T>('native_preview_request', { request, events })
 }
 
+type Pending = Pick<PreviewStream, 'agent' | 'id' | 'request' | 'runtime' | 'nativeSession'> &
+  { session: PreviewSession; prompt: string }
+
+function evidence(next: PreviewSnapshot, pending: Pending) {
+  const session = next.sessions.find(s => s.agent === pending.agent && s.id === pending.id)
+  const turn = session?.history.at(-1)
+  const state = next.agents[pending.agent]
+  if (next.storeError || !state || state.next === pending.request || !session || session.locked !== false ||
+      session.nativeSessionId !== pending.nativeSession || turn?.request !== pending.request ||
+      turn.prompt !== pending.prompt) return null
+  if (turn.state === 'notSent' && turn.outcome === null) return 'notSent'
+  const result = turn.outcome
+  return turn.state === 'completed' && result?.runtimeId === pending.runtime &&
+    result.sessionId === pending.nativeSession && result.requestId === pending.request
+    ? 'completed' : null
+}
+
 export function usePreviewHost(): PreviewHost {
   const [snapshot, setSnapshot] = useState<PreviewSnapshot | null>(null)
   const [loading, setLoading] = useState(true)
@@ -101,9 +120,30 @@ export function usePreviewHost(): PreviewHost {
   const busyRef = useRef(false)
   const snapshotRef = useRef<PreviewSnapshot | null>(null)
   const cancelAvailable = useRef(false)
+  const notSentRef = useRef(false)
   const lastErrorRef = useRef('')
 
-  const commit = useCallback((next: PreviewSnapshot) => {
+  // Keep the original binding independent of the host snapshot. A failed
+  // invoke can leave the last visible snapshot predating registration.
+  const pending = useRef(new Map<string, Pending>())
+  const commit = useCallback((incoming: PreviewSnapshot) => {
+    if (!isPreviewSnapshot(incoming)) return
+    const next = { ...incoming, sessions: [...incoming.sessions] }
+    for (const [id, item] of pending.current) {
+      if (evidence(next, item)) {
+        pending.current.delete(id)
+        continue
+      }
+      const index = next.sessions.findIndex(s => s.id === id && s.agent === item.agent)
+      const current = next.sessions[index]
+      const base = current?.nativeSessionId === item.nativeSession ? current : item.session
+      const locked = { ...base, locked: true, history: [...item.session.history, {
+        request: item.request, prompt: item.prompt, state: 'unknown', outcome: null,
+        cancelRegistered: false, reconciled: false,
+      }] }
+      if (index === -1) next.sessions.push(locked)
+      else next.sessions[index] = locked
+    }
     snapshotRef.current = next
     setSnapshot(next)
   }, [])
@@ -122,11 +162,28 @@ export function usePreviewHost(): PreviewHost {
   const run = useCallback(
     async (operation: PreviewOperation): Promise<PreviewSnapshot | null> => {
       if (busyRef.current) return null
+      // A slow read must not take the send slot or replace a newer snapshot.
+      if (operation.op === 'reconcile') {
+        const token = ++generation.current
+        try {
+          const next = await previewIpc(operation)
+          if (token !== generation.current || !isPreviewSnapshot(next)) return null
+          commit(next)
+          return snapshotRef.current
+        } catch (e) {
+          if (token === generation.current) setError(String(e))
+          return null
+        }
+      }
       const token = ++generation.current
       busyRef.current = true
       setBusy(true)
       setError('')
+      notSentRef.current = false
       let finished = false
+      let attempt: Pending | undefined
+      let notSent = false
+      let registered = false
       try {
         let receive = (_frame: PreviewStreamEvent) => {}
         if (operation.op === 'send') {
@@ -137,7 +194,7 @@ export function usePreviewHost(): PreviewHost {
           const session = source?.sessions.find(item =>
             item.agent === operation.agent && item.id === operation.id)
           if (!state?.runtime || !state.transport || state.next !== operation.request ||
-              !session?.nativeSessionId) return null
+              !session?.nativeSessionId || session.locked || pending.current.has(session.id)) return null
           const currentStream: PreviewStream = {
             agent: operation.agent,
             runtime: state.runtime,
@@ -150,6 +207,7 @@ export function usePreviewHost(): PreviewHost {
             startedAt: Date.now(),
             cancelRegistered: false,
           }
+          attempt = { ...currentStream, session, prompt: operation.text }
           streamRef.current = currentStream
           cancelAvailable.current = true
           setStream(currentStream)
@@ -164,6 +222,8 @@ export function usePreviewHost(): PreviewHost {
             if (frame.request !== operation.request) return
             if (frame.sequence !== sequence + 1) return
             sequence += 1
+            registered = true
+            if (frame.kind === 'notSent') notSent = true
             if (['terminal', 'committed', 'notSent', 'unknown'].includes(frame.kind)) terminal = true
             if (terminal || frame.kind === 'cancelRegistered') cancelAvailable.current = false
             setStream(current =>
@@ -183,21 +243,30 @@ export function usePreviewHost(): PreviewHost {
             )
           }
         }
-        const next = await previewIpc(operation, receive)
+        const next = await previewIpc<unknown>(operation, receive)
         finished = true
-        // Only a real workspace snapshot may replace the committed one.
-        if (token !== generation.current || !isPreviewSnapshot(next)) return null
-        if (operation.op === 'send') {
+        if (token !== generation.current) return null
+        if (attempt && !registered && next && typeof next === 'object' && 'notSent' in next &&
+            matchesPreviewTurn(next.notSent as Pending, attempt)) {
+          notSent = true
+          if ('reason' in next) lastErrorRef.current = String(next.reason)
+          return null
+        }
+        if (!isPreviewSnapshot(next)) return null
+        if (attempt) {
           const observed = streamRef.current
-          if (!observed || !matchesPreviewTurn(observed, operation)) return null
-          const session = next.sessions.find(item => item.agent === observed.agent &&
-            item.id === observed.id && item.nativeSessionId === observed.nativeSession)
-          const turn = session?.history.at(-1)
-          if (turn?.request !== observed.request || turn.state !== 'completed' ||
-              turn.outcome?.runtimeId !== observed.runtime || turn.outcome.sessionId !== observed.nativeSession ||
-              turn.outcome.requestId !== observed.request) return null
+          if (!observed || !matchesPreviewTurn(observed, attempt)) return null
+          const result = evidence(next, attempt)
+          if (result !== 'completed') {
+            notSent = result === 'notSent'
+            if (!notSent) pending.current.set(attempt.id, attempt)
+            commit(next)
+            attempt = undefined
+            return null
+          }
           const sample = { agent: observed.agent, id: observed.id, request: observed.request,
             startedAt: observed.startedAt, finishedAt: Date.now() }
+          attempt = undefined
           setTimings(previous => [sample, ...previous].slice(0, 64))
         }
         commit(next)
@@ -210,6 +279,11 @@ export function usePreviewHost(): PreviewHost {
       } finally {
         finished = true
         if (token === generation.current) {
+          notSentRef.current = notSent
+          if (attempt && !notSent && snapshotRef.current) {
+            pending.current.set(attempt.id, attempt)
+            commit(snapshotRef.current)
+          }
           busyRef.current = false
           setBusy(false)
           cancelAvailable.current = false
@@ -307,7 +381,7 @@ export function usePreviewHost(): PreviewHost {
     if (loading) return
     const timer = window.setInterval(() => {
       if (busyRef.current) return
-      const token = generation.current
+      const token = ++generation.current
       void previewIpc({ op: 'status' })
         .then(next => {
           if (!busyRef.current && token === generation.current) commit(next)
@@ -317,5 +391,5 @@ export function usePreviewHost(): PreviewHost {
     return () => window.clearInterval(timer)
   }, [loading, commit])
 
-  return { snapshot, loading, busy, error, stream, timings, refresh, run, cancel, lastErrorRef }
+  return { snapshot, loading, busy, error, stream, timings, refresh, run, cancel, notSentRef, lastErrorRef }
 }

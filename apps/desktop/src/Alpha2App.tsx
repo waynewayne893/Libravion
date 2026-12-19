@@ -559,7 +559,7 @@ export function Alpha2App(props: Alpha2AppProps) {
                         className="control-chip"
                         onClick={() => props.onPreviewReconcile(previewView.agentId, previewView.id)}
                       >
-                        只读核对并解除本地锁
+                        只读核对结果
                       </button>
                     )}
                   </>

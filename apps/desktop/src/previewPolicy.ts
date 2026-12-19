@@ -68,7 +68,7 @@ export function decidePreviewTurn(facts: PreviewTurnFacts): PreviewTurnDecision 
     return { ok: false, reason: '当前没有可用的请求标识，请重新连接 ' + facts.agentName + '。' }
   }
   if (facts.sessionLocked) {
-    return { ok: false, reason: '该会话存在尚未确认的轮次，需先只读核对并解除本地锁（不会重发）。' }
+    return { ok: false, reason: '该会话存在尚未确认的轮次，需先只读核对结果（不会重发）。' }
   }
   if (!facts.sessionOpen) {
     return { ok: false, reason: '该会话尚未打开，请先恢复原会话或新建会话。' }

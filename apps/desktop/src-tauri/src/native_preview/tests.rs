@@ -336,7 +336,54 @@ fn sessions_are_independent_and_restart_requires_explicit_resume() {
 }
 
 #[test]
-fn unknown_turn_locks_until_disconnect_reconcile_and_explicit_resume() {
+fn failed_commit_cannot_publish_an_in_memory_terminal_or_unlock() {
+    let root = temp_root("failed-commit");
+    let h = host_at(&root, "normal");
+    ok(&h, json!({"op":"connect","agent":"dsh"}));
+    let s = ok(&h, json!({"op":"new","agent":"dsh"}));
+    let id = &s["sessions"][0]["id"];
+    let request = &s["agents"]["dsh"]["next"];
+    let mut send = json!({"op":"send","agent":"dsh","id":id,"request":request,"text":""});
+    let rejected = h.handle_ipc(parse_for(&h, send.clone()), |_| panic!()).unwrap();
+    assert_eq!(rejected["notSent"]["request"], *request);
+    send["text"] = json!("write failure");
+    let mut kinds = vec![];
+    let result = h.handle_ipc(parse_for(&h, send), |event| {
+        if event["kind"] == "registered" {
+            // Only the pending record has been saved. Block the next atomic write.
+            std::fs::create_dir(root.join("preview.json.tmp")).unwrap();
+        }
+        kinds.push(event["kind"].as_str().unwrap().to_owned());
+    });
+    assert!(result.is_err());
+    assert_eq!(kinds.last().unwrap(), "unknown");
+    assert!(!kinds.iter().any(|k| k == "terminal" || k == "committed"));
+    let s = ok(&h, json!({"op":"status"}));
+    assert_eq!(s["sessions"][0]["locked"], true);
+    assert!(s["sessions"][0]["history"][0]["outcome"].is_null());
+    assert!(call(&h, json!({"op":"reconcile","agent":"dsh","id":id,"request":request})).is_err());
+    let saved = load_book(&root.join("preview.json")).unwrap();
+    assert!(session_locked(&saved.sessions[0]));
+    assert!(saved.sessions[0].turns[0].outcome.is_none());
+}
+
+#[test]
+fn lost_ipc_response_only_recovers_the_matching_saved_turn() {
+    let h = host_for("lost-response", "normal");
+    ok(&h, json!({"op":"connect","agent":"dsh"}));
+    let s = ok(&h, json!({"op":"new","agent":"dsh"}));
+    let id = &s["sessions"][0]["id"];
+    let request = &s["agents"]["dsh"]["next"];
+    ok(&h, json!({"op":"send","agent":"dsh","id":id,"request":request,"text":"hello"}));
+    assert!(call(&h, json!({"op":"reconcile","agent":"dsh","id":id,"request":"stale"})).is_err());
+    let s = ok(&h, json!({"op":"reconcile","agent":"dsh","id":id,"request":request}));
+    let turns = s["sessions"][0]["history"].as_array().unwrap();
+    assert_eq!(turns.len(), 1);
+    assert_eq!(turns[0]["outcome"]["requestId"], *request);
+}
+
+#[test]
+fn session_presence_after_restart_is_not_prompt_evidence() {
     let root = temp_root("unknown");
     let h = host_at(&root, "normal");
     ok(&h, json!({"op":"connect","agent":"dsh"}));
@@ -357,7 +404,7 @@ fn unknown_turn_locks_until_disconnect_reconcile_and_explicit_resume() {
     assert!(s["sessions"][0]["history"][0]["outcome"].is_null());
     assert!(s["agents"]["dsh"]["next"].is_null());
     assert!(call(&h, json!({"op":"send","agent":"dsh","id":id,"request":"blocked","text":"again"})).is_err());
-    assert!(call(&h, json!({"op":"reconcile","agent":"dsh","id":id})).is_err());
+    assert!(call(&h, json!({"op":"reconcile","agent":"dsh","id":id,"request":next})).is_err());
     ok(&h, json!({"op":"connect","agent":"dsh"}));
     drop(h);
 
@@ -366,18 +413,11 @@ fn unknown_turn_locks_until_disconnect_reconcile_and_explicit_resume() {
     assert_eq!(s["sessions"][0]["locked"], true);
     assert_eq!(s["sessions"][0]["history"][0]["state"], "unknown");
     ok(&h2, json!({"op":"connect","agent":"dsh"}));
-    let s = ok(&h2, json!({"op":"reconcile","agent":"dsh","id":id}));
-    assert_eq!(s["sessions"][0]["locked"], false);
-    assert_eq!(s["sessions"][0]["history"][0]["state"], "unknown");
-    assert_eq!(s["sessions"][0]["history"][0]["reconciled"], true);
-    assert_eq!(s["sessions"][0]["open"], false);
-    let s = ok(&h2, json!({"op":"resume","agent":"dsh","id":id}));
-    let next = s["agents"]["dsh"]["next"].as_str().unwrap().to_string();
-    let s = ok(&h2, json!({"op":"send","agent":"dsh","id":id,"request":next,"text":"after reconcile"}));
-    let history = s["sessions"][0]["history"].as_array().unwrap();
-    assert_eq!(history.len(), 2);
-    assert_eq!(history[0]["reconciled"], true);
-    assert_eq!(history[1]["outcome"]["text"], "Hello world");
+    assert!(call(&h2, json!({"op":"reconcile","agent":"dsh","id":id,"request":next})).is_err());
+    assert!(call(&h2, json!({"op":"resume","agent":"dsh","id":id})).is_err());
+    let s = ok(&h2, json!({"op":"status"}));
+    assert_eq!(s["sessions"][0]["locked"], true);
+    assert_eq!(s["sessions"][0]["history"][0]["reconciled"], false);
 }
 
 #[test]
@@ -429,6 +469,13 @@ fn cancel_is_queued_while_prompt_is_in_flight_and_never_claims_stop_proof() {
     });
     let first = rx.recv_timeout(Duration::from_secs(5)).unwrap();
     assert_eq!(first["kind"], "registered");
+    for bad in [
+        json!({"op":"cancel","agent":"antigravity","id":id,"request":next}),
+        json!({"op":"cancel","agent":"dsh","id":"other","request":next}),
+        json!({"op":"cancel","agent":"dsh","id":id,"request":"stale"}),
+    ] {
+        assert!(call(&h, bad).is_err());
+    }
     let cancelled = ok(&h, json!({"op":"cancel","agent":"dsh","id":id,"request":next}));
     assert_eq!(cancelled["queued"], true);
     assert_eq!(cancelled["stopConfirmed"], false);
@@ -583,7 +630,7 @@ fn confirmed_idle_exit_gets_one_limited_reconnect_and_no_resend() {
 }
 
 #[test]
-fn unknown_turn_blocks_auto_reconnect_until_manual_reconcile_resume() {
+fn unknown_turn_survives_manual_reconnect_without_locking_new_session() {
     let root = temp_root("auto-reconnect-locked");
     let h = host_at(&root, "normal");
     ok(&h, json!({"op":"autoStart"}));
@@ -601,14 +648,13 @@ fn unknown_turn_blocks_auto_reconnect_until_manual_reconcile_resume() {
     let s = ok(&h, json!({"op":"connect","agent":"dsh"}));
     assert_eq!(s["agents"]["dsh"]["connected"], true);
     assert_eq!(s["sessions"][0]["locked"], true);
-    let s = ok(&h, json!({"op":"reconcile","agent":"dsh","id":id}));
-    assert_eq!(s["sessions"][0]["locked"], false);
-    let s = ok(&h, json!({"op":"resume","agent":"dsh","id":id}));
-    let next = s["agents"]["dsh"]["next"].as_str().unwrap().to_string();
-    let s = ok(&h, json!({"op":"send","agent":"dsh","id":id,"request":next,"text":"after"}));
-    assert_eq!(s["sessions"][0]["history"].as_array().unwrap().len(), 2);
-    assert_eq!(s["sessions"][0]["history"][0]["state"], "unknown");
-    assert_eq!(s["sessions"][0]["history"][1]["outcome"]["text"], "Hello world");
+    assert!(call(&h, json!({"op":"reconcile","agent":"dsh","id":id,"request":next})).is_err());
+    let s = ok(&h, json!({"op":"new","agent":"dsh"}));
+    let s = ok(&h, json!({"op":"send","agent":"dsh","id":s["sessions"][1]["id"],
+        "request":s["agents"]["dsh"]["next"],"text":"independent"}));
+    assert_eq!(s["sessions"][0]["locked"], true);
+    assert_eq!(s["sessions"][0]["history"].as_array().unwrap().len(), 1);
+    assert_eq!(s["sessions"][1]["history"][0]["outcome"]["text"], "Hello world");
 }
 
 #[test]

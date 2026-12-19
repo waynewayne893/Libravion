@@ -2,6 +2,14 @@
 
 ## Track A · Codex 与 DeepSeek Harness 独立执行及定向停止
 
+### #23 · P0 Windows 收敛
+
+- [√] 输入 `863ea43e6c39d5b14225ef9e675ce343b0e24ebe`。同一任务分支接续。仅宿主明确拒绝或已保存的对应终态可放开发送。IPC 丢失时按会话保留原请求与草稿，核对只查询该请求，原生会话仍存在不能证明请求完成。宿主先保存再发布终态。传输故障仍可能需要手动重连，丢失原响应且没有可靠终态时保持锁定。
+- [√] Windows 本地 TypeScript、Vite 和 136 项 Node 测试通过，含双向停止、旧回执、核对失败、延迟与不同 DSH 会话。合成验证不证明真实 Provider 行为。MSVC 报 LNK1104，最小 C 编译写对象文件亦报 C1083。未改变系统设置。
+- [ ] 以本次提交对应的 Windows Actions、候选哈希和实机记录为准。独立复核及人工验收待定。旧包不作为本轮验收依据。
+
+### 前次验证记录
+
 - 输入为 `dot/alpha2-dual-acp-validation` @ `276850f474d61ec1c2fefadad5260d5586a37f04`。独立分支为 `codex/track-a-dual-runtime-stop`。仅放行 Codex 与 DSH 的重叠提交。Codex 继续使用独占 registry 和完整轮次绑定，Preview 继续使用单个活动槽及宿主签发的请求 ID。取消回执只表示已登记。
 - Linux 离线执行记录：Node 24 的 11 个无组件测试文件共 55 项通过。另用临时 Babel、ReactDOM 19.1.1、模拟 DOM 和 Tauri IPC 替身运行 `alpha2-agent-gate`、`alpha2-unified-workspace`、`desktop-connection`、`desktop-no-provider` 四组用例，43 项通过。新增双向用例在基线上均因第二个 Agent 无法发送而失败。修复后两个入口在首次请求仍挂起时都被调用，跨项目停止仅命中原请求，另一端继续输出并完成。另行直连两个 Node 协议替身，观察到 Codex 中断退出后 DSH 才输出第二段并返回 `end_turn`。
 - 待 Windows 复核：npm 依赖下载返回 403，本环境缺少 tsc 和 Cargo。须用锁定依赖复跑 `npm run typecheck` 和 `npm test`，在 `apps/desktop/src-tauri` 执行 `cargo test dual_runtime_codex_stop_leaves_dsh_prompt_running`，核对 Windows Job 退出证明和 DSH 持久化结果。实际桌面双向并行、跨项目定向停止和迟到事件仍未实机验收。本轮未发起供应商请求。

@@ -439,3 +439,97 @@ for (const first of ['codex', 'dsh']) {
     }
   })
 }
+for (const mode of ['rejected IPC', 'unknown snapshot', 'not sent']) {
+  test('DSH result gate: ' + mode, async () => {
+    crossProject = true
+    data = projectSnapshot(42, null)
+    const snapshot = previewSnapshot()
+    Object.assign(snapshot.agents.dsh, {
+      connected: true, runtime: 'rt-dsh', transport: 'acp', next: 'rt-dsh-1',
+    })
+    const owner = { agent: 'dsh', id: '11', request: 'rt-dsh-1' }
+    const session = {
+      agent: 'dsh', id: '11', projectId: 42, title: 'Birch DSH', nativeSessionId: 'native-11',
+      open: true, locked: false, history: [], model: 'ds', effort: 'high',
+      config: {
+        currentModel: 'ds', currentEffort: 'high', modelConfigId: 'model', effortConfigId: 'effort',
+        models: [{ group: 'ds', groupName: 'DS', value: 'ds', name: 'DS' }],
+        efforts: [{ value: 'high', name: 'High' }],
+      },
+    }
+    snapshot.sessions.push(session)
+    snapshot.sessions.push({ ...session, id: '12', nativeSessionId: 'native-12', title: 'DSH sibling' })
+    const calls = []
+    const delayed = Promise.withResolvers()
+    let read = 0
+    previewPeer = async ({ request }) => {
+      calls.push(request)
+      const result = structuredClone(snapshot)
+      if (request.op === 'send') {
+        if (mode === 'not sent') return { notSent: owner }
+        if (mode === 'rejected IPC') throw Error('transport closed')
+        result.sessions[0].locked = true
+        result.sessions[0].history.push({ request: owner.request, prompt: 'keep draft', state: 'unknown' })
+      }
+      if (request.op === 'reconcile') {
+        assert.deepEqual(request, { op: 'reconcile', ...owner })
+        if (++read === 1) throw Error('offline')
+        if (read === 2) return result
+        if (read === 3) await delayed.promise
+        result.agents.dsh.next = 'rt-dsh-2'
+        result.sessions[0].history.push({
+          request: owner.request, prompt: 'keep draft', state: 'completed',
+          outcome: { runtimeId: read === 3 ? 'other' : 'rt-dsh', sessionId: 'native-11',
+            requestId: owner.request, businessResult: 'text', text: 'saved reply' },
+        })
+      }
+      return result
+    }
+    try {
+      await act(async () => {
+        mounted = TestRenderer.create(React.createElement(Desktop), {
+          createNodeMock: () => ({ showModal() {}, close() {}, scrollIntoView() {} }),
+        })
+      })
+      const root = mounted.root
+      const click = label => act(async () => { buttonByText(root, label).props.onClick() })
+      const input = () => root.findAllByType('textarea')[0]
+      const write = value => act(async () => { input().props.onChange({ target: { value } }) })
+      const send = () => root.findAll(n => n.type === 'button' && textOf(n) === '发送')[0]
+      await click('Birch DSH')
+      await write('keep draft')
+      await act(async () => { send().props.onClick() })
+      assert.equal(input().props.value, 'keep draft')
+      if (mode === 'not sent') {
+        assert.equal(send().props.disabled, false)
+        assert.match(textOf(root), /未发送/)
+        return
+      }
+      const locked = () => {
+        assert.equal(send().props.disabled, true)
+        assert.match(textOf(root), /结果待核对/)
+        assert.equal(input().props.value, 'keep draft')
+      }
+      locked()
+      for (let i = 0; i < 3; ++i) {
+        await click('只读核对结果')
+        locked()
+      }
+      await click('DSH sibling')
+      await write('independent')
+      assert.equal(send().props.disabled, false)
+      assert.doesNotMatch(textOf(root), /只有本次请求/)
+      await act(async () => { delayed.resolve() })
+      await click('Birch DSH')
+      locked()
+      await click('只读核对结果')
+      assert.equal(send().props.disabled, false)
+      assert.match(textOf(root), /saved reply/)
+      assert.equal(calls.filter(c => c.op === 'send').length, 1)
+    } finally {
+      delayed.resolve()
+      previewPeer = null
+      crossProject = false
+    }
+  })
+}

@@ -71,7 +71,7 @@ pub enum Request {
     RecheckConfig { agent: PreviewAgent, id: String },
     Send { agent: PreviewAgent, id: String, request: String, text: String, selection: ExpectedSelection },
     Cancel { agent: PreviewAgent, id: String, request: String },
-    Reconcile { agent: PreviewAgent, id: String },
+    Reconcile { agent: PreviewAgent, id: String, request: String },
     Quota { agent: PreviewAgent },
 }
 
@@ -796,6 +796,28 @@ impl Host {
         true
     }
 
+    // A rejected invoke alone never proves non-delivery. Registration is
+    // synchronous here, even if the WebView never receives its channel event.
+    pub fn handle_ipc(&self, request: Request, mut emit: impl FnMut(Value)) -> Result<Value, String> {
+        let identity = match &request {
+            Request::Send { agent, id, request, .. } =>
+                Some(json!({"notSent": {"agent":agent, "id":id, "request":request}})),
+            _ => None,
+        };
+        let mut not_sent = true;
+        let result = self.handle(request, |event| {
+            not_sent = event["kind"] == "notSent";
+            emit(event);
+        });
+        match (result, identity.filter(|_| not_sent)) {
+            (Err(error), Some(mut receipt)) => {
+                receipt["reason"] = json!(error);
+                Ok(receipt)
+            }
+            (result, _) => result,
+        }
+    }
+
     pub fn handle(&self, request: Request, mut emit: impl FnMut(Value)) -> Result<Value, String> {
         if let Request::Cancel { agent, id, request } = request {
             let mut slot = self.active.lock().map_err(|_| UNKNOWN)?;
@@ -858,7 +880,7 @@ impl Host {
                     Request::Select { agent, id, key, value } => self.select(&mut inner, agent, &id, &key, &value)?,
                     Request::RecheckConfig { agent, id } => self.recheck_config(&mut inner, agent, &id)?,
                     Request::Send { agent, id, request, text, selection } => self.send(&mut inner, agent, &id, &request, &text, &selection, &mut emit)?,
-                    Request::Reconcile { agent, id } => self.reconcile(&mut inner, agent, &id)?,
+                    Request::Reconcile { agent, id, request } => self.reconcile(&mut inner, agent, &id, &request)?,
                     Request::Quota { agent } => self.read_quota(&mut inner, agent)?,
                     Request::Cancel { .. } | Request::Connect { .. } | Request::AutoStart {} | Request::Status {} => unreachable!(),
                 }
@@ -1378,39 +1400,39 @@ impl Host {
         conn.present.insert(sid);
         Ok(())
     }
-    fn reconcile(&self, inner: &mut Inner, agent: PreviewAgent, id: &str) -> Result<(), String> {
-        let key = agent.key().to_string();
-        let index = inner
-            .book
-            .sessions
-            .iter()
-            .position(|s| s.id == id && s.agent == key)
-            .ok_or("未找到该 Agent 的 Preview 会话")?;
-        let sid = inner.book.sessions[index].native_session_id.clone().ok_or("会话没有原生 session ID")?;
-        if !session_locked(&inner.book.sessions[index]) {
-            return Err("该会话没有待核对的 UNKNOWN 锁".into());
+    // Only observe the original response. Listing a native session, even on
+    // the same transport, says nothing about the result of this request.
+    fn reconcile(&self, inner: &mut Inner, agent: PreviewAgent, id: &str, request: &str) -> Result<(), String> {
+        let index = inner.book.sessions.iter()
+            .position(|s| s.agent == agent.key() && s.id == id).ok_or(UNKNOWN)?;
+        let session = &inner.book.sessions[index];
+        let sid = session.native_session_id.as_deref().ok_or(UNKNOWN)?;
+        let turn = session.turns.last().filter(|t| t.request == request).ok_or(UNKNOWN)?;
+        if matches!(turn.state.as_str(), "completed" | "notSent") {
+            // Lost IPC response. Require the committed record on disk too.
+            let stored = load_book(&self.book_path)?;
+            let saved = stored.sessions.get(index).ok_or(UNKNOWN)?;
+            if serde_json::to_value(saved).map_err(|_| UNKNOWN)? !=
+                serde_json::to_value(session).map_err(|_| UNKNOWN)? {
+                return Err(UNKNOWN.into());
+            }
+            return Ok(());
         }
-        let present = {
-            let conn = inner.connections.get_mut(&key).ok_or("请先连接 Preview")?;
-            if conn.blocked {
-                return Err("连接已锁定，请断开并重新连接后再核对".into());
-            }
-            if conn.client.pending_unknown(&sid).is_some() {
-                return Err("原连接仍有未决轮次，需断开重连后再核对".into());
-            }
-            list_native(&mut conn.client, &conn.cwd)?
-        };
-        if !present.contains(&sid) {
+        let conn = inner.connections.get_mut(agent.key()).ok_or(UNKNOWN)?;
+        if conn.blocked || !conn.client.pending_unknown(sid).is_some_and(|u| u.request_id == request) {
+            return Err(UNKNOWN.into());
+        }
+        let outcome = conn.client.poll_unknown_turn(sid, Duration::from_millis(150))
+            .map_err(protocol)?.ok_or(UNKNOWN)?;
+        if outcome.runtime_id != conn.client.runtime_id() || outcome.session_id != sid ||
+            outcome.request_id != request {
             return Err(UNKNOWN.into());
         }
         let mut next = inner.book.clone();
-        let turn = next.sessions[index]
-            .turns
-            .iter_mut()
-            .rev()
-            .find(|t| matches!(t.state.as_str(), "pending" | "unknown") && !t.reconciled)
-            .ok_or(UNKNOWN)?;
-        turn.reconciled = true;
+        let resolved = next.sessions[index].turns.last_mut().ok_or(UNKNOWN)?;
+        resolved.state = "completed".into();
+        resolved.outcome = Some(outcome);
+        resolved.reconciled = true;
         persist_book(&self.book_path, &next).map_err(|e| format!("{WRITE} · {e}"))?;
         inner.book = next;
         Ok(())
@@ -1578,30 +1600,39 @@ impl Host {
 
         match answer {
             Ok(outcome) => {
-                let turn = inner.book.sessions[index].turns.last_mut().ok_or(UNKNOWN)?;
+                let mut next = inner.book.clone();
+                let turn = next.sessions[index].turns.last_mut().ok_or(UNKNOWN)?;
                 turn.state = "completed".into();
                 turn.outcome = Some(outcome.clone());
                 turn.cancel_registered = cancel_registered;
-                if let Err(error) = persist_book(&self.book_path, &inner.book) {
-                    if let Some(conn) = inner.connections.get_mut(&key) {
-                        conn.blocked = true;
-                        conn.block_reason = Some(WRITE.into());
-                    }
+                if let Err(error) = persist_book(&self.book_path, &next) {
+                    // The pending record remains authoritative, including on restart.
+                    inner.book.sessions[index].turns.last_mut().ok_or(UNKNOWN)?.state = "unknown".into();
                     event(emit, "unknown", Value::Null, outcome.message_id.as_deref());
                     return Err(format!("{WRITE} · {UNKNOWN} · {error}"));
                 }
+                inner.book = next;
                 event(emit, "terminal", json!(outcome.stop_reason), outcome.message_id.as_deref());
                 event(emit, "committed", json!(outcome.business_result), outcome.message_id.as_deref());
                 Ok(())
             }
             Err(error) => {
                 let state = if submitted { "unknown" } else { "notSent" };
-                if let Some(turn) = inner.book.sessions[index].turns.last_mut() {
+                let mut next = inner.book.clone();
+                if let Some(turn) = next.sessions[index].turns.last_mut() {
                     turn.state = state.into();
                     turn.cancel_registered = cancel_registered;
                 }
-                let _ = persist_book(&self.book_path, &inner.book);
-                if let Some(conn) = inner.connections.get_mut(&key) {
+                let saved = persist_book(&self.book_path, &next).is_ok();
+                if saved {
+                    inner.book = next;
+                } else {
+                    inner.book.sessions[index].turns.last_mut().ok_or(UNKNOWN)?.state = "unknown".into();
+                }
+                // A timeout keeps the original ACP reader available for late
+                // evidence. Transport/protocol faults still quarantine the pipe.
+                if let Some(conn) = inner.connections.get_mut(&key)
+                    .filter(|_| !submitted || !matches!(error, AcpError::Timeout(_))) {
                     conn.blocked = true;
                     conn.block_reason = Some(if submitted {
                         format!("{} · {UNKNOWN}", protocol(error.clone()))
@@ -1609,7 +1640,7 @@ impl Host {
                         "未发送（传输在提交前失败）".into()
                     });
                 }
-                if submitted {
+                if submitted || !saved {
                     event(emit, "unknown", Value::Null, None);
                     Err(format!("{} · {UNKNOWN}", protocol(error)))
                 } else {

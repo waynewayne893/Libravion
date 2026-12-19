@@ -266,7 +266,7 @@ async fn native_preview_request(app: tauri::AppHandle, request: native_preview::
             let core = app.state::<Core>();
             core.db()?.require_project(*project_id).map_err(|e| e.to_string())?;
         }
-        app.state::<native_preview::Host>().handle(request, |event| { let _ = events.send(event); })
+        app.state::<native_preview::Host>().handle_ipc(request, |event| { let _ = events.send(event); })
     }).await.map_err(|_| "Native Preview 宿主中断，请核对持久化记录")?
 }
 
