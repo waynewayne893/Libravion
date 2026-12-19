@@ -86,3 +86,21 @@ jobs:
             apps/desktop/src-tauri/target/release/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 14
+      - name: Build and validate the portable ZIP
+        shell: pwsh
+        run: |
+          $commit = (git rev-parse HEAD).Trim()
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot establish the checked-out source commit.' }
+          ./apps/desktop/scripts/package-windows-portable.ps1 `
+            -HostExe './apps/desktop/src-tauri/target/release/Libravion.exe' `
+            -OutputDir './apps/desktop/src-tauri/target/release/portable' `
+            -ReleaseVersion '0.1.0-alpha.2' -SourceCommit $commit
+      - name: Upload the verified portable ZIP and hash
+        uses: actions/upload-artifact@v4
+        with:
+          name: libravion-alpha2-windows-x64-portable
+          path: |
+            apps/desktop/src-tauri/target/release/portable/Libravion-*-windows-x64-portable.zip
+            apps/desktop/src-tauri/target/release/portable/Libravion-*-windows-x64-portable.zip.sha256
+          if-no-files-found: error
+          retention-days: 14
