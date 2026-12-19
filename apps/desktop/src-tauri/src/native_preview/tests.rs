@@ -706,7 +706,7 @@ fn a_zero_length_agy_cli_is_not_an_installed_cli() {
         "a zero length file must not be reported as an installed CLI"
     );
     std::fs::write(&cli, b"MZ").unwrap();
-    assert_eq!(agy_command_path_in(&root), Some(cli));
+    assert_eq!(agy_command_path_in(&root), Some(cli.clone()));
     std::fs::remove_file(&cli).unwrap();
     assert!(
         agy_command_path_in(&root).is_none(),
