@@ -23,6 +23,7 @@ import {
   type HostAgentId,
   findComposerManifest,
   isPreviewHostAgent,
+  presentAgentStatus,
 } from './agentCapability'
 import type { HarnessCapabilityState } from './harness'
 import type { PreviewSnapshot } from './nativePreviewModel'
@@ -296,12 +297,12 @@ export function Alpha2App(props: Alpha2AppProps) {
   const composerHint = !composerManifest
     ? ''
     : composerManifest.availability === 'blocked_by_gate'
-      ? composerManifest.blockReasonUserCopy ?? '该 Agent 当前不可用。'
+      ? presentAgentStatus(composerManifest).reason ?? '该 Agent 当前不可用。'
       : composerManifest.models.length > 0 && !composerModelId
         ? '请选择模型后再发送。'
         : composerManifest.availability === 'ready'
           ? ''
-          : '正在连接本地 Agent 运行时…'
+          : presentAgentStatus(composerManifest).label
 
   const title =
     view === 'home'
@@ -402,7 +403,7 @@ export function Alpha2App(props: Alpha2AppProps) {
                 onThinkingChange={setComposerThinking}
                 text={composerText}
                 onTextChange={value => {
-                  if (value) setPreferredComposerAgent(composerAgentId)
+                  if (value) setPreferredComposerAgent(current => current ?? composerAgentId)
                   setComposerFailure(null)
                   setComposerText(value)
                 }}

@@ -238,6 +238,55 @@ test('the Antigravity manifest follows the host isolation gate and never reports
   assert.equal(disconnected.blockReasonUserCopy, undefined)
 })
 
+test('host and adapter blocks take precedence over a stale connected flag', () => {
+  const blockedAgy = buildAgyManifest({ state: agyState({ connected: true, blocked: true }), catalog: agyCatalog, isolation: agyIsolation })
+  assert.equal(blockedAgy.availability, 'blocked_by_gate')
+  assert.equal(blockedAgy.capabilities.plainTextChat, false)
+  const blockedCodex = buildCodexManifest({
+    models: [codexModel], capabilityState, connected: true, adapterBlocked: true, adapterWarning: 'raw host error',
+  })
+  assert.equal(blockedCodex.availability, 'blocked_by_gate')
+  assert.equal(blockedCodex.capabilities.plainTextChat, false)
+  const missingDsh = buildDshManifest({ state: undefined, catalog: null, installedVersion: null })
+  assert.equal(missingDsh.availability, 'blocked_by_gate')
+  assert.equal(missingDsh.capabilities.plainTextChat, false)
+})
+test('Agent picker, sidebar and settings report the same honest connection state', async () => {
+  const props = baseProps()
+  props.manifests = props.manifests.map(m => m.agentId === 'antigravity'
+    ? { ...m, availability: 'disconnected', connecting: false } : m)
+  const r = await mount(props)
+  const buttons = () => r.root.findAllByType('button')
+  const picker = buttons().find(n => n.props.id === 'home-agent')
+  assert.ok(picker)
+  await act(async () => picker.props.onClick())
+  const choice = buttons().find(n => n.props.role === 'option' && textOf(n).includes('Antigravity'))
+  assert.ok(choice)
+  assert.match(textOf(choice), /未连接/)
+  assert.equal(choice.findAll(n => n.type === 'span' && n.props.className === 'status-dot is-ready').length, 0)
+  const badge = buttons().find(n => n.props['aria-label'] === 'Antigravity 状态')
+  assert.match(badge.props.title, /未连接/)
+  await act(async () => buttons().find(n => n.props['aria-label'] === '设置、安全与开发者诊断').props.onClick())
+  await act(async () => buttons().find(n => textOf(n) === 'Agent 与账户').props.onClick())
+  const card = r.root.findAllByType('article').find(n => textOf(n).includes('Antigravity'))
+  assert.match(textOf(card), /未连接/)
+  assert.doesNotMatch(textOf(card), /已连接|未启动|额度/)
+  await act(async () => { r.unmount() })
+})
+
+test('a Quick Start draft stays assigned to the Agent the card explicitly selected', async () => {
+  const destinations = []
+  const r = await mount(baseProps({
+    onStartCodexSession: async () => { destinations.push('codex'); return true },
+    onStartPreviewSession: async () => { destinations.push('preview'); return true },
+  }))
+  const quick = r.root.findAllByType('button').find(n => textOf(n).includes('审阅技术方案与契约'))
+  await act(async () => quick.props.onClick())
+  assert.deepEqual(destinations, [], 'quick start only writes a draft')
+  await act(async () => r.root.findAllByType('textarea')[0].props.onKeyDown(enterEvent()))
+  assert.deepEqual(destinations, ['codex'])
+  await act(async () => { r.unmount() })
+})
 test('both host agents join one session list', () => {
   const snapshot = {
     agents: {},
@@ -410,7 +459,7 @@ test('the send entry stays closed while the Agent is not connected', async () =>
   await act(async () => { textarea.props.onKeyDown(enterEvent()) })
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 5)) })
   assert.equal(sent, 0)
-  assert.match(textOf(r.root), /正在连接本地 Agent 运行时/)
+  assert.match(textOf(r.root), /未连接/)
   await act(async () => { r.unmount() })
 })
 

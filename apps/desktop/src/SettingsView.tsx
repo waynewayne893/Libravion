@@ -7,7 +7,7 @@
 import type { ReactNode } from 'react'
 import { Copy, Cpu, Lock, ShieldCheck, Sliders, Terminal } from 'lucide-react'
 import { AgentBadge } from './AgentPicker'
-import { isAgentSelectable, type AgentCapabilityManifest } from './agentCapability'
+import { isAgentSelectable, presentAgentStatus, type AgentCapabilityManifest } from './agentCapability'
 import { isLiveChatAdmitted, type HarnessCapabilityState } from './harness'
 import type { PreviewSnapshot } from './nativePreviewModel'
 
@@ -48,7 +48,6 @@ export function SettingsView({
   diagnosticCopyState,
 }: SettingsViewProps) {
   const chatAdmitted = isLiveChatAdmitted(capabilityState)
-  const agy = manifests.find(manifest => manifest.agentId === 'antigravity')
   const agyIsolationProven =
     (previewSnapshot?.agents?.antigravity?.install as { isolation?: { proven?: boolean } } | undefined)
       ?.isolation?.proven === true
@@ -112,6 +111,7 @@ export function SettingsView({
             <div className="alpha2-agent-cards">
               {manifests.map(manifest => {
                 const blocked = !isAgentSelectable(manifest)
+                const status = presentAgentStatus(manifest)
                 return (
                   <article
                     key={manifest.agentId}
@@ -125,40 +125,18 @@ export function SettingsView({
                             {manifest.displayName}
                             {blocked && <Lock size={12} />}
                           </strong>
-                          <small>
-                            {manifest.agentId === 'codex'
-                              ? '本地 Codex Native · 已就绪'
-                              : manifest.agentId === 'deepseek-harness'
-                                ? 'DeepSeek Harness · 本地'
-                                : '本地入口已发现 · 未启动'}
-                          </small>
                         </div>
                       </div>
-                      <span
-                        className={
-                          'control-chip ' +
-                          (blocked
-                            ? 'is-blocked'
-                            : manifest.availability === 'ready'
-                              ? 'is-ready'
-                              : 'is-idle')
-                        }
-                      >
-                        {blocked
-                          ? '暂不可用'
-                          : manifest.availability === 'ready'
-                            ? '已连接'
-                            : '未连接'}
-                      </span>
+                      <span className={'control-chip ' + status.tone}>{status.label}</span>
                     </div>
-                    {manifest.blockReasonUserCopy ? (
-                      <p className="alpha2-block-reason">{manifest.blockReasonUserCopy}</p>
+                    {status.reason ? (
+                      <p className="alpha2-block-reason">{status.reason}</p>
                     ) : (
                       <div className="alpha2-agent-facts">
-                        <div>
+                        {manifest.capabilities.plainTextChat && <div>
                           <small>支持能力</small>
                           <span>纯文本对话</span>
-                        </div>
+                        </div>}
                         <div>
                           <small>可用模型</small>
                           <span>
@@ -166,10 +144,6 @@ export function SettingsView({
                               ? manifest.models.map(model => model.label).join(' / ')
                               : '未知'}
                           </span>
-                        </div>
-                        <div>
-                          <small>额度</small>
-                          <span>未知</span>
                         </div>
                       </div>
                     )}
@@ -213,14 +187,6 @@ export function SettingsView({
                     state: '尚未正式准入',
                     ok: false,
                     detail: '当前所有已连接 Agent 均如实运行于本地环境。',
-                  },
-                  {
-                    title: 'Antigravity 原生接入',
-                    state: '安全门禁阻断',
-                    ok: false,
-                    detail:
-                      agy?.blockReasonUserCopy ??
-                      'Antigravity 的独立目录隔离尚未通过安全验证，禁止通过界面绕过门禁。',
                   },
                 ].map(row => (
                   <div key={row.title} className="alpha2-admission-row">

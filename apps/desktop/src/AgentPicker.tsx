@@ -10,6 +10,7 @@ import { ChevronDown, Gauge, Lock } from 'lucide-react'
 import {
   findModel,
   isAgentSelectable,
+  presentAgentStatus,
   THINKING_LEVEL_LABELS,
   type AgentCapabilityManifest,
   type AgentId,
@@ -111,7 +112,7 @@ export function AgentPicker({
 
         {open && (
           <div className="agent-picker-pop" role="listbox" id={listId} aria-label="选择 Agent">
-            <p className="agent-picker-group">可用</p>
+            <p className="agent-picker-group">选择 Agent</p>
             {usable.map(manifest => (
               <button
                 key={manifest.agentId}
@@ -127,13 +128,9 @@ export function AgentPicker({
                 <AgentBadge manifest={manifest} size="lg" />
                 <span className="agent-picker-item-text">
                   <strong>{manifest.displayName}</strong>
-                  <small>
-                    {manifest.models.length
-                      ? `${manifest.models.length} 个模型 · 本地对话`
-                      : '本地对话'}
-                  </small>
+                  <small>{presentAgentStatus(manifest).label}</small>
                 </span>
-                <span className="status-dot is-ready" aria-hidden="true" />
+                <span className={`status-dot ${presentAgentStatus(manifest).tone}`} aria-hidden="true" />
               </button>
             ))}
 
@@ -147,7 +144,7 @@ export function AgentPicker({
                       <strong>
                         {manifest.displayName} <Lock size={12} />
                       </strong>
-                      <small>安全隔离门禁阻断</small>
+                      <small>{presentAgentStatus(manifest).reason}</small>
                     </span>
                     <button
                       type="button"

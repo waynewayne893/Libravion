@@ -10,7 +10,7 @@ import { ArrowUp, Laptop } from 'lucide-react'
 import darkMark from '../../../docs/assets/brand/libravion-mark-dark.svg'
 import lightMark from '../../../docs/assets/brand/libravion-mark-light.svg'
 import { AgentPicker } from './AgentPicker'
-import { isAgentSelectable, type AgentCapabilityManifest, type AgentId } from './agentCapability'
+import { AGENT_BADGE_CODES, type AgentCapabilityManifest, type AgentId } from './agentCapability'
 
 export type QuickStart = {
   agentId: AgentId
@@ -34,9 +34,9 @@ const QUICK_START_CONTENT: Partial<Record<AgentId, QuickStart>> = {
   },
   antigravity: {
     agentId: 'antigravity',
-    title: 'Antigravity',
-    detail: '安全隔离门禁阻断，当前无法启用。',
-    prompt: '',
+    title: '比较可选方案',
+    detail: '先用纯文本对照候选方案与取舍。',
+    prompt: '帮我比较这几个方案的优点、风险和验证方式。',
   },
 }
 
@@ -91,7 +91,7 @@ export function HomeComposer({
 
   const current = manifests.find(manifest => manifest.agentId === agentId)
   const quickCards = manifests
-    .filter(manifest => isAgentSelectable(manifest) && manifest.models.length > 0)
+    .filter(manifest => manifest.availability === 'ready' && manifest.capabilities.plainTextChat && manifest.models.length > 0)
     .slice(0, 3)
     .map(manifest => QUICK_START_CONTENT[manifest.agentId])
     .filter((card): card is QuickStart => card !== undefined)
@@ -195,7 +195,7 @@ export function HomeComposer({
                   }}
                 >
                   <span className={`agent-badge agent-badge-sm agent-badge-${card.agentId}`} aria-hidden="true">
-                    {card.agentId === 'codex' ? 'CX' : 'DS'}
+                    {AGENT_BADGE_CODES[card.agentId]}
                   </span>
                   <strong>{card.title}</strong>
                   <small>{card.detail}</small>

@@ -1818,10 +1818,6 @@ export function Desktop() {
           <small>运行位置</small>
           <span>本地</span>
         </div>
-        <div>
-          <small>额度</small>
-          <span>未知</span>
-        </div>
       </div>
     </section>
   )

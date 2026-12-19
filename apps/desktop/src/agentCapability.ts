@@ -42,6 +42,7 @@ export type AgentCapabilityManifest = {
   displayName: string
   badgeCode: string
   availability: AgentAvailability
+  connecting?: boolean
   blockReasonUserCopy?: string
   executionScope: 'local' | 'cloud'
   models: CapabilityModel[]
@@ -110,6 +111,14 @@ function orderLevels(levels: ThinkingLevel[]): ThinkingLevel[] {
 
 export function isAgentSelectable(manifest: AgentCapabilityManifest): boolean {
   return manifest.availability !== 'blocked_by_gate'
+}
+
+export function presentAgentStatus(manifest: AgentCapabilityManifest) {
+  if (manifest.availability === 'blocked_by_gate') return {
+    label: '暂不可用', tone: 'is-blocked', reason: manifest.blockReasonUserCopy ?? '该 Agent 当前不可用。',
+  } as const
+  if (manifest.availability === 'ready') return { label: '已连接', tone: 'is-ready', reason: null } as const
+  return { label: manifest.connecting ? '正在连接' : '未连接', tone: 'is-idle', reason: null } as const
 }
 
 export function findModel(
@@ -181,7 +190,7 @@ export function buildCodexManifest(input: CodexManifestInput): AgentCapabilityMa
     agentId: 'codex',
     displayName: AGENT_DISPLAY_NAMES.codex,
     badgeCode: AGENT_BADGE_CODES.codex,
-    availability: !admitted
+    availability: !admitted || input.adapterBlocked
       ? 'blocked_by_gate'
       : input.connected
         ? 'ready'
@@ -189,7 +198,7 @@ export function buildCodexManifest(input: CodexManifestInput): AgentCapabilityMa
     executionScope: 'local',
     models,
     capabilities: {
-      plainTextChat: admitted,
+      plainTextChat: admitted && !input.adapterBlocked,
       attachments: false,
       workspaceWriteAdmitted: false,
       cloudRelayAdmitted: false,
@@ -266,13 +275,15 @@ export function buildDshManifest(input: DshManifestInput): AgentCapabilityManife
   const catalog = input.catalog
   const models = modelsFromCatalog(catalog)
 
-  const blocked = state?.blocked === true
+  const notDiscovered = !state && !input.installedVersion
+  const blocked = state?.blocked === true || notDiscovered
   const connected = state?.connected === true
   const manifest: AgentCapabilityManifest = {
     agentId: 'deepseek-harness',
     displayName: AGENT_DISPLAY_NAMES['deepseek-harness'],
     badgeCode: AGENT_BADGE_CODES['deepseek-harness'],
     availability: blocked ? 'blocked_by_gate' : connected ? 'ready' : 'disconnected',
+    connecting: state?.connecting === true,
     executionScope: 'local',
     models,
     capabilities: {
@@ -288,7 +299,7 @@ export function buildDshManifest(input: DshManifestInput): AgentCapabilityManife
     // The host reason may name the protocol and its internal states. The default
     // interface must stay free of engineering identifiers, so the user copy is
     // fixed here and the raw reason is only shown in developer diagnostics.
-    manifest.blockReasonUserCopy = DSH_BLOCK_REASON
+    manifest.blockReasonUserCopy = notDiscovered ? '尚未发现本机 DeepSeek Harness。' : DSH_BLOCK_REASON
   }
   return manifest
 }
@@ -312,16 +323,18 @@ export const AGY_BLOCK_REASON =
 export function buildAgyManifest(input: AgyManifestInput): AgentCapabilityManifest {
   const isolation = input.isolation
   const safe = isolation?.safe === true
+  const hostBlocked = input.state?.blocked === true
   const connected = input.state?.connected === true
   const manifest: AgentCapabilityManifest = {
     agentId: 'antigravity',
     displayName: AGENT_DISPLAY_NAMES.antigravity,
     badgeCode: AGENT_BADGE_CODES.antigravity,
-    availability: !safe ? 'blocked_by_gate' : connected ? 'ready' : 'disconnected',
+    availability: !safe || hostBlocked ? 'blocked_by_gate' : connected ? 'ready' : 'disconnected',
+    connecting: input.state?.connecting === true,
     executionScope: 'local',
     models: safe ? modelsFromCatalog(input.catalog) : [],
     capabilities: {
-      plainTextChat: safe && connected,
+      plainTextChat: safe && !hostBlocked && connected,
       attachments: false,
       workspaceWriteAdmitted: false,
       cloudRelayAdmitted: false,
@@ -335,6 +348,8 @@ export function buildAgyManifest(input: AgyManifestInput): AgentCapabilityManife
     // copy is fixed here and the raw reason is only shown in developer
     // diagnostics.
     manifest.blockReasonUserCopy = AGY_BLOCK_REASON
+  } else if (hostBlocked) {
+    manifest.blockReasonUserCopy = 'Antigravity 当前无法连接，请在诊断页核对运行状态。'
   }
   return manifest
 }

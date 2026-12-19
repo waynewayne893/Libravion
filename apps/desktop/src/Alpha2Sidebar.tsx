@@ -18,7 +18,7 @@ import {
 import darkMark from '../../../docs/assets/brand/libravion-mark-dark.svg'
 import lightMark from '../../../docs/assets/brand/libravion-mark-light.svg'
 import { AgentBadge } from './AgentPicker'
-import { AGENT_BADGE_CODES, isAgentSelectable, type AgentCapabilityManifest } from './agentCapability'
+import { AGENT_BADGE_CODES, presentAgentStatus, type AgentCapabilityManifest } from './agentCapability'
 import type { UnifiedSession, UnifiedSessionGroup } from './unifiedSession'
 
 export type Alpha2SidebarProps = {
@@ -69,6 +69,7 @@ export function Alpha2Sidebar({
 }: Alpha2SidebarProps) {
   const [quickAgent, setQuickAgent] = useState<string | null>(null)
   const quick = manifests.find(manifest => manifest.agentId === quickAgent)
+  const quickStatus = quick ? presentAgentStatus(quick) : null
 
   return (
     <aside
@@ -203,14 +204,13 @@ export function Alpha2Sidebar({
           <div className="alpha2-side-foot">
             <div className="alpha2-agent-strip">
               {manifests.map(manifest => {
-                const blocked = !isAgentSelectable(manifest)
-                const connected = manifest.availability === 'ready'
+                const status = presentAgentStatus(manifest)
                 return (
                   <button
                     key={manifest.agentId}
                     type="button"
                     className={`alpha2-agent-chip${quickAgent === manifest.agentId ? ' is-open' : ''}`}
-                    title={`${manifest.displayName} · ${blocked ? '暂不可用' : connected ? '已连接' : '未连接'}`}
+                    title={`${manifest.displayName} · ${status.label}`}
                     aria-label={`${manifest.displayName} 状态`}
                     onClick={() =>
                       setQuickAgent(current => (current === manifest.agentId ? null : manifest.agentId))
@@ -218,7 +218,7 @@ export function Alpha2Sidebar({
                   >
                     <AgentBadge manifest={manifest} />
                     <span
-                      className={`status-dot ${blocked ? 'is-blocked' : connected ? 'is-ready' : 'is-idle'}`}
+                      className={`status-dot ${status.tone}`}
                       aria-hidden="true"
                     />
                   </button>
@@ -235,32 +235,22 @@ export function Alpha2Sidebar({
               <Settings />
             </button>
 
-            {quick && (
+            {quick && quickStatus && (
               <div className="alpha2-agent-popover" role="dialog" aria-label={`${quick.displayName} 状态`}>
                 <div className="alpha2-agent-popover-head">
                   <AgentBadge manifest={quick} size="lg" />
                   <div>
                     <strong>{quick.displayName}</strong>
-                    <small>
-                      {!isAgentSelectable(quick)
-                        ? '暂不可用 · 安全隔离门禁阻断'
-                        : quick.availability === 'ready'
-                          ? '已连接 · 本地'
-                          : '未连接 · 本地'}
-                    </small>
+                    <small>{quickStatus.label}</small>
                   </div>
                 </div>
-                {quick.blockReasonUserCopy ? (
-                  <p className="alpha2-agent-popover-reason">{quick.blockReasonUserCopy}</p>
+                {quickStatus.reason ? (
+                  <p className="alpha2-agent-popover-reason">{quickStatus.reason}</p>
                 ) : (
                   <div className="alpha2-agent-popover-grid">
                     <div>
                       <small>可用模型</small>
                       <span>{quick.models.length}</span>
-                    </div>
-                    <div>
-                      <small>额度</small>
-                      <span>未知</span>
                     </div>
                   </div>
                 )}
