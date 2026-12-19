@@ -5,6 +5,7 @@
 - 输入为 `dot/alpha2-dual-acp-validation` @ `276850f474d61ec1c2fefadad5260d5586a37f04`。独立分支为 `codex/track-a-dual-runtime-stop`。仅放行 Codex 与 DSH 的重叠提交。Codex 继续使用独占 registry 和完整轮次绑定，Preview 继续使用单个活动槽及宿主签发的请求 ID。取消回执只表示已登记。
 - Linux 离线执行记录：Node 24 的 11 个无组件测试文件共 55 项通过。另用临时 Babel、ReactDOM 19.1.1、模拟 DOM 和 Tauri IPC 替身运行 `alpha2-agent-gate`、`alpha2-unified-workspace`、`desktop-connection`、`desktop-no-provider` 四组用例，43 项通过。新增双向用例在基线上均因第二个 Agent 无法发送而失败。修复后两个入口在首次请求仍挂起时都被调用，跨项目停止仅命中原请求，另一端继续输出并完成。另行直连两个 Node 协议替身，观察到 Codex 中断退出后 DSH 才输出第二段并返回 `end_turn`。
 - 待 Windows 复核：npm 依赖下载返回 403，本环境缺少 tsc 和 Cargo。须用锁定依赖复跑 `npm run typecheck` 和 `npm test`，在 `apps/desktop/src-tauri` 执行 `cargo test dual_runtime_codex_stop_leaves_dsh_prompt_running`，核对 Windows Job 退出证明和 DSH 持久化结果。实际桌面双向并行、跨项目定向停止和迟到事件仍未实机验收。本轮未发起供应商请求。
+- 实现提交 `3b8861e8db74a033f08736ed2f81f872a9880a4a` 的只读审计见[原生执行事件](docs/delivery/TRACK-A-NATIVE-EVENTS.md)和[工程目录权限](docs/delivery/TRACK-A-WORKSPACE-AUTHORITY.md)。目录拒绝回归为用例设计，未执行。
 
 ## LIBRAVION-UX-001 · Alpha.2 三 Agent 统一工作台集成（第三轮）
 
