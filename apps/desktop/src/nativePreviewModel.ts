@@ -132,6 +132,20 @@ export function isPreviewSnapshot(value: unknown): value is PreviewSnapshot {
   )
 }
 
+/**
+ * Decides what the cancel arm may commit.
+ *
+ * The host answers a cancel with a receipt (`queued`, `stopConfirmed`), never
+ * with a workspace snapshot. Committing that receipt would empty the
+ * workspace, so only a real snapshot may replace the committed one.
+ */
+export function resolveCancelReceipt(receipt: unknown, snapshot: unknown): PreviewSnapshot | null {
+  // The receipt never replaces the committed snapshot, not even when it
+  // happens to look like one. Only the re-read snapshot may.
+  if (isPreviewSnapshot(receipt)) return null
+  return isPreviewSnapshot(snapshot) ? snapshot : null
+}
+
 export const PREVIEW_STREAM_LABELS: Record<string, string> = {
   registered: '请求已登记',
   delta: '正在回复',

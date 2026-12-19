@@ -17,7 +17,7 @@ import {
 } from '../src/agentCapability.ts'
 import { groupUnifiedSessions, previewSessionsToUnified } from '../src/unifiedSession.ts'
 import { decidePreviewTurn, previewSelectionRequired, PREVIEW_BLOCK_COPY } from '../src/previewPolicy.ts'
-import { isPreviewSnapshot } from '../src/nativePreviewModel.ts'
+import { isPreviewSnapshot, resolveCancelReceipt } from '../src/nativePreviewModel.ts'
 
 globalThis.window = globalThis
 globalThis.document = {
@@ -257,6 +257,18 @@ test('a cancel receipt is not a workspace snapshot', () => {
   assert.equal(isPreviewSnapshot(null), false)
   assert.equal(isPreviewSnapshot('cancel'), false)
   assert.equal(isPreviewSnapshot({ agents: {}, sessions: [] }), true)
+})
+
+test('the cancel arm commits a snapshot and never the receipt', () => {
+  const snapshot = { agents: { dsh: {}, antigravity: {} }, sessions: [] }
+  const receipt = { queued: true, stopConfirmed: false }
+  // The re-read snapshot is what the workspace keeps.
+  assert.equal(resolveCancelReceipt(receipt, snapshot), snapshot)
+  // A receipt alone is never committed.
+  assert.equal(resolveCancelReceipt(receipt, null), null)
+  assert.equal(resolveCancelReceipt(receipt, { nonsense: true }), null)
+  // A receipt that looks like a snapshot is refused all the same.
+  assert.equal(resolveCancelReceipt(snapshot, null), null)
 })
 
 test('the turn policy refuses a turn that may not run', () => {

@@ -81,7 +81,7 @@ CLI 1.5.32 这一身份有三个独立出处：`apps/desktop/src-tauri/NATIVE_PR
 - `agy_isolation_proof_is_bound_to_the_traced_argv_and_the_verified_cli_identity`：改动启动参数或换一个 CLI 版本都会撤销证明；宿主报告它核验过的版本。
 - `agy_connect_refuses_a_cli_that_is_not_the_verified_identity`：合成对端报告 `1.5.31` 时连接被拒绝，快照显示未连接。
 - `a_zero_length_agy_cli_is_not_an_installed_cli`：零字节文件不是已安装的 CLI。
-- 前端：AGY 与 DSH 同列一个列表；AGY 清单随宿主门禁变化且额度始终禁用；取消回执不是快照；轮次策略拒绝无目录、无请求身份、上锁与会话未打开的情况；默认界面无工程标识；AGY 会话视图提供与 DSH 相同的恢复动作。
+- 前端：AGY 与 DSH 同列一个列表；AGY 清单随宿主门禁变化且额度始终禁用；取消回执不是快照，且取消通道只会提交真实快照（`resolveCancelReceipt`）；轮次策略拒绝无目录、无请求身份、上锁与会话未打开的情况；默认界面无工程标识；AGY 会话视图提供与 DSH 相同的恢复动作。
 
 ## 构建、部署与实机验收
 
@@ -127,6 +127,11 @@ CLI 1.5.32 这一身份有三个独立出处：`apps/desktop/src-tauri/NATIVE_PR
 三个 Agent 的连接状态条读数：`Codex · 已连接`、`DeepSeek Harness · 已连接`、`Antigravity · 已连接`。
 
 Antigravity 的 CLI 身份由宿主在握手时核对：本机这份 CLI 报告的版本被接受，因此连接成立；版本不符的 CLI 会在同一位置被拒绝，测试 `agy_connect_refuses_a_cli_that_is_not_the_verified_identity` 覆盖了这条拒绝路径。
+
+### 本轮验收在本机留下的痕迹
+
+- 实机验收向这台机器上的 Antigravity 账户发了一条 `只回复 OK`（真实调用，消耗该账户的额度），并在交付目录的 `workspace-v1/` 里留下一个会话与一轮记录（`antigravity-s1`）。该目录是运行时状态，不计入 `SHA256SUMS.txt`。
+- 候选二进制由提交 `bbdcb4c92` 构建；其后的提交 `30fa689f` 只补充交付记录、验收脚本与打包脚本（`git diff --stat bbdcb4c92..30fa689f` 只有 HANDOFF、两个脚本与本文档），不含任何运行时代码。
 
 ### 验证范围与限制
 

@@ -10,6 +10,7 @@ import { Channel, invoke } from '@tauri-apps/api/core'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   isPreviewSnapshot,
+  resolveCancelReceipt,
   type PreviewAgent,
   type PreviewSnapshot,
   type PreviewStreamEvent,
@@ -175,12 +176,9 @@ export function usePreviewHost(): PreviewHost {
         // the whole snapshot and lose every agent, session and gate report.
         // The status is re-read instead; the receipt only drives the UI.
         const receipt = await previewIpc<unknown>({ op: 'cancel', agent, id, request })
-        if (!isPreviewSnapshot(receipt)) {
-          const next = await previewIpc({ op: 'status' })
-          if (isPreviewSnapshot(next)) commit(next)
-        } else {
-          commit(receipt)
-        }
+        const next = await previewIpc({ op: 'status' })
+        const resolved = resolveCancelReceipt(receipt, next)
+        if (resolved) commit(resolved)
         setStream(current =>
           current && current.agent === agent && current.id === id
             ? {
