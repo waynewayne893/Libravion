@@ -8,11 +8,11 @@
 - [√] **取消回执不再覆盖工作台快照**：宿主对取消回答的是回执（`{"queued":true,"stopConfirmed":false}`），前端改为收到回执后重读 `status`，并用 `isPreviewSnapshot()` 拦截非快照响应。
 - [√] **模型 / 思考强度应用失败即禁止发送**：新增 `previewPolicy.ts`（`decidePreviewTurn` / `previewSelectionRequired`）；应用失败保留输入、给出固定文案且不发送。跨 Agent 切换同时切换归属的宿主与流式状态。
 - [√] **宿主原文只进开发者诊断**：默认界面只出现固定文案；回归断言默认界面不含 `ACP`、`PID`、`Runtime ID`、`Medium IL`、`strictMediumVerified`、`policy=null`、`LIBRAVION_AGY_ISOLATION_PROVEN`、`fixture`、`SQLite`、`UNKNOWN`、`Pool`。
-- [√] **一处诚实性修正**：零字节文件不再被报告为已安装的 CLI（`agy_command_path_in`）。本机的 `agy.exe` 正是 0 字节占位文件，因此 AGY 在本机如实阻断，而不是「未连接但可点」。
+- [√] **一处诚实性修正**：零字节文件不再被报告为已安装的 CLI（`agy_command_path_in`，跟随符号链接读取目标长度）。本机的 `%LOCALAPPDATA%\agy\bin\agy.exe` 是一个符号链接，指向 D 盘上 310,732,544 字节的真实可执行文件（`D:\金山毒霸搬家目录(勿删改)\大文件\安装包\agy_2.exe`），因此宿主如实报告「入口已发现」并尝试启动它。
 - [√] 工程检查：`npm run typecheck`、`npm run build`（1720 modules）通过；`npm test` **105 tests / 105 pass / 0 fail**。
 - [√] **CI 首跑暴露两处既有竞态**：本轮新增的 `cargo test` 步骤第一次在 `windows-latest` 上运行宿主回归，两条既有的崩溃回收用例（`unknown_turn_*`）失败——原因是它们在同一 tick 读取内核异步更新的作业对象计数。已改为等待宿主观察到进程消失（`wait_until_disconnected`），全部断言保留。这是既有竞态，不是本轮改动引入。
 - [ ] 本机无法运行 `cargo check` / `cargo test`（`link.exe` 报 LNK1104，构建脚本本身也要链接），宿主回归因此全部交给 CI 的 `windows-latest`。
-- [ ] **本机无法验证 AGY 的真实会话**：本机 `%LOCALAPPDATA%\agy\bin\agy.exe` 是 0 字节占位文件（SHA-256 `BF14C83056131BBB96E0C33CE2596483664CFE94CD3702744F1644F41280902A`），AGY 在本机如实阻断。AGY 的真实会话证据在 AGY 交接分支的实机（CLI 1.5.32）上，见 [AGY-NATIVE-002](docs/delivery/AGY-NATIVE-002.md)。
+- [ ] **AGY 的真实会话仍需在已验证的 CLI 上验收**：本机的 CLI 是上面那个符号链接，宿主如实报告入口已发现并尝试启动；连接结果（握手版本与拒绝原因）记录在开发者诊断页。AGY 的真实会话证据在 AGY 交接分支的实机（CLI 1.5.32）上，见 [AGY-NATIVE-002](docs/delivery/AGY-NATIVE-002.md)。
 - 交付证据：[Alpha.2 三 Agent 统一工作台](docs/delivery/ALPHA2-TRIPLE-AGENT.md)。
 
 ## LIBRAVION-UX-001 · Alpha.2 P0 收敛与 Windows 交付（第二轮）

@@ -60,7 +60,9 @@ CLI 1.5.32 这一身份有三个独立出处：`apps/desktop/src-tauri/NATIVE_PR
 
 ### 6 · 一处诚实性修正：零字节 CLI 不是已安装的 CLI
 
-`%LOCALAPPDATA%\agy\bin\agy.exe` 若存在但长度为 0，它不是可运行的 CLI。宿主探测现在要求文件非空，否则报告「未找到可用的 Antigravity CLI」并保持 AGY 阻断。本机正是这种占位文件，因此本机的 AGY 状态是**如实阻断**，而不是「未连接但可点」。这条行为由 `a_zero_length_agy_cli_is_not_an_installed_cli` 覆盖。
+若 CLI 文件存在但长度为 0，它不是可运行的 CLI。宿主探测现在跟随符号链接读取目标长度并要求非空，否则报告「未找到可用的 Antigravity CLI」并保持 AGY 阻断。这条行为由 `a_zero_length_agy_cli_is_not_an_installed_cli` 覆盖。
+
+本机的 `%LOCALAPPDATA%\agy\bin\agy.exe` 是一个**符号链接**，指向 `D:\金山毒霸搬家目录(勿删改)\大文件\安装包\agy_2.exe`（310,732,544 字节的真实可执行文件）。因此宿主如实报告「入口已发现」并尝试启动 Antigravity；它自己的连接结果（握手版本与拒绝原因）记录在开发者诊断页。
 
 ## 工程检查
 
@@ -83,6 +85,6 @@ CLI 1.5.32 这一身份有三个独立出处：`apps/desktop/src-tauri/NATIVE_PR
 
 ## 验证范围与限制
 
-- **本机的 Antigravity CLI 是 0 字节占位文件**（`%LOCALAPPDATA%\agy\bin\agy.exe`，SHA-256 `BF14C830…`），因此本机只能如实验证 AGY 的**门禁**行为，不能验证 AGY 的真实会话。AGY 的真实会话证据在 AGY 交接分支的实机（`D:\Libravion\agy-native-002-proof\candidate\Libravion.exe`，CLI 1.5.32）上，见 `docs/delivery/AGY-NATIVE-002.md`。
+- 本机的 Antigravity CLI 是指向真实可执行文件的符号链接（见第 6 节），宿主会尝试启动它；它的握手版本与连接结果记录在开发者诊断页。AGY 的**真实会话**证据仍然来自 AGY 交接分支的实机（`D:\Libravion\agy-native-002-proof\candidate\Libravion.exe`，CLI 1.5.32），见 `docs/delivery/AGY-NATIVE-002.md`。
 - 本轮没有新增专用页面、额度读取、工程写入、自动派工或云端接力入口；这些仍按原门禁如实标注「尚未正式准入」。
 - 取消只登记，不证明停止；本地进程退出仍表述为「已意外退出 / 执行已中断 / 无法自动续跑」。

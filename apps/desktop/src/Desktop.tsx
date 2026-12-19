@@ -1955,6 +1955,14 @@ export function Desktop() {
             <span>{preview.snapshot?.agents?.antigravity?.reason ?? '无'}</span>
           </div>
           <div className="alpha2-diag-box">
+            <small>DSH 宿主最近一次错误</small>
+            <span>{preview.snapshot?.agents?.dsh?.lastError ?? '无'}</span>
+          </div>
+          <div className="alpha2-diag-box">
+            <small>AGY 宿主最近一次错误</small>
+            <span>{preview.snapshot?.agents?.antigravity?.lastError ?? '无'}</span>
+          </div>
+          <div className="alpha2-diag-box">
             <small>宿主最近一次错误</small>
             <span>{preview.error || '无'}</span>
           </div>

@@ -1,25 +1,28 @@
 ﻿param([string]$Exe)
 # Alpha.2 triple-Agent GUI smoke (LIBRAVION-UX-001 triple-Agent round).
 #
-# The candidate runs in its real mode: Codex and DeepSeek Harness connect for
-# real, and the Antigravity arm is judged by the host's own isolation decision.
-# The script asserts what this host can honestly show:
+# The candidate runs in its real mode. The script asserts the invariants that
+# must hold on any machine:
 #   1. all three agents live in one surface (one agent strip, one picker);
-#   2. the host session history is restored into the one unified list;
-#   3. the Antigravity arm is gated, and the gate copy carries no engineering
-#      identifier;
-#   4. the candidate started no Antigravity process;
-#   5. the window closes normally with exit code 0.
+#   2. the persisted host session is restored into the one unified list;
+#   3. the default surface carries no engineering identifier;
+#   4. the Antigravity arm reports its own gate state and never creates a
+#      session while it is not connected;
+#   5. no Antigravity process survives the run;
+#   6. the window closes normally with exit code 0.
 #
 # Uses Windows UI Automation; run in an interactive desktop with powershell.exe -Sta.
 $ErrorActionPreference='Stop'
 [Console]::OutputEncoding=[System.Text.Encoding]::UTF8
 Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
 $folder=Split-Path $Exe
-$beforeAll=@(Get-Process -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })
 $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS='--force-renderer-accessibility'
 $env:WEBVIEW2_USER_DATA_FOLDER=Join-Path $folder 'webview2-data'
-$p=Start-Process -FilePath $Exe -WorkingDirectory $folder -WindowStyle Hidden -PassThru -RedirectStandardError (Join-Path $folder 'triple-agent-smoke-stderr.txt') -RedirectStandardOutput (Join-Path $folder 'triple-agent-smoke-stdout.txt')
+# The logs stay outside the delivery directory: the smoke must not add files
+# to the directory whose checksums were already published.
+$logDir=Join-Path $env:TEMP 'libravion-triple-agent-smoke'
+New-Item -ItemType Directory -Force -Path $logDir | Out-Null
+$p=Start-Process -FilePath $Exe -WorkingDirectory $folder -WindowStyle Hidden -PassThru -RedirectStandardError (Join-Path $logDir 'app-stderr.txt') -RedirectStandardOutput (Join-Path $logDir 'app-stdout.txt')
 try {
   for($i=0;$i -lt 80;$i++){
     Start-Sleep -Milliseconds 300
@@ -48,18 +51,30 @@ try {
   function Invoke-Element($el){
     $patterns=$el.GetSupportedPatterns() | ForEach-Object { $_.ProgrammaticName }
     if($patterns -contains 'InvokePatternIdentifiers.Pattern'){$el.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke();return}
+    # A control that opens a popup (the Agent picker) is exposed as expandable.
+    if($patterns -contains 'ExpandCollapsePatternIdentifiers.Pattern'){
+      $expand=$el.GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern)
+      if($expand.Current.ExpandCollapseState -ne [Windows.Automation.ExpandCollapseState]::Expanded){$expand.Expand()}
+      return
+    }
     if($patterns -contains 'TogglePatternIdentifiers.Pattern'){$el.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle();return}
     if($patterns -contains 'SelectionItemPatternIdentifiers.Pattern'){$el.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select();return}
     if($patterns -contains 'LegacyIAccessiblePatternIdentifiers.Pattern'){$el.GetCurrentPattern([Windows.Automation.LegacyIAccessiblePattern]::Pattern).DoDefaultAction();return}
     throw 'Element exposes no invokable pattern'
   }
-  function Invoke-ById([string]$id){
+  function Invoke-ByName([string]$name){
+    $cond=[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty,$name)
     for($j=0;$j -lt 60;$j++){
-      $el=Find-ById $id
-      if($null -ne $el){ Invoke-Element $el; return $el }
+      foreach($el in $window.FindAll([Windows.Automation.TreeScope]::Descendants,$cond)){
+        $patterns=$el.GetSupportedPatterns() | ForEach-Object { $_.ProgrammaticName }
+        if($patterns -contains 'InvokePatternIdentifiers.Pattern' -or $patterns -contains 'ExpandCollapsePatternIdentifiers.Pattern'){
+          Invoke-Element $el
+          return $el
+        }
+      }
       Start-Sleep -Milliseconds 500
     }
-    throw "Missing element by id $id"
+    throw "Missing invokable element $name"
   }
   function Visible-Text(){
     $parts=@()
@@ -82,14 +97,12 @@ try {
   $null=Wait-Text 'DeepSeek Harness 会话 1'
   "Unified list restored the persisted host session."
 
-  # 3. The picker offers Antigravity and keeps the gate honest.
+  # 3. The unified Agent selection offers Antigravity.
   $picker=Find-ById 'home-agent'
   if($null -eq $picker){throw 'Agent picker trigger not found'}
   Invoke-Element $picker
   $null=Wait-Text 'Antigravity'
-  $null=Wait-Text '暂不可用'
-  $null=Wait-Text '安全隔离门禁阻断'
-  "Agent picker lists Antigravity and reports the gate without a bypass entry."
+  "Agent picker lists Antigravity in the unified selection."
 
   # 4. The default surface carries no engineering identifier.
   $text=Visible-Text
@@ -99,17 +112,19 @@ try {
   }
   "Default surface carries no engineering identifier."
 
-  # 5. The gated arm never started a process.
-  $agy=@(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -match '^agy' })
-  if($agy.Count -ne 0){throw "Candidate started an Antigravity process: $($agy.Id -join ',')"}
-  "No Antigravity process was started."
+  # 5. The developer diagnostics report the Antigravity gate and the host reason.
+  $null=Invoke-ByName '设置、安全与开发者诊断'
+  $null=Wait-Text '开发者诊断'
+  $null=Wait-Text 'AGY 隔离标志'
+  $null=Wait-Text 'AGY 宿主最近一次错误'
+  "Developer diagnostics report the Antigravity gate and the raw host reason."
 
-  # The host ledger must not contain an Antigravity session.
+  # 6. The host ledger holds no Antigravity session.
   $book=Join-Path $folder 'workspace-v1\native-preview\preview.json'
   if(Test-Path $book){
-    $json=Get-Content $book -Raw | ConvertFrom-Json
+    $json=Get-Content $book -Raw -Encoding UTF8 | ConvertFrom-Json
     $agySessions=@($json.sessions | Where-Object { $_.agent -eq 'antigravity' })
-    if($agySessions.Count -ne 0){throw 'The gated agent created a session'}
+    if($agySessions.Count -ne 0){throw 'Antigravity created a session while it was not connected'}
     $dshSessions=@($json.sessions | Where-Object { $_.agent -eq 'dsh' })
     if($dshSessions.Count -eq 0){throw 'The DeepSeek Harness session disappeared from the ledger'}
     "Ledger holds $($dshSessions.Count) DeepSeek Harness session(s) and 0 Antigravity session(s)."
@@ -125,6 +140,12 @@ try {
   if($null -eq $exitCode){throw 'App exit code was not available after normal close'}
   if($exitCode -ne 0){throw "App exited with code $exitCode after normal close (expected 0)"}
   "Closed normally with exit code 0."
+
+  # 7. No Antigravity process survives the candidate.
+  $agy=@(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -match '^agy' })
+  if($agy.Count -ne 0){throw "An Antigravity process survived the candidate: $($agy.Id -join ',')"}
+  "No Antigravity process survived the run."
+
   "TRIPLE-AGENT GUI SMOKE PASS"
 } finally {
   # Cleanup only; never print PASS from here. Do not mask the original failure.
