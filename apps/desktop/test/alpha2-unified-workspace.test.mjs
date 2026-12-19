@@ -886,3 +886,71 @@ test('config drift shows only explicit read-only recheck, retaining draft and ex
     await act(async () => { r.unmount() })
   }
 })
+
+test('unsent drafts remain isolated between home and two confirmed projects', async () => {
+  const calls = []
+  const props = baseProps({
+    projects: [{ id: 41, name: 'Project Cedar' }, { id: 42, name: 'Project Birch' }],
+    activeProjectId: 41,
+    onStartPreviewSession: async (...args) => { calls.push(args); return false },
+  })
+  const r = await mount(props)
+  const input = () => r.root.findAllByType('textarea')[0]
+  const write = value => act(async () => { input().props.onChange({ target: { value } }) })
+  const select = (name, id) => act(async () => {
+    r.root.findAll(node => node.type === 'button' && textOf(node).includes(name))[0].props.onClick()
+    r.update(React.createElement(Alpha2App, { ...props, activeProjectId: id }))
+  })
+  try {
+    await write('personal scratch')
+    await select('Project Cedar', 41)
+    assert.equal(input().props.value, '')
+    await write('Cedar draft')
+    await select('Project Birch', 42)
+    assert.equal(input().props.value, '')
+    await write('Birch draft')
+    await select('Project Cedar', 41)
+    assert.equal(input().props.value, 'Cedar draft')
+    await act(async () => { input().props.onKeyDown(enterEvent()) })
+    assert.deepEqual(calls.map(args => [args[0], args[4]]), [['Cedar draft', 41]])
+    assert.equal(input().props.value, 'Cedar draft')
+    const home = r.root.findAll(node => node.type === 'button' && node.props['aria-label'] === '返回首页')[0]
+    await act(async () => { home.props.onClick() })
+    assert.equal(input().props.value, 'personal scratch')
+    await select('Project Birch', 42)
+    assert.equal(input().props.value, 'Birch draft')
+  } finally {
+    await act(async () => { r.unmount() })
+  }
+})
+
+test('a late send receipt clears only its original draft and does not navigate another project', async () => {
+  let settle
+  const receipt = new Promise(resolve => { settle = resolve })
+  const props = baseProps({
+    projects: [{ id: 41, name: 'Project Cedar' }, { id: 42, name: 'Project Birch' }],
+    activeProjectId: 41,
+    onStartPreviewSession: () => receipt,
+  })
+  const r = await mount(props)
+  const input = () => r.root.findAllByType('textarea')[0]
+  const write = value => act(async () => { input().props.onChange({ target: { value } }) })
+  const select = (name, id) => act(async () => {
+    r.root.findAll(node => node.type === 'button' && textOf(node).includes(name))[0].props.onClick()
+    r.update(React.createElement(Alpha2App, { ...props, activeProjectId: id }))
+  })
+  try {
+    await select('Project Cedar', 41)
+    await write('same words')
+    await act(async () => { input().props.onKeyDown(enterEvent()) })
+    await select('Project Birch', 42)
+    await write('same words')
+    await act(async () => { settle(true); await receipt })
+    assert.equal(input().props.value, 'same words', 'receipt cannot clear another scope even if text equals')
+    await select('Project Cedar', 41)
+    assert.equal(input().props.value, '')
+  } finally {
+    settle(false)
+    await act(async () => { r.unmount() })
+  }
+})

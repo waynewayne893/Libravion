@@ -145,7 +145,7 @@ export function Alpha2App(props: Alpha2AppProps) {
     (preferredReady ?? props.manifests.find(isReadyComposer))?.agentId ?? 'deepseek-harness'
   const [composerModelId, setComposerModelId] = useState('')
   const [composerThinking, setComposerThinking] = useState('')
-  const [composerText, setComposerText] = useState('')
+  const [composerDrafts, setComposerDrafts] = useState<Record<string, string>>({})
   const [composerProjectId, setComposerProjectId] = useState<number | null>(null)
   const [requestedProjectId, setRequestedProjectId] = useState<number | null>(null)
   const [sending, setSending] = useState(false)
@@ -226,6 +226,7 @@ export function Alpha2App(props: Alpha2AppProps) {
   const targetProjectId = projectComposer ? requestedProjectId : composerProjectId
   const projectSelectionMatches = !projectComposer || targetProjectId === props.activeProjectId
   const composerScope = view + ':' + String(targetProjectId)
+  const composerText = composerDrafts[composerScope] ?? ''
   const composerScopeRef = useRef(composerScope)
   composerScopeRef.current = composerScope
   const projectTargetValid = projectSelectionMatches && (targetProjectId === null ? !projectComposer :
@@ -255,7 +256,12 @@ export function Alpha2App(props: Alpha2AppProps) {
       // The draft is only cleared when the message really left the workspace.
       // A failed send keeps the text so nothing is lost.
       if (sent) {
-        setComposerText(current => current.trim() === text ? '' : current)
+        setComposerDrafts(current => {
+          // An awaited receipt owns only the submitted draft in its original scope.
+          if (current[composerScope] !== composerText) return current
+          const { [composerScope]: _sent, ...remaining } = current
+          return remaining
+        })
         if (composerScopeRef.current === composerScope) setView('session')
       } else if (composerScopeRef.current === composerScope) {
         setComposerFailure({ agentId: composerAgentId, scope: composerScope })
@@ -327,9 +333,7 @@ export function Alpha2App(props: Alpha2AppProps) {
         }}
         onNewSession={() => {
           setView('home')
-          setComposerText('')
           setComposerFailure(null)
-          setPreferredComposerAgent(null)
         }}
         onOpenSearch={() => { setInboxOpen(false); setSearchOpen(value => !value) }}
         onOpenInbox={() => { setSearchOpen(false); setInboxOpen(true) }}
@@ -405,7 +409,7 @@ export function Alpha2App(props: Alpha2AppProps) {
                 onTextChange={value => {
                   if (value) setPreferredComposerAgent(current => current ?? composerAgentId)
                   setComposerFailure(null)
-                  setComposerText(value)
+                  setComposerDrafts(current => ({ ...current, [composerScope]: value }))
                 }}
                 onSubmit={submitComposer}
                 canSubmit={composerReady}
