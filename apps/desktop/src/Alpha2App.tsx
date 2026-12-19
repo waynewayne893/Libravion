@@ -127,6 +127,15 @@ export type Alpha2AppProps = {
 
 type View = 'home' | 'session' | 'project' | 'settings'
 
+// Only these two independent native backends can overlap. Preview keeps
+// its single slot, including while applying model/effort or creating a session.
+function canStart(pending: ReadonlySet<AgentId>, agent: AgentId) {
+  return pending.size === 0 || (pending.size === 1 && (
+    (agent === 'codex' && pending.has('deepseek-harness')) ||
+    (agent === 'deepseek-harness' && pending.has('codex'))
+  ))
+}
+
 export function Alpha2App(props: Alpha2AppProps) {
   const [view, setView] = useState<View>('home')
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
@@ -148,8 +157,23 @@ export function Alpha2App(props: Alpha2AppProps) {
   const [composerDrafts, setComposerDrafts] = useState<Record<string, string>>({})
   const [composerProjectId, setComposerProjectId] = useState<number | null>(null)
   const [requestedProjectId, setRequestedProjectId] = useState<number | null>(null)
-  const [sending, setSending] = useState(false)
-  const sendingRef = useRef(false)
+  const [sending, setSending] = useState<ReadonlySet<AgentId>>(() => new Set())
+  const sendingRef = useRef(sending)
+  // Reserve synchronously: two Enter/click handlers may run before a render.
+  function claim(agent: AgentId) {
+    if (!canStart(sendingRef.current, agent)) return false
+    sendingRef.current = new Set(sendingRef.current).add(agent)
+    setSending(sendingRef.current)
+    return true
+  }
+
+  function release(agent: AgentId) {
+    const remaining = new Set(sendingRef.current)
+    remaining.delete(agent)
+    sendingRef.current = remaining
+    setSending(remaining)
+  }
+
   // A local binding keeps the null check of the session view valid inside the
   // callbacks of the rendered actions.
   const previewView = props.previewView
@@ -225,8 +249,10 @@ export function Alpha2App(props: Alpha2AppProps) {
   const projectComposer = view === 'project'
   const targetProjectId = projectComposer ? requestedProjectId : composerProjectId
   const projectSelectionMatches = !projectComposer || targetProjectId === props.activeProjectId
-  const composerScope = view + ':' + String(targetProjectId)
+  const draftScope = (agent: AgentId) => view + ':' + String(targetProjectId) + ':' + agent
+  const composerScope = draftScope(composerAgentId)
   const composerText = composerDrafts[composerScope] ?? ''
+  const latestSubmission = useRef(0)
   const composerScopeRef = useRef(composerScope)
   composerScopeRef.current = composerScope
   const projectTargetValid = projectSelectionMatches && (targetProjectId === null ? !projectComposer :
@@ -237,14 +263,13 @@ export function Alpha2App(props: Alpha2AppProps) {
     composerManifest?.availability === 'ready' &&
     composerManifest.capabilities.plainTextChat &&
     (composerAgentId === 'codex' || isPreviewHostAgent(composerAgentId)) &&
-    !sending
+    canStart(sending, composerAgentId)
 
   async function submitComposer() {
     const text = composerText.trim()
     if (!text || !composerReady) return
-    if (sendingRef.current) return
-    sendingRef.current = true
-    setSending(true)
+    if (!claim(composerAgentId)) return
+    const submission = ++latestSubmission.current
     setComposerFailure(null)
     try {
       const sent =
@@ -262,33 +287,29 @@ export function Alpha2App(props: Alpha2AppProps) {
           const { [composerScope]: _sent, ...remaining } = current
           return remaining
         })
-        if (composerScopeRef.current === composerScope) setView('session')
+        if (submission === latestSubmission.current && composerScopeRef.current === composerScope) setView('session')
       } else if (composerScopeRef.current === composerScope) {
         setComposerFailure({ agentId: composerAgentId, scope: composerScope })
       }
     } finally {
-      sendingRef.current = false
-      setSending(false)
+      release(composerAgentId)
     }
   }
 
   async function sendInSession(agent: AgentId) {
-    if (sendingRef.current) return
-    sendingRef.current = true
-    setSending(true)
+    if (!claim(agent)) return
     try {
       if (agent === 'codex') {
         const view = props.codexView
-        if (!view) return
+        if (!view?.canSend) return
         await props.onSendCodex(view.draft, view.modelId, view.thinking)
         return
       }
       const view = previewView
-      if (!view || view.agentId !== agent || !isPreviewHostAgent(agent)) return
+      if (!view?.canSend || view.agentId !== agent || !isPreviewHostAgent(agent)) return
       await props.onSendPreview(view.draft, view.modelId, view.thinking)
     } finally {
-      sendingRef.current = false
-      setSending(false)
+      release(agent)
     }
   }
 
@@ -406,10 +427,10 @@ export function Alpha2App(props: Alpha2AppProps) {
                 onModelChange={pickModel}
                 onThinkingChange={setComposerThinking}
                 text={composerText}
-                onTextChange={value => {
-                  if (value) setPreferredComposerAgent(current => current ?? composerAgentId)
+                onTextChange={(value, agent) => {
+                  if (value) setPreferredComposerAgent(current => current ?? agent)
                   setComposerFailure(null)
-                  setComposerDrafts(current => ({ ...current, [composerScope]: value }))
+                  setComposerDrafts(current => ({ ...current, [draftScope(agent)]: value }))
                 }}
                 onSubmit={submitComposer}
                 canSubmit={composerReady}
@@ -445,7 +466,7 @@ export function Alpha2App(props: Alpha2AppProps) {
                 draft={props.codexView.draft}
                 onDraftChange={props.onCodexDraftChange}
                 onSend={() => void sendInSession('codex')}
-                canSend={props.codexView.canSend && !sending}
+                canSend={props.codexView.canSend && canStart(sending, 'codex')}
                 sendHint={props.codexView.sendHint}
                 streamingText={props.codexView.streamingText}
                 streaming={props.codexView.streaming}
@@ -481,7 +502,7 @@ export function Alpha2App(props: Alpha2AppProps) {
                 draft={previewView.draft}
                 onDraftChange={props.onPreviewDraftChange}
                 onSend={() => void sendInSession(previewView.agentId)}
-                canSend={previewView.canSend && !sending}
+                canSend={previewView.canSend && canStart(sending, previewView.agentId)}
                 sendHint={previewView.sendHint}
                 notice={noticeFor(previewView.agentId)}
                 streamingText={previewView.streamingText}

@@ -634,7 +634,7 @@ impl Host {
     }
 
     #[cfg(test)]
-    fn with_test_peer(mut self, node: PathBuf, script: PathBuf, scenario: &str) -> Self {
+    pub(crate) fn with_test_peer(mut self, node: PathBuf, script: PathBuf, scenario: &str) -> Self {
         self.test_peer = Some(TestPeer {
             node,
             script,

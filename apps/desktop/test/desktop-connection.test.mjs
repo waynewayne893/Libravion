@@ -30,6 +30,7 @@ let activeRuntime = 'rt-auto-1'
 let seq = 0
 let connectEvents = null
 let sendHold = null
+let previewPeer = null
 let crossProject = false
 const cancelledBindings = []
 const projectSnapshot = (project, session) => ({
@@ -124,6 +125,7 @@ globalThis.__TAURI_INTERNALS__ = {
     if (cmd === 'native_preview_request') {
       const op = args.request.op
       previewCalls.push(op)
+      if (previewPeer) return previewPeer(args)
       return previewSnapshot()
     }
     throw new Error('unhandled Tauri command in Desktop connection test: ' + cmd)
@@ -282,3 +284,158 @@ test('Codex activity and the exact stop target survive a project switch during a
     crossProject = false
   }
 })
+
+// Drive the real shell, Desktop and both channel handlers. Only the two Tauri
+// execution endpoints are held open. Neither peer runs a provider process.
+for (const first of ['codex', 'dsh']) {
+  test(`dual IPC: stop ${first} in the background while the other agent finishes`, async () => {
+    const codexFirst = first === 'codex'
+    const initialConnections = connectCalls
+    const initialSends = sendCalls
+    const initialCancels = cancelledBindings.length
+    const codex = Promise.withResolvers()
+    const dsh = Promise.withResolvers()
+    sendHold = codex
+    crossProject = true
+    data = codexFirst ? projectSnapshot(41, 11) : projectSnapshot(42, null)
+    const snapshot = previewSnapshot()
+    Object.assign(snapshot.agents.dsh, {
+      connected: true, runtime: 'rt-dsh', transport: 'acp', next: 'rt-dsh-1',
+    })
+    const owner = { agent: 'dsh', id: '11', request: 'rt-dsh-1' }
+    const session = {
+      agent: 'dsh', id: '11', projectId: 42, title: 'Birch DSH', nativeSessionId: 'native-11',
+      open: true, locked: false, history: [], model: 'ds', effort: 'high',
+      config: {
+        currentModel: 'ds', currentEffort: 'high', modelConfigId: 'model', effortConfigId: 'effort',
+        models: [{ group: 'ds', groupName: 'DS', value: 'ds', name: 'DS' }],
+        efforts: [{ value: 'high', name: 'High' }],
+      },
+    }
+    snapshot.sessions.push(session)
+    const sends = []
+    const stops = []
+    previewPeer = async args => {
+      if (args.request.op === 'send') {
+        sends.push(args)
+        await dsh.promise
+      }
+      if (args.request.op === 'cancel') {
+        stops.push(args.request)
+        return { queued: true, stopConfirmed: false }
+      }
+      return structuredClone(snapshot)
+    }
+    try {
+      await act(async () => {
+        mounted = TestRenderer.create(React.createElement(Desktop), {
+          createNodeMock: () => ({ showModal() {}, close() {}, scrollIntoView() {} }),
+        })
+      })
+      const root = mounted.root
+      await waitFor(() => connectCalls === initialConnections + 1, 'fixture connection')
+      const click = label => act(async () => { buttonByText(root, label).props.onClick() })
+      const start = async title => {
+        await click(title)
+        await act(async () => {
+          root.findAllByType('textarea')[0].props.onChange({ target: { value: title } })
+        })
+        const send = root.findAll(node => node.type === 'button' && textOf(node) === '发送')[0]
+        assert.equal(send.props.disabled, false, title + ' must have its own send gate')
+        await act(async () => { send.props.onClick(); send.props.onClick() })
+      }
+      const startCodex = async () => {
+        await start('Cedar Chat')
+        assert.equal(codex.args.session, 11)
+        assert.equal(codex.args.runtimeId, activeRuntime)
+        await act(async () => { emit('turn.started', binding()) })
+      }
+      const binding = () => ({
+        sessionId: 11, requestId: codex.args.requestId, threadId: 'thread-11', turnId: 'turn-11',
+      })
+      const frame = (sequence, payload, overrides = {}) => sends[0].events.onmessage({
+        agent: 'dsh', runtime: 'rt-dsh', transport: 'acp', nativeSession: 'native-11',
+        session: '11', request: owner.request, sequence, kind: 'delta', payload, ...overrides,
+      })
+      const startDsh = async () => {
+        await start('Birch DSH')
+        assert.deepEqual(sends[0].request, {
+          op: 'send', ...owner, text: 'Birch DSH', selection: { model: 'ds', effort: 'high' },
+        })
+        await act(async () => { frame(1, null, { kind: 'registered' }) })
+      }
+      await (codexFirst ? startCodex() : startDsh())
+      await click(codexFirst ? 'Project Birch' : 'Project Cedar')
+      await (codexFirst ? startDsh() : startCodex())
+      assert.equal(sendCalls - initialSends, 1)
+      assert.equal(sends.length, 1)
+      await act(async () => {
+        emit('turn.completed', { ...binding(), requestId: 'previous' })
+        emit('turn.started', { ...binding(), sessionId: 12 })
+        emit('text.delta', { ...binding(), data: { text: 'only-CX' } })
+        frame(2, 'wrong-agent', { agent: 'antigravity' })
+        frame(2, 'wrong-session', { session: '12' })
+        frame(2, 'wrong-native', { nativeSession: 'native-12' })
+        frame(2, 'wrong-runtime', { runtime: 'retired' })
+        frame(2, 'wrong-request', { request: 'rt-dsh-0' })
+        frame(2, 'only-DS')
+      })
+      assert.match(textOf(root), codexFirst ? /only-DS/ : /only-CX/)
+      assert.doesNotMatch(textOf(root), codexFirst ? /wrong-|only-CX/ : /wrong-|only-DS/)
+      await act(async () => {
+        root.findAll(node => node.type === 'button' &&
+          String(node.props['aria-label'] ?? '').startsWith('全局 Agent 活动'))[0].props.onClick()
+      })
+      const drawer = root.findByProps({ 'aria-label': '全局 Agent 活动' })
+      const cards = () => drawer.findAll(node => node.props.className === 'alpha2-activity-card')
+      assert.equal(cards().length, 2)
+      const origin = cards().find(card => textOf(card).includes(codexFirst ? 'Cedar Chat' : 'Birch DSH'))
+      const stop = buttonByText(origin, '停止').props.onClick
+      await act(async () => { stop(); stop() })
+      assert.deepEqual(cancelledBindings.slice(initialCancels), codexFirst ? [{ runtimeId: activeRuntime, ...binding() }] : [])
+      assert.deepEqual(stops, codexFirst ? [] : [{ op: 'cancel', ...owner }])
+      assert.equal(cards().length, 2, 'a cancel receipt is not terminal')
+      const finishCodex = () => act(async () => {
+        emit(codexFirst ? 'turn.unknown' : 'turn.completed', binding())
+        codex.resolve()
+        await codex.promise
+      })
+      const finishDsh = () => act(async () => {
+        session.history.push({
+          request: owner.request, prompt: 'Birch DSH', state: 'completed',
+          outcome: {
+            runtimeId: 'rt-dsh', sessionId: 'native-11', requestId: owner.request,
+            businessResult: codexFirst ? 'text' : 'cancelled', text: codexFirst ? 'DS done' : '',
+          },
+        })
+        snapshot.agents.dsh.next = 'rt-dsh-2'
+        dsh.resolve()
+        await dsh.promise
+      })
+      await (codexFirst ? finishCodex() : finishDsh())
+      await act(async () => {
+        stop()
+        if (codexFirst) {
+          emit('turn.started', binding())
+          frame(3, 'DS continues')
+        } else {
+          frame(3, 'late-DS')
+          emit('text.delta', { ...binding(), data: { text: 'CX continues' } })
+        }
+      })
+      assert.equal(cards().length, 1)
+      assert.match(textOf(root), codexFirst ? /DS continues/ : /CX continues/)
+      assert.doesNotMatch(textOf(root), /late-DS/)
+      assert.equal(stops.length + cancelledBindings.length - initialCancels, 1)
+      await (codexFirst ? finishDsh() : finishCodex())
+      assert.equal(cards().length, 0)
+      assert.match(textOf(drawer), codexFirst ? /Birch DSH · DeepSeek Harness · 已完成/ : /Cedar Chat · Codex · 已完成/)
+      assert.equal(data.project, codexFirst ? 42 : 41)
+    } finally {
+      codex.resolve()
+      dsh.resolve()
+      sendHold = previewPeer = null
+      crossProject = false
+    }
+  })
+}

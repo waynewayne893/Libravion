@@ -49,7 +49,7 @@ export type HomeComposerProps = {
   onModelChange: (modelId: string) => void
   onThinkingChange: (value: string) => void
   text: string
-  onTextChange: (value: string) => void
+  onTextChange: (value: string, agent: AgentId) => void
   onSubmit: () => void
   canSubmit: boolean
   submitHint: string
@@ -116,7 +116,7 @@ export function HomeComposer({
             maxLength={10000}
             disabled={disabled}
             placeholder="输入你的问题或任务…（Enter 发送，Shift+Enter 换行）"
-            onChange={event => onTextChange(event.target.value)}
+            onChange={event => onTextChange(event.target.value, agentId)}
             onKeyDown={event => {
               if (event.key !== 'Enter' || event.shiftKey) return
               // While an IME composition is active, Enter confirms the candidate
@@ -190,7 +190,7 @@ export function HomeComposer({
                   className="alpha2-quick-card"
                   onClick={() => {
                     onAgentChange(card.agentId)
-                    onTextChange(card.prompt)
+                    onTextChange(card.prompt, card.agentId)
                     input.current?.focus()
                   }}
                 >

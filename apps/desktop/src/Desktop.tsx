@@ -57,6 +57,7 @@ import {
   completeConnectAttempt,
   connectionPhaseLabel,
   createActivityState,
+  createCodexRequest,
   eventCursor,
   failConnectAttempt,
   isConnectedPhase,
@@ -192,8 +193,7 @@ export function Desktop() {
   const [choices, setChoices] = useState<Record<number, { model: string; effort: string }>>({})
   const runtime = useRef('')
   const connectAttempt = useRef(0)
-  const active = useRef('')
-  const activeSession = useRef<number | null>(null)
+  const codexRequest = useRef<ReturnType<typeof createCodexRequest> | null>(null)
   const cancelSentRef = useRef<string | null>(null)
   const [sentCancelKey, setSentCancelKey] = useState<string | null>(null)
   const [activity, setActivity] = useState('')
@@ -258,6 +258,7 @@ export function Desktop() {
   const end = useRef<HTMLDivElement>(null)
   const working = useRef(false)
   const projectNavigationVersion = useRef(0)
+  const latestComposerStart = useRef(0)
 
   const project = data?.projects.find(p => p.id === data.project)
   const session = data?.sessions.find(s => s.id === data.session)
@@ -979,7 +980,7 @@ export function Desktop() {
   const select = (projectId: number | null, sessionId: number | null = null) => {
     const revision = ++projectNavigationVersion.current
     const edit = { kind: 'select', project: projectId, session: sessionId }
-    if (!codexSendInFlight.current) return save(edit)
+    if (!codexSendInFlight.current && previewStreamRef.current?.agent !== 'dsh') return save(edit)
 
     // Selecting an existing workspace updates local focus only. Keep this
     // separate from the active send, and commit overlapping selections in order.
@@ -1030,8 +1031,10 @@ export function Desktop() {
 
   async function cancelActiveTurn(targetSessionId?: string, targetToken?: string) {
     const binding = cancelBindingRef.current
+    const owner = codexRequest.current
+    if (!binding || !owner?.ownsStop(binding)) return
     if (targetSessionId !== undefined &&
-        (!binding || String(binding.sessionId) !== targetSessionId ||
+        (String(binding.sessionId) !== targetSessionId ||
          cancelBindingKey(binding) !== targetToken)) return
     if (
       !canRequestCancel({
@@ -1040,8 +1043,7 @@ export function Desktop() {
         activeBinding: binding,
         turnActive: busy === '等待 Codex 回复',
         sentCancelKey: cancelSentRef.current,
-      }) ||
-      !binding
+      })
     ) {
       return
     }
@@ -1051,9 +1053,11 @@ export function Desktop() {
     try {
       // Must invoke directly without going through run(), because working.current is true during send_text.
       await invoke('cancel_turn', { binding })
+      if (owner !== codexRequest.current || !owner.ownsStop(binding)) return
       setActivityState(prev => markCancelInvokeAccepted(prev, binding))
       setActivity('已受理取消请求，等待原生中断')
     } catch (e) {
+      if (owner !== codexRequest.current || !owner.ownsStop(binding)) return
       setError(`取消请求失败：${String(e)}`)
     }
   }
@@ -1084,6 +1088,12 @@ export function Desktop() {
       } else if (event.runtimeId !== boundRuntime) {
         return
       }
+      // Consume channel sequence numbers even for retired requests. Only the
+      // owner may update the turn reducer (including its cancellation binding).
+      // Process exit and stop proof can arrive after the turn's terminal event.
+      const owner = codexRequest.current
+      const lifecycle = /^(runtime|process|stop|connection|initialization)\./.test(event.kind)
+      if (!lifecycle && !owner?.accept(event)) return
       if (event.kind === 'process.exit') {
         const exitCode = typeof event.data?.code === 'number' ? event.data.code : null
         setExitAcknowledged(false)
@@ -1110,13 +1120,7 @@ export function Desktop() {
         setError('子进程退出待确认，已禁止发起新连接')
         return
       }
-      if (
-        !active.current ||
-        event.requestId !== active.current ||
-        (event.sessionId !== null && event.sessionId !== activeSession.current)
-      ) {
-        return
-      }
+      if (lifecycle || owner?.settled) return
       const labels: Record<string, string> = {
         'session.checking': '正在检查会话',
         'account.checked': '已核验登录',
@@ -1466,24 +1470,24 @@ export function Desktop() {
       setCodexActivityOrigin(target)
       cancelSentRef.current = null
       setSentCancelKey(null)
-      active.current = crypto.randomUUID()
-      activeSession.current = sessionId
+      const requestId = crypto.randomUUID()
+      const owner = createCodexRequest(runtime.current, sessionId, requestId)
+      codexRequest.current = owner
       setStreamingSessionId(sessionId)
       try {
         await invoke('send_text', {
           session: sessionId,
           runtimeId: runtime.current,
-          requestId: active.current,
+          requestId,
           catalogEpoch,
           model: modelOverride,
           effort: validated.effort,
           prompt,
         })
         // The draft is cleared only after the message really left the workspace.
-        setDrafts(prev => ({ ...prev, [sessionId]: '' }))
+        setDrafts(prev => prev[sessionId]?.trim() === prompt ? { ...prev, [sessionId]: '' } : prev)
       } finally {
-        active.current = ''
-        activeSession.current = null
+        owner.settle()
         cancelSentRef.current = null
         setSentCancelKey(null)
         setStreamingSessionId(null)
@@ -1580,6 +1584,7 @@ export function Desktop() {
   ): Promise<boolean> {
     const prompt = text.trim()
     if (!prompt || !validComposerProject(projectId)) return false
+    const start = ++latestComposerStart.current
     const navigation = projectNavigationVersion.current
     try {
       const known = new Set(data?.sessions.map(item => item.id) ?? [])
@@ -1587,9 +1592,13 @@ export function Desktop() {
       const fresh = verifiedNewCodexSession(created, projectId, known)
       if (!fresh) throw new Error('未能确认新建会话属于所选项目，消息未发送。')
       if (projectNavigationVersion.current !== navigation) return false
-      setData(created)
-      setActivePreview(null)
-      setSessionOverride(fresh.id)
+      // A slower creation may still send to its verified session, but must
+      // not take focus back from the other agent's newer conversation.
+      if (start === latestComposerStart.current) {
+        setData(created)
+        setActivePreview(null)
+        setSessionOverride(fresh.id)
+      }
       setChoices(prev => ({ ...prev, [fresh.id]: { model: modelOverride, effort: effortOverride } }))
       return await sendToCodex({ ...fresh, projectId }, prompt, modelOverride, effortOverride)
     } catch (e) {
@@ -1607,6 +1616,7 @@ export function Desktop() {
   ): Promise<boolean> {
     const prompt = text.trim()
     if (!prompt || !validComposerProject(projectId)) return false
+    const start = ++latestComposerStart.current
     const navigation = projectNavigationVersion.current
     const agentName = agent === 'antigravity' ? 'Antigravity' : 'DeepSeek Harness'
     try {
@@ -1634,12 +1644,12 @@ export function Desktop() {
         return false
       }
       if (projectNavigationVersion.current !== navigation) return false
-      if (projectId !== (data?.project ?? null)) {
+      if (start === latestComposerStart.current && projectId !== (data?.project ?? null)) {
         const selectedProject = await read({ kind: 'select', project: projectId, session: null })
         if (projectNavigationVersion.current !== navigation || selectedProject.project !== projectId) return false
-        setData(selectedProject)
+        if (start === latestComposerStart.current) setData(selectedProject)
       }
-      setActivePreview({ agent, id: fresh.id })
+      if (start === latestComposerStart.current) setActivePreview({ agent, id: fresh.id })
       // The model and the thinking strength are applied to the fresh session
       // before the turn starts. A failure here stops the send.
       const prepared = await applyPreviewSelection(modelOverride, effortOverride, fresh, created)
@@ -1746,7 +1756,7 @@ export function Desktop() {
         text: prompt,
       })
       // The draft is cleared only when the host accepted the turn.
-      if (sent) setDshDrafts(prev => ({ ...prev, [target.id]: '' }))
+      if (sent) setDshDrafts(prev => prev[target.id]?.trim() === prompt ? { ...prev, [target.id]: '' } : prev)
       else notePreviewFailure(agent, '该会话未接受这条消息，输入已保留。')
       return sent !== null
     } catch (e) {
@@ -1792,13 +1802,12 @@ export function Desktop() {
     if (!session || !unresolvedTurn?.requestId) return
     const requestId = unresolvedTurn.requestId
     await run('正在核对连接状态', async () => {
-      active.current = requestId
-      activeSession.current = session.id
+      const owner = createCodexRequest(runtime.current, session.id, requestId)
+      codexRequest.current = owner
       try {
         await invoke('reconcile', { runtimeId: runtime.current, session: session.id })
       } finally {
-        active.current = ''
-        activeSession.current = null
+        owner.settle()
         setActivity('')
         setData(await read())
       }

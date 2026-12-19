@@ -363,3 +363,83 @@ fn missing_job_accounting_retains_owner_until_proven() -> Result<()> {
         .any(|e| e["kind"] == "stop.confirmed"));
     Ok(())
 }
+
+/// Both execution paths use the offline Node peers. No installed provider
+/// executable or credentials are needed. Order is enforced by events, not sleeps.
+#[cfg(windows)]
+#[test]
+fn dual_runtime_codex_stop_leaves_dsh_prompt_running() -> Result<()> {
+    use crate::native_preview::Host;
+    let root = std::env::temp_dir().join(format!(
+        "libravion-dual-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)?
+            .as_nanos()
+    ));
+    let node = std::env::split_paths(&std::env::var_os("PATH").unwrap())
+        .map(|dir| dir.join("node.exe"))
+        .find(|path| path.is_file())
+        .expect("node.exe on PATH");
+    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/native-preview-peer.mjs");
+    let host = Host::new(root.clone()).with_test_peer(node, script, "dual-runtime");
+    let parse = |value| serde_json::from_value(value).unwrap();
+    host.handle(parse(json!({"op":"connect","agent":"dsh"})), |_| {})?;
+    let snapshot = host.handle(parse(json!({"op":"new","agent":"dsh"})), |_| {})?;
+    let session = &snapshot["sessions"][0];
+    let agent = &snapshot["agents"]["dsh"];
+    let send = parse(json!({
+        "op":"send", "agent":"dsh", "id":session["id"], "request":agent["next"],
+        "text":"two chunks", "selection":{"model":session["model"], "effort":session["effort"]}
+    }));
+
+    let mode = "cancel-terminal";
+    let (core, _) = setup(mode)?;
+    let control = core.control.clone();
+    let (tx, rx) = std::sync::mpsc::channel();
+    core.registry.lock().unwrap().connection.as_mut().unwrap().events =
+        Events::new(mode.into(), move |event| {
+            if event["kind"] == "turn.started" || event["kind"] == "stop.confirmed" {
+                tx.send(event).unwrap();
+            }
+        });
+    let worker = std::thread::spawn(move || core.execute(request(mode, 1, 1)));
+    let started = rx.recv_timeout(Duration::from_secs(10))?;
+    assert_eq!(started["kind"], "turn.started");
+    let binding = crate::stop::Binding {
+        runtime_id: mode.into(),
+        session_id: 1,
+        request_id: started["requestId"].as_str().unwrap().into(),
+        thread_id: started["threadId"].as_str().unwrap().into(),
+        turn_id: started["turnId"].as_str().unwrap().into(),
+    };
+
+    let mut deltas = Vec::new();
+    let result = host.handle(send, |event| {
+        assert_eq!(event["agent"], "dsh");
+        assert_eq!(event["runtime"], agent["runtime"]);
+        assert_eq!(event["session"], session["id"]);
+        assert_eq!(event["request"], agent["next"]);
+        if event["kind"] != "delta" {
+            return;
+        }
+        deltas.push(event["payload"].as_str().unwrap().to_owned());
+        if deltas.len() == 1 {
+            assert!(!worker.is_finished());
+            control.request(&binding).unwrap();
+            let stopped = rx.recv_timeout(Duration::from_secs(10)).unwrap();
+            assert_eq!(stopped["kind"], "stop.confirmed");
+            assert_eq!(stopped["requestId"], started["requestId"]);
+            std::fs::write(root.join("workspaces/dsh/codex-stopped"), b"ok").unwrap();
+        }
+    })?;
+    assert!(worker.join().unwrap().is_err(), "interrupted Codex turn");
+    assert_eq!(deltas, ["before ", "after"]);
+    let turn = &result["sessions"][0]["history"][0];
+    assert_eq!(turn["state"], "completed");
+    assert_eq!(turn["cancelRegistered"], false);
+    assert_eq!(turn["outcome"]["text"], "before after");
+    assert!(host.close());
+    std::fs::remove_dir_all(root)?;
+    Ok(())
+}

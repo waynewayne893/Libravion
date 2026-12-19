@@ -680,6 +680,45 @@ function extractTurnBinding(event: RuntimeEvent): CancelTurnBinding | null {
   return null
 }
 
+// One owner per Codex send or reconciliation. The channel outlives the IPC
+// promise, so its last ledger event may still arrive after settle().
+export function createCodexRequest(runtimeId: string, sessionId: number, requestId: string) {
+  let binding: CancelTurnBinding | null = null
+  let settled = false
+  let terminated = false
+  let terminal = false
+  const matches = (target: CancelTurnBinding | RuntimeEvent) =>
+    target.runtimeId === runtimeId && target.sessionId === sessionId && target.requestId === requestId &&
+    (!binding || (binding.turnId === target.turnId && binding.threadId === target.threadId))
+
+  return {
+    settle() { settled = true },
+    get settled() { return settled },
+    ownsStop(target: CancelTurnBinding) {
+      return !!binding && !settled && !terminated && !terminal && matches(target)
+    },
+    accept(event: RuntimeEvent) {
+      if (terminal || !matches(event)) return false
+      if (['turn.completed', 'turn.unknown', 'request.rejected',
+        'reconciliation.completed', 'reconciliation.blocked'].includes(event.kind)) {
+        terminal = true
+        return true
+      }
+      if (settled) return false
+      if (event.kind === 'turn.failed' || event.kind === 'turn.terminated') {
+        terminated = true
+        return true
+      }
+      if (terminated) return false
+      if (event.kind === 'turn.started') {
+        if (binding) return false
+        binding = extractTurnBinding(event)
+      }
+      return true
+    },
+  }
+}
+
 export function reduceRuntimeEvent(
   prev: RuntimeActivityState,
   event: RuntimeEvent,

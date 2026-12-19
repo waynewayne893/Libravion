@@ -6,6 +6,7 @@ import {
   completeConnectAttempt,
   connectionPhaseLabel,
   createActivityState,
+  createCodexRequest,
   eventCursor,
   failConnectAttempt,
   filterEventsForSession,
@@ -298,4 +299,26 @@ test('Desktop.tsx and ActivityPanel.tsx bind runtime v1 contract without droppin
   assert.match(panel, /Agent Activity Panel/)
   assert.match(panel, /filterEventsForSession/)
   assert.match(panel, /closeReasonLabel/)
+})
+
+test('only the live Codex owner can publish output or authorize a stop', () => {
+  const target = { runtimeId: 'rt', sessionId: 11, requestId: 'new', threadId: 'th', turnId: 'turn' }
+  const owner = createCodexRequest('rt', 11, 'new')
+  assert.equal(owner.ownsStop(target), false)
+  assert.equal(owner.accept(makeEvent(1, 'turn.started', target)), true)
+  for (const stale of [{ runtimeId: 'retired' }, { sessionId: 12 }, { requestId: 'old' },
+    { threadId: 'other' }, { turnId: 'prior' }]) {
+    const wrong = { ...target, ...stale }
+    assert.equal(owner.ownsStop(wrong), false)
+    assert.equal(owner.accept(makeEvent(2, 'text.delta', wrong)), false)
+    assert.equal(owner.accept(makeEvent(3, 'turn.completed', wrong)), false)
+  }
+  assert.equal(owner.ownsStop(target), true)
+  assert.equal(owner.accept(makeEvent(4, 'turn.terminated', target)), true)
+  assert.equal(owner.ownsStop(target), false)
+  assert.equal(owner.accept(makeEvent(5, 'text.delta', target)), false)
+  owner.settle()
+  assert.equal(owner.accept(makeEvent(6, 'turn.completed', target)), true)
+  assert.equal(owner.accept(makeEvent(7, 'turn.started', target)), false)
+  assert.equal(owner.accept(makeEvent(8, 'turn.unknown', target)), false)
 })

@@ -672,7 +672,10 @@ test('a delayed cancel receipt cannot update a later turn in the same Preview se
   const previousTauri = globalThis.__TAURI_INTERNALS__
   const operations = []
   const deferred = new Map()
-  const snapshot = { agents: {}, sessions: [] }
+  const snapshot = {
+    agents: { dsh: { runtime: 'rt', transport: 'acp', next: 'first' } },
+    sessions: [{ agent: 'dsh', id: 'same', nativeSessionId: 'native', history: [] }],
+  }
   globalThis.__TAURI_INTERNALS__ = {
     invoke(command, { request }) {
       assert.equal(command, 'native_preview_request')
@@ -697,7 +700,14 @@ test('a delayed cancel receipt cannot update a later turn in the same Preview se
     let first, oldCancel, second
     await act(async () => { first = host.run({ op: 'send', agent: 'dsh', id: 'same', request: 'first', text: 'fixture one' }) })
     await act(async () => { oldCancel = host.cancel('dsh', 'same', 'first') })
-    await act(async () => { deferred.get('send:first')(snapshot); await first })
+    const completed = {
+      agents: { dsh: { ...snapshot.agents.dsh, next: 'second' } },
+      sessions: [{ ...snapshot.sessions[0], history: [{
+        request: 'first', state: 'completed',
+        outcome: { runtimeId: 'rt', sessionId: 'native', requestId: 'first' },
+      }] }],
+    }
+    await act(async () => { deferred.get('send:first')(completed); await first })
     await act(async () => { second = host.run({ op: 'send', agent: 'dsh', id: 'same', request: 'second', text: 'fixture two' }) })
     const beforeReceipt = operations.length
     await act(async () => {
@@ -709,7 +719,10 @@ test('a delayed cancel receipt cannot update a later turn in the same Preview se
     assert.equal(operations.length, beforeReceipt, 'stale receipt must not poll or commit a snapshot')
     await act(async () => { assert.equal(await host.cancel('dsh', 'same', 'first'), false) })
     assert.equal(operations.length, beforeReceipt, 'stale click must not make another IPC call')
-    await act(async () => { deferred.get('send:second')(snapshot); await second })
+    await act(async () => {
+      deferred.get('send:second')(completed)
+      assert.equal(await second, null, 'a stale final snapshot must not acknowledge the new send')
+    })
   } finally {
     if (renderer) await act(async () => { renderer.unmount() })
     globalThis.__TAURI_INTERNALS__ = previousTauri
@@ -951,6 +964,43 @@ test('a late send receipt clears only its original draft and does not navigate a
     assert.equal(input().props.value, '')
   } finally {
     settle(false)
+    await act(async () => { r.unmount() })
+  }
+})
+
+test('home admits only Codex plus DSH, retaining each pending draft and send gate', async () => {
+  const cx = Promise.withResolvers()
+  const ds = Promise.withResolvers()
+  const calls = []
+  const r = await mount(baseProps({
+    onStartCodexSession: text => { calls.push(['codex', text]); return cx.promise },
+    onStartPreviewSession: (text, _model, _effort, agent) => { calls.push([agent, text]); return ds.promise },
+  }))
+  const input = () => r.root.findByType('textarea')
+  const pick = title => act(async () => {
+    r.root.findAllByType('button').find(node => textOf(node).includes(title)).props.onClick()
+  })
+  const submit = () => act(async () => {
+    const enter = input().props.onKeyDown
+    enter(enterEvent())
+    enter(enterEvent())
+  })
+  try {
+    await pick('审阅技术方案与契约')
+    const codexText = input().props.value
+    await submit()
+    await pick('比较可选方案')
+    await submit()
+    await pick('梳理工作优先级')
+    const dshText = input().props.value
+    await submit()
+    assert.deepEqual(calls, [['codex', codexText], ['deepseek-harness', dshText]])
+    await act(async () => { cx.resolve(true); await cx.promise })
+    assert.equal(input().props.value, dshText)
+    await submit()
+    assert.equal(calls.length, 2, 'one completion must not release the other runtime')
+  } finally {
+    await act(async () => { cx.resolve(false); ds.resolve(false); await ds.promise })
     await act(async () => { r.unmount() })
   }
 })

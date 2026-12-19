@@ -37,6 +37,8 @@ export type PreviewOperation =
 
 export type PreviewStream = {
   agent: PreviewAgent
+  runtime: string
+  nativeSession: string
   id: string
   request: string
   text: string
@@ -97,14 +99,17 @@ export function usePreviewHost(): PreviewHost {
   const [timings, setTimings] = useState<PreviewActivityTiming[]>([])
   const generation = useRef(0)
   const busyRef = useRef(false)
+  const snapshotRef = useRef<PreviewSnapshot | null>(null)
+  const cancelAvailable = useRef(false)
   const lastErrorRef = useRef('')
-  busyRef.current = busy
 
   const commit = useCallback((next: PreviewSnapshot) => {
+    snapshotRef.current = next
     setSnapshot(next)
   }, [])
 
   const refresh = useCallback(async () => {
+    if (busyRef.current) return
     const token = ++generation.current
     try {
       const next = await previewIpc({ op: 'status' })
@@ -125,8 +130,18 @@ export function usePreviewHost(): PreviewHost {
       try {
         let receive = (_frame: PreviewStreamEvent) => {}
         if (operation.op === 'send') {
+          // The host mints "next" from its runtime ID and turn count. Capture
+          // the same connection and native session before opening the channel.
+          const source = snapshotRef.current
+          const state = source?.agents[operation.agent]
+          const session = source?.sessions.find(item =>
+            item.agent === operation.agent && item.id === operation.id)
+          if (!state?.runtime || !state.transport || state.next !== operation.request ||
+              !session?.nativeSessionId) return null
           const currentStream: PreviewStream = {
             agent: operation.agent,
+            runtime: state.runtime,
+            nativeSession: session.nativeSessionId,
             id: operation.id,
             request: operation.request,
             text: '',
@@ -136,15 +151,21 @@ export function usePreviewHost(): PreviewHost {
             cancelRegistered: false,
           }
           streamRef.current = currentStream
+          cancelAvailable.current = true
           setStream(currentStream)
           let sequence = 0
+          let terminal = false
           receive = frame => {
             if (finished || token !== generation.current) return
-            if (frame.agent !== operation.agent) return
+            if (terminal && frame.kind !== 'committed') return
+            if (frame.agent !== operation.agent || frame.runtime !== currentStream.runtime ||
+                frame.transport !== state.transport || frame.nativeSession !== currentStream.nativeSession) return
             if (frame.session !== operation.id) return
             if (frame.request !== operation.request) return
             if (frame.sequence !== sequence + 1) return
             sequence += 1
+            if (['terminal', 'committed', 'notSent', 'unknown'].includes(frame.kind)) terminal = true
+            if (terminal || frame.kind === 'cancelRegistered') cancelAvailable.current = false
             setStream(current =>
               current &&
               current.agent === operation.agent &&
@@ -165,17 +186,21 @@ export function usePreviewHost(): PreviewHost {
         const next = await previewIpc(operation, receive)
         finished = true
         // Only a real workspace snapshot may replace the committed one.
-        if (token === generation.current && isPreviewSnapshot(next)) {
+        if (token !== generation.current || !isPreviewSnapshot(next)) return null
+        if (operation.op === 'send') {
           const observed = streamRef.current
-          if (operation.op === 'send' && observed && matchesPreviewTurn(observed, operation) &&
-            next.sessions.some(session => session.agent === operation.agent && session.id === operation.id &&
-              session.history.some(turn => turn.request === operation.request && turn.state !== 'pending'))) {
-            const sample = { agent: observed.agent, id: observed.id, request: observed.request,
-              startedAt: observed.startedAt, finishedAt: Date.now() }
-            setTimings(previous => [sample, ...previous].slice(0, 64))
-          }
-          commit(next)
+          if (!observed || !matchesPreviewTurn(observed, operation)) return null
+          const session = next.sessions.find(item => item.agent === observed.agent &&
+            item.id === observed.id && item.nativeSessionId === observed.nativeSession)
+          const turn = session?.history.at(-1)
+          if (turn?.request !== observed.request || turn.state !== 'completed' ||
+              turn.outcome?.runtimeId !== observed.runtime || turn.outcome.sessionId !== observed.nativeSession ||
+              turn.outcome.requestId !== observed.request) return null
+          const sample = { agent: observed.agent, id: observed.id, request: observed.request,
+            startedAt: observed.startedAt, finishedAt: Date.now() }
+          setTimings(previous => [sample, ...previous].slice(0, 64))
         }
+        commit(next)
         return next
       } catch (e) {
         finished = true
@@ -187,6 +212,7 @@ export function usePreviewHost(): PreviewHost {
         if (token === generation.current) {
           busyRef.current = false
           setBusy(false)
+          cancelAvailable.current = false
           streamRef.current = null
           setStream(null)
         }
@@ -202,7 +228,10 @@ export function usePreviewHost(): PreviewHost {
   const cancel = useCallback(
     async (agent: PreviewAgent, id: string, request: string): Promise<boolean> => {
       const target = { agent, id, request }
-      if (!matchesPreviewTurn(streamRef.current, target)) return false
+      const owner = streamRef.current
+      if (!owner || !matchesPreviewTurn(owner, target)) return false
+      if (!cancelAvailable.current) return true
+      cancelAvailable.current = false
       const token = generation.current
       try {
         // The host answers a cancel with a receipt (`queued`, `stopConfirmed`),
@@ -211,10 +240,9 @@ export function usePreviewHost(): PreviewHost {
         // The status is re-read instead; the receipt only drives the UI.
         const receipt = await previewIpc<unknown>({ op: 'cancel', agent, id, request })
         if (token !== generation.current || !matchesPreviewTurn(streamRef.current, target)) return true
-        const next = await previewIpc({ op: 'status' })
-        if (token !== generation.current || !matchesPreviewTurn(streamRef.current, target)) return true
-        const resolved = resolveCancelReceipt(receipt, next)
-        if (resolved) commit(resolved)
+        if (!receipt || typeof receipt !== 'object' || !('queued' in receipt) || receipt.queued !== true) {
+          throw new Error('Missing cancellation receipt')
+        }
         setStream(current =>
           current && matchesPreviewTurn(current, target)
             ? {
@@ -225,8 +253,19 @@ export function usePreviewHost(): PreviewHost {
               }
             : current,
         )
+        // Status takes the host's workspace lock and can wait until the
+        // prompt finishes. Its failure cannot undo a registered cancellation.
+        const next = await previewIpc({ op: 'status' }).catch(() => null)
+        if (token === generation.current && streamRef.current === owner) {
+          const resolved = resolveCancelReceipt(receipt, next)
+          if (resolved?.agents[agent]?.runtime === owner.runtime &&
+              resolved.sessions.some(item => item.agent === agent && item.id === id &&
+                item.nativeSessionId === owner.nativeSession)) commit(resolved)
+        }
         return true
       } catch (e) {
+        if (token !== generation.current || streamRef.current !== owner) return true
+        cancelAvailable.current = true
         // The raw host reason stays in the diagnostics channel; the default
         // interface only learns that the request did not arrive.
         lastErrorRef.current = String(e)
@@ -243,11 +282,12 @@ export function usePreviewHost(): PreviewHost {
     let cancelled = false
     const boot = async () => {
       try {
+        const token = generation.current
         const initial = await previewIpc({ op: 'status' })
-        if (cancelled) return
+        if (cancelled || token !== generation.current) return
         commit(initial)
         const started = await previewIpc({ op: 'autoStart' })
-        if (cancelled) return
+        if (cancelled || token !== generation.current) return
         commit(started)
       } catch (e) {
         if (!cancelled) setError(String(e))
@@ -267,9 +307,10 @@ export function usePreviewHost(): PreviewHost {
     if (loading) return
     const timer = window.setInterval(() => {
       if (busyRef.current) return
+      const token = generation.current
       void previewIpc({ op: 'status' })
         .then(next => {
-          if (!busyRef.current) commit(next)
+          if (!busyRef.current && token === generation.current) commit(next)
         })
         .catch(() => {})
     }, 3000)

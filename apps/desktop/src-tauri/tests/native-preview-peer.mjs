@@ -1,7 +1,7 @@
 // Test-only synthetic ACP peer for Native Preview. No DSH/AGY, no network.
 // Sessions persist in the synthetic workspace so explicit resume can be tested.
 import { createInterface } from 'node:readline'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const agent = process.argv[2] || 'dsh'
@@ -155,6 +155,19 @@ createInterface({ input: process.stdin, crlfDelay: Infinity }).on('line', line =
     case 'session/prompt': {
       pendingPrompt = id
       const text = p.prompt?.[0]?.text ?? ''
+      if (scenario === 'dual-runtime' && agent === 'dsh') {
+        // Make overlap observable at the peer, and withhold the second chunk
+        // until the test sees Codex's process-tree stop proof.
+        update({ sessionUpdate: 'agent_message_chunk', messageId: 'm1', content: { type: 'text', text: 'before ' } })
+        const deadline = Date.now() + 15000
+        const timer = setInterval(() => {
+          if (Date.now() >= deadline) process.exit(22)
+          if (!existsSync(join(cwd, 'codex-stopped'))) return
+          clearInterval(timer)
+          finishPrompt(update, 'end_turn', ['after'])
+        }, 20)
+        return
+      }
       if (text === 'crash') return setTimeout(() => process.exit(17), 20)
       if (text === 'hang') return
       if (text === 'tool') return update({ sessionUpdate: 'tool_call', toolCallId: 't1', title: 'synthetic tool' })
