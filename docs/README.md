@@ -9,6 +9,7 @@
 | [工程治理](../AGENTS.md) | DB-01 权限与接续，DB-02 证据与验收。新任务使用[工程任务模板](../.github/ISSUE_TEMPLATE/engineering-task.md)。 |
 | [Native Preview 候选（#23）](../apps/desktop/src-tauri/NATIVE_PREVIEW.md) | 持久连接三 Agent ACP Preview 的边界、固定启动规格、合成验证与限制；AGY 隔离未证明时独立阻断，生产准入仍 BLOCKED。 |
 | [MVP-1B 验收证据（#23）](delivery/MVP-1B-TRIPLE-AGENT-CONNECTION.md) | 固定输入/候选 SHA、测试结果、产物哈希、已知限制、main 差异与独立复核步骤。 |
+| [Track A · GitHub MCP 只读入口](delivery/TRACK-A-GITHUB-MCP-READONLY.md) | 项目级仓库绑定、默认关闭的只读开关、单工具 `list_issues` 本地样例闭环；OAuth/PAT 与真实接入待验，review/acceptance pending。 |
 
 ## WF5 研究与历史
 

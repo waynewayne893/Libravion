@@ -18,9 +18,15 @@ cargo test --release --locked
 
 ## 本地工作区
 
-　　将 EXE 放入当前用户独享、可写的普通完整性级别空目录（如 `D:\Libravion` 下的独立子目录）后打开。不要将 EXE 置于曾被 Windows 沙箱打上低完整性标签（`Low Mandatory Level`）的目录中，否则 Windows MIC 会使宿主及子进程 Codex 降级为低完整性并导致 `installation_id` 报 Windows 5。它在同级 `workspace-v1/workspace.sqlite3` 中保存明文项目、会话、笔记、资源、请求及生效的思考强度与原生线程映射（`user_version=3`，支持从 v1、v2 向后兼容迁移）。一次只打开一个实例。关闭程序后再备份或移动整个目录。不要上传数据库、运行目录和 `webview2-data`。在新目录单独启动 EXE 会看到新的工作区。
+　　将 EXE 放入当前用户独享、可写的普通完整性级别空目录（如 `D:\Libravion` 下的独立子目录）后打开。不要将 EXE 置于曾被 Windows 沙箱打上低完整性标签（`Low Mandatory Level`）的目录中，否则 Windows MIC 会使宿主及子进程 Codex 降级为低完整性并导致 `installation_id` 报 Windows 5。它在同级 `workspace-v1/workspace.sqlite3` 中保存明文项目、会话、笔记、资源、请求及生效的思考强度与原生线程映射（当前 `user_version=9`，支持从 v1、v2 向后兼容迁移）。一次只打开一个实例。关闭程序后再备份或移动整个目录。不要上传数据库、运行目录和 `webview2-data`。在新目录单独启动 EXE 会看到新的工作区。
 
 　　新建项目或选择独立会话，再新建会话。项目资源仅保存文本或链接。笔记只保存在本机。浏览器预览及其模拟 Control Center 仍可通过 `npm run dev` 使用，与桌面数据隔离。
+
+## 项目级 GitHub MCP 只读入口（本地验证切片）
+
+　　项目页的 `ProjectGithubMcpCard` 可手动保存一个 GitHub 仓库（`owner/repo` 或 github.com 地址）并单独开启只读；新绑定和更换仓库后默认关闭。`project_github_mcp` 表（数据库 v9）按 `project_id` 保存仓库与开关，不跨项目共享。`github_mcp_call` 在调用 transport 前核对：项目存在、请求项目等于宿主当前选中项目、项目已绑定仓库、只读开关已手动开启、请求仓库与 arguments 中的 owner/repo 都等于绑定仓库、工具只能是 `list_issues`，且参数只允许 `owner` / `repo` / `state` / `perPage` / `after`；未绑定、未启用、切换项目、仓库不匹配、写入工具及其他只读工具都会被拒绝（`src/github_mcp.rs` 及回归测试）。
+
+　　当前唯一 transport 是 `local_fixture`：按官方 `list_issues` 工具构造 JSON-RPC 2.0 `tools/call` 信封，目标为官方 GitHub MCP 的 issues 只读工具集 `https://api.githubcopilot.com/mcp/x/issues/readonly`，返回的 Issue 行明确标记 `source=local_fixture`、`live=false`（本地合成样例，不联网、不读凭据）。本切片未实现 HTTP/SSE transport、MCP `initialize` 握手、OAuth/PAT 授权或凭据存储，也未建立真实 GitHub MCP 会话；真实接入待 Human 另行授权认证方式与最小权限凭据后单独验证。交付记录见 [TRACK-A-GITHUB-MCP-READONLY](../../../docs/delivery/TRACK-A-GITHUB-MCP-READONLY.md)。
 
 ## Agent Adapter Core
 

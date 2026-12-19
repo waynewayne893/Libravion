@@ -1,5 +1,12 @@
 # 当前交接
 
+## TRACK A · 项目级 GitHub MCP 只读入口（本地验证切片）
+
+- 输入基线：`276850f474d61ec1c2fefadad5260d5586a37f04`（Track A 已复测；GitHub `main` 只读核对为 `6a430f45b7171ed02cf0af7e71e48113d4ce8418`，未合并、未改 main）。任务分支 `dsh/track-a-github-mcp-readonly`，独立 worktree 在 `.agents/worktrees/track-a-github-mcp-readonly/Libravion`。
+- [√] 项目页手动选择 GitHub 仓库（默认关闭的只读开关）→ 单工具 `list_issues` 读回；数据库 v9 按项目保存，不跨项目共享。调用时在 transport 前核对项目/当前选择/绑定/开关/目标仓库（含 owner、repo 参数）与工具白名单；写入与其他工具、未绑定、未启用、切换项目、仓库不匹配均拒绝。
+- [√] 执行者本地验证：Rust 240 passed / 1 ignored；Node 133 passed / 0 failed；TypeScript 与 Vite 生产构建通过。只使用 `local_fixture` 合成数据，未读取或修改凭据、未启动真实 GitHub MCP 会话、未新增依赖。
+- [ ] **真实接入待验 / READY FOR INDEPENDENT REVIEW**：OAuth/PAT 授权、HTTP MCP transport 与真实 `list_issues` 均未实现或未验证；`review=pending`、`acceptance=pending`。详见 [交付说明](docs/delivery/TRACK-A-GITHUB-MCP-READONLY.md)。
+
 ## LIBRAVION-UX-001 · Alpha.2 三 Agent 统一工作台集成（第三轮）
 
 - [√] 输入基线：`minimax/ux-001-alpha2-p0` @ `4c4b00e1e`（Alpha.2 前端）与 `grokbuild/agy-native-002` @ `b0be321d`（AGY 原生能力，cherry-pick 为 `7ccd2f744`）。任务分支 `minimax/ux-001-triple-agent`，工作树 `worktrees/ux-001-triple-agent/Libravion`。已按 Human 授权推送任务分支，并继续使用 Draft PR [#24](https://github.com/waynewayne893/Libravion/pull/24)（base `dsh/mvp-triple-agent-connection-001`）。未合并 `main`。
