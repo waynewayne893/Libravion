@@ -88,7 +88,7 @@ impl Store {
                  ALTER TABLE turns ADD COLUMN effective_effort TEXT;
                  PRAGMA user_version=2;",
             )?,
-            2..=7 => (),
+            2..=8 => (),
             _ => return Err("不支持的数据库版本".into()),
         }
         if version < 3 {
@@ -121,10 +121,54 @@ impl Store {
                 return Err("workspace v7 migration integrity check failed".into());
             }
         }
+        if version < 8 {
+            db.execute_batch(include_str!("project_folders_v8.sql"))?;
+            let integrity: String = db.query_row("PRAGMA integrity_check", [], |r| r.get(0))?;
+            let violations: i64 = db.query_row("SELECT count(*) FROM pragma_foreign_key_check", [], |r| r.get(0))?;
+            if integrity != "ok" || violations != 0 { return Err("workspace v8 migration integrity check failed".into()); }
+        }
         crate::continuity::startup(&db)?;
         db.execute_batch("UPDATE turns SET state='unknown' WHERE state='pending'; COMMIT;")?;
         Ok(Self(db))
     }
+    pub fn require_project(&self, project_id: i64) -> Result<()> {
+        let exists: bool = self.0.query_row("SELECT EXISTS(SELECT 1 FROM projects WHERE id=?1)", [project_id], |r| r.get(0))?;
+        if exists { Ok(()) } else { Err("项目不存在或已删除".into()) }
+    }
+
+    pub fn project_folder(&self, project_id: i64) -> Result<Option<crate::project_folder::ProjectFolder>> {
+        use rusqlite::OptionalExtension;
+        self.require_project(project_id)?;
+        Ok(self.0.query_row(
+            "SELECT project_id, canonical_path, bound_at_ms FROM project_folders WHERE project_id=?1",
+            [project_id],
+            |r| Ok(crate::project_folder::ProjectFolder {
+                project_id: r.get(0)?,
+                canonical_path: r.get(1)?,
+                bound_at_ms: r.get(2)?,
+                git: None,
+            }),
+        ).optional()?)
+    }
+
+    pub fn bind_project_folder(&mut self, project_id: i64, path: &str) -> Result<crate::project_folder::ProjectFolder> {
+        self.require_project(project_id)?;
+        let bound_at_ms = i64::try_from(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_millis())?;
+        self.0.execute(
+            "INSERT INTO project_folders(project_id, canonical_path, bound_at_ms) VALUES (?1, ?2, ?3)
+             ON CONFLICT(project_id) DO UPDATE SET canonical_path=excluded.canonical_path,
+             volume_id=NULL, directory_id=NULL, bound_at_ms=excluded.bound_at_ms",
+            params![project_id, path, bound_at_ms],
+        )?;
+        Ok(crate::project_folder::ProjectFolder { project_id, canonical_path: path.into(), bound_at_ms, git: None })
+    }
+
+    pub fn unbind_project_folder(&mut self, project_id: i64) -> Result<()> {
+        self.require_project(project_id)?;
+        self.0.execute("DELETE FROM project_folders WHERE project_id=?1", [project_id])?;
+        Ok(())
+    }
+
     pub fn edit(&mut self, edit: Edit) -> Result<Value> {
         let tx = self.0.transaction()?;
         use Edit::*;

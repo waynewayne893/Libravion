@@ -16,6 +16,8 @@ mod process_host;
 mod runtime;
 mod stop;
 mod store;
+mod project_folder;
+mod project_folder_git;
 
 use native::Registry;
 use serde_json::{json, Value};
@@ -44,6 +46,72 @@ fn workspace(core: State<'_, Core>, edit: Option<Edit>) -> Ipc<Value> {
         None => db.snapshot(),
     }
     .map_err(|e| e.to_string())
+}
+
+fn only_main_window(window: &tauri::WebviewWindow) -> Ipc<()> {
+    if window.label() == "main" {
+        Ok(())
+    } else {
+        Err("此操作仅在主窗口可用".into())
+    }
+}
+
+#[tauri::command]
+fn read_project_folder(
+    window: tauri::WebviewWindow,
+    core: State<'_, Core>,
+    project_id: i64,
+) -> Ipc<Option<project_folder::ProjectFolder>> {
+    only_main_window(&window)?;
+    let binding = core.db()?.project_folder(project_id).map_err(|e| e.to_string())?;
+    Ok(binding.map(project_folder::ProjectFolder::inspect_git))
+}
+
+#[tauri::command]
+fn unbind_project_folder(window: tauri::WebviewWindow, core: State<'_, Core>, project_id: i64) -> Ipc<()> {
+    only_main_window(&window)?;
+    core.db()?.unbind_project_folder(project_id).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn pick_project_folder(
+    window: tauri::WebviewWindow,
+    project_id: i64,
+) -> Ipc<Option<project_folder::ProjectFolder>> {
+    only_main_window(&window)?;
+    #[cfg(not(windows))]
+    {
+        let _ = project_id;
+        Err("当前仅支持 Windows 文件夹选择器".into())
+    }
+    #[cfg(windows)]
+    {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        static PICKING: AtomicBool = AtomicBool::new(false);
+        struct PickerLease;
+        impl Drop for PickerLease {
+            fn drop(&mut self) { PICKING.store(false, Ordering::Release); }
+        }
+        {
+            let core = window.state::<Core>();
+            core.db()?.require_project(project_id).map_err(|e| e.to_string())?;
+        }
+        let owner = window.hwnd().map_err(|_| "主窗口不可用")?.0 as isize;
+        if PICKING.swap(true, Ordering::AcqRel) {
+            return Err("已有文件夹选择器打开".into());
+        }
+        let lease = PickerLease;
+        let (chosen, _lease) = tauri::async_runtime::spawn_blocking(move || {
+            let choice = project_folder::pick_folder(owner)
+                .and_then(|p| p.map(|p| project_folder::validated_folder(&p)).transpose());
+            (choice, lease)
+        })
+        .await.map_err(|_| "文件夹选择器未能完成")?;
+        let Some(path) = chosen? else { return Ok(None); };
+        let core = window.state::<Core>();
+        let binding = core.db()?.bind_project_folder(project_id, &path).map_err(|e| e.to_string())?;
+        Ok(Some(binding.inspect_git()))
+    }
 }
 
 #[tauri::command]
@@ -263,6 +331,9 @@ fn main() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             workspace,
+            pick_project_folder,
+            read_project_folder,
+            unbind_project_folder,
             adapter,
             connect,
             send_text,

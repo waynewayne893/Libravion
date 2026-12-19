@@ -50,6 +50,7 @@ import {
   type WorkspaceBindingDraft,
 } from './harness'
 import { WorkspaceIdentityCard } from './HarnessPanels'
+import { ProjectFolderCard } from './ProjectFolderCard'
 import { type Catalog, type ModelSpec, selectEffortOnModelChange, validateSelection } from './models'
 import {
   beginConnectAttempt,
@@ -1797,6 +1798,15 @@ export function Desktop() {
 
   const diagnosticsPanel = (
     <div className="alpha2-diagnostics">
+      {project && (
+        <WorkspaceIdentityCard
+          projectName={project.name}
+          binding={projectBinding}
+          busy={busy}
+          onOpenEditor={() => open('workspaceBinding')}
+          onClear={() => setWorkspaceBindings(prev => removeWorkspaceBinding(prev, project.id))}
+        />
+      )}
       <section className="alpha2-diag-section">
         <h3>安全门禁观测</h3>
         {gateNotices.map(notice => (
@@ -2036,13 +2046,7 @@ export function Desktop() {
         </div>
       </div>
 
-      <WorkspaceIdentityCard
-        projectName={project.name}
-        binding={projectBinding}
-        busy={busy}
-        onOpenEditor={() => open('workspaceBinding')}
-        onClear={() => setWorkspaceBindings(prev => removeWorkspaceBinding(prev, project.id))}
-      />
+      <ProjectFolderCard projectId={project.id} />
 
       <div className="alpha2-card">
         <div className="alpha2-card-row">
