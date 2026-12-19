@@ -246,15 +246,20 @@ fn agy_cli_identity_is_verified(hello: &AcpInitialize) -> bool {
     hello.agent_version.trim() == AGY_VERIFIED_CLI_VERSION
 }
 
-fn agy_command_path() -> Option<PathBuf> {
-    let local = std::env::var_os("LOCALAPPDATA")?;
-    let candidate = PathBuf::from(local).join("agy").join("bin").join("agy.exe");
-    // A zero length file is not a runnable CLI. Reporting it as an installed
-    // Antigravity CLI would offer a connection that can only fail.
+/// The Antigravity CLI inside a given local application data root. A zero
+/// length file is not a runnable CLI: reporting it as an installed CLI would
+/// offer a connection that can only fail.
+fn agy_command_path_in(local_app_data: &Path) -> Option<PathBuf> {
+    let candidate = local_app_data.join("agy").join("bin").join("agy.exe");
     let usable = std::fs::metadata(&candidate)
         .map(|meta| meta.is_file() && meta.len() > 0)
         .unwrap_or(false);
     usable.then_some(candidate)
+}
+
+fn agy_command_path() -> Option<PathBuf> {
+    let local = std::env::var_os("LOCALAPPDATA")?;
+    agy_command_path_in(Path::new(&local))
 }
 
 /// Official AGY ACP isolation flags (verified by `agy acp --help`): both the
@@ -677,7 +682,7 @@ impl Host {
             }
             PreviewAgent::Antigravity => {
                 if agy_command_path().is_none() {
-                    return Err("未找到已验证的 Antigravity CLI 路径（%LOCALAPPDATA%\\agy\\bin\\agy.exe）".into());
+                    return Err("未找到可用的 Antigravity CLI（%LOCALAPPDATA%\\agy\\bin\\agy.exe）".into());
                 }
                 self.agy_safety_check()
             }
@@ -688,7 +693,7 @@ impl Host {
         let (gemini, _) = self.agy_isolated_dirs();
         let proven = self.agy_isolation_proven();
         let blocked = if agy_command_path().is_none() {
-            Some("未找到已验证的 Antigravity CLI 路径（%LOCALAPPDATA%\\agy\\bin\\agy.exe）".to_string())
+            Some("未找到可用的 Antigravity CLI（%LOCALAPPDATA%\\agy\\bin\\agy.exe）".to_string())
         } else {
             self.agy_safety_check().err()
         };
@@ -733,7 +738,7 @@ impl Host {
             }
             PreviewAgent::Antigravity => {
                 let program = agy_command_path()
-                    .ok_or("未找到已验证的 Antigravity CLI 路径（%LOCALAPPDATA%\\agy\\bin\\agy.exe）；未启动")?;
+                    .ok_or("未找到可用的 Antigravity CLI（%LOCALAPPDATA%\\agy\\bin\\agy.exe）；未启动")?;
                 self.agy_safety_check()?;
                 let (gemini, app_data) = self.agy_isolated_dirs();
                 std::fs::create_dir_all(&gemini).map_err(|e| format!("无法创建隔离 AGY home：{e}"))?;

@@ -37,7 +37,7 @@ $notes = @'
 
 ## 原生宿主状态
 
-本机无法产出 `Libravion.exe`：宿主的安全策略拦截了 MSVC 编译器与链接器写入目标文件与可执行文件（`cl.exe` 报 C1083 Permission denied，`link.exe` 报 LNK1104）。该限制与仓库代码无关；在允许写二进制产物的机器上按 `build/` 下的说明执行即可补出宿主。
+`Libravion.exe` 由 GitHub Actions 的 `windows-latest` 构建产出，校验值见 `SHA256SUMS.txt`。本机自身无法产出该文件：宿主的安全策略拦截了 MSVC 编译器与链接器写入目标文件与可执行文件（`cl.exe` 报 C1083 Permission denied，`link.exe` 报 LNK1104）。该限制与仓库代码无关；在允许写二进制产物的机器上按 `build/` 下的说明也可自行补出宿主。
 
 Alpha.1 的可运行桌面版仍保留在同目录的 `v0.1.0-alpha.1/`，本目录未覆盖它，也未改动其中的任何用户数据。
 
@@ -45,17 +45,19 @@ Alpha.1 的可运行桌面版仍保留在同目录的 `v0.1.0-alpha.1/`，本目
 
 - 单一左侧栏 + 48px 顶栏 + 320px 全局活动抽屉的 Alpha.2 统一工作台。
 - 能力驱动的 Agent / 模型 / 思考强度控件；模型不支持思考强度时该控件整体隐藏。
-- Codex 与 DeepSeek Harness 会话在同一列表混排，共用同一套会话工作台与内联边界态。
+- Codex、DeepSeek Harness 与 Antigravity 会话在同一列表混排，共用同一套会话工作台、模型与思考强度控件与内联边界态。
+- Antigravity 的隔离证明绑定到官方隔离启动参数与已验证的 CLI 版本；未通过验证的 CLI 会被拒绝连接，界面给出固定说明，不展示宿主原文。
 - 设置四分栏：通用 / Agent 与账户 / 安全与权限 / 诊断（开发者，含一键复制诊断包）。
 
 ## 不能使用
 
-- Antigravity 保持独立阻断：界面中可见但不可选，不提供绕过入口，也不会触发额度查询。
+- Antigravity 的额度读取保持禁用：任何状态下都不会发起额度查询。
 - 工程写入、自动派工、云端接力在「安全与权限」中如实标注「尚未正式准入」，没有假开关。
+- 取消只登记请求，不等于生成已停止；上一条指令结果未确认时不会自动重发。
 
 ## 不要做
 
-- 不要把 `LIBRAVION_AGY_ISOLATION_PROVEN=1` 写进环境来绕过阻断。
+- 不要把 `LIBRAVION_AGY_ISOLATION_PROVEN=1` 写进环境来绕过隔离判定：宿主不读这个变量。
 - 不要合并 `main`，这不是正式 Release。
 '@
 Set-Content -Path (Join-Path $outDir 'WINDOWS-PERSONAL-ALPHA.md') -Value $notes -Encoding UTF8

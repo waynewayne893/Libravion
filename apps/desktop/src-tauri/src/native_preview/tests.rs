@@ -677,6 +677,27 @@ fn agy_connect_refuses_a_cli_that_is_not_the_verified_identity() {
 }
 
 #[test]
+fn a_zero_length_agy_cli_is_not_an_installed_cli() {
+    let root = temp_root("agy-empty-cli");
+    let bin = root.join("agy").join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    let cli = bin.join("agy.exe");
+    // A placeholder file is not a runnable CLI.
+    std::fs::write(&cli, b"").unwrap();
+    assert!(
+        agy_command_path_in(&root).is_none(),
+        "a zero length file must not be reported as an installed CLI"
+    );
+    std::fs::write(&cli, b"MZ").unwrap();
+    assert_eq!(agy_command_path_in(&root), Some(cli));
+    std::fs::remove_file(&cli).unwrap();
+    assert!(
+        agy_command_path_in(&root).is_none(),
+        "a missing CLI must not be reported as an installed CLI"
+    );
+}
+
+#[test]
 fn no_provider_env_switch_proves_zero_provider_starts_in_a_fresh_process() {
     if std::env::var("LIBRAVION_MVP1B_NO_PROVIDER_CHILD").is_err() {
         let exe = std::env::current_exe().unwrap();
