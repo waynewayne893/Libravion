@@ -29,6 +29,14 @@ let sendCalls = 0
 let activeRuntime = 'rt-auto-1'
 let seq = 0
 let connectEvents = null
+let sendHold = null
+let crossProject = false
+const cancelledBindings = []
+const projectSnapshot = (project, session) => ({
+  projects: [{ id: 41, name: 'Project Cedar' }, { id: 42, name: 'Project Birch' }],
+  sessions: [project === 42 ? { id: 12, name: 'Birch Chat' } : { id: 11, name: 'Cedar Chat' }],
+  resources: [], project, session, turns: [],
+})
 
 function emit(kind, extra = {}) {
   connectEvents.onmessage({
@@ -65,7 +73,9 @@ let adapterCalls = 0
 globalThis.__TAURI_INTERNALS__ = {
   async invoke(cmd, args) {
     if (cmd === 'workspace') {
-      if (args?.edit?.kind === 'select') data = sessionSnapshot(args.edit.session ?? data.session)
+      if (args?.edit?.kind === 'select') data = crossProject
+        ? projectSnapshot(args.edit.project, args.edit.session)
+        : sessionSnapshot(args.edit.session ?? data.session)
       return data
     }
     if (cmd === 'harness_capabilities') {
@@ -99,7 +109,18 @@ globalThis.__TAURI_INTERNALS__ = {
     }
     if (cmd === 'gui_test_mode') return { noProvider: false, starts: { codex: 0, dsh: 0, antigravity: 0 } }
     if (cmd === 'disconnect') { disconnectCalls += 1; return null }
-    if (cmd === 'send_text') { sendCalls += 1; return null }
+    if (cmd === 'send_text') {
+      sendCalls += 1
+      if (sendHold) {
+        sendHold.args = args
+        await sendHold.promise
+      }
+      return null
+    }
+    if (cmd === 'cancel_turn') {
+      cancelledBindings.push(args.binding)
+      return null
+    }
     if (cmd === 'native_preview_request') {
       const op = args.request.op
       previewCalls.push(op)
@@ -205,4 +226,59 @@ test('Alpha.2 Codex auto-connects once, survives session switches, reconnects on
   const recover = buttonByText(renderer.root, '重新连接 Codex')
   assert.notEqual(recover.props.disabled, true)
   assert.equal(capabilityCalls >= 1 && adapterCalls >= 1, true)
+})
+
+test('Codex activity and the exact stop target survive a project switch during a turn', async () => {
+  crossProject = true
+  data = projectSnapshot(41, 11)
+  const initialConnections = connectCalls
+  const initialSends = sendCalls
+  let settle
+  sendHold = { promise: new Promise(resolve => { settle = resolve }), args: null }
+  try {
+    await act(async () => {
+      mounted = TestRenderer.create(React.createElement(Desktop), {
+        createNodeMock: () => ({ showModal() {}, close() {}, scrollIntoView() {} }),
+      })
+    })
+    const root = mounted.root
+    await waitFor(() => connectCalls === initialConnections + 1, 'new desktop connection')
+    await act(async () => { buttonByText(root, 'Cedar Chat').props.onClick() })
+    const box = () => root.findAllByType('textarea')[0]
+    await waitFor(() => Boolean(box()), 'Cedar session composer')
+    await act(async () => { box().props.onChange({ target: { value: 'fixture only' } }) })
+    const send = () => root.findAll(node => node.type === 'button' && textOf(node) === '发送')[0]
+    await waitFor(() => Boolean(send() && !send().props.disabled), 'send enabled')
+    await act(async () => { send().props.onClick() })
+    await waitFor(() => sendCalls === initialSends + 1 && sendHold.args, 'fake turn registered')
+    const requestId = sendHold.args.requestId
+    const event = { sessionId: 11, requestId, threadId: 'thread-cedar', turnId: 'turn-cedar' }
+    await act(async () => { emit('turn.started', event) })
+
+    await act(async () => { buttonByText(root, 'Project Birch').props.onClick() })
+    assert.equal(data.project, 42, 'a pending send does not block project navigation')
+    await act(async () => { buttonByText(root, 'Birch Chat').props.onClick() })
+    assert.equal(data.session, 12)
+    await act(async () => { emit('text.delta', { ...event, data: { text: 'Cedar-only delta' } }) })
+    assert.doesNotMatch(textOf(root), /Cedar-only delta/, 'a background delta is never echoed in the selected session')
+
+    const activity = root.findAll(node => node.type === 'button' &&
+      String(node.props['aria-label'] ?? '').startsWith('全局 Agent 活动'))[0]
+    await act(async () => { activity.props.onClick() })
+    const drawer = root.findByProps({ 'aria-label': '全局 Agent 活动' })
+    assert.match(textOf(drawer), /Cedar Chat/)
+    assert.doesNotMatch(textOf(drawer), /Birch Chat/)
+    await act(async () => { buttonByText(drawer, '停止').props.onClick() })
+    assert.equal(cancelledBindings.length, 1)
+    assert.deepEqual(cancelledBindings[0], { runtimeId: activeRuntime, ...event })
+
+    await act(async () => { emit('turn.completed', event); settle(); await sendHold.promise })
+    assert.equal(data.session, 12, 'completion does not jump back to the origin session')
+    assert.match(textOf(drawer), /Cedar Chat/, 'terminal origin remains in recent activity')
+    assert.equal(drawer.findAll(node => node.type === 'button' && textOf(node) === '停止').length, 0)
+  } finally {
+    settle()
+    sendHold = null
+    crossProject = false
+  }
 })

@@ -221,6 +221,9 @@ export function Desktop() {
   // The Codex session whose turn is currently streaming, so a background turn is
   // never rendered inside an unrelated session.
   const [streamingSessionId, setStreamingSessionId] = useState<number | null>(null)
+  const [codexActivityOrigin, setCodexActivityOrigin] = useState<(Item & { projectId: number | null }) | null>(null)
+  const codexSendInFlight = useRef(false)
+  const backgroundNavigation = useRef<Promise<boolean>>(Promise.resolve(true))
   // The runtime resets its process record when a new connection attempt
   // starts. The interrupted execution is remembered here so the workspace can
   // still tell the user that the running turn was cut off and never resumed.
@@ -974,8 +977,32 @@ export function Desktop() {
       setData(await read(edit))
     })
   const select = (projectId: number | null, sessionId: number | null = null) => {
-    projectNavigationVersion.current += 1
-    return save({ kind: 'select', project: projectId, session: sessionId })
+    const revision = ++projectNavigationVersion.current
+    const edit = { kind: 'select', project: projectId, session: sessionId }
+    if (!codexSendInFlight.current) return save(edit)
+
+    // Selecting an existing workspace updates local focus only. Keep this
+    // separate from the active send, and commit overlapping selections in order.
+    const pending = backgroundNavigation.current.then(async () => {
+      if (projectNavigationVersion.current !== revision) return false
+      try {
+        const next = await read(edit)
+        if (projectNavigationVersion.current !== revision) return false
+        if (next.project !== projectId || (sessionId !== null && next.session !== sessionId)) {
+          throw new Error('未能确认选中的项目或会话。')
+        }
+        setData(next)
+        return true
+      } catch (e) {
+        if (projectNavigationVersion.current === revision) {
+          setSessionOverride(null)
+          setError(String(e))
+        }
+        return false
+      }
+    })
+    backgroundNavigation.current = pending
+    return pending
   }
 
   function update(value: string) {
@@ -1210,7 +1237,22 @@ export function Desktop() {
     preview.stream,
     preview.timings,
   )
-  const unifiedSessions = [...unifiedCodex, ...unifiedHost]
+  // The workspace snapshot only lists the currently selected project.
+  // Keep the last locally launched Codex turn visible by its captured origin,
+  // using the same runtime events and exact cancellation binding as the sidebar.
+  const backgroundCodex = codexActivityOrigin &&
+    !unifiedCodex.some(item => item.sourceId === String(codexActivityOrigin.id))
+    ? codexSessionsToUnified({
+        sessions: [codexActivityOrigin],
+        turns: [],
+        selectedSessionId: null,
+        activityState,
+        busy: false,
+        submittingSessionId: streamingSessionId,
+        projectId: codexActivityOrigin.projectId,
+      }).filter(item => item.activity !== undefined)
+    : []
+  const unifiedSessions = [...unifiedCodex, ...backgroundCodex, ...unifiedHost]
   const sessionGroups = groupUnifiedSessions(unifiedSessions.filter(item => item.projectId === (data?.project ?? null)))
   const activeSessionKey = activePreviewSession
     ? activePreviewSession.agent + ':' + activePreviewSession.id
@@ -1406,7 +1448,7 @@ export function Desktop() {
   }, [data?.session])
 
   async function sendToCodex(
-    sessionId: number,
+    target: Item & { projectId: number | null },
     prompt: string,
     modelOverride: string,
     effortOverride: string,
@@ -1419,6 +1461,9 @@ export function Desktop() {
     const validated = validateSelection(models, modelOverride, effortOverride || null)
     if (!validated.ok) throw new Error(validated.reason)
     return run('等待 Codex 回复', async () => {
+      const sessionId = target.id
+      codexSendInFlight.current = true
+      setCodexActivityOrigin(target)
       cancelSentRef.current = null
       setSentCancelKey(null)
       active.current = crypto.randomUUID()
@@ -1443,7 +1488,16 @@ export function Desktop() {
         setSentCancelKey(null)
         setStreamingSessionId(null)
         setActivity('')
-        setData(await read())
+        try {
+          const revision = projectNavigationVersion.current
+          await backgroundNavigation.current
+          if (projectNavigationVersion.current === revision) {
+            const next = await read()
+            if (projectNavigationVersion.current === revision) setData(next)
+          }
+        } finally {
+          codexSendInFlight.current = false
+        }
       }
     })
   }
@@ -1456,8 +1510,8 @@ export function Desktop() {
     const prompt = text.trim()
     if (!prompt) return false
     try {
-      let targetId = session?.id ?? null
-      if (targetId === null) {
+      let target = session ? { ...session, projectId: data?.project ?? null } : null
+      if (target === null) {
         const created = await read({ kind: 'session', name: prompt.slice(0, 40), project: data?.project ?? null })
         setData(created)
         const fresh = created.sessions[0]
@@ -1465,9 +1519,9 @@ export function Desktop() {
         const selected = await read({ kind: 'select', project: created.project, session: fresh.id })
         setData(selected)
         setChoices(prev => ({ ...prev, [fresh.id]: { model: modelOverride, effort: effortOverride } }))
-        targetId = fresh.id
+        target = { ...fresh, projectId: created.project }
       }
-      return await sendToCodex(targetId, prompt, modelOverride, effortOverride)
+      return await sendToCodex(target, prompt, modelOverride, effortOverride)
     } catch (e) {
       setError(String(e))
       return false
@@ -1537,7 +1591,7 @@ export function Desktop() {
       setActivePreview(null)
       setSessionOverride(fresh.id)
       setChoices(prev => ({ ...prev, [fresh.id]: { model: modelOverride, effort: effortOverride } }))
-      return await sendToCodex(fresh.id, prompt, modelOverride, effortOverride)
+      return await sendToCodex({ ...fresh, projectId }, prompt, modelOverride, effortOverride)
     } catch (e) {
       setError(String(e))
       return false
