@@ -14,7 +14,7 @@ import {
   previewTurnStatus,
   providerStartAccessibleName,
 } from '../src/nativePreviewModel.ts'
-import { AGY_BLOCK_REASON, buildAgyManifest, buildDshManifest } from '../src/agentCapability.ts'
+import { AGY_BLOCK_REASON, DSH_BLOCK_REASON, buildAgyManifest, buildDshManifest } from '../src/agentCapability.ts'
 
 globalThis.window = globalThis
 globalThis.document = {
@@ -121,6 +121,23 @@ test('the DeepSeek Harness manifest mirrors the host catalog', () => {
   })
   assert.equal(withoutEfforts.models[0].supportsThinkingEffort, false)
   assert.equal(withoutEfforts.models[0].thinkingLevels.length, 0)
+})
+
+test('a blocked DeepSeek Harness manifest keeps the host protocol text out of the default interface', () => {
+  const dsh = buildDshManifest({
+    state: agentState('DeepSeek Harness', {
+      connected: false,
+      blocked: true,
+      reason: 'ACP 身份、选项或协议异常 · UNKNOWN · 未取得原连接可核验终态，禁止自动重发',
+    }),
+    catalog: null,
+    installedVersion: '0.3.0-rc.4',
+  })
+  assert.equal(dsh.availability, 'blocked_by_gate')
+  assert.equal(dsh.blockReasonUserCopy, DSH_BLOCK_REASON)
+  assert.doesNotMatch(dsh.blockReasonUserCopy, /ACP/)
+  assert.doesNotMatch(dsh.blockReasonUserCopy, /UNKNOWN/)
+  assert.doesNotMatch(dsh.blockReasonUserCopy, /Runtime ID|PID/)
 })
 
 test('the Alpha.2 agent picker keeps Antigravity visible but locked and offers no bypass', async () => {

@@ -1,6 +1,7 @@
 param(
   [string]$TargetRoot = '',
-  [string]$Version = 'v0.1.0-alpha.2'
+  [string]$Version = 'v0.1.0-alpha.2',
+  [string]$HostExe = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -63,6 +64,12 @@ $buildDir = Join-Path $outDir 'build'
 New-Item -ItemType Directory -Force -Path $buildDir | Out-Null
 Copy-Item (Join-Path $repo 'apps\desktop\scripts\build-windows-release.ps1') $buildDir -Force
 Copy-Item (Join-Path $repo 'apps\desktop\package.json') (Join-Path $buildDir 'desktop-package.json') -Force
+
+if ($HostExe) {
+  if (-not (Test-Path $HostExe)) { throw "Host binary not found: $HostExe" }
+  Copy-Item $HostExe (Join-Path $outDir 'Libravion.exe') -Force
+  Write-Output "HOST_EXE=$HostExe"
+}
 
 # Checksums over everything in this directory.
 $sumFile = Join-Path $outDir 'SHA256SUMS.txt'

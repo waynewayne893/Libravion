@@ -188,11 +188,12 @@ export function buildCodexManifest(input: CodexManifestInput): AgentCapabilityMa
   if (!admitted) {
     manifest.blockReasonUserCopy =
       input.capabilityState.status === 'blocked'
-        ? `本地能力校验未通过：${input.capabilityState.reason}`
+        ? '本地能力校验未通过，Codex 连接入口已关闭。'
         : '当前本地环境未准入纯文本对话，Codex 连接入口已关闭。'
   } else if (input.adapterBlocked) {
-    manifest.blockReasonUserCopy =
-      input.adapterWarning ?? '本地运行环境权限校验未通过，Codex 连接入口已关闭。'
+    // The host warning may name integrity levels. The default interface keeps a
+    // fixed user copy; the raw warning stays in developer diagnostics.
+    manifest.blockReasonUserCopy = '本地运行环境权限校验未通过，Codex 连接入口已关闭。'
   }
   return manifest
 }
@@ -251,8 +252,10 @@ export function buildDshManifest(input: DshManifestInput): AgentCapabilityManife
     },
   }
   if (blocked) {
-    manifest.blockReasonUserCopy =
-      state?.reason ?? 'DeepSeek Harness 连接已锁定，需断开并重新连接后才能继续。'
+    // The host reason may name the protocol and its internal states. The default
+    // interface must stay free of engineering identifiers, so the user copy is
+    // fixed here and the raw reason is only shown in developer diagnostics.
+    manifest.blockReasonUserCopy = DSH_BLOCK_REASON
   }
   return manifest
 }
@@ -260,6 +263,9 @@ export function buildDshManifest(input: DshManifestInput): AgentCapabilityManife
 // ---------------------------------------------------------------------------
 // Antigravity
 // ---------------------------------------------------------------------------
+
+export const DSH_BLOCK_REASON =
+  'DeepSeek Harness 连接已锁定，需断开并重新连接后才能继续；本次对话不会自动重发。'
 
 export const AGY_BLOCK_REASON =
   'Antigravity 的独立目录隔离尚未通过安全验证，当前无法启用，也不影响 Codex 与 DeepSeek Harness 使用。'

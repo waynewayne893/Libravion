@@ -1807,6 +1807,16 @@ export function Desktop() {
         </div>
         <div className="alpha2-diag-grid">
           <div className="alpha2-diag-box">
+            <small>DSH 宿主原始原因</small>
+            <span>{preview.snapshot?.agents?.dsh?.reason ?? '无'}</span>
+          </div>
+          <div className="alpha2-diag-box">
+            <small>本地运行权限提示</small>
+            <span>{adapter?.warning ?? '无'}</span>
+          </div>
+        </div>
+        <div className="alpha2-diag-grid">
+          <div className="alpha2-diag-box">
             <small>Provider 启动次数</small>
             <span>
               {preview.snapshot?.providerStarts
