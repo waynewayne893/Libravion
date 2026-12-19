@@ -86,7 +86,7 @@ export async function preparePreviewSelection(initial: PreviewSnapshot, target: 
     const state = snapshot.agents[target.agent]
     if (!state?.connected || state.blocked || !target.nativeSessionId) return undefined
     return snapshot.sessions.find(item => item.agent === target.agent && item.id === target.id &&
-      item.nativeSessionId === target.nativeSessionId && item.open && !item.locked)?.config
+      item.nativeSessionId === target.nativeSessionId && item.open && !item.locked && !item.configRecheckNeeded)?.config
   }
   const fail = (reason: string) => ({ ok: false as const, reason })
   let cfg = current()

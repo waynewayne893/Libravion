@@ -1091,3 +1091,40 @@ fn send_rejects_stale_frontend_selection_before_recording_or_prompting() {
     }
     assert!(serde_json::from_value::<Request>(json!({"op":"send","agent":"dsh","id":id,"request":next,"text":"missing selection"})).is_err());
 }
+
+#[test]
+fn selection_drift_recheck_is_same_session_fresh_and_never_prompts() {
+    for (agent, effort_key) in [("dsh", "reasoning_effort"), ("antigravity", "thought_level")] {
+        for fresh in [false, true] {
+            let scenario = if fresh { "selection-drift" } else { "selection-drift-no-fresh" };
+            let h = host_for(scenario, scenario);
+            ok(&h, json!({"op":"connect","agent":agent}));
+            let initial = ok(&h, json!({"op":"new","agent":agent}));
+            let id = initial["createdSessionId"].as_str().unwrap();
+            let other = ok(&h, json!({"op":"new","agent":agent}));
+            let other_id = other["createdSessionId"].as_str().unwrap();
+            assert!(call(&h, json!({"op":"select","agent":agent,"id":id,"key":effort_key,"value":"low"})).is_err());
+            let after = ok(&h, json!({"op":"status"}));
+            let next = after["agents"][agent]["next"].as_str().unwrap();
+            let row = |status: &Value| status["sessions"].as_array().unwrap().iter()
+                .find(|item| item["id"] == id).unwrap().clone();
+            assert_eq!(row(&after)["configRecheckNeeded"], true);
+            assert_eq!(after["agents"][agent]["blocked"], false);
+            assert!(call(&h, json!({"op":"recheckConfig","agent":agent,"id":other_id})).is_err());
+            assert!(call(&h, json!({"op":"resume","agent":agent,"id":id})).is_err());
+            assert!(call(&h, json!({"op":"send","agent":agent,"id":id,"request":next,"text":"must not send"})).is_err());
+            // Verify the persisted marker also prevents stale fallback after reconnect.
+            ok(&h, json!({"op":"disconnect","agent":agent}));
+            let reconnected = ok(&h, json!({"op":"connect","agent":agent}));
+            let request = reconnected["agents"][agent]["next"].as_str().unwrap();
+            assert!(call(&h, json!({"op":"resume","agent":agent,"id":id})).is_err());
+            let checked = call(&h, json!({"op":"recheckConfig","agent":agent,"id":id}));
+            assert_eq!(checked.is_ok(), fresh);
+            let final_status = ok(&h, json!({"op":"status"}));
+            assert_eq!(row(&final_status)["configRecheckNeeded"], !fresh);
+            assert!(row(&final_status)["history"].as_array().unwrap().is_empty());
+            assert_eq!(final_status["agents"][agent]["next"], request);
+            if fresh { assert_eq!(row(&final_status)["effort"], "low"); }
+        }
+    }
+}

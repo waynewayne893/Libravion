@@ -68,6 +68,7 @@ export type PreviewSessionViewModel = {
   needsResume: boolean
   /** The session carries an unconfirmed turn and stays locked. */
   needsReconcile: boolean
+  needsConfigRecheck: boolean
   manifest: AgentCapabilityManifest
 }
 
@@ -99,6 +100,7 @@ export type Alpha2AppProps = {
   onPreviewDisconnect: (agent: HostAgentId) => void
   onPreviewResume: (agent: HostAgentId, id: string) => void
   onPreviewReconcile: (agent: HostAgentId, id: string) => void
+  onPreviewRecheckConfig: (agent: HostAgentId, id: string) => void
   onCheckStatus: () => void
   onReconnect: () => void
   onOpenDiagnostics: () => void
@@ -402,6 +404,15 @@ export function Alpha2App(props: Alpha2AppProps) {
                 light={props.light}
               />
             )}
+
+            {(view === 'home' || view === 'project') && previewView?.needsConfigRecheck &&
+              previewView.agentId === composerAgentId && (
+                <div className="alpha2-project">
+                  <button type="button" className="control-chip" onClick={() => setView('session')}>
+                    打开会话核对设置
+                  </button>
+                </div>
+              )}
             {view === 'session' && props.codexView && (
               <UnifiedSessionView
                 manifest={props.codexView.manifest}
@@ -484,7 +495,16 @@ export function Alpha2App(props: Alpha2AppProps) {
                         断开 {previewView.manifest.displayName}
                       </button>
                     )}
-                    {previewView.needsResume && (
+                    {previewView.needsConfigRecheck && previewView.connected && !previewView.needsReconcile && (
+                      <button
+                        type="button"
+                        className="control-chip"
+                        onClick={() => props.onPreviewRecheckConfig(previewView.agentId, previewView.id)}
+                      >
+                        重新核对设置
+                      </button>
+                    )}
+                    {previewView.needsResume && !previewView.needsConfigRecheck && (
                       <button
                         type="button"
                         className="control-chip"

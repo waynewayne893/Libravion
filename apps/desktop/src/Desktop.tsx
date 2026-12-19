@@ -1324,11 +1324,12 @@ export function Desktop() {
           (dshDrafts[activePreviewSession.id] ?? '').trim().length > 0 &&
           previewConnected &&
           !activePreviewSession.locked &&
+          !activePreviewSession.configRecheckNeeded &&
           activePreviewSession.open &&
           !previewUnknown &&
           !preview.busy &&
           !previewStreaming,
-        sendHint: previewSendHint,
+        sendHint: activePreviewSession.configRecheckNeeded ? '模型设置待重新核对，草稿未发送。' : previewSendHint,
         streaming:
           preview.stream !== null &&
           preview.stream.agent === activePreviewSession.agent &&
@@ -1341,6 +1342,7 @@ export function Desktop() {
         connected: previewConnected,
         needsResume: !activePreviewSession.open,
         needsReconcile: activePreviewSession.locked,
+        needsConfigRecheck: activePreviewSession.configRecheckNeeded === true,
         streamingText:
           preview.stream &&
           preview.stream.agent === activePreviewSession.agent &&
@@ -1587,7 +1589,11 @@ export function Desktop() {
       // The model and the thinking strength are applied to the fresh session
       // before the turn starts. A failure here stops the send.
       const prepared = await applyPreviewSelection(modelOverride, effortOverride, fresh, created)
-      if (!prepared || projectNavigationVersion.current !== navigation) return false
+      if (projectNavigationVersion.current !== navigation) return false
+      if (!prepared) {
+        setDshDrafts(previous => ({ ...previous, [fresh.id]: prompt }))
+        return false
+      }
       // The state of the fresh snapshot is used, not the one from the render
       // that started this call: it is the only one that knows the new session.
       const state = prepared.snapshot.agents[agent]
@@ -2248,6 +2254,19 @@ export function Desktop() {
           if (selected?.agent === host && selected.id === id) {
             void reconcilePreviewSession(host, id)
           }
+        }}
+        onPreviewRecheckConfig={(agent, id) => {
+          const host = hostAgentOf(agent)
+          const selected = activePreviewRef.current
+          if (selected?.agent !== host || selected.id !== id) return
+          void preview.run({ op: 'recheckConfig', agent: host, id }).then(next => {
+            const current = activePreviewRef.current
+            if (current?.agent !== host || current.id !== id) return
+            const observed = next?.sessions.find(item => item.agent === host && item.id === id)
+            notePreviewFailure(host, observed?.configRecheckNeeded === false
+              ? '已重新核对设置。请核对草稿后手动发送。'
+              : '未能确认新的模型设置；草稿仍未发出。')
+          })
         }}
         onCheckStatus={() => void checkStatus()}
         onReconnect={() => void reconnectCodex()}

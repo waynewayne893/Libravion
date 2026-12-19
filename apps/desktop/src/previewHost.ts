@@ -29,6 +29,7 @@ export type PreviewOperation =
   | { op: 'list'; agent: PreviewAgent }
   | { op: 'resume'; agent: PreviewAgent; id: string }
   | { op: 'reconcile'; agent: PreviewAgent; id: string }
+  | { op: 'recheckConfig'; agent: PreviewAgent; id: string }
   | { op: 'select'; agent: PreviewAgent; id: string; key: string; value: string }
   | { op: 'send'; agent: PreviewAgent; id: string; request: string; text: string; selection: PreviewExpectedSelection }
   | { op: 'cancel'; agent: PreviewAgent; id: string; request: string }

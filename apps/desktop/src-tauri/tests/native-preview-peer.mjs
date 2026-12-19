@@ -120,7 +120,7 @@ createInterface({ input: process.stdin, crlfDelay: Infinity }).on('line', line =
       const s = sessions[p.sessionId]
       if (!s) return fail(id, -32002, 'Session not found: ' + p.sessionId)
       if (s.cwd !== p.cwd) return fail(id, -32602, 'session cwd does not match')
-      if (scenario === 'resume-no-config') return reply(id, {})
+      if (scenario === 'resume-no-config' || scenario === 'selection-drift-no-fresh') return reply(id, {})
       return reply(id, { configOptions: optionsFor(s) })
     }
     case 'session/close': return reply(id, {})
@@ -136,7 +136,9 @@ createInterface({ input: process.stdin, crlfDelay: Infinity }).on('line', line =
           if (agent === 'antigravity') s.effort = 'high'
         } else s.effort = p.value
         save()
-        return reply(id, { configOptions: optionsFor(s) })
+        // The provider applied the intended pair, but its SET reply echoes a different valid value.
+        const echoed = scenario.startsWith('selection-drift') ? { ...s, effort: 'high' } : s
+        return reply(id, { configOptions: optionsFor(echoed) })
       }
       return fail(id, -32602, 'bad option id')
     }

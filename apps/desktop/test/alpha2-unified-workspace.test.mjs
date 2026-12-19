@@ -761,3 +761,31 @@ test('creation receipts must match exact new session, provider and project', () 
   assert.equal(verifiedNewPreviewSession({ ...preview, createdSessionId: undefined }, 'dsh', 41, new Set()), undefined)
   assert.equal(verifiedNewPreviewSession(preview, 'antigravity', 41, new Set(['actual'])), undefined)
 })
+
+test('config drift shows only explicit read-only recheck, retaining draft and exact identity', async () => {
+  const calls = []
+  const manifest = buildDshManifest({ state: dshState(), catalog: dshCatalog, installedVersion: '0.3.0-rc.4' })
+  const previewView = {
+    id: 'dsh-s1', agentId: 'deepseek-harness', title: 'Needs settings proof',
+    draft: 'must stay', messages: [], modelId: 'deepseek-r1', thinking: 'high',
+    canSend: false, sendHint: '模型设置待重新核对', streamingText: null, streaming: false,
+    cancelPending: false, unknownOutcome: null, lockedNotice: '', connected: true,
+    needsResume: true, needsReconcile: false, needsConfigRecheck: true, manifest,
+  }
+  const r = await mount(baseProps({ previewView, activeSessionKey: 'dsh:dsh-s1',
+    onPreviewRecheckConfig: (...args) => calls.push(['settings', ...args]),
+    onSendPreview: (...args) => calls.push(['send', ...args]),
+    onPreviewResume: (...args) => calls.push(['resume', ...args]),
+  }))
+  try {
+    const actions = text => r.root.findAll(node => node.type === 'button' && textOf(node).includes(text))
+    assert.deepEqual(calls, [])
+    await act(async () => { actions('打开会话核对设置')[0].props.onClick() })
+    assert.equal(actions('恢复原会话').length, 0)
+    await act(async () => { actions('重新核对设置')[0].props.onClick() })
+    assert.deepEqual(calls, [['settings', 'deepseek-harness', 'dsh-s1']])
+    assert.equal(r.root.findByType('textarea').props.value, 'must stay')
+  } finally {
+    await act(async () => { r.unmount() })
+  }
+})

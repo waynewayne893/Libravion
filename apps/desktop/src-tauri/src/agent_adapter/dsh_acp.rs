@@ -440,6 +440,7 @@ pub enum AcpError {
     Rpc(i64, String),
     Invalid(String),
     Unknown(String),
+    SelectionDrift { model: String, effort: Option<String> },
 }
 
 impl fmt::Display for AcpError {
@@ -452,6 +453,7 @@ impl fmt::Display for AcpError {
             Self::Rpc(code, s) => write!(f, "ACP RPC error {code}: {s}"),
             Self::Invalid(s) => write!(f, "ACP invalid request: {s}"),
             Self::Unknown(s) => write!(f, "ACP UNKNOWN turn outcome: {s}"),
+            Self::SelectionDrift { .. } => write!(f, "ACP selection needs a fresh read-only check"),
         }
     }
 }
@@ -1419,7 +1421,7 @@ impl<T: AcpTransport> AcpClient<T> {
     }
 
     pub fn set_config_option(&mut self, session_id: &str, config_id: &str, value: &str, timeout: Duration) -> Result<AcpConfigCatalog, AcpError> {
-        self.set_config_option_inner(session_id, config_id, value, timeout, false)
+        self.set_config_option_inner(session_id, config_id, value, timeout, false, false)
     }
 
     /// Native Preview only: Antigravity refreshes dependent effort options
@@ -1427,11 +1429,11 @@ impl<T: AcpTransport> AcpClient<T> {
     /// the model catalog must not change; only the dependent effort catalog and
     /// its current value may be refreshed by the agent. DSH Live keeps using
     /// the strict method above.
-    pub fn set_config_option_relaxed(&mut self, session_id: &str, config_id: &str, value: &str, timeout: Duration) -> Result<AcpConfigCatalog, AcpError> {
-        self.set_config_option_inner(session_id, config_id, value, timeout, true)
+    pub fn set_config_option_for_preview(&mut self, session_id: &str, config_id: &str, value: &str, timeout: Duration, relaxed: bool) -> Result<AcpConfigCatalog, AcpError> {
+        self.set_config_option_inner(session_id, config_id, value, timeout, relaxed, true)
     }
 
-    fn set_config_option_inner(&mut self, session_id: &str, config_id: &str, value: &str, timeout: Duration, relaxed: bool) -> Result<AcpConfigCatalog, AcpError> {
+    fn set_config_option_inner(&mut self, session_id: &str, config_id: &str, value: &str, timeout: Duration, relaxed: bool, preview: bool) -> Result<AcpConfigCatalog, AcpError> {
         let (current, is_model, is_effort) = {
             let binding = self.sessions.get(session_id).ok_or_else(|| AcpError::Invalid("unknown DSH native session".into()))?;
             if binding.unknown_turn.is_some() {
@@ -1468,7 +1470,9 @@ impl<T: AcpTransport> AcpClient<T> {
         if is_model { expected.current_model = Some(value.to_string()); }
         if is_effort { expected.current_effort = Some(value.to_string()); }
         let confirmed = if relaxed {
-            let selected_confirmed = if is_model { config.current_model.as_deref() == Some(value) } else { config.current_effort.as_deref() == Some(value) };
+            let selected_confirmed = if is_model { config.current_model.as_deref() == Some(value) } else {
+                config.current_effort.as_deref() == Some(value) && config.current_model == current.current_model
+            };
             let selectors_same = config.model_config_id == current.model_config_id && config.effort_config_id == current.effort_config_id;
             let model_catalog_same = config.models.len() == current.models.len()
                 && config.models.iter().all(|m| current.models.iter().any(|old| old.value == m.value));
@@ -1478,6 +1482,11 @@ impl<T: AcpTransport> AcpClient<T> {
         };
         if !confirmed {
             self.mark_needs_reconcile(session_id);
+            if preview && !self.transport.live() {
+                return Err(AcpError::SelectionDrift {
+                    model: expected.current_model.expect("validated model"), effort: expected.current_effort,
+                });
+            }
             return Err(AcpError::Protocol("set_config_option response drifted from the explicitly selected change; reconcile with session/resume".into()));
         }
         if let Some(binding) = self.sessions.get_mut(session_id) {
@@ -1485,6 +1494,37 @@ impl<T: AcpTransport> AcpClient<T> {
             binding.selected_effort = config.current_effort.clone();
             binding.config = Some(config.clone());
         }
+        Ok(config)
+    }
+
+    /// Explicit recovery for a quarantined Preview selection. Never uses a
+    /// cached catalog, does not repeat the set, and does not submit a turn.
+    pub fn recheck_preview_config(
+        &mut self, session_id: &str, cwd: &str, model: &str, effort: Option<&str>, timeout: Duration,
+    ) -> Result<AcpConfigCatalog, AcpError> {
+        if self.transport.live() || session_id.trim().is_empty() || cwd.trim().is_empty() || model.trim().is_empty() {
+            return Err(AcpError::Invalid("invalid Preview recheck identity".into()));
+        }
+        if let Some(binding) = self.sessions.get(session_id) {
+            if binding.cwd != cwd || binding.unknown_turn.is_some() || binding.lifecycle != AcpSessionLifecycle::NeedsReconcile {
+                return Err(AcpError::Invalid("Preview recheck requires the same quarantined session and no unresolved turn".into()));
+            }
+        }
+        let result = self.request("session/resume", json!({"sessionId":session_id,"cwd":cwd,"mcpServers":[]}), timeout)?;
+        let config = self.parse_validated_config(&result, "Preview recheck")?;
+        if config.current_model.as_deref() != Some(model) || config.current_effort.as_deref() != effort {
+            return Err(AcpError::SelectionDrift { model: model.to_string(), effort: effort.map(str::to_owned) });
+        }
+        let binding = self.sessions.entry(session_id.to_string()).or_insert_with(|| AcpSessionBinding {
+            runtime_id: self.runtime_id.clone(), session_id: session_id.to_string(),
+            cwd: cwd.to_string(), lifecycle: AcpSessionLifecycle::NeedsReconcile, config: None,
+            selected_model: model.to_string(), selected_effort: effort.map(str::to_owned),
+            unknown_turn: None, closed_request_ids: Vec::new(),
+        });
+        binding.selected_model = model.to_string();
+        binding.selected_effort = effort.map(str::to_owned);
+        binding.config = Some(config.clone());
+        binding.lifecycle = AcpSessionLifecycle::Active;
         Ok(config)
     }
 
@@ -2721,6 +2761,30 @@ pub(crate) mod tests {
         let mut client = bound_s1_client(vec![Ok(response(3, json!({"configOptions": drifted})))]);
         assert!(client.set_config_option("s1", "model", "[\"deepseek-account\",\"deepseek-v4-pro\"]", Duration::from_secs(1)).is_err());
         assert_eq!(client.session("s1").unwrap().lifecycle, AcpSessionLifecycle::NeedsReconcile);
+    }
+
+
+    #[test]
+    fn preview_effort_must_not_switch_model_and_recheck_needs_fresh_expected_pair() {
+        let mut drift = fixture_options();
+        drift[0]["currentValue"] = json!("[\"deepseek-account\",\"deepseek-v4-pro\"]");
+        drift[1]["currentValue"] = json!("low");
+        let mut confirmed = fixture_options();
+        confirmed[1]["currentValue"] = json!("low");
+        let mut client = bound_s1_client(vec![
+            Ok(response(3, json!({"configOptions": drift}))),
+            Ok(response(4, json!({}))),
+            Ok(response(5, json!({"configOptions": confirmed}))),
+        ]);
+        let model = "[\"deepseek-account\",\"deepseek-flash\"]";
+        let err = client.set_config_option_for_preview("s1", "reasoning_effort", "low", Duration::from_secs(1), true).unwrap_err();
+        assert!(matches!(err, AcpError::SelectionDrift { model: ref actual, effort: Some(ref e) } if actual == model && e == "low"));
+        assert!(client.recheck_preview_config("s1", "C:\\fixture\\work", model, Some("low"), Duration::from_secs(1)).is_err());
+        assert_eq!(client.session("s1").unwrap().lifecycle, AcpSessionLifecycle::NeedsReconcile);
+        let cfg = client.recheck_preview_config("s1", "C:\\fixture\\work", model, Some("low"), Duration::from_secs(1)).unwrap();
+        assert_eq!(cfg.current_model.as_deref(), Some(model));
+        assert_eq!(cfg.current_effort.as_deref(), Some("low"));
+        assert_eq!(prompt_sends(&client), 0);
     }
 
     #[test]

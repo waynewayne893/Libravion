@@ -68,13 +68,14 @@ pub enum Request {
     List { agent: PreviewAgent },
     Resume { agent: PreviewAgent, id: String },
     Select { agent: PreviewAgent, id: String, key: String, value: String },
+    RecheckConfig { agent: PreviewAgent, id: String },
     Send { agent: PreviewAgent, id: String, request: String, text: String, selection: ExpectedSelection },
     Cancel { agent: PreviewAgent, id: String, request: String },
     Reconcile { agent: PreviewAgent, id: String },
     Quota { agent: PreviewAgent },
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ExpectedSelection {
     model: String,
@@ -107,6 +108,8 @@ struct SessionRecord {
     model: Option<String>,
     effort: Option<String>,
     config: Option<AcpConfigCatalog>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    selection_drift: Option<ExpectedSelection>,
     turns: Vec<TurnRecord>,
 }
 
@@ -853,6 +856,7 @@ impl Host {
                     Request::List { agent } => self.refresh_presence(&mut inner, agent)?,
                     Request::Resume { agent, id } => self.resume(&mut inner, agent, &id)?,
                     Request::Select { agent, id, key, value } => self.select(&mut inner, agent, &id, &key, &value)?,
+                    Request::RecheckConfig { agent, id } => self.recheck_config(&mut inner, agent, &id)?,
                     Request::Send { agent, id, request, text, selection } => self.send(&mut inner, agent, &id, &request, &text, &selection, &mut emit)?,
                     Request::Reconcile { agent, id } => self.reconcile(&mut inner, agent, &id)?,
                     Request::Quota { agent } => self.read_quota(&mut inner, agent)?,
@@ -1176,6 +1180,7 @@ impl Host {
             model: open.config.current_model.clone(),
             effort: open.config.current_effort.clone(),
             config: Some(open.config),
+            selection_drift: None,
             turns: Vec::new(),
         };
         let mut next = inner.book.clone();
@@ -1203,6 +1208,9 @@ impl Host {
             .iter()
             .position(|s| s.id == id && s.agent == key)
             .ok_or("未找到该 Agent 的 Preview 会话")?;
+        if inner.book.sessions[index].selection_drift.is_some() {
+            return Err("请先重新核对模型设置，不会使用旧设置恢复会话。".into());
+        }
         let (sid, cwd, fallback, locked) = {
             let s = &inner.book.sessions[index];
             (
@@ -1270,6 +1278,9 @@ impl Host {
             .iter()
             .position(|s| s.id == id && s.agent == agent_key)
             .ok_or("未找到该 Agent 的 Preview 会话")?;
+        if inner.book.sessions[index].selection_drift.is_some() {
+            return Err("请先重新核对模型设置。".into());
+        }
         let (sid, locked) = {
             let s = &inner.book.sessions[index];
             (s.native_session_id.clone().ok_or("会话没有原生 session ID")?, session_locked(s))
@@ -1285,23 +1296,34 @@ impl Host {
             if !conn.open.contains(&sid) {
                 return Err("会话尚未打开，请先新建或恢复会话".into());
             }
-            let result = if matches!(agent, PreviewAgent::Antigravity) {
-                conn.client.set_config_option_relaxed(&sid, key, value, WAIT)
-            } else {
-                conn.client.set_config_option(&sid, key, value, WAIT)
-            };
-            match result {
-                Ok(config) => config,
-                Err(error) => {
-                    if matches!(error, AcpError::Protocol(_)) {
+            conn.client.set_config_option_for_preview(
+                &sid, key, value, WAIT, matches!(agent, PreviewAgent::Antigravity),
+            )
+        };
+        let config = match config {
+            Ok(config) => config,
+            Err(AcpError::SelectionDrift { model, effort }) => {
+                let mut next = inner.book.clone();
+                next.sessions[index].selection_drift = Some(ExpectedSelection { model, effort });
+                if let Err(error) = persist_book(&self.book_path, &next) {
+                    inner.store_error = Some(format!("{WRITE} · {error}"));
+                    if let Some(conn) = inner.connections.get_mut(&agent_key) {
                         conn.blocked = true;
-                        conn.block_reason = Some("AC14 选项回执异常，需断开后重新核验".into());
+                        conn.block_reason = Some(WRITE.into());
                     }
-                    return Err(match error {
-                        AcpError::Protocol(m) => m,
-                        other => protocol(other),
-                    });
+                    return Err(format!("{WRITE} · {error}"));
                 }
+                inner.book = next;
+                return Err("模型设置未确认；消息未发出，请先重新核对设置。".into());
+            }
+            Err(error) => {
+                if matches!(error, AcpError::Protocol(_)) {
+                    if let Some(conn) = inner.connections.get_mut(&agent_key) {
+                        conn.blocked = true;
+                        conn.block_reason = Some("模型设置响应异常，请断开后重连。".into());
+                    }
+                }
+                return Err(match error { AcpError::Protocol(message) => message, other => protocol(other) });
             }
         };
         let mut next = inner.book.clone();
@@ -1319,6 +1341,43 @@ impl Host {
         Ok(())
     }
 
+
+    fn recheck_config(&self, inner: &mut Inner, agent: PreviewAgent, id: &str) -> Result<(), String> {
+        let key = agent.key().to_string();
+        let index = inner.book.sessions.iter().position(|s| s.agent == key && s.id == id)
+            .ok_or("未找到对应会话")?;
+        let session = &inner.book.sessions[index];
+        if session_locked(session) {
+            return Err("会话仍有未确认的轮次，请先只读核对该轮次。".into());
+        }
+        let expected = session.selection_drift.clone().ok_or("此会话没有待核对的模型设置。")?;
+        let sid = session.native_session_id.clone().ok_or("缺少原生会话身份")?;
+        let cwd = session.cwd.clone();
+        let conn = inner.connections.get_mut(&key).ok_or("请先连接该 Agent。")?;
+        if conn.blocked || conn.cwd != cwd || conn.client.pending_unknown(&sid).is_some() {
+            return Err("连接、目录或轮次状态未通过核对，未读取设置。".into());
+        }
+        if !list_native(&mut conn.client, &cwd)?.contains(&sid) {
+            return Err("原生会话身份未确认，未读取设置。".into());
+        }
+        let config = conn.client.recheck_preview_config(&sid, &cwd, &expected.model, expected.effort.as_deref(), WAIT)
+            .map_err(|_| "未收到与所选模型和思考强度一致的新设置；仍未发送消息。".to_string())?;
+        let mut next = inner.book.clone();
+        let session = &mut next.sessions[index];
+        session.selection_drift = None;
+        session.model = config.current_model.clone();
+        session.effort = config.current_effort.clone();
+        session.config = Some(config);
+        if let Err(error) = persist_book(&self.book_path, &next) {
+            conn.blocked = true;
+            conn.block_reason = Some(WRITE.into());
+            return Err(format!("{WRITE} · {error}"));
+        }
+        inner.book = next;
+        conn.open.insert(sid.clone());
+        conn.present.insert(sid);
+        Ok(())
+    }
     fn reconcile(&self, inner: &mut Inner, agent: PreviewAgent, id: &str) -> Result<(), String> {
         let key = agent.key().to_string();
         let index = inner
@@ -1376,6 +1435,9 @@ impl Host {
             .ok_or("未找到该 Agent 的 Preview 会话")?;
         {
             let session = &inner.book.sessions[index];
+            if session.selection_drift.is_some() {
+                return Err("模型设置待重新核对，消息未发出。".into());
+            }
             if session_locked(session) {
                 return Err(format!("{UNKNOWN}；请先只读核对并解除本地锁"));
             }
@@ -1696,6 +1758,7 @@ impl Host {
             "agent": session.agent,
             "title": session.title,
             "projectId": session.project_id,
+            "configRecheckNeeded": session.selection_drift.is_some(),
             "nativeSessionId": session.native_session_id,
             "cwd": session.cwd,
             "createdAt": session.created_at,
