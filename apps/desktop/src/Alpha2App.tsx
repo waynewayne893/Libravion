@@ -126,6 +126,7 @@ export function Alpha2App(props: Alpha2AppProps) {
   const [view, setView] = useState<View>('home')
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [activityOpen, setActivityOpen] = useState(false)
+  const revealedFirstActivity = useRef(false)
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('general')
   const [query, setQuery] = useState('')
   const [searchOpen, setSearchOpen] = useState(false)
@@ -156,7 +157,14 @@ export function Alpha2App(props: Alpha2AppProps) {
       props.onStopPreview(session.agentId, session.sourceId, session.stopToken)
     }
   }
-  const recentSessions = props.sessions.filter(session => session.status !== 'running')
+  const recentSessions = props.sessions.filter(session => session.status !== 'running' && session.activity !== undefined)
+  const hasObservedRunning = runningSessions.some(session => session.activity !== undefined)
+  useEffect(() => {
+    if (hasObservedRunning && !revealedFirstActivity.current) {
+      revealedFirstActivity.current = true
+      setActivityOpen(true)
+    }
+  }, [hasObservedRunning])
 
   const composerManifest =
     findComposerManifest(props.manifests, composerAgentId)

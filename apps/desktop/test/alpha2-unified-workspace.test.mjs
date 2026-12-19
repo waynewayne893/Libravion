@@ -16,7 +16,8 @@ import {
   buildDshManifest,
   defaultThinkingFor,
 } from '../src/agentCapability.ts'
-import { groupUnifiedSessions, previewSessionsToUnified } from '../src/unifiedSession.ts'
+import { codexSessionsToUnified, groupUnifiedSessions, previewSessionsToUnified } from '../src/unifiedSession.ts'
+import { createActivityState } from '../src/runtime.ts'
 import { decidePreviewTurn, preparePreviewSelection, previewSelectionRequired, PREVIEW_BLOCK_COPY } from '../src/previewPolicy.ts'
 import { isPreviewSnapshot, matchesPreviewTurn, resolveCancelReceipt } from '../src/nativePreviewModel.ts'
 
@@ -648,4 +649,66 @@ test('switching models re-reads the selector and re-applies an effort reset by t
     efforts: [{ value: 'high', name: 'High' }, { value: 'high-extended', name: 'Extended High' }],
   } }).models[0]
   assert.equal(defaultThinkingFor(choice), 'high-extended')
+})
+
+
+test('activity drawer distinguishes Antigravity from DSH and excludes idle never-run sessions', async () => {
+  const running = { ...agySession, status: 'running', title: 'Running Antigravity', stopToken: 'test-only',
+    activity: { requestId: 'request-a', stage: 'replying', startedAt: Date.now() - 4200, finishedAt: null } }
+  const idle = { ...dshSession, status: 'idle', title: 'Never ran' }
+  const recent = { ...codexSession, status: 'idle', title: 'Observed completion',
+    activity: { requestId: 'request-c', stage: 'completed', startedAt: 1000, finishedAt: 4000 } }
+  const sessions = [running, idle, recent]
+  const initial = [idle, recent]
+  const r = await mount(baseProps({ sessions: initial, groups: groupUnifiedSessions(initial) }))
+  try {
+    const drawers = () => r.root.findAll(node => node.type === 'aside' && node.props['aria-label'] === '全局 Agent 活动')
+    assert.equal(drawers().length, 0)
+    await act(async () => {
+      r.update(React.createElement(Alpha2App, baseProps({ sessions, groups: groupUnifiedSessions(sessions) })))
+    })
+    assert.equal(drawers().length, 1, 'first observed turn is discoverable without a manual open')
+    const drawer = r.root.findAll(node => node.type === 'aside' && node.props['aria-label'] === '全局 Agent 活动')[0]
+    assert.match(textOf(drawer), /Antigravity/)
+    assert.doesNotMatch(textOf(drawer), /DeepSeek Harness|Never ran/)
+    assert.match(textOf(drawer), /Observed completion/)
+    assert.match(textOf(drawer), /已完成/)
+    assert.match(textOf(drawer), /3 秒/)
+    await openSession(r, 0)
+    assert.equal(drawers().length, 1)
+    const close = r.root.findAll(node => node.type === 'button' && node.props['aria-label'] === '收起活动抽屉')[0]
+    await act(async () => { close.props.onClick() })
+    await act(async () => { r.update(React.createElement(Alpha2App, baseProps({ sessions: initial, groups: groupUnifiedSessions(initial) }))) })
+    await act(async () => { r.update(React.createElement(Alpha2App, baseProps({ sessions, groups: groupUnifiedSessions(sessions) }))) })
+    assert.equal(drawers().length, 0, 'manual close stays respected when activity changes')
+  } finally {
+    await act(async () => { r.unmount() })
+  }
+})
+
+
+test('activity projection attributes a locally pending Codex send to its origin, not the selected tab', () => {
+  const state = createActivityState()
+  const result = codexSessionsToUnified({
+    sessions: [{ id: 11, name: 'Sending A' }, { id: 12, name: 'Viewing B' }],
+    turns: [], selectedSessionId: 12, activityState: state, busy: true, submittingSessionId: 11, projectId: null,
+  })
+  assert.equal(result[0].status, 'running')
+  assert.equal(result[0].activity.stage, 'submitting')
+  assert.equal(result[0].stopToken, undefined)
+  assert.equal(result[1].status, 'idle')
+  assert.equal(result[1].activity, undefined)
+})
+
+test('Preview history does not invent elapsed time, running work, or success', () => {
+  const sess = { id: 's1', agent: 'antigravity', title: 'AGY', createdAt: 123, locked: false }
+  const pending = { ...sess, history: [{ request: 'p', state: 'pending' }] }
+  const unobserved = previewSessionsToUnified({ sessions: [pending] }, null)[0]
+  assert.equal(unobserved.status, 'needs_human')
+  assert.deepEqual(unobserved.activity, { requestId: 'p', stage: 'unknown', startedAt: null, finishedAt: null })
+  const declined = { ...sess, history: [{ request: 'p', state: 'completed', outcome: { businessResult: 'refused' } }] }
+  const observed = previewSessionsToUnified({ sessions: [declined] }, null, [
+    { agent: 'antigravity', id: 's1', request: 'p', startedAt: 1000, finishedAt: 2000 },
+  ])[0]
+  assert.deepEqual(observed.activity, { requestId: 'p', stage: 'incomplete', startedAt: 1000, finishedAt: 2000 })
 })

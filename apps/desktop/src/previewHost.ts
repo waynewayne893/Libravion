@@ -6,6 +6,7 @@
 // it never changes a gate, never approves a permission request and never
 // triggers a quota read for an agent whose gate is not proven.
 
+import type { ActivityStage, PreviewActivityTiming } from './unifiedSession'
 import type { PreviewExpectedSelection } from './previewPolicy'
 import { Channel, invoke } from '@tauri-apps/api/core'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -38,6 +39,8 @@ export type PreviewStream = {
   request: string
   text: string
   phase: string
+  observedStage: ActivityStage
+  startedAt: number
   /** True once the host registered a cancel request. It is not a stop proof. */
   cancelRegistered: boolean
 }
@@ -48,6 +51,7 @@ export type PreviewHost = {
   busy: boolean
   error: string
   stream: PreviewStream | null
+  timings: readonly PreviewActivityTiming[]
   refresh: () => Promise<void>
   run: (operation: PreviewOperation) => Promise<PreviewSnapshot | null>
   cancel: (agent: PreviewAgent, id: string, request: string) => Promise<boolean>
@@ -67,6 +71,11 @@ const STREAM_PHASES: Record<string, string> = {
   notSent: '未发送',
 }
 
+const OBSERVED_STAGES: Partial<Record<string, ActivityStage>> = {
+  registered: 'registered', delta: 'replying', usage: 'replying', terminal: 'saving',
+  committed: 'saving', cancelRegistered: 'cancelling', unknown: 'unknown', notSent: 'notSent',
+}
+
 function previewIpc<T = PreviewSnapshot>(
   request: PreviewOperation,
   receive: (frame: PreviewStreamEvent) => void = () => {},
@@ -83,6 +92,7 @@ export function usePreviewHost(): PreviewHost {
   const [error, setError] = useState('')
   const [stream, setStream] = useState<PreviewStream | null>(null)
   const streamRef = useRef<PreviewStream | null>(null)
+  const [timings, setTimings] = useState<PreviewActivityTiming[]>([])
   const generation = useRef(0)
   const busyRef = useRef(false)
   const lastErrorRef = useRef('')
@@ -118,7 +128,9 @@ export function usePreviewHost(): PreviewHost {
             id: operation.id,
             request: operation.request,
             text: '',
-            phase: '请求已登记',
+            phase: '正在提交，尚未收到回执',
+            observedStage: 'submitting',
+            startedAt: Date.now(),
             cancelRegistered: false,
           }
           streamRef.current = currentStream
@@ -140,6 +152,7 @@ export function usePreviewHost(): PreviewHost {
                     ...current,
                     text: current.text + (frame.kind === 'delta' && typeof frame.payload === 'string' ? frame.payload : ''),
                     phase: STREAM_PHASES[frame.kind] ?? '处理中',
+                    observedStage: OBSERVED_STAGES[frame.kind] ?? current.observedStage,
                     cancelRegistered:
                       current.cancelRegistered || frame.kind === 'cancelRegistered',
                   }
@@ -150,7 +163,17 @@ export function usePreviewHost(): PreviewHost {
         const next = await previewIpc(operation, receive)
         finished = true
         // Only a real workspace snapshot may replace the committed one.
-        if (token === generation.current && isPreviewSnapshot(next)) commit(next)
+        if (token === generation.current && isPreviewSnapshot(next)) {
+          const observed = streamRef.current
+          if (operation.op === 'send' && observed && matchesPreviewTurn(observed, operation) &&
+            next.sessions.some(session => session.agent === operation.agent && session.id === operation.id &&
+              session.history.some(turn => turn.request === operation.request && turn.state !== 'pending'))) {
+            const sample = { agent: observed.agent, id: observed.id, request: observed.request,
+              startedAt: observed.startedAt, finishedAt: Date.now() }
+            setTimings(previous => [sample, ...previous].slice(0, 64))
+          }
+          commit(next)
+        }
         return next
       } catch (e) {
         finished = true
@@ -196,6 +219,7 @@ export function usePreviewHost(): PreviewHost {
                 ...current,
                 phase: STREAM_PHASES.cancelRegistered ?? '取消已登记，等待原生终态',
                 cancelRegistered: true,
+                observedStage: 'cancelling',
               }
             : current,
         )
@@ -250,5 +274,5 @@ export function usePreviewHost(): PreviewHost {
     return () => window.clearInterval(timer)
   }, [loading, commit])
 
-  return { snapshot, loading, busy, error, stream, refresh, run, cancel, lastErrorRef }
+  return { snapshot, loading, busy, error, stream, timings, refresh, run, cancel, lastErrorRef }
 }

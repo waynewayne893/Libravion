@@ -1197,11 +1197,13 @@ export function Desktop() {
     selectedSessionId: session?.id ?? null,
     activityState,
     busy: busy === '等待 Codex 回复',
+    submittingSessionId: streamingSessionId,
     projectId: data?.project ?? null,
   })
   const unifiedHost = previewSessionsToUnified(
     preview.snapshot,
     preview.stream,
+    preview.timings,
   )
   const unifiedSessions = [...unifiedCodex, ...unifiedHost]
   const sessionGroups = groupUnifiedSessions(unifiedSessions)

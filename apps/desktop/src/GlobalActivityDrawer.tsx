@@ -6,8 +6,27 @@
 // The footer keeps the honest "no server initially" statement.
 
 import { Activity, Info, X } from 'lucide-react'
-import type { AgentId } from './agentCapability'
-import type { UnifiedSession } from './unifiedSession'
+import { useEffect, useState } from 'react'
+import { AGENT_BADGE_CODES, AGENT_DISPLAY_NAMES, type AgentId } from './agentCapability'
+import type { ActivityStage, UnifiedSession } from './unifiedSession'
+const ACTIVITY_STAGES: Record<ActivityStage, string> = {
+  submitting: '正在提交，等待回执', checking: '正在核查连接与会话',
+  registered: '请求已登记', replying: '正在处理', saving: '已收到回执，正在保存',
+  cancelling: '取消请求已登记，等待确认', completed: '已完成', incomplete: '已结束，回复不完整',
+  failed: '失败或中断', notSent: '未发出', unknown: '结果待确认',
+  reconciling: '正在只读核对', reconciled: '核对完成',
+}
+
+function activityLabel(session: UnifiedSession, now: number): string {
+  const observation = session.activity
+  if (!observation) return '等待可核对回执'
+  const { startedAt, finishedAt, stage } = observation
+  const terminal = ['completed', 'incomplete', 'failed', 'notSent', 'unknown', 'reconciled'].includes(stage)
+  const end = finishedAt ?? (terminal ? null : now)
+  return ACTIVITY_STAGES[stage] + (startedAt !== null && end !== null
+    ? ' · ' + Math.max(0, Math.floor((end - startedAt) / 1000)) + ' 秒' : '')
+}
+
 
 export type PendingDecision = {
   id: string
@@ -39,6 +58,14 @@ export function GlobalActivityDrawer({
   onStopSession,
   onOpenInbox,
 }: GlobalActivityDrawerProps) {
+  const [now, setNow] = useState(Date.now)
+  const hasLiveClock = running.some(session => session.activity?.startedAt != null)
+  useEffect(() => {
+    if (!open || !hasLiveClock) return
+    setNow(Date.now())
+    const timer = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [open, hasLiveClock])
   if (!open) return null
   return (
     <aside className="alpha2-drawer" aria-label="全局 Agent 活动">
@@ -63,14 +90,14 @@ export function GlobalActivityDrawer({
                   className={`agent-badge agent-badge-sm agent-badge-${session.agentId}`}
                   aria-hidden="true"
                 >
-                  {session.agentId === 'codex' ? 'CX' : 'DS'}
+                  {AGENT_BADGE_CODES[session.agentId]}
                 </span>
                 <span className="alpha2-activity-title">{session.title}</span>
                 <span className="status-dot is-running" aria-hidden="true" />
               </div>
               <div className="alpha2-activity-card-foot">
                 <span>
-                  {session.agentId === 'codex' ? 'Codex' : 'DeepSeek Harness'} · 本地执行中
+                  {AGENT_DISPLAY_NAMES[session.agentId]} · {activityLabel(session, now)}
                 </span>
                 <span className="alpha2-activity-actions">
                   <button
@@ -116,7 +143,7 @@ export function GlobalActivityDrawer({
         </section>
 
         <section>
-          <h3 className="alpha2-drawer-label">最近完成与已中断</h3>
+          <h3 className="alpha2-drawer-label">最近可核对的活动</h3>
           {recent.length === 0 && <p className="alpha2-drawer-empty">还没有已结束的会话。</p>}
           {recent.map(session => (
             <button
@@ -129,9 +156,9 @@ export function GlobalActivityDrawer({
                 className={`agent-badge agent-badge-sm agent-badge-${session.agentId}`}
                 aria-hidden="true"
               >
-                {session.agentId === 'codex' ? 'CX' : 'DS'}
+                {AGENT_BADGE_CODES[session.agentId]}
               </span>
-              <span className="alpha2-activity-title">{session.title}</span>
+              <span className="alpha2-activity-title">{session.title} · {AGENT_DISPLAY_NAMES[session.agentId]} · {activityLabel(session, now)}</span>
               <span
                 className={`status-dot ${session.status === 'error' ? 'is-danger' : 'is-idle'}`}
                 aria-hidden="true"

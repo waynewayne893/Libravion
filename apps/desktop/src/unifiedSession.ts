@@ -14,6 +14,18 @@ export type UnifiedAgentId = AgentId
 
 export type UnifiedSessionStatus = 'running' | 'needs_human' | 'idle' | 'error'
 
+export type ActivityStage = 'submitting' | 'checking' | 'registered' | 'replying' | 'saving' |
+  'cancelling' | 'completed' | 'incomplete' | 'failed' | 'notSent' | 'unknown' | 'reconciling' | 'reconciled'
+export type SessionActivity = {
+  requestId: string | null
+  stage: ActivityStage
+  startedAt: number | null
+  finishedAt: number | null
+}
+export type PreviewActivityTiming = {
+  agent: PreviewAgent; id: string; request: string; startedAt: number; finishedAt: number
+}
+
 export type UnifiedSession = {
   key: string
   agentId: UnifiedAgentId
@@ -27,6 +39,7 @@ export type UnifiedSession = {
   pinned: boolean
   /** Present only when the owning backend reports a cancellable turn identity. */
   stopToken?: string
+  activity?: SessionActivity
 }
 
 export type UnifiedSessionGroup = {
@@ -83,12 +96,28 @@ export function codexSessionStatus(
   return 'idle'
 }
 
+function codexActivity(turn: RuntimeActivityState['activeTurn'] | undefined, submitting: boolean): SessionActivity | undefined {
+  if (!turn || turn.status === 'idle') {
+    return submitting ? { requestId: null, stage: 'submitting', startedAt: null, finishedAt: null } : undefined
+  }
+  if (submitting && turn.finishedAt !== null) {
+    return { requestId: null, stage: 'submitting', startedAt: null, finishedAt: null }
+  }
+  const stages: Record<Exclude<typeof turn.status, 'idle'>, ActivityStage> = {
+    checking: 'checking', running: 'replying', completed: 'completed', failed: 'failed',
+    unknown: 'unknown', rejected: 'notSent', reconciling: 'reconciling',
+    reconciled: 'reconciled', reconciliation_blocked: 'unknown',
+  }
+  return { requestId: turn.requestId, stage: stages[turn.status], startedAt: turn.startedAt, finishedAt: turn.finishedAt }
+}
+
 export function codexSessionsToUnified(input: {
   sessions: readonly CodexSessionInput[]
   turns: readonly CodexTurnInput[]
   selectedSessionId: number | null
   activityState: RuntimeActivityState
   busy: boolean
+  submittingSessionId?: number | null
   projectId: number | null
 }): UnifiedSession[] {
   const binding = input.activityState.activeTurnBinding
@@ -97,12 +126,13 @@ export function codexSessionsToUnified(input: {
     agentId: 'codex',
     sourceId: String(session.id),
     title: session.name,
+    ...activityField(codexActivity(input.activityState.sessionTurns[session.id], input.submittingSessionId === session.id)),
     status: codexSessionStatus(
       session.id,
       input.turns,
       input.activityState,
-      input.busy,
-      input.selectedSessionId === session.id,
+      input.submittingSessionId === undefined ? input.busy : input.submittingSessionId === session.id,
+      input.submittingSessionId === session.id || input.selectedSessionId === session.id,
     ),
     updatedAt: null,
     projectId: input.projectId,
@@ -116,15 +146,37 @@ export function previewSessionStatus(session: PreviewSession, streaming: boolean
   if (session.locked) return 'needs_human'
   const last = session.history[session.history.length - 1]
   if (!last) return 'idle'
-  if (last.state === 'pending') return 'running'
+  if (last.state === 'pending') return 'needs_human'
   if (last.state === 'unknown') return 'needs_human'
   return 'idle'
+}
+
+function activityField(activity: SessionActivity | undefined): Pick<UnifiedSession, 'activity'> {
+  return activity ? { activity } : {}
+}
+
+function previewActivity(
+  session: PreviewSession,
+  stream: { request?: string; observedStage?: ActivityStage; startedAt?: number } | null,
+  timings: readonly PreviewActivityTiming[],
+): SessionActivity | undefined {
+  if (stream?.request && stream.observedStage) {
+    return { requestId: stream.request, stage: stream.observedStage, startedAt: stream.startedAt ?? null, finishedAt: null }
+  }
+  const last = session.history.at(-1)
+  if (!last) return undefined
+  const timing = timings.find(item => item.agent === session.agent && item.id === session.id && item.request === last.request)
+  const stage: ActivityStage = last.state === 'completed' && last.outcome
+    ? (last.outcome.businessResult === 'text' ? 'completed' : 'incomplete')
+    : last.state === 'notSent' ? 'notSent' : 'unknown'
+  return { requestId: last.request, stage, startedAt: timing?.startedAt ?? null, finishedAt: timing?.finishedAt ?? null }
 }
 
 /** Every host session (DeepSeek Harness and Antigravity) joins one list. */
 export function previewSessionsToUnified(
   snapshot: PreviewSnapshot | null,
-  streaming: { agent: PreviewAgent; id: string; request?: string } | null,
+  streaming: { agent: PreviewAgent; id: string; request?: string; observedStage?: ActivityStage; startedAt?: number } | null,
+  timings: readonly PreviewActivityTiming[] = [],
 ): UnifiedSession[] {
   const sessions = snapshot?.sessions ?? []
   return sessions.map(session => ({
@@ -132,6 +184,7 @@ export function previewSessionsToUnified(
     agentId: session.agent === 'antigravity' ? 'antigravity' : 'deepseek-harness',
     sourceId: session.id,
     title: session.title,
+    ...activityField(previewActivity(session, streaming?.agent === session.agent && streaming.id === session.id ? streaming : null, timings)),
     status: previewSessionStatus(
       session,
       streaming !== null && streaming.agent === session.agent && streaming.id === session.id,
