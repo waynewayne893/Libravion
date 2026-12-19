@@ -15,6 +15,8 @@
 | approval.requested / approval.resolved | 原生动作 command、write、permissions 或 unknown。available=false，结果 denied、reason=disabled。只表示本地决定，不表示对方收到 |
 | tool.started / tool.ended | 仅来自匹配轮次的公开 item/started 或 item/completed，kind 为 command 或 fileChange，status 为公开白名单值或 null，changeCount 仅为条目数量。authorized=false，遇到越权活动立即中止，不能假定有结束事件。testStatus 仅在受信测试条目标识匹配时映射，线上为 null |
 | cancel.requested / cancel.acknowledged | 本地收到明确请求，或收到与 turn/interrupt 同 RPC ID 的空结果。回执后可能仍有文本 |
+| cancel.deferred / cancel.sent | 早停先登记，等本轮用户消息完成或助手消息开始，最多等待 2 秒。仍无匹配事件时发出一次中断。等待计入原有 5 秒上限，写入管道不代表已回执 |
+| cancel.rejected / cancel.timeout | 对应 RPC 返回错误或等待终态超时。均不证明停止，不重发 |
 | turn.terminated | 匹配 threadId 和 turnId 的 turn/completed，status 为 completed、failed 或 interrupted |
 | process.exit / process.unknown | Windows 仅在根进程已退出且 Job 活动数为零时发 exit 并置 treeConfirmed=true。无法证明则保留连接所有权 |
 | stop.confirmed / stop.unknown | 取消后需同时证明原生终态与本地树退出。confirmed 也可能是抢先完成。unknown 禁止重派、接管。后续取得缺失证明才可更新 |

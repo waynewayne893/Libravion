@@ -15,7 +15,7 @@ export type UnifiedAgentId = AgentId
 export type UnifiedSessionStatus = 'running' | 'needs_human' | 'idle' | 'error'
 
 export type ActivityStage = 'submitting' | 'checking' | 'registered' | 'replying' | 'saving' |
-  'cancelling' | 'completed' | 'incomplete' | 'failed' | 'notSent' | 'unknown' | 'reconciling' | 'reconciled'
+  'cancelling' | 'cancelled' | 'completed' | 'incomplete' | 'failed' | 'notSent' | 'unknown' | 'reconciling' | 'reconciled'
 export type SessionActivity = {
   requestId: string | null
   stage: ActivityStage
@@ -166,8 +166,11 @@ function previewActivity(
   const last = session.history.at(-1)
   if (!last) return undefined
   const timing = timings.find(item => item.agent === session.agent && item.id === session.id && item.request === last.request)
+  const nativeCancelled = last.outcome?.businessResult === 'cancelled' &&
+    last.outcome.stopReason === 'cancelled' && last.outcome.requestId === last.request &&
+    last.outcome.sessionId === session.nativeSessionId
   const stage: ActivityStage = last.state === 'completed' && last.outcome
-    ? (last.outcome.businessResult === 'text' ? 'completed' : 'incomplete')
+    ? nativeCancelled ? 'cancelled' : last.outcome.businessResult === 'text' ? 'completed' : 'incomplete'
     : last.state === 'notSent' ? 'notSent' : 'unknown'
   return { requestId: last.request, stage, startedAt: timing?.startedAt ?? null, finishedAt: timing?.finishedAt ?? null }
 }

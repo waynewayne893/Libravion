@@ -12,7 +12,7 @@ import type { ActivityStage, UnifiedSession } from './unifiedSession'
 const ACTIVITY_STAGES: Record<ActivityStage, string> = {
   submitting: '正在提交，等待回执', checking: '正在核查连接与会话',
   registered: '请求已登记', replying: '正在处理', saving: '已收到回执，正在保存',
-  cancelling: '取消请求已登记，等待确认', completed: '已完成', incomplete: '已结束，回复不完整',
+  cancelled: '原生轮次已取消', cancelling: '取消请求已登记，等待确认', completed: '已完成', incomplete: '已结束，回复不完整',
   failed: '失败或中断', notSent: '未发出', unknown: '结果待确认',
   reconciling: '正在只读核对', reconciled: '核对完成',
 }
@@ -21,7 +21,7 @@ function activityLabel(session: UnifiedSession, now: number): string {
   const observation = session.activity
   if (!observation) return '等待可核对回执'
   const { startedAt, finishedAt, stage } = observation
-  const terminal = ['completed', 'incomplete', 'failed', 'notSent', 'unknown', 'reconciled'].includes(stage)
+  const terminal = ['completed', 'cancelled', 'incomplete', 'failed', 'notSent', 'unknown', 'reconciled'].includes(stage)
   const end = finishedAt ?? (terminal ? null : now)
   return ACTIVITY_STAGES[stage] + (startedAt !== null && end !== null
     ? ' · ' + Math.max(0, Math.floor((end - startedAt) / 1000)) + ' 秒' : '')

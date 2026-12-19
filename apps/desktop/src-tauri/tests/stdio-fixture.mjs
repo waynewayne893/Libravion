@@ -138,7 +138,7 @@ for await (const line of createInterface({ input: process.stdin })) {
       // Deliberately still running after acknowledgement.
       emit({method:'item/agentMessage/delta',params:{threadId,turnId:'turn-1',itemId:'i',delta:'still running'}})
       if (mode==='cancel-disconnect') process.exit(3)
-      if (mode==='cancel-terminal') {
+      if (mode==='cancel-terminal' || mode==='cancel-early') {
         emit({method:'turn/completed',params:{threadId,turn:{id:'turn-1',status:'interrupted'}}})
       }
       break
@@ -165,6 +165,15 @@ for await (const line of createInterface({ input: process.stdin })) {
       const send=(method,extra)=>emit({method,params:{threadId:params.threadId,turnId,...extra}})
       if (mode==='persistent') send('item/agentMessage/delta',{itemId:'i',delta:'early'})
       respond({turn:{id:turnId,status:'inProgress'}})
+      if (mode==='cancel-early') {
+        // The RPC receipt precedes the bound user item. Foreign events must
+        // not open the interrupt gate before that item's completion.
+        const item = { type:'userMessage', id:'u', clientId:params.clientUserMessageId }
+        send('item/completed', { turnId:'old', item })
+        send('item/agentMessage/delta', { threadId:'wrong', itemId:'i', delta:'foreign' })
+        send('item/started', { item })
+        send('item/completed', { item })
+      }
       if (mode.startsWith('cancel-')) break
       if (mode==='crash') process.exit(24)
       if (mode==='failed') {

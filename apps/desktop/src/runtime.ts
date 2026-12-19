@@ -13,6 +13,7 @@ export type RuntimeEventData = {
   reason?: string
   pid?: number
   code?: number | null
+  ready?: boolean
   forced?: boolean
   status?: string | null
   itemId?: string
@@ -482,6 +483,14 @@ export function describeRuntimeEvent(event: RuntimeEvent): {
     }
     case 'cancel.requested':
       return { label: 'Cancel Requested · 宿主已登记取消请求', tone: 'warning', isUnknownKind: false }
+    case 'cancel.deferred':
+      return { label: '取消已登记，等待当前轮次的原生消息事件', tone: 'warning', isUnknownKind: false }
+    case 'cancel.sent':
+      return { label: d?.ready ? '原生中断已写入 · 已收到本轮消息事件' : '原生中断已写入 · 未等到本轮消息事件', tone: 'blue', isUnknownKind: false }
+    case 'cancel.rejected':
+      return { label: '原生端拒绝了中断请求，仍待终态', tone: 'warning', isUnknownKind: false }
+    case 'cancel.timeout':
+      return { label: '等待原生中断终态超时', tone: 'warning', isUnknownKind: false }
     case 'cancel.acknowledged':
       return { label: 'Provider Acknowledged · 原生已确认收到中断请求', tone: 'blue', isUnknownKind: false }
     case 'turn.terminated':

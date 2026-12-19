@@ -30,6 +30,7 @@ export type UnifiedSessionViewProps = {
   streamingText?: string | null
   /** True while the Agent is producing an answer. */
   streaming?: boolean
+  stopReady?: boolean
   /** True once a cancel request was registered. It is not a stop proof. */
   cancelPending?: boolean
   onStop?: () => void
@@ -62,6 +63,7 @@ export function UnifiedSessionView({
   sendHint,
   streamingText,
   streaming = false,
+  stopReady = true,
   cancelPending = false,
   onStop,
   actions,
@@ -220,7 +222,7 @@ export function UnifiedSessionView({
               <button
                 type="button"
                 className="control-chip alpha2-stop"
-                disabled={cancelPending}
+                disabled={!stopReady || cancelPending}
                 onClick={onStop}
               >
                 <Square size={12} />

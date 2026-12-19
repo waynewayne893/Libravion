@@ -255,7 +255,9 @@ test('Codex activity and the exact stop target survive a project switch during a
     await waitFor(() => sendCalls === initialSends + 1 && sendHold.args, 'fake turn registered')
     const requestId = sendHold.args.requestId
     const event = { sessionId: 11, requestId, threadId: 'thread-cedar', turnId: 'turn-cedar' }
+    assert.equal(buttonByText(root, '停止').props.disabled, true, 'no stop before native binding')
     await act(async () => { emit('turn.started', event) })
+    assert.equal(buttonByText(root, '停止').props.disabled, false)
 
     await act(async () => { buttonByText(root, 'Project Birch').props.onClick() })
     assert.equal(data.project, 42, 'a pending send does not block project navigation')
@@ -405,6 +407,7 @@ for (const first of ['codex', 'dsh']) {
           request: owner.request, prompt: 'Birch DSH', state: 'completed',
           outcome: {
             runtimeId: 'rt-dsh', sessionId: 'native-11', requestId: owner.request,
+            stopReason: codexFirst ? 'end_turn' : 'cancelled', stopConfirmed: false,
             businessResult: codexFirst ? 'text' : 'cancelled', text: codexFirst ? 'DS done' : '',
           },
         })
@@ -424,6 +427,7 @@ for (const first of ['codex', 'dsh']) {
         }
       })
       assert.equal(cards().length, 1)
+      if (!codexFirst) assert.match(textOf(drawer), /Birch DSH · DeepSeek Harness · 原生轮次已取消/)
       assert.match(textOf(root), codexFirst ? /DS continues/ : /CX continues/)
       assert.doesNotMatch(textOf(root), /late-DS/)
       assert.equal(stops.length + cancelledBindings.length - initialCancels, 1)

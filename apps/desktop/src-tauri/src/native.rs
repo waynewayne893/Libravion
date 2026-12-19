@@ -590,35 +590,55 @@ impl Server {
         })
     }
     fn write(&mut self, value: Value) -> Result<()> {
+        self.write_with_timeout(value, Duration::from_secs(5))
+    }
+    fn write_with_timeout(&mut self, value: Value, timeout: Duration) -> Result<()> {
         let writer = self.input.as_ref().ok_or("连接已关闭")?;
         let (ack, done) = sync_channel(1);
         writer
             .try_send((value, ack))
             .map_err(|_| "写入通道不可用")?;
-        done.recv_timeout(Duration::from_secs(5))
+        done.recv_timeout(timeout)
             .map_err(|_| "未确认写入")??;
         Ok(())
     }
-    fn next(&mut self, deadline: Instant) -> Result<Value> {
+    fn next(&mut self, deadline: Instant, interrupt_ready: bool) -> Result<Value> {
         let v = loop {
             let cancellable = self.events.turn.is_some() && self.stop.rpc.is_none();
-            if cancellable && self.control.requested()? {
-                self.events.emit("cancel.requested");
-                self.seq += 1;
+            if cancellable && !self.stop.requested && self.control.requested()? {
                 self.stop.requested = true;
-                self.stop.deadline = Some(Instant::now() + Duration::from_secs(5));
-                self.stop.rpc = Some(self.seq);
-                self.write(json!({"method":"turn/interrupt","id":self.seq,"params":{"threadId":self.events.thread,"turnId":self.events.turn}}))?;
+                self.stop.deadline = Some((Instant::now() + Duration::from_secs(5)).min(deadline));
+                self.events.emit("cancel.requested");
+                if !interrupt_ready {
+                    self.events.emit("cancel.deferred");
+                }
             }
-            let deadline = self
-                .stop
-                .deadline
-                .map_or(deadline, |limit| limit.min(deadline));
-            let remaining = deadline
-                .checked_duration_since(Instant::now())
-                .ok_or("Codex 超时")?;
+            let limit = self.stop.deadline.unwrap_or(deadline).min(deadline);
+            let remaining = limit.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                if self.stop.requested {
+                    self.events.emit("cancel.timeout");
+                }
+                return Err("Codex 超时".into());
+            }
+            // turn/start can return before the user item reaches the native
+            // turn. Keep the original deadline, reserving at least the last
+            // three seconds for the RPC if this peer emits no item events.
+            let gate = remaining.saturating_sub(Duration::from_secs(3));
+            if cancellable && self.stop.requested && (interrupt_ready || gate.is_zero())
+            {
+                self.seq += 1;
+                self.stop.rpc = Some(self.seq);
+                self.write_with_timeout(
+                    json!({"method":"turn/interrupt","id":self.seq,"params":{"threadId":self.events.thread,"turnId":self.events.turn}}),
+                    remaining,
+                )?;
+                self.events.data("cancel.sent", json!({"ready":interrupt_ready}));
+                continue;
+            }
             let wait = if cancellable {
-                remaining.min(Duration::from_millis(80))
+                let tick = remaining.min(Duration::from_millis(80));
+                if self.stop.requested { tick.min(gate) } else { tick }
             } else {
                 remaining
             };
@@ -626,6 +646,9 @@ impl Server {
                 Ok(Ok(value)) => break value,
                 Err(std::sync::mpsc::RecvTimeoutError::Timeout) if remaining > wait => continue,
                 Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                    if self.stop.requested {
+                        self.events.emit("cancel.timeout");
+                    }
                     return Err("Codex 等待响应超时".into())
                 }
                 result => {
@@ -658,7 +681,7 @@ impl Server {
         self.write(json!({"id":self.seq,"method":method,"params":params}))?;
         let deadline = Instant::now() + Duration::from_secs(35);
         loop {
-            let mut v = self.next(deadline).map_err(|e| format!("{method} · {e}"))?;
+            let mut v = self.next(deadline, false).map_err(|e| format!("{method} · {e}"))?;
             if v.get("id").is_none() {
                 // A notification racing the last metadata read invalidates admission.
                 if method == "thread/read"
@@ -975,12 +998,17 @@ impl Server {
         let mut seen = std::collections::HashSet::new();
         let deadline = Instant::now() + Duration::from_secs(120);
         let mut reply = String::new();
+        let mut interrupt_ready = false;
         loop {
             let v = match early.next() {
                 Some(v) => v,
-                None => self.next(deadline)?,
+                None => self.next(deadline, interrupt_ready)?,
             };
             if let Some(rpc) = self.stop.rpc {
+                if v["id"] == rpc && v.get("error").is_some() {
+                    self.events.emit("cancel.rejected");
+                    continue;
+                }
                 if v["id"] == rpc
                     && v["result"] == json!({})
                     && v.get("error").is_none()
@@ -1031,6 +1059,11 @@ impl Server {
                 if !seen.insert((v["method"].clone(), id.to_owned())) {
                     continue;
                 }
+                // This branch has checked thread, turn, item identity and
+                // the echoed client ID if present. Never use a foreign frame.
+                if (kind == "userMessage" && v["method"] == "item/completed") || kind == "agentMessage" {
+                    interrupt_ready = true;
+                }
                 if matches!(kind, "agentMessage" | "userMessage") {
                     self.events.data(
                         "provider.activity",
@@ -1049,6 +1082,7 @@ impl Server {
             match event(&v, thread, turn)? {
                 Event::Delta(s) => {
                     let id = field(p, "itemId")?;
+                    interrupt_ready = true;
                     if !seen.contains(&(json!("item/completed"), id.to_owned())) {
                         self.events
                             .data("text.delta", json!({"itemId":id,"text":s}));

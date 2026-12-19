@@ -273,7 +273,7 @@ fn provider_approval_request_is_never_granted() -> Result<()> {
 
 #[test]
 fn cancellation_requires_both_terminal_and_exit() -> Result<()> {
-    for mode in ["cancel-terminal", "cancel-disconnect", "cancel-stalled"] {
+    for mode in ["cancel-early", "cancel-terminal", "cancel-disconnect", "cancel-stalled"] {
         let (core, log) = setup(mode)?;
         let ctl = core.control.clone();
         let history = log.clone();
@@ -307,10 +307,22 @@ fn cancellation_requires_both_terminal_and_exit() -> Result<()> {
         let events = log.lock().unwrap();
         let kinds: Vec<_> = events.iter().map(|e| e["kind"].as_str().unwrap()).collect();
         let index = |k: &str| kinds.iter().position(|v| *v == k).unwrap();
-        assert!(index("cancel.requested") < index("cancel.acknowledged"));
+        assert_eq!(kinds.iter().filter(|&&k| k == "cancel.sent").count(), 1);
+        assert!(index("cancel.requested") < index("cancel.deferred"));
+        assert!(index("cancel.deferred") < index("cancel.sent"));
+        assert_eq!(events[index("cancel.sent")]["data"]["ready"], mode == "cancel-early");
+        if mode == "cancel-early" {
+            let user_done = events.iter().position(|e| e["kind"] == "provider.activity"
+                && e["data"]["method"] == "item/completed" && e["data"]["itemType"] == "userMessage").unwrap();
+            assert!(index("cancel.deferred") < user_done && user_done < index("cancel.sent"));
+        }
+        if mode == "cancel-stalled" {
+            assert!(index("cancel.timeout") < index("stop.unknown"));
+        }
+        assert!(index("cancel.sent") < index("cancel.acknowledged"));
         assert!(index("cancel.acknowledged") < index("text.delta"));
         assert!(index("text.delta") < index("process.exit"));
-        if mode == "cancel-terminal" {
+        if matches!(mode, "cancel-terminal" | "cancel-early") {
             assert!(index("turn.terminated") < index("process.exit"));
             assert!(index("process.exit") < index("stop.confirmed"));
         } else {

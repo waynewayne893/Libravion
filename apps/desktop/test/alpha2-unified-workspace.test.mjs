@@ -825,6 +825,21 @@ test('Preview history does not invent elapsed time, running work, or success', (
   assert.deepEqual(observed.activity, { requestId: 'p', stage: 'incomplete', startedAt: 1000, finishedAt: 2000 })
 })
 
+test('DSH cancellation needs matching terminal evidence, not a registered cancel', () => {
+  const outcome = { businessResult: 'cancelled', stopReason: 'cancelled', sessionId: 'native',
+    requestId: 'r', stopConfirmed: false }
+  function stage(overrides) {
+    const session = { id: 's', agent: 'dsh', nativeSessionId: 'native', createdAt: 0, locked: false,
+      history: [{ request: 'r', cancelRegistered: true, state: 'completed', outcome: { ...outcome, ...overrides } }] }
+    return previewSessionsToUnified({ sessions: [session] }, null)[0].activity.stage
+  }
+  assert.equal(stage({}), 'cancelled')
+  assert.equal(stage({ requestId: 'old' }), 'incomplete')
+  assert.equal(stage({ sessionId: 'different' }), 'incomplete')
+  assert.equal(stage({ stopReason: 'end_turn' }), 'incomplete')
+  assert.equal(stage({ stopReason: 'end_turn', businessResult: 'text' }), 'completed')
+})
+
 test('project composer starts an explicitly associated conversation and independent home stays unscoped', async () => {
   const calls = []
   const r = await mount(baseProps({

@@ -470,6 +470,8 @@ export function Alpha2App(props: Alpha2AppProps) {
                 sendHint={props.codexView.sendHint}
                 streamingText={props.codexView.streamingText}
                 streaming={props.codexView.streaming}
+                stopReady={props.sessions.some(item => item.key === props.activeSessionKey &&
+                  item.agentId === 'codex' && !!item.stopToken)}
                 onStop={() => {
                   const current = props.sessions.find(item => item.key === props.activeSessionKey)
                   if (current?.agentId === 'codex') stopSession(current)
