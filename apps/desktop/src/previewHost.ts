@@ -8,10 +8,11 @@
 
 import { Channel, invoke } from '@tauri-apps/api/core'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type {
-  PreviewAgent,
-  PreviewSnapshot,
-  PreviewStreamEvent,
+import {
+  isPreviewSnapshot,
+  type PreviewAgent,
+  type PreviewSnapshot,
+  type PreviewStreamEvent,
 } from './nativePreviewModel'
 
 export type PreviewOperation =
@@ -63,13 +64,13 @@ const STREAM_PHASES: Record<string, string> = {
   notSent: '未发送',
 }
 
-function previewIpc(
+function previewIpc<T = PreviewSnapshot>(
   request: PreviewOperation,
   receive: (frame: PreviewStreamEvent) => void = () => {},
-): Promise<PreviewSnapshot> {
+): Promise<T> {
   const events = new Channel<PreviewStreamEvent>()
   events.onmessage = receive
-  return invoke<PreviewSnapshot>('native_preview_request', { request, events })
+  return invoke<T>('native_preview_request', { request, events })
 }
 
 export function usePreviewHost(): PreviewHost {
@@ -142,7 +143,8 @@ export function usePreviewHost(): PreviewHost {
         }
         const next = await previewIpc(operation, receive)
         finished = true
-        if (token === generation.current) commit(next)
+        // Only a real workspace snapshot may replace the committed one.
+        if (token === generation.current && isPreviewSnapshot(next)) commit(next)
         return next
       } catch (e) {
         finished = true
@@ -168,8 +170,17 @@ export function usePreviewHost(): PreviewHost {
   const cancel = useCallback(
     async (agent: PreviewAgent, id: string, request: string): Promise<boolean> => {
       try {
-        const next = await previewIpc({ op: 'cancel', agent, id, request })
-        commit(next)
+        // The host answers a cancel with a receipt (`queued`, `stopConfirmed`),
+        // not with a workspace snapshot. Committing that receipt would replace
+        // the whole snapshot and lose every agent, session and gate report.
+        // The status is re-read instead; the receipt only drives the UI.
+        const receipt = await previewIpc<unknown>({ op: 'cancel', agent, id, request })
+        if (!isPreviewSnapshot(receipt)) {
+          const next = await previewIpc({ op: 'status' })
+          if (isPreviewSnapshot(next)) commit(next)
+        } else {
+          commit(receipt)
+        }
         setStream(current =>
           current && current.agent === agent && current.id === id
             ? {
@@ -181,7 +192,10 @@ export function usePreviewHost(): PreviewHost {
         )
         return true
       } catch (e) {
-        setError('取消请求未送达：' + String(e))
+        // The raw host reason stays in the diagnostics channel; the default
+        // interface only learns that the request did not arrive.
+        lastErrorRef.current = String(e)
+        setError('取消请求未送达，请查看开发者诊断。')
         return false
       }
     },

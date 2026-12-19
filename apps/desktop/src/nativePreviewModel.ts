@@ -118,6 +118,20 @@ export type PreviewStreamEvent = {
   message: string | null
 }
 
+/**
+ * True only for a real workspace snapshot. The cancel arm of the host answers
+ * with a receipt (`queued`, `stopConfirmed`); committing that receipt would
+ * empty the workspace, so it is never allowed to replace a snapshot.
+ */
+export function isPreviewSnapshot(value: unknown): value is PreviewSnapshot {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'agents' in value &&
+    'sessions' in value
+  )
+}
+
 export const PREVIEW_STREAM_LABELS: Record<string, string> = {
   registered: '请求已登记',
   delta: '正在回复',

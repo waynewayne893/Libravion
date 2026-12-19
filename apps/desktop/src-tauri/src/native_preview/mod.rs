@@ -215,10 +215,46 @@ fn dsh_launch(probe: &DshInstallProbe) -> Option<(String, Vec<String>)> {
     Some((executable, vec!["--expose-internals".into(), cli, "--profile".into(), "acp".into()]))
 }
 
+/// The Antigravity CLI identity whose official isolated launch configuration
+/// was covered by the 2026-12-18 process-open trace (AGY Native Integration
+/// Lab, CLI 1.5.32). The isolation proof is bound to this identity: another or
+/// missing CLI is not proven and never inherits the traced result.
+const AGY_VERIFIED_CLI_VERSION: &str = "1.5.32";
+
+/// True when the launch arguments are exactly the traced configuration. The
+/// proof is a property of the shipped argv, not a constant: changing the
+/// flags withdraws it.
+fn agy_args_are_traced(args: &[String], gemini_dir: &Path) -> bool {
+    args.len() == 8
+        && args[0] == "acp"
+        && args[1] == "--stdio"
+        && args[2] == "--disable-telemetry"
+        && args[3] == "--gemini-dir"
+        && args[4] == gemini_dir.to_string_lossy().as_ref()
+        && args[5] == "--app-data-dir"
+        && args[6] == AGY_APP_DATA_DIR
+        && args[7] == "--include-default-customizations=false"
+}
+
+/// The proof holds only for the argv this build actually launches.
+fn agy_launch_args_is_traced(gemini_dir: &Path) -> bool {
+    agy_args_are_traced(&agy_launch_args(gemini_dir), gemini_dir)
+}
+
+/// The CLI identity check for Antigravity: the trace covered one version.
+fn agy_cli_identity_is_verified(hello: &AcpInitialize) -> bool {
+    hello.agent_version.trim() == AGY_VERIFIED_CLI_VERSION
+}
+
 fn agy_command_path() -> Option<PathBuf> {
     let local = std::env::var_os("LOCALAPPDATA")?;
     let candidate = PathBuf::from(local).join("agy").join("bin").join("agy.exe");
-    candidate.is_file().then_some(candidate)
+    // A zero length file is not a runnable CLI. Reporting it as an installed
+    // Antigravity CLI would offer a connection that can only fail.
+    let usable = std::fs::metadata(&candidate)
+        .map(|meta| meta.is_file() && meta.len() > 0)
+        .unwrap_or(false);
+    usable.then_some(candidate)
 }
 
 /// Official AGY ACP isolation flags (verified by `agy acp --help`): both the
@@ -569,11 +605,14 @@ impl Host {
         self.no_provider
     }
 
-    /// The shipped AGY argv is the configuration traced on 2026-12-18.
-    /// `LIBRAVION_AGY_ISOLATION_PROVEN` is not consulted: an environment
-    /// variable cannot grant or withdraw this result.
+    /// The isolation proof covers the shipped launch configuration for one
+    /// verified CLI identity. It is never a constant and never an environment
+    /// variable: `LIBRAVION_AGY_ISOLATION_PROVEN` cannot grant or withdraw it,
+    /// and a changed argv withdraws it. The connected CLI must additionally
+    /// report the verified identity before a session may be opened.
     fn agy_isolation_proven(&self) -> bool {
-        true
+        let (gemini, _) = self.agy_isolated_dirs();
+        agy_launch_args_is_traced(&gemini)
     }
 
     #[cfg(test)]
@@ -661,6 +700,7 @@ impl Host {
             "geminiHomeSet": false,
             "safe": blocked.is_none(),
             "proven": proven,
+            "verifiedCliVersion": AGY_VERIFIED_CLI_VERSION,
             "quotaAllowed": false,
             "blockedReason": blocked,
             "globalHooksPresent": user_global_agy_hooks_present(),
@@ -903,6 +943,17 @@ impl Host {
             client.shutdown();
             let _ = stop_job(&job);
             return Err("该 Agent 未声明 ACP protocolVersion=1 及 session/list+resume 能力；Preview 未建立".into());
+        }
+        // The isolation proof is bound to the verified CLI identity. Another
+        // Antigravity CLI is not covered by the 2026-12-18 trace, so the
+        // connection is refused instead of being trusted.
+        if agent == PreviewAgent::Antigravity && !agy_cli_identity_is_verified(&hello) {
+            client.shutdown();
+            let _ = stop_job(&job);
+            return Err(format!(
+                "该 Antigravity CLI 版本（{}）未经过隔离验证；未建立连接",
+                hello.agent_version.trim()
+            ));
         }
         let present = match list_native(&mut client, &cwd) {
             Ok(present) => present,

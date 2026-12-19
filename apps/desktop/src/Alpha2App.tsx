@@ -14,7 +14,13 @@ import { HomeComposer } from './HomeComposer'
 import { SettingsView, type SettingsTab } from './SettingsView'
 import { UnifiedSessionView } from './UnifiedSessionView'
 import { AgentBadge } from './AgentPicker'
-import { defaultThinkingFor, type AgentCapabilityManifest, type AgentId } from './agentCapability'
+import {
+  AGENT_BADGE_CODES,
+  defaultThinkingFor,
+  type AgentCapabilityManifest,
+  type AgentId,
+  type HostAgentId,
+} from './agentCapability'
 import type { HarnessCapabilityState } from './harness'
 import type { PreviewSnapshot } from './nativePreviewModel'
 import type { UnifiedMessage, UnifiedSession, UnifiedSessionGroup } from './unifiedSession'
@@ -35,7 +41,9 @@ export type CodexSessionViewModel = {
   manifest: AgentCapabilityManifest
 }
 
-export type DshSessionViewModel = {
+export type PreviewSessionViewModel = {
+  /** The agent that owns this session. */
+  agentId: HostAgentId
   title: string
   draft: string
   messages: readonly UnifiedMessage[]
@@ -72,24 +80,31 @@ export type Alpha2AppProps = {
   onSelectProject: (projectId: number | null) => void
   onCreateProject: () => void
   onSendCodex: (text: string, model: string, effort: string) => Promise<boolean>
-  onSendDsh: (text: string, model: string, effort: string) => Promise<boolean>
+  onSendPreview: (text: string, model: string, effort: string) => Promise<boolean>
   onStartCodexSession: (text: string, model: string, effort: string) => Promise<boolean>
-  onStartDshSession: (text: string, model: string, effort: string) => Promise<boolean>
+  onStartPreviewSession: (
+    text: string,
+    model: string,
+    effort: string,
+    agent: HostAgentId,
+  ) => Promise<boolean>
   onStopCodex: () => void
-  onStopDsh: () => void
-  onDshConnect: () => void
-  onDshDisconnect: () => void
-  onDshResume: () => void
-  onDshReconcile: () => void
+  onStopPreview: () => void
+  onPreviewConnect: (agent: HostAgentId) => void
+  onPreviewDisconnect: (agent: HostAgentId) => void
+  onPreviewResume: (agent: HostAgentId) => void
+  onPreviewReconcile: (agent: HostAgentId) => void
   onCheckStatus: () => void
   onReconnect: () => void
   onOpenDiagnostics: () => void
   codexView: CodexSessionViewModel | null
-  dshView: DshSessionViewModel | null
+  previewView: PreviewSessionViewModel | null
+  /** The last blocked host operation, per agent. Shown in the default surface. */
+  previewNotice: { agent: AgentId; text: string } | null
   onCodexDraftChange: (value: string) => void
-  onDshDraftChange: (value: string) => void
+  onPreviewDraftChange: (value: string) => void
   onCodexModelChange: (model: string, effort: string) => void
-  onDshModelChange: (model: string, effort: string) => void
+  onPreviewModelChange: (model: string, effort: string) => void
   pendingDecisions: readonly PendingDecision[]
   onCopyDiagnosticBundle: () => void
   diagnosticCopyState: string
@@ -118,6 +133,9 @@ export function Alpha2App(props: Alpha2AppProps) {
   const [composerProjectId, setComposerProjectId] = useState<number | null>(null)
   const [sending, setSending] = useState(false)
   const sendingRef = useRef(false)
+  // A local binding keeps the null check of the session view valid inside the
+  // callbacks of the rendered actions.
+  const previewView = props.previewView
 
   const filteredSessions = useMemo(() => {
     const needle = query.trim().toLowerCase()
@@ -191,7 +209,7 @@ export function Alpha2App(props: Alpha2AppProps) {
       const sent =
         composerAgentId === 'codex'
           ? await props.onStartCodexSession(text, composerModelId, composerThinking)
-          : await props.onStartDshSession(text, composerModelId, composerThinking)
+          : await props.onStartPreviewSession(text, composerModelId, composerThinking, composerAgentId)
       // The draft is only cleared when the message really left the workspace.
       // A failed send keeps the text so nothing is lost.
       if (sent) {
@@ -204,7 +222,7 @@ export function Alpha2App(props: Alpha2AppProps) {
     }
   }
 
-  async function sendInSession(agent: 'codex' | 'deepseek-harness') {
+  async function sendInSession(agent: AgentId) {
     if (sendingRef.current) return
     sendingRef.current = true
     setSending(true)
@@ -213,15 +231,23 @@ export function Alpha2App(props: Alpha2AppProps) {
         const view = props.codexView
         if (!view) return
         await props.onSendCodex(view.draft, view.modelId, view.thinking)
-      } else {
-        const view = props.dshView
-        if (!view) return
-        await props.onSendDsh(view.draft, view.modelId, view.thinking)
+        return
       }
+      const view = previewView
+      if (!view) return
+      await props.onSendPreview(view.draft, view.modelId, view.thinking)
     } finally {
       sendingRef.current = false
       setSending(false)
     }
+  }
+
+  // A blocked host operation is reported for the agent it belongs to, so a
+  // note about Antigravity never appears under a DeepSeek Harness session.
+  function noticeFor(agentId: AgentId): string {
+    return props.previewNotice && props.previewNotice.agent === agentId
+      ? props.previewNotice.text
+      : ''
   }
 
   const composerHint = !composerManifest
@@ -241,7 +267,7 @@ export function Alpha2App(props: Alpha2AppProps) {
         ? '设置、安全与开发者诊断'
         : view === 'project'
           ? props.projectName ?? '项目'
-          : (props.codexView?.title ?? props.dshView?.title ?? '会话')
+          : (props.codexView?.title ?? previewView?.title ?? '会话')
 
   return (
     <div className={'alpha2' + (sidebarCollapsed ? ' is-collapsed' : '')}>
@@ -295,12 +321,12 @@ export function Alpha2App(props: Alpha2AppProps) {
                 <span className="alpha2-chip-dot">·</span>
                 <span>{props.codexView.modelId || '未选择模型'}</span>
               </span>
-            ) : view === 'session' && props.dshView ? (
+            ) : view === 'session' && previewView ? (
               <span className="control-chip is-static">
-                <AgentBadge manifest={props.dshView.manifest} />
-                <span>DeepSeek Harness</span>
+                <AgentBadge manifest={previewView.manifest} />
+                <span>{previewView.manifest.displayName}</span>
                 <span className="alpha2-chip-dot">·</span>
-                <span>{props.dshView.modelId || '未选择模型'}</span>
+                <span>{previewView.modelId || '未选择模型'}</span>
               </span>
             ) : null
           }
@@ -332,7 +358,7 @@ export function Alpha2App(props: Alpha2AppProps) {
                 onTextChange={setComposerText}
                 onSubmit={submitComposer}
                 canSubmit={composerReady}
-                submitHint={composerHint}
+                submitHint={noticeFor(composerAgentId) || composerHint}
                 projects={props.projects}
                 projectId={composerProjectId}
                 onProjectChange={setComposerProjectId}
@@ -368,46 +394,67 @@ export function Alpha2App(props: Alpha2AppProps) {
                 }}
               />
             )}
-            {view === 'session' && !props.codexView && props.dshView && (
+            {view === 'session' && !props.codexView && previewView && (
               <UnifiedSessionView
-                manifest={props.dshView.manifest}
-                title={props.dshView.title}
-                messages={props.dshView.messages}
-                modelId={props.dshView.modelId}
-                thinking={props.dshView.thinking}
-                onModelChange={model => props.onDshModelChange(model, props.dshView?.thinking ?? '')}
-                onThinkingChange={effort => props.onDshModelChange(props.dshView?.modelId ?? '', effort)}
-                agentId="deepseek-harness"
-                draft={props.dshView.draft}
-                onDraftChange={props.onDshDraftChange}
-                onSend={() => void sendInSession('deepseek-harness')}
-                canSend={props.dshView.canSend && !sending}
-                sendHint={props.dshView.sendHint}
-                streamingText={props.dshView.streamingText}
-                streaming={props.dshView.streaming}
-                cancelPending={props.dshView.cancelPending}
-                onStop={props.onStopDsh}
-                unknownOutcome={props.dshView.unknownOutcome}
-                lockedNotice={props.dshView.lockedNotice}
+                manifest={previewView.manifest}
+                title={previewView.title}
+                messages={previewView.messages}
+                modelId={previewView.modelId}
+                thinking={previewView.thinking}
+                onModelChange={model =>
+                  props.onPreviewModelChange(model, previewView?.thinking ?? '')
+                }
+                onThinkingChange={effort =>
+                  props.onPreviewModelChange(previewView?.modelId ?? '', effort)
+                }
+                agentId={previewView.agentId}
+                draft={previewView.draft}
+                onDraftChange={props.onPreviewDraftChange}
+                onSend={() => void sendInSession(previewView.agentId)}
+                canSend={previewView.canSend && !sending}
+                sendHint={previewView.sendHint}
+                notice={noticeFor(previewView.agentId)}
+                streamingText={previewView.streamingText}
+                streaming={previewView.streaming}
+                cancelPending={previewView.cancelPending}
+                onStop={props.onStopPreview}
+                unknownOutcome={previewView.unknownOutcome}
+                lockedNotice={previewView.lockedNotice}
                 actions={
                   <>
-                    {!props.dshView.connected && (
-                      <button type="button" className="control-chip" onClick={props.onDshConnect}>
-                        连接 DeepSeek Harness
+                    {!previewView.connected && (
+                      <button
+                        type="button"
+                        className="control-chip"
+                        onClick={() => props.onPreviewConnect(previewView.agentId)}
+                      >
+                        连接 {previewView.manifest.displayName}
                       </button>
                     )}
-                    {props.dshView.connected && (
-                      <button type="button" className="control-chip" onClick={props.onDshDisconnect}>
-                        断开 DeepSeek Harness
+                    {previewView.connected && (
+                      <button
+                        type="button"
+                        className="control-chip"
+                        onClick={() => props.onPreviewDisconnect(previewView.agentId)}
+                      >
+                        断开 {previewView.manifest.displayName}
                       </button>
                     )}
-                    {props.dshView.needsResume && (
-                      <button type="button" className="control-chip" onClick={props.onDshResume}>
+                    {previewView.needsResume && (
+                      <button
+                        type="button"
+                        className="control-chip"
+                        onClick={() => props.onPreviewResume(previewView.agentId)}
+                      >
                         恢复原会话
                       </button>
                     )}
-                    {props.dshView.needsReconcile && (
-                      <button type="button" className="control-chip" onClick={props.onDshReconcile}>
+                    {previewView.needsReconcile && (
+                      <button
+                        type="button"
+                        className="control-chip"
+                        onClick={() => props.onPreviewReconcile(previewView.agentId)}
+                      >
                         只读核对并解除本地锁
                       </button>
                     )}
@@ -415,7 +462,7 @@ export function Alpha2App(props: Alpha2AppProps) {
                 }
               />
             )}
-            {view === 'session' && !props.codexView && !props.dshView && (
+            {view === 'session' && !props.codexView && !previewView && (
               <p className="alpha2-session-placeholder">正在打开会话…</p>
             )}
             {view === 'project' && <div className="alpha2-project">{props.projectPanel}</div>}
@@ -448,7 +495,7 @@ export function Alpha2App(props: Alpha2AppProps) {
             }}
             onStopSession={session => {
               if (session.agentId === 'codex') props.onStopCodex()
-              else props.onStopDsh()
+              else props.onStopPreview()
             }}
             onOpenInbox={() => setInboxOpen(true)}
           />
@@ -493,7 +540,7 @@ export function Alpha2App(props: Alpha2AppProps) {
                     className={'agent-badge agent-badge-sm agent-badge-' + session.agentId}
                     aria-hidden="true"
                   >
-                    {session.agentId === 'codex' ? 'CX' : 'DS'}
+                    {AGENT_BADGE_CODES[session.agentId]}
                   </span>
                   <span className="alpha2-activity-title">{session.title}</span>
                 </button>

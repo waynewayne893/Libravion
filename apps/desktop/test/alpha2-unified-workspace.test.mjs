@@ -1,11 +1,23 @@
 // Alpha.2 unified workspace regression. Migrated from the retired DSH Native
 // page tests: the cross-vendor session list, the capability driven composer
 // and the inline boundary states now live in one surface.
+//
+// The triple-Agent round adds the Antigravity agent to the same surface: it
+// joins one session list, one model and thinking contract and one turn
+// policy. The quota read stays disabled for it in every state.
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { closeComponentServer, loadDesktopModule, textOf, React, TestRenderer, act } from './componentHarness.mjs'
-import { buildCodexManifest, buildDshManifest } from '../src/agentCapability.ts'
-import { groupUnifiedSessions } from '../src/unifiedSession.ts'
+import {
+  AGENT_BADGE_CODES,
+  AGY_BLOCK_REASON,
+  buildAgyManifest,
+  buildCodexManifest,
+  buildDshManifest,
+} from '../src/agentCapability.ts'
+import { groupUnifiedSessions, previewSessionsToUnified } from '../src/unifiedSession.ts'
+import { decidePreviewTurn, previewSelectionRequired, PREVIEW_BLOCK_COPY } from '../src/previewPolicy.ts'
+import { isPreviewSnapshot } from '../src/nativePreviewModel.ts'
 
 globalThis.window = globalThis
 globalThis.document = {
@@ -59,6 +71,15 @@ const dshCatalog = {
   currentModel: 'deepseek-r1', currentEffort: 'high',
 }
 
+const agyCatalog = {
+  modelConfigId: 'model', effortConfigId: 'thought_level',
+  models: [{ group: 'gemini', groupName: 'Gemini', value: 'gemini-4-neon', name: 'Gemini 4 Neon' }],
+  efforts: [{ value: 'low', name: '低' }, { value: 'high', name: '高' }],
+  currentModel: 'gemini-4-neon', currentEffort: 'high',
+}
+
+const agyIsolation = { safe: true, proven: true, quotaAllowed: false, verifiedCliVersion: '1.5.32' }
+
 function dshState(extra = {}) {
   return {
     label: 'DeepSeek Harness', connected: true, blocked: false, reason: null, runtime: 'rt', transport: 'acp',
@@ -70,6 +91,15 @@ function dshState(extra = {}) {
   }
 }
 
+function agyState(extra = {}) {
+  return dshState({
+    label: 'Antigravity',
+    next: 'antigravity-1',
+    install: { available: true, isolation: agyIsolation },
+    ...extra,
+  })
+}
+
 const codexSession = {
   key: 'codex:11', agentId: 'codex', sourceId: '11', title: 'Codex 会话',
   status: 'idle', updatedAt: null, projectId: null, pinned: false,
@@ -77,6 +107,10 @@ const codexSession = {
 const dshSession = {
   key: 'dsh:dsh-s1', agentId: 'deepseek-harness', sourceId: 'dsh-s1', title: 'DeepSeek 会话',
   status: 'idle', updatedAt: 1, projectId: null, pinned: false,
+}
+const agySession = {
+  key: 'antigravity:antigravity-s1', agentId: 'antigravity', sourceId: 'antigravity-s1',
+  title: 'Antigravity 会话', status: 'idle', updatedAt: 2, projectId: null, pinned: false,
 }
 
 function baseProps(overrides = {}) {
@@ -88,11 +122,12 @@ function baseProps(overrides = {}) {
     connected: true,
   })
   const dshManifest = buildDshManifest({ state: dshState(), catalog: dshCatalog, installedVersion: '0.3.0-rc.4' })
-  const sessions = [codexSession, dshSession]
+  const agyManifest = buildAgyManifest({ state: agyState(), catalog: agyCatalog, isolation: agyIsolation })
+  const sessions = [codexSession, dshSession, agySession]
   return {
     light: true,
     onToggleTheme() {},
-    manifests: [codexManifest, dshManifest],
+    manifests: [codexManifest, dshManifest, agyManifest],
     sessions,
     groups: groupUnifiedSessions(sessions),
     activeSessionKey: null,
@@ -102,24 +137,25 @@ function baseProps(overrides = {}) {
     onSelectProject() {},
     onCreateProject() {},
     onSendCodex: async () => true,
-    onSendDsh: async () => true,
+    onSendPreview: async () => true,
     onStartCodexSession: async () => true,
-    onStartDshSession: async () => true,
+    onStartPreviewSession: async () => true,
     onStopCodex() {},
-    onStopDsh() {},
-    onDshConnect() {},
-    onDshDisconnect() {},
-    onDshResume() {},
-    onDshReconcile() {},
+    onStopPreview() {},
+    onPreviewConnect() {},
+    onPreviewDisconnect() {},
+    onPreviewResume() {},
+    onPreviewReconcile() {},
     onCheckStatus() {},
     onReconnect() {},
     onOpenDiagnostics() {},
     codexView: null,
-    dshView: null,
+    previewView: null,
+    previewNotice: null,
     onCodexDraftChange() {},
-    onDshDraftChange() {},
+    onPreviewDraftChange() {},
     onCodexModelChange() {},
-    onDshModelChange() {},
+    onPreviewModelChange() {},
     pendingDecisions: [],
     onCopyDiagnosticBundle() {},
     diagnosticCopyState: '',
@@ -148,26 +184,156 @@ function enterEvent(extra = {}) {
   return { key: 'Enter', shiftKey: false, nativeEvent: { isComposing: false }, preventDefault() {}, ...extra }
 }
 
-test('the unified list mixes Codex and DeepSeek Harness sessions with their badges', async () => {
+function sessionRows(renderer) {
+  return renderer.root.findAll(
+    node =>
+      node.props &&
+      typeof node.props.className === 'string' &&
+      node.props.className.includes('alpha2-session-row'),
+  )
+}
+
+test('the unified list mixes Codex, DeepSeek Harness and Antigravity sessions with their badges', async () => {
   let picked = null
   const r = await mount(baseProps({ onSelectSession: session => { picked = session } }))
   const rows = sessionRows(r)
-  assert.equal(rows.length, 2)
+  assert.equal(rows.length, 3)
   const text = textOf(r.root)
   assert.match(text, /Codex 会话/)
   assert.match(text, /DeepSeek 会话/)
-  assert.match(text, /CX/)
-  assert.match(text, /DS/)
-  await act(async () => { rows[1].props.onClick() })
-  assert.equal(picked.agentId, 'deepseek-harness')
-  assert.equal(picked.sourceId, 'dsh-s1')
+  assert.match(text, /Antigravity 会话/)
+  assert.equal(AGENT_BADGE_CODES.codex, 'CX')
+  assert.equal(AGENT_BADGE_CODES['deepseek-harness'], 'DS')
+  assert.equal(AGENT_BADGE_CODES.antigravity, 'AG')
+  await act(async () => { rows[2].props.onClick() })
+  assert.equal(picked.agentId, 'antigravity')
+  assert.equal(picked.sourceId, 'antigravity-s1')
   await act(async () => { r.unmount() })
+})
+
+test('the Antigravity manifest follows the host isolation gate and never reports a quota', () => {
+  const ready = buildAgyManifest({ state: agyState(), catalog: agyCatalog, isolation: agyIsolation })
+  assert.equal(ready.availability, 'ready')
+  assert.equal(ready.badgeCode, 'AG')
+  assert.equal(ready.capabilities.quotaReporting, 'disabled_by_gate')
+  assert.ok(ready.models.length > 0, 'a verified agent offers its catalog')
+
+  // The isolation proof belongs to the host. Without it the agent stays
+  // blocked and offers no model at all.
+  const blocked = buildAgyManifest({ state: agyState(), catalog: agyCatalog, isolation: { safe: false } })
+  assert.equal(blocked.availability, 'blocked_by_gate')
+  assert.equal(blocked.blockReasonUserCopy, AGY_BLOCK_REASON)
+  assert.equal(blocked.models.length, 0)
+  assert.equal(blocked.capabilities.quotaReporting, 'disabled_by_gate')
+
+  // A verified but not connected agent stays selectable and reconnects by hand.
+  const disconnected = buildAgyManifest({
+    state: agyState({ connected: false }),
+    catalog: agyCatalog,
+    isolation: agyIsolation,
+  })
+  assert.equal(disconnected.availability, 'disconnected')
+  assert.equal(disconnected.blockReasonUserCopy, undefined)
+})
+
+test('both host agents join one session list', () => {
+  const snapshot = {
+    agents: {},
+    sessions: [
+      { id: 'dsh-s1', agent: 'dsh', title: 'DeepSeek 会话', createdAt: 1, history: [], open: true, present: true, locked: false, config: null, cwd: '', model: null, effort: null, nativeSessionId: null },
+      { id: 'antigravity-s1', agent: 'antigravity', title: 'Antigravity 会话', createdAt: 2, history: [], open: true, present: true, locked: false, config: null, cwd: '', model: null, effort: null, nativeSessionId: null },
+    ],
+  }
+  const unified = previewSessionsToUnified(snapshot, null)
+  assert.equal(unified.length, 2)
+  assert.equal(unified[0].agentId, 'deepseek-harness')
+  assert.equal(unified[1].agentId, 'antigravity')
+  assert.equal(unified[0].key, 'dsh:dsh-s1')
+  assert.equal(unified[1].key, 'antigravity:antigravity-s1')
+})
+
+test('a cancel receipt is not a workspace snapshot', () => {
+  assert.equal(isPreviewSnapshot({ queued: true, stopConfirmed: false }), false)
+  assert.equal(isPreviewSnapshot(null), false)
+  assert.equal(isPreviewSnapshot('cancel'), false)
+  assert.equal(isPreviewSnapshot({ agents: {}, sessions: [] }), true)
+})
+
+test('the turn policy refuses a turn that may not run', () => {
+  const facts = {
+    agentName: 'Antigravity',
+    connected: true,
+    hasRequest: true,
+    sessionOpen: true,
+    sessionLocked: false,
+    hasCatalog: true,
+    selectionRequired: false,
+  }
+  assert.equal(decidePreviewTurn(facts).ok, true)
+
+  const disconnected = decidePreviewTurn({ ...facts, connected: false })
+  assert.equal(disconnected.ok, false)
+  assert.match(disconnected.reason, /Antigravity 尚未连接本地运行时/)
+
+  const noRequest = decidePreviewTurn({ ...facts, hasRequest: false })
+  assert.equal(noRequest.ok, false)
+  assert.match(noRequest.reason, /请求标识/)
+
+  const locked = decidePreviewTurn({ ...facts, sessionLocked: true })
+  assert.equal(locked.ok, false)
+  assert.match(locked.reason, /只读核对并解除本地锁/)
+
+  const notOpen = decidePreviewTurn({ ...facts, sessionOpen: false })
+  assert.equal(notOpen.ok, false)
+  assert.match(notOpen.reason, /恢复原会话或新建会话/)
+
+  // A chosen model that the session cannot apply stops the turn.
+  const noCatalog = decidePreviewTurn({
+    ...facts,
+    hasCatalog: false,
+    selectionRequired: true,
+  })
+  assert.equal(noCatalog.ok, false)
+  assert.equal(noCatalog.reason, PREVIEW_BLOCK_COPY.noCatalog)
+
+  // Without a pending selection a session without a catalog may still run.
+  const allowed = decidePreviewTurn({
+    ...facts,
+    hasCatalog: false,
+    selectionRequired: false,
+  })
+  assert.equal(allowed.ok, true)
+})
+
+test('a selection is only required when the session carries another value', () => {
+  const catalog = {
+    modelConfigId: 'model',
+    effortConfigId: 'thought_level',
+    currentModel: 'gemini-4-neon',
+    currentEffort: 'high',
+  }
+  assert.equal(previewSelectionRequired(catalog, 'gemini-4-neon', 'high'), false)
+  assert.equal(previewSelectionRequired(catalog, 'gemini-4-carbon', 'high'), true)
+  assert.equal(previewSelectionRequired(catalog, 'gemini-4-neon', 'low'), true)
+  assert.equal(previewSelectionRequired(null, 'gemini-4-neon', ''), true)
+  assert.equal(previewSelectionRequired(null, '', ''), false)
+})
+
+test('the default surface copy carries no engineering identifier', () => {
+  const forbidden = [
+    'ACP', 'PID', 'Runtime ID', 'Medium IL', 'strictMediumVerified', 'Pool',
+    'policy=null', 'LIBRAVION_AGY_ISOLATION_PROVEN', 'fixture', 'SQLite', 'UNKNOWN',
+  ]
+  const copy = Object.values(PREVIEW_BLOCK_COPY).join(' ') + ' ' + AGY_BLOCK_REASON
+  for (const token of forbidden) {
+    assert.equal(copy.includes(token), false, 'the default surface must not contain ' + token)
+  }
 })
 
 test('Enter does not send while an IME composition is active and never sends twice', async () => {
   let sent = 0
   const r = await mount(baseProps({
-    onStartDshSession: async () => { sent += 1; return true },
+    onStartPreviewSession: async () => { sent += 1; return true },
   }))
   const textarea = r.root.findAllByType('textarea')[0]
   await act(async () => { textarea.props.onChange({ target: { value: '你好' } }) })
@@ -179,8 +345,11 @@ test('Enter does not send while an IME composition is active and never sends twi
   await act(async () => { r.unmount() })
 })
 
-test('a failed send keeps the text and stays on the home composer', async () => {
-  const r = await mount(baseProps({ onStartDshSession: async () => false }))
+test('a failed send keeps the text and reports the blocked reason', async () => {
+  const r = await mount(baseProps({
+    onStartPreviewSession: async () => false,
+    previewNotice: { agent: 'deepseek-harness', text: PREVIEW_BLOCK_COPY.modelFailed },
+  }))
   const textarea = r.root.findAllByType('textarea')[0]
   await act(async () => { textarea.props.onChange({ target: { value: '保留这条输入' } }) })
   await act(async () => { textarea.props.onKeyDown(enterEvent()) })
@@ -188,12 +357,13 @@ test('a failed send keeps the text and stays on the home composer', async () => 
   const current = r.root.findAllByType('textarea')[0]
   assert.equal(current.props.value, '保留这条输入')
   assert.match(textOf(r.root), /开始新的对话/)
+  assert.match(textOf(r.root), /所选模型未能应用，已停止发送。/)
   await act(async () => { r.unmount() })
 })
 
 test('the send entry stays closed while the Agent is not connected', async () => {
   let sent = 0
-  const props = baseProps({ onStartDshSession: async () => { sent += 1; return true } })
+  const props = baseProps({ onStartPreviewSession: async () => { sent += 1; return true } })
   const disconnected = buildDshManifest({
     state: dshState({ connected: false }),
     catalog: dshCatalog,
@@ -214,25 +384,16 @@ test('the send entry stays closed while the Agent is not connected', async () =>
   await act(async () => { r.unmount() })
 })
 
-function sessionRows(renderer) {
-  return renderer.root.findAll(
-    node =>
-      node.props &&
-      typeof node.props.className === 'string' &&
-      node.props.className.includes('alpha2-session-row'),
-  )
-}
-
-async function openDeepSeekSession(renderer) {
+async function openSession(renderer, index) {
   const rows = sessionRows(renderer)
-  assert.equal(rows.length, 2)
-  await act(async () => { rows[1].props.onClick() })
+  await act(async () => { rows[index].props.onClick() })
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 5)) })
 }
 
 test('the DeepSeek Harness session view offers connect, resume and read-only reconcile', async () => {
   const calls = []
-  const dshView = {
+  const previewView = {
+    agentId: 'deepseek-harness',
     title: 'DeepSeek 会话',
     draft: '',
     messages: [],
@@ -252,43 +413,81 @@ test('the DeepSeek Harness session view offers connect, resume and read-only rec
   }
   const r = await mount(
     baseProps({
-      dshView,
+      previewView,
       activeSessionKey: 'dsh:dsh-s1',
-      onDshConnect: () => calls.push('connect'),
-      onDshResume: () => calls.push('resume'),
-      onDshReconcile: () => calls.push('reconcile'),
+      onPreviewConnect: agent => calls.push('connect:' + agent),
+      onPreviewResume: agent => calls.push('resume:' + agent),
+      onPreviewReconcile: agent => calls.push('reconcile:' + agent),
     }),
   )
-  await openDeepSeekSession(r)
+  await openSession(r, 1)
   await act(async () => { r.root.findAll(node => node.type === 'button' && textOf(node).includes('恢复原会话'))[0].props.onClick() })
   await act(async () => { r.root.findAll(node => node.type === 'button' && textOf(node).includes('只读核对并解除本地锁'))[0].props.onClick() })
   await act(async () => { r.root.findAll(node => node.type === 'button' && textOf(node).includes('连接 DeepSeek Harness'))[0].props.onClick() })
-  assert.deepEqual(calls, ['resume', 'reconcile', 'connect'])
+  assert.deepEqual(calls, ['resume:deepseek-harness', 'reconcile:deepseek-harness', 'connect:deepseek-harness'])
+  await act(async () => { r.unmount() })
+})
+
+test('the Antigravity session view uses the same recovery actions', async () => {
+  const calls = []
+  const manifest = buildAgyManifest({ state: agyState({ connected: false }), catalog: agyCatalog, isolation: agyIsolation })
+  const previewView = {
+    agentId: 'antigravity',
+    title: 'Antigravity 会话',
+    draft: '',
+    messages: [],
+    modelId: 'gemini-4-neon',
+    thinking: 'high',
+    canSend: false,
+    sendHint: '该会话尚未打开，请先恢复原会话或新建会话。',
+    streamingText: null,
+    streaming: false,
+    cancelPending: false,
+    unknownOutcome: null,
+    lockedNotice: '',
+    connected: false,
+    needsResume: true,
+    needsReconcile: false,
+    manifest,
+  }
+  const r = await mount(
+    baseProps({
+      previewView,
+      activeSessionKey: 'antigravity:antigravity-s1',
+      onPreviewConnect: agent => calls.push('connect:' + agent),
+      onPreviewResume: agent => calls.push('resume:' + agent),
+    }),
+  )
+  await openSession(r, 2)
+  await act(async () => { r.root.findAll(node => node.type === 'button' && textOf(node).includes('恢复原会话'))[0].props.onClick() })
+  await act(async () => { r.root.findAll(node => node.type === 'button' && textOf(node).includes('连接 Antigravity'))[0].props.onClick() })
+  assert.deepEqual(calls, ['resume:antigravity', 'connect:antigravity'])
   await act(async () => { r.unmount() })
 })
 
 test('a running turn shows the stop control and a registered cancel is not a stop proof', async () => {
   const calls = []
   const manifest = buildDshManifest({ state: dshState(), catalog: dshCatalog, installedVersion: '0.3.0-rc.4' })
-  const dshView = {
+  const previewView = {
+    agentId: 'deepseek-harness',
     title: 'DeepSeek 会话', draft: '', messages: [], modelId: 'deepseek-r1', thinking: 'high',
     canSend: false, sendHint: '', streamingText: '正在生成', streaming: true, cancelPending: false,
     unknownOutcome: null, lockedNotice: '', connected: true, needsResume: false, needsReconcile: false,
     manifest,
   }
   const r = await mount(
-    baseProps({ dshView, activeSessionKey: 'dsh:dsh-s1', onStopDsh: () => calls.push('stop') }),
+    baseProps({ previewView, activeSessionKey: 'dsh:dsh-s1', onStopPreview: () => calls.push('stop') }),
   )
-  await openDeepSeekSession(r)
+  await openSession(r, 1)
   const stop = r.root.findAll(node => node.type === 'button' && textOf(node).includes('停止'))[0]
   assert.ok(stop, 'stop control')
   await act(async () => { stop.props.onClick() })
   assert.deepEqual(calls, ['stop'])
   await act(async () => { r.unmount() })
 
-  const registered = { ...dshView, cancelPending: true }
-  const r2 = await mount(baseProps({ dshView: registered, activeSessionKey: 'dsh:dsh-s1' }))
-  await openDeepSeekSession(r2)
+  const registered = { ...previewView, cancelPending: true }
+  const r2 = await mount(baseProps({ previewView: registered, activeSessionKey: 'dsh:dsh-s1' }))
+  await openSession(r2, 1)
   const pending = r2.root.findAll(node => node.type === 'button' && textOf(node).includes('取消已登记'))[0]
   assert.ok(pending, 'registered cancel state')
   assert.equal(pending.props.disabled, true)

@@ -66,7 +66,8 @@ test('Native Preview model helpers stay honest about locks, quota and send guard
   assert.match(PREVIEW_NOTICE, /自动初始化/)
   assert.match(PREVIEW_NOTICE, /有限重连一次/)
   assert.match(PREVIEW_NOTICE, /不继承生产准入/)
-  assert.match(PREVIEW_NOTICE, /隔离 home/)
+  assert.match(PREVIEW_NOTICE, /不设置 GEMINI_HOME/)
+  assert.match(PREVIEW_NOTICE, /额度读取保持禁用/)
   assert.equal(previewModelLabel(catalog.models[0]), 'Gemini 4 Neon')
   assert.equal(previewQuotaLabel({ status: 'unknown', buckets: [] }), 'UNKNOWN · 无已核验接口')
   const completed = { request: 'r1', prompt: 'hi', state: 'completed', cancelRegistered: false, reconciled: false,

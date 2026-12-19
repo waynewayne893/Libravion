@@ -6,9 +6,10 @@
 // `<UnifiedSessionView />`.
 
 import type { RuntimeActivityState } from './runtime'
-import type { PreviewSession, PreviewSnapshot } from './nativePreviewModel'
+import type { PreviewAgent, PreviewSession, PreviewSnapshot } from './nativePreviewModel'
+import type { AgentId } from './agentCapability'
 
-export type UnifiedAgentId = 'codex' | 'deepseek-harness'
+export type UnifiedAgentId = AgentId
 
 export type UnifiedSessionStatus = 'running' | 'needs_human' | 'idle' | 'error'
 
@@ -105,7 +106,7 @@ export function codexSessionsToUnified(input: {
   }))
 }
 
-export function dshSessionStatus(session: PreviewSession, streaming: boolean): UnifiedSessionStatus {
+export function previewSessionStatus(session: PreviewSession, streaming: boolean): UnifiedSessionStatus {
   if (streaming) return 'running'
   if (session.locked) return 'needs_human'
   const last = session.history[session.history.length - 1]
@@ -115,17 +116,21 @@ export function dshSessionStatus(session: PreviewSession, streaming: boolean): U
   return 'idle'
 }
 
-export function dshSessionsToUnified(
+/** Every host session (DeepSeek Harness and Antigravity) joins one list. */
+export function previewSessionsToUnified(
   snapshot: PreviewSnapshot | null,
-  streamingSessionId: string | null,
+  streaming: { agent: PreviewAgent; id: string } | null,
 ): UnifiedSession[] {
-  const sessions = snapshot?.sessions.filter(session => session.agent === 'dsh') ?? []
+  const sessions = snapshot?.sessions ?? []
   return sessions.map(session => ({
-    key: `dsh:${session.id}`,
-    agentId: 'deepseek-harness',
+    key: `${session.agent}:${session.id}`,
+    agentId: session.agent === 'antigravity' ? 'antigravity' : 'deepseek-harness',
     sourceId: session.id,
     title: session.title,
-    status: dshSessionStatus(session, streamingSessionId === session.id),
+    status: previewSessionStatus(
+      session,
+      streaming !== null && streaming.agent === session.agent && streaming.id === session.id,
+    ),
     updatedAt: session.createdAt ? session.createdAt * 1000 : null,
     projectId: null,
     pinned: false,

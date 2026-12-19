@@ -6,6 +6,7 @@
 // The footer keeps the honest "no server initially" statement.
 
 import { Activity, Info, X } from 'lucide-react'
+import type { AgentId } from './agentCapability'
 import type { UnifiedSession } from './unifiedSession'
 
 export type PendingDecision = {
@@ -14,7 +15,7 @@ export type PendingDecision = {
   risk: string
   title: string
   source: string
-  agentId: 'codex' | 'deepseek-harness'
+  agentId: AgentId
 }
 
 export type GlobalActivityDrawerProps = {

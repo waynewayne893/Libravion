@@ -42,6 +42,8 @@ export type UnifiedSessionViewProps = {
   onOpenDiagnostics?: () => void
   disabled?: boolean
   lockedNotice?: string
+  /** A blocked host operation, in fixed user copy. */
+  notice?: string
 }
 
 export function UnifiedSessionView({
@@ -70,6 +72,7 @@ export function UnifiedSessionView({
   onOpenDiagnostics,
   disabled = false,
   lockedNotice,
+  notice,
 }: UnifiedSessionViewProps) {
   const end = useRef<HTMLDivElement>(null)
 
@@ -237,6 +240,7 @@ export function UnifiedSessionView({
           </div>
           {sendHint && <p className="alpha2-compose-hint">{sendHint}</p>}
           {lockedNotice && <p className="alpha2-compose-hint is-warning">{lockedNotice}</p>}
+          {notice && <p className="alpha2-compose-hint is-warning">{notice}</p>}
           {actions && <div className="alpha2-session-actions">{actions}</div>}
         </div>
       </div>

@@ -92,7 +92,10 @@ createInterface({ input: process.stdin, crlfDelay: Infinity }).on('line', line =
         protocolVersion: 1,
         agentInfo: agent === 'dsh'
           ? { name: 'deepseek-harness-acp', version: '0.3.0-rc.3' }
-          : { name: 'antigravity-acp', version: '1.5.32' },
+          : {
+              name: 'antigravity-acp',
+              version: scenario === 'unverified-agy-version' ? '1.5.31' : '1.5.32',
+            },
         agentCapabilities: { sessionCapabilities: { list: {}, resume: {}, close: {} }, loadSession: agent === 'antigravity' },
         promptCapabilities: { image: false, audio: false, embeddedContext: false },
         authMethods: [],

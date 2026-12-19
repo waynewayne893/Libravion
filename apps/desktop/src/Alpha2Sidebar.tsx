@@ -18,7 +18,7 @@ import {
 import darkMark from '../../../docs/assets/brand/libravion-mark-dark.svg'
 import lightMark from '../../../docs/assets/brand/libravion-mark-light.svg'
 import { AgentBadge } from './AgentPicker'
-import { isAgentSelectable, type AgentCapabilityManifest } from './agentCapability'
+import { AGENT_BADGE_CODES, isAgentSelectable, type AgentCapabilityManifest } from './agentCapability'
 import type { UnifiedSession, UnifiedSessionGroup } from './unifiedSession'
 
 export type Alpha2SidebarProps = {
@@ -148,7 +148,7 @@ export function Alpha2Sidebar({
                         className={`agent-badge agent-badge-sm agent-badge-${session.agentId}`}
                         aria-hidden="true"
                       >
-                        {session.agentId === 'codex' ? 'CX' : 'DS'}
+                        {AGENT_BADGE_CODES[session.agentId]}
                       </span>
                       <span className="alpha2-session-title">{session.title}</span>
                       <span

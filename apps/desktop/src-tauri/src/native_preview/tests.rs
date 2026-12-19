@@ -618,6 +618,65 @@ fn agy_uses_official_isolated_home_and_blocks_unsafe_home() {
 
 
 #[test]
+fn agy_isolation_proof_is_bound_to_the_traced_argv_and_the_verified_cli_identity() {
+    let root = temp_root("agy-proof");
+    let h = Host::new(root.clone());
+    let (gemini, _) = h.agy_isolated_dirs();
+    // The shipped argv is the traced configuration.
+    assert!(agy_launch_args_is_traced(&gemini));
+    // A changed argv withdraws the proof.
+    let mut changed = agy_launch_args(&gemini);
+    changed[7] = "--include-default-customizations=true".into();
+    assert!(!agy_args_are_traced(&changed, &gemini));
+    let mut dropped = agy_launch_args(&gemini);
+    dropped.pop();
+    assert!(!agy_args_are_traced(&dropped, &gemini));
+    let mut other_dir = agy_launch_args(&gemini);
+    other_dir[4] = root.join("other").to_string_lossy().into_owned();
+    assert!(!agy_args_are_traced(&other_dir, &gemini));
+
+    // The proof is bound to one CLI identity.
+    let hello = AcpInitialize {
+        protocol_version: 1,
+        agent_name: "antigravity-acp".into(),
+        agent_version: "1.5.32".into(),
+        session_list: true,
+        session_resume: true,
+        session_close: true,
+    };
+    assert!(agy_cli_identity_is_verified(&hello));
+    let other = AcpInitialize {
+        agent_version: "1.5.31".into(),
+        ..hello.clone()
+    };
+    assert!(!agy_cli_identity_is_verified(&other));
+    let unknown = AcpInitialize {
+        agent_version: "unknown".into(),
+        ..hello
+    };
+    assert!(!agy_cli_identity_is_verified(&unknown));
+
+    // The host reports the identity it verified.
+    let s = ok(&h, json!({"op":"status"}));
+    assert_eq!(
+        s["agents"]["antigravity"]["install"]["isolation"]["verifiedCliVersion"],
+        "1.5.32"
+    );
+    assert_eq!(s["agents"]["antigravity"]["install"]["isolation"]["quotaAllowed"], false);
+}
+
+#[test]
+fn agy_connect_refuses_a_cli_that_is_not_the_verified_identity() {
+    let root = temp_root("agy-unverified");
+    let h = host_at(&root, "unverified-agy-version");
+    let error = call(&h, json!({"op":"connect","agent":"antigravity"}))
+        .expect_err("an unverified CLI must not be connected");
+    assert!(error.contains("未经过隔离验证"), "{error}");
+    let s = ok(&h, json!({"op":"status"}));
+    assert_eq!(s["agents"]["antigravity"]["connected"], false);
+}
+
+#[test]
 fn no_provider_env_switch_proves_zero_provider_starts_in_a_fresh_process() {
     if std::env::var("LIBRAVION_MVP1B_NO_PROVIDER_CHILD").is_err() {
         let exe = std::env::current_exe().unwrap();

@@ -86,7 +86,7 @@ import {
   type ControlCenterObservationBook,
   type SchedulerObservationBook,
 } from './observationModel'
-import { Alpha2App, type CodexSessionViewModel, type DshSessionViewModel } from './Alpha2App'
+import { Alpha2App, type CodexSessionViewModel, type PreviewSessionViewModel } from './Alpha2App'
 import { usePreviewHost } from './previewHost'
 import {
   agyIsolationGate,
@@ -95,17 +95,28 @@ import {
   buildDshManifest,
   orderedManifests,
   type AgentCapabilityManifest,
+  type HostAgentId,
 } from './agentCapability'
 import {
   codexSessionsToUnified,
   codexTurnsToMessages,
   dshSessionMessages,
-  dshSessionsToUnified,
+  previewSessionsToUnified,
   groupUnifiedSessions,
   type UnifiedSession,
 } from './unifiedSession'
 import type { PendingDecision } from './GlobalActivityDrawer'
-import type { PreviewSession } from './nativePreviewModel'
+import type { PreviewAgent, PreviewSession } from './nativePreviewModel'
+import {
+  decidePreviewTurn,
+  PREVIEW_BLOCK_COPY,
+  previewSelectionRequired,
+} from './previewPolicy'
+
+/** Maps the product Agent id onto the key the local host uses. */
+function hostAgentOf(agent: HostAgentId): PreviewAgent {
+  return agent === 'antigravity' ? 'antigravity' : 'dsh'
+}
 import { copyToClipboard } from './clipboard'
 import { DshFixtureDiagnostics } from './DshNativePanel'
 import { DshLive } from './DshLive'
@@ -184,10 +195,17 @@ export function Desktop() {
   const [drafts, setDrafts] = useState<Record<number, string>>({})
   const [delta, setDelta] = useState('')
   const [light, setLight] = useState(() => localStorage.getItem('libravion.theme') === 'light')
-  const [activeDshSessionId, setActiveDshSessionId] = useState<string | null>(null)
+  const [activePreview, setActivePreview] = useState<{ agent: PreviewAgent; id: string } | null>(null)
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false)
   const [diagnosticCopyState, setDiagnosticCopyState] = useState('')
   const [dshDrafts, setDshDrafts] = useState<Record<string, string>>({})
+  // The last blocked host operation, per agent. The copy shown here is fixed
+  // and free of engineering identifiers; the raw host reason stays in the
+  // developer diagnostics.
+  const [previewNotice, setPreviewNotice] = useState<{
+    agent: 'deepseek-harness' | 'antigravity'
+    text: string
+  } | null>(null)
   const [exitAcknowledged, setExitAcknowledged] = useState(false)
   // The session the user picked, tracked until the workspace store confirms it.
   const [sessionOverride, setSessionOverride] = useState<number | null>(null)
@@ -1126,9 +1144,12 @@ export function Desktop() {
   }
 
   // ---- Alpha.2 capability manifests (driven by real adapter state) --------
-  const dshSessions = preview.snapshot?.sessions.filter(item => item.agent === 'dsh') ?? []
-  const activeDshSession = dshSessions.find(item => item.id === activeDshSessionId) ?? null
-  const dshCatalog = activeDshSession?.config ?? dshSessions.find(item => item.config)?.config ?? null
+  const previewSessions = preview.snapshot?.sessions ?? []
+  const activePreviewSession =
+    previewSessions.find(item => item.id === activePreview?.id && item.agent === activePreview?.agent) ?? null
+  const dshCatalog = previewSessions.find(item => item.agent === 'dsh' && item.config)?.config ?? null
+  const agyCatalog =
+    previewSessions.find(item => item.agent === 'antigravity' && item.config)?.config ?? null
 
   const codexManifest: AgentCapabilityManifest = buildCodexManifest({
     models,
@@ -1145,8 +1166,8 @@ export function Desktop() {
   const agyGate = agyIsolationGate(preview.snapshot)
   const agyManifest: AgentCapabilityManifest = buildAgyManifest({
     state: preview.snapshot?.agents?.antigravity,
-    blockedReason: agyGate.blockedReason,
-    installAvailable: agyGate.installAvailable,
+    catalog: agyCatalog,
+    isolation: agyGate.isolation,
   })
   const manifests = orderedManifests([codexManifest, dshManifest, agyManifest])
 
@@ -1159,11 +1180,14 @@ export function Desktop() {
     busy: busy === '等待 Codex 回复',
     projectId: data?.project ?? null,
   })
-  const unifiedDsh = dshSessionsToUnified(preview.snapshot, preview.stream?.id ?? null)
-  const unifiedSessions = [...unifiedCodex, ...unifiedDsh]
+  const unifiedHost = previewSessionsToUnified(
+    preview.snapshot,
+    preview.stream ? { agent: preview.stream.agent, id: preview.stream.id } : null,
+  )
+  const unifiedSessions = [...unifiedCodex, ...unifiedHost]
   const sessionGroups = groupUnifiedSessions(unifiedSessions)
-  const activeSessionKey = activeDshSession
-    ? 'dsh:' + activeDshSession.id
+  const activeSessionKey = activePreviewSession
+    ? activePreviewSession.agent + ':' + activePreviewSession.id
     : session
       ? 'codex:' + session.id
       : null
@@ -1178,12 +1202,16 @@ export function Desktop() {
   // connection, because the interrupted turn itself is never resumed.
   const codexExited =
     lastExit !== null && lastExit.exitCode !== null && lastExit.exitCode !== 0 && !exitAcknowledged
-  const dshLastTurn = activeDshSession
-    ? activeDshSession.history[activeDshSession.history.length - 1] ?? null
+  const previewLastTurn = activePreviewSession
+    ? activePreviewSession.history[activePreviewSession.history.length - 1] ?? null
     : null
-  const dshUnknown = dshLastTurn?.state === 'unknown'
-  const dshConnected = preview.snapshot?.agents?.dsh?.connected === true
-  const dshStreaming = preview.stream !== null && preview.stream.agent === 'dsh'
+  const previewUnknown = previewLastTurn?.state === 'unknown'
+  const previewAgentKey = activePreviewSession?.agent ?? 'dsh'
+  const previewConnected = preview.snapshot?.agents?.[previewAgentKey]?.connected === true
+  const previewStreaming = preview.stream !== null && preview.stream.agent === previewAgentKey
+  const previewAgentName =
+    previewAgentKey === 'antigravity' ? 'Antigravity' : 'DeepSeek Harness'
+  const previewManifest = previewAgentKey === 'antigravity' ? agyManifest : dshManifest
 
   const codexSendHint = !profileAdmitted
     ? '当前仅准入纯文本对话模式，发送入口保持关闭。'
@@ -1197,20 +1225,20 @@ export function Desktop() {
             ? 'Codex 尚未连接本地运行时，正在自动初始化…'
             : ''
 
-  const dshSendHint = !dshConnected
-    ? 'DeepSeek Harness 尚未连接本地运行时，正在自动初始化…'
-    : !activeDshSession
-      ? '尚未建立 DeepSeek Harness 会话。'
-      : activeDshSession.locked
+  const previewSendHint = !previewConnected
+    ? previewAgentName + ' 尚未连接本地运行时，正在自动初始化…'
+    : !activePreviewSession
+      ? '尚未建立 ' + previewAgentName + ' 会话。'
+      : activePreviewSession.locked
         ? '该会话存在尚未确认的轮次，需先只读核对并解除本地锁。'
-        : !activeDshSession.open
+        : !activePreviewSession.open
           ? '该会话尚未打开，请先恢复原会话或新建会话。'
           : preview.busy
-            ? 'DeepSeek Harness 正在执行另一轮，请等待其完成。'
+            ? previewAgentName + ' 正在执行另一轮，请等待其完成。'
             : ''
 
   const codexView: CodexSessionViewModel | null =
-    activeDshSessionId || !session || !codexSessionReady
+    activePreviewSession || !session || !codexSessionReady
       ? null
       : {
           title: session.name,
@@ -1251,45 +1279,52 @@ export function Desktop() {
           manifest: codexManifest,
         }
 
-  const dshView: DshSessionViewModel | null = activeDshSession
+  const previewView: PreviewSessionViewModel | null = activePreviewSession
     ? {
-        title: activeDshSession.title,
-        draft: dshDrafts[activeDshSession.id] ?? '',
-        messages: dshSessionMessages(activeDshSession),
+        agentId:
+          activePreviewSession.agent === 'antigravity' ? 'antigravity' : 'deepseek-harness',
+        title: activePreviewSession.title,
+        draft: dshDrafts[activePreviewSession.id] ?? '',
+        messages: dshSessionMessages(activePreviewSession),
         modelId:
-          dshManifest.models.find(item => item.id === activeDshSession.model)?.id ??
-          activeDshSession.model ??
+          previewManifest.models.find(item => item.id === activePreviewSession.model)?.id ??
+          activePreviewSession.model ??
           '',
-        thinking: activeDshSession.effort ?? '',
+        thinking: activePreviewSession.effort ?? '',
         canSend:
-          (dshDrafts[activeDshSession.id] ?? '').trim().length > 0 &&
-          dshConnected &&
-          !activeDshSession.locked &&
-          activeDshSession.open &&
-          !dshUnknown &&
+          (dshDrafts[activePreviewSession.id] ?? '').trim().length > 0 &&
+          previewConnected &&
+          !activePreviewSession.locked &&
+          activePreviewSession.open &&
+          !previewUnknown &&
           !preview.busy &&
-          !dshStreaming,
-        sendHint: dshSendHint,
+          !previewStreaming,
+        sendHint: previewSendHint,
         streaming:
-          preview.stream !== null && preview.stream.id === activeDshSession.id,
+          preview.stream !== null &&
+          preview.stream.agent === activePreviewSession.agent &&
+          preview.stream.id === activePreviewSession.id,
         cancelPending:
           preview.stream !== null &&
-          preview.stream.id === activeDshSession.id &&
+          preview.stream.agent === activePreviewSession.agent &&
+          preview.stream.id === activePreviewSession.id &&
           preview.stream.cancelRegistered,
-        connected: dshConnected,
-        needsResume: !activeDshSession.open,
-        needsReconcile: activeDshSession.locked,
+        connected: previewConnected,
+        needsResume: !activePreviewSession.open,
+        needsReconcile: activePreviewSession.locked,
         streamingText:
-          preview.stream && preview.stream.id === activeDshSession.id
+          preview.stream &&
+          preview.stream.agent === activePreviewSession.agent &&
+          preview.stream.id === activePreviewSession.id
             ? preview.stream.text
             : null,
-        unknownOutcome: dshUnknown
+        unknownOutcome: previewUnknown
           ? { detail: '该轮次的结果尚未确认，系统不会自动重发。' }
           : null,
-        lockedNotice: activeDshSession.locked
+        lockedNotice: activePreviewSession.locked
           ? '该会话存在尚未确认的轮次，需先只读核对并解除本地锁（不会重发）。'
           : '',
-        manifest: dshManifest,
+        manifest: previewManifest,
       }
     : null
 
@@ -1304,7 +1339,7 @@ export function Desktop() {
         source: '会话：' + item.title,
         agentId: 'codex' as const,
       })),
-    ...unifiedDsh
+    ...unifiedHost
       .filter(item => item.status === 'needs_human')
       .map(item => ({
         id: item.key,
@@ -1312,20 +1347,25 @@ export function Desktop() {
         risk: '需要人工核对',
         title: '「' + item.title + '」存在尚未确认的指令结果',
         source: '会话：' + item.title,
-        agentId: 'deepseek-harness' as const,
+        agentId: item.agentId,
       })),
   ]
 
   // ---- Alpha.2 actions ----------------------------------------------------
   function selectUnifiedSession(item: UnifiedSession) {
+    // Switching between agents must also switch which host owns the session:
+    // a Codex session and a host session never share the same view.
     if (item.agentId === 'codex') {
-      setActiveDshSessionId(null)
+      setActivePreview(null)
       setSessionOverride(Number(item.sourceId))
       void select(data?.project ?? null, Number(item.sourceId))
       return
     }
     setSessionOverride(null)
-    setActiveDshSessionId(item.sourceId)
+    setActivePreview({
+      agent: item.agentId === 'antigravity' ? 'antigravity' : 'dsh',
+      id: item.sourceId,
+    })
   }
 
   useEffect(() => {
@@ -1401,34 +1441,68 @@ export function Desktop() {
     }
   }
 
-  async function applyDshSelection(
+  /**
+   * Reports a blocked host operation in the default surface. The copy is
+   * fixed and free of engineering identifiers; the raw host reason stays in
+   * the developer diagnostics.
+   */
+  function notePreviewFailure(agent: PreviewAgent, text: string) {
+    setPreviewNotice({
+      agent: agent === 'antigravity' ? 'antigravity' : 'deepseek-harness',
+      text,
+    })
+  }
+
+  /**
+   * Applies the chosen model and thinking strength to the session that will
+   * carry the turn. A failed selection stops the send: the message must never
+   * run with a model or strength the user did not pick.
+   */
+  async function applyPreviewSelection(
     modelValue: string,
     effortValue: string,
     sessionTarget?: PreviewSession | null,
-  ) {
-    const target = sessionTarget ?? activeDshSession
-    if (!target?.config) return
+  ): Promise<boolean> {
+    const target = sessionTarget ?? activePreviewSession
+    if (!target) return false
+    if (!target.config) {
+      if (modelValue || effortValue) {
+        notePreviewFailure(target.agent, PREVIEW_BLOCK_COPY.noCatalog)
+        return false
+      }
+      return true
+    }
     try {
       if (modelValue && target.config.modelConfigId && target.config.currentModel !== modelValue) {
-        await preview.run({
+        const applied = await preview.run({
           op: 'select',
-          agent: 'dsh',
+          agent: target.agent,
           id: target.id,
           key: target.config.modelConfigId,
           value: modelValue,
         })
+        if (!applied) {
+          notePreviewFailure(target.agent, PREVIEW_BLOCK_COPY.modelFailed)
+          return false
+        }
       }
       if (effortValue && target.config.effortConfigId && target.config.currentEffort !== effortValue) {
-        await preview.run({
+        const applied = await preview.run({
           op: 'select',
-          agent: 'dsh',
+          agent: target.agent,
           id: target.id,
           key: target.config.effortConfigId,
           value: effortValue,
         })
+        if (!applied) {
+          notePreviewFailure(target.agent, PREVIEW_BLOCK_COPY.effortFailed)
+          return false
+        }
       }
+      return true
     } catch (e) {
-      setError(String(e))
+      notePreviewFailure(target.agent, '模型或思考强度未能应用，已停止发送。')
+      return false
     }
   }
 
@@ -1454,114 +1528,176 @@ export function Desktop() {
     }
   }
 
-  async function startDshSession(
+  async function startPreviewSession(
     text: string,
     modelOverride: string,
     effortOverride: string,
+    agent: PreviewAgent,
   ): Promise<boolean> {
     const prompt = text.trim()
     if (!prompt) return false
-    return await (async () => {
-      try {
-        // A new conversation always opens a new host session. When the host
-        // refuses, the send stops here: falling back to an older session would
-        // put the message into a conversation the user did not pick.
-        const known = new Set(dshSessions.map(item => item.id))
-        const created = await preview.run({ op: 'new', agent: 'dsh' })
-        if (!created) {
-          setError(
-            'DeepSeek Harness 未能新建会话，已停止发送，未向任何既有会话发送内容。' +
-              (preview.lastErrorRef.current ? '（' + preview.lastErrorRef.current + '）' : ''),
-          )
-          return false
-        }
-        const fresh =
-          created.sessions
-            .filter(item => item.agent === 'dsh')
-            .find(item => !known.has(item.id)) ?? null
-        if (!fresh) {
-          setError('DeepSeek Harness 未返回新会话，已停止发送，未向任何既有会话发送内容。')
-          return false
-        }
-        if (modelOverride && !fresh.config?.modelConfigId) {
-          setError('新会话尚未取得模型目录，无法应用所选模型，已停止发送。')
-          return false
-        }
-        if (effortOverride && !fresh.config?.effortConfigId) {
-          setError('新会话尚未取得思考强度选项，无法应用所选强度，已停止发送。')
-          return false
-        }
-        setActiveDshSessionId(fresh.id)
-        await applyDshSelection(modelOverride, effortOverride, fresh)
-        return await sendDshMessage(prompt, modelOverride, effortOverride, fresh)
-      } catch (e) {
-        setError(String(e))
+    const agentName = agent === 'antigravity' ? 'Antigravity' : 'DeepSeek Harness'
+    try {
+      // A new conversation always opens a new host session. When the host
+      // refuses, the send stops here: falling back to an older session would
+      // put the message into a conversation the user did not pick.
+      const known = new Set(
+        previewSessions.filter(item => item.agent === agent).map(item => item.id),
+      )
+      const created = await preview.run({ op: 'new', agent })
+      if (!created) {
+        notePreviewFailure(
+          agent,
+          agentName + ' 未能新建会话，已停止发送，未向任何既有会话发送内容。',
+        )
         return false
       }
-    })()
+      const fresh =
+        created.sessions
+          .filter(item => item.agent === agent)
+          .find(item => !known.has(item.id)) ?? null
+      if (!fresh) {
+        notePreviewFailure(
+          agent,
+          agentName + ' 未返回新会话，已停止发送，未向任何既有会话发送内容。',
+        )
+        return false
+      }
+      setActivePreview({ agent, id: fresh.id })
+      // The model and the thinking strength are applied to the fresh session
+      // before the turn starts. A failure here stops the send.
+      if (!(await applyPreviewSelection(modelOverride, effortOverride, fresh))) return false
+      // The state of the fresh snapshot is used, not the one from the render
+      // that started this call: it is the only one that knows the new session.
+      const state = created.agents?.[agent]
+      const request = state?.next ?? null
+      const decision = decidePreviewTurn({
+        agentName,
+        connected: state?.connected === true,
+        hasRequest: request !== null,
+        sessionOpen: fresh.open,
+        sessionLocked: fresh.locked,
+        hasCatalog: Boolean(fresh.config),
+        selectionRequired: previewSelectionRequired(
+          fresh.config,
+          modelOverride,
+          effortOverride,
+        ),
+      })
+      if (!decision.ok) {
+        notePreviewFailure(agent, decision.reason)
+        return false
+      }
+      // The policy only allows the turn when a request identity exists.
+      if (request === null) return false
+      setPreviewNotice(null)
+      return await sendPreviewTurn(prompt, agent, fresh, request)
+    } catch (e) {
+      notePreviewFailure(agent, agentName + ' 未能开始这次对话，已停止发送。')
+      return false
+    }
   }
 
-  async function sendDshMessage(
+  async function sendPreviewMessage(
     text: string,
     modelOverride: string,
     effortOverride: string,
-    sessionTarget?: PreviewSession,
+    sessionTarget?: PreviewSession | null,
   ): Promise<boolean> {
     const prompt = text.trim()
     if (!prompt) return false
     // A send always targets the session the user is looking at. There is no
     // fallback to another session.
-    const target = sessionTarget ?? activeDshSession
-    const state = preview.snapshot?.agents?.dsh
+    const target = sessionTarget ?? activePreviewSession
     if (!target) {
-      setError('尚未建立 DeepSeek Harness 会话，已停止发送。')
+      notePreviewFailure('dsh', '尚未建立会话，已停止发送。')
       return false
     }
-    if (!state?.connected) {
-      setError('DeepSeek Harness 尚未连接本地运行时，请稍候重试。')
+    const agent = target.agent
+    const agentName = agent === 'antigravity' ? 'Antigravity' : 'DeepSeek Harness'
+    const state = preview.snapshot?.agents?.[agent]
+    const request = state?.next ?? null
+    const decision = decidePreviewTurn({
+      agentName,
+      connected: state?.connected === true,
+      hasRequest: request !== null,
+      sessionOpen: target.open,
+      sessionLocked: target.locked,
+      hasCatalog: Boolean(target.config),
+      selectionRequired: previewSelectionRequired(
+        target.config,
+        modelOverride,
+        effortOverride,
+      ),
+    })
+    if (!decision.ok) {
+      notePreviewFailure(agent, decision.reason)
       return false
     }
-    if (!state.next) {
-      setError('当前没有可用的请求标识，请重新连接 DeepSeek Harness。')
-      return false
-    }
+    // The policy only allows the turn when a request identity exists.
+    if (request === null) return false
+    // The model and thinking strength must be applied before the turn starts.
+    if (!(await applyPreviewSelection(modelOverride, effortOverride, target))) return false
+    setPreviewNotice(null)
+    return await sendPreviewTurn(prompt, agent, target, request)
+  }
+
+  /** Sends one turn into an open host session. */
+  async function sendPreviewTurn(
+    prompt: string,
+    agent: PreviewAgent,
+    target: PreviewSession,
+    request: string,
+  ): Promise<boolean> {
     try {
-      await applyDshSelection(modelOverride, effortOverride, target)
-      const sent = await preview.run({ op: 'send', agent: 'dsh', id: target.id, request: state.next, text: prompt })
+      const sent = await preview.run({
+        op: 'send',
+        agent,
+        id: target.id,
+        request,
+        text: prompt,
+      })
       // The draft is cleared only when the host accepted the turn.
       if (sent) setDshDrafts(prev => ({ ...prev, [target.id]: '' }))
+      else notePreviewFailure(agent, '该会话未接受这条消息，输入已保留。')
       return sent !== null
     } catch (e) {
-      setError(String(e))
+      notePreviewFailure(agent, '这条消息未能发送，输入已保留。')
       return false
     }
   }
 
   // The cancel request must reach the host even while the turn is running.
   // A registered cancel is not a proof that the turn stopped.
-  async function stopDshTurn() {
+  async function stopPreviewTurn() {
     const stream = preview.stream
     if (!stream) return
-    const accepted = await preview.cancel('dsh', stream.id, stream.request)
-    if (!accepted) setError('取消请求未送达，当前轮次仍在运行。')
+    const accepted = await preview.cancel(stream.agent, stream.id, stream.request)
+    if (!accepted) notePreviewFailure(stream.agent, '取消请求未送达，当前轮次仍在运行。')
   }
 
-  async function connectDsh() {
-    await preview.run({ op: 'connect', agent: 'dsh' })
+  async function connectPreviewAgent(agent: PreviewAgent) {
+    const agentName = agent === 'antigravity' ? 'Antigravity' : 'DeepSeek Harness'
+    const connected = await preview.run({ op: 'connect', agent })
+    if (!connected) {
+      notePreviewFailure(agent, agentName + ' 未能建立连接，请查看开发者诊断。')
+      return
+    }
+    setPreviewNotice(null)
   }
 
-  async function disconnectDsh() {
-    await preview.run({ op: 'disconnect', agent: 'dsh' })
+  async function disconnectPreviewAgent(agent: PreviewAgent) {
+    await preview.run({ op: 'disconnect', agent })
   }
 
-  async function resumeDshSession(id: string) {
-    await preview.run({ op: 'resume', agent: 'dsh', id })
+  async function resumePreviewSession(agent: PreviewAgent, id: string) {
+    await preview.run({ op: 'resume', agent, id })
   }
 
   // A read only reconcile clears the local unknown lock. It never resends the
   // turn and it never reports the turn as successful or stopped.
-  async function reconcileDshSession(id: string) {
-    await preview.run({ op: 'reconcile', agent: 'dsh', id })
+  async function reconcilePreviewSession(agent: PreviewAgent, id: string) {
+    await preview.run({ op: 'reconcile', agent, id })
   }
 
   async function checkStatus() {
@@ -1800,8 +1936,12 @@ export function Desktop() {
           <div className="alpha2-diag-box">
             <small>AGY 隔离标志</small>
             <span>
-              {agyGate.installAvailable ? '入口已发现 · 隔离未证明' : '入口不可用'}
+              {agyGate.isolation?.safe === true
+                ? '隔离条件已满足 · 已核验 CLI ' +
+                  (agyGate.isolation?.verifiedCliVersion ?? '未知')
+                : '隔离未证明'}
             </span>
+            <span>入口：{agyGate.installAvailable ? '已发现' : '不可用'}</span>
             {agyGate.blockedReason && <span>{agyGate.blockedReason}</span>}
           </div>
         </div>
@@ -1809,6 +1949,18 @@ export function Desktop() {
           <div className="alpha2-diag-box">
             <small>DSH 宿主原始原因</small>
             <span>{preview.snapshot?.agents?.dsh?.reason ?? '无'}</span>
+          </div>
+          <div className="alpha2-diag-box">
+            <small>AGY 宿主原始原因</small>
+            <span>{preview.snapshot?.agents?.antigravity?.reason ?? '无'}</span>
+          </div>
+          <div className="alpha2-diag-box">
+            <small>宿主最近一次错误</small>
+            <span>{preview.error || '无'}</span>
+          </div>
+          <div className="alpha2-diag-box">
+            <small>宿主最近一次原始原因</small>
+            <span>{preview.lastErrorRef.current || '无'}</span>
           </div>
           <div className="alpha2-diag-box">
             <small>本地运行权限提示</small>
@@ -2040,31 +2192,40 @@ export function Desktop() {
         onSelectProject={projectId => void select(projectId)}
         onCreateProject={() => open('project')}
         onSendCodex={sendCodexMessage}
-        onSendDsh={sendDshMessage}
+        onSendPreview={sendPreviewMessage}
         onStartCodexSession={startCodexSession}
-        onStartDshSession={startDshSession}
+        onStartPreviewSession={(text, model, effort, agent) =>
+          startPreviewSession(text, model, effort, hostAgentOf(agent))
+        }
         onStopCodex={cancelActiveTurn}
-        onStopDsh={() => void stopDshTurn()}
-        onDshConnect={() => void connectDsh()}
-        onDshDisconnect={() => void disconnectDsh()}
-        onDshResume={() => {
-          if (activeDshSession) void resumeDshSession(activeDshSession.id)
+        onStopPreview={() => void stopPreviewTurn()}
+        onPreviewConnect={agent => void connectPreviewAgent(hostAgentOf(agent))}
+        onPreviewDisconnect={agent => void disconnectPreviewAgent(hostAgentOf(agent))}
+        onPreviewResume={agent => {
+          if (activePreviewSession) {
+            void resumePreviewSession(hostAgentOf(agent), activePreviewSession.id)
+          }
         }}
-        onDshReconcile={() => {
-          if (activeDshSession) void reconcileDshSession(activeDshSession.id)
+        onPreviewReconcile={agent => {
+          if (activePreviewSession) {
+            void reconcilePreviewSession(hostAgentOf(agent), activePreviewSession.id)
+          }
         }}
         onCheckStatus={() => void checkStatus()}
         onReconnect={() => void reconnectCodex()}
         onOpenDiagnostics={() => setDiagnosticsOpen(true)}
         codexView={codexView}
-        dshView={dshView}
+        previewView={previewView}
+        previewNotice={previewNotice}
         onCodexDraftChange={value => update(value)}
-        onDshDraftChange={value => {
-          if (!activeDshSession) return
-          setDshDrafts(prev => ({ ...prev, [activeDshSession.id]: value }))
+        onPreviewDraftChange={value => {
+          if (!activePreviewSession) return
+          setDshDrafts(prev => ({ ...prev, [activePreviewSession.id]: value }))
         }}
         onCodexModelChange={(modelValue, effortValue) => selectModel(modelValue, effortValue)}
-        onDshModelChange={(modelValue, effortValue) => void applyDshSelection(modelValue, effortValue)}
+        onPreviewModelChange={(modelValue, effortValue) =>
+          void applyPreviewSelection(modelValue, effortValue)
+        }
         pendingDecisions={pendingDecisions}
         onCopyDiagnosticBundle={() => void copyDiagnosticBundle()}
         diagnosticCopyState={diagnosticCopyState}

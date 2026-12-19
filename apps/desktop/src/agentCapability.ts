@@ -11,6 +11,9 @@ import type { PreviewAgentState, PreviewCatalog, PreviewSnapshot } from './nativ
 
 export type AgentId = 'codex' | 'deepseek-harness' | 'antigravity'
 
+/** The agents that are driven by the local multi-agent host. */
+export type HostAgentId = 'deepseek-harness' | 'antigravity'
+
 export type AgentAvailability = 'ready' | 'disconnected' | 'blocked_by_gate'
 
 export type ThinkingLevel = 'low' | 'medium' | 'high' | 'max'
@@ -208,17 +211,31 @@ export type DshManifestInput = {
   installedVersion: string | null
 }
 
-export function buildDshManifest(input: DshManifestInput): AgentCapabilityManifest {
-  const state = input.state
-  const catalog = input.catalog
-  const models: CapabilityModel[] = (catalog?.models ?? []).map(option => {
-    const supports = Boolean(catalog?.effortConfigId) && (catalog?.efforts.length ?? 0) > 0
-    const effortOptions = supports
-      ? (catalog?.efforts ?? []).map(effort => thinkingOption(effort.value, effort.name))
-      : []
-    const levels = orderLevels(
-      effortOptions.map(option => option.level).filter((level): level is ThinkingLevel => level !== null),
-    )
+/** The isolation view the host reports for the Antigravity CLI. */
+export type AgyIsolationView = {
+  safe?: boolean
+  proven?: boolean
+  quotaAllowed?: boolean
+  blockedReason?: string | null
+  verifiedCliVersion?: string
+}
+
+export type AgyManifestInput = {
+  state: PreviewAgentState | undefined
+  catalog: PreviewCatalog | null | undefined
+  isolation: AgyIsolationView | null | undefined
+}
+
+/** Builds the model and thinking level list from a host catalog. */
+function modelsFromCatalog(catalog: PreviewCatalog | null | undefined): CapabilityModel[] {
+  const supports = Boolean(catalog?.effortConfigId) && (catalog?.efforts.length ?? 0) > 0
+  const effortOptions = supports
+    ? (catalog?.efforts ?? []).map(effort => thinkingOption(effort.value, effort.name))
+    : []
+  const levels = orderLevels(
+    effortOptions.map(option => option.level).filter((level): level is ThinkingLevel => level !== null),
+  )
+  return (catalog?.models ?? []).map(option => {
     const model: CapabilityModel = {
       id: option.value,
       label: option.name || option.value,
@@ -232,6 +249,12 @@ export function buildDshManifest(input: DshManifestInput): AgentCapabilityManife
     }
     return model
   })
+}
+
+export function buildDshManifest(input: DshManifestInput): AgentCapabilityManifest {
+  const state = input.state
+  const catalog = input.catalog
+  const models = modelsFromCatalog(catalog)
 
   const blocked = state?.blocked === true
   const connected = state?.connected === true
@@ -270,28 +293,25 @@ export const DSH_BLOCK_REASON =
 export const AGY_BLOCK_REASON =
   'Antigravity 的独立目录隔离尚未通过安全验证，当前无法启用，也不影响 Codex 与 DeepSeek Harness 使用。'
 
-export type AgyManifestInput = {
-  state: PreviewAgentState | undefined
-  blockedReason: string | null
-  installAvailable: boolean
-}
-
+/**
+ * Antigravity follows the same capability contract as the other agents. The
+ * isolation decision belongs to the host: `safe` means the isolated launch was
+ * audited, `connected` means the verified CLI answered the handshake. The quota
+ * read stays disabled for this agent in every state.
+ */
 export function buildAgyManifest(input: AgyManifestInput): AgentCapabilityManifest {
-  // The host reason may name the environment switch that gates the agent. The
-  // default interface must stay free of engineering identifiers, so the user
-  // copy is fixed here and the raw reason is only shown in developer
-  // diagnostics.
-  void input.blockedReason
-  return {
+  const isolation = input.isolation
+  const safe = isolation?.safe === true
+  const connected = input.state?.connected === true
+  const manifest: AgentCapabilityManifest = {
     agentId: 'antigravity',
     displayName: AGENT_DISPLAY_NAMES.antigravity,
     badgeCode: AGENT_BADGE_CODES.antigravity,
-    availability: 'blocked_by_gate',
-    blockReasonUserCopy: AGY_BLOCK_REASON,
+    availability: !safe ? 'blocked_by_gate' : connected ? 'ready' : 'disconnected',
     executionScope: 'local',
-    models: [],
+    models: safe ? modelsFromCatalog(input.catalog) : [],
     capabilities: {
-      plainTextChat: false,
+      plainTextChat: safe && connected,
       attachments: false,
       workspaceWriteAdmitted: false,
       cloudRelayAdmitted: false,
@@ -299,6 +319,14 @@ export function buildAgyManifest(input: AgyManifestInput): AgentCapabilityManife
       quotaReporting: 'disabled_by_gate',
     },
   }
+  if (!safe) {
+    // The host reason may name the environment switch that gates the agent. The
+    // default interface must stay free of engineering identifiers, so the user
+    // copy is fixed here and the raw reason is only shown in developer
+    // diagnostics.
+    manifest.blockReasonUserCopy = AGY_BLOCK_REASON
+  }
+  return manifest
 }
 
 // ---------------------------------------------------------------------------
@@ -329,18 +357,25 @@ export function orderedManifests(manifests: readonly AgentCapabilityManifest[]):
   return [...usable, ...blocked]
 }
 
-/** Reads the AGY isolation gate from the host snapshot without querying quota. */
+/**
+ * Reads the AGY isolation gate from the host snapshot without querying quota.
+ * The decision belongs to the host: the frontend never re-derives it and never
+ * turns a missing report into an approval.
+ */
 export function agyIsolationGate(snapshot: PreviewSnapshot | null | undefined): {
+  isolation: AgyIsolationView | null
   blockedReason: string | null
   installAvailable: boolean
 } {
   const state = snapshot?.agents?.antigravity
   const install = (state?.install ?? {}) as {
     available?: boolean
-    isolation?: { blockedReason?: string | null; proven?: boolean }
+    isolation?: AgyIsolationView
   }
+  const isolation = install.isolation ?? null
   return {
-    blockedReason: install.isolation?.blockedReason ?? null,
+    isolation,
+    blockedReason: isolation?.blockedReason ?? null,
     installAvailable: install.available === true,
   }
 }
