@@ -364,8 +364,10 @@ test('a failed send keeps the text and reports the blocked reason', async () => 
     onStartPreviewSession: async () => false,
     previewNotice: { agent: 'deepseek-harness', text: PREVIEW_BLOCK_COPY.modelFailed },
   }))
+  assert.doesNotMatch(textOf(r.root), /所选模型未能应用/)
   const textarea = r.root.findAllByType('textarea')[0]
   await act(async () => { textarea.props.onChange({ target: { value: '保留这条输入' } }) })
+  assert.doesNotMatch(textOf(r.root), /所选模型未能应用/)
   await act(async () => { textarea.props.onKeyDown(enterEvent()) })
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 5)) })
   const current = r.root.findAllByType('textarea')[0]
@@ -375,6 +377,20 @@ test('a failed send keeps the text and reports the blocked reason', async () => 
   await act(async () => { r.unmount() })
 })
 
+test('new chat defaults to an available Agent when the preferred local Agent is disconnected', async () => {
+  const destinations = []
+  const props = baseProps({
+    onStartCodexSession: async () => { destinations.push('codex'); return true },
+    onStartPreviewSession: async () => { destinations.push('preview'); return true },
+  })
+  props.manifests = props.manifests.map(m => m.agentId === 'deepseek-harness' ? { ...m, availability: 'disconnected' } : m)
+  const r = await mount(props)
+  const input = r.root.findAllByType('textarea')[0]
+  await act(async () => { input.props.onChange({ target: { value: 'A local test draft' } }) })
+  await act(async () => { input.props.onKeyDown(enterEvent()) })
+  assert.deepEqual(destinations, ['codex'])
+  await act(async () => { r.unmount() })
+})
 test('the send entry stays closed while the Agent is not connected', async () => {
   let sent = 0
   const props = baseProps({ onStartPreviewSession: async () => { sent += 1; return true } })
@@ -384,7 +400,7 @@ test('the send entry stays closed while the Agent is not connected', async () =>
     installedVersion: '0.3.0-rc.4',
   })
   props.manifests = props.manifests.map(manifest =>
-    manifest.agentId === 'deepseek-harness' ? disconnected : manifest,
+    manifest.agentId === 'deepseek-harness' ? disconnected : { ...manifest, availability: 'disconnected' },
   )
   const r = await mount(props)
   const textarea = r.root.findAllByType('textarea')[0]
@@ -406,6 +422,8 @@ async function openSession(renderer, index) {
 
 test('the DeepSeek Harness session view offers connect, resume and read-only reconcile', async () => {
   const calls = []
+  const wireModel = JSON.stringify({ model: 'r1', vendor: 'dsh' })
+  const catalog = { ...dshCatalog, models: [{ ...dshCatalog.models[0], value: wireModel }] }
   const previewView = {
     agentId: 'deepseek-harness',
     id: 'dsh-s1',
@@ -413,7 +431,7 @@ test('the DeepSeek Harness session view offers connect, resume and read-only rec
     title: 'DeepSeek 会话',
     draft: '',
     messages: [],
-    modelId: 'deepseek-r1',
+    modelId: wireModel,
     thinking: 'high',
     canSend: false,
     sendHint: '该会话尚未打开，请先恢复原会话或新建会话。',
@@ -425,7 +443,7 @@ test('the DeepSeek Harness session view offers connect, resume and read-only rec
     connected: false,
     needsResume: true,
     needsReconcile: true,
-    manifest: buildDshManifest({ state: dshState({ connected: false }), catalog: dshCatalog, installedVersion: '0.3.0-rc.4' }),
+    manifest: buildDshManifest({ state: dshState({ connected: false }), catalog, installedVersion: '0.3.0-rc.4' }),
   }
   const r = await mount(
     baseProps({
@@ -437,6 +455,11 @@ test('the DeepSeek Harness session view offers connect, resume and read-only rec
     }),
   )
   await openSession(r, 1)
+  const header = r.root.findByType('header')
+  const selected = r.root.findAll(node => node.type === 'option' && node.props.value === wireModel)[0]
+  assert.equal(textOf(selected), 'DeepSeek-R1')
+  assert.ok(textOf(header).includes(textOf(selected)), 'header and model picker share the exact catalog label')
+  assert.ok(!textOf(header).includes(wireModel), 'provider wire model details stay out of the primary UI')
   await act(async () => { r.root.findAll(node => node.type === 'button' && textOf(node).includes('恢复原会话'))[0].props.onClick() })
   await act(async () => { r.root.findAll(node => node.type === 'button' && textOf(node).includes('只读核对并解除本地锁'))[0].props.onClick() })
   await act(async () => { r.root.findAll(node => node.type === 'button' && textOf(node).includes('连接 DeepSeek Harness'))[0].props.onClick() })
@@ -667,7 +690,12 @@ test('activity drawer distinguishes Antigravity from DSH and excludes idle never
     await act(async () => {
       r.update(React.createElement(Alpha2App, baseProps({ sessions, groups: groupUnifiedSessions(sessions) })))
     })
-    assert.equal(drawers().length, 1, 'first observed turn is discoverable without a manual open')
+    const activityToggle = () => r.root.findAll(node => node.type === 'button' && node.props['aria-label']?.startsWith('全局 Agent 活动'))[0]
+    assert.equal(drawers().length, 0, 'first observed turn does not open the drawer')
+    assert.equal(activityToggle().props['aria-expanded'], false)
+    assert.match(activityToggle().props['aria-label'], /1 运行中/)
+    await act(async () => { activityToggle().props.onClick() })
+    assert.equal(drawers().length, 1, 'visible running indicator opens the drawer only when clicked')
     const drawer = r.root.findAll(node => node.type === 'aside' && node.props['aria-label'] === '全局 Agent 活动')[0]
     assert.match(textOf(drawer), /Antigravity/)
     assert.doesNotMatch(textOf(drawer), /DeepSeek Harness|Never ran/)

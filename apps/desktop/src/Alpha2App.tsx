@@ -17,6 +17,7 @@ import { AgentBadge } from './AgentPicker'
 import {
   AGENT_BADGE_CODES,
   defaultThinkingFor,
+  findModel,
   type AgentCapabilityManifest,
   type AgentId,
   type HostAgentId,
@@ -129,12 +130,18 @@ export function Alpha2App(props: Alpha2AppProps) {
   const [view, setView] = useState<View>('home')
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [activityOpen, setActivityOpen] = useState(false)
-  const revealedFirstActivity = useRef(false)
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('general')
   const [query, setQuery] = useState('')
   const [searchOpen, setSearchOpen] = useState(false)
   const [inboxOpen, setInboxOpen] = useState(false)
-  const [composerAgentId, setComposerAgentId] = useState<AgentId>('deepseek-harness')
+  const [preferredComposerAgent, setPreferredComposerAgent] = useState<AgentId | null>(null)
+  const [composerFailure, setComposerFailure] = useState<{ agentId: AgentId; scope: string } | null>(null)
+  const isReadyComposer = (manifest: AgentCapabilityManifest) =>
+    manifest.availability === 'ready' && manifest.capabilities.plainTextChat &&
+    (manifest.agentId === 'codex' || isPreviewHostAgent(manifest.agentId))
+  const preferredReady = props.manifests.find(m => m.agentId === 'deepseek-harness' && isReadyComposer(m))
+  const composerAgentId = preferredComposerAgent ??
+    (preferredReady ?? props.manifests.find(isReadyComposer))?.agentId ?? 'deepseek-harness'
   const [composerModelId, setComposerModelId] = useState('')
   const [composerThinking, setComposerThinking] = useState('')
   const [composerText, setComposerText] = useState('')
@@ -162,13 +169,6 @@ export function Alpha2App(props: Alpha2AppProps) {
     }
   }
   const recentSessions = props.sessions.filter(session => session.status !== 'running' && session.activity !== undefined)
-  const hasObservedRunning = runningSessions.some(session => session.activity !== undefined)
-  useEffect(() => {
-    if (hasObservedRunning && !revealedFirstActivity.current) {
-      revealedFirstActivity.current = true
-      setActivityOpen(true)
-    }
-  }, [hasObservedRunning])
 
   const composerManifest =
     findComposerManifest(props.manifests, composerAgentId)
@@ -203,7 +203,8 @@ export function Alpha2App(props: Alpha2AppProps) {
   }, [props.manifests, composerAgentId, composerModelId])
 
   function pickAgent(agentId: AgentId) {
-    setComposerAgentId(agentId)
+    setPreferredComposerAgent(agentId)
+    setComposerFailure(null)
     const manifest = props.manifests.find(item => item.agentId === agentId)
     const first = manifest?.models[0]
     setComposerModelId(first?.id ?? '')
@@ -211,6 +212,8 @@ export function Alpha2App(props: Alpha2AppProps) {
   }
 
   function pickModel(modelId: string) {
+    setPreferredComposerAgent(composerAgentId)
+    setComposerFailure(null)
     setComposerModelId(modelId)
     const model = composerManifest?.models.find(item => item.id === modelId)
     setComposerThinking(defaultThinkingFor(model))
@@ -240,6 +243,7 @@ export function Alpha2App(props: Alpha2AppProps) {
     if (sendingRef.current) return
     sendingRef.current = true
     setSending(true)
+    setComposerFailure(null)
     try {
       const sent =
         composerAgentId === 'codex'
@@ -252,6 +256,8 @@ export function Alpha2App(props: Alpha2AppProps) {
       if (sent) {
         setComposerText(current => current.trim() === text ? '' : current)
         if (composerScopeRef.current === composerScope) setView('session')
+      } else if (composerScopeRef.current === composerScope) {
+        setComposerFailure({ agentId: composerAgentId, scope: composerScope })
       }
     } finally {
       sendingRef.current = false
@@ -321,6 +327,8 @@ export function Alpha2App(props: Alpha2AppProps) {
         onNewSession={() => {
           setView('home')
           setComposerText('')
+          setComposerFailure(null)
+          setPreferredComposerAgent(null)
         }}
         onOpenSearch={() => setSearchOpen(value => !value)}
         onOpenInbox={() => setInboxOpen(true)}
@@ -357,14 +365,14 @@ export function Alpha2App(props: Alpha2AppProps) {
                 <AgentBadge manifest={props.codexView.manifest} />
                 <span>Codex</span>
                 <span className="alpha2-chip-dot">·</span>
-                <span>{props.codexView.modelId || '未选择模型'}</span>
+                <span>{findModel(props.codexView.manifest, props.codexView.modelId)?.label ?? '未选择模型'}</span>
               </span>
             ) : view === 'session' && previewView ? (
               <span className="control-chip is-static">
                 <AgentBadge manifest={previewView.manifest} />
                 <span>{previewView.manifest.displayName}</span>
                 <span className="alpha2-chip-dot">·</span>
-                <span>{previewView.modelId || '未选择模型'}</span>
+                <span>{findModel(previewView.manifest, previewView.modelId)?.label ?? '未选择模型'}</span>
               </span>
             ) : null
           }
@@ -393,10 +401,16 @@ export function Alpha2App(props: Alpha2AppProps) {
                 onModelChange={pickModel}
                 onThinkingChange={setComposerThinking}
                 text={composerText}
-                onTextChange={setComposerText}
+                onTextChange={value => {
+                  if (value) setPreferredComposerAgent(composerAgentId)
+                  setComposerFailure(null)
+                  setComposerText(value)
+                }}
                 onSubmit={submitComposer}
                 canSubmit={composerReady}
-                submitHint={noticeFor(composerAgentId) || composerHint}
+                submitHint={composerFailure?.agentId === composerAgentId && composerFailure.scope === composerScope
+                  ? noticeFor(composerAgentId) || '这条消息未发送，草稿已保留。'
+                  : composerHint}
                 projects={props.projects}
                 projectId={targetProjectId}
                 projectLocked={projectComposer}
