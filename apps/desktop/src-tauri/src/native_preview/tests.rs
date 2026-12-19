@@ -81,6 +81,35 @@ fn wait_until_disconnected(h: &Host, agent: &str) -> Value {
 }
 
 #[test]
+fn project_preview_creation_records_exact_owner_without_changing_provider_workspace() {
+    let root = temp_root("project-association");
+    let host = host_at(&root, "normal");
+    ok(&host, json!({"op":"connect","agent":"dsh"}));
+    let global = ok(&host, json!({"op":"new","agent":"dsh"}));
+    let plain_id = global["createdSessionId"].as_str().unwrap().to_owned();
+    let scoped = ok(&host, json!({"op":"newInProject","agent":"dsh","projectId":42}));
+    let scoped_id = scoped["createdSessionId"].as_str().unwrap().to_owned();
+    assert_ne!(plain_id, scoped_id);
+    let sessions = scoped["sessions"].as_array().unwrap();
+    let plain = sessions.iter().find(|s| s["id"] == plain_id).unwrap();
+    let owned = sessions.iter().find(|s| s["id"] == scoped_id).unwrap();
+    assert!(plain["projectId"].is_null());
+    assert_eq!(owned["projectId"], 42);
+    assert_eq!(owned["cwd"], plain["cwd"], "project metadata must not change the provider cwd");
+    assert!(call(&host, json!({"op":"newInProject","agent":"dsh","projectId":0})).is_err());
+    assert!(serde_json::from_value::<Request>(json!({"op":"newInProject","agent":"dsh","projectId":42,"cwd":"."})).is_err());
+    assert!(host.close());
+    drop(host);
+    let reopened = host_at(&root, "normal");
+    let result = ok(&reopened, json!({"op":"status"}));
+    let rows = result["sessions"].as_array().unwrap();
+    let restored = rows.iter().find(|s| s["id"] == scoped_id).unwrap();
+    assert_eq!(restored["projectId"], 42);
+    let old = rows.iter().find(|s| s["id"] == plain_id).unwrap();
+    assert!(old["projectId"].is_null(), "legacy/unscoped ownership stays null");
+}
+
+#[test]
 fn status_is_honest_and_no_webview_authority() {
     let h = Host::new(temp_root("status"));
     let s = ok(&h, json!({"op":"status"}));

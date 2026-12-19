@@ -262,6 +262,10 @@ async fn dsh_live_request(app: tauri::AppHandle, request: dsh_live::Request, eve
 #[tauri::command]
 async fn native_preview_request(app: tauri::AppHandle, request: native_preview::Request, events: Channel<Value>) -> Ipc<Value> {
     tauri::async_runtime::spawn_blocking(move || {
+        if let native_preview::Request::NewInProject { project_id, .. } = &request {
+            let core = app.state::<Core>();
+            core.db()?.require_project(*project_id).map_err(|e| e.to_string())?;
+        }
         app.state::<native_preview::Host>().handle(request, |event| { let _ = events.send(event); })
     }).await.map_err(|_| "Native Preview 宿主中断，请核对持久化记录")?
 }

@@ -105,6 +105,8 @@ import {
   codexTurnsToMessages,
   dshSessionMessages,
   previewSessionsToUnified,
+  verifiedNewCodexSession,
+  verifiedNewPreviewSession,
   groupUnifiedSessions,
   type UnifiedSession,
 } from './unifiedSession'
@@ -252,6 +254,7 @@ export function Desktop() {
   const [ambiguousReceipt, setAmbiguousReceipt] = useState('')
   const end = useRef<HTMLDivElement>(null)
   const working = useRef(false)
+  const projectNavigationVersion = useRef(0)
 
   const project = data?.projects.find(p => p.id === data.project)
   const session = data?.sessions.find(s => s.id === data.session)
@@ -970,8 +973,10 @@ export function Desktop() {
     run('正在保存', async () => {
       setData(await read(edit))
     })
-  const select = (projectId: number | null, sessionId: number | null = null) =>
-    save({ kind: 'select', project: projectId, session: sessionId })
+  const select = (projectId: number | null, sessionId: number | null = null) => {
+    projectNavigationVersion.current += 1
+    return save({ kind: 'select', project: projectId, session: sessionId })
+  }
 
   function update(value: string) {
     if (session) setDrafts(prev => ({ ...prev, [session.id]: value }))
@@ -1206,7 +1211,7 @@ export function Desktop() {
     preview.timings,
   )
   const unifiedSessions = [...unifiedCodex, ...unifiedHost]
-  const sessionGroups = groupUnifiedSessions(unifiedSessions)
+  const sessionGroups = groupUnifiedSessions(unifiedSessions.filter(item => item.projectId === (data?.project ?? null)))
   const activeSessionKey = activePreviewSession
     ? activePreviewSession.agent + ':' + activePreviewSession.id
     : session
@@ -1377,15 +1382,17 @@ export function Desktop() {
 
   // ---- Alpha.2 actions ----------------------------------------------------
   function selectUnifiedSession(item: UnifiedSession) {
+    projectNavigationVersion.current += 1
     // Switching between agents must also switch which host owns the session:
     // a Codex session and a host session never share the same view.
     if (item.agentId === 'codex') {
       setActivePreview(null)
       setSessionOverride(Number(item.sourceId))
-      void select(data?.project ?? null, Number(item.sourceId))
+      void select(item.projectId, Number(item.sourceId))
       return
     }
     setSessionOverride(null)
+    if (item.projectId !== (data?.project ?? null)) void select(item.projectId)
     setActivePreview({
       agent: item.agentId === 'antigravity' ? 'antigravity' : 'dsh',
       id: item.sourceId,
@@ -1504,20 +1511,29 @@ export function Desktop() {
     return prepared
   }
 
+  function validComposerProject(projectId: number | null): boolean {
+    return projectId === null || (Number.isSafeInteger(projectId) && projectId > 0 &&
+      Boolean(data?.projects.some(item => item.id === projectId)))
+  }
+
   async function startCodexSession(
     text: string,
     modelOverride: string,
     effortOverride: string,
+    projectId: number | null,
   ): Promise<boolean> {
     const prompt = text.trim()
-    if (!prompt) return false
+    if (!prompt || !validComposerProject(projectId)) return false
+    const navigation = projectNavigationVersion.current
     try {
-      const created = await read({ kind: 'session', name: prompt.slice(0, 40), project: data?.project ?? null })
+      const known = new Set(data?.sessions.map(item => item.id) ?? [])
+      const created = await read({ kind: 'session', name: prompt.slice(0, 40), project: projectId })
+      const fresh = verifiedNewCodexSession(created, projectId, known)
+      if (!fresh) throw new Error('未能确认新建会话属于所选项目，消息未发送。')
+      if (projectNavigationVersion.current !== navigation) return false
       setData(created)
-      const fresh = created.sessions[0]
-      if (!fresh) throw new Error('无法创建本地会话。')
-      const selected = await read({ kind: 'select', project: created.project, session: fresh.id })
-      setData(selected)
+      setActivePreview(null)
+      setSessionOverride(fresh.id)
       setChoices(prev => ({ ...prev, [fresh.id]: { model: modelOverride, effort: effortOverride } }))
       return await sendToCodex(fresh.id, prompt, modelOverride, effortOverride)
     } catch (e) {
@@ -1531,9 +1547,11 @@ export function Desktop() {
     modelOverride: string,
     effortOverride: string,
     agent: PreviewAgent,
+    projectId: number | null,
   ): Promise<boolean> {
     const prompt = text.trim()
-    if (!prompt) return false
+    if (!prompt || !validComposerProject(projectId)) return false
+    const navigation = projectNavigationVersion.current
     const agentName = agent === 'antigravity' ? 'Antigravity' : 'DeepSeek Harness'
     try {
       // A new conversation always opens a new host session. When the host
@@ -1542,7 +1560,8 @@ export function Desktop() {
       const known = new Set(
         previewSessions.filter(item => item.agent === agent).map(item => item.id),
       )
-      const created = await preview.run({ op: 'new', agent })
+      const created = await preview.run(projectId === null ? { op: 'new', agent } :
+        { op: 'newInProject', agent, projectId })
       if (!created) {
         notePreviewFailure(
           agent,
@@ -1550,10 +1569,7 @@ export function Desktop() {
         )
         return false
       }
-      const fresh =
-        created.sessions
-          .filter(item => item.agent === agent)
-          .find(item => !known.has(item.id)) ?? null
+      const fresh = verifiedNewPreviewSession(created, agent, projectId, known)
       if (!fresh) {
         notePreviewFailure(
           agent,
@@ -1561,11 +1577,17 @@ export function Desktop() {
         )
         return false
       }
+      if (projectNavigationVersion.current !== navigation) return false
+      if (projectId !== (data?.project ?? null)) {
+        const selectedProject = await read({ kind: 'select', project: projectId, session: null })
+        if (projectNavigationVersion.current !== navigation || selectedProject.project !== projectId) return false
+        setData(selectedProject)
+      }
       setActivePreview({ agent, id: fresh.id })
       // The model and the thinking strength are applied to the fresh session
       // before the turn starts. A failure here stops the send.
       const prepared = await applyPreviewSelection(modelOverride, effortOverride, fresh, created)
-      if (!prepared) return false
+      if (!prepared || projectNavigationVersion.current !== navigation) return false
       // The state of the fresh snapshot is used, not the one from the render
       // that started this call: it is the only one that knows the new session.
       const state = prepared.snapshot.agents[agent]
@@ -2024,18 +2046,6 @@ export function Desktop() {
         <div className="alpha2-card-row">
           <div>
             <strong>{project.name}</strong>
-            <small>通用项目容器 · 绑定代码仓库与本地目录均为可选 · 任务与多 Agent 协作视图即将支持</small>
-            <small>
-              {activeGoal
-                ? '当前 Goal #' +
-                  (activeGoal?.id ?? '?') +
-                  ' · rev ' +
-                  activeGoal.revision +
-                  (activeTaskSummary
-                    ? ' · Task #' + activeTaskSummary.id + ' (' + activeTaskSummary.logical + ')'
-                    : '')
-                : '当前项目尚无 Goal'}
-            </small>
           </div>
           <button
             aria-label="重命名项目"
@@ -2084,6 +2094,12 @@ export function Desktop() {
         ))}
       </div>
 
+      <details className="alpha2-card">
+        <summary>高级：项目规划与工程状态</summary>
+        <p>
+          {activeGoal ? '当前 Goal #' + activeGoal.id + ' · rev ' + activeGoal.revision : '当前项目尚无 Goal'}
+          {activeTaskSummary ? ' · Task #' + activeTaskSummary.id + ' (' + activeTaskSummary.logical + ')' : ''}
+        </p>
       <ContinuityPanel
         contextKey={contextKey}
         projectId={project.id}
@@ -2190,6 +2206,7 @@ export function Desktop() {
         }}
         onOpenControlCenter={() => setDiagnosticsOpen(true)}
       />
+      </details>
     </div>
   ) : (
     <p className="alpha2-side-empty">请选择一个项目，或从左侧新建一个通用项目。</p>
@@ -2211,8 +2228,8 @@ export function Desktop() {
         onSendCodex={sendCodexMessage}
         onSendPreview={sendPreviewMessage}
         onStartCodexSession={startCodexSession}
-        onStartPreviewSession={(text, model, effort, agent) =>
-          startPreviewSession(text, model, effort, hostAgentOf(agent))
+        onStartPreviewSession={(text, model, effort, agent, projectId) =>
+          startPreviewSession(text, model, effort, hostAgentOf(agent), projectId)
         }
         onStopCodex={cancelActiveTurn}
         onStopPreview={stopPreviewTurn}

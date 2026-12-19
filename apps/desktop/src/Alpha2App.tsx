@@ -85,12 +85,13 @@ export type Alpha2AppProps = {
   onCreateProject: () => void
   onSendCodex: (text: string, model: string, effort: string) => Promise<boolean>
   onSendPreview: (text: string, model: string, effort: string) => Promise<boolean>
-  onStartCodexSession: (text: string, model: string, effort: string) => Promise<boolean>
+  onStartCodexSession: (text: string, model: string, effort: string, projectId: number | null) => Promise<boolean>
   onStartPreviewSession: (
     text: string,
     model: string,
     effort: string,
     agent: HostAgentId,
+    projectId: number | null,
   ) => Promise<boolean>
   onStopCodex: (sessionId: string, stopToken: string) => void
   onStopPreview: (agent: HostAgentId, id: string, request: string) => void
@@ -136,6 +137,7 @@ export function Alpha2App(props: Alpha2AppProps) {
   const [composerThinking, setComposerThinking] = useState('')
   const [composerText, setComposerText] = useState('')
   const [composerProjectId, setComposerProjectId] = useState<number | null>(null)
+  const [requestedProjectId, setRequestedProjectId] = useState<number | null>(null)
   const [sending, setSending] = useState(false)
   const sendingRef = useRef(false)
   // A local binding keeps the null check of the session view valid inside the
@@ -214,7 +216,16 @@ export function Alpha2App(props: Alpha2AppProps) {
 
   // One readiness rule for the button and for Enter: the Agent must be
   // selectable, connected and idle, and the message must not be empty.
+  const projectComposer = view === 'project'
+  const targetProjectId = projectComposer ? requestedProjectId : composerProjectId
+  const projectSelectionMatches = !projectComposer || targetProjectId === props.activeProjectId
+  const composerScope = view + ':' + String(targetProjectId)
+  const composerScopeRef = useRef(composerScope)
+  composerScopeRef.current = composerScope
+  const projectTargetValid = projectSelectionMatches && (targetProjectId === null ? !projectComposer :
+    Number.isSafeInteger(targetProjectId) && targetProjectId > 0 && props.projects.some(project => project.id === targetProjectId))
   const composerReady =
+    projectTargetValid &&
     composerText.trim().length > 0 &&
     composerManifest?.availability === 'ready' &&
     composerManifest.capabilities.plainTextChat &&
@@ -230,15 +241,15 @@ export function Alpha2App(props: Alpha2AppProps) {
     try {
       const sent =
         composerAgentId === 'codex'
-          ? await props.onStartCodexSession(text, composerModelId, composerThinking)
+          ? await props.onStartCodexSession(text, composerModelId, composerThinking, targetProjectId)
           : isPreviewHostAgent(composerAgentId)
-            ? await props.onStartPreviewSession(text, composerModelId, composerThinking, composerAgentId)
+            ? await props.onStartPreviewSession(text, composerModelId, composerThinking, composerAgentId, targetProjectId)
             : false
       // The draft is only cleared when the message really left the workspace.
       // A failed send keeps the text so nothing is lost.
       if (sent) {
-        setComposerText('')
-        setView('session')
+        setComposerText(current => current.trim() === text ? '' : current)
+        if (composerScopeRef.current === composerScope) setView('session')
       }
     } finally {
       sendingRef.current = false
@@ -315,6 +326,7 @@ export function Alpha2App(props: Alpha2AppProps) {
         projects={props.projects}
         activeProjectId={props.activeProjectId}
         onSelectProject={projectId => {
+          setRequestedProjectId(projectId)
           props.onSelectProject(projectId)
           setView('project')
         }}
@@ -369,7 +381,7 @@ export function Alpha2App(props: Alpha2AppProps) {
 
         <div className="alpha2-body">
           <main className="alpha2-content">
-            {view === 'home' && (
+            {(view === 'home' || (projectComposer && projectTargetValid)) && (
               <HomeComposer
                 manifests={props.manifests}
                 agentId={composerAgentId}
@@ -384,7 +396,8 @@ export function Alpha2App(props: Alpha2AppProps) {
                 canSubmit={composerReady}
                 submitHint={noticeFor(composerAgentId) || composerHint}
                 projects={props.projects}
-                projectId={composerProjectId}
+                projectId={targetProjectId}
+                projectLocked={projectComposer}
                 onProjectChange={setComposerProjectId}
                 light={props.light}
               />
@@ -496,7 +509,7 @@ export function Alpha2App(props: Alpha2AppProps) {
             {view === 'session' && !props.codexView && !previewView && (
               <p className="alpha2-session-placeholder">正在打开会话…</p>
             )}
-            {view === 'project' && <div className="alpha2-project">{props.projectPanel}</div>}
+            {view === 'project' && <div className="alpha2-project">{projectSelectionMatches ? props.projectPanel : <p>正在切换项目…</p>}</div>}
             {view === 'settings' && (
               <SettingsView
                 tab={settingsTab}

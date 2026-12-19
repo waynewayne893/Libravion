@@ -48,6 +48,7 @@ export type PreviewTurn = {
   reconciled: boolean
 }
 export type PreviewSession = {
+  projectId?: number | null
   id: string
   agent: PreviewAgent
   title: string
@@ -100,6 +101,7 @@ export type PreviewAgentState = {
   quota: PreviewQuota
 }
 export type PreviewSnapshot = {
+  createdSessionId?: string
   schema: number
   mode: string
   autoStartDone?: boolean

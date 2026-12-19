@@ -64,6 +64,7 @@ pub enum Request {
     Connect { agent: PreviewAgent },
     Disconnect { agent: PreviewAgent },
     New { agent: PreviewAgent },
+    NewInProject { agent: PreviewAgent, #[serde(rename = "projectId")] project_id: i64 },
     List { agent: PreviewAgent },
     Resume { agent: PreviewAgent, id: String },
     Select { agent: PreviewAgent, id: String, key: String, value: String },
@@ -98,6 +99,8 @@ struct SessionRecord {
     id: String,
     agent: String,
     title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    project_id: Option<i64>,
     native_session_id: Option<String>,
     cwd: String,
     created_at: u64,
@@ -835,7 +838,18 @@ impl Host {
                 }
                 match other {
                     Request::Disconnect { agent } => self.disconnect(&mut inner, agent)?,
-                    Request::New { agent } => self.new_session(&mut inner, agent)?,
+                    Request::New { agent } => {
+                        let id = self.new_session(&mut inner, agent, None)?;
+                        let mut snapshot = self.snapshot(&inner);
+                        snapshot["createdSessionId"] = json!(id);
+                        return Ok(snapshot);
+                    }
+                    Request::NewInProject { agent, project_id } => {
+                        let id = self.new_session(&mut inner, agent, Some(project_id))?;
+                        let mut snapshot = self.snapshot(&inner);
+                        snapshot["createdSessionId"] = json!(id);
+                        return Ok(snapshot);
+                    }
                     Request::List { agent } => self.refresh_presence(&mut inner, agent)?,
                     Request::Resume { agent, id } => self.resume(&mut inner, agent, &id)?,
                     Request::Select { agent, id, key, value } => self.select(&mut inner, agent, &id, &key, &value)?,
@@ -1133,7 +1147,8 @@ impl Host {
         Ok(())
     }
 
-    fn new_session(&self, inner: &mut Inner, agent: PreviewAgent) -> Result<(), String> {
+    fn new_session(&self, inner: &mut Inner, agent: PreviewAgent, project_id: Option<i64>) -> Result<String, String> {
+        if project_id.is_some_and(|id| id <= 0) { return Err("项目身份无效".into()); }
         let key = agent.key().to_string();
         let (open, cwd) = {
             let conn = inner.connections.get_mut(&key).ok_or("请先连接 Preview")?;
@@ -1151,9 +1166,10 @@ impl Host {
             suffix += 1;
         }
         let record = SessionRecord {
-            id: local_id,
+            id: local_id.clone(),
             agent: key.clone(),
             title: format!("{} 会话 {}", agent.label(), count + 1),
+            project_id,
             native_session_id: Some(open.session_id.clone()),
             cwd,
             created_at: now_secs(),
@@ -1176,7 +1192,7 @@ impl Host {
             conn.open.insert(open.session_id.clone());
             conn.present.insert(open.session_id);
         }
-        Ok(())
+        Ok(local_id)
     }
 
     fn resume(&self, inner: &mut Inner, agent: PreviewAgent, id: &str) -> Result<(), String> {
@@ -1679,6 +1695,7 @@ impl Host {
             "id": session.id,
             "agent": session.agent,
             "title": session.title,
+            "projectId": session.project_id,
             "nativeSessionId": session.native_session_id,
             "cwd": session.cwd,
             "createdAt": session.created_at,

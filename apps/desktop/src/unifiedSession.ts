@@ -190,7 +190,7 @@ export function previewSessionsToUnified(
       streaming !== null && streaming.agent === session.agent && streaming.id === session.id,
     ),
     updatedAt: session.createdAt ? session.createdAt * 1000 : null,
-    projectId: null,
+    projectId: session.projectId ?? null,
     ...(streaming?.agent === session.agent && streaming.id === session.id && streaming.request
       ? { stopToken: streaming.request } : {}),
     pinned: false,
@@ -297,4 +297,27 @@ export function codexTurnsToMessages(turns: readonly CodexTurnDetail[]): Unified
     }
   }
   return messages
+}
+/** Use the response's confirmed selection, never array order. */
+export function verifiedNewCodexSession<T extends { id: number }>(
+  receipt: { project: number | null; session: number | null; sessions: readonly T[] },
+  projectId: number | null,
+  previouslyKnown: ReadonlySet<number>,
+): T | undefined {
+  if (receipt.project !== projectId || receipt.session === null ||
+    !Number.isSafeInteger(receipt.session) || receipt.session <= 0 || previouslyKnown.has(receipt.session)) return undefined
+  return receipt.sessions.find(item => item.id === receipt.session)
+}
+
+/** The host returns one creation identity; no first-new-row inference. */
+export function verifiedNewPreviewSession(
+  receipt: Pick<PreviewSnapshot, 'sessions' | 'createdSessionId'>,
+  agent: PreviewAgent,
+  projectId: number | null,
+  previouslyKnown: ReadonlySet<string>,
+): PreviewSession | undefined {
+  const id = receipt.createdSessionId
+  if (!id || previouslyKnown.has(id)) return undefined
+  return receipt.sessions.find(item => item.id === id && item.agent === agent &&
+    (item.projectId ?? null) === projectId)
 }

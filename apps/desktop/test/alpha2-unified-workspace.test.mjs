@@ -16,7 +16,7 @@ import {
   buildDshManifest,
   defaultThinkingFor,
 } from '../src/agentCapability.ts'
-import { codexSessionsToUnified, groupUnifiedSessions, previewSessionsToUnified } from '../src/unifiedSession.ts'
+import { codexSessionsToUnified, groupUnifiedSessions, previewSessionsToUnified, verifiedNewCodexSession, verifiedNewPreviewSession } from '../src/unifiedSession.ts'
 import { createActivityState } from '../src/runtime.ts'
 import { decidePreviewTurn, preparePreviewSelection, previewSelectionRequired, PREVIEW_BLOCK_COPY } from '../src/previewPolicy.ts'
 import { isPreviewSnapshot, matchesPreviewTurn, resolveCancelReceipt } from '../src/nativePreviewModel.ts'
@@ -711,4 +711,53 @@ test('Preview history does not invent elapsed time, running work, or success', (
     { agent: 'antigravity', id: 's1', request: 'p', startedAt: 1000, finishedAt: 2000 },
   ])[0]
   assert.deepEqual(observed.activity, { requestId: 'p', stage: 'incomplete', startedAt: 1000, finishedAt: 2000 })
+})
+
+test('project composer starts an explicitly associated conversation and independent home stays unscoped', async () => {
+  const calls = []
+  const r = await mount(baseProps({
+    projects: [{ id: 41, name: 'Project Cedar' }, { id: 42, name: 'Different Project' }],
+    activeProjectId: 41,
+    onStartPreviewSession: async (...args) => { calls.push(args); return false },
+  }))
+  try {
+    const project = r.root.findAll(node => node.type === 'button' && textOf(node).includes('Project Cedar'))[0]
+    await act(async () => { project.props.onClick() })
+    const chooser = r.root.findAll(node => node.type === 'select' && node.props['aria-label'] === '项目')[0]
+    assert.equal(chooser?.props.value, '41')
+    assert.equal(chooser.props.disabled, true)
+    const box = r.root.findAllByType('textarea')[0]
+    await act(async () => { box.props.onChange({ target: { value: 'project fixture' } }) })
+    await act(async () => { r.root.findAllByType('textarea')[0].props.onKeyDown(enterEvent()) })
+    assert.equal(calls.length, 1)
+    assert.equal(calls[0][3], 'deepseek-harness')
+    assert.equal(calls[0][4], 41)
+    const different = r.root.findAll(node => node.type === 'button' && textOf(node).includes('Different Project'))[0]
+    await act(async () => { different.props.onClick() })
+    assert.equal(r.root.findAllByType('textarea').length, 0, 'no composer while project selection is unconfirmed')
+    const home = r.root.findAll(node => node.type === 'button' && node.props['aria-label'] === '返回首页')[0]
+    await act(async () => { home.props.onClick() })
+    await act(async () => { r.root.findAllByType('textarea')[0].props.onChange({ target: { value: 'independent' } }) })
+    await act(async () => { r.root.findAllByType('textarea')[0].props.onKeyDown(enterEvent()) })
+    assert.equal(calls[1][4], null)
+  } finally {
+    await act(async () => { r.unmount() })
+  }
+})
+
+test('creation receipts must match exact new session, provider and project', () => {
+  const knownCodex = new Set([1])
+  const receipt = { project: 41, session: 2, sessions: [{ id: 99 }, { id: 2 }] }
+  assert.equal(verifiedNewCodexSession(receipt, 41, knownCodex)?.id, 2)
+  assert.equal(verifiedNewCodexSession(receipt, null, knownCodex), undefined)
+  assert.equal(verifiedNewCodexSession({ ...receipt, session: 1 }, 41, knownCodex), undefined)
+  const preview = { createdSessionId: 'actual', sessions: [
+    { id: 'different', agent: 'dsh', projectId: 41 },
+    { id: 'actual', agent: 'antigravity', projectId: 41 },
+    { id: 'actual', agent: 'dsh', projectId: 42 },
+  ] }
+  assert.equal(verifiedNewPreviewSession(preview, 'antigravity', 41, new Set())?.id, 'actual')
+  assert.equal(verifiedNewPreviewSession(preview, 'dsh', 41, new Set()), undefined)
+  assert.equal(verifiedNewPreviewSession({ ...preview, createdSessionId: undefined }, 'dsh', 41, new Set()), undefined)
+  assert.equal(verifiedNewPreviewSession(preview, 'antigravity', 41, new Set(['actual'])), undefined)
 })

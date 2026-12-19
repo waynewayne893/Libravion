@@ -122,7 +122,7 @@ async function fillGoalDraft(renderer, draft) {
     inputByLabel(renderer.root, '目标 (objective)').props.onChange({ target: { value: draft } })
     inputByLabel(renderer.root, '范围 (scope)').props.onChange({ target: { value: 'scope' } })
     inputByLabel(renderer.root, '约束 (constraints)').props.onChange({ target: { value: 'constraints' } })
-    renderer.root.findAllByType('textarea')[0].props.onChange({ target: { value: 'criterion' } })
+    renderer.root.findByType('form').findByType('textarea').props.onChange({ target: { value: 'criterion' } })
   })
   await waitFor(() => inputByLabel(renderer.root, '目标 (objective)').props.value === draft, 'draft value')
 }

@@ -621,6 +621,16 @@
   padding: 40px 24px 56px;
 }
 
+.alpha2-home-project {
+  min-height: 0;
+  padding: 16px 24px 4px;
+}
+
+.alpha2-home-project .alpha2-home-mark,
+.alpha2-home-project .alpha2-home-head p {
+  display: none;
+}
+
 .alpha2-home-inner {
   width: 100%;
   max-width: var(--alpha2-read);

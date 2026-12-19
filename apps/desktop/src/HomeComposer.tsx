@@ -55,6 +55,7 @@ export type HomeComposerProps = {
   submitHint: string
   projects: readonly { id: number; name: string }[]
   projectId: number | null
+  projectLocked?: boolean
   onProjectChange: (projectId: number | null) => void
   light: boolean
   disabled?: boolean
@@ -75,6 +76,7 @@ export function HomeComposer({
   submitHint,
   projects,
   projectId,
+  projectLocked = false,
   onProjectChange,
   light,
   disabled = false,
@@ -95,13 +97,13 @@ export function HomeComposer({
     .filter((card): card is QuickStart => card !== undefined)
 
   return (
-    <div className="alpha2-home">
+    <div className={'alpha2-home' + (projectLocked ? ' alpha2-home-project' : '')}>
       <div className="alpha2-home-inner">
         <div className="alpha2-home-head">
           <span className="alpha2-home-mark">
             <img alt="" src={light ? lightMark : darkMark} width={24} height={24} />
           </span>
-          <h1>开始新的对话</h1>
+          <h1>{projectLocked ? '在此项目开始对话' : '开始新的对话'}</h1>
           <p>选择任意已就绪的 Agent、模型与思考强度，直接开始工作。</p>
         </div>
 
@@ -146,7 +148,7 @@ export function HomeComposer({
               <select
                 aria-label="项目"
                 value={projectId === null ? '' : String(projectId)}
-                disabled={disabled}
+                disabled={disabled || projectLocked}
                 onChange={event =>
                   onProjectChange(event.target.value === '' ? null : Number(event.target.value))
                 }
@@ -174,7 +176,7 @@ export function HomeComposer({
           {submitHint && <p className="alpha2-compose-hint">{submitHint}</p>}
         </div>
 
-        {quickCards.length > 0 && (
+        {!projectLocked && quickCards.length > 0 && (
           <div className="alpha2-quick">
             <div className="alpha2-quick-head">
               <span>快速开始</span>
