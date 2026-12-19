@@ -153,6 +153,8 @@
 }
 
 .alpha2-body {
+  /* The narrow activity overlay must stay above the separate bottom dock. */
+  position: relative;
   flex: 1;
   display: flex;
   min-height: 0;
