@@ -1,0 +1,47 @@
+const MAX_FILE_BYTES = 8192
+const MAX_DRAFT_UNITS = 10000
+const MAX_DRAFT_BYTES = 32768
+const textTypes = /\.(?:txt|md|csv|json|ya?ml|log)$/i
+const hiddenControls = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/u
+
+type FileContext =
+  | { kind: 'text'; name: string; text: string }
+  | { kind: 'reference'; path: string }
+
+export async function readSelectedText(file: File): Promise<{ name: string; text: string }> {
+  if (!textTypes.test(file.name) || file.name.startsWith('.') ||
+      /[\\/:\r\n]/u.test(file.name) || hiddenControls.test(file.name) || file.name.length > 128) {
+    throw new Error('请选择 TXT、Markdown、CSV、JSON、YAML 或日志文件。')
+  }
+  if (file.size === 0 || file.size > MAX_FILE_BYTES) throw new Error('请选择不超过 8 KiB 的非空文本文件。')
+  let text: string
+  try {
+    text = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer())
+  } catch {
+    throw new Error('此文件不是可读取的 UTF-8 文本。')
+  }
+  if (!text.trim() || hiddenControls.test(text)) throw new Error('此文件包含不可用的文本内容。')
+  return { name: file.name, text }
+}
+
+export function projectFileReference(value: string): string {
+  const path = value.trim().replaceAll('\\', '/')
+  if (!path || path.length > 512 || /[<>:"|?*\r\n\t]/u.test(path) ||
+      hiddenControls.test(path) || path.split('/').some(segment =>
+        !segment || segment === '.' || segment === '..' || segment.toLowerCase() === '.git' ||
+        /[. ]$/u.test(segment) || /^(?:CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³])(?:\.|$)/iu.test(segment))) {
+    throw new Error('请输入项目相对路径，例如 docs/notes.md。')
+  }
+  return path
+}
+
+export function appendCodexContext(draft: string, part: FileContext): string {
+  const addition = part.kind === 'reference'
+    ? '项目文件路径（未附内容）：' + part.path
+    : '文件文本：' + part.name + '\n' + part.text
+  const next = draft + (draft.length ? '\n\n' : '') + addition
+  if (next.length > MAX_DRAFT_UNITS || new TextEncoder().encode(next).length > MAX_DRAFT_BYTES) {
+    throw new Error('加入后会超过消息长度，请缩短草稿或换小一点的文件。')
+  }
+  return next
+}

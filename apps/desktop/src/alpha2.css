@@ -1490,3 +1490,34 @@
   overscroll-behavior: contain;
   padding: 6px;
 }
+
+/* File text is staged locally; it shares the existing Composer draft only after confirmation. */
+.alpha2-context-control {
+  min-inline-size: 0;
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  padding: 8px 12px;
+}
+.alpha2-context-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.alpha2-context-file { cursor: pointer; position: relative; }
+.alpha2-context-file:focus-visible { outline: 2px solid var(--brand-primary-hover); }
+.alpha2-context-control:disabled .alpha2-context-file { cursor: default; opacity: .6; }
+.alpha2-context-preview {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+.alpha2-context-preview small { color: var(--sub); }
+.alpha2-context-preview pre {
+  margin: 0;
+  padding: 8px;
+  max-height: 120px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--inset);
+}
