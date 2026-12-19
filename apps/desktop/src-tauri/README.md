@@ -22,11 +22,13 @@ cargo test --release --locked
 
 　　新建项目或选择独立会话，再新建会话。项目资源仅保存文本或链接。笔记只保存在本机。浏览器预览及其模拟 Control Center 仍可通过 `npm run dev` 使用，与桌面数据隔离。
 
-## 项目级 GitHub MCP 只读入口（本地验证切片）
+## 项目级 GitHub MCP 只读入口
 
 　　项目页的 `ProjectGithubMcpCard` 可手动保存一个 GitHub 仓库（`owner/repo` 或 github.com 地址）并单独开启只读；新绑定和更换仓库后默认关闭。`project_github_mcp` 表（数据库 v9）按 `project_id` 保存仓库与开关，不跨项目共享。`github_mcp_call` 在调用 transport 前核对：项目存在、请求项目等于宿主当前选中项目、项目已绑定仓库、只读开关已手动开启、请求仓库与 arguments 中的 owner/repo 都等于绑定仓库、工具只能是 `list_issues`，且参数只允许 `owner` / `repo` / `state` / `perPage` / `after`；未绑定、未启用、切换项目、仓库不匹配、写入工具及其他只读工具都会被拒绝（`src/github_mcp.rs` 及回归测试）。
 
-　　当前唯一 transport 是 `local_fixture`：按官方 `list_issues` 工具构造 JSON-RPC 2.0 `tools/call` 信封，目标为官方 GitHub MCP 的 issues 只读工具集 `https://api.githubcopilot.com/mcp/x/issues/readonly`，返回的 Issue 行明确标记 `source=local_fixture`、`live=false`（本地合成样例，不联网、不读凭据）。本切片未实现 HTTP/SSE transport、MCP `initialize` 握手、OAuth/PAT 授权或凭据存储，也未建立真实 GitHub MCP 会话；真实接入待 Human 另行授权认证方式与最小权限凭据后单独验证。交付记录见 [TRACK-A-GITHUB-MCP-READONLY](../../../docs/delivery/TRACK-A-GITHUB-MCP-READONLY.md)。
+　　`github_mcp_call` 通过授权门后，使用本机 GitHub CLI 已登录会话（`gh auth login`）在宿主进程内读取 token，通过官方 GitHub MCP 远程只读端点 `https://api.githubcopilot.com/mcp/x/issues/readonly` 完成 MCP Streamable HTTP 读取：`initialize` → `notifications/initialized` → `tools/call` `list_issues`，返回 `source=github_mcp`、`live=true` 的 Issue 列表。token 不写入数据库、前端、日志或仓库；没有 `gh` 登录时返回错误且不发起未认证请求。未实现 OAuth App 注册/引导或应用专属凭据 UI；`github_mcp_fixture_call` 保留本地合成样例用于离线验证。
+
+　　当前 UI 只开放 `list_issues`；已用官方远程 MCP 只读工具验证仓库、Issue、PR、分支、提交读取（见交付记录）。写入与其他工具仍被门禁拒绝；列表受 GitHub 权限与速率限制约束。交付记录见 [TRACK-A-GITHUB-MCP-READONLY](../../../docs/delivery/TRACK-A-GITHUB-MCP-READONLY.md)。
 
 ## Agent Adapter Core
 

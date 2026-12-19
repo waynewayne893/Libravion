@@ -4,12 +4,13 @@ import { useEffect, useRef, useState } from 'react'
 const OFFICIAL_ISSUES_READONLY_ENDPOINT = 'https://api.githubcopilot.com/mcp/x/issues/readonly'
 const ISSUE_LIST_TOOL = 'list_issues'
 const LOCAL_FIXTURE_SOURCE = 'local_fixture' as const
+const LIVE_SOURCE = 'github_mcp' as const
 
 type GithubMcpBinding = { projectId: number; repository: string; readOnlyEnabled: boolean; updatedAtMs: number }
 type IssueRow = { number: number; title: string; state: string; author: string | null; labels: string[]; updatedAt: string | null }
 type IssueList = {
-  source: typeof LOCAL_FIXTURE_SOURCE
-  live: false
+  source: typeof LOCAL_FIXTURE_SOURCE | typeof LIVE_SOURCE
+  live: boolean
   notice: string
   repository: string
   endpoint: string
@@ -102,9 +103,10 @@ function parseIssue(value: unknown): IssueRow {
 function parseIssueList(value: unknown, repository: string): IssueList {
   if (!value || typeof value !== 'object') throw new Error('invalid issue list')
   const item = value as Record<string, unknown>
+  const source = item.source
   if (
-    item.source !== LOCAL_FIXTURE_SOURCE ||
-    item.live !== false ||
+    (source !== LOCAL_FIXTURE_SOURCE && source !== LIVE_SOURCE) ||
+    item.live !== (source === LIVE_SOURCE) ||
     item.repository !== repository ||
     item.endpoint !== OFFICIAL_ISSUES_READONLY_ENDPOINT ||
     typeof item.notice !== 'string' ||
@@ -114,8 +116,8 @@ function parseIssueList(value: unknown, repository: string): IssueList {
     throw new Error('invalid issue list')
   }
   return {
-    source: LOCAL_FIXTURE_SOURCE,
-    live: false,
+    source,
+    live: source === LIVE_SOURCE,
     notice: item.notice,
     repository,
     endpoint: OFFICIAL_ISSUES_READONLY_ENDPOINT,
@@ -335,25 +337,27 @@ function ProjectGithubMcpSelection({ projectId }: { projectId: number }) {
                 : binding?.readOnlyEnabled ? '关闭只读' : '开启只读'}
           </button>
           <button type="button" className="control-chip" disabled={!canList} onClick={() => void loadIssues()}>
-            {operation === 'list' ? '正在读取…' : '查看 Issue 列表（本地样例）'}
+            {operation === 'list' ? '正在读取…' : '查看 Issue 列表'}
           </button>
         </div>
       </div>
-      <small className="alpha2-github-hint">当前仅连接 local_fixture：读取链路由宿主授权门后用本地合成数据演示，不会访问 GitHub。</small>
+      <small className="alpha2-github-hint">读取时宿主使用本机 GitHub CLI 登录（gh auth login）访问官方 GitHub MCP 远程只读端点；凭据仅在宿主内存中使用，不进入前端或日志，不写入 GitHub。</small>
 
       {error && <p className="alpha2-github-error" role="status">{error}</p>}
 
       {issues && binding?.readOnlyEnabled && savedMatchesInput && (
-        <section className="alpha2-github-issues" aria-label="本地合成 Issue 列表">
+        <section className="alpha2-github-issues" aria-label={issues.live ? 'GitHub Issue 列表' : '本地合成 Issue 列表'}>
           <div className="alpha2-card-row">
             <div>
-              <strong>本地合成 Issue 列表 · {issues.repository}</strong>
+              <strong>{issues.live ? 'GitHub Issue 列表' : '本地合成 Issue 列表'} · {issues.repository}</strong>
               <small>{issues.notice}</small>
             </div>
-            <span className="control-chip is-idle">本地样例 · 非实时</span>
+            <span className={'control-chip ' + (issues.live ? 'is-ready' : 'is-idle')}>
+              {issues.live ? 'GitHub MCP · 实时只读' : '本地样例 · 非实时'}
+            </span>
           </div>
           {issues.issues.length === 0 ? (
-            <p className="alpha2-github-hint">本地样例没有 Issue。</p>
+            <p className="alpha2-github-hint">{issues.live ? '该仓库没有返回 Issue。' : '本地样例没有 Issue。'}</p>
           ) : (
             <ol>
               {issues.issues.map(issue => (

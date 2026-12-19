@@ -1,27 +1,32 @@
-//! Project-scoped GitHub MCP read-only entry (local verification slice).
+//! Project-scoped GitHub MCP read-only entry.
 //!
 //! Official server: https://github.com/github/github-mcp-server
 //! Official remote read-only issues toolset:
 //! https://api.githubcopilot.com/mcp/x/issues/readonly
 //!
-//! This slice implements the local project/repository/tool gate and the official
-//! `tools/call` envelope for the official `list_issues` tool. The only wired
-//! transport is a deterministic local fixture. OAuth/PAT authorization, secure
-//! credential storage and a real GitHub MCP session are intentionally not
-//! implemented here.
+//! This module implements the local project/repository/tool gate and the official
+//! `tools/call` envelope for `list_issues`. The live transport is a small
+//! Streamable HTTP MCP client for the official remote endpoint. It reads the
+//! already-authenticated GitHub CLI session in-process through `gh auth token`
+//! (never stored, logged or sent to the WebView). A deterministic local fixture
+//! remains available for offline verification. OAuth onboarding and a generic
+//! credential manager are not implemented here.
 
 use crate::store::Store;
 use rusqlite::{params, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 pub const OFFICIAL_ISSUES_READONLY_ENDPOINT: &str =
     "https://api.githubcopilot.com/mcp/x/issues/readonly";
 pub const ISSUE_LIST_TOOL: &str = "list_issues";
 pub const LOCAL_FIXTURE_SOURCE: &str = "local_fixture";
+pub const LIVE_SOURCE: &str = "github_mcp";
 const LOCAL_FIXTURE_NOTICE: &str =
     "本地合成样例，不是 GitHub 实时数据；未连接 GitHub，也未读取任何凭据。";
+const LIVE_NOTICE: &str = "已通过官方 GitHub MCP 远程只读端点读取 GitHub 数据。";
+const MCP_PROTOCOL_VERSION: &str = "2025-06-18";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -544,17 +549,7 @@ fn parse_issue_row(item: &Value) -> Result<IssueRow, GateError> {
     Ok(IssueRow { number, title, state, author, labels, updated_at })
 }
 
-fn parse_issue_list_response(
-    call: &AuthorizedCall,
-    response: &Value,
-) -> Result<IssueListResult, GateError> {
-    if let Some(error) = response.get("error") {
-        let message = error.get("message").and_then(Value::as_str).unwrap_or("未知错误");
-        return Err(GateError::new("transport_error", format!("GitHub MCP 返回错误：{message}")));
-    }
-    let result = response
-        .get("result")
-        .ok_or_else(|| invalid_response("GitHub MCP 响应缺少 result"))?;
+fn parse_issue_list_result(result: &Value) -> Result<(Vec<IssueRow>, Option<u64>), GateError> {
     if result.get("isError").and_then(Value::as_bool) == Some(true) {
         let text = content_text(result)
             .unwrap_or_else(|| "GitHub MCP 工具返回错误".to_owned())
@@ -578,15 +573,20 @@ fn parse_issue_list_response(
     for item in items {
         issues.push(parse_issue_row(item)?);
     }
-    Ok(IssueListResult {
-        source: LOCAL_FIXTURE_SOURCE,
-        live: false,
-        notice: LOCAL_FIXTURE_NOTICE,
-        repository: call.repository.clone(),
-        endpoint: call.endpoint,
-        issues,
-        total_count: payload.get("totalCount").and_then(Value::as_u64),
-    })
+    Ok((issues, payload.get("totalCount").and_then(Value::as_u64)))
+}
+
+fn parse_issue_list_response(
+    response: &Value,
+) -> Result<(Vec<IssueRow>, Option<u64>), GateError> {
+    if let Some(error) = response.get("error") {
+        let message = error.get("message").and_then(Value::as_str).unwrap_or("未知错误");
+        return Err(GateError::new("transport_error", format!("GitHub MCP 返回错误：{message}")));
+    }
+    let result = response
+        .get("result")
+        .ok_or_else(|| invalid_response("GitHub MCP 响应缺少 result"))?;
+    parse_issue_list_result(result)
 }
 
 /// Local verification path: authorize first, then use only the synthetic fixture
@@ -597,8 +597,271 @@ pub fn call_local_fixture_list_issues(
 ) -> Result<IssueListResult, GateError> {
     with_authorized_call(store, request, |call| {
         let response = local_fixture_response(call)?;
-        parse_issue_list_response(call, &response)
+        let (issues, total_count) = parse_issue_list_response(&response)?;
+        Ok(IssueListResult {
+            source: LOCAL_FIXTURE_SOURCE,
+            live: false,
+            notice: LOCAL_FIXTURE_NOTICE,
+            repository: call.repository.clone(),
+            endpoint: call.endpoint,
+            issues,
+            total_count,
+        })
     })
+}
+
+fn github_cli_token() -> Result<String, GateError> {
+    let output = std::process::Command::new("gh")
+        .args(["auth", "token", "--hostname", "github.com"])
+        .output()
+        .map_err(|_| {
+            GateError::new(
+                "github_auth_unavailable",
+                "未找到可用的 GitHub CLI 登录（请先执行 gh auth login）。",
+            )
+        })?;
+    if !output.status.success() {
+        return Err(GateError::new(
+            "github_auth_unavailable",
+            "GitHub CLI 尚未登录，请先执行 gh auth login。",
+        ));
+    }
+    let token = String::from_utf8(output.stdout)
+        .map_err(|_| GateError::new("github_auth_unavailable", "GitHub CLI 登录输出无法读取。"))?;
+    let token = token.trim();
+    if token.is_empty() || token.len() > 4096 || token.chars().any(char::is_whitespace) {
+        return Err(GateError::new(
+            "github_auth_unavailable",
+            "GitHub CLI 未返回可用的登录令牌。",
+        ));
+    }
+    Ok(token.to_owned())
+}
+
+struct McpHttpReply {
+    session_id: Option<String>,
+    messages: Vec<Value>,
+}
+
+fn github_mcp_network_error(error: &reqwest::Error) -> GateError {
+    let message = if error.is_timeout() {
+        "访问 GitHub MCP 超时"
+    } else if error.is_connect() {
+        "无法连接 GitHub MCP 远程端点"
+    } else {
+        "访问 GitHub MCP 远程端点失败"
+    };
+    GateError::new("github_mcp_network_error", message)
+}
+
+fn parse_mcp_messages(
+    content_type: Option<&str>,
+    body: &str,
+) -> Result<Vec<Value>, GateError> {
+    let trimmed = body.trim();
+    if trimmed.is_empty() {
+        return Ok(Vec::new());
+    }
+    let is_sse = content_type
+        .map(|value| value.to_ascii_lowercase().contains("text/event-stream"))
+        .unwrap_or(false)
+        || trimmed.starts_with("event:")
+        || trimmed.starts_with("data:");
+    if !is_sse {
+        let value: Value = serde_json::from_str(trimmed)
+            .map_err(|_| invalid_response("GitHub MCP 响应不是合法 JSON"))?;
+        return if let Some(array) = value.as_array() {
+            Ok(array.clone())
+        } else {
+            Ok(vec![value])
+        };
+    }
+
+    fn flush(messages: &mut Vec<Value>, data: &mut Vec<String>) {
+        if data.is_empty() {
+            return;
+        }
+        let joined = data.join("\n");
+        data.clear();
+        if let Ok(value) = serde_json::from_str::<Value>(&joined) {
+            messages.push(value);
+        }
+    }
+
+    let mut messages = Vec::new();
+    let mut data: Vec<String> = Vec::new();
+    for raw in body.split('\n') {
+        let line = raw.trim_end_matches('\r');
+        if line.is_empty() {
+            flush(&mut messages, &mut data);
+        } else if let Some(rest) = line.strip_prefix("data:") {
+            data.push(rest.strip_prefix(' ').unwrap_or(rest).to_owned());
+        }
+    }
+    flush(&mut messages, &mut data);
+    if messages.is_empty() {
+        return Err(invalid_response("GitHub MCP SSE 响应不含 JSON-RPC 消息"));
+    }
+    Ok(messages)
+}
+
+fn rpc_result_for_id(messages: &[Value], id: i64) -> Result<Value, GateError> {
+    let Some(message) = messages
+        .iter()
+        .find(|message| message.get("id").and_then(Value::as_i64) == Some(id))
+    else {
+        return Err(invalid_response("GitHub MCP 响应缺少本次请求的 id"));
+    };
+    if let Some(error) = message.get("error") {
+        let detail = error
+            .get("message")
+            .and_then(Value::as_str)
+            .unwrap_or("未知错误")
+            .chars()
+            .take(300)
+            .collect::<String>();
+        return Err(GateError::new("transport_error", format!("GitHub MCP 返回错误：{detail}")));
+    }
+    message
+        .get("result")
+        .cloned()
+        .ok_or_else(|| invalid_response("GitHub MCP 响应缺少 result"))
+}
+
+fn mcp_post_blocking(
+    client: &reqwest::blocking::Client,
+    endpoint: &str,
+    token: &str,
+    session_id: Option<&str>,
+    protocol_version: Option<&str>,
+    payload: &Value,
+    read_messages: bool,
+) -> Result<McpHttpReply, GateError> {
+    let mut request = client
+        .post(endpoint)
+        .bearer_auth(token)
+        .header(reqwest::header::ACCEPT, "application/json, text/event-stream")
+        .header(reqwest::header::CONTENT_TYPE, "application/json")
+        .json(payload);
+    if let Some(session_id) = session_id {
+        request = request.header("mcp-session-id", session_id);
+    }
+    if let Some(protocol_version) = protocol_version {
+        request = request.header("mcp-protocol-version", protocol_version);
+    }
+    let response = request.send().map_err(|e| github_mcp_network_error(&e))?;
+    let status = response.status();
+    let session_id = response
+        .headers()
+        .get("mcp-session-id")
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_owned);
+    let content_type = response
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_owned);
+    let body = response.text().map_err(|e| github_mcp_network_error(&e))?;
+    if !status.is_success() {
+        return Err(GateError::new(
+            "github_mcp_http_error",
+            format!("GitHub MCP 远程端点返回 HTTP {}。", status.as_u16()),
+        ));
+    }
+    let messages = if read_messages {
+        parse_mcp_messages(content_type.as_deref(), &body)?
+    } else {
+        Vec::new()
+    };
+    Ok(McpHttpReply { session_id, messages })
+}
+
+/// Live read-only path. The caller must have passed `authorize_call` first.
+/// The GitHub CLI token is read into memory for one request and never appears in
+/// an error, a log line, the WebView or the database.
+pub fn call_live_list_issues_authorized(
+    call: &AuthorizedCall,
+) -> Result<IssueListResult, GateError> {
+    if call.endpoint != OFFICIAL_ISSUES_READONLY_ENDPOINT {
+        return Err(invalid_response("GitHub MCP 端点不在本任务授权范围内"));
+    }
+    let token = github_cli_token()?;
+    let client = reqwest::blocking::Client::builder()
+        .timeout(Duration::from_secs(30))
+        .connect_timeout(Duration::from_secs(10))
+        .user_agent(concat!("Libravion/", env!("CARGO_PKG_VERSION")))
+        .build()
+        .map_err(|_| GateError::new("github_mcp_network_error", "无法初始化 GitHub MCP 客户端"))?;
+
+    let init = mcp_post_blocking(
+        &client,
+        call.endpoint,
+        &token,
+        None,
+        None,
+        &json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "initialize",
+            "params": {
+                "protocolVersion": MCP_PROTOCOL_VERSION,
+                "capabilities": {},
+                "clientInfo": {
+                    "name": "libravion-github-mcp",
+                    "version": env!("CARGO_PKG_VERSION")
+                }
+            }
+        }),
+        true,
+    )?;
+    let init_result = rpc_result_for_id(&init.messages, 1)?;
+    let protocol_version = init_result
+        .get("protocolVersion")
+        .and_then(Value::as_str)
+        .unwrap_or(MCP_PROTOCOL_VERSION)
+        .to_owned();
+    let session_id = init.session_id.as_deref();
+    mcp_post_blocking(
+        &client,
+        call.endpoint,
+        &token,
+        session_id,
+        Some(&protocol_version),
+        &json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }),
+        false,
+    )?;
+
+    let mut tool_payload = call.payload.clone();
+    tool_payload["id"] = json!(2);
+    let tool_reply = mcp_post_blocking(
+        &client,
+        call.endpoint,
+        &token,
+        session_id,
+        Some(&protocol_version),
+        &tool_payload,
+        true,
+    )?;
+    let tool_result = rpc_result_for_id(&tool_reply.messages, 2)?;
+    let (issues, total_count) = parse_issue_list_result(&tool_result)?;
+    Ok(IssueListResult {
+        source: LIVE_SOURCE,
+        live: true,
+        notice: LIVE_NOTICE,
+        repository: call.repository.clone(),
+        endpoint: call.endpoint,
+        issues,
+        total_count,
+    })
+}
+
+/// Live list path with the same call-time gate as the local fixture path.
+pub fn call_live_list_issues(
+    store: &Store,
+    request: &ToolCallRequest,
+) -> Result<IssueListResult, GateError> {
+    let call = authorize_call(store, request)?;
+    call_live_list_issues_authorized(&call)
 }
 
 #[cfg(test)]
@@ -902,5 +1165,39 @@ mod tests {
             assert!(!saved.read_only_enabled, "migrated workspace has no pre-enabled binding");
         }
         let _ = std::fs::remove_file(&file);
+    }
+
+    #[test]
+    fn streamable_http_mcp_responses_accept_sse_and_json_and_expose_rpc_errors() {
+        let sse = "event: message\ndata: {\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"protocolVersion\":\"2025-06-18\"}}\n\n";
+        let messages = parse_mcp_messages(Some("text/event-stream"), sse).unwrap();
+        assert_eq!(messages.len(), 1);
+        assert_eq!(rpc_result_for_id(&messages, 1).unwrap()["protocolVersion"], "2025-06-18");
+        let json = "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"ok\":true}}";
+        let messages = parse_mcp_messages(Some("application/json"), json).unwrap();
+        assert_eq!(rpc_result_for_id(&messages, 2).unwrap()["ok"], true);
+        let error = json!({"jsonrpc":"2.0","id":2,"error":{"message":"denied"}});
+        let error = rpc_result_for_id(&[error], 2).unwrap_err();
+        assert_eq!(error.code, "transport_error");
+        assert!(error.message.contains("denied"));
+    }
+
+    #[test]
+    #[ignore = "requires a local gh auth login and network access to the official GitHub MCP endpoint"]
+    fn live_github_mcp_list_issues_reads_bound_repository() {
+        let mut store = store();
+        enable(&mut store, 1, "waynewayne893/Libravion");
+        let result = call_live_list_issues(
+            &store,
+            &request(1, "waynewayne893/Libravion", "list_issues"),
+        )
+        .unwrap();
+        assert_eq!(result.source, LIVE_SOURCE);
+        assert!(result.live);
+        assert_eq!(result.repository, "waynewayne893/libravion");
+        assert_eq!(result.endpoint, OFFICIAL_ISSUES_READONLY_ENDPOINT);
+        assert!(!result.issues.is_empty(), "live repository should have issues");
+        assert!(result.total_count.unwrap_or(0) >= result.issues.len() as u64);
+        assert!(result.issues.iter().all(|issue| issue.number > 0 && !issue.title.is_empty()));
     }
 }

@@ -7,14 +7,14 @@ const { ProjectGithubMcpCard } = await loadDesktopModule('/src/ProjectGithubMcpC
 after(closeComponentServer)
 
 const ENDPOINT = 'https://api.githubcopilot.com/mcp/x/issues/readonly'
-const NOTICE = '本地合成样例，不是 GitHub 实时数据；未连接 GitHub，也未读取任何凭据。'
+const NOTICE = '已通过官方 GitHub MCP 远程只读端点读取 GitHub 数据。'
 
-function localIssueList(repository) {
+function liveIssueList(repository) {
   return {
-    source: 'local_fixture', live: false, notice: NOTICE, repository, endpoint: ENDPOINT,
+    source: 'github_mcp', live: true, notice: NOTICE, repository, endpoint: ENDPOINT,
     issues: [
-      { number: 101, title: '本地合成样例：只读 Issue', state: 'OPEN', author: 'local-fixture', labels: ['local-fixture', 'read-only'], updatedAt: '2026-12-19T00:00:00Z' },
-      { number: 102, title: '本地合成样例：切换项目应被拒绝', state: 'CLOSED', author: null, labels: [], updatedAt: null },
+      { number: 101, title: '实时样例：只读 Issue', state: 'OPEN', author: 'waynewayne893', labels: ['read-only'], updatedAt: '2026-12-19T00:00:00Z' },
+      { number: 102, title: '实时样例：切换项目应被拒绝', state: 'CLOSED', author: null, labels: [], updatedAt: null },
     ],
     totalCount: 2,
   }
@@ -28,7 +28,7 @@ function repositoryInput(root) {
   return root.findAll(node => node.type === 'input' && node.props['aria-label'] === 'GitHub 仓库 owner/repo')[0]
 }
 
-test('repository save is default-off, enabling is explicit, and the local Issue list loads only on demand', async () => {
+test('repository save is default-off, enabling is explicit, and the live Issue list loads only on demand', async () => {
   const calls = []
   let binding = null
   let listCalls = 0
@@ -62,7 +62,7 @@ test('repository save is default-off, enabling is explicit, and the local Issue 
             arguments: { owner: 'acme', repo: 'demo' },
           },
         })
-        return localIssueList('acme/demo')
+        return liveIssueList('acme/demo')
       }
       throw new Error('unexpected command ' + command)
     },
@@ -77,7 +77,7 @@ test('repository save is default-off, enabling is explicit, and the local Issue 
     assert.match(textOf(r.root), /尚未绑定 GitHub 仓库/)
     assert.equal(buttonByText(r.root, '保存仓库').props.disabled, true)
     assert.equal(buttonByText(r.root, '开启只读').props.disabled, true)
-    assert.equal(buttonByText(r.root, '查看 Issue 列表（本地样例）').props.disabled, true)
+    assert.equal(buttonByText(r.root, '查看 Issue 列表').props.disabled, true)
 
     await act(async () => { repositoryInput(r.root).props.onChange({ target: { value: 'acme/demo' } }) })
     assert.equal(buttonByText(r.root, '保存仓库').props.disabled, false)
@@ -86,28 +86,30 @@ test('repository save is default-off, enabling is explicit, and the local Issue 
 
     assert.match(textOf(r.root), /已绑定 acme\/demo · 尚未开启（默认关闭）/)
     assert.equal(buttonByText(r.root, '开启只读').props.disabled, false)
-    assert.equal(buttonByText(r.root, '查看 Issue 列表（本地样例）').props.disabled, true)
+    assert.equal(buttonByText(r.root, '查看 Issue 列表').props.disabled, true)
     assert.equal(listCalls, 0, 'binding a repository is not an Issue read')
 
     await act(async () => { buttonByText(r.root, '开启只读').props.onClick() })
     await tick()
     assert.match(textOf(r.root), /已开启只读（仅 list_issues）/)
     assert.equal(buttonByText(r.root, '关闭只读').props['aria-pressed'], true)
-    assert.equal(buttonByText(r.root, '查看 Issue 列表（本地样例）').props.disabled, false)
+    assert.equal(buttonByText(r.root, '查看 Issue 列表').props.disabled, false)
     assert.equal(listCalls, 0, 'enabling does not automatically call list_issues')
 
-    await act(async () => { buttonByText(r.root, '查看 Issue 列表（本地样例）').props.onClick() })
+    await act(async () => { buttonByText(r.root, '查看 Issue 列表').props.onClick() })
     await tick()
     assert.equal(listCalls, 1)
-    assert.match(textOf(r.root), /#101 本地合成样例：只读 Issue/)
-    assert.match(textOf(r.root), /本地合成样例，不是 GitHub 实时数据/)
+    assert.match(textOf(r.root), /#101 实时样例：只读 Issue/)
+    assert.match(textOf(r.root), /GitHub MCP · 实时只读/)
+    assert.match(textOf(r.root), /GitHub Issue 列表 · acme\/demo/)
+    assert.match(textOf(r.root), /已通过官方 GitHub MCP 远程只读端点读取 GitHub 数据/)
     assert.match(textOf(r.root), /更新于 2026-12-19T00:00:00Z/)
 
     await act(async () => { buttonByText(r.root, '关闭只读').props.onClick() })
     await tick()
     assert.match(textOf(r.root), /尚未开启（默认关闭）/)
     assert.doesNotMatch(textOf(r.root), /#101/)
-    assert.equal(buttonByText(r.root, '查看 Issue 列表（本地样例）').props.disabled, true)
+    assert.equal(buttonByText(r.root, '查看 Issue 列表').props.disabled, true)
 
     const saved = calls.filter(([command]) => command === 'set_project_github_repository')
     assert.deepEqual(saved, [['set_project_github_repository', { projectId: 7, repository: 'acme/demo' }]])
@@ -138,12 +140,12 @@ test('editing the repository blocks the old gate path and saving another reposit
     await act(async () => { r = TestRenderer.create(React.createElement(ProjectGithubMcpCard, { projectId: 7 })) })
     await tick()
     assert.match(textOf(r.root), /已开启只读（仅 list_issues）/)
-    assert.equal(buttonByText(r.root, '查看 Issue 列表（本地样例）').props.disabled, false)
+    assert.equal(buttonByText(r.root, '查看 Issue 列表').props.disabled, false)
 
     await act(async () => { repositoryInput(r.root).props.onChange({ target: { value: 'https://github.com/ACME/OTHER.git' } }) })
     assert.match(textOf(r.root), /仓库输入已更改，先保存仓库再开启/)
     assert.equal(buttonByText(r.root, '关闭只读').props.disabled, true)
-    assert.equal(buttonByText(r.root, '查看 Issue 列表（本地样例）').props.disabled, true)
+    assert.equal(buttonByText(r.root, '查看 Issue 列表').props.disabled, true)
     assert.equal(buttonByText(r.root, '保存仓库').props.disabled, false)
 
     await act(async () => { buttonByText(r.root, '保存仓库').props.onClick() })
@@ -152,7 +154,7 @@ test('editing the repository blocks the old gate path and saving another reposit
     assert.equal(calls.at(-1)[1].repository, 'https://github.com/ACME/OTHER.git')
     assert.match(textOf(r.root), /已绑定 acme\/other · 尚未开启（默认关闭）/)
     assert.equal(buttonByText(r.root, '开启只读').props.disabled, false)
-    assert.equal(buttonByText(r.root, '查看 Issue 列表（本地样例）').props.disabled, true)
+    assert.equal(buttonByText(r.root, '查看 Issue 列表').props.disabled, true)
 
     await act(async () => { repositoryInput(r.root).props.onChange({ target: { value: 'not a repository' } }) })
     assert.equal(buttonByText(r.root, '保存仓库').props.disabled, true)
@@ -231,11 +233,11 @@ test('a host gate rejection is shown and no local Issue list is rendered', async
   try {
     await act(async () => { r = TestRenderer.create(React.createElement(ProjectGithubMcpCard, { projectId: 7 })) })
     await tick()
-    await act(async () => { buttonByText(r.root, '查看 Issue 列表（本地样例）').props.onClick() })
+    await act(async () => { buttonByText(r.root, '查看 Issue 列表').props.onClick() })
     await tick()
     assert.match(textOf(r.root), /repository_mismatch/)
     assert.doesNotMatch(textOf(r.root), /本地合成 Issue 列表/)
-    assert.equal(buttonByText(r.root, '查看 Issue 列表（本地样例）').props.disabled, false)
+    assert.equal(buttonByText(r.root, '查看 Issue 列表').props.disabled, false)
   } finally {
     if (r) await act(async () => { r.unmount() })
     delete globalThis.__TAURI_INTERNALS__

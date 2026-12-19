@@ -1,11 +1,12 @@
 # 当前交接
 
-## TRACK A · 项目级 GitHub MCP 只读入口（本地验证切片）
+## TRACK A · 项目级 GitHub MCP 只读入口（真实只读已接通）
 
 - 输入基线：`276850f474d61ec1c2fefadad5260d5586a37f04`（Track A 已复测；GitHub `main` 只读核对为 `6a430f45b7171ed02cf0af7e71e48113d4ce8418`，未合并、未改 main）。任务分支 `dsh/track-a-github-mcp-readonly`，独立 worktree 在 `.agents/worktrees/track-a-github-mcp-readonly/Libravion`。
 - [√] 项目页手动选择 GitHub 仓库（默认关闭的只读开关）→ 单工具 `list_issues` 读回；数据库 v9 按项目保存，不跨项目共享。调用时在 transport 前核对项目/当前选择/绑定/开关/目标仓库（含 owner、repo 参数）与工具白名单；写入与其他工具、未绑定、未启用、切换项目、仓库不匹配均拒绝。
-- [√] 执行者本地验证：Rust 240 passed / 1 ignored；Node 133 passed / 0 failed；TypeScript 与 Vite 生产构建通过。只使用 `local_fixture` 合成数据，未读取或修改凭据、未启动真实 GitHub MCP 会话、未新增依赖。
-- [ ] **真实接入待验 / READY FOR INDEPENDENT REVIEW**：OAuth/PAT 授权、HTTP MCP transport 与真实 `list_issues` 均未实现或未验证；`review=pending`、`acceptance=pending`。详见 [交付说明](docs/delivery/TRACK-A-GITHUB-MCP-READONLY.md)。
+- [√] **真实 GitHub MCP 只读已接通**：`github_mcp_call` 过门禁后，以本机 `gh auth login` 的已登录 token（仅宿主内存）对官方远程 issues 只读端点完成 MCP `initialize → notifications/initialized → tools/call list_issues`，真实读取 `waynewayne893/Libravion` Issue；`github_mcp_fixture_call` 保留离线样例。另用官方 `/mcp/x/all/readonly` 验证仓库、PR、分支、提交读取（脱敏）。
+- [√] 执行者验证：Rust 241 passed / 2 ignored（另跑 `--ignored` 实网 list_issues 测试 1 passed）；Node 133 passed / 0 failed；TypeScript 与 Vite 生产构建通过。token 未写入日志、前端、数据库或仓库；Cargo.lock 新增 reqwest/native-tls 等开源依赖，无付费依赖。
+- [ ] **review=pending / acceptance=pending**；初版 `518d68d7` 已推送。后续继续本地工作区选择、会话/工作目录关联与恢复、三 Agent 工作区能力差异。详见 [交付说明](docs/delivery/TRACK-A-GITHUB-MCP-READONLY.md)。
 
 ## LIBRAVION-UX-001 · Alpha.2 三 Agent 统一工作台集成（第三轮）
 
