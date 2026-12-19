@@ -7,6 +7,14 @@ on:
         description: 'Branch or tag to build'
         default: 'minimax/ux-001-alpha2-p0'
         required: false
+  push:
+    branches:
+      - minimax/ux-001-alpha2-p0
+    paths:
+      - 'apps/desktop/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/alpha2-windows-release.yml'
 
 permissions:
   contents: read
