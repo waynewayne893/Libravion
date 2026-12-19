@@ -62,3 +62,22 @@ test('a file still being read cannot appear in a different Codex session', async
   assert.deepEqual(inserted, [])
   await act(async () => r.unmount())
 })
+
+test('file import is an actionable button and forwards to the picker only when clicked', async () => {
+  const { CodexContextControls } = await loadDesktopModule('/src/CodexContextControls.tsx')
+  const props = { draft:'', sessionTitle:'Windows picker', projectName:null, disabled:false, onDraftChange:() => assert.fail('picking must not edit the draft') }
+  let r
+  let opened = 0
+  await act(async () => {
+    r = TestRenderer.create(React.createElement(CodexContextControls, props), {
+      createNodeMock: element => element.type === 'input' && element.props.type === 'file' ? { click: () => { opened++ } } : null,
+    })
+  })
+  assert.equal(opened, 0)
+  const picker = r.root.findAllByType('button').find(button => textOf(button) === '导入文件文本')
+  assert.ok(picker, 'file import must be an actionable button, not only a styled label')
+  assert.equal(r.root.findByProps({type:'file'}).props.hidden, true)
+  await act(async () => picker.props.onClick())
+  assert.equal(opened, 1)
+  await act(async () => r.unmount())
+})

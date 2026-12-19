@@ -13,6 +13,7 @@ export function CodexContextControls({ draft, sessionTitle, projectName, disable
   const [reference, setReference] = useState<string | null>(null)
   const [error, setError] = useState('')
   const sequence = useRef(0)
+  const fileInput = useRef<HTMLInputElement>(null)
 
   async function readFile(event: ChangeEvent<HTMLInputElement>) {
     if (disabled) return
@@ -56,12 +57,13 @@ export function CodexContextControls({ draft, sessionTitle, projectName, disable
     <fieldset className="alpha2-context-control" disabled={disabled}>
       <legend className="sr-only">Codex 消息引用</legend>
       <div className="alpha2-context-actions">
-        <label className="control-chip alpha2-context-file">
+        <button type="button" className="control-chip alpha2-context-file" disabled={disabled}
+          onClick={() => fileInput.current?.click()}>
           <FilePlus size={14} aria-hidden="true" />
           导入文件文本
-          <input className="sr-only" type="file" aria-label="导入文件文本"
-            accept=".txt,.md,.csv,.json,.yaml,.yml,.log" onChange={readFile} />
-        </label>
+        </button>
+        <input ref={fileInput} hidden type="file" disabled={disabled}
+          accept=".txt,.md,.csv,.json,.yaml,.yml,.log" onChange={readFile} />
         {projectName && <button type="button" className="control-chip" onClick={() => {
           cancel()
           setReference('')

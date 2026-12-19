@@ -1466,7 +1466,7 @@
 }
 .alpha2-context-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .alpha2-context-file { cursor: pointer; position: relative; }
-.alpha2-context-file:focus-within { outline: 2px solid var(--brand-primary-hover); }
+.alpha2-context-file:focus-visible { outline: 2px solid var(--brand-primary-hover); }
 .alpha2-context-control:disabled .alpha2-context-file { cursor: default; opacity: .6; }
 .alpha2-context-preview {
   display: grid;
