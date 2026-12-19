@@ -49,6 +49,23 @@ fn ok(h: &Host, v: Value) -> Value {
     call(h, v).unwrap_or_else(|e| panic!("preview operation {label}: {e}"))
 }
 
+/// Waits until the host has observed that the local process is gone.
+///
+/// The job object accounting is updated by the kernel asynchronously, so the
+/// moment the pipe breaks is not the moment the host can prove the process is
+/// gone. The test waits for that observation instead of racing it; every
+/// assertion about the UNKNOWN lock and the auto reconnect budget is kept.
+fn wait_until_disconnected(h: &Host, agent: &str) -> Value {
+    for _ in 0..200 {
+        let s = ok(h, json!({"op":"status"}));
+        if s["agents"][agent]["connected"] == false {
+            return s;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    panic!("the {agent} connection was never reported as gone");
+}
+
 #[test]
 fn status_is_honest_and_no_webview_authority() {
     let h = Host::new(temp_root("status"));
@@ -286,9 +303,9 @@ fn unknown_turn_locks_until_disconnect_reconcile_and_explicit_resume() {
     let err = call(&h, json!({"op":"send","agent":"dsh","id":id,"request":next,"text":"crash"})).unwrap_err();
     assert!(err.contains("UNKNOWN") || err.contains("中断") || err.contains("异常"), "{err}");
 
-    let s = ok(&h, json!({"op":"status"}));
     // The old local process exited; status reaps it and must NOT auto reconnect
     // because the crashed turn left an UNKNOWN lock.
+    let s = wait_until_disconnected(&h, "dsh");
     assert_eq!(s["agents"]["dsh"]["connected"], false);
     assert_eq!(s["agents"]["dsh"]["autoReconnectUsed"], false);
     assert!(s["agents"]["dsh"]["lastError"].as_str().unwrap().contains("未决轮次"));
@@ -531,7 +548,7 @@ fn unknown_turn_blocks_auto_reconnect_until_manual_reconcile_resume() {
     let id = s["sessions"][0]["id"].as_str().unwrap().to_string();
     let next = s["agents"]["dsh"]["next"].as_str().unwrap().to_string();
     assert!(call(&h, json!({"op":"send","agent":"dsh","id":id,"request":next,"text":"crash"})).is_err());
-    let s = ok(&h, json!({"op":"status"}));
+    let s = wait_until_disconnected(&h, "dsh");
     assert_eq!(s["agents"]["dsh"]["connected"], false);
     assert_eq!(s["agents"]["dsh"]["autoReconnectUsed"], false);
     assert_eq!(s["sessions"][0]["locked"], true);

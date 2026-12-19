@@ -1,0 +1,88 @@
+# Alpha.2 三 Agent 统一工作台 · 集成交付
+
+任务：LIBRAVION-UX-001 · Alpha.2 triple-Agent integration（承接 [Issue #23](https://github.com/waynewayne893/Libravion/issues/23)）
+
+分支：`minimax/ux-001-triple-agent`　工作树：`worktrees/ux-001-triple-agent/Libravion`
+
+状态：**READY FOR HUMAN HANDS-ON TEST — TRIPLE AGENT**。`review=pending`，`acceptance=pending`。
+这是执行者交付，不是 Human 验收。
+
+## 输入与基线
+
+| 项 | 值 |
+| --- | --- |
+| Alpha.2 前端基线 | `minimax/ux-001-alpha2-p0` @ `4c4b00e1e` |
+| AGY 原生能力来源 | `grokbuild/agy-native-002` @ `b0be321d`，cherry-pick 为 `7ccd2f744` |
+| 交付提交 | `ef2681493` |
+| 未改动的基线分支 | `dsh/mvp-triple-agent-connection-001` @ `3015dd735` |
+| 评审入口 | Draft PR [#24](https://github.com/waynewayne893/Libravion/pull/24)（base `dsh/mvp-triple-agent-connection-001`） |
+
+`main` 未合并、未改写，也没有新增计费资源、凭据或子 Agent。
+
+## 本轮改了什么
+
+### 1 · AGY 隔离证明绑定到已验证的 CLI 身份
+
+宿主不再返回常量的 `true`：
+
+- `agy_isolation_proven()` 现在等于 `agy_launch_args_is_traced(gemini_dir)`：启动参数必须与 2026-12-18 进程打开追踪记录的那一组完全一致（`acp --stdio --disable-telemetry --gemini-dir <自有目录> --app-data-dir antigravity-acp --include-default-customizations=false`，且不设置 `GEMINI_HOME`）。参数被改动，证明即失效。
+- 连接阶段新增身份校验：ACP 握手的 `agentVersion` 必须等于 `1.5.32`（`AGY_VERIFIED_CLI_VERSION`）。其它版本在握手后立即拒绝连接，消息为「该 Antigravity CLI 版本（X）未经过隔离验证；未建立连接」。
+- `LIBRAVION_AGY_ISOLATION_PROVEN` 仍然不被读取，环境变量既不能授予也不能撤销这个结果。
+- 快照新增 `install.isolation.verifiedCliVersion`，只出现在开发者诊断页。
+
+CLI 1.5.32 这一身份有三个独立出处：`apps/desktop/src-tauri/NATIVE_PREVIEW.md`（AGY Native Integration Lab 移交记录）、合成对端 `tests/native-preview-peer.mjs` 与既有 Rust 断言 `agents.antigravity.hello.agentVersion == "1.5.32"`。
+
+### 2 · AGY 进入统一工作台（不新增页面，额度仍禁用）
+
+- 一个列表：Codex、DeepSeek Harness 与 Antigravity 的会话在同一个侧栏列表混排（徽标 `CX` / `DS` / `AG`）。
+- 一套模型与思考强度：AGY 的模型与强度来自会话目录，思考强度配置 id 为 `thought_level`，由 `modelsFromCatalog()` 与 DSH 共用同一条渲染路径。
+- 同一套会话工作台、同一套流式输出、同一套后台活动抽屉与待确认事项。
+- `buildAgyManifest()` 的可用性由宿主决定：`isolation.safe === true && connected === true` → `ready`；`safe` 但未连接 → `disconnected`（保留人工重连，不自动重发）；否则 `blocked_by_gate`，用户文案是固定句子。`quotaReporting` 在任何状态下都是 `disabled_by_gate`，宿主在创建工作目录与启动 CLI 之前就拒绝额度读取。
+
+### 3 · 取消回执不再覆盖完整工作台快照
+
+宿主对取消的回答是回执（`{"queued":true,"stopConfirmed":false}`），不是工作台快照。前端此前直接把这个回执提交为快照，会清空整个工作台。现在：
+
+- `nativePreviewModel.ts` 新增 `isPreviewSnapshot()`：只有同时含 `agents` 与 `sessions` 的对象才是快照。
+- `previewHost.ts` 的取消路径在收到回执后重新读取 `op:'status'`，只有真实快照才会提交；通用 `run()` 也加了同一道闸。
+- 取消仍然只是登记：`cancelRegistered` 不是停止证明，未确认的轮次依旧不自动重发。
+
+### 4 · 模型 / 思考强度设置失败即禁止发送，跨 Agent 切换正确
+
+- 新增 `previewPolicy.ts`：`decidePreviewTurn()` 集中判断一次轮次能否开始（已连接、有请求身份、会话已打开、未上锁、目录可用、所选模型与强度可应用），`previewSelectionRequired()` 判断是否需要先应用选择。任何一条不满足都不发送。
+- `applyPreviewSelection()` 返回布尔值：模型或强度应用失败即中止发送，输入保留，并给出固定用户文案。
+- 统一列表里的会话切换会同时切换归属的宿主（`{agent, id}`），Codex 会话与宿主会话不会共用同一个视图；流式与取消状态也按宿主区分。
+
+### 5 · 宿主原始原因只留在开发者诊断
+
+- 默认界面只出现固定文案；宿主原文（DSH / AGY 原因、宿主最近错误）只在「设置 › 诊断（开发者）」。
+- 新增回归断言：默认界面文案不得包含 `ACP`、`PID`、`Runtime ID`、`Medium IL`、`strictMediumVerified`、`policy=null`、`LIBRAVION_AGY_ISOLATION_PROVEN`、`fixture`、`SQLite`、`UNKNOWN`、`Pool`。
+
+### 6 · 一处诚实性修正：零字节 CLI 不是已安装的 CLI
+
+`%LOCALAPPDATA%\agy\bin\agy.exe` 若存在但长度为 0，它不是可运行的 CLI。宿主探测现在要求文件非空，否则报告「未找到可用的 Antigravity CLI」并保持 AGY 阻断。本机正是这种占位文件，因此本机的 AGY 状态是**如实阻断**，而不是「未连接但可点」。这条行为由 `a_zero_length_agy_cli_is_not_an_installed_cli` 覆盖。
+
+## 工程检查
+
+| 检查 | 结果 |
+| --- | --- |
+| `npm run typecheck` | 通过 |
+| `npm run build`（前端生产构建） | 通过，1720 modules，`assets/index-qsrjqekC.js` 1,209.42 kB |
+| `npm test`（桌面端全量回归） | **105 tests / 105 pass / 0 fail** |
+| `cargo test`（本地宿主回归） | 见下方「构建与部署」；本机 MSVC 无法链接，只能在 CI 运行 |
+| GitHub Actions Windows 构建 | 见下方「构建与部署」 |
+
+本地无法运行 `cargo check` / `cargo test`：宿主策略拦截 `link.exe` 写入可执行文件（LNK1104），构建脚本本身也要链接。本机 Rust 验证因此全部交给 CI 的 `windows-latest`。
+
+## 本轮新增的回归用例
+
+- `agy_isolation_proof_is_bound_to_the_traced_argv_and_the_verified_cli_identity`：改动启动参数或换一个 CLI 版本都会撤销证明；宿主报告它核验过的版本。
+- `agy_connect_refuses_a_cli_that_is_not_the_verified_identity`：合成对端报告 `1.5.31` 时连接被拒绝，快照显示未连接。
+- `a_zero_length_agy_cli_is_not_an_installed_cli`：零字节文件不是已安装的 CLI。
+- 前端：AGY 与 DSH 同列一个列表；AGY 清单随宿主门禁变化且额度始终禁用；取消回执不是快照；轮次策略拒绝无目录、无请求身份、上锁与会话未打开的情况；默认界面无工程标识；AGY 会话视图提供与 DSH 相同的恢复动作。
+
+## 验证范围与限制
+
+- **本机的 Antigravity CLI 是 0 字节占位文件**（`%LOCALAPPDATA%\agy\bin\agy.exe`，SHA-256 `BF14C830…`），因此本机只能如实验证 AGY 的**门禁**行为，不能验证 AGY 的真实会话。AGY 的真实会话证据在 AGY 交接分支的实机（`D:\Libravion\agy-native-002-proof\candidate\Libravion.exe`，CLI 1.5.32）上，见 `docs/delivery/AGY-NATIVE-002.md`。
+- 本轮没有新增专用页面、额度读取、工程写入、自动派工或云端接力入口；这些仍按原门禁如实标注「尚未正式准入」。
+- 取消只登记，不证明停止；本地进程退出仍表述为「已意外退出 / 执行已中断 / 无法自动续跑」。
