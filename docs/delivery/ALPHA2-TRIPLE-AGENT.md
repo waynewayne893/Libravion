@@ -70,7 +70,7 @@ CLI 1.5.32 这一身份有三个独立出处：`apps/desktop/src-tauri/NATIVE_PR
 | --- | --- |
 | `npm run typecheck` | 通过 |
 | `npm run build`（前端生产构建） | 通过，1720 modules，`assets/index-qsrjqekC.js` 1,209.42 kB |
-| `npm test`（桌面端全量回归） | **105 tests / 105 pass / 0 fail** |
+| `npm test`（桌面端全量回归） | **106 tests / 106 pass / 0 fail** |
 | `cargo test`（本地宿主回归） | CI `windows-latest`：**218 passed / 0 failed / 1 ignored**。本机 MSVC 无法链接，只能在 CI 运行 |
 | GitHub Actions Windows 构建 | 运行 `50454487893`，两个作业均 **success** |
 
@@ -89,9 +89,9 @@ CLI 1.5.32 这一身份有三个独立出处：`apps/desktop/src-tauri/NATIVE_PR
 
 | 项 | 值 |
 | --- | --- |
-| CI 运行 | [`50454487893`](https://github.com/waynewayne893/Libravion/actions/runs/50454487893)，提交 `bbdcb4c92` |
-| 作业 | `Desktop regression`（前端构建 + 105 个 Node 用例 + `cargo test`）与 `Windows release build`，均 success |
-| 候选二进制 | `Libravion.exe`，13,868,032 bytes，SHA-256 `3903185154eec904da388fdf7c1e143057acda4fbe418c0f0e09e647b7b60a8d` |
+| CI 运行 | [`50457041526`](https://github.com/waynewayne893/Libravion/actions/runs/50457041526)，提交 `2b0de779a` |
+| 作业 | `Desktop regression`（前端构建 + 106 个 Node 用例 + `cargo test`）与 `Windows release build`，均 success |
+| 候选二进制 | `Libravion.exe`，13,868,032 bytes，SHA-256 `0350944f0cc100c70df54f7bdfb087bf152b78e04836c9eb5f0a099794bd2870` |
 
 本机无法产出该二进制：宿主策略拦截 `link.exe`（LNK1104），构建脚本本身也要链接。原生宿主一律由 CI 的 `windows-latest` 产出。
 
@@ -123,6 +123,7 @@ CLI 1.5.32 这一身份有三个独立出处：`apps/desktop/src-tauri/NATIVE_PR
 | `dsh-s1` | DeepSeek Harness | `b6e4e464-…` | 5 个模型 | `reasoning_effort`（4 档） | 历史轮次为 `unknown`（未确认，未自动重发） |
 | `dsh-s2` | DeepSeek Harness | `80cac5f0-…` | 5 个模型 | `reasoning_effort`（4 档） | 无 |
 | `antigravity-s1` | Antigravity | `132d2fd1-3c2e-437f-9c08-05e28160d999` | 8 个模型（`gemini-4-neon` 等） | `thought_level`（4 档） | `completed`，回复 `OK` |
+| `antigravity-s2` | Antigravity | 另一次验收运行建立的会话 | 8 个模型 | `thought_level`（4 档） | 同一条统一路径 |
 
 三个 Agent 的连接状态条读数：`Codex · 已连接`、`DeepSeek Harness · 已连接`、`Antigravity · 已连接`。
 
@@ -131,7 +132,7 @@ Antigravity 的 CLI 身份由宿主在握手时核对：本机这份 CLI 报告�
 ### 本轮验收在本机留下的痕迹
 
 - 实机验收向这台机器上的 Antigravity 账户发了一条 `只回复 OK`（真实调用，消耗该账户的额度），并在交付目录的 `workspace-v1/` 里留下一个会话与一轮记录（`antigravity-s1`）。该目录是运行时状态，不计入 `SHA256SUMS.txt`。
-- 候选二进制由提交 `bbdcb4c92` 构建；其后的提交 `30fa689f` 只补充交付记录、验收脚本与打包脚本（`git diff --stat bbdcb4c92..30fa689f` 只有 HANDOFF、两个脚本与本文档），不含任何运行时代码。
+- 候选二进制由提交 `2b0de779a` 构建；其后的提交只补充验收脚本与交付记录（`git diff --stat` 只有 HANDOFF、验收脚本与本文档），不含任何运行时代码，因此二进制与分支头在运行行为上完全一致。
 
 ### 验证范围与限制
 

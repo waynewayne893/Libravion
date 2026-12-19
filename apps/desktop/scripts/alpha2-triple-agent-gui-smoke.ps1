@@ -79,12 +79,15 @@ try {
     }
     throw "Missing invokable element $name"
   }
-  function Find-ByNamePrefix([string]$prefix,[string]$exclude){
-    # The accessible name of an option carries its whole text, so the match is
-    # a prefix match over the tree rather than an exact name condition.
-    foreach($el in (All-Elements)){
+  function Find-Option([string]$prefix){
+    # The option is looked up inside the picker list box. A name match over the
+    # whole tree would also hit a session row of the same agent.
+    $cond=[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty,'选择 Agent')
+    $list=$window.FindFirst([Windows.Automation.TreeScope]::Descendants,$cond)
+    if($null -eq $list){ return $null }
+    foreach($el in $list.FindAll([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.Condition]::TrueCondition)){
       $n=[string]$el.Current.Name
-      if($n -like ($prefix + '*') -and $n -notlike ('*' + $exclude + '*')){ return $el }
+      if($n -like ($prefix + '*')){ return $el }
     }
     return $null
   }
@@ -125,7 +128,7 @@ try {
   "Default surface carries no engineering identifier."
 
   # 5. The Antigravity arm creates its own session through the unified path.
-  $option=Find-ByNamePrefix 'Antigravity' '状态'
+  $option=Find-Option 'Antigravity'
   if($null -eq $option){throw 'Antigravity is not offered by the unified Agent picker'}
   Invoke-Element $option
   Start-Sleep -Seconds 2
