@@ -12,6 +12,7 @@ on:
       - minimax/ux-001-alpha2-p0
       - minimax/ux-001-triple-agent
       - dot/alpha2-dual-acp-validation
+      - dot/track-a-composer-context
     paths:
       - 'apps/desktop/**'
       - 'package.json'
