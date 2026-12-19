@@ -71,8 +71,8 @@ CLI 1.5.32 这一身份有三个独立出处：`apps/desktop/src-tauri/NATIVE_PR
 | `npm run typecheck` | 通过 |
 | `npm run build`（前端生产构建） | 通过，1720 modules，`assets/index-qsrjqekC.js` 1,209.42 kB |
 | `npm test`（桌面端全量回归） | **105 tests / 105 pass / 0 fail** |
-| `cargo test`（本地宿主回归） | 见下方「构建与部署」；本机 MSVC 无法链接，只能在 CI 运行 |
-| GitHub Actions Windows 构建 | 见下方「构建与部署」 |
+| `cargo test`（本地宿主回归） | CI `windows-latest`：**218 passed / 0 failed / 1 ignored**。本机 MSVC 无法链接，只能在 CI 运行 |
+| GitHub Actions Windows 构建 | 运行 `50454487893`，两个作业均 **success** |
 
 本地无法运行 `cargo check` / `cargo test`：宿主策略拦截 `link.exe` 写入可执行文件（LNK1104），构建脚本本身也要链接。本机 Rust 验证因此全部交给 CI 的 `windows-latest`。
 
@@ -83,8 +83,53 @@ CLI 1.5.32 这一身份有三个独立出处：`apps/desktop/src-tauri/NATIVE_PR
 - `a_zero_length_agy_cli_is_not_an_installed_cli`：零字节文件不是已安装的 CLI。
 - 前端：AGY 与 DSH 同列一个列表；AGY 清单随宿主门禁变化且额度始终禁用；取消回执不是快照；轮次策略拒绝无目录、无请求身份、上锁与会话未打开的情况；默认界面无工程标识；AGY 会话视图提供与 DSH 相同的恢复动作。
 
-## 验证范围与限制
+## 构建、部署与实机验收
 
-- 本机的 Antigravity CLI 是指向真实可执行文件的符号链接（见第 6 节），宿主会尝试启动它；它的握手版本与连接结果记录在开发者诊断页。AGY 的**真实会话**证据仍然来自 AGY 交接分支的实机（`D:\Libravion\agy-native-002-proof\candidate\Libravion.exe`，CLI 1.5.32），见 `docs/delivery/AGY-NATIVE-002.md`。
+### 构建
+
+| 项 | 值 |
+| --- | --- |
+| CI 运行 | [`50454487893`](https://github.com/waynewayne893/Libravion/actions/runs/50454487893)，提交 `bbdcb4c92` |
+| 作业 | `Desktop regression`（前端构建 + 105 个 Node 用例 + `cargo test`）与 `Windows release build`，均 success |
+| 候选二进制 | `Libravion.exe`，13,868,032 bytes，SHA-256 `3903185154eec904da388fdf7c1e143057acda4fbe418c0f0e09e647b7b60a8d` |
+
+本机无法产出该二进制：宿主策略拦截 `link.exe`（LNK1104），构建脚本本身也要链接。原生宿主一律由 CI 的 `windows-latest` 产出。
+
+### 部署
+
+部署目录：`personal-alpha/v0.1.0-alpha.2/`（`frontend/`、`build/`、`Libravion.exe`、`SHA256SUMS.txt`、`ZIP-SHA256.txt`、`WINDOWS-PERSONAL-ALPHA.md`、便携压缩包）。`personal-alpha/v0.1.0-alpha.1/` 的全部文件在部署前后逐字节一致，修改时间未变。
+
+打包过程中修掉了三处交付完整性问题：中文交付说明此前被 Windows PowerShell 5.1 按 ANSI 码页解码后写成乱码（脚本缺 UTF-8 BOM）；校验清单此前把会随运行变化的 `workspace-v1/` 与 `webview2-data/` 计入；便携压缩包此前把运行时状态一起打包。校验清单现在只覆盖交付内容。
+
+### 实机验收（三 Agent）
+
+脚本：`apps/desktop/scripts/alpha2-triple-agent-gui-smoke.ps1`（Windows UI Automation，驱动真实候选）。结果：**TRIPLE-AGENT GUI SMOKE PASS**，窗口正常关闭，退出码 0，退出后没有残留的 Antigravity 进程。
+
+| 断言 | 结果 |
+| --- | --- |
+| 三个 Agent 在同一个界面 | 侧栏状态条同时暴露 Codex、DeepSeek Harness、Antigravity |
+| 历史恢复 | 持久化的宿主会话被还原进同一个统一列表 |
+| 统一选择 | Agent 选择器在同一个列表里给出 Antigravity |
+| 默认界面无工程标识 | 不含 `ACP`、`PID`、`Runtime ID`、`Medium IL`、`strictMediumVerified`、`policy=null`、`LIBRAVION_AGY_ISOLATION_PROVEN`、`fixture`、`SQLite`、`UNKNOWN`、`Pool` |
+| AGY 走同一条会话路径 | Antigravity 会话由同一个创建入口建立，并写入同一个宿主账本 |
+| 诊断页 | 「AGY 隔离标志」显示 `隔离条件已满足 · 已核验 CLI 1.5.32`、入口已发现；宿主原始原因只在这里 |
+| 额度 | `agyUsage=0`，额度读取在任何状态下都没有发生 |
+| 收尾 | 窗口正常关闭（退出码 0），没有残留的 Antigravity 进程 |
+
+宿主账本（`workspace-v1/native-preview/preview.json`）里的三个会话：
+
+| 会话 | Agent | 原生会话 | 模型目录 | 思考强度 | 轮次 |
+| --- | --- | --- | --- | --- | --- |
+| `dsh-s1` | DeepSeek Harness | `b6e4e464-…` | 5 个模型 | `reasoning_effort`（4 档） | 历史轮次为 `unknown`（未确认，未自动重发） |
+| `dsh-s2` | DeepSeek Harness | `80cac5f0-…` | 5 个模型 | `reasoning_effort`（4 档） | 无 |
+| `antigravity-s1` | Antigravity | `132d2fd1-3c2e-437f-9c08-05e28160d999` | 8 个模型（`gemini-4-neon` 等） | `thought_level`（4 档） | `completed`，回复 `OK` |
+
+三个 Agent 的连接状态条读数：`Codex · 已连接`、`DeepSeek Harness · 已连接`、`Antigravity · 已连接`。
+
+Antigravity 的 CLI 身份由宿主在握手时核对：本机这份 CLI 报告的版本被接受，因此连接成立；版本不符的 CLI 会在同一位置被拒绝，测试 `agy_connect_refuses_a_cli_that_is_not_the_verified_identity` 覆盖了这条拒绝路径。
+
+### 验证范围与限制
+
+- 本机的 Antigravity CLI 是指向真实可执行文件的符号链接（见第 6 节）。本轮实机验收在本机跑通了 Antigravity 的连接、会话创建、模型目录与一轮真实回复；AGY 交接分支的实机记录（`D:\Libravion\agy-native-002-proof\candidate\Libravion.exe`，CLI 1.5.32）仍是对隔离边界的原始证据，见 `docs/delivery/AGY-NATIVE-002.md`。
 - 本轮没有新增专用页面、额度读取、工程写入、自动派工或云端接力入口；这些仍按原门禁如实标注「尚未正式准入」。
 - 取消只登记，不证明停止；本地进程退出仍表述为「已意外退出 / 执行已中断 / 无法自动续跑」。

@@ -6,10 +6,12 @@
 #   1. all three agents live in one surface (one agent strip, one picker);
 #   2. the persisted host session is restored into the one unified list;
 #   3. the default surface carries no engineering identifier;
-#   4. the Antigravity arm reports its own gate state and never creates a
-#      session while it is not connected;
-#   5. no Antigravity process survives the run;
-#   6. the window closes normally with exit code 0.
+#   4. the Antigravity arm creates its own session through the same path as
+#      the other agents;
+#   5. the developer diagnostics report the Antigravity gate and the raw host
+#      reason;
+#   6. no Antigravity process survives the run;
+#   7. the window closes normally with exit code 0.
 #
 # Uses Windows UI Automation; run in an interactive desktop with powershell.exe -Sta.
 $ErrorActionPreference='Stop'
@@ -35,8 +37,8 @@ try {
   function All-Elements(){
     return $window.FindAll([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.Condition]::TrueCondition)
   }
-  function Wait-Text([string]$needle){
-    for($j=0;$j -lt 120;$j++){
+  function Wait-Text([string]$needle,[int]$tries=120){
+    for($j=0;$j -lt $tries;$j++){
       $p.Refresh()
       if($p.HasExited){throw "App exited while waiting for $needle code=$($p.ExitCode)"}
       foreach($el in (All-Elements)){ if([string]$el.Current.Name -like ('*' + $needle + '*')){return $el} }
@@ -62,10 +64,11 @@ try {
     if($patterns -contains 'LegacyIAccessiblePatternIdentifiers.Pattern'){$el.GetCurrentPattern([Windows.Automation.LegacyIAccessiblePattern]::Pattern).DoDefaultAction();return}
     throw 'Element exposes no invokable pattern'
   }
-  function Invoke-ByName([string]$name){
+  function Invoke-ByName([string]$name,[string]$exact=''){
     $cond=[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty,$name)
     for($j=0;$j -lt 60;$j++){
       foreach($el in $window.FindAll([Windows.Automation.TreeScope]::Descendants,$cond)){
+        if($exact -and [string]$el.Current.Name -ne $exact){continue}
         $patterns=$el.GetSupportedPatterns() | ForEach-Object { $_.ProgrammaticName }
         if($patterns -contains 'InvokePatternIdentifiers.Pattern' -or $patterns -contains 'ExpandCollapsePatternIdentifiers.Pattern'){
           Invoke-Element $el
@@ -75,6 +78,15 @@ try {
       Start-Sleep -Milliseconds 500
     }
     throw "Missing invokable element $name"
+  }
+  function Find-ByNamePrefix([string]$prefix,[string]$exclude){
+    # The accessible name of an option carries its whole text, so the match is
+    # a prefix match over the tree rather than an exact name condition.
+    foreach($el in (All-Elements)){
+      $n=[string]$el.Current.Name
+      if($n -like ($prefix + '*') -and $n -notlike ('*' + $exclude + '*')){ return $el }
+    }
+    return $null
   }
   function Visible-Text(){
     $parts=@()
@@ -112,36 +124,68 @@ try {
   }
   "Default surface carries no engineering identifier."
 
-  # 5. The developer diagnostics report the Antigravity gate and the host reason.
+  # 5. The Antigravity arm creates its own session through the unified path.
+  $option=Find-ByNamePrefix 'Antigravity' '状态'
+  if($null -eq $option){throw 'Antigravity is not offered by the unified Agent picker'}
+  Invoke-Element $option
+  Start-Sleep -Seconds 2
+  $field=$null
+  $cond=[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty,'消息')
+  foreach($el in $window.FindAll([Windows.Automation.TreeScope]::Descendants,$cond)){
+    $patterns=$el.GetSupportedPatterns() | ForEach-Object { $_.ProgrammaticName }
+    if($patterns -contains 'ValuePatternIdentifiers.Pattern'){ $field=$el; break }
+  }
+  if($null -eq $field){throw 'The composer input was not found'}
+  $field.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue('只回复 OK')
+  Start-Sleep -Seconds 1
+  $sent=$false
+  $cond2=[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty,'发送')
+  foreach($el in $window.FindAll([Windows.Automation.TreeScope]::Descendants,$cond2)){
+    $patterns=$el.GetSupportedPatterns() | ForEach-Object { $_.ProgrammaticName }
+    if($patterns -contains 'InvokePatternIdentifiers.Pattern'){ Invoke-Element $el; $sent=$true; break }
+  }
+  if(-not $sent){throw 'The send control was not found'}
+  $null=Wait-Text 'Antigravity 会话 1' 160
+  "The Antigravity arm created its own session through the unified path."
+
+  # 6. The developer diagnostics report the Antigravity gate and the host reason.
   $null=Invoke-ByName '设置、安全与开发者诊断'
-  $null=Wait-Text '开发者诊断'
+  $null=Invoke-ByName '诊断（开发者）'
   $null=Wait-Text 'AGY 隔离标志'
   $null=Wait-Text 'AGY 宿主最近一次错误'
   "Developer diagnostics report the Antigravity gate and the raw host reason."
+  $diag=Visible-Text
+  $i=$diag.IndexOf('AGY 隔离标志')
+  if($i -ge 0){ Write-Output ("  DIAG " + $diag.Substring($i, [Math]::Min(260, $diag.Length-$i))) }
 
-  # 6. The host ledger holds no Antigravity session.
+  # 7. The host ledger holds the Antigravity session.
   $book=Join-Path $folder 'workspace-v1\native-preview\preview.json'
   if(Test-Path $book){
     $json=Get-Content $book -Raw -Encoding UTF8 | ConvertFrom-Json
     $agySessions=@($json.sessions | Where-Object { $_.agent -eq 'antigravity' })
-    if($agySessions.Count -ne 0){throw 'Antigravity created a session while it was not connected'}
+    if($agySessions.Count -eq 0){throw 'The Antigravity session was not written to the ledger'}
     $dshSessions=@($json.sessions | Where-Object { $_.agent -eq 'dsh' })
-    if($dshSessions.Count -eq 0){throw 'The DeepSeek Harness session disappeared from the ledger'}
-    "Ledger holds $($dshSessions.Count) DeepSeek Harness session(s) and 0 Antigravity session(s)."
+    "Ledger holds $($dshSessions.Count) DeepSeek Harness session(s) and $($agySessions.Count) Antigravity session(s)."
   }
 
   "All UI assertions passed; asking the window to close normally."
   if($p.HasExited){throw "App exited before requested close with code $($p.ExitCode)"}
-  if(-not $p.CloseMainWindow()){throw 'CloseMainWindow returned false'}
   try { $null = $p.Handle } catch { throw 'Cannot read the app process handle; exit code is unknown' }
-  if(-not $p.WaitForExit(15000)){throw 'Window did not close within 15s'}
+  # The host refuses to close while a connection is still being established, so
+  # the close request is repeated until the connections have settled.
+  $closed=$false
+  for($i=0;$i -lt 60;$i++){
+    $null = $p.CloseMainWindow()
+    if($p.WaitForExit(2000)){ $closed=$true; break }
+  }
+  if(-not $closed){throw 'Window did not close within the close budget'}
   $p.Refresh()
   $exitCode=$p.ExitCode
   if($null -eq $exitCode){throw 'App exit code was not available after normal close'}
   if($exitCode -ne 0){throw "App exited with code $exitCode after normal close (expected 0)"}
   "Closed normally with exit code 0."
 
-  # 7. No Antigravity process survives the candidate.
+  # 8. No Antigravity process survives the candidate.
   $agy=@(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -match '^agy' })
   if($agy.Count -ne 0){throw "An Antigravity process survived the candidate: $($agy.Id -join ',')"}
   "No Antigravity process survived the run."

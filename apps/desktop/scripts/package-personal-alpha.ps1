@@ -18,6 +18,9 @@ if (-not (Test-Path (Join-Path $repo 'apps\desktop\dist\index.html'))) {
 
 New-Item -ItemType Directory -Force -Path $outDir | Out-Null
 $bundle = Join-Path $outDir 'frontend'
+# The bundle is replaced, not merged: the assets of an earlier build must not
+# stay behind next to the current ones.
+if (Test-Path $bundle) { Remove-Item -LiteralPath $bundle -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $bundle | Out-Null
 Copy-Item (Join-Path $repo 'apps\desktop\dist\*') $bundle -Recurse -Force
 
@@ -31,7 +34,7 @@ $notes = @'
 ## 本目录内容
 
 - `frontend/`：Alpha.2 统一工作台的生产构建产物（`npm run build` 输出）。这正是要嵌入 Tauri 宿主的同一份前端。
-- `SHA256SUMS.txt`：本目录全部文件的 SHA-256 校验值。
+- `SHA256SUMS.txt`：本目录交付内容的 SHA-256 校验值。`workspace-v1/` 与 `webview2-data/` 是运行时状态，随每次运行变化，不计入校验清单。
 - `ZIP-SHA256.txt`：便携压缩包的 SHA-256。
 - `build/`：在可用机器上补出原生宿主的构建脚本与说明。
 
@@ -73,10 +76,17 @@ if ($HostExe) {
   Write-Output "HOST_EXE=$HostExe"
 }
 
-# Checksums over everything in this directory.
+# Checksums over the delivered content. The runtime state (the workspace
+# database and the WebView2 profile) changes as soon as the candidate runs, so
+# it is not part of the published checksum list.
 $sumFile = Join-Path $outDir 'SHA256SUMS.txt'
 $lines = Get-ChildItem $outDir -Recurse -File |
-  Where-Object { $_.Name -notin @('SHA256SUMS.txt', 'ZIP-SHA256.txt') } |
+  Where-Object {
+    $_.Name -notin @('SHA256SUMS.txt', 'ZIP-SHA256.txt') -and
+    $_.Name -notlike 'Libravion-*.zip' -and
+    $_.FullName -notmatch '\\workspace-v1\\' -and
+    $_.FullName -notmatch '\\webview2-data\\'
+  } |
   Sort-Object FullName |
   ForEach-Object {
     $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -86,7 +96,14 @@ $lines = Get-ChildItem $outDir -Recurse -File |
 Set-Content -Path $sumFile -Value $lines -Encoding UTF8
 
 $zip = Join-Path $outDir ("Libravion-{0}-frontend-bundle.zip" -f $Version.TrimStart('v'))
-Compress-Archive -Path (Join-Path $outDir '*') -DestinationPath $zip -Force
+# The bundle carries the delivered content only. The runtime state is not part
+# of the delivery and changes with every run.
+$zipItems = @()
+foreach($item in @('frontend', 'build', 'Libravion.exe', 'WINDOWS-PERSONAL-ALPHA.md')) {
+  $candidate = Join-Path $outDir $item
+  if (Test-Path $candidate) { $zipItems += $candidate }
+}
+Compress-Archive -Path $zipItems -DestinationPath $zip -Force
 $zipHash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
 Set-Content -Path (Join-Path $outDir 'ZIP-SHA256.txt') -Value "$zipHash  $(Split-Path $zip -Leaf)" -Encoding UTF8
 
