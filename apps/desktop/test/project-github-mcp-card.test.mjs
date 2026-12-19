@@ -7,6 +7,8 @@ const { ProjectGithubMcpCard } = await loadDesktopModule('/src/ProjectGithubMcpC
 after(closeComponentServer)
 
 const ENDPOINT = 'https://api.githubcopilot.com/mcp/x/issues/readonly'
+const PR_ENDPOINT = 'https://api.githubcopilot.com/mcp/x/pull_requests/readonly'
+const REPOS_ENDPOINT = 'https://api.githubcopilot.com/mcp/x/repos/readonly'
 const NOTICE = '已通过官方 GitHub MCP 远程只读端点读取 GitHub 数据。'
 
 function liveIssueList(repository) {
@@ -78,6 +80,10 @@ test('repository save is default-off, enabling is explicit, and the live Issue l
     assert.equal(buttonByText(r.root, '保存仓库').props.disabled, true)
     assert.equal(buttonByText(r.root, '开启只读').props.disabled, true)
     assert.equal(buttonByText(r.root, '查看 Issue 列表').props.disabled, true)
+    assert.equal(buttonByText(r.root, '查看仓库信息').props.disabled, true)
+    assert.equal(buttonByText(r.root, '查看 Pull Request').props.disabled, true)
+    assert.equal(buttonByText(r.root, '查看分支').props.disabled, true)
+    assert.equal(buttonByText(r.root, '查看提交').props.disabled, true)
 
     await act(async () => { repositoryInput(r.root).props.onChange({ target: { value: 'acme/demo' } }) })
     assert.equal(buttonByText(r.root, '保存仓库').props.disabled, false)
@@ -91,9 +97,13 @@ test('repository save is default-off, enabling is explicit, and the live Issue l
 
     await act(async () => { buttonByText(r.root, '开启只读').props.onClick() })
     await tick()
-    assert.match(textOf(r.root), /已开启只读（仅 list_issues）/)
+    assert.match(textOf(r.root), /已开启只读（仅官方只读工具）/)
     assert.equal(buttonByText(r.root, '关闭只读').props['aria-pressed'], true)
     assert.equal(buttonByText(r.root, '查看 Issue 列表').props.disabled, false)
+    assert.equal(buttonByText(r.root, '查看仓库信息').props.disabled, false)
+    assert.equal(buttonByText(r.root, '查看 Pull Request').props.disabled, false)
+    assert.equal(buttonByText(r.root, '查看分支').props.disabled, false)
+    assert.equal(buttonByText(r.root, '查看提交').props.disabled, false)
     assert.equal(listCalls, 0, 'enabling does not automatically call list_issues')
 
     await act(async () => { buttonByText(r.root, '查看 Issue 列表').props.onClick() })
@@ -139,7 +149,7 @@ test('editing the repository blocks the old gate path and saving another reposit
   try {
     await act(async () => { r = TestRenderer.create(React.createElement(ProjectGithubMcpCard, { projectId: 7 })) })
     await tick()
-    assert.match(textOf(r.root), /已开启只读（仅 list_issues）/)
+    assert.match(textOf(r.root), /已开启只读（仅官方只读工具）/)
     assert.equal(buttonByText(r.root, '查看 Issue 列表').props.disabled, false)
 
     await act(async () => { repositoryInput(r.root).props.onChange({ target: { value: 'https://github.com/ACME/OTHER.git' } }) })
@@ -188,7 +198,7 @@ test('a late binding read from the previous project cannot overwrite the switche
     assert.match(textOf(r.root), /正在读取 GitHub MCP 状态/)
     await act(async () => { r.update(show(8)) })
     await tick()
-    assert.match(textOf(r.root), /已开启只读（仅 list_issues）/)
+    assert.match(textOf(r.root), /已开启只读（仅官方只读工具）/)
     assert.match(textOf(r.root), /beta\/two/)
     assert.doesNotMatch(textOf(r.root), /alpha\/one/)
 
@@ -238,6 +248,111 @@ test('a host gate rejection is shown and no local Issue list is rendered', async
     assert.match(textOf(r.root), /repository_mismatch/)
     assert.doesNotMatch(textOf(r.root), /本地合成 Issue 列表/)
     assert.equal(buttonByText(r.root, '查看 Issue 列表').props.disabled, false)
+  } finally {
+    if (r) await act(async () => { r.unmount() })
+    delete globalThis.__TAURI_INTERNALS__
+  }
+})
+
+test('repository, Issue, PR, branch and commit reads use their official readonly tools and render typed results', async () => {
+  const calls = []
+  const binding = { projectId: 7, repository: 'acme/demo', readOnlyEnabled: true, updatedAtMs: 1 }
+  const sha = 'a'.repeat(40)
+  const commitSha = 'b'.repeat(40)
+  const responses = {
+    search_repositories: {
+      source: 'github_mcp', live: true, notice: NOTICE, repository: 'acme/demo', endpoint: REPOS_ENDPOINT,
+      repositoryInfo: {
+        fullName: 'acme/demo', description: '只读仓库说明', defaultBranch: 'main', private: false, archived: false,
+        updatedAt: '2026-12-19T00:00:00Z', openIssuesCount: 4,
+      },
+    },
+    list_pull_requests: {
+      source: 'github_mcp', live: true, notice: NOTICE, repository: 'acme/demo', endpoint: PR_ENDPOINT,
+      pullRequests: [
+        { number: 42, title: '实时样例 PR', state: 'open', draft: true, author: 'owner', updatedAt: '2026-12-19T00:00:00Z' },
+      ],
+    },
+    list_branches: {
+      source: 'github_mcp', live: true, notice: NOTICE, repository: 'acme/demo', endpoint: REPOS_ENDPOINT,
+      branches: [{ name: 'main', sha, protected: true }],
+    },
+    list_commits: {
+      source: 'github_mcp', live: true, notice: NOTICE, repository: 'acme/demo', endpoint: REPOS_ENDPOINT,
+      commits: [{ sha: commitSha, message: '修复只读读取\n\n详细说明', authorName: 'Owner', authoredAt: '2026-12-19T00:00:00Z' }],
+    },
+  }
+  globalThis.__TAURI_INTERNALS__ = {
+    async invoke(command, args) {
+      if (command === 'read_project_github_mcp') return { ...binding }
+      if (command === 'github_mcp_call') {
+        calls.push(args.request)
+        return responses[args.request.tool]
+      }
+      throw new Error('unexpected command ' + command)
+    },
+    transformCallback: () => 1,
+    unregisterCallback() {},
+  }
+  let r
+  try {
+    await act(async () => { r = TestRenderer.create(React.createElement(ProjectGithubMcpCard, { projectId: 7 })) })
+    await tick()
+    for (const [label, tool, expectedTexts] of [
+      ['查看仓库信息', 'search_repositories', [/只读仓库说明/, /默认分支 main/, /公开仓库/]],
+      ['查看 Pull Request', 'list_pull_requests', [/#42 实时样例 PR/, /草稿/]],
+      ['查看分支', 'list_branches', [/main/, /受保护/]],
+      ['查看提交', 'list_commits', [/修复只读读取/]],
+    ]) {
+      await act(async () => { buttonByText(r.root, label).props.onClick() })
+      await tick()
+      for (const expectedText of expectedTexts) assert.match(textOf(r.root), expectedText)
+      assert.equal(calls.at(-1).tool, tool)
+      assert.equal(calls.at(-1).projectId, 7)
+      assert.equal(calls.at(-1).repository, 'acme/demo')
+      assert.deepEqual(calls.at(-1).arguments, { owner: 'acme', repo: 'demo' })
+      assert.match(textOf(r.root), /GitHub MCP · 实时只读/)
+    }
+    assert.doesNotMatch(textOf(r.root), /详细说明/)
+    assert.deepEqual(calls.map(call => call.tool), [
+      'search_repositories', 'list_pull_requests', 'list_branches', 'list_commits',
+    ])
+  } finally {
+    if (r) await act(async () => { r.unmount() })
+    delete globalThis.__TAURI_INTERNALS__
+  }
+})
+
+test('a malformed or wrong-endpoint result clears the previous view and shows an error', async () => {
+  const binding = { projectId: 7, repository: 'acme/demo', readOnlyEnabled: true, updatedAtMs: 1 }
+  let mode = 'issues'
+  globalThis.__TAURI_INTERNALS__ = {
+    async invoke(command) {
+      if (command === 'read_project_github_mcp') return { ...binding }
+      if (command === 'github_mcp_call') {
+        if (mode === 'issues') return liveIssueList('acme/demo')
+        return {
+          source: 'github_mcp', live: true, notice: NOTICE, repository: 'acme/demo', endpoint: ENDPOINT,
+          branches: [],
+        }
+      }
+      throw new Error('unexpected command ' + command)
+    },
+    transformCallback: () => 1,
+    unregisterCallback() {},
+  }
+  let r
+  try {
+    await act(async () => { r = TestRenderer.create(React.createElement(ProjectGithubMcpCard, { projectId: 7 })) })
+    await tick()
+    await act(async () => { buttonByText(r.root, '查看 Issue 列表').props.onClick() })
+    await tick()
+    assert.match(textOf(r.root), /#101 实时样例：只读 Issue/)
+    mode = 'branches'
+    await act(async () => { buttonByText(r.root, '查看分支').props.onClick() })
+    await tick()
+    assert.doesNotMatch(textOf(r.root), /#101 实时样例：只读 Issue/)
+    assert.match(textOf(r.root), /未能读取 GitHub 数据/)
   } finally {
     if (r) await act(async () => { r.unmount() })
     delete globalThis.__TAURI_INTERNALS__

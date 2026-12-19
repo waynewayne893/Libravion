@@ -20,7 +20,15 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 pub const OFFICIAL_ISSUES_READONLY_ENDPOINT: &str =
     "https://api.githubcopilot.com/mcp/x/issues/readonly";
+pub const OFFICIAL_PULL_REQUESTS_READONLY_ENDPOINT: &str =
+    "https://api.githubcopilot.com/mcp/x/pull_requests/readonly";
+pub const OFFICIAL_REPOS_READONLY_ENDPOINT: &str =
+    "https://api.githubcopilot.com/mcp/x/repos/readonly";
 pub const ISSUE_LIST_TOOL: &str = "list_issues";
+pub const PULL_REQUEST_LIST_TOOL: &str = "list_pull_requests";
+pub const BRANCH_LIST_TOOL: &str = "list_branches";
+pub const COMMIT_LIST_TOOL: &str = "list_commits";
+pub const REPOSITORY_SEARCH_TOOL: &str = "search_repositories";
 pub const LOCAL_FIXTURE_SOURCE: &str = "local_fixture";
 pub const LIVE_SOURCE: &str = "github_mcp";
 const LOCAL_FIXTURE_NOTICE: &str =
@@ -58,6 +66,100 @@ pub struct IssueListResult {
     pub endpoint: &'static str,
     pub issues: Vec<IssueRow>,
     pub total_count: Option<u64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RepositoryInfo {
+    pub full_name: String,
+    pub description: Option<String>,
+    pub default_branch: Option<String>,
+    pub private: Option<bool>,
+    pub archived: Option<bool>,
+    pub updated_at: Option<String>,
+    pub open_issues_count: Option<u64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RepositoryViewResult {
+    pub source: &'static str,
+    pub live: bool,
+    pub notice: &'static str,
+    pub repository: String,
+    pub endpoint: &'static str,
+    pub repository_info: RepositoryInfo,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PullRequestRow {
+    pub number: u64,
+    pub title: String,
+    pub state: String,
+    pub draft: bool,
+    pub author: Option<String>,
+    pub updated_at: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PullRequestListResult {
+    pub source: &'static str,
+    pub live: bool,
+    pub notice: &'static str,
+    pub repository: String,
+    pub endpoint: &'static str,
+    pub pull_requests: Vec<PullRequestRow>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BranchRow {
+    pub name: String,
+    pub sha: String,
+    pub protected: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BranchListResult {
+    pub source: &'static str,
+    pub live: bool,
+    pub notice: &'static str,
+    pub repository: String,
+    pub endpoint: &'static str,
+    pub branches: Vec<BranchRow>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CommitRow {
+    pub sha: String,
+    pub message: String,
+    pub author_name: Option<String>,
+    pub authored_at: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CommitListResult {
+    pub source: &'static str,
+    pub live: bool,
+    pub notice: &'static str,
+    pub repository: String,
+    pub endpoint: &'static str,
+    pub commits: Vec<CommitRow>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(untagged)]
+pub enum GithubReadResult {
+    Issues(IssueListResult),
+    Repository(RepositoryViewResult),
+    PullRequests(PullRequestListResult),
+    Branches(BranchListResult),
+    Commits(CommitListResult),
 }
 
 #[derive(Debug, Deserialize)]
@@ -295,6 +397,7 @@ pub fn set_project_github_mcp_enabled(
 pub struct AuthorizedCall {
     pub project_id: i64,
     pub repository: String,
+    pub tool: &'static str,
     pub endpoint: &'static str,
     pub payload: Value,
 }
@@ -360,6 +463,183 @@ fn canonical_issue_list_arguments(
     Ok(Value::Object(canonical))
 }
 
+fn bounded_per_page(
+    object: &Map<String, Value>,
+    tool: &str,
+) -> Result<u64, GateError> {
+    match object.get("perPage") {
+        None => Ok(10),
+        Some(value) => match value.as_u64() {
+            Some(value) if (1..=100).contains(&value) => Ok(value),
+            _ => Err(invalid_arguments(format!(
+                "{tool} 的 perPage 必须是 1 到 100 的整数"
+            ))),
+        },
+    }
+}
+
+fn bound_owner_repo<'a>(
+    arguments: &'a Value,
+    binding: &ProjectGithubMcp,
+    tool: &str,
+    allowed: &[&str],
+) -> Result<(&'a Map<String, Value>, String, String), GateError> {
+    let Some(object) = arguments.as_object() else {
+        return Err(invalid_arguments(format!("{tool} 参数必须是对象")));
+    };
+    if object
+        .keys()
+        .any(|key| !allowed.contains(&key.as_str()))
+    {
+        return Err(invalid_arguments(format!(
+            "{tool} 请求包含未开放或未知的参数"
+        )));
+    }
+    let Some((owner, repo)) = binding.repository.split_once('/') else {
+        return Err(storage_error("绑定仓库数据无效"));
+    };
+    let owner_arg = object.get("owner").and_then(Value::as_str);
+    let repo_arg = object.get("repo").and_then(Value::as_str);
+    if owner_arg.is_none() || repo_arg.is_none() {
+        return Err(invalid_arguments(format!("{tool} 必须包含 owner 与 repo")));
+    }
+    if !owner_arg.unwrap().eq_ignore_ascii_case(owner)
+        || !repo_arg.unwrap().eq_ignore_ascii_case(repo)
+    {
+        return Err(repository_mismatch());
+    }
+    Ok((object, owner.to_owned(), repo.to_owned()))
+}
+
+fn canonical_pull_request_list_arguments(
+    arguments: &Value,
+    binding: &ProjectGithubMcp,
+) -> Result<Value, GateError> {
+    let (object, owner, repo) = bound_owner_repo(
+        arguments,
+        binding,
+        PULL_REQUEST_LIST_TOOL,
+        &["owner", "repo", "state", "perPage"],
+    )?;
+    let state = match object.get("state") {
+        None => "open".to_owned(),
+        Some(value) => {
+            let state = value
+                .as_str()
+                .ok_or_else(|| invalid_arguments("list_pull_requests 的 state 必须是 open、closed 或 all"))?
+                .to_ascii_lowercase();
+            if !matches!(state.as_str(), "open" | "closed" | "all") {
+                return Err(invalid_arguments("list_pull_requests 的 state 必须是 open、closed 或 all"));
+            }
+            state
+        }
+    };
+    let per_page = bounded_per_page(object, PULL_REQUEST_LIST_TOOL)?;
+    Ok(json!({
+        "owner": owner,
+        "repo": repo,
+        "state": state,
+        "perPage": per_page,
+        "fields": ["number", "title", "state", "draft", "user", "updated_at"]
+    }))
+}
+
+fn canonical_branch_list_arguments(
+    arguments: &Value,
+    binding: &ProjectGithubMcp,
+) -> Result<Value, GateError> {
+    let (object, owner, repo) = bound_owner_repo(
+        arguments,
+        binding,
+        BRANCH_LIST_TOOL,
+        &["owner", "repo", "perPage"],
+    )?;
+    let per_page = bounded_per_page(object, BRANCH_LIST_TOOL)?;
+    Ok(json!({ "owner": owner, "repo": repo, "perPage": per_page }))
+}
+
+fn safe_commit_ref(value: &str) -> bool {
+    value.len() <= 256
+        && !value.starts_with('-')
+        && !value.contains("..")
+        && value.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-' | b'/'))
+        && value.split('/').all(|part| {
+            !part.is_empty()
+                && !part.starts_with('.')
+                && !part.ends_with('.')
+                && !part.to_ascii_lowercase().ends_with(".lock")
+        })
+}
+
+fn canonical_commit_list_arguments(
+    arguments: &Value,
+    binding: &ProjectGithubMcp,
+) -> Result<Value, GateError> {
+    let (object, owner, repo) = bound_owner_repo(
+        arguments,
+        binding,
+        COMMIT_LIST_TOOL,
+        &["owner", "repo", "sha", "perPage"],
+    )?;
+    let per_page = bounded_per_page(object, COMMIT_LIST_TOOL)?;
+    let mut canonical = Map::new();
+    canonical.insert("owner".into(), Value::String(owner));
+    canonical.insert("repo".into(), Value::String(repo));
+    canonical.insert("perPage".into(), json!(per_page));
+    canonical.insert("fields".into(), json!(["sha", "html_url", "commit"]));
+    if let Some(value) = object.get("sha") {
+        let sha = value
+            .as_str()
+            .filter(|value| safe_commit_ref(value))
+            .ok_or_else(|| invalid_arguments("list_commits 的 sha 必须是受支持的分支、标签或提交引用"))?;
+        canonical.insert("sha".into(), Value::String(sha.to_owned()));
+    }
+    Ok(Value::Object(canonical))
+}
+
+fn canonical_repository_search_arguments(
+    arguments: &Value,
+    binding: &ProjectGithubMcp,
+) -> Result<Value, GateError> {
+    let (_object, owner, repo) = bound_owner_repo(
+        arguments,
+        binding,
+        REPOSITORY_SEARCH_TOOL,
+        &["owner", "repo"],
+    )?;
+    Ok(json!({
+        "query": format!("repo:{owner}/{repo}"),
+        "perPage": 1,
+        "minimal_output": true
+    }))
+}
+
+fn canonical_read_arguments(
+    tool: &str,
+    arguments: &Value,
+    binding: &ProjectGithubMcp,
+) -> Result<Value, GateError> {
+    match tool {
+        ISSUE_LIST_TOOL => canonical_issue_list_arguments(arguments, binding),
+        PULL_REQUEST_LIST_TOOL => canonical_pull_request_list_arguments(arguments, binding),
+        BRANCH_LIST_TOOL => canonical_branch_list_arguments(arguments, binding),
+        COMMIT_LIST_TOOL => canonical_commit_list_arguments(arguments, binding),
+        REPOSITORY_SEARCH_TOOL => canonical_repository_search_arguments(arguments, binding),
+        _ => Err(GateError::new("tool_not_allowed", "不受支持的 GitHub 只读工具")),
+    }
+}
+
+fn read_tool_endpoint(tool: &str) -> Option<&'static str> {
+    match tool {
+        ISSUE_LIST_TOOL => Some(OFFICIAL_ISSUES_READONLY_ENDPOINT),
+        PULL_REQUEST_LIST_TOOL => Some(OFFICIAL_PULL_REQUESTS_READONLY_ENDPOINT),
+        BRANCH_LIST_TOOL | COMMIT_LIST_TOOL | REPOSITORY_SEARCH_TOOL => {
+            Some(OFFICIAL_REPOS_READONLY_ENDPOINT)
+        }
+        _ => None,
+    }
+}
+
 /// The single call-time gate. A binding is not authorization: project existence,
 /// explicit per-project opt-in, target repository equality in both places, and
 /// the one-tool allowlist are all checked here, before any transport is called.
@@ -390,23 +670,32 @@ pub fn authorize_call(
     if !binding.read_only_enabled {
         return Err(not_enabled());
     }
-    if request.tool != ISSUE_LIST_TOOL {
-        return Err(GateError::new(
-            "tool_not_allowed",
-            "仅允许只读工具 list_issues；写操作与其他工具一律拒绝",
-        ));
-    }
-    let arguments = canonical_issue_list_arguments(&request.arguments, &binding)?;
+    let tool = match request.tool.as_str() {
+        ISSUE_LIST_TOOL => ISSUE_LIST_TOOL,
+        PULL_REQUEST_LIST_TOOL => PULL_REQUEST_LIST_TOOL,
+        BRANCH_LIST_TOOL => BRANCH_LIST_TOOL,
+        COMMIT_LIST_TOOL => COMMIT_LIST_TOOL,
+        REPOSITORY_SEARCH_TOOL => REPOSITORY_SEARCH_TOOL,
+        _ => {
+            return Err(GateError::new(
+                "tool_not_allowed",
+                "仅允许官方 GitHub MCP 只读列表工具 list_issues、list_pull_requests、list_branches、list_commits、search_repositories；写操作与其他工具一律拒绝",
+            ));
+        }
+    };
+    let arguments = canonical_read_arguments(tool, &request.arguments, &binding)?;
+    let endpoint = read_tool_endpoint(tool).ok_or_else(|| GateError::new("tool_not_allowed", "不受支持的 GitHub 只读工具"))?;
     let payload = json!({
         "jsonrpc": "2.0",
-        "id": "libravion-issue-list",
+        "id": format!("libravion-{tool}"),
         "method": "tools/call",
-        "params": { "name": ISSUE_LIST_TOOL, "arguments": arguments }
+        "params": { "name": tool, "arguments": arguments }
     });
     Ok(AuthorizedCall {
         project_id: request.project_id,
         repository: binding.repository,
-        endpoint: OFFICIAL_ISSUES_READONLY_ENDPOINT,
+        tool,
+        endpoint,
         payload,
     })
 }
@@ -549,7 +838,7 @@ fn parse_issue_row(item: &Value) -> Result<IssueRow, GateError> {
     Ok(IssueRow { number, title, state, author, labels, updated_at })
 }
 
-fn parse_issue_list_result(result: &Value) -> Result<(Vec<IssueRow>, Option<u64>), GateError> {
+fn tool_result_payload(result: &Value) -> Result<Value, GateError> {
     if result.get("isError").and_then(Value::as_bool) == Some(true) {
         let text = content_text(result)
             .unwrap_or_else(|| "GitHub MCP 工具返回错误".to_owned())
@@ -558,7 +847,10 @@ fn parse_issue_list_result(result: &Value) -> Result<(Vec<IssueRow>, Option<u64>
             .collect::<String>();
         return Err(GateError::new("transport_error", format!("GitHub MCP 工具返回错误：{text}")));
     }
-    let payload = if let Some(structured) = result.get("structuredContent") {
+    let payload = if let Some(structured) = result
+        .get("structuredContent")
+        .filter(|value| !value.is_null())
+    {
         structured.clone()
     } else if let Some(text) = content_text(result) {
         serde_json::from_str(&text)
@@ -566,6 +858,10 @@ fn parse_issue_list_result(result: &Value) -> Result<(Vec<IssueRow>, Option<u64>
     } else {
         return Err(invalid_response("GitHub MCP 响应缺少 structuredContent 或 text 内容"));
     };
+    Ok(payload)
+}
+
+fn parse_issue_list_payload(payload: &Value) -> Result<(Vec<IssueRow>, Option<u64>), GateError> {
     let Some(items) = payload.get("issues").and_then(Value::as_array) else {
         return Err(invalid_response("GitHub MCP list_issues 响应缺少 issues 数组"));
     };
@@ -574,6 +870,150 @@ fn parse_issue_list_result(result: &Value) -> Result<(Vec<IssueRow>, Option<u64>
         issues.push(parse_issue_row(item)?);
     }
     Ok((issues, payload.get("totalCount").and_then(Value::as_u64)))
+}
+
+fn parse_issue_list_result(result: &Value) -> Result<(Vec<IssueRow>, Option<u64>), GateError> {
+    parse_issue_list_payload(&tool_result_payload(result)?)
+}
+
+fn optional_text(value: &Value, key: &str) -> Option<String> {
+    value.get(key).and_then(Value::as_str).map(str::to_owned)
+}
+
+fn valid_object_sha(value: &str) -> bool {
+    matches!(value.len(), 40 | 64) && value.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+fn parse_pull_request_row(item: &Value) -> Result<PullRequestRow, GateError> {
+    let Some(obj) = item.as_object() else {
+        return Err(invalid_response("Pull Request 条目不是对象"));
+    };
+    let number = obj
+        .get("number")
+        .and_then(Value::as_u64)
+        .filter(|number| *number > 0)
+        .ok_or_else(|| invalid_response("Pull Request 缺少 number"))?;
+    let title = obj
+        .get("title")
+        .and_then(Value::as_str)
+        .map(str::to_owned)
+        .ok_or_else(|| invalid_response("Pull Request 缺少 title"))?;
+    let state = optional_text(item, "state").unwrap_or_else(|| "unknown".to_owned());
+    let draft = obj.get("draft").and_then(Value::as_bool).unwrap_or(false);
+    let author = obj
+        .get("user")
+        .and_then(Value::as_object)
+        .and_then(|user| user.get("login"))
+        .and_then(Value::as_str)
+        .map(str::to_owned);
+    let updated_at = optional_text(item, "updated_at");
+    Ok(PullRequestRow { number, title, state, draft, author, updated_at })
+}
+
+fn parse_pull_request_list_payload(payload: &Value) -> Result<Vec<PullRequestRow>, GateError> {
+    let items = payload
+        .as_array()
+        .ok_or_else(|| invalid_response("GitHub MCP list_pull_requests 响应不是数组"))?;
+    items.iter().map(parse_pull_request_row).collect()
+}
+
+fn parse_branch_row(item: &Value) -> Result<BranchRow, GateError> {
+    let Some(obj) = item.as_object() else {
+        return Err(invalid_response("分支条目不是对象"));
+    };
+    let name = obj
+        .get("name")
+        .and_then(Value::as_str)
+        .filter(|name| !name.is_empty())
+        .map(str::to_owned)
+        .ok_or_else(|| invalid_response("分支缺少 name"))?;
+    let sha = obj
+        .get("sha")
+        .and_then(Value::as_str)
+        .filter(|sha| valid_object_sha(sha))
+        .map(|sha| sha.to_ascii_lowercase())
+        .ok_or_else(|| invalid_response("分支缺少有效 sha"))?;
+    let protected = obj.get("protected").and_then(Value::as_bool).unwrap_or(false);
+    Ok(BranchRow { name, sha, protected })
+}
+
+fn parse_branch_list_payload(payload: &Value) -> Result<Vec<BranchRow>, GateError> {
+    let items = payload
+        .as_array()
+        .ok_or_else(|| invalid_response("GitHub MCP list_branches 响应不是数组"))?;
+    items.iter().map(parse_branch_row).collect()
+}
+
+fn parse_commit_row(item: &Value) -> Result<CommitRow, GateError> {
+    let Some(obj) = item.as_object() else {
+        return Err(invalid_response("提交条目不是对象"));
+    };
+    let sha = obj
+        .get("sha")
+        .and_then(Value::as_str)
+        .filter(|sha| valid_object_sha(sha))
+        .map(|sha| sha.to_ascii_lowercase())
+        .ok_or_else(|| invalid_response("提交缺少有效 sha"))?;
+    let commit = obj
+        .get("commit")
+        .and_then(Value::as_object)
+        .ok_or_else(|| invalid_response("提交缺少 commit"))?;
+    let message = commit
+        .get("message")
+        .and_then(Value::as_str)
+        .map(str::to_owned)
+        .ok_or_else(|| invalid_response("提交缺少 message"))?;
+    let author = commit.get("author").and_then(Value::as_object);
+    let author_name = author
+        .and_then(|author| author.get("name"))
+        .and_then(Value::as_str)
+        .map(str::to_owned);
+    let authored_at = author
+        .and_then(|author| author.get("date"))
+        .and_then(Value::as_str)
+        .map(str::to_owned);
+    Ok(CommitRow { sha, message, author_name, authored_at })
+}
+
+fn parse_commit_list_payload(payload: &Value) -> Result<Vec<CommitRow>, GateError> {
+    let items = payload
+        .as_array()
+        .ok_or_else(|| invalid_response("GitHub MCP list_commits 响应不是数组"))?;
+    items.iter().map(parse_commit_row).collect()
+}
+
+fn parse_repository_info_payload(
+    payload: &Value,
+    repository: &str,
+) -> Result<RepositoryInfo, GateError> {
+    let items = payload
+        .get("items")
+        .and_then(Value::as_array)
+        .ok_or_else(|| invalid_response("GitHub MCP search_repositories 响应缺少 items 数组"))?;
+    let item = items
+        .iter()
+        .find(|item| {
+            item.get("full_name")
+                .and_then(Value::as_str)
+                .is_some_and(|full_name| full_name.eq_ignore_ascii_case(repository))
+        })
+        .ok_or_else(|| GateError::new("repository_not_found", "GitHub 未找到项目绑定的仓库"))?;
+    let Some(obj) = item.as_object() else {
+        return Err(invalid_response("仓库条目不是对象"));
+    };
+    let full_name = obj
+        .get("full_name")
+        .and_then(Value::as_str)
+        .ok_or_else(|| invalid_response("仓库缺少 full_name"))?;
+    Ok(RepositoryInfo {
+        full_name: full_name.to_ascii_lowercase(),
+        description: optional_text(item, "description"),
+        default_branch: optional_text(item, "default_branch"),
+        private: obj.get("private").and_then(Value::as_bool),
+        archived: obj.get("archived").and_then(Value::as_bool),
+        updated_at: optional_text(item, "updated_at"),
+        open_issues_count: obj.get("open_issues_count").and_then(Value::as_u64),
+    })
 }
 
 fn parse_issue_list_response(
@@ -779,10 +1219,8 @@ fn mcp_post_blocking(
 /// Live read-only path. The caller must have passed `authorize_call` first.
 /// The GitHub CLI token is read into memory for one request and never appears in
 /// an error, a log line, the WebView or the database.
-pub fn call_live_list_issues_authorized(
-    call: &AuthorizedCall,
-) -> Result<IssueListResult, GateError> {
-    if call.endpoint != OFFICIAL_ISSUES_READONLY_ENDPOINT {
+fn live_tool_result_payload(call: &AuthorizedCall) -> Result<Value, GateError> {
+    if read_tool_endpoint(call.tool) != Some(call.endpoint) {
         return Err(invalid_response("GitHub MCP 端点不在本任务授权范围内"));
     }
     let token = github_cli_token()?;
@@ -843,16 +1281,59 @@ pub fn call_live_list_issues_authorized(
         true,
     )?;
     let tool_result = rpc_result_for_id(&tool_reply.messages, 2)?;
-    let (issues, total_count) = parse_issue_list_result(&tool_result)?;
-    Ok(IssueListResult {
-        source: LIVE_SOURCE,
-        live: true,
-        notice: LIVE_NOTICE,
-        repository: call.repository.clone(),
-        endpoint: call.endpoint,
-        issues,
-        total_count,
-    })
+    tool_result_payload(&tool_result)
+}
+
+/// Dispatch the already-authorized readonly call and parse only its documented
+/// response shape. All endpoints are official GitHub MCP read-only toolsets.
+pub fn call_live_authorized(call: &AuthorizedCall) -> Result<GithubReadResult, GateError> {
+    let payload = live_tool_result_payload(call)?;
+    let repository = call.repository.clone();
+    let endpoint = call.endpoint;
+    let result = match call.tool {
+        ISSUE_LIST_TOOL => {
+            let (issues, total_count) = parse_issue_list_payload(&payload)?;
+            GithubReadResult::Issues(IssueListResult {
+                source: LIVE_SOURCE, live: true, notice: LIVE_NOTICE,
+                repository, endpoint, issues, total_count,
+            })
+        }
+        PULL_REQUEST_LIST_TOOL => GithubReadResult::PullRequests(PullRequestListResult {
+            source: LIVE_SOURCE, live: true, notice: LIVE_NOTICE,
+            repository, endpoint,
+            pull_requests: parse_pull_request_list_payload(&payload)?,
+        }),
+        BRANCH_LIST_TOOL => GithubReadResult::Branches(BranchListResult {
+            source: LIVE_SOURCE, live: true, notice: LIVE_NOTICE,
+            repository, endpoint,
+            branches: parse_branch_list_payload(&payload)?,
+        }),
+        COMMIT_LIST_TOOL => GithubReadResult::Commits(CommitListResult {
+            source: LIVE_SOURCE, live: true, notice: LIVE_NOTICE,
+            repository, endpoint,
+            commits: parse_commit_list_payload(&payload)?,
+        }),
+        REPOSITORY_SEARCH_TOOL => GithubReadResult::Repository(RepositoryViewResult {
+            source: LIVE_SOURCE, live: true, notice: LIVE_NOTICE,
+            repository: repository.clone(), endpoint,
+            repository_info: parse_repository_info_payload(&payload, &repository)?,
+        }),
+        _ => return Err(GateError::new("tool_not_allowed", "不受支持的 GitHub 只读工具")),
+    };
+    Ok(result)
+}
+
+/// Compatibility wrapper for the first list_issues slice.
+pub fn call_live_list_issues_authorized(
+    call: &AuthorizedCall,
+) -> Result<IssueListResult, GateError> {
+    if call.tool != ISSUE_LIST_TOOL {
+        return Err(GateError::new("tool_not_allowed", "仅允许只读工具 list_issues"));
+    }
+    match call_live_authorized(call)? {
+        GithubReadResult::Issues(value) => Ok(value),
+        _ => Err(invalid_response("GitHub MCP 响应工具类型不匹配")),
+    }
 }
 
 /// Live list path with the same call-time gate as the local fixture path.
@@ -1112,6 +1593,146 @@ mod tests {
     }
 
     #[test]
+    fn authorized_readonly_calls_use_their_official_endpoint_and_canonical_arguments() {
+        let mut store = store();
+        enable(&mut store, 1, "acme/demo");
+
+        let pr = authorize_call(&store, &ToolCallRequest {
+            project_id: 1,
+            repository: "acme/demo".into(),
+            tool: PULL_REQUEST_LIST_TOOL.into(),
+            arguments: json!({"owner":"ACME","repo":"DEMO","state":"ALL","perPage":25}),
+        }).unwrap();
+        assert_eq!(pr.tool, PULL_REQUEST_LIST_TOOL);
+        assert_eq!(pr.endpoint, OFFICIAL_PULL_REQUESTS_READONLY_ENDPOINT);
+        assert_eq!(pr.payload["id"], json!("libravion-list_pull_requests"));
+        assert_eq!(pr.payload["params"]["name"], json!(PULL_REQUEST_LIST_TOOL));
+        assert_eq!(pr.payload["params"]["arguments"], json!({
+            "owner":"acme","repo":"demo","state":"all","perPage":25,
+            "fields":["number","title","state","draft","user","updated_at"]
+        }));
+
+        let branches = authorize_call(&store, &ToolCallRequest {
+            project_id: 1,
+            repository: "acme/demo".into(),
+            tool: BRANCH_LIST_TOOL.into(),
+            arguments: json!({"owner":"acme","repo":"demo","perPage":20}),
+        }).unwrap();
+        assert_eq!(branches.tool, BRANCH_LIST_TOOL);
+        assert_eq!(branches.endpoint, OFFICIAL_REPOS_READONLY_ENDPOINT);
+        assert_eq!(branches.payload["params"]["arguments"], json!({"owner":"acme","repo":"demo","perPage":20}));
+
+        let commits = authorize_call(&store, &ToolCallRequest {
+            project_id: 1,
+            repository: "acme/demo".into(),
+            tool: COMMIT_LIST_TOOL.into(),
+            arguments: json!({"owner":"acme","repo":"demo","sha":"feature/demo","perPage":15}),
+        }).unwrap();
+        assert_eq!(commits.tool, COMMIT_LIST_TOOL);
+        assert_eq!(commits.endpoint, OFFICIAL_REPOS_READONLY_ENDPOINT);
+        assert_eq!(commits.payload["params"]["arguments"], json!({
+            "owner":"acme","repo":"demo","sha":"feature/demo","perPage":15,
+            "fields":["sha","html_url","commit"]
+        }));
+
+        let repository = authorize_call(&store, &ToolCallRequest {
+            project_id: 1,
+            repository: "acme/demo".into(),
+            tool: REPOSITORY_SEARCH_TOOL.into(),
+            arguments: json!({"owner":"acme","repo":"demo"}),
+        }).unwrap();
+        assert_eq!(repository.tool, REPOSITORY_SEARCH_TOOL);
+        assert_eq!(repository.endpoint, OFFICIAL_REPOS_READONLY_ENDPOINT);
+        assert_eq!(repository.payload["params"]["name"], json!(REPOSITORY_SEARCH_TOOL));
+        assert_eq!(repository.payload["params"]["arguments"], json!({
+            "query":"repo:acme/demo","perPage":1,"minimal_output":true
+        }));
+    }
+
+    #[test]
+    fn new_readonly_tools_reject_out_of_scope_arguments_and_repository_mismatch() {
+        let mut store = store();
+        enable(&mut store, 1, "acme/demo");
+
+        let mismatch = ToolCallRequest {
+            project_id: 1,
+            repository: "acme/demo".into(),
+            tool: PULL_REQUEST_LIST_TOOL.into(),
+            arguments: json!({"owner":"acme","repo":"other"}),
+        };
+        assert_eq!(rejected_without_transport(&store, &mismatch).code, "repository_mismatch");
+
+        let cases = [
+            (PULL_REQUEST_LIST_TOOL, json!({"owner":"acme","repo":"demo","direction":"desc"})),
+            (BRANCH_LIST_TOOL, json!({"owner":"acme","repo":"demo","perPage":0})),
+            (COMMIT_LIST_TOOL, json!({"owner":"acme","repo":"demo","sha":"../main"})),
+            (COMMIT_LIST_TOOL, json!({"owner":"acme","repo":"demo","path":"secret"})),
+            (REPOSITORY_SEARCH_TOOL, json!({"owner":"acme","repo":"demo","query":"org:other"})),
+            (REPOSITORY_SEARCH_TOOL, json!({"owner":"acme","repo":"demo","perPage":100})),
+        ];
+        for (tool, arguments) in cases {
+            let bad = ToolCallRequest {
+                project_id: 1,
+                repository: "acme/demo".into(),
+                tool: tool.into(),
+                arguments,
+            };
+            assert_eq!(rejected_without_transport(&store, &bad).code, "invalid_arguments", "{tool}");
+        }
+    }
+
+    #[test]
+    fn multiresource_tool_payloads_are_parsed_strictly_and_text_envelopes_are_supported() {
+        let pull_requests = json!([
+            {"number":24,"title":"Draft PR","state":"open","draft":true,"user":{"login":"owner"},"updated_at":"2026-12-19T00:00:00Z"},
+            {"number":25,"title":"No draft flag","state":"closed"}
+        ]);
+        let text_envelope = json!({
+            "content": [{"type": "text", "text": pull_requests.to_string()}],
+            "isError": false
+        });
+        let payload = tool_result_payload(&text_envelope).unwrap();
+        let rows = parse_pull_request_list_payload(&payload).unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].number, 24);
+        assert!(rows[0].draft);
+        assert_eq!(rows[0].author.as_deref(), Some("owner"));
+        assert!(!rows[1].draft);
+        assert_eq!(rows[1].author, None);
+
+        let sha = "a".repeat(40);
+        let branches = json!([{"name":"main","sha":sha,"protected":true}]);
+        let rows = parse_branch_list_payload(&branches).unwrap();
+        assert_eq!(rows[0].name, "main");
+        assert_eq!(rows[0].sha, sha);
+        assert!(rows[0].protected);
+
+        let commits = json!([{
+            "sha": sha,
+            "commit": {"message":"subject\n\nbody","author":{"name":"A U Thor","date":"2026-12-19T00:00:00Z"}}
+        }]);
+        let rows = parse_commit_list_payload(&commits).unwrap();
+        assert_eq!(rows[0].sha, sha);
+        assert_eq!(rows[0].message, "subject\n\nbody");
+        assert_eq!(rows[0].author_name.as_deref(), Some("A U Thor"));
+        assert_eq!(rows[0].authored_at.as_deref(), Some("2026-12-19T00:00:00Z"));
+
+        let repo = parse_repository_info_payload(&json!({"items":[
+            {"full_name":"other/repo"},
+            {"full_name":"Acme/Demo","description":"demo repo","default_branch":"main","private":false,"archived":false,"updated_at":"2026-12-19T00:00:00Z","open_issues_count":3}
+        ]}), "acme/demo").unwrap();
+        assert_eq!(repo.full_name, "acme/demo");
+        assert_eq!(repo.description.as_deref(), Some("demo repo"));
+        assert_eq!(repo.default_branch.as_deref(), Some("main"));
+        assert_eq!(repo.private, Some(false));
+        assert_eq!(repo.open_issues_count, Some(3));
+
+        let missing = parse_repository_info_payload(&json!({"items":[]}), "acme/demo").unwrap_err();
+        assert_eq!(missing.code, "repository_not_found");
+        assert!(parse_branch_list_payload(&json!([{"name":"main","sha":"not-a-sha"}])).is_err());
+    }
+
+    #[test]
     fn local_fixture_list_is_explicitly_non_live_and_filters_state() {
         let mut store = store();
         enable(&mut store, 1, "acme/demo");
@@ -1199,5 +1820,57 @@ mod tests {
         assert!(!result.issues.is_empty(), "live repository should have issues");
         assert!(result.total_count.unwrap_or(0) >= result.issues.len() as u64);
         assert!(result.issues.iter().all(|issue| issue.number > 0 && !issue.title.is_empty()));
+    }
+
+    #[test]
+    #[ignore = "requires a local gh auth login and network access to the official GitHub MCP endpoint"]
+    fn live_github_mcp_reads_repository_pull_requests_branches_and_commits() {
+        let mut store = store();
+        enable(&mut store, 1, "waynewayne893/Libravion");
+        let authorized = |tool: &str| {
+            authorize_call(&store, &request(1, "waynewayne893/Libravion", tool)).unwrap()
+        };
+
+        let info = call_live_authorized(&authorized(REPOSITORY_SEARCH_TOOL)).unwrap();
+        match info {
+            GithubReadResult::Repository(info) => {
+                assert_eq!(info.endpoint, OFFICIAL_REPOS_READONLY_ENDPOINT);
+                assert_eq!(info.repository_info.full_name, "waynewayne893/libravion");
+                assert!(info.repository_info.default_branch.is_some());
+            }
+            _ => panic!("expected repository result"),
+        }
+
+        let pull_requests = call_live_authorized(&authorized(PULL_REQUEST_LIST_TOOL)).unwrap();
+        match pull_requests {
+            GithubReadResult::PullRequests(result) => {
+                assert_eq!(result.endpoint, OFFICIAL_PULL_REQUESTS_READONLY_ENDPOINT);
+                assert!(!result.pull_requests.is_empty());
+                assert!(result.pull_requests.iter().all(|pr| pr.number > 0 && !pr.title.is_empty()));
+            }
+            _ => panic!("expected pull request result"),
+        }
+
+        let mut branch_request = request(1, "waynewayne893/Libravion", BRANCH_LIST_TOOL);
+        branch_request.arguments["perPage"] = json!(100);
+        let branches = call_live_authorized(&authorize_call(&store, &branch_request).unwrap()).unwrap();
+        match branches {
+            GithubReadResult::Branches(result) => {
+                assert_eq!(result.endpoint, OFFICIAL_REPOS_READONLY_ENDPOINT);
+                assert!(!result.branches.is_empty());
+                assert!(result.branches.iter().any(|branch| branch.name == "main"));
+            }
+            _ => panic!("expected branch result"),
+        }
+
+        let commits = call_live_authorized(&authorized(COMMIT_LIST_TOOL)).unwrap();
+        match commits {
+            GithubReadResult::Commits(result) => {
+                assert_eq!(result.endpoint, OFFICIAL_REPOS_READONLY_ENDPOINT);
+                assert!(!result.commits.is_empty());
+                assert!(result.commits.iter().all(|commit| valid_object_sha(&commit.sha) && !commit.message.is_empty()));
+            }
+            _ => panic!("expected commit result"),
+        }
     }
 }

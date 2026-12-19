@@ -158,14 +158,14 @@ async fn github_mcp_call(
     window: tauri::WebviewWindow,
     core: State<'_, Core>,
     request: github_mcp::ToolCallRequest,
-) -> Ipc<github_mcp::IssueListResult> {
+) -> Ipc<github_mcp::GithubReadResult> {
     only_main_window(&window)?;
     let authorized = {
         let db = core.db()?;
         github_mcp::authorize_call(&db, &request).map_err(|e| e.to_string())?
     };
     tauri::async_runtime::spawn_blocking(move || {
-        github_mcp::call_live_list_issues_authorized(&authorized)
+        github_mcp::call_live_authorized(&authorized)
     })
     .await
     .map_err(|_| "GitHub MCP 读取中断".to_owned())?

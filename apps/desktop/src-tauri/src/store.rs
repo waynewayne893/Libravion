@@ -532,4 +532,43 @@ mod tests {
         std::fs::remove_file(file)?;
         Ok(())
     }
+
+    #[test]
+    fn project_session_association_and_selection_survive_reopen() -> Result<()> {
+        let file = std::env::temp_dir().join(format!(
+            "libravion-session-project-{}-{}.db",
+            std::process::id(),
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_nanos()
+        ));
+        {
+            let mut db = Store::open(&file)?;
+            db.edit(Project { name: "Alpha".into() })?;
+            db.edit(Project { name: "Beta".into() })?;
+            let with_alpha = db.edit(Session { project: Some(1), name: "Alpha chat".into() })?;
+            assert_eq!(with_alpha["project"], 1);
+            assert_eq!(with_alpha["session"], 1);
+            let with_beta = db.edit(Session { project: Some(2), name: "Beta chat".into() })?;
+            assert_eq!(with_beta["session"], 2);
+            assert_eq!(with_beta["sessions"].as_array().unwrap().len(), 1);
+            assert_eq!(with_beta["sessions"][0]["name"], "Beta chat");
+            // The foreign key guard keeps a session inside its own project on explicit selection too.
+            assert!(db.edit(Select { project: Some(1), session: Some(2) }).is_err());
+            let restored = db.edit(Select { project: Some(1), session: Some(1) })?;
+            assert_eq!(restored["project"], 1);
+            assert_eq!(restored["session"], 1);
+            assert_eq!(restored["sessions"].as_array().unwrap().len(), 1);
+            assert_eq!(restored["sessions"][0]["name"], "Alpha chat");
+        }
+        {
+            let db = Store::open(&file)?;
+            let snap = db.snapshot()?;
+            assert_eq!(snap["project"], 1);
+            assert_eq!(snap["session"], 1);
+            assert_eq!(snap["sessions"].as_array().unwrap().len(), 1);
+            assert_eq!(snap["sessions"][0]["name"], "Alpha chat");
+            assert_eq!(snap["projects"].as_array().unwrap().len(), 2);
+        }
+        std::fs::remove_file(file)?;
+        Ok(())
+    }
 }

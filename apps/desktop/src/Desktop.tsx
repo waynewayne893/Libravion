@@ -52,6 +52,7 @@ import {
 import { WorkspaceIdentityCard } from './HarnessPanels'
 import { ProjectFolderCard } from './ProjectFolderCard'
 import { ProjectGithubMcpCard } from './ProjectGithubMcpCard'
+import { ProjectWorkspaceContextCard } from './ProjectWorkspaceContextCard'
 import { type Catalog, type ModelSpec, selectEffortOnModelChange, validateSelection } from './models'
 import {
   beginConnectAttempt,
@@ -2116,6 +2117,11 @@ export function Desktop() {
       </div>
 
       <ProjectFolderCard projectId={project.id} />
+      <ProjectWorkspaceContextCard
+        projectId={project.id}
+        previewSessions={previewSessions}
+        codexSessionCount={data.sessions.length}
+      />
       <ProjectGithubMcpCard projectId={project.id} />
 
       <div className="alpha2-card">
