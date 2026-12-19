@@ -1619,7 +1619,7 @@ export function Desktop() {
     effortOverride: string,
     agent: PreviewAgent,
     projectId: number | null,
-  ): Promise<boolean> {
+  ): Promise<boolean | 'unknown'> {
     const prompt = text.trim()
     if (!prompt || !validComposerProject(projectId)) return false
     const start = ++latestComposerStart.current
@@ -1689,7 +1689,8 @@ export function Desktop() {
       if (request === null) return false
       setPreviewNotice(null)
       setDshDrafts(previous => ({ ...previous, [fresh.id]: prompt }))
-      return await sendPreviewTurn(prompt, agent, fresh, request, prepared.selection)
+      const sent = await sendPreviewTurn(prompt, agent, fresh, request, prepared.selection)
+      return preview.pendingRequest(fresh.id) === request ? 'unknown' : sent
     } catch (e) {
       notePreviewFailure(agent, agentName + ' 未能开始这次对话，已停止发送。')
       return false

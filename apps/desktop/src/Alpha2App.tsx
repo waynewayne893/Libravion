@@ -95,7 +95,7 @@ export type Alpha2AppProps = {
     effort: string,
     agent: HostAgentId,
     projectId: number | null,
-  ) => Promise<boolean>
+  ) => Promise<boolean | 'unknown'>
   onStopCodex: (sessionId: string, stopToken: string) => void
   onStopPreview: (agent: HostAgentId, id: string, request: string) => void
   onPreviewConnect: (agent: HostAgentId) => void
@@ -278,9 +278,9 @@ export function Alpha2App(props: Alpha2AppProps) {
           : isPreviewHostAgent(composerAgentId)
             ? await props.onStartPreviewSession(text, composerModelId, composerThinking, composerAgentId, targetProjectId)
             : false
-      // The draft is only cleared when the message really left the workspace.
-      // A failed send keeps the text so nothing is lost.
-      if (sent) {
+      // An uncertain first turn owns its draft in the locked session. Do
+      // not leave a second, sendable copy in the new-conversation composer.
+      if (sent === true || sent === 'unknown') {
         setComposerDrafts(current => {
           // An awaited receipt owns only the submitted draft in its original scope.
           if (current[composerScope] !== composerText) return current

@@ -61,6 +61,7 @@ export type PreviewHost = {
   run: (operation: PreviewOperation) => Promise<PreviewSnapshot | null>
   cancel: (agent: PreviewAgent, id: string, request: string) => Promise<boolean>
   /** The last host error, readable synchronously by the caller. */
+  pendingRequest: (id: string) => string | undefined
   notSentRef: { current: boolean }
   lastErrorRef: { current: string }
 }
@@ -391,5 +392,6 @@ export function usePreviewHost(): PreviewHost {
     return () => window.clearInterval(timer)
   }, [loading, commit])
 
-  return { snapshot, loading, busy, error, stream, timings, refresh, run, cancel, notSentRef, lastErrorRef }
+  return { snapshot, loading, busy, error, stream, timings, refresh, run, cancel, notSentRef, lastErrorRef,
+    pendingRequest: id => pending.current.get(id)?.request }
 }

@@ -439,7 +439,7 @@ for (const first of ['codex', 'dsh']) {
     }
   })
 }
-for (const mode of ['rejected IPC', 'unknown snapshot', 'not sent']) {
+for (const mode of ['rejected IPC', 'unknown snapshot', 'new session', 'not sent']) {
   test('DSH result gate: ' + mode, async () => {
     crossProject = true
     data = projectSnapshot(42, null)
@@ -459,15 +459,23 @@ for (const mode of ['rejected IPC', 'unknown snapshot', 'not sent']) {
     }
     snapshot.sessions.push(session)
     snapshot.sessions.push({ ...session, id: '12', nativeSessionId: 'native-12', title: 'DSH sibling' })
+    if (mode === 'new session') {
+      snapshot.sessions.shift()
+      session.projectId = null
+    }
     const calls = []
     const delayed = Promise.withResolvers()
     let read = 0
     previewPeer = async ({ request }) => {
       calls.push(request)
+      if (request.op === 'new') {
+        snapshot.sessions.push(session)
+        return { ...structuredClone(snapshot), createdSessionId: session.id }
+      }
       const result = structuredClone(snapshot)
       if (request.op === 'send') {
         if (mode === 'not sent') return { notSent: owner }
-        if (mode === 'rejected IPC') throw Error('transport closed')
+        if (mode === 'rejected IPC' || mode === 'new session') throw Error('transport closed')
         result.sessions[0].locked = true
         result.sessions[0].history.push({ request: owner.request, prompt: 'keep draft', state: 'unknown' })
       }
@@ -496,7 +504,7 @@ for (const mode of ['rejected IPC', 'unknown snapshot', 'not sent']) {
       const input = () => root.findAllByType('textarea')[0]
       const write = value => act(async () => { input().props.onChange({ target: { value } }) })
       const send = () => root.findAll(n => n.type === 'button' && textOf(n) === '发送')[0]
-      await click('Birch DSH')
+      if (mode !== 'new session') await click('Birch DSH')
       await write('keep draft')
       await act(async () => { send().props.onClick() })
       assert.equal(input().props.value, 'keep draft')
@@ -511,6 +519,10 @@ for (const mode of ['rejected IPC', 'unknown snapshot', 'not sent']) {
         assert.equal(input().props.value, 'keep draft')
       }
       locked()
+      if (mode === 'new session') {
+        assert.equal(calls.filter(c => c.op === 'send').length, 1)
+        return
+      }
       for (let i = 0; i < 3; ++i) {
         await click('只读核对结果')
         locked()
