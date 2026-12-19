@@ -6,6 +6,7 @@
 // it never changes a gate, never approves a permission request and never
 // triggers a quota read for an agent whose gate is not proven.
 
+import type { PreviewExpectedSelection } from './previewPolicy'
 import { Channel, invoke } from '@tauri-apps/api/core'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
@@ -27,7 +28,7 @@ export type PreviewOperation =
   | { op: 'resume'; agent: PreviewAgent; id: string }
   | { op: 'reconcile'; agent: PreviewAgent; id: string }
   | { op: 'select'; agent: PreviewAgent; id: string; key: string; value: string }
-  | { op: 'send'; agent: PreviewAgent; id: string; request: string; text: string }
+  | { op: 'send'; agent: PreviewAgent; id: string; request: string; text: string; selection: PreviewExpectedSelection }
   | { op: 'cancel'; agent: PreviewAgent; id: string; request: string }
   | { op: 'quota'; agent: PreviewAgent }
 

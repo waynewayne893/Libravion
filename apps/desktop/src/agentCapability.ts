@@ -33,6 +33,7 @@ export type CapabilityModel = {
   supportsThinkingEffort: boolean
   thinkingLevels: ThinkingLevel[]
   defaultThinkingLevel?: ThinkingLevel
+  defaultThinkingValue?: string
   effortOptions: ThinkingOption[]
 }
 
@@ -126,6 +127,9 @@ export function defaultModelFor(manifest: AgentCapabilityManifest): CapabilityMo
 
 export function defaultThinkingFor(model: CapabilityModel | undefined): string {
   if (!model || !model.supportsThinkingEffort) return ''
+  if (model.effortOptions.some(option => option.value === model.defaultThinkingValue)) {
+    return model.defaultThinkingValue ?? ''
+  }
   const preferred = model.defaultThinkingLevel
   if (preferred) {
     const match = model.effortOptions.find(option => option.level === preferred)
@@ -249,6 +253,7 @@ function modelsFromCatalog(catalog: PreviewCatalog | null | undefined): Capabili
       effortOptions,
     }
     if (option.value === catalog?.currentModel && catalog?.currentEffort) {
+      model.defaultThinkingValue = catalog.currentEffort
       const current = normalizeThinkingLevel(catalog.currentEffort)
       if (current && levels.includes(current)) model.defaultThinkingLevel = current
     }

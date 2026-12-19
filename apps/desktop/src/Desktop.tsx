@@ -111,6 +111,8 @@ import type { PendingDecision } from './GlobalActivityDrawer'
 import { matchesPreviewTurn, type PreviewAgent, type PreviewSession } from './nativePreviewModel'
 import {
   decidePreviewTurn,
+  preparePreviewSelection,
+  type PreviewExpectedSelection,
   PREVIEW_BLOCK_COPY,
   previewSelectionRequired,
 } from './previewPolicy'
@@ -1480,49 +1482,23 @@ export function Desktop() {
   async function applyPreviewSelection(
     modelValue: string,
     effortValue: string,
-    sessionTarget?: PreviewSession | null,
-  ): Promise<boolean> {
-    const target = sessionTarget ?? activePreviewSession
-    if (!target) return false
-    if (!target.config) {
-      if (modelValue || effortValue) {
-        notePreviewFailure(target.agent, PREVIEW_BLOCK_COPY.noCatalog)
-        return false
-      }
-      return true
+    target: PreviewSession | null = activePreviewSession,
+    snapshot = preview.snapshot,
+  ) {
+    if (!target || !snapshot) return null
+    const prepared = await preparePreviewSelection(
+      snapshot, target, modelValue, effortValue,
+      async (key, value) => {
+        const next = await preview.run({ op: 'select', agent: target.agent, id: target.id, key, value })
+        if (!next) await preview.refresh() // Status only: never retries the selector or sends the draft.
+        return next
+      },
+    )
+    if (!prepared.ok) {
+      notePreviewFailure(target.agent, prepared.reason)
+      return null
     }
-    try {
-      if (modelValue && target.config.modelConfigId && target.config.currentModel !== modelValue) {
-        const applied = await preview.run({
-          op: 'select',
-          agent: target.agent,
-          id: target.id,
-          key: target.config.modelConfigId,
-          value: modelValue,
-        })
-        if (!applied) {
-          notePreviewFailure(target.agent, PREVIEW_BLOCK_COPY.modelFailed)
-          return false
-        }
-      }
-      if (effortValue && target.config.effortConfigId && target.config.currentEffort !== effortValue) {
-        const applied = await preview.run({
-          op: 'select',
-          agent: target.agent,
-          id: target.id,
-          key: target.config.effortConfigId,
-          value: effortValue,
-        })
-        if (!applied) {
-          notePreviewFailure(target.agent, PREVIEW_BLOCK_COPY.effortFailed)
-          return false
-        }
-      }
-      return true
-    } catch (e) {
-      notePreviewFailure(target.agent, '模型或思考强度未能应用，已停止发送。')
-      return false
-    }
+    return prepared
   }
 
   async function startCodexSession(
@@ -1585,10 +1561,11 @@ export function Desktop() {
       setActivePreview({ agent, id: fresh.id })
       // The model and the thinking strength are applied to the fresh session
       // before the turn starts. A failure here stops the send.
-      if (!(await applyPreviewSelection(modelOverride, effortOverride, fresh))) return false
+      const prepared = await applyPreviewSelection(modelOverride, effortOverride, fresh, created)
+      if (!prepared) return false
       // The state of the fresh snapshot is used, not the one from the render
       // that started this call: it is the only one that knows the new session.
-      const state = created.agents?.[agent]
+      const state = prepared.snapshot.agents[agent]
       const request = state?.next ?? null
       const decision = decidePreviewTurn({
         agentName,
@@ -1610,7 +1587,7 @@ export function Desktop() {
       // The policy only allows the turn when a request identity exists.
       if (request === null) return false
       setPreviewNotice(null)
-      return await sendPreviewTurn(prompt, agent, fresh, request)
+      return await sendPreviewTurn(prompt, agent, fresh, request, prepared.selection)
     } catch (e) {
       notePreviewFailure(agent, agentName + ' 未能开始这次对话，已停止发送。')
       return false
@@ -1656,9 +1633,14 @@ export function Desktop() {
     // The policy only allows the turn when a request identity exists.
     if (request === null) return false
     // The model and thinking strength must be applied before the turn starts.
-    if (!(await applyPreviewSelection(modelOverride, effortOverride, target))) return false
+    const prepared = await applyPreviewSelection(modelOverride, effortOverride, target)
+    if (!prepared) return false
+    if (prepared.snapshot.agents[agent].next !== request) {
+      notePreviewFailure(agent, PREVIEW_BLOCK_COPY.requestChanged)
+      return false
+    }
     setPreviewNotice(null)
-    return await sendPreviewTurn(prompt, agent, target, request)
+    return await sendPreviewTurn(prompt, agent, target, request, prepared.selection)
   }
 
   /** Sends one turn into an open host session. */
@@ -1667,6 +1649,7 @@ export function Desktop() {
     agent: PreviewAgent,
     target: PreviewSession,
     request: string,
+    selection: PreviewExpectedSelection,
   ): Promise<boolean> {
     try {
       const sent = await preview.run({
@@ -1674,6 +1657,7 @@ export function Desktop() {
         agent,
         id: target.id,
         request,
+        selection,
         text: prompt,
       })
       // The draft is cleared only when the host accepted the turn.

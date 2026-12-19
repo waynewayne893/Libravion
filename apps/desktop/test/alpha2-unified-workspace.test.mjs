@@ -14,9 +14,10 @@ import {
   buildAgyManifest,
   buildCodexManifest,
   buildDshManifest,
+  defaultThinkingFor,
 } from '../src/agentCapability.ts'
 import { groupUnifiedSessions, previewSessionsToUnified } from '../src/unifiedSession.ts'
-import { decidePreviewTurn, previewSelectionRequired, PREVIEW_BLOCK_COPY } from '../src/previewPolicy.ts'
+import { decidePreviewTurn, preparePreviewSelection, previewSelectionRequired, PREVIEW_BLOCK_COPY } from '../src/previewPolicy.ts'
 import { isPreviewSnapshot, matchesPreviewTurn, resolveCancelReceipt } from '../src/nativePreviewModel.ts'
 
 globalThis.window = globalThis
@@ -620,4 +621,31 @@ test('a delayed cancel receipt cannot update a later turn in the same Preview se
     if (renderer) await act(async () => { renderer.unmount() })
     globalThis.__TAURI_INTERNALS__ = previousTauri
   }
+})
+
+test('an explicit choice must not be ignored when a selector is absent', () => {
+  assert.equal(previewSelectionRequired({ ...agyCatalog, effortConfigId: null }, 'gemini-4-neon', 'high'), true)
+  assert.equal(previewSelectionRequired({ ...agyCatalog, modelConfigId: null }, 'gemini-4-neon', ''), true)
+})
+
+test('switching models re-reads the selector and re-applies an effort reset by the model switch', async () => {
+  const calls = []
+  const view = { id: 'agy-a', agent: 'antigravity', nativeSessionId: 'native-a', open: true, locked: false }
+  const state = config => ({ agents: { antigravity: agyState() }, sessions: [{ ...view, config }] })
+  const initial = { ...agyCatalog, models: [...agyCatalog.models, { value: 'gemini-4-carbon' }] }
+  const postModel = { ...initial, currentModel: 'gemini-4-carbon', currentEffort: 'low', effortConfigId: 'replacement-effort' }
+  const outcome = await preparePreviewSelection(state(initial), view, 'gemini-4-carbon', 'high', async (key, value) => {
+    calls.push([key, value])
+    return key === 'model' ? state(postModel) : state({ ...postModel, currentEffort: 'high' })
+  })
+  assert.deepEqual(calls, [['model', 'gemini-4-carbon'], ['replacement-effort', 'high']])
+  assert.deepEqual(outcome.selection, { model: 'gemini-4-carbon', effort: 'high' })
+  const wrong = await preparePreviewSelection(state(initial), view, 'gemini-4-carbon', 'high', async () =>
+    ({ ...state(postModel), sessions: [{ ...view, nativeSessionId: 'native-b', config: postModel }] }))
+  assert.deepEqual(wrong, { ok: false, reason: PREVIEW_BLOCK_COPY.modelFailed })
+  const choice = buildAgyManifest({ state: agyState(), isolation: agyIsolation, catalog: {
+    ...agyCatalog, currentEffort: 'high-extended',
+    efforts: [{ value: 'high', name: 'High' }, { value: 'high-extended', name: 'Extended High' }],
+  } }).models[0]
+  assert.equal(defaultThinkingFor(choice), 'high-extended')
 })

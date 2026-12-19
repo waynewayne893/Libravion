@@ -1,3 +1,5 @@
+import type { PreviewSession, PreviewSnapshot } from './nativePreviewModel.ts'
+
 // The policy that decides whether a local host turn may start.
 //
 // Every input is a fact reported by the host. The policy never guesses: a
@@ -8,6 +10,9 @@
 
 /** The fixed user copy for a blocked host operation. */
 export const PREVIEW_BLOCK_COPY = {
+  requestChanged: '会话状态已更新，消息未发出。请核对后再发送。',
+  modelUnsupported: '此会话不支持所选模型，已停止发送。',
+  effortUnsupported: '当前模型不支持所选思考强度，已停止发送。',
   noCatalog: '该会话尚未取得模型目录，无法应用所选模型或思考强度，已停止发送。',
   modelFailed: '所选模型未能应用，已停止发送。',
   effortFailed: '所选思考强度未能应用，已停止发送。',
@@ -30,8 +35,8 @@ export function previewSelectionRequired(
   effort: string,
 ): boolean {
   if (!catalog) return Boolean(model || effort)
-  if (model && catalog.modelConfigId && catalog.currentModel !== model) return true
-  if (effort && catalog.effortConfigId && catalog.currentEffort !== effort) return true
+  if (model && (!catalog.modelConfigId || catalog.currentModel !== model)) return true
+  if (effort && (!catalog.effortConfigId || catalog.currentEffort !== effort)) return true
   return false
 }
 
@@ -72,4 +77,40 @@ export function decidePreviewTurn(facts: PreviewTurnFacts): PreviewTurnDecision 
     return { ok: false, reason: PREVIEW_BLOCK_COPY.noCatalog }
   }
   return { ok: true }
+}
+
+export type PreviewExpectedSelection = { model: string; effort: string | null }
+export async function preparePreviewSelection(initial: PreviewSnapshot, target: PreviewSession, model: string, effort: string, select: (key: string, value: string) => Promise<PreviewSnapshot | null>): Promise<{ ok: true; snapshot: PreviewSnapshot; selection: PreviewExpectedSelection } | { ok: false; reason: string }> {
+  let snapshot = initial
+  const current = () => {
+    const state = snapshot.agents[target.agent]
+    if (!state?.connected || state.blocked || !target.nativeSessionId) return undefined
+    return snapshot.sessions.find(item => item.agent === target.agent && item.id === target.id &&
+      item.nativeSessionId === target.nativeSessionId && item.open && !item.locked)?.config
+  }
+  const fail = (reason: string) => ({ ok: false as const, reason })
+  let cfg = current()
+  if (!cfg) return fail(PREVIEW_BLOCK_COPY.noCatalog)
+  if (model) {
+    if (!cfg.modelConfigId || !cfg.models.some(item => item.value === model)) return fail(PREVIEW_BLOCK_COPY.modelUnsupported)
+    if (cfg.currentModel !== model) {
+      const updated = await select(cfg.modelConfigId, model)
+      if (!updated) return fail(PREVIEW_BLOCK_COPY.modelFailed)
+      snapshot = updated
+      cfg = current()
+      if (!cfg || cfg.currentModel !== model) return fail(PREVIEW_BLOCK_COPY.modelFailed)
+    }
+  }
+  if (effort) {
+    if (!cfg.effortConfigId || !cfg.efforts.some(item => item.value === effort)) return fail(PREVIEW_BLOCK_COPY.effortUnsupported)
+    if (cfg.currentEffort !== effort) {
+      const updated = await select(cfg.effortConfigId, effort)
+      if (!updated) return fail(PREVIEW_BLOCK_COPY.effortFailed)
+      snapshot = updated
+      cfg = current()
+      if (!cfg || cfg.currentEffort !== effort) return fail(PREVIEW_BLOCK_COPY.effortFailed)
+    }
+  }
+  if (!cfg.currentModel || (model && cfg.currentModel !== model)) return fail(PREVIEW_BLOCK_COPY.modelFailed)
+  return { ok: true, snapshot, selection: { model: cfg.currentModel, effort: cfg.currentEffort } }
 }

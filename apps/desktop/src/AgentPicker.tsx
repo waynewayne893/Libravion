@@ -206,7 +206,9 @@ export function AgentPicker({
               disabled={disabled}
               onClick={() => onThinkingChange(option.value)}
             >
-              {option.level ? THINKING_LEVEL_LABELS[option.level] : option.label}
+              {option.level && model.effortOptions.filter(item => item.level === option.level).length > 1
+                ? THINKING_LEVEL_LABELS[option.level] + ' · ' + option.value
+                : option.level ? THINKING_LEVEL_LABELS[option.level] : option.label}
             </button>
           ))}
         </div>

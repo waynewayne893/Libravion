@@ -421,7 +421,7 @@ export function Alpha2App(props: Alpha2AppProps) {
                 modelId={previewView.modelId}
                 thinking={previewView.thinking}
                 onModelChange={model =>
-                  props.onPreviewModelChange(model, previewView?.thinking ?? '')
+                  props.onPreviewModelChange(model, '')
                 }
                 onThinkingChange={effort =>
                   props.onPreviewModelChange(previewView?.modelId ?? '', effort)

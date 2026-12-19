@@ -41,7 +41,21 @@ fn parse(v: Value) -> Request {
 }
 
 fn call(h: &Host, v: Value) -> Result<Value, String> {
-    h.handle(parse(v), |_| {})
+    h.handle(parse_for(h, v), |_| {})
+}
+
+fn parse_for(h: &Host, mut v: Value) -> Request {
+    if v["op"] == "send" && v.get("selection").is_none() {
+        let status = h.handle(parse(json!({"op":"status"})), |_| {}).unwrap();
+        let session = status["sessions"].as_array().unwrap().iter()
+            .find(|session| session["agent"] == v["agent"] && session["id"] == v["id"]);
+        if let Some(session) = session {
+            v["selection"] = json!({"model":session["model"].as_str().unwrap_or(""), "effort":session["effort"]});
+        } else {
+            v["selection"] = json!({"model":"", "effort":null});
+        }
+    }
+    parse(v)
 }
 
 fn ok(h: &Host, v: Value) -> Value {
@@ -143,7 +157,7 @@ fn dsh_preview_dynamic_config_streams_and_persists_public_text_only() {
     let events = Rc::new(RefCell::new(Vec::<Value>::new()));
     let got = h
         .handle(
-            parse(json!({"op":"send","agent":"dsh","id":id,"request":next,"text":"hello"})),
+            parse_for(&h, json!({"op":"send","agent":"dsh","id":id,"request":next,"text":"hello"})),
             |event| events.borrow_mut().push(event),
         )
         .unwrap();
@@ -204,7 +218,7 @@ fn antigravity_preview_dynamic_model_refreshes_effort_and_streams() {
     let events = Rc::new(RefCell::new(Vec::<Value>::new()));
     let got = h
         .handle(
-            parse(json!({"op":"send","agent":"antigravity","id":id,"request":next,"text":"hello agy"})),
+            parse_for(&h, json!({"op":"send","agent":"antigravity","id":id,"request":next,"text":"hello agy"})),
             |event| events.borrow_mut().push(event),
         )
         .unwrap();
@@ -378,7 +392,7 @@ fn cancel_is_queued_while_prompt_is_in_flight_and_never_claims_stop_proof() {
     let send_next = next.clone();
     let worker = std::thread::spawn(move || {
         sender.handle(
-            parse(json!({"op":"send","agent":"dsh","id":send_id,"request":send_next,"text":"slow"})),
+            parse_for(&sender, json!({"op":"send","agent":"dsh","id":send_id,"request":send_next,"text":"slow"})),
             |event| {
                 let _ = tx.send(event);
             },
@@ -965,7 +979,7 @@ fn agy_live_native_session_when_authorized() {
         let next = s["agents"]["antigravity"]["next"].as_str().unwrap().to_string();
         let mut deltas = 0u32;
         let sent = h.handle(
-            parse(json!({"op":"send","agent":"antigravity","id":id,"request":next,"text":"Reply with exactly OK"})),
+            parse_for(&h, json!({"op":"send","agent":"antigravity","id":id,"request":next,"text":"Reply with exactly OK"})),
             |event| {
                 if event["kind"] == "delta" {
                     deltas += 1;
@@ -1011,7 +1025,7 @@ fn agy_live_native_session_when_authorized() {
     let (tx, rx) = std::sync::mpsc::channel::<Value>();
     let worker = std::thread::spawn(move || {
         sender.handle(
-            parse(json!({"op":"send","agent":"antigravity","id":send_id,"request":send_next,"text":"Count from 1 to 20, one number per line."})),
+            parse_for(&sender, json!({"op":"send","agent":"antigravity","id":send_id,"request":send_next,"text":"Count from 1 to 20, one number per line."})),
             move |event| {
                 let _ = tx.send(event);
             },
@@ -1027,4 +1041,24 @@ fn agy_live_native_session_when_authorized() {
     assert_eq!(s["stopConfirmed"], false);
     assert!(h.close());
     assert_eq!(agy_processes_for(&gemini), 0, "runtime was not released after cancel");
+}
+
+#[test]
+fn send_rejects_stale_frontend_selection_before_recording_or_prompting() {
+    let h = host_for("selection-identity", "normal");
+    ok(&h, json!({"op":"connect","agent":"dsh"}));
+    let initial = ok(&h, json!({"op":"new","agent":"dsh"}));
+    let id = initial["sessions"][0]["id"].as_str().unwrap();
+    let next = initial["agents"]["dsh"]["next"].as_str().unwrap();
+    for selection in [json!({"model":"stale","effort":initial["sessions"][0]["effort"]}),
+        json!({"model":initial["sessions"][0]["model"],"effort":"stale"})] {
+        let request = parse(json!({"op":"send","agent":"dsh","id":id,"request":next,"text":"must not send","selection":selection}));
+        let mut emits = 0;
+        assert!(h.handle(request, |_| emits += 1).is_err());
+        assert_eq!(emits, 0);
+        let status = ok(&h, json!({"op":"status"}));
+        assert_eq!(status["agents"]["dsh"]["next"], next);
+        assert!(status["sessions"][0]["history"].as_array().unwrap().is_empty());
+    }
+    assert!(serde_json::from_value::<Request>(json!({"op":"send","agent":"dsh","id":id,"request":next,"text":"missing selection"})).is_err());
 }

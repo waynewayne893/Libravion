@@ -67,10 +67,17 @@ pub enum Request {
     List { agent: PreviewAgent },
     Resume { agent: PreviewAgent, id: String },
     Select { agent: PreviewAgent, id: String, key: String, value: String },
-    Send { agent: PreviewAgent, id: String, request: String, text: String },
+    Send { agent: PreviewAgent, id: String, request: String, text: String, selection: ExpectedSelection },
     Cancel { agent: PreviewAgent, id: String, request: String },
     Reconcile { agent: PreviewAgent, id: String },
     Quota { agent: PreviewAgent },
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ExpectedSelection {
+    model: String,
+    effort: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -832,7 +839,7 @@ impl Host {
                     Request::List { agent } => self.refresh_presence(&mut inner, agent)?,
                     Request::Resume { agent, id } => self.resume(&mut inner, agent, &id)?,
                     Request::Select { agent, id, key, value } => self.select(&mut inner, agent, &id, &key, &value)?,
-                    Request::Send { agent, id, request, text } => self.send(&mut inner, agent, &id, &request, &text, &mut emit)?,
+                    Request::Send { agent, id, request, text, selection } => self.send(&mut inner, agent, &id, &request, &text, &selection, &mut emit)?,
                     Request::Reconcile { agent, id } => self.reconcile(&mut inner, agent, &id)?,
                     Request::Quota { agent } => self.read_quota(&mut inner, agent)?,
                     Request::Cancel { .. } | Request::Connect { .. } | Request::AutoStart {} | Request::Status {} => unreachable!(),
@@ -1341,6 +1348,7 @@ impl Host {
         id: &str,
         request: &str,
         text: &str,
+        selection: &ExpectedSelection,
         emit: &mut dyn FnMut(Value),
     ) -> Result<(), String> {
         let key = agent.key().to_string();
@@ -1370,6 +1378,15 @@ impl Host {
             {
                 return Err("会话状态不可发送，请核对会话清单".into());
             }
+        }
+        if !inner.connections.get(&key)
+            .and_then(|conn| inner.book.sessions[index].native_session_id.as_deref()
+                .and_then(|sid| conn.client.session(sid)))
+            .is_some_and(|binding| !selection.model.is_empty()
+                && binding.selected_model == selection.model
+                && binding.selected_effort == selection.effort)
+        {
+            return Err("模型或思考强度已变化，消息未发出。请核对后再发送。".into());
         }
         if text.trim().is_empty() || text.len() > 32768 {
             return Err("文本长度必须为 1..=32768 字节".into());
