@@ -11,6 +11,7 @@ import { Alpha2Sidebar } from './Alpha2Sidebar'
 import { Alpha2Topbar } from './Alpha2Topbar'
 import { GlobalActivityDrawer, type PendingDecision } from './GlobalActivityDrawer'
 import { HomeComposer } from './HomeComposer'
+import { CodexContextControls } from './CodexContextControls'
 import { SettingsView, type SettingsTab } from './SettingsView'
 import { UnifiedSessionView } from './UnifiedSessionView'
 import { AgentBadge } from './AgentPicker'
@@ -153,6 +154,8 @@ export function Alpha2App(props: Alpha2AppProps) {
   // A local binding keeps the null check of the session view valid inside the
   // callbacks of the rendered actions.
   const previewView = props.previewView
+  const codexContextSession = props.sessions.find(session => session.key === props.activeSessionKey && session.agentId === 'codex')
+  const codexContextProject = props.projects.find(project => project.id === codexContextSession?.projectId)
 
   const filteredSessions = useMemo(() => {
     const needle = query.trim().toLowerCase()
@@ -447,6 +450,14 @@ export function Alpha2App(props: Alpha2AppProps) {
                 onSend={() => void sendInSession('codex')}
                 canSend={props.codexView.canSend && !sending}
                 sendHint={props.codexView.sendHint}
+                composerContext={codexContextSession ? <CodexContextControls
+                  key={codexContextSession.key + ':' + String(codexContextSession.projectId)}
+                  draft={props.codexView.draft}
+                  sessionTitle={props.codexView.title}
+                  projectName={codexContextProject?.name ?? null}
+                  disabled={Boolean(sending || props.codexView.streaming || props.codexView.unknownOutcome || props.codexView.processExit)}
+                  onDraftChange={props.onCodexDraftChange}
+                /> : null}
                 streamingText={props.codexView.streamingText}
                 streaming={props.codexView.streaming}
                 onStop={() => {

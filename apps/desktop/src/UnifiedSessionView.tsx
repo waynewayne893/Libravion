@@ -35,6 +35,7 @@ export type UnifiedSessionViewProps = {
   onStop?: () => void
   /** Agent specific recovery actions (connect, resume, read-only reconcile). */
   actions?: ReactNode
+  composerContext?: ReactNode
   unknownOutcome?: { detail: string } | null
   onCheckStatus?: () => void
   processExit?: { exitCode: number | null } | null
@@ -65,6 +66,7 @@ export function UnifiedSessionView({
   cancelPending = false,
   onStop,
   actions,
+  composerContext,
   unknownOutcome,
   onCheckStatus,
   processExit,
@@ -238,6 +240,7 @@ export function UnifiedSessionView({
               </button>
             )}
           </div>
+          {composerContext}
           {sendHint && <p className="alpha2-compose-hint">{sendHint}</p>}
           {lockedNotice && <p className="alpha2-compose-hint is-warning">{lockedNotice}</p>}
           {notice && <p className="alpha2-compose-hint is-warning">{notice}</p>}
