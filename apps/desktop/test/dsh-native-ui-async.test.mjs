@@ -28,7 +28,7 @@ async function settle(ms = 0) { await act(async () => { await new Promise(r => s
 async function waitFor(check, label) { for (let i = 0; i < 160; i++) { if (check()) return; await settle(5) } assert.fail('timeout ' + label) }
 function buttons(root, needle) { return root.findAll(n => n.type === 'button' && textOf(n).includes(needle)) }
 function tabs(root) { return root.findAll(n => n.props && n.props.role === 'tab') }
-const { DshNativePanel } = await loadDesktopModule('/src/DshNativePanel.tsx')
+const { DshFixtureDiagnostics } = await loadDesktopModule('/src/DshNativePanel.tsx')
 after(closeComponentServer)
 
 test('M5-C F08 send failure keeps the session draft while per-session busy remains scoped', async () => {
@@ -41,7 +41,7 @@ test('M5-C F08 send failure keeps the session draft while per-session busy remai
     if (cmd === 'dsh_native_fixture_send') { assert.equal(args.sessionId, 'A'); return send.promise }
     throw new Error('unexpected ' + cmd)
   }
-  let r; await act(async () => { r = TestRenderer.create(React.createElement(DshNativePanel)) }); await settle(20)
+  let r; await act(async () => { r = TestRenderer.create(React.createElement(DshFixtureDiagnostics)) }); await settle(20)
   await waitFor(() => textOf(r.root).includes('Session A'), 'A loaded')
   await act(async () => { r.root.findByType('textarea').props.onChange({ target: { value: 'A draft must survive' } }) })
   await act(async () => { buttons(r.root, '发送合成 fixture')[0].props.onClick() })
@@ -71,7 +71,7 @@ test('M5-C F08 an older reload cannot overwrite newer messages', async () => {
     if (cmd === 'dsh_native_fixture_send') return makeSnapshot([makeSession('A', 'Session A', [message('old', 'assistant', 'old message'), message('new', 'user', 'new message must stay')])])
     throw new Error('unexpected ' + cmd)
   }
-  let r; await act(async () => { r = TestRenderer.create(React.createElement(DshNativePanel)) }); await settle(20)
+  let r; await act(async () => { r = TestRenderer.create(React.createElement(DshFixtureDiagnostics)) }); await settle(20)
   await waitFor(() => textOf(r.root).includes('old message'), 'initial loaded')
   await act(async () => { buttons(r.root, '重新读取')[0].props.onClick() })
   await act(async () => { r.root.findByType('textarea').props.onChange({ target: { value: 'new message must stay' } }) })
@@ -91,7 +91,7 @@ test('M5-C F08 vanishing active session does not fall back to the first tab or m
     if (cmd === 'dsh_native_snapshot') { snapshotCalls++; return snapshotCalls === 1 ? initial : afterLoss }
     throw new Error('unexpected ' + cmd)
   }
-  let r; await act(async () => { r = TestRenderer.create(React.createElement(DshNativePanel)) }); await settle(20)
+  let r; await act(async () => { r = TestRenderer.create(React.createElement(DshFixtureDiagnostics)) }); await settle(20)
   await waitFor(() => textOf(r.root).includes('A content'), 'A loaded')
   await act(async () => { r.root.findByType('textarea').props.onChange({ target: { value: 'A-only draft' } }) })
   await act(async () => { buttons(r.root, '重新读取')[0].props.onClick() }); await settle(20)
@@ -105,7 +105,7 @@ test('M5-C F08 vanishing active session does not fall back to the first tab or m
 test('M5-C F08 drafts are kept per session when switching tabs', async () => {
   const initial = makeSnapshot([makeSession('A', 'Session A'), makeSession('B', 'Session B')])
   handler = async (cmd) => { if (cmd === 'dsh_native_status') return status; if (cmd === 'dsh_native_snapshot') return initial; throw new Error('unexpected ' + cmd) }
-  let r; await act(async () => { r = TestRenderer.create(React.createElement(DshNativePanel)) }); await settle(20)
+  let r; await act(async () => { r = TestRenderer.create(React.createElement(DshFixtureDiagnostics)) }); await settle(20)
   await waitFor(() => textOf(r.root).includes('Session A'), 'A loaded')
   await act(async () => { r.root.findByType('textarea').props.onChange({ target: { value: 'draft for A' } }) })
   await act(async () => { tabs(r.root).find(t => textOf(t).includes('Session B')).props.onClick() }); await settle(5)
@@ -120,11 +120,11 @@ test('M5-C F07 unavailable fixture is local to DSH and offers no synthetic write
     if (cmd === 'dsh_native_snapshot') return { ...makeSnapshot([]), fixtureAvailable: false, unavailableReason: 'invalid DSH native chat state: synthetic corrupt JSON' }
     throw new Error('unexpected ' + cmd)
   }
-  let r; await act(async () => { r = TestRenderer.create(React.createElement(DshNativePanel)) }); await settle(20)
+  let r; await act(async () => { r = TestRenderer.create(React.createElement(DshFixtureDiagnostics)) }); await settle(20)
   await waitFor(() => textOf(r.root).includes('DSH Native 本地 fixture 不可用'), 'local unavailable message')
   assert.match(textOf(r.root), /原始文件保持不变/)
   assert.match(textOf(r.root), /主窗口与 Codex 工作区不受影响/)
   assert.equal(buttons(r.root, '加载离线合成 fixture').length, 0, 'unavailable fixture must not expose seed button')
-  assert.match(textOf(r.root), /Agent: DSH Native \(ACP\)/, 'DSH status remains visible')
+  assert.match(textOf(r.root), /Agent: DSH Native/, 'DSH status remains visible')
   await act(async () => { r.unmount() })
 })

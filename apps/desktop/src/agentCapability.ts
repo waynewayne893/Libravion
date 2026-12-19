@@ -1,0 +1,346 @@
+// Alpha.2 capability-driven contract (LIBRAVION-UX-001 §4.1).
+//
+// Every Agent / model / thinking control in the Composer, the session header and
+// the Agent status strip is rendered from the manifests built here. No view is
+// allowed to branch on a vendor name: a control exists because a manifest
+// declares the capability, and disappears when it does not.
+
+import type { ModelSpec } from './models'
+import type { HarnessCapabilityState } from './harness'
+import type { PreviewAgentState, PreviewCatalog, PreviewSnapshot } from './nativePreviewModel'
+
+export type AgentId = 'codex' | 'deepseek-harness' | 'antigravity'
+
+export type AgentAvailability = 'ready' | 'disconnected' | 'blocked_by_gate'
+
+export type ThinkingLevel = 'low' | 'medium' | 'high' | 'max'
+
+export type ThinkingOption = {
+  /** Canonical level used by the UI. `null` when the backend value is unknown. */
+  level: ThinkingLevel | null
+  /** Exact value the adapter expects on the wire. */
+  value: string
+  label: string
+}
+
+export type CapabilityModel = {
+  id: string
+  label: string
+  supportsThinkingEffort: boolean
+  thinkingLevels: ThinkingLevel[]
+  defaultThinkingLevel?: ThinkingLevel
+  effortOptions: ThinkingOption[]
+}
+
+export type AgentCapabilityManifest = {
+  agentId: AgentId
+  displayName: string
+  badgeCode: string
+  availability: AgentAvailability
+  blockReasonUserCopy?: string
+  executionScope: 'local' | 'cloud'
+  models: CapabilityModel[]
+  capabilities: {
+    plainTextChat: boolean
+    attachments: boolean
+    workspaceWriteAdmitted: boolean
+    cloudRelayAdmitted: boolean
+    autoDispatchAdmitted: boolean
+    quotaReporting: 'known' | 'unknown' | 'disabled_by_gate'
+  }
+}
+
+export const AGENT_DISPLAY_NAMES: Record<AgentId, string> = {
+  codex: 'Codex',
+  'deepseek-harness': 'DeepSeek Harness',
+  antigravity: 'Antigravity',
+}
+
+export const AGENT_BADGE_CODES: Record<AgentId, string> = {
+  codex: 'CX',
+  'deepseek-harness': 'DS',
+  antigravity: 'AG',
+}
+
+export const THINKING_LEVEL_LABELS: Record<ThinkingLevel, string> = {
+  low: '低',
+  medium: '中',
+  high: '高',
+  max: '最高',
+}
+
+/**
+ * Maps a backend reasoning-effort value onto the four canonical levels the
+ * Alpha.2 UI renders. Values that cannot be mapped stay `null` so the UI can
+ * still show the raw label instead of silently dropping a supported option.
+ */
+export function normalizeThinkingLevel(raw: string): ThinkingLevel | null {
+  const value = raw.trim().toLowerCase()
+  if (!value) return null
+  if (value.includes('minimal') || value.includes('min')) return 'low'
+  if (value.includes('low')) return 'low'
+  if (value.includes('medium') || value.includes('balanced') || value.includes('mid')) return 'medium'
+  if (value.includes('high')) return 'high'
+  if (value.includes('max') || value.includes('ultra')) return 'max'
+  return null
+}
+
+function thinkingOption(value: string, label?: string): ThinkingOption {
+  const level = normalizeThinkingLevel(value)
+  return {
+    level,
+    value,
+    label: label && label.trim() ? label.trim() : level ? THINKING_LEVEL_LABELS[level] : value,
+  }
+}
+
+function orderLevels(levels: ThinkingLevel[]): ThinkingLevel[] {
+  const order: ThinkingLevel[] = ['low', 'medium', 'high', 'max']
+  return order.filter(level => levels.includes(level))
+}
+
+export function isAgentSelectable(manifest: AgentCapabilityManifest): boolean {
+  return manifest.availability !== 'blocked_by_gate'
+}
+
+export function findModel(
+  manifest: AgentCapabilityManifest | undefined,
+  modelId: string | null | undefined,
+): CapabilityModel | undefined {
+  if (!manifest || !modelId) return undefined
+  return manifest.models.find(model => model.id === modelId)
+}
+
+/** Returns the first model that still accepts the given thinking level. */
+export function defaultModelFor(manifest: AgentCapabilityManifest): CapabilityModel | undefined {
+  return manifest.models[0]
+}
+
+export function defaultThinkingFor(model: CapabilityModel | undefined): string {
+  if (!model || !model.supportsThinkingEffort) return ''
+  const preferred = model.defaultThinkingLevel
+  if (preferred) {
+    const match = model.effortOptions.find(option => option.level === preferred)
+    if (match) return match.value
+  }
+  return model.effortOptions[0]?.value ?? ''
+}
+
+// ---------------------------------------------------------------------------
+// Codex
+// ---------------------------------------------------------------------------
+
+export type CodexManifestInput = {
+  models: readonly ModelSpec[]
+  capabilityState: HarnessCapabilityState
+  adapterBlocked: boolean
+  adapterWarning: string | null
+  connected: boolean
+}
+
+export function buildCodexManifest(input: CodexManifestInput): AgentCapabilityManifest {
+  const models: CapabilityModel[] = input.models.map(spec => {
+    const supports = spec.reasoningCapability === 'supported'
+    const effortOptions = supports
+      ? spec.supportedReasoningEfforts.map(option => thinkingOption(option.value, option.description))
+      : []
+    const levels = orderLevels(
+      effortOptions.map(option => option.level).filter((level): level is ThinkingLevel => level !== null),
+    )
+    const defaultLevel = normalizeThinkingLevel(spec.defaultReasoningEffort ?? '')
+    const model: CapabilityModel = {
+      id: spec.model,
+      label: spec.displayName === spec.model ? spec.model : spec.displayName,
+      supportsThinkingEffort: supports,
+      thinkingLevels: levels,
+      effortOptions,
+    }
+    if (defaultLevel && levels.includes(defaultLevel)) model.defaultThinkingLevel = defaultLevel
+    return model
+  })
+
+  const admitted =
+    input.capabilityState.status === 'ready' &&
+    input.capabilityState.capabilities.profiles.some(
+      entry => entry.profile === 'chatOnly' && entry.available,
+    )
+
+  const manifest: AgentCapabilityManifest = {
+    agentId: 'codex',
+    displayName: AGENT_DISPLAY_NAMES.codex,
+    badgeCode: AGENT_BADGE_CODES.codex,
+    availability: !admitted
+      ? 'blocked_by_gate'
+      : input.connected
+        ? 'ready'
+        : 'disconnected',
+    executionScope: 'local',
+    models,
+    capabilities: {
+      plainTextChat: admitted,
+      attachments: false,
+      workspaceWriteAdmitted: false,
+      cloudRelayAdmitted: false,
+      autoDispatchAdmitted: false,
+      quotaReporting: 'unknown',
+    },
+  }
+  if (!admitted) {
+    manifest.blockReasonUserCopy =
+      input.capabilityState.status === 'blocked'
+        ? '本地能力校验未通过，Codex 连接入口已关闭。'
+        : '当前本地环境未准入纯文本对话，Codex 连接入口已关闭。'
+  } else if (input.adapterBlocked) {
+    // The host warning may name integrity levels. The default interface keeps a
+    // fixed user copy; the raw warning stays in developer diagnostics.
+    manifest.blockReasonUserCopy = '本地运行环境权限校验未通过，Codex 连接入口已关闭。'
+  }
+  return manifest
+}
+
+// ---------------------------------------------------------------------------
+// DeepSeek Harness
+// ---------------------------------------------------------------------------
+
+export type DshManifestInput = {
+  state: PreviewAgentState | undefined
+  catalog: PreviewCatalog | null | undefined
+  installedVersion: string | null
+}
+
+export function buildDshManifest(input: DshManifestInput): AgentCapabilityManifest {
+  const state = input.state
+  const catalog = input.catalog
+  const models: CapabilityModel[] = (catalog?.models ?? []).map(option => {
+    const supports = Boolean(catalog?.effortConfigId) && (catalog?.efforts.length ?? 0) > 0
+    const effortOptions = supports
+      ? (catalog?.efforts ?? []).map(effort => thinkingOption(effort.value, effort.name))
+      : []
+    const levels = orderLevels(
+      effortOptions.map(option => option.level).filter((level): level is ThinkingLevel => level !== null),
+    )
+    const model: CapabilityModel = {
+      id: option.value,
+      label: option.name || option.value,
+      supportsThinkingEffort: supports,
+      thinkingLevels: levels,
+      effortOptions,
+    }
+    if (option.value === catalog?.currentModel && catalog?.currentEffort) {
+      const current = normalizeThinkingLevel(catalog.currentEffort)
+      if (current && levels.includes(current)) model.defaultThinkingLevel = current
+    }
+    return model
+  })
+
+  const blocked = state?.blocked === true
+  const connected = state?.connected === true
+  const manifest: AgentCapabilityManifest = {
+    agentId: 'deepseek-harness',
+    displayName: AGENT_DISPLAY_NAMES['deepseek-harness'],
+    badgeCode: AGENT_BADGE_CODES['deepseek-harness'],
+    availability: blocked ? 'blocked_by_gate' : connected ? 'ready' : 'disconnected',
+    executionScope: 'local',
+    models,
+    capabilities: {
+      plainTextChat: !blocked,
+      attachments: false,
+      workspaceWriteAdmitted: false,
+      cloudRelayAdmitted: false,
+      autoDispatchAdmitted: false,
+      quotaReporting: 'unknown',
+    },
+  }
+  if (blocked) {
+    // The host reason may name the protocol and its internal states. The default
+    // interface must stay free of engineering identifiers, so the user copy is
+    // fixed here and the raw reason is only shown in developer diagnostics.
+    manifest.blockReasonUserCopy = DSH_BLOCK_REASON
+  }
+  return manifest
+}
+
+// ---------------------------------------------------------------------------
+// Antigravity
+// ---------------------------------------------------------------------------
+
+export const DSH_BLOCK_REASON =
+  'DeepSeek Harness 连接已锁定，需断开并重新连接后才能继续；本次对话不会自动重发。'
+
+export const AGY_BLOCK_REASON =
+  'Antigravity 的独立目录隔离尚未通过安全验证，当前无法启用，也不影响 Codex 与 DeepSeek Harness 使用。'
+
+export type AgyManifestInput = {
+  state: PreviewAgentState | undefined
+  blockedReason: string | null
+  installAvailable: boolean
+}
+
+export function buildAgyManifest(input: AgyManifestInput): AgentCapabilityManifest {
+  // The host reason may name the environment switch that gates the agent. The
+  // default interface must stay free of engineering identifiers, so the user
+  // copy is fixed here and the raw reason is only shown in developer
+  // diagnostics.
+  void input.blockedReason
+  return {
+    agentId: 'antigravity',
+    displayName: AGENT_DISPLAY_NAMES.antigravity,
+    badgeCode: AGENT_BADGE_CODES.antigravity,
+    availability: 'blocked_by_gate',
+    blockReasonUserCopy: AGY_BLOCK_REASON,
+    executionScope: 'local',
+    models: [],
+    capabilities: {
+      plainTextChat: false,
+      attachments: false,
+      workspaceWriteAdmitted: false,
+      cloudRelayAdmitted: false,
+      autoDispatchAdmitted: false,
+      quotaReporting: 'disabled_by_gate',
+    },
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Registry
+// ---------------------------------------------------------------------------
+
+export type AgentRegistry = {
+  manifests: AgentCapabilityManifest[]
+  byId: (agentId: AgentId) => AgentCapabilityManifest | undefined
+}
+
+export function buildAgentRegistry(input: {
+  codex: AgentCapabilityManifest
+  dsh: AgentCapabilityManifest
+  agy: AgentCapabilityManifest
+}): AgentRegistry {
+  const manifests = [input.codex, input.dsh, input.agy]
+  return {
+    manifests,
+    byId: agentId => manifests.find(manifest => manifest.agentId === agentId),
+  }
+}
+
+/** Selectable agents first, gate-blocked agents last (always kept visible). */
+export function orderedManifests(manifests: readonly AgentCapabilityManifest[]): AgentCapabilityManifest[] {
+  const blocked = manifests.filter(manifest => !isAgentSelectable(manifest))
+  const usable = manifests.filter(manifest => isAgentSelectable(manifest))
+  return [...usable, ...blocked]
+}
+
+/** Reads the AGY isolation gate from the host snapshot without querying quota. */
+export function agyIsolationGate(snapshot: PreviewSnapshot | null | undefined): {
+  blockedReason: string | null
+  installAvailable: boolean
+} {
+  const state = snapshot?.agents?.antigravity
+  const install = (state?.install ?? {}) as {
+    available?: boolean
+    isolation?: { blockedReason?: string | null; proven?: boolean }
+  }
+  return {
+    blockedReason: install.isolation?.blockedReason ?? null,
+    installAvailable: install.available === true,
+  }
+}

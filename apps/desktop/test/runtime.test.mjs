@@ -292,7 +292,9 @@ test('Desktop.tsx and ActivityPanel.tsx bind runtime v1 contract without droppin
   assert.match(desktop, /ActivityPanel/)
   assert.match(desktop, /resolveThreadContinuity/)
   assert.match(desktop, /reconcile/)
-  assert.match(desktop, /连接 Codex 以核对/)
+  // The read-only reconcile entry is offered by the unified session view.
+  const unified = readFileSync(new URL('../src/UnifiedSessionView.tsx', import.meta.url), 'utf8')
+  assert.match(unified, /检查连接状态/)
   assert.match(panel, /Agent Activity Panel/)
   assert.match(panel, /filterEventsForSession/)
   assert.match(panel, /closeReasonLabel/)

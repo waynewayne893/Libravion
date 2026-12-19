@@ -480,8 +480,13 @@ test('Desktop.tsx, ActivityPanel.tsx, and HarnessPanels.tsx wire Harness contrac
   assert.match(desktop, /invoke<unknown>\('harness_capabilities'\)/)
   assert.match(desktop, /invoke\('cancel_turn', \{ binding \}\)/)
   assert.match(desktop, /WorkspaceIdentityCard/)
-  assert.match(desktop, /ExecutionProfilePanel/)
-  assert.match(desktop, /SecurityGatesBanner/)
+  // Alpha.2 pins the execution profile to the admitted chat-only profile and
+  // moves the gate notices into developer diagnostics. No profile switcher and
+  // no always-on gate banner may return to the default interface.
+  assert.match(desktop, /useState<ExecutionProfileId>\('chatOnly'\)/)
+  assert.match(desktop, /evaluateSecurityGates/)
+  assert.doesNotMatch(desktop, /ExecutionProfilePanel/)
+  assert.doesNotMatch(desktop, /SecurityGatesBanner/)
   assert.match(panel, /StopLifecycleCard/)
   assert.match(panel, /ApprovalSection/)
   assert.match(panel, /EngineeringActivitySection/)

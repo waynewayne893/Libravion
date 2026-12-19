@@ -48,7 +48,7 @@ type ActivityPanelProps = {
   cancelPending: boolean
   onCancelTurn: () => void
   onDisconnect: () => void
-  onClose: () => void
+  onClose?: () => void
 }
 
 function processSummary(state: RuntimeActivityState): string {
@@ -162,9 +162,11 @@ export function ActivityPanel({
             {connectionPhaseLabel(state.phase)}
           </span>
         </div>
-        <button aria-label="收起 Agent 活动面板" className="icon" onClick={onClose}>
-          <X />
-        </button>
+        {onClose && (
+          <button aria-label="收起 Agent 活动面板" className="icon" onClick={onClose}>
+            <X />
+          </button>
+        )}
       </div>
 
       <div className="activity-grid">

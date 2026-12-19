@@ -1,0 +1,544 @@
+// Alpha.2 Unified Workspace shell (LIBRAVION-UX-001 1.2).
+//
+// Single left rail + 48px top bar + fluid main workspace + a switchable
+// 320px global activity drawer. The view state (home / session / project /
+// settings) lives here; the Codex runtime, the multi-agent host and the
+// workspace store stay in Desktop.tsx.
+
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Inbox, Search, X } from 'lucide-react'
+import { Alpha2Sidebar } from './Alpha2Sidebar'
+import { Alpha2Topbar } from './Alpha2Topbar'
+import { GlobalActivityDrawer, type PendingDecision } from './GlobalActivityDrawer'
+import { HomeComposer } from './HomeComposer'
+import { SettingsView, type SettingsTab } from './SettingsView'
+import { UnifiedSessionView } from './UnifiedSessionView'
+import { AgentBadge } from './AgentPicker'
+import { defaultThinkingFor, type AgentCapabilityManifest, type AgentId } from './agentCapability'
+import type { HarnessCapabilityState } from './harness'
+import type { PreviewSnapshot } from './nativePreviewModel'
+import type { UnifiedMessage, UnifiedSession, UnifiedSessionGroup } from './unifiedSession'
+
+export type CodexSessionViewModel = {
+  title: string
+  draft: string
+  messages: readonly UnifiedMessage[]
+  modelId: string
+  thinking: string
+  canSend: boolean
+  sendHint: string
+  streamingText: string | null
+  /** True while the Agent is producing an answer. */
+  streaming: boolean
+  unknownOutcome: { detail: string } | null
+  processExit: { exitCode: number | null } | null
+  manifest: AgentCapabilityManifest
+}
+
+export type DshSessionViewModel = {
+  title: string
+  draft: string
+  messages: readonly UnifiedMessage[]
+  modelId: string
+  thinking: string
+  canSend: boolean
+  sendHint: string
+  streamingText: string | null
+  /** True while the Agent is producing an answer. */
+  streaming: boolean
+  /** True once a cancel request was registered. It is not a stop proof. */
+  cancelPending: boolean
+  unknownOutcome: { detail: string } | null
+  lockedNotice: string
+  /** The local Agent runtime is not connected. */
+  connected: boolean
+  /** The historical session is known but not open yet. */
+  needsResume: boolean
+  /** The session carries an unconfirmed turn and stays locked. */
+  needsReconcile: boolean
+  manifest: AgentCapabilityManifest
+}
+
+export type Alpha2AppProps = {
+  light: boolean
+  onToggleTheme: () => void
+  manifests: readonly AgentCapabilityManifest[]
+  sessions: readonly UnifiedSession[]
+  groups: readonly UnifiedSessionGroup[]
+  activeSessionKey: string | null
+  onSelectSession: (session: UnifiedSession) => void
+  projects: readonly { id: number; name: string }[]
+  activeProjectId: number | null
+  onSelectProject: (projectId: number | null) => void
+  onCreateProject: () => void
+  onSendCodex: (text: string, model: string, effort: string) => Promise<boolean>
+  onSendDsh: (text: string, model: string, effort: string) => Promise<boolean>
+  onStartCodexSession: (text: string, model: string, effort: string) => Promise<boolean>
+  onStartDshSession: (text: string, model: string, effort: string) => Promise<boolean>
+  onStopCodex: () => void
+  onStopDsh: () => void
+  onDshConnect: () => void
+  onDshDisconnect: () => void
+  onDshResume: () => void
+  onDshReconcile: () => void
+  onCheckStatus: () => void
+  onReconnect: () => void
+  onOpenDiagnostics: () => void
+  codexView: CodexSessionViewModel | null
+  dshView: DshSessionViewModel | null
+  onCodexDraftChange: (value: string) => void
+  onDshDraftChange: (value: string) => void
+  onCodexModelChange: (model: string, effort: string) => void
+  onDshModelChange: (model: string, effort: string) => void
+  pendingDecisions: readonly PendingDecision[]
+  onCopyDiagnosticBundle: () => void
+  diagnosticCopyState: string
+  agentAccountPanel: ReactNode
+  diagnosticsPanel: ReactNode
+  projectPanel: ReactNode
+  capabilityState: HarnessCapabilityState
+  previewSnapshot: PreviewSnapshot | null
+  projectName: string | null
+}
+
+type View = 'home' | 'session' | 'project' | 'settings'
+
+export function Alpha2App(props: Alpha2AppProps) {
+  const [view, setView] = useState<View>('home')
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+  const [activityOpen, setActivityOpen] = useState(false)
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>('general')
+  const [query, setQuery] = useState('')
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [inboxOpen, setInboxOpen] = useState(false)
+  const [composerAgentId, setComposerAgentId] = useState<AgentId>('deepseek-harness')
+  const [composerModelId, setComposerModelId] = useState('')
+  const [composerThinking, setComposerThinking] = useState('')
+  const [composerText, setComposerText] = useState('')
+  const [composerProjectId, setComposerProjectId] = useState<number | null>(null)
+  const [sending, setSending] = useState(false)
+  const sendingRef = useRef(false)
+
+  const filteredSessions = useMemo(() => {
+    const needle = query.trim().toLowerCase()
+    if (!needle) return props.sessions
+    return props.sessions.filter(session => session.title.toLowerCase().includes(needle))
+  }, [props.sessions, query])
+
+  const runningSessions = props.sessions.filter(session => session.status === 'running')
+  const recentSessions = props.sessions.filter(session => session.status !== 'running')
+
+  const composerManifest =
+    props.manifests.find(manifest => manifest.agentId === composerAgentId) ?? props.manifests[0]
+
+  useEffect(() => {
+    function onOpenAgentSettings() {
+      setSettingsTab('agents')
+      setView('settings')
+    }
+    window.addEventListener('libravion:open-agent-settings', onOpenAgentSettings)
+    return () => window.removeEventListener('libravion:open-agent-settings', onOpenAgentSettings)
+  }, [])
+
+  // Keep the Composer selection valid against the manifest of the chosen
+  // Agent: the model list only exists once the adapter reports it.
+  useEffect(() => {
+    const manifest = props.manifests.find(item => item.agentId === composerAgentId)
+    const models = manifest?.models ?? []
+    if (models.length === 0) {
+      if (composerModelId !== '') {
+        setComposerModelId('')
+        setComposerThinking('')
+      }
+      return
+    }
+    const current = models.find(item => item.id === composerModelId)
+    if (current) return
+    const first = models[0]
+    if (!first) return
+    setComposerModelId(first.id)
+    setComposerThinking(defaultThinkingFor(first))
+  }, [props.manifests, composerAgentId, composerModelId])
+
+  function pickAgent(agentId: AgentId) {
+    setComposerAgentId(agentId)
+    const manifest = props.manifests.find(item => item.agentId === agentId)
+    const first = manifest?.models[0]
+    setComposerModelId(first?.id ?? '')
+    setComposerThinking(defaultThinkingFor(first))
+  }
+
+  function pickModel(modelId: string) {
+    setComposerModelId(modelId)
+    const model = composerManifest?.models.find(item => item.id === modelId)
+    setComposerThinking(defaultThinkingFor(model))
+  }
+
+  // One readiness rule for the button and for Enter: the Agent must be
+  // selectable, connected and idle, and the message must not be empty.
+  const composerReady =
+    composerText.trim().length > 0 &&
+    composerManifest?.availability === 'ready' &&
+    !sending
+
+  async function submitComposer() {
+    const text = composerText.trim()
+    if (!text || !composerReady) return
+    if (sendingRef.current) return
+    sendingRef.current = true
+    setSending(true)
+    try {
+      const sent =
+        composerAgentId === 'codex'
+          ? await props.onStartCodexSession(text, composerModelId, composerThinking)
+          : await props.onStartDshSession(text, composerModelId, composerThinking)
+      // The draft is only cleared when the message really left the workspace.
+      // A failed send keeps the text so nothing is lost.
+      if (sent) {
+        setComposerText('')
+        setView('session')
+      }
+    } finally {
+      sendingRef.current = false
+      setSending(false)
+    }
+  }
+
+  async function sendInSession(agent: 'codex' | 'deepseek-harness') {
+    if (sendingRef.current) return
+    sendingRef.current = true
+    setSending(true)
+    try {
+      if (agent === 'codex') {
+        const view = props.codexView
+        if (!view) return
+        await props.onSendCodex(view.draft, view.modelId, view.thinking)
+      } else {
+        const view = props.dshView
+        if (!view) return
+        await props.onSendDsh(view.draft, view.modelId, view.thinking)
+      }
+    } finally {
+      sendingRef.current = false
+      setSending(false)
+    }
+  }
+
+  const composerHint = !composerManifest
+    ? ''
+    : composerManifest.availability === 'blocked_by_gate'
+      ? composerManifest.blockReasonUserCopy ?? '该 Agent 当前不可用。'
+      : composerManifest.models.length > 0 && !composerModelId
+        ? '请选择模型后再发送。'
+        : composerManifest.availability === 'ready'
+          ? ''
+          : '正在连接本地 Agent 运行时…'
+
+  const title =
+    view === 'home'
+      ? '新会话'
+      : view === 'settings'
+        ? '设置、安全与开发者诊断'
+        : view === 'project'
+          ? props.projectName ?? '项目'
+          : (props.codexView?.title ?? props.dshView?.title ?? '会话')
+
+  return (
+    <div className={'alpha2' + (sidebarCollapsed ? ' is-collapsed' : '')}>
+      <Alpha2Sidebar
+        collapsed={sidebarCollapsed}
+        light={props.light}
+        onToggleCollapsed={() => setSidebarCollapsed(value => !value)}
+        groups={props.groups}
+        activeKey={props.activeSessionKey}
+        onSelectSession={session => {
+          props.onSelectSession(session)
+          setView('session')
+        }}
+        onNewSession={() => {
+          setView('home')
+          setComposerText('')
+        }}
+        onOpenSearch={() => setSearchOpen(value => !value)}
+        onOpenInbox={() => setInboxOpen(true)}
+        inboxCount={props.pendingDecisions.length}
+        projects={props.projects}
+        activeProjectId={props.activeProjectId}
+        onSelectProject={projectId => {
+          props.onSelectProject(projectId)
+          setView('project')
+        }}
+        onCreateProject={props.onCreateProject}
+        manifests={props.manifests}
+        onOpenSettings={() => {
+          setSettingsTab('general')
+          setView('settings')
+        }}
+        onOpenAgentSettings={() => {
+          setSettingsTab('agents')
+          setView('settings')
+        }}
+      />
+
+      <div className="alpha2-main">
+        <Alpha2Topbar
+          collapsed={sidebarCollapsed}
+          onToggleCollapsed={() => setSidebarCollapsed(value => !value)}
+          light={props.light}
+          onToggleTheme={props.onToggleTheme}
+          title={title}
+          chips={
+            view === 'session' && props.codexView ? (
+              <span className="control-chip is-static">
+                <AgentBadge manifest={props.codexView.manifest} />
+                <span>Codex</span>
+                <span className="alpha2-chip-dot">·</span>
+                <span>{props.codexView.modelId || '未选择模型'}</span>
+              </span>
+            ) : view === 'session' && props.dshView ? (
+              <span className="control-chip is-static">
+                <AgentBadge manifest={props.dshView.manifest} />
+                <span>DeepSeek Harness</span>
+                <span className="alpha2-chip-dot">·</span>
+                <span>{props.dshView.modelId || '未选择模型'}</span>
+              </span>
+            ) : null
+          }
+          trailing={
+            view === 'session' ? (
+              <span className="control-chip is-static" title="支持纯文本对话；工程写入、自动派工与云端接力尚未正式准入">
+                对话模式 · 本地
+              </span>
+            ) : null
+          }
+          runningCount={runningSessions.length}
+          pendingCount={props.pendingDecisions.length}
+          activityOpen={activityOpen}
+          onToggleActivity={() => setActivityOpen(value => !value)}
+        />
+
+        <div className="alpha2-body">
+          <main className="alpha2-content">
+            {view === 'home' && (
+              <HomeComposer
+                manifests={props.manifests}
+                agentId={composerAgentId}
+                modelId={composerModelId}
+                thinking={composerThinking}
+                onAgentChange={pickAgent}
+                onModelChange={pickModel}
+                onThinkingChange={setComposerThinking}
+                text={composerText}
+                onTextChange={setComposerText}
+                onSubmit={submitComposer}
+                canSubmit={composerReady}
+                submitHint={composerHint}
+                projects={props.projects}
+                projectId={composerProjectId}
+                onProjectChange={setComposerProjectId}
+                light={props.light}
+              />
+            )}
+            {view === 'session' && props.codexView && (
+              <UnifiedSessionView
+                manifest={props.codexView.manifest}
+                title={props.codexView.title}
+                messages={props.codexView.messages}
+                modelId={props.codexView.modelId}
+                thinking={props.codexView.thinking}
+                onModelChange={model => props.onCodexModelChange(model, props.codexView?.thinking ?? '')}
+                onThinkingChange={effort => props.onCodexModelChange(props.codexView?.modelId ?? '', effort)}
+                agentId="codex"
+                draft={props.codexView.draft}
+                onDraftChange={props.onCodexDraftChange}
+                onSend={() => void sendInSession('codex')}
+                canSend={props.codexView.canSend && !sending}
+                sendHint={props.codexView.sendHint}
+                streamingText={props.codexView.streamingText}
+                streaming={props.codexView.streaming}
+                onStop={props.onStopCodex}
+                unknownOutcome={props.codexView.unknownOutcome}
+                onCheckStatus={props.onCheckStatus}
+                processExit={props.codexView.processExit}
+                onReconnect={props.onReconnect}
+                onOpenDiagnostics={() => {
+                  props.onOpenDiagnostics()
+                  setSettingsTab('diagnostics')
+                  setView('settings')
+                }}
+              />
+            )}
+            {view === 'session' && !props.codexView && props.dshView && (
+              <UnifiedSessionView
+                manifest={props.dshView.manifest}
+                title={props.dshView.title}
+                messages={props.dshView.messages}
+                modelId={props.dshView.modelId}
+                thinking={props.dshView.thinking}
+                onModelChange={model => props.onDshModelChange(model, props.dshView?.thinking ?? '')}
+                onThinkingChange={effort => props.onDshModelChange(props.dshView?.modelId ?? '', effort)}
+                agentId="deepseek-harness"
+                draft={props.dshView.draft}
+                onDraftChange={props.onDshDraftChange}
+                onSend={() => void sendInSession('deepseek-harness')}
+                canSend={props.dshView.canSend && !sending}
+                sendHint={props.dshView.sendHint}
+                streamingText={props.dshView.streamingText}
+                streaming={props.dshView.streaming}
+                cancelPending={props.dshView.cancelPending}
+                onStop={props.onStopDsh}
+                unknownOutcome={props.dshView.unknownOutcome}
+                lockedNotice={props.dshView.lockedNotice}
+                actions={
+                  <>
+                    {!props.dshView.connected && (
+                      <button type="button" className="control-chip" onClick={props.onDshConnect}>
+                        连接 DeepSeek Harness
+                      </button>
+                    )}
+                    {props.dshView.connected && (
+                      <button type="button" className="control-chip" onClick={props.onDshDisconnect}>
+                        断开 DeepSeek Harness
+                      </button>
+                    )}
+                    {props.dshView.needsResume && (
+                      <button type="button" className="control-chip" onClick={props.onDshResume}>
+                        恢复原会话
+                      </button>
+                    )}
+                    {props.dshView.needsReconcile && (
+                      <button type="button" className="control-chip" onClick={props.onDshReconcile}>
+                        只读核对并解除本地锁
+                      </button>
+                    )}
+                  </>
+                }
+              />
+            )}
+            {view === 'session' && !props.codexView && !props.dshView && (
+              <p className="alpha2-session-placeholder">正在打开会话…</p>
+            )}
+            {view === 'project' && <div className="alpha2-project">{props.projectPanel}</div>}
+            {view === 'settings' && (
+              <SettingsView
+                tab={settingsTab}
+                onTabChange={setSettingsTab}
+                light={props.light}
+                onToggleTheme={props.onToggleTheme}
+                manifests={props.manifests}
+                capabilityState={props.capabilityState}
+                previewSnapshot={props.previewSnapshot}
+                agentAccountPanel={props.agentAccountPanel}
+                diagnosticsPanel={props.diagnosticsPanel}
+                onCopyDiagnosticBundle={props.onCopyDiagnosticBundle}
+                diagnosticCopyState={props.diagnosticCopyState}
+              />
+            )}
+          </main>
+
+          <GlobalActivityDrawer
+            open={activityOpen}
+            onClose={() => setActivityOpen(false)}
+            running={runningSessions}
+            pending={props.pendingDecisions}
+            recent={recentSessions}
+            onOpenSession={session => {
+              props.onSelectSession(session)
+              setView('session')
+            }}
+            onStopSession={session => {
+              if (session.agentId === 'codex') props.onStopCodex()
+              else props.onStopDsh()
+            }}
+            onOpenInbox={() => setInboxOpen(true)}
+          />
+        </div>
+      </div>
+
+      {searchOpen && (
+        <div className="alpha2-overlay" role="dialog" aria-label="搜索会话">
+          <div className="alpha2-palette">
+            <div className="alpha2-palette-head">
+              <Search size={15} />
+              <input
+                autoFocus
+                aria-label="搜索会话"
+                placeholder="搜索会话…"
+                value={query}
+                onChange={event => setQuery(event.target.value)}
+              />
+              <button
+                type="button"
+                className="icon"
+                aria-label="关闭搜索"
+                onClick={() => setSearchOpen(false)}
+              >
+                <X />
+              </button>
+            </div>
+            <div className="alpha2-palette-list">
+              {filteredSessions.length === 0 && <p className="alpha2-drawer-empty">没有匹配的会话。</p>}
+              {filteredSessions.map(session => (
+                <button
+                  key={session.key}
+                  type="button"
+                  className="alpha2-recent-row"
+                  onClick={() => {
+                    props.onSelectSession(session)
+                    setView('session')
+                    setSearchOpen(false)
+                  }}
+                >
+                  <span
+                    className={'agent-badge agent-badge-sm agent-badge-' + session.agentId}
+                    aria-hidden="true"
+                  >
+                    {session.agentId === 'codex' ? 'CX' : 'DS'}
+                  </span>
+                  <span className="alpha2-activity-title">{session.title}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {inboxOpen && (
+        <div className="alpha2-overlay" role="dialog" aria-label="收件箱">
+          <div className="alpha2-palette">
+            <div className="alpha2-palette-head">
+              <Inbox size={15} />
+              <strong>收件箱</strong>
+              <button
+                type="button"
+                className="icon"
+                aria-label="关闭收件箱"
+                onClick={() => setInboxOpen(false)}
+              >
+                <X />
+              </button>
+            </div>
+            <div className="alpha2-palette-list">
+              {props.pendingDecisions.length === 0 && (
+                <p className="alpha2-drawer-empty">当前没有需要你处理的事项。</p>
+              )}
+              {props.pendingDecisions.map(item => (
+                <div key={item.id} className="alpha2-activity-card">
+                  <div className="alpha2-activity-card-head">
+                    <span className="alpha2-risk-badge">{item.typeLabel}</span>
+                    <span className="alpha2-activity-risk">{item.risk}</span>
+                  </div>
+                  <strong className="alpha2-activity-title">{item.title}</strong>
+                  <small>{item.source}</small>
+                </div>
+              ))}
+              <p className="alpha2-drawer-empty">
+                完整的审批、复核与验收流程将在后续版本接入；当前仅展示真实存在的待确认事项。
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

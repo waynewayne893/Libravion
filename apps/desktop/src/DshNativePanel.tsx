@@ -1,4 +1,3 @@
-import { DshLive } from './DshLive'
 import { invoke } from '@tauri-apps/api/core'
 import { useEffect, useRef, useState } from 'react'
 import {
@@ -13,7 +12,7 @@ import {
 type SessionUi = { draft: string; error: string; busy: number }
 const EMPTY_UI: SessionUi = { draft: '', error: '', busy: 0 }
 
-export function DshNativePanel() {
+export function DshFixtureDiagnostics() {
   const [status, setStatus] = useState<DshNativeStatus | null>(null)
   const [snapshot, setSnapshot] = useState<DshNativeSnapshot | null>(null)
   const [activeId, setActiveId] = useState<string | null>(null)
@@ -132,21 +131,20 @@ export function DshNativePanel() {
   const unavailableReason = snapshot?.unavailableReason ?? null
 
   return (
-    <section className="dsh-native-panel" aria-label="DSH Native ACP Chat-only">
+    <section className="dsh-native-panel" aria-label="DSH 离线合成 fixture 诊断">
       <div className="between">
         <div>
-          <h1>DSH Native · DeepSeek Harness ACP</h1>
-          <small>Chat-only · 单 Tab 单 Agent · 独立于 Codex Native / M4 工程 Start</small>
+          <h1>DSH 离线合成 fixture 诊断</h1>
+          <small>仅用于界面行为验证 · 不连接本地 Agent 进程 · 不调用任何 Provider</small>
         </div>
         <div className="tags">
-          <span className="badge neutral">Agent: DSH Native (ACP)</span>
+          <span className="badge neutral">Agent: DSH Native</span>
           {status && <span>安装版本 {status.probe.packageVersion ?? "未知"}</span>}
           <button className="outline" disabled={loading || seedBusy || anyBusy} onClick={() => void load()}>重新读取</button>
         </div>
       </div>
 
-      <DshLive />
-      <details>
+      <details open>
         <summary>离线实现 · 合成 fixture 诊断</summary>
         <strong>离线证据对照（不决定实时准入）</strong>
         {status && <span> {dshEvidenceLine(status)}</span>}

@@ -71,11 +71,15 @@ test('effortPlaceholder distinguishes not-connected, unsupported, unknown, and s
   assert.equal(effortPlaceholder(catalog[0]), '请选择思考强度')
 })
 
-test('Desktop.tsx wires reasoning effort selector, catalogEpoch, and access block guard', () => {
+test('Alpha.2 wires the reasoning effort selector, catalogEpoch, and access block guard', () => {
   const src = readFileSync(new URL('../src/Desktop.tsx', import.meta.url), 'utf8')
-  assert.match(src, /aria-label="思考强度"/)
+  const picker = readFileSync(new URL('../src/AgentPicker.tsx', import.meta.url), 'utf8')
+  // The thinking control is rendered by the capability driven picker. It only
+  // exists when the selected model declares the capability.
+  assert.match(picker, /aria-label="思考强度"/)
+  assert.match(picker, /supportsThinkingEffort/)
   assert.match(src, /selectEffortOnModelChange/)
   assert.match(src, /validateSelection/)
   assert.match(src, /catalogEpoch/)
-  assert.match(src, /adapter\.blocked/)
+  assert.match(src, /adapter\?\.blocked/)
 })

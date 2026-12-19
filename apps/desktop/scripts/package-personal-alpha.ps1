@@ -1,0 +1,92 @@
+param(
+  [string]$TargetRoot = '',
+  [string]$Version = 'v0.1.0-alpha.2',
+  [string]$HostExe = ''
+)
+
+$ErrorActionPreference = 'Stop'
+$repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
+if (-not $TargetRoot) {
+  # The personal alpha directory lives next to the worktrees of this repository.
+  $TargetRoot = (Resolve-Path (Join-Path $repo '..\..\..')).Path + '\personal-alpha'
+}
+$outDir = Join-Path $TargetRoot $Version
+
+if (-not (Test-Path (Join-Path $repo 'apps\desktop\dist\index.html'))) {
+  throw 'Frontend build missing. Run npm run build first.'
+}
+
+New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+$bundle = Join-Path $outDir 'frontend'
+New-Item -ItemType Directory -Force -Path $bundle | Out-Null
+Copy-Item (Join-Path $repo 'apps\desktop\dist\*') $bundle -Recurse -Force
+
+$notes = @'
+# Libravion Windows Personal Alpha · v0.1.0-alpha.2
+
+状态：**READY FOR HUMAN HANDS-ON TEST**（前端交付；原生宿主构建受本机策略阻断，见下方「原生宿主状态」）
+
+这是执行者交付，不是 Human 验收。`review=pending`，`acceptance=pending`。
+
+## 本目录内容
+
+- `frontend/`：Alpha.2 统一工作台的生产构建产物（`npm run build` 输出）。这正是要嵌入 Tauri 宿主的同一份前端。
+- `SHA256SUMS.txt`：本目录全部文件的 SHA-256 校验值。
+- `ZIP-SHA256.txt`：便携压缩包的 SHA-256。
+- `build/`：在可用机器上补出原生宿主的构建脚本与说明。
+
+## 原生宿主状态
+
+本机无法产出 `Libravion.exe`：宿主的安全策略拦截了 MSVC 编译器与链接器写入目标文件与可执行文件（`cl.exe` 报 C1083 Permission denied，`link.exe` 报 LNK1104）。该限制与仓库代码无关；在允许写二进制产物的机器上按 `build/` 下的说明执行即可补出宿主。
+
+Alpha.1 的可运行桌面版仍保留在同目录的 `v0.1.0-alpha.1/`，本目录未覆盖它，也未改动其中的任何用户数据。
+
+## 可以使用
+
+- 单一左侧栏 + 48px 顶栏 + 320px 全局活动抽屉的 Alpha.2 统一工作台。
+- 能力驱动的 Agent / 模型 / 思考强度控件；模型不支持思考强度时该控件整体隐藏。
+- Codex 与 DeepSeek Harness 会话在同一列表混排，共用同一套会话工作台与内联边界态。
+- 设置四分栏：通用 / Agent 与账户 / 安全与权限 / 诊断（开发者，含一键复制诊断包）。
+
+## 不能使用
+
+- Antigravity 保持独立阻断：界面中可见但不可选，不提供绕过入口，也不会触发额度查询。
+- 工程写入、自动派工、云端接力在「安全与权限」中如实标注「尚未正式准入」，没有假开关。
+
+## 不要做
+
+- 不要把 `LIBRAVION_AGY_ISOLATION_PROVEN=1` 写进环境来绕过阻断。
+- 不要合并 `main`，这不是正式 Release。
+'@
+Set-Content -Path (Join-Path $outDir 'WINDOWS-PERSONAL-ALPHA.md') -Value $notes -Encoding UTF8
+
+$buildDir = Join-Path $outDir 'build'
+New-Item -ItemType Directory -Force -Path $buildDir | Out-Null
+Copy-Item (Join-Path $repo 'apps\desktop\scripts\build-windows-release.ps1') $buildDir -Force
+Copy-Item (Join-Path $repo 'apps\desktop\package.json') (Join-Path $buildDir 'desktop-package.json') -Force
+
+if ($HostExe) {
+  if (-not (Test-Path $HostExe)) { throw "Host binary not found: $HostExe" }
+  Copy-Item $HostExe (Join-Path $outDir 'Libravion.exe') -Force
+  Write-Output "HOST_EXE=$HostExe"
+}
+
+# Checksums over everything in this directory.
+$sumFile = Join-Path $outDir 'SHA256SUMS.txt'
+$lines = Get-ChildItem $outDir -Recurse -File |
+  Where-Object { $_.Name -notin @('SHA256SUMS.txt', 'ZIP-SHA256.txt') } |
+  Sort-Object FullName |
+  ForEach-Object {
+    $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+    $rel = $_.FullName.Substring($outDir.Length + 1) -replace '\\', '/'
+    "$hash  $rel"
+  }
+Set-Content -Path $sumFile -Value $lines -Encoding UTF8
+
+$zip = Join-Path $outDir ("Libravion-{0}-frontend-bundle.zip" -f $Version.TrimStart('v'))
+Compress-Archive -Path (Join-Path $outDir '*') -DestinationPath $zip -Force
+$zipHash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+Set-Content -Path (Join-Path $outDir 'ZIP-SHA256.txt') -Value "$zipHash  $(Split-Path $zip -Leaf)" -Encoding UTF8
+
+Write-Output "PACKAGE_DIR=$outDir"
+Write-Output "PACKAGE_ZIP=$zip"

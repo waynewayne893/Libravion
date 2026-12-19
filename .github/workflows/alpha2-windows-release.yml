@@ -1,0 +1,61 @@
+name: alpha2-windows-release
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Branch or tag to build'
+        default: 'minimax/ux-001-alpha2-p0'
+        required: false
+  push:
+    branches:
+      - minimax/ux-001-alpha2-p0
+    paths:
+      - 'apps/desktop/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/alpha2-windows-release.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  windows-release:
+    name: Windows release build
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out the requested ref
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Install frontend dependencies
+        run: npm ci
+      - name: Build the Alpha.2 frontend
+        run: npm run build
+      - name: Set up the Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+      - name: Build the desktop release
+        run: cargo build --release --locked --manifest-path apps/desktop/src-tauri/Cargo.toml
+      - name: Collect the release artifact
+        shell: pwsh
+        run: |
+          $exe = 'apps/desktop/src-tauri/target/release/Libravion.exe'
+          if (-not (Test-Path $exe)) { throw "Release binary missing: $exe" }
+          $hash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  Libravion.exe" | Set-Content -Path 'apps/desktop/src-tauri/target/release/SHA256SUMS.txt'
+          Write-Output "RELEASE_SHA256=$hash"
+      - name: Upload the release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: libravion-alpha2-windows-x64
+          path: |
+            apps/desktop/src-tauri/target/release/Libravion.exe
+            apps/desktop/src-tauri/target/release/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14

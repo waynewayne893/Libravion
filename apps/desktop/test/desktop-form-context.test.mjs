@@ -95,6 +95,10 @@ async function mountDesktop() {
       createNodeMock: () => ({ showModal() {}, close() {}, scrollIntoView() {} }),
     })
   })
+  // Alpha.2 opens the home composer. The project view carries the Goals and
+  // Tasks panel, so the test enters the project first.
+  await waitFor(() => buttonsWith(renderer.root, 'Project A').length === 1, 'project row')
+  await act(async () => { buttonByText(renderer.root, 'Project A').props.onClick(); await Promise.resolve() })
   await waitFor(() => textOf(renderer.root).includes('Persistent Goal · Project A'), 'Desktop initial project')
   await waitFor(() => hub.listCalls.length >= 1, 'initial continuity list')
   await tick(20)

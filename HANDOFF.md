@@ -1,5 +1,26 @@
 # 当前交接
 
+## LIBRAVION-UX-001 · Alpha.2 P0 收敛与 Windows 交付（第二轮）
+
+- [√] 审查基线 `b8d67bc2`（PR #24），沿用 `minimax/ux-001-alpha2-p0` 分支，未合并 `main`。
+- [√] 收敛修复：DSH 新建会话失败即停止发送（不回退旧会话，模型/强度写入新会话）；运行中停止不再被 busy 门禁拦截（取消登记 ≠ 确认停止）；恢复 DSH 人工重连、历史会话恢复与 UNKNOWN 只读核对解锁；发送按钮与 Enter 统一能力/连接/忙碌检查（失败保留输入、兼容中文输入法、防重复发送）；修复跨 Agent 新会话切换、会话选中状态与后台消息归属。
+- [√] 旧页面回归测试已迁移到统一工作台；`npm test` 现运行全部桌面端用例：**97 tests / 97 pass / 0 fail**（此前仅 `mock.test.mjs`）。
+- [√] Alpha.2 生产前端构建产物与校验文件已放入 `personal-alpha/v0.1.0-alpha.2/`（`frontend/`、`SHA256SUMS.txt`、`ZIP-SHA256.txt`、`build/`、交付说明）；`personal-alpha/v0.1.0-alpha.1/` 未被覆盖或改动，用户数据未触碰。
+- [ ] **Windows 原生宿主构建未完成（环境阻断）**：本机宿主策略拦截 MSVC `cl.exe` 与 `link.exe` 写入目标文件与可执行文件（C1083 / LNK1104，桌面终端内同样失败；`rustc --emit=obj` 正常），且缓存树中的 `vswom-sys` 构建产物已被移除，`cargo build` 必须重新调用 `cl.exe`。完整步骤已固化在 `apps/desktop/scripts/build-windows-release.ps1`，在允许写二进制产物的机器上执行即可补出 `Libravion.exe`。
+- [ ] 以真实账户驱动 Codex / DeepSeek Harness 的桌面端端到端验证（新建会话、连续对话、模型选择、停止、重启恢复、后台状态）因此未完成；组件级回归与前端生产产物已覆盖前端行为。
+- [ ] 独立复核（`review`）与人工验收（`acceptance`）待 Human 授权后另行发起；Draft PR #24 已更新。
+## LIBRAVION-UX-001 · Alpha.2 Unified Workspace P0 前端重构（MiniMax）
+
+- [√] 输入基线：`dsh/mvp-triple-agent-connection-001` @ `3015dd735`（Alpha.1 四模式实机形态所在分支）；任务分支 `minimax/ux-001-alpha2-p0`，工作树 `worktrees/ux-001-alpha2-p0/Libravion`。已按 Human 授权推送任务分支至 `origin/minimax/ux-001-alpha2-p0`（分支头以 `git ls-remote --heads origin minimax/ux-001-alpha2-p0` 回填；功能候选提交 `750de3797`）并创建 Draft PR [#24](https://github.com/waynewayne893/Libravion/pull/24)（base `dsh/mvp-triple-agent-connection-001`，评审面 22 文件）。
+- [√] 导航与框架重构：单一左侧栏（标准 260px / 紧凑 236px，可折叠）+ 48px 顶栏 + 主工作区 + 320px 右侧全局活动抽屉。顶栏四模式切换、`PID` 徽章、「断开 Codex」、底部 `SQLite · 本机 · rt …` 工程状态栏、空态引导「连接 Codex 前，可以先记录本地笔记」与常驻门禁横幅全部移除。
+- [√] 能力驱动契约：`apps/desktop/src/agentCapability.ts` 依据适配器真实声明渲染 Agent / 模型 / 思考强度控件；模型不支持思考强度时该控件整体隐藏（不置灰、不伪装）；Antigravity 可见但灰置，用户文案固定且不透传后端门禁原文，不触发额度查询。
+- [√] 跨厂商统一会话列表与 `<UnifiedSessionView />`：Codex 与 DeepSeek Harness 会话同栏混排（双字母徽标 + 状态点）；内联流式输出与停止、`TURN_UNKNOWN` 琥珀条（不自动重发）、本地进程意外退出红色错误卡（明确「无法自动续跑」，不写「暂停 / 可恢复」）。
+- [√] 设置四分栏：`通用` / `Agent 与账户` / `安全与权限` / `诊断（开发者）`。诊断页保留 Alpha.1 全部 7 个只读调度观测接口、Runtime ID / PID / IL / Cancel-Ack / AGY 隔离标志与 DSH fixture 诊断，并提供一键「复制诊断包」。
+- [√] 门禁：后端适配器协议、安全隔离门禁与 DB-02 取证结构未改动；仅前端信息架构与状态呈现重组。工程写入、自动派工、云端接力在「安全与权限」中如实标注「尚未正式准入」，无假开关。
+- [√] 工程检查：`npm run typecheck`、`npm run build`、`npm run test` 全部通过（仓库无 lint 脚本）。
+- [√] 浏览器验收：`apps/desktop/harness/` 为 dev-only 桩化 IPC 验收入口（不进生产包），覆盖 UX-01~UX-10 十条交互证据。
+- [ ] 独立复核（`review`）与人工验收（`acceptance`）待 Human 授权后另行发起；远端候选 SHA 与 Draft PR 未创建。
+- **验证范围与限制**：浏览器验收使用桩化 Tauri IPC，真实 Rust 宿主（Codex / DSH 进程、Antigravity 隔离判定、SQLite 读回）未被实机驱动；`continuity` / `scheduler` 观测在桩环境恒为 Not Loaded，快照数据内容以真实后端为准。Codex 会话列表受后端 `store.rs` 契约限制，只返回当前项目下的会话。窄窗（<1024px）层级已写入 CSS，未在本次浏览器环境中做视觉核验。
 ## [#23](https://github.com/waynewayne893/Libravion/issues/23) · Windows Personal Alpha v0.1.0-alpha.1
 
 - 状态：**READY FOR HUMAN HANDS-ON TEST — PARTIAL AGENT SUPPORT**。`review=pending`，`acceptance=pending`。执行者自测不是 Human 验收。
