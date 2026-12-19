@@ -7,6 +7,7 @@
 // policy. The quota read stays disabled for it in every state.
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { closeComponentServer, loadDesktopModule, textOf, React, TestRenderer, act } from './componentHarness.mjs'
 import {
   AGENT_BADGE_CODES,
@@ -285,6 +286,25 @@ test('a Quick Start draft stays assigned to the Agent the card explicitly select
   assert.deepEqual(destinations, [], 'quick start only writes a draft')
   await act(async () => r.root.findAllByType('textarea')[0].props.onKeyDown(enterEvent()))
   assert.deepEqual(destinations, ['codex'])
+  await act(async () => { r.unmount() })
+})
+test('search and inbox are one viewport overlay at a time and Escape dismisses it', async () => {
+  const css = readFileSync(new URL('../src/alpha2.css', import.meta.url), 'utf8')
+  assert.match(css, /\.alpha2-overlay\s*\{[^}]*position:\s*fixed;[^}]*inset:\s*0;/s)
+  assert.match(css, /\.alpha2-palette-list\s*\{[^}]*overflow-y:\s*auto;/s)
+  const r = await mount(baseProps())
+  const dialogs = () => r.root.findAll(n => n.type === 'div' && n.props.className === 'alpha2-overlay')
+  const nav = label => r.root.findAllByType('button').find(n => textOf(n).includes(label))
+  await act(async () => nav('搜索').props.onClick())
+  assert.equal(dialogs().length, 1)
+  assert.equal(dialogs()[0].props['aria-label'], '搜索会话')
+  await act(async () => nav('收件箱').props.onClick())
+  assert.equal(dialogs().length, 1)
+  assert.equal(dialogs()[0].props['aria-label'], '收件箱')
+  assert.match(textOf(dialogs()[0]), /当前没有需要你处理的事项/)
+  assert.doesNotMatch(textOf(dialogs()[0]), /后续版本/)
+  await act(async () => dialogs()[0].props.onKeyDown({ key: 'Escape', stopPropagation() {} }))
+  assert.equal(dialogs().length, 0)
   await act(async () => { r.unmount() })
 })
 test('both host agents join one session list', () => {

@@ -331,8 +331,8 @@ export function Alpha2App(props: Alpha2AppProps) {
           setComposerFailure(null)
           setPreferredComposerAgent(null)
         }}
-        onOpenSearch={() => setSearchOpen(value => !value)}
-        onOpenInbox={() => setInboxOpen(true)}
+        onOpenSearch={() => { setInboxOpen(false); setSearchOpen(value => !value) }}
+        onOpenInbox={() => { setSearchOpen(false); setInboxOpen(true) }}
         inboxCount={props.pendingDecisions.length}
         projects={props.projects}
         activeProjectId={props.activeProjectId}
@@ -573,13 +573,19 @@ export function Alpha2App(props: Alpha2AppProps) {
               setView('session')
             }}
             onStopSession={stopSession}
-            onOpenInbox={() => setInboxOpen(true)}
+            onOpenInbox={() => { setSearchOpen(false); setInboxOpen(true) }}
           />
         </div>
       </div>
 
       {searchOpen && (
-        <div className="alpha2-overlay" role="dialog" aria-label="搜索会话">
+        <div
+          className="alpha2-overlay"
+          role="dialog"
+          aria-label="搜索会话"
+          onClick={event => { if (event.target === event.currentTarget) setSearchOpen(false) }}
+          onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); setSearchOpen(false) } }}
+        >
           <div className="alpha2-palette">
             <div className="alpha2-palette-head">
               <Search size={15} />
@@ -627,7 +633,13 @@ export function Alpha2App(props: Alpha2AppProps) {
       )}
 
       {inboxOpen && (
-        <div className="alpha2-overlay" role="dialog" aria-label="收件箱">
+        <div
+          className="alpha2-overlay"
+          role="dialog"
+          aria-label="收件箱"
+          onClick={event => { if (event.target === event.currentTarget) setInboxOpen(false) }}
+          onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); setInboxOpen(false) } }}
+        >
           <div className="alpha2-palette">
             <div className="alpha2-palette-head">
               <Inbox size={15} />
@@ -636,6 +648,7 @@ export function Alpha2App(props: Alpha2AppProps) {
                 type="button"
                 className="icon"
                 aria-label="关闭收件箱"
+                autoFocus
                 onClick={() => setInboxOpen(false)}
               >
                 <X />
@@ -655,9 +668,6 @@ export function Alpha2App(props: Alpha2AppProps) {
                   <small>{item.source}</small>
                 </div>
               ))}
-              <p className="alpha2-drawer-empty">
-                完整的审批、复核与验收流程将在后续版本接入；当前仅展示真实存在的待确认事项。
-              </p>
             </div>
           </div>
         </div>
