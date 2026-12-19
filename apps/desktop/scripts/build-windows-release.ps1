@@ -1,4 +1,4 @@
-param(
+﻿param(
   [string]$OpsRoot = '',
   [string]$BuildRoot = '',
   [switch]$SkipFrontend

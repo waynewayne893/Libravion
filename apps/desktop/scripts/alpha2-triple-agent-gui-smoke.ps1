@@ -1,4 +1,4 @@
-param([string]$Exe)
+﻿param([string]$Exe)
 # Alpha.2 triple-Agent GUI smoke (LIBRAVION-UX-001 triple-Agent round).
 #
 # The candidate runs in its real mode: Codex and DeepSeek Harness connect for

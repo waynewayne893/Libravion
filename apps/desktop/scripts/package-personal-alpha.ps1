@@ -1,4 +1,4 @@
-param(
+﻿param(
   [string]$TargetRoot = '',
   [string]$Version = 'v0.1.0-alpha.2',
   [string]$HostExe = ''
@@ -24,7 +24,7 @@ Copy-Item (Join-Path $repo 'apps\desktop\dist\*') $bundle -Recurse -Force
 $notes = @'
 # Libravion Windows Personal Alpha · v0.1.0-alpha.2
 
-状态：**READY FOR HUMAN HANDS-ON TEST**（前端交付；原生宿主构建受本机策略阻断，见下方「原生宿主状态」）
+状态：**READY FOR HUMAN HANDS-ON TEST — TRIPLE AGENT**（原生宿主由 CI 构建产出，见下方「原生宿主状态」）
 
 这是执行者交付，不是 Human 验收。`review=pending`，`acceptance=pending`。
 

@@ -1,5 +1,20 @@
 # 当前交接
 
+## LIBRAVION-UX-001 · Alpha.2 三 Agent 统一工作台集成（第三轮）
+
+- [√] 输入基线：`minimax/ux-001-alpha2-p0` @ `4c4b00e1e`（Alpha.2 前端）与 `grokbuild/agy-native-002` @ `b0be321d`（AGY 原生能力，cherry-pick 为 `7ccd2f744`）。任务分支 `minimax/ux-001-triple-agent`，工作树 `worktrees/ux-001-triple-agent/Libravion`。已按 Human 授权推送任务分支，并继续使用 Draft PR [#24](https://github.com/waynewayne893/Libravion/pull/24)（base `dsh/mvp-triple-agent-connection-001`）。未合并 `main`。
+- [√] **AGY 隔离证明绑定到已验证的 CLI 身份**：`agy_isolation_proven()` 不再是常量，改为「启动参数必须与 2026-12-18 进程打开追踪记录的那一组完全一致」；连接时 ACP 握手的 `agentVersion` 必须等于 `1.5.32`，否则拒绝连接。`LIBRAVION_AGY_ISOLATION_PROVEN` 仍不被读取，环境变量既不能授予也不能撤销。快照新增 `install.isolation.verifiedCliVersion`（只进开发者诊断）。
+- [√] **AGY 进入统一工作台**：与 Codex、DeepSeek Harness 共用一个会话列表（徽标 CX / DS / AG）、一套模型与思考强度契约（AGY 的思考强度配置 id 为 `thought_level`）、一个会话工作台与后台活动抽屉；不新增页面；额度读取在任何状态下都禁用。
+- [√] **取消回执不再覆盖工作台快照**：宿主对取消回答的是回执（`{"queued":true,"stopConfirmed":false}`），前端改为收到回执后重读 `status`，并用 `isPreviewSnapshot()` 拦截非快照响应。
+- [√] **模型 / 思考强度应用失败即禁止发送**：新增 `previewPolicy.ts`（`decidePreviewTurn` / `previewSelectionRequired`）；应用失败保留输入、给出固定文案且不发送。跨 Agent 切换同时切换归属的宿主与流式状态。
+- [√] **宿主原文只进开发者诊断**：默认界面只出现固定文案；回归断言默认界面不含 `ACP`、`PID`、`Runtime ID`、`Medium IL`、`strictMediumVerified`、`policy=null`、`LIBRAVION_AGY_ISOLATION_PROVEN`、`fixture`、`SQLite`、`UNKNOWN`、`Pool`。
+- [√] **一处诚实性修正**：零字节文件不再被报告为已安装的 CLI（`agy_command_path_in`）。本机的 `agy.exe` 正是 0 字节占位文件，因此 AGY 在本机如实阻断，而不是「未连接但可点」。
+- [√] 工程检查：`npm run typecheck`、`npm run build`（1720 modules）通过；`npm test` **105 tests / 105 pass / 0 fail**。
+- [√] **CI 首跑暴露两处既有竞态**：本轮新增的 `cargo test` 步骤第一次在 `windows-latest` 上运行宿主回归，两条既有的崩溃回收用例（`unknown_turn_*`）失败——原因是它们在同一 tick 读取内核异步更新的作业对象计数。已改为等待宿主观察到进程消失（`wait_until_disconnected`），全部断言保留。这是既有竞态，不是本轮改动引入。
+- [ ] 本机无法运行 `cargo check` / `cargo test`（`link.exe` 报 LNK1104，构建脚本本身也要链接），宿主回归因此全部交给 CI 的 `windows-latest`。
+- [ ] **本机无法验证 AGY 的真实会话**：本机 `%LOCALAPPDATA%\agy\bin\agy.exe` 是 0 字节占位文件（SHA-256 `BF14C83056131BBB96E0C33CE2596483664CFE94CD3702744F1644F41280902A`），AGY 在本机如实阻断。AGY 的真实会话证据在 AGY 交接分支的实机（CLI 1.5.32）上，见 [AGY-NATIVE-002](docs/delivery/AGY-NATIVE-002.md)。
+- 交付证据：[Alpha.2 三 Agent 统一工作台](docs/delivery/ALPHA2-TRIPLE-AGENT.md)。
+
 ## LIBRAVION-UX-001 · Alpha.2 P0 收敛与 Windows 交付（第二轮）
 
 - [√] 审查基线 `b8d67bc2`（PR #24），沿用 `minimax/ux-001-alpha2-p0` 分支，未合并 `main`。
