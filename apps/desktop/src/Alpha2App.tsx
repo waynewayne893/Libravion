@@ -8,6 +8,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Inbox, Search, X } from 'lucide-react'
 import { Alpha2Sidebar } from './Alpha2Sidebar'
+import { AgentBottomDock } from './AgentBottomDock'
 import { Alpha2Topbar } from './Alpha2Topbar'
 import { GlobalActivityDrawer, type PendingDecision } from './GlobalActivityDrawer'
 import { HomeComposer } from './HomeComposer'
@@ -346,15 +347,6 @@ export function Alpha2App(props: Alpha2AppProps) {
           setView('project')
         }}
         onCreateProject={props.onCreateProject}
-        manifests={props.manifests}
-        onOpenSettings={() => {
-          setSettingsTab('general')
-          setView('settings')
-        }}
-        onOpenAgentSettings={() => {
-          setSettingsTab('agents')
-          setView('settings')
-        }}
       />
 
       <div className="alpha2-main">
@@ -581,6 +573,18 @@ export function Alpha2App(props: Alpha2AppProps) {
           />
         </div>
       </div>
+
+      <AgentBottomDock
+        manifests={props.manifests}
+        onSettings={() => {
+          setSettingsTab('general')
+          setView('settings')
+        }}
+        onAgentSettings={() => {
+          setSettingsTab('agents')
+          setView('settings')
+        }}
+      />
 
       {searchOpen && (
         <div

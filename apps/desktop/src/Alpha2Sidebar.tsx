@@ -4,7 +4,6 @@
 // the cross-vendor session list, the project section and the compact Agent
 // status strip with its quick status card.
 
-import { useState } from 'react'
 import {
   Folder,
   FolderPlus,
@@ -13,12 +12,10 @@ import {
   PanelLeftOpen,
   Plus,
   Search,
-  Settings,
 } from 'lucide-react'
 import darkMark from '../../../docs/assets/brand/libravion-mark-dark.svg'
 import lightMark from '../../../docs/assets/brand/libravion-mark-light.svg'
-import { AgentBadge } from './AgentPicker'
-import { AGENT_BADGE_CODES, presentAgentStatus, type AgentCapabilityManifest } from './agentCapability'
+import { AGENT_BADGE_CODES } from './agentCapability'
 import type { UnifiedSession, UnifiedSessionGroup } from './unifiedSession'
 
 export type Alpha2SidebarProps = {
@@ -36,9 +33,6 @@ export type Alpha2SidebarProps = {
   activeProjectId: number | null
   onSelectProject: (projectId: number | null) => void
   onCreateProject: () => void
-  manifests: readonly AgentCapabilityManifest[]
-  onOpenSettings: () => void
-  onOpenAgentSettings: () => void
 }
 
 const STATUS_DOT_CLASS: Record<UnifiedSession['status'], string> = {
@@ -63,14 +57,7 @@ export function Alpha2Sidebar({
   activeProjectId,
   onSelectProject,
   onCreateProject,
-  manifests,
-  onOpenSettings,
-  onOpenAgentSettings,
 }: Alpha2SidebarProps) {
-  const [quickAgent, setQuickAgent] = useState<string | null>(null)
-  const quick = manifests.find(manifest => manifest.agentId === quickAgent)
-  const quickStatus = quick ? presentAgentStatus(quick) : null
-
   return (
     <aside
       className={`alpha2-sidebar${collapsed ? ' is-collapsed' : ''}`}
@@ -104,9 +91,6 @@ export function Alpha2Sidebar({
           </button>
           <button type="button" className="icon" aria-label="搜索" onClick={onOpenSearch}>
             <Search />
-          </button>
-          <button type="button" className="icon" aria-label="设置" onClick={onOpenSettings}>
-            <Settings />
           </button>
         </div>
       ) : (
@@ -201,70 +185,6 @@ export function Alpha2Sidebar({
             </section>
           </div>
 
-          <div className="alpha2-side-foot">
-            <div className="alpha2-agent-strip">
-              {manifests.map(manifest => {
-                const status = presentAgentStatus(manifest)
-                return (
-                  <button
-                    key={manifest.agentId}
-                    type="button"
-                    className={`alpha2-agent-chip${quickAgent === manifest.agentId ? ' is-open' : ''}`}
-                    title={`${manifest.displayName} · ${status.label}`}
-                    aria-label={`${manifest.displayName} 状态`}
-                    onClick={() =>
-                      setQuickAgent(current => (current === manifest.agentId ? null : manifest.agentId))
-                    }
-                  >
-                    <AgentBadge manifest={manifest} />
-                    <span
-                      className={`status-dot ${status.tone}`}
-                      aria-hidden="true"
-                    />
-                  </button>
-                )
-              })}
-            </div>
-            <button
-              type="button"
-              className="icon"
-              aria-label="设置、安全与开发者诊断"
-              title="设置、安全与开发者诊断"
-              onClick={onOpenSettings}
-            >
-              <Settings />
-            </button>
-
-            {quick && quickStatus && (
-              <div className="alpha2-agent-popover" role="dialog" aria-label={`${quick.displayName} 状态`}>
-                <div className="alpha2-agent-popover-head">
-                  <AgentBadge manifest={quick} size="lg" />
-                  <div>
-                    <strong>{quick.displayName}</strong>
-                    <small>{quickStatus.label}</small>
-                  </div>
-                </div>
-                {quickStatus.reason ? (
-                  <p className="alpha2-agent-popover-reason">{quickStatus.reason}</p>
-                ) : (
-                  <div className="alpha2-agent-popover-grid">
-                    <div>
-                      <small>可用模型</small>
-                      <span>{quick.models.length}</span>
-                    </div>
-                  </div>
-                )}
-                <div className="alpha2-agent-popover-foot">
-                  <button type="button" className="control-link" onClick={onOpenAgentSettings}>
-                    管理 Agent 与账户
-                  </button>
-                  <button type="button" className="control-link" onClick={() => setQuickAgent(null)}>
-                    关闭
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
         </>
       )}
     </aside>

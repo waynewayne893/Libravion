@@ -954,3 +954,22 @@ test('a late send receipt clears only its original draft and does not navigate a
     await act(async () => { r.unmount() })
   }
 })
+
+test('the window bottom dock has graphic shortcuts for three primary agents and a separate settings slot', async () => {
+  const props = baseProps()
+  props.manifests = [...props.manifests, { ...props.manifests[0], agentId: 'minimax-code', displayName: 'MiniMax Code' }]
+  const r = await mount(props)
+  const dock = r.root.findByProps({ 'aria-label': 'Agent 快捷栏' })
+  assert.equal(dock.type, 'footer')
+  assert.ok(!r.root.findByType('aside').findAll(node => node === dock).length)
+  const names = dock.findAllByType('button').map(button => button.props['aria-label'])
+  assert.deepEqual(names, ['Codex 状态', 'DeepSeek Harness 状态', 'Antigravity 状态', '设置、安全与开发者诊断'])
+  for (const button of dock.findAllByType('button').slice(0, 3)) {
+    assert.equal(button.findAllByType('svg').length, 1)
+    assert.equal(button.findAll(node => node.type === 'span' && typeof node.props.children === 'string').length, 0)
+  }
+  const agy = dock.findAllByType('button')[2]
+  await act(async () => agy.props.onClick())
+  assert.equal(r.root.findByProps({ role: 'group', 'aria-label': 'Antigravity 状态' }).type, 'div')
+  await act(async () => { r.unmount() })
+})
