@@ -1,5 +1,14 @@
 // Native Preview UI model. Mirrors the serde(camelCase) shapes of native_preview.rs.
 export type PreviewAgent = 'dsh' | 'antigravity'
+export type PreviewTurnIdentity = { agent: PreviewAgent; id: string; request: string }
+
+export function matchesPreviewTurn(
+  current: PreviewTurnIdentity | null | undefined,
+  expected: PreviewTurnIdentity,
+): boolean {
+  return current?.agent === expected.agent && current.id === expected.id &&
+    current.request === expected.request
+}
 export type PreviewModelOption = {
   group: string
   groupName: string

@@ -10,6 +10,7 @@ import { Channel, invoke } from '@tauri-apps/api/core'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   isPreviewSnapshot,
+  matchesPreviewTurn,
   resolveCancelReceipt,
   type PreviewAgent,
   type PreviewSnapshot,
@@ -80,6 +81,7 @@ export function usePreviewHost(): PreviewHost {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [stream, setStream] = useState<PreviewStream | null>(null)
+  const streamRef = useRef<PreviewStream | null>(null)
   const generation = useRef(0)
   const busyRef = useRef(false)
   const lastErrorRef = useRef('')
@@ -110,14 +112,16 @@ export function usePreviewHost(): PreviewHost {
       try {
         let receive = (_frame: PreviewStreamEvent) => {}
         if (operation.op === 'send') {
-          setStream({
+          const currentStream: PreviewStream = {
             agent: operation.agent,
             id: operation.id,
             request: operation.request,
             text: '',
             phase: '请求已登记',
             cancelRegistered: false,
-          })
+          }
+          streamRef.current = currentStream
+          setStream(currentStream)
           let sequence = 0
           receive = frame => {
             if (finished || token !== generation.current) return
@@ -157,6 +161,7 @@ export function usePreviewHost(): PreviewHost {
         if (token === generation.current) {
           busyRef.current = false
           setBusy(false)
+          streamRef.current = null
           setStream(null)
         }
       }
@@ -170,17 +175,22 @@ export function usePreviewHost(): PreviewHost {
   // which is not a proof that the turn stopped.
   const cancel = useCallback(
     async (agent: PreviewAgent, id: string, request: string): Promise<boolean> => {
+      const target = { agent, id, request }
+      if (!matchesPreviewTurn(streamRef.current, target)) return false
+      const token = generation.current
       try {
         // The host answers a cancel with a receipt (`queued`, `stopConfirmed`),
         // not with a workspace snapshot. Committing that receipt would replace
         // the whole snapshot and lose every agent, session and gate report.
         // The status is re-read instead; the receipt only drives the UI.
         const receipt = await previewIpc<unknown>({ op: 'cancel', agent, id, request })
+        if (token !== generation.current || !matchesPreviewTurn(streamRef.current, target)) return true
         const next = await previewIpc({ op: 'status' })
+        if (token !== generation.current || !matchesPreviewTurn(streamRef.current, target)) return true
         const resolved = resolveCancelReceipt(receipt, next)
         if (resolved) commit(resolved)
         setStream(current =>
-          current && current.agent === agent && current.id === id
+          current && matchesPreviewTurn(current, target)
             ? {
                 ...current,
                 phase: STREAM_PHASES.cancelRegistered ?? '取消已登记，等待原生终态',

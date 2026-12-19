@@ -17,7 +17,7 @@ import {
 } from '../src/agentCapability.ts'
 import { groupUnifiedSessions, previewSessionsToUnified } from '../src/unifiedSession.ts'
 import { decidePreviewTurn, previewSelectionRequired, PREVIEW_BLOCK_COPY } from '../src/previewPolicy.ts'
-import { isPreviewSnapshot, resolveCancelReceipt } from '../src/nativePreviewModel.ts'
+import { isPreviewSnapshot, matchesPreviewTurn, resolveCancelReceipt } from '../src/nativePreviewModel.ts'
 
 globalThis.window = globalThis
 globalThis.document = {
@@ -406,6 +406,8 @@ test('the DeepSeek Harness session view offers connect, resume and read-only rec
   const calls = []
   const previewView = {
     agentId: 'deepseek-harness',
+    id: 'dsh-s1',
+    stopToken: 'dsh-r1',
     title: 'DeepSeek 会话',
     draft: '',
     messages: [],
@@ -445,6 +447,8 @@ test('the Antigravity session view uses the same recovery actions', async () => 
   const manifest = buildAgyManifest({ state: agyState({ connected: false }), catalog: agyCatalog, isolation: agyIsolation })
   const previewView = {
     agentId: 'antigravity',
+    id: 'antigravity-s1',
+    stopToken: null,
     title: 'Antigravity 会话',
     draft: '',
     messages: [],
@@ -482,6 +486,8 @@ test('a running turn shows the stop control and a registered cancel is not a sto
   const manifest = buildDshManifest({ state: dshState(), catalog: dshCatalog, installedVersion: '0.3.0-rc.4' })
   const previewView = {
     agentId: 'deepseek-harness',
+    id: 'dsh-s1',
+    stopToken: 'dsh-r1',
     title: 'DeepSeek 会话', draft: '', messages: [], modelId: 'deepseek-r1', thinking: 'high',
     canSend: false, sendHint: '', streamingText: '正在生成', streaming: true, cancelPending: false,
     unknownOutcome: null, lockedNotice: '', connected: true, needsResume: false, needsReconcile: false,
@@ -504,4 +510,114 @@ test('a running turn shows the stop control and a registered cancel is not a sto
   assert.ok(pending, 'registered cancel state')
   assert.equal(pending.props.disabled, true)
   await act(async () => { r2.unmount() })
+})
+
+test('Preview actions retain the displayed or drawer-row session identity after switching', async () => {
+  const calls = []
+  const view = {
+    id: 'dsh-s1',
+    agentId: 'deepseek-harness',
+    id: 'dsh-s1',
+    stopToken: 'dsh-r1',
+    title: 'First DSH',
+    draft: '', messages: [], modelId: 'deepseek-r1', thinking: 'high',
+    canSend: false, sendHint: '', streamingText: null, streaming: false,
+    cancelPending: false, unknownOutcome: null, lockedNotice: '',
+    connected: true, needsResume: true, needsReconcile: true,
+    manifest: buildDshManifest({ state: dshState(), catalog: dshCatalog, installedVersion: '0.3.0-rc.4' }),
+  }
+  const background = { ...dshSession, key: 'dsh:dsh-s2', sourceId: 'dsh-s2', title: 'Second DSH', status: 'running', stopToken: 'dsh-r2' }
+  const unbound = { ...background, key: 'dsh:dsh-s3', sourceId: 'dsh-s3', title: 'Unbound DSH', stopToken: undefined }
+  const codexBackground = { ...codexSession, status: 'running', stopToken: 'codex-r3' }
+  const sessions = [codexBackground, dshSession, background, unbound, agySession]
+  const props = baseProps({
+    sessions, groups: groupUnifiedSessions(sessions), previewView: view,
+    activeSessionKey: 'dsh:dsh-s1',
+    onPreviewResume: (...args) => calls.push(['resume', ...args]),
+    onPreviewReconcile: (...args) => calls.push(['reconcile', ...args]),
+    onStopPreview: (...args) => calls.push(['stop', ...args]),
+    onStopCodex: (...args) => calls.push(['stop-codex', ...args]),
+  })
+  const r = await mount(props)
+  try {
+    await openSession(r, 1)
+    const resume = r.root.findAll(node => node.type === 'button' && textOf(node).includes('恢复原会话'))[0].props.onClick
+    const reconcile = r.root.findAll(node => node.type === 'button' && textOf(node).includes('只读核对并解除本地锁'))[0].props.onClick
+    await act(async () => {
+      r.update(React.createElement(Alpha2App, { ...props, activeSessionKey: 'dsh:dsh-s2', previewView: { ...view, id: 'dsh-s2', title: 'Second DSH' } }))
+      resume()
+      reconcile()
+    })
+    const activity = r.root.findAll(node => node.type === 'button' && node.props['aria-label']?.startsWith('全局 Agent 活动'))[0]
+    assert.ok(activity, 'activity drawer toggle')
+    await act(async () => { r.update(React.createElement(Alpha2App, props)); activity.props.onClick() })
+    const stopButtons = r.root.findAll(node => node.type === 'button' && node.props.className === 'control-link' && textOf(node) === '停止')
+    assert.equal(stopButtons.length, 2, 'unbound running history has no Stop button')
+    await act(async () => { stopButtons.forEach(button => button.props.onClick()) })
+    assert.deepEqual(calls, [
+      ['resume', 'deepseek-harness', 'dsh-s1'],
+      ['reconcile', 'deepseek-harness', 'dsh-s1'],
+      ['stop-codex', '11', 'codex-r3'],
+      ['stop', 'deepseek-harness', 'dsh-s2', 'dsh-r2'],
+    ])
+  } finally {
+    await act(async () => { r.unmount() })
+  }
+})
+
+test('cancel identity rejects a same-session receipt belonging to an earlier request', () => {
+  const first = { agent: 'dsh', id: 'session', request: 'r1' }
+  assert.equal(matchesPreviewTurn(first, first), true)
+  assert.equal(matchesPreviewTurn({ ...first, request: 'r2' }, first), false)
+  assert.equal(matchesPreviewTurn({ ...first, id: 'other' }, first), false)
+  assert.equal(matchesPreviewTurn({ ...first, agent: 'antigravity' }, first), false)
+  assert.equal(matchesPreviewTurn(null, first), false)
+})
+
+test('a delayed cancel receipt cannot update a later turn in the same Preview session', async () => {
+  const previousTauri = globalThis.__TAURI_INTERNALS__
+  const operations = []
+  const deferred = new Map()
+  const snapshot = { agents: {}, sessions: [] }
+  globalThis.__TAURI_INTERNALS__ = {
+    invoke(command, { request }) {
+      assert.equal(command, 'native_preview_request')
+      operations.push(request)
+      if (request.op === 'send' || request.op === 'cancel') {
+        return new Promise(resolve => deferred.set(request.op + ':' + request.request, resolve))
+      }
+      return Promise.resolve(snapshot)
+    },
+    transformCallback: () => 1,
+    unregisterCallback() {},
+  }
+  const { usePreviewHost } = await loadDesktopModule('/src/previewHost.ts')
+  let host
+  function Fixture() {
+    host = usePreviewHost()
+    return null
+  }
+  let renderer
+  try {
+    await act(async () => { renderer = TestRenderer.create(React.createElement(Fixture)) })
+    let first, oldCancel, second
+    await act(async () => { first = host.run({ op: 'send', agent: 'dsh', id: 'same', request: 'first', text: 'fixture one' }) })
+    await act(async () => { oldCancel = host.cancel('dsh', 'same', 'first') })
+    await act(async () => { deferred.get('send:first')(snapshot); await first })
+    await act(async () => { second = host.run({ op: 'send', agent: 'dsh', id: 'same', request: 'second', text: 'fixture two' }) })
+    const beforeReceipt = operations.length
+    await act(async () => {
+      deferred.get('cancel:first')({ queued: true, stopConfirmed: false })
+      await oldCancel
+    })
+    assert.equal(host.stream.request, 'second')
+    assert.equal(host.stream.cancelRegistered, false)
+    assert.equal(operations.length, beforeReceipt, 'stale receipt must not poll or commit a snapshot')
+    await act(async () => { assert.equal(await host.cancel('dsh', 'same', 'first'), false) })
+    assert.equal(operations.length, beforeReceipt, 'stale click must not make another IPC call')
+    await act(async () => { deferred.get('send:second')(snapshot); await second })
+  } finally {
+    if (renderer) await act(async () => { renderer.unmount() })
+    globalThis.__TAURI_INTERNALS__ = previousTauri
+  }
 })

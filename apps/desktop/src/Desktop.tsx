@@ -108,7 +108,7 @@ import {
   type UnifiedSession,
 } from './unifiedSession'
 import type { PendingDecision } from './GlobalActivityDrawer'
-import type { PreviewAgent, PreviewSession } from './nativePreviewModel'
+import { matchesPreviewTurn, type PreviewAgent, type PreviewSession } from './nativePreviewModel'
 import {
   decidePreviewTurn,
   PREVIEW_BLOCK_COPY,
@@ -199,7 +199,7 @@ export function Desktop() {
   const [drafts, setDrafts] = useState<Record<number, string>>({})
   const [delta, setDelta] = useState('')
   const [light, setLight] = useState(() => localStorage.getItem('libravion.theme') === 'light')
-  const [activePreview, setActivePreview] = useState<{ agent: PreviewAgent; id: string } | null>(null)
+  const [activePreview, setActivePreviewState] = useState<{ agent: PreviewAgent; id: string } | null>(null)
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false)
   const [diagnosticCopyState, setDiagnosticCopyState] = useState('')
   const [dshDrafts, setDshDrafts] = useState<Record<string, string>>({})
@@ -221,6 +221,15 @@ export function Desktop() {
   // still tell the user that the running turn was cut off and never resumed.
   const [lastExit, setLastExit] = useState<{ exitCode: number | null; at: number } | null>(null)
   const preview = usePreviewHost()
+  const previewStreamRef = useRef(preview.stream)
+  previewStreamRef.current = preview.stream
+  const activePreviewRef = useRef(activePreview)
+  function setActivePreview(target: typeof activePreview) {
+    activePreviewRef.current = target
+    setActivePreviewState(target)
+  }
+  const cancelBindingRef = useRef(activityState.activeTurnBinding)
+  cancelBindingRef.current = activityState.activeTurnBinding
   const [autoConnectNote, setAutoConnectNote] = useState('')
   const [noProviderMode, setNoProviderMode] = useState<boolean | null>(null)
   const autoConnectAttempted = useRef(false)
@@ -984,8 +993,11 @@ export function Desktop() {
     })
   }
 
-  async function cancelActiveTurn() {
-    const binding = activityState.activeTurnBinding
+  async function cancelActiveTurn(targetSessionId?: string, targetToken?: string) {
+    const binding = cancelBindingRef.current
+    if (targetSessionId !== undefined &&
+        (!binding || String(binding.sessionId) !== targetSessionId ||
+         cancelBindingKey(binding) !== targetToken)) return
     if (
       !canRequestCancel({
         capState: capabilityState,
@@ -1186,7 +1198,7 @@ export function Desktop() {
   })
   const unifiedHost = previewSessionsToUnified(
     preview.snapshot,
-    preview.stream ? { agent: preview.stream.agent, id: preview.stream.id } : null,
+    preview.stream,
   )
   const unifiedSessions = [...unifiedCodex, ...unifiedHost]
   const sessionGroups = groupUnifiedSessions(unifiedSessions)
@@ -1287,6 +1299,9 @@ export function Desktop() {
     ? {
         agentId:
           activePreviewSession.agent === 'antigravity' ? 'antigravity' : 'deepseek-harness',
+        id: activePreviewSession.id,
+        stopToken: preview.stream?.agent === activePreviewSession.agent &&
+          preview.stream.id === activePreviewSession.id ? preview.stream.request : null,
         title: activePreviewSession.title,
         draft: dshDrafts[activePreviewSession.id] ?? '',
         messages: dshSessionMessages(activePreviewSession),
@@ -1673,11 +1688,11 @@ export function Desktop() {
 
   // The cancel request must reach the host even while the turn is running.
   // A registered cancel is not a proof that the turn stopped.
-  async function stopPreviewTurn() {
-    const stream = preview.stream
-    if (!stream) return
-    const accepted = await preview.cancel(stream.agent, stream.id, stream.request)
-    if (!accepted) notePreviewFailure(stream.agent, '取消请求未送达，当前轮次仍在运行。')
+  async function stopPreviewTurn(agent: HostAgentId, id: string, request: string) {
+    const host = hostAgentOf(agent)
+    if (!matchesPreviewTurn(previewStreamRef.current, { agent: host, id, request })) return
+    const accepted = await preview.cancel(host, id, request)
+    if (!accepted) notePreviewFailure(host, '取消请求未送达，当前轮次仍在运行。')
   }
 
   async function connectPreviewAgent(agent: PreviewAgent) {
@@ -2210,17 +2225,21 @@ export function Desktop() {
           startPreviewSession(text, model, effort, hostAgentOf(agent))
         }
         onStopCodex={cancelActiveTurn}
-        onStopPreview={() => void stopPreviewTurn()}
+        onStopPreview={stopPreviewTurn}
         onPreviewConnect={agent => void connectPreviewAgent(hostAgentOf(agent))}
         onPreviewDisconnect={agent => void disconnectPreviewAgent(hostAgentOf(agent))}
-        onPreviewResume={agent => {
-          if (activePreviewSession) {
-            void resumePreviewSession(hostAgentOf(agent), activePreviewSession.id)
+        onPreviewResume={(agent, id) => {
+          const host = hostAgentOf(agent)
+          const selected = activePreviewRef.current
+          if (selected?.agent === host && selected.id === id) {
+            void resumePreviewSession(host, id)
           }
         }}
-        onPreviewReconcile={agent => {
-          if (activePreviewSession) {
-            void reconcilePreviewSession(hostAgentOf(agent), activePreviewSession.id)
+        onPreviewReconcile={(agent, id) => {
+          const host = hostAgentOf(agent)
+          const selected = activePreviewRef.current
+          if (selected?.agent === host && selected.id === id) {
+            void reconcilePreviewSession(host, id)
           }
         }}
         onCheckStatus={() => void checkStatus()}

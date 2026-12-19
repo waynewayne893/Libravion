@@ -46,6 +46,8 @@ export type CodexSessionViewModel = {
 export type PreviewSessionViewModel = {
   /** The agent that owns this session. */
   agentId: HostAgentId
+  id: string
+  stopToken: string | null
   title: string
   draft: string
   messages: readonly UnifiedMessage[]
@@ -90,12 +92,12 @@ export type Alpha2AppProps = {
     effort: string,
     agent: HostAgentId,
   ) => Promise<boolean>
-  onStopCodex: () => void
-  onStopPreview: () => void
+  onStopCodex: (sessionId: string, stopToken: string) => void
+  onStopPreview: (agent: HostAgentId, id: string, request: string) => void
   onPreviewConnect: (agent: HostAgentId) => void
   onPreviewDisconnect: (agent: HostAgentId) => void
-  onPreviewResume: (agent: HostAgentId) => void
-  onPreviewReconcile: (agent: HostAgentId) => void
+  onPreviewResume: (agent: HostAgentId, id: string) => void
+  onPreviewReconcile: (agent: HostAgentId, id: string) => void
   onCheckStatus: () => void
   onReconnect: () => void
   onOpenDiagnostics: () => void
@@ -146,6 +148,14 @@ export function Alpha2App(props: Alpha2AppProps) {
   }, [props.sessions, query])
 
   const runningSessions = props.sessions.filter(session => session.status === 'running')
+
+  function stopSession(session: UnifiedSession) {
+    if (!session.stopToken) return
+    if (session.agentId === 'codex') props.onStopCodex(session.sourceId, session.stopToken)
+    else if (isPreviewHostAgent(session.agentId)) {
+      props.onStopPreview(session.agentId, session.sourceId, session.stopToken)
+    }
+  }
   const recentSessions = props.sessions.filter(session => session.status !== 'running')
 
   const composerManifest =
@@ -388,7 +398,10 @@ export function Alpha2App(props: Alpha2AppProps) {
                 sendHint={props.codexView.sendHint}
                 streamingText={props.codexView.streamingText}
                 streaming={props.codexView.streaming}
-                onStop={props.onStopCodex}
+                onStop={() => {
+                  const current = props.sessions.find(item => item.key === props.activeSessionKey)
+                  if (current?.agentId === 'codex') stopSession(current)
+                }}
                 unknownOutcome={props.codexView.unknownOutcome}
                 onCheckStatus={props.onCheckStatus}
                 processExit={props.codexView.processExit}
@@ -423,7 +436,11 @@ export function Alpha2App(props: Alpha2AppProps) {
                 streamingText={previewView.streamingText}
                 streaming={previewView.streaming}
                 cancelPending={previewView.cancelPending}
-                onStop={props.onStopPreview}
+                onStop={() => {
+                  if (previewView.stopToken) {
+                    props.onStopPreview(previewView.agentId, previewView.id, previewView.stopToken)
+                  }
+                }}
                 unknownOutcome={previewView.unknownOutcome}
                 lockedNotice={previewView.lockedNotice}
                 actions={
@@ -450,7 +467,7 @@ export function Alpha2App(props: Alpha2AppProps) {
                       <button
                         type="button"
                         className="control-chip"
-                        onClick={() => props.onPreviewResume(previewView.agentId)}
+                        onClick={() => props.onPreviewResume(previewView.agentId, previewView.id)}
                       >
                         恢复原会话
                       </button>
@@ -459,7 +476,7 @@ export function Alpha2App(props: Alpha2AppProps) {
                       <button
                         type="button"
                         className="control-chip"
-                        onClick={() => props.onPreviewReconcile(previewView.agentId)}
+                        onClick={() => props.onPreviewReconcile(previewView.agentId, previewView.id)}
                       >
                         只读核对并解除本地锁
                       </button>
@@ -499,10 +516,7 @@ export function Alpha2App(props: Alpha2AppProps) {
               props.onSelectSession(session)
               setView('session')
             }}
-            onStopSession={session => {
-              if (session.agentId === 'codex') props.onStopCodex()
-              else props.onStopPreview()
-            }}
+            onStopSession={stopSession}
             onOpenInbox={() => setInboxOpen(true)}
           />
         </div>

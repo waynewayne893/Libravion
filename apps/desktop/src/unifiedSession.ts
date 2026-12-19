@@ -6,6 +6,7 @@
 // `<UnifiedSessionView />`.
 
 import type { RuntimeActivityState } from './runtime'
+import { cancelBindingKey } from './harness.ts'
 import type { PreviewAgent, PreviewSession, PreviewSnapshot } from './nativePreviewModel'
 import type { AgentId } from './agentCapability'
 
@@ -24,6 +25,8 @@ export type UnifiedSession = {
   updatedAt: number | null
   projectId: number | null
   pinned: boolean
+  /** Present only when the owning backend reports a cancellable turn identity. */
+  stopToken?: string
 }
 
 export type UnifiedSessionGroup = {
@@ -88,6 +91,7 @@ export function codexSessionsToUnified(input: {
   busy: boolean
   projectId: number | null
 }): UnifiedSession[] {
+  const binding = input.activityState.activeTurnBinding
   return input.sessions.map(session => ({
     key: `codex:${session.id}`,
     agentId: 'codex',
@@ -102,6 +106,7 @@ export function codexSessionsToUnified(input: {
     ),
     updatedAt: null,
     projectId: input.projectId,
+    ...(binding?.sessionId === session.id ? { stopToken: cancelBindingKey(binding) } : {}),
     pinned: false,
   }))
 }
@@ -119,7 +124,7 @@ export function previewSessionStatus(session: PreviewSession, streaming: boolean
 /** Every host session (DeepSeek Harness and Antigravity) joins one list. */
 export function previewSessionsToUnified(
   snapshot: PreviewSnapshot | null,
-  streaming: { agent: PreviewAgent; id: string } | null,
+  streaming: { agent: PreviewAgent; id: string; request?: string } | null,
 ): UnifiedSession[] {
   const sessions = snapshot?.sessions ?? []
   return sessions.map(session => ({
@@ -133,6 +138,8 @@ export function previewSessionsToUnified(
     ),
     updatedAt: session.createdAt ? session.createdAt * 1000 : null,
     projectId: null,
+    ...(streaming?.agent === session.agent && streaming.id === session.id && streaming.request
+      ? { stopToken: streaming.request } : {}),
     pinned: false,
   }))
 }

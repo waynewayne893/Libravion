@@ -80,13 +80,15 @@ export function GlobalActivityDrawer({
                   >
                     打开
                   </button>
-                  <button
-                    type="button"
-                    className="control-link"
-                    onClick={() => onStopSession(session)}
-                  >
-                    停止
-                  </button>
+                  {session.stopToken && (
+                    <button
+                      type="button"
+                      className="control-link"
+                      onClick={() => onStopSession(session)}
+                    >
+                      停止
+                    </button>
+                  )}
                 </span>
               </div>
             </div>
