@@ -1,0 +1,77 @@
+name: cursor-acp-isolated-once
+
+on:
+  push:
+    branches:
+      - dot/alpha2-dual-acp-validation
+    paths:
+      - '.github/workflows/cursor-acp-isolated-once.yml'
+      - 'tools/cursor-acp-probe/**'
+
+permissions:
+  contents: read
+
+jobs:
+  initialize-only:
+    name: Cursor Linux x64 ACP initialize only
+    if: >-
+      github.repository == 'waynewayne893/Libravion' &&
+      github.ref == 'refs/heads/dot/alpha2-dual-acp-validation' &&
+      github.run_attempt == 1 &&
+      startsWith(github.event.head_commit.message, 'ci(cursor-acp): approved initialize-only')
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Check out this approved validation commit
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - name: Check explicit marker and offline fixtures
+        shell: bash
+        env:
+          PUSH_MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          IFS= read -r first <<< "$PUSH_MESSAGE"
+          test "$first" = 'ci(cursor-acp): approved initialize-only'
+          python3 -B tools/cursor-acp-probe/test-fixtures.py
+      - name: Stage public bytes, then run isolated initialization
+        shell: bash
+        run: |
+          set -euo pipefail
+          stage="$(mktemp -d "$RUNNER_TEMP/cursor-acp.XXXXXXXX")"
+          input="$stage/input"
+          mkdir -p "$input" "$stage/docker-config"
+          chmod 755 "$input"
+          cidfile="$stage/owned-container.cid"
+          export DOCKER_CONFIG="$stage/docker-config"
+          cleanup() {
+            if [ -s "$cidfile" ]; then
+              cid="$(cat "$cidfile")"
+              if [[ "$cid" =~ ^[a-f0-9]{64}$ ]]; then docker rm -f "$cid" >/dev/null 2>&1 || true; fi
+            fi
+          }
+          trap cleanup EXIT
+          # Official library/python:3.12-slim-bookworm platform manifest;
+          # not an index or a mutable tag. See README provenance.
+          image='docker.io/library/python@sha256:1475c4f5b6bcb7d35e57661d6f5d7429ec4041275633c15f2b49350ac898276d'
+          timeout 150s docker pull --platform linux/amd64 "$image"
+          test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$image")" = 'linux/amd64'
+          cp -- tools/cursor-acp-probe/cursor-acp-initialize.py "$input/probe.py"
+          url='https://downloads.cursor.com/lab/2026.12.15-99da7c2/linux/x64/agent-cli-package.tar.gz'
+          code="$(env -i PATH=/usr/bin:/bin HOME="$stage" curl --disable --silent --show-error --fail \
+            --proto '=https' --max-time 120 --max-filesize 536870912 \
+            --output "$input/vendor.tar.gz" --write-out '%{http_code}' "$url")"
+          test "$code" = 200
+          chmod 644 "$input/probe.py" "$input/vendor.tar.gz"
+          read -r digest _ < <(sha256sum "$input/vendor.tar.gz")
+          host_ns="$(readlink /proc/self/ns/net)"
+          timeout --kill-after=5s 75s docker run --rm --cidfile "$cidfile" \
+            --platform linux/amd64 --pull never --network none --read-only --user 65534:65534 \
+            --cap-drop ALL --security-opt no-new-privileges --pids-limit 64 --memory 2g \
+            --ipc none --tmpfs /tmp:rw,exec,nosuid,nodev,size=1500m,mode=1777 \
+            --mount "type=bind,src=$input,dst=/input,readonly" --workdir /tmp \
+            "$image" python -B /input/probe.py --archive /input/vendor.tar.gz \
+            --observed-sha256 "$digest" --container-netns-parent "$host_ns"
