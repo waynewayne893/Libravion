@@ -2,12 +2,12 @@
 
 ## TRACK A · 项目级 GitHub MCP 五类只读 + 本地工作区/会话上下文
 
-- 输入基线：`1ba2f8e7be08dd813adc81f76cd6ac229dfc543d`（上一轮已推送候选；GitHub `main` 只读核对仍为 `6a430f45b7171ed02cf0af7e71e48113d4ce8418`，未合并、未改 main）。任务分支 `dsh/track-a-github-mcp-readonly`，沿用 `.agents/worktrees/track-a-github-mcp-readonly/Libravion`；本轮候选 SHA 以推送后的分支 HEAD 为准。
+- 输入基线：`1ba2f8e7be08dd813adc81f76cd6ac229dfc543d`（上一轮已推送候选；GitHub `main` 只读核对仍为 `6a430f45b7171ed02cf0af7e71e48113d4ce8418`，未合并、未改 main）。任务分支 `dsh/track-a-github-mcp-readonly`，沿用 `.agents/worktrees/track-a-github-mcp-readonly/Libravion`；本轮实现候选 `65f10a07d5274e6a304b3cf3af1cd910a31285c2` 已提交并推送且回读一致（随后仅回填交付记录）。
 - [√] GitHub 只读门禁与真实传输扩展到五类：仓库、Issue、PR、分支、提交（`list_issues`、`list_pull_requests`、`list_branches`、`list_commits`、`search_repositories`）。调用前仍核对项目/当前选择/绑定/开关/仓库与 owner/repo 参数；每个工具只接受自己的参数白名单，写入/未知工具与越界参数在 transport 前拒绝。UI 五个按需只读按钮，逐次校验 source/live/endpoint，无轮询、无写入。
 - [√] 本地工作区职责审计：既有原生 Windows 选择器、SQLite v8 按项目绑定、目录校验与直接 `.git` 识别保留；新增 `project_folder.rs` 4 个 Rust 测试（目录校验、项目隔离/重开持久化、真实 branch/SHA/脱敏 remote、gitfile linked-worktree 仍 unsupported）。
 - [√] 会话↔项目↔cwd 的真实现状补齐：`unifiedSession.ts` 增加 `cwd` 与 `workspaceMode`（Codex 固定隔离空 runtime、`cwd=null`；DSH/AGY 透传宿主 Preview cwd）；项目页新增 `ProjectWorkspaceContextCard`，显示实际 cwd、项目归属与三 Agent 能力差异/重启需人工 resume 的边界；新增 SQLite 项目会话选择重开测试。未把项目文件夹当作 Agent 执行目录，未改 `Alpha2App.tsx`、`alpha2.css`、`AgentBottomDock.tsx`。
 - [√] 执行者验证：Rust `cargo test --locked` 249 passed / 0 failed / 3 ignored；另跑 `live_github_mcp -- --ignored` 实网 **2 passed**（五类官方只读工具）；Node **138 passed / 0 failed**（新增 5 个）；`npm run typecheck`、`npm run build`（1724 modules）、desktop 静态测试 3 passed、SQL 11 tests / 102 statements 均通过。token 仅在宿主内存，未进日志/前端/数据库/仓库。
-- [ ] **review=pending / acceptance=pending**；未推送前候选不可回查，推送后以远端分支回执为准。未合并 main、未建 PR/Issue。详见 [交付说明](docs/delivery/TRACK-A-GITHUB-MCP-READONLY.md)。
+- [ ] **review=pending / acceptance=pending**；候选已推送，最终 HEAD 以远端分支回执为准。未合并 main、未建 PR/Issue。详见 [交付说明](docs/delivery/TRACK-A-GITHUB-MCP-READONLY.md)。
 
 ## LIBRAVION-UX-001 · Alpha.2 三 Agent 统一工作台集成（第三轮）
 

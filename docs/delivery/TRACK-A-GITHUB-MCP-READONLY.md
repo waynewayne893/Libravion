@@ -8,7 +8,7 @@
 - 实际输入基线：`276850f474d61ec1c2fefadad5260d5586a37f04`（`dot/alpha2-dual-acp-validation` 的 tip，即 Track A 已复测基线）。
 - 只读核对 GitHub `main` HEAD：`6a430f45b7171ed02cf0af7e71e48113d4ce8418`。基线与 main 已分叉；本任务以 276850f4 为起点，不回合并 main、不改 main。
 - 任务分支：`dsh/track-a-github-mcp-readonly`；独立 worktree：`.agents/worktrees/track-a-github-mcp-readonly/Libravion`（位于桌面 Libravion 主研发目录内）。
-- 已推送的初版候选：`518d68d717b25a14e092598c5d1d2d832fd6b84e`（本地验证切片）；上一轮真实只读接入候选：`1ba2f8e7be08dd813adc81f76cd6ac229dfc543d`。本轮继续沿用同一分支与 worktree；最新候选 SHA 以推送后的分支 HEAD / 执行回执为准。未合并 main，未创建 PR 或 Issue。
+- 已推送的初版候选：`518d68d717b25a14e092598c5d1d2d832fd6b84e`（本地验证切片）；上一轮真实只读接入候选：`1ba2f8e7be08dd813adc81f76cd6ac229dfc543d`。本轮实现候选：`65f10a07d5274e6a304b3cf3af1cd910a31285c2`（已推送，远端回读一致）；其后仅回填本文档，不改变代码与验证结论，最终分支 HEAD 以远端回执为准。未合并 main，未创建 PR 或 Issue。
 - 授权与边界：本轮允许使用本机 GitHub CLI 的已登录会话做只读验证；token 只在宿主内存中使用，不写入日志、前端、数据库或仓库。写入工具仍不开放，写入请求在本地授权门被拒。未触碰 Astra 的 DSH 发送、结果核对、停止、并行逻辑与 Asuka 的底栏、文件输入；不做通用插件市场、跨项目共享、自动派工、Workflow Engine 或云端执行。
 
 ## 真实只读接入（2026-12-19）
@@ -65,7 +65,7 @@
 
 - 开工固定输入为上一轮已推送候选 `1ba2f8e7be08dd813adc81f76cd6ac229dfc543d`；仍使用 `.agents/worktrees/track-a-github-mcp-readonly/Libravion` 与分支 `dsh/track-a-github-mcp-readonly`。
 - 只读核对 `ls-remote origin`：`main = 6a430f45b7171ed02cf0af7e71e48113d4ce8418`、任务分支 `= 1ba2f8e7be08dd813adc81f76cd6ac229dfc543d`，与固定输入一致；未动 main。
-- 本轮候选包含下面所有代码、测试与文档改动；未推送前工作区无其他未提交源码。
+- 本轮实现候选 `65f10a07d5274e6a304b3cf3af1cd910a31285c2` 包含下面所有代码、测试与文档改动；提交前工作区无其他未提交源码。推送后 `ls-remote` 回读任务分支与该 SHA 一致，main 仍为 `6a430f45…`。
 
 ### GitHub MCP 只读：五类真实读取接入产品
 
