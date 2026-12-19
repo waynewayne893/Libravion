@@ -14,6 +14,9 @@ export type UnifiedAgentId = AgentId
 
 export type UnifiedSessionStatus = 'running' | 'needs_human' | 'idle' | 'error'
 
+/** The provider-level workspace scope the host actually uses for this session. */
+export type SessionWorkspaceMode = 'host-isolated-empty-runtime' | 'host-managed-preview-workspace'
+
 export type ActivityStage = 'submitting' | 'checking' | 'registered' | 'replying' | 'saving' |
   'cancelling' | 'cancelled' | 'completed' | 'incomplete' | 'failed' | 'notSent' | 'unknown' | 'reconciling' | 'reconciled'
 export type SessionActivity = {
@@ -36,6 +39,9 @@ export type UnifiedSession = {
   /** Epoch milliseconds when the backend reports one; `null` when unknown. */
   updatedAt: number | null
   projectId: number | null
+  /** Provider-reported cwd when one exists; null means the backend does not report a path. */
+  cwd: string | null
+  workspaceMode: SessionWorkspaceMode
   pinned: boolean
   /** Present only when the owning backend reports a cancellable turn identity. */
   stopToken?: string
@@ -136,6 +142,8 @@ export function codexSessionsToUnified(input: {
     ),
     updatedAt: null,
     projectId: input.projectId,
+    cwd: null,
+    workspaceMode: 'host-isolated-empty-runtime',
     ...(binding?.sessionId === session.id ? { stopToken: cancelBindingKey(binding) } : {}),
     pinned: false,
   }))
@@ -194,6 +202,8 @@ export function previewSessionsToUnified(
     ),
     updatedAt: session.createdAt ? session.createdAt * 1000 : null,
     projectId: session.projectId ?? null,
+    cwd: typeof session.cwd === 'string' && session.cwd.trim() ? session.cwd : null,
+    workspaceMode: 'host-managed-preview-workspace',
     ...(streaming?.agent === session.agent && streaming.id === session.id && streaming.request
       ? { stopToken: streaming.request } : {}),
     pinned: false,

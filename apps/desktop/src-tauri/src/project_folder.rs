@@ -75,3 +75,101 @@ pub fn pick_folder(owner: isize) -> Result<Option<PathBuf>, String> {
         Ok(Some(PathBuf::from(std::ffi::OsString::from_wide(path.0.as_wide()))))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::store::{Edit, Store};
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn unique(label: &str) -> PathBuf {
+        let nanos = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        std::env::temp_dir().join(format!("libravion-folder-{label}-{}-{nanos}", std::process::id()))
+    }
+
+    #[test]
+    fn validates_existing_directories_and_rejects_files_or_missing_paths() {
+        let root = unique("validate");
+        std::fs::create_dir_all(&root).unwrap();
+        let file = root.join("not-a-directory.txt");
+        std::fs::write(&file, "x").unwrap();
+
+        let canonical = validated_folder(&root).unwrap();
+        assert!(Path::new(&canonical).is_dir());
+        assert!(canonical.ends_with(root.file_name().unwrap().to_str().unwrap()));
+        assert!(validated_folder(&file).is_err());
+        assert!(validated_folder(&root.join("missing")).is_err());
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn folder_bindings_are_project_scoped_and_survive_reopen() {
+        let db = unique("binding.db");
+        let folder = unique("bound");
+        std::fs::create_dir_all(&folder).unwrap();
+        let canonical = validated_folder(&folder).unwrap();
+        {
+            let mut store = Store::open(&db).unwrap();
+            store.edit(Edit::Project { name: "Alpha".into() }).unwrap();
+            store.edit(Edit::Project { name: "Beta".into() }).unwrap();
+            let bound = store.bind_project_folder(1, &canonical).unwrap();
+            assert_eq!(bound.project_id, 1);
+            assert_eq!(bound.canonical_path, canonical);
+            assert!(bound.git.is_none(), "store layer does not inspect the filesystem");
+            assert!(store.project_folder(2).unwrap().is_none());
+            assert!(store.bind_project_folder(999, &canonical).is_err());
+            store.unbind_project_folder(1).unwrap();
+            assert!(store.project_folder(1).unwrap().is_none());
+            store.bind_project_folder(1, &canonical).unwrap();
+        }
+        {
+            let mut store = Store::open(&db).unwrap();
+            let restored = store.project_folder(1).unwrap().expect("binding is durable");
+            assert_eq!(restored.canonical_path, canonical);
+            assert!(store.project_folder(2).unwrap().is_none());
+            let version: i64 = store.0.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
+            assert_eq!(version, 9);
+            store.unbind_project_folder(999).unwrap_err();
+        }
+        let _ = std::fs::remove_file(&db);
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn git_inspection_reads_branch_from_direct_metadata_and_redacts_remote_credentials() {
+        let root = unique("git");
+        std::fs::create_dir_all(&root).unwrap();
+        let canonical = validated_folder(&root).unwrap();
+        let git = Path::new(&canonical).join(".git");
+        std::fs::create_dir_all(git.join("refs").join("heads").join("feature")).unwrap();
+        let sha = "af5a5a738cf0db379467b4fbf583ada062b6633c";
+        std::fs::write(git.join("HEAD"), "ref: refs/heads/feature/demo\n").unwrap();
+        std::fs::write(git.join("refs").join("heads").join("feature").join("demo"), format!("{sha}\n")).unwrap();
+        std::fs::write(
+            git.join("config"),
+            format!("[remote \"origin\"]\n\turl = https://user:secret@github.com/acme/demo.git?token=x\n"),
+        ).unwrap();
+
+        let inspected = ProjectFolder { project_id: 1, canonical_path: canonical, bound_at_ms: 1, git: None }.inspect_git();
+        let metadata = inspected.git.expect("git metadata is attached on demand");
+        assert_eq!(metadata.state, "branch");
+        assert_eq!(metadata.branch.as_deref(), Some("feature/demo"));
+        assert_eq!(metadata.head.as_deref(), Some(sha));
+        assert_eq!(metadata.remote.as_deref(), Some("github.com/acme/demo.git"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn gitfile_worktree_layout_stays_explicitly_unsupported() {
+        let root = unique("gitfile");
+        std::fs::create_dir_all(&root).unwrap();
+        let canonical = validated_folder(&root).unwrap();
+        std::fs::write(Path::new(&canonical).join(".git"), "gitdir: C:/elsewhere/.git/worktrees/demo\n").unwrap();
+        let inspected = ProjectFolder { project_id: 1, canonical_path: canonical, bound_at_ms: 1, git: None }.inspect_git();
+        assert_eq!(inspected.git.unwrap().state, "unsupported_gitdir");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}

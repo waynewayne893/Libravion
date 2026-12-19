@@ -88,7 +88,7 @@ impl Store {
                  ALTER TABLE turns ADD COLUMN effective_effort TEXT;
                  PRAGMA user_version=2;",
             )?,
-            2..=8 => (),
+            2..=9 => (),
             _ => return Err("不支持的数据库版本".into()),
         }
         if version < 3 {
@@ -126,6 +126,12 @@ impl Store {
             let integrity: String = db.query_row("PRAGMA integrity_check", [], |r| r.get(0))?;
             let violations: i64 = db.query_row("SELECT count(*) FROM pragma_foreign_key_check", [], |r| r.get(0))?;
             if integrity != "ok" || violations != 0 { return Err("workspace v8 migration integrity check failed".into()); }
+        }
+        if version < 9 {
+            db.execute_batch(include_str!("github_mcp_v9.sql"))?;
+            let integrity: String = db.query_row("PRAGMA integrity_check", [], |r| r.get(0))?;
+            let violations: i64 = db.query_row("SELECT count(*) FROM pragma_foreign_key_check", [], |r| r.get(0))?;
+            if integrity != "ok" || violations != 0 { return Err("workspace v9 migration integrity check failed".into()); }
         }
         crate::continuity::startup(&db)?;
         db.execute_batch("UPDATE turns SET state='unknown' WHERE state='pending'; COMMIT;")?;
@@ -522,6 +528,45 @@ mod tests {
                     .query_map([], |_| Ok(1i64))?
                     .count() as i64;
             assert_eq!(fk_count, 0);
+        }
+        std::fs::remove_file(file)?;
+        Ok(())
+    }
+
+    #[test]
+    fn project_session_association_and_selection_survive_reopen() -> Result<()> {
+        let file = std::env::temp_dir().join(format!(
+            "libravion-session-project-{}-{}.db",
+            std::process::id(),
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_nanos()
+        ));
+        {
+            let mut db = Store::open(&file)?;
+            db.edit(Project { name: "Alpha".into() })?;
+            db.edit(Project { name: "Beta".into() })?;
+            let with_alpha = db.edit(Session { project: Some(1), name: "Alpha chat".into() })?;
+            assert_eq!(with_alpha["project"], 1);
+            assert_eq!(with_alpha["session"], 1);
+            let with_beta = db.edit(Session { project: Some(2), name: "Beta chat".into() })?;
+            assert_eq!(with_beta["session"], 2);
+            assert_eq!(with_beta["sessions"].as_array().unwrap().len(), 1);
+            assert_eq!(with_beta["sessions"][0]["name"], "Beta chat");
+            // The foreign key guard keeps a session inside its own project on explicit selection too.
+            assert!(db.edit(Select { project: Some(1), session: Some(2) }).is_err());
+            let restored = db.edit(Select { project: Some(1), session: Some(1) })?;
+            assert_eq!(restored["project"], 1);
+            assert_eq!(restored["session"], 1);
+            assert_eq!(restored["sessions"].as_array().unwrap().len(), 1);
+            assert_eq!(restored["sessions"][0]["name"], "Alpha chat");
+        }
+        {
+            let db = Store::open(&file)?;
+            let snap = db.snapshot()?;
+            assert_eq!(snap["project"], 1);
+            assert_eq!(snap["session"], 1);
+            assert_eq!(snap["sessions"].as_array().unwrap().len(), 1);
+            assert_eq!(snap["sessions"][0]["name"], "Alpha chat");
+            assert_eq!(snap["projects"].as_array().unwrap().len(), 2);
         }
         std::fs::remove_file(file)?;
         Ok(())

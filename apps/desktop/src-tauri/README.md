@@ -18,9 +18,19 @@ cargo test --release --locked
 
 ## 本地工作区
 
-　　将 EXE 放入当前用户独享、可写的普通完整性级别空目录（如 `D:\Libravion` 下的独立子目录）后打开。不要将 EXE 置于曾被 Windows 沙箱打上低完整性标签（`Low Mandatory Level`）的目录中，否则 Windows MIC 会使宿主及子进程 Codex 降级为低完整性并导致 `installation_id` 报 Windows 5。它在同级 `workspace-v1/workspace.sqlite3` 中保存明文项目、会话、笔记、资源、请求及生效的思考强度与原生线程映射（`user_version=3`，支持从 v1、v2 向后兼容迁移）。一次只打开一个实例。关闭程序后再备份或移动整个目录。不要上传数据库、运行目录和 `webview2-data`。在新目录单独启动 EXE 会看到新的工作区。
+　　将 EXE 放入当前用户独享、可写的普通完整性级别空目录（如 `D:\Libravion` 下的独立子目录）后打开。不要将 EXE 置于曾被 Windows 沙箱打上低完整性标签（`Low Mandatory Level`）的目录中，否则 Windows MIC 会使宿主及子进程 Codex 降级为低完整性并导致 `installation_id` 报 Windows 5。它在同级 `workspace-v1/workspace.sqlite3` 中保存明文项目、会话、笔记、资源、请求及生效的思考强度与原生线程映射（当前 `user_version=9`，支持从 v1、v2 向后兼容迁移）。一次只打开一个实例。关闭程序后再备份或移动整个目录。不要上传数据库、运行目录和 `webview2-data`。在新目录单独启动 EXE 会看到新的工作区。
 
 　　新建项目或选择独立会话，再新建会话。项目资源仅保存文本或链接。笔记只保存在本机。浏览器预览及其模拟 Control Center 仍可通过 `npm run dev` 使用，与桌面数据隔离。
+
+## 项目级 GitHub MCP 只读入口
+
+　　项目页的 `ProjectGithubMcpCard` 可手动保存一个 GitHub 仓库（`owner/repo` 或 github.com 地址）并单独开启只读；新绑定和更换仓库后默认关闭。`project_github_mcp` 表（数据库 v9）按 `project_id` 保存仓库与开关，不跨项目共享。`github_mcp_call` 在调用 transport 前核对：项目存在、请求项目等于宿主当前选中项目、项目已绑定仓库、只读开关已手动开启、请求仓库与 arguments 中的 owner/repo 都等于绑定仓库；工具白名单为 `list_issues`、`list_pull_requests`、`list_branches`、`list_commits`、`search_repositories`，并按工具限制参数。未绑定、未启用、切换项目、仓库不匹配、写入工具、未知工具及越界参数均在 transport 前被拒绝（`src/github_mcp.rs` 及回归测试）。
+
+　　`github_mcp_call` 通过授权门后，使用本机 GitHub CLI 已登录会话（`gh auth login`）在宿主进程内读取 token，通过官方 GitHub MCP 远程只读端点完成 MCP Streamable HTTP 读取：`initialize` → `notifications/initialized` → `tools/call`。`list_issues` 走 `/mcp/x/issues/readonly`，`list_pull_requests` 走 `/mcp/x/pull_requests/readonly`，`list_branches` / `list_commits` / `search_repositories` 走 `/mcp/x/repos/readonly`；结果带 `source=github_mcp`、`live=true` 并按工具解析为 Issue、PR、分支、提交或仓库信息。token 不写入数据库、前端、日志或仓库；没有 `gh` 登录时返回错误且不发起未认证请求。未实现 OAuth App 注册/引导或应用专属凭据 UI；`github_mcp_fixture_call` 保留本地 list_issues 合成样例用于离线验证。
+
+　　当前 UI 提供五个按需只读按钮：仓库信息、Issue 列表、Pull Request、分支、提交；每次只调用一个工具，不自动轮询，不写入 GitHub。列表默认只取首屏，分页参数由 `github_mcp_call` 接受但没有完整翻页 UI；列表受 GitHub 权限、速率限制与分页边界约束。交付记录见 [TRACK-A-GITHUB-MCP-READONLY](../../../docs/delivery/TRACK-A-GITHUB-MCP-READONLY.md)。
+
+　　`ProjectFolderCard` 通过原生 Windows 文件夹选择器绑定项目目录（SQLite v8）：取消保留原绑定，目标目录需存在且为本地磁盘目录；只读展示直接 `.git` 目录的分支/提交/脱敏远端。`.git` 为文件的 linked-worktree 布局返回 `unsupported_gitdir`，不会解析 gitfile。`ProjectWorkspaceContextCard` 显示各 Agent 实际能力：Codex 仍是宿主独立空运行目录且统一列表 `cwd=null`；DeepSeek Harness / Antigravity 显示宿主管辖的 Preview cwd，`projectId`/`cwd` 随 Preview 记录持久化，重启后连接与 `resume` 仍需人工操作。项目文件夹不会授权文件访问或切换任何 Agent 的工作目录。
 
 ## Agent Adapter Core
 

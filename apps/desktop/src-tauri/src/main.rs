@@ -18,6 +18,7 @@ mod stop;
 mod store;
 mod project_folder;
 mod project_folder_git;
+mod github_mcp;
 
 use native::Registry;
 use serde_json::{json, Value};
@@ -112,6 +113,74 @@ async fn pick_project_folder(
         let binding = core.db()?.bind_project_folder(project_id, &path).map_err(|e| e.to_string())?;
         Ok(Some(binding.inspect_git()))
     }
+}
+
+#[tauri::command]
+fn read_project_github_mcp(
+    window: tauri::WebviewWindow,
+    core: State<'_, Core>,
+    project_id: i64,
+) -> Ipc<Option<github_mcp::ProjectGithubMcp>> {
+    only_main_window(&window)?;
+    let db = core.db()?;
+    github_mcp::read_project_github_mcp(&db, project_id).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn set_project_github_repository(
+    window: tauri::WebviewWindow,
+    core: State<'_, Core>,
+    project_id: i64,
+    repository: String,
+) -> Ipc<github_mcp::ProjectGithubMcp> {
+    only_main_window(&window)?;
+    let mut db = core.db()?;
+    github_mcp::save_project_github_repository(&mut db, project_id, &repository)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn set_project_github_mcp_enabled(
+    window: tauri::WebviewWindow,
+    core: State<'_, Core>,
+    project_id: i64,
+    repository: String,
+    enabled: bool,
+) -> Ipc<github_mcp::ProjectGithubMcp> {
+    only_main_window(&window)?;
+    let mut db = core.db()?;
+    github_mcp::set_project_github_mcp_enabled(&mut db, project_id, &repository, enabled)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn github_mcp_call(
+    window: tauri::WebviewWindow,
+    core: State<'_, Core>,
+    request: github_mcp::ToolCallRequest,
+) -> Ipc<github_mcp::GithubReadResult> {
+    only_main_window(&window)?;
+    let authorized = {
+        let db = core.db()?;
+        github_mcp::authorize_call(&db, &request).map_err(|e| e.to_string())?
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        github_mcp::call_live_authorized(&authorized)
+    })
+    .await
+    .map_err(|_| "GitHub MCP 读取中断".to_owned())?
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn github_mcp_fixture_call(
+    window: tauri::WebviewWindow,
+    core: State<'_, Core>,
+    request: github_mcp::ToolCallRequest,
+) -> Ipc<github_mcp::IssueListResult> {
+    only_main_window(&window)?;
+    let db = core.db()?;
+    github_mcp::call_local_fixture_list_issues(&db, &request).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -338,6 +407,11 @@ fn main() {
             pick_project_folder,
             read_project_folder,
             unbind_project_folder,
+            read_project_github_mcp,
+            set_project_github_repository,
+            set_project_github_mcp_enabled,
+            github_mcp_call,
+            github_mcp_fixture_call,
             adapter,
             connect,
             send_text,

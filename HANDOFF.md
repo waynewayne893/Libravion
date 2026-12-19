@@ -1,5 +1,6 @@
 # 当前交接
 
+
 ## Track A · Codex 与 DeepSeek Harness 独立执行及定向停止
 
 ### #23 · P0 早停与反向取消
@@ -20,6 +21,16 @@
 - Linux 离线执行记录：Node 24 的 11 个无组件测试文件共 55 项通过。另用临时 Babel、ReactDOM 19.1.1、模拟 DOM 和 Tauri IPC 替身运行 `alpha2-agent-gate`、`alpha2-unified-workspace`、`desktop-connection`、`desktop-no-provider` 四组用例，43 项通过。新增双向用例在基线上均因第二个 Agent 无法发送而失败。修复后两个入口在首次请求仍挂起时都被调用，跨项目停止仅命中原请求，另一端继续输出并完成。另行直连两个 Node 协议替身，观察到 Codex 中断退出后 DSH 才输出第二段并返回 `end_turn`。
 - 待 Windows 复核：npm 依赖下载返回 403，本环境缺少 tsc 和 Cargo。须用锁定依赖复跑 `npm run typecheck` 和 `npm test`，在 `apps/desktop/src-tauri` 执行 `cargo test dual_runtime_codex_stop_leaves_dsh_prompt_running`，核对 Windows Job 退出证明和 DSH 持久化结果。实际桌面双向并行、跨项目定向停止和迟到事件仍未实机验收。本轮未发起供应商请求。
 - 实现提交 `3b8861e8db74a033f08736ed2f81f872a9880a4a` 的只读审计见[原生执行事件](docs/delivery/TRACK-A-NATIVE-EVENTS.md)和[工程目录权限](docs/delivery/TRACK-A-WORKSPACE-AUTHORITY.md)。目录拒绝回归为用例设计，未执行。
+
+## TRACK A · 项目级 GitHub MCP 五类只读 + 本地工作区/会话上下文
+
+- 输入基线：`1ba2f8e7be08dd813adc81f76cd6ac229dfc543d`（上一轮已推送候选；GitHub `main` 只读核对仍为 `6a430f45b7171ed02cf0af7e71e48113d4ce8418`，未合并、未改 main）。任务分支 `dsh/track-a-github-mcp-readonly`，沿用 `.agents/worktrees/track-a-github-mcp-readonly/Libravion`；本轮实现候选 `65f10a07d5274e6a304b3cf3af1cd910a31285c2` 已提交并推送且回读一致（随后仅回填交付记录）。
+- [√] GitHub 只读门禁与真实传输扩展到五类：仓库、Issue、PR、分支、提交（`list_issues`、`list_pull_requests`、`list_branches`、`list_commits`、`search_repositories`）。调用前仍核对项目/当前选择/绑定/开关/仓库与 owner/repo 参数；每个工具只接受自己的参数白名单，写入/未知工具与越界参数在 transport 前拒绝。UI 五个按需只读按钮，逐次校验 source/live/endpoint，无轮询、无写入。
+- [√] 本地工作区职责审计：既有原生 Windows 选择器、SQLite v8 按项目绑定、目录校验与直接 `.git` 识别保留；新增 `project_folder.rs` 4 个 Rust 测试（目录校验、项目隔离/重开持久化、真实 branch/SHA/脱敏 remote、gitfile linked-worktree 仍 unsupported）。
+- [√] 会话↔项目↔cwd 的真实现状补齐：`unifiedSession.ts` 增加 `cwd` 与 `workspaceMode`（Codex 固定隔离空 runtime、`cwd=null`；DSH/AGY 透传宿主 Preview cwd）；项目页新增 `ProjectWorkspaceContextCard`，显示实际 cwd、项目归属与三 Agent 能力差异/重启需人工 resume 的边界；新增 SQLite 项目会话选择重开测试。未把项目文件夹当作 Agent 执行目录，未改 `Alpha2App.tsx`、`alpha2.css`、`AgentBottomDock.tsx`。
+- [√] 执行者验证：Rust `cargo test --locked` 249 passed / 0 failed / 3 ignored；另跑 `live_github_mcp -- --ignored` 实网 **2 passed**（五类官方只读工具）；Node **138 passed / 0 failed**（新增 5 个）；`npm run typecheck`、`npm run build`（1724 modules）、desktop 静态测试 3 passed、SQL 11 tests / 102 statements 均通过。token 仅在宿主内存，未进日志/前端/数据库/仓库。
+- [ ] **review=pending / acceptance=pending**；候选已推送，最终 HEAD 以远端分支回执为准。未合并 main、未建 PR/Issue。详见 [交付说明](docs/delivery/TRACK-A-GITHUB-MCP-READONLY.md)。
+
 
 ## LIBRAVION-UX-001 · Alpha.2 三 Agent 统一工作台集成（第三轮）
 
