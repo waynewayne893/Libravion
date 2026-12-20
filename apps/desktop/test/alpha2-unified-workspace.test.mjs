@@ -1095,6 +1095,44 @@ test('the profile disclosure reports local mode, closes on Escape, and opens exi
   }
 })
 
+
+test('the Google identity entry is optional, explicit, and isolated from Agent actions', async () => {
+  const calls = []
+  const control = (view, busy = false) => ({
+    view, busy, note: '', start: () => calls.push('start'), clear: () => calls.push('clear'),
+  })
+  const props = baseProps({ googleIdentity: control({ status: 'ready' }) })
+  const r = await mount(props)
+  const entry = () => r.root.findByProps({ id: 'agent-dock-profile' })
+  const panel = () => r.root.findByProps({ id: 'agent-dock-profile-panel' })
+  const btn = label => panel().findAllByType('button').find(n => textOf(n) === label)
+  const update = googleIdentity => act(async () => r.update(React.createElement(Alpha2App, { ...props, googleIdentity })))
+  try {
+    await act(async () => entry().props.onClick())
+    assert.deepEqual(calls, [])
+    assert.match(textOf(panel()), /本地模式/)
+    await act(async () => btn('使用 Google 登录').props.onClick())
+    assert.deepEqual(calls, ['start'])
+    await update(control({ status: 'waiting' }))
+    assert.ok(!btn('使用 Google 登录'))
+    assert.match(textOf(panel()), /系统浏览器/)
+    await act(async () => btn('取消登录').props.onClick())
+    await update(control({ status: 'signed_in', email: 'fixture@example.invalid' }))
+    assert.match(textOf(panel()), /fixture@example.invalid/)
+    assert.ok(!btn('使用 Google 登录'))
+    await act(async () => btn('退出 Libravion 账号').props.onClick())
+    await update(control({ status: 'failed', reason: 'denied' }))
+    assert.match(textOf(panel()), /未同意/)
+    assert.doesNotMatch(textOf(panel()), /fixture@example.invalid/)
+    assert.ok(btn('使用 Google 登录'))
+    await update(control({ status: 'offline' }))
+    assert.match(textOf(panel()), /离线验收模式已禁用登录/)
+    assert.ok(!btn('使用 Google 登录'))
+    assert.deepEqual(calls, ['start', 'clear', 'clear'])
+  } finally { await act(async () => r.unmount()) }
+})
+
+
 test('a detached home editor cannot write or submit into a later agent, even after switching back', async () => {
   const sent = []
   const r = await mount(baseProps({ onStartPreviewSession: async text => { sent.push(text); return false } }))

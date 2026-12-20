@@ -56,6 +56,7 @@ globalThis.__TAURI_INTERNALS__ = {
       }
     }
     if (cmd === 'adapter') { adapterCalls += 1; return { executable: 'C:/fixture/codex.exe', warning: null, blocked: false } }
+    if (cmd === 'google_identity_status') return { status: 'offline' }
     if (cmd === 'gui_test_mode') return { noProvider: true, starts: { codex: 0, dsh: 0, antigravity: 0, agyUsage: 0 } }
     if (cmd === 'connect') { connectCalls += 1; return { runtimeId: 'rt-should-not-exist', epoch: 1, models: [] } }
     if (cmd === 'disconnect') { disconnectCalls += 1; return null }
@@ -118,6 +119,10 @@ test('Alpha.2 no-provider GUI mode: Codex auto-init is skipped and the host star
   )[0]
   assert.ok(settings, 'settings entry')
   await act(async () => { settings.props.onClick() })
+  const profile = renderer.root.findByProps({ id: 'agent-dock-profile-panel' })
+  assert.match(textOf(profile), /离线验收模式已禁用登录/)
+  assert.ok(!profile.findAllByType('button').some(node => textOf(node).includes('使用 Google 登录')))
+  assert.equal(commandCalls.includes('google_identity_start'), false)
   await act(async () => { renderer.root.findByProps({ id: 'agent-dock-profile-panel' }).findByType('button').props.onClick() })
   await tick(20)
   await act(async () => { buttonByText(renderer.root, '诊断（开发者）').props.onClick() })

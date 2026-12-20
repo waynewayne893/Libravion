@@ -9,6 +9,7 @@ import { useLayoutEffect, useEffect, useMemo, useRef, useState, type ReactNode }
 import { Inbox, Search, X } from 'lucide-react'
 import { Alpha2Sidebar } from './Alpha2Sidebar'
 import { AgentBottomDock } from './AgentBottomDock'
+import type { GoogleIdentityControls } from './googleIdentity'
 import { Alpha2Topbar } from './Alpha2Topbar'
 import { GlobalActivityDrawer, type PendingDecision } from './GlobalActivityDrawer'
 import { HomeComposer } from './HomeComposer'
@@ -81,6 +82,7 @@ export type Alpha2AppProps = {
   light: boolean
   onToggleTheme: () => void
   manifests: readonly AgentCapabilityManifest[]
+  googleIdentity?: GoogleIdentityControls
   sessions: readonly UnifiedSession[]
   groups: readonly UnifiedSessionGroup[]
   activeSessionKey: string | null
@@ -619,6 +621,7 @@ export function Alpha2App(props: Alpha2AppProps) {
       </div>
 
       <AgentBottomDock
+        googleIdentity={props.googleIdentity}
         manifests={props.manifests}
         onSettings={() => {
           setSearchOpen(false)

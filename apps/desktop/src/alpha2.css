@@ -1660,3 +1660,7 @@
   overflow-wrap: anywhere;
   background: var(--inset);
 }
+
+.alpha2-dock-profile-email {
+  overflow-wrap: anywhere;
+}

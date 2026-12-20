@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ChevronUp, Rocket, Settings, SquareTerminal, UserRound, Waves } from 'lucide-react'
+import { GOOGLE_IDENTITY_FAILURE_COPY, type GoogleIdentityControls } from './googleIdentity'
 import { presentAgentStatus, type AgentCapabilityManifest } from './agentCapability'
 
 // Product shortcuts use locally bundled, neutral glyphs.
@@ -9,10 +10,11 @@ const primary = [
   { id: 'antigravity', Icon: Rocket },
 ] as const
 
-export function AgentBottomDock({ manifests, onSettings, onAgentSettings }: {
+export function AgentBottomDock({ manifests, onSettings, onAgentSettings, googleIdentity }: {
   manifests: readonly AgentCapabilityManifest[]
   onSettings: () => void
   onAgentSettings: () => void
+  googleIdentity?: GoogleIdentityControls | undefined
 }) {
   const [open, setOpen] = useState<AgentCapabilityManifest['agentId'] | 'profile' | null>(null)
   const profileButton = useRef<HTMLButtonElement>(null)
@@ -20,6 +22,7 @@ export function AgentBottomDock({ manifests, onSettings, onAgentSettings }: {
   const current = primary.find(item => item.id === open)
   const manifest = manifests.find(item => item.agentId === current?.id)
   const status = manifest && presentAgentStatus(manifest)
+  const identity = googleIdentity?.view
 
   useEffect(() => {
     const handleShortcut = (event: KeyboardEvent) => {
@@ -80,7 +83,23 @@ export function AgentBottomDock({ manifests, onSettings, onAgentSettings }: {
             </button>
             <div className="alpha2-dock-profile-account">
               <strong>Google 账号</strong>
-              <small>Google 登录尚未配置</small>
+              {identity?.status === 'signed_in' ? (
+                <><span className="alpha2-dock-profile-email">{identity.email}</span>
+                  <button type="button" className="control-link" disabled={googleIdentity?.busy}
+                    onClick={googleIdentity?.clear}>退出 Libravion 账号</button></>
+              ) : identity?.status === 'waiting' ? (
+                <><small>请在系统浏览器中完成登录。</small>
+                  <button type="button" className="control-link" disabled={googleIdentity?.busy}
+                    onClick={googleIdentity?.clear}>取消登录</button></>
+              ) : identity?.status === 'ready' || identity?.status === 'failed' ? (
+                <>{identity.status === 'failed' && <small role="status">{GOOGLE_IDENTITY_FAILURE_COPY[identity.reason]}</small>}
+                  <button type="button" className="control-link" disabled={googleIdentity?.busy}
+                    onClick={googleIdentity?.start}>使用 Google 登录</button>
+                  <small>只验证邮箱，不会连接 Agent 或读取 Google 文件。</small></>
+              ) : (
+                <small>{identity?.status === 'offline' ? '离线验收模式已禁用登录。' : 'Google 登录尚未配置'}</small>
+              )}
+              {googleIdentity?.note && <small role="status">{googleIdentity.note}</small>}
             </div>
           </div>
         )}

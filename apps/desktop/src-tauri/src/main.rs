@@ -19,6 +19,7 @@ mod store;
 mod project_folder;
 mod project_folder_git;
 mod github_mcp;
+mod google_identity;
 
 use native::Registry;
 use serde_json::{json, Value};
@@ -402,6 +403,7 @@ fn is_entry(url: &Url) -> bool {
 
 fn main() {
     tauri::Builder::default()
+        .manage(google_identity::Host::default())
         .invoke_handler(tauri::generate_handler![
             workspace,
             pick_project_folder,
@@ -424,6 +426,9 @@ fn main() {
             dsh_live_request,
             native_preview_request,
             gui_test_mode,
+            google_identity::google_identity_status,
+            google_identity::google_identity_start,
+            google_identity::google_identity_clear,
             dsh_native_status,
             dsh_native_snapshot,
             dsh_native_fixture_seed,
@@ -494,6 +499,8 @@ fn main() {
                     Ok(mut registry) => {
                         if registry.close("window").is_err() {
                             api.prevent_close()
+                        } else {
+                            google_identity::clear_on_close(window)
                         }
                     }
                     Err(_) => api.prevent_close(),

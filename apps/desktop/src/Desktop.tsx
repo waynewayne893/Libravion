@@ -91,6 +91,7 @@ import {
   type SchedulerObservationBook,
 } from './observationModel'
 import { Alpha2App, type CodexSessionViewModel, type PreviewSessionViewModel } from './Alpha2App'
+import { useGoogleIdentity } from './googleIdentity'
 import { usePreviewHost } from './previewHost'
 import {
   agyIsolationGate,
@@ -178,6 +179,7 @@ type Modal = keyof typeof titles
 const read = (edit?: object) => invoke<Snapshot>('workspace', { edit: edit ?? null })
 
 export function Desktop() {
+  const googleIdentity = useGoogleIdentity()
   const [data, setData] = useState<Snapshot>()
   const [adapter, setAdapter] = useState<Adapter>()
   const [capabilityState, setCapabilityState] = useState<HarnessCapabilityState>({ status: 'loading' })
@@ -2336,6 +2338,7 @@ export function Desktop() {
   return (
     <>
       <Alpha2App
+        googleIdentity={googleIdentity}
         light={light}
         onToggleTheme={() => setLight(value => !value)}
         manifests={manifests}

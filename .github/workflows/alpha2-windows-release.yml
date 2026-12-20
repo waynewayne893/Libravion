@@ -16,6 +16,7 @@ on:
       - dot/track-a-composer-context
       - dot/track-a-local-integration
       - dot/track-a-profile-settings
+      - dot/track-a-google-identity
     paths:
       - 'apps/desktop/**'
       - 'package.json'
