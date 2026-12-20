@@ -117,16 +117,7 @@ try {
 }
 $server=Start-Process node -ArgumentList @('serve-rehearsal.mjs') -WorkingDirectory $root -WindowStyle Hidden -PassThru
 try {
-  $catalog='https://127.0.0.1:47847/repos/waynewayne893/Libravion/releases?per_page=100'
-  $listing=Join-Path $private 'listing.json'
-  Invoke-Checked 'curl.exe' @('--noproxy','*','--cacert',$ca,'--fail','--silent','--show-error','--retry','3','--retry-connrefused','--output',$listing,$catalog)
-  if (@(Get-Content -LiteralPath $listing -Raw | ConvertFrom-Json).Count -ne 2) { throw 'Expected exactly two loopback versions' }
-  foreach ($version in @('0.2.0-preview.1','0.2.0-preview.2')) {
-    $manifest=Get-Content -LiteralPath (Join-Path $root "feeds/v$version/latest.json") -Raw | ConvertFrom-Json
-    $download=Join-Path $private 'check-download.exe'
-    Invoke-Checked 'curl.exe' @('--noproxy','*','--cacert',$ca,'--fail','--silent','--show-error','--output',$download,$manifest.platforms.'windows-x86_64'.url)
-    if ((Get-FileHash -LiteralPath $download).Hash.ToLowerInvariant() -ne $manifest.sha256) { throw 'HTTPS payload hash mismatch' }
-  }
+  Invoke-Checked 'node' @((Join-Path $PSScriptRoot 'check-feed.mjs'),$root)
 } finally {
   if (!$server.HasExited) { Stop-Process -InputObject $server }
 }
