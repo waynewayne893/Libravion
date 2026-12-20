@@ -25,6 +25,8 @@ export const LONG_ERROR =
 
 /** The session the check opens: the second to last row of a long list. */
 export const ACTIVE_SESSION_KEY = 'dsh:fixture-older-49'
+/** A Codex session: the path that can report the local Agent process exiting. */
+export const CODEX_SESSION_KEY = 'codex:fixture-done-1'
 
 const SECOND = 1_000
 const MINUTE = 60 * SECOND
@@ -182,6 +184,7 @@ export function fixtureSessions(now = Date.now()): UnifiedSession[] {
 
   const sessions = [...running, ...recent, ...rows]
   if (!sessions.some(item => item.key === ACTIVE_SESSION_KEY)) throw new Error('fixture: active session missing')
+  if (!sessions.some(item => item.key === CODEX_SESSION_KEY && item.agentId === 'codex')) throw new Error('fixture: Codex session missing')
   return sessions
 }
 

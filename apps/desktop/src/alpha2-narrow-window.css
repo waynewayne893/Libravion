@@ -1,4 +1,5 @@
-/* Alpha.2 narrow-window containment: left rail, top bar and activity drawer.
+/* Alpha.2 narrow-window containment and basic controls: left rail, top bar,
+   activity drawer, the text that carries a state.
    Loaded from main.tsx before desktop.css and alpha2.css, so every rule here
    wins on specificity (two classes or more), never on source order.
    The bottom dock and the composer are not restyled: they are kept clear. */
@@ -191,6 +192,9 @@
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+  /* The clamp shortens the box; only hidden overflow actually clips the text
+     that is left, or it is painted over the card below. */
+  overflow: hidden;
   white-space: normal;
   overflow-wrap: anywhere;
 }
@@ -200,6 +204,7 @@
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
+  overflow: hidden;
   overflow-wrap: anywhere;
 }
 
@@ -238,8 +243,37 @@
 .alpha2 .alpha2-session { height: 100%; }
 
 /* Inline notices in the conversation carry real host reasons, which can be a
-   long path or error line: they wrap inside their card. */
-.alpha2 .alpha2-inline { overflow-wrap: anywhere; }
+   long path or error line: they wrap inside their card. Such a reason can also
+   be longer than the conversation pane is tall in a small window. The notice
+   is then no taller than the pane, so its title and its action stay on screen
+   and the reason scrolls inside the notice. The pane is what it is measured
+   against (a size container; its own size comes from the layout, not content). */
+.alpha2 .alpha2-stream { container-type: size; }
+
+.alpha2 .alpha2-inline {
+  flex-wrap: wrap;
+  max-height: 100cqh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+
+/* The text of a notice keeps a readable column. When its actions do not fit
+   beside it they move, as one group, under the text: in the narrowest layout
+   two buttons had squeezed the text into a column one character wide. */
+.alpha2 .alpha2-inline > div {
+  flex: 1 1 6rem;
+  min-width: 6rem;
+}
+
+.alpha2 .alpha2-inline > :is(.alpha2-inline-actions, .control-chip) {
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+
+/* The notice is a scroll container, so its own buttons draw the focus ring
+   inside their box where the scrollbar cannot cut it. */
+.alpha2 .alpha2-inline :is(button, a):focus-visible { outline-offset: -2px; }
 
 /* So does the send hint under the composer; unbroken, it widened the composer. */
 .alpha2 .alpha2-compose-hint { overflow-wrap: anywhere; }
@@ -249,3 +283,58 @@
 .alpha2 .alpha2-stream:focus-visible,
 .alpha2 .alpha2-side-scroll:focus-visible,
 .alpha2 .alpha2-drawer-body:focus-visible { outline-offset: -2px; }
+
+/* ------------------------------------------------------------ basic controls
+   One recipe for the controls of the shell. The bottom dock and the composer
+   keep theirs: they are in flight on other branches. */
+
+/* Every control can be hit: at least 24 x 24. The text links of the activity
+   drawer were a bare 17px line, and Stop is one of them. The padding widens
+   the hit area and the negative margin leaves every row where it was, so the
+   two links of a card (10px apart) never overlap. */
+.alpha2 .alpha2-drawer .control-link {
+  min-height: 24px;
+  padding: 3px 2px;
+  margin: -3px -2px;
+}
+
+/* The brand button is the way home: as tall as the icon buttons beside it. */
+.alpha2 .alpha2-brand-button {
+  min-height: 30px;
+  border-radius: var(--radius-sm);
+}
+
+/* The pending count is read at a glance; 11px is the floor of the shell. */
+.alpha2 .alpha2-inbox-badge { font-size: 11px; }
+
+/* One corner radius for the controls of the shell: the small radius of the
+   scale, which the chips, the rows and Send already use. */
+.alpha2 :is(.icon, .primary, .control-link):not(.alpha2-agent-dock *, .alpha2-composer *) {
+  border-radius: var(--radius-sm);
+}
+
+/* ------------------------------------------------------------ state text
+   A state message, an empty state and a hint are read on their own, so they
+   take the secondary ink: the muted ink stays below 4.5:1 on a panel in both
+   themes. Meta text keeps the muted ink. Nothing is set below 11px. */
+
+.alpha2 :is(.alpha2-side-empty, .alpha2-drawer-empty, .alpha2-stream-empty) {
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--sub);
+}
+
+.alpha2 :is(.alpha2-side-hint, .alpha2-drawer-foot, .alpha2-activity-risk, .alpha2-activity-card-foot > span:first-child) {
+  color: var(--sub);
+}
+
+.alpha2 :is(.alpha2-drawer, .alpha2-palette) :is(.alpha2-risk-badge, .alpha2-activity-risk, .alpha2-activity-card-foot) {
+  font-size: 11px;
+}
+
+/* Why a result is pending or a run failed is the message itself. */
+.alpha2 :is(.alpha2-inline-warn, .alpha2-inline-error) small { color: var(--sub); }
+
+/* Search and the inbox float above a dimmed window like the Agent popovers,
+   so they take the same, stronger edge. */
+.alpha2 .alpha2-overlay .alpha2-palette { border-color: var(--border); }

@@ -10,7 +10,12 @@
 // URL parameters set the starting state the way a user would reach it:
 //   view=session | home (default), drawer=open | closed (default),
 //   sidebar=collapsed | expanded (default), theme=light | dark (default),
-//   cycle=collapse (collapse the rail, then expand it again before measuring).
+//   cycle=collapse (collapse the rail, then expand it again before measuring),
+//   empty=all (no session and nothing pending, so every list shows its empty
+//   state; use with view=home) | empty=messages (the open session has no
+//   message yet),
+//   notice=pending | notice | disconnected | failed | loading (a boundary
+//   state with a long host reason; see below).
 
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -28,6 +33,7 @@ import '../src/desktop.css'
 import '../src/alpha2.css'
 import {
   ACTIVE_SESSION_KEY,
+  CODEX_SESSION_KEY,
   LONG_ERROR,
   capabilityState,
   fixtureGroups,
@@ -39,8 +45,13 @@ import {
 
 const params = new URLSearchParams(location.search)
 const manifests = fixtureManifests()
-const sessions = fixtureSessions()
-const pendingDecisions = fixturePendingDecisions()
+const empty = params.get('empty')
+const sessions = empty === 'all' ? [] : fixtureSessions()
+const pendingDecisions = empty === 'all' ? [] : fixturePendingDecisions()
+const messages = empty === 'messages' ? [] : fixtureMessages()
+// "Failed" is the Codex path: the local Agent process has exited.
+const notice = params.get('notice')
+const startingKey = notice === 'failed' ? CODEX_SESSION_KEY : ACTIVE_SESSION_KEY
 
 function nextFrame(): Promise<void> {
   return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
@@ -60,7 +71,7 @@ function clickText(selector: string, text: string): void {
 
 function HarnessShell() {
   const [light, setLight] = useState(params.get('theme') === 'light')
-  const [activeKey, setActiveKey] = useState<string | null>(ACTIVE_SESSION_KEY)
+  const [activeKey, setActiveKey] = useState<string | null>(startingKey)
   const [activeProjectId, setActiveProjectId] = useState<number | null>(null)
   const [draft, setDraft] = useState('')
 
@@ -70,16 +81,22 @@ function HarnessShell() {
 
   useEffect(() => {
     void (async () => {
+      // The activity drawer is put in place first, then a session or a project
+      // is opened from the rail, then the rail is collapsed if wanted: the
+      // state a user reaches by picking something with the panes in place.
+      // Collapsing the rail last only widens the conversation, so what was
+      // scrolled to its end stays there; a drawer opened after a session would
+      // narrow it and push that end below the fold.
+      if (params.get('drawer') === 'open') {
+        click('.alpha2-activity-pill')
+        await nextFrame()
+      }
       if (params.get('view') === 'session') {
         click('.alpha2-session-row.is-active')
         await nextFrame()
       }
       if (params.get('view') === 'project') {
         clickText('.alpha2-project-row', 'Libravion')
-        await nextFrame()
-      }
-      if (params.get('drawer') === 'open') {
-        click('.alpha2-activity-pill')
         await nextFrame()
       }
       if (params.get('sidebar') === 'collapsed') {
@@ -100,17 +117,20 @@ function HarnessShell() {
 
   const active = sessions.find(item => item.key === activeKey) ?? null
   const manifest = active ? manifests.find(item => item.agentId === active.agentId) : undefined
-  // Boundary states carry a long, real-looking host reason.
-  const notice = params.get('notice')
+  // Boundary states carry a long, real-looking host reason, each through the
+  // field the real view model uses for it.
   const disconnected = notice === 'disconnected'
+  // "Loading": the session is current but the host has not delivered its view
+  // model yet, which is what the shell shows while a session opens.
+  const noViewModel = notice === 'loading'
   let codexView: CodexSessionViewModel | null = null
   let previewView: PreviewSessionViewModel | null = null
-  if (active && manifest) {
+  if (active && manifest && !noViewModel) {
     const model = manifest.models[0]
     const shared = {
       title: active.title,
       draft,
-      messages: fixtureMessages(),
+      messages,
       modelId: model?.id ?? '',
       thinking: 'high',
       canSend: !disconnected,
@@ -121,7 +141,10 @@ function HarnessShell() {
       manifest,
     }
     if (active.agentId === 'codex') {
-      codexView = { ...shared, processExit: null }
+      codexView = {
+        ...shared,
+        processExit: notice === 'failed' ? { exitCode: 1 } : null,
+      }
     } else if (isPreviewHostAgent(active.agentId)) {
       previewView = {
         ...shared,

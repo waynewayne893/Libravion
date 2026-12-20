@@ -43,6 +43,9 @@ const sizes = (argument('sizes', '1280x800,1024x768,800x560')).split(',').map(it
 })
 const only = argument('only', null)
 const keepStates = argument('states', 'full')
+// Device pixel ratio the page is rendered at. CSS pixels stay the window size.
+const scale = Number(argument('scale', '1'))
+if (!(scale > 0)) { console.error('scale must be a positive number'); process.exit(2) }
 // fixture: the long-content page on this harness. shell: the existing dev
 // harness, which mounts the real Desktop shell on stubbed IPC.
 const page = argument('page', 'fixture')
@@ -188,7 +191,77 @@ function pageLib() {
     return result === -Infinity ? 0 : round(result)
   }
   const intersect = (a, b) => !!a && !!b && a.x < b.r - 0.5 && b.x < a.r - 0.5 && a.y < b.b - 0.5 && b.y < a.b - 0.5
-  return { round, rect, describe, style, visibleBox, part, hitTest, visibility, text, textLines, hasDirectText, maxOverflow, maxBottomOverflow, intersect }
+  const parseColor = value => {
+    const match = /^rgba?\(([^)]+)\)$/.exec(value ?? '')
+    if (!match) return null
+    const parts = match[1].split(/[ ,/]+/).filter(Boolean).map(Number)
+    return { r: parts[0], g: parts[1], b: parts[2], a: parts.length > 3 ? parts[3] : 1 }
+  }
+  // What is painted behind an element: its own background over the first
+  // opaque one above it.
+  function background(el) {
+    const chain = []
+    for (let node = el; node; node = node.parentElement) chain.push(node)
+    let base = { r: 255, g: 255, b: 255 }
+    let opaque = false
+    for (const node of chain.reverse()) {
+      if (opaque) break
+      const color = parseColor(style(node).backgroundColor)
+      if (!color || color.a === 0) continue
+      base = { r: color.r * color.a + base.r * (1 - color.a), g: color.g * color.a + base.g * (1 - color.a), b: color.b * color.a + base.b * (1 - color.a) }
+      opaque = color.a >= 1
+    }
+    return base
+  }
+  const luminance = ({ r, g, b }) => {
+    const channel = value => {
+      const s = value / 255
+      return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+    }
+    return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
+  }
+  // WCAG contrast of the element's text colour against what is behind it.
+  function contrast(el) {
+    const front = parseColor(style(el).color)
+    if (!front) return null
+    const back = background(el)
+    const ink = { r: front.r * front.a + back.r * (1 - front.a), g: front.g * front.a + back.g * (1 - front.a), b: front.b * front.a + back.b * (1 - front.a) }
+    const a = luminance(ink)
+    const b = luminance(back)
+    return round((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05))
+  }
+  // A theme token as the browser resolves it on this page.
+  function tokenColor(name) {
+    const probe = document.createElement('span')
+    probe.style.cssText = 'position:absolute;visibility:hidden;color:var(' + name + ')'
+    ;(document.querySelector('.alpha2') ?? document.body).appendChild(probe)
+    const value = style(probe).color
+    probe.remove()
+    return value
+  }
+  // A length token needs a box of its own to be resolved.
+  const tokenRadius = name => {
+    const probe = document.createElement('span')
+    probe.style.cssText = 'position:absolute;visibility:hidden;border-radius:var(' + name + ')'
+    ;(document.querySelector('.alpha2') ?? document.body).appendChild(probe)
+    const value = style(probe).borderTopLeftRadius
+    probe.remove()
+    return value
+  }
+  // How much of the last line of an element's text is on screen.
+  function lastLineShare(el) {
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+    let last = null
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (!node.nodeValue.trim()) continue
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      const rects = range.getClientRects()
+      if (rects.length) last = rects[rects.length - 1]
+    }
+    return last ? part(last, visibleBox(el, true)).f : 1
+  }
+  return { round, rect, describe, style, visibleBox, part, hitTest, visibility, text, textLines, hasDirectText, maxOverflow, maxBottomOverflow, intersect, contrast, tokenColor, lastLineShare }
 }
 
 function pageMeasure(L) {
@@ -213,6 +286,16 @@ function pageMeasure(L) {
       head: q('.alpha2-drawer-head') ? rect(q('.alpha2-drawer-head')) : null,
       titles: qa('.alpha2-activity-title', drawer).map(text),
       texts: qa('.alpha2-activity-card > small, .alpha2-activity-risk, .alpha2-drawer-label', drawer).map(text),
+      // A clamped title or source line: the box stops at its last line, so
+      // anything past it must be clipped, never painted over the next card.
+      clamped: qa('.alpha2-activity-card > small, .alpha2-activity-card > .alpha2-activity-title', drawer).map(el => {
+        const cs = style(el)
+        return {
+          name: describe(el), overflowY: cs.overflowY,
+          clientHeight: el.clientHeight, scrollHeight: el.scrollHeight,
+          clientWidth: el.clientWidth, scrollWidth: el.scrollWidth,
+        }
+      }),
       buttons: qa('button', drawer).map(el => ({ name: describe(el), ...visibility(el) })),
       foot: visibility(q('.alpha2-drawer-foot')),
     }
@@ -431,7 +514,7 @@ function pageFocused(L) {
 // through search, open the activity panel and come back to the chat, close
 // what Escape should close, and prove the three panes scroll on their own.
 async function pageFlows(L) {
-  const { rect, describe, visibility } = L
+  const { rect, describe, visibility, style, tokenColor } = L
   const frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
   const q = (selector, root = document) => root.querySelector(selector)
   const qa = (selector, root = document) => [...root.querySelectorAll(selector)]
@@ -481,10 +564,26 @@ async function pageFlows(L) {
       overflowX: palette.scrollWidth > palette.clientWidth + 1,
       list: list ? { clientHeight: list.clientHeight, scrollHeight: list.scrollHeight, clientWidth: list.clientWidth, scrollWidth: list.scrollWidth } : null,
       rows: qa('.alpha2-recent-row', box).map(row => ({ name: describe(row), rect: rect(row), ...visibility(row) })),
+      // The edge of a floating panel, next to the token the popovers use.
+      edge: style(palette).borderTopColor, expectedEdge: tokenColor('--border'),
     } : null
     key(input, 'Escape')
     await frame()
     out.searchEscapeClosed = !dialog()
+    // The Agent menu of the home composer: one floating edge, items that can
+    // be hit, and Escape closes it.
+    const pickerTrigger = q('.alpha2-composer .agent-picker-trigger > button[aria-haspopup="listbox"]')
+    if (pickerTrigger) {
+      await click(pickerTrigger)
+      const pop = q('.agent-picker-pop')
+      out.picker = pop ? {
+        open: true, edge: style(pop).borderTopColor, expectedEdge: tokenColor('--border'),
+        items: qa('.agent-picker-item', pop).map(item => ({ name: describe(item), rect: rect(item), ...visibility(item) })),
+      } : { open: false }
+      key(pop ?? document.activeElement ?? document.body, 'Escape')
+      await frame()
+      out.picker.escapeClosed = !q('.agent-picker-pop')
+    }
     await click(searchButton)
     await click(q('[role="dialog"] .alpha2-recent-row'))
     out.searchPicked = { dialogClosed: !dialog(), sessionOpen: !!q('.alpha2-session'), title: topTitle(), composer: area() }
@@ -533,18 +632,204 @@ async function pageFlows(L) {
   return out
 }
 
+// An empty workspace explains itself: a search that matches nothing and an
+// inbox with nothing to decide each say so, and Escape still closes them.
+async function pageEmptyFlows(L) {
+  const { describe, visibility, contrast } = L
+  const frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+  const q = (selector, root = document) => root.querySelector(selector)
+  const byText = (selector, text) => [...document.querySelectorAll(selector)].find(node => (node.textContent ?? '').includes(text))
+  const key = (target, name) => {
+    ;(target ?? document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: name, code: name, bubbles: true, cancelable: true }))
+  }
+  const dialog = () => q('[role="dialog"]')
+  const readEmpty = () => {
+    const box = dialog()
+    const palette = box ? q('.alpha2-palette', box) : null
+    const empty = box ? q('.alpha2-drawer-empty', box) : null
+    if (!palette || !empty) return null
+    const seen = visibility(empty)
+    const boxRect = palette.getBoundingClientRect()
+    const rect = empty.getBoundingClientRect()
+    return {
+      label: box.getAttribute('aria-label'), text: (empty.textContent ?? '').trim(),
+      v: seen.v, hit: seen.hit, contrast: contrast(empty), size: getComputedStyle(empty).fontSize,
+      inside: rect.left >= boxRect.left - 0.5 && rect.right <= boxRect.right + 0.5,
+      overflowX: empty.scrollWidth > empty.clientWidth + 1 || palette.scrollWidth > palette.clientWidth + 1,
+    }
+  }
+  const out = { empty: true }
+  const searchButton = byText('.alpha2-side-actions button', '搜索')
+  if (searchButton) {
+    searchButton.click()
+    await frame()
+    const input = q('[role="dialog"] input')
+    if (input) {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'zzzz-no-such-session')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+      await frame()
+    }
+    out.searchEmpty = readEmpty()
+    key(input, 'Escape')
+    await frame()
+    out.searchEscapeClosed = !dialog()
+  }
+  const inboxButton = byText('.alpha2-side-actions button', '收件箱')
+  if (inboxButton) {
+    inboxButton.click()
+    await frame()
+    out.inboxEmpty = readEmpty()
+    if (dialog()) { key(dialog(), 'Escape'); await frame() }
+    out.inboxEscapeClosed = !dialog()
+  }
+  return out
+}
+
+// The recipe of the shell's own controls, floating surfaces, hints and empty
+// states, as rendered. The bottom dock and the composer are measured for the
+// record and never judged: they belong to other branches.
+function pageControls(L) {
+  const { round, rect, describe, style, visibility, text, hasDirectText, contrast, tokenColor, intersect } = L
+  const qa = (selector, root = document) => [...root.querySelectorAll(selector)]
+  const shown = el => {
+    const r = el.getBoundingClientRect()
+    return r.width > 0 && r.height > 0
+  }
+  const OWNED = '.alpha2-sidebar, .alpha2-topbar, .alpha2-drawer, .alpha2-overlay, .alpha2-content'
+  const OTHERS = '.alpha2-agent-dock, .alpha2-composer'
+  const region = el => el.closest('.alpha2-drawer') ? 'drawer'
+    : el.closest('.alpha2-sidebar') ? 'sidebar'
+    : el.closest('.alpha2-topbar') ? 'topbar'
+    : el.closest('.alpha2-overlay') ? 'overlay' : 'content'
+  const control = el => {
+    const r = el.getBoundingClientRect()
+    return {
+      name: describe(el), tag: el.tagName.toLowerCase(), region: region(el), w: round(r.width), h: round(r.height),
+      disabled: el.disabled === true || el.getAttribute('aria-disabled') === 'true',
+      radius: style(el).borderTopLeftRadius,
+    }
+  }
+  const controls = qa('button, a[href], input, select, textarea, [role="option"]')
+    .filter(el => shown(el) && !el.closest('[aria-hidden="true"]'))
+  const owned = controls.filter(el => el.closest(OWNED) && !el.closest(OTHERS)).map(control)
+  const others = controls.filter(el => el.closest(OTHERS)).map(control)
+  // Hit areas of neighbours in one group must not overlap: a click next to
+  // "Open" must never land on "Stop".
+  const overlaps = []
+  for (const group of qa('.alpha2-activity-actions, .alpha2-inline-actions, .alpha2-session-actions')) {
+    const items = qa('button, a[href]', group).filter(shown)
+    for (let i = 0; i < items.length; i += 1) {
+      for (let j = i + 1; j < items.length; j += 1) {
+        if (intersect(rect(items[i]), rect(items[j]))) overlaps.push(describe(items[i]) + ' x ' + describe(items[j]))
+      }
+    }
+  }
+  const inShell = el => el.closest(OWNED) && !el.closest(OTHERS)
+  // Decorative monograms (the Agent letters of a badge) are icons, not text.
+  const smallText = qa('.alpha2 *')
+    .filter(el => shown(el) && inShell(el) && !el.closest('[aria-hidden="true"]') && hasDirectText(el) && parseFloat(style(el).fontSize) < 11 - 0.01)
+    .map(el => ({ name: describe(el), size: style(el).fontSize }))
+  const floating = qa('.alpha2-palette, .agent-picker-pop, .alpha2-agent-popover').filter(shown)
+    .map(el => ({ name: describe(el), border: style(el).borderTopColor, radius: style(el).borderTopLeftRadius, others: !!el.closest(OTHERS) }))
+  const recipe = el => ({ name: describe(el), size: style(el).fontSize, lineHeight: style(el).lineHeight, color: style(el).color, contrast: contrast(el) })
+  const empties = qa('.alpha2-side-empty, .alpha2-drawer-empty, .alpha2-stream-empty').filter(shown).map(el => {
+    const info = text(el)
+    return { ...recipe(el), region: region(el), sample: info.sample, lines: info.lines, overflowX: info.overflowX, v: visibility(el).v, hit: visibility(el).hit }
+  })
+  const hints = qa('.alpha2-side-hint, .alpha2-drawer-foot, .alpha2-activity-risk, .alpha2-activity-card-foot > span:first-child, .alpha2-inline small, .alpha2-session-placeholder, .alpha2-compose-hint')
+    .filter(shown).map(el => ({ ...recipe(el), others: !!el.closest(OTHERS), overflowX: el.scrollWidth > el.clientWidth + 1 }))
+  // A length token needs a box of its own to be resolved.
+  const tokenRadius = name => {
+    const probe = document.createElement('span')
+    probe.style.cssText = 'position:absolute;visibility:hidden;border-radius:var(' + name + ')'
+    ;(document.querySelector('.alpha2') ?? document.body).appendChild(probe)
+    const value = style(probe).borderTopLeftRadius
+    probe.remove()
+    return value
+  }
+  return {
+    tokens: { radius: ['--radius-sm', '--radius-md', '--radius-lg'].map(tokenRadius), border: tokenColor('--border') },
+    owned, others, overlaps, smallText, floating, empties, hints,
+  }
+}
+
+// A boundary state is shown by the real component from the real field. What
+// matters is that the message can be read and its action can be taken.
+function pageState(L, notice) {
+  const { rect, describe, style, visibility, text, contrast, lastLineShare } = L
+  const q = (selector, root = document) => root.querySelector(selector)
+  const qa = (selector, root = document) => [...root.querySelectorAll(selector)]
+  const WHERE = {
+    pending: { message: '.alpha2-inline-warn[role="status"]', action: '.alpha2-inline-warn button', needle: '尚未确认' },
+    failed: { message: '.alpha2-inline-error[role="alert"]', action: '.alpha2-inline-error button', needle: '已意外退出' },
+    notice: { message: '.alpha2-session-compose .alpha2-compose-hint.is-warning', action: null, needle: '未发送' },
+    disconnected: { message: '.alpha2-session-compose .alpha2-compose-hint:not(.is-warning)', action: '.alpha2-session-actions button.control-chip', needle: '断开' },
+    loading: { message: '.alpha2-session-placeholder', action: null, needle: '正在打开会话' },
+  }[notice]
+  if (!WHERE) return null
+  const message = q(WHERE.message)
+  if (!message) return { notice, present: false }
+  const info = text(message)
+  // The title names the state: the one line that must be on screen as loaded.
+  const title = q('strong', message) ?? message
+  const detail = q('small', message)
+  const messageRect = message.getBoundingClientRect()
+  const stream = message.closest('.alpha2-stream')
+  const scrollTop = stream ? stream.scrollTop : null
+  const out = {
+    notice, present: true,
+    message: {
+      name: describe(message), says: (message.textContent ?? '').includes(WHERE.needle), sample: info.sample,
+      lines: info.lines, overflowX: info.overflowX, contrast: contrast(title),
+      titleV: visibility(title).v, hit: visibility(title).hit, rectH: messageRect.height,
+      detail: detail ? { overflowX: detail.scrollWidth > detail.clientWidth + 1, contrast: contrast(detail), inside: detail.getBoundingClientRect().right <= messageRect.right + 0.5 } : null,
+    },
+    send: (() => { const send = q('.alpha2-send'); return send ? { disabled: send.disabled === true } : null })(),
+  }
+  // Where everything sits as loaded, for the record and for the report.
+  const box = el => el ? { ...rect(el), scrollTop: el.scrollTop, scrollHeight: el.scrollHeight, clientHeight: el.clientHeight, clientWidth: el.clientWidth } : null
+  out.layout = {
+    stream: box(stream), notice: box(message), title: box(title),
+    text: box(message.classList.contains('alpha2-inline') ? q(':scope > div', message) : null),
+    actions: box(q('.alpha2-inline-actions', message)),
+  }
+  // Scrolled to, the whole notice is on screen, and so is the end of its reason.
+  const noticeScrollTop = message.scrollTop
+  message.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  out.message.wholeWhenScrolledTo = visibility(message).v
+  if (detail) {
+    detail.scrollIntoView({ block: 'end', inline: 'nearest' })
+    out.message.detailEndWhenScrolledTo = lastLineShare(detail)
+    message.scrollTop = noticeScrollTop
+  }
+  if (stream && scrollTop !== null) stream.scrollTop = scrollTop
+  if (WHERE.action) {
+    const action = qa(WHERE.action).find(el => el.disabled !== true)
+    if (action) {
+      action.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+      const r = action.getBoundingClientRect()
+      const seen = visibility(action)
+      out.action = { name: describe(action), w: r.width, h: r.height, v: seen.v, hit: seen.hit }
+      // Leave the page as it was loaded, for the picture and the passes after.
+      message.scrollTop = noticeScrollTop
+      if (stream && scrollTop !== null) stream.scrollTop = scrollTop
+    }
+  }
+  return out
+}
+
 // ------------------------------------------------------------------- checks
 
 const onTop = item => !!item && item.hit?.ok === true
 const REQUIRED_DRAWER_BUTTONS = /停止|打开|前往收件箱处理|收起活动抽屉/
 
-function evaluateChecks(m, end, focus, flows) {
+function evaluateChecks(m, end, focus, flows, controls, state) {
   const checks = {}
   const set = (name, value) => { if (value !== undefined) checks[name] = value }
   set('page.noHorizontalScroll', m.page.scrollWidth <= m.page.clientWidth)
   set('page.noVerticalScroll', m.page.scrollHeight <= m.page.clientHeight)
   set('harness.ready', m.harnessError === null)
-  if (flows) {
+  if (flows && !flows.empty) {
     const f = flows
     const p = f.project
     set('flow.projectOpensWithNewSessionEntry', !!p && (p.title ?? '').includes('Libravion') && p.activeRows === 1 &&
@@ -556,11 +841,55 @@ function evaluateChecks(m, end, focus, flows) {
       f.searchPicked.composer.v >= 0.99 && onTop(f.searchPicked.composer))
     set('flow.escapeClosesSearch', f.searchEscapeClosed === true)
     set('flow.escapeClosesInbox', !!f.inboxOpen && f.inboxEscapeClosed === true)
+    set('flow.pickerOpensAndEscapeCloses', !!f.picker && f.picker.open && f.picker.escapeClosed === true && f.picker.items.length >= 1 &&
+      f.picker.items.every(item => item.rect.h >= 23.5 && item.v >= 0.99 && onTop(item)))
+    set('floating.paletteEdge', !!f.search && f.search.edge === f.search.expectedEdge && !!f.picker && f.picker.edge === f.picker.expectedEdge)
     set('flow.activityOpenKeepsInputUsable', !!f.drawerOpen && f.drawerOpen.open && f.drawerOpen.composer.v >= 0.99 && onTop(f.drawerOpen.composer))
     set('flow.activityCloseReturnsToChat', !!f.drawerClosed && f.drawerClosed.closed && f.drawerClosed.composer.v >= 0.99 && onTop(f.drawerClosed.composer))
     set('flow.escapeClosesActivity', f.drawerEscapeClosed === true)
     set('flow.panesScrollOnTheirOwn', !!f.panes && ['rail', 'conversation', 'activity'].every(name =>
       f.panes[name] && f.panes[name].scrollable && f.panes[name].scrolls && f.panes[name].alone))
+  }
+  if (flows && flows.empty) {
+    const f = flows
+    // An empty list says what is empty, in a colour that can be read, inside
+    // its own panel.
+    const explains = info => !!info && info.text.length > 0 && info.v >= 0.99 && onTop(info) && info.inside && !info.overflowX && info.contrast >= 4.5
+    set('flow.emptySearchExplainsItself', explains(f.searchEmpty))
+    set('flow.emptyInboxExplainsItself', explains(f.inboxEmpty))
+    set('flow.escapeClosesSearch', f.searchEscapeClosed === true)
+    set('flow.escapeClosesInbox', f.inboxEscapeClosed === true)
+  }
+  if (controls) {
+    const c = controls
+    const live = c.owned.filter(item => !item.disabled)
+    // The shell's own controls: a hit area of 24 x 24 (WCAG 2.5.8), one corner
+    // scale, no text below 11px, and never two hit areas on top of each other.
+    set('controls.hitAreaAtLeast24', live.length > 0 && live.every(item => item.h >= 23.5 && item.w >= 23.5))
+    set('controls.hitAreasDoNotOverlap', c.overlaps.length === 0)
+    set('controls.radiusOnScale', c.owned.filter(item => item.tag !== 'textarea').every(item => c.tokens.radius.includes(item.radius)))
+    set('controls.nothingBelow11px', c.smallText.length === 0)
+    set('floating.oneEdge', c.floating.every(item => item.border === c.tokens.border))
+    if (c.empties.length) {
+      set('empty.oneRecipe', new Set(c.empties.map(item => [item.size, item.lineHeight, item.color].join('|'))).size === 1)
+      set('empty.readable', c.empties.every(item => item.contrast >= 4.5 && item.v >= 0.99 && onTop(item) && !item.overflowX))
+    }
+    set('hints.readable', c.hints.filter(item => !item.others).every(item => item.contrast >= 4.5 && !item.overflowX))
+    if (state) {
+      const s = state
+      const message = s.present ? s.message : null
+      // The state is named in plain words on screen as loaded, can be read
+      // with its whole reason, and the action that goes with it can be taken.
+      set('state.messageShown', !!message && message.says && message.titleV >= 0.99 && onTop(message) && !message.overflowX)
+      set('state.messageReadable', !!message && message.contrast >= 4.5 &&
+        (message.detail === null || (message.detail.contrast >= 4.5 && !message.detail.overflowX && message.detail.inside)))
+      set('state.wholeMessageReachable', !!message && message.wholeWhenScrolledTo >= 0.99 &&
+        (message.detail === null || message.detailEndWhenScrolledTo >= 0.99))
+      if (s.action !== undefined) {
+        set('state.actionCanBeTaken', !!s.action && s.action.h >= 23.5 && s.action.w >= 23.5 && s.action.v >= 0.99 && onTop(s.action))
+      }
+      if (s.notice === 'disconnected') set('state.sendStaysClosedWhileDisconnected', s.send?.disabled === true)
+    }
   }
 
   const vw = m.viewport.width
@@ -572,6 +901,8 @@ function evaluateChecks(m, end, focus, flows) {
     set('drawer.nothingSticksOut', d.maxOverflowX <= 0.5)
     set('drawer.textWrapsOrTruncates',
       [...d.titles, ...d.texts].every(t => (t.whiteSpace === 'nowrap' && t.rect.r <= d.rect.r + 0.5) || !t.overflowX))
+    set('drawer.clampedTextIsClipped', d.clamped.length === 0 ? undefined : d.clamped.every(t =>
+      t.overflowY === 'hidden' || (t.scrollHeight <= t.clientHeight + 1 && t.scrollWidth <= t.clientWidth + 1)))
     const required = d.buttons.filter(button => REQUIRED_DRAWER_BUTTONS.test(button.name))
     set('drawer.requiredButtonsPresent', required.length >= 5 &&
       required.some(b => b.name.includes('停止')) && required.some(b => b.name.includes('前往收件箱处理')) &&
@@ -698,7 +1029,7 @@ async function launchBrowser() {
   const child = spawn(browserPath, [
     '--headless=new', '--remote-debugging-port=0', '--user-data-dir=' + profile,
     '--no-first-run', '--no-default-browser-check', '--disable-extensions',
-    '--disable-background-networking', '--force-device-scale-factor=1',
+    '--disable-background-networking', '--force-device-scale-factor=' + scale,
     '--window-size=1280,800', 'about:blank',
   ], { stdio: 'ignore' })
   const portFile = path.join(profile, 'DevToolsActivePort')
@@ -740,7 +1071,7 @@ async function main() {
   const version = await client.send('Browser.getVersion')
   const results = {
     label, page, generatedAt: new Date().toISOString(), browser: version.product, node: process.version,
-    platform: process.platform, sizes, keepStates, states: [],
+    platform: process.platform, sizes, keepStates, scale, states: [],
   }
   try {
     const { targetId } = await client.send('Target.createTarget', { url: 'about:blank' })
@@ -753,8 +1084,8 @@ async function main() {
     }
     // Probes receive the shared page helpers as their first argument. Values
     // cross the protocol as JSON text so no DOM reference can leak into them.
-    const probe = async fn => JSON.parse(await evaluate(
-      `(async () => JSON.stringify(await ((L) => (${fn.toString()})(L))((${pageLib.toString()})())))()`))
+    const probe = async (fn, ...args) => JSON.parse(await evaluate(
+      `(async () => JSON.stringify(await ((L) => (${fn.toString()})(L, ...${JSON.stringify(args)}))((${pageLib.toString()})())))()`))
     const plain = fn => evaluate(`(${fn.toString()})()`)
     await call('Page.enable')
     await call('Runtime.enable')
@@ -782,10 +1113,19 @@ async function main() {
       for (const sidebar of ['expanded', 'collapsed']) {
         matrix.push({ ...size, view: 'project', sidebar, drawer: 'open', theme: 'dark', cycle: false })
       }
-      // Honest boundary states with a long host reason: pending check, blocked send, disconnected.
-      for (const notice of ['pending', 'notice', 'disconnected']) {
+      // Honest boundary states with a long host reason: pending check, blocked
+      // send, disconnected, the local Agent process exiting, a session opening.
+      for (const notice of ['pending', 'notice', 'disconnected', 'failed', 'loading']) {
         matrix.push({ ...size, view: 'session', sidebar: 'collapsed', drawer: 'open', theme: 'dark', cycle: false, notice })
       }
+      // The narrowest conversation: rail and activity drawer both open, so the
+      // notice has the least room, with the two states that carry an action.
+      for (const notice of ['pending', 'failed']) {
+        matrix.push({ ...size, view: 'session', sidebar: 'expanded', drawer: 'open', theme: 'dark', cycle: false, notice })
+      }
+      // Nothing to show yet: every list, and the open conversation, says so.
+      matrix.push({ ...size, view: 'home', sidebar: 'expanded', drawer: 'open', theme: 'dark', cycle: false, empty: 'all' })
+      matrix.push({ ...size, view: 'session', sidebar: 'expanded', drawer: 'closed', theme: 'dark', cycle: false, empty: 'messages' })
     }
     }
     const states = matrix.filter(state => !only || only.split(',').includes(`${state.width}`))
@@ -795,11 +1135,12 @@ async function main() {
         view: state.view, drawer: state.drawer, sidebar: state.sidebar, theme: state.theme,
         ...(state.cycle ? { cycle: 'collapse' } : {}),
         ...(state.notice ? { notice: state.notice } : {}),
+        ...(state.empty ? { empty: state.empty } : {}),
       })
       const name = page === 'shell' ? `${state.width}x${state.height}_shell`
-        : `${state.width}x${state.height}_${state.view}_sb-${state.sidebar}_dw-${state.drawer}_${state.theme}${state.cycle ? '_cycle' : ''}${state.notice ? '_' + state.notice : ''}`
+        : `${state.width}x${state.height}_${state.view}_sb-${state.sidebar}_dw-${state.drawer}_${state.theme}${state.cycle ? '_cycle' : ''}${state.notice ? '_' + state.notice : ''}${state.empty ? '_empty-' + state.empty : ''}`
       await call('Emulation.setDeviceMetricsOverride', {
-        width: state.width, height: state.height, deviceScaleFactor: 1, mobile: false,
+        width: state.width, height: state.height, deviceScaleFactor: scale, mobile: false,
       })
       const loaded = client.waitFor('Page.loadEventFired', sessionId)
       await call('Page.navigate', { url: page === 'shell' ? `${origin}/harness/index.html` : `${origin}/harness/narrow-window.html?${params}` })
@@ -821,6 +1162,8 @@ async function main() {
       }
       const measurement = await probe(pageMeasure)
       const drawerEnd = measurement.drawer ? await probe(pageDrawerEnd) : null
+      const controls = await probe(pageControls)
+      const stateInfo = state.notice ? await probe(pageState, state.notice) : null
       // The picture shows the state as loaded, before any journey moves it.
       const shot = await call('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false })
 
@@ -843,14 +1186,17 @@ async function main() {
 
       // One journey pass per width, from the home view with the rail open.
       let flows = null
-      if (state.view === 'home' && state.sidebar === 'expanded' && state.drawer === 'closed' && state.theme === 'dark') {
+      if (state.view === 'home' && state.sidebar === 'expanded' && state.drawer === 'closed' && state.theme === 'dark' && !state.empty) {
         flows = await probe(pageFlows)
       }
+      // The empty workspace has its own two journeys: a search and an inbox
+      // with nothing in them.
+      if (state.empty === 'all') flows = await probe(pageEmptyFlows)
 
       const file = name + '.png'
       writeFileSync(path.join(outDir, file), Buffer.from(shot.data, 'base64'))
 
-      const checks = evaluateChecks(measurement, drawerEnd, focus, flows)
+      const checks = evaluateChecks(measurement, drawerEnd, focus, flows, controls, stateInfo)
       // The stub content has no running session to stop and too few sessions to
       // scroll, so these do not apply.
       if (page === 'shell') {
@@ -858,10 +1204,17 @@ async function main() {
           delete checks[name]
         }
       }
+      // An empty workspace has no current session, no long list and nothing to
+      // stop: those checks have nothing to measure.
+      if (state.empty === 'all') {
+        for (const name of ['sidebar.listScrollsInside', 'sidebar.activeSessionIdentifiable', 'drawer.requiredButtonsPresent', 'drawer.controlsReachable']) {
+          delete checks[name]
+        }
+      }
       const failures = Object.entries(checks).filter(([, passed]) => !passed).map(([name]) => name)
       results.states.push({
         name, params: Object.fromEntries(params), screenshot: { file, sha256: createHash('sha256').update(shot.data, 'base64').digest('hex') },
-        checks, failures, measurement, drawerEnd,
+        checks, failures, measurement, drawerEnd, controls, state: stateInfo,
         focus: focus ? { count: focus.steps.length, regions: [...new Set(focus.steps.map(step => step.region))], steps: focus.steps } : null,
         flows,
       })

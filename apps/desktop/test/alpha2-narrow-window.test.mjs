@@ -37,6 +37,11 @@ const declarations = selector => {
   assert.ok(match, 'rule for ' + selector)
   return match[1]
 }
+// Every block that targets the selector, joined: a selector may be extended in
+// more than one place of the sheet (a layout rule and a control recipe).
+const allDeclarations = selector => [...sheet.matchAll(new RegExp(escapeRegExp(selector) + '\\s*\\{([^}]*)\\}', 'g'))]
+  .map(match => match[1]).join('\n')
+  || assert.fail('no rule for ' + selector)
 
 test('the containment sheet loads with the global sheet and ahead of the shell sheets', () => {
   assert.match(source('main.tsx'), /import '\.\/styles\.css'\s*\r?\nimport '\.\/alpha2-narrow-window\.css'/)
@@ -66,6 +71,10 @@ test('long content is contained: the drawer track cannot grow, actions never shr
   assert.match(link, /white-space:\s*nowrap/)
   assert.match(declarations('.alpha2 .alpha2-drawer .alpha2-activity-actions'), /flex:\s*0 0 auto/)
   assert.match(declarations('.alpha2 .alpha2-drawer .alpha2-recent-row'), /max-width:\s*100%/)
+  // A line clamp shortens the box; without hidden overflow the rest of a long
+  // path or error line is painted over the card below it.
+  assert.match(declarations('.alpha2 .alpha2-drawer .alpha2-activity-card > .alpha2-activity-title'), /overflow:\s*hidden/)
+  assert.match(declarations('.alpha2 .alpha2-drawer .alpha2-activity-card > small'), /overflow:\s*hidden/)
 })
 
 test('the title gives way before the top bar actions', () => {
@@ -89,6 +98,45 @@ test('a long conversation scrolls inside its stream and leaves the composer in p
   assert.match(declarations('.alpha2 .alpha2-inline'), /overflow-wrap:\s*anywhere/)
   assert.match(declarations('.alpha2 .alpha2-compose-hint'), /overflow-wrap:\s*anywhere/)
   assert.match(declarations('.alpha2 .alpha2-drawer-body'), /scroll-padding-block:\s*4px/)
+})
+
+test('a notice longer than the conversation pane scrolls inside itself and keeps its text column', () => {
+  assert.match(declarations('.alpha2 .alpha2-stream'), /container-type:\s*size/)
+  const notice = declarations('.alpha2 .alpha2-inline')
+  assert.match(notice, /max-height:\s*100cqh/)
+  assert.match(notice, /overflow-y:\s*auto/)
+  assert.match(notice, /flex-wrap:\s*wrap/)
+  const text = declarations('.alpha2 .alpha2-inline > div')
+  assert.match(text, /flex:\s*1 1 6rem/)
+  assert.match(text, /min-width:\s*6rem/)
+  const actions = declarations('.alpha2 .alpha2-inline > :is(.alpha2-inline-actions, .control-chip)')
+  assert.match(actions, /flex:\s*0 0 auto/)
+  assert.match(actions, /margin-left:\s*auto/)
+  assert.match(declarations('.alpha2 .alpha2-inline :is(button, a):focus-visible'), /outline-offset:\s*-2px/)
+})
+
+test('the shell controls share one hit area, radius and type scale; the dock and composer are left alone', () => {
+  const link = allDeclarations('.alpha2 .alpha2-drawer .control-link')
+  assert.match(link, /min-height:\s*24px/)
+  assert.match(link, /padding:\s*3px 2px/)
+  assert.match(link, /margin:\s*-3px -2px/)
+  const brand = declarations('.alpha2 .alpha2-brand-button')
+  assert.match(brand, /min-height:\s*30px/)
+  assert.match(brand, /border-radius:\s*var\(--radius-sm\)/)
+  const radius = declarations('.alpha2 :is(.icon, .primary, .control-link):not(.alpha2-agent-dock *, .alpha2-composer *)')
+  assert.match(radius, /border-radius:\s*var\(--radius-sm\)/)
+  assert.match(declarations('.alpha2 .alpha2-inbox-badge'), /font-size:\s*11px/)
+  assert.match(declarations('.alpha2 :is(.alpha2-drawer, .alpha2-palette) :is(.alpha2-risk-badge, .alpha2-activity-risk, .alpha2-activity-card-foot)'), /font-size:\s*11px/)
+})
+
+test('state, empty states and hints take the secondary ink, one size, and a stronger floating edge', () => {
+  const empty = declarations('.alpha2 :is(.alpha2-side-empty, .alpha2-drawer-empty, .alpha2-stream-empty)')
+  assert.match(empty, /font-size:\s*12\.5px/)
+  assert.match(empty, /line-height:\s*1\.6/)
+  assert.match(empty, /color:\s*var\(--sub\)/)
+  assert.match(declarations('.alpha2 :is(.alpha2-side-hint, .alpha2-drawer-foot, .alpha2-activity-risk, .alpha2-activity-card-foot > span:first-child)'), /color:\s*var\(--sub\)/)
+  assert.match(declarations('.alpha2 :is(.alpha2-inline-warn, .alpha2-inline-error) small'), /color:\s*var\(--sub\)/)
+  assert.match(declarations('.alpha2 .alpha2-overlay .alpha2-palette'), /border-color:\s*var\(--border\)/)
 })
 
 test('the offline fixture is long, unbroken and carries nothing from a real machine', () => {
