@@ -1,5 +1,10 @@
 # 当前交接
 
+## #23 · Track A 原生工程工作台
+
+- [√] Codex 在 `dot/track-a-local-integration` 的 `29b933f1b5197d8e6978d892e8f756da6f0f034a` 上完成离线候选。核心 `56a24d11dbdefd7732cb42d1471425e10966bc37`，独立 Human PTY 子阶段后代码 `24ef17c8a6176f993e9adba80af599e89646bf26`。Rust 278 通过、3 忽略，Node 199 通过，Windows Release 构建通过。详见 [Asuka 集成交接](docs/delivery/TRACK-A-NATIVE-ENGINEERING.md) 和 [DB-02 记录](docs/delivery/TRACK-A-NATIVE-ENGINEERING.json)。
+- [ ] 工程准入保持阻断。无 Provider GUI 自动审批未通过，真实厂商操作未授权。review=pending，acceptance=pending。未合并 main。
+
 
 ## Track A · Codex 与 DeepSeek Harness 独立执行及定向停止
 

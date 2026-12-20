@@ -1,0 +1,80 @@
+{
+  "schema_version": 1,
+  "task_id": "waynewayne893/Libravion#23",
+  "stage": "track-a-native-engineering-workbench",
+  "attempt": 1,
+  "input_commit_sha": "29b933f1b5197d8e6978d892e8f756da6f0f034a",
+  "candidate_commit_sha": "24ef17c8a6176f993e9adba80af599e89646bf26",
+  "candidate_tree": "47b65a06659e3bb8aa6edecb8ed59224fc7005b1",
+  "core_sha": "56a24d11dbdefd7732cb42d1471425e10966bc37",
+  "executor": "Codex / local Windows",
+  "run_inputs": {
+    "mode": "offline, synthetic stdio and IPC",
+    "rust": "1.100.1",
+    "node": "24.19.0",
+    "codex_schema": "0.175.0 generate-ts only",
+    "branch": "codex/track-a-native-engineering-workbench"
+  },
+  "authorization": {
+    "level": "R2",
+    "scope": "Human authorized isolated implementation, tests, build, commit, non-force push, draft PR and handoff to Asuka for this task only",
+    "ref": "Human task message / Native Engineering Workbench, local session"
+  },
+  "criteria_ref": "TRACK-A-NATIVE-ENGINEERING.md",
+  "runs": [],
+  "results": {
+    "rust": {
+      "passed": 278,
+      "failed": 0,
+      "ignored": 3
+    },
+    "node": {
+      "passed": 199,
+      "failed": 0
+    },
+    "desktop_static": {
+      "passed": 3
+    },
+    "sql": {
+      "passed": 11,
+      "prepared": 102
+    },
+    "tsc": "passed",
+    "vite_modules": 1736,
+    "release": "built",
+    "gui": "blocked by automatic approval review before startup",
+    "live": "not authorized / not run",
+    "initial_node_run": "198 passed, 1 file-level error from Vite EBUSY watching a concurrent linker temp file. Repeated serially with respect to linking."
+  },
+  "artifacts": [
+    {
+      "url": "file:./apps/desktop/src-tauri/target/release/Libravion.exe",
+      "sha256": "a2873f8ccedecd9faf6849e6ad934448ed16880996c257437c31b0e934ee1dbd",
+      "access": "executor-local only, excluded from Git"
+    },
+    {
+      "url": "file:./nodefinal.log",
+      "sha256": "21bb2cb6ca3e57fc0577415797ef06bbcdec0c743854fd4f7e42fcb75efea82f",
+      "access": "executor-local only, excluded from Git"
+    },
+    {
+      "url": "file:./rustfinal.log",
+      "sha256": "673ee65e0894a609880e6faa85fa552638dcbd2f9a3a444d8be0b90434ea67cc",
+      "access": "executor-local only, excluded from Git"
+    },
+    {
+      "url": "file:./releasefinal.log",
+      "sha256": "af141e4d1146a077526495a4b2297cc6baea57af2aa00cf1dcc1c1f666a71dcd",
+      "access": "executor-local only, excluded from Git"
+    }
+  ],
+  "status": {
+    "execution": "succeeded",
+    "review": "pending",
+    "acceptance": "pending"
+  },
+  "scope": "Offline candidate only. No platform runs. GUI and real admission are separate.",
+  "review_ref": null,
+  "acceptance_ref": null,
+  "failure": null
+}
