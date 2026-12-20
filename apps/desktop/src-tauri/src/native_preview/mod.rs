@@ -21,6 +21,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const WAIT: Duration = Duration::from_secs(15);
 const PROMPT_WAIT: Duration = Duration::from_secs(120);
+const MINIMAX_EVIDENCE_TTL: Duration = Duration::from_secs(15 * 60);
 const PREVIEW_SCHEMA: u32 = 1;
 const UNKNOWN: &str = "UNKNOWN · 未取得原连接可核验终态，禁止自动重发";
 const WRITE: &str = "本地 Preview 记录写入失败";
@@ -413,12 +414,12 @@ fn try_acquire_agy_host_lock(root: &Path) -> Result<std::fs::File, String> {
         .map_err(|_| "另一个进程正在占用 Antigravity 隔离状态文件（agy-host.lock）；已阻止重复启动".into())
 }
 
-/// Filters out `custom_provider:*` API-key models when MiniMax subscription
-/// models (`minimax/*`) are present, so switching models in Libravion never
-/// accidentally routes through a third-party paid API key.
+/// Retains only MiniMax subscription models (`minimax/*`). Never falls back
+/// to `models.first()` and never keeps a pure `custom_provider:*` catalog so
+/// switching or resuming never accidentally routes through a paid API key.
 pub(crate) fn filter_minimax_subscription_catalog(mut catalog: AcpConfigCatalog) -> AcpConfigCatalog {
     catalog.models.retain(|m| {
-        m.group == "minimax" || (m.group.is_empty() && m.value.starts_with("minimax/"))
+        m.value.starts_with("minimax/") && (m.group == "minimax" || m.group.is_empty())
     });
     if !catalog.current_model.as_ref().is_some_and(|current| catalog.model_value_allowed(current)) {
         catalog.current_model = None;
@@ -426,16 +427,162 @@ pub(crate) fn filter_minimax_subscription_catalog(mut catalog: AcpConfigCatalog)
     catalog
 }
 
-/// Reads `permissionMode` current value from raw `configOptions` JSON.
-fn find_permission_mode(raw_options: &Value) -> Option<(bool, Option<String>)> {
-    let arr = raw_options.as_array()?;
-    for item in arr {
-        if item.get("id").and_then(Value::as_str) == Some("permissionMode") {
-            let current = item.get("currentValue").and_then(Value::as_str).map(str::to_owned);
-            return Some((true, current));
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum PermissionEvidence {
+    DefaultConfirmed,
+    NonDefault(String),
+    Unknown(String),
+    Missing,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct MiniMaxSessionProof {
+    permission_default: bool,
+    actual_model: String,
+    actual_effort: Option<String>,
+    billing_source: String,
+    verified_at: std::time::Instant,
+}
+
+/// Inspects raw `configOptions` JSON for unambiguous `permissionMode` evidence.
+/// Omitted, duplicated, empty, or unlisted values fail closed instead of being
+/// treated as `default`.
+fn inspect_minimax_permission_mode(raw_options: &Value) -> PermissionEvidence {
+    let Some(arr) = raw_options.as_array() else {
+        return PermissionEvidence::Missing;
+    };
+    let matches: Vec<&Value> = arr
+        .iter()
+        .filter(|item| {
+            item.get("id").and_then(Value::as_str) == Some("permissionMode")
+                || item.get("category").and_then(Value::as_str) == Some("_permission")
+        })
+        .collect();
+    if matches.is_empty() {
+        return PermissionEvidence::Missing;
+    }
+    if matches.len() > 1 {
+        return PermissionEvidence::Unknown("duplicatePermissionMode".into());
+    }
+    let item = matches[0];
+    if item.get("id").and_then(Value::as_str) != Some("permissionMode") {
+        return PermissionEvidence::Unknown("unexpectedPermissionConfigId".into());
+    }
+    let Some(current) = item.get("currentValue").and_then(Value::as_str).map(str::trim) else {
+        return PermissionEvidence::Unknown("missingCurrentPermissionValue".into());
+    };
+    if current.is_empty() {
+        return PermissionEvidence::Unknown("emptyPermissionValue".into());
+    }
+    if let Some(options) = item.get("options").and_then(Value::as_array) {
+        if !options.is_empty() {
+            let listed = options.iter().any(|opt| {
+                opt.get("value").and_then(Value::as_str) == Some(current)
+                    || opt
+                        .get("options")
+                        .and_then(Value::as_array)
+                        .is_some_and(|children| {
+                            children.iter().any(|c| c.get("value").and_then(Value::as_str) == Some(current))
+                        })
+            });
+            if !listed {
+                return PermissionEvidence::Unknown(current.to_owned());
+            }
         }
     }
-    Some((false, None))
+    match current {
+        "default" => PermissionEvidence::DefaultConfirmed,
+        "bypassPermissions" | "auto" => PermissionEvidence::NonDefault(current.to_owned()),
+        other => PermissionEvidence::Unknown(other.to_owned()),
+    }
+}
+
+fn find_raw_model_option<'a>(raw_options: &'a Value, model_value: &str) -> Option<&'a Value> {
+    let arr = raw_options.as_array()?;
+    let model_item = arr.iter().find(|item| {
+        item.get("category").and_then(Value::as_str) == Some("model")
+            || item.get("id").and_then(Value::as_str) == Some("model")
+    })?;
+    let choices = model_item.get("options").and_then(Value::as_array)?;
+    for entry in choices {
+        if let Some(children) = entry.get("options").and_then(Value::as_array) {
+            if let Some(found) = children.iter().find(|c| c.get("value").and_then(Value::as_str) == Some(model_value)) {
+                return Some(found);
+            }
+        } else if entry.get("value").and_then(Value::as_str) == Some(model_value) {
+            return Some(entry);
+        }
+    }
+    None
+}
+
+/// Validates raw MiniMax model options and subscription billing metadata.
+/// Rejects pure custom API catalogs, unconfirmed/non-subscription active models,
+/// non-subscription `_meta` billing/provider tags, and model drift.
+fn inspect_minimax_model_and_billing(
+    raw_options: &Value,
+    expected_model: Option<&str>,
+) -> Result<(AcpConfigCatalog, String), String> {
+    let arr = raw_options
+        .as_array()
+        .ok_or_else(|| "MiniMax Code 未返回有效的模型配置列表，已阻断".to_string())?;
+    let model_item = arr
+        .iter()
+        .find(|item| {
+            item.get("category").and_then(Value::as_str) == Some("model")
+                || item.get("id").and_then(Value::as_str) == Some("model")
+        })
+        .ok_or_else(|| "MiniMax Code 缺少模型配置项，已阻断".to_string())?;
+    let raw_current = model_item
+        .get("currentValue")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+        .ok_or_else(|| "MiniMax Code 未确认当前实际模型，已阻断".to_string())?;
+    if let Some(meta) = find_raw_model_option(raw_options, raw_current)
+        .and_then(|opt| opt.pointer("/_meta/minimax-code~1model"))
+    {
+        if let Some(provider_id) = meta.get("providerId").and_then(Value::as_str) {
+            if provider_id != "minimax" {
+                return Err("MiniMax Code 当前模型的计费来源不属于订阅套餐（providerId 不匹配），已阻止使用按量付费 API".into());
+            }
+        }
+        if let Some(billing) = meta.get("billingSource").and_then(Value::as_str) {
+            if billing != "subscription" {
+                return Err("MiniMax Code 当前模型计费来源不是订阅套餐，已阻止使用按量付费 API".into());
+            }
+        }
+    }
+    let parsed = AcpConfigCatalog::from_config_options(raw_options)
+        .map_err(|_| "MiniMax Code 模型配置格式无效，已阻断".to_string())?;
+    let filtered = filter_minimax_subscription_catalog(parsed);
+    if filtered.models.is_empty() {
+        return Err("MiniMax Code 仅返回了自定义或按量 API 模型目录，无可用订阅模型，已阻断".into());
+    }
+    let actual_model = filtered
+        .current_model
+        .clone()
+        .ok_or_else(|| "MiniMax Code 未确认当前订阅模型，已阻断且不会自动回退或切换模型".to_string())?;
+    if let Some(expected) = expected_model {
+        if actual_model != expected {
+            return Err("MiniMax Code 实际选中的模型与预期不一致，已阻断且不会自动切换或重发".into());
+        }
+    }
+    Ok((filtered, actual_model))
+}
+
+fn is_drift_or_permission_frame(value: &Value) -> bool {
+    let method = value.get("method").and_then(Value::as_str).unwrap_or("");
+    if method == "session/request_permission" {
+        return true;
+    }
+    if method == "session/update" {
+        return matches!(
+            value.pointer("/params/update/sessionUpdate").and_then(Value::as_str),
+            Some("config_option_update" | "current_mode_update")
+        );
+    }
+    false
 }
 
 /// Normalizes a path for case-insensitive Windows cwd equality comparison
@@ -697,6 +844,9 @@ impl PreviewTransport {
             Self::Plain(t) | Self::Filtered(t) => t,
         }
     }
+    fn drain_unsolicited_frames(&mut self) -> Result<Vec<Value>, AcpError> {
+        self.inner_mut().drain_unsolicited_frames()
+    }
 }
 
 fn is_harmless_metadata_frame(value: &Value) -> bool {
@@ -766,6 +916,7 @@ struct Connection {
     cwd: String,
     present: BTreeSet<String>,
     open: BTreeSet<String>,
+    minimax_proofs: BTreeMap<String, MiniMaxSessionProof>,
     blocked: bool,
     block_reason: Option<String>,
 }
@@ -796,11 +947,14 @@ pub struct Host {
     book_path: PathBuf,
     inner: Mutex<Inner>,
     active: Mutex<Option<Active>>,
+    auth_host: Option<crate::agent_auth::Host>,
     no_provider: bool,
     #[cfg(test)]
     test_peer: Option<TestPeer>,
     #[cfg(test)]
     no_provider_override: Option<bool>,
+    #[cfg(test)]
+    minimax_ttl_override: Option<Duration>,
 }
 
 fn list_native(client: &mut AcpClient<PreviewTransport>, cwd: &str) -> Result<BTreeSet<String>, String> {
@@ -895,11 +1049,77 @@ impl Host {
                 start_attempts: BTreeMap::new(),
             }),
             active: Mutex::new(None),
+            auth_host: None,
             no_provider: crate::provider_stats::no_provider_mode(),
             #[cfg(test)]
             test_peer: None,
             #[cfg(test)]
             no_provider_override: None,
+            #[cfg(test)]
+            minimax_ttl_override: None,
+        }
+    }
+
+    pub fn with_auth_host(mut self, auth_host: crate::agent_auth::Host) -> Self {
+        self.auth_host = Some(auth_host);
+        self
+    }
+
+    fn minimax_evidence_ttl(&self) -> Duration {
+        #[cfg(test)]
+        if let Some(ttl) = self.minimax_ttl_override {
+            return ttl;
+        }
+        MINIMAX_EVIDENCE_TTL
+    }
+
+    fn verify_minimax_billing_source(&self) -> Result<String, String> {
+        let auth_host = self
+            .auth_host
+            .as_ref()
+            .ok_or_else(|| "MiniMax Code 计费来源尚未核验，已阻止操作且不会切换到付费 API".to_string())?;
+        let record = auth_host
+            .auth_record(crate::agent_auth::AuthAgent::MiniMaxCode)
+            .ok_or_else(|| "MiniMax Code 授权记录缺失，已阻止操作".to_string())?;
+        if record.status != "signedIn" {
+            return Err("MiniMax Code 尚未确认登录状态，已阻止操作且不会切换到付费 API".into());
+        }
+        if record.billing_source != "subscription" {
+            return Err("MiniMax Code 计费来源不是已确认的订阅套餐，已阻止操作且不会切到按量付费 API".into());
+        }
+        let checked_at = record
+            .checked_at
+            .ok_or_else(|| "MiniMax Code 计费来源缺少核验时间，已阻止操作".to_string())?;
+        let now = now_secs();
+        let ttl_secs = self.minimax_evidence_ttl().as_secs();
+        if checked_at > now.saturating_add(60) || now.saturating_sub(checked_at) > ttl_secs {
+            return Err("MiniMax Code 计费来源证据已过期，请刷新授权状态后再试".into());
+        }
+        Ok(record.billing_source)
+    }
+
+    #[cfg(test)]
+    fn with_minimax_ttl_for_test(mut self, ttl: Duration) -> Self {
+        self.minimax_ttl_override = Some(ttl);
+        self
+    }
+
+    #[cfg(test)]
+    fn expire_minimax_proof_for_test(&self, id: &str, age: Duration) {
+        let mut inner = self.inner.lock().unwrap();
+        let sid = inner
+            .book
+            .sessions
+            .iter()
+            .find(|s| s.agent == "minimax-code" && s.id == id)
+            .and_then(|s| s.native_session_id.clone())
+            .expect("minimax session native id");
+        if let Some(conn) = inner.connections.get_mut("minimax-code") {
+            if let Some(proof) = conn.minimax_proofs.get_mut(&sid) {
+                proof.verified_at = std::time::Instant::now()
+                    .checked_sub(age)
+                    .unwrap_or_else(std::time::Instant::now);
+            }
         }
     }
 
@@ -993,7 +1213,9 @@ impl Host {
                 }
                 self.agy_safety_check()
             }
-            PreviewAgent::MiniMaxCode => Err("MiniMax Code live runtime awaits subscription and isolation acceptance".into()),
+            PreviewAgent::MiniMaxCode => {
+                Err("MiniMax Code live runtime awaits subscription and isolation acceptance".into())
+            }
             PreviewAgent::CursorAgent => {
                 let probe = cursor_install_probe();
                 Err(probe.blocked_reason.unwrap_or_else(|| "Cursor / Grok Build live runtime awaits acceptance".into()))
@@ -1365,6 +1587,7 @@ impl Host {
             cwd,
             present,
             open: BTreeSet::new(),
+            minimax_proofs: BTreeMap::new(),
             blocked: false,
             block_reason: None,
         })
@@ -1518,6 +1741,11 @@ impl Host {
     fn new_session(&self, inner: &mut Inner, agent: PreviewAgent, project_id: Option<i64>) -> Result<String, String> {
         if project_id.is_some_and(|id| id <= 0) { return Err("项目身份无效".into()); }
         let key = agent.key().to_string();
+        let minimax_billing = if agent == PreviewAgent::MiniMaxCode {
+            Some(self.verify_minimax_billing_source()?)
+        } else {
+            None
+        };
         let (open, cwd) = {
             let conn = inner.connections.get_mut(&key).ok_or("请先连接 Preview")?;
             if conn.blocked {
@@ -1525,39 +1753,72 @@ impl Host {
             }
             let (mut open, raw_options) = conn.client.new_session_raw(&conn.cwd.clone(), WAIT).map_err(protocol)?;
             if agent == PreviewAgent::MiniMaxCode {
-                // MiniMax Code defaults permissionMode to "bypassPermissions".
-                // Lock it to "default" (Ask) fail-closed before returning the session.
-                if let Some((true, current)) = find_permission_mode(&raw_options) {
-                    if current.as_deref() != Some("default") {
+                // MiniMax Code must provide explicit native evidence that
+                // permissionMode is locked to "default" (Ask), the active model
+                // belongs to the subscription catalog, and billing matches.
+                let final_raw = match inspect_minimax_permission_mode(&raw_options) {
+                    PermissionEvidence::DefaultConfirmed => raw_options,
+                    PermissionEvidence::NonDefault(_) => {
                         let resp = match conn.client.set_raw_config_option(&open.session_id, "permissionMode", "default", WAIT) {
                             Ok(resp) => resp,
                             Err(err) => {
+                                conn.client.invalidate_session(&open.session_id);
+                                conn.minimax_proofs.remove(&open.session_id);
+                                let reason = format!("MiniMax Code 权限模式收紧失败：{}", protocol(err));
                                 conn.blocked = true;
-                                conn.block_reason = Some("MiniMax Code 未确认切换权限模式为 default，已阻断会话".into());
-                                return Err(format!("MiniMax Code 权限模式收紧失败：{}", protocol(err)));
+                                conn.block_reason = Some(reason.clone());
+                                return Err(reason);
                             }
                         };
-                        let updated = resp.get("configOptions").unwrap_or(&Value::Null);
-                        let confirmed = find_permission_mode(updated)
-                            .and_then(|(found, val)| found.then_some(val).flatten());
-                        if confirmed.as_deref() != Some("default") {
+                        let updated = resp.get("configOptions").cloned().unwrap_or(Value::Null);
+                        if inspect_minimax_permission_mode(&updated) != PermissionEvidence::DefaultConfirmed {
+                            conn.client.invalidate_session(&open.session_id);
+                            conn.minimax_proofs.remove(&open.session_id);
+                            let reason = "MiniMax Code 未确认 permissionMode=default，已阻断会话".to_string();
                             conn.blocked = true;
-                            conn.block_reason = Some("MiniMax Code 未确认 permissionMode=default，已阻断会话".into());
-                            return Err("MiniMax Code 未确认 permissionMode=default，已阻断会话".into());
+                            conn.block_reason = Some(reason.clone());
+                            return Err(reason);
                         }
-                        if let Ok(parsed) = AcpConfigCatalog::from_config_options(updated) {
-                            open.config = parsed;
-                        }
+                        updated
                     }
-                }
-                open.config = filter_minimax_subscription_catalog(open.config);
-                if open.config.current_model.is_none() {
-                    conn.blocked = true;
-                    let reason = "MiniMax Code did not confirm the active subscription model";
-                    conn.block_reason = Some(reason.into());
-                    return Err(reason.into());
-                }
+                    PermissionEvidence::Missing => {
+                        conn.client.invalidate_session(&open.session_id);
+                        conn.minimax_proofs.remove(&open.session_id);
+                        let reason = "MiniMax Code 缺少 permissionMode 原生证据，已阻断会话".to_string();
+                        conn.blocked = true;
+                        conn.block_reason = Some(reason.clone());
+                        return Err(reason);
+                    }
+                    PermissionEvidence::Unknown(_) => {
+                        conn.client.invalidate_session(&open.session_id);
+                        conn.minimax_proofs.remove(&open.session_id);
+                        let reason = "MiniMax Code 返回未知 permissionMode，已阻断会话".to_string();
+                        conn.blocked = true;
+                        conn.block_reason = Some(reason.clone());
+                        return Err(reason);
+                    }
+                };
+                let (filtered, actual_model) = match inspect_minimax_model_and_billing(&final_raw, None) {
+                    Ok(pair) => pair,
+                    Err(reason) => {
+                        conn.client.invalidate_session(&open.session_id);
+                        conn.minimax_proofs.remove(&open.session_id);
+                        conn.blocked = true;
+                        conn.block_reason = Some(reason.clone());
+                        return Err(reason);
+                    }
+                };
+                let billing_source = minimax_billing.clone().unwrap_or_default();
+                let proof = MiniMaxSessionProof {
+                    permission_default: true,
+                    actual_model,
+                    actual_effort: filtered.current_effort.clone(),
+                    billing_source,
+                    verified_at: std::time::Instant::now(),
+                };
+                open.config = filtered;
                 conn.client.replace_session_catalog(&open.session_id, open.config.clone());
+                conn.minimax_proofs.insert(open.session_id.clone(), proof);
             }
             (open, conn.cwd.clone())
         };
@@ -1622,6 +1883,18 @@ impl Host {
         if locked {
             return Err(format!("{UNKNOWN}；请先只读核对并解除本地锁"));
         }
+        let (minimax_billing, saved_model, saved_effort) = if agent == PreviewAgent::MiniMaxCode {
+            let billing = self.verify_minimax_billing_source()?;
+            let s = &inner.book.sessions[index];
+            let model = s
+                .model
+                .clone()
+                .filter(|m| !m.trim().is_empty())
+                .ok_or_else(|| "MiniMax Code 历史会话缺少已确认的预期模型，已阻断恢复".to_string())?;
+            (Some(billing), Some(model), s.effort.clone())
+        } else {
+            (None, None, None)
+        };
         let listed = {
             let conn = inner.connections.get_mut(&key).ok_or("请先连接 Preview")?;
             if conn.blocked {
@@ -1640,45 +1913,90 @@ impl Host {
         }
         let config = {
             let conn = inner.connections.get_mut(&key).ok_or("请先连接 Preview")?;
-            let result = match fallback {
-                Some(catalog) => conn.client.resume_session_with_catalog(&sid, &cwd, WAIT, catalog),
-                None => conn.client.resume_session(&sid, &cwd, WAIT),
-            };
-            match result {
-                Ok(mut config) => {
-                    if agent == PreviewAgent::MiniMaxCode {
-                        // Lock permissionMode to "default" on resume too.
-                        let resp = match conn.client.set_raw_config_option(&sid, "permissionMode", "default", WAIT) {
-                            Ok(resp) => resp,
-                            Err(err) => {
-                                conn.blocked = true;
-                                conn.block_reason = Some("MiniMax Code 恢复时未能确认 permissionMode=default，已阻断".into());
-                                return Err(format!("MiniMax Code 权限模式收紧失败：{}", protocol(err)));
-                            }
-                        };
-                        let updated = resp.get("configOptions").unwrap_or(&Value::Null);
-                        let confirmed = find_permission_mode(updated)
-                            .and_then(|(found, val)| found.then_some(val).flatten());
-                        if confirmed.as_deref() != Some("default") {
-                            conn.blocked = true;
-                            conn.block_reason = Some("MiniMax Code 恢复时未确认 permissionMode=default，已阻断".into());
-                            return Err("MiniMax Code 恢复时未确认 permissionMode=default，已阻断".into());
-                        }
-                        config = filter_minimax_subscription_catalog(config);
-                        if config.current_model.is_none() {
-                            conn.blocked = true;
-                            let reason = "MiniMax Code did not confirm the resumed subscription model";
-                            conn.block_reason = Some(reason.into());
-                            return Err(reason.into());
-                        }
-                        conn.client.replace_session_catalog(&sid, config.clone());
+            if agent == PreviewAgent::MiniMaxCode {
+                // Resume must return fresh native configOptions (no cached fallback).
+                let (_, raw_options) = match conn.client.resume_session_raw(&sid, &cwd, WAIT) {
+                    Ok(pair) => pair,
+                    Err(error) => {
+                        conn.client.invalidate_session(&sid);
+                        conn.minimax_proofs.remove(&sid);
+                        conn.blocked = true;
+                        let reason = format!("MiniMax Code 恢复时未取得有效原生配置：{}", protocol(error));
+                        conn.block_reason = Some(reason.clone());
+                        return Err(reason);
                     }
-                    config
+                };
+                match inspect_minimax_permission_mode(&raw_options) {
+                    PermissionEvidence::DefaultConfirmed => {}
+                    PermissionEvidence::Missing => {
+                        conn.client.invalidate_session(&sid);
+                        conn.minimax_proofs.remove(&sid);
+                        let reason = "MiniMax Code 恢复时缺少 permissionMode 原生证据，已阻断".to_string();
+                        conn.blocked = true;
+                        conn.block_reason = Some(reason.clone());
+                        return Err(reason);
+                    }
+                    PermissionEvidence::NonDefault(_) => {
+                        conn.client.invalidate_session(&sid);
+                        conn.minimax_proofs.remove(&sid);
+                        let reason = "MiniMax Code 恢复后 permissionMode 漂移为非 default，已阻断".to_string();
+                        conn.blocked = true;
+                        conn.block_reason = Some(reason.clone());
+                        return Err(reason);
+                    }
+                    PermissionEvidence::Unknown(_) => {
+                        conn.client.invalidate_session(&sid);
+                        conn.minimax_proofs.remove(&sid);
+                        let reason = "MiniMax Code 恢复时返回未知 permissionMode，已阻断".to_string();
+                        conn.blocked = true;
+                        conn.block_reason = Some(reason.clone());
+                        return Err(reason);
+                    }
                 }
-                Err(error) => {
+                let expected_model = saved_model.as_deref();
+                let (filtered, actual_model) = match inspect_minimax_model_and_billing(&raw_options, expected_model) {
+                    Ok(pair) => pair,
+                    Err(reason) => {
+                        conn.client.invalidate_session(&sid);
+                        conn.minimax_proofs.remove(&sid);
+                        conn.blocked = true;
+                        conn.block_reason = Some(reason.clone());
+                        return Err(reason);
+                    }
+                };
+                if filtered.current_effort != saved_effort {
+                    conn.client.invalidate_session(&sid);
+                    conn.minimax_proofs.remove(&sid);
+                    let reason = "MiniMax Code 恢复后思考强度与预期不一致，已阻断".to_string();
                     conn.blocked = true;
-                    conn.block_reason = Some(protocol(error.clone()));
-                    return Err(protocol(error));
+                    conn.block_reason = Some(reason.clone());
+                    return Err(reason);
+                }
+                let billing_source = minimax_billing.clone().unwrap_or_default();
+                conn.client.replace_session_catalog(&sid, filtered.clone());
+                conn.minimax_proofs.insert(
+                    sid.clone(),
+                    MiniMaxSessionProof {
+                        permission_default: true,
+                        actual_model,
+                        actual_effort: filtered.current_effort.clone(),
+                        billing_source,
+                        verified_at: std::time::Instant::now(),
+                    },
+                );
+                filtered
+            } else {
+                let result = match fallback {
+                    Some(catalog) => conn.client.resume_session_with_catalog(&sid, &cwd, WAIT, catalog),
+                    None => conn.client.resume_session(&sid, &cwd, WAIT),
+                };
+                match result {
+                    Ok(config) => config,
+                    Err(error) => {
+                        conn.blocked = true;
+                        conn.block_reason = Some(protocol(error.clone()));
+                        return Err(protocol(error));
+                    }
                 }
             }
         };
@@ -1719,7 +2037,24 @@ impl Host {
         if locked {
             return Err(format!("{UNKNOWN}；请先只读核对并解除本地锁"));
         }
-        let config = {
+        let (expected_minimax_model, is_minimax_model_change) = if agent == PreviewAgent::MiniMaxCode {
+            let _ = self.verify_minimax_billing_source()?;
+            let session = &inner.book.sessions[index];
+            let model_cfg_id = session.config.as_ref().and_then(|c| c.model_config_id.as_deref());
+            let changing_model = model_cfg_id == Some(key) || key == "model";
+            if changing_model && !value.starts_with("minimax/") {
+                return Err("MiniMax Code 仅允许选择订阅模型，已阻止切换到自定义或按量 API 模型".into());
+            }
+            let expected = if changing_model {
+                Some(value.to_string())
+            } else {
+                session.model.clone()
+            };
+            (expected, changing_model)
+        } else {
+            (None, false)
+        };
+        let config_result = {
             let conn = inner.connections.get_mut(&agent_key).ok_or("请先连接 Preview")?;
             if conn.blocked {
                 return Err("连接已锁定，请断开并重新连接".into());
@@ -1727,7 +2062,7 @@ impl Host {
             if !conn.open.contains(&sid) {
                 return Err("会话尚未打开，请先新建或恢复会话".into());
             }
-            conn.client.set_config_option_for_preview_filtered(
+            conn.client.set_config_option_for_preview_filtered_raw(
                 &sid,
                 key,
                 value,
@@ -1745,9 +2080,14 @@ impl Host {
                 },
             )
         };
-        let config = match config {
-            Ok(config) => config,
+        let (config, raw_options) = match config_result {
+            Ok(pair) => pair,
             Err(AcpError::SelectionDrift { model, effort }) => {
+                if agent == PreviewAgent::MiniMaxCode {
+                    if let Some(conn) = inner.connections.get_mut(&agent_key) {
+                        conn.minimax_proofs.remove(&sid);
+                    }
+                }
                 let mut next = inner.book.clone();
                 next.sessions[index].selection_drift = Some(ExpectedSelection { model, effort });
                 if let Err(error) = persist_book(&self.book_path, &next) {
@@ -1762,6 +2102,11 @@ impl Host {
                 return Err("模型设置未确认；消息未发出，请先重新核对设置。".into());
             }
             Err(error) => {
+                if agent == PreviewAgent::MiniMaxCode {
+                    if let Some(conn) = inner.connections.get_mut(&agent_key) {
+                        conn.minimax_proofs.remove(&sid);
+                    }
+                }
                 if matches!(error, AcpError::Protocol(_)) {
                     if let Some(conn) = inner.connections.get_mut(&agent_key) {
                         conn.blocked = true;
@@ -1770,6 +2115,56 @@ impl Host {
                 }
                 return Err(match error { AcpError::Protocol(message) => message, other => protocol(other) });
             }
+        };
+        let config = if agent == PreviewAgent::MiniMaxCode {
+            let conn = inner.connections.get_mut(&agent_key).ok_or("请先连接 Preview")?;
+            if inspect_minimax_permission_mode(&raw_options) != PermissionEvidence::DefaultConfirmed {
+                conn.client.invalidate_session(&sid);
+                conn.minimax_proofs.remove(&sid);
+                let reason = "MiniMax Code 配置变更后未确认 permissionMode=default，已阻断会话".to_string();
+                conn.blocked = true;
+                conn.block_reason = Some(reason.clone());
+                return Err(reason);
+            }
+            let expected_model = if is_minimax_model_change {
+                Some(value)
+            } else {
+                expected_minimax_model.as_deref()
+            };
+            let (filtered, actual_model) = match inspect_minimax_model_and_billing(&raw_options, expected_model) {
+                Ok(pair) => pair,
+                Err(reason) => {
+                    conn.client.invalidate_session(&sid);
+                    conn.minimax_proofs.remove(&sid);
+                    conn.blocked = true;
+                    conn.block_reason = Some(reason.clone());
+                    return Err(reason);
+                }
+            };
+            let billing_source = match self.verify_minimax_billing_source() {
+                Ok(billing) => billing,
+                Err(reason) => {
+                    conn.client.invalidate_session(&sid);
+                    conn.minimax_proofs.remove(&sid);
+                    conn.blocked = true;
+                    conn.block_reason = Some(reason.clone());
+                    return Err(reason);
+                }
+            };
+            conn.client.replace_session_catalog(&sid, filtered.clone());
+            conn.minimax_proofs.insert(
+                sid.clone(),
+                MiniMaxSessionProof {
+                    permission_default: true,
+                    actual_model,
+                    actual_effort: filtered.current_effort.clone(),
+                    billing_source,
+                    verified_at: std::time::Instant::now(),
+                },
+            );
+            filtered
+        } else {
+            config
         };
         let mut next = inner.book.clone();
         next.sessions[index].model = config.current_model.clone();
@@ -1796,6 +2191,14 @@ impl Host {
             return Err("会话仍有未确认的轮次，请先只读核对该轮次。".into());
         }
         let expected = session.selection_drift.clone().ok_or("此会话没有待核对的模型设置。")?;
+        let minimax_billing = if agent == PreviewAgent::MiniMaxCode {
+            if !expected.model.starts_with("minimax/") {
+                return Err("MiniMax Code 待核对模型不属于订阅模型，已阻断".into());
+            }
+            Some(self.verify_minimax_billing_source()?)
+        } else {
+            None
+        };
         let sid = session.native_session_id.clone().ok_or("缺少原生会话身份")?;
         let cwd = session.cwd.clone();
         let conn = inner.connections.get_mut(&key).ok_or("请先连接该 Agent。")?;
@@ -1805,21 +2208,62 @@ impl Host {
         if !list_native(&mut conn.client, &cwd)?.contains(&sid) {
             return Err("原生会话身份未确认，未读取设置。".into());
         }
-        let config = conn.client.recheck_preview_config_filtered(
-            &sid,
-            &cwd,
-            &expected.model,
-            expected.effort.as_deref(),
-            WAIT,
-            |catalog| {
+        let (config, raw_options) = conn
+            .client
+            .recheck_preview_config_filtered_raw(
+                &sid,
+                &cwd,
+                &expected.model,
+                expected.effort.as_deref(),
+                WAIT,
+                |catalog| {
+                    if agent == PreviewAgent::MiniMaxCode {
+                        filter_minimax_subscription_catalog(catalog)
+                    } else {
+                        catalog
+                    }
+                },
+            )
+            .map_err(|_| {
                 if agent == PreviewAgent::MiniMaxCode {
-                    filter_minimax_subscription_catalog(catalog)
-                } else {
-                    catalog
+                    conn.minimax_proofs.remove(&sid);
                 }
-            },
-        )
-        .map_err(|_| "未收到与所选模型和思考强度一致的新设置；仍未发送消息。".to_string())?;
+                "未收到与所选模型和思考强度一致的新设置；仍未发送消息。".to_string()
+            })?;
+        let config = if agent == PreviewAgent::MiniMaxCode {
+            if inspect_minimax_permission_mode(&raw_options) != PermissionEvidence::DefaultConfirmed {
+                conn.client.invalidate_session(&sid);
+                conn.minimax_proofs.remove(&sid);
+                let reason = "MiniMax Code 重新核对时未确认 permissionMode=default，已阻断".to_string();
+                conn.blocked = true;
+                conn.block_reason = Some(reason.clone());
+                return Err(reason);
+            }
+            let (filtered, actual_model) = match inspect_minimax_model_and_billing(&raw_options, Some(&expected.model)) {
+                Ok(pair) => pair,
+                Err(reason) => {
+                    conn.client.invalidate_session(&sid);
+                    conn.minimax_proofs.remove(&sid);
+                    conn.blocked = true;
+                    conn.block_reason = Some(reason.clone());
+                    return Err(reason);
+                }
+            };
+            conn.client.replace_session_catalog(&sid, filtered.clone());
+            conn.minimax_proofs.insert(
+                sid.clone(),
+                MiniMaxSessionProof {
+                    permission_default: true,
+                    actual_model,
+                    actual_effort: filtered.current_effort.clone(),
+                    billing_source: minimax_billing.unwrap_or_default(),
+                    verified_at: std::time::Instant::now(),
+                },
+            );
+            filtered
+        } else {
+            config
+        };
         let mut next = inner.book.clone();
         let session = &mut next.sessions[index];
         session.selection_drift = None;
@@ -1923,6 +2367,64 @@ impl Host {
                 && binding.selected_effort == selection.effort)
         {
             return Err("模型或思考强度已变化，消息未发出。请核对后再发送。".into());
+        }
+        if agent == PreviewAgent::MiniMaxCode {
+            let live_billing = self.verify_minimax_billing_source()?;
+            let sid = inner.book.sessions[index]
+                .native_session_id
+                .clone()
+                .ok_or("会话没有原生 session ID")?;
+            let session_model = inner.book.sessions[index].model.clone();
+            let ttl = self.minimax_evidence_ttl();
+            let conn = inner.connections.get_mut(&key).ok_or("请先连接 Preview")?;
+            match conn.client.transport_mut().drain_unsolicited_frames() {
+                Ok(frames) => {
+                    if frames.iter().any(is_drift_or_permission_frame) {
+                        conn.minimax_proofs.remove(&sid);
+                        let reason = "MiniMax Code 会话权限或模型配置发生漂移，已阻止发送且保留草稿".to_string();
+                        conn.blocked = true;
+                        conn.block_reason = Some(reason.clone());
+                        return Err(reason);
+                    }
+                }
+                Err(_) => {
+                    conn.minimax_proofs.remove(&sid);
+                    let reason = "MiniMax Code 连接状态已中断，无法确认权限与模型，已阻止发送".to_string();
+                    conn.blocked = true;
+                    conn.block_reason = Some(reason.clone());
+                    return Err(reason);
+                }
+            }
+            let proof = conn.minimax_proofs.get(&sid).ok_or_else(|| {
+                "MiniMax Code 缺少当前会话的权限与模型原生证据，已阻止发送且保留草稿".to_string()
+            })?;
+            if !proof.permission_default {
+                return Err("MiniMax Code 权限模式未确认为 default，已阻止发送且保留草稿".into());
+            }
+            if proof.verified_at.elapsed() > ttl {
+                return Err("MiniMax Code 当前会话的权限与模型证据已过期，已阻止发送且保留草稿".into());
+            }
+            if proof.billing_source != "subscription" || live_billing != "subscription" {
+                return Err("MiniMax Code 计费来源与订阅套餐不一致，已阻止发送且不会切到付费 API".into());
+            }
+            if !selection.model.starts_with("minimax/")
+                || proof.actual_model != selection.model
+                || session_model.as_deref() != Some(selection.model.as_str())
+                || proof.actual_effort != selection.effort
+            {
+                return Err("MiniMax Code 实际选中的模型或思考强度与预期不一致，已阻止发送且保留草稿".into());
+            }
+            let binding_ok = conn.client.session(&sid).is_some_and(|binding| {
+                binding.selected_model == selection.model
+                    && binding.selected_effort == selection.effort
+                    && binding.config.as_ref().is_some_and(|c| {
+                        c.model_value_allowed(&selection.model)
+                            && c.current_model.as_deref() == Some(selection.model.as_str())
+                    })
+            });
+            if !binding_ok {
+                return Err("MiniMax Code 模型目录未确认当前订阅模型，已阻止发送且保留草稿".into());
+            }
         }
         if text.trim().is_empty() || text.len() > 32768 {
             return Err("文本长度必须为 1..=32768 字节".into());
@@ -2178,7 +2680,9 @@ impl Host {
                 "version": mcode_version,
                 "path": mcode_path.as_ref().map(|(_, cli)| cli.to_string_lossy().into_owned()),
                 "permissionPosture": "default-enforced",
-                "detail": if mcode_available {
+                "detail": if self.agent_safe_to_start(PreviewAgent::MiniMaxCode).is_err() {
+                    "MiniMax Code 真实启动门禁保持关闭，待订阅计费与隔离验收完成；已保留合成回归与默认权限收紧校验。"
+                } else if mcode_available {
                     "已发现官方 MiniMax Code CLI；会话启动时强制将权限模式收紧为 default，并过滤自定义 API Key 模型。"
                 } else {
                     "未找到可用的 MiniMax Code CLI（%LOCALAPPDATA%\\MiniMaxCode\\cli）"

@@ -683,7 +683,35 @@ fn is_entry(url: &Url) -> bool {
     )
 }
 
+/// Closes runtimes in order. `auth_host.close()` only runs after every other
+/// runtime confirms shutdown, so a refused close leaves the account Host open
+/// and usable for cancel/retry.
+fn coordinate_window_close(
+    close_dsh: impl FnOnce() -> bool,
+    close_preview: impl FnOnce() -> bool,
+    close_registry: impl FnOnce() -> bool,
+    auth_host: &agent_auth::Host,
+    clear_google: impl FnOnce(),
+) -> bool {
+    if !close_dsh() {
+        return false;
+    }
+    if !close_preview() {
+        return false;
+    }
+    if !close_registry() {
+        return false;
+    }
+    if !auth_host.close() {
+        return false;
+    }
+    clear_google();
+    true
+}
+
 fn main() {
+    let auth_host = agent_auth::Host::default();
+    let auth_for_preview = auth_host.clone();
     tauri::Builder::default()
         .plugin(
             tauri_plugin_updater::Builder::new()
@@ -691,7 +719,7 @@ fn main() {
                 .build(),
         )
         .manage(google_identity::Host::default())
-        .manage(agent_auth::Host::default())
+        .manage(auth_host)
         .invoke_handler(tauri::generate_handler![
             workspace,
             pick_project_folder,
@@ -770,7 +798,7 @@ fn main() {
             let dsh_host = dsh_native::DshNativeHost::open_for_app(base.join("dsh-native-chat.json"));
             app.manage(Mutex::new(dsh_host));
             app.manage(dsh_live::Host::new(base.join("dsh-live")));
-            app.manage(native_preview::Host::new(base.join("native-preview")));
+            app.manage(native_preview::Host::new(base.join("native-preview")).with_auth_host(auth_for_preview));
             let data_dir = data.webview_data_dir.clone();
             WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .data_directory(data_dir)
@@ -790,26 +818,23 @@ fn main() {
         })
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                if !window.state::<dsh_live::Host>().close() {
-                    api.prevent_close();
-                    return;
-                }
-                if !window.state::<native_preview::Host>().close() {
-                    api.prevent_close();
-                    return;
-                }
-                window.state::<agent_auth::Host>().close();
+                let dsh = window.state::<dsh_live::Host>();
+                let preview = window.state::<native_preview::Host>();
                 let core = window.state::<Core>();
-                match core.registry.try_lock() {
-                    Ok(mut registry) => {
-                        if registry.close("window").is_err() {
-                            api.prevent_close()
-                        } else {
-                            google_identity::clear_on_close(window)
-                        }
-                    }
-                    Err(_) => api.prevent_close(),
-                };
+                let auth = window.state::<agent_auth::Host>();
+                let closed = coordinate_window_close(
+                    || dsh.close(),
+                    || preview.close(),
+                    || match core.registry.try_lock() {
+                        Ok(mut registry) => registry.close("window").is_ok(),
+                        Err(_) => false,
+                    },
+                    &auth,
+                    || google_identity::clear_on_close(window),
+                );
+                if !closed {
+                    api.prevent_close();
+                }
             }
         })
         .run(tauri::generate_context!())
@@ -843,5 +868,33 @@ mod tests {
         ] {
             assert!(!is_entry(&Url::parse(url).unwrap()), "{url}");
         }
+    }
+
+    #[test]
+    fn window_close_refused_by_other_runtime_leaves_agent_auth_host_usable_and_retryable() {
+        let auth = agent_auth::Host::new(false, false);
+        let mut google_cleared = false;
+
+        // DSH refuses close -> auth host stays open and usable.
+        assert!(!coordinate_window_close(|| false, || true, || true, &auth, || google_cleared = true));
+        assert!(!auth.is_closed());
+        assert!(!google_cleared);
+        assert!(auth.handle(agent_auth::Request::Status {}).is_ok());
+
+        // Preview refuses close -> auth host stays open and usable.
+        assert!(!coordinate_window_close(|| true, || false, || true, &auth, || google_cleared = true));
+        assert!(!auth.is_closed());
+        assert!(!google_cleared);
+
+        // Registry refuses close -> auth host stays open and usable.
+        assert!(!coordinate_window_close(|| true, || true, || false, &auth, || google_cleared = true));
+        assert!(!auth.is_closed());
+        assert!(!google_cleared);
+        assert!(auth.handle(agent_auth::Request::Status {}).is_ok());
+
+        // Retry succeeds once every runtime confirms shutdown.
+        assert!(coordinate_window_close(|| true, || true, || true, &auth, || google_cleared = true));
+        assert!(auth.is_closed());
+        assert!(google_cleared);
     }
 }

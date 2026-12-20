@@ -1175,6 +1175,34 @@ fn selection_drift_recheck_is_same_session_fresh_and_never_prompts() {
     }
 }
 
+fn peer_prompt_count(root: &Path, agent: &str) -> u64 {
+    let path = root.join("workspaces").join(agent).join("peer-prompt-count.txt");
+    std::fs::read_to_string(path)
+        .ok()
+        .and_then(|s| s.trim().parse::<u64>().ok())
+        .unwrap_or(0)
+}
+
+fn minimax_auth_record(status: &str, billing_source: &str, checked_at: Option<u64>) -> crate::agent_auth::AuthRecord {
+    crate::agent_auth::AuthRecord {
+        status: status.into(),
+        billing_source: billing_source.into(),
+        account_label: Some("MiniMax Test".into()),
+        email_masked: None,
+        reason: None,
+        ide_detected: None,
+        checked_at,
+    }
+}
+
+fn minimax_host_with_auth(name: &str, scenario: &str, record: crate::agent_auth::AuthRecord) -> (PathBuf, Host, crate::agent_auth::Host) {
+    let root = temp_root(name);
+    let auth = crate::agent_auth::Host::new(false, false);
+    auth.set_record_for_test(crate::agent_auth::AuthAgent::MiniMaxCode, record);
+    let host = host_at(&root, scenario).with_auth_host(auth.clone());
+    (root, host, auth)
+}
+
 #[test]
 fn update_probe_sees_active_preview_mailbox_without_spawning_a_peer() {
     let host = Host::new(temp_root("update-probe")).with_no_provider(true);
@@ -1199,7 +1227,11 @@ fn update_probe_sees_active_preview_mailbox_without_spawning_a_peer() {
 
 #[test]
 fn minimax_code_enforces_default_permission_mode_and_filters_custom_api_models() {
-    let h = host_for("mcode-normal", "normal");
+    let (root, h, _auth) = minimax_host_with_auth(
+        "mcode-normal",
+        "normal",
+        minimax_auth_record("signedIn", "subscription", Some(now_secs())),
+    );
     let connected = ok(&h, json!({"op":"connect","agent":"minimax-code"}));
     assert_eq!(connected["agents"]["minimax-code"]["connected"], true);
     let created = ok(&h, json!({"op":"new","agent":"minimax-code"}));
@@ -1220,19 +1252,248 @@ fn minimax_code_enforces_default_permission_mode_and_filters_custom_api_models()
     assert_eq!(turn["state"], "completed");
     assert_eq!(turn["outcome"]["text"], "MiniMax OK");
 
-    // Disconnect + reconnect + resume re-locks permissionMode and keeps filtered models.
+    // Disconnect + reconnect + resume re-verifies permissionMode=default and keeps filtered models.
     ok(&h, json!({"op":"disconnect","agent":"minimax-code"}));
     ok(&h, json!({"op":"connect","agent":"minimax-code"}));
     let resumed = ok(&h, json!({"op":"resume","agent":"minimax-code","id":id}));
     let r_models = resumed["sessions"].as_array().unwrap().iter().find(|s| s["id"] == id).unwrap()["config"]["models"].as_array().unwrap();
     assert_eq!(r_models.len(), 2);
+    let next2 = resumed["agents"]["minimax-code"]["next"].as_str().unwrap().to_owned();
+    let sent2 = ok(&h, json!({"op":"send","agent":"minimax-code","id":id,"request":next2,"text":"ping2"}));
+    let turn2 = &sent2["sessions"].as_array().unwrap().iter().find(|s| s["id"] == id).unwrap()["history"][1];
+    assert_eq!(turn2["state"], "completed");
+    assert_eq!(peer_prompt_count(&root, "minimax-code"), 2);
 
     // Fail-closed when peer refuses to leave bypassPermissions.
-    let refused = host_for("mcode-refuse-perm", "mcode-refuse-perm");
+    let (refused_root, refused, _) = minimax_host_with_auth(
+        "mcode-refuse-perm",
+        "mcode-refuse-perm",
+        minimax_auth_record("signedIn", "subscription", Some(now_secs())),
+    );
     ok(&refused, json!({"op":"connect","agent":"minimax-code"}));
     assert!(call(&refused, json!({"op":"new","agent":"minimax-code"})).is_err());
     let blocked_status = ok(&refused, json!({"op":"status"}));
     assert_eq!(blocked_status["agents"]["minimax-code"]["blocked"], true);
+    assert_eq!(peer_prompt_count(&refused_root, "minimax-code"), 0);
+}
+
+#[test]
+fn minimax_projection_never_invents_a_subscription_selection() {
+    let model = |value: &str| crate::agent_adapter::dsh_acp::AcpModelOption {
+        value: value.into(),
+        group: String::new(),
+        group_name: String::new(),
+        name: value.into(),
+        description: None,
+    };
+    let mut catalog = AcpConfigCatalog::default();
+    catalog.current_model = Some("custom_provider:test".into());
+    catalog.models = vec![model("custom_provider:test"), model("minimax/MiniMax-M4")];
+    let safe = filter_minimax_subscription_catalog(catalog);
+    assert_eq!(safe.models.len(), 1);
+    assert!(safe.current_model.is_none());
+    let mut catalog = AcpConfigCatalog::default();
+    catalog.current_model = Some("custom_provider:test".into());
+    catalog.models = vec![model("custom_provider:test")];
+    let safe = filter_minimax_subscription_catalog(catalog);
+    assert!(safe.models.is_empty());
+    assert!(safe.current_model.is_none());
+}
+
+#[test]
+fn minimax_blocks_missing_and_unknown_permission_mode_with_zero_prompt() {
+    for (name, scenario) in [
+        ("mcode-missing-perm", "mcode-missing-perm"),
+        ("mcode-unknown-perm", "mcode-unknown-perm"),
+    ] {
+        let (root, h, _) = minimax_host_with_auth(
+            name,
+            scenario,
+            minimax_auth_record("signedIn", "subscription", Some(now_secs())),
+        );
+        ok(&h, json!({"op":"connect","agent":"minimax-code"}));
+        let err = call(&h, json!({"op":"new","agent":"minimax-code"})).unwrap_err();
+        assert!(err.contains("permissionMode"), "{scenario}: {err}");
+        let status = ok(&h, json!({"op":"status"}));
+        assert_eq!(status["agents"]["minimax-code"]["blocked"], true, "{scenario}");
+        assert!(status["sessions"].as_array().unwrap().is_empty(), "{scenario}");
+        assert_eq!(peer_prompt_count(&root, "minimax-code"), 0, "{scenario}");
+    }
+}
+
+#[test]
+fn minimax_blocks_mixed_custom_current_and_pure_custom_catalog_with_zero_prompt() {
+    for (name, scenario) in [
+        ("mcode-mixed-custom", "mcode-mixed-custom-current"),
+        ("mcode-pure-custom", "mcode-pure-custom-catalog"),
+    ] {
+        let (root, h, _) = minimax_host_with_auth(
+            name,
+            scenario,
+            minimax_auth_record("signedIn", "subscription", Some(now_secs())),
+        );
+        ok(&h, json!({"op":"connect","agent":"minimax-code"}));
+        let err = call(&h, json!({"op":"new","agent":"minimax-code"})).unwrap_err();
+        assert!(
+            err.contains("订阅") || err.contains("providerId") || err.contains("自定义"),
+            "{scenario}: {err}"
+        );
+        let status = ok(&h, json!({"op":"status"}));
+        assert_eq!(status["agents"]["minimax-code"]["blocked"], true, "{scenario}");
+        assert_eq!(peer_prompt_count(&root, "minimax-code"), 0, "{scenario}");
+    }
+}
+
+#[test]
+fn minimax_blocks_resume_permission_and_model_drift_and_missing_config_with_zero_prompt() {
+    for (name, scenario) in [
+        ("mcode-resume-perm-drift", "mcode-resume-perm-drift"),
+        ("mcode-resume-missing-perm", "mcode-resume-missing-perm"),
+        ("mcode-resume-model-drift", "mcode-resume-model-drift"),
+        ("mcode-resume-no-config", "resume-no-config"),
+    ] {
+        let (root, h, _) = minimax_host_with_auth(
+            name,
+            scenario,
+            minimax_auth_record("signedIn", "subscription", Some(now_secs())),
+        );
+        ok(&h, json!({"op":"connect","agent":"minimax-code"}));
+        let created = ok(&h, json!({"op":"new","agent":"minimax-code"}));
+        let id = created["createdSessionId"].as_str().unwrap().to_owned();
+        ok(&h, json!({"op":"disconnect","agent":"minimax-code"}));
+        ok(&h, json!({"op":"connect","agent":"minimax-code"}));
+        let err = call(&h, json!({"op":"resume","agent":"minimax-code","id":id})).unwrap_err();
+        assert!(!err.is_empty(), "{scenario}");
+        let status = ok(&h, json!({"op":"status"}));
+        assert_eq!(status["agents"]["minimax-code"]["blocked"], true, "{scenario}");
+        assert_eq!(peer_prompt_count(&root, "minimax-code"), 0, "{scenario}");
+    }
+}
+
+#[test]
+fn minimax_blocks_select_permission_drift_and_unsolicited_drift_with_zero_prompt() {
+    // Select response drifts permissionMode back to bypassPermissions.
+    let (root, h, _) = minimax_host_with_auth(
+        "mcode-select-perm-drift",
+        "mcode-select-perm-drift",
+        minimax_auth_record("signedIn", "subscription", Some(now_secs())),
+    );
+    ok(&h, json!({"op":"connect","agent":"minimax-code"}));
+    let created = ok(&h, json!({"op":"new","agent":"minimax-code"}));
+    let id = created["createdSessionId"].as_str().unwrap().to_owned();
+    let err = call(&h, json!({"op":"select","agent":"minimax-code","id":id,"key":"thinkingEffort","value":"low"})).unwrap_err();
+    assert!(err.contains("permissionMode"), "{err}");
+    let status = ok(&h, json!({"op":"status"}));
+    assert_eq!(status["agents"]["minimax-code"]["blocked"], true);
+    assert_eq!(peer_prompt_count(&root, "minimax-code"), 0);
+
+    // Unsolicited config_option_update arrives before send.
+    let (u_root, uh, _) = minimax_host_with_auth(
+        "mcode-unsolicited-drift",
+        "mcode-unsolicited-drift",
+        minimax_auth_record("signedIn", "subscription", Some(now_secs())),
+    );
+    ok(&uh, json!({"op":"connect","agent":"minimax-code"}));
+    let created = ok(&uh, json!({"op":"new","agent":"minimax-code"}));
+    let id = created["createdSessionId"].as_str().unwrap().to_owned();
+    ok(&uh, json!({"op":"select","agent":"minimax-code","id":id,"key":"thinkingEffort","value":"low"}));
+    std::thread::sleep(Duration::from_millis(50));
+    let status = ok(&uh, json!({"op":"status"}));
+    let next = status["agents"]["minimax-code"]["next"].as_str().unwrap().to_owned();
+    let req = parse_for(&uh, json!({"op":"send","agent":"minimax-code","id":id,"request":next,"text":"must not send"}));
+    let receipt = uh.handle_ipc(req, |_| {}).unwrap();
+    assert!(receipt.get("notSent").is_some(), "{receipt:?}");
+    assert!(receipt["reason"].as_str().unwrap_or("").contains("漂移"), "{receipt:?}");
+    assert_eq!(peer_prompt_count(&u_root, "minimax-code"), 0);
+}
+
+#[test]
+fn minimax_blocks_expired_proof_and_model_or_billing_mismatch_with_zero_prompt() {
+    // 1. Auth billing source payg_api / unknown / signedOut / expired checked_at
+    for (label, record) in [
+        ("payg", minimax_auth_record("signedIn", "payg_api", Some(now_secs()))),
+        ("unknown", minimax_auth_record("signedIn", "unknown", Some(now_secs()))),
+        ("signedOut", minimax_auth_record("signedOut", "subscription", Some(now_secs()))),
+        ("expired-auth", minimax_auth_record("signedIn", "subscription", Some(now_secs().saturating_sub(3600)))),
+    ] {
+        let (root, h, _) = minimax_host_with_auth(&format!("mcode-auth-{label}"), "normal", record);
+        ok(&h, json!({"op":"connect","agent":"minimax-code"}));
+        assert!(call(&h, json!({"op":"new","agent":"minimax-code"})).is_err(), "{label}");
+        assert_eq!(peer_prompt_count(&root, "minimax-code"), 0, "{label}");
+    }
+
+    // 2. ACP model _meta reports payg_api billingSource
+    let (meta_root, meta_host, _) = minimax_host_with_auth(
+        "mcode-meta-payg",
+        "mcode-meta-payg-billing",
+        minimax_auth_record("signedIn", "subscription", Some(now_secs())),
+    );
+    ok(&meta_host, json!({"op":"connect","agent":"minimax-code"}));
+    let err = call(&meta_host, json!({"op":"new","agent":"minimax-code"})).unwrap_err();
+    assert!(err.contains("计费"), "{err}");
+    assert_eq!(peer_prompt_count(&meta_root, "minimax-code"), 0);
+
+    // 3. Valid session whose proof expires OR auth flips to payg_api OR selection mismatches before send
+    let (root, h, auth) = minimax_host_with_auth(
+        "mcode-send-guards",
+        "normal",
+        minimax_auth_record("signedIn", "subscription", Some(now_secs())),
+    );
+    let h = h.with_minimax_ttl_for_test(Duration::from_secs(60));
+    ok(&h, json!({"op":"connect","agent":"minimax-code"}));
+    let created = ok(&h, json!({"op":"new","agent":"minimax-code"}));
+    let id = created["createdSessionId"].as_str().unwrap().to_owned();
+    let next = created["agents"]["minimax-code"]["next"].as_str().unwrap().to_owned();
+
+    // Model mismatch in send request -> notSent, 0 prompt
+    let mismatch = parse(json!({
+        "op":"send","agent":"minimax-code","id":id,"request":next,"text":"no",
+        "selection":{"model":"minimax/MiniMax-M4","effort":"high"}
+    }));
+    let receipt = h.handle_ipc(mismatch, |_| {}).unwrap();
+    assert!(receipt.get("notSent").is_some(), "{receipt:?}");
+    assert_eq!(peer_prompt_count(&root, "minimax-code"), 0);
+
+    // Expired session proof -> notSent, 0 prompt
+    h.expire_minimax_proof_for_test(&id, Duration::from_secs(120));
+    let req = parse_for(&h, json!({"op":"send","agent":"minimax-code","id":id,"request":next,"text":"no"}));
+    let receipt = h.handle_ipc(req, |_| {}).unwrap();
+    assert!(receipt.get("notSent").is_some(), "{receipt:?}");
+    assert!(receipt["reason"].as_str().unwrap_or("").contains("过期"), "{receipt:?}");
+    assert_eq!(peer_prompt_count(&root, "minimax-code"), 0);
+
+    // Billing flips to payg_api after session creation -> notSent, 0 prompt
+    let (b_root, bh, b_auth) = minimax_host_with_auth(
+        "mcode-billing-flip",
+        "normal",
+        minimax_auth_record("signedIn", "subscription", Some(now_secs())),
+    );
+    ok(&bh, json!({"op":"connect","agent":"minimax-code"}));
+    let b_created = ok(&bh, json!({"op":"new","agent":"minimax-code"}));
+    let b_id = b_created["createdSessionId"].as_str().unwrap().to_owned();
+    let b_next = b_created["agents"]["minimax-code"]["next"].as_str().unwrap().to_owned();
+    b_auth.set_record_for_test(
+        crate::agent_auth::AuthAgent::MiniMaxCode,
+        minimax_auth_record("signedIn", "payg_api", Some(now_secs())),
+    );
+    let b_req = parse_for(&bh, json!({"op":"send","agent":"minimax-code","id":b_id,"request":b_next,"text":"no"}));
+    let b_receipt = bh.handle_ipc(b_req, |_| {}).unwrap();
+    assert!(b_receipt.get("notSent").is_some(), "{b_receipt:?}");
+    assert!(b_receipt["reason"].as_str().unwrap_or("").contains("订阅"), "{b_receipt:?}");
+    assert_eq!(peer_prompt_count(&b_root, "minimax-code"), 0);
+
+    // Keep auth variable live
+    let _ = auth;
+}
+
+#[test]
+fn minimax_and_cursor_live_launch_gates_stay_closed_without_test_peer() {
+    let host = Host::new(temp_root("live-gates-closed")).with_no_provider(false);
+    assert!(host.agent_safe_to_start(PreviewAgent::MiniMaxCode).is_err());
+    assert!(host.agent_safe_to_start(PreviewAgent::CursorAgent).is_err());
+    let snap = ok(&host, json!({"op":"status"}));
+    assert_eq!(snap["agents"]["minimax-code"]["safeToStart"], false);
+    assert_eq!(snap["agents"]["cursor-agent"]["safeToStart"], false);
 }
 
 #[test]

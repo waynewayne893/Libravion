@@ -417,3 +417,32 @@ test('multi-agent auth snapshots keep AGY, MiniMax and Cursor states honest and 
     }
   }
 })
+
+test('cancelling flow stays retryable and safeToStart=false keeps MiniMax and Cursor non-integrated', () => {
+  const auth = {
+    schema: 1,
+    noProviderMode: false,
+    agents: {
+      'minimax-code': {
+        auth: { status: 'unconfirmed', billingSource: 'unknown', accountLabel: null, emailMasked: null, reason: 'notChecked', ideDetected: null, checkedAt: null },
+        flow: { state: 'cancelling', reason: 'exitUnconfirmed', startedAt: READ_AT, finishedAt: null },
+      },
+    },
+  }
+  const preview = previewWith([])
+  preview.agents['minimax-code'] = { connected: false, blocked: false, safeToStart: false, install: { available: true } }
+  preview.agents['cursor-agent'] = { connected: false, blocked: false, safeToStart: false, install: { available: true } }
+  const rows = buildAccountRows({ snapshot: null, preview, auth, nowMs: NOW })
+  const mm = rows.find(r => r.id === 'minimax-code')
+  assert.equal(mm.integrated, false)
+  assert.equal(mm.canReconnect, false)
+  assert.equal(mm.loginWaiting, true)
+  assert.equal(mm.login.state, 'cancelling')
+  assert.equal(mm.login.label, '正在确认退出')
+  const cu = rows.find(r => r.id === 'cursor')
+  assert.equal(cu.integrated, false)
+  assert.equal(cu.canReconnect, false)
+  for (const token of ['ACP', 'PID', 'Runtime ID', 'Medium IL', 'strictMediumVerified', 'policy=null', 'LIBRAVION_AGY_ISOLATION_PROVEN', 'fixture', 'SQLite', 'UNKNOWN', 'Pool']) {
+    assert.ok(!mm.login.detail.includes(token), `forbidden token ${token}: ${mm.login.detail}`)
+  }
+})

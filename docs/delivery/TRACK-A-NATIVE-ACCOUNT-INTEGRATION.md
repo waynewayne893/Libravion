@@ -1,13 +1,45 @@
 # Track A · 原生 Agent 接入与统一账户授权扩展（Issue #26）
 
-- **Task ID**: `waynewayne893/Libravion#26`（接续 `#23` / PR `#25`）
-- **Stage / Attempt**: `implement / verify` · `attempt=1`
+- **Task ID**: `waynewayne893/Libravion#26`（接续 `#23` / PR `#25`；PR `#27` 复核阻断修复 Attempt 2）
+- **Stage / Attempt**: `implement / verify` · `attempt=2`
 - **Executor**: Antigravity (AGY)
 - **Input Baseline**: `dot/track-a-local-integration` @ `29b933f1b5197d8e6978d892e8f756da6f0f034a`
+- **Attempt 1 Input SHA**: `79d8ca787fa7732b8be51704ea3558fca7f431ea`（只读对照 Asuka `82aa2f624b4b8332cd56909a213376e3ddfc670e`，未合入统一分支、`#28` 或 `#29`）
 - **Branch**: `agy/track-a-native-account-integration`（独立 worktree）
-- **DB-02 状态**: `execution=succeeded`（离线实现、合成测试、release 构建与隔离无 Provider UIA 冒烟已完成；未做未授权的真实推理 smoke 或真实账户登录变更）；`review=pending`；`acceptance=pending`。
+- **DB-02 状态**: `execution=succeeded`（Attempt 2 离线修复、合成回归、TypeScript/前端全量/Vite 构建/Windows Rust 全量回归已通过；MiniMax 与 Cursor/Grok Build 真实启动门禁保持关闭；未做真实登录、Provider 调用或付费验证）；`review=pending`；`acceptance=pending`。
 
-## 变更范围
+## Attempt 2 复核阻断修复摘要（PR #27）
+
+### P0｜MiniMax 权限模式、实际模型与计费来源 fail-closed 核验
+1. 保留 Asuka `82aa2f624` 两项目录修正：`filter_minimax_subscription_catalog` 移除 `!has_sub` 旁路与 `models.first()` 替换回退，纯 `custom_provider:*` 目录与未确认当前模型一律阻断。
+2. 保持 `MiniMaxCode` 与 `CursorAgent` 真实启动门禁关闭（`agent_safe_to_start` 无 `test_peer` 时返回 `Err`）；前端 `agentCapability.ts` / `agentAccountModel.ts` 对 `safeToStart === false` 显式保持 `blocked_by_gate` 与 `integrated: false`。
+3. 修复 RFC 6901 JSON Pointer 转义缺陷：`dsh_acp.rs` 与 `native_preview/mod.rs` 原先使用 `"/_meta/minimax-code/model"`，无法读取含斜杠键名 `"minimax-code/model"` 的 `providerId` / `billingSource`；现统一修正为 `"/_meta/minimax-code~1model"`（由新增回归 `mcode-meta-payg-billing` 捕获并验证通过）。
+4. 新增 `PermissionEvidence`、`MiniMaxSessionProof` 与 `verify_minimax_billing_source`，在 **新建 (`new_session`)、恢复 (`resume`，禁用缓存 fallback)、配置变更 (`select` / `recheck_config`) 及发送前 (`send`)** 四个阶段全部强制核验：
+   - `permissionMode` 必须存在且唯一确认为 `"default"`（缺失、重复、未知、非 `default` 或恢复/变更后漂移均 fail-closed 并阻断连接）；
+   - 实际模型必须在 `minimax/*` 订阅目录中且与预期一致，`_meta["minimax-code/model"]` 中的 `providerId`（若有）为 `"minimax"` 且 `billingSource`（若有）为 `"subscription"`；
+   - `agent_auth::Host` 必须提供未过期的 `signedIn` + `billing_source == "subscription"` 证据（`payg_api`、`unknown`、`signedOut`、缺失或过期均拒绝）；
+   - 发送前通过 `StdioAcpTransport::drain_unsolicited_frames()` 检查未读管道帧，若收到异步 `config_option_update` / `current_mode_update` / `session/request_permission` 则立即失效证据并阻断发送；
+   - 阻止发送时返回 `notSent` 回执与原因，前端保留草稿并映射为不含工程标识词的用户提示（`previewNotSentUserCopy`），零 `session/prompt`、不自动重发/回退模型/切到付费 API。
+
+### P1｜登录生命周期、退出确认、关窗容错与更新互锁
+1. `agent_auth.rs` 使用 `ActiveLogin::{Starting, Running, CancelPending}`：发起登录时在检查后、构建命令与 `spawn` 前先占位，杜绝同一 Agent 并发点击拉起两份子进程；`Starting` 阶段收到取消或关窗时，在子进程返回后立即终止并核验进程树退出。
+2. `cancel_login` 与 `close` 只有在 `ProcessTree::active() == Ok(0)` 确认对应进程树已退出后才标记 `cancelled`；未确认退出则保持 `CancelPending`（前端显示「正在确认退出」并保留可重试的「取消登录」按钮、继续轮询、阻止重复发起登录与 `ClearFlow`）。
+3. `main.rs` 抽出 `coordinate_window_close`，仅在 `dsh_live`、`native_preview`、`core.registry` 全部确认关闭后才调用 `auth_host.close()`；任何运行时拒绝关窗时，账户 Host 均保持可用。`auth_host.close()` 本身在锁争用、`Starting` 或存在未确认退出的进程树时返回 `false` 且不锁死 `closed = true`。
+4. 保留并验证更新互锁（`acquire_update_hold` / `request_blocked_during_update`）：更新期间阻止新的 `StartLogin` 与 `Probe`，`Status`、`CancelLogin` 与 `ClearFlow` 仍可用。
+
+### Attempt 2 离线验证结果
+| 检查项 | 命令 | 结果 |
+| --- | --- | --- |
+| TypeScript 检查 | `npm --prefix apps/desktop run typecheck` | PASS（0 错误） |
+| 前端 Node 全量测试 | `npm --prefix apps/desktop test` | **199 passed / 0 failed / 0 skipped**（`41.03s`） |
+| Vite 生产构建 | `npm --prefix apps/desktop run build` | PASS（`1734 modules`，`dist/assets/index-gRNruPqQ.js` 1,369.12 kB，`index-BsCS9ebc.css` 73.96 kB） |
+| Windows Rust 全量测试 | `cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml -- --test-threads=2` | **292 passed / 0 failed / 3 ignored**（`91.67s`；`TEMP`/`TMP` 指向 `target/tmp-link` 规避瞬时 `LNK1104`） |
+
+> 备注：以上均为离线与合成对端回归结果，不代表 MiniMax Code / Cursor / Grok Build 实机验收已通过。以下为 Attempt 1 历史记录保留。
+
+---
+
+## Attempt 1 变更范围（历史）
 
 ### Rust 宿主 (`apps/desktop/src-tauri/src/`)
 1. **`provider_stats.rs`**：新增 `minimaxCode`、`cursorAgent`、`authFlow` 启动计数，保留原有 `codex`、`dsh`、`antigravity`、`agyUsage`。

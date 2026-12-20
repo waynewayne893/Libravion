@@ -27,7 +27,8 @@ use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::io::Read;
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -36,7 +37,11 @@ use tauri::{State, WebviewWindow};
 pub const SCHEMA: u64 = 1;
 const PROBE_TIMEOUT: Duration = Duration::from_secs(8);
 const LOGIN_TIMEOUT: Duration = Duration::from_secs(180);
+const CANCEL_EXIT_WAIT: Duration = Duration::from_millis(500);
 const OUTPUT_LIMIT: u64 = 128 * 1024;
+
+#[cfg(test)]
+type TestLoginSpawner = Arc<dyn Fn(AuthAgent) -> Result<(Child, ProcessTree), String> + Send + Sync>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum AuthAgent {
@@ -153,24 +158,59 @@ impl Default for LoginFlowState {
     }
 }
 
-struct ActiveJob {
-    ticket: u64,
-    job: Arc<ProcessTree>,
+enum ActiveLogin {
+    Starting { ticket: u64, cancel_requested: bool },
+    Running { ticket: u64, job: Arc<ProcessTree> },
+    CancelPending { ticket: u64, job: Arc<ProcessTree>, reason: String },
+}
+
+impl ActiveLogin {
+    fn ticket(&self) -> u64 {
+        match self {
+            Self::Starting { ticket, .. }
+            | Self::Running { ticket, .. }
+            | Self::CancelPending { ticket, .. } => *ticket,
+        }
+    }
 }
 
 struct Inner {
     ticket_seq: u64,
     closed: bool,
+    update_holds: usize,
     records: BTreeMap<String, AuthRecord>,
     flows: BTreeMap<String, LoginFlowState>,
-    jobs: BTreeMap<String, ActiveJob>,
+    jobs: BTreeMap<String, ActiveLogin>,
+}
+
+#[allow(dead_code)]
+pub(crate) struct UpdateHold {
+    inner: Arc<Mutex<Inner>>,
+}
+
+impl Drop for UpdateHold {
+    fn drop(&mut self) {
+        if let Ok(mut inner) = self.inner.lock() {
+            inner.update_holds = inner.update_holds.saturating_sub(1);
+        }
+    }
+}
+
+#[allow(dead_code)]
+pub(crate) fn request_blocked_during_update(request: &Request) -> bool {
+    matches!(request, Request::StartLogin { .. } | Request::Probe { .. })
 }
 
 #[derive(Clone)]
 pub struct Host {
     no_provider: bool,
     agy_login_status_safe: bool,
+    cancel_wait: Duration,
     inner: Arc<Mutex<Inner>>,
+    #[cfg(test)]
+    test_spawner: Option<TestLoginSpawner>,
+    #[cfg(test)]
+    force_exit_unconfirmed: Arc<AtomicBool>,
 }
 
 impl Default for Host {
@@ -193,18 +233,107 @@ impl Host {
         Self {
             no_provider,
             agy_login_status_safe,
+            cancel_wait: CANCEL_EXIT_WAIT,
             inner: Arc::new(Mutex::new(Inner {
                 ticket_seq: 0,
                 closed: false,
+                update_holds: 0,
                 records,
                 flows,
                 jobs: BTreeMap::new(),
             })),
+            #[cfg(test)]
+            test_spawner: None,
+            #[cfg(test)]
+            force_exit_unconfirmed: Arc::new(AtomicBool::new(false)),
+        }
+    }
+
+    pub(crate) fn auth_record(&self, agent: AuthAgent) -> Option<AuthRecord> {
+        self.inner
+            .lock()
+            .ok()
+            .and_then(|inner| inner.records.get(agent.key()).cloned())
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_record_for_test(&self, agent: AuthAgent, record: AuthRecord) {
+        let mut inner = self.inner.lock().unwrap();
+        inner.records.insert(agent.key().into(), record);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn is_closed(&self) -> bool {
+        self.inner.lock().map_or(true, |inner| inner.closed)
+    }
+
+    #[allow(dead_code)]
+    pub(crate) fn login_in_progress(&self) -> bool {
+        self.inner.lock().map_or(true, |inner| !inner.jobs.is_empty())
+    }
+
+    #[allow(dead_code)]
+    pub(crate) fn acquire_update_hold(&self) -> Result<UpdateHold, String> {
+        let mut inner = self.inner.lock().map_err(|_| "授权状态暂不可用".to_owned())?;
+        inner.update_holds = inner.update_holds.saturating_add(1);
+        Ok(UpdateHold {
+            inner: Arc::clone(&self.inner),
+        })
+    }
+
+    fn job_exited_now(&self, job: &ProcessTree) -> bool {
+        #[cfg(test)]
+        if self.force_exit_unconfirmed.load(Ordering::SeqCst) {
+            return false;
+        }
+        matches!(job.active(), Ok(0))
+    }
+
+    fn confirm_tree_exited(&self, job: &ProcessTree) -> bool {
+        let _ = job.terminate();
+        let deadline = Instant::now() + self.cancel_wait;
+        loop {
+            if self.job_exited_now(job) {
+                return true;
+            }
+            if Instant::now() >= deadline {
+                return false;
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    fn reconcile_cancel_pending(&self, inner: &mut Inner) {
+        let ready: Vec<(String, u64, String)> = inner
+            .jobs
+            .iter()
+            .filter_map(|(key, entry)| match entry {
+                ActiveLogin::CancelPending { ticket, job, reason } if self.job_exited_now(job) => {
+                    Some((key.clone(), *ticket, reason.clone()))
+                }
+                _ => None,
+            })
+            .collect();
+        for (key, ticket, reason) in ready {
+            if inner.jobs.get(&key).is_some_and(|e| e.ticket() == ticket) {
+                inner.jobs.remove(&key);
+                let started_at = inner.flows.get(&key).and_then(|f| f.started_at);
+                inner.flows.insert(
+                    key,
+                    LoginFlowState {
+                        state: "cancelled".into(),
+                        reason: Some(reason),
+                        started_at,
+                        finished_at: Some(now_secs()),
+                    },
+                );
+            }
         }
     }
 
     pub fn snapshot(&self) -> Result<Value, String> {
-        let inner = self.inner.lock().map_err(|_| "授权状态暂不可用".to_owned())?;
+        let mut inner = self.inner.lock().map_err(|_| "授权状态暂不可用".to_owned())?;
+        self.reconcile_cancel_pending(&mut inner);
         let mut agents = serde_json::Map::new();
         for agent in ALL_AUTH_AGENTS {
             let key = agent.key();
@@ -225,24 +354,98 @@ impl Host {
         }))
     }
 
-    pub fn close(&self) {
-        let jobs: Vec<Arc<ProcessTree>> = match self.inner.lock() {
-            Ok(mut inner) => {
-                inner.closed = true;
-                for flow in inner.flows.values_mut() {
-                    if flow.state == "waiting" {
-                        flow.state = "cancelled".into();
-                        flow.reason = Some("windowClosed".into());
-                        flow.finished_at = Some(now_secs());
-                    }
-                }
-                std::mem::take(&mut inner.jobs).into_values().map(|active| active.job).collect()
+    /// Attempts to shut down all active login trees and latch `closed = true`.
+    /// Returns `false` (leaving `closed = false` and the host usable for retry
+    /// or cancellation) if the lock is contended, a login spawn is in flight,
+    /// or any process tree exit has not yet been confirmed.
+    pub fn close(&self) -> bool {
+        let (pending_jobs, has_starting) = {
+            let Ok(mut inner) = self.inner.try_lock() else {
+                return false;
+            };
+            if inner.closed {
+                return true;
             }
-            Err(_) => return,
+            self.reconcile_cancel_pending(&mut inner);
+            let mut has_starting = false;
+            let mut pending = Vec::new();
+            let keys: Vec<String> = inner.jobs.keys().cloned().collect();
+            for key in keys {
+                match inner.jobs.get_mut(&key) {
+                    Some(ActiveLogin::Starting { cancel_requested, .. }) => {
+                        *cancel_requested = true;
+                        has_starting = true;
+                        let started_at = inner.flows.get(&key).and_then(|f| f.started_at);
+                        inner.flows.insert(
+                            key,
+                            LoginFlowState {
+                                state: "cancelling".into(),
+                                reason: Some("windowClosed".into()),
+                                started_at,
+                                finished_at: None,
+                            },
+                        );
+                    }
+                    Some(ActiveLogin::Running { ticket, job }) => {
+                        let ticket = *ticket;
+                        let job = Arc::clone(job);
+                        pending.push((key.clone(), ticket, Arc::clone(&job)));
+                        inner.jobs.insert(
+                            key.clone(),
+                            ActiveLogin::CancelPending {
+                                ticket,
+                                job,
+                                reason: "windowClosed".into(),
+                            },
+                        );
+                        let started_at = inner.flows.get(&key).and_then(|f| f.started_at);
+                        inner.flows.insert(
+                            key,
+                            LoginFlowState {
+                                state: "cancelling".into(),
+                                reason: Some("exitUnconfirmed".into()),
+                                started_at,
+                                finished_at: None,
+                            },
+                        );
+                    }
+                    Some(ActiveLogin::CancelPending { ticket, job, reason }) => {
+                        *reason = "windowClosed".into();
+                        pending.push((key, *ticket, Arc::clone(job)));
+                    }
+                    None => {}
+                }
+            }
+            (pending, has_starting)
         };
-        for job in jobs {
-            let _ = job.terminate();
+        let mut results = Vec::with_capacity(pending_jobs.len());
+        for (key, ticket, job) in pending_jobs {
+            let exited = self.confirm_tree_exited(&job);
+            results.push((key, ticket, exited));
         }
+        let Ok(mut inner) = self.inner.lock() else {
+            return false;
+        };
+        for (key, ticket, exited) in results {
+            if exited && inner.jobs.get(&key).is_some_and(|e| e.ticket() == ticket) {
+                inner.jobs.remove(&key);
+                let started_at = inner.flows.get(&key).and_then(|f| f.started_at);
+                inner.flows.insert(
+                    key,
+                    LoginFlowState {
+                        state: "cancelled".into(),
+                        reason: Some("windowClosed".into()),
+                        started_at,
+                        finished_at: Some(now_secs()),
+                    },
+                );
+            }
+        }
+        if has_starting || !inner.jobs.is_empty() {
+            return false;
+        }
+        inner.closed = true;
+        true
     }
 
     pub(crate) fn login_in_progress(&self) -> bool {
@@ -250,6 +453,12 @@ impl Host {
     }
 
     pub fn handle(&self, request: Request) -> Result<Value, String> {
+        if request_blocked_during_update(&request) {
+            let inner = self.inner.lock().map_err(|_| "授权状态暂不可用".to_owned())?;
+            if inner.update_holds > 0 {
+                return Err("应用正在更新，暂停发起新的授权或登录操作；取消与只读状态仍可用".into());
+            }
+        }
         match request {
             Request::Status {} => self.snapshot(),
             Request::Probe { agent } => {
@@ -270,8 +479,9 @@ impl Host {
             }
             Request::ClearFlow { agent } => {
                 let mut inner = self.inner.lock().map_err(|_| "授权状态暂不可用".to_owned())?;
+                self.reconcile_cancel_pending(&mut inner);
                 if inner.jobs.contains_key(agent.key()) {
-                    return Err("登录正在进行中，请先取消登录".into());
+                    return Err("登录正在进行或退出待核对，请先取消并确认退出".into());
                 }
                 inner.flows.insert(agent.key().into(), LoginFlowState::default());
                 drop(inner);
@@ -382,19 +592,41 @@ impl Host {
         if self.no_provider {
             return Err("离线测试模式已禁止启动官方登录流程".into());
         }
+        if matches!(agent, AuthAgent::DeepSeekHarness) {
+            return Err("DeepSeek Harness 仅支持在其桌面应用内完成官方登录。".into());
+        }
         let key = agent.key().to_owned();
-        let mut cmd = self.login_command(agent)?;
-        cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
-        let ticket = {
+        // Reserve the slot BEFORE building commands or spawning any subprocess,
+        // so concurrent clicks for the same Agent cannot launch two processes.
+        let (ticket, previous_flow) = {
             let mut inner = self.inner.lock().map_err(|_| "授权状态暂不可用".to_owned())?;
+            self.reconcile_cancel_pending(&mut inner);
             if inner.closed {
                 return Err("工作台已关闭".into());
             }
-            if inner.jobs.contains_key(&key) {
-                return Err("该 Agent 已有登录流程正在进行".into());
+            if inner.update_holds > 0 {
+                return Err("应用正在更新，暂停发起新的登录流程；取消与只读状态仍可用".into());
+            }
+            if let Some(existing) = inner.jobs.get(&key) {
+                return match existing {
+                    ActiveLogin::CancelPending { .. } => {
+                        Err("上一次登录的进程树退出尚未确认，请先重试取消或核对状态".into())
+                    }
+                    ActiveLogin::Starting { .. } | ActiveLogin::Running { .. } => {
+                        Err("该 Agent 已有登录流程正在进行".into())
+                    }
+                };
             }
             inner.ticket_seq = inner.ticket_seq.saturating_add(1);
             let ticket = inner.ticket_seq;
+            let previous_flow = inner.flows.get(&key).cloned().unwrap_or_default();
+            inner.jobs.insert(
+                key.clone(),
+                ActiveLogin::Starting {
+                    ticket,
+                    cancel_requested: false,
+                },
+            );
             inner.flows.insert(
                 key.clone(),
                 LoginFlowState {
@@ -404,73 +636,196 @@ impl Host {
                     finished_at: None,
                 },
             );
-            ticket
+            (ticket, previous_flow)
         };
-        crate::provider_stats::note_auth_flow_start();
-        let spawned = ProcessTree::spawn(&mut cmd, |_host, _root| {
+        let spawned = {
             #[cfg(test)]
-            { true }
+            let custom = self.test_spawner.clone();
             #[cfg(not(test))]
-            { _host.rid == _root.rid && _root.integrity != IntegrityLevel::Unknown }
-        });
+            let custom: Option<()> = None;
+            #[cfg(test)]
+            if let Some(spawner) = custom {
+                spawner(agent).map_err(|err| (false, err))
+            } else {
+                match self.login_command(agent) {
+                    Ok(mut cmd) => {
+                        cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+                        crate::provider_stats::note_auth_flow_start();
+                        ProcessTree::spawn(&mut cmd, |_host, _root| true)
+                            .map_err(|_| (true, "无法启动官方登录流程".to_owned()))
+                    }
+                    Err(err) => Err((false, err)),
+                }
+            }
+            #[cfg(not(test))]
+            {
+                let _ = custom;
+                match self.login_command(agent) {
+                    Ok(mut cmd) => {
+                        cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+                        crate::provider_stats::note_auth_flow_start();
+                        ProcessTree::spawn(&mut cmd, |host, root| {
+                            host.rid == root.rid && root.integrity != IntegrityLevel::Unknown
+                        })
+                        .map_err(|_| (true, "无法启动官方登录流程".to_owned()))
+                    }
+                    Err(err) => Err((false, err)),
+                }
+            }
+        };
         let (mut child, job) = match spawned {
             Ok(pair) => pair,
-            Err(_) => {
+            Err((spawn_failed, err)) => {
                 if let Ok(mut inner) = self.inner.lock() {
-                    if let Some(flow) = inner.flows.get_mut(&key) {
-                        flow.state = "failed".into();
-                        flow.reason = Some("spawnFailed".into());
-                        flow.finished_at = Some(now_secs());
+                    if inner.jobs.get(&key).is_some_and(|e| e.ticket() == ticket) {
+                        inner.jobs.remove(&key);
+                        if spawn_failed {
+                            let started_at = inner.flows.get(&key).and_then(|f| f.started_at);
+                            inner.flows.insert(
+                                key,
+                                LoginFlowState {
+                                    state: "failed".into(),
+                                    reason: Some("spawnFailed".into()),
+                                    started_at,
+                                    finished_at: Some(now_secs()),
+                                },
+                            );
+                        } else {
+                            inner.flows.insert(key, previous_flow);
+                        }
                     }
                 }
-                return Err("无法启动官方登录流程".into());
+                return Err(err);
             }
         };
         let job = Arc::new(job);
-        {
+        let abort_reason: Option<&'static str> = {
             let mut inner = self.inner.lock().map_err(|_| "授权状态暂不可用".to_owned())?;
-            if inner.closed {
-                drop(inner);
-                let _ = job.terminate();
+            let closed = inner.closed;
+            let cancel_requested = matches!(
+                inner.jobs.get(&key),
+                Some(ActiveLogin::Starting { ticket: t, cancel_requested: true }) if *t == ticket
+            );
+            let still_reserved = matches!(
+                inner.jobs.get(&key),
+                Some(ActiveLogin::Starting { ticket: t, .. }) if *t == ticket
+            );
+            if closed || cancel_requested || !still_reserved {
+                if closed {
+                    Some("windowClosed")
+                } else {
+                    Some("userCancelled")
+                }
+            } else {
+                inner.jobs.insert(
+                    key.clone(),
+                    ActiveLogin::Running {
+                        ticket,
+                        job: Arc::clone(&job),
+                    },
+                );
+                None
+            }
+        };
+        if let Some(reason) = abort_reason {
+            let exited = self.confirm_tree_exited(&job);
+            if let Ok(mut inner) = self.inner.lock() {
+                let started_at = inner.flows.get(&key).and_then(|f| f.started_at);
+                if exited {
+                    if inner.jobs.get(&key).is_some_and(|e| e.ticket() == ticket) {
+                        inner.jobs.remove(&key);
+                    }
+                    inner.flows.insert(
+                        key,
+                        LoginFlowState {
+                            state: "cancelled".into(),
+                            reason: Some(reason.into()),
+                            started_at,
+                            finished_at: Some(now_secs()),
+                        },
+                    );
+                } else {
+                    inner.jobs.insert(
+                        key.clone(),
+                        ActiveLogin::CancelPending {
+                            ticket,
+                            job: Arc::clone(&job),
+                            reason: reason.into(),
+                        },
+                    );
+                    inner.flows.insert(
+                        key,
+                        LoginFlowState {
+                            state: "cancelling".into(),
+                            reason: Some("exitUnconfirmed".into()),
+                            started_at,
+                            finished_at: None,
+                        },
+                    );
+                }
+            }
+            if reason == "windowClosed" {
                 return Err("工作台已关闭".into());
             }
-            inner.jobs.insert(
-                key.clone(),
-                ActiveJob {
-                    ticket,
-                    job: Arc::clone(&job),
-                },
-            );
+            return Ok(());
         }
         let host = self.clone();
         thread::spawn(move || {
             let deadline = Instant::now() + LOGIN_TIMEOUT;
-            let (final_state, final_reason) = loop {
+            let (final_state, final_reason, needs_terminate) = loop {
                 match child.try_wait() {
                     Ok(Some(status)) => {
                         if status.success() {
-                            break ("succeeded", None);
+                            break ("succeeded", None, false);
                         } else {
-                            break ("failed", Some("nonZeroExit".to_owned()));
+                            break ("failed", Some("nonZeroExit".to_owned()), false);
                         }
                     }
                     Ok(None) => {
-                        if !host.is_ticket_active(&key, ticket) {
-                            let _ = job.terminate();
+                        if !host.is_ticket_running(&key, ticket) {
                             return;
                         }
                         if Instant::now() >= deadline {
-                            let _ = job.terminate();
-                            break ("expired", Some("timeout".to_owned()));
+                            break ("expired", Some("timeout".to_owned()), true);
                         }
-                        thread::sleep(Duration::from_millis(250));
+                        thread::sleep(Duration::from_millis(100));
                     }
                     Err(_) => {
-                        let _ = job.terminate();
-                        break ("failed", Some("waitError".to_owned()));
+                        break ("failed", Some("waitError".to_owned()), true);
                     }
                 }
             };
+            if needs_terminate {
+                let exited = host.confirm_tree_exited(&job);
+                if !exited {
+                    if let Ok(mut inner) = host.inner.lock() {
+                        if matches!(
+                            inner.jobs.get(&key),
+                            Some(ActiveLogin::Running { ticket: t, .. }) if *t == ticket
+                        ) {
+                            let started_at = inner.flows.get(&key).and_then(|f| f.started_at);
+                            inner.jobs.insert(
+                                key.clone(),
+                                ActiveLogin::CancelPending {
+                                    ticket,
+                                    job: Arc::clone(&job),
+                                    reason: final_reason.unwrap_or_else(|| "exitUnconfirmed".into()),
+                                },
+                            );
+                            inner.flows.insert(
+                                key,
+                                LoginFlowState {
+                                    state: "cancelling".into(),
+                                    reason: Some("exitUnconfirmed".into()),
+                                    started_at,
+                                    finished_at: None,
+                                },
+                            );
+                        }
+                    }
+                    return;
+                }
+            }
             // On exit 0, perform an honest read-back for providers that have a safe probe.
             let readback = if final_state == "succeeded" {
                 host.probe(agent).ok()
@@ -478,7 +833,10 @@ impl Host {
                 None
             };
             if let Ok(mut inner) = host.inner.lock() {
-                if inner.jobs.get(&key).is_some_and(|active| active.ticket == ticket) {
+                if matches!(
+                    inner.jobs.get(&key),
+                    Some(ActiveLogin::Running { ticket: t, .. }) if *t == ticket
+                ) {
                     inner.jobs.remove(&key);
                     if let Some(record) = readback {
                         inner.records.insert(key.clone(), record);
@@ -499,33 +857,94 @@ impl Host {
         Ok(())
     }
 
-    fn is_ticket_active(&self, key: &str, ticket: u64) -> bool {
-        self.inner
-            .lock()
-            .is_ok_and(|inner| !inner.closed && inner.jobs.get(key).is_some_and(|j| j.ticket == ticket))
+    fn is_ticket_running(&self, key: &str, ticket: u64) -> bool {
+        self.inner.lock().is_ok_and(|inner| {
+            !inner.closed
+                && matches!(
+                    inner.jobs.get(key),
+                    Some(ActiveLogin::Running { ticket: t, .. }) if *t == ticket
+                )
+        })
     }
 
     fn cancel_login(&self, agent: AuthAgent) -> Result<(), String> {
-        let key = agent.key();
-        let active = {
+        let key = agent.key().to_owned();
+        let target: Option<(u64, Arc<ProcessTree>)> = {
             let mut inner = self.inner.lock().map_err(|_| "授权状态暂不可用".to_owned())?;
-            let removed = inner.jobs.remove(key);
-            if removed.is_some() {
-                let started_at = inner.flows.get(key).and_then(|f| f.started_at);
-                inner.flows.insert(
-                    key.to_owned(),
-                    LoginFlowState {
-                        state: "cancelled".into(),
-                        reason: Some("userCancelled".into()),
-                        started_at,
-                        finished_at: Some(now_secs()),
-                    },
-                );
+            self.reconcile_cancel_pending(&mut inner);
+            match inner.jobs.get_mut(&key) {
+                None => None,
+                Some(ActiveLogin::Starting { cancel_requested, .. }) => {
+                    *cancel_requested = true;
+                    let started_at = inner.flows.get(&key).and_then(|f| f.started_at);
+                    inner.flows.insert(
+                        key.clone(),
+                        LoginFlowState {
+                            state: "cancelling".into(),
+                            reason: Some("exitUnconfirmed".into()),
+                            started_at,
+                            finished_at: None,
+                        },
+                    );
+                    None
+                }
+                Some(ActiveLogin::Running { ticket, job }) => {
+                    let ticket = *ticket;
+                    let job = Arc::clone(job);
+                    inner.jobs.insert(
+                        key.clone(),
+                        ActiveLogin::CancelPending {
+                            ticket,
+                            job: Arc::clone(&job),
+                            reason: "userCancelled".into(),
+                        },
+                    );
+                    let started_at = inner.flows.get(&key).and_then(|f| f.started_at);
+                    inner.flows.insert(
+                        key.clone(),
+                        LoginFlowState {
+                            state: "cancelling".into(),
+                            reason: Some("exitUnconfirmed".into()),
+                            started_at,
+                            finished_at: None,
+                        },
+                    );
+                    Some((ticket, job))
+                }
+                Some(ActiveLogin::CancelPending { ticket, job, reason }) => {
+                    *reason = "userCancelled".into();
+                    Some((*ticket, Arc::clone(job)))
+                }
             }
-            removed
         };
-        if let Some(active) = active {
-            let _ = active.job.terminate();
+        if let Some((ticket, job)) = target {
+            let exited = self.confirm_tree_exited(&job);
+            let mut inner = self.inner.lock().map_err(|_| "授权状态暂不可用".to_owned())?;
+            if inner.jobs.get(&key).is_some_and(|e| e.ticket() == ticket) {
+                let started_at = inner.flows.get(&key).and_then(|f| f.started_at);
+                if exited {
+                    inner.jobs.remove(&key);
+                    inner.flows.insert(
+                        key,
+                        LoginFlowState {
+                            state: "cancelled".into(),
+                            reason: Some("userCancelled".into()),
+                            started_at,
+                            finished_at: Some(now_secs()),
+                        },
+                    );
+                } else {
+                    inner.flows.insert(
+                        key,
+                        LoginFlowState {
+                            state: "cancelling".into(),
+                            reason: Some("exitUnconfirmed".into()),
+                            started_at,
+                            finished_at: None,
+                        },
+                    );
+                }
+            }
         }
         Ok(())
     }
@@ -851,5 +1270,142 @@ mod tests {
         assert!(host.handle(Request::StartLogin { agent: AuthAgent::DeepSeekHarness }).is_err());
         let cleared = host.handle(Request::ClearFlow { agent: AuthAgent::Codex }).unwrap();
         assert_eq!(cleared["agents"]["codex"]["flow"]["state"], "idle");
+    }
+
+    fn spawn_sleeping_tree() -> Result<(Child, ProcessTree), String> {
+        let mut cmd = Command::new("node");
+        cmd.args(["-e", "setInterval(() => {}, 1000)"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        ProcessTree::spawn(&mut cmd, |_, _| true).map_err(|e| e.to_string())
+    }
+
+    #[test]
+    fn concurrent_start_login_reserves_slot_before_spawn_and_spawns_only_once() {
+        use std::sync::atomic::AtomicUsize;
+
+        let spawns = Arc::new(AtomicUsize::new(0));
+        let entered = Arc::new(std::sync::Barrier::new(2));
+        let release = Arc::new(std::sync::Barrier::new(2));
+        let spawns_cb = Arc::clone(&spawns);
+        let entered_cb = Arc::clone(&entered);
+        let release_cb = Arc::clone(&release);
+
+        let mut host = Host::new(false, false);
+        host.test_spawner = Some(Arc::new(move |_| {
+            spawns_cb.fetch_add(1, Ordering::SeqCst);
+            entered_cb.wait();
+            release_cb.wait();
+            spawn_sleeping_tree()
+        }));
+
+        let h1 = host.clone();
+        let t1 = thread::spawn(move || h1.handle(Request::StartLogin { agent: AuthAgent::MiniMaxCode }));
+        // Wait until t1 enters the spawner (slot is Starting, child not yet spawned).
+        entered.wait();
+        let concurrent_err = host.handle(Request::StartLogin { agent: AuthAgent::MiniMaxCode });
+        assert!(concurrent_err.is_err(), "duplicate start during Starting must fail");
+        release.wait();
+        assert!(t1.join().unwrap().is_ok());
+
+        let dup_running = host.handle(Request::StartLogin { agent: AuthAgent::MiniMaxCode });
+        assert!(dup_running.is_err(), "duplicate start during Running must fail");
+        assert_eq!(spawns.load(Ordering::SeqCst), 1);
+
+        let cancelled = host.handle(Request::CancelLogin { agent: AuthAgent::MiniMaxCode }).unwrap();
+        assert_eq!(cancelled["agents"]["minimax-code"]["flow"]["state"], "cancelled");
+        assert!(!host.login_in_progress());
+    }
+
+    #[test]
+    fn cancel_during_starting_terminates_spawned_tree_and_confirms_exit() {
+        let entered = Arc::new(std::sync::Barrier::new(2));
+        let release = Arc::new(std::sync::Barrier::new(2));
+        let entered_cb = Arc::clone(&entered);
+        let release_cb = Arc::clone(&release);
+
+        let mut host = Host::new(false, false);
+        host.test_spawner = Some(Arc::new(move |_| {
+            entered_cb.wait();
+            release_cb.wait();
+            spawn_sleeping_tree()
+        }));
+
+        let starter = {
+            let h = host.clone();
+            thread::spawn(move || h.handle(Request::StartLogin { agent: AuthAgent::Codex }))
+        };
+        entered.wait();
+        let snap = host.handle(Request::CancelLogin { agent: AuthAgent::Codex }).unwrap();
+        assert_eq!(snap["agents"]["codex"]["flow"]["state"], "cancelling");
+        release.wait();
+        assert!(starter.join().unwrap().is_ok());
+
+        let after = host.handle(Request::Status {}).unwrap();
+        assert_eq!(after["agents"]["codex"]["flow"]["state"], "cancelled");
+        assert!(!host.login_in_progress());
+    }
+
+    #[test]
+    fn cancel_requires_confirmed_tree_exit_and_supports_retry() {
+        let mut host = Host::new(false, false);
+        host.cancel_wait = Duration::from_millis(60);
+        host.test_spawner = Some(Arc::new(|_| spawn_sleeping_tree()));
+
+        let started = host.handle(Request::StartLogin { agent: AuthAgent::Antigravity }).unwrap();
+        assert_eq!(started["agents"]["antigravity"]["flow"]["state"], "waiting");
+        assert!(host.login_in_progress());
+
+        // Simulate unconfirmed process-tree exit.
+        host.force_exit_unconfirmed.store(true, Ordering::SeqCst);
+        let pending = host.handle(Request::CancelLogin { agent: AuthAgent::Antigravity }).unwrap();
+        assert_eq!(pending["agents"]["antigravity"]["flow"]["state"], "cancelling");
+        assert_eq!(pending["agents"]["antigravity"]["flow"]["reason"], "exitUnconfirmed");
+        assert!(host.login_in_progress());
+        assert!(host.handle(Request::StartLogin { agent: AuthAgent::Antigravity }).is_err());
+        assert!(host.handle(Request::ClearFlow { agent: AuthAgent::Antigravity }).is_err());
+
+        // Once exit can be confirmed, retry CancelLogin transitions to cancelled.
+        host.force_exit_unconfirmed.store(false, Ordering::SeqCst);
+        let cancelled = host.handle(Request::CancelLogin { agent: AuthAgent::Antigravity }).unwrap();
+        assert_eq!(cancelled["agents"]["antigravity"]["flow"]["state"], "cancelled");
+        assert!(!host.login_in_progress());
+
+        // Retry StartLogin now succeeds and cleanly cancels.
+        let restarted = host.handle(Request::StartLogin { agent: AuthAgent::Antigravity }).unwrap();
+        assert_eq!(restarted["agents"]["antigravity"]["flow"]["state"], "waiting");
+        let final_snap = host.handle(Request::CancelLogin { agent: AuthAgent::Antigravity }).unwrap();
+        assert_eq!(final_snap["agents"]["antigravity"]["flow"]["state"], "cancelled");
+        assert!(!host.login_in_progress());
+    }
+
+    #[test]
+    fn update_interlock_blocks_new_login_and_probe_while_allowing_status_and_cancel() {
+        let mut host = Host::new(false, false);
+        host.test_spawner = Some(Arc::new(|_| spawn_sleeping_tree()));
+
+        // Start a login before update hold begins.
+        host.handle(Request::StartLogin { agent: AuthAgent::MiniMaxCode }).unwrap();
+        let hold = host.acquire_update_hold().unwrap();
+
+        assert!(request_blocked_during_update(&Request::StartLogin { agent: AuthAgent::Codex }));
+        assert!(request_blocked_during_update(&Request::Probe { agent: AuthAgent::MiniMaxCode }));
+        assert!(!request_blocked_during_update(&Request::Status {}));
+        assert!(!request_blocked_during_update(&Request::CancelLogin { agent: AuthAgent::MiniMaxCode }));
+
+        assert!(host.handle(Request::StartLogin { agent: AuthAgent::Codex }).is_err());
+        assert!(host.handle(Request::Probe { agent: AuthAgent::MiniMaxCode }).is_err());
+        let status = host.handle(Request::Status {}).unwrap();
+        assert_eq!(status["agents"]["minimax-code"]["flow"]["state"], "waiting");
+
+        // Cancel remains available while update hold is active.
+        let cancelled = host.handle(Request::CancelLogin { agent: AuthAgent::MiniMaxCode }).unwrap();
+        assert_eq!(cancelled["agents"]["minimax-code"]["flow"]["state"], "cancelled");
+        drop(hold);
+
+        // Once hold drops, StartLogin works again.
+        host.handle(Request::StartLogin { agent: AuthAgent::MiniMaxCode }).unwrap();
+        host.handle(Request::CancelLogin { agent: AuthAgent::MiniMaxCode }).unwrap();
     }
 }

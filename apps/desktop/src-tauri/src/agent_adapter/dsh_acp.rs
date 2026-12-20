@@ -609,6 +609,23 @@ impl StdioAcpTransport {
         }
     }
 
+    /// Non-blockingly drains queued frames from the reader channel without
+    /// dropping protocol notifications, so callers can detect unsolicited
+    /// configuration or permission drift before submitting a prompt.
+    pub(crate) fn drain_unsolicited_frames(&mut self) -> Result<Vec<Value>, AcpError> {
+        let mut frames = Vec::new();
+        loop {
+            match self.rx.try_recv() {
+                Err(mpsc::TryRecvError::Empty) => return Ok(frames),
+                Ok(Ok(frame)) => frames.push(frame),
+                Ok(Err(e)) => return Err(AcpError::Disconnected(clipped(&e, 400))),
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    return Err(AcpError::Disconnected("ACP reader has stopped".into()));
+                }
+            }
+        }
+    }
+
     pub fn pid(&self) -> Option<u32> { self.child.as_ref().map(Child::id) }
 
     pub fn stderr_tail(&self) -> Vec<String> {
@@ -743,11 +760,11 @@ impl AcpConfigCatalog {
                                 });
                             }
                         } else if let Some(value) = opt_str(group, "value") {
-                            let meta_gid = group.pointer("/_meta/minimax-code/model/providerId")
+                            let meta_gid = group.pointer("/_meta/minimax-code~1model/providerId")
                                 .and_then(Value::as_str)
                                 .map(str::to_owned)
                                 .unwrap_or_default();
-                            let meta_gname = group.pointer("/_meta/minimax-code/model/providerName")
+                            let meta_gname = group.pointer("/_meta/minimax-code~1model/providerName")
                                 .and_then(Value::as_str)
                                 .map(str::to_owned)
                                 .unwrap_or_default();
@@ -1293,6 +1310,85 @@ impl<T: AcpTransport> AcpClient<T> {
         }
     }
 
+    /// Native Preview only: removes or clears a session binding when native
+    /// permission, model, or billing evidence fails verification so no
+    /// subsequent prompt can be dispatched on that session.
+    pub fn invalidate_session(&mut self, session_id: &str) {
+        if let Some(binding) = self.sessions.get_mut(session_id) {
+            if binding.unknown_turn.is_some() {
+                binding.lifecycle = AcpSessionLifecycle::NeedsReconcile;
+                binding.config = None;
+                return;
+            }
+        }
+        self.sessions.remove(session_id);
+    }
+
+    /// Native Preview only: resumes a session and requires fresh `configOptions`
+    /// from the peer (no cached fallback catalog), returning both the parsed
+    /// catalog and raw JSON options for fail-closed host checks.
+    pub fn resume_session_raw(
+        &mut self,
+        session_id: &str,
+        cwd: &str,
+        timeout: Duration,
+    ) -> Result<(AcpConfigCatalog, Value), AcpError> {
+        if session_id.trim().is_empty() || cwd.trim().is_empty() {
+            return Err(AcpError::Invalid("session/resume requires non-empty sessionId and cwd".into()));
+        }
+        if let Some(binding) = self.sessions.get(session_id) {
+            if binding.cwd != cwd {
+                return Err(AcpError::Invalid("session/resume cwd differs from the native session binding".into()));
+            }
+        }
+        let result = match self.request("session/resume", json!({"sessionId": session_id, "cwd": cwd, "mcpServers": []}), timeout) {
+            Ok(result) => result,
+            Err(error) => {
+                self.mark_needs_reconcile(session_id);
+                return Err(error);
+            }
+        };
+        let Some(raw_options) = result.get("configOptions").cloned() else {
+            self.mark_needs_reconcile(session_id);
+            return Err(AcpError::Protocol("session/resume lacks configOptions".into()));
+        };
+        let config = match self.parse_validated_config(&result, "session/resume") {
+            Ok(config) => config,
+            Err(error) => {
+                self.mark_needs_reconcile(session_id);
+                return Err(error);
+            }
+        };
+        match self.sessions.get_mut(session_id) {
+            Some(binding) => {
+                if (self.transport.live() && binding.config.as_ref() != Some(&config))
+                    || config.current_model.as_deref() != Some(binding.selected_model.as_str())
+                    || config.current_effort != binding.selected_effort
+                {
+                    binding.lifecycle = AcpSessionLifecycle::NeedsReconcile;
+                    return Err(AcpError::Protocol("resume changed the accepted model or effort".into()));
+                }
+                binding.cwd = cwd.to_string();
+                binding.config = Some(config.clone());
+                binding.lifecycle = AcpSessionLifecycle::Active;
+            }
+            None => {
+                self.sessions.insert(session_id.to_string(), AcpSessionBinding {
+                    runtime_id: self.runtime_id.clone(),
+                    session_id: session_id.to_string(),
+                    cwd: cwd.to_string(),
+                    lifecycle: AcpSessionLifecycle::Active,
+                    config: Some(config.clone()),
+                    selected_model: config.current_model.clone().expect("validated model"),
+                    selected_effort: config.current_effort.clone(),
+                    unknown_turn: None,
+                    closed_request_ids: Vec::new(),
+                });
+            }
+        }
+        Ok((config, raw_options))
+    }
+
     pub fn resume_session(&mut self, session_id: &str, cwd: &str, timeout: Duration) -> Result<AcpConfigCatalog, AcpError> {
         self.resume_session_inner(session_id, cwd, timeout, None)
     }
@@ -1503,6 +1599,18 @@ impl<T: AcpTransport> AcpClient<T> {
         self.set_config_option_inner(session_id, config_id, value, timeout, relaxed, true, transform)
     }
 
+    pub fn set_config_option_for_preview_filtered_raw(
+        &mut self,
+        session_id: &str,
+        config_id: &str,
+        value: &str,
+        timeout: Duration,
+        relaxed: bool,
+        transform: impl FnOnce(AcpConfigCatalog) -> AcpConfigCatalog,
+    ) -> Result<(AcpConfigCatalog, Value), AcpError> {
+        self.set_config_option_inner_raw(session_id, config_id, value, timeout, relaxed, true, transform)
+    }
+
     fn set_config_option_inner(
         &mut self,
         session_id: &str,
@@ -1513,6 +1621,20 @@ impl<T: AcpTransport> AcpClient<T> {
         preview: bool,
         transform: impl FnOnce(AcpConfigCatalog) -> AcpConfigCatalog,
     ) -> Result<AcpConfigCatalog, AcpError> {
+        self.set_config_option_inner_raw(session_id, config_id, value, timeout, relaxed, preview, transform)
+            .map(|(config, _)| config)
+    }
+
+    fn set_config_option_inner_raw(
+        &mut self,
+        session_id: &str,
+        config_id: &str,
+        value: &str,
+        timeout: Duration,
+        relaxed: bool,
+        preview: bool,
+        transform: impl FnOnce(AcpConfigCatalog) -> AcpConfigCatalog,
+    ) -> Result<(AcpConfigCatalog, Value), AcpError> {
         let (current, is_model, is_effort) = {
             let binding = self.sessions.get(session_id).ok_or_else(|| AcpError::Invalid("unknown DSH native session".into()))?;
             if binding.unknown_turn.is_some() {
@@ -1538,6 +1660,7 @@ impl<T: AcpTransport> AcpClient<T> {
                 return Err(error);
             }
         };
+        let raw_options = result.get("configOptions").cloned().unwrap_or(Value::Null);
         let config = match self.parse_validated_config(&result, "set_config_option") {
             Ok(config) => transform(config),
             Err(error) => {
@@ -1548,7 +1671,9 @@ impl<T: AcpTransport> AcpClient<T> {
         let mut expected = current.clone();
         if is_model { expected.current_model = Some(value.to_string()); }
         if is_effort { expected.current_effort = Some(value.to_string()); }
-        let confirmed = if relaxed {
+        let confirmed = if config.current_model.is_none() {
+            false
+        } else if relaxed {
             let selected_confirmed = if is_model { config.current_model.as_deref() == Some(value) } else {
                 config.current_effort.as_deref() == Some(value) && config.current_model == current.current_model
             };
@@ -1563,7 +1688,8 @@ impl<T: AcpTransport> AcpClient<T> {
             self.mark_needs_reconcile(session_id);
             if preview && !self.transport.live() {
                 return Err(AcpError::SelectionDrift {
-                    model: expected.current_model.expect("validated model"), effort: expected.current_effort,
+                    model: expected.current_model.unwrap_or_else(|| value.to_string()),
+                    effort: expected.current_effort,
                 });
             }
             return Err(AcpError::Protocol("set_config_option response drifted from the explicitly selected change; reconcile with session/resume".into()));
@@ -1573,7 +1699,7 @@ impl<T: AcpTransport> AcpClient<T> {
             binding.selected_effort = config.current_effort.clone();
             binding.config = Some(config.clone());
         }
-        Ok(config)
+        Ok((config, raw_options))
     }
 
     /// Explicit recovery for a quarantined Preview selection. Never uses a
@@ -1593,6 +1719,19 @@ impl<T: AcpTransport> AcpClient<T> {
         timeout: Duration,
         transform: impl FnOnce(AcpConfigCatalog) -> AcpConfigCatalog,
     ) -> Result<AcpConfigCatalog, AcpError> {
+        self.recheck_preview_config_filtered_raw(session_id, cwd, model, effort, timeout, transform)
+            .map(|(config, _)| config)
+    }
+
+    pub fn recheck_preview_config_filtered_raw(
+        &mut self,
+        session_id: &str,
+        cwd: &str,
+        model: &str,
+        effort: Option<&str>,
+        timeout: Duration,
+        transform: impl FnOnce(AcpConfigCatalog) -> AcpConfigCatalog,
+    ) -> Result<(AcpConfigCatalog, Value), AcpError> {
         if self.transport.live() || session_id.trim().is_empty() || cwd.trim().is_empty() || model.trim().is_empty() {
             return Err(AcpError::Invalid("invalid Preview recheck identity".into()));
         }
@@ -1602,6 +1741,7 @@ impl<T: AcpTransport> AcpClient<T> {
             }
         }
         let result = self.request("session/resume", json!({"sessionId":session_id,"cwd":cwd,"mcpServers":[]}), timeout)?;
+        let raw_options = result.get("configOptions").cloned().unwrap_or(Value::Null);
         let config = transform(self.parse_validated_config(&result, "Preview recheck")?);
         if config.current_model.as_deref() != Some(model) || config.current_effort.as_deref() != effort {
             return Err(AcpError::SelectionDrift { model: model.to_string(), effort: effort.map(str::to_owned) });
@@ -1616,7 +1756,7 @@ impl<T: AcpTransport> AcpClient<T> {
         binding.selected_effort = effort.map(str::to_owned);
         binding.config = Some(config.clone());
         binding.lifecycle = AcpSessionLifecycle::Active;
-        Ok(config)
+        Ok((config, raw_options))
     }
 
     pub fn cancel(&mut self, session_id: &str) -> Result<(), AcpError> {
