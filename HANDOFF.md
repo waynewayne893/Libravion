@@ -1,5 +1,16 @@
 # 当前交接
 
+## Track A · 五 Agent 账号授权、计费来源与只读额度（2026-12-19）
+
+- [√] 输入基线：`minimax/ux-001-triple-agent` @ `754294a62267f1b74d379f3a5949d9c862782e5e`；任务分支 `zcode/track-a-agent-accounts-usage`，工作树 `worktrees/track-a-agent-accounts-usage/Libravion`。`origin/main` 核对为 `6a430f45b`（仅文档变更）。未推送、未建 PR、未合并 `main`，未读取或复制 Token / Cookie / 登录目录，未登录、未付费、未改系统权限。
+- [√] **宿主只读投影**：新增 `apps/desktop/src-tauri/src/agent_account.rs` 与合成对端 `tests/account-fixture.mjs`（12 个 Rust 用例）。新增命令 `agent_account_request`，唯一操作 `read`；经工作台已持有的 Codex 连接依次发 `account/read {"refreshToken":false}` → 仅已登录才发 `account/rateLimits/read` → `account/usage/read`。未连接 / 注册表忙 / 未决轮次 / 无 Provider 模式返回未读取的 idle 视图，不发 RPC、不启动进程。投影不含原始邮箱（仅掩码）、`accountId`、upsell 横幅、reset-credit 明细、daily buckets 与错误原文（只留 kind + 数字码）。
+- [√] **前端复用「设置 › Agent 与账户」**：新增 `AgentAccountCenter.tsx` / `agentAccountModel.ts` / `agentAccountStore.ts` / `agentAccount.css`，五张卡各列「账号授权 / 计费来源 / 额度与用量」；打开标签页不读取，显式点击「读取 Codex 账号与额度」才调用宿主；无登录、切换计费、购买或升级入口；不汇总五家额度；失败应答不覆盖上次成功读取。`Desktop.tsx` 把写死的「DeepSeek 账户与授权」面板换成 `AgentAccountCenter`；`SettingsView.tsx` 删掉硬编码「额度 未知」行（与其它 Track A 分支逐字节一致）。默认界面文案已去除工程标识，并加回归断言。
+- [√] **五家结论**：Codex 可读账号/计费来源/各额度窗口与用量（只读，不刷新 token）；DeepSeek Harness 登录固定「未确认登录」，计费来源按厂商模型目录分组（`deepseek-account` → 账号钱包；`deepseek-official` → 按量付费 API；宿主在线模型目录只保留 `deepseek-account`），额度官方无接口显示「不可读取」；Antigravity 登录固定「未确认登录」，计费未知，额度被隔离门禁（`quotaAllowed=false`）阻断；MiniMax Code 与 Cursor（2026-11-30 起为 Grok Build）运行时尚未接入，显示「未接入 / 未知 / 未接入」，只提供「复制官方登录命令」。官方来源与逐家细节见交付文档。
+- [√] 工程检查：`npm run typecheck`、`npm run build`（1724 modules）通过；Node **124 tests / 124 pass / 0 fail**（基线 106 + 新增 18）；Rust **230 passed / 0 failed / 1 ignored**（基线 218 + 新增 12）。代码提交 `b853456c712ae2e8bce6984e33feffa335312dca`。
+- [√] Windows 候选：`reports/track-a-agent-accounts-usage/Libravion.exe`，13,954,048 bytes，SHA-256 `8b01f70e009b0ea6d7dce86f05f33def9fb6af41f3df2351075fad46f3b971bc`（`reports/` 被忽略，只在本机）。
+- [ ] **真实账号验证待 Human 批准（本轮未执行）**：Codex 显式点击读取一次并与同账号原生面板（CLI `/status` 或 `chatgpt.com/codex/settings/usage`）对账；DSH 真实会话核对计费分组；AGY 用户自行 `agy login --status`，额度门禁另议；MiniMax Code 需先接运行时、额度接口需配置 M Plan API 密钥（新凭据）；Cursor / Grok Build 本机无 CLI 且未接入。候选 EXE 未做窗口冒烟。
+- 交付证据：[Track A 五 Agent 账号与用量](docs/delivery/TRACK-A-AGENT-ACCOUNTS-USAGE.md)。
+
 ## LIBRAVION-UX-001 · Alpha.2 三 Agent 统一工作台集成（第三轮）
 
 - [√] 输入基线：`minimax/ux-001-alpha2-p0` @ `4c4b00e1e`（Alpha.2 前端）与 `grokbuild/agy-native-002` @ `b0be321d`（AGY 原生能力，cherry-pick 为 `7ccd2f744`）。任务分支 `minimax/ux-001-triple-agent`，工作树 `worktrees/ux-001-triple-agent/Libravion`。已按 Human 授权推送任务分支，并继续使用 Draft PR [#24](https://github.com/waynewayne893/Libravion/pull/24)（base `dsh/mvp-triple-agent-connection-001`）。未合并 `main`。
