@@ -70,11 +70,11 @@ export function AgentBottomDock({ manifests, onSettings, onAgentSettings }: {
               <strong>本地模式</strong>
               <small>无需登录即可使用</small>
             </div>
-            <button type="button" className="alpha2-dock-profile-settings" aria-keyshortcuts="Control+,"
+            <button type="button" className="alpha2-dock-profile-settings" aria-label="设置" aria-keyshortcuts="Control+,"
               onClick={() => { profileButton.current?.focus(); setOpen(null); onSettings() }}>
               <Settings size={17} aria-hidden="true" />
               <span>设置</span>
-              <kbd>Ctrl+,</kbd>
+              <kbd aria-hidden="true">Ctrl+,</kbd>
             </button>
             <div className="alpha2-dock-profile-account">
               <strong>Google 账号</strong>

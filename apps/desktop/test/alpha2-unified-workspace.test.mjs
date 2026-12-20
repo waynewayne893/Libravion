@@ -1069,6 +1069,7 @@ test('the profile disclosure reports local mode, closes on Escape, and opens exi
     assert.equal(trigger().props['aria-expanded'], false)
     assert.equal(restoredFocus, 1)
     await act(async () => trigger().props.onClick())
+    assert.equal(menu().findByType('button').props['aria-label'], '设置')
     assert.equal(menu().findByType('button').props['aria-keyshortcuts'], 'Control+,')
     await act(async () => menu().findByType('button').props.onClick())
     assert.equal(trigger().props['aria-expanded'], false)
