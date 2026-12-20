@@ -161,10 +161,11 @@ fn project_bucket(snapshot: &Value) -> Value {
 }
 
 fn bucket_has_data(bucket: &Value) -> bool {
-    bucket["limitId"].is_string()
-        || !bucket["primary"].is_null()
+    !bucket["primary"].is_null()
         || !bucket["secondary"].is_null()
-        || !bucket["credits"].is_null()
+        || bucket["credits"].as_object().is_some_and(|fields| fields.values().any(|field| !field.is_null()))
+        || bucket["limitReached"].is_string()
+        || bucket["spendControlReached"].is_boolean()
 }
 
 /// Projects one rate-limit snapshot per metered bucket. The multi-bucket view
@@ -183,20 +184,23 @@ fn project_quota(read: &Value) -> Value {
                 buckets.push(bucket);
             }
         }
-    } else {
+    }
+    if buckets.is_empty() {
         let bucket = project_bucket(&read["rateLimits"]);
         if bucket_has_data(&bucket) {
             buckets.push(bucket);
         }
     }
     buckets.sort_by(|a, b| a["limitId"].as_str().cmp(&b["limitId"].as_str()));
-    let credits = &read["rateLimitResetCredits"];
+    let ordinary = read["ordinaryUsageAllowed"].as_bool();
+    let reset_credits = unsigned(&read["rateLimitResetCredits"]["availableCount"]);
+    let available = !buckets.is_empty() || ordinary.is_some() || reset_credits.is_some();
     json!({
-        "status": "ok",
-        "ordinaryUsageAllowed": read["ordinaryUsageAllowed"].as_bool(),
-        "resetCreditsAvailable": unsigned(&credits["availableCount"]),
+        "status": if available { "ok" } else { "notRead" },
+        "ordinaryUsageAllowed": ordinary,
+        "resetCreditsAvailable": reset_credits,
         "buckets": buckets,
-        "failure": Value::Null,
+        "failure": if available { Value::Null } else { failure("quotaNotReturned", None) },
     })
 }
 
@@ -228,7 +232,7 @@ pub fn codex_snapshot(pending: bool, read_at: u64, mut call: impl FnMut(&str, Va
     });
     let account = match &account_read {
         // `account: null` is the vendor's own "signed out" answer.
-        Ok(read) if read.is_object() && read["account"].is_null() => json!({
+        Ok(read) if read.get("account").is_some_and(Value::is_null) => json!({
             "status": "signedOut", "type": Value::Null, "planType": Value::Null,
             "emailMasked": Value::Null, "workspaceName": Value::Null, "failure": Value::Null,
         }),
@@ -277,7 +281,7 @@ pub fn codex_snapshot(pending: bool, read_at: u64, mut call: impl FnMut(&str, Va
     } else if !signed_in {
         json!({"status": "notRead", "lifetimeTokens": Value::Null, "peakDailyTokens": Value::Null,
             "longestRunningTurnSec": Value::Null, "currentStreakDays": Value::Null,
-            "longestStreakDays": Value::Null, "failure": failure("signedOut", None)})
+            "longestStreakDays": Value::Null, "failure": failure(if account["status"] == "signedOut" { "signedOut" } else { "accountUnconfirmed" }, None)})
     } else {
         match call("account/usage/read", json!({})) {
             Ok(read) => project_usage(&read["summary"]),
@@ -419,7 +423,8 @@ mod tests {
         assert_eq!(v["account"]["status"], "signedIn");
         assert_eq!(v["account"]["type"], "apiKey");
         assert!(v["account"]["planType"].is_null() && v["account"]["emailMasked"].is_null());
-        assert_eq!(v["quota"]["status"], "ok");
+        assert_eq!(v["quota"]["status"], "notRead");
+        assert_eq!(v["quota"]["failure"]["kind"], "quotaNotReturned");
         assert!(v["quota"]["ordinaryUsageAllowed"].is_null());
         assert_eq!(v["quota"]["buckets"].as_array().unwrap().len(), 0);
         assert_eq!(v["usage"]["status"], "error");
@@ -443,9 +448,36 @@ mod tests {
         assert_eq!(buckets[0]["primary"]["windowMinutes"], 300);
         assert_eq!(buckets[0]["secondary"]["windowMinutes"], 10080);
         let sparse = read("sparse");
-        assert_eq!(sparse["quota"]["status"], "ok");
+        assert_eq!(sparse["quota"]["status"], "notRead");
         assert!(sparse["quota"]["ordinaryUsageAllowed"].is_null());
         assert_eq!(sparse["quota"]["buckets"].as_array().unwrap().len(), 0);
+    }
+
+    #[test]
+    fn missing_account_does_not_mean_signed_out() {
+        let snapshot = codex_snapshot(false, 1, |method, _| {
+            assert_eq!(method, "account/read");
+            Ok(json!({"requiresOpenaiAuth": true}))
+        });
+        assert_eq!(snapshot["account"]["status"], "unconfirmed");
+        assert_eq!(snapshot["quota"]["failure"]["kind"], "accountUnconfirmed");
+        assert_eq!(snapshot["usage"]["failure"]["kind"], "accountUnconfirmed");
+    }
+
+    #[test]
+    fn empty_projection_is_distinct_from_zero_remaining() {
+        let malformed = project_quota(&json!({
+            "rateLimitsByLimitId": { "codex": { "credits": {} } }
+        }));
+        assert_eq!(malformed["status"], "notRead");
+        assert_eq!(malformed["failure"]["kind"], "quotaNotReturned");
+        assert_eq!(malformed["buckets"], json!([]));
+        let exhausted = project_quota(&json!({
+            "rateLimitsByLimitId": {},
+            "rateLimits": { "primary": { "usedPercent": 100.0 } }
+        }));
+        assert_eq!(exhausted["status"], "ok");
+        assert_eq!(exhausted["buckets"][0]["primary"]["remainingPercent"], 0.0);
     }
 
     #[test]

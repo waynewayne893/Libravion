@@ -355,6 +355,7 @@ const CODEX_FAILURE_COPY: Record<string, string> = {
   noProvider: '无 Provider GUI 测试模式，未读取',
   signedOut: 'Codex 报告未登录，未请求额度',
   accountUnconfirmed: '未确认到 Codex 账号，未请求额度',
+  quotaNotReturned: 'Codex 未返回可用的额度数据',
   unknownAccountType: 'Codex 返回了无法识别的账号类型',
 }
 

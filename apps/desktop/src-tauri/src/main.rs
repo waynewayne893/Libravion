@@ -20,6 +20,7 @@ mod store;
 mod project_folder;
 mod project_folder_git;
 mod github_mcp;
+mod google_identity;
 
 use native::Registry;
 use serde_json::{json, Value};
@@ -161,6 +162,9 @@ async fn github_mcp_call(
     request: github_mcp::ToolCallRequest,
 ) -> Ipc<github_mcp::GithubReadResult> {
     only_main_window(&window)?;
+    if provider_stats::no_provider_mode() {
+        return Err("Offline acceptance mode does not allow GitHub MCP network calls.".into());
+    }
     let authorized = {
         let db = core.db()?;
         github_mcp::authorize_call(&db, &request).map_err(|e| e.to_string())?
@@ -416,6 +420,7 @@ fn is_entry(url: &Url) -> bool {
 
 fn main() {
     tauri::Builder::default()
+        .manage(google_identity::Host::default())
         .invoke_handler(tauri::generate_handler![
             workspace,
             pick_project_folder,
@@ -439,6 +444,9 @@ fn main() {
             native_preview_request,
             gui_test_mode,
             agent_account_request,
+            google_identity::google_identity_status,
+            google_identity::google_identity_start,
+            google_identity::google_identity_clear,
             dsh_native_status,
             dsh_native_snapshot,
             dsh_native_fixture_seed,
@@ -509,6 +517,8 @@ fn main() {
                     Ok(mut registry) => {
                         if registry.close("window").is_err() {
                             api.prevent_close()
+                        } else {
+                            google_identity::clear_on_close(window)
                         }
                     }
                     Err(_) => api.prevent_close(),
