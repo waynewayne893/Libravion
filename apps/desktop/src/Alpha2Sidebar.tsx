@@ -4,6 +4,7 @@
 // the cross-vendor session list, the project section and the compact Agent
 // status strip with its quick status card.
 
+import { useEffect, useRef } from 'react'
 import {
   Folder,
   FolderPlus,
@@ -58,6 +59,15 @@ export function Alpha2Sidebar({
   onSelectProject,
   onCreateProject,
 }: Alpha2SidebarProps) {
+  const activeRowRef = useRef<HTMLButtonElement>(null)
+  // The list is unmounted while the rail is collapsed and would restart at the
+  // top: whenever it is shown, the current session is brought back into view.
+  useEffect(() => {
+    if (collapsed) return
+    const row = activeRowRef.current
+    if (row && typeof row.scrollIntoView === 'function') row.scrollIntoView({ block: 'nearest' })
+  }, [collapsed, activeKey])
+
   return (
     <aside
       className={`alpha2-sidebar${collapsed ? ' is-collapsed' : ''}`}
@@ -124,6 +134,7 @@ export function Alpha2Sidebar({
                   {group.items.map(session => (
                     <button
                       key={session.key}
+                      ref={session.key === activeKey ? activeRowRef : null}
                       type="button"
                       className={`alpha2-session-row${session.key === activeKey ? ' is-active' : ''}`}
                       aria-current={session.key === activeKey}
@@ -163,6 +174,7 @@ export function Alpha2Sidebar({
               <button
                 type="button"
                 className={`alpha2-project-row${activeProjectId === null ? ' is-active' : ''}`}
+                aria-current={activeProjectId === null}
                 onClick={() => onSelectProject(null)}
               >
                 <Folder size={13} />
@@ -173,6 +185,7 @@ export function Alpha2Sidebar({
                   key={project.id}
                   type="button"
                   className={`alpha2-project-row${activeProjectId === project.id ? ' is-active' : ''}`}
+                  aria-current={activeProjectId === project.id}
                   onClick={() => onSelectProject(project.id)}
                 >
                   <Folder size={13} />

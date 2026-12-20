@@ -1,0 +1,340 @@
+/* Alpha.2 narrow-window containment and basic controls: left rail, top bar,
+   activity drawer, the text that carries a state.
+   Loaded from main.tsx before desktop.css and alpha2.css, so every rule here
+   wins on specificity (two classes or more), never on source order.
+   The bottom dock and the composer are not restyled: they are kept clear. */
+
+/* ------------------------------------------------- shell: three panes in flow */
+
+/* Below 1024px alpha2.css floats the rail and overlays the activity drawer on
+   top of the conversation and the composer. Three panes keep their own space
+   instead, so nothing is ever painted over anything. Each pane shrinks with
+   the window; the conversation takes what is left. */
+@media (max-width: 1023px) {
+  .alpha2:not(.is-collapsed) { --alpha2-rail: clamp(216px, 27vw, 236px); }
+
+  .alpha2 .alpha2-sidebar {
+    position: static;
+    width: auto;
+    z-index: auto;
+  }
+
+  .alpha2 .alpha2-drawer {
+    --alpha2-drawer: clamp(224px, 30vw, 300px);
+    position: static;
+    width: var(--alpha2-drawer);
+  }
+
+  /* On a narrow rail an equal split cut "收件箱" down to "收…": the two chips
+     take their own width instead. */
+  .alpha2 .alpha2-side-actions-row {
+    grid-template-columns: max-content max-content;
+    justify-content: space-between;
+  }
+}
+
+/* --------------------------------------------------------------- top bar */
+
+/* The left group gives up space first: the title truncates before the actions
+   move. The Agent + model chip yields last, and only its label. */
+.alpha2 .alpha2-topbar { min-width: 0; }
+
+.alpha2 .alpha2-topbar-left {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.alpha2 .alpha2-topbar-left > * { min-width: 0; }
+
+.alpha2 .alpha2-topbar-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: min(320px, 100%);
+}
+
+/* The Agent + model chip yields after the title has given up most of its
+   width, and only its label: at the narrowest window the title keeps about
+   eight characters while the chip still names the Agent. */
+.alpha2 .alpha2-topbar-left > .control-chip {
+  flex: 0 1 auto;
+  flex-shrink: 0.6;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.alpha2 .alpha2-topbar-left > .control-chip > span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Actions keep their size: the activity entry is never squeezed out and the
+   bar stays one row. */
+.alpha2 .alpha2-topbar-right { flex: 0 0 auto; }
+
+.alpha2 .alpha2-topbar-right > * {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+/* The activity entry sits next to the other chips, so it reads as one of them. */
+.alpha2 .alpha2-topbar .alpha2-activity-pill {
+  gap: 6px;
+  min-height: 30px;
+  padding: 3px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--inset);
+  color: var(--sub);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.alpha2 .alpha2-topbar .alpha2-activity-pill:hover {
+  background: var(--hover);
+  color: var(--ink);
+  border-color: var(--border);
+}
+
+.alpha2 .alpha2-topbar .alpha2-activity-pill.is-open {
+  border-color: var(--brand-border-focus);
+  color: var(--ink);
+}
+
+/* ---------------------------------------------------------------- left rail */
+
+.alpha2 .alpha2-sidebar { min-width: 0; }
+
+.alpha2 .alpha2-side-scroll {
+  overscroll-behavior: contain;
+  /* A focused row keeps its whole focus ring inside the scrolling list. */
+  scroll-padding-block: 4px;
+}
+
+.alpha2 .alpha2-session-row,
+.alpha2 .alpha2-project-row { scroll-margin-block: 4px; }
+
+/* The current session and the current project carry the same accent edge. */
+.alpha2 .alpha2-session-row.is-active,
+.alpha2 .alpha2-project-row.is-active {
+  box-shadow: inset 2px 0 0 var(--brand-primary);
+}
+
+.alpha2 .alpha2-side-actions-row {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.alpha2 .alpha2-side-actions-row > .control-chip {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.alpha2 .alpha2-side-actions-row > .control-chip > span:not(.alpha2-inbox-badge) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* --------------------------------------------------------- activity drawer */
+
+/* The drawer never grows with its content. Long titles truncate on one line;
+   paths and error text wrap inside their card. */
+.alpha2 .alpha2-drawer { min-width: 0; }
+
+.alpha2 .alpha2-drawer-head { min-width: 0; }
+
+.alpha2 .alpha2-drawer-title { min-width: 0; }
+
+.alpha2 .alpha2-drawer-title > strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.alpha2 .alpha2-drawer-head > .icon { flex: 0 0 auto; }
+
+.alpha2 .alpha2-drawer-body {
+  grid-template-columns: minmax(0, 1fr);
+  overflow-x: hidden;
+  overflow-wrap: anywhere;
+  /* A focused row keeps its whole focus ring inside the scrolling list. */
+  scroll-padding-block: 4px;
+}
+
+.alpha2 .alpha2-drawer-body > section { min-width: 0; }
+
+.alpha2 .alpha2-drawer .alpha2-activity-card {
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+
+.alpha2 .alpha2-drawer .alpha2-activity-card > *,
+.alpha2 .alpha2-drawer .alpha2-activity-card-head > * { min-width: 0; }
+
+.alpha2 .alpha2-drawer .alpha2-risk-badge { white-space: nowrap; }
+
+.alpha2 .alpha2-drawer .alpha2-activity-risk {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.alpha2 .alpha2-drawer .alpha2-activity-title {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* A decision title is the one thing the reader must not lose: two lines. */
+.alpha2 .alpha2-drawer .alpha2-activity-card > .alpha2-activity-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  /* The clamp shortens the box; only hidden overflow actually clips the text
+     that is left, or it is painted over the card below. */
+  overflow: hidden;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* Where the request came from is context: three lines are enough. */
+.alpha2 .alpha2-drawer .alpha2-activity-card > small {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.alpha2 .alpha2-drawer .alpha2-activity-card-foot { min-width: 0; }
+
+.alpha2 .alpha2-drawer .alpha2-activity-card-foot > span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Open, Stop and the inbox entry keep their size and stay on one line. */
+.alpha2 .alpha2-drawer .alpha2-activity-actions { flex: 0 0 auto; }
+
+.alpha2 .alpha2-drawer .control-link {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.alpha2 .alpha2-drawer .alpha2-recent-row {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.alpha2 .alpha2-drawer .alpha2-recent-row > .alpha2-activity-title { min-width: 0; }
+
+.alpha2 .alpha2-drawer-foot > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* ------------------------------------------------------- conversation pane */
+
+/* A long conversation scrolls inside its stream and the composer stays put
+   above the dock. Without a definite height the session grew with its
+   messages and carried the composer below the first screen. */
+.alpha2 .alpha2-session { height: 100%; }
+
+/* Inline notices in the conversation carry real host reasons, which can be a
+   long path or error line: they wrap inside their card. Such a reason can also
+   be longer than the conversation pane is tall in a small window. The notice
+   is then no taller than the pane, so its title and its action stay on screen
+   and the reason scrolls inside the notice. The pane is what it is measured
+   against (a size container; its own size comes from the layout, not content). */
+.alpha2 .alpha2-stream { container-type: size; }
+
+.alpha2 .alpha2-inline {
+  flex-wrap: wrap;
+  max-height: 100cqh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+
+/* The text of a notice keeps a readable column. When its actions do not fit
+   beside it they move, as one group, under the text: in the narrowest layout
+   two buttons had squeezed the text into a column one character wide. */
+.alpha2 .alpha2-inline > div {
+  flex: 1 1 6rem;
+  min-width: 6rem;
+}
+
+.alpha2 .alpha2-inline > :is(.alpha2-inline-actions, .control-chip) {
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+
+/* The notice is a scroll container, so its own buttons draw the focus ring
+   inside their box where the scrollbar cannot cut it. */
+.alpha2 .alpha2-inline :is(button, a):focus-visible { outline-offset: -2px; }
+
+/* So does the send hint under the composer; unbroken, it widened the composer. */
+.alpha2 .alpha2-compose-hint { overflow-wrap: anywhere; }
+
+/* A scroll container that takes focus fills its pane edge to edge, so its
+   focus ring is drawn inside where the pane cannot clip it. */
+.alpha2 .alpha2-stream:focus-visible,
+.alpha2 .alpha2-side-scroll:focus-visible,
+.alpha2 .alpha2-drawer-body:focus-visible { outline-offset: -2px; }
+
+/* ------------------------------------------------------------ basic controls
+   One recipe for the controls of the shell. The bottom dock and the composer
+   keep theirs: they are in flight on other branches. */
+
+/* Every control can be hit: at least 24 x 24. The text links of the activity
+   drawer were a bare 17px line, and Stop is one of them. The padding widens
+   the hit area and the negative margin leaves every row where it was, so the
+   two links of a card (10px apart) never overlap. */
+.alpha2 .alpha2-drawer .control-link {
+  min-height: 24px;
+  padding: 3px 2px;
+  margin: -3px -2px;
+}
+
+/* The brand button is the way home: as tall as the icon buttons beside it. */
+.alpha2 .alpha2-brand-button {
+  min-height: 30px;
+  border-radius: var(--radius-sm);
+}
+
+/* The pending count is read at a glance; 11px is the floor of the shell. */
+.alpha2 .alpha2-inbox-badge { font-size: 11px; }
+
+/* One corner radius for the controls of the shell: the small radius of the
+   scale, which the chips, the rows and Send already use. */
+.alpha2 :is(.icon, .primary, .control-link):not(.alpha2-agent-dock *, .alpha2-composer *) {
+  border-radius: var(--radius-sm);
+}
+
+/* ------------------------------------------------------------ state text
+   A state message, an empty state and a hint are read on their own, so they
+   take the secondary ink: the muted ink stays below 4.5:1 on a panel in both
+   themes. Meta text keeps the muted ink. Nothing is set below 11px. */
+
+.alpha2 :is(.alpha2-side-empty, .alpha2-drawer-empty, .alpha2-stream-empty) {
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--sub);
+}
+
+.alpha2 :is(.alpha2-side-hint, .alpha2-drawer-foot, .alpha2-activity-risk, .alpha2-activity-card-foot > span:first-child) {
+  color: var(--sub);
+}
+
+.alpha2 :is(.alpha2-drawer, .alpha2-palette) :is(.alpha2-risk-badge, .alpha2-activity-risk, .alpha2-activity-card-foot) {
+  font-size: 11px;
+}
+
+/* Why a result is pending or a run failed is the message itself. */
+.alpha2 :is(.alpha2-inline-warn, .alpha2-inline-error) small { color: var(--sub); }
+
+/* Search and the inbox float above a dimmed window like the Agent popovers,
+   so they take the same, stronger edge. */
+.alpha2 .alpha2-overlay .alpha2-palette { border-color: var(--border); }

@@ -1,0 +1,3093 @@
+{
+ "schema_version": 1,
+ "task": "Track A narrow window: zcode/track-a-activity-drawer-layout",
+ "measured_at": "2026-12-20T04:09:59.040Z",
+ "original_input_commit": "0f7210df0db37881ebc1bc920c8b3d5993b736ae",
+ "base_commit": "fa26aec341137fbeeb668394346c2994d25a9132",
+ "platform": "win32",
+ "node": "v24.19.0",
+ "sizes": [
+  {
+   "width": 1280,
+   "height": 800
+  },
+  {
+   "width": 1024,
+   "height": 768
+  },
+  {
+   "width": 800,
+   "height": 560
+  }
+ ],
+ "source_sha256": "ea40e0e057c87890cab1bd83f4d5438cbe4a8ac5bfdacd700526cc3063b534e2",
+ "checks_sha256": "a6edf6cec9ce7d31d59b49178f595cc11e2eeaa06af1db534bce6932a647f266",
+ "runs": {
+  "baseline2": {
+   "browser": "Chrome/159.0.8154.112",
+   "page": "fixture",
+   "scale": 1,
+   "states": 87,
+   "states_with_failure": 87,
+   "failed_checks": 835,
+   "by_check": {
+    "page.noHorizontalScroll": [
+     87,
+     0
+    ],
+    "page.noVerticalScroll": [
+     87,
+     0
+    ],
+    "harness.ready": [
+     87,
+     0
+    ],
+    "controls.hitAreaAtLeast24": [
+     2,
+     85
+    ],
+    "controls.hitAreasDoNotOverlap": [
+     87,
+     0
+    ],
+    "controls.radiusOnScale": [
+     0,
+     87
+    ],
+    "controls.nothingBelow11px": [
+     15,
+     72
+    ],
+    "floating.oneEdge": [
+     87,
+     0
+    ],
+    "hints.readable": [
+     69,
+     18
+    ],
+    "drawer.insideViewportX": [
+     57,
+     0
+    ],
+    "drawer.noHorizontalScroll": [
+     3,
+     54
+    ],
+    "drawer.nothingSticksOut": [
+     3,
+     54
+    ],
+    "drawer.textWrapsOrTruncates": [
+     57,
+     0
+    ],
+    "drawer.clampedTextIsClipped": [
+     54,
+     0
+    ],
+    "drawer.requiredButtonsPresent": [
+     54,
+     0
+    ],
+    "drawer.buttonsNotClippedX": [
+     3,
+     54
+    ],
+    "drawer.clearOfDock": [
+     57,
+     0
+    ],
+    "drawer.clearOfComposer": [
+     50,
+     7
+    ],
+    "drawer.clearOfTopbar": [
+     57,
+     0
+    ],
+    "drawer.clearOfSidebar": [
+     57,
+     0
+    ],
+    "drawer.controlsReachable": [
+     0,
+     54
+    ],
+    "drawer.end.reachable": [
+     3,
+     54
+    ],
+    "drawer.end.lastInboxVisible": [
+     54,
+     0
+    ],
+    "drawer.end.lastRecentVisible": [
+     0,
+     54
+    ],
+    "drawer.end.closeVisible": [
+     57,
+     0
+    ],
+    "drawer.end.footVisible": [
+     57,
+     0
+    ],
+    "sidebar.rowsKeepBadgeAndDot": [
+     45,
+     0
+    ],
+    "sidebar.longNamesTruncate": [
+     45,
+     0
+    ],
+    "sidebar.railTextSingleLine": [
+     45,
+     0
+    ],
+    "sidebar.listScrollsInside": [
+     42,
+     0
+    ],
+    "sidebar.activeSessionIdentifiable": [
+     0,
+     42
+    ],
+    "sidebar.clearOfDock": [
+     45,
+     0
+    ],
+    "sidebar.clearOfTopbar": [
+     30,
+     15
+    ],
+    "sidebar.clearOfComposer": [
+     38,
+     7
+    ],
+    "sidebar.actionsVisible": [
+     45,
+     0
+    ],
+    "topbar.singleRow": [
+     61,
+     26
+    ],
+    "topbar.noHorizontalOverflow": [
+     87,
+     0
+    ],
+    "topbar.groupsDoNotOverlap": [
+     87,
+     0
+    ],
+    "topbar.actionsKept": [
+     87,
+     0
+    ],
+    "topbar.titleTruncatesFirst": [
+     87,
+     0
+    ],
+    "topbar.clearOfDock": [
+     87,
+     0
+    ],
+    "topbar.clearOfComposer": [
+     87,
+     0
+    ],
+    "content.noHorizontalScroll": [
+     86,
+     1
+    ],
+    "content.notesWrapInsidePane": [
+     87,
+     0
+    ],
+    "dock.insideViewport": [
+     87,
+     0
+    ],
+    "dock.buttonsVisible": [
+     87,
+     0
+    ],
+    "dock.clearOfDrawer": [
+     87,
+     0
+    ],
+    "composer.inputVisible": [
+     41,
+     43
+    ],
+    "composer.notCovered": [
+     37,
+     47
+    ],
+    "composer.clearOfDock": [
+     84,
+     0
+    ],
+    "flow.projectOpensWithNewSessionEntry": [
+     3,
+     0
+    ],
+    "flow.backHome": [
+     3,
+     0
+    ],
+    "flow.searchFindsOldSession": [
+     3,
+     0
+    ],
+    "flow.searchPickOpensSession": [
+     0,
+     3
+    ],
+    "flow.escapeClosesSearch": [
+     6,
+     0
+    ],
+    "flow.escapeClosesInbox": [
+     6,
+     0
+    ],
+    "flow.pickerOpensAndEscapeCloses": [
+     3,
+     0
+    ],
+    "floating.paletteEdge": [
+     0,
+     3
+    ],
+    "flow.activityOpenKeepsInputUsable": [
+     0,
+     3
+    ],
+    "flow.activityCloseReturnsToChat": [
+     0,
+     3
+    ],
+    "flow.escapeClosesActivity": [
+     0,
+     3
+    ],
+    "flow.panesScrollOnTheirOwn": [
+     0,
+     3
+    ],
+    "focus.reachable": [
+     0,
+     15
+    ],
+    "focus.ringVisible": [
+     15,
+     0
+    ],
+    "focus.ringNotClipped": [
+     0,
+     15
+    ],
+    "focus.regionsCovered": [
+     15,
+     0
+    ],
+    "state.messageShown": [
+     14,
+     7
+    ],
+    "state.messageReadable": [
+     21,
+     0
+    ],
+    "state.wholeMessageReachable": [
+     20,
+     1
+    ],
+    "state.actionCanBeTaken": [
+     7,
+     2
+    ],
+    "state.sendStaysClosedWhileDisconnected": [
+     3,
+     0
+    ],
+    "flow.emptySearchExplainsItself": [
+     3,
+     0
+    ],
+    "flow.emptyInboxExplainsItself": [
+     3,
+     0
+    ],
+    "empty.oneRecipe": [
+     3,
+     3
+    ],
+    "empty.readable": [
+     6,
+     0
+    ]
+   },
+   "screenshots": [
+    [
+     "1280x800_home_sb-expanded_dw-open_dark.png",
+     "749cdee385a8d0a23bd6caa62158f354067b7d45c1d924a52b390b1ac3b26b0a"
+    ],
+    [
+     "1280x800_home_sb-expanded_dw-open_light.png",
+     "b358b54f4443e241d8c8115f0947324cfbeff780cce5fa241d301c8f8e989560"
+    ],
+    [
+     "1280x800_home_sb-expanded_dw-closed_dark.png",
+     "938a45d5369078aa103ba57968ca711bdcf996f079b1e0e6110d8eba6f66db2b"
+    ],
+    [
+     "1280x800_home_sb-expanded_dw-closed_light.png",
+     "a78c70c8726fd6f50fe29b4b5b7023a088c00ceecbad080c7ebc89fde7ae61f6"
+    ],
+    [
+     "1280x800_home_sb-collapsed_dw-open_dark.png",
+     "913598ebe2ac349487cbbd60d1886f48486890a1160a3359118603dc2463e323"
+    ],
+    [
+     "1280x800_home_sb-collapsed_dw-open_light.png",
+     "00b81b62313ade16712b7feaf8af8a28b394f79dddd106ead4ac18460632756f"
+    ],
+    [
+     "1280x800_home_sb-collapsed_dw-closed_dark.png",
+     "2b7ace4e95895944e1bf1dc3b10da95b52b83d0f8d2c8d057d6e4f058e406139"
+    ],
+    [
+     "1280x800_home_sb-collapsed_dw-closed_light.png",
+     "e2a35f42e9016e1ca0b81a8e7eeeb1ab196ae8fe113d543c76f34d25076d9b25"
+    ],
+    [
+     "1280x800_session_sb-expanded_dw-open_dark.png",
+     "a0c3eacffd3da4b33e1e60d589dec3406e49092c3c656bef21b9d095eeab0c88"
+    ],
+    [
+     "1280x800_session_sb-expanded_dw-open_light.png",
+     "a21c4e900c585f3ebfa1d9bb0c012d74ee8ac8cff2a2841e3b38f017c1ee12ee"
+    ],
+    [
+     "1280x800_session_sb-expanded_dw-closed_dark.png",
+     "9737d283b62dffc3ef304441400734389b88fe32071c14f476a2d7d7db5d826a"
+    ],
+    [
+     "1280x800_session_sb-expanded_dw-closed_light.png",
+     "7c7ceb613e3fd62bd94c800931eb337b636c35fc149f2c9f196f3da24e4249a7"
+    ],
+    [
+     "1280x800_session_sb-collapsed_dw-open_dark.png",
+     "bd36d1759d33380d37560e83d528b579b7ed9b97ad843407554e34b8dd97eceb"
+    ],
+    [
+     "1280x800_session_sb-collapsed_dw-open_light.png",
+     "2e1418b8bfc9f4927a69d39f55cbc54c1c35d3b11d49416b9e6e894fb34589dd"
+    ],
+    [
+     "1280x800_session_sb-collapsed_dw-closed_dark.png",
+     "699824c7cd133892777d4cff94321a91124022f56b5ff7b04e9dbb0ae34093d1"
+    ],
+    [
+     "1280x800_session_sb-collapsed_dw-closed_light.png",
+     "e2474336dd449af57213ab6a943b0b23f0189c654a11acda0415ff79f5fe6d21"
+    ],
+    [
+     "1280x800_session_sb-expanded_dw-open_dark_cycle.png",
+     "d673b8bdd906434c6f765bb64e119eced70dcaf248164b93c1040b12b8e706a2"
+    ],
+    [
+     "1280x800_session_sb-expanded_dw-closed_dark_cycle.png",
+     "fea074fa4e63a30cbeb1c5eaf4f26911413e3630cfb0849185e04315f3b8fa81"
+    ],
+    [
+     "1280x800_project_sb-expanded_dw-open_dark.png",
+     "852b96cbdcd3103d7a63dee18a3ecf9e261c5ef32ada5e3cc4a79a992c9f74cb"
+    ],
+    [
+     "1280x800_project_sb-collapsed_dw-open_dark.png",
+     "525a4814e501084a95857f090daf77204c76562ac776ea5d10766bbb2719b592"
+    ],
+    [
+     "1280x800_session_sb-collapsed_dw-open_dark_pending.png",
+     "ce4960b725596a8f89ed3a695caa991db21d90e5723f4060fed725de689615a8"
+    ],
+    [
+     "1280x800_session_sb-collapsed_dw-open_dark_notice.png",
+     "bf023e4df7ae74b252bd58024503a032f6a03543a10f9fc932fb4f76afd8d61c"
+    ],
+    [
+     "1280x800_session_sb-collapsed_dw-open_dark_disconnected.png",
+     "6ab279e0523e48abd5d9f5e5360f2d08ab1d8c3ee36267e350a6cbd93a5b3118"
+    ],
+    [
+     "1280x800_session_sb-collapsed_dw-open_dark_failed.png",
+     "b5e90699d5e90d322deecbf8a76a4d17af07ced8e930fbe02c298bb0314c09a1"
+    ],
+    [
+     "1280x800_session_sb-collapsed_dw-open_dark_loading.png",
+     "7e40c6793939f4bde94759be4ff78069850ce05fda1a986e9e7ca4db5eb9d36d"
+    ],
+    [
+     "1280x800_session_sb-expanded_dw-open_dark_pending.png",
+     "c557919a84ecaa2d13035adca9608c1c9042cdf951d72f8c3e710f522a65178e"
+    ],
+    [
+     "1280x800_session_sb-expanded_dw-open_dark_failed.png",
+     "89169a125e663e43b093c35e3c822e4dd4adb5b587438021bbc7baeb07a19587"
+    ],
+    [
+     "1280x800_home_sb-expanded_dw-open_dark_empty-all.png",
+     "ad46420d937a53aff622ec01038d8df0af0397b2fc5022e07a4ee4facd5d14e0"
+    ],
+    [
+     "1280x800_session_sb-expanded_dw-closed_dark_empty-messages.png",
+     "59d1ec57b0fc2051f865d13baad13302800e027517da613c78aabe7d3cce12ed"
+    ],
+    [
+     "1024x768_home_sb-expanded_dw-open_dark.png",
+     "0f60864bc800db585a2a08b8bac1e2beb2b231732720427cdb3061d7adc1952b"
+    ],
+    [
+     "1024x768_home_sb-expanded_dw-open_light.png",
+     "2e6f6e81d776a0323dbae07b5451bb57f436f8897e58c6ed5ff71a0bb2ee8173"
+    ],
+    [
+     "1024x768_home_sb-expanded_dw-closed_dark.png",
+     "6fb3c9bd1adbf278c8f13de9b46ea54369df4cb4fb1a4d1efb136d2dbcf633e2"
+    ],
+    [
+     "1024x768_home_sb-expanded_dw-closed_light.png",
+     "1c6fcfc2ee2966348b47c9c0dfe20bc19e587bb381c750695e62b706c1b0ea13"
+    ],
+    [
+     "1024x768_home_sb-collapsed_dw-open_dark.png",
+     "652a0f9711df1f2913737c7d5feccf77809f921d20f49df4c1b45a2c201e8af1"
+    ],
+    [
+     "1024x768_home_sb-collapsed_dw-open_light.png",
+     "e6df9632b0e67e15121f0eb9e1d7e773c8e6631fd56ab7411110a13276f6485f"
+    ],
+    [
+     "1024x768_home_sb-collapsed_dw-closed_dark.png",
+     "98923a1710c37a6918367d9ecbad63d191c668f802431cc086497a228159b4d6"
+    ],
+    [
+     "1024x768_home_sb-collapsed_dw-closed_light.png",
+     "dcac30396b83ae83ea3fffca8d519ae9c5e5def68dbe24af600657420f81788f"
+    ],
+    [
+     "1024x768_session_sb-expanded_dw-open_dark.png",
+     "58c621941b95d4cb78a5080eca108c09e20d0b3e8f02c18d8de08b9474363812"
+    ],
+    [
+     "1024x768_session_sb-expanded_dw-open_light.png",
+     "96ec6ffc9b55ee5094d2b0ce955a5bf9c3467994ebcec2bb27a4deb2892fa89a"
+    ],
+    [
+     "1024x768_session_sb-expanded_dw-closed_dark.png",
+     "1ddb29965c27d6c6e9a53337f196a855653589684f71771fd0c24f9c941e4528"
+    ],
+    [
+     "1024x768_session_sb-expanded_dw-closed_light.png",
+     "4b9f368decc187a4524925ab232326c3656edd254c9c49213d6845a553d7b936"
+    ],
+    [
+     "1024x768_session_sb-collapsed_dw-open_dark.png",
+     "aa4e4e6acc8f4b1e563f624e0472a78865b1db9311fca1a2cff3c8b03b8faa3d"
+    ],
+    [
+     "1024x768_session_sb-collapsed_dw-open_light.png",
+     "465dafeeca7ad5b5761fdb2055b57b2c39daf486aa533f1751330a21dcbd4bfd"
+    ],
+    [
+     "1024x768_session_sb-collapsed_dw-closed_dark.png",
+     "335fa605d0bc752fe64f5168c0bd5a961fabe3cbcc5d8560e1310aa50d9b5a8d"
+    ],
+    [
+     "1024x768_session_sb-collapsed_dw-closed_light.png",
+     "29598a225efee77ee6ef320035417986c762c9619a282c2f8291b65bb0817184"
+    ],
+    [
+     "1024x768_session_sb-expanded_dw-open_dark_cycle.png",
+     "1c6ff8f6a6abeca4f3336b831a1cffe57c2111cb58c3bf96a25ea4cf003e9170"
+    ],
+    [
+     "1024x768_session_sb-expanded_dw-closed_dark_cycle.png",
+     "2339444b36891f596a184735d579efdad5968d6077a1786b6667f6da22fe38df"
+    ],
+    [
+     "1024x768_project_sb-expanded_dw-open_dark.png",
+     "a696ca777f430da45d144e357d4226e0978c3f7857ceda8b1552fcabca280531"
+    ],
+    [
+     "1024x768_project_sb-collapsed_dw-open_dark.png",
+     "8ddf56d029d5a885ce3a8829c340efdcc71779340137bddd08da53c310dcb233"
+    ],
+    [
+     "1024x768_session_sb-collapsed_dw-open_dark_pending.png",
+     "9098383c5fb04927032b4a8c6f68092424deccf2bb91de50dadb5a14eadcb0c1"
+    ],
+    [
+     "1024x768_session_sb-collapsed_dw-open_dark_notice.png",
+     "ba6da996da53a43de5a955d8c952d4de03f12d319646868a3b2b5b5de2c7f881"
+    ],
+    [
+     "1024x768_session_sb-collapsed_dw-open_dark_disconnected.png",
+     "e525fcfffcd0bbaae74bd026364df81e41a992ffe55a36ab4c0dcb9f57262b81"
+    ],
+    [
+     "1024x768_session_sb-collapsed_dw-open_dark_failed.png",
+     "ab74d4d53c4909d739468cf1fe1b62c54834bde61f1757d42c0482140e4ce49e"
+    ],
+    [
+     "1024x768_session_sb-collapsed_dw-open_dark_loading.png",
+     "0501187693d1db0d28f13265e085501c32ef80880637104cc44aa660409a90dd"
+    ],
+    [
+     "1024x768_session_sb-expanded_dw-open_dark_pending.png",
+     "29401e9298dd8827425c9778bd53ebe87a178952a1579de8fa059f595c69a296"
+    ],
+    [
+     "1024x768_session_sb-expanded_dw-open_dark_failed.png",
+     "d9c7d1f82e89b1a53084a3c58119eafc4c09921b48d531ec3896240ab3aa5f17"
+    ],
+    [
+     "1024x768_home_sb-expanded_dw-open_dark_empty-all.png",
+     "3545adcd8d7754389f13aabe38f5353af4d72ac2825a35647bec817be4094e9e"
+    ],
+    [
+     "1024x768_session_sb-expanded_dw-closed_dark_empty-messages.png",
+     "b9ec48c59b949351d2aa03b2a8e1d9c34997951a2eafe68c52b631b7637b10ad"
+    ],
+    [
+     "800x560_home_sb-expanded_dw-open_dark.png",
+     "0c3e06a0bc632c94fdc19af3e64efe2e56015e62435365d6b051e2a77c569337"
+    ],
+    [
+     "800x560_home_sb-expanded_dw-open_light.png",
+     "201208bd7421f6a944a6268b53fd87030b3622d91ff04c939b8912b4bfb198bb"
+    ],
+    [
+     "800x560_home_sb-expanded_dw-closed_dark.png",
+     "3955aa181fd966b17904e1cdeea58745303ed8573922d466fb71a9c0f3ba51f6"
+    ],
+    [
+     "800x560_home_sb-expanded_dw-closed_light.png",
+     "2f1ced336f8bde43034d1c7d553303a9c5e3b53202a93e026a6a42d353db4d55"
+    ],
+    [
+     "800x560_home_sb-collapsed_dw-open_dark.png",
+     "02e8f234494a4df0ce7fab7f8ba75f031e7c43f336092ba6cebf9f12a67114fb"
+    ],
+    [
+     "800x560_home_sb-collapsed_dw-open_light.png",
+     "532fe7ad09b856995b4a37d6d9b61ad529f6382f733d4b87eafc9a80ba3b5050"
+    ],
+    [
+     "800x560_home_sb-collapsed_dw-closed_dark.png",
+     "fca7569ce5fee0066854b2693043a4bd16345e9e10a1e98c05c7a85bccd421ff"
+    ],
+    [
+     "800x560_home_sb-collapsed_dw-closed_light.png",
+     "62cbee5738f84fbbafe0843590e1d644349e8509b0737ea3ffd778e32d140ddb"
+    ],
+    [
+     "800x560_session_sb-expanded_dw-open_dark.png",
+     "be20104ccdf000c6f30e2cde519f27571d9fef45ec93a4a8fb24908496f31384"
+    ],
+    [
+     "800x560_session_sb-expanded_dw-open_light.png",
+     "95f07444612c9d7c541ff87283074b0d489f33d0a73f7d75b5022f0ae4f17891"
+    ],
+    [
+     "800x560_session_sb-expanded_dw-closed_dark.png",
+     "caac8f54d00e94c5deabac06b44b20f9c9683f5ec26152523e7b3db6395e86d0"
+    ],
+    [
+     "800x560_session_sb-expanded_dw-closed_light.png",
+     "77ae02321ef17a9a4cbf71cda0a72ceb0c2f731848db74711b52d815e55893ea"
+    ],
+    [
+     "800x560_session_sb-collapsed_dw-open_dark.png",
+     "917caa3a6659e88fa59c02cb23e6368982d18ff97dfa8859e99b7889cc770f3f"
+    ],
+    [
+     "800x560_session_sb-collapsed_dw-open_light.png",
+     "8530829db3a324333431cd0413ee49892d8ec609ecd75b4cb2b16130f36fd73f"
+    ],
+    [
+     "800x560_session_sb-collapsed_dw-closed_dark.png",
+     "84111dd411d34f21f9af5a90eed75e888e37da948db0f3a83e785cf4a00e3a12"
+    ],
+    [
+     "800x560_session_sb-collapsed_dw-closed_light.png",
+     "8ed0a3d5927db4a70158de3c4d284966cc900e7c033aae5602d6c18e75ab7473"
+    ],
+    [
+     "800x560_session_sb-expanded_dw-open_dark_cycle.png",
+     "831860cd2506166f235ce406285ff7375ef70371321e81cc22336d3668eb8b1c"
+    ],
+    [
+     "800x560_session_sb-expanded_dw-closed_dark_cycle.png",
+     "0a55222582870ee557ee0f97880f15b1076854b54eb66b9114d5a357c90a54a1"
+    ],
+    [
+     "800x560_project_sb-expanded_dw-open_dark.png",
+     "f558f0cde4724c7c8ef7ddfe8d82d387eab15f21a61960c1e90d669829d2fe9c"
+    ],
+    [
+     "800x560_project_sb-collapsed_dw-open_dark.png",
+     "0f00329135072218151f2b1b575e1ac344d0563e19a1a410edcdd427f3f725d7"
+    ],
+    [
+     "800x560_session_sb-collapsed_dw-open_dark_pending.png",
+     "dbfb11591a0ec905fadcb5aa8f8fd19b2d4dc995d9c7f53e1acff061aa192ad0"
+    ],
+    [
+     "800x560_session_sb-collapsed_dw-open_dark_notice.png",
+     "304dffb86ff8f1ed5215b55362b7e5b1df83fd528e1935c67e1ad29069a95e94"
+    ],
+    [
+     "800x560_session_sb-collapsed_dw-open_dark_disconnected.png",
+     "13f61df392c705c9cb546e9cd1239b7d9e620e2712f8a82f56dbdeccb79e067e"
+    ],
+    [
+     "800x560_session_sb-collapsed_dw-open_dark_failed.png",
+     "40def7ad4da563cd7aad0778bc4e74e0624c53646f39d6dbc006106e350717ff"
+    ],
+    [
+     "800x560_session_sb-collapsed_dw-open_dark_loading.png",
+     "2c7c151f68822efa98cdb88162c0271724c361a3e702b683ba9a96c3b0c3c9e5"
+    ],
+    [
+     "800x560_session_sb-expanded_dw-open_dark_pending.png",
+     "286ac5e9861b7ebc89c1de572809321fa2ee18c8f1d8c01ab325a1705b6ec0ed"
+    ],
+    [
+     "800x560_session_sb-expanded_dw-open_dark_failed.png",
+     "61fd6aaa101a62e3dbf444795031755788d3f18422a49ebc516cb87eff4f92e5"
+    ],
+    [
+     "800x560_home_sb-expanded_dw-open_dark_empty-all.png",
+     "c59ea22463eae6b900e9b2aba061578a9333b3b730f1a83065ed09d2646cad72"
+    ],
+    [
+     "800x560_session_sb-expanded_dw-closed_dark_empty-messages.png",
+     "2cb14681a2251752ea8a58a432666bca57be46edadf7a77ec829b4150cb0b2d8"
+    ]
+   ]
+  },
+  "candidate2": {
+   "browser": "Chrome/159.0.8154.112",
+   "page": "fixture",
+   "scale": 1,
+   "states": 87,
+   "states_with_failure": 0,
+   "failed_checks": 0,
+   "by_check": {
+    "page.noHorizontalScroll": [
+     87,
+     0
+    ],
+    "page.noVerticalScroll": [
+     87,
+     0
+    ],
+    "harness.ready": [
+     87,
+     0
+    ],
+    "controls.hitAreaAtLeast24": [
+     87,
+     0
+    ],
+    "controls.hitAreasDoNotOverlap": [
+     87,
+     0
+    ],
+    "controls.radiusOnScale": [
+     87,
+     0
+    ],
+    "controls.nothingBelow11px": [
+     87,
+     0
+    ],
+    "floating.oneEdge": [
+     87,
+     0
+    ],
+    "hints.readable": [
+     87,
+     0
+    ],
+    "drawer.insideViewportX": [
+     57,
+     0
+    ],
+    "drawer.noHorizontalScroll": [
+     57,
+     0
+    ],
+    "drawer.nothingSticksOut": [
+     57,
+     0
+    ],
+    "drawer.textWrapsOrTruncates": [
+     57,
+     0
+    ],
+    "drawer.clampedTextIsClipped": [
+     54,
+     0
+    ],
+    "drawer.requiredButtonsPresent": [
+     54,
+     0
+    ],
+    "drawer.buttonsNotClippedX": [
+     57,
+     0
+    ],
+    "drawer.clearOfDock": [
+     57,
+     0
+    ],
+    "drawer.clearOfComposer": [
+     57,
+     0
+    ],
+    "drawer.clearOfTopbar": [
+     57,
+     0
+    ],
+    "drawer.clearOfSidebar": [
+     57,
+     0
+    ],
+    "drawer.controlsReachable": [
+     54,
+     0
+    ],
+    "drawer.end.reachable": [
+     57,
+     0
+    ],
+    "drawer.end.lastInboxVisible": [
+     54,
+     0
+    ],
+    "drawer.end.lastRecentVisible": [
+     54,
+     0
+    ],
+    "drawer.end.closeVisible": [
+     57,
+     0
+    ],
+    "drawer.end.footVisible": [
+     57,
+     0
+    ],
+    "sidebar.rowsKeepBadgeAndDot": [
+     45,
+     0
+    ],
+    "sidebar.longNamesTruncate": [
+     45,
+     0
+    ],
+    "sidebar.railTextSingleLine": [
+     45,
+     0
+    ],
+    "sidebar.listScrollsInside": [
+     42,
+     0
+    ],
+    "sidebar.activeSessionIdentifiable": [
+     42,
+     0
+    ],
+    "sidebar.clearOfDock": [
+     45,
+     0
+    ],
+    "sidebar.clearOfTopbar": [
+     45,
+     0
+    ],
+    "sidebar.clearOfComposer": [
+     45,
+     0
+    ],
+    "sidebar.actionsVisible": [
+     45,
+     0
+    ],
+    "topbar.singleRow": [
+     87,
+     0
+    ],
+    "topbar.noHorizontalOverflow": [
+     87,
+     0
+    ],
+    "topbar.groupsDoNotOverlap": [
+     87,
+     0
+    ],
+    "topbar.actionsKept": [
+     87,
+     0
+    ],
+    "topbar.titleTruncatesFirst": [
+     87,
+     0
+    ],
+    "topbar.clearOfDock": [
+     87,
+     0
+    ],
+    "topbar.clearOfComposer": [
+     87,
+     0
+    ],
+    "content.noHorizontalScroll": [
+     87,
+     0
+    ],
+    "content.notesWrapInsidePane": [
+     87,
+     0
+    ],
+    "dock.insideViewport": [
+     87,
+     0
+    ],
+    "dock.buttonsVisible": [
+     87,
+     0
+    ],
+    "dock.clearOfDrawer": [
+     87,
+     0
+    ],
+    "composer.inputVisible": [
+     84,
+     0
+    ],
+    "composer.notCovered": [
+     84,
+     0
+    ],
+    "composer.clearOfDock": [
+     84,
+     0
+    ],
+    "flow.projectOpensWithNewSessionEntry": [
+     3,
+     0
+    ],
+    "flow.backHome": [
+     3,
+     0
+    ],
+    "flow.searchFindsOldSession": [
+     3,
+     0
+    ],
+    "flow.searchPickOpensSession": [
+     3,
+     0
+    ],
+    "flow.escapeClosesSearch": [
+     6,
+     0
+    ],
+    "flow.escapeClosesInbox": [
+     6,
+     0
+    ],
+    "flow.pickerOpensAndEscapeCloses": [
+     3,
+     0
+    ],
+    "floating.paletteEdge": [
+     3,
+     0
+    ],
+    "flow.activityOpenKeepsInputUsable": [
+     3,
+     0
+    ],
+    "flow.activityCloseReturnsToChat": [
+     3,
+     0
+    ],
+    "flow.escapeClosesActivity": [
+     3,
+     0
+    ],
+    "flow.panesScrollOnTheirOwn": [
+     3,
+     0
+    ],
+    "focus.reachable": [
+     15,
+     0
+    ],
+    "focus.ringVisible": [
+     15,
+     0
+    ],
+    "focus.ringNotClipped": [
+     15,
+     0
+    ],
+    "focus.regionsCovered": [
+     15,
+     0
+    ],
+    "state.messageShown": [
+     21,
+     0
+    ],
+    "state.messageReadable": [
+     21,
+     0
+    ],
+    "state.wholeMessageReachable": [
+     21,
+     0
+    ],
+    "state.actionCanBeTaken": [
+     9,
+     0
+    ],
+    "state.sendStaysClosedWhileDisconnected": [
+     3,
+     0
+    ],
+    "flow.emptySearchExplainsItself": [
+     3,
+     0
+    ],
+    "flow.emptyInboxExplainsItself": [
+     3,
+     0
+    ],
+    "empty.oneRecipe": [
+     6,
+     0
+    ],
+    "empty.readable": [
+     6,
+     0
+    ]
+   },
+   "screenshots": [
+    [
+     "1280x800_home_sb-expanded_dw-open_dark.png",
+     "8ee611ddd1b1bad3c860d6bc7a28842abfd5e9e1adc9e8dca8190f397150f461"
+    ],
+    [
+     "1280x800_home_sb-expanded_dw-open_light.png",
+     "e19d290fd1ef65269f5ad75b77ea6c9ad335de8857dd7646e56e2f5a69e22b0c"
+    ],
+    [
+     "1280x800_home_sb-expanded_dw-closed_dark.png",
+     "61d73e4e596552948c7b07020b461af5fd723397280cb32e7d17a6ceaaa5ebe2"
+    ],
+    [
+     "1280x800_home_sb-expanded_dw-closed_light.png",
+     "8ef65da2b976fa58984e0c92c5907c6fff8c7bb16f2e26f2f49187bbadc0c2ba"
+    ],
+    [
+     "1280x800_home_sb-collapsed_dw-open_dark.png",
+     "73464d3c128119788df7b8e0ae0949c274f24cb839001cbd977de479896c7d79"
+    ],
+    [
+     "1280x800_home_sb-collapsed_dw-open_light.png",
+     "c47141c10988bb1c52403c5656f59a1902e000a54bb4fd800a41f682d68ed807"
+    ],
+    [
+     "1280x800_home_sb-collapsed_dw-closed_dark.png",
+     "950f1eaf284258781839bc321187406903e5c38f0a62b1a6b8d324f01eb78b17"
+    ],
+    [
+     "1280x800_home_sb-collapsed_dw-closed_light.png",
+     "608ca208f955ae315bae2a10f98e489e79e0b1ade6ad1d4e3b71698111848a58"
+    ],
+    [
+     "1280x800_session_sb-expanded_dw-open_dark.png",
+     "c703b1aa4eaeff1703b033604aeaee1779099edb35100247a1014164a383032e"
+    ],
+    [
+     "1280x800_session_sb-expanded_dw-open_light.png",
+     "0cfebc9bc3082f69fc92c3d7b9379a65aff0091cf563bb749eb05a7c42dec3cf"
+    ],
+    [
+     "1280x800_session_sb-expanded_dw-closed_dark.png",
+     "ba19a7fb6b09b3712fb1cb283f0671cfa76d31e6de325208414e0dcbfc165b0d"
+    ],
+    [
+     "1280x800_session_sb-expanded_dw-closed_light.png",
+     "41ddf4c658532152000b0ceedb7b744d0147f563e7deb0107f004b7d967873ee"
+    ],
+    [
+     "1280x800_session_sb-collapsed_dw-open_dark.png",
+     "291a476b411b45dcc8fff3c1c32a276fc776df0872691d35fcbf92b4b85424f6"
+    ],
+    [
+     "1280x800_session_sb-collapsed_dw-open_light.png",
+     "97045c4ad23d3a3f86b36ec3f8bb84d5e511320603285d8ea592368a6c79f537"
+    ],
+    [
+     "1280x800_session_sb-collapsed_dw-closed_dark.png",
+     "36a78d6f4a4190430f3132f87afc6c6917700ee22b03cfeec66f3feaf2c9e886"
+    ],
+    [
+     "1280x800_session_sb-collapsed_dw-closed_light.png",
+     "219b7801eb5333dc51d059eff80f2bd75fe4531516964a878d8be8740796633d"
+    ],
+    [
+     "1280x800_session_sb-expanded_dw-open_dark_cycle.png",
+     "5eb1d5dbcdbe90681fe8fa973663aa667bc1390ed8c6de2f3d62585a3ff60232"
+    ],
+    [
+     "1280x800_session_sb-expanded_dw-closed_dark_cycle.png",
+     "b0f9446eae9678a816e961c97b71ebdc1964993cfe83e17cf52a9e4730d60b18"
+    ],
+    [
+     "1280x800_project_sb-expanded_dw-open_dark.png",
+     "df7c28587d7503c0f268bc6b29ee3926758a380b89b2f94af41a94b13bfe1c1b"
+    ],
+    [
+     "1280x800_project_sb-collapsed_dw-open_dark.png",
+     "52575a1a5ae4f85680972fca54d8206b06dc7a5dc81d60e75c565410397f9f7d"
+    ],
+    [
+     "1280x800_session_sb-collapsed_dw-open_dark_pending.png",
+     "964efbded072c67a87d2e93557cda55b7482c6b5aa888f9d1427fd7b362ab2d2"
+    ],
+    [
+     "1280x800_session_sb-collapsed_dw-open_dark_notice.png",
+     "afbe78f2ebbd24800c465b28afb2da12ab06f4adb1c8fe828a85d828aa6c3d9a"
+    ],
+    [
+     "1280x800_session_sb-collapsed_dw-open_dark_disconnected.png",
+     "77e6eb76a3fc84d3ee2031f942b606edf04416a9adba7515a74cc11e51636995"
+    ],
+    [
+     "1280x800_session_sb-collapsed_dw-open_dark_failed.png",
+     "dc6652da87ca17800be62c4975f534e0072a0ce794cd0696e3a75e408ee5094d"
+    ],
+    [
+     "1280x800_session_sb-collapsed_dw-open_dark_loading.png",
+     "80d7c314568d7497a63d9af5f2d3605f74bd9cfffb5ff506654e3113130b0cfd"
+    ],
+    [
+     "1280x800_session_sb-expanded_dw-open_dark_pending.png",
+     "c83d9110ee590336115f7063dbcd51f7941bb5e38dadbb786033c21990752e9e"
+    ],
+    [
+     "1280x800_session_sb-expanded_dw-open_dark_failed.png",
+     "37e16736d30ec42d4eda680a60e85e17575c653a2004b1c640ecb5273dbabc1a"
+    ],
+    [
+     "1280x800_home_sb-expanded_dw-open_dark_empty-all.png",
+     "b10dc2a9f97adcb1dced463e99f91a6d25070e926fadfadcbf538f099c87f209"
+    ],
+    [
+     "1280x800_session_sb-expanded_dw-closed_dark_empty-messages.png",
+     "db804e8c7fe28d9f68a798204adf3d379537265375acfb578f290eabbb23eece"
+    ],
+    [
+     "1024x768_home_sb-expanded_dw-open_dark.png",
+     "d0682588817877998de3bc5377c7d8cc0bd3e416e2b3e31ee15b9b143be1b588"
+    ],
+    [
+     "1024x768_home_sb-expanded_dw-open_light.png",
+     "76407f70b4e57e0a74d73dc09ad7ac71f973e71a3ad9f5ec9d6d29bf630fa02e"
+    ],
+    [
+     "1024x768_home_sb-expanded_dw-closed_dark.png",
+     "70efe91a60116320d6663c5b80322b31262206b6d23e603a690fae7a9b6ca36f"
+    ],
+    [
+     "1024x768_home_sb-expanded_dw-closed_light.png",
+     "a6205e8fa6479f1ccade0c3c028204f53a05bff296ec1ef9d80728ea380068f9"
+    ],
+    [
+     "1024x768_home_sb-collapsed_dw-open_dark.png",
+     "c914cb028a1d2ca48dc1679e6292ccb738a59dac0fcae08070029523a3f7e065"
+    ],
+    [
+     "1024x768_home_sb-collapsed_dw-open_light.png",
+     "71cf81cd2f53ee0b9cbb38486f4c9691df646b2dd8a44a4e5b6734701628976f"
+    ],
+    [
+     "1024x768_home_sb-collapsed_dw-closed_dark.png",
+     "798144c3ce0406abb93b1c99cd5862e5a15a6c1e6efcf90cd828216d7608a243"
+    ],
+    [
+     "1024x768_home_sb-collapsed_dw-closed_light.png",
+     "dfc726a20219d240d8262266b7a08cd75e8f5f17a28730c1543b35a16a293954"
+    ],
+    [
+     "1024x768_session_sb-expanded_dw-open_dark.png",
+     "046dab512cab3fd49996d6c01a4ecffd61e198cac8796efb4fd9985ef9372b25"
+    ],
+    [
+     "1024x768_session_sb-expanded_dw-open_light.png",
+     "cdf7b840c74c10de056711928a6255fdc6ca6eaa6c21e303cb473a7c8a089eb4"
+    ],
+    [
+     "1024x768_session_sb-expanded_dw-closed_dark.png",
+     "a61e62a88fedd182f2ab85b24620fab38c0f885be9e4de6ad20c9455331e326e"
+    ],
+    [
+     "1024x768_session_sb-expanded_dw-closed_light.png",
+     "61a7a61380bb97896cdbf5509c69f5b014330ba151a50fc870337b052ec169f7"
+    ],
+    [
+     "1024x768_session_sb-collapsed_dw-open_dark.png",
+     "d58de0caa4dc2ade4114524d1fb71e8fee959aea2dde25b0e0642e5b0d335156"
+    ],
+    [
+     "1024x768_session_sb-collapsed_dw-open_light.png",
+     "d01e5174d1ca37cee128e2e800589123770e1f1ed7fa87d27571b215964884f6"
+    ],
+    [
+     "1024x768_session_sb-collapsed_dw-closed_dark.png",
+     "3431b3546fdedef771b21ce20ceb45ca247db0ec51c9774e429ea8fadadbbd6e"
+    ],
+    [
+     "1024x768_session_sb-collapsed_dw-closed_light.png",
+     "3b6ac5160f2388b98432ed56f0e3e71a554b86f37381670dda4c1c58af13954f"
+    ],
+    [
+     "1024x768_session_sb-expanded_dw-open_dark_cycle.png",
+     "790b725b58a9b44ff38a73f37abf316b62e0d53ad1b34352239a07078afd740f"
+    ],
+    [
+     "1024x768_session_sb-expanded_dw-closed_dark_cycle.png",
+     "68c2b7fd5050a87e7fcb76d1f62ac42ce33f70f2347a3d8825157b850de00b28"
+    ],
+    [
+     "1024x768_project_sb-expanded_dw-open_dark.png",
+     "70bf4036b31283c5e975695e0ab2e0c1def437a8995d50c1a2cc0fafad77c184"
+    ],
+    [
+     "1024x768_project_sb-collapsed_dw-open_dark.png",
+     "993ff3f7f18b01bcd636c185146c432f82bc92518d62fce50285959ab7cf788f"
+    ],
+    [
+     "1024x768_session_sb-collapsed_dw-open_dark_pending.png",
+     "943c1b3d5430f4118136f032abdad33b54d235691c8cee4e2deb25dee2bf1954"
+    ],
+    [
+     "1024x768_session_sb-collapsed_dw-open_dark_notice.png",
+     "9829462be1276fbbebd4923c0a0383adcab672ec81a94010e792d0e13014c485"
+    ],
+    [
+     "1024x768_session_sb-collapsed_dw-open_dark_disconnected.png",
+     "d890a75585eca45e775b3841448391fb57cf806aac36ec1510cd3b3200688e6f"
+    ],
+    [
+     "1024x768_session_sb-collapsed_dw-open_dark_failed.png",
+     "d346df0a4c2ca3a86c2cacf64578fb56007c4d84a51d6293bd8536f1701cff46"
+    ],
+    [
+     "1024x768_session_sb-collapsed_dw-open_dark_loading.png",
+     "28935febd952e0c52dcafd055774773a982fc4853524f7ef1dbbed5c1275e09a"
+    ],
+    [
+     "1024x768_session_sb-expanded_dw-open_dark_pending.png",
+     "fbbfabf6b2702b6f741cd20d89719ac4433520af0257f1e44fb82c43594c9e78"
+    ],
+    [
+     "1024x768_session_sb-expanded_dw-open_dark_failed.png",
+     "7c6d86e2f82ce41a3e4eccc749d93e0b46e1bd25bea3ea6183dabfe7ec03da85"
+    ],
+    [
+     "1024x768_home_sb-expanded_dw-open_dark_empty-all.png",
+     "bd3516c66d03303eb0d0fbedbe459f03197ddbf973089dfd29bcaecf0adaa3b8"
+    ],
+    [
+     "1024x768_session_sb-expanded_dw-closed_dark_empty-messages.png",
+     "2a96e2253d5e2352bf49e8cafc4dfdab81c51c31d68a4d0e5de9345ec03f823a"
+    ],
+    [
+     "800x560_home_sb-expanded_dw-open_dark.png",
+     "4bd2ae6a00809b325bab96b799cdb10ea27460d068fbdae50666ba7bdd3d830e"
+    ],
+    [
+     "800x560_home_sb-expanded_dw-open_light.png",
+     "ce7d5697ea3c99b4ff8efa476ec8163e44f25e2584872861911361c48a91b2e1"
+    ],
+    [
+     "800x560_home_sb-expanded_dw-closed_dark.png",
+     "55785147b1901f150fcf5133a78bf4a76923944e6296acaf4b683bcbdedeb936"
+    ],
+    [
+     "800x560_home_sb-expanded_dw-closed_light.png",
+     "3d777f78fc8ac258813a53cba4ffb0eb7c81e649e35a691be8164ab0c91eaf6b"
+    ],
+    [
+     "800x560_home_sb-collapsed_dw-open_dark.png",
+     "2b7514bad782632ed9025dec0664308f37d8d039641dfd0b6fbdf7f1a9bb0819"
+    ],
+    [
+     "800x560_home_sb-collapsed_dw-open_light.png",
+     "1422cf329169178ded738924be412bea342dabff6fe6351e8eba534278b37481"
+    ],
+    [
+     "800x560_home_sb-collapsed_dw-closed_dark.png",
+     "5238abcab67161c735344c4dd64833eb2ce01e70e3ddd607ba46f3c061c29aab"
+    ],
+    [
+     "800x560_home_sb-collapsed_dw-closed_light.png",
+     "5a07f88aca9c38c14074f04b081d24ddf71f9fce0edb9a7e26c72e5537a3dc3f"
+    ],
+    [
+     "800x560_session_sb-expanded_dw-open_dark.png",
+     "44ea4f862eac5b0b8f774611525c5c454a9c14c56a8aabe2303535c1d2b7f45f"
+    ],
+    [
+     "800x560_session_sb-expanded_dw-open_light.png",
+     "ade7c6fbd915b9686bac5b02dd990311f3cc373e0016cae6ad67848ec0b11959"
+    ],
+    [
+     "800x560_session_sb-expanded_dw-closed_dark.png",
+     "ec71b57260911727e064efe4c22289c767211922006c85e5e3b4e20c2b8f5dea"
+    ],
+    [
+     "800x560_session_sb-expanded_dw-closed_light.png",
+     "e838d179b460eec0a4e5e1e80a225ffe0bd82dfd3063940bfc1fc9c064d5c4da"
+    ],
+    [
+     "800x560_session_sb-collapsed_dw-open_dark.png",
+     "daed7e44dbb84de808c7abffc46561b2b3576bbfc3e7b248a84bcf73d8c95c2e"
+    ],
+    [
+     "800x560_session_sb-collapsed_dw-open_light.png",
+     "e20401f3ddc0012a6ea1fb1e3752106ccb04cf5c4b1dd727129353748132368e"
+    ],
+    [
+     "800x560_session_sb-collapsed_dw-closed_dark.png",
+     "c313c2dba071036b25799e84d025fa8e4aec55a2cc090de645e3d76dfe25304a"
+    ],
+    [
+     "800x560_session_sb-collapsed_dw-closed_light.png",
+     "6d3040e88b87328a5cbf5c23ab8d1336add4e65e30d2d4b38548b0290786e318"
+    ],
+    [
+     "800x560_session_sb-expanded_dw-open_dark_cycle.png",
+     "37d731967bf86de89b8d04c25e83d622dd1efd16db7d66fb8d8ca68f44642f56"
+    ],
+    [
+     "800x560_session_sb-expanded_dw-closed_dark_cycle.png",
+     "6c77ed16b2d537e0778bd1c21a66ce97c36218f868702752cc921a2df17f2817"
+    ],
+    [
+     "800x560_project_sb-expanded_dw-open_dark.png",
+     "08d5bfa6cb962d88f7e6a620fcacc41791e00726089858fef49f648336b2d020"
+    ],
+    [
+     "800x560_project_sb-collapsed_dw-open_dark.png",
+     "847551bc903804c4758298950315bf110267d9dc3cc6b220956d8d121c5baae5"
+    ],
+    [
+     "800x560_session_sb-collapsed_dw-open_dark_pending.png",
+     "c884402d669b170fdc6d694a65dc4ada40b460f5d4b1a1a5a8e773f70095910d"
+    ],
+    [
+     "800x560_session_sb-collapsed_dw-open_dark_notice.png",
+     "a9060421262573f8381b4f9aefc04242feafc1c649cd0a644b3a6aeb43522bc9"
+    ],
+    [
+     "800x560_session_sb-collapsed_dw-open_dark_disconnected.png",
+     "79267f60739cfb6b48cfd054485e3b4c6b01b510c18b2ca61a18507601022cd0"
+    ],
+    [
+     "800x560_session_sb-collapsed_dw-open_dark_failed.png",
+     "d2046b27e65f5cc5cdad074c8be82f9c9f8c0cbcb8d90c27278cb966cfbd56b5"
+    ],
+    [
+     "800x560_session_sb-collapsed_dw-open_dark_loading.png",
+     "87146ea20b9674d652f73edd35df66e429007fcb500ceac71314989e84fd61c0"
+    ],
+    [
+     "800x560_session_sb-expanded_dw-open_dark_pending.png",
+     "dc988e01d7dbcf043ca61fa8e58b02afc921703c09b3acdbfe550e5f2039a358"
+    ],
+    [
+     "800x560_session_sb-expanded_dw-open_dark_failed.png",
+     "1b48a139c74640abcd1f310c1d9c75831e0a0a1a8e30b87e7d400b0f4c277181"
+    ],
+    [
+     "800x560_home_sb-expanded_dw-open_dark_empty-all.png",
+     "e870e263d1e1d842464056f3b8137d9bc1bce99a0c8d87ade774425e3f4c5a60"
+    ],
+    [
+     "800x560_session_sb-expanded_dw-closed_dark_empty-messages.png",
+     "591da99117622ea62387fb51eac22b080d1e605ce397e4890fb4d2ae62727396"
+    ]
+   ]
+  },
+  "candidate2-edge": {
+   "browser": "Edg/159.0.4402.55",
+   "page": "fixture",
+   "scale": 1,
+   "states": 87,
+   "states_with_failure": 0,
+   "failed_checks": 0,
+   "by_check": {
+    "page.noHorizontalScroll": [
+     87,
+     0
+    ],
+    "page.noVerticalScroll": [
+     87,
+     0
+    ],
+    "harness.ready": [
+     87,
+     0
+    ],
+    "controls.hitAreaAtLeast24": [
+     87,
+     0
+    ],
+    "controls.hitAreasDoNotOverlap": [
+     87,
+     0
+    ],
+    "controls.radiusOnScale": [
+     87,
+     0
+    ],
+    "controls.nothingBelow11px": [
+     87,
+     0
+    ],
+    "floating.oneEdge": [
+     87,
+     0
+    ],
+    "hints.readable": [
+     87,
+     0
+    ],
+    "drawer.insideViewportX": [
+     57,
+     0
+    ],
+    "drawer.noHorizontalScroll": [
+     57,
+     0
+    ],
+    "drawer.nothingSticksOut": [
+     57,
+     0
+    ],
+    "drawer.textWrapsOrTruncates": [
+     57,
+     0
+    ],
+    "drawer.clampedTextIsClipped": [
+     54,
+     0
+    ],
+    "drawer.requiredButtonsPresent": [
+     54,
+     0
+    ],
+    "drawer.buttonsNotClippedX": [
+     57,
+     0
+    ],
+    "drawer.clearOfDock": [
+     57,
+     0
+    ],
+    "drawer.clearOfComposer": [
+     57,
+     0
+    ],
+    "drawer.clearOfTopbar": [
+     57,
+     0
+    ],
+    "drawer.clearOfSidebar": [
+     57,
+     0
+    ],
+    "drawer.controlsReachable": [
+     54,
+     0
+    ],
+    "drawer.end.reachable": [
+     57,
+     0
+    ],
+    "drawer.end.lastInboxVisible": [
+     54,
+     0
+    ],
+    "drawer.end.lastRecentVisible": [
+     54,
+     0
+    ],
+    "drawer.end.closeVisible": [
+     57,
+     0
+    ],
+    "drawer.end.footVisible": [
+     57,
+     0
+    ],
+    "sidebar.rowsKeepBadgeAndDot": [
+     45,
+     0
+    ],
+    "sidebar.longNamesTruncate": [
+     45,
+     0
+    ],
+    "sidebar.railTextSingleLine": [
+     45,
+     0
+    ],
+    "sidebar.listScrollsInside": [
+     42,
+     0
+    ],
+    "sidebar.activeSessionIdentifiable": [
+     42,
+     0
+    ],
+    "sidebar.clearOfDock": [
+     45,
+     0
+    ],
+    "sidebar.clearOfTopbar": [
+     45,
+     0
+    ],
+    "sidebar.clearOfComposer": [
+     45,
+     0
+    ],
+    "sidebar.actionsVisible": [
+     45,
+     0
+    ],
+    "topbar.singleRow": [
+     87,
+     0
+    ],
+    "topbar.noHorizontalOverflow": [
+     87,
+     0
+    ],
+    "topbar.groupsDoNotOverlap": [
+     87,
+     0
+    ],
+    "topbar.actionsKept": [
+     87,
+     0
+    ],
+    "topbar.titleTruncatesFirst": [
+     87,
+     0
+    ],
+    "topbar.clearOfDock": [
+     87,
+     0
+    ],
+    "topbar.clearOfComposer": [
+     87,
+     0
+    ],
+    "content.noHorizontalScroll": [
+     87,
+     0
+    ],
+    "content.notesWrapInsidePane": [
+     87,
+     0
+    ],
+    "dock.insideViewport": [
+     87,
+     0
+    ],
+    "dock.buttonsVisible": [
+     87,
+     0
+    ],
+    "dock.clearOfDrawer": [
+     87,
+     0
+    ],
+    "composer.inputVisible": [
+     84,
+     0
+    ],
+    "composer.notCovered": [
+     84,
+     0
+    ],
+    "composer.clearOfDock": [
+     84,
+     0
+    ],
+    "flow.projectOpensWithNewSessionEntry": [
+     3,
+     0
+    ],
+    "flow.backHome": [
+     3,
+     0
+    ],
+    "flow.searchFindsOldSession": [
+     3,
+     0
+    ],
+    "flow.searchPickOpensSession": [
+     3,
+     0
+    ],
+    "flow.escapeClosesSearch": [
+     6,
+     0
+    ],
+    "flow.escapeClosesInbox": [
+     6,
+     0
+    ],
+    "flow.pickerOpensAndEscapeCloses": [
+     3,
+     0
+    ],
+    "floating.paletteEdge": [
+     3,
+     0
+    ],
+    "flow.activityOpenKeepsInputUsable": [
+     3,
+     0
+    ],
+    "flow.activityCloseReturnsToChat": [
+     3,
+     0
+    ],
+    "flow.escapeClosesActivity": [
+     3,
+     0
+    ],
+    "flow.panesScrollOnTheirOwn": [
+     3,
+     0
+    ],
+    "focus.reachable": [
+     15,
+     0
+    ],
+    "focus.ringVisible": [
+     15,
+     0
+    ],
+    "focus.ringNotClipped": [
+     15,
+     0
+    ],
+    "focus.regionsCovered": [
+     15,
+     0
+    ],
+    "state.messageShown": [
+     21,
+     0
+    ],
+    "state.messageReadable": [
+     21,
+     0
+    ],
+    "state.wholeMessageReachable": [
+     21,
+     0
+    ],
+    "state.actionCanBeTaken": [
+     9,
+     0
+    ],
+    "state.sendStaysClosedWhileDisconnected": [
+     3,
+     0
+    ],
+    "flow.emptySearchExplainsItself": [
+     3,
+     0
+    ],
+    "flow.emptyInboxExplainsItself": [
+     3,
+     0
+    ],
+    "empty.oneRecipe": [
+     6,
+     0
+    ],
+    "empty.readable": [
+     6,
+     0
+    ]
+   },
+   "screenshots": [
+    [
+     "1280x800_home_sb-expanded_dw-open_dark.png",
+     "6fd940c4de571863b9a969aa68c10d4af3fc92d3390b918d32304026b374324a"
+    ],
+    [
+     "1280x800_home_sb-expanded_dw-open_light.png",
+     "9678d931592a09400372d36b618b9813069b8a53ec48c3d968f803400800b18e"
+    ],
+    [
+     "1280x800_home_sb-expanded_dw-closed_dark.png",
+     "7c0e3b6d5a773d63a890a5ff47c0a9c265b71238f316cfd1df7851320756c306"
+    ],
+    [
+     "1280x800_home_sb-expanded_dw-closed_light.png",
+     "8f01a7631d20f6aa35739d52fd21b3ff47b4a95233d0aa9ece3867044e78539b"
+    ],
+    [
+     "1280x800_home_sb-collapsed_dw-open_dark.png",
+     "e093ed73867a67e65d9cbe69389aac86068c0d939cc0816d424bab807838872e"
+    ],
+    [
+     "1280x800_home_sb-collapsed_dw-open_light.png",
+     "d370e208e422bc82c0870ea2da9d266b3ea2b7f4d60814805be78a3021c4fd44"
+    ],
+    [
+     "1280x800_home_sb-collapsed_dw-closed_dark.png",
+     "950f1eaf284258781839bc321187406903e5c38f0a62b1a6b8d324f01eb78b17"
+    ],
+    [
+     "1280x800_home_sb-collapsed_dw-closed_light.png",
+     "608ca208f955ae315bae2a10f98e489e79e0b1ade6ad1d4e3b71698111848a58"
+    ],
+    [
+     "1280x800_session_sb-expanded_dw-open_dark.png",
+     "3ca7982b56f3da7c5a9c65d751439c2ad9ae9fc8805bfac3b968b8b1b10a1698"
+    ],
+    [
+     "1280x800_session_sb-expanded_dw-open_light.png",
+     "0139415f75af1d53e183c85068997dcaa481bc73be26c69c9f18dd0d6ef86dd8"
+    ],
+    [
+     "1280x800_session_sb-expanded_dw-closed_dark.png",
+     "0c4ad0507405d1d122c65d8a41d43ffb01be970caf61e5f08cdbe643fc8aca2b"
+    ],
+    [
+     "1280x800_session_sb-expanded_dw-closed_light.png",
+     "d4cc8a6b7d50fd4c84cfd3067f3af96b15792df5cc921c0ca5918c43886b809a"
+    ],
+    [
+     "1280x800_session_sb-collapsed_dw-open_dark.png",
+     "10c8f6921088e068360bcca36e7e55a79dab880b6ce2eef5e9e1252ce3e9d581"
+    ],
+    [
+     "1280x800_session_sb-collapsed_dw-open_light.png",
+     "c55f38cf6137a026d983d506f1790508f917d23bb94e32232ffab15a5d2930a0"
+    ],
+    [
+     "1280x800_session_sb-collapsed_dw-closed_dark.png",
+     "c2796c713d5fbdfcabb5e0f917828306d3e66c75553553849ff4ae43c0cbd7d7"
+    ],
+    [
+     "1280x800_session_sb-collapsed_dw-closed_light.png",
+     "4d415f5dcb6991acdbd6abf58b9024319080d44e323fa950bf068a14c4d21a75"
+    ],
+    [
+     "1280x800_session_sb-expanded_dw-open_dark_cycle.png",
+     "cc2a0d3feaebd72c131a23a9610de8cd0b86ad8c344917df3b40ac50a966fcc9"
+    ],
+    [
+     "1280x800_session_sb-expanded_dw-closed_dark_cycle.png",
+     "82c61552de7dbbcaea22eda5b483d3bb360758bd97df57c1b0f4acb53addc58d"
+    ],
+    [
+     "1280x800_project_sb-expanded_dw-open_dark.png",
+     "49fe4cfcf861626c12e2f0e8e45eaaaa944fb475c9a5222a3e64d31477eadf1b"
+    ],
+    [
+     "1280x800_project_sb-collapsed_dw-open_dark.png",
+     "6b5863df143ba99954daa5dc49cc3d163256be3ea5748a9cc39b94431013e999"
+    ],
+    [
+     "1280x800_session_sb-collapsed_dw-open_dark_pending.png",
+     "06d2081e528d893a7ac0cad8f6e1bde6fdc2e7001e662dee8aee100518c5515b"
+    ],
+    [
+     "1280x800_session_sb-collapsed_dw-open_dark_notice.png",
+     "f7bf6be3a632ca3d46d5917b7631e26ed51f7d4eee060663c64526f7d475a31d"
+    ],
+    [
+     "1280x800_session_sb-collapsed_dw-open_dark_disconnected.png",
+     "2deb4135d14fb72b52ad69f066fe0f43e6059215c948ab6b01e7fc38ccbcd68d"
+    ],
+    [
+     "1280x800_session_sb-collapsed_dw-open_dark_failed.png",
+     "40fe0e646340dde0c74e94c91fac493be47f6b76f7d122a99f672433c05fde6e"
+    ],
+    [
+     "1280x800_session_sb-collapsed_dw-open_dark_loading.png",
+     "c3592572bf8853b1bf84b3c2d9197c178a98a8dea77214094384c0c4228eaea3"
+    ],
+    [
+     "1280x800_session_sb-expanded_dw-open_dark_pending.png",
+     "c085424a7ed238a159c438f79e76eb41b5e363c9257feb17f11f917d76bdc14c"
+    ],
+    [
+     "1280x800_session_sb-expanded_dw-open_dark_failed.png",
+     "3063d7d431f1922523220cb6392d143aacdb62462433f309f9f359c47de98b24"
+    ],
+    [
+     "1280x800_home_sb-expanded_dw-open_dark_empty-all.png",
+     "fa8d87d11f9b66d9bd3c78d5446f0445d0fd3731d5b29e1e461ba226bc4d2f11"
+    ],
+    [
+     "1280x800_session_sb-expanded_dw-closed_dark_empty-messages.png",
+     "64d28a93c5b50f9664e75cfa9c280ec1d7f55a808e4a9024ac3cd58718c91b4a"
+    ],
+    [
+     "1024x768_home_sb-expanded_dw-open_dark.png",
+     "34bb1556d382f65ccdee12db0635a6ff9ba6968ed8ca25ecfce10cd1a1931d80"
+    ],
+    [
+     "1024x768_home_sb-expanded_dw-open_light.png",
+     "6861b74114ec3e22cebd8e5b08881b65a62cc460fee40eeb7dd9bf1e9f47b4f0"
+    ],
+    [
+     "1024x768_home_sb-expanded_dw-closed_dark.png",
+     "68934c840d68bf7d121abdb43d3ac808d9cfc0ed480e2f81c1bbeed13421241d"
+    ],
+    [
+     "1024x768_home_sb-expanded_dw-closed_light.png",
+     "7a548c0f8e83161889f8883626a8de6b729da973174bec4ac699aae0a2ce9709"
+    ],
+    [
+     "1024x768_home_sb-collapsed_dw-open_dark.png",
+     "18c0fcc38a5e1e45c73c758b08ba278c31e09bfdad993fbc93d5d1407fe640c6"
+    ],
+    [
+     "1024x768_home_sb-collapsed_dw-open_light.png",
+     "7cc6fcf9de76b0e53e5fc9c4e4634f1e3d0ec1e67c968cb3b8dc1009b940dfc5"
+    ],
+    [
+     "1024x768_home_sb-collapsed_dw-closed_dark.png",
+     "408a66d1fbe112e4cdb4d02ed55f19bdb0c43062aa9daa3d79f53e1ab22ab6ff"
+    ],
+    [
+     "1024x768_home_sb-collapsed_dw-closed_light.png",
+     "ecb8814fd30863794560460effc4b746b865d4610c50dc91d435d9716e5b25bd"
+    ],
+    [
+     "1024x768_session_sb-expanded_dw-open_dark.png",
+     "0c8e9fb038fad39b99a5542bcdfc886e8396a71fd039f6864a9b03d3e85e3929"
+    ],
+    [
+     "1024x768_session_sb-expanded_dw-open_light.png",
+     "5ea0c586909e371ca45f47cb651fb82b6df61b8d16cafcbec9ca965604cf589e"
+    ],
+    [
+     "1024x768_session_sb-expanded_dw-closed_dark.png",
+     "ee17fbbec0ddcd6a12f25df377f88e0bcdfb6d2d47ca3b05da13405b8cd5d90a"
+    ],
+    [
+     "1024x768_session_sb-expanded_dw-closed_light.png",
+     "747939b187ed3cff8ae50e73e7f1d3bd9a229d75d5b0f693999daeb218c21c28"
+    ],
+    [
+     "1024x768_session_sb-collapsed_dw-open_dark.png",
+     "59e6b487a5a50d85bb719fd17bb889498689cee75060572c71889af9eb5ae783"
+    ],
+    [
+     "1024x768_session_sb-collapsed_dw-open_light.png",
+     "9b1bb378ed73361eb94f31f1fb76c674cfb67b3a26b788678bf0d007a12c9775"
+    ],
+    [
+     "1024x768_session_sb-collapsed_dw-closed_dark.png",
+     "de26238478bc07d3c58caa4d0b4e980dbeb7e2a0d4645cd96d8f038e731dfcf6"
+    ],
+    [
+     "1024x768_session_sb-collapsed_dw-closed_light.png",
+     "e12593a8905e027eda52708092e3cd647eac104062a7570e1bd0da73d5bf8cab"
+    ],
+    [
+     "1024x768_session_sb-expanded_dw-open_dark_cycle.png",
+     "f1ad1415d0028a2ca2c461e48958a9c67b1e7179d941245b530cfe0484180387"
+    ],
+    [
+     "1024x768_session_sb-expanded_dw-closed_dark_cycle.png",
+     "e4c8fd96ecd9e9309e40cec10f141fdcc67e98dd4735269380c9012e7afc4925"
+    ],
+    [
+     "1024x768_project_sb-expanded_dw-open_dark.png",
+     "8aaf928d04efa9d31a3bf844d264d96f767312b0064dfa93859b4ced2d97a504"
+    ],
+    [
+     "1024x768_project_sb-collapsed_dw-open_dark.png",
+     "c799b5be189cca6ef0c28f7e9c5d397fb509f4181aca45b32b220f1b42028d97"
+    ],
+    [
+     "1024x768_session_sb-collapsed_dw-open_dark_pending.png",
+     "9c962b7798cf42f4b9f8c0a296d2ff386561e12bc2ba645ecd81660f5d20b8f9"
+    ],
+    [
+     "1024x768_session_sb-collapsed_dw-open_dark_notice.png",
+     "a435106ad12b40dc63319018e58dbb379c30cd8643d154ec25fbf022e29bef91"
+    ],
+    [
+     "1024x768_session_sb-collapsed_dw-open_dark_disconnected.png",
+     "8a0d25a44ef4769acade52ff1e79bd0cc50fcce03a9290b9edbb14cba2bca370"
+    ],
+    [
+     "1024x768_session_sb-collapsed_dw-open_dark_failed.png",
+     "7c25375e2d464e8fe7e2613abb3f363f41568e2b413dea5abff47e356bf4357c"
+    ],
+    [
+     "1024x768_session_sb-collapsed_dw-open_dark_loading.png",
+     "e4a0f2fd467183e8c8fb1c7296ee8df0b5d66a3749c9892a1aa7a0bfa24a2897"
+    ],
+    [
+     "1024x768_session_sb-expanded_dw-open_dark_pending.png",
+     "311f7cab7649cf12a816499e63975b9ece88062cbb00117ed9380861f732cae6"
+    ],
+    [
+     "1024x768_session_sb-expanded_dw-open_dark_failed.png",
+     "60a756d858b9f401bd9cd5ee951624b85c1146b012caa168ba2c8e11f505b012"
+    ],
+    [
+     "1024x768_home_sb-expanded_dw-open_dark_empty-all.png",
+     "2f517cc2303d7f7a36c9329056a6707e11d77e92b6be16a2c73f499977bafb27"
+    ],
+    [
+     "1024x768_session_sb-expanded_dw-closed_dark_empty-messages.png",
+     "d9679c4f76017bdf4fd0cb9b3d3b446f1ab9403e2aec92a4910b62f0b8d6ac6f"
+    ],
+    [
+     "800x560_home_sb-expanded_dw-open_dark.png",
+     "165c8c03b8d0fd081bd210fd8c9a1d8c8f7c6be16120392727ff1c242adf303a"
+    ],
+    [
+     "800x560_home_sb-expanded_dw-open_light.png",
+     "6c2cf260bc0700030d2efe68c1a382320a465cc022823ad07c3a557cf959a263"
+    ],
+    [
+     "800x560_home_sb-expanded_dw-closed_dark.png",
+     "693957b4dcd4635821e5d4d346874c97a6d786dbb88dbf08fd8cde4b196f3053"
+    ],
+    [
+     "800x560_home_sb-expanded_dw-closed_light.png",
+     "2c11db8c200451d0dc095e32190b0a9e412872a4d437b69555b6eb21f037328a"
+    ],
+    [
+     "800x560_home_sb-collapsed_dw-open_dark.png",
+     "a816fa7ace79533b148d25ef6f871ed72d54f50bd39901edfb13a1c360f0a123"
+    ],
+    [
+     "800x560_home_sb-collapsed_dw-open_light.png",
+     "462384100c054074e2993821155a1b25e948ce0f1182827127b6308548d8f203"
+    ],
+    [
+     "800x560_home_sb-collapsed_dw-closed_dark.png",
+     "4c63e5f765af7d1502b2f64d4288a489531e088bb4f563f4d9b428bdcae8222c"
+    ],
+    [
+     "800x560_home_sb-collapsed_dw-closed_light.png",
+     "566bd83cbf937d1d8b23cf2ca2c0a307f6c2dadb69530c7ceea5e5a8387c144f"
+    ],
+    [
+     "800x560_session_sb-expanded_dw-open_dark.png",
+     "c66f4a1a1e7791f235db21c3f5cb6991aaed6c22a5bfbdf8af94687b668e4cbd"
+    ],
+    [
+     "800x560_session_sb-expanded_dw-open_light.png",
+     "89fcb71bcbc9ffe8f5bafec591c95424d76ed08cb628c635f850de0efa77d4fe"
+    ],
+    [
+     "800x560_session_sb-expanded_dw-closed_dark.png",
+     "4c538c4bc044a1946c4535daa67353ed2b1a4da31d57fe21ebca7be56c76a124"
+    ],
+    [
+     "800x560_session_sb-expanded_dw-closed_light.png",
+     "ba7ac7ea68cbe9dd931c186424bb0369ff9987585c7394f211d5232f552d3ee1"
+    ],
+    [
+     "800x560_session_sb-collapsed_dw-open_dark.png",
+     "7f2a9c9cb069471168fb42df7b5e5fc2e40b13ce916b8ce357a28085a6a3bbe0"
+    ],
+    [
+     "800x560_session_sb-collapsed_dw-open_light.png",
+     "0ad31b03df1415628e7b09d6da18f3dd8a4b8476eb642038b075b50836e57614"
+    ],
+    [
+     "800x560_session_sb-collapsed_dw-closed_dark.png",
+     "60ca73b254eccf5300d69dd00bb1c0401d4d5d10b5b8179ddd865e0c4ea76f57"
+    ],
+    [
+     "800x560_session_sb-collapsed_dw-closed_light.png",
+     "d047ed2d342994744aa8ea3f02cc210ffa6b59a0e013ec38457264a8e5b8c57f"
+    ],
+    [
+     "800x560_session_sb-expanded_dw-open_dark_cycle.png",
+     "b4d5f14503a8c4065371323b336e2243e9fb78104f7251cc5c3a6fc1abf25cc7"
+    ],
+    [
+     "800x560_session_sb-expanded_dw-closed_dark_cycle.png",
+     "2d7d83e5757c90ce76ecff76e12a1d2a5de5c2cfbd7af1d6e2e6912e4e857d47"
+    ],
+    [
+     "800x560_project_sb-expanded_dw-open_dark.png",
+     "c591e719b3a6d988d824f056a0f8fce5df0839da88c53fc8ec35c3ef09222fa1"
+    ],
+    [
+     "800x560_project_sb-collapsed_dw-open_dark.png",
+     "a57edddd3c8813e28e131e5fee9d1a8f3e5747717f543a52c6772955be45c4b4"
+    ],
+    [
+     "800x560_session_sb-collapsed_dw-open_dark_pending.png",
+     "97fd14d7df59e98083eb520ead70d5cf4b63ef3e1b448e24d41aeadbb0f477fe"
+    ],
+    [
+     "800x560_session_sb-collapsed_dw-open_dark_notice.png",
+     "e4593d4f084784f785515a8536f9a84fabf357274d08304cccd6d62ce1179a20"
+    ],
+    [
+     "800x560_session_sb-collapsed_dw-open_dark_disconnected.png",
+     "d42535ad6c2049a607ca50bfa38268986c36e039302b0c9c7658280569efcdd0"
+    ],
+    [
+     "800x560_session_sb-collapsed_dw-open_dark_failed.png",
+     "ef2886fdf0adeb8905317b562f970e1dc19953efbcbf2ec3dcac900edd300d72"
+    ],
+    [
+     "800x560_session_sb-collapsed_dw-open_dark_loading.png",
+     "47d14ac672ac21c6ccb0a30a9d8fdad34de5834ea7ab19b48d2ea442ec305566"
+    ],
+    [
+     "800x560_session_sb-expanded_dw-open_dark_pending.png",
+     "9b3c5158b6daeedc6b3b511145cae2fe2d5a65b3f0bafc26a5234ccb7d6ce8ba"
+    ],
+    [
+     "800x560_session_sb-expanded_dw-open_dark_failed.png",
+     "c0fd213694fb808197a0e486cf2100fab143b54af04a07411658cbfc40a79f64"
+    ],
+    [
+     "800x560_home_sb-expanded_dw-open_dark_empty-all.png",
+     "2eab1de2ca1eeacbea89b29a3f45893cdfafbbb21c4ce17cd71ba3feef18f470"
+    ],
+    [
+     "800x560_session_sb-expanded_dw-closed_dark_empty-messages.png",
+     "4155d90e13c3e7f8f7b9b1fbe19cad2a23210b0310710a64ffd559fe69ed04c2"
+    ]
+   ]
+  },
+  "shell-chrome2": {
+   "browser": "Chrome/159.0.8154.112",
+   "page": "shell",
+   "scale": 1,
+   "states": 3,
+   "states_with_failure": 0,
+   "failed_checks": 0,
+   "by_check": {
+    "page.noHorizontalScroll": [
+     3,
+     0
+    ],
+    "page.noVerticalScroll": [
+     3,
+     0
+    ],
+    "controls.hitAreaAtLeast24": [
+     3,
+     0
+    ],
+    "controls.hitAreasDoNotOverlap": [
+     3,
+     0
+    ],
+    "controls.radiusOnScale": [
+     3,
+     0
+    ],
+    "controls.nothingBelow11px": [
+     3,
+     0
+    ],
+    "floating.oneEdge": [
+     3,
+     0
+    ],
+    "empty.oneRecipe": [
+     3,
+     0
+    ],
+    "empty.readable": [
+     3,
+     0
+    ],
+    "hints.readable": [
+     3,
+     0
+    ],
+    "drawer.insideViewportX": [
+     3,
+     0
+    ],
+    "drawer.noHorizontalScroll": [
+     3,
+     0
+    ],
+    "drawer.nothingSticksOut": [
+     3,
+     0
+    ],
+    "drawer.textWrapsOrTruncates": [
+     3,
+     0
+    ],
+    "drawer.buttonsNotClippedX": [
+     3,
+     0
+    ],
+    "drawer.clearOfDock": [
+     3,
+     0
+    ],
+    "drawer.clearOfComposer": [
+     3,
+     0
+    ],
+    "drawer.clearOfTopbar": [
+     3,
+     0
+    ],
+    "drawer.clearOfSidebar": [
+     3,
+     0
+    ],
+    "drawer.end.reachable": [
+     3,
+     0
+    ],
+    "drawer.end.lastRecentVisible": [
+     3,
+     0
+    ],
+    "drawer.end.closeVisible": [
+     3,
+     0
+    ],
+    "drawer.end.footVisible": [
+     3,
+     0
+    ],
+    "sidebar.rowsKeepBadgeAndDot": [
+     3,
+     0
+    ],
+    "sidebar.longNamesTruncate": [
+     3,
+     0
+    ],
+    "sidebar.railTextSingleLine": [
+     3,
+     0
+    ],
+    "sidebar.activeSessionIdentifiable": [
+     3,
+     0
+    ],
+    "sidebar.clearOfDock": [
+     3,
+     0
+    ],
+    "sidebar.clearOfTopbar": [
+     3,
+     0
+    ],
+    "sidebar.clearOfComposer": [
+     3,
+     0
+    ],
+    "sidebar.actionsVisible": [
+     3,
+     0
+    ],
+    "topbar.singleRow": [
+     3,
+     0
+    ],
+    "topbar.noHorizontalOverflow": [
+     3,
+     0
+    ],
+    "topbar.groupsDoNotOverlap": [
+     3,
+     0
+    ],
+    "topbar.actionsKept": [
+     3,
+     0
+    ],
+    "topbar.titleTruncatesFirst": [
+     3,
+     0
+    ],
+    "topbar.clearOfDock": [
+     3,
+     0
+    ],
+    "topbar.clearOfComposer": [
+     3,
+     0
+    ],
+    "content.noHorizontalScroll": [
+     3,
+     0
+    ],
+    "content.notesWrapInsidePane": [
+     3,
+     0
+    ],
+    "dock.insideViewport": [
+     3,
+     0
+    ],
+    "dock.buttonsVisible": [
+     3,
+     0
+    ],
+    "dock.clearOfDrawer": [
+     3,
+     0
+    ],
+    "composer.inputVisible": [
+     3,
+     0
+    ],
+    "composer.notCovered": [
+     3,
+     0
+    ],
+    "composer.clearOfDock": [
+     3,
+     0
+    ]
+   },
+   "screenshots": [
+    [
+     "1280x800_shell.png",
+     "4cd4384c59af6fa50cd14efa1c7e7215a5925692601ed45d7111ebc9f719303e"
+    ],
+    [
+     "1024x768_shell.png",
+     "a3b3ea937fedfe96431c30177d3b02e962b4d20cd94e4eed3a9d21f1675087f9"
+    ],
+    [
+     "800x560_shell.png",
+     "bb576a062a7535ea60db6e63d7542c8ae03ecf2d46b71cccae2b96624ae51791"
+    ]
+   ]
+  },
+  "shell-edge2": {
+   "browser": "Edg/159.0.4402.55",
+   "page": "shell",
+   "scale": 1,
+   "states": 3,
+   "states_with_failure": 0,
+   "failed_checks": 0,
+   "by_check": {
+    "page.noHorizontalScroll": [
+     3,
+     0
+    ],
+    "page.noVerticalScroll": [
+     3,
+     0
+    ],
+    "controls.hitAreaAtLeast24": [
+     3,
+     0
+    ],
+    "controls.hitAreasDoNotOverlap": [
+     3,
+     0
+    ],
+    "controls.radiusOnScale": [
+     3,
+     0
+    ],
+    "controls.nothingBelow11px": [
+     3,
+     0
+    ],
+    "floating.oneEdge": [
+     3,
+     0
+    ],
+    "empty.oneRecipe": [
+     3,
+     0
+    ],
+    "empty.readable": [
+     3,
+     0
+    ],
+    "hints.readable": [
+     3,
+     0
+    ],
+    "drawer.insideViewportX": [
+     3,
+     0
+    ],
+    "drawer.noHorizontalScroll": [
+     3,
+     0
+    ],
+    "drawer.nothingSticksOut": [
+     3,
+     0
+    ],
+    "drawer.textWrapsOrTruncates": [
+     3,
+     0
+    ],
+    "drawer.buttonsNotClippedX": [
+     3,
+     0
+    ],
+    "drawer.clearOfDock": [
+     3,
+     0
+    ],
+    "drawer.clearOfComposer": [
+     3,
+     0
+    ],
+    "drawer.clearOfTopbar": [
+     3,
+     0
+    ],
+    "drawer.clearOfSidebar": [
+     3,
+     0
+    ],
+    "drawer.end.reachable": [
+     3,
+     0
+    ],
+    "drawer.end.lastRecentVisible": [
+     3,
+     0
+    ],
+    "drawer.end.closeVisible": [
+     3,
+     0
+    ],
+    "drawer.end.footVisible": [
+     3,
+     0
+    ],
+    "sidebar.rowsKeepBadgeAndDot": [
+     3,
+     0
+    ],
+    "sidebar.longNamesTruncate": [
+     3,
+     0
+    ],
+    "sidebar.railTextSingleLine": [
+     3,
+     0
+    ],
+    "sidebar.activeSessionIdentifiable": [
+     3,
+     0
+    ],
+    "sidebar.clearOfDock": [
+     3,
+     0
+    ],
+    "sidebar.clearOfTopbar": [
+     3,
+     0
+    ],
+    "sidebar.clearOfComposer": [
+     3,
+     0
+    ],
+    "sidebar.actionsVisible": [
+     3,
+     0
+    ],
+    "topbar.singleRow": [
+     3,
+     0
+    ],
+    "topbar.noHorizontalOverflow": [
+     3,
+     0
+    ],
+    "topbar.groupsDoNotOverlap": [
+     3,
+     0
+    ],
+    "topbar.actionsKept": [
+     3,
+     0
+    ],
+    "topbar.titleTruncatesFirst": [
+     3,
+     0
+    ],
+    "topbar.clearOfDock": [
+     3,
+     0
+    ],
+    "topbar.clearOfComposer": [
+     3,
+     0
+    ],
+    "content.noHorizontalScroll": [
+     3,
+     0
+    ],
+    "content.notesWrapInsidePane": [
+     3,
+     0
+    ],
+    "dock.insideViewport": [
+     3,
+     0
+    ],
+    "dock.buttonsVisible": [
+     3,
+     0
+    ],
+    "dock.clearOfDrawer": [
+     3,
+     0
+    ],
+    "composer.inputVisible": [
+     3,
+     0
+    ],
+    "composer.notCovered": [
+     3,
+     0
+    ],
+    "composer.clearOfDock": [
+     3,
+     0
+    ]
+   },
+   "screenshots": [
+    [
+     "1280x800_shell.png",
+     "4cd4384c59af6fa50cd14efa1c7e7215a5925692601ed45d7111ebc9f719303e"
+    ],
+    [
+     "1024x768_shell.png",
+     "fa2ad857acb8d7c03a226a0643bb6a9faccc5a177f8bcd3a07066b002a4d8531"
+    ],
+    [
+     "800x560_shell.png",
+     "73190fa41cc842a6173d593f1366ef0c7043e25f489b5bac134ea7647875a7e4"
+    ]
+   ]
+  },
+  "scale-chrome": {
+   "browser": "Chrome/159.0.8154.112",
+   "page": "fixture",
+   "scale": 1.5,
+   "states": 87,
+   "states_with_failure": 0,
+   "failed_checks": 0,
+   "by_check": {
+    "page.noHorizontalScroll": [
+     87,
+     0
+    ],
+    "page.noVerticalScroll": [
+     87,
+     0
+    ],
+    "harness.ready": [
+     87,
+     0
+    ],
+    "controls.hitAreaAtLeast24": [
+     87,
+     0
+    ],
+    "controls.hitAreasDoNotOverlap": [
+     87,
+     0
+    ],
+    "controls.radiusOnScale": [
+     87,
+     0
+    ],
+    "controls.nothingBelow11px": [
+     87,
+     0
+    ],
+    "floating.oneEdge": [
+     87,
+     0
+    ],
+    "hints.readable": [
+     87,
+     0
+    ],
+    "drawer.insideViewportX": [
+     57,
+     0
+    ],
+    "drawer.noHorizontalScroll": [
+     57,
+     0
+    ],
+    "drawer.nothingSticksOut": [
+     57,
+     0
+    ],
+    "drawer.textWrapsOrTruncates": [
+     57,
+     0
+    ],
+    "drawer.clampedTextIsClipped": [
+     54,
+     0
+    ],
+    "drawer.requiredButtonsPresent": [
+     54,
+     0
+    ],
+    "drawer.buttonsNotClippedX": [
+     57,
+     0
+    ],
+    "drawer.clearOfDock": [
+     57,
+     0
+    ],
+    "drawer.clearOfComposer": [
+     57,
+     0
+    ],
+    "drawer.clearOfTopbar": [
+     57,
+     0
+    ],
+    "drawer.clearOfSidebar": [
+     57,
+     0
+    ],
+    "drawer.controlsReachable": [
+     54,
+     0
+    ],
+    "drawer.end.reachable": [
+     57,
+     0
+    ],
+    "drawer.end.lastInboxVisible": [
+     54,
+     0
+    ],
+    "drawer.end.lastRecentVisible": [
+     54,
+     0
+    ],
+    "drawer.end.closeVisible": [
+     57,
+     0
+    ],
+    "drawer.end.footVisible": [
+     57,
+     0
+    ],
+    "sidebar.rowsKeepBadgeAndDot": [
+     45,
+     0
+    ],
+    "sidebar.longNamesTruncate": [
+     45,
+     0
+    ],
+    "sidebar.railTextSingleLine": [
+     45,
+     0
+    ],
+    "sidebar.listScrollsInside": [
+     42,
+     0
+    ],
+    "sidebar.activeSessionIdentifiable": [
+     42,
+     0
+    ],
+    "sidebar.clearOfDock": [
+     45,
+     0
+    ],
+    "sidebar.clearOfTopbar": [
+     45,
+     0
+    ],
+    "sidebar.clearOfComposer": [
+     45,
+     0
+    ],
+    "sidebar.actionsVisible": [
+     45,
+     0
+    ],
+    "topbar.singleRow": [
+     87,
+     0
+    ],
+    "topbar.noHorizontalOverflow": [
+     87,
+     0
+    ],
+    "topbar.groupsDoNotOverlap": [
+     87,
+     0
+    ],
+    "topbar.actionsKept": [
+     87,
+     0
+    ],
+    "topbar.titleTruncatesFirst": [
+     87,
+     0
+    ],
+    "topbar.clearOfDock": [
+     87,
+     0
+    ],
+    "topbar.clearOfComposer": [
+     87,
+     0
+    ],
+    "content.noHorizontalScroll": [
+     87,
+     0
+    ],
+    "content.notesWrapInsidePane": [
+     87,
+     0
+    ],
+    "dock.insideViewport": [
+     87,
+     0
+    ],
+    "dock.buttonsVisible": [
+     87,
+     0
+    ],
+    "dock.clearOfDrawer": [
+     87,
+     0
+    ],
+    "composer.inputVisible": [
+     84,
+     0
+    ],
+    "composer.notCovered": [
+     84,
+     0
+    ],
+    "composer.clearOfDock": [
+     84,
+     0
+    ],
+    "flow.projectOpensWithNewSessionEntry": [
+     3,
+     0
+    ],
+    "flow.backHome": [
+     3,
+     0
+    ],
+    "flow.searchFindsOldSession": [
+     3,
+     0
+    ],
+    "flow.searchPickOpensSession": [
+     3,
+     0
+    ],
+    "flow.escapeClosesSearch": [
+     6,
+     0
+    ],
+    "flow.escapeClosesInbox": [
+     6,
+     0
+    ],
+    "flow.pickerOpensAndEscapeCloses": [
+     3,
+     0
+    ],
+    "floating.paletteEdge": [
+     3,
+     0
+    ],
+    "flow.activityOpenKeepsInputUsable": [
+     3,
+     0
+    ],
+    "flow.activityCloseReturnsToChat": [
+     3,
+     0
+    ],
+    "flow.escapeClosesActivity": [
+     3,
+     0
+    ],
+    "flow.panesScrollOnTheirOwn": [
+     3,
+     0
+    ],
+    "focus.reachable": [
+     15,
+     0
+    ],
+    "focus.ringVisible": [
+     15,
+     0
+    ],
+    "focus.ringNotClipped": [
+     15,
+     0
+    ],
+    "focus.regionsCovered": [
+     15,
+     0
+    ],
+    "state.messageShown": [
+     21,
+     0
+    ],
+    "state.messageReadable": [
+     21,
+     0
+    ],
+    "state.wholeMessageReachable": [
+     21,
+     0
+    ],
+    "state.actionCanBeTaken": [
+     9,
+     0
+    ],
+    "state.sendStaysClosedWhileDisconnected": [
+     3,
+     0
+    ],
+    "flow.emptySearchExplainsItself": [
+     3,
+     0
+    ],
+    "flow.emptyInboxExplainsItself": [
+     3,
+     0
+    ],
+    "empty.oneRecipe": [
+     6,
+     0
+    ],
+    "empty.readable": [
+     6,
+     0
+    ]
+   },
+   "screenshots": [
+    [
+     "1280x800_home_sb-expanded_dw-open_dark.png",
+     "20328303d4cd5ad44aa4ecf561e836ebcc02eda68ef390d29fba88fd62e3d66f"
+    ],
+    [
+     "1280x800_home_sb-expanded_dw-open_light.png",
+     "393d22d9d67f60a97da87a9fd83c68376c9828fa230c0cfd30062c59e0d1cd9c"
+    ],
+    [
+     "1280x800_home_sb-expanded_dw-closed_dark.png",
+     "5ba173e56bf808decec46b0cbdeacf855899e8e8d92b928053574b33886194e3"
+    ],
+    [
+     "1280x800_home_sb-expanded_dw-closed_light.png",
+     "04856bfbb12725c74a933a5bfbe6f3bed2ec973be6a5950737d3650fb245e079"
+    ],
+    [
+     "1280x800_home_sb-collapsed_dw-open_dark.png",
+     "07b1da6f0b50270fcae2f3825164a602b366fd865b49ed4d35fc9175de42101e"
+    ],
+    [
+     "1280x800_home_sb-collapsed_dw-open_light.png",
+     "7a63e2dc812eef807fd2de54863106d98b834f1cb3013256cd83179cdafe0fc7"
+    ],
+    [
+     "1280x800_home_sb-collapsed_dw-closed_dark.png",
+     "1ca65b98338fd7f8902750da4f4e9c85940b76867a7c05425bb5481278796770"
+    ],
+    [
+     "1280x800_home_sb-collapsed_dw-closed_light.png",
+     "2e648e12a7cad60ed6ec848aa735ee9518603c5babfa955749c2fc361f27c3a6"
+    ],
+    [
+     "1280x800_session_sb-expanded_dw-open_dark.png",
+     "16c54c3c6ce7701d6225983f872b0e14592707131f8e9b6f78929d7af32aa92e"
+    ],
+    [
+     "1280x800_session_sb-expanded_dw-open_light.png",
+     "c9136d8aacfecf03f0fe65dffd6e025753e1fbe1b0509f5457e0ce6ec2cb3cb0"
+    ],
+    [
+     "1280x800_session_sb-expanded_dw-closed_dark.png",
+     "5d84f428cd82864492e97e08d0243b06ed0c077cf1c372d2cbb4a15c4540f8f9"
+    ],
+    [
+     "1280x800_session_sb-expanded_dw-closed_light.png",
+     "39adf2d2e2561b70ff40ee2b446c3b694eb26562305fdddfbe8a548063efe67c"
+    ],
+    [
+     "1280x800_session_sb-collapsed_dw-open_dark.png",
+     "12bc4e1a8c080380be2d18ccfcc0d87c86a7d2f1b58c79bb856ee7d8bb38c7c3"
+    ],
+    [
+     "1280x800_session_sb-collapsed_dw-open_light.png",
+     "0b846bdef40e15cba603f62c576f1d4e774d6197bf4ed4e861f1b551b708f163"
+    ],
+    [
+     "1280x800_session_sb-collapsed_dw-closed_dark.png",
+     "dfdbcf128a34b34e8970292dceb7a694e1f6bfdb7b44db3687ba0be5201f1265"
+    ],
+    [
+     "1280x800_session_sb-collapsed_dw-closed_light.png",
+     "67a0d8a1fc1adb96d8178c62e48c8f149258b12f4dba01341f7a948d714ea62b"
+    ],
+    [
+     "1280x800_session_sb-expanded_dw-open_dark_cycle.png",
+     "16c54c3c6ce7701d6225983f872b0e14592707131f8e9b6f78929d7af32aa92e"
+    ],
+    [
+     "1280x800_session_sb-expanded_dw-closed_dark_cycle.png",
+     "3b0fc397d9dccd663a0dc29ebf07a88b5a2701fd5cac8e1a40151dd7eb486949"
+    ],
+    [
+     "1280x800_project_sb-expanded_dw-open_dark.png",
+     "36847af977cadedc608f7d0b019435fdf9f0e76daec76ce43196c2f5ccf27df4"
+    ],
+    [
+     "1280x800_project_sb-collapsed_dw-open_dark.png",
+     "cfee48cb1079a02d6830a0df880d40f3da03d6e604a3fdeb2d06a41d236cd82d"
+    ],
+    [
+     "1280x800_session_sb-collapsed_dw-open_dark_pending.png",
+     "bc962c68ad2202ae6660b1f2d88644be5b7232cbf295ff7108bbee141f8cca23"
+    ],
+    [
+     "1280x800_session_sb-collapsed_dw-open_dark_notice.png",
+     "79dd7a50c02cd909ea2d7b3aa1fd196ca77a67fd35b230b4932cbbf831e02cfd"
+    ],
+    [
+     "1280x800_session_sb-collapsed_dw-open_dark_disconnected.png",
+     "1f97c8dd5d762006fd8fac9e39d0af56e64f7167c634e3a3160891a77036fb46"
+    ],
+    [
+     "1280x800_session_sb-collapsed_dw-open_dark_failed.png",
+     "3803fdf3893dc03222182080853f5619b6555b370ba26fd669af5ad48ce05a93"
+    ],
+    [
+     "1280x800_session_sb-collapsed_dw-open_dark_loading.png",
+     "c10ed3a5b2f32bbd372ddae0a9255b5e5c05db4c027ff015481acbaa0c28ec04"
+    ],
+    [
+     "1280x800_session_sb-expanded_dw-open_dark_pending.png",
+     "ca3500667bda23bf19ab957daf7e7bc279332a71e149247fd91b468e7beaafaf"
+    ],
+    [
+     "1280x800_session_sb-expanded_dw-open_dark_failed.png",
+     "fae63c2e844c5d2125d9217cb57475f4cc8e839f6a0d3142e405c6eeadddf393"
+    ],
+    [
+     "1280x800_home_sb-expanded_dw-open_dark_empty-all.png",
+     "43b9a58f21f66ce40db760b6a3b2ae5d2cf98ca0145cf1d7c5e0840c1abb6ff6"
+    ],
+    [
+     "1280x800_session_sb-expanded_dw-closed_dark_empty-messages.png",
+     "fc9d4eb8730ddb043e7d1c105b6415b2e6d718d8ec6ecf8f98b0e88572cb9ef6"
+    ],
+    [
+     "1024x768_home_sb-expanded_dw-open_dark.png",
+     "7841829b42b68fbe16befc7c59c677bfdd2eca35c7682c59bead06c50c35c0c9"
+    ],
+    [
+     "1024x768_home_sb-expanded_dw-open_light.png",
+     "1e254a8d15821ff7f6ded1856f337423e4d0a1569582aee028ef6e1a1038488d"
+    ],
+    [
+     "1024x768_home_sb-expanded_dw-closed_dark.png",
+     "45a446735fe391a8af4f759a0ff39b8e9c8917f69ed887101f0374840d4e3099"
+    ],
+    [
+     "1024x768_home_sb-expanded_dw-closed_light.png",
+     "8e380d9814b85a3f107153ba9f884024f126b0c638ba64aab34db81f7f5ba9e2"
+    ],
+    [
+     "1024x768_home_sb-collapsed_dw-open_dark.png",
+     "3efe87021204c6fe9ed4d9b540d9e2c7f4d4d1e9fcf581aded194f3ea3d0a9c3"
+    ],
+    [
+     "1024x768_home_sb-collapsed_dw-open_light.png",
+     "ca9b077eaecc82d93ea2ea0cf1500573914e4e6f37e5a123fd4c4556b5965f12"
+    ],
+    [
+     "1024x768_home_sb-collapsed_dw-closed_dark.png",
+     "3c0c2f5e61e79422245b0c60ee18786c9173a4b85e1afe529ddbe2c2f2437b31"
+    ],
+    [
+     "1024x768_home_sb-collapsed_dw-closed_light.png",
+     "81c729024ce6e3bd30db89ad141385ff97892c65cebfc2098df761e6607b95d2"
+    ],
+    [
+     "1024x768_session_sb-expanded_dw-open_dark.png",
+     "5f7adb8eff599bf6a44d382934bdbe404503b79c35b7b857b34e0108a90dcec3"
+    ],
+    [
+     "1024x768_session_sb-expanded_dw-open_light.png",
+     "834ba35c96685e24f6e04cd8124285721efd9585b169ee14e6f2bfff96e29101"
+    ],
+    [
+     "1024x768_session_sb-expanded_dw-closed_dark.png",
+     "5cf6f7b868bc0c5bc07c932ab1667675861d7f2ae3a62de53af668d30190156a"
+    ],
+    [
+     "1024x768_session_sb-expanded_dw-closed_light.png",
+     "2a8cef4d88764981d4797d2a2b7d9c9b314d36af09e52caaf15e92d237d4bb56"
+    ],
+    [
+     "1024x768_session_sb-collapsed_dw-open_dark.png",
+     "45adb826e098162ad28b299339271f628d3d6b150d8aefe4b5c6539db1a3d19f"
+    ],
+    [
+     "1024x768_session_sb-collapsed_dw-open_light.png",
+     "9922421948afaf38c1ea11c809da87a1cb7bb30fee8b5a817235e5cc7c82f4fc"
+    ],
+    [
+     "1024x768_session_sb-collapsed_dw-closed_dark.png",
+     "96dc037c89cd8a3e223069ff4df2303de464a43f5208ac861a63267a5f9c6593"
+    ],
+    [
+     "1024x768_session_sb-collapsed_dw-closed_light.png",
+     "3cf1ffc7cda0fe946984eab3cd39fb736545df477d3dcac6a7f67a793434c8e1"
+    ],
+    [
+     "1024x768_session_sb-expanded_dw-open_dark_cycle.png",
+     "c4c398f14a3b04349e5c005baa31842dbd021763cabaa11caa5bf3e0a94cf0a2"
+    ],
+    [
+     "1024x768_session_sb-expanded_dw-closed_dark_cycle.png",
+     "5811afc8db771d05ce3b4dbc07f042079c96e1086a6766630aaa8e2d858da66c"
+    ],
+    [
+     "1024x768_project_sb-expanded_dw-open_dark.png",
+     "8d3b8cf9837b689e6d8833afb01f1127ae98df9dc8e7dbc30e14330c154bd0f1"
+    ],
+    [
+     "1024x768_project_sb-collapsed_dw-open_dark.png",
+     "d6e99129af1d9dd17849a56282c00be2ead8dbd869f866ca57a556d2ad8e41a9"
+    ],
+    [
+     "1024x768_session_sb-collapsed_dw-open_dark_pending.png",
+     "c1a59683f219c08c54ea1ef44571e852448245e3077e37494d2833127b167cd9"
+    ],
+    [
+     "1024x768_session_sb-collapsed_dw-open_dark_notice.png",
+     "62a3d14a946ef96a4204144a63d0da43d60cf8b6190bf82af9bf70ffc7a2c952"
+    ],
+    [
+     "1024x768_session_sb-collapsed_dw-open_dark_disconnected.png",
+     "104396c349953f4995f12edb6eda1a58efb6afae96a03cb217bf6c229ddf1336"
+    ],
+    [
+     "1024x768_session_sb-collapsed_dw-open_dark_failed.png",
+     "7775f0a3d56c99820a6232ecca094945d08573af378c41a16eb9eaacad265b84"
+    ],
+    [
+     "1024x768_session_sb-collapsed_dw-open_dark_loading.png",
+     "e5deeafee09bcd0e0d33fa67cfbf96694733930b216c42064c3719d51c5326cf"
+    ],
+    [
+     "1024x768_session_sb-expanded_dw-open_dark_pending.png",
+     "13ec95d1a17cc47c91d2fc5865be5a8468a087247ae9582d005985a80693e65e"
+    ],
+    [
+     "1024x768_session_sb-expanded_dw-open_dark_failed.png",
+     "1dea325a456db04357d02d967a8f6e8bd8ba189947daa2962de0496ba2f71239"
+    ],
+    [
+     "1024x768_home_sb-expanded_dw-open_dark_empty-all.png",
+     "671016bb749c49da274fea04bce056903f7280a5527e53d238a572176e122dd5"
+    ],
+    [
+     "1024x768_session_sb-expanded_dw-closed_dark_empty-messages.png",
+     "54e06b1b53ee4515cedb3fad33b1614b573ef08790185be7f7759e2f6af3ab94"
+    ],
+    [
+     "800x560_home_sb-expanded_dw-open_dark.png",
+     "9ff4f5a587317b931bba9e2e7503199d7c11752ca2b7acde3abe6e96fbe14c40"
+    ],
+    [
+     "800x560_home_sb-expanded_dw-open_light.png",
+     "a95757f3c3f99241b4342cfca546400d02299471669c316d57c804d4b458d4b5"
+    ],
+    [
+     "800x560_home_sb-expanded_dw-closed_dark.png",
+     "03d49ff5d04a80b864cae582125f8e52488d9ac4d8f020779eb6bc27b34184df"
+    ],
+    [
+     "800x560_home_sb-expanded_dw-closed_light.png",
+     "6f94748424da54e98bab195dc85015c80371b3c76ca6c59590bb4bb54ba5d1d2"
+    ],
+    [
+     "800x560_home_sb-collapsed_dw-open_dark.png",
+     "4e8b9fc86bec0d9a680da47f8193500709247901200bd9d2430e0ec6dadcf0df"
+    ],
+    [
+     "800x560_home_sb-collapsed_dw-open_light.png",
+     "ff479fed60ffd9ef2022173776c5a8d00e849584c53ed664188463726c1d57d7"
+    ],
+    [
+     "800x560_home_sb-collapsed_dw-closed_dark.png",
+     "bcbd252ec57b9982c83a93ff6638e18a0dee72712fdfb5d8e11b8a1bcea4cd70"
+    ],
+    [
+     "800x560_home_sb-collapsed_dw-closed_light.png",
+     "dad49994ffcdff0a9f83ea19db6c3b74740e482f9c960fd7f6642dd79ddc7e57"
+    ],
+    [
+     "800x560_session_sb-expanded_dw-open_dark.png",
+     "02fa62a5582b260a779f90c943c9e6898ebd2796ec189542c7b24ece1f84e20e"
+    ],
+    [
+     "800x560_session_sb-expanded_dw-open_light.png",
+     "ccc3df5802520626c06c515a388512a8762de578051ac272a2908bd4ea24e2dc"
+    ],
+    [
+     "800x560_session_sb-expanded_dw-closed_dark.png",
+     "916d2453327c42722a727a4525087689dfd75228d6019b1f81b4d1f7f92841aa"
+    ],
+    [
+     "800x560_session_sb-expanded_dw-closed_light.png",
+     "02e1982dc4d8f04cf0ab5e4d11333796f5fb6365cfbb24a8febbe6d42473b4b1"
+    ],
+    [
+     "800x560_session_sb-collapsed_dw-open_dark.png",
+     "5e34f4f04a27974a2ba28817ea137674ff02b5b5b25beab27a294dc35e2b7ae5"
+    ],
+    [
+     "800x560_session_sb-collapsed_dw-open_light.png",
+     "e0c04b0419f8d23030b49ce75f080b4a8bec0c7e8f91003982f5aa272b1692f2"
+    ],
+    [
+     "800x560_session_sb-collapsed_dw-closed_dark.png",
+     "247b02f001e43fd7085e9aab418f6b1b2a0a59270aa79c611cc203b728021f43"
+    ],
+    [
+     "800x560_session_sb-collapsed_dw-closed_light.png",
+     "44193e353c43c611392d19baf1bb0a4b55e2eaa4998bbbfdfd035f9be6778452"
+    ],
+    [
+     "800x560_session_sb-expanded_dw-open_dark_cycle.png",
+     "f30df900fcf3dee0cab80f3e51daa0631a1854736f3f686f31ef1238ef156708"
+    ],
+    [
+     "800x560_session_sb-expanded_dw-closed_dark_cycle.png",
+     "c48aa621feebe249c3bc80f113bbd763c96693991323d09fdb63074758001973"
+    ],
+    [
+     "800x560_project_sb-expanded_dw-open_dark.png",
+     "ba6e4ad21a1ae64340b6c3f6698156daf5ef2ebdac50da88f23b1a294a6cd3a2"
+    ],
+    [
+     "800x560_project_sb-collapsed_dw-open_dark.png",
+     "ae800c7c414d57127ed98af967d7886ec3d630a1427344810e5528f320bf5866"
+    ],
+    [
+     "800x560_session_sb-collapsed_dw-open_dark_pending.png",
+     "b86162fe328a1f41aeb6cf84caf3ffb8d04c516abc5b05d42eedbf9c5a205ec1"
+    ],
+    [
+     "800x560_session_sb-collapsed_dw-open_dark_notice.png",
+     "2d6dcd084ef5692c1761ef977de08e6e6f5ef9e97d0a9dce1df2c4d24d786e91"
+    ],
+    [
+     "800x560_session_sb-collapsed_dw-open_dark_disconnected.png",
+     "eaedce3d886bbb687f79c53e1b3f4b87e09cb8d47afb1ffe12399fc5675a012f"
+    ],
+    [
+     "800x560_session_sb-collapsed_dw-open_dark_failed.png",
+     "1c8ada5c09bfb0d27bc1952ee7c599a0c8549e44a4e16de4593904e34d6451fb"
+    ],
+    [
+     "800x560_session_sb-collapsed_dw-open_dark_loading.png",
+     "7afbc8f14fbb628978c081a88536b964b86f5a78b620b8897821a3b1d7f67f90"
+    ],
+    [
+     "800x560_session_sb-expanded_dw-open_dark_pending.png",
+     "47d6e5f61841b880726898a26d3840716b56c34e5d021d4d015458703e11c603"
+    ],
+    [
+     "800x560_session_sb-expanded_dw-open_dark_failed.png",
+     "11f9c354819a0891bb672e5e4dfb5995df233dc299e857e064f59e5c774ee0da"
+    ],
+    [
+     "800x560_home_sb-expanded_dw-open_dark_empty-all.png",
+     "33b4eb272d1377fbbb14d5909728b780e05bafd20efbbde8eafdb10efe51668a"
+    ],
+    [
+     "800x560_session_sb-expanded_dw-closed_dark_empty-messages.png",
+     "759f07b29cd4b245eedf07599b25c0a2d15786f0ee87092d72b81ba1725d89a9"
+    ]
+   ]
+  }
+ },
+ "by_check_is": [
+  "passing states",
+  "failing states"
+ ],
+ "screenshots_are_kept": "locally only (reports/ is git-ignored); each is listed with its SHA-256",
+ "not_verified": [
+  "The Windows desktop app (Tauri host with WebView2) on a real machine: browser verification only. The native build is blocked on this machine because the endpoint security software refuses to let the MSVC linker write an executable (LNK1104 on every output file, also when link.exe is called directly).",
+  "Fonts other than those of this machine: only the default device pixel ratio (100%) and 150% were measured.",
+  "Real Agent sessions: every session, path and error line in the matrix is offline fixture data."
+ ]
+}

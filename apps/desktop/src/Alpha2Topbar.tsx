@@ -6,7 +6,7 @@
 // The Alpha.1 four-mode switch, the PID badge and the manual Codex
 // connect/disconnect button are gone.
 
-import type { ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { Moon, PanelLeftOpen, Sun } from 'lucide-react'
 
 export type Alpha2TopbarProps = {
@@ -40,6 +40,26 @@ export function Alpha2Topbar({
   if (runningCount > 0) parts.push(`${runningCount} 运行中`)
   if (pendingCount > 0) parts.push(`${pendingCount} 需处理`)
   const pillLabel = parts.length > 0 ? parts.join(' · ') : '活动面板'
+  const entryRef = useRef<HTMLButtonElement>(null)
+  const toggleRef = useRef(onToggleActivity)
+  toggleRef.current = onToggleActivity
+  // Escape inside the activity drawer hands the user straight back to this
+  // entry. The entry owns the drawer's open state, so it listens while the
+  // drawer is open, and only for Escape that starts inside the drawer.
+  useEffect(() => {
+    // The node test renderer has no document events to listen to.
+    if (!activityOpen || typeof document.addEventListener !== 'function') return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return
+      const target = event.target as { closest?: (selector: string) => Element | null } | null
+      if (!target || typeof target.closest !== 'function' || !target.closest('.alpha2-drawer')) return
+      event.stopPropagation()
+      toggleRef.current()
+      entryRef.current?.focus()
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [activityOpen])
 
   return (
     <header className="alpha2-topbar">
@@ -60,6 +80,7 @@ export function Alpha2Topbar({
       <div className="alpha2-topbar-right">
         {trailing}
         <button
+          ref={entryRef}
           type="button"
           className={`alpha2-activity-pill${activityOpen ? ' is-open' : ''}`}
           aria-expanded={activityOpen}
