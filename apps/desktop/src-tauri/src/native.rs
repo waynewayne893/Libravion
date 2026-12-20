@@ -196,6 +196,18 @@ impl Registry {
         }
         Ok(s)
     }
+    /// Read-only account and usage view for the Agent & Account Center, taken
+    /// over the connection the workbench already owns. A missing or exited
+    /// connection answers "notConnected"; nothing is started for a read.
+    pub fn read_account_at(&mut self, read_at: u64) -> Value {
+        let live = self.connection.as_mut().is_some_and(|server| {
+            server.input.is_some() && matches!(server.child.try_wait(), Ok(None))
+        });
+        match self.connection.as_mut() {
+            Some(server) if live => server.read_account_at(read_at),
+            _ => crate::agent_account::idle_view("notConnected", read_at),
+        }
+    }
 }
 
 type WriteRequest = (Value, std::sync::mpsc::SyncSender<std::io::Result<()>>);
@@ -515,7 +527,7 @@ impl Server {
         Self::spawn_checked(cmd, false)
     }
     #[cfg(test)]
-    fn spawn(cmd: Command) -> Result<Self> {
+    pub(crate) fn spawn(cmd: Command) -> Result<Self> {
         Self::spawn_checked(cmd, true)
     }
     fn spawn_checked(mut cmd: Command, fixture: bool) -> Result<Self> {
@@ -747,6 +759,14 @@ impl Server {
         }
         self.events.emit("account.checked");
         Ok(())
+    }
+    /// Account, billing source and quota for the Agent & Account Center. Only
+    /// the documented reads are sent, and only while no turn or stop is
+    /// unresolved on this connection. The WebView gets the projection built by
+    /// `agent_account`, never the raw account payload.
+    pub(crate) fn read_account_at(&mut self, read_at: u64) -> Value {
+        let pending = self.events.turn.is_some() || self.stop.requested;
+        crate::agent_account::codex_snapshot(pending, read_at, |method, params| self.call(method, params))
     }
     pub fn prepare(
         &mut self,

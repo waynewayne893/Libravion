@@ -167,10 +167,6 @@ export function SettingsView({
                               : '未知'}
                           </span>
                         </div>
-                        <div>
-                          <small>额度</small>
-                          <span>未知</span>
-                        </div>
                       </div>
                     )}
                   </article>

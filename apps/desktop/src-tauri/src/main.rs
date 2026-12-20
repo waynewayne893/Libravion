@@ -3,6 +3,7 @@
 use tauri::{webview::NewWindowResponse, Url, WebviewUrl, WebviewWindowBuilder};
 
 pub mod agent_adapter;
+mod agent_account;
 pub mod continuity;
 pub mod dsh_native;
 mod dsh_live;
@@ -211,6 +212,19 @@ fn gui_test_mode() -> Value {
     })
 }
 
+// The only operation is a read over the Codex connection the workbench already
+// owns. It runs off the UI thread because the vendor may take seconds to
+// answer, and it never starts a provider or changes the account.
+#[tauri::command]
+async fn agent_account_request(app: tauri::AppHandle, request: agent_account::Request) -> Ipc<Value> {
+    if !matches!(request, agent_account::Request::Read {}) {
+        return Err("账号与额度只支持读取".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || agent_account::read(&app.state::<Core>()))
+        .await
+        .map_err(|_| "账号读取中断，未取得结果".to_owned())
+}
+
 #[tauri::command]
 fn dsh_native_snapshot(
     host: State<'_, Mutex<dsh_native::DshNativeHost>>,
@@ -275,6 +289,7 @@ fn main() {
             dsh_live_request,
             native_preview_request,
             gui_test_mode,
+            agent_account_request,
             dsh_native_status,
             dsh_native_snapshot,
             dsh_native_fixture_seed,
