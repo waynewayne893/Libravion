@@ -10,6 +10,7 @@ export type UpdateInfo = {
   notes: string
   publishedAt: string | null
   schemaVersion: number
+  persistenceVersion: number
   sha256: string
 }
 

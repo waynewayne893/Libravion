@@ -840,6 +840,11 @@ impl Host {
         let mut tasks = Vec::new();
         match self.inner.try_lock() {
             Ok(inner) => {
+                if inner.store_error.is_some() {
+                    tasks.push(
+                        "Native Preview 持久记录无法核验，需先只读核对；不会自动重发".into(),
+                    );
+                }
                 if !inner.connecting.is_empty() {
                     tasks.push("Preview Agent 正在连接".into());
                 }

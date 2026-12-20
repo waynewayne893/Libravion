@@ -475,6 +475,15 @@ fn collect_active_tasks(app: &tauri::AppHandle) -> Vec<String> {
         Err(std::sync::TryLockError::WouldBlock) => tasks.push("Codex 正在处理请求".into()),
         Err(std::sync::TryLockError::Poisoned(_)) => tasks.push("Codex 任务状态未知".into()),
     }
+    match core.db.try_lock() {
+        Ok(store) => tasks.extend(updates::persisted_store_tasks(&store)),
+        Err(std::sync::TryLockError::WouldBlock) => {
+            tasks.push("工作区数据库正在处理请求".into())
+        }
+        Err(std::sync::TryLockError::Poisoned(_)) => {
+            tasks.push("工作区数据库状态未知".into())
+        }
+    }
     let dsh = app.state::<dsh_live::Host>();
     tasks.extend(dsh.active_tasks());
     let preview = app.state::<native_preview::Host>();
@@ -596,6 +605,10 @@ async fn updater_install(
 ) -> Ipc<Value> {
     let channel = updates::Channel::parse(&channel)?;
     let service = app.state::<Core>().updates.clone();
+    let active = collect_active_tasks(&app);
+    if !active.is_empty() {
+        return Ok(blocked_update(active));
+    }
     let hold = service.acquire_update_hold().map_err(|e| e)?;
     let active = collect_active_tasks(&app);
     if !active.is_empty() {
@@ -638,6 +651,17 @@ async fn updater_rollback(
             "无法回滚：当前数据库版本 v{db_version} 高于目标版本声明的可读版本 v{}；已停止，未修改任何数据。",
             info.schema_version
         ));
+    }
+    if !updates::rollback_persistence_allowed(info.persistence_version) {
+        return Err(format!(
+            "无法回滚：目标版本声明支持的持久数据格式 v{} 低于当前 v{}；已停止，未修改任何数据。",
+            info.persistence_version,
+            updates::PERSISTENCE_FORMAT_VERSION
+        ));
+    }
+    let active = collect_active_tasks(&app);
+    if !active.is_empty() {
+        return Ok(blocked_update(active));
     }
     let hold = service.acquire_update_hold().map_err(|e| e)?;
     let active = collect_active_tasks(&app);
@@ -718,27 +742,7 @@ fn main() {
             let updates =
                 updates::Service::load(&data, env!("CARGO_PKG_VERSION")).map_err(std::io::Error::other)?;
             let db_path = base.join("workspace.sqlite3");
-            let mut recovered_db_snapshot = false;
-            let store = match Store::open(&db_path) {
-                Ok(store) => store,
-                Err(first_error) => match updates.failed_start_snapshot() {
-                    Some(snapshot) => {
-                        updates
-                            .restore_failed_start_db(&db_path, &snapshot)
-                            .map_err(std::io::Error::other)?;
-                        let reopened = Store::open(&db_path).map_err(|e| {
-                            std::io::Error::other(format!(
-                                "更新后数据库初始化失败，恢复更新前快照后仍失败：{e}"
-                            ))
-                        })?;
-                        recovered_db_snapshot = true;
-                        reopened
-                    }
-                    None => return Err(Box::new(std::io::Error::other(first_error))),
-                },
-            };
-            updates
-                .finalize_startup(store.schema_version(), recovered_db_snapshot)
+            let (store, _) = updates::open_workspace_with_recovery(&updates, &db_path)
                 .map_err(std::io::Error::other)?;
             let _ = updates.cleanup_stale_staging(
                 std::time::Duration::from_secs(24 * 3600),

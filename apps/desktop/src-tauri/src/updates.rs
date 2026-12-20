@@ -10,11 +10,14 @@
 
 use crate::app_data::AppData;
 use crate::store::Store;
+use rusqlite::{Connection, OpenFlags};
 use semver::Version;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
+use std::fs::File;
 use std::fs;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 use std::sync::{Arc, Mutex};
@@ -30,6 +33,16 @@ const UPDATE_TIMEOUT: Duration = Duration::from_secs(600);
 const RELEASES_TIMEOUT: Duration = Duration::from_secs(25);
 const MAX_NOTES_CHARS: usize = 12_000;
 const SNAPSHOT_SCHEMA: u32 = 1;
+const RECOVERY_MARKER_SCHEMA: u32 = 1;
+const RESTORE_STAGE_NAME: &str = "db-restore.stage.sqlite3";
+
+/// Aggregate version of durable, non-workspace-DB formats (Native Preview
+/// `preview.json`, DSH ledger/recovery records, DSH chat JSON, updater
+/// state/snapshot formats). Bump this whenever any of those formats changes
+/// incompatibly. Release manifests declare it and rollback targets must cover
+/// the current value; SQLite's own version is checked separately via
+/// `schemaVersion`.
+pub const PERSISTENCE_FORMAT_VERSION: u32 = 1;
 
 fn schema_one() -> u32 {
     1
@@ -183,6 +196,53 @@ struct Pending {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+struct SnapshotManifest {
+    schema: u32,
+    kind: String,
+    from_version: String,
+    to_version: String,
+    created_at: u64,
+    db_user_version: u32,
+    db_sha256: String,
+    db_bytes: u64,
+    copied_files: u32,
+    workspace_path: String,
+    #[serde(default)]
+    persistence_version: Option<u32>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct RestoreMarker {
+    schema: u32,
+    snapshot: String,
+    kind: String,
+    from_version: String,
+    to_version: String,
+    snapshot_db_sha256: String,
+    db_user_version: u32,
+    archive_dir: String,
+    /// `prepared` before the official DB is switched, `swapped` after the
+    /// validated snapshot copy became the official DB.
+    stage: String,
+    started_at: u64,
+}
+
+struct SnapshotEvidence {
+    manifest: SnapshotManifest,
+    source: PathBuf,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RecoveryFault {
+    CopyMidway,
+    AfterStageBeforeArchive,
+    AfterArchiveBeforeSwap,
+    AfterSwapBeforeMarker,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Outcome {
     /// updated | rolled_back | install_not_applied | rollback_not_applied |
     /// startup_recovered | indeterminate.
@@ -253,6 +313,7 @@ pub struct UpdateInfo {
     pub notes: String,
     pub published_at: Option<String>,
     pub schema_version: u32,
+    pub persistence_version: u32,
     pub sha256: String,
 }
 
@@ -418,6 +479,12 @@ fn parse_manifest_meta(
         .and_then(|value| u32::try_from(value).ok())
         .filter(|value| *value > 0)
         .ok_or_else(|| "更新清单缺少数据库 schemaVersion".to_owned())?;
+    let persistence_version = raw
+        .get("persistenceVersion")
+        .and_then(Value::as_u64)
+        .and_then(|value| u32::try_from(value).ok())
+        .filter(|value| *value > 0)
+        .ok_or_else(|| "更新清单缺少持久数据格式版本 persistenceVersion".to_owned())?;
     let notes = raw
         .get("notes")
         .and_then(Value::as_str)
@@ -429,6 +496,7 @@ fn parse_manifest_meta(
         notes: clipped_notes(notes),
         published_at: raw.get("pub_date").and_then(Value::as_str).map(str::to_owned),
         schema_version,
+        persistence_version,
         sha256,
     })
 }
@@ -855,6 +923,18 @@ impl Service {
         if info.published_at.is_none() {
             info.published_at = release.published_at.clone();
         }
+        if info.persistence_version < PERSISTENCE_FORMAT_VERSION {
+            return self.check_result(
+                channel,
+                "error",
+                latest,
+                None,
+                Some(format!(
+                    "目标版本只声明支持持久数据格式 v{}，低于当前 v{}；已拒绝更新。",
+                    info.persistence_version, PERSISTENCE_FORMAT_VERSION
+                )),
+            );
+        }
         {
             let mut inner = self.inner.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
             if inner.phase != Phase::Idle {
@@ -917,6 +997,12 @@ impl Service {
         if info.version != target_version.to_string() {
             return Err("回滚清单版本与目标版本不一致".into());
         }
+        if !rollback_persistence_allowed(info.persistence_version) {
+            return Err(format!(
+                "无法回滚：目标版本声明支持的持久数据格式 v{} 低于当前 v{}；已停止，未修改任何数据。",
+                info.persistence_version, PERSISTENCE_FORMAT_VERSION
+            ));
+        }
         if info.published_at.is_none() {
             info.published_at = release.published_at.clone();
         }
@@ -928,16 +1014,24 @@ impl Service {
         let snapshots = self.updater_dir.join("snapshots");
         fs::create_dir_all(&tmp_root).map_err(|e| format!("创建快照暂存目录失败：{e}"))?;
         fs::create_dir_all(&snapshots).map_err(|e| format!("创建快照目录失败：{e}"))?;
+        let seed = format!(
+            "{kind}\0{from}\0{to}\0{}\0{}",
+            std::process::id(),
+            now_millis()
+        );
+        let fingerprint = &sha256_hex(seed.as_bytes())[..12];
+        let kind_tag = if kind == "rollback" { 'r' } else { 'i' };
         for attempt in 0..100u32 {
-            let id = format!(
-                "{}-{}-{}-{}-{}-{}",
-                now_millis(),
-                sanitize_id(kind),
-                sanitize_id(from),
-                sanitize_id(to),
-                std::process::id(),
-                attempt
-            );
+            // Keep the on-disk identity compact: version strings are stored in
+            // snapshot.json, never baked into a length-limited directory name.
+            let id = if attempt == 0 {
+                format!("{}-{kind_tag}-{fingerprint}", now_millis())
+            } else {
+                format!("{}-{kind_tag}-{fingerprint}-{attempt}", now_millis())
+            };
+            if !valid_id_component(&id) {
+                return Err("生成的更新快照标识无效".into());
+            }
             let staging = tmp_root.join(format!("staging-{id}"));
             match fs::create_dir(&staging) {
                 Ok(()) => {
@@ -969,25 +1063,30 @@ impl Service {
         let result = (|| -> Result<u32, String> {
             fs::create_dir_all(&staged_workspace)
                 .map_err(|e| format!("创建快照工作区失败：{e}"))?;
-            let (db_version, copied) = {
+            let staged_db = staged_workspace.join("workspace.sqlite3");
+            let (db_version, copied, db_sha256, db_bytes) = {
                 let store = db.lock().map_err(|_| "工作区数据库已锁定，无法创建快照".to_owned())?;
                 let db_version = store.schema_version();
                 store
-                    .backup_to(&staged_workspace.join("workspace.sqlite3"))
+                    .backup_to(&staged_db)
                     .map_err(|e| format!("备份数据库失败，已取消更新：{e}"))?;
                 let copied = copy_snapshot_files(&self.workspace_dir, &staged_workspace)?;
-                (db_version, copied)
+                let (db_bytes, db_sha256) = sha256_file(&staged_db)?;
+                (db_version, copied, db_sha256, db_bytes)
             };
-            let manifest = serde_json::json!({
-                "schema": SNAPSHOT_SCHEMA,
-                "kind": kind,
-                "fromVersion": from,
-                "toVersion": to,
-                "createdAt": now_secs(),
-                "dbUserVersion": db_version,
-                "copiedFiles": copied,
-                "workspacePath": "workspace-v1",
-            });
+            let manifest = SnapshotManifest {
+                schema: SNAPSHOT_SCHEMA,
+                kind: kind.to_owned(),
+                from_version: from.to_owned(),
+                to_version: to.to_owned(),
+                created_at: now_secs(),
+                db_user_version: db_version,
+                db_sha256,
+                db_bytes,
+                copied_files: copied,
+                workspace_path: "workspace-v1".into(),
+                persistence_version: Some(PERSISTENCE_FORMAT_VERSION),
+            };
             write_json(&staging.join("snapshot.json"), &manifest)?;
             fs::rename(&staging, &final_dir)
                 .map_err(|e| format!("提交更新前快照失败：{e}"))?;
@@ -1026,7 +1125,7 @@ impl Service {
     }
 
     fn snapshot_valid(&self, id: &str) -> bool {
-        sanitize_id(id) == id
+        valid_id_component(id)
             && self
                 .updater_dir
                 .join("snapshots")
@@ -1036,57 +1135,301 @@ impl Service {
                 .is_file()
     }
 
-    /// Returns the last pre-update snapshot when the database of the newly
-    /// installed build failed to open. Only an `install` pending record can
-    /// use this recovery (rollback DB compatibility is checked before launch).
-    pub fn failed_start_snapshot(&self) -> Option<String> {
-        let inner = self.inner.lock().ok()?;
-        let pending = inner.state.pending.as_ref()?;
-        (pending.kind == "install"
-            && pending.to_version == self.current_label
-            && self.snapshot_valid(&pending.snapshot))
-        .then(|| pending.snapshot.clone())
+    fn recovery_dir(&self) -> PathBuf {
+        self.updater_dir.join("recovery")
     }
 
-    /// Archive the failed database files (never delete them) and put the
-    /// pre-update snapshot back in their place. The caller retries `Store::open`
-    /// exactly once and reports whether that retry succeeded.
-    pub fn restore_failed_start_db(&self, db_path: &Path, snapshot: &str) -> Result<PathBuf, String> {
-        if !self.snapshot_valid(snapshot) {
-            return Err("更新前快照不存在或标识无效".into());
+    fn recovery_marker_path(&self) -> PathBuf {
+        self.recovery_dir().join("db-restore.json")
+    }
+
+    fn pending_install(&self) -> Result<Option<Pending>, String> {
+        let inner = self.inner.lock().map_err(|_| "更新状态已锁定".to_owned())?;
+        Ok(inner.state.pending.clone())
+    }
+
+    fn read_restore_marker(&self) -> Result<Option<RestoreMarker>, String> {
+        let path = self.recovery_marker_path();
+        let bytes = match fs::read(&path) {
+            Ok(bytes) => bytes,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => {
+                return Err(format!(
+                    "无法读取更新数据库恢复记录，已停止启动，未改动数据库：{error}"
+                ));
+            }
+        };
+        let marker: RestoreMarker = serde_json::from_slice(&bytes).map_err(|_| {
+            "更新数据库恢复记录损坏或不完整，已停止启动，未改动数据库".to_owned()
+        })?;
+        if marker.schema != RECOVERY_MARKER_SCHEMA
+            || !valid_id_component(&marker.snapshot)
+            || !valid_id_component(&marker.archive_dir)
+            || marker.kind != "install"
+            || marker.from_version.trim().is_empty()
+            || marker.to_version.trim().is_empty()
+            || !is_lower_hex(&marker.snapshot_db_sha256, 64)
+            || marker.db_user_version == 0
+            || !matches!(marker.stage.as_str(), "prepared" | "swapped")
+        {
+            return Err("更新数据库恢复记录不完整或字段无效，已停止启动，未改动数据库".into());
+        }
+        Ok(Some(marker))
+    }
+
+    fn write_restore_marker(&self, marker: &RestoreMarker) -> Result<(), String> {
+        write_json(&self.recovery_marker_path(), marker)
+    }
+
+    fn archive_restore_marker(&self, marker: &RestoreMarker) -> Result<PathBuf, String> {
+        let from = self.recovery_marker_path();
+        let history = self.recovery_dir().join("history");
+        fs::create_dir_all(&history).map_err(|e| format!("创建恢复证据归档目录失败：{e}"))?;
+        let to = history.join(format!("{}-restore.json", marker.archive_dir));
+        if !from.exists() {
+            return Ok(to);
+        }
+        if to.exists() {
+            return Err("恢复证据归档目标已存在，未覆盖".into());
+        }
+        fs::rename(&from, &to).map_err(|e| format!("归档数据库恢复证据失败：{e}"))?;
+        Ok(to)
+    }
+
+    fn read_snapshot_manifest(&self, id: &str) -> Result<SnapshotManifest, String> {
+        if !valid_id_component(id) {
+            return Err("更新前快照标识无效".into());
+        }
+        let path = self
+            .updater_dir
+            .join("snapshots")
+            .join(id)
+            .join("snapshot.json");
+        let bytes = fs::read(&path)
+            .map_err(|_| "更新前快照缺少 snapshot.json 证据，无法恢复".to_owned())?;
+        let manifest: SnapshotManifest = serde_json::from_slice(&bytes)
+            .map_err(|_| "更新前快照证据损坏或不完整，无法恢复".to_owned())?;
+        if manifest.schema != SNAPSHOT_SCHEMA
+            || manifest.workspace_path != "workspace-v1"
+            || manifest.db_user_version == 0
+            || manifest.db_bytes == 0
+            || !is_lower_hex(&manifest.db_sha256, 64)
+        {
+            return Err("更新前快照证据不完整或字段无效，无法恢复".into());
+        }
+        Ok(manifest)
+    }
+
+    fn verify_snapshot_evidence(&self, pending: &Pending) -> Result<SnapshotEvidence, String> {
+        if pending.kind != "install" {
+            return Err("只有安装更新的快照可用于启动恢复".into());
+        }
+        let manifest = self.read_snapshot_manifest(&pending.snapshot)?;
+        if manifest.kind != pending.kind
+            || manifest.from_version != pending.from_version
+            || manifest.to_version != pending.to_version
+        {
+            return Err("更新前快照身份与待恢复更新不一致，无法恢复".into());
         }
         let source = self
             .updater_dir
             .join("snapshots")
-            .join(snapshot)
+            .join(&pending.snapshot)
             .join("workspace-v1")
             .join("workspace.sqlite3");
-        let archive = self.updater_dir.join("recovery").join(format!(
-            "failed-start-{}-{}",
-            now_millis(),
-            std::process::id()
-        ));
+        let metadata = fs::metadata(&source).map_err(|_| {
+            "更新前快照缺少 workspace.sqlite3，恢复证据不完整，无法恢复".to_owned()
+        })?;
+        if metadata.len() != manifest.db_bytes {
+            return Err("更新前快照数据库大小与证据不一致，无法恢复".into());
+        }
+        let (bytes, digest) = sha256_file(&source)?;
+        if bytes != manifest.db_bytes || digest != manifest.db_sha256 {
+            return Err("更新前快照数据库 SHA-256 与证据不一致，无法恢复".into());
+        }
+        validate_sqlite_file(&source, Some(manifest.db_user_version))
+            .map_err(|e| format!("更新前快照数据库完整性校验失败，无法恢复：{e}"))?;
+        Ok(SnapshotEvidence { manifest, source })
+    }
+
+    fn validate_restore_marker(
+        &self,
+        marker: &RestoreMarker,
+        pending: &Pending,
+        evidence: &SnapshotEvidence,
+    ) -> Result<(), String> {
+        if marker.schema != RECOVERY_MARKER_SCHEMA
+            || marker.kind != "install"
+            || marker.snapshot != pending.snapshot
+            || marker.from_version != pending.from_version
+            || marker.to_version != pending.to_version
+            || marker.snapshot_db_sha256 != evidence.manifest.db_sha256
+            || marker.db_user_version != evidence.manifest.db_user_version
+        {
+            return Err("数据库恢复记录与待恢复更新证据不一致，已停止启动，未改动数据库".into());
+        }
+        Ok(())
+    }
+
+    fn create_restore_marker(
+        &self,
+        pending: &Pending,
+        evidence: &SnapshotEvidence,
+    ) -> Result<RestoreMarker, String> {
+        let recovery = self.recovery_dir();
+        fs::create_dir_all(&recovery).map_err(|e| format!("创建恢复目录失败：{e}"))?;
+        for attempt in 0..100u32 {
+            let archive_dir = format!(
+                "failed-start-{}-{}-{attempt}",
+                now_millis(),
+                std::process::id()
+            );
+            if !valid_id_component(&archive_dir) || recovery.join(&archive_dir).exists() {
+                continue;
+            }
+            let marker = RestoreMarker {
+                schema: RECOVERY_MARKER_SCHEMA,
+                snapshot: pending.snapshot.clone(),
+                kind: "install".into(),
+                from_version: pending.from_version.clone(),
+                to_version: pending.to_version.clone(),
+                snapshot_db_sha256: evidence.manifest.db_sha256.clone(),
+                db_user_version: evidence.manifest.db_user_version,
+                archive_dir,
+                stage: "prepared".into(),
+                started_at: now_secs(),
+            };
+            self.write_restore_marker(&marker)?;
+            fs::create_dir_all(recovery.join(&marker.archive_dir))
+                .map_err(|e| format!("创建失败数据库归档目录失败：{e}"))?;
+            return Ok(marker);
+        }
+        Err("无法分配唯一的失败数据库归档目录".into())
+    }
+
+    /// Complete (or retry) restoring the pre-update database from evidence.
+    ///
+    /// The snapshot DB and a staged byte-for-byte copy are validated before
+    /// the official DB is moved. The restore marker makes every crash point
+    /// retryable: `recover_before_open` must run before `Store::open` so a
+    /// missing official DB can never be mistaken for a fresh workspace.
+    fn complete_failed_start_recovery_inner(
+        &self,
+        db_path: &Path,
+        fault: Option<RecoveryFault>,
+    ) -> Result<PathBuf, String> {
+        let pending = self
+            .pending_install()?
+            .ok_or_else(|| "没有待恢复的更新记录".to_owned())?;
+        if pending.kind != "install" || pending.to_version != self.current_label {
+            return Err("当前更新记录不支持数据库启动恢复".into());
+        }
+        let evidence = self.verify_snapshot_evidence(&pending)?;
+        let marker = match self.read_restore_marker()? {
+            Some(marker) => {
+                self.validate_restore_marker(&marker, &pending, &evidence)?;
+                marker
+            }
+            None => self.create_restore_marker(&pending, &evidence)?,
+        };
+        let archive = self.recovery_dir().join(&marker.archive_dir);
         fs::create_dir_all(&archive).map_err(|e| format!("创建失败库保留目录失败：{e}"))?;
-        let name = db_path
+        let stage = self.recovery_dir().join(RESTORE_STAGE_NAME);
+        copy_snapshot_to_stage(
+            &evidence.source,
+            &stage,
+            &evidence.manifest.db_sha256,
+            evidence.manifest.db_user_version,
+            fault,
+        )?;
+        if fault == Some(RecoveryFault::AfterStageBeforeArchive) {
+            return Err("注入故障：待恢复副本校验后、切换正式库前中断".into());
+        }
+
+        let db_name = db_path
             .file_name()
             .and_then(|v| v.to_str())
             .ok_or_else(|| "数据库路径无效".to_owned())?
             .to_owned();
-        for suffix in ["", "-wal", "-shm", "-journal"] {
-            let from = PathBuf::from(format!("{}{}", db_path.display(), suffix));
-            if from.exists() {
-                let to = archive.join(format!("{name}{suffix}"));
-                fs::rename(&from, &to)
-                    .map_err(|e| format!("保留失败数据库文件失败，未继续恢复：{e}"))?;
+        let already_restored = fs::metadata(db_path)
+            .ok()
+            .filter(|meta| meta.is_file())
+            .and_then(|_| sha256_file(db_path).ok())
+            .is_some_and(|(_, digest)| digest == evidence.manifest.db_sha256);
+        for suffix in ["-wal", "-shm", "-journal", ""] {
+            let official = PathBuf::from(format!("{}{}", db_path.display(), suffix));
+            if !official.exists() || (suffix.is_empty() && already_restored) {
+                continue;
             }
+            let archived = archive.join(format!("{db_name}{suffix}"));
+            if archived.exists() {
+                return Err(format!(
+                    "恢复证据冲突：原库归档已存在但正式库仍有不同内容（{}）；已停止且未覆盖。",
+                    official.display()
+                ));
+            }
+            fs::rename(&official, &archived)
+                .map_err(|e| format!("保留失败数据库文件失败，未继续恢复：{e}"))?;
         }
-        let temp = db_path.with_file_name(format!(".workspace.restore-{}", std::process::id()));
-        fs::copy(&source, &temp).map_err(|e| format!("复制快照数据库失败：{e}"))?;
-        fs::rename(&temp, db_path).map_err(|e| {
-            let _ = fs::remove_file(&temp);
-            format!("恢复快照数据库失败：{e}")
-        })?;
+        if fault == Some(RecoveryFault::AfterArchiveBeforeSwap) {
+            return Err("注入故障：原库已归档、正式库切换前中断".into());
+        }
+        if already_restored {
+            let _ = fs::remove_file(&stage);
+        } else {
+            fs::rename(&stage, db_path).map_err(|e| {
+                format!("切换已校验的恢复副本失败，正式库尚未替换：{e}")
+            })?;
+        }
+        if fault == Some(RecoveryFault::AfterSwapBeforeMarker) {
+            return Err("注入故障：正式库已切换、恢复标记更新前中断".into());
+        }
+        if marker.stage != "swapped" {
+            let mut swapped = marker;
+            swapped.stage = "swapped".into();
+            self.write_restore_marker(&swapped)?;
+        }
         Ok(archive)
+    }
+
+    fn recover_before_open(
+        &self,
+        db_path: &Path,
+        fault: Option<RecoveryFault>,
+    ) -> Result<bool, String> {
+        let pending = self.pending_install()?;
+        let marker = self.read_restore_marker()?;
+        match (pending, marker) {
+            (None, Some(marker)) => {
+                // Pending was already committed to state; finish archiving the
+                // historical recovery evidence before returning to normal boot.
+                self.archive_restore_marker(&marker)?;
+                Ok(false)
+            }
+            (Some(_), Some(_)) => {
+                self.complete_failed_start_recovery_inner(db_path, fault)?;
+                Ok(true)
+            }
+            (Some(pending), None) => {
+                if !database_file_looks_usable(db_path) {
+                    if pending.kind == "install" && pending.to_version == self.current_label {
+                        self.complete_failed_start_recovery_inner(db_path, fault)?;
+                        Ok(true)
+                    } else {
+                        Err("待完成更新的工作区数据库缺失或不是有效 SQLite 文件；拒绝创建空库并结算。".into())
+                    }
+                } else {
+                    Ok(false)
+                }
+            }
+            (None, None) => Ok(false),
+        }
+    }
+
+    fn has_pending_install_for_current(&self) -> Result<bool, String> {
+        Ok(self
+            .pending_install()?
+            .is_some_and(|pending| pending.kind == "install" && pending.to_version == self.current_label))
     }
 
     /// Finish the startup state machine after the workspace database opened.
@@ -1096,54 +1439,116 @@ impl Service {
         db_user_version: u32,
         startup_restored: bool,
     ) -> Result<Option<Outcome>, String> {
-        let mut inner = self.inner.lock().map_err(|_| "更新状态已锁定".to_owned())?;
+        let marker = self.read_restore_marker()?;
+        let db_path = self.workspace_dir.join("workspace.sqlite3");
+        let db_usable = database_file_looks_usable(&db_path);
         let current = self.current_label.clone();
         let now = now_secs();
-        let mut outcome = None;
-        if let Some(pending) = inner.state.pending.take() {
-            let kind = if pending.to_version == current {
-                if startup_restored {
+        let mut inner = self.inner.lock().map_err(|_| "更新状态已锁定".to_owned())?;
+        let Some(pending) = inner.state.pending.clone() else {
+            if startup_restored {
+                return Err("没有待结算更新，不能使用数据库恢复成功凭证".into());
+            }
+            if let Some(marker) = marker {
+                self.archive_restore_marker(&marker)?;
+            }
+            let mut next = inner.state.clone();
+            if next.last_good_version.is_none() {
+                next.last_good_version = Some(current);
+            }
+            next.last_db_user_version = Some(db_user_version);
+            write_json(&state_path(&self.updater_dir), &next)?;
+            inner.state = next;
+            return Ok(None);
+        };
+
+        let target_matches = pending.to_version == current;
+        let mut recovered_marker = None;
+        if pending.kind == "install" && target_matches {
+            match (&marker, startup_restored) {
+                (Some(marker), true) => {
+                    let evidence = self.verify_snapshot_evidence(&pending)?;
+                    self.validate_restore_marker(marker, &pending, &evidence)?;
+                    if marker.stage != "swapped" {
+                        return Err("数据库恢复尚未完成，拒绝将更新标记为成功".into());
+                    }
+                    if !db_usable {
+                        return Err("恢复后的工作区数据库缺失或损坏，拒绝结算更新".into());
+                    }
+                    recovered_marker = Some(marker.clone());
+                }
+                (Some(_), false) => {
+                    return Err(
+                        "检测到尚未结算的数据库恢复记录；拒绝将更新标记为成功，请重启并完成恢复"
+                            .into(),
+                    );
+                }
+                (None, true) => {
+                    return Err("缺少可核验的数据库恢复记录，拒绝将更新标记为成功".into());
+                }
+                (None, false) => {
+                    if !db_usable {
+                        return Err(
+                            "待结算更新的工作区数据库缺失或损坏，拒绝将更新标记为成功".into(),
+                        );
+                    }
+                }
+            }
+        } else if startup_restored {
+            return Err("当前更新记录不支持以数据库恢复成功结算".into());
+        } else if marker.is_some() {
+            return Err("存在与当前更新不一致的数据库恢复记录，拒绝结算".into());
+        }
+        if target_matches && !db_usable {
+            return Err("待结算更新的工作区数据库缺失或损坏，拒绝将更新标记为成功".into());
+        }
+
+        let kind = if target_matches {
+            if pending.kind == "install" {
+                if recovered_marker.is_some() {
                     "startup_recovered"
-                } else if pending.kind == "rollback" {
-                    "rolled_back"
                 } else {
                     "updated"
                 }
-            } else if pending.from_version == current {
-                if pending.kind == "rollback" {
-                    "rollback_not_applied"
-                } else {
-                    "install_not_applied"
-                }
             } else {
-                "indeterminate"
-            };
-            if matches!(kind, "updated" | "rolled_back" | "startup_recovered") {
-                inner.state.previous_good_version = Some(pending.from_version.clone())
-                    .filter(|version| version != &current);
+                "rolled_back"
             }
-            inner.state.last_good_version = Some(current.clone());
-            outcome = Some(Outcome {
-                kind: kind.to_owned(),
-                from_version: Some(pending.from_version),
-                to_version: Some(pending.to_version),
-                at: now,
-                detail: (kind == "startup_recovered").then(|| {
-                    "检测到新版本初始化数据库失败，已保留失败库副本并恢复更新前快照。"
-                        .to_owned()
-                }),
-            });
-        } else if inner.state.last_good_version.is_none() {
-            inner.state.last_good_version = Some(current);
+        } else if pending.from_version == current {
+            if pending.kind == "rollback" {
+                "rollback_not_applied"
+            } else {
+                "install_not_applied"
+            }
+        } else {
+            "indeterminate"
+        };
+        let outcome = Outcome {
+            kind: kind.to_owned(),
+            from_version: Some(pending.from_version.clone()),
+            to_version: Some(pending.to_version.clone()),
+            at: now,
+            detail: (kind == "startup_recovered").then(|| {
+                "检测到新版本初始化数据库失败，已保留失败库副本并恢复更新前快照。".to_owned()
+            }),
+        };
+        let mut next = inner.state.clone();
+        next.pending = None;
+        if matches!(kind, "updated" | "rolled_back" | "startup_recovered") {
+            next.previous_good_version =
+                Some(pending.from_version.clone()).filter(|version| version != &current);
         }
-        inner.state.last_db_user_version = Some(db_user_version);
-        if let Some(outcome) = outcome.clone() {
-            inner.state.last_outcome = Some(outcome.clone());
-        }
-        let state = inner.state.clone();
+        next.last_good_version = Some(current);
+        next.last_db_user_version = Some(db_user_version);
+        next.last_outcome = Some(outcome.clone());
+        // Persist the settlement before archiving the marker: if this write
+        // fails, pending+marker remain authoritative for a later retry.
+        write_json(&state_path(&self.updater_dir), &next)?;
+        inner.state = next;
         drop(inner);
-        write_json(&state_path(&self.updater_dir), &state)?;
-        Ok(outcome)
+        if let Some(marker) = recovered_marker {
+            let _ = self.archive_restore_marker(&marker);
+        }
+        Ok(Some(outcome))
     }
 
     /// Remove only abandoned updater-owned staging directories. Snapshots,
@@ -1171,6 +1576,211 @@ impl Service {
     }
 }
 
+fn valid_id_component(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 128
+        && value != "."
+        && !value.contains("..")
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+}
+
+fn sha256_file(path: &Path) -> Result<(u64, String), String> {
+    let mut file =
+        File::open(path).map_err(|e| format!("无法读取 {}：{e}", path.display()))?;
+    let mut hasher = Sha256::new();
+    let mut buffer = [0u8; 65536];
+    let mut total = 0u64;
+    loop {
+        let read = file
+            .read(&mut buffer)
+            .map_err(|e| format!("读取 {} 失败：{e}", path.display()))?;
+        if read == 0 {
+            break;
+        }
+        hasher.update(&buffer[..read]);
+        total = total.saturating_add(read as u64);
+    }
+    let digest = hasher
+        .finalize()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<String>();
+    Ok((total, digest))
+}
+
+fn database_file_looks_usable(path: &Path) -> bool {
+    let Ok(metadata) = fs::metadata(path) else {
+        return false;
+    };
+    if !metadata.is_file() || metadata.len() < 100 {
+        return false;
+    }
+    let Ok(mut file) = File::open(path) else {
+        return false;
+    };
+    let mut header = [0u8; 16];
+    file.read_exact(&mut header).is_ok() && &header == b"SQLite format 3\0"
+}
+
+fn validate_sqlite_file(path: &Path, expected_user_version: Option<u32>) -> Result<u32, String> {
+    let connection = Connection::open_with_flags(
+        path,
+        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NOFOLLOW,
+    )
+    .map_err(|e| format!("无法只读打开 SQLite：{e}"))?;
+    let integrity: String = connection
+        .query_row("PRAGMA integrity_check", [], |row| row.get(0))
+        .map_err(|e| format!("SQLite integrity_check 读取失败：{e}"))?;
+    if integrity != "ok" {
+        return Err(format!("SQLite integrity_check 未通过：{integrity}"));
+    }
+    let violations: i64 = connection
+        .query_row("SELECT count(*) FROM pragma_foreign_key_check", [], |row| {
+            row.get(0)
+        })
+        .map_err(|e| format!("SQLite 外键检查失败：{e}"))?;
+    if violations != 0 {
+        return Err(format!("SQLite 外键检查发现 {violations} 条违规"));
+    }
+    let user_version: i64 = connection
+        .query_row("PRAGMA user_version", [], |row| row.get(0))
+        .map_err(|e| format!("SQLite user_version 读取失败：{e}"))?;
+    let version = u32::try_from(user_version)
+        .ok()
+        .filter(|value| *value > 0)
+        .ok_or_else(|| "SQLite user_version 无效".to_owned())?;
+    if let Some(expected) = expected_user_version {
+        if version != expected {
+            return Err(format!(
+                "SQLite user_version {version} 与快照证据 {expected} 不一致"
+            ));
+        }
+    }
+    Ok(version)
+}
+
+fn copy_snapshot_to_stage(
+    source: &Path,
+    stage: &Path,
+    expected_sha256: &str,
+    expected_user_version: u32,
+    fault: Option<RecoveryFault>,
+) -> Result<(), String> {
+    if let Some(parent) = stage.parent() {
+        fs::create_dir_all(parent).map_err(|e| format!("创建恢复暂存目录失败：{e}"))?;
+    }
+    if stage.exists() {
+        fs::remove_file(stage).map_err(|e| format!("清理旧恢复暂存副本失败：{e}"))?;
+    }
+    let mut reader = File::open(source)
+        .map_err(|e| format!("打开更新前快照数据库失败：{e}"))?;
+    let mut writer = File::create(stage).map_err(|e| format!("创建恢复暂存副本失败：{e}"))?;
+    let mut hasher = Sha256::new();
+    let mut buffer = [0u8; 65536];
+    let mut total = 0u64;
+    loop {
+        let read = reader
+            .read(&mut buffer)
+            .map_err(|e| format!("读取更新前快照数据库失败：{e}"))?;
+        if read == 0 {
+            break;
+        }
+        writer
+            .write_all(&buffer[..read])
+            .map_err(|e| format!("写入恢复暂存副本失败：{e}"))?;
+        hasher.update(&buffer[..read]);
+        total = total.saturating_add(read as u64);
+        if fault == Some(RecoveryFault::CopyMidway) {
+            let _ = writer.flush();
+            let _ = writer.sync_all();
+            return Err("注入故障：复制快照数据库中途失败".into());
+        }
+    }
+    writer
+        .flush()
+        .and_then(|_| writer.sync_all())
+        .map_err(|e| format!("落盘恢复暂存副本失败：{e}"))?;
+    drop(writer);
+    let digest = hasher
+        .finalize()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<String>();
+    let (written, written_digest) = sha256_file(stage)?;
+    if written != total || digest != expected_sha256.to_ascii_lowercase() || written_digest != digest
+    {
+        return Err("恢复暂存副本字节数与 SHA-256 校验失败，未切换正式数据库".into());
+    }
+    validate_sqlite_file(stage, Some(expected_user_version))
+        .map_err(|e| format!("恢复暂存副本 SQLite 校验失败，未切换正式数据库：{e}"))?;
+    Ok(())
+}
+
+fn open_workspace_with_recovery_inner(
+    service: &Service,
+    db_path: &Path,
+    fault: Option<RecoveryFault>,
+) -> Result<(Store, Option<Outcome>), String> {
+    // Never call Store::open first when a restore marker or a missing/corrupt
+    // DB under a pending update exists: SQLite would create an empty workspace
+    // and the startup state machine could mistake that for a successful update.
+    let mut restored = service.recover_before_open(db_path, fault)?;
+    let store = match Store::open(db_path) {
+        Ok(store) => store,
+        Err(first_error) if restored => {
+            return Err(format!(
+                "恢复更新前快照后数据库仍无法打开，未结算更新：{first_error}"
+            ));
+        }
+        Err(first_error) => {
+            if service.has_pending_install_for_current()? {
+                service.complete_failed_start_recovery_inner(db_path, fault)?;
+                restored = true;
+                Store::open(db_path).map_err(|e| {
+                    format!("恢复更新前快照后数据库仍无法打开，未结算更新：{e}")
+                })?
+            } else {
+                return Err(format!("无法打开工作区数据库：{first_error}"));
+            }
+        }
+    };
+    let outcome = service.finalize_startup(store.schema_version(), restored)?;
+    Ok((store, outcome))
+}
+
+/// The one startup entry point used by `main.rs` and the recovery regression
+/// tests. It preserves the old "unsettled pending + missing DB = fail closed"
+/// behavior while permitting a retryable, evidence-backed restore.
+pub fn open_workspace_with_recovery(
+    service: &Service,
+    db_path: &Path,
+) -> Result<(Store, Option<Outcome>), String> {
+    open_workspace_with_recovery_inner(service, db_path, None)
+}
+
+#[cfg(test)]
+fn open_workspace_with_recovery_fault(
+    service: &Service,
+    db_path: &Path,
+    fault: Option<RecoveryFault>,
+) -> Result<(Store, Option<Outcome>), String> {
+    open_workspace_with_recovery_inner(service, db_path, fault)
+}
+
+/// Persisted Codex turns are authoritative evidence of an unsettled stream.
+/// The read-only probe never acknowledges, clears or replays anything.
+pub fn persisted_store_tasks(store: &Store) -> Vec<String> {
+    match store.unsettled_turn_count() {
+        Ok(0) => Vec::new(),
+        Ok(count) => vec![format!(
+            "Codex 有 {count} 个未确认轮次，需先只读核对；不会自动重发"
+        )],
+        Err(_) => vec!["Codex 持久轮次状态无法核验，需先只读核对".into()],
+    }
+}
+
 fn newest_modified_time(path: &Path) -> Option<SystemTime> {
     let metadata = fs::symlink_metadata(path).ok()?;
     if metadata.is_dir() {
@@ -1188,19 +1798,6 @@ fn newest_modified_time(path: &Path) -> Option<SystemTime> {
         return newest.or_else(|| metadata.modified().ok());
     }
     metadata.modified().ok()
-}
-
-fn sanitize_id(value: &str) -> String {
-    let cleaned: String = value
-        .chars()
-        .map(|c| if c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-') { c } else { '_' })
-        .take(64)
-        .collect();
-    if cleaned.is_empty() || cleaned == "." || cleaned == ".." {
-        "invalid".into()
-    } else {
-        cleaned
-    }
 }
 
 /// Copy non-database files from `workspace-v1` into the snapshot. The live
@@ -1247,6 +1844,10 @@ fn copy_snapshot_entry(source: &Path, destination: &Path, count: &mut u32) -> Re
 
 pub fn rollback_schema_allowed(current_db_version: u32, target_schema_version: u32) -> bool {
     target_schema_version >= current_db_version
+}
+
+pub fn rollback_persistence_allowed(target_persistence_version: u32) -> bool {
+    target_persistence_version >= PERSISTENCE_FORMAT_VERSION
 }
 
 pub fn verify_downloaded_bytes(bytes: &[u8], expected_sha256: &str) -> Result<(), String> {
@@ -1317,6 +1918,57 @@ mod tests {
             webview_data_dir: root.join("webview2-data"),
             legacy_imported: false,
         }
+    }
+
+    const PREVIEW_FIXTURE: &[u8] =
+        br#"{"schema":1,"sessions":[{"id":"preview-1","agent":"dsh","title":"kept","cwd":"C:/synthetic","createdAt":1,"turns":[]}]}"#;
+
+    fn seed_install(root: &Path) -> (AppData, String, Vec<u8>) {
+        let data = app_data(root);
+        let db_path = data.workspace_dir.join("workspace.sqlite3");
+        let service = Service::load(&data, "1.0.0").unwrap();
+        let db = Mutex::new(Store::open(&db_path).unwrap());
+        {
+            let mut store = db.lock().unwrap();
+            store.edit(Edit::Project { name: "Before update".into() }).unwrap();
+            store.edit(Edit::Session { project: Some(1), name: "Session A".into() }).unwrap();
+            store.edit(Edit::Session { project: Some(1), name: "Session B".into() }).unwrap();
+        }
+        fs::create_dir_all(data.workspace_dir.join("native-preview")).unwrap();
+        fs::write(
+            data.workspace_dir.join("native-preview/preview.json"),
+            PREVIEW_FIXTURE,
+        )
+        .unwrap();
+        fs::write(
+            data.workspace_dir.join("dsh-native-chat.json"),
+            br#"{"schema":1,"nextRequest":1,"sessions":[]}"#,
+        )
+        .unwrap();
+        let snapshot = service.create_snapshot("install", "1.0.0", "2.0.0", &db).unwrap();
+        service.mark_pending("install", "1.0.0", "2.0.0", &snapshot).unwrap();
+        drop(db);
+        let bytes = fs::read(&db_path).unwrap();
+        (data, snapshot, bytes)
+    }
+
+    fn snapshot_names(store: &Store) -> (Vec<String>, Vec<String>) {
+        let snap = store.snapshot().unwrap();
+        let names = |key: &str| {
+            snap[key]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter_map(|row| row.get("name").and_then(Value::as_str).map(str::to_owned))
+                .collect::<Vec<_>>()
+        };
+        (names("projects"), names("sessions"))
+    }
+
+    fn assert_seeded(store: &Store) {
+        let (projects, sessions) = snapshot_names(store);
+        assert_eq!(projects, vec!["Before update"]);
+        assert_eq!(sessions, vec!["Session B", "Session A"]);
     }
 
     fn release(tag: &str, prerelease: bool, draft: bool) -> GithubRelease {
@@ -1401,16 +2053,19 @@ mod tests {
         let sha = "b".repeat(64);
         let raw = serde_json::json!({
             "version": "1.2.3", "channel": "stable", "commit": commit, "sha256": sha,
-            "schemaVersion": 9, "notes": "fixes", "pub_date": "2026-12-20T00:00:00Z"
+            "schemaVersion": 9, "persistenceVersion": 1,
+            "notes": "fixes", "pub_date": "2026-12-20T00:00:00Z"
         });
         let info = parse_manifest_meta(&raw, "1.2.3", Channel::Stable).unwrap();
         assert_eq!(info.commit, commit);
         assert_eq!(info.schema_version, 9);
+        assert_eq!(info.persistence_version, 1);
         for (field, bad) in [
             ("channel", serde_json::json!("preview")),
             ("commit", serde_json::json!("abc")),
             ("sha256", serde_json::json!("xyz")),
             ("schemaVersion", serde_json::json!(0)),
+            ("persistenceVersion", serde_json::json!(0)),
             ("version", serde_json::json!("1.2.4")),
         ] {
             let mut changed = raw.clone();
@@ -1474,48 +2129,289 @@ mod tests {
     }
 
     #[test]
-    fn snapshot_backup_restores_failed_start_database_without_deleting_failed_copy() {
-        let root = temp_root("snapshot");
-        let data = app_data(&root);
+    fn snapshot_evidence_and_non_db_files_survive_successful_recovery() {
+        let root = temp_root("snapshot-ok");
+        let (data, snapshot, _) = seed_install(&root);
         let db_path = data.workspace_dir.join("workspace.sqlite3");
-        let service = Service::load(&data, "1.0.0").unwrap();
-        let db = Mutex::new(Store::open(&db_path).unwrap());
-        {
-            let mut store = db.lock().unwrap();
-            store.edit(Edit::Project { name: "Before update".into() }).unwrap();
-        }
-        fs::create_dir_all(data.workspace_dir.join("native-preview")).unwrap();
-        fs::write(data.workspace_dir.join("native-preview/preview.json"), b"{\"sessions\":[]}").unwrap();
-        let snapshot = service.create_snapshot("install", "1.0.0", "2.0.0", &db).unwrap();
-        assert!(service.snapshot_valid(&snapshot));
-        assert!(service.failed_start_snapshot().is_none());
-        {
-            let mut store = db.lock().unwrap();
-            store.edit(Edit::Project { name: "After update".into() }).unwrap();
-        }
-        service.mark_pending("install", "1.0.0", "2.0.0", &snapshot).unwrap();
-        drop(db);
+        let snapshot_db = root
+            .join("updater/snapshots")
+            .join(&snapshot)
+            .join("workspace-v1/workspace.sqlite3");
+        let snapshot_bytes = fs::read(&snapshot_db).unwrap();
+        assert!(snapshot.len() <= 64);
+        assert!(valid_id_component(&snapshot));
+        assert!(Service::load(&data, "1.0.0").unwrap().snapshot_valid(&snapshot));
+        let manifest = Service::load(&data, "1.0.0")
+            .unwrap()
+            .read_snapshot_manifest(&snapshot)
+            .unwrap();
+        assert_eq!(manifest.db_sha256, sha256_hex(&snapshot_bytes));
+        assert_eq!(manifest.db_bytes, snapshot_bytes.len() as u64);
+        assert_eq!(manifest.persistence_version, Some(PERSISTENCE_FORMAT_VERSION));
+        assert!(validate_sqlite_file(
+            &snapshot_db,
+            Some(crate::store::WORKSPACE_SCHEMA_VERSION)
+        )
+        .is_ok());
+
+        let preview = data.workspace_dir.join("native-preview/preview.json");
+        let dsh_chat = data.workspace_dir.join("dsh-native-chat.json");
+        let preview_snapshot = root
+            .join("updater/snapshots")
+            .join(&snapshot)
+            .join("workspace-v1/native-preview/preview.json");
+        assert_eq!(fs::read(&preview_snapshot).unwrap(), PREVIEW_FIXTURE);
+        fs::write(&db_path, b"short corrupt database").unwrap();
 
         let upgraded = Service::load(&data, "2.0.0").unwrap();
-        assert_eq!(upgraded.failed_start_snapshot().as_deref(), Some(snapshot.as_str()));
-        let archive = upgraded.restore_failed_start_db(&db_path, &snapshot).unwrap();
-        assert!(archive.join("workspace.sqlite3").is_file());
-        let restored = Store::open(&db_path).unwrap();
-        let names: Vec<String> = restored
-            .snapshot()
+        let (store, outcome) = open_workspace_with_recovery(&upgraded, &db_path).unwrap();
+        assert_eq!(outcome.unwrap().kind, "startup_recovered");
+        assert_seeded(&store);
+        assert_eq!(fs::read(&preview).unwrap(), PREVIEW_FIXTURE);
+        assert_eq!(
+            fs::read(&dsh_chat).unwrap(),
+            br#"{"schema":1,"nextRequest":1,"sessions":[]}"#
+        );
+        assert_eq!(fs::read(&snapshot_db).unwrap(), snapshot_bytes);
+        assert!(upgraded.snapshot_valid(&snapshot));
+        assert!(!upgraded.recovery_marker_path().exists());
+        let history = upgraded.recovery_dir().join("history");
+        assert!(fs::read_dir(&history)
             .unwrap()
-            .get("projects")
-            .and_then(Value::as_array)
-            .unwrap()
-            .iter()
-            .filter_map(|row| row.get("name").and_then(Value::as_str).map(str::to_owned))
-            .collect();
-        assert_eq!(names, vec!["Before update"]);
+            .flatten()
+            .any(|entry| entry.file_name().to_string_lossy().ends_with("-restore.json")));
+    }
 
-        let outcome = upgraded.finalize_startup(restored.schema_version(), true).unwrap().unwrap();
-        assert_eq!(outcome.kind, "startup_recovered");
-        assert_eq!(upgraded.status().rollback.target_version.as_deref(), Some("1.0.0"));
-        assert!(service.cleanup_stale_staging(Duration::ZERO, SystemTime::now()).is_empty());
+    fn expect_startup_error(
+        result: Result<(Store, Option<Outcome>), String>,
+        context: &str,
+    ) -> String {
+        match result {
+            Ok(_) => panic!("{context}"),
+            Err(error) => error,
+        }
+    }
+
+    #[test]
+    fn injected_recovery_failures_are_reentrant_and_never_create_an_empty_workspace() {
+        for fault in [
+            RecoveryFault::CopyMidway,
+            RecoveryFault::AfterStageBeforeArchive,
+            RecoveryFault::AfterArchiveBeforeSwap,
+            RecoveryFault::AfterSwapBeforeMarker,
+        ] {
+            let label = format!("recover-{fault:?}");
+            let root = temp_root(&label);
+            let (data, snapshot, original) = seed_install(&root);
+            let db_path = data.workspace_dir.join("workspace.sqlite3");
+            let snapshot_db = root
+                .join("updater/snapshots")
+                .join(&snapshot)
+                .join("workspace-v1/workspace.sqlite3");
+            let snapshot_bytes = fs::read(&snapshot_db).unwrap();
+            assert!(original.len() > 4096);
+            let truncated = original[..4096].to_vec();
+            fs::write(&db_path, &truncated).unwrap();
+
+            let first = Service::load(&data, "2.0.0").unwrap();
+            let error = expect_startup_error(
+                open_workspace_with_recovery_fault(&first, &db_path, Some(fault)),
+                "fault injection must fail the first recovery attempt",
+            );
+            assert!(error.contains("注入故障"), "{fault:?}: {error}");
+            assert!(first.status().last_outcome.is_none(), "{fault:?} must not settle");
+            let marker = first
+                .read_restore_marker()
+                .unwrap()
+                .expect("recovery marker must persist after the fault");
+            let archive = first.recovery_dir().join(&marker.archive_dir);
+            let archived_db = archive.join("workspace.sqlite3");
+            match fault {
+                RecoveryFault::CopyMidway | RecoveryFault::AfterStageBeforeArchive => {
+                    assert_eq!(fs::read(&db_path).unwrap(), truncated);
+                    assert!(!archived_db.exists());
+                }
+                RecoveryFault::AfterArchiveBeforeSwap => {
+                    assert!(!db_path.exists(), "official DB is mid-switch");
+                    assert_eq!(fs::read(&archived_db).unwrap(), truncated);
+                }
+                RecoveryFault::AfterSwapBeforeMarker => {
+                    assert_eq!(fs::read(&db_path).unwrap(), snapshot_bytes);
+                    assert_eq!(fs::read(&archived_db).unwrap(), truncated);
+                    assert_eq!(marker.stage, "prepared");
+                }
+            }
+            assert_eq!(fs::read(&snapshot_db).unwrap(), snapshot_bytes);
+
+            // A fresh Service simulates a process restart: only disk evidence
+            // survives. The retry must finish before SQLite is allowed to open.
+            let retry = Service::load(&data, "2.0.0").unwrap();
+            let (store, outcome) = open_workspace_with_recovery(&retry, &db_path)
+                .expect("retry must recover from the persisted marker");
+            assert_eq!(outcome.unwrap().kind, "startup_recovered", "{fault:?}");
+            assert_seeded(&store);
+            assert_eq!(fs::read(&archived_db).unwrap(), truncated);
+            assert_eq!(fs::read(&snapshot_db).unwrap(), snapshot_bytes);
+            assert!(retry.snapshot_valid(&snapshot));
+            assert!(!retry.recovery_marker_path().exists());
+            assert_eq!(retry.status().rollback.target_version.as_deref(), Some("1.0.0"));
+            assert_eq!(
+                fs::read(data.workspace_dir.join("native-preview/preview.json")).unwrap(),
+                PREVIEW_FIXTURE
+            );
+        }
+    }
+
+    #[test]
+    fn missing_database_and_incomplete_recovery_evidence_fail_closed_then_retry() {
+        let root = temp_root("recovery-evidence");
+        let (data, snapshot, _) = seed_install(&root);
+        let db_path = data.workspace_dir.join("workspace.sqlite3");
+        let snapshot_db = root
+            .join("updater/snapshots")
+            .join(&snapshot)
+            .join("workspace-v1/workspace.sqlite3");
+        let snapshot_bytes = fs::read(&snapshot_db).unwrap();
+        let manifest_path = root
+            .join("updater/snapshots")
+            .join(&snapshot)
+            .join("snapshot.json");
+        let good_manifest = fs::read(&manifest_path).unwrap();
+        fs::remove_file(&db_path).unwrap();
+
+        let unbacked = Service::load(&data, "2.0.0").unwrap();
+        assert!(unbacked.finalize_startup(9, true).is_err());
+        assert!(unbacked.status().last_outcome.is_none());
+        assert!(unbacked.pending_install().unwrap().is_some());
+        assert!(!db_path.exists());
+
+        let mut broken_manifest: Value = serde_json::from_slice(&good_manifest).unwrap();
+        broken_manifest.as_object_mut().unwrap().remove("dbSha256");
+        fs::write(&manifest_path, serde_json::to_vec(&broken_manifest).unwrap()).unwrap();
+        let restart = Service::load(&data, "2.0.0").unwrap();
+        let error = expect_startup_error(
+            open_workspace_with_recovery(&restart, &db_path),
+            "incomplete snapshot evidence must fail",
+        );
+        assert!(error.contains("证据") || error.contains("快照"), "{error}");
+        assert!(!db_path.exists(), "incomplete evidence must not create an empty DB");
+        assert!(restart.status().last_outcome.is_none());
+        assert!(restart.pending_install().unwrap().is_some());
+
+        fs::write(&manifest_path, &good_manifest).unwrap();
+        fs::create_dir_all(root.join("updater/recovery")).unwrap();
+        fs::write(root.join("updater/recovery/db-restore.json"), b"{broken").unwrap();
+        let corrupt_marker = Service::load(&data, "2.0.0").unwrap();
+        let error = expect_startup_error(
+            open_workspace_with_recovery(&corrupt_marker, &db_path),
+            "corrupt recovery marker must fail",
+        );
+        assert!(error.contains("恢复记录"), "{error}");
+        assert!(!db_path.exists());
+        fs::remove_file(root.join("updater/recovery/db-restore.json")).unwrap();
+
+        let retry = Service::load(&data, "2.0.0").unwrap();
+        let (store, outcome) = open_workspace_with_recovery(&retry, &db_path).unwrap();
+        assert_eq!(outcome.unwrap().kind, "startup_recovered");
+        assert_seeded(&store);
+        assert_eq!(fs::read(&snapshot_db).unwrap(), snapshot_bytes);
+    }
+
+    #[test]
+    fn long_preview_versions_produce_bounded_recognized_snapshot_ids() {
+        let root = temp_root("long-preview");
+        let data = app_data(&root);
+        let service = Service::load(&data, "1.0.0").unwrap();
+        let db = Mutex::new(Store::open(&data.workspace_dir.join("workspace.sqlite3")).unwrap());
+        let from = "1111111111111111111.2222222222222222222.3333333333333333333-preview.4444444444444444444";
+        let to = "5555555555555555555.6666666666666666666.7777777777777777777-preview.8888888888888888888";
+        let snapshot = service.create_snapshot("install", from, to, &db).unwrap();
+        assert!(snapshot.len() <= 64, "snapshot id too long: {snapshot}");
+        assert!(valid_id_component(&snapshot));
+        assert!(service.snapshot_valid(&snapshot));
+        let manifest = service.read_snapshot_manifest(&snapshot).unwrap();
+        assert_eq!(manifest.from_version, from);
+        assert_eq!(manifest.to_version, to);
+        let pending = Pending {
+            kind: "install".into(),
+            from_version: from.into(),
+            to_version: to.into(),
+            snapshot: snapshot.clone(),
+            started_at: 1,
+        };
+        assert!(service.verify_snapshot_evidence(&pending).is_ok());
+        drop(db);
+    }
+
+    #[test]
+    fn rollback_snapshot_preserves_sqlite_and_preview_bytes_for_outer_integration() {
+        let root = temp_root("rollback-snapshot");
+        let data = app_data(&root);
+        let service = Service::load(&data, "2.0.0").unwrap();
+        let db = Mutex::new(Store::open(&data.workspace_dir.join("workspace.sqlite3")).unwrap());
+        {
+            let mut store = db.lock().unwrap();
+            store.edit(Edit::Project { name: "当前项目".into() }).unwrap();
+            store.edit(Edit::Session { project: Some(1), name: "当前会话".into() }).unwrap();
+        }
+        fs::create_dir_all(data.workspace_dir.join("native-preview")).unwrap();
+        let preview_path = data.workspace_dir.join("native-preview/preview.json");
+        fs::write(&preview_path, PREVIEW_FIXTURE).unwrap();
+        let dsh_path = data.workspace_dir.join("dsh-native-chat.json");
+        let dsh = br#"{"schema":1,"nextRequest":1,"sessions":[]}"#;
+        fs::write(&dsh_path, dsh).unwrap();
+
+        let snapshot = service
+            .create_snapshot("rollback", "2.0.0", "1.0.0", &db)
+            .unwrap();
+        let manifest = service.read_snapshot_manifest(&snapshot).unwrap();
+        assert_eq!(manifest.kind, "rollback");
+        assert_eq!(manifest.from_version, "2.0.0");
+        assert_eq!(manifest.to_version, "1.0.0");
+        let snap = root.join("updater/snapshots").join(&snapshot).join("workspace-v1");
+        assert_eq!(fs::read(snap.join("native-preview/preview.json")).unwrap(), PREVIEW_FIXTURE);
+        assert_eq!(fs::read(snap.join("dsh-native-chat.json")).unwrap(), dsh);
+        let copied = Store::open(&snap.join("workspace.sqlite3")).unwrap();
+        let (projects, sessions) = snapshot_names(&copied);
+        assert_eq!(projects, vec!["当前项目"]);
+        assert_eq!(sessions, vec!["当前会话"]);
+        // Taking a rollback snapshot must not alter the live DB or other formats.
+        let (live_projects, _) = snapshot_names(&*db.lock().unwrap());
+        assert_eq!(live_projects, vec!["当前项目"]);
+        assert_eq!(fs::read(&preview_path).unwrap(), PREVIEW_FIXTURE);
+        assert_eq!(fs::read(&dsh_path).unwrap(), dsh);
+        drop(copied);
+        drop(db);
+    }
+
+    #[test]
+    fn persistent_unknown_turn_blocks_update_probe_until_explicit_reconcile() {
+        let root = temp_root("persisted-unknown");
+        let data = app_data(&root);
+        let db_path = data.workspace_dir.join("workspace.sqlite3");
+        let mut store = Store::open(&db_path).unwrap();
+        store.edit(Edit::Project { name: "Project".into() }).unwrap();
+        store.edit(Edit::Session { project: Some(1), name: "Session".into() }).unwrap();
+        let turn = store
+            .begin(1, "thread-1", "model", Some("low"), None, "prompt")
+            .unwrap();
+        store.finish(turn, None).unwrap();
+        assert_eq!(store.unsettled_turn_count().unwrap(), 1);
+        let first_probe = persisted_store_tasks(&store);
+        assert!(first_probe.iter().any(|task| task.contains("未确认轮次")));
+        // The probe is read-only and never acknowledges, retries or clears.
+        assert_eq!(store.unsettled_turn_count().unwrap(), 1);
+        assert_eq!(persisted_store_tasks(&store), first_probe);
+        drop(store);
+
+        let reopened = Store::open(&db_path).unwrap();
+        assert_eq!(reopened.unsettled_turn_count().unwrap(), 1);
+        assert!(persisted_store_tasks(&reopened)
+            .iter()
+            .any(|task| task.contains("未确认轮次")));
+        reopened.reconcile(turn, "native-turn", "confirmed reply").unwrap();
+        assert_eq!(reopened.unsettled_turn_count().unwrap(), 0);
+        assert!(persisted_store_tasks(&reopened).is_empty());
     }
 
     #[test]
@@ -1546,6 +2442,13 @@ mod tests {
         assert!(rollback_schema_allowed(9, 9));
         assert!(rollback_schema_allowed(9, 10));
         assert!(!rollback_schema_allowed(10, 9));
+    }
+
+    #[test]
+    fn rollback_persistence_gate_requires_target_to_cover_all_durable_formats() {
+        assert!(rollback_persistence_allowed(PERSISTENCE_FORMAT_VERSION));
+        assert!(rollback_persistence_allowed(PERSISTENCE_FORMAT_VERSION + 1));
+        assert!(!rollback_persistence_allowed(PERSISTENCE_FORMAT_VERSION - 1));
     }
 
     #[test]
