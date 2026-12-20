@@ -1,0 +1,773 @@
+// Agent & Account Center model (LIBRAVION Track A · accounts and usage).
+//
+// Three questions per Agent — who is signed in, which billing source pays for
+// the usage, and what quota can be read — are answered only from what the
+// vendor or the host actually reported. A missing answer stays 未确认登录 /
+// 未知 / 阻断 together with its reason; it is never inferred from a product
+// name. Quotas are listed per Agent and are never summed into one pool.
+
+import type { PreviewSession, PreviewSnapshot } from './nativePreviewModel'
+
+export type AccountAgentId = 'codex' | 'deepseek-harness' | 'antigravity' | 'minimax-code' | 'cursor'
+
+/** How the vendor bills this Agent's usage. `unknown` is an answer, not a gap to fill. */
+export type BillingSource = 'subscription' | 'plan_key' | 'payg_api' | 'account_wallet' | 'unknown'
+export type LoginState = 'signed_in' | 'signed_out' | 'unconfirmed' | 'not_integrated'
+export type QuotaState = 'ok' | 'not_read' | 'unavailable' | 'blocked' | 'error' | 'not_integrated'
+export type Tone = 'is-ready' | 'is-idle' | 'is-blocked'
+
+export const BILLING_SOURCE_LABELS: Record<BillingSource, string> = {
+  subscription: '订阅套餐',
+  plan_key: '套餐专用密钥',
+  payg_api: '按量付费 API',
+  account_wallet: '账号钱包（按量扣减）',
+  unknown: '未知',
+}
+
+export const LOGIN_STATE_LABELS: Record<LoginState, string> = {
+  signed_in: '已登录',
+  signed_out: '未登录',
+  unconfirmed: '未确认登录',
+  not_integrated: '未接入',
+}
+
+export const QUOTA_STATE_LABELS: Record<QuotaState, string> = {
+  ok: '已读取',
+  not_read: '未读取',
+  unavailable: '不可读取',
+  blocked: '阻断',
+  error: '读取失败',
+  not_integrated: '未接入',
+}
+
+export type ReadFailure = { kind: string; code: number | null }
+export type QuotaWindow = {
+  usedPercent: number
+  remainingPercent: number
+  windowMinutes: number | null
+  resetsAt: number | null
+}
+export type QuotaBucket = {
+  limitId: string | null
+  limitName: string | null
+  planType: string | null
+  primary: QuotaWindow | null
+  secondary: QuotaWindow | null
+  credits: { hasCredits: boolean | null; unlimited: boolean | null; balance: string | null } | null
+  limitReached: string | null
+  spendControlReached: boolean | null
+}
+export type TokenUsage = {
+  status: string
+  lifetimeTokens: number | null
+  peakDailyTokens: number | null
+  longestRunningTurnSec: number | null
+  currentStreakDays: number | null
+  longestStreakDays: number | null
+  failure: ReadFailure | null
+}
+/** Mirrors `agent_account.rs` (schema 1): what the host projects from three official reads. */
+export type CodexAccountSnapshot = {
+  schema: number
+  readAt: number | null
+  connection: string
+  account: {
+    status: string
+    type: string | null
+    planType: string | null
+    emailMasked: string | null
+    workspaceName: string | null
+    failure: ReadFailure | null
+  }
+  quota: {
+    status: string
+    ordinaryUsageAllowed: boolean | null
+    resetCreditsAvailable: number | null
+    buckets: QuotaBucket[]
+    failure: ReadFailure | null
+  }
+  usage: TokenUsage
+}
+
+export type PartView = { state: string; label: string; detail: string; tone: Tone }
+
+export type BillingOption = { source: BillingSource; note: string }
+
+/** What the vendor documents for an Agent. Shown as vendor documentation, never as the detected value. */
+export type AgentAccountFacts = {
+  id: AccountAgentId
+  displayName: string
+  badge: string
+  /** The Agent runtime (connection, sessions) is part of this workbench. */
+  integrated: boolean
+  /** Official sign-in entry; the user operates it, Libravion never signs in for them. */
+  loginCommand: string | null
+  loginNote: string
+  billingOptions: readonly BillingOption[]
+  /** Official read-only quota interface, as documented on 2026-12-19. */
+  quotaNote: string
+}
+
+export const ACCOUNT_AGENT_FACTS: readonly AgentAccountFacts[] = [
+  {
+    id: 'codex',
+    displayName: 'Codex',
+    badge: 'CX',
+    integrated: true,
+    loginCommand: 'codex login',
+    loginNote:
+      '官方入口：在终端运行 codex login（浏览器登录 ChatGPT 账号）；codex login status 可查看登录状态。不要使用 --with-api-key，那会把计费改为按量付费 API。',
+    billingOptions: [
+      { source: 'subscription', note: 'ChatGPT 账号登录（account.type=chatgpt）：用量计入套餐含额度' },
+      { source: 'payg_api', note: 'API Key（account.type=apiKey）：按 API 价格计费，不占套餐额度' },
+    ],
+    quotaNote:
+      '官方只读接口：Codex app-server 的 account/read、account/rateLimits/read、account/usage/read。原生面板对账：CLI 会话内 /status，或 chatgpt.com/codex/settings/usage。',
+  },
+  {
+    id: 'deepseek-harness',
+    displayName: 'DeepSeek Harness',
+    badge: 'DS',
+    integrated: true,
+    loginCommand: null,
+    loginNote:
+      '官方入口：在 DeepSeek Harness 应用内登录 DeepSeek 账号（系统浏览器授权）。Libravion 的接入通道与 dsh 命令行都不提供登录状态查询。',
+    billingOptions: [
+      { source: 'account_wallet', note: 'DeepSeek Account：充值钱包 + 赠送钱包，按量扣减' },
+      { source: 'payg_api', note: 'DeepSeek API：API Key 按量计费' },
+    ],
+    quotaNote:
+      '官方账号服务 account.getBalance 只在 DSH 自身界面可用；Libravion 的接入通道未提供账号或额度接口。额度用尽时 DSH 会结束本轮，不改用 API Key。',
+  },
+  {
+    id: 'antigravity',
+    displayName: 'Antigravity',
+    badge: 'AG',
+    integrated: true,
+    loginCommand: 'agy login',
+    loginNote:
+      '官方入口：在终端运行 agy login；agy login --status 查询登录状态。登录保存在系统钥匙串，Libravion 的接入通道不返回账号状态。',
+    billingOptions: [
+      { source: 'subscription', note: 'Google AI 套餐额度：按模型组的 5 小时 / 每周限制' },
+      {
+        source: 'payg_api',
+        note: '自带 Gemini API Key 按 API 价格计费；AI credits 是套餐外用量，仅当用户开启 Use AI Credits 时才使用（默认关闭）',
+      },
+    ],
+    quotaNote:
+      '官方只读命令 agy usage --json 没有隔离参数，实机追踪显示它会先打开用户目录下的插件配置，因此现有隔离门禁禁用了额度读取。',
+  },
+  {
+    id: 'minimax-code',
+    displayName: 'MiniMax Code',
+    badge: 'MM',
+    integrated: false,
+    loginCommand: 'mcode login',
+    loginNote:
+      '运行时尚未接入 Libravion。官方入口：在终端运行 mcode login（--no-browser 可只打印授权链接）；mcode provider list --json 可只读查看凭证来源。',
+    billingOptions: [
+      { source: 'subscription', note: 'Token Plan / M Plan 订阅（minimaxModelSource=token_plan）' },
+      { source: 'plan_key', note: 'M Plan API 密钥（sk-cp-…）：套餐专用，与按量付费密钥分开计费' },
+      { source: 'payg_api', note: 'MiniMax API Key（minimaxModelSource=minimax_api_key）或自定义 Provider' },
+    ],
+    quotaNote:
+      'mcode 没有非交互的额度命令。官方额度入口：MiniMax Code 设置「用量与模型」、CLI 会话内 /status；M Plan 另有 mmx quota 与文档化接口，但都需要 M Plan API 密钥。',
+  },
+  {
+    id: 'cursor',
+    displayName: 'Cursor',
+    badge: 'CR',
+    integrated: false,
+    loginCommand: 'grok login',
+    loginNote:
+      '运行时尚未接入 Libravion。Cursor 已于 2026-11-30 并入 Grok Build。官方入口：在终端运行 grok login（旧 CLI 为 cursor-agent login）。',
+    billingOptions: [
+      { source: 'subscription', note: 'X Subscription 与旧套餐的含额度用量池' },
+      {
+        source: 'payg_api',
+        note: '预付 credits / 按需用量与自带 API Key；个人套餐的按需用量需手动开启，Teams 默认开启',
+      },
+    ],
+    quotaNote:
+      '官方未提供个人额度的 CLI 或 API：仅在 grok.com/dashboard/usage 与编辑器设置查看。Admin / Analytics API 只面向企业团队。',
+  },
+]
+
+// ---------------------------------------------------------------------------
+// Formatting
+// ---------------------------------------------------------------------------
+
+const pad = (n: number) => String(n).padStart(2, '0')
+
+/** Local wall-clock stamp, `MM-DD HH:mm`. */
+export function formatStamp(ms: number): string {
+  const d = new Date(ms)
+  return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+/** Local wall-clock time, `HH:mm:ss`. */
+export function formatClock(ms: number): string {
+  const d = new Date(ms)
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
+}
+
+export function formatPercent(value: number): string {
+  const rounded = Math.round(value * 10) / 10
+  return `${Number.isInteger(rounded) ? rounded.toFixed(0) : rounded.toFixed(1)}%`
+}
+
+export function windowLabel(minutes: number | null): string {
+  if (minutes === null || !Number.isFinite(minutes) || minutes <= 0) return '窗口长度未提供'
+  if (minutes % 1440 === 0) return `${minutes / 1440} 天`
+  if (minutes % 60 === 0) return `${minutes / 60} 小时`
+  return `${minutes} 分钟`
+}
+
+/** Remaining time until a reset, coarse on purpose: it is an estimate. */
+export function countdown(targetMs: number, nowMs: number): string {
+  const minutes = Math.floor((targetMs - nowMs) / 60000)
+  if (minutes <= 0) return '已到重置时间'
+  const days = Math.floor(minutes / 1440)
+  const hours = Math.floor((minutes % 1440) / 60)
+  const rest = minutes % 60
+  if (days > 0) return `约 ${days} 天 ${hours} 小时后`
+  if (hours > 0) return `约 ${hours} 小时 ${rest} 分后`
+  return `约 ${rest} 分钟后`
+}
+
+const STALE_AFTER_MS = 15 * 60 * 1000
+export function isStale(readAt: number | null, nowMs: number): boolean {
+  return readAt === null || nowMs - readAt * 1000 > STALE_AFTER_MS
+}
+
+// ---------------------------------------------------------------------------
+// Codex: the only Agent with a live read in this workbench
+// ---------------------------------------------------------------------------
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+const optionalNumber = (value: unknown): number | null =>
+  typeof value === 'number' && Number.isFinite(value) ? value : null
+const optionalBoolean = (value: unknown): boolean | null => (typeof value === 'boolean' ? value : null)
+const optionalText = (value: unknown): string | null => (typeof value === 'string' ? value : null)
+
+function parseFailure(value: unknown): ReadFailure | null {
+  return isObject(value) && typeof value['kind'] === 'string'
+    ? { kind: value['kind'], code: optionalNumber(value['code']) }
+    : null
+}
+
+function parseWindow(value: unknown): QuotaWindow | null {
+  if (!isObject(value)) return null
+  const used = optionalNumber(value['usedPercent'])
+  const remaining = optionalNumber(value['remainingPercent'])
+  if (used === null || remaining === null) return null
+  return {
+    usedPercent: used,
+    remainingPercent: remaining,
+    windowMinutes: optionalNumber(value['windowMinutes']),
+    resetsAt: optionalNumber(value['resetsAt']),
+  }
+}
+
+function parseBucket(value: unknown): QuotaBucket | null {
+  if (!isObject(value)) return null
+  const credits = value['credits']
+  return {
+    limitId: optionalText(value['limitId']),
+    limitName: optionalText(value['limitName']),
+    planType: optionalText(value['planType']),
+    primary: parseWindow(value['primary']),
+    secondary: parseWindow(value['secondary']),
+    credits: isObject(credits)
+      ? {
+          hasCredits: optionalBoolean(credits['hasCredits']),
+          unlimited: optionalBoolean(credits['unlimited']),
+          balance: optionalText(credits['balance']),
+        }
+      : null,
+    limitReached: optionalText(value['limitReached']),
+    spendControlReached: optionalBoolean(value['spendControlReached']),
+  }
+}
+
+/**
+ * Accepts only the shape the host projects. Anything else is dropped, so a
+ * receipt or a foreign object can never be presented as an account read.
+ */
+export function parseCodexSnapshot(value: unknown): CodexAccountSnapshot | null {
+  if (!isObject(value) || value['schema'] !== 1 || !isObject(value['account'])) return null
+  if (!isObject(value['quota']) || !isObject(value['usage'])) return null
+  const account = value['account']
+  const quota = value['quota']
+  const usage = value['usage']
+  const buckets = quota['buckets']
+  const accountStatus = account['status']
+  const quotaStatus = quota['status']
+  const usageStatus = usage['status']
+  if (
+    typeof accountStatus !== 'string' ||
+    typeof quotaStatus !== 'string' ||
+    typeof usageStatus !== 'string' ||
+    !Array.isArray(buckets)
+  ) {
+    return null
+  }
+  return {
+    schema: 1,
+    readAt: optionalNumber(value['readAt']),
+    connection: optionalText(value['connection']) ?? 'unknown',
+    account: {
+      status: accountStatus,
+      type: optionalText(account['type']),
+      planType: optionalText(account['planType']),
+      emailMasked: optionalText(account['emailMasked']),
+      workspaceName: optionalText(account['workspaceName']),
+      failure: parseFailure(account['failure']),
+    },
+    quota: {
+      status: quotaStatus,
+      ordinaryUsageAllowed: optionalBoolean(quota['ordinaryUsageAllowed']),
+      resetCreditsAvailable: optionalNumber(quota['resetCreditsAvailable']),
+      buckets: buckets.map(parseBucket).filter((bucket): bucket is QuotaBucket => bucket !== null),
+      failure: parseFailure(quota['failure']),
+    },
+    usage: {
+      status: usageStatus,
+      lifetimeTokens: optionalNumber(usage['lifetimeTokens']),
+      peakDailyTokens: optionalNumber(usage['peakDailyTokens']),
+      longestRunningTurnSec: optionalNumber(usage['longestRunningTurnSec']),
+      currentStreakDays: optionalNumber(usage['currentStreakDays']),
+      longestStreakDays: optionalNumber(usage['longestStreakDays']),
+      failure: parseFailure(usage['failure']),
+    },
+  }
+}
+
+/** Fixed copy per failure kind. Host reasons never reach the default interface. */
+const CODEX_FAILURE_COPY: Record<string, string> = {
+  rpc: 'Codex 未完成这次读取',
+  timeout: 'Codex 未在时限内应答',
+  transport: 'Codex 运行时连接已中断',
+  pendingTurn: 'Codex 有未结束或结果未知的轮次，读取已暂停',
+  notConnected: 'Codex 运行时未连接，未读取',
+  busy: 'Codex 正忙（对话进行中），稍后再读取',
+  noProvider: '无 Provider GUI 测试模式，未读取',
+  signedOut: 'Codex 报告未登录，未请求额度',
+  accountUnconfirmed: '未确认到 Codex 账号，未请求额度',
+  unknownAccountType: 'Codex 返回了无法识别的账号类型',
+}
+
+export function codexFailureDetail(failure: ReadFailure | null): string {
+  if (!failure) return '未取得结果'
+  const copy = CODEX_FAILURE_COPY[failure.kind] ?? '未取得结果'
+  return typeof failure.code === 'number' ? `${copy}（错误码 ${failure.code}）` : copy
+}
+
+const UNKNOWN_BEFORE_READ: PartView = {
+  state: 'unknown',
+  label: BILLING_SOURCE_LABELS.unknown,
+  detail: '读取账号后，由 Codex 报告的凭证类型确定；不按产品名推断。',
+  tone: 'is-idle',
+}
+
+export function codexLoginView(snapshot: CodexAccountSnapshot | null): PartView {
+  if (!snapshot) {
+    return {
+      state: 'unconfirmed',
+      label: LOGIN_STATE_LABELS.unconfirmed,
+      detail: '尚未读取。点击「读取 Codex 账号与额度」后由 Codex 运行时报告账号；进程已启动不等于已登录。',
+      tone: 'is-idle',
+    }
+  }
+  const account = snapshot.account
+  if (account.status === 'signedIn') {
+    const how =
+      account.type === 'chatgpt'
+        ? 'ChatGPT 账号登录'
+        : account.type === 'apiKey'
+          ? 'API Key'
+          : `凭证类型 ${account.type ?? '未提供'}`
+    const plan = account.planType ? `套餐类型 ${account.planType}` : ''
+    const who = [account.emailMasked, account.workspaceName ? `工作区 ${account.workspaceName}` : null]
+      .filter(Boolean)
+      .join(' · ')
+    const checked =
+      snapshot.quota.status === 'ok'
+        ? '服务端已验证（额度读取成功）'
+        : '服务端未验证（额度未读取成功）'
+    return {
+      state: 'signed_in',
+      label: LOGIN_STATE_LABELS.signed_in,
+      detail: [how, plan, who, checked].filter(Boolean).join(' · '),
+      tone: 'is-ready',
+    }
+  }
+  if (account.status === 'signedOut') {
+    return {
+      state: 'signed_out',
+      label: LOGIN_STATE_LABELS.signed_out,
+      detail:
+        'Codex 报告没有账号。官方登录入口：在终端运行 codex login（浏览器登录 ChatGPT）；不要使用 --with-api-key，那会改为按量付费 API。',
+      tone: 'is-blocked',
+    }
+  }
+  return {
+    state: 'unconfirmed',
+    label: LOGIN_STATE_LABELS.unconfirmed,
+    detail: codexFailureDetail(account.failure),
+    tone: 'is-idle',
+  }
+}
+
+/** `subscription` and `payg_api` come from the vendor's own account type; everything else stays unknown. */
+export function codexBillingSource(snapshot: CodexAccountSnapshot | null): BillingSource {
+  const account = snapshot?.account
+  if (!account || account.status !== 'signedIn') return 'unknown'
+  if (account.type === 'chatgpt') return 'subscription'
+  if (account.type === 'apiKey') return 'payg_api'
+  return 'unknown'
+}
+
+export function codexBillingView(snapshot: CodexAccountSnapshot | null): PartView {
+  const source = codexBillingSource(snapshot)
+  const account = snapshot?.account
+  if (source === 'subscription' && account) {
+    const plan = account.planType ? `，套餐类型 ${account.planType}` : ''
+    return {
+      state: source,
+      label: BILLING_SOURCE_LABELS.subscription,
+      detail: `Codex account/read 报告 type=chatgpt${plan}：用量计入 ChatGPT 套餐额度。`,
+      tone: 'is-ready',
+    }
+  }
+  if (source === 'payg_api') {
+    return {
+      state: source,
+      label: BILLING_SOURCE_LABELS.payg_api,
+      detail:
+        'Codex account/read 报告 type=apiKey：按 API 价格计费，不占套餐额度。本工作台只允许 ChatGPT 登录，不会在额度不足时切换到它。',
+      tone: 'is-blocked',
+    }
+  }
+  if (account?.status === 'signedIn') {
+    return {
+      state: 'unknown',
+      label: BILLING_SOURCE_LABELS.unknown,
+      detail: `Codex 报告了 ${account.type ?? '未知'} 凭证，其计费方式未核实。`,
+      tone: 'is-idle',
+    }
+  }
+  return UNKNOWN_BEFORE_READ
+}
+
+export function codexQuotaView(snapshot: CodexAccountSnapshot | null, nowMs: number): PartView {
+  if (!snapshot) {
+    return {
+      state: 'not_read',
+      label: QUOTA_STATE_LABELS.not_read,
+      detail: '尚未读取。读取只调用 Codex 官方只读接口，不消耗额度。',
+      tone: 'is-idle',
+    }
+  }
+  const quota = snapshot.quota
+  if (quota.status === 'ok') {
+    return {
+      state: 'ok',
+      label: QUOTA_STATE_LABELS.ok,
+      detail: `更新于 ${snapshot.readAt === null ? '时间未提供' : formatClock(snapshot.readAt * 1000)}${
+        isStale(snapshot.readAt, nowMs) ? '（超过 15 分钟，可能已过期，请重新读取）' : ''
+      }`,
+      tone: 'is-ready',
+    }
+  }
+  return {
+    state: quota.status === 'error' ? 'error' : 'not_read',
+    label: quota.status === 'error' ? QUOTA_STATE_LABELS.error : QUOTA_STATE_LABELS.not_read,
+    detail: codexFailureDetail(quota.failure),
+    tone: 'is-idle',
+  }
+}
+
+function windowLine(prefix: string, window: QuotaWindow | null, nowMs: number): string | null {
+  if (!window) return null
+  const reset =
+    window.resetsAt === null
+      ? '重置时间未提供'
+      : `${formatStamp(window.resetsAt * 1000)} 重置（${countdown(window.resetsAt * 1000, nowMs)}）`
+  return `${prefix} ${windowLabel(window.windowMinutes)}：剩余 ${formatPercent(window.remainingPercent)} · ${reset}`
+}
+
+function creditsLine(credits: QuotaBucket['credits']): string | null {
+  if (!credits) return null
+  if (credits.unlimited === true) return 'Credits：不限量'
+  if (credits.hasCredits === false) return 'Credits：无'
+  return `Credits：有（余额 ${credits.balance ?? '未提供'}）`
+}
+
+const compact = (value: number) => new Intl.NumberFormat('zh-CN').format(value)
+
+/** One line per quota window. Each Agent keeps its own lines; nothing is added up. */
+export function codexQuotaLines(snapshot: CodexAccountSnapshot | null, nowMs: number): string[] {
+  if (!snapshot || snapshot.quota.status !== 'ok') return []
+  const quota = snapshot.quota
+  const lines: string[] = []
+  for (const bucket of quota.buckets) {
+    const name = bucket.limitName || bucket.limitId || '额度'
+    for (const line of [
+      windowLine(`${name} · 主窗口`, bucket.primary, nowMs),
+      windowLine(`${name} · 次窗口`, bucket.secondary, nowMs),
+      creditsLine(bucket.credits),
+      bucket.limitReached ? `已达限制（${bucket.limitReached}）` : null,
+      bucket.spendControlReached === true ? '已达消费上限' : null,
+    ]) {
+      if (line) lines.push(line)
+    }
+  }
+  if (lines.length === 0) lines.push('Codex 未返回任何额度窗口。')
+  if (quota.ordinaryUsageAllowed === null) lines.push('普通额度是否可用：未提供')
+  else if (quota.ordinaryUsageAllowed) lines.push('普通额度可用：是')
+  else lines.push('普通额度可用：否（已达套餐限制）')
+  if (quota.resetCreditsAvailable !== null) {
+    lines.push(`可用额度重置次数：${quota.resetCreditsAvailable}（由你在 Codex 原生界面决定是否使用，Libravion 不代为使用）`)
+  }
+  return lines
+}
+
+export function codexUsageLines(snapshot: CodexAccountSnapshot | null): string[] {
+  if (!snapshot || snapshot.usage.status !== 'ok') return []
+  const usage = snapshot.usage
+  const count = (value: number | null, unit: string) => (value === null ? null : `${compact(value)} ${unit}`)
+  const parts = [
+    count(usage.lifetimeTokens, 'tokens（累计）'),
+    count(usage.peakDailyTokens, 'tokens（单日峰值）'),
+    count(usage.currentStreakDays, '天（连续使用）'),
+  ].filter((part): part is string => part !== null)
+  return parts.length > 0 ? [`Token 用量：${parts.join(' · ')}`] : []
+}
+
+/**
+ * Only a completed read replaces the previous one. An idle answer (busy, not
+ * connected, no-provider mode, an unresolved turn) carries no data, so the
+ * last read stays on screen with its own timestamp and the idle reason is
+ * reported next to it.
+ */
+export function mergeCodexSnapshot(
+  previous: CodexAccountSnapshot | null,
+  next: CodexAccountSnapshot,
+): CodexAccountSnapshot {
+  return next.connection === 'connected' || previous === null ? next : previous
+}
+
+// ---------------------------------------------------------------------------
+// DeepSeek Harness: what the ACP catalog says, nothing more
+// ---------------------------------------------------------------------------
+
+function dshSessions(preview: PreviewSnapshot | null): PreviewSession[] {
+  return (preview?.sessions ?? []).filter(session => session.agent === 'dsh')
+}
+
+/** A completed text turn on an account-group model is the only login evidence the host holds. */
+function dshCompletedAccountSessions(preview: PreviewSnapshot | null): PreviewSession[] {
+  return dshSessions(preview).filter(session =>
+    session.history.some(
+      turn => turn.state === 'completed' && turn.outcome?.businessResult === 'text',
+    ),
+  )
+}
+
+/** The group is the vendor's own catalog label; it is never derived from the model name. */
+function dshModelGroup(session: PreviewSession): string | null {
+  const config = session.config
+  const value = session.model ?? config?.currentModel
+  if (config && value) {
+    const option = config.models.find(model => model.value === value)
+    if (option) return option.group
+  }
+  try {
+    const parsed: unknown = JSON.parse(value ?? '')
+    if (Array.isArray(parsed) && typeof parsed[0] === 'string') return parsed[0]
+  } catch {
+    // Not a JSON-array value: the group is simply unknown.
+  }
+  return null
+}
+
+export function dshLoginView(preview: PreviewSnapshot | null): PartView {
+  const done = dshCompletedAccountSessions(preview)
+  const detail =
+    done.length > 0
+      ? `Libravion 的接入通道不返回账号状态。本地记录显示会话「${done[done.length - 1]?.title ?? ''}」曾以账号模型完成对话（当时服务端已验证）；当前登录态未重新确认。`
+      : 'Libravion 的接入通道不返回账号状态（连接时不提供登录方式）；进程已启动不等于已登录。官方登录入口：在 DeepSeek Harness 应用内登录 DeepSeek 账号（系统浏览器授权）。'
+  return { state: 'unconfirmed', label: LOGIN_STATE_LABELS.unconfirmed, detail, tone: 'is-idle' }
+}
+
+export function dshBillingView(preview: PreviewSnapshot | null): PartView {
+  const sessions = dshSessions(preview)
+  const session = sessions.find(item => dshModelGroup(item) !== null)
+  const group = session ? dshModelGroup(session) : null
+  if (group === 'deepseek-account') {
+    const option = session?.config?.models.find(model => model.group === group)
+    return {
+      state: 'account_wallet',
+      label: BILLING_SOURCE_LABELS.account_wallet,
+      detail: `厂商模型目录的分组为 ${option?.groupName || group}：按账号钱包扣减（充值钱包 + 赠送钱包）。本工作台只允许该分组，不会切换到 API 分组。`,
+      tone: 'is-ready',
+    }
+  }
+  if (group === 'deepseek-official') {
+    return {
+      state: 'payg_api',
+      label: BILLING_SOURCE_LABELS.payg_api,
+      detail: '厂商模型目录的分组为 DeepSeek API：API Key 按量计费。',
+      tone: 'is-blocked',
+    }
+  }
+  return {
+    state: 'unknown',
+    label: BILLING_SOURCE_LABELS.unknown,
+    detail:
+      sessions.length === 0
+        ? '尚无 DSH 会话。会话连接后，由厂商在模型目录中标明的分组确定。'
+        : '厂商模型目录未标明当前模型的计费分组。',
+    tone: 'is-idle',
+  }
+}
+
+export const DSH_QUOTA_VIEW: PartView = {
+  state: 'unavailable',
+  label: QUOTA_STATE_LABELS.unavailable,
+  detail:
+    'Libravion 的接入通道未提供账号或额度接口。DSH 官方账号服务（account.getBalance：充值钱包 / 赠送钱包余额）只在 DSH 自身界面可用。',
+  tone: 'is-blocked',
+}
+
+// ---------------------------------------------------------------------------
+// Antigravity: the quota read stays behind the isolation gate
+// ---------------------------------------------------------------------------
+
+export const AGY_LOGIN_VIEW: PartView = {
+  state: 'unconfirmed',
+  label: LOGIN_STATE_LABELS.unconfirmed,
+  detail:
+    'Antigravity 账号保存在系统钥匙串，Libravion 的接入通道不返回账号状态；进程已启动不等于已登录。官方查询方式：在终端运行 agy login --status（退出码 0 表示已登录）。',
+  tone: 'is-idle',
+}
+
+export const AGY_BILLING_VIEW: PartView = {
+  state: 'unknown',
+  label: BILLING_SOURCE_LABELS.unknown,
+  detail:
+    '未读取 Antigravity 的套餐或 API Key 设置（属于用户配置，Libravion 不读取）。官方规则：套餐额度用尽后，只有用户自己开启「Use AI Credits」才会改用 AI credits，默认关闭。',
+  tone: 'is-idle',
+}
+
+export function agyQuotaView(preview: PreviewSnapshot | null): PartView {
+  // The host reports the gate as `install.isolation.quotaAllowed`; a missing
+  // report is closed, never an approval.
+  const install: unknown = preview?.agents?.antigravity?.install
+  const isolation = isObject(install) ? install['isolation'] : undefined
+  const allowed = isObject(isolation) && isolation['quotaAllowed'] === true
+  if (allowed) {
+    return {
+      state: 'not_read',
+      label: QUOTA_STATE_LABELS.not_read,
+      detail: '隔离门禁已允许 agy usage，但本页尚未接入读取。',
+      tone: 'is-idle',
+    }
+  }
+  return {
+    state: 'blocked',
+    label: QUOTA_STATE_LABELS.blocked,
+    detail:
+      '官方只读命令 agy usage --json 没有隔离参数；实机追踪显示它会先打开用户目录下的插件配置，现有隔离门禁因此禁用了额度读取（quotaAllowed=false）。',
+    tone: 'is-blocked',
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Rows for the Account Center
+// ---------------------------------------------------------------------------
+
+export type AccountRow = {
+  id: AccountAgentId
+  displayName: string
+  badge: string
+  integrated: boolean
+  login: PartView
+  billing: PartView
+  quota: PartView
+  /** Per-Agent quota and usage lines. Never merged across Agents. */
+  lines: string[]
+  loginCommand: string | null
+  loginNote: string
+  /** The vendor's documented billing sources and quota interface. */
+  vendor: string
+}
+
+function notIntegrated(facts: AgentAccountFacts): Pick<AccountRow, 'login' | 'billing' | 'quota'> {
+  return {
+    login: {
+      state: 'not_integrated',
+      label: LOGIN_STATE_LABELS.not_integrated,
+      detail: facts.loginNote,
+      tone: 'is-idle',
+    },
+    billing: {
+      state: 'unknown',
+      label: BILLING_SOURCE_LABELS.unknown,
+      detail: `未读取。厂商按凭证来源区分计费：${facts.billingOptions.map(option => BILLING_SOURCE_LABELS[option.source]).join('、')}。`,
+      tone: 'is-idle',
+    },
+    quota: {
+      state: 'not_integrated',
+      label: QUOTA_STATE_LABELS.not_integrated,
+      detail: facts.quotaNote,
+      tone: 'is-blocked',
+    },
+  }
+}
+
+const vendorLine = (facts: AgentAccountFacts) =>
+  `厂商文档列出的计费来源：${facts.billingOptions.map(option => `${BILLING_SOURCE_LABELS[option.source]}＝${option.note}`).join('；')}。`
+
+export function buildAccountRows(input: {
+  snapshot: CodexAccountSnapshot | null
+  preview: PreviewSnapshot | null
+  nowMs: number
+}): AccountRow[] {
+  return ACCOUNT_AGENT_FACTS.map((facts): AccountRow => {
+    const base = {
+      id: facts.id,
+      displayName: facts.displayName,
+      badge: facts.badge,
+      integrated: facts.integrated,
+      lines: [],
+      loginCommand: facts.loginCommand,
+      loginNote: facts.loginNote,
+      vendor: vendorLine(facts),
+    }
+    switch (facts.id) {
+      case 'codex':
+        return {
+          ...base,
+          login: codexLoginView(input.snapshot),
+          billing: codexBillingView(input.snapshot),
+          quota: codexQuotaView(input.snapshot, input.nowMs),
+          lines: [
+            ...codexQuotaLines(input.snapshot, input.nowMs),
+            ...codexUsageLines(input.snapshot),
+          ],
+        }
+      case 'deepseek-harness':
+        return { ...base, login: dshLoginView(input.preview), billing: dshBillingView(input.preview), quota: DSH_QUOTA_VIEW }
+      case 'antigravity':
+        return { ...base, login: AGY_LOGIN_VIEW, billing: AGY_BILLING_VIEW, quota: agyQuotaView(input.preview) }
+      default:
+        return { ...base, ...notIntegrated(facts) }
+    }
+  })
+}
+
+export const ACCOUNT_CENTER_NOTICE =
+  '每个 Agent 单独列出登录方式、计费来源和可读额度，不做汇总，也不估算。读取均为厂商官方只读接口，不消耗额度；额度用尽时 Libravion 不会把任何 Agent 切换到按量付费，这里也不提供任何购买或充值入口。'

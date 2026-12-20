@@ -1,0 +1,275 @@
+import { test, after, afterEach, beforeEach } from 'node:test'
+import assert from 'node:assert/strict'
+import { closeComponentServer, loadDesktopModule, textOf, React, TestRenderer, act } from './componentHarness.mjs'
+
+globalThis.window = globalThis
+globalThis.addEventListener = () => {}
+globalThis.removeEventListener = () => {}
+const storage = new Map()
+globalThis.localStorage = {
+  getItem: key => storage.get(key) ?? null,
+  setItem: (key, value) => storage.set(key, String(value)),
+  removeItem: key => storage.delete(key),
+}
+globalThis.document = { documentElement: { dataset: {} }, title: '' }
+
+const calls = []
+let answer = undefined
+globalThis.__TAURI_INTERNALS__ = {
+  async invoke(cmd, args) {
+    calls.push({ cmd, args })
+    if (cmd !== 'agent_account_request') {
+      throw new Error('unexpected Tauri command in account center test: ' + cmd)
+    }
+    if (answer instanceof Error) throw answer
+    return answer
+  },
+  transformCallback: () => 1,
+  unregisterCallback: () => {},
+}
+
+const { AgentAccountCenter, READ_CODEX_LABEL, NO_PROVIDER_REASON } = await loadDesktopModule(
+  '/src/AgentAccountCenter.tsx',
+)
+const { commitCodexSnapshot, peekCodexSnapshot } = await loadDesktopModule('/src/agentAccountStore.ts')
+after(closeComponentServer)
+
+let mounted = null
+beforeEach(() => {
+  calls.length = 0
+  answer = undefined
+  commitCodexSnapshot(null)
+})
+async function unmount() {
+  if (!mounted) return
+  await act(async () => {
+    mounted.unmount()
+  })
+  mounted = null
+}
+afterEach(unmount)
+
+async function mount(props) {
+  let renderer
+  await act(async () => {
+    renderer = TestRenderer.create(React.createElement(AgentAccountCenter, props))
+  })
+  mounted = renderer
+  return renderer
+}
+const readButton = root =>
+  root.findAll(node => node.type === 'button' && node.props['aria-label'] === READ_CODEX_LABEL)[0]
+const copyButtons = root =>
+  root.findAll(node => node.type === 'button' && String(node.props['aria-label'] ?? '').startsWith('复制官方登录命令'))
+async function click(node) {
+  await act(async () => {
+    node.props.onClick()
+    await new Promise(resolve => setTimeout(resolve, 20))
+  })
+}
+
+// Shaped like the host projection (`agent_account.rs`, schema 1).
+function readSnapshot() {
+  return {
+    schema: 1,
+    readAt: Math.floor(Date.now() / 1000),
+    connection: 'connected',
+    account: {
+      status: 'signedIn',
+      type: 'chatgpt',
+      planType: 'pro',
+      emailMasked: 'u***@example.com',
+      workspaceName: 'Acme',
+      failure: null,
+    },
+    quota: {
+      status: 'ok',
+      ordinaryUsageAllowed: true,
+      resetCreditsAvailable: null,
+      failure: null,
+      buckets: [
+        {
+          limitId: 'codex',
+          limitName: null,
+          planType: 'pro',
+          primary: { usedPercent: 25, remainingPercent: 75, windowMinutes: 300, resetsAt: Math.floor(Date.now() / 1000) + 7200 },
+          secondary: null,
+          credits: null,
+          limitReached: null,
+          spendControlReached: null,
+        },
+      ],
+    },
+    usage: {
+      status: 'notRead',
+      lifetimeTokens: null,
+      peakDailyTokens: null,
+      longestRunningTurnSec: null,
+      currentStreakDays: null,
+      longestStreakDays: null,
+      failure: { kind: 'signedOut', code: null },
+    },
+  }
+}
+const idleSnapshot = (connection, kind) => ({
+  schema: 1,
+  readAt: 1700000000,
+  connection,
+  account: { status: 'unconfirmed', type: null, planType: null, emailMasked: null, workspaceName: null, failure: { kind, code: null } },
+  quota: { status: 'notRead', ordinaryUsageAllowed: null, resetCreditsAvailable: null, buckets: [], failure: { kind, code: null } },
+  usage: { status: 'notRead', lifetimeTokens: null, peakDailyTokens: null, longestRunningTurnSec: null, currentStreakDays: null, longestStreakDays: null, failure: { kind, code: null } },
+})
+const dshPreview = group => ({
+  schema: 1,
+  mode: 'persistent-preview',
+  productionAdmission: false,
+  autoDispatch: false,
+  strongIsolation: false,
+  stopConfirmed: false,
+  storeError: null,
+  agents: {
+    dsh: { connected: true, blocked: false, install: {} },
+    antigravity: { connected: true, blocked: false, install: { isolation: { safe: true, quotaAllowed: false } } },
+  },
+  sessions: [
+    {
+      id: 's1',
+      agent: 'dsh',
+      title: 'DeepSeek Harness 会话 1',
+      nativeSessionId: 'native-1',
+      cwd: 'C:/workspace',
+      createdAt: 1,
+      model: JSON.stringify([group, 'deepseek-flash']),
+      effort: 'high',
+      config: {
+        modelConfigId: 'model',
+        effortConfigId: 'reasoning_effort',
+        models: [{ group, groupName: group === 'deepseek-account' ? 'DeepSeek Account' : 'DeepSeek API', value: JSON.stringify([group, 'deepseek-flash']), name: 'DeepSeek-V4.1-Flash' }],
+        efforts: [],
+        currentModel: JSON.stringify([group, 'deepseek-flash']),
+        currentEffort: 'high',
+      },
+      open: true,
+      present: true,
+      locked: false,
+      history: [],
+    },
+  ],
+})
+
+test('opening the Agent & Account tab reads nothing and claims nothing', async () => {
+  const root = await mount({ previewSnapshot: null, noProviderMode: false })
+  assert.equal(calls.length, 0, 'no host call without an explicit click')
+  const text = textOf(root.root)
+  assert.equal(root.root.findAll(node => node.type === 'article').length, 5)
+  for (const name of ['Codex', 'DeepSeek Harness', 'Antigravity', 'MiniMax Code', 'Cursor']) {
+    assert.ok(text.includes(name), name)
+  }
+  assert.match(text, /未确认登录/)
+  assert.match(text, /未知/)
+  assert.match(text, /未读取/)
+  assert.match(text, /未接入/)
+  assert.match(text, /不做汇总/)
+})
+
+test('one click reads once and shows the masked account, the billing source and each window', async () => {
+  answer = readSnapshot()
+  const root = await mount({ previewSnapshot: null, noProviderMode: false })
+  await click(readButton(root.root))
+  assert.deepEqual(calls, [{ cmd: 'agent_account_request', args: { request: { op: 'read' } } }])
+  const text = textOf(root.root)
+  assert.match(text, /已登录/)
+  assert.match(text, /ChatGPT 账号登录/)
+  assert.match(text, /订阅套餐/)
+  assert.match(text, /已读取/)
+  assert.match(text, /u\*\*\*@example\.com/)
+  assert.match(text, /codex · 主窗口 5 小时：剩余 75% · /)
+  assert.match(text, /普通额度可用：是/)
+  assert.ok(!text.includes('user@example.com'), 'the address itself never reaches the UI')
+  for (const token of ['ACP', 'PID', 'Runtime ID', 'Medium IL', 'strictMediumVerified', 'policy=null', 'LIBRAVION_AGY_ISOLATION_PROVEN', 'fixture', 'SQLite', 'UNKNOWN', 'Pool']) {
+    assert.ok(!text.includes(token), 'default interface copy must not contain ' + token)
+  }
+  assert.equal(peekCodexSnapshot()?.connection, 'connected')
+  // The read stays available after the tab is left and reopened.
+  await unmount()
+  const again = await mount({ previewSnapshot: null, noProviderMode: false })
+  assert.match(textOf(again.root), /codex · 主窗口 5 小时：剩余 75% · /)
+  assert.equal(calls.length, 1, 'remounting does not read again')
+})
+
+test('no-provider mode disables the read and says why', async () => {
+  const root = await mount({ previewSnapshot: null, noProviderMode: true })
+  const button = readButton(root.root)
+  assert.equal(button.props.disabled, true)
+  assert.equal(button.props.title, NO_PROVIDER_REASON)
+  assert.match(textOf(root.root), new RegExp(NO_PROVIDER_REASON.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
+  await click(button)
+  assert.equal(calls.length, 0, 'a disabled read never reaches the host')
+})
+
+test('an idle answer keeps the previous read on screen and explains itself', async () => {
+  answer = readSnapshot()
+  let root = await mount({ previewSnapshot: null, noProviderMode: false })
+  await click(readButton(root.root))
+  answer = idleSnapshot('busy', 'busy')
+  await click(readButton(root.root))
+  let text = textOf(root.root)
+  assert.match(text, /Codex 正忙（对话进行中），稍后再读取；下方保留的是上次读取的结果。/)
+  assert.match(text, /codex · 主窗口 5 小时：剩余 75% · /)
+  assert.match(text, /已登录/)
+  assert.equal(peekCodexSnapshot().connection, 'connected')
+  // Without a previous read the idle answer is shown as such.
+  await act(async () => {
+    commitCodexSnapshot(null)
+  })
+  await unmount()
+  root = await mount({ previewSnapshot: null, noProviderMode: false })
+  answer = idleSnapshot('notConnected', 'notConnected')
+  await click(readButton(root.root))
+  text = textOf(root.root)
+  assert.match(text, /Codex 运行时未连接，未读取/)
+  assert.match(text, /未确认登录/)
+})
+
+test('an unreadable or interrupted answer updates nothing', async () => {
+  answer = { queued: true, stopConfirmed: false }
+  let root = await mount({ previewSnapshot: null, noProviderMode: false })
+  await click(readButton(root.root))
+  let text = textOf(root.root)
+  assert.match(text, /未取得可识别的账号与额度结果，显示未更新。/)
+  assert.equal(peekCodexSnapshot(), null)
+  answer = new Error('Codex 正忙')
+  await click(readButton(root.root))
+  text = textOf(root.root)
+  assert.match(text, /账号读取未完成，显示未更新。/)
+  assert.ok(!text.includes('Codex 正忙'), 'a raw host error string stays out of the default interface')
+  assert.equal(peekCodexSnapshot(), null)
+})
+
+test('DeepSeek Harness billing follows the preview snapshot without any host call', async () => {
+  let root = await mount({ previewSnapshot: dshPreview('deepseek-account'), noProviderMode: false })
+  let text = textOf(root.root)
+  assert.match(text, /账号钱包（按量扣减）/)
+  assert.match(text, /未确认登录/)
+  assert.match(text, /不可读取/)
+  assert.match(text, /阻断/, 'Antigravity quota stays blocked by the isolation gate')
+  await unmount()
+  root = await mount({ previewSnapshot: dshPreview('deepseek-official'), noProviderMode: false })
+  text = textOf(root.root)
+  assert.match(text, /按量付费 API/)
+  assert.equal(calls.length, 0)
+})
+
+test('the copy button offers the official login command and never signs in', async () => {
+  const root = await mount({ previewSnapshot: null, noProviderMode: false })
+  const buttons = copyButtons(root.root)
+  assert.equal(buttons.length, 4, 'Codex, Antigravity, MiniMax Code and Cursor have a documented command; DSH signs in inside its own app')
+  // No clipboard in this environment: the honest fallback is shown.
+  await click(buttons[0])
+  assert.match(textOf(root.root), /当前宿主不允许访问剪贴板，请手动复制登录命令。/)
+  assert.equal(calls.length, 0, 'copying a command is not a host operation')
+  const text = textOf(root.root)
+  assert.match(text, /在 DeepSeek Harness 应用内登录 DeepSeek 账号/)
+  assert.match(text, /mcode login/)
+  assert.match(text, /grok login/)
+})
