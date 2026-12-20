@@ -1,0 +1,44 @@
+name: Libravion isolated signed-upgrade rehearsal
+on:
+  push:
+    branches: [dot/track-a-update-rehearsal-ci]
+    paths:
+      - '.github/workflows/track-a-rehearsal-ci.yml'
+      - 'apps/desktop/scripts/update-rehearsal/**'
+permissions:
+  contents: read
+concurrency:
+  group: track-a-rehearsal-ci
+  cancel-in-progress: false
+jobs:
+  isolated-windows:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dot/track-a-update-rehearsal-ci'
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build locked frontend
+        shell: pwsh
+        run: |
+          npm ci
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm run build
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node --test apps/desktop/test/software-update.test.mjs apps/desktop/test/release-policy.test.mjs
+          exit $LASTEXITCODE
+      - name: Build both test-signed NSIS versions and verify fixture feed
+        shell: pwsh
+        run: ./apps/desktop/scripts/update-rehearsal/build.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: libravion-signed-rehearsal-only
+          path: ${{ runner.temp }}/libravion-rehearsal-delivery
+          if-no-files-found: error
+          retention-days: 3
