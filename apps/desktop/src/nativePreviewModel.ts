@@ -1,5 +1,5 @@
 // Native Preview UI model. Mirrors the serde(camelCase) shapes of native_preview.rs.
-export type PreviewAgent = 'dsh' | 'antigravity'
+export type PreviewAgent = 'dsh' | 'antigravity' | 'minimax-code' | 'cursor-agent'
 export type PreviewTurnIdentity = { agent: PreviewAgent; id: string; request: string }
 
 export function matchesPreviewTurn(
@@ -187,6 +187,9 @@ export type ProviderStartCounts = {
   dsh?: number
   antigravity?: number
   agyUsage?: number
+  minimaxCode?: number
+  cursorAgent?: number
+  authFlow?: number
 }
 
 export const PROVIDER_START_CONTROLS = [
@@ -194,6 +197,9 @@ export const PROVIDER_START_CONTROLS = [
   { id: 'provider-starts-dsh', label: 'DSH', key: 'dsh' },
   { id: 'provider-starts-antigravity', label: 'AGY', key: 'antigravity' },
   { id: 'provider-starts-agy-usage', label: 'AGY Usage', key: 'agyUsage' },
+  { id: 'provider-starts-minimax-code', label: 'MiniMax Code', key: 'minimaxCode' },
+  { id: 'provider-starts-cursor-agent', label: 'Cursor / Grok Build', key: 'cursorAgent' },
+  { id: 'provider-starts-auth-flow', label: 'Auth Flow', key: 'authFlow' },
 ] as const
 
 /** A missing or non-integer count stays visible as 缺失. Never substitute 0. */

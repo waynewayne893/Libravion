@@ -13,7 +13,7 @@ import type { PreviewAgentState, PreviewCatalog, PreviewSnapshot } from './nativ
 export type AgentId = 'codex' | 'deepseek-harness' | 'antigravity' | 'minimax-code' | 'cursor-agent'
 
 /** The agents that are driven by the local multi-agent host. */
-export type HostAgentId = 'deepseek-harness' | 'antigravity'
+export type HostAgentId = 'deepseek-harness' | 'antigravity' | 'minimax-code' | 'cursor-agent'
 
 export type AgentAvailability = 'ready' | 'disconnected' | 'blocked_by_gate'
 
@@ -242,6 +242,20 @@ export type AgyManifestInput = {
   state: PreviewAgentState | undefined
   catalog: PreviewCatalog | null | undefined
   isolation: AgyIsolationView | null | undefined
+  /** Optional native auth status when checked explicitly by the user. */
+  authStatus?: string | null
+}
+
+export type MinimaxManifestInput = {
+  state: PreviewAgentState | undefined
+  catalog: PreviewCatalog | null | undefined
+  authStatus?: string | null
+}
+
+export type CursorManifestInput = {
+  state: PreviewAgentState | undefined
+  catalog: PreviewCatalog | null | undefined
+  authStatus?: string | null
 }
 
 /** Builds the model and thinking level list from a host catalog. */
@@ -325,16 +339,17 @@ export function buildAgyManifest(input: AgyManifestInput): AgentCapabilityManife
   const safe = isolation?.safe === true
   const hostBlocked = input.state?.blocked === true
   const connected = input.state?.connected === true
+  const signedOut = input.authStatus === 'signedOut'
   const manifest: AgentCapabilityManifest = {
     agentId: 'antigravity',
     displayName: AGENT_DISPLAY_NAMES.antigravity,
     badgeCode: AGENT_BADGE_CODES.antigravity,
-    availability: !safe || hostBlocked ? 'blocked_by_gate' : connected ? 'ready' : 'disconnected',
+    availability: !safe || hostBlocked || signedOut ? 'blocked_by_gate' : connected ? 'ready' : 'disconnected',
     connecting: input.state?.connecting === true,
     executionScope: 'local',
-    models: safe ? modelsFromCatalog(input.catalog) : [],
+    models: safe && !signedOut ? modelsFromCatalog(input.catalog) : [],
     capabilities: {
-      plainTextChat: safe && !hostBlocked && connected,
+      plainTextChat: safe && !hostBlocked && !signedOut && connected,
       attachments: false,
       workspaceWriteAdmitted: false,
       cloudRelayAdmitted: false,
@@ -348,8 +363,83 @@ export function buildAgyManifest(input: AgyManifestInput): AgentCapabilityManife
     // copy is fixed here and the raw reason is only shown in developer
     // diagnostics.
     manifest.blockReasonUserCopy = AGY_BLOCK_REASON
+  } else if (signedOut) {
+    manifest.blockReasonUserCopy = 'Antigravity 尚未登录账号，请先在「设置 › Agent 与账户」完成官方 Google 授权。'
   } else if (hostBlocked) {
     manifest.blockReasonUserCopy = 'Antigravity 当前无法连接，请在诊断页核对运行状态。'
+  }
+  return manifest
+}
+
+export function buildMinimaxManifest(input: MinimaxManifestInput): AgentCapabilityManifest {
+  const state = input.state
+  const install = (state?.install ?? {}) as { available?: boolean }
+  const available = install.available === true
+  const hostBlocked = state?.blocked === true
+  const signedOut = input.authStatus === 'signedOut'
+  const connected = state?.connected === true
+  const blocked = !available || hostBlocked || signedOut
+  const manifest: AgentCapabilityManifest = {
+    agentId: 'minimax-code',
+    displayName: AGENT_DISPLAY_NAMES['minimax-code'],
+    badgeCode: AGENT_BADGE_CODES['minimax-code'],
+    availability: blocked ? 'blocked_by_gate' : connected ? 'ready' : 'disconnected',
+    connecting: state?.connecting === true,
+    executionScope: 'local',
+    models: available && !signedOut ? modelsFromCatalog(input.catalog) : [],
+    capabilities: {
+      plainTextChat: !blocked && connected,
+      attachments: false,
+      workspaceWriteAdmitted: false,
+      cloudRelayAdmitted: false,
+      autoDispatchAdmitted: false,
+      quotaReporting: 'unknown',
+    },
+  }
+  if (!available) {
+    manifest.blockReasonUserCopy = '尚未发现本机 MiniMax Code 命令行运行时。'
+  } else if (signedOut) {
+    manifest.blockReasonUserCopy = 'MiniMax Code 尚未登录账号，请先在「设置 › Agent 与账户」完成官方登录。'
+  } else if (hostBlocked) {
+    manifest.blockReasonUserCopy = 'MiniMax Code 连接已锁定或权限校验未通过，请断开后重连。'
+  }
+  return manifest
+}
+
+export function buildCursorManifest(input: CursorManifestInput): AgentCapabilityManifest {
+  const state = input.state
+  const install = (state?.install ?? {}) as { available?: boolean; ideDetected?: boolean }
+  const available = install.available === true
+  const ideDetected = install.ideDetected === true
+  const hostBlocked = state?.blocked === true
+  const signedOut = input.authStatus === 'signedOut'
+  const connected = state?.connected === true
+  const blocked = !available || hostBlocked || signedOut
+  const manifest: AgentCapabilityManifest = {
+    agentId: 'cursor-agent',
+    displayName: AGENT_DISPLAY_NAMES['cursor-agent'],
+    badgeCode: AGENT_BADGE_CODES['cursor-agent'],
+    availability: blocked ? 'blocked_by_gate' : connected ? 'ready' : 'disconnected',
+    connecting: state?.connecting === true,
+    executionScope: 'local',
+    models: available && !signedOut ? modelsFromCatalog(input.catalog) : [],
+    capabilities: {
+      plainTextChat: !blocked && connected,
+      attachments: false,
+      workspaceWriteAdmitted: false,
+      cloudRelayAdmitted: false,
+      autoDispatchAdmitted: false,
+      quotaReporting: 'unknown',
+    },
+  }
+  if (!available) {
+    manifest.blockReasonUserCopy = ideDetected
+      ? '本机仅安装了 Cursor / Grok Build 桌面编辑器，未发现独立的命令行运行时，当前无法接入。'
+      : '未发现独立的 Cursor / Grok Build 命令行运行时，当前无法接入。'
+  } else if (signedOut) {
+    manifest.blockReasonUserCopy = 'Cursor / Grok Build 尚未登录账号，请先在「设置 › Agent 与账户」完成官方登录。'
+  } else if (hostBlocked) {
+    manifest.blockReasonUserCopy = 'Cursor / Grok Build 当前无法连接，请在诊断页核对运行状态。'
   }
   return manifest
 }
@@ -377,12 +467,19 @@ export function findComposerManifest(
 }
 
 export function isPreviewHostAgent(agentId: string): agentId is HostAgentId {
-  return agentId === 'deepseek-harness' || agentId === 'antigravity'
+  return (
+    agentId === 'deepseek-harness' ||
+    agentId === 'antigravity' ||
+    agentId === 'minimax-code' ||
+    agentId === 'cursor-agent'
+  )
 }
 
-export function previewHostFor(agentId: string): 'dsh' | 'antigravity' | null {
+export function previewHostFor(agentId: string): 'dsh' | 'antigravity' | 'minimax-code' | 'cursor-agent' | null {
   if (agentId === 'deepseek-harness') return 'dsh'
   if (agentId === 'antigravity') return 'antigravity'
+  if (agentId === 'minimax-code') return 'minimax-code'
+  if (agentId === 'cursor-agent') return 'cursor-agent'
   return null
 }
 

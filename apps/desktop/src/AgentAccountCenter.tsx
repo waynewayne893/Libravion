@@ -1,18 +1,28 @@
 // Agent & Account Center: one card per Agent inside the existing
-// "Agent 与账户" settings tab. Nothing here signs in, switches a billing
-// source or starts a provider. The only live action is a read, and it happens
-// on an explicit click: opening the tab never contacts a vendor.
+// "Agent 与账户" settings tab. Opening the tab never contacts a vendor or
+// starts a login flow. Every read, auth probe, official browser sign-in,
+// cancel and reconnect happens only on an explicit user click.
 
-import { useState, useSyncExternalStore } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { copyToClipboard } from './clipboard'
-import { commitCodexSnapshot, peekCodexSnapshot, subscribeCodexSnapshot } from './agentAccountStore'
+import {
+  commitAgentAuth,
+  commitCodexSnapshot,
+  peekAgentAuth,
+  peekCodexSnapshot,
+  subscribeAgentAuth,
+  subscribeCodexSnapshot,
+} from './agentAccountStore'
 import {
   ACCOUNT_CENTER_NOTICE,
+  authAgentKeyFor,
   buildAccountRows,
   codexFailureDetail,
   mergeCodexSnapshot,
+  parseAgentAuthSnapshot,
   parseCodexSnapshot,
+  type AccountAgentId,
   type AccountRow,
   type PartView,
 } from './agentAccountModel'
@@ -20,6 +30,10 @@ import type { PreviewSnapshot } from './nativePreviewModel'
 import './agentAccount.css'
 
 export const READ_CODEX_LABEL = '读取 Codex 账号与额度'
+export const PROBE_AUTH_LABEL = '刷新授权状态'
+export const START_LOGIN_LABEL = '使用官方浏览器登录'
+export const CANCEL_LOGIN_LABEL = '取消登录'
+export const RECONNECT_LABEL = '重新连接运行时'
 export const NO_PROVIDER_REASON = '无 Provider GUI 测试模式：不读取账号与额度。'
 const COPY_COMMAND_LABEL = '复制官方登录命令'
 const UNREADABLE_ANSWER = '未取得可识别的账号与额度结果，显示未更新。'
@@ -29,6 +43,8 @@ export type AgentAccountCenterProps = {
   previewSnapshot: PreviewSnapshot | null
   /** True when the host runs the unified no-provider GUI test switch. */
   noProviderMode: boolean | null
+  /** Optional host reconnect callback invoked only on explicit user click. */
+  onReconnectAgent?: (agent: AccountAgentId) => void
 }
 
 function Fact({ title, view }: { title: string; view: PartView }) {
@@ -43,10 +59,39 @@ function Fact({ title, view }: { title: string; view: PartView }) {
   )
 }
 
-export function AgentAccountCenter({ previewSnapshot, noProviderMode }: AgentAccountCenterProps) {
+export function AgentAccountCenter({
+  previewSnapshot,
+  noProviderMode,
+  onReconnectAgent,
+}: AgentAccountCenterProps) {
   const snapshot = useSyncExternalStore(subscribeCodexSnapshot, peekCodexSnapshot)
+  const authSnapshot = useSyncExternalStore(subscribeAgentAuth, peekAgentAuth)
   const [reading, setReading] = useState(false)
+  const [busyAuth, setBusyAuth] = useState<string | null>(null)
   const [notice, setNotice] = useState('')
+
+  // Poll auth status ONLY while a user-initiated official login flow is waiting.
+  const anyWaiting = Boolean(
+    authSnapshot && Object.values(authSnapshot.agents).some(entry => entry.flow.state === 'waiting'),
+  )
+  useEffect(() => {
+    if (!anyWaiting || noProviderMode === true) return
+    let stopped = false
+    const timer = setInterval(async () => {
+      try {
+        const answer: unknown = await invoke('agent_auth_request', { request: { op: 'status' } })
+        if (stopped) return
+        const parsed = parseAgentAuthSnapshot(answer)
+        if (parsed) commitAgentAuth(parsed)
+      } catch {
+        // Keep last visible state; user can retry or cancel explicitly.
+      }
+    }, 1500)
+    return () => {
+      stopped = true
+      clearInterval(timer)
+    }
+  }, [anyWaiting, noProviderMode])
 
   async function readCodex() {
     if (reading || noProviderMode === true) return
@@ -70,6 +115,35 @@ export function AgentAccountCenter({ previewSnapshot, noProviderMode }: AgentAcc
     }
   }
 
+  async function callAuth(
+    op: 'probe' | 'startLogin' | 'cancelLogin',
+    agentId: AccountAgentId,
+    displayName: string,
+  ) {
+    if (busyAuth || noProviderMode === true) return
+    const key = authAgentKeyFor(agentId)
+    setBusyAuth(`${op}:${key}`)
+    setNotice('')
+    try {
+      const answer: unknown = await invoke('agent_auth_request', { request: { op, agent: key } })
+      const parsed = parseAgentAuthSnapshot(answer)
+      if (!parsed) {
+        setNotice(UNREADABLE_ANSWER)
+        return
+      }
+      commitAgentAuth(parsed)
+      if (op === 'startLogin') {
+        setNotice(`已启动 ${displayName} 官方登录流程，请在系统浏览器中完成授权。`)
+      } else if (op === 'cancelLogin') {
+        setNotice(`已取消 ${displayName} 的登录流程。`)
+      }
+    } catch {
+      setNotice(op === 'startLogin' ? `无法启动 ${displayName} 官方登录流程。` : INTERRUPTED_READ)
+    } finally {
+      setBusyAuth(null)
+    }
+  }
+
   async function copyCommand(row: AccountRow) {
     if (!row.loginCommand) return
     const ok = await copyToClipboard(row.loginCommand)
@@ -80,7 +154,12 @@ export function AgentAccountCenter({ previewSnapshot, noProviderMode }: AgentAcc
     )
   }
 
-  const rows = buildAccountRows({ snapshot, preview: previewSnapshot, nowMs: Date.now() })
+  const rows = buildAccountRows({
+    snapshot,
+    preview: previewSnapshot,
+    auth: authSnapshot,
+    nowMs: Date.now(),
+  })
 
   return (
     <section className="alpha2-settings-section agent-account" aria-label="账号、计费来源与额度">
@@ -94,66 +173,120 @@ export function AgentAccountCenter({ previewSnapshot, noProviderMode }: AgentAcc
         </p>
       )}
       <div className="agent-account-list">
-        {rows.map(row => (
-          <article
-            key={row.id}
-            className="alpha2-card agent-account-card"
-            aria-label={`${row.displayName} 账号、计费来源与额度`}
-          >
-            <div className="alpha2-card-row">
-              <div className="alpha2-agent-card-head">
-                <span className="agent-badge agent-badge-sm agent-account-badge" aria-hidden="true">
-                  {row.badge}
+        {rows.map(row => {
+          const authKey = authAgentKeyFor(row.id)
+          const disabledOffline = noProviderMode === true
+          return (
+            <article
+              key={row.id}
+              className="alpha2-card agent-account-card"
+              aria-label={`${row.displayName} 账号、计费来源与额度`}
+            >
+              <div className="alpha2-card-row">
+                <div className="alpha2-agent-card-head">
+                  <span className="agent-badge agent-badge-sm agent-account-badge" aria-hidden="true">
+                    {row.badge}
+                  </span>
+                  <strong>{row.displayName}</strong>
+                </div>
+                <span className={'control-chip ' + (row.integrated ? 'is-static' : 'is-idle')}>
+                  {row.integrated ? '运行时已接入' : '运行时未接入'}
                 </span>
-                <strong>{row.displayName}</strong>
               </div>
-              <span className={'control-chip ' + (row.integrated ? 'is-static' : 'is-idle')}>
-                {row.integrated ? '运行时已接入' : '运行时未接入'}
-              </span>
-            </div>
-            <dl className="agent-account-facts">
-              <Fact title="账号授权" view={row.login} />
-              <Fact title="计费来源" view={row.billing} />
-              <Fact title="额度与用量" view={row.quota} />
-            </dl>
-            {row.lines.length > 0 && (
-              <ul className="agent-account-lines">
-                {row.lines.map((line, index) => (
-                  <li key={index}>{line}</li>
-                ))}
-              </ul>
-            )}
-            <div className="agent-account-actions">
-              {row.id === 'codex' && (
-                <button
-                  type="button"
-                  id="agent-account-read-codex"
-                  className="control-chip"
-                  aria-label={READ_CODEX_LABEL}
-                  disabled={reading || noProviderMode === true}
-                  title={noProviderMode === true ? NO_PROVIDER_REASON : undefined}
-                  onClick={() => void readCodex()}
-                >
-                  {reading ? '正在读取…' : READ_CODEX_LABEL}
-                </button>
+              <dl className="agent-account-facts">
+                <Fact title="账号授权" view={row.login} />
+                <Fact title="计费来源" view={row.billing} />
+                <Fact title="额度与用量" view={row.quota} />
+              </dl>
+              {row.lines.length > 0 && (
+                <ul className="agent-account-lines">
+                  {row.lines.map((line, index) => (
+                    <li key={index}>{line}</li>
+                  ))}
+                </ul>
               )}
-              {row.loginCommand && (
-                <button
-                  type="button"
-                  className="control-link"
-                  aria-label={`${COPY_COMMAND_LABEL}（${row.displayName}）`}
-                  onClick={() => void copyCommand(row)}
-                >
-                  {COPY_COMMAND_LABEL}
-                </button>
+              <div className="agent-account-actions">
+                {row.id === 'codex' && (
+                  <button
+                    type="button"
+                    id="agent-account-read-codex"
+                    className="control-chip"
+                    aria-label={READ_CODEX_LABEL}
+                    disabled={reading || disabledOffline}
+                    title={disabledOffline ? NO_PROVIDER_REASON : undefined}
+                    onClick={() => void readCodex()}
+                  >
+                    {reading ? '正在读取…' : READ_CODEX_LABEL}
+                  </button>
+                )}
+                {row.canProbe && (
+                  <button
+                    type="button"
+                    id={`agent-account-probe-${authKey}`}
+                    className="control-chip"
+                    aria-label={`${PROBE_AUTH_LABEL}（${row.displayName}）`}
+                    disabled={busyAuth !== null || disabledOffline}
+                    title={disabledOffline ? NO_PROVIDER_REASON : undefined}
+                    onClick={() => void callAuth('probe', row.id, row.displayName)}
+                  >
+                    {busyAuth === `probe:${authKey}` ? '正在核查…' : PROBE_AUTH_LABEL}
+                  </button>
+                )}
+                {row.canLogin && !row.loginWaiting && (
+                  <button
+                    type="button"
+                    id={`agent-account-login-${authKey}`}
+                    className="control-chip"
+                    aria-label={`${START_LOGIN_LABEL}（${row.displayName}）`}
+                    disabled={busyAuth !== null || disabledOffline}
+                    title={disabledOffline ? NO_PROVIDER_REASON : undefined}
+                    onClick={() => void callAuth('startLogin', row.id, row.displayName)}
+                  >
+                    {START_LOGIN_LABEL}
+                  </button>
+                )}
+                {row.loginWaiting && (
+                  <button
+                    type="button"
+                    id={`agent-account-cancel-${authKey}`}
+                    className="control-chip is-blocked"
+                    aria-label={`${CANCEL_LOGIN_LABEL}（${row.displayName}）`}
+                    disabled={busyAuth !== null}
+                    onClick={() => void callAuth('cancelLogin', row.id, row.displayName)}
+                  >
+                    {CANCEL_LOGIN_LABEL}
+                  </button>
+                )}
+                {row.canReconnect && onReconnectAgent && (
+                  <button
+                    type="button"
+                    id={`agent-account-reconnect-${authKey}`}
+                    className="control-link"
+                    aria-label={`${RECONNECT_LABEL}（${row.displayName}）`}
+                    disabled={disabledOffline}
+                    onClick={() => onReconnectAgent(row.id)}
+                  >
+                    {RECONNECT_LABEL}
+                  </button>
+                )}
+                {row.loginCommand && (
+                  <button
+                    type="button"
+                    className="control-link"
+                    aria-label={`${COPY_COMMAND_LABEL}（${row.displayName}）`}
+                    onClick={() => void copyCommand(row)}
+                  >
+                    {COPY_COMMAND_LABEL}
+                  </button>
+                )}
+              </div>
+              {row.id === 'codex' && disabledOffline && (
+                <p className="alpha2-settings-note">{NO_PROVIDER_REASON}</p>
               )}
-            </div>
-            {row.id === 'codex' && noProviderMode === true && (
-              <p className="alpha2-settings-note">{NO_PROVIDER_REASON}</p>
-            )}
-            <p className="alpha2-settings-note">{row.vendor}</p>
-          </article>
-        ))}
+              <p className="alpha2-settings-note">{row.vendor}</p>
+            </article>
+          )
+        })}
       </div>
     </section>
   )

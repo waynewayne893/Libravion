@@ -104,6 +104,10 @@ impl Host {
         }
     }
 
+    pub(crate) fn login_in_progress(&self) -> bool {
+        self.state.lock().map_or(true, |state| matches!(&state.view, View::Waiting))
+    }
+
     fn view(&self) -> Result<View, &'static str> {
         self.state
             .lock()
@@ -184,8 +188,9 @@ pub fn google_identity_status(window: WebviewWindow, host: State<'_, Host>) -> c
 }
 
 #[tauri::command]
-pub fn google_identity_start(window: WebviewWindow, host: State<'_, Host>) -> crate::Ipc<View> {
+pub fn google_identity_start(window: WebviewWindow, host: State<'_, Host>, core: State<'_, crate::Core>) -> crate::Ipc<View> {
     crate::only_main_window(&window)?;
+    let _guard = core.updates.begin_agent_operation()?;
     let (ticket, client) = host.begin().map_err(str::to_owned)?;
     let host = host.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {

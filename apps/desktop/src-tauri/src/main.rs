@@ -5,6 +5,7 @@ use tauri::{webview::NewWindowResponse, Url, WebviewUrl, WebviewWindowBuilder};
 pub mod agent_adapter;
 mod agent_account;
 mod app_data;
+mod agent_auth;
 pub mod continuity;
 pub mod dsh_native;
 mod dsh_live;
@@ -478,6 +479,12 @@ fn collect_active_tasks(app: &tauri::AppHandle) -> Vec<String> {
     tasks.extend(dsh.active_tasks());
     let preview = app.state::<native_preview::Host>();
     tasks.extend(preview.active_tasks());
+    if app.state::<agent_auth::Host>().login_in_progress() {
+        tasks.push("Agent authorization is in progress".into());
+    }
+    if app.state::<google_identity::Host>().login_in_progress() {
+        tasks.push("Google sign-in is in progress".into());
+    }
     tasks.sort();
     tasks.dedup();
     tasks
@@ -660,6 +667,7 @@ fn main() {
                 .build(),
         )
         .manage(google_identity::Host::default())
+        .manage(agent_auth::Host::default())
         .invoke_handler(tauri::generate_handler![
             workspace,
             pick_project_folder,
@@ -683,6 +691,7 @@ fn main() {
             native_preview_request,
             gui_test_mode,
             agent_account_request,
+            agent_auth::agent_auth_request,
             google_identity::google_identity_status,
             google_identity::google_identity_start,
             google_identity::google_identity_clear,
@@ -785,6 +794,7 @@ fn main() {
                     api.prevent_close();
                     return;
                 }
+                window.state::<agent_auth::Host>().close();
                 let core = window.state::<Core>();
                 match core.registry.try_lock() {
                     Ok(mut registry) => {

@@ -26,6 +26,37 @@ const optionsFor = s => {
     snapshot.find(o => o.id === 'reasoning_effort').currentValue = s.effort
     return snapshot
   }
+  if (agent === 'minimax-code') {
+    return [
+      { id: 'permissionMode', category: '_permission', type: 'select', currentValue: s.permissionMode || 'bypassPermissions', options: [
+        { value: 'default', name: 'Ask' },
+        { value: 'auto', name: 'Auto' },
+        { value: 'bypassPermissions', name: 'Full access' },
+      ] },
+      { id: 'model', category: 'model', type: 'select', currentValue: s.model, options: [
+        { value: 'minimax/MiniMax-M3.1-Flash', name: 'M3.1-Flash', _meta: { 'minimax-code/model': { providerId: 'minimax', providerName: 'MiniMax' } } },
+        { value: 'minimax/MiniMax-M4', name: 'M4', _meta: { 'minimax-code/model': { providerId: 'minimax', providerName: 'MiniMax' } } },
+        { value: 'custom_provider:google/gemini-4-neon', name: 'Gemini 4 Neon', _meta: { 'minimax-code/model': { providerId: 'custom_provider:google', providerName: 'Google' } } },
+      ] },
+      { id: 'thinkingEffort', category: 'thought_level', type: 'select', currentValue: s.effort, options: [
+        { value: 'low', name: 'Low' },
+        { value: 'medium', name: 'Medium' },
+        { value: 'high', name: 'High' },
+      ] },
+    ]
+  }
+  if (agent === 'cursor-agent') {
+    return [
+      { id: 'model', category: 'model', type: 'select', currentValue: s.model, options: [
+        { value: 'grok-build-default', name: 'Grok Build Default' },
+        { value: 'grok-build-fast', name: 'Grok Build Fast' },
+      ] },
+      { id: 'thought_level', category: 'thought_level', type: 'select', currentValue: s.effort, options: [
+        { value: 'low', name: 'low' },
+        { value: 'high', name: 'high' },
+      ] },
+    ]
+  }
   return [
     { id: 'model', category: 'model', type: 'select', currentValue: s.model, options: [
       { value: 'gemini-4-neon', name: 'Gemini 4 Neon' },
@@ -41,8 +72,9 @@ function newSession(sessionCwd) {
   do { sid = 'native-' + agent + '-' + (++seq) } while (sessions[sid])
   sessions[sid] = {
     cwd: sessionCwd,
-    model: agent === 'dsh' ? dshModelDefault : 'gemini-4-neon',
+    model: agent === 'dsh' ? dshModelDefault : agent === 'minimax-code' ? 'minimax/MiniMax-M3.1-Flash' : agent === 'cursor-agent' ? 'grok-build-default' : 'gemini-4-neon',
     effort: agent === 'dsh' ? dshEffortDefault : 'high',
+    ...(agent === 'minimax-code' ? { permissionMode: 'bypassPermissions' } : {}),
   }
   save()
   return sid
@@ -92,11 +124,18 @@ createInterface({ input: process.stdin, crlfDelay: Infinity }).on('line', line =
         protocolVersion: 1,
         agentInfo: agent === 'dsh'
           ? { name: 'deepseek-harness-acp', version: '0.3.0-rc.3' }
-          : {
-              name: 'antigravity-acp',
-              version: scenario === 'unverified-agy-version' ? '1.5.31' : '1.5.32',
-            },
-        agentCapabilities: { sessionCapabilities: { list: {}, resume: {}, close: {} }, loadSession: agent === 'antigravity' },
+          : agent === 'minimax-code'
+            ? { name: 'minimax-code', version: '0.8.8' }
+            : agent === 'cursor-agent'
+              ? { name: 'cursor-agent', version: '2026.12.15' }
+              : {
+                  name: 'antigravity-acp',
+                  version: scenario === 'unverified-agy-version' ? '1.5.31' : '1.5.32',
+                },
+        agentCapabilities: {
+          sessionCapabilities: agent === 'cursor-agent' ? { list: {} } : { list: {}, resume: {}, close: {} },
+          loadSession: agent === 'antigravity',
+        },
         promptCapabilities: { image: false, audio: false, embeddedContext: false },
         authMethods: [],
       }
@@ -127,7 +166,17 @@ createInterface({ input: process.stdin, crlfDelay: Infinity }).on('line', line =
     case 'session/set_config_option': {
       const s = sessions[p.sessionId]
       if (!s) return fail(id, -32002, 'Session not found: ' + p.sessionId)
-      if (p.configId === 'model' || p.configId === 'thought_level' || p.configId === 'reasoning_effort') {
+      if (p.configId === 'permissionMode' && agent === 'minimax-code') {
+        if (scenario === 'mcode-refuse-perm') {
+          return reply(id, { configOptions: optionsFor(s) })
+        }
+        s.permissionMode = p.value
+        save()
+        send({ method: 'mcode/session/current_session_update', params: { sessionId: p.sessionId } })
+        update({ sessionUpdate: 'config_option_update' })
+        return reply(id, { configOptions: optionsFor(s) })
+      }
+      if (p.configId === 'model' || p.configId === 'thought_level' || p.configId === 'reasoning_effort' || p.configId === 'thinkingEffort') {
         const current = optionsFor(s).find(o => o.id === p.configId)
         const allowed = current ? current.options.flatMap(o => o.options ? o.options.map(x => x.value) : [o.value]) : []
         if (!current || !allowed.includes(p.value)) return fail(id, -32602, 'bad option value')
@@ -136,6 +185,7 @@ createInterface({ input: process.stdin, crlfDelay: Infinity }).on('line', line =
           if (agent === 'antigravity') s.effort = 'high'
         } else s.effort = p.value
         save()
+        if (agent === 'minimax-code') update({ sessionUpdate: 'config_option_update' })
         // The provider applied the intended pair, but its SET reply echoes a different valid value.
         const echoed = scenario.startsWith('selection-drift') ? { ...s, effort: 'high' } : s
         return reply(id, { configOptions: optionsFor(echoed) })
@@ -182,6 +232,8 @@ createInterface({ input: process.stdin, crlfDelay: Infinity }).on('line', line =
       if (text === 'wait') return
       if (text === 'slow') return setTimeout(() => finishPrompt(update, 'end_turn', ['slow done'], null), 500)
       if (agent === 'dsh') return finishPrompt(update, 'end_turn', ['Hello ', 'world'], [7, 2048])
+      if (agent === 'minimax-code') return finishPrompt(update, 'end_turn', ['MiniMax ', 'OK'], [7, 2048])
+      if (agent === 'cursor-agent') return finishPrompt(update, 'end_turn', ['Cursor ', 'OK'], [7, 2048])
       return finishPrompt(update, 'end_turn', ['Agy ', 'OK'], [7, 2048])
     }
     default:
