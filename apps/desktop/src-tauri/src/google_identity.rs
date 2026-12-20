@@ -746,6 +746,26 @@ mod tests {
     }
 
     #[test]
+    fn google_documented_string_email_boolean_is_parsed_strictly() {
+        let read = |value: serde_json::Value| {
+            serde_json::from_value::<CoreIdTokenClaims>(serde_json::json!({
+                "iss": ISSUER,
+                "aud": [DEMO_CLIENT],
+                "sub": "fixture-subject",
+                "exp": 1_999_999_999_u64,
+                "iat": 1_999_999_799_u64,
+                "email": DEMO_ADDRESS,
+                "email_verified": value
+            }))
+            .map(|claims| claims.email_verified())
+        };
+        assert_eq!(read(serde_json::json!("true")).unwrap(), Some(true));
+        assert_eq!(read(serde_json::json!("false")).unwrap(), Some(false));
+        assert_eq!(read(serde_json::json!(true)).unwrap(), Some(true));
+        assert!(read(serde_json::json!("yes")).is_err());
+    }
+
+    #[test]
     fn synthetic_google_exchange_verifies_identity_and_rejects_invalid_results() {
         assert_eq!(mock_exchange("valid"), Ok(DEMO_ADDRESS.to_owned()));
         assert_eq!(mock_exchange("denied"), Err(Failure::Denied));
