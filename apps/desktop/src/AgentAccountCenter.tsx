@@ -70,9 +70,12 @@ export function AgentAccountCenter({
   const [busyAuth, setBusyAuth] = useState<string | null>(null)
   const [notice, setNotice] = useState('')
 
-  // Poll auth status ONLY while a user-initiated official login flow is waiting.
+  // Poll auth status ONLY while a user-initiated official login flow is waiting or confirming exit.
   const anyWaiting = Boolean(
-    authSnapshot && Object.values(authSnapshot.agents).some(entry => entry.flow.state === 'waiting'),
+    authSnapshot &&
+      Object.values(authSnapshot.agents).some(
+        entry => entry.flow.state === 'waiting' || entry.flow.state === 'cancelling',
+      ),
   )
   useEffect(() => {
     if (!anyWaiting || noProviderMode === true) return
@@ -135,7 +138,12 @@ export function AgentAccountCenter({
       if (op === 'startLogin') {
         setNotice(`已启动 ${displayName} 官方登录流程，请在系统浏览器中完成授权。`)
       } else if (op === 'cancelLogin') {
-        setNotice(`已取消 ${displayName} 的登录流程。`)
+        const flowState = parsed.agents[key]?.flow.state
+        setNotice(
+          flowState === 'cancelling'
+            ? '已发送取消指令，正在等待登录进程退出确认；可再次点击取消重试。'
+            : `已取消 ${displayName} 的登录流程。`,
+        )
       }
     } catch {
       setNotice(op === 'startLogin' ? `无法启动 ${displayName} 官方登录流程。` : INTERRUPTED_READ)

@@ -116,7 +116,7 @@ import {
   type UnifiedSession,
 } from './unifiedSession'
 import type { PendingDecision } from './GlobalActivityDrawer'
-import { matchesPreviewTurn, type PreviewAgent, type PreviewSession } from './nativePreviewModel'
+import { matchesPreviewTurn, previewNotSentUserCopy, type PreviewAgent, type PreviewSession } from './nativePreviewModel'
 import {
   decidePreviewTurn,
   preparePreviewSelection,
@@ -1848,7 +1848,7 @@ export function Desktop() {
           ? { ...prev, [key]: sent ? { text: '' } : { ...submitted, request } }
           : prev)
       }
-      if (!sent && preview.notSentRef.current) notePreviewFailure(agent, '未发送，输入已保留。', target.id)
+      if (!sent && preview.notSentRef.current) notePreviewFailure(agent, previewNotSentUserCopy(preview.lastErrorRef.current), target.id)
       return sent !== null
     } catch (e) {
       notePreviewFailure(agent, '未收到完成确认，输入已保留。', target.id)

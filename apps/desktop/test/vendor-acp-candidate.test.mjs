@@ -9,6 +9,7 @@ import {
   previewHostFor,
 } from '../src/agentCapability.ts'
 import { VENDOR_ACP_CANDIDATES } from '../src/vendorAcpCandidate.ts'
+import { previewNotSentUserCopy } from '../src/nativePreviewModel.ts'
 
 test('MiniMax and Cursor map to distinct preview host keys and keep pending fallback fail-closed', () => {
   const manifests = buildPendingAcpManifests()
@@ -55,5 +56,38 @@ test('pinned launch descriptors have no shell fallback or live turn capability',
   for (const candidate of Object.values(VENDOR_ACP_CANDIDATES)) {
     assert.deepEqual(candidate.args, ['acp'])
     assert.equal(candidate.admitted, false)
+  }
+})
+
+test('safeToStart=false keeps MiniMax and Cursor live gates closed and user copy stays clean', () => {
+  const mmGated = buildMinimaxManifest({
+    state: { connected: false, blocked: false, connecting: false, safeToStart: false, install: { available: true } },
+    catalog: { modelConfigId: 'model', effortConfigId: 'thinkingEffort', models: [{ group: 'minimax', groupName: 'MiniMax', value: 'minimax/MiniMax-M4', name: 'M4' }], efforts: [], currentModel: 'minimax/MiniMax-M4', currentEffort: null },
+  })
+  assert.equal(mmGated.availability, 'blocked_by_gate')
+  assert.equal(mmGated.capabilities.plainTextChat, false)
+  assert.deepEqual(mmGated.models, [])
+  assert.match(mmGated.blockReasonUserCopy, /门禁/)
+
+  const cursorGated = buildCursorManifest({
+    state: { connected: false, blocked: false, connecting: false, safeToStart: false, install: { available: true } },
+    catalog: null,
+  })
+  assert.equal(cursorGated.availability, 'blocked_by_gate')
+  assert.equal(cursorGated.capabilities.plainTextChat, false)
+  assert.match(cursorGated.blockReasonUserCopy, /门禁/)
+
+  const reasons = [
+    previewNotSentUserCopy('MiniMax Code 缺少 permissionMode 原生证据，已阻断会话'),
+    previewNotSentUserCopy('MiniMax Code 计费来源不是已确认的订阅套餐'),
+    previewNotSentUserCopy('MiniMax Code 计费来源证据已过期'),
+    previewNotSentUserCopy('MiniMax Code 会话权限或模型配置发生漂移'),
+    previewNotSentUserCopy(null),
+  ]
+  for (const copy of reasons) {
+    assert.match(copy, /未发送，输入已保留/)
+    for (const token of ['ACP', 'PID', 'Runtime ID', 'Medium IL', 'strictMediumVerified', 'policy=null', 'LIBRAVION_AGY_ISOLATION_PROVEN', 'fixture', 'SQLite', 'UNKNOWN', 'Pool']) {
+      assert.ok(!copy.includes(token), `forbidden token ${token} in ${copy}`)
+    }
   }
 })

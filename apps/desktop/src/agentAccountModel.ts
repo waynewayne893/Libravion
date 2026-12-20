@@ -757,6 +757,7 @@ export function parseAgentAuthSnapshot(value: unknown): AgentAuthSnapshot | null
 
 const FLOW_STATUS_LABELS = {
   waiting: '等待浏览器登录',
+  cancelling: '正在确认退出',
   cancelled: '已取消登录',
   expired: '登录已过期',
   failed: '登录未完成',
@@ -771,6 +772,14 @@ function flowOverlay(entry: AgentAuthEntry | undefined): PartView | null {
       label: FLOW_STATUS_LABELS.waiting,
       detail: '已打开官方登录流程，请在系统浏览器中完成授权；完成后将自动回查状态。',
       tone: 'is-idle',
+    }
+  }
+  if (state === 'cancelling') {
+    return {
+      state: 'cancelling',
+      label: FLOW_STATUS_LABELS.cancelling,
+      detail: '已发送取消指令，正在等待登录进程退出确认；未确认退出前不会标记为已完成，可再次点击取消重试。',
+      tone: 'is-blocked',
     }
   }
   if (state === 'cancelled') {
@@ -951,7 +960,7 @@ export function buildAccountRows(input: {
 }): AccountRow[] {
   return ACCOUNT_AGENT_FACTS.map((facts): AccountRow => {
     const authEntry = input.auth?.agents[authAgentKeyFor(facts.id)]
-    const loginWaiting = authEntry?.flow.state === 'waiting'
+    const loginWaiting = authEntry?.flow.state === 'waiting' || authEntry?.flow.state === 'cancelling'
     const base = {
       id: facts.id,
       displayName: facts.displayName,
@@ -1001,14 +1010,16 @@ export function buildAccountRows(input: {
           canReconnect: true,
         }
       case 'minimax-code': {
-        const install = input.preview?.agents?.['minimax-code']?.install
+        const previewState = input.preview?.agents?.['minimax-code']
+        const install = previewState?.install
         const available = isObject(install) && install['available'] === true
+        const gateClosed = previewState?.safeToStart === false
         if (!available && !authEntry) {
           return { ...base, ...notIntegrated(facts), canProbe: true, canLogin: true }
         }
         return {
           ...base,
-          integrated: available,
+          integrated: available && !gateClosed,
           login: authLoginView(authEntry, {
             state: 'unconfirmed',
             label: LOGIN_STATE_LABELS.unconfirmed,
@@ -1029,12 +1040,14 @@ export function buildAccountRows(input: {
           },
           canProbe: true,
           canLogin: true,
-          canReconnect: available,
+          canReconnect: available && !gateClosed,
         }
       }
       case 'cursor': {
-        const install = input.preview?.agents?.['cursor-agent']?.install
+        const previewState = input.preview?.agents?.['cursor-agent']
+        const install = previewState?.install
         const available = isObject(install) && install['available'] === true
+        const gateClosed = previewState?.safeToStart === false
         const ideDetected = isObject(install) && install['ideDetected'] === true
         if (!available) {
           const baseCursor = notIntegrated(facts)
@@ -1056,7 +1069,7 @@ export function buildAccountRows(input: {
         }
         return {
           ...base,
-          integrated: true,
+          integrated: !gateClosed,
           login: authLoginView(authEntry, {
             state: 'unconfirmed',
             label: LOGIN_STATE_LABELS.unconfirmed,
@@ -1077,7 +1090,7 @@ export function buildAccountRows(input: {
           },
           canProbe: true,
           canLogin: true,
-          canReconnect: true,
+          canReconnect: !gateClosed,
         }
       }
     }

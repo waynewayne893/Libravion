@@ -8,6 +8,13 @@ const agent = process.argv[2] || 'dsh'
 const scenario = process.env.LIBRAVION_PREVIEW_SCENARIO || 'normal'
 const cwd = process.cwd()
 const stateFile = join(cwd, 'peer-sessions.json')
+const promptCountFile = join(cwd, 'peer-prompt-count.txt')
+let promptCount = 0
+try { promptCount = Number(readFileSync(promptCountFile, 'utf8')) || 0 } catch { promptCount = 0 }
+const recordPrompt = () => {
+  promptCount += 1
+  writeFileSync(promptCountFile, String(promptCount))
+}
 let sessions = {}
 try { sessions = JSON.parse(readFileSync(stateFile, 'utf8')) } catch { sessions = {} }
 let seq = Object.keys(sessions).length
@@ -27,17 +34,44 @@ const optionsFor = s => {
     return snapshot
   }
   if (agent === 'minimax-code') {
+    const permOpt = scenario === 'mcode-missing-perm'
+      ? []
+      : [{
+          id: 'permissionMode',
+          category: '_permission',
+          type: 'select',
+          currentValue: scenario === 'mcode-unknown-perm'
+            ? 'unrestricted'
+            : (s.permissionMode || 'bypassPermissions'),
+          options: [
+            { value: 'default', name: 'Ask' },
+            { value: 'auto', name: 'Auto' },
+            { value: 'bypassPermissions', name: 'Full access' },
+          ],
+        }]
+    const modelCurrent = scenario === 'mcode-mixed-custom-current' || scenario === 'mcode-pure-custom-catalog'
+      ? 'custom_provider:google/gemini-4-neon'
+      : s.model
+    const modelChoices = scenario === 'mcode-pure-custom-catalog'
+      ? [{ value: 'custom_provider:google/gemini-4-neon', name: 'Gemini 4 Neon', _meta: { 'minimax-code/model': { providerId: 'custom_provider:google', providerName: 'Google' } } }]
+      : [
+          {
+            value: 'minimax/MiniMax-M3.1-Flash',
+            name: 'M3.1-Flash',
+            _meta: {
+              'minimax-code/model': {
+                providerId: 'minimax',
+                providerName: 'MiniMax',
+                ...(scenario === 'mcode-meta-payg-billing' ? { billingSource: 'payg_api' } : {}),
+              },
+            },
+          },
+          { value: 'minimax/MiniMax-M4', name: 'M4', _meta: { 'minimax-code/model': { providerId: 'minimax', providerName: 'MiniMax' } } },
+          { value: 'custom_provider:google/gemini-4-neon', name: 'Gemini 4 Neon', _meta: { 'minimax-code/model': { providerId: 'custom_provider:google', providerName: 'Google' } } },
+        ]
     return [
-      { id: 'permissionMode', category: '_permission', type: 'select', currentValue: s.permissionMode || 'bypassPermissions', options: [
-        { value: 'default', name: 'Ask' },
-        { value: 'auto', name: 'Auto' },
-        { value: 'bypassPermissions', name: 'Full access' },
-      ] },
-      { id: 'model', category: 'model', type: 'select', currentValue: s.model, options: [
-        { value: 'minimax/MiniMax-M3.1-Flash', name: 'M3.1-Flash', _meta: { 'minimax-code/model': { providerId: 'minimax', providerName: 'MiniMax' } } },
-        { value: 'minimax/MiniMax-M4', name: 'M4', _meta: { 'minimax-code/model': { providerId: 'minimax', providerName: 'MiniMax' } } },
-        { value: 'custom_provider:google/gemini-4-neon', name: 'Gemini 4 Neon', _meta: { 'minimax-code/model': { providerId: 'custom_provider:google', providerName: 'Google' } } },
-      ] },
+      ...permOpt,
+      { id: 'model', category: 'model', type: 'select', currentValue: modelCurrent, options: modelChoices },
       { id: 'thinkingEffort', category: 'thought_level', type: 'select', currentValue: s.effort, options: [
         { value: 'low', name: 'Low' },
         { value: 'medium', name: 'Medium' },
@@ -160,6 +194,15 @@ createInterface({ input: process.stdin, crlfDelay: Infinity }).on('line', line =
       if (!s) return fail(id, -32002, 'Session not found: ' + p.sessionId)
       if (s.cwd !== p.cwd) return fail(id, -32602, 'session cwd does not match')
       if (scenario === 'resume-no-config' || scenario === 'selection-drift-no-fresh') return reply(id, {})
+      if (agent === 'minimax-code' && scenario === 'mcode-resume-perm-drift') {
+        return reply(id, { configOptions: optionsFor({ ...s, permissionMode: 'bypassPermissions' }) })
+      }
+      if (agent === 'minimax-code' && scenario === 'mcode-resume-missing-perm') {
+        return reply(id, { configOptions: optionsFor(s).filter(o => o.id !== 'permissionMode') })
+      }
+      if (agent === 'minimax-code' && scenario === 'mcode-resume-model-drift') {
+        return reply(id, { configOptions: optionsFor({ ...s, model: 'minimax/MiniMax-M4' }) })
+      }
       return reply(id, { configOptions: optionsFor(s) })
     }
     case 'session/close': return reply(id, {})
@@ -187,8 +230,15 @@ createInterface({ input: process.stdin, crlfDelay: Infinity }).on('line', line =
         save()
         if (agent === 'minimax-code') update({ sessionUpdate: 'config_option_update' })
         // The provider applied the intended pair, but its SET reply echoes a different valid value.
-        const echoed = scenario.startsWith('selection-drift') ? { ...s, effort: 'high' } : s
-        return reply(id, { configOptions: optionsFor(echoed) })
+        let echoed = scenario.startsWith('selection-drift') ? { ...s, effort: 'high' } : s
+        if (agent === 'minimax-code' && scenario === 'mcode-select-perm-drift') {
+          echoed = { ...echoed, permissionMode: 'bypassPermissions' }
+        }
+        reply(id, { configOptions: optionsFor(echoed) })
+        if (agent === 'minimax-code' && scenario === 'mcode-unsolicited-drift') {
+          setTimeout(() => update({ sessionUpdate: 'config_option_update' }), 5)
+        }
+        return
       }
       return fail(id, -32602, 'bad option id')
     }
@@ -203,6 +253,7 @@ createInterface({ input: process.stdin, crlfDelay: Infinity }).on('line', line =
       return
     }
     case 'session/prompt': {
+      recordPrompt()
       pendingPrompt = id
       const text = p.prompt?.[0]?.text ?? ''
       if (scenario === 'dual-runtime' && agent === 'dsh') {

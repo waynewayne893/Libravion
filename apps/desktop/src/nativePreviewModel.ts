@@ -249,6 +249,24 @@ export function previewSessionStateLabel(session: PreviewSession): string {
   return '未在原生清单'
 }
 
+/** Maps host not-sent reasons to fixed, user-facing Chinese copy free of engineering tokens. */
+export function previewNotSentUserCopy(rawReason: string | null | undefined): string {
+  if (!rawReason) return '未发送，输入已保留。'
+  if (rawReason.includes('permissionMode') || rawReason.includes('权限')) {
+    return '未发送，输入已保留：未确认默认安全权限模式，不会自动放宽或重发。'
+  }
+  if (rawReason.includes('计费') || rawReason.includes('付费') || rawReason.includes('providerId') || rawReason.includes('订阅') || rawReason.includes('自定义')) {
+    return '未发送，输入已保留：未确认订阅计费来源或当前模型不在订阅目录内，不会切到付费 API。'
+  }
+  if (rawReason.includes('过期')) {
+    return '未发送，输入已保留：当前会话的权限或计费确认已过期，请重新核查后再发送。'
+  }
+  if (rawReason.includes('漂移') || rawReason.includes('不一致') || rawReason.includes('模型')) {
+    return '未发送，输入已保留：实际模型或配置与预期不一致，不会自动切换或重发。'
+  }
+  return '未发送，输入已保留。'
+}
+
 export function previewSendGuard(snapshot: PreviewSnapshot, agent: PreviewAgent, session: PreviewSession | null, draft: string): string | null {
   const state = snapshot.agents[agent]
   if (!state.connected) return '请先连接该 Agent 的 Preview'

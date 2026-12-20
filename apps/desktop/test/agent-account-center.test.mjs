@@ -360,4 +360,25 @@ test('explicit probe, browser login, cancel and reconnect invoke the matching ho
   for (const token of ['ACP', 'PID', 'Runtime ID', 'Medium IL', 'strictMediumVerified', 'policy=null', 'LIBRAVION_AGY_ISOLATION_PROVEN', 'fixture', 'SQLite', 'UNKNOWN', 'Pool']) {
     assert.ok(!text.includes(token), 'default interface copy must not contain ' + token)
   }
+
+  // 6. Unconfirmed cancel exit keeps cancel button visible for retry and never claims cancelled
+  authAnswer = makeAuth({
+    antigravity: {
+      auth: { status: 'unconfirmed', billingSource: 'unknown', accountLabel: null, emailMasked: null, reason: 'notChecked', ideDetected: null, checkedAt: null },
+      flow: { state: 'waiting', reason: null, startedAt: 1700000002, finishedAt: null },
+    },
+  })
+  await click(btnByLabel('使用官方浏览器登录（Antigravity）'))
+  authAnswer = makeAuth({
+    antigravity: {
+      auth: { status: 'unconfirmed', billingSource: 'unknown', accountLabel: null, emailMasked: null, reason: 'notChecked', ideDetected: null, checkedAt: null },
+      flow: { state: 'cancelling', reason: 'exitUnconfirmed', startedAt: 1700000002, finishedAt: null },
+    },
+  })
+  await click(btnByLabel('取消登录（Antigravity）'))
+  const cancellingText = textOf(root.root)
+  assert.match(cancellingText, /正在确认退出/)
+  assert.match(cancellingText, /正在等待登录进程退出确认/)
+  assert.ok(btnByLabel('取消登录（Antigravity）'), 'cancel button stays visible for retry')
+  assert.equal(btnByLabel('使用官方浏览器登录（Antigravity）'), undefined)
 })

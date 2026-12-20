@@ -375,10 +375,11 @@ export function buildMinimaxManifest(input: MinimaxManifestInput): AgentCapabili
   const state = input.state
   const install = (state?.install ?? {}) as { available?: boolean }
   const available = install.available === true
+  const gateClosed = state?.safeToStart === false
   const hostBlocked = state?.blocked === true
   const signedOut = input.authStatus === 'signedOut'
   const connected = state?.connected === true
-  const blocked = !available || hostBlocked || signedOut
+  const blocked = gateClosed || !available || hostBlocked || signedOut
   const manifest: AgentCapabilityManifest = {
     agentId: 'minimax-code',
     displayName: AGENT_DISPLAY_NAMES['minimax-code'],
@@ -386,7 +387,7 @@ export function buildMinimaxManifest(input: MinimaxManifestInput): AgentCapabili
     availability: blocked ? 'blocked_by_gate' : connected ? 'ready' : 'disconnected',
     connecting: state?.connecting === true,
     executionScope: 'local',
-    models: available && !signedOut ? modelsFromCatalog(input.catalog) : [],
+    models: !gateClosed && available && !signedOut ? modelsFromCatalog(input.catalog) : [],
     capabilities: {
       plainTextChat: !blocked && connected,
       attachments: false,
@@ -396,7 +397,9 @@ export function buildMinimaxManifest(input: MinimaxManifestInput): AgentCapabili
       quotaReporting: 'unknown',
     },
   }
-  if (!available) {
+  if (gateClosed) {
+    manifest.blockReasonUserCopy = 'MiniMax Code 真实启动门禁已关闭，待订阅计费与安全隔离验收通过后启用。'
+  } else if (!available) {
     manifest.blockReasonUserCopy = '尚未发现本机 MiniMax Code 命令行运行时。'
   } else if (signedOut) {
     manifest.blockReasonUserCopy = 'MiniMax Code 尚未登录账号，请先在「设置 › Agent 与账户」完成官方登录。'
@@ -410,11 +413,12 @@ export function buildCursorManifest(input: CursorManifestInput): AgentCapability
   const state = input.state
   const install = (state?.install ?? {}) as { available?: boolean; ideDetected?: boolean }
   const available = install.available === true
+  const gateClosed = state?.safeToStart === false
   const ideDetected = install.ideDetected === true
   const hostBlocked = state?.blocked === true
   const signedOut = input.authStatus === 'signedOut'
   const connected = state?.connected === true
-  const blocked = !available || hostBlocked || signedOut
+  const blocked = gateClosed || !available || hostBlocked || signedOut
   const manifest: AgentCapabilityManifest = {
     agentId: 'cursor-agent',
     displayName: AGENT_DISPLAY_NAMES['cursor-agent'],
@@ -422,7 +426,7 @@ export function buildCursorManifest(input: CursorManifestInput): AgentCapability
     availability: blocked ? 'blocked_by_gate' : connected ? 'ready' : 'disconnected',
     connecting: state?.connecting === true,
     executionScope: 'local',
-    models: available && !signedOut ? modelsFromCatalog(input.catalog) : [],
+    models: !gateClosed && available && !signedOut ? modelsFromCatalog(input.catalog) : [],
     capabilities: {
       plainTextChat: !blocked && connected,
       attachments: false,
@@ -436,6 +440,8 @@ export function buildCursorManifest(input: CursorManifestInput): AgentCapability
     manifest.blockReasonUserCopy = ideDetected
       ? '本机仅安装了 Cursor / Grok Build 桌面编辑器，未发现独立的命令行运行时，当前无法接入。'
       : '未发现独立的 Cursor / Grok Build 命令行运行时，当前无法接入。'
+  } else if (gateClosed) {
+    manifest.blockReasonUserCopy = 'Cursor / Grok Build 真实启动门禁已关闭，待独立运行与安全隔离验收通过后启用。'
   } else if (signedOut) {
     manifest.blockReasonUserCopy = 'Cursor / Grok Build 尚未登录账号，请先在「设置 › Agent 与账户」完成官方登录。'
   } else if (hostBlocked) {
