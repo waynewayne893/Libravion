@@ -4,6 +4,7 @@ on:
     branches: [dot/track-a-unified-review-ci]
     paths:
       - '.github/workflows/track-a-preview-signing-prep.yml'
+      - 'apps/desktop/src-tauri/tauri.conf.json'
 permissions:
   contents: read
 jobs:
