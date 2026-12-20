@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url'
 import {
   buildUpdaterManifest,
   installerFilename,
+  parsePersistenceFormatVersion,
   parseWorkspaceSchemaVersion,
   releaseDownloadUrl,
 } from './release-policy.mjs'
@@ -41,6 +42,7 @@ export function generateManifestFiles({ spec }) {
   const version = required(spec, 'version')
   const commit = required(spec, 'commit')
   const schemaVersion = Number(required(spec, 'schema-version'))
+  const persistenceVersion = Number(required(spec, 'persistence-version'))
   const installerPath = required(spec, 'installer')
   const signaturePath = required(spec, 'signature')
   const notes = readFileSync(required(spec, 'notes-file'), 'utf8')
@@ -60,6 +62,7 @@ export function generateManifestFiles({ spec }) {
     signature,
     sha256,
     schemaVersion,
+    persistenceVersion,
     url: releaseDownloadUrl(version, expectedFilename),
   })
   return { manifest, sha256 }
@@ -73,6 +76,13 @@ function main() {
     const schemaVersion = parseWorkspaceSchemaVersion(store)
     if (!schemaVersion) throw new Error('无法从 store.rs 读取 WORKSPACE_SCHEMA_VERSION')
     args['schema-version'] = String(schemaVersion)
+  }
+  if (!args['persistence-version']) {
+    const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
+    const updates = readFileSync(resolve(root, 'apps/desktop/src-tauri/src/updates.rs'), 'utf8')
+    const persistenceVersion = parsePersistenceFormatVersion(updates)
+    if (!persistenceVersion) throw new Error('无法从 updates.rs 读取 PERSISTENCE_FORMAT_VERSION')
+    args['persistence-version'] = String(persistenceVersion)
   }
   const { manifest, sha256 } = generateManifestFiles({ spec: args })
   const output = required(args, 'output')

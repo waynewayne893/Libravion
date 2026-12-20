@@ -50,6 +50,7 @@ function updateInfo(overrides = {}) {
     notes: '修复同步问题\n保留全部会话与项目。',
     publishedAt: '2026-12-20T08:00:00Z',
     schemaVersion: 9,
+    persistenceVersion: 1,
     sha256: DIGEST,
     ...overrides,
   }

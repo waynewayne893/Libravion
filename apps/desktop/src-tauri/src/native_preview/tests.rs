@@ -1196,3 +1196,44 @@ fn update_probe_sees_active_preview_mailbox_without_spawning_a_peer() {
         "a released mailbox must not keep updates blocked"
     );
 }
+
+#[test]
+fn update_probe_sees_persisted_unknown_preview_turn_after_restart() {
+    let root = temp_root("update-probe-persisted");
+    let book = json!({
+        "schema": 1,
+        "sessions": [{
+            "id": "preview-locked",
+            "agent": "dsh",
+            "title": "kept",
+            "projectId": null,
+            "nativeSessionId": null,
+            "cwd": "C:/synthetic",
+            "createdAt": 1,
+            "model": null,
+            "effort": null,
+            "config": null,
+            "turns": [{
+                "request": "dsh-1",
+                "prompt": "synthetic prompt",
+                "state": "unknown",
+                "outcome": null,
+                "cancelRegistered": false,
+                "reconciled": false
+            }]
+        }]
+    });
+    let bytes = serde_json::to_vec(&book).unwrap();
+    let path = root.join("preview.json");
+    std::fs::write(&path, &bytes).unwrap();
+
+    // A fresh Host only has the persisted book; no in-memory active mailbox
+    // and no peer process exist after this "restart".
+    let host = Host::new(root).with_no_provider(true);
+    let tasks = host.active_tasks();
+    assert!(
+        tasks.iter().any(|task| task.contains("未确认完成的任务")),
+        "{tasks:?}"
+    );
+    assert_eq!(std::fs::read(&path).unwrap(), bytes, "probe must be read-only");
+}

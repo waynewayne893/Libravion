@@ -7,6 +7,7 @@ mod tests;
 use crate::agent_adapter::dsh_acp::*;
 use gate::{account, Gate, Peer};
 use ledger::{Book, Ledger, Turn, WRITE};
+use rusqlite::{Connection as SqliteConnection, OpenFlags};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
@@ -65,6 +66,7 @@ struct Active {
 type Mailbox = Mutex<Option<Active>>;
 pub struct Host {
     gate: Result<Gate, String>,
+    ledger_root: Option<PathBuf>,
     connection: Mutex<Option<Connection>>,
     active: Mailbox,
     failed_start: Mutex<Option<(gate::Startup, Ledger)>>,
@@ -95,15 +97,39 @@ impl Host {
         if self.connection.try_lock().is_err() {
             tasks.push("DeepSeek Harness（Live）正在处理请求".into());
         }
+        if let Some(root) = &self.ledger_root {
+            match persisted_unsettled_turns(&root.join("chat.sqlite3")) {
+                Ok((turns, sessions)) => {
+                    let unsettled = turns.max(sessions);
+                    if unsettled > 0 {
+                        tasks.push(format!(
+                            "DeepSeek Harness（Live）有 {unsettled} 个未确认的持久轮次，需先只读核对；不会自动重发"
+                        ));
+                    }
+                }
+                Err(_) => tasks.push(
+                    "DeepSeek Harness（Live）持久账本无法核验，需先只读核对；不会自动重发".into(),
+                ),
+            }
+        }
         tasks
     }
 
     pub fn new(root: PathBuf) -> Self {
-        Self::with_gate(Gate::production(root))
-    }
-    fn with_gate(gate: Result<Gate, String>) -> Self {
+        let gate = Gate::production(root.clone());
         Self {
             gate,
+            ledger_root: Some(root),
+            connection: Mutex::new(None),
+            active: Mutex::new(None),
+            failed_start: Mutex::new(None),
+        }
+    }
+    fn with_gate(gate: Result<Gate, String>) -> Self {
+        let ledger_root = gate.as_ref().ok().map(|gate| gate.root.clone());
+        Self {
+            gate,
+            ledger_root,
             connection: Mutex::new(None),
             active: Mutex::new(None),
             failed_start: Mutex::new(None),
@@ -224,6 +250,57 @@ impl Host {
         }
         result.map(|_| c.view(Some(g)))
     }
+}
+
+/// Read-only persisted-UNKNOWN probe for the DSH Live sidecar. It intentionally
+/// reopens only the `live` table and never claims the owner lock, mutates,
+/// reconciles or resends a turn.
+fn persisted_unsettled_turns(path: &Path) -> Result<(usize, usize), String> {
+    if !path.exists() {
+        return Ok((0, 0));
+    }
+    let connection = SqliteConnection::open_with_flags(
+        path,
+        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NOFOLLOW,
+    )
+    .map_err(|_| "dsh-ledger-unreadable".to_owned())?;
+    let _ = connection.busy_timeout(Duration::from_millis(0));
+    let data: String = connection
+        .query_row("SELECT data FROM live WHERE id=1", [], |row| row.get(0))
+        .map_err(|_| "dsh-ledger-unreadable".to_owned())?;
+    let value: Value =
+        serde_json::from_str(&data).map_err(|_| "dsh-ledger-invalid".to_owned())?;
+    let turns = value
+        .get("turns")
+        .and_then(Value::as_array)
+        .ok_or_else(|| "dsh-ledger-invalid".to_owned())?;
+    let unsettled_turns = turns
+        .iter()
+        .filter(|turn| {
+            let not_sent = turn
+                .get("not_sent")
+                .or_else(|| turn.get("notSent"))
+                .and_then(Value::as_bool);
+            let outcome = turn.get("outcome");
+            not_sent != Some(true) && outcome.map_or(true, Value::is_null)
+        })
+        .count();
+    let unknown_sessions = value
+        .pointer("/recovery/sessions")
+        .and_then(Value::as_array)
+        .map(|sessions| {
+            sessions
+                .iter()
+                .filter(|session| {
+                    session
+                        .get("unknownTurn")
+                        .or_else(|| session.get("unknown_turn"))
+                        .is_some_and(|turn| !turn.is_null())
+                })
+                .count()
+        })
+        .unwrap_or(0);
+    Ok((unsettled_turns, unknown_sessions))
 }
 impl Connection {
     fn view(&self, g: Option<&Gate>) -> Value {

@@ -151,6 +151,17 @@ impl Store {
             .max(0) as u32
     }
 
+    /// Read-only count of Codex turns whose stream has no confirmed terminal
+    /// state. Startup already converts stale `pending` rows to `unknown`.
+    pub fn unsettled_turn_count(&self) -> Result<usize> {
+        let count: i64 = self.0.query_row(
+            "SELECT count(*) FROM turns WHERE state IN ('pending','unknown')",
+            [],
+            |row| row.get(0),
+        )?;
+        Ok(count.max(0) as usize)
+    }
+
     /// Create a consistent SQLite snapshot while the live connection keeps
     /// its exclusive lock. Used immediately before launching an installer.
     pub fn backup_to(&self, destination: &Path) -> Result<()> {
