@@ -118,6 +118,7 @@ function hostAgentOf(agent: HostAgentId): PreviewAgent {
   return agent === 'antigravity' ? 'antigravity' : 'dsh'
 }
 import { copyToClipboard } from './clipboard'
+import { AgentAccountCenter } from './AgentAccountCenter'
 import { DshFixtureDiagnostics } from './DshNativePanel'
 import { DshLive } from './DshLive'
 import './desktop.css'
@@ -1769,27 +1770,10 @@ export function Desktop() {
         })
       : null
 
+  // Account, billing source and quota for every Agent. The panel keeps the
+  // "Agent 与账户" tab as its only surface and reads nothing until asked.
   const agentAccountPanel = (
-    <section className="alpha2-settings-section">
-      <h3>DeepSeek 账户与授权</h3>
-      <p className="alpha2-settings-note">
-        DeepSeek Harness 在本机运行并使用已有账户授权。该连接的可用额度、原生会话记录与授权明细在开发者诊断页查看。
-      </p>
-      <div className="alpha2-agent-facts">
-        <div>
-          <small>安装来源</small>
-          <span>本机 DeepSeek Harness</span>
-        </div>
-        <div>
-          <small>运行位置</small>
-          <span>本地</span>
-        </div>
-        <div>
-          <small>额度</small>
-          <span>未知</span>
-        </div>
-      </div>
-    </section>
+    <AgentAccountCenter previewSnapshot={preview.snapshot} noProviderMode={noProviderMode} />
   )
 
   const diagnosticsPanel = (
