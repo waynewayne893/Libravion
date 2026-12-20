@@ -56,7 +56,7 @@ Edit 'no_provider_mode_from(std::env::var("LIBRAVION_GUI_NO_PROVIDER").ok().as_d
 
 [IO.File]::WriteAllText($p,$script:t,$utf8)
 $p=Join-Path $src 'app_data.rs'; $script:t=[IO.File]::ReadAllText($p).Replace("`r`n","`n")
-Edit '"com.libravion.desktop"' '"com.libravion.rehearsal.bb4735e"'
+Edit '"com.libravion.desktop"' '"com.libravion.rehearsal.dfe32f3"'
 $pattern='(?s)(pub fn resolve_from_env[^\n]*\n)    if let Some\(root\) = std::env::var_os\("LIBRAVION_DATA_ROOT"\).*?\n    \}\n'
 if (![regex]::IsMatch($script:t,$pattern)) { throw 'Production data override could not be removed' }
 $script:t=[regex]::Replace($script:t,$pattern,'$1')
@@ -79,7 +79,7 @@ try {
   $cfgPath=Join-Path $tauri 'tauri.conf.json'
   $cfg=Get-Content -LiteralPath $cfgPath -Raw | ConvertFrom-Json -AsHashtable
   $cfg.productName='Libravion Update Rehearsal'
-  $cfg.identifier='com.libravion.rehearsal.bb4735e'
+  $cfg.identifier='com.libravion.rehearsal.dfe32f3'
   $cfg.mainBinaryName='LibravionRehearsal'
   $cfg.plugins.updater.pubkey=$env:LIBRAVION_UPDATER_PUBKEY
   if ($cfg.plugins.updater.requireSignedVersion -ne $true -or $cfg.bundle.createUpdaterArtifacts -ne $true) { throw 'Missing required updater signature/version checks' }
@@ -107,7 +107,7 @@ try {
     Copy-Item -LiteralPath $bundle -Destination (Join-Path $stage $file)
     Copy-Item -LiteralPath "$bundle.sig" -Destination (Join-Path $stage "$file.sig")
     $hash=(Get-FileHash -LiteralPath $bundle).Hash.ToLowerInvariant()
-    $manifest=@{version=$version;channel='preview';commit=$env:GITHUB_SHA;schemaVersion=9;sha256=$hash;notes='Libravion isolated update rehearsal, not for everyday use';pub_date=[datetime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ');platforms=@{'windows-x86_64'=@{url="https://127.0.0.1:47847/waynewayne893/Libravion/releases/download/v$version/$file";signature=$sig}}}
+    $manifest=@{version=$version;channel='preview';commit=$env:GITHUB_SHA;schemaVersion=9;persistenceVersion=1;sha256=$hash;notes='Libravion isolated update rehearsal, not for everyday use';pub_date=[datetime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ');platforms=@{'windows-x86_64'=@{url="https://127.0.0.1:47847/waynewayne893/Libravion/releases/download/v$version/$file";signature=$sig}}}
     [IO.File]::WriteAllText((Join-Path $stage 'latest.json'),($manifest | ConvertTo-Json -Depth 6),$utf8)
     Write-Output "TEST INSTALLER $version SHA256=$hash"
   }

@@ -351,3 +351,98 @@ test('the center lists five Agents; only integrated ones carry live values', () 
   assert.match(ACCOUNT_CENTER_NOTICE, /不做汇总/)
   assert.match(ACCOUNT_CENTER_NOTICE, /不会把任何 Agent 切换到按量付费/)
 })
+
+test('multi-agent auth snapshots keep AGY, MiniMax and Cursor states honest and free of engineering tokens', () => {
+  const auth = {
+    schema: 1,
+    noProviderMode: false,
+    agents: {
+      antigravity: {
+        auth: {
+          status: 'blocked',
+          billingSource: 'unknown',
+          accountLabel: null,
+          emailMasked: null,
+          reason: 'loginStatusOpensUserConfig',
+          ideDetected: null,
+          checkedAt: READ_AT,
+        },
+        flow: { state: 'idle', reason: null, startedAt: null, finishedAt: null },
+      },
+      'minimax-code': {
+        auth: {
+          status: 'signedIn',
+          billingSource: 'subscription',
+          accountLabel: 'MiniMax OAuth (Token Plan)',
+          emailMasked: null,
+          reason: null,
+          ideDetected: null,
+          checkedAt: READ_AT,
+        },
+        flow: { state: 'idle', reason: null, startedAt: null, finishedAt: null },
+      },
+      'cursor-agent': {
+        auth: {
+          status: 'blocked',
+          billingSource: 'unknown',
+          accountLabel: null,
+          emailMasked: null,
+          reason: 'standaloneCliMissing',
+          ideDetected: true,
+          checkedAt: READ_AT,
+        },
+        flow: { state: 'cancelled', reason: 'userCancelled', startedAt: READ_AT, finishedAt: READ_AT },
+      },
+    },
+  }
+  const preview = previewWith([])
+  preview.agents['minimax-code'] = { connected: true, blocked: false, install: { available: true } }
+  preview.agents['cursor-agent'] = { connected: false, blocked: false, install: { available: false, ideDetected: true } }
+  const rows = buildAccountRows({ snapshot: null, preview, auth, nowMs: NOW })
+  const agy = rows.find(r => r.id === 'antigravity')
+  assert.equal(agy.login.state, 'blocked')
+  assert.equal(agy.canLogin, true)
+  const mm = rows.find(r => r.id === 'minimax-code')
+  assert.equal(mm.integrated, true)
+  assert.equal(mm.login.state, 'signed_in')
+  assert.equal(mm.billing.state, 'subscription')
+  const cu = rows.find(r => r.id === 'cursor')
+  assert.equal(cu.integrated, false)
+  assert.equal(cu.canLogin, false)
+  assert.equal(cu.login.state, 'cancelled')
+  for (const row of [agy, mm, cu]) {
+    const joined = [row.login.label, row.login.detail, row.billing.label, row.billing.detail, row.quota.label, row.quota.detail].join(' ')
+    for (const token of ['ACP', 'PID', 'Runtime ID', 'Medium IL', 'strictMediumVerified', 'policy=null', 'LIBRAVION_AGY_ISOLATION_PROVEN', 'fixture', 'SQLite', 'UNKNOWN', 'Pool']) {
+      assert.ok(!joined.includes(token), `forbidden token ${token} in ${row.id}: ${joined}`)
+    }
+  }
+})
+
+test('cancelling flow stays retryable and safeToStart=false keeps MiniMax and Cursor non-integrated', () => {
+  const auth = {
+    schema: 1,
+    noProviderMode: false,
+    agents: {
+      'minimax-code': {
+        auth: { status: 'unconfirmed', billingSource: 'unknown', accountLabel: null, emailMasked: null, reason: 'notChecked', ideDetected: null, checkedAt: null },
+        flow: { state: 'cancelling', reason: 'exitUnconfirmed', startedAt: READ_AT, finishedAt: null },
+      },
+    },
+  }
+  const preview = previewWith([])
+  preview.agents['minimax-code'] = { connected: false, blocked: false, safeToStart: false, install: { available: true } }
+  preview.agents['cursor-agent'] = { connected: false, blocked: false, safeToStart: false, install: { available: true } }
+  const rows = buildAccountRows({ snapshot: null, preview, auth, nowMs: NOW })
+  const mm = rows.find(r => r.id === 'minimax-code')
+  assert.equal(mm.integrated, false)
+  assert.equal(mm.canReconnect, false)
+  assert.equal(mm.loginWaiting, true)
+  assert.equal(mm.login.state, 'cancelling')
+  assert.equal(mm.login.label, '正在确认退出')
+  const cu = rows.find(r => r.id === 'cursor')
+  assert.equal(cu.integrated, false)
+  assert.equal(cu.canReconnect, false)
+  for (const token of ['ACP', 'PID', 'Runtime ID', 'Medium IL', 'strictMediumVerified', 'policy=null', 'LIBRAVION_AGY_ISOLATION_PROVEN', 'fixture', 'SQLite', 'UNKNOWN', 'Pool']) {
+    assert.ok(!mm.login.detail.includes(token), `forbidden token ${token}: ${mm.login.detail}`)
+  }
+})

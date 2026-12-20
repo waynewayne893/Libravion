@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { dirname, resolve } from 'node:path'
 import {
   parseCargoPackageVersion,
+  parsePersistenceFormatVersion,
   parseWorkspaceSchemaVersion,
   preflightRelease,
 } from './release-policy.mjs'
@@ -22,7 +23,9 @@ export function runPreflight({ repoRoot = root, env = process.env, channel, vers
   const cargoToml = readFileSync(resolve(repoRoot, 'apps/desktop/src-tauri/Cargo.toml'), 'utf8')
   const tauri = JSON.parse(readFileSync(resolve(repoRoot, 'apps/desktop/src-tauri/tauri.conf.json'), 'utf8'))
   const store = readFileSync(resolve(repoRoot, 'apps/desktop/src-tauri/src/store.rs'), 'utf8')
+  const updatesSource = readFileSync(resolve(repoRoot, 'apps/desktop/src-tauri/src/updates.rs'), 'utf8')
   const schemaVersion = parseWorkspaceSchemaVersion(store)
+  const persistenceVersion = parsePersistenceFormatVersion(updatesSource)
   const result = preflightRelease({
     channel,
     version,
@@ -33,7 +36,13 @@ export function runPreflight({ repoRoot = root, env = process.env, channel, vers
     local,
   })
   if (!schemaVersion) result.errors.push('无法读取 store.rs 的 WORKSPACE_SCHEMA_VERSION')
-  return { ...result, ok: result.errors.length === 0, schemaVersion }
+  if (!persistenceVersion) result.errors.push('无法读取 updates.rs 的 PERSISTENCE_FORMAT_VERSION')
+  return {
+    ...result,
+    ok: result.errors.length === 0,
+    schemaVersion,
+    persistenceVersion,
+  }
 }
 
 function main() {
@@ -49,7 +58,7 @@ function main() {
     for (const error of result.errors) console.error(`RELEASE PREFLIGHT: ${error}`)
     process.exit(1)
   }
-  console.log(JSON.stringify({ ok: true, channel, version, schemaVersion: result.schemaVersion }))
+  console.log(JSON.stringify({ ok: true, channel, version, schemaVersion: result.schemaVersion, persistenceVersion: result.persistenceVersion }))
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

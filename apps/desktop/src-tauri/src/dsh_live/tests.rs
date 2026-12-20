@@ -1,6 +1,7 @@
 use super::*;
 use gate::{digest, now, Approval};
 use std::fs;
+use std::time::{SystemTime, UNIX_EPOCH};
 use Request::*;
 
 fn fixture() -> Gate {
@@ -621,4 +622,85 @@ fn update_probe_sees_active_mailbox_and_clears_without_spawning_an_agent() {
         host.active_tasks().is_empty(),
         "a released mailbox must not keep updates blocked"
     );
+}
+
+#[test]
+fn update_probe_sees_persisted_unknown_dsh_turn_after_restart() {
+    let root = std::env::temp_dir().join(format!(
+        "libravion-dsh-live-persisted-probe-{}-{}",
+        std::process::id(),
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos()
+    ));
+    fs::create_dir_all(&root).unwrap();
+    let path = root.join("chat.sqlite3");
+    {
+        let db = rusqlite::Connection::open(&path).unwrap();
+        db.execute_batch(
+            "CREATE TABLE live(id INTEGER PRIMARY KEY CHECK(id=1), data TEXT NOT NULL);
+             PRAGMA user_version=1;",
+        )
+        .unwrap();
+        let unknown = json!({
+            "provenance": "synthetic",
+            "recovery": null,
+            "ids": {},
+            "turns": [{
+                "local_id": "synthetic-session",
+                "session_id": "synthetic-native",
+                "request_id": "req-1",
+                "transport": "stream-1",
+                "rpc": 1,
+                "prompt": "synthetic",
+                "model": "model",
+                "effort": null,
+                "authorization": "synthetic",
+                "cancel_registered": false,
+                "outcome": null,
+                "receipt": null
+            }]
+        });
+        db.execute("INSERT INTO live VALUES(1,?1)", [unknown.to_string()])
+            .unwrap();
+    }
+    // Fresh Host: no live connection, no active mailbox: only persisted evidence.
+    let host = Host::new(root.clone());
+    let tasks = host.active_tasks();
+    assert!(
+        tasks.iter().any(|task| task.contains("持久轮次")),
+        "{tasks:?}"
+    );
+    // Read-only probe must not settle the turn.
+    let db = rusqlite::Connection::open(&path).unwrap();
+    let data: String = db
+        .query_row("SELECT data FROM live WHERE id=1", [], |row| row.get(0))
+        .unwrap();
+    assert!(data.contains("\"outcome\":null"));
+    let not_sent = json!({
+        "provenance": "synthetic",
+        "recovery": null,
+        "ids": {},
+        "turns": [{
+            "local_id": "synthetic-session",
+            "session_id": "synthetic-native",
+            "request_id": "req-1",
+            "transport": "stream-1",
+            "rpc": 1,
+            "prompt": "synthetic",
+            "model": "model",
+            "effort": null,
+            "authorization": "synthetic",
+            "not_sent": true,
+            "cancel_registered": false,
+            "outcome": null,
+            "receipt": null
+        }]
+    });
+    db.execute("UPDATE live SET data=?1 WHERE id=1", [not_sent.to_string()])
+        .unwrap();
+    drop(db);
+    assert!(host.active_tasks().is_empty(), "notSent turn must not stay unresolved");
+    let _ = fs::remove_dir_all(&root);
 }

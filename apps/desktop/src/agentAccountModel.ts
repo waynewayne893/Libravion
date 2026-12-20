@@ -690,6 +690,144 @@ export function agyQuotaView(preview: PreviewSnapshot | null): PartView {
 // Rows for the Account Center
 // ---------------------------------------------------------------------------
 
+/** Mirrors `agent_auth.rs` (schema 1): native auth status & login flow state per Agent. */
+export type AuthRecord = {
+  status: string
+  billingSource: string
+  accountLabel: string | null
+  emailMasked: string | null
+  reason: string | null
+  ideDetected: boolean | null
+  checkedAt: number | null
+}
+export type LoginFlowState = {
+  state: string
+  reason: string | null
+  startedAt: number | null
+  finishedAt: number | null
+}
+export type AgentAuthEntry = {
+  auth: AuthRecord
+  flow: LoginFlowState
+}
+export type AgentAuthSnapshot = {
+  schema: number
+  noProviderMode: boolean
+  agents: Record<string, AgentAuthEntry>
+}
+
+export function authAgentKeyFor(id: AccountAgentId): string {
+  return id === 'cursor' ? 'cursor-agent' : id
+}
+
+export function parseAgentAuthSnapshot(value: unknown): AgentAuthSnapshot | null {
+  if (!isObject(value) || value['schema'] !== 1 || !isObject(value['agents'])) return null
+  const rawAgents = value['agents']
+  const agents: Record<string, AgentAuthEntry> = {}
+  for (const [key, entry] of Object.entries(rawAgents)) {
+    if (!isObject(entry) || !isObject(entry['auth']) || !isObject(entry['flow'])) continue
+    const auth = entry['auth']
+    const flow = entry['flow']
+    if (typeof auth['status'] !== 'string' || typeof auth['billingSource'] !== 'string') continue
+    if (typeof flow['state'] !== 'string') continue
+    agents[key] = {
+      auth: {
+        status: auth['status'],
+        billingSource: auth['billingSource'],
+        accountLabel: optionalText(auth['accountLabel']),
+        emailMasked: optionalText(auth['emailMasked']),
+        reason: optionalText(auth['reason']),
+        ideDetected: optionalBoolean(auth['ideDetected']),
+        checkedAt: optionalNumber(auth['checkedAt']),
+      },
+      flow: {
+        state: flow['state'],
+        reason: optionalText(flow['reason']),
+        startedAt: optionalNumber(flow['startedAt']),
+        finishedAt: optionalNumber(flow['finishedAt']),
+      },
+    }
+  }
+  return {
+    schema: 1,
+    noProviderMode: value['noProviderMode'] === true,
+    agents,
+  }
+}
+
+const FLOW_STATUS_LABELS = {
+  waiting: '等待浏览器登录',
+  cancelling: '正在确认退出',
+  cancelled: '已取消登录',
+  expired: '登录已过期',
+  failed: '登录未完成',
+} as const
+
+function flowOverlay(entry: AgentAuthEntry | undefined): PartView | null {
+  if (!entry) return null
+  const state = entry.flow.state
+  if (state === 'waiting') {
+    return {
+      state: 'waiting',
+      label: FLOW_STATUS_LABELS.waiting,
+      detail: '已打开官方登录流程，请在系统浏览器中完成授权；完成后将自动回查状态。',
+      tone: 'is-idle',
+    }
+  }
+  if (state === 'cancelling') {
+    return {
+      state: 'cancelling',
+      label: FLOW_STATUS_LABELS.cancelling,
+      detail: '已发送取消指令，正在等待登录进程退出确认；未确认退出前不会标记为已完成，可再次点击取消重试。',
+      tone: 'is-blocked',
+    }
+  }
+  if (state === 'cancelled') {
+    return {
+      state: 'cancelled',
+      label: FLOW_STATUS_LABELS.cancelled,
+      detail: '你已取消本次登录流程；可重新发起官方浏览器登录。',
+      tone: 'is-idle',
+    }
+  }
+  if (state === 'expired') {
+    return {
+      state: 'expired',
+      label: FLOW_STATUS_LABELS.expired,
+      detail: '本次登录超过时限已自动终止；请重新发起官方浏览器登录。',
+      tone: 'is-blocked',
+    }
+  }
+  if (state === 'failed') {
+    return {
+      state: 'failed',
+      label: FLOW_STATUS_LABELS.failed,
+      detail: '官方登录流程未能完成；请检查网络或终端输出后重试。',
+      tone: 'is-blocked',
+    }
+  }
+  return null
+}
+
+/** Fixed copy per auth failure/reason code. Never leaks raw provider stderr. */
+const AUTH_REASON_COPY: Record<string, string> = {
+  notChecked: '尚未核查登录状态；进程已启动不等于已登录。',
+  noProvider: '无 Provider GUI 测试模式已禁止查询登录状态。',
+  cliMissing: '未发现官方命令行入口。',
+  loginStatusOpensUserConfig:
+    '官方状态命令（agy login --status）没有隔离参数，实机会先打开用户目录下的配置文件，因此自动状态核查保持阻断；你仍可点击「使用官方浏览器登录」或在自己终端核对。',
+  standaloneCliMissing:
+    '检测到本机仅安装了桌面编辑器或缺少独立命令行运行时；未发现可接入的官方命令行入口，已保持阻断。',
+  billingTierNotReported: '官方命令行只报告登录方式，不返回订阅或按量计费档位。',
+  probeFailed: '官方状态命令未返回可识别结果。',
+  timeout: '查询登录状态超时。',
+  unexpectedOutput: '官方状态命令输出格式无法识别。',
+  invalidJson: '官方状态输出无法解析。',
+  unknownSource: '厂商报告了未知凭证来源。',
+  channelNoAuthApi: '接入通道不提供账号或登录状态查询。',
+  useCodexAccountRead: '请使用上方的「读取 Codex 账号与额度」查看状态。',
+}
+
 export type AccountRow = {
   id: AccountAgentId
   displayName: string
@@ -702,8 +840,90 @@ export type AccountRow = {
   lines: string[]
   loginCommand: string | null
   loginNote: string
+  /** Whether the Agent supports explicit host-driven status probe. */
+  canProbe: boolean
+  /** Whether the Agent supports explicit official browser login start. */
+  canLogin: boolean
+  /** True while the Agent's login flow is actively waiting. */
+  loginWaiting: boolean
+  /** Whether the Agent runtime can be reconnected after login. */
+  canReconnect: boolean
   /** The vendor's documented billing sources and quota interface. */
   vendor: string
+}
+
+function billingLabelFor(source: string): BillingSource {
+  if (source === 'subscription' || source === 'plan_key' || source === 'payg_api' || source === 'account_wallet') {
+    return source
+  }
+  return 'unknown'
+}
+
+function authLoginView(entry: AgentAuthEntry | undefined, fallback: PartView): PartView {
+  const flow = flowOverlay(entry)
+  if (flow) return flow
+  const auth = entry?.auth
+  if (!auth || auth.reason === 'notChecked') return fallback
+  if (auth.status === 'signedIn') {
+    const who = [auth.accountLabel, auth.emailMasked].filter(Boolean).join(' · ')
+    const extra = auth.reason && AUTH_REASON_COPY[auth.reason] ? ` · ${AUTH_REASON_COPY[auth.reason]}` : ''
+    return {
+      state: 'signed_in',
+      label: LOGIN_STATE_LABELS.signed_in,
+      detail: `${who || '官方命令行已确认登录'}${extra}`,
+      tone: 'is-ready',
+    }
+  }
+  if (auth.status === 'signedOut') {
+    return {
+      state: 'signed_out',
+      label: LOGIN_STATE_LABELS.signed_out,
+      detail: '官方命令行报告当前未登录；请点击「使用官方浏览器登录」或在终端运行官方登录命令。',
+      tone: 'is-blocked',
+    }
+  }
+  if (auth.status === 'blocked') {
+    return {
+      state: 'blocked',
+      label: QUOTA_STATE_LABELS.blocked,
+      detail: (auth.reason && AUTH_REASON_COPY[auth.reason]) || '当前环境已阻断自动状态核查。',
+      tone: 'is-blocked',
+    }
+  }
+  return {
+    state: 'unconfirmed',
+    label: LOGIN_STATE_LABELS.unconfirmed,
+    detail: (auth.reason && AUTH_REASON_COPY[auth.reason]) || fallback.detail,
+    tone: 'is-idle',
+  }
+}
+
+function authBillingView(entry: AgentAuthEntry | undefined, fallback: PartView): PartView {
+  const auth = entry?.auth
+  if (!auth || auth.reason === 'notChecked' || auth.status !== 'signedIn') return fallback
+  const source = billingLabelFor(auth.billingSource)
+  if (source === 'subscription') {
+    return {
+      state: source,
+      label: BILLING_SOURCE_LABELS.subscription,
+      detail: `${auth.accountLabel ?? '官方订阅'}：用量计入订阅套餐额度；不会自动切换到按量付费密钥。`,
+      tone: 'is-ready',
+    }
+  }
+  if (source === 'payg_api') {
+    return {
+      state: source,
+      label: BILLING_SOURCE_LABELS.payg_api,
+      detail: `${auth.accountLabel ?? 'API Key'}：按 API 价格计费，不占订阅套餐额度。`,
+      tone: 'is-blocked',
+    }
+  }
+  return {
+    state: 'unknown',
+    label: BILLING_SOURCE_LABELS.unknown,
+    detail: (auth.reason && AUTH_REASON_COPY[auth.reason]) || fallback.detail,
+    tone: 'is-idle',
+  }
 }
 
 function notIntegrated(facts: AgentAccountFacts): Pick<AccountRow, 'login' | 'billing' | 'quota'> {
@@ -735,9 +955,12 @@ const vendorLine = (facts: AgentAccountFacts) =>
 export function buildAccountRows(input: {
   snapshot: CodexAccountSnapshot | null
   preview: PreviewSnapshot | null
+  auth?: AgentAuthSnapshot | null
   nowMs: number
 }): AccountRow[] {
   return ACCOUNT_AGENT_FACTS.map((facts): AccountRow => {
+    const authEntry = input.auth?.agents[authAgentKeyFor(facts.id)]
+    const loginWaiting = authEntry?.flow.state === 'waiting' || authEntry?.flow.state === 'cancelling'
     const base = {
       id: facts.id,
       displayName: facts.displayName,
@@ -746,26 +969,130 @@ export function buildAccountRows(input: {
       lines: [],
       loginCommand: facts.loginCommand,
       loginNote: facts.loginNote,
+      canProbe: false,
+      canLogin: false,
+      loginWaiting,
+      canReconnect: false,
       vendor: vendorLine(facts),
     }
     switch (facts.id) {
-      case 'codex':
+      case 'codex': {
+        const flow = flowOverlay(authEntry)
         return {
           ...base,
-          login: codexLoginView(input.snapshot),
+          login: flow ?? codexLoginView(input.snapshot),
           billing: codexBillingView(input.snapshot),
           quota: codexQuotaView(input.snapshot, input.nowMs),
+          canLogin: true,
+          canReconnect: true,
           lines: [
             ...codexQuotaLines(input.snapshot, input.nowMs),
             ...codexUsageLines(input.snapshot),
           ],
         }
+      }
       case 'deepseek-harness':
-        return { ...base, login: dshLoginView(input.preview), billing: dshBillingView(input.preview), quota: DSH_QUOTA_VIEW }
+        return {
+          ...base,
+          login: dshLoginView(input.preview),
+          billing: dshBillingView(input.preview),
+          quota: DSH_QUOTA_VIEW,
+          canReconnect: true,
+        }
       case 'antigravity':
-        return { ...base, login: AGY_LOGIN_VIEW, billing: AGY_BILLING_VIEW, quota: agyQuotaView(input.preview) }
-      default:
-        return { ...base, ...notIntegrated(facts) }
+        return {
+          ...base,
+          login: authLoginView(authEntry, AGY_LOGIN_VIEW),
+          billing: authBillingView(authEntry, AGY_BILLING_VIEW),
+          quota: agyQuotaView(input.preview),
+          canProbe: true,
+          canLogin: true,
+          canReconnect: true,
+        }
+      case 'minimax-code': {
+        const previewState = input.preview?.agents?.['minimax-code']
+        const install = previewState?.install
+        const available = isObject(install) && install['available'] === true
+        const gateClosed = previewState?.safeToStart === false
+        if (!available && !authEntry) {
+          return { ...base, ...notIntegrated(facts), canProbe: true, canLogin: true }
+        }
+        return {
+          ...base,
+          integrated: available && !gateClosed,
+          login: authLoginView(authEntry, {
+            state: 'unconfirmed',
+            label: LOGIN_STATE_LABELS.unconfirmed,
+            detail: '点击「刷新授权状态」核对 MiniMax 官方登录与凭证来源；进程已启动不等于已登录。',
+            tone: 'is-idle',
+          }),
+          billing: authBillingView(authEntry, {
+            state: 'unknown',
+            label: BILLING_SOURCE_LABELS.unknown,
+            detail: '点击「刷新授权状态」后，仅根据官方返回的凭证来源判断（订阅套餐或按量付费），不读取或展示密钥。',
+            tone: 'is-idle',
+          }),
+          quota: {
+            state: 'unavailable',
+            label: QUOTA_STATE_LABELS.unavailable,
+            detail: facts.quotaNote,
+            tone: 'is-blocked',
+          },
+          canProbe: true,
+          canLogin: true,
+          canReconnect: available && !gateClosed,
+        }
+      }
+      case 'cursor': {
+        const previewState = input.preview?.agents?.['cursor-agent']
+        const install = previewState?.install
+        const available = isObject(install) && install['available'] === true
+        const gateClosed = previewState?.safeToStart === false
+        const ideDetected = isObject(install) && install['ideDetected'] === true
+        if (!available) {
+          const baseCursor = notIntegrated(facts)
+          return {
+            ...base,
+            integrated: false,
+            login: authLoginView(authEntry, {
+              ...baseCursor.login,
+              detail: ideDetected
+                ? '检测到本机仅安装了 Cursor / Grok Build 桌面编辑器，未发现独立命令行运行时；无法在此登录或读取账号。'
+                : baseCursor.login.detail,
+            }),
+            billing: baseCursor.billing,
+            quota: baseCursor.quota,
+            canProbe: true,
+            canLogin: false,
+            canReconnect: false,
+          }
+        }
+        return {
+          ...base,
+          integrated: !gateClosed,
+          login: authLoginView(authEntry, {
+            state: 'unconfirmed',
+            label: LOGIN_STATE_LABELS.unconfirmed,
+            detail: '已发现独立命令行运行时。点击「刷新授权状态」查询登录态；进程已启动不等于已登录。',
+            tone: 'is-idle',
+          }),
+          billing: authBillingView(authEntry, {
+            state: 'unknown',
+            label: BILLING_SOURCE_LABELS.unknown,
+            detail: '官方命令行不返回个人计费档位；请以官方网页账单页面为准。',
+            tone: 'is-idle',
+          }),
+          quota: {
+            state: 'unavailable',
+            label: QUOTA_STATE_LABELS.unavailable,
+            detail: facts.quotaNote,
+            tone: 'is-blocked',
+          },
+          canProbe: true,
+          canLogin: true,
+          canReconnect: !gateClosed,
+        }
+      }
     }
   })
 }

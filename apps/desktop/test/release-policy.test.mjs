@@ -35,6 +35,7 @@ function validInput(overrides = {}) {
     signature: 'dummy-signature',
     sha256: DIGEST,
     schemaVersion: 9,
+    persistenceVersion: 1,
     url: releaseDownloadUrl('1.2.3'),
     ...overrides,
   }
@@ -57,6 +58,7 @@ test('updater manifest binds channel, commit, SHA-256 and exact repository downl
   assert.equal(manifest.channel, 'stable')
   assert.equal(manifest.commit, SHA)
   assert.equal(manifest.sha256, DIGEST)
+  assert.equal(manifest.persistenceVersion, 1)
   assert.equal(manifest.platforms['windows-x86_64'].signature, 'dummy-signature')
   assert.equal(manifest.platforms['windows-x86_64'].url, releaseDownloadUrl('1.2.3'))
   assert.equal(manifest.pub_date, '2026-12-20T08:00:00.000Z')
@@ -67,6 +69,7 @@ test('updater manifest binds channel, commit, SHA-256 and exact repository downl
     { channel: 'preview' },
     { url: 'https://example.invalid/Libravion.exe' },
     { schemaVersion: 0 },
+    { persistenceVersion: 0 },
   ]) {
     assert.throws(() => buildUpdaterManifest(validInput(patch)), JSON.stringify(patch))
   }
@@ -87,6 +90,7 @@ test('generator reads the real installer bytes, signature sidecar and notes', ()
         version: '1.2.3',
         commit: SHA,
         'schema-version': '9',
+        'persistence-version': '1',
         installer,
         signature,
         'notes-file': notes,
@@ -137,6 +141,7 @@ test('repository version fields, schema constant and local preflight agree', () 
   const result = runPreflight({ repoRoot, env: {}, channel, version, local: true })
   assert.deepEqual(result.errors, [])
   assert.equal(result.schemaVersion, schema)
+  assert.equal(result.persistenceVersion, 1)
 })
 
 test('manual release workflow only creates drafts and uploads signed updater metadata', () => {

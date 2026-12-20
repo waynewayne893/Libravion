@@ -1,5 +1,5 @@
 import { Channel, invoke } from '@tauri-apps/api/core'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Check, Pencil, Plus, Trash2 } from 'lucide-react'
 import { ActivityPanel } from './ActivityPanel'
 import { codexAutoConnectBlock, codexAutoReconnectBlock } from './connectionLifecycle'
@@ -98,9 +98,10 @@ import {
   agyIsolationGate,
   buildAgyManifest,
   buildCodexManifest,
+  buildCursorManifest,
   buildDshManifest,
+  buildMinimaxManifest,
   orderedManifests,
-  buildPendingAcpManifests,
   previewHostFor,
   type AgentCapabilityManifest,
   type HostAgentId,
@@ -116,7 +117,7 @@ import {
   type UnifiedSession,
 } from './unifiedSession'
 import type { PendingDecision } from './GlobalActivityDrawer'
-import { matchesPreviewTurn, type PreviewAgent, type PreviewSession } from './nativePreviewModel'
+import { matchesPreviewTurn, previewNotSentUserCopy, type PreviewAgent, type PreviewSession } from './nativePreviewModel'
 import {
   decidePreviewTurn,
   preparePreviewSelection,
@@ -131,8 +132,28 @@ function hostAgentOf(agent: HostAgentId): PreviewAgent {
   if (host === null) throw new Error('Agent is not admitted to the local preview host')
   return host
 }
+
+function previewAgentLabel(agent: PreviewAgent): string {
+  switch (agent) {
+    case 'antigravity': return 'Antigravity'
+    case 'minimax-code': return 'MiniMax Code'
+    case 'cursor-agent': return 'Cursor / Grok Build'
+    default: return 'DeepSeek Harness'
+  }
+}
+
+function previewAgentId(agent: PreviewAgent): HostAgentId {
+  switch (agent) {
+    case 'antigravity': return 'antigravity'
+    case 'minimax-code': return 'minimax-code'
+    case 'cursor-agent': return 'cursor-agent'
+    default: return 'deepseek-harness'
+  }
+}
 import { copyToClipboard } from './clipboard'
 import { AgentAccountCenter } from './AgentAccountCenter'
+import { peekAgentAuth, subscribeAgentAuth } from './agentAccountStore'
+import type { AccountAgentId } from './agentAccountModel'
 import { DshFixtureDiagnostics } from './DshNativePanel'
 import { DshLive } from './DshLive'
 import './desktop.css'
@@ -224,10 +245,11 @@ export function Desktop() {
   // and free of engineering identifiers; the raw host reason stays in the
   // developer diagnostics.
   const [previewNotice, setPreviewNotice] = useState<{
-    agent: 'deepseek-harness' | 'antigravity'
+    agent: HostAgentId
     sessionId?: string
     text: string
   } | null>(null)
+  const agentAuth = useSyncExternalStore(subscribeAgentAuth, peekAgentAuth)
   const [exitAcknowledged, setExitAcknowledged] = useState(false)
   // The session the user picked, tracked until the workspace store confirms it.
   const [sessionOverride, setSessionOverride] = useState<number | null>(null)
@@ -1225,6 +1247,10 @@ export function Desktop() {
   const dshCatalog = previewSessions.find(item => item.agent === 'dsh' && item.config)?.config ?? null
   const agyCatalog =
     previewSessions.find(item => item.agent === 'antigravity' && item.config)?.config ?? null
+  const minimaxCatalog =
+    previewSessions.find(item => item.agent === 'minimax-code' && item.config)?.config ?? null
+  const cursorCatalog =
+    previewSessions.find(item => item.agent === 'cursor-agent' && item.config)?.config ?? null
 
   const codexManifest: AgentCapabilityManifest = buildCodexManifest({
     models,
@@ -1243,8 +1269,19 @@ export function Desktop() {
     state: preview.snapshot?.agents?.antigravity,
     catalog: agyCatalog,
     isolation: agyGate.isolation,
+    authStatus: agentAuth?.agents?.antigravity?.auth.status ?? null,
   })
-  const manifests = orderedManifests([codexManifest, dshManifest, agyManifest, ...buildPendingAcpManifests()])
+  const minimaxManifest: AgentCapabilityManifest = buildMinimaxManifest({
+    state: preview.snapshot?.agents?.['minimax-code'],
+    catalog: minimaxCatalog,
+    authStatus: agentAuth?.agents?.['minimax-code']?.auth.status ?? null,
+  })
+  const cursorManifest: AgentCapabilityManifest = buildCursorManifest({
+    state: preview.snapshot?.agents?.['cursor-agent'],
+    catalog: cursorCatalog,
+    authStatus: agentAuth?.agents?.['cursor-agent']?.auth.status ?? null,
+  })
+  const manifests = orderedManifests([codexManifest, dshManifest, agyManifest, minimaxManifest, cursorManifest])
 
   // ---- Cross-vendor unified session list ---------------------------------
   const unifiedCodex = codexSessionsToUnified({
@@ -1303,9 +1340,15 @@ export function Desktop() {
   const previewConnected = preview.snapshot?.agents?.[previewAgentKey]?.connected === true
   const previewStreaming = preview.stream !== null && preview.stream.agent === previewAgentKey &&
     preview.stream.id === activePreviewSession?.id
-  const previewAgentName =
-    previewAgentKey === 'antigravity' ? 'Antigravity' : 'DeepSeek Harness'
-  const previewManifest = previewAgentKey === 'antigravity' ? agyManifest : dshManifest
+  const previewAgentName = previewAgentLabel(previewAgentKey)
+  const previewManifest =
+    previewAgentKey === 'antigravity'
+      ? agyManifest
+      : previewAgentKey === 'minimax-code'
+        ? minimaxManifest
+        : previewAgentKey === 'cursor-agent'
+          ? cursorManifest
+          : dshManifest
 
   const codexSendHint = !profileAdmitted
     ? '当前仅准入纯文本对话模式，发送入口保持关闭。'
@@ -1375,8 +1418,7 @@ export function Desktop() {
 
   const previewView: PreviewSessionViewModel | null = activePreviewSession
     ? {
-        agentId:
-          activePreviewSession.agent === 'antigravity' ? 'antigravity' : 'deepseek-harness',
+        agentId: previewAgentId(activePreviewSession.agent),
         id: activePreviewSession.id,
         editorKey: previewDraftKey(activePreviewSession),
         stopToken: preview.stream?.agent === activePreviewSession.agent &&
@@ -1467,7 +1509,7 @@ export function Desktop() {
     setSessionOverride(null)
     if (item.projectId !== (data?.project ?? null)) void select(item.projectId)
     setActivePreview({
-      agent: item.agentId === 'antigravity' ? 'antigravity' : 'dsh',
+      agent: hostAgentOf(item.agentId),
       id: item.sourceId,
     })
   }
@@ -1582,7 +1624,7 @@ export function Desktop() {
   function notePreviewFailure(agent: PreviewAgent, text: string, sessionId?: string) {
     setPreviewNotice({
       ...(sessionId ? { sessionId } : {}),
-      agent: agent === 'antigravity' ? 'antigravity' : 'deepseek-harness',
+      agent: previewAgentId(agent),
       text,
     })
   }
@@ -1661,7 +1703,7 @@ export function Desktop() {
     if (!prompt || !validComposerProject(projectId)) return false
     const start = ++latestComposerStart.current
     const navigation = projectNavigationVersion.current
-    const agentName = agent === 'antigravity' ? 'Antigravity' : 'DeepSeek Harness'
+    const agentName = previewAgentLabel(agent)
     try {
       // A new conversation always opens a new host session. When the host
       // refuses, the send stops here: falling back to an older session would
@@ -1749,7 +1791,7 @@ export function Desktop() {
       return false
     }
     const agent = target.agent
-    const agentName = agent === 'antigravity' ? 'Antigravity' : 'DeepSeek Harness'
+    const agentName = previewAgentLabel(agent)
     const state = preview.snapshot?.agents?.[agent]
     const request = state?.next ?? null
     const decision = decidePreviewTurn({
@@ -1807,7 +1849,7 @@ export function Desktop() {
           ? { ...prev, [key]: sent ? { text: '' } : { ...submitted, request } }
           : prev)
       }
-      if (!sent && preview.notSentRef.current) notePreviewFailure(agent, '未发送，输入已保留。', target.id)
+      if (!sent && preview.notSentRef.current) notePreviewFailure(agent, previewNotSentUserCopy(preview.lastErrorRef.current), target.id)
       return sent !== null
     } catch (e) {
       notePreviewFailure(agent, '未收到完成确认，输入已保留。', target.id)
@@ -1825,13 +1867,23 @@ export function Desktop() {
   }
 
   async function connectPreviewAgent(agent: PreviewAgent) {
-    const agentName = agent === 'antigravity' ? 'Antigravity' : 'DeepSeek Harness'
+    const agentName = previewAgentLabel(agent)
     const connected = await preview.run({ op: 'connect', agent })
     if (!connected) {
       notePreviewFailure(agent, agentName + ' 未能建立连接，请查看开发者诊断。')
       return
     }
     setPreviewNotice(null)
+  }
+
+  async function reconnectAccountAgent(agent: AccountAgentId) {
+    if (agent === 'codex') {
+      await reconnectCodex()
+      return
+    }
+    const host: PreviewAgent = agent === 'cursor' ? 'cursor-agent' : agent === 'deepseek-harness' ? 'dsh' : agent
+    await preview.run({ op: 'disconnect', agent: host })
+    await connectPreviewAgent(host)
   }
 
   async function disconnectPreviewAgent(agent: PreviewAgent) {
@@ -1924,7 +1976,11 @@ export function Desktop() {
   // Account, billing source and quota for every Agent. The panel keeps the
   // "Agent 与账户" tab as its only surface and reads nothing until asked.
   const agentAccountPanel = (
-    <AgentAccountCenter previewSnapshot={preview.snapshot} noProviderMode={noProviderMode} />
+    <AgentAccountCenter
+      previewSnapshot={preview.snapshot}
+      noProviderMode={noProviderMode}
+      onReconnectAgent={agent => { void reconnectAccountAgent(agent) }}
+    />
   )
 
   const diagnosticsPanel = (
@@ -2105,6 +2161,20 @@ export function Desktop() {
           <div className="alpha2-diag-box">
             <small>AGY 宿主最近一次错误</small>
             <span>{preview.snapshot?.agents?.antigravity?.lastError ?? '无'}</span>
+          </div>
+          <div className="alpha2-diag-box">
+            <small>MiniMax Code 宿主最近一次错误</small>
+            <span>{preview.snapshot?.agents?.['minimax-code']?.lastError ?? '无'}</span>
+          </div>
+          <div className="alpha2-diag-box">
+            <small>Cursor / Grok Build 宿主最近一次错误</small>
+            <span>{preview.snapshot?.agents?.['cursor-agent']?.lastError ?? '无'}</span>
+          </div>
+          <div className="alpha2-diag-box">
+            <small>AGY 状态文件争用</small>
+            <span>
+              {String((preview.snapshot?.agents?.antigravity?.install as { isolation?: { stateFileContention?: boolean } } | undefined)?.isolation?.stateFileContention ?? false)}
+            </span>
           </div>
           <div className="alpha2-diag-box">
             <small>宿主最近一次错误</small>

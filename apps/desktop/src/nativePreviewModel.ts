@@ -1,5 +1,5 @@
 // Native Preview UI model. Mirrors the serde(camelCase) shapes of native_preview.rs.
-export type PreviewAgent = 'dsh' | 'antigravity'
+export type PreviewAgent = 'dsh' | 'antigravity' | 'minimax-code' | 'cursor-agent'
 export type PreviewTurnIdentity = { agent: PreviewAgent; id: string; request: string }
 
 export function matchesPreviewTurn(
@@ -187,6 +187,9 @@ export type ProviderStartCounts = {
   dsh?: number
   antigravity?: number
   agyUsage?: number
+  minimaxCode?: number
+  cursorAgent?: number
+  authFlow?: number
 }
 
 export const PROVIDER_START_CONTROLS = [
@@ -194,6 +197,9 @@ export const PROVIDER_START_CONTROLS = [
   { id: 'provider-starts-dsh', label: 'DSH', key: 'dsh' },
   { id: 'provider-starts-antigravity', label: 'AGY', key: 'antigravity' },
   { id: 'provider-starts-agy-usage', label: 'AGY Usage', key: 'agyUsage' },
+  { id: 'provider-starts-minimax-code', label: 'MiniMax Code', key: 'minimaxCode' },
+  { id: 'provider-starts-cursor-agent', label: 'Cursor / Grok Build', key: 'cursorAgent' },
+  { id: 'provider-starts-auth-flow', label: 'Auth Flow', key: 'authFlow' },
 ] as const
 
 /** A missing or non-integer count stays visible as 缺失. Never substitute 0. */
@@ -241,6 +247,24 @@ export function previewSessionStateLabel(session: PreviewSession): string {
   if (session.open) return '已打开'
   if (session.present) return '待恢复'
   return '未在原生清单'
+}
+
+/** Maps host not-sent reasons to fixed, user-facing Chinese copy free of engineering tokens. */
+export function previewNotSentUserCopy(rawReason: string | null | undefined): string {
+  if (!rawReason) return '未发送，输入已保留。'
+  if (rawReason.includes('permissionMode') || rawReason.includes('权限')) {
+    return '未发送，输入已保留：未确认默认安全权限模式，不会自动放宽或重发。'
+  }
+  if (rawReason.includes('计费') || rawReason.includes('付费') || rawReason.includes('providerId') || rawReason.includes('订阅') || rawReason.includes('自定义')) {
+    return '未发送，输入已保留：未确认订阅计费来源或当前模型不在订阅目录内，不会切到付费 API。'
+  }
+  if (rawReason.includes('过期')) {
+    return '未发送，输入已保留：当前会话的权限或计费确认已过期，请重新核查后再发送。'
+  }
+  if (rawReason.includes('漂移') || rawReason.includes('不一致') || rawReason.includes('模型')) {
+    return '未发送，输入已保留：实际模型或配置与预期不一致，不会自动切换或重发。'
+  }
+  return '未发送，输入已保留。'
 }
 
 export function previewSendGuard(snapshot: PreviewSnapshot, agent: PreviewAgent, session: PreviewSession | null, draft: string): string | null {

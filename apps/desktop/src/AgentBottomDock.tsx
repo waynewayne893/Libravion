@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronUp, Rocket, Settings, SquareTerminal, UserRound, Waves } from 'lucide-react'
+import { ChevronUp, Code2, Rocket, Settings, Sparkles, SquareTerminal, UserRound, Waves } from 'lucide-react'
 import { GOOGLE_IDENTITY_FAILURE_COPY, type GoogleIdentityControls } from './googleIdentity'
 import { presentAgentStatus, type AgentCapabilityManifest } from './agentCapability'
 
@@ -8,6 +8,8 @@ const primary = [
   { id: 'codex', Icon: SquareTerminal },
   { id: 'deepseek-harness', Icon: Waves },
   { id: 'antigravity', Icon: Rocket },
+  { id: 'minimax-code', Icon: Sparkles },
+  { id: 'cursor-agent', Icon: Code2 },
 ] as const
 
 export function AgentBottomDock({ manifests, onSettings, onAgentSettings, googleIdentity }: {

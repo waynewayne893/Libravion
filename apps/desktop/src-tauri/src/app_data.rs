@@ -282,4 +282,55 @@ mod tests {
         assert_eq!(fs::read_to_string(exe.join("workspace-v1/workspace.sqlite3")).unwrap(), "legacy");
         assert_eq!(fs::read_to_string(target.join("some-unrelated-file")).unwrap(), "occupied");
     }
+
+    #[test]
+    fn legacy_migration_preserves_sqlite_and_other_persistent_formats() {
+        use crate::store::{Edit, Store};
+
+        let base = temp_dir("legacy-formats");
+        let exe = base.join("old-portable");
+        let legacy_workspace = exe.join("workspace-v1");
+        fs::create_dir_all(&legacy_workspace).unwrap();
+        {
+            let mut store = Store::open(&legacy_workspace.join("workspace.sqlite3")).unwrap();
+            store.edit(Edit::Project { name: "迁移项目".into() }).unwrap();
+            store
+                .edit(Edit::Session { project: Some(1), name: "迁移会话 A".into() })
+                .unwrap();
+            store
+                .edit(Edit::Session { project: Some(1), name: "迁移会话 B".into() })
+                .unwrap();
+        }
+        let preview = br#"{"schema":1,"sessions":[{"id":"preview-1","agent":"dsh","title":"kept","cwd":"C:/synthetic","createdAt":1,"turns":[]}]}"#;
+        let dsh_chat = br#"{"schema":1,"nextRequest":1,"sessions":[]}"#;
+        let ledger = b"synthetic-dsh-live-ledger-bytes";
+        write(&legacy_workspace.join("native-preview/preview.json"), std::str::from_utf8(preview).unwrap());
+        write(&legacy_workspace.join("dsh-native-chat.json"), std::str::from_utf8(dsh_chat).unwrap());
+        write(&legacy_workspace.join("dsh-live/chat.sqlite3"), std::str::from_utf8(ledger).unwrap());
+        write(&legacy_workspace.join("runtime/transient.txt"), "not copied");
+
+        let local = base.join("local");
+        let data = resolve(&exe, Some(&local), None).unwrap();
+        assert!(data.legacy_imported);
+        let store = Store::open(&data.workspace_dir.join("workspace.sqlite3")).unwrap();
+        let snap = store.snapshot().unwrap();
+        let names = |key: &str| {
+            snap[key]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter_map(|row| row.get("name").and_then(serde_json::Value::as_str).map(str::to_owned))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(names("projects"), vec!["迁移项目"]);
+        assert_eq!(names("sessions"), vec!["迁移会话 B", "迁移会话 A"]);
+        assert_eq!(fs::read(data.workspace_dir.join("native-preview/preview.json")).unwrap(), preview);
+        assert_eq!(fs::read(data.workspace_dir.join("dsh-native-chat.json")).unwrap(), dsh_chat);
+        assert_eq!(fs::read(data.workspace_dir.join("dsh-live/chat.sqlite3")).unwrap(), ledger);
+        assert!(!data.workspace_dir.join("runtime/transient.txt").exists());
+        // Legacy sources stay byte-identical and the managed DB remains readable.
+        assert_eq!(fs::read(legacy_workspace.join("native-preview/preview.json")).unwrap(), preview);
+        assert_eq!(fs::read(legacy_workspace.join("dsh-live/chat.sqlite3")).unwrap(), ledger);
+        assert!(legacy_workspace.join("workspace.sqlite3").is_file());
+    }
 }

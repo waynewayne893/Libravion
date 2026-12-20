@@ -56,6 +56,7 @@ export function buildUpdaterManifest({
   signature,
   sha256,
   schemaVersion,
+  persistenceVersion,
   url,
 }) {
   const versionCheck = validateChannelVersion(channel, version)
@@ -64,6 +65,9 @@ export function buildUpdaterManifest({
   if (!isValidSha64(sha256)) throw new Error('sha256 必须是 64 位小写十六进制摘要')
   if (!Number.isSafeInteger(schemaVersion) || schemaVersion <= 0) {
     throw new Error('schemaVersion 必须是正整数')
+  }
+  if (!Number.isSafeInteger(persistenceVersion) || persistenceVersion <= 0) {
+    throw new Error('persistenceVersion 必须是正整数')
   }
   if (typeof notes !== 'string') throw new Error('notes 必须是字符串')
   if (typeof signature !== 'string' || signature.trim().length === 0) {
@@ -85,6 +89,7 @@ export function buildUpdaterManifest({
     commit,
     channel,
     schemaVersion,
+    persistenceVersion,
     sha256,
   }
 }
@@ -98,6 +103,11 @@ export function parseCargoPackageVersion(cargoToml) {
 
 export function parseWorkspaceSchemaVersion(storeSource) {
   const match = /pub\s+const\s+WORKSPACE_SCHEMA_VERSION\s*:\s*u32\s*=\s*(\d+)\s*;/.exec(storeSource)
+  return match ? Number(match[1]) : null
+}
+
+export function parsePersistenceFormatVersion(updatesSource) {
+  const match = /pub\s+const\s+PERSISTENCE_FORMAT_VERSION\s*:\s*u32\s*=\s*(\d+)\s*;/.exec(updatesSource)
   return match ? Number(match[1]) : null
 }
 

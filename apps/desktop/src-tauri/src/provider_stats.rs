@@ -12,6 +12,9 @@ static CODEX_STARTS: AtomicU64 = AtomicU64::new(0);
 static DSH_STARTS: AtomicU64 = AtomicU64::new(0);
 static AGY_STARTS: AtomicU64 = AtomicU64::new(0);
 static AGY_USAGE_STARTS: AtomicU64 = AtomicU64::new(0);
+static MINIMAX_STARTS: AtomicU64 = AtomicU64::new(0);
+static CURSOR_STARTS: AtomicU64 = AtomicU64::new(0);
+static AUTH_FLOW_STARTS: AtomicU64 = AtomicU64::new(0);
 
 pub fn no_provider_mode_from(value: Option<&str>) -> bool {
     matches!(value.map(str::trim), Some("1") | Some("true") | Some("TRUE") | Some("yes") | Some("YES"))
@@ -27,6 +30,9 @@ pub fn start_counts() -> Value {
         "dsh": DSH_STARTS.load(Ordering::SeqCst),
         "antigravity": AGY_STARTS.load(Ordering::SeqCst),
         "agyUsage": AGY_USAGE_STARTS.load(Ordering::SeqCst),
+        "minimaxCode": MINIMAX_STARTS.load(Ordering::SeqCst),
+        "cursorAgent": CURSOR_STARTS.load(Ordering::SeqCst),
+        "authFlow": AUTH_FLOW_STARTS.load(Ordering::SeqCst),
     })
 }
 
@@ -46,10 +52,16 @@ pub fn note_codex_start() {
     CODEX_STARTS.fetch_add(1, Ordering::SeqCst);
 }
 
+pub fn note_auth_flow_start() {
+    AUTH_FLOW_STARTS.fetch_add(1, Ordering::SeqCst);
+}
+
 pub fn note_preview_start(agent: &str) {
     match agent {
         "dsh" => { DSH_STARTS.fetch_add(1, Ordering::SeqCst); }
         "antigravity" => { AGY_STARTS.fetch_add(1, Ordering::SeqCst); }
+        "minimax-code" => { MINIMAX_STARTS.fetch_add(1, Ordering::SeqCst); }
+        "cursor-agent" => { CURSOR_STARTS.fetch_add(1, Ordering::SeqCst); }
         _ => {}
     }
 }

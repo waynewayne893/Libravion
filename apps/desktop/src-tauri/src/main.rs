@@ -5,6 +5,7 @@ use tauri::{webview::NewWindowResponse, Url, WebviewUrl, WebviewWindowBuilder};
 pub mod agent_adapter;
 mod agent_account;
 mod app_data;
+mod agent_auth;
 pub mod continuity;
 pub mod dsh_native;
 mod dsh_live;
@@ -474,10 +475,25 @@ fn collect_active_tasks(app: &tauri::AppHandle) -> Vec<String> {
         Err(std::sync::TryLockError::WouldBlock) => tasks.push("Codex 正在处理请求".into()),
         Err(std::sync::TryLockError::Poisoned(_)) => tasks.push("Codex 任务状态未知".into()),
     }
+    match core.db.try_lock() {
+        Ok(store) => tasks.extend(updates::persisted_store_tasks(&store)),
+        Err(std::sync::TryLockError::WouldBlock) => {
+            tasks.push("工作区数据库正在处理请求".into())
+        }
+        Err(std::sync::TryLockError::Poisoned(_)) => {
+            tasks.push("工作区数据库状态未知".into())
+        }
+    }
     let dsh = app.state::<dsh_live::Host>();
     tasks.extend(dsh.active_tasks());
     let preview = app.state::<native_preview::Host>();
     tasks.extend(preview.active_tasks());
+    if app.state::<agent_auth::Host>().login_in_progress() {
+        tasks.push("Agent authorization is in progress".into());
+    }
+    if app.state::<google_identity::Host>().login_in_progress() {
+        tasks.push("Google sign-in is in progress".into());
+    }
     tasks.sort();
     tasks.dedup();
     tasks
@@ -589,6 +605,10 @@ async fn updater_install(
 ) -> Ipc<Value> {
     let channel = updates::Channel::parse(&channel)?;
     let service = app.state::<Core>().updates.clone();
+    let active = collect_active_tasks(&app);
+    if !active.is_empty() {
+        return Ok(blocked_update(active));
+    }
     let hold = service.acquire_update_hold().map_err(|e| e)?;
     let active = collect_active_tasks(&app);
     if !active.is_empty() {
@@ -632,6 +652,17 @@ async fn updater_rollback(
             info.schema_version
         ));
     }
+    if !updates::rollback_persistence_allowed(info.persistence_version) {
+        return Err(format!(
+            "无法回滚：目标版本声明支持的持久数据格式 v{} 低于当前 v{}；已停止，未修改任何数据。",
+            info.persistence_version,
+            updates::PERSISTENCE_FORMAT_VERSION
+        ));
+    }
+    let active = collect_active_tasks(&app);
+    if !active.is_empty() {
+        return Ok(blocked_update(active));
+    }
     let hold = service.acquire_update_hold().map_err(|e| e)?;
     let active = collect_active_tasks(&app);
     if !active.is_empty() {
@@ -652,7 +683,35 @@ fn is_entry(url: &Url) -> bool {
     )
 }
 
+/// Closes runtimes in order. `auth_host.close()` only runs after every other
+/// runtime confirms shutdown, so a refused close leaves the account Host open
+/// and usable for cancel/retry.
+fn coordinate_window_close(
+    close_dsh: impl FnOnce() -> bool,
+    close_preview: impl FnOnce() -> bool,
+    close_registry: impl FnOnce() -> bool,
+    auth_host: &agent_auth::Host,
+    clear_google: impl FnOnce(),
+) -> bool {
+    if !close_dsh() {
+        return false;
+    }
+    if !close_preview() {
+        return false;
+    }
+    if !close_registry() {
+        return false;
+    }
+    if !auth_host.close() {
+        return false;
+    }
+    clear_google();
+    true
+}
+
 fn main() {
+    let auth_host = agent_auth::Host::default();
+    let auth_for_preview = auth_host.clone();
     tauri::Builder::default()
         .plugin(
             tauri_plugin_updater::Builder::new()
@@ -660,6 +719,7 @@ fn main() {
                 .build(),
         )
         .manage(google_identity::Host::default())
+        .manage(auth_host)
         .invoke_handler(tauri::generate_handler![
             workspace,
             pick_project_folder,
@@ -683,6 +743,7 @@ fn main() {
             native_preview_request,
             gui_test_mode,
             agent_account_request,
+            agent_auth::agent_auth_request,
             google_identity::google_identity_status,
             google_identity::google_identity_start,
             google_identity::google_identity_clear,
@@ -709,27 +770,7 @@ fn main() {
             let updates =
                 updates::Service::load(&data, env!("CARGO_PKG_VERSION")).map_err(std::io::Error::other)?;
             let db_path = base.join("workspace.sqlite3");
-            let mut recovered_db_snapshot = false;
-            let store = match Store::open(&db_path) {
-                Ok(store) => store,
-                Err(first_error) => match updates.failed_start_snapshot() {
-                    Some(snapshot) => {
-                        updates
-                            .restore_failed_start_db(&db_path, &snapshot)
-                            .map_err(std::io::Error::other)?;
-                        let reopened = Store::open(&db_path).map_err(|e| {
-                            std::io::Error::other(format!(
-                                "更新后数据库初始化失败，恢复更新前快照后仍失败：{e}"
-                            ))
-                        })?;
-                        recovered_db_snapshot = true;
-                        reopened
-                    }
-                    None => return Err(Box::new(std::io::Error::other(first_error))),
-                },
-            };
-            updates
-                .finalize_startup(store.schema_version(), recovered_db_snapshot)
+            let (store, _) = updates::open_workspace_with_recovery(&updates, &db_path)
                 .map_err(std::io::Error::other)?;
             let _ = updates.cleanup_stale_staging(
                 std::time::Duration::from_secs(24 * 3600),
@@ -757,7 +798,7 @@ fn main() {
             let dsh_host = dsh_native::DshNativeHost::open_for_app(base.join("dsh-native-chat.json"));
             app.manage(Mutex::new(dsh_host));
             app.manage(dsh_live::Host::new(base.join("dsh-live")));
-            app.manage(native_preview::Host::new(base.join("native-preview")));
+            app.manage(native_preview::Host::new(base.join("native-preview")).with_auth_host(auth_for_preview));
             let data_dir = data.webview_data_dir.clone();
             WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .data_directory(data_dir)
@@ -777,25 +818,23 @@ fn main() {
         })
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                if !window.state::<dsh_live::Host>().close() {
-                    api.prevent_close();
-                    return;
-                }
-                if !window.state::<native_preview::Host>().close() {
-                    api.prevent_close();
-                    return;
-                }
+                let dsh = window.state::<dsh_live::Host>();
+                let preview = window.state::<native_preview::Host>();
                 let core = window.state::<Core>();
-                match core.registry.try_lock() {
-                    Ok(mut registry) => {
-                        if registry.close("window").is_err() {
-                            api.prevent_close()
-                        } else {
-                            google_identity::clear_on_close(window)
-                        }
-                    }
-                    Err(_) => api.prevent_close(),
-                };
+                let auth = window.state::<agent_auth::Host>();
+                let closed = coordinate_window_close(
+                    || dsh.close(),
+                    || preview.close(),
+                    || match core.registry.try_lock() {
+                        Ok(mut registry) => registry.close("window").is_ok(),
+                        Err(_) => false,
+                    },
+                    &auth,
+                    || google_identity::clear_on_close(window),
+                );
+                if !closed {
+                    api.prevent_close();
+                }
             }
         })
         .run(tauri::generate_context!())
@@ -829,5 +868,33 @@ mod tests {
         ] {
             assert!(!is_entry(&Url::parse(url).unwrap()), "{url}");
         }
+    }
+
+    #[test]
+    fn window_close_refused_by_other_runtime_leaves_agent_auth_host_usable_and_retryable() {
+        let auth = agent_auth::Host::new(false, false);
+        let mut google_cleared = false;
+
+        // DSH refuses close -> auth host stays open and usable.
+        assert!(!coordinate_window_close(|| false, || true, || true, &auth, || google_cleared = true));
+        assert!(!auth.is_closed());
+        assert!(!google_cleared);
+        assert!(auth.handle(agent_auth::Request::Status {}).is_ok());
+
+        // Preview refuses close -> auth host stays open and usable.
+        assert!(!coordinate_window_close(|| true, || false, || true, &auth, || google_cleared = true));
+        assert!(!auth.is_closed());
+        assert!(!google_cleared);
+
+        // Registry refuses close -> auth host stays open and usable.
+        assert!(!coordinate_window_close(|| true, || true, || false, &auth, || google_cleared = true));
+        assert!(!auth.is_closed());
+        assert!(!google_cleared);
+        assert!(auth.handle(agent_auth::Request::Status {}).is_ok());
+
+        // Retry succeeds once every runtime confirms shutdown.
+        assert!(coordinate_window_close(|| true, || true, || true, &auth, || google_cleared = true));
+        assert!(auth.is_closed());
+        assert!(google_cleared);
     }
 }
