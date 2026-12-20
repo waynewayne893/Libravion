@@ -1,5 +1,5 @@
 import { Channel, invoke } from '@tauri-apps/api/core'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Check, Pencil, Plus, Trash2 } from 'lucide-react'
 import { ActivityPanel } from './ActivityPanel'
 import { codexAutoConnectBlock, codexAutoReconnectBlock } from './connectionLifecycle'
@@ -135,6 +135,12 @@ import { DshLive } from './DshLive'
 import './desktop.css'
 import './alpha2.css'
 
+// A fresh object for each edit distinguishes retyped text from the submitted revision.
+type Draft = { text: string; request?: string }
+function previewDraftKey(session: PreviewSession) {
+  return JSON.stringify([session.agent, session.id, session.nativeSessionId])
+}
+
 type Item = { id: number; name: string }
 type Resource = Item & { text: string }
 type Snapshot = {
@@ -203,13 +209,13 @@ export function Desktop() {
     createActivityState(),
   )
   const [nowMs, setNowMs] = useState(() => Date.now())
-  const [drafts, setDrafts] = useState<Record<number, string>>({})
+  const [drafts, setDrafts] = useState<Record<number, Draft>>({})
   const [delta, setDelta] = useState('')
   const [light, setLight] = useState(() => localStorage.getItem('libravion.theme') === 'light')
   const [activePreview, setActivePreviewState] = useState<{ agent: PreviewAgent; id: string } | null>(null)
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false)
   const [diagnosticCopyState, setDiagnosticCopyState] = useState('')
-  const [dshDrafts, setDshDrafts] = useState<Record<string, string>>({})
+  const [dshDrafts, setDshDrafts] = useState<Record<string, Draft>>({})
   // The last blocked host operation, per agent. The copy shown here is fixed
   // and free of engineering identifiers; the raw host reason stays in the
   // developer diagnostics.
@@ -231,7 +237,13 @@ export function Desktop() {
   // starts. The interrupted execution is remembered here so the workspace can
   // still tell the user that the running turn was cut off and never resumed.
   const [lastExit, setLastExit] = useState<{ exitCode: number | null; at: number } | null>(null)
-  const preview = usePreviewHost()
+  // Only the host adapter's matching recovery evidence may consume an
+  // uncertain submission. Any subsequent edit has a new, untagged revision.
+  const clearRecoveredDraft = useCallback((target: PreviewSession, request: string) => {
+    const key = previewDraftKey(target)
+    setDshDrafts(prev => prev[key]?.request === request ? { ...prev, [key]: { text: '' } } : prev)
+  }, [])
+  const preview = usePreviewHost(clearRecoveredDraft)
   const previewStreamRef = useRef(preview.stream)
   previewStreamRef.current = preview.stream
   const activePreviewRef = useRef(activePreview)
@@ -404,7 +416,7 @@ export function Desktop() {
   const effort = validateSelection(models, model, choice.effort || null).ok ? choice.effort : ''
   const currentModel = models.find(m => m.model === model)
   const selection = validateSelection(models, model, effort || null)
-  const draft = session ? (drafts[session.id] ?? '') : ''
+  const draft = session ? (drafts[session.id]?.text ?? '') : ''
   const unresolved = data?.turns.some(t => ['pending', 'unknown'].includes(t.state)) ?? false
   const continuity = resolveThreadContinuity(session?.id, data?.turns ?? [], activityState)
 
@@ -1010,7 +1022,7 @@ export function Desktop() {
   }
 
   function update(value: string) {
-    if (session) setDrafts(prev => ({ ...prev, [session.id]: value }))
+    if (session) setDrafts(prev => ({ ...prev, [session.id]: { text: value } }))
   }
 
   function selectModel(nextModel: string, nextEffort = selectEffortOnModelChange(models, nextModel)) {
@@ -1205,6 +1217,7 @@ export function Desktop() {
   const previewSessions = preview.snapshot?.sessions ?? []
   const activePreviewSession =
     previewSessions.find(item => item.id === activePreview?.id && item.agent === activePreview?.agent) ?? null
+  const previewDraft = activePreviewSession ? dshDrafts[previewDraftKey(activePreviewSession)]?.text ?? '' : ''
   const dshCatalog = previewSessions.find(item => item.agent === 'dsh' && item.config)?.config ?? null
   const agyCatalog =
     previewSessions.find(item => item.agent === 'antigravity' && item.config)?.config ?? null
@@ -1361,10 +1374,11 @@ export function Desktop() {
         agentId:
           activePreviewSession.agent === 'antigravity' ? 'antigravity' : 'deepseek-harness',
         id: activePreviewSession.id,
+        editorKey: previewDraftKey(activePreviewSession),
         stopToken: preview.stream?.agent === activePreviewSession.agent &&
           preview.stream.id === activePreviewSession.id ? preview.stream.request : null,
         title: activePreviewSession.title,
-        draft: dshDrafts[activePreviewSession.id] ?? '',
+        draft: previewDraft,
         messages: dshSessionMessages(activePreviewSession),
         modelId:
           previewManifest.models.find(item => item.id === activePreviewSession.model)?.id ??
@@ -1372,7 +1386,7 @@ export function Desktop() {
           '',
         thinking: activePreviewSession.effort ?? '',
         canSend:
-          (dshDrafts[activePreviewSession.id] ?? '').trim().length > 0 &&
+          previewDraft.trim().length > 0 &&
           previewConnected &&
           !preview.snapshot?.agents[previewAgentKey].blocked &&
           Boolean(preview.snapshot?.agents[previewAgentKey].next) &&
@@ -1471,7 +1485,8 @@ export function Desktop() {
     if (catalogEpoch === null) throw new Error('Codex 尚未连接本地运行时，请稍候重试。')
     const validated = validateSelection(models, modelOverride, effortOverride || null)
     if (!validated.ok) throw new Error(validated.reason)
-    return run('等待 Codex 回复', async () => {
+    let unresolvedRequest: string | undefined
+    const sent = await run('等待 Codex 回复', async () => {
       const sessionId = target.id
       codexSendInFlight.current = true
       setCodexActivityOrigin(target)
@@ -1492,7 +1507,9 @@ export function Desktop() {
           prompt,
         })
         // The draft is cleared only after the message really left the workspace.
-        setDrafts(prev => prev[sessionId]?.trim() === prompt ? { ...prev, [sessionId]: '' } : prev)
+        const submitted = drafts[sessionId]
+        if (submitted) setDrafts(prev =>
+          prev[sessionId] === submitted ? { ...prev, [sessionId]: { text: '' } } : prev)
       } finally {
         owner.settle()
         cancelSentRef.current = null
@@ -1504,6 +1521,11 @@ export function Desktop() {
           await backgroundNavigation.current
           if (projectNavigationVersion.current === revision) {
             const next = await read()
+            if (next.session === sessionId && next.turns.some(turn =>
+              turn.requestId === requestId && turn.prompt === prompt &&
+              (turn.state === 'pending' || turn.state === 'unknown'))) {
+              unresolvedRequest = requestId
+            }
             if (projectNavigationVersion.current === revision) setData(next)
           }
         } finally {
@@ -1511,6 +1533,15 @@ export function Desktop() {
         }
       }
     })
+    if (unresolvedRequest) {
+      const id = target.id
+      const request = unresolvedRequest
+      setDrafts(prev => prev[id] === drafts[id]
+        ? { ...prev, [id]: { text: drafts[id]?.text ?? prompt, request } }
+        : prev)
+      return 'unknown' as const
+    }
+    return sent
   }
 
   async function sendCodexMessage(
@@ -1532,7 +1563,7 @@ export function Desktop() {
         setChoices(prev => ({ ...prev, [fresh.id]: { model: modelOverride, effort: effortOverride } }))
         target = { ...fresh, projectId: created.project }
       }
-      return await sendToCodex(target, prompt, modelOverride, effortOverride)
+      return (await sendToCodex(target, prompt, modelOverride, effortOverride)) === true
     } catch (e) {
       setError(String(e))
       return false
@@ -1589,7 +1620,7 @@ export function Desktop() {
     modelOverride: string,
     effortOverride: string,
     projectId: number | null,
-  ): Promise<boolean> {
+  ): Promise<boolean | 'unknown'> {
     const prompt = text.trim()
     if (!prompt || !validComposerProject(projectId)) return false
     const start = ++latestComposerStart.current
@@ -1660,12 +1691,12 @@ export function Desktop() {
       if (start === latestComposerStart.current) setActivePreview({ agent, id: fresh.id })
       // The model and the thinking strength are applied to the fresh session
       // before the turn starts. A failure here stops the send.
+      const submitted = { text: prompt }
+      const key = previewDraftKey(fresh)
+      setDshDrafts(previous => ({ ...previous, [key]: submitted }))
       const prepared = await applyPreviewSelection(modelOverride, effortOverride, fresh, created)
       if (projectNavigationVersion.current !== navigation) return false
-      if (!prepared) {
-        setDshDrafts(previous => ({ ...previous, [fresh.id]: prompt }))
-        return false
-      }
+      if (!prepared) return false
       // The state of the fresh snapshot is used, not the one from the render
       // that started this call: it is the only one that knows the new session.
       const state = prepared.snapshot.agents[agent]
@@ -1690,8 +1721,7 @@ export function Desktop() {
       // The policy only allows the turn when a request identity exists.
       if (request === null) return false
       setPreviewNotice(null)
-      setDshDrafts(previous => ({ ...previous, [fresh.id]: prompt }))
-      const sent = await sendPreviewTurn(prompt, agent, fresh, request, prepared.selection)
+      const sent = await sendPreviewTurn(prompt, agent, fresh, request, prepared.selection, submitted)
       return preview.pendingRequest(fresh.id) === request ? 'unknown' : sent
     } catch (e) {
       notePreviewFailure(agent, agentName + ' 未能开始这次对话，已停止发送。')
@@ -1755,6 +1785,7 @@ export function Desktop() {
     target: PreviewSession,
     request: string,
     selection: PreviewExpectedSelection,
+    submitted = dshDrafts[previewDraftKey(target)],
   ): Promise<boolean> {
     try {
       const sent = await preview.run({
@@ -1765,9 +1796,14 @@ export function Desktop() {
         selection,
         text: prompt,
       })
-      // The draft is cleared only when the host accepted the turn.
-      if (sent) setDshDrafts(prev => prev[target.id]?.trim() === prompt ? { ...prev, [target.id]: '' } : prev)
-      else if (preview.notSentRef.current) notePreviewFailure(agent, '未发送，输入已保留。', target.id)
+      const key = previewDraftKey(target)
+      const unknown = preview.pendingRequest(target.id) === request
+      if (submitted && (sent || unknown)) {
+        setDshDrafts(prev => prev[key] === submitted
+          ? { ...prev, [key]: sent ? { text: '' } : { ...submitted, request } }
+          : prev)
+      }
+      if (!sent && preview.notSentRef.current) notePreviewFailure(agent, '未发送，输入已保留。', target.id)
       return sent !== null
     } catch (e) {
       notePreviewFailure(agent, '未收到完成确认，输入已保留。', target.id)
@@ -1818,7 +1854,13 @@ export function Desktop() {
       } finally {
         owner.settle()
         setActivity('')
-        setData(await read())
+        const next = await read()
+        if (next.session === session.id && next.turns.some(turn =>
+          turn.requestId === requestId && turn.state === 'completed' && turn.prompt === unresolvedTurn.prompt)) {
+          setDrafts(prev => prev[session.id]?.request === requestId
+            ? { ...prev, [session.id]: { text: '' } } : prev)
+        }
+        setData(next)
       }
     })
   }
@@ -2351,7 +2393,7 @@ export function Desktop() {
         onCodexDraftChange={value => update(value)}
         onPreviewDraftChange={value => {
           if (!activePreviewSession) return
-          setDshDrafts(prev => ({ ...prev, [activePreviewSession.id]: value }))
+          setDshDrafts(prev => ({ ...prev, [previewDraftKey(activePreviewSession)]: { text: value } }))
         }}
         onCodexModelChange={(modelValue, effortValue) => selectModel(modelValue, effortValue)}
         onPreviewModelChange={(modelValue, effortValue) =>

@@ -7,6 +7,7 @@
 //   - a red card for a local process that exited unexpectedly, which must
 //     never be described as paused or resumable.
 
+import { useMessageInput } from './useMessageInput'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { AlertTriangle, ArrowUp, Info, Square, XOctagon } from 'lucide-react'
 import { AgentBadge, AgentPicker } from './AgentPicker'
@@ -78,6 +79,9 @@ export function UnifiedSessionView({
   lockedNotice,
   notice,
 }: UnifiedSessionViewProps) {
+  const { field, submit } = useMessageInput(
+    draft, onDraftChange, canSend && !disabled && !streaming, onSend,
+  )
   const end = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -184,20 +188,10 @@ export function UnifiedSessionView({
           <textarea
             className="alpha2-composer-input"
             aria-label="消息"
-            value={draft}
+            {...field}
             maxLength={10000}
             disabled={disabled}
             placeholder={'继续向 ' + manifest.displayName + ' 提问…'}
-            onChange={event => onDraftChange(event.target.value)}
-            onKeyDown={event => {
-              if (event.key !== 'Enter' || event.shiftKey) return
-              // While an IME composition is active, Enter confirms the candidate
-              // word. It must never send the message.
-              if (event.nativeEvent.isComposing) return
-              event.preventDefault()
-              if (!canSend || disabled) return
-              onSend()
-            }}
           />
           <div className="alpha2-controlbar">
             <AgentPicker
@@ -235,7 +229,7 @@ export function UnifiedSessionView({
                 type="button"
                 className="primary alpha2-send"
                 disabled={!canSend || disabled}
-                onClick={onSend}
+                onClick={submit}
               >
                 发送
                 <ArrowUp size={14} />

@@ -1040,3 +1040,97 @@ test('the window bottom dock has graphic shortcuts for three primary agents and 
   assert.equal(r.root.findByProps({ role: 'group', 'aria-label': 'Antigravity 状态' }).type, 'div')
   await act(async () => { r.unmount() })
 })
+
+test('a detached home editor cannot write or submit into a later agent, even after switching back', async () => {
+  const sent = []
+  const r = await mount(baseProps({ onStartPreviewSession: async text => { sent.push(text); return false } }))
+  const input = () => r.root.findByType('textarea')
+  const card = title => act(async () => { r.root.findAllByType('button').find(n => textOf(n).includes(title)).props.onClick() })
+  try {
+    await act(async () => { input().props.onChange({ target: { value: '先前的额度' } }) })
+    const old = input().props
+    const click = r.root.findAll(n => n.type === 'button' && textOf(n) === '发送')[0].props.onClick
+    await card('审阅技术方案与契约')
+    const codex = input().props.value
+    await act(async () => {
+      old.onChange({ target: { value: '迟到输入' } })
+      old.onKeyDown(enterEvent())
+      click()
+    })
+    assert.deepEqual(sent, [])
+    assert.equal(input().props.value, codex)
+    await card('梳理工作优先级')
+    const fresh = input().props.value
+    await act(async () => { old.onChange({ target: { value: '旧节点' } }); click() })
+    assert.equal(input().props.value, fresh)
+    assert.deepEqual(sent, [])
+  } finally { await act(async () => r.unmount()) }
+})
+
+test('IME, held Enter and a changed DOM value cannot submit the last rendered text', async () => {
+  const sent = []
+  const r = await mount(baseProps({ onStartPreviewSession: async text => { sent.push(text); return false } }))
+  const box = () => r.root.findByType('textarea').props
+  const click = () => r.root.findAll(n => n.type === 'button' && textOf(n) === '发送')[0].props.onClick()
+  try {
+    const text = 'CX-C 纯文本，不用任何工具。逐行列出1至48的四倍加一，每行格式为 n × 4 + 1 = x。末行写 CX-C-DONE。'
+    assert.equal(text.length, 64)
+    await act(async () => { box().onChange({ target: { value: text } }) })
+    for (const extra of [{ repeat: true }, { nativeEvent: { keyCode: 229 } }, { shiftKey: true },
+      { currentTarget: { value: text + '额度' } }]) {
+      await act(async () => { box().onKeyDown(enterEvent(extra)) })
+      assert.deepEqual(sent, [])
+    }
+    await act(async () => { box().onCompositionStart(); box().onKeyDown(enterEvent()); click() })
+    assert.deepEqual(sent, [])
+    await act(async () => { box().onCompositionEnd() })
+    await act(async () => { box().onChange({ target: { value: text + '额度' } }); click() })
+    assert.deepEqual(sent, [])
+    await act(async () => { box().onKeyDown(enterEvent()) })
+    assert.deepEqual(sent, [text + '额度'], 'legitimate suffixes must not be stripped')
+  } finally { await act(async () => r.unmount()) }
+})
+
+test('late success preserves a newly typed identical home draft', async () => {
+  const receipt = Promise.withResolvers()
+  const r = await mount(baseProps({ onStartPreviewSession: () => receipt.promise }))
+  const box = () => r.root.findByType('textarea').props
+  const write = value => act(async () => { box().onChange({ target: { value } }) })
+  try {
+    await write('额度')
+    await act(async () => { box().onKeyDown(enterEvent()) })
+    await write('')
+    await write('额度')
+    await act(async () => { receipt.resolve(true); await receipt.promise })
+    assert.equal(box().value, '额度')
+  } finally { receipt.resolve(false); await act(async () => r.unmount()) }
+})
+
+test('integrated Codex editor admits file preview while idle, then locks it during a send', async () => {
+  const receipt = Promise.withResolvers()
+  const edits = []
+  const props = baseProps({ activeSessionKey: codexSession.key,
+    onCodexDraftChange: draft => edits.push(draft), onSendCodex: () => receipt.promise })
+  props.codexView = { manifest: props.manifests[0], title: codexSession.title, messages: [],
+    modelId: codexModel.id, thinking: 'high', draft: '原稿', canSend: true, streaming: false }
+  const r = await mount(props)
+  try {
+    await openSession(r, 0)
+    const button = label => r.root.findAllByType('button').find(b => textOf(b) === label)
+    assert.equal(button('导入文件文本').props.disabled, false)
+    const picker = r.root.findByProps({ type: 'file' })
+    await act(async () => picker.props.onChange({ currentTarget: {
+      files: [new File(['预览内容'], 'sample.txt')], value: 'sample.txt',
+    } }))
+    assert.equal(r.root.findByType('textarea').props.value, '原稿')
+    assert.deepEqual(edits, [])
+    await act(async () => { button('加入草稿').props.onClick() })
+    assert.equal(edits.length, 1)
+    assert.match(edits[0], /原稿[\s\S]*预览内容/)
+    await act(async () => { button('发送').props.onClick() })
+    assert.equal(button('导入文件文本').props.disabled, true)
+  } finally {
+    await act(async () => { receipt.resolve(true); await receipt.promise })
+    await act(async () => r.unmount())
+  }
+})

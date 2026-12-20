@@ -3,6 +3,17 @@
 
 ## Track A · Codex 与 DeepSeek Harness 独立执行及定向停止
 
+### #23 · Track A 集成验收
+
+- [√] 以 1bd375b11f31d8b78a55cc547a80bef813e1460c 为第一父提交，仅合入 d24e2224ce1beafe777d8ab3f347c0b068677bea。保留底部 Agent 栏和草稿测试。文本导入按 Codex 实际发送许可判断可用性，避免空集合导致按钮永久禁用。未引入 ZCode 候选。
+- [ ] 本次构建与无 Provider 实机记录按集成 SHA 单独归档。GitHub MCP 不启用、不操作。真实推理、并行及定向停止不在本次实机范围内。
+
+### #23 · P0 草稿隔离与误发送防护
+
+- [√] 接续 `fcdfd820135316de45053a558f3257c3e910b4dc`。原实机输入 64 字符、读回 66 字符，发送前已拦截。同版禁用 Provider 后，16 次输入、覆盖和清空读回一致。旧样本缺少逐次输入事件，无法归因于特定输入源。
+- [√] 旧回调、重复 Enter、迟到回执及核对后残留由组件与模拟 IPC 测试覆盖。按项目、Agent 和会话隔离输入框。只允许当前编辑器提交所见内容。核对成功只清理原请求的未修改草稿。
+- [ ] 同 SHA Windows CI 和离线实机以对应运行目录的结果记录为准。本轮不调用真实 Provider。独立复核、人工验收待定。
+
 ### #23 · P0 早停与反向取消
 
 - [√] 输入 `3c790a3c3de3b48f287f3df89c1c242eadcdd480`。前次 [Windows CI 50499891619](https://github.com/waynewayne893/Libravion/actions/runs/50499891619) 通过。前次首条输出前点击取消后约 5.15 秒才记录到同轮 turn_aborted，宿主未收到匹配终态，保持 Stop Unknown。流式输出中取消取得 interrupted 及 treeConfirmed。原生历史仅作事后对账，不用于解锁。

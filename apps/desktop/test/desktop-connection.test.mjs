@@ -443,7 +443,7 @@ for (const first of ['codex', 'dsh']) {
     }
   })
 }
-for (const mode of ['rejected IPC', 'unknown snapshot', 'new session', 'not sent']) {
+for (const mode of ['rejected IPC', 'unknown snapshot', 'retyped', 'new session', 'not sent']) {
   test('DSH result gate: ' + mode, async () => {
     crossProject = true
     data = projectSnapshot(42, null)
@@ -531,21 +531,124 @@ for (const mode of ['rejected IPC', 'unknown snapshot', 'new session', 'not sent
         await click('只读核对结果')
         locked()
       }
+      const stale = input().props
       await click('DSH sibling')
+      assert.equal(input().props.value, '')
       await write('independent')
+      await act(async () => { stale.onChange({ target: { value: 'stale suffix' } }) })
+      assert.equal(input().props.value, 'independent')
       assert.equal(send().props.disabled, false)
       assert.doesNotMatch(textOf(root), /只有本次请求/)
       await act(async () => { delayed.resolve() })
       await click('Birch DSH')
       locked()
+      if (mode === 'retyped') { await write(''); await write('keep draft') }
       await click('只读核对结果')
-      assert.equal(send().props.disabled, false)
+      assert.equal(input().props.value, mode === 'retyped' ? 'keep draft' : '', 'only remove the original revision')
+      assert.equal(send().props.disabled, mode !== 'retyped')
       assert.match(textOf(root), /saved reply/)
+      await click('DSH sibling')
+      assert.equal(input().props.value, 'independent')
       assert.equal(calls.filter(c => c.op === 'send').length, 1)
     } finally {
       delayed.resolve()
       previewPeer = null
       crossProject = false
     }
+  })
+}
+
+test('session switch discards detached inputs and late sends without losing same-text edits', async () => {
+  data = sessionSnapshot(1)
+  const before = sendCalls
+  const wait = Promise.withResolvers()
+  sendHold = { promise: wait.promise, args: null }
+  try {
+    await act(async () => {
+      mounted = TestRenderer.create(React.createElement(Desktop), {
+        createNodeMock: () => ({ showModal() {}, close() {}, scrollIntoView() {} }),
+      })
+    })
+    const root = mounted.root
+    const click = name => act(async () => { buttonByText(root, name).props.onClick() })
+    const box = () => root.findAllByType('textarea')[0].props
+    const write = value => act(async () => { box().onChange({ target: { value } }) })
+    await click('Session A')
+    await write('A额度')
+    const old = box()
+    const staleClick = buttonByText(root, '发送').props.onClick
+    await click('Session B')
+    assert.equal(box().value, '')
+    await write('B')
+    await act(async () => { old.onChange({ target: { value: '残留' } }); staleClick() })
+    assert.equal(sendCalls, before)
+    assert.equal(box().value, 'B')
+    await click('Session A')
+    assert.equal(box().value, 'A额度')
+    await act(async () => { box().onCompositionStart(); buttonByText(root, '发送').props.onClick(); box().onCompositionEnd() })
+    assert.equal(sendCalls, before)
+    await click('发送')
+    assert.equal(sendHold.args.prompt, 'A额度')
+    assert.equal(sendHold.args.session, 1)
+    await write('')
+    await write('A额度')
+    await act(async () => { wait.resolve(); await wait.promise })
+    assert.equal(box().value, 'A额度')
+    await click('Session B')
+    assert.equal(box().value, 'B')
+    assert.equal(sendCalls, before + 1)
+  } finally { wait.resolve(); sendHold = null }
+})
+
+for (const edited of [false, true]) {
+  test('Codex first-turn unknown leaves no home replay and recovery respects edits: ' + edited, async () => {
+    const api = globalThis.__TAURI_INTERNALS__
+    const invoke = api.invoke
+    const calls = []
+    data = sessionSnapshot(1)
+    api.invoke = async (cmd, args) => {
+      // Session 3 belongs to this fixture. The shared select stub rebuilds only A/B.
+      if (cmd === 'workspace' && args?.edit?.kind === 'select' && args.edit.session === 3) return data
+      if (cmd === 'workspace' && args?.edit?.kind === 'session') {
+        data = { ...sessionSnapshot(3), sessions: [{ id: 3, name: 'Unknown turn' }] }
+        return data
+      }
+      if (cmd === 'send_text') {
+        calls.push(args)
+        data = { ...data, turns: [{ id: 1, requestId: args.requestId, runtimeId: args.runtimeId,
+          state: 'unknown', prompt: args.prompt, reply: null, model: args.model }] }
+        throw Error('fixture response lost')
+      }
+      if (cmd === 'reconcile') {
+        data = { ...data, turns: [{ ...data.turns[0], state: 'completed', reply: 'saved result' }] }
+        return null
+      }
+      return invoke(cmd, args)
+    }
+    try {
+      await act(async () => {
+        mounted = TestRenderer.create(React.createElement(Desktop), {
+          createNodeMock: () => ({ showModal() {}, close() {}, scrollIntoView() {} }),
+        })
+      })
+      const root = mounted.root
+      const click = name => act(async () => { buttonByText(root, name).props.onClick() })
+      const box = () => root.findAllByType('textarea')[0].props
+      const write = value => act(async () => { box().onChange({ target: { value } }) })
+      await write('first turn')
+      await click('发送')
+      assert.equal(calls.length, 1)
+      assert.equal(calls[0].session, 3)
+      assert.match(textOf(root), /系统不会自动重发/)
+      assert.equal(box().value, 'first turn')
+      assert.equal(buttonByText(root, '发送').props.disabled, true)
+      await click('新建会话')
+      assert.equal(box().value, '')
+      await click('Unknown turn')
+      if (edited) { await write(''); await write('first turn') }
+      await click('检查连接状态')
+      assert.equal(box().value, edited ? 'first turn' : '')
+      assert.equal(calls.length, 1)
+    } finally { api.invoke = invoke; data = sessionSnapshot(1) }
   })
 }
