@@ -73,17 +73,15 @@ jobs:
                 # Hosted runners can launch a usable native backend without exposing a main-window handle.
                 if (!(Test-Path -LiteralPath $db)) { throw 'Installed application did not initialize its isolated database' }
               }
-              & python $seed $mode $db
-              if ($LASTEXITCODE) { throw "Persistence check failed: $mode" }
             } finally {
-              if (!$p.HasExited) {
-                if (!$p.CloseMainWindow() -or !$p.WaitForExit(15000)) {
-                  # Disposable runner and synthetic data only. No test write is in progress.
-                  Stop-Process -InputObject $p -ErrorAction SilentlyContinue
-                  $p.WaitForExit(15000) | Out-Null
-                }
+              if (!$p.HasExited -and (!$p.CloseMainWindow() -or !$p.WaitForExit(15000))) {
+                throw 'Isolated app did not exit cleanly; not opening database'
               }
             }
+            if ($p.ExitCode -ne 0) { throw "App exited with $($p.ExitCode)" }
+            # The live app owns an exclusive SQLite connection. Inspect only after clean exit.
+            & python $seed $mode $db
+            if ($LASTEXITCODE) { throw "Persistence check failed: $mode" }
           }
           $one = Get-Setup 50635091265 '0.2.0-preview.1' '8bf735fc9d97780e7024a0647a31b5ddc89d78059efede08d4a939864b0625ab'
           $three = Get-Setup 50643287377 '0.2.0-preview.3' 'e484396f5dd0a87a8dd630930006c8953cc054228f5209258ea32c0127b6bdaf'
