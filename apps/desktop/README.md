@@ -19,3 +19,7 @@ npm run dev
 - 控制中心展示合成数据。终端、额度和待处理事项均为模拟内容，应用不会执行命令或发起实际调度。
 
 　　浏览器预览仍使用进程内 Mock。桌面入口通过 Tauri IPC 读取本地数据库，与浏览器预览和 B01 保持分离。详见[桌面构建与运行](src-tauri/README.md)。
+
+## 软件更新（Windows 安装版）
+
+　　安装版在 Settings → 通用 → 软件更新 中提供 Stable / Preview 通道、当前版本与 Commit SHA、检查更新、更新日志、一键更新及受限回滚。更新由 Tauri 官方 Updater 验证签名和签名版本，并额外校验 SHA-256 与数据快照；运行中的 Agent 任务会阻止更新开始。数据保存在 `%LOCALAPPDATA%\com.libravion.desktop`，旧便携工作区只在首次启动时复制导入、不删除源目录。构建、发布与签名唯一操作规范见[Track A 发布与更新通道](../../docs/operations/TRACK-A-RELEASE-AND-UPDATES.md)。

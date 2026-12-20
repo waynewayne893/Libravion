@@ -78,6 +78,26 @@ struct Connection {
     refund: Option<Book>,
 }
 impl Host {
+    /// Read-only update probe. Mutex contention means a request (including a
+    /// long-running send) owns the connection and must not be interrupted.
+    pub fn active_tasks(&self) -> Vec<String> {
+        let mut tasks = Vec::new();
+        match self.failed_start.try_lock() {
+            Ok(slot) if slot.is_some() => tasks.push("DSH 初始化进程退出尚未确认".into()),
+            Err(_) => tasks.push("DSH Live 初始化状态正在检查".into()),
+            _ => {}
+        }
+        match self.active.try_lock() {
+            Ok(slot) if slot.is_some() => tasks.push("DeepSeek Harness（Live）任务正在运行".into()),
+            Err(_) => tasks.push("DSH Live 任务请求正在处理".into()),
+            _ => {}
+        }
+        if self.connection.try_lock().is_err() {
+            tasks.push("DeepSeek Harness（Live）正在处理请求".into());
+        }
+        tasks
+    }
+
     pub fn new(root: PathBuf) -> Self {
         Self::with_gate(Gate::production(root))
     }

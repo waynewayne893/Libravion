@@ -1,6 +1,6 @@
 # Libravion Windows 宿主
 
-　　桌面模式直接加载编译进 EXE 的 A01 静态资源。运行机需要 Windows x64 和 WebView2 Runtime。无需 Node.js、Rust、开发服务器或相邻的 dist 目录。当前交付是本地未签名的独立可执行文件。
+　　桌面模式直接加载编译进 EXE 的 A01 静态资源。运行机需要 Windows x64 和 WebView2 Runtime。无需 Node.js、Rust、开发服务器或相邻的 dist 目录。官方更新安装版使用 Tauri 签名的 NSIS 安装器；本地开发/便携构建本身不构成正式发布，更新器没有构建公钥时 fail-closed。
 
 ## 构建与验证
 
@@ -18,7 +18,15 @@ cargo test --release --locked
 
 ## 本地工作区
 
-　　将 EXE 放入当前用户独享、可写的普通完整性级别空目录（如 `D:\Libravion` 下的独立子目录）后打开。不要将 EXE 置于曾被 Windows 沙箱打上低完整性标签（`Low Mandatory Level`）的目录中，否则 Windows MIC 会使宿主及子进程 Codex 降级为低完整性并导致 `installation_id` 报 Windows 5。它在同级 `workspace-v1/workspace.sqlite3` 中保存明文项目、会话、笔记、资源、请求及生效的思考强度与原生线程映射（当前 `user_version=9`，支持从 v1、v2 向后兼容迁移）。一次只打开一个实例。关闭程序后再备份或移动整个目录。不要上传数据库、运行目录和 `webview2-data`。在新目录单独启动 EXE 会看到新的工作区。
+　　安装版的持久数据在 `%LOCALAPPDATA%\com.libravion.desktop\`，不再跟随 EXE 所在目录：`workspace-v1/workspace.sqlite3` 保存明文项目、会话、笔记、资源、请求及生效的思考强度与原生线程映射（当前 `user_version=9`，支持从 v1、v2 向后兼容迁移）；`webview2-data/` 保存 WebView 配置；`updater/` 保存通道、更新状态、更新前快照与恢复记录。首次启动若该目录无数据库而 EXE 旁存在旧 `workspace-v1/workspace.sqlite3`，会把旧工作区与旧 `webview2-data` 复制导入（跳过一次性 `runtime/`），旧文件不删除；目标目录已有内容但没有数据库时拒绝启动，避免漏读或覆盖。`LIBRAVION_DATA_ROOT` 只供隔离测试/运维显式指定另一个独立数据目录。一次只打开一个实例。关闭程序后再备份或手动移动整个数据目录。不要上传数据库、运行目录和 `webview2-data`。
+
+　　便携 EXE 仍要放在当前用户独享、可写的普通完整性级别目录（如 `D:\Libravion` 下的独立子目录）后打开。不要将 EXE 置于曾被 Windows 沙箱打上低完整性标签（`Low Mandatory Level`）的目录中，否则 Windows MIC 会使宿主及子进程 Codex 降级为低完整性并导致 `installation_id` 报 Windows 5。在新数据目录单独启动会看到新的工作区。
+
+## 原位更新与恢复
+
+　　更新只在 Settings → 通用 → 软件更新 中手动触发，使用 Tauri 官方 Updater 与 GitHub Releases，没有第二个更新服务器。Stable 只认无预发布后缀的 `X.Y.Z`，Preview 只认 `X.Y.Z-preview.N`；Release 列表按标签/ prerelease 标志与 SemVer 选择，安装清单、签名、签名版本、Commit SHA、SHA-256 与通道均在校验后才会下载。`tauri-plugin-updater` 固定为 2.14.1 并启用 `requireSignedVersion`；构建时由 `LIBRAVION_UPDATER_PUBKEY` 注入公钥，缺省空值会拒绝检查/安装，不能回退到未签名更新。
+
+　　更新/回滚取得闸门时检查 Codex、DSH Live、Native Preview 的活动轮次、连接锁和 UNKNOWN 锁；新的 `connect` / 发送 / 核对 / 非只读 Preview 请求会在下载与安装期间被拒绝，取消与只读状态不拦截。真正启动安装器前会再次探测任务并做 SQLite 在线备份 + `workspace-v1` 其余持久文件快照；`updater/state.json` 的 pending 标记用于启动结算：成功记录上一可用版本，未生效记录 `install_not_applied`，数据库打不开时只恢复一次更新前快照并把失败库另存到 `updater/recovery/`，不删除。界面显示 `startup_recovered` / 未生效结果。回滚仅允许到记录的上一可用版本，并通过清单 `schemaVersion >= 当前数据库 user_version` 的兼容检查；不满足时拒绝而不是自动丢弃新数据。历史 Release 与更新前快照不自动删除；仅 `updater/tmp/staging-*` 中超过 24 小时的暂存目录在启动时清除。
 
 　　新建项目或选择独立会话，再新建会话。项目资源仅保存文本或链接。笔记只保存在本机。浏览器预览及其模拟 Control Center 仍可通过 `npm run dev` 使用，与桌面数据隔离。
 

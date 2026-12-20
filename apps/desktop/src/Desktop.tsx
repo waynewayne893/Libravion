@@ -53,6 +53,7 @@ import { WorkspaceIdentityCard } from './HarnessPanels'
 import { ProjectFolderCard } from './ProjectFolderCard'
 import { ProjectGithubMcpCard } from './ProjectGithubMcpCard'
 import { ProjectWorkspaceContextCard } from './ProjectWorkspaceContextCard'
+import { SoftwareUpdateConnected } from './SoftwareUpdateConnected'
 import { type Catalog, type ModelSpec, selectEffortOnModelChange, validateSelection } from './models'
 import {
   beginConnectAttempt,
@@ -2395,6 +2396,7 @@ export function Desktop() {
         diagnosticCopyState={diagnosticCopyState}
         agentAccountPanel={agentAccountPanel}
         diagnosticsPanel={diagnosticsPanel}
+        updatePanel={<SoftwareUpdateConnected />}
         projectPanel={projectPanel}
         capabilityState={capabilityState}
         previewSnapshot={preview.snapshot}

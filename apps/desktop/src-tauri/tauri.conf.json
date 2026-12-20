@@ -1,6 +1,6 @@
 {
   "productName": "Libravion",
-  "version": "0.1.0-alpha.1",
+  "version": "0.2.0-preview.1",
   "identifier": "com.libravion.desktop",
   "build": {
     "frontendDist": "../dist"
@@ -23,10 +23,27 @@
     }
   },
   "bundle": {
-    "active": false,
+    "active": true,
+    "targets": ["nsis"],
+    "createUpdaterArtifacts": true,
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser"
+      }
+    },
     "icon": [
       "icons/icon.ico",
       "icons/icon.png"
     ]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "",
+      "endpoints": [],
+      "requireSignedVersion": true,
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }

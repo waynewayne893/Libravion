@@ -76,6 +76,21 @@ pub struct Registry {
 }
 
 impl Registry {
+    /// A lock is held for the whole send/reconcile operation, so a live turn
+    /// is visible either as lock contention or as an event-bound turn when the
+    /// lock is free. This probe deliberately does not start or stop anything.
+    pub fn active_tasks(&self) -> Vec<String> {
+        if self
+            .connection
+            .as_ref()
+            .is_some_and(|server| server.events.turn.is_some() || server.stop.requested)
+        {
+            vec!["Codex 任务正在运行".into()]
+        } else {
+            Vec::new()
+        }
+    }
+
     pub fn discover() -> Self {
         // Never resolve via the project, a shell shim or an IPC-supplied command.
         let configured = std::env::var_os("LIBRAVION_CODEX_EXE").map(PathBuf::from);

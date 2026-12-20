@@ -4,6 +4,12 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use std::path::Path;
 
+/// Highest `PRAGMA user_version` this build can open. The updater manifest
+/// records the same number; rollback is allowed only when the target release
+/// declares it can open the database that is currently on disk.
+pub const WORKSPACE_SCHEMA_VERSION: u32 = 9;
+const WORKSPACE_SCHEMA_VERSION_I64: i64 = WORKSPACE_SCHEMA_VERSION as i64;
+
 pub struct Store(pub(crate) Connection);
 
 #[derive(Deserialize)]
@@ -88,7 +94,7 @@ impl Store {
                  ALTER TABLE turns ADD COLUMN effective_effort TEXT;
                  PRAGMA user_version=2;",
             )?,
-            2..=9 => (),
+            2..=WORKSPACE_SCHEMA_VERSION_I64 => (),
             _ => return Err("不支持的数据库版本".into()),
         }
         if version < 3 {
@@ -137,6 +143,37 @@ impl Store {
         db.execute_batch("UPDATE turns SET state='unknown' WHERE state='pending'; COMMIT;")?;
         Ok(Self(db))
     }
+
+    pub fn schema_version(&self) -> u32 {
+        self.0
+            .query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
+            .unwrap_or(-1)
+            .max(0) as u32
+    }
+
+    /// Create a consistent SQLite snapshot while the live connection keeps
+    /// its exclusive lock. Used immediately before launching an installer.
+    pub fn backup_to(&self, destination: &Path) -> Result<()> {
+        if destination.exists() {
+            return Err("备份目标已存在，拒绝覆盖".into());
+        }
+        if let Some(parent) = destination.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        let mut target = Connection::open(destination)?;
+        {
+            let backup = rusqlite::backup::Backup::new(&self.0, &mut target)?;
+            backup.run_to_completion(64, std::time::Duration::from_millis(5), None)?;
+        }
+        let integrity: String = target.query_row("PRAGMA integrity_check", [], |r| r.get(0))?;
+        let violations: i64 =
+            target.query_row("SELECT count(*) FROM pragma_foreign_key_check", [], |r| r.get(0))?;
+        if integrity != "ok" || violations != 0 {
+            return Err("更新前数据库快照完整性检查失败".into());
+        }
+        Ok(())
+    }
+
     pub fn require_project(&self, project_id: i64) -> Result<()> {
         let exists: bool = self.0.query_row("SELECT EXISTS(SELECT 1 FROM projects WHERE id=?1)", [project_id], |r| r.get(0))?;
         if exists { Ok(()) } else { Err("项目不存在或已删除".into()) }

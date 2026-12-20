@@ -1,3 +1,7 @@
 fn main() {
+    // Release builds embed the exact source commit in the About/Update card.
+    // Cargo must recompile when that value changes, even without touching Rust.
+    println!("cargo:rerun-if-env-changed=LIBRAVION_BUILD_SHA");
+    println!("cargo:rerun-if-env-changed=LIBRAVION_UPDATER_PUBKEY");
     tauri_build::build()
 }

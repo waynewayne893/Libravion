@@ -578,6 +578,40 @@ fn stop_job(job: &ProcessTree) -> bool {
 }
 
 impl Host {
+    /// Read-only update probe: an active Preview mailbox, an in-flight host
+    /// request, a connecting slot or an unreconciled pending/UNKNOWN turn all
+    /// stop an update from silently interrupting the Agent.
+    pub fn active_tasks(&self) -> Vec<String> {
+        let mut tasks = Vec::new();
+        match self.inner.try_lock() {
+            Ok(inner) => {
+                if !inner.connecting.is_empty() {
+                    tasks.push("Preview Agent 正在连接".into());
+                }
+                let locked_agents: BTreeSet<&str> = inner
+                    .book
+                    .sessions
+                    .iter()
+                    .filter(|session| session_locked(session))
+                    .map(|session| session.agent.as_str())
+                    .collect();
+                for agent in locked_agents {
+                    let label = PreviewAgent::from_key(agent)
+                        .map(PreviewAgent::label)
+                        .unwrap_or(agent);
+                    tasks.push(format!("{label} 有未确认完成的任务"));
+                }
+            }
+            Err(_) => tasks.push("Preview 正在处理请求".into()),
+        }
+        match self.active.try_lock() {
+            Ok(slot) if slot.is_some() => tasks.push("Preview Agent 任务正在运行".into()),
+            Err(_) => tasks.push("Preview 任务状态正在检查".into()),
+            _ => {}
+        }
+        tasks
+    }
+
     pub fn new(root: PathBuf) -> Self {
         let book_path = root.join("preview.json");
         let (book, store_error) = match load_book(&book_path) {

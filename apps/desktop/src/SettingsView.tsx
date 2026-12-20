@@ -30,6 +30,7 @@ export type SettingsViewProps = {
   previewSnapshot: PreviewSnapshot | null
   agentAccountPanel: ReactNode
   diagnosticsPanel: ReactNode
+  updatePanel?: ReactNode
   onCopyDiagnosticBundle: () => void
   diagnosticCopyState: string
 }
@@ -44,6 +45,7 @@ export function SettingsView({
   previewSnapshot,
   agentAccountPanel,
   diagnosticsPanel,
+  updatePanel,
   onCopyDiagnosticBundle,
   diagnosticCopyState,
 }: SettingsViewProps) {
@@ -94,6 +96,17 @@ export function SettingsView({
                 <span className="control-chip is-static">本机模式</span>
               </div>
             </div>
+            {updatePanel && (
+              <div className="alpha2-card software-update-settings-card">
+                <div className="alpha2-card-row">
+                  <div>
+                    <strong>软件更新</strong>
+                    <small>安装一次后，从同一入口检查并安装经过签名的 Stable / Preview 更新。</small>
+                  </div>
+                </div>
+                {updatePanel}
+              </div>
+            )}
           </section>
         )}
 

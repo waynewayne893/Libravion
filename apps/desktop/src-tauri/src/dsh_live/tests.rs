@@ -601,3 +601,24 @@ fn abrupt_host_exit_rolls_back_uncommitted_sidecar() {
     assert_eq!(book.turns.len(),1);
     assert_eq!(book.turns[0].state(),"confirmed");
 }
+
+#[test]
+fn update_probe_sees_active_mailbox_and_clears_without_spawning_an_agent() {
+    let host = Host::with_gate(Err("synthetic gate unavailable".into()));
+    assert!(host.active_tasks().is_empty());
+    *host.active.lock().unwrap() = Some(Active {
+        id: "synthetic-session".into(),
+        request: "rt-1".into(),
+        cancel: false,
+    });
+    let tasks = host.active_tasks();
+    assert!(
+        tasks.iter().any(|task| task.contains("任务正在运行")),
+        "{tasks:?}"
+    );
+    *host.active.lock().unwrap() = None;
+    assert!(
+        host.active_tasks().is_empty(),
+        "a released mailbox must not keep updates blocked"
+    );
+}

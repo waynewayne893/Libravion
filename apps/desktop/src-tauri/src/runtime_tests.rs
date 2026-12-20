@@ -36,6 +36,7 @@ fn setup(mode: &str) -> Result<(Core, Log)> {
             catalog_epoch: 1,
         })),
         cwd: PathBuf::new(),
+        updates: crate::updates::test_service(),
     };
     let log = Log::default();
     attach(&core, mode, &log)?;

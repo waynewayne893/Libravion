@@ -1174,3 +1174,25 @@ fn selection_drift_recheck_is_same_session_fresh_and_never_prompts() {
         }
     }
 }
+
+#[test]
+fn update_probe_sees_active_preview_mailbox_without_spawning_a_peer() {
+    let host = Host::new(temp_root("update-probe")).with_no_provider(true);
+    assert!(host.active_tasks().is_empty());
+    *host.active.lock().unwrap() = Some(Active {
+        agent: "dsh".into(),
+        id: "synthetic-session".into(),
+        request: "dsh-1".into(),
+        cancel: false,
+    });
+    let tasks = host.active_tasks();
+    assert!(
+        tasks.iter().any(|task| task.contains("Preview Agent 任务正在运行")),
+        "{tasks:?}"
+    );
+    *host.active.lock().unwrap() = None;
+    assert!(
+        host.active_tasks().is_empty(),
+        "a released mailbox must not keep updates blocked"
+    );
+}

@@ -10,6 +10,7 @@
 | [Native Preview 候选（#23）](../apps/desktop/src-tauri/NATIVE_PREVIEW.md) | 持久连接三 Agent ACP Preview 的边界、固定启动规格、合成验证与限制；AGY 隔离未证明时独立阻断，生产准入仍 BLOCKED。 |
 | [MVP-1B 验收证据（#23）](delivery/MVP-1B-TRIPLE-AGENT-CONNECTION.md) | 固定输入/候选 SHA、测试结果、产物哈希、已知限制、main 差异与独立复核步骤。 |
 | [Track A · GitHub MCP 只读入口](delivery/TRACK-A-GITHUB-MCP-READONLY.md) | 项目级仓库绑定、默认关闭只读开关；仓库/Issue/PR/分支/提交五类官方远程 MCP 只读已接入产品并实网复核；本地目录绑定、Git 识别与三 Agent 真实 cwd/项目归属边界已有测试与说明。review/acceptance pending。 |
+| [Track A 发布与更新通道](operations/TRACK-A-RELEASE-AND-UPDATES.md) | Stable / Preview 版本命名、Tauri Updater 签名发布、Draft 流程、回滚与数据保留；Asuka 集成交接。 |
 
 ## WF5 研究与历史
 

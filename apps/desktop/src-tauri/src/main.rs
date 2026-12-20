@@ -4,6 +4,7 @@ use tauri::{webview::NewWindowResponse, Url, WebviewUrl, WebviewWindowBuilder};
 
 pub mod agent_adapter;
 mod agent_account;
+mod app_data;
 pub mod continuity;
 pub mod dsh_native;
 mod dsh_live;
@@ -21,6 +22,7 @@ mod project_folder;
 mod project_folder_git;
 mod github_mcp;
 mod google_identity;
+mod updates;
 
 use native::Registry;
 use serde_json::{json, Value};
@@ -35,6 +37,7 @@ struct Core {
     db: Mutex<Store>,
     registry: std::sync::Arc<Mutex<Registry>>,
     cwd: std::path::PathBuf,
+    updates: std::sync::Arc<updates::Service>,
 }
 impl Core {
     fn db(&self) -> Ipc<std::sync::MutexGuard<'_, Store>> {
@@ -236,7 +239,13 @@ fn adapter(core: State<'_, Core>) -> Ipc<Value> {
 
 #[tauri::command]
 async fn connect(app: tauri::AppHandle, events: Channel<Value>) -> Ipc<native::Catalog> {
+    let guard = app
+        .state::<Core>()
+        .updates
+        .begin_agent_operation()
+        .map_err(|e| e)?;
     tauri::async_runtime::spawn_blocking(move || {
+        let _guard = guard;
         let core = app.state::<Core>();
         let mut r = core.registry.try_lock().map_err(|_| "Codex 正忙")?;
         let runtime = core.db()?.runtime_id().map_err(|e| e.to_string())?;
@@ -263,7 +272,13 @@ async fn send_text(
     effort: Option<String>,
     prompt: String,
 ) -> Ipc<()> {
+    let guard = app
+        .state::<Core>()
+        .updates
+        .begin_agent_operation()
+        .map_err(|e| e)?;
     tauri::async_runtime::spawn_blocking(move || {
+        let _guard = guard;
         let core = app.state::<Core>();
         core.guard()?;
         core.execute(runtime::Request {
@@ -316,7 +331,13 @@ async fn disconnect(app: tauri::AppHandle, runtime_id: String) -> Ipc<()> {
 
 #[tauri::command]
 async fn reconcile(app: tauri::AppHandle, runtime_id: String, session: i64) -> Ipc<()> {
+    let guard = app
+        .state::<Core>()
+        .updates
+        .begin_agent_operation()
+        .map_err(|e| e)?;
     tauri::async_runtime::spawn_blocking(move || {
+        let _guard = guard;
         let core = app.state::<Core>();
         core.guard()?;
         core.reconcile(&runtime_id, session)
@@ -328,14 +349,46 @@ async fn reconcile(app: tauri::AppHandle, runtime_id: String, session: i64) -> I
 
 #[tauri::command]
 async fn dsh_live_request(app: tauri::AppHandle, request: dsh_live::Request, events: Channel<Value>) -> Ipc<Value> {
+    // Cancelling is always admitted, including while the update gate is
+    // closed; it only flags the active mailbox and never starts a new task.
+    let read_only = matches!(
+        &request,
+        dsh_live::Request::Status {} | dsh_live::Request::Cancel { .. }
+    );
+    let guard = if read_only {
+        None
+    } else {
+        Some(
+            app.state::<Core>()
+                .updates
+                .begin_agent_operation()
+                .map_err(|e| e)?,
+        )
+    };
     tauri::async_runtime::spawn_blocking(move || {
+        let _guard = guard;
         app.state::<dsh_live::Host>().handle(request, |event| { let _ = events.send(event); })
     }).await.map_err(|_| "DSH 宿主中断，请检查持久化记录")?
 }
 
 #[tauri::command]
 async fn native_preview_request(app: tauri::AppHandle, request: native_preview::Request, events: Channel<Value>) -> Ipc<Value> {
+    let read_only = matches!(
+        &request,
+        native_preview::Request::Status {} | native_preview::Request::Cancel { .. }
+    );
+    let guard = if read_only {
+        None
+    } else {
+        Some(
+            app.state::<Core>()
+                .updates
+                .begin_agent_operation()
+                .map_err(|e| e)?,
+        )
+    };
     tauri::async_runtime::spawn_blocking(move || {
+        let _guard = guard;
         if let native_preview::Request::NewInProject { project_id, .. } = &request {
             let core = app.state::<Core>();
             core.db()?.require_project(*project_id).map_err(|e| e.to_string())?;
@@ -410,6 +463,187 @@ fn dsh_native_fixture_set_config(
     Ok(host.snapshot())
 }
 
+/// Read-only backend proof used by both the update UI and the install gate.
+/// Lock contention is treated as busy so a just-started turn cannot be missed
+/// in the window between admission and its native turn registration.
+fn collect_active_tasks(app: &tauri::AppHandle) -> Vec<String> {
+    let mut tasks = Vec::new();
+    let core = app.state::<Core>();
+    match core.registry.try_lock() {
+        Ok(registry) => tasks.extend(registry.active_tasks()),
+        Err(std::sync::TryLockError::WouldBlock) => tasks.push("Codex 正在处理请求".into()),
+        Err(std::sync::TryLockError::Poisoned(_)) => tasks.push("Codex 任务状态未知".into()),
+    }
+    let dsh = app.state::<dsh_live::Host>();
+    tasks.extend(dsh.active_tasks());
+    let preview = app.state::<native_preview::Host>();
+    tasks.extend(preview.active_tasks());
+    tasks.sort();
+    tasks.dedup();
+    tasks
+}
+
+fn updater_status_value(app: &tauri::AppHandle) -> Ipc<Value> {
+    let mut value = serde_json::to_value(app.state::<Core>().updates.status())
+        .map_err(|_| "无法读取更新状态".to_owned())?;
+    let object = value
+        .as_object_mut()
+        .ok_or_else(|| "无法读取更新状态".to_owned())?;
+    object.insert(
+        "activeTasks".into(),
+        serde_json::to_value(collect_active_tasks(app)).map_err(|_| "无法读取任务状态".to_owned())?,
+    );
+    Ok(value)
+}
+
+#[tauri::command]
+fn updater_status(app: tauri::AppHandle) -> Ipc<Value> {
+    updater_status_value(&app)
+}
+
+#[tauri::command]
+fn updater_set_channel(app: tauri::AppHandle, channel: String) -> Ipc<Value> {
+    let channel = updates::Channel::parse(&channel)?;
+    app.state::<Core>().updates.set_channel(channel)?;
+    updater_status_value(&app)
+}
+
+#[tauri::command]
+async fn updater_check(app: tauri::AppHandle, channel: String) -> Ipc<updates::CheckResult> {
+    let channel = updates::Channel::parse(&channel)?;
+    let service = app.state::<Core>().updates.clone();
+    Ok(service.check_update(&app, channel).await)
+}
+
+fn blocked_update(active: Vec<String>) -> Value {
+    json!({
+        "status": "blocked_by_active_tasks",
+        "activeTasks": active,
+        "message": "检测到正在运行或尚未确认完成的后台 Agent 任务。请等待完成或手动停止后再更新；Libravion 不会静默中断它们。"
+    })
+}
+
+async fn download_and_launch(
+    app: &tauri::AppHandle,
+    service: &std::sync::Arc<updates::Service>,
+    update: tauri_plugin_updater::Update,
+    info: updates::UpdateInfo,
+    kind: &'static str,
+    events: &Channel<Value>,
+) -> Ipc<Value> {
+    let from = service.current_version().to_owned();
+    let mut downloaded = 0u64;
+    let bytes = update
+        .download(
+            |chunk, total| {
+                downloaded = downloaded.saturating_add(chunk as u64);
+                let _ = events.send(json!({
+                    "phase": "downloading",
+                    "downloaded": downloaded,
+                    "total": total
+                }));
+            },
+            || {
+                let _ = events.send(json!({ "phase": "verifying" }));
+            },
+        )
+        .await
+        .map_err(|e| format!("下载或签名校验失败：{e}"))?;
+    updates::verify_downloaded_bytes(&bytes, &info.sha256).map_err(|e| e.to_string())?;
+
+    // The hold has blocked new operations since before the download. Probe
+    // once more immediately before replacing anything, in case an external
+    // runtime started outside the command admission path.
+    let active = collect_active_tasks(app);
+    if !active.is_empty() {
+        return Ok(blocked_update(active));
+    }
+
+    let snapshot = {
+        let core = app.state::<Core>();
+        service
+            .create_snapshot(kind, &from, &info.version, &core.db)
+            .map_err(|e| format!("创建更新前快照失败，已取消更新：{e}"))?
+    };
+    updates::mark_update_pending(service, kind, &from, &info.version, &snapshot)
+        .map_err(|e| format!("保存更新恢复状态失败，已取消更新：{e}"))?;
+    let _ = events.send(json!({ "phase": "installing", "version": info.version }));
+    match update.install(&bytes) {
+        Ok(()) => {
+            let _ = events.send(json!({ "phase": "restarting", "version": info.version }));
+            app.restart()
+        }
+        Err(error) => {
+            updates::clear_pending_after_failed_launch(service);
+            Err(format!("安装程序启动失败：{error}"))
+        }
+    }
+}
+
+#[tauri::command]
+async fn updater_install(
+    app: tauri::AppHandle,
+    channel: String,
+    version: String,
+    events: Channel<Value>,
+) -> Ipc<Value> {
+    let channel = updates::Channel::parse(&channel)?;
+    let service = app.state::<Core>().updates.clone();
+    let hold = service.acquire_update_hold().map_err(|e| e)?;
+    let active = collect_active_tasks(&app);
+    if !active.is_empty() {
+        drop(hold);
+        return Ok(blocked_update(active));
+    }
+    let (update, info) = match service.candidate_for(channel, &version) {
+        Ok(candidate) => candidate,
+        Err(error) => {
+            drop(hold);
+            return Err(error);
+        }
+    };
+    let result =
+        download_and_launch(&app, &service, update, info, "install", &events).await;
+    drop(hold);
+    result
+}
+
+#[tauri::command]
+async fn updater_rollback(
+    app: tauri::AppHandle,
+    version: String,
+    events: Channel<Value>,
+) -> Ipc<Value> {
+    let service = app.state::<Core>().updates.clone();
+    {
+        let status = service.status();
+        if status.rollback.target_version.as_deref() != Some(version.as_str()) {
+            return Err("只允许回滚到记录中的上一可用版本".into());
+        }
+    }
+    let (update, info) = service
+        .rollback_candidate(&app, &version)
+        .await
+        .map_err(|e| e)?;
+    let db_version = app.state::<Core>().db()?.schema_version();
+    if !updates::rollback_schema_allowed(db_version, info.schema_version) {
+        return Err(format!(
+            "无法回滚：当前数据库版本 v{db_version} 高于目标版本声明的可读版本 v{}；已停止，未修改任何数据。",
+            info.schema_version
+        ));
+    }
+    let hold = service.acquire_update_hold().map_err(|e| e)?;
+    let active = collect_active_tasks(&app);
+    if !active.is_empty() {
+        drop(hold);
+        return Ok(blocked_update(active));
+    }
+    let result =
+        download_and_launch(&app, &service, update, info, "rollback", &events).await;
+    drop(hold);
+    result
+}
+
 // This single-page application has no remote views or deep links.
 fn is_entry(url: &Url) -> bool {
     matches!(
@@ -420,6 +654,11 @@ fn is_entry(url: &Url) -> bool {
 
 fn main() {
     tauri::Builder::default()
+        .plugin(
+            tauri_plugin_updater::Builder::new()
+                .pubkey(updates::configured_pubkey())
+                .build(),
+        )
         .manage(google_identity::Host::default())
         .invoke_handler(tauri::generate_handler![
             workspace,
@@ -451,16 +690,51 @@ fn main() {
             dsh_native_snapshot,
             dsh_native_fixture_seed,
             dsh_native_fixture_send,
-            dsh_native_fixture_set_config
+            dsh_native_fixture_set_config,
+            updater_status,
+            updater_set_channel,
+            updater_check,
+            updater_install,
+            updater_rollback
         ])
         .setup(|app| {
             let exe = std::env::current_exe()?;
             let home = exe
                 .parent()
                 .ok_or(std::io::Error::other("missing executable directory"))?;
-            let base = home.join("workspace-v1");
+            let data = app_data::resolve_from_env(home).map_err(std::io::Error::other)?;
+            let base = data.workspace_dir.clone();
             std::fs::create_dir_all(&base)
                 .map_err(|e| std::io::Error::other(format!("workspace directory: {e}")))?;
+            let updates =
+                updates::Service::load(&data, env!("CARGO_PKG_VERSION")).map_err(std::io::Error::other)?;
+            let db_path = base.join("workspace.sqlite3");
+            let mut recovered_db_snapshot = false;
+            let store = match Store::open(&db_path) {
+                Ok(store) => store,
+                Err(first_error) => match updates.failed_start_snapshot() {
+                    Some(snapshot) => {
+                        updates
+                            .restore_failed_start_db(&db_path, &snapshot)
+                            .map_err(std::io::Error::other)?;
+                        let reopened = Store::open(&db_path).map_err(|e| {
+                            std::io::Error::other(format!(
+                                "更新后数据库初始化失败，恢复更新前快照后仍失败：{e}"
+                            ))
+                        })?;
+                        recovered_db_snapshot = true;
+                        reopened
+                    }
+                    None => return Err(Box::new(std::io::Error::other(first_error))),
+                },
+            };
+            updates
+                .finalize_startup(store.schema_version(), recovered_db_snapshot)
+                .map_err(std::io::Error::other)?;
+            let _ = updates.cleanup_stale_staging(
+                std::time::Duration::from_secs(24 * 3600),
+                std::time::SystemTime::now(),
+            );
             let registry = std::sync::Arc::new(Mutex::new(Registry::discover()));
             let watcher = std::sync::Arc::downgrade(&registry);
             std::thread::spawn(move || loop {
@@ -473,11 +747,10 @@ fn main() {
             app.manage(Mutex::new(agent_adapter::governance::Planner::default()));
             app.manage(Core {
                 control: Default::default(),
-                db: Mutex::new(
-                    Store::open(&base.join("workspace.sqlite3")).map_err(std::io::Error::other)?,
-                ),
+                db: Mutex::new(store),
                 registry,
                 cwd: base.join("runtime"),
+                updates: updates.clone(),
             });
             // DSH fixture corruption is local to the DSH panel. It must not abort
             // setup before the main window (or the Codex workspace) is created.
@@ -485,7 +758,7 @@ fn main() {
             app.manage(Mutex::new(dsh_host));
             app.manage(dsh_live::Host::new(base.join("dsh-live")));
             app.manage(native_preview::Host::new(base.join("native-preview")));
-            let data_dir = home.join("webview2-data");
+            let data_dir = data.webview_data_dir.clone();
             WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .data_directory(data_dir)
                 .title("Libravion")

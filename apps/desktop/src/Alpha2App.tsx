@@ -124,6 +124,7 @@ export type Alpha2AppProps = {
   diagnosticCopyState: string
   agentAccountPanel: ReactNode
   diagnosticsPanel: ReactNode
+  updatePanel?: ReactNode
   projectPanel: ReactNode
   capabilityState: HarnessCapabilityState
   previewSnapshot: PreviewSnapshot | null
@@ -598,6 +599,7 @@ export function Alpha2App(props: Alpha2AppProps) {
                 previewSnapshot={props.previewSnapshot}
                 agentAccountPanel={props.agentAccountPanel}
                 diagnosticsPanel={props.diagnosticsPanel}
+                updatePanel={props.updatePanel}
                 onCopyDiagnosticBundle={props.onCopyDiagnosticBundle}
                 diagnosticCopyState={props.diagnosticCopyState}
               />

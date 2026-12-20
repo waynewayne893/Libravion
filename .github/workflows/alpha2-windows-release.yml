@@ -17,6 +17,7 @@ on:
       - dot/track-a-local-integration
       - dot/track-a-profile-settings
       - dot/track-a-google-identity
+      - dsh/track-a-continuous-delivery
     paths:
       - 'apps/desktop/**'
       - 'package.json'
