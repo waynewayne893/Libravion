@@ -1,5 +1,15 @@
 # 当前交接
 
+## Track A · 持续交付与原位更新机制（DSH，2026-12-20）
+
+- [√] 输入基线 `dot/track-a-local-integration` @ `29b933f1b5197d8e6978d892e8f756da6f0f034a`（`git fetch` 后与 `origin/dot/track-a-local-integration` 一致）。独立 worktree `.agents/worktrees/track-a-continuous-delivery`，任务分支 `dsh/track-a-continuous-delivery`。授权来自本轮 Human 直接任务：独立分支内实现、测试、构建、修复、提交、非强制推送、Draft PR；未发布正式 Release、未改生产签名密钥、未删除历史/用户数据、未清理现有本地工作区、未合并 `main`。
+- [√] 实现：Tauri 官方 `tauri-plugin-updater` 2.14.1（`requireSignedVersion`）+ NSIS currentUser + GitHub Releases（仅手动 `track-a-release` 创建 Draft）；严格 Stable `X.Y.Z` / Preview `X.Y.Z-preview.N` 通道；Settings → 通用 → 软件更新（当前版本、构建 Commit SHA、检查、日志、一键更新、回滚）；下载后独立 SHA-256 校验 + 官方 Minisign/签名版本验证；更新目录/manifest 限本仓库 Release；未配置公钥时 fail-closed。
+- [√] 数据与安全：持久数据迁到 `%LOCALAPPDATA%\com.libravion.desktop`（`workspace-v1`、`webview2-data`、`updater`）；旧便携工作区首次复制迁移，不删源目录；更新前 SQLite 在线备份 + 持久文件快照；pending 启动结算、`install_not_applied`/`rollback_not_applied`/`startup_recovered`；数据库打不开时保留失败库并恢复一次快照；回滚仅限 `previousGoodVersion` 且目标 `schemaVersion >= 当前 DB user_version`，不满足则拒绝。Codex / DSH Live / Native Preview 活动任务与未决锁会在更新/回滚前被探测，更新闸门阻断新的 Agent 操作（取消与只读状态仍允许）。历史 Release 与快照不自动删除，仅清理超过 24 小时的 `updater/tmp/staging-*`。
+- [√] 验证（离线/合成，无真实 Provider、无真实发布）：Rust **289 passed / 0 failed / 3 ignored**（新增 18 项）；Node **209 passed / 0 failed**（32 个测试文件，逐文件运行；新增 UI 6 + 发布策略 6）；`tsc` exit 0；Vite 生产构建 1736 modules；`cargo build --release --locked --offline` exit 0，Release EXE 18,790,400 bytes，SHA-256 `71c8c98b36aba888be844dc682fe25437929df4f6e3540d977b5e5fc13d166cf`（`LIBRAVION_BUILD_SHA=eea4e758...`，测试公钥编译，不是正式发布包）；`release-check --local` 与清单生成 CLI 通过。
+- [ ] **未完成/待授权**：生产更新签名密钥与 `LIBRAVION_UPDATER_PUBKEY`、Windows Authenticode 自动签名、真实签名 NSIS Draft 构建、联网下载/安装/重启/回滚实机验收、独立复核与人工验收。缺少正式签名材料前不得把未签名更新作为正式方案；不得发布正式 Release。
+- [√] 候选提交 `eea4e75852abe350be727304d130d5e47de1913b`（code/runbook/tests/workflow）；证据与交接回填提交见分支 HEAD；已推送分支与 Draft PR 以远端回执及 PR 编号为准（回填待完成）。详细交付记录：[TRACK-A-CONTINUOUS-DELIVERY](docs/delivery/TRACK-A-CONTINUOUS-DELIVERY.md)；Asuka 操作规范：[TRACK-A-RELEASE-AND-UPDATES](docs/operations/TRACK-A-RELEASE-AND-UPDATES.md)。
+- [ ] 复核状态：`execution=succeeded`（仅本地实现/离线验证/本地构建）；`review=pending`；`acceptance=pending`。Asuka/独立复核应以本候选 SHA 与发布规范独立核验，不把执行者记录当验收。
+
 
 ## Track A · Codex 与 DeepSeek Harness 独立执行及定向停止
 
