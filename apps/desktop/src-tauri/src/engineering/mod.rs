@@ -34,6 +34,14 @@ pub(crate) fn admit() -> Result<()> {
 pub(crate) struct Workbench(Mutex<Option<Job>>);
 
 #[derive(serde::Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) enum TerminalInput {
+    Line { text: String },
+    Resize { cols: u16, rows: u16 },
+    Interrupt,
+}
+
+#[derive(serde::Deserialize)]
 #[serde(tag = "op", rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) enum Request {
     Snapshot {
@@ -48,6 +56,16 @@ pub(crate) enum Request {
         model: String,
         effort: Option<String>,
         prompt: String,
+    },
+    OpenTerminal {
+        project: i64,
+        session: i64,
+        bound: i64,
+        request: String,
+    },
+    Input {
+        request: String,
+        input: TerminalInput,
     },
     Decide {
         request: String,
@@ -125,7 +143,31 @@ impl Workbench {
 
     fn handle(&self, core: &Core, action: Request) -> Result<Value> {
         use Request::*;
+        let terminal = matches!(action, OpenTerminal { .. });
+        let action = match action {
+            OpenTerminal {
+                project,
+                session,
+                bound,
+                request,
+            } => Start {
+                project,
+                session,
+                bound,
+                request,
+                model: String::new(),
+                effort: None,
+                prompt: "Human PTY".into(),
+            },
+            action => action,
+        };
         match action {
+            OpenTerminal { .. } => unreachable!(),
+            Input { request, input } => {
+                admit()?;
+                let j = self.current()?.ok_or("终端未启动")?;
+                j.input(&request, input)?;
+            }
             Snapshot { project, session } => {
                 let job = self.current()?;
                 let db = core.db()?;
@@ -181,6 +223,10 @@ impl Workbench {
                     s.events.scope(session, &request);
                     let result = (|| -> Result<_> {
                         s.initialize()?;
+                        if terminal {
+                            let code = s.terminal(&request)?;
+                            return Ok((request.clone(), format!("终端退出码 {code}")));
+                        }
                         let p = s.prepare(None, &model, effort.as_deref())?;
                         core.db()?.0.execute(
                             "UPDATE engineering_runs SET thread=? WHERE request=?",
@@ -201,10 +247,13 @@ impl Workbench {
                             },
                         )
                     })();
-                    let cancelled = job.control.finish()?;
+                    let cancelled = job.control.finish()? || job.lock()?.stop.is_some();
                     let exited = s.shutdown("engineering").is_ok() && cfg!(windows);
                     let stop = cancelled.then(|| s.stop.verdict(exited));
                     let (phase, text) = match result {
+                        Ok((_, reply)) if terminal && stop == Some("stop.confirmed") => {
+                            ("stopped", reply)
+                        }
                         Ok((_, reply)) if exited => ("completed", reply),
                         Err(_) if stop == Some("stop.confirmed") && s.stop.terminated => {
                             ("stopped", String::new())

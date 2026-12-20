@@ -1,4 +1,5 @@
 use crate::{events::Events, Result};
+mod terminal;
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::{

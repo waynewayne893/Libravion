@@ -29,6 +29,9 @@ pub(crate) struct State {
     pub phase: &'static str,
     pub result: String,
     pub stop: Option<&'static str>,
+    pub terminal: Option<String>,
+    #[serde(skip)]
+    pub input: Option<super::TerminalInput>,
     tools: Vec<Tool>,
     #[serde(skip)]
     binding: Option<Binding>,
@@ -128,6 +131,8 @@ impl Job {
                 phase: "preparing",
                 result: String::new(),
                 stop: None,
+                terminal: None,
+                input: None,
                 tools: vec![],
                 binding: None,
                 used: Default::default(),
@@ -177,8 +182,14 @@ impl Job {
         if s.request != request || s.phase != "running" {
             return Err("停止目标不匹配".into());
         }
-        self.control
-            .request(s.binding.as_ref().ok_or("尚未绑定轮次")?)?;
+        if s.stop.is_some() {
+            return Err("已申请停止".into());
+        }
+        if s.terminal.is_none() {
+            self.control
+                .request(s.binding.as_ref().ok_or("尚未绑定轮次")?)?;
+        }
+        s.input = None;
         s.stop = Some("requested");
         Ok(())
     }

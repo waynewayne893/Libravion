@@ -37,6 +37,7 @@ test('gated product shows project binding and never dispatches on open', async (
   assert.match(textOf(renderer.root), /工程尚未准入/)
   assert.match(textOf(renderer.root), /D:\/fixture/)
   assert.equal(buttonByText(renderer.root,'执行任务').props.disabled,true)
+  assert.equal(buttonByText(renderer.root,'打开人工终端').props.disabled,true)
   assert.deepEqual(calls,[])
 })
 test('scoped output, native changes, once-only decision and stop use original request', async () => {
@@ -92,4 +93,21 @@ test('start sends host binding version, never cwd, and stop stays responsive dur
   await click('停止任务')
   assert.deepEqual(calls[1],{op:'stop',request:calls[0].request})
   await act(async () => finish())
+})
+test('PTY requires direct Human input, scoped to the original task', async () => {
+  const calls = []
+  const view = fixture()
+  delete view.task.approval
+  view.task.terminal = 'example output'
+  view.task.tools = []
+  await render({provider:'codex',snapshot:async () => view,send: async a => calls.push(a)})
+  await click('工程')
+  assert.deepEqual(calls,[])
+  assert.match(textOf(renderer.root), /example output/)
+  await act(async () => renderer.root.findByType('input').props.onChange({target:{value:'sample'}}))
+  await act(async () => renderer.root.findByType('form').props.onSubmit({preventDefault(){}}))
+  await click('Ctrl+C')
+  await click('60 × 24')
+  assert.deepEqual(calls.map(a => a.input),[{kind:'line',text:'sample'},{kind:'interrupt'},{kind:'resize',cols:60,rows:24}])
+  assert.ok(calls.every(a => a.request==='req-1' && a.op==='input'))
 })

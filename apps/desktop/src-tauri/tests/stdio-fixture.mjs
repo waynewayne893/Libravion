@@ -58,6 +58,9 @@ let expectedEffort = null
 const admitted = new Map()
 const engineering = mode.startsWith('engineering')
 const cwd = 'D:\\fixture'
+let terminalRpc
+const chunk = (processId,text) => emit({method:'command/exec/outputDelta',
+  params:{processId,stream:'stdout',deltaBase64:Buffer.from(text).toString('base64'),capReached:false}})
 const tool = { type:'commandExecution', id:'cmd', command:'read fixture', cwd,
   commandActions:[{type:'read'}], status:'inProgress' }
 const edit = { type:'fileChange', id:'edit', status:'inProgress',
@@ -85,6 +88,27 @@ for await (const line of createInterface({ input: process.stdin })) {
   }
   const respond = result => emit({ id, result })
   switch (method) {
+    case 'command/exec':
+      assert.equal(mode,'pty')
+      assert.equal(params.cwd,cwd)
+      assert.equal(params.tty,true)
+      assert.equal(params.processId,'req')
+      assert.deepEqual(params.sandboxPolicy,{type:'readOnly',networkAccess:false})
+      terminalRpc=id
+      chunk('foreign','ignored')
+      chunk('req','ready')
+      break
+    case 'command/exec/write':
+      assert.equal(params.processId,'req')
+      assert.equal(Buffer.from(params.deltaBase64,'base64').toString(),'sample\r')
+      respond({})
+      chunk('req','ok')
+      break
+    case 'command/exec/terminate':
+      assert.equal(params.processId,'req')
+      respond({})
+      emit({id:terminalRpc,result:{exitCode:0,stdout:'',stderr:''}})
+      break
     case 'initialize':
       respond({})
       break

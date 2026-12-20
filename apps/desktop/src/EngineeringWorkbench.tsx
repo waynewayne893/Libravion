@@ -23,6 +23,7 @@ type Task = Scope & {
   approval?: { item: string; seconds: number }
   stop?: string
   result?: string
+  terminal?: string | null
   archived?: boolean
   cwd?: string
   tools: Tool[]
@@ -35,10 +36,43 @@ type Snapshot = {
   background: (Scope & { phase: Task['phase']; waiting: boolean }) | null
 }
 type Action = ({ op: 'snapshot' } & Scope)
+  | ({ op: 'openTerminal'; bound: number; request: string } & Scope)
+  | { op: 'input'; request: string; input: TerminalInput }
   | ({ op: 'start'; request: string; model: string; effort: string | null; bound: number; prompt: string } & Scope)
   | { op: 'stop'; request: string }
   | ({ op: 'reconcile'; request: string } & Scope)
   | { op: 'decide'; request: string; item: string; allow: boolean }
+
+type TerminalInput = { kind: 'line'; text: string } | { kind: 'interrupt' } | { kind: 'resize'; cols: number; rows: number }
+
+function HumanTerminal({ task, disabled, send }: {
+  task: Task; disabled: boolean; send: (input: TerminalInput) => void
+}) {
+  const [line, setLine] = useState('')
+  const log = useRef<HTMLPreElement>(null)
+  useEffect(() => {
+    if (log.current) log.current.scrollTop = log.current.scrollHeight
+  }, [task.terminal])
+  return <section>
+    <h3>人工终端 · Windows cmd</h3>
+    <pre ref={log} dir="ltr" role="log">{task.terminal}</pre>
+    {task.phase === 'running' && <>
+      <p>只读沙箱 · 最长 5 分钟。输入与回显可能包含敏感信息，请勿输入凭据。</p>
+      <form onSubmit={e => {
+        e.preventDefault()
+        if (disabled) return
+        send({ kind: 'line', text: line })
+        setLine('')
+      }}>
+        <input aria-label="终端输入" autoComplete="off" spellCheck={false} maxLength={512}
+          value={line} onChange={e => setLine(e.target.value)} disabled={disabled}/>
+        <button disabled={disabled}>发送一行</button>
+        <button type="button" disabled={disabled} onClick={() => send({ kind: 'interrupt' })}>Ctrl+C</button>
+        <button type="button" disabled={disabled} onClick={() => send({ kind: 'resize', cols: 60, rows: 24 })}>60 × 24</button>
+      </form>
+    </>}
+  </section>
+}
 
 // New adapters implement this boundary, never raw shell or file IPC.
 export interface EngineeringPort {
@@ -130,7 +164,7 @@ export function EngineeringWorkbench({ target, capabilities, port = codex }: Pro
   }, [key, project, session, open, revision, following, port])
 
   async function send(action: Exclude<Action, { op: 'snapshot' }>) {
-    const start = action.op === 'start'
+    const start = action.op === 'start' || action.op === 'openTerminal'
     if (start ? starting.current : lock.current) return
     if (start) {
       starting.current = true
@@ -143,7 +177,7 @@ export function EngineeringWorkbench({ target, capabilities, port = codex }: Pro
     setError('')
     try {
       await port.send(action)
-      if (start) setDrafts(old => old[key] === action.prompt ? { ...old, [key]: '' } : old)
+      if (action.op === 'start') setDrafts(old => old[key] === action.prompt ? { ...old, [key]: '' } : old)
     } catch {
       setError('操作未确认。请核对原任务，系统不会重发。')
     } finally {
@@ -154,8 +188,9 @@ export function EngineeringWorkbench({ target, capabilities, port = codex }: Pro
   }
 
   if (!target) return following ? <span className="control-chip is-static">工程 · 会话 {following.session}</span> : null
-  const canStart = admitted && target.ready && view?.folder && !sending && !active &&
-    !view.background && task?.phase !== 'unknown' && !!draft.trim() && !error
+  const ready = admitted && target.ready && view?.folder && !sending && !active &&
+    !view.background && task?.phase !== 'unknown' && !error
+  const canStart = ready && !!draft.trim()
   const approvalTool = pending && task.tools.find(t => t.id === pending.item && t.status === 'inProgress')
   return <>
     <button type="button" className="control-chip" aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -173,6 +208,10 @@ export function EngineeringWorkbench({ target, capabilities, port = codex }: Pro
         {view && !admitted && <p className="eng-warning">工程尚未准入。Shell、文件访问和权限批准已禁用，聊天权限保持不变。</p>}
         <small>项目目录</small>
         <div>{view ? view.folder?.canonicalPath ?? '请先在项目中绑定本地目录' : '目录尚未核实'}</div>
+        {!active && <button type="button" disabled={!ready} onClick={() => {
+          if (ready && view?.folder) void send({ op: 'openTerminal', project: target.project, session: target.session,
+            request: crypto.randomUUID(), bound: view.folder.boundAtMs })
+        }}>打开人工终端 · 只读</button>}
         {view?.background && <p>会话 {view.background.session} · {view.background.waiting ? '等待审批' : status[view.background.phase]}，请返回原会话查看。</p>}
         {task && <>
           <header><strong>{status[task.phase]}</strong><small>请求 {task.request.slice(0, 8)}</small>
@@ -184,7 +223,7 @@ export function EngineeringWorkbench({ target, capabilities, port = codex }: Pro
           {task.stop && <p>{task.stop === 'stop.confirmed' ? '已确认原生终态与进程树退出' :
             task.stop === 'requested' ? '停止已登记，等待终态' : '停止未证实'}</p>}
           {task.phase === 'unknown' && <p className="eng-warning">结果无法确认，禁止重派。请核对原生记录及工作目录。</p>}
-          {task.phase === 'unknown' && <button disabled={!admitted || waiting} onClick={() => void send({
+          {task.phase === 'unknown' && task.terminal == null && <button disabled={!admitted || waiting} onClick={() => void send({
             op: 'reconcile', request: task.request, session: task.session, project: task.project,
           })}>只读核对原生轮次</button>}
           {pending && approvalTool && <section role="dialog" aria-label="原生权限请求" className="eng-approval">
@@ -196,12 +235,16 @@ export function EngineeringWorkbench({ target, capabilities, port = codex }: Pro
               onClick={() => void send({ op: 'decide', request: task.request, item: pending.item, allow })}>
               {allow ? '仅允许这一次' : '拒绝'}</button>)}</footer>
           </section>}
+          {task.terminal != null ? <HumanTerminal key={task.request} task={task}
+            disabled={!admitted || waiting || !!task.stop || !!error}
+            send={input => void send({ op: 'input', request: task.request, input })} /> : <>
           <h3>工具调用</h3>
           {task.tools.filter(t => t.kind !== 'fileChange').map(t => <ToolCard key={t.id} tool={t} />)}
           <h3>终端输出</h3>
           <pre role="log" dir="ltr">{task.tools.filter(t => t.output).map(t => t.output).join('\n') || '暂无输出'}</pre>
           <h3>文件变更</h3>
           {task.tools.filter(t => t.kind === 'fileChange').map(t => <ToolCard key={t.id} tool={t} />)}
+          </>}
           {task.result && <><h3>执行回复</h3><pre>{task.result}</pre></>}
           <small>工具状态由原生端报告，输出有长度限制。文件落盘情况需另行核对。</small>
         </>}

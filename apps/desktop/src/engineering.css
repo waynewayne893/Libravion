@@ -34,3 +34,6 @@
 .eng-panel pre { margin: 8px 0; padding: 10px; border-radius: 6px; background: var(--bg); font: 12px/1.6 Consolas, monospace; white-space: pre-wrap; overflow: auto; max-height: 34vh; }
 .eng-panel .eng-add { color: var(--ready); }
 .eng-panel .eng-remove { color: var(--danger); }
+.eng-panel form { display: flex; gap: 6px; flex-wrap: wrap; }
+.eng-panel input { width: 100%; background: var(--bg); color: var(--ink); font-family: Consolas, monospace; padding: 8px; border: 1px solid var(--line); }
+.eng-scroll > button { margin-top: 10px; }
