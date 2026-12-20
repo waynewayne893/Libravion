@@ -2437,6 +2437,24 @@ mod tests {
     }
 
     #[test]
+    fn normal_updated_start_keeps_existing_project_sessions_and_snapshot() {
+        let root = temp_root("updated-data");
+        let (data, snapshot, _) = seed_install(&root);
+        let db_path = data.workspace_dir.join("workspace.sqlite3");
+        let service = Service::load(&data, "2.0.0").unwrap();
+        let (store, outcome) = open_workspace_with_recovery(&service, &db_path).unwrap();
+        assert_eq!(outcome.unwrap().kind, "updated");
+        assert_seeded(&store);
+        assert_eq!(fs::read(data.workspace_dir.join("native-preview/preview.json")).unwrap(), PREVIEW_FIXTURE);
+        assert!(root.join("updater/snapshots").join(snapshot).join("workspace-v1/workspace.sqlite3").is_file());
+        drop(store);
+        let restarted = Service::load(&data, "2.0.0").unwrap();
+        let (store, outcome) = open_workspace_with_recovery(&restarted, &db_path).unwrap();
+        assert!(outcome.is_none());
+        assert_seeded(&store);
+    }
+
+    #[test]
     fn pending_state_classifies_success_and_unapplied_install() {
         let root = temp_root("pending");
         let data = app_data(&root);

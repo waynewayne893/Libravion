@@ -1,0 +1,56 @@
+name: Track A Preview Setup packaging check
+on:
+  push:
+    branches: [dot/track-a-unified-review-ci]
+    paths:
+      - '.github/workflows/track-a-preview-setup.yml'
+      - 'apps/desktop/**'
+      - 'package-lock.json'
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - run: npm ci
+      - run: npm run build
+      - name: Build unpublished unsigned Setup
+        shell: pwsh
+        env:
+          LIBRAVION_BUILD_SHA: ${{ github.sha }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $override = Join-Path $env:RUNNER_TEMP 'preview-no-signing.json'
+          '{"bundle":{"createUpdaterArtifacts":false}}' | Set-Content -LiteralPath $override -Encoding ascii
+          Push-Location apps/desktop
+          try {
+            npm exec --yes --package @tauri-apps/cli@2.13.1 -- tauri build --ci --config $override --bundles nsis -- --locked
+            if ($LASTEXITCODE) { throw "Setup build failed ($LASTEXITCODE)" }
+          } finally { Pop-Location }
+          $items = @(Get-ChildItem apps/desktop/src-tauri/target/release/bundle/nsis -File -Filter '*setup.exe')
+          if ($items.Count -ne 1) { throw 'Expected exactly one Setup' }
+          $version = (Get-Content apps/desktop/src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          $expected = "Libravion_${version}_x64-setup.exe"
+          if ($items[0].Name -ne $expected) { throw 'Unexpected Setup version or architecture' }
+          $stage = Join-Path $env:RUNNER_TEMP 'preview-setup-review'
+          New-Item -ItemType Directory -Path $stage | Out-Null
+          Copy-Item -LiteralPath $items[0].FullName -Destination $stage
+          $sha = (Get-FileHash -LiteralPath $items[0].FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$sha  $expected" | Set-Content -LiteralPath (Join-Path $stage 'SHA256SUMS.txt') -Encoding ascii
+          @("Version: $version","Commit: $env:GITHUB_SHA","Unsigned packaging review only. Not for daily installation. No updater key, no update feed, no Release.") | Set-Content -LiteralPath (Join-Path $stage 'README.txt') -Encoding ascii
+          Write-Output "PREVIEW_VERSION=$version PREVIEW_COMMIT=$env:GITHUB_SHA SETUP_SHA256=$sha"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: libravion-preview-setup-packaging-review
+          path: ${{ runner.temp }}/preview-setup-review
+          if-no-files-found: error
+          retention-days: 7
