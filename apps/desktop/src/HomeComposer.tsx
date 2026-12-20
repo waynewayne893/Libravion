@@ -5,7 +5,8 @@
 // control follow the selected Agent, and the thinking control disappears
 // entirely for a model that does not declare it.
 
-import { useEffect, useRef } from 'react'
+import { useEffect } from 'react'
+import { useMessageInput } from './useMessageInput'
 import { ArrowUp, Laptop } from 'lucide-react'
 import darkMark from '../../../docs/assets/brand/libravion-mark-dark.svg'
 import lightMark from '../../../docs/assets/brand/libravion-mark-light.svg'
@@ -81,7 +82,9 @@ export function HomeComposer({
   light,
   disabled = false,
 }: HomeComposerProps) {
-  const input = useRef<HTMLTextAreaElement>(null)
+  const { input, field, submit } = useMessageInput(
+    text, value => onTextChange(value, agentId), canSubmit && !disabled, onSubmit,
+  )
 
   useEffect(() => {
     // The test renderer has no DOM focus implementation.
@@ -109,23 +112,12 @@ export function HomeComposer({
 
         <div className="alpha2-composer">
           <textarea
-            ref={input}
+            {...field}
             className="alpha2-composer-input"
             aria-label="消息"
-            value={text}
             maxLength={10000}
             disabled={disabled}
             placeholder="输入你的问题或任务…（Enter 发送，Shift+Enter 换行）"
-            onChange={event => onTextChange(event.target.value, agentId)}
-            onKeyDown={event => {
-              if (event.key !== 'Enter' || event.shiftKey) return
-              // While an IME composition is active, Enter confirms the candidate
-              // word. It must never send the message.
-              if (event.nativeEvent.isComposing) return
-              event.preventDefault()
-              if (!canSubmit || disabled) return
-              onSubmit()
-            }}
           />
           <div className="alpha2-controlbar">
             <AgentPicker
@@ -167,7 +159,7 @@ export function HomeComposer({
               type="button"
               className="primary alpha2-send"
               disabled={!canSubmit || disabled}
-              onClick={onSubmit}
+              onClick={submit}
             >
               发送
               <ArrowUp size={14} />

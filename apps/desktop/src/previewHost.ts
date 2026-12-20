@@ -109,7 +109,9 @@ function evidence(next: PreviewSnapshot, pending: Pending) {
     ? 'completed' : null
 }
 
-export function usePreviewHost(): PreviewHost {
+export function usePreviewHost(
+  onRecovered?: (session: PreviewSession, request: string) => void,
+): PreviewHost {
   const [snapshot, setSnapshot] = useState<PreviewSnapshot | null>(null)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -131,7 +133,9 @@ export function usePreviewHost(): PreviewHost {
     if (!isPreviewSnapshot(incoming)) return
     const next = { ...incoming, sessions: [...incoming.sessions] }
     for (const [id, item] of pending.current) {
-      if (evidence(next, item)) {
+      const result = evidence(next, item)
+      if (result) {
+        if (result === 'completed') onRecovered?.(item.session, item.request)
         pending.current.delete(id)
         continue
       }
@@ -147,7 +151,7 @@ export function usePreviewHost(): PreviewHost {
     }
     snapshotRef.current = next
     setSnapshot(next)
-  }, [])
+  }, [onRecovered])
 
   const refresh = useCallback(async () => {
     if (busyRef.current) return

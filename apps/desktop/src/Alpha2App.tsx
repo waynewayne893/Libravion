@@ -5,7 +5,7 @@
 // settings) lives here; the Codex runtime, the multi-agent host and the
 // workspace store stay in Desktop.tsx.
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useLayoutEffect, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Inbox, Search, X } from 'lucide-react'
 import { Alpha2Sidebar } from './Alpha2Sidebar'
 import { Alpha2Topbar } from './Alpha2Topbar'
@@ -49,6 +49,7 @@ export type PreviewSessionViewModel = {
   /** The agent that owns this session. */
   agentId: HostAgentId
   id: string
+  editorKey: string
   stopToken: string | null
   title: string
   draft: string
@@ -88,7 +89,7 @@ export type Alpha2AppProps = {
   onCreateProject: () => void
   onSendCodex: (text: string, model: string, effort: string) => Promise<boolean>
   onSendPreview: (text: string, model: string, effort: string) => Promise<boolean>
-  onStartCodexSession: (text: string, model: string, effort: string, projectId: number | null) => Promise<boolean>
+  onStartCodexSession: (text: string, model: string, effort: string, projectId: number | null) => Promise<boolean | 'unknown'>
   onStartPreviewSession: (
     text: string,
     model: string,
@@ -154,7 +155,7 @@ export function Alpha2App(props: Alpha2AppProps) {
     (preferredReady ?? props.manifests.find(isReadyComposer))?.agentId ?? 'deepseek-harness'
   const [composerModelId, setComposerModelId] = useState('')
   const [composerThinking, setComposerThinking] = useState('')
-  const [composerDrafts, setComposerDrafts] = useState<Record<string, string>>({})
+  const [composerDrafts, setComposerDrafts] = useState<Record<string, { text: string }>>({})
   const [composerProjectId, setComposerProjectId] = useState<number | null>(null)
   const [requestedProjectId, setRequestedProjectId] = useState<number | null>(null)
   const [sending, setSending] = useState<ReadonlySet<AgentId>>(() => new Set())
@@ -251,10 +252,15 @@ export function Alpha2App(props: Alpha2AppProps) {
   const projectSelectionMatches = !projectComposer || targetProjectId === props.activeProjectId
   const draftScope = (agent: AgentId) => view + ':' + String(targetProjectId) + ':' + agent
   const composerScope = draftScope(composerAgentId)
-  const composerText = composerDrafts[composerScope] ?? ''
+  const composerDraft = composerDrafts[composerScope]
+  const composerText = composerDraft?.text ?? ''
+  const activeDraft = useRef(composerDraft)
   const latestSubmission = useRef(0)
   const composerScopeRef = useRef(composerScope)
-  composerScopeRef.current = composerScope
+  useLayoutEffect(() => {
+    activeDraft.current = composerDraft
+    composerScopeRef.current = composerScope
+  }, [composerDraft, composerScope])
   const projectTargetValid = projectSelectionMatches && (targetProjectId === null ? !projectComposer :
     Number.isSafeInteger(targetProjectId) && targetProjectId > 0 && props.projects.some(project => project.id === targetProjectId))
   const composerReady =
@@ -280,15 +286,16 @@ export function Alpha2App(props: Alpha2AppProps) {
             : false
       // An uncertain first turn owns its draft in the locked session. Do
       // not leave a second, sendable copy in the new-conversation composer.
+      const stillEditing = activeDraft.current === composerDraft && composerScopeRef.current === composerScope
       if (sent === true || sent === 'unknown') {
         setComposerDrafts(current => {
           // An awaited receipt owns only the submitted draft in its original scope.
-          if (current[composerScope] !== composerText) return current
+          if (current[composerScope] !== composerDraft) return current
           const { [composerScope]: _sent, ...remaining } = current
           return remaining
         })
-        if (submission === latestSubmission.current && composerScopeRef.current === composerScope) setView('session')
-      } else if (composerScopeRef.current === composerScope) {
+        if (submission === latestSubmission.current && stillEditing) setView('session')
+      } else if (stillEditing) {
         setComposerFailure({ agentId: composerAgentId, scope: composerScope })
       }
     } finally {
@@ -419,6 +426,7 @@ export function Alpha2App(props: Alpha2AppProps) {
           <main className="alpha2-content">
             {(view === 'home' || (projectComposer && projectTargetValid)) && (
               <HomeComposer
+                key={composerScope}
                 manifests={props.manifests}
                 agentId={composerAgentId}
                 modelId={composerModelId}
@@ -430,7 +438,7 @@ export function Alpha2App(props: Alpha2AppProps) {
                 onTextChange={(value, agent) => {
                   if (value) setPreferredComposerAgent(current => current ?? agent)
                   setComposerFailure(null)
-                  setComposerDrafts(current => ({ ...current, [draftScope(agent)]: value }))
+                  setComposerDrafts(current => ({ ...current, [draftScope(agent)]: { text: value } }))
                 }}
                 onSubmit={submitComposer}
                 canSubmit={composerReady}
@@ -455,6 +463,7 @@ export function Alpha2App(props: Alpha2AppProps) {
               )}
             {view === 'session' && props.codexView && (
               <UnifiedSessionView
+                key={props.activeSessionKey}
                 manifest={props.codexView.manifest}
                 title={props.codexView.title}
                 messages={props.codexView.messages}
@@ -489,6 +498,7 @@ export function Alpha2App(props: Alpha2AppProps) {
             )}
             {view === 'session' && !props.codexView && previewView && (
               <UnifiedSessionView
+                key={previewView.editorKey}
                 manifest={previewView.manifest}
                 title={previewView.title}
                 messages={previewView.messages}
