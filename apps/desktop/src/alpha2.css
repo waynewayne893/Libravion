@@ -1873,3 +1873,16 @@
 .alpha2-dock-profile-email {
   overflow-wrap: anywhere;
 }
+
+.software-update-startup {
+  position: fixed;
+  inset: 56px 16px auto auto;
+  z-index: 30;
+  max-width: min(375px, calc(100vw - 32px));
+  box-shadow: 0 6px 24px #0004;
+}
+.software-update-startup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

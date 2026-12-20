@@ -654,7 +654,7 @@ fn quarantine(path: &Path, label: &str) -> Option<String> {
     }
 }
 
-fn load_settings(path: &Path) -> (Settings, Option<String>) {
+fn load_settings(path: &Path, initial_channel: Channel) -> (Settings, Option<String>) {
     match fs::read(path) {
         Ok(bytes) => match serde_json::from_slice::<Settings>(&bytes) {
             Ok(settings) if settings.schema == STATE_SCHEMA => (settings, None),
@@ -663,7 +663,10 @@ fn load_settings(path: &Path) -> (Settings, Option<String>) {
                 (Settings::default(), warning)
             }
         },
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => (Settings::default(), None),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => (
+            Settings { channel: initial_channel, ..Settings::default() },
+            None,
+        ),
         Err(error) => (
             Settings::default(),
             Some(format!("读取更新设置失败，已使用 Stable：{error}")),
@@ -703,7 +706,12 @@ impl Service {
             Version::parse(current_version).map_err(|_| "应用版本号无效".to_owned())?;
         let updater_dir = data.data_root.join("updater");
         fs::create_dir_all(&updater_dir).map_err(|e| format!("创建更新目录失败：{e}"))?;
-        let (settings, warning_a) = load_settings(&settings_path(&updater_dir));
+        let initial_channel = if version_allowed_for_channel(&parsed_version, Channel::Preview) {
+            Channel::Preview
+        } else {
+            Channel::Stable
+        };
+        let (settings, warning_a) = load_settings(&settings_path(&updater_dir), initial_channel);
         let (state, warning_b) = load_state(&state_path(&updater_dir));
         Ok(Arc::new(Self {
             workspace_dir: data.workspace_dir.clone(),
@@ -2110,6 +2118,20 @@ mod tests {
         let reloaded = Service::load(&app_data(&root), "1.0.0").unwrap();
         assert_eq!(reloaded.channel().unwrap(), Channel::Preview);
         assert!(!reloaded.status().updating);
+    }
+
+    #[test]
+    fn first_run_uses_the_installed_channel_but_respects_an_explicit_choice() {
+        let root = temp_root("initial-channel");
+        let data = app_data(&root);
+        let preview = Service::load(&data, "0.2.0-preview.1").unwrap();
+        assert_eq!(preview.channel().unwrap(), Channel::Preview);
+        assert_eq!(Service::load(&data, "1.0.0").unwrap().channel().unwrap(), Channel::Stable);
+        preview.set_channel(Channel::Stable).unwrap();
+        assert_eq!(
+            Service::load(&data, "0.2.0-preview.1").unwrap().channel().unwrap(),
+            Channel::Stable
+        );
     }
 
     #[test]

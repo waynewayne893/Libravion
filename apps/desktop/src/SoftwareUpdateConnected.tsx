@@ -1,6 +1,7 @@
 import { Channel, invoke } from '@tauri-apps/api/core'
 import {
   SoftwareUpdatePanel,
+  UpdateAvailabilityNotice,
   type CheckResult,
   type InstallOutcome,
   type SoftwareUpdateApi,
@@ -31,4 +32,8 @@ const updateApi: SoftwareUpdateApi = {
 
 export function SoftwareUpdateConnected() {
   return <SoftwareUpdatePanel api={updateApi} />
+}
+
+export function UpdateAvailabilityConnected() {
+  return <UpdateAvailabilityNotice api={updateApi} />
 }

@@ -53,7 +53,7 @@ import { WorkspaceIdentityCard } from './HarnessPanels'
 import { ProjectFolderCard } from './ProjectFolderCard'
 import { ProjectGithubMcpCard } from './ProjectGithubMcpCard'
 import { ProjectWorkspaceContextCard } from './ProjectWorkspaceContextCard'
-import { SoftwareUpdateConnected } from './SoftwareUpdateConnected'
+import { SoftwareUpdateConnected, UpdateAvailabilityConnected } from './SoftwareUpdateConnected'
 import { type Catalog, type ModelSpec, selectEffortOnModelChange, validateSelection } from './models'
 import {
   beginConnectAttempt,
@@ -2472,6 +2472,8 @@ export function Desktop() {
         previewSnapshot={preview.snapshot}
         projectName={project?.name ?? null}
       />
+
+      <UpdateAvailabilityConnected />
 
       {modal && (
         <Dialog
