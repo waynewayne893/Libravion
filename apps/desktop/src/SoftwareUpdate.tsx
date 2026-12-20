@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { RefreshCw, RotateCcw, ShieldCheck } from 'lucide-react'
 
 export type UpdateChannel = 'stable' | 'preview'
@@ -323,7 +323,7 @@ export function SoftwareUpdatePanel({ api }: { api: SoftwareUpdateApi }) {
           <RefreshCw size={13} />
           {busy === 'checking' ? '正在检查…' : '检查更新'}
         </button>
-        <span className="software-update-hint">更新包仅从本仓库的 GitHub Releases 获取，并强制验证 Tauri 更新签名。</span>
+        <span className="software-update-hint">应用启动时自动检查；只有你点击更新后才下载安装。</span>
       </div>
 
       {message && <div className="software-update-banner is-error" role="alert">{message}</div>}
@@ -432,5 +432,82 @@ export function SoftwareUpdatePanel({ api }: { api: SoftwareUpdateApi }) {
         </div>
       )}
     </div>
+  )
+}
+
+// Startup checks only read release metadata. Installation stays behind a click
+// and the same native authorization, snapshot and verification path as Settings.
+export function UpdateAvailabilityNotice({ api }: { api: SoftwareUpdateApi }) {
+  const [offer, setOffer] = useState<CheckResult | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState('')
+  const installing = useRef(false)
+
+  useEffect(() => {
+    let live = true
+    void (async () => {
+      const status = await api.status()
+      if (!live || !status.signingConfigured || status.updating) return
+      const result = await api.check(status.channel)
+      if (!live || result.status !== 'available' || !result.update) return
+      const now = await api.status()
+      if (live && now.signingConfigured && !now.updating &&
+          now.channel === result.channel && now.currentVersion === result.currentVersion) {
+        setOffer(result)
+      }
+    })().catch(() => { /* Manual check still exposes network errors in Settings. */ })
+    return () => { live = false }
+  }, [api])
+
+  async function install() {
+    if (!offer?.update || installing.current) return
+    installing.current = true
+    setBusy(true)
+    setMessage('')
+    let accepted = false
+    try {
+      const status = await api.status()
+      if (!status.signingConfigured || status.updating || status.channel !== offer.channel ||
+          status.currentVersion !== offer.currentVersion) {
+        setMessage('更新状态已变化，请到设置重新检查。')
+        return
+      }
+      if (status.activeTasks.length > 0) {
+        setMessage('有后台任务未结束。等任务完成后再试，不会自动中断。')
+        return
+      }
+      const outcome = await api.install(offer.channel, offer.update.version, event => {
+        if (event.phase === 'failed') setMessage(event.message || '更新失败。')
+      })
+      if (outcome.status === 'blocked_by_active_tasks') {
+        setMessage(outcome.message || '有后台任务未结束，稍后可以重试。')
+        return
+      }
+      accepted = true
+      setMessage('更新已交给安装程序，等待 Libravion 重启。')
+    } catch (error) {
+      setMessage(String(error))
+    } finally {
+      if (!accepted) {
+        installing.current = false
+        setBusy(false)
+      }
+    }
+  }
+
+  if (!offer?.update) return null
+  return (
+    <aside className="software-update-banner software-update-startup" aria-label="可用软件更新">
+      <div role="status">
+        <strong>Libravion v{offer.update.version} 可更新</strong>
+        {message && <span>{message}</span>}
+      </div>
+      <div className="software-update-startup-actions">
+        <button type="button" className="control-chip primary" disabled={busy}
+          onClick={() => void install()}>{busy ? '正在更新…' : '更新并重启'}</button>
+        <button type="button" className="control-chip" disabled={busy}
+          onClick={() => setOffer(null)}>稍后</button>
+      </div>
+    </aside>
   )
 }

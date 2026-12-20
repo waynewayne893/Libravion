@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
 const root = process.argv[2]
 const ca = fs.readFileSync(path.join(root, 'rehearsal-ca.pem'))
-const base = 'https://127.0.0.1:47847'
+const base = 'https://127.0.0.1:47848'
 const repo = 'waynewayne893/Libravion'
 function read (url) {
   assert.equal(new URL(url).origin, base)

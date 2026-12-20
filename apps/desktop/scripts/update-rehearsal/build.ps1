@@ -36,12 +36,12 @@ function Edit($old,$new) {
   $script:t=$script:t.Replace($old,$new)
 }
 $p=Join-Path $src 'updates.rs'; $script:t=[IO.File]::ReadAllText($p).Replace("`r`n","`n")
-Edit 'https://github.com/{}/releases/download/{}/latest.json' 'https://127.0.0.1:47847/{}/releases/download/{}/latest.json'
+Edit 'https://github.com/{}/releases/download/{}/latest.json' 'https://127.0.0.1:47848/{}/releases/download/{}/latest.json'
 Edit 'url.host_str() != Some("github.com")' 'url.host_str() != Some("127.0.0.1")'
-Edit '|| url.port().is_some()' '|| url.port() != Some(47847)'
+Edit '|| url.port().is_some()' '|| url.port() != Some(47848)'
 Edit 'let client = reqwest::blocking::Client::builder()' 'let cert = reqwest::Certificate::from_pem(include_bytes!("rehearsal-ca.pem")).map_err(updater_error)?;
     let client = reqwest::blocking::Client::builder().no_proxy().add_root_certificate(cert).redirect(reqwest::redirect::Policy::none())'
-Edit 'https://api.github.com/repos/{repo}/releases?per_page=100' 'https://127.0.0.1:47847/repos/{repo}/releases?per_page=100'
+Edit 'https://api.github.com/repos/{repo}/releases?per_page=100' 'https://127.0.0.1:47848/repos/{repo}/releases?per_page=100'
 Edit '    let mut builder = app
 ' '    let cert = reqwest::Certificate::from_pem(include_bytes!("rehearsal-ca.pem")).map_err(updater_error)?;
     let mut builder = app
@@ -56,14 +56,14 @@ Edit 'no_provider_mode_from(std::env::var("LIBRAVION_GUI_NO_PROVIDER").ok().as_d
 
 [IO.File]::WriteAllText($p,$script:t,$utf8)
 $p=Join-Path $src 'app_data.rs'; $script:t=[IO.File]::ReadAllText($p).Replace("`r`n","`n")
-Edit '"com.libravion.desktop"' '"com.libravion.rehearsal.dfe32f3"'
+Edit '"com.libravion.desktop"' '"com.libravion.rehearsal.auto5b5d260"'
 $pattern='(?s)(pub fn resolve_from_env[^\n]*\n)    if let Some\(root\) = std::env::var_os\("LIBRAVION_DATA_ROOT"\).*?\n    \}\n'
 if (![regex]::IsMatch($script:t,$pattern)) { throw 'Production data override could not be removed' }
 $script:t=[regex]::Replace($script:t,$pattern,'$1')
 [IO.File]::WriteAllText($p,$script:t,$utf8)
 $path=Join-Path $tauri 'Cargo.toml'
 $script:t=[IO.File]::ReadAllText($path).Replace("`r`n","`n")
-Edit 'name = "Libravion"' 'name = "LibravionRehearsal"'
+Edit 'name = "Libravion"' 'name = "LibravionAutoRehearsal"'
 [IO.File]::WriteAllText($path,$script:t,$utf8)
 $key=Join-Path $private 'throwaway.key'
 Push-Location $base
@@ -78,9 +78,9 @@ try {
   $env:CARGO_TARGET_DIR=Join-Path $tauri 'target'
   $cfgPath=Join-Path $tauri 'tauri.conf.json'
   $cfg=Get-Content -LiteralPath $cfgPath -Raw | ConvertFrom-Json -AsHashtable
-  $cfg.productName='Libravion Update Rehearsal'
-  $cfg.identifier='com.libravion.rehearsal.dfe32f3'
-  $cfg.mainBinaryName='LibravionRehearsal'
+  $cfg.productName='Libravion Auto Update Rehearsal'
+  $cfg.identifier='com.libravion.rehearsal.auto5b5d260'
+  $cfg.mainBinaryName='LibravionAutoRehearsal'
   $cfg.plugins.updater.pubkey=$env:LIBRAVION_UPDATER_PUBKEY
   if ($cfg.plugins.updater.requireSignedVersion -ne $true -or $cfg.bundle.createUpdaterArtifacts -ne $true) { throw 'Missing required updater signature/version checks' }
   foreach ($version in @('0.2.0-preview.1','0.2.0-preview.2')) {
@@ -95,9 +95,9 @@ try {
     $cfg.version=$version
     [IO.File]::WriteAllText($cfgPath,($cfg | ConvertTo-Json -Depth 20),$utf8)
     Invoke-Checked 'npm' @('exec','--yes','--package','@tauri-apps/cli@2.13.1','--','tauri','build','--ci','--bundles','nsis','--','--locked')
-    $compiled=Join-Path $env:CARGO_TARGET_DIR 'release/LibravionRehearsal.exe'
+    $compiled=Join-Path $env:CARGO_TARGET_DIR 'release/LibravionAutoRehearsal.exe'
     if (!(Test-Path -LiteralPath $compiled)) { throw 'Isolated executable name not emitted' }
-    $bundle=Join-Path $env:CARGO_TARGET_DIR "release/bundle/nsis/Libravion Update Rehearsal_${version}_x64-setup.exe"
+    $bundle=Join-Path $env:CARGO_TARGET_DIR "release/bundle/nsis/Libravion Auto Update Rehearsal_${version}_x64-setup.exe"
     $sig=(Get-Content -LiteralPath "$bundle.sig" -Raw).Trim()
     $comment=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($sig))
     if ($comment -notmatch ('(?m)^trusted comment:.*\tversion:' + [regex]::Escape($version) + '\s*$')) { throw 'Installer signature is missing its expected version' }
@@ -107,7 +107,7 @@ try {
     Copy-Item -LiteralPath $bundle -Destination (Join-Path $stage $file)
     Copy-Item -LiteralPath "$bundle.sig" -Destination (Join-Path $stage "$file.sig")
     $hash=(Get-FileHash -LiteralPath $bundle).Hash.ToLowerInvariant()
-    $manifest=@{version=$version;channel='preview';commit=$env:GITHUB_SHA;schemaVersion=9;persistenceVersion=1;sha256=$hash;notes='Libravion isolated update rehearsal, not for everyday use';pub_date=[datetime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ');platforms=@{'windows-x86_64'=@{url="https://127.0.0.1:47847/waynewayne893/Libravion/releases/download/v$version/$file";signature=$sig}}}
+    $manifest=@{version=$version;channel='preview';commit=$env:GITHUB_SHA;schemaVersion=9;persistenceVersion=1;sha256=$hash;notes='Libravion isolated update rehearsal, not for everyday use';pub_date=[datetime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ');platforms=@{'windows-x86_64'=@{url="https://127.0.0.1:47848/waynewayne893/Libravion/releases/download/v$version/$file";signature=$sig}}}
     [IO.File]::WriteAllText((Join-Path $stage 'latest.json'),($manifest | ConvertTo-Json -Depth 6),$utf8)
     Write-Output "TEST INSTALLER $version SHA256=$hash"
   }

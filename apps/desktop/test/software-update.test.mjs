@@ -20,7 +20,7 @@ globalThis.dispatchEvent = () => true
 globalThis.addEventListener = () => {}
 globalThis.removeEventListener = () => {}
 
-const { SoftwareUpdatePanel } = await loadDesktopModule('/src/SoftwareUpdate.tsx')
+const { SoftwareUpdatePanel, UpdateAvailabilityNotice } = await loadDesktopModule('/src/SoftwareUpdate.tsx')
 after(closeComponentServer)
 
 const SHA = 'a'.repeat(40)
@@ -227,4 +227,36 @@ test('shows persisted post-update outcomes and keeps history honest', async () =
   const text = textOf(r.root)
   assert.match(text, /已保留失败库副本并恢复更新前快照/)
   assert.match(text, /当前版本/)
+})
+
+test('startup detects a release but never installs until clicked; active tasks allow a later retry', async () => {
+  const { api, calls, setState } = makeApi({ activeTasks: ['A task is running'] })
+  let r
+  await act(async () => { r = TestRenderer.create(React.createElement(UpdateAvailabilityNotice, { api })) })
+  await flush()
+  assert.deepEqual(calls.check, ['preview'])
+  assert.deepEqual(calls.install, [])
+  await click(button(r.root, '更新并重启'))
+  assert.deepEqual(calls.install, [])
+  setState(baseStatus())
+  await click(button(r.root, '更新并重启'))
+  assert.deepEqual(calls.install, [{ channel: 'preview', version: '0.3.0-preview.1' }])
+})
+
+test('startup does not query unsigned builds or offer an update for a stale channel', async () => {
+  const unsigned = makeApi({ signingConfigured: false })
+  let r
+  await act(async () => { r = TestRenderer.create(React.createElement(UpdateAvailabilityNotice, { api: unsigned.api })) })
+  await flush()
+  assert.deepEqual(unsigned.calls.check, [])
+  assert.equal(r.toJSON(), null)
+  const changed = makeApi()
+  const staleApi = { ...changed.api, check: async () => {
+    changed.setState(baseStatus({ channel: 'stable' }))
+    return availableCheck()
+  }}
+  await act(async () => { r = TestRenderer.create(React.createElement(UpdateAvailabilityNotice, { api: staleApi })) })
+  await flush()
+  assert.equal(r.toJSON(), null)
+  assert.deepEqual(changed.calls.install, [])
 })
