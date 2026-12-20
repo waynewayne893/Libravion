@@ -2,6 +2,8 @@
 
 > 状态：**实现与离线验证已完成，等待独立复核与 Human 验收**。`execution=succeeded` 仅限本地实现/离线测试/前端构建/本地 Rust 构建；未发布正式版本、未修改生产签名密钥、未删除任何历史数据或现有工作区、未合并 `main`。`review=pending`、`acceptance=pending`。
 
+交付入口：[Draft PR #28](https://github.com/waynewayne893/Libravion/pull/28)（base `dot/track-a-local-integration`，任务分支 `dsh/track-a-continuous-delivery`）。
+
 ## 1. 任务输入与授权
 
 - 任务：Libravion Track A 持续交付与原位更新机制（Human 于 2026-12-20 直接下达的独立任务）。
@@ -23,7 +25,7 @@
 - 引入并固定 `tauri-plugin-updater = "=2.14.1"`（`default-features = false`, `native-tls`, `system-proxy`），在 `main.rs` 注册插件；没有添加 JS updater 包，没有新增 npm 依赖。
 - `tauri.conf.json`：`bundle.active=true`、`targets=["nsis"]`、`createUpdaterArtifacts=true`、NSIS `installMode=currentUser`；updater `requireSignedVersion=true`、`windows.installMode=passive`；`endpoints=[]`（运行时按通道用 GitHub Release 清单动态设置，拒绝不安全协议）；`pubkey=""` 为安全占位，正式公钥通过构建期 `LIBRAVION_UPDATER_PUBKEY` 注入。
 - 版本统一为候选 **`0.2.0-preview.1`**（Cargo.toml / tauri.conf.json / Cargo.lock），定义 Stable `X.Y.Z` 与 Preview `X.Y.Z-preview.N` 的严格规则与 `v` 前缀标签规则。
-- 检查更新：读取 GitHub Releases 列表（只取非 draft，过滤通道与 SemVer，最多 100 条），选取最高合法版本；只把该 Release 的 `latest.json` 交给官方 Updater；限制清单 URL 必须等于 `https://github.com/waynewayne893/Libravion/releases/download/<tag>/latest.json`，下载 URL 必须是同仓库同 Release 的 `.exe`；强制校验通道、版本、`commit`（40 位）、`sha256`（64 位）、`schemaVersion`。官方 Updater 做 Minisign 签名与签名版本验证，下载后再独立复算 SHA-256。**
+- 检查更新：读取 GitHub Releases 列表（只取非 draft，过滤通道与 SemVer，最多 100 条），选取最高合法版本；只把该 Release 的 `latest.json` 交给官方 Updater；限制清单 URL 必须等于 `https://github.com/waynewayne893/Libravion/releases/download/<tag>/latest.json`，下载 URL 必须是同仓库同 Release 的 `.exe`；强制校验通道、版本、`commit`（40 位）、`sha256`（64 位）、`schemaVersion`。官方 Updater 做 Minisign 签名与签名版本验证，下载后再独立复算 SHA-256。
 - 更新包与完整性：`download_and_launch` 使用官方 `Update::download` 的进度回调，之后 `verify_downloaded_bytes` 校验清单 SHA-256，任一失败不写 pending、不启动安装器。**（注意：正式签名/NSIS 实机联网未在本轮执行，见 §5。）**
 - 更新日志取自 Release 清单 `notes`，并在 UI 纯文本渲染；页面展示当前版本、构建期 Commit SHA、目标版本/Commit/发布日期/摘要前缀/日志。
 
@@ -94,6 +96,7 @@
 | 发布脚本本地预检 | `node apps/desktop/scripts/release-check.mjs --channel preview --version 0.2.0-preview.1 --local` | `{"ok":true,"channel":"preview","version":"0.2.0-preview.1","schemaVersion":9}` |
 | 更新清单 CLI（合成字节） | `generate-latest-json.mjs` + 假签名/假安装包/notes | 生成合法 JSON；SHA-256、精确 URL、channel/commit/schemaVersion 已核对；仅合成数据，不是正式发布包 |
 | `release-policy` / `software-update` 测试 | 见 `apps/desktop/test/release-policy.test.mjs`、`software-update.test.mjs` | 12/12 passed |
+| Windows GitHub Actions | [`alpha2-windows-release` run 50603588510](https://github.com/waynewayne893/Libravion/actions/runs/50603588510)（提交 `4d1b3b3bfc5f2921fae0ebecb4033ca3586cb55b`） | **completed / success**：`Desktop regression` 与 `Windows release build` 两个 job 均 success（干净 runner 的 npm ci/build/test + cargo test + release build）；不是签名 NSIS/发布验收 |
 
 > 本机 Rust 命令使用本地 `.cargo/config.toml` 的 offline vendor 镜像（临时目录），**未提交**；远端 CI/发布以公开 crates.io + 已提交 `Cargo.lock` 为准。正式签名/NSIS 构建与联网安装重启测试未在本轮执行。
 
