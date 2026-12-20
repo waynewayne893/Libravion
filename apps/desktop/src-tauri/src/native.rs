@@ -52,7 +52,9 @@ pub struct PreparedThread {
 }
 
 #[cfg(windows)]
-use crate::process_host::{IntegrityLevel, ProcessTree};
+pub(crate) use crate::process_host::IntegrityLevel;
+#[cfg(windows)]
+use crate::process_host::ProcessTree;
 #[cfg(not(windows))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum IntegrityLevel {
@@ -214,6 +216,7 @@ type WriteRequest = (Value, std::sync::mpsc::SyncSender<std::io::Result<()>>);
 pub struct Server {
     child: Child,
     pub control: crate::stop::Control,
+    pub(crate) job: Option<crate::engineering::Job>,
     pub stop: crate::stop::Stop,
     #[cfg(windows)]
     tree: ProcessTree,
@@ -263,7 +266,7 @@ impl Drop for Server {
     }
 }
 impl Server {
-    fn shutdown(&mut self, reason: &'static str) -> Result<()> {
+    pub(crate) fn shutdown(&mut self, reason: &'static str) -> Result<()> {
         if self.exited {
             return Ok(());
         }
@@ -478,6 +481,12 @@ fn desktop_runtime() -> Option<PathBuf> {
 
 impl Server {
     fn open(exe: &Path, dir: &Path) -> Result<Self> {
+        Self::launch(exe, dir, None)
+    }
+    pub(crate) fn launch(exe: &Path, dir: &Path, job: Option<crate::engineering::Job>) -> Result<Self> {
+        if job.is_some() {
+            crate::engineering::admit()?;
+        }
         std::fs::create_dir_all(dir)?;
         if dir.read_dir()?.next().is_some() {
             return Err("运行目录非空，已停止连接".into());
@@ -497,7 +506,9 @@ impl Server {
             "shell_snapshot",
             "multi_agent",
         ] {
-            cmd.args(["--disable", key]);
+            if job.is_none() || key != "shell_tool" {
+                cmd.args(["--disable", key]);
+            }
         }
         for setting in [
             "notify=[]",
@@ -507,7 +518,7 @@ impl Server {
             "project_doc_max_bytes=0",
             "model_provider=\"openai\"",
             "sandbox_mode=\"read-only\"",
-            "approval_policy=\"never\"",
+            if job.is_some() { "approval_policy=\"untrusted\"" } else { "approval_policy=\"never\"" },
         ] {
             cmd.args(["-c", setting]);
         }
@@ -524,7 +535,16 @@ impl Server {
         ] {
             cmd.env_remove(key);
         }
-        Self::spawn_checked(cmd, false)
+        let mut server = Self::spawn_checked(cmd, false)?;
+        if let Some(job) = job {
+            #[cfg(windows)]
+            if server.tree.root.elevated || server.tree.root.integrity != IntegrityLevel::Medium {
+                return Err("工程进程完整性不符合要求".into());
+            }
+            server.control = job.control.clone();
+            server.job = Some(job);
+        }
+        Ok(server)
     }
     #[cfg(test)]
     pub(crate) fn spawn(cmd: Command) -> Result<Self> {
@@ -586,6 +606,7 @@ impl Server {
         });
         Ok(Self {
             diagnostics,
+            job: None,
             control: Default::default(),
             stop: Default::default(),
             events: Events::default(),
@@ -626,6 +647,13 @@ impl Server {
                 }
             }
             let limit = self.stop.deadline.unwrap_or(deadline).min(deadline);
+            if cancellable {
+                if let Some(job) = &self.job {
+                    if let Some(answer) = job.reply()? {
+                        self.write(answer)?;
+                    }
+                }
+            }
             let remaining = limit.saturating_duration_since(Instant::now());
             if remaining.is_zero() {
                 if self.stop.requested {
@@ -682,6 +710,11 @@ impl Server {
             }
         };
         if v.get("id").is_some() && v.get("method").is_some() {
+            if self.events.turn.is_some() && !self.stop.requested
+                && self.job.as_ref().is_some_and(|job| job.request(&v).is_ok()) {
+                // Return to the turn loop. Keep reading the pipe while Human decides.
+                return Ok(Value::Null);
+            }
             let denial = crate::harness::reject_native(&v, &mut self.events);
             self.write(denial)?;
             return Err("已拒绝 Codex 客户端请求".into());
@@ -709,6 +742,7 @@ impl Server {
                         v["method"].as_str(),
                         Some(
                             "item/started"
+                                | "item/commandExecution/outputDelta"
                                 | "item/completed"
                                 | "item/agentMessage/delta"
                                 | "turn/completed"
@@ -734,7 +768,7 @@ impl Server {
             return Ok(v["result"].take());
         }
     }
-    fn initialize(&mut self) -> Result<()> {
+    pub(crate) fn initialize(&mut self) -> Result<()> {
         self.call("initialize",json!({"clientInfo":{"name":"libravion","title":"Libravion","version":"0.1.0"},"capabilities":{"experimentalApi":true}}))?;
         self.write(json!({"method":"initialized","params":{}}))?;
         self.events.emit("connection.initialized");
@@ -797,6 +831,9 @@ impl Server {
         model: &str,
         effort: Option<&str>,
     ) -> Result<PreparedThread> {
+        if self.job.is_some() && previous.is_some() {
+            return Err("工程任务必须使用独立线程".into());
+        }
         let requested_effort = validate_effort_for_model(&self.models, model, effort)?;
         self.check_account()?;
         let limits = self.call("account/rateLimits/read", json!({}))?;
@@ -847,6 +884,13 @@ impl Server {
         } else {
             let mut args = json!({"model":model,"modelProvider":"openai","sandbox":"read-only","approvalPolicy":"never",
                 "developerInstructions":"Respond only with plain text. Never use any tools, files, commands, agents or web search."});
+            let policy = if let Some(job) = &self.job {
+                args["cwd"] = json!(job.cwd);
+                args["approvalPolicy"] = json!("untrusted");
+                args["approvalsReviewer"] = json!("user");
+                args["developerInstructions"] = json!("Use native command and patch tools only within the assigned project. No network, external paths, agents, or permission changes.");
+                "untrusted"
+            } else { "never" };
             if let Some(ref req) = requested_effort {
                 args["config"] = json!({"model_reasoning_effort": req});
             }
@@ -855,7 +899,9 @@ impl Server {
                 args["excludeTurns"] = json!(true);
                 "thread/resume"
             } else {
-                args["environments"] = json!([]);
+                if self.job.is_none() {
+                    args["environments"] = json!([]);
+                }
                 "thread/start"
             };
             let r = self.call(method, args)?;
@@ -863,7 +909,9 @@ impl Server {
             if previous.is_some_and(|p| p != id)
                 || r["modelProvider"] != "openai"
                 || r["model"] != model
-                || r["approvalPolicy"] != "never"
+                || r["approvalPolicy"] != policy
+                || self.job.as_ref().is_some_and(|job| r["cwd"] != job.cwd
+                    || r["thread"]["cwd"] != job.cwd || r["approvalsReviewer"] != "user")
                 || r["sandbox"]["type"] != "readOnly"
                 || r["sandbox"]["networkAccess"] != false
                 || r["thread"]["status"]["type"] != "idle"
@@ -893,7 +941,7 @@ impl Server {
                 id.to_owned(),
                 AdmittedThread {
                     model: model.to_owned(),
-                    approval_policy: "never".to_owned(),
+                    approval_policy: policy.to_owned(),
                     sandbox_type: "readOnly".to_owned(),
                     network_access: false,
                     reasoning_effort: echoed,
@@ -949,6 +997,26 @@ impl Server {
         }
         Ok(())
     }
+    // Read history only. Never resume the engineering thread in a chat process.
+    pub(crate) fn verify_engineering_turn(&mut self, thread: &str, request: &str, turn: &str) -> Result<()> {
+        self.check_account()?;
+        let latest = self.latest(thread, true)?;
+        let items = latest["items"].as_array().ok_or("缺少工程记录")?;
+        let mut users = items.iter().filter(|i| i["type"] == "userMessage");
+        if latest["id"] != turn || latest["itemsView"] != "full"
+            || users.next().is_none_or(|u| u["clientId"] != request) || users.next().is_some() {
+            return Err("工程轮次无法唯一对应".into());
+        }
+        for item in items {
+            match item["type"].as_str() {
+                Some("agentMessage" | "userMessage" | "reasoning" | "plan") => (),
+                Some("commandExecution" | "fileChange") if matches!(item["status"].as_str(),
+                    Some("failed" | "declined" | "completed")) => (),
+                _ => return Err("工具结果不完整".into()),
+            }
+        }
+        Ok(())
+    }
     pub fn recover(
         &mut self,
         thread: &str,
@@ -996,6 +1064,12 @@ impl Server {
     ) -> Result<(String, String)> {
         let mut params = json!({"threadId":thread,"model":model,"clientUserMessageId":request,"input":[{"type":"text","text":prompt,"text_elements":[]}],
             "environments":[],"serviceTierForTurn":"default","sandboxPolicy":{"type":"readOnly","networkAccess":false},"approvalPolicy":"never"});
+        if let Some(job) = &self.job {
+            params["cwd"] = json!(job.cwd);
+            params["approvalPolicy"] = json!("untrusted");
+            params["approvalsReviewer"] = json!("user");
+            params.as_object_mut().unwrap().remove("environments");
+        }
         if let Some(eff) = effort {
             params["effort"] = json!(eff);
         }
@@ -1011,6 +1085,9 @@ impl Server {
         }
         self.stop = Default::default();
         if let Some(binding) = self.events.binding() {
+            if let Some(job) = &self.job {
+                job.bind(binding.clone())?;
+            }
             self.control.bind(binding)?;
         }
         self.events.emit("turn.started");
@@ -1024,6 +1101,12 @@ impl Server {
                 Some(v) => v,
                 None => self.next(deadline, interrupt_ready)?,
             };
+            if let Some(job) = &self.job {
+                if job.observe(&v)? {
+                    interrupt_ready = true;
+                    continue;
+                }
+            }
             if let Some(rpc) = self.stop.rpc {
                 if v["id"] == rpc && v.get("error").is_some() {
                     self.events.emit("cancel.rejected");
@@ -1113,6 +1196,10 @@ impl Server {
                         reply.push('\n')
                     }
                     reply.push_str(s)
+                }
+                Event::Done if self.job.is_some() => {
+                    self.job.as_ref().unwrap().complete()?;
+                    return Ok((turn.into(), reply))
                 }
                 Event::Done if !reply.trim().is_empty() => return Ok((turn.into(), reply)),
                 Event::Done => return Err("未收到完整的文本消息".into()),

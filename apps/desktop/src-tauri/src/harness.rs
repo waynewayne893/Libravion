@@ -61,7 +61,7 @@ pub fn reject_native(v: &Value, events: &mut Events) -> Value {
 #[cfg(windows)]
 #[cfg_attr(not(test), allow(dead_code))]
 #[path = "policy.rs"]
-mod policy;
+pub(crate) mod policy;
 
 pub fn public_activity(events: &mut Events, method: &str, item: &Value) {
     activity(events, method, item, None);

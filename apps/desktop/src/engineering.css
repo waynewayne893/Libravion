@@ -1,0 +1,36 @@
+.eng-panel {
+  position: fixed;
+  z-index: 65;
+  top: var(--alpha2-topbar);
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  width: min(490px, 100vw);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  font: 13px/1.55 var(--font-sans);
+  overflow-wrap: anywhere;
+  white-space: normal;
+  box-shadow: -10px 15px 30px #05081420;
+}
+.eng-panel :is(header, footer) { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.eng-panel > :is(header, footer) { padding: 14px 18px; background: var(--side); }
+.eng-panel > header span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.eng-panel button { color: var(--ink); background: var(--inset); border: 1px solid var(--line); border-radius: 7px; padding: 6px 9px; display: inline-flex; }
+.eng-panel button:hover:enabled { border-color: var(--brand-primary); }
+.eng-panel button:disabled { opacity: .5; cursor: not-allowed; }
+.eng-panel footer button:last-child { background: var(--brand-cobalt); color: white; }
+.eng-panel textarea { resize: vertical; flex: 1; min-width: 120px; background: var(--bg); color: var(--ink); padding: 9px; border-radius: 7px; border: 1px solid var(--line); }
+.eng-scroll { overflow: auto; padding: 18px; flex: 1; }
+.eng-scroll > header, .eng-panel h3 { margin: 22px 0 10px; font-size: 13px; }
+.eng-panel :is(small, span, p) { color: var(--sub); }
+.eng-panel :is(.eng-warning, [role=alert]) { color: var(--warning); }
+.eng-tool, .eng-approval { background: var(--side); border-radius: 8px; border: 1px solid var(--line); padding: 12px; margin: 10px 0; }
+.eng-tool header { margin-bottom: 7px; }
+.eng-approval { border-color: var(--warning); }
+.eng-approval footer { justify-content: flex-end; }
+.eng-panel pre { margin: 8px 0; padding: 10px; border-radius: 6px; background: var(--bg); font: 12px/1.6 Consolas, monospace; white-space: pre-wrap; overflow: auto; max-height: 34vh; }
+.eng-panel .eng-add { color: var(--ready); }
+.eng-panel .eng-remove { color: var(--danger); }

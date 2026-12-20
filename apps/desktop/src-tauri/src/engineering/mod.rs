@@ -1,0 +1,278 @@
+//! Dedicated Codex process per engineering task. Chat threads never change policy.
+mod job;
+#[cfg(test)]
+mod tests;
+use crate::{
+    harness::{self, Profile},
+    native::{self, Server},
+    Core, Result, Store,
+};
+pub(crate) use job::Job;
+use rusqlite::{params, OptionalExtension};
+use serde_json::{json, Value};
+use std::{path::Path, sync::Mutex};
+use tauri::Manager;
+
+pub(crate) fn admit() -> Result<()> {
+    for profile in [
+        Profile::EngineeringReadOnly,
+        Profile::ControlledToolExecution,
+        Profile::ControlledWorkspaceWrite,
+    ] {
+        harness::admit_live(profile)?;
+    }
+    if !cfg!(windows)
+        || crate::provider_stats::no_provider_mode()
+        || native::process_integrity() != native::IntegrityLevel::Medium
+    {
+        return Err("工程运行环境未准入".into());
+    }
+    Ok(())
+}
+
+#[derive(Default)]
+pub(crate) struct Workbench(Mutex<Option<Job>>);
+
+#[derive(serde::Deserialize)]
+#[serde(tag = "op", rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) enum Request {
+    Snapshot {
+        project: i64,
+        session: i64,
+    },
+    Start {
+        project: i64,
+        session: i64,
+        bound: i64,
+        request: String,
+        model: String,
+        effort: Option<String>,
+        prompt: String,
+    },
+    Decide {
+        request: String,
+        item: String,
+        allow: bool,
+    },
+    Stop {
+        request: String,
+    },
+    Reconcile {
+        project: i64,
+        session: i64,
+        request: String,
+    },
+}
+
+// Lazy side ledger: closed builds never create or migrate any workspace tables.
+// Pending after a crash is deliberately unresolved. Never infer a result from chat.
+fn last(db: &Store, project: i64, session: i64) -> Result<Option<Value>> {
+    if !db.0.table_exists(None, "engineering_runs")? {
+        return Ok(None);
+    }
+    Ok(db.0.query_row("SELECT request,phase,thread,turn FROM engineering_runs WHERE project=? AND session=? ORDER BY rowid DESC LIMIT 1",
+        params![project,session],|r|Ok(json!({"project":project,"session":session,"request":r.get::<_,String>(0)?,
+          "phase":r.get::<_,String>(1)?,"thread":r.get::<_,Option<String>>(2)?,"turn":r.get::<_,Option<String>>(3)?,"tools":[],"archived":true}))).optional()?)
+}
+
+fn reserve(
+    db: &Store,
+    project: i64,
+    session: i64,
+    request: &str,
+    prompt: &str,
+    bound: i64,
+) -> Result<Job> {
+    db.check_request(request, prompt)?;
+    db.thread(session)?;
+    db.0.query_row("SELECT 1 FROM selection s JOIN sessions t ON t.project=s.project AND t.id=s.session WHERE s.project=? AND s.session=?",params![project,session],|_|Ok(()))?;
+    let folder = db
+        .project_folder(project)?
+        .filter(|v| v.bound_at_ms == bound)
+        .ok_or("项目未绑定或绑定已改变")?;
+    let cwd = crate::project_folder::validated_folder(Path::new(&folder.canonical_path))?;
+    if cwd != folder.canonical_path {
+        return Err("项目目录已改变".into());
+    }
+    db.0.execute_batch(
+        "CREATE TABLE IF NOT EXISTS engineering_runs(
+      request TEXT PRIMARY KEY, project INTEGER NOT NULL, session INTEGER NOT NULL,
+      thread TEXT, turn TEXT, phase TEXT NOT NULL, tree_exited INTEGER NOT NULL DEFAULT 0);",
+    )?;
+    if db.0.execute("INSERT INTO engineering_runs(request,project,session,phase)
+        SELECT ?,?,?,'unknown' WHERE NOT EXISTS(SELECT 1 FROM engineering_runs WHERE phase='unknown')",
+        params![request,project,session])?!=1{return Err("上次工程结果待核对".into())}
+    Ok(Job::new(project, session, request.into(), cwd))
+}
+
+impl Workbench {
+    pub fn binding_guard(
+        &self,
+        project: i64,
+    ) -> crate::Ipc<std::sync::MutexGuard<'_, Option<Job>>> {
+        let slot = self.0.lock().map_err(|_| "工程任务已锁定")?;
+        if let Some(j) = slot.as_ref() {
+            let s = j.lock().map_err(|_| "工程状态未知")?;
+            if s.project == project && matches!(s.phase, "preparing" | "running") {
+                return Err("请先核对工程任务终态再更改目录".into());
+            }
+        }
+        Ok(slot)
+    }
+    fn current(&self) -> Result<Option<Job>> {
+        Ok(self.0.lock().map_err(|_| "工程任务已锁定")?.clone())
+    }
+
+    fn handle(&self, core: &Core, action: Request) -> Result<Value> {
+        use Request::*;
+        match action {
+            Snapshot { project, session } => {
+                let job = self.current()?;
+                let db = core.db()?;
+                let folder = db.project_folder(project)?;
+                let mut task = last(&db, project, session)?;
+                let mut background = None;
+                if let Some(j) = job {
+                    let v = j.snapshot()?;
+                    if v["session"] == session && v["project"] == project {
+                        task = Some(v)
+                    } else if matches!(
+                        v["phase"].as_str(),
+                        Some("running" | "preparing" | "unknown")
+                    ) {
+                        background = Some(
+                            json!({"session":v["session"],"project":v["project"],"phase":v["phase"],"waiting":v.get("approval").is_some()}),
+                        );
+                    }
+                }
+                return Ok(
+                    json!({"provider":"codex","admitted":admit().is_ok(),"folder":folder,"task":task,"background":background}),
+                );
+            }
+            Start {
+                project,
+                session,
+                bound,
+                request,
+                model,
+                effort,
+                prompt,
+            } => {
+                admit()?;
+                core.guard()?;
+                // Share exclusion with chat/account reads, never its process or native thread.
+                let registry = core.registry.try_lock().map_err(|_| "Codex 正忙")?;
+                let exe = registry.codex.as_ref().ok_or("缺少 Codex")?;
+                let job = {
+                    let mut slot = self.0.lock().map_err(|_| "工程任务已锁定")?;
+                    let db = core.db()?;
+                    let j = reserve(&db, project, session, &request, &prompt, bound)?;
+                    *slot = Some(j.clone());
+                    j
+                };
+                let run = (|| -> Result<_> {
+                    #[cfg(windows)]
+                    let _pins =
+                        crate::harness::policy::workspace_guard::pin_root(Path::new(&job.cwd))?;
+                    let runtime = core.db()?.runtime_id()?;
+                    crate::provider_stats::note_codex_start();
+                    let mut s = Server::launch(exe, &core.cwd, Some(job.clone()))?;
+                    s.events = crate::events::Events::new(runtime, |_| {});
+                    s.events.scope(session, &request);
+                    let result = (|| -> Result<_> {
+                        s.initialize()?;
+                        let p = s.prepare(None, &model, effort.as_deref())?;
+                        core.db()?.0.execute(
+                            "UPDATE engineering_runs SET thread=? WHERE request=?",
+                            params![p.thread_id, request],
+                        )?;
+                        s.submit(
+                            &p.thread_id,
+                            &model,
+                            p.requested_effort.as_deref(),
+                            &request,
+                            prompt.trim(),
+                            |turn| {
+                                core.db()?.0.execute(
+                                    "UPDATE engineering_runs SET turn=? WHERE request=?",
+                                    params![turn, request],
+                                )?;
+                                Ok(())
+                            },
+                        )
+                    })();
+                    let cancelled = job.control.finish()?;
+                    let exited = s.shutdown("engineering").is_ok() && cfg!(windows);
+                    let stop = cancelled.then(|| s.stop.verdict(exited));
+                    let (phase, text) = match result {
+                        Ok((_, reply)) if exited => ("completed", reply),
+                        Err(_) if stop == Some("stop.confirmed") && s.stop.terminated => {
+                            ("stopped", String::new())
+                        }
+                        _ => ("unknown", String::new()),
+                    };
+                    core.db()?.0.execute(
+                        "UPDATE engineering_runs SET phase=?,tree_exited=? WHERE request=?",
+                        params![phase, exited, request],
+                    )?;
+                    job.finish(phase, stop, &text)
+                })();
+                if run.is_err() {
+                    job.finish("unknown", None, "")?
+                }
+                run?;
+            }
+            Reconcile {
+                project,
+                session,
+                request,
+            } => {
+                admit()?;
+                core.guard()?;
+                let mut registry = core.registry.try_lock().map_err(|_| "Codex 正忙")?;
+                registry.maintain(std::time::Instant::now())?;
+                let (thread,turn):(String,String)=core.db()?.0.query_row(
+                    "SELECT thread,turn FROM engineering_runs WHERE project=? AND session=? AND request=? AND phase='unknown' AND tree_exited=1",
+                    params![project,session,request],|r|Ok((r.get(0)?,r.get(1)?)))?;
+                let server = registry.connection.as_mut().ok_or("请先连接")?;
+                if let Err(e) = server.verify_engineering_turn(&thread, &request, &turn) {
+                    registry.close("reconciliation")?;
+                    return Err(e);
+                }
+                let mut slot = self.0.lock().map_err(|_| "工程任务已锁定")?;
+                if core.db()?.0.execute("UPDATE engineering_runs SET phase='reconciled' WHERE request=? AND phase='unknown' AND tree_exited=1",[&request])?!=1{
+                    return Err("记录已变更".into())
+                }
+                *slot = None;
+            }
+            Decide {
+                request,
+                item,
+                allow,
+            } => {
+                admit()?;
+                self.current()?
+                    .ok_or("无待审批任务")?
+                    .decide(&request, &item, allow)?
+            }
+            Stop { request } => self.current()?.ok_or("无活动任务")?.stop(&request)?,
+        }
+        Ok(Value::Null)
+    }
+}
+
+#[tauri::command]
+pub(crate) async fn engineering(
+    window: tauri::WebviewWindow,
+    action: Request,
+) -> crate::Ipc<Value> {
+    crate::only_main_window(&window)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        window
+            .state::<Workbench>()
+            .handle(&window.state::<Core>(), action)
+            .map_err(|_| "工程操作未确认，请只读核对状态".to_owned())
+    })
+    .await
+    .map_err(|_| "工程状态未知")?
+}
