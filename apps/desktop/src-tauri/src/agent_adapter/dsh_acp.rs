@@ -743,8 +743,18 @@ impl AcpConfigCatalog {
                                 });
                             }
                         } else if let Some(value) = opt_str(group, "value") {
+                            let meta_gid = group.pointer("/_meta/minimax-code/model/providerId")
+                                .and_then(Value::as_str)
+                                .map(str::to_owned)
+                                .unwrap_or_default();
+                            let meta_gname = group.pointer("/_meta/minimax-code/model/providerName")
+                                .and_then(Value::as_str)
+                                .map(str::to_owned)
+                                .unwrap_or_default();
                             out.models.push(AcpModelOption {
-                                group: gid, group_name: gname, value,
+                                group: if gid.is_empty() { meta_gid } else { gid },
+                                group_name: if gname.is_empty() { meta_gname } else { gname },
+                                value,
                                 name: opt_str(group, "name").unwrap_or_default(),
                                 description: opt_str(group, "description"),
                             });
@@ -1421,7 +1431,52 @@ impl<T: AcpTransport> AcpClient<T> {
     }
 
     pub fn set_config_option(&mut self, session_id: &str, config_id: &str, value: &str, timeout: Duration) -> Result<AcpConfigCatalog, AcpError> {
-        self.set_config_option_inner(session_id, config_id, value, timeout, false, false)
+        self.set_config_option_inner(session_id, config_id, value, timeout, false, false, |c| c)
+    }
+
+    /// Sends a raw `session/set_config_option` RPC and returns the resulting
+    /// JSON payload so callers (e.g. MiniMax Code permission posture locking)
+    /// can verify non-model/effort options such as `permissionMode`.
+    pub fn set_raw_config_option(&mut self, session_id: &str, config_id: &str, value: &str, timeout: Duration) -> Result<Value, AcpError> {
+        self.request("session/set_config_option", json!({"sessionId": session_id, "configId": config_id, "value": value}), timeout)
+    }
+
+    /// Exposes the last raw `session/new` or `session/resume` config options
+    /// only when invoked through `new_session_raw` / `resume_session_raw`.
+    pub fn new_session_raw(&mut self, cwd: &str, timeout: Duration) -> Result<(AcpSessionOpen, Value), AcpError> {
+        if cwd.trim().is_empty() { return Err(AcpError::Invalid("session/new requires a non-empty cwd".into())); }
+        let result = self.request("session/new", json!({"cwd": cwd, "mcpServers": []}), timeout)?;
+        let session_id = required_str(&result, "sessionId", "session/new")?;
+        if session_id.trim().is_empty() { return Err(AcpError::Protocol("session/new returned an empty session id".into())); }
+        let raw_options = result.get("configOptions").cloned().unwrap_or(Value::Null);
+        let config = self.parse_validated_config(&result, "session/new")?;
+        if self.sessions.contains_key(&session_id) {
+            return Err(AcpError::Protocol("session/new returned an already-bound native session id".into()));
+        }
+        self.sessions.insert(session_id.clone(), AcpSessionBinding {
+            runtime_id: self.runtime_id.clone(),
+            session_id: session_id.clone(),
+            cwd: cwd.to_string(),
+            lifecycle: AcpSessionLifecycle::Active,
+            config: Some(config.clone()),
+            selected_model: config.current_model.clone().expect("validated model"),
+            selected_effort: config.current_effort.clone(),
+            unknown_turn: None,
+            closed_request_ids: Vec::new(),
+        });
+        Ok((AcpSessionOpen { runtime_id: self.runtime_id.clone(), session_id, cwd: cwd.to_string(), config }, raw_options))
+    }
+
+    /// Updates the in-memory catalog projection (e.g. filtering out custom
+    /// API-key models) while keeping the binding consistent with the host.
+    pub fn replace_session_catalog(&mut self, session_id: &str, config: AcpConfigCatalog) {
+        if let Some(binding) = self.sessions.get_mut(session_id) {
+            if let Some(model) = &config.current_model {
+                binding.selected_model = model.clone();
+            }
+            binding.selected_effort = config.current_effort.clone();
+            binding.config = Some(config);
+        }
     }
 
     /// Native Preview only: Antigravity refreshes dependent effort options
@@ -1430,10 +1485,34 @@ impl<T: AcpTransport> AcpClient<T> {
     /// its current value may be refreshed by the agent. DSH Live keeps using
     /// the strict method above.
     pub fn set_config_option_for_preview(&mut self, session_id: &str, config_id: &str, value: &str, timeout: Duration, relaxed: bool) -> Result<AcpConfigCatalog, AcpError> {
-        self.set_config_option_inner(session_id, config_id, value, timeout, relaxed, true)
+        self.set_config_option_inner(session_id, config_id, value, timeout, relaxed, true, |c| c)
     }
 
-    fn set_config_option_inner(&mut self, session_id: &str, config_id: &str, value: &str, timeout: Duration, relaxed: bool, preview: bool) -> Result<AcpConfigCatalog, AcpError> {
+    /// Native Preview only: applies a host catalog filter (e.g. stripping
+    /// `custom_provider:*` API-key models for MiniMax Code) before validating
+    /// selection equality so `model_catalog_same` compares filtered vs filtered.
+    pub fn set_config_option_for_preview_filtered(
+        &mut self,
+        session_id: &str,
+        config_id: &str,
+        value: &str,
+        timeout: Duration,
+        relaxed: bool,
+        transform: impl FnOnce(AcpConfigCatalog) -> AcpConfigCatalog,
+    ) -> Result<AcpConfigCatalog, AcpError> {
+        self.set_config_option_inner(session_id, config_id, value, timeout, relaxed, true, transform)
+    }
+
+    fn set_config_option_inner(
+        &mut self,
+        session_id: &str,
+        config_id: &str,
+        value: &str,
+        timeout: Duration,
+        relaxed: bool,
+        preview: bool,
+        transform: impl FnOnce(AcpConfigCatalog) -> AcpConfigCatalog,
+    ) -> Result<AcpConfigCatalog, AcpError> {
         let (current, is_model, is_effort) = {
             let binding = self.sessions.get(session_id).ok_or_else(|| AcpError::Invalid("unknown DSH native session".into()))?;
             if binding.unknown_turn.is_some() {
@@ -1460,7 +1539,7 @@ impl<T: AcpTransport> AcpClient<T> {
             }
         };
         let config = match self.parse_validated_config(&result, "set_config_option") {
-            Ok(config) => config,
+            Ok(config) => transform(config),
             Err(error) => {
                 self.mark_needs_reconcile(session_id);
                 return Err(error);
@@ -1502,6 +1581,18 @@ impl<T: AcpTransport> AcpClient<T> {
     pub fn recheck_preview_config(
         &mut self, session_id: &str, cwd: &str, model: &str, effort: Option<&str>, timeout: Duration,
     ) -> Result<AcpConfigCatalog, AcpError> {
+        self.recheck_preview_config_filtered(session_id, cwd, model, effort, timeout, |c| c)
+    }
+
+    pub fn recheck_preview_config_filtered(
+        &mut self,
+        session_id: &str,
+        cwd: &str,
+        model: &str,
+        effort: Option<&str>,
+        timeout: Duration,
+        transform: impl FnOnce(AcpConfigCatalog) -> AcpConfigCatalog,
+    ) -> Result<AcpConfigCatalog, AcpError> {
         if self.transport.live() || session_id.trim().is_empty() || cwd.trim().is_empty() || model.trim().is_empty() {
             return Err(AcpError::Invalid("invalid Preview recheck identity".into()));
         }
@@ -1511,7 +1602,7 @@ impl<T: AcpTransport> AcpClient<T> {
             }
         }
         let result = self.request("session/resume", json!({"sessionId":session_id,"cwd":cwd,"mcpServers":[]}), timeout)?;
-        let config = self.parse_validated_config(&result, "Preview recheck")?;
+        let config = transform(self.parse_validated_config(&result, "Preview recheck")?);
         if config.current_model.as_deref() != Some(model) || config.current_effort.as_deref() != effort {
             return Err(AcpError::SelectionDrift { model: model.to_string(), effort: effort.map(str::to_owned) });
         }

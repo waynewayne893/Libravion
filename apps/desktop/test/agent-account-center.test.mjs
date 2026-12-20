@@ -15,9 +15,14 @@ globalThis.document = { documentElement: { dataset: {} }, title: '' }
 
 const calls = []
 let answer = undefined
+let authAnswer = undefined
 globalThis.__TAURI_INTERNALS__ = {
   async invoke(cmd, args) {
     calls.push({ cmd, args })
+    if (cmd === 'agent_auth_request') {
+      if (authAnswer instanceof Error) throw authAnswer
+      return authAnswer
+    }
     if (cmd !== 'agent_account_request') {
       throw new Error('unexpected Tauri command in account center test: ' + cmd)
     }
@@ -31,14 +36,16 @@ globalThis.__TAURI_INTERNALS__ = {
 const { AgentAccountCenter, READ_CODEX_LABEL, NO_PROVIDER_REASON } = await loadDesktopModule(
   '/src/AgentAccountCenter.tsx',
 )
-const { commitCodexSnapshot, peekCodexSnapshot } = await loadDesktopModule('/src/agentAccountStore.ts')
+const { commitAgentAuth, commitCodexSnapshot, peekCodexSnapshot } = await loadDesktopModule('/src/agentAccountStore.ts')
 after(closeComponentServer)
 
 let mounted = null
 beforeEach(() => {
   calls.length = 0
   answer = undefined
+  authAnswer = undefined
   commitCodexSnapshot(null)
+  commitAgentAuth(null)
 })
 async function unmount() {
   if (!mounted) return
@@ -272,4 +279,85 @@ test('the copy button offers the official login command and never signs in', asy
   assert.match(text, /在 DeepSeek Harness 应用内登录 DeepSeek 账号/)
   assert.match(text, /mcode login/)
   assert.match(text, /grok login/)
+})
+
+test('explicit probe, browser login, cancel and reconnect invoke the matching host operations', async () => {
+  const reconnected = []
+  const preview = dshPreview('deepseek-account')
+  preview.agents['minimax-code'] = { connected: true, blocked: false, install: { available: true } }
+  preview.agents['cursor-agent'] = { connected: false, blocked: false, install: { available: false, ideDetected: true } }
+
+  const makeAuth = (overrides = {}) => ({
+    schema: 1,
+    noProviderMode: false,
+    agents: {
+      codex: { auth: { status: 'unconfirmed', billingSource: 'unknown', accountLabel: null, emailMasked: null, reason: 'notChecked', ideDetected: null, checkedAt: null }, flow: { state: 'idle', reason: null, startedAt: null, finishedAt: null } },
+      'deepseek-harness': { auth: { status: 'unconfirmed', billingSource: 'unknown', accountLabel: null, emailMasked: null, reason: 'notChecked', ideDetected: null, checkedAt: null }, flow: { state: 'idle', reason: null, startedAt: null, finishedAt: null } },
+      antigravity: { auth: { status: 'unconfirmed', billingSource: 'unknown', accountLabel: null, emailMasked: null, reason: 'notChecked', ideDetected: null, checkedAt: null }, flow: { state: 'idle', reason: null, startedAt: null, finishedAt: null } },
+      'minimax-code': { auth: { status: 'unconfirmed', billingSource: 'unknown', accountLabel: null, emailMasked: null, reason: 'notChecked', ideDetected: null, checkedAt: null }, flow: { state: 'idle', reason: null, startedAt: null, finishedAt: null } },
+      'cursor-agent': { auth: { status: 'blocked', billingSource: 'unknown', accountLabel: null, emailMasked: null, reason: 'standaloneCliMissing', ideDetected: true, checkedAt: 1700000000 }, flow: { state: 'idle', reason: null, startedAt: null, finishedAt: null } },
+      ...overrides,
+    },
+  })
+
+  const root = await mount({
+    previewSnapshot: preview,
+    noProviderMode: false,
+    onReconnectAgent: agent => reconnected.push(agent),
+  })
+  assert.equal(calls.length, 0, 'mounting never probes or starts login')
+
+  const btnByLabel = label =>
+    root.root.findAll(node => node.type === 'button' && node.props['aria-label'] === label)[0]
+
+  // 1. Probe MiniMax Code
+  authAnswer = makeAuth({
+    'minimax-code': {
+      auth: { status: 'signedIn', billingSource: 'subscription', accountLabel: 'MiniMax OAuth (Token Plan)', emailMasked: null, reason: null, ideDetected: null, checkedAt: 1700000000 },
+      flow: { state: 'idle', reason: null, startedAt: null, finishedAt: null },
+    },
+  })
+  await click(btnByLabel('刷新授权状态（MiniMax Code）'))
+  assert.deepEqual(calls.at(-1), { cmd: 'agent_auth_request', args: { request: { op: 'probe', agent: 'minimax-code' } } })
+  assert.match(textOf(root.root), /已登录/)
+  assert.match(textOf(root.root), /订阅套餐/)
+
+  // 2. Start & cancel Antigravity official browser login
+  authAnswer = makeAuth({
+    'minimax-code': {
+      auth: { status: 'signedIn', billingSource: 'subscription', accountLabel: 'MiniMax OAuth (Token Plan)', emailMasked: null, reason: null, ideDetected: null, checkedAt: 1700000000 },
+      flow: { state: 'idle', reason: null, startedAt: null, finishedAt: null },
+    },
+    antigravity: {
+      auth: { status: 'unconfirmed', billingSource: 'unknown', accountLabel: null, emailMasked: null, reason: 'notChecked', ideDetected: null, checkedAt: null },
+      flow: { state: 'waiting', reason: null, startedAt: 1700000000, finishedAt: null },
+    },
+  })
+  await click(btnByLabel('使用官方浏览器登录（Antigravity）'))
+  assert.deepEqual(calls.at(-1), { cmd: 'agent_auth_request', args: { request: { op: 'startLogin', agent: 'antigravity' } } })
+  assert.match(textOf(root.root), /等待浏览器登录/)
+
+  authAnswer = makeAuth({
+    antigravity: {
+      auth: { status: 'unconfirmed', billingSource: 'unknown', accountLabel: null, emailMasked: null, reason: 'notChecked', ideDetected: null, checkedAt: null },
+      flow: { state: 'cancelled', reason: 'userCancelled', startedAt: 1700000000, finishedAt: 1700000001 },
+    },
+  })
+  await click(btnByLabel('取消登录（Antigravity）'))
+  assert.deepEqual(calls.at(-1), { cmd: 'agent_auth_request', args: { request: { op: 'cancelLogin', agent: 'antigravity' } } })
+  assert.match(textOf(root.root), /已取消登录/)
+
+  // 3. Reconnect MiniMax Code runtime
+  await click(btnByLabel('重新连接运行时（MiniMax Code）'))
+  assert.deepEqual(reconnected, ['minimax-code'])
+
+  // 4. Cursor IDE-only exposes no login or reconnect button
+  assert.equal(btnByLabel('使用官方浏览器登录（Cursor / Grok Build）'), undefined)
+  assert.equal(btnByLabel('重新连接运行时（Cursor / Grok Build）'), undefined)
+
+  // 5. No forbidden engineering tokens in default UI copy
+  const text = textOf(root.root)
+  for (const token of ['ACP', 'PID', 'Runtime ID', 'Medium IL', 'strictMediumVerified', 'policy=null', 'LIBRAVION_AGY_ISOLATION_PROVEN', 'fixture', 'SQLite', 'UNKNOWN', 'Pool']) {
+    assert.ok(!text.includes(token), 'default interface copy must not contain ' + token)
+  }
 })

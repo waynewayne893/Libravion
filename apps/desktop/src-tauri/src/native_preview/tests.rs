@@ -1174,3 +1174,87 @@ fn selection_drift_recheck_is_same_session_fresh_and_never_prompts() {
         }
     }
 }
+
+#[test]
+fn minimax_code_enforces_default_permission_mode_and_filters_custom_api_models() {
+    let h = host_for("mcode-normal", "normal");
+    let connected = ok(&h, json!({"op":"connect","agent":"minimax-code"}));
+    assert_eq!(connected["agents"]["minimax-code"]["connected"], true);
+    let created = ok(&h, json!({"op":"new","agent":"minimax-code"}));
+    let id = created["createdSessionId"].as_str().unwrap().to_owned();
+    let session = created["sessions"].as_array().unwrap().iter().find(|s| s["id"] == id).unwrap();
+    let models = session["config"]["models"].as_array().unwrap();
+    assert_eq!(models.len(), 2, "custom_provider:* must be stripped: {models:?}");
+    assert!(models.iter().all(|m| m["value"].as_str().unwrap().starts_with("minimax/")));
+    assert_eq!(session["config"]["effortConfigId"], "thinkingEffort");
+
+    // Switching model/effort and streaming reply succeed with metadata frames filtered.
+    ok(&h, json!({"op":"select","agent":"minimax-code","id":id,"key":"model","value":"minimax/MiniMax-M4"}));
+    ok(&h, json!({"op":"select","agent":"minimax-code","id":id,"key":"thinkingEffort","value":"low"}));
+    let status = ok(&h, json!({"op":"status"}));
+    let next = status["agents"]["minimax-code"]["next"].as_str().unwrap().to_owned();
+    let sent = ok(&h, json!({"op":"send","agent":"minimax-code","id":id,"request":next,"text":"ping"}));
+    let turn = &sent["sessions"].as_array().unwrap().iter().find(|s| s["id"] == id).unwrap()["history"][0];
+    assert_eq!(turn["state"], "completed");
+    assert_eq!(turn["outcome"]["text"], "MiniMax OK");
+
+    // Disconnect + reconnect + resume re-locks permissionMode and keeps filtered models.
+    ok(&h, json!({"op":"disconnect","agent":"minimax-code"}));
+    ok(&h, json!({"op":"connect","agent":"minimax-code"}));
+    let resumed = ok(&h, json!({"op":"resume","agent":"minimax-code","id":id}));
+    let r_models = resumed["sessions"].as_array().unwrap().iter().find(|s| s["id"] == id).unwrap()["config"]["models"].as_array().unwrap();
+    assert_eq!(r_models.len(), 2);
+
+    // Fail-closed when peer refuses to leave bypassPermissions.
+    let refused = host_for("mcode-refuse-perm", "mcode-refuse-perm");
+    ok(&refused, json!({"op":"connect","agent":"minimax-code"}));
+    assert!(call(&refused, json!({"op":"new","agent":"minimax-code"})).is_err());
+    let blocked_status = ok(&refused, json!({"op":"status"}));
+    assert_eq!(blocked_status["agents"]["minimax-code"]["blocked"], true);
+}
+
+#[test]
+fn cursor_agent_synthetic_peer_streams_without_resume_and_ide_only_is_blocked() {
+    let h = host_for("cursor-normal", "normal");
+    let connected = ok(&h, json!({"op":"connect","agent":"cursor-agent"}));
+    assert_eq!(connected["agents"]["cursor-agent"]["connected"], true);
+    let created = ok(&h, json!({"op":"new","agent":"cursor-agent"}));
+    let id = created["createdSessionId"].as_str().unwrap().to_owned();
+    let next = created["agents"]["cursor-agent"]["next"].as_str().unwrap().to_owned();
+    let sent = ok(&h, json!({"op":"send","agent":"cursor-agent","id":id,"request":next,"text":"ping"}));
+    let turn = &sent["sessions"].as_array().unwrap().iter().find(|s| s["id"] == id).unwrap()["history"][0];
+    assert_eq!(turn["state"], "completed");
+    assert_eq!(turn["outcome"]["text"], "Cursor OK");
+    ok(&h, json!({"op":"disconnect","agent":"cursor-agent"}));
+    ok(&h, json!({"op":"connect","agent":"cursor-agent"}));
+    assert!(call(&h, json!({"op":"resume","agent":"cursor-agent","id":id})).is_err());
+
+    // Real probe distinguishes IDE wrappers from standalone ACP CLI.
+    let dir = temp_root("cursor-ide-only");
+    let ide = dir.join("grok-build.cmd");
+    std::fs::write(&ide, "@echo off").unwrap();
+    let probe = probe_cursor_install_in(&[dir.clone()], &[ide]);
+    assert!(probe.standalone_cli.is_none());
+    assert!(probe.ide_detected);
+    assert!(probe.blocked_reason.is_some());
+}
+
+#[test]
+fn agy_lock_contention_is_detected_without_mutating_state_file() {
+    let dir = temp_root("agy-lock-check");
+    let state_file = dir.join("jetski_state.pbtxt");
+    std::fs::write(&state_file, "synthetic").unwrap();
+    assert!(!state_file_contended(&state_file));
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        let _holder = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .share_mode(0)
+            .open(&state_file)
+            .unwrap();
+        assert!(state_file_contended(&state_file));
+    }
+    assert_eq!(std::fs::read_to_string(&state_file).unwrap(), "synthetic");
+}

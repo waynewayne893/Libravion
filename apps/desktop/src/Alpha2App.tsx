@@ -132,13 +132,15 @@ export type Alpha2AppProps = {
 
 type View = 'home' | 'session' | 'project' | 'settings'
 
-// Only these two independent native backends can overlap. Preview keeps
-// its single slot, including while applying model/effort or creating a session.
+// Codex can overlap with one preview-host agent; preview-host agents share a
+// single active slot in native_preview.rs and serialize against each other.
 function canStart(pending: ReadonlySet<AgentId>, agent: AgentId) {
-  return pending.size === 0 || (pending.size === 1 && (
-    (agent === 'codex' && pending.has('deepseek-harness')) ||
-    (agent === 'deepseek-harness' && pending.has('codex'))
-  ))
+  if (pending.size === 0) return true
+  if (pending.size !== 1) return false
+  const [active] = pending
+  if (!active) return false
+  return (agent === 'codex' && isPreviewHostAgent(active)) ||
+    (isPreviewHostAgent(agent) && active === 'codex')
 }
 
 export function Alpha2App(props: Alpha2AppProps) {

@@ -26,29 +26,47 @@ const UNKNOWN: &str = "UNKNOWN · 未取得原连接可核验终态，禁止自�
 const WRITE: &str = "本地 Preview 记录写入失败";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
 pub enum PreviewAgent {
+    #[serde(rename = "dsh")]
     Dsh,
+    #[serde(rename = "antigravity")]
     Antigravity,
+    #[serde(rename = "minimax-code")]
+    MiniMaxCode,
+    #[serde(rename = "cursor-agent")]
+    CursorAgent,
 }
 
+pub const ALL_PREVIEW_AGENTS: [PreviewAgent; 4] = [
+    PreviewAgent::Dsh,
+    PreviewAgent::Antigravity,
+    PreviewAgent::MiniMaxCode,
+    PreviewAgent::CursorAgent,
+];
+
 impl PreviewAgent {
-    fn key(self) -> &'static str {
+    pub fn key(self) -> &'static str {
         match self {
             Self::Dsh => "dsh",
             Self::Antigravity => "antigravity",
+            Self::MiniMaxCode => "minimax-code",
+            Self::CursorAgent => "cursor-agent",
         }
     }
     fn label(self) -> &'static str {
         match self {
             Self::Dsh => "DeepSeek Harness",
             Self::Antigravity => "Antigravity",
+            Self::MiniMaxCode => "MiniMax Code",
+            Self::CursorAgent => "Cursor / Grok Build",
         }
     }
     fn from_key(key: &str) -> Option<Self> {
         match key {
             "dsh" => Some(Self::Dsh),
             "antigravity" => Some(Self::Antigravity),
+            "minimax-code" => Some(Self::MiniMaxCode),
+            "cursor-agent" => Some(Self::CursorAgent),
             _ => None,
         }
     }
@@ -208,11 +226,246 @@ fn preview_env(agent: PreviewAgent) -> Vec<(OsString, OsString)> {
     if matches!(agent, PreviewAgent::Dsh) {
         out.retain(|(key, _)| !key.to_string_lossy().eq_ignore_ascii_case("ELECTRON_RUN_AS_NODE"));
         out.push(("ELECTRON_RUN_AS_NODE".into(), "1".into()));
-    } else {
+    } else if matches!(agent, PreviewAgent::Antigravity) {
         out.retain(|(key, _)| !key.to_string_lossy().eq_ignore_ascii_case("AGY_CLI_DISABLE_AUTO_UPDATE"));
         out.push(("AGY_CLI_DISABLE_AUTO_UPDATE".into(), "true".into()));
     }
     out
+}
+
+/// Discovers the official MiniMax Code CLI (`mcode 0.8.8`) entry point.
+/// Rejects missing or zero-byte files so startup never offers a broken launcher.
+pub(crate) fn mcode_command_in(local_app_data: &Path) -> Option<(PathBuf, PathBuf)> {
+    let cli_dir = local_app_data.join("MiniMaxCode").join("cli");
+    let cli_js = cli_dir
+        .join("node_modules")
+        .join("@minimax-ai")
+        .join("code")
+        .join("cli.js");
+    let js_ok = std::fs::metadata(&cli_js)
+        .map(|m| m.is_file() && m.len() > 0)
+        .unwrap_or(false);
+    if !js_ok {
+        return None;
+    }
+    let bundled_node = cli_dir.join("node.exe");
+    let node_bin = if std::fs::metadata(&bundled_node)
+        .map(|m| m.is_file() && m.len() > 0)
+        .unwrap_or(false)
+    {
+        bundled_node
+    } else {
+        std::env::var_os("PATH").and_then(|paths| {
+            std::env::split_paths(&paths)
+                .map(|p| p.join("node.exe"))
+                .find(|p| std::fs::metadata(p).map(|m| m.is_file() && m.len() > 0).unwrap_or(false))
+        })?
+    };
+    Some((node_bin, cli_js))
+}
+
+pub(crate) fn mcode_command_path() -> Option<(PathBuf, PathBuf)> {
+    let local = std::env::var_os("LOCALAPPDATA")?;
+    mcode_command_in(Path::new(&local))
+}
+
+/// Checks whether the installed `mcode` CLI version is readable from package.json.
+pub(crate) fn mcode_version_in(local_app_data: &Path) -> Option<String> {
+    let pkg = local_app_data
+        .join("MiniMaxCode")
+        .join("cli")
+        .join("node_modules")
+        .join("@minimax-ai")
+        .join("code")
+        .join("package.json");
+    let text = std::fs::read_to_string(pkg).ok()?;
+    let value: Value = serde_json::from_str(&text).ok()?;
+    value.get("version").and_then(Value::as_str).map(str::to_owned)
+}
+
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct CursorInstallProbe {
+    pub standalone_cli: Option<String>,
+    pub ide_detected: bool,
+    pub ide_path: Option<String>,
+    pub blocked_reason: Option<String>,
+}
+
+fn is_usable_file(path: &Path) -> bool {
+    std::fs::metadata(path)
+        .map(|m| m.is_file() && m.len() > 0)
+        .unwrap_or(false)
+}
+
+/// Distinguishes a real standalone ACP CLI (`cursor-agent` / `grok`) from the
+/// Electron IDE launchers (`cursor.cmd` / `grok-build.cmd`), which are NOT ACP
+/// servers and must never be impersonated or probed via private daemons.
+pub(crate) fn probe_cursor_install_in(search_dirs: &[PathBuf], ide_candidates: &[PathBuf]) -> CursorInstallProbe {
+    let cli_names = ["cursor-agent.exe", "cursor-agent.cmd", "grok.exe", "grok.cmd"];
+    let mut standalone_cli: Option<String> = None;
+    'outer: for dir in search_dirs {
+        for name in cli_names {
+            let candidate = dir.join(name);
+            if is_usable_file(&candidate) {
+                standalone_cli = Some(candidate.to_string_lossy().into_owned());
+                break 'outer;
+            }
+        }
+    }
+    let ide_path = ide_candidates
+        .iter()
+        .find(|p| is_usable_file(p))
+        .map(|p| p.to_string_lossy().into_owned());
+    let ide_detected = ide_path.is_some();
+    let blocked_reason = if standalone_cli.is_some() {
+        None
+    } else if ide_detected {
+        Some("检测到本机仅安装了 Grok Build / Cursor IDE，未发现独立的 cursor-agent / grok 命令行 ACP 运行时；已阻断连接，不会冒充接入或逆向私有守护进程。".into())
+    } else {
+        Some("未发现独立的 cursor-agent / grok 命令行 ACP 运行时；已阻断连接。".into())
+    };
+    CursorInstallProbe {
+        standalone_cli,
+        ide_detected,
+        ide_path,
+        blocked_reason,
+    }
+}
+
+pub(crate) fn cursor_install_probe() -> CursorInstallProbe {
+    let mut search_dirs: Vec<PathBuf> = Vec::new();
+    if let Some(paths) = std::env::var_os("PATH") {
+        search_dirs.extend(std::env::split_paths(&paths));
+    }
+    if let Some(home) = std::env::var_os("USERPROFILE") {
+        let h = PathBuf::from(home);
+        search_dirs.push(h.join(".grok").join("bin"));
+        search_dirs.push(h.join(".local").join("bin"));
+    }
+    if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+        let l = PathBuf::from(local);
+        search_dirs.push(l.join("cursor-agent"));
+        search_dirs.push(l.join("Programs").join("cursor-agent"));
+    }
+    let mut ide_candidates: Vec<PathBuf> = vec![
+        PathBuf::from(r"D:\cursor\resources\app\bin\grok-build.cmd"),
+        PathBuf::from(r"D:\cursor\resources\app\bin\cursor.cmd"),
+    ];
+    if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+        let l = PathBuf::from(local);
+        ide_candidates.push(l.join("Programs").join("cursor").join("resources").join("app").join("bin").join("grok-build.cmd"));
+        ide_candidates.push(l.join("Programs").join("cursor").join("resources").join("app").join("bin").join("cursor.cmd"));
+    }
+    if let Some(paths) = std::env::var_os("PATH") {
+        for dir in std::env::split_paths(&paths) {
+            ide_candidates.push(dir.join("grok-build.cmd"));
+            ide_candidates.push(dir.join("cursor.cmd"));
+        }
+    }
+    probe_cursor_install_in(&search_dirs, &ide_candidates)
+}
+
+/// Checks whether a state file (such as `jetski_state.pbtxt`) is currently
+/// exclusively held by another process without modifying its bytes.
+fn state_file_contended(path: &Path) -> bool {
+    if !path.is_file() {
+        return false;
+    }
+    let mut opts = std::fs::OpenOptions::new();
+    opts.read(true).write(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        opts.share_mode(0);
+    }
+    match opts.open(path) {
+        Ok(_) => false,
+        Err(err) => {
+            #[cfg(windows)]
+            {
+                // ERROR_SHARING_VIOLATION (32) or ERROR_LOCK_VIOLATION (33)
+                matches!(err.raw_os_error(), Some(32 | 33))
+            }
+            #[cfg(not(windows))]
+            {
+                err.kind() == std::io::ErrorKind::WouldBlock
+            }
+        }
+    }
+}
+
+/// Acquires an advisory exclusive lock file for the AGY isolated home so two
+/// Libravion hosts cannot launch competing `agy.exe` instances against the same
+/// `jetski_state.pbtxt`.
+fn try_acquire_agy_host_lock(root: &Path) -> Result<std::fs::File, String> {
+    let dir = root.join("antigravity-home");
+    std::fs::create_dir_all(&dir).map_err(|e| format!("无法创建隔离 AGY 目录：{e}"))?;
+    let lock_path = dir.join("agy-host.lock");
+    let mut opts = std::fs::OpenOptions::new();
+    opts.read(true).write(true).create(true).truncate(false);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        opts.share_mode(0);
+    }
+    opts.open(&lock_path)
+        .map_err(|_| "另一个进程正在占用 Antigravity 隔离状态文件（agy-host.lock）；已阻止重复启动".into())
+}
+
+/// Filters out `custom_provider:*` API-key models when MiniMax subscription
+/// models (`minimax/*`) are present, so switching models in Libravion never
+/// accidentally routes through a third-party paid API key.
+pub(crate) fn filter_minimax_subscription_catalog(mut catalog: AcpConfigCatalog) -> AcpConfigCatalog {
+    let has_sub = catalog.models.iter().any(|m| {
+        m.group == "minimax" || m.value.starts_with("minimax/")
+    });
+    if !has_sub {
+        return catalog;
+    }
+    catalog.models.retain(|m| {
+        m.group == "minimax" || (m.group.is_empty() && m.value.starts_with("minimax/"))
+    });
+    if let Some(current) = catalog.current_model.clone() {
+        if !catalog.model_value_allowed(&current) {
+            catalog.current_model = catalog.models.first().map(|m| m.value.clone());
+        }
+    } else {
+        catalog.current_model = catalog.models.first().map(|m| m.value.clone());
+    }
+    catalog
+}
+
+/// Reads `permissionMode` current value from raw `configOptions` JSON.
+fn find_permission_mode(raw_options: &Value) -> Option<(bool, Option<String>)> {
+    let arr = raw_options.as_array()?;
+    for item in arr {
+        if item.get("id").and_then(Value::as_str) == Some("permissionMode") {
+            let current = item.get("currentValue").and_then(Value::as_str).map(str::to_owned);
+            return Some((true, current));
+        }
+    }
+    Some((false, None))
+}
+
+/// Normalizes a path for case-insensitive Windows cwd equality comparison
+/// without loosening directory boundaries (different folders still fail).
+fn normalized_cwd_eq(a: &str, b: &str) -> bool {
+    if a == b {
+        return true;
+    }
+    if cfg!(windows) {
+        let norm = |s: &str| {
+            let mut v = s.replace('/', "\\");
+            while v.len() > 3 && v.ends_with('\\') {
+                v.pop();
+            }
+            v.to_ascii_lowercase()
+        };
+        norm(a) == norm(b)
+    } else {
+        false
+    }
 }
 
 fn dsh_install() -> DshInstallProbe {
@@ -262,7 +515,7 @@ fn agy_cli_identity_is_verified(hello: &AcpInitialize) -> bool {
 /// The Antigravity CLI inside a given local application data root. A zero
 /// length file is not a runnable CLI: reporting it as an installed CLI would
 /// offer a connection that can only fail.
-fn agy_command_path_in(local_app_data: &Path) -> Option<PathBuf> {
+pub(crate) fn agy_command_path_in(local_app_data: &Path) -> Option<PathBuf> {
     let candidate = local_app_data.join("agy").join("bin").join("agy.exe");
     let usable = std::fs::metadata(&candidate)
         .map(|meta| meta.is_file() && meta.len() > 0)
@@ -426,35 +679,45 @@ struct TestPeer {
     env: Vec<(String, String)>,
 }
 
-/// An AGY-specific transport wrapper that drops harmless protocol metadata
-/// before the shared client sees it. Tool/subagent updates are NOT dropped:
-/// the shared client rejects them as unsupported, which locks the turn.
+/// A transport wrapper for ACP servers (AGY, MiniMax Code, Cursor) that drops
+/// harmless protocol metadata notifications before the shared client sees them.
+/// Tool/subagent updates and permission requests are NOT dropped: the shared
+/// client rejects them as unsupported, which locks the turn.
 enum PreviewTransport {
     Plain(StdioAcpTransport),
-    Agy(StdioAcpTransport),
+    Filtered(StdioAcpTransport),
 }
 
 impl PreviewTransport {
     fn wrap(agent: PreviewAgent, transport: StdioAcpTransport) -> Self {
         match agent {
             PreviewAgent::Dsh => Self::Plain(transport),
-            PreviewAgent::Antigravity => Self::Agy(transport),
+            PreviewAgent::Antigravity | PreviewAgent::MiniMaxCode | PreviewAgent::CursorAgent => {
+                Self::Filtered(transport)
+            }
         }
     }
     fn inner(&self) -> &StdioAcpTransport {
         match self {
-            Self::Plain(t) | Self::Agy(t) => t,
+            Self::Plain(t) | Self::Filtered(t) => t,
         }
     }
     fn inner_mut(&mut self) -> &mut StdioAcpTransport {
         match self {
-            Self::Plain(t) | Self::Agy(t) => t,
+            Self::Plain(t) | Self::Filtered(t) => t,
         }
     }
 }
 
-fn is_agy_metadata_frame(value: &Value) -> bool {
-    if value.get("method").and_then(Value::as_str) != Some("session/update") || value.get("id").is_some() {
+fn is_harmless_metadata_frame(value: &Value) -> bool {
+    if value.get("id").is_some() {
+        return false;
+    }
+    let method = value.get("method").and_then(Value::as_str).unwrap_or("");
+    if method.starts_with("mcode/session/") {
+        return true;
+    }
+    if method != "session/update" {
         return false;
     }
     matches!(
@@ -489,9 +752,9 @@ impl AcpTransport for PreviewTransport {
     fn recv(&mut self, timeout: Duration) -> Result<Value, AcpError> {
         match self {
             Self::Plain(t) => t.recv(timeout),
-            Self::Agy(t) => loop {
+            Self::Filtered(t) => loop {
                 let value = t.recv(timeout)?;
-                if is_agy_metadata_frame(&value) {
+                if is_harmless_metadata_frame(&value) {
                     continue;
                 }
                 return Ok(value);
@@ -506,6 +769,8 @@ impl AcpTransport for PreviewTransport {
 struct Connection {
     client: AcpClient<PreviewTransport>,
     job: ProcessTree,
+    #[allow(dead_code)]
+    agy_lock: Option<std::fs::File>,
     hello: AcpInitialize,
     runtime_id: String,
     cwd: String,
@@ -554,7 +819,7 @@ fn list_native(client: &mut AcpClient<PreviewTransport>, cwd: &str) -> Result<BT
     for _ in 0..64 {
         let page = client.list_sessions(Some(cwd), cursor.as_deref(), WAIT).map_err(protocol)?;
         for row in page.sessions {
-            if row.cwd != cwd || !found.insert(row.session_id) {
+            if !normalized_cwd_eq(&row.cwd, cwd) || !found.insert(row.session_id) {
                 return Err("会话路径或身份冲突，已停止读取".into());
             }
         }
@@ -699,12 +964,27 @@ impl Host {
                 }
                 self.agy_safety_check()
             }
+            PreviewAgent::MiniMaxCode => {
+                mcode_command_path()
+                    .map(|_| ())
+                    .ok_or_else(|| "未找到可用的 MiniMax Code CLI（%LOCALAPPDATA%\\MiniMaxCode\\cli）".to_string())
+            }
+            PreviewAgent::CursorAgent => {
+                let probe = cursor_install_probe();
+                if probe.standalone_cli.is_some() {
+                    Ok(())
+                } else {
+                    Err(probe.blocked_reason.unwrap_or_else(|| "未发现独立的 cursor-agent / grok ACP 运行时".into()))
+                }
+            }
         }
     }
 
     fn agy_isolation_view(&self) -> Value {
-        let (gemini, _) = self.agy_isolated_dirs();
+        let (gemini, app_data) = self.agy_isolated_dirs();
         let proven = self.agy_isolation_proven();
+        let jetski_path = app_data.join("jetski_state.pbtxt");
+        let contention = state_file_contended(&jetski_path);
         let blocked = if agy_command_path().is_none() {
             Some("未找到可用的 Antigravity CLI（%LOCALAPPDATA%\\agy\\bin\\agy.exe）".to_string())
         } else {
@@ -720,9 +1000,15 @@ impl Host {
             "proven": proven,
             "verifiedCliVersion": AGY_VERIFIED_CLI_VERSION,
             "quotaAllowed": false,
+            "stateFileContention": contention,
+            "stateFileNote": if contention {
+                "检测到隔离目录内的 jetski_state.pbtxt 正被其他进程占用；请关闭重复实例后重试。"
+            } else {
+                "隔离状态文件位于 Libravion 专属 antigravity-acp 目录，未与用户全局目录混用。"
+            },
             "blockedReason": blocked,
             "globalHooksPresent": user_global_agy_hooks_present(),
-            "note": "官方 --gemini-dir/--app-data-dir/--include-default-customizations=false，且不设置 GEMINI_HOME。2026-12-18 进程打开追踪：一次完整 prompt 未打开用户 hooks/plugins/MCP/skills/rules/config.json。agy usage 仍禁用。",
+            "note": "官方 --gemini-dir/--app-data-dir/--include-default-customizations=false，且不设置 GEMINI_HOME。2026-12-18 进程打开追踪：一次完整 prompt 未打开用户 hooks/plugins/MCP/skills/rules/config.json。agy usage 与 agy login --status 均无隔离参数，实机会打开用户目录配置，因此保持阻断。",
         })
     }
 
@@ -760,6 +1046,24 @@ impl Host {
                 command.args(agy_launch_args(&gemini));
                 let env = preview_env(agent);
                 command.current_dir(workspace).env_clear().envs(env);
+                Ok(command)
+            }
+            PreviewAgent::MiniMaxCode => {
+                let (node_bin, cli_js) = mcode_command_path()
+                    .ok_or("未找到可用的 MiniMax Code CLI（%LOCALAPPDATA%\\MiniMaxCode\\cli）；未启动")?;
+                let mut command = Command::new(node_bin);
+                command.arg(cli_js).arg("acp");
+                command.current_dir(workspace).env_clear().envs(preview_env(agent));
+                Ok(command)
+            }
+            PreviewAgent::CursorAgent => {
+                let probe = cursor_install_probe();
+                let cli = probe.standalone_cli.ok_or_else(|| {
+                    probe.blocked_reason.unwrap_or_else(|| "未发现独立的 cursor-agent / grok ACP 运行时；未启动".into())
+                })?;
+                let mut command = Command::new(cli);
+                command.arg("acp");
+                command.current_dir(workspace).env_clear().envs(preview_env(agent));
                 Ok(command)
             }
         }
@@ -952,6 +1256,17 @@ impl Host {
         let workspace = self.workspace(agent);
         std::fs::create_dir_all(&workspace).map_err(|e| format!("无法创建 Preview 工作目录：{e}"))?;
         let cwd = workspace.to_string_lossy().into_owned();
+        let is_test_peer = {
+            #[cfg(test)]
+            { self.test_peer.is_some() }
+            #[cfg(not(test))]
+            { false }
+        };
+        let agy_lock = if agent == PreviewAgent::Antigravity && !is_test_peer {
+            Some(try_acquire_agy_host_lock(&self.root)?)
+        } else {
+            None
+        };
         let mut command = self.build_command(agent, &workspace)?;
         {
             let mut inner = self.inner.lock().map_err(|_| "Native Preview 状态已锁定".to_string())?;
@@ -991,10 +1306,15 @@ impl Host {
                 return Err(format!("ACP 初始化失败：{}", protocol(error)));
             }
         };
-        if hello.protocol_version != 1 || !hello.session_list || !hello.session_resume {
+        let caps_ok = if agent == PreviewAgent::CursorAgent {
+            hello.protocol_version == 1 && hello.session_list
+        } else {
+            hello.protocol_version == 1 && hello.session_list && hello.session_resume
+        };
+        if !caps_ok {
             client.shutdown();
             let _ = stop_job(&job);
-            return Err("该 Agent 未声明 ACP protocolVersion=1 及 session/list+resume 能力；Preview 未建立".into());
+            return Err("该 Agent 未声明 ACP protocolVersion=1 及所需会话能力；Preview 未建立".into());
         }
         // The isolation proof is bound to the verified CLI identity. Another
         // Antigravity CLI is not covered by the 2026-12-18 trace, so the
@@ -1018,6 +1338,7 @@ impl Host {
         Ok(Connection {
             client,
             job,
+            agy_lock,
             hello,
             runtime_id,
             cwd,
@@ -1049,7 +1370,7 @@ impl Host {
             // and for both Preview agents here, so a GUI smoke can prove zero
             // provider starts for Codex, DSH and AGY.
             if self.is_no_provider_mode() {
-                for agent in [PreviewAgent::Dsh, PreviewAgent::Antigravity] {
+                for agent in ALL_PREVIEW_AGENTS {
                     inner.last_error.insert(
                         agent.key().to_string(),
                         "无 Provider GUI 测试模式：已禁用自动初始化（LIBRAVION_GUI_NO_PROVIDER=1）".into(),
@@ -1059,7 +1380,7 @@ impl Host {
             }
             // Legacy Preview-only operator switch kept for old smoke scripts.
             if std::env::var("LIBRAVION_NATIVE_PREVIEW_AUTOSTART").ok().as_deref() == Some("0") {
-                for agent in [PreviewAgent::Dsh, PreviewAgent::Antigravity] {
+                for agent in ALL_PREVIEW_AGENTS {
                     inner.last_error.insert(
                         agent.key().to_string(),
                         "自动初始化已禁用（LIBRAVION_NATIVE_PREVIEW_AUTOSTART=0；操作员/测试开关）".into(),
@@ -1068,7 +1389,7 @@ impl Host {
                 return;
             }
             let mut targets = Vec::new();
-            for agent in [PreviewAgent::Dsh, PreviewAgent::Antigravity] {
+            for agent in ALL_PREVIEW_AGENTS {
                 let key = agent.key();
                 if inner.connections.contains_key(key) || inner.connecting.contains(key) {
                     continue;
@@ -1181,7 +1502,36 @@ impl Host {
             if conn.blocked {
                 return Err("连接已锁定，请断开并重新连接".into());
             }
-            let open = conn.client.new_session(&conn.cwd.clone(), WAIT).map_err(protocol)?;
+            let (mut open, raw_options) = conn.client.new_session_raw(&conn.cwd.clone(), WAIT).map_err(protocol)?;
+            if agent == PreviewAgent::MiniMaxCode {
+                // MiniMax Code defaults permissionMode to "bypassPermissions".
+                // Lock it to "default" (Ask) fail-closed before returning the session.
+                if let Some((true, current)) = find_permission_mode(&raw_options) {
+                    if current.as_deref() != Some("default") {
+                        let resp = match conn.client.set_raw_config_option(&open.session_id, "permissionMode", "default", WAIT) {
+                            Ok(resp) => resp,
+                            Err(err) => {
+                                conn.blocked = true;
+                                conn.block_reason = Some("MiniMax Code 未确认切换权限模式为 default，已阻断会话".into());
+                                return Err(format!("MiniMax Code 权限模式收紧失败：{}", protocol(err)));
+                            }
+                        };
+                        let updated = resp.get("configOptions").unwrap_or(&Value::Null);
+                        let confirmed = find_permission_mode(updated)
+                            .and_then(|(found, val)| found.then_some(val).flatten());
+                        if confirmed.as_deref() != Some("default") {
+                            conn.blocked = true;
+                            conn.block_reason = Some("MiniMax Code 未确认 permissionMode=default，已阻断会话".into());
+                            return Err("MiniMax Code 未确认 permissionMode=default，已阻断会话".into());
+                        }
+                        if let Ok(parsed) = AcpConfigCatalog::from_config_options(updated) {
+                            open.config = parsed;
+                        }
+                    }
+                }
+                open.config = filter_minimax_subscription_catalog(open.config);
+                conn.client.replace_session_catalog(&open.session_id, open.config.clone());
+            }
             (open, conn.cwd.clone())
         };
         let count = inner.book.sessions.iter().filter(|s| s.agent == key).count();
@@ -1250,6 +1600,9 @@ impl Host {
             if conn.blocked {
                 return Err("连接已锁定，请断开并重新连接".into());
             }
+            if !conn.hello.session_resume {
+                return Err("该 Agent 未声明 session/resume 能力，无法恢复历史会话；请新建会话。".into());
+            }
             if conn.open.contains(&sid) {
                 return Err("会话已经打开".into());
             }
@@ -1265,7 +1618,30 @@ impl Host {
                 None => conn.client.resume_session(&sid, &cwd, WAIT),
             };
             match result {
-                Ok(config) => config,
+                Ok(mut config) => {
+                    if agent == PreviewAgent::MiniMaxCode {
+                        // Lock permissionMode to "default" on resume too.
+                        let resp = match conn.client.set_raw_config_option(&sid, "permissionMode", "default", WAIT) {
+                            Ok(resp) => resp,
+                            Err(err) => {
+                                conn.blocked = true;
+                                conn.block_reason = Some("MiniMax Code 恢复时未能确认 permissionMode=default，已阻断".into());
+                                return Err(format!("MiniMax Code 权限模式收紧失败：{}", protocol(err)));
+                            }
+                        };
+                        let updated = resp.get("configOptions").unwrap_or(&Value::Null);
+                        let confirmed = find_permission_mode(updated)
+                            .and_then(|(found, val)| found.then_some(val).flatten());
+                        if confirmed.as_deref() != Some("default") {
+                            conn.blocked = true;
+                            conn.block_reason = Some("MiniMax Code 恢复时未确认 permissionMode=default，已阻断".into());
+                            return Err("MiniMax Code 恢复时未确认 permissionMode=default，已阻断".into());
+                        }
+                        config = filter_minimax_subscription_catalog(config);
+                        conn.client.replace_session_catalog(&sid, config.clone());
+                    }
+                    config
+                }
                 Err(error) => {
                     conn.blocked = true;
                     conn.block_reason = Some(protocol(error.clone()));
@@ -1318,8 +1694,22 @@ impl Host {
             if !conn.open.contains(&sid) {
                 return Err("会话尚未打开，请先新建或恢复会话".into());
             }
-            conn.client.set_config_option_for_preview(
-                &sid, key, value, WAIT, matches!(agent, PreviewAgent::Antigravity),
+            conn.client.set_config_option_for_preview_filtered(
+                &sid,
+                key,
+                value,
+                WAIT,
+                matches!(
+                    agent,
+                    PreviewAgent::Antigravity | PreviewAgent::MiniMaxCode | PreviewAgent::CursorAgent
+                ),
+                |catalog| {
+                    if agent == PreviewAgent::MiniMaxCode {
+                        filter_minimax_subscription_catalog(catalog)
+                    } else {
+                        catalog
+                    }
+                },
             )
         };
         let config = match config {
@@ -1382,8 +1772,21 @@ impl Host {
         if !list_native(&mut conn.client, &cwd)?.contains(&sid) {
             return Err("原生会话身份未确认，未读取设置。".into());
         }
-        let config = conn.client.recheck_preview_config(&sid, &cwd, &expected.model, expected.effort.as_deref(), WAIT)
-            .map_err(|_| "未收到与所选模型和思考强度一致的新设置；仍未发送消息。".to_string())?;
+        let config = conn.client.recheck_preview_config_filtered(
+            &sid,
+            &cwd,
+            &expected.model,
+            expected.effort.as_deref(),
+            WAIT,
+            |catalog| {
+                if agent == PreviewAgent::MiniMaxCode {
+                    filter_minimax_subscription_catalog(catalog)
+                } else {
+                    catalog
+                }
+            },
+        )
+        .map_err(|_| "未收到与所选模型和思考强度一致的新设置；仍未发送消息。".to_string())?;
         let mut next = inner.book.clone();
         let session = &mut next.sessions[index];
         session.selection_drift = None;
@@ -1653,8 +2056,7 @@ impl Host {
 
     fn read_quota(&self, inner: &mut Inner, agent: PreviewAgent) -> Result<(), String> {
         // Unified no-provider GUI mode: reject AGY quota BEFORE any workspace
-        // directory creation or `agy usage --json` CLI launch. DSH quota is a
-        // local static value and does not spawn anything; only AGY has a start.
+        // directory creation or `agy usage --json` CLI launch.
         if matches!(agent, PreviewAgent::Antigravity) && self.is_no_provider_mode() {
             return Err("无 Provider GUI 测试模式已禁用 AGY 只读额度查询（LIBRAVION_GUI_NO_PROVIDER=1）；未创建工作目录、未启动 CLI".into());
         }
@@ -1677,6 +2079,28 @@ impl Host {
                 // was read. Refuse before creating a workspace or spawning the CLI.
                 Err("AGY usage 没有官方隔离参数，实机会打开用户目录下的插件配置；未创建工作目录、未启动额度查询".into())
             }
+            PreviewAgent::MiniMaxCode => {
+                inner.quota.insert(
+                    "minimax-code".into(),
+                    json!({
+                        "status": "unavailable",
+                        "detail": "mcode 没有非交互的额度命令；官方入口为 MiniMax Code 设置或会话内 /status。",
+                        "buckets": [],
+                    }),
+                );
+                Ok(())
+            }
+            PreviewAgent::CursorAgent => {
+                inner.quota.insert(
+                    "cursor-agent".into(),
+                    json!({
+                        "status": "unavailable",
+                        "detail": "官方未提供个人额度的 CLI 或 API；仅在 grok.com/dashboard/usage 与编辑器设置查看。",
+                        "buckets": [],
+                    }),
+                );
+                Ok(())
+            }
         }
     }
 
@@ -1694,6 +2118,12 @@ impl Host {
         } else {
             "AGY 安全启动条件未满足；仅 AGY 被阻断，不影响 Codex/DSH".to_string()
         };
+        let mcode_path = mcode_command_path();
+        let mcode_available = mcode_path.is_some();
+        let mcode_version = std::env::var_os("LOCALAPPDATA")
+            .and_then(|local| mcode_version_in(Path::new(&local)));
+        let cursor_probe = cursor_install_probe();
+        let cursor_available = cursor_probe.standalone_cli.is_some();
         let agents = json!({
             "dsh": self.agent_view(inner, PreviewAgent::Dsh, json!({
                 "kind": "dsh",
@@ -1708,6 +2138,29 @@ impl Host {
                 "path": agy_path.as_ref().map(|p| p.to_string_lossy().into_owned()),
                 "detail": agy_detail,
                 "isolation": agy_isolation,
+            })),
+            "minimax-code": self.agent_view(inner, PreviewAgent::MiniMaxCode, json!({
+                "kind": "minimax-code",
+                "available": mcode_available,
+                "version": mcode_version,
+                "path": mcode_path.as_ref().map(|(_, cli)| cli.to_string_lossy().into_owned()),
+                "permissionPosture": "default-enforced",
+                "detail": if mcode_available {
+                    "已发现官方 MiniMax Code CLI；会话启动时强制将权限模式收紧为 default，并过滤自定义 API Key 模型。"
+                } else {
+                    "未找到可用的 MiniMax Code CLI（%LOCALAPPDATA%\\MiniMaxCode\\cli）"
+                },
+            })),
+            "cursor-agent": self.agent_view(inner, PreviewAgent::CursorAgent, json!({
+                "kind": "cursor-agent",
+                "available": cursor_available,
+                "ideDetected": cursor_probe.ide_detected,
+                "idePath": cursor_probe.ide_path,
+                "path": cursor_probe.standalone_cli,
+                "blockedReason": cursor_probe.blocked_reason,
+                "detail": cursor_probe.blocked_reason.clone().unwrap_or_else(|| {
+                    "已发现独立的 cursor-agent / grok ACP CLI 运行时。".to_string()
+                }),
             })),
         });
         let sessions: Vec<Value> = inner.book.sessions.iter().map(|s| self.session_view(inner, s)).collect();
@@ -1746,9 +2199,19 @@ impl Host {
                 "detail": "DSH ACP 未提供已核验的额度接口；请人工登记",
                 "buckets": [],
             }),
+            None if matches!(agent, PreviewAgent::MiniMaxCode) => json!({
+                "status": "unavailable",
+                "detail": "mcode 没有非交互的额度命令；官方入口为 MiniMax Code 设置或会话内 /status。",
+                "buckets": [],
+            }),
+            None if matches!(agent, PreviewAgent::CursorAgent) => json!({
+                "status": "unavailable",
+                "detail": "官方未提供个人额度的 CLI 或 API；仅在 grok.com/dashboard/usage 与编辑器设置查看。",
+                "buckets": [],
+            }),
             None => json!({
                 "status": "notRead",
-                "detail": "尚未读取；点击后仅调用 agy usage --json 只读采样",
+                "detail": "尚未读取；现有隔离门禁禁用额度读取",
                 "buckets": [],
             }),
         };

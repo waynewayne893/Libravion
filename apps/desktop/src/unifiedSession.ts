@@ -183,7 +183,14 @@ function previewActivity(
   return { requestId: last.request, stage, startedAt: timing?.startedAt ?? null, finishedAt: timing?.finishedAt ?? null }
 }
 
-/** Every host session (DeepSeek Harness and Antigravity) joins one list. */
+/** Every host session (DSH, Antigravity, MiniMax Code, Cursor) joins one list. */
+function unifiedAgentIdForPreview(agent: PreviewAgent): UnifiedAgentId {
+  if (agent === 'antigravity') return 'antigravity'
+  if (agent === 'minimax-code') return 'minimax-code'
+  if (agent === 'cursor-agent') return 'cursor-agent'
+  return 'deepseek-harness'
+}
+
 export function previewSessionsToUnified(
   snapshot: PreviewSnapshot | null,
   streaming: { agent: PreviewAgent; id: string; request?: string; observedStage?: ActivityStage; startedAt?: number } | null,
@@ -192,7 +199,7 @@ export function previewSessionsToUnified(
   const sessions = snapshot?.sessions ?? []
   return sessions.map(session => ({
     key: `${session.agent}:${session.id}`,
-    agentId: session.agent === 'antigravity' ? 'antigravity' : 'deepseek-harness',
+    agentId: unifiedAgentIdForPreview(session.agent),
     sourceId: session.id,
     title: session.title,
     ...activityField(previewActivity(session, streaming?.agent === session.agent && streaming.id === session.id ? streaming : null, timings)),

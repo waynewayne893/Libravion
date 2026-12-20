@@ -4,6 +4,7 @@ use tauri::{webview::NewWindowResponse, Url, WebviewUrl, WebviewWindowBuilder};
 
 pub mod agent_adapter;
 mod agent_account;
+mod agent_auth;
 pub mod continuity;
 pub mod dsh_native;
 mod dsh_live;
@@ -421,6 +422,7 @@ fn is_entry(url: &Url) -> bool {
 fn main() {
     tauri::Builder::default()
         .manage(google_identity::Host::default())
+        .manage(agent_auth::Host::default())
         .invoke_handler(tauri::generate_handler![
             workspace,
             pick_project_folder,
@@ -444,6 +446,7 @@ fn main() {
             native_preview_request,
             gui_test_mode,
             agent_account_request,
+            agent_auth::agent_auth_request,
             google_identity::google_identity_status,
             google_identity::google_identity_start,
             google_identity::google_identity_clear,
@@ -512,6 +515,7 @@ fn main() {
                     api.prevent_close();
                     return;
                 }
+                window.state::<agent_auth::Host>().close();
                 let core = window.state::<Core>();
                 match core.registry.try_lock() {
                     Ok(mut registry) => {

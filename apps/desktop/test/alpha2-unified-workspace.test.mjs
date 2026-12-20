@@ -986,13 +986,13 @@ test('a late send receipt clears only its original draft and does not navigate a
   }
 })
 
-test('home admits only Codex plus DSH, retaining each pending draft and send gate', async () => {
+test('home admits Codex plus one preview-host agent, serializing other preview agents', async () => {
   const cx = Promise.withResolvers()
-  const ds = Promise.withResolvers()
+  const agy = Promise.withResolvers()
   const calls = []
   const r = await mount(baseProps({
     onStartCodexSession: text => { calls.push(['codex', text]); return cx.promise },
-    onStartPreviewSession: (text, _model, _effort, agent) => { calls.push([agent, text]); return ds.promise },
+    onStartPreviewSession: (text, _model, _effort, agent) => { calls.push([agent, text]); return agy.promise },
   }))
   const input = () => r.root.findByType('textarea')
   const pick = title => act(async () => {
@@ -1008,22 +1008,23 @@ test('home admits only Codex plus DSH, retaining each pending draft and send gat
     const codexText = input().props.value
     await submit()
     await pick('比较可选方案')
+    const agyText = input().props.value
     await submit()
     await pick('梳理工作优先级')
     const dshText = input().props.value
     await submit()
-    assert.deepEqual(calls, [['codex', codexText], ['deepseek-harness', dshText]])
+    assert.deepEqual(calls, [['codex', codexText], ['antigravity', agyText]])
     await act(async () => { cx.resolve(true); await cx.promise })
     assert.equal(input().props.value, dshText)
     await submit()
     assert.equal(calls.length, 2, 'one completion must not release the other runtime')
   } finally {
-    await act(async () => { cx.resolve(false); ds.resolve(false); await ds.promise })
+    await act(async () => { cx.resolve(false); agy.resolve(false); await agy.promise })
     await act(async () => { r.unmount() })
   }
 })
 
-test('the window bottom dock has a left profile entry and graphic shortcuts for all three primary agents', async () => {
+test('the window bottom dock has a left profile entry and graphic shortcuts for configured agents', async () => {
   const props = baseProps()
   props.manifests = [...props.manifests, { ...props.manifests[0], agentId: 'minimax-code', displayName: 'MiniMax Code' }]
   const r = await mount(props)
@@ -1031,8 +1032,8 @@ test('the window bottom dock has a left profile entry and graphic shortcuts for 
   assert.equal(dock.type, 'footer')
   assert.ok(!r.root.findByType('aside').findAll(node => node === dock).length)
   const names = dock.findAllByType('button').map(button => button.props['aria-label'])
-  assert.deepEqual(names, ['账户与设置', 'Codex 状态', 'DeepSeek Harness 状态', 'Antigravity 状态'])
-  for (const button of dock.findAllByType('button').slice(1, 4)) {
+  assert.deepEqual(names, ['账户与设置', 'Codex 状态', 'DeepSeek Harness 状态', 'Antigravity 状态', 'MiniMax Code 状态'])
+  for (const button of dock.findAllByType('button').slice(1, 5)) {
     assert.equal(button.findAllByType('svg').length, 1)
     assert.equal(button.findAll(node => node.type === 'span' && typeof node.props.children === 'string').length, 0)
   }
