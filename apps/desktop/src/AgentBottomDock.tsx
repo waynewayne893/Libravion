@@ -52,7 +52,9 @@ export function AgentBottomDock({ manifests, onSettings, onAgentSettings }: {
         setOpen(null)
       }}>
       <div ref={profileGroup} className="alpha2-dock-profile" onBlur={event => {
-        if (open === 'profile' && !event.currentTarget.contains(event.relatedTarget)) setOpen(null)
+        // WebView2 can report a null destination during accessibility-driven focus.
+        // Only dismiss on a confirmed outside target; pointer and Escape still work.
+        if (open === 'profile' && event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(null)
       }}>
         <button type="button" id="agent-dock-profile" ref={profileButton}
           className="alpha2-dock-profile-trigger" aria-label="账户与设置" title="账户与设置"

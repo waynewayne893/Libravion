@@ -1064,6 +1064,13 @@ test('the profile disclosure reports local mode, closes on Escape, and opens exi
     assert.equal(trigger().props['aria-expanded'], true)
     assert.match(textOf(menu()), /本地模式/)
     assert.match(textOf(menu()), /Google 登录尚未配置/)
+    const group = () => dock().findByProps({ className: 'alpha2-dock-profile' })
+    const surface = { contains: () => false }
+    await act(async () => group().props.onBlur({ currentTarget: surface, relatedTarget: null }))
+    assert.equal(trigger().props['aria-expanded'], true, 'an unknown WebView2 focus destination is not proof of leaving')
+    await act(async () => group().props.onBlur({ currentTarget: surface, relatedTarget: {} }))
+    assert.equal(trigger().props['aria-expanded'], false, 'a known outside focus dismisses the disclosure')
+    await act(async () => trigger().props.onClick())
     assert.equal(menu().findAllByType('button').length, 1, 'Google status is not a fake login action')
     await act(async () => dock().props.onKeyDown({ key: 'Escape', stopPropagation() {} }))
     assert.equal(trigger().props['aria-expanded'], false)
