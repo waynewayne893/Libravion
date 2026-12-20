@@ -2445,9 +2445,9 @@ mod tests {
 
     #[test]
     fn idle_agy_coordination_lock_is_not_copied_but_durable_files_are() {
-        let dir = tempfile::tempdir().unwrap();
-        let source = dir.path().join("workspace-v1");
-        let destination = dir.path().join("snapshot");
+        let root = temp_root("snapshot-idle-agy-lock");
+        let source = root.join("workspace-v1");
+        let destination = root.join("snapshot");
         let agy = source.join("native-preview").join("antigravity-home");
         std::fs::create_dir_all(&agy).unwrap();
         let lock = agy.join("agy-host.lock");
