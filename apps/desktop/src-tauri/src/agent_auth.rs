@@ -448,10 +448,6 @@ impl Host {
         true
     }
 
-    pub(crate) fn login_in_progress(&self) -> bool {
-        self.inner.lock().map_or(true, |inner| !inner.jobs.is_empty())
-    }
-
     pub fn handle(&self, request: Request) -> Result<Value, String> {
         if request_blocked_during_update(&request) {
             let inner = self.inner.lock().map_err(|_| "授权状态暂不可用".to_owned())?;

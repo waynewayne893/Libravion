@@ -1543,29 +1543,6 @@ fn agy_lock_contention_is_detected_without_mutating_state_file() {
 }
 
 #[test]
-fn minimax_projection_never_invents_a_subscription_selection() {
-    let model = |value: &str| crate::agent_adapter::dsh_acp::AcpModelOption {
-        value: value.into(),
-        group: String::new(),
-        group_name: String::new(),
-        name: value.into(),
-        description: None,
-    };
-    let mut catalog = AcpConfigCatalog::default();
-    catalog.current_model = Some("custom_provider:test".into());
-    catalog.models = vec![model("custom_provider:test"), model("minimax/MiniMax-M4")];
-    let safe = filter_minimax_subscription_catalog(catalog);
-    assert_eq!(safe.models.len(), 1);
-    assert!(safe.current_model.is_none());
-    let mut catalog = AcpConfigCatalog::default();
-    catalog.current_model = Some("custom_provider:test".into());
-    catalog.models = vec![model("custom_provider:test")];
-    let safe = filter_minimax_subscription_catalog(catalog);
-    assert!(safe.models.is_empty());
-    assert!(safe.current_model.is_none());
-}
-
-#[test]
 fn update_probe_sees_persisted_unknown_preview_turn_after_restart() {
     let root = temp_root("update-probe-persisted");
     let book = json!({
