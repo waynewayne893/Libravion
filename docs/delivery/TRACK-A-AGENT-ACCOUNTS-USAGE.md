@@ -4,7 +4,7 @@
 
 - 分支：`zcode/track-a-agent-accounts-usage`（自 `minimax/ux-001-triple-agent` @ `754294a62267f1b74d379f3a5949d9c862782e5e`）
 - 工作树：`worktrees/track-a-agent-accounts-usage/Libravion`
-- 远端核对：`origin/main` = `6a430f45b7171ed02cf0af7e71e48113d4ce8418`（2026-12-14，仅文档变更）；`origin/minimax/ux-001-triple-agent` = `754294a62…`。任务分支未推送，未创建 PR，未合并 `main`。
+- 远端核对：`origin/main` = `6a430f45b7171ed02cf0af7e71e48113d4ce8418`（2026-12-14，仅文档变更）；`origin/minimax/ux-001-triple-agent` = `754294a62…`。已按 Human 后续明确授权推送任务分支 `origin/zcode/track-a-agent-accounts-usage` 并创建 Draft PR [#25](https://github.com/waynewayne893/Libravion/pull/25)（base `minimax/ux-001-triple-agent`）。未合并 `main`。
 - 状态：**OFFLINE VERIFIED — REAL-ACCOUNT VERIFICATION PENDING**。`execution=succeeded`（离线验证完成），`review=pending`，`acceptance=pending`。这是执行者交付，不是 Human 验收。
 
 ## 输入与候选
@@ -19,7 +19,7 @@
 
 `reports/` 被 `.gitignore` 忽略，候选二进制只在本机工作树，不随提交入库。
 
-授权与边界（本会话 `/goal`，R2）：独立分支与独立工作树内的编辑、构建与离线测试。未推送、未建 PR、未合并 `main`；未读取或复制 Token / Cookie / 登录目录；未登录、未付费、未改系统权限；未启动子 Agent；未新增计费资源或凭据；未抓取非公开接口；未新增页面。
+授权与边界：本会话 `/goal`（R2）授权独立分支与独立工作树内的编辑、构建与离线测试；随后 Human 明确授权推送任务分支并创建 Draft PR（`zcode/track-a-agent-accounts-usage` → `origin`，PR #25，base `minimax/ux-001-triple-agent`）。未合并 `main`；未读取或复制 Token / Cookie / 登录目录；未登录、未付费、未改系统权限；未启动子 Agent；未新增计费资源或凭据；未抓取非公开接口；未新增页面。
 
 ## 五 Agent 验收表
 
@@ -98,8 +98,8 @@
   "executor": "ZCode local (Windows)",
   "authorization": {
     "level": "R2",
-    "scope": "独立分支与独立工作树内编辑、构建、离线测试；不推送、不建 PR、不合并 main、不读取或复制凭据、不登录/付费/改系统权限",
-    "ref": "本会话用户 /goal 指令（2026-12-19）"
+    "scope": "独立分支与独立工作树内编辑、构建、离线测试；随后经 Human 明确授权推送任务分支并创建 Draft PR #25（base minimax/ux-001-triple-agent）；不合并 main、不读取或复制凭据、不登录/付费/改系统权限",
+    "ref": "本会话用户 /goal 指令（2026-12-19）；本会话用户后续授权：“对，都做一下，这里建立新的”"
   },
   "criteria_ref": "本会话用户 /goal 指令：五家逐项核对、只读额度、不做汇总、一次性交付",
   "runs": [],
