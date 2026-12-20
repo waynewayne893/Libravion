@@ -2447,7 +2447,7 @@ mod tests {
     fn idle_agy_coordination_lock_is_not_copied_but_durable_files_are() {
         let root = temp_root("snapshot-idle-agy-lock");
         let source = root.join("workspace-v1");
-        let destination = root.join("snapshot");
+        let data = app_data(&root);
         let agy = source.join("native-preview").join("antigravity-home");
         std::fs::create_dir_all(&agy).unwrap();
         let lock = agy.join("agy-host.lock");
@@ -2463,7 +2463,17 @@ mod tests {
         assert_eq!(std::fs::File::open(&lock).unwrap_err().raw_os_error(), Some(32));
         std::fs::write(agy.join("jetski_state.pbtxt"), b"durable state").unwrap();
         std::fs::write(source.join("agy-host.lock"), b"unrelated file").unwrap();
-        assert_eq!(copy_snapshot_files(&source, &destination).unwrap(), 2);
+        let service = Service::load(&data, "0.2.0-preview.1").unwrap();
+        let db = Mutex::new(Store::open(&source.join("workspace.sqlite3")).unwrap());
+        {
+            let mut store = db.lock().unwrap();
+            store.edit(Edit::Project { name: "Before update".into() }).unwrap();
+            store.edit(Edit::Session { project: Some(1), name: "Session A".into() }).unwrap();
+            store.edit(Edit::Session { project: Some(1), name: "Session B".into() }).unwrap();
+        }
+        let id = service.create_snapshot("install", "0.2.0-preview.1", "0.2.0-preview.3", &db).unwrap();
+        let destination = root.join("updater").join("snapshots").join(&id).join("workspace-v1");
+        assert_seeded(&Store::open(&destination.join("workspace.sqlite3")).unwrap());
         let copied_agy = destination.join("native-preview").join("antigravity-home");
         assert!(!copied_agy.join("agy-host.lock").exists());
         assert_eq!(std::fs::read(copied_agy.join("jetski_state.pbtxt")).unwrap(), b"durable state");
