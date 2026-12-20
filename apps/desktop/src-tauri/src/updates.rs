@@ -1814,6 +1814,10 @@ fn copy_snapshot_files(source: &Path, destination: &Path) -> Result<u32, String>
     if !source.is_dir() {
         return Ok(0);
     }
+    // AGY keeps this coordination file open exclusively for the life of
+    // its connection. It contains no durable state and is not restored.
+    // Do not exclude Antigravity state files or relax the live-task gate.
+    let agy_host_lock = source.join("native-preview").join("antigravity-home").join("agy-host.lock");
     let mut count = 0u32;
     for entry in fs::read_dir(source).map_err(|e| format!("读取工作区失败：{e}"))? {
         let entry = entry.map_err(|e| e.to_string())?;
@@ -1824,12 +1828,15 @@ fn copy_snapshot_files(source: &Path, destination: &Path) -> Result<u32, String>
         {
             continue;
         }
-        copy_snapshot_entry(&entry.path(), &destination.join(&name), &mut count)?;
+        copy_snapshot_entry(&entry.path(), &destination.join(&name), &agy_host_lock, &mut count)?;
     }
     Ok(count)
 }
 
-fn copy_snapshot_entry(source: &Path, destination: &Path, count: &mut u32) -> Result<(), String> {
+fn copy_snapshot_entry(source: &Path, destination: &Path, agy_host_lock: &Path, count: &mut u32) -> Result<(), String> {
+    if source == agy_host_lock {
+        return Ok(());
+    }
     let metadata = fs::symlink_metadata(source).map_err(|e| e.to_string())?;
     if metadata.file_type().is_symlink() {
         return Ok(());
@@ -1838,7 +1845,7 @@ fn copy_snapshot_entry(source: &Path, destination: &Path, count: &mut u32) -> Re
         fs::create_dir_all(destination).map_err(|e| e.to_string())?;
         for entry in fs::read_dir(source).map_err(|e| e.to_string())? {
             let entry = entry.map_err(|e| e.to_string())?;
-            copy_snapshot_entry(&entry.path(), &destination.join(entry.file_name()), count)?;
+            copy_snapshot_entry(&entry.path(), &destination.join(entry.file_name()), agy_host_lock, count)?;
         }
     } else if metadata.is_file() {
         if let Some(parent) = destination.parent() {
@@ -2434,6 +2441,35 @@ mod tests {
         reopened.reconcile(turn, "native-turn", "confirmed reply").unwrap();
         assert_eq!(reopened.unsettled_turn_count().unwrap(), 0);
         assert!(persisted_store_tasks(&reopened).is_empty());
+    }
+
+    #[test]
+    fn idle_agy_coordination_lock_is_not_copied_but_durable_files_are() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("workspace-v1");
+        let destination = dir.path().join("snapshot");
+        let agy = source.join("native-preview").join("antigravity-home");
+        std::fs::create_dir_all(&agy).unwrap();
+        let lock = agy.join("agy-host.lock");
+        let mut open = std::fs::OpenOptions::new();
+        open.create_new(true).read(true).write(true);
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            open.share_mode(0);
+        }
+        let held = open.open(&lock).unwrap();
+        #[cfg(windows)]
+        assert_eq!(std::fs::File::open(&lock).unwrap_err().raw_os_error(), Some(32));
+        std::fs::write(agy.join("jetski_state.pbtxt"), b"durable state").unwrap();
+        std::fs::write(source.join("agy-host.lock"), b"unrelated file").unwrap();
+        assert_eq!(copy_snapshot_files(&source, &destination).unwrap(), 2);
+        let copied_agy = destination.join("native-preview").join("antigravity-home");
+        assert!(!copied_agy.join("agy-host.lock").exists());
+        assert_eq!(std::fs::read(copied_agy.join("jetski_state.pbtxt")).unwrap(), b"durable state");
+        assert_eq!(std::fs::read(destination.join("agy-host.lock")).unwrap(), b"unrelated file");
+        assert!(lock.is_file());
+        drop(held);
     }
 
     #[test]

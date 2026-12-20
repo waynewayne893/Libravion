@@ -188,11 +188,13 @@ export function SoftwareUpdatePanel({ api }: { api: SoftwareUpdateApi }) {
     try {
       const outcome = await api.install(status.channel, update.version, event => setProgress(event))
       if (outcome.status === 'blocked_by_active_tasks') {
+        setProgress(null)
         setBlockedTasks(outcome.activeTasks ?? [])
         setMessage(outcome.message || '检测到后台任务，更新已暂停。')
       }
       await refreshStatus()
     } catch (error) {
+      setProgress(null)
       setMessage(String(error))
       await refreshStatus().catch(() => undefined)
     } finally {
@@ -209,11 +211,13 @@ export function SoftwareUpdatePanel({ api }: { api: SoftwareUpdateApi }) {
     try {
       const outcome = await api.rollback(target, event => setProgress(event))
       if (outcome.status === 'blocked_by_active_tasks') {
+        setProgress(null)
         setBlockedTasks(outcome.activeTasks ?? [])
         setMessage(outcome.message || '检测到后台任务，回滚已暂停。')
       }
       await refreshStatus()
     } catch (error) {
+      setProgress(null)
       setMessage(String(error))
       await refreshStatus().catch(() => undefined)
     } finally {

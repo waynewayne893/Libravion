@@ -183,6 +183,19 @@ test('disables update while background Agent tasks are running and surfaces back
   assert.match(text, /DeepSeek Harness（Live）任务正在运行/)
 })
 
+test('clears verifying progress after a Windows snapshot sharing error', async () => {
+  const { api } = makeApi()
+  api.install = async (_channel, _version, onEvent) => {
+    onEvent({ phase: 'verifying' })
+    throw new Error('创建更新前快照失败 (os error 32)')
+  }
+  const r = await mount(api)
+  await click(button(r.root, '检查更新'))
+  await click(button(r.root, '一键更新到'))
+  assert.match(textOf(r.root), /os error 32/)
+  assert.doesNotMatch(textOf(r.root), /正在验证更新签名/)
+})
+
 test('switches channel without triggering download or downgrade', async () => {
   const { api, calls } = makeApi()
   const r = await mount(api)
