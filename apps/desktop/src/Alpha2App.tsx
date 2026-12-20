@@ -621,6 +621,8 @@ export function Alpha2App(props: Alpha2AppProps) {
       <AgentBottomDock
         manifests={props.manifests}
         onSettings={() => {
+          setSearchOpen(false)
+          setInboxOpen(false)
           setSettingsTab('general')
           setView('settings')
         }}

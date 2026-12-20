@@ -1,9 +1,8 @@
-import { useState } from 'react'
-import { Rocket, Settings, SquareTerminal, Waves } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { ChevronUp, Rocket, Settings, SquareTerminal, UserRound, Waves } from 'lucide-react'
 import { presentAgentStatus, type AgentCapabilityManifest } from './agentCapability'
 
-// Product shortcuts use locally bundled, neutral glyphs. No external brand assets
-// or requests are needed to render a status.
+// Product shortcuts use locally bundled, neutral glyphs.
 const primary = [
   { id: 'codex', Icon: SquareTerminal },
   { id: 'deepseek-harness', Icon: Waves },
@@ -15,20 +14,75 @@ export function AgentBottomDock({ manifests, onSettings, onAgentSettings }: {
   onSettings: () => void
   onAgentSettings: () => void
 }) {
-  const [open, setOpen] = useState<AgentCapabilityManifest['agentId'] | null>(null)
+  const [open, setOpen] = useState<AgentCapabilityManifest['agentId'] | 'profile' | null>(null)
+  const profileButton = useRef<HTMLButtonElement>(null)
+  const profileGroup = useRef<HTMLDivElement>(null)
   const current = primary.find(item => item.id === open)
   const manifest = manifests.find(item => item.agentId === current?.id)
   const status = manifest && presentAgentStatus(manifest)
 
+  useEffect(() => {
+    const handleShortcut = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || event.repeat || !event.ctrlKey ||
+          event.altKey || event.shiftKey || event.metaKey || event.key !== ',') return
+      event.preventDefault()
+      setOpen(null)
+      onSettings()
+    }
+    window.addEventListener('keydown', handleShortcut)
+    return () => window.removeEventListener('keydown', handleShortcut)
+  }, [onSettings])
+
+  useEffect(() => {
+    if (open !== 'profile') return
+    const dismissOutside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !profileGroup.current?.contains(event.target)) setOpen(null)
+    }
+    window.addEventListener('pointerdown', dismissOutside)
+    return () => window.removeEventListener('pointerdown', dismissOutside)
+  }, [open])
+
   return (
     <footer className="alpha2-agent-dock" aria-label="Agent 快捷栏"
       onKeyDown={event => {
-        if (event.key === 'Escape' && open) {
-          event.stopPropagation()
-          document.getElementById('agent-dock-' + open)?.focus()
-          setOpen(null)
-        }
+        if (event.key !== 'Escape' || !open) return
+        event.stopPropagation()
+        if (open === 'profile') profileButton.current?.focus()
+        else document.getElementById('agent-dock-' + open)?.focus()
+        setOpen(null)
       }}>
+      <div ref={profileGroup} className="alpha2-dock-profile" onBlur={event => {
+        if (open === 'profile' && !event.currentTarget.contains(event.relatedTarget)) setOpen(null)
+      }}>
+        <button type="button" id="agent-dock-profile" ref={profileButton}
+          className="alpha2-dock-profile-trigger" aria-label="账户与设置" title="账户与设置"
+          aria-expanded={open === 'profile'}
+          aria-controls={open === 'profile' ? 'agent-dock-profile-panel' : undefined}
+          onClick={() => setOpen(previous => previous === 'profile' ? null : 'profile')}>
+          <UserRound className="alpha2-dock-profile-avatar" size={18} aria-hidden="true" />
+          <span>账户与设置</span>
+          <ChevronUp className="alpha2-dock-profile-chevron" size={14} aria-hidden="true" />
+        </button>
+        {open === 'profile' && (
+          <div id="agent-dock-profile-panel" className="alpha2-agent-popover alpha2-dock-profile-panel"
+            role="group" aria-label="Libravion 账户与设置">
+            <div className="alpha2-dock-profile-summary">
+              <strong>本地模式</strong>
+              <small>无需登录即可使用</small>
+            </div>
+            <button type="button" className="alpha2-dock-profile-settings" aria-keyshortcuts="Control+,"
+              onClick={() => { profileButton.current?.focus(); setOpen(null); onSettings() }}>
+              <Settings size={17} aria-hidden="true" />
+              <span>设置</span>
+              <kbd>Ctrl+,</kbd>
+            </button>
+            <div className="alpha2-dock-profile-account">
+              <strong>Google 账号</strong>
+              <small>Google 登录尚未配置</small>
+            </div>
+          </div>
+        )}
+      </div>
       <div className="alpha2-agent-strip">
         {primary.map(({ id, Icon }) => {
           const agent = manifests.find(item => item.agentId === id)
@@ -47,11 +101,6 @@ export function AgentBottomDock({ manifests, onSettings, onAgentSettings }: {
           )
         })}
       </div>
-      <button type="button" className="icon alpha2-dock-settings"
-        aria-label="设置、安全与开发者诊断" title="设置、安全与开发者诊断"
-        onClick={() => { setOpen(null); onSettings() }}>
-        <Settings />
-      </button>
       {manifest && status && current && (
         <div id="agent-dock-details" className="alpha2-agent-popover" role="group"
           aria-label={manifest.displayName + ' 状态'}>

@@ -267,7 +267,8 @@ test('Agent picker, sidebar and settings report the same honest connection state
   assert.equal(choice.findAll(n => n.type === 'span' && n.props.className === 'status-dot is-ready').length, 0)
   const badge = buttons().find(n => n.props['aria-label'] === 'Antigravity 状态')
   assert.match(badge.props.title, /未连接/)
-  await act(async () => buttons().find(n => n.props['aria-label'] === '设置、安全与开发者诊断').props.onClick())
+  await act(async () => buttons().find(n => n.props.id === 'agent-dock-profile').props.onClick())
+  await act(async () => r.root.findByProps({ id: 'agent-dock-profile-panel' }).findByType('button').props.onClick())
   await act(async () => buttons().find(n => textOf(n) === 'Agent 与账户').props.onClick())
   const card = r.root.findAllByType('article').find(n => textOf(n).includes('Antigravity'))
   assert.match(textOf(card), /未连接/)
@@ -1022,7 +1023,7 @@ test('home admits only Codex plus DSH, retaining each pending draft and send gat
   }
 })
 
-test('the window bottom dock has graphic shortcuts for three primary agents and a separate settings slot', async () => {
+test('the window bottom dock has a left profile entry and graphic shortcuts for all three primary agents', async () => {
   const props = baseProps()
   props.manifests = [...props.manifests, { ...props.manifests[0], agentId: 'minimax-code', displayName: 'MiniMax Code' }]
   const r = await mount(props)
@@ -1030,15 +1031,60 @@ test('the window bottom dock has graphic shortcuts for three primary agents and 
   assert.equal(dock.type, 'footer')
   assert.ok(!r.root.findByType('aside').findAll(node => node === dock).length)
   const names = dock.findAllByType('button').map(button => button.props['aria-label'])
-  assert.deepEqual(names, ['Codex 状态', 'DeepSeek Harness 状态', 'Antigravity 状态', '设置、安全与开发者诊断'])
-  for (const button of dock.findAllByType('button').slice(0, 3)) {
+  assert.deepEqual(names, ['账户与设置', 'Codex 状态', 'DeepSeek Harness 状态', 'Antigravity 状态'])
+  for (const button of dock.findAllByType('button').slice(1, 4)) {
     assert.equal(button.findAllByType('svg').length, 1)
     assert.equal(button.findAll(node => node.type === 'span' && typeof node.props.children === 'string').length, 0)
   }
-  const agy = dock.findAllByType('button')[2]
+  const agy = dock.findAllByType('button')[3]
   await act(async () => agy.props.onClick())
   assert.equal(r.root.findByProps({ role: 'group', 'aria-label': 'Antigravity 状态' }).type, 'div')
   await act(async () => { r.unmount() })
+})
+
+test('the profile disclosure reports local mode, closes on Escape, and opens existing settings', async () => {
+  let keydown
+  let restoredFocus = 0
+  const oldAdd = globalThis.addEventListener
+  const oldRemove = globalThis.removeEventListener
+  globalThis.addEventListener = (name, fn) => { if (name === 'keydown') keydown = fn }
+  globalThis.removeEventListener = (name, fn) => { if (name === 'keydown' && keydown === fn) keydown = undefined }
+  let r
+  try {
+    await act(async () => {
+      r = TestRenderer.create(React.createElement(Alpha2App, baseProps()), {
+        createNodeMock: element => element.props.id === 'agent-dock-profile' ? { focus: () => { restoredFocus++ } } : null,
+      })
+    })
+    const dock = () => r.root.findByProps({ 'aria-label': 'Agent 快捷栏' })
+    const trigger = () => r.root.findByProps({ id: 'agent-dock-profile' })
+    const menu = () => r.root.findByProps({ id: 'agent-dock-profile-panel' })
+    assert.equal(trigger().props['aria-expanded'], false)
+    await act(async () => trigger().props.onClick())
+    assert.equal(trigger().props['aria-expanded'], true)
+    assert.match(textOf(menu()), /本地模式/)
+    assert.match(textOf(menu()), /Google 登录尚未配置/)
+    assert.equal(menu().findAllByType('button').length, 1, 'Google status is not a fake login action')
+    await act(async () => dock().props.onKeyDown({ key: 'Escape', stopPropagation() {} }))
+    assert.equal(trigger().props['aria-expanded'], false)
+    assert.equal(restoredFocus, 1)
+    await act(async () => trigger().props.onClick())
+    assert.equal(menu().findByType('button').props['aria-keyshortcuts'], 'Control+,')
+    await act(async () => menu().findByType('button').props.onClick())
+    assert.equal(trigger().props['aria-expanded'], false)
+    assert.ok(r.root.findAllByType('h2').some(h => textOf(h) === '通用设置'))
+    await act(async () => r.unmount())
+    r = await mount(baseProps())
+    assert.ok(!r.root.findAllByType('h2').some(h => textOf(h) === '通用设置'))
+    let prevented = false
+    await act(async () => keydown({ key: ',', ctrlKey: true, preventDefault() { prevented = true } }))
+    assert.ok(prevented)
+    assert.ok(r.root.findAllByType('h2').some(h => textOf(h) === '通用设置'))
+  } finally {
+    if (r) await act(async () => r.unmount())
+    globalThis.addEventListener = oldAdd
+    globalThis.removeEventListener = oldRemove
+  }
 })
 
 test('a detached home editor cannot write or submit into a later agent, even after switching back', async () => {

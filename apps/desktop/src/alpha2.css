@@ -356,8 +356,70 @@
   min-width: 0;
 }
 
-.alpha2-dock-settings {
-  flex: 0 0 38px;
+.alpha2-dock-profile {
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+.alpha2-dock-profile-trigger,
+.alpha2-dock-profile-settings {
+  display: inline-flex;
+  align-items: center;
+  min-height: 38px;
+  gap: 8px;
+  padding: 0 8px;
+  border-radius: var(--radius-md);
+  color: var(--ink);
+  font-size: 12.5px;
+}
+
+.alpha2-dock-profile-trigger:hover,
+.alpha2-dock-profile-trigger[aria-expanded="true"],
+.alpha2-dock-profile-settings:hover {
+  background: var(--hover);
+}
+
+.alpha2-dock-profile-avatar {
+  box-sizing: content-box;
+  padding: 4px;
+  border-radius: 50%;
+  background: var(--selected);
+  color: var(--brand-primary-hover);
+}
+
+.alpha2-dock-profile-chevron,
+.alpha2-dock-profile-settings kbd,
+.alpha2-dock-profile-panel small {
+  color: var(--muted);
+}
+
+.alpha2-dock-profile-panel .alpha2-dock-profile-settings {
+  width: 100%;
+  justify-content: flex-start;
+}
+
+.alpha2-dock-profile-settings kbd {
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.alpha2-dock-profile-summary,
+.alpha2-dock-profile-account {
+  display: grid;
+  gap: 2px;
+  padding: 4px 8px;
+}
+
+.alpha2-dock-profile-account {
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+@media (max-width: 300px) {
+  .alpha2-dock-profile-trigger span,
+  .alpha2-dock-profile-chevron {
+    display: none;
+  }
 }
 
 .alpha2-agent-chip {
@@ -381,7 +443,8 @@
 }
 
 .alpha2-agent-chip:focus-visible,
-.alpha2-dock-settings:focus-visible {
+.alpha2-dock-profile-trigger:focus-visible,
+.alpha2-dock-profile-settings:focus-visible {
   outline: 2px solid var(--brand-primary-hover);
   outline-offset: -2px;
 }
