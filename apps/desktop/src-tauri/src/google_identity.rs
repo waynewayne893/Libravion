@@ -1,16 +1,17 @@
 //! Optional Google desktop identity. Keep the entire OIDC flow inside the host.
 use openidconnect::{
     core::{CoreAuthenticationFlow, CoreClient, CoreJwsSigningAlgorithm, CoreProviderMetadata},
-    AuthType, AuthorizationCode, ClientId, CsrfToken, HttpRequest, HttpResponse, IssuerUrl, Nonce,
-    PkceCodeChallenge, RedirectUrl, Scope, SyncHttpClient, TokenResponse,
+    AuthType, AuthorizationCode, ClientId, ClientSecret, CsrfToken, HttpRequest, HttpResponse,
+    IssuerUrl, Nonce, PkceCodeChallenge, RedirectUrl, Scope, SyncHttpClient, TokenResponse,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::{
     io::{self, Read, Write},
     net::{Ipv4Addr, TcpListener, TcpStream},
+    path::{Path, PathBuf},
     sync::{Arc, Mutex},
     thread,
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use subtle::ConstantTimeEq;
 use tauri::{Manager, State, WebviewWindow};
@@ -22,18 +23,33 @@ const TOKEN: &str = "https://oauth2.googleapis.com/token";
 const JWKS: &str = "https://www.googleapis.com/oauth2/v3/certs";
 const CALLBACK: &str = "/google-identity/callback";
 const CLIENT_ENV: &str = "LIBRAVION_GOOGLE_CLIENT_ID";
+const CLIENT_SECRET_ENV: &str = "LIBRAVION_GOOGLE_CLIENT_SECRET";
 const WAIT: Duration = Duration::from_secs(180);
 const HTTP_LIMIT: u64 = 64 * 1024;
 const CALLBACK_LIMIT: usize = 8192;
+const STORE_LIMIT: u64 = 16 * 1024;
 
-#[derive(Clone, Serialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct VerifiedIdentity {
+    pub sub: String,
+    pub email: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    pub verified_at: u64,
+}
+
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum View {
     NotConfigured,
     Offline,
     Ready,
     Waiting,
-    SignedIn { email: String },
+    SignedIn {
+        email: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        name: Option<String>,
+    },
     Failed { reason: Failure },
 }
 
@@ -52,6 +68,8 @@ pub enum Failure {
 pub struct Host {
     blocked: bool,
     client: Option<ClientId>,
+    client_secret: Option<ClientSecret>,
+    store_path: Arc<Mutex<Option<PathBuf>>>,
     state: Arc<Mutex<Attempt>>,
 }
 
@@ -60,8 +78,15 @@ struct Attempt {
     view: View,
 }
 
+fn now_secs() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
+}
+
 fn client_id(raw: &str) -> Option<ClientId> {
-    let prefix = raw.strip_suffix(".apps.googleusercontent.com")?;
+    let prefix = raw.trim().strip_suffix(".apps.googleusercontent.com")?;
     if prefix.is_empty()
         || prefix.len() > 160
         || !prefix
@@ -70,26 +95,182 @@ fn client_id(raw: &str) -> Option<ClientId> {
     {
         return None;
     }
-    Some(ClientId::new(raw.to_owned()))
+    Some(ClientId::new(raw.trim().to_owned()))
+}
+
+fn client_secret(raw: &str) -> Option<ClientSecret> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.len() > 256 || trimmed.chars().any(char::is_control) {
+        return None;
+    }
+    Some(ClientSecret::new(trimmed.to_owned()))
+}
+
+fn configured_client() -> (Option<ClientId>, Option<ClientSecret>) {
+    let id = std::env::var(CLIENT_ENV)
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .or_else(|| option_env!("LIBRAVION_GOOGLE_CLIENT_ID").map(str::to_owned))
+        .as_deref()
+        .and_then(client_id);
+    let secret = std::env::var(CLIENT_SECRET_ENV)
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .or_else(|| option_env!("LIBRAVION_GOOGLE_CLIENT_SECRET").map(str::to_owned))
+        .as_deref()
+        .and_then(client_secret);
+    (id, secret)
+}
+
+#[cfg(windows)]
+fn dpapi_protect(plaintext: &[u8]) -> io::Result<Vec<u8>> {
+    use std::ptr::{null, null_mut};
+    use windows_sys::Win32::Foundation::LocalFree;
+    use windows_sys::Win32::Security::Cryptography::{
+        CryptProtectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB,
+    };
+    let mut in_blob = CRYPT_INTEGER_BLOB {
+        cbData: u32::try_from(plaintext.len()).map_err(|_| io::Error::other("identity too large"))?,
+        pbData: plaintext.as_ptr() as *mut u8,
+    };
+    let mut out_blob = CRYPT_INTEGER_BLOB::default();
+    let ok = unsafe {
+        CryptProtectData(
+            &mut in_blob,
+            null(),
+            null(),
+            null_mut(),
+            null(),
+            CRYPTPROTECT_UI_FORBIDDEN,
+            &mut out_blob,
+        )
+    };
+    if ok == 0 || out_blob.pbData.is_null() {
+        return Err(io::Error::last_os_error());
+    }
+    let slice = unsafe { std::slice::from_raw_parts(out_blob.pbData, out_blob.cbData as usize) };
+    let owned = slice.to_vec();
+    unsafe {
+        LocalFree(out_blob.pbData.cast());
+    }
+    Ok(owned)
+}
+
+#[cfg(windows)]
+fn dpapi_unprotect(ciphertext: &[u8]) -> io::Result<Vec<u8>> {
+    use std::ptr::{null, null_mut};
+    use windows_sys::Win32::Foundation::LocalFree;
+    use windows_sys::Win32::Security::Cryptography::{
+        CryptUnprotectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB,
+    };
+    let mut in_blob = CRYPT_INTEGER_BLOB {
+        cbData: u32::try_from(ciphertext.len()).map_err(|_| io::Error::other("identity too large"))?,
+        pbData: ciphertext.as_ptr() as *mut u8,
+    };
+    let mut out_blob = CRYPT_INTEGER_BLOB::default();
+    let ok = unsafe {
+        CryptUnprotectData(
+            &mut in_blob,
+            null_mut(),
+            null(),
+            null_mut(),
+            null(),
+            CRYPTPROTECT_UI_FORBIDDEN,
+            &mut out_blob,
+        )
+    };
+    if ok == 0 || out_blob.pbData.is_null() {
+        return Err(io::Error::last_os_error());
+    }
+    let slice = unsafe { std::slice::from_raw_parts(out_blob.pbData, out_blob.cbData as usize) };
+    let owned = slice.to_vec();
+    unsafe {
+        LocalFree(out_blob.pbData.cast());
+    }
+    Ok(owned)
+}
+
+#[cfg(not(windows))]
+fn dpapi_protect(_plaintext: &[u8]) -> io::Result<Vec<u8>> {
+    Err(io::Error::other("DPAPI unavailable on non-Windows"))
+}
+
+#[cfg(not(windows))]
+fn dpapi_unprotect(_ciphertext: &[u8]) -> io::Result<Vec<u8>> {
+    Err(io::Error::other("DPAPI unavailable on non-Windows"))
+}
+
+fn validate_identity(id: &VerifiedIdentity) -> bool {
+    !id.sub.is_empty()
+        && id.sub.len() <= 255
+        && !id.email.is_empty()
+        && id.email.len() <= 254
+        && !id.email.chars().any(char::is_control)
+        && id
+            .name
+            .as_deref()
+            .is_none_or(|n| !n.is_empty() && n.chars().count() <= 120 && !n.chars().any(char::is_control))
+}
+
+fn save_identity(path: &Path, identity: &VerifiedIdentity) -> io::Result<()> {
+    if !validate_identity(identity) {
+        return Err(io::Error::other("invalid identity"));
+    }
+    let plaintext = serde_json::to_vec(identity).map_err(io::Error::other)?;
+    let encrypted = dpapi_protect(&plaintext)?;
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let tmp = path.with_extension("dpapi.tmp");
+    if let Err(err) = std::fs::write(&tmp, encrypted) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(err);
+    }
+    if let Err(err) = std::fs::rename(&tmp, path) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(err);
+    }
+    Ok(())
+}
+
+fn load_identity(path: &Path) -> Option<VerifiedIdentity> {
+    let meta = std::fs::metadata(path).ok()?;
+    if !meta.is_file() || meta.len() == 0 || meta.len() > STORE_LIMIT {
+        return None;
+    }
+    let ciphertext = std::fs::read(path).ok()?;
+    let plaintext = dpapi_unprotect(&ciphertext).ok()?;
+    let identity: VerifiedIdentity = serde_json::from_slice(&plaintext).ok()?;
+    validate_identity(&identity).then_some(identity)
+}
+
+fn remove_identity_file(path: &Path) {
+    let _ = std::fs::remove_file(path);
 }
 
 impl Default for Host {
     fn default() -> Self {
         let blocked = crate::provider_stats::no_provider_mode() || !cfg!(windows);
-        let client = if blocked {
-            None
+        let (client, secret) = if blocked {
+            (None, None)
         } else {
-            std::env::var(CLIENT_ENV)
-                .ok()
-                .as_deref()
-                .and_then(client_id)
+            configured_client()
         };
-        Self::new(blocked, client)
+        Self::new_with_secret(blocked, client, secret)
     }
 }
 
 impl Host {
+    #[cfg(test)]
     fn new(blocked: bool, client: Option<ClientId>) -> Self {
+        Self::new_with_secret(blocked, client, None)
+    }
+
+    fn new_with_secret(
+        blocked: bool,
+        client: Option<ClientId>,
+        client_secret: Option<ClientSecret>,
+    ) -> Self {
         let view = if blocked {
             View::Offline
         } else if client.is_some() {
@@ -100,7 +281,32 @@ impl Host {
         Self {
             blocked,
             client,
+            client_secret,
+            store_path: Arc::new(Mutex::new(None)),
             state: Arc::new(Mutex::new(Attempt { ticket: 0, view })),
+        }
+    }
+
+    /// Attaches the DPAPI-protected local profile store for Libravion's primary
+    /// Google identity (strictly isolated from Agent credentials). Loads a
+    /// previously verified identity if present and valid; otherwise stays Ready
+    /// or NotConfigured without failing startup.
+    pub fn attach_store(&self, path: PathBuf) {
+        if let Ok(mut slot) = self.store_path.lock() {
+            *slot = Some(path.clone());
+        }
+        if self.blocked || crate::provider_stats::no_provider_mode() {
+            return;
+        }
+        if let Some(identity) = load_identity(&path) {
+            if let Ok(mut s) = self.state.lock() {
+                if !matches!(s.view, View::Waiting) {
+                    s.view = View::SignedIn {
+                        email: identity.email,
+                        name: identity.name,
+                    };
+                }
+            }
         }
     }
 
@@ -115,7 +321,7 @@ impl Host {
             .map_err(|_| "账号状态暂不可用")
     }
 
-    fn begin(&self) -> Result<(u64, ClientId), &'static str> {
+    fn begin(&self) -> Result<(u64, ClientId, Option<ClientSecret>), &'static str> {
         // Fail closed before making a client, listener, browser, or network request.
         if self.blocked || crate::provider_stats::no_provider_mode() {
             return Err("离线模式已禁止 Google 登录");
@@ -127,7 +333,7 @@ impl Host {
         }
         s.ticket = s.ticket.checked_add(1).ok_or("请重启后重试")?;
         s.view = View::Waiting;
-        Ok((s.ticket, client))
+        Ok((s.ticket, client, self.client_secret.clone()))
     }
 
     fn active(&self, ticket: u64) -> bool {
@@ -139,8 +345,11 @@ impl Host {
                 .is_ok_and(|s| s.ticket == ticket && s.view == View::Waiting)
     }
 
-    fn complete(&self, ticket: u64, outcome: Result<String, Failure>) {
-        if let Ok(mut s) = self.state.lock() {
+    fn complete(&self, ticket: u64, outcome: Result<VerifiedIdentity, Failure>) {
+        let to_persist = {
+            let Ok(mut s) = self.state.lock() else {
+                return;
+            };
             if self.blocked
                 || crate::provider_stats::no_provider_mode()
                 || s.ticket != ticket
@@ -148,24 +357,64 @@ impl Host {
             {
                 return;
             }
-            s.view = match outcome {
-                Ok(email) => View::SignedIn { email },
-                Err(reason) => View::Failed { reason },
-            };
+            match outcome {
+                Ok(identity) => {
+                    s.view = View::SignedIn {
+                        email: identity.email.clone(),
+                        name: identity.name.clone(),
+                    };
+                    Some(identity)
+                }
+                Err(reason) => {
+                    s.view = View::Failed { reason };
+                    None
+                }
+            }
+        };
+        if let Some(identity) = to_persist {
+            if let Ok(slot) = self.store_path.lock() {
+                if let Some(path) = slot.as_ref() {
+                    let _ = save_identity(path, &identity);
+                }
+            }
         }
     }
 
     fn clear(&self) -> Result<View, &'static str> {
-        let mut s = self.state.lock().map_err(|_| "账号状态暂不可用")?;
-        // Leaving Waiting invalidates the ticket; a new flow receives a distinct ticket.
-        s.view = if self.blocked || crate::provider_stats::no_provider_mode() {
-            View::Offline
-        } else if self.client.is_some() {
-            View::Ready
-        } else {
-            View::NotConfigured
+        let view = {
+            let mut s = self.state.lock().map_err(|_| "账号状态暂不可用")?;
+            // Leaving Waiting invalidates the ticket; a new flow receives a distinct ticket.
+            s.view = if self.blocked || crate::provider_stats::no_provider_mode() {
+                View::Offline
+            } else if self.client.is_some() {
+                View::Ready
+            } else {
+                View::NotConfigured
+            };
+            s.view.clone()
         };
-        Ok(s.view.clone())
+        if let Ok(slot) = self.store_path.lock() {
+            if let Some(path) = slot.as_ref() {
+                remove_identity_file(path);
+            }
+        }
+        Ok(view)
+    }
+
+    /// Cancels an active in-flight sign-in attempt on window close without
+    /// erasing an already-verified, DPAPI-persisted Libravion primary account.
+    fn cancel_waiting_on_close(&self) {
+        if let Ok(mut s) = self.state.lock() {
+            if matches!(s.view, View::Waiting) {
+                s.view = if self.blocked || crate::provider_stats::no_provider_mode() {
+                    View::Offline
+                } else if self.client.is_some() {
+                    View::Ready
+                } else {
+                    View::NotConfigured
+                };
+            }
+        }
     }
 
     fn open_if_current(&self, ticket: u64, url: &openidconnect::url::Url) -> Result<(), Failure> {
@@ -191,10 +440,10 @@ pub fn google_identity_status(window: WebviewWindow, host: State<'_, Host>) -> c
 pub fn google_identity_start(window: WebviewWindow, host: State<'_, Host>, core: State<'_, crate::Core>) -> crate::Ipc<View> {
     crate::only_main_window(&window)?;
     let _guard = core.updates.begin_agent_operation()?;
-    let (ticket, client) = host.begin().map_err(str::to_owned)?;
+    let (ticket, client, secret) = host.begin().map_err(str::to_owned)?;
     let host = host.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let result = run(&host, ticket, client);
+        let result = run(&host, ticket, client, secret);
         host.complete(ticket, result);
     });
     Ok(View::Waiting)
@@ -208,11 +457,16 @@ pub fn google_identity_clear(window: WebviewWindow, host: State<'_, Host>) -> cr
 
 pub fn clear_on_close(window: &tauri::Window) {
     if let Some(host) = window.try_state::<Host>() {
-        let _ = host.clear();
+        host.cancel_waiting_on_close();
     }
 }
 
-fn run(host: &Host, ticket: u64, client_id: ClientId) -> Result<String, Failure> {
+fn run(
+    host: &Host,
+    ticket: u64,
+    client_id: ClientId,
+    client_secret: Option<ClientSecret>,
+) -> Result<VerifiedIdentity, Failure> {
     if !host.active(ticket) {
         return Err(Failure::Stale);
     }
@@ -240,7 +494,7 @@ fn run(host: &Host, ticket: u64, client_id: ClientId) -> Result<String, Failure>
     let port = listener.local_addr().map_err(|_| Failure::Browser)?.port();
     let redirect = RedirectUrl::new(format!("http://127.0.0.1:{port}{CALLBACK}"))
         .map_err(|_| Failure::Browser)?;
-    authorize_and_finish(provider, client_id, redirect, &transport, |url, state| {
+    authorize_and_finish(provider, client_id, client_secret, redirect, &transport, |url, state| {
         host.open_if_current(ticket, url)?;
         wait_for_code(listener, port, state, || host.active(ticket))
     })
@@ -263,11 +517,12 @@ fn discover<C: SyncHttpClient>(http: &C) -> Result<CoreProviderMetadata, Failure
 fn authorize_and_finish<C: SyncHttpClient>(
     provider: CoreProviderMetadata,
     client_id: ClientId,
+    client_secret: Option<ClientSecret>,
     redirect: RedirectUrl,
     http: &C,
     get_code: impl FnOnce(&openidconnect::url::Url, &CsrfToken) -> Result<AuthorizationCode, Failure>,
-) -> Result<String, Failure> {
-    let client = CoreClient::from_provider_metadata(provider, client_id, None)
+) -> Result<VerifiedIdentity, Failure> {
+    let client = CoreClient::from_provider_metadata(provider, client_id, client_secret)
         .set_auth_type(AuthType::RequestBody)
         .set_redirect_uri(redirect);
     let (challenge, verifier) = PkceCodeChallenge::new_random_sha256();
@@ -278,6 +533,7 @@ fn authorize_and_finish<C: SyncHttpClient>(
             Nonce::new_random,
         )
         .add_scope(Scope::new("email".to_owned()))
+        .add_scope(Scope::new("profile".to_owned()))
         .add_extra_param("access_type", "online")
         .set_pkce_challenge(challenge)
         .url();
@@ -306,8 +562,20 @@ fn authorize_and_finish<C: SyncHttpClient>(
                 && !v.chars().any(char::is_control)
         })
         .ok_or(Failure::TokenRejected)?;
+    let name = claims
+        .name()
+        .and_then(|localized| localized.get(None))
+        .map(|n| n.as_str().trim())
+        .filter(|n| !n.is_empty() && n.chars().count() <= 120 && !n.chars().any(char::is_control))
+        .map(str::to_owned);
     // No access, refresh, or ID token ever crosses the Tauri IPC or persists.
-    Ok(email.to_owned())
+    // Only the verified primary account summary is returned and DPAPI-protected.
+    Ok(VerifiedIdentity {
+        sub: claims.subject().as_str().to_owned(),
+        email: email.to_owned(),
+        name,
+        verified_at: now_secs(),
+    })
 }
 
 fn google_http_target(request: &HttpRequest) -> bool {
@@ -587,28 +855,52 @@ mod tests {
     #[test]
     fn one_attempt_at_a_time_and_cleared_or_replayed_results_cannot_sign_in() {
         let host = Host::new(false, client_id(DEMO_CLIENT));
-        let (first, _) = host.begin().unwrap();
+        let (first, _, _) = host.begin().unwrap();
         let second_caller = host.clone();
         assert!(thread::spawn(move || second_caller.begin().is_err())
             .join()
             .unwrap());
         assert!(host.clear().is_ok_and(|v| v == View::Ready));
-        let (second, _) = host.begin().unwrap();
+        let (second, _, _) = host.begin().unwrap();
         assert_ne!(first, second);
-        host.complete(first, Ok("stale@example.invalid".to_owned()));
+        host.complete(
+            first,
+            Ok(VerifiedIdentity {
+                sub: "stale-sub".to_owned(),
+                email: "stale@example.invalid".to_owned(),
+                name: None,
+                verified_at: now_secs(),
+            }),
+        );
         assert!(host.view().is_ok_and(|v| v == View::Waiting));
         host.complete(second, Err(Failure::Denied));
-        host.complete(second, Ok("replayed@example.invalid".to_owned()));
+        host.complete(
+            second,
+            Ok(VerifiedIdentity {
+                sub: "replay-sub".to_owned(),
+                email: "replayed@example.invalid".to_owned(),
+                name: None,
+                verified_at: now_secs(),
+            }),
+        );
         assert!(host.view().is_ok_and(|v| v
             == View::Failed {
                 reason: Failure::Denied
             }));
-        let (third, _) = host.begin().unwrap();
-        host.complete(third, Ok(DEMO_ADDRESS.to_owned()));
+        let (third, _, _) = host.begin().unwrap();
+        host.complete(
+            third,
+            Ok(VerifiedIdentity {
+                sub: "demo-sub".to_owned(),
+                email: DEMO_ADDRESS.to_owned(),
+                name: Some("Demo User".to_owned()),
+                verified_at: now_secs(),
+            }),
+        );
         let json = serde_json::to_value(host.view().unwrap()).unwrap();
         assert_eq!(
             json,
-            serde_json::json!({"status":"signed_in","email":DEMO_ADDRESS})
+            serde_json::json!({"status":"signed_in","email":DEMO_ADDRESS,"name":"Demo User"})
         );
         assert!(host.clear().is_ok_and(|v| v == View::Ready));
     }
@@ -634,7 +926,14 @@ mod tests {
             .map_err(io::Error::other)
     }
 
-    fn mock_exchange(which: &str) -> Result<String, Failure> {
+    fn mock_exchange(which: &str) -> Result<VerifiedIdentity, Failure> {
+        mock_exchange_with_secret(which, None)
+    }
+
+    fn mock_exchange_with_secret(
+        which: &str,
+        secret: Option<&str>,
+    ) -> Result<VerifiedIdentity, Failure> {
         let captured_nonce = RefCell::new(None::<String>);
         let signing = key();
         let http = |request: HttpRequest| {
@@ -670,10 +969,11 @@ mod tests {
                         fields.get("redirect_uri").map(|v| v.as_ref()),
                         Some("http://127.0.0.1:43217/google-identity/callback")
                     );
-                    assert!(
-                        !fields.contains_key("client_secret")
-                            && !fields.contains_key("refresh_token")
+                    assert_eq!(
+                        fields.get("client_secret").map(|v| v.as_ref()),
+                        secret
                     );
+                    assert!(!fields.contains_key("refresh_token"));
                     let actual_nonce = captured_nonce.borrow().clone().unwrap();
                     let nonce = if which == "wrong_nonce" {
                         "stale-nonce".to_owned()
@@ -698,7 +998,14 @@ mod tests {
                         Utc::now() - TimeDelta::seconds(90),
                         StandardClaims::new(SubjectIdentifier::new("fixture-subject".to_owned()))
                             .set_email(Some(EndUserEmail::new(DEMO_ADDRESS.to_owned())))
-                            .set_email_verified(Some(which != "unverified_email")),
+                            .set_email_verified(Some(which != "unverified_email"))
+                            .set_name(if which == "with_name" {
+                                let mut name = openidconnect::LocalizedClaim::new();
+                                name.insert(None, openidconnect::EndUserName::new("Fixture User".to_owned()));
+                                Some(name)
+                            } else {
+                                None
+                            }),
                         EmptyAdditionalClaims {},
                     )
                     .set_nonce(Some(Nonce::new(nonce)));
@@ -726,12 +1033,13 @@ mod tests {
         authorize_and_finish(
             provider,
             ClientId::new(DEMO_CLIENT.to_owned()),
+            secret.map(|s| ClientSecret::new(s.to_owned())),
             RedirectUrl::new("http://127.0.0.1:43217/google-identity/callback".to_owned()).unwrap(),
             &http,
             |url, state| {
                 assert_eq!(url.domain(), Some("accounts.google.com"));
                 let qs: HashMap<_, _> = url.query_pairs().collect();
-                assert_eq!(qs.get("scope").map(|s| s.as_ref()), Some("openid email"));
+                assert_eq!(qs.get("scope").map(|s| s.as_ref()), Some("openid email profile"));
                 assert_eq!(qs.get("response_type").map(|s| s.as_ref()), Some("code"));
                 assert_eq!(qs.get("access_type").map(|s| s.as_ref()), Some("online"));
                 assert_eq!(
@@ -776,7 +1084,15 @@ mod tests {
 
     #[test]
     fn synthetic_google_exchange_verifies_identity_and_rejects_invalid_results() {
-        assert_eq!(mock_exchange("valid"), Ok(DEMO_ADDRESS.to_owned()));
+        let valid = mock_exchange("valid").unwrap();
+        assert_eq!(valid.email, DEMO_ADDRESS);
+        assert_eq!(valid.sub, "fixture-subject");
+        assert!(valid.name.is_none());
+
+        let with_secret = mock_exchange_with_secret("with_name", Some("synthetic-desktop-secret")).unwrap();
+        assert_eq!(with_secret.email, DEMO_ADDRESS);
+        assert_eq!(with_secret.name.as_deref(), Some("Fixture User"));
+
         assert_eq!(mock_exchange("denied"), Err(Failure::Denied));
         for invalid in [
             "wrong_nonce",
@@ -792,5 +1108,66 @@ mod tests {
                 "{invalid}"
             );
         }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn dpapi_store_roundtrips_rejects_corruption_and_preserves_signed_in_on_close() {
+        let dir = std::env::temp_dir().join(format!("libravion-gid-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let store = dir.join("google-identity.dpapi");
+
+        let host = Host::new(false, client_id(DEMO_CLIENT));
+        host.attach_store(store.clone());
+        let (ticket, _, _) = host.begin().unwrap();
+        host.complete(
+            ticket,
+            Ok(VerifiedIdentity {
+                sub: "sub-123".to_owned(),
+                email: DEMO_ADDRESS.to_owned(),
+                name: Some("Tester".to_owned()),
+                verified_at: now_secs(),
+            }),
+        );
+        assert!(store.is_file());
+        let raw_bytes = std::fs::read(&store).unwrap();
+        assert!(
+            !String::from_utf8_lossy(&raw_bytes).contains(DEMO_ADDRESS),
+            "DPAPI blob must not store plaintext email"
+        );
+
+        // Reload in a fresh Host instance.
+        let reloaded = Host::new(false, client_id(DEMO_CLIENT));
+        reloaded.attach_store(store.clone());
+        assert_eq!(
+            reloaded.view().unwrap(),
+            View::SignedIn {
+                email: DEMO_ADDRESS.to_owned(),
+                name: Some("Tester".to_owned()),
+            }
+        );
+
+        // Normal window close must keep SignedIn intact.
+        reloaded.cancel_waiting_on_close();
+        assert!(matches!(reloaded.view().unwrap(), View::SignedIn { .. }));
+
+        // Explicit sign-out removes the DPAPI store file.
+        assert_eq!(reloaded.clear().unwrap(), View::Ready);
+        assert!(!store.exists());
+
+        // Window close while Waiting cancels the in-flight attempt back to Ready.
+        let (_, _, _) = reloaded.begin().unwrap();
+        assert_eq!(reloaded.view().unwrap(), View::Waiting);
+        reloaded.cancel_waiting_on_close();
+        assert_eq!(reloaded.view().unwrap(), View::Ready);
+
+        // Corrupted file fails closed to Ready.
+        std::fs::write(&store, b"not-valid-dpapi-ciphertext").unwrap();
+        let corrupt = Host::new(false, client_id(DEMO_CLIENT));
+        corrupt.attach_store(store.clone());
+        assert_eq!(corrupt.view().unwrap(), View::Ready);
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

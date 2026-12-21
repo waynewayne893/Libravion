@@ -17,7 +17,7 @@ export type HostAgentId = 'deepseek-harness' | 'antigravity' | 'minimax-code' | 
 
 export type AgentAvailability = 'ready' | 'disconnected' | 'blocked_by_gate'
 
-export type ThinkingLevel = 'low' | 'medium' | 'high' | 'max'
+export type ThinkingLevel = 'none' | 'low' | 'medium' | 'high' | 'xhigh' | 'max'
 
 export type ThinkingOption = {
   /** Canonical level used by the UI. `null` when the backend value is unknown. */
@@ -73,25 +73,29 @@ export const AGENT_BADGE_CODES: Record<AgentId, string> = {
 }
 
 export const THINKING_LEVEL_LABELS: Record<ThinkingLevel, string> = {
+  none: '无',
   low: '低',
   medium: '中',
   high: '高',
+  xhigh: '极高',
   max: '最高',
 }
 
 /**
- * Maps a backend reasoning-effort value onto the four canonical levels the
- * Alpha.2 UI renders. Values that cannot be mapped stay `null` so the UI can
- * still show the raw label instead of silently dropping a supported option.
+ * Maps a backend reasoning-effort value onto the canonical levels the
+ * Alpha.2 UI renders. Checks `none`/`off` and `xhigh`/`extra` before `high`
+ * so `xhigh` never collides with `high`. Keeps `default` and unknown values as
+ * `null` so the UI preserves the raw label instead of silently colliding.
  */
 export function normalizeThinkingLevel(raw: string): ThinkingLevel | null {
   const value = raw.trim().toLowerCase()
-  if (!value) return null
-  if (value.includes('minimal') || value.includes('min')) return 'low'
-  if (value.includes('low')) return 'low'
-  if (value.includes('medium') || value.includes('balanced') || value.includes('mid')) return 'medium'
-  if (value.includes('high')) return 'high'
+  if (!value || value === 'default') return null
+  if (value === 'none' || value === 'off' || value.includes('no_think')) return 'none'
+  if (value.includes('xhigh') || value.includes('extra')) return 'xhigh'
   if (value.includes('max') || value.includes('ultra')) return 'max'
+  if (value.includes('high')) return 'high'
+  if (value.includes('medium') || value.includes('balanced') || value.includes('mid')) return 'medium'
+  if (value.includes('minimal') || value.includes('min') || value.includes('low')) return 'low'
   return null
 }
 
@@ -105,7 +109,7 @@ function thinkingOption(value: string, label?: string): ThinkingOption {
 }
 
 function orderLevels(levels: ThinkingLevel[]): ThinkingLevel[] {
-  const order: ThinkingLevel[] = ['low', 'medium', 'high', 'max']
+  const order: ThinkingLevel[] = ['none', 'low', 'medium', 'high', 'xhigh', 'max']
   return order.filter(level => levels.includes(level))
 }
 
@@ -377,7 +381,7 @@ export function buildAgyManifest(input: AgyManifestInput): AgentCapabilityManife
   const safe = isolation?.safe === true
   const hostBlocked = input.state?.blocked === true
   const connected = input.state?.connected === true
-  const signedOut = input.authStatus === 'signedOut'
+  const signedOut = input.authStatus === 'signedOut' || input.state?.authState === 'needsLogin'
   const manifest: AgentCapabilityManifest = {
     agentId: 'antigravity',
     displayName: AGENT_DISPLAY_NAMES.antigravity,
@@ -402,7 +406,7 @@ export function buildAgyManifest(input: AgyManifestInput): AgentCapabilityManife
     // diagnostics.
     manifest.blockReasonUserCopy = AGY_BLOCK_REASON
   } else if (signedOut) {
-    manifest.blockReasonUserCopy = 'Antigravity 尚未登录账号，请先在「设置 › Agent 与账户」完成官方 Google 授权。'
+    manifest.blockReasonUserCopy = 'Antigravity 尚未登录账号，请先在「设置 › Agent 与账户」使用 Google 登录。'
   } else if (hostBlocked) {
     manifest.blockReasonUserCopy = 'Antigravity 当前无法连接，请在诊断页核对运行状态。'
   }
@@ -415,7 +419,7 @@ export function buildMinimaxManifest(input: MinimaxManifestInput): AgentCapabili
   const available = install.available === true
   const gateClosed = state?.safeToStart === false
   const hostBlocked = state?.blocked === true
-  const signedOut = input.authStatus === 'signedOut'
+  const signedOut = input.authStatus === 'signedOut' || state?.authState === 'needsLogin'
   const connected = state?.connected === true
   const blocked = gateClosed || !available || hostBlocked || signedOut
   const manifest: AgentCapabilityManifest = {
@@ -436,11 +440,11 @@ export function buildMinimaxManifest(input: MinimaxManifestInput): AgentCapabili
     },
   }
   if (gateClosed) {
-    manifest.blockReasonUserCopy = 'MiniMax Code 真实启动门禁已关闭，待订阅计费与安全隔离验收通过后启用。'
+    manifest.blockReasonUserCopy = 'MiniMax Code 当前启动门禁已关闭，请检查安全隔离条件或等待验收完成。'
   } else if (!available) {
     manifest.blockReasonUserCopy = '尚未发现本机 MiniMax Code 命令行运行时。'
   } else if (signedOut) {
-    manifest.blockReasonUserCopy = 'MiniMax Code 尚未登录账号，请先在「设置 › Agent 与账户」完成官方登录。'
+    manifest.blockReasonUserCopy = 'MiniMax Code 尚未登录账号，请先在「设置 › Agent 与账户」使用官方账号登录。'
   } else if (hostBlocked) {
     manifest.blockReasonUserCopy = 'MiniMax Code 连接已锁定或权限校验未通过，请断开后重连。'
   }
@@ -454,7 +458,7 @@ export function buildCursorManifest(input: CursorManifestInput): AgentCapability
   const gateClosed = state?.safeToStart === false
   const ideDetected = install.ideDetected === true
   const hostBlocked = state?.blocked === true
-  const signedOut = input.authStatus === 'signedOut'
+  const signedOut = input.authStatus === 'signedOut' || state?.authState === 'needsLogin'
   const connected = state?.connected === true
   const blocked = gateClosed || !available || hostBlocked || signedOut
   const manifest: AgentCapabilityManifest = {
@@ -476,12 +480,12 @@ export function buildCursorManifest(input: CursorManifestInput): AgentCapability
   }
   if (!available) {
     manifest.blockReasonUserCopy = ideDetected
-      ? '本机仅安装了 Cursor / Grok Build 桌面编辑器，未发现独立的命令行运行时，当前无法接入。'
-      : '未发现独立的 Cursor / Grok Build 命令行运行时，当前无法接入。'
+      ? '本机仅安装了 Cursor / Grok Build 桌面编辑器，尚未安装官方独立命令行工具；请先安装并在「设置 › Agent 与账户」刷新状态后登录连接。'
+      : '尚未安装 Cursor / Grok Build 官方独立命令行工具；安装后可在「设置 › Agent 与账户」刷新状态并登录连接。'
   } else if (gateClosed) {
-    manifest.blockReasonUserCopy = 'Cursor / Grok Build 真实启动门禁已关闭，待独立运行与安全隔离验收通过后启用。'
+    manifest.blockReasonUserCopy = 'Cursor / Grok Build 启动门禁已关闭，待独立运行与安全验收通过后启用。'
   } else if (signedOut) {
-    manifest.blockReasonUserCopy = 'Cursor / Grok Build 尚未登录账号，请先在「设置 › Agent 与账户」完成官方登录。'
+    manifest.blockReasonUserCopy = 'Cursor / Grok Build 尚未登录账号，请先在「设置 › Agent 与账户」使用官方账号登录。'
   } else if (hostBlocked) {
     manifest.blockReasonUserCopy = 'Cursor / Grok Build 当前无法连接，请在诊断页核对运行状态。'
   }

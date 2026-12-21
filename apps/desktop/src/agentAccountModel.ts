@@ -117,13 +117,13 @@ export const ACCOUNT_AGENT_FACTS: readonly AgentAccountFacts[] = [
     integrated: true,
     loginCommand: 'codex login',
     loginNote:
-      '官方入口：在终端运行 codex login（浏览器登录 ChatGPT 账号）；codex login status 可查看登录状态。不要使用 --with-api-key，那会把计费改为按量付费 API。',
+      '官方入口：使用浏览器登录 ChatGPT 账号，或在终端运行 codex login。不要使用 --with-api-key，那会把计费改为按量付费 API。',
     billingOptions: [
-      { source: 'subscription', note: 'ChatGPT 账号登录（account.type=chatgpt）：用量计入套餐含额度' },
-      { source: 'payg_api', note: 'API Key（account.type=apiKey）：按 API 价格计费，不占套餐额度' },
+      { source: 'subscription', note: 'ChatGPT 账号登录：用量计入套餐含额度' },
+      { source: 'payg_api', note: 'API Key：按 API 价格计费，不占套餐额度' },
     ],
     quotaNote:
-      '官方只读接口：Codex app-server 的 account/read、account/rateLimits/read、account/usage/read。原生面板对账：CLI 会话内 /status，或 chatgpt.com/codex/settings/usage。',
+      '通过官方只读接口读取额度窗口与使用量；也可在 CLI 会话内 /status 或官方网页用量页对账。',
   },
   {
     id: 'deepseek-harness',
@@ -132,13 +132,13 @@ export const ACCOUNT_AGENT_FACTS: readonly AgentAccountFacts[] = [
     integrated: true,
     loginCommand: null,
     loginNote:
-      '官方入口：在 DeepSeek Harness 应用内登录 DeepSeek 账号（系统浏览器授权）。Libravion 的接入通道与 dsh 命令行都不提供登录状态查询。',
+      '官方入口：在 DeepSeek Harness 应用内登录 DeepSeek 账号（系统浏览器授权）。当前接入通道不返回账号登录状态。',
     billingOptions: [
       { source: 'account_wallet', note: 'DeepSeek Account：充值钱包 + 赠送钱包，按量扣减' },
       { source: 'payg_api', note: 'DeepSeek API：API Key 按量计费' },
     ],
     quotaNote:
-      '官方账号服务 account.getBalance 只在 DSH 自身界面可用；Libravion 的接入通道未提供账号或额度接口。额度用尽时 DSH 会结束本轮，不改用 API Key。',
+      '当前接入通道未提供账号或余额查询接口；余额仅可在 DeepSeek Harness 自身界面查看。额度用尽时会结束本轮，不改用 API Key。',
   },
   {
     id: 'antigravity',
@@ -147,7 +147,7 @@ export const ACCOUNT_AGENT_FACTS: readonly AgentAccountFacts[] = [
     integrated: true,
     loginCommand: 'agy login',
     loginNote:
-      '官方入口：在终端运行 agy login；agy login --status 查询登录状态。登录保存在系统钥匙串，Libravion 的接入通道不返回账号状态。',
+      '官方入口：点击「使用 Google 登录」打开系统浏览器完成官方 Google 授权，或在终端运行 agy login。已存在有效本机授权时会自动沿用。',
     billingOptions: [
       { source: 'subscription', note: 'Google AI 套餐额度：按模型组的 5 小时 / 每周限制' },
       {
@@ -156,7 +156,7 @@ export const ACCOUNT_AGENT_FACTS: readonly AgentAccountFacts[] = [
       },
     ],
     quotaNote:
-      '官方只读命令 agy usage --json 没有隔离参数，实机追踪显示它会先打开用户目录下的插件配置，因此现有隔离门禁禁用了额度读取。',
+      '当前版本的官方额度查询命令没有隔离参数，会先打开用户目录下的插件配置，因此已按安全门禁禁用额度读取。',
   },
   {
     id: 'minimax-code',
@@ -165,32 +165,32 @@ export const ACCOUNT_AGENT_FACTS: readonly AgentAccountFacts[] = [
     integrated: false,
     loginCommand: 'mcode login',
     loginNote:
-      '运行时尚未接入 Libravion。官方入口：在终端运行 mcode login（--no-browser 可只打印授权链接）；mcode provider list --json 可只读查看凭证来源。',
+      '官方入口：点击「使用官方账号登录」，或在终端运行 mcode login。已在本机完成官方登录时会自动沿用。',
     billingOptions: [
-      { source: 'subscription', note: 'Token Plan / M Plan 订阅（minimaxModelSource=token_plan）' },
+      { source: 'subscription', note: 'Token Plan / M Plan 订阅套餐' },
       { source: 'plan_key', note: 'M Plan API 密钥（sk-cp-…）：套餐专用，与按量付费密钥分开计费' },
-      { source: 'payg_api', note: 'MiniMax API Key（minimaxModelSource=minimax_api_key）或自定义 Provider' },
+      { source: 'payg_api', note: 'MiniMax API Key 或自定义 Provider' },
     ],
     quotaNote:
-      'mcode 没有非交互的额度命令。官方额度入口：MiniMax Code 设置「用量与模型」、CLI 会话内 /status；M Plan 另有 mmx quota 与文档化接口，但都需要 M Plan API 密钥。',
+      'MiniMax Code 没有非交互的额度命令。官方额度入口：MiniMax Code 设置「用量与模型」或会话内 /status。',
   },
   {
     id: 'cursor',
-    displayName: 'Cursor',
+    displayName: 'Cursor / Grok Build',
     badge: 'CR',
     integrated: false,
-    loginCommand: 'grok login',
+    loginCommand: 'cursor-agent login',
     loginNote:
-      '运行时尚未接入 Libravion。Cursor 已于 2026-11-30 并入 Grok Build。官方入口：在终端运行 grok login（旧 CLI 为 cursor-agent login）。',
+      'Cursor 与 Grok Build 为同一软件。需先安装官方独立命令行工具（cursor-agent 或 grok），安装后点击「刷新状态」即可开放「使用官方账号登录」与连接入口。',
     billingOptions: [
-      { source: 'subscription', note: 'X Subscription 与旧套餐的含额度用量池' },
+      { source: 'subscription', note: 'X Subscription / 套餐含额度用量池' },
       {
         source: 'payg_api',
-        note: '预付 credits / 按需用量与自带 API Key；个人套餐的按需用量需手动开启，Teams 默认开启',
+        note: '预付 credits / 按需用量与自带 API Key；个人套餐按需用量需手动开启',
       },
     ],
     quotaNote:
-      '官方未提供个人额度的 CLI 或 API：仅在 grok.com/dashboard/usage 与编辑器设置查看。Admin / Analytics API 只面向企业团队。',
+      '官方 CLI 暂未提供个人剩余额度查询接口；完成登录并接通后可查看登录态与可用模型，个人额度请以官方网页仪表盘（grok.com/dashboard/usage）或编辑器设置为准。',
   },
 ]
 
@@ -641,7 +641,7 @@ export const DSH_QUOTA_VIEW: PartView = {
   state: 'unavailable',
   label: QUOTA_STATE_LABELS.unavailable,
   detail:
-    'Libravion 的接入通道未提供账号或额度接口。DSH 官方账号服务（account.getBalance：充值钱包 / 赠送钱包余额）只在 DSH 自身界面可用。',
+    '当前接入通道未提供账号或余额查询接口；充值钱包与赠送钱包余额只在 DeepSeek Harness 自身界面可用。',
   tone: 'is-blocked',
 }
 
@@ -653,7 +653,7 @@ export const AGY_LOGIN_VIEW: PartView = {
   state: 'unconfirmed',
   label: LOGIN_STATE_LABELS.unconfirmed,
   detail:
-    'Antigravity 账号保存在系统钥匙串，Libravion 的接入通道不返回账号状态；进程已启动不等于已登录。官方查询方式：在终端运行 agy login --status（退出码 0 表示已登录）。',
+    'Antigravity 授权保存在系统钥匙串中；点击「使用 Google 登录」或「重新连接」即可通过安全隔离通道确认可用模型与授权状态。',
   tone: 'is-idle',
 }
 
@@ -675,7 +675,7 @@ export function agyQuotaView(preview: PreviewSnapshot | null): PartView {
     return {
       state: 'not_read',
       label: QUOTA_STATE_LABELS.not_read,
-      detail: '隔离门禁已允许 agy usage，但本页尚未接入读取。',
+      detail: '安全门禁已允许额度查询，但本页尚未接入读取。',
       tone: 'is-idle',
     }
   }
@@ -683,7 +683,7 @@ export function agyQuotaView(preview: PreviewSnapshot | null): PartView {
     state: 'blocked',
     label: QUOTA_STATE_LABELS.blocked,
     detail:
-      '官方只读命令 agy usage --json 没有隔离参数；实机追踪显示它会先打开用户目录下的插件配置，现有隔离门禁因此禁用了额度读取（quotaAllowed=false）。',
+      '官方额度查询命令没有隔离参数，实机追踪显示它会先打开用户目录下的插件配置，因此已按安全门禁禁用额度读取。',
     tone: 'is-blocked',
   }
 }
@@ -805,10 +805,22 @@ function flowOverlay(entry: AgentAuthEntry | undefined): PartView | null {
     }
   }
   if (state === 'failed') {
+    const reason = entry.flow.reason
+    const detail =
+      reason === 'cancelled'
+        ? '浏览器登录已取消或未完成授权；可点击登录按钮重试。'
+        : reason === 'browserFailed'
+          ? '未能打开系统浏览器，请检查默认浏览器设置后重试。'
+          : reason === 'networkError'
+            ? '连接官方登录服务超时或网络异常，请检查网络或代理后重试。'
+            : '官方登录流程未能完成；请检查网络后重试。'
+    const classified = reason === 'cancelled' || reason === 'browserFailed' || reason === 'networkError'
+      ? detail
+      : undefined
     return {
       state: 'failed',
       label: FLOW_STATUS_LABELS.failed,
-      detail: AUTH_REASON_COPY[entry.flow.reason ?? ''] ?? '官方登录未完成，请重新核对账户状态。',
+      detail: classified ?? AUTH_REASON_COPY[reason ?? ''] ?? detail,
       tone: 'is-blocked',
     }
   }
@@ -833,13 +845,15 @@ const AUTH_REASON_COPY: Record<string, string> = {
   noProvider: '无 Provider GUI 测试模式已禁止查询登录状态。',
   cliMissing: '未发现官方命令行入口。',
   loginStatusOpensUserConfig:
-    '官方状态命令（agy login --status）没有隔离参数，实机会先打开用户目录下的配置文件，因此自动状态核查保持阻断；你仍可点击「使用官方浏览器登录」或在自己终端核对。',
+    '官方自动状态查询命令没有隔离参数，会先打开用户目录下的配置文件，因此自动状态核查保持阻断；你仍可点击「使用 Google 登录」或「重新连接」通过隔离通道验证可用模型。',
+  loginCompletedReconnectToVerify:
+    '已完成官方浏览器登录；正在重新连接以验证本机授权与可用模型。',
   standaloneCliMissing:
-    '检测到本机仅安装了桌面编辑器或缺少独立命令行运行时；未发现可接入的官方命令行入口，已保持阻断。',
+    '检测到本机仅安装了桌面编辑器或缺少独立命令行工具；未发现可接入的官方入口，已保持阻断。',
   billingTierNotReported: '官方命令行只报告登录方式，不返回订阅或按量计费档位。',
-  probeFailed: '官方状态命令未返回可识别结果。',
+  probeFailed: '官方状态查询未返回可识别结果。',
   timeout: '查询登录状态超时。',
-  unexpectedOutput: '官方状态命令输出格式无法识别。',
+  unexpectedOutput: '官方状态查询输出格式无法识别。',
   invalidJson: '官方状态输出无法解析。',
   unknownSource: '厂商报告了未知凭证来源。',
   channelNoAuthApi: '接入通道不提供账号或登录状态查询。',
@@ -857,6 +871,7 @@ export type AccountRow = {
   /** Per-Agent quota and usage lines. Never merged across Agents. */
   lines: string[]
   loginCommand: string | null
+  installCommand?: string | null
   loginNote: string
   /** Whether the Agent supports explicit host-driven status probe. */
   canProbe: boolean
@@ -1018,16 +1033,41 @@ export function buildAccountRows(input: {
           quota: DSH_QUOTA_VIEW,
           canReconnect: true,
         }
-      case 'antigravity':
+      case 'antigravity': {
+        const agyState = input.preview?.agents?.antigravity
+        const agyCatalogModels = agyState?.catalog?.models?.length ?? 0
+        const flowActiveOrFailed =
+          authEntry?.flow.state === 'waiting' ||
+          authEntry?.flow.state === 'cancelling' ||
+          authEntry?.flow.state === 'failed' ||
+          authEntry?.flow.state === 'expired'
+        const reusedGoogleAuth =
+          !flowActiveOrFailed && agyState?.authState === 'verified' && agyCatalogModels > 0
+        const agyLogin: PartView = reusedGoogleAuth
+          ? {
+              state: 'signed_in',
+              label: LOGIN_STATE_LABELS.signed_in,
+              detail: '已沿用本机官方 Google 授权，无需重复登录。',
+              tone: 'is-ready',
+            }
+          : !flowActiveOrFailed && agyState?.authState === 'needsLogin'
+            ? {
+                state: 'signed_out',
+                label: LOGIN_STATE_LABELS.signed_out,
+                detail: '当前未登录官方 Google 账号，请点击「使用 Google 登录」完成授权。',
+                tone: 'is-blocked',
+              }
+            : authLoginView(authEntry, AGY_LOGIN_VIEW)
         return {
           ...base,
-          login: authLoginView(authEntry, AGY_LOGIN_VIEW),
+          login: agyLogin,
           billing: authBillingView(authEntry, AGY_BILLING_VIEW),
           quota: agyQuotaView(input.preview),
-          canProbe: true,
+          canProbe: false,
           canLogin: true,
           canReconnect: true,
         }
+      }
       case 'minimax-code': {
         const previewState = input.preview?.agents?.['minimax-code']
         const install = previewState?.install
@@ -1042,13 +1082,13 @@ export function buildAccountRows(input: {
           login: authLoginView(authEntry, {
             state: 'unconfirmed',
             label: LOGIN_STATE_LABELS.unconfirmed,
-            detail: '点击「刷新授权状态」核对 MiniMax 官方登录与凭证来源；进程已启动不等于已登录。',
+            detail: '点击「刷新状态」核对 MiniMax 官方登录与凭证来源；进程已启动不等于已登录。',
             tone: 'is-idle',
           }),
           billing: authBillingView(authEntry, {
             state: 'unknown',
             label: BILLING_SOURCE_LABELS.unknown,
-            detail: '点击「刷新授权状态」后，仅根据官方返回的凭证来源判断（订阅套餐或按量付费），不读取或展示密钥。',
+            detail: '点击「刷新状态」后，仅根据官方返回的凭证来源判断（订阅套餐或按量付费），不读取或展示密钥。',
             tone: 'is-idle',
           }),
           quota: {
@@ -1068,16 +1108,30 @@ export function buildAccountRows(input: {
         const available = isObject(install) && install['available'] === true
         const gateClosed = previewState?.safeToStart === false
         const ideDetected = isObject(install) && install['ideDetected'] === true
+        const cliKind = isObject(install) && install['cliKind'] === 'grok' ? 'grok' : 'cursor-agent'
+        const effectiveLoginCommand = cliKind === 'grok' ? 'grok login' : 'cursor-agent login'
+        const installCommand = "irm 'https://cursor.com/install?win32=true' | iex"
+        const flowActiveOrFailed =
+          authEntry?.flow.state === 'waiting' ||
+          authEntry?.flow.state === 'cancelling' ||
+          authEntry?.flow.state === 'failed' ||
+          authEntry?.flow.state === 'expired'
+        const reusedAuth =
+          !flowActiveOrFailed &&
+          previewState?.authState === 'verified' &&
+          (previewState?.catalog?.models?.length ?? 0) > 0
         if (!available) {
           const baseCursor = notIntegrated(facts)
           return {
             ...base,
+            loginCommand: effectiveLoginCommand,
+            installCommand,
             integrated: false,
             login: authLoginView(authEntry, {
               ...baseCursor.login,
               detail: ideDetected
-                ? '检测到本机仅安装了 Cursor / Grok Build 桌面编辑器，未发现独立命令行运行时；无法在此登录或读取账号。'
-                : baseCursor.login.detail,
+                ? '检测到本机仅安装了 Cursor / Grok Build 桌面编辑器（两者为同一软件），桌面编辑器不能直接作为连接入口。请先运行官方 CLI 安装命令，然后点击「刷新状态」即可开放官方登录与连接。'
+                : '尚未安装 Cursor / Grok Build 官方独立命令行工具（两者为同一软件）。请先运行官方 CLI 安装命令，然后点击「刷新状态」即可开放官方登录与连接。',
             }),
             billing: baseCursor.billing,
             quota: baseCursor.quota,
@@ -1086,15 +1140,25 @@ export function buildAccountRows(input: {
             canReconnect: false,
           }
         }
+        const cursorLogin: PartView = reusedAuth
+          ? {
+              state: 'signed_in',
+              label: LOGIN_STATE_LABELS.signed_in,
+              detail: '已沿用本机官方授权，无需重复登录。',
+              tone: 'is-ready',
+            }
+          : authLoginView(authEntry, {
+              state: 'unconfirmed',
+              label: LOGIN_STATE_LABELS.unconfirmed,
+              detail: `已发现官方命令行工具（${cliKind}）。点击「使用官方账号登录」完成授权，或点击「刷新状态」查询当前登录态。`,
+              tone: 'is-idle',
+            })
         return {
           ...base,
+          loginCommand: effectiveLoginCommand,
+          installCommand: null,
           integrated: !gateClosed,
-          login: authLoginView(authEntry, {
-            state: 'unconfirmed',
-            label: LOGIN_STATE_LABELS.unconfirmed,
-            detail: '已发现独立命令行运行时。点击「刷新授权状态」查询登录态；进程已启动不等于已登录。',
-            tone: 'is-idle',
-          }),
+          login: cursorLogin,
           billing: authBillingView(authEntry, {
             state: 'unknown',
             label: BILLING_SOURCE_LABELS.unknown,

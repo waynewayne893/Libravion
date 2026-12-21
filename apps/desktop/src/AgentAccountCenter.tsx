@@ -3,7 +3,7 @@
 // starts a login flow. Every read, auth probe, official browser sign-in,
 // cancel and reconnect happens only on an explicit user click.
 
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { copyToClipboard } from './clipboard'
 import {
@@ -32,12 +32,14 @@ import type { PreviewSnapshot } from './nativePreviewModel'
 import './agentAccount.css'
 
 export const READ_CODEX_LABEL = '读取 Codex 账号与额度'
-export const PROBE_AUTH_LABEL = '刷新授权状态'
-export const START_LOGIN_LABEL = '使用官方浏览器登录'
+export const PROBE_AUTH_LABEL = '刷新状态'
+export const START_GOOGLE_LOGIN_LABEL = '使用 Google 登录'
+export const START_LOGIN_LABEL = '使用官方账号登录'
 export const CANCEL_LOGIN_LABEL = '取消登录'
 export const RECONNECT_LABEL = '重新连接运行时'
 export const NO_PROVIDER_REASON = '当前为离线验收模式：不读取账号与额度。'
 const COPY_COMMAND_LABEL = '复制官方登录命令'
+const COPY_INSTALL_LABEL = '复制 CLI 安装命令'
 const UNREADABLE_ANSWER = '未取得可识别的账号与额度结果，显示未更新。'
 const INTERRUPTED_READ = '账号读取未完成，显示未更新。'
 
@@ -46,8 +48,10 @@ export type AgentAccountCenterProps = {
   previewSnapshot: PreviewSnapshot | null
   /** True when the host runs the unified no-provider GUI test switch. */
   noProviderMode: boolean | null
-  /** Optional host reconnect callback invoked only on explicit user click. */
+  /** Optional host reconnect callback invoked only on explicit user click or post-login verification. */
   onReconnectAgent?: (agent: AccountAgentId) => void
+  /** Optional preview snapshot refresh invoked after an explicit auth probe. */
+  onAfterAuthProbe?: () => void
 }
 
 function Fact({ title, view }: { title: string; view: PartView }) {
@@ -90,6 +94,7 @@ export function AgentAccountCenter({
   codexRuntime,
   noProviderMode,
   onReconnectAgent,
+  onAfterAuthProbe,
 }: AgentAccountCenterProps) {
   const snapshot = useSyncExternalStore(subscribeCodexSnapshot, peekCodexSnapshot)
   const authSnapshot = useSyncExternalStore(subscribeAgentAuth, peekAgentAuth)
@@ -97,6 +102,37 @@ export function AgentAccountCenter({
   const [busyAuth, setBusyAuth] = useState<string | null>(null)
   const [notice, setNotice] = useState('')
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
+
+  const prevAgyFlowRef = useRef<string | null>(null)
+  const agyAutoReconnectFiredRef = useRef<string | null>(null)
+  const prevCursorFlowRef = useRef<string | null>(null)
+  const cursorAutoReconnectFiredRef = useRef<string | null>(null)
+  useEffect(() => {
+    const agyEntry = authSnapshot?.agents?.antigravity
+    const agyState = agyEntry?.flow.state ?? null
+    const agyFinishedAt = agyEntry?.flow.finishedAt ?? null
+    const prevAgy = prevAgyFlowRef.current
+    prevAgyFlowRef.current = agyState
+    if (prevAgy === 'waiting' && agyState === 'succeeded' && onReconnectAgent && noProviderMode !== true) {
+      const token = `${agyFinishedAt ?? 'done'}`
+      if (agyAutoReconnectFiredRef.current !== token) {
+        agyAutoReconnectFiredRef.current = token
+        onReconnectAgent('antigravity')
+      }
+    }
+    const cursorEntry = authSnapshot?.agents?.['cursor-agent']
+    const cursorState = cursorEntry?.flow.state ?? null
+    const cursorFinishedAt = cursorEntry?.flow.finishedAt ?? null
+    const prevCursor = prevCursorFlowRef.current
+    prevCursorFlowRef.current = cursorState
+    if (prevCursor === 'waiting' && cursorState === 'succeeded' && onReconnectAgent && noProviderMode !== true) {
+      const token = `${cursorFinishedAt ?? 'done'}`
+      if (cursorAutoReconnectFiredRef.current !== token) {
+        cursorAutoReconnectFiredRef.current = token
+        onReconnectAgent('cursor')
+      }
+    }
+  }, [authSnapshot, onReconnectAgent, noProviderMode])
 
   // Poll auth status ONLY while a user-initiated official login flow is waiting or confirming exit.
   const anyWaiting = Boolean(
@@ -173,7 +209,9 @@ export function AgentAccountCenter({
       }
       commitAgentAuth(parsed)
       if (peekAgentAuth() !== parsed) return
-      if (op === 'startLogin' && agentId === 'codex') {
+      if (op === 'probe') {
+        onAfterAuthProbe?.()
+      } else if (op === 'startLogin' && agentId === 'codex') {
         const state = parsed.agents.codex?.flow.state
         setNotice(state === 'waiting' ? '正在请求 Codex 官方浏览器登录。'
           : state === 'succeeded' ? '已核对 ChatGPT 账户，请重新连接以刷新模型目录。' : '')
@@ -201,6 +239,16 @@ export function AgentAccountCenter({
       ok
         ? '已复制登录命令。请在你自己的终端里运行；Libravion 不会替你登录。'
         : '当前宿主不允许访问剪贴板，请手动复制登录命令。',
+    )
+  }
+
+  async function copyInstallCommand(row: AccountRow) {
+    if (!row.installCommand) return
+    const ok = await copyToClipboard(row.installCommand)
+    setNotice(
+      ok
+        ? `已复制「${row.installCommand}」。请在 PowerShell 运行安装后，回到此处点击「刷新状态」。`
+        : '当前宿主不允许访问剪贴板，请手动复制安装命令。',
     )
   }
 
@@ -263,11 +311,12 @@ export function AgentAccountCenter({
             })
           }
           if (row.canLogin && !row.loginWaiting) {
+            const loginLabel = row.id === 'antigravity' ? START_GOOGLE_LOGIN_LABEL : START_LOGIN_LABEL
             actions.push({
               key: 'login',
               id: `agent-account-login-${authKey}`,
-              label: START_LOGIN_LABEL,
-              ariaLabel: `${START_LOGIN_LABEL}（${row.displayName}）`,
+              label: loginLabel,
+              ariaLabel: `${loginLabel}（${row.displayName}）`,
               className: 'control-chip',
               disabled: busy,
               title: disabledOffline ? NO_PROVIDER_REASON : undefined,
@@ -294,6 +343,17 @@ export function AgentAccountCenter({
               className: 'control-chip',
               disabled: disabledOffline,
               onClick: () => onReconnectAgent(row.id),
+            })
+          }
+          if (row.installCommand) {
+            actions.push({
+              key: 'install',
+              id: `agent-account-install-${authKey}`,
+              label: COPY_INSTALL_LABEL,
+              ariaLabel: `${COPY_INSTALL_LABEL}（${row.displayName}）`,
+              className: 'control-chip',
+              disabled: false,
+              onClick: () => void copyInstallCommand(row),
             })
           }
           if (row.loginCommand) {

@@ -1244,13 +1244,22 @@ export function Desktop() {
   const activePreviewSession =
     previewSessions.find(item => item.id === activePreview?.id && item.agent === activePreview?.agent) ?? null
   const previewDraft = activePreviewSession ? dshDrafts[previewDraftKey(activePreviewSession)]?.text ?? '' : ''
-  const dshCatalog = previewSessions.find(item => item.agent === 'dsh' && item.config)?.config ?? null
+  const dshCatalog =
+    preview.snapshot?.agents?.dsh?.catalog ??
+    previewSessions.find(item => item.agent === 'dsh' && item.config)?.config ??
+    null
   const agyCatalog =
-    previewSessions.find(item => item.agent === 'antigravity' && item.config)?.config ?? null
+    preview.snapshot?.agents?.antigravity?.catalog ??
+    previewSessions.find(item => item.agent === 'antigravity' && item.config)?.config ??
+    null
   const minimaxCatalog =
-    previewSessions.find(item => item.agent === 'minimax-code' && item.config)?.config ?? null
+    preview.snapshot?.agents?.['minimax-code']?.catalog ??
+    previewSessions.find(item => item.agent === 'minimax-code' && item.config)?.config ??
+    null
   const cursorCatalog =
-    previewSessions.find(item => item.agent === 'cursor-agent' && item.config)?.config ?? null
+    preview.snapshot?.agents?.['cursor-agent']?.catalog ??
+    previewSessions.find(item => item.agent === 'cursor-agent' && item.config)?.config ??
+    null
 
   const codexManifest: AgentCapabilityManifest = buildCodexManifest({
     models,
@@ -1982,6 +1991,7 @@ export function Desktop() {
         hasModels: models.length > 0, blocked: stopBlocked || !chatAdmitted }}
       noProviderMode={noProviderMode}
       onReconnectAgent={agent => { void reconnectAccountAgent(agent) }}
+      onAfterAuthProbe={() => { void preview.run({ op: 'status' }) }}
     />
   )
 

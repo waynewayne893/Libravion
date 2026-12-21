@@ -1,7 +1,7 @@
 // Test-only synthetic ACP peer for Native Preview. No DSH/AGY, no network.
 // Sessions persist in the synthetic workspace so explicit resume can be tested.
 import { createInterface } from 'node:readline'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const agent = process.argv[2] || 'dsh'
@@ -87,7 +87,7 @@ const optionsFor = s => {
     return [
       { id: 'model', category: 'model', type: 'select', currentValue: s.model, options: [
         { value: 'grok-build-default', name: 'Grok Build Default' },
-        { value: 'grok-build-fast', name: 'Grok Build Fast' },
+        { value: 'cursor-default', name: 'Cursor Default' },
       ] },
       { id: 'thought_level', category: 'thought_level', type: 'select', currentValue: s.effort, options: [
         { value: 'low', name: 'low' },
@@ -110,7 +110,13 @@ function newSession(sessionCwd) {
   do { sid = 'native-' + agent + '-' + (++seq) } while (sessions[sid])
   sessions[sid] = {
     cwd: sessionCwd,
-    model: agent === 'dsh' ? dshModelDefault : agent === 'minimax-code' ? 'minimax/MiniMax-M3.1-Flash' : agent === 'cursor-agent' ? 'grok-build-default' : 'gemini-4-neon',
+    model: agent === 'dsh'
+      ? dshModelDefault
+      : agent === 'minimax-code'
+        ? 'minimax/MiniMax-M3.1-Flash'
+        : agent === 'cursor-agent'
+          ? 'grok-build-default'
+          : 'gemini-4-neon',
     effort: agent === 'dsh' ? dshEffortDefault : 'high',
     ...(agent === 'minimax-code' ? { permissionMode: 'bypassPermissions' } : {}),
   }
@@ -175,7 +181,9 @@ createInterface({ input: process.stdin, crlfDelay: Infinity }).on('line', line =
           loadSession: agent === 'antigravity',
         },
         promptCapabilities: { image: false, audio: false, embeddedContext: false },
-        authMethods: [],
+        authMethods: agent === 'antigravity'
+          ? [{ id: 'oauth-personal' }, { id: 'gemini-api-key' }, { id: 'agent-platform' }]
+          : [],
       }
       if (scenario === 'slow-init') {
         setTimeout(() => reply(id, hello), 600)
@@ -184,6 +192,9 @@ createInterface({ input: process.stdin, crlfDelay: Infinity }).on('line', line =
       return reply(id, hello)
     }
     case 'session/new': {
+      if (scenario === 'needs-login' && agent === 'antigravity') {
+        return fail(id, -32001, 'Authentication required')
+      }
       const sid = newSession(p.cwd)
       return reply(id, { sessionId: sid, configOptions: optionsFor(sessions[sid]) })
     }
@@ -209,7 +220,15 @@ createInterface({ input: process.stdin, crlfDelay: Infinity }).on('line', line =
       }
       return reply(id, { configOptions: optionsFor(s) })
     }
-    case 'session/close': return reply(id, {})
+    case 'session/close': {
+      delete sessions[p.sessionId]
+      if (Object.keys(sessions).length === 0) {
+        if (existsSync(stateFile)) unlinkSync(stateFile)
+      } else {
+        save()
+      }
+      return reply(id, {})
+    }
     case 'session/set_config_option': {
       const s = sessions[p.sessionId]
       if (!s) return fail(id, -32002, 'Session not found: ' + p.sessionId)

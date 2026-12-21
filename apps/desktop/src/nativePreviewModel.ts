@@ -1,5 +1,6 @@
 // Native Preview UI model. Mirrors the serde(camelCase) shapes of native_preview.rs.
 export type PreviewAgent = 'dsh' | 'antigravity' | 'minimax-code' | 'cursor-agent'
+export type PreviewAuthState = 'verified' | 'needsLogin' | 'unknown'
 export type PreviewTurnIdentity = { agent: PreviewAgent; id: string; request: string }
 
 export function matchesPreviewTurn(
@@ -90,6 +91,8 @@ export type PreviewAgentState = {
   runtime: string | null
   transport: string | null
   hello: PreviewHello | null
+  catalog?: PreviewCatalog | null
+  authState?: PreviewAuthState
   jobActive: number | null
   connecting: boolean
   startAttempts?: number
