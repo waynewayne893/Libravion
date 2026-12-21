@@ -728,6 +728,27 @@ pub struct AcpEffortOption {
     pub description: Option<String>,
 }
 
+// DSH Preview may recompute the effort selector on a model change. Keep
+// the exact model list (including provider groups) and explicit selection.
+// Strict live ACP and effort-only changes still require full equality.
+fn preview_model_refresh(expected: &AcpConfigCatalog, got: &AcpConfigCatalog) -> bool {
+    if got.model_config_id != expected.model_config_id
+        || got.current_model != expected.current_model
+        || got.models != expected.models
+        || got.models.iter().filter(|m| Some(&m.value) == got.current_model.as_ref()).count() != 1
+    {
+        return false;
+    }
+    match (&got.effort_config_id, &got.current_effort) {
+        (None, None) => got.efforts.is_empty(),
+        (Some(id), Some(value)) if id == "reasoning_effort" => {
+            let mut seen = std::collections::HashSet::new();
+            got.effort_value_allowed(value) && got.efforts.iter().all(|e| seen.insert(&e.value))
+        }
+        _ => false,
+    }
+}
+
 fn opt_str(v: &Value, key: &str) -> Option<String> {
     v.get(key).and_then(Value::as_str).map(str::to_owned)
 }
@@ -1681,6 +1702,8 @@ impl<T: AcpTransport> AcpClient<T> {
             let model_catalog_same = config.models.len() == current.models.len()
                 && config.models.iter().all(|m| current.models.iter().any(|old| old.value == m.value));
             selected_confirmed && selectors_same && model_catalog_same
+        } else if preview && is_model && current.current_model.as_deref() != Some(value) {
+            preview_model_refresh(&expected, &config)
         } else {
             config == expected
         };
@@ -3404,4 +3427,29 @@ pub(crate) mod tests {
             assert_eq!(frame.get("id").and_then(Value::as_u64),Some(id));
         }
     }
+}
+
+#[test]
+fn preview_model_refresh_only_accepts_verified_dependent_options() {
+    let mut expected = AcpConfigCatalog::default();
+    expected.model_config_id = Some("model".into());
+    expected.current_model = Some("new".into());
+    expected.models.push(AcpModelOption {
+        group:"deepseek-account".into(), group_name:"A".into(), value:"new".into(),
+        name:"N".into(), description:None,
+    });
+    let mut got = expected.clone();
+    got.effort_config_id = Some("reasoning_effort".into());
+    got.efforts.push(AcpEffortOption {value:String::new(),name:"default".into(),description:None});
+    got.current_effort = Some(String::new());
+    assert!(preview_model_refresh(&expected, &got));
+    assert!(preview_model_refresh(&got, &expected));
+    got.current_effort = Some("not-offered".into());
+    assert!(!preview_model_refresh(&expected, &got));
+    got.current_effort = Some(String::new());
+    got.models[0].group = "other".into();
+    assert!(!preview_model_refresh(&expected, &got));
+    got.models = expected.models.clone();
+    got.efforts.push(got.efforts[0].clone());
+    assert!(!preview_model_refresh(&expected, &got));
 }

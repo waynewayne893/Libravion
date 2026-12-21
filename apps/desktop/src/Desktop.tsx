@@ -1636,7 +1636,7 @@ export function Desktop() {
    */
   async function applyPreviewSelection(
     modelValue: string,
-    effortValue: string,
+    effortValue: string | null,
     target: PreviewSession | null = activePreviewSession,
     snapshot = preview.snapshot,
   ) {
@@ -1978,6 +1978,8 @@ export function Desktop() {
   const agentAccountPanel = (
     <AgentAccountCenter
       previewSnapshot={preview.snapshot}
+      codexRuntime={{ connected: isConnectedPhase(activityState.phase), epoch: catalogEpoch,
+        hasModels: models.length > 0, blocked: stopBlocked || !chatAdmitted }}
       noProviderMode={noProviderMode}
       onReconnectAgent={agent => { void reconnectAccountAgent(agent) }}
     />

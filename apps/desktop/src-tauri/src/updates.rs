@@ -1780,13 +1780,19 @@ fn open_workspace_with_recovery_fault(
 /// Persisted Codex turns are authoritative evidence of an unsettled stream.
 /// The read-only probe never acknowledges, clears or replays anything.
 pub fn persisted_store_tasks(store: &Store) -> Vec<String> {
-    match store.unsettled_turn_count() {
+    let mut tasks = match store.unsettled_turn_count() {
         Ok(0) => Vec::new(),
         Ok(count) => vec![format!(
             "Codex 有 {count} 个未确认轮次，需先只读核对；不会自动重发"
         )],
         Err(_) => vec!["Codex 持久轮次状态无法核验，需先只读核对".into()],
+    };
+    match crate::engineering::unresolved(store, None) {
+        Ok(false) => (),
+        Ok(true) => tasks.push("工程任务或终端退出仍待核对".into()),
+        Err(_) => tasks.push("工程任务账本无法核验".into()),
     }
+    tasks
 }
 
 fn newest_modified_time(path: &Path) -> Option<SystemTime> {

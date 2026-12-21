@@ -80,7 +80,7 @@ export function decidePreviewTurn(facts: PreviewTurnFacts): PreviewTurnDecision 
 }
 
 export type PreviewExpectedSelection = { model: string; effort: string | null }
-export async function preparePreviewSelection(initial: PreviewSnapshot, target: PreviewSession, model: string, effort: string, select: (key: string, value: string) => Promise<PreviewSnapshot | null>): Promise<{ ok: true; snapshot: PreviewSnapshot; selection: PreviewExpectedSelection } | { ok: false; reason: string }> {
+export async function preparePreviewSelection(initial: PreviewSnapshot, target: PreviewSession, model: string, effort: string | null, select: (key: string, value: string) => Promise<PreviewSnapshot | null>): Promise<{ ok: true; snapshot: PreviewSnapshot; selection: PreviewExpectedSelection } | { ok: false; reason: string }> {
   let snapshot = initial
   const current = () => {
     const state = snapshot.agents[target.agent]
@@ -101,7 +101,9 @@ export async function preparePreviewSelection(initial: PreviewSnapshot, target: 
       if (!cfg || cfg.currentModel !== model) return fail(PREVIEW_BLOCK_COPY.modelFailed)
     }
   }
-  if (effort) {
+  // null means model-only change. DSH may explicitly advertise '' as
+  // Provider Default. Never synthesize this option on a different provider.
+  if (effort !== null && (effort !== '' || (target.agent === 'dsh' && cfg.efforts.some(item => item.value === '')))) {
     if (!cfg.effortConfigId || !cfg.efforts.some(item => item.value === effort)) return fail(PREVIEW_BLOCK_COPY.effortUnsupported)
     if (cfg.currentEffort !== effort) {
       const updated = await select(cfg.effortConfigId, effort)

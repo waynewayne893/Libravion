@@ -68,6 +68,7 @@ export type TokenUsage = {
 }
 /** Mirrors `agent_account.rs` (schema 1): what the host projects from three official reads. */
 export type CodexAccountSnapshot = {
+  catalogEpoch?: number
   schema: number
   readAt: number | null
   connection: string
@@ -315,6 +316,7 @@ export function parseCodexSnapshot(value: unknown): CodexAccountSnapshot | null 
   }
   return {
     schema: 1,
+    ...(typeof value['catalogEpoch'] === 'number' ? { catalogEpoch: value['catalogEpoch'] } : {}),
     readAt: optionalNumber(value['readAt']),
     connection: optionalText(value['connection']) ?? 'unknown',
     account: {
@@ -711,6 +713,8 @@ export type AgentAuthEntry = {
   flow: LoginFlowState
 }
 export type AgentAuthSnapshot = {
+  revision?: number
+  codexReadback?: CodexAccountSnapshot | null
   schema: number
   noProviderMode: boolean
   agents: Record<string, AgentAuthEntry>
@@ -750,6 +754,8 @@ export function parseAgentAuthSnapshot(value: unknown): AgentAuthSnapshot | null
   }
   return {
     schema: 1,
+    ...(typeof value['revision'] === 'number' ? { revision: value['revision'] } : {}),
+    codexReadback: agents.codex?.flow.state === 'succeeded' ? parseCodexSnapshot(value['codexReadback']) : null,
     noProviderMode: value['noProviderMode'] === true,
     agents,
   }
@@ -802,7 +808,7 @@ function flowOverlay(entry: AgentAuthEntry | undefined): PartView | null {
     return {
       state: 'failed',
       label: FLOW_STATUS_LABELS.failed,
-      detail: '官方登录流程未能完成；请检查网络或终端输出后重试。',
+      detail: AUTH_REASON_COPY[entry.flow.reason ?? ''] ?? '官方登录未完成，请重新核对账户状态。',
       tone: 'is-blocked',
     }
   }
@@ -811,6 +817,18 @@ function flowOverlay(entry: AgentAuthEntry | undefined): PartView | null {
 
 /** Fixed copy per auth failure/reason code. Never leaks raw provider stderr. */
 const AUTH_REASON_COPY: Record<string, string> = {
+  runtimeBusy: 'Codex 正在处理其他操作，请等待任务结束。',
+  runtimeBlocked: '运行环境受限，无法启动 Codex 登录。',
+  runtimeLaunchFailed: '无法启动 Codex 原生运行时，请检查安装与运行权限。',
+  runtimeHandshakeFailed: 'Codex 原生运行时初始化失败。',
+  loginRpcFailed: '当前 Codex 运行时未能启动浏览器登录，请检查版本与连接。',
+  loginTransportFailed: '登录过程中 Codex 连接中断，请重新核对账户。',
+  invalidLoginUrl: '官方授权地址或回调地址未通过校验，未打开浏览器。',
+  browserFailed: '系统浏览器未能打开官方授权页。',
+  loginRejected: '官方登录未获授权。',
+  accountUnconfirmed: '授权后未确认 ChatGPT 账户，请重新读取。',
+  cancelUnconfirmed: '取消结果未确认，请核对账户后再操作。',
+  exitUnconfirmed: '登录运行时退出未确认，请先核对状态。',
   notChecked: '尚未核查登录状态；进程已启动不等于已登录。',
   noProvider: '无 Provider GUI 测试模式已禁止查询登录状态。',
   cliMissing: '未发现官方命令行入口。',
@@ -980,13 +998,14 @@ export function buildAccountRows(input: {
         const flow = flowOverlay(authEntry)
         return {
           ...base,
-          login: flow ?? codexLoginView(input.snapshot),
+          login: codexLoginView(input.snapshot),
           billing: codexBillingView(input.snapshot),
           quota: codexQuotaView(input.snapshot, input.nowMs),
           canLogin: true,
           canReconnect: true,
           lines: [
-            ...codexQuotaLines(input.snapshot, input.nowMs),
+            ...(flow ? ['本次登录 · ' + flow.label + ' · ' + flow.detail] : []),
+          ...codexQuotaLines(input.snapshot, input.nowMs),
             ...codexUsageLines(input.snapshot),
           ],
         }
@@ -1099,3 +1118,49 @@ export function buildAccountRows(input: {
 
 export const ACCOUNT_CENTER_NOTICE =
   '每个 Agent 单独列出登录方式、计费来源和可读额度，不做汇总，也不估算。读取均为厂商官方只读接口，不消耗额度；额度用尽时 Libravion 不会把任何 Agent 切换到按量付费，这里也不提供任何购买或充值入口。'
+
+// Display projection only. Never use it to grant IPC permissions or to
+// infer a successful turn from metadata. A new catalog invalidates old reads.
+export type RuntimeEvidence = {
+  connected: boolean
+  epoch: number | null
+  hasModels: boolean
+  blocked: boolean
+}
+export function agentReadiness(id: AccountAgentId, codex: RuntimeEvidence | undefined,
+  snapshot: CodexAccountSnapshot | null, auth: AgentAuthSnapshot | null,
+  preview: PreviewSnapshot | null, nowMs: number) {
+  const entry = auth?.agents[authAgentKeyFor(id)]
+  const key = id === 'deepseek-harness' ? 'dsh' : id === 'cursor' ? 'cursor-agent' : id
+  const state = key === 'codex' ? undefined : preview?.agents?.[key]
+  const connected = key === 'codex' ? codex?.connected : state?.connected
+  const blocked = key === 'codex' ? codex?.blocked : state?.blocked || preview?.closed
+  const flow = entry?.flow.state ?? 'idle'
+  const observed = key === 'codex' ? snapshot?.readAt : entry?.auth?.checkedAt
+  const fresh = observed != null && observed * 1000 <= nowMs && !isStale(observed, nowMs)
+  const matching = key !== 'codex' || (snapshot?.connection === 'connected' &&
+    codex?.epoch != null && snapshot.catalogEpoch === codex.epoch)
+  const status = key === 'codex' ? snapshot?.account.status : entry?.auth.status
+  const authorization = !fresh || !matching || key === 'dsh' ? 'unknown' :
+    status === 'signedIn' ? 'authorized' : status === 'signedOut' ? 'signedOut' : 'unknown'
+  const quota = key === 'codex' && authorization === 'authorized' && snapshot?.quota.status === 'ok'
+    ? snapshot.quota.ordinaryUsageAllowed : null
+  const models = key === 'codex' ? codex?.hasModels : preview?.sessions.some(s =>
+    s.agent === key && s.open && !s.locked && !s.configRecheckNeeded && s.config?.models.length)
+  const reasons: string[] = []
+  if (blocked || auth?.noProviderMode || preview?.noProviderMode) reasons.push('运行受限')
+  if (!connected) reasons.push('未连接')
+  if (flow === 'waiting' || flow === 'cancelling') reasons.push('登录处理中')
+  if (authorization !== 'authorized') reasons.push(authorization === 'signedOut' ? '未登录' : '授权待核对')
+  if (key === 'codex' && authorization === 'authorized' && snapshot?.account.type !== 'chatgpt') reasons.push('需要 ChatGPT 账户')
+  if (!models) reasons.push('模型待核对')
+  if (quota === false) reasons.push('普通额度受限')
+  if (quota == null) reasons.push('额度未确认')
+  return {
+    agentId: id, runtime: blocked ? 'blocked' : connected ? 'connected' : 'disconnected',
+    auth: authorization, loginFlow: flow, models: models ? 'available' : 'unknown',
+    quota: quota == null ? 'unknown' : quota ? 'available' : 'exhausted',
+    chat: reasons.length ? 'unconfirmed' : 'preflightPassed',
+    engineering: 'blocked', terminal: 'blocked', evidenceAt: observed ?? null, reasons,
+  } as const
+}

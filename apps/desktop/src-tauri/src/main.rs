@@ -13,6 +13,7 @@ mod native_preview;
 mod provider_stats;
 mod events;
 mod harness;
+mod engineering;
 mod native;
 #[cfg(windows)]
 mod process_host;
@@ -77,7 +78,11 @@ fn read_project_folder(
 #[tauri::command]
 fn unbind_project_folder(window: tauri::WebviewWindow, core: State<'_, Core>, project_id: i64) -> Ipc<()> {
     only_main_window(&window)?;
-    core.db()?.unbind_project_folder(project_id).map_err(|e| e.to_string())
+    let bench = window.state::<engineering::Workbench>();
+    let _binding = bench.binding_guard(project_id)?;
+    let mut db = core.db()?;
+    engineering::check_rebind(&db, project_id)?;
+    db.unbind_project_folder(project_id).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -116,7 +121,13 @@ async fn pick_project_folder(
         .await.map_err(|_| "文件夹选择器未能完成")?;
         let Some(path) = chosen? else { return Ok(None); };
         let core = window.state::<Core>();
-        let binding = core.db()?.bind_project_folder(project_id, &path).map_err(|e| e.to_string())?;
+        let bench = window.state::<engineering::Workbench>();
+        let _binding = bench.binding_guard(project_id)?;
+        let binding = {
+            let mut db = core.db()?;
+            engineering::check_rebind(&db, project_id)?;
+            db.bind_project_folder(project_id, &path).map_err(|e| e.to_string())?
+        };
         Ok(Some(binding.inspect_git()))
     }
 }
@@ -738,6 +749,7 @@ fn main() {
             continuity,
             scheduler,
             harness_capabilities,
+            engineering::engineering,
             cancel_turn,
             dsh_live_request,
             native_preview_request,
@@ -786,6 +798,7 @@ fn main() {
                 };
             });
             app.manage(Mutex::new(agent_adapter::governance::Planner::default()));
+            app.manage(engineering::Workbench::default());
             app.manage(Core {
                 control: Default::default(),
                 db: Mutex::new(store),

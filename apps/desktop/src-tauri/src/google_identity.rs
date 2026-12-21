@@ -379,6 +379,10 @@ fn open_default_browser(_: &openidconnect::url::Url) -> Result<(), Failure> {
     Err(Failure::Browser)
 }
 
+pub(crate) fn open_codex_browser(url: &url::Url) -> bool {
+    open_default_browser(url).is_ok()
+}
+
 enum CallbackResult {
     Ignore,
     Denied,

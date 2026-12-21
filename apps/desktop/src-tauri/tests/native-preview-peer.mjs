@@ -30,7 +30,11 @@ const optionsFor = s => {
   if (agent === 'dsh') {
     const snapshot = structuredClone(dshFixture)
     snapshot.find(o => o.id === 'model').currentValue = s.model
-    snapshot.find(o => o.id === 'reasoning_effort').currentValue = s.effort
+    const effort = snapshot.find(o => o.id === 'reasoning_effort')
+    effort.currentValue = s.effort
+    if (scenario === 'dsh-dependent-effort' && s.model !== dshModelDefault) {
+      effort.options = [{value:'',name:'Provider default'}, {value:'high',name:'High'}]
+    }
     return snapshot
   }
   if (agent === 'minimax-code') {
@@ -225,7 +229,7 @@ createInterface({ input: process.stdin, crlfDelay: Infinity }).on('line', line =
         if (!current || !allowed.includes(p.value)) return fail(id, -32602, 'bad option value')
         if (p.configId === 'model') {
           s.model = p.value
-          if (agent === 'antigravity') s.effort = 'high'
+          if (agent === 'antigravity' || scenario === 'dsh-dependent-effort') s.effort = 'high'
         } else s.effort = p.value
         save()
         if (agent === 'minimax-code') update({ sessionUpdate: 'config_option_update' })

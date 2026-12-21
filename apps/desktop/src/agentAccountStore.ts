@@ -39,6 +39,14 @@ export function subscribeAgentAuth(listener: () => void): () => void {
 }
 
 export function commitAgentAuth(next: AgentAuthSnapshot | null): void {
+  // Status polling may resolve after a newer cancellation or login.
+  if (next?.revision != null && authSnapshot?.revision != null && next.revision <= authSnapshot.revision) return
+  const readback = next?.codexReadback
+  if (readback && readback.connection === 'connected' && readback.account.type === 'chatgpt' &&
+      (snapshot === null || (readback.readAt ?? 0) > (snapshot.readAt ?? 0) ||
+       (readback.readAt === snapshot.readAt && authSnapshot?.agents.codex?.flow.state === 'waiting'))) {
+    commitCodexSnapshot(readback)
+  }
   authSnapshot = next
   for (const listener of [...authListeners]) listener()
 }

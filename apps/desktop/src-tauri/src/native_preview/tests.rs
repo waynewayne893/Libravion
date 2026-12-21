@@ -1582,3 +1582,21 @@ fn update_probe_sees_persisted_unknown_preview_turn_after_restart() {
     );
     assert_eq!(std::fs::read(&path).unwrap(), bytes, "probe must be read-only");
 }
+
+#[test]
+fn dsh_model_change_can_refresh_effort_and_restore_native_default_without_prompt() {
+    let h = host_for("dsh-dependent-effort", "dsh-dependent-effort");
+    ok(&h, json!({"op":"connect","agent":"dsh"}));
+    let initial = ok(&h, json!({"op":"new","agent":"dsh"}));
+    let session = &initial["sessions"][0];
+    let config = &session["config"];
+    let alternative = config["models"].as_array().unwrap().iter()
+        .find(|m| m["group"]=="deepseek-account" && m["value"]!=config["currentModel"]).unwrap();
+    let selected = ok(&h, json!({"op":"select","agent":"dsh","id":session["id"],"key":"model","value":alternative["value"]}));
+    assert_eq!(selected["sessions"][0]["effort"], "high");
+    let reset = ok(&h, json!({"op":"select","agent":"dsh","id":session["id"],"key":"reasoning_effort","value":""}));
+    assert_eq!(reset["sessions"][0]["effort"], "");
+    assert_eq!(reset["sessions"][0]["model"], alternative["value"]);
+    assert_eq!(reset["agents"]["dsh"]["next"], initial["agents"]["dsh"]["next"]);
+    assert_eq!(reset["sessions"][0]["history"], json!([]));
+}
