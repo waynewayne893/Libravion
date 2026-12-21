@@ -309,15 +309,21 @@ impl CursorCliKind {
     }
     pub(crate) fn acp_args(self) -> &'static [&'static str] {
         match self {
-            Self::Grok => &["agent", "stdio"],
+            Self::Grok => &["agent", "--no-leader", "stdio"],
             Self::CursorAgent => &["acp"],
         }
     }
     pub(crate) fn login_args(self) -> &'static [&'static str] {
-        &["login"]
+        match self {
+            Self::Grok => &["login", "--oauth"],
+            Self::CursorAgent => &["login"],
+        }
     }
     pub(crate) fn status_args(self) -> &'static [&'static str] {
-        &["status"]
+        match self {
+            Self::Grok => &["models"],
+            Self::CursorAgent => &["status"],
+        }
     }
     pub(crate) fn display_label(self) -> &'static str {
         match self {
@@ -950,7 +956,7 @@ fn is_harmless_metadata_frame(value: &Value) -> bool {
         return false;
     }
     let method = value.get("method").and_then(Value::as_str).unwrap_or("");
-    if method.starts_with("mcode/session/") {
+    if method.starts_with("mcode/session/") || method.starts_with("_x.ai/") {
         return true;
     }
     if method != "session/update" {
@@ -2884,7 +2890,7 @@ impl Host {
         let cursor_available = cursor_probe.standalone_cli.is_some();
         let cursor_detail = cursor_probe.blocked_reason.clone().unwrap_or_else(|| {
             match cursor_probe.cli_kind {
-                Some(CursorCliKind::Grok) => "已发现独立的 Grok Build 命令行运行时（grok agent stdio）。".to_string(),
+                Some(CursorCliKind::Grok) => "已发现独立的 Grok Build 命令行运行时（grok agent --no-leader stdio）。".to_string(),
                 _ => "已发现独立的 Cursor / Grok Build 命令行运行时（cursor-agent acp）。".to_string(),
             }
         });

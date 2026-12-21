@@ -1207,9 +1207,13 @@ fn probe_cli_with_install(
             let lower = stdout.to_ascii_lowercase();
             let signed_out = json_auth == Some(false)
                 || lower.contains("not logged in")
-                || lower.contains("signed out");
+                || lower.contains("signed out")
+                || lower.contains("not authenticated");
             let signed_in = json_auth == Some(true)
-                || (!signed_out && (lower.contains("logged in") || lower.contains("signed in")));
+                || (!signed_out
+                    && (lower.contains("logged in")
+                        || lower.contains("signed in")
+                        || lower.contains("available models:")));
             if signed_in {
                 AuthRecord {
                     status: "signedIn".into(),
@@ -1360,6 +1364,17 @@ mod tests {
         assert_eq!(json_in.account_label.as_deref(), Some("Cursor Agent CLI"));
         assert_eq!(json_in.email_masked.as_deref(), Some("a***@example.com"));
         assert!(!serde_json::to_string(&json_in).unwrap().contains("alice@example.com"));
+
+        let grok_models_out = probe_cli_with_install(&with_grok, CursorCliKind::Grok.display_label(), |_| {
+            Ok((Some(0), "You are not authenticated.\n\nDefault model: grok-4.6\n\nAvailable models:\n  * grok-4.6\n".into(), String::new()))
+        });
+        assert_eq!(grok_models_out.status, "signedOut");
+
+        let grok_models_in = probe_cli_with_install(&with_grok, CursorCliKind::Grok.display_label(), |_| {
+            Ok((Some(0), "Default model: grok-4.6\n\nAvailable models:\n  * grok-4.6 (default)\n  - grok-4.5\n".into(), String::new()))
+        });
+        assert_eq!(grok_models_in.status, "signedIn");
+        assert_eq!(grok_models_in.account_label.as_deref(), Some("Grok Build CLI"));
     }
 
     #[test]

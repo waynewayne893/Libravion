@@ -1578,8 +1578,15 @@ fn cursor_grok_build_is_unified_supports_both_clis_and_rejects_ide_wrappers() {
     let p_grok = probe_cursor_install_in(&[grok_dir], &[cur_dir.clone()], &[dedicated_dir.clone()], &[ide_cmd.clone()]);
     assert_eq!(p_grok.cli_kind, Some(CursorCliKind::Grok));
     assert_eq!(p_grok.standalone_cli.as_deref(), Some(grok_exe.to_string_lossy().as_ref()));
-    assert_eq!(CursorCliKind::Grok.acp_args(), &["agent", "stdio"]);
+    assert_eq!(CursorCliKind::Grok.acp_args(), &["agent", "--no-leader", "stdio"]);
+    assert_eq!(CursorCliKind::Grok.login_args(), &["login", "--oauth"]);
+    assert_eq!(CursorCliKind::Grok.status_args(), &["models"]);
     assert!(p_grok.blocked_reason.is_none());
+
+    assert!(is_harmless_metadata_frame(&json!({"jsonrpc":"2.0","method":"_x.ai/mcp/servers_updated","params":{}})));
+    assert!(is_harmless_metadata_frame(&json!({"jsonrpc":"2.0","method":"_x.ai/session/setup","params":{"phase":"auth"}})));
+    assert!(!is_harmless_metadata_frame(&json!({"jsonrpc":"2.0","id":1,"method":"session/request_permission","params":{}})));
+    assert!(!is_harmless_metadata_frame(&json!({"jsonrpc":"2.0","method":"session/update","params":{"update":{"sessionUpdate":"tool_call"}}})));
 
     let p_cur = probe_cursor_install_in(&[], &[cur_dir], &[dedicated_dir.clone()], &[ide_cmd.clone()]);
     assert_eq!(p_cur.cli_kind, Some(CursorCliKind::CursorAgent));
