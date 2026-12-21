@@ -24,7 +24,8 @@ export async function loadDesktopModule(path) {
       configFile: false,
       logLevel: 'error',
       appType: 'custom',
-      server: { middlewareMode: true, hmr: { port: 30000 + (process.pid % 10000) } },
+      // One-shot SSR tests must not watch the Rust build directory or open an HMR socket.
+      server: { middlewareMode: true, watch: null, hmr: false },
       optimizeDeps: { noDiscovery: true },
       esbuild: false,
       plugins: [typescriptTransform(), {

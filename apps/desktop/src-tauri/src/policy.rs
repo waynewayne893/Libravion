@@ -7,7 +7,7 @@ use std::{
 };
 
 #[path = "workspace_guard.rs"]
-mod workspace_guard;
+pub(crate) mod workspace_guard;
 use workspace_guard::{PinnedRead, Workspace};
 
 #[derive(Clone, Debug, PartialEq, Eq)]

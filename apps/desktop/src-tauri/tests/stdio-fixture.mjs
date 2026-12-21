@@ -56,15 +56,74 @@ const modelsPage2 = [
 
 let expectedEffort = null
 const admitted = new Map()
+const engineering = mode.startsWith('engineering')
+const cwd = 'D:\\fixture'
+let terminalRpc
+const chunk = (processId,text) => emit({method:'command/exec/outputDelta',
+  params:{processId,stream:'stdout',deltaBase64:Buffer.from(text).toString('base64'),capReached:false}})
+const tool = { type:'commandExecution', id:'cmd', command:'read fixture', cwd,
+  commandActions:[{type:'read'}], status:'inProgress' }
+const edit = { type:'fileChange', id:'edit', status:'inProgress',
+  changes:[{path:'src/example.txt',kind:{type:'update'},diff:'-before\n+after'}] }
+const notify = (method, fields) => emit({method,params:{threadId,turnId:'turn-1',...fields}})
 
 for await (const line of createInterface({ input: process.stdin })) {
-  const { method, id, params } = JSON.parse(line)
+  const { method, id, params, result } = JSON.parse(line)
+  if (engineering && !method) {
+    if (id === 800) {
+      if (mode === 'engineering-stop') continue
+      assert.deepEqual(result,{decision:'accept'})
+      notify('item/commandExecution/outputDelta',{itemId:'cmd',delta:'sample output'})
+      notify('item/completed',{item:{...tool,status:'completed',exitCode:0}})
+      notify('item/started',{item:edit})
+      emit({id:801,method:'item/fileChange/requestApproval',params:{threadId,turnId:'turn-1',itemId:'edit'}})
+    } else {
+      assert.equal(id,801)
+      const denied = mode==='engineering-decline'
+      assert.deepEqual(result,{decision:denied?'decline':'accept'})
+      notify('item/completed',{item:{...edit,status:denied?'declined':'completed'}})
+      notify('turn/completed',{turn:{id:'turn-1',status:'completed'}})
+    }
+    continue
+  }
   const respond = result => emit({ id, result })
   switch (method) {
+    case 'command/exec':
+      assert.equal(mode,'pty')
+      assert.equal(params.cwd,cwd)
+      assert.equal(params.tty,true)
+      assert.equal(params.processId,'req')
+      assert.deepEqual(params.sandboxPolicy,{type:'readOnly',networkAccess:false})
+      terminalRpc=id
+      chunk('foreign','ignored')
+      chunk('req','ready')
+      break
+    case 'command/exec/write':
+      assert.equal(params.processId,'req')
+      assert.equal(Buffer.from(params.deltaBase64,'base64').toString(),'sample\r')
+      respond({})
+      chunk('req','ok')
+      break
+    case 'command/exec/terminate':
+      assert.equal(params.processId,'req')
+      respond({})
+      emit({id:terminalRpc,result:{exitCode:0,stdout:'',stderr:''}})
+      break
     case 'initialize':
       respond({})
       break
     case 'initialized':
+      break
+    case 'account/login/start':
+      assert.deepEqual(params, {type:'chatgpt'})
+      respond({type:'chatgpt', loginId:'fixture', authUrl:'https://auth.openai.com/oauth/authorize?redirect_uri=http%3A%2F%2Flocalhost%3A1455%2Fauth%2Fcallback'})
+      emit({method:'account/login/completed',params:{loginId:'foreign',success:true}})
+      if (mode==='login-success'||mode==='login-rejected')
+        emit({method:'account/login/completed',params:{loginId:'fixture',success:mode==='login-success'}})
+      break
+    case 'account/login/cancel':
+      assert.equal(params.loginId,'fixture')
+      respond({status:'canceled'})
       break
     case 'model/list':
       if (!params.cursor) catalogs++
@@ -102,9 +161,11 @@ for await (const line of createInterface({ input: process.stdin })) {
         break
       }
     case 'thread/start': {
-      assert.equal(params.approvalPolicy, 'never')
+      assert.equal(params.approvalPolicy, engineering?'untrusted':'never')
+      if (engineering) assert.equal(params.cwd,cwd)
       assert.equal(params.sandbox, 'read-only')
-      if (method === 'thread/start') assert.deepEqual(params.environments, [])
+      if (engineering) assert.equal(params.approvalsReviewer,'user')
+      if (method === 'thread/start' && !engineering) assert.deepEqual(params.environments, [])
       const reqEffort = params.config?.model_reasoning_effort ?? null
       if (params.model === 'a' || params.model === 'b') {
         assert.ok(reqEffort, 'supported model must receive config.model_reasoning_effort')
@@ -124,10 +185,12 @@ for await (const line of createInterface({ input: process.stdin })) {
       admitted.set(threadId, { model: params.model, effort: reqEffort })
       respond({
         model: params.model,
-        thread: { id: history.has(threadId)?threadId:'unexpected', status: { type: mode==='active' && started?'active':'idle' } },
+        cwd:mode==='engineering-drift'?'other':params.cwd,
+        thread: { cwd:params.cwd, id: history.has(threadId)?threadId:'unexpected', status: { type: mode==='active' && started?'active':'idle' } },
         modelProvider: 'openai',
         sandbox: { type: 'readOnly', networkAccess: false },
-        approvalPolicy: 'never',
+        approvalPolicy: engineering?'untrusted':'never',
+        approvalsReviewer: mode==='engineering-auto' ? 'auto_review' : params.approvalsReviewer,
         reasoningEffort: echoedEffort,
       })
       break
@@ -138,7 +201,7 @@ for await (const line of createInterface({ input: process.stdin })) {
       // Deliberately still running after acknowledgement.
       emit({method:'item/agentMessage/delta',params:{threadId,turnId:'turn-1',itemId:'i',delta:'still running'}})
       if (mode==='cancel-disconnect') process.exit(3)
-      if (mode==='cancel-terminal' || mode==='cancel-early') {
+      if (mode==='cancel-terminal' || mode==='cancel-early' || mode==='engineering-stop') {
         emit({method:'turn/completed',params:{threadId,turn:{id:'turn-1',status:'interrupted'}}})
       }
       break
@@ -152,9 +215,10 @@ for await (const line of createInterface({ input: process.stdin })) {
       const admittedThread = admitted.get(params.threadId)
       assert.ok(admittedThread, 'turn/start requires an admitted thread')
       assert.equal(params.model, admittedThread.model)
-      assert.equal(params.approvalPolicy,'never')
+      assert.equal(params.approvalPolicy,engineering?'untrusted':'never')
       assert.deepEqual(params.sandboxPolicy,{type:'readOnly',networkAccess:false})
-      assert.deepEqual(params.environments, [])
+      if (engineering) assert.equal(params.approvalsReviewer,'user')
+      else assert.deepEqual(params.environments, [])
       assert.deepEqual(params.input, [{ type: 'text', text: 'hi', text_elements: [] }])
       assert.equal(params.effort ?? null, admittedThread.effort)
       if (mode==='forbidden') {
@@ -165,6 +229,12 @@ for await (const line of createInterface({ input: process.stdin })) {
       const send=(method,extra)=>emit({method,params:{threadId:params.threadId,turnId,...extra}})
       if (mode==='persistent') send('item/agentMessage/delta',{itemId:'i',delta:'early'})
       respond({turn:{id:turnId,status:'inProgress'}})
+      if (engineering) {
+        assert.equal(params.cwd,cwd)
+        send('item/started',{item:tool})
+        emit({id:800,method:'item/commandExecution/requestApproval',params:{kind:'command',startedAtMs:Date.now(),threadId,turnId,itemId:'cmd',command:tool.command,cwd}})
+        continue
+      }
       if (mode==='cancel-early') {
         // The RPC receipt precedes the bound user item. Foreign events must
         // not open the interrupt gate before that item's completion.

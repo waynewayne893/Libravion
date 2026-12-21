@@ -16,6 +16,8 @@ import {
 } from './agentAccountStore'
 import {
   ACCOUNT_CENTER_NOTICE,
+  agentReadiness,
+  type RuntimeEvidence,
   authAgentKeyFor,
   buildAccountRows,
   codexFailureDetail,
@@ -40,6 +42,7 @@ const UNREADABLE_ANSWER = '未取得可识别的账号与额度结果，显示�
 const INTERRUPTED_READ = '账号读取未完成，显示未更新。'
 
 export type AgentAccountCenterProps = {
+  codexRuntime?: RuntimeEvidence
   previewSnapshot: PreviewSnapshot | null
   /** True when the host runs the unified no-provider GUI test switch. */
   noProviderMode: boolean | null
@@ -61,6 +64,7 @@ function Fact({ title, view }: { title: string; view: PartView }) {
 
 export function AgentAccountCenter({
   previewSnapshot,
+  codexRuntime,
   noProviderMode,
   onReconnectAgent,
 }: AgentAccountCenterProps) {
@@ -85,7 +89,16 @@ export function AgentAccountCenter({
         const answer: unknown = await invoke('agent_auth_request', { request: { op: 'status' } })
         if (stopped) return
         const parsed = parseAgentAuthSnapshot(answer)
-        if (parsed) commitAgentAuth(parsed)
+        if (parsed) {
+          const previous = peekAgentAuth()?.agents.codex?.flow.state
+          commitAgentAuth(parsed)
+          if (peekAgentAuth() !== parsed) return
+          if (previous === 'waiting' || previous === 'cancelling') {
+            const state = parsed.agents.codex?.flow.state
+            if (state === 'succeeded') setNotice('已核对 ChatGPT 账户，请重新连接以刷新模型目录。')
+            else if (state !== 'waiting' && state !== 'cancelling') setNotice('')
+          }
+        }
       } catch {
         // Keep last visible state; user can retry or cancel explicitly.
       }
@@ -135,7 +148,12 @@ export function AgentAccountCenter({
         return
       }
       commitAgentAuth(parsed)
-      if (op === 'startLogin') {
+      if (peekAgentAuth() !== parsed) return
+      if (op === 'startLogin' && agentId === 'codex') {
+        const state = parsed.agents.codex?.flow.state
+        setNotice(state === 'waiting' ? '正在请求 Codex 官方浏览器登录。'
+          : state === 'succeeded' ? '已核对 ChatGPT 账户，请重新连接以刷新模型目录。' : '')
+      } else if (op === 'startLogin') {
         setNotice(`已启动 ${displayName} 官方登录流程，请在系统浏览器中完成授权。`)
       } else if (op === 'cancelLogin') {
         const flowState = parsed.agents[key]?.flow.state
@@ -184,6 +202,7 @@ export function AgentAccountCenter({
         {rows.map(row => {
           const authKey = authAgentKeyFor(row.id)
           const disabledOffline = noProviderMode === true
+          const readiness = agentReadiness(row.id, codexRuntime, snapshot, authSnapshot, previewSnapshot, Date.now())
           return (
             <article
               key={row.id}
@@ -202,6 +221,9 @@ export function AgentAccountCenter({
                 </span>
               </div>
               <dl className="agent-account-facts">
+                <dt>运行状态</dt>
+                <dd>{disabledOffline ? NO_PROVIDER_REASON : readiness.reasons.length
+                  ? readiness.reasons.join(' · ') : '聊天前置检查通过，发送时再次核验'} · 工程未开放</dd>
                 <Fact title="账号授权" view={row.login} />
                 <Fact title="计费来源" view={row.billing} />
                 <Fact title="额度与用量" view={row.quota} />

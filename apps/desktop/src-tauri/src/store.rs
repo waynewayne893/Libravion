@@ -208,11 +208,21 @@ impl Store {
     pub fn bind_project_folder(&mut self, project_id: i64, path: &str) -> Result<crate::project_folder::ProjectFolder> {
         self.require_project(project_id)?;
         let bound_at_ms = i64::try_from(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_millis())?;
-        self.0.execute(
-            "INSERT INTO project_folders(project_id, canonical_path, bound_at_ms) VALUES (?1, ?2, ?3)
+        // A folder may still be attached for chat if it cannot be pinned.
+        // Such a binding is never eligible for project execution.
+        #[cfg(windows)]
+        let identity = crate::harness::policy::workspace_guard::directory_id(std::path::Path::new(path)).ok();
+        #[cfg(not(windows))]
+        let identity: Option<(u32,u64)> = None;
+        let bound_at_ms: i64 = self.0.query_row(
+            "INSERT INTO project_folders(project_id, canonical_path, bound_at_ms, volume_id, directory_id)
+             VALUES (?1, ?2, ?3, ?4, ?5)
              ON CONFLICT(project_id) DO UPDATE SET canonical_path=excluded.canonical_path,
-             volume_id=NULL, directory_id=NULL, bound_at_ms=excluded.bound_at_ms",
-            params![project_id, path, bound_at_ms],
+             volume_id=excluded.volume_id, directory_id=excluded.directory_id,
+             bound_at_ms=max(project_folders.bound_at_ms+1,excluded.bound_at_ms)
+             RETURNING bound_at_ms",
+            params![project_id, path, bound_at_ms, identity.map(|v|v.0.to_string()), identity.map(|v|v.1.to_string())],
+            |row| row.get(0),
         )?;
         Ok(crate::project_folder::ProjectFolder { project_id, canonical_path: path.into(), bound_at_ms, git: None })
     }

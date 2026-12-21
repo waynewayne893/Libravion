@@ -1,5 +1,11 @@
 # 当前交接
 
+## Preview.4 · WP03 本地离线候选
+
+- [√] 基于 `6d18b5983056eb03bdf0c0831168482942e0112d` 接续 `codex/preview-004-wp03-core-runtime`。已在独立工作树接入 #29 工作台，修复 Codex 登录协议、账户状态、DSH 动态强度、目录身份及审批与更新互锁。详见[工程交接](docs/delivery/PREVIEW-004-WP03.md)。
+- [√] Rust 335 通过、3 忽略、1 过滤，Node 222 通过、桌面静态 3 通过、SQL 11 通过，TypeScript、Vite 和 Windows debug 编译通过。无真实登录、真实项目命令、付费推理或发布。版本号保持 Preview.3，代码尚未提交。候选补丁和本地证据在本工作树的 `reports/wp03-implementation-01/verified/`。
+- [ ] 执行者离线核验完成，独立复核与人工验收待定。工程权限保持关闭，DSH 内部登录未开放。实机操作需单独授权，未推送、未发布。
+
 ## Track A · 持续交付与原位更新机制（DSH，2026-12-20）
 
 - [√] 输入基线 `dot/track-a-local-integration` @ `29b933f1b5197d8e6978d892e8f756da6f0f034a`（`git fetch` 后与 `origin/dot/track-a-local-integration` 一致）。独立 worktree `.agents/worktrees/track-a-continuous-delivery`，任务分支 `dsh/track-a-continuous-delivery`。授权来自本轮 Human 直接任务：独立分支内实现、测试、构建、修复、提交、非强制推送、Draft PR；未发布正式 Release、未改生产签名密钥、未删除历史/用户数据、未清理现有本地工作区、未合并 `main`。

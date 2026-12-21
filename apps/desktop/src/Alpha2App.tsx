@@ -11,6 +11,7 @@ import { Alpha2Sidebar } from './Alpha2Sidebar'
 import { AgentBottomDock } from './AgentBottomDock'
 import type { GoogleIdentityControls } from './googleIdentity'
 import { Alpha2Topbar } from './Alpha2Topbar'
+import { EngineeringWorkbench } from './EngineeringWorkbench'
 import { GlobalActivityDrawer, type PendingDecision } from './GlobalActivityDrawer'
 import { HomeComposer } from './HomeComposer'
 import { CodexContextControls } from './CodexContextControls'
@@ -118,7 +119,7 @@ export type Alpha2AppProps = {
   onCodexDraftChange: (value: string) => void
   onPreviewDraftChange: (value: string) => void
   onCodexModelChange: (model: string, effort: string) => void
-  onPreviewModelChange: (model: string, effort: string) => void
+  onPreviewModelChange: (model: string, effort: string | null) => void
   pendingDecisions: readonly PendingDecision[]
   onCopyDiagnosticBundle: () => void
   diagnosticCopyState: string
@@ -409,13 +410,20 @@ export function Alpha2App(props: Alpha2AppProps) {
               </span>
             ) : null
           }
-          trailing={
-            view === 'session' ? (
+          trailing={<>
+            <EngineeringWorkbench capabilities={props.capabilityState}
+              target={view === 'session' && props.codexView && codexContextSession?.projectId != null &&
+                props.activeProjectId === codexContextSession.projectId ? {
+                  session: Number(codexContextSession.sourceId), project: codexContextSession.projectId,
+                  model: props.codexView.modelId, effort: props.codexView.thinking, name: props.codexView.title,
+                  ready: !props.codexView.streaming && !props.codexView.unknownOutcome && !props.codexView.processExit,
+                } : null} />
+            {view === 'session' ? (
               <span className="control-chip is-static" title="支持纯文本对话；工程写入、自动派工与云端接力尚未正式准入">
                 对话模式 · 本地
               </span>
-            ) : null
-          }
+            ) : null}
+          </>}
           runningCount={runningSessions.length}
           pendingCount={props.pendingDecisions.length}
           activityOpen={activityOpen}
@@ -513,7 +521,7 @@ export function Alpha2App(props: Alpha2AppProps) {
                 modelId={previewView.modelId}
                 thinking={previewView.thinking}
                 onModelChange={model =>
-                  props.onPreviewModelChange(model, '')
+                  props.onPreviewModelChange(model, null)
                 }
                 onThinkingChange={effort =>
                   props.onPreviewModelChange(previewView?.modelId ?? '', effort)

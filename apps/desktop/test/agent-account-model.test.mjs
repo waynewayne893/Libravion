@@ -8,6 +8,7 @@ import {
   BILLING_SOURCE_LABELS,
   DSH_QUOTA_VIEW,
   buildAccountRows,
+  agentReadiness,
   codexBillingSource,
   codexBillingView,
   codexFailureDetail,
@@ -445,4 +446,33 @@ test('cancelling flow stays retryable and safeToStart=false keeps MiniMax and Cu
   for (const token of ['ACP', 'PID', 'Runtime ID', 'Medium IL', 'strictMediumVerified', 'policy=null', 'LIBRAVION_AGY_ISOLATION_PROVEN', 'fixture', 'SQLite', 'UNKNOWN', 'Pool']) {
     assert.ok(!mm.login.detail.includes(token), `forbidden token ${token}: ${mm.login.detail}`)
   }
+})
+
+test('Codex login failures do not erase the account, and stale catalogs never authorize chat', () => {
+  const snapshot = connected()
+  snapshot.catalogEpoch = 7
+  const runtime = {connected:true,epoch:7,hasModels:true,blocked:false}
+  const auth = {agents:{codex:{flow:{state:'failed',reason:'runtimeBusy'}}}}
+  const nowMs = READ_AT*1000
+  const row = buildAccountRows({snapshot,preview:null,auth,nowMs}).find(row=>row.id==='codex')
+  assert.equal(row.login.state,'signed_in')
+  assert.match(row.lines.join(' '),/登录未完成/)
+  const project = (overrides={},now=nowMs) => agentReadiness('codex',{...runtime,...overrides},snapshot,auth,null,now)
+  assert.equal(project().auth,'authorized')
+  assert.equal(project().loginFlow,'failed')
+  assert.equal(project().chat,'preflightPassed')
+  assert.equal(project().engineering,'blocked')
+  assert.equal(project({epoch:8}).auth,'unknown')
+  assert.equal(project({},nowMs+3600000).auth,'unknown')
+  assert.equal(project({connected:false}).chat,'unconfirmed')
+  snapshot.quota.ordinaryUsageAllowed = false
+  assert.equal(project().quota,'exhausted')
+  assert.equal(project().chat,'unconfirmed')
+  snapshot.quota.ordinaryUsageAllowed = null
+  assert.equal(project().quota,'unknown')
+  const dsh = agentReadiness('deepseek-harness',undefined,null,null,
+    {agents:{dsh:{connected:true}},sessions:[]},nowMs)
+  assert.equal(dsh.runtime,'connected')
+  assert.equal(dsh.auth,'unknown')
+  assert.equal(dsh.chat,'unconfirmed')
 })

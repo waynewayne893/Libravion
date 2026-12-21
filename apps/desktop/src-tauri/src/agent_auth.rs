@@ -176,6 +176,8 @@ impl ActiveLogin {
 
 struct Inner {
     ticket_seq: u64,
+    snapshot_seq: u64,
+    codex_readback: Option<Value>,
     closed: bool,
     update_holds: usize,
     records: BTreeMap<String, AuthRecord>,
@@ -236,6 +238,8 @@ impl Host {
             cancel_wait: CANCEL_EXIT_WAIT,
             inner: Arc::new(Mutex::new(Inner {
                 ticket_seq: 0,
+                snapshot_seq: 0,
+                codex_readback: None,
                 closed: false,
                 update_holds: 0,
                 records,
@@ -334,6 +338,7 @@ impl Host {
     pub fn snapshot(&self) -> Result<Value, String> {
         let mut inner = self.inner.lock().map_err(|_| "授权状态暂不可用".to_owned())?;
         self.reconcile_cancel_pending(&mut inner);
+        inner.snapshot_seq = inner.snapshot_seq.saturating_add(1);
         let mut agents = serde_json::Map::new();
         for agent in ALL_AUTH_AGENTS {
             let key = agent.key();
@@ -350,6 +355,8 @@ impl Host {
         Ok(json!({
             "schema": SCHEMA,
             "noProviderMode": self.no_provider,
+            "revision": inner.snapshot_seq,
+            "codexReadback": inner.codex_readback,
             "agents": agents,
         }))
     }
@@ -544,12 +551,8 @@ impl Host {
 
     fn login_command(&self, agent: AuthAgent) -> Result<Command, String> {
         match agent {
-            AuthAgent::Codex => {
-                let mut cmd = Command::new("codex");
-                cmd.arg("login");
-                cmd.env_clear().envs(auth_env());
-                Ok(cmd)
-            }
+            // Codex is owned by the App Server protocol. Never fall back to a PATH shim.
+            AuthAgent::Codex => Err("请通过 Codex 原生运行时登录".into()),
             AuthAgent::DeepSeekHarness => {
                 Err("DeepSeek Harness 仅支持在其桌面应用内完成官方登录。".into())
             }
@@ -584,7 +587,7 @@ impl Host {
         }
     }
 
-    fn start_login(&self, agent: AuthAgent) -> Result<(), String> {
+    fn reserve_login(&self, agent: AuthAgent) -> Result<(u64, LoginFlowState), String> {
         if self.no_provider {
             return Err("离线测试模式已禁止启动官方登录流程".into());
         }
@@ -613,6 +616,7 @@ impl Host {
                     }
                 };
             }
+            if agent == AuthAgent::Codex { inner.codex_readback = None; }
             inner.ticket_seq = inner.ticket_seq.saturating_add(1);
             let ticket = inner.ticket_seq;
             let previous_flow = inner.flows.get(&key).cloned().unwrap_or_default();
@@ -634,6 +638,38 @@ impl Host {
             );
             (ticket, previous_flow)
         };
+        Ok((ticket, previous_flow))
+    }
+
+    fn codex_cancelled(&self, ticket: u64) -> bool {
+        self.inner.lock().map_or(true, |inner| !matches!(inner.jobs.get("codex"),
+            Some(ActiveLogin::Starting {ticket: t, cancel_requested:false}) if *t == ticket))
+    }
+
+    fn finish_codex(&self, ticket: u64, result: Result<Value, &'static str>) {
+        let Ok(mut inner) = self.inner.lock() else { return };
+        if !matches!(inner.jobs.get("codex"), Some(ActiveLogin::Starting {ticket:t,..}) if *t==ticket) {return;}
+        let cancelled = matches!(inner.jobs.remove("codex"), Some(ActiveLogin::Starting {cancel_requested:true,..}));
+        let (state, reason) = match result {
+            Ok(snapshot) if !cancelled => {
+                inner.codex_readback = Some(snapshot);
+                ("succeeded", None)
+            }
+            Ok(_) => ("failed", Some("cancelUnconfirmed")),
+            Err("cancelled") => ("cancelled", None),
+            Err("timeout") => ("expired", Some("timeout")),
+            Err(reason) => ("failed", Some(reason)),
+        };
+        if let Some(flow) = inner.flows.get_mut("codex") {
+            flow.state = state.into();
+            flow.reason = reason.map(str::to_owned);
+            flow.finished_at = Some(now_secs());
+        }
+    }
+
+    fn start_login(&self, agent: AuthAgent) -> Result<(), String> {
+        let key = agent.key().to_owned();
+        let (ticket, previous_flow) = self.reserve_login(agent)?;
         let spawned = {
             #[cfg(test)]
             let custom = self.test_spawner.clone();
@@ -1153,6 +1189,23 @@ pub async fn agent_auth_request(
         Some(core.updates.begin_agent_operation()?)
     } else { None };
     let host = host.inner().clone();
+    if matches!(request, Request::StartLogin { agent: AuthAgent::Codex }) {
+        let (ticket, _) = host.reserve_login(AuthAgent::Codex)?;
+        crate::provider_stats::note_auth_flow_start();
+        let registry = core.registry.clone();
+        let cwd = core.cwd.clone();
+        let worker = host.clone();
+        tauri::async_runtime::spawn_blocking(move || {
+            let _guard = guard;
+            let outcome = match registry.try_lock() {
+                Ok(mut registry) => registry.login_chatgpt(
+                    &cwd, || worker.codex_cancelled(ticket), Instant::now() + LOGIN_TIMEOUT),
+                Err(_) => Err("runtimeBusy"),
+            };
+            worker.finish_codex(ticket, outcome);
+        });
+        return host.snapshot();
+    }
     tauri::async_runtime::spawn_blocking(move || {
         let _guard = guard;
         host.handle(request)
@@ -1164,6 +1217,30 @@ pub async fn agent_auth_request(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn codex_login_ticket_cannot_be_replayed_or_confirmed_after_cancel() {
+        let host = Host::new(false, false);
+        let (first, _) = host.reserve_login(AuthAgent::Codex).unwrap();
+        assert!(host.reserve_login(AuthAgent::Codex).is_err());
+        assert!(!host.codex_cancelled(first));
+        host.cancel_login(AuthAgent::Codex).unwrap();
+        assert!(host.codex_cancelled(first));
+        host.finish_codex(first, Ok(json!({"stale":true})));
+        let status = host.snapshot().unwrap();
+        assert_eq!(status["agents"]["codex"]["flow"]["reason"], "cancelUnconfirmed");
+        assert!(status["codexReadback"].is_null());
+        let (second, _) = host.reserve_login(AuthAgent::Codex).unwrap();
+        host.finish_codex(first, Ok(json!({"stale":true})));
+        assert!(host.login_in_progress());
+        host.finish_codex(second, Ok(json!({"account":{"type":"chatgpt"}})));
+        let status = host.snapshot().unwrap();
+        assert_eq!(status["agents"]["codex"]["flow"]["state"], "succeeded");
+        assert_eq!(status["codexReadback"]["account"]["type"], "chatgpt");
+        assert!(host.login_command(AuthAgent::Codex).is_err());
+        let _hold = host.acquire_update_hold().unwrap();
+        assert!(host.reserve_login(AuthAgent::Codex).is_err());
+    }
 
     #[test]
     fn agy_status_parser_masks_email_and_keeps_billing_honest() {

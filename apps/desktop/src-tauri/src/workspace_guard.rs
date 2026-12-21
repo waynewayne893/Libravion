@@ -20,7 +20,7 @@ pub struct Workspace {
     pub allow: Vec<PathBuf>,
     pub deny: Vec<PathBuf>,
 }
-fn relative(p: &Path) -> bool {
+pub(crate) fn relative(p: &Path) -> bool {
     let Some(s) = p.to_str() else { return false };
     !s.is_empty()
         && s.split(['\\', '/']).all(|x| {
@@ -64,13 +64,29 @@ fn open_checked(p: &Path, dir: bool) -> Result<File> {
     }
     Ok(f)
 }
+pub(crate) fn pin_root(root: &Path) -> Result<Vec<File>> {
+    let mut parents = Vec::new();
+    let mut cur = PathBuf::new();
+    for c in root.components() {
+        cur.push(c);
+        match c {
+            Component::Normal(x) if relative(Path::new(x)) => parents.push(open_checked(&cur, true)?),
+            Component::RootDir | Component::Prefix(_) => {}
+            _ => return Err("invalid root".into()),
+        }
+    }
+    if parents.is_empty() || !root.is_absolute() {
+        return Err("dedicated worktree root required".into());
+    }
+    Ok(parents)
+}
 pub struct PinnedRead {
     pub(super) workspace: Workspace,
     pub(super) target: PathBuf,
     _parents: Vec<File>,
     file: File,
 }
-pub(super) fn directory_id(path: &Path) -> Result<(u32, u64)> {
+pub(crate) fn directory_id(path: &Path) -> Result<(u32, u64)> {
     let handle = open_checked(path, true)?;
     let mut info = BY_HANDLE_FILE_INFORMATION::default();
     if unsafe { GetFileInformationByHandle(handle.as_raw_handle(), &mut info) } == 0 {
@@ -101,18 +117,8 @@ impl Workspace {
         {
             return Err("workspace scope denied".into());
         }
-        let mut parents = Vec::new();
-        let mut cur = PathBuf::new();
-        for c in self.root.components() {
-            cur.push(c);
-            match c {
-                Component::Normal(x) if relative(Path::new(x)) => {
-                    parents.push(open_checked(&cur, true)?)
-                }
-                Component::RootDir | Component::Prefix(_) => {}
-                _ => return Err("invalid root".into()),
-            }
-        }
+        let mut parents = pin_root(&self.root)?;
+        let mut cur = self.root.clone();
         if parents.is_empty() || self.cwd != self.root || directory_id(&self.root)? != self.root_id
         {
             return Err("dedicated worktree root required".into());
