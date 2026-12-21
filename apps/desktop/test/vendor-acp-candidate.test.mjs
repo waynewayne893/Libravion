@@ -6,12 +6,13 @@ import {
   buildPendingAcpManifests,
   findComposerManifest,
   isPreviewHostAgent,
+  normalizeThinkingLevel,
   previewHostFor,
 } from '../src/agentCapability.ts'
 import { VENDOR_ACP_CANDIDATES } from '../src/vendorAcpCandidate.ts'
 import { previewNotSentUserCopy } from '../src/nativePreviewModel.ts'
 
-test('MiniMax and Cursor map to distinct preview host keys and keep pending fallback fail-closed', () => {
+test('MiniMax and unified Cursor / Grok Build map to distinct preview host keys and keep pending fallback fail-closed', () => {
   const manifests = buildPendingAcpManifests()
   assert.deepEqual(manifests.map(m => m.agentId), ['minimax-code', 'cursor-agent'])
   for (const m of manifests) {
@@ -31,7 +32,7 @@ test('MiniMax and Cursor map to distinct preview host keys and keep pending fall
   assert.equal(previewHostFor('codex'), null)
 })
 
-test('MiniMax and Cursor manifests reflect install, auth and connection state honestly', () => {
+test('MiniMax and Cursor / Grok Build manifests reflect install, auth and connection state honestly', () => {
   const mmBlocked = buildMinimaxManifest({ state: undefined, catalog: null })
   assert.equal(mmBlocked.availability, 'blocked_by_gate')
   const mmSignedOut = buildMinimaxManifest({
@@ -47,14 +48,29 @@ test('MiniMax and Cursor manifests reflect install, auth and connection state ho
     catalog: null,
   })
   assert.equal(cursorIdeOnly.availability, 'blocked_by_gate')
+  assert.equal(cursorIdeOnly.displayName, 'Cursor / Grok Build')
   assert.match(cursorIdeOnly.blockReasonUserCopy, /桌面编辑器/)
+  assert.match(cursorIdeOnly.blockReasonUserCopy, /刷新状态/)
 })
 
-test('pinned launch descriptors have no shell fallback or live turn capability', () => {
+test('thinking level normalization separates xhigh, none and default without colliding with high', () => {
+  assert.equal(normalizeThinkingLevel('none'), 'none')
+  assert.equal(normalizeThinkingLevel('off'), 'none')
+  assert.equal(normalizeThinkingLevel('low'), 'low')
+  assert.equal(normalizeThinkingLevel('medium'), 'medium')
+  assert.equal(normalizeThinkingLevel('high'), 'high')
+  assert.equal(normalizeThinkingLevel('xhigh'), 'xhigh')
+  assert.equal(normalizeThinkingLevel('Extra'), 'xhigh')
+  assert.equal(normalizeThinkingLevel('max'), 'max')
+  assert.equal(normalizeThinkingLevel('default'), null)
+})
+
+test('pinned launch descriptors keep unified cursor-agent entry with no shell fallback', () => {
   assert.equal(VENDOR_ACP_CANDIDATES['minimax-code'].launcher, 'mcode')
+  assert.deepEqual(VENDOR_ACP_CANDIDATES['minimax-code'].args, ['acp'])
   assert.equal(VENDOR_ACP_CANDIDATES['cursor-agent'].launcher, 'dist-package/cursor-agent.cmd')
+  assert.deepEqual(VENDOR_ACP_CANDIDATES['cursor-agent'].args, ['acp'])
   for (const candidate of Object.values(VENDOR_ACP_CANDIDATES)) {
-    assert.deepEqual(candidate.args, ['acp'])
     assert.equal(candidate.admitted, false)
   }
 })

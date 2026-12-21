@@ -38,6 +38,14 @@ pub enum PreviewAgent {
     CursorAgent,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PreviewAuthState {
+    Verified,
+    NeedsLogin,
+    Unknown,
+}
+
 pub const ALL_PREVIEW_AGENTS: [PreviewAgent; 4] = [
     PreviewAgent::Dsh,
     PreviewAgent::Antigravity,
@@ -213,7 +221,7 @@ fn load_book(path: &Path) -> Result<Book, String> {
 /// DSH_PERMISSION_MODE are never inherited.
 fn preview_env(agent: PreviewAgent) -> Vec<(OsString, OsString)> {
     const ALLOW: &[&str] = &[
-        "SystemRoot", "WINDIR", "USERPROFILE", "HOME", "HOMEDRIVE", "HOMEPATH", "APPDATA",
+        "SystemRoot", "SystemDrive", "WINDIR", "USERPROFILE", "HOME", "HOMEDRIVE", "HOMEPATH", "APPDATA",
         "LOCALAPPDATA", "PROGRAMDATA", "ProgramFiles", "ProgramFiles(x86)", "CommonProgramFiles",
         "CommonProgramFiles(x86)", "PATH", "PATHEXT", "COMSPEC", "TEMP", "TMP", "OS",
         "PROCESSOR_ARCHITECTURE", "NUMBER_OF_PROCESSORS", "LANG", "LC_ALL", "USERNAME",
@@ -284,10 +292,52 @@ pub(crate) fn mcode_version_in(local_app_data: &Path) -> Option<String> {
     value.get("version").and_then(Value::as_str).map(str::to_owned)
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub(crate) enum CursorCliKind {
+    #[serde(rename = "grok")]
+    Grok,
+    #[serde(rename = "cursor-agent")]
+    CursorAgent,
+}
+
+impl CursorCliKind {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::Grok => "grok",
+            Self::CursorAgent => "cursor-agent",
+        }
+    }
+    pub(crate) fn acp_args(self) -> &'static [&'static str] {
+        match self {
+            Self::Grok => &["agent", "--no-leader", "stdio"],
+            Self::CursorAgent => &["acp"],
+        }
+    }
+    pub(crate) fn login_args(self) -> &'static [&'static str] {
+        match self {
+            Self::Grok => &["login", "--oauth"],
+            Self::CursorAgent => &["login"],
+        }
+    }
+    pub(crate) fn status_args(self) -> &'static [&'static str] {
+        match self {
+            Self::Grok => &["models"],
+            Self::CursorAgent => &["status"],
+        }
+    }
+    pub(crate) fn display_label(self) -> &'static str {
+        match self {
+            Self::Grok => "Grok Build CLI",
+            Self::CursorAgent => "Cursor Agent CLI",
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct CursorInstallProbe {
     pub standalone_cli: Option<String>,
+    pub cli_kind: Option<CursorCliKind>,
     pub ide_detected: bool,
     pub ide_path: Option<String>,
     pub blocked_reason: Option<String>,
@@ -299,21 +349,37 @@ fn is_usable_file(path: &Path) -> bool {
         .unwrap_or(false)
 }
 
-/// Distinguishes a real standalone ACP CLI (`cursor-agent` / `grok`) from the
-/// Electron IDE launchers (`cursor.cmd` / `grok-build.cmd`), which are NOT ACP
-/// servers and must never be impersonated or probed via private daemons.
-pub(crate) fn probe_cursor_install_in(search_dirs: &[PathBuf], ide_candidates: &[PathBuf]) -> CursorInstallProbe {
-    let cli_names = ["cursor-agent.exe", "cursor-agent.cmd", "grok.exe", "grok.cmd"];
-    let mut standalone_cli: Option<String> = None;
-    'outer: for dir in search_dirs {
-        for name in cli_names {
+fn find_first_cli(dirs: &[PathBuf], names: &[&str]) -> Option<String> {
+    for dir in dirs {
+        for name in names {
             let candidate = dir.join(name);
             if is_usable_file(&candidate) {
-                standalone_cli = Some(candidate.to_string_lossy().into_owned());
-                break 'outer;
+                return Some(candidate.to_string_lossy().into_owned());
             }
         }
     }
+    None
+}
+
+/// Unified discovery for Cursor / Grok Build (same software after merger).
+/// Prefers standalone `grok` CLI (`agent stdio`), then `cursor-agent` (`acp`),
+/// then `agent` strictly inside dedicated Cursor Agent install directories.
+/// Never treats Electron IDE launchers (`cursor.cmd` / `grok-build.cmd`) as ACP servers.
+pub(crate) fn probe_cursor_install_in(
+    grok_dirs: &[PathBuf],
+    cursor_dirs: &[PathBuf],
+    dedicated_agent_dirs: &[PathBuf],
+    ide_candidates: &[PathBuf],
+) -> CursorInstallProbe {
+    let (standalone_cli, cli_kind) = if let Some(p) = find_first_cli(grok_dirs, &["grok.exe", "grok.cmd"]) {
+        (Some(p), Some(CursorCliKind::Grok))
+    } else if let Some(p) = find_first_cli(cursor_dirs, &["cursor-agent.exe", "cursor-agent.cmd"]) {
+        (Some(p), Some(CursorCliKind::CursorAgent))
+    } else if let Some(p) = find_first_cli(dedicated_agent_dirs, &["agent.exe", "agent.cmd"]) {
+        (Some(p), Some(CursorCliKind::CursorAgent))
+    } else {
+        (None, None)
+    };
     let ide_path = ide_candidates
         .iter()
         .find(|p| is_usable_file(p))
@@ -322,12 +388,13 @@ pub(crate) fn probe_cursor_install_in(search_dirs: &[PathBuf], ide_candidates: &
     let blocked_reason = if standalone_cli.is_some() {
         None
     } else if ide_detected {
-        Some("检测到本机仅安装了 Grok Build / Cursor IDE，未发现独立的 cursor-agent / grok 命令行 ACP 运行时；已阻断连接，不会冒充接入或逆向私有守护进程。".into())
+        Some("检测到本机仅安装了 Cursor / Grok Build 桌面编辑器，尚未发现官方独立命令行工具（cursor-agent 或 grok）；桌面编辑器无法直接作为对话连接入口，请安装独立 CLI 后点击刷新。".into())
     } else {
-        Some("未发现独立的 cursor-agent / grok 命令行 ACP 运行时；已阻断连接。".into())
+        Some("未发现 Cursor / Grok Build 官方独立命令行工具（cursor-agent 或 grok）；请安装后点击刷新。".into())
     };
     CursorInstallProbe {
         standalone_cli,
+        cli_kind,
         ide_detected,
         ide_path,
         blocked_reason,
@@ -335,36 +402,71 @@ pub(crate) fn probe_cursor_install_in(search_dirs: &[PathBuf], ide_candidates: &
 }
 
 pub(crate) fn cursor_install_probe() -> CursorInstallProbe {
-    let mut search_dirs: Vec<PathBuf> = Vec::new();
+    let mut grok_dirs: Vec<PathBuf> = Vec::new();
+    let mut cursor_dirs: Vec<PathBuf> = Vec::new();
+    let mut dedicated_agent_dirs: Vec<PathBuf> = Vec::new();
     if let Some(paths) = std::env::var_os("PATH") {
-        search_dirs.extend(std::env::split_paths(&paths));
+        let split: Vec<PathBuf> = std::env::split_paths(&paths).collect();
+        grok_dirs.extend(split.iter().cloned());
+        cursor_dirs.extend(split);
     }
     if let Some(home) = std::env::var_os("USERPROFILE") {
         let h = PathBuf::from(home);
-        search_dirs.push(h.join(".grok").join("bin"));
-        search_dirs.push(h.join(".local").join("bin"));
+        grok_dirs.push(h.join(".grok").join("bin"));
+        grok_dirs.push(h.join(".local").join("bin"));
+        cursor_dirs.push(h.join(".local").join("bin"));
     }
     if let Some(local) = std::env::var_os("LOCALAPPDATA") {
         let l = PathBuf::from(local);
-        search_dirs.push(l.join("cursor-agent"));
-        search_dirs.push(l.join("Programs").join("cursor-agent"));
+        grok_dirs.push(l.join("grok"));
+        grok_dirs.push(l.join("Programs").join("grok"));
+        let ca1 = l.join("cursor-agent");
+        let ca2 = l.join("Programs").join("cursor-agent");
+        cursor_dirs.push(ca1.clone());
+        cursor_dirs.push(ca2.clone());
+        dedicated_agent_dirs.push(ca1);
+        dedicated_agent_dirs.push(ca2);
     }
     let mut ide_candidates: Vec<PathBuf> = vec![
-        PathBuf::from(r"D:\cursor\resources\app\bin\grok-build.cmd"),
         PathBuf::from(r"D:\cursor\resources\app\bin\cursor.cmd"),
+        PathBuf::from(r"D:\cursor\resources\app\bin\grok-build.cmd"),
     ];
     if let Some(local) = std::env::var_os("LOCALAPPDATA") {
-        let l = PathBuf::from(local);
-        ide_candidates.push(l.join("Programs").join("cursor").join("resources").join("app").join("bin").join("grok-build.cmd"));
-        ide_candidates.push(l.join("Programs").join("cursor").join("resources").join("app").join("bin").join("cursor.cmd"));
+        let base = PathBuf::from(local).join("Programs").join("cursor").join("resources").join("app").join("bin");
+        ide_candidates.push(base.join("cursor.cmd"));
+        ide_candidates.push(base.join("grok-build.cmd"));
     }
     if let Some(paths) = std::env::var_os("PATH") {
         for dir in std::env::split_paths(&paths) {
-            ide_candidates.push(dir.join("grok-build.cmd"));
             ide_candidates.push(dir.join("cursor.cmd"));
+            ide_candidates.push(dir.join("grok-build.cmd"));
         }
     }
-    probe_cursor_install_in(&search_dirs, &ide_candidates)
+    probe_cursor_install_in(&grok_dirs, &cursor_dirs, &dedicated_agent_dirs, &ide_candidates)
+}
+
+/// Fail-closed audit for MiniMax Code's user home (`~/.minimax`).
+/// Built-in official catalog items are fine; any user-installed plugin or hook
+/// directory entry blocks admission so un-audited hooks cannot run silently.
+pub(crate) fn audit_minimax_user_home(minimax_home: &Path) -> Result<(), String> {
+    for sub in ["hooks", "plugins"] {
+        let dir = minimax_home.join(sub);
+        if dir.exists() {
+            if is_reparse(&dir) {
+                return Err(format!("MiniMax 用户 {sub} 目录含 reparse 点，已阻断启动"));
+            }
+            if dir.is_dir() {
+                let mut entries = std::fs::read_dir(&dir)
+                    .map_err(|_| format!("MiniMax 用户 {sub} 目录无法只读核验，已阻断启动"))?;
+                if entries.next().is_some() {
+                    return Err(format!("检测到 MiniMax 用户 {sub} 目录非空；为防止未审计钩子/插件执行，已阻断启动"));
+                }
+            } else {
+                return Err(format!("MiniMax 用户 {sub} 路径不是目录，已阻断启动"));
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Checks whether a state file (such as `jetski_state.pbtxt`) is currently
@@ -829,9 +931,9 @@ impl PreviewTransport {
     fn wrap(agent: PreviewAgent, transport: StdioAcpTransport) -> Self {
         match agent {
             PreviewAgent::Dsh => Self::Plain(transport),
-            PreviewAgent::Antigravity | PreviewAgent::MiniMaxCode | PreviewAgent::CursorAgent => {
-                Self::Filtered(transport)
-            }
+            PreviewAgent::Antigravity
+            | PreviewAgent::MiniMaxCode
+            | PreviewAgent::CursorAgent => Self::Filtered(transport),
         }
     }
     fn inner(&self) -> &StdioAcpTransport {
@@ -854,7 +956,7 @@ fn is_harmless_metadata_frame(value: &Value) -> bool {
         return false;
     }
     let method = value.get("method").and_then(Value::as_str).unwrap_or("");
-    if method.starts_with("mcode/session/") {
+    if method.starts_with("mcode/session/") || method.starts_with("_x.ai/") {
         return true;
     }
     if method != "session/update" {
@@ -912,6 +1014,8 @@ struct Connection {
     #[allow(dead_code)]
     agy_lock: Option<std::fs::File>,
     hello: AcpInitialize,
+    catalog: Option<AcpConfigCatalog>,
+    auth_state: PreviewAuthState,
     runtime_id: String,
     cwd: String,
     present: BTreeSet<String>,
@@ -1195,6 +1299,18 @@ impl Host {
         Ok(())
     }
 
+    fn mcode_safety_check(&self) -> Result<(), String> {
+        if mcode_command_path().is_none() {
+            return Err("未找到可用的 MiniMax Code CLI（%LOCALAPPDATA%\\MiniMaxCode\\cli）".into());
+        }
+        let ws = self.workspace(PreviewAgent::MiniMaxCode);
+        assert_no_reparse_chain(&self.root, &ws)?;
+        if let Some(home) = std::env::var_os("USERPROFILE") {
+            audit_minimax_user_home(&PathBuf::from(home).join(".minimax"))?;
+        }
+        Ok(())
+    }
+
     fn agent_safe_to_start(&self, agent: PreviewAgent) -> Result<(), String> {
         #[cfg(test)]
         if self.test_peer.is_some() {
@@ -1213,12 +1329,14 @@ impl Host {
                 }
                 self.agy_safety_check()
             }
-            PreviewAgent::MiniMaxCode => {
-                Err("MiniMax Code live runtime awaits subscription and isolation acceptance".into())
-            }
+            PreviewAgent::MiniMaxCode => self.mcode_safety_check(),
             PreviewAgent::CursorAgent => {
                 let probe = cursor_install_probe();
-                Err(probe.blocked_reason.unwrap_or_else(|| "Cursor / Grok Build live runtime awaits acceptance".into()))
+                if probe.standalone_cli.is_some() {
+                    Ok(())
+                } else {
+                    Err(probe.blocked_reason.unwrap_or_else(|| "未发现 Cursor / Grok Build 独立命令行运行时".into()))
+                }
             }
         }
     }
@@ -1302,10 +1420,11 @@ impl Host {
             PreviewAgent::CursorAgent => {
                 let probe = cursor_install_probe();
                 let cli = probe.standalone_cli.ok_or_else(|| {
-                    probe.blocked_reason.unwrap_or_else(|| "未发现独立的 cursor-agent / grok ACP 运行时；未启动".into())
+                    probe.blocked_reason.unwrap_or_else(|| "未发现 Cursor / Grok Build 独立命令行运行时；未启动".into())
                 })?;
+                let args = probe.cli_kind.unwrap_or(CursorCliKind::CursorAgent).acp_args();
                 let mut command = Command::new(cli);
-                command.arg("acp");
+                command.args(args);
                 command.current_dir(workspace).env_clear().envs(preview_env(agent));
                 Ok(command)
             }
@@ -1469,7 +1588,7 @@ impl Host {
             inner.connecting.insert(key.clone());
             inner.last_error.remove(&key);
         }
-        let result = self.open_connection(agent);
+        let result = self.open_connection(agent, manual);
         let mut inner = self.inner.lock().map_err(|_| "Native Preview 状态已锁定".to_string())?;
         inner.connecting.remove(&key);
         if inner.closed {
@@ -1493,7 +1612,7 @@ impl Host {
         }
     }
 
-    fn open_connection(&self, agent: PreviewAgent) -> Result<Connection, String> {
+    fn open_connection(&self, agent: PreviewAgent, lazy_minimax_probe: bool) -> Result<Connection, String> {
         self.agent_safe_to_start(agent)?;
         let key = agent.key().to_string();
         let workspace = self.workspace(agent);
@@ -1578,11 +1697,25 @@ impl Host {
                 return Err(error);
             }
         };
+        // For MiniMax Code in real runtime mode, lazily refresh the native OAuth
+        // probe only on manual connect (never during auto_start's thread::scope,
+        // so slow `mcode provider list --json` does not stall DSH/AGY readiness).
+        if agent == PreviewAgent::MiniMaxCode && !is_test_peer && lazy_minimax_probe {
+            if let Some(auth_host) = &self.auth_host {
+                let _ = auth_host.ensure_minimax_probe(self.minimax_evidence_ttl());
+            }
+        }
+        // Zero-inference catalog probe (Scheme A): discover available models &
+        // thinking effort immediately on connect and confirm native keychain auth
+        // without leaving a stray session open or persisting anything.
+        let (catalog, auth_state) = self.probe_connection_catalog(agent, &mut client, &hello, &cwd);
         Ok(Connection {
             client,
             job,
             agy_lock,
             hello,
+            catalog,
+            auth_state,
             runtime_id,
             cwd,
             present,
@@ -1591,6 +1724,75 @@ impl Host {
             blocked: false,
             block_reason: None,
         })
+    }
+
+    fn probe_connection_catalog(
+        &self,
+        agent: PreviewAgent,
+        client: &mut AcpClient<PreviewTransport>,
+        hello: &AcpInitialize,
+        cwd: &str,
+    ) -> (Option<AcpConfigCatalog>, PreviewAuthState) {
+        if !hello.session_close {
+            return (None, PreviewAuthState::Unknown);
+        }
+        if agent == PreviewAgent::MiniMaxCode {
+            match self.verify_minimax_billing_source() {
+                Ok(_) => {}
+                Err(_) => {
+                    let needs_login = self
+                        .auth_host
+                        .as_ref()
+                        .and_then(|ah| ah.auth_record(crate::agent_auth::AuthAgent::MiniMaxCode))
+                        .is_some_and(|r| r.status == "signedOut" || r.billing_source == "payg_api");
+                    return (
+                        None,
+                        if needs_login {
+                            PreviewAuthState::NeedsLogin
+                        } else {
+                            PreviewAuthState::Unknown
+                        },
+                    );
+                }
+            }
+        }
+        let (probe_sid, probed_catalog, probe_auth) = match client.new_session_raw(cwd, WAIT) {
+            Ok((open, raw_options)) => {
+                let sid = open.session_id.clone();
+                if agent == PreviewAgent::MiniMaxCode {
+                    let final_raw = match inspect_minimax_permission_mode(&raw_options) {
+                        PermissionEvidence::DefaultConfirmed => Ok(raw_options),
+                        PermissionEvidence::NonDefault(_) => client
+                            .set_raw_config_option(&sid, "permissionMode", "default", WAIT)
+                            .map(|resp| resp.get("configOptions").cloned().unwrap_or(Value::Null))
+                            .map_err(|_| ()),
+                        PermissionEvidence::Missing | PermissionEvidence::Unknown(_) => Err(()),
+                    };
+                    let result = final_raw
+                        .ok()
+                        .filter(|raw| inspect_minimax_permission_mode(raw) == PermissionEvidence::DefaultConfirmed)
+                        .and_then(|raw| inspect_minimax_model_and_billing(&raw, None).ok())
+                        .map(|(filtered, _)| filtered);
+                    match result {
+                        Some(cat) => (Some(sid), Some(cat), PreviewAuthState::Verified),
+                        None => (Some(sid), None, PreviewAuthState::Unknown),
+                    }
+                } else {
+                    (Some(sid), Some(open.config), PreviewAuthState::Verified)
+                }
+            }
+            Err(AcpError::Rpc(code, _)) if (-32001..=-32000).contains(&code) => {
+                (None, None, PreviewAuthState::NeedsLogin)
+            }
+            Err(_) => (None, None, PreviewAuthState::Unknown),
+        };
+        if let Some(sid) = probe_sid {
+            if hello.session_close {
+                let _ = client.close_session(&sid, WAIT);
+            }
+            client.invalidate_session(&sid);
+        }
+        (probed_catalog, probe_auth)
     }
 
     /// Open the workbench: initialize every configured, safe-to-start agent once
@@ -1741,8 +1943,26 @@ impl Host {
     fn new_session(&self, inner: &mut Inner, agent: PreviewAgent, project_id: Option<i64>) -> Result<String, String> {
         if project_id.is_some_and(|id| id <= 0) { return Err("项目身份无效".into()); }
         let key = agent.key().to_string();
+        let is_test_peer = {
+            #[cfg(test)]
+            { self.test_peer.is_some() }
+            #[cfg(not(test))]
+            { false }
+        };
         let minimax_billing = if agent == PreviewAgent::MiniMaxCode {
-            Some(self.verify_minimax_billing_source()?)
+            let first = self.verify_minimax_billing_source();
+            match first {
+                Ok(billing) => Some(billing),
+                Err(err) if !is_test_peer => {
+                    if let Some(auth_host) = &self.auth_host {
+                        let _ = auth_host.ensure_minimax_probe(self.minimax_evidence_ttl());
+                        Some(self.verify_minimax_billing_source()?)
+                    } else {
+                        return Err(err);
+                    }
+                }
+                Err(err) => return Err(err),
+            }
         } else {
             None
         };
@@ -1829,6 +2049,7 @@ impl Host {
             local_id = format!("{}-s{}", key, suffix);
             suffix += 1;
         }
+        let saved_config = open.config.clone();
         let record = SessionRecord {
             id: local_id.clone(),
             agent: key.clone(),
@@ -1856,6 +2077,8 @@ impl Host {
         if let Some(conn) = inner.connections.get_mut(&key) {
             conn.open.insert(open.session_id.clone());
             conn.present.insert(open.session_id);
+            conn.catalog = Some(saved_config);
+            conn.auth_state = PreviewAuthState::Verified;
         }
         Ok(local_id)
     }
@@ -2069,7 +2292,9 @@ impl Host {
                 WAIT,
                 matches!(
                     agent,
-                    PreviewAgent::Antigravity | PreviewAgent::MiniMaxCode | PreviewAgent::CursorAgent
+                    PreviewAgent::Antigravity
+                        | PreviewAgent::MiniMaxCode
+                        | PreviewAgent::CursorAgent
                 ),
                 |catalog| {
                     if agent == PreviewAgent::MiniMaxCode {
@@ -2630,7 +2855,7 @@ impl Host {
                     "cursor-agent".into(),
                     json!({
                         "status": "unavailable",
-                        "detail": "官方未提供个人额度的 CLI 或 API；仅在 grok.com/dashboard/usage 与编辑器设置查看。",
+                        "detail": "官方 CLI 暂未提供个人额度查询接口；请在官方网页仪表盘（grok.com/dashboard/usage）或编辑器设置查看。",
                         "buckets": [],
                     }),
                 );
@@ -2657,8 +2882,18 @@ impl Host {
         let mcode_available = mcode_path.is_some();
         let mcode_version = std::env::var_os("LOCALAPPDATA")
             .and_then(|local| mcode_version_in(Path::new(&local)));
+        let mcode_detail = match self.mcode_safety_check() {
+            Ok(()) => "已发现官方 MiniMax Code 命令行运行时；启动时强制收紧权限模式为 default，仅保留订阅模型并沿用本机 OAuth 授权。".to_string(),
+            Err(reason) => reason,
+        };
         let cursor_probe = cursor_install_probe();
         let cursor_available = cursor_probe.standalone_cli.is_some();
+        let cursor_detail = cursor_probe.blocked_reason.clone().unwrap_or_else(|| {
+            match cursor_probe.cli_kind {
+                Some(CursorCliKind::Grok) => "已发现独立的 Grok Build 命令行运行时（grok agent --no-leader stdio）。".to_string(),
+                _ => "已发现独立的 Cursor / Grok Build 命令行运行时（cursor-agent acp）。".to_string(),
+            }
+        });
         let agents = json!({
             "dsh": self.agent_view(inner, PreviewAgent::Dsh, json!({
                 "kind": "dsh",
@@ -2680,24 +2915,20 @@ impl Host {
                 "version": mcode_version,
                 "path": mcode_path.as_ref().map(|(_, cli)| cli.to_string_lossy().into_owned()),
                 "permissionPosture": "default-enforced",
-                "detail": if self.agent_safe_to_start(PreviewAgent::MiniMaxCode).is_err() {
-                    "MiniMax Code 真实启动门禁保持关闭，待订阅计费与隔离验收完成；已保留合成回归与默认权限收紧校验。"
-                } else if mcode_available {
-                    "已发现官方 MiniMax Code CLI；会话启动时强制将权限模式收紧为 default，并过滤自定义 API Key 模型。"
-                } else {
-                    "未找到可用的 MiniMax Code CLI（%LOCALAPPDATA%\\MiniMaxCode\\cli）"
-                },
+                "detail": mcode_detail,
             })),
             "cursor-agent": self.agent_view(inner, PreviewAgent::CursorAgent, json!({
                 "kind": "cursor-agent",
                 "available": cursor_available,
+                "cliKind": cursor_probe.cli_kind.map(CursorCliKind::as_str),
+                "acpArgs": cursor_probe.cli_kind.map(CursorCliKind::acp_args),
+                "loginArgs": cursor_probe.cli_kind.map(CursorCliKind::login_args),
+                "statusArgs": cursor_probe.cli_kind.map(CursorCliKind::status_args),
                 "ideDetected": cursor_probe.ide_detected,
                 "idePath": cursor_probe.ide_path,
                 "path": cursor_probe.standalone_cli,
                 "blockedReason": cursor_probe.blocked_reason,
-                "detail": cursor_probe.blocked_reason.clone().unwrap_or_else(|| {
-                    "已发现独立的 cursor-agent / grok ACP CLI 运行时。".to_string()
-                }),
+                "detail": cursor_detail,
             })),
         });
         let sessions: Vec<Value> = inner.book.sessions.iter().map(|s| self.session_view(inner, s)).collect();
@@ -2741,9 +2972,9 @@ impl Host {
                 "detail": "mcode 没有非交互的额度命令；官方入口为 MiniMax Code 设置或会话内 /status。",
                 "buckets": [],
             }),
-            None if matches!(agent, PreviewAgent::CursorAgent) => json!({
+            None if agent == PreviewAgent::CursorAgent => json!({
                 "status": "unavailable",
-                "detail": "官方未提供个人额度的 CLI 或 API；仅在 grok.com/dashboard/usage 与编辑器设置查看。",
+                "detail": "官方 CLI 暂未提供个人额度查询接口；请在官方网页仪表盘（grok.com/dashboard/usage）或编辑器设置查看。",
                 "buckets": [],
             }),
             None => json!({
@@ -2760,6 +2991,8 @@ impl Host {
             "runtime": conn.map(|c| c.runtime_id.clone()),
             "transport": conn.map(|c| c.client.transport().stream_id().to_owned()),
             "hello": conn.map(|c| c.hello.clone()),
+            "catalog": conn.and_then(|c| c.catalog.as_ref()),
+            "authState": conn.map(|c| c.auth_state).unwrap_or(PreviewAuthState::Unknown),
             "jobActive": conn.and_then(|c| c.job.active().ok()),
             "connecting": inner.connecting.contains(key),
             "startAttempts": inner.start_attempts.get(key).copied().unwrap_or(0),

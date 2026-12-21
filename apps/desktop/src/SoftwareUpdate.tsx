@@ -110,7 +110,10 @@ function outcomeLabel(outcome: LastOutcome | null) {
   }
 }
 
-export function SoftwareUpdatePanel({ api }: { api: SoftwareUpdateApi }) {
+export function SoftwareUpdatePanel({ api, mode = 'diagnostics' }: {
+  api: SoftwareUpdateApi
+  mode?: 'simple' | 'diagnostics'
+}) {
   const [status, setStatus] = useState<UpdaterStatus | null>(null)
   const [busy, setBusy] = useState<Busy>(null)
   const [check, setCheck] = useState<CheckResult | null>(null)
@@ -250,6 +253,83 @@ export function SoftwareUpdatePanel({ api }: { api: SoftwareUpdateApi }) {
   }, [progress, progressPercent])
 
   const installBlocked = updating || activeTasks.length > 0 || !signedReady
+
+  if (mode === 'simple') {
+    const available = check?.status === 'available' && check.update ? check.update : null
+    const simpleProgress = progressText.replace('签名与 SHA-256 完整性', '更新包完整性').replace(/SHA-256/g, '更新包')
+    return (
+      <div className="software-update software-update-simple" aria-label="Libravion 软件更新" data-mode="simple">
+        <div className="alpha2-card software-update-card">
+          <div className="alpha2-card-row">
+            <div><strong>当前版本</strong></div>
+            <span className="control-chip is-static">v{status?.currentVersion ?? '…'}</span>
+          </div>
+        </div>
+        <div className="software-update-actions">
+          <button
+            type="button"
+            className="control-chip"
+            disabled={!status || updating || !signedReady}
+            onClick={() => void checkNow()}
+          >
+            <RefreshCw size={13} />
+            {busy === 'checking' ? '正在检查…' : '检查更新'}
+          </button>
+        </div>
+        {!signedReady && status && (
+          <div className="software-update-banner is-warning" role="status">当前版本未启用应用内更新，请使用正式发布版本。</div>
+        )}
+        {activeTasks.length > 0 && (
+          <div className="software-update-banner is-warning" role="status">
+            有 {activeTasks.length} 个后台任务正在进行，完成后再更新。
+          </div>
+        )}
+        {message && <div className="software-update-banner is-error" role="alert">{message}</div>}
+        {check && check.status !== 'available' && (
+          <div
+            className={'software-update-banner' + (check.status === 'error' || check.status === 'blocked' ? ' is-error' : '')}
+            role={check.status === 'error' || check.status === 'blocked' ? 'alert' : 'status'}
+          >
+            {check.message || (check.status === 'up_to_date' ? '当前已是最新版本。' : '未发现可用更新。')}
+          </div>
+        )}
+        {available && (
+          <section className="software-update-release" aria-label="可用更新">
+            <div className="software-update-release-head">
+              <div><span className="software-update-eyebrow">发现新版本</span><h3>v{available.version}</h3></div>
+              {available.publishedAt && (
+                <span className="control-chip is-static">{formatDate(available.publishedAt)}</span>
+              )}
+            </div>
+            <div className="software-update-notes" aria-label="更新日志">
+              {available.notes || '该版本没有附加更新日志。'}
+            </div>
+            <div className="software-update-install-row">
+              <button
+                type="button"
+                className="control-chip primary"
+                disabled={installBlocked}
+                onClick={() => void runInstall()}
+              >
+                <ShieldCheck size={13} />
+                {busy === 'installing' ? '正在更新…' : `更新到 v${available.version}`}
+              </button>
+            </div>
+          </section>
+        )}
+        {simpleProgress && (
+          <div className="software-update-progress" role="status" aria-live="polite">
+            <span>{simpleProgress}</span>
+            {progress?.phase === 'downloading' && (
+              <div className="software-update-progress-track" aria-hidden="true">
+                <span style={{ width: `${progressPercent ?? 8}%` }} />
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    )
+  }
 
   return (
     <div className="software-update" aria-label="Libravion 软件更新">

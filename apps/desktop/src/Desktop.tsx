@@ -53,7 +53,7 @@ import { WorkspaceIdentityCard } from './HarnessPanels'
 import { ProjectFolderCard } from './ProjectFolderCard'
 import { ProjectGithubMcpCard } from './ProjectGithubMcpCard'
 import { ProjectWorkspaceContextCard } from './ProjectWorkspaceContextCard'
-import { SoftwareUpdateConnected, UpdateAvailabilityConnected } from './SoftwareUpdateConnected'
+import { SoftwareUpdateConnected, SoftwareUpdateDiagnosticsConnected, UpdateAvailabilityConnected } from './SoftwareUpdateConnected'
 import { type Catalog, type ModelSpec, selectEffortOnModelChange, validateSelection } from './models'
 import {
   beginConnectAttempt,
@@ -151,7 +151,7 @@ function previewAgentId(agent: PreviewAgent): HostAgentId {
   }
 }
 import { copyToClipboard } from './clipboard'
-import { AgentAccountCenter } from './AgentAccountCenter'
+import { AgentAccountCenter, AgentAccountDiagnostics } from './AgentAccountCenter'
 import { peekAgentAuth, subscribeAgentAuth } from './agentAccountStore'
 import type { AccountAgentId } from './agentAccountModel'
 import { DshFixtureDiagnostics } from './DshNativePanel'
@@ -1244,13 +1244,22 @@ export function Desktop() {
   const activePreviewSession =
     previewSessions.find(item => item.id === activePreview?.id && item.agent === activePreview?.agent) ?? null
   const previewDraft = activePreviewSession ? dshDrafts[previewDraftKey(activePreviewSession)]?.text ?? '' : ''
-  const dshCatalog = previewSessions.find(item => item.agent === 'dsh' && item.config)?.config ?? null
+  const dshCatalog =
+    preview.snapshot?.agents?.dsh?.catalog ??
+    previewSessions.find(item => item.agent === 'dsh' && item.config)?.config ??
+    null
   const agyCatalog =
-    previewSessions.find(item => item.agent === 'antigravity' && item.config)?.config ?? null
+    preview.snapshot?.agents?.antigravity?.catalog ??
+    previewSessions.find(item => item.agent === 'antigravity' && item.config)?.config ??
+    null
   const minimaxCatalog =
-    previewSessions.find(item => item.agent === 'minimax-code' && item.config)?.config ?? null
+    preview.snapshot?.agents?.['minimax-code']?.catalog ??
+    previewSessions.find(item => item.agent === 'minimax-code' && item.config)?.config ??
+    null
   const cursorCatalog =
-    previewSessions.find(item => item.agent === 'cursor-agent' && item.config)?.config ?? null
+    preview.snapshot?.agents?.['cursor-agent']?.catalog ??
+    previewSessions.find(item => item.agent === 'cursor-agent' && item.config)?.config ??
+    null
 
   const codexManifest: AgentCapabilityManifest = buildCodexManifest({
     models,
@@ -1982,6 +1991,7 @@ export function Desktop() {
         hasModels: models.length > 0, blocked: stopBlocked || !chatAdmitted }}
       noProviderMode={noProviderMode}
       onReconnectAgent={agent => { void reconnectAccountAgent(agent) }}
+      onAfterAuthProbe={() => { void preview.run({ op: 'status' }) }}
     />
   )
 
@@ -2216,6 +2226,11 @@ export function Desktop() {
           <DshFixtureDiagnostics />
         </details>
       </section>
+      <section className="alpha2-diag-section">
+        <h3>软件更新诊断</h3>
+        <SoftwareUpdateDiagnosticsConnected />
+      </section>
+      <AgentAccountDiagnostics previewSnapshot={preview.snapshot} />
     </div>
   )
 

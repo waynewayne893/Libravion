@@ -7,6 +7,7 @@
 
 import { useEffect, useId, useRef, useState } from 'react'
 import { ChevronDown, Gauge, Lock } from 'lucide-react'
+import { FloatingPanel } from './floatingLayer'
 import {
   findModel,
   isAgentSelectable,
@@ -63,6 +64,7 @@ export function AgentPicker({
 }: AgentPickerProps) {
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
   const listId = useId()
   const current = manifests.find(manifest => manifest.agentId === agentId)
   const model = findModel(current, modelId)
@@ -71,16 +73,14 @@ export function AgentPicker({
 
   useEffect(() => {
     if (!open) return
-    function onPointerDown(event: MouseEvent) {
-      if (root.current && !root.current.contains(event.target as Node)) setOpen(false)
-    }
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') setOpen(false)
+      if (event.key === 'Escape') {
+        setOpen(false)
+        triggerRef.current?.focus()
+      }
     }
-    document.addEventListener('mousedown', onPointerDown)
     document.addEventListener('keydown', onKeyDown)
     return () => {
-      document.removeEventListener('mousedown', onPointerDown)
       document.removeEventListener('keydown', onKeyDown)
     }
   }, [open])
@@ -97,10 +97,11 @@ export function AgentPicker({
           <button
             type="button"
             id={`${idPrefix}-agent`}
+            ref={triggerRef}
             className="control-chip"
             aria-haspopup="listbox"
             aria-expanded={open}
-            aria-controls={listId}
+            aria-controls={open ? listId : undefined}
             disabled={disabled}
             onClick={() => setOpen(value => !value)}
           >
@@ -110,8 +111,15 @@ export function AgentPicker({
           </button>
         )}
 
-        {open && (
-          <div className="agent-picker-pop" role="listbox" id={listId} aria-label="选择 Agent">
+        <FloatingPanel
+          anchor={triggerRef.current}
+          open={open}
+          onDismiss={() => setOpen(false)}
+          className="agent-picker-pop"
+          role="listbox"
+          id={listId}
+          ariaLabel="选择 Agent"
+        >
             <p className="agent-picker-group">选择 Agent</p>
             {usable.map(manifest => (
               <button
@@ -162,8 +170,7 @@ export function AgentPicker({
                 ))}
               </>
             )}
-          </div>
-        )}
+        </FloatingPanel>
       </div>
 
       {current && current.models.length > 0 && (
@@ -172,8 +179,8 @@ export function AgentPicker({
           <select
             id={`${idPrefix}-model`}
             aria-label="模型"
-            value={modelId}
-            disabled={disabled || !model}
+            value={model ? modelId : ''}
+            disabled={disabled}
             onChange={event => onModelChange(event.target.value)}
           >
             {!model && <option value="">请选择模型</option>}

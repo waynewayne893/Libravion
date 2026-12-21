@@ -183,7 +183,7 @@ function previewActivity(
   return { requestId: last.request, stage, startedAt: timing?.startedAt ?? null, finishedAt: timing?.finishedAt ?? null }
 }
 
-/** Every host session (DSH, Antigravity, MiniMax Code, Cursor) joins one list. */
+/** Every host session (DSH, Antigravity, MiniMax Code, Cursor / Grok Build) joins one list. */
 function unifiedAgentIdForPreview(agent: PreviewAgent): UnifiedAgentId {
   if (agent === 'antigravity') return 'antigravity'
   if (agent === 'minimax-code') return 'minimax-code'

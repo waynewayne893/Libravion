@@ -24,8 +24,13 @@ export function Dialog({ title, children, close }: {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const dialog = ref.current!
+    const previous = typeof HTMLElement !== 'undefined' && document.activeElement instanceof HTMLElement
+      ? document.activeElement : null
     dialog.showModal()
-    return () => dialog.close()
+    return () => {
+      dialog.close()
+      previous?.focus()
+    }
   }, [])
   return <dialog ref={ref} aria-labelledby="modal-title" onCancel={close}
     onClick={event => { if (event.target === ref.current) close() }}>

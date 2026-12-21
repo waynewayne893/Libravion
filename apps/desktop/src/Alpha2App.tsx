@@ -22,6 +22,8 @@ import {
   AGENT_BADGE_CODES,
   defaultThinkingFor,
   findModel,
+  isModelSelectionValid,
+  reconcileCapabilitySelection,
   type AgentCapabilityManifest,
   type AgentId,
   type HostAgentId,
@@ -222,21 +224,10 @@ export function Alpha2App(props: Alpha2AppProps) {
   // Agent: the model list only exists once the adapter reports it.
   useEffect(() => {
     const manifest = props.manifests.find(item => item.agentId === composerAgentId)
-    const models = manifest?.models ?? []
-    if (models.length === 0) {
-      if (composerModelId !== '') {
-        setComposerModelId('')
-        setComposerThinking('')
-      }
-      return
-    }
-    const current = models.find(item => item.id === composerModelId)
-    if (current) return
-    const first = models[0]
-    if (!first) return
-    setComposerModelId(first.id)
-    setComposerThinking(defaultThinkingFor(first))
-  }, [props.manifests, composerAgentId, composerModelId])
+    const next = reconcileCapabilitySelection(manifest, composerModelId, composerThinking)
+    if (next.modelId !== composerModelId) setComposerModelId(next.modelId)
+    if (next.thinking !== composerThinking) setComposerThinking(next.thinking)
+  }, [props.manifests, composerAgentId, composerModelId, composerThinking])
 
   function pickAgent(agentId: AgentId) {
     setPreferredComposerAgent(agentId)
@@ -279,6 +270,7 @@ export function Alpha2App(props: Alpha2AppProps) {
     composerManifest?.availability === 'ready' &&
     composerManifest.capabilities.plainTextChat &&
     (composerAgentId === 'codex' || isPreviewHostAgent(composerAgentId)) &&
+    isModelSelectionValid(composerManifest, composerModelId, composerThinking) &&
     canStart(sending, composerAgentId)
 
   async function submitComposer() {
@@ -342,8 +334,8 @@ export function Alpha2App(props: Alpha2AppProps) {
     ? ''
     : composerManifest.availability === 'blocked_by_gate'
       ? presentAgentStatus(composerManifest).reason ?? '该 Agent 当前不可用。'
-      : composerManifest.models.length > 0 && !composerModelId
-        ? '请选择模型后再发送。'
+      : composerManifest.models.length > 0 && !isModelSelectionValid(composerManifest, composerModelId, composerThinking)
+        ? '请选择有效的模型与思考强度后再发送。'
         : composerManifest.availability === 'ready'
           ? ''
           : presentAgentStatus(composerManifest).label
@@ -419,7 +411,7 @@ export function Alpha2App(props: Alpha2AppProps) {
                   ready: !props.codexView.streaming && !props.codexView.unknownOutcome && !props.codexView.processExit,
                 } : null} />
             {view === 'session' ? (
-              <span className="control-chip is-static" title="支持纯文本对话；工程写入、自动派工与云端接力尚未正式准入">
+              <span className="control-chip is-static" title="纯文本对话；不会修改本地文件或自动执行任务">
                 对话模式 · 本地
               </span>
             ) : null}
@@ -635,6 +627,9 @@ export function Alpha2App(props: Alpha2AppProps) {
       <AgentBottomDock
         googleIdentity={props.googleIdentity}
         manifests={props.manifests}
+        previewSnapshot={props.previewSnapshot}
+        sessions={props.sessions}
+        pendingDecisions={props.pendingDecisions}
         onSettings={() => {
           setSearchOpen(false)
           setInboxOpen(false)

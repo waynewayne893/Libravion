@@ -82,3 +82,63 @@
   align-items: center;
   gap: 10px 16px;
 }
+
+.agent-account-summary {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.agent-account-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  min-width: 0;
+}
+
+.agent-account-meta {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.55;
+}
+
+.agent-account-actions .control-link {
+  min-height: 28px;
+}
+
+.agent-account-more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  align-items: center;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--inset);
+}
+
+.agent-account-diagnostics {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.agent-account-diagnostic {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  background: var(--inset);
+  min-width: 0;
+}
+
+.agent-account-diagnostic summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.agent-account-diagnostic .alpha2-settings-note {
+  overflow-wrap: anywhere;
+}

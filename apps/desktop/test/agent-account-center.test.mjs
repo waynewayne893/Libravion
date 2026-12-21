@@ -33,7 +33,7 @@ globalThis.__TAURI_INTERNALS__ = {
   unregisterCallback: () => {},
 }
 
-const { AgentAccountCenter, READ_CODEX_LABEL, NO_PROVIDER_REASON } = await loadDesktopModule(
+const { AgentAccountCenter, AgentAccountDiagnostics, READ_CODEX_LABEL, NO_PROVIDER_REASON } = await loadDesktopModule(
   '/src/AgentAccountCenter.tsx',
 )
 const { commitAgentAuth, commitCodexSnapshot, peekCodexSnapshot } = await loadDesktopModule('/src/agentAccountStore.ts')
@@ -73,6 +73,12 @@ async function click(node) {
     node.props.onClick()
     await new Promise(resolve => setTimeout(resolve, 20))
   })
+}
+async function expandMore(root, displayName) {
+  const toggle = root.findAll(node =>
+    node.type === 'button' && node.props['aria-label'] === `更多操作（${displayName}）`)[0]
+  assert.ok(toggle, `missing more-actions toggle for ${displayName}`)
+  await click(toggle)
 }
 
 // Shaped like the host projection (`agent_account.rs`, schema 1).
@@ -169,7 +175,7 @@ test('opening the Agent & Account tab reads nothing and claims nothing', async (
   assert.equal(calls.length, 0, 'no host call without an explicit click')
   const text = textOf(root.root)
   assert.equal(root.root.findAll(node => node.type === 'article').length, 5)
-  for (const name of ['Codex', 'DeepSeek Harness', 'Antigravity', 'MiniMax Code', 'Cursor']) {
+  for (const name of ['Codex', 'DeepSeek Harness', 'Antigravity', 'MiniMax Code', 'Cursor / Grok Build']) {
     assert.ok(text.includes(name), name)
   }
   assert.match(text, /未确认登录/)
@@ -269,20 +275,33 @@ test('DeepSeek Harness billing follows the preview snapshot without any host cal
 
 test('the copy button offers the official login command and never signs in', async () => {
   const root = await mount({ previewSnapshot: null, noProviderMode: false })
+  for (const displayName of ['Codex', 'Antigravity', 'MiniMax Code', 'Cursor / Grok Build']) {
+    await expandMore(root.root, displayName)
+  }
   const buttons = copyButtons(root.root)
-  assert.equal(buttons.length, 4, 'Codex, Antigravity, MiniMax Code and Cursor have a documented command; DSH signs in inside its own app')
+  assert.equal(buttons.length, 4, 'Codex, Antigravity, MiniMax Code and Cursor / Grok Build have a documented command; DSH signs in inside its own app')
   // No clipboard in this environment: the honest fallback is shown.
   await click(buttons[0])
   assert.match(textOf(root.root), /当前宿主不允许访问剪贴板，请手动复制登录命令。/)
   assert.equal(calls.length, 0, 'copying a command is not a host operation')
   const text = textOf(root.root)
-  assert.match(text, /在 DeepSeek Harness 应用内登录 DeepSeek 账号/)
-  assert.match(text, /mcode login/)
-  assert.match(text, /grok login/)
+  assert.ok(!text.includes('mcode login'), 'official commands stay out of the default account cards')
+  assert.ok(!text.includes('grok login'), 'official commands stay out of the default account cards')
+  let diagnostics
+  await act(async () => {
+    diagnostics = TestRenderer.create(React.createElement(AgentAccountDiagnostics, { previewSnapshot: null }))
+  })
+  const diagnosticText = textOf(diagnostics.root)
+  assert.match(diagnosticText, /在 DeepSeek Harness 应用内登录 DeepSeek 账号/)
+  assert.match(diagnosticText, /mcode login/)
+  assert.match(diagnosticText, /cursor-agent login/)
+  assert.match(diagnosticText, /两者为同一软件/)
+  await act(async () => diagnostics.unmount())
 })
 
 test('explicit probe, browser login, cancel and reconnect invoke the matching host operations', async () => {
   const reconnected = []
+  let refreshedPreview = 0
   const preview = dshPreview('deepseek-account')
   preview.agents['minimax-code'] = { connected: true, blocked: false, install: { available: true } }
   preview.agents['cursor-agent'] = { connected: false, blocked: false, install: { available: false, ideDetected: true } }
@@ -304,6 +323,7 @@ test('explicit probe, browser login, cancel and reconnect invoke the matching ho
     previewSnapshot: preview,
     noProviderMode: false,
     onReconnectAgent: agent => reconnected.push(agent),
+    onAfterAuthProbe: () => { refreshedPreview += 1 },
   })
   assert.equal(calls.length, 0, 'mounting never probes or starts login')
 
@@ -317,12 +337,14 @@ test('explicit probe, browser login, cancel and reconnect invoke the matching ho
       flow: { state: 'idle', reason: null, startedAt: null, finishedAt: null },
     },
   })
-  await click(btnByLabel('刷新授权状态（MiniMax Code）'))
+  await click(btnByLabel('刷新状态（MiniMax Code）'))
   assert.deepEqual(calls.at(-1), { cmd: 'agent_auth_request', args: { request: { op: 'probe', agent: 'minimax-code' } } })
+  assert.equal(refreshedPreview, 1)
   assert.match(textOf(root.root), /已登录/)
   assert.match(textOf(root.root), /订阅套餐/)
 
-  // 2. Start & cancel Antigravity official browser login
+  // 2. Start and cancel Antigravity official Google login
+  await expandMore(root.root, 'Antigravity')
   authAnswer = makeAuth({
     'minimax-code': {
       auth: { status: 'signedIn', billingSource: 'subscription', accountLabel: 'MiniMax OAuth (Token Plan)', emailMasked: null, reason: null, ideDetected: null, checkedAt: 1700000000 },
@@ -333,7 +355,7 @@ test('explicit probe, browser login, cancel and reconnect invoke the matching ho
       flow: { state: 'waiting', reason: null, startedAt: 1700000000, finishedAt: null },
     },
   })
-  await click(btnByLabel('使用官方浏览器登录（Antigravity）'))
+  await click(btnByLabel('使用 Google 登录（Antigravity）'))
   assert.deepEqual(calls.at(-1), { cmd: 'agent_auth_request', args: { request: { op: 'startLogin', agent: 'antigravity' } } })
   assert.match(textOf(root.root), /等待浏览器登录/)
 
@@ -348,12 +370,15 @@ test('explicit probe, browser login, cancel and reconnect invoke the matching ho
   assert.match(textOf(root.root), /已取消登录/)
 
   // 3. Reconnect MiniMax Code runtime
+  await expandMore(root.root, 'MiniMax Code')
   await click(btnByLabel('重新连接运行时（MiniMax Code）'))
   assert.deepEqual(reconnected, ['minimax-code'])
 
-  // 4. Cursor IDE-only exposes no login or reconnect button
-  assert.equal(btnByLabel('使用官方浏览器登录（Cursor / Grok Build）'), undefined)
+  // 4. Unified Cursor / Grok Build IDE-only exposes install command copy, no login or reconnect button
+  assert.equal(btnByLabel('使用官方账号登录（Cursor / Grok Build）'), undefined)
   assert.equal(btnByLabel('重新连接运行时（Cursor / Grok Build）'), undefined)
+  await expandMore(root.root, 'Cursor / Grok Build')
+  assert.ok(btnByLabel('复制 CLI 安装命令（Cursor / Grok Build）'))
 
   // 5. No forbidden engineering tokens in default UI copy
   const text = textOf(root.root)
@@ -368,7 +393,7 @@ test('explicit probe, browser login, cancel and reconnect invoke the matching ho
       flow: { state: 'waiting', reason: null, startedAt: 1700000002, finishedAt: null },
     },
   })
-  await click(btnByLabel('使用官方浏览器登录（Antigravity）'))
+  await click(btnByLabel('使用 Google 登录（Antigravity）'))
   authAnswer = makeAuth({
     antigravity: {
       auth: { status: 'unconfirmed', billingSource: 'unknown', accountLabel: null, emailMasked: null, reason: 'notChecked', ideDetected: null, checkedAt: null },
@@ -380,5 +405,5 @@ test('explicit probe, browser login, cancel and reconnect invoke the matching ho
   assert.match(cancellingText, /正在确认退出/)
   assert.match(cancellingText, /正在等待登录进程退出确认/)
   assert.ok(btnByLabel('取消登录（Antigravity）'), 'cancel button stays visible for retry')
-  assert.equal(btnByLabel('使用官方浏览器登录（Antigravity）'), undefined)
+  assert.equal(btnByLabel('使用 Google 登录（Antigravity）'), undefined)
 })
