@@ -168,8 +168,8 @@ test('opening the Agent & Account tab reads nothing and claims nothing', async (
   const root = await mount({ previewSnapshot: null, noProviderMode: false })
   assert.equal(calls.length, 0, 'no host call without an explicit click')
   const text = textOf(root.root)
-  assert.equal(root.root.findAll(node => node.type === 'article').length, 6)
-  for (const name of ['Codex', 'DeepSeek Harness', 'Antigravity', 'MiniMax Code', 'Grok Build', 'Cursor']) {
+  assert.equal(root.root.findAll(node => node.type === 'article').length, 5)
+  for (const name of ['Codex', 'DeepSeek Harness', 'Antigravity', 'MiniMax Code', 'Cursor / Grok Build']) {
     assert.ok(text.includes(name), name)
   }
   assert.match(text, /未确认登录/)
@@ -270,7 +270,7 @@ test('DeepSeek Harness billing follows the preview snapshot without any host cal
 test('the copy button offers the official login command and never signs in', async () => {
   const root = await mount({ previewSnapshot: null, noProviderMode: false })
   const buttons = copyButtons(root.root)
-  assert.equal(buttons.length, 5, 'Codex, Antigravity, MiniMax Code, Grok Build and Cursor have a documented command; DSH signs in inside its own app')
+  assert.equal(buttons.length, 4, 'Codex, Antigravity, MiniMax Code and Cursor / Grok Build have a documented command; DSH signs in inside its own app')
   // No clipboard in this environment: the honest fallback is shown.
   await click(buttons[0])
   assert.match(textOf(root.root), /当前宿主不允许访问剪贴板，请手动复制登录命令。/)
@@ -278,11 +278,13 @@ test('the copy button offers the official login command and never signs in', asy
   const text = textOf(root.root)
   assert.match(text, /在 DeepSeek Harness 应用内登录 DeepSeek 账号/)
   assert.match(text, /mcode login/)
-  assert.match(text, /grok login/)
+  assert.match(text, /两者为同一软件/)
+  assert.match(text, /复制 CLI 安装命令/)
 })
 
 test('explicit probe, browser login, cancel and reconnect invoke the matching host operations', async () => {
   const reconnected = []
+  let refreshedPreview = 0
   const preview = dshPreview('deepseek-account')
   preview.agents['minimax-code'] = { connected: true, blocked: false, install: { available: true } }
   preview.agents['cursor-agent'] = { connected: false, blocked: false, install: { available: false, ideDetected: true } }
@@ -304,6 +306,7 @@ test('explicit probe, browser login, cancel and reconnect invoke the matching ho
     previewSnapshot: preview,
     noProviderMode: false,
     onReconnectAgent: agent => reconnected.push(agent),
+    onAfterAuthProbe: () => { refreshedPreview += 1 },
   })
   assert.equal(calls.length, 0, 'mounting never probes or starts login')
 
@@ -319,6 +322,7 @@ test('explicit probe, browser login, cancel and reconnect invoke the matching ho
   })
   await click(btnByLabel('刷新状态（MiniMax Code）'))
   assert.deepEqual(calls.at(-1), { cmd: 'agent_auth_request', args: { request: { op: 'probe', agent: 'minimax-code' } } })
+  assert.equal(refreshedPreview, 1)
   assert.match(textOf(root.root), /已登录/)
   assert.match(textOf(root.root), /订阅套餐/)
 
@@ -351,11 +355,10 @@ test('explicit probe, browser login, cancel and reconnect invoke the matching ho
   await click(btnByLabel('重新连接（MiniMax Code）'))
   assert.deepEqual(reconnected, ['minimax-code'])
 
-  // 4. Grok Build and Cursor IDE-only expose no login or reconnect button
-  assert.equal(btnByLabel('使用官方账号登录（Grok Build）'), undefined)
-  assert.equal(btnByLabel('重新连接（Grok Build）'), undefined)
-  assert.equal(btnByLabel('使用官方账号登录（Cursor）'), undefined)
-  assert.equal(btnByLabel('重新连接（Cursor）'), undefined)
+  // 4. Unified Cursor / Grok Build IDE-only exposes install command copy, no login or reconnect button
+  assert.equal(btnByLabel('使用官方账号登录（Cursor / Grok Build）'), undefined)
+  assert.equal(btnByLabel('重新连接（Cursor / Grok Build）'), undefined)
+  assert.ok(btnByLabel('复制 CLI 安装命令（Cursor / Grok Build）'))
 
   // 5. No forbidden engineering tokens in default UI copy
   const text = textOf(root.root)

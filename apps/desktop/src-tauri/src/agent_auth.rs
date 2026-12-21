@@ -17,7 +17,7 @@
 //!   automatic read-back verification (never assuming exit 0 == signed in).
 
 use crate::agent_account::{mask_email, now_secs};
-use crate::native_preview::{agy_command_path_in, cursor_install_probe, grok_install_probe, mcode_command_path, CursorInstallProbe};
+use crate::native_preview::{agy_command_path_in, cursor_install_probe, mcode_command_path, CursorCliKind, CursorInstallProbe};
 use crate::process_host::ProcessTree;
 #[cfg(not(test))]
 use crate::process_host::IntegrityLevel;
@@ -27,7 +27,10 @@ use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::io::Read;
 use std::path::Path;
-use std::process::{Child, Command, Stdio};
+#[cfg(test)]
+use std::process::Child;
+use std::process::{Command, Stdio};
+#[cfg(test)]
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -54,18 +57,15 @@ pub enum AuthAgent {
     Antigravity,
     #[serde(rename = "minimax-code")]
     MiniMaxCode,
-    #[serde(rename = "grok-build")]
-    GrokBuild,
     #[serde(rename = "cursor-agent")]
     CursorAgent,
 }
 
-pub const ALL_AUTH_AGENTS: [AuthAgent; 6] = [
+pub const ALL_AUTH_AGENTS: [AuthAgent; 5] = [
     AuthAgent::Codex,
     AuthAgent::DeepSeekHarness,
     AuthAgent::Antigravity,
     AuthAgent::MiniMaxCode,
-    AuthAgent::GrokBuild,
     AuthAgent::CursorAgent,
 ];
 
@@ -76,7 +76,6 @@ impl AuthAgent {
             Self::DeepSeekHarness => "deepseek-harness",
             Self::Antigravity => "antigravity",
             Self::MiniMaxCode => "minimax-code",
-            Self::GrokBuild => "grok-build",
             Self::CursorAgent => "cursor-agent",
         }
     }
@@ -500,7 +499,6 @@ impl Host {
             AuthAgent::DeepSeekHarness => Ok(AuthRecord::unconfirmed("channelNoAuthApi")),
             AuthAgent::Antigravity => self.probe_agy(),
             AuthAgent::MiniMaxCode => self.probe_minimax(),
-            AuthAgent::GrokBuild => self.probe_grok(),
             AuthAgent::CursorAgent => self.probe_cursor(),
         }
     }
@@ -568,21 +566,12 @@ impl Host {
         }
     }
 
-    fn probe_grok(&self) -> Result<AuthRecord, String> {
-        let probe = grok_install_probe();
-        Ok(probe_cli_with_install(&probe, "Grok Build CLI", |cli| {
-            let mut cmd = Command::new(cli);
-            cmd.arg("status");
-            cmd.env_clear().envs(auth_env());
-            run_bounded(cmd, PROBE_TIMEOUT)
-        }))
-    }
-
     fn probe_cursor(&self) -> Result<AuthRecord, String> {
         let probe = cursor_install_probe();
-        Ok(probe_cli_with_install(&probe, "Cursor CLI", |cli| {
+        let kind = probe.cli_kind.unwrap_or(CursorCliKind::CursorAgent);
+        Ok(probe_cli_with_install(&probe, kind.display_label(), |cli| {
             let mut cmd = Command::new(cli);
-            cmd.arg("status");
+            cmd.args(kind.status_args());
             cmd.env_clear().envs(auth_env());
             run_bounded(cmd, PROBE_TIMEOUT)
         }))
@@ -617,23 +606,14 @@ impl Host {
                 cmd.env_clear().envs(auth_env());
                 Ok(cmd)
             }
-            AuthAgent::GrokBuild => {
-                let probe = grok_install_probe();
-                let cli = probe.standalone_cli.ok_or_else(|| {
-                    probe.blocked_reason.unwrap_or_else(|| "未发现独立的 grok 登录命令行".into())
-                })?;
-                let mut cmd = Command::new(cli);
-                cmd.arg("login");
-                cmd.env_clear().envs(auth_env());
-                Ok(cmd)
-            }
             AuthAgent::CursorAgent => {
                 let probe = cursor_install_probe();
                 let cli = probe.standalone_cli.ok_or_else(|| {
-                    probe.blocked_reason.unwrap_or_else(|| "未发现独立的 cursor-agent 登录命令行".into())
+                    probe.blocked_reason.unwrap_or_else(|| "未发现 Cursor / Grok Build 独立登录命令行".into())
                 })?;
+                let args = probe.cli_kind.unwrap_or(CursorCliKind::CursorAgent).login_args();
                 let mut cmd = Command::new(cli);
-                cmd.arg("login");
+                cmd.args(args);
                 cmd.env_clear().envs(auth_env());
                 Ok(cmd)
             }
@@ -1208,15 +1188,34 @@ fn probe_cli_with_install(
     };
     match run_status(Path::new(cli)) {
         Ok((Some(0), stdout, _)) => {
+            let parsed_json = serde_json::from_str::<Value>(stdout.trim()).ok();
+            let json_auth = parsed_json
+                .as_ref()
+                .and_then(|v| v.get("authenticated"))
+                .and_then(Value::as_bool);
+            let email_masked = parsed_json
+                .as_ref()
+                .and_then(|v| v.get("email").and_then(Value::as_str))
+                .and_then(mask_email)
+                .or_else(|| {
+                    stdout
+                        .split_whitespace()
+                        .find(|tok| tok.contains('@'))
+                        .map(|tok| tok.trim_matches(|c: char| matches!(c, '(' | ')' | ',' | '.' | ';' | ':' | '"' | '\'')))
+                        .and_then(mask_email)
+                });
             let lower = stdout.to_ascii_lowercase();
-            let signed_out = lower.contains("not logged in") || lower.contains("signed out");
-            let signed_in = !signed_out && (lower.contains("logged in") || lower.contains("signed in"));
+            let signed_out = json_auth == Some(false)
+                || lower.contains("not logged in")
+                || lower.contains("signed out");
+            let signed_in = json_auth == Some(true)
+                || (!signed_out && (lower.contains("logged in") || lower.contains("signed in")));
             if signed_in {
                 AuthRecord {
                     status: "signedIn".into(),
                     billing_source: "unknown".into(),
                     account_label: Some(label.into()),
-                    email_masked: None,
+                    email_masked,
                     reason: Some("billingTierNotReported".into()),
                     ide_detected: Some(install.ide_detected),
                     checked_at: Some(now_secs()),
@@ -1325,6 +1324,7 @@ mod tests {
     fn cursor_probe_blocks_when_only_ide_is_installed() {
         let ide_only = CursorInstallProbe {
             standalone_cli: None,
+            cli_kind: None,
             ide_detected: true,
             ide_path: Some(r"D:\cursor\resources\app\bin\grok-build.cmd".into()),
             blocked_reason: Some("ide only".into()),
@@ -1334,15 +1334,32 @@ mod tests {
         assert_eq!(blocked.reason.as_deref(), Some("standaloneCliMissing"));
         assert_eq!(blocked.ide_detected, Some(true));
 
-        let with_cli = CursorInstallProbe {
+        let with_grok = CursorInstallProbe {
             standalone_cli: Some(r"C:\bin\grok.exe".into()),
+            cli_kind: Some(CursorCliKind::Grok),
             ide_detected: true,
             ide_path: None,
             blocked_reason: None,
         };
-        let signed_in = probe_cursor_with_install(&with_cli, |_| Ok((Some(0), "Logged in as user@example.com".into(), String::new())));
+        let signed_in = probe_cursor_with_install(&with_grok, |_| Ok((Some(0), "Logged in as user@example.com".into(), String::new())));
         assert_eq!(signed_in.status, "signedIn");
+        assert_eq!(signed_in.email_masked.as_deref(), Some("u***@example.com"));
         assert!(!serde_json::to_string(&signed_in).unwrap().contains("user@example.com"));
+
+        let with_cursor_json = CursorInstallProbe {
+            standalone_cli: Some(r"C:\bin\cursor-agent.cmd".into()),
+            cli_kind: Some(CursorCliKind::CursorAgent),
+            ide_detected: true,
+            ide_path: None,
+            blocked_reason: None,
+        };
+        let json_in = probe_cli_with_install(&with_cursor_json, CursorCliKind::CursorAgent.display_label(), |_| {
+            Ok((Some(0), r#"{"authenticated":true,"email":"alice@example.com"}"#.into(), String::new()))
+        });
+        assert_eq!(json_in.status, "signedIn");
+        assert_eq!(json_in.account_label.as_deref(), Some("Cursor Agent CLI"));
+        assert_eq!(json_in.email_masked.as_deref(), Some("a***@example.com"));
+        assert!(!serde_json::to_string(&json_in).unwrap().contains("alice@example.com"));
     }
 
     #[test]
@@ -1363,10 +1380,10 @@ mod tests {
     }
 
     #[test]
-    fn status_returns_all_six_agents_and_clear_flow_resets_idle() {
+    fn status_returns_all_five_agents_and_clear_flow_resets_idle() {
         let host = Host::new(false, false);
         let snap = host.handle(Request::Status {}).unwrap();
-        for key in ["codex", "deepseek-harness", "antigravity", "minimax-code", "grok-build", "cursor-agent"] {
+        for key in ["codex", "deepseek-harness", "antigravity", "minimax-code", "cursor-agent"] {
             assert_eq!(snap["agents"][key]["auth"]["status"], "unconfirmed", "{key}");
             assert_eq!(snap["agents"][key]["flow"]["state"], "idle", "{key}");
         }

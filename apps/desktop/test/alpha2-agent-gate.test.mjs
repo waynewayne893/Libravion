@@ -173,8 +173,7 @@ test('the Alpha.2 agent picker keeps Antigravity visible but locked and offers n
   assert.match(text, /暂不可用/)
   assert.match(text, /Antigravity/)
   assert.match(text, /MiniMax Code/)
-  assert.match(text, /Grok Build/)
-  assert.match(text, /Cursor/)
+  assert.match(text, /Cursor \/ Grok Build/)
   assert.match(text, /独立目录隔离尚未通过安全验证/)
   assert.doesNotMatch(text, /LIBRAVION_AGY_ISOLATION_PROVEN/)
   // The blocked agent can never be picked.

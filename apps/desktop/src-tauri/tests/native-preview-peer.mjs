@@ -79,23 +79,11 @@ const optionsFor = s => {
       ] },
     ]
   }
-  if (agent === 'grok-build') {
-    return [
-      { id: 'model', category: 'model', type: 'select', currentValue: s.model, options: [
-        { value: 'grok-build-default', name: 'Grok Build Default' },
-        { value: 'grok-build-fast', name: 'Grok Build Fast' },
-      ] },
-      { id: 'thought_level', category: 'thought_level', type: 'select', currentValue: s.effort, options: [
-        { value: 'low', name: 'low' },
-        { value: 'high', name: 'high' },
-      ] },
-    ]
-  }
   if (agent === 'cursor-agent') {
     return [
       { id: 'model', category: 'model', type: 'select', currentValue: s.model, options: [
+        { value: 'grok-build-default', name: 'Grok Build Default' },
         { value: 'cursor-default', name: 'Cursor Default' },
-        { value: 'cursor-fast', name: 'Cursor Fast' },
       ] },
       { id: 'thought_level', category: 'thought_level', type: 'select', currentValue: s.effort, options: [
         { value: 'low', name: 'low' },
@@ -122,11 +110,9 @@ function newSession(sessionCwd) {
       ? dshModelDefault
       : agent === 'minimax-code'
         ? 'minimax/MiniMax-M3.1-Flash'
-        : agent === 'grok-build'
+        : agent === 'cursor-agent'
           ? 'grok-build-default'
-          : agent === 'cursor-agent'
-            ? 'cursor-default'
-            : 'gemini-4-neon',
+          : 'gemini-4-neon',
     effort: agent === 'dsh' ? dshEffortDefault : 'high',
     ...(agent === 'minimax-code' ? { permissionMode: 'bypassPermissions' } : {}),
   }
@@ -180,16 +166,14 @@ createInterface({ input: process.stdin, crlfDelay: Infinity }).on('line', line =
           ? { name: 'deepseek-harness-acp', version: '0.3.0-rc.3' }
           : agent === 'minimax-code'
             ? { name: 'minimax-code', version: '0.8.8' }
-            : agent === 'grok-build'
-              ? { name: 'grok-build', version: '1.0.117' }
-              : agent === 'cursor-agent'
-                ? { name: 'cursor-agent', version: '2026.12.15' }
-                : {
-                    name: 'antigravity-acp',
-                    version: scenario === 'unverified-agy-version' ? '1.5.31' : '1.5.32',
-                  },
+            : agent === 'cursor-agent'
+              ? { name: 'cursor-agent', version: '2026.12.15' }
+              : {
+                  name: 'antigravity-acp',
+                  version: scenario === 'unverified-agy-version' ? '1.5.31' : '1.5.32',
+                },
         agentCapabilities: {
-          sessionCapabilities: (agent === 'cursor-agent' || agent === 'grok-build') ? { list: {} } : { list: {}, resume: {}, close: {} },
+          sessionCapabilities: agent === 'cursor-agent' ? { list: {} } : { list: {}, resume: {}, close: {} },
           loadSession: agent === 'antigravity',
         },
         promptCapabilities: { image: false, audio: false, embeddedContext: false },
@@ -319,7 +303,6 @@ createInterface({ input: process.stdin, crlfDelay: Infinity }).on('line', line =
       if (text === 'slow') return setTimeout(() => finishPrompt(update, 'end_turn', ['slow done'], null), 500)
       if (agent === 'dsh') return finishPrompt(update, 'end_turn', ['Hello ', 'world'], [7, 2048])
       if (agent === 'minimax-code') return finishPrompt(update, 'end_turn', ['MiniMax ', 'OK'], [7, 2048])
-      if (agent === 'grok-build') return finishPrompt(update, 'end_turn', ['Grok Build ', 'OK'], [7, 2048])
       if (agent === 'cursor-agent') return finishPrompt(update, 'end_turn', ['Cursor ', 'OK'], [7, 2048])
       return finishPrompt(update, 'end_turn', ['Agy ', 'OK'], [7, 2048])
     }

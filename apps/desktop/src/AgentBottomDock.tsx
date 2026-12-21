@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronUp, Code2, Rocket, Settings, Sparkles, SquareTerminal, Terminal, UserRound, Waves } from 'lucide-react'
+import { ChevronUp, Code2, Rocket, Settings, Sparkles, SquareTerminal, UserRound, Waves } from 'lucide-react'
 import { GOOGLE_IDENTITY_FAILURE_COPY, type GoogleIdentityControls } from './googleIdentity'
 import { presentAgentStatus, type AgentCapabilityManifest } from './agentCapability'
 
@@ -9,7 +9,6 @@ const primary = [
   { id: 'deepseek-harness', Icon: Waves },
   { id: 'antigravity', Icon: Rocket },
   { id: 'minimax-code', Icon: Sparkles },
-  { id: 'grok-build', Icon: Terminal },
   { id: 'cursor-agent', Icon: Code2 },
 ] as const
 

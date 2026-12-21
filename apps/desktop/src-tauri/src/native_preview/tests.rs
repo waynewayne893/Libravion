@@ -1488,7 +1488,7 @@ fn minimax_blocks_expired_proof_and_model_or_billing_mismatch_with_zero_prompt()
 }
 
 #[test]
-fn grok_and_cursor_live_launch_gates_stay_closed_and_minimax_user_home_is_audited() {
+fn cursor_live_launch_gate_stays_closed_and_minimax_user_home_is_audited() {
     let dir = temp_root("mcode-home-audit");
     // Absent hooks/plugins passes.
     assert!(audit_minimax_user_home(&dir).is_ok());
@@ -1507,16 +1507,14 @@ fn grok_and_cursor_live_launch_gates_stay_closed_and_minimax_user_home_is_audite
     assert!(audit_minimax_user_home(&dir).is_ok());
 
     let host = Host::new(temp_root("live-gates-closed")).with_no_provider(false);
-    // Standalone CLIs for grok and cursor-agent are absent in this environment.
-    if grok_install_probe().standalone_cli.is_none() {
-        assert!(host.agent_safe_to_start(PreviewAgent::GrokBuild).is_err());
-    }
-    if cursor_install_probe().standalone_cli.is_none() {
+    let probe = cursor_install_probe();
+    if probe.standalone_cli.is_none() {
         assert!(host.agent_safe_to_start(PreviewAgent::CursorAgent).is_err());
     }
     let snap = ok(&host, json!({"op":"status"}));
-    assert_eq!(snap["agents"]["grok-build"]["safeToStart"], grok_install_probe().standalone_cli.is_some());
-    assert_eq!(snap["agents"]["cursor-agent"]["safeToStart"], cursor_install_probe().standalone_cli.is_some());
+    assert_eq!(snap["agents"]["cursor-agent"]["safeToStart"], probe.standalone_cli.is_some());
+    assert_eq!(snap["agents"]["cursor-agent"]["install"]["kind"], "cursor-agent");
+    assert_eq!(snap["agents"]["cursor-agent"]["install"]["available"], probe.standalone_cli.is_some());
 }
 
 #[test]
@@ -1544,27 +1542,15 @@ fn antigravity_connect_prefetches_catalog_and_detects_needs_login_without_stray_
 }
 
 #[test]
-fn grok_build_and_cursor_agent_are_distinct_providers_and_reject_ide_wrappers() {
-    let h = host_for("grok-normal", "normal");
-    let connected = ok(&h, json!({"op":"connect","agent":"grok-build"}));
-    assert_eq!(connected["agents"]["grok-build"]["connected"], true);
-    assert_eq!(connected["agents"]["grok-build"]["hello"]["agentName"], "grok-build");
-    let created = ok(&h, json!({"op":"new","agent":"grok-build"}));
-    let id = created["createdSessionId"].as_str().unwrap().to_owned();
-    let next = created["agents"]["grok-build"]["next"].as_str().unwrap().to_owned();
-    let sent = ok(&h, json!({"op":"send","agent":"grok-build","id":id,"request":next,"text":"ping"}));
-    let turn = &sent["sessions"].as_array().unwrap().iter().find(|s| s["id"] == id).unwrap()["history"][0];
-    assert_eq!(turn["state"], "completed");
-    assert_eq!(turn["outcome"]["text"], "Grok Build OK");
-    ok(&h, json!({"op":"disconnect","agent":"grok-build"}));
-    ok(&h, json!({"op":"connect","agent":"grok-build"}));
-    assert!(call(&h, json!({"op":"resume","agent":"grok-build","id":id})).is_err());
-
+fn cursor_grok_build_is_unified_supports_both_clis_and_rejects_ide_wrappers() {
     let h_cur = host_for("cursor-normal", "normal");
     let connected = ok(&h_cur, json!({"op":"connect","agent":"cursor-agent"}));
     assert_eq!(connected["agents"]["cursor-agent"]["connected"], true);
     assert_eq!(connected["agents"]["cursor-agent"]["hello"]["agentName"], "cursor-agent");
+    // Peer does not advertise session/close, so catalog is populated when a session opens.
     let created = ok(&h_cur, json!({"op":"new","agent":"cursor-agent"}));
+    assert_eq!(created["agents"]["cursor-agent"]["authState"], "verified");
+    assert_eq!(created["agents"]["cursor-agent"]["catalog"]["models"].as_array().unwrap().len(), 2);
     let id = created["createdSessionId"].as_str().unwrap().to_owned();
     let next = created["agents"]["cursor-agent"]["next"].as_str().unwrap().to_owned();
     let sent = ok(&h_cur, json!({"op":"send","agent":"cursor-agent","id":id,"request":next,"text":"ping"}));
@@ -1575,22 +1561,43 @@ fn grok_build_and_cursor_agent_are_distinct_providers_and_reject_ide_wrappers() 
     ok(&h_cur, json!({"op":"connect","agent":"cursor-agent"}));
     assert!(call(&h_cur, json!({"op":"resume","agent":"cursor-agent","id":id})).is_err());
 
-    // Real probes distinguish IDE wrappers from standalone ACP CLIs separately.
-    let grok_dir = temp_root("grok-ide-only");
-    let grok_ide = grok_dir.join("grok-build.cmd");
-    std::fs::write(&grok_ide, "@echo off").unwrap();
-    let g_probe = probe_grok_install_in(&[grok_dir.clone()], &[grok_ide]);
-    assert!(g_probe.standalone_cli.is_none());
-    assert!(g_probe.ide_detected);
-    assert!(g_probe.blocked_reason.is_some());
+    // Structured CLI probe: grok takes priority over cursor-agent, cursor-agent takes priority over dedicated-dir agent.
+    let grok_dir = temp_root("cursor-grok-cli");
+    let cur_dir = temp_root("cursor-agent-cli");
+    let dedicated_dir = temp_root("cursor-dedicated-agent");
+    let ide_dir = temp_root("cursor-ide-only");
+    let grok_exe = grok_dir.join("grok.exe");
+    let cur_cmd = cur_dir.join("cursor-agent.cmd");
+    let agent_exe = dedicated_dir.join("agent.exe");
+    let ide_cmd = ide_dir.join("grok-build.cmd");
+    std::fs::write(&grok_exe, "MZ").unwrap();
+    std::fs::write(&cur_cmd, "@echo off").unwrap();
+    std::fs::write(&agent_exe, "MZ").unwrap();
+    std::fs::write(&ide_cmd, "@echo off").unwrap();
 
-    let cur_dir = temp_root("cursor-ide-only");
-    let cur_ide = cur_dir.join("cursor.cmd");
-    std::fs::write(&cur_ide, "@echo off").unwrap();
-    let c_probe = probe_cursor_install_in(&[cur_dir.clone()], &[cur_ide]);
-    assert!(c_probe.standalone_cli.is_none());
-    assert!(c_probe.ide_detected);
-    assert!(c_probe.blocked_reason.is_some());
+    let p_grok = probe_cursor_install_in(&[grok_dir], &[cur_dir.clone()], &[dedicated_dir.clone()], &[ide_cmd.clone()]);
+    assert_eq!(p_grok.cli_kind, Some(CursorCliKind::Grok));
+    assert_eq!(p_grok.standalone_cli.as_deref(), Some(grok_exe.to_string_lossy().as_ref()));
+    assert_eq!(CursorCliKind::Grok.acp_args(), &["agent", "stdio"]);
+    assert!(p_grok.blocked_reason.is_none());
+
+    let p_cur = probe_cursor_install_in(&[], &[cur_dir], &[dedicated_dir.clone()], &[ide_cmd.clone()]);
+    assert_eq!(p_cur.cli_kind, Some(CursorCliKind::CursorAgent));
+    assert_eq!(p_cur.standalone_cli.as_deref(), Some(cur_cmd.to_string_lossy().as_ref()));
+    assert_eq!(CursorCliKind::CursorAgent.acp_args(), &["acp"]);
+    assert!(p_cur.blocked_reason.is_none());
+
+    let p_agent = probe_cursor_install_in(&[], &[], &[dedicated_dir], &[ide_cmd.clone()]);
+    assert_eq!(p_agent.cli_kind, Some(CursorCliKind::CursorAgent));
+    assert_eq!(p_agent.standalone_cli.as_deref(), Some(agent_exe.to_string_lossy().as_ref()));
+    assert!(p_agent.blocked_reason.is_none());
+
+    // IDE wrapper alone is rejected cleanly (never treated as ACP server).
+    let p_ide = probe_cursor_install_in(&[], &[], &[], &[ide_cmd]);
+    assert!(p_ide.standalone_cli.is_none());
+    assert_eq!(p_ide.cli_kind, None);
+    assert!(p_ide.ide_detected);
+    assert!(p_ide.blocked_reason.is_some());
 }
 
 #[test]

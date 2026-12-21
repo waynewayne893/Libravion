@@ -8,7 +8,7 @@
 
 import type { PreviewSession, PreviewSnapshot } from './nativePreviewModel'
 
-export type AccountAgentId = 'codex' | 'deepseek-harness' | 'antigravity' | 'minimax-code' | 'grok-build' | 'cursor'
+export type AccountAgentId = 'codex' | 'deepseek-harness' | 'antigravity' | 'minimax-code' | 'cursor'
 
 /** How the vendor bills this Agent's usage. `unknown` is an answer, not a gap to fill. */
 export type BillingSource = 'subscription' | 'plan_key' | 'payg_api' | 'account_wallet' | 'unknown'
@@ -174,40 +174,22 @@ export const ACCOUNT_AGENT_FACTS: readonly AgentAccountFacts[] = [
       'MiniMax Code 没有非交互的额度命令。官方额度入口：MiniMax Code 设置「用量与模型」或会话内 /status。',
   },
   {
-    id: 'grok-build',
-    displayName: 'Grok Build',
-    badge: 'GB',
-    integrated: false,
-    loginCommand: 'grok login',
-    loginNote:
-      '需要独立的 grok 官方命令行工具。官方入口：在终端运行 grok login 完成授权。桌面编辑器本身不能直接作为对话连接入口。',
-    billingOptions: [
-      { source: 'subscription', note: 'X Subscription 与旧套餐的含额度用量池' },
-      {
-        source: 'payg_api',
-        note: '预付 credits / 按需用量与自带 API Key；个人套餐的按需用量需手动开启，Teams 默认开启',
-      },
-    ],
-    quotaNote:
-      '官方未提供个人额度的命令行或接口：仅在 grok.com/dashboard/usage 与编辑器设置查看。',
-  },
-  {
     id: 'cursor',
-    displayName: 'Cursor',
+    displayName: 'Cursor / Grok Build',
     badge: 'CR',
     integrated: false,
     loginCommand: 'cursor-agent login',
     loginNote:
-      'Cursor 已并入 Grok Build。需要独立的 cursor-agent 命令行工具才能接入；若仅安装了 Cursor 桌面编辑器，请安装独立命令行工具或迁移使用 Grok Build。',
+      'Cursor 与 Grok Build 为同一软件。需先安装官方独立命令行工具（cursor-agent 或 grok），安装后点击「刷新状态」即可开放「使用官方账号登录」与连接入口。',
     billingOptions: [
-      { source: 'subscription', note: '订阅套餐含额度用量池' },
+      { source: 'subscription', note: 'X Subscription / 套餐含额度用量池' },
       {
         source: 'payg_api',
-        note: '预付 credits / 按需用量与自带 API Key',
+        note: '预付 credits / 按需用量与自带 API Key；个人套餐按需用量需手动开启',
       },
     ],
     quotaNote:
-      '官方未提供个人额度的命令行或接口：请在官方网页仪表盘或编辑器设置查看。',
+      '官方 CLI 暂未提供个人剩余额度查询接口；完成登录并接通后可查看登录态与可用模型，个人额度请以官方网页仪表盘（grok.com/dashboard/usage）或编辑器设置为准。',
   },
 ]
 
@@ -868,6 +850,7 @@ export type AccountRow = {
   /** Per-Agent quota and usage lines. Never merged across Agents. */
   lines: string[]
   loginCommand: string | null
+  installCommand?: string | null
   loginNote: string
   /** Whether the Agent supports explicit host-driven status probe. */
   canProbe: boolean
@@ -1097,72 +1080,36 @@ export function buildAccountRows(input: {
           canReconnect: available && !gateClosed,
         }
       }
-      case 'grok-build': {
-        const previewState = input.preview?.agents?.['grok-build']
-        const install = previewState?.install
-        const available = isObject(install) && install['available'] === true
-        const gateClosed = previewState?.safeToStart === false
-        const ideDetected = isObject(install) && install['ideDetected'] === true
-        if (!available) {
-          const baseGrok = notIntegrated(facts)
-          return {
-            ...base,
-            integrated: false,
-            login: authLoginView(authEntry, {
-              ...baseGrok.login,
-              detail: ideDetected
-                ? '检测到本机仅安装了 Grok Build 桌面编辑器，未发现独立的官方命令行工具；无法在此登录或读取账号。'
-                : baseGrok.login.detail,
-            }),
-            billing: baseGrok.billing,
-            quota: baseGrok.quota,
-            canProbe: true,
-            canLogin: false,
-            canReconnect: false,
-          }
-        }
-        return {
-          ...base,
-          integrated: !gateClosed,
-          login: authLoginView(authEntry, {
-            state: 'unconfirmed',
-            label: LOGIN_STATE_LABELS.unconfirmed,
-            detail: '已发现独立的 grok 命令行工具。点击「刷新状态」查询登录态。',
-            tone: 'is-idle',
-          }),
-          billing: authBillingView(authEntry, {
-            state: 'unknown',
-            label: BILLING_SOURCE_LABELS.unknown,
-            detail: '官方命令行不返回个人计费档位；请以官方网页账单页面为准。',
-            tone: 'is-idle',
-          }),
-          quota: {
-            state: 'unavailable',
-            label: QUOTA_STATE_LABELS.unavailable,
-            detail: facts.quotaNote,
-            tone: 'is-blocked',
-          },
-          canProbe: true,
-          canLogin: true,
-          canReconnect: !gateClosed,
-        }
-      }
       case 'cursor': {
         const previewState = input.preview?.agents?.['cursor-agent']
         const install = previewState?.install
         const available = isObject(install) && install['available'] === true
         const gateClosed = previewState?.safeToStart === false
         const ideDetected = isObject(install) && install['ideDetected'] === true
+        const cliKind = isObject(install) && install['cliKind'] === 'grok' ? 'grok' : 'cursor-agent'
+        const effectiveLoginCommand = cliKind === 'grok' ? 'grok login' : 'cursor-agent login'
+        const installCommand = "irm 'https://cursor.com/install?win32=true' | iex"
+        const flowActiveOrFailed =
+          authEntry?.flow.state === 'waiting' ||
+          authEntry?.flow.state === 'cancelling' ||
+          authEntry?.flow.state === 'failed' ||
+          authEntry?.flow.state === 'expired'
+        const reusedAuth =
+          !flowActiveOrFailed &&
+          previewState?.authState === 'verified' &&
+          (previewState?.catalog?.models?.length ?? 0) > 0
         if (!available) {
           const baseCursor = notIntegrated(facts)
           return {
             ...base,
+            loginCommand: effectiveLoginCommand,
+            installCommand,
             integrated: false,
             login: authLoginView(authEntry, {
               ...baseCursor.login,
               detail: ideDetected
-                ? '检测到本机仅安装了 Cursor 桌面编辑器，未发现独立的命令行工具（Cursor 已并入 Grok Build）；无法在此登录或读取账号。'
-                : baseCursor.login.detail,
+                ? '检测到本机仅安装了 Cursor / Grok Build 桌面编辑器（两者为同一软件），桌面编辑器不能直接作为连接入口。请先运行官方 CLI 安装命令，然后点击「刷新状态」即可开放官方登录与连接。'
+                : '尚未安装 Cursor / Grok Build 官方独立命令行工具（两者为同一软件）。请先运行官方 CLI 安装命令，然后点击「刷新状态」即可开放官方登录与连接。',
             }),
             billing: baseCursor.billing,
             quota: baseCursor.quota,
@@ -1171,15 +1118,25 @@ export function buildAccountRows(input: {
             canReconnect: false,
           }
         }
+        const cursorLogin: PartView = reusedAuth
+          ? {
+              state: 'signed_in',
+              label: LOGIN_STATE_LABELS.signed_in,
+              detail: '已沿用本机官方授权，无需重复登录。',
+              tone: 'is-ready',
+            }
+          : authLoginView(authEntry, {
+              state: 'unconfirmed',
+              label: LOGIN_STATE_LABELS.unconfirmed,
+              detail: `已发现官方命令行工具（${cliKind}）。点击「使用官方账号登录」完成授权，或点击「刷新状态」查询当前登录态。`,
+              tone: 'is-idle',
+            })
         return {
           ...base,
+          loginCommand: effectiveLoginCommand,
+          installCommand: null,
           integrated: !gateClosed,
-          login: authLoginView(authEntry, {
-            state: 'unconfirmed',
-            label: LOGIN_STATE_LABELS.unconfirmed,
-            detail: '已发现独立的 cursor-agent 命令行工具（Cursor 已并入 Grok Build）。点击「刷新状态」查询登录态。',
-            tone: 'is-idle',
-          }),
+          login: cursorLogin,
           billing: authBillingView(authEntry, {
             state: 'unknown',
             label: BILLING_SOURCE_LABELS.unknown,

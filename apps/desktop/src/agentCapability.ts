@@ -10,10 +10,10 @@ import type { ModelSpec } from './models'
 import type { HarnessCapabilityState } from './harness'
 import type { PreviewAgentState, PreviewCatalog, PreviewSnapshot } from './nativePreviewModel'
 
-export type AgentId = 'codex' | 'deepseek-harness' | 'antigravity' | 'minimax-code' | 'grok-build' | 'cursor-agent'
+export type AgentId = 'codex' | 'deepseek-harness' | 'antigravity' | 'minimax-code' | 'cursor-agent'
 
 /** The agents that are driven by the local multi-agent host. */
-export type HostAgentId = 'deepseek-harness' | 'antigravity' | 'minimax-code' | 'grok-build' | 'cursor-agent'
+export type HostAgentId = 'deepseek-harness' | 'antigravity' | 'minimax-code' | 'cursor-agent'
 
 export type AgentAvailability = 'ready' | 'disconnected' | 'blocked_by_gate'
 
@@ -61,7 +61,6 @@ export const AGENT_DISPLAY_NAMES: Record<AgentId, string> = {
   'deepseek-harness': 'DeepSeek Harness',
   antigravity: 'Antigravity',
   'minimax-code': VENDOR_ACP_CANDIDATES['minimax-code'].label,
-  'grok-build': VENDOR_ACP_CANDIDATES['grok-build'].label,
   'cursor-agent': VENDOR_ACP_CANDIDATES['cursor-agent'].label,
 }
 
@@ -70,7 +69,6 @@ export const AGENT_BADGE_CODES: Record<AgentId, string> = {
   'deepseek-harness': 'DS',
   antigravity: 'AG',
   'minimax-code': 'MM',
-  'grok-build': 'GB',
   'cursor-agent': 'CU',
 }
 
@@ -258,12 +256,6 @@ export type MinimaxManifestInput = {
   authStatus?: string | null
 }
 
-export type GrokBuildManifestInput = {
-  state: PreviewAgentState | undefined
-  catalog: PreviewCatalog | null | undefined
-  authStatus?: string | null
-}
-
 export type CursorManifestInput = {
   state: PreviewAgentState | undefined
   catalog: PreviewCatalog | null | undefined
@@ -421,47 +413,6 @@ export function buildMinimaxManifest(input: MinimaxManifestInput): AgentCapabili
   return manifest
 }
 
-export function buildGrokBuildManifest(input: GrokBuildManifestInput): AgentCapabilityManifest {
-  const state = input.state
-  const install = (state?.install ?? {}) as { available?: boolean; ideDetected?: boolean }
-  const available = install.available === true
-  const gateClosed = state?.safeToStart === false
-  const ideDetected = install.ideDetected === true
-  const hostBlocked = state?.blocked === true
-  const signedOut = input.authStatus === 'signedOut' || state?.authState === 'needsLogin'
-  const connected = state?.connected === true
-  const blocked = gateClosed || !available || hostBlocked || signedOut
-  const manifest: AgentCapabilityManifest = {
-    agentId: 'grok-build',
-    displayName: AGENT_DISPLAY_NAMES['grok-build'],
-    badgeCode: AGENT_BADGE_CODES['grok-build'],
-    availability: blocked ? 'blocked_by_gate' : connected ? 'ready' : 'disconnected',
-    connecting: state?.connecting === true,
-    executionScope: 'local',
-    models: !gateClosed && available && !signedOut ? modelsFromCatalog(input.catalog) : [],
-    capabilities: {
-      plainTextChat: !blocked && connected,
-      attachments: false,
-      workspaceWriteAdmitted: false,
-      cloudRelayAdmitted: false,
-      autoDispatchAdmitted: false,
-      quotaReporting: 'unknown',
-    },
-  }
-  if (!available) {
-    manifest.blockReasonUserCopy = ideDetected
-      ? '本机仅安装了 Grok Build 桌面编辑器，未发现独立的官方命令行工具，当前无法接入。'
-      : '未发现独立的 Grok Build 命令行工具，当前无法接入。'
-  } else if (gateClosed) {
-    manifest.blockReasonUserCopy = 'Grok Build 启动门禁已关闭，待独立运行与安全验收通过后启用。'
-  } else if (signedOut) {
-    manifest.blockReasonUserCopy = 'Grok Build 尚未登录账号，请先在「设置 › Agent 与账户」使用官方账号登录。'
-  } else if (hostBlocked) {
-    manifest.blockReasonUserCopy = 'Grok Build 当前无法连接，请在诊断页核对运行状态。'
-  }
-  return manifest
-}
-
 export function buildCursorManifest(input: CursorManifestInput): AgentCapabilityManifest {
   const state = input.state
   const install = (state?.install ?? {}) as { available?: boolean; ideDetected?: boolean }
@@ -491,14 +442,14 @@ export function buildCursorManifest(input: CursorManifestInput): AgentCapability
   }
   if (!available) {
     manifest.blockReasonUserCopy = ideDetected
-      ? '本机仅安装了 Cursor 桌面编辑器，未发现独立的命令行工具（Cursor 已并入 Grok Build），当前无法接入。'
-      : '未发现独立的 Cursor 命令行工具（Cursor 已并入 Grok Build），当前无法接入。'
+      ? '本机仅安装了 Cursor / Grok Build 桌面编辑器，尚未安装官方独立命令行工具；请先安装并在「设置 › Agent 与账户」刷新状态后登录连接。'
+      : '尚未安装 Cursor / Grok Build 官方独立命令行工具；安装后可在「设置 › Agent 与账户」刷新状态并登录连接。'
   } else if (gateClosed) {
-    manifest.blockReasonUserCopy = 'Cursor 启动门禁已关闭，待独立运行与安全验收通过后启用。'
+    manifest.blockReasonUserCopy = 'Cursor / Grok Build 启动门禁已关闭，待独立运行与安全验收通过后启用。'
   } else if (signedOut) {
-    manifest.blockReasonUserCopy = 'Cursor 尚未登录账号，请先在「设置 › Agent 与账户」使用官方账号登录。'
+    manifest.blockReasonUserCopy = 'Cursor / Grok Build 尚未登录账号，请先在「设置 › Agent 与账户」使用官方账号登录。'
   } else if (hostBlocked) {
-    manifest.blockReasonUserCopy = 'Cursor 当前无法连接，请在诊断页核对运行状态。'
+    manifest.blockReasonUserCopy = 'Cursor / Grok Build 当前无法连接，请在诊断页核对运行状态。'
   }
   return manifest
 }
@@ -508,7 +459,7 @@ export function buildCursorManifest(input: CursorManifestInput): AgentCapability
 // ---------------------------------------------------------------------------
 
 export function buildPendingAcpManifests(): AgentCapabilityManifest[] {
-  return (['minimax-code', 'grok-build', 'cursor-agent'] as const).map(agentId => ({
+  return (['minimax-code', 'cursor-agent'] as const).map(agentId => ({
     agentId, displayName: AGENT_DISPLAY_NAMES[agentId], badgeCode: AGENT_BADGE_CODES[agentId],
     availability: 'blocked_by_gate', executionScope: 'local', models: [],
     blockReasonUserCopy: '本机连接与安全隔离尚未验证，暂不可用。',
@@ -530,16 +481,14 @@ export function isPreviewHostAgent(agentId: string): agentId is HostAgentId {
     agentId === 'deepseek-harness' ||
     agentId === 'antigravity' ||
     agentId === 'minimax-code' ||
-    agentId === 'grok-build' ||
     agentId === 'cursor-agent'
   )
 }
 
-export function previewHostFor(agentId: string): 'dsh' | 'antigravity' | 'minimax-code' | 'grok-build' | 'cursor-agent' | null {
+export function previewHostFor(agentId: string): 'dsh' | 'antigravity' | 'minimax-code' | 'cursor-agent' | null {
   if (agentId === 'deepseek-harness') return 'dsh'
   if (agentId === 'antigravity') return 'antigravity'
   if (agentId === 'minimax-code') return 'minimax-code'
-  if (agentId === 'grok-build') return 'grok-build'
   if (agentId === 'cursor-agent') return 'cursor-agent'
   return null
 }

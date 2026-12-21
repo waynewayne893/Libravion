@@ -1,5 +1,5 @@
 // Native Preview UI model. Mirrors the serde(camelCase) shapes of native_preview.rs.
-export type PreviewAgent = 'dsh' | 'antigravity' | 'minimax-code' | 'grok-build' | 'cursor-agent'
+export type PreviewAgent = 'dsh' | 'antigravity' | 'minimax-code' | 'cursor-agent'
 export type PreviewAuthState = 'verified' | 'needsLogin' | 'unknown'
 export type PreviewTurnIdentity = { agent: PreviewAgent; id: string; request: string }
 
@@ -191,7 +191,6 @@ export type ProviderStartCounts = {
   antigravity?: number
   agyUsage?: number
   minimaxCode?: number
-  grokBuild?: number
   cursorAgent?: number
   authFlow?: number
 }
@@ -202,8 +201,7 @@ export const PROVIDER_START_CONTROLS = [
   { id: 'provider-starts-antigravity', label: 'AGY', key: 'antigravity' },
   { id: 'provider-starts-agy-usage', label: 'AGY Usage', key: 'agyUsage' },
   { id: 'provider-starts-minimax-code', label: 'MiniMax Code', key: 'minimaxCode' },
-  { id: 'provider-starts-grok-build', label: 'Grok Build', key: 'grokBuild' },
-  { id: 'provider-starts-cursor-agent', label: 'Cursor', key: 'cursorAgent' },
+  { id: 'provider-starts-cursor-agent', label: 'Cursor / Grok Build', key: 'cursorAgent' },
   { id: 'provider-starts-auth-flow', label: 'Auth Flow', key: 'authFlow' },
 ] as const
 

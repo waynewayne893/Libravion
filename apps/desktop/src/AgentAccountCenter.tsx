@@ -37,6 +37,7 @@ export const CANCEL_LOGIN_LABEL = '取消登录'
 export const RECONNECT_LABEL = '重新连接'
 export const NO_PROVIDER_REASON = '无 Provider GUI 测试模式：不读取账号与额度。'
 const COPY_COMMAND_LABEL = '复制官方登录命令'
+const COPY_INSTALL_LABEL = '复制 CLI 安装命令'
 const UNREADABLE_ANSWER = '未取得可识别的账号与额度结果，显示未更新。'
 const INTERRUPTED_READ = '账号读取未完成，显示未更新。'
 
@@ -44,8 +45,10 @@ export type AgentAccountCenterProps = {
   previewSnapshot: PreviewSnapshot | null
   /** True when the host runs the unified no-provider GUI test switch. */
   noProviderMode: boolean | null
-  /** Optional host reconnect callback invoked only on explicit user click. */
+  /** Optional host reconnect callback invoked only on explicit user click or post-login verification. */
   onReconnectAgent?: (agent: AccountAgentId) => void
+  /** Optional preview snapshot refresh invoked after an explicit auth probe. */
+  onAfterAuthProbe?: () => void
 }
 
 function Fact({ title, view }: { title: string; view: PartView }) {
@@ -64,6 +67,7 @@ export function AgentAccountCenter({
   previewSnapshot,
   noProviderMode,
   onReconnectAgent,
+  onAfterAuthProbe,
 }: AgentAccountCenterProps) {
   const snapshot = useSyncExternalStore(subscribeCodexSnapshot, peekCodexSnapshot)
   const authSnapshot = useSyncExternalStore(subscribeAgentAuth, peekAgentAuth)
@@ -73,17 +77,31 @@ export function AgentAccountCenter({
 
   const prevAgyFlowRef = useRef<string | null>(null)
   const agyAutoReconnectFiredRef = useRef<string | null>(null)
+  const prevCursorFlowRef = useRef<string | null>(null)
+  const cursorAutoReconnectFiredRef = useRef<string | null>(null)
   useEffect(() => {
-    const entry = authSnapshot?.agents?.antigravity
-    const state = entry?.flow.state ?? null
-    const finishedAt = entry?.flow.finishedAt ?? null
-    const prev = prevAgyFlowRef.current
-    prevAgyFlowRef.current = state
-    if (prev === 'waiting' && state === 'succeeded' && onReconnectAgent && noProviderMode !== true) {
-      const token = `${finishedAt ?? 'done'}`
+    const agyEntry = authSnapshot?.agents?.antigravity
+    const agyState = agyEntry?.flow.state ?? null
+    const agyFinishedAt = agyEntry?.flow.finishedAt ?? null
+    const prevAgy = prevAgyFlowRef.current
+    prevAgyFlowRef.current = agyState
+    if (prevAgy === 'waiting' && agyState === 'succeeded' && onReconnectAgent && noProviderMode !== true) {
+      const token = `${agyFinishedAt ?? 'done'}`
       if (agyAutoReconnectFiredRef.current !== token) {
         agyAutoReconnectFiredRef.current = token
         onReconnectAgent('antigravity')
+      }
+    }
+    const cursorEntry = authSnapshot?.agents?.['cursor-agent']
+    const cursorState = cursorEntry?.flow.state ?? null
+    const cursorFinishedAt = cursorEntry?.flow.finishedAt ?? null
+    const prevCursor = prevCursorFlowRef.current
+    prevCursorFlowRef.current = cursorState
+    if (prevCursor === 'waiting' && cursorState === 'succeeded' && onReconnectAgent && noProviderMode !== true) {
+      const token = `${cursorFinishedAt ?? 'done'}`
+      if (cursorAutoReconnectFiredRef.current !== token) {
+        cursorAutoReconnectFiredRef.current = token
+        onReconnectAgent('cursor')
       }
     }
   }, [authSnapshot, onReconnectAgent, noProviderMode])
@@ -153,7 +171,9 @@ export function AgentAccountCenter({
         return
       }
       commitAgentAuth(parsed)
-      if (op === 'startLogin') {
+      if (op === 'probe') {
+        onAfterAuthProbe?.()
+      } else if (op === 'startLogin') {
         setNotice(`已启动 ${displayName} 官方登录流程，请在系统浏览器中完成授权。`)
       } else if (op === 'cancelLogin') {
         const flowState = parsed.agents[key]?.flow.state
@@ -177,6 +197,16 @@ export function AgentAccountCenter({
       ok
         ? `已复制「${row.loginCommand}」。请在你自己的终端里运行；Libravion 不会替你登录。`
         : '当前宿主不允许访问剪贴板，请手动复制登录命令。',
+    )
+  }
+
+  async function copyInstallCommand(row: AccountRow) {
+    if (!row.installCommand) return
+    const ok = await copyToClipboard(row.installCommand)
+    setNotice(
+      ok
+        ? `已复制「${row.installCommand}」。请在 PowerShell 运行安装后，回到此处点击「刷新状态」。`
+        : '当前宿主不允许访问剪贴板，请手动复制安装命令。',
     )
   }
 
@@ -293,6 +323,17 @@ export function AgentAccountCenter({
                     onClick={() => onReconnectAgent(row.id)}
                   >
                     {RECONNECT_LABEL}
+                  </button>
+                )}
+                {row.installCommand && (
+                  <button
+                    type="button"
+                    id={`agent-account-install-${authKey}`}
+                    className="control-chip"
+                    aria-label={`${COPY_INSTALL_LABEL}（${row.displayName}）`}
+                    onClick={() => void copyInstallCommand(row)}
+                  >
+                    {COPY_INSTALL_LABEL}
                   </button>
                 )}
                 {row.loginCommand && (

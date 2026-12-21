@@ -2,7 +2,6 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   buildCursorManifest,
-  buildGrokBuildManifest,
   buildMinimaxManifest,
   buildPendingAcpManifests,
   findComposerManifest,
@@ -13,9 +12,9 @@ import {
 import { VENDOR_ACP_CANDIDATES } from '../src/vendorAcpCandidate.ts'
 import { previewNotSentUserCopy } from '../src/nativePreviewModel.ts'
 
-test('MiniMax, Grok Build and Cursor map to distinct preview host keys and keep pending fallback fail-closed', () => {
+test('MiniMax and unified Cursor / Grok Build map to distinct preview host keys and keep pending fallback fail-closed', () => {
   const manifests = buildPendingAcpManifests()
-  assert.deepEqual(manifests.map(m => m.agentId), ['minimax-code', 'grok-build', 'cursor-agent'])
+  assert.deepEqual(manifests.map(m => m.agentId), ['minimax-code', 'cursor-agent'])
   for (const m of manifests) {
     assert.equal(m.availability, 'blocked_by_gate')
     assert.equal(m.capabilities.plainTextChat, false)
@@ -29,12 +28,11 @@ test('MiniMax, Grok Build and Cursor map to distinct preview host keys and keep 
   assert.equal(previewHostFor('deepseek-harness'), 'dsh')
   assert.equal(previewHostFor('antigravity'), 'antigravity')
   assert.equal(previewHostFor('minimax-code'), 'minimax-code')
-  assert.equal(previewHostFor('grok-build'), 'grok-build')
   assert.equal(previewHostFor('cursor-agent'), 'cursor-agent')
   assert.equal(previewHostFor('codex'), null)
 })
 
-test('MiniMax, Grok Build and Cursor manifests reflect install, auth and connection state honestly', () => {
+test('MiniMax and Cursor / Grok Build manifests reflect install, auth and connection state honestly', () => {
   const mmBlocked = buildMinimaxManifest({ state: undefined, catalog: null })
   assert.equal(mmBlocked.availability, 'blocked_by_gate')
   const mmSignedOut = buildMinimaxManifest({
@@ -45,21 +43,14 @@ test('MiniMax, Grok Build and Cursor manifests reflect install, auth and connect
   assert.equal(mmSignedOut.availability, 'blocked_by_gate')
   assert.equal(mmSignedOut.capabilities.plainTextChat, false)
 
-  const grokIdeOnly = buildGrokBuildManifest({
-    state: { connected: false, blocked: false, connecting: false, install: { available: false, ideDetected: true } },
-    catalog: null,
-  })
-  assert.equal(grokIdeOnly.availability, 'blocked_by_gate')
-  assert.match(grokIdeOnly.blockReasonUserCopy, /Grok Build/)
-  assert.match(grokIdeOnly.blockReasonUserCopy, /桌面编辑器/)
-
   const cursorIdeOnly = buildCursorManifest({
     state: { connected: false, blocked: false, connecting: false, install: { available: false, ideDetected: true } },
     catalog: null,
   })
   assert.equal(cursorIdeOnly.availability, 'blocked_by_gate')
+  assert.equal(cursorIdeOnly.displayName, 'Cursor / Grok Build')
   assert.match(cursorIdeOnly.blockReasonUserCopy, /桌面编辑器/)
-  assert.match(cursorIdeOnly.blockReasonUserCopy, /并入 Grok Build/)
+  assert.match(cursorIdeOnly.blockReasonUserCopy, /刷新状态/)
 })
 
 test('thinking level normalization separates xhigh, none and default without colliding with high', () => {
@@ -74,11 +65,9 @@ test('thinking level normalization separates xhigh, none and default without col
   assert.equal(normalizeThinkingLevel('default'), null)
 })
 
-test('pinned launch descriptors separate grok-build and cursor-agent with no shell fallback', () => {
+test('pinned launch descriptors keep unified cursor-agent entry with no shell fallback', () => {
   assert.equal(VENDOR_ACP_CANDIDATES['minimax-code'].launcher, 'mcode')
   assert.deepEqual(VENDOR_ACP_CANDIDATES['minimax-code'].args, ['acp'])
-  assert.equal(VENDOR_ACP_CANDIDATES['grok-build'].launcher, 'grok')
-  assert.deepEqual(VENDOR_ACP_CANDIDATES['grok-build'].args, ['agent', 'stdio'])
   assert.equal(VENDOR_ACP_CANDIDATES['cursor-agent'].launcher, 'dist-package/cursor-agent.cmd')
   assert.deepEqual(VENDOR_ACP_CANDIDATES['cursor-agent'].args, ['acp'])
   for (const candidate of Object.values(VENDOR_ACP_CANDIDATES)) {
