@@ -98,10 +98,12 @@ jobs:
         run: |
           $commit = (git rev-parse HEAD).Trim()
           if ($LASTEXITCODE -ne 0) { throw 'Cannot establish the checked-out source commit.' }
+          $version = (Get-Content -Raw apps/desktop/src-tauri/tauri.conf.json | ConvertFrom-Json).version
+          if ($version -cne '0.2.0-preview.4') { throw "Portable package must use the Preview.4 product version, found $version" }
           ./apps/desktop/scripts/package-windows-portable.ps1 `
             -HostExe './apps/desktop/src-tauri/target/release/Libravion.exe' `
             -OutputDir './apps/desktop/src-tauri/target/release/portable' `
-            -ReleaseVersion '0.1.0-alpha.2' -SourceCommit $commit
+            -ReleaseVersion $version -SourceCommit $commit
       - name: Upload the verified portable ZIP and hash
         uses: actions/upload-artifact@v4
         with:

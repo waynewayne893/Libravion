@@ -1248,8 +1248,7 @@ fn probe_cli_with_install(
             let signed_in = json_auth == Some(true)
                 || (!signed_out
                     && (lower.contains("logged in")
-                        || lower.contains("signed in")
-                        || lower.contains("available models:")));
+                        || lower.contains("signed in")));
             if signed_in {
                 AuthRecord {
                     status: "signedIn".into(),
@@ -1450,8 +1449,9 @@ mod tests {
         let grok_models_in = probe_cli_with_install(&with_grok, CursorCliKind::Grok.display_label(), |_| {
             Ok((Some(0), "Default model: grok-4.6\n\nAvailable models:\n  * grok-4.6 (default)\n  - grok-4.5\n".into(), String::new()))
         });
-        assert_eq!(grok_models_in.status, "signedIn");
-        assert_eq!(grok_models_in.account_label.as_deref(), Some("Grok Build CLI"));
+        assert_eq!(grok_models_in.status, "unconfirmed");
+        assert_eq!(grok_models_in.reason.as_deref(), Some("unexpectedOutput"));
+        assert!(grok_models_in.account_label.is_none());
     }
 
     #[test]
