@@ -113,10 +113,13 @@ fn configured_client() -> (Option<ClientId>, Option<ClientSecret>) {
         .or_else(|| option_env!("LIBRAVION_GOOGLE_CLIENT_ID").map(str::to_owned))
         .as_deref()
         .and_then(client_id);
+    // Desktop OAuth is a public client with PKCE. A client secret is not a
+    // public parameter and must never be compiled into the release binary.
+    // A runtime environment value remains available for an explicitly
+    // configured confidential client, and is absent from the executable.
     let secret = std::env::var(CLIENT_SECRET_ENV)
         .ok()
         .filter(|s| !s.trim().is_empty())
-        .or_else(|| option_env!("LIBRAVION_GOOGLE_CLIENT_SECRET").map(str::to_owned))
         .as_deref()
         .and_then(client_secret);
     (id, secret)
