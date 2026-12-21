@@ -275,7 +275,7 @@ test('DeepSeek Harness billing follows the preview snapshot without any host cal
 
 test('the copy button offers the official login command and never signs in', async () => {
   const root = await mount({ previewSnapshot: null, noProviderMode: false })
-  for (const displayName of ['Codex', 'Antigravity', 'MiniMax Code', 'Cursor']) {
+  for (const displayName of ['Codex', 'Antigravity', 'MiniMax Code', 'Cursor / Grok Build']) {
     await expandMore(root.root, displayName)
   }
   const buttons = copyButtons(root.root)
@@ -294,7 +294,7 @@ test('the copy button offers the official login command and never signs in', asy
   const diagnosticText = textOf(diagnostics.root)
   assert.match(diagnosticText, /在 DeepSeek Harness 应用内登录 DeepSeek 账号/)
   assert.match(diagnosticText, /mcode login/)
-  assert.match(diagnosticText, /grok login/)
+  assert.match(diagnosticText, /cursor-agent login/)
   assert.match(diagnosticText, /两者为同一软件/)
   await act(async () => diagnostics.unmount())
 })
@@ -377,6 +377,7 @@ test('explicit probe, browser login, cancel and reconnect invoke the matching ho
   // 4. Unified Cursor / Grok Build IDE-only exposes install command copy, no login or reconnect button
   assert.equal(btnByLabel('使用官方账号登录（Cursor / Grok Build）'), undefined)
   assert.equal(btnByLabel('重新连接运行时（Cursor / Grok Build）'), undefined)
+  await expandMore(root.root, 'Cursor / Grok Build')
   assert.ok(btnByLabel('复制 CLI 安装命令（Cursor / Grok Build）'))
 
   // 5. No forbidden engineering tokens in default UI copy
