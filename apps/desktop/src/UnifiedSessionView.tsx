@@ -209,10 +209,10 @@ export function UnifiedSessionView({
             <span className="alpha2-controlbar-spacer" />
             <span
               className="alpha2-scope-note"
-              title="支持纯文本对话；工程写入、自动派工与云端接力尚未正式准入"
+              title="纯文本对话；不会修改本地文件或自动执行任务"
             >
               <Info size={12} />
-              对话模式（工程写入未准入）
+              对话模式
             </span>
             {streaming && onStop ? (
               <button

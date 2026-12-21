@@ -115,10 +115,10 @@ async function flush() {
   })
 }
 
-async function mount(api) {
+async function mount(api, mode) {
   let renderer
   await act(async () => {
-    renderer = TestRenderer.create(React.createElement(SoftwareUpdatePanel, { api }))
+    renderer = TestRenderer.create(React.createElement(SoftwareUpdatePanel, { api, mode }))
     await Promise.resolve()
   })
   await flush()
@@ -272,4 +272,30 @@ test('startup does not query unsigned builds or offer an update for a stale chan
   await flush()
   assert.equal(r.toJSON(), null)
   assert.deepEqual(changed.calls.install, [])
+})
+
+test('the simplified update view shows current version and check until an update is available', async () => {
+  const { api, calls, setState } = makeApi({
+    currentCommit: SHA,
+    warning: 'raw engineering warning',
+    rollback: { available: true, targetVersion: '0.2.0-preview.0' },
+    lastOutcome: { kind: 'updated', fromVersion: '0.1.0', toVersion: '0.2.0-preview.1', at: 1, detail: null },
+  })
+  const r = await mount(api, 'simple')
+  let text = textOf(r.root)
+  assert.match(text, /当前版本/)
+  assert.match(text, /v0\.2\.0-preview\.1/)
+  assert.match(text, /检查更新/)
+  assert.doesNotMatch(text, /Commit|SHA-256|更新通道|回滚|raw engineering warning|上次更新|上次/)
+  assert.ok(!text.includes(SHA))
+  await click(button(r.root, '检查更新'))
+  assert.deepEqual(calls.check, ['preview'])
+  text = textOf(r.root)
+  assert.match(text, /发现新版本/)
+  assert.match(text, /v0\.3\.0-preview\.1/)
+  assert.match(text, /修复同步问题/)
+  assert.match(text, /更新到 v0\.3\.0-preview\.1/)
+  assert.doesNotMatch(text, /Commit|SHA-256|更新通道|回滚|上次更新/)
+  assert.ok(!text.includes(DIGEST))
+  await act(async () => r.unmount())
 })

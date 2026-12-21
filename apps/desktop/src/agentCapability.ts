@@ -147,6 +147,44 @@ export function defaultThinkingFor(model: CapabilityModel | undefined): string {
   return model.effortOptions[0]?.value ?? ''
 }
 
+export function thinkingValueValid(model: CapabilityModel, value: string): boolean {
+  if (!model.supportsThinkingEffort) return true
+  return model.effortOptions.some(option => option.value === value)
+}
+
+/**
+ * Keeps a controlled model/thinking pair valid while a backend catalog is
+ * loading, refreshed or replaced. Unknown option values are kept untouched as
+ * long as they are still offered by the current model.
+ */
+export function reconcileCapabilitySelection(
+  manifest: AgentCapabilityManifest | undefined,
+  modelId: string,
+  thinking: string,
+): { modelId: string; thinking: string } {
+  const models = manifest?.models ?? []
+  if (models.length === 0) return { modelId: '', thinking: '' }
+  const model = findModel(manifest, modelId) ?? models[0]
+  if (!model) return { modelId: '', thinking: '' }
+  return {
+    modelId: model.id,
+    thinking: model.supportsThinkingEffort && model.effortOptions.some(option => option.value === thinking)
+      ? thinking
+      : defaultThinkingFor(model),
+  }
+}
+
+export function isModelSelectionValid(
+  manifest: AgentCapabilityManifest | undefined,
+  modelId: string,
+  thinking: string,
+): boolean {
+  const models = manifest?.models ?? []
+  if (models.length === 0) return true
+  const model = findModel(manifest, modelId)
+  return Boolean(model && thinkingValueValid(model, thinking))
+}
+
 // ---------------------------------------------------------------------------
 // Codex
 // ---------------------------------------------------------------------------
