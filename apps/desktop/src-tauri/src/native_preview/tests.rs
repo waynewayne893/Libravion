@@ -749,6 +749,7 @@ fn agy_isolation_proof_is_bound_to_the_traced_argv_and_the_verified_cli_identity
         session_list: true,
         session_resume: true,
         session_close: true,
+        auth_methods: vec!["oauth-personal".into()],
     };
     assert!(agy_cli_identity_is_verified(&hello));
     let other = AcpInitialize {
@@ -1487,39 +1488,109 @@ fn minimax_blocks_expired_proof_and_model_or_billing_mismatch_with_zero_prompt()
 }
 
 #[test]
-fn minimax_and_cursor_live_launch_gates_stay_closed_without_test_peer() {
+fn grok_and_cursor_live_launch_gates_stay_closed_and_minimax_user_home_is_audited() {
+    let dir = temp_root("mcode-home-audit");
+    // Absent hooks/plugins passes.
+    assert!(audit_minimax_user_home(&dir).is_ok());
+    // Empty hooks/plugins directories pass.
+    std::fs::create_dir_all(dir.join("hooks")).unwrap();
+    std::fs::create_dir_all(dir.join("plugins")).unwrap();
+    assert!(audit_minimax_user_home(&dir).is_ok());
+    // Non-empty plugins blocks admission.
+    std::fs::write(dir.join("plugins").join("custom.json"), "{}").unwrap();
+    assert!(audit_minimax_user_home(&dir).is_err());
+    std::fs::remove_file(dir.join("plugins").join("custom.json")).unwrap();
+    // Non-empty hooks blocks admission.
+    std::fs::write(dir.join("hooks").join("hook.json"), "{}").unwrap();
+    assert!(audit_minimax_user_home(&dir).is_err());
+    std::fs::remove_file(dir.join("hooks").join("hook.json")).unwrap();
+    assert!(audit_minimax_user_home(&dir).is_ok());
+
     let host = Host::new(temp_root("live-gates-closed")).with_no_provider(false);
-    assert!(host.agent_safe_to_start(PreviewAgent::MiniMaxCode).is_err());
-    assert!(host.agent_safe_to_start(PreviewAgent::CursorAgent).is_err());
+    // Standalone CLIs for grok and cursor-agent are absent in this environment.
+    if grok_install_probe().standalone_cli.is_none() {
+        assert!(host.agent_safe_to_start(PreviewAgent::GrokBuild).is_err());
+    }
+    if cursor_install_probe().standalone_cli.is_none() {
+        assert!(host.agent_safe_to_start(PreviewAgent::CursorAgent).is_err());
+    }
     let snap = ok(&host, json!({"op":"status"}));
-    assert_eq!(snap["agents"]["minimax-code"]["safeToStart"], false);
-    assert_eq!(snap["agents"]["cursor-agent"]["safeToStart"], false);
+    assert_eq!(snap["agents"]["grok-build"]["safeToStart"], grok_install_probe().standalone_cli.is_some());
+    assert_eq!(snap["agents"]["cursor-agent"]["safeToStart"], cursor_install_probe().standalone_cli.is_some());
 }
 
 #[test]
-fn cursor_agent_synthetic_peer_streams_without_resume_and_ide_only_is_blocked() {
-    let h = host_for("cursor-normal", "normal");
-    let connected = ok(&h, json!({"op":"connect","agent":"cursor-agent"}));
+fn antigravity_connect_prefetches_catalog_and_detects_needs_login_without_stray_sessions() {
+    let root = temp_root("agy-catalog-prefetch");
+    let h = host_at(&root, "normal");
+    let s = ok(&h, json!({"op":"connect","agent":"antigravity"}));
+    let agy = &s["agents"]["antigravity"];
+    assert_eq!(agy["connected"], true);
+    assert_eq!(agy["authState"], "verified");
+    assert_eq!(agy["hello"]["authMethods"][0], "oauth-personal");
+    let models = agy["catalog"]["models"].as_array().unwrap();
+    assert_eq!(models.len(), 2);
+    assert_eq!(agy["catalog"]["effortConfigId"], "thought_level");
+    assert!(s["sessions"].as_array().unwrap().is_empty(), "catalog probe must not persist a stray session");
+
+    let login_root = temp_root("agy-needs-login");
+    let h_login = host_at(&login_root, "needs-login");
+    let s_login = ok(&h_login, json!({"op":"connect","agent":"antigravity"}));
+    let agy_login = &s_login["agents"]["antigravity"];
+    assert_eq!(agy_login["connected"], true);
+    assert_eq!(agy_login["authState"], "needsLogin");
+    assert!(agy_login["catalog"].is_null());
+    assert!(s_login["sessions"].as_array().unwrap().is_empty());
+}
+
+#[test]
+fn grok_build_and_cursor_agent_are_distinct_providers_and_reject_ide_wrappers() {
+    let h = host_for("grok-normal", "normal");
+    let connected = ok(&h, json!({"op":"connect","agent":"grok-build"}));
+    assert_eq!(connected["agents"]["grok-build"]["connected"], true);
+    assert_eq!(connected["agents"]["grok-build"]["hello"]["agentName"], "grok-build");
+    let created = ok(&h, json!({"op":"new","agent":"grok-build"}));
+    let id = created["createdSessionId"].as_str().unwrap().to_owned();
+    let next = created["agents"]["grok-build"]["next"].as_str().unwrap().to_owned();
+    let sent = ok(&h, json!({"op":"send","agent":"grok-build","id":id,"request":next,"text":"ping"}));
+    let turn = &sent["sessions"].as_array().unwrap().iter().find(|s| s["id"] == id).unwrap()["history"][0];
+    assert_eq!(turn["state"], "completed");
+    assert_eq!(turn["outcome"]["text"], "Grok Build OK");
+    ok(&h, json!({"op":"disconnect","agent":"grok-build"}));
+    ok(&h, json!({"op":"connect","agent":"grok-build"}));
+    assert!(call(&h, json!({"op":"resume","agent":"grok-build","id":id})).is_err());
+
+    let h_cur = host_for("cursor-normal", "normal");
+    let connected = ok(&h_cur, json!({"op":"connect","agent":"cursor-agent"}));
     assert_eq!(connected["agents"]["cursor-agent"]["connected"], true);
-    let created = ok(&h, json!({"op":"new","agent":"cursor-agent"}));
+    assert_eq!(connected["agents"]["cursor-agent"]["hello"]["agentName"], "cursor-agent");
+    let created = ok(&h_cur, json!({"op":"new","agent":"cursor-agent"}));
     let id = created["createdSessionId"].as_str().unwrap().to_owned();
     let next = created["agents"]["cursor-agent"]["next"].as_str().unwrap().to_owned();
-    let sent = ok(&h, json!({"op":"send","agent":"cursor-agent","id":id,"request":next,"text":"ping"}));
+    let sent = ok(&h_cur, json!({"op":"send","agent":"cursor-agent","id":id,"request":next,"text":"ping"}));
     let turn = &sent["sessions"].as_array().unwrap().iter().find(|s| s["id"] == id).unwrap()["history"][0];
     assert_eq!(turn["state"], "completed");
     assert_eq!(turn["outcome"]["text"], "Cursor OK");
-    ok(&h, json!({"op":"disconnect","agent":"cursor-agent"}));
-    ok(&h, json!({"op":"connect","agent":"cursor-agent"}));
-    assert!(call(&h, json!({"op":"resume","agent":"cursor-agent","id":id})).is_err());
+    ok(&h_cur, json!({"op":"disconnect","agent":"cursor-agent"}));
+    ok(&h_cur, json!({"op":"connect","agent":"cursor-agent"}));
+    assert!(call(&h_cur, json!({"op":"resume","agent":"cursor-agent","id":id})).is_err());
 
-    // Real probe distinguishes IDE wrappers from standalone ACP CLI.
-    let dir = temp_root("cursor-ide-only");
-    let ide = dir.join("grok-build.cmd");
-    std::fs::write(&ide, "@echo off").unwrap();
-    let probe = probe_cursor_install_in(&[dir.clone()], &[ide]);
-    assert!(probe.standalone_cli.is_none());
-    assert!(probe.ide_detected);
-    assert!(probe.blocked_reason.is_some());
+    // Real probes distinguish IDE wrappers from standalone ACP CLIs separately.
+    let grok_dir = temp_root("grok-ide-only");
+    let grok_ide = grok_dir.join("grok-build.cmd");
+    std::fs::write(&grok_ide, "@echo off").unwrap();
+    let g_probe = probe_grok_install_in(&[grok_dir.clone()], &[grok_ide]);
+    assert!(g_probe.standalone_cli.is_none());
+    assert!(g_probe.ide_detected);
+    assert!(g_probe.blocked_reason.is_some());
+
+    let cur_dir = temp_root("cursor-ide-only");
+    let cur_ide = cur_dir.join("cursor.cmd");
+    std::fs::write(&cur_ide, "@echo off").unwrap();
+    let c_probe = probe_cursor_install_in(&[cur_dir.clone()], &[cur_ide]);
+    assert!(c_probe.standalone_cli.is_none());
+    assert!(c_probe.ide_detected);
+    assert!(c_probe.blocked_reason.is_some());
 }
 
 #[test]

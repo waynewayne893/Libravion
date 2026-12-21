@@ -13,6 +13,7 @@ static DSH_STARTS: AtomicU64 = AtomicU64::new(0);
 static AGY_STARTS: AtomicU64 = AtomicU64::new(0);
 static AGY_USAGE_STARTS: AtomicU64 = AtomicU64::new(0);
 static MINIMAX_STARTS: AtomicU64 = AtomicU64::new(0);
+static GROK_BUILD_STARTS: AtomicU64 = AtomicU64::new(0);
 static CURSOR_STARTS: AtomicU64 = AtomicU64::new(0);
 static AUTH_FLOW_STARTS: AtomicU64 = AtomicU64::new(0);
 
@@ -31,6 +32,7 @@ pub fn start_counts() -> Value {
         "antigravity": AGY_STARTS.load(Ordering::SeqCst),
         "agyUsage": AGY_USAGE_STARTS.load(Ordering::SeqCst),
         "minimaxCode": MINIMAX_STARTS.load(Ordering::SeqCst),
+        "grokBuild": GROK_BUILD_STARTS.load(Ordering::SeqCst),
         "cursorAgent": CURSOR_STARTS.load(Ordering::SeqCst),
         "authFlow": AUTH_FLOW_STARTS.load(Ordering::SeqCst),
     })
@@ -61,6 +63,7 @@ pub fn note_preview_start(agent: &str) {
         "dsh" => { DSH_STARTS.fetch_add(1, Ordering::SeqCst); }
         "antigravity" => { AGY_STARTS.fetch_add(1, Ordering::SeqCst); }
         "minimax-code" => { MINIMAX_STARTS.fetch_add(1, Ordering::SeqCst); }
+        "grok-build" => { GROK_BUILD_STARTS.fetch_add(1, Ordering::SeqCst); }
         "cursor-agent" => { CURSOR_STARTS.fetch_add(1, Ordering::SeqCst); }
         _ => {}
     }

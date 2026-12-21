@@ -100,6 +100,7 @@ import {
   buildCodexManifest,
   buildCursorManifest,
   buildDshManifest,
+  buildGrokBuildManifest,
   buildMinimaxManifest,
   orderedManifests,
   previewHostFor,
@@ -137,7 +138,8 @@ function previewAgentLabel(agent: PreviewAgent): string {
   switch (agent) {
     case 'antigravity': return 'Antigravity'
     case 'minimax-code': return 'MiniMax Code'
-    case 'cursor-agent': return 'Cursor / Grok Build'
+    case 'grok-build': return 'Grok Build'
+    case 'cursor-agent': return 'Cursor'
     default: return 'DeepSeek Harness'
   }
 }
@@ -146,6 +148,7 @@ function previewAgentId(agent: PreviewAgent): HostAgentId {
   switch (agent) {
     case 'antigravity': return 'antigravity'
     case 'minimax-code': return 'minimax-code'
+    case 'grok-build': return 'grok-build'
     case 'cursor-agent': return 'cursor-agent'
     default: return 'deepseek-harness'
   }
@@ -1244,13 +1247,26 @@ export function Desktop() {
   const activePreviewSession =
     previewSessions.find(item => item.id === activePreview?.id && item.agent === activePreview?.agent) ?? null
   const previewDraft = activePreviewSession ? dshDrafts[previewDraftKey(activePreviewSession)]?.text ?? '' : ''
-  const dshCatalog = previewSessions.find(item => item.agent === 'dsh' && item.config)?.config ?? null
+  const dshCatalog =
+    preview.snapshot?.agents?.dsh?.catalog ??
+    previewSessions.find(item => item.agent === 'dsh' && item.config)?.config ??
+    null
   const agyCatalog =
-    previewSessions.find(item => item.agent === 'antigravity' && item.config)?.config ?? null
+    preview.snapshot?.agents?.antigravity?.catalog ??
+    previewSessions.find(item => item.agent === 'antigravity' && item.config)?.config ??
+    null
   const minimaxCatalog =
-    previewSessions.find(item => item.agent === 'minimax-code' && item.config)?.config ?? null
+    preview.snapshot?.agents?.['minimax-code']?.catalog ??
+    previewSessions.find(item => item.agent === 'minimax-code' && item.config)?.config ??
+    null
+  const grokBuildCatalog =
+    preview.snapshot?.agents?.['grok-build']?.catalog ??
+    previewSessions.find(item => item.agent === 'grok-build' && item.config)?.config ??
+    null
   const cursorCatalog =
-    previewSessions.find(item => item.agent === 'cursor-agent' && item.config)?.config ?? null
+    preview.snapshot?.agents?.['cursor-agent']?.catalog ??
+    previewSessions.find(item => item.agent === 'cursor-agent' && item.config)?.config ??
+    null
 
   const codexManifest: AgentCapabilityManifest = buildCodexManifest({
     models,
@@ -1276,12 +1292,17 @@ export function Desktop() {
     catalog: minimaxCatalog,
     authStatus: agentAuth?.agents?.['minimax-code']?.auth.status ?? null,
   })
+  const grokBuildManifest: AgentCapabilityManifest = buildGrokBuildManifest({
+    state: preview.snapshot?.agents?.['grok-build'],
+    catalog: grokBuildCatalog,
+    authStatus: agentAuth?.agents?.['grok-build']?.auth.status ?? null,
+  })
   const cursorManifest: AgentCapabilityManifest = buildCursorManifest({
     state: preview.snapshot?.agents?.['cursor-agent'],
     catalog: cursorCatalog,
     authStatus: agentAuth?.agents?.['cursor-agent']?.auth.status ?? null,
   })
-  const manifests = orderedManifests([codexManifest, dshManifest, agyManifest, minimaxManifest, cursorManifest])
+  const manifests = orderedManifests([codexManifest, dshManifest, agyManifest, minimaxManifest, grokBuildManifest, cursorManifest])
 
   // ---- Cross-vendor unified session list ---------------------------------
   const unifiedCodex = codexSessionsToUnified({
@@ -1346,9 +1367,11 @@ export function Desktop() {
       ? agyManifest
       : previewAgentKey === 'minimax-code'
         ? minimaxManifest
-        : previewAgentKey === 'cursor-agent'
-          ? cursorManifest
-          : dshManifest
+        : previewAgentKey === 'grok-build'
+          ? grokBuildManifest
+          : previewAgentKey === 'cursor-agent'
+            ? cursorManifest
+            : dshManifest
 
   const codexSendHint = !profileAdmitted
     ? '当前仅准入纯文本对话模式，发送入口保持关闭。'
@@ -2167,7 +2190,11 @@ export function Desktop() {
             <span>{preview.snapshot?.agents?.['minimax-code']?.lastError ?? '无'}</span>
           </div>
           <div className="alpha2-diag-box">
-            <small>Cursor / Grok Build 宿主最近一次错误</small>
+            <small>Grok Build 宿主最近一次错误</small>
+            <span>{preview.snapshot?.agents?.['grok-build']?.lastError ?? '无'}</span>
+          </div>
+          <div className="alpha2-diag-box">
+            <small>Cursor 宿主最近一次错误</small>
             <span>{preview.snapshot?.agents?.['cursor-agent']?.lastError ?? '无'}</span>
           </div>
           <div className="alpha2-diag-box">

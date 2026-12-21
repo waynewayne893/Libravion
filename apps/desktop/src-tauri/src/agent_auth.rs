@@ -17,7 +17,7 @@
 //!   automatic read-back verification (never assuming exit 0 == signed in).
 
 use crate::agent_account::{mask_email, now_secs};
-use crate::native_preview::{agy_command_path_in, cursor_install_probe, mcode_command_path, CursorInstallProbe};
+use crate::native_preview::{agy_command_path_in, cursor_install_probe, grok_install_probe, mcode_command_path, CursorInstallProbe};
 use crate::process_host::ProcessTree;
 #[cfg(not(test))]
 use crate::process_host::IntegrityLevel;
@@ -36,6 +36,7 @@ use tauri::{State, WebviewWindow};
 
 pub const SCHEMA: u64 = 1;
 const PROBE_TIMEOUT: Duration = Duration::from_secs(8);
+const MINIMAX_PROBE_TIMEOUT: Duration = Duration::from_secs(30);
 const LOGIN_TIMEOUT: Duration = Duration::from_secs(180);
 const CANCEL_EXIT_WAIT: Duration = Duration::from_millis(500);
 const OUTPUT_LIMIT: u64 = 128 * 1024;
@@ -53,15 +54,18 @@ pub enum AuthAgent {
     Antigravity,
     #[serde(rename = "minimax-code")]
     MiniMaxCode,
+    #[serde(rename = "grok-build")]
+    GrokBuild,
     #[serde(rename = "cursor-agent")]
     CursorAgent,
 }
 
-pub const ALL_AUTH_AGENTS: [AuthAgent; 5] = [
+pub const ALL_AUTH_AGENTS: [AuthAgent; 6] = [
     AuthAgent::Codex,
     AuthAgent::DeepSeekHarness,
     AuthAgent::Antigravity,
     AuthAgent::MiniMaxCode,
+    AuthAgent::GrokBuild,
     AuthAgent::CursorAgent,
 ];
 
@@ -72,6 +76,7 @@ impl AuthAgent {
             Self::DeepSeekHarness => "deepseek-harness",
             Self::Antigravity => "antigravity",
             Self::MiniMaxCode => "minimax-code",
+            Self::GrokBuild => "grok-build",
             Self::CursorAgent => "cursor-agent",
         }
     }
@@ -495,8 +500,39 @@ impl Host {
             AuthAgent::DeepSeekHarness => Ok(AuthRecord::unconfirmed("channelNoAuthApi")),
             AuthAgent::Antigravity => self.probe_agy(),
             AuthAgent::MiniMaxCode => self.probe_minimax(),
+            AuthAgent::GrokBuild => self.probe_grok(),
             AuthAgent::CursorAgent => self.probe_cursor(),
         }
+    }
+
+    /// Lazily refreshes the MiniMax Code native OAuth probe on a background
+    /// connection thread when no fresh record exists yet. Never runs in
+    /// `noProvider` mode or while an update hold is active.
+    pub(crate) fn ensure_minimax_probe(&self, max_age: Duration) -> Result<AuthRecord, String> {
+        if self.no_provider {
+            return Ok(AuthRecord::blocked("noProvider", None));
+        }
+        {
+            let inner = self.inner.lock().map_err(|_| "授权状态暂不可用".to_owned())?;
+            if inner.update_holds > 0 {
+                return Err("应用正在更新，暂停探测授权状态".into());
+            }
+            if let Some(existing) = inner.records.get(AuthAgent::MiniMaxCode.key()) {
+                let fresh = existing.reason.as_deref() != Some("notChecked")
+                    && existing.checked_at.is_some_and(|checked_at| {
+                        let now = now_secs();
+                        checked_at <= now.saturating_add(60)
+                            && now.saturating_sub(checked_at) <= max_age.as_secs()
+                    });
+                if fresh && existing.status != "unconfirmed" {
+                    return Ok(existing.clone());
+                }
+            }
+        }
+        let record = self.probe_minimax()?;
+        let mut inner = self.inner.lock().map_err(|_| "授权状态暂不可用".to_owned())?;
+        inner.records.insert(AuthAgent::MiniMaxCode.key().into(), record.clone());
+        Ok(record)
     }
 
     fn probe_agy(&self) -> Result<AuthRecord, String> {
@@ -525,16 +561,26 @@ impl Host {
         let mut cmd = Command::new(node_bin);
         cmd.arg(cli_js).args(["provider", "list", "--json"]);
         cmd.env_clear().envs(auth_env());
-        match run_bounded(cmd, PROBE_TIMEOUT) {
+        match run_bounded(cmd, MINIMAX_PROBE_TIMEOUT) {
             Ok((Some(0), stdout, _)) => Ok(parse_minimax_provider_list(&stdout)),
             Ok((_code, _, _)) => Ok(AuthRecord::unconfirmed("probeFailed")),
             Err(reason) => Ok(AuthRecord::unconfirmed(reason)),
         }
     }
 
+    fn probe_grok(&self) -> Result<AuthRecord, String> {
+        let probe = grok_install_probe();
+        Ok(probe_cli_with_install(&probe, "Grok Build CLI", |cli| {
+            let mut cmd = Command::new(cli);
+            cmd.arg("status");
+            cmd.env_clear().envs(auth_env());
+            run_bounded(cmd, PROBE_TIMEOUT)
+        }))
+    }
+
     fn probe_cursor(&self) -> Result<AuthRecord, String> {
         let probe = cursor_install_probe();
-        Ok(probe_cursor_with_install(&probe, |cli| {
+        Ok(probe_cli_with_install(&probe, "Cursor CLI", |cli| {
             let mut cmd = Command::new(cli);
             cmd.arg("status");
             cmd.env_clear().envs(auth_env());
@@ -571,10 +617,20 @@ impl Host {
                 cmd.env_clear().envs(auth_env());
                 Ok(cmd)
             }
+            AuthAgent::GrokBuild => {
+                let probe = grok_install_probe();
+                let cli = probe.standalone_cli.ok_or_else(|| {
+                    probe.blocked_reason.unwrap_or_else(|| "未发现独立的 grok 登录命令行".into())
+                })?;
+                let mut cmd = Command::new(cli);
+                cmd.arg("login");
+                cmd.env_clear().envs(auth_env());
+                Ok(cmd)
+            }
             AuthAgent::CursorAgent => {
                 let probe = cursor_install_probe();
                 let cli = probe.standalone_cli.ok_or_else(|| {
-                    probe.blocked_reason.unwrap_or_else(|| "未发现独立的 cursor-agent / grok 登录命令行".into())
+                    probe.blocked_reason.unwrap_or_else(|| "未发现独立的 cursor-agent 登录命令行".into())
                 })?;
                 let mut cmd = Command::new(cli);
                 cmd.arg("login");
@@ -645,7 +701,7 @@ impl Host {
             } else {
                 match self.login_command(agent) {
                     Ok(mut cmd) => {
-                        cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+                        cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
                         crate::provider_stats::note_auth_flow_start();
                         ProcessTree::spawn(&mut cmd, |_host, _root| true)
                             .map_err(|_| (true, "无法启动官方登录流程".to_owned()))
@@ -658,7 +714,7 @@ impl Host {
                 let _ = custom;
                 match self.login_command(agent) {
                     Ok(mut cmd) => {
-                        cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+                        cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
                         crate::provider_stats::note_auth_flow_start();
                         ProcessTree::spawn(&mut cmd, |host, root| {
                             host.rid == root.rid && root.integrity != IntegrityLevel::Unknown
@@ -765,6 +821,10 @@ impl Host {
             }
             return Ok(());
         }
+        let stdout_pipe = child.stdout.take();
+        let stderr_pipe = child.stderr.take();
+        let out_handle = thread::spawn(move || stdout_pipe.map(read_capped).unwrap_or_default());
+        let err_handle = thread::spawn(move || stderr_pipe.map(read_capped).unwrap_or_default());
         let host = self.clone();
         thread::spawn(move || {
             let deadline = Instant::now() + LOGIN_TIMEOUT;
@@ -774,7 +834,10 @@ impl Host {
                         if status.success() {
                             break ("succeeded", None, false);
                         } else {
-                            break ("failed", Some("nonZeroExit".to_owned()), false);
+                            let stdout = out_handle.join().unwrap_or_default();
+                            let stderr = err_handle.join().unwrap_or_default();
+                            let reason = classify_login_failure(&stdout, &stderr);
+                            break ("failed", Some(reason.to_owned()), false);
                         }
                     }
                     Ok(None) => {
@@ -823,8 +886,15 @@ impl Host {
                 }
             }
             // On exit 0, perform an honest read-back for providers that have a safe probe.
+            // Antigravity's `agy login --status` touches user config.json without isolation
+            // flags, so do NOT overwrite the record with `blocked/loginStatusOpensUserConfig`
+            // right after a successful sign-in. Let the isolated runtime reconnect verify it.
             let readback = if final_state == "succeeded" {
-                host.probe(agent).ok()
+                if agent == AuthAgent::Antigravity && !host.agy_login_status_safe {
+                    Some(AuthRecord::unconfirmed("loginCompletedReconnectToVerify"))
+                } else {
+                    host.probe(agent).ok()
+                }
             } else {
                 None
             };
@@ -950,7 +1020,7 @@ impl Host {
 /// Never inherits API keys or credential tokens.
 fn auth_env() -> Vec<(OsString, OsString)> {
     const ALLOW: &[&str] = &[
-        "SystemRoot", "WINDIR", "USERPROFILE", "HOME", "HOMEDRIVE", "HOMEPATH", "APPDATA",
+        "SystemRoot", "SystemDrive", "WINDIR", "USERPROFILE", "HOME", "HOMEDRIVE", "HOMEPATH", "APPDATA",
         "LOCALAPPDATA", "PROGRAMDATA", "ProgramFiles", "ProgramFiles(x86)", "CommonProgramFiles",
         "CommonProgramFiles(x86)", "PATH", "PATHEXT", "COMSPEC", "TEMP", "TMP", "OS",
         "LANG", "LC_ALL", "USERNAME", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY",
@@ -1100,8 +1170,37 @@ pub fn parse_minimax_provider_list(stdout: &str) -> AuthRecord {
     }
 }
 
-fn probe_cursor_with_install(
+/// Classifies non-zero official login CLI exits inside the host without ever
+/// forwarding raw stdout, stderr, URLs, or secrets to the WebView.
+pub fn classify_login_failure(stdout: &str, stderr: &str) -> &'static str {
+    let combined = format!("{stdout}\n{stderr}").to_ascii_lowercase();
+    if combined.contains("cancelled")
+        || combined.contains("canceled")
+        || combined.contains("no authorization code")
+        || combined.contains("access_denied")
+    {
+        return "cancelled";
+    }
+    if combined.contains("browser")
+        && (combined.contains("failed") || combined.contains("could not open") || combined.contains("unable to open"))
+    {
+        return "browserFailed";
+    }
+    if combined.contains("network")
+        || combined.contains("timeout")
+        || combined.contains("timed out")
+        || combined.contains("connect")
+        || combined.contains("dns")
+        || combined.contains("proxy")
+    {
+        return "networkError";
+    }
+    "nonZeroExit"
+}
+
+fn probe_cli_with_install(
     install: &CursorInstallProbe,
+    label: &str,
     run_status: impl FnOnce(&Path) -> Result<(Option<i32>, String, String), &'static str>,
 ) -> AuthRecord {
     let Some(cli) = install.standalone_cli.as_deref() else {
@@ -1116,7 +1215,7 @@ fn probe_cursor_with_install(
                 AuthRecord {
                     status: "signedIn".into(),
                     billing_source: "unknown".into(),
-                    account_label: Some("Cursor / Grok Build CLI".into()),
+                    account_label: Some(label.into()),
                     email_masked: None,
                     reason: Some("billingTierNotReported".into()),
                     ide_detected: Some(install.ide_detected),
@@ -1139,6 +1238,14 @@ fn probe_cursor_with_install(
         Ok(_) => AuthRecord::unconfirmed("probeFailed"),
         Err(reason) => AuthRecord::unconfirmed(reason),
     }
+}
+
+#[cfg(test)]
+fn probe_cursor_with_install(
+    install: &CursorInstallProbe,
+    run_status: impl FnOnce(&Path) -> Result<(Option<i32>, String, String), &'static str>,
+) -> AuthRecord {
+    probe_cli_with_install(install, "Cursor CLI", run_status)
 }
 
 #[tauri::command]
@@ -1256,16 +1363,78 @@ mod tests {
     }
 
     #[test]
-    fn status_returns_all_five_agents_and_clear_flow_resets_idle() {
+    fn status_returns_all_six_agents_and_clear_flow_resets_idle() {
         let host = Host::new(false, false);
         let snap = host.handle(Request::Status {}).unwrap();
-        for key in ["codex", "deepseek-harness", "antigravity", "minimax-code", "cursor-agent"] {
+        for key in ["codex", "deepseek-harness", "antigravity", "minimax-code", "grok-build", "cursor-agent"] {
             assert_eq!(snap["agents"][key]["auth"]["status"], "unconfirmed", "{key}");
             assert_eq!(snap["agents"][key]["flow"]["state"], "idle", "{key}");
         }
         assert!(host.handle(Request::StartLogin { agent: AuthAgent::DeepSeekHarness }).is_err());
         let cleared = host.handle(Request::ClearFlow { agent: AuthAgent::Codex }).unwrap();
         assert_eq!(cleared["agents"]["codex"]["flow"]["state"], "idle");
+    }
+
+    #[test]
+    fn classify_login_failure_maps_exit_reasons_without_leaking_raw_text() {
+        assert_eq!(classify_login_failure("", "Error: login cancelled: no authorization code was entered"), "cancelled");
+        assert_eq!(classify_login_failure("", "access_denied"), "cancelled");
+        assert_eq!(classify_login_failure("", "could not open browser"), "browserFailed");
+        assert_eq!(classify_login_failure("", "request timed out contacting proxy"), "networkError");
+        assert_eq!(classify_login_failure("secret-token", "unexpected failure"), "nonZeroExit");
+    }
+
+    #[test]
+    fn agy_login_exit_zero_does_not_overwrite_record_with_blocked() {
+        let mut host = Host::new(false, false);
+        host.test_spawner = Some(Arc::new(|_| {
+            let mut cmd = Command::new("node");
+            cmd.args(["-e", "process.exit(0)"])
+                .stdin(Stdio::null())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped());
+            ProcessTree::spawn(&mut cmd, |_, _| true).map_err(|e| e.to_string())
+        }));
+        host.handle(Request::StartLogin { agent: AuthAgent::Antigravity }).unwrap();
+        let mut final_snap = serde_json::Value::Null;
+        for _ in 0..80 {
+            final_snap = host.handle(Request::Status {}).unwrap();
+            if final_snap["agents"]["antigravity"]["flow"]["state"] != "waiting" {
+                break;
+            }
+            thread::sleep(Duration::from_millis(25));
+        }
+        assert_eq!(final_snap["agents"]["antigravity"]["flow"]["state"], "succeeded");
+        assert_eq!(final_snap["agents"]["antigravity"]["auth"]["status"], "unconfirmed");
+        assert_eq!(
+            final_snap["agents"]["antigravity"]["auth"]["reason"],
+            "loginCompletedReconnectToVerify"
+        );
+    }
+
+    #[test]
+    fn ensure_minimax_probe_reuses_fresh_record_and_respects_no_provider() {
+        let host = Host::new(false, false);
+        host.set_record_for_test(
+            AuthAgent::MiniMaxCode,
+            AuthRecord {
+                status: "signedIn".into(),
+                billing_source: "subscription".into(),
+                account_label: Some("MiniMax OAuth".into()),
+                email_masked: None,
+                reason: None,
+                ide_detected: None,
+                checked_at: Some(now_secs()),
+            },
+        );
+        let reused = host.ensure_minimax_probe(Duration::from_secs(300)).unwrap();
+        assert_eq!(reused.status, "signedIn");
+        assert_eq!(reused.billing_source, "subscription");
+
+        let offline = Host::new(true, true);
+        let blocked = offline.ensure_minimax_probe(Duration::from_secs(300)).unwrap();
+        assert_eq!(blocked.status, "blocked");
+        assert_eq!(blocked.reason.as_deref(), Some("noProvider"));
     }
 
     fn spawn_sleeping_tree() -> Result<(Child, ProcessTree), String> {

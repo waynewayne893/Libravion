@@ -4,7 +4,7 @@ import { invoke } from '@tauri-apps/api/core'
 type Failure = 'denied' | 'timeout' | 'browser' | 'network' | 'token_rejected' | 'stale'
 export type GoogleIdentityView =
   | { status: 'not_configured' | 'offline' | 'ready' | 'waiting' }
-  | { status: 'signed_in'; email: string }
+  | { status: 'signed_in'; email: string; name?: string | null }
   | { status: 'failed'; reason: Failure }
 
 export type GoogleIdentityControls = {

@@ -269,7 +269,7 @@ test('DeepSeek Harness: login stays unconfirmed; billing follows the vendor cata
   assert.equal(DSH_QUOTA_VIEW.state, 'unavailable')
 })
 
-test('Antigravity: quota stays behind the isolation gate and billing stays unknown', () => {
+test('Antigravity: quota stays behind the isolation gate, verified catalog reuses Google auth, and billing stays unknown', () => {
   const rows = buildAccountRows({ snapshot: null, preview: previewWith([], false), nowMs: NOW })
   const agy = rows.find(row => row.id === 'antigravity')
   assert.deepEqual(agy.login, AGY_LOGIN_VIEW)
@@ -278,6 +278,21 @@ test('Antigravity: quota stays behind the isolation gate and billing stays unkno
   assert.match(agy.quota.detail, /没有隔离参数/)
   const open = buildAccountRows({ snapshot: null, preview: previewWith([], true), nowMs: NOW })
   assert.equal(open.find(row => row.id === 'antigravity').quota.state, 'not_read', 'an open gate is not presented as a read')
+
+  const reusedPreview = previewWith([], false)
+  reusedPreview.agents.antigravity.authState = 'verified'
+  reusedPreview.agents.antigravity.catalog = {
+    modelConfigId: 'model',
+    effortConfigId: 'thought_level',
+    models: [{ group: '', groupName: '', value: 'gemini-4-neon', name: 'Gemini 4 Neon' }],
+    efforts: [],
+    currentModel: 'gemini-4-neon',
+    currentEffort: 'high',
+  }
+  const reused = buildAccountRows({ snapshot: null, preview: reusedPreview, nowMs: NOW }).find(r => r.id === 'antigravity')
+  assert.equal(reused.login.state, 'signed_in')
+  assert.equal(reused.login.label, '已登录')
+  assert.match(reused.login.detail, /已沿用本机官方 Google 授权/)
 })
 
 // The default interface shows fixed user copy only; engineering identifiers
@@ -324,11 +339,11 @@ test('default account copy carries no engineering identifiers', () => {
   }
 })
 
-test('the center lists five Agents; only integrated ones carry live values', () => {
-  assert.deepEqual(ACCOUNT_AGENT_FACTS.map(facts => facts.id), ['codex', 'deepseek-harness', 'antigravity', 'minimax-code', 'cursor'])
+test('the center lists six Agents; only integrated ones carry live values', () => {
+  assert.deepEqual(ACCOUNT_AGENT_FACTS.map(facts => facts.id), ['codex', 'deepseek-harness', 'antigravity', 'minimax-code', 'grok-build', 'cursor'])
   const rows = buildAccountRows({ snapshot: null, preview: null, nowMs: NOW })
-  assert.equal(rows.length, 5)
-  for (const id of ['minimax-code', 'cursor']) {
+  assert.equal(rows.length, 6)
+  for (const id of ['minimax-code', 'grok-build', 'cursor']) {
     const row = rows.find(item => item.id === id)
     assert.equal(row.integrated, false)
     assert.equal(row.login.state, 'not_integrated')
@@ -397,6 +412,7 @@ test('multi-agent auth snapshots keep AGY, MiniMax and Cursor states honest and 
   }
   const preview = previewWith([])
   preview.agents['minimax-code'] = { connected: true, blocked: false, install: { available: true } }
+  preview.agents['grok-build'] = { connected: false, blocked: false, install: { available: false, ideDetected: true } }
   preview.agents['cursor-agent'] = { connected: false, blocked: false, install: { available: false, ideDetected: true } }
   const rows = buildAccountRows({ snapshot: null, preview, auth, nowMs: NOW })
   const agy = rows.find(r => r.id === 'antigravity')
@@ -406,11 +422,14 @@ test('multi-agent auth snapshots keep AGY, MiniMax and Cursor states honest and 
   assert.equal(mm.integrated, true)
   assert.equal(mm.login.state, 'signed_in')
   assert.equal(mm.billing.state, 'subscription')
+  const gb = rows.find(r => r.id === 'grok-build')
+  assert.equal(gb.integrated, false)
+  assert.equal(gb.canLogin, false)
   const cu = rows.find(r => r.id === 'cursor')
   assert.equal(cu.integrated, false)
   assert.equal(cu.canLogin, false)
   assert.equal(cu.login.state, 'cancelled')
-  for (const row of [agy, mm, cu]) {
+  for (const row of [agy, mm, gb, cu]) {
     const joined = [row.login.label, row.login.detail, row.billing.label, row.billing.detail, row.quota.label, row.quota.detail].join(' ')
     for (const token of ['ACP', 'PID', 'Runtime ID', 'Medium IL', 'strictMediumVerified', 'policy=null', 'LIBRAVION_AGY_ISOLATION_PROVEN', 'fixture', 'SQLite', 'UNKNOWN', 'Pool']) {
       assert.ok(!joined.includes(token), `forbidden token ${token} in ${row.id}: ${joined}`)

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronUp, Code2, Rocket, Settings, Sparkles, SquareTerminal, UserRound, Waves } from 'lucide-react'
+import { ChevronUp, Code2, Rocket, Settings, Sparkles, SquareTerminal, Terminal, UserRound, Waves } from 'lucide-react'
 import { GOOGLE_IDENTITY_FAILURE_COPY, type GoogleIdentityControls } from './googleIdentity'
 import { presentAgentStatus, type AgentCapabilityManifest } from './agentCapability'
 
@@ -9,6 +9,7 @@ const primary = [
   { id: 'deepseek-harness', Icon: Waves },
   { id: 'antigravity', Icon: Rocket },
   { id: 'minimax-code', Icon: Sparkles },
+  { id: 'grok-build', Icon: Terminal },
   { id: 'cursor-agent', Icon: Code2 },
 ] as const
 
@@ -84,9 +85,11 @@ export function AgentBottomDock({ manifests, onSettings, onAgentSettings, google
               <kbd aria-hidden="true">Ctrl+,</kbd>
             </button>
             <div className="alpha2-dock-profile-account">
-              <strong>Google 账号</strong>
+              <strong>Libravion 主账户（Google）</strong>
               {identity?.status === 'signed_in' ? (
-                <><span className="alpha2-dock-profile-email">{identity.email}</span>
+                <>{identity.name && <span className="alpha2-dock-profile-name">{identity.name}</span>}
+                  <span className="alpha2-dock-profile-email">{identity.email}</span>
+                  <small>仅用于识别 Libravion 主账户，与各 Agent 授权相互独立。</small>
                   <button type="button" className="control-link" disabled={googleIdentity?.busy}
                     onClick={googleIdentity?.clear}>退出 Libravion 账号</button></>
               ) : identity?.status === 'waiting' ? (
@@ -97,7 +100,7 @@ export function AgentBottomDock({ manifests, onSettings, onAgentSettings, google
                 <>{identity.status === 'failed' && <small role="status">{GOOGLE_IDENTITY_FAILURE_COPY[identity.reason]}</small>}
                   <button type="button" className="control-link" disabled={googleIdentity?.busy}
                     onClick={googleIdentity?.start}>使用 Google 登录</button>
-                  <small>只验证邮箱，不会连接 Agent 或读取 Google 文件。</small></>
+                  <small>仅验证主账户邮箱与名称，与各 Agent 授权相互独立，不读取 Google 文件。</small></>
               ) : (
                 <small>{identity?.status === 'offline' ? '离线验收模式已禁用登录。' : 'Google 登录尚未配置'}</small>
               )}

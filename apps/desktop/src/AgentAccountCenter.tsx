@@ -3,7 +3,7 @@
 // starts a login flow. Every read, auth probe, official browser sign-in,
 // cancel and reconnect happens only on an explicit user click.
 
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { copyToClipboard } from './clipboard'
 import {
@@ -30,10 +30,11 @@ import type { PreviewSnapshot } from './nativePreviewModel'
 import './agentAccount.css'
 
 export const READ_CODEX_LABEL = '读取 Codex 账号与额度'
-export const PROBE_AUTH_LABEL = '刷新授权状态'
-export const START_LOGIN_LABEL = '使用官方浏览器登录'
+export const PROBE_AUTH_LABEL = '刷新状态'
+export const START_GOOGLE_LOGIN_LABEL = '使用 Google 登录'
+export const START_LOGIN_LABEL = '使用官方账号登录'
 export const CANCEL_LOGIN_LABEL = '取消登录'
-export const RECONNECT_LABEL = '重新连接运行时'
+export const RECONNECT_LABEL = '重新连接'
 export const NO_PROVIDER_REASON = '无 Provider GUI 测试模式：不读取账号与额度。'
 const COPY_COMMAND_LABEL = '复制官方登录命令'
 const UNREADABLE_ANSWER = '未取得可识别的账号与额度结果，显示未更新。'
@@ -69,6 +70,23 @@ export function AgentAccountCenter({
   const [reading, setReading] = useState(false)
   const [busyAuth, setBusyAuth] = useState<string | null>(null)
   const [notice, setNotice] = useState('')
+
+  const prevAgyFlowRef = useRef<string | null>(null)
+  const agyAutoReconnectFiredRef = useRef<string | null>(null)
+  useEffect(() => {
+    const entry = authSnapshot?.agents?.antigravity
+    const state = entry?.flow.state ?? null
+    const finishedAt = entry?.flow.finishedAt ?? null
+    const prev = prevAgyFlowRef.current
+    prevAgyFlowRef.current = state
+    if (prev === 'waiting' && state === 'succeeded' && onReconnectAgent && noProviderMode !== true) {
+      const token = `${finishedAt ?? 'done'}`
+      if (agyAutoReconnectFiredRef.current !== token) {
+        agyAutoReconnectFiredRef.current = token
+        onReconnectAgent('antigravity')
+      }
+    }
+  }, [authSnapshot, onReconnectAgent, noProviderMode])
 
   // Poll auth status ONLY while a user-initiated official login flow is waiting or confirming exit.
   const anyWaiting = Boolean(
@@ -245,12 +263,12 @@ export function AgentAccountCenter({
                     type="button"
                     id={`agent-account-login-${authKey}`}
                     className="control-chip"
-                    aria-label={`${START_LOGIN_LABEL}（${row.displayName}）`}
+                    aria-label={`${row.id === 'antigravity' ? START_GOOGLE_LOGIN_LABEL : START_LOGIN_LABEL}（${row.displayName}）`}
                     disabled={busyAuth !== null || disabledOffline}
                     title={disabledOffline ? NO_PROVIDER_REASON : undefined}
                     onClick={() => void callAuth('startLogin', row.id, row.displayName)}
                   >
-                    {START_LOGIN_LABEL}
+                    {row.id === 'antigravity' ? START_GOOGLE_LOGIN_LABEL : START_LOGIN_LABEL}
                   </button>
                 )}
                 {row.loginWaiting && (

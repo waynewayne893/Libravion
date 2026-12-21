@@ -799,6 +799,7 @@ fn main() {
             app.manage(Mutex::new(dsh_host));
             app.manage(dsh_live::Host::new(base.join("dsh-live")));
             app.manage(native_preview::Host::new(base.join("native-preview")).with_auth_host(auth_for_preview));
+            app.state::<google_identity::Host>().attach_store(base.join("google-identity.dpapi"));
             let data_dir = data.webview_data_dir.clone();
             WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .data_directory(data_dir)

@@ -697,6 +697,8 @@ pub struct AcpInitialize {
     pub session_list: bool,
     pub session_resume: bool,
     pub session_close: bool,
+    #[serde(default)]
+    pub auth_methods: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -778,7 +780,7 @@ impl AcpConfigCatalog {
                         }
                     }
                 }
-            } else if category == "thought_level" || id == "reasoning_effort" {
+            } else if category == "thought_level" || matches!(id, "reasoning_effort" | "thought_level" | "thinkingEffort") {
                 out.effort_config_id = Some(id.to_string());
                 out.current_effort = opt_str(option, "currentValue");
                 if let Some(choices) = option.get("options").and_then(Value::as_array) {
@@ -1257,6 +1259,23 @@ impl<T: AcpTransport> AcpClient<T> {
         let agent = result.get("agentInfo").cloned().unwrap_or(Value::Null);
         let caps = result.get("agentCapabilities").cloned().unwrap_or(Value::Null);
         let session_caps = caps.get("sessionCapabilities");
+        let auth_methods = result
+            .get("authMethods")
+            .and_then(Value::as_array)
+            .map(|items| {
+                items
+                    .iter()
+                    .filter_map(|item| item.get("id").and_then(Value::as_str))
+                    .filter(|id| {
+                        !id.is_empty()
+                            && id.len() <= 64
+                            && id.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+                    })
+                    .take(16)
+                    .map(str::to_owned)
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
         let init = AcpInitialize {
             protocol_version,
             agent_name: agent.get("name").and_then(Value::as_str).unwrap_or("unknown").to_string(),
@@ -1264,6 +1283,7 @@ impl<T: AcpTransport> AcpClient<T> {
             session_list: session_caps.and_then(|c| c.get("list")).map(|v| v.is_object()).unwrap_or(false),
             session_resume: session_caps.and_then(|c| c.get("resume")).map(|v| v.is_object()).unwrap_or(false),
             session_close: session_caps.and_then(|c| c.get("close")).map(|v| v.is_object()).unwrap_or(false),
+            auth_methods,
         };
         self.initialize = Some(init.clone());
         Ok(init)
