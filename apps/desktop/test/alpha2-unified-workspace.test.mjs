@@ -265,7 +265,7 @@ test('Agent picker, sidebar and settings report the same honest connection state
   assert.ok(choice)
   assert.match(textOf(choice), /未连接/)
   assert.equal(choice.findAll(n => n.type === 'span' && n.props.className === 'status-dot is-ready').length, 0)
-  const badge = buttons().find(n => n.props['aria-label'] === 'Antigravity 状态')
+  const badge = buttons().find(n => n.props.id === 'agent-dock-antigravity')
   assert.match(badge.props.title, /未连接/)
   await act(async () => buttons().find(n => n.props.id === 'agent-dock-profile').props.onClick())
   await act(async () => r.root.findByProps({ id: 'agent-dock-profile-panel' }).findByType('button').props.onClick())
@@ -1032,7 +1032,11 @@ test('the window bottom dock has a left profile entry and graphic shortcuts for 
   assert.equal(dock.type, 'footer')
   assert.ok(!r.root.findByType('aside').findAll(node => node === dock).length)
   const names = dock.findAllByType('button').map(button => button.props['aria-label'])
-  assert.deepEqual(names, ['账户与设置', 'Codex 状态', 'DeepSeek Harness 状态', 'Antigravity 状态', 'MiniMax Code 状态'])
+  assert.equal(names[0], '账户与设置')
+  for (const [index, name] of ['Codex', 'DeepSeek Harness', 'Antigravity', 'MiniMax Code'].entries()) {
+    assert.ok(names[index + 1].startsWith(name + ' 状态：'), names[index + 1])
+    assert.match(names[index + 1], /已连接/)
+  }
   for (const button of dock.findAllByType('button').slice(1, 5)) {
     assert.equal(button.findAllByType('svg').length, 1)
     assert.equal(button.findAll(node => node.type === 'span' && typeof node.props.children === 'string').length, 0)

@@ -31,7 +31,11 @@ const updateApi: SoftwareUpdateApi = {
 }
 
 export function SoftwareUpdateConnected() {
-  return <SoftwareUpdatePanel api={updateApi} />
+  return <SoftwareUpdatePanel api={updateApi} mode="simple" />
+}
+
+export function SoftwareUpdateDiagnosticsConnected() {
+  return <SoftwareUpdatePanel api={updateApi} mode="diagnostics" />
 }
 
 export function UpdateAvailabilityConnected() {

@@ -170,36 +170,34 @@ export function SettingsView({
 
         {tab === 'security' && (
           <section className="alpha2-settings-section">
-            <h2>安全与权限准入</h2>
-            <p>
-              Libravion 严格执行安全隔离门禁与风险分级验收。未正式准入的能力绝不在界面中伪装为可用开关。
-            </p>
+            <h2>隐私与使用范围</h2>
+            <p>当前版本只在本机进行文本对话；文件写入、命令执行、自动派发任务和云端接力尚未开放。</p>
             <div className="alpha2-admission-list">
               {
                 [
                   {
-                    title: '纯文本原生对话（Codex / DeepSeek Harness）',
-                    state: chatAdmitted ? '已准入' : '未准入',
+                    title: '本地文本对话',
+                    state: chatAdmitted ? '可用' : '暂不可用',
                     ok: chatAdmitted,
-                    detail: '支持本地持久连接与纯文本对话，不修改本地代码仓库。',
+                    detail: '连接你配置的 Agent 进行对话，不修改本地项目文件。',
                   },
                   {
-                    title: '工程文件写入与命令执行',
-                    state: '尚未正式准入',
+                    title: '文件写入与命令执行',
+                    state: '未开放',
                     ok: false,
-                    detail: '需完成严格权限隔离与独立安全复核后方可开启。',
+                    detail: '当前不会代替你修改文件或执行命令。',
                   },
                   {
-                    title: '自动派工（Auto-Dispatch）',
-                    state: '尚未正式准入',
+                    title: '自动派发任务',
+                    state: '未开放',
                     ok: false,
-                    detail: '所有任务调度与审批均由 Human 显式决定，无自动派工入口。',
+                    detail: '所有任务都由你明确发起。',
                   },
                   {
-                    title: '云端任务接力（Cloud Relay）',
-                    state: '尚未正式准入',
+                    title: '云端接力',
+                    state: '未开放',
                     ok: false,
-                    detail: '当前所有已连接 Agent 均如实运行于本地环境。',
+                    detail: '已连接的 Agent 在本机运行。',
                   },
                 ].map(row => (
                   <div key={row.title} className="alpha2-admission-row">
@@ -215,8 +213,7 @@ export function SettingsView({
               }
             </div>
             <p className="alpha2-settings-note">
-              Antigravity 的独立目录隔离验证状态：{agyIsolationProven ? '已证明' : '尚未证明'}；
-              它不会影响 Codex 与 DeepSeek Harness 的正常使用。
+              所有任务与授权都由你明确决定，Libravion 不会自动派发或接管后台任务。
             </p>
           </section>
         )}
@@ -234,6 +231,26 @@ export function SettingsView({
               </button>
             </div>
             {diagnosticCopyState && <p className="alpha2-settings-note">{diagnosticCopyState}</p>}
+            <div className="alpha2-diag-section">
+              <h3>能力准入与隔离矩阵</h3>
+              <div className="alpha2-admission-list">
+                {[
+                  { title: '纯文本原生对话（Codex / DeepSeek Harness）', state: chatAdmitted ? '已准入' : '未准入', ok: chatAdmitted, detail: '支持本地持久连接与纯文本对话，不修改本地代码仓库。' },
+                  { title: '工程文件写入与命令执行', state: '尚未正式准入', ok: false, detail: '需完成严格权限隔离与独立安全复核后方可开启。' },
+                  { title: '自动派工（Auto-Dispatch）', state: '尚未正式准入', ok: false, detail: '所有任务调度与审批均由 Human 显式决定，无自动派工入口。' },
+                  { title: '云端任务接力（Cloud Relay）', state: '尚未正式准入', ok: false, detail: '当前所有已连接 Agent 均如实运行于本地环境。' },
+                ].map(row => (
+                  <div key={row.title} className="alpha2-admission-row">
+                    <div><strong>{row.title}</strong><small>{row.detail}</small></div>
+                    <span className={'control-chip ' + (row.ok ? 'is-ready' : 'is-blocked')}>{row.state}</span>
+                  </div>
+                ))}
+              </div>
+              <p className="alpha2-settings-note">
+                Antigravity 的独立目录隔离验证状态：{agyIsolationProven ? '已证明' : '尚未证明'}；
+                它不会影响 Codex 与 DeepSeek Harness 的正常使用。
+              </p>
+            </div>
             {diagnosticsPanel}
           </section>
         )}

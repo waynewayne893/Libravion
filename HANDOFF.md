@@ -1,5 +1,13 @@
 # 当前交接
 
+## LIBRAVION-PREVIEW-004-WP01 · Preview.4 UI 与基础工程专项（DSH，进行中，待复核）
+
+- [√] 调查/实现基线：实际安装 `0.2.0-preview.3` EXE 内嵌 SHA `b6290d848846244ffb8ab24207cd94cce3c5c760`（tree `4742530e7333d89925c87fb51166fecd978b677f`）。`dot/track-a-local-integration@5b5d2608` 是其祖先；Preview.3 只有 Actions packaging-review artifact，没有 GitHub Release。
+- [√] 独立分支 `feat/libravion-preview4-wp01` 完成 D01–D08 前端实现：视口安全浮层/弹窗、动态模型与思考强度校正、底部快捷状态与既有 Codex 额度订阅、账户管理主操作/更多操作精简、默认 UI 与开发者诊断分层、默认软件更新仅当前版本/检查/发现后更新入口。未修改 Rust、签名、数据保护或 updater 后端；未推送、未创建 PR、未合并、未发布。
+- [√] 验证：Node **231 passed / 0 failed**（36 个测试入口，新增 14 项）；TypeScript exit 0；Vite 生产构建 exit 0（1739 modules）；harness 脚本 `node --check` 通过。
+- [ ] 未验证：当前沙箱无法启动渲染 harness（Vite `spawn EPERM`、Chrome DevTools 端口未打开，exit 3），因此项目页菜单/浮层高 DPI 矩阵需在可启动 Chrome/Edge 的 Windows 或 CI 执行；未做真实 WebView2 100/125/150/200% 人工验收；非 Codex 真实账号/额度和按模型思考强度依赖核心工程接口。详细记录：[LIBRAVION-PREVIEW-004-WP01](docs/delivery/LIBRAVION-PREVIEW-004-WP01.md)。
+- [ ] 状态：实现本地完成，`review=pending`、`acceptance=pending`；等待 Human + ChatGPT 复核。
+
 ## Track A · 持续交付与原位更新机制（DSH，2026-12-20）
 
 - [√] 输入基线 `dot/track-a-local-integration` @ `29b933f1b5197d8e6978d892e8f756da6f0f034a`（`git fetch` 后与 `origin/dot/track-a-local-integration` 一致）。独立 worktree `.agents/worktrees/track-a-continuous-delivery`，任务分支 `dsh/track-a-continuous-delivery`。授权来自本轮 Human 直接任务：独立分支内实现、测试、构建、修复、提交、非强制推送、Draft PR；未发布正式 Release、未改生产签名密钥、未删除历史/用户数据、未清理现有本地工作区、未合并 `main`。

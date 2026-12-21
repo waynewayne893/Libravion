@@ -172,7 +172,7 @@ export function HomeComposer({
           <div className="alpha2-quick">
             <div className="alpha2-quick-head">
               <span>快速开始</span>
-              <small>仅展示当前可用能力 · 工程写入与自动派工尚未正式准入</small>
+            <small>仅显示当前可用的模型和功能</small>
             </div>
             <div className="alpha2-quick-grid">
               {quickCards.map(card => (

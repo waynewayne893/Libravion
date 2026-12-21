@@ -543,6 +543,24 @@ async function pageFlows(L) {
       projectLocked: !!picker && picker.disabled,
       projectName: picker ? picker.options[picker.selectedIndex]?.textContent ?? null : null,
     }
+    // The Agent menu at the top of a project page must not be clipped by the
+    // scroll container. It renders through the floating layer in the real DOM;
+    // each item has to stay inside the viewport and own its hit point.
+    const projectPickerTrigger = q('.alpha2-composer .agent-picker-trigger > button[aria-haspopup="listbox"]')
+    if (projectPickerTrigger) {
+      await click(projectPickerTrigger)
+      const pop = q('.agent-picker-pop')
+      out.projectPicker = pop ? {
+        open: true,
+        rect: rect(pop),
+        edge: style(pop).borderTopColor,
+        expectedEdge: tokenColor('--border'),
+        items: qa('.agent-picker-item', pop).map(item => ({ name: describe(item), ...visibility(item) })),
+      } : { open: false }
+      key(pop ?? projectPickerTrigger, 'Escape')
+      await frame()
+      out.projectPicker.escapeClosed = !q('.agent-picker-pop')
+    }
     await click(q('.alpha2-brand-button'))
     out.backHome = !q('.alpha2-session') && topTitle()
   }
@@ -561,6 +579,7 @@ async function pageFlows(L) {
     out.search = box && palette ? {
       label: box.getAttribute('aria-label'),
       rect: rect(palette),
+      overlay: visibility(box),
       overflowX: palette.scrollWidth > palette.clientWidth + 1,
       list: list ? { clientHeight: list.clientHeight, scrollHeight: list.scrollHeight, clientWidth: list.clientWidth, scrollWidth: list.scrollWidth } : null,
       rows: qa('.alpha2-recent-row', box).map(row => ({ name: describe(row), rect: rect(row), ...visibility(row) })),
@@ -843,6 +862,18 @@ function evaluateChecks(m, end, focus, flows, controls, state) {
     set('flow.escapeClosesInbox', !!f.inboxOpen && f.inboxEscapeClosed === true)
     set('flow.pickerOpensAndEscapeCloses', !!f.picker && f.picker.open && f.picker.escapeClosed === true && f.picker.items.length >= 1 &&
       f.picker.items.every(item => item.rect.h >= 23.5 && item.v >= 0.99 && onTop(item)))
+    if (f.projectPicker) {
+      set('flow.projectPickerNotClipped', f.projectPicker.open === true && f.projectPicker.escapeClosed === true &&
+        f.projectPicker.items.length >= 1 && f.projectPicker.rect.y >= -0.5 &&
+        f.projectPicker.rect.b <= m.viewport.height + 0.5 && f.projectPicker.rect.x >= -0.5 &&
+        f.projectPicker.rect.r <= m.viewport.width + 0.5 &&
+        f.projectPicker.items.every(item => item.rect.h >= 23.5 && item.v >= 0.99 && onTop(item)))
+    }
+    if (f.search?.overlay) {
+      set('overflow.searchInsideViewport', f.search.overlay.v >= 0.99 &&
+        f.search.rect.x >= -0.5 && f.search.rect.r <= m.viewport.width + 0.5 &&
+        f.search.rect.y >= -0.5 && f.search.rect.b <= m.viewport.height + 0.5)
+    }
     set('floating.paletteEdge', !!f.search && f.search.edge === f.search.expectedEdge && !!f.picker && f.picker.edge === f.picker.expectedEdge)
     set('flow.activityOpenKeepsInputUsable', !!f.drawerOpen && f.drawerOpen.open && f.drawerOpen.composer.v >= 0.99 && onTop(f.drawerOpen.composer))
     set('flow.activityCloseReturnsToChat', !!f.drawerClosed && f.drawerClosed.closed && f.drawerClosed.composer.v >= 0.99 && onTop(f.drawerClosed.composer))
