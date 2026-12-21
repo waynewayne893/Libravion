@@ -7,6 +7,10 @@ on:
         description: 'Branch or tag to build'
         default: 'minimax/ux-001-triple-agent'
         required: false
+      prepare_release:
+        description: 'Create the unpublished Preview.4 signed draft. Never publishes.'
+        type: boolean
+        default: false
   push:
     branches:
       - minimax/ux-001-alpha2-p0
@@ -113,3 +117,129 @@ jobs:
             apps/desktop/src-tauri/target/release/portable/Libravion-*-windows-x64-portable.zip.sha256
           if-no-files-found: error
           retention-days: 14
+
+  signed-draft:
+    name: Unpublished Preview.4 signed draft
+    needs: [desktop-regression, windows-release]
+    if: ${{ inputs.prepare_release }}
+    runs-on: windows-latest
+    timeout-minutes: 90
+    permissions:
+      contents: write
+    steps:
+      - name: Check out the requested ref
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+          fetch-depth: 0
+      - name: Refuse a checkout that is not this workflow commit
+        shell: pwsh
+        run: |
+          $head = (git rev-parse HEAD).Trim()
+          if ($head -ne '${{ github.sha }}') { throw "Refusing to sign $head; workflow commit is ${{ github.sha }}" }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Validate version, channel, signing policy and secrets
+        shell: pwsh
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          LIBRAVION_UPDATER_PUBKEY: ${{ vars.LIBRAVION_UPDATER_PUBKEY }}
+        run: node apps/desktop/scripts/release-check.mjs --channel preview --version 0.2.0-preview.4
+      - name: Refuse to replace a published release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          @'
+          const [owner, repo] = process.env.GITHUB_REPOSITORY.split('/')
+          const tag = 'v0.2.0-preview.4'
+          const r = await fetch(`https://api.github.com/repos/${owner}/${repo}/releases/tags/${tag}`, {
+            headers: { Authorization: `Bearer ${process.env.GH_TOKEN}`, Accept: 'application/vnd.github+json', 'User-Agent': 'Libravion-release-preflight' }
+          })
+          if (r.status === 404) { console.log('No existing release for v0.2.0-preview.4'); process.exit(0) }
+          if (!r.ok) { console.error(`GitHub API ${r.status}: cannot prove the release slot is safe`); process.exit(1) }
+          const release = await r.json()
+          if (!release.draft) { console.error('v0.2.0-preview.4 is already published; refusing to replace it'); process.exit(1) }
+          console.log('Existing draft will be reused. It will not be published.')
+          '@ | node --input-type=module -
+      - name: Install locked frontend dependencies
+        run: npm ci
+      - name: Build the frontend
+        run: npm run build
+      - name: Build the signed NSIS draft
+        uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          LIBRAVION_UPDATER_PUBKEY: ${{ vars.LIBRAVION_UPDATER_PUBKEY }}
+          LIBRAVION_BUILD_SHA: ${{ github.sha }}
+        with:
+          projectPath: apps/desktop
+          tagName: v0.2.0-preview.4
+          releaseName: Libravion v0.2.0-preview.4
+          releaseBody: |
+            Preview.4
+            - 产品版本统一为 0.2.0-preview.4。
+            - 工作区结构与持久化格式不变，可从 Preview.3 升级。
+            - Grok 仅有模型列表时显示未确认，不再视为已登录。
+            - 更新失败保持关闭，不会切换到未签名版本。
+          releaseDraft: true
+          prerelease: true
+          releaseCommitish: ${{ github.sha }}
+          args: --bundles nsis
+          uploadUpdaterJson: false
+          retryAttempts: 0
+      - name: Generate the updater manifest and checksums
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $notesFile = Join-Path $env:RUNNER_TEMP 'preview4-notes.md'
+          @'
+          Preview.4
+          - 产品版本统一为 0.2.0-preview.4。
+          - 工作区结构与持久化格式不变，可从 Preview.3 升级。
+          - Grok 仅有模型列表时显示未确认，不再视为已登录。
+          - 更新失败保持关闭，不会切换到未签名版本。
+          '@ | Set-Content -Encoding utf8 $notesFile
+          $bundleDir = 'apps/desktop/src-tauri/target/release/bundle/nsis'
+          $expected = 'Libravion_0.2.0-preview.4_x64-setup.exe'
+          $installer = (Get-ChildItem $bundleDir -Filter $expected -File | Select-Object -First 1).FullName
+          if (-not $installer) { throw "NSIS installer missing: $expected" }
+          $signature = "$installer.sig"
+          if (-not (Test-Path $signature)) { throw "Updater signature missing" }
+          $stage = Join-Path $env:RUNNER_TEMP 'preview4-release'
+          New-Item -ItemType Directory -Force $stage | Out-Null
+          Copy-Item $installer $stage
+          Copy-Item $signature $stage
+          node apps/desktop/scripts/generate-latest-json.mjs `
+            --channel preview `
+            --version 0.2.0-preview.4 `
+            --commit '${{ github.sha }}' `
+            --notes-file $notesFile `
+            --installer $installer `
+            --signature $signature `
+            --output (Join-Path $stage 'latest.json')
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to generate latest.json' }
+          $files = Get-ChildItem $stage -File | Sort-Object Name
+          $checksumLines = foreach ($file in $files) {
+            $hash = (Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $($file.Name)"
+          }
+          $checksumLines | Set-Content -Encoding ascii (Join-Path $stage 'SHA256SUMS.txt')
+          Get-Content (Join-Path $stage 'SHA256SUMS.txt')
+      - name: Attach the manifest to the unpublished draft
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $stage = Join-Path $env:RUNNER_TEMP 'preview4-release'
+          foreach ($file in Get-ChildItem $stage -File) {
+            gh release upload v0.2.0-preview.4 $file.FullName --repo "${{ github.repository }}" --clobber
+            if ($LASTEXITCODE -ne 0) { throw "Upload failed: $($file.Name)" }
+          }
+          Write-Output 'DRAFT ONLY: v0.2.0-preview.4 was not published.'
