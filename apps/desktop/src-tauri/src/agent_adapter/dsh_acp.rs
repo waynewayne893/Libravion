@@ -500,6 +500,11 @@ pub trait AcpTransport: Send {
     }
     fn send(&mut self, message: &Value) -> Result<(), AcpError>;
     fn recv(&mut self, timeout: Duration) -> Result<Value, AcpError>;
+    /// Remove a frame that is already available without blocking. The default
+    /// keeps scripted transports unchanged; the piped transport implements it
+    /// so a new prompt never absorbs a notification left over from an older
+    /// turn. Returning `Ok(None)` means the queue is currently empty.
+    fn try_recv(&mut self) -> Result<Option<Value>, AcpError> { Ok(None) }
     fn shutdown(&mut self);
 }
 
@@ -626,6 +631,15 @@ impl StdioAcpTransport {
         }
     }
 
+    pub(crate) fn try_recv_frame(&mut self) -> Result<Option<Value>, AcpError> {
+        match self.rx.try_recv() {
+            Ok(Ok(value)) => Ok(Some(value)),
+            Ok(Err(error)) => Err(AcpError::Disconnected(clipped(&error, 400))),
+            Err(mpsc::TryRecvError::Empty) => Ok(None),
+            Err(mpsc::TryRecvError::Disconnected) => Err(AcpError::Disconnected("ACP reader has stopped".into())),
+        }
+    }
+
     pub fn pid(&self) -> Option<u32> { self.child.as_ref().map(Child::id) }
 
     pub fn stderr_tail(&self) -> Vec<String> {
@@ -674,6 +688,7 @@ impl AcpTransport for StdioAcpTransport {
             Err(RecvTimeoutError::Disconnected) => Err(AcpError::Disconnected("ACP reader has stopped".into())),
         }
     }
+    fn try_recv(&mut self) -> Result<Option<Value>, AcpError> { self.try_recv_frame() }
 
     fn shutdown(&mut self) {
         self.stdin.take();
@@ -1194,12 +1209,17 @@ impl<T: AcpTransport> AcpClient<T> {
                     if let Some(sid) = msg.pointer("/params/sessionId").and_then(Value::as_str) {
                         if let Some(turn) = self.sessions.get_mut(sid).and_then(|s| s.unknown_turn.as_mut()) {
                             if turn.json_rpc_id != rpc {
-                                if turn.late_reply.is_some() || self.detached_turns.contains(&turn.json_rpc_id) {
+                                if self.detached_turns.contains(&turn.json_rpc_id) {
                                     turn.progress.invalid = true;
                                     if self.transport.live() { return Err(AcpError::Protocol("detached or completed update".into())); }
-                                } else if let Err(error) = turn.progress.observe_update(&msg, sid) {
-                                    if self.transport.live() { return Err(error); }
-                                    turn.reason = error.to_string();
+                                } else if turn.late_reply.is_none() {
+                                    // A response already captured this turn's terminal on
+                                    // the same stream. Later updates are duplicate/late
+                                    // traffic and must not invalidate the captured reply.
+                                    if let Err(error) = turn.progress.observe_update(&msg, sid) {
+                                        if self.transport.live() { return Err(error); }
+                                        turn.reason = error.to_string();
+                                    }
                                 }
                                 continue;
                             }
@@ -1220,11 +1240,14 @@ impl<T: AcpTransport> AcpClient<T> {
             let Some(turn) = owner else { return Ok(msg) };
             // A replacement stream cannot complete a turn from the old stream.
             // Only replies already captured in the snapshot are eligible for polling.
-            if turn.late_reply.is_some() || self.detached_turns.contains(&id) {
+            if self.detached_turns.contains(&id) {
                 turn.progress.invalid = true;
                 if self.transport.live() { return Err(AcpError::Protocol("detached or duplicate reply".into())); }
                 continue;
             }
+            // The JSON-RPC id owns exactly one response. A duplicate response
+            // on the same stream is the same captured terminal, not new data.
+            if turn.late_reply.is_some() { continue; }
             match Self::response_result(msg) {
                 Ok(result) => match result.get("stopReason").and_then(Value::as_str) {
                     Some(reason @ ("end_turn" | "max_tokens" | "max_turn_requests" | "refusal" | "cancelled")) => {
@@ -1235,6 +1258,68 @@ impl<T: AcpTransport> AcpClient<T> {
                 Err(AcpError::Rpc(code, _)) => turn.late_reply = Some(Err(code)),
                 Err(_) => turn.progress.invalid = true,
             }
+        }
+    }
+
+    /// Before a new prompt is submitted, consume frames that were left behind
+    /// by earlier turns. ACP updates carry no turn identity, so counting a
+    /// queued old notification as part of the new turn would corrupt its
+    /// progress. Updates are therefore dropped (or routed to their still
+    /// unknown owner); duplicate responses of an already-settled request are
+    /// ignored; a response nobody can attribute is a protocol error.
+    ///
+    /// Live mode keeps its stricter `ensure_quiet` contract and is unchanged.
+    fn discard_stale_before_prompt(&mut self) -> Result<(), AcpError> {
+        if self.transport.live() { return Ok(()); }
+        loop {
+            let Some(msg) = self.transport.try_recv()? else { return Ok(()) };
+            if let Some(method) = msg.get("method").and_then(Value::as_str) {
+                if msg.get("id").is_some() {
+                    self.reject_server_request(&msg)?;
+                    continue;
+                }
+                if method == "session/update" {
+                    if let Some(sid) = msg.pointer("/params/sessionId").and_then(Value::as_str) {
+                        if let Some(turn) = self.sessions.get_mut(sid).and_then(|b| b.unknown_turn.as_mut()) {
+                            if self.detached_turns.contains(&turn.json_rpc_id) {
+                                turn.progress.invalid = true;
+                            } else if turn.late_reply.is_none() {
+                                if let Err(error) = turn.progress.observe_update(&msg, sid) {
+                                    turn.reason = error.to_string();
+                                }
+                            }
+                        }
+                    }
+                }
+                // Stale notifications never belong to the prompt about to be sent.
+                continue;
+            }
+            let Some(id) = msg.get("id").and_then(Value::as_u64) else {
+                return Err(AcpError::Protocol("unexpected pre-prompt frame".into()));
+            };
+            if self.retired_response_ids.contains(&id) { continue; }
+            if let Some(turn) = self.sessions.values_mut()
+                .filter_map(|binding| binding.unknown_turn.as_mut())
+                .find(|turn| turn.json_rpc_id == id)
+            {
+                if self.detached_turns.contains(&id) {
+                    turn.progress.invalid = true;
+                    continue;
+                }
+                if turn.late_reply.is_some() { continue; }
+                match Self::response_result(msg) {
+                    Ok(result) => match result.get("stopReason").and_then(Value::as_str) {
+                        Some(reason @ ("end_turn" | "max_tokens" | "max_turn_requests" | "refusal" | "cancelled")) => {
+                            turn.late_reply = Some(Ok(reason.to_owned()));
+                        }
+                        _ => turn.progress.invalid = true,
+                    },
+                    Err(AcpError::Rpc(code, _)) => turn.late_reply = Some(Err(code)),
+                    Err(_) => turn.progress.invalid = true,
+                }
+                continue;
+            }
+            return Err(AcpError::Protocol("unexpected response before prompt dispatch".into()));
         }
     }
 
@@ -1864,7 +1949,10 @@ impl<T: AcpTransport> AcpClient<T> {
         }
     }
 
-    fn accept_prompt_outcome(&mut self, session_id: &str, request_id: &str) {
+    fn accept_prompt_outcome(&mut self, session_id: &str, request_id: &str, json_rpc_id: u64) {
+        // This JSON-RPC id is closed. A duplicate/late response frame for it
+        // must be dropped rather than attributed to a later request.
+        self.retired_response_ids.insert(json_rpc_id);
         if let Some(binding) = self.sessions.get_mut(session_id) {
             if let Some(turn) = binding.unknown_turn.take() {
                 self.detached_turns.remove(&turn.json_rpc_id);
@@ -1922,6 +2010,7 @@ impl<T: AcpTransport> AcpClient<T> {
                 return Err(AcpError::Invalid("prompt request_id was already closed; use a new logical request id".into()));
             }
         }
+        self.discard_stale_before_prompt()?;
         let rpc_id = self.next_id;
         self.next_id = self.next_id.saturating_add(1);
         let before_permissions = self.permission_requests;
@@ -1975,7 +2064,7 @@ impl<T: AcpTransport> AcpClient<T> {
                     match Self::response_result(response) {
                         Ok(result) => match progress.clone().into_outcome(&result, &self.runtime_id, session_id, request_id, rpc_id, self.permission_requests > before_permissions) {
                             Ok(outcome) => {
-                                self.accept_prompt_outcome(session_id, request_id);
+                                self.accept_prompt_outcome(session_id, request_id, rpc_id);
                                 return Ok(outcome);
                             }
                             Err(error) => {
@@ -1984,7 +2073,7 @@ impl<T: AcpTransport> AcpClient<T> {
                             }
                         },
                         Err(error @ AcpError::Rpc(_, _)) => {
-                            self.accept_prompt_outcome(session_id, request_id);
+                            self.accept_prompt_outcome(session_id, request_id, rpc_id);
                             return Err(error);
                         }
                         Err(error) => {
@@ -2017,7 +2106,7 @@ impl<T: AcpTransport> AcpClient<T> {
                 )?),
                 Err(code) => Err(AcpError::Rpc(code, "late ACP RPC error".into())),
             };
-            self.accept_prompt_outcome(session_id, &unknown.request_id);
+            self.accept_prompt_outcome(session_id, &unknown.request_id, unknown.json_rpc_id);
             return outcome.map(Some);
         }
         if self.detached_turns.contains(&unknown.json_rpc_id) {
@@ -2053,7 +2142,7 @@ impl<T: AcpTransport> AcpClient<T> {
                 PromptFrame::Response(response) => match Self::response_result(response) {
                     Ok(result) => match progress.clone().into_outcome(&result, &self.runtime_id, session_id, &unknown.request_id, unknown.json_rpc_id, self.permission_requests > before_permissions) {
                         Ok(outcome) => {
-                            self.accept_prompt_outcome(session_id, &unknown.request_id);
+                            self.accept_prompt_outcome(session_id, &unknown.request_id, unknown.json_rpc_id);
                             return Ok(Some(outcome));
                         }
                         Err(error) => {
@@ -2062,7 +2151,7 @@ impl<T: AcpTransport> AcpClient<T> {
                         }
                     },
                     Err(error @ AcpError::Rpc(_, _)) => {
-                        self.accept_prompt_outcome(session_id, &unknown.request_id);
+                        self.accept_prompt_outcome(session_id, &unknown.request_id, unknown.json_rpc_id);
                         return Err(error);
                     }
                     Err(error) => {
@@ -3446,6 +3535,47 @@ pub(crate) mod tests {
             let frame = pipe.rx.recv_timeout(Duration::from_secs(10)).unwrap().unwrap();
             assert_eq!(frame.get("id").and_then(Value::as_u64),Some(id));
         }
+    }
+
+    #[test]
+    fn s01t1_duplicate_terminal_response_is_retired_and_not_attributed_to_the_next_request() {
+        let mut c = bound_s1_client(vec![
+            Ok(response(3, json!({"stopReason":"end_turn"}))),
+            Ok(response(3, json!({"stopReason":"end_turn"}))),
+            Ok(response(4, json!({"stopReason":"end_turn"}))),
+        ]);
+        let first = c.prompt_with_request_id("s1", "req-first", "first", WAIT).unwrap();
+        assert_eq!(first.json_rpc_id, 3);
+        assert!(c.retired_response_ids.contains(&3), "settled prompt id must be retired");
+        let second = c.prompt_with_request_id("s1", "req-second", "second", WAIT).unwrap();
+        assert_eq!(second.request_id, "req-second");
+        assert_eq!(second.json_rpc_id, 4);
+        assert!(c.pending_unknown("s1").is_none());
+        assert_eq!(prompt_sends(&c), 2);
+    }
+
+    #[test]
+    fn s01t1_duplicate_and_late_updates_after_captured_terminal_do_not_invalidate_it() {
+        let mut c = bound_s1_client(vec![
+            lost(),
+            Ok(update("s1", json!({"sessionUpdate":"usage_update","used":4,"size":10}))),
+            Ok(end(3)),
+            Ok(chunk("s1", "m", "LATE_AFTER_TERMINAL")),
+            Ok(response(4, json!({"sessions":[]}))),
+            Ok(end(3)),
+        ]);
+        assert!(c.prompt_with_request_id("s1", "req-a", "prompt", WAIT).is_err());
+        // A control RPC observes the late terminal on the original transport.
+        c.list_sessions(None, None, WAIT).unwrap();
+        assert_eq!(c.pending_unknown("s1").and_then(|u| u.late_reply.clone()), Some(Ok("end_turn".into())));
+        assert!(!c.pending_unknown("s1").unwrap().progress.invalid);
+        let outcome = c.poll_unknown_turn("s1", WAIT).unwrap().expect("captured terminal is deliverable");
+        assert_eq!(outcome.request_id, "req-a");
+        assert_eq!(outcome.stop_reason, "end_turn");
+        assert_eq!(outcome.text, "", "late update must not extend the settled turn");
+        assert_eq!(outcome.usage_updates, vec![AcpUsageUpdate { used: 4, size: 10 }]);
+        assert!(c.pending_unknown("s1").is_none());
+        assert_eq!(prompt_sends(&c), 1);
     }
 }
 

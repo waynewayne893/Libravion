@@ -19,6 +19,19 @@ export type SessionWorkspaceMode = 'host-isolated-empty-runtime' | 'host-managed
 
 export type ActivityStage = 'submitting' | 'checking' | 'registered' | 'replying' | 'saving' |
   'cancelling' | 'cancelled' | 'completed' | 'incomplete' | 'failed' | 'notSent' | 'unknown' | 'reconciling' | 'reconciled'
+
+// Only these stages describe work that is still in progress. Once the host has
+// delivered a native terminal and persisted it, the stream may still be kept
+// for display while the IPC reply is in flight, but the session itself is no
+// longer running.
+const TERMINAL_ACTIVITY_STAGES: ReadonlySet<ActivityStage> = new Set([
+  'cancelled', 'completed', 'incomplete', 'failed', 'notSent', 'unknown', 'reconciled',
+])
+
+export function activityStageIsActive(stage: ActivityStage | null | undefined): boolean {
+  return stage !== null && stage !== undefined && !TERMINAL_ACTIVITY_STAGES.has(stage)
+}
+
 export type SessionActivity = {
   requestId: string | null
   stage: ActivityStage
@@ -197,24 +210,36 @@ export function previewSessionsToUnified(
   timings: readonly PreviewActivityTiming[] = [],
 ): UnifiedSession[] {
   const sessions = snapshot?.sessions ?? []
-  return sessions.map(session => ({
-    key: `${session.agent}:${session.id}`,
-    agentId: unifiedAgentIdForPreview(session.agent),
-    sourceId: session.id,
-    title: session.title,
-    ...activityField(previewActivity(session, streaming?.agent === session.agent && streaming.id === session.id ? streaming : null, timings)),
-    status: previewSessionStatus(
-      session,
-      streaming !== null && streaming.agent === session.agent && streaming.id === session.id,
-    ),
-    updatedAt: session.createdAt ? session.createdAt * 1000 : null,
-    projectId: session.projectId ?? null,
-    cwd: typeof session.cwd === 'string' && session.cwd.trim() ? session.cwd : null,
-    workspaceMode: 'host-managed-preview-workspace',
-    ...(streaming?.agent === session.agent && streaming.id === session.id && streaming.request
-      ? { stopToken: streaming.request } : {}),
-    pinned: false,
-  }))
+  return sessions.map(session => {
+    const matching = streaming?.agent === session.agent && streaming.id === session.id ? streaming : null
+    // A terminal stream is evidence of an ended turn, not of running work.
+    // The persisted snapshot remains the source of truth for the final state
+    // and the next request identity.
+    const active = previewStreamIsActive(matching)
+    return {
+      key: `${session.agent}:${session.id}`,
+      agentId: unifiedAgentIdForPreview(session.agent),
+      sourceId: session.id,
+      title: session.title,
+      ...activityField(previewActivity(session, matching, timings)),
+      status: previewSessionStatus(session, active),
+      updatedAt: session.createdAt ? session.createdAt * 1000 : null,
+      projectId: session.projectId ?? null,
+      cwd: typeof session.cwd === 'string' && session.cwd.trim() ? session.cwd : null,
+      workspaceMode: 'host-managed-preview-workspace',
+      ...(active && matching?.request ? { stopToken: matching.request } : {}),
+      pinned: false,
+    }
+  })
+}
+
+export function previewStreamIsActive(
+  stream: { observedStage?: ActivityStage | null } | null | undefined,
+): boolean {
+  if (!stream) return false
+  // A stream without a stage is still an in-flight local submission.
+  if (stream.observedStage === undefined || stream.observedStage === null) return true
+  return activityStageIsActive(stream.observedStage)
 }
 
 function startOfDay(ts: number): number {
