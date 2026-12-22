@@ -71,7 +71,8 @@
 | --- | --- | --- |
 | 正文 / 次级 / 弱化 / 链接 × 六个基础表面 | 14.70 / 7.83 / 4.55 / 5.43 | AA 通过 |
 | 正文 / 次级 × 悬停行、选中行 | 13.13 / 7.00 | AA 通过 |
-| 弱化文字 × 悬停行、选中行 | 4.44 / 4.06 | **未达 4.5**（见第 6 节） |
+| 弱化文字 × 悬停行、选中行（token 组合，交互态已不再使用） | 4.44 / 4.06 | 低于 4.5，交互态改用次级文字（FIX-001，见第 8 节） |
+| **交互态实际使用**：次级文字 × 悬停行、选中行 | 7.65 / 7.00 | AA 通过 |
 | 状态色前景 × 自身底色（8 组） | 6.02 | AA 通过 |
 | 环境色前景 × 自身底色（5 组） | 6.09 | AA 通过 |
 | 品牌底上的文字（常态 / hover） | 5.42 / 6.69 | AA 通过 |
@@ -84,6 +85,7 @@
 | --- | --- | --- |
 | 正文 / 次级 / 弱化 / 链接 × 六个基础表面 | 16.25 / 8.15 / 5.01 / 7.36 | AA 通过 |
 | 弱化文字 × 悬停行、选中行 | 5.34 / 4.97 | AA 通过 |
+| **交互态实际使用**：次级文字 × 悬停行、选中行 | 8.76 / 8.15 | AA 通过 |
 | 状态色前景 × 自身底色 | 4.84 | AA 通过 |
 | 环境色前景 × 自身底色 | 5.17 | AA 通过 |
 | 品牌底上的文字（常态 / hover） | 8.48 / 12.74 | AA 通过 |
@@ -99,8 +101,8 @@
 | --- | --- |
 | `npm run typecheck`（`tsc --noEmit`） | 通过 |
 | `npm run build`（`tsc --noEmit` + vite build） | 通过，退出码 0 |
-| `npm test` | 默认并行：248 项中 247 通过，唯一失败为 `release-policy.test.mjs:79` 的 `mkdtemp` EPERM，改动前基线同样失败。同一提交以 `node --test --test-concurrency=1` 串行运行 **248/248 全部通过**；该文件单独运行 6/6 通过（默认 TEMP 与覆盖 TMP 均通过）。判定为本机并行运行下的环境性问题，与本轮 CSS 无关；根因未进一步定位 |
-| 新增 `test/design-tokens.test.mjs` | 11 项全部通过 |
+| `npm test` | 默认并行：唯一失败为 `release-policy.test.mjs:79` 的 `mkdtemp` EPERM，改动前基线同样失败。以 `node --test --test-concurrency=1` 串行运行 **249/249 全部通过**；该文件单独运行 6/6 通过（默认 TEMP 与覆盖 TMP 均通过）。判定为本机并行运行下的环境性问题，与本轮 CSS 无关；根因未进一步定位（战略决定：不专项修复） |
+| `test/design-tokens.test.mjs` | 12 项全部通过（FIX-001 后新增 1 项交互态断言） |
 | 窄窗与浮层 | `alpha2-narrow-window.test.mjs` 全部通过；`floatingLayer.tsx` 未改动 |
 | 视觉证据 | `node harness/narrow-window-check.mjs`（真实 Chrome/Edge，1440×900、1024×768、800×560）：**87 个状态、0 个失败**，其中 `focus.ringVisible`、`focus.ringNotClipped`、`floating.paletteEdge`、`overflow.*`、`composer.notCovered` 全部通过；截图与 `results.json` 落在 `reports/narrow-window/s01-t2-tokens/`（该目录被 `.gitignore` 忽略，不入库） |
 
@@ -108,7 +110,8 @@
 
 ## 6. 已知缺陷与剩余风险
 
-1. 深色弱化文字在悬停行（4.44:1）与选中行（4.06:1）低于 AA，**且已确认真实渲染**：`.agent-picker-item-text small`（Agent 选择器悬停/选中项内的状态说明，`AgentPicker.tsx:137`、`:151`）与 `.alpha2-dock-profile-settings kbd`（底部设置按钮悬停时的快捷键提示，`AgentBottomDock.tsx:115`）都在悬停/选中底色上使用 `--lr-text-muted`。该值继承自 v0.2 的 `text.muted` 与行状态底色，本轮未改规范值；测试把这两个数值钉住，避免静默漂移。修法（提亮 muted 或在这两种状态改用次级文字）会改动设计规范值，**需 Human 决定**。
+1. ~~深色弱化文字在悬停行（4.44:1）与选中行（4.06:1）低于 AA~~ **FIX-001 已修复**：交互态（悬停/选中行）内的弱化文字改用 `--lr-text-secondary`，全局 `--lr-text-muted` 保持 v0.2 规范值不变；实测悬停行 7.65:1、选中行 7.00:1（浅色 8.76 / 8.15），均达 AA。修复前已在真实 Chrome 中用真实鼠标悬停复现的缺口：Agent 选择器项状态说明（悬停 4.44、选中 4.06）、idle 状态芯片悬停 4.44、底部设置按钮快捷键提示悬停 4.44、表格行内 `small` 悬停 4.44。
+2. 残留项（不在 FIX-001 范围，未修）：Agent 选择器中**锁定项**整体 `opacity: 0.78`，其状态说明即使在非交互态也只有约 3.51:1（面板底）/ 3.04:1（选中底），低于 AA。修法需调整锁定态的透明度或用色意图，属设计决定，待 Human 决定。悬停锁定项时已因交互态映射提升到约 5.64:1。修法（提亮 muted 或在这两种状态改用次级文字）会改动设计规范值，**需 Human 决定**。
 2. 石墨表面值是本轮推导，不是设计包内的值，待 Human 复核。
 3. 外观变化：深色表面由海军蓝转为石墨；品牌色文字改为链接蓝；主按钮 hover 由提亮改为加深；`--radius-md/lg` 收紧 2px；原先半透明的品牌软底改为规范实色。
 4. 组件层未建：规则里仍有硬编码颜色（`alpha2.css` 48 处、`styles.css` 70 处、`engineering.css` 1 处十六进制），排版与层级 token 已备但规则仍用字面量。
@@ -121,3 +124,43 @@
 - 设计包 token JSON 入库与 `tokens.lock.json` 仍需 Human 确认（D03 §8.3），本轮只交付 CSS token，不含生成器与 JSON 副本。
 - 侧栏、输入框、设置页重构属于 S01-T6；本轮未提前实现。F16 Context Compaction 与 Track B 未触及。
 - 布局常量（`--alpha2-rail`、`--alpha2-drawer` 等）本轮保持原值，避免影响窄窗与浮层安全机制。
+
+## 8. FIX-001 修正记录（战略审阅后的小范围修正）
+
+Base `2510271a79efbe221899bd85647a312aa7a4c851` → Head 见提交记录。范围仅限：深色主题弱化文字在悬停行 / 选中行中的 AA 缺口。
+
+### 8.1 改动
+
+- `apps/desktop/src/styles.css`：新增一条交互态映射规则（位于 `small,p { color:var(--muted) }` 之后），把交互控件内部、表格行内部、选中态内部的弱化文字改为 `var(--lr-text-secondary)`：
+  `button:hover small/p`、`tr:hover small/p`、`.agent-picker-item:hover|.is-selected small`、`.alpha2-session-row:hover|.is-active small`、`.alpha2-project-row:hover|.is-active small`、`.alpha2-recent-row:hover small/p`、`.control-chip.is-idle:hover`、`.alpha2-dock-profile-settings:hover kbd`、`.alpha2-dock-profile-trigger:hover .alpha2-dock-profile-chevron`、`.task-row.selected small/p`、`.profile-card.selected small/p`。
+- `apps/desktop/test/design-tokens.test.mjs`：把"记录 AA 缺口"的断言改为"交互态必须使用 secondary 且实测组合 ≥ 4.5:1"，并保留一条断言记录全局 muted 在悬停/选中底上的原始比值（4.44 / 4.06），防止有人静默改动全局 muted。
+- `--lr-text-muted`、`--lr-text-secondary`、石墨表面色、品牌色等 token 值一律未动。
+
+### 8.2 实测方法与结果
+
+真实 Chrome（headless，vite 开发服务器）加载 harness 页面，用**真实鼠标悬停**读取计算样式，测得每个弱化文字元素的实际前景色与实际背景色（不是假定背景），并对夹具中未渲染的组件路径注入同构 DOM 再悬停复测。
+
+| 组合 | 修正前 | 修正后（深色） | 修正后（浅色） |
+| --- | --- | --- | --- |
+| Agent 选择器项状态说明 · 悬停行 | 4.44 | **7.65** | 8.76 |
+| Agent 选择器项状态说明 · 选中行 | 4.06 | **7.00** | 8.15 |
+| idle 状态芯片 · 悬停行 | 4.44 | **7.65** | 8.76 |
+| 底部设置按钮快捷键提示 · 悬停行 | 4.44 | **7.65** | 8.76 |
+| 底部账户折叠箭头 · 悬停行 | 4.44 | **7.65** | 8.76 |
+| 表格行内 `small` · 悬停行 | 4.44 | **7.65** | 8.76 |
+
+非交互态的弱化文字保持原样（面板底 4.91、插槽底 5.49），仍达 AA。
+
+### 8.3 验证
+
+| 检查 | 结果 |
+| --- | --- |
+| `node --test test/design-tokens.test.mjs` | 12/12 通过 |
+| `node --test --test-concurrency=1 "test/*.test.mjs"` | **249/249 通过** |
+| `npm run typecheck` | 通过 |
+| `npm run build` | 通过（1742 modules，退出码 0） |
+| `node harness/narrow-window-check.mjs --label s01-t2-fix-001 --sizes 1440x900,1024x768,800x560` | **87 个状态、0 个失败**，含 `focus.ringVisible`、`focus.ringNotClipped`、`floating.paletteEdge`、`overflow.*`、`composer.notCovered`；截图 87 张在 `reports/narrow-window/s01-t2-fix-001/` |
+
+### 8.4 战略决定执行情况
+
+暂时接受石墨推导（待 I1 实机视觉验证）✓；不再检索 AGY 原始评审 ✓；未建 Token JSON 生成器或 `tokens.lock.json` ✓；未处理其他组件硬编码颜色 ✓；未专项修复 npm 并行 EPERM ✓；未扩大至 S01-T6 ✓；未修改 Runtime / ACP / IPC ✓。

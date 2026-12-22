@@ -122,11 +122,37 @@ test('primary and secondary text meet WCAG AA on the hover and selected rows', (
   }
 })
 
-test('the dark muted text on hover and selected rows is a recorded gap, not a silent pass', () => {
+test('interactive states read muted text as secondary, so AA holds on hover and selected rows', () => {
+  const styles = source('styles.css').replace(/\/\*[\s\S]*?\*\//g, '')
+  for (const selector of [
+    'button:hover small', 'button:hover p',
+    'tr:hover small', 'tr:hover p',
+    '.agent-picker-item:hover small', '.agent-picker-item.is-selected small',
+    '.alpha2-session-row:hover small', '.alpha2-session-row.is-active small',
+    '.alpha2-project-row:hover small', '.alpha2-project-row.is-active small',
+    '.alpha2-recent-row:hover small', '.alpha2-recent-row:hover p',
+    '.control-chip.is-idle:hover',
+    '.alpha2-dock-profile-settings:hover kbd',
+    '.alpha2-dock-profile-trigger:hover .alpha2-dock-profile-chevron',
+    '.task-row.selected small', '.profile-card.selected small',
+  ]) {
+    assert.ok(styles.includes(selector), 'interactive rule for ' + selector)
+  }
+  assert.match(styles, /button:hover small[\s\S]*?color:var\(--lr-text-secondary\)/)
+  for (const [name, theme] of themes) {
+    for (const surface of interactiveSurfaces) {
+      const background = resolve('--lr-surface-' + surface, theme)
+      const ratio = contrast(resolve('--lr-text-secondary', theme), background)
+      assert.ok(ratio >= 4.5, name + ' secondary on ' + surface + ': ' + ratio.toFixed(2))
+    }
+  }
+})
+
+test('the global muted token is unchanged and stays out of the interactive states', () => {
   const muted = resolve('--lr-text-muted', root)
   for (const surface of interactiveSurfaces) {
     const ratio = contrast(muted, resolve('--lr-surface-' + surface, root))
-    assert.ok(ratio > 3.9 && ratio < 4.5, surface + ': ' + ratio.toFixed(2) + ' is the measured gap')
+    assert.ok(ratio > 3.9 && ratio < 4.5, surface + ': ' + ratio.toFixed(2) + ' is the gap the interactive rules avoid')
   }
 })
 

@@ -36,6 +36,21 @@ svg.lucide:not([width="12"]):not([width="17"]) { width:15px; height:15px }
 code,kbd,footer { font:12px/1.4 var(--mono); font-variant-numeric:tabular-nums }
 kbd { padding:0 5px; border:1px solid var(--border); border-radius:3px; white-space:nowrap }
 small,p { font-size:13px; color:var(--muted) }
+/* Interactive surfaces read muted text as secondary. --lr-text-muted is 4.44:1 on
+   the hover row and 4.06:1 on the selected row, both under WCAG AA, so any
+   muted text inside a hovered, focused or selected control uses the secondary
+   semantic colour instead. The global --lr-text-muted token is unchanged. */
+button:hover small, button:hover p,
+tr:hover small, tr:hover p,
+.agent-picker-item:hover small, .agent-picker-item.is-selected small,
+.alpha2-session-row:hover small, .alpha2-session-row.is-active small,
+.alpha2-project-row:hover small, .alpha2-project-row.is-active small,
+.alpha2-recent-row:hover small, .alpha2-recent-row:hover p,
+.control-chip.is-idle:hover,
+.alpha2-dock-profile-settings:hover kbd,
+.alpha2-dock-profile-trigger:hover .alpha2-dock-profile-chevron,
+.task-row.selected small, .task-row.selected p,
+.profile-card.selected small, .profile-card.selected p { color:var(--lr-text-secondary) }
 strong,h2 { font-weight:600; color:var(--ink) }
 h1 { font-size:24px; line-height:1.35; letter-spacing:-.02em; overflow-wrap:anywhere }
 h2 { font-size:14px }
