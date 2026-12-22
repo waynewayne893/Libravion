@@ -1,7 +1,7 @@
 name: Track A Preview Setup for offline signing
 on:
   push:
-    branches: [dot/track-a-unified-review-ci]
+    branches: [dot/preview4-offline-signing]
     paths:
       - '.github/workflows/track-a-preview-signing-prep.yml'
       - 'apps/desktop/src-tauri/tauri.conf.json'
