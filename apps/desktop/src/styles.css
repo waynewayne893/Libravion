@@ -1,29 +1,25 @@
+/* Every theme variable here is an alias of a design token in
+   design-tokens.css, so this sheet and alpha2.css cannot drift apart. The
+   light theme needs no alias block of its own: each alias resolves through
+   the tokens, which switch on :root[data-theme="light"]. */
 :root {
-  font: 13px/1.5 Inter, "Segoe UI Variable Text", "Microsoft YaHei UI", "Noto Sans CJK SC", sans-serif;
+  font: var(--lr-font-size-body)/var(--lr-line-height-body) var(--lr-font-sans);
   color-scheme: dark;
-  --bg:#0b0f1a; --bar:#0e1322; --side:#11162b; --panel:#13192c; --inset:#090d16;
-  --line:#1f2844; --border:#2d3656; --hover:#19223b; --selected:#1c284d;
-  --ink:#f1f5f9; --sub:#a9b5d1; --muted:#8896b7; --focus:#748ffc; --accent:#3b5bdb;
-  --cloud:#38bdf8; --cloud-bg:#0e293d; --cloud-edge:#1e5173;
-  --amber:#fbbf24; --amber-bg:#2d220d; --amber-edge:#614918;
-  --green:#2dd4bf; --green-bg:#0c292b; --green-edge:#1a5257;
-  --purple:#a78bfa; --purple-bg:#21193b; --purple-edge:#4c3889;
-  --gray:#cbd5e1; --gray-bg:#1a2030; --gray-edge:#3b4760;
-  --local:#e2b979; --local-bg:#2a2317; --local-edge:#59482a;
-  --mono:"Cascadia Mono",Consolas,monospace;
+  --bg:var(--lr-surface-canvas); --bar:var(--lr-surface-titlebar); --side:var(--lr-surface-sidebar);
+  --panel:var(--lr-surface-panel); --inset:var(--lr-surface-inset);
+  --line:var(--lr-border-subtle); --border:var(--lr-border-default);
+  --hover:var(--lr-surface-row-hover); --selected:var(--lr-surface-row-selected);
+  --ink:var(--lr-text-primary); --sub:var(--lr-text-secondary); --muted:var(--lr-text-muted);
+  --focus:var(--lr-border-focus); --accent:var(--lr-color-brand-blue);
+  --cloud:var(--lr-env-cloud-fg); --cloud-bg:var(--lr-env-cloud-bg); --cloud-edge:var(--lr-env-cloud-border);
+  --amber:var(--lr-status-warning-fg); --amber-bg:var(--lr-status-warning-bg); --amber-edge:var(--lr-status-warning-border);
+  --green:var(--lr-status-verified-fg); --green-bg:var(--lr-status-verified-bg); --green-edge:var(--lr-status-verified-border);
+  --purple:var(--lr-env-remote-fg); --purple-bg:var(--lr-env-remote-bg); --purple-edge:var(--lr-env-remote-border);
+  --gray:var(--lr-env-external-fg); --gray-bg:var(--lr-env-external-bg); --gray-edge:var(--lr-env-external-border);
+  --local:var(--lr-env-local-fg); --local-bg:var(--lr-env-local-bg); --local-edge:var(--lr-env-local-border);
+  --mono:var(--lr-font-mono);
 }
-:root[data-theme="light"] {
-  color-scheme: light;
-  --bg:#f8fafc; --bar:#eceff5; --side:#f4f6fa; --panel:#fff; --inset:#f1f4f9;
-  --line:#e2e7f0; --border:#cbd5e1; --hover:#f4f6fb; --selected:#e9eef9;
-  --ink:#101218; --sub:#3b465c; --muted:#5a667e; --focus:#2541b2; --accent:#2541b2;
-  --cloud:#0369a1; --cloud-bg:#e0f2fe; --cloud-edge:#7dd3fc;
-  --amber:#92400e; --amber-bg:#fffbeb; --amber-edge:#fcd34d;
-  --green:#0f766e; --green-bg:#f0fdfa; --green-edge:#5eead4;
-  --purple:#6d28d9; --purple-bg:#f3e8ff; --purple-edge:#c4b5fd;
-  --gray:#334155; --gray-bg:#f1f5f9; --gray-edge:#cbd5e1;
-  --local:#92400e; --local-bg:#fef3c7; --local-edge:#fcd34d;
-}
+:root[data-theme="light"] { color-scheme: light; }
 * { box-sizing:border-box; scrollbar-width:thin; scrollbar-color:var(--border) transparent }
 body,h1,h2,h3,p { margin:0 }
 body { color:var(--ink); background:var(--bg) }
@@ -40,6 +36,21 @@ svg.lucide:not([width="12"]):not([width="17"]) { width:15px; height:15px }
 code,kbd,footer { font:12px/1.4 var(--mono); font-variant-numeric:tabular-nums }
 kbd { padding:0 5px; border:1px solid var(--border); border-radius:3px; white-space:nowrap }
 small,p { font-size:13px; color:var(--muted) }
+/* Interactive surfaces read muted text as secondary. --lr-text-muted is 4.44:1 on
+   the hover row and 4.06:1 on the selected row, both under WCAG AA, so any
+   muted text inside a hovered or selected control uses the secondary
+   semantic colour instead. The global --lr-text-muted token is unchanged. */
+button:hover small, button:hover p,
+tr:hover small, tr:hover p,
+.agent-picker-item:hover small, .agent-picker-item.is-selected small,
+.alpha2-session-row:hover small, .alpha2-session-row.is-active small,
+.alpha2-project-row:hover small, .alpha2-project-row.is-active small,
+.alpha2-recent-row:hover small, .alpha2-recent-row:hover p,
+.control-chip.is-idle:hover,
+.alpha2-dock-profile-settings:hover kbd,
+.alpha2-dock-profile-trigger:hover .alpha2-dock-profile-chevron,
+.task-row.selected small, .task-row.selected p,
+.profile-card.selected small, .profile-card.selected p { color:var(--lr-text-secondary) }
 strong,h2 { font-weight:600; color:var(--ink) }
 h1 { font-size:24px; line-height:1.35; letter-spacing:-.02em; overflow-wrap:anywhere }
 h2 { font-size:14px }
@@ -51,8 +62,9 @@ h3 { margin:19px 8px 6px; color:var(--muted); font-size:12px; letter-spacing:.04
 .panel { border-radius:8px; overflow:hidden }
 .outline,.picker,.primary { min-height:30px; padding:4px 12px; white-space:nowrap; border-radius:5px; border-color:var(--border) }
 .outline { color:var(--ink) }
-.primary { color:#fff; background:var(--accent); font-weight:600; justify-content:center }
-.primary:hover { background:var(--accent); color:#fff; filter:brightness(1.12) }
+.primary { color:var(--lr-text-on-brand); background:var(--accent); font-weight:600; justify-content:center }
+/* The hover fill darkens to the active step: the brighter hover step drops the label under 4.5:1. */
+.primary:hover { background:var(--lr-color-brand-blue-active); color:var(--lr-text-on-brand) }
 .icon { width:30px; height:30px; justify-content:center; flex-shrink:0 }
 .app { --rail:238px; height:100dvh; display:grid; grid-template-columns:var(--rail) minmax(0,1fr); grid-template-rows:40px minmax(0,1fr) 26px }
 .app.collapsed { --rail:0px }
@@ -128,7 +140,7 @@ footer .badge { font-weight:bold; border-style:dashed }
 .home-grid > *, .control-grid > * { min-width:0 }
 .section-title { margin-bottom:10px; min-height:21px }
 .section-title button { color:var(--muted); gap:4px }
-.section-title button:hover { color:var(--focus) }
+.section-title button:hover { color:var(--lr-text-link) }
 .session-row { width:100%; border-radius:0; min-height:63px; padding:10px 14px; gap:12px }
 .session-row + .session-row,.pending button + button,.compact div + div { border-top:1px solid var(--line) }
 .session-row .stack { flex:1 }

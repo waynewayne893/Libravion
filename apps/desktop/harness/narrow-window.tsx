@@ -21,6 +21,7 @@ import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { HarnessCapabilityState } from '../src/harness'
 import { isPreviewHostAgent } from '../src/agentCapability'
+import '../src/design-tokens.css'
 import '../src/styles.css'
 import '../src/alpha2-narrow-window.css'
 import {

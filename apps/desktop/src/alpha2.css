@@ -4,86 +4,59 @@
 
 :root {
   /* Brand core — Cobalt Anchor */
-  --brand-cobalt: #3B5BDB;
-  --brand-indigo: #7460F5;
-  --brand-primary: #4C6EF5;
-  --brand-primary-hover: #5C7CFA;
-  --brand-accent-soft: rgba(59, 91, 219, 0.16);
-  --brand-border-focus: rgba(116, 96, 245, 0.55);
-  --logo-l: #3B5BDB;
-  --logo-r: #7460F5;
+  --brand-cobalt: var(--lr-color-brand-blue);
+  --brand-indigo: var(--lr-color-brand-violet);
+  --brand-primary: var(--lr-color-brand-blue);
+  --brand-primary-hover: var(--lr-color-brand-blue-hover);
+  --brand-accent-soft: var(--lr-color-brand-blue-soft);
+  --brand-border-focus: var(--lr-color-brand-blue-soft-border);
+  --logo-l: var(--lr-color-brand-blue);
+  --logo-r: var(--lr-color-brand-violet);
 
   /* Surfaces and borders — dark (Brand Kit dark tile) */
-  --bg: #0C101F;
-  --bar: #0C101F;
-  --side: #11162B;
-  --panel: #161C34;
-  --inset: #1B2340;
-  --line: #2D3656;
-  --border: #3E4A73;
-  --hover: rgba(241, 245, 249, 0.06);
-  --selected: rgba(59, 91, 219, 0.22);
+  --bg: var(--lr-surface-canvas);
+  --bar: var(--lr-surface-titlebar);
+  --side: var(--lr-surface-sidebar);
+  --panel: var(--lr-surface-panel);
+  --inset: var(--lr-surface-inset);
+  --line: var(--lr-border-subtle);
+  --border: var(--lr-border-default);
+  --hover: var(--lr-surface-row-hover);
+  --selected: var(--lr-surface-row-selected);
 
   /* Text */
-  --ink: #F1F5F9;
-  --sub: #A3B0C8;
-  --muted: #7382A1;
+  --ink: var(--lr-text-primary);
+  --sub: var(--lr-text-secondary);
+  --muted: var(--lr-text-muted);
 
   /* Semantic status */
-  --ready: #4ADE80;
-  --ready-bg: rgba(34, 197, 94, 0.14);
-  --running: #818CF8;
-  --running-bg: rgba(99, 102, 241, 0.18);
-  --warning: #FBBF24;
-  --warning-bg: rgba(245, 158, 11, 0.15);
-  --danger: #F87171;
-  --danger-bg: rgba(239, 68, 68, 0.16);
-  --blocked: #94A3B8;
-  --blocked-bg: rgba(148, 163, 184, 0.14);
+  --ready: var(--lr-status-success-fg);
+  --ready-bg: var(--lr-status-success-bg);
+  --running: var(--lr-status-running-fg);
+  --running-bg: var(--lr-status-running-bg);
+  --warning: var(--lr-status-warning-fg);
+  --warning-bg: var(--lr-status-warning-bg);
+  --danger: var(--lr-status-danger-fg);
+  --danger-bg: var(--lr-status-danger-bg);
+  /* Blocked rows are shown as neutral, the way this shell already shows them. */
+  --blocked: var(--lr-status-neutral-fg);
+  --blocked-bg: var(--lr-status-neutral-bg);
 
-  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-sans: var(--lr-font-sans);
   --alpha2-rail: 260px;
   --alpha2-drawer: 320px;
   --alpha2-topbar: 48px;
   --alpha2-dock: 54px;
   --alpha2-read: 760px;
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
+  /* Legacy radius names map to the nearest token step that keeps the current
+     pixel value: sm stays 6px, md 10px -> 8px, lg 14px -> 12px. */
+  --radius-sm: var(--lr-radius-md);
+  --radius-md: var(--lr-radius-lg);
+  --radius-lg: var(--lr-radius-xl);
 }
 
-:root[data-theme='light'] {
-  --brand-cobalt: #2541B2;
-  --brand-indigo: #5F4CE6;
-  --brand-primary: #2541B2;
-  --brand-primary-hover: #1E3596;
-  --brand-accent-soft: rgba(37, 65, 178, 0.08);
-  --brand-border-focus: rgba(95, 76, 230, 0.45);
-  --logo-l: #2541B2;
-  --logo-r: #5F4CE6;
-  --bg: #FFFFFF;
-  --bar: #FFFFFF;
-  --side: #F4F6FA;
-  --panel: #FFFFFF;
-  --inset: #EEF1F7;
-  --line: #E2E7F0;
-  --border: #CBD3E1;
-  --hover: rgba(16, 18, 24, 0.045);
-  --selected: rgba(37, 65, 178, 0.09);
-  --ink: #101218;
-  --sub: #4B5568;
-  --muted: #737E94;
-  --ready: #15803D;
-  --ready-bg: #ECFDF3;
-  --running: #4F46E5;
-  --running-bg: #EEF2FF;
-  --warning: #B45309;
-  --warning-bg: #FFFBEB;
-  --danger: #B91C1C;
-  --danger-bg: #FEF2F2;
-  --blocked: #64748B;
-  --blocked-bg: #F1F5F9;
-}
+/* Light theme: no alias block is needed. Every alias above resolves through
+   the design tokens, which switch on :root[data-theme='light']. */
 
 .sr-only {
   position: absolute;
@@ -445,7 +418,7 @@
 .alpha2-agent-chip:focus-visible,
 .alpha2-dock-profile-trigger:focus-visible,
 .alpha2-dock-profile-settings:focus-visible {
-  outline: 2px solid var(--brand-primary-hover);
+  outline: 2px solid var(--lr-border-focus);
   outline-offset: -2px;
 }
 
@@ -499,16 +472,18 @@
   font-size: 11px;
 }
 
+/* Brand text on a brand fill stays under 4.5:1, so the badge text uses the
+   link token and the hue lives in the fill and the border. */
 .agent-badge-codex {
-  color: var(--brand-cobalt);
-  background: var(--brand-accent-soft);
-  border-color: var(--brand-border-focus);
+  color: var(--lr-text-link);
+  background: var(--lr-color-brand-blue-soft);
+  border-color: var(--lr-color-brand-blue-soft-border);
 }
 
 .agent-badge-deepseek-harness {
-  color: var(--brand-indigo);
-  background: var(--brand-accent-soft);
-  border-color: var(--brand-border-focus);
+  color: var(--lr-text-link);
+  background: var(--lr-color-brand-violet-soft);
+  border-color: var(--lr-color-brand-violet-soft-border);
 }
 
 .agent-badge-antigravity,
@@ -582,13 +557,13 @@
 .control-chip.is-disabled { opacity: 0.55; cursor: default; }
 
 .control-link {
-  color: var(--brand-primary);
+  color: var(--lr-text-link);
   font-size: 11.5px;
   font-weight: 500;
 }
 
 .control-link:hover {
-  color: var(--brand-primary-hover);
+  color: var(--lr-text-link-hover);
 }
 
 .control-select select {
@@ -783,7 +758,7 @@
 }
 
 .alpha2-composer:focus-within {
-  border-color: var(--brand-border-focus);
+  border-color: var(--lr-border-focus);
 }
 
 .alpha2-composer-input {
@@ -1329,9 +1304,9 @@
 
 .software-update-channels .control-chip.is-active,
 .software-update-eyebrow {
-  color: var(--brand-primary);
-  border-color: var(--brand-border-focus);
-  background: var(--brand-accent-soft);
+  color: var(--lr-text-link);
+  border-color: var(--lr-color-brand-blue-soft-border);
+  background: var(--lr-color-brand-blue-soft);
 }
 
 .software-update-sha {
@@ -1876,7 +1851,7 @@
 }
 .alpha2-context-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .alpha2-context-file { cursor: pointer; position: relative; }
-.alpha2-context-file:focus-visible { outline: 2px solid var(--brand-primary-hover); }
+.alpha2-context-file:focus-visible { outline: 2px solid var(--lr-border-focus); }
 .alpha2-context-control:disabled .alpha2-context-file { cursor: default; opacity: .6; }
 .alpha2-context-preview {
   display: grid;

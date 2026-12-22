@@ -29,7 +29,7 @@
 .welcome svg.lucide-message-square { width:44px; height:44px; color:var(--focus) }
 .welcome .primary { padding:9px 20px }
 .chat article { padding-bottom:18px; border-top:1px solid var(--line); overflow-wrap:anywhere }
-.chat article small { display:block; margin:18px 0 6px; color:var(--focus) }
+.chat article small { display:block; margin:18px 0 6px; color:var(--lr-text-link) }
 .chat article div,.preview { font-size:15px; line-height:1.75; white-space:pre-wrap }
 .streaming-turn .between { margin-top:14px }
 .streaming-turn .between small { margin:0 }
