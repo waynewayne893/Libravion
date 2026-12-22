@@ -80,7 +80,16 @@ const STREAM_PHASES: Record<string, string> = {
 
 const OBSERVED_STAGES: Partial<Record<string, ActivityStage>> = {
   registered: 'registered', delta: 'replying', usage: 'replying', terminal: 'saving',
-  committed: 'saving', cancelRegistered: 'cancelling', unknown: 'unknown', notSent: 'notSent',
+  cancelRegistered: 'cancelling', unknown: 'unknown', notSent: 'notSent',
+}
+
+/** `committed` carries the persisted business result; never display it as saving. */
+function committedStage(payload: unknown): ActivityStage {
+  if (payload === 'text') return 'completed'
+  if (payload === 'cancelled') return 'cancelled'
+  // empty, truncated, refused and any unrecognized result are ended without a
+  // complete textual answer. They are terminal, but not "running".
+  return 'incomplete'
 }
 
 function previewIpc<T = PreviewSnapshot>(
@@ -121,6 +130,10 @@ export function usePreviewHost(
   const [timings, setTimings] = useState<PreviewActivityTiming[]>([])
   const generation = useRef(0)
   const busyRef = useRef(false)
+  // Ownership of the single-flight gate is independent of the snapshot
+  // generation. A newer read must be able to ignore an old snapshot without
+  // leaving the only send slot (and its stream) permanently busy.
+  const flightRef = useRef<symbol | null>(null)
   const snapshotRef = useRef<PreviewSnapshot | null>(null)
   const cancelAvailable = useRef(false)
   const notSentRef = useRef(false)
@@ -182,6 +195,8 @@ export function usePreviewHost(
       }
       const token = ++generation.current
       busyRef.current = true
+      const flight = Symbol('preview-flight')
+      flightRef.current = flight
       setBusy(true)
       setError('')
       notSentRef.current = false
@@ -240,7 +255,9 @@ export function usePreviewHost(
                     ...current,
                     text: current.text + (frame.kind === 'delta' && typeof frame.payload === 'string' ? frame.payload : ''),
                     phase: STREAM_PHASES[frame.kind] ?? '处理中',
-                    observedStage: OBSERVED_STAGES[frame.kind] ?? current.observedStage,
+                    observedStage: frame.kind === 'committed'
+                      ? committedStage(frame.payload)
+                      : OBSERVED_STAGES[frame.kind] ?? current.observedStage,
                     cancelRegistered:
                       current.cancelRegistered || frame.kind === 'cancelRegistered',
                   }
@@ -283,7 +300,8 @@ export function usePreviewHost(
         return null
       } finally {
         finished = true
-        if (token === generation.current) {
+        if (flightRef.current === flight) {
+          flightRef.current = null
           notSentRef.current = notSent
           if (attempt && !notSent && snapshotRef.current) {
             pending.current.set(attempt.id, attempt)

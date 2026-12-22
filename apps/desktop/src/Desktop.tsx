@@ -111,6 +111,7 @@ import {
   codexTurnsToMessages,
   dshSessionMessages,
   previewSessionsToUnified,
+  previewStreamIsActive,
   verifiedNewCodexSession,
   verifiedNewPreviewSession,
   groupUnifiedSessions,
@@ -1347,8 +1348,8 @@ export function Desktop() {
     previewLastTurn?.state === 'pending'
   const previewAgentKey = activePreviewSession?.agent ?? 'dsh'
   const previewConnected = preview.snapshot?.agents?.[previewAgentKey]?.connected === true
-  const previewStreaming = preview.stream !== null && preview.stream.agent === previewAgentKey &&
-    preview.stream.id === activePreviewSession?.id
+  const previewStreaming = previewStreamIsActive(preview.stream) && preview.stream !== null &&
+    preview.stream.agent === previewAgentKey && preview.stream.id === activePreviewSession?.id
   const previewAgentName = previewAgentLabel(previewAgentKey)
   const previewManifest =
     previewAgentKey === 'antigravity'
@@ -1430,7 +1431,7 @@ export function Desktop() {
         agentId: previewAgentId(activePreviewSession.agent),
         id: activePreviewSession.id,
         editorKey: previewDraftKey(activePreviewSession),
-        stopToken: preview.stream?.agent === activePreviewSession.agent &&
+        stopToken: previewStreamIsActive(preview.stream) && preview.stream?.agent === activePreviewSession.agent &&
           preview.stream.id === activePreviewSession.id ? preview.stream.request : null,
         title: activePreviewSession.title,
         draft: previewDraft,
@@ -1453,11 +1454,11 @@ export function Desktop() {
           !previewStreaming,
         sendHint: activePreviewSession.configRecheckNeeded ? '模型设置待重新核对，草稿未发送。' : previewSendHint,
         streaming:
-          preview.stream !== null &&
+          previewStreamIsActive(preview.stream) && preview.stream !== null &&
           preview.stream.agent === activePreviewSession.agent &&
           preview.stream.id === activePreviewSession.id,
         cancelPending:
-          preview.stream !== null &&
+          previewStreamIsActive(preview.stream) && preview.stream !== null &&
           preview.stream.agent === activePreviewSession.agent &&
           preview.stream.id === activePreviewSession.id &&
           preview.stream.cancelRegistered,

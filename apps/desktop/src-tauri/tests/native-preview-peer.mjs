@@ -304,6 +304,32 @@ createInterface({ input: process.stdin, crlfDelay: Infinity }).on('line', line =
       if (text === 'empty') return finishPrompt(update, 'end_turn')
       if (text === 'max') return finishPrompt(update, 'max_tokens', ['trunc'], null)
       if (text === 'wait') return
+      if (text === 'late') {
+        // Text arrives first; the native terminal is delayed beyond the
+        // client's test deadline and can only be recovered from the same stream.
+        update({ sessionUpdate: 'agent_message_chunk', messageId: 'm-late', content: { type: 'text', text: 'late OK' } })
+        return setTimeout(() => {
+          if (pendingPrompt === id) pendingPrompt = null
+          reply(id, { stopReason: 'end_turn' })
+        }, 450)
+      }
+      if (text === 'duplicate-terminal') {
+        finishPrompt(update, 'end_turn', ['duplicate ', 'OK'], [7, 2048])
+        return setTimeout(() => reply(id, { stopReason: 'end_turn' }), 60)
+      }
+      if (text === 'late-after-terminal') {
+        finishPrompt(update, 'end_turn', ['settled OK'], [7, 2048])
+        return setTimeout(() => update({ sessionUpdate: 'agent_message_chunk', messageId: 'm-stale', content: { type: 'text', text: 'STALE_AFTER_TERMINAL' } }), 60)
+      }
+      if (text === 'metadata-flood') {
+        // Keep non-substantive metadata arriving forever; no terminal arrives.
+        const timer = setInterval(() => {
+          if (pendingPrompt !== id) { clearInterval(timer); return }
+          update({ sessionUpdate: 'available_commands_update', availableCommands: [] })
+        }, 15)
+        timer.unref()
+        return
+      }
       if (text === 'slow') return setTimeout(() => finishPrompt(update, 'end_turn', ['slow done'], null), 500)
       if (agent === 'dsh') return finishPrompt(update, 'end_turn', ['Hello ', 'world'], [7, 2048])
       if (agent === 'minimax-code') return finishPrompt(update, 'end_turn', ['MiniMax ', 'OK'], [7, 2048])

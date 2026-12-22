@@ -17,10 +17,15 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const WAIT: Duration = Duration::from_secs(15);
 const PROMPT_WAIT: Duration = Duration::from_secs(120);
+// MiniMax Code 0.8.8 can legally keep its ACP prompt response open while its
+// own post-turn settlement waits for follow-up activity (up to 600_000 ms).
+// A shorter client deadline aborts that healthy wait and turns a live turn into
+// UNKNOWN; keep the client bound above the provider's documented window.
+const MINIMAX_PROMPT_WAIT: Duration = Duration::from_secs(630);
 const MINIMAX_EVIDENCE_TTL: Duration = Duration::from_secs(15 * 60);
 const PREVIEW_SCHEMA: u32 = 1;
 const UNKNOWN: &str = "UNKNOWN · 未取得原连接可核验终态，禁止自动重发";
@@ -994,12 +999,30 @@ impl AcpTransport for PreviewTransport {
     fn recv(&mut self, timeout: Duration) -> Result<Value, AcpError> {
         match self {
             Self::Plain(t) => t.recv(timeout),
-            Self::Filtered(t) => loop {
-                let value = t.recv(timeout)?;
-                if is_harmless_metadata_frame(&value) {
-                    continue;
+            Self::Filtered(t) => {
+                // Dropping metadata frames must never renew the caller's wait.
+                // One absolute deadline keeps prompt timeout, cancel ticks and
+                // the caller's outer deadline effective under metadata floods.
+                let deadline = Instant::now() + timeout;
+                loop {
+                    let remaining = deadline.checked_duration_since(Instant::now())
+                        .filter(|remaining| !remaining.is_zero())
+                        .ok_or_else(|| AcpError::Timeout("filtered ACP receive deadline".into()))?;
+                    let value = t.recv(remaining)?;
+                    if is_harmless_metadata_frame(&value) { continue; }
+                    return Ok(value);
                 }
-                return Ok(value);
+            }
+        }
+    }
+    fn try_recv(&mut self) -> Result<Option<Value>, AcpError> {
+        match self {
+            Self::Plain(t) => t.try_recv_frame(),
+            Self::Filtered(t) => loop {
+                match t.try_recv_frame()? {
+                    Some(value) if is_harmless_metadata_frame(&value) => continue,
+                    other => return Ok(other),
+                }
             },
         }
     }
@@ -1059,6 +1082,8 @@ pub struct Host {
     no_provider_override: Option<bool>,
     #[cfg(test)]
     minimax_ttl_override: Option<Duration>,
+    #[cfg(test)]
+    prompt_wait_override: Option<Duration>,
 }
 
 fn list_native(client: &mut AcpClient<PreviewTransport>, cwd: &str) -> Result<BTreeSet<String>, String> {
@@ -1161,6 +1186,8 @@ impl Host {
             no_provider_override: None,
             #[cfg(test)]
             minimax_ttl_override: None,
+            #[cfg(test)]
+            prompt_wait_override: None,
         }
     }
 
@@ -1175,6 +1202,14 @@ impl Host {
             return ttl;
         }
         MINIMAX_EVIDENCE_TTL
+    }
+
+    fn prompt_wait(&self, agent: PreviewAgent) -> Duration {
+        #[cfg(test)]
+        if let Some(wait) = self.prompt_wait_override {
+            return wait;
+        }
+        if agent == PreviewAgent::MiniMaxCode { MINIMAX_PROMPT_WAIT } else { PROMPT_WAIT }
     }
 
     fn verify_minimax_billing_source(&self) -> Result<String, String> {
@@ -1205,6 +1240,12 @@ impl Host {
     #[cfg(test)]
     fn with_minimax_ttl_for_test(mut self, ttl: Duration) -> Self {
         self.minimax_ttl_override = Some(ttl);
+        self
+    }
+
+    #[cfg(test)]
+    fn with_prompt_wait_for_test(mut self, wait: Duration) -> Self {
+        self.prompt_wait_override = Some(wait);
         self
     }
 
@@ -2721,6 +2762,7 @@ impl Host {
         let mut usages = 0usize;
         let mut cancel_registered = false;
         let mut cancelled_sent = false;
+        let prompt_wait = self.prompt_wait(agent);
 
         let answer = {
             let conn = inner.connections.get_mut(&key).ok_or("请先连接 Preview")?;
@@ -2729,7 +2771,7 @@ impl Host {
                 &sid,
                 request,
                 text,
-                PROMPT_WAIT,
+                prompt_wait,
                 &mut || Ok(()),
                 &mut submitted,
                 |progress: &AcpPromptProgress| {

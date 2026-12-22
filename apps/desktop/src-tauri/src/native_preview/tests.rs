@@ -1685,3 +1685,181 @@ fn dsh_model_change_can_refresh_effort_and_restore_native_default_without_prompt
     assert_eq!(reset["agents"]["dsh"]["next"], initial["agents"]["dsh"]["next"]);
     assert_eq!(reset["sessions"][0]["history"], json!([]));
 }
+
+#[test]
+fn s01t1_late_terminal_reconciles_the_same_stream_without_resending_and_unlocks() {
+    let h = host_for("s01t1-late", "normal").with_prompt_wait_for_test(Duration::from_millis(150));
+    ok(&h, json!({"op":"connect","agent":"dsh"}));
+    let created = ok(&h, json!({"op":"new","agent":"dsh"}));
+    let id = created["createdSessionId"].as_str().unwrap().to_owned();
+    let request = created["agents"]["dsh"]["next"].as_str().unwrap().to_owned();
+    let mut kinds = Vec::new();
+    let err = h.handle(parse_for(&h, json!({
+        "op":"send","agent":"dsh","id":id,"request":request,"text":"late"
+    })), |event| kinds.push(event["kind"].as_str().unwrap().to_owned())).unwrap_err();
+    assert!(err.contains("UNKNOWN") || err.contains("超时"), "{err}");
+    assert_eq!(kinds.last().map(String::as_str), Some("unknown"));
+    let s = ok(&h, json!({"op":"status"}));
+    assert_eq!(s["sessions"][0]["locked"], true);
+    assert_eq!(s["sessions"][0]["history"][0]["state"], "unknown");
+    assert!(s["sessions"][0]["history"][0]["outcome"].is_null());
+    assert_eq!(s["agents"]["dsh"]["blocked"], false, "a timeout must not quarantine the connection");
+    assert_eq!(peer_prompt_count(&h.root, "dsh"), 1, "timeout must not resend");
+    std::thread::sleep(Duration::from_millis(700));
+    let reconciled = ok(&h, json!({"op":"reconcile","agent":"dsh","id":id,"request":request}));
+    let turn = &reconciled["sessions"][0]["history"][0];
+    assert_eq!(turn["state"], "completed");
+    assert_eq!(turn["outcome"]["text"], "late OK");
+    assert_eq!(turn["outcome"]["stopReason"], "end_turn");
+    assert_eq!(turn["reconciled"], true);
+    assert_eq!(peer_prompt_count(&h.root, "dsh"), 1, "late terminal is evidence, never permission to resend");
+    let next = reconciled["agents"]["dsh"]["next"].as_str().unwrap().to_owned();
+    let continued = ok(&h, json!({"op":"send","agent":"dsh","id":id,"request":next,"text":"after late"}));
+    assert_eq!(continued["sessions"][0]["history"].as_array().unwrap().len(), 2);
+    assert_eq!(continued["sessions"][0]["history"][1]["state"], "completed");
+    assert_eq!(continued["sessions"][0]["locked"], false);
+    assert_eq!(peer_prompt_count(&h.root, "dsh"), 2);
+    assert!(h.close());
+}
+
+#[test]
+fn s01t1_metadata_flood_cannot_extend_the_prompt_deadline_or_block_cancel_ticks() {
+    let h = host_for("s01t1-flood", "normal").with_prompt_wait_for_test(Duration::from_millis(180));
+    // Antigravity uses the filtered transport in this test peer; the flood is
+    // made only of ACP metadata notifications the filter must discard.
+    ok(&h, json!({"op":"connect","agent":"antigravity"}));
+    let created = ok(&h, json!({"op":"new","agent":"antigravity"}));
+    let id = created["createdSessionId"].as_str().unwrap().to_owned();
+    let request = created["agents"]["antigravity"]["next"].as_str().unwrap().to_owned();
+    let started = Instant::now();
+    let err = call(&h, json!({
+        "op":"send","agent":"antigravity","id":id,"request":request,"text":"metadata-flood"
+    })).unwrap_err();
+    let elapsed = started.elapsed();
+    assert!(elapsed < Duration::from_secs(3), "metadata frames renewed the deadline: {elapsed:?}");
+    assert!(err.contains("UNKNOWN") || err.contains("超时"), "{err}");
+    let s = ok(&h, json!({"op":"status"}));
+    assert_eq!(s["sessions"][0]["history"][0]["state"], "unknown");
+    assert!(s["sessions"][0]["history"][0]["outcome"].is_null());
+    assert_eq!(s["sessions"][0]["locked"], true);
+    assert_eq!(s["agents"]["antigravity"]["blocked"], false, "err={err}; reason={:?}", s["agents"]["antigravity"]["reason"]);
+    assert!(h.close());
+}
+
+#[test]
+fn s01t1_duplicate_terminal_response_does_not_poison_the_next_send() {
+    let h = host_for("s01t1-duplicate", "normal");
+    ok(&h, json!({"op":"connect","agent":"dsh"}));
+    let created = ok(&h, json!({"op":"new","agent":"dsh"}));
+    let id = created["createdSessionId"].as_str().unwrap().to_owned();
+    let first = created["agents"]["dsh"]["next"].as_str().unwrap().to_owned();
+    let done = ok(&h, json!({"op":"send","agent":"dsh","id":id,"request":first,"text":"duplicate-terminal"}));
+    assert_eq!(done["sessions"][0]["history"][0]["state"], "completed");
+    assert_eq!(done["sessions"][0]["history"][0]["outcome"]["text"], "duplicate OK");
+    std::thread::sleep(Duration::from_millis(150));
+    let before = ok(&h, json!({"op":"status"}));
+    let second = before["agents"]["dsh"]["next"].as_str().unwrap().to_owned();
+    assert_ne!(first, second);
+    let next = ok(&h, json!({"op":"send","agent":"dsh","id":id,"request":second,"text":"hello"}));
+    assert_eq!(next["sessions"][0]["history"][1]["state"], "completed");
+    assert_eq!(next["sessions"][0]["history"][1]["outcome"]["text"], "Hello world");
+    assert_eq!(next["sessions"][0]["locked"], false);
+    assert_eq!(peer_prompt_count(&h.root, "dsh"), 2, "duplicate terminal must not trigger resend");
+    assert!(h.close());
+}
+
+#[test]
+fn s01t1_late_update_after_terminal_is_not_counted_in_the_next_turn() {
+    let h = host_for("s01t1-late-update", "normal");
+    ok(&h, json!({"op":"connect","agent":"dsh"}));
+    let created = ok(&h, json!({"op":"new","agent":"dsh"}));
+    let id = created["createdSessionId"].as_str().unwrap().to_owned();
+    let first = created["agents"]["dsh"]["next"].as_str().unwrap().to_owned();
+    let done = ok(&h, json!({"op":"send","agent":"dsh","id":id,"request":first,"text":"late-after-terminal"}));
+    assert_eq!(done["sessions"][0]["history"][0]["outcome"]["text"], "settled OK");
+    assert!(!serde_json::to_string(&done).unwrap().contains("STALE_AFTER_TERMINAL"));
+    std::thread::sleep(Duration::from_millis(150));
+    let before = ok(&h, json!({"op":"status"}));
+    let second = before["agents"]["dsh"]["next"].as_str().unwrap().to_owned();
+    let next = ok(&h, json!({"op":"send","agent":"dsh","id":id,"request":second,"text":"hello"}));
+    let outcome = &next["sessions"][0]["history"][1]["outcome"];
+    assert_eq!(next["sessions"][0]["history"][1]["state"], "completed");
+    assert_eq!(outcome["text"], "Hello world");
+    assert_eq!(outcome["textChunks"], 2);
+    assert!(!serde_json::to_string(&next).unwrap().contains("STALE_AFTER_TERMINAL"));
+    assert_eq!(next["sessions"][0]["locked"], false);
+    assert!(h.close());
+}
+
+#[test]
+fn s01t1_completed_minimax_session_can_send_again_without_reconnect() {
+    let (root, h, _auth) = minimax_host_with_auth(
+        "s01t1-minimax-continue",
+        "normal",
+        minimax_auth_record("signedIn", "subscription", Some(now_secs())),
+    );
+    ok(&h, json!({"op":"connect","agent":"minimax-code"}));
+    let created = ok(&h, json!({"op":"new","agent":"minimax-code"}));
+    let id = created["createdSessionId"].as_str().unwrap().to_owned();
+    let first = created["agents"]["minimax-code"]["next"].as_str().unwrap().to_owned();
+    let done = ok(&h, json!({"op":"send","agent":"minimax-code","id":id,"request":first,"text":"first"}));
+    assert_eq!(done["sessions"][0]["history"][0]["state"], "completed");
+    assert_eq!(done["sessions"][0]["history"][0]["outcome"]["text"], "MiniMax OK");
+    assert_eq!(done["sessions"][0]["locked"], false);
+    assert_eq!(peer_prompt_count(&root, "minimax-code"), 1);
+    let second = done["agents"]["minimax-code"]["next"].as_str().unwrap().to_owned();
+    let next = ok(&h, json!({"op":"send","agent":"minimax-code","id":id,"request":second,"text":"second"}));
+    assert_eq!(next["sessions"][0]["history"][1]["state"], "completed");
+    assert_eq!(next["sessions"][0]["history"][1]["outcome"]["text"], "MiniMax OK");
+    assert_eq!(next["sessions"][0]["locked"], false);
+    assert_eq!(peer_prompt_count(&root, "minimax-code"), 2, "continuation is a new user request only");
+    assert!(h.close());
+}
+
+/// Real MiniMax Code subscription session through the product Host.
+/// Skipped unless LIBRAVION_MINIMAX_LIVE=1. One plain-text prompt only.
+#[test]
+fn minimax_live_native_terminal_settles_through_the_host() {
+    if std::env::var("LIBRAVION_MINIMAX_LIVE").ok().as_deref() != Some("1") {
+        return;
+    }
+    let root = temp_root("s01t1-minimax-live");
+    let h = Host::new(root.clone()).with_auth_host(crate::agent_auth::Host::default());
+    let connected = ok(&h, json!({"op":"connect","agent":"minimax-code"}));
+    assert_eq!(connected["agents"]["minimax-code"]["connected"], true, "{connected}");
+    assert_eq!(connected["agents"]["minimax-code"]["authState"], "verified", "{connected}");
+    let created = ok(&h, json!({"op":"new","agent":"minimax-code"}));
+    let id = created["createdSessionId"].as_str().unwrap().to_owned();
+    let next = created["agents"]["minimax-code"]["next"].as_str().unwrap().to_owned();
+    let mut kinds: Vec<String> = Vec::new();
+    let started = Instant::now();
+    let sent = h.handle(
+        parse_for(&h, json!({
+            "op":"send","agent":"minimax-code","id":id,"request":next,
+            "text":"只回复 OK，不执行任何操作"
+        })),
+        |event| kinds.push(event["kind"].as_str().unwrap_or("").to_owned()),
+    ).expect("live MiniMax prompt must settle");
+    let elapsed = started.elapsed();
+    let turn = &sent["sessions"][0]["history"][0];
+    let outcome = &turn["outcome"];
+    println!("S01T1_LIVE_MINIMAX elapsed_ms={} kinds={:?} state={} stop={} business={} text={:?}",
+        elapsed.as_millis(), kinds, turn["state"], outcome["stopReason"], outcome["businessResult"], outcome["text"]);
+    assert_eq!(turn["state"], "completed", "{sent}");
+    assert_eq!(outcome["stopReason"], "end_turn", "{outcome}");
+    assert_eq!(outcome["businessResult"], "text", "{outcome}");
+    assert_eq!(outcome["requestId"], next);
+    assert_eq!(outcome["sessionId"], created["sessions"][0]["nativeSessionId"]);
+    assert_eq!(outcome["text"].as_str().unwrap_or("").trim(), "OK", "{outcome}");
+    assert_eq!(kinds.last().map(String::as_str), Some("committed"));
+    assert!(kinds.iter().any(|kind| kind == "terminal"));
+    assert!(kinds.iter().any(|kind| kind == "registered"));
+    let after = ok(&h, json!({"op":"status"}));
+    assert_eq!(after["sessions"][0]["locked"], false);
+    assert_eq!(after["agents"]["minimax-code"]["blocked"], false);
+    assert_ne!(after["agents"]["minimax-code"]["next"], next);
+    let stored = load_book(&root.join("preview.json")).unwrap();
+    assert_eq!(stored.sessions[0].turns[0].state, "completed");
+    assert_eq!(stored.sessions[0].turns[0].outcome.as_ref().unwrap().stop_reason, "end_turn");
+    assert!(h.close());
+}
