@@ -2,6 +2,7 @@
 // with the IPC layer stubbed by ./stub.js. Not referenced by index.html.
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import '../src/design-tokens.css'
 import '../src/styles.css'
 // Same global sheets in the same order as src/main.tsx, the shipped entry.
 import '../src/alpha2-narrow-window.css'

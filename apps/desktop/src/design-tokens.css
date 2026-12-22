@@ -1,0 +1,309 @@
+/* ==========================================================================
+   Libravion design tokens — Deep Space Flight Deck
+   Task: LIBRAVION-STABLE-S01-T2 · branch minimax/stable-s01-t2-design-tokens
+   Base: 154531891f9315f202c07b4da9b678766adb4a6d (v0.2.0-preview.4)
+
+   Sources
+   - libravion-design-tokens-v0.2.json (v0.2 Complete, 2026-12-12) is the
+     authority for brand, semantic, environment, typography, spacing, radius,
+     elevation, motion and z-index values.
+   - AGY / Claude Opus 5.5 design review: ORIGINAL TEXT NOT FOUND. Only the
+     summary in LIBRAVION-STABLE-TRANSITION-PLAN.md section 3 is available, so
+     no value here is attributed to that review.
+   - Graphite neutral surfaces: v0.2 ships navy-tinted dark surfaces. The
+     approved Flight Deck direction asks for a graphite neutral base, so every
+     dark surface keeps its v0.2 relative luminance and loses its hue; the
+     contrast ratios documented for v0.2 therefore still hold. These surface
+     values are a derivation, not a design-package value: pending Human review.
+   - Light theme keeps the v0.2 values unchanged.
+
+   Naming: --lr-<group>-<role>[-<variant>]
+   Layers: primitive (--lr-color-*, --lr-space-*, --lr-radius-*, --lr-font-*,
+   --lr-weight-*, --lr-duration-*, --lr-ease-*, --lr-z-*) -> semantic
+   (--lr-surface-*, --lr-border-*, --lr-text-*, --lr-status-*, --lr-env-*,
+   --lr-elevation-*) -> component rules in the feature sheets.
+   Theme: dark is the default on :root, light on :root[data-theme='light'],
+   the switch the app already uses. No media-query theming is added.
+   ========================================================================== */
+
+:root {
+  /* ---------------------------------------------------------- brand accent */
+  --lr-color-brand-blue: #3B5BDB;
+  --lr-color-brand-blue-hover: #4C6EF5;
+  --lr-color-brand-blue-active: #314EC2;
+  --lr-color-brand-blue-soft: #1A254B;
+  --lr-color-brand-blue-soft-border: #2F458A;
+  --lr-color-brand-violet: #7460F5;
+  --lr-color-brand-violet-soft: #221E4A;
+  --lr-color-brand-violet-soft-border: #453B8F;
+
+  /* ------------------------------------------- graphite neutral ramp (dark) */
+  --lr-color-graphite-950: #0D0D0D;
+  --lr-color-graphite-900: #0F0F0F;
+  --lr-color-graphite-850: #131313;
+  --lr-color-graphite-800: #171717;
+  --lr-color-graphite-750: #1A1A1A;
+  --lr-color-graphite-700: #212121;
+  --lr-color-graphite-650: #232323;
+  --lr-color-graphite-600: #292929;
+  --lr-color-graphite-500: #373737;
+  --lr-color-graphite-400: #525252;
+
+  /* ---------------------------------------------------------------- surfaces */
+  --lr-surface-canvas: var(--lr-color-graphite-900);
+  --lr-surface-titlebar: var(--lr-color-graphite-850);
+  --lr-surface-sidebar: var(--lr-color-graphite-800);
+  --lr-surface-panel: var(--lr-color-graphite-750);
+  --lr-surface-elevated: var(--lr-color-graphite-700);
+  --lr-surface-inset: var(--lr-color-graphite-950);
+  --lr-surface-row-hover: var(--lr-color-graphite-650);
+  /* Selection stays brand-tinted on purpose: it is the active-item accent. */
+  --lr-surface-row-selected: #1C284D;
+  --lr-surface-scrim: rgba(10, 11, 13, 0.68);
+
+  /* ----------------------------------------------------------------- borders */
+  --lr-border-subtle: var(--lr-color-graphite-600);
+  --lr-border-default: var(--lr-color-graphite-500);
+  --lr-border-strong: var(--lr-color-graphite-400);
+  --lr-border-focus: #5C7CFA;
+
+  /* -------------------------------------------------------------------- text */
+  --lr-text-primary: #F1F5F9;
+  --lr-text-secondary: #A9B5D1;
+  --lr-text-muted: #7B88A8;
+  --lr-text-disabled: #4F5B78;
+  --lr-text-on-brand: #F8FAFC;
+  --lr-text-link: #748FFC;
+  --lr-text-link-hover: var(--lr-text-primary);
+
+  /* ------------------------------------------- status (Error = spec danger) */
+  --lr-status-running-fg: #38BDF8;
+  --lr-status-running-bg: #0E293D;
+  --lr-status-running-border: #1E5173;
+  --lr-status-success-fg: #34D399;
+  --lr-status-success-bg: #0D2B24;
+  --lr-status-success-border: #1B5748;
+  --lr-status-verified-fg: #2DD4BF;
+  --lr-status-verified-bg: #0C292B;
+  --lr-status-verified-border: #1A5257;
+  --lr-status-reported-fg: #9AA8F8;
+  --lr-status-reported-bg: #1B2244;
+  --lr-status-reported-border: #374580;
+  --lr-status-warning-fg: #FBBF24;
+  --lr-status-warning-bg: #2D220D;
+  --lr-status-warning-border: #614918;
+  --lr-status-danger-fg: #F87171;
+  --lr-status-danger-bg: #31161C;
+  --lr-status-danger-border: #692B37;
+  --lr-status-neutral-fg: #9AA6BF;
+  --lr-status-neutral-bg: #1B2236;
+  --lr-status-neutral-border: #344061;
+  --lr-status-unknown-fg: #9CA3AF;
+  --lr-status-unknown-bg: #171B26;
+  --lr-status-unknown-border: #4B5563;
+  --lr-status-unknown-border-style: dashed;
+
+  /* ------------------------------------------------------------- environment */
+  --lr-env-cloud-fg: #38BDF8;
+  --lr-env-cloud-bg: #0E293D;
+  --lr-env-cloud-border: #1E5173;
+  --lr-env-local-fg: #E2B979;
+  --lr-env-local-bg: #2A2317;
+  --lr-env-local-border: #59482A;
+  --lr-env-remote-fg: #A78BFA;
+  --lr-env-remote-bg: #21193B;
+  --lr-env-remote-border: #4C3889;
+  --lr-env-external-fg: #CBD5E1;
+  --lr-env-external-bg: #1A2030;
+  --lr-env-external-border: #3B4760;
+  --lr-env-github-truth-fg: #E2E8F0;
+  --lr-env-github-truth-bg: #1D2433;
+  --lr-env-github-truth-border: #475569;
+
+  /* --------------------------------------------------------------- elevation */
+  --lr-elevation-flat: none;
+  --lr-elevation-panel: none;
+  --lr-elevation-dropdown: 0 8px 24px rgba(4, 7, 15, 0.55), 0 0 0 1px #2D3656;
+  --lr-elevation-drawer: -8px 0 28px rgba(4, 7, 15, 0.50);
+  --lr-elevation-modal: 0 16px 48px rgba(3, 5, 12, 0.72), 0 0 0 1px #3F4D78;
+  --lr-elevation-toast: 0 8px 20px rgba(4, 7, 15, 0.50), 0 0 0 1px #2D3656;
+
+  /* ------------------------------------------------------------------ spacing */
+  --lr-space-0: 0px;
+  --lr-space-1: 4px;
+  --lr-space-2: 8px;
+  --lr-space-3: 12px;
+  --lr-space-4: 16px;
+  --lr-space-5: 20px;
+  --lr-space-6: 24px;
+  --lr-space-8: 32px;
+  --lr-space-10: 40px;
+  --lr-space-12: 48px;
+
+  /* ------------------------------------------------------------------- radius */
+  --lr-radius-none: 0px;
+  --lr-radius-xs: 3px;
+  --lr-radius-sm: 4px;
+  --lr-radius-md: 6px;
+  --lr-radius-lg: 8px;
+  --lr-radius-xl: 12px;
+  --lr-radius-pill: 9999px;
+
+  /* -------------------------------------------------------------- typography */
+  --lr-font-display: 'Inter Display', 'Inter', 'Segoe UI Variable Display', 'Microsoft YaHei UI', 'Noto Sans CJK SC', sans-serif;
+  --lr-font-sans: 'Inter', 'Segoe UI Variable Text', 'Microsoft YaHei UI', 'Noto Sans CJK SC', sans-serif;
+  --lr-font-mono: 'JetBrains Mono', 'Cascadia Mono', 'DejaVu Sans Mono', monospace;
+  --lr-weight-regular: 400;
+  --lr-weight-medium: 500;
+  --lr-weight-semibold: 600;
+  --lr-font-size-wordmark: 15px;
+  --lr-font-size-page-title: 20px;
+  --lr-font-size-section-title: 14px;
+  --lr-font-size-kpi-value: 24px;
+  --lr-font-size-body: 13px;
+  --lr-font-size-table-cell: 12.5px;
+  --lr-font-size-table-header: 11px;
+  --lr-font-size-badge: 11px;
+  --lr-font-size-caption: 11.5px;
+  --lr-font-size-mono: 12px;
+  --lr-line-height-wordmark: 1;
+  --lr-line-height-page-title: 1.3;
+  --lr-line-height-section-title: 1.4;
+  --lr-line-height-kpi-value: 1.15;
+  --lr-line-height-body: 1.5;
+  --lr-line-height-table-cell: 1.45;
+  --lr-line-height-table-header: 1.3;
+  --lr-line-height-badge: 1.2;
+  --lr-line-height-caption: 1.4;
+  --lr-line-height-mono: 1.45;
+
+  /* ------------------------------------------------------------------- motion */
+  --lr-duration-instant: 60ms;
+  --lr-duration-fast: 120ms;
+  --lr-duration-normal: 180ms;
+  --lr-duration-drawer: 220ms;
+  --lr-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --lr-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+
+  /* ----------------------------------------------------------------- z-index */
+  --lr-z-base: 0;
+  --lr-z-sticky-header: 10;
+  --lr-z-sidebar: 20;
+  --lr-z-overlay-drawer: 40;
+  --lr-z-dropdown: 50;
+  --lr-z-modal: 60;
+  --lr-z-command-palette: 70;
+  --lr-z-toast: 80;
+  --lr-z-tooltip: 90;
+
+  /* -------------------------------------------------------------------- focus */
+  --lr-focus-ring-width: 2px;
+  --lr-focus-ring-offset: 2px;
+}
+
+:root[data-theme='light'] {
+  /* ---------------------------------------------------------- brand accent */
+  --lr-color-brand-blue: #2541B2;
+  --lr-color-brand-blue-hover: #1D3596;
+  --lr-color-brand-blue-active: #172A7A;
+  --lr-color-brand-blue-soft: #E8EDFA;
+  --lr-color-brand-blue-soft-border: #C3D0F5;
+  --lr-color-brand-violet: #5F4CE6;
+  --lr-color-brand-violet-soft: #EFEDFE;
+  --lr-color-brand-violet-soft-border: #D1CAFA;
+
+  /* ---------------------------------------------------------------- surfaces */
+  --lr-surface-canvas: #F8FAFC;
+  --lr-surface-titlebar: #ECEFF5;
+  --lr-surface-sidebar: #F4F6FA;
+  --lr-surface-panel: #FFFFFF;
+  --lr-surface-elevated: #FFFFFF;
+  --lr-surface-inset: #F1F4F9;
+  --lr-surface-row-hover: #F4F6FB;
+  --lr-surface-row-selected: #E9EEF9;
+  --lr-surface-scrim: rgba(16, 18, 24, 0.36);
+
+  /* ----------------------------------------------------------------- borders */
+  --lr-border-subtle: #E2E7F0;
+  --lr-border-default: #CBD5E1;
+  --lr-border-strong: #94A3B8;
+  --lr-border-focus: #2541B2;
+
+  /* -------------------------------------------------------------------- text */
+  --lr-text-primary: #101218;
+  --lr-text-secondary: #3B465C;
+  --lr-text-muted: #5A667E;
+  --lr-text-disabled: #94A3B8;
+  --lr-text-on-brand: #FFFFFF;
+  --lr-text-link: #2541B2;
+  --lr-text-link-hover: var(--lr-text-primary);
+
+  /* ------------------------------------------- status (Error = spec danger) */
+  --lr-status-running-fg: #0369A1;
+  --lr-status-running-bg: #E0F2FE;
+  --lr-status-running-border: #7DD3FC;
+  --lr-status-success-fg: #047857;
+  --lr-status-success-bg: #ECFDF5;
+  --lr-status-success-border: #6EE7B7;
+  --lr-status-verified-fg: #0F766E;
+  --lr-status-verified-bg: #F0FDFA;
+  --lr-status-verified-border: #5EEAD4;
+  --lr-status-reported-fg: #3730A3;
+  --lr-status-reported-bg: #EEF2FF;
+  --lr-status-reported-border: #A5B4FC;
+  --lr-status-warning-fg: #B45309;
+  --lr-status-warning-bg: #FFFBEB;
+  --lr-status-warning-border: #FCD34D;
+  --lr-status-danger-fg: #B91C1C;
+  --lr-status-danger-bg: #FEF2F2;
+  --lr-status-danger-border: #FCA5A5;
+  --lr-status-neutral-fg: #475569;
+  --lr-status-neutral-bg: #F1F5F9;
+  --lr-status-neutral-border: #CBD5E1;
+  --lr-status-unknown-fg: #52525B;
+  --lr-status-unknown-bg: #F4F4F5;
+  --lr-status-unknown-border: #A1A1AA;
+
+  /* ------------------------------------------------------------- environment */
+  --lr-env-cloud-fg: #0369A1;
+  --lr-env-cloud-bg: #E0F2FE;
+  --lr-env-cloud-border: #7DD3FC;
+  --lr-env-local-fg: #92400E;
+  --lr-env-local-bg: #FEF3C7;
+  --lr-env-local-border: #FCD34D;
+  --lr-env-remote-fg: #6D28D9;
+  --lr-env-remote-bg: #F3E8FF;
+  --lr-env-remote-border: #C4B5FD;
+  --lr-env-external-fg: #334155;
+  --lr-env-external-bg: #F1F5F9;
+  --lr-env-external-border: #CBD5E1;
+  --lr-env-github-truth-fg: #1E293B;
+  --lr-env-github-truth-bg: #E2E8F0;
+  --lr-env-github-truth-border: #94A3B8;
+
+  /* --------------------------------------------------------------- elevation */
+  --lr-elevation-flat: none;
+  --lr-elevation-panel: 0 1px 2px rgba(16, 18, 24, 0.04);
+  --lr-elevation-dropdown: 0 8px 20px rgba(16, 18, 24, 0.10), 0 0 0 1px #CBD5E1;
+  --lr-elevation-drawer: -6px 0 24px rgba(16, 18, 24, 0.08);
+  --lr-elevation-modal: 0 16px 44px rgba(16, 18, 24, 0.16), 0 0 0 1px #CBD5E1;
+  --lr-elevation-toast: 0 6px 18px rgba(16, 18, 24, 0.10), 0 0 0 1px #CBD5E1;
+}
+
+/* Keyboard focus: a zero-specificity default, so every existing focus rule in
+   the feature sheets still wins. */
+:where(:focus-visible) {
+  outline: var(--lr-focus-ring-width) solid var(--lr-border-focus);
+  outline-offset: var(--lr-focus-ring-offset);
+}
+
+/* Reduced motion: non-essential animation and transition time collapses to a
+   single frame. The running status dot keeps its state colour. */
+@media (prefers-reduced-motion: reduce) {
+  :where(*, *::before, *::after) {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
+}
