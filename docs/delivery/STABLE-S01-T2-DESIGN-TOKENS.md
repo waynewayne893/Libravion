@@ -12,7 +12,7 @@
 | --- | --- |
 | `libravion-design-tokens-v0.2.json`（v0.2 Complete，2026-12-12） | 本地设计归档可得，作为品牌、语义、环境、排版、间距、圆角、阴影、动效、层级的权威值 |
 | `LIBRAVION-STABLE-TRANSITION-PLAN.md` v0.2 §3 | 唯一可得的 Flight Deck 方向摘要（石墨中性底色、克制蓝紫品牌、清晰语义色） |
-| AGY / Claude Opus 5.5 设计评审原文 | **未找到**。Stage 00.3 归档已标注缺失；本轮不把任何值归因于该评审 |
+| AGY / Claude Opus 5.5 设计评审原文 | **未找到**。Stage 00.3 归档已标注缺失；本轮另检索了可访问的 3 个云端会话（其中 `LIBRAVION开发` 已翻至最早消息，整段为 ORCA 复用研究）与本地设计包 v0.2，均无该评审原文；本轮不把任何值归因于该评审 |
 | Preview.4 Human 实机验收记录 | **未找到**，同上 |
 
 石墨中性色不在 v0.2 token 内（v0.2 深色是偏海军蓝）。本轮按已批准的 Flight Deck 方向，对每个深色表面**保持 v0.2 的相对亮度、去除色相**得到石墨值，因此 v0.2 记录的对比度关系不变。该推导是本轮工程决定，**待 Human 复核**；浅色主题保持 v0.2 原值未动。
@@ -99,7 +99,7 @@
 | --- | --- |
 | `npm run typecheck`（`tsc --noEmit`） | 通过 |
 | `npm run build`（`tsc --noEmit` + vite build） | 通过，退出码 0 |
-| `npm test` | 248 项中 247 通过；唯一失败为 `release-policy.test.mjs` 的 `mkdtemp` EPERM（系统临时目录权限），改动前基线同样失败 |
+| `npm test` | 默认并行：248 项中 247 通过，唯一失败为 `release-policy.test.mjs:79` 的 `mkdtemp` EPERM，改动前基线同样失败。同一提交以 `node --test --test-concurrency=1` 串行运行 **248/248 全部通过**；该文件单独运行 6/6 通过（默认 TEMP 与覆盖 TMP 均通过）。判定为本机并行运行下的环境性问题，与本轮 CSS 无关；根因未进一步定位 |
 | 新增 `test/design-tokens.test.mjs` | 11 项全部通过 |
 | 窄窗与浮层 | `alpha2-narrow-window.test.mjs` 全部通过；`floatingLayer.tsx` 未改动 |
 | 视觉证据 | `node harness/narrow-window-check.mjs`（真实 Chrome/Edge，1440×900、1024×768、800×560）：**87 个状态、0 个失败**，其中 `focus.ringVisible`、`focus.ringNotClipped`、`floating.paletteEdge`、`overflow.*`、`composer.notCovered` 全部通过；截图与 `results.json` 落在 `reports/narrow-window/s01-t2-tokens/`（该目录被 `.gitignore` 忽略，不入库） |
@@ -108,7 +108,7 @@
 
 ## 6. 已知缺陷与剩余风险
 
-1. 深色弱化文字在悬停行（4.44:1）与选中行（4.06:1）低于 AA。该值继承自 v0.2 的 `text.muted` 与行状态底色，本轮未改规范值；测试把这两个数值钉住，避免静默漂移。修法（提亮 muted 或在这两种状态改用次级文字）会改动设计规范值，**需 Human 决定**。
+1. 深色弱化文字在悬停行（4.44:1）与选中行（4.06:1）低于 AA，**且已确认真实渲染**：`.agent-picker-item-text small`（Agent 选择器悬停/选中项内的状态说明，`AgentPicker.tsx:137`、`:151`）与 `.alpha2-dock-profile-settings kbd`（底部设置按钮悬停时的快捷键提示，`AgentBottomDock.tsx:115`）都在悬停/选中底色上使用 `--lr-text-muted`。该值继承自 v0.2 的 `text.muted` 与行状态底色，本轮未改规范值；测试把这两个数值钉住，避免静默漂移。修法（提亮 muted 或在这两种状态改用次级文字）会改动设计规范值，**需 Human 决定**。
 2. 石墨表面值是本轮推导，不是设计包内的值，待 Human 复核。
 3. 外观变化：深色表面由海军蓝转为石墨；品牌色文字改为链接蓝；主按钮 hover 由提亮改为加深；`--radius-md/lg` 收紧 2px；原先半透明的品牌软底改为规范实色。
 4. 组件层未建：规则里仍有硬编码颜色（`alpha2.css` 48 处、`styles.css` 70 处、`engineering.css` 1 处十六进制），排版与层级 token 已备但规则仍用字面量。
