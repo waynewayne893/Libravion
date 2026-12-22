@@ -38,7 +38,7 @@ kbd { padding:0 5px; border:1px solid var(--border); border-radius:3px; white-sp
 small,p { font-size:13px; color:var(--muted) }
 /* Interactive surfaces read muted text as secondary. --lr-text-muted is 4.44:1 on
    the hover row and 4.06:1 on the selected row, both under WCAG AA, so any
-   muted text inside a hovered, focused or selected control uses the secondary
+   muted text inside a hovered or selected control uses the secondary
    semantic colour instead. The global --lr-text-muted token is unchanged. */
 button:hover small, button:hover p,
 tr:hover small, tr:hover p,
