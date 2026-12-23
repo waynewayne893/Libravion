@@ -806,7 +806,9 @@ impl Server {
     fn call(&mut self, method: &str, params: Value) -> Result<Value> {
         #[cfg(target_os = "macos")]
         if let Some(chat) = &self.chat {
-            if chat.h1_only_rpc {
+            if chat.h2_auth_only {
+                chat::allow_h2_auth_rpc(method)?;
+            } else if chat.h1_only_rpc {
                 chat::allow_h1_rpc(method)?;
             } else {
                 chat::allow_rpc(method)?;

@@ -9,6 +9,8 @@ compile_error!("The synthetic desktop harness is forbidden in release builds");
 compile_error!("The H1 handshake diagnostic probe is forbidden in release builds");
 #[cfg(any(test, h1_handshake_probe))]
 pub(crate) mod h1_probe;
+#[cfg(any(test, h1_handshake_probe))]
+pub(crate) mod h2_auth_probe;
 mod home;
 mod ledger;
 pub(crate) mod policy;
@@ -87,6 +89,17 @@ pub(super) fn allow_h1_rpc(method: &str) -> Result<()> {
     }
 }
 
+pub(super) fn allow_h2_auth_rpc(method: &str) -> Result<()> {
+    match method {
+        "initialize"
+        | "config/read"
+        | "configRequirements/read"
+        | "account/login/start"
+        | "account/login/cancel" => Ok(()),
+        _ => Err("H2 认证诊断阶段仅允许 initialize、config/read、configRequirements/read、account/login/start 与 account/login/cancel".into()),
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Evidence {
     pub terminal: Option<String>,
@@ -97,6 +110,7 @@ pub(super) struct Evidence {
     pub account_dirty: bool,
     pub generation: i64,
     pub h1_only_rpc: bool,
+    pub h2_auth_only: bool,
     #[cfg(any(test, h1_handshake_probe))]
     pub observed_notifications: Vec<Value>,
     late_interrupt: Option<u64>,
@@ -147,6 +161,14 @@ impl Evidence {
             self.billing_receipt = None;
             return Ok(());
         }
+        if self.h2_auth_only
+            && v.get("id").is_none()
+            && v["method"].as_str() == Some("account/login/completed")
+        {
+            // H2 records the completion locally and validates loginId in its
+            // wait loop; it never treats this notification as account admission.
+            return Ok(());
+        }
         if v.get("id").is_none() && v["method"].as_str() == Some("remoteControl/status/changed") {
             if v["params"]["status"].as_str() == Some("disabled") {
                 return Ok(());
@@ -156,7 +178,7 @@ impl Evidence {
         }
         let ok = match v.get("method") {
             None => v.get("id").is_some(),
-            Some(method) if v.get("id").is_none() && !self.h1_only_rpc => match method.as_str() {
+            Some(method) if v.get("id").is_none() && !self.h1_only_rpc && !self.h2_auth_only => match method.as_str() {
                 Some("turn/completed" | "item/agentMessage/delta" | "item/reasoning/textDelta") => {
                     true
                 }
@@ -197,8 +219,8 @@ impl Server {
         self.input.take();
         let start = Instant::now();
         let pid = i32::try_from(self.child.id())?;
-        let graceful_ms = if evidence.h1_only_rpc { 1500 } else { 600 };
-        let total_ms = if evidence.h1_only_rpc { 2500 } else { 1600 };
+        let graceful_ms = if evidence.h1_only_rpc || evidence.h2_auth_only { 1500 } else { 600 };
+        let total_ms = if evidence.h1_only_rpc || evidence.h2_auth_only { 2500 } else { 1600 };
         let mut eof = false;
         while start.elapsed() < Duration::from_millis(total_ms) {
             for _ in 0..64 {

@@ -95,7 +95,7 @@ pub(crate) fn sanitize_json(v: &Value) -> Value {
     }
 }
 
-fn build_scope(base: &Path, home: &home::ExclusiveHome) -> Result<String> {
+pub(super) fn build_scope(base: &Path, home: &home::ExclusiveHome) -> Result<String> {
     crate::dsh_live::check_workspace(base)?;
     trust::private_dir(base)?;
     home.recheck()?;
@@ -114,7 +114,7 @@ fn build_scope(base: &Path, home: &home::ExclusiveHome) -> Result<String> {
     .to_string())
 }
 
-fn recheck_runtime(
+pub(super) fn recheck_runtime(
     base: &Path,
     install_root: &Path,
     home: &home::ExclusiveHome,
@@ -392,6 +392,9 @@ pub(crate) fn run_h1_handshake(
 
 #[cfg(h1_handshake_probe)]
 pub(crate) fn run_cli() -> Result<()> {
+    if std::env::args().nth(1).as_deref() == Some("--h2-auth") {
+        return super::h2_auth_probe::run_cli();
+    }
     let args: Vec<String> = std::env::args().collect();
     let mut base: Option<PathBuf> = None;
     let mut out: Option<PathBuf> = None;

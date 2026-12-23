@@ -1155,3 +1155,160 @@ fn h1_quarantined_ledger_interlock_is_base_scoped_while_fresh_base_is_independen
     );
     Ok(())
 }
+
+#[test]
+fn h2_auth_allowlist_is_strictly_login_only() {
+    for ok in [
+        "initialize",
+        "config/read",
+        "configRequirements/read",
+        "account/login/start",
+        "account/login/cancel",
+    ] {
+        assert!(allow_h2_auth_rpc(ok).is_ok(), "allowed {ok}");
+    }
+    for bad in [
+        "account/read",
+        "account/rateLimits/read",
+        "model/list",
+        "thread/start",
+        "thread/resume",
+        "turn/start",
+        "command/exec",
+        "mcpServer/tool/call",
+        "plugin/install",
+        "account/logout",
+    ] {
+        assert!(allow_h2_auth_rpc(bad).is_err(), "denied {bad}");
+    }
+}
+
+#[test]
+fn h2_auth_matches_login_id_and_quarantines_lifecycle() -> Result<()> {
+    for mode in ["login-success", "login-rejected"] {
+        let s = Sandbox::new();
+        let install = s.0.join("package");
+        let peer = install.join("peer.mjs");
+        let ready = s.0.join("ready.json");
+        let opts = h2_auth_probe::H2AuthOptions {
+            custom_boot: Some(A),
+            wait_timeout: Duration::from_millis(300),
+            open_browser: false,
+            cancel_file: None,
+            ready_file: Some(&ready),
+        };
+        let receipt = h2_auth_probe::run_h2_auth_handshake(
+            &s.0,
+            &install,
+            &[peer.to_str().unwrap(), mode],
+            &opts,
+        )?;
+
+        let success = mode == "login-success";
+        assert_eq!(receipt["auth"]["outcome"], if success { "success" } else { "rejected" });
+        assert_eq!(receipt["auth"]["completionSuccess"], success);
+        assert_eq!(receipt["auth"]["matchedCompletionCount"], 1);
+        assert_eq!(receipt["auth"]["unmatchedCompletionCount"], 1);
+        assert_eq!(receipt["auth"]["loginStartCount"], 1);
+        assert_eq!(receipt["auth"]["loginCancelCount"], 0);
+        assert_eq!(receipt["authOk"], success);
+        assert_eq!(receipt["handshakeOk"], true);
+        assert_eq!(receipt["shutdown"]["ledgerLease"], "QUARANTINED");
+        assert_eq!(receipt["shutdown"]["ledgerReason"], "HELPER_SCOPE_UNCONFIRMED");
+        assert_eq!(receipt["shutdown"]["descendants"], "UNKNOWN");
+        assert_eq!(receipt["auth"]["autoRetry"], false);
+
+        assert!(receipt["protocolSteps"]["accountLoginStart"]
+            .get("authUrl")
+            .is_none());
+        assert!(!receipt.to_string().contains("oauth/authorize"));
+        assert_eq!(receipt["allowedRpcScope"].as_array().unwrap().len(), 6);
+        assert!(!receipt["allowedRpcScope"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|v| v == "account/read"));
+
+        let ready_text = fs::read_to_string(&ready)?;
+        assert!(ready_text.contains("\"loginId\":\"fixture\""));
+        assert!(!ready_text.contains("oauth"));
+    }
+    Ok(())
+}
+
+#[test]
+fn h2_auth_times_out_cancels_once_and_never_retries() -> Result<()> {
+    let s = Sandbox::new();
+    let install = s.0.join("package");
+    let peer = install.join("peer.mjs");
+    let opts = h2_auth_probe::H2AuthOptions {
+        custom_boot: Some(A),
+        wait_timeout: Duration::from_millis(250),
+        open_browser: false,
+        cancel_file: None,
+        ready_file: None,
+    };
+    let receipt = h2_auth_probe::run_h2_auth_handshake(
+        &s.0,
+        &install,
+        &[peer.to_str().unwrap(), "login-wrong"],
+        &opts,
+    )?;
+    assert_eq!(receipt["auth"]["outcome"], "timed_out");
+    assert_eq!(receipt["auth"]["loginStartCount"], 1);
+    assert_eq!(receipt["auth"]["loginCancelCount"], 1);
+    assert_eq!(receipt["auth"]["cancelStatus"], "canceled");
+    assert_eq!(receipt["auth"]["completionSuccess"], Value::Null);
+    assert_eq!(receipt["auth"]["unmatchedCompletionCount"], 1);
+    assert_eq!(receipt["auth"]["autoRetry"], false);
+    assert_eq!(receipt["authOk"], false);
+    assert_eq!(receipt["shutdown"]["ledgerLease"], "QUARANTINED");
+    assert_eq!(receipt["shutdown"]["ledgerReason"], "HELPER_SCOPE_UNCONFIRMED");
+    Ok(())
+}
+
+#[test]
+fn h2_auth_accepts_control_file_cancel_without_retry() -> Result<()> {
+    let s = Sandbox::new();
+    let install = s.0.join("package");
+    let peer = install.join("peer.mjs");
+    let cancel = s.0.join("cancel.flag");
+    fs::write(&cancel, b"cancel\n")?;
+    let opts = h2_auth_probe::H2AuthOptions {
+        custom_boot: Some(A),
+        wait_timeout: Duration::from_secs(2),
+        open_browser: false,
+        cancel_file: Some(&cancel),
+        ready_file: None,
+    };
+    let receipt = h2_auth_probe::run_h2_auth_handshake(
+        &s.0,
+        &install,
+        &[peer.to_str().unwrap(), "login-wrong"],
+        &opts,
+    )?;
+    assert_eq!(receipt["auth"]["outcome"], "cancelled");
+    assert_eq!(receipt["auth"]["loginStartCount"], 1);
+    assert_eq!(receipt["auth"]["loginCancelCount"], 1);
+    assert_eq!(receipt["auth"]["cancelStatus"], "canceled");
+    assert_eq!(receipt["authOk"], false);
+    assert_eq!(receipt["shutdown"]["ledgerLease"], "QUARANTINED");
+    Ok(())
+}
+
+#[test]
+fn h2_validate_auth_url_rejects_non_official_and_bad_callbacks() {
+    assert!(h2_auth_probe::validate_auth_url(
+        "https://auth.openai.com/oauth/authorize?state=x&redirect_uri=http%3A%2F%2F127.0.0.1%3A1455%2Fauth%2Fcallback"
+    ));
+    for bad in [
+        "http://auth.openai.com/oauth/authorize?redirect_uri=http%3A%2F%2F127.0.0.1%3A1455%2Fauth%2Fcallback",
+        "https://chatgpt.com/oauth/authorize?redirect_uri=http%3A%2F%2F127.0.0.1%3A1455%2Fauth%2Fcallback",
+        "https://auth.openai.com/oauth/authorize?redirect_uri=https%3A%2F%2Fevil.example%2Fauth%2Fcallback",
+        "https://auth.openai.com/oauth/authorize?redirect_uri=http%3A%2F%2F127.0.0.1%3A1455%2Fother",
+        "https://auth.openai.com/other?redirect_uri=http%3A%2F%2F127.0.0.1%3A1455%2Fauth%2Fcallback",
+        "https://auth.openai.com/oauth/authorize",
+    ] {
+        assert!(!h2_auth_probe::validate_auth_url(bad), "rejected {bad}");
+    }
+}
