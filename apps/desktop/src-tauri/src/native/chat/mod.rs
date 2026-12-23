@@ -3,7 +3,10 @@ use super::*;
 use ledger::Ledger;
 use rusqlite::params;
 use std::{ffi::c_void, os::unix::process::CommandExt, sync::atomic::Ordering};
+#[cfg(all(b1_ui_fixture, not(debug_assertions)))]
+compile_error!("The synthetic desktop harness is forbidden in release builds");
 mod ledger;
+pub(crate) mod product;
 #[cfg(test)]
 mod tests;
 mod trust;
@@ -186,7 +189,7 @@ impl Server {
 // effective no-tools policy and exclusive provider home have all been proven.
 enum Profile {
     Official,
-    #[cfg(test)]
+    #[cfg(any(test, b1_ui_fixture))]
     Fixture {
         install: PathBuf,
         epoch: String,
@@ -200,10 +203,11 @@ impl Profile {
     fn helpers_cleared(&self) -> bool {
         match self {
             Self::Official => false,
-            #[cfg(test)]
+            #[cfg(any(test, b1_ui_fixture))]
             Self::Fixture { mode, .. } => matches!(
                 *mode,
-                "allow"
+                "desktop"
+                    | "allow"
                     | "persistent"
                     | "failed"
                     | "chat-stderr"
@@ -221,7 +225,7 @@ impl Profile {
     fn epoch(&self) -> Result<String> {
         match self {
             Self::Official => boot(),
-            #[cfg(test)]
+            #[cfg(any(test, b1_ui_fixture))]
             Self::Fixture { epoch, .. } => Ok(epoch.clone()),
         }
     }
@@ -230,7 +234,7 @@ impl Profile {
             Self::Official => {
                 Err("BLOCKED：发行来源、签名、辅助程序、账户与有效工具权限尚未核验".into())
             }
-            #[cfg(test)]
+            #[cfg(any(test, b1_ui_fixture))]
             Self::Fixture { install, .. } => trust::inspect(install),
         }
     }
@@ -244,12 +248,12 @@ impl Profile {
             .stderr(Stdio::piped());
         match self {
             Self::Official => return Err("真实 Provider 未准入".into()),
-            #[cfg(test)]
+            #[cfg(any(test, b1_ui_fixture))]
             Self::Fixture { install, mode, .. } => {
                 cmd.arg(install.join("peer.mjs")).arg(mode);
             }
         }
-        #[cfg(test)]
+        #[cfg(any(test, b1_ui_fixture))]
         return Ok(cmd);
     }
 }
@@ -264,6 +268,7 @@ struct Owner {
     server: Option<Server>,
     thread: Option<String>,
     next: u64,
+    session: Option<i64>,
 }
 
 impl Owner {
@@ -283,6 +288,7 @@ impl Owner {
             server: None,
             thread: None,
             next: 0,
+            session: None,
         })
     }
     fn approve(&mut self, reviewed: &str) -> Result<()> {
@@ -367,16 +373,25 @@ impl Owner {
         let gen = self.gen;
         self.next += 1;
         let id = format!("{}:{gen}:{}", self.epoch, self.next);
-        server.events.scope(gen, &id);
+        server.events.scope(self.session.unwrap_or(gen), &id);
         server.chat.as_mut().unwrap().terminal = None;
         let thread = server
             .prepare(self.thread.as_deref(), model, None)?
             .thread_id;
         self.thread = Some(thread.clone());
-        db.execute(
+        let tx = db.unchecked_transaction()?;
+        tx.execute(
             "INSERT INTO request(generation,id,thread) VALUES(?,?,?)",
             params![gen, id, thread],
         )?;
+        if let Some(session) = self.session {
+            if tx.execute("UPDATE chat_session SET thread=?1 WHERE id=?2 AND generation=?3 AND (thread IS NULL OR thread=?1)",params![thread,session,gen])?!=1 {return Err("会话归属错误".into())}
+            tx.execute(
+                "INSERT INTO chat_message(request_id,session,prompt) VALUES(?,?,?)",
+                params![id, session, prompt],
+            )?;
+        }
+        tx.commit()?;
         let mut native = None;
         let result=server.submit(&thread,model,None,&id,prompt,|turn|{
             if db.execute("UPDATE request SET turn=?,business='RUNNING' WHERE id=? AND generation=? AND thread=? AND business='PREPARED'",params![turn,id,gen,thread])?!=1{return Err("请求登记失败".into())}
@@ -480,15 +495,4 @@ impl Drop for Owner {
     fn drop(&mut self) {
         let _ = self.close();
     }
-}
-
-pub(crate) fn status() -> Value {
-    let candidate = trust::inspect(Path::new(trust::INSTALL))
-        .ok()
-        .map(|(path, manifest)| {
-            use sha2::{Digest, Sha256};
-            json!({"path":path,"manifest":trust::hex(&Sha256::digest(manifest.as_bytes()))})
-        });
-    json!({"connected":false,"providerAllowed":false,"reason":"policy_unverified",
-           "candidate":candidate,"bootReadable":boot().is_ok()})
 }

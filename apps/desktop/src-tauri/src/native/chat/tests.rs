@@ -401,3 +401,28 @@ fn corrupt_missing_symlink_and_legacy_ledger_deny() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn product_idle_exit_and_background_freeze_before_new_session() -> Result<()> {
+    use product::{Action, Host};
+    for mode in ["chat-exit", "chat-background"] {
+        let s = Sandbox::new();
+        let mut o = s.approved(mode)?;
+        o.start()?;
+        assert_eq!(o.send("plain", "hi")?, "hello");
+        if mode == "chat-exit" {
+            let limit = Instant::now() + Duration::from_secs(3);
+            while o.server.as_mut().unwrap().child.try_wait()?.is_none() {
+                assert!(Instant::now() < limit);
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        }
+        let host = Host::with_owner(o)?;
+        let snapshot = host.handle(Action::Status)?;
+        assert_eq!(snapshot["connected"], false, "{mode} stale live status");
+        assert_eq!(snapshot["locked"], true);
+        assert!(host.handle(Action::New).is_err());
+        host.shutdown();
+    }
+    Ok(())
+}

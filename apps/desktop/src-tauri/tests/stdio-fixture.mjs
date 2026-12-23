@@ -68,6 +68,7 @@ const edit = { type:'fileChange', id:'edit', status:'inProgress',
   changes:[{path:'src/example.txt',kind:{type:'update'},diff:'-before\n+after'}] }
 const notify = (method, fields) => emit({method,params:{threadId,turnId:'turn-1',...fields}})
 
+let activeDesktop
 for await (const line of createInterface({ input: process.stdin })) {
   const { method, id, params, result } = JSON.parse(line)
   if (engineering && !method) {
@@ -197,6 +198,14 @@ for await (const line of createInterface({ input: process.stdin })) {
       break
     }
     case 'turn/interrupt':
+      if (mode==='desktop') {
+        assert.deepEqual(params,{threadId:activeDesktop.thread,turnId:activeDesktop.id})
+        clearInterval(activeDesktop.timer)
+        respond({})
+        activeDesktop.send('turn/completed',{turn:{id:activeDesktop.id,status:'interrupted'}})
+        activeDesktop=null
+        break
+      }
       assert.deepEqual(params,{threadId,turnId:'turn-1'})
       if (mode==='cancel-first') emit({method:'turn/completed',params:{threadId,turn:{id:'turn-1',status:'interrupted'}}})
       respond({})
@@ -221,11 +230,35 @@ for await (const line of createInterface({ input: process.stdin })) {
       assert.deepEqual(params.sandboxPolicy,{type:'readOnly',networkAccess:false})
       if (engineering) assert.equal(params.approvalsReviewer,'user')
       else assert.deepEqual(params.environments, [])
-      assert.deepEqual(params.input, [{ type: 'text', text: 'hi', text_elements: [] }])
+      if (mode!=='desktop') assert.deepEqual(params.input, [{ type: 'text', text: 'hi', text_elements: [] }])
       assert.equal(params.effort ?? null, admittedThread.effort)
       if (mode==='forbidden') {
         emit({id:900,method:'item/commandExecution/requestApproval',params:{}})
         continue
+      }
+      if (mode==='desktop'){
+        assert.equal(params.model,'plain')
+        assert.equal(params.input.length,1)
+        assert.equal(params.input[0].type,'text')
+        assert.ok(!activeDesktop)
+        const input=params.input[0].text
+        const send=(method,extra)=>emit({method,params:{threadId:params.threadId,turnId,...extra}})
+        respond({turn:{id:turnId,status:'inProgress'}})
+        if(input==='[simulate-eof]') process.exit(23)
+        const chunks=['已收到','你的消息','「'+input+'」。','这是第 '+started+' 轮','合成回复。']
+        send('item/started',{item:{id:'answer',type:'agentMessage'}})
+        let i=0
+        const timer=setInterval(()=>{
+          if(i<chunks.length)send('item/agentMessage/delta',{itemId:'answer',delta:chunks[i++]})
+          else {
+            clearInterval(timer)
+            send('item/completed',{item:{id:'answer',type:'agentMessage',text:chunks.join('')}})
+            send('turn/completed',{turn:{id:turnId,status:'completed'}})
+            activeDesktop=null
+          }
+        },input==='[slow]'?2000:320)
+        activeDesktop={id:turnId,thread:params.threadId,timer,send}
+        break
       }
       if (mode==='lost') process.exit(23)
       const send=(method,extra)=>emit({method,params:{threadId:params.threadId,turnId,...extra}})

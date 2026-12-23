@@ -147,7 +147,7 @@ fn manifest(path: &Path, exe: &Path, out: &mut Vec<Value>, depth: u8) -> Result<
     Ok(())
 }
 
-pub const INSTALL: &str = "/opt/libravion-codex/0.179.0";
+pub const INSTALL: &str = "/Applications/ChatGPT.app/Contents/Resources/codex-cli";
 
 // Only the fixed package root is discoverable in production. No PATH, npm,
 // shell, environment override, project or mutable cask symlink.
@@ -156,10 +156,14 @@ pub fn inspect(root: &Path) -> Result<(PathBuf, String)> {
         for dir in root.ancestors().skip(1) {
             checked(dir)?;
         }
-    } else if !cfg!(test) || !root.starts_with("/private/tmp") {
+    } else if !cfg!(any(test, b1_ui_fixture)) || !root.starts_with("/private/tmp") {
         return Err("不支持此来源".into());
     }
-    let exe = root.join("bin/codex");
+    let exe = root.join(if root == Path::new(INSTALL) {
+        "CodexCLI.app/Contents/MacOS/codex"
+    } else {
+        "bin/codex"
+    });
     if !root.is_absolute() || exe.canonicalize()?.as_os_str() != exe.as_os_str() {
         return Err("需要规范绝对路径".into());
     }
@@ -173,4 +177,40 @@ pub fn inspect(root: &Path) -> Result<(PathBuf, String)> {
 
 pub fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+// Discovery is deliberately separate from eligibility. No code in a
+// discovered installation is run, including the bin/codex launcher.
+pub(super) fn installations() -> Vec<Value> {
+    let mut roots = vec![PathBuf::from(INSTALL)];
+    if let Some(home) = std::env::var_os("HOME") {
+        roots.push(PathBuf::from(home).join("Desktop/ChatGPT.app/Contents/Resources/codex-cli"));
+    }
+    roots.into_iter().filter(|p|p.is_absolute() && p.exists()).map(|root|{
+        let exe=root.join("CodexCLI.app/Contents/MacOS/codex");
+        let result=(|| -> Result<Value> {
+            if exe.canonicalize()?.as_os_str()!=exe.as_os_str(){return Err("路径包含链接".into())}
+            let mut files=Vec::new();
+            manifest(&root,&exe,&mut files,0)?;
+            let binary=files.iter().find(|row|row[0]==json!(exe)).ok_or("缺少程序")?;
+            let mut hashes=String::new();
+            for row in &files {
+                if let Some(digest)=row[2].as_str() {
+                    let rel=Path::new(row[0].as_str().ok_or("路径无效")?).strip_prefix(&root)?;
+                    hashes.push_str(&format!("{digest}  {}\n",rel.display()));
+                }
+            }
+            let meta:Value=serde_json::from_reader(checked(&root.join("codex-package.json"))?)?;
+            let requirement="anchor apple generic and identifier \"codex\" and certificate leaf[subject.OU] = \"2DC432GLL2\" and certificate leaf[field.1.2.840.113635.100.6.1.13] exists";
+            let verifies=|req:&str|std::process::Command::new("/usr/bin/codesign")
+                .env_clear().args(["--verify","--strict"]).arg(format!("-R={req}")).arg(&exe)
+                .output().is_ok_and(|o|o.status.success());
+            let signed=verifies(requirement);
+            let current=signed && verifies(&format!("{requirement} and certificate leaf = H\"b9ba257d837a771b72554d380718f98561baa486\""));
+            let ancestors=root.ancestors().skip(1).all(|p|checked(p).is_ok());
+            Ok(json!({"path":exe,"version":meta["version"],"arch":"arm64","sha":binary[2],
+                "package":hex(&Sha256::digest(hashes.as_bytes())),"team":signed,"current":current,"ancestors":ancestors}))
+        })();
+        result.unwrap_or_else(|_|json!({"path":exe,"error":"程序、权限或清单无法核验"}))
+    }).collect()
 }

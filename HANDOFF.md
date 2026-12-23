@@ -1,5 +1,12 @@
 # 当前交接
 
+## LIBRAVION-ENG-MAC-001-B1-CLOSE-001 · READY_FOR_B1_FINAL_REVIEW
+
+- 输入 8ad1868e33eab635f371f2e0cc82e16f58baa64b。task/macos-b1-product-integration 复用聊天 owner 与工作台会话视图，单独的合成测试构建在真实 Tauri 窗口验证批准、聊天、中断、关闭、历史与异常重开。已用一次针对性修复，根退出后禁止显示连接或新建会话。
+- ARM64 check、dev 和未打包 release 通过，Rust 336 通过、3 原有忽略，前端 255 通过、类型与构建通过。原始日志和界面证据在相邻 macos-development/B1-CLOSE。普通构建不包含测试 Provider。
+- 真实 Provider BLOCKED。内嵌 CLI 通过 Apple 团队签名要求，叶证书摘要与当前允许列表不同，实际工具限制、辅助进程和独占 Home 未证实。未运行真实 Codex 或模型。Windows 原生回归、独立复核、人工验收、真实 Provider 专项授权均待办。
+
+
 ## LIBRAVION-ENG-MAC-001-B1-REAUTH-001 · BLOCKED
 
 - 本地 B0 冻结提交 752138ed3deec27c29eaae65363beca2fdcaf6d3，独立分支 task/macos-b1-codex-runtime。仅受控夹具走独占 stdio、SQLite 租约与异常恢复。CHAT_ONLY_QUIESCED 仅限经审核聊天域，不能解工程或更新锁。
