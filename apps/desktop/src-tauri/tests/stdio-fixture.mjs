@@ -2,6 +2,7 @@
 import { createInterface } from 'node:readline'
 import assert from 'node:assert/strict'
 
+import { spawn } from 'node:child_process'
 const emit = v => console.log(JSON.stringify(v))
 const mode = process.argv[2] ?? 'allow'
 let threadId, model, created=0, started=0, accounts=0, resources=0, catalogs=0
@@ -197,6 +198,7 @@ for await (const line of createInterface({ input: process.stdin })) {
     }
     case 'turn/interrupt':
       assert.deepEqual(params,{threadId,turnId:'turn-1'})
+      if (mode==='cancel-first') emit({method:'turn/completed',params:{threadId,turn:{id:'turn-1',status:'interrupted'}}})
       respond({})
       // Deliberately still running after acknowledgement.
       emit({method:'item/agentMessage/delta',params:{threadId,turnId:'turn-1',itemId:'i',delta:'still running'}})
@@ -244,7 +246,7 @@ for await (const line of createInterface({ input: process.stdin })) {
         send('item/started', { item })
         send('item/completed', { item })
       }
-      if (mode.startsWith('cancel-')) break
+      if (mode.startsWith('cancel-') && !(mode==='cancel-first' && started>1)) break
       if (mode==='crash') process.exit(24)
       if (mode==='failed') {
         send('turn/completed',{turn:{id:turnId,status:'failed'}})
@@ -261,10 +263,22 @@ for await (const line of createInterface({ input: process.stdin })) {
       history.get(params.threadId).push({...saved,id:turnId})
       send('turn/completed',{turn:{id:turnId,status:'completed'}})
       send('item/agentMessage/delta',{itemId:'i',delta:'late'})
+      if (mode==='chat-background') send('item/started',{item:tool})
+      if (mode==='chat-exit') process.exit(0)
       if (mode==='exit') process.exit(25)
       break
     }
     default:
       throw Error('unexpected method')
   }
+}
+
+if (mode==='chat-hang') setInterval(()=>{},1000)
+if (mode==='chat-stderr') process.stderr.write('x'.repeat(256*1024))
+if (['chat-residual','chat-escape','chat-detached'].includes(mode)) {
+  // Fixed finite lifetime, no parent supervision after the leader exits.
+  const separate = mode!=='chat-residual'
+  const helper=spawn(process.execPath,['-e','setTimeout(()=>{},2300)'],
+    {detached:separate, stdio:mode==='chat-escape'?['ignore','inherit','inherit']:'ignore'})
+  helper.unref()
 }

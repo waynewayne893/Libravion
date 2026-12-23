@@ -1,5 +1,11 @@
 # 当前交接
 
+## LIBRAVION-ENG-MAC-001-B1-REAUTH-001 · BLOCKED
+
+- 本地 B0 冻结提交 752138ed3deec27c29eaae65363beca2fdcaf6d3，独立分支 task/macos-b1-codex-runtime。仅受控夹具走独占 stdio、SQLite 租约与异常恢复。CHAT_ONLY_QUIESCED 仅限经审核聊天域，不能解工程或更新锁。
+- macOS 生产窗口只开放状态查询，未接通真实批准、聊天或恢复。真实发行包身份、helper、共享 home、有效无工具策略均缺证。不得启动实际 Provider。
+- ARM64 check、dev build、Rust 335 通过和 3 忽略，前端 typecheck、255 测试、build 及 3 项嵌入检查通过。已使用一次针对性修复。系统重启仅模拟，Windows、独立复核、人工验收均待办。证据见相邻 macos-development/B1。
+
 ## LIBRAVION-ENG-MAC-001-B0 · 2026-12-22 · READY_FOR_WINDOWS_VALIDATION
 
 - 本地未提交候选 `task/macos-p0-compile` 基于 `integration/stable-track-a@9f03336ccc22a48d56df75cbf3e8963a752c9c5e`。macOS ARM64 离线 check、原生 dev 构建、前端 typecheck 和 build 通过。Rust 325 通过、0 失败、原有 3 忽略，前端 255 通过。原 43 项逐名复核见本地交付包 B0-REGRESSION-MATRIX.md。

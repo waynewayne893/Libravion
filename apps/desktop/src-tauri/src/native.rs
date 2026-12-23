@@ -1,4 +1,6 @@
 use crate::{events::Events, Result};
+#[cfg(target_os = "macos")]
+pub(crate) mod chat;
 mod terminal;
 mod login;
 use serde::Serialize;
@@ -235,6 +237,10 @@ impl Registry {
 
 type WriteRequest = (Value, std::sync::mpsc::SyncSender<std::io::Result<()>>);
 pub struct Server {
+    #[cfg(target_os = "macos")]
+    chat: Option<chat::Evidence>,
+    #[cfg(target_os = "macos")]
+    stderr_eof: std::sync::Arc<std::sync::atomic::AtomicBool>,
     child: Child,
     pub control: crate::stop::Control,
     pub(crate) job: Option<crate::engineering::Job>,
@@ -288,6 +294,10 @@ impl Drop for Server {
 }
 impl Server {
     pub(crate) fn shutdown(&mut self, reason: &'static str) -> Result<()> {
+        #[cfg(target_os = "macos")]
+        if self.chat.is_some() {
+            return self.close_chat();
+        }
         if self.exited {
             return Ok(());
         }
@@ -576,7 +586,7 @@ impl Server {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
         #[cfg(windows)]
-        let (mut child, tree) = ProcessTree::spawn(&mut cmd, |host, child| {
+        let (child, tree) = ProcessTree::spawn(&mut cmd, |host, child| {
             (cfg!(test) && fixture)
                 || (!matches!(
                     child.integrity,
@@ -585,11 +595,15 @@ impl Server {
                     && child.rid <= host.rid)
         })?;
         #[cfg(not(windows))]
-        let mut child = if cfg!(test) && fixture {
+        let child = if cfg!(test) && fixture {
             cmd.spawn()?
         } else {
             return Err("process isolation unavailable on this platform".into());
         };
+        Self::attach(child, #[cfg(windows)] tree)
+    }
+
+    fn attach(mut child: Child, #[cfg(windows)] tree: ProcessTree) -> Result<Self> {
         // A dead reader must not hold the runtime mutex indefinitely. Only
         // one frame may be outstanding. A timeout always retires the process.
         let mut pipe = child.stdin.take().unwrap();
@@ -606,18 +620,27 @@ impl Server {
         let input = Some(writer);
         let mut reader = BufReader::new(child.stdout.take().unwrap());
         let mut stderr = BufReader::new(child.stderr.take().unwrap());
+        #[cfg(target_os = "macos")]
+        let stderr_eof = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        #[cfg(target_os = "macos")]
+        let eof = stderr_eof.clone();
         let (errors, diagnostics) = sync_channel(4);
         std::thread::spawn(move || {
             let mut line = vec![];
             loop {
                 line.clear();
                 match (&mut stderr).take(8192).read_until(b'\n', &mut line) {
-                    Ok(0) | Err(_) => break,
-                    _ => {
+                    #[cfg(target_os = "macos")]
+                    Ok(0) => {
+                        eof.store(true, std::sync::atomic::Ordering::Release);
+                        break;
+                    }
+                    Ok(n) if n > 0 => {
                         if let Some(reason) = category(&line) {
                             let _ = errors.try_send(reason);
                         }
                     }
+                    _ => break,
                 }
             }
         });
@@ -630,6 +653,10 @@ impl Server {
             }
         });
         Ok(Self {
+            #[cfg(target_os = "macos")]
+            chat: None,
+            #[cfg(target_os = "macos")]
+            stderr_eof,
             diagnostics,
             job: None,
             control: Default::default(),
@@ -734,6 +761,13 @@ impl Server {
                 }
             }
         };
+        #[cfg(target_os = "macos")]
+        if let Some(chat) = &mut self.chat {
+            if chat.retire_interrupt(&v) {
+                return Ok(Value::Null);
+            }
+            chat.observe(&v)?;
+        }
         if v.get("id").is_some() && v.get("method").is_some() {
             if self.events.turn.is_some() && !self.stop.requested
                 && self.job.as_ref().is_some_and(|job| job.request(&v).is_ok()) {
@@ -747,6 +781,10 @@ impl Server {
         Ok(v)
     }
     fn call(&mut self, method: &str, params: Value) -> Result<Value> {
+        #[cfg(target_os = "macos")]
+        if self.chat.is_some() {
+            chat::allow_rpc(method)?;
+        }
         self.seq += 1;
         self.write(json!({"id":self.seq,"method":method,"params":params}))?;
         let deadline = Instant::now() + Duration::from_secs(35);
@@ -1162,6 +1200,10 @@ impl Server {
                     Some("completed" | "failed" | "interrupted")
                 )
             {
+                #[cfg(target_os = "macos")]
+                if let Some(chat) = &mut self.chat {
+                    chat.terminal = p["turn"]["status"].as_str().map(str::to_owned);
+                }
                 self.stop.terminated = true;
                 self.events
                     .data("turn.terminated", json!({"status":p["turn"]["status"]}));

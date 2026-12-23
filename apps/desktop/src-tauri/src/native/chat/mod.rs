@@ -1,0 +1,494 @@
+//! A chat-only lease. No tree-exit token is produced or consumed here.
+use super::*;
+use ledger::Ledger;
+use rusqlite::params;
+use std::{ffi::c_void, os::unix::process::CommandExt, sync::atomic::Ordering};
+mod ledger;
+#[cfg(test)]
+mod tests;
+mod trust;
+
+extern "C" {
+    fn sysctlbyname(
+        name: *const i8,
+        old: *mut c_void,
+        len: *mut usize,
+        new: *mut c_void,
+        size: usize,
+    ) -> i32;
+    fn getpgid(pid: i32) -> i32;
+    fn kill(pid: i32, signal: i32) -> i32;
+}
+
+fn valid_boot(id: &str) -> bool {
+    id.len() == 36
+        && id.bytes().enumerate().all(|(i, b)| {
+            if [8, 13, 18, 23].contains(&i) {
+                b == b'-'
+            } else {
+                b.is_ascii_hexdigit()
+            }
+        })
+        && id.bytes().any(|b| b != b'-' && b != b'0')
+}
+fn boot() -> Result<String> {
+    let mut buf = [0u8; 37];
+    let mut len = buf.len();
+    // SAFETY: fixed NUL-terminated name, bounded output, no write request.
+    if unsafe {
+        sysctlbyname(
+            c"kern.bootsessionuuid".as_ptr(),
+            buf.as_mut_ptr().cast(),
+            &mut len,
+            std::ptr::null_mut(),
+            0,
+        )
+    } != 0
+        || len != 37
+        || buf[36] != 0
+    {
+        return Err("无法读取系统启动代次".into());
+    }
+    let value = std::str::from_utf8(&buf[..36])?;
+    if !valid_boot(value) {
+        return Err("启动代次无效".into());
+    }
+    Ok(value.to_ascii_lowercase())
+}
+
+pub(super) fn allow_rpc(method: &str) -> Result<()> {
+    match method {
+        "initialize"
+        | "model/list"
+        | "account/read"
+        | "account/rateLimits/read"
+        | "thread/start"
+        | "thread/read"
+        | "turn/start" => Ok(()),
+        _ => Err("聊天 RPC 未授权".into()),
+    }
+}
+
+#[derive(Default)]
+pub(super) struct Evidence {
+    pub terminal: Option<String>,
+    late_interrupt: Option<u64>,
+    anomaly: bool,
+    waited: Option<std::process::ExitStatus>,
+    forced: bool,
+    drained: bool,
+    group: &'static str,
+}
+
+impl Evidence {
+    // An interrupt reply may follow its terminal. Retire only that exact
+    // sequence from this connection, never a request or an unrelated id.
+    pub(super) fn retire_interrupt(&mut self, v: &Value) -> bool {
+        if self.late_interrupt.is_some()
+            && v["id"].as_u64() == self.late_interrupt
+            && v.get("method").is_none()
+            && v["result"] == json!({})
+            && v.get("error").is_none()
+        {
+            self.late_interrupt = None;
+            return true;
+        }
+        false
+    }
+    pub(super) fn observe(&mut self, v: &Value) -> Result<()> {
+        let ok = match v.get("method") {
+            None => v.get("id").is_some(),
+            Some(method) if v.get("id").is_none() => match method.as_str() {
+                Some("turn/completed" | "item/agentMessage/delta" | "item/reasoning/textDelta") => {
+                    true
+                }
+                Some("item/started" | "item/completed") => matches!(
+                    v["params"]["item"]["type"].as_str(),
+                    Some("agentMessage" | "userMessage" | "reasoning" | "plan")
+                ),
+                _ => false,
+            },
+            _ => false,
+        };
+        if !ok {
+            self.anomaly = true;
+            return Err("收到非聊天事件".into());
+        }
+        Ok(())
+    }
+}
+
+fn group_state(result: std::io::Result<()>) -> &'static str {
+    match result {
+        Ok(()) => "KNOWN_RESIDUAL",
+        Err(e) if e.raw_os_error() == Some(3) => "EMPTY_OBSERVED",
+        Err(_) => "UNKNOWN",
+    }
+}
+
+impl Server {
+    pub(super) fn close_chat(&mut self) -> Result<()> {
+        let evidence = self.chat.as_mut().unwrap();
+        if self.exited {
+            return Ok(());
+        }
+        self.input.take();
+        let start = Instant::now();
+        let pid = i32::try_from(self.child.id())?;
+        let mut eof = false;
+        while start.elapsed() < Duration::from_millis(1600) {
+            for _ in 0..64 {
+                match self.frames.try_recv() {
+                    Ok(Ok(frame)) => {
+                        let _ = evidence.observe(&frame);
+                    }
+                    Ok(Err("标准输出已关闭")) => eof = true,
+                    Ok(Err(_)) => evidence.anomaly = true,
+                    Err(_) => break,
+                }
+            }
+            if evidence.waited.is_none() {
+                evidence.waited = self.child.try_wait()?;
+                if evidence.waited.is_none()
+                    && !evidence.forced
+                    && start.elapsed() > Duration::from_millis(600)
+                {
+                    evidence.forced = true;
+                    // Only our unreaped direct child. No saved pid or group kill.
+                    if pid > 1 && unsafe { getpgid(pid) } == pid {
+                        self.child.kill()?
+                    }
+                }
+            }
+            evidence.drained = eof && self.stderr_eof.load(Ordering::Acquire);
+            if evidence.waited.is_some() && evidence.drained {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10))
+        }
+        // Signal zero only probes existence. A recycled group can only block.
+        evidence.group = group_state(if pid <= 1 {
+            Err(std::io::ErrorKind::InvalidInput.into())
+        } else if unsafe { kill(-pid, 0) } == 0 {
+            Ok(())
+        } else {
+            Err(std::io::Error::last_os_error())
+        });
+        self.exited = evidence.waited.is_some();
+        if !self.exited {
+            return Err("根进程退出未确认".into());
+        }
+        Ok(())
+    }
+}
+
+// Production cannot construct a reviewed launch until the publisher, package,
+// effective no-tools policy and exclusive provider home have all been proven.
+enum Profile {
+    Official,
+    #[cfg(test)]
+    Fixture {
+        install: PathBuf,
+        epoch: String,
+        mode: &'static str,
+    },
+}
+impl Profile {
+    // Explicit positive review of the fixed peer's no-helper branches.
+    // Unknown or independent helpers need separate exit evidence. Empty
+    // pipes + empty outer group do not establish that evidence.
+    fn helpers_cleared(&self) -> bool {
+        match self {
+            Self::Official => false,
+            #[cfg(test)]
+            Self::Fixture { mode, .. } => matches!(
+                *mode,
+                "allow"
+                    | "persistent"
+                    | "failed"
+                    | "chat-stderr"
+                    | "cancel-first"
+                    | "cancel-early"
+                    | "cancel-disconnect"
+                    | "forbidden"
+                    | "chat-exit"
+                    | "crash"
+                    | "chat-background"
+                    | "chat-hang"
+            ),
+        }
+    }
+    fn epoch(&self) -> Result<String> {
+        match self {
+            Self::Official => boot(),
+            #[cfg(test)]
+            Self::Fixture { epoch, .. } => Ok(epoch.clone()),
+        }
+    }
+    fn approved_package(&self) -> Result<(PathBuf, String)> {
+        match self {
+            Self::Official => {
+                Err("BLOCKED：发行来源、签名、辅助程序、账户与有效工具权限尚未核验".into())
+            }
+            #[cfg(test)]
+            Self::Fixture { install, .. } => trust::inspect(install),
+        }
+    }
+    fn command(&self, exe: &Path, dir: &Path) -> Result<Command> {
+        let mut cmd = Command::new(exe);
+        cmd.env_clear()
+            .current_dir(dir)
+            .process_group(0)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        match self {
+            Self::Official => return Err("真实 Provider 未准入".into()),
+            #[cfg(test)]
+            Self::Fixture { install, mode, .. } => {
+                cmd.arg(install.join("peer.mjs")).arg(mode);
+            }
+        }
+        #[cfg(test)]
+        return Ok(cmd);
+    }
+}
+
+struct Owner {
+    ledger: Ledger,
+    profile: Profile,
+    base: PathBuf,
+    gen: i64,
+    pin: String,
+    epoch: String,
+    server: Option<Server>,
+    thread: Option<String>,
+    next: u64,
+}
+
+impl Owner {
+    fn open(base: &Path, profile: Profile) -> Result<Self> {
+        let ledger = Ledger::open(base)?;
+        let epoch = profile.epoch()?;
+        if !valid_boot(&epoch) {
+            return Err("缺少启动代次".into());
+        }
+        Ok(Self {
+            ledger,
+            profile,
+            base: base.into(),
+            gen: 0,
+            pin: String::new(),
+            epoch,
+            server: None,
+            thread: None,
+            next: 0,
+        })
+    }
+    fn approve(&mut self, reviewed: &str) -> Result<()> {
+        self.ledger.idle()?;
+        let (_, pin) = self.profile.approved_package()?;
+        if reviewed != pin {
+            return Err("指纹不匹配".into());
+        }
+        self.ledger.db.execute("INSERT OR REPLACE INTO approval(id,pin,approved_at,approver) VALUES(1,?,unixepoch(),'local-user')",[pin])?;
+        Ok(())
+    }
+    fn scope(&self) -> Result<String> {
+        crate::dsh_live::check_workspace(&self.base)?;
+        trust::private_dir(&self.base)?;
+        Ok(
+            json!({"home":self.base,"permission":"chat-only","billing":"chatgpt","policy":1})
+                .to_string(),
+        )
+    }
+    fn recover(&mut self) -> Result<()> {
+        let (_, pin) = self.profile.approved_package()?;
+        self.ledger
+            .reconcile(&self.profile.epoch()?, &pin, &self.scope()?)
+    }
+    fn start(&mut self) -> Result<()> {
+        if self.gen != 0 {
+            return Err("已有运行代次".into());
+        }
+        let (exe, pin) = self.profile.approved_package()?;
+        let scope = self.scope()?;
+        self.gen = self.ledger.begin(&self.epoch, &pin, &scope)?;
+        self.pin = pin;
+        if let Err(e) = self.launch(&exe) {
+            self.ledger.quarantine(self.gen, "START_FAILED")?;
+            let _ = self.close();
+            return Err(e);
+        }
+        Ok(())
+    }
+    fn recheck(&self) -> Result<()> {
+        self.scope()?;
+        if self.profile.epoch()? != self.epoch || self.profile.approved_package()?.1 != self.pin {
+            return Err("NEEDS_READMISSION".into());
+        }
+        Ok(())
+    }
+    fn launch(&mut self, exe: &Path) -> Result<()> {
+        use std::os::unix::fs::DirBuilderExt;
+        let dir = self.base.join(format!("runtime-{}", self.gen));
+        std::fs::DirBuilder::new().mode(0o700).create(&dir)?;
+        let mut cmd = self.profile.command(exe, &dir)?;
+        self.recheck()?;
+        let child = cmd.spawn()?;
+        let pid = child.id() as i32;
+        let mut server = Server::attach(child)?;
+        server.chat = Some(Evidence::default());
+        server.events.runtime = format!("{}:{}", self.epoch, self.gen);
+        self.server = Some(server);
+        if pid <= 1 || unsafe { getpgid(pid) } != pid {
+            return Err("进程组归属未确认".into());
+        }
+        self.recheck()?;
+        if self.ledger.db.execute("UPDATE runtime SET pid=?1,pgid=?1,root='OWNED_LIVE',grp='ANCHORED',lease='HELD' WHERE generation=?2 AND lease='STARTING'",params![pid,self.gen])?!=1 {return Err("租约失效".into())}
+        self.server.as_mut().unwrap().initialize()
+    }
+    fn send(&mut self, model: &str, prompt: &str) -> Result<String> {
+        if self.server.is_none() || !self.ledger.db.prepare("SELECT 1 FROM runtime WHERE generation=? AND lease='HELD' AND NOT EXISTS(SELECT 1 FROM request WHERE generation=?1 AND business IN ('UNKNOWN','PREPARED','RUNNING'))")?.exists([self.gen])?{
+            return Err("无空闲请求槽".into())
+        }
+        let result = self.submit(model, prompt);
+        if result.is_err() {
+            self.ledger
+                .quarantine(self.gen, "REQUEST_OR_IDENTITY_UNKNOWN")?;
+            let _ = self.close();
+        }
+        result
+    }
+    fn submit(&mut self, model: &str, prompt: &str) -> Result<String> {
+        self.recheck()?;
+        let server = self.server.as_mut().unwrap();
+        let db = &self.ledger.db;
+        let gen = self.gen;
+        self.next += 1;
+        let id = format!("{}:{gen}:{}", self.epoch, self.next);
+        server.events.scope(gen, &id);
+        server.chat.as_mut().unwrap().terminal = None;
+        let thread = server
+            .prepare(self.thread.as_deref(), model, None)?
+            .thread_id;
+        self.thread = Some(thread.clone());
+        db.execute(
+            "INSERT INTO request(generation,id,thread) VALUES(?,?,?)",
+            params![gen, id, thread],
+        )?;
+        let mut native = None;
+        let result=server.submit(&thread,model,None,&id,prompt,|turn|{
+            if db.execute("UPDATE request SET turn=?,business='RUNNING' WHERE id=? AND generation=? AND thread=? AND business='PREPARED'",params![turn,id,gen,thread])?!=1{return Err("请求登记失败".into())}
+            native=Some(turn.to_owned());
+            Ok(())
+        });
+        server.control.finish()?;
+        if !server.stop.acknowledged {
+            if let Some(rpc) = server.stop.rpc {
+                server.chat.as_mut().unwrap().late_interrupt = Some(rpc);
+            }
+        }
+        server.stop = Default::default();
+        let status = server
+            .chat
+            .as_ref()
+            .unwrap()
+            .terminal
+            .as_deref()
+            .ok_or("业务终态未确认")?;
+        let reply = result.as_ref().ok().map(|(_, text)| text.as_str());
+        self.ledger.finish(
+            gen,
+            &id,
+            &thread,
+            native.as_deref().ok_or("缺少 turn ID")?,
+            status,
+            reply,
+        )?;
+        server.events.clear();
+        if status == "completed" {
+            Ok(result?.1)
+        } else {
+            Ok(status.to_owned())
+        }
+    }
+    fn close(&mut self) -> Result<()> {
+        let Some(mut server) = self.server.take() else {
+            return Ok(());
+        };
+        let identity = self.recheck().is_ok();
+        let live = matches!(server.child.try_wait(), Ok(None));
+        let waited = server.close_chat().is_ok();
+        let evidence = server.chat.as_ref().unwrap();
+        let status = evidence
+            .waited
+            .map(|s| {
+                format!(
+                    "WAIT:{}",
+                    s.code().map_or_else(|| s.to_string(), |c| c.to_string())
+                )
+            })
+            .unwrap_or("UNKNOWN".into());
+        let clear = self.profile.helpers_cleared()
+            && waited
+            && live
+            && identity
+            && !evidence.anomaly
+            && !evidence.forced
+            && evidence.drained
+            && status == "WAIT:0"
+            && evidence.group == "EMPTY_OBSERVED"
+            && self.recheck().is_ok();
+        let descendants = if evidence.group == "KNOWN_RESIDUAL" {
+            "KNOWN_RESIDUAL"
+        } else if clear {
+            "KNOWN_SET_EXITED"
+        } else {
+            "UNKNOWN"
+        };
+        let db = &self.ledger.db;
+        db.execute(
+            "UPDATE runtime SET root=?,grp=?,descendants=?,pipes=? WHERE generation=?",
+            params![
+                status,
+                evidence.group,
+                descendants,
+                evidence.drained,
+                self.gen
+            ],
+        )?;
+        if clear && db.execute("UPDATE runtime SET lease='CHAT_ONLY_QUIESCED' WHERE generation=?1 AND lease='HELD' AND reason IS NULL AND NOT EXISTS(SELECT 1 FROM request WHERE generation=?1 AND business IN ('UNKNOWN','PREPARED','RUNNING'))",[self.gen])?==1 {return Ok(())}
+        self.ledger.quarantine(
+            self.gen,
+            if !identity {
+                "IDENTITY"
+            } else if evidence.anomaly {
+                "UNEXPECTED_ACTIVITY"
+            } else if !self.profile.helpers_cleared() {
+                "HELPER_SCOPE_UNCONFIRMED"
+            } else if !evidence.drained {
+                "PIPES_UNKNOWN"
+            } else {
+                "EXIT_UNCERTAIN"
+            },
+        )?;
+        Err("聊天运行资源未确认退出".into())
+    }
+}
+impl Drop for Owner {
+    fn drop(&mut self) {
+        let _ = self.close();
+    }
+}
+
+pub(crate) fn status() -> Value {
+    let candidate = trust::inspect(Path::new(trust::INSTALL))
+        .ok()
+        .map(|(path, manifest)| {
+            use sha2::{Digest, Sha256};
+            json!({"path":path,"manifest":trust::hex(&Sha256::digest(manifest.as_bytes()))})
+        });
+    json!({"connected":false,"providerAllowed":false,"reason":"policy_unverified",
+           "candidate":candidate,"bootReadable":boot().is_ok()})
+}

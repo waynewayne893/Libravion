@@ -728,6 +728,15 @@ fn coordinate_window_close(
     true
 }
 
+#[cfg(target_os = "macos")]
+mod mac_chat;
+
+#[cfg(target_os = "macos")]
+fn main() {
+    mac_chat::run();
+}
+
+#[cfg(not(target_os = "macos"))]
 fn main() {
     let auth_host = agent_auth::Host::default();
     let auth_for_preview = auth_host.clone();
