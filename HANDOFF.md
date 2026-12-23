@@ -1,5 +1,10 @@
 # 当前交接
 
+## LIBRAVION-ENG-MAC-001-B0 · 2026-12-22 · READY_FOR_WINDOWS_VALIDATION
+
+- 本地未提交候选 `task/macos-p0-compile` 基于 `integration/stable-track-a@9f03336ccc22a48d56df75cbf3e8963a752c9c5e`。macOS ARM64 离线 check、原生 dev 构建、前端 typecheck 和 build 通过。Rust 325 通过、0 失败、原有 3 忽略，前端 255 通过。原 43 项逐名复核见本地交付包 B0-REGRESSION-MATRIX.md。
+- SQLite 保留 NOFOLLOW。仅离线测试使用受控单子进程，不能证明进程树退出。非 Windows 遇到 DSH Live 历史目录或不可核验状态时拒绝共享工作区操作。Windows 原生验证、独立复核和人工验收待办。未连接真实 Agent，未授权 B1、B2 或 Wave 2。
+
 ## LIBRAVION-PREVIEW-004-WP01 · Preview.4 UI 与基础工程专项（DSH，进行中，待复核）
 
 - [√] 调查/实现基线：实际安装 `0.2.0-preview.3` EXE 内嵌 SHA `b6290d848846244ffb8ab24207cd94cce3c5c760`（tree `4742530e7333d89925c87fb51166fecd978b677f`）。`dot/track-a-local-integration@5b5d2608` 是其祖先；Preview.3 只有 Actions packaging-review artifact，没有 GitHub Release。

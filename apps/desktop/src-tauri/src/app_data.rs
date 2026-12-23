@@ -58,6 +58,8 @@ pub fn resolve(
 }
 
 fn prepare(root: PathBuf, legacy_exe_dir: Option<&Path>) -> Result<AppData, String> {
+    #[cfg(not(windows))]
+    crate::dsh_live::check_workspace(&root.join("workspace-v1"))?;
     fs::create_dir_all(&root).map_err(|e| format!("创建 {} 失败：{e}", root.display()))?;
     let workspace_dir = root.join("workspace-v1");
     let webview_data_dir = root.join("webview2-data");
@@ -65,6 +67,8 @@ fn prepare(root: PathBuf, legacy_exe_dir: Option<&Path>) -> Result<AppData, Stri
 
     if let Some(exe_dir) = legacy_exe_dir {
         let legacy_workspace = exe_dir.join("workspace-v1");
+        #[cfg(not(windows))]
+        crate::dsh_live::check_workspace(&legacy_workspace)?;
         let legacy_db = legacy_workspace.join("workspace.sqlite3");
         let target_db = workspace_dir.join("workspace.sqlite3");
         if !target_db.exists() && legacy_db.is_file() {
@@ -111,6 +115,12 @@ fn import_legacy(
         // (SQLite, DSH/Preview ledgers, settings and caches) are copied.
         copy_tree(&legacy_workspace, &staged_workspace, Some("runtime"))
             .map_err(|e| format!("复制旧版工作区失败（原数据未改动）：{e}"))?;
+        #[cfg(not(windows))]
+        {
+            crate::dsh_live::check_workspace(&legacy_workspace)?;
+            crate::dsh_live::check_workspace(&staged_workspace)?;
+            crate::dsh_live::check_workspace(workspace_dir)?;
+        }
         let mut copied_webview = false;
         if legacy_webview.is_dir() && !webview_data_dir.exists() {
             copy_tree(&legacy_webview, &staged_webview, None)
@@ -183,22 +193,53 @@ fn copy_tree(src: &Path, dst: &Path, skip_top_level: Option<&str>) -> Result<(),
     Ok(())
 }
 
+/// Allocate a new private directory. macOS /var and /tmp are symlinks.
+/// Never resolve a supplied workspace, database or descendant for NOFOLLOW.
+#[cfg(test)]
+pub(crate) fn fixture_dir(label: &str) -> PathBuf {
+    #[cfg(target_os = "macos")]
+    let base = PathBuf::from("/private/tmp");
+    #[cfg(not(target_os = "macos"))]
+    let base = std::env::temp_dir();
+    let path = base.join(format!("libravion-{label}-{:032x}", rand::random::<u128>()));
+    let mut builder = fs::DirBuilder::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        builder.mode(0o700);
+    }
+    builder.create(&path).unwrap();
+    path
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::{AtomicU64, Ordering};
+    use super::fixture_dir as temp_dir;
 
-    static NEXT: AtomicU64 = AtomicU64::new(1);
+    // Exercise byte-preserving copy with inert archives where a live ledger
+    // must veto migration. Windows retains its original live paths.
+    fn ledger_path(file: &str) -> PathBuf {
+        let directory = if cfg!(windows) { "dsh-live" } else { "archive/dsh-live" };
+        Path::new(directory).join(file)
+    }
 
-    fn temp_dir(label: &str) -> PathBuf {
-        let path = std::env::temp_dir().join(format!(
-            "libravion-app-data-{label}-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        let _ = fs::remove_dir_all(&path);
-        fs::create_dir_all(&path).unwrap();
-        path
+    #[cfg(not(windows))]
+    #[test]
+    fn disabled_live_blocks_legacy_and_target_before_copy() {
+        let base = temp_dir("migration-gate");
+        let exe = base.join("legacy");
+        let local = base.join("local");
+        let target = local.join(DATA_DIR_NAME);
+        let file = exe.join("workspace-v1/dsh-live/chat.sqlite3");
+        write(&exe.join("workspace-v1/workspace.sqlite3"), "synthetic");
+        write(&file, "unverifiable");
+        assert!(resolve(&exe, Some(&local), None).unwrap_err().contains("UNKNOWN"));
+        assert!(!target.join("workspace-v1").exists());
+        assert!(!target.join("legacy-import-receipt.json").exists());
+        assert_eq!(fs::read_to_string(file).unwrap(), "unverifiable");
+        write(&target.join("workspace-v1/dsh-live/owner.lock"), "owner");
+        assert!(resolve(&exe, None, Some(&target)).unwrap_err().contains("UNKNOWN"));
     }
 
     fn write(path: &Path, body: &str) {
@@ -227,7 +268,7 @@ mod tests {
         let base = temp_dir("legacy");
         let exe = base.join("old-portable");
         write(&exe.join("workspace-v1/workspace.sqlite3"), "synthetic-db");
-        write(&exe.join("workspace-v1/dsh-live/book.json"), "{\"session\":\"kept\"}");
+        write(&exe.join("workspace-v1").join(ledger_path("book.json")), "{\"session\":\"kept\"}");
         write(&exe.join("workspace-v1/runtime/transient.txt"), "do-not-copy");
         write(&exe.join("webview2-data/Local Storage/leveldb/theme"), "dark");
         let local = base.join("local");
@@ -236,7 +277,7 @@ mod tests {
         assert!(data.legacy_imported);
         assert_eq!(fs::read_to_string(data.workspace_dir.join("workspace.sqlite3")).unwrap(), "synthetic-db");
         assert_eq!(
-            fs::read_to_string(data.workspace_dir.join("dsh-live/book.json")).unwrap(),
+            fs::read_to_string(data.workspace_dir.join(ledger_path("book.json"))).unwrap(),
             "{\"session\":\"kept\"}"
         );
         assert!(!data.workspace_dir.join("runtime/transient.txt").exists());
@@ -306,7 +347,7 @@ mod tests {
         let ledger = b"synthetic-dsh-live-ledger-bytes";
         write(&legacy_workspace.join("native-preview/preview.json"), std::str::from_utf8(preview).unwrap());
         write(&legacy_workspace.join("dsh-native-chat.json"), std::str::from_utf8(dsh_chat).unwrap());
-        write(&legacy_workspace.join("dsh-live/chat.sqlite3"), std::str::from_utf8(ledger).unwrap());
+        write(&legacy_workspace.join(ledger_path("chat.sqlite3")), std::str::from_utf8(ledger).unwrap());
         write(&legacy_workspace.join("runtime/transient.txt"), "not copied");
 
         let local = base.join("local");
@@ -326,11 +367,11 @@ mod tests {
         assert_eq!(names("sessions"), vec!["迁移会话 B", "迁移会话 A"]);
         assert_eq!(fs::read(data.workspace_dir.join("native-preview/preview.json")).unwrap(), preview);
         assert_eq!(fs::read(data.workspace_dir.join("dsh-native-chat.json")).unwrap(), dsh_chat);
-        assert_eq!(fs::read(data.workspace_dir.join("dsh-live/chat.sqlite3")).unwrap(), ledger);
+        assert_eq!(fs::read(data.workspace_dir.join(ledger_path("chat.sqlite3"))).unwrap(), ledger);
         assert!(!data.workspace_dir.join("runtime/transient.txt").exists());
         // Legacy sources stay byte-identical and the managed DB remains readable.
         assert_eq!(fs::read(legacy_workspace.join("native-preview/preview.json")).unwrap(), preview);
-        assert_eq!(fs::read(legacy_workspace.join("dsh-live/chat.sqlite3")).unwrap(), ledger);
+        assert_eq!(fs::read(legacy_workspace.join(ledger_path("chat.sqlite3"))).unwrap(), ledger);
         assert!(legacy_workspace.join("workspace.sqlite3").is_file());
     }
 }

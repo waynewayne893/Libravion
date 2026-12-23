@@ -307,7 +307,7 @@ fn cancellation_requires_both_terminal_and_exit() -> Result<()> {
         assert!(core.db()?.thread(1).is_err());
         let events = log.lock().unwrap();
         let kinds: Vec<_> = events.iter().map(|e| e["kind"].as_str().unwrap()).collect();
-        let index = |k: &str| kinds.iter().position(|v| *v == k).unwrap();
+        let index = |k: &str| kinds.iter().position(|v| *v == k).unwrap_or_else(|| panic!("mode={mode} missing={k} events={kinds:?}"));
         assert_eq!(kinds.iter().filter(|&&k| k == "cancel.sent").count(), 1);
         assert!(index("cancel.requested") < index("cancel.deferred"));
         assert!(index("cancel.deferred") < index("cancel.sent"));
@@ -323,8 +323,13 @@ fn cancellation_requires_both_terminal_and_exit() -> Result<()> {
         assert!(index("cancel.sent") < index("cancel.acknowledged"));
         assert!(index("cancel.acknowledged") < index("text.delta"));
         assert!(index("text.delta") < index("process.exit"));
-        if matches!(mode, "cancel-terminal" | "cancel-early") {
+        let terminal = matches!(mode, "cancel-terminal" | "cancel-early");
+        if terminal {
+            assert!(index("text.delta") < index("turn.terminated"));
             assert!(index("turn.terminated") < index("process.exit"));
+        }
+        assert_eq!(events[index("process.exit")]["data"]["treeConfirmed"], cfg!(windows));
+        if cfg!(windows) && terminal {
             assert!(index("process.exit") < index("stop.confirmed"));
         } else {
             assert!(!kinds.contains(&"stop.confirmed"));

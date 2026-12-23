@@ -8,6 +8,10 @@ mod app_data;
 mod agent_auth;
 pub mod continuity;
 pub mod dsh_native;
+#[cfg(windows)]
+mod dsh_live;
+#[cfg(not(windows))]
+#[path = "dsh_live_unsupported.rs"]
 mod dsh_live;
 mod native_preview;
 mod provider_stats;
@@ -16,6 +20,9 @@ mod harness;
 mod engineering;
 mod native;
 #[cfg(windows)]
+mod process_host;
+#[cfg(not(windows))]
+#[path = "process_host_unsupported.rs"]
 mod process_host;
 mod runtime;
 mod stop;
@@ -43,6 +50,7 @@ struct Core {
 }
 impl Core {
     fn db(&self) -> Ipc<std::sync::MutexGuard<'_, Store>> {
+        self.updates.check_workspace()?;
         self.db.lock().map_err(|_| "工作区已锁定".to_owned())
     }
 }
@@ -810,7 +818,10 @@ fn main() {
             // setup before the main window (or the Codex workspace) is created.
             let dsh_host = dsh_native::DshNativeHost::open_for_app(base.join("dsh-native-chat.json"));
             app.manage(Mutex::new(dsh_host));
+            #[cfg(windows)]
             app.manage(dsh_live::Host::new(base.join("dsh-live")));
+            #[cfg(not(windows))]
+            app.manage(updates.live.clone());
             app.manage(native_preview::Host::new(base.join("native-preview")).with_auth_host(auth_for_preview));
             app.state::<google_identity::Host>().attach_store(base.join("google-identity.dpapi"));
             let data_dir = data.webview_data_dir.clone();
