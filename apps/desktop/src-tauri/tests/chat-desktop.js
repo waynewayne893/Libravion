@@ -7,7 +7,9 @@ addEventListener('DOMContentLoaded', async () => {
     for (let i=0;i<400;i++) { if (f()) return; await sleep(75) }
     throw Error('timeout '+label)
   }
-  const button = name => Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()===name && !b.disabled)
+  const button = name => Array.from(document.querySelectorAll('button')).find(b =>
+  (b.textContent.trim() === name || b.querySelector('.alpha2-session-title')?.textContent.trim() === name) && !b.disabled
+)
   const click = async name => {await wait(()=>button(name),name);button(name).click();await sleep(120)}
   const see = text => wait(()=>body().includes(text),text)
   const step = async label => {
@@ -38,6 +40,7 @@ addEventListener('DOMContentLoaded', async () => {
       await click('第一条消息')
       await see('这是第 2 轮')
       await see('历史记录只读')
+      await see('不可原生恢复')
       await step('history')
       await click('连接与准入')
       await click('连接')
@@ -55,6 +58,7 @@ addEventListener('DOMContentLoaded', async () => {
       await step('approved')
       await click('连接')
       await click('新建会话')
+      await see('临时原生会话')
       await send('第一条消息')
       await see('这是第 1 轮')
       await send('请继续')

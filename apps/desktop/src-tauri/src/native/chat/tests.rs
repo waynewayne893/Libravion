@@ -426,3 +426,382 @@ fn product_idle_exit_and_background_freeze_before_new_session() -> Result<()> {
     }
     Ok(())
 }
+
+// =========================================================================
+// P5 Synthetic Verification & 12 Security Counterexamples
+// NOTE: All tests below are Libravion synthetic/offline tests using a mock
+// stdio peer. They NEVER launch real Codex and do NOT prove real binary
+// runtime tool sets are empty.
+// =========================================================================
+
+#[test]
+fn p5_01_isolated_experimental_protocol_and_response() -> Result<()> {
+    let s = Sandbox::new();
+    let mut o = s.approved("persistent")?;
+    o.start()?;
+    let reply = o.send("plain", "hi")?;
+    assert_eq!(reply, "hello");
+    let tid = o.thread.clone().expect("thread assigned");
+    let admitted = o
+        .server
+        .as_ref()
+        .unwrap()
+        .loaded
+        .get(&tid)
+        .expect("admitted thread stored");
+    assert!(admitted.isolated_dynamic_tools);
+    assert!(admitted.ephemeral);
+    assert_eq!(admitted.approval_policy, "never");
+    assert_eq!(admitted.sandbox_type, "readOnly");
+    assert!(!admitted.network_access);
+    assert!(admitted.cwd.is_some());
+    // Multi-turn on same live ephemeral thread works without thread/resume.
+    assert_eq!(o.send("plain", "hi")?, "hello");
+    o.close()?;
+    Ok(())
+}
+
+#[test]
+fn p5_02_legacy_server_ignoring_experimental_fields_refuses_send() -> Result<()> {
+    for mode in ["legacy-omit-isolated", "isolated-false", "isolated-string"] {
+        let s = Sandbox::new();
+        let mut o = s.approved(mode)?;
+        o.start()?;
+        let err = o.send("plain", "hi").expect_err(mode);
+        assert!(err.to_string().contains("isolatedDynamicTools"), "{mode}: {err}");
+        assert_eq!(lease(&o), "QUARANTINED", "{mode}");
+        // No turn/start request was ever inserted into ledger!
+        assert_eq!(read(&o, "SELECT CAST(COUNT(*) AS TEXT) FROM request"), "0", "{mode}");
+    }
+    Ok(())
+}
+
+#[test]
+fn p5_03_empty_tools_and_no_persistent_fallback() -> Result<()> {
+    for mode in [
+        "non-ephemeral",
+        "nonempty-instructions",
+        "nonempty-workspace-roots",
+        "paid-tier",
+    ] {
+        let s = Sandbox::new();
+        let mut o = s.approved(mode)?;
+        o.start()?;
+        let err = o.send("plain", "hi").expect_err(mode);
+        assert!(lease(&o) == "QUARANTINED", "{mode}: {err}");
+        assert_eq!(read(&o, "SELECT CAST(COUNT(*) AS TEXT) FROM request"), "0", "{mode}");
+    }
+    // Also verify policy builder explicitly omits mutually-exclusive `permissions` field.
+    let params = policy::build_isolated_thread_start_params(
+        "plain",
+        Path::new("/private/tmp/empty-cwd"),
+        None,
+    );
+    assert_eq!(params["isolatedDynamicTools"], true);
+    assert_eq!(params["ephemeral"], true);
+    assert_eq!(params["environments"], json!([]));
+    assert_eq!(params["dynamicTools"], json!([]));
+    assert_eq!(params["runtimeWorkspaceRoots"], json!([]));
+    assert_eq!(params["sandbox"], "read-only");
+    assert!(params.get("permissions").is_none());
+    assert!(params.get("selectedCapabilityRoots").is_none());
+    Ok(())
+}
+
+#[test]
+fn p5_04_rpc_allowlist_positive_and_negative() {
+    for ok in [
+        "initialize",
+        "config/read",
+        "configRequirements/read",
+        "model/list",
+        "account/read",
+        "account/rateLimits/read",
+        "thread/start",
+        "thread/read",
+        "turn/start",
+    ] {
+        assert!(allow_rpc(ok).is_ok(), "expected allow_rpc({ok}) OK");
+    }
+    for bad in [
+        "thread/resume",
+        "thread/fork",
+        "review/start",
+        "thread/settings/update",
+        "command/exec",
+        "command/exec/write",
+        "command/exec/terminate",
+        "process/spawn",
+        "mcpServer/tool/call",
+        "mcpServer/list",
+        "plugin/install",
+        "plugin/list",
+        "account/login/start",
+        "account/login/cancel",
+        "account/credits/consume",
+        "turn/interrupt",
+    ] {
+        assert!(allow_rpc(bad).is_err(), "expected allow_rpc({bad}) Err");
+    }
+    for ok in [
+        "initialize",
+        "config/read",
+        "configRequirements/read",
+        "account/read",
+        "account/login/start",
+        "account/login/cancel",
+    ] {
+        assert!(policy::allow_oauth_rpc(ok).is_ok(), "oauth allow {ok}");
+    }
+    for bad in ["thread/start", "turn/start", "thread/resume", "command/exec"] {
+        assert!(policy::allow_oauth_rpc(bad).is_err(), "oauth deny {bad}");
+    }
+}
+
+#[test]
+fn p5_05_forbid_resume_command_file_pty_mcp() -> Result<()> {
+    // 1. Attempting to continue an unloaded thread ID in macOS chat mode NEVER calls thread/resume.
+    {
+        let s = Sandbox::new();
+        let mut o = s.approved("allow")?;
+        o.start()?;
+        let server = o.server.as_mut().unwrap();
+        let err = server
+            .prepare(Some("unloaded-historic-thread"), "plain", None)
+            .expect_err("resume must be refused");
+        assert!(err.to_string().contains("不可原生恢复"), "{err}");
+        o.close()?;
+    }
+    // 2. Any command, file, MCP, dynamic tool, or PTY event aborts the turn and quarantines.
+    for mode in [
+        "tool-command",
+        "tool-file",
+        "tool-mcp",
+        "tool-dynamic",
+        "tool-pty",
+    ] {
+        let s = Sandbox::new();
+        let mut o = s.approved(mode)?;
+        o.start()?;
+        assert!(o.send("plain", "hi").is_err(), "{mode} must fail");
+        assert_eq!(business(&o), "UNKNOWN", "{mode}");
+        assert_eq!(lease(&o), "QUARANTINED", "{mode}");
+    }
+    Ok(())
+}
+
+#[test]
+fn p5_06_managed_hooks_and_config_conflict_refused() -> Result<()> {
+    for mode in [
+        "managed-hook-session-start",
+        "managed-hook-user-prompt",
+        "config-file-store",
+        "config-auto-store",
+        "config-plugins-enabled",
+        "config-mcp-configured",
+        "config-custom-provider",
+        "config-project-layer",
+    ] {
+        let s = Sandbox::new();
+        let mut o = s.approved(mode)?;
+        let err = o.start().expect_err(mode);
+        assert_eq!(lease(&o), "QUARANTINED", "{mode}: {err}");
+    }
+    Ok(())
+}
+
+#[test]
+fn p5_07_codex_home_missing_empty_conflict_symlink() -> Result<()> {
+    let s = Sandbox::new();
+    let fake_desktop = s.0.join("fake-desktop-codex");
+    fs::create_dir(&fake_desktop)?;
+    fs::set_permissions(&fake_desktop, fs::Permissions::from_mode(0o700))?;
+    // Empty & relative paths rejected.
+    assert!(home::validate_path(Path::new(""), Some(&fake_desktop)).is_err());
+    assert!(home::validate_path(Path::new("relative/codex"), Some(&fake_desktop)).is_err());
+    // Desktop conflict (exact & descendant) rejected.
+    assert!(home::validate_path(&fake_desktop, Some(&fake_desktop)).is_err());
+    let nested = fake_desktop.join("sub");
+    fs::create_dir(&nested)?;
+    fs::set_permissions(&nested, fs::Permissions::from_mode(0o700))?;
+    assert!(home::validate_path(&nested, Some(&fake_desktop)).is_err());
+    // Symlink pointing to Desktop home rejected.
+    let link = s.0.join("link-to-desktop");
+    symlink(&fake_desktop, &link)?;
+    assert!(home::validate_path(&link, Some(&fake_desktop)).is_err());
+    // Over-broad permissions (0755 / 0777) rejected.
+    let bad_mode = s.0.join("world-open");
+    fs::create_dir(&bad_mode)?;
+    fs::set_permissions(&bad_mode, fs::Permissions::from_mode(0o755))?;
+    assert!(home::validate_path(&bad_mode, Some(&fake_desktop)).is_err());
+    // Initialize response codexHome mismatch rejected.
+    {
+        let s2 = Sandbox::new();
+        let mut o = s2.approved("home-mismatch")?;
+        assert!(o.start().is_err());
+        assert_eq!(lease(&o), "QUARANTINED");
+    }
+    Ok(())
+}
+
+#[test]
+fn p5_08_api_env_injection_and_third_party_route_rejected() -> Result<()> {
+    let s = Sandbox::new();
+    let ex = home::ExclusiveHome::prepare(&s.0, None)?;
+    let cwd = ex.prepare_empty_cwd(&s.0, 1)?;
+    let clean_env = ex.build_spawn_env(&cwd)?;
+    home::validate_spawn_env(&clean_env, &ex.codex_home, None)?;
+    for (k, v) in [
+        ("OPENAI_API_KEY", "sk-test"),
+        ("CODEX_API_KEY", "cx-test"),
+        ("CODEX_ACCESS_TOKEN", "tok-test"),
+        ("OPENAI_BASE_URL", "https://thirdparty.invalid/v1"),
+        ("OPENAI_ORGANIZATION", "org-1"),
+        ("OPENAI_PROJECT", "proj-1"),
+        ("CODEX_SQLITE_HOME", "/tmp/escape"),
+        ("DYLD_INSERT_LIBRARIES", "/tmp/inject.dylib"),
+        ("CUSTOM_UNKNOWN_VAR", "1"),
+    ] {
+        let mut polluted = clean_env.clone();
+        polluted.push((k.into(), v.into()));
+        assert!(
+            home::validate_spawn_env(&polluted, &ex.codex_home, None).is_err(),
+            "env var {k} must be rejected"
+        );
+    }
+    for mode in ["third-party-origin", "api-key-account"] {
+        let s2 = Sandbox::new();
+        let mut o = s2.approved(mode)?;
+        o.start()?;
+        assert!(o.send("plain", "hi").is_err(), "{mode}");
+        assert_eq!(lease(&o), "QUARANTINED", "{mode}");
+    }
+    Ok(())
+}
+
+#[test]
+fn p5_09_account_change_logout_quota_and_synthetic_oauth() -> Result<()> {
+    for mode in [
+        "quota-false",
+        "quota-null",
+        "quota-missing",
+        "quota-string",
+        "account-mismatch",
+        "spend-control-reached",
+        "account-changed",
+        "logout",
+        "account-updated-dirty",
+    ] {
+        let s = Sandbox::new();
+        let mut o = s.approved(mode)?;
+        o.start()?;
+        if matches!(mode, "account-changed" | "logout") {
+            assert_eq!(o.send("plain", "hi")?, "hello", "{mode} turn 1");
+            assert!(o.send("plain", "hi").is_err(), "{mode} turn 2 must fail");
+            assert_eq!(lease(&o), "QUARANTINED", "{mode}");
+            assert_eq!(read(&o, "SELECT CAST(COUNT(*) AS TEXT) FROM request"), "1", "{mode}");
+        } else {
+            assert!(o.send("plain", "hi").is_err(), "{mode}");
+            assert_eq!(lease(&o), "QUARANTINED", "{mode}");
+            assert_eq!(read(&o, "SELECT CAST(COUNT(*) AS TEXT) FROM request"), "0", "{mode}");
+        }
+    }
+    // Expired billing receipt rejected even when ordinaryUsageAllowed == true.
+    let id = policy::AccountIdentity {
+        account_id: Some("acct-1".into()),
+        user_id: Some("user-1".into()),
+        plan_type: Some("plus".into()),
+        generation: 1,
+    };
+    let receipt = policy::BillingReceipt {
+        identity: id.clone(),
+        ordinary_usage_allowed: true,
+        issued_at: Instant::now() - Duration::from_secs(60),
+    };
+    assert!(!receipt.is_valid_for(&id, Instant::now(), policy::BILLING_RECEIPT_MAX_AGE));
+    // Synthetic OAuth state machine + keyring unavailable NEVER falls back to file storage.
+    let mut oauth = policy::OAuthState::default();
+    oauth.start("login-1".into(), 1)?;
+    assert!(oauth.complete("foreign-login", true, 1).is_err());
+    oauth.complete("login-1", true, 1)?;
+    oauth.confirm_account(id.clone());
+    assert!(matches!(oauth, policy::OAuthState::Authenticated(_)));
+    oauth.invalidate();
+    assert!(matches!(oauth, policy::OAuthState::Unauthenticated));
+    assert!(policy::is_keyring_unavailable_error("OS keyring unavailable on host"));
+    oauth.block_keyring_unavailable();
+    assert!(matches!(
+        oauth,
+        policy::OAuthState::Blocked { ref reason } if reason == "KEYRING_UNAVAILABLE"
+    ));
+    Ok(())
+}
+
+#[test]
+fn p5_10_ephemeral_multi_turn_and_reopen_local_history() -> Result<()> {
+    use product::{Action, Host};
+    let s = Sandbox::new();
+    // Generation 1: approve, connect, create session, 2 turns, close cleanly.
+    let o = s.approved("desktop")?;
+    let host = Host::with_owner(o)?;
+    host.handle(Action::Connect)?;
+    let created = host.handle(Action::New)?;
+    let sid = created["sessions"][0]["id"].as_i64().unwrap();
+    assert_eq!(created["sessions"][0]["sessionState"], "live_ephemeral");
+    assert_eq!(created["sessions"][0]["resumable"], false);
+    assert_eq!(created["sessions"][0]["ephemeral"], true);
+    let after1 = host.handle(Action::Send {
+        session: sid,
+        text: "first".into(),
+    })?;
+    assert_eq!(after1["sessions"][0]["turns"].as_array().unwrap().len(), 1);
+    let after2 = host.handle(Action::Send {
+        session: sid,
+        text: "second".into(),
+    })?;
+    assert_eq!(after2["sessions"][0]["turns"].as_array().unwrap().len(), 2);
+    host.shutdown();
+
+    // Generation 2: reopen, read local history, old session is ended_unresumable & unsendable!
+    let o2 = Owner::open(&s.0, s.profile("desktop", A))?;
+    let host2 = Host::with_owner(o2)?;
+    let reopened = host2.handle(Action::Status)?;
+    assert_eq!(reopened["sessions"][0]["id"], sid);
+    assert_eq!(reopened["sessions"][0]["sessionState"], "ended_unresumable");
+    assert_eq!(reopened["sessions"][0]["resumable"], false);
+    assert_eq!(reopened["sessions"][0]["turns"].as_array().unwrap().len(), 2);
+    host2.handle(Action::Connect)?;
+    assert!(host2
+        .handle(Action::Send {
+            session: sid,
+            text: "must-not-resume".into(),
+        })
+        .is_err());
+    host2.shutdown();
+    Ok(())
+}
+
+#[test]
+fn p5_11_abnormal_exit_unknown_persistence_and_no_auto_resend() -> Result<()> {
+    let s = Sandbox::new();
+    let mut o = s.approved("crash")?;
+    o.start()?;
+    assert!(o.send("plain", "hi").is_err());
+    assert_eq!(business(&o), "UNKNOWN");
+    assert_eq!(lease(&o), "QUARANTINED");
+    drop(o);
+    let mut reopened = Owner::open(&s.0, s.profile("allow", A))?;
+    assert_eq!(lease(&reopened), "QUARANTINED");
+    assert_eq!(business(&reopened), "UNKNOWN");
+    assert!(reopened.start().is_err());
+    Ok(())
+}
+
+#[test]
+fn p5_12_official_profile_fails_closed_without_synthetic_bypass() {
+    assert!(Profile::Official.approved_package().is_err());
+    assert!(!Profile::Official.helpers_cleared());
+    assert!(Profile::Official
+        .command(Path::new(trust::INSTALL), Path::new("/private/tmp"))
+        .is_err());
+}

@@ -5,7 +5,9 @@ use rusqlite::params;
 use std::{ffi::c_void, os::unix::process::CommandExt, sync::atomic::Ordering};
 #[cfg(all(b1_ui_fixture, not(debug_assertions)))]
 compile_error!("The synthetic desktop harness is forbidden in release builds");
+mod home;
 mod ledger;
+pub(crate) mod policy;
 pub(crate) mod product;
 #[cfg(test)]
 mod tests;
@@ -62,6 +64,8 @@ fn boot() -> Result<String> {
 pub(super) fn allow_rpc(method: &str) -> Result<()> {
     match method {
         "initialize"
+        | "config/read"
+        | "configRequirements/read"
         | "model/list"
         | "account/read"
         | "account/rateLimits/read"
@@ -75,6 +79,12 @@ pub(super) fn allow_rpc(method: &str) -> Result<()> {
 #[derive(Default)]
 pub(super) struct Evidence {
     pub terminal: Option<String>,
+    pub codex_home: Option<PathBuf>,
+    pub cwd: Option<PathBuf>,
+    pub identity: Option<policy::AccountIdentity>,
+    pub billing_receipt: Option<policy::BillingReceipt>,
+    pub account_dirty: bool,
+    pub generation: i64,
     late_interrupt: Option<u64>,
     anomaly: bool,
     waited: Option<std::process::ExitStatus>,
@@ -99,6 +109,11 @@ impl Evidence {
         false
     }
     pub(super) fn observe(&mut self, v: &Value) -> Result<()> {
+        if v.get("id").is_none() && v["method"].as_str() == Some("account/updated") {
+            self.account_dirty = true;
+            self.billing_receipt = None;
+            return Ok(());
+        }
         let ok = match v.get("method") {
             None => v.get("id").is_some(),
             Some(method) if v.get("id").is_none() => match method.as_str() {
@@ -219,6 +234,38 @@ impl Profile {
                     | "crash"
                     | "chat-background"
                     | "chat-hang"
+                    | "legacy-omit-isolated"
+                    | "isolated-false"
+                    | "isolated-string"
+                    | "non-ephemeral"
+                    | "nonempty-instructions"
+                    | "nonempty-workspace-roots"
+                    | "paid-tier"
+                    | "tool-command"
+                    | "tool-file"
+                    | "tool-mcp"
+                    | "tool-dynamic"
+                    | "tool-pty"
+                    | "managed-hook-session-start"
+                    | "managed-hook-user-prompt"
+                    | "config-file-store"
+                    | "config-auto-store"
+                    | "config-plugins-enabled"
+                    | "config-mcp-configured"
+                    | "config-custom-provider"
+                    | "config-project-layer"
+                    | "home-mismatch"
+                    | "third-party-origin"
+                    | "api-key-account"
+                    | "quota-false"
+                    | "quota-null"
+                    | "quota-missing"
+                    | "quota-string"
+                    | "account-mismatch"
+                    | "account-changed"
+                    | "account-updated-dirty"
+                    | "spend-control-reached"
+                    | "logout"
             ),
         }
     }
@@ -261,6 +308,7 @@ impl Profile {
 struct Owner {
     ledger: Ledger,
     profile: Profile,
+    home: home::ExclusiveHome,
     base: PathBuf,
     gen: i64,
     pin: String,
@@ -274,6 +322,7 @@ struct Owner {
 impl Owner {
     fn open(base: &Path, profile: Profile) -> Result<Self> {
         let ledger = Ledger::open(base)?;
+        let home = home::ExclusiveHome::prepare(base, None)?;
         let epoch = profile.epoch()?;
         if !valid_boot(&epoch) {
             return Err("缺少启动代次".into());
@@ -281,6 +330,7 @@ impl Owner {
         Ok(Self {
             ledger,
             profile,
+            home,
             base: base.into(),
             gen: 0,
             pin: String::new(),
@@ -303,10 +353,20 @@ impl Owner {
     fn scope(&self) -> Result<String> {
         crate::dsh_live::check_workspace(&self.base)?;
         trust::private_dir(&self.base)?;
-        Ok(
-            json!({"home":self.base,"permission":"chat-only","billing":"chatgpt","policy":1})
-                .to_string(),
-        )
+        self.home.recheck()?;
+        Ok(json!({
+            "home": self.base,
+            "codexHome": self.home.codex_home,
+            "configSha256": self.home.config_sha256,
+            "credentialsStore": "keyring",
+            "provider": "openai",
+            "authMethod": "chatgpt",
+            "isolation": "isolatedDynamicTools+ephemeral",
+            "permission": "chat-only",
+            "billing": "chatgpt",
+            "policy": 2
+        })
+        .to_string())
     }
     fn recover(&mut self) -> Result<()> {
         let (_, pin) = self.profile.approved_package()?;
@@ -336,15 +396,20 @@ impl Owner {
         Ok(())
     }
     fn launch(&mut self, exe: &Path) -> Result<()> {
-        use std::os::unix::fs::DirBuilderExt;
-        let dir = self.base.join(format!("runtime-{}", self.gen));
-        std::fs::DirBuilder::new().mode(0o700).create(&dir)?;
-        let mut cmd = self.profile.command(exe, &dir)?;
+        let cwd = self.home.prepare_empty_cwd(&self.base, self.gen)?;
+        let env = self.home.build_spawn_env(&cwd)?;
+        let mut cmd = self.profile.command(exe, &cwd)?;
+        cmd.envs(env);
         self.recheck()?;
         let child = cmd.spawn()?;
         let pid = child.id() as i32;
         let mut server = Server::attach(child)?;
-        server.chat = Some(Evidence::default());
+        server.chat = Some(Evidence {
+            codex_home: Some(self.home.codex_home.clone()),
+            cwd: Some(cwd.clone()),
+            generation: self.gen,
+            ..Default::default()
+        });
         server.events.runtime = format!("{}:{}", self.epoch, self.gen);
         self.server = Some(server);
         if pid <= 1 || unsafe { getpgid(pid) } != pid {
@@ -352,7 +417,9 @@ impl Owner {
         }
         self.recheck()?;
         if self.ledger.db.execute("UPDATE runtime SET pid=?1,pgid=?1,root='OWNED_LIVE',grp='ANCHORED',lease='HELD' WHERE generation=?2 AND lease='STARTING'",params![pid,self.gen])?!=1 {return Err("租约失效".into())}
-        self.server.as_mut().unwrap().initialize()
+        let server = self.server.as_mut().unwrap();
+        server.initialize()?;
+        server.audit_chat_config(&cwd, &self.home.codex_home)
     }
     fn send(&mut self, model: &str, prompt: &str) -> Result<String> {
         if self.server.is_none() || !self.ledger.db.prepare("SELECT 1 FROM runtime WHERE generation=? AND lease='HELD' AND NOT EXISTS(SELECT 1 FROM request WHERE generation=?1 AND business IN ('UNKNOWN','PREPARED','RUNNING'))")?.exists([self.gen])?{

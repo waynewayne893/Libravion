@@ -8,14 +8,30 @@ import type { UnifiedMessage } from './unifiedSession'
 import './macChat.css'
 
 type Installation = { path: string; version?: string; arch?: string; sha?: string; package?: string; team?: boolean; current?: boolean; ancestors?: boolean; error?: string }
-type Session = { id: number; generation: number; turns: {prompt: string; reply: string | null; status: string}[] }
+type SessionState = 'local_history' | 'live_ephemeral' | 'ended_unresumable'
+type Session = {
+  id: number
+  generation: number
+  sessionState?: SessionState
+  ephemeral?: boolean
+  resumable?: boolean
+  turns: {prompt: string; reply: string | null; status: string}[]
+}
 type Status = {
   synthetic: boolean; approved: boolean; connected: boolean; rejected: boolean; fingerprint?: string
+  ephemeralOnly?: boolean; codexHomeIsolated?: boolean; credentialsStore?: string; authMethod?: string; ordinaryUsageGate?: string
   installations: Installation[]; sessions: Session[]; locked: boolean; generation: number
 }
 type Progress = { request: string | null; text: string }
 const call = <T = Status,>(op: string, args: Record<string, unknown> = {}) => invoke<T>('mac_chat', {op, ...args})
 const title = (s: Session) => s.turns[0]?.prompt.slice(0, 30) || '新会话 ' + s.id
+const sessionLabel = (s: Session | undefined, connected: boolean, gen?: number) => {
+  if (!s) return ''
+  const state = s.sessionState ?? (connected && s.generation === gen ? 'live_ephemeral' : s.turns.length ? 'ended_unresumable' : 'local_history')
+  if (state === 'live_ephemeral') return '临时原生会话'
+  if (state === 'ended_unresumable') return '已结束 · 不可原生恢复'
+  return '本地历史'
+}
 
 export function MacChat() {
   const [state, setState] = useState<Status>()
@@ -30,7 +46,8 @@ export function MacChat() {
   const session = state?.sessions.find(s => s.id === selected)
   const locked = !!state?.locked
   const connected = !!state?.connected && !locked
-  const editable = connected && session?.generation === state?.generation
+  const editable = connected && session?.generation === state?.generation && session?.sessionState !== 'ended_unresumable'
+  const currentSessionBadge = sessionLabel(session, connected, state?.generation)
   const synthetic = !!state?.synthetic
   const manifest: AgentCapabilityManifest = {
     agentId: 'codex', displayName: synthetic ? 'Codex · 合成测试' : 'Codex', badgeCode: 'CX',
@@ -109,13 +126,14 @@ export function MacChat() {
       <div className="alpha2-side-scroll"><section className="alpha2-side-section">
         <h2 className="alpha2-side-label">会话记录</h2>
         {state?.sessions.map(s=><button key={s.id} disabled={busy} className={'alpha2-session-row'+(s.id===selected?' is-active':'')}
-          onClick={()=>{select(s.id); setDraft('')}}><MessageSquare size={14}/><span className="alpha2-session-title">{title(s)}</span></button>)}
+          onClick={()=>{select(s.id); setDraft('')}}><MessageSquare size={14}/><span className="alpha2-session-title">{title(s)}</span>
+          <span className={'mac-session-tag '+(s.sessionState==='live_ephemeral'?'is-live':'is-ended')}>{s.sessionState==='live_ephemeral'?'临时':'不可恢复'}</span></button>)}
       </section></div>
       <small className="mac-limits">仅限 Codex 文本对话。其他 Agent、工程、终端与更新不可用。</small>
     </aside>
     <main className="alpha2-main">
       <header className="alpha2-topbar"><strong className="alpha2-topbar-title">{session ? title(session) : '连接与准入'}</strong>
-        <span role="status">{synthetic ? '隔离合成环境' : 'Codex'} · {status}</span></header>
+        <span role="status">{session ? currentSessionBadge + ' · ' : ''}{synthetic ? '隔离合成环境' : 'Codex'} · {status}</span></header>
       {locked && <div className="alpha2-inline alpha2-inline-warn" role="alert">上次运行未确认安全退出。连接和发送已锁定，重开应用不会清除隔离。</div>}
       {session ? <UnifiedSessionView key={session.id} manifest={manifest} agentId="codex" title={title(session)}
         modelId="plain" thinking="" onModelChange={()=>{}} onThinkingChange={()=>{}} messages={messages}
@@ -123,13 +141,13 @@ export function MacChat() {
         onSend={()=>run('send',{session:session.id,text:draft})} streaming={!!pending} streamingText={pending?stream?.text??'':null}
         onStop={stop} cancelPending={stopping} stopReady={!!stream?.request}
         unknownOutcome={unknown?{detail:'原请求已冻结，请保留记录。'}:null}
-        sendHint={editable?'仅在本机运行合成测试，不会发送到真实模型。':'历史记录只读，不会自动重发。'} notice={notice}/>
+        sendHint={editable?'当前临时原生会话支持多轮对话（隔离合成测试）；关闭或重开应用后不可原生恢复。':'历史记录只读：原临时原生线程已结束且不可原生恢复，不会自动重发。'} notice={notice}/>
         : <div className="alpha2-content"><section className="mac-review">
           <h1>Codex 对话</h1>
           <p>{synthetic?'当前使用隔离的合成程序。请核对指纹，批准后可连接并新建会话。':'真实连接已禁用。尚未确认工具限制、辅助进程范围和账户目录独占。'}</p>
           {state && !state.installations.length && <p>没有找到受支持的原生安装。</p>}
           {state?.installations.map(i=><details key={i.path} open={synthetic || state.installations.length===1}>
-            <summary>{i.version || (synthetic?'合成程序':'待核验')} · {i.arch} · {i.path.startsWith('/Applications/')?'应用程序':synthetic?'测试目录':'桌面'}</summary>
+            <summary>{i.version || (synthetic?'合成程序':'待核验')} · {i.arch} · {i.path.startsWith('/Library/Application Support/Libravion/')?'受保护目录':i.path.startsWith('/Applications/')?'应用程序':synthetic?'测试目录':'桌面'}</summary>
             <code>{i.path}</code>
             {i.error ? <p>{i.error}</p> : <>
               {!synthetic && <p>{i.team?'OpenAI 团队签名通过':'团队签名未确认'} · {i.current?'证书匹配':'指定证书未匹配'} · {i.ancestors?'路径检查通过':'祖先目录待核验'}</p>}

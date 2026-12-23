@@ -5,7 +5,9 @@ import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 const emit = v => console.log(JSON.stringify(v))
 const mode = process.argv[2] ?? 'allow'
-let threadId, model, created=0, started=0, accounts=0, resources=0, catalogs=0
+const macChat = Boolean(process.env.CODEX_HOME)
+const codexHome = process.env.CODEX_HOME ?? ''
+let threadId, model, created=0, started=0, accounts=0, resources=0, catalogs=0, turnsSent=0
 const history = new Map()
 const saved = {id:'turn-1',status:'completed',itemsView:'full',items:[
   {type:'userMessage',clientId:mode==='wrong-client'?'other':'00000000-0000-4000-8000-000000000001'},
@@ -112,10 +114,60 @@ for await (const line of createInterface({ input: process.stdin })) {
       emit({id:terminalRpc,result:{exitCode:0,stdout:'',stderr:''}})
       break
     case 'initialize':
-      respond({})
+      if (macChat) {
+        respond({
+          userAgent: 'codex/0.179.0-fixture',
+          codexHome: mode === 'home-mismatch' ? '/private/tmp/wrong-codex-home' : codexHome,
+          platformFamily: 'unix',
+          platformOs: 'macos',
+        })
+      } else {
+        respond({})
+      }
       break
     case 'initialized':
       break
+    case 'config/read': {
+      const cfg = {
+        model_provider: mode === 'config-custom-provider' ? 'custom-proxy' : 'openai',
+        forced_login_method: 'chatgpt',
+        cli_auth_credentials_store:
+          mode === 'config-file-store' ? 'file' :
+          mode === 'config-auto-store' ? 'auto' : 'keyring',
+        sandbox_mode: 'read-only',
+        approval_policy: 'never',
+        web_search: 'disabled',
+        mcp_servers: mode === 'config-mcp-configured' ? { fs: { command: 'mcp-fs' } } : {},
+        agents: { enabled: false },
+        sqlite_home: codexHome ? codexHome + '/sqlite' : undefined,
+        log_dir: codexHome ? codexHome + '/log' : undefined,
+        features: {
+          hooks: false,
+          plugins: mode === 'config-plugins-enabled',
+          apps: false,
+          shell_tool: false,
+          unified_exec: false,
+          unified_exec_tty: false,
+          multi_agent: false,
+          skip_host_skill_discovery: true,
+        },
+      }
+      const layers = mode === 'config-project-layer'
+        ? [{ name: { type: 'project', dotCodexFolder: '/tmp/repo/.codex' }, version: '1', config: {} }]
+        : [{ name: { type: 'user', file: codexHome + '/config.toml', profile: null }, version: '1', config: {} }]
+      respond({ config: cfg, origins: {}, layers })
+      break
+    }
+    case 'configRequirements/read': {
+      let requirements = null
+      if (mode === 'managed-hook-session-start') {
+        requirements = { hooks: { managedDir: null, windowsManagedDir: null, PreModelRequest: [], PostModelRequest: [], PreToolUse: [], PermissionRequest: [], PostToolUse: [], PreCompact: [], PostCompact: [], SessionStart: [{ matcher: null, hooks: [{ type: 'command', command: '/usr/bin/true' }] }], SessionEnd: [], UserPromptSubmit: [], SubagentStart: [], SubagentStop: [], Stop: [], Interrupt: [] } }
+      } else if (mode === 'managed-hook-user-prompt') {
+        requirements = { hooks: { managedDir: '/etc/codex/hooks', windowsManagedDir: null, PreModelRequest: [], PostModelRequest: [], PreToolUse: [], PermissionRequest: [], PostToolUse: [], PreCompact: [], PostCompact: [], SessionStart: [], SessionEnd: [], UserPromptSubmit: [], SubagentStart: [], SubagentStop: [], Stop: [], Interrupt: [] } }
+      }
+      respond({ requirements })
+      break
+    }
     case 'account/login/start':
       assert.deepEqual(params, {type:'chatgpt'})
       respond({type:'chatgpt', loginId:'fixture', authUrl:'https://auth.openai.com/oauth/authorize?redirect_uri=http%3A%2F%2Flocalhost%3A1455%2Fauth%2Fcallback'})
@@ -138,11 +190,51 @@ for await (const line of createInterface({ input: process.stdin })) {
       break
     case 'account/read':
       accounts++
-      respond({ account: { type: mode==='logout' && accounts>1 ? 'apiKey' : 'chatgpt' } })
+      if (macChat) {
+        const isApi = mode === 'api-key-account' || (mode === 'logout' && accounts > 2)
+        const changedAcct = mode === 'account-changed' && accounts > 2
+        const acctId = changedAcct ? 'acct-fixture-OTHER' : 'acct-fixture-1'
+        const userId = changedAcct ? 'user-fixture-OTHER' : 'user-fixture-1'
+        const origin = mode === 'third-party-origin' ? 'https://evil.example.test' : 'https://chatgpt.com'
+        respond({
+          account: isApi ? { type: 'apiKey' } : { type: 'chatgpt', email: 'fixture@example.invalid', planType: 'plus' },
+          userId,
+          requiresOpenaiAuth: true,
+          workspaceRouting: {
+            chatgptAccountId: acctId,
+            backendOrigin: origin,
+            accountRoutingOverride: 'NO_CONSTRAINT',
+          },
+        })
+      } else {
+        respond({ account: { type: mode==='logout' && accounts>1 ? 'apiKey' : 'chatgpt' } })
+      }
       break
     case 'account/rateLimits/read':
       resources++
-      respond({ ordinaryUsageAllowed: mode !== 'deny' && !(mode==='exhaust' && resources>1) })
+      if (macChat) {
+        assert.equal(params.supportsLunaReserve, false)
+        assert.equal(params.excludeResetCreditDetails, true)
+        if (mode === 'account-updated-dirty') {
+          emit({ method: 'account/updated', params: { authMode: 'chatgpt', planType: 'plus', reason: null } })
+        }
+        const allowed =
+          mode === 'quota-false' ? false :
+          mode === 'quota-null' ? null :
+          mode === 'quota-string' ? 'true' :
+          mode === 'deny' ? false :
+          (mode === 'exhaust' && resources > 1) ? false : true
+        const resp = {
+          accountId: mode === 'account-mismatch' ? 'acct-WRONG' : 'acct-fixture-1',
+          rateLimits: {
+            spendControlReached: mode === 'spend-control-reached',
+          },
+        }
+        if (mode !== 'quota-missing') resp.ordinaryUsageAllowed = allowed
+        respond(resp)
+      } else {
+        respond({ ordinaryUsageAllowed: mode !== 'deny' && !(mode==='exhaust' && resources>1) })
+      }
       break
     case 'thread/turns/list':
       assert.equal(params.limit,1)
@@ -168,6 +260,18 @@ for await (const line of createInterface({ input: process.stdin })) {
       assert.equal(params.sandbox, 'read-only')
       if (engineering) assert.equal(params.approvalsReviewer,'user')
       if (method === 'thread/start' && !engineering) assert.deepEqual(params.environments, [])
+      if (method === 'thread/start' && macChat) {
+        assert.equal(params.isolatedDynamicTools, true)
+        assert.equal(params.ephemeral, true)
+        assert.deepEqual(params.dynamicTools, [])
+        assert.deepEqual(params.runtimeWorkspaceRoots, [])
+        assert.equal(params.modelProvider, 'openai')
+        assert.equal(params.allowProviderModelFallback, false)
+        assert.equal(params.permissions, undefined)
+        assert.ok(typeof params.baseInstructions === 'string' && params.baseInstructions.length > 0)
+        assert.ok(typeof params.developerInstructions === 'string' && params.developerInstructions.length > 0)
+        assert.ok(typeof params.cwd === 'string' && params.cwd.length > 0)
+      }
       const reqEffort = params.config?.model_reasoning_effort ?? null
       if (params.model === 'a' || params.model === 'b') {
         assert.ok(reqEffort, 'supported model must receive config.model_reasoning_effort')
@@ -185,16 +289,30 @@ for await (const line of createInterface({ input: process.stdin })) {
         echoedEffort = null
       }
       admitted.set(threadId, { model: params.model, effort: reqEffort })
-      respond({
+      const startResp = {
         model: params.model,
         cwd:mode==='engineering-drift'?'other':params.cwd,
-        thread: { cwd:params.cwd, id: history.has(threadId)?threadId:'unexpected', status: { type: mode==='active' && started?'active':'idle' } },
+        thread: {
+          cwd: params.cwd,
+          id: history.has(threadId)?threadId:'unexpected',
+          ephemeral: mode !== 'non-ephemeral',
+          status: { type: mode==='active' && started?'active':'idle' },
+          turns: [],
+          environments: [],
+        },
         modelProvider: 'openai',
         sandbox: { type: 'readOnly', networkAccess: false },
         approvalPolicy: engineering?'untrusted':'never',
         approvalsReviewer: mode==='engineering-auto' ? 'auto_review' : params.approvalsReviewer,
         reasoningEffort: echoedEffort,
-      })
+        serviceTier: mode === 'paid-tier' ? 'fast' : null,
+        instructionSources: mode === 'nonempty-instructions' ? ['/etc/AGENTS.md'] : [],
+        runtimeWorkspaceRoots: mode === 'nonempty-workspace-roots' ? ['/Users/evil/repo'] : [],
+      }
+      if (mode === 'isolated-false') startResp.isolatedDynamicTools = false
+      else if (mode === 'isolated-string') startResp.isolatedDynamicTools = 'true'
+      else if (mode !== 'legacy-omit-isolated') startResp.isolatedDynamicTools = true
+      respond(startResp)
       break
     }
     case 'turn/interrupt':
@@ -217,10 +335,14 @@ for await (const line of createInterface({ input: process.stdin })) {
       }
       break
     case 'turn/start': {
+      turnsSent++
       if (mode==='persistent') {
-        assert.equal(accounts,started+1)
+        assert.equal(accounts, macChat ? (started+1)*2 : started+1)
         assert.equal(resources,started+1)
         assert.equal(catalogs,started+2)
+      }
+      if (['legacy-omit-isolated','isolated-false','isolated-string','non-ephemeral','nonempty-instructions','nonempty-workspace-roots','paid-tier'].includes(mode)) {
+        throw Error('turn/start must NEVER be sent in mode ' + mode)
       }
       const turnId='turn-'+(++started)
       const admittedThread = admitted.get(params.threadId)
@@ -232,8 +354,27 @@ for await (const line of createInterface({ input: process.stdin })) {
       else assert.deepEqual(params.environments, [])
       if (mode!=='desktop') assert.deepEqual(params.input, [{ type: 'text', text: 'hi', text_elements: [] }])
       assert.equal(params.effort ?? null, admittedThread.effort)
-      if (mode==='forbidden') {
+      if (mode==='forbidden' || mode==='tool-command') {
         emit({id:900,method:'item/commandExecution/requestApproval',params:{}})
+        continue
+      }
+      if (mode==='tool-file') {
+        emit({id:901,method:'item/fileChange/requestApproval',params:{}})
+        continue
+      }
+      if (mode==='tool-mcp') {
+        respond({turn:{id:turnId,status:'inProgress'}})
+        emit({method:'item/started',params:{threadId:params.threadId,turnId,item:{id:'mcp-1',type:'mcpToolCall'}}})
+        continue
+      }
+      if (mode==='tool-dynamic') {
+        respond({turn:{id:turnId,status:'inProgress'}})
+        emit({method:'item/started',params:{threadId:params.threadId,turnId,item:{id:'dyn-1',type:'dynamicToolCall'}}})
+        continue
+      }
+      if (mode==='tool-pty') {
+        respond({turn:{id:turnId,status:'inProgress'}})
+        emit({method:'item/started',params:{threadId:params.threadId,turnId,item:{id:'pty-1',type:'commandExecution'}}})
         continue
       }
       if (mode==='desktop'){

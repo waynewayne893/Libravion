@@ -143,11 +143,22 @@ impl Host {
                 Action::Reject => self.rejected.store(true, Ordering::Release),
                 _ => return Err("真实 Codex 尚未通过权限与来源核验".into()),
             }
-            return Ok(
-                json!({"connected":false,"providerAllowed":false,"synthetic":false,
-                "rejected":self.rejected.load(Ordering::Acquire),"installations":trust::installations(),
-                "sessions":[],"approved":false,"locked":false,"generation":0}),
-            );
+            return Ok(json!({
+                "connected": false,
+                "providerAllowed": false,
+                "synthetic": false,
+                "ephemeralOnly": true,
+                "codexHomeIsolated": false,
+                "credentialsStore": "keyring",
+                "authMethod": "chatgpt",
+                "ordinaryUsageGate": "required",
+                "rejected": self.rejected.load(Ordering::Acquire),
+                "installations": trust::installations(),
+                "sessions": [],
+                "approved": false,
+                "locked": false,
+                "generation": 0
+            }));
         };
         if self.closing.load(Ordering::Acquire) {
             return Err("正在关闭".into());
@@ -229,11 +240,15 @@ impl Host {
                 if text.trim().is_empty() || text.len() > 40000 || owner.server.is_none() {
                     return Err("消息或运行时不可用".into());
                 }
-                owner.thread = db.query_row(
-                    "SELECT thread FROM chat_session WHERE id=? AND generation=?",
-                    params![session, owner.gen],
-                    |r| r.get(0),
+                let (session_gen, saved_thread): (i64, Option<String>) = db.query_row(
+                    "SELECT generation, thread FROM chat_session WHERE id=?",
+                    [session],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
                 )?;
+                if session_gen != owner.gen {
+                    return Err("该历史会话对应的临时原生线程已结束且不可恢复，请新建会话".into());
+                }
+                owner.thread = saved_thread;
                 owner.session = Some(session);
                 *self.stream.lock().map_err(|_| "进度不可用")? = Stream::default();
                 let result = owner.send("plain", &text);
@@ -252,20 +267,51 @@ impl Host {
         let locked = db
             .prepare("SELECT 1 FROM runtime WHERE lease='QUARANTINED'")?
             .exists([])?;
+        let connected = owner.server.is_some() && approved && !locked;
         let mut sessions = Vec::new();
-        let mut list = db.prepare("SELECT id,generation FROM chat_session ORDER BY id DESC")?;
-        for row in list.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?)))? {
-            let (id, generation) = row?;
+        let mut list = db.prepare("SELECT id,generation,thread FROM chat_session ORDER BY id DESC")?;
+        for row in list.query_map([], |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, i64>(1)?,
+                r.get::<_, Option<String>>(2)?,
+            ))
+        })? {
+            let (id, generation, thread) = row?;
             let mut q=db.prepare("SELECT prompt,business,reply FROM chat_message JOIN request ON request.id=request_id WHERE session=? ORDER BY request.rowid")?;
             let turns=q.query_map([id],|r|Ok(json!({"prompt":r.get::<_,String>(0)?,"status":r.get::<_,String>(1)?,"reply":r.get::<_,Option<String>>(2)?})))?.collect::<rusqlite::Result<Vec<_>>>()?;
-            sessions.push(json!({"id":id,"generation":generation,"turns":turns}));
+            let session_state = if connected && generation == owner.gen {
+                "live_ephemeral"
+            } else if thread.is_some() || !turns.is_empty() {
+                "ended_unresumable"
+            } else {
+                "local_history"
+            };
+            sessions.push(json!({
+                "id": id,
+                "generation": generation,
+                "sessionState": session_state,
+                "ephemeral": true,
+                "resumable": false,
+                "turns": turns
+            }));
         }
-        let connected = owner.server.is_some() && approved && !locked;
-        Ok(
-            json!({"synthetic":true,"connected":connected,"approved":approved,"fingerprint":fingerprint,
-            "rejected":self.rejected.load(Ordering::Acquire),"locked":locked,"generation":owner.gen,"sessions":sessions,
-            "installations":[{"path":exe,"package":fingerprint,"arch":"arm64"}]}),
-        )
+        Ok(json!({
+            "synthetic": true,
+            "connected": connected,
+            "approved": approved,
+            "fingerprint": fingerprint,
+            "ephemeralOnly": true,
+            "codexHomeIsolated": true,
+            "credentialsStore": "keyring",
+            "authMethod": "chatgpt",
+            "ordinaryUsageGate": "required",
+            "rejected": self.rejected.load(Ordering::Acquire),
+            "locked": locked,
+            "generation": owner.gen,
+            "sessions": sessions,
+            "installations": [{"path": exe, "package": fingerprint, "arch": "arm64"}]
+        }))
     }
 
     pub fn shutdown(&self) {

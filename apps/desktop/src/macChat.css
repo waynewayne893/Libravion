@@ -10,3 +10,6 @@
 .mac-review code { display:block;overflow-wrap:anywhere;margin:10px 0;font-size:12px;color:var(--sub) }
 .mac-review .alpha2-session-actions { border:0;padding:0 }
 .mac-chat .alpha2-inline { margin:12px 20px }
+.mac-session-tag { margin-left:auto;font-size:10px;padding:2px 6px;border-radius:999px;border:1px solid var(--line);color:var(--sub);white-space:nowrap }
+.mac-session-tag.is-live { color:var(--accent);border-color:var(--accent) }
+.mac-session-tag.is-ended { opacity:.85 }
