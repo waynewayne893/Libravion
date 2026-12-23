@@ -241,6 +241,8 @@ pub struct Server {
     chat: Option<chat::Evidence>,
     #[cfg(target_os = "macos")]
     stderr_eof: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    #[cfg(all(target_os = "macos", any(test, h1_handshake_probe)))]
+    stderr_lines: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
     child: Child,
     pub control: crate::stop::Control,
     pub(crate) job: Option<crate::engineering::Job>,
@@ -630,6 +632,10 @@ impl Server {
         let stderr_eof = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         #[cfg(target_os = "macos")]
         let eof = stderr_eof.clone();
+        #[cfg(all(target_os = "macos", any(test, h1_handshake_probe)))]
+        let stderr_lines = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+        #[cfg(all(target_os = "macos", any(test, h1_handshake_probe)))]
+        let stderr_capture = stderr_lines.clone();
         let (errors, diagnostics) = sync_channel(4);
         std::thread::spawn(move || {
             let mut line = vec![];
@@ -642,6 +648,15 @@ impl Server {
                         break;
                     }
                     Ok(n) if n > 0 => {
+                        #[cfg(all(target_os = "macos", any(test, h1_handshake_probe)))]
+                        if let Ok(mut buf) = stderr_capture.lock() {
+                            if buf.len() < 64 {
+                                let raw = String::from_utf8_lossy(&line);
+                                let trimmed = raw.trim_end_matches(&['\r', '\n'][..]);
+                                let capped: String = trimmed.chars().take(256).collect();
+                                buf.push(capped);
+                            }
+                        }
                         if let Some(reason) = category(&line) {
                             let _ = errors.try_send(reason);
                         }
@@ -663,6 +678,8 @@ impl Server {
             chat: None,
             #[cfg(target_os = "macos")]
             stderr_eof,
+            #[cfg(all(target_os = "macos", any(test, h1_handshake_probe)))]
+            stderr_lines,
             diagnostics,
             job: None,
             control: Default::default(),
@@ -788,8 +805,12 @@ impl Server {
     }
     fn call(&mut self, method: &str, params: Value) -> Result<Value> {
         #[cfg(target_os = "macos")]
-        if self.chat.is_some() {
-            chat::allow_rpc(method)?;
+        if let Some(chat) = &self.chat {
+            if chat.h1_only_rpc {
+                chat::allow_h1_rpc(method)?;
+            } else {
+                chat::allow_rpc(method)?;
+            }
         }
         self.seq += 1;
         self.write(json!({"id":self.seq,"method":method,"params":params}))?;
@@ -837,9 +858,10 @@ impl Server {
             return Ok(v["result"].take());
         }
     }
-    fn handshake(&mut self) -> Result<()> {
+    #[cfg(all(target_os = "macos", any(test, h1_handshake_probe)))]
+    pub(super) fn handshake_with_response(&mut self) -> Result<(u64, Value)> {
         let resp = self.call("initialize",json!({"clientInfo":{"name":"libravion","title":"Libravion","version":"0.1.0"},"capabilities":{"experimentalApi":true}}))?;
-        #[cfg(target_os = "macos")]
+        let req_id = self.seq;
         if let Some(chat) = &self.chat {
             let expected_home = chat
                 .codex_home
@@ -847,22 +869,69 @@ impl Server {
                 .ok_or("缺少专属 CODEX_HOME 绑定")?;
             chat::policy::validate_initialize_response(&resp, expected_home)?;
         }
-        #[cfg(not(target_os = "macos"))]
-        let _ = resp;
         self.write(json!({"method":"initialized","params":{}}))?;
         self.events.emit("connection.initialized");
-        Ok(())
+        Ok((req_id, resp))
     }
-    #[cfg(target_os = "macos")]
-    pub(super) fn audit_chat_config(&mut self, cwd: &Path, codex_home: &Path) -> Result<()> {
+    fn handshake(&mut self) -> Result<()> {
+        #[cfg(all(target_os = "macos", any(test, h1_handshake_probe)))]
+        {
+            let _ = self.handshake_with_response()?;
+            return Ok(());
+        }
+        #[cfg(not(all(target_os = "macos", any(test, h1_handshake_probe))))]
+        {
+            let resp = self.call("initialize",json!({"clientInfo":{"name":"libravion","title":"Libravion","version":"0.1.0"},"capabilities":{"experimentalApi":true}}))?;
+            #[cfg(target_os = "macos")]
+            if let Some(chat) = &self.chat {
+                let expected_home = chat
+                    .codex_home
+                    .as_deref()
+                    .ok_or("缺少专属 CODEX_HOME 绑定")?;
+                chat::policy::validate_initialize_response(&resp, expected_home)?;
+            }
+            #[cfg(not(target_os = "macos"))]
+            let _ = resp;
+            self.write(json!({"method":"initialized","params":{}}))?;
+            self.events.emit("connection.initialized");
+            Ok(())
+        }
+    }
+    #[cfg(all(target_os = "macos", any(test, h1_handshake_probe)))]
+    pub(super) fn audit_chat_config_with_responses(
+        &mut self,
+        cwd: &Path,
+        codex_home: &Path,
+    ) -> Result<((u64, Value), (u64, Value))> {
         let cfg = self.call(
             "config/read",
             json!({"includeLayers": true, "cwd": cwd.to_string_lossy()}),
         )?;
+        let cfg_id = self.seq;
         chat::policy::validate_effective_config(&cfg, codex_home)?;
         let reqs = self.call("configRequirements/read", json!({}))?;
+        let req_id = self.seq;
         chat::policy::validate_config_requirements(&reqs, codex_home)?;
-        Ok(())
+        Ok(((cfg_id, cfg), (req_id, reqs)))
+    }
+    #[cfg(target_os = "macos")]
+    pub(super) fn audit_chat_config(&mut self, cwd: &Path, codex_home: &Path) -> Result<()> {
+        #[cfg(any(test, h1_handshake_probe))]
+        {
+            let _ = self.audit_chat_config_with_responses(cwd, codex_home)?;
+            return Ok(());
+        }
+        #[cfg(not(any(test, h1_handshake_probe)))]
+        {
+            let cfg = self.call(
+                "config/read",
+                json!({"includeLayers": true, "cwd": cwd.to_string_lossy()}),
+            )?;
+            chat::policy::validate_effective_config(&cfg, codex_home)?;
+            let reqs = self.call("configRequirements/read", json!({}))?;
+            chat::policy::validate_config_requirements(&reqs, codex_home)?;
+            Ok(())
+        }
     }
     #[cfg(target_os = "macos")]
     pub(super) fn verify_chat_account_and_billing(

@@ -5,6 +5,10 @@ use rusqlite::params;
 use std::{ffi::c_void, os::unix::process::CommandExt, sync::atomic::Ordering};
 #[cfg(all(b1_ui_fixture, not(debug_assertions)))]
 compile_error!("The synthetic desktop harness is forbidden in release builds");
+#[cfg(all(h1_handshake_probe, not(debug_assertions)))]
+compile_error!("The H1 handshake diagnostic probe is forbidden in release builds");
+#[cfg(any(test, h1_handshake_probe))]
+pub(crate) mod h1_probe;
 mod home;
 mod ledger;
 pub(crate) mod policy;
@@ -76,6 +80,13 @@ pub(super) fn allow_rpc(method: &str) -> Result<()> {
     }
 }
 
+pub(super) fn allow_h1_rpc(method: &str) -> Result<()> {
+    match method {
+        "initialize" | "config/read" | "configRequirements/read" => Ok(()),
+        _ => Err("H1 诊断阶段仅允许 initialize、config/read 与 configRequirements/read".into()),
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Evidence {
     pub terminal: Option<String>,
@@ -85,6 +96,9 @@ pub(super) struct Evidence {
     pub billing_receipt: Option<policy::BillingReceipt>,
     pub account_dirty: bool,
     pub generation: i64,
+    pub h1_only_rpc: bool,
+    #[cfg(any(test, h1_handshake_probe))]
+    pub observed_notifications: Vec<Value>,
     late_interrupt: Option<u64>,
     anomaly: bool,
     waited: Option<std::process::ExitStatus>,
@@ -94,6 +108,17 @@ pub(super) struct Evidence {
 }
 
 impl Evidence {
+    #[cfg(any(test, h1_handshake_probe))]
+    fn record_notification(&mut self, v: &Value) {
+        if self.observed_notifications.len() < 64 {
+            let summary = json!({
+                "method": v.get("method").cloned().unwrap_or(Value::Null),
+                "hasId": v.get("id").is_some(),
+                "params": v.get("params").cloned().unwrap_or(Value::Null),
+            });
+            self.observed_notifications.push(summary);
+        }
+    }
     // An interrupt reply may follow its terminal. Retire only that exact
     // sequence from this connection, never a request or an unrelated id.
     pub(super) fn retire_interrupt(&mut self, v: &Value) -> bool {
@@ -109,14 +134,29 @@ impl Evidence {
         false
     }
     pub(super) fn observe(&mut self, v: &Value) -> Result<()> {
+        if v.get("method").is_some() && v.get("id").is_none() {
+            #[cfg(any(test, h1_handshake_probe))]
+            self.record_notification(v);
+        }
         if v.get("id").is_none() && v["method"].as_str() == Some("account/updated") {
+            if self.h1_only_rpc {
+                self.anomaly = true;
+                return Err("H1 诊断阶段收到非预期 account/updated 通知".into());
+            }
             self.account_dirty = true;
             self.billing_receipt = None;
             return Ok(());
         }
+        if v.get("id").is_none() && v["method"].as_str() == Some("remoteControl/status/changed") {
+            if v["params"]["status"].as_str() == Some("disabled") {
+                return Ok(());
+            }
+            self.anomaly = true;
+            return Err("收到未批准的 remoteControl 状态通知".into());
+        }
         let ok = match v.get("method") {
             None => v.get("id").is_some(),
-            Some(method) if v.get("id").is_none() => match method.as_str() {
+            Some(method) if v.get("id").is_none() && !self.h1_only_rpc => match method.as_str() {
                 Some("turn/completed" | "item/agentMessage/delta" | "item/reasoning/textDelta") => {
                     true
                 }
@@ -129,6 +169,10 @@ impl Evidence {
             _ => false,
         };
         if !ok {
+            #[cfg(any(test, h1_handshake_probe))]
+            if v.get("method").is_some() && v.get("id").is_some() {
+                self.record_notification(v);
+            }
             self.anomaly = true;
             return Err("收到非聊天事件".into());
         }
@@ -153,8 +197,10 @@ impl Server {
         self.input.take();
         let start = Instant::now();
         let pid = i32::try_from(self.child.id())?;
+        let graceful_ms = if evidence.h1_only_rpc { 1500 } else { 600 };
+        let total_ms = if evidence.h1_only_rpc { 2500 } else { 1600 };
         let mut eof = false;
-        while start.elapsed() < Duration::from_millis(1600) {
+        while start.elapsed() < Duration::from_millis(total_ms) {
             for _ in 0..64 {
                 match self.frames.try_recv() {
                     Ok(Ok(frame)) => {
@@ -169,7 +215,7 @@ impl Server {
                 evidence.waited = self.child.try_wait()?;
                 if evidence.waited.is_none()
                     && !evidence.forced
-                    && start.elapsed() > Duration::from_millis(600)
+                    && start.elapsed() > Duration::from_millis(graceful_ms)
                 {
                     evidence.forced = true;
                     // Only our unreaped direct child. No saved pid or group kill.

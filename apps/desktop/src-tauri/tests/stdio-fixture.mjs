@@ -126,8 +126,17 @@ for await (const line of createInterface({ input: process.stdin })) {
       }
       break
     case 'initialized':
+      if (mode === 'h1-rc-disabled') {
+        emit({ method: 'remoteControl/status/changed', params: { status: 'disabled', serverName: 'fixture', installationId: 'inst-1', environmentId: null } })
+      } else if (mode === 'h1-rc-connected') {
+        emit({ method: 'remoteControl/status/changed', params: { status: 'connected', serverName: 'fixture', installationId: 'inst-1', environmentId: 'env-1' } })
+      } else if (mode === 'h1-unknown-notif') {
+        emit({ method: 'codex/unexpectedEvent', params: { detail: 'surprise' } })
+      }
       break
     case 'config/read': {
+      if (mode === 'h1-crash') process.exit(24)
+      if (mode === 'h1-exit-nonzero') process.exit(7)
       const cfg = {
         model_provider: mode === 'config-custom-provider' ? 'custom-proxy' : 'openai',
         forced_login_method: 'chatgpt',

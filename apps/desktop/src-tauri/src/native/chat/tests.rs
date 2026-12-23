@@ -805,3 +805,171 @@ fn p5_12_official_profile_fails_closed_without_synthetic_bypass() {
         .command(Path::new(trust::INSTALL), Path::new("/private/tmp"))
         .is_err());
 }
+
+#[test]
+fn h1_allowlist_and_sanitizer_enforce_boundaries() {
+    for allowed in ["initialize", "config/read", "configRequirements/read"] {
+        assert!(allow_h1_rpc(allowed).is_ok(), "{allowed} should be allowed");
+    }
+    for forbidden in [
+        "account/read",
+        "account/login/start",
+        "account/login/cancel",
+        "account/rateLimits/read",
+        "model/list",
+        "thread/start",
+        "thread/resume",
+        "thread/read",
+        "turn/start",
+        "turn/interrupt",
+        "command/exec",
+        "mcpServer/oauth/login",
+        "review/start",
+        "config/value/write",
+    ] {
+        assert!(
+            allow_h1_rpc(forbidden).is_err(),
+            "{forbidden} must be rejected in H1"
+        );
+    }
+
+    let raw = json!({
+        "cli_auth_credentials_store": "keyring",
+        "cliAuthCredentialsStore": "keyring",
+        "access_token": "abc",
+        "refreshToken": "def",
+        "api_key": "ghi",
+        "authorization": "Bearer secret-token",
+        "nested": {
+            "note": "sk-1234567890abcdef",
+            "jwt": "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U",
+            "plain": "hello",
+            "utf8_msg": "禁止使用 auto/file 凭证存储",
+            "safe_jwt_str": "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U"
+        }
+    });
+    let clean = h1_probe::sanitize_json(&raw);
+    assert_eq!(clean["cli_auth_credentials_store"], "keyring");
+    assert_eq!(clean["cliAuthCredentialsStore"], "keyring");
+    assert_eq!(clean["access_token"], "[REDACTED]");
+    assert_eq!(clean["refreshToken"], "[REDACTED]");
+    assert_eq!(clean["api_key"], "[REDACTED]");
+    assert_eq!(clean["authorization"], "[REDACTED]");
+    assert_eq!(clean["nested"]["note"], "[REDACTED]");
+    assert_eq!(clean["nested"]["jwt"], "[REDACTED]");
+    assert_eq!(clean["nested"]["safe_jwt_str"], "[REDACTED]");
+    assert_eq!(clean["nested"]["plain"], "hello");
+    assert_eq!(clean["nested"]["utf8_msg"], "禁止使用 auto/file 凭证存储");
+}
+
+#[test]
+fn h1_probe_accepts_disabled_rc_and_keeps_quarantined_unknown_helpers() -> Result<()> {
+    let s = Sandbox::new();
+    let install = s.0.join("package");
+    let peer = install.join("peer.mjs");
+    let peer_str = peer.to_str().unwrap();
+    let receipt = h1_probe::run_h1_handshake(&s.0, &install, &[peer_str, "h1-rc-disabled"], Some(A))?;
+    assert_eq!(receipt["handshakeOk"], true);
+    assert_eq!(receipt["protocolSteps"]["initialize"]["requestId"], 1);
+    assert_eq!(receipt["protocolSteps"]["initialized"]["sent"], true);
+    assert_eq!(receipt["protocolSteps"]["configRead"]["requestId"], 2);
+    assert_eq!(receipt["protocolSteps"]["configRequirementsRead"]["requestId"], 3);
+    assert_eq!(
+        receipt["observedNotifications"][0]["method"],
+        "remoteControl/status/changed"
+    );
+    assert_eq!(
+        receipt["observedNotifications"][0]["params"]["status"],
+        "disabled"
+    );
+    assert_eq!(receipt["shutdown"]["root"], "WAIT:0");
+    assert_eq!(receipt["shutdown"]["grp"], "EMPTY_OBSERVED");
+    assert_eq!(receipt["shutdown"]["descendants"], "UNKNOWN");
+    assert_eq!(receipt["shutdown"]["pipesDrained"], true);
+    assert_eq!(receipt["shutdown"]["forcedKill"], false);
+    assert_eq!(receipt["shutdown"]["ledgerLease"], "QUARANTINED");
+    assert_eq!(receipt["shutdown"]["ledgerReason"], "HELPER_SCOPE_UNCONFIRMED");
+    assert_eq!(receipt["shutdown"]["ledgerIntegrity"], "ok");
+    assert_eq!(receipt["shutdown"]["requestCount"], 0);
+
+    // Reopen must keep QUARANTINED and refuse idle/new run (no auto-clear).
+    let reopened = Ledger::open(&s.0)?;
+    assert!(reopened.idle().is_err());
+    assert!(h1_probe::run_h1_handshake(&s.0, &install, &[peer_str, "h1-rc-disabled"], Some(A)).is_err());
+    Ok(())
+}
+
+#[test]
+fn h1_probe_rejects_identity_config_notifications_and_abnormal_exits() -> Result<()> {
+    for (mode, expected_reason) in [
+        ("home-mismatch", "HANDSHAKE_FAILED"),
+        ("config-file-store", "HANDSHAKE_FAILED"),
+        ("config-plugins-enabled", "HANDSHAKE_FAILED"),
+        ("config-mcp-configured", "HANDSHAKE_FAILED"),
+        ("config-custom-provider", "HANDSHAKE_FAILED"),
+        ("config-project-layer", "HANDSHAKE_FAILED"),
+        ("managed-hook-session-start", "HANDSHAKE_FAILED"),
+        ("h1-rc-connected", "UNEXPECTED_ACTIVITY"),
+        ("h1-unknown-notif", "UNEXPECTED_ACTIVITY"),
+        ("h1-crash", "EXIT_UNCERTAIN"),
+        ("h1-exit-nonzero", "EXIT_UNCERTAIN"),
+        ("chat-hang", "EXIT_UNCERTAIN"),
+    ] {
+        let s = Sandbox::new();
+        let install = s.0.join("package");
+        let peer = install.join("peer.mjs");
+        let peer_str = peer.to_str().unwrap();
+        let receipt = h1_probe::run_h1_handshake(&s.0, &install, &[peer_str, mode], Some(A))?;
+        assert_eq!(receipt["handshakeOk"], false, "mode={mode}");
+        assert_eq!(receipt["shutdown"]["ledgerLease"], "QUARANTINED", "mode={mode}");
+        assert_eq!(
+            receipt["shutdown"]["ledgerReason"], expected_reason,
+            "mode={mode} receipt={receipt}"
+        );
+        if mode == "h1-unknown-notif" {
+            assert_eq!(
+                receipt["observedNotifications"][0]["method"],
+                "codex/unexpectedEvent"
+            );
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn h1_server_call_blocks_unauthorized_rpc_even_when_live() -> Result<()> {
+    let s = Sandbox::new();
+    let install = s.0.join("package");
+    let peer = install.join("peer.mjs");
+    let home = home::ExclusiveHome::prepare(&s.0, None)?;
+    let cwd = home.prepare_empty_cwd(&s.0, 99)?;
+    let env = home.build_spawn_env(&cwd)?;
+    let mut cmd = Command::new(install.join("bin/codex"));
+    cmd.env_clear()
+        .current_dir(&cwd)
+        .process_group(0)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .arg(&peer)
+        .arg("h1-rc-disabled")
+        .envs(env);
+    let mut server = Server::attach(cmd.spawn()?)?;
+    server.chat = Some(Evidence {
+        codex_home: Some(home.codex_home.clone()),
+        cwd: Some(cwd.clone()),
+        generation: 99,
+        h1_only_rpc: true,
+        ..Default::default()
+    });
+    assert!(server.call("account/read", json!({})).is_err());
+    assert!(server.call("account/login/start", json!({"type":"chatgpt"})).is_err());
+    assert!(server.call("account/rateLimits/read", json!({})).is_err());
+    assert!(server.call("model/list", json!({})).is_err());
+    assert!(server.call("thread/start", json!({})).is_err());
+    assert!(server.call("thread/resume", json!({})).is_err());
+    assert!(server.call("turn/start", json!({})).is_err());
+    let _ = server.close_chat();
+    let _ = home.recheck();
+    Ok(())
+}

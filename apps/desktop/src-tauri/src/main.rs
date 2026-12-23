@@ -733,6 +733,15 @@ mod mac_chat;
 
 #[cfg(target_os = "macos")]
 fn main() {
+    #[cfg(all(target_os = "macos", h1_handshake_probe))]
+    {
+        if let Err(err) = native::chat::h1_probe::run_cli() {
+            eprintln!("H1_PROBE_ERROR: {err}");
+            std::process::exit(1);
+        }
+        return;
+    }
+    #[cfg(not(all(target_os = "macos", h1_handshake_probe)))]
     mac_chat::run();
 }
 
