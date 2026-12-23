@@ -911,6 +911,8 @@ fn h1_probe_rejects_identity_config_notifications_and_abnormal_exits() -> Result
         ("managed-hook-session-start", "HANDSHAKE_FAILED"),
         ("h1-rc-connected", "UNEXPECTED_ACTIVITY"),
         ("h1-unknown-notif", "UNEXPECTED_ACTIVITY"),
+        ("h1-config-warning", "UNEXPECTED_ACTIVITY"),
+        ("h1-account-updated", "UNEXPECTED_ACTIVITY"),
         ("h1-crash", "EXIT_UNCERTAIN"),
         ("h1-exit-nonzero", "EXIT_UNCERTAIN"),
         ("chat-hang", "EXIT_UNCERTAIN"),
@@ -926,11 +928,15 @@ fn h1_probe_rejects_identity_config_notifications_and_abnormal_exits() -> Result
             receipt["shutdown"]["ledgerReason"], expected_reason,
             "mode={mode} receipt={receipt}"
         );
-        if mode == "h1-unknown-notif" {
-            assert_eq!(
-                receipt["observedNotifications"][0]["method"],
-                "codex/unexpectedEvent"
-            );
+        if let Some(expected_method) = match mode {
+            "h1-unknown-notif" => Some("codex/unexpectedEvent"),
+            "h1-config-warning" => Some("configWarning"),
+            "h1-account-updated" => Some("account/updated"),
+            _ => None,
+        } {
+            assert_eq!(receipt["observedNotifications"][0]["method"], expected_method);
+            assert!(receipt["protocolSteps"]["configRead"].is_null());
+            assert!(receipt["protocolSteps"]["configRequirementsRead"].is_null());
         }
     }
     Ok(())
@@ -971,5 +977,181 @@ fn h1_server_call_blocks_unauthorized_rpc_even_when_live() -> Result<()> {
     assert!(server.call("turn/start", json!({})).is_err());
     let _ = server.close_chat();
     let _ = home.recheck();
+    Ok(())
+}
+
+#[test]
+fn h1_fix_managed_config_disables_both_agent_backends_and_bundled_skills() -> Result<()> {
+    let s = Sandbox::new();
+    let home = home::ExclusiveHome::prepare(&s.0, None)?;
+    let cfg = fs::read_to_string(&home.config_path)?;
+
+    assert!(home::LOCKED_DISABLED_FEATURES.contains(&"multi_agent_v2"));
+    assert!(!home::LOCKED_DISABLED_FEATURES.contains(&"multi_agent"));
+    assert!(cfg.contains("[agents]\nenabled = false\n"));
+    assert!(cfg.contains("\nmulti_agent_v2 = false\n"));
+    assert!(!cfg.contains("\nmulti_agent = "));
+    assert!(cfg.contains("\n[skills]\ninclude_instructions = false\n"));
+    assert!(cfg.contains("\n[skills.bundled]\nenabled = false\n"));
+    assert!(cfg.contains("\nskip_host_skill_discovery = true\n"));
+    println!("H1_LOCKED_CONFIG_BEGIN\n{cfg}H1_LOCKED_CONFIG_END");
+    home.recheck()?;
+    Ok(())
+}
+
+fn valid_h1_effective_config(codex_home: &Path) -> Value {
+    let home = codex_home.to_string_lossy();
+    let config = json!({
+        "model_provider": "openai",
+        "forced_login_method": "chatgpt",
+        "cli_auth_credentials_store": "keyring",
+        "sandbox_mode": "read-only",
+        "approval_policy": "never",
+        "web_search": "disabled",
+        "mcp_servers": {},
+        "agents": { "enabled": false },
+        "skills": {
+            "include_instructions": false,
+            "bundled": { "enabled": false }
+        },
+        "features": {
+            "multi_agent_v2": false,
+            "skip_host_skill_discovery": true
+        },
+        "sqlite_home": format!("{home}/sqlite"),
+        "log_dir": format!("{home}/log")
+    });
+    json!({
+        "config": config,
+        "origins": {},
+        "layers": [{
+            "name": {
+                "type": "user",
+                "file": format!("{home}/config.toml"),
+                "profile": null
+            },
+            "version": "1",
+            "config": {}
+        }]
+    })
+}
+
+#[test]
+fn h1_fix_effective_config_validation_enforces_both_agent_locks_and_skill_gates() -> Result<()> {
+    let home = Path::new("/private/tmp/libravion-h1-fix-validation/codex-home");
+    let valid = valid_h1_effective_config(home);
+    policy::validate_effective_config(&valid, home)?;
+
+    let mut cfg = valid.clone();
+    cfg["config"]["features"]["multi_agent_v2"] = json!(true);
+    assert!(policy::validate_effective_config(&cfg, home).is_err());
+
+    let mut cfg = valid.clone();
+    cfg["config"]["features"]["multi_agent"] = json!(true);
+    assert!(policy::validate_effective_config(&cfg, home).is_err());
+
+    let mut cfg = valid.clone();
+    cfg["config"]["features"]["skip_host_skill_discovery"] = json!(false);
+    assert!(policy::validate_effective_config(&cfg, home).is_err());
+
+    let mut cfg = valid.clone();
+    cfg["config"]["agents"]["enabled"] = json!(true);
+    assert!(policy::validate_effective_config(&cfg, home).is_err());
+
+    let mut cfg = valid.clone();
+    cfg["config"]["agents"]
+        .as_object_mut()
+        .unwrap()
+        .remove("enabled");
+    assert!(policy::validate_effective_config(&cfg, home).is_err());
+
+    let mut cfg = valid.clone();
+    cfg["config"]["skills"]["bundled"]["enabled"] = json!(true);
+    assert!(policy::validate_effective_config(&cfg, home).is_err());
+
+    let mut cfg = valid.clone();
+    cfg["config"]["skills"]["include_instructions"] = json!(true);
+    assert!(policy::validate_effective_config(&cfg, home).is_err());
+
+    let mut cfg = valid.clone();
+    cfg["config"].as_object_mut().unwrap().remove("skills");
+    assert!(policy::validate_effective_config(&cfg, home).is_err());
+
+    let mut cfg = valid.clone();
+    cfg["config"]["cli_auth_credentials_store"] = json!("file");
+    assert!(policy::validate_effective_config(&cfg, home).is_err());
+
+    let mut cfg = valid.clone();
+    cfg["config"]["mcp_servers"] = json!({"unexpected": {}});
+    assert!(policy::validate_effective_config(&cfg, home).is_err());
+
+    let mut cfg = valid.clone();
+    cfg["layers"] = json!([{
+        "name": {"type": "project", "dotCodexFolder": "/tmp/repo/.codex"},
+        "version": "1",
+        "config": {}
+    }]);
+    assert!(policy::validate_effective_config(&cfg, home).is_err());
+    Ok(())
+}
+
+#[test]
+fn h1_quarantined_ledger_interlock_is_base_scoped_while_fresh_base_is_independent() -> Result<()> {
+    let old = Sandbox::new();
+    let old_install = old.0.join("package");
+    let old_peer = old_install.join("peer.mjs");
+    let old_receipt = h1_probe::run_h1_handshake(
+        &old.0,
+        &old_install,
+        &[old_peer.to_str().unwrap(), "h1-unknown-notif"],
+        Some(A),
+    )?;
+    assert_eq!(old_receipt["handshakeOk"], false);
+    assert_eq!(old_receipt["shutdown"]["ledgerLease"], "QUARANTINED");
+    assert_eq!(old_receipt["shutdown"]["ledgerReason"], "UNEXPECTED_ACTIVITY");
+
+    let old_ledger = Ledger::open(&old.0)?;
+    assert!(old_ledger.idle().is_err());
+    let old_pin: String = old_ledger
+        .db
+        .query_row("SELECT pin FROM approval WHERE id=1", [], |r| r.get(0))?;
+    let old_scope: String = old_ledger
+        .db
+        .query_row("SELECT scope FROM runtime WHERE generation=1", [], |r| r.get(0))?;
+    assert!(old_ledger.begin(A, &old_pin, &old_scope).is_err());
+    let old_runtime_count: i64 =
+        old_ledger.db.query_row("SELECT COUNT(*) FROM runtime", [], |r| r.get(0))?;
+    drop(old_ledger);
+
+    let fresh = Sandbox::new();
+    let fresh_install = fresh.0.join("package");
+    let fresh_peer = fresh_install.join("peer.mjs");
+    let fresh_receipt = h1_probe::run_h1_handshake(
+        &fresh.0,
+        &fresh_install,
+        &[fresh_peer.to_str().unwrap(), "h1-rc-disabled"],
+        Some(A),
+    )?;
+    assert_eq!(fresh_receipt["handshakeOk"], true);
+    assert_eq!(fresh_receipt["shutdown"]["ledgerLease"], "QUARANTINED");
+    assert_eq!(fresh_receipt["shutdown"]["generation"], 1);
+    assert_ne!(fresh_receipt["codexHome"], old_receipt["codexHome"]);
+
+    let old_after = Ledger::open(&old.0)?;
+    assert!(old_after.idle().is_err());
+    assert_eq!(
+        old_after
+            .db
+            .query_row("SELECT COUNT(*) FROM runtime", [], |r| r.get::<_, i64>(0))?,
+        old_runtime_count
+    );
+    assert_eq!(
+        old_after.db.query_row(
+            "SELECT lease FROM runtime WHERE generation=1",
+            [],
+            |r| r.get::<_, String>(0)
+        )?,
+        "QUARANTINED"
+    );
     Ok(())
 }

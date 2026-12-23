@@ -37,6 +37,11 @@ const MANAGED_HOOK_EVENTS: &[&str] = &[
 /// Feature flags that must NEVER be true in effective config or required true by MDM.
 const FORBIDDEN_ENABLED_FEATURES: &[&str] = LOCKED_DISABLED_FEATURES;
 
+/// Deprecated in 0.179.0. The generated profile must omit it because an explicit
+/// boolean emits a startup `configWarning`; if a higher layer forces it true,
+/// reject the effective configuration as defense-in-depth.
+const DEPRECATED_MULTI_AGENT_FEATURE: &str = "multi_agent";
+
 /// Dedicated RPC allowlist for the explicit OAuth login flow (never allows chat turns or resume).
 pub(super) fn allow_oauth_rpc(method: &str) -> Result<()> {
     match method {
@@ -249,10 +254,8 @@ pub(crate) fn validate_effective_config(v: &Value, codex_home: &Path) -> Result<
             return Err("生效配置存在未禁用的 mcp_servers".into());
         }
     }
-    if let Some(agents) = cfg.get("agents") {
-        if agents.get("enabled") == Some(&Value::Bool(true)) {
-            return Err("生效配置启用了 agents".into());
-        }
+    if cfg.pointer("/agents/enabled") != Some(&Value::Bool(false)) {
+        return Err("生效配置必须显式锁定 agents.enabled=false".into());
     }
     if let Some(sqlite) = cfg.get("sqlite_home").and_then(Value::as_str) {
         if !path_within(Path::new(sqlite), codex_home) {
@@ -264,15 +267,29 @@ pub(crate) fn validate_effective_config(v: &Value, codex_home: &Path) -> Result<
             return Err("生效配置 log_dir 逃逸出专属 CODEX_HOME".into());
         }
     }
-    if let Some(feats) = cfg.get("features").and_then(Value::as_object) {
-        for flag in FORBIDDEN_ENABLED_FEATURES {
-            if feats.get(*flag) == Some(&Value::Bool(true)) {
-                return Err(format!("生效配置启用了禁止特性 {flag}").into());
-            }
+    let feats = cfg
+        .get("features")
+        .and_then(Value::as_object)
+        .ok_or("生效配置缺少 features")?;
+    for flag in FORBIDDEN_ENABLED_FEATURES {
+        if feats.get(*flag) == Some(&Value::Bool(true)) {
+            return Err(format!("生效配置启用了禁止特性 {flag}").into());
         }
-        if feats.get("skip_host_skill_discovery") == Some(&Value::Bool(false)) {
-            return Err("生效配置允许宿主技能发现".into());
-        }
+    }
+    if feats.get(DEPRECATED_MULTI_AGENT_FEATURE) == Some(&Value::Bool(true)) {
+        return Err("生效配置启用了已弃用的 multi_agent 回退".into());
+    }
+    if feats.get("multi_agent_v2") != Some(&Value::Bool(false)) {
+        return Err("生效配置必须显式锁定 multi_agent_v2=false".into());
+    }
+    if feats.get("skip_host_skill_discovery") != Some(&Value::Bool(true)) {
+        return Err("生效配置必须显式锁定 skip_host_skill_discovery=true".into());
+    }
+    if cfg.pointer("/skills/bundled/enabled") != Some(&Value::Bool(false)) {
+        return Err("生效配置必须显式禁用 bundled system skills".into());
+    }
+    if cfg.pointer("/skills/include_instructions") != Some(&Value::Bool(false)) {
+        return Err("生效配置必须显式禁用自动 skills 指令块".into());
     }
     if let Some(layers) = v.get("layers").and_then(Value::as_array) {
         for layer in layers {
@@ -378,6 +395,9 @@ pub(crate) fn validate_config_requirements(v: &Value, codex_home: &Path) -> Resu
             if feats.get(*flag) == Some(&Value::Bool(true)) {
                 return Err(format!("管理策略强制启用了禁止特性 {flag}").into());
             }
+        }
+        if feats.get(DEPRECATED_MULTI_AGENT_FEATURE) == Some(&Value::Bool(true)) {
+            return Err("管理策略强制启用了已弃用的 multi_agent 回退".into());
         }
     }
     if let Some(sqlite) = req.get("sqliteHome").and_then(Value::as_str) {

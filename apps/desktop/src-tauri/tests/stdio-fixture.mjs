@@ -132,6 +132,10 @@ for await (const line of createInterface({ input: process.stdin })) {
         emit({ method: 'remoteControl/status/changed', params: { status: 'connected', serverName: 'fixture', installationId: 'inst-1', environmentId: 'env-1' } })
       } else if (mode === 'h1-unknown-notif') {
         emit({ method: 'codex/unexpectedEvent', params: { detail: 'surprise' } })
+      } else if (mode === 'h1-config-warning') {
+        emit({ method: 'configWarning', params: { summary: '`[features].multi_agent` is deprecated. fixture' } })
+      } else if (mode === 'h1-account-updated') {
+        emit({ method: 'account/updated', params: { authMode: 'chatgpt', planType: 'plus', reason: null } })
       }
       break
     case 'config/read': {
@@ -157,9 +161,10 @@ for await (const line of createInterface({ input: process.stdin })) {
           shell_tool: false,
           unified_exec: false,
           unified_exec_tty: false,
-          multi_agent: false,
+          multi_agent_v2: false,
           skip_host_skill_discovery: true,
         },
+        skills: { include_instructions: false, bundled: { enabled: false } },
       }
       const layers = mode === 'config-project-layer'
         ? [{ name: { type: 'project', dotCodexFolder: '/tmp/repo/.codex' }, version: '1', config: {} }]

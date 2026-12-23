@@ -14,6 +14,11 @@ use std::{
 /// Note: `skills` and `memory` do not exist as feature keys in 0.179.0; use
 /// `skip_host_skill_discovery`, `skill_mcp_dependency_install`, `skill_search`,
 /// `host_skills_read`, `memories`, and `memory_tool` instead.
+///
+/// `multi_agent` is deliberately absent: in 0.179.0 it is deprecated and any
+/// explicit user-level boolean makes the loader emit a startup `configWarning`.
+/// We instead pin `multi_agent_v2 = false` and `[agents] enabled = false` below,
+/// which the 0.179.0 resolver applies to both V1 and V2 subagent selection.
 pub(super) const LOCKED_DISABLED_FEATURES: &[&str] = &[
     "hooks",
     "codex_hooks",
@@ -33,7 +38,7 @@ pub(super) const LOCKED_DISABLED_FEATURES: &[&str] = &[
     "view_image",
     "sleep_tool",
     "shell_snapshot",
-    "multi_agent",
+    "multi_agent_v2",
     "standalone_web_search",
     "code_mode",
     "code_mode_only",
@@ -47,7 +52,9 @@ pub(super) const LOCKED_DISABLED_FEATURES: &[&str] = &[
     "skill_mcp_dependency_install",
 ];
 
-/// Feature flags in 0.179.0 that must be `true` to suppress discovery.
+/// Feature flags in 0.179.0 that must be `true` to request suppression of host
+/// skill discovery. App-server's registered host provider can still require
+/// discovery in 0.179.0, so bundled skills are independently disabled below.
 pub(super) const LOCKED_ENABLED_FEATURES: &[&str] = &["skip_host_skill_discovery"];
 
 /// Environment keys explicitly allowed when spawning the isolated provider process.
@@ -202,6 +209,14 @@ pub(super) fn render_locked_config(sqlite_home: &Path, log_dir: &Path) -> Result
     out.push_str("notify = []\n");
     out.push_str("mcp_servers = {}\n\n");
     out.push_str("[agents]\n");
+    out.push_str("enabled = false\n\n");
+    // 0.179.0 installs embedded system skills at HostSkillsService creation
+    // whenever `skills.bundled.enabled` is unset (default true). Disable that
+    // install/discovery gate and the automatic skill instruction block in the
+    // managed profile; never rely on modifying or deleting vendor files.
+    out.push_str("[skills]\n");
+    out.push_str("include_instructions = false\n\n");
+    out.push_str("[skills.bundled]\n");
     out.push_str("enabled = false\n\n");
     out.push_str("[features]\n");
     for key in LOCKED_DISABLED_FEATURES {
