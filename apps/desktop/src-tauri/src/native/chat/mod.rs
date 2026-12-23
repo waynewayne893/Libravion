@@ -11,6 +11,8 @@ compile_error!("The H1 handshake diagnostic probe is forbidden in release builds
 pub(crate) mod h1_probe;
 #[cfg(any(test, h1_handshake_probe))]
 pub(crate) mod h2_auth_probe;
+#[cfg(any(test, h1_handshake_probe))]
+pub(crate) mod recovery;
 mod home;
 mod ledger;
 pub(crate) mod policy;

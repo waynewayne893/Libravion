@@ -395,6 +395,9 @@ pub(crate) fn run_cli() -> Result<()> {
     if std::env::args().nth(1).as_deref() == Some("--h2-auth") {
         return super::h2_auth_probe::run_cli();
     }
+    if std::env::args().nth(1).as_deref() == Some("--recover") {
+        return super::recovery::run_cli();
+    }
     let args: Vec<String> = std::env::args().collect();
     let mut base: Option<PathBuf> = None;
     let mut out: Option<PathBuf> = None;

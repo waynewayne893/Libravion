@@ -1312,3 +1312,291 @@ fn h2_validate_auth_url_rejects_non_official_and_bad_callbacks() {
         assert!(!h2_auth_probe::validate_auth_url(bad), "rejected {bad}");
     }
 }
+
+struct RecoveryFixture {
+    s: Sandbox,
+    request: recovery::RecoveryRequest,
+    pin: String,
+    new_boot: String,
+}
+
+impl RecoveryFixture {
+    fn new(old_boot: &str, new_boot: &str) -> Result<Self> {
+        let s = Sandbox::new();
+        let install = s.0.join("package");
+        let (_, pin) = trust::inspect(&install)?;
+        let (gen, scope_sha) = {
+            let ledger = Ledger::open(&s.0)?;
+            let home = home::ExclusiveHome::prepare(&s.0, None)?;
+            let scope = h1_probe::build_scope(&s.0, &home)?;
+            ledger.db.execute(
+                "INSERT OR REPLACE INTO approval(id,pin,approved_at,approver) VALUES(1,?,unixepoch(),'recovery-test')",
+                [&pin],
+            )?;
+            let gen = ledger.begin(old_boot, &pin, &scope)?;
+            ledger.quarantine(gen, "HELPER_SCOPE_UNCONFIRMED")?;
+            ledger.db.execute(
+                "UPDATE runtime SET root='WAIT:0',grp='EMPTY_OBSERVED',descendants='UNKNOWN',pipes=1,pid=4242,pgid=4242 WHERE generation=?1",
+                [gen],
+            )?;
+            ledger.db.execute(
+                "INSERT INTO request(generation,id,thread,turn,business) VALUES(?1,'recovery-history','thread-1','turn-1','UNKNOWN')",
+                [gen],
+            )?;
+            (gen, recovery_test_sha(scope.as_bytes()))
+        };
+        let request = recovery::RecoveryRequest {
+            base: s.0.clone(),
+            expected_generation: gen,
+            expected_scope_sha256: scope_sha,
+            expected_ledger_sha256: recovery_test_file_sha(&s)?,
+        };
+        Ok(Self {
+            s,
+            request,
+            pin,
+            new_boot: new_boot.to_owned(),
+        })
+    }
+
+    fn snapshot(&self) -> Result<Value> {
+        use rusqlite::OptionalExtension;
+        let path = self.s.0.join("chat-only/lease.sqlite3");
+        let con = rusqlite::Connection::open_with_flags(
+            &path,
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NOFOLLOW,
+        )?;
+        let (boot, lease, reason, root, grp, descendants, pipes, scope, pin): (
+            String,
+            String,
+            Option<String>,
+            String,
+            String,
+            String,
+            i64,
+            String,
+            String,
+        ) = con.query_row(
+            "SELECT boot,lease,reason,root,grp,descendants,pipes,scope,pin FROM runtime ORDER BY generation DESC LIMIT 1",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?, r.get(8)?)),
+        )?;
+        let generation: i64 = con.query_row(
+            "SELECT generation FROM runtime ORDER BY generation DESC LIMIT 1",
+            [],
+            |r| r.get(0),
+        )?;
+        let recovery_count: i64 = con.query_row("SELECT COUNT(*) FROM recovery", [], |r| r.get(0))?;
+        let recovery_boot: Option<String> = con
+            .query_row(
+                "SELECT new_boot FROM recovery WHERE generation=?1",
+                [generation],
+                |r| r.get(0),
+            )
+            .optional()?;
+        let request_count: i64 = con.query_row("SELECT COUNT(*) FROM request", [], |r| r.get(0))?;
+        let unknown_count: i64 = con.query_row(
+            "SELECT COUNT(*) FROM request WHERE business='UNKNOWN'",
+            [],
+            |r| r.get(0),
+        )?;
+        let integrity: String = con.query_row("PRAGMA integrity_check", [], |r| r.get(0))?;
+        Ok(json!({
+            "boot": boot,
+            "lease": lease,
+            "reason": reason,
+            "root": root,
+            "grp": grp,
+            "descendants": descendants,
+            "pipes": pipes,
+            "scope": scope,
+            "pin": pin,
+            "generation": generation,
+            "recoveryCount": recovery_count,
+            "recoveryBoot": recovery_boot,
+            "requestCount": request_count,
+            "unknownCount": unknown_count,
+            "integrity": integrity,
+        }))
+    }
+}
+
+fn recovery_test_sha(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    trust::hex(&Sha256::digest(bytes))
+}
+
+fn recovery_test_file_sha(s: &Sandbox) -> Result<String> {
+    Ok(recovery_test_sha(&fs::read(
+        s.0.join("chat-only/lease.sqlite3"),
+    )?))
+}
+
+fn recovery_test_cli_args(f: &RecoveryFixture, out: &Path) -> Vec<String> {
+    vec![
+        "Libravion".into(),
+        "--recover".into(),
+        "--base".into(),
+        f.s.0.to_str().unwrap().into(),
+        "--expected-generation".into(),
+        f.request.expected_generation.to_string(),
+        "--expected-scope-sha256".into(),
+        f.request.expected_scope_sha256.clone(),
+        "--expected-ledger-sha256".into(),
+        f.request.expected_ledger_sha256.clone(),
+        "--out".into(),
+        out.to_str().unwrap().into(),
+    ]
+}
+
+#[test]
+fn recovery_same_boot_is_rejected_without_mutation() -> Result<()> {
+    let f = RecoveryFixture::new(A, B)?;
+    let before = f.snapshot()?;
+    let file_before = recovery_test_file_sha(&f.s)?;
+    let err = recovery::recover_for_test(&f.request, A, &f.pin).unwrap_err();
+    assert!(err.to_string().contains("新的系统代次"));
+    assert_eq!(f.snapshot()?, before);
+    assert_eq!(recovery_test_file_sha(&f.s)?, file_before);
+    Ok(())
+}
+
+#[test]
+fn recovery_new_boot_succeeds_and_preserves_unknown_history() -> Result<()> {
+    let f = RecoveryFixture::new(A, B)?;
+    let before = f.snapshot()?;
+    let outcome = recovery::recover_for_test(&f.request, &f.new_boot, &f.pin)?;
+    assert_eq!(outcome.outcome, "recovered");
+    assert!(outcome.recovered_now);
+    assert!(!outcome.already_recovered);
+    assert_eq!(outcome.original_boot, A);
+    assert_eq!(outcome.verified_boot, B);
+    assert_eq!(outcome.lease_before, "QUARANTINED");
+    assert_eq!(outcome.lease_after, "RECOVERED_BY_VERIFIED_REBOOT");
+    assert_eq!(outcome.recovery_new_boot.as_deref(), Some(B));
+    assert_eq!(outcome.request_unknown, 1);
+    assert_eq!(outcome.ledger_sha256_before, f.request.expected_ledger_sha256);
+    assert_eq!(outcome.ledger_sha256_after, recovery_test_file_sha(&f.s)?);
+
+    let after = f.snapshot()?;
+    assert_eq!(after["lease"], "RECOVERED_BY_VERIFIED_REBOOT");
+    assert_eq!(after["boot"], A);
+    assert_eq!(after["reason"], before["reason"]);
+    assert_eq!(after["root"], before["root"]);
+    assert_eq!(after["grp"], before["grp"]);
+    assert_eq!(after["descendants"], before["descendants"]);
+    assert_eq!(after["pipes"], before["pipes"]);
+    assert_eq!(after["scope"], before["scope"]);
+    assert_eq!(after["pin"], before["pin"]);
+    assert_eq!(after["generation"], before["generation"]);
+    assert_eq!(after["requestCount"], 1);
+    assert_eq!(after["unknownCount"], 1);
+    assert_eq!(after["recoveryCount"], 1);
+    assert_eq!(after["recoveryBoot"], B);
+    assert_eq!(after["integrity"], "ok");
+    // The existing ledger's only booking gate must now allow a later generation.
+    Ledger::open(&f.s.0)?.idle()?;
+    Ok(())
+}
+
+#[test]
+fn recovery_invalid_boot_and_caller_supplied_boot_are_rejected() -> Result<()> {
+    let f = RecoveryFixture::new(A, B)?;
+    let before = f.snapshot()?;
+    for invalid in [
+        "",
+        "not-a-boot",
+        "00000000-0000-0000-0000-000000000000",
+    ] {
+        assert!(recovery::recover_for_test(&f.request, invalid, &f.pin).is_err());
+    }
+    let mut with_boot = serde_json::to_value(&f.request)?;
+    with_boot["boot"] = json!(B);
+    assert!(serde_json::from_value::<recovery::RecoveryRequest>(with_boot).is_err());
+
+    let args = recovery_test_cli_args(&f, &f.s.0.join("recovery-out.json"));
+    assert!(recovery::parse_cli_args(&args).is_ok());
+    let mut forged = args.clone();
+    forged.push("--boot".into());
+    forged.push(B.into());
+    assert!(recovery::parse_cli_args(&forged).is_err());
+
+    assert!(serde_json::from_value::<product::Action>(json!({"op":"recover"})).is_err());
+    assert_eq!(f.snapshot()?, before);
+    Ok(())
+}
+
+#[test]
+fn recovery_target_mismatch_is_rejected_without_mutation() -> Result<()> {
+    let f = RecoveryFixture::new(A, B)?;
+    let before = f.snapshot()?;
+    let file_before = recovery_test_file_sha(&f.s)?;
+    let mut wrong_generation = f.request.clone();
+    wrong_generation.expected_generation += 1;
+    assert!(recovery::recover_for_test(&wrong_generation, &f.new_boot, &f.pin).is_err());
+    let mut wrong_scope = f.request.clone();
+    wrong_scope.expected_scope_sha256 = "0".repeat(64);
+    assert!(recovery::recover_for_test(&wrong_scope, &f.new_boot, &f.pin).is_err());
+    let mut wrong_ledger = f.request.clone();
+    wrong_ledger.expected_ledger_sha256 = "0".repeat(64);
+    assert!(recovery::recover_for_test(&wrong_ledger, &f.new_boot, &f.pin).is_err());
+    assert_eq!(f.snapshot()?, before);
+    assert_eq!(recovery_test_file_sha(&f.s)?, file_before);
+    Ok(())
+}
+
+#[test]
+fn recovery_current_resource_conflict_is_rejected() -> Result<()> {
+    let f = RecoveryFixture::new(A, B)?;
+    let before = f.snapshot()?;
+    let owner = fs::File::open(f.s.0.join("chat-only"))?;
+    owner.try_lock()?;
+    assert!(recovery::recover_for_test(&f.request, &f.new_boot, &f.pin).is_err());
+    assert_eq!(f.snapshot()?, before);
+    drop(owner);
+    Ok(())
+}
+
+#[test]
+fn recovery_replay_is_idempotent_and_does_not_append_twice() -> Result<()> {
+    let f = RecoveryFixture::new(A, B)?;
+    let first = recovery::recover_for_test(&f.request, &f.new_boot, &f.pin)?;
+    assert_eq!(first.outcome, "recovered");
+    let after_first = f.snapshot()?;
+    let file_after_first = recovery_test_file_sha(&f.s)?;
+    let replay = recovery::recover_for_test(&f.request, &f.new_boot, &f.pin)?;
+    assert_eq!(replay.outcome, "already_recovered");
+    assert!(!replay.recovered_now);
+    assert!(replay.already_recovered);
+    assert_eq!(replay.verified_boot, B);
+    assert_eq!(replay.lease_after, "RECOVERED_BY_VERIFIED_REBOOT");
+    assert_eq!(replay.recovery_new_boot.as_deref(), Some(B));
+    assert_eq!(f.snapshot()?, after_first);
+    assert_eq!(recovery_test_file_sha(&f.s)?, file_after_first);
+    assert_eq!(after_first["recoveryCount"], 1);
+    Ok(())
+}
+
+#[test]
+fn recovery_transaction_failure_rolls_back_at_both_writes() -> Result<()> {
+    for trigger in [
+        "CREATE TRIGGER recovery_reject BEFORE INSERT ON recovery BEGIN SELECT RAISE(ABORT, 'injected recovery failure'); END;",
+        "CREATE TRIGGER recovery_reject BEFORE UPDATE OF lease ON runtime WHEN NEW.lease='RECOVERED_BY_VERIFIED_REBOOT' BEGIN SELECT RAISE(ABORT, 'injected lease failure'); END;",
+    ] {
+        let mut f = RecoveryFixture::new(A, B)?;
+        {
+            let ledger = Ledger::open(&f.s.0)?;
+            ledger.db.execute_batch(trigger)?;
+        }
+        f.request.expected_ledger_sha256 = recovery_test_file_sha(&f.s)?;
+        let before = f.snapshot()?;
+        assert!(recovery::recover_for_test(&f.request, &f.new_boot, &f.pin).is_err());
+        let after = f.snapshot()?;
+        assert_eq!(after, before);
+        assert_eq!(after["lease"], "QUARANTINED");
+        assert_eq!(after["recoveryCount"], 0);
+        assert_eq!(after["unknownCount"], 1);
+        assert_eq!(after["integrity"], "ok");
+    }
+    Ok(())
+}
