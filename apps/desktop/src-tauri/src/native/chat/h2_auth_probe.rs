@@ -680,7 +680,6 @@ pub(crate) fn run_cli() -> Result<()> {
     if args.get(1).map(String::as_str) != Some("--h2-auth") {
         return Err("H2 认证诊断入口必须以 --h2-auth 开始".into());
     }
-    let mut base: Option<PathBuf> = None;
     let mut out: Option<PathBuf> = None;
     let mut timeout_ms: u64 = H2_LOGIN_TIMEOUT.as_millis() as u64;
     let mut cancel_file: Option<PathBuf> = None;
@@ -688,10 +687,6 @@ pub(crate) fn run_cli() -> Result<()> {
     let mut i = 2;
     while i < args.len() {
         match args[i].as_str() {
-            "--base" => {
-                i += 1;
-                base = Some(PathBuf::from(args.get(i).ok_or("缺少 --base 参数值")?));
-            }
             "--out" => {
                 i += 1;
                 out = Some(PathBuf::from(args.get(i).ok_or("缺少 --out 参数值")?));
@@ -716,12 +711,9 @@ pub(crate) fn run_cli() -> Result<()> {
         }
         i += 1;
     }
-    let base = base.ok_or("必须提供 --base <abs-path>")?;
     let out = out.ok_or("必须提供 --out <abs-path>")?;
-    let base_canon = home::validate_path(&base, None)?;
-    if std::fs::read_dir(&base_canon)?.next().is_some() {
-        return Err("H2 --base 目录必须为空".into());
-    }
+    let state = super::provider_storage::prepare_current_user_codex_state()?;
+    let base_canon = state.paths.state_base.clone();
     if !out.is_absolute() {
         return Err("H2 --out 必须为绝对路径".into());
     }

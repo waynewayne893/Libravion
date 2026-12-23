@@ -126,13 +126,23 @@ fn paths_overlap(a: &Path, b: &Path) -> bool {
     a == b || a.starts_with(b) || b.starts_with(a)
 }
 
-fn default_desktop_homes() -> Vec<PathBuf> {
+pub(super) fn default_desktop_homes() -> Vec<PathBuf> {
     let mut out = vec![PathBuf::from("/Applications/ChatGPT.app")];
     if let Some(home) = std::env::var_os("HOME").filter(|s| !s.is_empty()) {
         let h = PathBuf::from(home);
         if h.is_absolute() {
             out.push(h.join(".codex"));
             out.push(h.join("Desktop/ChatGPT.app"));
+            let app_support = h.join("Library/Application Support");
+            for name in [
+                "Codex",
+                "OpenAI",
+                "com.openai.codex",
+                "com.openai.codex.installer",
+                "ChatGPT",
+            ] {
+                out.push(app_support.join(name));
+            }
         }
     }
     out

@@ -13,6 +13,8 @@ pub(crate) mod h1_probe;
 pub(crate) mod h2_auth_probe;
 #[cfg(any(test, h1_handshake_probe))]
 pub(crate) mod recovery;
+#[cfg(any(test, h1_handshake_probe))]
+pub(crate) mod provider_storage;
 mod home;
 mod ledger;
 pub(crate) mod policy;
