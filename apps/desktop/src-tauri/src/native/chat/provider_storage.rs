@@ -428,34 +428,75 @@ mod tests {
         }
     }
 
+    fn stage<T, E: std::fmt::Display>(label: &str, result: std::result::Result<T, E>) -> Result<T> {
+        result.map_err(|e| format!("{label}: {e}").into())
+    }
+
+    // The test harness runs unrelated process-spawning tests concurrently.
+    // A fork may briefly share an inherited flock with the parent. Successful
+    // reopen paths therefore wait briefly; intentional interlock assertions
+    // below never retry.
+    fn retry_lock<T>(mut operation: impl FnMut() -> Result<T>) -> Result<T> {
+        for attempt in 0..200 {
+            match operation() {
+                Ok(value) => return Ok(value),
+                Err(error)
+                    if attempt < 199
+                        && error.to_string().to_ascii_lowercase().contains("would block") =>
+                {
+                    std::thread::sleep(std::time::Duration::from_millis(5));
+                }
+                Err(error) => return Err(error),
+            }
+        }
+        unreachable!()
+    }
+
+    fn prepare_settled(home: &Path) -> Result<CodexPersistentState> {
+        retry_lock(|| prepare_codex_state_at_home(home))
+    }
+
+    fn open_settled(base: &Path) -> Result<Ledger> {
+        retry_lock(|| Ledger::open(base))
+    }
+
     fn seed_quarantined(
         state: &CodexPersistentState,
         boot: &str,
         pin: &str,
     ) -> Result<i64> {
-        let scope = h1_probe::build_scope(&state.paths.state_base, &state.home)?;
-        let ledger = Ledger::open(&state.paths.state_base)?;
+        let scope = stage(
+            "seed.build_scope",
+            h1_probe::build_scope(&state.paths.state_base, &state.home),
+        )?;
+        let ledger = stage(
+            "seed.open",
+            open_settled(&state.paths.state_base),
+        )?;
         ledger.db.execute(
             "INSERT OR REPLACE INTO approval(id,pin,approved_at,approver) VALUES(1,?,unixepoch(),'storage-test')",
             [pin],
         )?;
-        let generation = ledger.begin(boot, pin, &scope)?;
-        ledger.quarantine(generation, "HELPER_SCOPE_UNCONFIRMED")?;
-        ledger.db.execute(
+        let generation = stage("seed.begin", ledger.begin(boot, pin, &scope))?;
+        stage(
+            "seed.quarantine",
+            ledger.quarantine(generation, "HELPER_SCOPE_UNCONFIRMED"),
+        )?;
+        stage("seed.runtime", ledger.db.execute(
             "UPDATE runtime SET root='WAIT:0',grp='EMPTY_OBSERVED',descendants='UNKNOWN',pipes=1,pid=4242,pgid=4242 WHERE generation=?1",
             [generation],
-        )?;
-        ledger.db.execute(
+        ).map(|_| ()))?;
+        stage("seed.request", ledger.db.execute(
             "INSERT INTO request(generation,id,thread,turn,business) VALUES(?1,'storage-history','thread-1','turn-1','UNKNOWN')",
             [generation],
-        )?;
+        ).map(|_| ()))?;
         Ok(generation)
     }
 
     #[test]
     fn provider_storage_creates_reopens_private_layout_and_stable_scope() -> Result<()> {
         let t = TestHome::new();
-        let first = prepare_codex_state_at_home(&t.0)?;
+        let first = prepare_settled(&t.0)?;
         assert_eq!(first.paths.provider, ProviderId::Codex);
         assert_eq!(
             first.paths.state_base,
@@ -482,7 +523,7 @@ mod tests {
         assert_eq!(parsed["credentialsStore"], "keyring");
         assert_eq!(parsed["configSha256"].as_str(), Some(first.home.config_sha256.as_str()));
 
-        let second = prepare_codex_state_at_home(&t.0)?;
+        let second = prepare_settled(&t.0)?;
         assert_eq!(second.paths.state_base, first.paths.state_base);
         assert_eq!(second.home.config_sha256, first.home.config_sha256);
         assert_eq!(second.ledger_sha256, first.ledger_sha256);
@@ -498,7 +539,7 @@ mod tests {
     #[test]
     fn provider_storage_provider_paths_are_disjoint() -> Result<()> {
         let t = TestHome::new();
-        let codex = prepare_codex_state_at_home(&t.0)?;
+        let codex = prepare_settled(&t.0)?;
         for (i, provider) in ProviderId::ALL.iter().enumerate() {
             let layout = ProviderStoragePaths::for_home(&t.0, *provider)?;
             assert_eq!(layout.provider_root.parent(), Some(layout.providers_root.as_path()));
@@ -527,7 +568,7 @@ mod tests {
     #[test]
     fn provider_storage_rejects_insecure_permissions_and_symlinks() -> Result<()> {
         let t = TestHome::new();
-        let state = prepare_codex_state_at_home(&t.0)?;
+        let state = prepare_settled(&t.0)?;
         fs::set_permissions(&state.paths.state_base, Permissions::from_mode(0o755))?;
         assert!(prepare_codex_state_at_home(&t.0).is_err());
         fs::set_permissions(&state.paths.state_base, Permissions::from_mode(0o700))?;
@@ -542,7 +583,7 @@ mod tests {
             .arg(&state.paths.state_base)
             .status()?;
         assert!(clear_acl.success());
-        assert!(prepare_codex_state_at_home(&t.0).is_ok());
+        assert!(prepare_settled(&t.0).is_ok());
 
         let t2 = TestHome::new();
         let providers = t2.0.join("Library/Application Support/Libravion/providers");
@@ -573,7 +614,7 @@ mod tests {
     #[test]
     fn provider_storage_rejects_temporary_path_as_real_state() -> Result<()> {
         let t = TestHome::new();
-        let state = prepare_codex_state_at_home(&t.0)?;
+        let state = prepare_settled(&t.0)?;
         assert!(validate_production_codex_base(&state.paths.state_base).is_err());
         assert!(validate_production_codex_base(Path::new("/private/tmp/libravion-h2-auth-002")).is_err());
         let current = ProviderStoragePaths::current_user(ProviderId::Codex)?;
@@ -587,20 +628,20 @@ mod tests {
     #[test]
     fn provider_storage_reopens_ledger_history_and_keeps_generation_rules() -> Result<()> {
         let t = TestHome::new();
-        let state = prepare_codex_state_at_home(&t.0)?;
-        let held = Ledger::open(&state.paths.state_base)?;
+        let state = stage("initial.prepare", prepare_settled(&t.0))?;
+        let held = stage("held.open", open_settled(&state.paths.state_base))?;
         assert!(prepare_codex_state_at_home(&t.0).is_err());
         drop(held);
 
         let pin = "storage-test-pin";
-        let generation = seed_quarantined(&state, OLD_BOOT, pin)?;
-        let history_sha = sha256_file(&state.ledger_path)?;
-        let reopened = prepare_codex_state_at_home(&t.0)?;
+        let generation = stage("seed", seed_quarantined(&state, OLD_BOOT, pin))?;
+        let history_sha = stage("history.sha", sha256_file(&state.ledger_path))?;
+        let reopened = stage("reopen.prepare", prepare_settled(&t.0))?;
         assert_eq!(reopened.runtime_count, 1);
         assert_eq!(reopened.approval_count, 1);
         assert_eq!(reopened.ledger_sha256, history_sha);
 
-        let ledger = Ledger::open(&state.paths.state_base)?;
+        let ledger = stage("reopen.open", open_settled(&state.paths.state_base))?;
         let lease: String = ledger
             .db
             .query_row("SELECT lease FROM runtime WHERE generation=?1", [generation], |r| r.get(0))?;
@@ -614,7 +655,10 @@ mod tests {
         )?;
         assert_eq!(business, "UNKNOWN");
         assert!(ledger.idle().is_err());
-        let scope = h1_probe::build_scope(&state.paths.state_base, &state.home)?;
+        let scope = stage(
+            "reopen.build_scope",
+            h1_probe::build_scope(&state.paths.state_base, &state.home),
+        )?;
         assert!(ledger.begin(NEW_BOOT, pin, &scope).is_err());
         Ok(())
     }
@@ -622,24 +666,42 @@ mod tests {
     #[test]
     fn provider_storage_state_works_with_verified_reboot_recovery() -> Result<()> {
         let t = TestHome::new();
-        let state = prepare_codex_state_at_home(&t.0)?;
+        let state = stage("recovery.initial", prepare_settled(&t.0))?;
         let pin = "storage-recovery-pin";
-        let generation = seed_quarantined(&state, OLD_BOOT, pin)?;
-        let scope = h1_probe::build_scope(&state.paths.state_base, &state.home)?;
+        let generation = stage(
+            "recovery.seed",
+            seed_quarantined(&state, OLD_BOOT, pin),
+        )?;
+        let scope = stage(
+            "recovery.build_scope",
+            h1_probe::build_scope(&state.paths.state_base, &state.home),
+        )?;
         let request = recovery::RecoveryRequest {
             base: state.paths.state_base.clone(),
             expected_generation: generation,
             expected_scope_sha256: sha256_hex(scope.as_bytes()),
-            expected_ledger_sha256: sha256_file(&state.ledger_path)?,
+            expected_ledger_sha256: stage(
+                "recovery.ledger_sha",
+                sha256_file(&state.ledger_path),
+            )?,
         };
-        let outcome = recovery::recover_for_test(&request, NEW_BOOT, pin)?;
+        let outcome = stage(
+            "recovery.run",
+            retry_lock(|| recovery::recover_for_test(&request, NEW_BOOT, pin)),
+        )?;
         assert_eq!(outcome.outcome, "recovered");
         assert_eq!(outcome.lease_after, "RECOVERED_BY_VERIFIED_REBOOT");
 
-        let reopened = prepare_codex_state_at_home(&t.0)?;
+        let reopened = stage(
+            "recovery.reopen.prepare",
+            prepare_settled(&t.0),
+        )?;
         assert_eq!(reopened.runtime_count, 1);
         assert_eq!(reopened.approval_count, 1);
-        let ledger = Ledger::open(&state.paths.state_base)?;
+        let ledger = stage(
+            "recovery.reopen.open",
+            open_settled(&state.paths.state_base),
+        )?;
         let lease: String = ledger
             .db
             .query_row("SELECT lease FROM runtime WHERE generation=?1", [generation], |r| r.get(0))?;
@@ -657,7 +719,7 @@ mod tests {
     #[test]
     fn provider_storage_keychain_namespace_is_stable_and_distinct() -> Result<()> {
         let t = TestHome::new();
-        let state = prepare_codex_state_at_home(&t.0)?;
+        let state = prepare_settled(&t.0)?;
         let account = codex_keychain_account(&state.home.codex_home);
         assert_eq!(account, codex_keychain_account(&state.paths.codex_home()));
         let canonical = state.home.codex_home.canonicalize()?.to_string_lossy().into_owned();
