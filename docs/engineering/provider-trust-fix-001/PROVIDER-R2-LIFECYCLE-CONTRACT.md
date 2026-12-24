@@ -422,7 +422,7 @@ QUIESCED   (各类 reason)                │
 |---|---|---|---|
 | **V-1** | 正常关闭（合成）：N-1..N-10d、N-12 全部成立 → `KNOWN_SET_EXITED` + `CHAT_ONLY_QUIESCED` + `reason=NULL` | 成立 | B-2+ |
 | **V-2** | 证据不足（合成）：证据不可得 → `UNKNOWN` + `QUARANTINED` + `HELPER_SCOPE_UNCONFIRMED` | 与本契约生效前**逐字节一致** | **B-1** |
-| **V-3** | 已知集合非空（合成）→ `KNOWN_RESIDUAL` + `QUARANTINED` | 成立 | B-2+ |
+| **V-3** | 已知集合非空（合成）→ `KNOWN_RESIDUAL` + `QUARANTINED`；**观测层部分（成员可枚举、`members_empty` → `None`）属 B-1**，决策层落库部分属 B-2+ | 成立 | 观测层 **B-1** / 决策层 B-2+ |
 | **V-4** | **（C2 修订）** 逃逸后代：构造 D2 元数据下不可区分的后代 → **必须落 `UNKNOWN`**，不得落 `KNOWN_SET_EXITED` | 成立 | **B-1** |
 | **V-5** | 异常关闭（合成）：强杀/非零/组残留/管道未排空/anomaly/身份失败/未决 request → `QUARANTINED`，`reason` 取值与优先级**不变** | 成立 | B-2+ |
 | **V-6** | 两次连续观测之间出现新增可归因进程 → 成员为空不成立 → `UNKNOWN` | 成立 | **B-1** |

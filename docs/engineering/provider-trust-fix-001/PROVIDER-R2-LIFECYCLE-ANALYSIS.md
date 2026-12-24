@@ -288,10 +288,25 @@ if (['chat-residual','chat-escape','chat-detached'].includes(mode)) {
 
 **该状态不会被既有完整性校验拒绝**：`Ledger::open` 的不变量（`ledger.rs:58-62`）只约束 `lease='CHAT_ONLY_QUIESCED'` 的行与 `RECOVERED_BY_VERIFIED_REBOOT` 的行，**不约束 `QUARANTINED` 行的 `descendants`**。因此该不一致会静默存续。
 
+**第二条触发路径（本轮新确认，`[F]`）**：`Owner::send()` 失败时执行 `self.ledger.quarantine(self.gen, "REQUEST_OR_IDENTITY_UNKNOWN")?` 后**立即调用 `let _ = self.close();`**（`mod.rs:508-510`）。此时 `lease` 已是 `QUARANTINED`，但 `close()` 的首条 `UPDATE` **没有 lease 谓词**，仍会无条件写入 `descendants`。因此只要该次 `close()` 的 `clear` 为真，就会把 `KNOWN_SET_EXITED` 写进一个**已被 quarantine 的行**；随后的 quiesce `UPDATE` 因 `WHERE lease='HELD'` 影响 0 行，`quarantine()` 因 `lease IN ('STARTING','HELD')` 也影响 0 行 → **最终行保持 `lease='QUARANTINED'` + `descendants='KNOWN_SET_EXITED'` + `reason='REQUEST_OR_IDENTITY_UNKNOWN'`**。
+
+**满足该路径的条件类（本轮识别，`[F]`）**：`clear` 为真要求 `helpers_cleared()` 为真（Fixture 白名单）且 root `WAIT:0`、未强杀、组空、管道排空、无 anomaly、身份复核通过、关闭前仍存活。逐一对照白名单（`mod.rs:297-344`）与 fixture 行为：
+
+| 模式类 | 是否可能满足 `clear` | 理由 |
+|---|---|---|
+| `quota-false`/`quota-null`/`quota-missing`/`quota-string`/`account-mismatch`/`spend-control-reached`/`third-party-origin`/`api-key-account`/`account-changed`/`logout`/`account-updated-dirty` | **可能** | 失败来自我方 **policy 校验**（账户/额度/源地址），**不置 `anomaly`**；peer 自身健康，stdin EOF 后正常退出（`WAIT:0`）；这些模式**全部在白名单内** |
+| `legacy-omit-isolated`/`isolated-false`/`isolated-string`/`non-ephemeral`/`nonempty-instructions`/`nonempty-workspace-roots`/`paid-tier` | 否 | fixture 对这些模式在 `turn/start` 处 `throw` → 进程非零退出 → `status != "WAIT:0"` → `clear` 为假 |
+| `tool-*`/`forbidden` | 否 | 触发 `anomaly` → `clear` 为假 |
+| `crash`/`cancel-disconnect` | 否 | root 非零退出 → `clear` 为假 |
+| `chat-hang` | 否 | 强杀 → `clear` 为假 |
+| `chat-residual`/`chat-escape`/`chat-detached` | 否 | 不在白名单（`helpers_cleared()` 为假） |
+
 **可达性（据实）**：
 - 在 `Profile::Official` 下**今天不可达**（`helpers_cleared()` 恒 `false` → `clear` 恒 `false` → `descendants` 只会是 `UNKNOWN`/`KNOWN_RESIDUAL`）；
-- 在 `Profile::Fixture` 下需要「白名单模式 + 关闭时 quiesce `UPDATE` 影响 0 行」的组合。**本轮未枚举证实该组合在现有测试集中是否实际发生**（`[A]`）；
-- 但**代码路径存在且未被任何守卫阻止**。
+- 在 `Profile::Fixture` 下**条件类已被识别**（上表「可能」一栏）：白名单模式 + policy 校验失败（不置 anomaly）+ peer 健康退出；
+- **具体某个现有测试是否实际产出该不一致行，本轮未运行测试证实（`[A]`）**；
+- **但该不一致在现有测试中是静默的**：相关测试（如 `p5_09_account_change_logout_quota_and_synthetic_oauth`、`p5_08`）只断言 `lease` 与 `request` 计数，**不断言 `descendants`**，因此即使发生也不会被任何测试捕获；
+- **代码路径存在且未被任何守卫阻止**（`[F]`）。
 
 **处置**：这是 C4（纯决策与提交分离）的直接动因。修订后的契约要求：`descendants` 与 `lease` 必须在**同一原子事务**中落定，最终状态必须依据**实际事务结果与影响行数**确定；纯函数只能产出**候选迁移意图**。**不得改变现有 SQL 安全谓词。** 详见 `PROVIDER-R2-LIFECYCLE-CONTRACT.md` §5.5 与不变量 I-25。
 
@@ -581,7 +596,7 @@ scope 是 JSON 字符串，由**两个彼此独立的生产者**硬编码生成�
 | **RR-7** | 快照与关闭之间存在 fork 竞态 | `[A]` | 两次连续观测 + 间隔 + 「两次之间无新增可归因进程」；任一不满足 → `UNKNOWN` |
 | **RR-8** | 当前生产构建中 `Owner::close()` 与 `recovery.rs` 均不可达 | `[F]` | 明确记录；B-3 需独立授权 |
 | **RR-9** | 三个探针硬编码 `descendants` ∈ {`KNOWN_RESIDUAL`,`UNKNOWN`} 且无条件 quarantine | `[F]` | 记录为事实；D6 不接入探针 |
-| **RR-10** | **`descendants` 与 `lease` 非原子写入**（§2.13）：`QUARANTINED` 行可携带 `KNOWN_SET_EXITED`，且不被既有完整性校验拒绝 | `[F]` 路径存在；今天在 Official 下不可达；Fixture 下是否实际发生本轮未证实（`[A]`） | C4；契约 §5.5 与不变量 I-25；B-2 引入决策函数时必须同事务落定 |
+| **RR-10** | **`descendants` 与 `lease` 非原子写入**（§2.13）：`QUARANTINED` 行可携带 `KNOWN_SET_EXITED`，且不被既有完整性校验拒绝 | `[F]` 两条路径均已确认（quiesce 0 行；`send()` 失败后 `close()`）；条件类已识别（白名单 + policy 校验失败 + peer 健康退出）；**具体测试是否实际产出仍未证实（`[A]`）**；**且现有测试不断言 `descendants`，故即使发生也是静默的** | C4；契约 §5.5 与不变量 I-25；B-2 引入决策函数时必须同事务落定 |
 | **RR-11** | `codex-home` 跨 generation 共享，残留后代可污染下一代 | `[F]` | §5.2.3；按代隔离会违反 scope 冻结，需单独架构裁决 |
 | **RR-12** | 「已知集合为空」可能被误当作「完整性成立」 | 语义风险 | C2；契约以类型区分 `MembersEmpty` 与 `CompletenessEstablished`（后者在 B-1 **无构造器**） |
 
