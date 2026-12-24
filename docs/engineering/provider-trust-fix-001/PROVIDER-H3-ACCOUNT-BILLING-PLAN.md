@@ -209,3 +209,20 @@
 ---
 
 **本计划为固定执行方案。** 在 P-5 ~ P-8 满足并获得战略层正式批准前，H3-B ~ H3-E **一律不执行**。
+
+---
+
+## 9. 执行状态更新（2026-12-24，战略层批准 E-1+E-2+E-3 后）
+
+本计划已按 §0 的 P-5 ~ P-8 全部满足后执行完毕，实际协议与结果见 `PROVIDER-H3-ACCOUNT-BILLING-RECEIPT.md`。
+
+| 阶段 | 实际执行 | 结果 |
+|---|---|---|
+| H3-B | 1 次受控 App Server 启动，`initialize/initialized`、`config/read`、`configRequirements/read`、`account/read {refreshToken:false}` | 已持久化认证**直接复用**，OAuth 0 次；账户类型 chatgpt、订阅 plus、官方 backendOrigin |
+| H3-C | `model/list` 两次（可见 + 含隐藏），各 1 页无游标 | 可见 9 个、隐藏 4 个；默认 `gpt-6.3-astra`；实际返回 effort 集合与默认 effort |
+| H3-D | `account/rateLimits/read {supportsLunaReserve:false, excludeResetCreditDetails:true}` | `ordinaryUsageAllowed=true`、`spendControlReached=false`、无额外 Credits；账户与 generation 绑定一致；回执新鲜度通过 |
+| H3-E | 既有有界关闭 | `root=WAIT:0`、`grp=EMPTY_OBSERVED`、`pipes=1`、`descendants=UNKNOWN`、`lease=QUARANTINED/HELPER_SCOPE_UNCONFIRMED`（保守保留） |
+
+**与本计划的两处偏差（据实记录）**：`account/read` 实际调用 2 次（读取 + 飞行中复核，符合冻结契约的二次读取要求）；`model/list` 在生产的 `includeHidden:false` 形态之外**额外**做了一次 `includeHidden:true` 枚举，用于记录 hidden 条目（不涉及任何推理请求）。
+
+**预算**：App Server 1、审批写入 1、新 generation 1、OAuth 0、模型请求 0、thread/turn 0、Credits 0、Reserve 0、渠道切换 0、重启 0、自动重试 0。

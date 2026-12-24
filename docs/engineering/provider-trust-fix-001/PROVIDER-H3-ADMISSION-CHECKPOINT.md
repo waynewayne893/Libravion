@@ -304,3 +304,20 @@ stop_conditions:
 ---
 
 **本检查点到此为止。** H3-B 至 H3-E 在获得 §6 / §7 的授权前**不执行**。
+
+---
+
+## 11. 执行状态更新（2026-12-24，战略层批准 E-1+E-2+E-3 后）
+
+本检查点 §5 的判定（「现有正式审批路径无法为当前 policy-3 Pin 创建新的人工审批」）**已被 E-2 的实现取代**：现已新增**受编译期门控**的 policy-3 人工审批写入入口（`native/chat/h3_probe.rs`），并已实际写入一次人工授权审批。§6 的 E-1/E-2/E-3 已全部实现并裁决，E-3 的裁决依据为冻结契约 §7.5 与 R3。
+
+| 项 | 值 |
+|---|---|
+| 新增准入/诊断入口 | `native/chat/h3_probe.rs`（仅 `cfg(any(test, h1_handshake_probe))`） |
+| 新增 RPC 白名单 | `initialize / config/read / configRequirements/read / account/read / model/list / account/rateLimits/read`（无 thread/turn/login） |
+| 人工审批 | approver = `h3-human:LIBRAVION-H3-PROVIDER-ADMISSION-001`，Pin = 当前 policy-3 |
+| 历史审批留存 | 原样归档到账本外的本地受限审计副本（0600），摘要与原文均可核 |
+| Release 隔离 | 15 项诊断标记全部 ABSENT；release+probe 构建 exit 101 |
+| 全量回归 | 427 passed / 0 failed / 3 ignored（连续三轮） |
+| 执行结果与证据 | `PROVIDER-H3-ACCOUNT-BILLING-RECEIPT.md` |
+| 账本当前状态 | generation 2 `QUARANTINED / HELPER_SCOPE_UNCONFIRMED`；下一次启动需新的系统代次 |

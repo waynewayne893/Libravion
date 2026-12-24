@@ -57,3 +57,13 @@
 追加脱敏项：Keychain 账户名 → `<KEYCHAIN_ACCOUNT_REDACTED>`；历史进程号 → `<PID_REDACTED>`；
 恢复后 / 恢复前 Ledger、存储 Pin、当前 policy-3 Pin、scope、config 的完整摘要 → 各自的 `<*_SHA256_REDACTED>` 标记。
 本轮**未**上传：真实 Ledger、副本 Pin、认证数据、Keychain 秘密、未脱敏运行时日志。
+
+## 6. H3-B ~ H3-E 执行归档（PROVIDER-H3-ACCOUNT-BILLING-002 续）
+
+| 文件 | 内容 |
+|---|---|
+| `PROVIDER-H3-ACCOUNT-BILLING-RECEIPT.md` | H3-B ~ H3-E 执行收据：E-1/E-2/E-3 实现与裁决、账户与认证复用、模型目录、额度门禁、有界关闭、预算与剩余风险 |
+| `evidence/h3-execution-summary.json` | 账户、计费、模型目录与关闭证据的公开投影（无账户标识、无凭据、无原始配置响应） |
+| `evidence/h3-postverify.json` | 执行后独立只读核验（16 项门禁） |
+
+追加脱敏项：账户与用户标识掩码 → `<ACCOUNT_ID_MASKED_REDACTED>` / `<USER_ID_MASKED_REDACTED>`；邮箱域 → `<EMAIL_DOMAIN_REDACTED>`；审批后与会话后的账本摘要 → 各自的 `<*_LEDGER_SHA256_REDACTED>`。
