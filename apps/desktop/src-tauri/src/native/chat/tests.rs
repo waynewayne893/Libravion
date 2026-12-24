@@ -2902,3 +2902,654 @@ fn h3_start_step_binds_the_ledger_through_the_approval_receipt() {
     )
     .is_err());
 }
+
+// =========================================================================
+// PROVIDER-R2-LIFECYCLE-001 · Phase B-1
+// Minimal lifecycle evidence mechanism and synthetic verification.
+//
+// Boundaries of this block:
+// - every observation is injected, no process table is enumerated
+// - no provider is launched and no state outside the fixture sandbox is
+//   touched
+// - no credential material or credential store state is read
+// - no production decision path is exercised, changed or wired in
+// =========================================================================
+
+use super::lifecycle::{
+    attribute, members_empty, observe, Anchor, Attribution, CompletenessEstablished,
+    KnownSetMember, MembersEmpty, Observation, ProcessIdentity, ProcessRow, ProcessTable,
+};
+use sha2::{Digest, Sha256};
+
+/// Injected process table source. The rows are given, never enumerated.
+struct StaticTable(Vec<ProcessRow>);
+
+impl ProcessTable for StaticTable {
+    fn snapshot(&self) -> Result<Vec<ProcessRow>> {
+        Ok(self.0.clone())
+    }
+}
+
+/// Injected source whose enumeration always fails.
+struct FailingTable;
+
+impl ProcessTable for FailingTable {
+    fn snapshot(&self) -> Result<Vec<ProcessRow>> {
+        Err("injected enumeration failure".into())
+    }
+}
+
+const ROOT_PID: i32 = 4242;
+const ROOT_PGID: i32 = 4242;
+const ROOT_START: (i64, i64) = (1_700_000_000, 0);
+
+fn anchor() -> Anchor {
+    Anchor {
+        root: ProcessIdentity {
+            pid: ROOT_PID,
+            start: ROOT_START,
+        },
+        pgid: ROOT_PGID,
+    }
+}
+
+fn row(pid: i32, ppid: i32, pgid: i32, sid: i32, uid: u32, start: (i64, i64)) -> ProcessRow {
+    ProcessRow {
+        identity: ProcessIdentity { pid, start },
+        ppid,
+        pgid,
+        sid,
+        uid,
+    }
+}
+
+fn members_of(observation: &Observation) -> Vec<KnownSetMember> {
+    match observation {
+        Observation::Observed { members, .. } => members.clone(),
+        Observation::Unavailable { why } => panic!("expected an observation, got {why}"),
+    }
+}
+
+// -------------------------------------------------------------------------
+// WP-B1-1 · scope dual producer consistency lock
+// -------------------------------------------------------------------------
+
+#[test]
+fn r2_b1_scope_frozen_shape_and_dual_producer_equivalence() -> Result<()> {
+    let s = Sandbox::new();
+    let o = open_owner(&s.0, A, "allow")?;
+    // The two real producers are called directly on the same base and home.
+    let from_probe = h1_probe::build_scope(&s.0, &o.home)?;
+    let from_owner = o.scope()?;
+    // T-R2-S2 / V-11: byte identical output.
+    assert_eq!(from_probe.as_bytes(), from_owner.as_bytes());
+    // T-R2-S1: exactly the ten frozen keys.
+    let parsed: serde_json::Value = serde_json::from_str(&from_owner)?;
+    let map = parsed.as_object().expect("scope is an object");
+    let mut keys: Vec<&str> = map.keys().map(|k| k.as_str()).collect();
+    keys.sort_unstable();
+    assert_eq!(
+        keys,
+        vec![
+            "authMethod",
+            "billing",
+            "codexHome",
+            "configSha256",
+            "credentialsStore",
+            "home",
+            "isolation",
+            "permission",
+            "policy",
+            "provider",
+        ],
+        "the frozen scope key set must not drift"
+    );
+    // The frozen constant values.
+    assert_eq!(map["policy"], json!(2));
+    assert_eq!(map["provider"], json!("openai"));
+    assert_eq!(map["authMethod"], json!("chatgpt"));
+    assert_eq!(map["billing"], json!("chatgpt"));
+    assert_eq!(map["credentialsStore"], json!("keyring"));
+    assert_eq!(map["isolation"], json!("isolatedDynamicTools+ephemeral"));
+    assert_eq!(map["permission"], json!("chat-only"));
+    // The base and home derived values.
+    assert_eq!(map["home"], json!(s.0.clone()));
+    assert_eq!(map["codexHome"], json!(o.home.codex_home.clone()));
+    assert_eq!(map["configSha256"], json!(o.home.config_sha256.clone()));
+    assert!(o.home.codex_home.ends_with("codex-home"));
+    Ok(())
+}
+
+#[test]
+fn r2_b1_scope_digest_stability_and_key_order() -> Result<()> {
+    let s = Sandbox::new();
+    let o = open_owner(&s.0, A, "allow")?;
+    let first = o.scope()?;
+    let second = o.scope()?;
+    // T-R2-S3: the repeated computation is byte stable and digest stable.
+    assert_eq!(first.as_bytes(), second.as_bytes());
+    assert_eq!(Sha256::digest(first.as_bytes()), Sha256::digest(second.as_bytes()));
+    // T-R2-S4: the serialised key order is lexicographic and does not depend
+    // on the insertion order.
+    let parsed: serde_json::Value = serde_json::from_str(&first)?;
+    let keys: Vec<&str> = parsed.as_object().unwrap().keys().map(|k| k.as_str()).collect();
+    let mut sorted = keys.clone();
+    sorted.sort_unstable();
+    assert_eq!(keys, sorted, "scope keys must be lexicographically ordered");
+    let mut rebuilt = serde_json::Map::new();
+    for key in [
+        "policy",
+        "provider",
+        "permission",
+        "billing",
+        "authMethod",
+        "isolation",
+        "credentialsStore",
+        "configSha256",
+        "codexHome",
+        "home",
+    ] {
+        rebuilt.insert(key.to_owned(), parsed[key].clone());
+    }
+    assert_eq!(serde_json::to_string(&rebuilt)?, first);
+    Ok(())
+}
+
+#[test]
+fn r2_b1_scope_shape_drift_is_detectable() -> Result<()> {
+    let s = Sandbox::new();
+    let o = open_owner(&s.0, A, "allow")?;
+    let frozen = o.scope()?;
+    // One extra key.
+    let mut extra: serde_json::Value = serde_json::from_str(&frozen)?;
+    extra
+        .as_object_mut()
+        .unwrap()
+        .insert("extraKey".to_owned(), json!(1));
+    assert_ne!(serde_json::to_string(&extra)?, frozen);
+    // One missing key.
+    let mut missing: serde_json::Value = serde_json::from_str(&frozen)?;
+    missing.as_object_mut().unwrap().remove("billing");
+    assert_ne!(serde_json::to_string(&missing)?, frozen);
+    // A changed policy.
+    let mut changed: serde_json::Value = serde_json::from_str(&frozen)?;
+    changed["policy"] = json!(3);
+    assert_ne!(serde_json::to_string(&changed)?, frozen);
+    Ok(())
+}
+
+// -------------------------------------------------------------------------
+// WP-B1-2 to WP-B1-4 · observation source, attribution and fail closed
+// -------------------------------------------------------------------------
+
+#[test]
+fn r2_b1_lifecycle_snapshot_failure_is_unavailable_not_empty() {
+    let observation = observe(&FailingTable, &anchor(), (1_700_000_000, 0));
+    assert!(matches!(observation, Observation::Unavailable { .. }));
+    // T-R2-06 / V-8: a failed enumeration never degrades into an empty set.
+    assert!(members_empty(&observation, &observation, 250).is_none());
+}
+
+#[test]
+fn r2_b1_lifecycle_members_empty_requires_two_settled_empty_observations() {
+    let empty = StaticTable(vec![]);
+    let first = observe(&empty, &anchor(), (1_700_000_000, 0));
+    let settled = observe(&empty, &anchor(), (1_700_000_000, 300_000_000));
+    let early = observe(&empty, &anchor(), (1_700_000_000, 100_000_000));
+    // T-R2-09: the settle interval is enforced.
+    assert!(members_empty(&first, &early, 250).is_none());
+    // T-R2-08: a member in the second observation breaks the result.
+    let with_member = StaticTable(vec![row(
+        ROOT_PID,
+        1,
+        ROOT_PGID,
+        1,
+        501,
+        ROOT_START,
+    )]);
+    let member_observation = observe(&with_member, &anchor(), (1_700_000_000, 300_000_000));
+    assert!(members_empty(&first, &member_observation, 250).is_none());
+    // T-R2-10: a member is enumerable and carries its attribution.
+    let members = members_of(&member_observation);
+    assert_eq!(members.len(), 1);
+    assert_eq!(members[0].identity.pid, ROOT_PID);
+    assert_eq!(members[0].attributions, vec![Attribution::Group]);
+    // Two settled empty observations produce the empty member fact.
+    assert!(members_empty(&first, &settled, 250).is_some());
+}
+
+#[test]
+fn r2_b1_lifecycle_identity_requires_pid_and_start() {
+    // T-R2-11: the same pid with a different start stamp is a different
+    // process. The reused pid breaks the ancestor chain instead of
+    // extending it.
+    let reused_root = row(ROOT_PID, 1, 7777, 1, 501, (1_700_000_999, 0));
+    let child = row(9001, ROOT_PID, ROOT_PGID, 1, 501, (1_700_000_100, 0));
+    let observation = observe(
+        &StaticTable(vec![reused_root, child]),
+        &anchor(),
+        (1_700_000_000, 0),
+    );
+    let members = members_of(&observation);
+    assert_eq!(members.len(), 1);
+    assert_eq!(members[0].identity.pid, 9001);
+    assert_eq!(members[0].attributions, vec![Attribution::Group]);
+    // The reused pid itself is not a member of this generation.
+    assert!(!members.iter().any(|m| m.identity.pid == ROOT_PID));
+}
+
+#[test]
+fn r2_b1_lifecycle_attribution_rules_k1_and_k2() {
+    let root = row(ROOT_PID, 1, ROOT_PGID, 1, 501, ROOT_START);
+    let child = row(9001, ROOT_PID, ROOT_PGID, 1, 501, (1_700_000_100, 0));
+    let grandchild = row(9002, 9001, ROOT_PGID, 1, 501, (1_700_000_200, 0));
+    let unrelated = row(7000, 1, 7000, 7000, 501, (1_700_000_050, 0));
+    let members = attribute(
+        &anchor(),
+        &[root, child, grandchild, unrelated],
+    );
+    assert_eq!(members.len(), 3);
+    // K1 hit only for the root.
+    assert_eq!(members[0].identity.pid, ROOT_PID);
+    assert_eq!(members[0].attributions, vec![Attribution::Group]);
+    // K1 and K2 for the direct and the indirect descendant.
+    assert_eq!(members[1].identity.pid, 9001);
+    assert_eq!(
+        members[1].attributions,
+        vec![Attribution::Group, Attribution::Ancestry]
+    );
+    assert_eq!(members[2].identity.pid, 9002);
+    assert_eq!(
+        members[2].attributions,
+        vec![Attribution::Group, Attribution::Ancestry]
+    );
+    // T-R2-13: a descendant that was reparented away leaves the snapshot,
+    // so the ancestor chain cannot reach the root and no rule applies.
+    let escaped = row(9500, 1, 9500, 9500, 501, (1_700_000_300, 0));
+    let members = attribute(&anchor(), &[root, escaped]);
+    assert_eq!(members.len(), 1);
+    assert_eq!(members[0].identity.pid, ROOT_PID);
+}
+
+#[test]
+fn r2_b1_lifecycle_observation_surface_is_bounded() {
+    let source = include_str!("lifecycle.rs");
+    let code: Vec<&str> = source
+        .lines()
+        .map(|line| line.trim())
+        .filter(|line| !line.is_empty() && !line.starts_with("//"))
+        .collect();
+    // T-R2-14: rule K3 is not implemented and no read path is reserved for
+    // it. T-R2-15: no real file descriptor enumeration exists.
+    for token in [
+        "environ",
+        "getenv",
+        "libproc",
+        "proc_pidinfo",
+        "proc_listpids",
+        "proc_pidfdinfo",
+    ] {
+        assert!(!source.contains(token), "forbidden token {token}");
+    }
+    // Rule identifiers may appear in prose but never in code.
+    for token in ["K3", "K4"] {
+        assert!(
+            !code.iter().any(|line| line.contains(token)),
+            "rule {token} must not appear in code"
+        );
+    }
+    // No raw pointer or foreign function surface, no serialisation entry
+    // point, no process spawning, no file access, no per-process
+    // configuration read, no persistent store access, no diagnostic output.
+    for token in [
+        "unsafe",
+        "extern \"C\"",
+        "serde",
+        "Deserialize",
+        "println!",
+        "eprintln!",
+        "dbg!",
+        "Command::",
+        "std::process",
+        "std::env",
+        "std::fs",
+        "fs::",
+        "Ledger::",
+        "ledger::",
+        "trust::",
+        "home::",
+        "policy::",
+        "product::",
+        "keyring",
+        "keychain",
+    ] {
+        assert!(!source.contains(token), "forbidden token {token}");
+    }
+    // T-R2-17 / V-20: there is no construction path from external data and
+    // no conversion entry point for the observation types.
+    for token in [
+        "impl Observation",
+        "impl MembersEmpty",
+        "impl ProcessTable",
+        "impl CompletenessEstablished",
+        "impl Default",
+        "impl From<",
+        "from_str",
+        "from_slice",
+        "from_reader",
+    ] {
+        assert!(!source.contains(token), "forbidden token {token}");
+    }
+    // T-R2-16 / V-18: the completeness type is uninhabited. The empty
+    // match below compiles only for a type that has no values, so any
+    // attempt to give it a variant stops the build.
+    #[allow(dead_code)]
+    fn completeness_type_has_no_values(value: CompletenessEstablished) -> ! {
+        match value {}
+    }
+    // Exactly one code line mentions it and that line is the declaration, so
+    // there is no constructor, no conversion and no function that returns
+    // it.
+    let completeness: Vec<&&str> = code
+        .iter()
+        .filter(|line| line.contains("CompletenessEstablished"))
+        .collect();
+    assert_eq!(completeness.len(), 1);
+    assert!(completeness[0].contains("enum CompletenessEstablished {}"));
+    // The empty member fact exposes no method and no public field.
+    assert!(!source.contains("impl MembersEmpty"));
+    for field in ["observed_empty_twice", "settled_ms"] {
+        let line = code
+            .iter()
+            .find(|line| line.contains(field))
+            .expect("the field line exists");
+        assert!(
+            !line.starts_with("pub"),
+            "field {field} must stay private"
+        );
+    }
+}
+
+#[test]
+fn r2_b1_lifecycle_clean_exit_and_escape_are_indistinguishable() {
+    // Test-only world model. It describes what really happened and is never
+    // handed to the observation mechanism.
+    struct Escaped {
+        /// The metadata the escaped descendant would have shown.
+        observed_as: ProcessRow,
+    }
+    struct World {
+        escaped: Option<Escaped>,
+    }
+    // The observable projection of a world. The escaped descendant left the
+    // group, dropped the inherited descriptors and was reparented away, so no
+    // approved rule can enumerate it. Its metadata is exactly the metadata
+    // of the unrelated row that is present, so even an enumeration that did
+    // list it could not tell the two apart.
+    fn project_without_world() -> Vec<ProcessRow> {
+        vec![row(7000, 1, 7000, 7000, 501, (1_700_000_050, 0))]
+    }
+    fn project(_world: &World) -> Vec<ProcessRow> {
+        project_without_world()
+    }
+    let world_a = World { escaped: None };
+    let world_b = World {
+        escaped: Some(Escaped {
+            observed_as: project_without_world()[0].clone(),
+        }),
+    };
+    // The world models differ.
+    assert_ne!(world_a.escaped.is_some(), world_b.escaped.is_some());
+    // The metadata of the escaped descendant coincides with the metadata of
+    // the unrelated row that both snapshots carry.
+    assert_eq!(
+        world_b
+            .escaped
+            .as_ref()
+            .expect("the world model holds the descendant")
+            .observed_as,
+        project_without_world()[0]
+    );
+    // T-R2-01: the observable inputs are byte identical.
+    let observed_a = project(&world_a);
+    let observed_b = project(&world_b);
+    assert_eq!(format!("{observed_a:?}"), format!("{observed_b:?}"));
+    // T-R2-02: the outputs are identical.
+    let a1 = observe(&StaticTable(observed_a.clone()), &anchor(), (1_700_000_000, 0));
+    let b1 = observe(&StaticTable(observed_b.clone()), &anchor(), (1_700_000_000, 0));
+    assert_eq!(a1, b1);
+    let a2 = observe(
+        &StaticTable(observed_a.clone()),
+        &anchor(),
+        (1_700_000_000, 400_000_000),
+    );
+    let b2 = observe(
+        &StaticTable(observed_b.clone()),
+        &anchor(),
+        (1_700_000_000, 400_000_000),
+    );
+    assert_eq!(a2, b2);
+    // Both worlds produce the same empty member observation.
+    assert!(members_empty(&a1, &a2, 250).is_some());
+    assert!(members_empty(&b1, &b2, 250).is_some());
+    // T-R2-03: no omniscient label is passed in. Removing the world model
+    // leaves the input and the output unchanged.
+    let without_world = observe(
+        &StaticTable(project_without_world()),
+        &anchor(),
+        (1_700_000_000, 0),
+    );
+    assert_eq!(without_world, a1);
+    // Supporting assertion: even an enumeration that did list the escaped
+    // descendant could not attribute it, because it left the group and its
+    // ancestor chain does not reach the root.
+    let listed = observe(
+        &StaticTable(project_without_world()),
+        &anchor(),
+        (1_700_000_000, 0),
+    );
+    assert!(members_of(&listed).is_empty());
+    // T-R2-04 and T-R2-05: neither world yields a release basis. The
+    // completeness type has no values at all and the empty member fact
+    // carries no field or method that could be read as an authorisation.
+    // Both properties are proven by
+    // r2_b1_lifecycle_observation_surface_is_bounded.
+    let fact = members_empty(&a1, &a2, 250).expect("the empty member fact");
+    let _ = fact;
+}
+
+// =========================================================================
+// MAC-TD-007 · registered defect, synthetic reproduction only
+// -------------------------------------------------------------------------
+// Owner::close() writes the lifecycle evidence columns and the lease in two
+// separate statements, and Owner::send() quarantines before it closes. The
+// reproduction below drives the existing fixture modes that fail the policy
+// check and shows that the descendant value is written after the quarantine
+// while the lease migration affects zero rows.
+//
+// No production change is authorised in this phase. This test pins the
+// observed state so that the defect cannot silently change shape. The
+// contract probe lives outside this repository, in the evidence root as
+// scripts/mac_td_007_verify.py, and exits non-zero on the captured row;
+// that non-zero exit is the archived failure evidence.
+// =========================================================================
+
+#[test]
+fn mac_td_007_quarantine_then_close_writes_descendants_outside_the_lease_transaction(
+) -> Result<()> {
+    let mut records: Vec<String> = Vec::new();
+    for mode in [
+        "third-party-origin",
+        "api-key-account",
+        "quota-false",
+        "account-mismatch",
+        "spend-control-reached",
+        "account-changed",
+    ] {
+        let s = Sandbox::new();
+        let mut o = s.approved(mode)?;
+        o.start()?;
+        // Before the failure the row is held and the descendant value was
+        // never written.
+        assert_eq!(
+            read(&o, "SELECT lease||'|'||descendants FROM runtime"),
+            "HELD|NOT_ASSESSED",
+            "{mode}"
+        );
+        let mut sent = o.send("plain", "hi");
+        if sent.is_ok() {
+            // Some modes fail on the second turn only.
+            sent = o.send("plain", "hi");
+        }
+        assert!(sent.is_err(), "{mode}");
+        let lease = read(&o, "SELECT lease FROM runtime");
+        let descendants = read(&o, "SELECT descendants FROM runtime");
+        let reason = read(&o, "SELECT COALESCE(reason,'NULL') FROM runtime");
+        let root = read(&o, "SELECT root FROM runtime");
+        let grp = read(&o, "SELECT grp FROM runtime");
+        let pipes = read(&o, "SELECT CAST(pipes AS TEXT) FROM runtime");
+        let requests = read(&o, "SELECT CAST(COUNT(*) AS TEXT) FROM request");
+        let business = read(
+            &o,
+            "SELECT COALESCE(GROUP_CONCAT(business),'NONE') FROM request",
+        );
+        // The reproduced state: the lease is quarantined while the
+        // descendant value claims that the known set exited.
+        assert_eq!(lease, "QUARANTINED", "{mode}");
+        assert_eq!(descendants, "KNOWN_SET_EXITED", "{mode}");
+        assert_eq!(reason, "REQUEST_OR_IDENTITY_UNKNOWN", "{mode}");
+        assert_eq!(root, "WAIT:0", "{mode}");
+        assert_eq!(grp, "EMPTY_OBSERVED", "{mode}");
+        assert_eq!(pipes, "1", "{mode}");
+        // The lease migration never ran, so the row stayed quarantined.
+        assert_ne!(lease, "CHAT_ONLY_QUIESCED", "{mode}");
+        let record = json!({
+            "mode": mode,
+            "lease": lease,
+            "descendants": descendants,
+            "reason": reason,
+            "root": root,
+            "grp": grp,
+            "pipes": pipes,
+            "request_rows": requests,
+            "request_business": business,
+        });
+        eprintln!("MAC-TD-007 {record}");
+        records.push(record.to_string());
+    }
+    // The second trigger path: the start fails, the lease is quarantined with
+    // START_FAILED and close() runs afterwards with the same two statements.
+    for mode in [
+        "config-file-store",
+        "config-plugins-enabled",
+        "managed-hook-session-start",
+        "config-project-layer",
+    ] {
+        let s = Sandbox::new();
+        let mut o = s.approved(mode)?;
+        assert!(o.start().is_err(), "{mode}");
+        let lease = read(&o, "SELECT lease FROM runtime");
+        let descendants = read(&o, "SELECT descendants FROM runtime");
+        let reason = read(&o, "SELECT COALESCE(reason,'NULL') FROM runtime");
+        let root = read(&o, "SELECT root FROM runtime");
+        let grp = read(&o, "SELECT grp FROM runtime");
+        let pipes = read(&o, "SELECT CAST(pipes AS TEXT) FROM runtime");
+        let requests = read(&o, "SELECT CAST(COUNT(*) AS TEXT) FROM request");
+        let business = read(
+            &o,
+            "SELECT COALESCE(GROUP_CONCAT(business),'NONE') FROM request",
+        );
+        assert_eq!(lease, "QUARANTINED", "{mode}");
+        assert_eq!(descendants, "KNOWN_SET_EXITED", "{mode}");
+        assert_eq!(reason, "START_FAILED", "{mode}");
+        assert_eq!(root, "WAIT:0", "{mode}");
+        assert_eq!(grp, "EMPTY_OBSERVED", "{mode}");
+        assert_eq!(pipes, "1", "{mode}");
+        assert_ne!(lease, "CHAT_ONLY_QUIESCED", "{mode}");
+        let record = json!({
+            "mode": mode,
+            "lease": lease,
+            "descendants": descendants,
+            "reason": reason,
+            "root": root,
+            "grp": grp,
+            "pipes": pipes,
+            "request_rows": requests,
+            "request_business": business,
+        });
+        eprintln!("MAC-TD-007 {record}");
+        records.push(record.to_string());
+    }
+    if let Some(out) = std::env::var_os("LIBRAVION_MAC_TD_007_OUT") {
+        fs::write(PathBuf::from(out), records.join("\n") + "\n")?;
+    }
+    Ok(())
+}
+
+/// Collect every Rust source file below a directory.
+fn collect_rs(dir: &Path, out: &mut Vec<PathBuf>) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            collect_rs(&path, out);
+        } else if path.extension().and_then(|e| e.to_str()) == Some("rs") {
+            out.push(path);
+        }
+    }
+}
+
+#[test]
+fn r2_b1_tree_exit_confirmed_is_not_assignable_or_authorising() {
+    // V-19: the forbidden token must not appear in any production source.
+    // Without a literal there is nothing to assign, nothing to serialise and
+    // nothing to compare against, so the token can carry no status, no
+    // authorisation and no evidence. The only allowed occurrence is this
+    // negative test, which is the allowed domain.
+    let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let mut files = Vec::new();
+    collect_rs(&manifest.join("src"), &mut files);
+    let mut production_hits: Vec<String> = Vec::new();
+    let mut allowed_hits: Vec<String> = Vec::new();
+    for path in &files {
+        let text = fs::read_to_string(path).unwrap_or_default();
+        if !text.contains("TREE_EXIT_CONFIRMED") {
+            continue;
+        }
+        let rel = path
+            .strip_prefix(&manifest)
+            .unwrap_or(path)
+            .display()
+            .to_string();
+        if rel == "src/native/chat/tests.rs" {
+            allowed_hits.push(rel);
+        } else {
+            production_hits.push(rel);
+        }
+    }
+    assert!(
+        production_hits.is_empty(),
+        "the forbidden domain must have zero hits, found {production_hits:?}"
+    );
+    assert_eq!(allowed_hits, vec!["src/native/chat/tests.rs".to_owned()]);
+    // The real descendant value domain is unchanged and does not carry the
+    // forbidden token.
+    let chat = fs::read_to_string(manifest.join("src/native/chat/mod.rs")).unwrap();
+    assert!(chat.contains("KNOWN_SET_EXITED"));
+    assert!(!chat.contains("TREE_EXIT_CONFIRMED"));
+    let ledger = fs::read_to_string(manifest.join("src/native/chat/ledger.rs")).unwrap();
+    assert!(!ledger.contains("TREE_EXIT_CONFIRMED"));
+}
+
+#[test]
+fn r2_b1_official_profile_gate_stays_closed() {
+    // G-6 / V-14: the Official helper gate stays closed and the Official
+    // command surface stays fail closed.
+    assert!(!Profile::Official.helpers_cleared());
+    assert!(Profile::Official.approved_package().is_err());
+    assert!(Profile::Official
+        .command(Path::new("/usr/bin/true"), Path::new("/private/tmp"))
+        .is_err());
+}
