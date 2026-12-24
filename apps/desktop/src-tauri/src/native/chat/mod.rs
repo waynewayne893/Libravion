@@ -354,7 +354,9 @@ impl Profile {
                 Err("BLOCKED：发行来源、签名、辅助程序、账户与有效工具权限尚未核验".into())
             }
             #[cfg(any(test, b1_ui_fixture))]
-            Self::Fixture { install, .. } => trust::inspect(install),
+            Self::Fixture { install, .. } => {
+                trust::inspect(install).map(|(exe, pin, _audit)| (exe, pin))
+            }
         }
     }
     fn command(&self, exe: &Path, dir: &Path) -> Result<Command> {

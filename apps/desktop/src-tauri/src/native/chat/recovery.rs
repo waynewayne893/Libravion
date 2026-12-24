@@ -42,6 +42,14 @@ pub(super) struct RecoveryOutcome {
     pub ledger_sha256_after: String,
     pub scope_sha256: String,
     pub pin_sha256: String,
+    pub stored_pin_sha256: String,
+    pub pin_match: String,
+    pub stored_device: Option<u64>,
+    pub current_device: u64,
+    pub current_volume_uuid: String,
+    pub device_uniform: bool,
+    pub device_entries: usize,
+    pub historical_volume_uuid_verified: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -129,8 +137,8 @@ fn read_counts(ledger: &Ledger) -> Result<(i64, i64)> {
 /// current system boot session and `trust::inspect` reads the pinned runtime.
 pub(super) fn recover_after_verified_reboot(request: &RecoveryRequest) -> Result<RecoveryOutcome> {
     let trusted_boot = boot()?;
-    let (_, pin) = trust::inspect(Path::new(trust::INSTALL))?;
-    recover_with_trusted_values(request, &trusted_boot, &pin)
+    let (_, pin, audit) = trust::inspect(Path::new(trust::INSTALL))?;
+    recover_with_trusted_values(request, &trusted_boot, &pin, &audit)
 }
 
 #[cfg(test)]
@@ -139,7 +147,22 @@ pub(super) fn recover_for_test(
     trusted_boot: &str,
     pin: &str,
 ) -> Result<RecoveryOutcome> {
-    recover_with_trusted_values(request, trusted_boot, pin)
+    recover_with_trusted_values(
+        request,
+        trusted_boot,
+        pin,
+        &trust::DeviceAudit::default(),
+    )
+}
+
+#[cfg(test)]
+pub(super) fn recover_for_test_with_audit(
+    request: &RecoveryRequest,
+    trusted_boot: &str,
+    pin: &str,
+    audit: &trust::DeviceAudit,
+) -> Result<RecoveryOutcome> {
+    recover_with_trusted_values(request, trusted_boot, pin, audit)
 }
 
 /// Private core with only already-trusted boot and pin inputs. The CLI and
@@ -148,6 +171,7 @@ fn recover_with_trusted_values(
     request: &RecoveryRequest,
     trusted_boot: &str,
     pin: &str,
+    audit: &trust::DeviceAudit,
 ) -> Result<RecoveryOutcome> {
     if !valid_boot(trusted_boot) {
         return Err("缺少有效的系统启动代次".into());
@@ -183,9 +207,14 @@ fn recover_with_trusted_values(
         return Err("目标 ledger 保存的 scope 不匹配".into());
     }
     let approval_pin = read_approval_pin(&ledger)?;
-    if approval_pin != pin || state_before.pin != pin {
+    if approval_pin != state_before.pin {
         return Err("目标 ledger 运行时身份不匹配".into());
     }
+    // The stored pin and the freshly verified pin are compared under the
+    // frozen trust contract. Every rejection keeps the same wording so the
+    // audit trail does not depend on the reason.
+    let pin_match = trust::compare_pins(&approval_pin, pin)
+        .map_err(|_| "目标 ledger 运行时身份不匹配".to_string())?;
 
     match state_before.lease.as_str() {
         "QUARANTINED" => {
@@ -200,7 +229,9 @@ fn recover_with_trusted_values(
             }
 
             // Reuse the existing atomic transaction; do not edit SQLite here.
-            ledger.reconcile(trusted_boot, pin, &scope)?;
+            // The stored pin is passed on so the exact equality guard inside
+            // the ledger still matches the recorded row.
+            ledger.reconcile(trusted_boot, &approval_pin, &scope)?;
 
             let state_after = read_state(&ledger, latest)?;
             let recorded_boot = read_recovery_boot(&ledger, latest)?;
@@ -236,6 +267,9 @@ fn recover_with_trusted_values(
                 &ledger_sha_after,
                 &scope_sha256,
                 pin,
+                &approval_pin,
+                &pin_match,
+                audit,
             ))
         }
         "RECOVERED_BY_VERIFIED_REBOOT" => {
@@ -263,6 +297,9 @@ fn recover_with_trusted_values(
                 &ledger_sha_after,
                 &scope_sha256,
                 pin,
+                &approval_pin,
+                &pin_match,
+                audit,
             ))
         }
         _ => Err("目标 ledger 当前租约状态不允许恢复".into()),
@@ -284,7 +321,19 @@ fn outcome(
     ledger_sha256_after: &str,
     scope_sha256: &str,
     pin: &str,
+    stored_pin: &str,
+    pin_match: &trust::PinMatch,
+    audit: &trust::DeviceAudit,
 ) -> RecoveryOutcome {
+    let (match_label, stored_device, historical_volume_uuid_verified) =
+        match pin_match {
+            trust::PinMatch::Identical => ("identical", None, true),
+            trust::PinMatch::LegacyDeviceRenumbered { stored_dev, .. } => (
+                "legacy-device-renumbering-compatibility",
+                Some(*stored_dev),
+                false,
+            ),
+        };
     RecoveryOutcome {
         outcome: label,
         recovered_now,
@@ -306,6 +355,14 @@ fn outcome(
         ledger_sha256_after: ledger_sha256_after.to_owned(),
         scope_sha256: scope_sha256.to_owned(),
         pin_sha256: sha256_hex(pin.as_bytes()),
+        stored_pin_sha256: sha256_hex(stored_pin.as_bytes()),
+        pin_match: match_label.to_owned(),
+        stored_device,
+        current_device: audit.st_dev,
+        current_volume_uuid: audit.volume_uuid.clone(),
+        device_uniform: audit.uniform,
+        device_entries: audit.entries,
+        historical_volume_uuid_verified,
     }
 }
 

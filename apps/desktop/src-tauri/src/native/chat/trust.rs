@@ -2,7 +2,7 @@ use crate::Result;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
-    ffi::c_void,
+    ffi::{c_ulong, c_void},
     fs::{self, File, Metadata, OpenOptions},
     io::{self, Read},
     os::{
@@ -20,6 +20,13 @@ extern "C" {
     fn acl_get_fd_np(fd: i32, kind: i32) -> *mut c_void;
     fn acl_free(acl: *mut c_void) -> i32;
     fn fstatfs(fd: i32, buf: *mut c_void) -> i32;
+    fn fgetattrlist(
+        fd: i32,
+        attr_list: *mut c_void,
+        attr_buf: *mut c_void,
+        attr_buf_size: usize,
+        options: c_ulong,
+    ) -> i32;
 }
 
 // Darwin arm64 statfs64 prefix through f_flags, padded past the SDK struct.
@@ -32,6 +39,108 @@ struct Volume {
     kind: u32,
     flags: u32,
     rest: [u8; 4096],
+}
+
+// ATTR_VOL_UUID names the volume by the identifier stored with it. st_dev is
+// assigned when the volume is mounted and is re-enumerated across reboots,
+// so it can never anchor an identity that has to survive a reboot.
+const ATTR_VOL_UUID: u32 = 0x0004_0000;
+const ATTR_BIT_MAP_COUNT: u16 = 5;
+
+// Darwin attrlist: five 32-bit attribute groups after a 16-bit count.
+#[repr(C)]
+struct AttrList {
+    bitmapcount: u16,
+    reserved: u16,
+    commonattr: u32,
+    volattr: u32,
+    dirattr: u32,
+    fileattr: u32,
+    forkattr: u32,
+}
+
+// The answer starts with a 32-bit length, then the requested attributes.
+// ATTR_VOL_UUID is a single 16-byte UUID.
+pub(super) fn parse_anchor(buf: &[u8]) -> Result<String> {
+    if buf.len() < 20 {
+        return Err("无法确认卷标识".into());
+    }
+    let length =
+        u32::from_le_bytes([buf[0], buf[1], buf[2], buf[3]]) as usize;
+    if length != 20 {
+        return Err("无法确认卷标识".into());
+    }
+    let mut out = String::with_capacity(36);
+    for (index, byte) in buf[4..20].iter().enumerate() {
+        if matches!(index, 4 | 6 | 8 | 10) {
+            out.push('-');
+        }
+        out.push_str(&format!("{byte:02X}"));
+    }
+    if out.bytes().all(|b| b == b'-' || b == b'0') {
+        return Err("无法确认卷标识".into());
+    }
+    Ok(out)
+}
+
+pub(super) fn is_canonical_uuid(value: &str) -> bool {
+    value.len() == 36
+        && value.bytes().enumerate().all(|(index, b)| {
+            if matches!(index, 8 | 13 | 18 | 23) {
+                b == b'-'
+            } else {
+                b.is_ascii_digit() || (b'A'..=b'F').contains(&b)
+            }
+        })
+}
+
+// The anchor is read from the descriptor that was already validated, so it
+// always belongs to the same inode as the metadata taken beside it.
+pub(super) fn volume_anchor(f: &File) -> Result<String> {
+    let mut list = AttrList {
+        bitmapcount: ATTR_BIT_MAP_COUNT,
+        reserved: 0,
+        commonattr: 0,
+        volattr: ATTR_VOL_UUID,
+        dirattr: 0,
+        fileattr: 0,
+        forkattr: 0,
+    };
+    let mut buf = [0u8; 64];
+    // SAFETY: bounded stack buffer, no pointer escapes this call.
+    let rc = unsafe {
+        fgetattrlist(
+            f.as_raw_fd(),
+            (&mut list as *mut AttrList).cast(),
+            buf.as_mut_ptr().cast(),
+            buf.len(),
+            0,
+        )
+    };
+    if rc != 0 {
+        return Err("无法确认卷标识".into());
+    }
+    let anchor = parse_anchor(&buf)?;
+    if !is_canonical_uuid(&anchor) {
+        return Err("无法确认卷标识".into());
+    }
+    Ok(anchor)
+}
+
+// Every entry must live on the same volume and on the same device.
+pub(super) fn check_uniform(
+    root_dev: u64,
+    dev: u64,
+    root_anchor: &str,
+    anchor: &str,
+) -> Result<()> {
+    if dev != root_dev {
+        return Err("设备号不一致".into());
+    }
+    if anchor != root_anchor {
+        return Err("卷标识不一致".into());
+    }
+    Ok(())
 }
 
 fn checked(path: &Path) -> Result<File> {
@@ -53,7 +162,7 @@ fn checked(path: &Path) -> Result<File> {
             || getgid() != getegid()
             || (m.uid() != uid && m.uid() != 0)
             || m.mode() & 0o6022 != 0
-            || meta(&m) != meta(&before)
+            || raw_meta(&m) != raw_meta(&before)
         {
             return Err("所有权或权限不可信".into());
         }
@@ -83,7 +192,10 @@ pub fn private_dir(path: &Path) -> Result<()> {
     Ok(())
 }
 
-fn meta(m: &Metadata) -> Value {
+// Raw metadata keeps the device and inode numbers. It drives every
+// immediate check, so a swap or a re-enumeration during inspection is still
+// detected.
+pub(super) fn raw_meta(m: &Metadata) -> Value {
     json!([
         m.dev(),
         m.ino(),
@@ -99,21 +211,75 @@ fn meta(m: &Metadata) -> Value {
     ])
 }
 
-fn manifest(path: &Path, exe: &Path, out: &mut Vec<Value>, depth: u8) -> Result<()> {
+// The decision identity replaces the reboot-variant device number with the
+// persistent volume anchor. Every other field keeps its original meaning.
+pub(super) fn identity(m: &Metadata, anchor: &str) -> Value {
+    json!([
+        anchor,
+        m.ino(),
+        m.size(),
+        m.ctime(),
+        m.ctime_nsec(),
+        m.mtime(),
+        m.mtime_nsec(),
+        m.uid(),
+        m.gid(),
+        m.mode(),
+        m.nlink()
+    ])
+}
+
+// The device facts observed while walking the package. They are
+// recorded for auditing only and never decide trust.
+#[derive(Clone, Debug, Default)]
+pub(super) struct DeviceAudit {
+    pub st_dev: u64,
+    pub uniform: bool,
+    pub entries: usize,
+    pub volume_uuid: String,
+}
+
+struct ManifestContext {
+    root_dev: u64,
+    root_anchor: String,
+    audit: DeviceAudit,
+}
+
+fn manifest(
+    path: &Path,
+    exe: &Path,
+    out: &mut Vec<Value>,
+    depth: u8,
+    ctx: &mut ManifestContext,
+) -> Result<()> {
     if depth > 12 || out.len() >= 256 {
         return Err("包布局超限".into());
     }
     let mut f = checked(path)?;
     let m = f.metadata()?;
-    let identity = meta(&m);
+    let anchor = volume_anchor(&f)?;
+    if depth == 0 {
+        ctx.root_dev = m.dev();
+        ctx.root_anchor = anchor.clone();
+        ctx.audit = DeviceAudit {
+            st_dev: m.dev(),
+            uniform: true,
+            entries: 0,
+            volume_uuid: anchor.clone(),
+        };
+    } else {
+        check_uniform(ctx.root_dev, m.dev(), &ctx.root_anchor, &anchor)?;
+    }
+    ctx.audit.entries += 1;
+    let ident = identity(&m, &anchor);
     if m.is_dir() {
-        out.push(json!([path, identity]));
+        out.push(json!([path, ident]));
         let mut paths = fs::read_dir(path)?
             .map(|e| e.map(|i| i.path()))
             .collect::<io::Result<Vec<_>>>()?;
         paths.sort();
         for p in paths {
-            manifest(&p, exe, out, depth + 1)?
+            manifest(&p, exe, out, depth + 1, ctx)?
         }
     } else {
         if !m.is_file() || m.nlink() != 1 || m.len() > 512 * 1024 * 1024 {
@@ -139,9 +305,11 @@ fn manifest(path: &Path, exe: &Path, out: &mut Vec<Value>, depth: u8) -> Result<
             }
             hash.update(&buf[..n])
         }
-        out.push(json!([path, identity, hex(&hash.finalize())]));
+        out.push(json!([path, ident, hex(&hash.finalize())]));
     }
-    if meta(&f.metadata()?) != identity || meta(&path.symlink_metadata()?) != identity {
+    if raw_meta(&f.metadata()?) != raw_meta(&m)
+        || raw_meta(&path.symlink_metadata()?) != raw_meta(&m)
+    {
         return Err("检查期间文件变化".into());
     }
     Ok(())
@@ -201,7 +369,7 @@ fn verify_codesign(exe: &Path) -> (bool, bool) {
 
 // Only the fixed standalone official package root is discoverable in production.
 // No PATH, npm, shell, environment override, project, or Desktop embedded CLI.
-pub fn inspect(root: &Path) -> Result<(PathBuf, String)> {
+pub fn inspect(root: &Path) -> Result<(PathBuf, String, DeviceAudit)> {
     let is_official = root == Path::new(INSTALL);
     if is_official {
         for dir in root.ancestors().skip(1) {
@@ -215,7 +383,12 @@ pub fn inspect(root: &Path) -> Result<(PathBuf, String)> {
         return Err("需要规范绝对路径".into());
     }
     let mut files = Vec::new();
-    manifest(root, &exe, &mut files, 0)?;
+    let mut ctx = ManifestContext {
+        root_dev: 0,
+        root_anchor: String::new(),
+        audit: DeviceAudit::default(),
+    };
+    manifest(root, &exe, &mut files, 0, &mut ctx)?;
     if is_official {
         let meta: Value = serde_json::from_reader(checked(&root.join("codex-package.json"))?)?;
         if meta["version"].as_str() != Some(EXPECTED_VERSION) {
@@ -238,7 +411,7 @@ pub fn inspect(root: &Path) -> Result<(PathBuf, String)> {
         }
     }
     let pin = json!({
-        "policy": 2,
+        "policy": 3,
         "provider": "codex",
         "arch": "arm64",
         "root": root,
@@ -248,7 +421,7 @@ pub fn inspect(root: &Path) -> Result<(PathBuf, String)> {
         "archiveSha256": if is_official { EXPECTED_ARCHIVE_SHA256 } else { "" },
         "files": files
     });
-    Ok((exe, pin.to_string()))
+    Ok((exe, pin.to_string(), ctx.audit))
 }
 
 pub fn hex(bytes: &[u8]) -> String {
@@ -279,7 +452,12 @@ pub(super) fn installations() -> Vec<Value> {
             return Err("路径包含链接".into());
         }
         let mut files = Vec::new();
-        manifest(&root, &exe, &mut files, 0)?;
+        let mut ctx = ManifestContext {
+            root_dev: 0,
+            root_anchor: String::new(),
+            audit: DeviceAudit::default(),
+        };
+        manifest(&root, &exe, &mut files, 0, &mut ctx)?;
         let binary = files
             .iter()
             .find(|row| row[0] == json!(exe))
@@ -310,4 +488,154 @@ pub(super) fn installations() -> Vec<Value> {
             "error": "程序、权限或清单无法核验"
         })
     })]
+}
+
+// The recorded identity of an admitted runtime. A policy-3 pin carries the
+// persistent volume anchor in identity slot 0, so the same runtime keeps the
+// same pin across a reboot.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) enum PinMatch {
+    Identical,
+    LegacyDeviceRenumbered {
+        stored_dev: u64,
+        volume_uuid: String,
+    },
+}
+
+// The frozen key set of a decision pin. The audit data of the device is not
+// part of it, so the serialized pin never changes with the device number.
+const PIN_KEYS: [&str; 9] = [
+    "archiveSha256",
+    "arch",
+    "files",
+    "path",
+    "policy",
+    "provider",
+    "root",
+    "source",
+    "version",
+];
+
+fn pin_object(pin: &str) -> Result<serde_json::Map<String, Value>> {
+    let value: Value =
+        serde_json::from_str(pin).map_err(|_| "pin 不是有效 JSON".to_string())?;
+    let object = value
+        .as_object()
+        .ok_or_else(|| "pin 不是对象".to_string())?;
+    if object.len() != PIN_KEYS.len() {
+        return Err("pin 键集不符".into());
+    }
+    for key in PIN_KEYS {
+        if !object.contains_key(key) {
+            return Err("pin 键集不符".into());
+        }
+    }
+    Ok(object.clone())
+}
+
+// Compares a stored pin with the freshly verified one. Only two relations
+// are acceptable: an identical policy-3 pin, or a policy-2 pin that differs
+// from the current policy-3 pin in identity slot 0 alone.
+pub(super) fn compare_pins(stored: &str, current: &str) -> Result<PinMatch> {
+    let s = pin_object(stored)?;
+    let c = pin_object(current)?;
+    let stored_policy = s["policy"]
+        .as_i64()
+        .ok_or("pin 代次无效".to_string())?;
+    let current_policy = c["policy"]
+        .as_i64()
+        .ok_or("pin 代次无效".to_string())?;
+    match (stored_policy, current_policy) {
+        (3, 3) => {
+            if stored == current {
+                Ok(PinMatch::Identical)
+            } else {
+                Err("pin 身份不一致".into())
+            }
+        }
+        (2, 3) => compare_legacy_pins(&s, &c),
+        _ => Err("pin 代次组合不允许".into()),
+    }
+}
+
+// A stored policy-2 pin carries the device number of its own boot in
+// identity slot 0. Every other field has to be bit-identical before the
+// historical pin is accepted for a recovery.
+fn compare_legacy_pins(
+    stored: &serde_json::Map<String, Value>,
+    current: &serde_json::Map<String, Value>,
+) -> Result<PinMatch> {
+    for key in PIN_KEYS
+        .iter()
+        .filter(|k| **k != "policy" && **k != "files")
+    {
+        if stored[*key] != current[*key] {
+            return Err("pin 根级字段不一致".into());
+        }
+    }
+    let stored_files = stored["files"]
+        .as_array()
+        .ok_or("pin 清单无效".to_string())?;
+    let current_files = current["files"]
+        .as_array()
+        .ok_or("pin 清单无效".to_string())?;
+    if stored_files.len() != current_files.len() {
+        return Err("pin 清单条目数不一致".into());
+    }
+    let mut stored_dev: Option<u64> = None;
+    let mut current_anchor: Option<String> = None;
+    for (s_row, c_row) in stored_files.iter().zip(current_files.iter()) {
+        let s_row = s_row.as_array().ok_or("pin 清单行无效".to_string())?;
+        let c_row = c_row.as_array().ok_or("pin 清单行无效".to_string())?;
+        if s_row.len() != c_row.len() || !(s_row.len() == 2 || s_row.len() == 3) {
+            return Err("pin 清单行无效".into());
+        }
+        if s_row[0] != c_row[0] {
+            return Err("pin 清单路径不一致".into());
+        }
+        let s_identity = s_row[1].as_array().ok_or("pin 身份无效".to_string())?;
+        let c_identity = c_row[1].as_array().ok_or("pin 身份无效".to_string())?;
+        if s_identity.len() != 11 || c_identity.len() != 11 {
+            return Err("pin 身份长度无效".into());
+        }
+        for index in 1..11 {
+            let a = s_identity[index]
+                .as_i64()
+                .ok_or("pin 身份字段类型无效".to_string())?;
+            let b = c_identity[index]
+                .as_i64()
+                .ok_or("pin 身份字段类型无效".to_string())?;
+            if a != b {
+                return Err("pin 身份字段不一致".into());
+            }
+        }
+        let dev = s_identity[0].as_u64().ok_or("pin 历史设备号无效".to_string())?;
+        match stored_dev {
+            None => stored_dev = Some(dev),
+            Some(seen) if seen == dev => {}
+            Some(_) => return Err("pin 历史设备号不一致".into()),
+        }
+        let anchor = c_identity[0]
+            .as_str()
+            .ok_or("pin 卷标识无效".to_string())?;
+        if !is_canonical_uuid(anchor) {
+            return Err("pin 卷标识无效".into());
+        }
+        if let Some(seen) = &current_anchor {
+            if seen != anchor {
+                return Err("pin 卷标识不一致".into());
+            }
+        } else {
+            current_anchor = Some(anchor.to_owned());
+        }
+        match (s_row.get(2), c_row.get(2)) {
+            (None, None) => {}
+            (Some(a), Some(b)) if a == b => {}
+            _ => return Err("pin 内容摘要不一致".into()),
+        }
+    }
+    Ok(PinMatch::LegacyDeviceRenumbered {
+        stored_dev: stored_dev.ok_or("pin 历史设备号无效".to_string())?,
+        volume_uuid: current_anchor.ok_or("pin 卷标识无效".to_string())?,
+    })
 }

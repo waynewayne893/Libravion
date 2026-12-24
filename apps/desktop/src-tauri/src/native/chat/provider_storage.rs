@@ -667,7 +667,10 @@ mod tests {
     fn provider_storage_state_works_with_verified_reboot_recovery() -> Result<()> {
         let t = TestHome::new();
         let state = stage("recovery.initial", prepare_settled(&t.0))?;
-        let pin = "storage-recovery-pin";
+        // A conforming policy-3 decision pin. The recovery gate compares the
+        // stored pin with the current one, so a synthetic pin has to carry
+        // the frozen key set.
+        let pin = r#"{"archiveSha256":"","arch":"arm64","files":[],"path":"/private/tmp/storage-recovery-pin","policy":3,"provider":"codex","root":"/private/tmp/storage-recovery-pin","source":"synthetic","version":"0.179.0"}"#;
         let generation = stage(
             "recovery.seed",
             seed_quarantined(&state, OLD_BOOT, pin),

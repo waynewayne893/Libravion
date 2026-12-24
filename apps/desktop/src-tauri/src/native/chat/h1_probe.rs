@@ -124,7 +124,7 @@ pub(super) fn recheck_runtime(
 ) -> bool {
     build_scope(base, home).is_ok()
         && current_epoch.is_ok_and(|e| e == expected_epoch)
-        && trust::inspect(install_root).is_ok_and(|(_, p)| p == expected_pin)
+        && trust::inspect(install_root).is_ok_and(|(_, p, _audit)| p == expected_pin)
 }
 
 pub(crate) fn run_h1_handshake(
@@ -143,7 +143,7 @@ pub(crate) fn run_h1_handshake(
     if !valid_boot(&epoch) {
         return Err("缺少有效系统启动代次".into());
     }
-    let (exe, pin) = trust::inspect(install_root)?;
+    let (exe, pin, _audit) = trust::inspect(install_root)?;
     let scope = build_scope(base, &home)?;
 
     ledger.db.execute(

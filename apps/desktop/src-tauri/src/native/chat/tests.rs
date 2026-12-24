@@ -1,7 +1,7 @@
 use super::*;
 use std::{
     fs,
-    os::unix::fs::{symlink, PermissionsExt},
+    os::unix::fs::{symlink, MetadataExt, PermissionsExt},
 };
 
 const A: &str = "aaaaaaaa-aaaa-4aaa-baaa-aaaaaaaaaaaa";
@@ -1317,6 +1317,7 @@ struct RecoveryFixture {
     s: Sandbox,
     request: recovery::RecoveryRequest,
     pin: String,
+    audit: trust::DeviceAudit,
     new_boot: String,
 }
 
@@ -1324,7 +1325,7 @@ impl RecoveryFixture {
     fn new(old_boot: &str, new_boot: &str) -> Result<Self> {
         let s = Sandbox::new();
         let install = s.0.join("package");
-        let (_, pin) = trust::inspect(&install)?;
+        let (_, pin, audit) = trust::inspect(&install)?;
         let (gen, scope_sha) = {
             let ledger = Ledger::open(&s.0)?;
             let home = home::ExclusiveHome::prepare(&s.0, None)?;
@@ -1355,6 +1356,7 @@ impl RecoveryFixture {
             s,
             request,
             pin,
+            audit,
             new_boot: new_boot.to_owned(),
         })
     }
@@ -1598,5 +1600,623 @@ fn recovery_transaction_failure_rolls_back_at_both_writes() -> Result<()> {
         assert_eq!(after["unknownCount"], 1);
         assert_eq!(after["integrity"], "ok");
     }
+    Ok(())
+}
+
+
+// ---------------------------------------------------------------------------
+// Provider trust identity: policy 3, device audit, legacy compatibility.
+//
+// The decision pin must survive a reboot on its own. The device number is
+// recorded as audit data only, and a stored policy-2 pin may still be used
+// for a recovery when nothing but the device number changed.
+// ---------------------------------------------------------------------------
+
+fn trust_pin_value(pin: &str) -> Value {
+    serde_json::from_str(pin).expect("decision pin json")
+}
+
+fn trust_fixture_pin(s: &Sandbox) -> Result<(String, trust::DeviceAudit)> {
+    let install = s.0.join("package");
+    let (_, pin, audit) = trust::inspect(&install)?;
+    Ok((pin, audit))
+}
+
+// The policy-2 shape of the same runtime: identical decision content with
+// the device number of its own boot in identity slot 0.
+fn trust_legacy_pin(pin: &str, dev: u64) -> String {
+    let mut value = trust_pin_value(pin);
+    value["policy"] = json!(2);
+    for row in value["files"].as_array_mut().unwrap() {
+        row[1][0] = json!(dev);
+    }
+    serde_json::to_string(&value).unwrap()
+}
+
+fn trust_pin_with(pin: &str, mutate: impl FnOnce(&mut Value)) -> String {
+    let mut value = trust_pin_value(pin);
+    mutate(&mut value);
+    serde_json::to_string(&value).unwrap()
+}
+
+fn trust_pin_slot(pin: &str, row: usize, slot: usize, value: Value) -> String {
+    trust_pin_with(pin, |v| {
+        v["files"].as_array_mut().unwrap()[row][1][slot] = value;
+    })
+}
+
+// The harness runs process spawning tests concurrently, so a forked child can
+// briefly share the inherited ledger lock with the parent. Successful reopen
+// paths wait for it, exactly like the storage harness does.
+fn trust_retry_lock<T>(mut operation: impl FnMut() -> Result<T>) -> Result<T> {
+    for _ in 0..200 {
+        match operation() {
+            Ok(value) => return Ok(value),
+            Err(err) if err.to_string() == "WouldBlock" => {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            Err(err) => return Err(err),
+        }
+    }
+    Err("账本锁持续被占用".into())
+}
+
+fn trust_anchor_buffer(uuid: [u8; 16], length: u32) -> Vec<u8> {
+    let mut buf = Vec::new();
+    buf.extend_from_slice(&length.to_le_bytes());
+    buf.extend_from_slice(&uuid);
+    buf
+}
+
+#[test]
+fn trust_pin_v3_shape_is_frozen() -> Result<()> {
+    let s = Sandbox::new();
+    let (pin, audit) = trust_fixture_pin(&s)?;
+    let value = trust_pin_value(&pin);
+    let object = value.as_object().unwrap();
+    assert_eq!(object.len(), 9);
+    for key in [
+        "archiveSha256",
+        "arch",
+        "files",
+        "path",
+        "policy",
+        "provider",
+        "root",
+        "source",
+        "version",
+    ] {
+        assert!(object.contains_key(key), "missing pin key {key}");
+    }
+    assert_eq!(value["policy"], json!(3));
+    assert!(!object.contains_key("device"));
+    let mut files = 0;
+    for row in value["files"].as_array().unwrap() {
+        let identity = row[1].as_array().unwrap();
+        assert_eq!(identity.len(), 11);
+        assert!(identity[0].is_string(), "slot 0 must be the volume anchor");
+        assert!(trust::is_canonical_uuid(identity[0].as_str().unwrap()));
+        if row.as_array().unwrap().len() == 3 {
+            let digest = row[2].as_str().unwrap();
+            assert_eq!(digest.len(), 64);
+            assert!(digest.bytes().all(|b| b.is_ascii_hexdigit()));
+        }
+        files += 1;
+    }
+    assert_eq!(files, audit.entries);
+    assert!(audit.uniform);
+    assert_eq!(
+        audit.volume_uuid,
+        value["files"][0][1][0].as_str().unwrap()
+    );
+    Ok(())
+}
+
+#[test]
+fn trust_pin_is_byte_stable_between_inspections() -> Result<()> {
+    let s = Sandbox::new();
+    let (first, first_audit) = trust_fixture_pin(&s)?;
+    let (second, second_audit) = trust_fixture_pin(&s)?;
+    assert_eq!(first, second);
+    assert_eq!(first_audit.st_dev, second_audit.st_dev);
+    assert_eq!(first_audit.volume_uuid, second_audit.volume_uuid);
+    Ok(())
+}
+
+#[test]
+fn trust_anchor_parser_fails_closed() {
+    let mut uuid = [0u8; 16];
+    for (index, byte) in uuid.iter_mut().enumerate() {
+        *byte = (index + 1) as u8;
+    }
+    let ok = trust::parse_anchor(&trust_anchor_buffer(uuid, 20)).unwrap();
+    assert_eq!(ok, "01020304-0506-0708-090A-0B0C0D0E0F10");
+    assert!(trust::is_canonical_uuid(&ok));
+    assert!(trust::parse_anchor(&trust_anchor_buffer(uuid, 24)).is_err());
+    assert!(trust::parse_anchor(&trust_anchor_buffer(uuid, 0)).is_err());
+    assert!(trust::parse_anchor(&[0u8; 19]).is_err());
+    assert!(trust::parse_anchor(&trust_anchor_buffer([0u8; 16], 20)).is_err());
+    assert!(!trust::is_canonical_uuid(""));
+    assert!(!trust::is_canonical_uuid("df7fcb24-db7d-46ff-b377-01cb8a5484a7"));
+    assert!(!trust::is_canonical_uuid("DF7FCB24-DB7D-46FF-B377-01CB8A5484AZ"));
+}
+
+#[test]
+fn trust_uniformity_check_rejects_foreign_device_or_volume() {
+    let anchor = "DF7FCB24-DB7D-46FF-B377-01CB8A5484A7";
+    assert!(trust::check_uniform(16_777_234, 16_777_234, anchor, anchor).is_ok());
+    assert!(trust::check_uniform(16_777_234, 16_777_233, anchor, anchor).is_err());
+    assert!(trust::check_uniform(
+        16_777_234,
+        16_777_234,
+        anchor,
+        "00000000-0000-0000-0000-000000000000"
+    )
+    .is_err());
+}
+
+#[test]
+fn trust_toctou_metadata_keeps_device_and_inode() -> Result<()> {
+    let s = Sandbox::new();
+    let (pin, audit) = trust_fixture_pin(&s)?;
+    let install = s.0.join("package");
+    let meta = fs::metadata(install.join("bin/codex"))?;
+    let raw = trust::raw_meta(&meta);
+    let raw = raw.as_array().unwrap();
+    assert_eq!(raw.len(), 11);
+    assert_eq!(raw[0], json!(meta.dev()));
+    assert_eq!(raw[1], json!(meta.ino()));
+    assert_eq!(audit.st_dev, meta.dev());
+    let value = trust_pin_value(&pin);
+    let row = value["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row[0].as_str().unwrap().ends_with("bin/codex"))
+        .unwrap()
+        .clone();
+    let identity = row[1].as_array().unwrap();
+    assert_eq!(identity.len(), 11);
+    assert!(identity[0].is_string());
+    assert_ne!(identity[0], raw[0]);
+    for index in 1..11 {
+        assert_eq!(identity[index], raw[index], "identity slot {index}");
+    }
+    Ok(())
+}
+
+#[test]
+fn trust_pin_never_carries_device_audit() -> Result<()> {
+    let s = Sandbox::new();
+    let (pin, audit) = trust_fixture_pin(&s)?;
+    let value = trust_pin_value(&pin);
+    assert!(!value.as_object().unwrap().contains_key("device"));
+    for row in value["files"].as_array().unwrap() {
+        let identity = row[1].as_array().unwrap();
+        assert!(identity[0].is_string());
+        for slot in identity.iter().skip(1) {
+            assert_ne!(*slot, json!(audit.st_dev));
+        }
+    }
+    for key in ["archiveSha256", "arch", "path", "provider", "root", "source", "version"] {
+        assert_ne!(value[key], json!(audit.st_dev));
+    }
+    // The device number of another boot may only enter the legacy shape.
+    let legacy = trust_legacy_pin(&pin, audit.st_dev + 1);
+    assert!(legacy.contains(&format!("{}", audit.st_dev + 1)));
+    assert!(!pin.contains(&format!("{}", audit.st_dev + 1)));
+    Ok(())
+}
+
+#[test]
+fn trust_compare_accepts_identical_v3() -> Result<()> {
+    let s = Sandbox::new();
+    let (pin, _) = trust_fixture_pin(&s)?;
+    assert_eq!(trust::compare_pins(&pin, &pin)?, trust::PinMatch::Identical);
+    Ok(())
+}
+
+#[test]
+fn trust_compare_accepts_legacy_device_renumbering() -> Result<()> {
+    let s = Sandbox::new();
+    let (pin, audit) = trust_fixture_pin(&s)?;
+    let legacy = trust_legacy_pin(&pin, audit.st_dev.wrapping_sub(1));
+    match trust::compare_pins(&legacy, &pin)? {
+        trust::PinMatch::LegacyDeviceRenumbered {
+            stored_dev,
+            volume_uuid,
+        } => {
+            assert_eq!(stored_dev, audit.st_dev.wrapping_sub(1));
+            assert_eq!(volume_uuid, audit.volume_uuid);
+        }
+        other => panic!("unexpected match {other:?}"),
+    }
+    Ok(())
+}
+
+#[test]
+fn trust_compare_rejects_unknown_policy() -> Result<()> {
+    let s = Sandbox::new();
+    let (pin, _) = trust_fixture_pin(&s)?;
+    for policy in [json!(1), json!(4), json!("3")] {
+        let changed = trust_pin_with(&pin, |v| v["policy"] = policy.clone());
+        assert!(trust::compare_pins(&changed, &pin).is_err());
+    }
+    let missing = trust_pin_with(&pin, |v| {
+        v.as_object_mut().unwrap().remove("policy");
+    });
+    assert!(trust::compare_pins(&missing, &pin).is_err());
+    Ok(())
+}
+
+#[test]
+fn trust_compare_rejects_foreign_key_sets() -> Result<()> {
+    let s = Sandbox::new();
+    let (pin, _) = trust_fixture_pin(&s)?;
+    let extra = trust_pin_with(&pin, |v| {
+        v.as_object_mut()
+            .unwrap()
+            .insert("device".to_owned(), json!({"stDev": 1}));
+    });
+    assert!(trust::compare_pins(&extra, &pin).is_err());
+    assert!(trust::compare_pins(&pin, &extra).is_err());
+    let missing = trust_pin_with(&pin, |v| {
+        v.as_object_mut().unwrap().remove("version");
+    });
+    assert!(trust::compare_pins(&missing, &pin).is_err());
+    Ok(())
+}
+
+#[test]
+fn trust_compare_rejects_malformed_pins() -> Result<()> {
+    let s = Sandbox::new();
+    let (pin, _) = trust_fixture_pin(&s)?;
+    for broken in ["{", "[]", "null", "\"\"", "{}"] {
+        assert!(trust::compare_pins(broken, &pin).is_err());
+        assert!(trust::compare_pins(&pin, broken).is_err());
+    }
+    Ok(())
+}
+
+#[test]
+fn trust_compare_rejects_manifest_shape_changes() -> Result<()> {
+    let s = Sandbox::new();
+    let (pin, _) = trust_fixture_pin(&s)?;
+    let renamed = trust_pin_with(&pin, |v| {
+        v["files"][0][0] = json!("/private/tmp/other");
+    });
+    assert!(trust::compare_pins(&renamed, &pin).is_err());
+    let swapped = trust_pin_with(&pin, |v| {
+        let files = v["files"].as_array_mut().unwrap();
+        files.swap(0, 1);
+    });
+    assert!(trust::compare_pins(&swapped, &pin).is_err());
+    let shortened = trust_pin_with(&pin, |v| {
+        v["files"].as_array_mut().unwrap().pop();
+    });
+    assert!(trust::compare_pins(&shortened, &pin).is_err());
+    let reshaped = trust_pin_with(&pin, |v| {
+        let files = v["files"].as_array_mut().unwrap();
+        let last = files.len() - 1;
+        if files[last].as_array().unwrap().len() == 3 {
+            files[last].as_array_mut().unwrap().pop();
+        } else {
+            files[last]
+                .as_array_mut()
+                .unwrap()
+                .push(json!("0000000000000000000000000000000000000000000000000000000000000000"));
+        }
+    });
+    assert!(trust::compare_pins(&reshaped, &pin).is_err());
+    Ok(())
+}
+
+#[test]
+fn trust_compare_rejects_content_changes() -> Result<()> {
+    let s = Sandbox::new();
+    let (pin, _) = trust_fixture_pin(&s)?;
+    let changed = trust_pin_with(&pin, |v| {
+        let files = v["files"].as_array_mut().unwrap();
+        for row in files.iter_mut() {
+            if row.as_array().unwrap().len() == 3 {
+                row[2] = json!("0000000000000000000000000000000000000000000000000000000000000000");
+                break;
+            }
+        }
+    });
+    assert!(trust::compare_pins(&changed, &pin).is_err());
+    Ok(())
+}
+
+#[test]
+fn trust_compare_rejects_every_protected_identity_field() -> Result<()> {
+    let s = Sandbox::new();
+    let (pin, audit) = trust_fixture_pin(&s)?;
+    let legacy = trust_legacy_pin(&pin, audit.st_dev.wrapping_sub(1));
+    for slot in 1..11 {
+        let changed = trust_pin_slot(&pin, 0, slot, json!(1));
+        assert!(
+            trust::compare_pins(&changed, &pin).is_err(),
+            "policy 3 must reject slot {slot}"
+        );
+        assert!(
+            trust::compare_pins(&legacy, &changed).is_err(),
+            "legacy must reject slot {slot}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn trust_compare_rejects_wrong_field_types() -> Result<()> {
+    let s = Sandbox::new();
+    let (pin, _) = trust_fixture_pin(&s)?;
+    for wrong in [json!(1.5), json!("123"), json!(null), json!(true)] {
+        let changed = trust_pin_slot(&pin, 0, 2, wrong.clone());
+        assert!(trust::compare_pins(&changed, &pin).is_err());
+    }
+    Ok(())
+}
+
+#[test]
+fn trust_compare_rejects_non_uniform_or_invalid_anchors() -> Result<()> {
+    let s = Sandbox::new();
+    let (pin, audit) = trust_fixture_pin(&s)?;
+    let mixed = trust_pin_with(&pin, |v| {
+        let files = v["files"].as_array_mut().unwrap();
+        files[1][1][0] = json!(audit.st_dev);
+    });
+    let legacy_mixed = trust_legacy_pin(&pin, audit.st_dev);
+    assert!(trust::compare_pins(&legacy_mixed, &mixed).is_err());
+    let invalid = trust_pin_slot(&pin, 0, 0, json!("not-a-volume-uuid"));
+    assert!(trust::compare_pins(&invalid, &pin).is_err());
+    let foreign = trust_pin_slot(
+        &pin,
+        1,
+        0,
+        json!("00000000-0000-0000-0000-000000000000"),
+    );
+    assert!(trust::compare_pins(&foreign, &pin).is_err());
+    Ok(())
+}
+
+#[test]
+fn trust_compare_rejects_v3_volume_uuid_change() -> Result<()> {
+    let s = Sandbox::new();
+    let (pin, _) = trust_fixture_pin(&s)?;
+    let changed = trust_pin_slot(
+        &pin,
+        0,
+        0,
+        json!("11111111-2222-3333-4444-555555555555"),
+    );
+    assert!(trust::compare_pins(&changed, &pin).is_err());
+    assert!(trust::compare_pins(&pin, &changed).is_err());
+    Ok(())
+}
+
+#[test]
+fn trust_compare_rejects_v3_protected_field_change() -> Result<()> {
+    let s = Sandbox::new();
+    let (pin, _) = trust_fixture_pin(&s)?;
+    for slot in 1..11 {
+        let changed = trust_pin_slot(&pin, 0, slot, json!(9_999_999));
+        assert!(trust::compare_pins(&changed, &pin).is_err());
+    }
+    let changed = trust_pin_with(&pin, |v| {
+        v["files"].as_array_mut().unwrap()[0][0] = json!("/private/tmp/other");
+    });
+    assert!(trust::compare_pins(&changed, &pin).is_err());
+    let changed = trust_pin_with(&pin, |v| v["version"] = json!("0.0.1"));
+    assert!(trust::compare_pins(&changed, &pin).is_err());
+    Ok(())
+}
+
+#[test]
+fn trust_compare_rejects_other_policy_combinations() -> Result<()> {
+    let s = Sandbox::new();
+    let (pin, audit) = trust_fixture_pin(&s)?;
+    let legacy = trust_legacy_pin(&pin, audit.st_dev);
+    assert!(trust::compare_pins(&legacy, &legacy).is_err());
+    let other_legacy = trust_legacy_pin(&pin, audit.st_dev.wrapping_add(1));
+    assert!(trust::compare_pins(&legacy, &other_legacy).is_err());
+    Ok(())
+}
+
+#[test]
+fn recovery_v3_recovery_uses_the_identical_path() -> Result<()> {
+    let f = RecoveryFixture::new(A, B)?;
+    let before = f.snapshot()?;
+    let outcome = recovery::recover_for_test_with_audit(
+        &f.request,
+        &f.new_boot,
+        &f.pin,
+        &f.audit,
+    )?;
+    assert_eq!(outcome.outcome, "recovered");
+    assert_eq!(outcome.pin_match, "identical");
+    assert_eq!(outcome.stored_device, None);
+    assert!(outcome.historical_volume_uuid_verified);
+    assert_eq!(outcome.current_device, f.audit.st_dev);
+    assert_eq!(outcome.current_volume_uuid, f.audit.volume_uuid);
+    assert_eq!(outcome.stored_pin_sha256, outcome.pin_sha256);
+    let after = f.snapshot()?;
+    assert_eq!(after["pin"], before["pin"]);
+    assert_eq!(after["recoveryCount"], 1);
+    assert_eq!(after["lease"], "RECOVERED_BY_VERIFIED_REBOOT");
+    Ok(())
+}
+
+#[test]
+fn recovery_legacy_pin_is_accepted_without_rewrite() -> Result<()> {
+    let f = RecoveryFixture::new(A, B)?;
+    let legacy = trust_legacy_pin(&f.pin, 16_777_233);
+    {
+        let ledger = Ledger::open(&f.s.0)?;
+        ledger
+            .db
+            .execute("UPDATE approval SET pin=?1 WHERE id=1", [&legacy])?;
+        ledger.db.execute(
+            "UPDATE runtime SET pin=?1 WHERE generation=?2",
+            rusqlite::params![&legacy, f.request.expected_generation],
+        )?;
+    }
+    let mut request = f.request.clone();
+    request.expected_ledger_sha256 = recovery_test_file_sha(&f.s)?;
+    let before = f.snapshot()?;
+    let outcome =
+        recovery::recover_for_test_with_audit(&request, &f.new_boot, &f.pin, &f.audit)?;
+    assert_eq!(outcome.outcome, "recovered");
+    assert_eq!(
+        outcome.pin_match,
+        "legacy-device-renumbering-compatibility"
+    );
+    assert_eq!(outcome.stored_device, Some(16_777_233));
+    assert!(!outcome.historical_volume_uuid_verified);
+    assert_eq!(outcome.stored_pin_sha256, recovery_test_sha(legacy.as_bytes()));
+    let after = f.snapshot()?;
+    assert_eq!(after["pin"], before["pin"], "historical pin must not be rewritten");
+    assert_eq!(after["recoveryCount"], 1);
+    assert_eq!(after["lease"], "RECOVERED_BY_VERIFIED_REBOOT");
+    assert_eq!(after["integrity"], "ok");
+    Ok(())
+}
+
+#[test]
+fn recovery_rejects_changed_identity_without_side_effects() -> Result<()> {
+    let f = RecoveryFixture::new(A, B)?;
+    let before = f.snapshot()?;
+    let file_before = recovery_test_file_sha(&f.s)?;
+    let changed = trust_pin_slot(&f.pin, 0, 2, json!(9_999_999));
+    let err = recovery::recover_for_test(&f.request, &f.new_boot, &changed)
+        .unwrap_err();
+    assert_eq!(err.to_string(), "目标 ledger 运行时身份不匹配");
+    assert_eq!(f.snapshot()?, before);
+    assert_eq!(recovery_test_file_sha(&f.s)?, file_before);
+    Ok(())
+}
+
+#[test]
+fn recovery_rejects_approval_runtime_pin_disagreement() -> Result<()> {
+    let f = RecoveryFixture::new(A, B)?;
+    let legacy = trust_legacy_pin(&f.pin, 16_777_233);
+    {
+        let ledger = Ledger::open(&f.s.0)?;
+        ledger
+            .db
+            .execute("UPDATE approval SET pin=?1 WHERE id=1", [&legacy])?;
+    }
+    let mut request = f.request.clone();
+    request.expected_ledger_sha256 = recovery_test_file_sha(&f.s)?;
+    let before = f.snapshot()?;
+    let err =
+        recovery::recover_for_test(&request, &f.new_boot, &f.pin).unwrap_err();
+    assert_eq!(err.to_string(), "目标 ledger 运行时身份不匹配");
+    assert_eq!(f.snapshot()?, before);
+    Ok(())
+}
+
+#[test]
+fn recovery_replay_keeps_the_identical_path() -> Result<()> {
+    let f = RecoveryFixture::new(A, B)?;
+    let first = recovery::recover_for_test(&f.request, &f.new_boot, &f.pin)?;
+    assert_eq!(first.pin_match, "identical");
+    let after_first = f.snapshot()?;
+    let replay = recovery::recover_for_test(&f.request, &f.new_boot, &f.pin)?;
+    assert_eq!(replay.outcome, "already_recovered");
+    assert_eq!(replay.pin_match, "identical");
+    assert_eq!(replay.stored_device, None);
+    assert_eq!(f.snapshot()?, after_first);
+    assert_eq!(after_first["recoveryCount"], 1);
+    Ok(())
+}
+
+#[test]
+fn legacy_pin_is_not_an_admission_credential() -> Result<()> {
+    let s = Sandbox::new();
+    let install = s.0.join("package");
+    let (_, pin, _) = trust::inspect(&install)?;
+    let legacy = trust_legacy_pin(&pin, 16_777_233);
+    {
+        let ledger = Ledger::open(&s.0)?;
+        ledger.db.execute(
+            "INSERT OR REPLACE INTO approval(id,pin,approved_at,approver) VALUES(1,?,unixepoch(),'trust-test')",
+            [&legacy],
+        )?;
+    }
+    let scope =
+        h1_probe::build_scope(&s.0, &home::ExclusiveHome::prepare(&s.0, None)?)?;
+    {
+        let ledger = Ledger::open(&s.0)?;
+        // A stored policy-2 pin must not open a new generation.
+        let err = ledger.begin(B, &pin, &scope).unwrap_err();
+        assert_eq!(err.to_string(), "缺少可信准入");
+    }
+    {
+        let ledger = Ledger::open(&s.0)?;
+        ledger.db.execute(
+            "INSERT OR REPLACE INTO approval(id,pin,approved_at,approver) VALUES(1,?,unixepoch(),'trust-test')",
+            [&pin],
+        )?;
+    }
+    {
+        let ledger = Ledger::open(&s.0)?;
+        // The current policy-3 pin opens one through the unchanged exact
+        // equality gate.
+        assert!(ledger.begin(B, &pin, &scope).is_ok());
+    }
+    Ok(())
+}
+
+#[test]
+fn ledger_begin_accepts_v3_pin_after_device_renumbering() -> Result<()> {
+    let s = Sandbox::new();
+    let install = s.0.join("package");
+    let (_, pin, audit) = trust::inspect(&install)?;
+    {
+        let ledger = Ledger::open(&s.0)?;
+        ledger.db.execute(
+            "INSERT OR REPLACE INTO approval(id,pin,approved_at,approver) VALUES(1,?,unixepoch(),'trust-test')",
+            [&pin],
+        )?;
+    }
+    let scope =
+        h1_probe::build_scope(&s.0, &home::ExclusiveHome::prepare(&s.0, None)?)?;
+    let ledger = Ledger::open(&s.0)?;
+    // The decision pin does not carry the device number, so the exact
+    // equality gate still holds after a re-enumeration of the device.
+    assert_eq!(audit.st_dev, fs::metadata(&install)?.dev());
+    assert!(ledger.begin(B, &pin, &scope).is_ok());
+    Ok(())
+}
+
+#[test]
+fn recovery_audit_fields_do_not_change_the_decision() -> Result<()> {
+    let f = RecoveryFixture::new(A, B)?;
+    let mut other = f.audit.clone();
+    other.st_dev = f.audit.st_dev.wrapping_add(7);
+    other.entries = f.audit.entries.wrapping_add(3);
+    let plain = trust_retry_lock(|| {
+        recovery::recover_for_test(&f.request, &f.new_boot, &f.pin)
+    })?;
+    assert_eq!(plain.outcome, "recovered");
+    // The same decision is taken with a different audit; only the recorded
+    // audit values differ, the trust outcome does not.
+    let audited = trust_retry_lock(|| {
+        recovery::recover_for_test_with_audit(
+            &f.request,
+            &f.new_boot,
+            &f.pin,
+            &other,
+        )
+    })?;
+    assert_eq!(audited.pin_match, plain.pin_match);
+    assert_eq!(audited.pin_sha256, plain.pin_sha256);
+    assert_eq!(audited.stored_pin_sha256, plain.stored_pin_sha256);
+    assert_eq!(audited.lease_after, plain.lease_after);
+    assert_eq!(audited.recovery_new_boot, plain.recovery_new_boot);
+    assert_eq!(audited.stored_device, plain.stored_device);
+    assert_eq!(audited.historical_volume_uuid_verified, plain.historical_volume_uuid_verified);
+    assert_ne!(audited.current_device, plain.current_device);
     Ok(())
 }

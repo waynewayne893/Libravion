@@ -353,7 +353,7 @@ pub(super) fn run_h2_auth_handshake(
     if !valid_boot(&epoch) {
         return Err("缺少有效系统启动代次".into());
     }
-    let (exe, pin) = trust::inspect(install_root)?;
+    let (exe, pin, _audit) = trust::inspect(install_root)?;
     let scope = build_scope(base, &home)?;
 
     ledger.db.execute(
