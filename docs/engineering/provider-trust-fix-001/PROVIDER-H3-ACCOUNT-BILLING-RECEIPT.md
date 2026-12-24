@@ -272,3 +272,18 @@
 | 脚本 | `scripts/h3a_admission_check.py`、`scripts/h3_postverify.py`、`scripts/h3a_stage_public_evidence.py` |
 
 公开仓库侧只提交**脱敏**副本与 SHA-256 清单；真实 Ledger、完整 Pin、账户标识、Keychain 账户、认证数据一律不进入公开仓库。
+
+---
+
+## 13. 归档 SHA（提交后回填）
+
+| 项 | 值 |
+|---|---|
+| 本轮 Final Source Candidate（实现提交） | `c45d96e`（feat(chat): add gated H3 account, billing and model probe） |
+| 本轮 Evidence HEAD（H3-B~E 证据提交） | `30a4844dce9fcad4aed2a37b5d664ed239ed800f`（§13 回填另起一次提交，最终 HEAD 见交付记录） |
+| 远端分支 HEAD | `30a4844dce9fcad4aed2a37b5d664ed239ed800f`（与本地一致） |
+| `origin/main` | `264eb751261572f1065780100e576ccc5cc116b0`（未改动） |
+| 源码变更规模 | 5 个文件，+1408 / −7（`h3_probe.rs` 1130 行新增，`tests.rs` +267，`native.rs` +7，`mod.rs` +5/−2，`h1_probe.rs` +6） |
+| 公开证据 | `docs/engineering/provider-trust-fix-001/`，28 项 SHA-256 全部 OK，敏感扫描零命中 |
+
+**提交后复核**：在最终源码上重新构建，默认 Release 产物摘要仍为 `<SHA256_REDACTED>`，H3 诊断 probe 产物摘要仍为 `<SHA256_REDACTED>`（与执行时所用二进制**逐字节一致**），15 项诊断标记在 Release 中全部 ABSENT。
