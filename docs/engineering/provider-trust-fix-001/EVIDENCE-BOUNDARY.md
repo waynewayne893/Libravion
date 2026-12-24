@@ -77,4 +77,26 @@
 | `evidence/h3r-recovery-precheck.json` | 恢复前只读门禁结果（50 项） |
 | `evidence/h3r-recovery-postverify.json` | 恢复后独立只读核验结果（40 项） |
 
-追加脱敏项：重启后系统代次 → `<BOOT_UUID_POST_REBOOT_REDACTED>`；恢复后账本摘要 → `<POST_H3R_RECOVERY_LEDGER_SHA256_REDACTED>`；恢复时设备号 → `<ST_DEV_H3R>`。
+追加脱敏项：重启后系统代次 → `<BOOT_UUID_POST_REBOOT_REDACTED>`；恢复后账本摘要 → `<POST_H3R_RECOVERY_LEDGER_SHA256_REDACTED>`；恢复时设备号 → `<ST_DEV_H3R>`。## 8. Phase B-1 追加归档（PROVIDER-R2-LIFECYCLE-001 Phase B-1）
+
+| 文件 | 内容 |
+|---|---|
+| `PROVIDER-R2-B1-IMPLEMENTATION-RECEIPT.md` | B-1 实现收据：基线与身份核验、WP-B1-1..5 映射、`lifecycle.rs` 设计、I-01..I-27 与 STOP-1..STOP-17 逐条自检、G-1..G-13 门禁、Release 产物同环境 A/B 归因、真实账本前后只读核验、剩余风险与未实现事项 |
+| `PROVIDER-R2-B1-TEST-RESULTS.md` | B-1 测试结果：回归计数对比、12 个新增测试逐项、B-1 专项 / Scope 回归 / MAC-TD-007 / 全量回归 / 构建门禁的退出码与计数 |
+| `MAC-TD-007-REPRODUCTION-REPORT.md` | MAC-TD-007 合成复现报告：根因代码路径、两条触发路径、10/10 捕获行、独立契约探针（exit 1）、可达性评估、未修复登记与后续修复方向（仅登记） |
+| `evidence/b1-release-gates.txt` | B-1 构建与安全门禁摘要（G-1..G-4、G-2/G-13 扫描、Release 产物 A/B 归因、真实账本只读核验） |
+| `evidence/b1-mac-td-007-captured.json` | MAC-TD-007 复现捕获的 10 行账本行（仅 fixture 模式名与账本字段值） |
+| `evidence/b1-mac-td-007-probe.txt` | MAC-TD-007 独立契约探针输出与非零退出码（失败证据） |
+| `evidence/mac-td-007-verify.py` | 独立契约探针脚本（只读 JSONL，不接触仓库、账本与凭据） |
+
+追加脱敏项：真实 provider 账本摘要 → `<LEDGER_SHA256_REDACTED>`（仅保留后缀 `c12a`）；
+Release / debug 产物摘要与 A/B 归因摘要按既有规则保留；测试名、fixture 模式名与计数保留。
+
+本轮**未**上传：真实 Ledger、副本、认证数据、Keychain 秘密、未脱敏的原始构建与测试日志
+（含本机绝对路径与编译输出，保留在本机受限证据目录 `logs/`）。
+
+本轮源码变更范围：`apps/desktop/src-tauri/src/native/chat/lifecycle.rs`（新增）、
+`apps/desktop/src-tauri/src/native/chat/mod.rs`（+1 行）、
+`apps/desktop/src-tauri/src/native/chat/tests.rs`（+651 行，仅新增测试）。
+Ledger schema、scope、pin、既有 SQL 安全谓词、RPC allowlist 与既有生产生命周期逻辑**逐字未改**；
+MAC-TD-007 **已复现、未修复**（本轮无修复授权）。
