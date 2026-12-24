@@ -1,0 +1,143 @@
+{
+  "authDomain": {
+    "authJsonPresent": false,
+    "codexHomeExists": true,
+    "configPresent": true,
+    "credentialContentRead": false,
+    "entries": "<AUTH_DOMAIN_ENTRY_NAMES_REDACTED>",
+    "installationIdPresent": true,
+    "keychainTouched": false
+  },
+  "historicalPin": {
+    "approvalEqualsRuntimePin": true,
+    "keyCount": 9,
+    "keys": [
+      "arch",
+      "archiveSha256",
+      "files",
+      "path",
+      "policy",
+      "provider",
+      "root",
+      "source",
+      "version"
+    ],
+    "policy": 2,
+    "policyIsTwo": true,
+    "rows": 51,
+    "sha256": "<SHA256_REDACTED>",
+    "sha256MatchesRecorded": true,
+    "slot0IsDeviceNumber": true
+  },
+  "ledger": {
+    "counts": {
+      "approval": 1,
+      "recovery": 0,
+      "request": 0,
+      "runtime": 1
+    },
+    "exists": true,
+    "integrityCheck": "ok",
+    "requestBusinessValues": [],
+    "sha256After": "<SHA256_REDACTED>",
+    "sha256Before": "<SHA256_REDACTED>",
+    "sha256MatchesExpected": true,
+    "unchangedByThisCheck": true,
+    "userVersion": 1
+  },
+  "permissions": {
+    "chat-only": {
+      "exists": true,
+      "gid": "<GID_REDACTED>",
+      "isDir": true,
+      "isFile": false,
+      "isSymlink": false,
+      "mode": "0o700",
+      "nlink": 3,
+      "size": 96,
+      "uid": "<UID_REDACTED>"
+    },
+    "chatOnlyContains": [
+      "lease.sqlite3"
+    ],
+    "chatOnlyOnlyLedger": true,
+    "codex-home": {
+      "exists": true,
+      "gid": "<GID_REDACTED>",
+      "isDir": true,
+      "isFile": false,
+      "isSymlink": false,
+      "mode": "0o700",
+      "nlink": 9,
+      "size": 288,
+      "uid": "<UID_REDACTED>"
+    },
+    "config.toml": {
+      "exists": true,
+      "gid": "<GID_REDACTED>",
+      "isDir": false,
+      "isFile": true,
+      "isSymlink": false,
+      "mode": "0o600",
+      "nlink": 1,
+      "size": 1328,
+      "uid": "<UID_REDACTED>"
+    },
+    "lease.sqlite3": {
+      "exists": true,
+      "gid": "<GID_REDACTED>",
+      "isDir": false,
+      "isFile": true,
+      "isSymlink": false,
+      "mode": "0o600",
+      "nlink": 1,
+      "size": 77824,
+      "uid": "<UID_REDACTED>"
+    },
+    "state-v1": {
+      "exists": true,
+      "gid": "<GID_REDACTED>",
+      "isDir": true,
+      "isFile": false,
+      "isSymlink": false,
+      "mode": "0o700",
+      "nlink": 5,
+      "size": 160,
+      "uid": "<UID_REDACTED>"
+    }
+  },
+  "phase": "E2",
+  "readOnly": true,
+  "recoveryInvoked": false,
+  "runtime": {
+    "bootDiffersFromHistorical": true,
+    "currentBootSha256Prefix": "<BOOT_UUID_SHA256_REDACTED>",
+    "descendants": "UNKNOWN",
+    "descendantsUnknownPreserved": true,
+    "generation": 1,
+    "generationIsOne": true,
+    "grp": "EMPTY_OBSERVED",
+    "historicalBootSha256Prefix": "<BOOT_UUID_SHA256_REDACTED>",
+    "lease": "QUARANTINED",
+    "leaseIsQuarantined": true,
+    "pipes": 1,
+    "reason": "HELPER_SCOPE_UNCONFIRMED",
+    "root": "WAIT:0",
+    "runtimePinEqualsApproval": true
+  },
+  "runtimeProcess": {
+    "lsofLedgerOutput": "",
+    "lsofStateDirOutput": "",
+    "noOpenHandleOnState": true,
+    "providerProcessCount": 0,
+    "providerProcesses": []
+  },
+  "scope": {
+    "configActualSha256": "<SHA256_REDACTED>",
+    "configExpectedSha256": "<SHA256_REDACTED>",
+    "configMatchesLockedRender": true,
+    "recomputedScopeEqualsStored": true,
+    "recomputedScopeSha256": "<SHA256_REDACTED>",
+    "storedScopeSha256": "<SHA256_REDACTED>"
+  }
+}

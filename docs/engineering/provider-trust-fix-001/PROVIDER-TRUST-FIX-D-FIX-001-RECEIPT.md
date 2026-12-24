@@ -23,7 +23,7 @@
 
 - **D3-1 已修复**：决策 Pin 改由严格读取器解析，重复键（含转义后等价的重复键）在任何比较发生之前被拒绝；嵌套对象同样被拒绝。键集、字段类型、policy、条目、身份槽与摘要的既有语义全部保留；**legacy 接受条件与 v3 精确等值门禁均未改变**。
 - **D4-1 已修复**：即时变化检测现在是一条生产规则（`entry_unchanged` / `metadata_unchanged`），`manifest()` 使用它，测试通过**确定性注入点**驱动同一条规则；并新增 `checked()` 的开前/开后身份比较拒绝测试。无法在单卷沙箱内真实构造的设备号变化，已**明确标注为合成注入**。
-- **D4-2 已收敛**：并行 `flock` 瞬时竞争统一由既有**有界**测试重试吸收（200 × 10ms 上界，超限显式失败），未降低任何断言。
+- **D4-2（已由 Phase D-FIX-002 更正）**：本轮原声明「并行 `flock` 瞬时竞争统一由既有**有界**测试重试吸收」**不成立**——该重试的匹配条件写成了错误的显示形式，分支从未进入，D4-2 在本轮结束时**仍然开放**。详见 §5.1 更正块与 `PROVIDER-TRUST-FIX-D-FIX-002-RECEIPT.md`。
 - **D4-4 已对齐**：T-29 在计划、测试矩阵与实际执行中的定义统一，并保留变更记录。
 - **D4-3 已记录**：首轮编译错误日志缺失的事实被如实记录，**未补造任何历史日志**。
 - 全量桌面 Rust 回归：**416 passed / 0 failed / 3 ignored**，exit **0**（上一轮 403 / 0 / 3，本轮新增 13 项契约测试）。
@@ -176,11 +176,21 @@ fn metadata_unchanged(descriptor: &Value, path_meta: &Value, snapshot: &Value) -
 
 ### 5.1 D4-2（瞬时锁竞争）
 
+> **更正（Phase D-FIX-002，依据 M4 复审发现 D-FIX-R1）**
+>
+> 本节原声明「有界重试吸收并行 `flock` 瞬时竞争」**不成立**。原条件 `err.to_string() == "WouldBlock"`
+> 比对的是**显示形式**，而真实账本锁竞争（`ledger.rs` 的 `owner.try_lock()?` → `std::fs::TryLockError::WouldBlock`）
+> 的 Display 为 `lock acquisition failed because the operation would block`，`WouldBlock` 只是它的 **Debug** 形式；
+> 因此该重试分支**从未进入**，D4-2 记录的抖动缺陷在本轮结束时**仍然开放**，本轮全量回归的通过也不可归因于该机制。
+> Phase D-FIX-002 已改为按错误**类型**判定（`TryLockError::WouldBlock` / `io::ErrorKind::WouldBlock`，沿 `source()` 链），
+> 并补齐 5 项确定性专项测试；详见 `PROVIDER-TRUST-FIX-D-FIX-002-RECEIPT.md` 与 `PROVIDER-TRUST-FIX-D-FIX-001-M4-REVIEW.md`。
+> 本段为如实更正；历史日志与既有结论未被改写，也未补造。
+
 - 进入本轮前的首轮全量回归在 `recovery_transaction_failure_rolls_back_at_both_writes` 出现 `WouldBlock`（`logs/phase-dfix-001-full-rust-test.log` 首次运行记录）；该用例**隔离运行通过**，确认为既有并行 `flock` 瞬时竞争类（与 Phase C run2/run3 记录的现象同类）。
 - 处置（**未修改生产锁语义**）：
   - `tests.rs:1330`：共享夹具 `RecoveryFixture::new` 的账本打开改用既有 `trust_retry_lock`（D4-2 首选的「独立测试夹具」路径）。
   - `tests.rs:1590/2076/2125/2374`：夹具账本打开改用 `trust_retry_lock`。
-  - `tests.rs:1668-1683`：新增 `recover_retry` / `recover_retry_with_audit`，把恢复调用统一包进**既有**有界重试（200 次 × 10ms = 2s 上界；仅吸收 `WouldBlock`；其它错误原样返回；超限返回显式错误 `账本锁持续被占用`）。
+  - `tests.rs:1668-1683`：新增 `recover_retry` / `recover_retry_with_audit`，把恢复调用统一包进**既有**有界重试（200 次 × 10ms = 2s 上界；仅吸收 `WouldBlock`；其它错误原样返回；超限返回显式错误 `账本锁持续被占用`）。**更正：该重试在本轮中从未吸收任何锁竞争（匹配条件使用了错误的显示形式），已由 Phase D-FIX-002 修复。**
   - `tests.rs:2165/2174/2180/2187`：`legacy_pin_is_not_an_admission_credential`（D4-2 指定用例）的四次账本打开改用 `trust_retry_lock`。
 - **未降低断言、未删除用例、未扩大 ignore 范围**：重试只在 `WouldBlock` 上生效，且无法把持续性锁回归伪装成通过。
 
@@ -255,7 +265,7 @@ fn metadata_unchanged(descriptor: &Value, path_meta: &Value, snapshot: &Value) -
 | — | 真实跨卷/跨设备条目的端到端 `inspect` 拒绝 | **未实测**；I1/I2 的拒绝分支仍为单元级 + 合成注入验证（同 M4 审查的 G1/G2 记录） |
 | — | Phase C 首轮编译错误日志 | **缺失**，未补造（D4-3） |
 | G-R7-1 | R7-1 的字面「改审计 dev 后重新序列化 pin 不变」 | 仍为间接覆盖（pin 构造不含审计，语义已满足）；本轮未新增字面断言 |
-| — | 并行 `flock` 抖动 | 已由有界重试收敛为确定性等待；持续性锁回归仍会显式失败，不会被掩盖 |
+| — | 并行 `flock` 抖动 | **已更正**：本轮的有界重试因匹配形式错误而**从未生效**，D4-2 在本轮结束时仍开放；已由 Phase D-FIX-002 的类型化判定与 5 项确定性专项测试修复（见 `PROVIDER-TRUST-FIX-D-FIX-002-RECEIPT.md`） |
 
 ---
 

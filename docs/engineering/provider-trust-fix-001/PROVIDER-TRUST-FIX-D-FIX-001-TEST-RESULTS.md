@@ -95,6 +95,16 @@
 
 处置内容即 D4-2：把恢复调用与夹具账本打开统一包入**既有**有界重试（200 × 10ms 上界，仅吸收 `WouldBlock`，其它错误原样返回，超限显式失败）。**未降低断言、未删除用例、未扩大 ignore 范围，未修改生产锁语义。**
 
+> **更正（Phase D-FIX-002，依据 M4 复审发现 D-FIX-R1）**
+>
+> 本节原声明「有界重试吸收并行 `flock` 瞬时竞争」**不成立**。原条件 `err.to_string() == "WouldBlock"`
+> 比对的是**显示形式**，而真实账本锁竞争（`ledger.rs` 的 `owner.try_lock()?` → `std::fs::TryLockError::WouldBlock`）
+> 的 Display 为 `lock acquisition failed because the operation would block`，`WouldBlock` 只是它的 **Debug** 形式；
+> 因此该重试分支**从未进入**，D4-2 记录的抖动缺陷在本轮结束时**仍然开放**，本轮全量回归的通过也不可归因于该机制。
+> Phase D-FIX-002 已改为按错误**类型**判定（`TryLockError::WouldBlock` / `io::ErrorKind::WouldBlock`，沿 `source()` 链），
+> 并补齐 5 项确定性专项测试；详见 `PROVIDER-TRUST-FIX-D-FIX-002-RECEIPT.md` 与 `PROVIDER-TRUST-FIX-D-FIX-001-M4-REVIEW.md`。
+> 本段为如实更正；历史日志与既有结论未被改写，也未补造。
+
 ---
 
 ## 5. 未覆盖与未实测（明确声明）
