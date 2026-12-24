@@ -1,0 +1,47 @@
+# PROVIDER-TRUST-FIX-001 · 公开证据边界说明
+
+本目录是 Phase D（M4 安全审查）的公开、脱敏证据归档，随
+@@BT@@minimax/macos-provider-trust-fix-001@@BT@@ 分支提交。
+
+## 1. 已上传（公开、脱敏）
+
+| 文件 | 内容 |
+|---|---|
+| @@BT@@PROVIDER-TRUST-FIX-M4-SECURITY-REVIEW.md@@BT@@ | M4 唯一主报告（D1–D5 逐项结论、缺陷、源码位置、覆盖映射、最终状态） |
+| @@BT@@RUNTIME-TRUST-IDENTITY-CONTRACT.md@@BT@@ | 冻结信任契约 v1.1（脱敏副本） |
+| @@BT@@PROVIDER-TRUST-FIX-IMPLEMENTATION-PLAN.md@@BT@@ | 实施计划 v1.1（脱敏副本） |
+| @@BT@@PROVIDER-TRUST-FIX-MODEL-HANDOFF.md@@BT@@ | 模型交接 v1.1（脱敏副本） |
+| @@BT@@PROVIDER-TRUST-FIX-IMPLEMENTATION-RECEIPT.md@@BT@@ | Phase B–C 实现收据（脱敏副本） |
+| @@BT@@PROVIDER-TRUST-FIX-TEST-MATRIX-RESULTS.md@@BT@@ | 测试矩阵与结果（脱敏副本） |
+| @@BT@@evidence/test-summary.txt@@BT@@ | 全量回归计数、新增测试逐项结果、各轮迭代结果（无路径） |
+| @@BT@@evidence/release-gates.txt@@BT@@ | Release 标记扫描、probe 门禁、产物摘要（无路径） |
+| @@BT@@evidence/phase-d-ledger-readonly.json@@BT@@ | 真实 Ledger 结构只读核验（真实摘要已脱敏） |
+| @@BT@@evidence/phase-d-scope-readonly.json@@BT@@ | 锁定配置与 scope 只读重建比对（真实摘要已脱敏） |
+| @@BT@@SHA256SUMS-PUBLIC.txt@@BT@@ | 本目录全部文件的 SHA-256 清单 |
+
+## 2. 脱敏规则
+
+- 个人目录与用户名 → @@BT@@<HOME>@@BT@@ / @@BT@@<USER>@@BT@@
+- 卷 UUID、启动代次 UUID、st_dev、uid/gid → @@BT@@<VOLUME_UUID_REDACTED>@@BT@@ / @@BT@@<BOOT_UUID_REDACTED>@@BT@@ / @@BT@@<ST_DEV_OLD>@@BT@@ / @@BT@@<ST_DEV_NEW>@@BT@@ / @@BT@@<UID_REDACTED>@@BT@@ / @@BT@@<GID_REDACTED>@@BT@@
+- 真实 Ledger、真实 Pin、真实 config、真实 scope 的摘要与其前缀 → @@BT@@<SHA256_REDACTED>@@BT@@ 及各 @@BT@@<*_PREFIX_REDACTED>@@BT@@
+- 保留：Git 提交 SHA（Baseline / Candidate）、官方包的公开常量、Release 产物摘要、合成测试 UUID、测试计数与测试名
+
+## 3. 未上传（保留在本机受限证据目录）
+
+| 未上传内容 | 原因 |
+|---|---|
+| 真实 Ledger 数据库或其任何副本 | 公开仓库安全边界禁止 |
+| 真实运行时 Pin 原始清单（51 条目完整 JSON） | 公开仓库安全边界禁止 |
+| 认证域文件（auth.json*、auth.lock、installation_id、config.toml、sqlite/、log/、tmp/） | 私有配置与认证域文件禁止上传 |
+| OAuth Token / 认证 URL / API Key / Keychain 内容 | 凭据禁止上传（本轮亦未读取） |
+| 未脱敏的完整测试/构建日志（含本地路径、编译输出） | 含个人目录与环境信息；已派生为脱敏摘要 |
+| 完整环境转储 | 公开仓库安全边界禁止 |
+| scripts/ 下的只读核验脚本与原始输出 | 含本机绝对路径；其结论已写入本目录 |
+
+## 4. 权威性说明
+
+- 本目录为脱敏副本；权威原始文档与原始日志保留在本机
+  @@BT@@<HOME>/Desktop/Libravion/macos-development/PROVIDER-TRUST-FIX-001/@@BT@@，
+  其完整性由本机 SHA256 清单保证。
+- 源码 Candidate 未被修改：本提交仅新增 @@BT@@docs/engineering/provider-trust-fix-001/@@BT@@，
+  @@BT@@apps/desktop/src-tauri/src@@BT@@ 与固定 Candidate 逐字节一致。

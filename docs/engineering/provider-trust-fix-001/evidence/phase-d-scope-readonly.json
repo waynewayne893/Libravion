@@ -1,0 +1,10 @@
+{
+  "config_expected_sha256": "<CONFIG_SHA_PREFIX_REDACTED>aa8ba196d7e5ffc933c34beab7fe9194ba33626ab9103468cdf8e5f5",
+  "config_actual_sha256": "<CONFIG_SHA_PREFIX_REDACTED>aa8ba196d7e5ffc933c34beab7fe9194ba33626ab9103468cdf8e5f5",
+  "config_matches_locked_render": true,
+  "recomputed_scope_sha256": "<SCOPE_SHA_PREFIX_REDACTED>d782d386f8c45247076dc0b47fbdd71d8c2466cf8ead8185d14b6be8",
+  "stored_scope_sha256": "<SCOPE_SHA_PREFIX_REDACTED>d782d386f8c45247076dc0b47fbdd71d8c2466cf8ead8185d14b6be8",
+  "recomputed_scope_equals_stored_scope": true,
+  "ledger_lease": "QUARANTINED",
+  "ledger_generation": 1
+}
