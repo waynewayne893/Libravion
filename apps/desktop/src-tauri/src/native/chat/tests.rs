@@ -1327,7 +1327,7 @@ impl RecoveryFixture {
         let install = s.0.join("package");
         let (_, pin, audit) = trust::inspect(&install)?;
         let (gen, scope_sha) = {
-            let ledger = Ledger::open(&s.0)?;
+            let ledger = trust_retry_lock(|| Ledger::open(&s.0))?;
             let home = home::ExclusiveHome::prepare(&s.0, None)?;
             let scope = h1_probe::build_scope(&s.0, &home)?;
             ledger.db.execute(
@@ -1456,7 +1456,7 @@ fn recovery_same_boot_is_rejected_without_mutation() -> Result<()> {
     let f = RecoveryFixture::new(A, B)?;
     let before = f.snapshot()?;
     let file_before = recovery_test_file_sha(&f.s)?;
-    let err = recovery::recover_for_test(&f.request, A, &f.pin).unwrap_err();
+    let err = recover_retry(&f.request, A, &f.pin).unwrap_err();
     assert!(err.to_string().contains("新的系统代次"));
     assert_eq!(f.snapshot()?, before);
     assert_eq!(recovery_test_file_sha(&f.s)?, file_before);
@@ -1467,7 +1467,7 @@ fn recovery_same_boot_is_rejected_without_mutation() -> Result<()> {
 fn recovery_new_boot_succeeds_and_preserves_unknown_history() -> Result<()> {
     let f = RecoveryFixture::new(A, B)?;
     let before = f.snapshot()?;
-    let outcome = recovery::recover_for_test(&f.request, &f.new_boot, &f.pin)?;
+    let outcome = recover_retry(&f.request, &f.new_boot, &f.pin)?;
     assert_eq!(outcome.outcome, "recovered");
     assert!(outcome.recovered_now);
     assert!(!outcome.already_recovered);
@@ -1510,7 +1510,7 @@ fn recovery_invalid_boot_and_caller_supplied_boot_are_rejected() -> Result<()> {
         "not-a-boot",
         "00000000-0000-0000-0000-000000000000",
     ] {
-        assert!(recovery::recover_for_test(&f.request, invalid, &f.pin).is_err());
+        assert!(recover_retry(&f.request, invalid, &f.pin).is_err());
     }
     let mut with_boot = serde_json::to_value(&f.request)?;
     with_boot["boot"] = json!(B);
@@ -1535,13 +1535,13 @@ fn recovery_target_mismatch_is_rejected_without_mutation() -> Result<()> {
     let file_before = recovery_test_file_sha(&f.s)?;
     let mut wrong_generation = f.request.clone();
     wrong_generation.expected_generation += 1;
-    assert!(recovery::recover_for_test(&wrong_generation, &f.new_boot, &f.pin).is_err());
+    assert!(recover_retry(&wrong_generation, &f.new_boot, &f.pin).is_err());
     let mut wrong_scope = f.request.clone();
     wrong_scope.expected_scope_sha256 = "0".repeat(64);
-    assert!(recovery::recover_for_test(&wrong_scope, &f.new_boot, &f.pin).is_err());
+    assert!(recover_retry(&wrong_scope, &f.new_boot, &f.pin).is_err());
     let mut wrong_ledger = f.request.clone();
     wrong_ledger.expected_ledger_sha256 = "0".repeat(64);
-    assert!(recovery::recover_for_test(&wrong_ledger, &f.new_boot, &f.pin).is_err());
+    assert!(recover_retry(&wrong_ledger, &f.new_boot, &f.pin).is_err());
     assert_eq!(f.snapshot()?, before);
     assert_eq!(recovery_test_file_sha(&f.s)?, file_before);
     Ok(())
@@ -1553,7 +1553,7 @@ fn recovery_current_resource_conflict_is_rejected() -> Result<()> {
     let before = f.snapshot()?;
     let owner = fs::File::open(f.s.0.join("chat-only"))?;
     owner.try_lock()?;
-    assert!(recovery::recover_for_test(&f.request, &f.new_boot, &f.pin).is_err());
+    assert!(recover_retry(&f.request, &f.new_boot, &f.pin).is_err());
     assert_eq!(f.snapshot()?, before);
     drop(owner);
     Ok(())
@@ -1562,11 +1562,11 @@ fn recovery_current_resource_conflict_is_rejected() -> Result<()> {
 #[test]
 fn recovery_replay_is_idempotent_and_does_not_append_twice() -> Result<()> {
     let f = RecoveryFixture::new(A, B)?;
-    let first = recovery::recover_for_test(&f.request, &f.new_boot, &f.pin)?;
+    let first = recover_retry(&f.request, &f.new_boot, &f.pin)?;
     assert_eq!(first.outcome, "recovered");
     let after_first = f.snapshot()?;
     let file_after_first = recovery_test_file_sha(&f.s)?;
-    let replay = recovery::recover_for_test(&f.request, &f.new_boot, &f.pin)?;
+    let replay = recover_retry(&f.request, &f.new_boot, &f.pin)?;
     assert_eq!(replay.outcome, "already_recovered");
     assert!(!replay.recovered_now);
     assert!(replay.already_recovered);
@@ -1587,12 +1587,12 @@ fn recovery_transaction_failure_rolls_back_at_both_writes() -> Result<()> {
     ] {
         let mut f = RecoveryFixture::new(A, B)?;
         {
-            let ledger = Ledger::open(&f.s.0)?;
+            let ledger = trust_retry_lock(|| Ledger::open(&f.s.0))?;
             ledger.db.execute_batch(trigger)?;
         }
         f.request.expected_ledger_sha256 = recovery_test_file_sha(&f.s)?;
         let before = f.snapshot()?;
-        assert!(recovery::recover_for_test(&f.request, &f.new_boot, &f.pin).is_err());
+        assert!(recover_retry(&f.request, &f.new_boot, &f.pin).is_err());
         let after = f.snapshot()?;
         assert_eq!(after, before);
         assert_eq!(after["lease"], "QUARANTINED");
@@ -1659,6 +1659,27 @@ fn trust_retry_lock<T>(mut operation: impl FnMut() -> Result<T>) -> Result<T> {
         }
     }
     Err("账本锁持续被占用".into())
+}
+
+// A recovery attempt can meet the ledger lock that a forked child
+// inherited for a moment. The bounded retry absorbs only that transient; every
+// other error is returned unchanged and an exhausted retry fails with an
+// explicit error instead of passing.
+fn recover_retry(
+    request: &recovery::RecoveryRequest,
+    boot: &str,
+    pin: &str,
+) -> Result<recovery::RecoveryOutcome> {
+    trust_retry_lock(|| recovery::recover_for_test(request, boot, pin))
+}
+
+fn recover_retry_with_audit(
+    request: &recovery::RecoveryRequest,
+    boot: &str,
+    pin: &str,
+    audit: &trust::DeviceAudit,
+) -> Result<recovery::RecoveryOutcome> {
+    trust_retry_lock(|| recovery::recover_for_test_with_audit(request, boot, pin, audit))
 }
 
 fn trust_anchor_buffer(uuid: [u8; 16], length: u32) -> Vec<u8> {
@@ -2027,7 +2048,7 @@ fn trust_compare_rejects_other_policy_combinations() -> Result<()> {
 fn recovery_v3_recovery_uses_the_identical_path() -> Result<()> {
     let f = RecoveryFixture::new(A, B)?;
     let before = f.snapshot()?;
-    let outcome = recovery::recover_for_test_with_audit(
+    let outcome = recover_retry_with_audit(
         &f.request,
         &f.new_boot,
         &f.pin,
@@ -2052,7 +2073,7 @@ fn recovery_legacy_pin_is_accepted_without_rewrite() -> Result<()> {
     let f = RecoveryFixture::new(A, B)?;
     let legacy = trust_legacy_pin(&f.pin, 16_777_233);
     {
-        let ledger = Ledger::open(&f.s.0)?;
+        let ledger = trust_retry_lock(|| Ledger::open(&f.s.0))?;
         ledger
             .db
             .execute("UPDATE approval SET pin=?1 WHERE id=1", [&legacy])?;
@@ -2065,7 +2086,7 @@ fn recovery_legacy_pin_is_accepted_without_rewrite() -> Result<()> {
     request.expected_ledger_sha256 = recovery_test_file_sha(&f.s)?;
     let before = f.snapshot()?;
     let outcome =
-        recovery::recover_for_test_with_audit(&request, &f.new_boot, &f.pin, &f.audit)?;
+        recover_retry_with_audit(&request, &f.new_boot, &f.pin, &f.audit)?;
     assert_eq!(outcome.outcome, "recovered");
     assert_eq!(
         outcome.pin_match,
@@ -2088,7 +2109,7 @@ fn recovery_rejects_changed_identity_without_side_effects() -> Result<()> {
     let before = f.snapshot()?;
     let file_before = recovery_test_file_sha(&f.s)?;
     let changed = trust_pin_slot(&f.pin, 0, 2, json!(9_999_999));
-    let err = recovery::recover_for_test(&f.request, &f.new_boot, &changed)
+    let err = recover_retry(&f.request, &f.new_boot, &changed)
         .unwrap_err();
     assert_eq!(err.to_string(), "目标 ledger 运行时身份不匹配");
     assert_eq!(f.snapshot()?, before);
@@ -2101,7 +2122,7 @@ fn recovery_rejects_approval_runtime_pin_disagreement() -> Result<()> {
     let f = RecoveryFixture::new(A, B)?;
     let legacy = trust_legacy_pin(&f.pin, 16_777_233);
     {
-        let ledger = Ledger::open(&f.s.0)?;
+        let ledger = trust_retry_lock(|| Ledger::open(&f.s.0))?;
         ledger
             .db
             .execute("UPDATE approval SET pin=?1 WHERE id=1", [&legacy])?;
@@ -2110,7 +2131,7 @@ fn recovery_rejects_approval_runtime_pin_disagreement() -> Result<()> {
     request.expected_ledger_sha256 = recovery_test_file_sha(&f.s)?;
     let before = f.snapshot()?;
     let err =
-        recovery::recover_for_test(&request, &f.new_boot, &f.pin).unwrap_err();
+        recover_retry(&request, &f.new_boot, &f.pin).unwrap_err();
     assert_eq!(err.to_string(), "目标 ledger 运行时身份不匹配");
     assert_eq!(f.snapshot()?, before);
     Ok(())
@@ -2119,10 +2140,10 @@ fn recovery_rejects_approval_runtime_pin_disagreement() -> Result<()> {
 #[test]
 fn recovery_replay_keeps_the_identical_path() -> Result<()> {
     let f = RecoveryFixture::new(A, B)?;
-    let first = recovery::recover_for_test(&f.request, &f.new_boot, &f.pin)?;
+    let first = recover_retry(&f.request, &f.new_boot, &f.pin)?;
     assert_eq!(first.pin_match, "identical");
     let after_first = f.snapshot()?;
-    let replay = recovery::recover_for_test(&f.request, &f.new_boot, &f.pin)?;
+    let replay = recover_retry(&f.request, &f.new_boot, &f.pin)?;
     assert_eq!(replay.outcome, "already_recovered");
     assert_eq!(replay.pin_match, "identical");
     assert_eq!(replay.stored_device, None);
@@ -2138,7 +2159,10 @@ fn legacy_pin_is_not_an_admission_credential() -> Result<()> {
     let (_, pin, _) = trust::inspect(&install)?;
     let legacy = trust_legacy_pin(&pin, 16_777_233);
     {
-        let ledger = Ledger::open(&s.0)?;
+        // The harness runs process spawning tests concurrently, so a forked
+        // child can briefly share the inherited ledger lock. The reopen waits
+        // for it, exactly like the storage harness does.
+        let ledger = trust_retry_lock(|| Ledger::open(&s.0))?;
         ledger.db.execute(
             "INSERT OR REPLACE INTO approval(id,pin,approved_at,approver) VALUES(1,?,unixepoch(),'trust-test')",
             [&legacy],
@@ -2147,20 +2171,20 @@ fn legacy_pin_is_not_an_admission_credential() -> Result<()> {
     let scope =
         h1_probe::build_scope(&s.0, &home::ExclusiveHome::prepare(&s.0, None)?)?;
     {
-        let ledger = Ledger::open(&s.0)?;
+        let ledger = trust_retry_lock(|| Ledger::open(&s.0))?;
         // A stored policy-2 pin must not open a new generation.
         let err = ledger.begin(B, &pin, &scope).unwrap_err();
         assert_eq!(err.to_string(), "缺少可信准入");
     }
     {
-        let ledger = Ledger::open(&s.0)?;
+        let ledger = trust_retry_lock(|| Ledger::open(&s.0))?;
         ledger.db.execute(
             "INSERT OR REPLACE INTO approval(id,pin,approved_at,approver) VALUES(1,?,unixepoch(),'trust-test')",
             [&pin],
         )?;
     }
     {
-        let ledger = Ledger::open(&s.0)?;
+        let ledger = trust_retry_lock(|| Ledger::open(&s.0))?;
         // The current policy-3 pin opens one through the unchanged exact
         // equality gate.
         assert!(ledger.begin(B, &pin, &scope).is_ok());
@@ -2197,13 +2221,13 @@ fn recovery_audit_fields_do_not_change_the_decision() -> Result<()> {
     other.st_dev = f.audit.st_dev.wrapping_add(7);
     other.entries = f.audit.entries.wrapping_add(3);
     let plain = trust_retry_lock(|| {
-        recovery::recover_for_test(&f.request, &f.new_boot, &f.pin)
+        recover_retry(&f.request, &f.new_boot, &f.pin)
     })?;
     assert_eq!(plain.outcome, "recovered");
     // The same decision is taken with a different audit; only the recorded
     // audit values differ, the trust outcome does not.
     let audited = trust_retry_lock(|| {
-        recovery::recover_for_test_with_audit(
+        recover_retry_with_audit(
             &f.request,
             &f.new_boot,
             &f.pin,
@@ -2218,5 +2242,241 @@ fn recovery_audit_fields_do_not_change_the_decision() -> Result<()> {
     assert_eq!(audited.stored_device, plain.stored_device);
     assert_eq!(audited.historical_volume_uuid_verified, plain.historical_volume_uuid_verified);
     assert_ne!(audited.current_device, plain.current_device);
+    Ok(())
+}
+
+
+// ---------------------------------------------------------------------------
+// T-11: a decision pin is read strictly. A repeated key is refused before
+// any comparison happens, so a pin can never carry two readings of the same
+// field.
+// ---------------------------------------------------------------------------
+
+// Inserts a repeated key into the raw pin text. The repetition has to live in
+// the document itself: a map built from the parsed value could no longer show
+// it. `before` places the repetition in front of the original pair instead
+// of behind it.
+fn trust_pin_with_repeated_key(pin: &str, key: &str, pair: &str, before: bool) -> String {
+    let needle = format!("\"{key}\":");
+    let start = pin.find(&needle).expect("contract pin key");
+    let value_start = start + needle.len();
+    let rest = &pin[value_start..];
+    let value_end = if rest.starts_with('\"') {
+        value_start + rest[1..].find('\"').expect("contract pin string") + 2
+    } else {
+        value_start + rest.find(|c| c == ',' || c == '}').expect("contract pin value")
+    };
+    let mut out = String::with_capacity(pin.len() + pair.len() + 4);
+    if before {
+        out.push_str(&pin[..start]);
+        out.push_str(pair);
+        out.push(',');
+        out.push_str(&pin[start..]);
+    } else {
+        out.push_str(&pin[..value_end]);
+        out.push(',');
+        out.push_str(pair);
+        out.push_str(&pin[value_end..]);
+    }
+    out
+}
+
+#[test]
+fn trust_compare_rejects_a_repeated_key_in_the_stored_pin() -> Result<()> {
+    let s = Sandbox::new();
+    let (pin, audit) = trust_fixture_pin(&s)?;
+    let legacy = trust_legacy_pin(&pin, audit.st_dev.wrapping_sub(1));
+    let repeated =
+        trust_pin_with_repeated_key(&legacy, "provider", "\"provider\":\"codex\"", false);
+    assert!(trust::compare_pins(&repeated, &pin).is_err());
+    Ok(())
+}
+
+#[test]
+fn trust_compare_rejects_a_repeated_key_in_the_current_pin() -> Result<()> {
+    let s = Sandbox::new();
+    let (pin, _) = trust_fixture_pin(&s)?;
+    let repeated =
+        trust_pin_with_repeated_key(&pin, "provider", "\"provider\":\"codex\"", false);
+    assert!(trust::compare_pins(&pin, &repeated).is_err());
+    assert!(trust::compare_pins(&repeated, &pin).is_err());
+    Ok(())
+}
+
+#[test]
+fn trust_compare_rejects_a_repeated_key_with_equal_values() -> Result<()> {
+    let s = Sandbox::new();
+    let (pin, _) = trust_fixture_pin(&s)?;
+    let repeated = trust_pin_with_repeated_key(&pin, "policy", "\"policy\":3", false);
+    assert!(trust::compare_pins(&repeated, &pin).is_err());
+    assert!(trust::compare_pins(&pin, &repeated).is_err());
+    Ok(())
+}
+
+#[test]
+fn trust_compare_rejects_a_repeated_key_with_different_values() -> Result<()> {
+    let s = Sandbox::new();
+    let (pin, audit) = trust_fixture_pin(&s)?;
+    let legacy = trust_legacy_pin(&pin, audit.st_dev.wrapping_sub(1));
+    // A reader that takes the first value sees policy 3 and a reader that
+    // takes the last one sees policy 2. The pin must be refused, not
+    // resolved.
+    let repeated = trust_pin_with_repeated_key(&legacy, "policy", "\"policy\":3", true);
+    assert!(trust::compare_pins(&repeated, &pin).is_err());
+    Ok(())
+}
+
+#[test]
+fn trust_compare_rejects_an_escape_equivalent_repeated_key() -> Result<()> {
+    let s = Sandbox::new();
+    let (pin, _) = trust_fixture_pin(&s)?;
+    // "pol\u0069cy" decodes to the same key as "policy".
+    let repeated = trust_pin_with_repeated_key(&pin, "policy", "\"pol\\u0069cy\":3", false);
+    assert!(trust::compare_pins(&repeated, &pin).is_err());
+    assert!(trust::compare_pins(&pin, &repeated).is_err());
+    Ok(())
+}
+
+#[test]
+fn trust_compare_still_accepts_a_valid_legacy_pair() -> Result<()> {
+    let s = Sandbox::new();
+    let (pin, audit) = trust_fixture_pin(&s)?;
+    let legacy = trust_legacy_pin(&pin, audit.st_dev.wrapping_sub(1));
+    match trust::compare_pins(&legacy, &pin)? {
+        trust::PinMatch::LegacyDeviceRenumbered {
+            stored_dev,
+            volume_uuid,
+        } => {
+            assert_eq!(stored_dev, audit.st_dev.wrapping_sub(1));
+            assert_eq!(volume_uuid, audit.volume_uuid);
+        }
+        other => panic!("unexpected match {other:?}"),
+    }
+    Ok(())
+}
+
+#[test]
+fn trust_compare_still_accepts_an_identical_v3_pair() -> Result<()> {
+    let s = Sandbox::new();
+    let (pin, _) = trust_fixture_pin(&s)?;
+    assert_eq!(trust::compare_pins(&pin, &pin)?, trust::PinMatch::Identical);
+    Ok(())
+}
+
+#[test]
+fn recovery_rejects_a_repeated_key_pin_without_side_effects() -> Result<()> {
+    let f = RecoveryFixture::new(A, B)?;
+    let legacy = trust_legacy_pin(&f.pin, 16_777_233);
+    // The stored pin carries the same key twice. A reader that takes the last
+    // value would see a valid policy-2 pin, so the pin must be refused.
+    let repeated = trust_pin_with_repeated_key(&legacy, "policy", "\"policy\":3", true);
+    {
+        let ledger = trust_retry_lock(|| Ledger::open(&f.s.0))?;
+        ledger
+            .db
+            .execute("UPDATE approval SET pin=?1 WHERE id=1", [&repeated])?;
+        ledger.db.execute(
+            "UPDATE runtime SET pin=?1 WHERE generation=?2",
+            rusqlite::params![&repeated, f.request.expected_generation],
+        )?;
+    }
+    let mut request = f.request.clone();
+    request.expected_ledger_sha256 = recovery_test_file_sha(&f.s)?;
+    let before = f.snapshot()?;
+    let err = recover_retry(&request, &f.new_boot, &f.pin).unwrap_err();
+    assert_eq!(err.to_string(), "目标 ledger 运行时身份不匹配");
+    assert_eq!(f.snapshot()?, before);
+    assert_eq!(recovery_test_file_sha(&f.s)?, request.expected_ledger_sha256);
+    Ok(())
+}
+
+
+// ---------------------------------------------------------------------------
+// R7-4: the immediate timing check must refuse an entry that changed while
+// it was inspected. The change is injected at a deterministic point; no test
+// depends on a race, a sleep or a probability.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn trust_timing_rejects_a_replaced_entry() -> Result<()> {
+    let s = Sandbox::new();
+    let path = s.0.join("entry");
+    fs::write(&path, b"original")?;
+    let replacement = s.0.join("replacement");
+    fs::write(&replacement, b"replacement")?;
+    let mut replace = || {
+        // A different inode at the same path.
+        fs::rename(&replacement, &path).unwrap();
+    };
+    let err = trust::timing_probe(&path, &mut replace).unwrap_err();
+    assert_eq!(err.to_string(), "检查期间文件变化");
+    Ok(())
+}
+
+#[test]
+fn trust_timing_rejects_a_metadata_change() -> Result<()> {
+    let s = Sandbox::new();
+    let path = s.0.join("entry");
+    fs::write(&path, b"original")?;
+    let current = fs::metadata(&path)?.permissions().mode() & 0o777;
+    let changed = if current == 0o600 { 0o644 } else { 0o600 };
+    let mut alter = || {
+        fs::set_permissions(&path, PermissionsExt::from_mode(changed)).unwrap();
+    };
+    let err = trust::timing_probe(&path, &mut alter).unwrap_err();
+    assert_eq!(err.to_string(), "检查期间文件变化");
+    Ok(())
+}
+
+#[test]
+fn trust_timing_accepts_an_unchanged_entry() -> Result<()> {
+    let s = Sandbox::new();
+    let path = s.0.join("entry");
+    fs::write(&path, b"original")?;
+    let mut unchanged = || {};
+    trust::timing_probe(&path, &mut unchanged)?;
+    Ok(())
+}
+
+#[test]
+fn trust_checked_rejects_an_entry_replaced_before_the_open() -> Result<()> {
+    let s = Sandbox::new();
+    let path = s.0.join("entry");
+    fs::write(&path, b"original")?;
+    let replacement = s.0.join("replacement");
+    fs::write(&replacement, b"replacement")?;
+    let mut replace = || {
+        fs::rename(&replacement, &path).unwrap();
+    };
+    // The gate compares the path snapshot with the opened file, so a
+    // different inode is refused before any content is read.
+    let err = trust::checked_probe(&path, &mut replace).unwrap_err();
+    assert_eq!(err.to_string(), "所有权或权限不可信");
+    Ok(())
+}
+
+#[test]
+fn trust_timing_rejects_a_synthetic_device_change() -> Result<()> {
+    // A device change cannot be produced inside one sandbox volume. The
+    // production rule is therefore driven with synthetic metadata, and this
+    // is a synthetic injection, not a measured cross-volume or reboot
+    // observation.
+    let s = Sandbox::new();
+    let path = s.0.join("entry");
+    fs::write(&path, b"original")?;
+    let meta = fs::metadata(&path)?;
+    let snapshot = trust::raw_meta(&meta);
+    // The unchanged case still passes the production rule.
+    trust::timing_probe_synthetic(&snapshot, &snapshot, &snapshot)?;
+    // A different device number is refused.
+    let mut other_device = snapshot.clone();
+    other_device[0] = json!(meta.dev().wrapping_add(1));
+    assert!(trust::timing_probe_synthetic(&other_device, &snapshot, &snapshot).is_err());
+    // A different inode is refused.
+    let mut other_inode = snapshot.clone();
+    other_inode[1] = json!(meta.ino().wrapping_add(1));
+    assert!(trust::timing_probe_synthetic(&other_inode, &snapshot, &snapshot).is_err());
+    // A different identity at the path is refused.
+    assert!(trust::timing_probe_synthetic(&snapshot, &other_inode, &snapshot).is_err());
     Ok(())
 }

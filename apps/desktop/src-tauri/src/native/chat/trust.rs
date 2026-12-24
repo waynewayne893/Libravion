@@ -2,6 +2,7 @@ use crate::Result;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
+    collections::BTreeSet,
     ffi::{c_ulong, c_void},
     fs::{self, File, Metadata, OpenOptions},
     io::{self, Read},
@@ -144,7 +145,15 @@ pub(super) fn check_uniform(
 }
 
 fn checked(path: &Path) -> Result<File> {
+    checked_with(path, &mut (|| {}))
+}
+
+// The ownership gate for one inspected path. `between` runs between the path
+// snapshot and the open. It is empty in production; a test uses it to drive
+// the timing decision deterministically instead of by a race.
+fn checked_with<F: FnMut() + ?Sized>(path: &Path, between: &mut F) -> Result<File> {
     let before = path.symlink_metadata()?;
+    between();
     if !(before.is_dir() || before.is_file()) {
         return Err("拒绝链接或特殊文件".into());
     }
@@ -307,9 +316,55 @@ fn manifest(
         }
         out.push(json!([path, ident, hex(&hash.finalize())]));
     }
-    if raw_meta(&f.metadata()?) != raw_meta(&m)
-        || raw_meta(&path.symlink_metadata()?) != raw_meta(&m)
-    {
+    entry_unchanged(&f, path, &m)?;
+    Ok(())
+}
+
+// The timing decision for one inspected entry. The open descriptor and the
+// path must still describe the same file with unchanged metadata. The rule is
+// expressed on the metadata snapshots so that the same production rule judges
+// a live inspection and a synthetic device change.
+fn entry_unchanged(f: &File, path: &Path, snapshot: &Metadata) -> Result<()> {
+    let snapshot = raw_meta(snapshot);
+    if !metadata_unchanged(
+        &raw_meta(&f.metadata()?),
+        &raw_meta(&path.symlink_metadata()?),
+        &snapshot,
+    ) {
+        return Err("检查期间文件变化".into());
+    }
+    Ok(())
+}
+
+// The metadata rule itself. The device number and the inode are part of the
+// snapshot, so a replaced entry or a changed attribute is never accepted.
+fn metadata_unchanged(descriptor: &Value, path_meta: &Value, snapshot: &Value) -> bool {
+    descriptor == snapshot && path_meta == snapshot
+}
+
+// Test-only views of the production timing decision. They run the real
+// `checked` and the real `entry_unchanged` rule and only inject a change at a
+// deterministic point. They do not exist in a production build.
+#[cfg(test)]
+pub(super) fn timing_probe(path: &Path, between: &mut dyn FnMut()) -> Result<()> {
+    let f = checked(path)?;
+    let m = f.metadata()?;
+    between();
+    entry_unchanged(&f, path, &m)
+}
+
+#[cfg(test)]
+pub(super) fn checked_probe(path: &Path, between: &mut dyn FnMut()) -> Result<File> {
+    checked_with(path, between)
+}
+
+#[cfg(test)]
+pub(super) fn timing_probe_synthetic(
+    descriptor: &Value,
+    path_meta: &Value,
+    snapshot: &Value,
+) -> Result<()> {
+    if !metadata_unchanged(descriptor, path_meta, snapshot) {
         return Err("检查期间文件变化".into());
     }
     Ok(())
@@ -517,11 +572,23 @@ const PIN_KEYS: [&str; 9] = [
 ];
 
 fn pin_object(pin: &str) -> Result<serde_json::Map<String, Value>> {
-    let value: Value =
-        serde_json::from_str(pin).map_err(|_| "pin 不是有效 JSON".to_string())?;
-    let object = value
-        .as_object()
-        .ok_or_else(|| "pin 不是对象".to_string())?;
+    let mut deserializer = serde_json::Deserializer::from_str(pin);
+    let parsed: StrictObject = serde::Deserialize::deserialize(&mut deserializer)
+        .map_err(|_| "pin 不是有效 JSON".to_string())?;
+    deserializer
+        .end()
+        .map_err(|_| "pin 不是有效 JSON".to_string())?;
+    if parsed.repeated_key {
+        // A repeated key is refused before any comparison happens, so a pin
+        // can never carry two readings of the same field.
+        return Err("pin 键集不符".into());
+    }
+    if parsed.nested_object {
+        // A decision pin holds no nested object. Refusing one keeps every
+        // value free of a second interpretation.
+        return Err("pin 结构无效".into());
+    }
+    let object = parsed.object;
     if object.len() != PIN_KEYS.len() {
         return Err("pin 键集不符".into());
     }
@@ -530,7 +597,255 @@ fn pin_object(pin: &str) -> Result<serde_json::Map<String, Value>> {
             return Err("pin 键集不符".into());
         }
     }
-    Ok(object.clone())
+    validate_pin_shape(&object)?;
+    Ok(object)
+}
+
+// The shape of a decision pin. A stored policy-2 pin and a current policy-3
+// pin share the same nine keys, the same row shape and the same identity
+// layout; only the value of identity slot 0 differs between them.
+fn validate_pin_shape(object: &serde_json::Map<String, Value>) -> Result<()> {
+    for key in [
+        "provider",
+        "arch",
+        "root",
+        "path",
+        "source",
+        "version",
+        "archiveSha256",
+    ] {
+        if !object[key].is_string() {
+            return Err("pin 根级字段类型无效".into());
+        }
+    }
+    if !(object["policy"].is_i64() || object["policy"].is_u64()) {
+        return Err("pin 代次无效".into());
+    }
+    let files = object["files"].as_array().ok_or("pin 清单无效")?;
+    for row in files {
+        let row = row.as_array().ok_or("pin 清单行无效")?;
+        if row.len() != 2 && row.len() != 3 {
+            return Err("pin 清单行无效".into());
+        }
+        if !row[0].is_string() {
+            return Err("pin 清单行无效".into());
+        }
+        let identity = row[1].as_array().ok_or("pin 身份无效")?;
+        if identity.len() != 11 {
+            return Err("pin 身份长度无效".into());
+        }
+        if !(identity[0].is_i64() || identity[0].is_u64() || identity[0].is_string()) {
+            return Err("pin 身份字段类型无效".into());
+        }
+        for slot in &identity[1..11] {
+            if !(slot.is_i64() || slot.is_u64()) {
+                return Err("pin 身份字段类型无效".into());
+            }
+        }
+        if let Some(digest) = row.get(2) {
+            let digest = digest.as_str().ok_or("pin 内容摘要无效")?;
+            if digest.len() != 64
+                || !digest
+                    .bytes()
+                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+            {
+                return Err("pin 内容摘要无效".into());
+            }
+        }
+    }
+    Ok(())
+}
+
+// A decision pin is read by a strict reader. A generic JSON map would
+// collapse a repeated key before the key set could be checked, so the reader
+// remembers every decoded key it has seen. Keys that decode to the same
+// string are the same key, including the escaped spellings of a key.
+struct StrictObject {
+    object: serde_json::Map<String, Value>,
+    repeated_key: bool,
+    nested_object: bool,
+}
+
+impl<'de> serde::Deserialize<'de> for StrictObject {
+    fn deserialize<D>(deserializer: D) -> std::result::Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        struct StrictObjectVisitor;
+
+        impl<'de> serde::de::Visitor<'de> for StrictObjectVisitor {
+            type Value = StrictObject;
+
+            fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+                formatter.write_str("a JSON object")
+            }
+
+            fn visit_map<A>(self, mut access: A) -> std::result::Result<StrictObject, A::Error>
+            where
+                A: serde::de::MapAccess<'de>,
+            {
+                let mut seen: BTreeSet<String> = BTreeSet::new();
+                let mut object = serde_json::Map::new();
+                let mut repeated_key = false;
+                let mut nested_object = false;
+                while let Some(key) = access.next_key::<String>()? {
+                    if !seen.insert(key.clone()) {
+                        repeated_key = true;
+                    }
+                    let value: StrictValue = access.next_value()?;
+                    nested_object |= value.nested_object;
+                    object.insert(key, value.value);
+                }
+                Ok(StrictObject {
+                    object,
+                    repeated_key,
+                    nested_object,
+                })
+            }
+        }
+
+        deserializer.deserialize_map(StrictObjectVisitor)
+    }
+}
+
+// A pin value is a string, a number, a boolean, null or an array of those.
+// A nested object is read but refused afterwards, so the document stays
+// complete while the pin itself never carries an object of its own.
+struct StrictValue {
+    value: Value,
+    nested_object: bool,
+}
+
+impl<'de> serde::Deserialize<'de> for StrictValue {
+    fn deserialize<D>(deserializer: D) -> std::result::Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        struct StrictValueVisitor;
+
+        impl<'de> serde::de::Visitor<'de> for StrictValueVisitor {
+            type Value = StrictValue;
+
+            fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+                formatter.write_str("a JSON value without a nested object")
+            }
+
+            fn visit_bool<E: serde::de::Error>(
+                self,
+                value: bool,
+            ) -> std::result::Result<Self::Value, E> {
+                Ok(StrictValue {
+                    value: Value::Bool(value),
+                    nested_object: false,
+                })
+            }
+
+            fn visit_i64<E: serde::de::Error>(
+                self,
+                value: i64,
+            ) -> std::result::Result<Self::Value, E> {
+                Ok(StrictValue {
+                    value: Value::from(value),
+                    nested_object: false,
+                })
+            }
+
+            fn visit_u64<E: serde::de::Error>(
+                self,
+                value: u64,
+            ) -> std::result::Result<Self::Value, E> {
+                Ok(StrictValue {
+                    value: Value::from(value),
+                    nested_object: false,
+                })
+            }
+
+            fn visit_f64<E: serde::de::Error>(
+                self,
+                value: f64,
+            ) -> std::result::Result<Self::Value, E> {
+                Ok(StrictValue {
+                    value: Value::from(value),
+                    nested_object: false,
+                })
+            }
+
+            fn visit_str<E: serde::de::Error>(
+                self,
+                value: &str,
+            ) -> std::result::Result<Self::Value, E> {
+                Ok(StrictValue {
+                    value: Value::String(value.to_owned()),
+                    nested_object: false,
+                })
+            }
+
+            fn visit_string<E: serde::de::Error>(
+                self,
+                value: String,
+            ) -> std::result::Result<Self::Value, E> {
+                Ok(StrictValue {
+                    value: Value::String(value),
+                    nested_object: false,
+                })
+            }
+
+            fn visit_none<E: serde::de::Error>(self) -> std::result::Result<Self::Value, E> {
+                Ok(StrictValue {
+                    value: Value::Null,
+                    nested_object: false,
+                })
+            }
+
+            fn visit_unit<E: serde::de::Error>(self) -> std::result::Result<Self::Value, E> {
+                Ok(StrictValue {
+                    value: Value::Null,
+                    nested_object: false,
+                })
+            }
+
+            fn visit_some<D2>(self, deserializer: D2) -> std::result::Result<Self::Value, D2::Error>
+            where
+                D2: serde::Deserializer<'de>,
+            {
+                deserializer.deserialize_any(StrictValueVisitor)
+            }
+
+            fn visit_seq<A>(self, mut seq: A) -> std::result::Result<Self::Value, A::Error>
+            where
+                A: serde::de::SeqAccess<'de>,
+            {
+                let mut items = Vec::new();
+                let mut nested_object = false;
+                while let Some(item) = seq.next_element::<StrictValue>()? {
+                    nested_object |= item.nested_object;
+                    items.push(item.value);
+                }
+                Ok(StrictValue {
+                    value: Value::Array(items),
+                    nested_object,
+                })
+            }
+
+            fn visit_map<A>(self, mut access: A) -> std::result::Result<Self::Value, A::Error>
+            where
+                A: serde::de::MapAccess<'de>,
+            {
+                // The entries are consumed so that the document stays
+                // complete, and the pin is refused afterwards.
+                while access
+                    .next_entry::<serde::de::IgnoredAny, serde::de::IgnoredAny>()?
+                    .is_some()
+                {}
+                Ok(StrictValue {
+                    value: Value::Null,
+                    nested_object: true,
+                })
+            }
+        }
+
+        deserializer.deserialize_any(StrictValueVisitor)
+    }
 }
 
 // Compares a stored pin with the freshly verified one. Only two relations
