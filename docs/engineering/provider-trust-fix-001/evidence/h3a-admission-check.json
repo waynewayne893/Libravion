@@ -1,0 +1,254 @@
+{
+  "admissionPathCapability": {
+    "blockers": [
+      "mod.rs:351-360 Profile::Official::approved_package() is a fail-closed stub",
+      "mod.rs:418-426 Owner::approve() can only write a pin obtained from approved_package()",
+      "product.rs:67-104 Host::create() builds an Owner only under the b1_ui_fixture harness; a release build has no owner and rejects every chat action",
+      "mod.rs:10-17 provider_storage/h1_probe/h2_auth_probe/recovery exist only under cfg(any(test, h1_handshake_probe)); their approval writers are diagnostics",
+      "ledger.rs:39 approval table is a single-slot table (CHECK(id=1)); any new pin replaces the historical policy-2 approval row",
+      "mod.rs:427-444 and h1_probe.rs:98-115 still render the persisted scope with policy 2 while the current pin is policy 3"
+    ],
+    "existingFormalApprovalPathCanWritePolicy3PinOnRealLedger": false,
+    "ledgerMechanicsBasis": [
+      "ledger.rs:75-80 idle() accepts lease RECOVERED_BY_VERIFIED_REBOOT",
+      "ledger.rs:82-96 begin() inserts a new runtime row when approval.pin == given pin",
+      "ledger.rs:44-45 partial unique index excludes CHAT_ONLY_QUIESCED/RECOVERED_BY_VERIFIED_REBOOT"
+    ],
+    "ledgerMechanicsReadyForNewGeneration": true,
+    "requiresNewProductionImplementation": true,
+    "requiresNewSecurityContract": true
+  },
+  "allGatesPassed": true,
+  "approvalState": {
+    "approvalApprovedAt": 1798079086,
+    "approvalApprover": "h2-auth-diagnostic",
+    "approvalCarriesCurrentPolicy3Pin": false,
+    "approvalCount": 1,
+    "approvalKeyCount": 9,
+    "approvalPinMatchesHistoricalPolicy2": true,
+    "approvalPinSha256": "<STORED_POLICY2_PIN_SHA256_REDACTED>",
+    "approvalPolicy": 2,
+    "approvalPolicyIsTwo": true,
+    "beginErrorIfUsedToday": "缺少可信准入",
+    "currentPolicy3PinSha256": "<CURRENT_POLICY3_PIN_SHA256_REDACTED>",
+    "ledgerBeginWouldAcceptCurrentPin": false,
+    "note": "approval table is a single-slot table (CHECK(id=1)); a new pin replaces the row",
+    "rows": [
+      [
+        1,
+        "<STORED_POLICY2_PIN_SHA256_REDACTED>",
+        1798079086,
+        "h2-auth-diagnostic"
+      ]
+    ],
+    "runtimePinEqualsApprovalPin": true
+  },
+  "approvalWritten": false,
+  "authDomain": {
+    "authJsonPresent": false,
+    "codexHomeExists": true,
+    "configPresent": true,
+    "credentialContentRead": false,
+    "entries": [
+      "auth.json.lock",
+      "auth.lock",
+      "config.toml",
+      "installation_id",
+      "log",
+      "sqlite",
+      "tmp"
+    ],
+    "installationIdPresent": true,
+    "keychainAccount": "<KEYCHAIN_ACCOUNT_REDACTED>",
+    "keychainMetadata": {
+      "attributeLines": [
+        "class: \"genp\"",
+        "\"acct\"<blob>=\"<KEYCHAIN_ACCOUNT_REDACTED>\"",
+        "\"svce\"<blob>=\"Codex Auth\""
+      ],
+      "exit": 0,
+      "found": true,
+      "secretValueRead": false
+    },
+    "keychainService": "Codex Auth",
+    "keychainTouched": false,
+    "logDirPresent": true,
+    "sqliteDirPresent": true,
+    "tmpDirPresent": true
+  },
+  "currentRuntimeTrust": {
+    "codesignTeam": true,
+    "codesignTeamAndLeaf": true,
+    "currentPinPolicy": 3,
+    "currentPinSha256": "<CURRENT_POLICY3_PIN_SHA256_REDACTED>",
+    "currentPinShapeProblems": [],
+    "currentPinSlot0IsVolumeAnchor": true,
+    "currentPinStrictReadProblems": [],
+    "entryCount": 51,
+    "installRoot": "/Library/Application Support/Libravion/providers/codex/0.179.0",
+    "legacyCompatibilitySatisfied": true,
+    "legacyProblems": [],
+    "legacyRelation": {
+      "historical_volume_uuid_verified": false,
+      "relation": "LEGACY_DEVICE_RENUMBERING_COMPATIBILITY",
+      "stored_device": <ST_DEV_OLD>,
+      "volume_uuid": "<VOLUME_UUID_REDACTED>"
+    },
+    "mainMatchesBaseline": true,
+    "mainSha256": "dff4bebb18d09865a49a8175b4872cbeebeef752e60cdce0d061fa94ad5ab7bf",
+    "packageManifestSha256": "1ed1b8653bf4d8e79bdc49d8596ae20e0c99a89fb62b70ed70c5240c99c34225",
+    "packageMatchesBaseline": true,
+    "storedPinShapeProblems": [],
+    "storedPinStrictReadProblems": [],
+    "uniformVolumeAnchor": true,
+    "volumeUuid": "<VOLUME_UUID_REDACTED>"
+  },
+  "gates": {
+    "G10_approval_count_one": true,
+    "G11_request_count_zero": true,
+    "G12_scope_equals_recomputed": true,
+    "G13_config_equals_locked_render": true,
+    "G14_official_runtime_main_sha": true,
+    "G15_official_runtime_pkg_sha": true,
+    "G16_codesign_team_and_leaf": true,
+    "G17_current_policy3_pin_strict_ok": true,
+    "G18_legacy_compat_still_derivable": true,
+    "G19_no_provider_process": true,
+    "G1_ledger_post_recovery_baseline": true,
+    "G20_no_state_lock": true,
+    "G21_auth_domain_assets_present": true,
+    "G22_private_permissions": true,
+    "G2_ledger_unchanged_by_check": true,
+    "G3_integrity_ok": true,
+    "G4_generation_one": true,
+    "G5_lease_recovered_by_verified_reboot": true,
+    "G6_recovery_count_exactly_one": true,
+    "G7_recovery_bound_to_current_boot": true,
+    "G8_history_unknown_preserved": true,
+    "G9_approval_preserved_policy2": true
+  },
+  "ledger": {
+    "counts": {
+      "approval": 1,
+      "recovery": 1,
+      "request": 0,
+      "runtime": 1
+    },
+    "equalsPreRecoveryBaseline": false,
+    "integrityCheck": "ok",
+    "matchesPostRecoveryBaseline": true,
+    "requestRows": [],
+    "sha256": "<POST_RECOVERY_LEDGER_SHA256_REDACTED>",
+    "sha256After": "<POST_RECOVERY_LEDGER_SHA256_REDACTED>",
+    "unchangedByThisCheck": true,
+    "userVersion": 1
+  },
+  "oauthAttempted": false,
+  "permissions": {
+    "chat-only": {
+      "gid": <GID_REDACTED>,
+      "isDir": true,
+      "isFile": false,
+      "isSymlink": false,
+      "mode": "0o700",
+      "nlink": 3,
+      "size": 96,
+      "uid": <UID_REDACTED>
+    },
+    "chatOnlyContains": [
+      "lease.sqlite3"
+    ],
+    "chatOnlyOnlyLedger": true,
+    "codex-home": {
+      "gid": <GID_REDACTED>,
+      "isDir": true,
+      "isFile": false,
+      "isSymlink": false,
+      "mode": "0o700",
+      "nlink": 9,
+      "size": 288,
+      "uid": <UID_REDACTED>
+    },
+    "config.toml": {
+      "gid": <GID_REDACTED>,
+      "isDir": false,
+      "isFile": true,
+      "isSymlink": false,
+      "mode": "0o600",
+      "nlink": 1,
+      "size": 1328,
+      "uid": <UID_REDACTED>
+    },
+    "lease.sqlite3": {
+      "gid": <GID_REDACTED>,
+      "isDir": false,
+      "isFile": true,
+      "isSymlink": false,
+      "mode": "0o600",
+      "nlink": 1,
+      "size": 77824,
+      "uid": <UID_REDACTED>
+    },
+    "state-v1": {
+      "gid": <GID_REDACTED>,
+      "isDir": true,
+      "isFile": false,
+      "isSymlink": false,
+      "mode": "0o700",
+      "nlink": 5,
+      "size": 160,
+      "uid": <UID_REDACTED>
+    }
+  },
+  "phase": "H3-A",
+  "providerStarted": false,
+  "readOnly": true,
+  "recoveryInvoked": false,
+  "recoveryState": {
+    "currentBootSha256Prefix": "<BOOT_HASH_PREFIX_REDACTED>a2b8bdae",
+    "descendants": "UNKNOWN",
+    "descendantsUnknownPreserved": true,
+    "generation": 1,
+    "generationCount": 1,
+    "generationIsOne": true,
+    "grp": "EMPTY_OBSERVED",
+    "historicalBoot": "<OLD_BOOT_UUID_REDACTED>",
+    "historicalBootDiffersFromCurrent": true,
+    "historyUnchanged": true,
+    "lease": "RECOVERED_BY_VERIFIED_REBOOT",
+    "leaseIsRecoveredByVerifiedReboot": true,
+    "pgid": <PID_REDACTED>,
+    "pid": <PID_REDACTED>,
+    "pipes": 1,
+    "reason": "HELPER_SCOPE_UNCONFIRMED",
+    "recoveryCountIsOne": true,
+    "recoveryGenerationIsOne": true,
+    "recoveryNewBootEqualsCurrentBoot": true,
+    "recoveryRows": [
+      [
+        1,
+        "<BOOT_UUID_REDACTED>"
+      ]
+    ],
+    "root": "WAIT:0"
+  },
+  "runtimeProcess": {
+    "lsofLedgerOutput": "",
+    "lsofStateDirOutput": "",
+    "noOpenHandleOnState": true,
+    "providerProcessCount": 0,
+    "providerProcesses": []
+  },
+  "scope": {
+    "configActualSha256": "<CONFIG_SHA256_REDACTED>",
+    "configExpectedSha256": "<CONFIG_SHA256_REDACTED>",
+    "configMatchesLockedRender": true,
+    "configMatchesRecordedBaseline": true,
+    "recomputedScopeEqualsStored": true,
+    "recomputedScopeSha256": "<SCOPE_SHA256_REDACTED>",
+    "scopeMatchesRecordedBaseline": true,
+    "scopePolicyField": 2,
+    "scopePolicyMatchesCurrentPinPolicy": false,
+    "storedScopeSha256": "<SCOPE_SHA256_REDACTED>"
+  }
+}

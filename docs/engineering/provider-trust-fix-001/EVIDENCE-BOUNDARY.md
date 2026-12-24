@@ -45,3 +45,15 @@
   其完整性由本机 SHA256 清单保证。
 - 源码 Candidate 未被修改：本提交仅新增 @@BT@@docs/engineering/provider-trust-fix-001/@@BT@@，
   @@BT@@apps/desktop/src-tauri/src@@BT@@ 与固定 Candidate 逐字节一致。
+
+## 5. H3-A 追加归档（PROVIDER-H3-ACCOUNT-BILLING-002）
+
+| 文件 | 内容 |
+|---|---|
+| `PROVIDER-H3-ADMISSION-CHECKPOINT.md` | H3-A 只读核验（22/22 门禁）、恢复后 Ledger 状态、policy-3 新审批入口的源码枚举与判定、所需新增工程实现、人工授权草案、剩余风险 |
+| `PROVIDER-H3-ACCOUNT-BILLING-PLAN.md` | H3-B ~ H3-E 的实际协议面、执行步骤、预算与 fail-closed 判定 |
+| `evidence/h3a-admission-check.json` | H3-A 机器可读核验结果（真实摘要、UUID、Keychain 账户、进程号已脱敏） |
+
+追加脱敏项：Keychain 账户名 → `<KEYCHAIN_ACCOUNT_REDACTED>`；历史进程号 → `<PID_REDACTED>`；
+恢复后 / 恢复前 Ledger、存储 Pin、当前 policy-3 Pin、scope、config 的完整摘要 → 各自的 `<*_SHA256_REDACTED>` 标记。
+本轮**未**上传：真实 Ledger、副本 Pin、认证数据、Keychain 秘密、未脱敏运行时日志。
