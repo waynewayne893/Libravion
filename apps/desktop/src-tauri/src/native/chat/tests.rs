@@ -41,6 +41,23 @@ impl Sandbox {
         Ok(owner)
     }
 }
+// A spawned peer that had the ledger open can keep the inherited directory
+// lock alive for a short window until its own child execs. A reopen must wait
+// for that bounded window instead of failing on a transient contention.
+// Intentional interlock assertions never use this helper.
+fn open_owner(base: &Path, epoch: &str, mode: &'static str) -> Result<Owner> {
+    trust_retry_lock(|| {
+        Owner::open(
+            base,
+            Profile::Fixture {
+                install: base.join("package"),
+                epoch: epoch.into(),
+                mode,
+            },
+        )
+    })
+}
+
 fn read(o: &Owner, sql: &str) -> String {
     o.ledger.db.query_row(sql, [], |r| r.get(0)).unwrap()
 }
@@ -90,7 +107,7 @@ fn multi_turn_slot_reuse_scoped_close_reopen() -> Result<()> {
         "WAIT:0EMPTY_OBSERVEDKNOWN_SET_EXITED"
     );
     drop(o);
-    let mut reopened = Owner::open(&s.0, s.profile("chat-stderr", A))?;
+    let mut reopened = open_owner(&s.0, A, "chat-stderr")?;
     reopened.start()?;
     assert_eq!(reopened.gen, 2);
     reopened.close()?;
@@ -274,12 +291,12 @@ fn host_crash_same_boot_and_simulated_boot_reconciliation() -> Result<()> {
             .env("LIBRAVION_B1_TEST_SCOPE", scope)
             .status()?;
         assert_eq!(status.code(), Some(78));
-        let mut same = Owner::open(&s.0, s.profile("allow", A))?;
+        let mut same = open_owner(&s.0, A, "allow")?;
         assert_eq!(lease(&same), "QUARANTINED");
         assert!(same.recover().is_err());
         assert!(same.start().is_err());
         drop(same);
-        let mut next = Owner::open(&s.0, s.profile("allow", B))?;
+        let mut next = open_owner(&s.0, B, "allow")?;
         fs::create_dir(s.0.join("dsh-live"))?;
         assert!(next.recover().is_err());
         fs::remove_dir(s.0.join("dsh-live"))?;
@@ -318,7 +335,7 @@ fn stale_identity_and_permission_errors_do_not_signal() -> Result<()> {
         params![sentinel.id(), gen],
     )?;
     drop(o);
-    let mut same = Owner::open(&s.0, s.profile("allow", A))?;
+    let mut same = open_owner(&s.0, A, "allow")?;
     assert!(same.recover().is_err());
     assert!(same.start().is_err());
     same.close()?;
@@ -763,7 +780,7 @@ fn p5_10_ephemeral_multi_turn_and_reopen_local_history() -> Result<()> {
     host.shutdown();
 
     // Generation 2: reopen, read local history, old session is ended_unresumable & unsendable!
-    let o2 = Owner::open(&s.0, s.profile("desktop", A))?;
+    let o2 = open_owner(&s.0, A, "desktop")?;
     let host2 = Host::with_owner(o2)?;
     let reopened = host2.handle(Action::Status)?;
     assert_eq!(reopened["sessions"][0]["id"], sid);
@@ -790,7 +807,7 @@ fn p5_11_abnormal_exit_unknown_persistence_and_no_auto_resend() -> Result<()> {
     assert_eq!(business(&o), "UNKNOWN");
     assert_eq!(lease(&o), "QUARANTINED");
     drop(o);
-    let mut reopened = Owner::open(&s.0, s.profile("allow", A))?;
+    let mut reopened = open_owner(&s.0, A, "allow")?;
     assert_eq!(lease(&reopened), "QUARANTINED");
     assert_eq!(business(&reopened), "UNKNOWN");
     assert!(reopened.start().is_err());
@@ -2646,4 +2663,242 @@ fn trust_retry_lock_never_masks_a_security_rejection() -> Result<()> {
     assert_eq!(err.to_string(), "目录未独占");
     assert_eq!(lock_retries() - before, 0);
     Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// PROVIDER-H3-ACCOUNT-BILLING-002: E-1 / E-2 / E-3 contract tests.
+//
+// The human authorisation gate is pure and must refuse every mismatch. The
+// approval replacement must archive the historical row before it overwrites
+// the single approval slot. The H3 RPC scope must never admit a thread, a
+// turn, a login or a command.
+// ---------------------------------------------------------------------------
+
+fn h3_authorization() -> h3_probe::Authorization {
+    h3_probe::Authorization {
+        authorization_id: "LIBRAVION-H3-PROVIDER-ADMISSION-001".to_owned(),
+        granted_by: "strategic-layer".to_owned(),
+        granted_at: 1_700_000_000,
+        expires_at: 1_700_000_600,
+        expected_pin_sha256: "aa".repeat(32),
+        expected_scope_sha256: "bb".repeat(32),
+        expected_ledger_sha256: "cc".repeat(32),
+        expected_generation: 1,
+        app_server_start_budget: 1,
+        oauth_budget: 0,
+        model_request_budget: 0,
+        new_generation_budget: 1,
+    }
+}
+
+fn h3_context() -> h3_probe::ApprovalContext {
+    h3_probe::ApprovalContext {
+        pin_sha256: "aa".repeat(32),
+        scope_sha256: "bb".repeat(32),
+        ledger_sha256: "cc".repeat(32),
+        generation: 1,
+    }
+}
+
+#[test]
+fn h3_authorisation_gate_accepts_only_the_exact_bound_authorisation() {
+    let auth = h3_authorization();
+    let ctx = h3_context();
+    assert!(h3_probe::verify_authorization(&auth, &ctx, 1_700_000_300).is_ok());
+    let mut upper = h3_authorization();
+    upper.expected_pin_sha256 = "AA".repeat(32);
+    assert!(h3_probe::verify_authorization(&upper, &ctx, 1_700_000_300).is_ok());
+}
+
+#[test]
+fn h3_authorisation_gate_refuses_every_mismatch() {
+    let ctx = h3_context();
+    let now = 1_700_000_300;
+
+    let expired = h3_authorization();
+    assert!(h3_probe::verify_authorization(&expired, &ctx, 1_700_000_600).is_err());
+    assert!(h3_probe::verify_authorization(&expired, &ctx, 1_700_000_900).is_err());
+
+    let early = h3_authorization();
+    assert!(h3_probe::verify_authorization(&early, &ctx, 1_699_999_999).is_err());
+
+    let mut wide = h3_authorization();
+    wide.expires_at = wide.granted_at + h3_probe::AUTHORIZATION_MAX_WINDOW_SECS + 1;
+    assert!(h3_probe::verify_authorization(&wide, &ctx, now).is_err());
+
+    let mut blank_id = h3_authorization();
+    blank_id.authorization_id = "  ".to_owned();
+    assert!(h3_probe::verify_authorization(&blank_id, &ctx, now).is_err());
+
+    let mut blank_by = h3_authorization();
+    blank_by.granted_by = String::new();
+    assert!(h3_probe::verify_authorization(&blank_by, &ctx, now).is_err());
+
+    let mut bad_pin = h3_authorization();
+    bad_pin.expected_pin_sha256 = "dd".repeat(32);
+    assert!(h3_probe::verify_authorization(&bad_pin, &ctx, now).is_err());
+
+    let mut short_pin = h3_authorization();
+    short_pin.expected_pin_sha256 = "aa".repeat(31);
+    assert!(h3_probe::verify_authorization(&short_pin, &ctx, now).is_err());
+
+    let mut bad_scope = h3_authorization();
+    bad_scope.expected_scope_sha256 = "dd".repeat(32);
+    assert!(h3_probe::verify_authorization(&bad_scope, &ctx, now).is_err());
+
+    let mut bad_ledger = h3_authorization();
+    bad_ledger.expected_ledger_sha256 = "dd".repeat(32);
+    assert!(h3_probe::verify_authorization(&bad_ledger, &ctx, now).is_err());
+
+    let mut bad_generation = h3_authorization();
+    bad_generation.expected_generation = 2;
+    assert!(h3_probe::verify_authorization(&bad_generation, &ctx, now).is_err());
+
+    let mut oauth = h3_authorization();
+    oauth.oauth_budget = 1;
+    assert!(h3_probe::verify_authorization(&oauth, &ctx, now).is_err());
+
+    let mut model = h3_authorization();
+    model.model_request_budget = 1;
+    assert!(h3_probe::verify_authorization(&model, &ctx, now).is_err());
+
+    let mut starts = h3_authorization();
+    starts.app_server_start_budget = 2;
+    assert!(h3_probe::verify_authorization(&starts, &ctx, now).is_err());
+
+    let mut generations = h3_authorization();
+    generations.new_generation_budget = 2;
+    assert!(h3_probe::verify_authorization(&generations, &ctx, now).is_err());
+}
+
+#[test]
+fn h3_approval_replacement_archives_the_historical_row() -> Result<()> {
+    let s = Sandbox::new();
+    let ledger = trust_retry_lock(|| Ledger::open(&s.0))?;
+    ledger.db.execute(
+        "INSERT OR REPLACE INTO approval(id,pin,approved_at,approver) VALUES(1,?,1700000000,'historical-approver')",
+        ["historical-pin"],
+    )?;
+    let audit = s.0.join("approval-audit.json");
+    h3_probe::archive_and_replace_approval(
+        &ledger,
+        &audit,
+        "policy3-pin",
+        "h3-human:LIBRAVION-H3-PROVIDER-ADMISSION-001",
+        1_700_000_100,
+    )?;
+    let stored = h3_probe::read_approval(&ledger)?;
+    assert_eq!(stored.0, "policy3-pin");
+    assert_eq!(stored.1, 1_700_000_100);
+    assert_eq!(stored.2, "h3-human:LIBRAVION-H3-PROVIDER-ADMISSION-001");
+    let archived = fs::read_to_string(&audit)?;
+    assert!(archived.contains("historical-pin"));
+    assert!(archived.contains("historical-approver"));
+    let meta = fs::symlink_metadata(&audit)?;
+    assert_eq!(meta.mode() & 0o777, 0o600);
+    Ok(())
+}
+
+#[test]
+fn h3_rpc_scope_never_admits_a_thread_turn_login_or_command() {
+    for ok in [
+        "initialize",
+        "config/read",
+        "configRequirements/read",
+        "account/read",
+        "model/list",
+        "account/rateLimits/read",
+    ] {
+        assert!(h3_probe::allow_h3_rpc(ok).is_ok(), "{ok} must be allowed");
+    }
+    for forbidden in [
+        "thread/start",
+        "thread/resume",
+        "thread/read",
+        "turn/start",
+        "turn/interrupt",
+        "command/exec",
+        "account/login/start",
+        "account/login/cancel",
+    ] {
+        assert!(
+            h3_probe::allow_h3_rpc(forbidden).is_err(),
+            "{forbidden} must be refused"
+        );
+    }
+}
+
+#[test]
+fn h3_session_mode_refuses_chat_notifications_but_tracks_account_updates() {
+    let mut evidence = Evidence {
+        h3_account_only: true,
+        ..Default::default()
+    };
+    assert!(evidence
+        .observe(&json!({"method": "account/updated", "params": {}}))
+        .is_ok());
+    assert!(evidence.account_dirty);
+    assert!(evidence
+        .observe(&json!({"method": "item/started", "params": {"item": {"type": "agentMessage"}}}))
+        .is_err());
+    assert!(evidence.anomaly);
+}
+
+#[test]
+fn h3_start_step_binds_the_ledger_through_the_approval_receipt() {
+    let auth = h3_authorization();
+    let receipt = h3_probe::ApprovalReceipt {
+        authorization_id: auth.authorization_id.clone(),
+        pin_sha256: "aa".repeat(32),
+        ledger_sha256_after: "cc".repeat(32),
+        approver: format!("h3-human:{}", auth.authorization_id),
+        approved_at: 1_700_000_100,
+    };
+    assert!(h3_probe::verify_approval_receipt(
+        &receipt,
+        &auth,
+        &"aa".repeat(32),
+        &"cc".repeat(32)
+    )
+    .is_ok());
+
+    let mut other_auth = h3_authorization();
+    other_auth.authorization_id = "OTHER".to_owned();
+    assert!(h3_probe::verify_approval_receipt(
+        &receipt,
+        &other_auth,
+        &"aa".repeat(32),
+        &"cc".repeat(32)
+    )
+    .is_err());
+
+    let mut changed_ledger = receipt.clone();
+    changed_ledger.ledger_sha256_after = "dd".repeat(32);
+    assert!(h3_probe::verify_approval_receipt(
+        &changed_ledger,
+        &auth,
+        &"aa".repeat(32),
+        &"cc".repeat(32)
+    )
+    .is_err());
+
+    let mut changed_pin = receipt.clone();
+    changed_pin.pin_sha256 = "dd".repeat(32);
+    assert!(h3_probe::verify_approval_receipt(
+        &changed_pin,
+        &auth,
+        &"aa".repeat(32),
+        &"cc".repeat(32)
+    )
+    .is_err());
+
+    let mut other_approver = receipt.clone();
+    other_approver.approver = "h3-human:OTHER".to_owned();
+    assert!(h3_probe::verify_approval_receipt(
+        &other_approver,
+        &auth,
+        &"aa".repeat(32),
+        &"cc".repeat(32)
+    )
+    .is_err());
 }

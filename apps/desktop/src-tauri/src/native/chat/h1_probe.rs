@@ -398,6 +398,12 @@ pub(crate) fn run_cli() -> Result<()> {
     if std::env::args().nth(1).as_deref() == Some("--recover") {
         return super::recovery::run_cli();
     }
+    if std::env::args().nth(1).as_deref() == Some("--h3-approve") {
+        return super::h3_probe::run_cli_approve();
+    }
+    if std::env::args().nth(1).as_deref() == Some("--h3-account") {
+        return super::h3_probe::run_cli_account();
+    }
     if std::env::args().nth(1).as_deref() == Some("--codex-state") {
         return super::provider_storage::run_cli();
     }

@@ -810,6 +810,13 @@ impl Server {
                 chat::allow_h2_auth_rpc(method)?;
             } else if chat.h1_only_rpc {
                 chat::allow_h1_rpc(method)?;
+            } else if chat.h3_account_only {
+                #[cfg(any(test, h1_handshake_probe))]
+                chat::h3_probe::allow_h3_rpc(method)?;
+                #[cfg(not(any(test, h1_handshake_probe)))]
+                {
+                    return Err("聊天 RPC 未授权".into());
+                }
             } else {
                 chat::allow_rpc(method)?;
             }

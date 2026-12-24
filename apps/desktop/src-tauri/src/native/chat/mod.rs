@@ -12,6 +12,8 @@ pub(crate) mod h1_probe;
 #[cfg(any(test, h1_handshake_probe))]
 pub(crate) mod h2_auth_probe;
 #[cfg(any(test, h1_handshake_probe))]
+pub(crate) mod h3_probe;
+#[cfg(any(test, h1_handshake_probe))]
 pub(crate) mod recovery;
 #[cfg(any(test, h1_handshake_probe))]
 pub(crate) mod provider_storage;
@@ -115,6 +117,7 @@ pub(super) struct Evidence {
     pub generation: i64,
     pub h1_only_rpc: bool,
     pub h2_auth_only: bool,
+    pub h3_account_only: bool,
     #[cfg(any(test, h1_handshake_probe))]
     pub observed_notifications: Vec<Value>,
     late_interrupt: Option<u64>,
@@ -182,7 +185,7 @@ impl Evidence {
         }
         let ok = match v.get("method") {
             None => v.get("id").is_some(),
-            Some(method) if v.get("id").is_none() && !self.h1_only_rpc && !self.h2_auth_only => match method.as_str() {
+            Some(method) if v.get("id").is_none() && !self.h1_only_rpc && !self.h2_auth_only && !self.h3_account_only => match method.as_str() {
                 Some("turn/completed" | "item/agentMessage/delta" | "item/reasoning/textDelta") => {
                     true
                 }
