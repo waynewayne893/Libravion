@@ -5,7 +5,10 @@
 | [产品概览](../README.md) | 云端优先的通用多智能体工作流基础设施，处于 Product Design 收尾阶段。 |
 | [研发交接](../HANDOFF.md) | 任务基线、候选状态和待人工复核事项。 |
 | [设计归档](design/README.md) | v0.2 Complete、品牌母版、版本优先级与本地归档校验。 |
-| [Master Blueprint](architecture/master-blueprint.md) | BP-001 至 BP-010，技术蓝图候选。 |
+| [Master Blueprint](architecture/master-blueprint.md) | BP-001 至 BP-010 系统总纲、不变量矩阵与分阶段实施路线（`PROPOSED` 候选）。 |
+| [技术选型方案](architecture/tech-stack-selection.md) | 桌面壳层、前端 Token 保活、SQLite WAL、契约与 Adapter、安全约束及待决项 `D-TS-01`–`D-TS-04`（`PROPOSED` 候选）。 |
+| [蓝图细化 · BP-001–BP-005](architecture/blueprints/bp-001-005-workspace-runtime-storage.md) | 产品边界、Universal Workspace、Session Manager、Agent Adapter & Runtime、Storage & Artifact。 |
+| [蓝图细化 · BP-006–BP-010](architecture/blueprints/bp-006-010-governance-workflow-cloud.md) | Governance & Scheduler、Workflow Engine、Event Bus、Workflow Builder、Cloud Continuity。 |
 | [工程治理](../AGENTS.md) | DB-01 权限与接续，DB-02 证据与验收。新任务使用[工程任务模板](../.github/ISSUE_TEMPLATE/engineering-task.md)。 |
 
 ## WF5 研究与历史
