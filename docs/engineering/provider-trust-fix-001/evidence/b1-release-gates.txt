@@ -69,5 +69,10 @@
     request 行数: 0
     目录内仅 lease.sqlite3，无 -wal / -shm
 
+## 产物新鲜度复核（最终源码之后重建）
+    最终源码重建 exit code: 0
+    最终源码重建 release binary sha256: 89b8de528b0700a519cdb9d0a6d9fe9bf2ec919ceab4ae34ff4d82d59a99a648
+    结论: 与上文 G-1 记录值逐字节相同，产物未随测试源码改动漂移。
+
 说明：
 - 原始构建日志保留在本机（未上传）：含本地绝对路径与编译输出。
