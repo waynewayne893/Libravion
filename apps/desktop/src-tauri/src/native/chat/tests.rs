@@ -1553,7 +1553,14 @@ fn recovery_current_resource_conflict_is_rejected() -> Result<()> {
     let before = f.snapshot()?;
     let owner = fs::File::open(f.s.0.join("chat-only"))?;
     owner.try_lock()?;
-    assert!(recover_retry(&f.request, &f.new_boot, &f.pin).is_err());
+    // This test holds the lock on purpose, so the conflict must be refused at
+    // once. It never waits: a retry here would turn an intended rejection into
+    // a budget exhaustion.
+    let err = recovery::recover_for_test(&f.request, &f.new_boot, &f.pin).unwrap_err();
+    assert!(
+        is_lock_contention(err.as_ref()),
+        "the intended lock conflict must be reported as a contention"
+    );
     assert_eq!(f.snapshot()?, before);
     drop(owner);
     Ok(())
@@ -1648,12 +1655,49 @@ fn trust_pin_slot(pin: &str, row: usize, slot: usize, value: Value) -> String {
 // The harness runs process spawning tests concurrently, so a forked child can
 // briefly share the inherited ledger lock with the parent. Successful reopen
 // paths wait for it, exactly like the storage harness does.
+//
+// A contention reaches this helper as the boxed `std::fs::TryLockError::WouldBlock`
+// that `Ledger::open` propagates, so the type is inspected and never its text:
+// the Debug rendering is `"WouldBlock"` while the Display rendering is a full
+// sentence, so a textual match on either form is not a reliable test. Every
+// other error is returned unchanged, and an exhausted budget fails explicitly
+// instead of passing.
+const LOCK_RETRY_BUDGET: usize = 200;
+const LOCK_RETRY_DELAY: std::time::Duration = std::time::Duration::from_millis(10);
+
+std::thread_local! {
+    static LOCK_RETRIES: std::cell::Cell<usize> = std::cell::Cell::new(0);
+}
+
+// Retries performed by this thread, so a test can prove that the retry branch
+// was actually entered.
+fn lock_retries() -> usize {
+    LOCK_RETRIES.with(|counter| counter.get())
+}
+
+fn is_lock_contention(err: &(dyn std::error::Error + Send + Sync + 'static)) -> bool {
+    let mut current: &(dyn std::error::Error + 'static) = err;
+    loop {
+        if let Some(lock) = current.downcast_ref::<std::fs::TryLockError>() {
+            return matches!(lock, std::fs::TryLockError::WouldBlock);
+        }
+        if let Some(io) = current.downcast_ref::<std::io::Error>() {
+            return io.kind() == std::io::ErrorKind::WouldBlock;
+        }
+        match current.source() {
+            Some(next) => current = next,
+            None => return false,
+        }
+    }
+}
+
 fn trust_retry_lock<T>(mut operation: impl FnMut() -> Result<T>) -> Result<T> {
-    for _ in 0..200 {
+    for _ in 0..LOCK_RETRY_BUDGET {
         match operation() {
             Ok(value) => return Ok(value),
-            Err(err) if err.to_string() == "WouldBlock" => {
-                std::thread::sleep(std::time::Duration::from_millis(10));
+            Err(err) if is_lock_contention(err.as_ref()) => {
+                LOCK_RETRIES.with(|counter| counter.set(counter.get() + 1));
+                std::thread::sleep(LOCK_RETRY_DELAY);
             }
             Err(err) => return Err(err),
         }
@@ -2478,5 +2522,128 @@ fn trust_timing_rejects_a_synthetic_device_change() -> Result<()> {
     assert!(trust::timing_probe_synthetic(&other_inode, &snapshot, &snapshot).is_err());
     // A different identity at the path is refused.
     assert!(trust::timing_probe_synthetic(&snapshot, &other_inode, &snapshot).is_err());
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// D-FIX-R1: the bounded ledger-lock wait must recognise a real contention by
+// its type. Every case below is deterministic: the lock is taken by a fixture
+// and released (or never released) at a fixed point, never by a race.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn trust_retry_budget_stays_bounded() {
+    assert_eq!(LOCK_RETRY_BUDGET, 200);
+    assert_eq!(LOCK_RETRY_DELAY, std::time::Duration::from_millis(10));
+}
+
+#[test]
+fn trust_retry_lock_engages_on_a_real_fixture_lock_conflict() -> Result<()> {
+    let s = Sandbox::new();
+    {
+        // Create the ledger directory and release it again.
+        let ledger = Ledger::open(&s.0)?;
+        drop(ledger);
+    }
+    let root = s.0.join("chat-only");
+    let (ready_tx, ready_rx) = std::sync::mpsc::channel();
+    let holder = std::thread::spawn(move || {
+        let owner = fs::File::open(&root).expect("chat-only directory");
+        owner.try_lock().expect("holder lock");
+        ready_tx.send(()).expect("holder ready");
+        std::thread::sleep(std::time::Duration::from_millis(120));
+        drop(owner);
+    });
+    ready_rx.recv().expect("holder ready");
+    let before = lock_retries();
+    let ledger = trust_retry_lock(|| Ledger::open(&s.0))?;
+    let retries = lock_retries() - before;
+    assert!(
+        retries > 0,
+        "a real lock conflict must enter the bounded retry branch"
+    );
+    drop(ledger);
+    holder.join().expect("holder thread");
+    Ok(())
+}
+
+#[test]
+fn trust_retry_lock_fails_after_the_bounded_budget() -> Result<()> {
+    let s = Sandbox::new();
+    {
+        let ledger = Ledger::open(&s.0)?;
+        drop(ledger);
+    }
+    let owner = fs::File::open(s.0.join("chat-only"))?;
+    owner.try_lock()?;
+    let before = lock_retries();
+    let started = std::time::Instant::now();
+    let outcome = trust_retry_lock(|| Ledger::open(&s.0));
+    let elapsed = started.elapsed();
+    let err = match outcome {
+        Ok(_) => panic!("a held ledger lock must never be acquired"),
+        Err(err) => err,
+    };
+    assert_eq!(err.to_string(), "账本锁持续被占用");
+    assert_eq!(lock_retries() - before, LOCK_RETRY_BUDGET);
+    assert!(
+        elapsed >= std::time::Duration::from_millis(1_900),
+        "the whole budget must be waited out, not shortened"
+    );
+    drop(owner);
+    Ok(())
+}
+
+#[test]
+fn trust_retry_lock_never_retries_a_non_lock_error() -> Result<()> {
+    let before = lock_retries();
+
+    // A security rejection is plain text and must return at once.
+    let err = trust_retry_lock(|| -> Result<()> { Err("缺少可信准入".into()) }).unwrap_err();
+    assert_eq!(err.to_string(), "缺少可信准入");
+    assert!(!is_lock_contention(err.as_ref()));
+
+    // An I/O error of another kind is not a contention.
+    let err = trust_retry_lock(|| -> Result<()> {
+        Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied).into())
+    })
+    .unwrap_err();
+    assert!(!is_lock_contention(err.as_ref()));
+
+    // The other variant of the lock error is a failure, not a contention.
+    let err = trust_retry_lock(|| -> Result<()> {
+        Err(std::fs::TryLockError::Error(std::io::Error::from(
+            std::io::ErrorKind::PermissionDenied,
+        ))
+        .into())
+    })
+    .unwrap_err();
+    assert!(!is_lock_contention(err.as_ref()));
+
+    assert_eq!(
+        lock_retries() - before,
+        0,
+        "no non-lock error may enter the retry branch"
+    );
+    Ok(())
+}
+
+#[test]
+fn trust_retry_lock_never_masks_a_security_rejection() -> Result<()> {
+    let s = Sandbox::new();
+    // A group/other-readable ledger directory is refused by the production
+    // ownership gate. The bounded wait must return that refusal unchanged and
+    // must never turn it into a lock wait.
+    let root = s.0.join("chat-only");
+    fs::create_dir_all(&root)?;
+    fs::set_permissions(&root, PermissionsExt::from_mode(0o755))?;
+    let before = lock_retries();
+    let outcome = trust_retry_lock(|| Ledger::open(&s.0));
+    let err = match outcome {
+        Ok(_) => panic!("an untrusted ledger directory must never be opened"),
+        Err(err) => err,
+    };
+    assert_eq!(err.to_string(), "目录未独占");
+    assert_eq!(lock_retries() - before, 0);
     Ok(())
 }
