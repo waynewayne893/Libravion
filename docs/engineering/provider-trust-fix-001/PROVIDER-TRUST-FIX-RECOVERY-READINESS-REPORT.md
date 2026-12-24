@@ -77,7 +77,7 @@ historical_volume_uuid_verified=false
 |---|---|
 | 检查点文件 | `PROVIDER-RECOVERY-RETRY-CHECKPOINT.md`（**本地受限，不上传**） |
 | 可执行文件绝对路径 | 见本地检查点（debug recovery probe） |
-| 架构 / 二进制 SHA-256 | `Mach-O 64-bit executable arm64` / `d0de4fe7…a3da` |
+| 架构 / 二进制 SHA-256 | `Mach-O 64-bit executable arm64` / `d0de4fe7…a3da`（**摘要与构建路径绑定**：debug 产物内嵌 DWARF 路径，换目录重建摘要不同；已从最终候选在独立目录全新重建验证 exit 0 ⇒ 最终候选在启用恢复诊断入口的配置下编译通过） |
 | 对应源码 Candidate | `7893b2f…02b`（生产源码逐字节一致） |
 | 完整恢复命令与参数 | **仅存于本地受限检查点**；本报告只给出参数形状（`--recover --base <BASE> --expected-generation 1 --expected-scope-sha256 <SCOPE_SHA256> --expected-ledger-sha256 <LEDGER_SHA256> --out <ABS_OUT>`） |
 | 预期 Ledger SHA / generation / scope SHA | 见本地检查点（真实值已脱敏） |
