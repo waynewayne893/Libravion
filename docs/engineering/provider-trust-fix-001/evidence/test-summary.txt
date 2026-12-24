@@ -56,6 +56,48 @@
     phase-c-full-rust-test-run4.log        test result: ok. 403 passed; 0 failed; 3 ignored; 0 measured; 0 filtered out; finished in 83.99s
     phase-c-audit-test-isolated.log        test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 405 filtered out; finished in 0.64s
 
+## Phase D-FIX-001 全量回归（Fix Source Candidate 7893b2f）
+    running 419 tests
+    running 1 test
+    running 1 test
+    running 1 test
+    running 1 test
+    test result: ok. 416 passed; 0 failed; 3 ignored; 0 measured; 0 filtered out; finished in 78.53s
+
+## Phase D-FIX-001 新增契约测试
+    native::chat::tests::recovery_rejects_a_repeated_key_pin_without_side_effects ok
+    native::chat::tests::trust_anchor_parser_fails_closed                    ok
+    native::chat::tests::trust_checked_rejects_an_entry_replaced_before_the_open ok
+    native::chat::tests::trust_compare_accepts_identical_v3                  ok
+    native::chat::tests::trust_compare_accepts_legacy_device_renumbering     ok
+    native::chat::tests::trust_compare_rejects_a_repeated_key_in_the_current_pin ok
+    native::chat::tests::trust_compare_rejects_a_repeated_key_in_the_stored_pin ok
+    native::chat::tests::trust_compare_rejects_a_repeated_key_with_different_values ok
+    native::chat::tests::trust_compare_rejects_a_repeated_key_with_equal_values ok
+    native::chat::tests::trust_compare_rejects_an_escape_equivalent_repeated_key ok
+    native::chat::tests::trust_compare_rejects_content_changes               ok
+    native::chat::tests::trust_compare_rejects_every_protected_identity_field ok
+    native::chat::tests::trust_compare_rejects_foreign_key_sets              ok
+    native::chat::tests::trust_compare_rejects_malformed_pins                ok
+    native::chat::tests::trust_compare_rejects_manifest_shape_changes        ok
+    native::chat::tests::trust_compare_rejects_non_uniform_or_invalid_anchors ok
+    native::chat::tests::trust_compare_rejects_other_policy_combinations     ok
+    native::chat::tests::trust_compare_rejects_unknown_policy                ok
+    native::chat::tests::trust_compare_rejects_v3_protected_field_change     ok
+    native::chat::tests::trust_compare_rejects_v3_volume_uuid_change         ok
+    native::chat::tests::trust_compare_rejects_wrong_field_types             ok
+    native::chat::tests::trust_compare_still_accepts_a_valid_legacy_pair     ok
+    native::chat::tests::trust_compare_still_accepts_an_identical_v3_pair    ok
+    native::chat::tests::trust_pin_is_byte_stable_between_inspections        ok
+    native::chat::tests::trust_pin_never_carries_device_audit                ok
+    native::chat::tests::trust_pin_v3_shape_is_frozen                        ok
+    native::chat::tests::trust_timing_accepts_an_unchanged_entry             ok
+    native::chat::tests::trust_timing_rejects_a_metadata_change              ok
+    native::chat::tests::trust_timing_rejects_a_replaced_entry               ok
+    native::chat::tests::trust_timing_rejects_a_synthetic_device_change      ok
+    native::chat::tests::trust_toctou_metadata_keeps_device_and_inode        ok
+    native::chat::tests::trust_uniformity_check_rejects_foreign_device_or_volume ok
+
 ## 说明
 - 原始完整日志保留在本机（未上传）：包含本地路径与构建输出。
 - 本文件仅保留计数、测试名与结果，不含路径、UUID、设备号或真实摘要。

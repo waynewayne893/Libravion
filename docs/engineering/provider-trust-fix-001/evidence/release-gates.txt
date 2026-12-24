@@ -2,8 +2,8 @@
 
 ## 默认 ARM64 Release 标记扫描
 # 默认 Release 二进制安全标记扫描（字节级）
-binary: <HOME>/Desktop/Libravion/macos-development/PROVIDER-TRUST-FIX-001/target-release/release/Libravion
-sha256: e865febb45b22e9c6f706c27e2106465145b8a75020c83fd9b4d185fd4d182f0
+binary: <HOME>/Desktop/Libravion/macos-development/PROVIDER-TRUST-FIX-001/target-dfix-release/release/Libravion
+sha256: 5e7ce72cccb528e4db82902eb223709f371d84b105dee80112a42e29998197e4
 --- 诊断入口标记（必须全部 ABSENT）---
 ABSENT   --recover
 ABSENT   --h2-auth
@@ -31,9 +31,25 @@ ABSENT   pin 键集不符
     9 | compile_error!("The H1 handshake diagnostic probe is forbidden in release builds");
     error: could not compile `libravion` (bin "Libravion") due to 1 previous error; 4 warnings emitted
 
-## 产物
-    release binary sha256: e865febb45b22e9c6f706c27e2106465145b8a75020c83fd9b4d185fd4d182f0
+## 产物（Phase D-FIX-001 Fix Source Candidate 7893b2f）
+    release binary sha256: 5e7ce72cccb528e4db82902eb223709f371d84b105dee80112a42e29998197e4
     file: Mach-O 64-bit executable arm64
+
+## 新增生产字符串在默认 Release 中的隔离（必须全部 ABSENT）
+    ABSENT  pin 结构无效
+    ABSENT  pin 根级字段类型无效
+    ABSENT  pin 内容摘要无效
+    ABSENT  pin 键集不符
+    PRESENT 检查期间文件变化
+    PRESENT 所有权或权限不可信
+    PRESENT 无法确认卷标识
+    PRESENT 设备号不一致
+    PRESENT 卷标识不一致
+    ABSENT  compare_pins
+    ABSENT  compare_legacy_pins
+    ABSENT  StrictObject
+    ABSENT  timing_probe
+    ABSENT  metadata_unchanged
 
 ## 说明
 - 原始构建日志保留在本机（未上传）：包含本地路径与编译输出。

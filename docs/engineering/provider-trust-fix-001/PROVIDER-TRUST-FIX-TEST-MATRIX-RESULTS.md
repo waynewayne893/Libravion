@@ -90,7 +90,7 @@
 | T-26 | 全量 `cargo test --offline --locked` | exit 0；403/0/3（基线 376/0/3） | **PASS**（exit 0） |
 | T-27 | 默认 ARM64 Release + 字节级标记扫描 | 构建 exit 0；10 个诊断入口标记全部 ABSENT | **PASS**（binary SHA-256 `e865febb…82f0`） |
 | T-28 | `RUSTFLAGS='--cfg h1_handshake_probe' cargo check --release` | exit 101 且命中既有 `compile_error!` | **PASS**（exit 101） |
-| T-29 | 诊断 probe（debug）编译检查 | exit 0（Recovery/探针 cfg 路径可编译，且未编译/未执行任何恢复） | **PASS**（exit 0） |
+| T-29 | 既有生产门禁测试（如 `p5_12_official_profile_fails_closed_without_synthetic_bypass`）**且** 诊断 probe（debug）编译 exit 0 | 两项同时通过 | **PASS**（既有门禁测试在最终回归中 ok；probe debug check exit 0） |
 
 ---
 
@@ -100,3 +100,16 @@
 2. **真实 Recovery 未执行**：本轮所有恢复验证均在合成夹具内完成；真实 `--recover` 需战略层单独授权并在重试前重新只读核验。
 3. **未触及** Keychain、OAuth、Codex 进程、真实认证凭据。
 4. 契约文档中「键集恰为 8 键」为笔误（枚举清单本身即 9 个键名），本轮已更正为 9 键，键集合未变。
+
+---
+
+## 9. 变更记录（Phase D-FIX-001）
+
+| 项 | 变更 | 原因 |
+|---|---|---|
+| T-29 定义 | 统一为「既有生产门禁测试继续通过 **且** 诊断 probe（debug）编译 exit 0」，与实施计划 v1.2 §4.5 一致 | M4 安全审查 **D4-4** |
+| T-11 | 新增 8 项对抗性断言（重复键：stored / current / 同值 / 异值 / 转义等价 / 正常 legacy / 正常 v3 / 重复键恢复零副作用） | M4 安全审查 **D3-1** |
+| R7-4 | 新增 5 项端到端断言（换 inode 拒绝 / 元数据变化拒绝 / 正常通过 / 开前换 inode 拒绝 / 设备号合成注入） | M4 安全审查 **D4-1** |
+| D4-2 | 恢复测试块与共享夹具的账本打开改用既有有界重试，吸收并行 `flock` 瞬时竞争 | M4 安全审查 **D4-2**（首轮全量回归实测复现） |
+
+> 本轮逐项断言与原始结果见 `PROVIDER-TRUST-FIX-D-FIX-001-TEST-RESULTS.md`；全量回归 **416 passed / 0 failed / 3 ignored**（上一轮 403 / 0 / 3）。

@@ -1,6 +1,6 @@
 # PROVIDER-TRUST-FIX-IMPLEMENTATION-PLAN.md
 
-**版本**：v1.1（Phase A.1 补充；取代 v1.0 中关于 `device` 审计块与比较矩阵的部分）
+**版本**：v1.2（Phase D-FIX-001 变更记录见 §8；v1.1 为 Phase A.1 补充，取代 v1.0 中关于 `device` 审计块与比较矩阵的部分）
 **任务**：`PROVIDER-TRUST-FIX-001`（Phase A / A.1 · 实施计划，**本轮不实施**）
 **执行者**：MiniMax Code · M4
 **固定基线**：`7f6535831a610735833023c5a978149e1082c14f`
@@ -136,7 +136,7 @@
 | T-26 | 全量 `cargo test` | `failed == 0`；`passed == 376 + 新增数`；`ignored == 3` |
 | T-27 | 默认 Release + 诊断标记扫描 | exit 0；`--recover`/`CODEX_STATE_READY`/`provider-state-v1`/`RECOVERY_PROBE_DONE`/H1/H2 入口字符串 **ABSENT** |
 | T-28 | `RUSTFLAGS='--cfg h1_handshake_probe'` + `--release` | exit 101，命中既有 `compile_error!` |
-| T-29 | 既有生产门禁测试（如 `p5_12_official_profile_fails_closed_without_synthetic_bypass`） | 继续通过 |
+| T-29 | 既有生产门禁测试（如 `p5_12_official_profile_fails_closed_without_synthetic_bypass`）**且** 诊断 probe（debug）编译 exit 0 | 两项同时通过 |
 
 ---
 
@@ -185,3 +185,13 @@ RUSTFLAGS='--cfg h1_handshake_probe' CARGO_TARGET_DIR=<evidence>/target-release-
 - 第 2 轮仍失败 → `BLOCKED_WITH_EVIDENCE`。
 - 任何超出 §2 范围或触碰契约禁止项（§7）需求 → 立即停止并上报（例如：需要改 schema、需要加 CLI 参数、需要放宽精确等值、需要把 legacy 用于准入、需要启用契约 §9 R2 的「去槽 0」变体）。
 - 本轮（Phase A / A.1）不产生任何源码提交。
+
+---
+
+## 8. 变更记录
+
+| 版本 | 变更 | 原因 | 授权 |
+|---|---|---|---|
+| v1.2（Phase D-FIX-001） | §4.5 的 **T-29** 定义统一为「既有生产门禁测试继续通过 **且** 诊断 probe（debug）编译 exit 0」；其余条款、测试 ID 与拒绝条件一字未改 | M4 安全审查 **D4-4**：实施计划与测试矩阵对 T-29 的定义不一致（两者实际均已验证） | Phase D-FIX-001 指令 FIX-C / D4-4 |
+
+> 说明：本轮**未修改**冻结契约 `RUNTIME-TRUST-IDENTITY-CONTRACT.md`（v1.1）。契约 §4.4 早已将「重复键」列为拒绝条件，本轮为实现与测试补齐，契约本身无需变更。
