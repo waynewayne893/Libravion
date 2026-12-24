@@ -91,7 +91,7 @@
     "legacyRelation": {
       "historical_volume_uuid_verified": false,
       "relation": "LEGACY_DEVICE_RENUMBERING_COMPATIBILITY",
-      "stored_device": <ST_DEV_OLD>,
+      "stored_device": "<ST_DEV_OLD>",
       "volume_uuid": "<VOLUME_UUID_REDACTED>"
     },
     "mainMatchesBaseline": true,
@@ -146,58 +146,58 @@
   "oauthAttempted": false,
   "permissions": {
     "chat-only": {
-      "gid": <GID_REDACTED>,
+      "gid": "<GID_REDACTED>",
       "isDir": true,
       "isFile": false,
       "isSymlink": false,
       "mode": "0o700",
       "nlink": 3,
       "size": 96,
-      "uid": <UID_REDACTED>
+      "uid": "<UID_REDACTED>"
     },
     "chatOnlyContains": [
       "lease.sqlite3"
     ],
     "chatOnlyOnlyLedger": true,
     "codex-home": {
-      "gid": <GID_REDACTED>,
+      "gid": "<GID_REDACTED>",
       "isDir": true,
       "isFile": false,
       "isSymlink": false,
       "mode": "0o700",
       "nlink": 9,
       "size": 288,
-      "uid": <UID_REDACTED>
+      "uid": "<UID_REDACTED>"
     },
     "config.toml": {
-      "gid": <GID_REDACTED>,
+      "gid": "<GID_REDACTED>",
       "isDir": false,
       "isFile": true,
       "isSymlink": false,
       "mode": "0o600",
       "nlink": 1,
       "size": 1328,
-      "uid": <UID_REDACTED>
+      "uid": "<UID_REDACTED>"
     },
     "lease.sqlite3": {
-      "gid": <GID_REDACTED>,
+      "gid": "<GID_REDACTED>",
       "isDir": false,
       "isFile": true,
       "isSymlink": false,
       "mode": "0o600",
       "nlink": 1,
       "size": 77824,
-      "uid": <UID_REDACTED>
+      "uid": "<UID_REDACTED>"
     },
     "state-v1": {
-      "gid": <GID_REDACTED>,
+      "gid": "<GID_REDACTED>",
       "isDir": true,
       "isFile": false,
       "isSymlink": false,
       "mode": "0o700",
       "nlink": 5,
       "size": 160,
-      "uid": <UID_REDACTED>
+      "uid": "<UID_REDACTED>"
     }
   },
   "phase": "H3-A",
@@ -217,8 +217,8 @@
     "historyUnchanged": true,
     "lease": "RECOVERED_BY_VERIFIED_REBOOT",
     "leaseIsRecoveredByVerifiedReboot": true,
-    "pgid": <PID_REDACTED>,
-    "pid": <PID_REDACTED>,
+    "pgid": "<PID_REDACTED>",
+    "pid": "<PID_REDACTED>",
     "pipes": 1,
     "reason": "HELPER_SCOPE_UNCONFIRMED",
     "recoveryCountIsOne": true,

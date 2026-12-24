@@ -67,3 +67,14 @@
 | `evidence/h3-postverify.json` | 执行后独立只读核验（16 项门禁） |
 
 追加脱敏项：账户与用户标识掩码 → `<ACCOUNT_ID_MASKED_REDACTED>` / `<USER_ID_MASKED_REDACTED>`；邮箱域 → `<EMAIL_DOMAIN_REDACTED>`；审批后与会话后的账本摘要 → 各自的 `<*_LEDGER_SHA256_REDACTED>`。
+
+## 7. H3-R 真实重启后正式恢复归档（PROVIDER-H3R-REBOOT-RECOVERY-001）
+
+| 文件 | 内容 |
+|---|---|
+| `PROVIDER-H3R-RECOVERY-RECEIPT.md` | 真实重启后的正式恢复收据：前置门禁 50/50、恢复 exit 0（`identical` 信任关系）、恢复后核验 40/40、账本快照、与 R1-R 恢复的信任强度对比、恢复≠准入的边界、遗留项 |
+| `evidence/h3r-recovery-summary.json` | 机器可读恢复汇总（重启前后代次、租约迁移、信任判定、账本摘要轨迹、不变量） |
+| `evidence/h3r-recovery-precheck.json` | 恢复前只读门禁结果（50 项） |
+| `evidence/h3r-recovery-postverify.json` | 恢复后独立只读核验结果（40 项） |
+
+追加脱敏项：重启后系统代次 → `<BOOT_UUID_POST_REBOOT_REDACTED>`；恢复后账本摘要 → `<POST_H3R_RECOVERY_LEDGER_SHA256_REDACTED>`；恢复时设备号 → `<ST_DEV_H3R>`。

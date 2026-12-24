@@ -1,0 +1,274 @@
+{
+  "allPassed": true,
+  "approvalPinSha256": "<CURRENT_POLICY3_PIN_SHA256_REDACTED>",
+  "currentBoot": "<BOOT_UUID_POST_REBOOT_REDACTED>",
+  "expectedGeneration": 2,
+  "expectedScopeSha256": "<SCOPE_SHA256_REDACTED>",
+  "freshScopeSha256": "<SCOPE_SHA256_REDACTED>",
+  "gates": [
+    {
+      "detail": "933fc3a64010d4e325c25daee35e8073969ad83e",
+      "gate": "G0.1 本地 HEAD == 证据提交",
+      "pass": true
+    },
+    {
+      "detail": "933fc3a64010d4e325c25daee35e8073969ad83e",
+      "gate": "G0.2 远端 HEAD == 证据提交",
+      "pass": true
+    },
+    {
+      "detail": "''",
+      "gate": "G0.3 工作树干净",
+      "pass": true
+    },
+    {
+      "detail": "28",
+      "gate": "G0.4 公开证据清单完整（28 项）",
+      "pass": true
+    },
+    {
+      "detail": "15",
+      "gate": "G0.5 本地 H3 执行证据清单完整（15 项）",
+      "pass": true
+    },
+    {
+      "detail": "81cc85fd25e9f15b04b5991d10e686f4e9687a7d0f6d93fb3951007d517c02f9",
+      "gate": "G1 probe 二进制摘要未变",
+      "pass": true
+    },
+    {
+      "detail": "<HOME>/Desktop/Libravion/macos-development/PROVIDER-TRUST-FIX-001/target-h3-probe/debug/Libravion: Mach-O 64-bit executable arm64",
+      "gate": "G1b probe 架构为 arm64",
+      "pass": true
+    },
+    {
+      "detail": "<HOME>/Desktop/Libravion/macos-development/PROVIDER-TRUST-FIX-001/restricted/h3r-recovery-receipt.json",
+      "gate": "G2 恢复收据文件不存在",
+      "pass": true
+    },
+    {
+      "detail": "<HOME>/Desktop/Libravion/macos-development/PROVIDER-TRUST-FIX-001/restricted",
+      "gate": "G2b 收据父目录存在且受限",
+      "pass": true
+    },
+    {
+      "detail": "<BOOT_UUID_POST_REBOOT_REDACTED>",
+      "gate": "G3 已核验到新的系统代次",
+      "pass": true
+    },
+    {
+      "detail": "<BOOT_UUID_POST_REBOOT_REDACTED>",
+      "gate": "G3b 系统代次格式有效",
+      "pass": true
+    },
+    {
+      "detail": "<POST_SESSION_LEDGER_SHA256_REDACTED>",
+      "gate": "G4 只读核验未改变账本",
+      "pass": true
+    },
+    {
+      "detail": "ok",
+      "gate": "G5 SQLite integrity_check = ok",
+      "pass": true
+    },
+    {
+      "detail": "rows=2 latest=2",
+      "gate": "G6 runtime 行数 = 2 且最新世代 = 2",
+      "pass": true
+    },
+    {
+      "detail": "QUARANTINED",
+      "gate": "G6b generation 2 lease = QUARANTINED",
+      "pass": true
+    },
+    {
+      "detail": "RECOVERED_BY_VERIFIED_REBOOT",
+      "gate": "G6c generation 1 lease = RECOVERED_BY_VERIFIED_REBOOT",
+      "pass": true
+    },
+    {
+      "detail": "<BOOT_UUID_PRE_REBOOT_REDACTED>",
+      "gate": "G6d generation 2 boot 仍为重启前代次",
+      "pass": true
+    },
+    {
+      "detail": "<BOOT_UUID_PRE_REBOOT_REDACTED> != <BOOT_UUID_POST_REBOOT_REDACTED>",
+      "gate": "G6e generation 2 boot != 当前系统代次",
+      "pass": true
+    },
+    {
+      "detail": "1",
+      "gate": "G7 approval 行数 = 1",
+      "pass": true
+    },
+    {
+      "detail": "<CURRENT_POLICY3_PIN_SHA256_REDACTED>",
+      "gate": "G7b approval.pin 为当前 policy-3 Pin",
+      "pass": true
+    },
+    {
+      "detail": "h3-human:LIBRAVION-H3-PROVIDER-ADMISSION-001",
+      "gate": "G7c approver 为人工授权标识",
+      "pass": true
+    },
+    {
+      "detail": "1798113075",
+      "gate": "G7d 审批时间戳未被改写",
+      "pass": true
+    },
+    {
+      "detail": "",
+      "gate": "G8 approval.pin == generation2.pin",
+      "pass": true
+    },
+    {
+      "detail": "<STORED_POLICY2_PIN_SHA256_REDACTED>",
+      "gate": "G9 generation 1 历史 policy-2 Pin 未重写",
+      "pass": true
+    },
+    {
+      "detail": "('HELPER_SCOPE_UNCONFIRMED', 'WAIT:0', 'EMPTY_OBSERVED', 'UNKNOWN', 1)",
+      "gate": "G9b generation 1 历史事实未改写",
+      "pass": true
+    },
+    {
+      "detail": "<SCOPE_SHA256_REDACTED>",
+      "gate": "G10 账本保存的 scope 未漂移",
+      "pass": true
+    },
+    {
+      "detail": "<CONFIG_SHA256_REDACTED>",
+      "gate": "G11 config.toml 未漂移",
+      "pass": true
+    },
+    {
+      "detail": "<SCOPE_SHA256_REDACTED>",
+      "gate": "G12 重启后现场 scope 摘要与重启前一致",
+      "pass": true
+    },
+    {
+      "detail": "<POST_SESSION_LEDGER_SHA256_REDACTED>",
+      "gate": "G12b codex-state 报告的账本摘要与实测一致",
+      "pass": true
+    },
+    {
+      "detail": "<POST_SESSION_LEDGER_SHA256_REDACTED>",
+      "gate": "G12c codex-state 未改变账本",
+      "pass": true
+    },
+    {
+      "detail": "2/1",
+      "gate": "G12d codex-state 报告 runtime/approval 行数",
+      "pass": true
+    },
+    {
+      "detail": "[(1, '<BOOT_UUID_PRE_REBOOT_REDACTED>')]",
+      "gate": "G13 recovery 记录仍为 1 行（generation 1）",
+      "pass": true
+    },
+    {
+      "detail": "<BOOT_UUID_PRE_REBOOT_REDACTED>",
+      "gate": "G13b generation 1 的恢复记录仍指向旧代次",
+      "pass": true
+    },
+    {
+      "detail": "[(1, '<BOOT_UUID_PRE_REBOOT_REDACTED>')]",
+      "gate": "G14 generation 2 无恢复记录（可恢复）",
+      "pass": true
+    },
+    {
+      "detail": "0",
+      "gate": "G15 request 行数 = 0",
+      "pass": true
+    },
+    {
+      "detail": "provider=0 codex=0",
+      "gate": "G16 无活动 Provider 进程",
+      "pass": true
+    },
+    {
+      "detail": "'' ''",
+      "gate": "G17 状态目录无打开句柄",
+      "pass": true
+    },
+    {
+      "detail": "mode=0o700 uid=<UID_REDACTED>",
+      "gate": "G18 state-v1",
+      "pass": true
+    },
+    {
+      "detail": "mode=0o700 uid=<UID_REDACTED>",
+      "gate": "G18 chat-only",
+      "pass": true
+    },
+    {
+      "detail": "mode=0o700 uid=<UID_REDACTED>",
+      "gate": "G18 codex-home",
+      "pass": true
+    },
+    {
+      "detail": "mode=0o600 uid=<UID_REDACTED>",
+      "gate": "G18 lease.sqlite3",
+      "pass": true
+    },
+    {
+      "detail": "mode=0o600 uid=<UID_REDACTED>",
+      "gate": "G18 config.toml",
+      "pass": true
+    },
+    {
+      "detail": "['lease.sqlite3']",
+      "gate": "G18b chat-only 仅含 ledger",
+      "pass": true
+    },
+    {
+      "detail": "['auth.json.lock', 'auth.lock', 'config.toml', 'installation_id', 'log', 'models_cache.json', 'sqlite', 'tmp']",
+      "gate": "G19 认证域资产齐备且未变化",
+      "pass": true
+    },
+    {
+      "detail": "['auth.json.lock', 'auth.lock', 'config.toml', 'installation_id', 'log', 'models_cache.json', 'sqlite', 'tmp']",
+      "gate": "G19b 认证域内不存在 auth.json（凭据仅存于 Keychain）",
+      "pass": true
+    },
+    {
+      "detail": "0.179.0",
+      "gate": "G20 官方安装版本",
+      "pass": true
+    },
+    {
+      "detail": "dff4bebb18d09865a49a8175b4872cbeebeef752e60cdce0d061fa94ad5ab7bf",
+      "gate": "G20b 主程序 SHA-256",
+      "pass": true
+    },
+    {
+      "detail": "1ed1b8653bf4d8e79bdc49d8596ae20e0c99a89fb62b70ed70c5240c99c34225",
+      "gate": "G20c 包清单摘要",
+      "pass": true
+    },
+    {
+      "detail": "True",
+      "gate": "G20d codesign team",
+      "pass": true
+    },
+    {
+      "detail": "True",
+      "gate": "G20e codesign team+leaf",
+      "pass": true
+    }
+  ],
+  "generation1PinSha256": "<STORED_POLICY2_PIN_SHA256_REDACTED>",
+  "generation2PinSha256": "<CURRENT_POLICY3_PIN_SHA256_REDACTED>",
+  "ledgerSha256": "<POST_SESSION_LEDGER_SHA256_REDACTED>",
+  "phase": "H3-R-A",
+  "preRebootBoot": "<BOOT_UUID_PRE_REBOOT_REDACTED>",
+  "probeSha256": "81cc85fd25e9f15b04b5991d10e686f4e9687a7d0f6d93fb3951007d517c02f9",
+  "readOnly": true,
+  "recoveryExecuted": false,
+  "recoveryRows": [
+    [
+      1,
+      "<BOOT_UUID_PRE_REBOOT_REDACTED>"
+    ]
+  ]
+}
