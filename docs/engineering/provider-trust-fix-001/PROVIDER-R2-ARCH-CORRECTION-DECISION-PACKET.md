@@ -42,3 +42,16 @@ Only authorize one sub-option if empirical real-binary validation on pinned `cod
 - Separate `--cfg h1_handshake_probe` debug build only (never default Release); `Official::helpers_cleared()` remains `false`.
 - **Irreversible ledger impact**: appends **row #3** to `chat-only/lease.sqlite3` (`runtime` 2 → 3), permanently changing the ledger digest. Historical rows 1 and 2 stay untouched; row #3 settles to `QUARANTINED` under the closed gate.
 - **Hard STOP conditions**: any unexpected notification, workspace escape attempt, unapproved tool request, identity mismatch, or `kqueue` error ⇒ immediate quarantine and stop (zero auto-retry).
+
+---
+
+## 3. Correction Addendum (`#32 8070163775` / Grok Build Audit `8070064000`)
+
+This addendum supersedes the status and wording of **`GD-A2`**, **`GD-A3`**, and the `"Keychain content read = 0"` phrase above (historical text retained verbatim for audit trail):
+
+- **`GD-A2` (`AUTH-B3-CONTAINMENT-COMPAT`)**: Formally **REJECTED** by Human (`#31 8069815783` / `#32 8070163775`).
+- **`GD-A3` (`AUTH-B4-ENGINEERING-COMPAT`)**: Updated recommendation is **`HOLD` (NOT authorized / NOT executed)**. Neither `E1` nor `E2` as drafted above should be authorized without first closing the prerequisites in `PROVIDER-R2-EVIDENCE-CORRECTION-002.md` §3:
+  1. Human selection between **Tier 1A (`P4 + P1`)** and **Tier 1B (`P4 + P2-A`)**.
+  2. Corrected Keychain disclosure: **host Libravion** reads `0` Keychain secrets directly, whereas **pinned `codex 0.179.0` in-process** uses `cli_auth_credentials_store = "keyring"` (`Security.framework`) and **may read Keychain in-process** to reuse native subscription auth.
+  3. Falsifiable negative-control assertions (built-in tools remain disabled/unusable when declined; declined approval blocks execution; zero unapproved spawns outside declared path).
+- **Seatbelt claim correction**: Vacuous `(allow default)` inside `(allow default)` exits `0` on unsandboxed macOS 27.3.1 (confirming Grok Build `258f799b`). Any non-vacuous restrictive outer or inner policy (`C4`/`C5`/`C6`/`C7`/`C9`) deterministically exits `71` (`sandbox_apply: Operation not permitted`), so P3-A remains unsuitable for wrapping Codex's restrictive `(deny default)` SBPL. See `PROVIDER-R2-EVIDENCE-CORRECTION-002.md` §1.

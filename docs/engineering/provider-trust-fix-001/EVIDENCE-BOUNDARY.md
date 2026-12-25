@@ -201,3 +201,16 @@ Human 在 [Issue #32 评论 8068591149](https://github.com/waynewayne893/Libravi
 | `evidence/r2-arch-correction-release-gates.txt` | 脱敏的构建、34 项字节级泄露扫描（`TOTAL_VIOLATIONS=0`）、Release 探针阻断（exit 101）与变异结果摘要 |
 
 源码变更严格限定为 `native/chat/mod.rs`（仅 +1 行 `#[cfg(test)] mod arch_eval;`）及新增 `native/chat/arch_eval.rs`（`#[cfg(test)]`，+1125 行，零新依赖）；冻结 `containment.rs`、`decision.rs`、`home.rs`、`ledger.rs`、`lifecycle.rs`、`policy.rs`、`tests/stdio-fixture.mjs` 均逐字节未改动。未启动真实 Provider、未执行 `AUTH-B3`/`AUTH-B4`、未修改真实账本、未读取凭据/Keychain、`Profile::Official::helpers_cleared()` 保持 `false`。
+
+## 15. Provider 定向证据纠偏归档（Seatbelt 冲突闭环、Tier 1A/1B 收敛与 AUTH-B4 HOLD，#32 `8070163775`）
+
+Human 在 [Issue #32 评论 8070163775](https://github.com/waynewayne893/Libravion/issues/32#issuecomment-8070163775) 及 [Issue #31 评论 8070163155](https://github.com/waynewayne893/Libravion/issues/31#issuecomment-8070163155) 授权 AGY 针对 Grok Build 独立审计回执 `8070064000`（`258f799b54e2ba1d0cb2d54e6cad6f2e2a81c9d8`）执行定向证据纠偏；独立分支 `agy/macos-provider-r2-arch-correction-002`，代码提交 `1a0c34db653c4c1a6231bd69dfb7f0a519358239`（仅 `native/chat/arch_eval.rs`）。
+
+| 文件 | 内容 |
+|---|---|
+| `PROVIDER-R2-EVIDENCE-CORRECTION-002.md` | Seatbelt 嵌套 `exit 71` vs `exit 0` 根因解析（11 用例 × 3 次重复对照矩阵，区分嵌套性与实际执行约束）、正式撤回过宽的 `(allow default)` 嵌套陈述、Tier 1A/1B 既有证据收敛与 Personal MVP 最低 4 项准入边界、以及 `AUTH-B4-ENGINEERING-COMPAT` 正式维持 **`HOLD`**（修正 Keychain 披露措辞） |
+| `PROVIDER-R2-ARCH-CORRECTION-DECISION-PACKET.md`（追加 §3） | 纠偏附录：`GD-A2` 已正式 REJECT、`GD-A3 (AUTH-B4)` 建议维持 **`HOLD`**、修正 Keychain 披露口径 |
+| `PROVIDER-R2-EVIDENCE-CORRECTION-002-TEST-RESULTS.md` | 沙箱与非沙箱双环境 `r2_arch_*` 验证、M-A1/M-A2/M-A3 变异击杀、全量 Rust 回归（488 passed / 0 failed / 3 ignored）与 G-1..G-4 门禁结果 |
+| `evidence/r2-evidence-correction-002-gates.txt` | 脱敏的 11 用例矩阵、双环境测试结果、34 项字节扫描（`TOTAL_VIOLATIONS=0`）与 Release 逐位一致摘要 |
+
+源码变更严格限定为 `native/chat/arch_eval.rs`（`#[cfg(test)]`，+199 / -16）；其余全部源码与冻结分支（含 Mac 冻结候选 `c191bea44265433313ee2bbe2c133a92e620b4c1`）逐字节未动。未引入新隔离范式、未启动真实 Provider、未执行 `AUTH-B3`/`AUTH-B4`、未修改真实账本或凭据、`Profile::Official::helpers_cleared()` 保持 `false`。
