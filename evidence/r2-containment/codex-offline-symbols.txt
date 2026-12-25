@@ -1,0 +1,55 @@
+=== file ===
+/Library/Application Support/Libravion/providers/codex/0.179.0/bin/codex: Mach-O 64-bit executable arm64
+=== shasum ===
+dff4bebb18d09865a49a8175b4872cbeebeef752e60cdce0d061fa94ad5ab7bf  /Library/Application Support/Libravion/providers/codex/0.179.0/bin/codex
+=== otool -L ===
+/Library/Application Support/Libravion/providers/codex/0.179.0/bin/codex:
+	/System/Library/Frameworks/CoreGraphics.framework/Versions/A/CoreGraphics (compatibility version 64.0.0, current version 1889.5.3)
+	/System/Library/Frameworks/SystemConfiguration.framework/Versions/A/SystemConfiguration (compatibility version 1.0.0, current version 1351.120.3)
+	/System/Library/Frameworks/AudioToolbox.framework/Versions/A/AudioToolbox (compatibility version 1.0.0, current version 1000.0.0)
+	/System/Library/Frameworks/CoreAudio.framework/Versions/A/CoreAudio (compatibility version 1.0.0, current version 1.0.0)
+	/System/Library/Frameworks/IOKit.framework/Versions/A/IOKit (compatibility version 1.0.0, current version 275.0.0)
+	/System/Library/Frameworks/LocalAuthentication.framework/Versions/A/LocalAuthentication (compatibility version 1.0.0, current version 1656.120.6)
+	/System/Library/Frameworks/Security.framework/Versions/A/Security (compatibility version 1.0.0, current version 61439.120.27)
+	/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation (compatibility version 150.0.0, current version 3502.1.255)
+	/System/Library/Frameworks/CoreServices.framework/Versions/A/CoreServices (compatibility version 1.0.0, current version 1226.0.0)
+	/usr/lib/libbz2.1.0.dylib (compatibility version 1.0.0, current version 1.0.8)
+	/System/Library/Frameworks/AppKit.framework/Versions/C/AppKit (compatibility version 45.0.0, current version 2575.60.5)
+	/System/Library/Frameworks/Foundation.framework/Versions/C/Foundation (compatibility version 300.0.0, current version 3502.1.255)
+	/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1351.0.0)
+	/usr/lib/libobjc.A.dylib (compatibility version 1.0.0, current version 228.0.0)
+	/System/Library/Frameworks/CFNetwork.framework/Versions/A/CFNetwork (compatibility version 1.0.0, current version 3826.255.131)
+	/usr/lib/libiconv.2.dylib (compatibility version 7.0.0, current version 7.0.0)
+=== selected undefined symbols ===
+_SecItemCopyMatching
+_SecItemDelete
+_SecItemImport
+_SecKeychainAddGenericPassword
+_SecKeychainCopyDomainDefault
+_SecKeychainFindGenericPassword
+_SecKeychainItemDelete
+_SecKeychainItemFreeContent
+_SecKeychainItemGetTypeID
+_SecKeychainItemModifyAttributesAndData
+_dispatch_semaphore_create
+_dispatch_semaphore_signal
+_dispatch_semaphore_wait
+_execvp
+_fork
+_posix_spawn
+_posix_spawn_file_actions_addchdir_np
+_posix_spawn_file_actions_adddup2
+_posix_spawn_file_actions_addinherit_np
+_posix_spawn_file_actions_destroy
+_posix_spawn_file_actions_init
+_posix_spawnattr_destroy
+_posix_spawnattr_init
+_posix_spawnattr_setflags
+_posix_spawnattr_setpgroup
+_posix_spawnattr_setsigdefault
+_posix_spawnp
+_pthread_atfork
+_pthread_create
+_setpgid
+_setrlimit
+_setsid

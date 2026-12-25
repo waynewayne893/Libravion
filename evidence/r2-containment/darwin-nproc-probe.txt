@@ -1,0 +1,13 @@
+parent_pid=25444 uid=501
+uid_proc_bytes=423144 approx_procs=653
+CHILD before=(2666,4000) set_rc=0 set_err=0 after=(0,0)
+CHILD pthread_create=0 val=7
+CHILD fork_rc=-1 fork_err=35
+CHILD posix_spawn_rc=35 spawned=-1
+CHILD raise_rc=-1 raise_err=1
+parent_pid=25444 uid=501
+uid_proc_bytes=423144 approx_procs=653
+child_status=0
+proc_listpids_rc=0 proc_listchildpids_rc=0 sizeof_buf=256
+kqueue_n=1
+  ev ident=25471 filter=-5 flags=0x8035 fflags=0xc0000000 NOTE_FORK=1 NOTE_EXEC=0 NOTE_EXIT=1

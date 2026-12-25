@@ -1,0 +1,2 @@
+after_exit_only n=1
+  fflags=0xc4000000 FORK=1 EXEC=0 EXIT=1 EXITSTATUS=1

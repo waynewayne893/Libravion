@@ -1,0 +1,29 @@
+ABSENT  RECOVERY_PROBE_DONE
+ABSENT  H1_PROBE_DONE
+ABSENT  H2_AUTH_DONE
+ABSENT  --recover
+ABSENT  --codex-state
+ABSENT  --h2-auth
+ABSENT  --h3-approve
+ABSENT  --h3-account
+ABSENT  h3-human:
+ABSENT  h3_probe
+ABSENT  人工授权
+ABSENT  h3-approval-archive-v1
+ABSENT  H3 诊断阶段仅允许
+ABSENT  src/native/chat/lifecycle.rs
+ABSENT  CompletenessEstablished
+ABSENT  MembersEmpty
+ABSENT  KnownSetMember
+ABSENT  members_empty
+ABSENT  native::chat::lifecycle
+ABSENT  TREE_EXIT_CONFIRMED
+ABSENT  process table snapshot unavailable
+ABSENT  src/native/chat/containment.rs
+ABSENT  ZeroForkSessionLock
+ABSENT  ObserveOnlySessionLock
+ABSENT  ContainmentReport
+ABSENT  proc_listpgrppids
+ABSENT  proc_listchildpids
+ABSENT  EVFILT_PROC
+TOTAL_VIOLATIONS=0

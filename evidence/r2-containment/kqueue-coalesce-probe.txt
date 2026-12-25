@@ -1,0 +1,6 @@
+after_ready n=1
+  ident=26778 fflags=0x40000000 FORK=1 EXEC=0 EXIT=0
+after_reap n=1
+  ident=26778 fflags=0x84000000 FORK=0 EXEC=0 EXIT=1
+live_children child_rc=2 pgrp_rc=5 all_rc=32 legacy_listpids_rc=8 buf_bytes=128
+child_pids: 26813 26812 26777 26776 26761 26394 26395 26388

@@ -1,0 +1,3389 @@
+   Compiling libravion v0.2.0-preview.4 (/private/tmp/libravion-grok-qa-r2-containment/wt/apps/desktop/src-tauri)
+warning: unused import: `PathBuf`
+ --> src/project_folder.rs:1:23
+  |
+1 | use std::path::{Path, PathBuf};
+  |                       ^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `fs::File`
+ --> src/project_folder_git.rs:1:11
+  |
+1 | use std::{fs::File, io::Read, path::Path};
+  |           ^^^^^^^^
+
+warning: unused import: `io::Read`
+ --> src/project_folder_git.rs:1:21
+  |
+1 | use std::{fs::File, io::Read, path::Path};
+  |                     ^^^^^^^^
+
+warning: unused variable: `folder`
+   --> src/engineering/mod.rs:273:25
+    |
+273 |                     let folder = db
+    |                         ^^^^^^ help: if this is intentional, prefix it with an underscore: `_folder`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: struct `Core` is never constructed
+  --> src/main.rs:44:8
+   |
+44 | struct Core {
+   |        ^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: method `db` is never used
+  --> src/main.rs:52:8
+   |
+51 | impl Core {
+   | --------- method in this implementation
+52 |     fn db(&self) -> Ipc<std::sync::MutexGuard<'_, Store>> {
+   |        ^^
+
+warning: function `workspace` is never used
+  --> src/main.rs:58:4
+   |
+58 | fn workspace(core: State<'_, Core>, edit: Option<Edit>) -> Ipc<Value> {
+   |    ^^^^^^^^^
+
+warning: function `only_main_window` is never used
+  --> src/main.rs:67:4
+   |
+67 | fn only_main_window(window: &tauri::WebviewWindow) -> Ipc<()> {
+   |    ^^^^^^^^^^^^^^^^
+
+warning: function `read_project_folder` is never used
+  --> src/main.rs:76:4
+   |
+76 | fn read_project_folder(
+   |    ^^^^^^^^^^^^^^^^^^^
+
+warning: function `unbind_project_folder` is never used
+  --> src/main.rs:87:4
+   |
+87 | fn unbind_project_folder(window: tauri::WebviewWindow, core: State<'_, Core>, project_id: i64) -> Ipc<()> {
+   |    ^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `pick_project_folder` is never used
+  --> src/main.rs:97:10
+   |
+97 | async fn pick_project_folder(
+   |          ^^^^^^^^^^^^^^^^^^^
+
+warning: function `read_project_github_mcp` is never used
+   --> src/main.rs:144:4
+    |
+144 | fn read_project_github_mcp(
+    |    ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `set_project_github_repository` is never used
+   --> src/main.rs:155:4
+    |
+155 | fn set_project_github_repository(
+    |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `set_project_github_mcp_enabled` is never used
+   --> src/main.rs:168:4
+    |
+168 | fn set_project_github_mcp_enabled(
+    |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `github_mcp_call` is never used
+   --> src/main.rs:182:10
+    |
+182 | async fn github_mcp_call(
+    |          ^^^^^^^^^^^^^^^
+
+warning: function `github_mcp_fixture_call` is never used
+   --> src/main.rs:204:4
+    |
+204 | fn github_mcp_fixture_call(
+    |    ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `scheduler` is never used
+   --> src/main.rs:215:4
+    |
+215 | fn scheduler(
+    |    ^^^^^^^^^
+
+warning: function `continuity` is never used
+   --> src/main.rs:225:4
+    |
+225 | fn continuity(
+    |    ^^^^^^^^^^
+
+warning: function `harness_capabilities` is never used
+   --> src/main.rs:240:4
+    |
+240 | fn harness_capabilities() -> Value {
+    |    ^^^^^^^^^^^^^^^^^^^^
+
+warning: function `cancel_turn` is never used
+   --> src/main.rs:244:4
+    |
+244 | fn cancel_turn(core: State<'_, Core>, binding: stop::Binding) -> Ipc<()> {
+    |    ^^^^^^^^^^^
+
+warning: function `adapter` is never used
+   --> src/main.rs:249:4
+    |
+249 | fn adapter(core: State<'_, Core>) -> Ipc<Value> {
+    |    ^^^^^^^
+
+warning: function `connect` is never used
+   --> src/main.rs:261:10
+    |
+261 | async fn connect(app: tauri::AppHandle, events: Channel<Value>) -> Ipc<native::Catalog> {
+    |          ^^^^^^^
+
+warning: function `send_text` is never used
+   --> src/main.rs:285:10
+    |
+285 | async fn send_text(
+    |          ^^^^^^^^^
+
+warning: method `guard` is never used
+   --> src/main.rs:320:8
+    |
+319 | impl Core {
+    | --------- method in this implementation
+320 |     fn guard(&self) -> Ipc<()> {
+    |        ^^^^^
+
+warning: function `disconnect` is never used
+   --> src/main.rs:338:10
+    |
+338 | async fn disconnect(app: tauri::AppHandle, runtime_id: String) -> Ipc<()> {
+    |          ^^^^^^^^^^
+
+warning: function `reconcile` is never used
+   --> src/main.rs:353:10
+    |
+353 | async fn reconcile(app: tauri::AppHandle, runtime_id: String, session: i64) -> Ipc<()> {
+    |          ^^^^^^^^^
+
+warning: function `dsh_live_request` is never used
+   --> src/main.rs:371:10
+    |
+371 | async fn dsh_live_request(app: tauri::AppHandle, request: dsh_live::Request, events: Channel<Value>) -> Ipc<Value> {
+    |          ^^^^^^^^^^^^^^^^
+
+warning: function `native_preview_request` is never used
+   --> src/main.rs:395:10
+    |
+395 | async fn native_preview_request(app: tauri::AppHandle, request: native_preview::Request, events: Channel<Value>) -> Ipc<Value> {
+    |          ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `dsh_native_status` is never used
+   --> src/main.rs:421:4
+    |
+421 | fn dsh_native_status() -> Ipc<Value> {
+    |    ^^^^^^^^^^^^^^^^^
+
+warning: function `gui_test_mode` is never used
+   --> src/main.rs:426:4
+    |
+426 | fn gui_test_mode() -> Value {
+    |    ^^^^^^^^^^^^^
+
+warning: function `agent_account_request` is never used
+   --> src/main.rs:437:10
+    |
+437 | async fn agent_account_request(app: tauri::AppHandle, request: agent_account::Request) -> Ipc<Value> {
+    |          ^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `dsh_native_snapshot` is never used
+   --> src/main.rs:447:4
+    |
+447 | fn dsh_native_snapshot(
+    |    ^^^^^^^^^^^^^^^^^^^
+
+warning: function `dsh_native_fixture_seed` is never used
+   --> src/main.rs:455:4
+    |
+455 | fn dsh_native_fixture_seed(
+    |    ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `dsh_native_fixture_send` is never used
+   --> src/main.rs:464:4
+    |
+464 | fn dsh_native_fixture_send(
+    |    ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `dsh_native_fixture_set_config` is never used
+   --> src/main.rs:475:4
+    |
+475 | fn dsh_native_fixture_set_config(
+    |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `collect_active_tasks` is never used
+   --> src/main.rs:489:4
+    |
+489 | fn collect_active_tasks(app: &tauri::AppHandle) -> Vec<String> {
+    |    ^^^^^^^^^^^^^^^^^^^^
+
+warning: function `updater_status_value` is never used
+   --> src/main.rs:521:4
+    |
+521 | fn updater_status_value(app: &tauri::AppHandle) -> Ipc<Value> {
+    |    ^^^^^^^^^^^^^^^^^^^^
+
+warning: function `updater_status` is never used
+   --> src/main.rs:535:4
+    |
+535 | fn updater_status(app: tauri::AppHandle) -> Ipc<Value> {
+    |    ^^^^^^^^^^^^^^
+
+warning: function `updater_set_channel` is never used
+   --> src/main.rs:540:4
+    |
+540 | fn updater_set_channel(app: tauri::AppHandle, channel: String) -> Ipc<Value> {
+    |    ^^^^^^^^^^^^^^^^^^^
+
+warning: function `updater_check` is never used
+   --> src/main.rs:547:10
+    |
+547 | async fn updater_check(app: tauri::AppHandle, channel: String) -> Ipc<updates::CheckResult> {
+    |          ^^^^^^^^^^^^^
+
+warning: function `blocked_update` is never used
+   --> src/main.rs:553:4
+    |
+553 | fn blocked_update(active: Vec<String>) -> Value {
+    |    ^^^^^^^^^^^^^^
+
+warning: function `download_and_launch` is never used
+   --> src/main.rs:561:10
+    |
+561 | async fn download_and_launch(
+    |          ^^^^^^^^^^^^^^^^^^^
+
+warning: function `updater_install` is never used
+   --> src/main.rs:619:10
+    |
+619 | async fn updater_install(
+    |          ^^^^^^^^^^^^^^^
+
+warning: function `updater_rollback` is never used
+   --> src/main.rs:651:10
+    |
+651 | async fn updater_rollback(
+    |          ^^^^^^^^^^^^^^^^
+
+warning: function `is_entry` is never used
+   --> src/main.rs:698:4
+    |
+698 | fn is_entry(url: &Url) -> bool {
+    |    ^^^^^^^^
+
+warning: function `coordinate_window_close` is never used
+   --> src/main.rs:708:4
+    |
+708 | fn coordinate_window_close(
+    |    ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `drain_unsolicited_frames` is never used
+   --> src/agent_adapter/dsh_acp.rs:626:19
+    |
+529 | impl StdioAcpTransport {
+    | ---------------------- method in this implementation
+...
+626 |     pub(crate) fn drain_unsolicited_frames(&mut self) -> Result<Vec<Value>, AcpError> {
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `chat_only_launch_spec` is never used
+    --> src/agent_adapter/dsh_acp.rs:2484:15
+     |
+2484 | pub(crate) fn chat_only_launch_spec(probe: &DshInstallProbe, runtime_root: &str, workspace: &str, credential_ref: &str, model: &st...
+     |               ^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `SCHEMA` is never used
+  --> src/agent_account.rs:16:11
+   |
+16 | pub const SCHEMA: u64 = 1;
+   |           ^^^^^^
+
+warning: constant `ACCOUNT_TYPES` is never used
+  --> src/agent_account.rs:17:7
+   |
+17 | const ACCOUNT_TYPES: [&str; 4] = ["chatgpt", "apiKey", "amazonBedrock", "gcp"];
+   |       ^^^^^^^^^^^^^
+
+warning: enum `Request` is never used
+  --> src/agent_account.rs:23:10
+   |
+23 | pub enum Request {
+   |          ^^^^^^^
+
+warning: type alias `ReadError` is never used
+  --> src/agent_account.rs:27:10
+   |
+27 | pub type ReadError = Box<dyn std::error::Error + Send + Sync>;
+   |          ^^^^^^^^^
+
+warning: function `idle_view` is never used
+  --> src/agent_account.rs:31:8
+   |
+31 | pub fn idle_view(connection: &str, read_at: u64) -> Value {
+   |        ^^^^^^^^^
+
+warning: function `failure` is never used
+  --> src/agent_account.rs:53:4
+   |
+53 | fn failure(kind: &str, code: Option<i64>) -> Value {
+   |    ^^^^^^^
+
+warning: function `classify` is never used
+  --> src/agent_account.rs:60:8
+   |
+60 | pub fn classify(message: &str) -> (&'static str, Option<i64>) {
+   |        ^^^^^^^^
+
+warning: function `mask_email` is never used
+  --> src/agent_account.rs:83:8
+   |
+83 | pub fn mask_email(email: &str) -> Option<String> {
+   |        ^^^^^^^^^^
+
+warning: function `finite` is never used
+  --> src/agent_account.rs:97:4
+   |
+97 | fn finite(value: &Value) -> Option<f64> {
+   |    ^^^^^^
+
+warning: function `unsigned` is never used
+   --> src/agent_account.rs:101:4
+    |
+101 | fn unsigned(value: &Value) -> Option<u64> {
+    |    ^^^^^^^^
+
+warning: function `identifier` is never used
+   --> src/agent_account.rs:107:4
+    |
+107 | fn identifier(value: &Value) -> Option<String> {
+    |    ^^^^^^^^^^
+
+warning: function `label` is never used
+   --> src/agent_account.rs:115:4
+    |
+115 | fn label(value: &Value, max: usize) -> Option<String> {
+    |    ^^^^^
+
+warning: function `amount` is never used
+   --> src/agent_account.rs:123:4
+    |
+123 | fn amount(value: &Value) -> Option<String> {
+    |    ^^^^^^
+
+warning: type alias `Read` is never used
+   --> src/agent_account.rs:130:6
+    |
+130 | type Read = Result<Value, ReadError>;
+    |      ^^^^
+
+warning: function `project_window` is never used
+   --> src/agent_account.rs:132:4
+    |
+132 | fn project_window(window: &Value) -> Value {
+    |    ^^^^^^^^^^^^^^
+
+warning: function `project_bucket` is never used
+   --> src/agent_account.rs:143:4
+    |
+143 | fn project_bucket(snapshot: &Value) -> Value {
+    |    ^^^^^^^^^^^^^^
+
+warning: function `bucket_has_data` is never used
+   --> src/agent_account.rs:163:4
+    |
+163 | fn bucket_has_data(bucket: &Value) -> bool {
+    |    ^^^^^^^^^^^^^^^
+
+warning: function `project_quota` is never used
+   --> src/agent_account.rs:175:4
+    |
+175 | fn project_quota(read: &Value) -> Value {
+    |    ^^^^^^^^^^^^^
+
+warning: function `project_usage` is never used
+   --> src/agent_account.rs:207:4
+    |
+207 | fn project_usage(summary: &Value) -> Value {
+    |    ^^^^^^^^^^^^^
+
+warning: function `codex_snapshot` is never used
+   --> src/agent_account.rs:222:8
+    |
+222 | pub fn codex_snapshot(pending: bool, read_at: u64, mut call: impl FnMut(&str, Value) -> Read) -> Value {
+    |        ^^^^^^^^^^^^^^
+
+warning: function `now_secs` is never used
+   --> src/agent_account.rs:306:8
+    |
+306 | pub fn now_secs() -> u64 {
+    |        ^^^^^^^^
+
+warning: function `read` is never used
+   --> src/agent_account.rs:316:8
+    |
+316 | pub fn read(core: &crate::Core) -> Value {
+    |        ^^^^
+
+warning: constant `DATA_DIR_NAME` is never used
+  --> src/app_data.rs:13:11
+   |
+13 | pub const DATA_DIR_NAME: &str = "com.libravion.desktop";
+   |           ^^^^^^^^^^^^^
+
+warning: struct `AppData` is never constructed
+  --> src/app_data.rs:16:12
+   |
+16 | pub struct AppData {
+   |            ^^^^^^^
+
+warning: function `now_millis` is never used
+  --> src/app_data.rs:23:4
+   |
+23 | fn now_millis() -> u128 {
+   |    ^^^^^^^^^^
+
+warning: function `resolve_from_env` is never used
+  --> src/app_data.rs:31:8
+   |
+31 | pub fn resolve_from_env(exe_dir: &Path) -> Result<AppData, String> {
+   |        ^^^^^^^^^^^^^^^^
+
+warning: function `prepare` is never used
+  --> src/app_data.rs:60:4
+   |
+60 | fn prepare(root: PathBuf, legacy_exe_dir: Option<&Path>) -> Result<AppData, String> {
+   |    ^^^^^^^
+
+warning: function `import_legacy` is never used
+  --> src/app_data.rs:95:4
+   |
+95 | fn import_legacy(
+   |    ^^^^^^^^^^^^^
+
+warning: function `copy_tree` is never used
+   --> src/app_data.rs:169:4
+    |
+169 | fn copy_tree(src: &Path, dst: &Path, skip_top_level: Option<&str>) -> Result<(), String> {
+    |    ^^^^^^^^^
+
+warning: constant `SCHEMA` is never used
+  --> src/agent_auth.rs:42:11
+   |
+42 | pub const SCHEMA: u64 = 1;
+   |           ^^^^^^
+
+warning: constant `PROBE_TIMEOUT` is never used
+  --> src/agent_auth.rs:43:7
+   |
+43 | const PROBE_TIMEOUT: Duration = Duration::from_secs(8);
+   |       ^^^^^^^^^^^^^
+
+warning: constant `MINIMAX_PROBE_TIMEOUT` is never used
+  --> src/agent_auth.rs:44:7
+   |
+44 | const MINIMAX_PROBE_TIMEOUT: Duration = Duration::from_secs(30);
+   |       ^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `LOGIN_TIMEOUT` is never used
+  --> src/agent_auth.rs:45:7
+   |
+45 | const LOGIN_TIMEOUT: Duration = Duration::from_secs(180);
+   |       ^^^^^^^^^^^^^
+
+warning: constant `OUTPUT_LIMIT` is never used
+  --> src/agent_auth.rs:47:7
+   |
+47 | const OUTPUT_LIMIT: u64 = 128 * 1024;
+   |       ^^^^^^^^^^^^
+
+warning: field `agent` is never read
+  --> src/agent_auth.rs:90:13
+   |
+90 |     Probe { agent: AuthAgent },
+   |     -----   ^^^^^
+   |     |
+   |     field in this variant
+
+warning: field `agent` is never read
+  --> src/agent_auth.rs:91:18
+   |
+91 |     StartLogin { agent: AuthAgent },
+   |     ----------   ^^^^^
+   |     |
+   |     field in this variant
+
+warning: field `agent` is never read
+  --> src/agent_auth.rs:92:19
+   |
+92 |     CancelLogin { agent: AuthAgent },
+   |     -----------   ^^^^^
+   |     |
+   |     field in this variant
+
+warning: field `agent` is never read
+  --> src/agent_auth.rs:93:17
+   |
+93 |     ClearFlow { agent: AuthAgent },
+   |     ---------   ^^^^^
+   |     |
+   |     field in this variant
+
+warning: associated functions `unconfirmed` and `blocked` are never used
+   --> src/agent_auth.rs:111:8
+    |
+110 | impl AuthRecord {
+    | --------------- associated functions in this implementation
+111 |     fn unconfirmed(reason: impl Into<String>) -> Self {
+    |        ^^^^^^^^^^^
+...
+122 |     fn blocked(reason: impl Into<String>, ide_detected: Option<bool>) -> Self {
+    |        ^^^^^^^
+
+warning: variants `Starting`, `Running`, and `CancelPending` are never constructed
+   --> src/agent_auth.rs:168:5
+    |
+167 | enum ActiveLogin {
+    |      ----------- variants in this enum
+168 |     Starting { ticket: u64, cancel_requested: bool },
+    |     ^^^^^^^^
+169 |     Running { ticket: u64, job: Arc<ProcessTree> },
+    |     ^^^^^^^
+170 |     CancelPending { ticket: u64, job: Arc<ProcessTree>, reason: String },
+    |     ^^^^^^^^^^^^^
+
+warning: method `ticket` is never used
+   --> src/agent_auth.rs:174:8
+    |
+173 | impl ActiveLogin {
+    | ---------------- method in this implementation
+174 |     fn ticket(&self) -> u64 {
+    |        ^^^^^^
+
+warning: fields `ticket_seq`, `snapshot_seq`, `codex_readback`, `closed`, `records`, and `flows` are never read
+   --> src/agent_auth.rs:184:5
+    |
+183 | struct Inner {
+    |        ----- fields in this struct
+184 |     ticket_seq: u64,
+    |     ^^^^^^^^^^
+185 |     snapshot_seq: u64,
+    |     ^^^^^^^^^^^^
+186 |     codex_readback: Option<Value>,
+    |     ^^^^^^^^^^^^^^
+187 |     closed: bool,
+    |     ^^^^^^
+188 |     update_holds: usize,
+189 |     records: BTreeMap<String, AuthRecord>,
+    |     ^^^^^^^
+190 |     flows: BTreeMap<String, LoginFlowState>,
+    |     ^^^^^
+
+warning: fields `no_provider`, `agy_login_status_safe`, and `cancel_wait` are never read
+   --> src/agent_auth.rs:214:5
+    |
+213 | pub struct Host {
+    |            ---- fields in this struct
+214 |     no_provider: bool,
+    |     ^^^^^^^^^^^
+215 |     agy_login_status_safe: bool,
+    |     ^^^^^^^^^^^^^^^^^^^^^
+216 |     cancel_wait: Duration,
+    |     ^^^^^^^^^^^
+    |
+    = note: `Host` has a derived impl for the trait `Clone`, but this is intentionally ignored during dead code analysis
+
+warning: multiple methods are never used
+   --> src/agent_auth.rs:262:19
+    |
+233 | impl Host {
+    | --------- methods in this implementation
+...
+262 |     pub(crate) fn auth_record(&self, agent: AuthAgent) -> Option<AuthRecord> {
+    |                   ^^^^^^^^^^^
+...
+294 |     fn job_exited_now(&self, job: &ProcessTree) -> bool {
+    |        ^^^^^^^^^^^^^^
+...
+302 |     fn confirm_tree_exited(&self, job: &ProcessTree) -> bool {
+    |        ^^^^^^^^^^^^^^^^^^^
+...
+316 |     fn reconcile_cancel_pending(&self, inner: &mut Inner) {
+    |        ^^^^^^^^^^^^^^^^^^^^^^^^
+...
+344 |     pub fn snapshot(&self) -> Result<Value, String> {
+    |            ^^^^^^^^
+...
+374 |     pub fn close(&self) -> bool {
+    |            ^^^^^
+...
+464 |     pub fn handle(&self, request: Request) -> Result<Value, String> {
+    |            ^^^^^^
+...
+502 |     fn probe(&self, agent: AuthAgent) -> Result<AuthRecord, String> {
+    |        ^^^^^
+...
+518 |     pub(crate) fn ensure_minimax_probe(&self, max_age: Duration) -> Result<AuthRecord, String> {
+    |                   ^^^^^^^^^^^^^^^^^^^^
+...
+545 |     fn probe_agy(&self) -> Result<AuthRecord, String> {
+    |        ^^^^^^^^^
+...
+564 |     fn probe_minimax(&self) -> Result<AuthRecord, String> {
+    |        ^^^^^^^^^^^^^
+...
+578 |     fn probe_cursor(&self) -> Result<AuthRecord, String> {
+    |        ^^^^^^^^^^^^
+...
+589 |     fn login_command(&self, agent: AuthAgent) -> Result<Command, String> {
+    |        ^^^^^^^^^^^^^
+...
+628 |     fn reserve_login(&self, agent: AuthAgent) -> Result<(u64, LoginFlowState), String> {
+    |        ^^^^^^^^^^^^^
+...
+682 |     fn codex_cancelled(&self, ticket: u64) -> bool {
+    |        ^^^^^^^^^^^^^^^
+...
+687 |     fn finish_codex(&self, ticket: u64, result: Result<Value, &'static str>) {
+    |        ^^^^^^^^^^^^
+...
+708 |     fn start_login(&self, agent: AuthAgent) -> Result<(), String> {
+    |        ^^^^^^^^^^^
+...
+944 |     fn is_ticket_running(&self, key: &str, ticket: u64) -> bool {
+    |        ^^^^^^^^^^^^^^^^^
+...
+954 |     fn cancel_login(&self, agent: AuthAgent) -> Result<(), String> {
+    |        ^^^^^^^^^^^^
+
+warning: function `auth_env` is never used
+    --> src/agent_auth.rs:1039:4
+     |
+1039 | fn auth_env() -> Vec<(OsString, OsString)> {
+     |    ^^^^^^^^
+
+warning: function `read_capped` is never used
+    --> src/agent_auth.rs:1055:4
+     |
+1055 | fn read_capped(mut reader: impl Read) -> String {
+     |    ^^^^^^^^^^^
+
+warning: function `run_bounded` is never used
+    --> src/agent_auth.rs:1061:4
+     |
+1061 | fn run_bounded(mut cmd: Command, timeout: Duration) -> Result<(Option<i32>, String, String), &'static str> {
+     |    ^^^^^^^^^^^
+
+warning: function `parse_agy_login_status` is never used
+    --> src/agent_auth.rs:1101:8
+     |
+1101 | pub fn parse_agy_login_status(exit_code: Option<i32>, stdout: &str) -> AuthRecord {
+     |        ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `parse_minimax_provider_list` is never used
+    --> src/agent_auth.rs:1143:8
+     |
+1143 | pub fn parse_minimax_provider_list(stdout: &str) -> AuthRecord {
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `classify_login_failure` is never used
+    --> src/agent_auth.rs:1193:8
+     |
+1193 | pub fn classify_login_failure(stdout: &str, stderr: &str) -> &'static str {
+     |        ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `probe_cli_with_install` is never used
+    --> src/agent_auth.rs:1219:4
+     |
+1219 | fn probe_cli_with_install(
+     |    ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `agent_auth_request` is never used
+    --> src/agent_auth.rs:1292:14
+     |
+1292 | pub async fn agent_auth_request(
+     |              ^^^^^^^^^^^^^^^^^^
+
+warning: function `startup` is never used
+   --> src/continuity/mod.rs:128:15
+    |
+128 | pub(crate) fn startup(db: &Connection) -> Result<()> {
+    |               ^^^^^^^
+
+warning: enum `Request` is never used
+  --> src/dsh_live_unsupported.rs:34:10
+   |
+34 | pub enum Request {
+   |          ^^^^^^^
+
+warning: struct `Host` is never constructed
+  --> src/dsh_live_unsupported.rs:62:12
+   |
+62 | pub struct Host {
+   |            ^^^^
+
+warning: associated items `new`, `check`, `active_tasks`, `close`, and `handle` are never used
+  --> src/dsh_live_unsupported.rs:67:12
+   |
+66 | impl Host {
+   | --------- associated items in this implementation
+67 |     pub fn new(root: PathBuf) -> Self {
+   |            ^^^
+...
+74 |     pub fn check(&self) -> Result<(), String> {
+   |            ^^^^^
+...
+84 |     pub fn active_tasks(&self) -> Vec<String> {
+   |            ^^^^^^^^^^^^
+...
+87 |     pub fn close(&self) -> bool {
+   |            ^^^^^
+...
+90 |     pub fn handle(&self, _: Request, _: impl FnMut(Value)) -> Result<Value, String> {
+   |            ^^^^^^
+
+warning: constant `WAIT` is never used
+  --> src/native_preview/mod.rs:22:7
+   |
+22 | const WAIT: Duration = Duration::from_secs(15);
+   |       ^^^^
+
+warning: constant `PROMPT_WAIT` is never used
+  --> src/native_preview/mod.rs:23:7
+   |
+23 | const PROMPT_WAIT: Duration = Duration::from_secs(120);
+   |       ^^^^^^^^^^^
+
+warning: constant `MINIMAX_PROMPT_WAIT` is never used
+  --> src/native_preview/mod.rs:28:7
+   |
+28 | const MINIMAX_PROMPT_WAIT: Duration = Duration::from_secs(630);
+   |       ^^^^^^^^^^^^^^^^^^^
+
+warning: constant `MINIMAX_EVIDENCE_TTL` is never used
+  --> src/native_preview/mod.rs:29:7
+   |
+29 | const MINIMAX_EVIDENCE_TTL: Duration = Duration::from_secs(15 * 60);
+   |       ^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `PREVIEW_SCHEMA` is never used
+  --> src/native_preview/mod.rs:30:7
+   |
+30 | const PREVIEW_SCHEMA: u32 = 1;
+   |       ^^^^^^^^^^^^^^
+
+warning: constant `UNKNOWN` is never used
+  --> src/native_preview/mod.rs:31:7
+   |
+31 | const UNKNOWN: &str = "UNKNOWN · 未取得原连接可核验终态，禁止自动重发";
+   |       ^^^^^^^
+
+warning: constant `WRITE` is never used
+  --> src/native_preview/mod.rs:32:7
+   |
+32 | const WRITE: &str = "本地 Preview 记录写入失败";
+   |       ^^^^^
+
+warning: enum `PreviewAgent` is never used
+  --> src/native_preview/mod.rs:35:10
+   |
+35 | pub enum PreviewAgent {
+   |          ^^^^^^^^^^^^
+
+warning: enum `PreviewAuthState` is never used
+  --> src/native_preview/mod.rs:48:10
+   |
+48 | pub enum PreviewAuthState {
+   |          ^^^^^^^^^^^^^^^^
+
+warning: constant `ALL_PREVIEW_AGENTS` is never used
+  --> src/native_preview/mod.rs:54:11
+   |
+54 | pub const ALL_PREVIEW_AGENTS: [PreviewAgent; 4] = [
+   |           ^^^^^^^^^^^^^^^^^^
+
+warning: associated items `key`, `label`, and `from_key` are never used
+  --> src/native_preview/mod.rs:62:12
+   |
+61 | impl PreviewAgent {
+   | ----------------- associated items in this implementation
+62 |     pub fn key(self) -> &'static str {
+   |            ^^^
+...
+70 |     fn label(self) -> &'static str {
+   |        ^^^^^
+...
+78 |     fn from_key(key: &str) -> Option<Self> {
+   |        ^^^^^^^^
+
+warning: constant `AGY_APP_DATA_DIR` is never used
+  --> src/native_preview/mod.rs:89:7
+   |
+89 | const AGY_APP_DATA_DIR: &str = "antigravity-acp";
+   |       ^^^^^^^^^^^^^^^^
+
+warning: enum `Request` is never used
+  --> src/native_preview/mod.rs:93:10
+   |
+93 | pub enum Request {
+   |          ^^^^^^^
+
+warning: struct `ExpectedSelection` is never constructed
+   --> src/native_preview/mod.rs:112:12
+    |
+112 | pub struct ExpectedSelection {
+    |            ^^^^^^^^^^^^^^^^^
+
+warning: struct `TurnRecord` is never constructed
+   --> src/native_preview/mod.rs:119:8
+    |
+119 | struct TurnRecord {
+    |        ^^^^^^^^^^
+
+warning: struct `SessionRecord` is never constructed
+   --> src/native_preview/mod.rs:131:8
+    |
+131 | struct SessionRecord {
+    |        ^^^^^^^^^^^^^
+
+warning: struct `Book` is never constructed
+   --> src/native_preview/mod.rs:150:8
+    |
+150 | struct Book {
+    |        ^^^^
+
+warning: function `now_secs` is never used
+   --> src/native_preview/mod.rs:161:4
+    |
+161 | fn now_secs() -> u64 {
+    |    ^^^^^^^^
+
+warning: function `session_locked` is never used
+   --> src/native_preview/mod.rs:165:4
+    |
+165 | fn session_locked(session: &SessionRecord) -> bool {
+    |    ^^^^^^^^^^^^^^
+
+warning: function `protocol` is never used
+   --> src/native_preview/mod.rs:172:4
+    |
+172 | fn protocol(e: AcpError) -> String {
+    |    ^^^^^^^^
+
+warning: function `persist_book` is never used
+   --> src/native_preview/mod.rs:181:4
+    |
+181 | fn persist_book(path: &Path, book: &Book) -> Result<(), String> {
+    |    ^^^^^^^^^^^^
+
+warning: function `load_book` is never used
+   --> src/native_preview/mod.rs:198:4
+    |
+198 | fn load_book(path: &Path) -> Result<Book, String> {
+    |    ^^^^^^^^^
+
+warning: function `preview_env` is never used
+   --> src/native_preview/mod.rs:227:4
+    |
+227 | fn preview_env(agent: PreviewAgent) -> Vec<(OsString, OsString)> {
+    |    ^^^^^^^^^^^
+
+warning: function `mcode_command_in` is never used
+   --> src/native_preview/mod.rs:252:15
+    |
+252 | pub(crate) fn mcode_command_in(local_app_data: &Path) -> Option<(PathBuf, PathBuf)> {
+    |               ^^^^^^^^^^^^^^^^
+
+warning: function `mcode_command_path` is never used
+   --> src/native_preview/mod.rs:281:15
+    |
+281 | pub(crate) fn mcode_command_path() -> Option<(PathBuf, PathBuf)> {
+    |               ^^^^^^^^^^^^^^^^^^
+
+warning: function `mcode_version_in` is never used
+   --> src/native_preview/mod.rs:287:15
+    |
+287 | pub(crate) fn mcode_version_in(local_app_data: &Path) -> Option<String> {
+    |               ^^^^^^^^^^^^^^^^
+
+warning: enum `CursorCliKind` is never used
+   --> src/native_preview/mod.rs:301:17
+    |
+301 | pub(crate) enum CursorCliKind {
+    |                 ^^^^^^^^^^^^^
+
+warning: methods `as_str`, `acp_args`, `login_args`, `status_args`, and `display_label` are never used
+   --> src/native_preview/mod.rs:309:19
+    |
+308 | impl CursorCliKind {
+    | ------------------ methods in this implementation
+309 |     pub(crate) fn as_str(self) -> &'static str {
+    |                   ^^^^^^
+...
+315 |     pub(crate) fn acp_args(self) -> &'static [&'static str] {
+    |                   ^^^^^^^^
+...
+321 |     pub(crate) fn login_args(self) -> &'static [&'static str] {
+    |                   ^^^^^^^^^^
+...
+327 |     pub(crate) fn status_args(self) -> &'static [&'static str] {
+    |                   ^^^^^^^^^^^
+...
+333 |     pub(crate) fn display_label(self) -> &'static str {
+    |                   ^^^^^^^^^^^^^
+
+warning: struct `CursorInstallProbe` is never constructed
+   --> src/native_preview/mod.rs:343:19
+    |
+343 | pub(crate) struct CursorInstallProbe {
+    |                   ^^^^^^^^^^^^^^^^^^
+
+warning: function `is_usable_file` is never used
+   --> src/native_preview/mod.rs:351:4
+    |
+351 | fn is_usable_file(path: &Path) -> bool {
+    |    ^^^^^^^^^^^^^^
+
+warning: function `find_first_cli` is never used
+   --> src/native_preview/mod.rs:357:4
+    |
+357 | fn find_first_cli(dirs: &[PathBuf], names: &[&str]) -> Option<String> {
+    |    ^^^^^^^^^^^^^^
+
+warning: function `probe_cursor_install_in` is never used
+   --> src/native_preview/mod.rs:373:15
+    |
+373 | pub(crate) fn probe_cursor_install_in(
+    |               ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `cursor_install_probe` is never used
+   --> src/native_preview/mod.rs:409:15
+    |
+409 | pub(crate) fn cursor_install_probe() -> CursorInstallProbe {
+    |               ^^^^^^^^^^^^^^^^^^^^
+
+warning: function `audit_minimax_user_home` is never used
+   --> src/native_preview/mod.rs:456:15
+    |
+456 | pub(crate) fn audit_minimax_user_home(minimax_home: &Path) -> Result<(), String> {
+    |               ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `state_file_contended` is never used
+   --> src/native_preview/mod.rs:479:4
+    |
+479 | fn state_file_contended(path: &Path) -> bool {
+    |    ^^^^^^^^^^^^^^^^^^^^
+
+warning: function `try_acquire_agy_host_lock` is never used
+   --> src/native_preview/mod.rs:509:4
+    |
+509 | fn try_acquire_agy_host_lock(root: &Path) -> Result<std::fs::File, String> {
+    |    ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `filter_minimax_subscription_catalog` is never used
+   --> src/native_preview/mod.rs:527:15
+    |
+527 | pub(crate) fn filter_minimax_subscription_catalog(mut catalog: AcpConfigCatalog) -> AcpConfigCatalog {
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: enum `PermissionEvidence` is never used
+   --> src/native_preview/mod.rs:538:6
+    |
+538 | enum PermissionEvidence {
+    |      ^^^^^^^^^^^^^^^^^^
+
+warning: struct `MiniMaxSessionProof` is never constructed
+   --> src/native_preview/mod.rs:546:8
+    |
+546 | struct MiniMaxSessionProof {
+    |        ^^^^^^^^^^^^^^^^^^^
+
+warning: function `inspect_minimax_permission_mode` is never used
+   --> src/native_preview/mod.rs:557:4
+    |
+557 | fn inspect_minimax_permission_mode(raw_options: &Value) -> PermissionEvidence {
+    |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `find_raw_model_option` is never used
+   --> src/native_preview/mod.rs:607:4
+    |
+607 | fn find_raw_model_option<'a>(raw_options: &'a Value, model_value: &str) -> Option<&'a Value> {
+    |    ^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `inspect_minimax_model_and_billing` is never used
+   --> src/native_preview/mod.rs:629:4
+    |
+629 | fn inspect_minimax_model_and_billing(
+    |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `is_drift_or_permission_frame` is never used
+   --> src/native_preview/mod.rs:681:4
+    |
+681 | fn is_drift_or_permission_frame(value: &Value) -> bool {
+    |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `normalized_cwd_eq` is never used
+   --> src/native_preview/mod.rs:697:4
+    |
+697 | fn normalized_cwd_eq(a: &str, b: &str) -> bool {
+    |    ^^^^^^^^^^^^^^^^^
+
+warning: function `dsh_install` is never used
+   --> src/native_preview/mod.rs:715:4
+    |
+715 | fn dsh_install() -> DshInstallProbe {
+    |    ^^^^^^^^^^^
+
+warning: function `dsh_launch` is never used
+   --> src/native_preview/mod.rs:719:4
+    |
+719 | fn dsh_launch(probe: &DshInstallProbe) -> Option<(String, Vec<String>)> {
+    |    ^^^^^^^^^^
+
+warning: constant `AGY_VERIFIED_CLI_VERSION` is never used
+   --> src/native_preview/mod.rs:732:7
+    |
+732 | const AGY_VERIFIED_CLI_VERSION: &str = "1.5.32";
+    |       ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `agy_args_are_traced` is never used
+   --> src/native_preview/mod.rs:737:4
+    |
+737 | fn agy_args_are_traced(args: &[String], gemini_dir: &Path) -> bool {
+    |    ^^^^^^^^^^^^^^^^^^^
+
+warning: function `agy_launch_args_is_traced` is never used
+   --> src/native_preview/mod.rs:750:4
+    |
+750 | fn agy_launch_args_is_traced(gemini_dir: &Path) -> bool {
+    |    ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `agy_cli_identity_is_verified` is never used
+   --> src/native_preview/mod.rs:755:4
+    |
+755 | fn agy_cli_identity_is_verified(hello: &AcpInitialize) -> bool {
+    |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `agy_command_path_in` is never used
+   --> src/native_preview/mod.rs:762:15
+    |
+762 | pub(crate) fn agy_command_path_in(local_app_data: &Path) -> Option<PathBuf> {
+    |               ^^^^^^^^^^^^^^^^^^^
+
+warning: function `agy_command_path` is never used
+   --> src/native_preview/mod.rs:770:4
+    |
+770 | fn agy_command_path() -> Option<PathBuf> {
+    |    ^^^^^^^^^^^^^^^^
+
+warning: function `agy_launch_args` is never used
+   --> src/native_preview/mod.rs:779:4
+    |
+779 | fn agy_launch_args(gemini_dir: &Path) -> Vec<String> {
+    |    ^^^^^^^^^^^^^^^
+
+warning: function `is_reparse` is never used
+   --> src/native_preview/mod.rs:795:4
+    |
+795 | fn is_reparse(path: &Path) -> bool {
+    |    ^^^^^^^^^^
+
+warning: function `assert_no_reparse_chain` is never used
+   --> src/native_preview/mod.rs:808:4
+    |
+808 | fn assert_no_reparse_chain(root: &Path, path: &Path) -> Result<(), String> {
+    |    ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `hooks_file_has_entries` is never used
+   --> src/native_preview/mod.rs:823:4
+    |
+823 | fn hooks_file_has_entries(text: &str) -> bool {
+    |    ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `audit_agy_isolated_home` is never used
+   --> src/native_preview/mod.rs:838:4
+    |
+838 | fn audit_agy_isolated_home(gemini_dir: &Path) -> Result<(), String> {
+    |    ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `cli_builtin_plugin_seed` is never used
+   --> src/native_preview/mod.rs:902:4
+    |
+902 | fn cli_builtin_plugin_seed(plugins: &serde_json::Map<String, Value>) -> bool {
+    |    ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `user_global_agy_hooks_present` is never used
+   --> src/native_preview/mod.rs:912:4
+    |
+912 | fn user_global_agy_hooks_present() -> bool {
+    |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: enum `PreviewTransport` is never used
+   --> src/native_preview/mod.rs:930:6
+    |
+930 | enum PreviewTransport {
+    |      ^^^^^^^^^^^^^^^^
+
+warning: associated items `wrap`, `inner`, `inner_mut`, and `drain_unsolicited_frames` are never used
+   --> src/native_preview/mod.rs:936:8
+    |
+935 | impl PreviewTransport {
+    | --------------------- associated items in this implementation
+936 |     fn wrap(agent: PreviewAgent, transport: StdioAcpTransport) -> Self {
+    |        ^^^^
+...
+944 |     fn inner(&self) -> &StdioAcpTransport {
+    |        ^^^^^
+...
+949 |     fn inner_mut(&mut self) -> &mut StdioAcpTransport {
+    |        ^^^^^^^^^
+...
+954 |     fn drain_unsolicited_frames(&mut self) -> Result<Vec<Value>, AcpError> {
+    |        ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `is_harmless_metadata_frame` is never used
+   --> src/native_preview/mod.rs:959:4
+    |
+959 | fn is_harmless_metadata_frame(value: &Value) -> bool {
+    |    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: struct `Connection` is never constructed
+    --> src/native_preview/mod.rs:1034:8
+     |
+1034 | struct Connection {
+     |        ^^^^^^^^^^
+
+warning: struct `Inner` is never constructed
+    --> src/native_preview/mod.rs:1051:8
+     |
+1051 | struct Inner {
+     |        ^^^^^
+
+warning: struct `Active` is never constructed
+    --> src/native_preview/mod.rs:1065:8
+     |
+1065 | struct Active {
+     |        ^^^^^^
+
+warning: struct `Host` is never constructed
+    --> src/native_preview/mod.rs:1072:12
+     |
+1072 | pub struct Host {
+     |            ^^^^
+
+warning: function `list_native` is never used
+    --> src/native_preview/mod.rs:1089:4
+     |
+1089 | fn list_native(client: &mut AcpClient<PreviewTransport>, cwd: &str) -> Result<BTreeSet<String>, String> {
+     |    ^^^^^^^^^^^
+
+warning: function `stop_job` is never used
+    --> src/native_preview/mod.rs:1107:4
+     |
+1107 | fn stop_job(job: &ProcessTree) -> bool {
+     |    ^^^^^^^^
+
+warning: multiple associated items are never used
+    --> src/native_preview/mod.rs:1122:12
+     |
+1118 | impl Host {
+     | --------- associated items in this implementation
+...
+1122 |     pub fn active_tasks(&self) -> Vec<String> {
+     |            ^^^^^^^^^^^^
+...
+1158 |     pub fn new(root: PathBuf) -> Self {
+     |            ^^^
+...
+1194 |     pub fn with_auth_host(mut self, auth_host: crate::agent_auth::Host) -> Self {
+     |            ^^^^^^^^^^^^^^
+...
+1199 |     fn minimax_evidence_ttl(&self) -> Duration {
+     |        ^^^^^^^^^^^^^^^^^^^^
+...
+1207 |     fn prompt_wait(&self, agent: PreviewAgent) -> Duration {
+     |        ^^^^^^^^^^^
+...
+1215 |     fn verify_minimax_billing_source(&self) -> Result<String, String> {
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+1277 |     fn is_no_provider_mode(&self) -> bool {
+     |        ^^^^^^^^^^^^^^^^^^^
+...
+1290 |     fn agy_isolation_proven(&self) -> bool {
+     |        ^^^^^^^^^^^^^^^^^^^^
+...
+1305 |     fn workspace(&self, agent: PreviewAgent) -> PathBuf {
+     |        ^^^^^^^^^
+...
+1311 |     fn agy_isolated_dirs(&self) -> (PathBuf, PathBuf) {
+     |        ^^^^^^^^^^^^^^^^^
+...
+1317 |     fn agy_safety_check(&self) -> Result<(), String> {
+     |        ^^^^^^^^^^^^^^^^
+...
+1343 |     fn mcode_safety_check(&self) -> Result<(), String> {
+     |        ^^^^^^^^^^^^^^^^^^
+...
+1355 |     fn agent_safe_to_start(&self, agent: PreviewAgent) -> Result<(), String> {
+     |        ^^^^^^^^^^^^^^^^^^^
+...
+1385 |     fn agy_isolation_view(&self) -> Value {
+     |        ^^^^^^^^^^^^^^^^^^
+...
+1417 |     fn build_command(&self, agent: PreviewAgent, workspace: &Path) -> Result<Command, String> {
+     |        ^^^^^^^^^^^^^
+...
+1475 |     pub fn close(&self) -> bool {
+     |            ^^^^^
+...
+1508 |     pub fn handle_ipc(&self, request: Request, mut emit: impl FnMut(Value)) -> Result<Value, String> {
+     |            ^^^^^^^^^^
+...
+1528 |     pub fn handle(&self, request: Request, mut emit: impl FnMut(Value)) -> Result<Value, String> {
+     |            ^^^^^^
+...
+1599 |     fn snapshot_current(&self) -> Result<Value, String> {
+     |        ^^^^^^^^^^^^^^^^
+...
+1604 |     fn connect_agent(&self, agent: PreviewAgent, manual: bool) -> Result<(), String> {
+     |        ^^^^^^^^^^^^^
+...
+1656 |     fn open_connection(&self, agent: PreviewAgent, lazy_minimax_probe: bool) -> Result<Connection, String> {
+     |        ^^^^^^^^^^^^^^^
+...
+1777 |     fn probe_connection_catalog(
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^
+...
+1849 |     fn auto_start(&self) {
+     |        ^^^^^^^^^^
+...
+1917 |     fn detect_lost_connections(&self, inner: &mut Inner) -> Vec<PreviewAgent> {
+     |        ^^^^^^^^^^^^^^^^^^^^^^^
+...
+1968 |     fn disconnect(&self, inner: &mut Inner, agent: PreviewAgent) -> Result<(), String> {
+     |        ^^^^^^^^^^
+...
+1981 |     fn refresh_presence(&self, inner: &mut Inner, agent: PreviewAgent) -> Result<(), String> {
+     |        ^^^^^^^^^^^^^^^^
+...
+1991 |     fn new_session(&self, inner: &mut Inner, agent: PreviewAgent, project_id: Option<i64>) -> Result<String, String> {
+     |        ^^^^^^^^^^^
+...
+2134 |     fn resume(&self, inner: &mut Inner, agent: PreviewAgent, id: &str) -> Result<(), String> {
+     |        ^^^^^^
+...
+2293 |     fn select(&self, inner: &mut Inner, agent: PreviewAgent, id: &str, key: &str, value: &str) -> Result<(), String> {
+     |        ^^^^^^
+...
+2458 |     fn recheck_config(&self, inner: &mut Inner, agent: PreviewAgent, id: &str) -> Result<(), String> {
+     |        ^^^^^^^^^^^^^^
+...
+2558 |     fn reconcile(&self, inner: &mut Inner, agent: PreviewAgent, id: &str, request: &str) -> Result<(), String> {
+     |        ^^^^^^^^^
+...
+2594 |     fn send(
+     |        ^^^^
+...
+2727 |     fn do_send(
+     |        ^^^^^^^
+...
+2866 |     fn read_quota(&self, inner: &mut Inner, agent: PreviewAgent) -> Result<(), String> {
+     |        ^^^^^^^^^^
+...
+2916 |     fn snapshot(&self, inner: &Inner) -> Value {
+     |        ^^^^^^^^
+...
+3001 |     fn agent_view(&self, inner: &Inner, agent: PreviewAgent, install: Value) -> Value {
+     |        ^^^^^^^^^^
+...
+3058 |     fn session_view(&self, inner: &Inner, session: &SessionRecord) -> Value {
+     |        ^^^^^^^^^^^^
+
+warning: static `CODEX_STARTS` is never used
+  --> src/provider_stats.rs:11:8
+   |
+11 | static CODEX_STARTS: AtomicU64 = AtomicU64::new(0);
+   |        ^^^^^^^^^^^^
+
+warning: static `DSH_STARTS` is never used
+  --> src/provider_stats.rs:12:8
+   |
+12 | static DSH_STARTS: AtomicU64 = AtomicU64::new(0);
+   |        ^^^^^^^^^^
+
+warning: static `AGY_STARTS` is never used
+  --> src/provider_stats.rs:13:8
+   |
+13 | static AGY_STARTS: AtomicU64 = AtomicU64::new(0);
+   |        ^^^^^^^^^^
+
+warning: static `MINIMAX_STARTS` is never used
+  --> src/provider_stats.rs:15:8
+   |
+15 | static MINIMAX_STARTS: AtomicU64 = AtomicU64::new(0);
+   |        ^^^^^^^^^^^^^^
+
+warning: static `CURSOR_STARTS` is never used
+  --> src/provider_stats.rs:16:8
+   |
+16 | static CURSOR_STARTS: AtomicU64 = AtomicU64::new(0);
+   |        ^^^^^^^^^^^^^
+
+warning: static `AUTH_FLOW_STARTS` is never used
+  --> src/provider_stats.rs:17:8
+   |
+17 | static AUTH_FLOW_STARTS: AtomicU64 = AtomicU64::new(0);
+   |        ^^^^^^^^^^^^^^^^
+
+warning: function `start_counts` is never used
+  --> src/provider_stats.rs:27:8
+   |
+27 | pub fn start_counts() -> Value {
+   |        ^^^^^^^^^^^^
+
+warning: function `note_codex_start` is never used
+  --> src/provider_stats.rs:51:8
+   |
+51 | pub fn note_codex_start() {
+   |        ^^^^^^^^^^^^^^^^
+
+warning: function `note_auth_flow_start` is never used
+  --> src/provider_stats.rs:55:8
+   |
+55 | pub fn note_auth_flow_start() {
+   |        ^^^^^^^^^^^^^^^^^^^^
+
+warning: function `note_preview_start` is never used
+  --> src/provider_stats.rs:59:8
+   |
+59 | pub fn note_preview_start(agent: &str) {
+   |        ^^^^^^^^^^^^^^^^^^
+
+warning: enum `Profile` is never used
+ --> src/harness.rs:9:10
+  |
+9 | pub enum Profile {
+  |          ^^^^^^^
+
+warning: method `live` is never used
+  --> src/harness.rs:16:12
+   |
+15 | impl Profile {
+   | ------------ method in this implementation
+16 |     pub fn live(self) -> bool {
+   |            ^^^^
+
+warning: function `admit_live` is never used
+  --> src/harness.rs:20:8
+   |
+20 | pub fn admit_live(profile: Profile) -> crate::Result<()> {
+   |        ^^^^^^^^^^
+
+warning: function `capabilities` is never used
+  --> src/harness.rs:26:8
+   |
+26 | pub fn capabilities() -> Value {
+   |        ^^^^^^^^^^^^
+
+warning: function `admit` is never used
+  --> src/engineering/mod.rs:16:15
+   |
+16 | pub(crate) fn admit() -> Result<()> {
+   |               ^^^^^
+
+warning: struct `Workbench` is never constructed
+  --> src/engineering/mod.rs:34:19
+   |
+34 | pub(crate) struct Workbench(Mutex<Option<Job>>);
+   |                   ^^^^^^^^^
+
+warning: field `text` is never read
+  --> src/engineering/mod.rs:39:12
+   |
+39 |     Line { text: String },
+   |     ----   ^^^^
+   |     |
+   |     field in this variant
+
+warning: fields `cols` and `rows` are never read
+  --> src/engineering/mod.rs:40:14
+   |
+40 |     Resize { cols: u16, rows: u16 },
+   |     ------   ^^^^       ^^^^
+   |     |
+   |     fields in this variant
+
+warning: enum `Request` is never used
+  --> src/engineering/mod.rs:46:17
+   |
+46 | pub(crate) enum Request {
+   |                 ^^^^^^^
+
+warning: function `last` is never used
+  --> src/engineering/mod.rs:88:4
+   |
+88 | fn last(db: &Store, project: i64, session: i64) -> Result<Option<Value>> {
+   |    ^^^^
+
+warning: function `unresolved` is never used
+  --> src/engineering/mod.rs:99:15
+   |
+99 | pub(crate) fn unresolved(db: &Store, project: Option<i64>) -> Result<bool> {
+   |               ^^^^^^^^^^
+
+warning: function `check_rebind` is never used
+   --> src/engineering/mod.rs:111:15
+    |
+111 | pub(crate) fn check_rebind(db: &Store, project: i64) -> crate::Ipc<()> {
+    |               ^^^^^^^^^^^^
+
+warning: function `reserve` is never used
+   --> src/engineering/mod.rs:139:4
+    |
+139 | fn reserve(
+    |    ^^^^^^^
+
+warning: methods `binding_guard`, `current`, and `handle` are never used
+   --> src/engineering/mod.rs:177:12
+    |
+176 | impl Workbench {
+    | -------------- methods in this implementation
+177 |     pub fn binding_guard(
+    |            ^^^^^^^^^^^^^
+...
+190 |     fn current(&self) -> Result<Option<Job>> {
+    |        ^^^^^^^
+...
+194 |     fn handle(&self, core: &Core, action: Request) -> Result<Value> {
+    |        ^^^^^^
+
+warning: function `engineering` is never used
+   --> src/engineering/mod.rs:388:21
+    |
+388 | pub(crate) async fn engineering(
+    |                     ^^^^^^^^^^^
+
+warning: field `control` is never read
+  --> src/engineering/job.rs:21:9
+   |
+18 | pub(crate) struct Job {
+   |                   --- field in this struct
+...
+21 |     pub control: Control,
+   |         ^^^^^^^
+   |
+   = note: `Job` has a derived impl for the trait `Clone`, but this is intentionally ignored during dead code analysis
+
+warning: field `input` is never read
+  --> src/engineering/job.rs:36:9
+   |
+27 | pub(crate) struct State {
+   |                   ----- field in this struct
+...
+36 |     pub input: Option<super::TerminalInput>,
+   |         ^^^^^
+
+warning: field `digest` is never read
+  --> src/engineering/job.rs:59:5
+   |
+57 | struct Pending {
+   |        ------- field in this struct
+58 |     rpc: Value,
+59 |     digest: String,
+   |     ^^^^^^
+
+warning: associated items `new`, `snapshot`, `decide`, `stop`, `needs_file_verification`, and `finish` are never used
+   --> src/engineering/job.rs:126:12
+    |
+125 | impl Job {
+    | -------- associated items in this implementation
+126 |     pub fn new(project: i64, session: i64, request: String, cwd: String) -> Self {
+    |            ^^^
+...
+150 |     pub fn snapshot(&self) -> Result<Value> {
+    |            ^^^^^^^^
+...
+170 |     pub fn decide(&self, request: &str, item: &str, digest: &str, allow: bool) -> Result<()> {
+    |            ^^^^^^
+...
+185 |     pub fn stop(&self, request: &str) -> Result<()> {
+    |            ^^^^
+...
+426 |     pub fn needs_file_verification(&self) -> Result<bool> {
+    |            ^^^^^^^^^^^^^^^^^^^^^^^
+...
+446 |     pub fn finish(
+    |            ^^^^^^
+
+warning: enum `IntegrityLevel` is never used
+  --> src/native.rs:64:10
+   |
+64 | pub enum IntegrityLevel {
+   |          ^^^^^^^^^^^^^^
+
+warning: struct `AccessStatus` is never constructed
+  --> src/native.rs:73:12
+   |
+73 | pub struct AccessStatus {
+   |            ^^^^^^^^^^^^
+
+warning: struct `Registry` is never constructed
+  --> src/native.rs:78:12
+   |
+78 | pub struct Registry {
+   |            ^^^^^^^^
+
+warning: multiple associated items are never used
+   --> src/native.rs:88:12
+    |
+ 84 | impl Registry {
+    | ------------- associated items in this implementation
+...
+ 88 |     pub fn active_tasks(&self) -> Vec<String> {
+    |            ^^^^^^^^^^^^
+...
+100 |     pub fn discover() -> Self {
+    |            ^^^^^^^^
+...
+126 |     pub fn connect(&mut self, dir: &Path, mut events: Events) -> Result<Catalog> {
+    |            ^^^^^^^
+...
+176 |     pub fn close(&mut self, reason: &'static str) -> Result<()> {
+    |            ^^^^^
+...
+183 |     pub fn maintain(&mut self, _now: Instant) -> Result<()> {
+    |            ^^^^^^^^
+...
+207 |     pub fn connection(&mut self, expected_epoch: u64) -> Result<&mut Server> {
+    |            ^^^^^^^^^^
+...
+223 |     pub fn read_account_at(&mut self, read_at: u64) -> Value {
+    |            ^^^^^^^^^^^^^^^
+
+warning: field `cwd` is never read
+   --> src/native.rs:276:5
+    |
+265 | struct AdmittedThread {
+    |        -------------- field in this struct
+...
+276 |     cwd: Option<String>,
+    |     ^^^
+
+warning: function `check_id` is never used
+   --> src/native.rs:398:4
+    |
+398 | fn check_id(path: &Path) -> std::io::Result<()> {
+    |    ^^^^^^^^
+
+warning: function `process_integrity` is never used
+   --> src/native.rs:421:8
+    |
+421 | pub fn process_integrity() -> IntegrityLevel {
+    |        ^^^^^^^^^^^^^^^^^
+
+warning: function `format_probe_reason` is never used
+   --> src/native.rs:425:4
+    |
+425 | fn format_probe_reason(error: &std::io::Error) -> String {
+    |    ^^^^^^^^^^^^^^^^^^^
+
+warning: function `assess_access` is never used
+   --> src/native.rs:433:4
+    |
+433 | fn assess_access(integrity: IntegrityLevel, probe: std::io::Result<()>) -> AccessStatus {
+    |    ^^^^^^^^^^^^^
+
+warning: function `access_status` is never used
+   --> src/native.rs:479:8
+    |
+479 | pub fn access_status() -> AccessStatus {
+    |        ^^^^^^^^^^^^^
+
+warning: function `desktop_runtime` is never used
+   --> src/native.rs:497:4
+    |
+497 | fn desktop_runtime() -> Option<PathBuf> {
+    |    ^^^^^^^^^^^^^^^
+
+warning: multiple associated items are never used
+    --> src/native.rs:522:8
+     |
+ 521 | impl Server {
+     | ----------- associated items in this implementation
+ 522 |     fn open(exe: &Path, dir: &Path) -> Result<Self> {
+     |        ^^^^
+...
+ 525 |     pub(crate) fn launch(exe: &Path, dir: &Path, job: Option<crate::engineering::Job>) -> Result<Self> {
+     |                   ^^^^^^
+...
+ 592 |     fn spawn_checked(mut cmd: Command, fixture: bool) -> Result<Self> {
+     |        ^^^^^^^^^^^^^
+...
+1055 |     pub(crate) fn read_account_at(&mut self, read_at: u64) -> Value {
+     |                   ^^^^^^^^^^^^^^^
+...
+1292 |     fn latest(&mut self, thread: &str, recovery: bool) -> Result<Value> {
+     |        ^^^^^^
+...
+1313 |     pub fn verify_head(&mut self, thread: &str, last: &str) -> Result<()> {
+     |            ^^^^^^^^^^^
+...
+1320 |     pub(crate) fn verify_engineering_turn(&mut self, thread: &str, request: &str, turn: &str) -> Result<()> {
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^
+...
+1341 |     pub fn recover(
+     |            ^^^^^^^
+
+warning: variant `Official` is never constructed
+   --> src/native/chat/mod.rs:284:5
+    |
+283 | enum Profile {
+    |      ------- variant in this enum
+284 |     Official,
+    |     ^^^^^^^^
+
+warning: associated items `open` and `recover` are never used
+   --> src/native/chat/mod.rs:408:8
+    |
+407 | impl Owner {
+    | ---------- associated items in this implementation
+408 |     fn open(base: &Path, profile: Profile) -> Result<Self> {
+    |        ^^^^
+...
+456 |     fn recover(&mut self) -> Result<()> {
+    |        ^^^^^^^
+
+warning: associated function `prepare` is never used
+   --> src/native/chat/home.rs:280:12
+    |
+279 | impl ExclusiveHome {
+    | ------------------ associated function in this implementation
+280 |     pub fn prepare(base: &Path, extra_desktop_home: Option<&Path>) -> Result<Self> {
+    |            ^^^^^^^
+
+warning: associated items `open` and `reconcile` are never used
+   --> src/native/chat/ledger.rs:27:12
+    |
+ 26 | impl Ledger {
+    | ----------- associated items in this implementation
+ 27 |     pub fn open(base: &Path) -> Result<Self> {
+    |            ^^^^
+...
+171 |     pub fn reconcile(&mut self, boot: &str, pin: &str, scope: &str) -> Result<()> {
+    |            ^^^^^^^^^
+
+warning: function `allow_oauth_rpc` is never used
+  --> src/native/chat/policy.rs:46:15
+   |
+46 | pub(super) fn allow_oauth_rpc(method: &str) -> Result<()> {
+   |               ^^^^^^^^^^^^^^^
+
+warning: enum `OAuthState` is never used
+   --> src/native/chat/policy.rs:458:17
+    |
+458 | pub(super) enum OAuthState {
+    |                 ^^^^^^^^^^
+
+warning: methods `start`, `complete`, `confirm_account`, `block_keyring_unavailable`, and `invalidate` are never used
+   --> src/native/chat/policy.rs:472:12
+    |
+471 | impl OAuthState {
+    | --------------- methods in this implementation
+472 |     pub fn start(&mut self, login_id: String, generation: i64) -> Result<()> {
+    |            ^^^^^
+...
+483 |     pub fn complete(&mut self, login_id: &str, success: bool, generation: i64) -> Result<()> {
+    |            ^^^^^^^^
+...
+502 |     pub fn confirm_account(&mut self, identity: AccountIdentity) {
+    |            ^^^^^^^^^^^^^^^
+...
+506 |     pub fn block_keyring_unavailable(&mut self) {
+    |            ^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+512 |     pub fn invalidate(&mut self) {
+    |            ^^^^^^^^^^
+
+warning: function `is_keyring_unavailable_error` is never used
+   --> src/native/chat/policy.rs:609:15
+    |
+609 | pub(super) fn is_keyring_unavailable_error(msg: &str) -> bool {
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: fields `st_dev`, `uniform`, and `volume_uuid` are never read
+   --> src/native/chat/trust.rs:245:9
+    |
+244 | pub(super) struct DeviceAudit {
+    |                   ----------- fields in this struct
+245 |     pub st_dev: u64,
+    |         ^^^^^^
+246 |     pub uniform: bool,
+    |         ^^^^^^^
+247 |     pub entries: usize,
+248 |     pub volume_uuid: String,
+    |         ^^^^^^^^^^^
+    |
+    = note: `DeviceAudit` has derived impls for the traits `Debug` and `Clone`, but these are intentionally ignored during dead code analysis
+
+warning: function `inspect` is never used
+   --> src/native/chat/trust.rs:427:8
+    |
+427 | pub fn inspect(root: &Path) -> Result<(PathBuf, String, DeviceAudit)> {
+    |        ^^^^^^^
+
+warning: enum `PinMatch` is never used
+   --> src/native/chat/trust.rs:552:17
+    |
+552 | pub(super) enum PinMatch {
+    |                 ^^^^^^^^
+
+warning: constant `PIN_KEYS` is never used
+   --> src/native/chat/trust.rs:562:7
+    |
+562 | const PIN_KEYS: [&str; 9] = [
+    |       ^^^^^^^^
+
+warning: function `pin_object` is never used
+   --> src/native/chat/trust.rs:574:4
+    |
+574 | fn pin_object(pin: &str) -> Result<serde_json::Map<String, Value>> {
+    |    ^^^^^^^^^^
+
+warning: function `validate_pin_shape` is never used
+   --> src/native/chat/trust.rs:607:4
+    |
+607 | fn validate_pin_shape(object: &serde_json::Map<String, Value>) -> Result<()> {
+    |    ^^^^^^^^^^^^^^^^^^
+
+warning: struct `StrictObject` is never constructed
+   --> src/native/chat/trust.rs:663:8
+    |
+663 | struct StrictObject {
+    |        ^^^^^^^^^^^^
+
+warning: struct `StrictValue` is never constructed
+   --> src/native/chat/trust.rs:714:8
+    |
+714 | struct StrictValue {
+    |        ^^^^^^^^^^^
+
+warning: function `compare_pins` is never used
+   --> src/native/chat/trust.rs:854:15
+    |
+854 | pub(super) fn compare_pins(stored: &str, current: &str) -> Result<PinMatch> {
+    |               ^^^^^^^^^^^^
+
+warning: function `compare_legacy_pins` is never used
+   --> src/native/chat/trust.rs:879:4
+    |
+879 | fn compare_legacy_pins(
+    |    ^^^^^^^^^^^^^^^^^^^
+
+warning: method `input` is never used
+ --> src/native/terminal.rs:8:19
+  |
+7 | impl Job {
+  | -------- method in this implementation
+8 |     pub(crate) fn input(&self, request: &str, input: TerminalInput) -> Result<()> {
+  |                   ^^^^^
+
+warning: method `terminal` is never used
+  --> src/native/terminal.rs:37:19
+   |
+36 | impl Server {
+   | ----------- method in this implementation
+37 |     pub(crate) fn terminal(&mut self, request: &str) -> Result<i64> {
+   |                   ^^^^^^^^
+
+warning: type alias `Outcome` is never used
+ --> src/native/login.rs:4:6
+  |
+4 | type Outcome<T> = std::result::Result<T, &'static str>;
+  |      ^^^^^^^
+
+warning: function `browser_url` is never used
+ --> src/native/login.rs:8:4
+  |
+8 | fn browser_url(raw: &str) -> Outcome<Url> {
+  |    ^^^^^^^^^^^
+
+warning: method `browser_login` is never used
+  --> src/native/login.rs:40:8
+   |
+39 | impl Server {
+   | ----------- method in this implementation
+40 |     fn browser_login(
+   |        ^^^^^^^^^^^^^
+
+warning: method `login_chatgpt` is never used
+   --> src/native/login.rs:114:19
+    |
+113 | impl Registry {
+    | ------------- method in this implementation
+114 |     pub(crate) fn login_chatgpt(
+    |                   ^^^^^^^^^^^^^
+
+warning: enum `IntegrityLevel` is never used
+  --> src/process_host_unsupported.rs:11:10
+   |
+11 | pub enum IntegrityLevel {
+   |          ^^^^^^^^^^^^^^
+
+warning: struct `Identity` is never constructed
+  --> src/process_host_unsupported.rs:14:12
+   |
+14 | pub struct Identity {
+   |            ^^^^^^^^
+
+warning: associated items `spawn`, `active`, and `terminate` are never used
+  --> src/process_host_unsupported.rs:23:12
+   |
+22 | impl ProcessTree {
+   | ---------------- associated items in this implementation
+23 |     pub fn spawn(
+   |            ^^^^^
+...
+45 |     pub fn active(&self) -> io::Result<u32> {
+   |            ^^^^^^
+...
+52 |     pub fn terminate(&self) -> io::Result<()> {
+   |            ^^^^^^^^^
+
+warning: method `identify` is never used
+  --> src/runtime.rs:17:12
+   |
+16 | impl Registry {
+   | ------------- method in this implementation
+17 |     pub fn identify(&mut self, runtime: &str) -> Result<()> {
+   |            ^^^^^^^^
+
+warning: methods `execute` and `reconcile` are never used
+   --> src/runtime.rs:31:12
+    |
+ 30 | impl Core {
+    | --------- methods in this implementation
+ 31 |     pub fn execute(&self, req: Request) -> Result<()> {
+    |            ^^^^^^^
+...
+112 |     pub fn reconcile(&self, runtime: &str, session: i64) -> Result<()> {
+    |            ^^^^^^^^^
+
+warning: function `ready` is never used
+   --> src/runtime.rs:139:4
+    |
+139 | fn ready(server: &mut Server) {
+    |    ^^^^^
+
+warning: constant `WORKSPACE_SCHEMA_VERSION` is never used
+  --> src/store.rs:10:11
+   |
+10 | pub const WORKSPACE_SCHEMA_VERSION: u32 = 9;
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `WORKSPACE_SCHEMA_VERSION_I64` is never used
+  --> src/store.rs:11:7
+   |
+11 | const WORKSPACE_SCHEMA_VERSION_I64: i64 = WORKSPACE_SCHEMA_VERSION as i64;
+   |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: struct `Store` is never constructed
+  --> src/store.rs:13:12
+   |
+13 | pub struct Store(pub(crate) Connection);
+   |            ^^^^^
+
+warning: enum `Edit` is never used
+  --> src/store.rs:17:10
+   |
+17 | pub enum Edit {
+   |          ^^^^
+
+warning: function `valid` is never used
+  --> src/store.rs:52:4
+   |
+52 | fn valid(s: &str, max: usize) -> Result<&str> {
+   |    ^^^^^
+
+warning: function `valid_effort` is never used
+  --> src/store.rs:60:4
+   |
+60 | fn valid_effort(effort: Option<&str>) -> Result<Option<&str>> {
+   |    ^^^^^^^^^^^^
+
+warning: function `changed` is never used
+  --> src/store.rs:73:4
+   |
+73 | fn changed(n: usize) -> Result<()> {
+   |    ^^^^^^^
+
+warning: multiple associated items are never used
+   --> src/store.rs:82:12
+    |
+ 81 | impl Store {
+    | ---------- associated items in this implementation
+ 82 |     pub fn open(path: &Path) -> Result<Self> {
+    |            ^^^^
+...
+147 |     pub fn schema_version(&self) -> u32 {
+    |            ^^^^^^^^^^^^^^
+...
+156 |     pub fn unsettled_turn_count(&self) -> Result<usize> {
+    |            ^^^^^^^^^^^^^^^^^^^^
+...
+167 |     pub fn backup_to(&self, destination: &Path) -> Result<()> {
+    |            ^^^^^^^^^
+...
+188 |     pub fn require_project(&self, project_id: i64) -> Result<()> {
+    |            ^^^^^^^^^^^^^^^
+...
+193 |     pub fn project_folder(&self, project_id: i64) -> Result<Option<crate::project_folder::ProjectFolder>> {
+    |            ^^^^^^^^^^^^^^
+...
+208 |     pub fn bind_project_folder(&mut self, project_id: i64, path: &str) -> Result<crate::project_folder::ProjectFolder> {
+    |            ^^^^^^^^^^^^^^^^^^^
+...
+230 |     pub fn unbind_project_folder(&mut self, project_id: i64) -> Result<()> {
+    |            ^^^^^^^^^^^^^^^^^^^^^
+...
+236 |     pub fn edit(&mut self, edit: Edit) -> Result<Value> {
+    |            ^^^^
+...
+299 |     pub fn snapshot(&self) -> Result<Value> {
+    |            ^^^^^^^^
+...
+318 |     pub fn thread(&self, session: i64) -> Result<Option<String>> {
+    |            ^^^^^^
+...
+329 |     pub fn runtime_id(&self) -> Result<String> {
+    |            ^^^^^^^^^^
+...
+334 |     pub fn check_request(&self, request: &str, prompt: &str) -> Result<()> {
+    |            ^^^^^^^^^^^^^
+...
+356 |     pub fn last_turn(&self, session: i64) -> Result<Option<String>> {
+    |            ^^^^^^^^^
+...
+359 |     pub fn unresolved(&self, session: i64) -> Result<(i64, String, String, Option<String>)> {
+    |            ^^^^^^^^^^
+...
+362 |     pub fn acknowledge(&self, id: i64, turn: &str) -> Result<()> {
+    |            ^^^^^^^^^^^
+...
+368 |     pub fn reconcile(&self, id: i64, turn: &str, reply: &str) -> Result<()> {
+    |            ^^^^^^^^^
+...
+392 |     pub fn reserve(
+    |            ^^^^^^^
+...
+419 |     pub fn finish(&self, id: i64, reply: Option<(&str, &str)>) -> Result<()> {
+    |            ^^^^^^
+
+warning: struct `ProjectFolder` is never constructed
+ --> src/project_folder.rs:5:12
+  |
+5 | pub struct ProjectFolder {
+  |            ^^^^^^^^^^^^^
+
+warning: method `inspect_git` is never used
+  --> src/project_folder.rs:13:12
+   |
+12 | impl ProjectFolder {
+   | ------------------ method in this implementation
+13 |     pub fn inspect_git(mut self) -> Self {
+   |            ^^^^^^^^^^^
+
+warning: function `validated_folder` is never used
+  --> src/project_folder.rs:19:8
+   |
+19 | pub fn validated_folder(path: &Path) -> Result<String, String> {
+   |        ^^^^^^^^^^^^^^^^
+
+warning: struct `GitMetadata` is never constructed
+ --> src/project_folder_git.rs:4:12
+  |
+4 | pub struct GitMetadata {
+  |            ^^^^^^^^^^^
+
+warning: associated function `new` is never used
+  --> src/project_folder_git.rs:11:8
+   |
+10 | impl GitMetadata {
+   | ---------------- associated function in this implementation
+11 |     fn new(state: &'static str) -> Self { Self { state, branch: None, head: None, remote: None } }
+   |        ^^^
+
+warning: function `inspect` is never used
+   --> src/project_folder_git.rs:114:8
+    |
+114 | pub fn inspect(path: &Path) -> GitMetadata {
+    |        ^^^^^^^
+
+warning: function `packed_ref` is never used
+   --> src/project_folder_git.rs:121:4
+    |
+121 | fn packed_ref(source: &str, expected: &str) -> Option<String> {
+    |    ^^^^^^^^^^
+
+warning: function `find_origin` is never used
+   --> src/project_folder_git.rs:129:4
+    |
+129 | fn find_origin(source: &str) -> Option<String> {
+    |    ^^^^^^^^^^^
+
+warning: function `parse_head` is never used
+   --> src/project_folder_git.rs:152:8
+    |
+152 | pub fn parse_head(input: &str) -> Option<String> {
+    |        ^^^^^^^^^^
+
+warning: function `is_oid` is never used
+   --> src/project_folder_git.rs:164:4
+    |
+164 | fn is_oid(s: &str) -> bool {
+    |    ^^^^^^
+
+warning: function `safe_component` is never used
+   --> src/project_folder_git.rs:168:4
+    |
+168 | fn safe_component(c: &str) -> bool {
+    |    ^^^^^^^^^^^^^^
+
+warning: function `redact_remote` is never used
+   --> src/project_folder_git.rs:180:8
+    |
+180 | pub fn redact_remote(value: &str) -> Option<String> {
+    |        ^^^^^^^^^^^^^
+
+warning: constant `OFFICIAL_ISSUES_READONLY_ENDPOINT` is never used
+  --> src/github_mcp.rs:21:11
+   |
+21 | pub const OFFICIAL_ISSUES_READONLY_ENDPOINT: &str =
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `OFFICIAL_PULL_REQUESTS_READONLY_ENDPOINT` is never used
+  --> src/github_mcp.rs:23:11
+   |
+23 | pub const OFFICIAL_PULL_REQUESTS_READONLY_ENDPOINT: &str =
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `OFFICIAL_REPOS_READONLY_ENDPOINT` is never used
+  --> src/github_mcp.rs:25:11
+   |
+25 | pub const OFFICIAL_REPOS_READONLY_ENDPOINT: &str =
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `ISSUE_LIST_TOOL` is never used
+  --> src/github_mcp.rs:27:11
+   |
+27 | pub const ISSUE_LIST_TOOL: &str = "list_issues";
+   |           ^^^^^^^^^^^^^^^
+
+warning: constant `PULL_REQUEST_LIST_TOOL` is never used
+  --> src/github_mcp.rs:28:11
+   |
+28 | pub const PULL_REQUEST_LIST_TOOL: &str = "list_pull_requests";
+   |           ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `BRANCH_LIST_TOOL` is never used
+  --> src/github_mcp.rs:29:11
+   |
+29 | pub const BRANCH_LIST_TOOL: &str = "list_branches";
+   |           ^^^^^^^^^^^^^^^^
+
+warning: constant `COMMIT_LIST_TOOL` is never used
+  --> src/github_mcp.rs:30:11
+   |
+30 | pub const COMMIT_LIST_TOOL: &str = "list_commits";
+   |           ^^^^^^^^^^^^^^^^
+
+warning: constant `REPOSITORY_SEARCH_TOOL` is never used
+  --> src/github_mcp.rs:31:11
+   |
+31 | pub const REPOSITORY_SEARCH_TOOL: &str = "search_repositories";
+   |           ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `LOCAL_FIXTURE_SOURCE` is never used
+  --> src/github_mcp.rs:32:11
+   |
+32 | pub const LOCAL_FIXTURE_SOURCE: &str = "local_fixture";
+   |           ^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `LIVE_SOURCE` is never used
+  --> src/github_mcp.rs:33:11
+   |
+33 | pub const LIVE_SOURCE: &str = "github_mcp";
+   |           ^^^^^^^^^^^
+
+warning: constant `LOCAL_FIXTURE_NOTICE` is never used
+  --> src/github_mcp.rs:34:7
+   |
+34 | const LOCAL_FIXTURE_NOTICE: &str =
+   |       ^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `LIVE_NOTICE` is never used
+  --> src/github_mcp.rs:36:7
+   |
+36 | const LIVE_NOTICE: &str = "已通过官方 GitHub MCP 远程只读端点读取 GitHub 数据。";
+   |       ^^^^^^^^^^^
+
+warning: constant `MCP_PROTOCOL_VERSION` is never used
+  --> src/github_mcp.rs:37:7
+   |
+37 | const MCP_PROTOCOL_VERSION: &str = "2025-06-18";
+   |       ^^^^^^^^^^^^^^^^^^^^
+
+warning: struct `ProjectGithubMcp` is never constructed
+  --> src/github_mcp.rs:41:12
+   |
+41 | pub struct ProjectGithubMcp {
+   |            ^^^^^^^^^^^^^^^^
+
+warning: variants `Issues`, `Repository`, `PullRequests`, `Branches`, and `Commits` are never constructed
+   --> src/github_mcp.rs:158:5
+    |
+157 | pub enum GithubReadResult {
+    |          ---------------- variants in this enum
+158 |     Issues(IssueListResult),
+    |     ^^^^^^
+159 |     Repository(RepositoryViewResult),
+    |     ^^^^^^^^^^
+160 |     PullRequests(PullRequestListResult),
+    |     ^^^^^^^^^^^^
+161 |     Branches(BranchListResult),
+    |     ^^^^^^^^
+162 |     Commits(CommitListResult),
+    |     ^^^^^^^
+    |
+    = note: `GithubReadResult` has a derived impl for the trait `Debug`, but this is intentionally ignored during dead code analysis
+
+warning: struct `ToolCallRequest` is never constructed
+   --> src/github_mcp.rs:167:12
+    |
+167 | pub struct ToolCallRequest {
+    |            ^^^^^^^^^^^^^^^
+
+warning: struct `GateError` is never constructed
+   --> src/github_mcp.rs:176:12
+    |
+176 | pub struct GateError {
+    |            ^^^^^^^^^
+
+warning: associated function `new` is never used
+   --> src/github_mcp.rs:182:12
+    |
+181 | impl GateError {
+    | -------------- associated function in this implementation
+182 |     pub fn new(code: &'static str, message: impl Into<String>) -> Self {
+    |            ^^^
+
+warning: function `invalid_repository` is never used
+   --> src/github_mcp.rs:195:4
+    |
+195 | fn invalid_repository() -> GateError {
+    |    ^^^^^^^^^^^^^^^^^^
+
+warning: function `project_not_found` is never used
+   --> src/github_mcp.rs:202:4
+    |
+202 | fn project_not_found() -> GateError {
+    |    ^^^^^^^^^^^^^^^^^
+
+warning: function `not_bound` is never used
+   --> src/github_mcp.rs:206:4
+    |
+206 | fn not_bound() -> GateError {
+    |    ^^^^^^^^^
+
+warning: function `repository_mismatch` is never used
+   --> src/github_mcp.rs:210:4
+    |
+210 | fn repository_mismatch() -> GateError {
+    |    ^^^^^^^^^^^^^^^^^^^
+
+warning: function `not_enabled` is never used
+   --> src/github_mcp.rs:214:4
+    |
+214 | fn not_enabled() -> GateError {
+    |    ^^^^^^^^^^^
+
+warning: function `invalid_arguments` is never used
+   --> src/github_mcp.rs:218:4
+    |
+218 | fn invalid_arguments(message: impl Into<String>) -> GateError {
+    |    ^^^^^^^^^^^^^^^^^
+
+warning: function `storage_error` is never used
+   --> src/github_mcp.rs:222:4
+    |
+222 | fn storage_error(error: impl std::fmt::Display) -> GateError {
+    |    ^^^^^^^^^^^^^
+
+warning: function `invalid_response` is never used
+   --> src/github_mcp.rs:226:4
+    |
+226 | fn invalid_response(message: impl Into<String>) -> GateError {
+    |    ^^^^^^^^^^^^^^^^
+
+warning: function `valid_owner` is never used
+   --> src/github_mcp.rs:230:4
+    |
+230 | fn valid_owner(value: &str) -> bool {
+    |    ^^^^^^^^^^^
+
+warning: function `valid_repo` is never used
+   --> src/github_mcp.rs:238:4
+    |
+238 | fn valid_repo(value: &str) -> bool {
+    |    ^^^^^^^^^^
+
+warning: function `normalize_repository` is never used
+   --> src/github_mcp.rs:248:8
+    |
+248 | pub fn normalize_repository(input: &str) -> Result<String, GateError> {
+    |        ^^^^^^^^^^^^^^^^^^^^
+
+warning: function `now_ms` is never used
+   --> src/github_mcp.rs:275:4
+    |
+275 | fn now_ms() -> Result<i64, GateError> {
+    |    ^^^^^^
+
+warning: function `project_exists` is never used
+   --> src/github_mcp.rs:283:4
+    |
+283 | fn project_exists(store: &Store, project_id: i64) -> Result<bool, GateError> {
+    |    ^^^^^^^^^^^^^^
+
+warning: function `load_binding` is never used
+   --> src/github_mcp.rs:298:4
+    |
+298 | fn load_binding(store: &Store, project_id: i64) -> Result<Option<ProjectGithubMcp>, GateError> {
+    |    ^^^^^^^^^^^^
+
+warning: function `read_project_github_mcp` is never used
+   --> src/github_mcp.rs:318:8
+    |
+318 | pub fn read_project_github_mcp(
+    |        ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `save_project_github_repository` is never used
+   --> src/github_mcp.rs:330:8
+    |
+330 | pub fn save_project_github_repository(
+    |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `set_project_github_mcp_enabled` is never used
+   --> src/github_mcp.rs:368:8
+    |
+368 | pub fn set_project_github_mcp_enabled(
+    |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: struct `AuthorizedCall` is never constructed
+   --> src/github_mcp.rs:397:12
+    |
+397 | pub struct AuthorizedCall {
+    |            ^^^^^^^^^^^^^^
+
+warning: function `canonical_issue_list_arguments` is never used
+   --> src/github_mcp.rs:405:4
+    |
+405 | fn canonical_issue_list_arguments(
+    |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `bounded_per_page` is never used
+   --> src/github_mcp.rs:466:4
+    |
+466 | fn bounded_per_page(
+    |    ^^^^^^^^^^^^^^^^
+
+warning: function `bound_owner_repo` is never used
+   --> src/github_mcp.rs:481:4
+    |
+481 | fn bound_owner_repo<'a>(
+    |    ^^^^^^^^^^^^^^^^
+
+warning: function `canonical_pull_request_list_arguments` is never used
+   --> src/github_mcp.rs:514:4
+    |
+514 | fn canonical_pull_request_list_arguments(
+    |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `canonical_branch_list_arguments` is never used
+   --> src/github_mcp.rs:547:4
+    |
+547 | fn canonical_branch_list_arguments(
+    |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `safe_commit_ref` is never used
+   --> src/github_mcp.rs:561:4
+    |
+561 | fn safe_commit_ref(value: &str) -> bool {
+    |    ^^^^^^^^^^^^^^^
+
+warning: function `canonical_commit_list_arguments` is never used
+   --> src/github_mcp.rs:574:4
+    |
+574 | fn canonical_commit_list_arguments(
+    |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `canonical_repository_search_arguments` is never used
+   --> src/github_mcp.rs:600:4
+    |
+600 | fn canonical_repository_search_arguments(
+    |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `canonical_read_arguments` is never used
+   --> src/github_mcp.rs:617:4
+    |
+617 | fn canonical_read_arguments(
+    |    ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `read_tool_endpoint` is never used
+   --> src/github_mcp.rs:632:4
+    |
+632 | fn read_tool_endpoint(tool: &str) -> Option<&'static str> {
+    |    ^^^^^^^^^^^^^^^^^^
+
+warning: function `authorize_call` is never used
+   --> src/github_mcp.rs:646:8
+    |
+646 | pub fn authorize_call(
+    |        ^^^^^^^^^^^^^^
+
+warning: function `with_authorized_call` is never used
+   --> src/github_mcp.rs:703:4
+    |
+703 | fn with_authorized_call<T, F>(
+    |    ^^^^^^^^^^^^^^^^^^^^
+
+warning: function `fixture_issues` is never used
+   --> src/github_mcp.rs:715:4
+    |
+715 | fn fixture_issues() -> Vec<Value> {
+    |    ^^^^^^^^^^^^^^
+
+warning: function `local_fixture_response` is never used
+   --> src/github_mcp.rs:744:4
+    |
+744 | fn local_fixture_response(call: &AuthorizedCall) -> Result<Value, GateError> {
+    |    ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `content_text` is never used
+   --> src/github_mcp.rs:783:4
+    |
+783 | fn content_text(result: &Value) -> Option<String> {
+    |    ^^^^^^^^^^^^
+
+warning: function `parse_issue_row` is never used
+   --> src/github_mcp.rs:797:4
+    |
+797 | fn parse_issue_row(item: &Value) -> Result<IssueRow, GateError> {
+    |    ^^^^^^^^^^^^^^^
+
+warning: function `tool_result_payload` is never used
+   --> src/github_mcp.rs:841:4
+    |
+841 | fn tool_result_payload(result: &Value) -> Result<Value, GateError> {
+    |    ^^^^^^^^^^^^^^^^^^^
+
+warning: function `parse_issue_list_payload` is never used
+   --> src/github_mcp.rs:864:4
+    |
+864 | fn parse_issue_list_payload(payload: &Value) -> Result<(Vec<IssueRow>, Option<u64>), GateError> {
+    |    ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `parse_issue_list_result` is never used
+   --> src/github_mcp.rs:875:4
+    |
+875 | fn parse_issue_list_result(result: &Value) -> Result<(Vec<IssueRow>, Option<u64>), GateError> {
+    |    ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `optional_text` is never used
+   --> src/github_mcp.rs:879:4
+    |
+879 | fn optional_text(value: &Value, key: &str) -> Option<String> {
+    |    ^^^^^^^^^^^^^
+
+warning: function `valid_object_sha` is never used
+   --> src/github_mcp.rs:883:4
+    |
+883 | fn valid_object_sha(value: &str) -> bool {
+    |    ^^^^^^^^^^^^^^^^
+
+warning: function `parse_pull_request_row` is never used
+   --> src/github_mcp.rs:887:4
+    |
+887 | fn parse_pull_request_row(item: &Value) -> Result<PullRequestRow, GateError> {
+    |    ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `parse_pull_request_list_payload` is never used
+   --> src/github_mcp.rs:913:4
+    |
+913 | fn parse_pull_request_list_payload(payload: &Value) -> Result<Vec<PullRequestRow>, GateError> {
+    |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `parse_branch_row` is never used
+   --> src/github_mcp.rs:920:4
+    |
+920 | fn parse_branch_row(item: &Value) -> Result<BranchRow, GateError> {
+    |    ^^^^^^^^^^^^^^^^
+
+warning: function `parse_branch_list_payload` is never used
+   --> src/github_mcp.rs:940:4
+    |
+940 | fn parse_branch_list_payload(payload: &Value) -> Result<Vec<BranchRow>, GateError> {
+    |    ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `parse_commit_row` is never used
+   --> src/github_mcp.rs:947:4
+    |
+947 | fn parse_commit_row(item: &Value) -> Result<CommitRow, GateError> {
+    |    ^^^^^^^^^^^^^^^^
+
+warning: function `parse_commit_list_payload` is never used
+   --> src/github_mcp.rs:978:4
+    |
+978 | fn parse_commit_list_payload(payload: &Value) -> Result<Vec<CommitRow>, GateError> {
+    |    ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `parse_repository_info_payload` is never used
+   --> src/github_mcp.rs:985:4
+    |
+985 | fn parse_repository_info_payload(
+    |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `parse_issue_list_response` is never used
+    --> src/github_mcp.rs:1019:4
+     |
+1019 | fn parse_issue_list_response(
+     |    ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `call_local_fixture_list_issues` is never used
+    --> src/github_mcp.rs:1034:8
+     |
+1034 | pub fn call_local_fixture_list_issues(
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `github_cli_token` is never used
+    --> src/github_mcp.rs:1053:4
+     |
+1053 | fn github_cli_token() -> Result<String, GateError> {
+     |    ^^^^^^^^^^^^^^^^
+
+warning: struct `McpHttpReply` is never constructed
+    --> src/github_mcp.rs:1081:8
+     |
+1081 | struct McpHttpReply {
+     |        ^^^^^^^^^^^^
+
+warning: function `github_mcp_network_error` is never used
+    --> src/github_mcp.rs:1086:4
+     |
+1086 | fn github_mcp_network_error(error: &reqwest::Error) -> GateError {
+     |    ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `parse_mcp_messages` is never used
+    --> src/github_mcp.rs:1097:4
+     |
+1097 | fn parse_mcp_messages(
+     |    ^^^^^^^^^^^^^^^^^^
+
+warning: function `rpc_result_for_id` is never used
+    --> src/github_mcp.rs:1148:4
+     |
+1148 | fn rpc_result_for_id(messages: &[Value], id: i64) -> Result<Value, GateError> {
+     |    ^^^^^^^^^^^^^^^^^
+
+warning: function `mcp_post_blocking` is never used
+    --> src/github_mcp.rs:1171:4
+     |
+1171 | fn mcp_post_blocking(
+     |    ^^^^^^^^^^^^^^^^^
+
+warning: function `live_tool_result_payload` is never used
+    --> src/github_mcp.rs:1222:4
+     |
+1222 | fn live_tool_result_payload(call: &AuthorizedCall) -> Result<Value, GateError> {
+     |    ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `call_live_authorized` is never used
+    --> src/github_mcp.rs:1289:8
+     |
+1289 | pub fn call_live_authorized(call: &AuthorizedCall) -> Result<GithubReadResult, GateError> {
+     |        ^^^^^^^^^^^^^^^^^^^^
+
+warning: function `call_live_list_issues_authorized` is never used
+    --> src/github_mcp.rs:1327:8
+     |
+1327 | pub fn call_live_list_issues_authorized(
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `call_live_list_issues` is never used
+    --> src/github_mcp.rs:1340:8
+     |
+1340 | pub fn call_live_list_issues(
+     |        ^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `ISSUER` is never used
+  --> src/google_identity.rs:19:7
+   |
+19 | const ISSUER: &str = "https://accounts.google.com";
+   |       ^^^^^^
+
+warning: constant `DISCOVERY` is never used
+  --> src/google_identity.rs:20:7
+   |
+20 | const DISCOVERY: &str = "https://accounts.google.com/.well-known/openid-configuration";
+   |       ^^^^^^^^^
+
+warning: constant `AUTHORIZE` is never used
+  --> src/google_identity.rs:21:7
+   |
+21 | const AUTHORIZE: &str = "https://accounts.google.com/o/oauth2/v2/auth";
+   |       ^^^^^^^^^
+
+warning: constant `TOKEN` is never used
+  --> src/google_identity.rs:22:7
+   |
+22 | const TOKEN: &str = "https://oauth2.googleapis.com/token";
+   |       ^^^^^
+
+warning: constant `JWKS` is never used
+  --> src/google_identity.rs:23:7
+   |
+23 | const JWKS: &str = "https://www.googleapis.com/oauth2/v3/certs";
+   |       ^^^^
+
+warning: constant `CALLBACK` is never used
+  --> src/google_identity.rs:24:7
+   |
+24 | const CALLBACK: &str = "/google-identity/callback";
+   |       ^^^^^^^^
+
+warning: constant `CLIENT_ENV` is never used
+  --> src/google_identity.rs:25:7
+   |
+25 | const CLIENT_ENV: &str = "LIBRAVION_GOOGLE_CLIENT_ID";
+   |       ^^^^^^^^^^
+
+warning: constant `CLIENT_SECRET_ENV` is never used
+  --> src/google_identity.rs:26:7
+   |
+26 | const CLIENT_SECRET_ENV: &str = "LIBRAVION_GOOGLE_CLIENT_SECRET";
+   |       ^^^^^^^^^^^^^^^^^
+
+warning: constant `WAIT` is never used
+  --> src/google_identity.rs:27:7
+   |
+27 | const WAIT: Duration = Duration::from_secs(180);
+   |       ^^^^
+
+warning: constant `HTTP_LIMIT` is never used
+  --> src/google_identity.rs:28:7
+   |
+28 | const HTTP_LIMIT: u64 = 64 * 1024;
+   |       ^^^^^^^^^^
+
+warning: constant `CALLBACK_LIMIT` is never used
+  --> src/google_identity.rs:29:7
+   |
+29 | const CALLBACK_LIMIT: usize = 8192;
+   |       ^^^^^^^^^^^^^^
+
+warning: constant `STORE_LIMIT` is never used
+  --> src/google_identity.rs:30:7
+   |
+30 | const STORE_LIMIT: u64 = 16 * 1024;
+   |       ^^^^^^^^^^^
+
+warning: struct `VerifiedIdentity` is never constructed
+  --> src/google_identity.rs:33:12
+   |
+33 | pub struct VerifiedIdentity {
+   |            ^^^^^^^^^^^^^^^^
+
+warning: enum `View` is never used
+  --> src/google_identity.rs:43:10
+   |
+43 | pub enum View {
+   |          ^^^^
+
+warning: enum `Failure` is never used
+  --> src/google_identity.rs:58:10
+   |
+58 | pub enum Failure {
+   |          ^^^^^^^
+
+warning: struct `Host` is never constructed
+  --> src/google_identity.rs:68:12
+   |
+68 | pub struct Host {
+   |            ^^^^
+
+warning: struct `Attempt` is never constructed
+  --> src/google_identity.rs:76:8
+   |
+76 | struct Attempt {
+   |        ^^^^^^^
+
+warning: function `now_secs` is never used
+  --> src/google_identity.rs:81:4
+   |
+81 | fn now_secs() -> u64 {
+   |    ^^^^^^^^
+
+warning: function `client_id` is never used
+  --> src/google_identity.rs:88:4
+   |
+88 | fn client_id(raw: &str) -> Option<ClientId> {
+   |    ^^^^^^^^^
+
+warning: function `client_secret` is never used
+   --> src/google_identity.rs:101:4
+    |
+101 | fn client_secret(raw: &str) -> Option<ClientSecret> {
+    |    ^^^^^^^^^^^^^
+
+warning: function `configured_client` is never used
+   --> src/google_identity.rs:109:4
+    |
+109 | fn configured_client() -> (Option<ClientId>, Option<ClientSecret>) {
+    |    ^^^^^^^^^^^^^^^^^
+
+warning: function `dpapi_protect` is never used
+   --> src/google_identity.rs:197:4
+    |
+197 | fn dpapi_protect(_plaintext: &[u8]) -> io::Result<Vec<u8>> {
+    |    ^^^^^^^^^^^^^
+
+warning: function `dpapi_unprotect` is never used
+   --> src/google_identity.rs:202:4
+    |
+202 | fn dpapi_unprotect(_ciphertext: &[u8]) -> io::Result<Vec<u8>> {
+    |    ^^^^^^^^^^^^^^^
+
+warning: function `validate_identity` is never used
+   --> src/google_identity.rs:206:4
+    |
+206 | fn validate_identity(id: &VerifiedIdentity) -> bool {
+    |    ^^^^^^^^^^^^^^^^^
+
+warning: function `save_identity` is never used
+   --> src/google_identity.rs:218:4
+    |
+218 | fn save_identity(path: &Path, identity: &VerifiedIdentity) -> io::Result<()> {
+    |    ^^^^^^^^^^^^^
+
+warning: function `load_identity` is never used
+   --> src/google_identity.rs:239:4
+    |
+239 | fn load_identity(path: &Path) -> Option<VerifiedIdentity> {
+    |    ^^^^^^^^^^^^^
+
+warning: function `remove_identity_file` is never used
+   --> src/google_identity.rs:250:4
+    |
+250 | fn remove_identity_file(path: &Path) {
+    |    ^^^^^^^^^^^^^^^^^^^^
+
+warning: multiple associated items are never used
+   --> src/google_identity.rs:272:8
+    |
+266 | impl Host {
+    | --------- associated items in this implementation
+...
+272 |     fn new_with_secret(
+    |        ^^^^^^^^^^^^^^^
+...
+297 |     pub fn attach_store(&self, path: PathBuf) {
+    |            ^^^^^^^^^^^^
+...
+316 |     pub(crate) fn login_in_progress(&self) -> bool {
+    |                   ^^^^^^^^^^^^^^^^^
+...
+320 |     fn view(&self) -> Result<View, &'static str> {
+    |        ^^^^
+...
+327 |     fn begin(&self) -> Result<(u64, ClientId, Option<ClientSecret>), &'static str> {
+    |        ^^^^^
+...
+342 |     fn active(&self, ticket: u64) -> bool {
+    |        ^^^^^^
+...
+351 |     fn complete(&self, ticket: u64, outcome: Result<VerifiedIdentity, Failure>) {
+    |        ^^^^^^^^
+...
+386 |     fn clear(&self) -> Result<View, &'static str> {
+    |        ^^^^^
+...
+409 |     fn cancel_waiting_on_close(&self) {
+    |        ^^^^^^^^^^^^^^^^^^^^^^^
+...
+423 |     fn open_if_current(&self, ticket: u64, url: &openidconnect::url::Url) -> Result<(), Failure> {
+    |        ^^^^^^^^^^^^^^^
+
+warning: function `google_identity_status` is never used
+   --> src/google_identity.rs:437:8
+    |
+437 | pub fn google_identity_status(window: WebviewWindow, host: State<'_, Host>) -> crate::Ipc<View> {
+    |        ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `google_identity_start` is never used
+   --> src/google_identity.rs:443:8
+    |
+443 | pub fn google_identity_start(window: WebviewWindow, host: State<'_, Host>, core: State<'_, crate::Core>) -> crate::Ipc<View> {
+    |        ^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `google_identity_clear` is never used
+   --> src/google_identity.rs:456:8
+    |
+456 | pub fn google_identity_clear(window: WebviewWindow, host: State<'_, Host>) -> crate::Ipc<View> {
+    |        ^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `clear_on_close` is never used
+   --> src/google_identity.rs:461:8
+    |
+461 | pub fn clear_on_close(window: &tauri::Window) {
+    |        ^^^^^^^^^^^^^^
+
+warning: function `run` is never used
+   --> src/google_identity.rs:467:4
+    |
+467 | fn run(
+    |    ^^^
+
+warning: function `discover` is never used
+   --> src/google_identity.rs:506:4
+    |
+506 | fn discover<C: SyncHttpClient>(http: &C) -> Result<CoreProviderMetadata, Failure> {
+    |    ^^^^^^^^
+
+warning: function `authorize_and_finish` is never used
+   --> src/google_identity.rs:520:4
+    |
+520 | fn authorize_and_finish<C: SyncHttpClient>(
+    |    ^^^^^^^^^^^^^^^^^^^^
+
+warning: function `google_http_target` is never used
+   --> src/google_identity.rs:584:4
+    |
+584 | fn google_http_target(request: &HttpRequest) -> bool {
+    |    ^^^^^^^^^^^^^^^^^^
+
+warning: function `google_https` is never used
+   --> src/google_identity.rs:594:4
+    |
+594 | fn google_https(
+    |    ^^^^^^^^^^^^
+
+warning: function `open_default_browser` is never used
+   --> src/google_identity.rs:649:4
+    |
+649 | fn open_default_browser(_: &openidconnect::url::Url) -> Result<(), Failure> {
+    |    ^^^^^^^^^^^^^^^^^^^^
+
+warning: function `open_codex_browser` is never used
+   --> src/google_identity.rs:653:15
+    |
+653 | pub(crate) fn open_codex_browser(url: &url::Url) -> bool {
+    |               ^^^^^^^^^^^^^^^^^^
+
+warning: enum `CallbackResult` is never used
+   --> src/google_identity.rs:657:6
+    |
+657 | enum CallbackResult {
+    |      ^^^^^^^^^^^^^^
+
+warning: function `parse_callback` is never used
+   --> src/google_identity.rs:663:4
+    |
+663 | fn parse_callback(bytes: &[u8], expected_host: &str, state: &CsrfToken) -> CallbackResult {
+    |    ^^^^^^^^^^^^^^
+
+warning: function `read_callback` is never used
+   --> src/google_identity.rs:722:4
+    |
+722 | fn read_callback(stream: &mut TcpStream, bound: Instant) -> io::Result<Vec<u8>> {
+    |    ^^^^^^^^^^^^^
+
+warning: function `wait_for_code` is never used
+   --> src/google_identity.rs:743:4
+    |
+743 | fn wait_for_code(
+    |    ^^^^^^^^^^^^^
+
+warning: constant `RELEASE_REPO` is never used
+  --> src/updates.rs:29:11
+   |
+29 | pub const RELEASE_REPO: &str = "waynewayne893/Libravion";
+   |           ^^^^^^^^^^^^
+
+warning: constant `STATE_SCHEMA` is never used
+  --> src/updates.rs:30:7
+   |
+30 | const STATE_SCHEMA: u32 = 1;
+   |       ^^^^^^^^^^^^
+
+warning: constant `MANIFEST_ASSET` is never used
+  --> src/updates.rs:31:7
+   |
+31 | const MANIFEST_ASSET: &str = "latest.json";
+   |       ^^^^^^^^^^^^^^
+
+warning: constant `UPDATE_TIMEOUT` is never used
+  --> src/updates.rs:32:7
+   |
+32 | const UPDATE_TIMEOUT: Duration = Duration::from_secs(600);
+   |       ^^^^^^^^^^^^^^
+
+warning: constant `RELEASES_TIMEOUT` is never used
+  --> src/updates.rs:33:7
+   |
+33 | const RELEASES_TIMEOUT: Duration = Duration::from_secs(25);
+   |       ^^^^^^^^^^^^^^^^
+
+warning: constant `MAX_NOTES_CHARS` is never used
+  --> src/updates.rs:34:7
+   |
+34 | const MAX_NOTES_CHARS: usize = 12_000;
+   |       ^^^^^^^^^^^^^^^
+
+warning: constant `SNAPSHOT_SCHEMA` is never used
+  --> src/updates.rs:35:7
+   |
+35 | const SNAPSHOT_SCHEMA: u32 = 1;
+   |       ^^^^^^^^^^^^^^^
+
+warning: constant `RECOVERY_MARKER_SCHEMA` is never used
+  --> src/updates.rs:36:7
+   |
+36 | const RECOVERY_MARKER_SCHEMA: u32 = 1;
+   |       ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `RESTORE_STAGE_NAME` is never used
+  --> src/updates.rs:37:7
+   |
+37 | const RESTORE_STAGE_NAME: &str = "db-restore.stage.sqlite3";
+   |       ^^^^^^^^^^^^^^^^^^
+
+warning: constant `PERSISTENCE_FORMAT_VERSION` is never used
+  --> src/updates.rs:45:11
+   |
+45 | pub const PERSISTENCE_FORMAT_VERSION: u32 = 1;
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `schema_one` is never used
+  --> src/updates.rs:47:4
+   |
+47 | fn schema_one() -> u32 {
+   |    ^^^^^^^^^^
+
+warning: function `now_secs` is never used
+  --> src/updates.rs:51:4
+   |
+51 | fn now_secs() -> u64 {
+   |    ^^^^^^^^
+
+warning: function `now_millis` is never used
+  --> src/updates.rs:58:4
+   |
+58 | fn now_millis() -> u128 {
+   |    ^^^^^^^^^^
+
+warning: function `build_commit` is never used
+  --> src/updates.rs:67:8
+   |
+67 | pub fn build_commit() -> String {
+   |        ^^^^^^^^^^^^
+
+warning: function `configured_pubkey` is never used
+  --> src/updates.rs:77:8
+   |
+77 | pub fn configured_pubkey() -> String {
+   |        ^^^^^^^^^^^^^^^^^
+
+warning: enum `Channel` is never used
+  --> src/updates.rs:86:10
+   |
+86 | pub enum Channel {
+   |          ^^^^^^^
+
+warning: associated items `parse` and `as_str` are never used
+   --> src/updates.rs:93:12
+    |
+ 92 | impl Channel {
+    | ------------ associated items in this implementation
+ 93 |     pub fn parse(value: &str) -> Result<Self, String> {
+    |            ^^^^^
+...
+101 |     pub fn as_str(self) -> &'static str {
+    |            ^^^^^^
+
+warning: function `version_allowed_for_channel` is never used
+   --> src/updates.rs:117:8
+    |
+117 | pub fn version_allowed_for_channel(version: &Version, channel: Channel) -> bool {
+    |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `is_lower_hex` is never used
+   --> src/updates.rs:146:4
+    |
+146 | fn is_lower_hex(value: &str, len: usize) -> bool {
+    |    ^^^^^^^^^^^^
+
+warning: function `sha256_hex` is never used
+   --> src/updates.rs:150:4
+    |
+150 | fn sha256_hex(bytes: &[u8]) -> String {
+    |    ^^^^^^^^^^
+
+warning: function `clipped_notes` is never used
+   --> src/updates.rs:159:4
+    |
+159 | fn clipped_notes(notes: Option<String>) -> String {
+    |    ^^^^^^^^^^^^^
+
+warning: struct `Settings` is never constructed
+   --> src/updates.rs:170:8
+    |
+170 | struct Settings {
+    |        ^^^^^^^^
+
+warning: struct `Pending` is never constructed
+   --> src/updates.rs:188:8
+    |
+188 | struct Pending {
+    |        ^^^^^^^
+
+warning: struct `SnapshotManifest` is never constructed
+   --> src/updates.rs:199:8
+    |
+199 | struct SnapshotManifest {
+    |        ^^^^^^^^^^^^^^^^
+
+warning: struct `RestoreMarker` is never constructed
+   --> src/updates.rs:216:8
+    |
+216 | struct RestoreMarker {
+    |        ^^^^^^^^^^^^^
+
+warning: struct `SnapshotEvidence` is never constructed
+   --> src/updates.rs:231:8
+    |
+231 | struct SnapshotEvidence {
+    |        ^^^^^^^^^^^^^^^^
+
+warning: enum `RecoveryFault` is never used
+   --> src/updates.rs:237:6
+    |
+237 | enum RecoveryFault {
+    |      ^^^^^^^^^^^^^
+
+warning: struct `Outcome` is never constructed
+   --> src/updates.rs:246:12
+    |
+246 | pub struct Outcome {
+    |            ^^^^^^^
+
+warning: struct `State` is never constructed
+   --> src/updates.rs:258:8
+    |
+258 | struct State {
+    |        ^^^^^
+
+warning: struct `RollbackView` is never constructed
+   --> src/updates.rs:288:12
+    |
+288 | pub struct RollbackView {
+    |            ^^^^^^^^^^^^
+
+warning: struct `StatusView` is never constructed
+   --> src/updates.rs:295:12
+    |
+295 | pub struct StatusView {
+    |            ^^^^^^^^^^
+
+warning: struct `UpdateInfo` is never constructed
+   --> src/updates.rs:309:12
+    |
+309 | pub struct UpdateInfo {
+    |            ^^^^^^^^^^
+
+warning: struct `CheckResult` is never constructed
+   --> src/updates.rs:322:12
+    |
+322 | pub struct CheckResult {
+    |            ^^^^^^^^^^^
+
+warning: struct `GithubAsset` is never constructed
+   --> src/updates.rs:334:12
+    |
+334 | pub struct GithubAsset {
+    |            ^^^^^^^^^^^
+
+warning: struct `GithubRelease` is never constructed
+   --> src/updates.rs:340:12
+    |
+340 | pub struct GithubRelease {
+    |            ^^^^^^^^^^^^^
+
+warning: function `release_version` is never used
+   --> src/updates.rs:356:4
+    |
+356 | fn release_version(release: &GithubRelease) -> Option<Version> {
+    |    ^^^^^^^^^^^^^^^
+
+warning: function `release_channel` is never used
+   --> src/updates.rs:363:4
+    |
+363 | fn release_channel(release: &GithubRelease) -> Option<Channel> {
+    |    ^^^^^^^^^^^^^^^
+
+warning: function `has_manifest_asset` is never used
+   --> src/updates.rs:377:4
+    |
+377 | fn has_manifest_asset(release: &GithubRelease) -> bool {
+    |    ^^^^^^^^^^^^^^^^^^
+
+warning: function `select_release` is never used
+   --> src/updates.rs:381:8
+    |
+381 | pub fn select_release<'a>(releases: &'a [GithubRelease], channel: Channel) -> Option<&'a GithubRelease> {
+    |        ^^^^^^^^^^^^^^
+
+warning: function `find_exact_release` is never used
+   --> src/updates.rs:399:4
+    |
+399 | fn find_exact_release<'a>(releases: &'a [GithubRelease], version: &Version) -> Option<&'a GithubRelease> {
+    |    ^^^^^^^^^^^^^^^^^^
+
+warning: function `manifest_url` is never used
+   --> src/updates.rs:408:4
+    |
+408 | fn manifest_url(release: &GithubRelease) -> Result<Url, String> {
+    |    ^^^^^^^^^^^^
+
+warning: function `validate_download_url` is never used
+   --> src/updates.rs:424:4
+    |
+424 | fn validate_download_url(url: &Url, tag: &str) -> Result<(), String> {
+    |    ^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `parse_manifest_meta` is never used
+   --> src/updates.rs:448:4
+    |
+448 | fn parse_manifest_meta(
+    |    ^^^^^^^^^^^^^^^^^^^
+
+warning: function `fetch_releases` is never used
+   --> src/updates.rs:504:4
+    |
+504 | fn fetch_releases(repo: &str) -> Result<Vec<GithubRelease>, String> {
+    |    ^^^^^^^^^^^^^^
+
+warning: function `updater_error` is never used
+   --> src/updates.rs:531:4
+    |
+531 | fn updater_error(error: impl std::fmt::Display) -> String {
+    |    ^^^^^^^^^^^^^
+
+warning: function `build_updater` is never used
+   --> src/updates.rs:535:4
+    |
+535 | fn build_updater(
+    |    ^^^^^^^^^^^^^
+
+warning: struct `Candidate` is never constructed
+   --> src/updates.rs:557:8
+    |
+557 | struct Candidate {
+    |        ^^^^^^^^^
+
+warning: enum `Phase` is never used
+   --> src/updates.rs:564:6
+    |
+564 | enum Phase {
+    |      ^^^^^
+
+warning: struct `Inner` is never constructed
+   --> src/updates.rs:569:8
+    |
+569 | struct Inner {
+    |        ^^^^^
+
+warning: struct `Service` is never constructed
+   --> src/updates.rs:578:12
+    |
+578 | pub struct Service {
+    |            ^^^^^^^
+
+warning: struct `UpdateHold` is never constructed
+   --> src/updates.rs:588:12
+    |
+588 | pub struct UpdateHold {
+    |            ^^^^^^^^^^
+
+warning: struct `AgentOperationGuard` is never constructed
+   --> src/updates.rs:602:12
+    |
+602 | pub struct AgentOperationGuard {
+    |            ^^^^^^^^^^^^^^^^^^^
+
+warning: function `settings_path` is never used
+   --> src/updates.rs:614:4
+    |
+614 | fn settings_path(updater_dir: &Path) -> PathBuf {
+    |    ^^^^^^^^^^^^^
+
+warning: function `state_path` is never used
+   --> src/updates.rs:618:4
+    |
+618 | fn state_path(updater_dir: &Path) -> PathBuf {
+    |    ^^^^^^^^^^
+
+warning: function `write_atomic` is never used
+   --> src/updates.rs:622:4
+    |
+622 | fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    |    ^^^^^^^^^^^^
+
+warning: function `write_json` is never used
+   --> src/updates.rs:645:4
+    |
+645 | fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<(), String> {
+    |    ^^^^^^^^^^
+
+warning: function `quarantine` is never used
+   --> src/updates.rs:650:4
+    |
+650 | fn quarantine(path: &Path, label: &str) -> Option<String> {
+    |    ^^^^^^^^^^
+
+warning: function `load_settings` is never used
+   --> src/updates.rs:659:4
+    |
+659 | fn load_settings(path: &Path, initial_channel: Channel) -> (Settings, Option<String>) {
+    |    ^^^^^^^^^^^^^
+
+warning: function `load_state` is never used
+   --> src/updates.rs:679:4
+    |
+679 | fn load_state(path: &Path) -> (State, Option<String>) {
+    |    ^^^^^^^^^^
+
+warning: function `merge_warning` is never used
+   --> src/updates.rs:696:4
+    |
+696 | fn merge_warning(a: Option<String>, b: Option<String>) -> Option<String> {
+    |    ^^^^^^^^^^^^^
+
+warning: multiple associated items are never used
+    --> src/updates.rs:706:19
+     |
+ 705 | impl Service {
+     | ------------ associated items in this implementation
+ 706 |     pub(crate) fn check_workspace(&self) -> Result<(), String> {
+     |                   ^^^^^^^^^^^^^^^
+...
+ 712 |     pub fn load(data: &AppData, current_version: &str) -> Result<Arc<Self>, String> {
+     |            ^^^^
+...
+ 746 |     pub fn current_version(&self) -> &str {
+     |            ^^^^^^^^^^^^^^^
+...
+ 758 |     pub fn status(&self) -> StatusView {
+     |            ^^^^^^
+...
+ 781 |     pub fn set_channel(&self, channel: Channel) -> Result<StatusView, String> {
+     |            ^^^^^^^^^^^
+...
+ 798 |     pub fn begin_agent_operation(self: &Arc<Self>) -> Result<AgentOperationGuard, String> {
+     |            ^^^^^^^^^^^^^^^^^^^^^
+...
+ 813 |     pub fn acquire_update_hold(self: &Arc<Self>) -> Result<UpdateHold, String> {
+     |            ^^^^^^^^^^^^^^^^^^^
+...
+ 829 |     pub fn check_preflight(&self) -> Result<(), String> {
+     |            ^^^^^^^^^^^^^^^
+...
+ 842 |     fn check_result(
+     |        ^^^^^^^^^^^^
+...
+ 862 |     fn clear_candidate(&self) {
+     |        ^^^^^^^^^^^^^^^
+...
+ 868 |     pub async fn check_update(self: &Arc<Self>, app: &AppHandle, channel: Channel) -> CheckResult {
+     |                  ^^^^^^^^^^^^
+...
+ 984 |     pub fn candidate_for(
+     |            ^^^^^^^^^^^^^
+...
+1000 |     pub async fn rollback_candidate(
+     |                  ^^^^^^^^^^^^^^^^^^
+...
+1039 |     fn snapshot_paths(&self, kind: &str, from: &str, to: &str) -> Result<(String, PathBuf, PathBuf), String> {
+     |        ^^^^^^^^^^^^^^
+...
+1081 |     pub fn create_snapshot(
+     |            ^^^^^^^^^^^^^^^
+...
+1133 |     fn mark_pending(&self, kind: &str, from: &str, to: &str, snapshot: &str) -> Result<(), String> {
+     |        ^^^^^^^^^^^^
+...
+1148 |     fn clear_pending(&self) {
+     |        ^^^^^^^^^^^^^
+...
+1159 |     fn snapshot_valid(&self, id: &str) -> bool {
+     |        ^^^^^^^^^^^^^^
+...
+1170 |     fn recovery_dir(&self) -> PathBuf {
+     |        ^^^^^^^^^^^^
+...
+1174 |     fn recovery_marker_path(&self) -> PathBuf {
+     |        ^^^^^^^^^^^^^^^^^^^^
+...
+1178 |     fn pending_install(&self) -> Result<Option<Pending>, String> {
+     |        ^^^^^^^^^^^^^^^
+...
+1183 |     fn read_restore_marker(&self) -> Result<Option<RestoreMarker>, String> {
+     |        ^^^^^^^^^^^^^^^^^^^
+...
+1212 |     fn write_restore_marker(&self, marker: &RestoreMarker) -> Result<(), String> {
+     |        ^^^^^^^^^^^^^^^^^^^^
+...
+1216 |     fn archive_restore_marker(&self, marker: &RestoreMarker) -> Result<PathBuf, String> {
+     |        ^^^^^^^^^^^^^^^^^^^^^^
+...
+1231 |     fn read_snapshot_manifest(&self, id: &str) -> Result<SnapshotManifest, String> {
+     |        ^^^^^^^^^^^^^^^^^^^^^^
+...
+1255 |     fn verify_snapshot_evidence(&self, pending: &Pending) -> Result<SnapshotEvidence, String> {
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^
+...
+1289 |     fn validate_restore_marker(
+     |        ^^^^^^^^^^^^^^^^^^^^^^^
+...
+1308 |     fn create_restore_marker(
+     |        ^^^^^^^^^^^^^^^^^^^^^
+...
+1350 |     fn complete_failed_start_recovery_inner(
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+1429 |     fn recover_before_open(
+     |        ^^^^^^^^^^^^^^^^^^^
+...
+1463 |     fn has_pending_install_for_current(&self) -> Result<bool, String> {
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+1471 |     pub fn finalize_startup(
+     |            ^^^^^^^^^^^^^^^^
+...
+1591 |     pub fn cleanup_stale_staging(&self, max_age: Duration, now: SystemTime) -> Vec<String> {
+     |            ^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `valid_id_component` is never used
+    --> src/updates.rs:1615:4
+     |
+1615 | fn valid_id_component(value: &str) -> bool {
+     |    ^^^^^^^^^^^^^^^^^^
+
+warning: function `sha256_file` is never used
+    --> src/updates.rs:1625:4
+     |
+1625 | fn sha256_file(path: &Path) -> Result<(u64, String), String> {
+     |    ^^^^^^^^^^^
+
+warning: function `database_file_looks_usable` is never used
+    --> src/updates.rs:1649:4
+     |
+1649 | fn database_file_looks_usable(path: &Path) -> bool {
+     |    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `validate_sqlite_file` is never used
+    --> src/updates.rs:1663:4
+     |
+1663 | fn validate_sqlite_file(path: &Path, expected_user_version: Option<u32>) -> Result<u32, String> {
+     |    ^^^^^^^^^^^^^^^^^^^^
+
+warning: function `copy_snapshot_to_stage` is never used
+    --> src/updates.rs:1700:4
+     |
+1700 | fn copy_snapshot_to_stage(
+     |    ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `open_workspace_with_recovery_inner` is never used
+    --> src/updates.rs:1757:4
+     |
+1757 | fn open_workspace_with_recovery_inner(
+     |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `open_workspace_with_recovery` is never used
+    --> src/updates.rs:1793:8
+     |
+1793 | pub fn open_workspace_with_recovery(
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `persisted_store_tasks` is never used
+    --> src/updates.rs:1811:8
+     |
+1811 | pub fn persisted_store_tasks(store: &Store) -> Vec<String> {
+     |        ^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `newest_modified_time` is never used
+    --> src/updates.rs:1827:4
+     |
+1827 | fn newest_modified_time(path: &Path) -> Option<SystemTime> {
+     |    ^^^^^^^^^^^^^^^^^^^^
+
+warning: function `copy_snapshot_files` is never used
+    --> src/updates.rs:1848:4
+     |
+1848 | fn copy_snapshot_files(source: &Path, destination: &Path) -> Result<u32, String> {
+     |    ^^^^^^^^^^^^^^^^^^^
+
+warning: function `copy_snapshot_entry` is never used
+    --> src/updates.rs:1871:4
+     |
+1871 | fn copy_snapshot_entry(source: &Path, destination: &Path, agy_host_lock: &Path, count: &mut u32) -> Result<(), String> {
+     |    ^^^^^^^^^^^^^^^^^^^
+
+warning: function `rollback_schema_allowed` is never used
+    --> src/updates.rs:1895:8
+     |
+1895 | pub fn rollback_schema_allowed(current_db_version: u32, target_schema_version: u32) -> bool {
+     |        ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `rollback_persistence_allowed` is never used
+    --> src/updates.rs:1899:8
+     |
+1899 | pub fn rollback_persistence_allowed(target_persistence_version: u32) -> bool {
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `verify_downloaded_bytes` is never used
+    --> src/updates.rs:1903:8
+     |
+1903 | pub fn verify_downloaded_bytes(bytes: &[u8], expected_sha256: &str) -> Result<(), String> {
+     |        ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `mark_update_pending` is never used
+    --> src/updates.rs:1911:8
+     |
+1911 | pub fn mark_update_pending(
+     |        ^^^^^^^^^^^^^^^^^^^
+
+warning: function `clear_pending_after_failed_launch` is never used
+    --> src/updates.rs:1921:8
+     |
+1921 | pub fn clear_pending_after_failed_launch(service: &Arc<Service>) {
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: `libravion` (bin "Libravion") generated 460 warnings (run `cargo fix --bin "Libravion" -p libravion` to apply 3 suggestions)
+    Finished `release` profile [optimized] target(s) in 15.31s

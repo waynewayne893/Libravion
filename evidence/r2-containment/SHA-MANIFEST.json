@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "task": "Issue #32 ZeroForkSessionLock independent audit",
+  "fixed_head": "22b8b43e4d1df266ddaca3f061268a43f419e17e",
+  "fixed_code": "dfa3b792494cdf1e863b62976b733f2fec52e2a6",
+  "frozen_b3_r2": "7afb7f6e43cafcd74902b0cf73d37a69696cfbfb",
+  "frozen_b2": "dcb601a58b6261f0df55eeb7c58b15e3e314b5b5",
+  "protected_refs_at_audit": {
+    "main": "264eb751261572f1065780100e576ccc5cc116b0",
+    "integration/stable-track-a": "95c5a41925644280a6f5ed557c225ca99e4df58d"
+  },
+  "release_sha256": "c304c36f37e4cadab7a17c4094e39f2baf599af83fa656e17e795f684ebaf103",
+  "note": "Evidence-only. No production edits, real Provider launch, formal merge, or Stage 02."
+}
