@@ -1,4 +1,5 @@
 import type { CancelTurnBinding } from './harness.ts'
+import { createSeenEventKeys, withSeenEventKey } from './seenEventKeys.ts'
 import {
   RUNTIME_EVENT_VERSION,
   RUNTIME_TURN_NATIVE_FAILURE_KINDS,
@@ -296,7 +297,7 @@ export function createActivityState(): RuntimeActivityState {
     runtimeOrder: {},
     nextRuntimeOrder: 1,
     droppedEventCount: 0,
-    seenEventKeys: {},
+    seenEventKeys: createSeenEventKeys(),
     phase: 'disconnected',
     process: {
       pid: null,
@@ -747,7 +748,9 @@ export function reduceRuntimeEvent(
       : { ...prev.runtimeOrder, [event.runtimeId]: order }
   const nextRuntimeOrder =
     existingOrder !== undefined ? prev.nextRuntimeOrder : prev.nextRuntimeOrder + 1
-  const seenEventKeys: Record<string, true> = { ...prev.seenEventKeys, [eventKey]: true }
+  // The seen-key set is an immutable persistent set: inserting one key copies
+  // only the trie path it touches instead of every key seen so far.
+  const seenEventKeys = withSeenEventKey(prev.seenEventKeys, eventKey)
 
   const isGap = cursorResult === 'gap'
   const meta = describeRuntimeEvent(event)
