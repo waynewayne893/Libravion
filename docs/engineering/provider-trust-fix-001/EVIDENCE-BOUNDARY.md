@@ -154,3 +154,23 @@ Human 在 [Issue #32 评论 8062617279](https://github.com/waynewayne893/Libravi
 `decision.rs`、`ledger.rs`、`mod.rs`、`lifecycle.rs` 等**生产文件逐字节未改**。
 第三方官方源码**仅在本地受限目录**用于核验，**不**复制进本仓库、不发布其内容；文档只引用路径与行号。
 未执行 B-3；未启动 Provider；未写真实账本；未引入任何生产阈值。
+
+## 12. Phase B-3 设计 R2 与离线架构研究追加归档（WP1–WP6）
+
+Human 在 [Issue #32 评论 8063791422](https://github.com/waynewayne893/Libravion/issues/32#issuecomment-8063791422) 授权 WP1–WP6；
+DSH 的 B-2 实施 **PASS**（8062961795）、人类验收**待定**。冻结的 B-2 候选 `dcb601a…` 与上一轮研究 head `e9fb384…` 在本轮**均未**编辑或推送。
+
+| 文件 | 内容 |
+|---|---|
+| `PROVIDER-R2-B3-EXPERIMENT-DESIGN-R2.md` | **B-3 设计 R2**：逐条消除 DSH 的四项发现——校准与进入门槛分离（settle 阈值改为预注册实验参数与决策规则）、显式化冻结候选上**不可达**的真实启动路径与需**单独授权**的准入前提、放宽为**合法的 fail-closed 落库形态**并对齐 reason 优先级、预注册采样/窗口/最小观测规则与单次运行限度 |
+| `PROVIDER-R2-SEATBELT-CAPABILITY.md` | **Apple Seatbelt 能力核验**：以 Apple 随系统分发的手册页为权威（接口已废弃、机制自愿、子进程继承、限制仅在获取 OS 资源时强制），并以本机**一次性离线探针**实测 deny-default 与**官方基策略形态**下 `setsid()` **均成功**；同时明确 Apple 的操作权威清单本轮**未取得**（404／JS 外壳／archive 离线）⇒ **缺证据 ≠ 已证否** |
+| `PROVIDER-R2-RESCAPE-ISOLATION-ARCHITECTURES-R2.md` | **替代隔离架构深化**：按代凭据域／进程遏制／能力范围三族，逐项对照危害、迁移成本、兼容性与残余风险；**不作战略接受建议** |
+| `PROVIDER-R2-B3-R2-AUDIT-DECISION-PACKET.md` | **面向高阶审计的精简决策包**：15 条证据、6 条反例、6 个未决问题、5 个备选、6 个显式决策门 |
+| `PROVIDER-R2-B2-FOLLOWUP-RESEARCH-RECEIPT-R2.md` | 本轮研究汇总收据：WP1–WP6 交付、验证、边界遵守、未决问题与后续分工 |
+| `PROVIDER-R2-B2-FOLLOWUP-TEST-RESULTS-R2.md` | 本轮测试结果：4 项新增测试、回归对比、Seatbelt 实测、账本只读与冻结目标完整性 |
+| `PROVIDER-R2-T5T6-R3-REVIEW-CRITERIA.md` | **T5/T6 R3 独立初审的判据清单**（预置，非评审结论）：逐项对应 DSH 的 T5-R2-F1、T5-F3、T6-R2-F1、T6-F3 缺口与对抗性测试设计 |
+
+本轮源码变更范围：仅 `native/chat/tests.rs`（**追加 4 项测试**，测试侧）。
+生产文件相对冻结研究 head **逐字节未改**；真实 provider 账本**只读**（后缀 `c12a` 未变）。
+第三方官方源码仅在本地受限目录用于核验，**不**复制进本仓库、不发布其内容；文档只引用路径与行号。
+本机 Seatbelt 探针源码与原始输出亦仅保留在受限目录。
