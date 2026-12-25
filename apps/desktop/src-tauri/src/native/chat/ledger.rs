@@ -1,5 +1,6 @@
+use super::decision;
 use crate::Result;
-use rusqlite::{params, Connection, OpenFlags};
+use rusqlite::{params, Connection, OpenFlags, Transaction};
 use std::{
     fs::{DirBuilder, File},
     os::unix::fs::DirBuilderExt,
@@ -9,6 +10,15 @@ use std::{
 pub(super) struct Ledger {
     pub db: Connection,
     _owner: File,
+}
+
+// The quarantine semantics of one generation. Shared by the standalone
+// quarantine and by the atomic close commit, so both apply exactly the same
+// statements.
+fn quarantine_in(tx: &Transaction, gen: i64, reason: &str) -> Result<()> {
+    tx.execute("UPDATE request SET business='UNKNOWN' WHERE generation=? AND business IN ('PREPARED','RUNNING')",[gen])?;
+    tx.execute("UPDATE runtime SET lease='QUARANTINED',reason=COALESCE(reason,?) WHERE generation=? AND lease IN ('STARTING','HELD')",params![reason,gen])?;
+    Ok(())
 }
 
 // A fixed, private domain per application. Never fall back to another profile
@@ -113,10 +123,47 @@ impl Ledger {
 
     pub fn quarantine(&self, gen: i64, reason: &str) -> Result<()> {
         let tx = self.db.unchecked_transaction()?;
-        tx.execute("UPDATE request SET business='UNKNOWN' WHERE generation=? AND business IN ('PREPARED','RUNNING')",[gen])?;
-        tx.execute("UPDATE runtime SET lease='QUARANTINED',reason=COALESCE(reason,?) WHERE generation=? AND lease IN ('STARTING','HELD')",params![reason,gen])?;
+        quarantine_in(&tx, gen, reason)?;
         tx.commit()?;
         Ok(())
+    }
+
+    /// Commit the close evidence and the lease transition in one transaction.
+    ///
+    /// The lease transition is attempted with the unchanged security
+    /// predicate. The candidate descendant value may only be committed when
+    /// that transition affected exactly one row. Otherwise the fallback value
+    /// is committed and the quarantine semantics are applied in the same
+    /// transaction, so the descendant evidence and the lease always settle
+    /// together and the evidence can never claim a release that did not
+    /// happen.
+    pub fn commit_close(&self, gen: i64, intent: &decision::CloseIntent) -> Result<bool> {
+        let tx = self.db.unchecked_transaction()?;
+        let affected = match intent.target {
+            decision::LeaseTarget::Quiesced => tx.execute("UPDATE runtime SET lease='CHAT_ONLY_QUIESCED' WHERE generation=?1 AND lease='HELD' AND reason IS NULL AND NOT EXISTS(SELECT 1 FROM request WHERE generation=?1 AND business IN ('UNKNOWN','PREPARED','RUNNING'))",[gen])?,
+            decision::LeaseTarget::Quarantined => 0,
+        };
+        let landed = decision::transition_landed(affected);
+        let descendants = if landed {
+            intent.descendants
+        } else {
+            intent.fallback_descendants
+        };
+        tx.execute(
+            "UPDATE runtime SET root=?,grp=?,descendants=?,pipes=? WHERE generation=?",
+            params![
+                intent.root.as_str(),
+                intent.group.as_str(),
+                descendants.as_str(),
+                intent.pipes,
+                gen
+            ],
+        )?;
+        if !landed {
+            quarantine_in(&tx, gen, intent.reason.as_str())?;
+        }
+        tx.commit()?;
+        Ok(landed)
     }
 
     // Called only after re-opening (integrity + ownership checks). No signal,

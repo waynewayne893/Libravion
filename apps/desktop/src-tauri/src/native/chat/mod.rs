@@ -17,6 +17,7 @@ pub(crate) mod h3_probe;
 pub(crate) mod recovery;
 #[cfg(any(test, h1_handshake_probe))]
 pub(crate) mod provider_storage;
+mod decision;
 mod home;
 mod ledger;
 pub(crate) mod policy;
@@ -291,6 +292,11 @@ impl Profile {
     // Explicit positive review of the fixed peer's no-helper branches.
     // Unknown or independent helpers need separate exit evidence. Empty
     // pipes + empty outer group do not establish that evidence.
+    // The official peer is not admitted. The close decision refuses a
+    // release for it independently of the reviewed helper gate.
+    fn is_official(&self) -> bool {
+        matches!(self, Profile::Official)
+    }
     fn helpers_cleared(&self) -> bool {
         match self {
             Self::Official => false,
@@ -590,49 +596,28 @@ impl Owner {
                 )
             })
             .unwrap_or("UNKNOWN".into());
-        let clear = self.profile.helpers_cleared()
-            && waited
-            && live
-            && identity
-            && !evidence.anomaly
-            && !evidence.forced
-            && evidence.drained
-            && status == "WAIT:0"
-            && evidence.group == "EMPTY_OBSERVED"
-            && self.recheck().is_ok();
-        let descendants = if evidence.group == "KNOWN_RESIDUAL" {
-            "KNOWN_RESIDUAL"
-        } else if clear {
-            "KNOWN_SET_EXITED"
-        } else {
-            "UNKNOWN"
-        };
-        let db = &self.ledger.db;
-        db.execute(
-            "UPDATE runtime SET root=?,grp=?,descendants=?,pipes=? WHERE generation=?",
-            params![
-                status,
-                evidence.group,
-                descendants,
-                evidence.drained,
-                self.gen
-            ],
-        )?;
-        if clear && db.execute("UPDATE runtime SET lease='CHAT_ONLY_QUIESCED' WHERE generation=?1 AND lease='HELD' AND reason IS NULL AND NOT EXISTS(SELECT 1 FROM request WHERE generation=?1 AND business IN ('UNKNOWN','PREPARED','RUNNING'))",[self.gen])?==1 {return Ok(())}
-        self.ledger.quarantine(
-            self.gen,
-            if !identity {
-                "IDENTITY"
-            } else if evidence.anomaly {
-                "UNEXPECTED_ACTIVITY"
-            } else if !self.profile.helpers_cleared() {
-                "HELPER_SCOPE_UNCONFIRMED"
-            } else if !evidence.drained {
-                "PIPES_UNKNOWN"
-            } else {
-                "EXIT_UNCERTAIN"
-            },
-        )?;
+        // The decision is pure: it only reads the trusted internal evidence
+        // gathered above and proposes a candidate intent. The final state is
+        // decided by the commit layer from the actual transaction.
+        let intent = decision::decide_close(&decision::CloseEvidence {
+            official: self.profile.is_official(),
+            helpers_cleared: self.profile.helpers_cleared(),
+            child_live: live,
+            exit_confirmed: waited,
+            identity_ok: identity,
+            identity_recheck_ok: self.recheck().is_ok(),
+            anomaly: evidence.anomaly,
+            forced: evidence.forced,
+            drained: evidence.drained,
+            group: decision::GroupState::from_code(evidence.group),
+            root: decision::RootStatus::from_code(&status),
+        });
+        // The evidence and the lease settle in one transaction. The candidate
+        // descendant value is only committed when the lease transition
+        // actually landed.
+        if self.ledger.commit_close(self.gen, &intent)? {
+            return Ok(());
+        }
         Err("聊天运行资源未确认退出".into())
     }
 }

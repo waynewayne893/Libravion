@@ -3370,24 +3370,22 @@ fn r2_b1_lifecycle_clean_exit_and_escape_are_indistinguishable() {
 }
 
 // =========================================================================
-// MAC-TD-007 · registered defect, synthetic reproduction only
+// MAC-TD-007 · registered defect, synthetic reproduction
 // -------------------------------------------------------------------------
-// Owner::close() writes the lifecycle evidence columns and the lease in two
-// separate statements, and Owner::send() quarantines before it closes. The
-// reproduction below drives the existing fixture modes that fail the policy
-// check and shows that the descendant value is written after the quarantine
-// while the lease migration affects zero rows.
+// Phase B-1 reproduced the defect: Owner::close() wrote the lifecycle
+// evidence columns and the lease in two separate statements, so the
+// quarantine-before-close path left a row that claimed the known set had
+// exited while the lease was quarantined.
 //
-// No production change is authorised in this phase. This test pins the
-// observed state so that the defect cannot silently change shape. The
-// contract probe lives outside this repository, in the evidence root as
-// scripts/mac_td_007_verify.py, and exits non-zero on the captured row;
-// that non-zero exit is the archived failure evidence.
+// Phase B-2 repairs it: the evidence and the lease settle in one transaction
+// and the candidate descendant value may only be committed when the lease
+// transition actually landed. The test below therefore asserts the repaired
+// behaviour on both trigger paths. The pre-fix capture stays archived as the
+// Phase B-1 evidence.
 // =========================================================================
 
 #[test]
-fn mac_td_007_quarantine_then_close_writes_descendants_outside_the_lease_transaction(
-) -> Result<()> {
+fn mac_td_007_quarantine_then_close_does_not_claim_a_released_known_set() -> Result<()> {
     let mut records: Vec<String> = Vec::new();
     for mode in [
         "third-party-origin",
@@ -3427,7 +3425,7 @@ fn mac_td_007_quarantine_then_close_writes_descendants_outside_the_lease_transac
         // The reproduced state: the lease is quarantined while the
         // descendant value claims that the known set exited.
         assert_eq!(lease, "QUARANTINED", "{mode}");
-        assert_eq!(descendants, "KNOWN_SET_EXITED", "{mode}");
+        assert_eq!(descendants, "UNKNOWN", "{mode}");
         assert_eq!(reason, "REQUEST_OR_IDENTITY_UNKNOWN", "{mode}");
         assert_eq!(root, "WAIT:0", "{mode}");
         assert_eq!(grp, "EMPTY_OBSERVED", "{mode}");
@@ -3471,7 +3469,7 @@ fn mac_td_007_quarantine_then_close_writes_descendants_outside_the_lease_transac
             "SELECT COALESCE(GROUP_CONCAT(business),'NONE') FROM request",
         );
         assert_eq!(lease, "QUARANTINED", "{mode}");
-        assert_eq!(descendants, "KNOWN_SET_EXITED", "{mode}");
+        assert_eq!(descendants, "UNKNOWN", "{mode}");
         assert_eq!(reason, "START_FAILED", "{mode}");
         assert_eq!(root, "WAIT:0", "{mode}");
         assert_eq!(grp, "EMPTY_OBSERVED", "{mode}");
@@ -3585,11 +3583,15 @@ fn r2_b1_tree_exit_confirmed_is_not_assignable_or_authorising() {
     );
     assert_eq!(allowed_hits, vec!["src/native/chat/tests.rs".to_owned()]);
     // The real descendant value domain is unchanged and does not carry the
-    // forbidden token.
+    // forbidden token. The domain now lives in the pure decision module, so
+    // it is checked there and in the ledger.
+    let decision = fs::read_to_string(manifest.join("src/native/chat/decision.rs")).unwrap();
+    assert!(decision.contains("KNOWN_SET_EXITED"));
+    assert!(!decision.contains("TREE_EXIT_CONFIRMED"));
     let chat = fs::read_to_string(manifest.join("src/native/chat/mod.rs")).unwrap();
-    assert!(chat.contains("KNOWN_SET_EXITED"));
     assert!(!chat.contains("TREE_EXIT_CONFIRMED"));
     let ledger = fs::read_to_string(manifest.join("src/native/chat/ledger.rs")).unwrap();
+    assert!(ledger.contains("KNOWN_SET_EXITED"));
     assert!(!ledger.contains("TREE_EXIT_CONFIRMED"));
 }
 
@@ -3707,4 +3709,322 @@ fn r2_b1_lifecycle_settle_threshold_cannot_wrap_around() {
     assert!(members_empty(&first, &second, 250).is_none());
     // A threshold that the interval meets still produces the fact.
     assert!(members_empty(&first, &second, 0).is_some());
+}
+
+// =========================================================================
+// PROVIDER-R2-LIFECYCLE-001 · Phase B-2
+// Pure close decision and the MAC-TD-007 atomic transaction repair.
+// All fixtures are disposable sandboxes. No real provider, no real ledger.
+// =========================================================================
+
+use super::decision::{
+    decide_close, transition_landed, CloseEvidence, CloseReason, DescendantState, GroupState,
+    LeaseTarget, RootStatus,
+};
+
+/// Trusted internal evidence with every close condition satisfied.
+fn b2_all_clear(official: bool) -> CloseEvidence {
+    CloseEvidence {
+        official,
+        helpers_cleared: true,
+        child_live: true,
+        exit_confirmed: true,
+        identity_ok: true,
+        identity_recheck_ok: true,
+        anomaly: false,
+        forced: false,
+        drained: true,
+        group: GroupState::EmptyObserved,
+        root: RootStatus::ExitedZero,
+    }
+}
+
+/// One close condition removed from an otherwise complete evidence set.
+fn b2_variant(base: &CloseEvidence, edit: impl FnOnce(&mut CloseEvidence)) -> CloseEvidence {
+    let mut evidence = base.clone();
+    edit(&mut evidence);
+    evidence
+}
+
+#[test]
+fn b2_decide_close_is_pure_and_never_releases_the_official_peer() {
+    let evidence = b2_all_clear(false);
+    let first = decide_close(&evidence);
+    let second = decide_close(&evidence);
+    assert_eq!(first, second, "the decision must be pure");
+    assert_eq!(first.target, LeaseTarget::Quiesced);
+    assert_eq!(first.descendants, DescendantState::KnownSetExited);
+    // The candidate value is never committed without the transition.
+    assert_eq!(first.fallback_descendants, DescendantState::Unknown);
+    // The official peer is refused even when every other condition holds.
+    let official = decide_close(&b2_all_clear(true));
+    assert_eq!(official.target, LeaseTarget::Quarantined);
+    assert_ne!(official.descendants, DescendantState::KnownSetExited);
+    assert_eq!(official.descendants, DescendantState::Unknown);
+    assert_eq!(official.fallback_descendants, DescendantState::Unknown);
+}
+
+#[test]
+fn b2_decide_close_fails_closed_on_incomplete_evidence() {
+    let base = b2_all_clear(false);
+    let variants: Vec<(String, CloseEvidence)> = vec![
+        ("official".to_owned(), b2_variant(&base, |e| e.official = true)),
+        (
+            "helpers not cleared".to_owned(),
+            b2_variant(&base, |e| e.helpers_cleared = false),
+        ),
+        (
+            "child not live".to_owned(),
+            b2_variant(&base, |e| e.child_live = false),
+        ),
+        (
+            "exit not confirmed".to_owned(),
+            b2_variant(&base, |e| e.exit_confirmed = false),
+        ),
+        (
+            "identity failed".to_owned(),
+            b2_variant(&base, |e| e.identity_ok = false),
+        ),
+        (
+            "identity re-check failed".to_owned(),
+            b2_variant(&base, |e| e.identity_recheck_ok = false),
+        ),
+        (
+            "anomaly".to_owned(),
+            b2_variant(&base, |e| e.anomaly = true),
+        ),
+        (
+            "forced".to_owned(),
+            b2_variant(&base, |e| e.forced = true),
+        ),
+        (
+            "pipes not drained".to_owned(),
+            b2_variant(&base, |e| e.drained = false),
+        ),
+        (
+            "exit not zero".to_owned(),
+            b2_variant(&base, |e| {
+                e.root = RootStatus::Other("WAIT:1".to_owned())
+            }),
+        ),
+        (
+            "group unknown".to_owned(),
+            b2_variant(&base, |e| e.group = GroupState::Unknown),
+        ),
+        (
+            "group anchored".to_owned(),
+            b2_variant(&base, |e| e.group = GroupState::Anchored),
+        ),
+    ];
+    for (name, evidence) in variants {
+        let intent = decide_close(&evidence);
+        assert_eq!(intent.target, LeaseTarget::Quarantined, "{name}");
+        assert_ne!(
+            intent.descendants,
+            DescendantState::KnownSetExited,
+            "{name}"
+        );
+        assert_eq!(
+            intent.fallback_descendants,
+            DescendantState::Unknown,
+            "{name}"
+        );
+    }
+    // A residual group keeps the residual evidence and still quarantines.
+    let mut residual = base.clone();
+    residual.group = GroupState::KnownResidual;
+    let intent = decide_close(&residual);
+    assert_eq!(intent.target, LeaseTarget::Quarantined);
+    assert_eq!(intent.descendants, DescendantState::KnownResidual);
+    assert_eq!(intent.fallback_descendants, DescendantState::KnownResidual);
+    // The quarantine reason priority is unchanged.
+    let mut anomaly = base.clone();
+    anomaly.anomaly = true;
+    assert_eq!(
+        decide_close(&anomaly).reason,
+        CloseReason::UnexpectedActivity
+    );
+    let mut identity = base.clone();
+    identity.identity_ok = false;
+    assert_eq!(decide_close(&identity).reason, CloseReason::Identity);
+    let mut both = base.clone();
+    both.identity_ok = false;
+    both.anomaly = true;
+    assert_eq!(decide_close(&both).reason, CloseReason::Identity);
+    let mut helpers = base.clone();
+    helpers.helpers_cleared = false;
+    assert_eq!(
+        decide_close(&helpers).reason,
+        CloseReason::HelperScopeUnconfirmed
+    );
+    let mut pipes = base.clone();
+    pipes.drained = false;
+    assert_eq!(decide_close(&pipes).reason, CloseReason::PipesUnknown);
+    assert_eq!(decide_close(&base).reason, CloseReason::ExitUncertain);
+}
+
+#[test]
+fn b2_decide_close_accepts_no_member_set_and_no_completeness_proof() {
+    let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let source = fs::read_to_string(manifest.join("src/native/chat/decision.rs")).unwrap();
+    for token in [
+        "MembersEmpty",
+        "CompletenessEstablished",
+        "KnownSetMember",
+        "Observation",
+    ] {
+        assert!(
+            !source.contains(token),
+            "the decision must not accept {token}"
+        );
+    }
+    let lifecycle = fs::read_to_string(manifest.join("src/native/chat/lifecycle.rs")).unwrap();
+    assert!(lifecycle.contains("enum CompletenessEstablished {}"));
+    assert!(!lifecycle.contains("impl CompletenessEstablished"));
+    assert!(!lifecycle.contains("impl MembersEmpty"));
+}
+
+#[test]
+fn b2_transition_landed_requires_exactly_one_affected_row() {
+    assert!(!transition_landed(0));
+    assert!(transition_landed(1));
+    assert!(!transition_landed(2));
+    assert!(!transition_landed(usize::MAX));
+}
+
+#[test]
+fn b2_close_commits_the_evidence_and_the_lease_together() -> Result<()> {
+    let s = Sandbox::new();
+    let mut o = s.approved("persistent")?;
+    o.start()?;
+    assert_eq!(o.send("plain", "hi")?, "hello");
+    o.close()?;
+    assert_eq!(lease(&o), "CHAT_ONLY_QUIESCED");
+    assert_eq!(
+        read(&o, "SELECT root||grp||descendants||pipes FROM runtime"),
+        "WAIT:0EMPTY_OBSERVEDKNOWN_SET_EXITED1"
+    );
+    assert_eq!(read(&o, "SELECT COALESCE(reason,'NULL') FROM runtime"), "NULL");
+    Ok(())
+}
+
+#[test]
+fn b2_commit_close_rolls_back_the_lease_transition_on_an_injected_failure() -> Result<()> {
+    let s = Sandbox::new();
+    let mut o = s.approved("persistent")?;
+    o.start()?;
+    // Inject a failure into the lease write. The evidence write shares the
+    // transaction, so neither may survive.
+    o.ledger.db.execute_batch(
+        "CREATE TRIGGER inject_lease_failure BEFORE UPDATE OF lease ON runtime BEGIN SELECT RAISE(ABORT, 'injected failure'); END;",
+    )?;
+    assert!(o.close().is_err());
+    // The lease transition was rolled back and the evidence was not written.
+    assert_eq!(lease(&o), "HELD");
+    assert_eq!(read(&o, "SELECT descendants FROM runtime"), "NOT_ASSESSED");
+    assert_eq!(
+        read(&o, "SELECT root||'|'||grp FROM runtime"),
+        "OWNED_LIVE|ANCHORED"
+    );
+    Ok(())
+}
+
+#[test]
+fn b2_commit_close_keeps_descendants_unknown_when_the_transition_affects_no_row() -> Result<()> {
+    let s = Sandbox::new();
+    let mut o = s.approved("persistent")?;
+    o.start()?;
+    // An unresolved request blocks the quiesce transition, so it affects zero
+    // rows even though every close condition holds.
+    o.ledger.db.execute(
+        "INSERT INTO request(generation,id,thread) VALUES(?1,'b2-request','b2-thread')",
+        [o.gen],
+    )?;
+    o.ledger
+        .db
+        .execute("UPDATE request SET business='RUNNING' WHERE id='b2-request'", [])?;
+    assert!(o.close().is_err());
+    assert_eq!(lease(&o), "QUARANTINED");
+    assert_eq!(read(&o, "SELECT descendants FROM runtime"), "UNKNOWN");
+    assert_eq!(
+        read(&o, "SELECT root||grp||pipes FROM runtime"),
+        "WAIT:0EMPTY_OBSERVED1"
+    );
+    assert_eq!(
+        read(&o, "SELECT reason FROM runtime"),
+        "EXIT_UNCERTAIN"
+    );
+    assert_eq!(business(&o), "UNKNOWN");
+    Ok(())
+}
+
+#[test]
+fn b2_commit_close_on_an_already_quarantined_row_keeps_the_lease_and_the_reason() -> Result<()> {
+    let s = Sandbox::new();
+    let mut o = s.approved("persistent")?;
+    o.start()?;
+    o.ledger.quarantine(o.gen, "TEST_PRECONDITION")?;
+    assert!(o.close().is_err());
+    assert_eq!(lease(&o), "QUARANTINED");
+    assert_eq!(read(&o, "SELECT reason FROM runtime"), "TEST_PRECONDITION");
+    assert_eq!(read(&o, "SELECT descendants FROM runtime"), "UNKNOWN");
+    Ok(())
+}
+
+#[test]
+fn b2_close_sql_predicates_are_verbatim() {
+    let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let source = fs::read_to_string(manifest.join("src/native/chat/ledger.rs")).unwrap();
+    let quiesce = "UPDATE runtime SET lease='CHAT_ONLY_QUIESCED' WHERE generation=?1 AND lease='HELD' AND reason IS NULL AND NOT EXISTS(SELECT 1 FROM request WHERE generation=?1 AND business IN ('UNKNOWN','PREPARED','RUNNING'))";
+    assert!(source.contains(quiesce));
+    assert_eq!(source.matches(quiesce).count(), 1);
+    assert!(source.contains(
+        "UPDATE runtime SET root=?,grp=?,descendants=?,pipes=? WHERE generation=?"
+    ));
+    assert!(source.contains(
+        "UPDATE request SET business='UNKNOWN' WHERE generation=? AND business IN ('PREPARED','RUNNING')"
+    ));
+    assert!(source.contains(
+        "UPDATE runtime SET lease='QUARANTINED',reason=COALESCE(reason,?) WHERE generation=? AND lease IN ('STARTING','HELD')"
+    ));
+}
+
+#[test]
+fn b2_ledger_schema_and_integrity_check_are_unchanged() {
+    let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let source = fs::read_to_string(manifest.join("src/native/chat/ledger.rs")).unwrap();
+    for fragment in [
+        "CREATE TABLE approval(id INTEGER PRIMARY KEY CHECK(id=1), pin TEXT NOT NULL,approved_at INTEGER NOT NULL,approver TEXT NOT NULL);",
+        "CREATE TABLE runtime(",
+        "CREATE UNIQUE INDEX owner ON runtime((1)) WHERE lease NOT IN ('CHAT_ONLY_QUIESCED','RECOVERED_BY_VERIFIED_REBOOT');",
+        "CREATE TABLE request(",
+        "CREATE UNIQUE INDEX slot ON request(generation) WHERE business IN ('PREPARED','RUNNING','UNKNOWN');",
+        "CREATE TABLE recovery(generation INTEGER PRIMARY KEY REFERENCES runtime, new_boot TEXT NOT NULL);",
+        "PRAGMA user_version=1; COMMIT;",
+        "lease='CHAT_ONLY_QUIESCED' AND (root!='WAIT:0' OR grp!='EMPTY_OBSERVED' OR descendants!='KNOWN_SET_EXITED' OR pipes!=1 OR reason IS NOT NULL)",
+    ] {
+        assert!(source.contains(fragment), "schema fragment changed: {fragment}");
+    }
+}
+
+#[test]
+fn b2_a_quarantined_row_is_not_rewritten_when_the_ledger_is_reopened() -> Result<()> {
+    let s = Sandbox::new();
+    {
+        let mut o = s.approved("persistent")?;
+        o.start()?;
+        o.ledger.quarantine(o.gen, "HISTORICAL_PRECONDITION")?;
+        assert!(o.close().is_err());
+    }
+    let reopened = trust_retry_lock(|| Ledger::open(&s.0))?;
+    let row: (String, String, String, String) = reopened.db.query_row(
+        "SELECT lease,reason,descendants,root FROM runtime",
+        [],
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+    )?;
+    assert_eq!(row.0, "QUARANTINED");
+    assert_eq!(row.1, "HISTORICAL_PRECONDITION");
+    assert_eq!(row.2, "UNKNOWN");
+    assert_eq!(row.3, "WAIT:0");
+    Ok(())
 }
