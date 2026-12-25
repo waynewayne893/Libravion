@@ -371,3 +371,134 @@ test('WS-03B R2: AgentPicker renders locked items without bypass and Alpha2App w
     act(() => { appRenderer.unmount() })
   }
 })
+
+test('AgentPicker keyboard navigation resolves portal listbox, skips locked items, scopes to widget, and restores focus on Escape', () => {
+  const prevDoc = globalThis.document
+  const listeners = new Map()
+  const focusLog = []
+
+  const makeEl = (tag, attrs = {}) => {
+    const el = {
+      tagName: tag.toUpperCase(),
+      id: attrs.id || '',
+      attrs,
+      children: [],
+      contains(target) {
+        if (target === el) return true
+        return el.children.some(c => typeof c.contains === 'function' && c.contains(target))
+      },
+      focus() {
+        mockDoc.activeElement = el
+        focusLog.push(el.id || el.attrs.label || el.tagName)
+      },
+      querySelector() { return null },
+      querySelectorAll() { return [] },
+    }
+    return el
+  }
+
+  const triggerEl = makeEl('button', { id: 'portal-test-agent' })
+  const rootEl = makeEl('div', { id: 'picker-root' })
+  rootEl.children = [triggerEl]
+
+  const opt1 = makeEl('button', { id: 'opt-dsh', role: 'option', label: 'DSH' })
+  const opt2 = makeEl('button', { id: 'opt-codex', role: 'option', label: 'Codex' })
+  const lockedDiv = makeEl('div', { id: 'locked-agy', label: 'AGY' })
+  const lockedLink = makeEl('button', { id: 'locked-reason', label: '查看原因' })
+  const outsideInput = makeEl('textarea', { id: 'outside-composer' })
+
+  // Portal listbox lives OUTSIDE rootEl (mirrors FloatingPanel createPortal -> document.body).
+  let portalListId = null
+  const portalListbox = makeEl('div', { role: 'listbox' })
+  portalListbox.children = [opt1, opt2, lockedDiv, lockedLink]
+  portalListbox.querySelectorAll = sel => {
+    if (sel === 'button[role="option"]:not([disabled])') return [opt1, opt2]
+    return []
+  }
+
+  const mockDoc = {
+    body: null, // keep FloatingPanel inline for TestRenderer while mockDoc.getElementById simulates detached portal
+    activeElement: triggerEl,
+    getElementById(id) { return id === portalListId ? portalListbox : null },
+    addEventListener(type, fn) { listeners.set(type, fn) },
+    removeEventListener(type) { listeners.delete(type) },
+  }
+  globalThis.document = mockDoc
+
+  const makeManifest = (agentId, displayName, ready, selectable = true) => ({
+    agentId, badgeCode: agentId.slice(0, 2).toUpperCase(), displayName,
+    state: ready ? 'ready' : 'blocked',
+    connection: { state: ready ? 'connected' : 'disconnected', detail: ready ? 'ok' : 'blocked' },
+    session: { state: 'ready' },
+    account: { state: 'unknown', label: '' },
+    admission: { liveChat: selectable, detail: selectable ? '' : 'blocked' },
+    models: [{ id: 'm1', label: 'M1', supportsThinkingEffort: false, effortOptions: [] }],
+  })
+
+  try {
+    let renderer
+    act(() => {
+      renderer = TestRenderer.create(React.createElement(AgentPicker, {
+        manifests: [
+          makeManifest('deepseek-harness', 'DSH', true, true),
+          makeManifest('codex', 'Codex', true, true),
+          makeManifest('antigravity', 'AGY', false, false),
+        ],
+        agentId: 'deepseek-harness', modelId: 'm1', thinking: '',
+        onAgentChange: () => {}, onModelChange: () => {}, onThinkingChange: () => {},
+        idPrefix: 'portal-test',
+      }), {
+        createNodeMock(el) {
+          if (el.props?.className === 'agent-picker') return rootEl
+          if (el.props?.id === 'portal-test-agent') return triggerEl
+          return null
+        },
+      })
+    })
+    const triggerBtn = renderer.root.find(n => n.type === 'button' && n.props.id === 'portal-test-agent')
+    act(() => { triggerBtn.props.onClick() })
+    portalListId = renderer.root.find(n => n.props?.role === 'listbox').props.id
+    assert.ok(portalListId, 'expected aria-controls / listbox id')
+    assert.equal(rootEl.contains(portalListbox), false, 'portal listbox must be detached from root')
+
+    const fireKey = (key, target) => {
+      let prevented = false
+      const handler = listeners.get('keydown')
+      assert.ok(handler, 'expected document keydown listener while open')
+      act(() => {
+        handler({ key, target, preventDefault() { prevented = true } })
+      })
+      return prevented
+    }
+
+    // Outside-widget focus must be ignored (no hijacking).
+    mockDoc.activeElement = outsideInput
+    assert.equal(fireKey('ArrowDown', outsideInput), false)
+    assert.equal(mockDoc.activeElement, outsideInput)
+
+    // Inside widget: ArrowDown -> opt1 -> opt2 -> wrap opt1 -> ArrowUp wrap opt2 -> Home opt1 -> End opt2.
+    mockDoc.activeElement = triggerEl
+    assert.equal(fireKey('ArrowDown', triggerEl), true)
+    assert.equal(mockDoc.activeElement, opt1)
+    assert.equal(fireKey('ArrowDown', opt1), true)
+    assert.equal(mockDoc.activeElement, opt2)
+    assert.equal(fireKey('ArrowDown', opt2), true)
+    assert.equal(mockDoc.activeElement, opt1)
+    assert.equal(fireKey('ArrowUp', opt1), true)
+    assert.equal(mockDoc.activeElement, opt2)
+    assert.equal(fireKey('Home', opt2), true)
+    assert.equal(mockDoc.activeElement, opt1)
+    assert.equal(fireKey('End', opt1), true)
+    assert.equal(mockDoc.activeElement, opt2)
+    assert.equal(focusLog.includes('AGY'), false)
+    assert.equal(focusLog.includes('查看原因'), false)
+
+    // Escape closes listbox and restores focus to trigger.
+    assert.equal(fireKey('Escape', opt2), true)
+    assert.equal(mockDoc.activeElement, triggerEl)
+    assert.equal(renderer.root.findAll(n => n.type === 'div' && n.props?.role === 'listbox').length, 0)
+    act(() => { renderer.unmount() })
+  } finally {
+    globalThis.document = prevDoc
+  }
+})
