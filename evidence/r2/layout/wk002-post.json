@@ -1,0 +1,97 @@
+{
+  "label": "wk002-post",
+  "origin": "http://127.0.0.1:5173",
+  "browser": "Chrome/159.0.8154.113",
+  "sizes": [
+    {
+      "requested": {
+        "width": 800,
+        "height": 560
+      },
+      "innerWidth": 800,
+      "clientWidth": 800,
+      "scrollWidth": 800,
+      "overflowX": 0,
+      "dockClient": 800,
+      "dockScroll": 800,
+      "dockOverflow": 0,
+      "stripWidth": 214,
+      "chipCount": 5,
+      "chipWidth": 38,
+      "lastChipRight": 788,
+      "lastChipClipped": false
+    },
+    {
+      "requested": {
+        "width": 1024,
+        "height": 768
+      },
+      "innerWidth": 1024,
+      "clientWidth": 1024,
+      "scrollWidth": 1024,
+      "overflowX": 0,
+      "dockClient": 1024,
+      "dockScroll": 1024,
+      "dockOverflow": 0,
+      "stripWidth": 214,
+      "chipCount": 5,
+      "chipWidth": 38,
+      "lastChipRight": 1012,
+      "lastChipClipped": false
+    },
+    {
+      "requested": {
+        "width": 1280,
+        "height": 800
+      },
+      "innerWidth": 1280,
+      "clientWidth": 1280,
+      "scrollWidth": 1280,
+      "overflowX": 0,
+      "dockClient": 1280,
+      "dockScroll": 1280,
+      "dockOverflow": 0,
+      "stripWidth": 214,
+      "chipCount": 5,
+      "chipWidth": 38,
+      "lastChipRight": 1268,
+      "lastChipClipped": false
+    },
+    {
+      "requested": {
+        "width": 1440,
+        "height": 900
+      },
+      "innerWidth": 1440,
+      "clientWidth": 1440,
+      "scrollWidth": 1440,
+      "overflowX": 0,
+      "dockClient": 1440,
+      "dockScroll": 1440,
+      "dockOverflow": 0,
+      "stripWidth": 214,
+      "chipCount": 5,
+      "chipWidth": 38,
+      "lastChipRight": 1428,
+      "lastChipClipped": false
+    },
+    {
+      "requested": {
+        "width": 1512,
+        "height": 895
+      },
+      "innerWidth": 1512,
+      "clientWidth": 1512,
+      "scrollWidth": 1512,
+      "overflowX": 0,
+      "dockClient": 1512,
+      "dockScroll": 1512,
+      "dockOverflow": 0,
+      "stripWidth": 214,
+      "chipCount": 5,
+      "chipWidth": 38,
+      "lastChipRight": 1500,
+      "lastChipClipped": false
+    }
+  ]
+}

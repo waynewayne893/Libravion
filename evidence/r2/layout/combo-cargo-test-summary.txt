@@ -1,0 +1,6 @@
+test tests::a_default_port_is_the_same_origin_and_stays_allowed ... ok
+test tests::embedded_entry_is_allowed ... ok
+test tests::no_server_external_page_or_file_navigation ... ok
+test tests::the_macos_custom_protocol_entry_is_not_denied ... ok
+test tests::window_close_refused_by_other_runtime_leaves_agent_auth_host_usable_and_retryable ... ok
+test result: ok. 333 passed; 0 failed; 3 ignored; 0 measured; 0 filtered out; finished in 10.36s

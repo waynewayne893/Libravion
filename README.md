@@ -8,4 +8,4 @@ Authorization:
 
 This branch contains **test tools and sanitized evidence only**. No production code.
 
-See `RECEIPT.md` for the comprehensive result.
+See `RECEIPT.md` for the first-round comprehensive result and `RECEIPT-R2.md` for the navigation/layout retest. Prior evidence commit `cb05362e1f46ca5fbc0081485df2cc3239fb6961` is preserved in this branch history.

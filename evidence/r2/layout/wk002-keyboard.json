@@ -1,0 +1,66 @@
+{
+  "label": "wk002-keyboard",
+  "expect": "r3",
+  "engine": "Google Chrome headless CDP, offline synthetic IPC harness; not WKWebView, not WebView2",
+  "browserPath": "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+  "origin": "http://127.0.0.1:5173",
+  "findings": {
+    "before": {
+      "listId": "_r_0_",
+      "listParent": "BODY",
+      "optionsInsideRoot": 0,
+      "portalOptionCount": 2,
+      "portalOptions": [
+        "CXCodex已连接",
+        "DSDeepSeek Harness已连接"
+      ],
+      "lockedCount": 3,
+      "locked": [
+        {
+          "tag": "DIV",
+          "role": null,
+          "text": "AGAntigravity Antigravity 当前无法连接，请在诊断页核对运行状态。查看原因"
+        },
+        {
+          "tag": "DIV",
+          "role": null,
+          "text": "MMMiniMax Code 尚未发现本机 MiniMax Code 命令行运行时。查看原因"
+        },
+        {
+          "tag": "DIV",
+          "role": null,
+          "text": "CUCursor / Grok Build 尚未安装 Cursor / Grok Build 官方独立命令行工具；安装后可在「设置 › Agent 与账户」刷新状态并登录连接。查看原因"
+        }
+      ],
+      "active": {
+        "id": "home-agent",
+        "tag": "BUTTON",
+        "role": null,
+        "text": "DSDeepSeek Harness"
+      }
+    },
+    "afterArrowDown": {
+      "id": "",
+      "tag": "BUTTON",
+      "role": "option",
+      "isLocked": false,
+      "text": "CXCodex已连接"
+    },
+    "afterArrowDown2": {
+      "id": "",
+      "tag": "BUTTON",
+      "role": "option",
+      "isLocked": false,
+      "text": "DSDeepSeek Harness已连接"
+    },
+    "afterOutside": {
+      "id": "",
+      "tag": "TEXTAREA",
+      "role": null,
+      "isLocked": false,
+      "text": ""
+    }
+  },
+  "verdict": "FIX_OBSERVED",
+  "browser": "Chrome/159.0.8154.113"
+}

@@ -1,0 +1,3 @@
+prior_blank native-r2-blank-window.png white_ratio=0.9221 center=(255,255,255)
+candidate_release native-candidate-release-window.png white_ratio=0.0 center=(26,26,26)
+candidate window hydrated: sidebar, composer, AgentPicker, dock visible
