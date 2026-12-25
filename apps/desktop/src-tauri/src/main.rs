@@ -610,8 +610,15 @@ async fn download_and_launch(
             app.restart()
         }
         Err(error) => {
-            updates::clear_pending_after_failed_launch(service);
-            Err(format!("安装程序启动失败：{error}"))
+            // The pending marker may survive on disk. The caller has to say so
+            // instead of silently forgetting an unfinished update.
+            let cleared = updates::clear_pending_after_failed_launch(service);
+            Err(match cleared {
+                Ok(()) => format!("安装程序启动失败：{error}"),
+                // The wording comes from the persistence layer: it states
+                // whether the marker was cleared or the disk still holds it.
+                Err(clear_error) => format!("安装程序启动失败：{error}；{clear_error}"),
+            })
         }
     }
 }
