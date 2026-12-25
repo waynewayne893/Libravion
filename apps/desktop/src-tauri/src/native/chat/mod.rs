@@ -24,6 +24,7 @@ pub(crate) mod policy;
 pub(crate) mod product;
 #[cfg(test)] mod lifecycle;
 #[cfg(test)] mod containment;
+#[cfg(test)] mod arch_eval;
 #[cfg(test)]
 mod tests;
 mod trust;
