@@ -4401,3 +4401,420 @@ fn b2r_offline_harness_exhaustion_is_a_failure_not_an_empty_set() {
     assert!(exhausted.is_unavailable());
     assert!(members_empty(&first, &exhausted, 250).is_none());
 }
+// =========================================================================
+// PROVIDER-R2-LIFECYCLE-001 · Phase B-3 design R2 and offline architecture
+// research · WP2 offline feature-key consistency prototype.
+// Test-only. It never edits the production configuration.
+// =========================================================================
+
+/// The official Codex feature key table, pinned by version and digest.
+///
+/// Source: openai/codex@rust-v0.179.0 -> codex-rs/features/src/lib.rs
+/// Tag object: d87013953bd3d917a546894a1c92ad5926d7f200
+/// The list is the sorted set of every "key:" literal in that file.
+const OFFICIAL_FEATURE_KEYS_0179: &[&str] = &[
+    "agent_message_board", "agent_message_board_mcp", "analytics_plan_history", "api_key_cyber_access_programs",
+    "api_key_model_discovery", "app_server_websocket_compression", "apply_patch_freeform", "apply_patch_preserve_line_endings",
+    "apply_patch_streaming_events", "apps", "apps_early_resource_discovery", "apps_mcp_path_override",
+    "artifact", "async_compaction", "async_compaction_root_only", "auth_elicitation",
+    "background_paginated_rollout_migration", "bedrock_setup_wizard", "browser_annotation_api", "browser_use",
+    "browser_use_external", "browser_use_full_cdp_access", "catalog_apps_instructions", "chatgpt_account_switching",
+    "chronicle", "cli_daybreak", "cli_resume_account_check", "code_mode",
+    "code_mode_all_tools_schema", "code_mode_buffered_exec", "code_mode_host", "code_mode_host_grpc",
+    "code_mode_host_output_truncation", "code_mode_interrupt", "code_mode_mcp_result_dedup", "code_mode_only",
+    "code_mode_only_strict_3p_tools", "code_mode_prewarm", "code_mode_schema_composition", "code_mode_tool_description_first",
+    "code_mode_tool_search", "codex_apps_mcp_2026_07_28", "codex_git_commit", "collaboration_modes",
+    "command_sessions_world_state", "compact_filesystem_context", "compaction_image_budget", "compress_skill_paths",
+    "computer_use", "concurrent_reasoning_summaries", "config_tools", "connector_tool_result_passthrough",
+    "content_item_kinds", "context_management", "credential_masking", "critical_path_timing",
+    "current_time_reminder", "cwd_relative_turn_diffs", "daemon_auto_start", "daemon_updates",
+    "daybreak_program_propagation", "default_mode_request_user_input", "defer_async_user_messaging", "defer_current_time_tool",
+    "defer_environment_context", "defer_goal_tools", "defer_image_generation", "defer_mailbox_preemption",
+    "deferred_executor", "deferred_tool_world_state", "elevated_windows_sandbox", "enable_fanout",
+    "enable_mcp_apps", "enable_request_compression", "exec_permission_approvals", "executed_tool_call_metadata",
+    "executor_capability_discovery", "executor_capability_discovery_v2", "experimental_windows_sandbox", "external_agent_memory_import",
+    "external_migration", "fast_mode", "file_backed_tool_audio", "gateway_setup_wizard",
+    "gcp_setup_wizard", "goals", "guardian_approval", "guardian_audio_transcription",
+    "guardian_conversation_history_tools", "guardian_denial_reconsideration", "guardian_enhanced_node_repl_transcripts", "guardian_ext",
+    "guardian_include_additional_context", "guardian_native_action_framing", "guardian_native_multi_agent_history", "guardian_nested_approval_context",
+    "guardian_node_repl_transcript_images", "guardian_recorded_items", "guardian_reuse_parent_compaction", "guardian_root_handoff_context",
+    "guardian_trust_orchestrator_connectors", "guardianv2", "guardianv2_decisions_comparison", "guardianv3",
+    "hide_model_catalog_in_context", "hooks", "host_skills_read", "image_detail_original",
+    "image_generation", "image_generation_animation", "image_resize_notice", "in_app_browser",
+    "in_app_chat", "in_app_dictation", "in_app_local_automation", "in_app_updates",
+    "in_app_voice", "incremental_exec_tools", "incremental_tools", "incremental_tools_legacy",
+    "incremental_tools_legacy_gcp", "instant_interrupt", "interrupt_on_cancel", "item_ids",
+    "js_repl", "js_repl_tools_only", "local_thread_store_compression", "local_thread_store_shared_compression",
+    "login_shell_package_path", "mcp_2026_07_28", "mcp_connection_sharing", "mcp_lazy_stdio_startup",
+    "mcp_oauth_refresh_coordination", "mcp_refresh_reason_telemetry", "mcp_shared_repl_cwd", "mcp_tool_list_changed",
+    "memories", "mentions_v2", "model_catalog_in_context", "model_catalog_lookup",
+    "multi_agent", "multi_agent_mode", "multi_agent_v2", "multi_agent_v2_dynamic_tools",
+    "multi_env_copy_file", "multi_environment_mcp", "network_proxy", "non_prefixed_mcp_tool_names",
+    "nonfatal_clock_read_errors", "omit_app_server_notification_media", "omit_skill_descriptions", "omit_tool_namespace_descriptions",
+    "output_token_replay", "pathless_host_skills", "per_environment_context", "personality",
+    "pets", "pets_creation", "plugin_discovery_prefetch", "plugin_hooks",
+    "plugin_sharing", "plugins", "powershell_shell_version", "prediction_preserve_parent_tools",
+    "prefer_mxc", "prefer_search_mcp", "prevent_idle_sleep", "psp",
+    "realtime_conversation", "realtime_frames_local", "reasoning_effort_override", "recommended_plugins",
+    "remote_compaction_v2", "remote_control", "remote_models", "remote_plugin",
+    "request_permissions_tool", "request_rule", "resize_all_images", "respect_system_proxy",
+    "responses_websockets", "responses_websockets_v2", "restored_history_prewarm", "retain_client_developer_messages",
+    "retain_client_tool_outputs", "reuse_executor_config_for_mcp", "rollout_budget", "runtime_agent_instances",
+    "runtime_metrics", "safe_image_decoder", "search_tool", "secret_auth_storage",
+    "send_async_message", "send_message_to_user_async", "shell_snapshot", "shell_snapshot_v2",
+    "shell_tool", "shell_zsh_fork", "simplified_selection_hints", "skill_catalog_deltas",
+    "skill_env_var_dependency_prompt", "skill_mcp_dependency_install", "skill_search", "skip_host_skill_discovery",
+    "sleep_tool", "sqlite", "stable_environment_tools", "standalone_web_search",
+    "statsig_gates", "steer", "step_model_switching", "subagent_default_context_limits",
+    "subagent_thread_environments", "suppress_model_change_announcements", "system_proxy_fallback", "terminal_resize_reflow",
+    "terminal_visualization_instructions", "token_budget", "tool_call_mcp_elicitation", "tool_search",
+    "tool_search_always_defer_mcp_tools", "tool_suggest", "transcript_v2", "tui_app_server",
+    "tui_dots", "tui_extensions_statusline", "tui_multi_backend", "tui_workspace",
+    "ultrafast_mode", "unavailable_dummy_tools", "unbounded_connection_retries", "undo",
+    "unified_exec", "unified_exec_tty", "unified_exec_zsh_fork", "unified_image_budget",
+    "untrusted_as_tool_output", "use_agent_identity", "use_legacy_landlock", "use_linux_sandbox_bwrap",
+    "use_xaa", "utc_environment_date", "view_image", "wake_on_agent_messages",
+    "web_search_cached", "web_search_indexed_default", "web_search_request", "windows_sandbox_service",
+    "workspace_dependencies", "workspace_owner_usage_nudge", "worktrees", "write_stdin_approval",
+];
+
+/// The digest of the newline joined, sorted key list. Editing the snapshot
+/// without re-pinning the official version breaks this value.
+const OFFICIAL_FEATURE_KEYS_0179_SHA256: &str =
+    "23604455dbe1e20f9666f302c735cc34fa13117a78ae8144c81744f4af5b9155";
+
+/// The official version this snapshot was taken from.
+const OFFICIAL_FEATURE_TABLE_VERSION: &str = "0.179.0";
+/// The official source path the snapshot was taken from.
+const OFFICIAL_FEATURE_TABLE_PATH: &str = "codex-rs/features/src/lib.rs";
+/// The official git tag the snapshot was taken from.
+const OFFICIAL_FEATURE_TABLE_TAG: &str = "rust-v0.179.0";
+/// The git tag object the snapshot was taken from.
+const OFFICIAL_FEATURE_TABLE_TAG_OBJECT: &str = "d87013953bd3d917a546894a1c92ad5926d7f200";
+
+/// The digest of a sorted key list, in the same form as the pinned value.
+fn b2r2_key_list_digest(keys: &[&str]) -> String {
+    let mut sorted: Vec<&str> = keys.to_vec();
+    sorted.sort_unstable();
+    let payload = format!("{}\n", sorted.join("\n"));
+    trust::hex(&Sha256::digest(payload.as_bytes()))
+}
+
+/// The feature keys the locked profile writes, read from the production
+/// source so the prototype never has to be updated in two places.
+fn b2r2_locked_feature_keys() -> Vec<String> {
+    let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let home = fs::read_to_string(manifest.join("src/native/chat/home.rs")).unwrap();
+    let mut keys: Vec<String> = Vec::new();
+    for name in ["LOCKED_DISABLED_FEATURES", "LOCKED_ENABLED_FEATURES"] {
+        let start = format!("pub(super) const {}: &[&str] = &[", name);
+        let begin = home.find(&start).expect("the locked feature list exists");
+        let tail = &home[begin..];
+        let end = tail.find("];").expect("the locked feature list ends");
+        for part in tail[..end].split('"').skip(1).step_by(2) {
+            let key = part.trim();
+            if !key.is_empty() {
+                keys.push(key.to_owned());
+            }
+        }
+    }
+    keys
+}
+
+#[test]
+fn b2r2_pinned_feature_key_snapshot_is_intact() {
+    // The snapshot must stay sorted, free of duplicates, and byte identical
+    // to the value that was pinned when the official version was read.
+    let mut sorted: Vec<&str> = OFFICIAL_FEATURE_KEYS_0179.to_vec();
+    sorted.sort_unstable();
+    assert_eq!(sorted, OFFICIAL_FEATURE_KEYS_0179, "the snapshot must stay sorted");
+    let unique: std::collections::BTreeSet<&str> = sorted.iter().copied().collect();
+    assert_eq!(unique.len(), sorted.len(), "the snapshot must stay duplicate free");
+    assert_eq!(
+        b2r2_key_list_digest(OFFICIAL_FEATURE_KEYS_0179),
+        OFFICIAL_FEATURE_KEYS_0179_SHA256,
+        "the snapshot was edited without re-pinning the official version"
+    );
+    assert_eq!(OFFICIAL_FEATURE_TABLE_VERSION, "0.179.0");
+    assert_eq!(OFFICIAL_FEATURE_TABLE_TAG, "rust-v0.179.0");
+    assert_eq!(
+        OFFICIAL_FEATURE_TABLE_TAG_OBJECT,
+        "d87013953bd3d917a546894a1c92ad5926d7f200"
+    );
+    assert_eq!(
+        OFFICIAL_FEATURE_TABLE_PATH,
+        "codex-rs/features/src/lib.rs"
+    );
+}
+
+#[test]
+fn b2r2_locked_feature_keys_are_valid_for_the_pinned_official_version() {
+    // Every key the locked profile writes must exist in the pinned official
+    // table. A key that is absent was removed, renamed, or never existed, and
+    // the official silently ignores it.
+    let official: std::collections::BTreeSet<&str> =
+        OFFICIAL_FEATURE_KEYS_0179.iter().copied().collect();
+    let locked = b2r2_locked_feature_keys();
+    assert!(!locked.is_empty(), "the locked feature list must be readable");
+    let invalid: Vec<&String> = locked
+        .iter()
+        .filter(|key| !official.contains(key.as_str()))
+        .collect();
+    // The two keys that do not exist in 0.179.0. They are recorded rather
+    // than removed, because this prototype must not edit the production
+    // configuration.
+    assert_eq!(
+        invalid,
+        vec!["codex_hooks", "memory_tool"],
+        "the set of feature keys that the pinned official version does not know changed"
+    );
+}
+// =========================================================================
+// PROVIDER-R2-LIFECYCLE-001 · Phase B-3 design R2 and offline architecture
+// research · WP5 synthetic escape and observation-incompleteness matrix.
+// Disposable, test-only. No real process table is ever read.
+// =========================================================================
+
+/// One synthetic escape scenario.
+struct EscapeScenario {
+    /// The scenario name.
+    name: &'static str,
+    /// The rows a process table snapshot would show.
+    rows: Vec<ProcessRow>,
+    /// The pid of the descendant under observation.
+    escapee: i32,
+    /// The descendant still holds an inherited pipe write end.
+    holds_inherited_pipe: bool,
+    /// The descendant metadata is identical to an unrelated process.
+    metadata_collides: bool,
+}
+
+/// What each observation dimension can see in one scenario.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+struct Detection {
+    /// K1, the process group rule.
+    k1_group: bool,
+    /// K2, the ancestry rule.
+    k2_ancestry: bool,
+    /// The proposed direct parent walk over the allowed metadata.
+    direct_parent: bool,
+    /// The pipe holding evidence.
+    pipe_hold: bool,
+}
+
+impl Detection {
+    /// Whether any dimension sees the descendant.
+    fn any(&self) -> bool {
+        self.k1_group || self.k2_ancestry || self.direct_parent || self.pipe_hold
+    }
+}
+
+/// Evaluate the observation dimensions against one scenario.
+///
+/// The implemented rules are read through the real attribution function, so
+/// the matrix cannot drift away from the production semantics.
+fn b2r2_detect(scenario: &EscapeScenario, anchor: &Anchor) -> Detection {
+    let members = attribute(anchor, &scenario.rows);
+    let attributed = members.iter().any(|m| m.identity.pid == scenario.escapee);
+    let row = scenario
+        .rows
+        .iter()
+        .find(|r| r.identity.pid == scenario.escapee);
+    let k1_group = row.map(|r| r.pgid == anchor.pgid).unwrap_or(false);
+    // The attribution function returns the union of K1 and K2. When the group
+    // rule does not apply but the descendant is attributed, the ancestry rule
+    // is what saw it.
+    let k2_ancestry = attributed && !k1_group;
+    let direct_parent = row.map(|r| r.ppid == anchor.root.pid).unwrap_or(false);
+    Detection {
+        k1_group,
+        k2_ancestry,
+        direct_parent,
+        pipe_hold: scenario.holds_inherited_pipe,
+    }
+}
+
+#[test]
+fn b2r2_escape_matrix_shows_where_the_observation_surface_ends() {
+    let root = ProcessIdentity {
+        pid: 4242,
+        start: (1_700_000_000, 0),
+    };
+    let anchor = Anchor { root, pgid: 4242 };
+
+    // The unrelated process that is always present in every snapshot.
+    let unrelated = ProcessRow {
+        identity: ProcessIdentity {
+            pid: 7000,
+            start: (1_700_000_050, 0),
+        },
+        ppid: 1,
+        pgid: 7000,
+        sid: 7000,
+        uid: 501,
+    };
+    // Our own root, still alive while the descendant is observed.
+    let root_row = ProcessRow {
+        identity: ProcessIdentity {
+            pid: 4242,
+            start: (1_700_000_000, 0),
+        },
+        ppid: 1,
+        pgid: 4242,
+        sid: 4242,
+        uid: 501,
+    };
+    // The escaped descendant: its own process group and session.
+    let escaped = ProcessRow {
+        identity: ProcessIdentity {
+            pid: 9100,
+            start: (1_700_000_100, 0),
+        },
+        ppid: 1,
+        pgid: 9100,
+        sid: 9100,
+        uid: 501,
+    };
+    // The same descendant while it is still our direct child.
+    let escaped_child = ProcessRow {
+        identity: escaped.identity,
+        ppid: 4242,
+        pgid: 9100,
+        sid: 9100,
+        uid: 501,
+    };
+
+    let scenarios = vec![
+        EscapeScenario {
+            name: "clean exit, no descendant",
+            rows: vec![unrelated],
+            escapee: 7000,
+            holds_inherited_pipe: false,
+            metadata_collides: false,
+        },
+        EscapeScenario {
+            name: "setsid escape, still our direct child",
+            rows: vec![unrelated, root_row, escaped_child],
+            escapee: 9100,
+            holds_inherited_pipe: false,
+            metadata_collides: false,
+        },
+        EscapeScenario {
+            name: "setpgid escape, still our direct child",
+            rows: vec![unrelated, root_row, escaped_child],
+            escapee: 9100,
+            holds_inherited_pipe: false,
+            metadata_collides: false,
+        },
+        EscapeScenario {
+            name: "reparented escape, pipes closed",
+            rows: vec![unrelated, root_row, escaped],
+            escapee: 9100,
+            holds_inherited_pipe: false,
+            metadata_collides: false,
+        },
+        EscapeScenario {
+            name: "reparented escape, pipes held",
+            rows: vec![unrelated, root_row, escaped],
+            escapee: 9100,
+            holds_inherited_pipe: true,
+            metadata_collides: false,
+        },
+        EscapeScenario {
+            name: "reparented escape, pipes closed, metadata collides",
+            rows: vec![unrelated, root_row],
+            escapee: 7000,
+            holds_inherited_pipe: false,
+            metadata_collides: true,
+        },
+    ];
+
+    // A clean exit leaves nothing to attribute.
+    let clean = b2r2_detect(&scenarios[0], &anchor);
+    assert!(!clean.any(), "a clean exit must not produce a detection");
+
+    // While the descendant is still our child, the ancestry rule sees it even
+    // though it left our process group.
+    let child = b2r2_detect(&scenarios[1], &anchor);
+    assert!(!child.k1_group, "the group rule must not see an escaped group");
+    assert!(child.k2_ancestry, "the ancestry rule must still see our child");
+    assert!(child.direct_parent, "the direct parent walk must see our child");
+    assert!(!child.pipe_hold);
+
+    // After reparenting, the descendant leaves every metadata rule.
+    let reparented = b2r2_detect(&scenarios[3], &anchor);
+    assert!(!reparented.k1_group);
+    assert!(!reparented.k2_ancestry, "the ancestry chain is broken by reparenting");
+    assert!(!reparented.direct_parent);
+    assert!(!reparented.pipe_hold);
+    assert!(
+        !reparented.any(),
+        "the union of every allowed dimension must still miss a reparented escapee"
+    );
+
+    // The pipe evidence is the only dimension that still sees it.
+    let piped = b2r2_detect(&scenarios[4], &anchor);
+    assert!(piped.pipe_hold);
+    assert!(!piped.k1_group && !piped.k2_ancestry && !piped.direct_parent);
+    assert!(piped.any());
+
+    // A metadata collision makes the escaped descendant indistinguishable
+    // from an unrelated process: if it were enumerated at all, its metadata
+    // would be byte identical to the unrelated process, so no rule could
+    // separate the two.
+    let colliding = &scenarios[5];
+    assert!(colliding.metadata_collides);
+    let hypothetical_escapee = ProcessRow {
+        identity: ProcessIdentity {
+            pid: 7000,
+            start: (1_700_000_050, 0),
+        },
+        ppid: 1,
+        pgid: 7000,
+        sid: 7000,
+        uid: 501,
+    };
+    assert_eq!(
+        hypothetical_escapee, unrelated,
+        "the collided metadata must be byte identical to the unrelated process"
+    );
+    let collided_detection = b2r2_detect(colliding, &anchor);
+    assert!(!collided_detection.any());
+}
+
+#[test]
+fn b2r2_escape_matrix_cannot_close_the_escape_hazard() {
+    // The matrix is an executable statement of the limit: no combination of
+    // the allowed observation dimensions covers every synthetic escape. The
+    // conclusion of the matrix is that the escape hazard stays open.
+    let root = ProcessIdentity {
+        pid: 4242,
+        start: (1_700_000_000, 0),
+    };
+    let anchor = Anchor { root, pgid: 4242 };
+    let escaped = ProcessRow {
+        identity: ProcessIdentity {
+            pid: 9100,
+            start: (1_700_000_100, 0),
+        },
+        ppid: 1,
+        pgid: 9100,
+        sid: 9100,
+        uid: 501,
+    };
+    let scenario = EscapeScenario {
+        name: "reparented escape, pipes closed, metadata collides",
+        rows: vec![escaped],
+        escapee: 9100,
+        holds_inherited_pipe: false,
+        metadata_collides: true,
+    };
+    let detection = b2r2_detect(&scenario, &anchor);
+    assert!(!detection.any());
+    // Therefore no allowed observation dimension can establish that the
+    // process tree is complete. The hazard is structural, not a tuning gap.
+    assert!(!detection.k1_group);
+    assert!(!detection.k2_ancestry);
+    assert!(!detection.direct_parent);
+    assert!(!detection.pipe_hold);
+}
