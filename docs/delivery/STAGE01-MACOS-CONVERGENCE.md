@@ -262,3 +262,59 @@ const seenEventKeys: Record<string, true> = { ...prev.seenEventKeys, [eventKey]:
 未完成/未验证事项：Windows 仍为未验证；AGY 的 T5/T6 R3 固定候选尚未交付，
 已授权的独立初审与对抗性测试（持久化原子性、重命名后同步失败语义、内存与磁盘一致性、重启恢复、AgentPicker 真实交互）
 在 R3 候选到达后启动；本候选未做任何合并、打标签或发布。
+
+---
+
+## 附记（后续复核补入）
+
+### A1 · `5 × 17 px` 分解是推断，直接测量的是盒模型
+
+§2.2 的因果链中，**直接测得**的是：strip 盒宽 109px、其内容 `scrollWidth` 214px、5 个 chip 各 38px 且 `flex-shrink: 0`、
+内容溢出 strip 105px、dock 右内边距 12px、文档级溢出 93px（五个宽度一致）。
+把 109px 分解为 `5 × 17px（chip 的 max-content 贡献：15px 图标 + 1px×2 边框）+ 4 × 6px gap` 是**与测量一致的推断**，
+而非直接读数；同理 Chromium 的 214px = `5 × 38px（flex base size）+ 4 × 6px` 也来自「strip 盒 214px、chip 38px、间距 44px」的实测。
+该推断不承载结论：§2.3 的修复提案是**实测验证**的（注入 `min-width` 后 strip 变为 214px、文档溢出 93 → 0，两个宽度）。
+
+### A2 · 性能瓶颈的 CPU profile 佐证
+
+`node --cpu-prof --cpu-prof-dir=… apps/desktop/perf/perf-rt-001.mjs` 的 V8 profile（本次全部规模合计 62,884 ms 自采样时间）：
+
+| 帧 | 自耗时 | 占比 |
+| --- | --- | --- |
+| `reduceRuntimeEvent`（`runtime.ts:729`） | **61,809.5 ms** | **98.3%** |
+| `(garbage collector)` | 865.5 ms | 1.4% |
+| `appendSortedDeduped`（`runtime.ts:556`） | 73.9 ms | 0.12% |
+| `sortAndDedupeEvents`（`runtime.ts:590`） | 7.5 ms | 0.01% |
+| `turnEventDisposition`（`stateContract.ts:208`） | 7.2 ms | 0.01% |
+
+两点结论：① 耗时几乎全部落在 `reduceRuntimeEvent` 内部，排序与去重可忽略（与 AGY 的 3.11 ms 一致）；
+② **GC 只占 1.4%**，说明代价主要来自每事件的状态展开本身（`seenEventKeys` 的 `{ ...prev.seenEventKeys, [eventKey]: true }`），
+而不只是分配 churn。伸缩曲线（§3.3）是与引擎无关的硬证据，profile 是佐证。
+
+### A3 · R3 初审状态更正
+
+本文件初版曾写「AGY 的 T5/T6 R3 固定候选尚未交付」。**该表述有误**：AGY 已于 2026-12-25 交付
+T5 R3 `d9ba3d90a0b9961bbc20da5a45cc9c2355a5a62c`（代码 `1886eb55…`，回执 #34 `8064275132`）与
+T6 R3 `9d95fb78d9553d3a587f04504dd214521bac1429`（代码 `5f179740…`，回执 #35 `8064303767`）。
+本节点已按授权完成两者的独立初审（一次性隔离克隆、只读候选、不采用执行者 PASS 代替评审结论）：
+
+| 候选 | 结论 | 回执 |
+| --- | --- | --- |
+| T5 R3 持久化与耐久性 | **PASS**（1 条非阻塞残留观察：`updates::clear_pending` 的 best-effort 写入，R2 已存在、非本轮范围；Windows 仍未验证） | [#34 8065054329](https://github.com/waynewayne893/Libravion/issues/34#issuecomment-8065054329) |
+| T6 R3 AgentPicker portal 键盘 | **PASS**（Chromium 复跑 `WS03B_AUDIT_PASS`；并首次补上原生 macOS WKWebView 证据——`MAC-WK-001` 修复后原生不再受阻，portal 条件成立且 ArrowDown 落到真实 `role="option"`） | [#35 8065055484](https://github.com/waynewayne893/Libravion/issues/35#issuecomment-8065055484) |
+
+状态更正与初审回执另发于 [#31 8065056624](https://github.com/waynewayne893/Libravion/issues/31#issuecomment-8065056624) 与 [#36 8065057747](https://github.com/waynewayne893/Libravion/issues/36#issuecomment-8065057747)。
+
+### A4 · 原生取证的仓库内可复现件
+
+本目录新增可复现件，使 §2 的原生证据无需依赖本机外部目录：
+
+| 文件 | 用途 |
+| --- | --- |
+| `run-native.sh` | 一次原生运行（隔离 `LIBRAVION_DATA_ROOT` ＋ `LIBRAVION_GUI_NO_PROVIDER=1` ＋ 诊断构建），产出 `native-<label>.log` 与进程/子进程证明 |
+| `extract-native.py` | 把原生日志压缩成可复核的 JSON（导航判定、`on_page_load`、文档探针、dock 几何、内存注入修复探针） |
+| `build-native-evidence.py` | 汇总五个宽度为 `macwk-native-measurements.json` |
+| `diagnostic-instrumentation.patch` | 诊断构建相对候选 `main.rs` 的**完整差分**：只含 `IS_ENTRY_CHECK` 日志、`on_page_load` 记录、文档/DOM 测量与内存注入修复探针，**不含任何导航判定改动**（`legacy` 与 `candidate` 两个谓词分支逐一可见） |
+
+复现顺序：把 `diagnostic-instrumentation.patch` 应用到候选 `main.rs` → `cargo build` → `bash run-native.sh <label> legacy` 与 `bash run-native.sh <label> candidate 1440x820` → `python3 build-native-evidence.py <logs> <out.json>`。
+

@@ -8,7 +8,8 @@
     "t5_r2": "99c63579eb62e89c60892caf2ef4d11925821f43",
     "t6_r2": "6b0932e9ed6d716ab7ee3c1856b12747b2c78124"
   },
-  "candidate_commit_sha": null,
+  "candidate_commit_sha": "a872bb71daf411166b252d9b535fe128a4a070ba",
+  "candidate_tree_sha": "167a40c086ca6210aceee1bce67c92354c028d7a",
   "run_inputs": {
     "platform": "macOS arm64",
     "webview": "WKWebView 22626",
@@ -29,22 +30,107 @@
   },
   "criteria_ref": "https://github.com/waynewayne893/Libravion/issues/36#issuecomment-8064228899",
   "runs": [
-    { "provider": "local", "id": "macwk001-legacy", "url": null, "note": "unmodified navigation predicate: IS_ENTRY_CHECK allowed=false, on_page_load never fired" },
-    { "provider": "local", "id": "macwk002-1440", "url": null, "note": "candidate predicate, native WKWebView 1440x820" },
-    { "provider": "local", "id": "macwk002-1280", "url": null, "note": "candidate predicate, native WKWebView 1280x800" },
-    { "provider": "local", "id": "macwk002-1024", "url": null, "note": "candidate predicate, native WKWebView 1024x768" },
-    { "provider": "local", "id": "macwk002-800", "url": null, "note": "candidate predicate, native WKWebView 800x560" },
-    { "provider": "local", "id": "cargo-test", "url": null, "note": "333 passed / 0 failed / 3 ignored" },
-    { "provider": "local", "id": "frontend-test", "url": null, "note": "262 passed / 0 failed" },
-    { "provider": "local", "id": "perf-rt-001", "url": null, "note": "9100 unique frames, O(n^2) scaling proven" }
+    {
+      "provider": "local",
+      "id": "macwk001-legacy",
+      "url": null,
+      "note": "unmodified navigation predicate: IS_ENTRY_CHECK allowed=false, on_page_load never fired"
+    },
+    {
+      "provider": "local",
+      "id": "macwk002-1440",
+      "url": null,
+      "note": "candidate predicate, native WKWebView 1440x820"
+    },
+    {
+      "provider": "local",
+      "id": "macwk002-1280",
+      "url": null,
+      "note": "candidate predicate, native WKWebView 1280x800"
+    },
+    {
+      "provider": "local",
+      "id": "macwk002-1024",
+      "url": null,
+      "note": "candidate predicate, native WKWebView 1024x768"
+    },
+    {
+      "provider": "local",
+      "id": "macwk002-800",
+      "url": null,
+      "note": "candidate predicate, native WKWebView 800x560"
+    },
+    {
+      "provider": "local",
+      "id": "cargo-test",
+      "url": null,
+      "note": "333 passed / 0 failed / 3 ignored"
+    },
+    {
+      "provider": "local",
+      "id": "frontend-test",
+      "url": null,
+      "note": "262 passed / 0 failed"
+    },
+    {
+      "provider": "local",
+      "id": "perf-rt-001",
+      "url": null,
+      "note": "9100 unique frames, O(n^2) scaling proven"
+    }
   ],
   "artifacts": [
-    { "url": "docs/delivery/evidence/stage01-macos/perf-rt-001.json", "sha256": "1af1cc94807f490be84eb945a6f3de632f3947a3e0eeb3188db86644e8e0e1bf" },
-    { "url": "docs/delivery/evidence/stage01-macos/macwk-native-measurements.json", "sha256": "a84c5b5ea8680f833b54fe3b8e415cd790d6448b235072e153f1242f8a2cc533" },
-    { "url": "apps/desktop/perf/perf-rt-001.mjs", "sha256": "746c89a1c86eaf2461537fce46f6b3571339cdd85285e93efecd3acf04b947f0" },
-    { "url": "docs/delivery/STAGE01-MACOS-CONVERGENCE.md", "sha256": null }
+    {
+      "url": "docs/delivery/evidence/stage01-macos/perf-rt-001.json",
+      "sha256": "1af1cc94807f490be84eb945a6f3de632f3947a3e0eeb3188db86644e8e0e1bf"
+    },
+    {
+      "url": "docs/delivery/evidence/stage01-macos/macwk-native-measurements.json",
+      "sha256": "a84c5b5ea8680f833b54fe3b8e415cd790d6448b235072e153f1242f8a2cc533"
+    },
+    {
+      "url": "apps/desktop/perf/perf-rt-001.mjs",
+      "sha256": "746c89a1c86eaf2461537fce46f6b3571339cdd85285e93efecd3acf04b947f0"
+    },
+    {
+      "url": "docs/delivery/STAGE01-MACOS-CONVERGENCE.md",
+      "sha256": "735e7b50a9db78a4f7992fb6aa02f85d412c73ef3821236c0c04e6f790336ae5"
+    },
+    {
+      "url": "docs/delivery/evidence/stage01-macos/run-native.sh",
+      "sha256": "030ea3d1a36309f4c7160a9abd74c98f0d286b400f92e68a44586dbb7b8a37fa"
+    },
+    {
+      "url": "docs/delivery/evidence/stage01-macos/extract-native.py",
+      "sha256": "aa3b9229ae3d55fcdbd19038f3653d976213dee4c284a5cdb2d35e085baa0a9f"
+    },
+    {
+      "url": "docs/delivery/evidence/stage01-macos/build-native-evidence.py",
+      "sha256": "c05ebe7b33e998573ecdad9ecb0a95693d610ecab7154c85a015cb1dacc280ab"
+    },
+    {
+      "url": "docs/delivery/evidence/stage01-macos/diagnostic-instrumentation.patch",
+      "sha256": "778c2e86a195f1429ee177b575fc4b1e78c567ff7e12d580d6cd44f9069bcb79"
+    }
   ],
-  "status": { "execution": "succeeded", "review": "pending", "acceptance": "pending" },
+  "status": {
+    "execution": "succeeded",
+    "review": "pending",
+    "acceptance": "pending"
+  },
+  "stage01_independent_reviews": {
+    "t5_r3": {
+      "candidate_head": "d9ba3d90a0b9961bbc20da5a45cc9c2355a5a62c",
+      "verdict": "passed",
+      "ref": "https://github.com/waynewayne893/Libravion/issues/34#issuecomment-8065054329"
+    },
+    "t6_r3": {
+      "candidate_head": "9d95fb78d9553d3a587f04504dd214521bac1429",
+      "verdict": "passed",
+      "ref": "https://github.com/waynewayne893/Libravion/issues/35#issuecomment-8065055484"
+    },
+    "note": "The earlier Stage 01 receipt incorrectly stated that the R3 candidates were not delivered; corrected in Issue #31 comment 8065056624 and Issue #36 comment 8065057747."
+  },
   "review_ref": null,
   "acceptance_ref": null,
   "failure": null

@@ -1,0 +1,138 @@
+--- /Users/brantwayne/Desktop/Libravion/macos-development/PROVIDER-STAGE01-src/apps/desktop/src-tauri/src/main.rs	2026-12-25 03:35:32
++++ /Users/brantwayne/Desktop/Libravion/macos-development/PROVIDER-R3-REVIEW-T6-src/apps/desktop/src-tauri/src/main.rs	2026-12-25 03:43:17
+@@ -733,6 +733,100 @@
+         && TRUSTED_ENTRY_PATHS.contains(&url.path())
+ }
+ 
++// ===== independent MiniMax review instrumentation (T6 R3 native probe) =====
++// Read-only: it reports what the DOM does, it never changes product state.
++const DIAG_JS: &str = r#"(function () {
++  try {
++    if (window.__mmProbeDone) return;
++    window.__mmProbeDone = true;
++    var out = { engine: 'wkwebview', steps: [], errors: [] };
++    function active() {
++      var a = document.activeElement;
++      if (!a) return null;
++      return {
++        tag: a.tagName.toLowerCase(),
++        id: a.id || '',
++        cls: (a.getAttribute ? a.getAttribute('class') : '') || '',
++        role: a.getAttribute ? a.getAttribute('role') : null,
++        text: (a.textContent || '').trim().slice(0, 36),
++        inLocked: !!(a.closest && a.closest('.is-locked')),
++        inListbox: !!(a.closest && a.closest('[role="listbox"]')),
++        isOption: !!(a.getAttribute && a.getAttribute('role') === 'option')
++      };
++    }
++    function key(k) {
++      document.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
++    }
++    function report(o) {
++      var json = JSON.stringify(o);
++      if (window.__TAURI_INTERNALS__ && window.__TAURI_INTERNALS__.invoke) {
++        window.__TAURI_INTERNALS__.invoke('diagnostic_probe', { payload: json });
++      } else {
++        location.hash = 'MM' + encodeURIComponent(json);
++      }
++    }
++    var trigger = document.querySelector('.agent-picker-trigger button[aria-haspopup="listbox"]');
++    out.triggerFound = !!trigger;
++    out.docNodes = document.querySelectorAll('*').length;
++    if (!trigger) { report(out); return; }
++    trigger.focus();
++    out.activeBeforeOpen = active();
++    trigger.click();
++    setTimeout(function () {
++      try {
++        var listId = trigger.getAttribute('aria-controls');
++        var listbox = listId ? document.getElementById(listId) : null;
++        out.listId = listId;
++        out.listboxFound = !!listbox;
++        if (!listbox) { report(out); return; }
++        var root = trigger.closest('.agent-picker');
++        out.listboxInsideRoot = !!(root && root.contains(listbox));
++        out.listboxParentTag = listbox.parentElement ? listbox.parentElement.tagName.toLowerCase() : null;
++        var options = Array.prototype.slice.call(listbox.querySelectorAll('[role="option"]'));
++        out.optionCount = options.length;
++        out.lockedCount = listbox.querySelectorAll('.is-locked').length;
++        out.optionTags = options.map(function (o) {
++          return o.tagName.toLowerCase() + (o.getAttribute('disabled') !== null ? '[disabled]' : '') + (o.className ? '.' + String(o.className).split(' ').slice(0, 2).join('.') : '');
++        });
++        out.optionTexts = options.map(function (o) { return (o.textContent || '').trim().slice(0, 18); });
++        key('ArrowDown');
++        out.afterArrowDown = active();
++        key('ArrowDown');
++        out.afterArrowDown2 = active();
++        key('ArrowUp');
++        out.afterArrowUp = active();
++        key('End');
++        out.afterEnd = active();
++        key('Home');
++        out.afterHome = active();
++        var ta = document.querySelector('textarea');
++        out.textareaFound = !!ta;
++        if (ta) {
++          ta.focus();
++          var before = ta.value;
++          var caret = ta.selectionStart;
++          key('ArrowDown');
++          out.textareaActiveAfterArrow = active();
++          out.textareaValueChanged = ta.value !== before;
++          out.textareaCaretChanged = ta.selectionStart !== caret;
++        }
++        report(out);
++      } catch (e) {
++        out.errors.push(String(e));
++        report(out);
++      }
++    }, 500);
++  } catch (e) {
++    try { location.hash = 'MMERR' + encodeURIComponent(String(e)); } catch (x) {}
++  }
++})();
++"#;
++
++#[tauri::command]
++fn diagnostic_probe(payload: String) {
++    eprintln!("DIAG_PROBE {payload}");
++}
++
+ /// Closes runtimes in order. `auth_host.close()` only runs after every other
+ /// runtime confirms shutdown, so a refused close leaves the account Host open
+ /// and usable for cancel/retry.
+@@ -807,7 +901,8 @@
+             updater_set_channel,
+             updater_check,
+             updater_install,
+-            updater_rollback
++            updater_rollback,
++            diagnostic_probe
+         ])
+         .setup(|app| {
+             let exe = std::env::current_exe()?;
+@@ -870,6 +965,24 @@
+                 .on_new_window(|_, _| NewWindowResponse::Deny)
+                 .on_download(|_, _| false)
+                 .build()?;
++            {
++                let handle = app.handle().clone();
++                std::thread::spawn(move || {
++                    for tick in 0..30 {
++                        std::thread::sleep(std::time::Duration::from_millis(1000));
++                        let inner = handle.clone();
++                        let _ = handle.run_on_main_thread(move || {
++                            let Some(view) = inner.get_webview_window("main") else { return };
++                            let url = match view.url() {
++                                Ok(value) => value.to_string(),
++                                Err(error) => format!("<url-error:{error}>"),
++                            };
++                            eprintln!("DIAG_TICK tick={tick} url={url}");
++                            let _ = view.eval(DIAG_JS);
++                        });
++                    }
++                });
++            }
+             Ok(())
+         })
+         .on_window_event(|window, event| {
