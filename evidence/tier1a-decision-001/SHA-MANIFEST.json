@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "task": "Issue #32 Tier 1A Personal Mac Stable / AUTH-B4-T1A independent convergence review",
+  "fixed_candidate": "5ca946c046f84c60e8dea4d47e65453391d9304e",
+  "base_head": "250f48053b3cc192161fd45c15973f20ac9f76e8",
+  "prior_independent_evidence": "027291e8346f7f61ba59782f72b5fbde5a083191",
+  "apps_diff_bytes": 0,
+  "sha256sums": "79/79 OK",
+  "auth_b3": "REJECTED",
+  "auth_b4_t1a": "HOLD / not authorized / not executed",
+  "verdict": "HOLD",
+  "note": "Docs and read-only code/bundle review only. Existing tests not re-run. No production edits, real Provider experiment, merge, release, or Stage 02."
+}

@@ -1,0 +1,21 @@
+# Independent review notes — Tier 1A decision package
+# Candidate 5ca946c046f84c60e8dea4d47e65453391d9304e
+# Base 250f48053b3cc192161fd45c15973f20ac9f76e8
+
+apps_diff_bytes=0
+sha256sums=79/79 OK
+codex_bin_bytes=298985840
+codex_exec_server_bytes=67683232
+codex_code_mode_host_bytes=59678976
+
+mac_main=mac_chat::run
+mac_chat_engineering_ipc=default-deny
+engineering_admit_requires_windows=true
+containment_rs=cfg(test)
+chat_only_shell_tool=false
+chat_only_approval_policy=never
+windows_process_host_on_macos=unsupported stub
+mac_folder_picker=windows-only
+
+verdict=HOLD
+auth_b4_t1a=HOLD
