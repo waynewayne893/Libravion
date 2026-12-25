@@ -1,0 +1,82 @@
+# release-gates-and-smoke.txt (sanitized)
+# Branch: agy/macos-foundation-freeze-001
+# Authorization: Issue #36 (8069816346) / Issue #31 (8069815783)
+# Integration Code SHA: 1653fb409a996f6d5384fbbd1e619ba156789164
+# Integration Code Tree SHA: e4442725380ade87ea29c4d36c0e13961ee5150a
+
+[MERGE & EXCLUSION]
+merged_order: d9ba3d90 -> 9d95fb78 -> 4ccf743b -> 7ecb1318 -> 865a43f6 -> 8c8b4fa6 -> 48f2bee9
+manual_conflicts: 0 (main.rs auto-merged cleanly across disjoint regions)
+required_ancestors_ok: 14
+excluded_ancestors_clean: 6 (c8e25680 not present locally, also excluded)
+native_chat_absent: OK
+diff_stat_from_ws02: 49 files changed, 8408 insertions(+), 303 deletions(-)
+
+[TYPECHECK]
+cmd: npm --prefix apps/desktop run typecheck
+rc: 0 (3.25s)
+
+[NODE_TEST]
+cmd: npm --prefix apps/desktop test
+rc: 0 (4.58s)
+tests: 278, pass: 278, fail: 0, skipped: 0
+
+[FE_BUILD]
+cmd: npm --prefix apps/desktop run build
+rc: 0 (4.18s)
+dist/index.html (558 B) sha256=5238d6ebbef4fbb94fa03cb34a9da4daf92fea5c8ee2ae84166f9a41f04593e9
+dist/assets/index-COcHQO-g.js (1469260 B) sha256=d9c637abfcbf048b6a9b116ee0fe8140d13e8b7a233a40e1e55380559b6fcdf0
+dist/assets/index-D_aJLeoY.css (100454 B) sha256=1ba4858bec48a961ad12bb18a647dcccd3e18551a914e10c29d32c82885dcd74
+dist/assets/libravion-mark-dark-Fo34u6vZ.svg (956 B) sha256=7f63ab2bdb83c9de57c7d4dede59666d67e4f7d1d27008a5d3b7a476d2ab189f
+
+[PERF_HARNESS]
+cmd: node --expose-gc apps/desktop/perf/perf-rt-001.mjs --repeat 3 --out <tmp>
+rc: 0 (56.81s)
+frozenReduceMsMedian: 5435.412
+optimizedReduceMsMedian: 37.996
+speedupMedian: 151.9
+frozenHeapTransientMbMedian: 50.745
+frozenHeapRetainedMbMedian: 0.682
+optimizedHeapTransientMbMedian: 22.888
+optimizedHeapRetainedMbMedian: 1.166
+allStatesIdentical: true
+failures: []
+
+[WIN_STATIC_AUDIT]
+cmd: node apps/desktop/scripts/windows-qa-scripts-audit.mjs
+rc: 0 (0.03s)
+checks: 54, failures: 0
+note: static audit only; no native Windows binary or real-mode PowerShell script executed
+
+[RUST_TEST]
+cmd: cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --offline --locked -- --quiet
+rc: 0 (68.39s total)
+running: 354 tests
+result: ok. 351 passed; 0 failed; 3 ignored; 0 measured; 0 filtered out; finished in 10.48s
+
+[RELEASE_BUILD]
+cmd: cargo build --manifest-path apps/desktop/src-tauri/Cargo.toml --release --offline --locked --bin Libravion
+rc: 0 (68.09s)
+file: Mach-O 64-bit executable arm64
+bytes: 17033280
+sha256: 97b94bb9b2c364c75c3425997d954f90741306c4b77a912d63e2aadc6b2f1562
+grok_13c4eeba_parity: EXACT_MATCH
+
+[RELEASE_BOUNDARY_SCAN]
+tokens_scanned: 24
+total_violations: 0
+hits: []
+trusted_entry_origins_lines: main.rs:715-717 (#[cfg(windows)] https://tauri.localhost; #[cfg(not(windows))] tauri://localhost)
+
+[NATIVE_MAC_ARM64_RELEASE_SMOKE]
+env: LIBRAVION_DATA_ROOT=<isolated_0700_tmp>, LIBRAVION_GUI_NO_PROVIDER=1
+alive_after_5s: true
+rss_kb: 95056
+candidate_children: 0
+onscreen_window: name="Libravion" bounds=1512x895@0,33
+matched_windows_for_pid: 6
+stderr_bytes: 0
+sigterm_exit_rc: -15
+post_exit_alive: false (ESRCH)
+data_root_entries: updater, webview2-data, workspace-v1, updater/state.json, workspace-v1/workspace.sqlite3, workspace-v1/workspace.sqlite3-journal
+wkwebview_internal_screenshot: not captured (refer to Grok Build 13c4eeba native-launch.png for identical Release SHA-256)
