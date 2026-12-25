@@ -1,7 +1,7 @@
 # Stage 01 有界收敛（第二轮）— 固定 SHA 清单
 
 - 授权：[Issue #31 comment 8068192522](https://github.com/waynewayne893/Libravion/issues/31#issuecomment-8068192522)
-- 分项授权：[#34 8068193158](https://github.com/waynewayne893/Libravion/issues/34#issuecomment-8068193158) · [#36 8068193801](https://github.com/waynewwayne893/Libravion/issues/36#issuecomment-8068193801)
+- 分项授权：[#34 8068193158](https://github.com/waynewayne893/Libravion/issues/34#issuecomment-8068193158) · [#36 8068193801](https://github.com/waynewayne893/Libravion/issues/36#issuecomment-8068193801)
 - 参照：Grok Build 独立终审 [#36 8067705903](https://github.com/waynewayne893/Libravion/issues/36#issuecomment-8067705903)
 - 执行节点：MiniMax Code（MiniMax M3.1-Flash）· 独立分支、隔离合成工作区 · **不自审**
 
