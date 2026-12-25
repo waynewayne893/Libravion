@@ -741,7 +741,18 @@ fn main() {
         }
         return;
     }
-    #[cfg(not(all(target_os = "macos", h1_handshake_probe)))]
+    #[cfg(all(target_os = "macos", b4_tier1a_probe))]
+    {
+        if let Err(err) = native::chat::b4_probe::run_cli() {
+            eprintln!("B4_PROBE_ERROR: {err}");
+            std::process::exit(1);
+        }
+        return;
+    }
+    #[cfg(not(any(
+        all(target_os = "macos", h1_handshake_probe),
+        all(target_os = "macos", b4_tier1a_probe)
+    )))]
     mac_chat::run();
 }
 

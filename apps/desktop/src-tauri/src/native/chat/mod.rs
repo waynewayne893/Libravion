@@ -7,6 +7,10 @@ use std::{ffi::c_void, os::unix::process::CommandExt, sync::atomic::Ordering};
 compile_error!("The synthetic desktop harness is forbidden in release builds");
 #[cfg(all(h1_handshake_probe, not(debug_assertions)))]
 compile_error!("The H1 handshake diagnostic probe is forbidden in release builds");
+#[cfg(all(b4_tier1a_probe, not(debug_assertions)))]
+compile_error!("The B4 Tier 1A diagnostic probe is forbidden in release builds");
+#[cfg(all(h1_handshake_probe, b4_tier1a_probe))]
+compile_error!("h1_handshake_probe and b4_tier1a_probe are mutually exclusive");
 #[cfg(any(test, h1_handshake_probe))]
 pub(crate) mod h1_probe;
 #[cfg(any(test, h1_handshake_probe))]
@@ -17,6 +21,14 @@ pub(crate) mod h3_probe;
 pub(crate) mod recovery;
 #[cfg(any(test, h1_handshake_probe))]
 pub(crate) mod provider_storage;
+#[cfg(any(test, b4_tier1a_probe))]
+pub(crate) use trust::private_dir;
+#[cfg(any(test, b4_tier1a_probe))]
+pub(crate) mod tier1a_codex;
+#[cfg(any(test, b4_tier1a_probe))]
+pub(crate) mod b4_probe;
+#[cfg(test)]
+mod b4_probe_matrix_tests;
 mod decision;
 mod home;
 mod ledger;

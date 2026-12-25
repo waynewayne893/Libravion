@@ -1,6 +1,12 @@
 use crate::{events::Events, Result};
 #[cfg(target_os = "macos")]
 pub(crate) mod chat;
+#[cfg(target_os = "macos")]
+pub(crate) mod darwin_session;
+#[cfg(all(target_os = "macos", any(test, b4_tier1a_probe)))]
+pub(crate) mod tier1a_runtime;
+#[cfg(all(target_os = "macos", test))]
+mod tier1a_host_contract_tests;
 mod terminal;
 mod login;
 use serde::Serialize;
