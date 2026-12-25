@@ -187,3 +187,17 @@ Human 在 [Issue #32 评论 8065984168](https://github.com/waynewayne893/Libravi
 | `evidence/r2-containment-release-gates.txt` | 脱敏的构建、字节级泄露扫描（`TOTAL_VIOLATIONS=0`）、Release 探针阻断（exit 101）与变异结果摘要 |
 
 源码变更严格限定为 `native/chat/mod.rs`（仅 +1 行 `#[cfg(test)] mod containment;`）、新增 `native/chat/containment.rs`（`#[cfg(test)]`，零新依赖）及 `native/chat/tests.rs`（12 项 `r2_c1_*` 测试）；`tests/stdio-fixture.mjs` 未改动。未启动真实 Provider、未修改真实账本、未读取凭据/Keychain、`Profile::Official::helpers_cleared()` 保持 `false`。
+
+## 14. Provider 安全架构纠偏与真实工程兼容性评估归档（AGY，#32 `8068591149`）
+
+Human 在 [Issue #32 评论 8068591149](https://github.com/waynewayne893/Libravion/issues/32#issuecomment-8068591149) 及 [Issue #31 评论 8068590602](https://github.com/waynewayne893/Libravion/issues/31#issuecomment-8068590602) 授权 AGY 保留冻结的 ZeroFork 候选（`22b8b43e4d1df266ddaca3f061268a43f419e17e`）与 Grok Build 独立审计（`3ddf45c676d69181736e81c3a319f530e7928488`），执行安全架构纠偏与工程兼容性评估；独立分支 `agy/macos-provider-r2-arch-correction-001`，代码提交 `12f6a074e0c0c5436d910559a1ee355c8527a6eb`。
+
+| 文件 | 内容 |
+|---|---|
+| `PROVIDER-R2-ARCH-CORRECTION-ANALYSIS.md` | 架构纠偏总分析：固定离线源码与 `codex 0.179.0` 包/二进制取证（含 `codex-exec-server`、`codex-code-mode-host`、嵌入 SBPL 与 `ProcessMode::NewSession`）、5 维威胁模型（预防/检测/归属/残余风险分离）、5 范式对照证伪矩阵（含部署成本与原生订阅兼容性）、Grok Build `3ddf45c6` 三项观察收口及推荐路径（P4+P1 → 分阶段 P2-A → 可选 Stage 02+ P3-D MicroVM） |
+| `PROVIDER-R2-MVP-CAPABILITY-SAFETY-MATRIX.md` | Tier 0 / 1A / 1B / 2 的最小 MVP 能力与安全矩阵及无证据禁止宣称清单 |
+| `PROVIDER-R2-ARCH-CORRECTION-DECISION-PACKET.md` | 决策门 `GD-A1..GD-A4`：建议拒绝仅握手 `AUTH-B3-CONTAINMENT-COMPAT`，并单列验证真实工程能力的 `AUTH-B4-ENGINEERING-COMPAT` 提案（E1/E2，**未授权、未执行**；Stage 01 冻结不依赖真实实验） |
+| `PROVIDER-R2-ARCH-CORRECTION-TEST-RESULTS.md` | 8 项 `r2_arch_*` 合成证伪测试、12 项既有 `r2_c1_*`、变异击杀 M-A1/M-A2（均 exit 101）、全量 Rust 回归（488 passed / 0 failed / 3 ignored）与 G-1..G-4 门禁结果 |
+| `evidence/r2-arch-correction-release-gates.txt` | 脱敏的构建、34 项字节级泄露扫描（`TOTAL_VIOLATIONS=0`）、Release 探针阻断（exit 101）与变异结果摘要 |
+
+源码变更严格限定为 `native/chat/mod.rs`（仅 +1 行 `#[cfg(test)] mod arch_eval;`）及新增 `native/chat/arch_eval.rs`（`#[cfg(test)]`，+1125 行，零新依赖）；冻结 `containment.rs`、`decision.rs`、`home.rs`、`ledger.rs`、`lifecycle.rs`、`policy.rs`、`tests/stdio-fixture.mjs` 均逐字节未改动。未启动真实 Provider、未执行 `AUTH-B3`/`AUTH-B4`、未修改真实账本、未读取凭据/Keychain、`Profile::Official::helpers_cleared()` 保持 `false`。
