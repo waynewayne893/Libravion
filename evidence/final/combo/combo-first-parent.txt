@@ -1,0 +1,12 @@
+77be26c Merge commit '3d4e6f5809cbea232b1624c1f14db00a0eb87c6a' into HEAD
+ba83519 Merge commit 'e481f82f61a663559d49610f544b866f72d9799e' into HEAD
+2d1f31e Merge commit '4ccf743b51b36ea0857e3aabfd8b6d01327fd2db' into HEAD
+2959d2b Merge commit '30db910fa5cf0c972f18dbc482238650433791db' into HEAD
+3fb8639 Merge commit '9d95fb78d9553d3a587f04504dd214521bac1429' into HEAD
+8a1f1ef Merge commit 'd9ba3d90a0b9961bbc20da5a45cc9c2355a5a62c' into HEAD
+0b3921c docs(delivery): record S01-WS02 event/state contract evidence
+85d73e9 feat(contract): freeze runtime and preview state contract (S01-WS02 T3/T4)
+89a6306 docs(delivery): archive Stage 01 P0 macOS baseline recovery evidence
+c708c07 feat(desktop): isolate macOS portability baseline from 752138e onto 95c5a41
+95c5a41 docs(delivery): add S01-I1 Wave 1 integration and qualification report
+9f03336 merge(s01-i1): integrate S01-T2 Design Tokens + FIX-001 (minimax/stable-s01-t2-design-tokens)

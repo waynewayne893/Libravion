@@ -1,0 +1,247 @@
+{
+  "schema_version": 1,
+  "task": "WIN-SCR-001",
+  "audited": [
+    "no-provider-gui-smoke.ps1",
+    "alpha2-triple-agent-gui-smoke.ps1"
+  ],
+  "note": "Static audit only. No native Windows run was executed, so no Windows PASS is claimed.",
+  "checks": [
+    {
+      "name": "no-provider: the isolation preflight runs before the launch",
+      "ok": true,
+      "detail": "launch=3019 preflight=730"
+    },
+    {
+      "name": "no-provider: the no-provider switch is set",
+      "ok": true,
+      "detail": "the switch must be set by the script"
+    },
+    {
+      "name": "no-provider: a private data root is set",
+      "ok": true,
+      "detail": "LIBRAVION_DATA_ROOT must be set"
+    },
+    {
+      "name": "no-provider: the data root may not be the real user data root",
+      "ok": true,
+      "detail": "the default per-user root must be rejected"
+    },
+    {
+      "name": "no-provider: the WebView2 profile stays inside the isolated root",
+      "ok": true,
+      "detail": "the profile must not live in the candidate directory"
+    },
+    {
+      "name": "no-provider: the app logs stay inside the isolated root",
+      "ok": true,
+      "detail": "the smoke must not add files to the candidate directory"
+    },
+    {
+      "name": "no-provider: the workspace assertions use the isolated root",
+      "ok": true,
+      "detail": "the assertions must read the isolated workspace"
+    },
+    {
+      "name": "no-provider: the provider-start counters are still asserted",
+      "ok": true,
+      "detail": "the zero-start assertion must survive"
+    },
+    {
+      "name": "alpha2: the isolation preflight runs before the launch",
+      "ok": true,
+      "detail": "launch=4372 preflight=1811"
+    },
+    {
+      "name": "alpha2: the safe path is the default",
+      "ok": true,
+      "detail": "the default mode must be the synthetic no-provider path"
+    },
+    {
+      "name": "alpha2: the real path needs an explicit data root",
+      "ok": true,
+      "detail": "the real path must not fall back to the operator data root"
+    },
+    {
+      "name": "alpha2: the real path removes the no-provider switch",
+      "ok": true,
+      "detail": "the real path must not keep the no-provider switch"
+    },
+    {
+      "name": "alpha2: the real-provider assertions are gated",
+      "ok": true,
+      "detail": "the real-only assertions must be gated"
+    },
+    {
+      "name": "alpha2: the synthetic path asserts zero provider processes",
+      "ok": true,
+      "detail": "the safe path must prove that no provider was started"
+    },
+    {
+      "name": "alpha2: a private data root is set",
+      "ok": true,
+      "detail": "LIBRAVION_DATA_ROOT must be set"
+    },
+    {
+      "name": "no-provider-gui-smoke.ps1: the retired selector is gone",
+      "ok": true,
+      "detail": "Native Preview · 三 Agent 通用工作台"
+    },
+    {
+      "name": "no-provider-gui-smoke.ps1: the retired selector is gone",
+      "ok": true,
+      "detail": "PERSISTENT PREVIEW"
+    },
+    {
+      "name": "no-provider-gui-smoke.ps1: the retired selector is gone",
+      "ok": true,
+      "detail": "持久连接：自动初始化"
+    },
+    {
+      "name": "no-provider-gui-smoke.ps1: the retired selector is gone",
+      "ok": true,
+      "detail": "auto send: OFF"
+    },
+    {
+      "name": "no-provider-gui-smoke.ps1: the retired selector is gone",
+      "ok": true,
+      "detail": "无 Provider GUI 测试模式：已禁用 Codex / DSH / AGY 自动初始化"
+    },
+    {
+      "name": "no-provider-gui-smoke.ps1: the retired selector is gone",
+      "ok": true,
+      "detail": "无 Provider GUI 测试模式：已禁用自动初始化"
+    },
+    {
+      "name": "no-provider-gui-smoke.ps1: the retired selector is gone",
+      "ok": true,
+      "detail": "Codex · 现有 Native"
+    },
+    {
+      "name": "no-provider-gui-smoke.ps1: the retired selector is gone",
+      "ok": true,
+      "detail": "Codex Native · 现有连接（未改造）"
+    },
+    {
+      "name": "no-provider-gui-smoke.ps1: the retired selector is gone",
+      "ok": true,
+      "detail": "DeepSeek Harness · ACP Preview"
+    },
+    {
+      "name": "no-provider-gui-smoke.ps1: the retired selector is gone",
+      "ok": true,
+      "detail": "Antigravity · ACP Preview"
+    },
+    {
+      "name": "no-provider-gui-smoke.ps1: the retired selector is gone",
+      "ok": true,
+      "detail": "尚无会话"
+    },
+    {
+      "name": "no-provider-gui-smoke.ps1: the retired selector is gone",
+      "ok": true,
+      "detail": "本宿启动次数 0"
+    },
+    {
+      "name": "no-provider-gui-smoke.ps1: the retired selector is gone",
+      "ok": true,
+      "detail": "AGY 已独立阻断"
+    },
+    {
+      "name": "no-provider-gui-smoke.ps1: the retired selector is gone",
+      "ok": true,
+      "detail": "AGY 官方隔离尚未实机证明"
+    },
+    {
+      "name": "no-provider-gui-smoke.ps1: the retired selector is gone",
+      "ok": true,
+      "detail": "已禁用只读额度查询"
+    },
+    {
+      "name": "no-provider-gui-smoke.ps1: the retired selector is gone",
+      "ok": true,
+      "detail": "启动 AGY usage CLI 前拒绝"
+    },
+    {
+      "name": "alpha2-triple-agent-gui-smoke.ps1: the retired selector is gone",
+      "ok": true,
+      "detail": "Native Preview · 三 Agent 通用工作台"
+    },
+    {
+      "name": "alpha2-triple-agent-gui-smoke.ps1: the retired selector is gone",
+      "ok": true,
+      "detail": "PERSISTENT PREVIEW"
+    },
+    {
+      "name": "alpha2-triple-agent-gui-smoke.ps1: the retired selector is gone",
+      "ok": true,
+      "detail": "持久连接：自动初始化"
+    },
+    {
+      "name": "alpha2-triple-agent-gui-smoke.ps1: the retired selector is gone",
+      "ok": true,
+      "detail": "auto send: OFF"
+    },
+    {
+      "name": "alpha2-triple-agent-gui-smoke.ps1: the retired selector is gone",
+      "ok": true,
+      "detail": "无 Provider GUI 测试模式：已禁用 Codex / DSH / AGY 自动初始化"
+    },
+    {
+      "name": "alpha2-triple-agent-gui-smoke.ps1: the retired selector is gone",
+      "ok": true,
+      "detail": "无 Provider GUI 测试模式：已禁用自动初始化"
+    },
+    {
+      "name": "alpha2-triple-agent-gui-smoke.ps1: the retired selector is gone",
+      "ok": true,
+      "detail": "Codex · 现有 Native"
+    },
+    {
+      "name": "alpha2-triple-agent-gui-smoke.ps1: the retired selector is gone",
+      "ok": true,
+      "detail": "Codex Native · 现有连接（未改造）"
+    },
+    {
+      "name": "alpha2-triple-agent-gui-smoke.ps1: the retired selector is gone",
+      "ok": true,
+      "detail": "DeepSeek Harness · ACP Preview"
+    },
+    {
+      "name": "alpha2-triple-agent-gui-smoke.ps1: the retired selector is gone",
+      "ok": true,
+      "detail": "Antigravity · ACP Preview"
+    },
+    {
+      "name": "alpha2-triple-agent-gui-smoke.ps1: the retired selector is gone",
+      "ok": true,
+      "detail": "尚无会话"
+    },
+    {
+      "name": "alpha2-triple-agent-gui-smoke.ps1: the retired selector is gone",
+      "ok": true,
+      "detail": "本宿启动次数 0"
+    },
+    {
+      "name": "alpha2-triple-agent-gui-smoke.ps1: the retired selector is gone",
+      "ok": true,
+      "detail": "AGY 已独立阻断"
+    },
+    {
+      "name": "alpha2-triple-agent-gui-smoke.ps1: the retired selector is gone",
+      "ok": true,
+      "detail": "AGY 官方隔离尚未实机证明"
+    },
+    {
+      "name": "alpha2-triple-agent-gui-smoke.ps1: the retired selector is gone",
+      "ok": true,
+      "detail": "已禁用只读额度查询"
+    },
+    {
+      "name": "alpha2-triple-agent-gui-smoke.ps1: the retired selector is gone",
+      "ok": true,
+      "detail": "启动 AGY usage CLI 前拒绝"
+    }
+  ],
+  "failures": []
+}

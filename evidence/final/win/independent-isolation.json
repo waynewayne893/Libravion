@@ -1,0 +1,28 @@
+[
+  {
+    "script": "no-provider",
+    "uses_GetFullPath": true,
+    "resolves_reparse_or_final_path": false,
+    "case_insensitive_localappdata_check": false,
+    "rejects_LOCALAPPDATA_prefix": true,
+    "preflight_before_StartProcess": true,
+    "webview2_in_candidate_folder": false,
+    "webview2_in_isolated_root": true,
+    "logs_in_TEMP": true,
+    "real_mode_switch": false,
+    "retired_Native_Preview_button": false
+  },
+  {
+    "script": "alpha2",
+    "uses_GetFullPath": true,
+    "resolves_reparse_or_final_path": false,
+    "case_insensitive_localappdata_check": false,
+    "rejects_LOCALAPPDATA_prefix": true,
+    "preflight_before_StartProcess": true,
+    "webview2_in_candidate_folder": true,
+    "webview2_in_isolated_root": false,
+    "logs_in_TEMP": true,
+    "real_mode_switch": true,
+    "retired_Native_Preview_button": false
+  }
+]

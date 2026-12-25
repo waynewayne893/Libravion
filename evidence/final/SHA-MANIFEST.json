@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "task": "Stage 01 independent final audit",
+  "manifest": "5982fe237c67065bb9bdd250f8324f0235682a39",
+  "frozen": {
+    "ws02": "0b3921cd94787d9fb70647e4f31efe06e8a96868",
+    "t5_r3": "d9ba3d90a0b9961bbc20da5a45cc9c2355a5a62c",
+    "t6_r3": "9d95fb78d9553d3a587f04504dd214521bac1429",
+    "nav_perf": "a872bb71daf411166b252d9b535fe128a4a070ba"
+  },
+  "topic_heads": {
+    "layout": "4ccf743b51b36ea0857e3aabfd8b6d01327fd2db",
+    "perf": "30db910fa5cf0c972f18dbc482238650433791db",
+    "persistence": "e481f82f61a663559d49610f544b866f72d9799e",
+    "windows_scripts": "3d4e6f5809cbea232b1624c1f14db00a0eb87c6a"
+  },
+  "disposable_combo_local_sha": "77be26c71463f79f1f99d1969f49dbbc2f060040",
+  "note": "The disposable combination was reconstructed locally and was not pushed. No formal merge was performed.",
+  "protected_refs_at_audit": {
+    "main": "264eb751261572f1065780100e576ccc5cc116b0",
+    "integration/stable-track-a": "95c5a41925644280a6f5ed557c225ca99e4df58d"
+  }
+}

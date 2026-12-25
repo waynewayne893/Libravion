@@ -1,0 +1,192 @@
+[
+  {
+    "name": "800x560_shell",
+    "pageClient": 800,
+    "pageScroll": 800,
+    "dockW": 800,
+    "dockScroll": 800,
+    "dockClient": 800,
+    "chips": [
+      {
+        "w": 38,
+        "h": 38,
+        "r": 612
+      },
+      {
+        "w": 38,
+        "h": 38,
+        "r": 656
+      },
+      {
+        "w": 38,
+        "h": 38,
+        "r": 700
+      },
+      {
+        "w": 38,
+        "h": 38,
+        "r": 744
+      },
+      {
+        "w": 38,
+        "h": 38,
+        "r": 788
+      }
+    ],
+    "failures": [],
+    "noHorizontalScroll": true,
+    "dockButtonsVisible": true
+  },
+  {
+    "name": "1024x768_shell",
+    "pageClient": 1024,
+    "pageScroll": 1024,
+    "dockW": 1024,
+    "dockScroll": 1024,
+    "dockClient": 1024,
+    "chips": [
+      {
+        "w": 38,
+        "h": 38,
+        "r": 836
+      },
+      {
+        "w": 38,
+        "h": 38,
+        "r": 880
+      },
+      {
+        "w": 38,
+        "h": 38,
+        "r": 924
+      },
+      {
+        "w": 38,
+        "h": 38,
+        "r": 968
+      },
+      {
+        "w": 38,
+        "h": 38,
+        "r": 1012
+      }
+    ],
+    "failures": [],
+    "noHorizontalScroll": true,
+    "dockButtonsVisible": true
+  },
+  {
+    "name": "1280x800_shell",
+    "pageClient": 1280,
+    "pageScroll": 1280,
+    "dockW": 1280,
+    "dockScroll": 1280,
+    "dockClient": 1280,
+    "chips": [
+      {
+        "w": 38,
+        "h": 38,
+        "r": 1092
+      },
+      {
+        "w": 38,
+        "h": 38,
+        "r": 1136
+      },
+      {
+        "w": 38,
+        "h": 38,
+        "r": 1180
+      },
+      {
+        "w": 38,
+        "h": 38,
+        "r": 1224
+      },
+      {
+        "w": 38,
+        "h": 38,
+        "r": 1268
+      }
+    ],
+    "failures": [],
+    "noHorizontalScroll": true,
+    "dockButtonsVisible": true
+  },
+  {
+    "name": "1440x900_shell",
+    "pageClient": 1440,
+    "pageScroll": 1440,
+    "dockW": 1440,
+    "dockScroll": 1440,
+    "dockClient": 1440,
+    "chips": [
+      {
+        "w": 38,
+        "h": 38,
+        "r": 1252
+      },
+      {
+        "w": 38,
+        "h": 38,
+        "r": 1296
+      },
+      {
+        "w": 38,
+        "h": 38,
+        "r": 1340
+      },
+      {
+        "w": 38,
+        "h": 38,
+        "r": 1384
+      },
+      {
+        "w": 38,
+        "h": 38,
+        "r": 1428
+      }
+    ],
+    "failures": [],
+    "noHorizontalScroll": true,
+    "dockButtonsVisible": true
+  },
+  {
+    "name": "1512x895_shell",
+    "pageClient": 1512,
+    "pageScroll": 1512,
+    "dockW": 1512,
+    "dockScroll": 1512,
+    "dockClient": 1512,
+    "chips": [
+      {
+        "w": 38,
+        "h": 38,
+        "r": 1324
+      },
+      {
+        "w": 38,
+        "h": 38,
+        "r": 1368
+      },
+      {
+        "w": 38,
+        "h": 38,
+        "r": 1412
+      },
+      {
+        "w": 38,
+        "h": 38,
+        "r": 1456
+      },
+      {
+        "w": 38,
+        "h": 38,
+        "r": 1500
+      }
+    ],
+    "failures": [],
+    "noHorizontalScroll": true,
+    "dockButtonsVisible": true
+  }
+]

@@ -1,0 +1,51 @@
+{
+  "allow": [
+    {"raw":"tauri://localhost/","parsed":"tauri://localhost/","got":true,"expect":true},
+    {"raw":"tauri://localhost/index.html","parsed":"tauri://localhost/index.html","got":true,"expect":true},
+    {"raw":"https://tauri.localhost/","parsed":"https://tauri.localhost/","got":true,"expect":true},
+    {"raw":"https://tauri.localhost/index.html","parsed":"https://tauri.localhost/index.html","got":true,"expect":true},
+    {"raw":"https://tauri.localhost:443/index.html","parsed":"https://tauri.localhost/index.html","got":true,"expect":true},
+    {"raw":"https://tauri.localhost/index.html/../index.html","parsed":"https://tauri.localhost/index.html","got":true,"expect":true},
+    {"raw":"tauri://localhost/foo/../index.html","parsed":"tauri://localhost/index.html","got":true,"expect":true}
+  ],
+  "deny": [
+    {"raw":"http://127.0.0.1:5173/","parsed":"http://127.0.0.1:5173/","got":false,"expect":false},
+    {"raw":"https://example.org/","parsed":"https://example.org/","got":false,"expect":false},
+    {"raw":"https://tauri.localhost.example.org/","parsed":"https://tauri.localhost.example.org/","got":false,"expect":false},
+    {"raw":"https://tauri.localhost:8443/index.html","parsed":"https://tauri.localhost:8443/index.html","got":false,"expect":false},
+    {"raw":"https://tauri.localhost/other.html","parsed":"https://tauri.localhost/other.html","got":false,"expect":false},
+    {"raw":"file:///C:/example.txt","parsed":"file:///C:/example.txt","got":false,"expect":false},
+    {"raw":"data:text/html,hello","parsed":"data:text/html,hello","got":false,"expect":false},
+    {"raw":"tauri://localhost/other.html","parsed":"tauri://localhost/other.html","got":false,"expect":false},
+    {"raw":"tauri://localhost/assets/index.js","parsed":"tauri://localhost/assets/index.js","got":false,"expect":false},
+    {"raw":"tauri://localhost.example.org/","parsed":"tauri://localhost.example.org/","got":false,"expect":false},
+    {"raw":"tauri://localhost:1234/","parsed":"tauri://localhost:1234/","got":false,"expect":false},
+    {"raw":"tauri://user@localhost/","parsed":"tauri://user@localhost/","got":false,"expect":false},
+    {"raw":"tauri://:pass@localhost/","parsed":"tauri://:pass@localhost/","got":false,"expect":false},
+    {"raw":"tauri://localhost/?query","parsed":"tauri://localhost/?query","got":false,"expect":false},
+    {"raw":"tauri://localhost/#fragment","parsed":"tauri://localhost/#fragment","got":false,"expect":false},
+    {"raw":"tauri://localhost/?","parsed":"tauri://localhost/?","got":false,"expect":false},
+    {"raw":"tauri://localhost/#","parsed":"tauri://localhost/#","got":false,"expect":false},
+    {"raw":"http://tauri.localhost/","parsed":"http://tauri.localhost/","got":false,"expect":false},
+    {"raw":"tauri+http://localhost/","parsed":"tauri+http://localhost/","got":false,"expect":false},
+    {"raw":"https://tauri.localhost@evil.example/","parsed":"https://tauri.localhost@evil.example/","got":false,"expect":false},
+    {"raw":"https://evil.example/tauri.localhost/","parsed":"https://evil.example/tauri.localhost/","got":false,"expect":false},
+    {"raw":"https://tauri.localhost./","parsed":"https://tauri.localhost./","got":false,"expect":false},
+    {"raw":"javascript:alert(1)","parsed":"javascript:alert(1)","got":false,"expect":false},
+    {"raw":"about:blank","parsed":"about:blank","got":false,"expect":false},
+    {"raw":"blob:tauri://localhost/","parsed":"blob:tauri://localhost/","got":false,"expect":false},
+    {"raw":"tauri://LOCALHOST/","parsed":"tauri://LOCALHOST/","got":false,"expect":false},
+    {"raw":"tauri://LocalHost/index.html","parsed":"tauri://LocalHost/index.html","got":false,"expect":false},
+    {"raw":"https://TAURI.LOCALHOST.example/","parsed":"https://tauri.localhost.example/","got":false,"expect":false},
+    {"raw":"tauri://127.0.0.1/","parsed":"tauri://127.0.0.1/","got":false,"expect":false},
+    {"raw":"tauri://[::1]/","parsed":"tauri://[::1]/","got":false,"expect":false},
+    {"raw":"tauri://localhost.","parsed":"tauri://localhost.","got":false,"expect":false},
+    {"raw":"tauri://localhost","parsed":"tauri://localhost","got":false,"expect":false},
+    {"raw":"tauri:///localhost/","parsed":"tauri:///localhost/","got":false,"expect":false}
+  ],
+  "widening": {
+    "macosBuildAllowsWindowsOrigin": true,
+    "windowsBuildAllowsMacosOrigin": true
+  },
+  "violations": 0
+}

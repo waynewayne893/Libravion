@@ -1,0 +1,9 @@
+{
+  "gc_exposed": true,
+  "uniqueKeysFrozen": 9100,
+  "uniqueKeysOptimized": 9100,
+  "frozenHeapDeltaMbNoGc": 47.519,
+  "frozenRetainedHeapDeltaMb": 0.885,
+  "optimizedHeapDeltaMbNoGc": 22.654,
+  "optimizedRetainedHeapDeltaMb": 1.302
+}

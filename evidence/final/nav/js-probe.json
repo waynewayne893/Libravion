@@ -1,0 +1,150 @@
+{
+  "violations": 0,
+  "rows": [
+    {
+      "url": "tauri://localhost/",
+      "expect": true,
+      "got": true
+    },
+    {
+      "url": "tauri://localhost/index.html",
+      "expect": true,
+      "got": true
+    },
+    {
+      "url": "https://tauri.localhost/",
+      "expect": true,
+      "got": true
+    },
+    {
+      "url": "https://tauri.localhost/index.html",
+      "expect": true,
+      "got": true
+    },
+    {
+      "url": "https://tauri.localhost:443/index.html",
+      "expect": true,
+      "got": true
+    },
+    {
+      "url": "TAURI://localhost/",
+      "expect": true,
+      "got": true
+    },
+    {
+      "url": "https://TAURI.LOCALHOST/",
+      "expect": true,
+      "got": true
+    },
+    {
+      "url": "http://127.0.0.1:5173/",
+      "expect": false,
+      "got": false
+    },
+    {
+      "url": "https://example.org/",
+      "expect": false,
+      "got": false
+    },
+    {
+      "url": "https://tauri.localhost.example.org/",
+      "expect": false,
+      "got": false
+    },
+    {
+      "url": "https://tauri.localhost:8443/index.html",
+      "expect": false,
+      "got": false
+    },
+    {
+      "url": "https://tauri.localhost/other.html",
+      "expect": false,
+      "got": false
+    },
+    {
+      "url": "file:///C:/example.txt",
+      "expect": false,
+      "got": false
+    },
+    {
+      "url": "data:text/html,hello",
+      "expect": false,
+      "got": false
+    },
+    {
+      "url": "tauri://localhost/other.html",
+      "expect": false,
+      "got": false
+    },
+    {
+      "url": "tauri://localhost/assets/index.js",
+      "expect": false,
+      "got": false
+    },
+    {
+      "url": "tauri://localhost.example.org/",
+      "expect": false,
+      "got": false
+    },
+    {
+      "url": "tauri://localhost:1234/",
+      "expect": false,
+      "got": false
+    },
+    {
+      "url": "tauri://user@localhost/",
+      "expect": false,
+      "got": false
+    },
+    {
+      "url": "tauri://localhost/?query",
+      "expect": false,
+      "got": false
+    },
+    {
+      "url": "tauri://localhost/#fragment",
+      "expect": false,
+      "got": false
+    },
+    {
+      "url": "http://tauri.localhost/",
+      "expect": false,
+      "got": false
+    },
+    {
+      "url": "tauri+http://localhost/",
+      "expect": false,
+      "got": false
+    },
+    {
+      "url": "https://tauri.localhost@evil.example/",
+      "expect": false,
+      "got": false
+    },
+    {
+      "url": "javascript:alert(1)",
+      "expect": false,
+      "got": false
+    },
+    {
+      "url": "about:blank",
+      "expect": false,
+      "got": false
+    },
+    {
+      "url": "tauri://LOCALHOST/",
+      "expect": false,
+      "got": false
+    },
+    {
+      "url": "https://tauri.localhost./",
+      "expect": false,
+      "got": false
+    }
+  ],
+  "widening": {
+    "macosWouldNowAllowWindowsOrigin": true,
+    "windowsWouldNowAllowMacosOrigin": true,
+    "baselineAllowedOnlyHttpsTauriLocalhost": true
+  }
+}

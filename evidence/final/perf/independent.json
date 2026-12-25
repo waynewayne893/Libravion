@@ -1,0 +1,104 @@
+{
+  "gc_exposed": true,
+  "findings": [
+    {
+      "name": "late duplicate with forced accepted leaves optimized state unchanged",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "late duplicate with forced accepted leaves frozen state unchanged",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "late duplicate optimized and frozen remain identical",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "reduceRuntimeEvent returns a new state object",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "previous seenEventKeys membership is unchanged",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "next state contains the new key",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "duplicate reduce does not mutate the settled next state keys",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "index access returns true for present keys",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "in operator sees present keys",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "Object.keys enumerates every inserted key",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "object spread copies enumerable true values",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "JSON.stringify of spread matches a plain Record",
+      "ok": true,
+      "detail": null
+    }
+  ],
+  "failures": [],
+  "repeats": [
+    {
+      "run": 1,
+      "frozenMs": 4679.046,
+      "optimizedMs": 30.383,
+      "speedup": 154,
+      "statesIdentical": true,
+      "optimizedHeapDeltaMbNoGc": 6.681,
+      "optimizedRetainedHeapDeltaMb": 1.239,
+      "frozenHeapDeltaMbNoGc": 22.892,
+      "frozenRetainedHeapDeltaMb": 0.442,
+      "seenKeys": 9000
+    },
+    {
+      "run": 2,
+      "frozenMs": 4649.966,
+      "optimizedMs": 27.203,
+      "speedup": 170.9,
+      "statesIdentical": true,
+      "optimizedHeapDeltaMbNoGc": 4.513,
+      "optimizedRetainedHeapDeltaMb": 1.124,
+      "frozenHeapDeltaMbNoGc": 22.467,
+      "frozenRetainedHeapDeltaMb": 0.002,
+      "seenKeys": 9000
+    },
+    {
+      "run": 3,
+      "frozenMs": 4665.962,
+      "optimizedMs": 26.877,
+      "speedup": 173.6,
+      "statesIdentical": true,
+      "optimizedHeapDeltaMbNoGc": 4.406,
+      "optimizedRetainedHeapDeltaMb": 1.108,
+      "frozenHeapDeltaMbNoGc": 22.465,
+      "frozenRetainedHeapDeltaMb": 0.004,
+      "seenKeys": 9000
+    }
+  ]
+}
