@@ -19,9 +19,9 @@ fn temp_root(name: &str) -> PathBuf {
 
 fn node() -> PathBuf {
     std::env::split_paths(&std::env::var_os("PATH").unwrap())
-        .map(|p| p.join("node.exe"))
+        .map(|p| p.join(if cfg!(windows) { "node.exe" } else { "node" }))
         .find(|p| p.is_file())
-        .expect("node.exe on PATH for synthetic ACP peer")
+        .expect("Node on PATH for synthetic ACP peer")
 }
 
 fn peer_script() -> PathBuf {

@@ -27,8 +27,10 @@ use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::io::Read;
 use std::path::Path;
-#[cfg(test)]
+#[cfg(all(test, windows))]
 use std::process::Child;
+#[cfg(all(test, not(windows)))]
+use crate::process_host::Child;
 use std::process::{Command, Stdio};
 #[cfg(test)]
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -1502,7 +1504,7 @@ mod tests {
                 .stdin(Stdio::null())
                 .stdout(Stdio::piped())
                 .stderr(Stdio::piped());
-            ProcessTree::spawn(&mut cmd, |_, _| true).map_err(|e| e.to_string())
+            spawn_login_peer(&mut cmd)
         }));
         host.handle(Request::StartLogin { agent: AuthAgent::Antigravity }).unwrap();
         let mut final_snap = serde_json::Value::Null;
@@ -1546,13 +1548,21 @@ mod tests {
         assert_eq!(blocked.reason.as_deref(), Some("noProvider"));
     }
 
+    fn spawn_login_peer(cmd: &mut Command) -> Result<(Child, ProcessTree), String> {
+        #[cfg(windows)]
+        let result = ProcessTree::spawn(cmd, |_, _| true);
+        #[cfg(not(windows))]
+        let result = ProcessTree::spawn_fixture(cmd);
+        result.map_err(|e| e.to_string())
+    }
+
     fn spawn_sleeping_tree() -> Result<(Child, ProcessTree), String> {
         let mut cmd = Command::new("node");
         cmd.args(["-e", "setInterval(() => {}, 1000)"])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null());
-        ProcessTree::spawn(&mut cmd, |_, _| true).map_err(|e| e.to_string())
+        spawn_login_peer(&mut cmd)
     }
 
     #[test]

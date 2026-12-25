@@ -576,6 +576,8 @@ struct Inner {
 }
 
 pub struct Service {
+    #[cfg(not(windows))]
+    pub(crate) live: crate::dsh_live::Host,
     workspace_dir: PathBuf,
     updater_dir: PathBuf,
     current_version: Version,
@@ -701,7 +703,17 @@ fn merge_warning(a: Option<String>, b: Option<String>) -> Option<String> {
 }
 
 impl Service {
+    pub(crate) fn check_workspace(&self) -> Result<(), String> {
+        #[cfg(not(windows))]
+        self.live.check()?;
+        Ok(())
+    }
+
     pub fn load(data: &AppData, current_version: &str) -> Result<Arc<Self>, String> {
+        #[cfg(not(windows))]
+        let live = crate::dsh_live::Host::new(data.workspace_dir.join("dsh-live"));
+        #[cfg(not(windows))]
+        live.check()?;
         let parsed_version =
             Version::parse(current_version).map_err(|_| "应用版本号无效".to_owned())?;
         let updater_dir = data.data_root.join("updater");
@@ -714,6 +726,8 @@ impl Service {
         let (settings, warning_a) = load_settings(&settings_path(&updater_dir), initial_channel);
         let (state, warning_b) = load_state(&state_path(&updater_dir));
         Ok(Arc::new(Self {
+            #[cfg(not(windows))]
+            live,
             workspace_dir: data.workspace_dir.clone(),
             updater_dir,
             current_version: parsed_version,
@@ -765,6 +779,7 @@ impl Service {
     }
 
     pub fn set_channel(&self, channel: Channel) -> Result<StatusView, String> {
+        self.check_workspace()?;
         let mut inner = self.inner.lock().map_err(|_| "更新状态已锁定".to_owned())?;
         if inner.phase != Phase::Idle {
             return Err("更新处理中，不能切换通道".into());
@@ -781,6 +796,7 @@ impl Service {
     /// It holds only a short admission slot; the actual long-running task is
     /// observed by the backend task probe before an update takes the gate.
     pub fn begin_agent_operation(self: &Arc<Self>) -> Result<AgentOperationGuard, String> {
+        self.check_workspace()?;
         let mut inner = self.inner.lock().map_err(|_| "更新状态已锁定".to_owned())?;
         if inner.phase != Phase::Idle {
             return Err("Libravion 正在下载或安装更新，请稍后再启动或继续 Agent 任务".into());
@@ -795,6 +811,7 @@ impl Service {
     /// Atomically close new Agent admissions. The caller must probe live tasks
     /// and immediately drop this hold if any are still running.
     pub fn acquire_update_hold(self: &Arc<Self>) -> Result<UpdateHold, String> {
+        self.check_workspace()?;
         let mut inner = self.inner.lock().map_err(|_| "更新状态已锁定".to_owned())?;
         if inner.phase != Phase::Idle {
             return Err("已有更新操作正在进行".into());
@@ -810,6 +827,7 @@ impl Service {
     }
 
     pub fn check_preflight(&self) -> Result<(), String> {
+        self.check_workspace()?;
         let inner = self.inner.lock().map_err(|_| "更新状态已锁定".to_owned())?;
         if inner.phase != Phase::Idle {
             return Err("已有更新操作正在进行".into());
@@ -984,6 +1002,7 @@ impl Service {
         app: &AppHandle,
         target: &str,
     ) -> Result<(Update, UpdateInfo), String> {
+        self.check_workspace()?;
         let target_version =
             Version::parse(target).map_err(|_| "回滚目标版本无效".to_owned())?;
         let fetched = tauri::async_runtime::spawn_blocking(move || fetch_releases(RELEASE_REPO)).await;
@@ -1066,6 +1085,7 @@ impl Service {
         to: &str,
         db: &Mutex<Store>,
     ) -> Result<String, String> {
+        self.check_workspace()?;
         let (id, staging, final_dir) = self.snapshot_paths(kind, from, to)?;
         let staged_workspace = staging.join("workspace-v1");
         let result = (|| -> Result<u32, String> {
@@ -1079,6 +1099,9 @@ impl Service {
                     .backup_to(&staged_db)
                     .map_err(|e| format!("备份数据库失败，已取消更新：{e}"))?;
                 let copied = copy_snapshot_files(&self.workspace_dir, &staged_workspace)?;
+                self.check_workspace()?;
+                #[cfg(not(windows))]
+                crate::dsh_live::check_workspace(&staged_workspace)?;
                 let (db_bytes, db_sha256) = sha256_file(&staged_db)?;
                 (db_version, copied, db_sha256, db_bytes)
             };
@@ -1108,6 +1131,7 @@ impl Service {
     }
 
     fn mark_pending(&self, kind: &str, from: &str, to: &str, snapshot: &str) -> Result<(), String> {
+        self.check_workspace()?;
         let mut inner = self.inner.lock().map_err(|_| "更新状态已锁定".to_owned())?;
         inner.state.pending = Some(Pending {
             kind: kind.to_owned(),
@@ -1245,6 +1269,8 @@ impl Service {
             .join(&pending.snapshot)
             .join("workspace-v1")
             .join("workspace.sqlite3");
+        #[cfg(not(windows))]
+        crate::dsh_live::check_workspace(source.parent().ok_or("快照路径无效")?)?;
         let metadata = fs::metadata(&source).map_err(|_| {
             "更新前快照缺少 workspace.sqlite3，恢复证据不完整，无法恢复".to_owned()
         })?;
@@ -1447,6 +1473,7 @@ impl Service {
         db_user_version: u32,
         startup_restored: bool,
     ) -> Result<Option<Outcome>, String> {
+        self.check_workspace()?;
         let marker = self.read_restore_marker()?;
         let db_path = self.workspace_dir.join("workspace.sqlite3");
         let db_usable = database_file_looks_usable(&db_path);
@@ -1563,6 +1590,7 @@ impl Service {
     /// release archives and user data are never candidates for cleanup.
     pub fn cleanup_stale_staging(&self, max_age: Duration, now: SystemTime) -> Vec<String> {
         let mut removed = Vec::new();
+        if self.check_workspace().is_err() { return removed; }
         let tmp_root = self.updater_dir.join("tmp");
         let Ok(entries) = fs::read_dir(&tmp_root) else {
             return removed;
@@ -1731,6 +1759,7 @@ fn open_workspace_with_recovery_inner(
     db_path: &Path,
     fault: Option<RecoveryFault>,
 ) -> Result<(Store, Option<Outcome>), String> {
+    service.check_workspace()?;
     // Never call Store::open first when a restore marker or a missing/corrupt
     // DB under a pending update exists: SQLite would create an empty workspace
     // and the startup state machine could mistake that for a successful update.
@@ -1895,15 +1924,9 @@ pub fn clear_pending_after_failed_launch(service: &Arc<Service>) {
 
 #[cfg(test)]
 pub fn test_service() -> Arc<Service> {
-    use std::sync::atomic::{AtomicU64, Ordering};
-    static NEXT: AtomicU64 = AtomicU64::new(1);
-    let root = std::env::temp_dir().join(format!(
-        "libravion-update-service-test-{}-{}",
-        std::process::id(),
-        NEXT.fetch_add(1, Ordering::Relaxed)
-    ));
+    let root = crate::app_data::fixture_dir("update-service");
     let workspace = root.join("workspace-v1");
-    let _ = fs::create_dir_all(&workspace);
+    fs::create_dir(&workspace).unwrap();
     let data = AppData {
         data_root: root,
         workspace_dir: workspace,
@@ -1917,19 +1940,83 @@ pub fn test_service() -> Arc<Service> {
 mod tests {
     use super::*;
     use crate::store::Edit;
-    use std::sync::atomic::{AtomicU64, Ordering};
-
-    static NEXT: AtomicU64 = AtomicU64::new(1);
 
     fn temp_root(label: &str) -> PathBuf {
-        let root = std::env::temp_dir().join(format!(
-            "libravion-updates-{label}-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        let _ = fs::remove_dir_all(&root);
+        let root = crate::app_data::fixture_dir(label);
         fs::create_dir_all(root.join("workspace-v1")).unwrap();
         root
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn sqlite_nofollow_rejects_symlinked_ancestor_and_leaf() {
+        use std::os::unix::fs::symlink;
+        let root = temp_root("sqlite-symlink");
+        let db = root.join("workspace-v1").join("test.sqlite3");
+        Connection::open(&db).unwrap().execute_batch("CREATE TABLE sample (id INTEGER); PRAGMA user_version=1;").unwrap();
+        let parent_link = root.join("linked-parent");
+        let file_link = root.join("linked-file.sqlite3");
+        symlink(root.join("workspace-v1"), &parent_link).unwrap();
+        symlink(&db, &file_link).unwrap();
+        assert!(validate_sqlite_file(&db, None).is_ok());
+        assert!(validate_sqlite_file(&parent_link.join("test.sqlite3"), None).is_err());
+        assert!(validate_sqlite_file(&file_link, None).is_err());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn disabled_live_unknown_vetoes_shared_operations_and_recovery() {
+        let root = temp_root("dsh-veto");
+        let (data, snapshot, _) = seed_install(&root);
+        let service = Service::load(&data, "2.0.0").unwrap();
+        let path = data.workspace_dir.join("workspace.sqlite3");
+        let db = Mutex::new(Store::open(&path).unwrap());
+        let live = data.workspace_dir.join("dsh-live");
+        fs::create_dir(&live).unwrap();
+        let ledger = live.join("chat.sqlite3");
+        let conn = Connection::open(&ledger).unwrap();
+        conn.execute_batch("CREATE TABLE live(id INTEGER PRIMARY KEY, data TEXT)").unwrap();
+        let book = r#"{"turns":[{"notSent":false,"outcome":null}],"recovery":{"sessions":[{"unknownTurn":{"requestId":"pending"}}]}}"#;
+        conn.execute("INSERT INTO live VALUES(1, ?)", [book]).unwrap();
+        drop(conn);
+        let bytes = fs::read(&ledger).unwrap();
+        let host = service.live.clone();
+        assert!(host.active_tasks()[0].contains("UNKNOWN"));
+        assert!(!host.close());
+        assert!(Service::load(&data, "2.0.0").is_err());
+        assert!(service.begin_agent_operation().is_err());
+        assert!(service.check_preflight().is_err());
+        assert!(service.acquire_update_hold().is_err());
+        assert!(service.create_snapshot("rollback", "2.0.0", "1.0.0", &db).is_err());
+        assert!(service.mark_pending("rollback", "2.0.0", "1.0.0", &snapshot).is_err());
+        drop(db);
+        fs::remove_file(&path).unwrap();
+        assert!(open_workspace_with_recovery(&service, &path).is_err());
+        assert!(!path.exists());
+        assert!(service.pending_install().unwrap().is_some());
+        assert_eq!(fs::read(ledger).unwrap(), bytes);
+        fs::rename(&live, root.join("archived")).unwrap();
+        assert!(service.begin_agent_operation().is_err());
+        assert!(!host.close());
+    }
+
+    #[test]
+    fn tampered_snapshot_cannot_replace_missing_database() {
+        let root = temp_root("tamper");
+        let (data, snapshot, _) = seed_install(&root);
+        let db = data.workspace_dir.join("workspace.sqlite3");
+        let source = root.join("updater/snapshots").join(snapshot).join("workspace-v1/workspace.sqlite3");
+        let mut bytes = fs::read(&source).unwrap();
+        bytes[100] ^= 1;
+        fs::write(&source, &bytes).unwrap();
+        fs::remove_file(&db).unwrap();
+        let service = Service::load(&data, "2.0.0").unwrap();
+        let error = expect_startup_error(open_workspace_with_recovery(&service, &db), "tampered");
+        assert!(error.contains("SHA-256"), "{error}");
+        assert!(!db.exists());
+        assert!(service.pending_install().unwrap().is_some());
+        assert_eq!(fs::read(source).unwrap(), bytes);
     }
 
     fn app_data(root: &Path) -> AppData {

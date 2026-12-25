@@ -15,7 +15,11 @@ use std::fmt;
 use std::fs::File;
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Command, Stdio};
+#[cfg(any(windows, not(test)))]
+use std::process::Child;
+#[cfg(all(not(windows), test))]
+use crate::process_host::Child;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 
 use std::thread;
@@ -332,7 +336,7 @@ fn locate_install_source(root: &Path) -> Result<Option<InstallAccess>, DshProbeE
     match std::fs::metadata(root) {
         Ok(meta) if meta.is_dir() => return Ok(Some(InstallAccess::Directory(root.to_path_buf()))),
         Ok(_) => {}
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) if matches!(error.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory) => {}
         Err(error) => return Err(probe_io_error(&error)),
     }
     // A path under resources/app.asar is not a normal filesystem directory.
@@ -348,7 +352,7 @@ fn locate_install_source(root: &Path) -> Result<Option<InstallAccess>, DshProbeE
                 return open_asar_archive(ancestor, prefix).map(Some);
             }
             Ok(_) => return Ok(None),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(error) if matches!(error.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory) => continue,
             Err(error) => return Err(probe_io_error(&error)),
         }
     }
@@ -530,6 +534,8 @@ impl StdioAcpTransport {
             .stderr(Stdio::piped())
             .spawn()
             .map_err(|e| AcpError::Io(e.to_string()))?;
+        #[cfg(all(not(windows), test))]
+        let child = child.into();
         Self::attach(child, false)
     }
 
@@ -2864,6 +2870,13 @@ pub(crate) mod tests {
         assert_eq!(probe.package_version.as_deref(), Some(ACP_EVIDENCE_VERSION));
         assert!(probe.cli_path.as_deref().unwrap_or("").contains("app.asar"));
         assert!(probe.live_evidence_ready());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn f01_nested_archive_path_walks_past_non_directory_components() {
+        let (dir, root) = synthetic_asar_root("f01-nested", Some(ACP_EVIDENCE_VERSION), true);
+        assert!(matches!(locate_install_source(&root.join("nested").join("leaf")), Ok(Some(InstallAccess::Archive { .. }))));
         let _ = std::fs::remove_dir_all(dir);
     }
 

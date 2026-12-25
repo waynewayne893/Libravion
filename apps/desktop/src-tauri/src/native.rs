@@ -585,7 +585,11 @@ impl Server {
                     && child.rid <= host.rid)
         })?;
         #[cfg(not(windows))]
-        let mut child = cmd.spawn()?;
+        let mut child = if cfg!(test) && fixture {
+            cmd.spawn()?
+        } else {
+            return Err("process isolation unavailable on this platform".into());
+        };
         // A dead reader must not hold the runtime mutex indefinitely. Only
         // one frame may be outstanding. A timeout always retires the process.
         let mut pipe = child.stdin.take().unwrap();
@@ -1407,6 +1411,14 @@ fn event<'a>(v: &'a Value, thread: &str, turn: &str) -> Result<Event<'a>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(not(windows))]
+    #[test]
+    fn uncontained_launch_is_denied_even_in_test_binary() {
+        let mut cmd = Command::new("must-never-run");
+        cmd.arg("--version");
+        assert!(Server::spawn_checked(cmd, false).err().unwrap().to_string().contains("isolation unavailable"));
+    }
 
     #[test]
     fn integrity_guard_blocks_low_and_warns_unknown() {

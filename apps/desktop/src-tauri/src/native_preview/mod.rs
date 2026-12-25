@@ -1680,7 +1680,14 @@ impl Host {
         }
         crate::provider_stats::note_preview_start(&key);
         command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
-        let (child, job) = ProcessTree::spawn(&mut command, |_host, _root| {
+        #[cfg(all(test, not(windows)))]
+        let spawned = if is_test_peer {
+            ProcessTree::spawn_fixture(&mut command)
+        } else {
+            ProcessTree::spawn(&mut command, |_, _| false)
+        };
+        #[cfg(any(not(test), windows))]
+        let spawned = ProcessTree::spawn(&mut command, |_host, _root| {
             #[cfg(test)]
             {
                 true
@@ -1689,8 +1696,8 @@ impl Host {
             {
                 _host.rid == _root.rid && _root.integrity != IntegrityLevel::Unknown
             }
-        })
-        .map_err(|_| "进程启动或 Windows Job 初始化失败（需同一普通用户上下文）".to_string())?;
+        });
+        let (child, job) = spawned.map_err(|_| "进程启动或 Windows Job 初始化失败（需同一普通用户上下文）".to_string())?;
         let io = match StdioAcpTransport::attach(child, false) {
             Ok(io) => io,
             Err(_) => {
