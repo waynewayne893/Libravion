@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "task": "Issue #32 Provider architecture correction independent audit",
+  "fixed_head": "c8e25680b65ed0f30497d8f004ea2e1c73129f50",
+  "fixed_code": "12f6a074e0c0c5436d910559a1ee355c8527a6eb",
+  "preserved_zerofork": "22b8b43e4d1df266ddaca3f061268a43f419e17e",
+  "release_sha256": "20086afe5049eec6103e2e4b0de2c5f5921be857ed4a7f6e6758b91aca525196",
+  "auth_b3": "REJECTED",
+  "auth_b4": "NOT authorized / not executed",
+  "note": "Evidence-only. No real Provider launch, production edits, formal merge, or Stage 02."
+}

@@ -1,0 +1,35 @@
+=== package listing ===
+/Library/Application Support/Libravion/providers/codex/0.179.0:
+total 8
+drwxr-xr-x  6 root  wheel  192 Dec 23 04:59 .
+drwxr-xr-x  3 root  wheel   96 Dec 23 04:59 ..
+drwxr-xr-x  5 root  wheel  160 Dec 23 04:59 bin
+-rw-r--r--  1 root  wheel  241 Dec 23 04:59 codex-package.json
+drwxr-xr-x  3 root  wheel   96 Dec 23 04:59 codex-path
+drwxr-xr-x  3 root  wheel   96 Dec 23 04:59 codex-resources
+
+/Library/Application Support/Libravion/providers/codex/0.179.0/bin:
+total 832728
+drwxr-xr-x  5 root  wheel        160 Dec 23 04:59 .
+drwxr-xr-x  6 root  wheel        192 Dec 23 04:59 ..
+-rwxr-xr-x  1 root  wheel  298985840 Dec 23 04:59 codex
+-rwxr-xr-x  1 root  wheel   59678976 Dec 23 04:59 codex-code-mode-host
+-rwxr-xr-x  1 root  wheel   67683232 Dec 23 04:59 codex-exec-server
+=== codex-package.json ===
+{
+  "layoutVersion": 1,
+  "version": "0.179.0",
+  "target": "aarch64-apple-darwin",
+  "variant": "codex",
+  "entrypoint": "bin/codex",
+  "execServer": "bin/codex-exec-server",
+  "resourcesDir": "codex-resources",
+  "pathDir": "codex-path"
+}
+=== binary sizes ===
+bin/codex  298985840 bytes
+dff4bebb18d09865a49a8175b4872cbeebeef752e60cdce0d061fa94ad5ab7bf  /Library/Application Support/Libravion/providers/codex/0.179.0/bin/codex
+bin/codex-exec-server  67683232 bytes
+8d9361ccc12afba5d15ced0bf87cba3ce91ba81a189e2066909cc77fc64cf525  /Library/Application Support/Libravion/providers/codex/0.179.0/bin/codex-exec-server
+bin/codex-code-mode-host  59678976 bytes
+688664cd7a94fd10e14f5620356fef2114141ddd419e0da50c7d6aacffd332cf  /Library/Application Support/Libravion/providers/codex/0.179.0/bin/codex-code-mode-host

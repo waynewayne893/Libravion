@@ -1,0 +1,21 @@
+=== uname ===
+Darwin BrantdeMacBook-Pro.local 27.3.0 Darwin Kernel Version 27.3.0: Sat Nov 14 16:57:33 PST 2026; root:xnu-13432.61.2~6/RELEASE_ARM64_T8152 arm64
+=== sw_vers ===
+ProductName:		macOS
+ProductVersion:		27.3.1
+BuildVersion:		26C91
+=== single sandbox-exec ===
+single_exit:0
+=== nested sandbox-exec ===
+nested_exit:0
+=== nested with stderr ===
+nested_exit2:0
+stdout:
+stderr:
+=== sandbox-exec deny default nested ===
+deny_exit:71
+=== nested allow default already recorded exit 0 ===
+=== outer deny default, inner allow default ===
+exit:134
+=== outer allow default, inner deny default ===
+exit:71

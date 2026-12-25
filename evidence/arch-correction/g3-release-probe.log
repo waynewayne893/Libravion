@@ -1,0 +1,37 @@
+   Compiling libravion v0.2.0-preview.4 (/private/tmp/libravion-grok-qa-arch-correction/wt/apps/desktop/src-tauri)
+error: The H1 handshake diagnostic probe is forbidden in release builds
+ --> src/native/chat/mod.rs:9:1
+  |
+9 | compile_error!("The H1 handshake diagnostic probe is forbidden in release builds");
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `PathBuf`
+ --> src/project_folder.rs:1:23
+  |
+1 | use std::path::{Path, PathBuf};
+  |                       ^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `fs::File`
+ --> src/project_folder_git.rs:1:11
+  |
+1 | use std::{fs::File, io::Read, path::Path};
+  |           ^^^^^^^^
+
+warning: unused import: `io::Read`
+ --> src/project_folder_git.rs:1:21
+  |
+1 | use std::{fs::File, io::Read, path::Path};
+  |                     ^^^^^^^^
+
+warning: unused variable: `folder`
+   --> src/engineering/mod.rs:273:25
+    |
+273 |                     let folder = db
+    |                         ^^^^^^ help: if this is intentional, prefix it with an underscore: `_folder`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: `libravion` (bin "Libravion") generated 4 warnings
+error: could not compile `libravion` (bin "Libravion") due to 1 previous error; 4 warnings emitted

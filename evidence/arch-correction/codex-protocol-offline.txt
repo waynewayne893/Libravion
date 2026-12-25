@@ -1,0 +1,42 @@
+=== bin/codex exists=True ===
+isolatedDynamicTools: PRESENT
+dynamicTools: PRESENT
+DynamicToolSpec: PRESENT
+item/tool/call: PRESENT
+item/commandExecution/requestApproval: PRESENT
+item/fileChange/requestApproval: PRESENT
+allow process-fork: PRESENT
+allow process-exec: PRESENT
+sandbox-exec: PRESENT
+cli_auth_credentials_store: PRESENT
+process/start: PRESENT
+codex-exec-server: PRESENT
+code-mode-host: PRESENT
+=== bin/codex-exec-server exists=True ===
+isolatedDynamicTools: PRESENT
+dynamicTools: PRESENT
+DynamicToolSpec: ABSENT
+item/tool/call: ABSENT
+item/commandExecution/requestApproval: PRESENT
+item/fileChange/requestApproval: ABSENT
+allow process-fork: PRESENT
+allow process-exec: PRESENT
+sandbox-exec: PRESENT
+cli_auth_credentials_store: PRESENT
+process/start: PRESENT
+codex-exec-server: PRESENT
+code-mode-host: ABSENT
+=== bin/codex-code-mode-host exists=True ===
+isolatedDynamicTools: ABSENT
+dynamicTools: ABSENT
+DynamicToolSpec: ABSENT
+item/tool/call: ABSENT
+item/commandExecution/requestApproval: ABSENT
+item/fileChange/requestApproval: ABSENT
+allow process-fork: ABSENT
+allow process-exec: ABSENT
+sandbox-exec: ABSENT
+cli_auth_credentials_store: ABSENT
+process/start: ABSENT
+codex-exec-server: ABSENT
+code-mode-host: PRESENT
