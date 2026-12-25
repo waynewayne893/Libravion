@@ -695,13 +695,19 @@ async fn updater_rollback(
     result
 }
 
-// The embedded assets are served by the Tauri custom protocol. On macOS
-// that protocol is `tauri://localhost`; on Windows the same assets are
-// served over https at `tauri.localhost`. Denying the macOS origin leaves
-// the native WKWebView on about:blank, because the app never loads its own
-// document.
-const TRUSTED_ENTRY_ORIGINS: &[(&str, &str)] =
-    &[("tauri", "localhost"), ("https", "tauri.localhost")];
+// The embedded assets are served by the Tauri custom protocol. The origin
+// depends on the platform: Tauri serves `tauri://localhost` everywhere
+// except on Windows and Android, where it serves the assets over https at
+// `tauri.localhost`. The allowlist is therefore platform-specific and
+// exact: the origin this build does not serve stays denied, so a URL that
+// looks like the other platform's origin is refused.
+//
+// Denying the origin the platform does serve leaves the native webview on
+// about:blank, because the app never loads its own document.
+#[cfg(windows)]
+const TRUSTED_ENTRY_ORIGINS: &[(&str, &str)] = &[("https", "tauri.localhost")];
+#[cfg(not(windows))]
+const TRUSTED_ENTRY_ORIGINS: &[(&str, &str)] = &[("tauri", "localhost")];
 
 // The exact entry documents of the embedded single page application. Every
 // other path of the bundle stays unreachable by navigation.
@@ -903,7 +909,11 @@ mod tests {
 
     #[test]
     fn embedded_entry_is_allowed() {
-        for origin in ["tauri://localhost", "https://tauri.localhost"] {
+        #[cfg(windows)]
+        let origins = ["https://tauri.localhost"];
+        #[cfg(not(windows))]
+        let origins = ["tauri://localhost"];
+        for origin in origins {
             for path in ["/", "/index.html"] {
                 assert!(
                     is_entry(&Url::parse(&format!("{origin}{path}")).unwrap()),
@@ -914,19 +924,48 @@ mod tests {
     }
 
     #[test]
-    fn a_default_port_is_the_same_origin_and_stays_allowed() {
-        // The URL parser removes a default port, so :443 denotes the same
-        // origin as https://tauri.localhost. A non-default port is a different
-        // origin and stays denied.
-        assert!(is_entry(
-            &Url::parse("https://tauri.localhost:443/index.html").unwrap()
-        ));
-        assert!(!is_entry(
-            &Url::parse("https://tauri.localhost:8443/index.html").unwrap()
-        ));
+    fn the_origin_of_the_other_platform_is_not_trusted() {
+        // The allowlist is platform-specific: the origin the other platform
+        // serves must stay denied here, so a URL that looks like the foreign
+        // origin cannot be used to reach the embedded bundle.
+        #[cfg(windows)]
+        let foreign = ["tauri://localhost/", "tauri://localhost/index.html"];
+        #[cfg(not(windows))]
+        let foreign = ["https://tauri.localhost/", "https://tauri.localhost/index.html"];
+        for url in foreign {
+            assert!(!is_entry(&Url::parse(url).unwrap()), "{url}");
+        }
     }
 
     #[test]
+    fn an_explicit_port_is_handled_per_platform() {
+        // The URL parser removes a default port, so on the platform that
+        // serves https the default port denotes the same origin and stays
+        // allowed, while a non-default port is a different origin and stays
+        // denied. The tauri scheme has no default port, so every explicit
+        // port there is a different origin and stays denied.
+        #[cfg(windows)]
+        {
+            assert!(is_entry(
+                &Url::parse("https://tauri.localhost:443/index.html").unwrap()
+            ));
+            assert!(!is_entry(
+                &Url::parse("https://tauri.localhost:8443/index.html").unwrap()
+            ));
+        }
+        #[cfg(not(windows))]
+        {
+            assert!(!is_entry(
+                &Url::parse("tauri://localhost:443/index.html").unwrap()
+            ));
+            assert!(!is_entry(
+                &Url::parse("tauri://localhost:8443/index.html").unwrap()
+            ));
+        }
+    }
+
+    #[test]
+    #[cfg(not(windows))]
     fn the_macos_custom_protocol_entry_is_not_denied() {
         // MAC-WK-001: the macOS asset origin is the tauri custom protocol.
         // Denying it leaves the native WKWebView on about:blank.
@@ -957,6 +996,10 @@ mod tests {
             "tauri://localhost/?query",
             "tauri://localhost/#fragment",
             "tauri://localhost//evil.example/",
+            "tauri://localhost./",
+            "tauri://127.0.0.1/",
+            "tauri://[::1]/",
+            "tauri:localhost/",
             "https://tauri.localhost:8443/index.html",
             // Neither other schemes nor lookalike hosts are trusted.
             "http://tauri.localhost/",
