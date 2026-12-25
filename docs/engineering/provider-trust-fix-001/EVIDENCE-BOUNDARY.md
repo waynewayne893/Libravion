@@ -230,3 +230,19 @@ Human 在 [Issue #32 评论 8070163775](https://github.com/waynewayne893/Libravi
 
 `AUTH-B3` 保持 **REJECTED**，`AUTH-B4` 保持 **`HOLD`**，未启动真实 Provider、未执行模型请求/OAuth/真实账本写入/宿主 Keychain 读取、未放宽门禁（`Profile::Official::helpers_cleared()` 保持 `false`）、未合并/未发布/未进入 Stage 02；交付后交 Grok Build 定向复核，Codex 终审待额度恢复，ZCode `#36` 与 MiniMax 待命状态不变。
 
+## 17. Tier 1A 有限工程实施、复用收敛与 debug-only `b4_tier1a_probe`（#32 `8072494775`）
+
+Human 在 [Issue #32 评论 8072494775](https://github.com/waynewayne893/Libravion/issues/32#issuecomment-8072494775) 授权进入 Tier 1A 有限工程实施与复用收敛阶段（响应 Grok Build `HOLD` 回执 `8072417379` / 证据 `6725e8442431374ceb4688281cbb482aab20465e`）；独立分支 `agy/macos-provider-tier1a-impl-001`，代码提交 `ae1eedc94023183012be0399345a3dd138a259f2`（基线 `5ca946c046f84c60e8dea4d47e65453391d9304e`）。
+
+| 文件 | 内容 |
+|---|---|
+| `PROVIDER-R2-TIER1A-IMPLEMENTATION-CONVERGENCE.md` | 完整闭环 Grok Build 6 项整改：3 步打破 `AUTH-B4` 循环依赖、Mac host/IPC/文件夹绑定缺口、Windows 复用 vs macOS 适配映射、公共运行层 vs Codex 适配层边界、`approved_workspace_write_budget=0` vs `declined_sentinel_attempt_budget=1` 语义纠偏、共享 `darwin_session.rs` 晋升及 MiniMax 确定性分工（`MM-T1A-01..MM-T1A-03`） |
+| `PROVIDER-R2-AUTH-B4-REVISED-PROPOSAL.md`（修订） | 同步 3 步非循环执行顺序与 sentinel/账本预算区分；状态维持 **`HOLD`**（未授权、未执行） |
+| `PROVIDER-R2-TIER1A-PERSONAL-MVP-DESIGN.md`（交叉链接） | §4 指向收敛文档的 3 步顺序与复用边界 |
+| `PROVIDER-R2-TIER1A-IMPL-001-TEST-RESULTS.md` | 定向合成测试（39/0）、全量默认 Rust 回归（509/0/3）、Debug `--cfg b4_tier1a_probe`（7/0）与互斥检查（exit 101）、Release G-1/G-2（45 token 0 命中）/G-3a/G-3b（均 exit 101）及冻结文件 0 字节 diff |
+| `evidence/tier1a-impl-001-gates.txt` | 脱敏门禁与环境摘要 |
+| `SHA256SUMS-PUBLIC.txt` | 确定性重建覆盖全部公开文件 |
+
+15 处冻结路径/目录相对 `5ca946c0` 均 **`0` 字节改动**；`Profile::Official::helpers_cleared()` 保持 `false`；`current_product_admission_status()` 无条件返回 `DisabledPendingAuthB4`；`AUTH-B3` 保持 **REJECTED**；`AUTH-B4-T1A` 保持 **`HOLD`**；零真实 Provider/模型/OAuth/账本/宿主 Keychain 访问。
+
+

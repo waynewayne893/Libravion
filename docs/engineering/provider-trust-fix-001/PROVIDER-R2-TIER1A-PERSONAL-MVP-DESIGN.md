@@ -110,7 +110,7 @@ These risks are **structurally unclosable on host macOS without a MicroVM bounda
 
 ## 4. Concrete Minimal Implementation Plan (`WP-T1A-01..WP-T1A-06`)
 
-> **Execution gating**: Do **NOT** begin implementation in this turn. Implementation starts **only after** (i) Grok targeted review of this package, (ii) Codex final review or explicit Human interim waiver, (iii) ZCode `#36` completion for UI integration onto `agy/macos-foundation-freeze-001`, and (iv) separate Human authorization for `AUTH-B4-T1A` (`SG-10`).
+> **Execution gating (updated per Grok Build `8072417379` & Human `#32 8072494775`)**: The circular dependency below is resolved by a **3-step sequence** documented in `PROVIDER-R2-TIER1A-IMPLEMENTATION-CONVERGENCE.md`: (1) implement shared `ObserveOnly` lifecycle (`darwin_session.rs`), isolated `tier1a_runtime.rs`/`tier1a_codex.rs`, and debug-only `--cfg b4_tier1a_probe` with all product admission closed; (2) separately authorize & execute `AUTH-B4-T1A`; (3) only after `AUTH-B4` `PASS` and separate approval, wire Mac engineering host/IPC, folder picker, UI, and Personal Mac Stable packaging. That companion document also holds the exact **Windows reuse vs macOS adaptation map**, **Public Runtime vs Codex Adapter boundary**, and **MiniMax disjoint task split (`MM-T1A-01..03`)**.
 
 | Slice | Exact Owned Files (Repo-Relative) | Concrete Symbols & Changes | Entry Gate | Observable Done Criteria |
 | --- | --- | --- | --- | --- |

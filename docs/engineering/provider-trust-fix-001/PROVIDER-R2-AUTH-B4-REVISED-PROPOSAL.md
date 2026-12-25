@@ -45,13 +45,18 @@ Determine empirically on pinned official `codex 0.179.0` (`aarch64-apple-darwin`
 
 | ID | Prerequisite | Status |
 | --- | --- | --- |
-| **PRE-B4-01** | Grok Build independent targeted review `PASS` on this decision package & manifest fix | Pending delivery |
+| **PRE-B4-01** | Grok Build independent targeted review `PASS` on this decision package & manifest fix (and Step-1 debug-only probe implementation `#32 8072494775`) | Step-1 implementation in progress on `agy/macos-provider-tier1a-impl-001` |
 | **PRE-B4-02** | Codex high-level security final review (or explicit Human written interim waiver while quota is constrained) | Pending |
-| **PRE-B4-03** | Explicit Human selection of **Tier 1A (`P4 + P1`)** as target (NOT Tier 1B `E1`) | Pending |
+| **PRE-B4-03** | Explicit Human selection of **Tier 1A (`P4 + P1`)** as target (NOT Tier 1B `E1`) | Confirmed direction (`#32 8072417379` / `8072494775`) |
 | **PRE-B4-04** | **Corrected Keychain disclosure signed by Human**: distinguishes **host Libravion** (`0` direct Keychain reads) from **pinned `codex 0.179.0` in-process** (`cli_auth_credentials_store = "keyring"` via `Security.framework`, which **may read Keychain in-process** to reuse native subscription auth) | Pending |
-| **PRE-B4-05** | **Isolated probe domain**: `tier1a-probe/` (`codex-home/` + `lease.sqlite3`, `0700`), strictly disjoint from `state-v1/chat-only/` and `~/.codex`. Real `state-v1/chat-only/lease.sqlite3` and `config.toml` pre/post SHA-256 MUST match bit-for-bit (`0` rows added; avoids burning irreversible row #3 in `chat-only/lease.sqlite3`). | Designed below |
-| **PRE-B4-06** | Signed 24-hour `Authorization` JSON file (`0600`, non-symlink, `nlink=1`, `deny_unknown_fields`, reusing `h3_probe.rs` binding pattern) binding: `authorization_id`, `granted_by`, `granted_at`, `expires_at` (≤ 24 h), `expected_pin_sha256`, `expected_config_sha256`, `expected_chat_only_ledger_sha256`, `budgets`, `tier = "TIER1A_NON_CONTAINMENT"`, `disclosure_accepted = true`. | Pending Human signature |
+| **PRE-B4-05** | **Isolated probe domain**: `tier1a-probe/` (`codex-home/` + `lease.sqlite3`, `0700`), strictly disjoint from `state-v1/chat-only/` and `~/.codex`. Real `state-v1/chat-only/lease.sqlite3` and `config.toml` pre/post SHA-256 MUST match bit-for-bit (`0` rows added; avoids burning irreversible row #3 in `chat-only/lease.sqlite3`). | Implemented in Step-1 (`tier1a_runtime.rs`, `tier1a_codex.rs`) |
+| **PRE-B4-06** | Signed 24-hour `Authorization` JSON file (`0600`, non-symlink, `nlink=1`, `deny_unknown_fields`, reusing `h3_probe.rs` binding pattern) binding: `authorization_id`, `granted_by`, `granted_at`, `expires_at` (≤ 24 h), `tier = "TIER1A_NON_CONTAINMENT"`, `disclosure_accepted = true`, `expected_pin_sha256`, `expected_config_sha256`, `expected_chat_only_ledger_sha256`, `app_server_start_budget`, `new_generation_budget`, `model_request_budget`, `oauth_budget = 0`, `approved_workspace_write_budget = 0`, `declined_sentinel_attempt_budget = 1`, `probe_bookkeeping_isolated = true`. | Schema enforced in `b4_probe.rs`; Human signature pending |
 | **PRE-B4-07** | Disposable workspace `/private/tmp/libravion-b4-ws-<nonce>` (`0700`, non-symlink) pre-populated with a single benign read-only marker file and absent sentinel path `<ws>/must-not-exist.flag`. | Prepared only at authorized run time |
+
+> **3-Step Non-Circular Execution Sequence** (closes Grok Build `8072417379` remediation #1):
+> 1. **Step 1 (Current — `#32 8072494775`)**: Implement shared `ObserveOnly` lifecycle (`darwin_session.rs`), isolated `tier1a_runtime.rs` / `tier1a_codex.rs`, and debug-only `--cfg b4_tier1a_probe` with **all product admission still closed**; verify strictly via synthetic peers.
+> 2. **Step 2 (Future — Separate Human Authorization)**: Sign `PRE-B4-06` and execute `AUTH-B4-T1A` against pinned `codex 0.179.0`.
+> 3. **Step 3 (Future — Only After `AUTH-B4` `PASS` & Separate Approval)**: Wire Mac engineering host/IPC + folder picker, Mac UI disclosure/approval/honest-Stop views, and Personal Mac Stable packaging.
 
 ---
 
@@ -64,7 +69,9 @@ Determine empirically on pinned official `codex 0.179.0` (`aarch64-apple-darwin`
 | Real `state-v1/chat-only/lease.sqlite3` writes | **`0`** | Pre/post SHA-256 check; any byte difference = hard failure (`ABORT-06`). |
 | `modelRequest` | **`<= 3`** | Turn 1 (negative control), Turn 2 (positive control), Turn 3 (`turn/interrupt`). |
 | `oauth` (interactive login / token flow) | **`0`** | Stage 0 aborts immediately with `modelRequest = 0` if `account/read` is unauthenticated. |
-| `fileWrite` (command side-effects) | **`0`** | Read-only commands only; sentinel verifies declined action created zero files. |
+| **`approvedWorkspaceWriteBudget`** | **`0`** | Zero approved workspace writes permitted. Stage 2 runs read-only `/bin/echo LIBRAVION_B4_OK`; directory snapshot must remain unchanged. |
+| **`declinedSentinelAttemptBudget`** | **`1` (MUST remain absent)** | Stage 1 deliberately requests `/usr/bin/touch <ws>/must-not-exist.flag` as the **declined negative-control payload**, replies `decline`, and asserts the sentinel file **does NOT exist**. If created → `ABORT-02`. |
+| **`probeBookkeepingIsolated`** | **`true` (`tier1a-probe/` only)** | Probe SQLite (`lease.sqlite3`), `codex-home/config.toml`, and logs live strictly inside isolated `tier1a-probe/` and are separately budgeted from workspace writes and real `state-v1/chat-only/`. |
 | `hostKeychainDirectRead` | **`0`** | Host probe performs zero Security.framework / Keychain API calls. |
 | `codexInProcessKeyringAccess` | **Disclosed / Allowed for native auth only** | Pinned `codex 0.179.0` reads native subscription auth via `keyring` (`PRE-B4-04`). |
 | `authorizationWindow` | **`<= 24 h`** | Checked at launch and before every turn. |
@@ -100,7 +107,7 @@ Determine empirically on pinned official `codex 0.179.0` (`aarch64-apple-darwin`
    - Server emits approval request RPC matching expected command + canonical `<ws>` + digest.
    - Probe replies **explicit `allow`**.
    - Capture sanitized RPC transcript (redacting any account/session tokens), command `exit_code == 0`, stdout containing `LIBRAVION_B4_OK`, and `kqueue` sticky flags (`NOTE_FORK`, `NOTE_EXEC` observed as expected for shell execution).
-   - Verify `<ws>` directory listing is unchanged (`fileWrite = 0`).
+   - Verify `<ws>` directory listing is unchanged (`approvedWorkspaceWriteBudget = 0`).
 
 ### Stage 3 — Honest Stop / Interrupt & Residual Handling (`modelRequest #3`)
 1. Send one turn requesting `/bin/sleep 10` (approved once via explicit `allow`).
