@@ -134,3 +134,23 @@ Human 在 [Issue #32 评论 8062012874](https://github.com/waynewayne893/Libravi
 Ledger **schema 未变**，三条 SQL **逐字未改**，历史行**不可改写**，Official 门禁**保持 false**。
 `KNOWN_SET_SETTLE_MS` **未**引入生产常量（无实测依据）。
 B-3 **未执行**；B-4 / B-5 未启动；未启动真实 Provider、未写真实账本、未合并 / 未打标签 / 未发布。
+
+## 11. Phase B-2 补充研究追加归档（官方 0.179.0 取证 · 隔离架构 · 历史账本方案 · B-3 离线准备 · 对抗性测试）
+
+Human 在 [Issue #32 评论 8062617279](https://github.com/waynewayne893/Libravion/issues/32#issuecomment-8062617279) 授权平行 B-2 补充研究。
+冻结的 B-2 候选 `dcb601a…`、B-1 分支与 `main` 在本轮**均未**编辑或推送。
+
+| 文件 | 内容 |
+|---|---|
+| `PROVIDER-R2-OFFICIAL-0179-HELPER-BEHAVIOUR.md` | 官方 Codex 0.179.0 的辅助进程与「脱离会话」行为取证：本地官方包只读检查 + 精确标签 `rust-v0.179.0` 公开源码逐行引用，逐条区分已验证事实与假设 |
+| `PROVIDER-R2-RESCAPE-ISOLATION-ARCHITECTURES.md` | R-ESCAPE 的 6 个替代隔离架构与取舍、对照矩阵与推荐组合；结论是**无一能同时满足 H-1..H-4** |
+| `PROVIDER-R2-HISTORICAL-LEDGER-INCONSISTENCY-PROPOSAL.md` | 历史异常账本行的处理**提案**：只读检测 + 非持久化投影 + 证据层接受记录；**不做任何写入**，并给出「不建议新增完整性约束」的否定性证据 |
+| `PROVIDER-R2-B3-OFFLINE-OBSERVATION-COMPLETENESS.md` | B-3 离线观测完整性的可判定定义、合成工具、采集字段清单与执行前检查单 |
+| `PROVIDER-R2-B2-FOLLOWUP-RESEARCH-RECEIPT.md` | 本轮研究汇总收据：五项交付、取证摘要、边界遵守、未决问题与独立安全复核申请 |
+| `PROVIDER-R2-B2-FOLLOWUP-TEST-RESULTS.md` | 对抗性测试（10）与离线工具（2）的逐项结果、回归计数对比与未验证事项 |
+| `evidence/b2r-research-verification.txt` | 本轮研究核验摘要（官方包事实、feature 键交叉核验结果、回归与对抗结果、冻结目标完整性） |
+
+本轮源码变更范围：仅 `native/chat/tests.rs`（**+373 行，0 删除**，仅测试侧）。
+`decision.rs`、`ledger.rs`、`mod.rs`、`lifecycle.rs` 等**生产文件逐字节未改**。
+第三方官方源码**仅在本地受限目录**用于核验，**不**复制进本仓库、不发布其内容；文档只引用路径与行号。
+未执行 B-3；未启动 Provider；未写真实账本；未引入任何生产阈值。

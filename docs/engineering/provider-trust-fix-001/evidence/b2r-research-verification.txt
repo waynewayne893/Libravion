@@ -1,0 +1,77 @@
+# Phase B-2 补充研究核验摘要（脱敏）
+
+## 冻结目标完整性（开工前与收尾各核验一次）
+    B-2 候选分支 minimax/macos-provider-r2-b2-001: dcb601a58b6261f0df55eeb7c58b15e3e314b5b5
+    B-1 分支 minimax/macos-provider-trust-fix-001: 45f8146412e7fe9530387ae5ce80db77e69b9323
+    origin/main: 264eb751261572f1065780100e576ccc5cc116b0
+    结论: 三者均未被本轮编辑或推送
+
+## 研究分支
+    分支: minimax/macos-provider-r2-b2-research-001（自冻结候选 dcb601a... 创建）
+    源码差异: 仅 native/chat/tests.rs（+373 行，0 删除，仅测试侧）
+    生产文件逐字节核验（相对冻结候选）:
+      IDENTICAL  decision.rs
+      IDENTICAL  ledger.rs
+      IDENTICAL  mod.rs
+      IDENTICAL  lifecycle.rs
+      IDENTICAL  h1_probe.rs
+      IDENTICAL  policy.rs
+      IDENTICAL  home.rs
+      IDENTICAL  trust.rs
+      IDENTICAL  product.rs
+
+## 官方 Codex 0.179.0 只读核验（本地精确版本）
+    包清单 codex-package.json: version 0.179.0 / target aarch64-apple-darwin
+      entrypoint bin/codex; execServer bin/codex-exec-server
+      另有 bin/codex-code-mode-host（包内存在但清单未声明）
+    公开标签 rust-v0.179.0 -> d87013953bd3d917a546894a1c92ad5926d7f200
+      源码 codex-rs/Cargo.toml:183 version = "0.179.0"（与本地包版本逐字一致）
+    源码树规模: 11273 文件（只读下载至本机受限目录，不入仓库、不发布内容）
+
+## feature 键交叉核验（Libravion 锁定清单 vs 官方 0.179.0 键表，官方共 252 键）
+    Libravion 禁用键 30 个；启用键 1 个（skip_host_skill_discovery）
+    在官方 0.179.0 中不存在的键（其 = false 行被静默忽略）:
+      codex_hooks
+      memory_tool
+    当前影响: 无（hooks 已由官方键 hooks 单独关闭；0.179.0 无 memory 工具）
+    风险: 无效键制造「配置已覆盖全部能力」的错误安全感；官方升级时键增删不被察觉
+
+## 会话逃逸入口（官方源码，生产代码）
+    codex-rs/core/src/spawn.rs:114-119       setsid 仅在 StdioPolicy::RedirectForShellTool
+    codex-rs/core/src/spawn.rs:130-132       macOS 关闭全部继承 fd
+    codex-rs/utils/pty/src/child_command.rs:313-328   ProcessMode::NewSession
+    codex-rs/utils/pty/src/pipe.rs:160       ProcessMode::NewSession
+    codex-rs/core/src/shell_snapshot.rs:1127 ProcessMode::NewSession
+    codex-rs/hooks/src/engine/command_runner.rs:522     ProcessMode::NewSession
+    门控: codex-rs/core/src/tools/spec_plan.rs:1516-1523  仅 Feature::ShellTool 启用时注册 shell 工具
+    键名: codex-rs/features/src/lib.rs:1324 "shell_tool"
+    默认开启且使用新会话的 feature: codex-rs/features/src/lib.rs:1734-1739 "hooks"（default_enabled: true）
+    四个入口全部被 Libravion 的锁定配置覆盖（native/chat/home.rs:22-47, 231-234）
+
+## 本地官方二进制能力（只读 nm -u；能力而非行为）
+    codex: _setsid _setpgid _posix_spawn _posix_spawnattr_setpgroup _fork _waitpid _proc_pidinfo
+    codex-exec-server: 同上
+    codex-code-mode-host: 无（仅 _waitpid / _pthread_kill）
+
+## 对抗性与离线工具测试
+    对抗性（事务/并发/故障）: 10 passed / 0 failed
+      重复关闭幂等 / 第二个所有者无法打开同一账本 / 证据写入失败回滚租约 /
+      隔离写入失败回滚证据 / 请求写入失败回滚证据 / STARTING 租约不得进入 quiesced /
+      generation 行缺失不留状态 / 并发写者阻塞关闭且无半写 / 谓词按主键单行 /
+      锁定配置覆盖全部会话逃逸 feature 键
+    B-3 离线观测工具: 2 passed / 0 failed
+      判据区分五类序列 / 脚本耗尽为失败而非空集合
+
+## 回归
+    完整默认并行回归: 464 passed / 0 failed / 3 ignored（exit 0，119.18 s）
+    相对冻结候选: +12；3 个 ignored 逐条相同
+
+## 真实 provider 账本（只读）
+    摘要后缀 c12a（未变）；integrity_check ok
+    runtime 2 行（generation 1、2 的 descendants 仍为 UNKNOWN）
+    approval 1 / recovery 2 / request 0
+    目录仅 lease.sqlite3（无 -wal / -shm）
+
+说明：
+- 原始构建与测试日志保留在本机（未上传）：含本地绝对路径与编译输出。
+- 第三方官方源码仅用于本地核验，未复制进本仓库、未发布其内容。
