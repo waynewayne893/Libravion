@@ -1,0 +1,5 @@
+ABSENT  retry_would_block
+ABSENT  is_lock_contention
+ABSENT  LOCK_RETRY_BUDGET
+ABSENT  账本锁持续被占用
+RETRY_TOKEN_VIOLATIONS=0

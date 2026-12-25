@@ -1,0 +1,26 @@
+# Independent gates summary — flock retry stability 001
+# CANDIDATE 250f48053b3cc192161fd45c15973f20ac9f76e8
+# BASE 50a62f0b683dc89b4bd689c1b8ac1f65e7778015
+code_boundary=arch_eval.rs + two evidence docs only
+seatbelt_test_identical=true
+honest_stop_test_identical=true
+real_contention_display=lock acquisition failed because the operation would block
+real_contention_debug=WouldBlock
+real_contention_retries=5 then success
+real_contention_exhaust_retries=200
+real_contention_exhaust_error=账本锁持续被占用
+retry_proof_tests=3 passed
+r2_arch_serial=8 passed; UNSANDBOXED_HOST_BRANCH_EXECUTED=true
+r2_arch_p3a_presandboxed=1 passed; PRESANDBOXED_RUNNER_BRANCH_EXECUTED=true
+parallel_r2_arch_20=20 passed / 0 failed
+full_regression_run1=491 passed; 0 failed; 3 ignored
+full_regression_run2=491 passed; 0 failed; 3 ignored
+r2_c1=12 passed
+mutations=M-A1/M-A2/M-A3 exit 101
+G1_SHA256=20086afe5049eec6103e2e4b0de2c5f5921be857ed4a7f6e6758b91aca525196
+G1_BYTES=11610320
+G2_SCANNED=34 TOTAL_VIOLATIONS=0
+G3_RC=101
+sha256sums_updated_for_new_docs=false
+verdict=PASS
+auth_b4=HOLD

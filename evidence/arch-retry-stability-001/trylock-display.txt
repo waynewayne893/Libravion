@@ -1,0 +1,6 @@
+debug="WouldBlock"
+display=lock acquisition failed because the operation would block
+boxed_display=lock acquisition failed because the operation would block
+downcast_trylock=true
+is_would_block=true
+old_string_match=false

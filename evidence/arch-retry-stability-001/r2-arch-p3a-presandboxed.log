@@ -1,0 +1,7 @@
+
+running 1 test
+test native::chat::arch_eval::r2_arch_verify_p3a_seatbelt_restrictive_nesting_and_enforcement_limits ... PRESANDBOXED_RUNNER_BRANCH_EXECUTED=true
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 493 filtered out; finished in 0.03s
+
