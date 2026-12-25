@@ -843,8 +843,9 @@ impl Service {
                 // matches disk and surface an explicit durability warning.
                 inner.settings = next_settings;
                 inner.candidate = None;
-                inner.warning = Some(format!("更新通道设置已写入但目录同步未确认：{error}"));
-                Err(error)
+                let message = format!("更新通道设置已写入但目录同步未确认：{error}");
+                inner.warning = Some(message.clone());
+                Err(message)
             }
         }
     }
@@ -1229,8 +1230,9 @@ impl Service {
             Err(crate::native_preview::PersistError::PreRename(error)) => Err(error),
             Err(crate::native_preview::PersistError::PostRenameDirSync(error)) => {
                 inner.state = next;
-                inner.warning = Some(format!("更新待处理标记已写入但目录同步未确认：{error}"));
-                Err(error)
+                let message = format!("更新待处理标记已写入但目录同步未确认：{error}");
+                inner.warning = Some(message.clone());
+                Err(message)
             }
         }
     }
@@ -1273,8 +1275,9 @@ impl Service {
                 // The disk already holds the cleared state: adopt it in memory
                 // and record the durability uncertainty.
                 inner.state = next;
-                inner.warning = Some(format!("更新待处理标记已清除但目录同步未确认：{error}"));
-                Err(error)
+                let message = format!("更新待处理标记已清除但目录同步未确认：{error}");
+                inner.warning = Some(message.clone());
+                Err(message)
             }
         }
     }
@@ -1628,8 +1631,9 @@ impl Service {
                 Err(crate::native_preview::PersistError::PreRename(error)) => return Err(error),
                 Err(crate::native_preview::PersistError::PostRenameDirSync(error)) => {
                     inner.state = next;
-                    inner.warning = Some(format!("更新状态已写入但目录同步未确认：{error}"));
-                    return Err(error);
+                    let message = format!("更新状态已写入但目录同步未确认：{error}");
+                    inner.warning = Some(message.clone());
+                    return Err(message);
                 }
             }
             return Ok(None);
@@ -1722,8 +1726,9 @@ impl Service {
             Err(crate::native_preview::PersistError::PreRename(error)) => return Err(error),
             Err(crate::native_preview::PersistError::PostRenameDirSync(error)) => {
                 inner.state = next;
-                inner.warning = Some(format!("更新结算已写入但目录同步未确认：{error}"));
-                return Err(error);
+                let message = format!("更新结算已写入但目录同步未确认：{error}");
+                inner.warning = Some(message.clone());
+                return Err(message);
             }
         }
         drop(inner);
@@ -2935,6 +2940,8 @@ mod tests {
                 Err(PersistError::PreRename("injected pre-rename clear fault".into()))
             })
             .unwrap_err();
+        // A pre-rename failure really did fail: the marker is still on disk.
+        assert!(err.contains("清除待处理更新标记失败"), "{err}");
         assert!(err.contains("磁盘仍保留该标记"), "{err}");
         assert!(err.contains("injected pre-rename clear fault"), "{err}");
         assert!(
@@ -2963,6 +2970,10 @@ mod tests {
             })
             .unwrap_err();
         assert!(err.contains("injected clear dir sync boom"), "{err}");
+        // The marker WAS cleared, so the wording must state the durability
+        // uncertainty instead of reporting a failed clear.
+        assert!(err.contains("已清除但目录同步未确认"), "{err}");
+        assert!(!err.contains("清除待处理更新标记失败"), "{err}");
         assert!(
             service.inner.lock().unwrap().state.pending.is_none(),
             "memory must follow the disk"

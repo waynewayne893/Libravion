@@ -2259,7 +2259,12 @@ impl Host {
                 conn.blocked = true;
                 conn.block_reason = Some(WRITE.into());
             }
-            return Err(format!("{WRITE} · {error}"));
+            let message = if error.is_post_rename() {
+                format!("{WRITE}（文件已替换但目录同步未确认） · {error}")
+            } else {
+                format!("{WRITE} · {error}")
+            };
+            return Err(message);
         }
         inner.book = next;
         if let Some(conn) = inner.connections.get_mut(&key) {
@@ -2427,7 +2432,12 @@ impl Host {
                 conn.blocked = true;
                 conn.block_reason = Some(WRITE.into());
             }
-            return Err(format!("{WRITE} · {error}"));
+            let message = if error.is_post_rename() {
+                format!("{WRITE}（文件已替换但目录同步未确认） · {error}")
+            } else {
+                format!("{WRITE} · {error}")
+            };
+            return Err(message);
         }
         inner.book = next;
         if let Some(conn) = inner.connections.get_mut(&key) {
@@ -2521,7 +2531,12 @@ impl Host {
                         conn.blocked = true;
                         conn.block_reason = Some(WRITE.into());
                     }
-                    return Err(format!("{WRITE} · {error}"));
+                    let message = if error.is_post_rename() {
+                        format!("{WRITE}（文件已替换但目录同步未确认） · {error}")
+                    } else {
+                        format!("{WRITE} · {error}")
+                    };
+                    return Err(message);
                 }
                 inner.book = next;
                 return Err("模型设置未确认；消息未发出，请先重新核对设置。".into());
@@ -2604,7 +2619,12 @@ impl Host {
                 conn.blocked = true;
                 conn.block_reason = Some(WRITE.into());
             }
-            return Err(format!("{WRITE} · {error}"));
+            let message = if error.is_post_rename() {
+                format!("{WRITE}（文件已替换但目录同步未确认） · {error}")
+            } else {
+                format!("{WRITE} · {error}")
+            };
+            return Err(message);
         }
         inner.book = next;
         Ok(())
@@ -2709,7 +2729,12 @@ impl Host {
             }
             conn.blocked = true;
             conn.block_reason = Some(WRITE.into());
-            return Err(format!("{WRITE} · {error}"));
+            let message = if error.is_post_rename() {
+                format!("{WRITE}（文件已替换但目录同步未确认） · {error}")
+            } else {
+                format!("{WRITE} · {error}")
+            };
+            return Err(message);
         }
         inner.book = next;
         conn.open.insert(sid.clone());
@@ -2761,7 +2786,12 @@ impl Host {
                     conn.block_reason = Some(WRITE.into());
                 }
             }
-            return Err(format!("{WRITE} · {error}"));
+            let message = if error.is_post_rename() {
+                format!("{WRITE}（文件已替换但目录同步未确认） · {error}")
+            } else {
+                format!("{WRITE} · {error}")
+            };
+            return Err(message);
         }
         inner.book = next;
         Ok(())
@@ -2945,7 +2975,12 @@ impl Host {
                 return Err(format!("{WRITE}（请求已写入但目录同步未确认，未发送且已锁定） · {error}"));
             }
             inner.book.sessions[index].turns.pop();
-            return Err(format!("{WRITE} · {error}"));
+            let message = if error.is_post_rename() {
+                format!("{WRITE}（文件已替换但目录同步未确认） · {error}")
+            } else {
+                format!("{WRITE} · {error}")
+            };
+            return Err(message);
         }
 
         let mut sequence = 0u64;

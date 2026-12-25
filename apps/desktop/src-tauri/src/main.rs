@@ -615,9 +615,9 @@ async fn download_and_launch(
             let cleared = updates::clear_pending_after_failed_launch(service);
             Err(match cleared {
                 Ok(()) => format!("安装程序启动失败：{error}"),
-                Err(clear_error) => {
-                    format!("安装程序启动失败：{error}；清除待处理更新标记失败：{clear_error}")
-                }
+                // The wording comes from the persistence layer: it states
+                // whether the marker was cleared or the disk still holds it.
+                Err(clear_error) => format!("安装程序启动失败：{error}；{clear_error}"),
             })
         }
     }
