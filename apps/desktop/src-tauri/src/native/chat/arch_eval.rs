@@ -789,24 +789,144 @@ int main(int argc, char **argv) {
     );
 }
 
-fn retry_would_block<T>(mut op: impl FnMut() -> Result<T>) -> Result<T> {
-    let mut attempts = 0usize;
+// The harness runs the process spawning tests concurrently, so a forked child
+// can briefly share the inherited ledger lock with the parent.
+//
+// A contention reaches this helper as the boxed `std::fs::TryLockError::WouldBlock`
+// that `Ledger::open` propagates, so the type is inspected and never its text:
+// the Debug rendering is `"WouldBlock"` while the Display rendering is a full
+// sentence ("lock acquisition failed because the operation would block"), so a
+// textual match on either form is not a reliable test. Every other error is
+// returned unchanged, and an exhausted budget fails explicitly instead of
+// passing.
+const LOCK_RETRY_BUDGET: usize = 200;
+const LOCK_RETRY_DELAY: Duration = Duration::from_millis(10);
+
+thread_local! {
+    static LOCK_RETRIES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Retries performed by this thread, so a test can prove that the retry branch
+/// was actually entered.
+fn lock_retries() -> usize {
+    LOCK_RETRIES.with(|counter| counter.get())
+}
+
+/// Structured classification of a ledger lock contention.
+///
+/// The error chain is inspected instead of the rendered text: the boxed
+/// `TryLockError::WouldBlock` and an `io::Error` of kind `WouldBlock` are
+/// both recognised, and the chain is walked so a wrapped contention is still
+/// found.
+fn is_lock_contention(err: &(dyn std::error::Error + Send + Sync + 'static)) -> bool {
+    let mut current: &(dyn std::error::Error + 'static) = err;
     loop {
-        match op() {
-            Ok(v) => return Ok(v),
-            Err(e) => {
-                let msg = e.to_string();
-                let is_would_block = msg.contains("WouldBlock")
-                    || msg.contains("Resource temporarily unavailable");
-                if is_would_block && attempts < 40 {
-                    attempts += 1;
-                    thread::sleep(Duration::from_millis(10));
-                    continue;
-                }
-                return Err(e);
-            }
+        if let Some(lock) = current.downcast_ref::<std::fs::TryLockError>() {
+            return matches!(lock, std::fs::TryLockError::WouldBlock);
+        }
+        if let Some(io) = current.downcast_ref::<std::io::Error>() {
+            return io.kind() == std::io::ErrorKind::WouldBlock;
+        }
+        match current.source() {
+            Some(next) => current = next,
+            None => return false,
         }
     }
+}
+
+/// Opens the ledger, waiting out a real lock contention.
+///
+/// The retry is bounded: it stops after `LOCK_RETRY_BUDGET` attempts and
+/// reports the contention instead of passing. An error that is not a lock
+/// contention fails on the first attempt.
+fn retry_would_block<T>(mut op: impl FnMut() -> Result<T>) -> Result<T> {
+    for _ in 0..LOCK_RETRY_BUDGET {
+        match op() {
+            Ok(value) => return Ok(value),
+            Err(err) if is_lock_contention(err.as_ref()) => {
+                LOCK_RETRIES.with(|counter| counter.set(counter.get() + 1));
+                thread::sleep(LOCK_RETRY_DELAY);
+            }
+            Err(err) => return Err(err),
+        }
+    }
+    // The budget is exhausted. The contention is reported, never swallowed.
+    Err("账本锁持续被占用".into())
+}
+
+#[test]
+fn retry_would_block_recognises_a_contention_by_type_and_retries_it() {
+    // The real contention is the boxed TryLockError; the classification must
+    // not depend on how the error renders.
+    let contention: Box<dyn std::error::Error + Send + Sync> =
+        Box::new(std::fs::TryLockError::WouldBlock);
+    assert!(is_lock_contention(contention.as_ref()));
+    assert!(!is_lock_contention(&std::io::Error::other("账本锁持续被占用")));
+    assert!(!is_lock_contention(
+        &std::io::Error::new(std::io::ErrorKind::PermissionDenied, "not a contention")
+    ));
+    // A wrapped contention is still found through the chain.
+    let wrapped: Box<dyn std::error::Error + Send + Sync> =
+        Box::new(std::io::Error::new(std::io::ErrorKind::WouldBlock, "wrapped"));
+    assert!(is_lock_contention(wrapped.as_ref()));
+
+    let before = lock_retries();
+    let mut attempts = 0usize;
+    let value = retry_would_block(|| {
+        attempts += 1;
+        if attempts < 3 {
+            Err(Box::new(std::fs::TryLockError::WouldBlock)
+                as Box<dyn std::error::Error + Send + Sync>)
+        } else {
+            Ok(attempts)
+        }
+    })
+    .expect("a structured contention must be retried");
+    assert_eq!(value, 3);
+    assert_eq!(
+        lock_retries(),
+        before + 2,
+        "the retry branch must have been entered"
+    );
+}
+
+#[test]
+fn retry_would_block_fails_immediately_on_an_unrelated_error() {
+    let before = lock_retries();
+    let mut attempts = 0usize;
+    let error = retry_would_block(|| -> Result<()> {
+        attempts += 1;
+        Err(Box::new(std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            "not a contention",
+        )) as Box<dyn std::error::Error + Send + Sync>)
+    })
+    .expect_err("an unrelated error must not be retried");
+    assert_eq!(attempts, 1, "an unrelated error must fail on the first attempt");
+    assert_eq!(
+        lock_retries(),
+        before,
+        "an unrelated error must not enter the retry branch"
+    );
+    assert!(error.to_string().contains("not a contention"));
+}
+
+#[test]
+fn retry_would_block_reports_an_exhausted_budget_instead_of_passing() {
+    let before = lock_retries();
+    let mut attempts = 0usize;
+    let error = retry_would_block(|| -> Result<()> {
+        attempts += 1;
+        Err(Box::new(std::fs::TryLockError::WouldBlock)
+            as Box<dyn std::error::Error + Send + Sync>)
+    })
+    .expect_err("an exhausted retry budget must fail");
+    assert_eq!(attempts, LOCK_RETRY_BUDGET, "the retry must stay bounded");
+    assert_eq!(lock_retries(), before + LOCK_RETRY_BUDGET);
+    assert!(
+        error.to_string().contains("账本锁持续被占用"),
+        "the exhaustion must be reported honestly: {error}"
+    );
 }
 
 #[test]
