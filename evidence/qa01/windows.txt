@@ -1,0 +1,5 @@
+total_windows_on_host=306
+Libravion pid=76491
+main_window number=6700 name=Libravion onscreen=1 bounds=1512x892
+aux_windows=4 untitled 1512x33 overlays
+capture=window-id 6700 succeeded; display capture failed with TCC "could not create image from display"

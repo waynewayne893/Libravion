@@ -1,0 +1,29 @@
+// Disposable-clone injection into updates.rs tests; not a production change.
+#[test]
+    fn qa02_r2_write_atomic_post_rename_dir_sync_replaces_distinct_bytes() {
+        let dir = temp_root("qa02-r2-write-atomic");
+        let target = dir.join("workspace-v1").join("state.json");
+        fs::create_dir_all(target.parent().unwrap()).unwrap();
+        fs::write(&target, br#"{"marker":"PRIOR-ATOMIC-AAA"}"#).unwrap();
+        let prior = fs::read(&target).unwrap();
+        let err = write_atomic_with(
+            &target,
+            br#"{"marker":"NEXT-ATOMIC-BBB"}"#,
+            |tmp, data| fs::write(tmp, data),
+            |tmp, dest| fs::rename(tmp, dest),
+            |_| Err(std::io::Error::other("injected atomic dir sync failure")),
+        )
+        .unwrap_err();
+        let after = fs::read(&target).unwrap();
+        println!(
+            "QA02_R2_ATOMIC err={err:?} file_changed={} after={}",
+            after != prior,
+            String::from_utf8_lossy(&after)
+        );
+        assert!(err.contains("替换状态文件后同步目录失败"), "{err}");
+        assert_ne!(after, prior);
+        assert_eq!(after, br#"{"marker":"NEXT-ATOMIC-BBB"}"#);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+}

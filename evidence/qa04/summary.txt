@@ -1,0 +1,32 @@
+R2 merge frontend
+ℹ tests 271
+ℹ pass 271
+ℹ fail 0
+✓ built in 2.17s
+R2 merge cargo
+test result: ok. 343 passed; 0 failed; 3 ignored; 0 measured; 0 filtered out; finished in 10.07s
+T5 R2 cargo
+test result: ok. 343 passed; 0 failed; 3 ignored; 0 measured; 0 filtered out; finished in 10.05s
+T5 R2 frontend
+ℹ tests 262
+ℹ pass 262
+ℹ fail 0
+T6 R2 frontend
+ℹ tests 271
+ℹ pass 271
+ℹ fail 0
+✓ built in 1.02s
+T6 R3 frontend
+ℹ tests 272
+ℹ pass 272
+ℹ fail 0
+✓ built in 1.01s
+R3 merge frontend
+ℹ tests 272
+ℹ pass 272
+ℹ fail 0
+✓ built in 3.38s
+R3 merge cargo
+test result: ok. 346 passed; 0 failed; 3 ignored; 0 measured; 0 filtered out; finished in 10.53s
+T5 R3 cargo including 2 disposable QA probes
+test result: ok. 348 passed; 0 failed; 3 ignored; 0 measured; 0 filtered out; finished in 10.38s

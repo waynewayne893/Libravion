@@ -1,0 +1,129 @@
+// Disposable-clone injection into native_preview/tests.rs; not a production change.
+#[test]
+fn qa02_r3_post_rename_dir_sync_distinct_bytes_and_phase() {
+    let dir = temp_root("qa02-r3-postrename");
+    let path = dir.join("preview.json");
+    let prior = Book {
+        schema: PREVIEW_SCHEMA,
+        sessions: vec![SessionRecord {
+            id: "prior-session-aaa".into(),
+            agent: "dsh".into(),
+            title: "PRIOR-BYTES-AAA".into(),
+            project_id: None,
+            native_session_id: Some("ns-prior".into()),
+            cwd: "/synthetic-prior".into(),
+            created_at: 1,
+            model: None,
+            effort: None,
+            config: None,
+            selection_drift: None,
+            turns: vec![],
+        }],
+    };
+    persist_book(&path, &prior).unwrap();
+    let prior_bytes = std::fs::read(&path).unwrap();
+
+    let next = Book {
+        schema: PREVIEW_SCHEMA,
+        sessions: vec![SessionRecord {
+            id: "next-session-bbb".into(),
+            agent: "dsh".into(),
+            title: "NEXT-BYTES-BBB".into(),
+            project_id: None,
+            native_session_id: Some("ns-next".into()),
+            cwd: "/synthetic-next".into(),
+            created_at: 2,
+            model: None,
+            effort: None,
+            config: None,
+            selection_drift: None,
+            turns: vec![TurnRecord {
+                request: "req-pending-bbb".into(),
+                prompt: "never-emitted".into(),
+                state: "pending".into(),
+                outcome: None,
+                cancel_registered: false,
+                reconciled: false,
+            }],
+        }],
+    };
+
+    let err = persist_book_with(
+        &path,
+        &next,
+        |t, bytes| std::fs::write(t, bytes),
+        |t, dest| std::fs::rename(t, dest),
+        |_| Err(std::io::Error::other("injected dir sync failure")),
+    )
+    .unwrap_err();
+    assert!(err.is_post_rename(), "{err}");
+    let disk_bytes = std::fs::read(&path).unwrap();
+    println!(
+        "QA02_R3_HELPER phase=PostRenameDirSync file_changed={} disk_has_bbb={}",
+        disk_bytes != prior_bytes,
+        String::from_utf8_lossy(&disk_bytes).contains("NEXT-BYTES-BBB")
+    );
+    assert_ne!(disk_bytes, prior_bytes);
+    let reloaded = load_book(&path).unwrap();
+    assert_eq!(reloaded.sessions[0].title, "NEXT-BYTES-BBB");
+    assert_eq!(reloaded.sessions[0].turns[0].state, "unknown");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn qa02_r3_host_send_post_rename_keeps_disk_memory_restart_consistent() {
+    use std::sync::atomic::{AtomicUsize, Ordering as AtomOrd};
+    use std::sync::Arc;
+    let root = temp_root("qa02-r3-host-send");
+    let calls = Arc::new(AtomicUsize::new(0));
+    let calls_hook = Arc::clone(&calls);
+    let h = host_at(&root, "normal").with_persist_hook(move |path, book| {
+        let n = calls_hook.fetch_add(1, AtomOrd::SeqCst);
+        if n == 1 {
+            return persist_book_with(
+                path,
+                book,
+                |t, b| std::fs::write(t, b),
+                |t, d| std::fs::rename(t, d),
+                |_| Err(std::io::Error::other("injected qa02 dir-sync fault")),
+            );
+        }
+        persist_book(path, book)
+    });
+    ok(&h, json!({"op":"connect","agent":"dsh"}));
+    let created = ok(&h, json!({"op":"new","agent":"dsh"}));
+    let id = created["createdSessionId"].as_str().unwrap().to_owned();
+    let req = created["agents"]["dsh"]["next"].as_str().unwrap().to_owned();
+    let before_bytes = std::fs::read(root.join("preview.json")).unwrap();
+    let mut events = Vec::new();
+    let err = h
+        .handle(
+            parse_for(&h, json!({"op":"send","agent":"dsh","id":id,"request":req,"text":"qa02-distinct"})),
+            |e| events.push(e),
+        )
+        .unwrap_err();
+    let after_bytes = std::fs::read(root.join("preview.json")).unwrap();
+    let memory_state;
+    let memory_turns;
+    {
+        let inner = h.inner.lock().unwrap();
+        memory_turns = inner.book.sessions[0].turns.len();
+        memory_state = inner.book.sessions[0].turns[0].state.clone();
+    }
+    let reloaded = load_book(&root.join("preview.json")).unwrap();
+    println!(
+        "QA02_R3_HOST err={err:?} events={} file_changed={} memory_turns={memory_turns} memory_state={memory_state} restart_state={} restart_locked={}",
+        events.len(),
+        after_bytes != before_bytes,
+        reloaded.sessions[0].turns[0].state,
+        session_locked(&reloaded.sessions[0])
+    );
+    assert!(err.contains("目录同步未确认"), "{err}");
+    assert!(events.is_empty());
+    assert_ne!(before_bytes, after_bytes);
+    assert_eq!(memory_turns, 1);
+    assert_eq!(memory_state, "unknown");
+    assert_eq!(reloaded.sessions[0].turns[0].state, "unknown");
+    assert!(session_locked(&reloaded.sessions[0]));
+    let _ = std::fs::remove_dir_all(root);
+}

@@ -1,0 +1,6 @@
+{
+  "https_tauri_localhost_allowed": true,
+  "tauri_custom_scheme_mentioned_in_is_entry": false,
+  "use_https_scheme_true": true,
+  "on_navigation_is_entry": true
+}

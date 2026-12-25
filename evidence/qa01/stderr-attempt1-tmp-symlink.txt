@@ -1,0 +1,5 @@
+
+thread 'main' (1324607) panicked at /Users/brantwayne/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/tauri-2.13.1/src/app.rs:1573:11:
+Failed to setup app: error encountered during setup hook: 无法准备应用数据目录：DSH Live UNKNOWN：历史任务或退出状态无法核验，已阻止共享工作区操作
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+libc++abi: terminating due to uncaught foreign exception

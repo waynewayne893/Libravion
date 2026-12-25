@@ -1,0 +1,113 @@
+// Disposable-clone injection into native_preview/tests.rs; not a production change.
+#[test]
+fn qa02_r2_post_rename_dir_sync_distinct_bytes_disk_memory_restart() {
+    // Independent QA-02 probe for frozen T5 R2. Distinct prior bytes, injected
+    // post-rename directory-sync failure, then disk / simulated caller memory /
+    // restart reload assertions. Not part of the candidate tree.
+    let dir = temp_root("qa02-r2-postrename");
+    let path = dir.join("preview.json");
+    let prior = Book {
+        schema: PREVIEW_SCHEMA,
+        sessions: vec![SessionRecord {
+            id: "prior-session-aaa".into(),
+            agent: "dsh".into(),
+            title: "PRIOR-BYTES-AAA".into(),
+            project_id: None,
+            native_session_id: Some("ns-prior".into()),
+            cwd: "/synthetic-prior".into(),
+            created_at: 1,
+            model: None,
+            effort: None,
+            config: None,
+            selection_drift: None,
+            turns: vec![],
+        }],
+    };
+    persist_book(&path, &prior).unwrap();
+    let prior_bytes = std::fs::read(&path).unwrap();
+    assert!(String::from_utf8_lossy(&prior_bytes).contains("PRIOR-BYTES-AAA"));
+
+    let next = Book {
+        schema: PREVIEW_SCHEMA,
+        sessions: vec![SessionRecord {
+            id: "next-session-bbb".into(),
+            agent: "dsh".into(),
+            title: "NEXT-BYTES-BBB".into(),
+            project_id: None,
+            native_session_id: Some("ns-next".into()),
+            cwd: "/synthetic-next".into(),
+            created_at: 2,
+            model: None,
+            effort: None,
+            config: None,
+            selection_drift: None,
+            turns: vec![TurnRecord {
+                request: "req-pending-bbb".into(),
+                prompt: "never-emitted".into(),
+                state: "pending".into(),
+                outcome: None,
+                cancel_registered: false,
+                reconciled: false,
+            }],
+        }],
+    };
+
+    let err = persist_book_with(
+        &path,
+        &next,
+        |t, bytes| std::fs::write(t, bytes),
+        |t, dest| std::fs::rename(t, dest),
+        |_| Err(std::io::Error::other("injected dir sync failure")),
+    )
+    .unwrap_err();
+    assert!(err.contains("sync preview state directory"), "{err}");
+    assert!(err.contains("injected dir sync failure"), "{err}");
+
+    let disk_bytes = std::fs::read(&path).unwrap();
+    let file_changed = disk_bytes != prior_bytes;
+    let disk_text = String::from_utf8_lossy(&disk_bytes);
+    println!(
+        "QA02_R2_HELPER err={err:?} file_changed={file_changed} prior_has_aaa={} disk_has_bbb={} tmp_exists={}",
+        String::from_utf8_lossy(&prior_bytes).contains("PRIOR-BYTES-AAA"),
+        disk_text.contains("NEXT-BYTES-BBB"),
+        path.with_extension("json.tmp").exists()
+    );
+    assert!(file_changed, "post-rename dir-sync error must not leave prior bytes");
+    assert!(disk_text.contains("NEXT-BYTES-BBB"));
+    assert!(!disk_text.contains("PRIOR-BYTES-AAA"));
+    assert!(!path.with_extension("json.tmp").exists());
+
+    // R2 send() caller contract: any persist Err pops the newly appended turn,
+    // treating the prior in-memory book as still authoritative.
+    let mut memory = prior.clone();
+    memory.sessions[0].turns.push(TurnRecord {
+        request: "req-pending-bbb".into(),
+        prompt: "never-emitted".into(),
+        state: "pending".into(),
+        outcome: None,
+        cancel_registered: false,
+        reconciled: false,
+    });
+    // persist failed -> R2 pops
+    memory.sessions[0].turns.pop();
+    let memory_title = memory.sessions[0].title.clone();
+    let memory_turns = memory.sessions[0].turns.len();
+
+    // Restart / reload from disk. load_book downgrades pending -> unknown.
+    let reloaded = load_book(&path).unwrap();
+    println!(
+        "QA02_R2_CALLER memory_title={memory_title} memory_turns={memory_turns} disk_title={} disk_state={} disk_locked={}",
+        reloaded.sessions[0].title,
+        reloaded.sessions[0].turns[0].state,
+        session_locked(&reloaded.sessions[0])
+    );
+    assert_eq!(memory_title, "PRIOR-BYTES-AAA");
+    assert_eq!(memory_turns, 0);
+    assert_eq!(reloaded.sessions[0].title, "NEXT-BYTES-BBB");
+    assert_eq!(reloaded.sessions[0].turns.len(), 1);
+    assert_eq!(reloaded.sessions[0].turns[0].state, "unknown");
+    assert!(session_locked(&reloaded.sessions[0]));
+    assert_ne!(memory.sessions[0].id, reloaded.sessions[0].id);
+
+    let _ = std::fs::remove_dir_all(dir);
+}

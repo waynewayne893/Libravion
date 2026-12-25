@@ -1,0 +1,1 @@
+/tmp/libravion-grok-qa-s01/evidence/qa01-r2/Libravion: Mach-O 64-bit executable arm64

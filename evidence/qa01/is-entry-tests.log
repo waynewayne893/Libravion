@@ -1,0 +1,3 @@
+test tests::embedded_entry_is_allowed ... ok
+test tests::no_server_external_page_or_file_navigation ... ok
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 344 filtered out; finished in 0.00s

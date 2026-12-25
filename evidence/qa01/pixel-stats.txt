@@ -1,0 +1,2 @@
+native-r2-blank-window.png size=3116x1876 white_ratio=0.9221 center=(255,255,255)
+non-white remainder is title bar / rounded corners; content area is blank white

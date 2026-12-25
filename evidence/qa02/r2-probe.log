@@ -1,0 +1,121 @@
+   Compiling libravion v0.2.0-preview.4 (/private/tmp/libravion-grok-qa-s01/wt/t5-r2/apps/desktop/src-tauri)
+warning: unused import: `fs::File`
+ --> src/project_folder_git.rs:1:11
+  |
+1 | use std::{fs::File, io::Read, path::Path};
+  |           ^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `io::Read`
+ --> src/project_folder_git.rs:1:21
+  |
+1 | use std::{fs::File, io::Read, path::Path};
+  |                     ^^^^^^^^
+
+warning: unused variable: `folder`
+   --> src/engineering/mod.rs:273:25
+    |
+273 |                     let folder = db
+    |                         ^^^^^^ help: if this is intentional, prefix it with an underscore: `_folder`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: field `id` is never read
+  --> src/dsh_live_unsupported.rs:41:9
+   |
+40 |     Resume {
+   |     ------ field in this variant
+41 |         id: String,
+   |         ^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: fields `id`, `key`, and `value` are never read
+  --> src/dsh_live_unsupported.rs:44:9
+   |
+43 |     Select {
+   |     ------ fields in this variant
+44 |         id: String,
+   |         ^^
+45 |         key: String,
+   |         ^^^
+46 |         value: String,
+   |         ^^^^^
+
+warning: fields `id`, `request`, and `text` are never read
+  --> src/dsh_live_unsupported.rs:49:9
+   |
+48 |     Send {
+   |     ---- fields in this variant
+49 |         id: String,
+   |         ^^
+50 |         request: String,
+   |         ^^^^^^^
+51 |         text: String,
+   |         ^^^^
+
+warning: fields `id` and `request` are never read
+  --> src/dsh_live_unsupported.rs:54:9
+   |
+53 |     Cancel {
+   |     ------ fields in this variant
+54 |         id: String,
+   |         ^^
+55 |         request: String,
+   |         ^^^^^^^
+
+warning: field `id` is never read
+  --> src/dsh_live_unsupported.rs:58:9
+   |
+57 |     Reconcile {
+   |     --------- field in this variant
+58 |         id: String,
+   |         ^^
+
+warning: variants `High` and `System` are never constructed
+  --> src/native.rs:65:5
+   |
+62 | pub enum IntegrityLevel {
+   |          -------------- variants in this enum
+...
+65 |     High,
+   |     ^^^^
+66 |     System,
+   |     ^^^^^^
+   |
+   = note: `IntegrityLevel` has derived impls for the traits `Debug` and `Clone`, but these are intentionally ignored during dead code analysis
+
+warning: variant `Unknown` is never constructed
+  --> src/process_host_unsupported.rs:12:5
+   |
+11 | pub enum IntegrityLevel {
+   |          -------------- variant in this enum
+12 |     Unknown,
+   |     ^^^^^^^
+   |
+   = note: `IntegrityLevel` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+
+warning: fields `rid` and `integrity` are never read
+  --> src/process_host_unsupported.rs:15:9
+   |
+14 | pub struct Identity {
+   |            -------- fields in this struct
+15 |     pub rid: u32,
+   |         ^^^
+16 |     pub integrity: IntegrityLevel,
+   |         ^^^^^^^^^
+
+warning: `libravion` (bin "Libravion" test) generated 11 warnings (run `cargo fix --bin "Libravion" -p libravion --tests` to apply 2 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 7.18s
+     Running unittests src/main.rs (/var/folders/sc/gmjvtgy55xx46p37lxt8sd6w0000gn/T/cursor-sandbox-cache/1880786a936eef165f5ae6b6d1df3b35/cargo-target/debug/build/libravion/5ca58cfe52f3c8bb/out/Libravion-5ca58cfe52f3c8bb)
+
+running 2 tests
+QA02_R2_ATOMIC err="替换状态文件后同步目录失败：injected atomic dir sync failure" file_changed=true after={"marker":"NEXT-ATOMIC-BBB"}
+test updates::tests::qa02_r2_write_atomic_post_rename_dir_sync_replaces_distinct_bytes ... ok
+QA02_R2_HELPER err="sync preview state directory: injected dir sync failure" file_changed=true prior_has_aaa=true disk_has_bbb=true tmp_exists=false
+QA02_R2_CALLER memory_title=PRIOR-BYTES-AAA memory_turns=0 disk_title=NEXT-BYTES-BBB disk_state=unknown disk_locked=true
+test native_preview::tests::qa02_r2_post_rename_dir_sync_distinct_bytes_disk_memory_restart ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 346 filtered out; finished in 0.01s
+
