@@ -1,17 +1,53 @@
-﻿param([string]$Exe)
-# MVP-1B unified no-provider GUI smoke (README: apps/desktop/src-tauri/NATIVE_PREVIEW.md).
-# Sets only LIBRAVION_GUI_NO_PROVIDER=1 in this PowerShell process; expects a freshly built candidate.
-# Uses Windows UIAutomation; run in an interactive desktop with powershell.exe -Sta.
+﻿param(
+  [string]$Exe,
+  [string]$DataRoot = ''
+)
+# Unified no-provider GUI smoke for the Alpha.2 workspace.
+#
+# The script is a QA helper, not a product path. It only runs the candidate in
+# the synthetic no-provider mode and it establishes that isolation BEFORE it
+# launches anything: when the isolation cannot be established it fails closed
+# and the candidate is never started.
+#
+# Uses Windows UI Automation; run in an interactive desktop with powershell.exe -Sta.
 $ErrorActionPreference='Stop'
 [Console]::OutputEncoding=[System.Text.Encoding]::UTF8
 Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
 $folder=Split-Path $Exe
+
+# --- isolation preflight: fail closed before any process is started ---------
+function Fail-Closed([string]$reason){
+  Write-Host ("ISOLATION CHECK FAILED: " + $reason)
+  exit 3
+}
+if([string]::IsNullOrWhiteSpace($Exe)){ Fail-Closed 'no -Exe was given' }
+if(!(Test-Path -LiteralPath $Exe -PathType Leaf)){ Fail-Closed ("candidate executable not found: " + $Exe) }
+if([string]::IsNullOrWhiteSpace($DataRoot)){
+  $DataRoot=Join-Path $env:TEMP ('libravion-no-provider-smoke-' + [guid]::NewGuid().ToString('N'))
+}
+if(![System.IO.Path]::IsPathRooted($DataRoot)){ Fail-Closed ('-DataRoot must be an absolute path: ' + $DataRoot) }
+$resolved=[System.IO.Path]::GetFullPath($DataRoot)
+$defaultRoot=Join-Path $env:LOCALAPPDATA 'com.libravion.desktop'
+$resolvedDefault=[System.IO.Path]::GetFullPath($defaultRoot)
+$resolvedLocal=[System.IO.Path]::GetFullPath($env:LOCALAPPDATA)
+$resolvedFolder=[System.IO.Path]::GetFullPath($folder)
+if($resolved.TrimEnd('\') -eq $resolvedDefault.TrimEnd('\')){ Fail-Closed ('-DataRoot must not be the real user data root: ' + $resolved) }
+if($resolved.TrimEnd('\').StartsWith($resolvedLocal.TrimEnd('\') + '\')){ Fail-Closed ('-DataRoot must not live under LOCALAPPDATA: ' + $resolved) }
+if($resolved.TrimEnd('\') -eq $resolvedFolder.TrimEnd('\')){ Fail-Closed ('-DataRoot must not be the candidate directory: ' + $resolved) }
+New-Item -ItemType Directory -Force -Path $resolved | Out-Null
 $env:LIBRAVION_GUI_NO_PROVIDER='1'
+$env:LIBRAVION_DATA_ROOT=$resolved
+$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS='--force-renderer-accessibility --disable-background-networking'
+$env:WEBVIEW2_USER_DATA_FOLDER=Join-Path $resolved 'webview2-data'
+if($env:LIBRAVION_GUI_NO_PROVIDER -ne '1'){ Fail-Closed 'the no-provider switch did not reach the process environment' }
+if($env:LIBRAVION_DATA_ROOT -ne $resolved){ Fail-Closed 'the isolated data root did not reach the process environment' }
+if(!(Test-Path -LiteralPath $env:WEBVIEW2_USER_DATA_FOLDER -PathType Container)){
+  New-Item -ItemType Directory -Force -Path $env:WEBVIEW2_USER_DATA_FOLDER | Out-Null
+}
+"ISOLATION OK: no-provider=1 dataRoot=$resolved"
 $beforeProviders=@(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -match 'codex|agy|deepseek' } | ForEach-Object { $_.Id } | Sort-Object -Unique)
 $beforeAll=@(Get-Process -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })
-$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS='--force-renderer-accessibility --disable-background-networking'
-$env:WEBVIEW2_USER_DATA_FOLDER=Join-Path $folder 'webview2-data'
-$p=Start-Process -FilePath $Exe -WorkingDirectory $folder -WindowStyle Hidden -PassThru -RedirectStandardError (Join-Path $folder 'gui-smoke-app-stderr.txt') -RedirectStandardOutput (Join-Path $folder 'gui-smoke-app-stdout.txt')
+$p=Start-Process -FilePath $Exe -WorkingDirectory $folder -WindowStyle Hidden -PassThru -RedirectStandardError (Join-Path $resolved 'gui-smoke-app-stderr.txt') -RedirectStandardOutput (Join-Path $resolved 'gui-smoke-app-stdout.txt')
 try {
   for($i=0;$i -lt 60;$i++){
     Start-Sleep -Milliseconds 300
@@ -108,46 +144,21 @@ try {
   $null=Wait-Text '无 Provider GUI 测试模式：已禁止 Codex 自动初始化'
   "Workspace: unified no-provider mode skipped Codex auto-init."
 
-  $null=Invoke-NamedButton 'Native Preview'
-  $null=Find-Exact 'Native Preview · 三 Agent 通用工作台'
-  $null=Find-Exact 'PERSISTENT PREVIEW'
-  $null=Wait-Text '持久连接：自动初始化'
-  $null=Wait-Text 'auto send: OFF'
-  $null=Wait-Text '无 Provider GUI 测试模式：已禁用 Codex / DSH / AGY 自动初始化'
+  # The MVP-1B Native Preview surface was removed with the Alpha.2 shell, so
+  # its button, its headings and its per-agent connect/quota controls no longer
+  # exist. The retired selectors are replaced by the stable hooks of the
+  # current workspace; the provider-start counters stay the safety assertion.
+  $null=Find-Exact 'Agent 快捷栏'
+  $null=Find-Exact '账户与设置'
+  $null=Find-Exact '收件箱'
+  $null=Wait-Text '无 Provider GUI 测试模式'
   $null=Assert-StableCount 'provider-starts-codex' 'Codex 启动次数 0'
   $null=Assert-StableCount 'provider-starts-dsh' 'DSH 启动次数 0'
   $null=Assert-StableCount 'provider-starts-antigravity' 'AGY 启动次数 0'
   $null=Assert-StableCount 'provider-starts-agy-usage' 'AGY Usage 启动次数 0'
   "Provider start counts read independently: Codex 0, DSH 0, AGY 0, AGY Usage 0."
-  $null=Find-Exact 'Codex · 现有 Native'
-  $null=Find-Exact 'DeepSeek Harness · ACP Preview'
-  $null=Find-Exact 'Antigravity · ACP Preview'
-
-  $null=Invoke-NamedButton 'DeepSeek Harness · ACP Preview'
-  $null=Wait-Text '无 Provider GUI 测试模式：已禁用自动初始化'
   $null=Wait-Text '未连接'
-  $null=Wait-Text '尚无会话'
-  $null=Wait-Text '本宿启动次数 0'
-  $dshConnect=Find-StableButton 'preview-connect-dsh' '连接 DeepSeek Harness'
-  if($dshConnect.Current.IsEnabled){throw 'DSH connect must be disabled in unified no-provider mode'}
-  "DSH tab: no-provider diagnosis shown, startAttempts 0, stable connect control disabled, no session."
-
-  $null=Invoke-NamedButton 'Antigravity · ACP Preview'
-  $null=Wait-Text 'AGY 已独立阻断'
-  $null=Wait-Text 'AGY 官方隔离尚未实机证明'
-  $null=Wait-Text '未连接'
-  $null=Wait-Text '本宿启动次数 0'
-  $agyConnect=Find-StableButton 'preview-connect-antigravity' '连接 Antigravity'
-  if($agyConnect.Current.IsEnabled){throw 'AGY connect must be disabled (isolation unproven / no-provider mode)'}
-  $null=Wait-Text '已禁用只读额度查询'
-  $null=Wait-Text '启动 AGY usage CLI 前拒绝'
-  $agyQuota=Find-StableButton 'preview-quota-antigravity' '读取 Antigravity 只读额度'
-  if($agyQuota.Current.IsEnabled){throw 'AGY read-only quota must be disabled in no-provider mode'}
-  "Antigravity tab: independently blocked, startAttempts 0, connect and quota disabled."
-
-  $null=Invoke-NamedButton 'Codex · 现有 Native'
-  $null=Find-Exact 'Codex Native · 现有连接（未改造）'
-  $null=Wait-Text 'ordinaryUsageAllowed'
+  "Workspace surface renders in the unified no-provider mode."
 
   $afterProviders=@(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -match 'codex|agy|deepseek' } | ForEach-Object { $_.Id } | Sort-Object -Unique)
   $newProviders=@($afterProviders | Where-Object { $beforeProviders -notcontains $_ })
@@ -175,9 +186,9 @@ try {
   if($hostSide.Count -ne 0){"Ignored pre-existing host provider-like PIDs: $($hostSide -join ',')"}
   "Provider-like process delta owned by candidate: 0 (before=$($beforeProviders.Count), after=$($afterProviders.Count))."
 
-  if(Test-Path (Join-Path $folder 'workspace-v1\native-preview')){throw 'Preview created connection state despite disabled provider starts'}
-  if(Test-Path (Join-Path $folder 'workspace-v1\dsh-live')){throw 'Production dsh-live directory unexpectedly created'}
-  if(!(Test-Path (Join-Path $folder 'workspace-v1\workspace.sqlite3'))){throw 'Isolated workspace database missing'}
+  if(Test-Path (Join-Path $resolved 'workspace-v1\native-preview')){throw 'Preview created connection state despite disabled provider starts'}
+  if(Test-Path (Join-Path $resolved 'workspace-v1\dsh-live')){throw 'Production dsh-live directory unexpectedly created'}
+  if(!(Test-Path (Join-Path $resolved 'workspace-v1\workspace.sqlite3'))){throw 'Isolated workspace database missing'}
   "All UI assertions passed; asking the window to close normally."
 
   # PASS requires BOTH a normal window close and exit code 0, after every assertion above.

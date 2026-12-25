@@ -1,23 +1,74 @@
-﻿param([string]$Exe)
+﻿param(
+  [string]$Exe,
+  [string]$DataRoot = '',
+  [switch]$AllowRealProviderMode
+)
 # Alpha.2 triple-Agent GUI smoke (LIBRAVION-UX-001 triple-Agent round).
 #
-# The candidate runs in its real mode. The script asserts the invariants that
-# must hold on any machine:
+# The default path is the SYNTHETIC, no-provider path: the candidate runs with
+# LIBRAVION_GUI_NO_PROVIDER=1 in a private data root, so no provider is
+# started and the operator data is never touched. The isolation is established
+# BEFORE the candidate is launched; when it cannot be established the script
+# fails closed and the candidate is never started.
+#
+# The real-provider path is opt-in and explicit:
+#   powershell -Sta -File alpha2-triple-agent-gui-smoke.ps1 -Exe <exe> `
+#     -AllowRealProviderMode -DataRoot <absolute disposable data root>
+# It starts real provider processes, so it needs both the explicit switch and
+# a dedicated data root that the operator points at deliberately.
+#
+# The script asserts the invariants that must hold on any machine:
 #   1. all three agents live in one surface (one agent strip, one picker);
-#   2. the persisted host session is restored into the one unified list;
-#   3. the default surface carries no engineering identifier;
-#   4. the Antigravity arm creates its own session through the same path as
+#   2. the default surface carries no engineering identifier;
+#   3. no provider process survives the run;
+#   4. the window closes normally with exit code 0;
+# and, on the real-provider path only:
+#   5. the persisted host session is restored into the one unified list;
+#   6. the Antigravity arm creates its own session through the same path as
 #      the other agents;
-#   5. the developer diagnostics report the Antigravity gate and the raw host
-#      reason;
-#   6. no Antigravity process survives the run;
-#   7. the window closes normally with exit code 0.
+#   7. the developer diagnostics report the Antigravity gate and the raw host
+#      reason.
 #
 # Uses Windows UI Automation; run in an interactive desktop with powershell.exe -Sta.
 $ErrorActionPreference='Stop'
 [Console]::OutputEncoding=[System.Text.Encoding]::UTF8
 Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
 $folder=Split-Path $Exe
+
+# --- isolation preflight: fail closed before any process is started ---------
+function Fail-Closed([string]$reason){
+  Write-Host ("ISOLATION CHECK FAILED: " + $reason)
+  exit 3
+}
+if([string]::IsNullOrWhiteSpace($Exe)){ Fail-Closed 'no -Exe was given' }
+if(!(Test-Path -LiteralPath $Exe -PathType Leaf)){ Fail-Closed ("candidate executable not found: " + $Exe) }
+$mode = if($AllowRealProviderMode){ 'Real' } else { 'Synthetic' }
+if($mode -eq 'Real' -and [string]::IsNullOrWhiteSpace($DataRoot)){
+  Fail-Closed 'the real-provider path needs an explicit -DataRoot that points at a disposable data root'
+}
+if([string]::IsNullOrWhiteSpace($DataRoot)){
+  $DataRoot=Join-Path $env:TEMP ('libravion-triple-agent-smoke-' + [guid]::NewGuid().ToString('N'))
+}
+if(![System.IO.Path]::IsPathRooted($DataRoot)){ Fail-Closed ('-DataRoot must be an absolute path: ' + $DataRoot) }
+$resolved=[System.IO.Path]::GetFullPath($DataRoot)
+$defaultRoot=Join-Path $env:LOCALAPPDATA 'com.libravion.desktop'
+$resolvedDefault=[System.IO.Path]::GetFullPath($defaultRoot)
+$resolvedLocal=[System.IO.Path]::GetFullPath($env:LOCALAPPDATA)
+$resolvedFolder=[System.IO.Path]::GetFullPath($folder)
+if($resolved.TrimEnd('\') -eq $resolvedDefault.TrimEnd('\')){ Fail-Closed ('-DataRoot must not be the real user data root: ' + $resolved) }
+if($resolved.TrimEnd('\').StartsWith($resolvedLocal.TrimEnd('\') + '\')){ Fail-Closed ('-DataRoot must not live under LOCALAPPDATA: ' + $resolved) }
+if($resolved.TrimEnd('\') -eq $resolvedFolder.TrimEnd('\')){ Fail-Closed ('-DataRoot must not be the candidate directory: ' + $resolved) }
+New-Item -ItemType Directory -Force -Path $resolved | Out-Null
+$env:LIBRAVION_DATA_ROOT=$resolved
+if($mode -eq 'Synthetic'){
+  $env:LIBRAVION_GUI_NO_PROVIDER='1'
+  if($env:LIBRAVION_GUI_NO_PROVIDER -ne '1'){ Fail-Closed 'the no-provider switch did not reach the process environment' }
+}else{
+  Remove-Item Env:LIBRAVION_GUI_NO_PROVIDER -ErrorAction SilentlyContinue
+  Write-Host 'WARNING: the real-provider path starts real provider processes.'
+}
+if($env:LIBRAVION_DATA_ROOT -ne $resolved){ Fail-Closed 'the isolated data root did not reach the process environment' }
+"ISOLATION OK: mode=$mode dataRoot=$resolved noProvider=$($env:LIBRAVION_GUI_NO_PROVIDER)"
 $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS='--force-renderer-accessibility'
 $env:WEBVIEW2_USER_DATA_FOLDER=Join-Path $folder 'webview2-data'
 # The logs stay outside the delivery directory: the smoke must not add files
@@ -109,8 +160,11 @@ try {
   "Agent strip exposes Codex, DeepSeek Harness and Antigravity in one surface."
 
   # 2. The host session history is restored into the one unified list.
-  $null=Wait-Text 'DeepSeek Harness 会话 1'
-  "Unified list restored the persisted host session."
+  #    Only the real-provider path has a persisted host session to restore.
+  if($mode -eq 'Real'){
+    $null=Wait-Text 'DeepSeek Harness 会话 1'
+    "Unified list restored the persisted host session."
+  }
 
   # 3. The unified Agent selection offers Antigravity.
   $picker=Find-ById 'home-agent'
@@ -128,47 +182,59 @@ try {
   "Default surface carries no engineering identifier."
 
   # 5. The Antigravity arm creates its own session through the unified path.
+  #    Sending a message needs a real provider, so it is the real-provider path only.
   $option=Find-Option 'Antigravity'
   if($null -eq $option){throw 'Antigravity is not offered by the unified Agent picker'}
-  Invoke-Element $option
-  Start-Sleep -Seconds 2
-  $field=$null
-  $cond=[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty,'消息')
-  foreach($el in $window.FindAll([Windows.Automation.TreeScope]::Descendants,$cond)){
-    $patterns=$el.GetSupportedPatterns() | ForEach-Object { $_.ProgrammaticName }
-    if($patterns -contains 'ValuePatternIdentifiers.Pattern'){ $field=$el; break }
-  }
-  if($null -eq $field){throw 'The composer input was not found'}
-  $field.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue('只回复 OK')
-  Start-Sleep -Seconds 1
-  $sent=$false
-  $cond2=[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty,'发送')
-  foreach($el in $window.FindAll([Windows.Automation.TreeScope]::Descendants,$cond2)){
-    $patterns=$el.GetSupportedPatterns() | ForEach-Object { $_.ProgrammaticName }
-    if($patterns -contains 'InvokePatternIdentifiers.Pattern'){ Invoke-Element $el; $sent=$true; break }
-  }
-  if(-not $sent){throw 'The send control was not found'}
-  $null=Wait-Text 'Antigravity 会话 1' 160
-  "The Antigravity arm created its own session through the unified path."
+  if($mode -eq 'Real'){
+    Invoke-Element $option
+    Start-Sleep -Seconds 2
+    $field=$null
+    $cond=[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty,'消息')
+    foreach($el in $window.FindAll([Windows.Automation.TreeScope]::Descendants,$cond)){
+      $patterns=$el.GetSupportedPatterns() | ForEach-Object { $_.ProgrammaticName }
+      if($patterns -contains 'ValuePatternIdentifiers.Pattern'){ $field=$el; break }
+    }
+    if($null -eq $field){throw 'The composer input was not found'}
+    $field.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue('只回复 OK')
+    Start-Sleep -Seconds 1
+    $sent=$false
+    $cond2=[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty,'发送')
+    foreach($el in $window.FindAll([Windows.Automation.TreeScope]::Descendants,$cond2)){
+      $patterns=$el.GetSupportedPatterns() | ForEach-Object { $_.ProgrammaticName }
+      if($patterns -contains 'InvokePatternIdentifiers.Pattern'){ Invoke-Element $el; $sent=$true; break }
+    }
+    if(-not $sent){throw 'The send control was not found'}
+    $null=Wait-Text 'Antigravity 会话 1' 160
+    "The Antigravity arm created its own session through the unified path."
 
-  # 6. The developer diagnostics report the Antigravity gate and the host reason.
-  $null=Invoke-ByName '设置、安全与开发者诊断'
-  $null=Invoke-ByName '诊断（开发者）'
-  $null=Wait-Text 'AGY 隔离标志'
-  $null=Wait-Text 'AGY 宿主最近一次错误'
-  "Developer diagnostics report the Antigravity gate and the raw host reason."
-  $diag=Visible-Text
-  $i=$diag.IndexOf('AGY 隔离标志')
-  if($i -ge 0){ Write-Output ("  DIAG " + $diag.Substring($i, [Math]::Min(260, $diag.Length-$i))) }
+    # 6. The developer diagnostics report the Antigravity gate and the host reason.
+    $null=Invoke-ByName '设置、安全与开发者诊断'
+    $null=Invoke-ByName '诊断（开发者）'
+    $null=Wait-Text 'AGY 隔离标志'
+    $null=Wait-Text 'AGY 宿主最近一次错误'
+    "Developer diagnostics report the Antigravity gate and the raw host reason."
+    $diag=Visible-Text
+    $i=$diag.IndexOf('AGY 隔离标志')
+    if($i -ge 0){ Write-Output ("  DIAG " + $diag.Substring($i, [Math]::Min(260, $diag.Length-$i))) }
 
-  # 7. The host ledger holds the Antigravity session.
-  $book=Join-Path $folder 'workspace-v1\native-preview\preview.json'
-  if(Test-Path $book){
-    $json=Get-Content $book -Raw -Encoding UTF8 | ConvertFrom-Json
-    $agySessions=@($json.sessions | Where-Object { $_.agent -eq 'antigravity' })
-    if($agySessions.Count -eq 0){throw 'The Antigravity session was not written to the ledger'}
-    $dshSessions=@($json.sessions | Where-Object { $_.agent -eq 'dsh' })
-    "Ledger holds $($dshSessions.Count) DeepSeek Harness session(s) and $($agySessions.Count) Antigravity session(s)."
+    # 7. The host ledger holds the Antigravity session.
+    $book=Join-Path $resolved 'workspace-v1\native-preview\preview.json'
+    if(Test-Path $book){
+      $json=Get-Content $book -Raw -Encoding UTF8 | ConvertFrom-Json
+      $agySessions=@($json.sessions | Where-Object { $_.agent -eq 'antigravity' })
+      if($agySessions.Count -eq 0){throw 'The Antigravity session was not written to the ledger'}
+      $dshSessions=@($json.sessions | Where-Object { $_.agent -eq 'dsh' })
+      "Ledger holds $($dshSessions.Count) DeepSeek Harness session(s) and $($agySessions.Count) Antigravity session(s)."
+    }
+  } else {
+    # The synthetic path never sends a message, because that starts a real
+    # provider. It still proves that the surface renders, that the picker
+    # offers the agents and that no provider process was started.
+    $null=Wait-Text '无 Provider GUI 测试模式'
+    "Synthetic no-provider path: the Antigravity arm was not driven, because that starts a real provider."
+    $agyLike=@(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -match '^agy' })
+    if($agyLike.Count -ne 0){throw ("An Antigravity process was started in the no-provider path: " + ($agyLike.Id -join ','))}
+    "No provider process was started in the no-provider path."
   }
 
   "All UI assertions passed; asking the window to close normally."
