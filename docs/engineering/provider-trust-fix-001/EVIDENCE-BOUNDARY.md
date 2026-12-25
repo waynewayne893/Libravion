@@ -174,3 +174,16 @@ DSH 的 B-2 实施 **PASS**（8062961795）、人类验收**待定**。冻结的
 生产文件相对冻结研究 head **逐字节未改**；真实 provider 账本**只读**（后缀 `c12a` 未变）。
 第三方官方源码仅在本地受限目录用于核验，**不**复制进本仓库、不发布其内容；文档只引用路径与行号。
 本机 Seatbelt 探针源码与原始输出亦仅保留在受限目录。
+
+## 13. R-ESCAPE 隔离遏制与安全退出工程候选归档（AGY，#32 `8065984168`）
+
+Human 在 [Issue #32 评论 8065984168](https://github.com/waynewayne893/Libravion/issues/32#issuecomment-8065984168) 及 [Issue #31 评论 8065983426](https://github.com/waynewayne893/Libravion/issues/31#issuecomment-8065983426) 授权 AGY 基于冻结的 B-2（`dcb601a58b6261f0df55eeb7c58b15e3e314b5b5`）与 B-3 R2 研究（`7afb7f6e43cafcd74902b0cf73d37a69696cfbfb`）开展 R-ESCAPE 遏制、归属与安全退出工程候选原型与对抗测试；独立分支 `agy/macos-provider-r2-containment-001`，代码提交 `dfa3b792494cdf1e863b62976b733f2fec52e2a6`。
+
+| 文件 | 内容 |
+|---|---|
+| `PROVIDER-R2-CONTAINMENT-ARCHITECTURE-CANDIDATE.md` | Darwin/XNU 遏制架构候选：`ZeroForkSessionLock`（`setsid` + 不可逆 `RLIMIT_NPROC=(0,0)` + 同步屏障 + `kqueue EVFILT_PROC` + `waitid(WNOWAIT)` 僵尸钉住扫描）、7 项可执行隔离方案对照矩阵、官方 `0.179.0` 只读链接与符号事实、以及 7 项显式残余风险 `RR-1..RR-7` |
+| `PROVIDER-R2-CONTAINMENT-DECISION-PACKET.md` | 面向 Grok Build 独立复现、Codex 高阶安全审计与 Human 决策门的精简决策包，含最小单独实验授权申请草案 `AUTH-B3-CONTAINMENT-COMPAT`（**未授权、未执行**） |
+| `PROVIDER-R2-CONTAINMENT-TEST-RESULTS.md` | 12 项 `r2_c1_*` 对抗合成测试、全量 Rust 回归（480 passed / 0 failed / 3 ignored）、变异检测 M-C1/M-C2（均 exit 101）及 G-1..G-4 门禁结果 |
+| `evidence/r2-containment-release-gates.txt` | 脱敏的构建、字节级泄露扫描（`TOTAL_VIOLATIONS=0`）、Release 探针阻断（exit 101）与变异结果摘要 |
+
+源码变更严格限定为 `native/chat/mod.rs`（仅 +1 行 `#[cfg(test)] mod containment;`）、新增 `native/chat/containment.rs`（`#[cfg(test)]`，零新依赖）及 `native/chat/tests.rs`（12 项 `r2_c1_*` 测试）；`tests/stdio-fixture.mjs` 未改动。未启动真实 Provider、未修改真实账本、未读取凭据/Keychain、`Profile::Official::helpers_cleared()` 保持 `false`。

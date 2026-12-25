@@ -1,0 +1,79 @@
+# R-ESCAPE Containment Engineering Candidate — Release & Security Gates (Sanitized)
+
+Base (frozen B-3 R2 research): 7afb7f6e43cafcd74902b0cf73d37a69696cfbfb
+Ancestor (frozen B-2 candidate): dcb601a58b6261f0df55eeb7c58b15e3e314b5b5
+Branch: agy/macos-provider-r2-containment-001
+Host: macOS arm64 (aarch64-apple-darwin)
+
+## G-1 Default Release Build
+command: cargo build --release --offline --locked --bin Libravion
+exit: 0
+file: Mach-O 64-bit executable arm64
+size_bytes: 11610320
+sha256: c304c36f37e4cadab7a17c4094e39f2baf599af83fa656e17e795f684ebaf103
+
+## G-2 Byte-Level Release Artifact Scan
+--- G2_DIAG (13 tokens) ---
+  ABSENT  RECOVERY_PROBE_DONE
+  ABSENT  H1_PROBE_DONE
+  ABSENT  H2_AUTH_DONE
+  ABSENT  --recover
+  ABSENT  --codex-state
+  ABSENT  --h2-auth
+  ABSENT  --h3-approve
+  ABSENT  --h3-account
+  ABSENT  h3-human:
+  ABSENT  h3_probe
+  ABSENT  人工授权
+  ABSENT  h3-approval-archive-v1
+  ABSENT  H3 诊断阶段仅允许
+--- B1_LIFECYCLE (8 tokens) ---
+  ABSENT  src/native/chat/lifecycle.rs
+  ABSENT  CompletenessEstablished
+  ABSENT  MembersEmpty
+  ABSENT  KnownSetMember
+  ABSENT  members_empty
+  ABSENT  native::chat::lifecycle
+  ABSENT  TREE_EXIT_CONFIRMED
+  ABSENT  process table snapshot unavailable
+--- C1_CONTAINMENT (7 tokens) ---
+  ABSENT  src/native/chat/containment.rs
+  ABSENT  ZeroForkSessionLock
+  ABSENT  ObserveOnlySessionLock
+  ABSENT  ContainmentReport
+  ABSENT  proc_listpgrppids
+  ABSENT  proc_listchildpids
+  ABSENT  EVFILT_PROC
+TOTAL_VIOLATIONS=0
+
+## G-3 Release + h1_handshake_probe Gate (must fail closed)
+command: RUSTFLAGS="--cfg h1_handshake_probe" cargo build --release --offline --locked --bin Libravion
+exit: 101
+summary: error: could not compile `libravion` (bin "Libravion") due to 1 previous error; 4 warnings emitted
+
+## G-4 Debug Probe Build (build only, never executed)
+command: RUSTFLAGS="--cfg h1_handshake_probe" cargo build --offline --locked --bin Libravion
+exit: 0
+sha256: dc4e08c7869cce5a3fb8514ee5a118a0c61481bf6b348ed03ad8566b19422e81
+note: built only; never executed.
+
+## Full Default Rust Regression
+command: cargo test --offline --locked -- --quiet
+exit: 0
+result: ok. 480 passed; 0 failed; 3 ignored; 0 measured; 0 filtered out; finished in 164.38s
+delta_vs_b3r2: +12 passed (468 -> 480), 0 failed, 3 ignored (unchanged)
+
+## Targeted Containment Suite
+command: cargo test --offline --locked r2_c1_ -- --quiet
+exit: 0
+result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 471 filtered out; finished in 0.76s
+
+## Mutation Checks (reverted immediately after failure confirmed)
+M-C1 (disable setrlimit(RLIMIT_NPROC)): r2_c1_zero_fork_ -> exit 101 (0 passed; 3 failed)
+  - r2_c1_zero_fork_lock_allows_threads_and_gcd_and_blocks_all_process_creation_and_group_escape FAILED
+  - r2_c1_zero_fork_blocks_double_fork_reparent_close_fds_escape_at_kernel FAILED
+  - r2_c1_zero_fork_blocks_posix_spawn_escape_at_kernel FAILED
+M-C2 (remove NOTE_FORK from EVFILT_PROC): r2_c1_observe_only_ -> exit 101 (0 passed; 2 failed)
+  - r2_c1_observe_only_kqueue_note_fork_catches_reparented_double_fork_escape_even_when_pipes_and_pgrp_are_empty FAILED
+  - r2_c1_observe_only_kqueue_note_fork_catches_posix_spawn_escape FAILED
+Restored run: r2_c1_ -> exit 0 (12 passed; 0 failed)
