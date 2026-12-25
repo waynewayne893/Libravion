@@ -789,26 +789,209 @@ int main(int argc, char **argv) {
     );
 }
 
+fn retry_would_block<T>(mut op: impl FnMut() -> Result<T>) -> Result<T> {
+    let mut attempts = 0usize;
+    loop {
+        match op() {
+            Ok(v) => return Ok(v),
+            Err(e) => {
+                let msg = e.to_string();
+                let is_would_block = msg.contains("WouldBlock")
+                    || msg.contains("Resource temporarily unavailable");
+                if is_would_block && attempts < 40 {
+                    attempts += 1;
+                    thread::sleep(Duration::from_millis(10));
+                    continue;
+                }
+                return Err(e);
+            }
+        }
+    }
+}
+
 #[test]
-fn r2_arch_falsify_p3a_seatbelt_non_nestable_and_codex_sbpl_allows_fork() {
-    let output = Command::new("/usr/bin/sandbox-exec")
+fn r2_arch_verify_p3a_seatbelt_restrictive_nesting_and_enforcement_limits() {
+    let dir = TempArchDir::new("p3a-sbpl");
+    let real_dir = dir.path().canonicalize().expect("canonicalize p3a dir");
+    let outer_denied = real_dir.join("outer_denied.txt");
+    let outer_denied_s = outer_denied.to_string_lossy().into_owned();
+    let inner_denied = real_dir.join("inner_denied.txt");
+    let inner_denied_s = inner_denied.to_string_lossy().into_owned();
+
+    let deny_write_outer = format!(
+        "(version 1)(allow default)(deny file-write* (literal \"{outer_denied_s}\"))"
+    );
+    let deny_write_inner = format!(
+        "(version 1)(allow default)(deny file-write* (literal \"{inner_denied_s}\"))"
+    );
+    let deny_default_min =
+        "(version 1)(deny default)(allow process-exec)(allow file-read*)(allow sysctl-read)";
+    let allow_default = "(version 1)(allow default)";
+    let assert_apply_denied = |label: &str, out: &std::process::Output| {
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(
+            out.status.code(),
+            Some(71),
+            "{label}: expected exit 71 (EX_OSERR), got {:?}, stderr={stderr}",
+            out.status.code()
+        );
+        assert!(
+            stderr.contains("sandbox_apply: Operation not permitted"),
+            "{label}: expected sandbox_apply denial in stderr, got: {stderr}"
+        );
+    };
+
+    // Unconditional restrictive-nesting invariants (hold both unsandboxed and pre-sandboxed):
+    // C5: outer (allow default) -> inner (deny file-write*)
+    let c5 = Command::new("/usr/bin/sandbox-exec")
         .args([
             "-p",
-            "(version 1)(allow default)",
+            allow_default,
             "/usr/bin/sandbox-exec",
             "-p",
-            "(version 1)(allow default)",
+            &deny_write_inner,
+            "/bin/sh",
+            "-c",
+            &format!("echo x > '{inner_denied_s}'"),
+        ])
+        .output()
+        .expect("invoke C5");
+    assert_apply_denied("C5_outer_allow_inner_deny_write", &c5);
+    assert!(!inner_denied.exists());
+
+    // C7: outer (allow default) -> inner restrictive (deny default)
+    let c7 = Command::new("/usr/bin/sandbox-exec")
+        .args([
+            "-p",
+            allow_default,
+            "/usr/bin/sandbox-exec",
+            "-p",
+            deny_default_min,
             "/usr/bin/true",
         ])
         .output()
-        .expect("invoke nested sandbox-exec");
-    assert_eq!(
-        output.status.code(),
-        Some(71),
-        "expected nested sandbox-exec EX_OSERR (71), got {:?} stderr={}",
-        output.status.code(),
-        String::from_utf8_lossy(&output.stderr)
-    );
+        .expect("invoke C7");
+    assert_apply_denied("C7_outer_allow_inner_deny_default", &c7);
+
+    // C4: outer (deny file-write*) -> inner (allow default)
+    let c4 = Command::new("/usr/bin/sandbox-exec")
+        .args([
+            "-p",
+            &deny_write_outer,
+            "/usr/bin/sandbox-exec",
+            "-p",
+            allow_default,
+            "/bin/sh",
+            "-c",
+            &format!("echo x > '{outer_denied_s}'"),
+        ])
+        .output()
+        .expect("invoke C4");
+    assert_apply_denied("C4_outer_deny_write_inner_allow", &c4);
+    assert!(!outer_denied.exists());
+
+    // Probe C1 to distinguish unsandboxed macOS host from pre-sandboxed test runner.
+    let c1 = Command::new("/usr/bin/sandbox-exec")
+        .args(["-p", allow_default, "/usr/bin/true"])
+        .output()
+        .expect("invoke C1");
+    if c1.status.code() == Some(0) {
+        eprintln!("UNSANDBOXED_HOST_BRANCH_EXECUTED=true");
+
+        // C2: vacuous (allow default) inside (allow default) exits 0 on unsandboxed macOS 27.3.1.
+        // Corrects the prior over-broad "(allow default) nesting exits 71" claim.
+        let c2 = Command::new("/usr/bin/sandbox-exec")
+            .args([
+                "-p",
+                allow_default,
+                "/usr/bin/sandbox-exec",
+                "-p",
+                allow_default,
+                "/usr/bin/true",
+            ])
+            .output()
+            .expect("invoke C2");
+        assert_eq!(
+            c2.status.code(),
+            Some(0),
+            "C2_nested_allow_allow: expected exit 0 on unsandboxed host, got {:?} stderr={}",
+            c2.status.code(),
+            String::from_utf8_lossy(&c2.stderr)
+        );
+
+        // C8: standalone deny-default profile succeeds (proves C7==71 is nesting denial).
+        let c8 = Command::new("/usr/bin/sandbox-exec")
+            .args(["-p", deny_default_min, "/usr/bin/true"])
+            .output()
+            .expect("invoke C8");
+        assert_eq!(
+            c8.status.code(),
+            Some(0),
+            "C8_single_deny_default_true: expected exit 0, got {:?} stderr={}",
+            c8.status.code(),
+            String::from_utf8_lossy(&c8.stderr)
+        );
+
+        // C3: single-layer deny file-write* actually blocks file creation.
+        let c3 = Command::new("/usr/bin/sandbox-exec")
+            .args([
+                "-p",
+                &deny_write_outer,
+                "/bin/sh",
+                "-c",
+                &format!("echo x > '{outer_denied_s}'"),
+            ])
+            .output()
+            .expect("invoke C3");
+        assert_ne!(c3.status.code(), Some(0), "C3 must block denied write");
+        assert!(!outer_denied.exists(), "C3 denied file must not exist");
+
+        // C11: Codex-like deny-default SBPL with process-exec/process-fork still allows setsid().
+        let setsid_peer = compile_c_peer(
+            dir.path(),
+            "peer_sbpl_setsid",
+            r#"
+#include <stdio.h>
+#include <sys/wait.h>
+#include <unistd.h>
+int main(void) {
+    pid_t pid = fork();
+    if (pid < 0) return 2;
+    if (pid == 0) {
+        pid_t sid = setsid();
+        if (sid < 0) _exit(3);
+        puts("SBPL_SETSID_OK");
+        fflush(stdout);
+        _exit(0);
+    }
+    int st = 0;
+    if (waitpid(pid, &st, 0) != pid) return 4;
+    return (st == 0) ? 0 : 5;
+}
+"#,
+        );
+        let codex_like_sbpl = "(version 1)(deny default)(allow process-exec)(allow process-fork)(allow file-read*)(allow sysctl-read)(allow mach-lookup)";
+        let c11 = Command::new("/usr/bin/sandbox-exec")
+            .args(["-p", codex_like_sbpl, setsid_peer.to_str().unwrap()])
+            .output()
+            .expect("invoke C11");
+        let c11_out = String::from_utf8_lossy(&c11.stdout);
+        assert_eq!(
+            c11.status.code(),
+            Some(0),
+            "C11_codex_like_sbpl_setsid: expected exit 0, got {:?} stderr={}",
+            c11.status.code(),
+            String::from_utf8_lossy(&c11.stderr)
+        );
+        assert!(
+            c11_out.contains("SBPL_SETSID_OK"),
+            "C11 expected SBPL_SETSID_OK, got: {c11_out}"
+        );
+    } else {
+        // Pre-sandboxed runner: C1 itself must be rejected with exit 71 (never mask other errors).
+        eprintln!("PRESANDBOXED_RUNNER_BRANCH_EXECUTED=true");
+        assert_apply_denied("C1_presandboxed_single_allow", &c1);
+    }
 
     // Even a clean report on any non-VM macOS tier never asserts complete tree proof.
     let synthetic = ContainmentReport {
@@ -1047,7 +1230,7 @@ fn r2_arch_honest_stop_verdict_and_crash_recovery_contract_for_engineering_perso
     let old_boot = "aaaaaaaa-aaaa-4aaa-baaa-aaaaaaaaaaaa";
     let new_boot = "bbbbbbbb-bbbb-4bbb-abbb-bbbbbbbbbbbb";
     let (gen, scope_sha) = {
-        let ledger = Ledger::open(dir.path())?;
+        let ledger = retry_would_block(|| Ledger::open(dir.path()))?;
         let home = home::ExclusiveHome::prepare(dir.path(), None)?;
         let scope = h1_probe::build_scope(dir.path(), &home)?;
         ledger.db.execute(
@@ -1064,7 +1247,7 @@ fn r2_arch_honest_stop_verdict_and_crash_recovery_contract_for_engineering_perso
 
     // Reopening simulates crash while HELD -> HOST_LOST quarantine.
     let ledger_sha_after_crash = {
-        let ledger = Ledger::open(dir.path())?;
+        let ledger = retry_would_block(|| Ledger::open(dir.path()))?;
         let (lease, reason): (String, Option<String>) = ledger.db.query_row(
             "SELECT lease, reason FROM runtime WHERE generation=?1",
             [gen],
@@ -1083,10 +1266,10 @@ fn r2_arch_honest_stop_verdict_and_crash_recovery_contract_for_engineering_perso
         expected_ledger_sha256: ledger_sha_after_crash,
     };
     assert!(
-        recovery::recover_for_test(&req, old_boot, &pin).is_err(),
+        retry_would_block(|| recovery::recover_for_test(&req, old_boot, &pin)).is_err(),
         "same boot UUID must be rejected"
     );
-    let outcome = recovery::recover_for_test(&req, new_boot, &pin)?;
+    let outcome = retry_would_block(|| recovery::recover_for_test(&req, new_boot, &pin))?;
     assert_eq!(outcome.outcome, "recovered");
     assert_eq!(outcome.lease_after, "RECOVERED_BY_VERIFIED_REBOOT");
     Ok(())
