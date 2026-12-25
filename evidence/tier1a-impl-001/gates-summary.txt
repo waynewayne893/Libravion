@@ -1,0 +1,20 @@
+# Independent gates summary — Tier 1A impl 001
+# HEAD 300301c4dec4d52494e2e1546c1c83fc59973563
+# CODE ae1eedc94023183012be0399345a3dd138a259f2
+
+frozen_diff_bytes=0
+sha256sums=82/82 OK
+scoped_tests=39 passed; 0 failed
+b4_probe_debug_tests=7 passed; 0 failed
+probe_mutex_rc=101
+full_regression=509 passed; 0 failed; 3 ignored
+release_bytes=11610320
+release_sha256=d9b5d763de33b7e1bda2fe5b99627ec41d6de930afabf3d9dae69b1502c0ccbb
+g2_scanned=45 TOTAL_VIOLATIONS=0
+g3a_rc=101
+g3b_rc=101
+b4_cli_executed=false
+real_codex_launched=false
+product_admission=DisabledPendingAuthB4
+verdict=PASS
+auth_b4_t1a=HOLD

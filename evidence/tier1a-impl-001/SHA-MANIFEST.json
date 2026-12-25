@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "task": "Issue #32 Tier 1A core implementation independent targeted acceptance",
+  "fixed_head": "300301c4dec4d52494e2e1546c1c83fc59973563",
+  "fixed_code": "ae1eedc94023183012be0399345a3dd138a259f2",
+  "prior_decision": "5ca946c046f84c60e8dea4d47e65453391d9304e",
+  "prior_independent_evidence": "6725e8442431374ceb4688281cbb482aab20465e",
+  "independent_release_sha256": "d9b5d763de33b7e1bda2fe5b99627ec41d6de930afabf3d9dae69b1502c0ccbb",
+  "independent_release_bytes": 11610320,
+  "auth_b3": "REJECTED",
+  "auth_b4_t1a": "HOLD / not authorized / not executed",
+  "verdict": "PASS",
+  "note": "Step-1 synthetic implementation accepted. AUTH-B4 remains HOLD. MiniMax matrix not reviewed. No real Provider launch, production admission, merge, release, or Stage 02."
+}
