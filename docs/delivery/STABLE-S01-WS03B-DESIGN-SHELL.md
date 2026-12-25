@@ -70,3 +70,42 @@ Committed sanitized evidence:
 1. **Browser vs native WebView distinction**: Visual evidence above was captured in real headless **Google Chrome (Chromium)** on macOS arm64 driving the real `Desktop.tsx` / Alpha.2 React shell over offline synthetic IPC. Native **macOS WKWebView** window screenshot inspection (`not measured`) and **native Windows WebView2** qualification (**PENDING**) remain distinct.
 2. **Deferred P1/P2 (outside Stage 01)**: `dsh_live` session-list unification, full Inbox approval workflow, cross-object command palette, session handoff/forking, `packages/design-tokens` JSON generator, and Stage 02+ items remain intentionally out of scope.
 3. **Request for Independent Re-Review**: Requesting **DSH** independent re-review of the new R2 commits against base `0b3921cd94787d9fb70647e4f31efe06e8a96868` and prior findings `8062446685`. **AGY will not self-review.** Integration remains `NOT_AUTHORIZED`.
+
+---
+
+## 5. R3 Remediation (`T6-R2-F1`, `T6-F3`) — Portal-Aware, Widget-Scoped `AgentPicker` Keyboard Navigation
+
+- **Authorization**: [Issue #35 comment 8063843285](https://github.com/waynewayne893/Libravion/issues/35#issuecomment-8063843285) (dual-node [Issue #31 comment 8063842038](https://github.com/waynewayne893/Libravion/issues/31#issuecomment-8063842038))
+- **Prior DSH R2 Review**: [`CHANGES_REQUESTED` (`8063776899`)](https://github.com/waynewayne893/Libravion/issues/35#issuecomment-8063776899) — `T6-F1` scope & `T6-F2` Chromium evidence **CLOSED**; `T6-R2-F1` / `T6-F3` remediated below.
+- **Frozen R2 Base (preserved immutable)**: `6b0932e9ed6d716ab7ee3c1856b12747b2c78124` (`agy/stable-s01-ws03b-design-shell`)
+- **Isolated R3 Branch**: `agy/stable-s01-ws03b-design-shell-r3`
+
+### 5.1 Fixes & Committed Reproducible Audit Harness
+
+1. **`apps/desktop/src/AgentPicker.tsx`**:
+   - Resolves the `FloatingPanel` portal listbox via `document.getElementById(listId)` (falling back to `root.current.querySelector('[role="listbox"]')`).
+   - Scopes `keydown` (`Escape`, `ArrowDown`, `ArrowUp`, `Home`, `End`) strictly to this widget (checks `root.current.contains(...) || listbox.contains(...)` for `document.activeElement` / `event.target`) so arrows never hijack other controls.
+   - Queries `button[role="option"]:not([disabled])` inside the portal listbox — locked `.is-locked` items and their `"查看原因"` link buttons are strictly skipped.
+   - Restores focus to `triggerRef.current` on both `Escape` and option selection (`Enter` / click).
+2. **`apps/desktop/harness/ws03b-visual-audit.mjs`** (committed, reproducible, zero personal paths):
+   - Drives real headless Chromium CDP `Input.dispatchKeyEvent` against `/harness/index.html` (`hmr: false, watch: null`).
+   - Asserts `optionsInsideRoot === 0` (proves detached portal), `ArrowDown` -> `ArrowDown` -> `ArrowUp` -> `End` -> `Home`, outside-widget `<textarea>` not hijacked, `Escape` closes & restores focus to `#home-agent`, `Enter` (`text: '\r'`) selects & closes & restores focus, locked dark/light contrast, `overflowX: false`, `sendRightDiff: 0`, and `consoleErrors: []`.
+3. **`apps/desktop/test/stable-s01-ws03b-design-shell.test.mjs`**:
+   - Added detached-portal DOM unit test exercising `ArrowDown`/`ArrowUp`/wrap/`Home`/`End`, skipping `.is-locked` & `"查看原因"`, ignoring outside-widget focus, and `Escape` restoring focus.
+
+### 5.2 R3 Verification Evidence (`Chrome/159.0.8154.113`, macOS arm64)
+
+- `npm run typecheck`: exit 0
+- `npm test`: **272 passed / 0 failed / 0 skipped** (2,512.04 ms)
+- `npm run build`: exit 0 (Vite 7.3.8, 957 ms)
+- `node apps/desktop/harness/ws03b-visual-audit.mjs`: **PASS** (`screenshots=5`, `consoleErrors=0`, `agentPickerKeyboard.pass=true`, `optionsInsideRoot=0`, `portalOptions=2`, `lockedCount=3`, dark contrast `9.46:1`, light contrast `8.59:1`, `sendRightDiff=0`, `overflowX=false`)
+- `narrow-window-check.mjs --page shell` (5 sizes): **0 / 5 failures**
+- `narrow-window-check.mjs --page fixture` (5 sizes): **0 / 145 failures**
+- Updated sanitized telemetry: `docs/delivery/evidence/s01-ws03b-rendered-measurements.json`
+
+### 5.3 Platform Evidence Distinction
+
+- **Headless Chromium (`Chrome/159.0.8154.113`)**: measured above (portal keyboard + layout + contrast + narrow-window).
+- **Native macOS `WKWebView 22626`**: unmodified frozen-R2 binary has pre-existing `MAC-WK-001` (`main.rs:699-704` rejects `tauri://localhost/`) and diagnostic probe showed `MAC-WK-002` (`+93 px` horizontal overflow in real-IPC bottom dock). Both are intentionally out of T6 R3 scope and tracked on Issue #36.
+- **Native Windows `WebView2`**: **PENDING** (not executed).
+- Requesting **MiniMax** independent initial review on `agy/stable-s01-ws03b-design-shell-r3` (Codex high-level audit and Human acceptance retained). **AGY will not self-review.**
