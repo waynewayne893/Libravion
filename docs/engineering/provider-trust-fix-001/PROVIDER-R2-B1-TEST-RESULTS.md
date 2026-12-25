@@ -16,7 +16,7 @@
 | # | 验证项 | 命令类别 | 退出码 | 计数 | 结果 |
 |---|---|---|---|---|---|
 | 0 | 改动前基线全量回归 | `cargo test --offline --locked` | 0 | **427 passed / 0 failed / 3 ignored** | 基线确认 |
-| 1 | B-1 全部专项测试 | `cargo test --offline --locked r2_b1_` | 0 | **11 passed / 0 failed / 0 ignored** | 通过 |
+| 1 | B-1 全部专项测试 | `cargo test --offline --locked r2_b1_` | 0 | **11 passed**（首轮）→ **13 passed / 0 failed / 0 ignored**（定向修订后，+2 条 F-1/F-2 负向回归测试） | 通过 |
 | 1b | MAC-TD-007 专项测试（独立） | `cargo test --offline --locked mac_td_007` | 0 | **1 passed / 0 failed / 0 ignored**（52.58 s，定向修订后重跑） | 通过（缺陷已复现） |
 | 2 | Scope 相关回归 | `cargo test --offline --locked scope` | 0 | **17 passed / 0 failed / 0 ignored** | 通过 |
 | 3 | MAC-TD-007 独立合成验证 | 复现 + **仓库外契约探针** | 复现 0 / **探针 1** | 10/10 行违反原子性契约 | **缺陷已复现**（探针非零退出即为失败证据） |
@@ -50,7 +50,7 @@
 
 ---
 
-## 3. 本轮新增的 12 个测试
+## 3. 本轮新增的 14 个测试
 
 | # | 测试名 | 覆盖的契约条目 | 结果 |
 |---|---|---|---|
@@ -138,7 +138,7 @@
 | T-R2-14 | K3 不存在 | 通过（静态令牌扫描：`environ`、`getenv`、`EnvMarker` 等零命中；`Attribution` 仅 `Group`、`Ancestry` 两变体） |
 | T-R2-15 | K4 真实枚举不存在 | 通过（静态扫描；模块无 fd 相关路径） |
 | T-R2-16 | 完整性不可伪造 | 通过：**编译期**——空匹配 `match value {}` 仅对不可驻留类型成立，一旦新增变体即编译失败；**运行时**——源码扫描断言该类型在代码行中只出现一次且为声明 |
-| T-R2-17 | 无外部构造路径 | 通过（无 `impl Observation`/`impl MembersEmpty`/`impl CompletenessEstablished`/`impl Default`/`impl From<`/`from_str` 等） |
+| T-R2-17 | 无外部构造路径 | 通过（`MembersEmpty` 与 `CompletenessEstablished` 无任何 `impl` 块；`Observation` 的 `impl` **只含四个只读访问器**，无构造器、无转换；无 `impl Default`/`impl From<`/`from_str` 等）。**更正**：本条原写「无 `impl Observation`」，该表述在 F-1 修订后不再成立——`impl Observation` 现仅承载只读访问器，构造边界改由**私有 kind 类型**在编译期保证，见 §10 |
 
 ### 5.5 V-19 负向测试（`TREE_EXIT_CONFIRMED` 分域）
 
@@ -264,6 +264,8 @@
 | F-1 编译期反证（独立） | 用评审同形的直接构造手法在 `tests.rs` 临时插入探针并编译 | **exit 101**：`E0433`（`ObservationKind` 类型不可访问）+ `E0423`（私有字段不可构造）；探针随后移除，工作树复原 |
 | F-1 负向回归测试 | `cargo test --offline --locked r2_b1_observation_kind_cannot_be_constructed_outside_the_lifecycle_module` | **ok**（剥离注释与字符串字面量后扫描全 crate：`lifecycle.rs` 之外零构造；构造点恰 2 处且都在 `observe()`；可见面恰为 4 个只读访问器） |
 | F-2 负向回归测试 | `cargo test --offline --locked r2_b1_lifecycle_settle_threshold_cannot_wrap_around` | **ok**（`u64::MAX`、`u64::MAX-1`、`(i64::MAX as u64)+1`、`1<<63`、`1<<62` 五种阈值均断言 `None`；阈值满足时仍产出事实） |
+| F-1 负向测试的**变异检测** | 人为放开 `ObservationKind` 与元组字段、并在测试文件中加入一处外部构造后重跑 | 该测试**如实失败**：`an observation must not be constructible outside the lifecycle module: [... names the observation kind, ... constructs an observation]`；还原后转绿 → 该测试**非空转** |
+| F-2 负向测试的**变异检测** | 人为恢复有损的 `u64 → i64` settle 比较后重跑 | 该测试**如实失败**：`a settle threshold of 18446744073709551615 must not be bypassed`；还原后转绿 → 该测试**非空转** |
 | B-1 专项合计 | `cargo test --offline --locked r2_b1_` | **13 passed / 0 failed / 0 ignored** |
 | 完整默认并行回归 | `cargo test --offline --locked` | **441 passed / 0 failed / 3 ignored**（exit 0，91.23 s）；ignored 与基线逐条相同 |
 | MAC-TD-007 独立复现 | `cargo test --offline --locked mac_td_007` | **1 passed**（52.58 s），10/10 行仍复现，**未修复** |

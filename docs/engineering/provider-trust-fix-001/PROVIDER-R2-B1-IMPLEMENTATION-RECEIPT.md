@@ -75,7 +75,19 @@
 | Official 门禁 | `helpers_cleared()` 仍为 `false`；`CHAT_ONLY_QUIESCED` 对 Official 继续不可达 |
 | 真实账本 | 修订前后只读核验一致（摘要后缀 `c12a`，两代 `runtime` 行未改写，`request` 0 行） |
 
-### 0.4 一处必须更正的表述
+### 0.4 负向回归测试的**变异检测**（证明测试非空转）
+
+新增加的两条负向回归测试本身也必须被证明是**有效的**。为此在临时工作树中人为制造违规，
+观察测试是否如实失败，随后还原并确认转绿：
+
+| 变异 | 人为制造的违规 | 测试反应 |
+|---|---|---|
+| F-1 | 放开 `ObservationKind` 的可见性与元组字段的可见性，并在测试文件中加入一处外部构造 | `r2_b1_observation_kind_cannot_be_constructed_outside_the_lifecycle_module` **如实失败**：`an observation must not be constructible outside the lifecycle module: [... names the observation kind, ... constructs an observation]`；还原后转绿 |
+| F-2 | 恢复有损的 `u64 → i64` settle 比较 | `r2_b1_lifecycle_settle_threshold_cannot_wrap_around` **如实失败**：`a settle threshold of 18446744073709551615 must not be bypassed`；还原后转绿 |
+
+两次变异均**未进入提交**，还原后工作树 clean、HEAD 不变。
+
+### 0.5 一处必须更正的表述
 
 §4.1 与 §4.2 第 2 条原称「`Observation` 的变体字段私有，模块外无法构造」。该表述在 Rust 语义下**不成立**
 （枚举变体字段继承枚举的可见性）。本轮已**改正表述并修复实现**：现在的真实性质是
