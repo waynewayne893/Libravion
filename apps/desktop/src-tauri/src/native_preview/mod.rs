@@ -179,21 +179,98 @@ fn protocol(e: AcpError) -> String {
     }
 }
 
-fn persist_book(path: &Path, book: &Book) -> Result<(), String> {
+pub(crate) fn sync_parent_dir(path: &Path) -> std::io::Result<()> {
+    #[cfg(unix)]
+    {
+        let parent = path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new("."));
+        let dir = std::fs::File::open(parent)?;
+        dir.sync_all()?;
+        Ok(())
+    }
+    #[cfg(not(unix))]
+    {
+        // NTFS directory metadata durability is handled by the OS journal;
+        // native Windows crash-consistency verification remains pending.
+        let _ = path;
+        Ok(())
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum PersistError {
+    /// Failed before `rename` replaced the target; prior file remains on disk.
+    PreRename(String),
+    /// `rename` already replaced the target on disk, but parent directory fsync
+    /// failed; durability across abrupt power loss is uncertain. Callers must
+    /// NOT roll back as if the old file were still authoritative.
+    PostRenameDirSync(String),
+}
+
+impl PersistError {
+    pub(crate) fn message(&self) -> &str {
+        match self {
+            Self::PreRename(msg) | Self::PostRenameDirSync(msg) => msg,
+        }
+    }
+
+    pub(crate) fn is_post_rename(&self) -> bool {
+        matches!(self, Self::PostRenameDirSync(_))
+    }
+}
+
+impl std::fmt::Display for PersistError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.message())
+    }
+}
+
+fn persist_book_with<W, R, D>(
+    path: &Path,
+    book: &Book,
+    write_and_sync: W,
+    rename_fn: R,
+    dir_sync_fn: D,
+) -> Result<(), PersistError>
+where
+    W: FnOnce(&Path, &[u8]) -> std::io::Result<()>,
+    R: FnOnce(&Path, &Path) -> std::io::Result<()>,
+    D: FnOnce(&Path) -> std::io::Result<()>,
+{
     if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        std::fs::create_dir_all(parent).map_err(|e| PersistError::PreRename(e.to_string()))?;
     }
     let tmp = path.with_extension("json.tmp");
-    let bytes = serde_json::to_vec_pretty(book).map_err(|e| e.to_string())?;
-    if let Err(error) = std::fs::write(&tmp, bytes) {
+    let bytes = serde_json::to_vec_pretty(book).map_err(|e| PersistError::PreRename(e.to_string()))?;
+    if let Err(error) = write_and_sync(&tmp, &bytes) {
         let _ = std::fs::remove_file(&tmp);
-        return Err(error.to_string());
+        return Err(PersistError::PreRename(error.to_string()));
     }
-    if let Err(error) = std::fs::rename(&tmp, path) {
+    if let Err(error) = rename_fn(&tmp, path) {
         let _ = std::fs::remove_file(&tmp);
-        return Err(error.to_string());
+        return Err(PersistError::PreRename(error.to_string()));
     }
+    dir_sync_fn(path)
+        .map_err(|e| PersistError::PostRenameDirSync(format!("sync preview state directory: {e}")))?;
     Ok(())
+}
+
+fn persist_book(path: &Path, book: &Book) -> Result<(), PersistError> {
+    use std::io::Write;
+    persist_book_with(
+        path,
+        book,
+        |tmp, bytes| {
+            let mut file = std::fs::File::create(tmp)?;
+            file.write_all(bytes)?;
+            file.sync_all()?;
+            Ok(())
+        },
+        |tmp, dest| std::fs::rename(tmp, dest),
+        sync_parent_dir,
+    )
 }
 
 fn load_book(path: &Path) -> Result<Book, String> {
@@ -208,14 +285,51 @@ fn load_book(path: &Path) -> Result<Book, String> {
     }
     // A process exit or app crash can leave an in-flight turn persisted as
     // pending. It is UNKNOWN after restart, never a success and never replayed.
+    // Malformed `completed` records (missing outcome or mismatched request/session
+    // identity) also downgrade to UNKNOWN and re-lock fail-closed.
     let mut seen = BTreeSet::new();
     for session in &mut book.sessions {
         if session.id.trim().is_empty() || !seen.insert(session.id.clone()) {
             return Err("preview state has an empty or duplicate session id".into());
         }
+        let mut seen_requests = BTreeSet::new();
         for turn in &mut session.turns {
-            if PreviewTurnState::parse(&turn.state) == Some(PreviewTurnState::Pending) {
-                turn.state = PreviewTurnState::Unknown.as_str().into();
+            if turn.request.trim().is_empty() || !seen_requests.insert(turn.request.clone()) {
+                return Err("preview state has an empty or duplicate turn request id".into());
+            }
+            match PreviewTurnState::parse(&turn.state) {
+                Some(PreviewTurnState::Pending) => {
+                    turn.state = PreviewTurnState::Unknown.as_str().into();
+                    turn.reconciled = false;
+                }
+                Some(PreviewTurnState::NotSent) => {
+                    if turn.outcome.is_some() || turn.reconciled {
+                        turn.state = PreviewTurnState::Unknown.as_str().into();
+                        turn.reconciled = false;
+                    }
+                }
+                Some(PreviewTurnState::Completed) => {
+                    let valid_outcome = match &turn.outcome {
+                        None => false,
+                        Some(outcome) => {
+                            let rt_ok = !outcome.runtime_id.trim().is_empty();
+                            let req_ok = !outcome.request_id.trim().is_empty()
+                                && outcome.request_id == turn.request;
+                            let sid_ok = !outcome.session_id.trim().is_empty()
+                                && session.native_session_id.as_deref()
+                                    == Some(outcome.session_id.as_str());
+                            rt_ok && req_ok && sid_ok
+                        }
+                    };
+                    if !valid_outcome {
+                        turn.state = PreviewTurnState::Unknown.as_str().into();
+                        turn.reconciled = false;
+                    }
+                }
+                Some(PreviewTurnState::Unknown) => {}
+                None => {
+                    turn.reconciled = false;
+                }
             }
         }
     }
@@ -1085,6 +1199,8 @@ pub struct Host {
     minimax_ttl_override: Option<Duration>,
     #[cfg(test)]
     prompt_wait_override: Option<Duration>,
+    #[cfg(test)]
+    persist_hook: Option<std::sync::Arc<dyn Fn(&Path, &Book) -> Result<(), PersistError> + Send + Sync>>,
 }
 
 fn list_native(client: &mut AcpClient<PreviewTransport>, cwd: &str) -> Result<BTreeSet<String>, String> {
@@ -1189,7 +1305,26 @@ impl Host {
             minimax_ttl_override: None,
             #[cfg(test)]
             prompt_wait_override: None,
+            #[cfg(test)]
+            persist_hook: None,
         }
+    }
+
+    fn persist_book(&self, book: &Book) -> Result<(), PersistError> {
+        #[cfg(test)]
+        if let Some(hook) = &self.persist_hook {
+            return hook(&self.book_path, book);
+        }
+        persist_book(&self.book_path, book)
+    }
+
+    #[cfg(test)]
+    fn with_persist_hook(
+        mut self,
+        hook: impl Fn(&Path, &Book) -> Result<(), PersistError> + Send + Sync + 'static,
+    ) -> Self {
+        self.persist_hook = Some(std::sync::Arc::new(hook));
+        self
     }
 
     pub fn with_auth_host(mut self, auth_host: crate::agent_auth::Host) -> Self {
@@ -2115,12 +2250,16 @@ impl Host {
         };
         let mut next = inner.book.clone();
         next.sessions.push(record);
-        if let Err(error) = persist_book(&self.book_path, &next) {
+        if let Err(error) = self.persist_book(&next) {
+            if error.is_post_rename() {
+                inner.book = next;
+                inner.store_error = Some(format!("{WRITE}（文件已替换但目录同步未确认） · {error}"));
+            }
             if let Some(conn) = inner.connections.get_mut(&key) {
                 conn.blocked = true;
                 conn.block_reason = Some(WRITE.into());
             }
-            return Err(format!("{WRITE} · {}", error));
+            return Err(format!("{WRITE} · {error}"));
         }
         inner.book = next;
         if let Some(conn) = inner.connections.get_mut(&key) {
@@ -2134,6 +2273,9 @@ impl Host {
 
     fn resume(&self, inner: &mut Inner, agent: PreviewAgent, id: &str) -> Result<(), String> {
         let key = agent.key().to_string();
+        if let Some(error) = &inner.store_error {
+            return Err(format!("本地 Preview 记录不可用，已保留原文件：{error}"));
+        }
         let index = inner
             .book
             .sessions
@@ -2276,12 +2418,16 @@ impl Host {
         next.sessions[index].model = config.current_model.clone();
         next.sessions[index].effort = config.current_effort.clone();
         next.sessions[index].config = Some(config.clone());
-        if let Err(error) = persist_book(&self.book_path, &next) {
+        if let Err(error) = self.persist_book(&next) {
+            if error.is_post_rename() {
+                inner.book = next;
+                inner.store_error = Some(format!("{WRITE}（文件已替换但目录同步未确认） · {error}"));
+            }
             if let Some(conn) = inner.connections.get_mut(&key) {
                 conn.blocked = true;
                 conn.block_reason = Some(WRITE.into());
             }
-            return Err(format!("{WRITE} · {}", error));
+            return Err(format!("{WRITE} · {error}"));
         }
         inner.book = next;
         if let Some(conn) = inner.connections.get_mut(&key) {
@@ -2364,8 +2510,13 @@ impl Host {
                 }
                 let mut next = inner.book.clone();
                 next.sessions[index].selection_drift = Some(ExpectedSelection { model, effort });
-                if let Err(error) = persist_book(&self.book_path, &next) {
-                    inner.store_error = Some(format!("{WRITE} · {error}"));
+                if let Err(error) = self.persist_book(&next) {
+                    if error.is_post_rename() {
+                        inner.book = next;
+                        inner.store_error = Some(format!("{WRITE}（文件已替换但目录同步未确认） · {error}"));
+                    } else {
+                        inner.store_error = Some(format!("{WRITE} · {error}"));
+                    }
                     if let Some(conn) = inner.connections.get_mut(&agent_key) {
                         conn.blocked = true;
                         conn.block_reason = Some(WRITE.into());
@@ -2444,12 +2595,16 @@ impl Host {
         next.sessions[index].model = config.current_model.clone();
         next.sessions[index].effort = config.current_effort.clone();
         next.sessions[index].config = Some(config);
-        if let Err(error) = persist_book(&self.book_path, &next) {
+        if let Err(error) = self.persist_book(&next) {
+            if error.is_post_rename() {
+                inner.book = next;
+                inner.store_error = Some(format!("{WRITE}（文件已替换但目录同步未确认） · {error}"));
+            }
             if let Some(conn) = inner.connections.get_mut(&agent_key) {
                 conn.blocked = true;
                 conn.block_reason = Some(WRITE.into());
             }
-            return Err(format!("{WRITE} · {}", error));
+            return Err(format!("{WRITE} · {error}"));
         }
         inner.book = next;
         Ok(())
@@ -2458,6 +2613,9 @@ impl Host {
 
     fn recheck_config(&self, inner: &mut Inner, agent: PreviewAgent, id: &str) -> Result<(), String> {
         let key = agent.key().to_string();
+        if let Some(error) = &inner.store_error {
+            return Err(format!("本地 Preview 记录不可用，已保留原文件：{error}"));
+        }
         let index = inner.book.sessions.iter().position(|s| s.agent == key && s.id == id)
             .ok_or("未找到对应会话")?;
         let session = &inner.book.sessions[index];
@@ -2544,7 +2702,11 @@ impl Host {
         session.model = config.current_model.clone();
         session.effort = config.current_effort.clone();
         session.config = Some(config);
-        if let Err(error) = persist_book(&self.book_path, &next) {
+        if let Err(error) = self.persist_book(&next) {
+            if error.is_post_rename() {
+                inner.book = next;
+                inner.store_error = Some(format!("{WRITE}（文件已替换但目录同步未确认） · {error}"));
+            }
             conn.blocked = true;
             conn.block_reason = Some(WRITE.into());
             return Err(format!("{WRITE} · {error}"));
@@ -2590,7 +2752,17 @@ impl Host {
         resolved.state = PreviewTurnState::Completed.as_str().into();
         resolved.outcome = Some(outcome);
         resolved.reconciled = true;
-        persist_book(&self.book_path, &next).map_err(|e| format!("{WRITE} · {e}"))?;
+        if let Err(error) = self.persist_book(&next) {
+            if error.is_post_rename() {
+                inner.book = next;
+                inner.store_error = Some(format!("{WRITE}（对账结果已写入磁盘但目录同步未确认） · {error}"));
+                if let Some(conn) = inner.connections.get_mut(agent.key()) {
+                    conn.blocked = true;
+                    conn.block_reason = Some(WRITE.into());
+                }
+            }
+            return Err(format!("{WRITE} · {error}"));
+        }
         inner.book = next;
         Ok(())
     }
@@ -2606,6 +2778,9 @@ impl Host {
         emit: &mut dyn FnMut(Value),
     ) -> Result<(), String> {
         let key = agent.key().to_string();
+        if let Some(error) = &inner.store_error {
+            return Err(format!("本地 Preview 记录不可用，已保留原文件：{error}"));
+        }
         let index = inner
             .book
             .sessions
@@ -2752,7 +2927,23 @@ impl Host {
         });
 
         let book = inner.book.clone();
-        if let Err(error) = persist_book(&self.book_path, &book) {
+        if let Err(error) = self.persist_book(&book) {
+            if error.is_post_rename() {
+                // Disk already contains the pending turn; do NOT pop it. Mark
+                // it UNKNOWN/locked in memory (matching what restart load_book
+                // will produce), record store_error, block the connection, and
+                // refuse to emit the ACP prompt.
+                if let Some(turn) = inner.book.sessions[index].turns.last_mut() {
+                    turn.state = PreviewTurnState::Unknown.as_str().into();
+                    turn.reconciled = false;
+                }
+                inner.store_error = Some(format!("{WRITE}（请求记录已替换但目录同步未确认） · {error}"));
+                if let Some(conn) = inner.connections.get_mut(&key) {
+                    conn.blocked = true;
+                    conn.block_reason = Some(WRITE.into());
+                }
+                return Err(format!("{WRITE}（请求已写入但目录同步未确认，未发送且已锁定） · {error}"));
+            }
             inner.book.sessions[index].turns.pop();
             return Err(format!("{WRITE} · {error}"));
         }
@@ -2821,8 +3012,21 @@ impl Host {
                 turn.state = PreviewTurnState::Completed.as_str().into();
                 turn.outcome = Some(outcome.clone());
                 turn.cancel_registered = cancel_registered;
-                if let Err(error) = persist_book(&self.book_path, &next) {
-                    // The pending record remains authoritative, including on restart.
+                if let Err(error) = self.persist_book(&next) {
+                    if error.is_post_rename() {
+                        // Disk already contains the valid `completed` outcome.
+                        // Retain it in memory to stay consistent with disk,
+                        // quarantine durability, and avoid emitting a false
+                        // `unknown` event.
+                        inner.book = next;
+                        inner.store_error = Some(format!("{WRITE}（结果已写入磁盘但目录同步未确认） · {error}"));
+                        if let Some(conn) = inner.connections.get_mut(&key) {
+                            conn.blocked = true;
+                            conn.block_reason = Some(WRITE.into());
+                        }
+                        return Err(format!("{WRITE}（结果已写入磁盘但目录同步未确认） · {error}"));
+                    }
+                    // Pre-rename failure: disk still holds `pending`.
                     inner.book.sessions[index].turns.last_mut().ok_or(UNKNOWN)?.state =
                         PreviewTurnState::Unknown.as_str().into();
                     event(emit, "unknown", Value::Null, outcome.message_id.as_deref());
@@ -2844,25 +3048,45 @@ impl Host {
                     turn.state = state.as_str().into();
                     turn.cancel_registered = cancel_registered;
                 }
-                let saved = persist_book(&self.book_path, &next).is_ok();
-                if saved {
-                    inner.book = next;
-                } else {
-                    inner.book.sessions[index].turns.last_mut().ok_or(UNKNOWN)?.state =
-                        PreviewTurnState::Unknown.as_str().into();
-                }
+                let persist_res = self.persist_book(&next);
+                let (saved, post_rename_err) = match persist_res {
+                    Ok(()) => {
+                        inner.book = next;
+                        (true, None)
+                    }
+                    Err(error) if error.is_post_rename() => {
+                        // Disk already holds `next`; adopt it and fail closed.
+                        inner.book = next;
+                        inner.store_error = Some(format!("{WRITE}（状态已写入磁盘但目录同步未确认） · {error}"));
+                        (false, Some(error))
+                    }
+                    Err(_) => {
+                        inner.book.sessions[index].turns.last_mut().ok_or(UNKNOWN)?.state =
+                            PreviewTurnState::Unknown.as_str().into();
+                        (false, None)
+                    }
+                };
                 // A timeout keeps the original ACP reader available for late
-                // evidence. Transport/protocol faults still quarantine the pipe.
+                // evidence. Transport/protocol faults and post-rename dir-sync
+                // failures quarantine the pipe.
                 if let Some(conn) = inner.connections.get_mut(&key)
-                    .filter(|_| !submitted || !matches!(error, AcpError::Timeout(_))) {
+                    .filter(|_| post_rename_err.is_some() || !submitted || !matches!(error, AcpError::Timeout(_))) {
                     conn.blocked = true;
-                    conn.block_reason = Some(if submitted {
+                    conn.block_reason = Some(if let Some(dir_err) = &post_rename_err {
+                        format!("{WRITE} · {dir_err}")
+                    } else if submitted {
                         format!("{} · {UNKNOWN}", protocol(error.clone()))
                     } else {
                         "未发送（传输在提交前失败）".into()
                     });
                 }
                 if submitted || !saved {
+                    if let Some(dir_err) = post_rename_err {
+                        if submitted {
+                            event(emit, "unknown", Value::Null, None);
+                        }
+                        return Err(format!("{WRITE}（状态已写入磁盘但目录同步未确认） · {dir_err}"));
+                    }
                     event(emit, "unknown", Value::Null, None);
                     Err(format!("{} · {UNKNOWN}", protocol(error)))
                 } else {

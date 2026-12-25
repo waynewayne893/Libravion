@@ -177,6 +177,8 @@ pub struct DshNativeHost {
     path: PathBuf,
     pub store: DshChatStore,
     unavailable_reason: Option<String>,
+    #[cfg(test)]
+    persist_hook: Option<Box<dyn Fn(&std::path::Path, &DshChatStore) -> Result<(), crate::native_preview::PersistError> + Send + Sync>>,
 }
 
 impl DshNativeHost {
@@ -191,7 +193,13 @@ impl DshNativeHost {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => DshChatStore::default(),
             Err(e) => return Err(format!("cannot read DSH native chat state: {e}")),
         };
-        Ok(Self { path, store, unavailable_reason: None })
+        Ok(Self {
+            path,
+            store,
+            unavailable_reason: None,
+            #[cfg(test)]
+            persist_hook: None,
+        })
     }
 
     /// Application-startup entry point: a corrupt, unsupported or unreadable
@@ -205,6 +213,8 @@ impl DshNativeHost {
                 path,
                 store: DshChatStore::default(),
                 unavailable_reason: Some(reason),
+                #[cfg(test)]
+                persist_hook: None,
             },
         }
     }
@@ -219,19 +229,79 @@ impl DshNativeHost {
         }
     }
 
-    fn persist_store(path: &std::path::Path, store: &DshChatStore) -> Result<(), String> {
-        if let Some(parent) = path.parent() { std::fs::create_dir_all(parent).map_err(|e| e.to_string())?; }
+    fn persist_store_with<W, R, D>(
+        path: &std::path::Path,
+        store: &DshChatStore,
+        write_and_sync: W,
+        rename_fn: R,
+        dir_sync_fn: D,
+    ) -> Result<(), crate::native_preview::PersistError>
+    where
+        W: FnOnce(&std::path::Path, &[u8]) -> std::io::Result<()>,
+        R: FnOnce(&std::path::Path, &std::path::Path) -> std::io::Result<()>,
+        D: FnOnce(&std::path::Path) -> std::io::Result<()>,
+    {
+        use crate::native_preview::PersistError;
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| PersistError::PreRename(e.to_string()))?;
+        }
         let tmp = path.with_extension("json.tmp");
-        let bytes = serde_json::to_vec_pretty(store).map_err(|e| e.to_string())?;
-        if let Err(error) = std::fs::write(&tmp, bytes) {
+        let bytes = serde_json::to_vec_pretty(store).map_err(|e| PersistError::PreRename(e.to_string()))?;
+        if let Err(error) = write_and_sync(&tmp, &bytes) {
             let _ = std::fs::remove_file(&tmp);
-            return Err(error.to_string());
+            return Err(PersistError::PreRename(error.to_string()));
         }
-        if let Err(error) = std::fs::rename(&tmp, path) {
+        if let Err(error) = rename_fn(&tmp, path) {
             let _ = std::fs::remove_file(&tmp);
-            return Err(error.to_string());
+            return Err(PersistError::PreRename(error.to_string()));
         }
+        dir_sync_fn(path)
+            .map_err(|e| PersistError::PostRenameDirSync(format!("sync dsh store directory: {e}")))?;
         Ok(())
+    }
+
+    fn persist_store(path: &std::path::Path, store: &DshChatStore) -> Result<(), crate::native_preview::PersistError> {
+        use std::io::Write;
+        Self::persist_store_with(
+            path,
+            store,
+            |tmp, bytes| {
+                let mut file = std::fs::File::create(tmp)?;
+                file.write_all(bytes)?;
+                file.sync_all()?;
+                Ok(())
+            },
+            |tmp, dest| std::fs::rename(tmp, dest),
+            crate::native_preview::sync_parent_dir,
+        )
+    }
+
+    fn commit_store(&mut self, next: DshChatStore) -> Result<(), String> {
+        let res = {
+            #[cfg(test)]
+            if let Some(hook) = &self.persist_hook {
+                hook(&self.path, &next)
+            } else {
+                Self::persist_store(&self.path, &next)
+            }
+            #[cfg(not(test))]
+            Self::persist_store(&self.path, &next)
+        };
+        match res {
+            Ok(()) => {
+                self.store = next;
+                Ok(())
+            }
+            Err(crate::native_preview::PersistError::PreRename(error)) => Err(error),
+            Err(crate::native_preview::PersistError::PostRenameDirSync(error)) => {
+                // Disk already holds `next`: keep memory consistent and fail
+                // closed against further writes until reopened/verified.
+                self.store = next;
+                let msg = format!("DSH store replaced on disk but directory sync failed: {error}");
+                self.unavailable_reason = Some(msg.clone());
+                Err(msg)
+            }
+        }
     }
 
     pub fn seed_fixture(&mut self) -> Result<bool, String> {
@@ -239,8 +309,7 @@ impl DshNativeHost {
         let mut next = self.store.clone();
         let changed = next.seed_fixture()?;
         if changed {
-            Self::persist_store(&self.path, &next)?;
-            self.store = next;
+            self.commit_store(next)?;
         }
         Ok(changed)
     }
@@ -249,18 +318,14 @@ impl DshNativeHost {
         self.require_available()?;
         let mut next = self.store.clone();
         next.fixture_send(session_id, prompt)?;
-        Self::persist_store(&self.path, &next)?;
-        self.store = next;
-        Ok(())
+        self.commit_store(next)
     }
 
     pub fn fixture_set_config(&mut self, session_id: &str, config_id: &str, value: &str) -> Result<(), String> {
         self.require_available()?;
         let mut next = self.store.clone();
         next.fixture_set_config(session_id, config_id, value)?;
-        Self::persist_store(&self.path, &next)?;
-        self.store = next;
-        Ok(())
+        self.commit_store(next)
     }
 
     pub fn snapshot(&self) -> Value {
@@ -627,5 +692,69 @@ mod tests {
         assert_eq!(host.store.sessions[0].selected_model, before_model);
         assert_eq!(fs::read(&path).unwrap(), before_file);
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn ws03a_r3_dsh_persist_store_phases_and_caller_consistency() {
+        use crate::native_preview::PersistError;
+        let root = temp_dir("ws03a-r3-dsh-dir-sync");
+        let path = root.join("dsh-native-chat.json");
+
+        // 1. Direct helper test with distinct bytes.
+        let mut host = DshNativeHost::open(&path).unwrap();
+        host.seed_fixture().unwrap();
+        let before_bytes = fs::read(&path).unwrap();
+        let mut next = host.store.clone();
+        next.fixture_send("dsh-fixture-tab-1", "distinct-post-rename").unwrap();
+        let err = DshNativeHost::persist_store_with(
+            &path,
+            &next,
+            |t, b| fs::write(t, b),
+            |t, d| fs::rename(t, d),
+            |_| Err(std::io::Error::other("injected dsh dir sync fault")),
+        )
+        .unwrap_err();
+        assert!(matches!(err, PersistError::PostRenameDirSync(_)), "{err:?}");
+        let after_bytes = fs::read(&path).unwrap();
+        assert_ne!(before_bytes, after_bytes);
+        assert_eq!(DshNativeHost::open(&path).unwrap().store.sessions[0].messages.len(), next.sessions[0].messages.len());
+
+        // 2. Caller test: PreRename preserves memory & disk and stays available.
+        let mut host = DshNativeHost::open(&path).unwrap();
+        let before_len = host.store.sessions[0].messages.len();
+        let before_file = fs::read(&path).unwrap();
+        host.persist_hook = Some(Box::new(|_, _| Err(PersistError::PreRename("pre-rename boom".into()))));
+        let err = host.fixture_send("dsh-fixture-tab-1", "should-rollback").unwrap_err();
+        assert!(err.contains("pre-rename boom"), "{err}");
+        assert!(host.is_available());
+        assert_eq!(host.store.sessions[0].messages.len(), before_len);
+        assert_eq!(fs::read(&path).unwrap(), before_file);
+
+        // 3. Caller test: PostRenameDirSync adopts new state matching disk,
+        //    marks host unavailable (fail-closed), and restart matches memory.
+        host.persist_hook = Some(Box::new(|p, s| {
+            DshNativeHost::persist_store_with(
+                p,
+                s,
+                |t, b| fs::write(t, b),
+                |t, d| fs::rename(t, d),
+                |_| Err(std::io::Error::other("dir sync boom")),
+            )
+        }));
+        let err = host.fixture_send("dsh-fixture-tab-1", "post-rename-prompt").unwrap_err();
+        assert!(err.contains("directory sync failed"), "{err}");
+        assert!(!host.is_available());
+        assert_eq!(host.store.sessions[0].messages.len(), before_len + 2);
+        let reloaded = DshNativeHost::open_for_app(&path);
+        assert!(reloaded.is_available());
+        assert_eq!(reloaded.store.sessions[0].messages.len(), before_len + 2);
+        assert_eq!(
+            reloaded.store.sessions[0].messages.last().map(|m| m.text.as_str()),
+            host.store.sessions[0].messages.last().map(|m| m.text.as_str()),
+        );
+        // Further write on quarantined host fails closed.
+        assert!(host.fixture_send("dsh-fixture-tab-1", "blocked").is_err());
+
+        let _ = fs::remove_dir_all(root);
     }
 }

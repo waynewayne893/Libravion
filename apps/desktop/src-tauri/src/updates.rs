@@ -238,6 +238,7 @@ enum RecoveryFault {
     CopyMidway,
     AfterStageBeforeArchive,
     AfterArchiveBeforeSwap,
+    DirSyncAfterSwap,
     AfterSwapBeforeMarker,
 }
 
@@ -619,32 +620,68 @@ fn state_path(updater_dir: &Path) -> PathBuf {
     updater_dir.join("state.json")
 }
 
-fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
-    let parent = path.parent().ok_or_else(|| "写入路径缺少父目录".to_owned())?;
-    fs::create_dir_all(parent).map_err(|e| format!("创建目录失败：{e}"))?;
+fn write_atomic_with<W, R, D>(
+    path: &Path,
+    bytes: &[u8],
+    write_and_sync: W,
+    rename_fn: R,
+    dir_sync_fn: D,
+) -> Result<(), crate::native_preview::PersistError>
+where
+    W: FnOnce(&Path, &[u8]) -> std::io::Result<()>,
+    R: FnOnce(&Path, &Path) -> std::io::Result<()>,
+    D: FnOnce(&Path) -> std::io::Result<()>,
+{
+    use crate::native_preview::PersistError;
+    let parent = path
+        .parent()
+        .ok_or_else(|| PersistError::PreRename("写入路径缺少父目录".to_owned()))?;
+    fs::create_dir_all(parent)
+        .map_err(|e| PersistError::PreRename(format!("创建目录失败：{e}")))?;
     let tmp = parent.join(format!(
         ".{}.tmp-{}",
         path.file_name().and_then(|v| v.to_str()).unwrap_or("state"),
         std::process::id()
     ));
-    let mut file = fs::File::create(&tmp).map_err(|e| format!("创建临时文件失败：{e}"))?;
-    use std::io::Write;
-    file.write_all(bytes)
-        .and_then(|_| file.sync_all())
-        .map_err(|e| {
-            let _ = fs::remove_file(&tmp);
-            format!("写入临时文件失败：{e}")
-        })?;
-    drop(file);
-    fs::rename(&tmp, path).map_err(|e| {
+    write_and_sync(&tmp, bytes).map_err(|e| {
         let _ = fs::remove_file(&tmp);
-        format!("替换状态文件失败：{e}")
-    })
+        PersistError::PreRename(format!("写入临时文件失败：{e}"))
+    })?;
+    rename_fn(&tmp, path).map_err(|e| {
+        let _ = fs::remove_file(&tmp);
+        PersistError::PreRename(format!("替换状态文件失败：{e}"))
+    })?;
+    dir_sync_fn(path)
+        .map_err(|e| PersistError::PostRenameDirSync(format!("替换状态文件后同步目录失败：{e}")))
+}
+
+fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), crate::native_preview::PersistError> {
+    use std::io::Write;
+    write_atomic_with(
+        path,
+        bytes,
+        |tmp, data| {
+            let mut file = fs::File::create(tmp)?;
+            file.write_all(data)?;
+            file.sync_all()?;
+            Ok(())
+        },
+        |tmp, dest| fs::rename(tmp, dest),
+        crate::native_preview::sync_parent_dir,
+    )
+}
+
+fn write_json_phase<T: Serialize>(
+    path: &Path,
+    value: &T,
+) -> Result<(), crate::native_preview::PersistError> {
+    let bytes = serde_json::to_vec_pretty(value)
+        .map_err(|e| crate::native_preview::PersistError::PreRename(format!("序列化失败：{e}")))?;
+    write_atomic(path, &bytes)
 }
 
 fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<(), String> {
-    let bytes = serde_json::to_vec_pretty(value).map_err(|e| format!("序列化失败：{e}"))?;
-    write_atomic(path, &bytes)
+    write_json_phase(path, value).map_err(|e| e.to_string())
 }
 
 fn quarantine(path: &Path, label: &str) -> Option<String> {
@@ -779,17 +816,37 @@ impl Service {
     }
 
     pub fn set_channel(&self, channel: Channel) -> Result<StatusView, String> {
+        self.set_channel_with(channel, |path, settings| write_json_phase(path, settings))
+    }
+
+    fn set_channel_with<F>(&self, channel: Channel, writer: F) -> Result<StatusView, String>
+    where
+        F: FnOnce(&Path, &Settings) -> Result<(), crate::native_preview::PersistError>,
+    {
         self.check_workspace()?;
         let mut inner = self.inner.lock().map_err(|_| "更新状态已锁定".to_owned())?;
         if inner.phase != Phase::Idle {
             return Err("更新处理中，不能切换通道".into());
         }
-        inner.settings.channel = channel;
-        inner.candidate = None;
-        let settings = inner.settings.clone();
-        drop(inner);
-        write_json(&settings_path(&self.updater_dir), &settings)?;
-        Ok(self.status())
+        let mut next_settings = inner.settings.clone();
+        next_settings.channel = channel;
+        match writer(&settings_path(&self.updater_dir), &next_settings) {
+            Ok(()) => {
+                inner.settings = next_settings;
+                inner.candidate = None;
+                drop(inner);
+                Ok(self.status())
+            }
+            Err(crate::native_preview::PersistError::PreRename(error)) => Err(error),
+            Err(crate::native_preview::PersistError::PostRenameDirSync(error)) => {
+                // Disk already holds `next_settings`; adopt in memory so state
+                // matches disk and surface an explicit durability warning.
+                inner.settings = next_settings;
+                inner.candidate = None;
+                inner.warning = Some(format!("更新通道设置已写入但目录同步未确认：{error}"));
+                Err(error)
+            }
+        }
     }
 
     /// Called by every path that can start, resume or advance an Agent task.
@@ -1085,10 +1142,24 @@ impl Service {
         to: &str,
         db: &Mutex<Store>,
     ) -> Result<String, String> {
+        self.create_snapshot_with(kind, from, to, db, crate::native_preview::sync_parent_dir)
+    }
+
+    fn create_snapshot_with<D>(
+        &self,
+        kind: &str,
+        from: &str,
+        to: &str,
+        db: &Mutex<Store>,
+        dir_sync_fn: D,
+    ) -> Result<String, String>
+    where
+        D: FnOnce(&Path) -> std::io::Result<()>,
+    {
         self.check_workspace()?;
         let (id, staging, final_dir) = self.snapshot_paths(kind, from, to)?;
         let staged_workspace = staging.join("workspace-v1");
-        let result = (|| -> Result<u32, String> {
+        let pre_rename = (|| -> Result<(), String> {
             fs::create_dir_all(&staged_workspace)
                 .map_err(|e| format!("创建快照工作区失败：{e}"))?;
             let staged_db = staged_workspace.join("workspace.sqlite3");
@@ -1121,11 +1192,20 @@ impl Service {
             write_json(&staging.join("snapshot.json"), &manifest)?;
             fs::rename(&staging, &final_dir)
                 .map_err(|e| format!("提交更新前快照失败：{e}"))?;
-            Ok(db_version)
+            Ok(())
         })();
-        if let Err(error) = result {
+        if let Err(error) = pre_rename {
             let _ = fs::remove_dir_all(&staging);
             return Err(error);
+        }
+        // Snapshot directory is already published at `final_dir`; do NOT remove
+        // it or pretend publish did not occur if directory fsync fails.
+        if let Err(error) = dir_sync_fn(&final_dir) {
+            let msg = format!("提交更新前快照后同步目录失败（快照目录已发布）：{error}");
+            if let Ok(mut inner) = self.inner.lock() {
+                inner.warning = Some(msg.clone());
+            }
+            return Err(msg);
         }
         Ok(id)
     }
@@ -1133,16 +1213,26 @@ impl Service {
     fn mark_pending(&self, kind: &str, from: &str, to: &str, snapshot: &str) -> Result<(), String> {
         self.check_workspace()?;
         let mut inner = self.inner.lock().map_err(|_| "更新状态已锁定".to_owned())?;
-        inner.state.pending = Some(Pending {
+        let mut next = inner.state.clone();
+        next.pending = Some(Pending {
             kind: kind.to_owned(),
             from_version: from.to_owned(),
             to_version: to.to_owned(),
             snapshot: snapshot.to_owned(),
             started_at: now_secs(),
         });
-        let state = inner.state.clone();
-        drop(inner);
-        write_json(&state_path(&self.updater_dir), &state)
+        match write_json_phase(&state_path(&self.updater_dir), &next) {
+            Ok(()) => {
+                inner.state = next;
+                Ok(())
+            }
+            Err(crate::native_preview::PersistError::PreRename(error)) => Err(error),
+            Err(crate::native_preview::PersistError::PostRenameDirSync(error)) => {
+                inner.state = next;
+                inner.warning = Some(format!("更新待处理标记已写入但目录同步未确认：{error}"));
+                Err(error)
+            }
+        }
     }
 
     fn clear_pending(&self) {
@@ -1415,6 +1505,14 @@ impl Service {
                 format!("切换已校验的恢复副本失败，正式库尚未替换：{e}")
             })?;
         }
+        // Always fsync the parent directory on both fresh swap and retry so a
+        // prior post-rename directory-sync failure is durably completed before
+        // advancing the restore marker to "swapped".
+        if fault == Some(RecoveryFault::DirSyncAfterSwap) {
+            return Err("注入故障：正式库已切换、目录同步未确认".into());
+        }
+        crate::native_preview::sync_parent_dir(db_path)
+            .map_err(|e| format!("切换已校验的恢复副本后同步目录失败：{e}"))?;
         if fault == Some(RecoveryFault::AfterSwapBeforeMarker) {
             return Err("注入故障：正式库已切换、恢复标记更新前中断".into());
         }
@@ -1492,8 +1590,15 @@ impl Service {
                 next.last_good_version = Some(current);
             }
             next.last_db_user_version = Some(db_user_version);
-            write_json(&state_path(&self.updater_dir), &next)?;
-            inner.state = next;
+            match write_json_phase(&state_path(&self.updater_dir), &next) {
+                Ok(()) => inner.state = next,
+                Err(crate::native_preview::PersistError::PreRename(error)) => return Err(error),
+                Err(crate::native_preview::PersistError::PostRenameDirSync(error)) => {
+                    inner.state = next;
+                    inner.warning = Some(format!("更新状态已写入但目录同步未确认：{error}"));
+                    return Err(error);
+                }
+            }
             return Ok(None);
         };
 
@@ -1575,10 +1680,19 @@ impl Service {
         next.last_good_version = Some(current);
         next.last_db_user_version = Some(db_user_version);
         next.last_outcome = Some(outcome.clone());
-        // Persist the settlement before archiving the marker: if this write
-        // fails, pending+marker remain authoritative for a later retry.
-        write_json(&state_path(&self.updater_dir), &next)?;
-        inner.state = next;
+        // Persist the settlement before archiving the marker: if a pre-rename
+        // write fails, pending+marker remain authoritative for a later retry.
+        // If directory fsync fails after rename, adopt `next` in memory to stay
+        // consistent with disk and surface a durability warning.
+        match write_json_phase(&state_path(&self.updater_dir), &next) {
+            Ok(()) => inner.state = next,
+            Err(crate::native_preview::PersistError::PreRename(error)) => return Err(error),
+            Err(crate::native_preview::PersistError::PostRenameDirSync(error)) => {
+                inner.state = next;
+                inner.warning = Some(format!("更新结算已写入但目录同步未确认：{error}"));
+                return Err(error);
+            }
+        }
         drop(inner);
         if let Some(marker) = recovered_marker {
             let _ = self.archive_restore_marker(&marker);
@@ -2320,6 +2434,7 @@ mod tests {
             RecoveryFault::CopyMidway,
             RecoveryFault::AfterStageBeforeArchive,
             RecoveryFault::AfterArchiveBeforeSwap,
+            RecoveryFault::DirSyncAfterSwap,
             RecoveryFault::AfterSwapBeforeMarker,
         ] {
             let label = format!("recover-{fault:?}");
@@ -2357,7 +2472,7 @@ mod tests {
                     assert!(!db_path.exists(), "official DB is mid-switch");
                     assert_eq!(fs::read(&archived_db).unwrap(), truncated);
                 }
-                RecoveryFault::AfterSwapBeforeMarker => {
+                RecoveryFault::DirSyncAfterSwap | RecoveryFault::AfterSwapBeforeMarker => {
                     assert_eq!(fs::read(&db_path).unwrap(), snapshot_bytes);
                     assert_eq!(fs::read(&archived_db).unwrap(), truncated);
                     assert_eq!(marker.stage, "prepared");
@@ -2663,5 +2778,172 @@ mod tests {
         assert_eq!(digest.len(), 64);
         assert!(verify_downloaded_bytes(b"payload", &digest).is_ok());
         assert!(verify_downloaded_bytes(b"tampered", &digest).is_err());
+    }
+
+    #[test]
+    fn ws03a_rollback_schema_and_persistence_gates_enforce_monotonic_bounds() {
+        // Workspace DB schema and persistence format rollback gates must reject
+        // any target older than the current live format and allow equal/newer.
+        let current_schema = crate::store::WORKSPACE_SCHEMA_VERSION;
+        assert!(!rollback_schema_allowed(current_schema, current_schema - 1));
+        assert!(rollback_schema_allowed(current_schema, current_schema));
+        assert!(rollback_schema_allowed(current_schema, current_schema + 1));
+        assert!(!rollback_persistence_allowed(PERSISTENCE_FORMAT_VERSION - 1));
+        assert!(rollback_persistence_allowed(PERSISTENCE_FORMAT_VERSION));
+        assert!(rollback_persistence_allowed(PERSISTENCE_FORMAT_VERSION + 1));
+
+        // Read-only alignment boundary with macOS Provider durable storage:
+        // workspace snapshots and data roots stay scoped to workspace-v1/ and
+        // updater/, never referencing chat-only/lease.sqlite3 or codex-home/.
+        let root = temp_root("ws03a-provider-boundary");
+        let data = app_data(&root);
+        let service = Service::load(&data, "2.0.0").unwrap();
+        let db = Mutex::new(Store::open(&data.workspace_dir.join("workspace.sqlite3")).unwrap());
+        let id = service.create_snapshot("install", "1.0.0", "2.0.0", &db).unwrap();
+        let snap = root.join("updater/snapshots").join(id).join("workspace-v1");
+        assert!(!snap.join("chat-only/lease.sqlite3").exists());
+        assert!(!snap.join("codex-home").exists());
+        assert!(snap.join("workspace.sqlite3").is_file());
+        drop(db);
+    }
+
+    #[test]
+    fn ws03a_write_atomic_syncs_parent_dir_and_propagates_faults() {
+        use std::cell::{Cell, RefCell};
+        let dir = temp_root("ws03a-write-atomic-sync");
+        let target = dir.join("state.json");
+        fs::write(&target, b"{\"prior\":true}").unwrap();
+
+        let order = RefCell::new(Vec::new());
+        write_atomic_with(
+            &target,
+            b"{\"next\":true}",
+            |tmp, data| {
+                order.borrow_mut().push("write_and_sync");
+                fs::write(tmp, data)
+            },
+            |tmp, dest| {
+                order.borrow_mut().push("rename");
+                fs::rename(tmp, dest)
+            },
+            |dest| {
+                assert_eq!(dest, target);
+                order.borrow_mut().push("dir_sync");
+                Ok(())
+            },
+        )
+        .unwrap();
+        assert_eq!(*order.borrow(), vec!["write_and_sync", "rename", "dir_sync"]);
+        assert_eq!(fs::read(&target).unwrap(), b"{\"next\":true}");
+
+        // Injected directory-sync failure uses distinct bytes and returns
+        // PostRenameDirSync while confirming target file was already replaced.
+        let err = write_atomic_with(
+            &target,
+            b"{\"after_fail\":true}",
+            |tmp, data| fs::write(tmp, data),
+            |tmp, dest| fs::rename(tmp, dest),
+            |_| Err(std::io::Error::other("injected dir sync failure")),
+        )
+        .unwrap_err();
+        assert!(
+            matches!(&err, crate::native_preview::PersistError::PostRenameDirSync(m) if m.contains("同步目录失败")),
+            "{err:?}"
+        );
+        assert_eq!(fs::read(&target).unwrap(), b"{\"after_fail\":true}");
+
+        // Injected write failure preserves prior file and skips rename/dir_sync.
+        fs::write(&target, b"{\"keep\":true}").unwrap();
+        let called_after_write = Cell::new(false);
+        let err = write_atomic_with(
+            &target,
+            b"{\"broken\":true}",
+            |tmp, _| {
+                fs::write(tmp, b"partial")?;
+                Err(std::io::Error::other("injected write/sync failure"))
+            },
+            |_, _| {
+                called_after_write.set(true);
+                Ok(())
+            },
+            |_| {
+                called_after_write.set(true);
+                Ok(())
+            },
+        )
+        .unwrap_err();
+        assert!(!called_after_write.get());
+        assert_eq!(fs::read(&target).unwrap(), b"{\"keep\":true}");
+        assert!(
+            matches!(&err, crate::native_preview::PersistError::PreRename(m) if m.contains("写入临时文件失败")),
+            "{err:?}"
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn ws03a_r3_set_channel_and_snapshot_post_rename_dir_sync_consistency() {
+        use crate::native_preview::PersistError;
+        let root = temp_root("ws03a-r3-updates-dir-sync");
+        let (data, _, _) = seed_install(&root);
+        let service = Service::load(&data, "1.0.0").unwrap();
+
+        // 1. set_channel PreRename leaves memory & disk unchanged.
+        let before_ch = service.status().channel;
+        let err = service
+            .set_channel_with(Channel::Stable, |_, _| {
+                Err(PersistError::PreRename("pre-rename channel fault".into()))
+            })
+            .unwrap_err();
+        assert!(err.contains("pre-rename channel fault"), "{err}");
+        assert_eq!(service.status().channel, before_ch);
+
+        // 2. set_channel PostRenameDirSync replaces disk, updates memory to match,
+        //    records warning, and reload sees the exact same channel.
+        let err = service
+            .set_channel_with(Channel::Stable, |p, s| {
+                let bytes = serde_json::to_vec_pretty(s).unwrap();
+                write_atomic_with(
+                    p,
+                    &bytes,
+                    |t, d| fs::write(t, d),
+                    |t, d| fs::rename(t, d),
+                    |_| Err(std::io::Error::other("channel dir sync boom")),
+                )
+            })
+            .unwrap_err();
+        assert!(err.contains("channel dir sync boom"), "{err}");
+        assert_eq!(service.status().channel, Channel::Stable);
+        assert!(service.status().warning.as_deref().is_some_and(|w| w.contains("目录同步未确认")));
+        let reloaded = Service::load(&data, "1.0.0").unwrap();
+        assert_eq!(reloaded.status().channel, Channel::Stable);
+
+        // 3. create_snapshot dir-sync fault leaves published final_dir intact and sets warning.
+        let db_path = data.workspace_dir.join("workspace.sqlite3");
+        let store = Store::open(&db_path).unwrap();
+        let db = Mutex::new(store);
+        let snaps_before: Vec<_> = fs::read_dir(data.data_root.join("updater/snapshots"))
+            .unwrap()
+            .filter_map(Result::ok)
+            .map(|e| e.file_name())
+            .collect();
+        let err = service
+            .create_snapshot_with("install", "1.0.0", "2.0.0", &db, |_| {
+                Err(std::io::Error::other("snapshot dir sync boom"))
+            })
+            .unwrap_err();
+        assert!(err.contains("快照目录已发布"), "{err}");
+        assert!(service.status().warning.as_deref().is_some_and(|w| w.contains("快照目录已发布")));
+        let snaps_after: Vec<_> = fs::read_dir(data.data_root.join("updater/snapshots"))
+            .unwrap()
+            .filter_map(Result::ok)
+            .map(|e| e.file_name())
+            .collect();
+        assert_eq!(
+            snaps_after.len(),
+            snaps_before.len() + 1,
+            "published snapshot dir must NOT be deleted on post-rename dir-sync error"
+        );
+        let _ = fs::remove_dir_all(&root);
     }
 }

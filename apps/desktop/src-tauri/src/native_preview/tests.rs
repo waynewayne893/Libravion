@@ -1902,3 +1902,740 @@ fn minimax_live_native_terminal_settles_through_the_host() {
     assert_eq!(stored.sessions[0].turns[0].outcome.as_ref().unwrap().stop_reason, "end_turn");
     assert!(h.close());
 }
+
+#[test]
+fn ws03a_completed_turn_without_outcome_or_bad_identity_downgrades_and_locks() {
+    let dir = temp_root("ws03a-bad-completed");
+    let path = dir.join("preview.json");
+    let book = json!({
+        "schema": 1,
+        "sessions": [
+            {
+                "id": "s-missing-outcome",
+                "agent": "dsh",
+                "title": "missing",
+                "nativeSessionId": "ns-1",
+                "cwd": "/synthetic",
+                "createdAt": 1,
+                "model": null,
+                "effort": null,
+                "config": null,
+                "turns": [{
+                    "request": "r-1",
+                    "prompt": "hi",
+                    "state": "completed",
+                    "outcome": null,
+                    "cancelRegistered": false,
+                    "reconciled": true
+                }]
+            },
+            {
+                "id": "s-mismatched-request",
+                "agent": "dsh",
+                "title": "mismatch",
+                "nativeSessionId": "ns-2",
+                "cwd": "/synthetic",
+                "createdAt": 1,
+                "model": null,
+                "effort": null,
+                "config": null,
+                "turns": [{
+                    "request": "r-2",
+                    "prompt": "hi",
+                    "state": "completed",
+                    "outcome": {
+                        "runtimeId": "rt",
+                        "sessionId": "ns-2",
+                        "requestId": "other-req",
+                        "jsonRpcId": 1,
+                        "text": "ok",
+                        "messageId": null,
+                        "stopReason": "end_turn",
+                        "businessResult": "text",
+                        "usageUpdates": [],
+                        "textChunks": 1,
+                        "permissionRequested": false,
+                        "stopConfirmed": false
+                    },
+                    "cancelRegistered": false,
+                    "reconciled": true
+                }]
+            },
+            {
+                "id": "s-mismatched-session",
+                "agent": "dsh",
+                "title": "bad-sid",
+                "nativeSessionId": "ns-3",
+                "cwd": "/synthetic",
+                "createdAt": 1,
+                "model": null,
+                "effort": null,
+                "config": null,
+                "turns": [{
+                    "request": "r-3",
+                    "prompt": "hi",
+                    "state": "completed",
+                    "outcome": {
+                        "runtimeId": "rt",
+                        "sessionId": "foreign-sid",
+                        "requestId": "r-3",
+                        "jsonRpcId": 1,
+                        "text": "ok",
+                        "messageId": null,
+                        "stopReason": "end_turn",
+                        "businessResult": "text",
+                        "usageUpdates": [],
+                        "textChunks": 1,
+                        "permissionRequested": false,
+                        "stopConfirmed": false
+                    },
+                    "cancelRegistered": false,
+                    "reconciled": true
+                }]
+            },
+            {
+                "id": "s-empty-runtime",
+                "agent": "dsh",
+                "title": "empty-rt",
+                "nativeSessionId": "ns-rt",
+                "cwd": "/synthetic",
+                "createdAt": 1,
+                "model": null,
+                "effort": null,
+                "config": null,
+                "turns": [{
+                    "request": "r-empty-rt",
+                    "prompt": "hi",
+                    "state": "completed",
+                    "outcome": {
+                        "runtimeId": "   ",
+                        "sessionId": "ns-rt",
+                        "requestId": "r-empty-rt",
+                        "jsonRpcId": 1,
+                        "text": "ok",
+                        "messageId": null,
+                        "stopReason": "end_turn",
+                        "businessResult": "text",
+                        "usageUpdates": [],
+                        "textChunks": 1,
+                        "permissionRequested": false,
+                        "stopConfirmed": false
+                    },
+                    "cancelRegistered": false,
+                    "reconciled": true
+                }]
+            },
+            {
+                "id": "s-empty-req",
+                "agent": "dsh",
+                "title": "empty-req",
+                "nativeSessionId": "ns-req",
+                "cwd": "/synthetic",
+                "createdAt": 1,
+                "model": null,
+                "effort": null,
+                "config": null,
+                "turns": [{
+                    "request": "r-empty-req",
+                    "prompt": "hi",
+                    "state": "completed",
+                    "outcome": {
+                        "runtimeId": "rt",
+                        "sessionId": "ns-req",
+                        "requestId": "",
+                        "jsonRpcId": 1,
+                        "text": "ok",
+                        "messageId": null,
+                        "stopReason": "end_turn",
+                        "businessResult": "text",
+                        "usageUpdates": [],
+                        "textChunks": 1,
+                        "permissionRequested": false,
+                        "stopConfirmed": false
+                    },
+                    "cancelRegistered": false,
+                    "reconciled": true
+                }]
+            },
+            {
+                "id": "s-empty-sid",
+                "agent": "dsh",
+                "title": "empty-sid",
+                "nativeSessionId": "ns-sid",
+                "cwd": "/synthetic",
+                "createdAt": 1,
+                "model": null,
+                "effort": null,
+                "config": null,
+                "turns": [{
+                    "request": "r-empty-sid",
+                    "prompt": "hi",
+                    "state": "completed",
+                    "outcome": {
+                        "runtimeId": "rt",
+                        "sessionId": "",
+                        "requestId": "r-empty-sid",
+                        "jsonRpcId": 1,
+                        "text": "ok",
+                        "messageId": null,
+                        "stopReason": "end_turn",
+                        "businessResult": "text",
+                        "usageUpdates": [],
+                        "textChunks": 1,
+                        "permissionRequested": false,
+                        "stopConfirmed": false
+                    },
+                    "cancelRegistered": false,
+                    "reconciled": true
+                }]
+            },
+            {
+                "id": "s-no-native",
+                "agent": "dsh",
+                "title": "no-native",
+                "nativeSessionId": null,
+                "cwd": "/synthetic",
+                "createdAt": 1,
+                "model": null,
+                "effort": null,
+                "config": null,
+                "turns": [{
+                    "request": "r-no-native",
+                    "prompt": "hi",
+                    "state": "completed",
+                    "outcome": {
+                        "runtimeId": "rt",
+                        "sessionId": "ghost",
+                        "requestId": "r-no-native",
+                        "jsonRpcId": 1,
+                        "text": "ok",
+                        "messageId": null,
+                        "stopReason": "end_turn",
+                        "businessResult": "text",
+                        "usageUpdates": [],
+                        "textChunks": 1,
+                        "permissionRequested": false,
+                        "stopConfirmed": false
+                    },
+                    "cancelRegistered": false,
+                    "reconciled": true
+                }]
+            }
+        ]
+    });
+    std::fs::write(&path, serde_json::to_vec(&book).unwrap()).unwrap();
+    let loaded = load_book(&path).unwrap();
+    assert_eq!(loaded.sessions.len(), 7);
+    for session in &loaded.sessions {
+        assert_eq!(session.turns[0].state, "unknown", "{}", session.id);
+        assert!(!session.turns[0].reconciled, "{}", session.id);
+        assert!(session_locked(session), "{}", session.id);
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn ws03a_load_book_rejects_corrupt_schema_bad_result_and_duplicate_requests() {
+    let dir = temp_root("ws03a-reject-book");
+    let path = dir.join("preview.json");
+
+    std::fs::write(&path, b"{corrupt").unwrap();
+    assert!(load_book(&path).is_err());
+
+    std::fs::write(&path, br#"{"schema":99,"sessions":[]}"#).unwrap();
+    assert!(load_book(&path).is_err());
+
+    let bad_business = json!({
+        "schema": 1,
+        "sessions": [{
+            "id": "s-1", "agent": "dsh", "title": "t", "nativeSessionId": "ns",
+            "cwd": "/s", "createdAt": 1, "model": null, "effort": null, "config": null,
+            "turns": [{
+                "request": "r-1", "prompt": "p", "state": "completed",
+                "outcome": {
+                    "runtimeId": "rt", "sessionId": "ns", "requestId": "r-1",
+                    "jsonRpcId": 1, "text": "x", "messageId": null,
+                    "stopReason": "end_turn", "businessResult": "invented",
+                    "usageUpdates": [], "textChunks": 1, "permissionRequested": false, "stopConfirmed": false
+                },
+                "cancelRegistered": false, "reconciled": false
+            }]
+        }]
+    });
+    std::fs::write(&path, serde_json::to_vec(&bad_business).unwrap()).unwrap();
+    assert!(load_book(&path).is_err());
+
+    let dup_req = json!({
+        "schema": 1,
+        "sessions": [{
+            "id": "s-1", "agent": "dsh", "title": "t", "nativeSessionId": "ns",
+            "cwd": "/s", "createdAt": 1, "model": null, "effort": null, "config": null,
+            "turns": [
+                { "request": "dup", "prompt": "a", "state": "notSent", "outcome": null, "cancelRegistered": false, "reconciled": false },
+                { "request": "dup", "prompt": "b", "state": "notSent", "outcome": null, "cancelRegistered": false, "reconciled": false }
+            ]
+        }]
+    });
+    std::fs::write(&path, serde_json::to_vec(&dup_req).unwrap()).unwrap();
+    assert!(load_book(&path).is_err());
+
+    let empty_req = json!({
+        "schema": 1,
+        "sessions": [{
+            "id": "s-1", "agent": "dsh", "title": "t", "nativeSessionId": "ns",
+            "cwd": "/s", "createdAt": 1, "model": null, "effort": null, "config": null,
+            "turns": [
+                { "request": "   ", "prompt": "a", "state": "notSent", "outcome": null, "cancelRegistered": false, "reconciled": false }
+            ]
+        }]
+    });
+    std::fs::write(&path, serde_json::to_vec(&empty_req).unwrap()).unwrap();
+    assert!(load_book(&path).is_err());
+
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn ws03a_valid_completed_and_notsent_turns_survive_atomic_roundtrip() {
+    let dir = temp_root("ws03a-roundtrip");
+    let path = dir.join("preview.json");
+    let book = Book {
+        schema: PREVIEW_SCHEMA,
+        sessions: vec![SessionRecord {
+            id: "s-valid".into(),
+            agent: "dsh".into(),
+            title: "valid".into(),
+            project_id: None,
+            native_session_id: Some("ns-1".into()),
+            cwd: "/synthetic".into(),
+            created_at: 1,
+            model: None,
+            effort: None,
+            config: None,
+            selection_drift: None,
+            turns: vec![
+                TurnRecord {
+                    request: "r-ok".into(),
+                    prompt: "hello".into(),
+                    state: "completed".into(),
+                    outcome: Some(AcpPromptOutcome {
+                        runtime_id: "rt".into(),
+                        session_id: "ns-1".into(),
+                        request_id: "r-ok".into(),
+                        json_rpc_id: 1,
+                        text: "world".into(),
+                        message_id: None,
+                        stop_reason: "end_turn".into(),
+                        business_result: AcpBusinessResult::Text,
+                        usage_updates: Vec::new(),
+                        text_chunks: 1,
+                        permission_requested: false,
+                        stop_confirmed: false,
+                    }),
+                    cancel_registered: false,
+                    reconciled: false,
+                },
+                TurnRecord {
+                    request: "r-notsent".into(),
+                    prompt: "skipped".into(),
+                    state: "notSent".into(),
+                    outcome: None,
+                    cancel_registered: false,
+                    reconciled: false,
+                },
+            ],
+        }],
+    };
+    persist_book(&path, &book).unwrap();
+    assert!(!path.with_extension("json.tmp").exists());
+    let loaded = load_book(&path).unwrap();
+    assert!(!session_locked(&loaded.sessions[0]));
+    assert_eq!(loaded.sessions[0].turns[0].state, "completed");
+    assert_eq!(loaded.sessions[0].turns[1].state, "notSent");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn ws03a_persist_book_orders_file_sync_rename_dir_sync_and_handles_faults() {
+    use std::cell::{Cell, RefCell};
+    let dir = temp_root("ws03a-persist-faults");
+    let path = dir.join("preview.json");
+    let prior = br#"{"schema":1,"sessions":[]}"#;
+    std::fs::write(&path, prior).unwrap();
+    let book = Book::default();
+    let tmp = path.with_extension("json.tmp");
+
+    // 1. Exact ordering: write_and_sync -> rename -> dir_sync.
+    let order = RefCell::new(Vec::new());
+    persist_book_with(
+        &path,
+        &book,
+        |t, bytes| {
+            order.borrow_mut().push("write_and_sync");
+            std::fs::write(t, bytes)
+        },
+        |t, dest| {
+            order.borrow_mut().push("rename");
+            std::fs::rename(t, dest)
+        },
+        |dest| {
+            assert_eq!(dest, path);
+            order.borrow_mut().push("dir_sync");
+            Ok(())
+        },
+    )
+    .unwrap();
+    assert_eq!(*order.borrow(), vec!["write_and_sync", "rename", "dir_sync"]);
+    assert!(!tmp.exists());
+    let expected = std::fs::read(&path).unwrap();
+
+    // 2. Write/sync fault preserves prior bytes, cleans tmp, skips rename & dir_sync.
+    let later_called = Cell::new(false);
+    let err = persist_book_with(
+        &path,
+        &book,
+        |t, _| {
+            std::fs::write(t, b"partial")?;
+            Err(std::io::Error::other("injected write/sync fault"))
+        },
+        |_, _| {
+            later_called.set(true);
+            Ok(())
+        },
+        |_| {
+            later_called.set(true);
+            Ok(())
+        },
+    )
+    .unwrap_err();
+    assert!(matches!(&err, PersistError::PreRename(m) if m.contains("injected write/sync fault")), "{err:?}");
+    assert!(!later_called.get());
+    assert!(!tmp.exists());
+    assert_eq!(std::fs::read(&path).unwrap(), expected);
+
+    // 3. Rename fault preserves prior bytes, cleans tmp, skips dir_sync.
+    let dir_sync_called = Cell::new(false);
+    let err = persist_book_with(
+        &path,
+        &book,
+        |t, bytes| std::fs::write(t, bytes),
+        |_, _| Err(std::io::Error::other("injected rename fault")),
+        |_| {
+            dir_sync_called.set(true);
+            Ok(())
+        },
+    )
+    .unwrap_err();
+    assert!(matches!(&err, PersistError::PreRename(m) if m.contains("injected rename fault")), "{err:?}");
+    assert!(!dir_sync_called.get());
+    assert!(!tmp.exists());
+    assert_eq!(std::fs::read(&path).unwrap(), expected);
+
+    // 4. Directory-sync fault uses DISTINCT bytes and returns PostRenameDirSync
+    //    while proving the target file on disk was already replaced.
+    let distinct_book = Book {
+        schema: PREVIEW_SCHEMA,
+        sessions: vec![SessionRecord {
+            id: "distinct-after-dir-sync-fail".into(),
+            agent: "dsh".into(),
+            title: "Distinct".into(),
+            project_id: None,
+            native_session_id: None,
+            cwd: "/synthetic".into(),
+            created_at: 42,
+            model: None,
+            effort: None,
+            config: None,
+            selection_drift: None,
+            turns: vec![],
+        }],
+    };
+    let before_distinct = std::fs::read(&path).unwrap();
+    let err = persist_book_with(
+        &path,
+        &distinct_book,
+        |t, bytes| std::fs::write(t, bytes),
+        |t, dest| std::fs::rename(t, dest),
+        |_| Err(std::io::Error::other("injected dir sync fault")),
+    )
+    .unwrap_err();
+    assert!(
+        matches!(&err, PersistError::PostRenameDirSync(m) if m.contains("sync preview state directory")),
+        "{err:?}"
+    );
+    let after_distinct = std::fs::read(&path).unwrap();
+    assert_ne!(before_distinct, after_distinct, "post-rename dir-sync fault must reflect replaced file");
+    assert!(!tmp.exists());
+    assert_eq!(load_book(&path).unwrap().sessions[0].id, "distinct-after-dir-sync-fail");
+
+    // 5. Real parent-dir fsync succeeds on existing dir and fails on missing dir.
+    sync_parent_dir(&path).unwrap();
+    #[cfg(unix)]
+    assert!(sync_parent_dir(&dir.join("missing-subdir/preview.json")).is_err());
+
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn ws03a_pending_reconciled_and_contradictory_notsent_fail_closed() {
+    let dir = temp_root("ws03a-abnormal-turns");
+    let path = dir.join("preview.json");
+    let book = json!({
+        "schema": 1,
+        "sessions": [
+            {
+                "id": "s-pending-reconciled",
+                "agent": "dsh",
+                "title": "pending-reconciled",
+                "nativeSessionId": "ns-p",
+                "cwd": "/synthetic",
+                "createdAt": 1,
+                "model": null,
+                "effort": null,
+                "config": null,
+                "turns": [{
+                    "request": "r-p",
+                    "prompt": "hi",
+                    "state": "pending",
+                    "outcome": null,
+                    "cancelRegistered": false,
+                    "reconciled": true
+                }]
+            },
+            {
+                "id": "s-notsent-with-outcome",
+                "agent": "dsh",
+                "title": "notsent-outcome",
+                "nativeSessionId": "ns-n",
+                "cwd": "/synthetic",
+                "createdAt": 1,
+                "model": null,
+                "effort": null,
+                "config": null,
+                "turns": [{
+                    "request": "r-n",
+                    "prompt": "hi",
+                    "state": "notSent",
+                    "outcome": {
+                        "runtimeId": "rt",
+                        "sessionId": "ns-n",
+                        "requestId": "r-n",
+                        "jsonRpcId": 1,
+                        "text": "contradictory",
+                        "messageId": null,
+                        "stopReason": "end_turn",
+                        "businessResult": "text",
+                        "usageUpdates": [],
+                        "textChunks": 1,
+                        "permissionRequested": false,
+                        "stopConfirmed": false
+                    },
+                    "cancelRegistered": false,
+                    "reconciled": false
+                }]
+            },
+            {
+                "id": "s-garbled-reconciled",
+                "agent": "dsh",
+                "title": "garbled",
+                "nativeSessionId": "ns-g",
+                "cwd": "/synthetic",
+                "createdAt": 1,
+                "model": null,
+                "effort": null,
+                "config": null,
+                "turns": [{
+                    "request": "r-g",
+                    "prompt": "hi",
+                    "state": "bogus_state",
+                    "outcome": null,
+                    "cancelRegistered": false,
+                    "reconciled": true
+                }]
+            }
+        ]
+    });
+    std::fs::write(&path, serde_json::to_vec(&book).unwrap()).unwrap();
+    let loaded = load_book(&path).unwrap();
+    assert_eq!(loaded.sessions[0].turns[0].state, "unknown");
+    assert!(!loaded.sessions[0].turns[0].reconciled);
+    assert!(session_locked(&loaded.sessions[0]));
+    assert_eq!(loaded.sessions[1].turns[0].state, "unknown");
+    assert!(!loaded.sessions[1].turns[0].reconciled);
+    assert!(session_locked(&loaded.sessions[1]));
+    assert!(!loaded.sessions[2].turns[0].reconciled);
+    assert!(session_locked(&loaded.sessions[2]));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn ws03a_r3_host_send_pre_rename_and_post_rename_dir_sync_consistency() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+
+    // 1. Pre-send PreRename failure rolls back in memory and leaves disk untouched.
+    {
+        let root = temp_root("ws03a-r3-presend-pre");
+        let calls = Arc::new(AtomicUsize::new(0));
+        let calls_hook = Arc::clone(&calls);
+        let h = host_at(&root, "normal").with_persist_hook(move |path, book| {
+            let n = calls_hook.fetch_add(1, Ordering::SeqCst);
+            if n == 1 {
+                return Err(PersistError::PreRename("injected pre-send pre-rename fault".into()));
+            }
+            persist_book(path, book)
+        });
+        ok(&h, json!({"op":"connect","agent":"dsh"}));
+        let created = ok(&h, json!({"op":"new","agent":"dsh"}));
+        let id = created["createdSessionId"].as_str().unwrap().to_owned();
+        let req = created["agents"]["dsh"]["next"].as_str().unwrap().to_owned();
+        let before_bytes = std::fs::read(root.join("preview.json")).unwrap();
+        let mut events = Vec::new();
+        let err = h
+            .handle(
+                parse_for(&h, json!({"op":"send","agent":"dsh","id":id,"request":req,"text":"hi"})),
+                |e| events.push(e),
+            )
+            .unwrap_err();
+        assert!(err.contains("injected pre-send pre-rename fault"), "{err}");
+        assert!(events.is_empty(), "pre-send failure must not emit events");
+        assert_eq!(std::fs::read(root.join("preview.json")).unwrap(), before_bytes);
+        assert!(h.inner.lock().unwrap().book.sessions[0].turns.is_empty());
+        assert!(h.inner.lock().unwrap().store_error.is_none());
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    // 2. Pre-send PostRenameDirSync failure keeps the turn (does NOT pop),
+    //    marks it UNKNOWN/locked matching restart load_book, and does NOT emit ACP prompt.
+    {
+        let root = temp_root("ws03a-r3-presend-post");
+        let calls = Arc::new(AtomicUsize::new(0));
+        let calls_hook = Arc::clone(&calls);
+        let h = host_at(&root, "normal").with_persist_hook(move |path, book| {
+            let n = calls_hook.fetch_add(1, Ordering::SeqCst);
+            if n == 1 {
+                return persist_book_with(
+                    path,
+                    book,
+                    |t, b| std::fs::write(t, b),
+                    |t, d| std::fs::rename(t, d),
+                    |_| Err(std::io::Error::other("injected pre-send dir-sync fault")),
+                );
+            }
+            persist_book(path, book)
+        });
+        ok(&h, json!({"op":"connect","agent":"dsh"}));
+        let created = ok(&h, json!({"op":"new","agent":"dsh"}));
+        let id = created["createdSessionId"].as_str().unwrap().to_owned();
+        let req = created["agents"]["dsh"]["next"].as_str().unwrap().to_owned();
+        let before_bytes = std::fs::read(root.join("preview.json")).unwrap();
+        let mut events = Vec::new();
+        let err = h
+            .handle(
+                parse_for(&h, json!({"op":"send","agent":"dsh","id":id,"request":req,"text":"hi"})),
+                |e| events.push(e),
+            )
+            .unwrap_err();
+        assert!(err.contains("目录同步未确认"), "{err}");
+        assert!(events.is_empty(), "must not emit prompt registered/delta events");
+        let after_bytes = std::fs::read(root.join("preview.json")).unwrap();
+        assert_ne!(before_bytes, after_bytes);
+        {
+            let inner = h.inner.lock().unwrap();
+            assert_eq!(inner.book.sessions[0].turns.len(), 1);
+            assert_eq!(inner.book.sessions[0].turns[0].state, "unknown");
+            assert!(session_locked(&inner.book.sessions[0]));
+            assert!(inner.store_error.is_some());
+            assert!(inner.connections.get("dsh").unwrap().blocked);
+        }
+        // Simulated restart reads the exact same UNKNOWN/locked state.
+        let reloaded = load_book(&root.join("preview.json")).unwrap();
+        assert_eq!(reloaded.sessions[0].turns.len(), 1);
+        assert_eq!(reloaded.sessions[0].turns[0].state, "unknown");
+        assert!(session_locked(&reloaded.sessions[0]));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    // 3. Terminal Ok PostRenameDirSync failure retains `completed` in memory
+    //    matching the already-replaced file, sets store_error, and does NOT emit false `unknown`.
+    {
+        let root = temp_root("ws03a-r3-terminal-post");
+        let calls = Arc::new(AtomicUsize::new(0));
+        let calls_hook = Arc::clone(&calls);
+        let h = host_at(&root, "normal").with_persist_hook(move |path, book| {
+            let n = calls_hook.fetch_add(1, Ordering::SeqCst);
+            if n == 2 {
+                return persist_book_with(
+                    path,
+                    book,
+                    |t, b| std::fs::write(t, b),
+                    |t, d| std::fs::rename(t, d),
+                    |_| Err(std::io::Error::other("injected terminal dir-sync fault")),
+                );
+            }
+            persist_book(path, book)
+        });
+        ok(&h, json!({"op":"connect","agent":"dsh"}));
+        let created = ok(&h, json!({"op":"new","agent":"dsh"}));
+        let id = created["createdSessionId"].as_str().unwrap().to_owned();
+        let req = created["agents"]["dsh"]["next"].as_str().unwrap().to_owned();
+        let mut events = Vec::new();
+        let err = h
+            .handle(
+                parse_for(&h, json!({"op":"send","agent":"dsh","id":id,"request":req,"text":"hi"})),
+                |e| events.push(e),
+            )
+            .unwrap_err();
+        assert!(err.contains("结果已写入磁盘但目录同步未确认"), "{err}");
+        assert!(
+            !events.iter().any(|e| e["kind"] == "unknown"),
+            "must not emit false unknown when completed outcome is already on disk"
+        );
+        {
+            let inner = h.inner.lock().unwrap();
+            assert_eq!(inner.book.sessions[0].turns[0].state, "completed");
+            assert!(inner.book.sessions[0].turns[0].outcome.is_some());
+            assert!(inner.store_error.is_some());
+            assert!(inner.connections.get("dsh").unwrap().blocked);
+        }
+        // Simulated restart reads the exact same completed outcome from disk.
+        let reloaded = load_book(&root.join("preview.json")).unwrap();
+        assert_eq!(reloaded.sessions[0].turns[0].state, "completed");
+        assert!(reloaded.sessions[0].turns[0].outcome.is_some());
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    // 4. Subsequent send after store_error is blocked fail-closed.
+    {
+        let root = temp_root("ws03a-r3-send-blocked-store-err");
+        let h = host_at(&root, "normal").with_persist_hook(move |path, book| {
+            persist_book_with(
+                path,
+                book,
+                |t, b| std::fs::write(t, b),
+                |t, d| std::fs::rename(t, d),
+                |_| Err(std::io::Error::other("injected new dir-sync fault")),
+            )
+        });
+        ok(&h, json!({"op":"connect","agent":"dsh"}));
+        let err = h
+            .handle(serde_json::from_value(json!({"op":"new","agent":"dsh"})).unwrap(), |_| {})
+            .unwrap_err();
+        assert!(err.contains("sync preview state directory"), "{err}");
+        // Session was already written on disk so memory adopted it and quarantined store_error.
+        let mem_id = h.inner.lock().unwrap().book.sessions[0].id.clone();
+        assert_eq!(load_book(&root.join("preview.json")).unwrap().sessions[0].id, mem_id);
+        let send_err = h
+            .handle(
+                serde_json::from_value(json!({
+                    "op":"send","agent":"dsh","id":mem_id,"request":"r1","text":"hi",
+                    "selection":{"model":"m","effort":null}
+                }))
+                .unwrap(),
+                |_| {},
+            )
+            .unwrap_err();
+        assert!(send_err.contains("本地 Preview 记录不可用"), "{send_err}");
+        let _ = std::fs::remove_dir_all(root);
+    }
+}
