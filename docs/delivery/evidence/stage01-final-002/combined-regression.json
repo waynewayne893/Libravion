@@ -1,0 +1,33 @@
+{
+  "schema_version": 2,
+  "task": "Stage 01 bounded convergence, second round",
+  "kind": "disposable-combined-regression",
+  "note": "Disposable combination of the four remediation branches. No formal merge was performed and no branch was modified.",
+  "rust": {
+    "passed": 351,
+    "failed": 0,
+    "ignored": 3
+  },
+  "node": {
+    "tests": 278,
+    "pass": 278,
+    "fail": 0
+  },
+  "windows_script_audit": {
+    "checks": 54,
+    "failures": []
+  },
+  "perf_canonical": {
+    "note": "Medians over the repeated headline workload. Quote these numbers, not a single sample.",
+    "repeats": 3,
+    "frozenReduceMsMedian": 4739.237,
+    "optimizedReduceMsMedian": 31.495,
+    "speedupMedian": 150.5,
+    "frozenHeapTransientMbMedian": 50.745,
+    "frozenHeapRetainedMbMedian": 0.69,
+    "optimizedHeapTransientMbMedian": 22.857,
+    "optimizedHeapRetainedMbMedian": 1.162,
+    "allStatesIdentical": true
+  },
+  "perf_failures": []
+}
