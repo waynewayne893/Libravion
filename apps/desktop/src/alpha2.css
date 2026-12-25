@@ -50,6 +50,7 @@
   --alpha2-drawer: 320px;
   --alpha2-topbar: 48px;
   --alpha2-dock: 54px;
+  --alpha2-agent-chip: 38px;
   --alpha2-read: 760px;
   /* Legacy radius names map to the nearest token step that keeps the current
      pixel value: sm stays 6px, md 10px -> 8px, lg 14px -> 12px. */
@@ -403,8 +404,13 @@
   position: relative;
   display: inline-grid;
   place-items: center;
-  flex: 0 0 38px;
-  height: 38px;
+  /* The chip keeps a fixed base size, so its min-content contribution has to
+     match it. Otherwise WebKit sizes the flex strip by the icon width only
+     (17px per chip instead of 38px) and the non-shrinkable chips overflow the
+     dock by a constant amount on every viewport width. */
+  flex: 0 0 var(--alpha2-agent-chip);
+  min-width: var(--alpha2-agent-chip);
+  height: var(--alpha2-agent-chip);
   padding: 0;
   color: var(--sub);
   border-radius: var(--radius-md);
