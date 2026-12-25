@@ -214,3 +214,19 @@ Human 在 [Issue #32 评论 8070163775](https://github.com/waynewayne893/Libravi
 | `evidence/r2-evidence-correction-002-gates.txt` | 脱敏的 11 用例矩阵、双环境测试结果、34 项字节扫描（`TOTAL_VIOLATIONS=0`）与 Release 逐位一致摘要 |
 
 源码变更严格限定为 `native/chat/arch_eval.rs`（`#[cfg(test)]`，+199 / -16）；其余全部源码与冻结分支（含 Mac 冻结候选 `c191bea44265433313ee2bbe2c133a92e620b4c1`）逐字节未动。未引入新隔离范式、未启动真实 Provider、未执行 `AUTH-B3`/`AUTH-B4`、未修改真实账本或凭据、`Profile::Official::helpers_cleared()` 保持 `false`。
+
+## 16. flock 锁竞争整改归档补录（`250f4805` / Grok PASS `027291e8`）与 Tier 1A 个人 Mac MVP 高阶工程决策包（#32 `8071870352`）
+
+因 Codex 周额度受限，Human 在 [Issue #32 评论 8071870352](https://github.com/waynewayne893/Libravion/issues/32#issuecomment-8071870352) 及 [Issue #31 评论 8071870903](https://github.com/waynewayne893/Libravion/issues/31#issuecomment-8071870903) 授权 AGY 承担临时高阶工程方案设计与协调；独立分支 `agy/macos-provider-tier1a-decision-001`（基于 MiniMax 固定候选 `250f48053b3cc192161fd45c15973f20ac9f76e8` 及 Grok Build 独立 `PASS` 回执 `8071698078` / 证据 `027291e8346f7f61ba59782f72b5fbde5a083191`）。**本轮仅做工程决策设计与公开证据清单补录（`apps/` 零字节变更），不构成独立终审或人工风险接受。**
+
+| 文件 | 内容 |
+|---|---|
+| `PROVIDER-R2-ARCH-RETRY-STABILITY.md` | *(补录至公开清单)* MiniMax `250f4805` `flock` 锁竞争结构化重试与稳定性整改报告（Grok Build `027291e8` 独立 `PASS`） |
+| `PROVIDER-R2-ARCH-RETRY-STABILITY-EVIDENCE.json` | *(补录至公开清单)* `250f4805` 并发复现（20/20）与两次全量默认回归（491/0/3）结构化摘要 |
+| `PROVIDER-R2-TIER1A-PERSONAL-MVP-DESIGN.md` | Tier 1A（`P4 + P1`）个人 Mac Stable MVP 可实施工程方案：非 containment vs OS/VM 隔离显式边界、Tier 1B 未证实说明、三类分层（强制前提 `SG-01..SG-10` / 可接受残余风险 `RR-A1..RR-A6` / 延后技术债 `TD-01..TD-06`）与最小实施切片 `WP-T1A-01..WP-T1A-06` |
+| `PROVIDER-R2-AUTH-B4-REVISED-PROPOSAL.md` | 修订后的 `AUTH-B4-T1A` 最小真实生命周期实验授权提案（精确 `codex 0.179.0` 版本与二进制清单、隔离 `tier1a-probe/` 域、硬预算、5 阶段含负向拒绝控制/正向执行/诚实 Stop/重启持久性、中止与恢复矩阵、阻塞项与替代方案；**状态维持 `HOLD`，未授权、未执行**） |
+| `PROVIDER-R2-ARCH-CORRECTION-DECISION-PACKET.md`（追加 §4） | 临时工程决策包附录：同步 `GD-A1..GD-A4` 状态与公开清单补录 |
+| `SHA256SUMS-PUBLIC.txt` | 重新确定性生成公开证据摘要清单（覆盖全部公开文件，补齐此前缺失的 2 份 MiniMax 文档与 2 份新增 AGY 决策文档） |
+
+`AUTH-B3` 保持 **REJECTED**，`AUTH-B4` 保持 **`HOLD`**，未启动真实 Provider、未执行模型请求/OAuth/真实账本写入/宿主 Keychain 读取、未放宽门禁（`Profile::Official::helpers_cleared()` 保持 `false`）、未合并/未发布/未进入 Stage 02；交付后交 Grok Build 定向复核，Codex 终审待额度恢复，ZCode `#36` 与 MiniMax 待命状态不变。
+

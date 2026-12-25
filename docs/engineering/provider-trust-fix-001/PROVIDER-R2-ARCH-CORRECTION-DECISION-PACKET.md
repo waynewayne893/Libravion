@@ -55,3 +55,24 @@ This addendum supersedes the status and wording of **`GD-A2`**, **`GD-A3`**, and
   2. Corrected Keychain disclosure: **host Libravion** reads `0` Keychain secrets directly, whereas **pinned `codex 0.179.0` in-process** uses `cli_auth_credentials_store = "keyring"` (`Security.framework`) and **may read Keychain in-process** to reuse native subscription auth.
   3. Falsifiable negative-control assertions (built-in tools remain disabled/unusable when declined; declined approval blocks execution; zero unapproved spawns outside declared path).
 - **Seatbelt claim correction**: Vacuous `(allow default)` inside `(allow default)` exits `0` on unsandboxed macOS 27.3.1 (confirming Grok Build `258f799b`). Any non-vacuous restrictive outer or inner policy (`C4`/`C5`/`C6`/`C7`/`C9`) deterministically exits `71` (`sandbox_apply: Operation not permitted`), so P3-A remains unsuitable for wrapping Codex's restrictive `(deny default)` SBPL. See `PROVIDER-R2-EVIDENCE-CORRECTION-002.md` §1.
+
+---
+
+## 4. Interim Engineering Decision Package Addendum (`#32 8071870352`)
+
+This addendum records the AGY interim engineering decision package authorized under [Issue #32 comment 8071870352](https://github.com/waynewayne893/Libravion/issues/32#issuecomment-8071870352) / [Issue #31 comment 8071870903](https://github.com/waynewayne893/Libravion/issues/31#issuecomment-8071870903) (due to Codex weekly quota constraints). §1–§3 above remain verbatim for audit trail. **This is engineering design only — NOT independent final review, NOT Human risk acceptance, and NOT Stage 02.**
+
+- **Inputs**: MiniMax fixed candidate `250f48053b3cc192161fd45c15973f20ac9f76e8` (`flock` retry / test-stability remediation); Grok Build independent `PASS` receipt [#32 8071698078](https://github.com/waynewayne893/Libravion/issues/32#issuecomment-8071698078) (evidence `qa/grok-build-s01-independent-qa` @ `027291e8346f7f61ba59782f72b5fbde5a083191`).
+- **Branch**: `agy/macos-provider-tier1a-decision-001` (documentation & public evidence manifest only; `0` bytes changed under `apps/`).
+- **Target**: **Personal Mac Stable installation** after Stage 01 minimum real lifecycle acceptance (NOT a new Preview).
+
+| Gate | Updated Status | Reference |
+| --- | --- | --- |
+| **GD-A1** | Interim **Tier 1A (`P4 + P1`)** Personal Mac Stable MVP design ready for Grok Build targeted review (Codex final review pending quota recovery; Tier 1B explicitly deferred/unproven) | `PROVIDER-R2-TIER1A-PERSONAL-MVP-DESIGN.md` |
+| **GD-A2** | `AUTH-B3-CONTAINMENT-COMPAT` formally **REJECTED** (unchanged) | `#31 8069815783` / `#32 8070163775` |
+| **GD-A3** | Revised **`AUTH-B4-T1A`** proposal delivered (**supersedes draft `E1`/`E2` in §2**); **remains `HOLD` — NOT authorized / NOT executed** | `PROVIDER-R2-AUTH-B4-REVISED-PROPOSAL.md` |
+| **GD-A4** | Deferred (Stage 02+ MicroVM / `Profile::Official` admission) — unchanged | Out of Stage 01 scope |
+
+- **Manifest archive closure**: Previously unlisted MiniMax candidate files (`PROVIDER-R2-ARCH-RETRY-STABILITY.md`, `PROVIDER-R2-ARCH-RETRY-STABILITY-EVIDENCE.json`) and both new AGY decision docs are now indexed in `EVIDENCE-BOUNDARY.md` (§16) and `SHA256SUMS-PUBLIC.txt`.
+- **Parallel tracks unchanged**: ZCode `#36` verification of `agy/macos-foundation-freeze-001` (`c191bea44265433313ee2bbe2c133a92e620b4c1`) continues untouched; MiniMax remains on standby.
+
