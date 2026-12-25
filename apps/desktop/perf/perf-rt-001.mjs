@@ -25,6 +25,8 @@ import { groupUnifiedSessions, previewSessionsToUnified } from '../src/unifiedSe
 const args = process.argv.slice(2)
 const outIndex = args.indexOf('--out')
 const outPath = outIndex >= 0 ? args[outIndex + 1] : null
+const repeatIndex = args.indexOf('--repeat')
+const repeats = repeatIndex >= 0 ? Math.max(1, Number(args[repeatIndex + 1]) || 1) : 3
 
 const UNKNOWN_KIND = 'runtime.unknown_kind'
 const DUPLICATES_PER_RUNTIME = 9
@@ -131,17 +133,31 @@ function runRuntimeEventBenchmark(runtimes, deltas) {
   const { perRuntime, flat } = buildStream(runtimes, deltas)
   const uniqueFrames = runtimes * (deltas + 8)
 
-  collect()
-  const heapBefore = heapUsed()
   const sortStart = performance.now()
   const sorted = frozen.sortAndDedupeEvents(flat)
   const sortMs = performance.now() - sortStart
 
-  const frozenRun = runReducer(frozen, perRuntime, flat)
-  const frozenHeap = heapUsed()
-  collect()
-  const optimizedRun = runReducer(optimized, perRuntime, flat)
-  const optimizedHeap = heapUsed()
+  // Heap is reported twice. The transient delta is what the workload
+  // allocated before a collection happened, the retained delta is the live
+  // set that survives a forced collection. Only the retained number is the
+  // memory the reducer keeps; the transient number is allocation churn.
+  const measureReducer = (module) => {
+    collect()
+    const baseline = heapUsed()
+    const run = runReducer(module, perRuntime, flat)
+    const transient = heapUsed()
+    collect()
+    const retained = heapUsed()
+    return {
+      run,
+      transientMb: (transient - baseline) / 1048576,
+      retainedMb: (retained - baseline) / 1048576,
+    }
+  }
+  const frozenMeasure = measureReducer(frozen)
+  const optimizedMeasure = measureReducer(optimized)
+  const frozenRun = frozenMeasure.run
+  const optimizedRun = optimizedMeasure.run
 
   const identical =
     JSON.stringify(normalize(frozenRun.state)) === JSON.stringify(normalize(optimizedRun.state))
@@ -170,7 +186,8 @@ function runRuntimeEventBenchmark(runtimes, deltas) {
     fpsOverTotalFrames: Number(((flat.length / run.reduceMs) * 1000).toFixed(1)),
     fpsOverAcceptedFrames: Number(((run.accepted / run.reduceMs) * 1000).toFixed(1)),
     msPerUniqueFrame: Number((run.reduceMs / uniqueFrames).toFixed(5)),
-    heapDeltaMb: Number(((heap - heapBefore) / 1048576).toFixed(3)),
+    heapTransientMb: Number(heap.transientMb.toFixed(3)),
+    heapRetainedMb: Number(heap.retainedMb.toFixed(3)),
   })
 
   return {
@@ -189,8 +206,8 @@ function runRuntimeEventBenchmark(runtimes, deltas) {
     droppedEventCount: state.droppedEventCount,
     sortMs: Number(sortMs.toFixed(3)),
     statesIdentical: identical,
-    frozen: measure(frozenRun, frozenHeap),
-    optimized: measure(optimizedRun, optimizedHeap),
+    frozen: measure(frozenRun, frozenMeasure),
+    optimized: measure(optimizedRun, optimizedMeasure),
     speedup: Number((frozenRun.reduceMs / optimizedRun.reduceMs).toFixed(1)),
     invariantViolations: violations.length,
     violations,
@@ -319,6 +336,40 @@ for (const size of scalingSizes) {
 report.headline = report.scaling.find(
   item => item.runtimes === RUNTIMES && item.deltas === DELTAS_PER_RUNTIME,
 )
+// The headline workload is repeated so the receipt can quote one canonical
+// median instead of a single noisy sample.
+report.repeats = []
+for (let iteration = 0; iteration < repeats; iteration += 1) {
+  const item = runRuntimeEventBenchmark(RUNTIMES, DELTAS_PER_RUNTIME)
+  report.repeats.push({
+    iteration: iteration + 1,
+    frozenReduceMs: item.frozen.reduceMs,
+    optimizedReduceMs: item.optimized.reduceMs,
+    speedup: item.speedup,
+    frozenHeapTransientMb: item.frozen.heapTransientMb,
+    frozenHeapRetainedMb: item.frozen.heapRetainedMb,
+    optimizedHeapTransientMb: item.optimized.heapTransientMb,
+    optimizedHeapRetainedMb: item.optimized.heapRetainedMb,
+    statesIdentical: item.statesIdentical,
+  })
+}
+const median = (values) => {
+  const sorted = [...values].sort((a, b) => a - b)
+  const middle = Math.floor(sorted.length / 2)
+  return sorted.length % 2 === 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2
+}
+report.canonical = {
+  note: 'Medians over the repeated headline workload. Quote these numbers, not a single sample.',
+  repeats: report.repeats.length,
+  frozenReduceMsMedian: Number(median(report.repeats.map(r => r.frozenReduceMs)).toFixed(3)),
+  optimizedReduceMsMedian: Number(median(report.repeats.map(r => r.optimizedReduceMs)).toFixed(3)),
+  speedupMedian: Number(median(report.repeats.map(r => r.speedup)).toFixed(1)),
+  frozenHeapTransientMbMedian: Number(median(report.repeats.map(r => r.frozenHeapTransientMb)).toFixed(3)),
+  frozenHeapRetainedMbMedian: Number(median(report.repeats.map(r => r.frozenHeapRetainedMb)).toFixed(3)),
+  optimizedHeapTransientMbMedian: Number(median(report.repeats.map(r => r.optimizedHeapTransientMb)).toFixed(3)),
+  optimizedHeapRetainedMbMedian: Number(median(report.repeats.map(r => r.optimizedHeapRetainedMb)).toFixed(3)),
+  allStatesIdentical: report.repeats.every(r => r.statesIdentical),
+}
 report.previewStream = runPreviewStreamBenchmark(50, 200)
 report.unifiedSession = runUnifiedSessionBenchmark(250)
 
