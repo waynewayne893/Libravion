@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "task": "Issue #32 bounded Provider evidence correction independent review",
+  "fixed_head": "50a62f0b683dc89b4bd689c1b8ac1f65e7778015",
+  "fixed_code": "1a0c34db653c4c1a6231bd69dfb7f0a519358239",
+  "prior_candidate": "c8e25680b65ed0f30497d8f004ea2e1c73129f50",
+  "prior_independent_evidence": "258f799b54e2ba1d0cb2d54e6cad6f2e2a81c9d8",
+  "release_sha256": "20086afe5049eec6103e2e4b0de2c5f5921be857ed4a7f6e6758b91aca525196",
+  "auth_b3": "REJECTED",
+  "auth_b4": "HOLD / not authorized / not executed",
+  "verdict": "HOLD",
+  "note": "Evidence-only. Seatbelt conflict independently resolved. flock retry matcher does not engage. No real Provider launch, production edits, formal merge, or Stage 02."
+}

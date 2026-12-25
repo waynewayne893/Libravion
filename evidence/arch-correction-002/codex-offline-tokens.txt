@@ -1,0 +1,11 @@
+=== codex size=298985840 ===
+isolatedDynamicTools: PRESENT
+dynamicTools: PRESENT
+item/tool/call: PRESENT
+item/commandExecution/requestApproval: PRESENT
+allow process-fork: PRESENT
+allow process-exec: PRESENT
+(deny default): PRESENT
+sandbox-exec: PRESENT
+cli_auth_credentials_store: PRESENT
+keyring: PRESENT

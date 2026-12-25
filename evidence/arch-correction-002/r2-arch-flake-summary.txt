@@ -1,0 +1,7 @@
+isolated_parallel_r2_arch_runs=20
+passed=13 failed=7
+failed_runs=[2, 9, 12, 16, 17, 18, 20]
+failure_signature=r2_arch_honest_stop_verdict_and_crash_recovery_contract_for_engineering_personal_mode Error: "WouldBlock"
+serial_honest_stop=PASS
+full_regression_run1=488 passed; 0 failed; 3 ignored
+full_regression_run2=487 passed; 1 failed; 3 ignored; WouldBlock on honest-stop

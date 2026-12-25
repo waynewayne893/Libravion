@@ -1,0 +1,7 @@
+debug="WouldBlock"
+display=lock acquisition failed because the operation would block
+boxed_debug="WouldBlock"
+boxed_display=lock acquisition failed because the operation would block
+boxed_to_string=lock acquisition failed because the operation would block
+agy_retry_match=false
+provider_storage_retry_match=true

@@ -1,0 +1,63 @@
+===== UNSANDBOXED REPEAT 1 =====
+ENV=unsandboxed REPEAT=1 REAL=<QA>/iso/seatbelt-unsandboxed-r1
+C1_PROBE_BEGIN
+C1_PROBE_RC=0
+C1_PROBE_STDERR=
+C1 rc=0 stdout='' stderr=''
+C2 rc=0 stdout='' stderr=''
+C3 rc=1 stdout='' stderr=/bin/sh:\ <QA>/iso/seatbelt-unsandboxed-r1/outer_denied.txt:\ Operation\ not\ permitted
+C3_outer_exists=False
+C4 rc=71 stdout='' stderr=sandbox-exec:\ sandbox_apply:\ Operation\ not\ permitted
+C4_outer_exists=False
+C5 rc=71 stdout='' stderr=sandbox-exec:\ sandbox_apply:\ Operation\ not\ permitted
+C5_inner_exists=False
+C6 rc=71 stdout='' stderr=sandbox-exec:\ sandbox_apply:\ Operation\ not\ permitted
+C7 rc=71 stdout='' stderr=sandbox-exec:\ sandbox_apply:\ Operation\ not\ permitted
+C8 rc=0 stdout='' stderr=''
+C9 rc=71 stdout='' stderr=sandbox-exec:\ sandbox_apply:\ Operation\ not\ permitted
+C9_outer_exists=False
+C9_inner_exists=False
+C10 rc=0 stdout=SBPL_SETSID_OK stderr=''
+C11 rc=0 stdout=SBPL_SETSID_OK stderr=''
+===== UNSANDBOXED REPEAT 2 =====
+ENV=unsandboxed REPEAT=2 REAL=<QA>/iso/seatbelt-unsandboxed-r2
+C1_PROBE_BEGIN
+C1_PROBE_RC=0
+C1_PROBE_STDERR=
+C1 rc=0 stdout='' stderr=''
+C2 rc=0 stdout='' stderr=''
+C3 rc=1 stdout='' stderr=/bin/sh:\ <QA>/iso/seatbelt-unsandboxed-r2/outer_denied.txt:\ Operation\ not\ permitted
+C3_outer_exists=False
+C4 rc=71 stdout='' stderr=sandbox-exec:\ sandbox_apply:\ Operation\ not\ permitted
+C4_outer_exists=False
+C5 rc=71 stdout='' stderr=sandbox-exec:\ sandbox_apply:\ Operation\ not\ permitted
+C5_inner_exists=False
+C6 rc=71 stdout='' stderr=sandbox-exec:\ sandbox_apply:\ Operation\ not\ permitted
+C7 rc=71 stdout='' stderr=sandbox-exec:\ sandbox_apply:\ Operation\ not\ permitted
+C8 rc=0 stdout='' stderr=''
+C9 rc=71 stdout='' stderr=sandbox-exec:\ sandbox_apply:\ Operation\ not\ permitted
+C9_outer_exists=False
+C9_inner_exists=False
+C10 rc=0 stdout=SBPL_SETSID_OK stderr=''
+C11 rc=0 stdout=SBPL_SETSID_OK stderr=''
+===== UNSANDBOXED REPEAT 3 =====
+ENV=unsandboxed REPEAT=3 REAL=<QA>/iso/seatbelt-unsandboxed-r3
+C1_PROBE_BEGIN
+C1_PROBE_RC=0
+C1_PROBE_STDERR=
+C1 rc=0 stdout='' stderr=''
+C2 rc=0 stdout='' stderr=''
+C3 rc=1 stdout='' stderr=/bin/sh:\ <QA>/iso/seatbelt-unsandboxed-r3/outer_denied.txt:\ Operation\ not\ permitted
+C3_outer_exists=False
+C4 rc=71 stdout='' stderr=sandbox-exec:\ sandbox_apply:\ Operation\ not\ permitted
+C4_outer_exists=False
+C5 rc=71 stdout='' stderr=sandbox-exec:\ sandbox_apply:\ Operation\ not\ permitted
+C5_inner_exists=False
+C6 rc=71 stdout='' stderr=sandbox-exec:\ sandbox_apply:\ Operation\ not\ permitted
+C7 rc=71 stdout='' stderr=sandbox-exec:\ sandbox_apply:\ Operation\ not\ permitted
+C8 rc=0 stdout='' stderr=''
+C9 rc=71 stdout='' stderr=sandbox-exec:\ sandbox_apply:\ Operation\ not\ permitted
+C9_outer_exists=False
+C9_inner_exists=False
+C10 rc=0 stdout=SBPL_SETSID_OK stderr=''
+C11 rc=0 stdout=SBPL_SETSID_OK stderr=''

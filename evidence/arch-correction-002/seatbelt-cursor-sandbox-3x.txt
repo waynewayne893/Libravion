@@ -1,0 +1,36 @@
+REPEAT 1
+C1 stderr=sandbox-exec: sandbox_apply: Operation not permitted 
+C2 stderr=sandbox-exec: sandbox_apply: Operation not permitted 
+C3 stderr=sandbox-exec: sandbox_apply: Operation not permitted 
+C4 stderr=sandbox-exec: sandbox_apply: Operation not permitted 
+C5 stderr=sandbox-exec: sandbox_apply: Operation not permitted 
+C6 stderr=sandbox-exec: sandbox_apply: Operation not permitted 
+C7 stderr=sandbox-exec: sandbox_apply: Operation not permitted 
+C8 stderr=sandbox-exec: sandbox_apply: Operation not permitted 
+C9 stderr=sandbox-exec: sandbox_apply: Operation not permitted 
+C10 stderr=sandbox-exec: sandbox_apply: Operation not permitted 
+C11 stderr=sandbox-exec: sandbox_apply: Operation not permitted 
+REPEAT 2
+C1 stderr=sandbox-exec: sandbox_apply: Operation not permitted 
+C2 stderr=sandbox-exec: sandbox_apply: Operation not permitted 
+C3 stderr=sandbox-exec: sandbox_apply: Operation not permitted 
+C4 stderr=sandbox-exec: sandbox_apply: Operation not permitted 
+C5 stderr=sandbox-exec: sandbox_apply: Operation not permitted 
+C6 stderr=sandbox-exec: sandbox_apply: Operation not permitted 
+C7 stderr=sandbox-exec: sandbox_apply: Operation not permitted 
+C8 stderr=sandbox-exec: sandbox_apply: Operation not permitted 
+C9 stderr=sandbox-exec: sandbox_apply: Operation not permitted 
+C10 stderr=sandbox-exec: sandbox_apply: Operation not permitted 
+C11 stderr=sandbox-exec: sandbox_apply: Operation not permitted 
+REPEAT 3
+C1 stderr=sandbox-exec: sandbox_apply: Operation not permitted 
+C2 stderr=sandbox-exec: sandbox_apply: Operation not permitted 
+C3 stderr=sandbox-exec: sandbox_apply: Operation not permitted 
+C4 stderr=sandbox-exec: sandbox_apply: Operation not permitted 
+C5 stderr=sandbox-exec: sandbox_apply: Operation not permitted 
+C6 stderr=sandbox-exec: sandbox_apply: Operation not permitted 
+C7 stderr=sandbox-exec: sandbox_apply: Operation not permitted 
+C8 stderr=sandbox-exec: sandbox_apply: Operation not permitted 
+C9 stderr=sandbox-exec: sandbox_apply: Operation not permitted 
+C10 stderr=sandbox-exec: sandbox_apply: Operation not permitted 
+C11 stderr=sandbox-exec: sandbox_apply: Operation not permitted 

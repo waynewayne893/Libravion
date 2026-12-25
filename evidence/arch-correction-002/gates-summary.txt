@@ -1,0 +1,30 @@
+# Independent gates summary — evidence correction 002
+# HEAD 50a62f0b683dc89b4bd689c1b8ac1f65e7778015
+# CODE 1a0c34db653c4c1a6231bd69dfb7f0a519358239
+# OS macOS 27.3.1 arm64 / Darwin 27.3.0 / xnu-13432.61.2~6
+# rustc 1.100.1
+
+unsandboxed_seatbelt_3x:
+  C1=0 C2=0 C3=1 C4=71 C5=71 C6=71 C7=71 C8=0 C9=71 C10=0 C11=0
+  C10/C11 stdout=SBPL_SETSID_OK
+presandboxed_cursor_sandbox_3x:
+  C1..C11=71 stderr="sandbox-exec: sandbox_apply: Operation not permitted"
+
+r2_arch_unsandboxed: 8 passed; UNSANDBOXED_HOST_BRANCH_EXECUTED=true
+r2_arch_presandboxed_seatbelt: 8 passed; PRESANDBOXED_RUNNER_BRANCH_EXECUTED=true
+r2_c1: 12 passed
+mutations: M-A1/M-A2/M-A3 exit 101; restored serial r2_arch 8 passed
+full_regression_run1: 488 passed; 0 failed; 3 ignored
+full_regression_run2: 487 passed; 1 failed; 3 ignored; WouldBlock
+isolated_parallel_r2_arch: 13 passed; 7 failed of 20; all failures WouldBlock
+
+trylock_display=lock acquisition failed because the operation would block
+agy_retry_match=false
+
+G1_SHA256=20086afe5049eec6103e2e4b0de2c5f5921be857ed4a7f6e6758b91aca525196
+G1_BYTES=11610320
+G2_SCANNED=34 TOTAL_VIOLATIONS=0
+G3_RC=101
+G4_BUILT_NEVER_EXECUTED=true
+SHA256SUMS=75/75 OK
+verdict=HOLD

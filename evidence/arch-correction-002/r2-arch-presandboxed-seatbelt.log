@@ -1,0 +1,14 @@
+
+running 8 tests
+test native::chat::arch_eval::r2_arch_falsify_p1_pgrp_kill_misses_codex_style_setsid_shell_child ... ok
+test native::chat::arch_eval::r2_arch_falsify_p2a_execution_plane_still_has_rescape_and_audit_session_limits ... ok
+test native::chat::arch_eval::r2_arch_falsify_zerofork_blocks_codex_style_shell_and_seatbelt_tool_exec ... ok
+test native::chat::arch_eval::r2_arch_honest_stop_verdict_and_crash_recovery_contract_for_engineering_personal_mode ... ok
+test native::chat::arch_eval::r2_arch_module_respects_cfg_test_and_frozen_boundary_invariants ... ok
+test native::chat::arch_eval::r2_arch_prototype_p2a_control_execution_split_isolates_home_and_allows_approved_tool ... ok
+test native::chat::arch_eval::r2_arch_verify_p3a_seatbelt_restrictive_nesting_and_enforcement_limits ... PRESANDBOXED_RUNNER_BRANCH_EXECUTED=true
+ok
+test native::chat::arch_eval::r2_arch_verify_pre_exec_barrier_abort_cleanup_and_explicit_stop_vs_drop ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 483 filtered out; finished in 2.77s
+
