@@ -4818,3 +4818,703 @@ fn b2r2_escape_matrix_cannot_close_the_escape_hazard() {
     assert!(!detection.direct_parent);
     assert!(!detection.pipe_hold);
 }
+
+// =========================================================================
+// PROVIDER-R2-LIFECYCLE-001 · R-ESCAPE Containment & Safe-Exit Prototype
+// Tests (`r2_c1_*`). Strictly test-only, compiles a disposable synthetic C
+// peer in a temp directory, never touches real Providers, credentials, or
+// tests/stdio-fixture.mjs.
+// =========================================================================
+
+fn r2_c1_peer_bin() -> &'static PathBuf {
+    static BIN: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    BIN.get_or_init(|| {
+        let dir = crate::app_data::fixture_dir("r2-c1-peer");
+        let src = dir.join("peer.c");
+        let bin = dir.join("peer");
+        let code = r#"
+#include <stdio.h>
+#include <stdlib.h>
+#include <stdint.h>
+#include <string.h>
+#include <unistd.h>
+#include <fcntl.h>
+#include <errno.h>
+#include <spawn.h>
+#include <pthread.h>
+#include <sys/wait.h>
+#include <sys/resource.h>
+#include <dispatch/dispatch.h>
+#include <bsm/audit.h>
+
+extern char **environ;
+
+static void *worker(void *arg) {
+    *(int *)arg = 42;
+    return NULL;
+}
+
+static void wait_stdin_eof(void) {
+    char buf[64];
+    while (read(0, buf, sizeof(buf)) > 0) {}
+}
+
+static void touch_marker(const char *path) {
+    int fd = open(path, O_CREAT | O_WRONLY | O_TRUNC, 0600);
+    if (fd >= 0) {
+        const char *msg = "ESCAPED\n";
+        (void)write(fd, msg, strlen(msg));
+        close(fd);
+    }
+}
+
+int main(int argc, char **argv) {
+    if (argc < 2) return 2;
+    const char *mode = argv[1];
+
+    if (strcmp(mode, "clean_threads_and_dispatch") == 0) {
+        pthread_t th[4];
+        int vals[4] = {0, 0, 0, 0};
+        for (int i = 0; i < 4; i++) {
+            if (pthread_create(&th[i], NULL, worker, &vals[i]) != 0) return 10;
+        }
+        for (int i = 0; i < 4; i++) {
+            pthread_join(th[i], NULL);
+            if (vals[i] != 42) return 11;
+        }
+        dispatch_semaphore_t sem = dispatch_semaphore_create(0);
+        if (!sem) return 12;
+        dispatch_semaphore_signal(sem);
+        if (dispatch_semaphore_wait(sem, DISPATCH_TIME_NOW) != 0) return 13;
+        dispatch_release(sem);
+        printf("READY threads=4 dispatch=ok\n");
+        fflush(stdout);
+        wait_stdin_eof();
+        return 0;
+    }
+
+    if (strcmp(mode, "check_lock_invariants") == 0) {
+        struct rlimit rl = {99, 99};
+        getrlimit(RLIMIT_NPROC, &rl);
+        struct rlimit raise_rl = {1, 1};
+        int raise_err = (setrlimit(RLIMIT_NPROC, &raise_rl) == -1) ? errno : 0;
+        int setsid_err = (setsid() == -1) ? errno : 0;
+        int setpgid_err = (setpgid(0, 1) == -1) ? errno : 0;
+        pid_t fp = fork();
+        int fork_err = (fp == -1) ? errno : 0;
+        if (fp == 0) _exit(99);
+        if (fp > 0) waitpid(fp, NULL, 0);
+        pid_t sp = -1;
+        char *sargv[] = {"/usr/bin/true", NULL};
+        int sp_rc = posix_spawn(&sp, "/usr/bin/true", NULL, NULL, sargv, environ);
+        if (sp_rc == 0 && sp > 0) waitpid(sp, NULL, 0);
+        pthread_t th[4];
+        int vals[4] = {0, 0, 0, 0};
+        int pt_ok = 1;
+        for (int i = 0; i < 4; i++) {
+            if (pthread_create(&th[i], NULL, worker, &vals[i]) != 0) pt_ok = 0;
+        }
+        for (int i = 0; i < 4; i++) {
+            pthread_join(th[i], NULL);
+            if (vals[i] != 42) pt_ok = 0;
+        }
+        dispatch_semaphore_t sem = dispatch_semaphore_create(0);
+        int gcd_ok = 0;
+        if (sem) {
+            dispatch_semaphore_signal(sem);
+            gcd_ok = (dispatch_semaphore_wait(sem, DISPATCH_TIME_NOW) == 0);
+            dispatch_release(sem);
+        }
+        printf("LOCK rlim=(%llu,%llu) raise_err=%d setsid_err=%d setpgid_err=%d fork_err=%d pspawn_err=%d pthreads=%d gcd=%d\n",
+            (unsigned long long)rl.rlim_cur, (unsigned long long)rl.rlim_max,
+            raise_err, setsid_err, setpgid_err, fork_err, sp_rc, pt_ok, gcd_ok);
+        fflush(stdout);
+        wait_stdin_eof();
+        return 0;
+    }
+
+    if (strcmp(mode, "double_fork_reparent_escape") == 0 && argc >= 3) {
+        const char *marker = argv[2];
+        pid_t c1 = fork();
+        if (c1 < 0) {
+            printf("BLOCKED:%d\n", errno);
+            fflush(stdout);
+            wait_stdin_eof();
+            return 0;
+        }
+        if (c1 == 0) {
+            pid_t c2 = fork();
+            if (c2 == 0) {
+                setsid();
+                close(0); close(1); close(2);
+                touch_marker(marker);
+                usleep(350000);
+                _exit(0);
+            }
+            _exit(0);
+        }
+        waitpid(c1, NULL, 0);
+        printf("ESCAPED\n");
+        fflush(stdout);
+        wait_stdin_eof();
+        return 0;
+    }
+
+    if (strcmp(mode, "posix_spawn_escape") == 0 && argc >= 3) {
+        const char *marker = argv[2];
+        posix_spawnattr_t attr;
+        posix_spawnattr_init(&attr);
+        posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETSID);
+        posix_spawn_file_actions_t fa;
+        posix_spawn_file_actions_init(&fa);
+        posix_spawn_file_actions_addopen(&fa, 0, "/dev/null", O_RDONLY, 0);
+        posix_spawn_file_actions_addopen(&fa, 1, "/dev/null", O_WRONLY, 0);
+        posix_spawn_file_actions_addopen(&fa, 2, "/dev/null", O_WRONLY, 0);
+        char cmd[512];
+        snprintf(cmd, sizeof(cmd), "echo ESCAPED > '%s'; sleep 0.35", marker);
+        char *sargv[] = {"/bin/sh", "-c", cmd, NULL};
+        pid_t sp = -1;
+        int rc = posix_spawn(&sp, "/bin/sh", &fa, &attr, sargv, environ);
+        posix_spawn_file_actions_destroy(&fa);
+        posix_spawnattr_destroy(&attr);
+        if (rc != 0) {
+            printf("BLOCKED:%d\n", rc);
+        } else {
+            printf("SPAWNED:%d\n", (int)sp);
+        }
+        fflush(stdout);
+        wait_stdin_eof();
+        return 0;
+    }
+
+    if (strcmp(mode, "post_launch_exec") == 0) {
+        printf("READY\n");
+        fflush(stdout);
+        char b = 0;
+        (void)read(0, &b, 1);
+        char *eargv[] = {"/usr/bin/true", NULL};
+        execv("/usr/bin/true", eargv);
+        return 127;
+    }
+
+    if (strcmp(mode, "hang_ignore_eof") == 0) {
+        printf("READY\n");
+        fflush(stdout);
+        sleep(30);
+        return 0;
+    }
+
+    if (strcmp(mode, "pgrp_survivor") == 0 && argc >= 3) {
+        const char *marker = argv[2];
+        pid_t c = fork();
+        if (c < 0) {
+            printf("BLOCKED:%d\n", errno);
+            fflush(stdout);
+            return 1;
+        }
+        if (c == 0) {
+            close(0); close(1); close(2);
+            touch_marker(marker);
+            sleep(3);
+            _exit(0);
+        }
+        printf("READY:%d\n", (int)c);
+        fflush(stdout);
+        wait_stdin_eof();
+        return 0;
+    }
+
+    if (strcmp(mode, "check_audit_session") == 0 && argc >= 3) {
+        int expected = atoi(argv[2]);
+        auditinfo_addr_t ai;
+        if (getaudit_addr(&ai, sizeof(ai)) != 0) {
+            printf("ASID_ERR:%d\n", errno);
+        } else {
+            printf("ASID:%d:%d\n", (int)ai.ai_asid, ((int)ai.ai_asid == expected) ? 1 : 0);
+        }
+        fflush(stdout);
+        wait_stdin_eof();
+        return 0;
+    }
+
+    return 3;
+}
+"#;
+        fs::write(&src, code).expect("write synthetic peer source");
+        let status = std::process::Command::new("/usr/bin/cc")
+            .args(["-O2", "-pthread", "-o"])
+            .arg(&bin)
+            .arg(&src)
+            .status()
+            .expect("compile synthetic peer");
+        assert!(status.success(), "synthetic peer failed to compile");
+        bin
+    })
+}
+
+fn r2_c1_env() -> Vec<(String, String)> {
+    vec![("PATH".to_owned(), "/usr/bin:/bin".to_owned())]
+}
+
+#[test]
+fn r2_c1_darwin_abi_struct_layouts_match_sdk() {
+    assert_eq!(std::mem::size_of::<containment::KEvent>(), 32);
+    assert_eq!(std::mem::size_of::<containment::ProcBsdInfo>(), 136);
+    assert_eq!(std::mem::size_of::<containment::SigInfo>(), 104);
+    assert_eq!(std::mem::size_of::<containment::RLimit>(), 16);
+    assert_eq!(containment::RLIMIT_NPROC, 7);
+}
+
+#[test]
+fn r2_c1_zero_fork_lock_allows_threads_and_gcd_and_blocks_all_process_creation_and_group_escape(
+) -> Result<()> {
+    let cwd = crate::app_data::fixture_dir("r2-c1-lock-inv");
+    let mut child = containment::ContainedChild::spawn(
+        r2_c1_peer_bin(),
+        &["check_lock_invariants"],
+        &r2_c1_env(),
+        &cwd,
+        containment::ContainmentPolicy::ZeroForkSessionLock,
+    )?;
+    let line = child.wait_for_initial_exec_and_line(Duration::from_secs(5))?;
+    assert_eq!(
+        line,
+        "LOCK rlim=(0,0) raise_err=1 setsid_err=1 setpgid_err=1 fork_err=35 pspawn_err=35 pthreads=1 gcd=1",
+        "unexpected lock invariant report: {line}"
+    );
+    let report = child.close_and_observe(Duration::from_millis(500), Duration::from_secs(3))?;
+    assert_eq!(report.root, decision::RootStatus::ExitedZero);
+    assert!(report.exit_confirmed);
+    assert!(report.pipes_drained);
+    assert!(!report.forced);
+    assert!(!report.fork_observed);
+    assert!(!report.post_launch_exec_observed);
+    assert!(report.kqueue_error.is_none());
+    assert!(report.zombie_pgrp_members.is_empty());
+    assert!(report.zombie_child_members.is_empty());
+    assert_eq!(report.post_reap_group, decision::GroupState::EmptyObserved);
+    Ok(())
+}
+
+#[test]
+fn r2_c1_zero_fork_blocks_double_fork_reparent_close_fds_escape_at_kernel() -> Result<()> {
+    let cwd = crate::app_data::fixture_dir("r2-c1-zf-dfork");
+    let marker = cwd.join("escaped.marker");
+    let marker_s = marker.to_string_lossy().into_owned();
+    let mut child = containment::ContainedChild::spawn(
+        r2_c1_peer_bin(),
+        &["double_fork_reparent_escape", &marker_s],
+        &r2_c1_env(),
+        &cwd,
+        containment::ContainmentPolicy::ZeroForkSessionLock,
+    )?;
+    let line = child.wait_for_initial_exec_and_line(Duration::from_secs(5))?;
+    assert_eq!(line, "BLOCKED:35", "expected EAGAIN (35), got {line}");
+    let report = child.close_and_observe(Duration::from_millis(500), Duration::from_secs(3))?;
+    assert!(!marker.exists(), "escaped marker must never be created");
+    assert!(!report.fork_observed);
+    assert!(report.zombie_pgrp_members.is_empty());
+    assert_eq!(report.post_reap_group, decision::GroupState::EmptyObserved);
+    Ok(())
+}
+
+#[test]
+fn r2_c1_zero_fork_blocks_posix_spawn_escape_at_kernel() -> Result<()> {
+    let cwd = crate::app_data::fixture_dir("r2-c1-zf-pspawn");
+    let marker = cwd.join("spawned.marker");
+    let marker_s = marker.to_string_lossy().into_owned();
+    let mut child = containment::ContainedChild::spawn(
+        r2_c1_peer_bin(),
+        &["posix_spawn_escape", &marker_s],
+        &r2_c1_env(),
+        &cwd,
+        containment::ContainmentPolicy::ZeroForkSessionLock,
+    )?;
+    let line = child.wait_for_initial_exec_and_line(Duration::from_secs(5))?;
+    assert_eq!(line, "BLOCKED:35", "expected EAGAIN (35), got {line}");
+    let report = child.close_and_observe(Duration::from_millis(500), Duration::from_secs(3))?;
+    assert!(!marker.exists(), "posix_spawn marker must never be created");
+    assert!(!report.fork_observed);
+    assert!(report.zombie_pgrp_members.is_empty());
+    assert_eq!(report.post_reap_group, decision::GroupState::EmptyObserved);
+    Ok(())
+}
+
+#[test]
+fn r2_c1_observe_only_kqueue_note_fork_catches_reparented_double_fork_escape_even_when_pipes_and_pgrp_are_empty(
+) -> Result<()> {
+    let cwd = crate::app_data::fixture_dir("r2-c1-obs-dfork");
+    let marker = cwd.join("escaped.marker");
+    let marker_s = marker.to_string_lossy().into_owned();
+    let mut child = containment::ContainedChild::spawn(
+        r2_c1_peer_bin(),
+        &["double_fork_reparent_escape", &marker_s],
+        &r2_c1_env(),
+        &cwd,
+        containment::ContainmentPolicy::ObserveOnlySessionLock,
+    )?;
+    let line = child.wait_for_initial_exec_and_line(Duration::from_secs(5))?;
+    assert_eq!(line, "ESCAPED");
+    let report = child.close_and_observe(Duration::from_millis(500), Duration::from_secs(3))?;
+    assert!(marker.exists(), "synthetic escapee should have run");
+    assert!(report.pipes_drained, "escapee closed all inherited fds");
+    assert!(
+        report.zombie_pgrp_members.is_empty(),
+        "escapee left the process group"
+    );
+    assert_eq!(report.post_reap_group, decision::GroupState::EmptyObserved);
+    assert!(
+        report.fork_observed,
+        "kqueue NOTE_FORK must latch even after reparenting + setsid + fd close"
+    );
+    let ev = containment::containment_to_close_evidence(&report, false, true, true, true);
+    assert!(ev.anomaly);
+    let intent = decision::decide_close(&ev);
+    assert_eq!(intent.target, decision::LeaseTarget::Quarantined);
+    assert_eq!(intent.reason, decision::CloseReason::UnexpectedActivity);
+    // Allow synthetic 350ms sleeper to exit before test returns.
+    std::thread::sleep(Duration::from_millis(450));
+    Ok(())
+}
+
+#[test]
+fn r2_c1_observe_only_kqueue_note_fork_catches_posix_spawn_escape() -> Result<()> {
+    let cwd = crate::app_data::fixture_dir("r2-c1-obs-pspawn");
+    let marker = cwd.join("spawned.marker");
+    let marker_s = marker.to_string_lossy().into_owned();
+    let mut child = containment::ContainedChild::spawn(
+        r2_c1_peer_bin(),
+        &["posix_spawn_escape", &marker_s],
+        &r2_c1_env(),
+        &cwd,
+        containment::ContainmentPolicy::ObserveOnlySessionLock,
+    )?;
+    let line = child.wait_for_initial_exec_and_line(Duration::from_secs(5))?;
+    assert!(
+        line.starts_with("SPAWNED:"),
+        "expected SPAWNED:<pid>, got {line}"
+    );
+    let report = child.close_and_observe(Duration::from_millis(500), Duration::from_secs(3))?;
+    assert!(report.fork_observed, "kqueue NOTE_FORK must catch posix_spawn");
+    let ev = containment::containment_to_close_evidence(&report, false, true, true, true);
+    let intent = decision::decide_close(&ev);
+    assert_eq!(intent.target, decision::LeaseTarget::Quarantined);
+    assert_eq!(intent.reason, decision::CloseReason::UnexpectedActivity);
+    std::thread::sleep(Duration::from_millis(450));
+    Ok(())
+}
+
+#[test]
+fn r2_c1_kqueue_note_exec_detects_post_launch_self_replacement() -> Result<()> {
+    let cwd = crate::app_data::fixture_dir("r2-c1-note-exec");
+    let mut child = containment::ContainedChild::spawn(
+        r2_c1_peer_bin(),
+        &["post_launch_exec"],
+        &r2_c1_env(),
+        &cwd,
+        containment::ContainmentPolicy::ZeroForkSessionLock,
+    )?;
+    let line = child.wait_for_initial_exec_and_line(Duration::from_secs(5))?;
+    assert_eq!(line, "READY");
+    child.send_stdin(b"X")?;
+    let report = child.close_and_observe(Duration::from_millis(500), Duration::from_secs(3))?;
+    assert_eq!(report.root, decision::RootStatus::ExitedZero);
+    assert!(report.initial_exec_observed);
+    assert!(
+        report.post_launch_exec_observed,
+        "kqueue NOTE_EXEC must detect post-launch execv"
+    );
+    let ev = containment::containment_to_close_evidence(&report, false, true, true, true);
+    let intent = decision::decide_close(&ev);
+    assert_eq!(intent.target, decision::LeaseTarget::Quarantined);
+    assert_eq!(intent.reason, decision::CloseReason::UnexpectedActivity);
+    Ok(())
+}
+
+#[test]
+fn r2_c1_zombie_pinned_pgrp_and_child_check_catches_live_pgrp_survivor_before_reap() -> Result<()> {
+    let cwd = crate::app_data::fixture_dir("r2-c1-zomb-pgrp");
+    let marker = cwd.join("survivor.marker");
+    let marker_s = marker.to_string_lossy().into_owned();
+    let mut child = containment::ContainedChild::spawn(
+        r2_c1_peer_bin(),
+        &["pgrp_survivor", &marker_s],
+        &r2_c1_env(),
+        &cwd,
+        containment::ContainmentPolicy::ObserveOnlySessionLock,
+    )?;
+    let line = child.wait_for_initial_exec_and_line(Duration::from_secs(5))?;
+    let survivor_pid: i32 = line
+        .strip_prefix("READY:")
+        .expect("READY:<pid>")
+        .parse()
+        .expect("valid pid");
+    let report = child.close_and_observe(Duration::from_millis(500), Duration::from_secs(3))?;
+    assert!(marker.exists());
+    assert!(
+        report
+            .zombie_pgrp_members
+            .iter()
+            .any(|m| m.identity.pid == survivor_pid),
+        "zombie-pinned proc_listpgrppids must observe survivor pid={survivor_pid}, got {:?}",
+        report.zombie_pgrp_members
+    );
+    let ev = containment::containment_to_close_evidence(&report, false, true, true, true);
+    assert_eq!(ev.group, decision::GroupState::KnownResidual);
+    let intent = decision::decide_close(&ev);
+    assert_eq!(intent.target, decision::LeaseTarget::Quarantined);
+    assert_eq!(intent.descendants, decision::DescendantState::KnownResidual);
+    // Clean up survivor explicitly by group if still alive.
+    let _ = unsafe { kill(survivor_pid, 9) };
+    std::thread::sleep(Duration::from_millis(100));
+    Ok(())
+}
+
+#[test]
+fn r2_c1_safe_termination_verifies_pinned_identity_and_quarantines_hanging_peer() -> Result<()> {
+    let cwd = crate::app_data::fixture_dir("r2-c1-hang");
+    let mut child = containment::ContainedChild::spawn(
+        r2_c1_peer_bin(),
+        &["hang_ignore_eof"],
+        &r2_c1_env(),
+        &cwd,
+        containment::ContainmentPolicy::ZeroForkSessionLock,
+    )?;
+    let line = child.wait_for_initial_exec_and_line(Duration::from_secs(5))?;
+    assert_eq!(line, "READY");
+    let pinned = child.pinned_identity();
+    let mut drifted_start = pinned;
+    drifted_start.start.1 = drifted_start.start.1.wrapping_add(1);
+    assert!(!containment::verify_identity_match(&pinned, &drifted_start)?);
+    let mut zero_start = pinned;
+    zero_start.start = (0, 0);
+    assert!(!containment::verify_identity_match(&pinned, &zero_start)?);
+    assert!(child.verify_pinned_identity()?);
+
+    let report = child.close_and_observe(Duration::from_millis(200), Duration::from_secs(3))?;
+    assert!(report.forced);
+    assert_eq!(report.identity_reverified_before_kill, Some(true));
+    assert!(report.exit_confirmed);
+    assert_eq!(report.post_reap_group, decision::GroupState::EmptyObserved);
+    let ev = containment::containment_to_close_evidence(&report, false, true, true, true);
+    let intent = decision::decide_close(&ev);
+    assert_eq!(intent.target, decision::LeaseTarget::Quarantined);
+    assert_eq!(intent.reason, decision::CloseReason::ExitUncertain);
+    Ok(())
+}
+
+#[test]
+fn r2_c1_setsid_preserves_macos_security_audit_session() -> Result<()> {
+    #[repr(C)]
+    struct AuditAddr {
+        data: [u8; 256],
+    }
+    extern "C" {
+        fn getaudit_addr(ai: *mut AuditAddr, len: i32) -> i32;
+    }
+    // Only read ai_asid directly from Darwin arm64 auditinfo_addr_t (sizeof=48, offset=36).
+    let cwd = crate::app_data::fixture_dir("r2-c1-asid");
+    let mut ai = AuditAddr { data: [0u8; 256] };
+    let parent_rc = unsafe { getaudit_addr(&mut ai, 48) };
+    assert_eq!(parent_rc, 0, "getaudit_addr failed in parent");
+    let parent_asid = i32::from_ne_bytes([ai.data[36], ai.data[37], ai.data[38], ai.data[39]]);
+    let expected = parent_asid.to_string();
+    let mut p0 = containment::ContainedChild::spawn(
+        r2_c1_peer_bin(),
+        &["check_audit_session", &expected],
+        &r2_c1_env(),
+        &cwd,
+        containment::ContainmentPolicy::ZeroForkSessionLock,
+    )?;
+    let line0 = p0.wait_for_initial_exec_and_line(Duration::from_secs(5))?;
+    let _ = p0.close_and_observe(Duration::from_millis(300), Duration::from_secs(2))?;
+    assert_eq!(
+        line0,
+        format!("ASID:{parent_asid}:1"),
+        "setsid() + RLIMIT_NPROC=(0,0) must preserve macOS Security Audit Session (got {line0}, parent={parent_asid})"
+    );
+    Ok(())
+}
+
+#[test]
+fn r2_c1_bridge_to_decide_close_and_atomic_ledger_preserves_official_gate_and_e4_e5() -> Result<()> {
+    let base_official = crate::app_data::fixture_dir("r2-c1-ledger-off");
+    let scope = r#"{"synthetic":true}"#;
+    let pin = "sha256:r2c1-synthetic";
+    let epoch = "00000000-0000-4000-8000-000000000001";
+
+    let clean_report = containment::ContainmentReport {
+        policy: containment::ContainmentPolicy::ZeroForkSessionLock,
+        pinned: containment::PinnedIdentity {
+            pid: 1000,
+            ppid: 1,
+            pgid: 1000,
+            uid: 501,
+            start: (1, 1),
+        },
+        identity_reverified_before_kill: None,
+        forced: false,
+        root: decision::RootStatus::ExitedZero,
+        exit_confirmed: true,
+        pipes_drained: true,
+        fork_observed: false,
+        initial_exec_observed: true,
+        post_launch_exec_observed: false,
+        kqueue_error: None,
+        zombie_pgrp_members: Vec::new(),
+        zombie_child_members: Vec::new(),
+        post_reap_group: decision::GroupState::EmptyObserved,
+        stdout_lines: Vec::new(),
+        stderr_lines: Vec::new(),
+    };
+
+    // 1. Official peer with 100% clean ZeroForkSessionLock MUST still quarantine.
+    let ledger = Ledger::open(&base_official)?;
+    ledger.db.execute(
+        "INSERT OR REPLACE INTO approval(id,pin,approved_at,approver) VALUES(1,?,unixepoch(),'test')",
+        [pin],
+    )?;
+    let g_off = ledger.begin(epoch, pin, scope)?;
+    ledger.db.execute(
+        "UPDATE runtime SET pid=1000,pgid=1000,root='OWNED_LIVE',grp='ANCHORED',lease='HELD' WHERE generation=?",
+        [g_off],
+    )?;
+    let ev_off = containment::containment_to_close_evidence(
+        &clean_report,
+        Profile::Official.is_official(),
+        Profile::Official.helpers_cleared(),
+        true,
+        true,
+    );
+    let intent_off = decision::decide_close(&ev_off);
+    assert!(!ledger.commit_close(g_off, &intent_off)?);
+    let (lease, reason, desc): (String, Option<String>, String) = ledger.db.query_row(
+        "SELECT lease,reason,descendants FROM runtime WHERE generation=?",
+        [g_off],
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+    )?;
+    assert_eq!(lease, "QUARANTINED");
+    assert_eq!(reason.as_deref(), Some("HELPER_SCOPE_UNCONFIRMED"));
+    assert_eq!(desc, "UNKNOWN");
+
+    // 2. Non-official peer with fork_observed=true MUST quarantine.
+    let base_fork = crate::app_data::fixture_dir("r2-c1-ledger-fork");
+    let ledger2 = Ledger::open(&base_fork)?;
+    ledger2.db.execute(
+        "INSERT OR REPLACE INTO approval(id,pin,approved_at,approver) VALUES(1,?,unixepoch(),'test')",
+        [pin],
+    )?;
+    let g_fork = ledger2.begin(epoch, pin, scope)?;
+    ledger2.db.execute(
+        "UPDATE runtime SET pid=1000,pgid=1000,root='OWNED_LIVE',grp='ANCHORED',lease='HELD' WHERE generation=?",
+        [g_fork],
+    )?;
+    let mut fork_report = clean_report.clone();
+    fork_report.fork_observed = true;
+    let ev_fork = containment::containment_to_close_evidence(&fork_report, false, true, true, true);
+    let intent_fork = decision::decide_close(&ev_fork);
+    assert!(!ledger2.commit_close(g_fork, &intent_fork)?);
+    let (lease2, reason2, desc2): (String, Option<String>, String) = ledger2.db.query_row(
+        "SELECT lease,reason,descendants FROM runtime WHERE generation=?",
+        [g_fork],
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+    )?;
+    assert_eq!(lease2, "QUARANTINED");
+    assert_eq!(reason2.as_deref(), Some("UNEXPECTED_ACTIVITY"));
+    assert_eq!(desc2, "UNKNOWN");
+
+    // 3. Non-official peer with 100% clean ZeroForkSessionLock settles atomically to CHAT_ONLY_QUIESCED.
+    let base_clean = crate::app_data::fixture_dir("r2-c1-ledger-clean");
+    let ledger3 = Ledger::open(&base_clean)?;
+    ledger3.db.execute(
+        "INSERT OR REPLACE INTO approval(id,pin,approved_at,approver) VALUES(1,?,unixepoch(),'test')",
+        [pin],
+    )?;
+    let g_clean = ledger3.begin(epoch, pin, scope)?;
+    ledger3.db.execute(
+        "UPDATE runtime SET pid=1000,pgid=1000,root='OWNED_LIVE',grp='ANCHORED',lease='HELD' WHERE generation=?",
+        [g_clean],
+    )?;
+    let ev_clean =
+        containment::containment_to_close_evidence(&clean_report, false, true, true, true);
+    let intent_clean = decision::decide_close(&ev_clean);
+    assert!(ledger3.commit_close(g_clean, &intent_clean)?);
+    let (lease3, reason3, desc3): (String, Option<String>, String) = ledger3.db.query_row(
+        "SELECT lease,reason,descendants FROM runtime WHERE generation=?",
+        [g_clean],
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+    )?;
+    assert_eq!(lease3, "CHAT_ONLY_QUIESCED");
+    assert_eq!(reason3, None);
+    assert_eq!(desc3, "KNOWN_SET_EXITED");
+
+    // 4. Non-official peer with non-empty zombie_pgrp_members MUST quarantine
+    //    with descendants='KNOWN_RESIDUAL'.
+    let base_res = crate::app_data::fixture_dir("r2-c1-ledger-res");
+    let ledger4 = Ledger::open(&base_res)?;
+    ledger4.db.execute(
+        "INSERT OR REPLACE INTO approval(id,pin,approved_at,approver) VALUES(1,?,unixepoch(),'test')",
+        [pin],
+    )?;
+    let g_res = ledger4.begin(epoch, pin, scope)?;
+    ledger4.db.execute(
+        "UPDATE runtime SET pid=1000,pgid=1000,root='OWNED_LIVE',grp='ANCHORED',lease='HELD' WHERE generation=?",
+        [g_res],
+    )?;
+    let mut res_report = clean_report;
+    res_report.zombie_pgrp_members.push(containment::ResidualMember {
+        identity: containment::PinnedIdentity {
+            pid: 1001,
+            ppid: 1,
+            pgid: 1000,
+            uid: 501,
+            start: (1, 2),
+        },
+        source: containment::ResidualSource::Pgrp,
+    });
+    let ev_res = containment::containment_to_close_evidence(&res_report, false, true, true, true);
+    let intent_res = decision::decide_close(&ev_res);
+    assert!(!ledger4.commit_close(g_res, &intent_res)?);
+    let (lease4, desc4): (String, String) = ledger4.db.query_row(
+        "SELECT lease,descendants FROM runtime WHERE generation=?",
+        [g_res],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+    assert_eq!(lease4, "QUARANTINED");
+    assert_eq!(desc4, "KNOWN_RESIDUAL");
+    Ok(())
+}
+
+#[test]
+fn r2_c1_containment_module_respects_d2_cfg_test_and_forbidden_token_boundaries() {
+    let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let mod_rs = fs::read_to_string(manifest.join("src/native/chat/mod.rs")).unwrap();
+    assert!(
+        mod_rs.contains("#[cfg(test)] mod containment;"),
+        "containment module must stay behind #[cfg(test)]"
+    );
+    let text = fs::read_to_string(manifest.join("src/native/chat/containment.rs")).unwrap();
+    for forbidden in [
+        "TREE_EXIT_CONFIRMED",
+        "CompletenessEstablished",
+        "ObservationKind",
+        "Observation(",
+        "Keychain",
+        "SecItem",
+        "PROC_PIDPROCARGS",
+        "KERN_PROCARGS",
+        "PROC_PIDLISTFDS",
+        "NOTE_TRACK",
+    ] {
+        // NOTE_TRACK is referenced only in a comment explaining it is unsupported.
+        let scanned = if forbidden == "NOTE_TRACK" {
+            code_only(&text)
+        } else {
+            text.clone()
+        };
+        assert!(
+            !scanned.contains(forbidden),
+            "forbidden token {forbidden} found in containment.rs"
+        );
+    }
+}
