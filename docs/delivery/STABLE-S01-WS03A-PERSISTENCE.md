@@ -66,3 +66,49 @@ Pre-existing ignored tests (unchanged): `agent_adapter::dsh_acp::tests::actual_w
 ## 5. Request for Independent Re-Review
 
 Requesting **DSH** independent re-review of fixed R2 code commit `1fe29cba0b95a61176e068872570cf1bd6b2eda6` (and following docs commit HEAD) against base `0b3921cd94787d9fb70647e4f31efe06e8a96868` and prior findings `8062445631`. **AGY will not self-review.** Native Windows validation remains **PENDING**; real provider ledger untouched; integration remains `NOT_AUTHORIZED`.
+
+---
+
+## 6. R3 Remediation (`T5-R2-F1`, `T5-F1`, `T5-F3`) — Post-Rename Uncertain Durability & Caller Consistency
+
+- **Authorization**: [Issue #34 comment 8063842716](https://github.com/waynewayne893/Libravion/issues/34#issuecomment-8063842716) (dual-node [Issue #31 comment 8063842038](https://github.com/waynewayne893/Libravion/issues/31#issuecomment-8063842038))
+- **Prior DSH R2 Review**: [`CHANGES_REQUESTED` (`8063775966`)](https://github.com/waynewayne893/Libravion/issues/34#issuecomment-8063775966) — `T5-F2` already **CLOSED**; `T5-R2-F1` / `T5-F1` / `T5-F3` remediated below.
+- **Frozen R2 Base (preserved immutable)**: `99c63579eb62e89c60892caf2ef4d11925821f43` (`agy/stable-s01-ws03a-persistence`)
+- **Isolated R3 Branch**: `agy/stable-s01-ws03a-persistence-r3`
+
+### 6.1 Structured Error Contract & Caller Matrix
+
+Introduced `pub(crate) enum PersistError { PreRename(String), PostRenameDirSync(String) }` in `native_preview/mod.rs` so callers never conflate an uncommitted pre-rename failure with an already-replaced file whose parent directory `fsync` failed:
+
+| Module / Caller | `PreRename` (disk unchanged) | `PostRenameDirSync` (disk already replaced) |
+| --- | --- | --- |
+| `native_preview::Host::new_session` / `resume` / `select` (drift + commit) / `recheck_config` / `reconcile` | Retain prior `inner.book`, block conn, return `Err` | Adopt `inner.book = next` (matches disk), set `inner.store_error` (fail-closed), block conn, return `Err` |
+| `native_preview::Host::do_send` pre-send `pending` | Pop turn (prior book intact), return `Err` | **Do NOT pop**: retain turn as `unknown` + locked (matching restart `load_book`), set `inner.store_error`, block conn, refuse to emit ACP prompt, return `Err` |
+| `native_preview::Host::do_send` terminal `Ok(outcome)` | Mark in-memory turn `unknown`, emit `unknown`, return `Err` (disk still `pending`) | Retain `inner.book = next` (`completed` + `outcome`), set `inner.store_error`, block conn, do **not** emit false `unknown`, return `Err` |
+| `native_preview::Host::do_send` error-path `Unknown`/`NotSent` | Mark in-memory turn `unknown`, emit `unknown` | Adopt `inner.book = next` (matches disk), set `inner.store_error`, quarantine conn, return explicit uncertain-durability `Err` |
+| `native_preview::Host::send` / `resume` / `recheck_config` entry | Fail closed when `inner.store_error.is_some()` (consistent with `connect`) | Same |
+| `dsh_native::DshNativeHost::seed_fixture` / `fixture_send` / `fixture_set_config` | Retain old `self.store`, stay available, return `Err` | Adopt `self.store = next` (matches disk), set `unavailable_reason` (fail-closed for further writes), return `Err` |
+| `updates::Service::set_channel` / `mark_pending` / `finalize_startup` | Retain old in-memory state/settings, return `Err` | Adopt `next` (matches disk), set `inner.warning`, return `Err` |
+| `updates::Service::create_snapshot` | Remove `staging`, `final_dir` absent, return `Err` | Keep published `final_dir` intact, set `inner.warning`, return `Err` |
+| `updates::Service::complete_failed_start_recovery_inner` | Archive/stage rollback retryable | Call `sync_parent_dir(db_path)` on **both** fresh rename AND `already_restored` retry before advancing marker to `"swapped"` (`RecoveryFault::DirSyncAfterSwap` added) |
+
+### 6.2 New Caller-Level Fault Tests (Distinct Prior Bytes + Restart Reload)
+
+- `native_preview::tests::ws03a_persist_book_orders_file_sync_rename_dir_sync_and_handles_faults` (distinct bytes, asserts `file_changed == true` on `PostRenameDirSync`, `false` on `PreRename`, and `load_book` matches)
+- `native_preview::tests::ws03a_r3_host_send_pre_rename_and_post_rename_dir_sync_consistency` (pre-send `PreRename`, pre-send `PostRenameDirSync` + restart, terminal `Ok` `PostRenameDirSync` + restart, `new` `PostRenameDirSync` + `store_error` send block)
+- `dsh_native::tests::ws03a_r3_dsh_persist_store_phases_and_caller_consistency` (helper distinct bytes, caller `PreRename`, caller `PostRenameDirSync` + fail-closed + restart `open_for_app`)
+- `updates::tests::ws03a_write_atomic_syncs_parent_dir_and_propagates_faults` (distinct bytes, `PreRename` vs `PostRenameDirSync`)
+- `updates::tests::ws03a_r3_set_channel_and_snapshot_post_rename_dir_sync_consistency` (`set_channel` `PreRename`/`PostRenameDirSync` + reload, `create_snapshot` dir-sync fault preserving published `final_dir`)
+- `updates::tests::injected_recovery_failures_are_reentrant_and_never_create_an_empty_workspace` (expanded with `RecoveryFault::DirSyncAfterSwap` + simulated restart retry)
+
+### 6.3 R3 Verification Evidence (macOS arm64)
+
+- `npm run typecheck`: exit 0
+- `npm test`: **262 passed / 0 failed** (2,223.63 ms)
+- `npm run build`: exit 0 (Vite 7.3.8, 870 ms)
+- `cargo test --offline --locked`: **346 passed / 0 failed / 3 ignored** (10.01 s; +3 new caller suites over R2's 343)
+- `cargo build --release --offline --locked --bin Libravion`: `Mach-O 64-bit executable arm64`, SHA-256 `49ffde2081542d5e61bfa20204276633e9ff93354b12a8944d5f3ae0e6eab95e`
+- 15-token isolation scan: **0 byte hits, 0 `nm` hits**
+- New `cfg(windows)` / `cfg!(windows)` branches: **0**
+- Cross-platform limitation: `sync_parent_dir` remains `Ok(())` on `#[cfg(not(unix))]`; **native Windows/NTFS validation remains PENDING**.
+- Requesting **MiniMax** independent initial review on `agy/stable-s01-ws03a-persistence-r3` (Codex high-level audit and Human acceptance retained). **AGY will not self-review.**
