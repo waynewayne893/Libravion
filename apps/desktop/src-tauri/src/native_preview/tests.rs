@@ -2308,7 +2308,7 @@ fn ws03a_persist_book_orders_file_sync_rename_dir_sync_and_handles_faults() {
         },
     )
     .unwrap_err();
-    assert!(err.contains("injected write/sync fault"), "{err}");
+    assert!(matches!(&err, PersistError::PreRename(m) if m.contains("injected write/sync fault")), "{err:?}");
     assert!(!later_called.get());
     assert!(!tmp.exists());
     assert_eq!(std::fs::read(&path).unwrap(), expected);
@@ -2326,21 +2326,47 @@ fn ws03a_persist_book_orders_file_sync_rename_dir_sync_and_handles_faults() {
         },
     )
     .unwrap_err();
-    assert!(err.contains("injected rename fault"), "{err}");
+    assert!(matches!(&err, PersistError::PreRename(m) if m.contains("injected rename fault")), "{err:?}");
     assert!(!dir_sync_called.get());
     assert!(!tmp.exists());
     assert_eq!(std::fs::read(&path).unwrap(), expected);
 
-    // 4. Directory-sync fault propagates error explicitly.
+    // 4. Directory-sync fault uses DISTINCT bytes and returns PostRenameDirSync
+    //    while proving the target file on disk was already replaced.
+    let distinct_book = Book {
+        schema: PREVIEW_SCHEMA,
+        sessions: vec![SessionRecord {
+            id: "distinct-after-dir-sync-fail".into(),
+            agent: "dsh".into(),
+            title: "Distinct".into(),
+            project_id: None,
+            native_session_id: None,
+            cwd: "/synthetic".into(),
+            created_at: 42,
+            model: None,
+            effort: None,
+            config: None,
+            selection_drift: None,
+            turns: vec![],
+        }],
+    };
+    let before_distinct = std::fs::read(&path).unwrap();
     let err = persist_book_with(
         &path,
-        &book,
+        &distinct_book,
         |t, bytes| std::fs::write(t, bytes),
         |t, dest| std::fs::rename(t, dest),
         |_| Err(std::io::Error::other("injected dir sync fault")),
     )
     .unwrap_err();
-    assert!(err.contains("sync preview state directory"), "{err}");
+    assert!(
+        matches!(&err, PersistError::PostRenameDirSync(m) if m.contains("sync preview state directory")),
+        "{err:?}"
+    );
+    let after_distinct = std::fs::read(&path).unwrap();
+    assert_ne!(before_distinct, after_distinct, "post-rename dir-sync fault must reflect replaced file");
+    assert!(!tmp.exists());
+    assert_eq!(load_book(&path).unwrap().sessions[0].id, "distinct-after-dir-sync-fail");
 
     // 5. Real parent-dir fsync succeeds on existing dir and fails on missing dir.
     sync_parent_dir(&path).unwrap();
@@ -2440,4 +2466,176 @@ fn ws03a_pending_reconciled_and_contradictory_notsent_fail_closed() {
     assert!(!loaded.sessions[2].turns[0].reconciled);
     assert!(session_locked(&loaded.sessions[2]));
     let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn ws03a_r3_host_send_pre_rename_and_post_rename_dir_sync_consistency() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+
+    // 1. Pre-send PreRename failure rolls back in memory and leaves disk untouched.
+    {
+        let root = temp_root("ws03a-r3-presend-pre");
+        let calls = Arc::new(AtomicUsize::new(0));
+        let calls_hook = Arc::clone(&calls);
+        let h = host_at(&root, "normal").with_persist_hook(move |path, book| {
+            let n = calls_hook.fetch_add(1, Ordering::SeqCst);
+            if n == 1 {
+                return Err(PersistError::PreRename("injected pre-send pre-rename fault".into()));
+            }
+            persist_book(path, book)
+        });
+        ok(&h, json!({"op":"connect","agent":"dsh"}));
+        let created = ok(&h, json!({"op":"new","agent":"dsh"}));
+        let id = created["createdSessionId"].as_str().unwrap().to_owned();
+        let req = created["agents"]["dsh"]["next"].as_str().unwrap().to_owned();
+        let before_bytes = std::fs::read(root.join("preview.json")).unwrap();
+        let mut events = Vec::new();
+        let err = h
+            .handle(
+                parse_for(&h, json!({"op":"send","agent":"dsh","id":id,"request":req,"text":"hi"})),
+                |e| events.push(e),
+            )
+            .unwrap_err();
+        assert!(err.contains("injected pre-send pre-rename fault"), "{err}");
+        assert!(events.is_empty(), "pre-send failure must not emit events");
+        assert_eq!(std::fs::read(root.join("preview.json")).unwrap(), before_bytes);
+        assert!(h.inner.lock().unwrap().book.sessions[0].turns.is_empty());
+        assert!(h.inner.lock().unwrap().store_error.is_none());
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    // 2. Pre-send PostRenameDirSync failure keeps the turn (does NOT pop),
+    //    marks it UNKNOWN/locked matching restart load_book, and does NOT emit ACP prompt.
+    {
+        let root = temp_root("ws03a-r3-presend-post");
+        let calls = Arc::new(AtomicUsize::new(0));
+        let calls_hook = Arc::clone(&calls);
+        let h = host_at(&root, "normal").with_persist_hook(move |path, book| {
+            let n = calls_hook.fetch_add(1, Ordering::SeqCst);
+            if n == 1 {
+                return persist_book_with(
+                    path,
+                    book,
+                    |t, b| std::fs::write(t, b),
+                    |t, d| std::fs::rename(t, d),
+                    |_| Err(std::io::Error::other("injected pre-send dir-sync fault")),
+                );
+            }
+            persist_book(path, book)
+        });
+        ok(&h, json!({"op":"connect","agent":"dsh"}));
+        let created = ok(&h, json!({"op":"new","agent":"dsh"}));
+        let id = created["createdSessionId"].as_str().unwrap().to_owned();
+        let req = created["agents"]["dsh"]["next"].as_str().unwrap().to_owned();
+        let before_bytes = std::fs::read(root.join("preview.json")).unwrap();
+        let mut events = Vec::new();
+        let err = h
+            .handle(
+                parse_for(&h, json!({"op":"send","agent":"dsh","id":id,"request":req,"text":"hi"})),
+                |e| events.push(e),
+            )
+            .unwrap_err();
+        assert!(err.contains("目录同步未确认"), "{err}");
+        assert!(events.is_empty(), "must not emit prompt registered/delta events");
+        let after_bytes = std::fs::read(root.join("preview.json")).unwrap();
+        assert_ne!(before_bytes, after_bytes);
+        {
+            let inner = h.inner.lock().unwrap();
+            assert_eq!(inner.book.sessions[0].turns.len(), 1);
+            assert_eq!(inner.book.sessions[0].turns[0].state, "unknown");
+            assert!(session_locked(&inner.book.sessions[0]));
+            assert!(inner.store_error.is_some());
+            assert!(inner.connections.get("dsh").unwrap().blocked);
+        }
+        // Simulated restart reads the exact same UNKNOWN/locked state.
+        let reloaded = load_book(&root.join("preview.json")).unwrap();
+        assert_eq!(reloaded.sessions[0].turns.len(), 1);
+        assert_eq!(reloaded.sessions[0].turns[0].state, "unknown");
+        assert!(session_locked(&reloaded.sessions[0]));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    // 3. Terminal Ok PostRenameDirSync failure retains `completed` in memory
+    //    matching the already-replaced file, sets store_error, and does NOT emit false `unknown`.
+    {
+        let root = temp_root("ws03a-r3-terminal-post");
+        let calls = Arc::new(AtomicUsize::new(0));
+        let calls_hook = Arc::clone(&calls);
+        let h = host_at(&root, "normal").with_persist_hook(move |path, book| {
+            let n = calls_hook.fetch_add(1, Ordering::SeqCst);
+            if n == 2 {
+                return persist_book_with(
+                    path,
+                    book,
+                    |t, b| std::fs::write(t, b),
+                    |t, d| std::fs::rename(t, d),
+                    |_| Err(std::io::Error::other("injected terminal dir-sync fault")),
+                );
+            }
+            persist_book(path, book)
+        });
+        ok(&h, json!({"op":"connect","agent":"dsh"}));
+        let created = ok(&h, json!({"op":"new","agent":"dsh"}));
+        let id = created["createdSessionId"].as_str().unwrap().to_owned();
+        let req = created["agents"]["dsh"]["next"].as_str().unwrap().to_owned();
+        let mut events = Vec::new();
+        let err = h
+            .handle(
+                parse_for(&h, json!({"op":"send","agent":"dsh","id":id,"request":req,"text":"hi"})),
+                |e| events.push(e),
+            )
+            .unwrap_err();
+        assert!(err.contains("结果已写入磁盘但目录同步未确认"), "{err}");
+        assert!(
+            !events.iter().any(|e| e["kind"] == "unknown"),
+            "must not emit false unknown when completed outcome is already on disk"
+        );
+        {
+            let inner = h.inner.lock().unwrap();
+            assert_eq!(inner.book.sessions[0].turns[0].state, "completed");
+            assert!(inner.book.sessions[0].turns[0].outcome.is_some());
+            assert!(inner.store_error.is_some());
+            assert!(inner.connections.get("dsh").unwrap().blocked);
+        }
+        // Simulated restart reads the exact same completed outcome from disk.
+        let reloaded = load_book(&root.join("preview.json")).unwrap();
+        assert_eq!(reloaded.sessions[0].turns[0].state, "completed");
+        assert!(reloaded.sessions[0].turns[0].outcome.is_some());
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    // 4. Subsequent send after store_error is blocked fail-closed.
+    {
+        let root = temp_root("ws03a-r3-send-blocked-store-err");
+        let h = host_at(&root, "normal").with_persist_hook(move |path, book| {
+            persist_book_with(
+                path,
+                book,
+                |t, b| std::fs::write(t, b),
+                |t, d| std::fs::rename(t, d),
+                |_| Err(std::io::Error::other("injected new dir-sync fault")),
+            )
+        });
+        ok(&h, json!({"op":"connect","agent":"dsh"}));
+        let err = h
+            .handle(serde_json::from_value(json!({"op":"new","agent":"dsh"})).unwrap(), |_| {})
+            .unwrap_err();
+        assert!(err.contains("sync preview state directory"), "{err}");
+        // Session was already written on disk so memory adopted it and quarantined store_error.
+        let mem_id = h.inner.lock().unwrap().book.sessions[0].id.clone();
+        assert_eq!(load_book(&root.join("preview.json")).unwrap().sessions[0].id, mem_id);
+        let send_err = h
+            .handle(
+                serde_json::from_value(json!({
+                    "op":"send","agent":"dsh","id":mem_id,"request":"r1","text":"hi",
+                    "selection":{"model":"m","effort":null}
+                }))
+                .unwrap(),
+                |_| {},
+            )
+            .unwrap_err();
+        assert!(send_err.contains("本地 Preview 记录不可用"), "{send_err}");
+        let _ = std::fs::remove_dir_all(root);
+    }
 }
