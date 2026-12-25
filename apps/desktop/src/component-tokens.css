@@ -1,0 +1,58 @@
+/* Libravion Layer 3 component semantic tokens (LIBRAVION-STABLE-S01-WS03B / T6).
+ *
+ * Pure semantic aliases referencing Layer 1/2 tokens from `design-tokens.css`.
+ * Zero hardcoded color literals, zero independent palette values.
+ */
+
+:root {
+  /* Buttons & interactive chips */
+  --lr-comp-btn-radius: var(--lr-radius-sm);
+  --lr-comp-btn-primary-bg: var(--lr-color-brand-blue);
+  --lr-comp-btn-primary-bg-hover: var(--lr-color-brand-blue-hover);
+  --lr-comp-btn-primary-bg-active: var(--lr-color-brand-blue-active);
+  --lr-comp-btn-primary-fg: var(--lr-text-on-brand);
+  --lr-comp-chip-bg: var(--lr-surface-panel);
+  --lr-comp-chip-border: var(--lr-border-subtle);
+  --lr-comp-chip-fg: var(--lr-text-secondary);
+
+  /* Inputs & composer */
+  --lr-comp-composer-bg: var(--lr-surface-panel);
+  --lr-comp-composer-border: var(--lr-border-default);
+  --lr-comp-composer-border-focus: var(--lr-border-focus);
+  --lr-comp-composer-radius: var(--lr-radius-lg);
+  --lr-comp-input-bg: var(--lr-surface-inset);
+  --lr-comp-input-fg: var(--lr-text-primary);
+
+  /* Badges, status chips & semantic banners */
+  --lr-comp-status-warn-border: var(--lr-status-warning-border);
+  --lr-comp-status-warn-bg: var(--lr-status-warning-bg);
+  --lr-comp-status-danger-border: var(--lr-status-danger-border);
+  --lr-comp-status-danger-bg: var(--lr-status-danger-bg);
+  --lr-comp-status-ok-fg: var(--lr-status-success-fg);
+  --lr-comp-status-ok-bg: var(--lr-status-success-bg);
+
+  /* Shell surfaces: sidebar, session list, topbar, drawer, dock, settings */
+  --lr-comp-sidebar-bg: var(--lr-surface-sidebar);
+  --lr-comp-sidebar-row-hover: var(--lr-surface-row-hover);
+  --lr-comp-sidebar-row-active: var(--lr-surface-row-selected);
+  --lr-comp-topbar-bg: var(--lr-surface-titlebar);
+  --lr-comp-drawer-bg: var(--lr-surface-panel);
+  --lr-comp-drawer-shadow: var(--lr-elevation-drawer);
+  --lr-comp-dock-bg: var(--lr-surface-sidebar);
+  --lr-comp-settings-card-bg: var(--lr-surface-panel);
+  --lr-comp-settings-card-border: var(--lr-border-subtle);
+
+  /* Popovers, overlays & dialogs */
+  --lr-comp-popover-bg: var(--lr-surface-panel);
+  --lr-comp-popover-border: var(--lr-border-default);
+  --lr-comp-popover-shadow: var(--lr-elevation-dropdown);
+  --lr-comp-dialog-bg: var(--lr-surface-panel);
+  --lr-comp-dialog-shadow: var(--lr-elevation-modal);
+  --lr-comp-scrim-bg: var(--lr-surface-scrim);
+  --lr-comp-toast-shadow: var(--lr-elevation-toast);
+
+  /* Locked / unavailable agent controls (WCAG AA without opacity washout) */
+  --lr-comp-locked-bg: var(--lr-surface-inset);
+  --lr-comp-locked-border: var(--lr-border-subtle);
+  --lr-comp-locked-fg: var(--lr-text-secondary);
+}

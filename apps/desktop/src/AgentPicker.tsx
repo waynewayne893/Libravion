@@ -77,7 +77,21 @@ export function AgentPicker({
       if (event.key === 'Escape') {
         setOpen(false)
         triggerRef.current?.focus()
+        return
       }
+      if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
+      const container = root.current
+      if (!container || typeof container.querySelectorAll !== 'function') return
+      const options = [...container.querySelectorAll<HTMLButtonElement>('[role="option"]')]
+      if (options.length === 0) return
+      event.preventDefault()
+      const activeIdx = options.indexOf(document.activeElement as HTMLButtonElement)
+      let nextIdx = 0
+      if (event.key === 'Home') nextIdx = 0
+      else if (event.key === 'End') nextIdx = options.length - 1
+      else if (event.key === 'ArrowDown') nextIdx = activeIdx < 0 ? 0 : (activeIdx + 1) % options.length
+      else nextIdx = activeIdx <= 0 ? options.length - 1 : activeIdx - 1
+      options[nextIdx]?.focus()
     }
     document.addEventListener('keydown', onKeyDown)
     return () => {

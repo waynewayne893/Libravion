@@ -8,6 +8,7 @@
 import { Activity, Info, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { AGENT_BADGE_CODES, AGENT_DISPLAY_NAMES, type AgentId } from './agentCapability'
+import { activityStageIsActive } from './stateContract'
 import type { ActivityStage, UnifiedSession } from './unifiedSession'
 const ACTIVITY_STAGES: Record<ActivityStage, string> = {
   submitting: '正在提交，等待回执', checking: '正在核查连接与会话',
@@ -21,7 +22,7 @@ function activityLabel(session: UnifiedSession, now: number): string {
   const observation = session.activity
   if (!observation) return '等待可核对回执'
   const { startedAt, finishedAt, stage } = observation
-  const terminal = ['completed', 'cancelled', 'incomplete', 'failed', 'notSent', 'unknown', 'reconciled'].includes(stage)
+  const terminal = !activityStageIsActive(stage)
   const end = finishedAt ?? (terminal ? null : now)
   return ACTIVITY_STAGES[stage] + (startedAt !== null && end !== null
     ? ' · ' + Math.max(0, Math.floor((end - startedAt) / 1000)) + ' 秒' : '')

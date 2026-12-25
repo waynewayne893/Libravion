@@ -1,9 +1,12 @@
-/* Alpha.2 Unified Workspace — 02 · Cobalt Anchor tokens and layout.
-   Brand Kit: A-02 · Balanced dual-L mark, Inter typography, 1px hairline
-   surfaces. No glow, no heavy gradient, no 3D. */
+/* Alpha.2 Unified Workspace — Deep Space Flight Deck semantic token aliases and layout.
+ * All colors are pure aliases of design-tokens.css; Layer 3 component tokens live in component-tokens.css.
+ * Brand Kit: A-02 · Balanced dual-L mark, Inter typography, 1px hairline
+ * surfaces. No glow, no heavy gradient, no 3D. */
+
+@import './component-tokens.css';
 
 :root {
-  /* Brand core — Cobalt Anchor */
+  /* Brand core — semantic aliases */
   --brand-cobalt: var(--lr-color-brand-blue);
   --brand-indigo: var(--lr-color-brand-violet);
   --brand-primary: var(--lr-color-brand-blue);
@@ -248,6 +251,7 @@
 }
 
 .alpha2-session-row {
+  position: relative;
   width: 100%;
   min-width: 0;
   display: flex;
@@ -311,7 +315,7 @@
   grid-column: 1 / -1;
   grid-row: 2;
   min-width: 0;
-  z-index: 35;
+  z-index: var(--lr-z-overlay-drawer);
   background: var(--side);
   position: relative;
   display: flex;
@@ -595,7 +599,7 @@
   position: absolute;
   left: 0;
   bottom: calc(100% + 8px);
-  z-index: 40;
+  z-index: var(--lr-z-dropdown);
   width: 310px;
   max-width: calc(100vw - 24px);
   max-height: calc(100dvh - 24px);
@@ -604,9 +608,9 @@
   overscroll-behavior: contain;
   padding: 6px;
   border-radius: var(--radius-md);
-  border: 1px solid var(--border);
-  background: var(--panel);
-  box-shadow: var(--lr-elevation-dropdown);
+  border: 1px solid var(--lr-comp-popover-border);
+  background: var(--lr-comp-popover-bg);
+  box-shadow: var(--lr-comp-popover-shadow);
 }
 
 .agent-picker-group {
@@ -637,15 +641,15 @@
 }
 
 .agent-picker-item.is-locked {
-  background: var(--lr-surface-inset);
-  border: 1px solid var(--lr-border-subtle);
-  color: var(--lr-text-secondary);
+  background: var(--lr-comp-locked-bg);
+  border: 1px solid var(--lr-comp-locked-border);
+  color: var(--lr-comp-locked-fg);
   cursor: default;
 }
 
 .agent-picker-item.is-locked .agent-picker-item-text strong,
 .agent-picker-item.is-locked .agent-picker-item-text small {
-  color: var(--lr-text-secondary);
+  color: var(--lr-comp-locked-fg);
 }
 
 .agent-picker-item-text {
@@ -794,7 +798,17 @@
 }
 
 .alpha2-controlbar-spacer {
-  flex: 1;
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.alpha2-controlbar-tail {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex: 0 0 auto;
+  margin-left: auto;
+  min-width: 0;
 }
 
 .alpha2-scope-note {
@@ -1362,14 +1376,14 @@
 }
 
 .software-update-banner.is-warning {
-  border-color: color-mix(in srgb, var(--warning) 35%, transparent);
-  background: var(--warning-bg);
+  border-color: var(--lr-comp-status-warn-border);
+  background: var(--lr-comp-status-warn-bg);
   color: var(--ink);
 }
 
 .software-update-banner.is-error {
-  border-color: color-mix(in srgb, var(--danger) 38%, transparent);
-  background: var(--danger-bg);
+  border-color: var(--lr-comp-status-danger-border);
+  background: var(--lr-comp-status-danger-bg);
   color: var(--ink);
 }
 
@@ -1681,14 +1695,14 @@
   max-width: calc(100vw - 16px);
   box-sizing: border-box;
   bottom: calc(100% + 8px);
-  z-index: 40;
+  z-index: var(--lr-z-dropdown);
   display: grid;
   gap: 10px;
   padding: 12px;
   border-radius: var(--radius-md);
-  border: 1px solid var(--border);
-  background: var(--panel);
-  box-shadow: var(--lr-elevation-dropdown);
+  border: 1px solid var(--lr-comp-popover-border);
+  background: var(--lr-comp-popover-bg);
+  box-shadow: var(--lr-comp-popover-shadow);
 }
 
 .alpha2-agent-quick-detail {
@@ -1789,11 +1803,11 @@
     left: 0;
     bottom: var(--alpha2-dock);
     width: 260px;
-    z-index: 30;
+    z-index: var(--lr-z-overlay-drawer);
     border-right: 1px solid var(--border);
   }
   .alpha2.is-collapsed .alpha2-sidebar { display: none; }
-  .alpha2-drawer { position: absolute; right: 0; top: 0; bottom: 0; z-index: 20; }
+  .alpha2-drawer { position: absolute; right: 0; top: 0; bottom: 0; z-index: var(--lr-z-sidebar); }
   .alpha2-settings { flex-direction: column; gap: 14px; }
   .alpha2-settings-nav {
     flex: none;
@@ -1807,12 +1821,12 @@
 .alpha2-overlay {
   position: fixed;
   inset: 0;
-  z-index: 70;
+  z-index: var(--lr-z-command-palette);
   display: grid;
   place-items: start center;
   box-sizing: border-box;
   padding: clamp(12px, 10vh, 72px) 16px 12px;
-  background: var(--lr-surface-scrim);
+  background: var(--lr-comp-scrim-bg);
 }
 
 .alpha2-palette {
@@ -1895,9 +1909,9 @@
 .software-update-startup {
   position: fixed;
   inset: 56px 16px auto auto;
-  z-index: 30;
+  z-index: var(--lr-z-overlay-drawer);
   max-width: min(375px, calc(100vw - 32px));
-  box-shadow: var(--lr-elevation-toast);
+  box-shadow: var(--lr-comp-toast-shadow);
 }
 .software-update-startup-actions {
   display: flex;

@@ -1,6 +1,6 @@
 .eng-panel {
   position: fixed;
-  z-index: 65;
+  z-index: var(--lr-z-modal);
   top: var(--alpha2-topbar);
   right: 0;
   bottom: 0;
@@ -13,7 +13,7 @@
   font: 13px/1.55 var(--font-sans);
   overflow-wrap: anywhere;
   white-space: normal;
-  box-shadow: var(--lr-elevation-drawer);
+  box-shadow: var(--lr-comp-drawer-shadow);
 }
 .eng-panel :is(header, footer) { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .eng-panel > :is(header, footer) { padding: 14px 18px; background: var(--side); }

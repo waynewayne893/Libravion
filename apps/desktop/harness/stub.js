@@ -494,6 +494,20 @@ window.__TAURI_INTERNALS__ = {
         unavailableReason: null,
       }
     }
+    if (cmd === 'updater_status') {
+      return {
+        schemaVersion: 9,
+        currentVersion: '0.2.0-preview.4',
+        currentCommit: 'offline-harness',
+        channel: 'stable',
+        signingConfigured: false,
+        rollback: { available: false, targetVersion: null },
+        lastOutcome: null,
+        updating: false,
+        warning: '离线验证模式：仅展示更新界面布局，不连接网络或安装更新。',
+        activeTasks: [],
+      }
+    }
     if (cmd === 'continuity') throw new Error('harness: continuity 未接入')
     if (cmd === 'scheduler') throw new Error('harness: scheduler 未接入')
     throw new Error('harness: 未实现的命令 ' + cmd)

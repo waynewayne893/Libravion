@@ -185,12 +185,12 @@ tr:hover { background:var(--hover) }
 .agent-line .badge,.activity .badge { margin-left:auto }
 .activity span:nth-child(2) { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
 .activity small { min-width:80px; text-align:right }
-dialog { width:min(620px,calc(100vw - 32px)); max-width:calc(100vw - 32px); max-height:calc(100dvh - 32px); margin:auto; padding:0; overflow:hidden; background:var(--panel); color:var(--ink); border:1px solid var(--border); border-radius:10px; box-shadow:var(--lr-elevation-modal) }
+dialog { width:min(620px,calc(100vw - 32px)); max-width:calc(100vw - 32px); max-height:calc(100dvh - 32px); margin:auto; padding:0; overflow:hidden; background:var(--lr-comp-dialog-bg); color:var(--ink); border:1px solid var(--border); border-radius:10px; box-shadow:var(--lr-comp-dialog-shadow) }
 dialog[open] { display:flex; flex-direction:column; }
-dialog::backdrop { background:var(--lr-surface-scrim) }
+dialog::backdrop { background:var(--lr-comp-scrim-bg) }
 .modal-body { display:grid; gap:16px; padding:clamp(12px,2.2vw,20px); grid-template-columns:minmax(0,1fr); min-width:0; min-height:0; overflow:auto; overscroll-behavior:contain }
 .modal-body > * { min-width:0 }
-.modal-body > .between { position:sticky; top:0; z-index:2; padding:2px 0 6px; background:var(--panel) }
+.modal-body > .between { position:sticky; top:0; z-index:var(--lr-z-sticky-header); padding:2px 0 6px; background:var(--panel) }
 .modal-body h2 { font-size:17px }
 .modal-body label { display:grid; gap:6px }
 .modal-body > button { justify-content:center; min-height:36px }
@@ -214,8 +214,8 @@ form .primary { min-height:37px }
 }
 @media(max-width:960px) {
   .app { --rail:0px }
-  .sidebar { position:fixed; top:40px; width:238px; bottom:0; z-index:4 }
-  .scrim { display:block; position:fixed; inset:40px 0 0; background:var(--lr-surface-scrim); z-index:3 }
+  .sidebar { position:fixed; top:40px; width:238px; bottom:0; z-index:var(--lr-z-sidebar) }
+  .scrim { display:block; position:fixed; inset:40px 0 0; background:var(--lr-comp-scrim-bg); z-index:var(--lr-z-sticky-header) }
   .brand,.collapsed .brand { width:auto; background:none; font-size:0; gap:0; padding:0 8px }
   .brand code,.notice,footer span:last-child,.global-search span { display:none }
   .global-search { width:auto; margin:0 0 0 auto }

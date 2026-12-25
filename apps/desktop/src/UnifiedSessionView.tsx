@@ -207,34 +207,36 @@ export function UnifiedSessionView({
               lockAgent
             />
             <span className="alpha2-controlbar-spacer" />
-            <span
-              className="alpha2-scope-note"
-              title="纯文本对话；不会修改本地文件或自动执行任务"
-            >
-              <Info size={12} />
-              对话模式
-            </span>
-            {streaming && onStop ? (
-              <button
-                type="button"
-                className="control-chip alpha2-stop"
-                disabled={!stopReady || cancelPending}
-                onClick={onStop}
+            <div className="alpha2-controlbar-tail">
+              <span
+                className="alpha2-scope-note"
+                title="纯文本对话；不会修改本地文件或自动执行任务"
               >
-                <Square size={12} />
-                {cancelPending ? '取消已登记，等待原生终态' : '停止'}
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="primary alpha2-send"
-                disabled={!canSend || disabled}
-                onClick={submit}
-              >
-                发送
-                <ArrowUp size={14} />
-              </button>
-            )}
+                <Info size={12} />
+                对话模式
+              </span>
+              {streaming && onStop ? (
+                <button
+                  type="button"
+                  className="control-chip alpha2-stop"
+                  disabled={!stopReady || cancelPending}
+                  onClick={onStop}
+                >
+                  <Square size={12} />
+                  {cancelPending ? '取消已登记，等待原生终态' : '停止'}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="primary alpha2-send"
+                  disabled={!canSend || disabled}
+                  onClick={submit}
+                >
+                  发送
+                  <ArrowUp size={14} />
+                </button>
+              )}
+            </div>
           </div>
           {composerContext}
           {sendHint && <p className="alpha2-compose-hint">{sendHint}</p>}

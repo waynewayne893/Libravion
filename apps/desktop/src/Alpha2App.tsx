@@ -155,6 +155,36 @@ export function Alpha2App(props: Alpha2AppProps) {
   const [query, setQuery] = useState('')
   const [searchOpen, setSearchOpen] = useState(false)
   const [inboxOpen, setInboxOpen] = useState(false)
+  const overlayReturnFocusRef = useRef<{ focus?: () => void } | null>(null)
+  function captureOverlayOrigin() {
+    const active = typeof document !== 'undefined'
+      ? (document.activeElement as { focus?: () => void } | null)
+      : null
+    overlayReturnFocusRef.current = active && typeof active.focus === 'function' ? active : null
+  }
+  function restoreOverlayFocus() {
+    const target = overlayReturnFocusRef.current
+    overlayReturnFocusRef.current = null
+    if (target && typeof target.focus === 'function') target.focus()
+  }
+  function openSearchOverlay() {
+    captureOverlayOrigin()
+    setInboxOpen(false)
+    setSearchOpen(true)
+  }
+  function closeSearchOverlay() {
+    setSearchOpen(false)
+    restoreOverlayFocus()
+  }
+  function openInboxOverlay() {
+    captureOverlayOrigin()
+    setSearchOpen(false)
+    setInboxOpen(true)
+  }
+  function closeInboxOverlay() {
+    setInboxOpen(false)
+    restoreOverlayFocus()
+  }
   const [preferredComposerAgent, setPreferredComposerAgent] = useState<AgentId | null>(null)
   const [composerFailure, setComposerFailure] = useState<{ agentId: AgentId; scope: string } | null>(null)
   const isReadyComposer = (manifest: AgentCapabilityManifest) =>
@@ -216,8 +246,27 @@ export function Alpha2App(props: Alpha2AppProps) {
       setSettingsTab('agents')
       setView('settings')
     }
+    function onOpenSearch() {
+      openSearchOverlay()
+    }
+    function onNewSessionShortcut(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.isComposing || event.repeat) return
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return
+      if (event.key.toLowerCase() !== 'n') return
+      event.preventDefault()
+      setSearchOpen(false)
+      setInboxOpen(false)
+      setComposerFailure(null)
+      setView('home')
+    }
     window.addEventListener('libravion:open-agent-settings', onOpenAgentSettings)
-    return () => window.removeEventListener('libravion:open-agent-settings', onOpenAgentSettings)
+    window.addEventListener('libravion:open-search', onOpenSearch)
+    window.addEventListener('keydown', onNewSessionShortcut)
+    return () => {
+      window.removeEventListener('libravion:open-agent-settings', onOpenAgentSettings)
+      window.removeEventListener('libravion:open-search', onOpenSearch)
+      window.removeEventListener('keydown', onNewSessionShortcut)
+    }
   }, [])
 
   // Keep the Composer selection valid against the manifest of the chosen
@@ -365,8 +414,11 @@ export function Alpha2App(props: Alpha2AppProps) {
           setView('home')
           setComposerFailure(null)
         }}
-        onOpenSearch={() => { setInboxOpen(false); setSearchOpen(value => !value) }}
-        onOpenInbox={() => { setSearchOpen(false); setInboxOpen(true) }}
+        onOpenSearch={() => {
+          if (searchOpen) closeSearchOverlay()
+          else openSearchOverlay()
+        }}
+        onOpenInbox={openInboxOverlay}
         inboxCount={props.pendingDecisions.length}
         projects={props.projects}
         activeProjectId={props.activeProjectId}
@@ -619,7 +671,7 @@ export function Alpha2App(props: Alpha2AppProps) {
               setView('session')
             }}
             onStopSession={stopSession}
-            onOpenInbox={() => { setSearchOpen(false); setInboxOpen(true) }}
+            onOpenInbox={openInboxOverlay}
           />
         </div>
       </div>
@@ -646,9 +698,10 @@ export function Alpha2App(props: Alpha2AppProps) {
         <div
           className="alpha2-overlay"
           role="dialog"
+          aria-modal="true"
           aria-label="搜索会话"
-          onClick={event => { if (event.target === event.currentTarget) setSearchOpen(false) }}
-          onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); setSearchOpen(false) } }}
+          onClick={event => { if (event.target === event.currentTarget) closeSearchOverlay() }}
+          onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); closeSearchOverlay() } }}
         >
           <div className="alpha2-palette">
             <div className="alpha2-palette-head">
@@ -659,12 +712,24 @@ export function Alpha2App(props: Alpha2AppProps) {
                 placeholder="搜索会话…"
                 value={query}
                 onChange={event => setQuery(event.target.value)}
+                onKeyDown={event => {
+                  if (event.key === 'Enter' && filteredSessions.length > 0) {
+                    event.preventDefault()
+                    const first = filteredSessions[0]
+                    if (first) {
+                      props.onSelectSession(first)
+                      setView('session')
+                      setSearchOpen(false)
+                      overlayReturnFocusRef.current = null
+                    }
+                  }
+                }}
               />
               <button
                 type="button"
                 className="icon"
                 aria-label="关闭搜索"
-                onClick={() => setSearchOpen(false)}
+                onClick={closeSearchOverlay}
               >
                 <X />
               </button>
@@ -680,6 +745,7 @@ export function Alpha2App(props: Alpha2AppProps) {
                     props.onSelectSession(session)
                     setView('session')
                     setSearchOpen(false)
+                    overlayReturnFocusRef.current = null
                   }}
                 >
                   <span
@@ -700,9 +766,10 @@ export function Alpha2App(props: Alpha2AppProps) {
         <div
           className="alpha2-overlay"
           role="dialog"
+          aria-modal="true"
           aria-label="收件箱"
-          onClick={event => { if (event.target === event.currentTarget) setInboxOpen(false) }}
-          onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); setInboxOpen(false) } }}
+          onClick={event => { if (event.target === event.currentTarget) closeInboxOverlay() }}
+          onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); closeInboxOverlay() } }}
         >
           <div className="alpha2-palette">
             <div className="alpha2-palette-head">
@@ -713,7 +780,7 @@ export function Alpha2App(props: Alpha2AppProps) {
                 className="icon"
                 aria-label="关闭收件箱"
                 autoFocus
-                onClick={() => setInboxOpen(false)}
+                onClick={closeInboxOverlay}
               >
                 <X />
               </button>
@@ -722,16 +789,41 @@ export function Alpha2App(props: Alpha2AppProps) {
               {props.pendingDecisions.length === 0 && (
                 <p className="alpha2-drawer-empty">当前没有需要你处理的事项。</p>
               )}
-              {props.pendingDecisions.map(item => (
-                <div key={item.id} className="alpha2-activity-card">
-                  <div className="alpha2-activity-card-head">
-                    <span className="alpha2-risk-badge">{item.typeLabel}</span>
-                    <span className="alpha2-activity-risk">{item.risk}</span>
+              {props.pendingDecisions.map(item => {
+                const targetSession = props.sessions.find(
+                  session =>
+                    session.agentId === item.agentId &&
+                    (item.source.includes(session.title) || session.title === item.title),
+                ) ?? props.sessions.find(
+                  session => session.agentId === item.agentId && session.status === 'needs_human',
+                )
+                return (
+                  <div key={item.id} className="alpha2-activity-card">
+                    <div className="alpha2-activity-card-head">
+                      <span className="alpha2-risk-badge">{item.typeLabel}</span>
+                      <span className="alpha2-activity-risk">{item.risk}</span>
+                    </div>
+                    <strong className="alpha2-activity-title">{item.title}</strong>
+                    <small>{item.source}</small>
+                    {targetSession && (
+                      <div className="alpha2-activity-card-foot">
+                        <button
+                          type="button"
+                          className="control-link"
+                          onClick={() => {
+                            props.onSelectSession(targetSession)
+                            setView('session')
+                            setInboxOpen(false)
+                            overlayReturnFocusRef.current = null
+                          }}
+                        >
+                          前往会话
+                        </button>
+                      </div>
+                    )}
                   </div>
-                  <strong className="alpha2-activity-title">{item.title}</strong>
-                  <small>{item.source}</small>
-                </div>
-              ))}
+                )
+              })}
             </div>
           </div>
         </div>
