@@ -281,3 +281,35 @@ MAC-TD-007：**REPRODUCED**（10/10，两条触发路径），失败证据已归
 > 2026-12-25 定向修订说明：F-1 / F-2 的 test-only 修复**不涉及本缺陷**，
 > 10/10 捕获行在修订后重跑**逐行不变**；F-3 仅修正证据格式与探针输入兼容性，
 > 探针对两个已发布文件均输出 10/10 `VIOLATION` 并以 **exit 1** 结束。
+
+---
+
+## 10. Phase B-2 修复候选（2026-12-25）
+
+AUTH-B2 授权在 Phase B-2 修复本缺陷。修复候选已实现于隔离分支
+`minimax/macos-provider-r2-b2-001`（自 B-1 已验收 head `45f8146…` 创建），
+**待独立安全复核与人类验收后方可采纳**。
+
+### 10.1 修复内容
+
+新增 `Ledger::commit_close(gen, intent)`：在**一个事务**内完成租约迁移尝试、descendant 证据写入与
+（未落地时的）quarantine 语义。候选 descendant 值**仅在租约迁移恰为 1 行时**才可提交；
+否则提交回退值（`KNOWN_RESIDUAL` 或 `UNKNOWN`，**永不为** `KNOWN_SET_EXITED`）。
+三条 SQL（quiesce 安全谓词、证据写入、quarantine）**逐字未改**。
+
+### 10.2 修复前后对照（实测）
+
+| | 修复前（B-1 归档） | 修复后（B-2） |
+|---|---|---|
+| 10 行捕获 | `lease=QUARANTINED` + `descendants=KNOWN_SET_EXITED` | `lease=QUARANTINED` + **`descendants=UNKNOWN`** |
+| 独立契约探针 | `FAIL: 10 of 10 …`，**exit 1** | **`PASS: 10 captured rows …`，exit 0** |
+| 正常关闭路径 | `CHAT_ONLY_QUIESCED` + `KNOWN_SET_EXITED` | **完全不变** |
+
+修复前捕获（`evidence/b1-mac-td-007-captured.jsonl`）**保留归档不动**；
+修复后捕获另存为 `evidence/b2-mac-td-007-captured.jsonl`。
+
+### 10.3 仍未裁决的事项
+
+- `Ledger::open` 的完整性校验**未**新增「`QUARANTINED` 行不得携带 `KNOWN_SET_EXITED`」的约束；
+  是否需要该约束属**独立裁决项**，本轮未裁决。
+- 本修复是**候选**，未经独立安全复核，**未被采纳**。

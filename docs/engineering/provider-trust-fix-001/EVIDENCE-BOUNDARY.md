@@ -114,3 +114,23 @@ MAC-TD-007 **已复现、未修复**（本轮无修复授权）。
 修订后的源码范围：`native/chat/lifecycle.rs`（F-1 观察类型私有化、F-2 settle 比较无损化）与
 `native/chat/tests.rs`（+2 条负向回归测试）。**生产代码零改动**，`mod.rs` 未改；
 默认 Release 产物摘要与修订前**逐字节相同**。MAC-TD-007 **仍未修复**。
+
+## 10. Phase B-2 追加归档（纯决策函数 + MAC-TD-007 原子修复候选）
+
+Human 在 [Issue #32 评论 8062012874](https://github.com/waynewayne893/Libravion/issues/32#issuecomment-8062012874) 签发 AUTH-B2，
+授权 MiniMax M3.1-Flash 在隔离分支 `minimax/macos-provider-r2-b2-001` 上实施纯决策函数、MAC-TD-007 原子事务修复候选、合成测试与 B-3 设计细化。
+
+| 文件 | 内容 |
+|---|---|
+| `PROVIDER-R2-B2-IMPLEMENTATION-RECEIPT.md` | B-2 实现收据：纯决策函数设计、原子修复、11 个合成测试与变异检测、门禁与回归、边界遵守、剩余风险 |
+| `PROVIDER-R2-B2-TEST-RESULTS.md` | B-2 测试结果：回归计数、11 个新测试、授权点名的六类场景、变异检测、Release 隔离、账本只读核验 |
+| `PROVIDER-R2-B3-EXPERIMENT-DESIGN.md` | **B-3 实验设计件（未授权 · 未执行）**：观测面、实验步骤、时序标定方法、资源预算与不可逆披露、停止条件、验收条件、授权清单草案、本设计的已知局限 |
+| `evidence/b2-release-gates.txt` | B-2 构建与安全门禁摘要（Release 摘要、标记扫描、B-1 观测面缺席、probe 门禁、回归汇总） |
+| `evidence/b2-mac-td-007-captured.jsonl` | MAC-TD-007 **修复后**的原始 JSON Lines 捕获（10 行，`descendants=UNKNOWN`） |
+| `evidence/b2-mac-td-007-probe.txt` | 修复后契约探针输出（PASS，exit 0）与修复前后对照 |
+
+本轮源码变更范围：`native/chat/decision.rs`（新增，纯决策，生产编译）、`native/chat/ledger.rs`（+50/−3）、
+`native/chat/mod.rs`（+28/−43）、`native/chat/tests.rs`（+337/−17）。
+Ledger **schema 未变**，三条 SQL **逐字未改**，历史行**不可改写**，Official 门禁**保持 false**。
+`KNOWN_SET_SETTLE_MS` **未**引入生产常量（无实测依据）。
+B-3 **未执行**；B-4 / B-5 未启动；未启动真实 Provider、未写真实账本、未合并 / 未打标签 / 未发布。
