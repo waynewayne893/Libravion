@@ -1,0 +1,95 @@
+total_windows 349
+MATCH owner=Libravion pid=41909 name= onscreen= number=8945 bounds={
+    Height = 500;
+    Width = 500;
+    X = 0;
+    Y = 482;
+}
+MATCH owner=Libravion pid=41909 name= onscreen= number=8944 bounds={
+    Height = 33;
+    Width = 1512;
+    X = 0;
+    Y = 0;
+}
+MATCH owner=Libravion pid=41909 name= onscreen= number=8943 bounds={
+    Height = 33;
+    Width = 1512;
+    X = 0;
+    Y = 0;
+}
+MATCH owner=Libravion pid=41909 name= onscreen= number=8942 bounds={
+    Height = 33;
+    Width = 1512;
+    X = 0;
+    Y = 0;
+}
+MATCH owner=Libravion pid=41909 name=Libravion onscreen= number=8940 bounds={
+    Height = 894;
+    Width = 1512;
+    X = 0;
+    Y = 33;
+}
+MATCH owner=终端 pid=41794 name=brantwayne — Libravion — Libravion — 120×30 onscreen= number=8926 bounds={
+    Height = 499;
+    Width = 860;
+    X = 181;
+    Y = 224;
+}
+MATCH owner=Libravion pid=41909 name= onscreen= number=8941 bounds={
+    Height = 33;
+    Width = 1512;
+    X = 0;
+    Y = 0;
+}
+MATCH owner=Antigravity pid=45902 name=Libravion Issues 31 & 36 ... onscreen=1 number=5468 bounds={
+    Height = 949;
+    Width = 613;
+    X = 0;
+    Y = 33;
+}
+MATCH owner=终端 pid=10473 name=brantwayne — Libravion — 120×30 onscreen= number=8026 bounds={
+    Height = 499;
+    Width = 860;
+    X = 181;
+    Y = 224;
+}
+MATCH owner=终端 pid=41794 name=brantwayne — Libravion — -zsh — 120×30 onscreen= number=8925 bounds={
+    Height = 499;
+    Width = 860;
+    X = 181;
+    Y = 224;
+}
+owners:
+ - Antigravity
+ - AutoFill
+ - ChatGPT
+ - ChatGPT Computer Use
+ - Clash Verge
+ - CursorUIViewService
+ - Gemini
+ - Google Chrome
+ - Grok Build
+ - Libravion
+ - MenuBarAgent
+ - MiniMax Code
+ - Open and Save Panel Service
+ - Siri
+ - TextInputSwitcher
+ - WPS Office
+ - WPS Office Service
+ - WeatherMenu
+ - Window Server
+ - WindowManager
+ - X
+ - ZCode
+ - loginwindow
+ - 墙纸
+ - 微信
+ - 程序坞
+ - 简体中文输入方式
+ - 终端
+ - 网易云音乐
+ - 自动填充
+ - 访达
+ - 通用控制
+ - 通知中心

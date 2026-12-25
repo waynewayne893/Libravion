@@ -1,0 +1,54 @@
+ok   800x560_shell
+ok   1024x768_shell
+ok   1280x800_shell
+ok   1440x900_shell
+ok   1512x895_shell
+
+[freeze-shell] Chrome/159.0.8154.113
+  page.noHorizontalScroll              pass   5  fail   0
+  page.noVerticalScroll                pass   5  fail   0
+  controls.hitAreaAtLeast24            pass   5  fail   0
+  controls.hitAreasDoNotOverlap        pass   5  fail   0
+  controls.radiusOnScale               pass   5  fail   0
+  controls.nothingBelow11px            pass   5  fail   0
+  floating.oneEdge                     pass   5  fail   0
+  empty.oneRecipe                      pass   5  fail   0
+  empty.readable                       pass   5  fail   0
+  hints.readable                       pass   5  fail   0
+  drawer.insideViewportX               pass   5  fail   0
+  drawer.noHorizontalScroll            pass   5  fail   0
+  drawer.nothingSticksOut              pass   5  fail   0
+  drawer.textWrapsOrTruncates          pass   5  fail   0
+  drawer.buttonsNotClippedX            pass   5  fail   0
+  drawer.clearOfDock                   pass   5  fail   0
+  drawer.clearOfComposer               pass   5  fail   0
+  drawer.clearOfTopbar                 pass   5  fail   0
+  drawer.clearOfSidebar                pass   5  fail   0
+  drawer.end.reachable                 pass   5  fail   0
+  drawer.end.lastRecentVisible         pass   5  fail   0
+  drawer.end.closeVisible              pass   5  fail   0
+  drawer.end.footVisible               pass   5  fail   0
+  sidebar.rowsKeepBadgeAndDot          pass   5  fail   0
+  sidebar.longNamesTruncate            pass   5  fail   0
+  sidebar.railTextSingleLine           pass   5  fail   0
+  sidebar.activeSessionIdentifiable    pass   5  fail   0
+  sidebar.clearOfDock                  pass   5  fail   0
+  sidebar.clearOfTopbar                pass   5  fail   0
+  sidebar.clearOfComposer              pass   5  fail   0
+  sidebar.actionsVisible               pass   5  fail   0
+  topbar.singleRow                     pass   5  fail   0
+  topbar.noHorizontalOverflow          pass   5  fail   0
+  topbar.groupsDoNotOverlap            pass   5  fail   0
+  topbar.actionsKept                   pass   5  fail   0
+  topbar.titleTruncatesFirst           pass   5  fail   0
+  topbar.clearOfDock                   pass   5  fail   0
+  topbar.clearOfComposer               pass   5  fail   0
+  content.noHorizontalScroll           pass   5  fail   0
+  content.notesWrapInsidePane          pass   5  fail   0
+  dock.insideViewport                  pass   5  fail   0
+  dock.buttonsVisible                  pass   5  fail   0
+  dock.clearOfDrawer                   pass   5  fail   0
+  composer.inputVisible                pass   5  fail   0
+  composer.notCovered                  pass   5  fail   0
+  composer.clearOfDock                 pass   5  fail   0
+  states with a failure: 0 / 5

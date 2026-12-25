@@ -1,0 +1,12 @@
+a0a040c Merge commit '48f2bee98717e4b9bf4d486548480afd05fd37be' into HEAD
+314f6fc Merge commit '8c8b4fa659a8e3536a787ba610506b3ce1c94bef' into HEAD
+7a472f0 Merge commit '865a43f60959aeabf1ce823b42145aa57cf8db3e' into HEAD
+2c57872 Merge commit '7ecb13188661182faa5a93702bd8496d386dfd67' into HEAD
+0cf8068 Merge commit '4ccf743b51b36ea0857e3aabfd8b6d01327fd2db' into HEAD
+2477f1b Merge commit '9d95fb78d9553d3a587f04504dd214521bac1429' into HEAD
+44cac60 Merge commit 'd9ba3d90a0b9961bbc20da5a45cc9c2355a5a62c' into HEAD
+0b3921c docs(delivery): record S01-WS02 event/state contract evidence
+85d73e9 feat(contract): freeze runtime and preview state contract (S01-WS02 T3/T4)
+89a6306 docs(delivery): archive Stage 01 P0 macOS baseline recovery evidence
+c708c07 feat(desktop): isolate macOS portability baseline from 752138e onto 95c5a41
+95c5a41 docs(delivery): add S01-I1 Wave 1 integration and qualification report

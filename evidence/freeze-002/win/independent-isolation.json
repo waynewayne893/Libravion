@@ -1,0 +1,14 @@
+{
+  "helper_refuses_reparse": true,
+  "helper_case_insensitive": true,
+  "helper_final_path_recheck": true,
+  "helper_webview2_in_root": true,
+  "helper_uses_GetFinalPathNameByHandle": false,
+  "helper_holds_directory_handle_until_launch": false,
+  "no_provider_preflight_before_launch": true,
+  "alpha2_preflight_before_launch": true,
+  "alpha2_webview2_beside_candidate": false,
+  "alpha2_logs_in_isolated_root": true,
+  "alpha2_real_mode_requires_switch_and_dataroot": true,
+  "toctou_after_final_check": true
+}

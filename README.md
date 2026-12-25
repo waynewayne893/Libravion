@@ -8,4 +8,4 @@ Authorization:
 
 This branch contains **test tools and sanitized evidence only**. No production code.
 
-See `RECEIPT.md` for the first-round comprehensive result, `RECEIPT-R2.md` for the navigation/layout retest, `RECEIPT-FINAL.md` for the Stage 01 final-manifest audit, and `RECEIPT-R2-CONTAINMENT.md` for the Issue #32 ZeroForkSessionLock audit. Prior evidence commits `cb05362e1f46ca5fbc0081485df2cc3239fb6961`, `e00d45620be2f4d1e147b3a7771239fd1e3fccbd`, and `ce6da05400f54d688835a775c030992d7380cd12` are preserved in this branch history.
+See `RECEIPT.md` for the first-round comprehensive result, `RECEIPT-R2.md` for the navigation/layout retest, `RECEIPT-FINAL.md` for the Stage 01 final-manifest audit, `RECEIPT-R2-CONTAINMENT.md` for the Issue #32 ZeroForkSessionLock audit, and `RECEIPT-FREEZE-002.md` for the MiniMax second-round freeze-preparation review. Prior evidence commits `cb05362e1f46ca5fbc0081485df2cc3239fb6961`, `e00d45620be2f4d1e147b3a7771239fd1e3fccbd`, `ce6da05400f54d688835a775c030992d7380cd12`, and `3ddf45c676d69181736e81c3a319f530e7928488` are preserved in this branch history.

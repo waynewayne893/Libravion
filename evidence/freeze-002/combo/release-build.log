@@ -1,0 +1,170 @@
+   Compiling libravion v0.2.0-preview.4 (/private/tmp/libravion-grok-qa-s01-freeze/wt/combo/apps/desktop/src-tauri)
+warning: unused import: `PathBuf`
+ --> src/project_folder.rs:1:23
+  |
+1 | use std::path::{Path, PathBuf};
+  |                       ^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `fs::File`
+ --> src/project_folder_git.rs:1:11
+  |
+1 | use std::{fs::File, io::Read, path::Path};
+  |           ^^^^^^^^
+
+warning: unused import: `io::Read`
+ --> src/project_folder_git.rs:1:21
+  |
+1 | use std::{fs::File, io::Read, path::Path};
+  |                     ^^^^^^^^
+
+warning: unused variable: `folder`
+   --> src/engineering/mod.rs:273:25
+    |
+273 |                     let folder = db
+    |                         ^^^^^^ help: if this is intentional, prefix it with an underscore: `_folder`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `chat_only_launch_spec` is never used
+    --> src/agent_adapter/dsh_acp.rs:2484:15
+     |
+2484 | pub(crate) fn chat_only_launch_spec(probe: &DshInstallProbe, runtime_root: &str, workspace: &str, credential_ref: &str, model: &st...
+     |               ^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: field `id` is never read
+  --> src/dsh_live_unsupported.rs:41:9
+   |
+40 |     Resume {
+   |     ------ field in this variant
+41 |         id: String,
+   |         ^^
+
+warning: fields `id`, `key`, and `value` are never read
+  --> src/dsh_live_unsupported.rs:44:9
+   |
+43 |     Select {
+   |     ------ fields in this variant
+44 |         id: String,
+   |         ^^
+45 |         key: String,
+   |         ^^^
+46 |         value: String,
+   |         ^^^^^
+
+warning: fields `id`, `request`, and `text` are never read
+  --> src/dsh_live_unsupported.rs:49:9
+   |
+48 |     Send {
+   |     ---- fields in this variant
+49 |         id: String,
+   |         ^^
+50 |         request: String,
+   |         ^^^^^^^
+51 |         text: String,
+   |         ^^^^
+
+warning: fields `id` and `request` are never read
+  --> src/dsh_live_unsupported.rs:54:9
+   |
+53 |     Cancel {
+   |     ------ fields in this variant
+54 |         id: String,
+   |         ^^
+55 |         request: String,
+   |         ^^^^^^^
+
+warning: field `id` is never read
+  --> src/dsh_live_unsupported.rs:58:9
+   |
+57 |     Reconcile {
+   |     --------- field in this variant
+58 |         id: String,
+   |         ^^
+
+warning: variants `Low`, `High`, and `System` are never constructed
+  --> src/native.rs:63:5
+   |
+62 | pub enum IntegrityLevel {
+   |          -------------- variants in this enum
+63 |     Low,
+   |     ^^^
+64 |     Medium,
+65 |     High,
+   |     ^^^^
+66 |     System,
+   |     ^^^^^^
+   |
+   = note: `IntegrityLevel` has derived impls for the traits `Debug` and `Clone`, but these are intentionally ignored during dead code analysis
+
+warning: method `bind_project_folder` is never used
+   --> src/store.rs:214:12
+    |
+ 81 | impl Store {
+    | ---------- method in this implementation
+...
+214 |     pub fn bind_project_folder(&mut self, project_id: i64, path: &str) -> Result<crate::project_folder::ProjectFolder> {
+    |            ^^^^^^^^^^^^^^^^^^^
+
+warning: function `packed_ref` is never used
+   --> src/project_folder_git.rs:121:4
+    |
+121 | fn packed_ref(source: &str, expected: &str) -> Option<String> {
+    |    ^^^^^^^^^^
+
+warning: function `find_origin` is never used
+   --> src/project_folder_git.rs:129:4
+    |
+129 | fn find_origin(source: &str) -> Option<String> {
+    |    ^^^^^^^^^^^
+
+warning: function `parse_head` is never used
+   --> src/project_folder_git.rs:152:8
+    |
+152 | pub fn parse_head(input: &str) -> Option<String> {
+    |        ^^^^^^^^^^
+
+warning: function `is_oid` is never used
+   --> src/project_folder_git.rs:164:4
+    |
+164 | fn is_oid(s: &str) -> bool {
+    |    ^^^^^^
+
+warning: function `safe_component` is never used
+   --> src/project_folder_git.rs:168:4
+    |
+168 | fn safe_component(c: &str) -> bool {
+    |    ^^^^^^^^^^^^^^
+
+warning: function `redact_remote` is never used
+   --> src/project_folder_git.rs:180:8
+    |
+180 | pub fn redact_remote(value: &str) -> Option<String> {
+    |        ^^^^^^^^^^^^^
+
+warning: function `call_live_list_issues_authorized` is never used
+    --> src/github_mcp.rs:1327:8
+     |
+1327 | pub fn call_live_list_issues_authorized(
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `call_live_list_issues` is never used
+    --> src/github_mcp.rs:1340:8
+     |
+1340 | pub fn call_live_list_issues(
+     |        ^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `snapshot_valid` is never used
+    --> src/updates.rs:1285:8
+     |
+ 742 | impl Service {
+     | ------------ method in this implementation
+...
+1285 |     fn snapshot_valid(&self, id: &str) -> bool {
+     |        ^^^^^^^^^^^^^^
+
+warning: `libravion` (bin "Libravion") generated 21 warnings (run `cargo fix --bin "Libravion" -p libravion` to apply 3 suggestions)
+    Finished `release` profile [optimized] target(s) in 14.06s

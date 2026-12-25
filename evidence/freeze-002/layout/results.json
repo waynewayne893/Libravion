@@ -1,0 +1,8055 @@
+{
+ "label": "freeze-shell",
+ "page": "shell",
+ "generatedAt": "2026-12-25T15:00:20.829Z",
+ "browser": "Chrome/159.0.8154.113",
+ "node": "v24.24.0",
+ "platform": "darwin",
+ "sizes": [
+  {
+   "width": 800,
+   "height": 560
+  },
+  {
+   "width": 1024,
+   "height": 768
+  },
+  {
+   "width": 1280,
+   "height": 800
+  },
+  {
+   "width": 1440,
+   "height": 900
+  },
+  {
+   "width": 1512,
+   "height": 895
+  }
+ ],
+ "keepStates": "full",
+ "scale": 1,
+ "states": [
+  {
+   "name": "800x560_shell",
+   "params": {
+    "view": "shell",
+    "drawer": "open",
+    "sidebar": "expanded",
+    "theme": "dark"
+   },
+   "screenshot": {
+    "file": "800x560_shell.png",
+    "sha256": "592928d06033431a718bc7d21867364936891f44f87e9413a0b6c3a010b3e0e9"
+   },
+   "checks": {
+    "page.noHorizontalScroll": true,
+    "page.noVerticalScroll": true,
+    "controls.hitAreaAtLeast24": true,
+    "controls.hitAreasDoNotOverlap": true,
+    "controls.radiusOnScale": true,
+    "controls.nothingBelow11px": true,
+    "floating.oneEdge": true,
+    "empty.oneRecipe": true,
+    "empty.readable": true,
+    "hints.readable": true,
+    "drawer.insideViewportX": true,
+    "drawer.noHorizontalScroll": true,
+    "drawer.nothingSticksOut": true,
+    "drawer.textWrapsOrTruncates": true,
+    "drawer.buttonsNotClippedX": true,
+    "drawer.clearOfDock": true,
+    "drawer.clearOfComposer": true,
+    "drawer.clearOfTopbar": true,
+    "drawer.clearOfSidebar": true,
+    "drawer.end.reachable": true,
+    "drawer.end.lastRecentVisible": true,
+    "drawer.end.closeVisible": true,
+    "drawer.end.footVisible": true,
+    "sidebar.rowsKeepBadgeAndDot": true,
+    "sidebar.longNamesTruncate": true,
+    "sidebar.railTextSingleLine": true,
+    "sidebar.activeSessionIdentifiable": true,
+    "sidebar.clearOfDock": true,
+    "sidebar.clearOfTopbar": true,
+    "sidebar.clearOfComposer": true,
+    "sidebar.actionsVisible": true,
+    "topbar.singleRow": true,
+    "topbar.noHorizontalOverflow": true,
+    "topbar.groupsDoNotOverlap": true,
+    "topbar.actionsKept": true,
+    "topbar.titleTruncatesFirst": true,
+    "topbar.clearOfDock": true,
+    "topbar.clearOfComposer": true,
+    "content.noHorizontalScroll": true,
+    "content.notesWrapInsidePane": true,
+    "dock.insideViewport": true,
+    "dock.buttonsVisible": true,
+    "dock.clearOfDrawer": true,
+    "composer.inputVisible": true,
+    "composer.notCovered": true,
+    "composer.clearOfDock": true
+   },
+   "failures": [],
+   "measurement": {
+    "viewport": {
+     "width": 800,
+     "height": 560,
+     "dpr": 1
+    },
+    "media": {
+     "narrow": true,
+     "mid": true
+    },
+    "theme": "dark",
+    "collapsed": false,
+    "view": "home",
+    "page": {
+     "clientWidth": 800,
+     "scrollWidth": 800,
+     "clientHeight": 560,
+     "scrollHeight": 560,
+     "scrollX": 0,
+     "scrollY": 0
+    },
+    "content": {
+     "clientWidth": 344,
+     "scrollWidth": 344,
+     "clientHeight": 458,
+     "scrollHeight": 778,
+     "maxOverflowX": 0,
+     "notes": []
+    },
+    "drawer": {
+     "rect": {
+      "x": 560,
+      "y": 48,
+      "w": 240,
+      "h": 458,
+      "r": 800,
+      "b": 506
+     },
+     "clientWidth": 239,
+     "scrollWidth": 239,
+     "position": "static",
+     "zIndex": "20",
+     "body": {
+      "clientWidth": 239,
+      "scrollWidth": 239,
+      "clientHeight": 334,
+      "scrollHeight": 334,
+      "scrollTop": 0
+     },
+     "maxOverflowX": 0,
+     "head": {
+      "x": 561,
+      "y": 48,
+      "w": 239,
+      "h": 44,
+      "r": 800,
+      "b": 92
+     },
+     "titles": [
+      {
+       "rect": {
+        "x": 605,
+        "y": 256.13,
+        "w": 164,
+        "h": 18.75,
+        "r": 769,
+        "b": 274.88
+       },
+       "clientWidth": 164,
+       "scrollWidth": 403,
+       "clientHeight": 19,
+       "scrollHeight": 19,
+       "whiteSpace": "nowrap",
+       "textOverflow": "ellipsis",
+       "overflowWrap": "anywhere",
+       "overflowX": true,
+       "overflowY": false,
+       "ellipsis": true,
+       "lines": 1,
+       "sample": "DeepSeek Harness 跨厂商对话协议"
+      }
+     ],
+     "texts": [
+      {
+       "rect": {
+        "x": 573,
+        "y": 104,
+        "w": 215,
+        "h": 16.5,
+        "r": 788,
+        "b": 120.5
+       },
+       "clientWidth": 215,
+       "scrollWidth": 215,
+       "clientHeight": 17,
+       "scrollHeight": 17,
+       "whiteSpace": "normal",
+       "textOverflow": "clip",
+       "overflowWrap": "anywhere",
+       "overflowX": false,
+       "overflowY": false,
+       "ellipsis": false,
+       "lines": 1,
+       "sample": "运行中 · 0"
+      },
+      {
+       "rect": {
+        "x": 573,
+        "y": 164.5,
+        "w": 215,
+        "h": 16.5,
+        "r": 788,
+        "b": 181
+       },
+       "clientWidth": 215,
+       "scrollWidth": 215,
+       "clientHeight": 17,
+       "scrollHeight": 17,
+       "whiteSpace": "normal",
+       "textOverflow": "clip",
+       "overflowWrap": "anywhere",
+       "overflowX": false,
+       "overflowY": false,
+       "ellipsis": false,
+       "lines": 1,
+       "sample": "需要你处理 · 0"
+      },
+      {
+       "rect": {
+        "x": 573,
+        "y": 225,
+        "w": 215,
+        "h": 16.5,
+        "r": 788,
+        "b": 241.5
+       },
+       "clientWidth": 215,
+       "scrollWidth": 215,
+       "clientHeight": 17,
+       "scrollHeight": 17,
+       "whiteSpace": "normal",
+       "textOverflow": "clip",
+       "overflowWrap": "anywhere",
+       "overflowX": false,
+       "overflowY": false,
+       "ellipsis": false,
+       "lines": 1,
+       "sample": "最近可核对的活动"
+      }
+     ],
+     "clamped": [],
+     "buttons": [
+      {
+       "name": "button.icon[收起活动抽屉]",
+       "rect": {
+        "x": 760,
+        "y": 54.5,
+        "w": 30,
+        "h": 30,
+        "r": 790,
+        "b": 84.5
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 30,
+       "vh": 30,
+       "display": "flex",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "static",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "path{}",
+        "x": 775,
+        "y": 69.5
+       },
+       "box": {
+        "x": 760,
+        "y": 54.5,
+        "r": 790,
+        "b": 84.5,
+        "w": 30,
+        "h": 30
+       }
+      },
+      {
+       "name": "button.alpha2-recent-row",
+       "rect": {
+        "x": 573,
+        "y": 249.5,
+        "w": 215,
+        "h": 32,
+        "r": 788,
+        "b": 281.5
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 215,
+       "vh": 32,
+       "display": "flex",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "static",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "span.alpha2-activity-title{DeepSeek Harness}",
+        "x": 680.5,
+        "y": 265.5
+       },
+       "box": {
+        "x": 573,
+        "y": 249.5,
+        "r": 788,
+        "b": 281.5,
+        "w": 215,
+        "h": 32
+       }
+      }
+     ],
+     "foot": {
+      "rect": {
+       "x": 561,
+       "y": 425.83,
+       "w": 239,
+       "h": 80.17,
+       "r": 800,
+       "b": 506
+      },
+      "hw": 1,
+      "h": 1,
+      "v": 1,
+      "vw": 239,
+      "vh": 80.17,
+      "display": "flex",
+      "visibility": "visible",
+      "opacity": "1",
+      "position": "static",
+      "zIndex": "auto",
+      "hit": {
+       "ok": true,
+       "top": "span{关闭桌面端后，本地运行的 Age}",
+       "x": 680.5,
+       "y": 465.91
+      },
+      "box": {
+       "x": 561,
+       "y": 425.83,
+       "r": 800,
+       "b": 506,
+       "w": 239,
+       "h": 80.17
+      }
+     }
+    },
+    "sidebar": {
+     "rect": {
+      "x": 0,
+      "y": 0,
+      "w": 216,
+      "h": 506,
+      "r": 216,
+      "b": 506
+     },
+     "position": "static",
+     "zIndex": "auto",
+     "clientWidth": 215,
+     "scrollWidth": 215,
+     "rail": "clamp(216px, 27vw, 236px)",
+     "scroll": {
+      "rect": {
+       "x": 0,
+       "y": 138,
+       "w": 215,
+       "h": 368,
+       "r": 215,
+       "b": 506
+      },
+      "clientWidth": 215,
+      "scrollWidth": 215,
+      "clientHeight": 368,
+      "scrollHeight": 368,
+      "scrollTop": 0
+     },
+     "rowCount": 2,
+     "squeezed": [],
+     "titlesNotTruncated": [],
+     "multiLineTitles": [],
+     "activeCount": 1,
+     "wrappedText": [],
+     "active": {
+      "index": 0,
+      "ariaCurrent": "true",
+      "rect": {
+       "x": 8,
+       "y": 170.5,
+       "w": 199,
+       "h": 32,
+       "r": 207,
+       "b": 202.5
+      },
+      "inView": true,
+      "visibility": {
+       "rect": {
+        "x": 8,
+        "y": 170.5,
+        "w": 199,
+        "h": 32,
+        "r": 207,
+        "b": 202.5
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 199,
+       "vh": 32,
+       "display": "flex",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "relative",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "span.alpha2-session-title{梳理 Alpha.2 统一工作台}",
+        "x": 107.5,
+        "y": 186.5
+       },
+       "box": {
+        "x": 8,
+        "y": 170.5,
+        "r": 207,
+        "b": 202.5,
+        "w": 199,
+        "h": 32
+       }
+      }
+     },
+     "actions": [
+      {
+       "name": "button.alpha2-brand-button[返回首页]",
+       "rect": {
+        "x": 14,
+        "y": 8.5,
+        "w": 93.97,
+        "h": 30,
+        "r": 107.97,
+        "b": 38.5
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 93.97,
+       "vh": 30,
+       "display": "flex",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "static",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "span{Libravion}",
+        "x": 60.98,
+        "y": 23.5
+       },
+       "box": {
+        "x": 14,
+        "y": 8.5,
+        "r": 107.97,
+        "b": 38.5,
+        "w": 93.97,
+        "h": 30
+       }
+      },
+      {
+       "name": "button.icon[收起侧栏]",
+       "rect": {
+        "x": 175,
+        "y": 8.5,
+        "w": 30,
+        "h": 30,
+        "r": 205,
+        "b": 38.5
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 30,
+       "vh": 30,
+       "display": "flex",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "static",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "svg",
+        "x": 190,
+        "y": 23.5
+       },
+       "box": {
+        "x": 175,
+        "y": 8.5,
+        "r": 205,
+        "b": 38.5,
+        "w": 30,
+        "h": 30
+       }
+      },
+      {
+       "name": "button.primary.alpha2-new-session",
+       "rect": {
+        "x": 10,
+        "y": 58,
+        "w": 195,
+        "h": 34,
+        "r": 205,
+        "b": 92
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 195,
+       "vh": 34,
+       "display": "flex",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "static",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "button.primary.alpha2-new-session",
+        "x": 107.5,
+        "y": 75
+       },
+       "box": {
+        "x": 10,
+        "y": 58,
+        "r": 205,
+        "b": 92,
+        "w": 195,
+        "h": 34
+       }
+      },
+      {
+       "name": "button.control-chip",
+       "rect": {
+        "x": 10,
+        "y": 98,
+        "w": 94.5,
+        "h": 30,
+        "r": 104.5,
+        "b": 128
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 94.5,
+       "vh": 30,
+       "display": "flex",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "static",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "span{搜索}",
+        "x": 57.25,
+        "y": 113
+       },
+       "box": {
+        "x": 10,
+        "y": 98,
+        "r": 104.5,
+        "b": 128,
+        "w": 94.5,
+        "h": 30
+       }
+      },
+      {
+       "name": "button.control-chip",
+       "rect": {
+        "x": 110.5,
+        "y": 98,
+        "w": 94.5,
+        "h": 30,
+        "r": 205,
+        "b": 128
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 94.5,
+       "vh": 30,
+       "display": "flex",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "static",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "span{收件箱}",
+        "x": 157.75,
+        "y": 113
+       },
+       "box": {
+        "x": 110.5,
+        "y": 98,
+        "r": 205,
+        "b": 128,
+        "w": 94.5,
+        "h": 30
+       }
+      }
+     ]
+    },
+    "topbar": {
+     "rect": {
+      "x": 216,
+      "y": 0,
+      "w": 584,
+      "h": 48,
+      "r": 800,
+      "b": 48
+     },
+     "clientWidth": 584,
+     "scrollWidth": 584,
+     "maxOverflowX": -16,
+     "maxOverflowY": -8.5,
+     "title": {
+      "rect": {
+       "x": 232,
+       "y": 13.38,
+       "w": 40.5,
+       "h": 20.25,
+       "r": 272.5,
+       "b": 33.63
+      },
+      "clientWidth": 41,
+      "scrollWidth": 41,
+      "clientHeight": 20,
+      "scrollHeight": 20,
+      "whiteSpace": "nowrap",
+      "textOverflow": "ellipsis",
+      "overflowWrap": "normal",
+      "overflowX": false,
+      "overflowY": false,
+      "ellipsis": false,
+      "lines": 1,
+      "sample": "新会话"
+     },
+     "left": {
+      "rect": {
+       "x": 232,
+       "y": 13.38,
+       "w": 417,
+       "h": 20.25,
+       "r": 649,
+       "b": 33.63
+      },
+      "children": [
+       {
+        "name": "span.alpha2-topbar-title{新会话}",
+        "rect": {
+         "x": 232,
+         "y": 13.38,
+         "w": 40.5,
+         "h": 20.25,
+         "r": 272.5,
+         "b": 33.63
+        },
+        "clientWidth": 41,
+        "scrollWidth": 41,
+        "clientHeight": 20,
+        "scrollHeight": 20,
+        "whiteSpace": "nowrap",
+        "textOverflow": "ellipsis",
+        "overflowWrap": "normal",
+        "overflowX": false,
+        "overflowY": false,
+        "ellipsis": false,
+        "lines": 1,
+        "sample": "新会话"
+       }
+      ]
+     },
+     "right": {
+      "rect": {
+       "x": 661,
+       "y": 8.5,
+       "w": 123,
+       "h": 30,
+       "r": 784,
+       "b": 38.5
+      },
+      "items": [
+       {
+        "name": "button.alpha2-activity-pill.is-open[全局 Agent 活动 · 活动面板]",
+        "rect": {
+         "x": 661,
+         "y": 8.5,
+         "w": 85,
+         "h": 30,
+         "r": 746,
+         "b": 38.5
+        },
+        "hw": 1,
+        "h": 1,
+        "v": 1,
+        "vw": 85,
+        "vh": 30,
+        "display": "flex",
+        "visibility": "visible",
+        "opacity": "1",
+        "position": "static",
+        "zIndex": "auto",
+        "hit": {
+         "ok": true,
+         "top": "span{活动面板}",
+         "x": 703.5,
+         "y": 23.5
+        },
+        "box": {
+         "x": 661,
+         "y": 8.5,
+         "r": 746,
+         "b": 38.5,
+         "w": 85,
+         "h": 30
+        },
+        "clientWidth": 83,
+        "scrollWidth": 83,
+        "clientHeight": 28,
+        "scrollHeight": 28,
+        "whiteSpace": "nowrap",
+        "textOverflow": "clip",
+        "overflowWrap": "normal",
+        "overflowX": false,
+        "overflowY": false,
+        "ellipsis": false,
+        "lines": 1,
+        "sample": "活动面板"
+       },
+       {
+        "name": "button.icon[切换至浅色主题]",
+        "rect": {
+         "x": 754,
+         "y": 8.5,
+         "w": 30,
+         "h": 30,
+         "r": 784,
+         "b": 38.5
+        },
+        "hw": 1,
+        "h": 1,
+        "v": 1,
+        "vw": 30,
+        "vh": 30,
+        "display": "flex",
+        "visibility": "visible",
+        "opacity": "1",
+        "position": "static",
+        "zIndex": "auto",
+        "hit": {
+         "ok": true,
+         "top": "svg",
+         "x": 769,
+         "y": 23.5
+        },
+        "box": {
+         "x": 754,
+         "y": 8.5,
+         "r": 784,
+         "b": 38.5,
+         "w": 30,
+         "h": 30
+        },
+        "clientWidth": 30,
+        "scrollWidth": 30,
+        "clientHeight": 30,
+        "scrollHeight": 30,
+        "whiteSpace": "nowrap",
+        "textOverflow": "clip",
+        "overflowWrap": "normal",
+        "overflowX": false,
+        "overflowY": false,
+        "ellipsis": false,
+        "lines": 0,
+        "sample": ""
+       }
+      ]
+     },
+     "wrappedText": [],
+     "overlaps": false
+    },
+    "dock": {
+     "rect": {
+      "x": 0,
+      "y": 506,
+      "w": 800,
+      "h": 54,
+      "r": 800,
+      "b": 560
+     },
+     "scrollWidth": 800,
+     "clientWidth": 800,
+     "buttons": [
+      {
+       "name": "button#agent-dock-profile.alpha2-dock-profile-trigger[账户与设置]",
+       "rect": {
+        "x": 12,
+        "y": 514.5,
+        "w": 132.5,
+        "h": 38,
+        "r": 144.5,
+        "b": 552.5
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 132.5,
+       "vh": 38,
+       "display": "inline-flex",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "static",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "span{账户与设置}",
+        "x": 78.25,
+        "y": 533.5
+       },
+       "box": {
+        "x": 12,
+        "y": 514.5,
+        "r": 144.5,
+        "b": 552.5,
+        "w": 132.5,
+        "h": 38
+       }
+      },
+      {
+       "name": "button#agent-dock-codex.alpha2-agent-chip[Codex 状态：已连接，未确认登录，未读取，暂无运行中的任务]",
+       "rect": {
+        "x": 574,
+        "y": 514.5,
+        "w": 38,
+        "h": 38,
+        "r": 612,
+        "b": 552.5
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 38,
+       "vh": 38,
+       "display": "grid",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "relative",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "svg",
+        "x": 593,
+        "y": 533.5
+       },
+       "box": {
+        "x": 574,
+        "y": 514.5,
+        "r": 612,
+        "b": 552.5,
+        "w": 38,
+        "h": 38
+       }
+      },
+      {
+       "name": "button#agent-dock-deepseek-harness.alpha2-agent-chip[DeepSeek Harness 状态：已连接，未确认登录，不可读取，暂无运行中的任务]",
+       "rect": {
+        "x": 618,
+        "y": 514.5,
+        "w": 38,
+        "h": 38,
+        "r": 656,
+        "b": 552.5
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 38,
+       "vh": 38,
+       "display": "grid",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "relative",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "path{}",
+        "x": 637,
+        "y": 533.5
+       },
+       "box": {
+        "x": 618,
+        "y": 514.5,
+        "r": 656,
+        "b": 552.5,
+        "w": 38,
+        "h": 38
+       }
+      },
+      {
+       "name": "button#agent-dock-antigravity.alpha2-agent-chip[Antigravity 状态：暂不可用，未确认登录，阻断，暂无运行中的任务]",
+       "rect": {
+        "x": 662,
+        "y": 514.5,
+        "w": 38,
+        "h": 38,
+        "r": 700,
+        "b": 552.5
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 38,
+       "vh": 38,
+       "display": "grid",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "relative",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "svg",
+        "x": 681,
+        "y": 533.5
+       },
+       "box": {
+        "x": 662,
+        "y": 514.5,
+        "r": 700,
+        "b": 552.5,
+        "w": 38,
+        "h": 38
+       }
+      },
+      {
+       "name": "button#agent-dock-minimax-code.alpha2-agent-chip[MiniMax Code 状态：暂不可用，未接入，未接入，暂无运行中的任务]",
+       "rect": {
+        "x": 706,
+        "y": 514.5,
+        "w": 38,
+        "h": 38,
+        "r": 744,
+        "b": 552.5
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 38,
+       "vh": 38,
+       "display": "grid",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "relative",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "svg",
+        "x": 725,
+        "y": 533.5
+       },
+       "box": {
+        "x": 706,
+        "y": 514.5,
+        "r": 744,
+        "b": 552.5,
+        "w": 38,
+        "h": 38
+       }
+      },
+      {
+       "name": "button#agent-dock-cursor-agent.alpha2-agent-chip[Cursor / Grok Build 状态：暂不可用，未接入，未接入，暂无运行中的任务]",
+       "rect": {
+        "x": 750,
+        "y": 514.5,
+        "w": 38,
+        "h": 38,
+        "r": 788,
+        "b": 552.5
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 38,
+       "vh": 38,
+       "display": "grid",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "relative",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "path{}",
+        "x": 769,
+        "y": 533.5
+       },
+       "box": {
+        "x": 750,
+        "y": 514.5,
+        "r": 788,
+        "b": 552.5,
+        "w": 38,
+        "h": 38
+       }
+      }
+     ]
+    },
+    "composer": {
+     "box": {
+      "x": 240,
+      "y": 238.69,
+      "w": 296,
+      "h": 289,
+      "r": 536,
+      "b": 527.69
+     },
+     "boxVisibility": {
+      "rect": {
+       "x": 240,
+       "y": 238.69,
+       "w": 296,
+       "h": 289,
+       "r": 536,
+       "b": 527.69
+      },
+      "hw": 1,
+      "h": 0.92,
+      "v": 0.92,
+      "vw": 296,
+      "vh": 267.31,
+      "display": "grid",
+      "visibility": "visible",
+      "opacity": "1",
+      "position": "static",
+      "zIndex": "auto",
+      "hit": {
+       "ok": true,
+       "top": "button#home-agent.control-chip",
+       "x": 388,
+       "y": 372.34
+      },
+      "box": {
+       "x": 240,
+       "y": 238.69,
+       "r": 536,
+       "b": 506,
+       "w": 296,
+       "h": 267.31
+      }
+     },
+     "area": {
+      "rect": {
+       "x": 255,
+       "y": 253.69,
+       "w": 266,
+       "h": 96,
+       "r": 521,
+       "b": 349.69
+      },
+      "hw": 1,
+      "h": 1,
+      "v": 1,
+      "vw": 266,
+      "vh": 96,
+      "display": "block",
+      "visibility": "visible",
+      "opacity": "1",
+      "position": "static",
+      "zIndex": "auto",
+      "hit": {
+       "ok": true,
+       "top": "textarea.alpha2-composer-input[消息]",
+       "x": 388,
+       "y": 301.69
+      },
+      "box": {
+       "x": 255,
+       "y": 253.69,
+       "r": 521,
+       "b": 349.69,
+       "w": 266,
+       "h": 96
+      }
+     },
+     "boxRect": {
+      "x": 240,
+      "y": 238.69,
+      "r": 536,
+      "b": 506,
+      "w": 296,
+      "h": 267.31
+     },
+     "areaRect": {
+      "x": 255,
+      "y": 253.69,
+      "r": 521,
+      "b": 349.69,
+      "w": 266,
+      "h": 96
+     }
+    },
+    "overlaps": {
+     "drawerxdock": false,
+     "drawerxcomposer": false,
+     "drawerxtopbar": false,
+     "drawerxsidebar": false,
+     "sidebarxcomposer": false,
+     "sidebarxdock": false,
+     "sidebarxtopbar": false,
+     "topbarxcomposer": false,
+     "topbarxdock": false,
+     "dockxcomposer": false,
+     "dockxcomposerArea": false
+    },
+    "harnessError": null
+   },
+   "drawerEnd": {
+    "reachable": [
+     {
+      "name": "button.icon[收起活动抽屉]",
+      "v": 1,
+      "hw": 1,
+      "hit": {
+       "ok": true,
+       "top": "path{}",
+       "x": 775,
+       "y": 69.5
+      },
+      "scrollTop": 0
+     }
+    ],
+    "scrollTop": 0,
+    "scrollHeight": 334,
+    "clientHeight": 334,
+    "atEnd": true,
+    "lastInbox": null,
+    "lastRecent": {
+     "name": "button.alpha2-recent-row",
+     "rect": {
+      "x": 573,
+      "y": 249.5,
+      "w": 215,
+      "h": 32,
+      "r": 788,
+      "b": 281.5
+     },
+     "hw": 1,
+     "h": 1,
+     "v": 1,
+     "vw": 215,
+     "vh": 32,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "position": "static",
+     "zIndex": "auto",
+     "hit": {
+      "ok": true,
+      "top": "span.alpha2-activity-title{DeepSeek Harness}",
+      "x": 680.5,
+      "y": 265.5
+     },
+     "box": {
+      "x": 573,
+      "y": 249.5,
+      "r": 788,
+      "b": 281.5,
+      "w": 215,
+      "h": 32
+     }
+    },
+    "close": {
+     "name": "button.icon[收起活动抽屉]",
+     "rect": {
+      "x": 760,
+      "y": 54.5,
+      "w": 30,
+      "h": 30,
+      "r": 790,
+      "b": 84.5
+     },
+     "hw": 1,
+     "h": 1,
+     "v": 1,
+     "vw": 30,
+     "vh": 30,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "position": "static",
+     "zIndex": "auto",
+     "hit": {
+      "ok": true,
+      "top": "path{}",
+      "x": 775,
+      "y": 69.5
+     },
+     "box": {
+      "x": 760,
+      "y": 54.5,
+      "r": 790,
+      "b": 84.5,
+      "w": 30,
+      "h": 30
+     }
+    },
+    "foot": {
+     "rect": {
+      "x": 561,
+      "y": 425.83,
+      "w": 239,
+      "h": 80.17,
+      "r": 800,
+      "b": 506
+     },
+     "hw": 1,
+     "h": 1,
+     "v": 1,
+     "vw": 239,
+     "vh": 80.17,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "position": "static",
+     "zIndex": "auto",
+     "hit": {
+      "ok": true,
+      "top": "span{关闭桌面端后，本地运行的 Age}",
+      "x": 680.5,
+      "y": 465.91
+     },
+     "box": {
+      "x": 561,
+      "y": 425.83,
+      "r": 800,
+      "b": 506,
+      "w": 239,
+      "h": 80.17
+     }
+    },
+    "scrolledLeft": 0
+   },
+   "controls": {
+    "tokens": {
+     "radius": [
+      "6px",
+      "8px",
+      "12px"
+     ],
+     "border": "rgb(55, 55, 55)"
+    },
+    "owned": [
+     {
+      "name": "button.alpha2-brand-button[返回首页]",
+      "tag": "button",
+      "region": "sidebar",
+      "w": 93.97,
+      "h": 30,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.icon[收起侧栏]",
+      "tag": "button",
+      "region": "sidebar",
+      "w": 30,
+      "h": 30,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.primary.alpha2-new-session",
+      "tag": "button",
+      "region": "sidebar",
+      "w": 195,
+      "h": 34,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.control-chip",
+      "tag": "button",
+      "region": "sidebar",
+      "w": 94.5,
+      "h": 30,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.control-chip",
+      "tag": "button",
+      "region": "sidebar",
+      "w": 94.5,
+      "h": 30,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.alpha2-session-row.is-active",
+      "tag": "button",
+      "region": "sidebar",
+      "w": 199,
+      "h": 32,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.alpha2-session-row",
+      "tag": "button",
+      "region": "sidebar",
+      "w": 199,
+      "h": 32,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.icon[新建通用项目]",
+      "tag": "button",
+      "region": "sidebar",
+      "w": 30,
+      "h": 30,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.alpha2-project-row",
+      "tag": "button",
+      "region": "sidebar",
+      "w": 199,
+      "h": 28.75,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.alpha2-project-row.is-active",
+      "tag": "button",
+      "region": "sidebar",
+      "w": 199,
+      "h": 28.75,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.alpha2-project-row",
+      "tag": "button",
+      "region": "sidebar",
+      "w": 199,
+      "h": 28.75,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.alpha2-activity-pill.is-open[全局 Agent 活动 · 活动面板]",
+      "tag": "button",
+      "region": "topbar",
+      "w": 85,
+      "h": 30,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.icon[切换至浅色主题]",
+      "tag": "button",
+      "region": "topbar",
+      "w": 30,
+      "h": 30,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.alpha2-quick-card",
+      "tag": "button",
+      "region": "content",
+      "w": 296,
+      "h": 92.56,
+      "disabled": false,
+      "radius": "8px"
+     },
+     {
+      "name": "button.alpha2-quick-card",
+      "tag": "button",
+      "region": "content",
+      "w": 296,
+      "h": 92.56,
+      "disabled": false,
+      "radius": "8px"
+     },
+     {
+      "name": "button.icon[收起活动抽屉]",
+      "tag": "button",
+      "region": "drawer",
+      "w": 30,
+      "h": 30,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.alpha2-recent-row",
+      "tag": "button",
+      "region": "drawer",
+      "w": 215,
+      "h": 32,
+      "disabled": false,
+      "radius": "6px"
+     }
+    ],
+    "others": [
+     {
+      "name": "textarea.alpha2-composer-input[消息]",
+      "tag": "textarea",
+      "region": "content",
+      "w": 266,
+      "h": 96,
+      "disabled": false,
+      "radius": "0px"
+     },
+     {
+      "name": "button#home-agent.control-chip",
+      "tag": "button",
+      "region": "content",
+      "w": 178.69,
+      "h": 30,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "select#home-model[模型]",
+      "tag": "select",
+      "region": "content",
+      "w": 116,
+      "h": 30,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.control-thinking-option{中}",
+      "tag": "button",
+      "region": "content",
+      "w": 27.5,
+      "h": 21.25,
+      "disabled": false,
+      "radius": "5px"
+     },
+     {
+      "name": "button.control-thinking-option.is-selected{高}",
+      "tag": "button",
+      "region": "content",
+      "w": 27.5,
+      "h": 21.25,
+      "disabled": false,
+      "radius": "5px"
+     },
+     {
+      "name": "select[项目]",
+      "tag": "select",
+      "region": "content",
+      "w": 128,
+      "h": 30,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.primary.alpha2-send",
+      "tag": "button",
+      "region": "content",
+      "w": 75,
+      "h": 30,
+      "disabled": true,
+      "radius": "6px"
+     },
+     {
+      "name": "button#agent-dock-profile.alpha2-dock-profile-trigger[账户与设置]",
+      "tag": "button",
+      "region": "content",
+      "w": 132.5,
+      "h": 38,
+      "disabled": false,
+      "radius": "8px"
+     },
+     {
+      "name": "button#agent-dock-codex.alpha2-agent-chip[Codex 状态：已连接，未确认登录，未读取，暂无运行中的任务]",
+      "tag": "button",
+      "region": "content",
+      "w": 38,
+      "h": 38,
+      "disabled": false,
+      "radius": "8px"
+     },
+     {
+      "name": "button#agent-dock-deepseek-harness.alpha2-agent-chip[DeepSeek Harness 状态：已连接，未确认登录，不可读取，暂无运行中的任务]",
+      "tag": "button",
+      "region": "content",
+      "w": 38,
+      "h": 38,
+      "disabled": false,
+      "radius": "8px"
+     },
+     {
+      "name": "button#agent-dock-antigravity.alpha2-agent-chip[Antigravity 状态：暂不可用，未确认登录，阻断，暂无运行中的任务]",
+      "tag": "button",
+      "region": "content",
+      "w": 38,
+      "h": 38,
+      "disabled": false,
+      "radius": "8px"
+     },
+     {
+      "name": "button#agent-dock-minimax-code.alpha2-agent-chip[MiniMax Code 状态：暂不可用，未接入，未接入，暂无运行中的任务]",
+      "tag": "button",
+      "region": "content",
+      "w": 38,
+      "h": 38,
+      "disabled": false,
+      "radius": "8px"
+     },
+     {
+      "name": "button#agent-dock-cursor-agent.alpha2-agent-chip[Cursor / Grok Build 状态：暂不可用，未接入，未接入，暂无运行中的任务]",
+      "tag": "button",
+      "region": "content",
+      "w": 38,
+      "h": 38,
+      "disabled": false,
+      "radius": "8px"
+     }
+    ],
+    "overlaps": [],
+    "smallText": [],
+    "floating": [],
+    "empties": [
+     {
+      "name": "p.alpha2-drawer-empty{当前没有后台运行的 Agent。}",
+      "size": "12.5px",
+      "lineHeight": "20px",
+      "color": "rgb(169, 181, 209)",
+      "contrast": 9.33,
+      "region": "drawer",
+      "sample": "当前没有后台运行的 Agent。",
+      "lines": 1,
+      "overflowX": false,
+      "v": 1,
+      "hit": {
+       "ok": true,
+       "top": "p.alpha2-drawer-empty{当前没有后台运行的 Agent。}",
+       "x": 680.5,
+       "y": 138.5
+      }
+     },
+     {
+      "name": "p.alpha2-drawer-empty{暂无待你决策的事项。}",
+      "size": "12.5px",
+      "lineHeight": "20px",
+      "color": "rgb(169, 181, 209)",
+      "contrast": 9.33,
+      "region": "drawer",
+      "sample": "暂无待你决策的事项。",
+      "lines": 1,
+      "overflowX": false,
+      "v": 1,
+      "hit": {
+       "ok": true,
+       "top": "p.alpha2-drawer-empty{暂无待你决策的事项。}",
+       "x": 680.5,
+       "y": 199
+      }
+     }
+    ],
+    "hints": [
+     {
+      "name": "p.alpha2-side-hint{项目为通用容器，绑定代码仓库与本}",
+      "size": "11.5px",
+      "lineHeight": "18.4px",
+      "color": "rgb(169, 181, 209)",
+      "contrast": 9.33,
+      "others": false,
+      "overflowX": false
+     },
+     {
+      "name": "p.alpha2-drawer-foot",
+      "size": "11.5px",
+      "lineHeight": "18.4px",
+      "color": "rgb(169, 181, 209)",
+      "contrast": 9.33,
+      "others": false,
+      "overflowX": false
+     }
+    ]
+   },
+   "state": null,
+   "focus": null,
+   "flows": null
+  },
+  {
+   "name": "1024x768_shell",
+   "params": {
+    "view": "shell",
+    "drawer": "open",
+    "sidebar": "expanded",
+    "theme": "dark"
+   },
+   "screenshot": {
+    "file": "1024x768_shell.png",
+    "sha256": "3531b83f0494c21b80517def1628a91f639c081c5f0c79488b4fc8edccade2c3"
+   },
+   "checks": {
+    "page.noHorizontalScroll": true,
+    "page.noVerticalScroll": true,
+    "controls.hitAreaAtLeast24": true,
+    "controls.hitAreasDoNotOverlap": true,
+    "controls.radiusOnScale": true,
+    "controls.nothingBelow11px": true,
+    "floating.oneEdge": true,
+    "empty.oneRecipe": true,
+    "empty.readable": true,
+    "hints.readable": true,
+    "drawer.insideViewportX": true,
+    "drawer.noHorizontalScroll": true,
+    "drawer.nothingSticksOut": true,
+    "drawer.textWrapsOrTruncates": true,
+    "drawer.buttonsNotClippedX": true,
+    "drawer.clearOfDock": true,
+    "drawer.clearOfComposer": true,
+    "drawer.clearOfTopbar": true,
+    "drawer.clearOfSidebar": true,
+    "drawer.end.reachable": true,
+    "drawer.end.lastRecentVisible": true,
+    "drawer.end.closeVisible": true,
+    "drawer.end.footVisible": true,
+    "sidebar.rowsKeepBadgeAndDot": true,
+    "sidebar.longNamesTruncate": true,
+    "sidebar.railTextSingleLine": true,
+    "sidebar.activeSessionIdentifiable": true,
+    "sidebar.clearOfDock": true,
+    "sidebar.clearOfTopbar": true,
+    "sidebar.clearOfComposer": true,
+    "sidebar.actionsVisible": true,
+    "topbar.singleRow": true,
+    "topbar.noHorizontalOverflow": true,
+    "topbar.groupsDoNotOverlap": true,
+    "topbar.actionsKept": true,
+    "topbar.titleTruncatesFirst": true,
+    "topbar.clearOfDock": true,
+    "topbar.clearOfComposer": true,
+    "content.noHorizontalScroll": true,
+    "content.notesWrapInsidePane": true,
+    "dock.insideViewport": true,
+    "dock.buttonsVisible": true,
+    "dock.clearOfDrawer": true,
+    "composer.inputVisible": true,
+    "composer.notCovered": true,
+    "composer.clearOfDock": true
+   },
+   "failures": [],
+   "measurement": {
+    "viewport": {
+     "width": 1024,
+     "height": 768,
+     "dpr": 1
+    },
+    "media": {
+     "narrow": false,
+     "mid": true
+    },
+    "theme": "dark",
+    "collapsed": false,
+    "view": "home",
+    "page": {
+     "clientWidth": 1024,
+     "scrollWidth": 1024,
+     "clientHeight": 768,
+     "scrollHeight": 768,
+     "scrollX": 0,
+     "scrollY": 0
+    },
+    "content": {
+     "clientWidth": 488,
+     "scrollWidth": 488,
+     "clientHeight": 666,
+     "scrollHeight": 723,
+     "maxOverflowX": 0,
+     "notes": []
+    },
+    "drawer": {
+     "rect": {
+      "x": 724,
+      "y": 48,
+      "w": 300,
+      "h": 666,
+      "r": 1024,
+      "b": 714
+     },
+     "clientWidth": 299,
+     "scrollWidth": 299,
+     "position": "static",
+     "zIndex": "auto",
+     "body": {
+      "clientWidth": 299,
+      "scrollWidth": 299,
+      "clientHeight": 560,
+      "scrollHeight": 560,
+      "scrollTop": 0
+     },
+     "maxOverflowX": 0,
+     "head": {
+      "x": 725,
+      "y": 48,
+      "w": 299,
+      "h": 44,
+      "r": 1024,
+      "b": 92
+     },
+     "titles": [
+      {
+       "rect": {
+        "x": 769,
+        "y": 256.13,
+        "w": 224,
+        "h": 18.75,
+        "r": 993,
+        "b": 274.88
+       },
+       "clientWidth": 224,
+       "scrollWidth": 403,
+       "clientHeight": 19,
+       "scrollHeight": 19,
+       "whiteSpace": "nowrap",
+       "textOverflow": "ellipsis",
+       "overflowWrap": "anywhere",
+       "overflowX": true,
+       "overflowY": false,
+       "ellipsis": true,
+       "lines": 1,
+       "sample": "DeepSeek Harness 跨厂商对话协议"
+      }
+     ],
+     "texts": [
+      {
+       "rect": {
+        "x": 737,
+        "y": 104,
+        "w": 275,
+        "h": 16.5,
+        "r": 1012,
+        "b": 120.5
+       },
+       "clientWidth": 275,
+       "scrollWidth": 275,
+       "clientHeight": 17,
+       "scrollHeight": 17,
+       "whiteSpace": "normal",
+       "textOverflow": "clip",
+       "overflowWrap": "anywhere",
+       "overflowX": false,
+       "overflowY": false,
+       "ellipsis": false,
+       "lines": 1,
+       "sample": "运行中 · 0"
+      },
+      {
+       "rect": {
+        "x": 737,
+        "y": 164.5,
+        "w": 275,
+        "h": 16.5,
+        "r": 1012,
+        "b": 181
+       },
+       "clientWidth": 275,
+       "scrollWidth": 275,
+       "clientHeight": 17,
+       "scrollHeight": 17,
+       "whiteSpace": "normal",
+       "textOverflow": "clip",
+       "overflowWrap": "anywhere",
+       "overflowX": false,
+       "overflowY": false,
+       "ellipsis": false,
+       "lines": 1,
+       "sample": "需要你处理 · 0"
+      },
+      {
+       "rect": {
+        "x": 737,
+        "y": 225,
+        "w": 275,
+        "h": 16.5,
+        "r": 1012,
+        "b": 241.5
+       },
+       "clientWidth": 275,
+       "scrollWidth": 275,
+       "clientHeight": 17,
+       "scrollHeight": 17,
+       "whiteSpace": "normal",
+       "textOverflow": "clip",
+       "overflowWrap": "anywhere",
+       "overflowX": false,
+       "overflowY": false,
+       "ellipsis": false,
+       "lines": 1,
+       "sample": "最近可核对的活动"
+      }
+     ],
+     "clamped": [],
+     "buttons": [
+      {
+       "name": "button.icon[收起活动抽屉]",
+       "rect": {
+        "x": 984,
+        "y": 54.5,
+        "w": 30,
+        "h": 30,
+        "r": 1014,
+        "b": 84.5
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 30,
+       "vh": 30,
+       "display": "flex",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "static",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "path{}",
+        "x": 999,
+        "y": 69.5
+       },
+       "box": {
+        "x": 984,
+        "y": 54.5,
+        "r": 1014,
+        "b": 84.5,
+        "w": 30,
+        "h": 30
+       }
+      },
+      {
+       "name": "button.alpha2-recent-row",
+       "rect": {
+        "x": 737,
+        "y": 249.5,
+        "w": 275,
+        "h": 32,
+        "r": 1012,
+        "b": 281.5
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 275,
+       "vh": 32,
+       "display": "flex",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "static",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "span.alpha2-activity-title{DeepSeek Harness}",
+        "x": 874.5,
+        "y": 265.5
+       },
+       "box": {
+        "x": 737,
+        "y": 249.5,
+        "r": 1012,
+        "b": 281.5,
+        "w": 275,
+        "h": 32
+       }
+      }
+     ],
+     "foot": {
+      "rect": {
+       "x": 725,
+       "y": 652.22,
+       "w": 299,
+       "h": 61.78,
+       "r": 1024,
+       "b": 714
+      },
+      "hw": 1,
+      "h": 1,
+      "v": 1,
+      "vw": 299,
+      "vh": 61.78,
+      "display": "flex",
+      "visibility": "visible",
+      "opacity": "1",
+      "position": "static",
+      "zIndex": "auto",
+      "hit": {
+       "ok": true,
+       "top": "span{关闭桌面端后，本地运行的 Age}",
+       "x": 874.5,
+       "y": 683.11
+      },
+      "box": {
+       "x": 725,
+       "y": 652.22,
+       "r": 1024,
+       "b": 714,
+       "w": 299,
+       "h": 61.78
+      }
+     }
+    },
+    "sidebar": {
+     "rect": {
+      "x": 0,
+      "y": 0,
+      "w": 236,
+      "h": 714,
+      "r": 236,
+      "b": 714
+     },
+     "position": "static",
+     "zIndex": "auto",
+     "clientWidth": 235,
+     "scrollWidth": 235,
+     "rail": "236px",
+     "scroll": {
+      "rect": {
+       "x": 0,
+       "y": 138,
+       "w": 235,
+       "h": 576,
+       "r": 235,
+       "b": 714
+      },
+      "clientWidth": 235,
+      "scrollWidth": 235,
+      "clientHeight": 576,
+      "scrollHeight": 576,
+      "scrollTop": 0
+     },
+     "rowCount": 2,
+     "squeezed": [],
+     "titlesNotTruncated": [],
+     "multiLineTitles": [],
+     "activeCount": 1,
+     "wrappedText": [],
+     "active": {
+      "index": 0,
+      "ariaCurrent": "true",
+      "rect": {
+       "x": 8,
+       "y": 170.5,
+       "w": 219,
+       "h": 32,
+       "r": 227,
+       "b": 202.5
+      },
+      "inView": true,
+      "visibility": {
+       "rect": {
+        "x": 8,
+        "y": 170.5,
+        "w": 219,
+        "h": 32,
+        "r": 227,
+        "b": 202.5
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 219,
+       "vh": 32,
+       "display": "flex",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "relative",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "span.alpha2-session-title{梳理 Alpha.2 统一工作台}",
+        "x": 117.5,
+        "y": 186.5
+       },
+       "box": {
+        "x": 8,
+        "y": 170.5,
+        "r": 227,
+        "b": 202.5,
+        "w": 219,
+        "h": 32
+       }
+      }
+     },
+     "actions": [
+      {
+       "name": "button.alpha2-brand-button[返回首页]",
+       "rect": {
+        "x": 14,
+        "y": 8.5,
+        "w": 93.97,
+        "h": 30,
+        "r": 107.97,
+        "b": 38.5
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 93.97,
+       "vh": 30,
+       "display": "flex",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "static",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "span{Libravion}",
+        "x": 60.98,
+        "y": 23.5
+       },
+       "box": {
+        "x": 14,
+        "y": 8.5,
+        "r": 107.97,
+        "b": 38.5,
+        "w": 93.97,
+        "h": 30
+       }
+      },
+      {
+       "name": "button.icon[收起侧栏]",
+       "rect": {
+        "x": 195,
+        "y": 8.5,
+        "w": 30,
+        "h": 30,
+        "r": 225,
+        "b": 38.5
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 30,
+       "vh": 30,
+       "display": "flex",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "static",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "svg",
+        "x": 210,
+        "y": 23.5
+       },
+       "box": {
+        "x": 195,
+        "y": 8.5,
+        "r": 225,
+        "b": 38.5,
+        "w": 30,
+        "h": 30
+       }
+      },
+      {
+       "name": "button.primary.alpha2-new-session",
+       "rect": {
+        "x": 10,
+        "y": 58,
+        "w": 215,
+        "h": 34,
+        "r": 225,
+        "b": 92
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 215,
+       "vh": 34,
+       "display": "flex",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "static",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "button.primary.alpha2-new-session",
+        "x": 117.5,
+        "y": 75
+       },
+       "box": {
+        "x": 10,
+        "y": 58,
+        "r": 225,
+        "b": 92,
+        "w": 215,
+        "h": 34
+       }
+      },
+      {
+       "name": "button.control-chip",
+       "rect": {
+        "x": 10,
+        "y": 98,
+        "w": 104.5,
+        "h": 30,
+        "r": 114.5,
+        "b": 128
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 104.5,
+       "vh": 30,
+       "display": "flex",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "static",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "span{搜索}",
+        "x": 62.25,
+        "y": 113
+       },
+       "box": {
+        "x": 10,
+        "y": 98,
+        "r": 114.5,
+        "b": 128,
+        "w": 104.5,
+        "h": 30
+       }
+      },
+      {
+       "name": "button.control-chip",
+       "rect": {
+        "x": 120.5,
+        "y": 98,
+        "w": 104.5,
+        "h": 30,
+        "r": 225,
+        "b": 128
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 104.5,
+       "vh": 30,
+       "display": "flex",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "static",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "span{收件箱}",
+        "x": 172.75,
+        "y": 113
+       },
+       "box": {
+        "x": 120.5,
+        "y": 98,
+        "r": 225,
+        "b": 128,
+        "w": 104.5,
+        "h": 30
+       }
+      }
+     ]
+    },
+    "topbar": {
+     "rect": {
+      "x": 236,
+      "y": 0,
+      "w": 788,
+      "h": 48,
+      "r": 1024,
+      "b": 48
+     },
+     "clientWidth": 788,
+     "scrollWidth": 788,
+     "maxOverflowX": -16,
+     "maxOverflowY": -8.5,
+     "title": {
+      "rect": {
+       "x": 252,
+       "y": 13.38,
+       "w": 40.5,
+       "h": 20.25,
+       "r": 292.5,
+       "b": 33.63
+      },
+      "clientWidth": 41,
+      "scrollWidth": 41,
+      "clientHeight": 20,
+      "scrollHeight": 20,
+      "whiteSpace": "nowrap",
+      "textOverflow": "ellipsis",
+      "overflowWrap": "normal",
+      "overflowX": false,
+      "overflowY": false,
+      "ellipsis": false,
+      "lines": 1,
+      "sample": "新会话"
+     },
+     "left": {
+      "rect": {
+       "x": 252,
+       "y": 13.38,
+       "w": 621,
+       "h": 20.25,
+       "r": 873,
+       "b": 33.63
+      },
+      "children": [
+       {
+        "name": "span.alpha2-topbar-title{新会话}",
+        "rect": {
+         "x": 252,
+         "y": 13.38,
+         "w": 40.5,
+         "h": 20.25,
+         "r": 292.5,
+         "b": 33.63
+        },
+        "clientWidth": 41,
+        "scrollWidth": 41,
+        "clientHeight": 20,
+        "scrollHeight": 20,
+        "whiteSpace": "nowrap",
+        "textOverflow": "ellipsis",
+        "overflowWrap": "normal",
+        "overflowX": false,
+        "overflowY": false,
+        "ellipsis": false,
+        "lines": 1,
+        "sample": "新会话"
+       }
+      ]
+     },
+     "right": {
+      "rect": {
+       "x": 885,
+       "y": 8.5,
+       "w": 123,
+       "h": 30,
+       "r": 1008,
+       "b": 38.5
+      },
+      "items": [
+       {
+        "name": "button.alpha2-activity-pill.is-open[全局 Agent 活动 · 活动面板]",
+        "rect": {
+         "x": 885,
+         "y": 8.5,
+         "w": 85,
+         "h": 30,
+         "r": 970,
+         "b": 38.5
+        },
+        "hw": 1,
+        "h": 1,
+        "v": 1,
+        "vw": 85,
+        "vh": 30,
+        "display": "flex",
+        "visibility": "visible",
+        "opacity": "1",
+        "position": "static",
+        "zIndex": "auto",
+        "hit": {
+         "ok": true,
+         "top": "span{活动面板}",
+         "x": 927.5,
+         "y": 23.5
+        },
+        "box": {
+         "x": 885,
+         "y": 8.5,
+         "r": 970,
+         "b": 38.5,
+         "w": 85,
+         "h": 30
+        },
+        "clientWidth": 83,
+        "scrollWidth": 83,
+        "clientHeight": 28,
+        "scrollHeight": 28,
+        "whiteSpace": "nowrap",
+        "textOverflow": "clip",
+        "overflowWrap": "normal",
+        "overflowX": false,
+        "overflowY": false,
+        "ellipsis": false,
+        "lines": 1,
+        "sample": "活动面板"
+       },
+       {
+        "name": "button.icon[切换至浅色主题]",
+        "rect": {
+         "x": 978,
+         "y": 8.5,
+         "w": 30,
+         "h": 30,
+         "r": 1008,
+         "b": 38.5
+        },
+        "hw": 1,
+        "h": 1,
+        "v": 1,
+        "vw": 30,
+        "vh": 30,
+        "display": "flex",
+        "visibility": "visible",
+        "opacity": "1",
+        "position": "static",
+        "zIndex": "auto",
+        "hit": {
+         "ok": true,
+         "top": "svg",
+         "x": 993,
+         "y": 23.5
+        },
+        "box": {
+         "x": 978,
+         "y": 8.5,
+         "r": 1008,
+         "b": 38.5,
+         "w": 30,
+         "h": 30
+        },
+        "clientWidth": 30,
+        "scrollWidth": 30,
+        "clientHeight": 30,
+        "scrollHeight": 30,
+        "whiteSpace": "nowrap",
+        "textOverflow": "clip",
+        "overflowWrap": "normal",
+        "overflowX": false,
+        "overflowY": false,
+        "ellipsis": false,
+        "lines": 0,
+        "sample": ""
+       }
+      ]
+     },
+     "wrappedText": [],
+     "overlaps": false
+    },
+    "dock": {
+     "rect": {
+      "x": 0,
+      "y": 714,
+      "w": 1024,
+      "h": 54,
+      "r": 1024,
+      "b": 768
+     },
+     "scrollWidth": 1024,
+     "clientWidth": 1024,
+     "buttons": [
+      {
+       "name": "button#agent-dock-profile.alpha2-dock-profile-trigger[账户与设置]",
+       "rect": {
+        "x": 12,
+        "y": 722.5,
+        "w": 132.5,
+        "h": 38,
+        "r": 144.5,
+        "b": 760.5
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 132.5,
+       "vh": 38,
+       "display": "inline-flex",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "static",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "span{账户与设置}",
+        "x": 78.25,
+        "y": 741.5
+       },
+       "box": {
+        "x": 12,
+        "y": 722.5,
+        "r": 144.5,
+        "b": 760.5,
+        "w": 132.5,
+        "h": 38
+       }
+      },
+      {
+       "name": "button#agent-dock-codex.alpha2-agent-chip[Codex 状态：已连接，未确认登录，未读取，暂无运行中的任务]",
+       "rect": {
+        "x": 798,
+        "y": 722.5,
+        "w": 38,
+        "h": 38,
+        "r": 836,
+        "b": 760.5
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 38,
+       "vh": 38,
+       "display": "grid",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "relative",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "svg",
+        "x": 817,
+        "y": 741.5
+       },
+       "box": {
+        "x": 798,
+        "y": 722.5,
+        "r": 836,
+        "b": 760.5,
+        "w": 38,
+        "h": 38
+       }
+      },
+      {
+       "name": "button#agent-dock-deepseek-harness.alpha2-agent-chip[DeepSeek Harness 状态：已连接，未确认登录，不可读取，暂无运行中的任务]",
+       "rect": {
+        "x": 842,
+        "y": 722.5,
+        "w": 38,
+        "h": 38,
+        "r": 880,
+        "b": 760.5
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 38,
+       "vh": 38,
+       "display": "grid",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "relative",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "path{}",
+        "x": 861,
+        "y": 741.5
+       },
+       "box": {
+        "x": 842,
+        "y": 722.5,
+        "r": 880,
+        "b": 760.5,
+        "w": 38,
+        "h": 38
+       }
+      },
+      {
+       "name": "button#agent-dock-antigravity.alpha2-agent-chip[Antigravity 状态：暂不可用，未确认登录，阻断，暂无运行中的任务]",
+       "rect": {
+        "x": 886,
+        "y": 722.5,
+        "w": 38,
+        "h": 38,
+        "r": 924,
+        "b": 760.5
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 38,
+       "vh": 38,
+       "display": "grid",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "relative",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "svg",
+        "x": 905,
+        "y": 741.5
+       },
+       "box": {
+        "x": 886,
+        "y": 722.5,
+        "r": 924,
+        "b": 760.5,
+        "w": 38,
+        "h": 38
+       }
+      },
+      {
+       "name": "button#agent-dock-minimax-code.alpha2-agent-chip[MiniMax Code 状态：暂不可用，未接入，未接入，暂无运行中的任务]",
+       "rect": {
+        "x": 930,
+        "y": 722.5,
+        "w": 38,
+        "h": 38,
+        "r": 968,
+        "b": 760.5
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 38,
+       "vh": 38,
+       "display": "grid",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "relative",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "svg",
+        "x": 949,
+        "y": 741.5
+       },
+       "box": {
+        "x": 930,
+        "y": 722.5,
+        "r": 968,
+        "b": 760.5,
+        "w": 38,
+        "h": 38
+       }
+      },
+      {
+       "name": "button#agent-dock-cursor-agent.alpha2-agent-chip[Cursor / Grok Build 状态：暂不可用，未接入，未接入，暂无运行中的任务]",
+       "rect": {
+        "x": 974,
+        "y": 722.5,
+        "w": 38,
+        "h": 38,
+        "r": 1012,
+        "b": 760.5
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 38,
+       "vh": 38,
+       "display": "grid",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "relative",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "path{}",
+        "x": 993,
+        "y": 741.5
+       },
+       "box": {
+        "x": 974,
+        "y": 722.5,
+        "r": 1012,
+        "b": 760.5,
+        "w": 38,
+        "h": 38
+       }
+      }
+     ]
+    },
+    "composer": {
+     "box": {
+      "x": 260,
+      "y": 219.19,
+      "w": 440,
+      "h": 253,
+      "r": 700,
+      "b": 472.19
+     },
+     "boxVisibility": {
+      "rect": {
+       "x": 260,
+       "y": 219.19,
+       "w": 440,
+       "h": 253,
+       "r": 700,
+       "b": 472.19
+      },
+      "hw": 1,
+      "h": 1,
+      "v": 1,
+      "vw": 440,
+      "vh": 253,
+      "display": "grid",
+      "visibility": "visible",
+      "opacity": "1",
+      "position": "static",
+      "zIndex": "auto",
+      "hit": {
+       "ok": true,
+       "top": "div.alpha2-controlbar",
+       "x": 480,
+       "y": 345.69
+      },
+      "box": {
+       "x": 260,
+       "y": 219.19,
+       "r": 700,
+       "b": 472.19,
+       "w": 440,
+       "h": 253
+      }
+     },
+     "area": {
+      "rect": {
+       "x": 275,
+       "y": 234.19,
+       "w": 410,
+       "h": 96,
+       "r": 685,
+       "b": 330.19
+      },
+      "hw": 1,
+      "h": 1,
+      "v": 1,
+      "vw": 410,
+      "vh": 96,
+      "display": "block",
+      "visibility": "visible",
+      "opacity": "1",
+      "position": "static",
+      "zIndex": "auto",
+      "hit": {
+       "ok": true,
+       "top": "textarea.alpha2-composer-input[消息]",
+       "x": 480,
+       "y": 282.19
+      },
+      "box": {
+       "x": 275,
+       "y": 234.19,
+       "r": 685,
+       "b": 330.19,
+       "w": 410,
+       "h": 96
+      }
+     },
+     "boxRect": {
+      "x": 260,
+      "y": 219.19,
+      "r": 700,
+      "b": 472.19,
+      "w": 440,
+      "h": 253
+     },
+     "areaRect": {
+      "x": 275,
+      "y": 234.19,
+      "r": 685,
+      "b": 330.19,
+      "w": 410,
+      "h": 96
+     }
+    },
+    "overlaps": {
+     "drawerxdock": false,
+     "drawerxcomposer": false,
+     "drawerxtopbar": false,
+     "drawerxsidebar": false,
+     "sidebarxcomposer": false,
+     "sidebarxdock": false,
+     "sidebarxtopbar": false,
+     "topbarxcomposer": false,
+     "topbarxdock": false,
+     "dockxcomposer": false,
+     "dockxcomposerArea": false
+    },
+    "harnessError": null
+   },
+   "drawerEnd": {
+    "reachable": [
+     {
+      "name": "button.icon[收起活动抽屉]",
+      "v": 1,
+      "hw": 1,
+      "hit": {
+       "ok": true,
+       "top": "path{}",
+       "x": 999,
+       "y": 69.5
+      },
+      "scrollTop": 0
+     }
+    ],
+    "scrollTop": 0,
+    "scrollHeight": 560,
+    "clientHeight": 560,
+    "atEnd": true,
+    "lastInbox": null,
+    "lastRecent": {
+     "name": "button.alpha2-recent-row",
+     "rect": {
+      "x": 737,
+      "y": 249.5,
+      "w": 275,
+      "h": 32,
+      "r": 1012,
+      "b": 281.5
+     },
+     "hw": 1,
+     "h": 1,
+     "v": 1,
+     "vw": 275,
+     "vh": 32,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "position": "static",
+     "zIndex": "auto",
+     "hit": {
+      "ok": true,
+      "top": "span.alpha2-activity-title{DeepSeek Harness}",
+      "x": 874.5,
+      "y": 265.5
+     },
+     "box": {
+      "x": 737,
+      "y": 249.5,
+      "r": 1012,
+      "b": 281.5,
+      "w": 275,
+      "h": 32
+     }
+    },
+    "close": {
+     "name": "button.icon[收起活动抽屉]",
+     "rect": {
+      "x": 984,
+      "y": 54.5,
+      "w": 30,
+      "h": 30,
+      "r": 1014,
+      "b": 84.5
+     },
+     "hw": 1,
+     "h": 1,
+     "v": 1,
+     "vw": 30,
+     "vh": 30,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "position": "static",
+     "zIndex": "auto",
+     "hit": {
+      "ok": true,
+      "top": "path{}",
+      "x": 999,
+      "y": 69.5
+     },
+     "box": {
+      "x": 984,
+      "y": 54.5,
+      "r": 1014,
+      "b": 84.5,
+      "w": 30,
+      "h": 30
+     }
+    },
+    "foot": {
+     "rect": {
+      "x": 725,
+      "y": 652.22,
+      "w": 299,
+      "h": 61.78,
+      "r": 1024,
+      "b": 714
+     },
+     "hw": 1,
+     "h": 1,
+     "v": 1,
+     "vw": 299,
+     "vh": 61.78,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "position": "static",
+     "zIndex": "auto",
+     "hit": {
+      "ok": true,
+      "top": "span{关闭桌面端后，本地运行的 Age}",
+      "x": 874.5,
+      "y": 683.11
+     },
+     "box": {
+      "x": 725,
+      "y": 652.22,
+      "r": 1024,
+      "b": 714,
+      "w": 299,
+      "h": 61.78
+     }
+    },
+    "scrolledLeft": 0
+   },
+   "controls": {
+    "tokens": {
+     "radius": [
+      "6px",
+      "8px",
+      "12px"
+     ],
+     "border": "rgb(55, 55, 55)"
+    },
+    "owned": [
+     {
+      "name": "button.alpha2-brand-button[返回首页]",
+      "tag": "button",
+      "region": "sidebar",
+      "w": 93.97,
+      "h": 30,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.icon[收起侧栏]",
+      "tag": "button",
+      "region": "sidebar",
+      "w": 30,
+      "h": 30,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.primary.alpha2-new-session",
+      "tag": "button",
+      "region": "sidebar",
+      "w": 215,
+      "h": 34,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.control-chip",
+      "tag": "button",
+      "region": "sidebar",
+      "w": 104.5,
+      "h": 30,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.control-chip",
+      "tag": "button",
+      "region": "sidebar",
+      "w": 104.5,
+      "h": 30,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.alpha2-session-row.is-active",
+      "tag": "button",
+      "region": "sidebar",
+      "w": 219,
+      "h": 32,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.alpha2-session-row",
+      "tag": "button",
+      "region": "sidebar",
+      "w": 219,
+      "h": 32,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.icon[新建通用项目]",
+      "tag": "button",
+      "region": "sidebar",
+      "w": 30,
+      "h": 30,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.alpha2-project-row",
+      "tag": "button",
+      "region": "sidebar",
+      "w": 219,
+      "h": 28.75,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.alpha2-project-row.is-active",
+      "tag": "button",
+      "region": "sidebar",
+      "w": 219,
+      "h": 28.75,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.alpha2-project-row",
+      "tag": "button",
+      "region": "sidebar",
+      "w": 219,
+      "h": 28.75,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.alpha2-activity-pill.is-open[全局 Agent 活动 · 活动面板]",
+      "tag": "button",
+      "region": "topbar",
+      "w": 85,
+      "h": 30,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.icon[切换至浅色主题]",
+      "tag": "button",
+      "region": "topbar",
+      "w": 30,
+      "h": 30,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.alpha2-quick-card",
+      "tag": "button",
+      "region": "content",
+      "w": 440,
+      "h": 92.56,
+      "disabled": false,
+      "radius": "8px"
+     },
+     {
+      "name": "button.alpha2-quick-card",
+      "tag": "button",
+      "region": "content",
+      "w": 440,
+      "h": 92.56,
+      "disabled": false,
+      "radius": "8px"
+     },
+     {
+      "name": "button.icon[收起活动抽屉]",
+      "tag": "button",
+      "region": "drawer",
+      "w": 30,
+      "h": 30,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.alpha2-recent-row",
+      "tag": "button",
+      "region": "drawer",
+      "w": 275,
+      "h": 32,
+      "disabled": false,
+      "radius": "6px"
+     }
+    ],
+    "others": [
+     {
+      "name": "textarea.alpha2-composer-input[消息]",
+      "tag": "textarea",
+      "region": "content",
+      "w": 410,
+      "h": 96,
+      "disabled": false,
+      "radius": "0px"
+     },
+     {
+      "name": "button#home-agent.control-chip",
+      "tag": "button",
+      "region": "content",
+      "w": 178.69,
+      "h": 30,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "select#home-model[模型]",
+      "tag": "select",
+      "region": "content",
+      "w": 116,
+      "h": 30,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.control-thinking-option{中}",
+      "tag": "button",
+      "region": "content",
+      "w": 27.5,
+      "h": 21.25,
+      "disabled": false,
+      "radius": "5px"
+     },
+     {
+      "name": "button.control-thinking-option.is-selected{高}",
+      "tag": "button",
+      "region": "content",
+      "w": 27.5,
+      "h": 21.25,
+      "disabled": false,
+      "radius": "5px"
+     },
+     {
+      "name": "select[项目]",
+      "tag": "select",
+      "region": "content",
+      "w": 128,
+      "h": 30,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.primary.alpha2-send",
+      "tag": "button",
+      "region": "content",
+      "w": 75,
+      "h": 30,
+      "disabled": true,
+      "radius": "6px"
+     },
+     {
+      "name": "button#agent-dock-profile.alpha2-dock-profile-trigger[账户与设置]",
+      "tag": "button",
+      "region": "content",
+      "w": 132.5,
+      "h": 38,
+      "disabled": false,
+      "radius": "8px"
+     },
+     {
+      "name": "button#agent-dock-codex.alpha2-agent-chip[Codex 状态：已连接，未确认登录，未读取，暂无运行中的任务]",
+      "tag": "button",
+      "region": "content",
+      "w": 38,
+      "h": 38,
+      "disabled": false,
+      "radius": "8px"
+     },
+     {
+      "name": "button#agent-dock-deepseek-harness.alpha2-agent-chip[DeepSeek Harness 状态：已连接，未确认登录，不可读取，暂无运行中的任务]",
+      "tag": "button",
+      "region": "content",
+      "w": 38,
+      "h": 38,
+      "disabled": false,
+      "radius": "8px"
+     },
+     {
+      "name": "button#agent-dock-antigravity.alpha2-agent-chip[Antigravity 状态：暂不可用，未确认登录，阻断，暂无运行中的任务]",
+      "tag": "button",
+      "region": "content",
+      "w": 38,
+      "h": 38,
+      "disabled": false,
+      "radius": "8px"
+     },
+     {
+      "name": "button#agent-dock-minimax-code.alpha2-agent-chip[MiniMax Code 状态：暂不可用，未接入，未接入，暂无运行中的任务]",
+      "tag": "button",
+      "region": "content",
+      "w": 38,
+      "h": 38,
+      "disabled": false,
+      "radius": "8px"
+     },
+     {
+      "name": "button#agent-dock-cursor-agent.alpha2-agent-chip[Cursor / Grok Build 状态：暂不可用，未接入，未接入，暂无运行中的任务]",
+      "tag": "button",
+      "region": "content",
+      "w": 38,
+      "h": 38,
+      "disabled": false,
+      "radius": "8px"
+     }
+    ],
+    "overlaps": [],
+    "smallText": [],
+    "floating": [],
+    "empties": [
+     {
+      "name": "p.alpha2-drawer-empty{当前没有后台运行的 Agent。}",
+      "size": "12.5px",
+      "lineHeight": "20px",
+      "color": "rgb(169, 181, 209)",
+      "contrast": 9.33,
+      "region": "drawer",
+      "sample": "当前没有后台运行的 Agent。",
+      "lines": 1,
+      "overflowX": false,
+      "v": 1,
+      "hit": {
+       "ok": true,
+       "top": "p.alpha2-drawer-empty{当前没有后台运行的 Agent。}",
+       "x": 874.5,
+       "y": 138.5
+      }
+     },
+     {
+      "name": "p.alpha2-drawer-empty{暂无待你决策的事项。}",
+      "size": "12.5px",
+      "lineHeight": "20px",
+      "color": "rgb(169, 181, 209)",
+      "contrast": 9.33,
+      "region": "drawer",
+      "sample": "暂无待你决策的事项。",
+      "lines": 1,
+      "overflowX": false,
+      "v": 1,
+      "hit": {
+       "ok": true,
+       "top": "p.alpha2-drawer-empty{暂无待你决策的事项。}",
+       "x": 874.5,
+       "y": 199
+      }
+     }
+    ],
+    "hints": [
+     {
+      "name": "p.alpha2-side-hint{项目为通用容器，绑定代码仓库与本}",
+      "size": "11.5px",
+      "lineHeight": "18.4px",
+      "color": "rgb(169, 181, 209)",
+      "contrast": 9.33,
+      "others": false,
+      "overflowX": false
+     },
+     {
+      "name": "p.alpha2-drawer-foot",
+      "size": "11.5px",
+      "lineHeight": "18.4px",
+      "color": "rgb(169, 181, 209)",
+      "contrast": 9.33,
+      "others": false,
+      "overflowX": false
+     }
+    ]
+   },
+   "state": null,
+   "focus": null,
+   "flows": null
+  },
+  {
+   "name": "1280x800_shell",
+   "params": {
+    "view": "shell",
+    "drawer": "open",
+    "sidebar": "expanded",
+    "theme": "dark"
+   },
+   "screenshot": {
+    "file": "1280x800_shell.png",
+    "sha256": "e6713d60a2a498a88335a9338b565f288cb86d6f5bab5e69b960710f73ed44c7"
+   },
+   "checks": {
+    "page.noHorizontalScroll": true,
+    "page.noVerticalScroll": true,
+    "controls.hitAreaAtLeast24": true,
+    "controls.hitAreasDoNotOverlap": true,
+    "controls.radiusOnScale": true,
+    "controls.nothingBelow11px": true,
+    "floating.oneEdge": true,
+    "empty.oneRecipe": true,
+    "empty.readable": true,
+    "hints.readable": true,
+    "drawer.insideViewportX": true,
+    "drawer.noHorizontalScroll": true,
+    "drawer.nothingSticksOut": true,
+    "drawer.textWrapsOrTruncates": true,
+    "drawer.buttonsNotClippedX": true,
+    "drawer.clearOfDock": true,
+    "drawer.clearOfComposer": true,
+    "drawer.clearOfTopbar": true,
+    "drawer.clearOfSidebar": true,
+    "drawer.end.reachable": true,
+    "drawer.end.lastRecentVisible": true,
+    "drawer.end.closeVisible": true,
+    "drawer.end.footVisible": true,
+    "sidebar.rowsKeepBadgeAndDot": true,
+    "sidebar.longNamesTruncate": true,
+    "sidebar.railTextSingleLine": true,
+    "sidebar.activeSessionIdentifiable": true,
+    "sidebar.clearOfDock": true,
+    "sidebar.clearOfTopbar": true,
+    "sidebar.clearOfComposer": true,
+    "sidebar.actionsVisible": true,
+    "topbar.singleRow": true,
+    "topbar.noHorizontalOverflow": true,
+    "topbar.groupsDoNotOverlap": true,
+    "topbar.actionsKept": true,
+    "topbar.titleTruncatesFirst": true,
+    "topbar.clearOfDock": true,
+    "topbar.clearOfComposer": true,
+    "content.noHorizontalScroll": true,
+    "content.notesWrapInsidePane": true,
+    "dock.insideViewport": true,
+    "dock.buttonsVisible": true,
+    "dock.clearOfDrawer": true,
+    "composer.inputVisible": true,
+    "composer.notCovered": true,
+    "composer.clearOfDock": true
+   },
+   "failures": [],
+   "measurement": {
+    "viewport": {
+     "width": 1280,
+     "height": 800,
+     "dpr": 1
+    },
+    "media": {
+     "narrow": false,
+     "mid": false
+    },
+    "theme": "dark",
+    "collapsed": false,
+    "view": "home",
+    "page": {
+     "clientWidth": 1280,
+     "scrollWidth": 1280,
+     "clientHeight": 800,
+     "scrollHeight": 800,
+     "scrollX": 0,
+     "scrollY": 0
+    },
+    "content": {
+     "clientWidth": 700,
+     "scrollWidth": 700,
+     "clientHeight": 698,
+     "scrollHeight": 698,
+     "maxOverflowX": 0,
+     "notes": []
+    },
+    "drawer": {
+     "rect": {
+      "x": 960,
+      "y": 48,
+      "w": 320,
+      "h": 698,
+      "r": 1280,
+      "b": 746
+     },
+     "clientWidth": 319,
+     "scrollWidth": 319,
+     "position": "static",
+     "zIndex": "auto",
+     "body": {
+      "clientWidth": 319,
+      "scrollWidth": 319,
+      "clientHeight": 592,
+      "scrollHeight": 592,
+      "scrollTop": 0
+     },
+     "maxOverflowX": 0,
+     "head": {
+      "x": 961,
+      "y": 48,
+      "w": 319,
+      "h": 44,
+      "r": 1280,
+      "b": 92
+     },
+     "titles": [
+      {
+       "rect": {
+        "x": 1005,
+        "y": 256.13,
+        "w": 244,
+        "h": 18.75,
+        "r": 1249,
+        "b": 274.88
+       },
+       "clientWidth": 244,
+       "scrollWidth": 403,
+       "clientHeight": 19,
+       "scrollHeight": 19,
+       "whiteSpace": "nowrap",
+       "textOverflow": "ellipsis",
+       "overflowWrap": "anywhere",
+       "overflowX": true,
+       "overflowY": false,
+       "ellipsis": true,
+       "lines": 1,
+       "sample": "DeepSeek Harness 跨厂商对话协议"
+      }
+     ],
+     "texts": [
+      {
+       "rect": {
+        "x": 973,
+        "y": 104,
+        "w": 295,
+        "h": 16.5,
+        "r": 1268,
+        "b": 120.5
+       },
+       "clientWidth": 295,
+       "scrollWidth": 295,
+       "clientHeight": 17,
+       "scrollHeight": 17,
+       "whiteSpace": "normal",
+       "textOverflow": "clip",
+       "overflowWrap": "anywhere",
+       "overflowX": false,
+       "overflowY": false,
+       "ellipsis": false,
+       "lines": 1,
+       "sample": "运行中 · 0"
+      },
+      {
+       "rect": {
+        "x": 973,
+        "y": 164.5,
+        "w": 295,
+        "h": 16.5,
+        "r": 1268,
+        "b": 181
+       },
+       "clientWidth": 295,
+       "scrollWidth": 295,
+       "clientHeight": 17,
+       "scrollHeight": 17,
+       "whiteSpace": "normal",
+       "textOverflow": "clip",
+       "overflowWrap": "anywhere",
+       "overflowX": false,
+       "overflowY": false,
+       "ellipsis": false,
+       "lines": 1,
+       "sample": "需要你处理 · 0"
+      },
+      {
+       "rect": {
+        "x": 973,
+        "y": 225,
+        "w": 295,
+        "h": 16.5,
+        "r": 1268,
+        "b": 241.5
+       },
+       "clientWidth": 295,
+       "scrollWidth": 295,
+       "clientHeight": 17,
+       "scrollHeight": 17,
+       "whiteSpace": "normal",
+       "textOverflow": "clip",
+       "overflowWrap": "anywhere",
+       "overflowX": false,
+       "overflowY": false,
+       "ellipsis": false,
+       "lines": 1,
+       "sample": "最近可核对的活动"
+      }
+     ],
+     "clamped": [],
+     "buttons": [
+      {
+       "name": "button.icon[收起活动抽屉]",
+       "rect": {
+        "x": 1240,
+        "y": 54.5,
+        "w": 30,
+        "h": 30,
+        "r": 1270,
+        "b": 84.5
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 30,
+       "vh": 30,
+       "display": "flex",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "static",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "path{}",
+        "x": 1255,
+        "y": 69.5
+       },
+       "box": {
+        "x": 1240,
+        "y": 54.5,
+        "r": 1270,
+        "b": 84.5,
+        "w": 30,
+        "h": 30
+       }
+      },
+      {
+       "name": "button.alpha2-recent-row",
+       "rect": {
+        "x": 973,
+        "y": 249.5,
+        "w": 295,
+        "h": 32,
+        "r": 1268,
+        "b": 281.5
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 295,
+       "vh": 32,
+       "display": "flex",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "static",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "span.alpha2-activity-title{DeepSeek Harness}",
+        "x": 1120.5,
+        "y": 265.5
+       },
+       "box": {
+        "x": 973,
+        "y": 249.5,
+        "r": 1268,
+        "b": 281.5,
+        "w": 295,
+        "h": 32
+       }
+      }
+     ],
+     "foot": {
+      "rect": {
+       "x": 961,
+       "y": 684.22,
+       "w": 319,
+       "h": 61.78,
+       "r": 1280,
+       "b": 746
+      },
+      "hw": 1,
+      "h": 1,
+      "v": 1,
+      "vw": 319,
+      "vh": 61.78,
+      "display": "flex",
+      "visibility": "visible",
+      "opacity": "1",
+      "position": "static",
+      "zIndex": "auto",
+      "hit": {
+       "ok": true,
+       "top": "span{关闭桌面端后，本地运行的 Age}",
+       "x": 1120.5,
+       "y": 715.11
+      },
+      "box": {
+       "x": 961,
+       "y": 684.22,
+       "r": 1280,
+       "b": 746,
+       "w": 319,
+       "h": 61.78
+      }
+     }
+    },
+    "sidebar": {
+     "rect": {
+      "x": 0,
+      "y": 0,
+      "w": 260,
+      "h": 746,
+      "r": 260,
+      "b": 746
+     },
+     "position": "static",
+     "zIndex": "auto",
+     "clientWidth": 259,
+     "scrollWidth": 259,
+     "rail": "260px",
+     "scroll": {
+      "rect": {
+       "x": 0,
+       "y": 138,
+       "w": 259,
+       "h": 608,
+       "r": 259,
+       "b": 746
+      },
+      "clientWidth": 259,
+      "scrollWidth": 259,
+      "clientHeight": 608,
+      "scrollHeight": 608,
+      "scrollTop": 0
+     },
+     "rowCount": 2,
+     "squeezed": [],
+     "titlesNotTruncated": [],
+     "multiLineTitles": [],
+     "activeCount": 1,
+     "wrappedText": [],
+     "active": {
+      "index": 0,
+      "ariaCurrent": "true",
+      "rect": {
+       "x": 8,
+       "y": 170.5,
+       "w": 243,
+       "h": 32,
+       "r": 251,
+       "b": 202.5
+      },
+      "inView": true,
+      "visibility": {
+       "rect": {
+        "x": 8,
+        "y": 170.5,
+        "w": 243,
+        "h": 32,
+        "r": 251,
+        "b": 202.5
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 243,
+       "vh": 32,
+       "display": "flex",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "relative",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "span.alpha2-session-title{梳理 Alpha.2 统一工作台}",
+        "x": 129.5,
+        "y": 186.5
+       },
+       "box": {
+        "x": 8,
+        "y": 170.5,
+        "r": 251,
+        "b": 202.5,
+        "w": 243,
+        "h": 32
+       }
+      }
+     },
+     "actions": [
+      {
+       "name": "button.alpha2-brand-button[返回首页]",
+       "rect": {
+        "x": 14,
+        "y": 8.5,
+        "w": 93.97,
+        "h": 30,
+        "r": 107.97,
+        "b": 38.5
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 93.97,
+       "vh": 30,
+       "display": "flex",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "static",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "span{Libravion}",
+        "x": 60.98,
+        "y": 23.5
+       },
+       "box": {
+        "x": 14,
+        "y": 8.5,
+        "r": 107.97,
+        "b": 38.5,
+        "w": 93.97,
+        "h": 30
+       }
+      },
+      {
+       "name": "button.icon[收起侧栏]",
+       "rect": {
+        "x": 219,
+        "y": 8.5,
+        "w": 30,
+        "h": 30,
+        "r": 249,
+        "b": 38.5
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 30,
+       "vh": 30,
+       "display": "flex",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "static",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "svg",
+        "x": 234,
+        "y": 23.5
+       },
+       "box": {
+        "x": 219,
+        "y": 8.5,
+        "r": 249,
+        "b": 38.5,
+        "w": 30,
+        "h": 30
+       }
+      },
+      {
+       "name": "button.primary.alpha2-new-session",
+       "rect": {
+        "x": 10,
+        "y": 58,
+        "w": 239,
+        "h": 34,
+        "r": 249,
+        "b": 92
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 239,
+       "vh": 34,
+       "display": "flex",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "static",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "button.primary.alpha2-new-session",
+        "x": 129.5,
+        "y": 75
+       },
+       "box": {
+        "x": 10,
+        "y": 58,
+        "r": 249,
+        "b": 92,
+        "w": 239,
+        "h": 34
+       }
+      },
+      {
+       "name": "button.control-chip",
+       "rect": {
+        "x": 10,
+        "y": 98,
+        "w": 116.5,
+        "h": 30,
+        "r": 126.5,
+        "b": 128
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 116.5,
+       "vh": 30,
+       "display": "flex",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "static",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "button.control-chip",
+        "x": 68.25,
+        "y": 113
+       },
+       "box": {
+        "x": 10,
+        "y": 98,
+        "r": 126.5,
+        "b": 128,
+        "w": 116.5,
+        "h": 30
+       }
+      },
+      {
+       "name": "button.control-chip",
+       "rect": {
+        "x": 132.5,
+        "y": 98,
+        "w": 116.5,
+        "h": 30,
+        "r": 249,
+        "b": 128
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 116.5,
+       "vh": 30,
+       "display": "flex",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "static",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "span{收件箱}",
+        "x": 190.75,
+        "y": 113
+       },
+       "box": {
+        "x": 132.5,
+        "y": 98,
+        "r": 249,
+        "b": 128,
+        "w": 116.5,
+        "h": 30
+       }
+      }
+     ]
+    },
+    "topbar": {
+     "rect": {
+      "x": 260,
+      "y": 0,
+      "w": 1020,
+      "h": 48,
+      "r": 1280,
+      "b": 48
+     },
+     "clientWidth": 1020,
+     "scrollWidth": 1020,
+     "maxOverflowX": -16,
+     "maxOverflowY": -8.5,
+     "title": {
+      "rect": {
+       "x": 276,
+       "y": 13.38,
+       "w": 40.5,
+       "h": 20.25,
+       "r": 316.5,
+       "b": 33.63
+      },
+      "clientWidth": 41,
+      "scrollWidth": 41,
+      "clientHeight": 20,
+      "scrollHeight": 20,
+      "whiteSpace": "nowrap",
+      "textOverflow": "ellipsis",
+      "overflowWrap": "normal",
+      "overflowX": false,
+      "overflowY": false,
+      "ellipsis": false,
+      "lines": 1,
+      "sample": "新会话"
+     },
+     "left": {
+      "rect": {
+       "x": 276,
+       "y": 13.38,
+       "w": 853,
+       "h": 20.25,
+       "r": 1129,
+       "b": 33.63
+      },
+      "children": [
+       {
+        "name": "span.alpha2-topbar-title{新会话}",
+        "rect": {
+         "x": 276,
+         "y": 13.38,
+         "w": 40.5,
+         "h": 20.25,
+         "r": 316.5,
+         "b": 33.63
+        },
+        "clientWidth": 41,
+        "scrollWidth": 41,
+        "clientHeight": 20,
+        "scrollHeight": 20,
+        "whiteSpace": "nowrap",
+        "textOverflow": "ellipsis",
+        "overflowWrap": "normal",
+        "overflowX": false,
+        "overflowY": false,
+        "ellipsis": false,
+        "lines": 1,
+        "sample": "新会话"
+       }
+      ]
+     },
+     "right": {
+      "rect": {
+       "x": 1141,
+       "y": 8.5,
+       "w": 123,
+       "h": 30,
+       "r": 1264,
+       "b": 38.5
+      },
+      "items": [
+       {
+        "name": "button.alpha2-activity-pill.is-open[全局 Agent 活动 · 活动面板]",
+        "rect": {
+         "x": 1141,
+         "y": 8.5,
+         "w": 85,
+         "h": 30,
+         "r": 1226,
+         "b": 38.5
+        },
+        "hw": 1,
+        "h": 1,
+        "v": 1,
+        "vw": 85,
+        "vh": 30,
+        "display": "flex",
+        "visibility": "visible",
+        "opacity": "1",
+        "position": "static",
+        "zIndex": "auto",
+        "hit": {
+         "ok": true,
+         "top": "span{活动面板}",
+         "x": 1183.5,
+         "y": 23.5
+        },
+        "box": {
+         "x": 1141,
+         "y": 8.5,
+         "r": 1226,
+         "b": 38.5,
+         "w": 85,
+         "h": 30
+        },
+        "clientWidth": 83,
+        "scrollWidth": 83,
+        "clientHeight": 28,
+        "scrollHeight": 28,
+        "whiteSpace": "nowrap",
+        "textOverflow": "clip",
+        "overflowWrap": "normal",
+        "overflowX": false,
+        "overflowY": false,
+        "ellipsis": false,
+        "lines": 1,
+        "sample": "活动面板"
+       },
+       {
+        "name": "button.icon[切换至浅色主题]",
+        "rect": {
+         "x": 1234,
+         "y": 8.5,
+         "w": 30,
+         "h": 30,
+         "r": 1264,
+         "b": 38.5
+        },
+        "hw": 1,
+        "h": 1,
+        "v": 1,
+        "vw": 30,
+        "vh": 30,
+        "display": "flex",
+        "visibility": "visible",
+        "opacity": "1",
+        "position": "static",
+        "zIndex": "auto",
+        "hit": {
+         "ok": true,
+         "top": "svg",
+         "x": 1249,
+         "y": 23.5
+        },
+        "box": {
+         "x": 1234,
+         "y": 8.5,
+         "r": 1264,
+         "b": 38.5,
+         "w": 30,
+         "h": 30
+        },
+        "clientWidth": 30,
+        "scrollWidth": 30,
+        "clientHeight": 30,
+        "scrollHeight": 30,
+        "whiteSpace": "nowrap",
+        "textOverflow": "clip",
+        "overflowWrap": "normal",
+        "overflowX": false,
+        "overflowY": false,
+        "ellipsis": false,
+        "lines": 0,
+        "sample": ""
+       }
+      ]
+     },
+     "wrappedText": [],
+     "overlaps": false
+    },
+    "dock": {
+     "rect": {
+      "x": 0,
+      "y": 746,
+      "w": 1280,
+      "h": 54,
+      "r": 1280,
+      "b": 800
+     },
+     "scrollWidth": 1280,
+     "clientWidth": 1280,
+     "buttons": [
+      {
+       "name": "button#agent-dock-profile.alpha2-dock-profile-trigger[账户与设置]",
+       "rect": {
+        "x": 12,
+        "y": 754.5,
+        "w": 132.5,
+        "h": 38,
+        "r": 144.5,
+        "b": 792.5
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 132.5,
+       "vh": 38,
+       "display": "inline-flex",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "static",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "span{账户与设置}",
+        "x": 78.25,
+        "y": 773.5
+       },
+       "box": {
+        "x": 12,
+        "y": 754.5,
+        "r": 144.5,
+        "b": 792.5,
+        "w": 132.5,
+        "h": 38
+       }
+      },
+      {
+       "name": "button#agent-dock-codex.alpha2-agent-chip[Codex 状态：已连接，未确认登录，未读取，暂无运行中的任务]",
+       "rect": {
+        "x": 1054,
+        "y": 754.5,
+        "w": 38,
+        "h": 38,
+        "r": 1092,
+        "b": 792.5
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 38,
+       "vh": 38,
+       "display": "grid",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "relative",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "svg",
+        "x": 1073,
+        "y": 773.5
+       },
+       "box": {
+        "x": 1054,
+        "y": 754.5,
+        "r": 1092,
+        "b": 792.5,
+        "w": 38,
+        "h": 38
+       }
+      },
+      {
+       "name": "button#agent-dock-deepseek-harness.alpha2-agent-chip[DeepSeek Harness 状态：已连接，未确认登录，不可读取，暂无运行中的任务]",
+       "rect": {
+        "x": 1098,
+        "y": 754.5,
+        "w": 38,
+        "h": 38,
+        "r": 1136,
+        "b": 792.5
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 38,
+       "vh": 38,
+       "display": "grid",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "relative",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "path{}",
+        "x": 1117,
+        "y": 773.5
+       },
+       "box": {
+        "x": 1098,
+        "y": 754.5,
+        "r": 1136,
+        "b": 792.5,
+        "w": 38,
+        "h": 38
+       }
+      },
+      {
+       "name": "button#agent-dock-antigravity.alpha2-agent-chip[Antigravity 状态：暂不可用，未确认登录，阻断，暂无运行中的任务]",
+       "rect": {
+        "x": 1142,
+        "y": 754.5,
+        "w": 38,
+        "h": 38,
+        "r": 1180,
+        "b": 792.5
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 38,
+       "vh": 38,
+       "display": "grid",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "relative",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "svg",
+        "x": 1161,
+        "y": 773.5
+       },
+       "box": {
+        "x": 1142,
+        "y": 754.5,
+        "r": 1180,
+        "b": 792.5,
+        "w": 38,
+        "h": 38
+       }
+      },
+      {
+       "name": "button#agent-dock-minimax-code.alpha2-agent-chip[MiniMax Code 状态：暂不可用，未接入，未接入，暂无运行中的任务]",
+       "rect": {
+        "x": 1186,
+        "y": 754.5,
+        "w": 38,
+        "h": 38,
+        "r": 1224,
+        "b": 792.5
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 38,
+       "vh": 38,
+       "display": "grid",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "relative",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "svg",
+        "x": 1205,
+        "y": 773.5
+       },
+       "box": {
+        "x": 1186,
+        "y": 754.5,
+        "r": 1224,
+        "b": 792.5,
+        "w": 38,
+        "h": 38
+       }
+      },
+      {
+       "name": "button#agent-dock-cursor-agent.alpha2-agent-chip[Cursor / Grok Build 状态：暂不可用，未接入，未接入，暂无运行中的任务]",
+       "rect": {
+        "x": 1230,
+        "y": 754.5,
+        "w": 38,
+        "h": 38,
+        "r": 1268,
+        "b": 792.5
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 38,
+       "vh": 38,
+       "display": "grid",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "relative",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "path{}",
+        "x": 1249,
+        "y": 773.5
+       },
+       "box": {
+        "x": 1230,
+        "y": 754.5,
+        "r": 1268,
+        "b": 792.5,
+        "w": 38,
+        "h": 38
+       }
+      }
+     ]
+    },
+    "composer": {
+     "box": {
+      "x": 284,
+      "y": 257.84,
+      "w": 652,
+      "h": 253.67,
+      "r": 936,
+      "b": 511.52
+     },
+     "boxVisibility": {
+      "rect": {
+       "x": 284,
+       "y": 257.84,
+       "w": 652,
+       "h": 253.67,
+       "r": 936,
+       "b": 511.52
+      },
+      "hw": 1,
+      "h": 1,
+      "v": 1,
+      "vw": 652,
+      "vh": 253.67,
+      "display": "grid",
+      "visibility": "visible",
+      "opacity": "1",
+      "position": "static",
+      "zIndex": "auto",
+      "hit": {
+       "ok": true,
+       "top": "textarea.alpha2-composer-input[消息]",
+       "x": 610,
+       "y": 384.68
+      },
+      "box": {
+       "x": 284,
+       "y": 257.84,
+       "r": 936,
+       "b": 511.52,
+       "w": 652,
+       "h": 253.67
+      }
+     },
+     "area": {
+      "rect": {
+       "x": 299,
+       "y": 272.84,
+       "w": 622,
+       "h": 115.33,
+       "r": 921,
+       "b": 388.17
+      },
+      "hw": 1,
+      "h": 1,
+      "v": 1,
+      "vw": 622,
+      "vh": 115.33,
+      "display": "block",
+      "visibility": "visible",
+      "opacity": "1",
+      "position": "static",
+      "zIndex": "auto",
+      "hit": {
+       "ok": true,
+       "top": "textarea.alpha2-composer-input[消息]",
+       "x": 610,
+       "y": 330.51
+      },
+      "box": {
+       "x": 299,
+       "y": 272.84,
+       "r": 921,
+       "b": 388.17,
+       "w": 622,
+       "h": 115.33
+      }
+     },
+     "boxRect": {
+      "x": 284,
+      "y": 257.84,
+      "r": 936,
+      "b": 511.52,
+      "w": 652,
+      "h": 253.67
+     },
+     "areaRect": {
+      "x": 299,
+      "y": 272.84,
+      "r": 921,
+      "b": 388.17,
+      "w": 622,
+      "h": 115.33
+     }
+    },
+    "overlaps": {
+     "drawerxdock": false,
+     "drawerxcomposer": false,
+     "drawerxtopbar": false,
+     "drawerxsidebar": false,
+     "sidebarxcomposer": false,
+     "sidebarxdock": false,
+     "sidebarxtopbar": false,
+     "topbarxcomposer": false,
+     "topbarxdock": false,
+     "dockxcomposer": false,
+     "dockxcomposerArea": false
+    },
+    "harnessError": null
+   },
+   "drawerEnd": {
+    "reachable": [
+     {
+      "name": "button.icon[收起活动抽屉]",
+      "v": 1,
+      "hw": 1,
+      "hit": {
+       "ok": true,
+       "top": "path{}",
+       "x": 1255,
+       "y": 69.5
+      },
+      "scrollTop": 0
+     }
+    ],
+    "scrollTop": 0,
+    "scrollHeight": 592,
+    "clientHeight": 592,
+    "atEnd": true,
+    "lastInbox": null,
+    "lastRecent": {
+     "name": "button.alpha2-recent-row",
+     "rect": {
+      "x": 973,
+      "y": 249.5,
+      "w": 295,
+      "h": 32,
+      "r": 1268,
+      "b": 281.5
+     },
+     "hw": 1,
+     "h": 1,
+     "v": 1,
+     "vw": 295,
+     "vh": 32,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "position": "static",
+     "zIndex": "auto",
+     "hit": {
+      "ok": true,
+      "top": "span.alpha2-activity-title{DeepSeek Harness}",
+      "x": 1120.5,
+      "y": 265.5
+     },
+     "box": {
+      "x": 973,
+      "y": 249.5,
+      "r": 1268,
+      "b": 281.5,
+      "w": 295,
+      "h": 32
+     }
+    },
+    "close": {
+     "name": "button.icon[收起活动抽屉]",
+     "rect": {
+      "x": 1240,
+      "y": 54.5,
+      "w": 30,
+      "h": 30,
+      "r": 1270,
+      "b": 84.5
+     },
+     "hw": 1,
+     "h": 1,
+     "v": 1,
+     "vw": 30,
+     "vh": 30,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "position": "static",
+     "zIndex": "auto",
+     "hit": {
+      "ok": true,
+      "top": "path{}",
+      "x": 1255,
+      "y": 69.5
+     },
+     "box": {
+      "x": 1240,
+      "y": 54.5,
+      "r": 1270,
+      "b": 84.5,
+      "w": 30,
+      "h": 30
+     }
+    },
+    "foot": {
+     "rect": {
+      "x": 961,
+      "y": 684.22,
+      "w": 319,
+      "h": 61.78,
+      "r": 1280,
+      "b": 746
+     },
+     "hw": 1,
+     "h": 1,
+     "v": 1,
+     "vw": 319,
+     "vh": 61.78,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "position": "static",
+     "zIndex": "auto",
+     "hit": {
+      "ok": true,
+      "top": "span{关闭桌面端后，本地运行的 Age}",
+      "x": 1120.5,
+      "y": 715.11
+     },
+     "box": {
+      "x": 961,
+      "y": 684.22,
+      "r": 1280,
+      "b": 746,
+      "w": 319,
+      "h": 61.78
+     }
+    },
+    "scrolledLeft": 0
+   },
+   "controls": {
+    "tokens": {
+     "radius": [
+      "6px",
+      "8px",
+      "12px"
+     ],
+     "border": "rgb(55, 55, 55)"
+    },
+    "owned": [
+     {
+      "name": "button.alpha2-brand-button[返回首页]",
+      "tag": "button",
+      "region": "sidebar",
+      "w": 93.97,
+      "h": 30,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.icon[收起侧栏]",
+      "tag": "button",
+      "region": "sidebar",
+      "w": 30,
+      "h": 30,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.primary.alpha2-new-session",
+      "tag": "button",
+      "region": "sidebar",
+      "w": 239,
+      "h": 34,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.control-chip",
+      "tag": "button",
+      "region": "sidebar",
+      "w": 116.5,
+      "h": 30,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.control-chip",
+      "tag": "button",
+      "region": "sidebar",
+      "w": 116.5,
+      "h": 30,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.alpha2-session-row.is-active",
+      "tag": "button",
+      "region": "sidebar",
+      "w": 243,
+      "h": 32,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.alpha2-session-row",
+      "tag": "button",
+      "region": "sidebar",
+      "w": 243,
+      "h": 32,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.icon[新建通用项目]",
+      "tag": "button",
+      "region": "sidebar",
+      "w": 30,
+      "h": 30,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.alpha2-project-row",
+      "tag": "button",
+      "region": "sidebar",
+      "w": 243,
+      "h": 28.75,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.alpha2-project-row.is-active",
+      "tag": "button",
+      "region": "sidebar",
+      "w": 243,
+      "h": 28.75,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.alpha2-project-row",
+      "tag": "button",
+      "region": "sidebar",
+      "w": 243,
+      "h": 28.75,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.alpha2-activity-pill.is-open[全局 Agent 活动 · 活动面板]",
+      "tag": "button",
+      "region": "topbar",
+      "w": 85,
+      "h": 30,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.icon[切换至浅色主题]",
+      "tag": "button",
+      "region": "topbar",
+      "w": 30,
+      "h": 30,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.alpha2-quick-card",
+      "tag": "button",
+      "region": "content",
+      "w": 321,
+      "h": 111.91,
+      "disabled": false,
+      "radius": "8px"
+     },
+     {
+      "name": "button.alpha2-quick-card",
+      "tag": "button",
+      "region": "content",
+      "w": 321,
+      "h": 111.91,
+      "disabled": false,
+      "radius": "8px"
+     },
+     {
+      "name": "button.icon[收起活动抽屉]",
+      "tag": "button",
+      "region": "drawer",
+      "w": 30,
+      "h": 30,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.alpha2-recent-row",
+      "tag": "button",
+      "region": "drawer",
+      "w": 295,
+      "h": 32,
+      "disabled": false,
+      "radius": "6px"
+     }
+    ],
+    "others": [
+     {
+      "name": "textarea.alpha2-composer-input[消息]",
+      "tag": "textarea",
+      "region": "content",
+      "w": 622,
+      "h": 115.33,
+      "disabled": false,
+      "radius": "0px"
+     },
+     {
+      "name": "button#home-agent.control-chip",
+      "tag": "button",
+      "region": "content",
+      "w": 178.69,
+      "h": 30,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "select#home-model[模型]",
+      "tag": "select",
+      "region": "content",
+      "w": 116,
+      "h": 30,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.control-thinking-option{中}",
+      "tag": "button",
+      "region": "content",
+      "w": 27.5,
+      "h": 21.25,
+      "disabled": false,
+      "radius": "5px"
+     },
+     {
+      "name": "button.control-thinking-option.is-selected{高}",
+      "tag": "button",
+      "region": "content",
+      "w": 27.5,
+      "h": 21.25,
+      "disabled": false,
+      "radius": "5px"
+     },
+     {
+      "name": "select[项目]",
+      "tag": "select",
+      "region": "content",
+      "w": 128,
+      "h": 30,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.primary.alpha2-send",
+      "tag": "button",
+      "region": "content",
+      "w": 75,
+      "h": 30,
+      "disabled": true,
+      "radius": "6px"
+     },
+     {
+      "name": "button#agent-dock-profile.alpha2-dock-profile-trigger[账户与设置]",
+      "tag": "button",
+      "region": "content",
+      "w": 132.5,
+      "h": 38,
+      "disabled": false,
+      "radius": "8px"
+     },
+     {
+      "name": "button#agent-dock-codex.alpha2-agent-chip[Codex 状态：已连接，未确认登录，未读取，暂无运行中的任务]",
+      "tag": "button",
+      "region": "content",
+      "w": 38,
+      "h": 38,
+      "disabled": false,
+      "radius": "8px"
+     },
+     {
+      "name": "button#agent-dock-deepseek-harness.alpha2-agent-chip[DeepSeek Harness 状态：已连接，未确认登录，不可读取，暂无运行中的任务]",
+      "tag": "button",
+      "region": "content",
+      "w": 38,
+      "h": 38,
+      "disabled": false,
+      "radius": "8px"
+     },
+     {
+      "name": "button#agent-dock-antigravity.alpha2-agent-chip[Antigravity 状态：暂不可用，未确认登录，阻断，暂无运行中的任务]",
+      "tag": "button",
+      "region": "content",
+      "w": 38,
+      "h": 38,
+      "disabled": false,
+      "radius": "8px"
+     },
+     {
+      "name": "button#agent-dock-minimax-code.alpha2-agent-chip[MiniMax Code 状态：暂不可用，未接入，未接入，暂无运行中的任务]",
+      "tag": "button",
+      "region": "content",
+      "w": 38,
+      "h": 38,
+      "disabled": false,
+      "radius": "8px"
+     },
+     {
+      "name": "button#agent-dock-cursor-agent.alpha2-agent-chip[Cursor / Grok Build 状态：暂不可用，未接入，未接入，暂无运行中的任务]",
+      "tag": "button",
+      "region": "content",
+      "w": 38,
+      "h": 38,
+      "disabled": false,
+      "radius": "8px"
+     }
+    ],
+    "overlaps": [],
+    "smallText": [],
+    "floating": [],
+    "empties": [
+     {
+      "name": "p.alpha2-drawer-empty{当前没有后台运行的 Agent。}",
+      "size": "12.5px",
+      "lineHeight": "20px",
+      "color": "rgb(169, 181, 209)",
+      "contrast": 9.33,
+      "region": "drawer",
+      "sample": "当前没有后台运行的 Agent。",
+      "lines": 1,
+      "overflowX": false,
+      "v": 1,
+      "hit": {
+       "ok": true,
+       "top": "p.alpha2-drawer-empty{当前没有后台运行的 Agent。}",
+       "x": 1120.5,
+       "y": 138.5
+      }
+     },
+     {
+      "name": "p.alpha2-drawer-empty{暂无待你决策的事项。}",
+      "size": "12.5px",
+      "lineHeight": "20px",
+      "color": "rgb(169, 181, 209)",
+      "contrast": 9.33,
+      "region": "drawer",
+      "sample": "暂无待你决策的事项。",
+      "lines": 1,
+      "overflowX": false,
+      "v": 1,
+      "hit": {
+       "ok": true,
+       "top": "p.alpha2-drawer-empty{暂无待你决策的事项。}",
+       "x": 1120.5,
+       "y": 199
+      }
+     }
+    ],
+    "hints": [
+     {
+      "name": "p.alpha2-side-hint{项目为通用容器，绑定代码仓库与本}",
+      "size": "11.5px",
+      "lineHeight": "18.4px",
+      "color": "rgb(169, 181, 209)",
+      "contrast": 9.33,
+      "others": false,
+      "overflowX": false
+     },
+     {
+      "name": "p.alpha2-drawer-foot",
+      "size": "11.5px",
+      "lineHeight": "18.4px",
+      "color": "rgb(169, 181, 209)",
+      "contrast": 9.33,
+      "others": false,
+      "overflowX": false
+     }
+    ]
+   },
+   "state": null,
+   "focus": null,
+   "flows": null
+  },
+  {
+   "name": "1440x900_shell",
+   "params": {
+    "view": "shell",
+    "drawer": "open",
+    "sidebar": "expanded",
+    "theme": "dark"
+   },
+   "screenshot": {
+    "file": "1440x900_shell.png",
+    "sha256": "e29a85eb3c978094c3c50d5cff30e3419c01d0d03c129c3e41048c8619cea4f4"
+   },
+   "checks": {
+    "page.noHorizontalScroll": true,
+    "page.noVerticalScroll": true,
+    "controls.hitAreaAtLeast24": true,
+    "controls.hitAreasDoNotOverlap": true,
+    "controls.radiusOnScale": true,
+    "controls.nothingBelow11px": true,
+    "floating.oneEdge": true,
+    "empty.oneRecipe": true,
+    "empty.readable": true,
+    "hints.readable": true,
+    "drawer.insideViewportX": true,
+    "drawer.noHorizontalScroll": true,
+    "drawer.nothingSticksOut": true,
+    "drawer.textWrapsOrTruncates": true,
+    "drawer.buttonsNotClippedX": true,
+    "drawer.clearOfDock": true,
+    "drawer.clearOfComposer": true,
+    "drawer.clearOfTopbar": true,
+    "drawer.clearOfSidebar": true,
+    "drawer.end.reachable": true,
+    "drawer.end.lastRecentVisible": true,
+    "drawer.end.closeVisible": true,
+    "drawer.end.footVisible": true,
+    "sidebar.rowsKeepBadgeAndDot": true,
+    "sidebar.longNamesTruncate": true,
+    "sidebar.railTextSingleLine": true,
+    "sidebar.activeSessionIdentifiable": true,
+    "sidebar.clearOfDock": true,
+    "sidebar.clearOfTopbar": true,
+    "sidebar.clearOfComposer": true,
+    "sidebar.actionsVisible": true,
+    "topbar.singleRow": true,
+    "topbar.noHorizontalOverflow": true,
+    "topbar.groupsDoNotOverlap": true,
+    "topbar.actionsKept": true,
+    "topbar.titleTruncatesFirst": true,
+    "topbar.clearOfDock": true,
+    "topbar.clearOfComposer": true,
+    "content.noHorizontalScroll": true,
+    "content.notesWrapInsidePane": true,
+    "dock.insideViewport": true,
+    "dock.buttonsVisible": true,
+    "dock.clearOfDrawer": true,
+    "composer.inputVisible": true,
+    "composer.notCovered": true,
+    "composer.clearOfDock": true
+   },
+   "failures": [],
+   "measurement": {
+    "viewport": {
+     "width": 1440,
+     "height": 900,
+     "dpr": 1
+    },
+    "media": {
+     "narrow": false,
+     "mid": false
+    },
+    "theme": "dark",
+    "collapsed": false,
+    "view": "home",
+    "page": {
+     "clientWidth": 1440,
+     "scrollWidth": 1440,
+     "clientHeight": 900,
+     "scrollHeight": 900,
+     "scrollX": 0,
+     "scrollY": 0
+    },
+    "content": {
+     "clientWidth": 860,
+     "scrollWidth": 860,
+     "clientHeight": 798,
+     "scrollHeight": 798,
+     "maxOverflowX": 0,
+     "notes": []
+    },
+    "drawer": {
+     "rect": {
+      "x": 1120,
+      "y": 48,
+      "w": 320,
+      "h": 798,
+      "r": 1440,
+      "b": 846
+     },
+     "clientWidth": 319,
+     "scrollWidth": 319,
+     "position": "static",
+     "zIndex": "auto",
+     "body": {
+      "clientWidth": 319,
+      "scrollWidth": 319,
+      "clientHeight": 692,
+      "scrollHeight": 692,
+      "scrollTop": 0
+     },
+     "maxOverflowX": 0,
+     "head": {
+      "x": 1121,
+      "y": 48,
+      "w": 319,
+      "h": 44,
+      "r": 1440,
+      "b": 92
+     },
+     "titles": [
+      {
+       "rect": {
+        "x": 1165,
+        "y": 256.13,
+        "w": 244,
+        "h": 18.75,
+        "r": 1409,
+        "b": 274.88
+       },
+       "clientWidth": 244,
+       "scrollWidth": 403,
+       "clientHeight": 19,
+       "scrollHeight": 19,
+       "whiteSpace": "nowrap",
+       "textOverflow": "ellipsis",
+       "overflowWrap": "anywhere",
+       "overflowX": true,
+       "overflowY": false,
+       "ellipsis": true,
+       "lines": 1,
+       "sample": "DeepSeek Harness 跨厂商对话协议"
+      }
+     ],
+     "texts": [
+      {
+       "rect": {
+        "x": 1133,
+        "y": 104,
+        "w": 295,
+        "h": 16.5,
+        "r": 1428,
+        "b": 120.5
+       },
+       "clientWidth": 295,
+       "scrollWidth": 295,
+       "clientHeight": 17,
+       "scrollHeight": 17,
+       "whiteSpace": "normal",
+       "textOverflow": "clip",
+       "overflowWrap": "anywhere",
+       "overflowX": false,
+       "overflowY": false,
+       "ellipsis": false,
+       "lines": 1,
+       "sample": "运行中 · 0"
+      },
+      {
+       "rect": {
+        "x": 1133,
+        "y": 164.5,
+        "w": 295,
+        "h": 16.5,
+        "r": 1428,
+        "b": 181
+       },
+       "clientWidth": 295,
+       "scrollWidth": 295,
+       "clientHeight": 17,
+       "scrollHeight": 17,
+       "whiteSpace": "normal",
+       "textOverflow": "clip",
+       "overflowWrap": "anywhere",
+       "overflowX": false,
+       "overflowY": false,
+       "ellipsis": false,
+       "lines": 1,
+       "sample": "需要你处理 · 0"
+      },
+      {
+       "rect": {
+        "x": 1133,
+        "y": 225,
+        "w": 295,
+        "h": 16.5,
+        "r": 1428,
+        "b": 241.5
+       },
+       "clientWidth": 295,
+       "scrollWidth": 295,
+       "clientHeight": 17,
+       "scrollHeight": 17,
+       "whiteSpace": "normal",
+       "textOverflow": "clip",
+       "overflowWrap": "anywhere",
+       "overflowX": false,
+       "overflowY": false,
+       "ellipsis": false,
+       "lines": 1,
+       "sample": "最近可核对的活动"
+      }
+     ],
+     "clamped": [],
+     "buttons": [
+      {
+       "name": "button.icon[收起活动抽屉]",
+       "rect": {
+        "x": 1400,
+        "y": 54.5,
+        "w": 30,
+        "h": 30,
+        "r": 1430,
+        "b": 84.5
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 30,
+       "vh": 30,
+       "display": "flex",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "static",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "path{}",
+        "x": 1415,
+        "y": 69.5
+       },
+       "box": {
+        "x": 1400,
+        "y": 54.5,
+        "r": 1430,
+        "b": 84.5,
+        "w": 30,
+        "h": 30
+       }
+      },
+      {
+       "name": "button.alpha2-recent-row",
+       "rect": {
+        "x": 1133,
+        "y": 249.5,
+        "w": 295,
+        "h": 32,
+        "r": 1428,
+        "b": 281.5
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 295,
+       "vh": 32,
+       "display": "flex",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "static",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "span.alpha2-activity-title{DeepSeek Harness}",
+        "x": 1280.5,
+        "y": 265.5
+       },
+       "box": {
+        "x": 1133,
+        "y": 249.5,
+        "r": 1428,
+        "b": 281.5,
+        "w": 295,
+        "h": 32
+       }
+      }
+     ],
+     "foot": {
+      "rect": {
+       "x": 1121,
+       "y": 784.22,
+       "w": 319,
+       "h": 61.78,
+       "r": 1440,
+       "b": 846
+      },
+      "hw": 1,
+      "h": 1,
+      "v": 1,
+      "vw": 319,
+      "vh": 61.78,
+      "display": "flex",
+      "visibility": "visible",
+      "opacity": "1",
+      "position": "static",
+      "zIndex": "auto",
+      "hit": {
+       "ok": true,
+       "top": "span{关闭桌面端后，本地运行的 Age}",
+       "x": 1280.5,
+       "y": 815.11
+      },
+      "box": {
+       "x": 1121,
+       "y": 784.22,
+       "r": 1440,
+       "b": 846,
+       "w": 319,
+       "h": 61.78
+      }
+     }
+    },
+    "sidebar": {
+     "rect": {
+      "x": 0,
+      "y": 0,
+      "w": 260,
+      "h": 846,
+      "r": 260,
+      "b": 846
+     },
+     "position": "static",
+     "zIndex": "auto",
+     "clientWidth": 259,
+     "scrollWidth": 259,
+     "rail": "260px",
+     "scroll": {
+      "rect": {
+       "x": 0,
+       "y": 138,
+       "w": 259,
+       "h": 708,
+       "r": 259,
+       "b": 846
+      },
+      "clientWidth": 259,
+      "scrollWidth": 259,
+      "clientHeight": 708,
+      "scrollHeight": 708,
+      "scrollTop": 0
+     },
+     "rowCount": 2,
+     "squeezed": [],
+     "titlesNotTruncated": [],
+     "multiLineTitles": [],
+     "activeCount": 1,
+     "wrappedText": [],
+     "active": {
+      "index": 0,
+      "ariaCurrent": "true",
+      "rect": {
+       "x": 8,
+       "y": 170.5,
+       "w": 243,
+       "h": 32,
+       "r": 251,
+       "b": 202.5
+      },
+      "inView": true,
+      "visibility": {
+       "rect": {
+        "x": 8,
+        "y": 170.5,
+        "w": 243,
+        "h": 32,
+        "r": 251,
+        "b": 202.5
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 243,
+       "vh": 32,
+       "display": "flex",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "relative",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "span.alpha2-session-title{梳理 Alpha.2 统一工作台}",
+        "x": 129.5,
+        "y": 186.5
+       },
+       "box": {
+        "x": 8,
+        "y": 170.5,
+        "r": 251,
+        "b": 202.5,
+        "w": 243,
+        "h": 32
+       }
+      }
+     },
+     "actions": [
+      {
+       "name": "button.alpha2-brand-button[返回首页]",
+       "rect": {
+        "x": 14,
+        "y": 8.5,
+        "w": 93.97,
+        "h": 30,
+        "r": 107.97,
+        "b": 38.5
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 93.97,
+       "vh": 30,
+       "display": "flex",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "static",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "span{Libravion}",
+        "x": 60.98,
+        "y": 23.5
+       },
+       "box": {
+        "x": 14,
+        "y": 8.5,
+        "r": 107.97,
+        "b": 38.5,
+        "w": 93.97,
+        "h": 30
+       }
+      },
+      {
+       "name": "button.icon[收起侧栏]",
+       "rect": {
+        "x": 219,
+        "y": 8.5,
+        "w": 30,
+        "h": 30,
+        "r": 249,
+        "b": 38.5
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 30,
+       "vh": 30,
+       "display": "flex",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "static",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "svg",
+        "x": 234,
+        "y": 23.5
+       },
+       "box": {
+        "x": 219,
+        "y": 8.5,
+        "r": 249,
+        "b": 38.5,
+        "w": 30,
+        "h": 30
+       }
+      },
+      {
+       "name": "button.primary.alpha2-new-session",
+       "rect": {
+        "x": 10,
+        "y": 58,
+        "w": 239,
+        "h": 34,
+        "r": 249,
+        "b": 92
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 239,
+       "vh": 34,
+       "display": "flex",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "static",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "button.primary.alpha2-new-session",
+        "x": 129.5,
+        "y": 75
+       },
+       "box": {
+        "x": 10,
+        "y": 58,
+        "r": 249,
+        "b": 92,
+        "w": 239,
+        "h": 34
+       }
+      },
+      {
+       "name": "button.control-chip",
+       "rect": {
+        "x": 10,
+        "y": 98,
+        "w": 116.5,
+        "h": 30,
+        "r": 126.5,
+        "b": 128
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 116.5,
+       "vh": 30,
+       "display": "flex",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "static",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "button.control-chip",
+        "x": 68.25,
+        "y": 113
+       },
+       "box": {
+        "x": 10,
+        "y": 98,
+        "r": 126.5,
+        "b": 128,
+        "w": 116.5,
+        "h": 30
+       }
+      },
+      {
+       "name": "button.control-chip",
+       "rect": {
+        "x": 132.5,
+        "y": 98,
+        "w": 116.5,
+        "h": 30,
+        "r": 249,
+        "b": 128
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 116.5,
+       "vh": 30,
+       "display": "flex",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "static",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "span{收件箱}",
+        "x": 190.75,
+        "y": 113
+       },
+       "box": {
+        "x": 132.5,
+        "y": 98,
+        "r": 249,
+        "b": 128,
+        "w": 116.5,
+        "h": 30
+       }
+      }
+     ]
+    },
+    "topbar": {
+     "rect": {
+      "x": 260,
+      "y": 0,
+      "w": 1180,
+      "h": 48,
+      "r": 1440,
+      "b": 48
+     },
+     "clientWidth": 1180,
+     "scrollWidth": 1180,
+     "maxOverflowX": -16,
+     "maxOverflowY": -8.5,
+     "title": {
+      "rect": {
+       "x": 276,
+       "y": 13.38,
+       "w": 40.5,
+       "h": 20.25,
+       "r": 316.5,
+       "b": 33.63
+      },
+      "clientWidth": 41,
+      "scrollWidth": 41,
+      "clientHeight": 20,
+      "scrollHeight": 20,
+      "whiteSpace": "nowrap",
+      "textOverflow": "ellipsis",
+      "overflowWrap": "normal",
+      "overflowX": false,
+      "overflowY": false,
+      "ellipsis": false,
+      "lines": 1,
+      "sample": "新会话"
+     },
+     "left": {
+      "rect": {
+       "x": 276,
+       "y": 13.38,
+       "w": 1013,
+       "h": 20.25,
+       "r": 1289,
+       "b": 33.63
+      },
+      "children": [
+       {
+        "name": "span.alpha2-topbar-title{新会话}",
+        "rect": {
+         "x": 276,
+         "y": 13.38,
+         "w": 40.5,
+         "h": 20.25,
+         "r": 316.5,
+         "b": 33.63
+        },
+        "clientWidth": 41,
+        "scrollWidth": 41,
+        "clientHeight": 20,
+        "scrollHeight": 20,
+        "whiteSpace": "nowrap",
+        "textOverflow": "ellipsis",
+        "overflowWrap": "normal",
+        "overflowX": false,
+        "overflowY": false,
+        "ellipsis": false,
+        "lines": 1,
+        "sample": "新会话"
+       }
+      ]
+     },
+     "right": {
+      "rect": {
+       "x": 1301,
+       "y": 8.5,
+       "w": 123,
+       "h": 30,
+       "r": 1424,
+       "b": 38.5
+      },
+      "items": [
+       {
+        "name": "button.alpha2-activity-pill.is-open[全局 Agent 活动 · 活动面板]",
+        "rect": {
+         "x": 1301,
+         "y": 8.5,
+         "w": 85,
+         "h": 30,
+         "r": 1386,
+         "b": 38.5
+        },
+        "hw": 1,
+        "h": 1,
+        "v": 1,
+        "vw": 85,
+        "vh": 30,
+        "display": "flex",
+        "visibility": "visible",
+        "opacity": "1",
+        "position": "static",
+        "zIndex": "auto",
+        "hit": {
+         "ok": true,
+         "top": "span{活动面板}",
+         "x": 1343.5,
+         "y": 23.5
+        },
+        "box": {
+         "x": 1301,
+         "y": 8.5,
+         "r": 1386,
+         "b": 38.5,
+         "w": 85,
+         "h": 30
+        },
+        "clientWidth": 83,
+        "scrollWidth": 83,
+        "clientHeight": 28,
+        "scrollHeight": 28,
+        "whiteSpace": "nowrap",
+        "textOverflow": "clip",
+        "overflowWrap": "normal",
+        "overflowX": false,
+        "overflowY": false,
+        "ellipsis": false,
+        "lines": 1,
+        "sample": "活动面板"
+       },
+       {
+        "name": "button.icon[切换至浅色主题]",
+        "rect": {
+         "x": 1394,
+         "y": 8.5,
+         "w": 30,
+         "h": 30,
+         "r": 1424,
+         "b": 38.5
+        },
+        "hw": 1,
+        "h": 1,
+        "v": 1,
+        "vw": 30,
+        "vh": 30,
+        "display": "flex",
+        "visibility": "visible",
+        "opacity": "1",
+        "position": "static",
+        "zIndex": "auto",
+        "hit": {
+         "ok": true,
+         "top": "svg",
+         "x": 1409,
+         "y": 23.5
+        },
+        "box": {
+         "x": 1394,
+         "y": 8.5,
+         "r": 1424,
+         "b": 38.5,
+         "w": 30,
+         "h": 30
+        },
+        "clientWidth": 30,
+        "scrollWidth": 30,
+        "clientHeight": 30,
+        "scrollHeight": 30,
+        "whiteSpace": "nowrap",
+        "textOverflow": "clip",
+        "overflowWrap": "normal",
+        "overflowX": false,
+        "overflowY": false,
+        "ellipsis": false,
+        "lines": 0,
+        "sample": ""
+       }
+      ]
+     },
+     "wrappedText": [],
+     "overlaps": false
+    },
+    "dock": {
+     "rect": {
+      "x": 0,
+      "y": 846,
+      "w": 1440,
+      "h": 54,
+      "r": 1440,
+      "b": 900
+     },
+     "scrollWidth": 1440,
+     "clientWidth": 1440,
+     "buttons": [
+      {
+       "name": "button#agent-dock-profile.alpha2-dock-profile-trigger[账户与设置]",
+       "rect": {
+        "x": 12,
+        "y": 854.5,
+        "w": 132.5,
+        "h": 38,
+        "r": 144.5,
+        "b": 892.5
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 132.5,
+       "vh": 38,
+       "display": "inline-flex",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "static",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "span{账户与设置}",
+        "x": 78.25,
+        "y": 873.5
+       },
+       "box": {
+        "x": 12,
+        "y": 854.5,
+        "r": 144.5,
+        "b": 892.5,
+        "w": 132.5,
+        "h": 38
+       }
+      },
+      {
+       "name": "button#agent-dock-codex.alpha2-agent-chip[Codex 状态：已连接，未确认登录，未读取，暂无运行中的任务]",
+       "rect": {
+        "x": 1214,
+        "y": 854.5,
+        "w": 38,
+        "h": 38,
+        "r": 1252,
+        "b": 892.5
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 38,
+       "vh": 38,
+       "display": "grid",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "relative",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "svg",
+        "x": 1233,
+        "y": 873.5
+       },
+       "box": {
+        "x": 1214,
+        "y": 854.5,
+        "r": 1252,
+        "b": 892.5,
+        "w": 38,
+        "h": 38
+       }
+      },
+      {
+       "name": "button#agent-dock-deepseek-harness.alpha2-agent-chip[DeepSeek Harness 状态：已连接，未确认登录，不可读取，暂无运行中的任务]",
+       "rect": {
+        "x": 1258,
+        "y": 854.5,
+        "w": 38,
+        "h": 38,
+        "r": 1296,
+        "b": 892.5
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 38,
+       "vh": 38,
+       "display": "grid",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "relative",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "path{}",
+        "x": 1277,
+        "y": 873.5
+       },
+       "box": {
+        "x": 1258,
+        "y": 854.5,
+        "r": 1296,
+        "b": 892.5,
+        "w": 38,
+        "h": 38
+       }
+      },
+      {
+       "name": "button#agent-dock-antigravity.alpha2-agent-chip[Antigravity 状态：暂不可用，未确认登录，阻断，暂无运行中的任务]",
+       "rect": {
+        "x": 1302,
+        "y": 854.5,
+        "w": 38,
+        "h": 38,
+        "r": 1340,
+        "b": 892.5
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 38,
+       "vh": 38,
+       "display": "grid",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "relative",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "svg",
+        "x": 1321,
+        "y": 873.5
+       },
+       "box": {
+        "x": 1302,
+        "y": 854.5,
+        "r": 1340,
+        "b": 892.5,
+        "w": 38,
+        "h": 38
+       }
+      },
+      {
+       "name": "button#agent-dock-minimax-code.alpha2-agent-chip[MiniMax Code 状态：暂不可用，未接入，未接入，暂无运行中的任务]",
+       "rect": {
+        "x": 1346,
+        "y": 854.5,
+        "w": 38,
+        "h": 38,
+        "r": 1384,
+        "b": 892.5
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 38,
+       "vh": 38,
+       "display": "grid",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "relative",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "svg",
+        "x": 1365,
+        "y": 873.5
+       },
+       "box": {
+        "x": 1346,
+        "y": 854.5,
+        "r": 1384,
+        "b": 892.5,
+        "w": 38,
+        "h": 38
+       }
+      },
+      {
+       "name": "button#agent-dock-cursor-agent.alpha2-agent-chip[Cursor / Grok Build 状态：暂不可用，未接入，未接入，暂无运行中的任务]",
+       "rect": {
+        "x": 1390,
+        "y": 854.5,
+        "w": 38,
+        "h": 38,
+        "r": 1428,
+        "b": 892.5
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 38,
+       "vh": 38,
+       "display": "grid",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "relative",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "path{}",
+        "x": 1409,
+        "y": 873.5
+       },
+       "box": {
+        "x": 1390,
+        "y": 854.5,
+        "r": 1428,
+        "b": 892.5,
+        "w": 38,
+        "h": 38
+       }
+      }
+     ]
+    },
+    "composer": {
+     "box": {
+      "x": 310,
+      "y": 291.19,
+      "w": 760,
+      "h": 287,
+      "r": 1070,
+      "b": 578.19
+     },
+     "boxVisibility": {
+      "rect": {
+       "x": 310,
+       "y": 291.19,
+       "w": 760,
+       "h": 287,
+       "r": 1070,
+       "b": 578.19
+      },
+      "hw": 1,
+      "h": 1,
+      "v": 1,
+      "vw": 760,
+      "vh": 287,
+      "display": "grid",
+      "visibility": "visible",
+      "opacity": "1",
+      "position": "static",
+      "zIndex": "auto",
+      "hit": {
+       "ok": true,
+       "top": "textarea.alpha2-composer-input[消息]",
+       "x": 690,
+       "y": 434.69
+      },
+      "box": {
+       "x": 310,
+       "y": 291.19,
+       "r": 1070,
+       "b": 578.19,
+       "w": 760,
+       "h": 287
+      }
+     },
+     "area": {
+      "rect": {
+       "x": 325,
+       "y": 306.19,
+       "w": 730,
+       "h": 132,
+       "r": 1055,
+       "b": 438.19
+      },
+      "hw": 1,
+      "h": 1,
+      "v": 1,
+      "vw": 730,
+      "vh": 132,
+      "display": "block",
+      "visibility": "visible",
+      "opacity": "1",
+      "position": "static",
+      "zIndex": "auto",
+      "hit": {
+       "ok": true,
+       "top": "textarea.alpha2-composer-input[消息]",
+       "x": 690,
+       "y": 372.19
+      },
+      "box": {
+       "x": 325,
+       "y": 306.19,
+       "r": 1055,
+       "b": 438.19,
+       "w": 730,
+       "h": 132
+      }
+     },
+     "boxRect": {
+      "x": 310,
+      "y": 291.19,
+      "r": 1070,
+      "b": 578.19,
+      "w": 760,
+      "h": 287
+     },
+     "areaRect": {
+      "x": 325,
+      "y": 306.19,
+      "r": 1055,
+      "b": 438.19,
+      "w": 730,
+      "h": 132
+     }
+    },
+    "overlaps": {
+     "drawerxdock": false,
+     "drawerxcomposer": false,
+     "drawerxtopbar": false,
+     "drawerxsidebar": false,
+     "sidebarxcomposer": false,
+     "sidebarxdock": false,
+     "sidebarxtopbar": false,
+     "topbarxcomposer": false,
+     "topbarxdock": false,
+     "dockxcomposer": false,
+     "dockxcomposerArea": false
+    },
+    "harnessError": null
+   },
+   "drawerEnd": {
+    "reachable": [
+     {
+      "name": "button.icon[收起活动抽屉]",
+      "v": 1,
+      "hw": 1,
+      "hit": {
+       "ok": true,
+       "top": "path{}",
+       "x": 1415,
+       "y": 69.5
+      },
+      "scrollTop": 0
+     }
+    ],
+    "scrollTop": 0,
+    "scrollHeight": 692,
+    "clientHeight": 692,
+    "atEnd": true,
+    "lastInbox": null,
+    "lastRecent": {
+     "name": "button.alpha2-recent-row",
+     "rect": {
+      "x": 1133,
+      "y": 249.5,
+      "w": 295,
+      "h": 32,
+      "r": 1428,
+      "b": 281.5
+     },
+     "hw": 1,
+     "h": 1,
+     "v": 1,
+     "vw": 295,
+     "vh": 32,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "position": "static",
+     "zIndex": "auto",
+     "hit": {
+      "ok": true,
+      "top": "span.alpha2-activity-title{DeepSeek Harness}",
+      "x": 1280.5,
+      "y": 265.5
+     },
+     "box": {
+      "x": 1133,
+      "y": 249.5,
+      "r": 1428,
+      "b": 281.5,
+      "w": 295,
+      "h": 32
+     }
+    },
+    "close": {
+     "name": "button.icon[收起活动抽屉]",
+     "rect": {
+      "x": 1400,
+      "y": 54.5,
+      "w": 30,
+      "h": 30,
+      "r": 1430,
+      "b": 84.5
+     },
+     "hw": 1,
+     "h": 1,
+     "v": 1,
+     "vw": 30,
+     "vh": 30,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "position": "static",
+     "zIndex": "auto",
+     "hit": {
+      "ok": true,
+      "top": "path{}",
+      "x": 1415,
+      "y": 69.5
+     },
+     "box": {
+      "x": 1400,
+      "y": 54.5,
+      "r": 1430,
+      "b": 84.5,
+      "w": 30,
+      "h": 30
+     }
+    },
+    "foot": {
+     "rect": {
+      "x": 1121,
+      "y": 784.22,
+      "w": 319,
+      "h": 61.78,
+      "r": 1440,
+      "b": 846
+     },
+     "hw": 1,
+     "h": 1,
+     "v": 1,
+     "vw": 319,
+     "vh": 61.78,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "position": "static",
+     "zIndex": "auto",
+     "hit": {
+      "ok": true,
+      "top": "span{关闭桌面端后，本地运行的 Age}",
+      "x": 1280.5,
+      "y": 815.11
+     },
+     "box": {
+      "x": 1121,
+      "y": 784.22,
+      "r": 1440,
+      "b": 846,
+      "w": 319,
+      "h": 61.78
+     }
+    },
+    "scrolledLeft": 0
+   },
+   "controls": {
+    "tokens": {
+     "radius": [
+      "6px",
+      "8px",
+      "12px"
+     ],
+     "border": "rgb(55, 55, 55)"
+    },
+    "owned": [
+     {
+      "name": "button.alpha2-brand-button[返回首页]",
+      "tag": "button",
+      "region": "sidebar",
+      "w": 93.97,
+      "h": 30,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.icon[收起侧栏]",
+      "tag": "button",
+      "region": "sidebar",
+      "w": 30,
+      "h": 30,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.primary.alpha2-new-session",
+      "tag": "button",
+      "region": "sidebar",
+      "w": 239,
+      "h": 34,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.control-chip",
+      "tag": "button",
+      "region": "sidebar",
+      "w": 116.5,
+      "h": 30,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.control-chip",
+      "tag": "button",
+      "region": "sidebar",
+      "w": 116.5,
+      "h": 30,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.alpha2-session-row.is-active",
+      "tag": "button",
+      "region": "sidebar",
+      "w": 243,
+      "h": 32,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.alpha2-session-row",
+      "tag": "button",
+      "region": "sidebar",
+      "w": 243,
+      "h": 32,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.icon[新建通用项目]",
+      "tag": "button",
+      "region": "sidebar",
+      "w": 30,
+      "h": 30,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.alpha2-project-row",
+      "tag": "button",
+      "region": "sidebar",
+      "w": 243,
+      "h": 28.75,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.alpha2-project-row.is-active",
+      "tag": "button",
+      "region": "sidebar",
+      "w": 243,
+      "h": 28.75,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.alpha2-project-row",
+      "tag": "button",
+      "region": "sidebar",
+      "w": 243,
+      "h": 28.75,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.alpha2-activity-pill.is-open[全局 Agent 活动 · 活动面板]",
+      "tag": "button",
+      "region": "topbar",
+      "w": 85,
+      "h": 30,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.icon[切换至浅色主题]",
+      "tag": "button",
+      "region": "topbar",
+      "w": 30,
+      "h": 30,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.alpha2-quick-card",
+      "tag": "button",
+      "region": "content",
+      "w": 375,
+      "h": 128.56,
+      "disabled": false,
+      "radius": "8px"
+     },
+     {
+      "name": "button.alpha2-quick-card",
+      "tag": "button",
+      "region": "content",
+      "w": 375,
+      "h": 128.56,
+      "disabled": false,
+      "radius": "8px"
+     },
+     {
+      "name": "button.icon[收起活动抽屉]",
+      "tag": "button",
+      "region": "drawer",
+      "w": 30,
+      "h": 30,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.alpha2-recent-row",
+      "tag": "button",
+      "region": "drawer",
+      "w": 295,
+      "h": 32,
+      "disabled": false,
+      "radius": "6px"
+     }
+    ],
+    "others": [
+     {
+      "name": "textarea.alpha2-composer-input[消息]",
+      "tag": "textarea",
+      "region": "content",
+      "w": 730,
+      "h": 132,
+      "disabled": false,
+      "radius": "0px"
+     },
+     {
+      "name": "button#home-agent.control-chip",
+      "tag": "button",
+      "region": "content",
+      "w": 178.69,
+      "h": 30,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "select#home-model[模型]",
+      "tag": "select",
+      "region": "content",
+      "w": 116,
+      "h": 30,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.control-thinking-option{中}",
+      "tag": "button",
+      "region": "content",
+      "w": 27.5,
+      "h": 21.25,
+      "disabled": false,
+      "radius": "5px"
+     },
+     {
+      "name": "button.control-thinking-option.is-selected{高}",
+      "tag": "button",
+      "region": "content",
+      "w": 27.5,
+      "h": 21.25,
+      "disabled": false,
+      "radius": "5px"
+     },
+     {
+      "name": "select[项目]",
+      "tag": "select",
+      "region": "content",
+      "w": 128,
+      "h": 30,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.primary.alpha2-send",
+      "tag": "button",
+      "region": "content",
+      "w": 75,
+      "h": 30,
+      "disabled": true,
+      "radius": "6px"
+     },
+     {
+      "name": "button#agent-dock-profile.alpha2-dock-profile-trigger[账户与设置]",
+      "tag": "button",
+      "region": "content",
+      "w": 132.5,
+      "h": 38,
+      "disabled": false,
+      "radius": "8px"
+     },
+     {
+      "name": "button#agent-dock-codex.alpha2-agent-chip[Codex 状态：已连接，未确认登录，未读取，暂无运行中的任务]",
+      "tag": "button",
+      "region": "content",
+      "w": 38,
+      "h": 38,
+      "disabled": false,
+      "radius": "8px"
+     },
+     {
+      "name": "button#agent-dock-deepseek-harness.alpha2-agent-chip[DeepSeek Harness 状态：已连接，未确认登录，不可读取，暂无运行中的任务]",
+      "tag": "button",
+      "region": "content",
+      "w": 38,
+      "h": 38,
+      "disabled": false,
+      "radius": "8px"
+     },
+     {
+      "name": "button#agent-dock-antigravity.alpha2-agent-chip[Antigravity 状态：暂不可用，未确认登录，阻断，暂无运行中的任务]",
+      "tag": "button",
+      "region": "content",
+      "w": 38,
+      "h": 38,
+      "disabled": false,
+      "radius": "8px"
+     },
+     {
+      "name": "button#agent-dock-minimax-code.alpha2-agent-chip[MiniMax Code 状态：暂不可用，未接入，未接入，暂无运行中的任务]",
+      "tag": "button",
+      "region": "content",
+      "w": 38,
+      "h": 38,
+      "disabled": false,
+      "radius": "8px"
+     },
+     {
+      "name": "button#agent-dock-cursor-agent.alpha2-agent-chip[Cursor / Grok Build 状态：暂不可用，未接入，未接入，暂无运行中的任务]",
+      "tag": "button",
+      "region": "content",
+      "w": 38,
+      "h": 38,
+      "disabled": false,
+      "radius": "8px"
+     }
+    ],
+    "overlaps": [],
+    "smallText": [],
+    "floating": [],
+    "empties": [
+     {
+      "name": "p.alpha2-drawer-empty{当前没有后台运行的 Agent。}",
+      "size": "12.5px",
+      "lineHeight": "20px",
+      "color": "rgb(169, 181, 209)",
+      "contrast": 9.33,
+      "region": "drawer",
+      "sample": "当前没有后台运行的 Agent。",
+      "lines": 1,
+      "overflowX": false,
+      "v": 1,
+      "hit": {
+       "ok": true,
+       "top": "p.alpha2-drawer-empty{当前没有后台运行的 Agent。}",
+       "x": 1280.5,
+       "y": 138.5
+      }
+     },
+     {
+      "name": "p.alpha2-drawer-empty{暂无待你决策的事项。}",
+      "size": "12.5px",
+      "lineHeight": "20px",
+      "color": "rgb(169, 181, 209)",
+      "contrast": 9.33,
+      "region": "drawer",
+      "sample": "暂无待你决策的事项。",
+      "lines": 1,
+      "overflowX": false,
+      "v": 1,
+      "hit": {
+       "ok": true,
+       "top": "p.alpha2-drawer-empty{暂无待你决策的事项。}",
+       "x": 1280.5,
+       "y": 199
+      }
+     }
+    ],
+    "hints": [
+     {
+      "name": "p.alpha2-side-hint{项目为通用容器，绑定代码仓库与本}",
+      "size": "11.5px",
+      "lineHeight": "18.4px",
+      "color": "rgb(169, 181, 209)",
+      "contrast": 9.33,
+      "others": false,
+      "overflowX": false
+     },
+     {
+      "name": "p.alpha2-drawer-foot",
+      "size": "11.5px",
+      "lineHeight": "18.4px",
+      "color": "rgb(169, 181, 209)",
+      "contrast": 9.33,
+      "others": false,
+      "overflowX": false
+     }
+    ]
+   },
+   "state": null,
+   "focus": null,
+   "flows": null
+  },
+  {
+   "name": "1512x895_shell",
+   "params": {
+    "view": "shell",
+    "drawer": "open",
+    "sidebar": "expanded",
+    "theme": "dark"
+   },
+   "screenshot": {
+    "file": "1512x895_shell.png",
+    "sha256": "27a2a6c5c50d96c385a0793343014b0386d598aee6c88dc37434d2a14485a920"
+   },
+   "checks": {
+    "page.noHorizontalScroll": true,
+    "page.noVerticalScroll": true,
+    "controls.hitAreaAtLeast24": true,
+    "controls.hitAreasDoNotOverlap": true,
+    "controls.radiusOnScale": true,
+    "controls.nothingBelow11px": true,
+    "floating.oneEdge": true,
+    "empty.oneRecipe": true,
+    "empty.readable": true,
+    "hints.readable": true,
+    "drawer.insideViewportX": true,
+    "drawer.noHorizontalScroll": true,
+    "drawer.nothingSticksOut": true,
+    "drawer.textWrapsOrTruncates": true,
+    "drawer.buttonsNotClippedX": true,
+    "drawer.clearOfDock": true,
+    "drawer.clearOfComposer": true,
+    "drawer.clearOfTopbar": true,
+    "drawer.clearOfSidebar": true,
+    "drawer.end.reachable": true,
+    "drawer.end.lastRecentVisible": true,
+    "drawer.end.closeVisible": true,
+    "drawer.end.footVisible": true,
+    "sidebar.rowsKeepBadgeAndDot": true,
+    "sidebar.longNamesTruncate": true,
+    "sidebar.railTextSingleLine": true,
+    "sidebar.activeSessionIdentifiable": true,
+    "sidebar.clearOfDock": true,
+    "sidebar.clearOfTopbar": true,
+    "sidebar.clearOfComposer": true,
+    "sidebar.actionsVisible": true,
+    "topbar.singleRow": true,
+    "topbar.noHorizontalOverflow": true,
+    "topbar.groupsDoNotOverlap": true,
+    "topbar.actionsKept": true,
+    "topbar.titleTruncatesFirst": true,
+    "topbar.clearOfDock": true,
+    "topbar.clearOfComposer": true,
+    "content.noHorizontalScroll": true,
+    "content.notesWrapInsidePane": true,
+    "dock.insideViewport": true,
+    "dock.buttonsVisible": true,
+    "dock.clearOfDrawer": true,
+    "composer.inputVisible": true,
+    "composer.notCovered": true,
+    "composer.clearOfDock": true
+   },
+   "failures": [],
+   "measurement": {
+    "viewport": {
+     "width": 1512,
+     "height": 895,
+     "dpr": 1
+    },
+    "media": {
+     "narrow": false,
+     "mid": false
+    },
+    "theme": "dark",
+    "collapsed": false,
+    "view": "home",
+    "page": {
+     "clientWidth": 1512,
+     "scrollWidth": 1512,
+     "clientHeight": 895,
+     "scrollHeight": 895,
+     "scrollX": 0,
+     "scrollY": 0
+    },
+    "content": {
+     "clientWidth": 932,
+     "scrollWidth": 932,
+     "clientHeight": 793,
+     "scrollHeight": 793,
+     "maxOverflowX": 0,
+     "notes": []
+    },
+    "drawer": {
+     "rect": {
+      "x": 1192,
+      "y": 48,
+      "w": 320,
+      "h": 793,
+      "r": 1512,
+      "b": 841
+     },
+     "clientWidth": 319,
+     "scrollWidth": 319,
+     "position": "static",
+     "zIndex": "auto",
+     "body": {
+      "clientWidth": 319,
+      "scrollWidth": 319,
+      "clientHeight": 687,
+      "scrollHeight": 687,
+      "scrollTop": 0
+     },
+     "maxOverflowX": 0,
+     "head": {
+      "x": 1193,
+      "y": 48,
+      "w": 319,
+      "h": 44,
+      "r": 1512,
+      "b": 92
+     },
+     "titles": [
+      {
+       "rect": {
+        "x": 1237,
+        "y": 256.13,
+        "w": 244,
+        "h": 18.75,
+        "r": 1481,
+        "b": 274.88
+       },
+       "clientWidth": 244,
+       "scrollWidth": 403,
+       "clientHeight": 19,
+       "scrollHeight": 19,
+       "whiteSpace": "nowrap",
+       "textOverflow": "ellipsis",
+       "overflowWrap": "anywhere",
+       "overflowX": true,
+       "overflowY": false,
+       "ellipsis": true,
+       "lines": 1,
+       "sample": "DeepSeek Harness 跨厂商对话协议"
+      }
+     ],
+     "texts": [
+      {
+       "rect": {
+        "x": 1205,
+        "y": 104,
+        "w": 295,
+        "h": 16.5,
+        "r": 1500,
+        "b": 120.5
+       },
+       "clientWidth": 295,
+       "scrollWidth": 295,
+       "clientHeight": 17,
+       "scrollHeight": 17,
+       "whiteSpace": "normal",
+       "textOverflow": "clip",
+       "overflowWrap": "anywhere",
+       "overflowX": false,
+       "overflowY": false,
+       "ellipsis": false,
+       "lines": 1,
+       "sample": "运行中 · 0"
+      },
+      {
+       "rect": {
+        "x": 1205,
+        "y": 164.5,
+        "w": 295,
+        "h": 16.5,
+        "r": 1500,
+        "b": 181
+       },
+       "clientWidth": 295,
+       "scrollWidth": 295,
+       "clientHeight": 17,
+       "scrollHeight": 17,
+       "whiteSpace": "normal",
+       "textOverflow": "clip",
+       "overflowWrap": "anywhere",
+       "overflowX": false,
+       "overflowY": false,
+       "ellipsis": false,
+       "lines": 1,
+       "sample": "需要你处理 · 0"
+      },
+      {
+       "rect": {
+        "x": 1205,
+        "y": 225,
+        "w": 295,
+        "h": 16.5,
+        "r": 1500,
+        "b": 241.5
+       },
+       "clientWidth": 295,
+       "scrollWidth": 295,
+       "clientHeight": 17,
+       "scrollHeight": 17,
+       "whiteSpace": "normal",
+       "textOverflow": "clip",
+       "overflowWrap": "anywhere",
+       "overflowX": false,
+       "overflowY": false,
+       "ellipsis": false,
+       "lines": 1,
+       "sample": "最近可核对的活动"
+      }
+     ],
+     "clamped": [],
+     "buttons": [
+      {
+       "name": "button.icon[收起活动抽屉]",
+       "rect": {
+        "x": 1472,
+        "y": 54.5,
+        "w": 30,
+        "h": 30,
+        "r": 1502,
+        "b": 84.5
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 30,
+       "vh": 30,
+       "display": "flex",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "static",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "path{}",
+        "x": 1487,
+        "y": 69.5
+       },
+       "box": {
+        "x": 1472,
+        "y": 54.5,
+        "r": 1502,
+        "b": 84.5,
+        "w": 30,
+        "h": 30
+       }
+      },
+      {
+       "name": "button.alpha2-recent-row",
+       "rect": {
+        "x": 1205,
+        "y": 249.5,
+        "w": 295,
+        "h": 32,
+        "r": 1500,
+        "b": 281.5
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 295,
+       "vh": 32,
+       "display": "flex",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "static",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "span.alpha2-activity-title{DeepSeek Harness}",
+        "x": 1352.5,
+        "y": 265.5
+       },
+       "box": {
+        "x": 1205,
+        "y": 249.5,
+        "r": 1500,
+        "b": 281.5,
+        "w": 295,
+        "h": 32
+       }
+      }
+     ],
+     "foot": {
+      "rect": {
+       "x": 1193,
+       "y": 779.22,
+       "w": 319,
+       "h": 61.78,
+       "r": 1512,
+       "b": 841
+      },
+      "hw": 1,
+      "h": 1,
+      "v": 1,
+      "vw": 319,
+      "vh": 61.78,
+      "display": "flex",
+      "visibility": "visible",
+      "opacity": "1",
+      "position": "static",
+      "zIndex": "auto",
+      "hit": {
+       "ok": true,
+       "top": "span{关闭桌面端后，本地运行的 Age}",
+       "x": 1352.5,
+       "y": 810.11
+      },
+      "box": {
+       "x": 1193,
+       "y": 779.22,
+       "r": 1512,
+       "b": 841,
+       "w": 319,
+       "h": 61.78
+      }
+     }
+    },
+    "sidebar": {
+     "rect": {
+      "x": 0,
+      "y": 0,
+      "w": 260,
+      "h": 841,
+      "r": 260,
+      "b": 841
+     },
+     "position": "static",
+     "zIndex": "auto",
+     "clientWidth": 259,
+     "scrollWidth": 259,
+     "rail": "260px",
+     "scroll": {
+      "rect": {
+       "x": 0,
+       "y": 138,
+       "w": 259,
+       "h": 703,
+       "r": 259,
+       "b": 841
+      },
+      "clientWidth": 259,
+      "scrollWidth": 259,
+      "clientHeight": 703,
+      "scrollHeight": 703,
+      "scrollTop": 0
+     },
+     "rowCount": 2,
+     "squeezed": [],
+     "titlesNotTruncated": [],
+     "multiLineTitles": [],
+     "activeCount": 1,
+     "wrappedText": [],
+     "active": {
+      "index": 0,
+      "ariaCurrent": "true",
+      "rect": {
+       "x": 8,
+       "y": 170.5,
+       "w": 243,
+       "h": 32,
+       "r": 251,
+       "b": 202.5
+      },
+      "inView": true,
+      "visibility": {
+       "rect": {
+        "x": 8,
+        "y": 170.5,
+        "w": 243,
+        "h": 32,
+        "r": 251,
+        "b": 202.5
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 243,
+       "vh": 32,
+       "display": "flex",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "relative",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "span.alpha2-session-title{梳理 Alpha.2 统一工作台}",
+        "x": 129.5,
+        "y": 186.5
+       },
+       "box": {
+        "x": 8,
+        "y": 170.5,
+        "r": 251,
+        "b": 202.5,
+        "w": 243,
+        "h": 32
+       }
+      }
+     },
+     "actions": [
+      {
+       "name": "button.alpha2-brand-button[返回首页]",
+       "rect": {
+        "x": 14,
+        "y": 8.5,
+        "w": 93.97,
+        "h": 30,
+        "r": 107.97,
+        "b": 38.5
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 93.97,
+       "vh": 30,
+       "display": "flex",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "static",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "span{Libravion}",
+        "x": 60.98,
+        "y": 23.5
+       },
+       "box": {
+        "x": 14,
+        "y": 8.5,
+        "r": 107.97,
+        "b": 38.5,
+        "w": 93.97,
+        "h": 30
+       }
+      },
+      {
+       "name": "button.icon[收起侧栏]",
+       "rect": {
+        "x": 219,
+        "y": 8.5,
+        "w": 30,
+        "h": 30,
+        "r": 249,
+        "b": 38.5
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 30,
+       "vh": 30,
+       "display": "flex",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "static",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "svg",
+        "x": 234,
+        "y": 23.5
+       },
+       "box": {
+        "x": 219,
+        "y": 8.5,
+        "r": 249,
+        "b": 38.5,
+        "w": 30,
+        "h": 30
+       }
+      },
+      {
+       "name": "button.primary.alpha2-new-session",
+       "rect": {
+        "x": 10,
+        "y": 58,
+        "w": 239,
+        "h": 34,
+        "r": 249,
+        "b": 92
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 239,
+       "vh": 34,
+       "display": "flex",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "static",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "button.primary.alpha2-new-session",
+        "x": 129.5,
+        "y": 75
+       },
+       "box": {
+        "x": 10,
+        "y": 58,
+        "r": 249,
+        "b": 92,
+        "w": 239,
+        "h": 34
+       }
+      },
+      {
+       "name": "button.control-chip",
+       "rect": {
+        "x": 10,
+        "y": 98,
+        "w": 116.5,
+        "h": 30,
+        "r": 126.5,
+        "b": 128
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 116.5,
+       "vh": 30,
+       "display": "flex",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "static",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "button.control-chip",
+        "x": 68.25,
+        "y": 113
+       },
+       "box": {
+        "x": 10,
+        "y": 98,
+        "r": 126.5,
+        "b": 128,
+        "w": 116.5,
+        "h": 30
+       }
+      },
+      {
+       "name": "button.control-chip",
+       "rect": {
+        "x": 132.5,
+        "y": 98,
+        "w": 116.5,
+        "h": 30,
+        "r": 249,
+        "b": 128
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 116.5,
+       "vh": 30,
+       "display": "flex",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "static",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "span{收件箱}",
+        "x": 190.75,
+        "y": 113
+       },
+       "box": {
+        "x": 132.5,
+        "y": 98,
+        "r": 249,
+        "b": 128,
+        "w": 116.5,
+        "h": 30
+       }
+      }
+     ]
+    },
+    "topbar": {
+     "rect": {
+      "x": 260,
+      "y": 0,
+      "w": 1252,
+      "h": 48,
+      "r": 1512,
+      "b": 48
+     },
+     "clientWidth": 1252,
+     "scrollWidth": 1252,
+     "maxOverflowX": -16,
+     "maxOverflowY": -8.5,
+     "title": {
+      "rect": {
+       "x": 276,
+       "y": 13.38,
+       "w": 40.5,
+       "h": 20.25,
+       "r": 316.5,
+       "b": 33.63
+      },
+      "clientWidth": 41,
+      "scrollWidth": 41,
+      "clientHeight": 20,
+      "scrollHeight": 20,
+      "whiteSpace": "nowrap",
+      "textOverflow": "ellipsis",
+      "overflowWrap": "normal",
+      "overflowX": false,
+      "overflowY": false,
+      "ellipsis": false,
+      "lines": 1,
+      "sample": "新会话"
+     },
+     "left": {
+      "rect": {
+       "x": 276,
+       "y": 13.38,
+       "w": 1085,
+       "h": 20.25,
+       "r": 1361,
+       "b": 33.63
+      },
+      "children": [
+       {
+        "name": "span.alpha2-topbar-title{新会话}",
+        "rect": {
+         "x": 276,
+         "y": 13.38,
+         "w": 40.5,
+         "h": 20.25,
+         "r": 316.5,
+         "b": 33.63
+        },
+        "clientWidth": 41,
+        "scrollWidth": 41,
+        "clientHeight": 20,
+        "scrollHeight": 20,
+        "whiteSpace": "nowrap",
+        "textOverflow": "ellipsis",
+        "overflowWrap": "normal",
+        "overflowX": false,
+        "overflowY": false,
+        "ellipsis": false,
+        "lines": 1,
+        "sample": "新会话"
+       }
+      ]
+     },
+     "right": {
+      "rect": {
+       "x": 1373,
+       "y": 8.5,
+       "w": 123,
+       "h": 30,
+       "r": 1496,
+       "b": 38.5
+      },
+      "items": [
+       {
+        "name": "button.alpha2-activity-pill.is-open[全局 Agent 活动 · 活动面板]",
+        "rect": {
+         "x": 1373,
+         "y": 8.5,
+         "w": 85,
+         "h": 30,
+         "r": 1458,
+         "b": 38.5
+        },
+        "hw": 1,
+        "h": 1,
+        "v": 1,
+        "vw": 85,
+        "vh": 30,
+        "display": "flex",
+        "visibility": "visible",
+        "opacity": "1",
+        "position": "static",
+        "zIndex": "auto",
+        "hit": {
+         "ok": true,
+         "top": "span{活动面板}",
+         "x": 1415.5,
+         "y": 23.5
+        },
+        "box": {
+         "x": 1373,
+         "y": 8.5,
+         "r": 1458,
+         "b": 38.5,
+         "w": 85,
+         "h": 30
+        },
+        "clientWidth": 83,
+        "scrollWidth": 83,
+        "clientHeight": 28,
+        "scrollHeight": 28,
+        "whiteSpace": "nowrap",
+        "textOverflow": "clip",
+        "overflowWrap": "normal",
+        "overflowX": false,
+        "overflowY": false,
+        "ellipsis": false,
+        "lines": 1,
+        "sample": "活动面板"
+       },
+       {
+        "name": "button.icon[切换至浅色主题]",
+        "rect": {
+         "x": 1466,
+         "y": 8.5,
+         "w": 30,
+         "h": 30,
+         "r": 1496,
+         "b": 38.5
+        },
+        "hw": 1,
+        "h": 1,
+        "v": 1,
+        "vw": 30,
+        "vh": 30,
+        "display": "flex",
+        "visibility": "visible",
+        "opacity": "1",
+        "position": "static",
+        "zIndex": "auto",
+        "hit": {
+         "ok": true,
+         "top": "svg",
+         "x": 1481,
+         "y": 23.5
+        },
+        "box": {
+         "x": 1466,
+         "y": 8.5,
+         "r": 1496,
+         "b": 38.5,
+         "w": 30,
+         "h": 30
+        },
+        "clientWidth": 30,
+        "scrollWidth": 30,
+        "clientHeight": 30,
+        "scrollHeight": 30,
+        "whiteSpace": "nowrap",
+        "textOverflow": "clip",
+        "overflowWrap": "normal",
+        "overflowX": false,
+        "overflowY": false,
+        "ellipsis": false,
+        "lines": 0,
+        "sample": ""
+       }
+      ]
+     },
+     "wrappedText": [],
+     "overlaps": false
+    },
+    "dock": {
+     "rect": {
+      "x": 0,
+      "y": 841,
+      "w": 1512,
+      "h": 54,
+      "r": 1512,
+      "b": 895
+     },
+     "scrollWidth": 1512,
+     "clientWidth": 1512,
+     "buttons": [
+      {
+       "name": "button#agent-dock-profile.alpha2-dock-profile-trigger[账户与设置]",
+       "rect": {
+        "x": 12,
+        "y": 849.5,
+        "w": 132.5,
+        "h": 38,
+        "r": 144.5,
+        "b": 887.5
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 132.5,
+       "vh": 38,
+       "display": "inline-flex",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "static",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "span{账户与设置}",
+        "x": 78.25,
+        "y": 868.5
+       },
+       "box": {
+        "x": 12,
+        "y": 849.5,
+        "r": 144.5,
+        "b": 887.5,
+        "w": 132.5,
+        "h": 38
+       }
+      },
+      {
+       "name": "button#agent-dock-codex.alpha2-agent-chip[Codex 状态：已连接，未确认登录，未读取，暂无运行中的任务]",
+       "rect": {
+        "x": 1286,
+        "y": 849.5,
+        "w": 38,
+        "h": 38,
+        "r": 1324,
+        "b": 887.5
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 38,
+       "vh": 38,
+       "display": "grid",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "relative",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "svg",
+        "x": 1305,
+        "y": 868.5
+       },
+       "box": {
+        "x": 1286,
+        "y": 849.5,
+        "r": 1324,
+        "b": 887.5,
+        "w": 38,
+        "h": 38
+       }
+      },
+      {
+       "name": "button#agent-dock-deepseek-harness.alpha2-agent-chip[DeepSeek Harness 状态：已连接，未确认登录，不可读取，暂无运行中的任务]",
+       "rect": {
+        "x": 1330,
+        "y": 849.5,
+        "w": 38,
+        "h": 38,
+        "r": 1368,
+        "b": 887.5
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 38,
+       "vh": 38,
+       "display": "grid",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "relative",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "path{}",
+        "x": 1349,
+        "y": 868.5
+       },
+       "box": {
+        "x": 1330,
+        "y": 849.5,
+        "r": 1368,
+        "b": 887.5,
+        "w": 38,
+        "h": 38
+       }
+      },
+      {
+       "name": "button#agent-dock-antigravity.alpha2-agent-chip[Antigravity 状态：暂不可用，未确认登录，阻断，暂无运行中的任务]",
+       "rect": {
+        "x": 1374,
+        "y": 849.5,
+        "w": 38,
+        "h": 38,
+        "r": 1412,
+        "b": 887.5
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 38,
+       "vh": 38,
+       "display": "grid",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "relative",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "svg",
+        "x": 1393,
+        "y": 868.5
+       },
+       "box": {
+        "x": 1374,
+        "y": 849.5,
+        "r": 1412,
+        "b": 887.5,
+        "w": 38,
+        "h": 38
+       }
+      },
+      {
+       "name": "button#agent-dock-minimax-code.alpha2-agent-chip[MiniMax Code 状态：暂不可用，未接入，未接入，暂无运行中的任务]",
+       "rect": {
+        "x": 1418,
+        "y": 849.5,
+        "w": 38,
+        "h": 38,
+        "r": 1456,
+        "b": 887.5
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 38,
+       "vh": 38,
+       "display": "grid",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "relative",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "svg",
+        "x": 1437,
+        "y": 868.5
+       },
+       "box": {
+        "x": 1418,
+        "y": 849.5,
+        "r": 1456,
+        "b": 887.5,
+        "w": 38,
+        "h": 38
+       }
+      },
+      {
+       "name": "button#agent-dock-cursor-agent.alpha2-agent-chip[Cursor / Grok Build 状态：暂不可用，未接入，未接入，暂无运行中的任务]",
+       "rect": {
+        "x": 1462,
+        "y": 849.5,
+        "w": 38,
+        "h": 38,
+        "r": 1500,
+        "b": 887.5
+       },
+       "hw": 1,
+       "h": 1,
+       "v": 1,
+       "vw": 38,
+       "vh": 38,
+       "display": "grid",
+       "visibility": "visible",
+       "opacity": "1",
+       "position": "relative",
+       "zIndex": "auto",
+       "hit": {
+        "ok": true,
+        "top": "path{}",
+        "x": 1481,
+        "y": 868.5
+       },
+       "box": {
+        "x": 1462,
+        "y": 849.5,
+        "r": 1500,
+        "b": 887.5,
+        "w": 38,
+        "h": 38
+       }
+      }
+     ]
+    },
+    "composer": {
+     "box": {
+      "x": 346,
+      "y": 289.52,
+      "w": 760,
+      "h": 285.33,
+      "r": 1106,
+      "b": 574.84
+     },
+     "boxVisibility": {
+      "rect": {
+       "x": 346,
+       "y": 289.52,
+       "w": 760,
+       "h": 285.33,
+       "r": 1106,
+       "b": 574.84
+      },
+      "hw": 1,
+      "h": 1,
+      "v": 1,
+      "vw": 760,
+      "vh": 285.33,
+      "display": "grid",
+      "visibility": "visible",
+      "opacity": "1",
+      "position": "static",
+      "zIndex": "auto",
+      "hit": {
+       "ok": true,
+       "top": "textarea.alpha2-composer-input[消息]",
+       "x": 726,
+       "y": 432.18
+      },
+      "box": {
+       "x": 346,
+       "y": 289.52,
+       "r": 1106,
+       "b": 574.84,
+       "w": 760,
+       "h": 285.33
+      }
+     },
+     "area": {
+      "rect": {
+       "x": 361,
+       "y": 304.52,
+       "w": 730,
+       "h": 131.16,
+       "r": 1091,
+       "b": 435.67
+      },
+      "hw": 1,
+      "h": 1,
+      "v": 1,
+      "vw": 730,
+      "vh": 131.16,
+      "display": "block",
+      "visibility": "visible",
+      "opacity": "1",
+      "position": "static",
+      "zIndex": "auto",
+      "hit": {
+       "ok": true,
+       "top": "textarea.alpha2-composer-input[消息]",
+       "x": 726,
+       "y": 370.09
+      },
+      "box": {
+       "x": 361,
+       "y": 304.52,
+       "r": 1091,
+       "b": 435.67,
+       "w": 730,
+       "h": 131.16
+      }
+     },
+     "boxRect": {
+      "x": 346,
+      "y": 289.52,
+      "r": 1106,
+      "b": 574.84,
+      "w": 760,
+      "h": 285.33
+     },
+     "areaRect": {
+      "x": 361,
+      "y": 304.52,
+      "r": 1091,
+      "b": 435.67,
+      "w": 730,
+      "h": 131.16
+     }
+    },
+    "overlaps": {
+     "drawerxdock": false,
+     "drawerxcomposer": false,
+     "drawerxtopbar": false,
+     "drawerxsidebar": false,
+     "sidebarxcomposer": false,
+     "sidebarxdock": false,
+     "sidebarxtopbar": false,
+     "topbarxcomposer": false,
+     "topbarxdock": false,
+     "dockxcomposer": false,
+     "dockxcomposerArea": false
+    },
+    "harnessError": null
+   },
+   "drawerEnd": {
+    "reachable": [
+     {
+      "name": "button.icon[收起活动抽屉]",
+      "v": 1,
+      "hw": 1,
+      "hit": {
+       "ok": true,
+       "top": "path{}",
+       "x": 1487,
+       "y": 69.5
+      },
+      "scrollTop": 0
+     }
+    ],
+    "scrollTop": 0,
+    "scrollHeight": 687,
+    "clientHeight": 687,
+    "atEnd": true,
+    "lastInbox": null,
+    "lastRecent": {
+     "name": "button.alpha2-recent-row",
+     "rect": {
+      "x": 1205,
+      "y": 249.5,
+      "w": 295,
+      "h": 32,
+      "r": 1500,
+      "b": 281.5
+     },
+     "hw": 1,
+     "h": 1,
+     "v": 1,
+     "vw": 295,
+     "vh": 32,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "position": "static",
+     "zIndex": "auto",
+     "hit": {
+      "ok": true,
+      "top": "span.alpha2-activity-title{DeepSeek Harness}",
+      "x": 1352.5,
+      "y": 265.5
+     },
+     "box": {
+      "x": 1205,
+      "y": 249.5,
+      "r": 1500,
+      "b": 281.5,
+      "w": 295,
+      "h": 32
+     }
+    },
+    "close": {
+     "name": "button.icon[收起活动抽屉]",
+     "rect": {
+      "x": 1472,
+      "y": 54.5,
+      "w": 30,
+      "h": 30,
+      "r": 1502,
+      "b": 84.5
+     },
+     "hw": 1,
+     "h": 1,
+     "v": 1,
+     "vw": 30,
+     "vh": 30,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "position": "static",
+     "zIndex": "auto",
+     "hit": {
+      "ok": true,
+      "top": "path{}",
+      "x": 1487,
+      "y": 69.5
+     },
+     "box": {
+      "x": 1472,
+      "y": 54.5,
+      "r": 1502,
+      "b": 84.5,
+      "w": 30,
+      "h": 30
+     }
+    },
+    "foot": {
+     "rect": {
+      "x": 1193,
+      "y": 779.22,
+      "w": 319,
+      "h": 61.78,
+      "r": 1512,
+      "b": 841
+     },
+     "hw": 1,
+     "h": 1,
+     "v": 1,
+     "vw": 319,
+     "vh": 61.78,
+     "display": "flex",
+     "visibility": "visible",
+     "opacity": "1",
+     "position": "static",
+     "zIndex": "auto",
+     "hit": {
+      "ok": true,
+      "top": "span{关闭桌面端后，本地运行的 Age}",
+      "x": 1352.5,
+      "y": 810.11
+     },
+     "box": {
+      "x": 1193,
+      "y": 779.22,
+      "r": 1512,
+      "b": 841,
+      "w": 319,
+      "h": 61.78
+     }
+    },
+    "scrolledLeft": 0
+   },
+   "controls": {
+    "tokens": {
+     "radius": [
+      "6px",
+      "8px",
+      "12px"
+     ],
+     "border": "rgb(55, 55, 55)"
+    },
+    "owned": [
+     {
+      "name": "button.alpha2-brand-button[返回首页]",
+      "tag": "button",
+      "region": "sidebar",
+      "w": 93.97,
+      "h": 30,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.icon[收起侧栏]",
+      "tag": "button",
+      "region": "sidebar",
+      "w": 30,
+      "h": 30,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.primary.alpha2-new-session",
+      "tag": "button",
+      "region": "sidebar",
+      "w": 239,
+      "h": 34,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.control-chip",
+      "tag": "button",
+      "region": "sidebar",
+      "w": 116.5,
+      "h": 30,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.control-chip",
+      "tag": "button",
+      "region": "sidebar",
+      "w": 116.5,
+      "h": 30,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.alpha2-session-row.is-active",
+      "tag": "button",
+      "region": "sidebar",
+      "w": 243,
+      "h": 32,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.alpha2-session-row",
+      "tag": "button",
+      "region": "sidebar",
+      "w": 243,
+      "h": 32,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.icon[新建通用项目]",
+      "tag": "button",
+      "region": "sidebar",
+      "w": 30,
+      "h": 30,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.alpha2-project-row",
+      "tag": "button",
+      "region": "sidebar",
+      "w": 243,
+      "h": 28.75,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.alpha2-project-row.is-active",
+      "tag": "button",
+      "region": "sidebar",
+      "w": 243,
+      "h": 28.75,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.alpha2-project-row",
+      "tag": "button",
+      "region": "sidebar",
+      "w": 243,
+      "h": 28.75,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.alpha2-activity-pill.is-open[全局 Agent 活动 · 活动面板]",
+      "tag": "button",
+      "region": "topbar",
+      "w": 85,
+      "h": 30,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.icon[切换至浅色主题]",
+      "tag": "button",
+      "region": "topbar",
+      "w": 30,
+      "h": 30,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.alpha2-quick-card",
+      "tag": "button",
+      "region": "content",
+      "w": 375,
+      "h": 127.73,
+      "disabled": false,
+      "radius": "8px"
+     },
+     {
+      "name": "button.alpha2-quick-card",
+      "tag": "button",
+      "region": "content",
+      "w": 375,
+      "h": 127.73,
+      "disabled": false,
+      "radius": "8px"
+     },
+     {
+      "name": "button.icon[收起活动抽屉]",
+      "tag": "button",
+      "region": "drawer",
+      "w": 30,
+      "h": 30,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.alpha2-recent-row",
+      "tag": "button",
+      "region": "drawer",
+      "w": 295,
+      "h": 32,
+      "disabled": false,
+      "radius": "6px"
+     }
+    ],
+    "others": [
+     {
+      "name": "textarea.alpha2-composer-input[消息]",
+      "tag": "textarea",
+      "region": "content",
+      "w": 730,
+      "h": 131.16,
+      "disabled": false,
+      "radius": "0px"
+     },
+     {
+      "name": "button#home-agent.control-chip",
+      "tag": "button",
+      "region": "content",
+      "w": 178.69,
+      "h": 30,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "select#home-model[模型]",
+      "tag": "select",
+      "region": "content",
+      "w": 116,
+      "h": 30,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.control-thinking-option{中}",
+      "tag": "button",
+      "region": "content",
+      "w": 27.5,
+      "h": 21.25,
+      "disabled": false,
+      "radius": "5px"
+     },
+     {
+      "name": "button.control-thinking-option.is-selected{高}",
+      "tag": "button",
+      "region": "content",
+      "w": 27.5,
+      "h": 21.25,
+      "disabled": false,
+      "radius": "5px"
+     },
+     {
+      "name": "select[项目]",
+      "tag": "select",
+      "region": "content",
+      "w": 128,
+      "h": 30,
+      "disabled": false,
+      "radius": "6px"
+     },
+     {
+      "name": "button.primary.alpha2-send",
+      "tag": "button",
+      "region": "content",
+      "w": 75,
+      "h": 30,
+      "disabled": true,
+      "radius": "6px"
+     },
+     {
+      "name": "button#agent-dock-profile.alpha2-dock-profile-trigger[账户与设置]",
+      "tag": "button",
+      "region": "content",
+      "w": 132.5,
+      "h": 38,
+      "disabled": false,
+      "radius": "8px"
+     },
+     {
+      "name": "button#agent-dock-codex.alpha2-agent-chip[Codex 状态：已连接，未确认登录，未读取，暂无运行中的任务]",
+      "tag": "button",
+      "region": "content",
+      "w": 38,
+      "h": 38,
+      "disabled": false,
+      "radius": "8px"
+     },
+     {
+      "name": "button#agent-dock-deepseek-harness.alpha2-agent-chip[DeepSeek Harness 状态：已连接，未确认登录，不可读取，暂无运行中的任务]",
+      "tag": "button",
+      "region": "content",
+      "w": 38,
+      "h": 38,
+      "disabled": false,
+      "radius": "8px"
+     },
+     {
+      "name": "button#agent-dock-antigravity.alpha2-agent-chip[Antigravity 状态：暂不可用，未确认登录，阻断，暂无运行中的任务]",
+      "tag": "button",
+      "region": "content",
+      "w": 38,
+      "h": 38,
+      "disabled": false,
+      "radius": "8px"
+     },
+     {
+      "name": "button#agent-dock-minimax-code.alpha2-agent-chip[MiniMax Code 状态：暂不可用，未接入，未接入，暂无运行中的任务]",
+      "tag": "button",
+      "region": "content",
+      "w": 38,
+      "h": 38,
+      "disabled": false,
+      "radius": "8px"
+     },
+     {
+      "name": "button#agent-dock-cursor-agent.alpha2-agent-chip[Cursor / Grok Build 状态：暂不可用，未接入，未接入，暂无运行中的任务]",
+      "tag": "button",
+      "region": "content",
+      "w": 38,
+      "h": 38,
+      "disabled": false,
+      "radius": "8px"
+     }
+    ],
+    "overlaps": [],
+    "smallText": [],
+    "floating": [],
+    "empties": [
+     {
+      "name": "p.alpha2-drawer-empty{当前没有后台运行的 Agent。}",
+      "size": "12.5px",
+      "lineHeight": "20px",
+      "color": "rgb(169, 181, 209)",
+      "contrast": 9.33,
+      "region": "drawer",
+      "sample": "当前没有后台运行的 Agent。",
+      "lines": 1,
+      "overflowX": false,
+      "v": 1,
+      "hit": {
+       "ok": true,
+       "top": "p.alpha2-drawer-empty{当前没有后台运行的 Agent。}",
+       "x": 1352.5,
+       "y": 138.5
+      }
+     },
+     {
+      "name": "p.alpha2-drawer-empty{暂无待你决策的事项。}",
+      "size": "12.5px",
+      "lineHeight": "20px",
+      "color": "rgb(169, 181, 209)",
+      "contrast": 9.33,
+      "region": "drawer",
+      "sample": "暂无待你决策的事项。",
+      "lines": 1,
+      "overflowX": false,
+      "v": 1,
+      "hit": {
+       "ok": true,
+       "top": "p.alpha2-drawer-empty{暂无待你决策的事项。}",
+       "x": 1352.5,
+       "y": 199
+      }
+     }
+    ],
+    "hints": [
+     {
+      "name": "p.alpha2-side-hint{项目为通用容器，绑定代码仓库与本}",
+      "size": "11.5px",
+      "lineHeight": "18.4px",
+      "color": "rgb(169, 181, 209)",
+      "contrast": 9.33,
+      "others": false,
+      "overflowX": false
+     },
+     {
+      "name": "p.alpha2-drawer-foot",
+      "size": "11.5px",
+      "lineHeight": "18.4px",
+      "color": "rgb(169, 181, 209)",
+      "contrast": 9.33,
+      "others": false,
+      "overflowX": false
+     }
+    ]
+   },
+   "state": null,
+   "focus": null,
+   "flows": null
+  }
+ ],
+ "summary": {
+  "states": 5,
+  "failedChecks": 0,
+  "statesWithFailures": 0,
+  "byCheck": {
+   "page.noHorizontalScroll": {
+    "pass": 5,
+    "fail": 0
+   },
+   "page.noVerticalScroll": {
+    "pass": 5,
+    "fail": 0
+   },
+   "controls.hitAreaAtLeast24": {
+    "pass": 5,
+    "fail": 0
+   },
+   "controls.hitAreasDoNotOverlap": {
+    "pass": 5,
+    "fail": 0
+   },
+   "controls.radiusOnScale": {
+    "pass": 5,
+    "fail": 0
+   },
+   "controls.nothingBelow11px": {
+    "pass": 5,
+    "fail": 0
+   },
+   "floating.oneEdge": {
+    "pass": 5,
+    "fail": 0
+   },
+   "empty.oneRecipe": {
+    "pass": 5,
+    "fail": 0
+   },
+   "empty.readable": {
+    "pass": 5,
+    "fail": 0
+   },
+   "hints.readable": {
+    "pass": 5,
+    "fail": 0
+   },
+   "drawer.insideViewportX": {
+    "pass": 5,
+    "fail": 0
+   },
+   "drawer.noHorizontalScroll": {
+    "pass": 5,
+    "fail": 0
+   },
+   "drawer.nothingSticksOut": {
+    "pass": 5,
+    "fail": 0
+   },
+   "drawer.textWrapsOrTruncates": {
+    "pass": 5,
+    "fail": 0
+   },
+   "drawer.buttonsNotClippedX": {
+    "pass": 5,
+    "fail": 0
+   },
+   "drawer.clearOfDock": {
+    "pass": 5,
+    "fail": 0
+   },
+   "drawer.clearOfComposer": {
+    "pass": 5,
+    "fail": 0
+   },
+   "drawer.clearOfTopbar": {
+    "pass": 5,
+    "fail": 0
+   },
+   "drawer.clearOfSidebar": {
+    "pass": 5,
+    "fail": 0
+   },
+   "drawer.end.reachable": {
+    "pass": 5,
+    "fail": 0
+   },
+   "drawer.end.lastRecentVisible": {
+    "pass": 5,
+    "fail": 0
+   },
+   "drawer.end.closeVisible": {
+    "pass": 5,
+    "fail": 0
+   },
+   "drawer.end.footVisible": {
+    "pass": 5,
+    "fail": 0
+   },
+   "sidebar.rowsKeepBadgeAndDot": {
+    "pass": 5,
+    "fail": 0
+   },
+   "sidebar.longNamesTruncate": {
+    "pass": 5,
+    "fail": 0
+   },
+   "sidebar.railTextSingleLine": {
+    "pass": 5,
+    "fail": 0
+   },
+   "sidebar.activeSessionIdentifiable": {
+    "pass": 5,
+    "fail": 0
+   },
+   "sidebar.clearOfDock": {
+    "pass": 5,
+    "fail": 0
+   },
+   "sidebar.clearOfTopbar": {
+    "pass": 5,
+    "fail": 0
+   },
+   "sidebar.clearOfComposer": {
+    "pass": 5,
+    "fail": 0
+   },
+   "sidebar.actionsVisible": {
+    "pass": 5,
+    "fail": 0
+   },
+   "topbar.singleRow": {
+    "pass": 5,
+    "fail": 0
+   },
+   "topbar.noHorizontalOverflow": {
+    "pass": 5,
+    "fail": 0
+   },
+   "topbar.groupsDoNotOverlap": {
+    "pass": 5,
+    "fail": 0
+   },
+   "topbar.actionsKept": {
+    "pass": 5,
+    "fail": 0
+   },
+   "topbar.titleTruncatesFirst": {
+    "pass": 5,
+    "fail": 0
+   },
+   "topbar.clearOfDock": {
+    "pass": 5,
+    "fail": 0
+   },
+   "topbar.clearOfComposer": {
+    "pass": 5,
+    "fail": 0
+   },
+   "content.noHorizontalScroll": {
+    "pass": 5,
+    "fail": 0
+   },
+   "content.notesWrapInsidePane": {
+    "pass": 5,
+    "fail": 0
+   },
+   "dock.insideViewport": {
+    "pass": 5,
+    "fail": 0
+   },
+   "dock.buttonsVisible": {
+    "pass": 5,
+    "fail": 0
+   },
+   "dock.clearOfDrawer": {
+    "pass": 5,
+    "fail": 0
+   },
+   "composer.inputVisible": {
+    "pass": 5,
+    "fail": 0
+   },
+   "composer.notCovered": {
+    "pass": 5,
+    "fail": 0
+   },
+   "composer.clearOfDock": {
+    "pass": 5,
+    "fail": 0
+   }
+  }
+ }
+}

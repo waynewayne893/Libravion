@@ -1,0 +1,14 @@
+✔ a duplicate that arrives arbitrarily late leaves the state untouched (1.746959ms)
+✔ a frame from another runtime is inert, a same-runtime frame still applies (0.206958ms)
+✔ a gap is recorded and never filled (0.161667ms)
+✔ terminal protection and first settlement survive the optimization (0.25725ms)
+✔ an unknown kind stays diagnostic only (0.12075ms)
+✔ randomized streams keep both reducers identical (17.182875ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 6
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 85.388458

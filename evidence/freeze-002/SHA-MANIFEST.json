@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "task": "Stage 01 foundation freeze preparation, MiniMax second-round independent review",
+  "authorized_manifest": "f6964edbd7ec3d866f5cc661defd590d4408a334",
+  "later_manifest_tip_docs_only": "3d6878892c099cfd1351a495fa193a113706fc8c",
+  "topic_heads": {
+    "windows_isolation": "48f2bee98717e4b9bf4d486548480afd05fd37be",
+    "navigation": "865a43f60959aeabf1ce823b42145aa57cf8db3e",
+    "perf_evidence": "7ecb13188661182faa5a93702bd8496d386dfd67",
+    "persistence_wording": "8c8b4fa659a8e3536a787ba610506b3ce1c94bef"
+  },
+  "frozen_inputs_included": {
+    "ws02": "0b3921cd94787d9fb70647e4f31efe06e8a96868",
+    "t5_r3": "d9ba3d90a0b9961bbc20da5a45cc9c2355a5a62c",
+    "t6_r3": "9d95fb78d9553d3a587f04504dd214521bac1429",
+    "layout": "4ccf743b51b36ea0857e3aabfd8b6d01327fd2db"
+  },
+  "disposable_combo_local_sha": "a0a040c3124860f9d6f6bece1543fef79b9094ad",
+  "release_sha256": "97b94bb9b2c364c75c3425997d954f90741306c4b77a912d63e2aadc6b2f1562",
+  "note": "Disposable combination was local only. No formal merge. Authorized review target is manifest f6964ed, not the later docs-only tip."
+}

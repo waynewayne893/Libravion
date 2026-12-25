@@ -1,0 +1,32 @@
+{
+  "platform": "macos-not-windows",
+  "allow": [
+    {"raw":"tauri://localhost/","parsed":"tauri://localhost/","got":true},
+    {"raw":"tauri://localhost/index.html","parsed":"tauri://localhost/index.html","got":true},
+    {"raw":"tauri://localhost/foo/../index.html","parsed":"tauri://localhost/index.html","got":true}
+  ],
+  "deny": [
+    {"raw":"https://tauri.localhost/","parsed":"https://tauri.localhost/","got":false},
+    {"raw":"https://tauri.localhost/index.html","parsed":"https://tauri.localhost/index.html","got":false},
+    {"raw":"https://tauri.localhost:443/index.html","parsed":"https://tauri.localhost/index.html","got":false},
+    {"raw":"http://127.0.0.1:5173/","parsed":"http://127.0.0.1:5173/","got":false},
+    {"raw":"https://example.org/","parsed":"https://example.org/","got":false},
+    {"raw":"tauri://localhost.example.org/","parsed":"tauri://localhost.example.org/","got":false},
+    {"raw":"tauri://localhost:443/index.html","parsed":"tauri://localhost:443/index.html","got":false},
+    {"raw":"tauri://localhost:8443/index.html","parsed":"tauri://localhost:8443/index.html","got":false},
+    {"raw":"tauri://localhost/other.html","parsed":"tauri://localhost/other.html","got":false},
+    {"raw":"tauri://user@localhost/","parsed":"tauri://user@localhost/","got":false},
+    {"raw":"tauri://localhost/?query","parsed":"tauri://localhost/?query","got":false},
+    {"raw":"tauri://localhost/#fragment","parsed":"tauri://localhost/#fragment","got":false},
+    {"raw":"tauri://localhost./","parsed":"tauri://localhost./","got":false},
+    {"raw":"tauri://127.0.0.1/","parsed":"tauri://127.0.0.1/","got":false},
+    {"raw":"tauri://[::1]/","parsed":"tauri://[::1]/","got":false},
+    {"raw":"tauri:localhost/","parsed":"tauri:localhost/","got":false},
+    {"raw":"tauri://LOCALHOST/","parsed":"tauri://LOCALHOST/","got":false},
+    {"raw":"javascript:alert(1)","parsed":"javascript:alert(1)","got":false},
+    {"raw":"about:blank","parsed":"about:blank","got":false},
+    {"raw":"file:///C:/example.txt","parsed":"file:///C:/example.txt","got":false}
+  ],
+  "foreignWindowsOriginDenied": true,
+  "violations": 0
+}
