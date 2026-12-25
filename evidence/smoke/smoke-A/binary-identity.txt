@@ -1,0 +1,7 @@
+binary_sha256=1e33778178269d07346a1ecf757cdb123db59de1dc6b52888a293a7e89ae47c3
+binary_bytes=24492280
+<ws>/src/apps/desktop/src-tauri/target/release/Libravion: Mach-O 64-bit executable arm64
+Identifier=Libravion
+CodeDirectory v=20400 size=189986 flags=0x20002(adhoc,linker-signed) hashes=5934+0 location=embedded
+Signature=adhoc
+TeamIdentifier=not set

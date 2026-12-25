@@ -1,0 +1,22 @@
+Instruction-level delta between the two stripped Release variants (words as printed by otool -s)
+A = isolated CARGO_HOME, stripped  7fbe020e441e3f491474160d29fe4760801ba6caeb9ab1d87d918a30d98cb13c
+B = real CARGO_HOME, stripped (receipt)  97b94bb9b2c364c75c3425997d954f90741306c4b77a912d63e2aadc6b2f1562
+Method: every differing 32-bit word is classified by opcode; the bits outside the immediate/offset field must be equal in A and B.
+
+__TEXT,__text: 50687 of 2660474 words differ (1.905%), 69163 bytes
+      39017  ADRP   page part of a label address
+      11631  ADD/SUB imm  page offset after ADRP
+         35  LDR/STR unsigned offset
+          4  MOVZ/MOVK/MOVN wide immediate
+          0  words whose opcode or register bits differ (unexplained)
+    wide immediates: 4 x #182 (A) vs #124 (B), difference 58
+__TEXT,__stubs: 340 of 1020 words differ (33.333%), 340 bytes
+        340  ADRP   page part of a label address
+          0  words whose opcode or register bits differ (unexplained)
+__TEXT,__text_startup: 4 of 147 words differ (2.721%), 5 bytes
+          3  ADRP   page part of a label address
+          1  ADD/SUB imm  page offset after ADRP
+          0  words whose opcode or register bits differ (unexplained)
+__TEXT,__stub_helper: 2 of 1026 words differ (0.195%), 2 bytes
+          2  ADRP   page part of a label address
+          0  words whose opcode or register bits differ (unexplained)

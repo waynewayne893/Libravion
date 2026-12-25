@@ -1,0 +1,45 @@
+data-root/updater
+data-root/updater/state.json
+data-root/webview2-data
+data-root/workspace-v1
+data-root/workspace-v1/workspace.sqlite3
+data-root/workspace-v1/workspace.sqlite3-journal
+home/Library
+home/Library/Caches
+home/Library/Caches/Libravion
+home/Library/Caches/Libravion/WebKit
+home/Library/Caches/Libravion/WebKit/AlternativeServices
+home/Library/Caches/Libravion/WebKit/CacheStorage
+home/Library/Caches/Libravion/WebKit/HSTS
+home/Library/Caches/Libravion/WebKit/NetworkCache
+home/Library/Caches/Libravion/WebKit/NetworkCache/Version 18
+home/Library/Caches/Libravion/WebKit/NetworkCache/Version 18/Blobs
+home/Library/Caches/Libravion/WebKit/NetworkCache/Version 18/salt
+home/Library/WebKit
+home/Library/WebKit/Libravion
+home/Library/WebKit/Libravion/ContentRuleLists
+home/Library/WebKit/Libravion/ContentRuleLists/ContentRuleList-com.apple.WebPrivacy.DefaultContentRuleList
+home/Library/WebKit/Libravion/WebsiteData
+home/Library/WebKit/Libravion/WebsiteData/Default
+home/Library/WebKit/Libravion/WebsiteData/Default/salt
+home/Library/WebKit/Libravion/WebsiteData/DeviceIdHashSalts
+home/Library/WebKit/Libravion/WebsiteData/EnhancedSecurity
+home/Library/WebKit/Libravion/WebsiteData/EnhancedSecurity/EnhancedSecuritySites.db
+home/Library/WebKit/Libravion/WebsiteData/EnhancedSecurity/EnhancedSecuritySites.db-shm
+home/Library/WebKit/Libravion/WebsiteData/EnhancedSecurity/EnhancedSecuritySites.db-wal
+home/Library/WebKit/Libravion/WebsiteData/IndexedDB
+home/Library/WebKit/Libravion/WebsiteData/IsolatedSites
+home/Library/WebKit/Libravion/WebsiteData/LocalStorage
+home/Library/WebKit/Libravion/WebsiteData/MediaKeys
+home/Library/WebKit/Libravion/WebsiteData/MediaKeys/v1
+home/Library/WebKit/Libravion/WebsiteData/MediaKeys/v1/salt
+home/Library/WebKit/Libravion/WebsiteData/MediaKeysHashSalts
+home/Library/WebKit/Libravion/WebsiteData/ResourceLoadStatistics
+home/Library/WebKit/Libravion/WebsiteData/ResourceLoadStatistics/observations.db
+home/Library/WebKit/Libravion/WebsiteData/ResourceLoadStatistics/observations.db-shm
+home/Library/WebKit/Libravion/WebsiteData/ResourceLoadStatistics/observations.db-wal
+home/Library/WebKit/Libravion/WebsiteData/ResourceLoadStatistics/pcm.db
+home/Library/WebKit/Libravion/WebsiteData/ResourceLoadStatistics/pcm.db-shm
+home/Library/WebKit/Libravion/WebsiteData/ResourceLoadStatistics/pcm.db-wal
+home/Library/WebKit/Libravion/WebsiteData/ResourceMonitorThrottler
+home/Library/WebKit/Libravion/WebsiteData/SearchHistory

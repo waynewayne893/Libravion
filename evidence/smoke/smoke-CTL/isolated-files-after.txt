@@ -1,0 +1,16 @@
+156 data-root/updater/state.json
+290816 data-root/workspace-v1/workspace.sqlite3
+512 data-root/workspace-v1/workspace.sqlite3-journal
+8 home/Library/Caches/Libravion/WebKit/NetworkCache/Version 18/salt
+4075 home/Library/WebKit/Libravion/ContentRuleLists/ContentRuleList-com.apple.WebPrivacy.DefaultContentRuleList
+8 home/Library/WebKit/Libravion/WebsiteData/Default/salt
+4096 home/Library/WebKit/Libravion/WebsiteData/EnhancedSecurity/EnhancedSecuritySites.db
+32768 home/Library/WebKit/Libravion/WebsiteData/EnhancedSecurity/EnhancedSecuritySites.db-shm
+41232 home/Library/WebKit/Libravion/WebsiteData/EnhancedSecurity/EnhancedSecuritySites.db-wal
+8 home/Library/WebKit/Libravion/WebsiteData/MediaKeys/v1/salt
+4096 home/Library/WebKit/Libravion/WebsiteData/ResourceLoadStatistics/observations.db
+32768 home/Library/WebKit/Libravion/WebsiteData/ResourceLoadStatistics/observations.db-shm
+399672 home/Library/WebKit/Libravion/WebsiteData/ResourceLoadStatistics/observations.db-wal
+4096 home/Library/WebKit/Libravion/WebsiteData/ResourceLoadStatistics/pcm.db
+32768 home/Library/WebKit/Libravion/WebsiteData/ResourceLoadStatistics/pcm.db-shm
+45352 home/Library/WebKit/Libravion/WebsiteData/ResourceLoadStatistics/pcm.db-wal

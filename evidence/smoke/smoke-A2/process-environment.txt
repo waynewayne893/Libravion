@@ -1,0 +1,8 @@
+CFFIXED_USER_HOME=<ws>/run/smoke/home
+HOME=<ws>/run/smoke/home
+LANG=en_US.UTF-8
+LC_ALL=en_US.UTF-8
+LIBRAVION_DATA_ROOT=<ws>/run/smoke/data-root
+LIBRAVION_GUI_NO_PROVIDER=1
+PATH=/usr/bin:/bin:/usr/sbin:/sbin
+TMPDIR=<ws>/run/smoke/tmp

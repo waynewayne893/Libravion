@@ -1,0 +1,17 @@
+[package]
+name = "nav-probe"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+# Same URL parser versions as the candidate's Cargo.lock, so the probe exercises
+# exactly the parser the release binary uses.
+[dependencies]
+url = "=2.5.9"
+idna = "=1.1.0"
+idna_adapter = "=1.2.2"
+percent-encoding = "=2.3.2"
+form_urlencoded = "=1.2.3"
+
+[profile.release]
+strip = true

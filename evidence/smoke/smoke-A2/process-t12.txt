@@ -1,0 +1,2 @@
+alive=1
+ 7444  7394  90912 <ws>/src/apps/desktop/src-tauri/target/release/Libravion

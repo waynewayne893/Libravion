@@ -1,0 +1,4 @@
+[CTL] 01-npm-ci rc=0
+[CTL] 04-npm-build rc=0
+[CTL] 08-release-build rc=0
+[CTL] done

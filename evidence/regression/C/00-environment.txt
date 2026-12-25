@@ -1,0 +1,29 @@
+label=C
+date_utc=2026-12-25T16:20:00Z
+head: 1653fb409a996f6d5384fbbd1e619ba156789164
+rustc: rustc 1.100.1 (20ddd0171 2026-11-25)
+cargo: cargo 1.100.1 (3acc79c0c 2026-11-05)
+node: v24.24.0
+npm: 11.21.3
+which cc: /usr/bin/cc
+which strip: /usr/bin/strip
+which xcrun: /usr/bin/xcrun
+status_before (empty means clean):
+environment:
+CARGO_HOME=<ws>/run/cargo-home
+CARGO_TERM_COLOR=never
+HOME=<ws>/run/home
+LANG=en_US.UTF-8
+LC_ALL=en_US.UTF-8
+NO_COLOR=1
+OLDPWD=<ws>/src
+PATH=$HOME/.rustup/toolchains/stable-aarch64-apple-darwin/bin:$HOME/.local/state/fnm_multishells/76213_1798214826519/bin:/usr/bin:/bin:/usr/sbin:/sbin
+PWD=<ws>/run/wt-c/repo
+SHLVL=1
+TMPDIR=<ws>/run/tmp
+_=/usr/bin/env
+npm_config_audit=false
+npm_config_cache=<ws>/run/npm-cache
+npm_config_fund=false
+npm_config_update_notifier=false
+npm_config_yes=false

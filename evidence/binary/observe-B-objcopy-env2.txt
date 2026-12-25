@@ -1,0 +1,47 @@
+pid=50352 ppid=50191 comm=rust-objcopy
+CARGO_HOME=<ws>/run/cargo-home
+DYLD_FALLBACK_LIBRARY_PATH=$HOME/.rustup/toolchains/stable-aarch64-apple-darwin/lib:$HOME/lib:/usr/local/lib:/usr/lib
+HOME=$HOME
+PATH=$HOME/.rustup/toolchains/stable-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin:<ws>/run/cargo-home/bin:$HOME/.zcode/preinstalled-tools/production/bin:$HOME/.minimax-code/bin:$HOME/.local/bin:/opt/anaconda3/bin:/opt/anaconda3/condabin:$HOME/.local/state/fnm_multishells/76213_1798214826519/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/System/Cryptexes/App/usr/bin:/usr/bin:/bin:/usr/sbin:/sbin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/local/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/appleinternal/bin:/pkg/env/global/bin:$HOME/.cargo/bin:$HOME/<agent-app>/Contents/Resources/tools/bfs:$HOME/<agent-app>/Contents/Resources/tools/ripgrep:$HOME/<agent-app>/Contents/Resources/tools/ugrep
+RUSTUP_HOME=$HOME/.rustup
+RUSTUP_TOOLCHAIN=stable-aarch64-apple-darwin
+RUSTUP_TOOLCHAIN_SOURCE=default
+--
+pid=50352 ppid=50191 comm=rust-objcopy
+CARGO_HOME=<ws>/run/cargo-home
+DYLD_FALLBACK_LIBRARY_PATH=$HOME/.rustup/toolchains/stable-aarch64-apple-darwin/lib:$HOME/lib:/usr/local/lib:/usr/lib
+HOME=$HOME
+PATH=$HOME/.rustup/toolchains/stable-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin:<ws>/run/cargo-home/bin:$HOME/.zcode/preinstalled-tools/production/bin:$HOME/.minimax-code/bin:$HOME/.local/bin:/opt/anaconda3/bin:/opt/anaconda3/condabin:$HOME/.local/state/fnm_multishells/76213_1798214826519/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/System/Cryptexes/App/usr/bin:/usr/bin:/bin:/usr/sbin:/sbin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/local/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/appleinternal/bin:/pkg/env/global/bin:$HOME/.cargo/bin:$HOME/<agent-app>/Contents/Resources/tools/bfs:$HOME/<agent-app>/Contents/Resources/tools/ripgrep:$HOME/<agent-app>/Contents/Resources/tools/ugrep
+RUSTUP_HOME=$HOME/.rustup
+RUSTUP_TOOLCHAIN=stable-aarch64-apple-darwin
+RUSTUP_TOOLCHAIN_SOURCE=default
+--
+pid=50352 ppid=50191 comm=rust-objcopy
+CARGO_HOME=<ws>/run/cargo-home
+DYLD_FALLBACK_LIBRARY_PATH=$HOME/.rustup/toolchains/stable-aarch64-apple-darwin/lib:$HOME/lib:/usr/local/lib:/usr/lib
+HOME=$HOME
+PATH=$HOME/.rustup/toolchains/stable-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin:<ws>/run/cargo-home/bin:$HOME/.zcode/preinstalled-tools/production/bin:$HOME/.minimax-code/bin:$HOME/.local/bin:/opt/anaconda3/bin:/opt/anaconda3/condabin:$HOME/.local/state/fnm_multishells/76213_1798214826519/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/System/Cryptexes/App/usr/bin:/usr/bin:/bin:/usr/sbin:/sbin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/local/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/appleinternal/bin:/pkg/env/global/bin:$HOME/.cargo/bin:$HOME/<agent-app>/Contents/Resources/tools/bfs:$HOME/<agent-app>/Contents/Resources/tools/ripgrep:$HOME/<agent-app>/Contents/Resources/tools/ugrep
+RUSTUP_HOME=$HOME/.rustup
+RUSTUP_TOOLCHAIN=stable-aarch64-apple-darwin
+RUSTUP_TOOLCHAIN_SOURCE=default
+--
+pid=52900 ppid=50732 comm=rust-objcopy
+CARGO_HOME=<ws>/run/cargo-home
+DYLD_FALLBACK_LIBRARY_PATH=$HOME/.rustup/toolchains/stable-aarch64-apple-darwin/lib:$HOME/lib:/usr/local/lib:/usr/lib
+HOME=$HOME
+PATH=$HOME/.rustup/toolchains/stable-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin:<ws>/run/cargo-home/bin:$HOME/.zcode/preinstalled-tools/production/bin:$HOME/.minimax-code/bin:$HOME/.local/bin:/opt/anaconda3/bin:/opt/anaconda3/condabin:$HOME/.local/state/fnm_multishells/76213_1798214826519/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/System/Cryptexes/App/usr/bin:/usr/bin:/bin:/usr/sbin:/sbin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/local/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/appleinternal/bin:/pkg/env/global/bin:$HOME/.cargo/bin:$HOME/<agent-app>/Contents/Resources/tools/bfs:$HOME/<agent-app>/Contents/Resources/tools/ripgrep:$HOME/<agent-app>/Contents/Resources/tools/ugrep
+RUSTUP_HOME=$HOME/.rustup
+RUSTUP_TOOLCHAIN=stable-aarch64-apple-darwin
+RUSTUP_TOOLCHAIN_SOURCE=default
+--
+pid=52900 ppid=50732 comm=rust-objcopy
+CARGO_HOME=<ws>/run/cargo-home
+DYLD_FALLBACK_LIBRARY_PATH=$HOME/.rustup/toolchains/stable-aarch64-apple-darwin/lib:$HOME/lib:/usr/local/lib:/usr/lib
+HOME=$HOME
+PATH=$HOME/.rustup/toolchains/stable-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin:<ws>/run/cargo-home/bin:$HOME/.zcode/preinstalled-tools/production/bin:$HOME/.minimax-code/bin:$HOME/.local/bin:/opt/anaconda3/bin:/opt/anaconda3/condabin:$HOME/.local/state/fnm_multishells/76213_1798214826519/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/System/Cryptexes/App/usr/bin:/usr/bin:/bin:/usr/sbin:/sbin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/local/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/appleinternal/bin:/pkg/env/global/bin:$HOME/.cargo/bin:$HOME/<agent-app>/Contents/Resources/tools/bfs:$HOME/<agent-app>/Contents/Resources/tools/ripgrep:$HOME/<agent-app>/Contents/Resources/tools/ugrep
+RUSTUP_HOME=$HOME/.rustup
+RUSTUP_TOOLCHAIN=stable-aarch64-apple-darwin
+RUSTUP_TOOLCHAIN_SOURCE=default
+--
+pid=52900 ppid=50732 comm=(rust-objcopy)
+--

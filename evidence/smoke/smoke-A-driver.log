@@ -1,0 +1,33 @@
+binary_sha256=1e33778178269d07346a1ecf757cdb123db59de1dc6b52888a293a7e89ae47c3 binary_bytes=24492280
+process_environment_variables=8: CFFIXED_USER_HOME HOME LANG LC_ALL LIBRAVION_DATA_ROOT LIBRAVION_GUI_NO_PROVIDER PATH TMPDIR 
+path_visible_to_app=/usr/bin:/bin:/usr/sbin:/sbin
+provider_cli_or_node_on_path=0
+host_permissions: CGPreflightScreenCaptureAccess=false AXIsProcessTrusted=false 
+launched_pid=2629 executable=<ws>/src/apps/desktop/src-tauri/target/release/Libravion cwd=<ws>/run/smoke/cwd at=2026-12-25T16:28:02Z
+sample_t2: alive=1  2629  2565  95984 Libravion 
+sample_t2 descendants=0 non_system_children=0 names=
+sample_t2 open_files=62 outside_isolated_roots=0 network_sockets=0
+sample_t2 capture window=10095 size=1512x879 at=0,33 name='' rc=1 NO_IMAGE (could not create image from window )
+sample_t2 windows: windows_for_pid=1; 10095	0	1	0	33	1512	879	;
+sample_t7: alive=1  2629  2565  91488 Libravion 
+sample_t7 descendants=0 non_system_children=0 names=
+sample_t7 open_files=62 outside_isolated_roots=0 network_sockets=0
+sample_t7 capture window=10095 size=1512x879 at=0,33 name='' rc=1 NO_IMAGE (could not create image from window )
+sample_t7 windows: windows_for_pid=1; 10095	0	1	0	33	1512	879	;
+sample_t12: alive=1  2629  2565  70688 Libravion 
+sample_t12 descendants=0 non_system_children=0 names=
+sample_t12 open_files=62 outside_isolated_roots=0 network_sockets=0
+sample_t12 capture window=10095 size=1512x879 at=0,33 name='' rc=1 NO_IMAGE (could not create image from window )
+sample_t12 windows: windows_for_pid=1; 10095	0	1	0	33	1512	879	;
+alive_before_sigterm=1
+<ws>/tools/native_smoke.sh: line 165:  2629 Terminated: 15          "${ISO_ENV[@]}" "$BIN" > "$SMOKE/stdout.txt" 2> "$SMOKE/stderr.txt"
+sigterm_exit_status=143 (143 = terminated by signal 15)
+processes_still_alive_after_exit= none
+stdout_bytes=0 stderr_bytes=0
+isolated_entries=56:  6 data-root 50 home 
+data_root_entries: ./updater ./updater/state.json ./webview2-data ./workspace-v1 ./workspace-v1/workspace.sqlite3 ./workspace-v1/workspace.sqlite3-journal 
+app_database(read-only, immutable): ok 9 foreign_key_violations=0 schema_objects=69 
+webkit_origin_entries=1
+webkit_origin_file: tauri localhost tauri localhost 
+webkit_localstorage_keys: libravion.theme(8) 
+isolation_violations=0

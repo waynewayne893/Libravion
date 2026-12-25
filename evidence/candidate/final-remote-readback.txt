@@ -1,0 +1,34 @@
+Final remote read-back before publishing the evidence
+time_utc=2026-12-25T17:32:15Z  command: git ls-remote --heads --tags origin
+
+Protected and frozen refs (23 recorded by the input verification) and the candidate branch:
+  OK       main                                                 264eb751261572f1065780100e576ccc5cc116b0  (expected 264eb751261572f1065780100e576ccc5cc116b0)
+  OK       integration/stable-track-a                           95c5a41925644280a6f5ed557c225ca99e4df58d  (expected 95c5a41925644280a6f5ed557c225ca99e4df58d)
+  OK       agy/macos-p0-baseline-recovery                       89a630649308649efb13190694925d9b51aae56d  (expected 89a630649308649efb13190694925d9b51aae56d)
+  OK       dsh/stable-s01-ws02-event-state                      0b3921cd94787d9fb70647e4f31efe06e8a96868  (expected 0b3921cd94787d9fb70647e4f31efe06e8a96868)
+  OK       agy/stable-s01-ws03a-persistence-r3                  d9ba3d90a0b9961bbc20da5a45cc9c2355a5a62c  (expected d9ba3d90a0b9961bbc20da5a45cc9c2355a5a62c)
+  OK       agy/stable-s01-ws03b-design-shell-r3                 9d95fb78d9553d3a587f04504dd214521bac1429  (expected 9d95fb78d9553d3a587f04504dd214521bac1429)
+  OK       minimax/macos-provider-stage01-convergence-001       2bf7e48508e543b1346dbbae30a6673ba3017406  (expected 2bf7e48508e543b1346dbbae30a6673ba3017406)
+  OK       minimax/macos-wk002-chip-sizing-001                  4ccf743b51b36ea0857e3aabfd8b6d01327fd2db  (expected 4ccf743b51b36ea0857e3aabfd8b6d01327fd2db)
+  OK       minimax/macos-perf-rt001-reducer-001                 30db910fa5cf0c972f18dbc482238650433791db  (expected 30db910fa5cf0c972f18dbc482238650433791db)
+  OK       minimax/macos-t5-clear-pending-001                   e481f82f61a663559d49610f544b866f72d9799e  (expected e481f82f61a663559d49610f544b866f72d9799e)
+  OK       minimax/macos-win-qa-scripts-001                     3d4e6f5809cbea232b1624c1f14db00a0eb87c6a  (expected 3d4e6f5809cbea232b1624c1f14db00a0eb87c6a)
+  OK       minimax/macos-stage01-final-manifest-001             5982fe237c67065bb9bdd250f8324f0235682a39  (expected 5982fe237c67065bb9bdd250f8324f0235682a39)
+  OK       minimax/macos-stage01-final-manifest-002             3d6878892c099cfd1351a495fa193a113706fc8c  (expected 3d6878892c099cfd1351a495fa193a113706fc8c)
+  OK       minimax/macos-win-qa-isolation-002                   48f2bee98717e4b9bf4d486548480afd05fd37be  (expected 48f2bee98717e4b9bf4d486548480afd05fd37be)
+  OK       minimax/macos-nav-platform-allowlist-001             865a43f60959aeabf1ce823b42145aa57cf8db3e  (expected 865a43f60959aeabf1ce823b42145aa57cf8db3e)
+  OK       minimax/macos-perf-evidence-002                      7ecb13188661182faa5a93702bd8496d386dfd67  (expected 7ecb13188661182faa5a93702bd8496d386dfd67)
+  OK       minimax/macos-persist-wording-001                    8c8b4fa659a8e3536a787ba610506b3ce1c94bef  (expected 8c8b4fa659a8e3536a787ba610506b3ce1c94bef)
+  OK       minimax/macos-provider-trust-fix-001                 45f8146412e7fe9530387ae5ce80db77e69b9323  (expected 45f8146412e7fe9530387ae5ce80db77e69b9323)
+  OK       minimax/macos-provider-r2-b2-001                     dcb601a58b6261f0df55eeb7c58b15e3e314b5b5  (expected dcb601a58b6261f0df55eeb7c58b15e3e314b5b5)
+  OK       minimax/macos-provider-r2-b2-research-001            e9fb3841a87d173d2f02b5063d583fbbc8f60492  (expected e9fb3841a87d173d2f02b5063d583fbbc8f60492)
+  OK       minimax/macos-provider-r2-b2-research-r2-001         7afb7f6e43cafcd74902b0cf73d37a69696cfbfb  (expected 7afb7f6e43cafcd74902b0cf73d37a69696cfbfb)
+  OK       agy/macos-provider-r2-containment-001                22b8b43e4d1df266ddaca3f061268a43f419e17e  (expected 22b8b43e4d1df266ddaca3f061268a43f419e17e)
+  OK       agy/macos-provider-r2-arch-correction-001            c8e25680b65ed0f30497d8f004ea2e1c73129f50  (expected c8e25680b65ed0f30497d8f004ea2e1c73129f50)
+  OK       agy/macos-foundation-freeze-001                      c191bea44265433313ee2bbe2c133a92e620b4c1  (delivered candidate)
+
+tags on the remote now: v0.2.0-preview.2, v0.2.0-preview.4  (recorded: v0.2.0-preview.2, v0.2.0-preview.4)
+
+heads on the remote now: 122 (recorded at input verification: 119); other branches are evidence or work branches of other nodes and were not compared
+
+RESULT: every protected and frozen ref and the delivered candidate are unchanged

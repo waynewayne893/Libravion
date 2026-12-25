@@ -1,0 +1,32 @@
+binary_sha256=1e33778178269d07346a1ecf757cdb123db59de1dc6b52888a293a7e89ae47c3 binary_bytes=24492280
+process_environment_variables=8: CFFIXED_USER_HOME HOME LANG LC_ALL LIBRAVION_DATA_ROOT LIBRAVION_GUI_NO_PROVIDER PATH TMPDIR 
+path_visible_to_app=/usr/bin:/bin:/usr/sbin:/sbin
+provider_cli_or_node_on_path=0
+host_permissions: CGPreflightScreenCaptureAccess=true AXIsProcessTrusted=false 
+launched_pid=7444 executable=<ws>/src/apps/desktop/src-tauri/target/release/Libravion cwd=<ws>/run/smoke/cwd at=2026-12-25T16:30:59Z
+sample_t2: alive=1  7444  7394  95952 Libravion 
+sample_t2 descendants=0 non_system_children=0 names=
+sample_t2 open_files=62 outside_isolated_roots=0 network_sockets=0
+sample_t2 capture window=10200 size=714x417 at=420,203 name='Libravion' rc=0 stats={"image": "window-10200-t2.png", "width": 1428, "height": 834, "pixels": 1190952, "white_ratio": 0.0, "near_white_ratio": 0.0011, "distinct_colours_quantised": 259, "most_common_colour_quantised": [0, 0, 0], "most_common_colour_share": 0.5758, "centre_pixel_rgb": [26, 26, 26]}
+sample_t2 windows: windows_for_pid=1; 10200	0	1	420	203	714	417	Libravion;
+sample_t7: alive=1  7444  7394  90768 Libravion 
+sample_t7 descendants=0 non_system_children=0 names=
+sample_t7 open_files=62 outside_isolated_roots=0 network_sockets=0
+sample_t7 capture window=10200 size=714x417 at=420,203 name='Libravion' rc=0 stats={"image": "window-10200-t7.png", "width": 2900, "height": 1696, "pixels": 4918400, "white_ratio": 0.0, "near_white_ratio": 0.0011, "distinct_colours_quantised": 387, "most_common_colour_quantised": [0, 0, 0], "most_common_colour_share": 0.5772, "centre_pixel_rgb": [26, 26, 26]}
+sample_t7 windows: windows_for_pid=1; 
+sample_t12: alive=1  7444  7394  90912 Libravion 
+sample_t12 descendants=0 non_system_children=0 names=
+sample_t12 open_files=62 outside_isolated_roots=0 network_sockets=0
+sample_t12 capture window=10200 size=1512x884 at=-1190,33 name='Libravion' rc=0 stats={"image": "window-10200-t12.png", "width": 3024, "height": 1768, "pixels": 5346432, "white_ratio": 0.0, "near_white_ratio": 0.0016, "distinct_colours_quantised": 316, "most_common_colour_quantised": [0, 0, 0], "most_common_colour_share": 0.5798, "centre_pixel_rgb": [26, 26, 26]}
+sample_t12 windows: windows_for_pid=1; 10200	0	1	-3137	33	1512	884	Libravion;
+alive_before_sigterm=1
+sigterm_exit_status=143 (143 = terminated by signal 15)
+processes_still_alive_after_exit= none
+stdout_bytes=0 stderr_bytes=0
+isolated_entries=56:  6 data-root 50 home 
+data_root_entries: ./updater ./updater/state.json ./webview2-data ./workspace-v1 ./workspace-v1/workspace.sqlite3 ./workspace-v1/workspace.sqlite3-journal 
+app_database(read-only, immutable): ok 9 foreign_key_violations=0 schema_objects=69 
+webkit_origin_entries=1
+webkit_origin_file: tauri localhost tauri localhost 
+webkit_localstorage_keys: libravion.theme(8) 
+isolation_violations=0

@@ -1,0 +1,520 @@
+       Fresh unicode-ident v1.0.27
+       Fresh shlex v2.0.1
+       Fresh version_check v0.9.5
+       Fresh proc-macro2 v1.0.107
+       Fresh find-msvc-tools v0.1.18
+       Fresh cfg-if v1.0.5
+       Fresh quote v1.0.47
+       Fresh serde_core v1.0.230
+       Fresh cc v1.14.0
+       Fresh zeroize v1.9.2
+       Fresh libc v0.2.191
+       Fresh autocfg v1.5.2
+       Fresh syn v3.0.10
+       Fresh syn v2.0.119
+       Fresh phf_generator v0.14.0
+       Fresh stable_deref_trait v1.2.1
+       Fresh memchr v2.8.4
+       Fresh synstructure v0.14.0
+       Fresh serde_derive v1.0.230
+       Fresh zerovec-derive v0.11.7
+       Fresh displaydoc v0.2.7
+       Fresh thiserror-impl v2.0.21
+       Fresh phf_macros v0.14.0
+       Fresh strsim v0.11.1
+       Fresh zerofrom-derive v0.1.8
+       Fresh yoke-derive v0.8.4
+       Fresh serde v1.0.230
+       Fresh ident_case v1.0.1
+       Fresh itoa v1.0.19
+       Fresh bitflags v2.13.2
+       Fresh zerofrom v0.1.8
+       Fresh darling_core v0.24.1
+       Fresh const-oid v0.9.6
+       Fresh smallvec v1.16.6
+       Fresh generic-array v0.14.9
+       Fresh yoke v0.8.4
+       Fresh darling_macro v0.24.1
+       Fresh subtle v2.6.1
+       Fresh new_debug_unreachable v1.0.6
+       Fresh zerovec v0.11.9
+       Fresh darling v0.24.1
+       Fresh core-foundation-sys v0.8.7
+       Fresh scopeguard v1.2.0
+       Fresh string_cache_codegen v0.11.2
+       Fresh phf_codegen v0.14.0
+       Fresh parking_lot_core v0.9.12
+       Fresh lock_api v0.4.14
+       Fresh tinystr v0.8.5
+       Fresh serde_with_macros v3.25.0
+       Fresh writeable v0.6.4
+       Fresh litemap v0.8.3
+       Fresh utf_types v1.0.0
+       Fresh precomputed-hash v0.1.1
+       Fresh potential_utf v0.1.6
+       Fresh utf8_iter v1.1.0
+       Fresh parking_lot v0.12.5
+       Fresh icu_locale_core v2.4.0
+       Fresh objc2-exception-helper v0.1.1
+       Fresh zerotrie v0.2.5
+       Fresh getrandom v0.2.17
+       Fresh icu_provider v2.4.0
+       Fresh icu_collections v2.4.0
+       Fresh rand_core v0.6.4
+       Fresh string_cache v0.11.0
+       Fresh crypto-common v0.1.6
+       Fresh block-buffer v0.10.4
+       Fresh dtoa v1.0.11
+       Fresh web_atoms v0.3.0
+       Fresh icu_normalizer_data v2.4.0
+       Fresh icu_properties_data v2.4.0
+       Fresh dtoa-short v0.3.5
+       Fresh digest v0.10.7
+       Fresh tendril v0.5.1
+       Fresh derive_more-impl v2.1.1
+       Fresh cssparser-macros v0.7.1
+       Fresh percent-encoding v2.3.2
+       Fresh derive_more v2.1.1
+       Fresh markup5ever v0.40.0
+       Fresh icu_normalizer v2.4.0
+       Fresh icu_properties v2.4.0
+       Fresh cssparser v0.38.0
+       Fresh block2 v0.6.2
+       Fresh serde_derive_internals v0.29.1
+       Fresh servo_arc v0.5.0
+       Fresh hashbrown v0.12.3
+       Fresh base64ct v1.8.3
+       Fresh rustc-hash v2.1.4
+       Fresh bit-vec v0.10.2
+       Fresh selectors v0.41.0
+       Fresh indexmap v1.9.3
+       Fresh bit-set v0.11.1
+       Fresh pem-rfc7468 v0.7.0
+       Fresh schemars_derive v0.8.22
+       Fresh camino v1.2.6
+       Fresh idna_adapter v1.2.2
+       Fresh html5ever v0.40.1
+       Fresh objc2-core-foundation v0.3.2
+       Fresh cargo-platform v0.3.3
+       Fresh bytes v1.12.2
+       Fresh foldhash v0.2.0
+       Fresh pin-project-lite v0.2.19
+       Fresh schemars v0.8.22
+       Fresh swift-rs v1.0.9
+       Fresh dom_query v0.30.0
+       Fresh cargo_metadata v0.23.1
+       Fresh zmij v1.0.23
+       Fresh idna v1.1.0
+       Fresh http v1.6.0
+       Fresh der v0.7.10
+       Fresh form_urlencoded v1.2.3
+       Fresh core-foundation v0.10.1
+       Fresh serde_json v1.0.157
+       Fresh objc2-quartz-core v0.3.2
+       Fresh futures-core v0.3.34
+       Fresh url v2.5.9
+       Fresh spki v0.7.3
+       Fresh objc2-app-kit v0.3.2
+       Fresh mio v1.2.6
+       Fresh socket2 v0.6.7
+       Fresh rustc_version v0.4.1
+       Fresh pkcs8 v0.10.2
+       Fresh tokio v1.54.2
+       Fresh thiserror v2.0.21
+       Fresh time-macros v0.2.32
+       Fresh errno v0.3.15
+       Fresh base64 v0.23.1
+       Fresh deranged v0.5.9
+       Fresh time-core v0.1.9
+       Fresh libm v0.2.16
+       Fresh num-conv v0.2.2
+       Fresh typenum v1.20.1
+       Fresh futures-sink v0.3.34
+       Fresh powerfmt v0.2.1
+       Fresh rustix v1.1.6
+       Fresh hmac v0.12.1
+       Fresh num-traits v0.2.19
+       Fresh time v0.3.55
+       Fresh aho-corasick v1.1.5
+       Fresh regex-syntax v0.8.12
+       Fresh alloc-no-stdlib v3.0.0
+       Fresh simd-adler32 v0.3.10
+       Fresh objc2-encode v4.1.0
+       Fresh log v0.4.35
+       Fresh zerocopy v0.8.66
+       Fresh objc2 v0.6.5
+       Fresh regex-automata v0.4.19
+       Fresh alloc-stdlib v0.3.0
+       Fresh typeid v1.0.3
+       Fresh http-body v1.1.0
+       Fresh signature v2.2.0
+       Fresh ff v0.13.1
+       Fresh dpi v0.1.2
+       Fresh futures-macro v0.3.34
+       Fresh uuid v1.29.3
+       Fresh base16ct v0.2.0
+       Fresh fnv v1.0.7
+       Fresh hashbrown v0.17.2
+       Fresh slab v0.4.12
+       Fresh adler2 v2.0.1
+       Fresh futures-io v0.3.34
+       Fresh raw-window-handle v0.6.2
+       Fresh siphasher v1.0.5
+       Fresh futures-task v0.3.34
+       Fresh equivalent v1.0.3
+       Fresh heck v0.5.0
+       Fresh web-time v1.1.0
+       Fresh winnow v1.0.5
+       Fresh getrandom v0.4.4
+       Fresh sec1 v0.7.3
+       Fresh cfb v0.14.0
+       Fresh toml_parser v1.1.7+spec-1.1.0
+       Fresh indexmap v2.15.0
+       Fresh futures-util v0.3.34
+       Fresh phf_shared v0.14.0
+       Fresh group v0.13.0
+       Fresh objc2-foundation v0.3.2
+       Fresh erased-serde v0.4.11
+       Fresh crossbeam-utils v0.8.23
+       Fresh ppv-lite86 v0.2.21
+       Fresh regex v1.13.2
+       Fresh brotli-decompressor v6.4.2
+       Fresh hkdf v0.12.4
+       Fresh sync_wrapper v1.0.3
+       Fresh jsonptr v0.8.2
+       Fresh crypto-bigint v0.5.5
+       Fresh serde_with v3.25.0
+       Fresh security-framework-sys v2.17.0
+       Fresh foreign-types-macros v0.2.4
+       Fresh quick-xml v0.42.0
+       Fresh serde_spanned v1.1.3
+       Fresh toml_datetime v1.1.3+spec-1.1.0
+       Fresh cpufeatures v0.2.17
+       Fresh fastrand v2.5.0
+       Fresh once_cell v1.21.4
+       Fresh try-lock v0.2.5
+       Fresh foreign-types-shared v0.3.1
+       Fresh toml_writer v1.2.0+spec-1.1.0
+       Fresh same-file v1.0.6
+       Fresh tower-service v0.3.3
+       Fresh sha2 v0.10.9
+       Fresh plist v1.10.5
+       Fresh tempfile v3.27.0
+       Fresh toml v1.2.3+spec-1.1.0
+       Fresh walkdir v2.5.1
+       Fresh want v0.3.2
+       Fresh foreign-types v0.5.0
+       Fresh security-framework v3.7.0
+       Fresh anyhow v1.0.105
+       Fresh json-patch v5.0.0
+       Fresh crc32fast v1.5.6
+       Fresh elliptic-curve v0.13.8
+       Fresh brotli v9.1.5
+       Fresh urlpattern v0.6.0
+       Fresh rand_chacha v0.3.1
+       Fresh phf v0.14.0
+       Fresh httparse v1.10.1
+       Fresh infer v0.22.0
+       Fresh serde-untagged v0.1.9
+       Fresh crossbeam-channel v0.5.17
+       Fresh system-configuration-sys v0.6.0
+       Fresh cookie v0.18.4
+       Fresh miniz_oxide v0.9.1
+       Fresh objc2-web-kit v0.3.2
+       Fresh core-graphics-types v0.2.0
+       Fresh semver v1.0.28
+       Fresh tracing-core v0.1.37
+       Fresh byteorder v1.5.1
+       Fresh dunce v1.0.5
+       Fresh glob v0.3.4
+       Fresh option-ext v0.2.0
+       Fresh ctor v1.0.14
+       Fresh atomic-waker v1.1.2
+       Fresh flate2 v1.1.11
+       Fresh core-graphics v0.25.0
+       Fresh dirs-sys v0.5.0
+       Fresh tauri-utils v2.11.1
+       Fresh ico v0.6.0
+       Fresh tracing v0.1.44
+       Fresh system-configuration v0.8.0
+       Fresh rand v0.8.8
+       Fresh hyper v1.13.1
+       Fresh native-tls v0.2.18
+       Fresh miniz_oxide v0.8.9
+       Fresh num-integer v0.1.47
+       Fresh fdeflate v0.3.7
+       Fresh futures-channel v0.3.34
+       Fresh rfc6979 v0.4.0
+       Fresh tauri-plugin v2.8.1
+       Fresh embed-resource v3.0.12
+       Fresh dispatch2 v0.3.1
+       Fresh hybrid-array v0.4.16
+       Fresh vcpkg v0.2.15
+       Fresh pkg-config v0.3.34
+       Fresh ipnet v2.12.3
+       Fresh spin v0.9.9
+       Fresh tower-layer v0.3.3
+       Fresh tao v0.38.0
+       Fresh lazy_static v1.5.1
+       Fresh hyper-util v0.1.22
+       Fresh ecdsa v0.16.9
+       Fresh tower v0.5.3
+       Fresh tokio-native-tls v0.3.1
+       Fresh tauri-winres v0.3.7
+       Fresh wry v0.58.2
+       Fresh num-iter v0.1.46
+       Fresh png v0.18.1
+       Fresh tauri-codegen v2.8.1
+       Fresh dirs v7.0.0
+       Fresh tauri-runtime v2.13.1
+       Fresh primeorder v0.13.6
+       Fresh http-body-util v0.1.5
+       Fresh cargo_toml v1.0.1
+       Fresh iana-time-zone v0.1.65
+       Fresh keyboard-types v0.8.3
+       Fresh serialize-to-javascript-impl v0.1.2
+       Fresh thiserror-impl v1.0.69
+       Fresh foldhash v0.1.5
+       Fresh static_vcruntime v3.0.0
+       Fresh tauri-runtime-wry v2.14.0
+       Fresh num-bigint-dig v0.8.6
+       Fresh curve25519-dalek v4.1.3
+       Fresh tower-http v0.6.11
+       Fresh chrono v0.4.46
+       Fresh hashbrown v0.15.5
+       Fresh tauri-build v2.8.1
+       Fresh serialize-to-javascript v0.1.2
+       Fresh hyper-tls v0.6.0
+       Fresh thiserror v1.0.69
+       Fresh muda v0.22.2
+       Fresh tauri-macros v2.8.1
+       Fresh getrandom v0.3.4
+       Fresh filetime v0.2.30
+       Fresh crypto-common v0.2.2
+       Fresh block-buffer v0.12.2
+       Fresh window-vibrancy v0.8.1
+       Fresh ed25519 v2.2.3
+       Fresh ordered-float v2.10.1
+       Fresh tokio-util v0.7.20
+       Fresh xattr v1.7.0
+       Fresh pkcs1 v0.7.5
+       Fresh objc2-osa-kit v0.3.2
+       Fresh serde_path_to_error v0.1.20
+       Fresh serde_repr v0.1.21
+       Fresh rustls-pki-types v1.16.0
+       Fresh either v1.19.0
+       Fresh embed_plist v1.2.2
+       Fresh base64 v0.21.7
+       Fresh mime v0.3.18
+       Fresh const-oid v0.10.3
+       Fresh tar v0.4.47
+       Fresh ed25519-dalek v2.2.0
+       Fresh serde-value v0.7.0
+       Fresh cpufeatures v0.3.2
+       Fresh rsa v0.9.10
+       Fresh osakit v0.3.1
+       Fresh itertools v0.10.5
+       Fresh oauth2 v5.0.0
+       Fresh digest v0.11.3
+       Fresh reqwest v0.13.5
+       Fresh tauri v2.13.1
+warning: stripping debug info with `rust-objcopy` failed: signal: 6 (SIGABRT)
+  |
+  = note: dyld[67476]: Library not loaded: @rpath/libLLVM.dylib
+            Referenced from: <0CD2A5EB-71C0-36E9-A5D6-21645D10A1A1> $HOME/.rustup/toolchains/stable-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
+            Reason: tried: '$HOME/.rustup/toolchains/stable-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '$HOME/.rustup/toolchains/stable-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<ws>/run/home/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
+          
+
+       Fresh libsqlite3-sys v0.35.0
+       Fresh hashlink v0.10.0
+       Fresh p384 v0.13.1
+       Fresh p256 v0.13.2
+       Fresh serde_plain v1.0.2
+       Fresh fallible-iterator v0.3.0
+warning: `libravion` (build script) generated 1 warning
+       Fresh minisign-verify v0.3.2
+       Fresh dyn-clone v1.0.20
+       Fresh fallible-streaming-iterator v0.1.9
+       Fresh sha2 v0.11.3
+       Fresh tauri-plugin-updater v2.14.1
+       Fresh openidconnect v4.0.1
+       Fresh rusqlite v0.37.0
+       Dirty libravion v0.2.0-preview.4 (<ws>/src/apps/desktop/src-tauri): the file `src/main.rs` has changed (1798214367.725357000s, 4m 33s after last build at 1798214094.442527283s)
+   Compiling libravion v0.2.0-preview.4 (<ws>/src/apps/desktop/src-tauri)
+     Running `rustc --crate-name Libravion --edition=2021 src/main.rs --error-format=json --json=diagnostic-rendered-ansi,artifacts,future-incompat,unused-externs-silent --crate-type bin --emit=dep-info,link -C opt-level=1 -C embed-bitcode=no --check-cfg 'cfg(docsrs,test)' --check-cfg 'cfg(feature, values())' -C metadata=679b5411c7176648 --out-dir <ws>/src/apps/desktop/src-tauri/target/release/build/libravion/2be910bb44965de8/out -C strip=symbols -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/adler2/7f8fe5601fe3ad2f/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/aho-corasick/c57fe78a91b4fe56/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/alloc-no-stdlib/651cfe32873f0555/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/alloc-stdlib/bb700890c937f4d7/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/anyhow/aa60dd5a2e086d93/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/atomic-waker/421e2ab65f73a073/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/base16ct/f30aa8143f000ba2/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/base64/1558f14502dbd5c5/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/base64/9ed8fe3cb1f69f75/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/base64ct/9926a7e65cf488de/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/bitflags/cb8c7bfedc323433/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/block-buffer/66aed0c21cfb30f6/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/block-buffer/af8351b10f97e52a/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/block2/b3bd1308091bfb98/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/brotli-decompressor/4b762b4a8f7828cf/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/brotli/57e2e84089614b04/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/bytes/17044471f8f58ec0/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/cfb/318039333411184e/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/cfg-if/ed1f2046d5b60b38/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/chrono/9eff071eed4c2ec8/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/const-oid/30da18959928f2f5/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/const-oid/3f0bd10cdc843cc0/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/cookie/94ded425791a9b92/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/core-foundation-sys/e39bf446de57375b/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/core-foundation/f42029c6b25eb489/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/core-graphics-types/788e49c4caa7cee1/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/core-graphics/863f4aecb23dbbb1/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/cpufeatures/25bb1d6a99992d7b/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/cpufeatures/dffa7a93259662ae/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/crc32fast/5551085e169b6d2b/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/crossbeam-channel/e8a762075a6d4dfa/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/crossbeam-utils/47a581efa5f0fb88/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/crypto-bigint/d473ee979253511e/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/crypto-common/5c412068b4a47986/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/crypto-common/a851b8eb572afcf4/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/ctor/d40e55a081f94644/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/curve25519-dalek/6fa9479546272d61/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/der/1b496866129c5343/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/deranged/0c75bca1390bb1b1/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/digest/450091e44c29b9f0/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/digest/ab9d0c1b7e338e6e/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/dirs-sys/1a585194f84c080d/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/dirs/e64aa70a9e2974ad/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/dispatch2/082c5d7516ce22c4/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/displaydoc/5a6566f96b6d00db/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/dpi/d4de8fd29a1c3b8f/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/dunce/7c1772471fc379e6/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/dyn-clone/995dd4d266e7d23b/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/ecdsa/3c0224751b4ffd84/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/ed25519-dalek/cdb0eeeca198f742/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/ed25519/c1716219b19ea82b/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/either/5050a6809dd858c0/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/elliptic-curve/e2bfa7e4bc0a84ed/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/embed_plist/e50faa32614f2739/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/equivalent/c008603bd5a4570f/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/erased-serde/43f9165b58be9c69/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/errno/43cfdcffc233a7b0/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/fallible-iterator/a58eca506ce12da6/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/fallible-streaming-iterator/eac97c96a01e72cf/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/fastrand/a171b88354795bb0/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/fdeflate/a7fda51070ab76e8/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/ff/5b23ff8178ae29c3/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/filetime/339a9725288bee30/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/flate2/78d097858970c091/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/fnv/5cfd79419cbbf701/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/foldhash/cff2a78ea1c2bb9f/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/foreign-types-macros/0b5970a793f094cd/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/foreign-types-shared/b0b22bca5ae71aac/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/foreign-types/d4bfac6515351ee4/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/form_urlencoded/06357d3404b960c9/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/futures-channel/7740a9eaf9142660/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/futures-core/b3aa894c5ea310a2/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/futures-io/931e09e0fa2f587d/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/futures-macro/ec237058767edc82/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/futures-sink/6f82dcdfa976a8e9/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/futures-task/bbbb88d3ea4a0ce2/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/futures-util/ba3f750d0d2a279d/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/generic-array/ad8cae37eb3ab567/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/getrandom/84725dc919457563/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/getrandom/a62d5b7d523f4632/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/getrandom/aa33a3eba012fe42/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/glob/43390cfcf1ca7767/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/group/4988e2cb21d38807/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/hashbrown/4f2ea13e6d58b7b8/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/hashbrown/ed589313beb85c61/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/hashlink/e23ea4b2fba615d8/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/hkdf/a8493b75bf612dd4/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/hmac/b20aa6d22be33e1f/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/http-body-util/ef0dca811c8e9eec/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/http-body/059a7d2c19ede24e/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/http/f96956f33d0b10f0/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/httparse/28124fd4217abcf7/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/hybrid-array/3e448031d441b966/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/hyper-tls/48467d27bab8359a/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/hyper-util/e12f67a863dba3da/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/hyper/36a1e31a49e7e37c/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/iana-time-zone/262e7bf0d89d48e8/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/icu_collections/dd97ef2268fddc5f/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/icu_locale_core/0f625f648a5aa3dc/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/icu_normalizer/8cce65bb2d652772/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/icu_normalizer_data/384f03176cd05476/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/icu_properties/f6edbdce5bfadd60/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/icu_properties_data/ee6c1436ac0327bc/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/icu_provider/0475cfb56ff14d48/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/idna/6a5d005b6d33a276/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/idna_adapter/36a1c3f802b133b6/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/indexmap/1028d75c5c66ba69/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/infer/7d2a962f43cb836e/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/ipnet/7b965bbb15222234/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/itertools/decf49b3db2e8f08/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/itoa/c0214f0cfbd51f07/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/json-patch/138bd9b12ff11a5f/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/jsonptr/62ea0c7a3e7e57df/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/keyboard-types/07cd3fbf9513dc9b/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/lazy_static/62a8d1e4076eb1fa/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/libc/eacbbd764d116223/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/libm/c133858a079aa5e0/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/libsqlite3-sys/76d2cc3340cc2ee0/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/litemap/08335959a2cd66ab/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/log/6cc45961a48de304/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/memchr/39be13c82af433dd/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/mime/7471be13f8e48168/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/minisign-verify/92895f4a85c61f4d/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/miniz_oxide/8f0a3ac09f7edc34/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/miniz_oxide/f8f1004f3766ac8b/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/mio/c0fd18f40972b97e/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/muda/82f848cdb6626028/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/native-tls/7a40b6a3ed22070f/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/num-bigint-dig/a28406a3e4d70e2b/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/num-conv/59dfc4cbe9dcfa15/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/num-integer/a6db2e737ddaac34/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/num-iter/d0c92f55004b1542/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/num-traits/9caf7d344a2442e0/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/oauth2/96a1e66830a467ac/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/objc2-app-kit/6210eca14ff1f0f4/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/objc2-core-foundation/da0ad13b7f43509d/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/objc2-encode/39d25854cdf761e0/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/objc2-exception-helper/a1ea583ee76d2c09/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/objc2-foundation/280648a4be665caf/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/objc2-osa-kit/52dd96ffdc3ba54e/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/objc2-quartz-core/fcff0af782bfd6a5/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/objc2-web-kit/251f1becac009864/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/objc2/6bc7ca2f2f345d7b/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/once_cell/63f9f5a5212ed9aa/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/option-ext/6942db9df0ecbc36/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/ordered-float/1cd7698165af9bd1/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/osakit/e24f0291a62de500/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/p256/962e60dc073b9a95/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/p384/209de4262f6c0cff/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/pem-rfc7468/2724275a03910b9c/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/percent-encoding/f2f83d41977a47dc/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/phf/eb2ff38117c179ce/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/phf_macros/0e4d620f69f0927c/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/phf_shared/a6737b97906e1026/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/pin-project-lite/2256051de016bd87/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/pkcs1/e0072ef6696b3855/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/pkcs8/b352cb0332291c82/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/plist/27f3e5d459a82700/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/png/8894a2a805b0000a/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/potential_utf/69dd46b364f7f3df/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/powerfmt/9dc2de1ecbfebe2a/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/ppv-lite86/bf78ecd6e8ecdfc5/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/primeorder/063522539785879c/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/quick-xml/8dfadd4a3a90f284/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/rand/62395086eb138e82/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/rand_chacha/691d31244b3b0def/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/rand_core/29d92a7983be9f08/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/raw-window-handle/657f2abf42d7423c/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/regex-automata/f103e4583cac543d/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/regex-syntax/287b128f06029a8c/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/regex/b8af8f511e5ce76a/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/reqwest/17d8b73906554bdb/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/rfc6979/8c3da1b2e2c1a736/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/rsa/79adb4dcd85eb625/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/rustix/b996f4e0065b962f/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/rustls-pki-types/eb55bfdee44b302a/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/same-file/4726c5f42ddc8c47/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/sec1/546819f7f73aeb8c/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/security-framework-sys/b003cd5afec788b2/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/security-framework/07719c5d0ba4dad6/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/semver/620a69c9034f051e/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/serde-untagged/c774e7ae2fdb96dc/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/serde-value/a32b495a80fd421c/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/serde/704b02995181227c/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/serde_core/703a9963503ce977/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/serde_derive/1b335a652c2f2039/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/serde_json/36e23585be9fddb1/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/serde_path_to_error/bab7ffbda5548bf6/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/serde_plain/519502ada69daa2f/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/serde_repr/dd13e09a2cad2ccb/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/serde_spanned/a4a98514b5b903c3/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/serde_with/dda2dc1dfa5de70a/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/serde_with_macros/f2fcc806b81f654a/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/serialize-to-javascript-impl/42f66939bf259f44/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/serialize-to-javascript/0ce551df0a9dcf9f/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/sha2/2457e6139df40b74/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/signature/a67a9433a683a247/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/simd-adler32/d1739353d8ab43ef/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/siphasher/d99662d6371252d4/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/slab/788662057553df05/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/smallvec/3311094b1dc6e72a/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/socket2/59a0a20c3072d68d/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/spin/97d3887f5dd5f1d1/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/spki/9ebb16248e931519/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/stable_deref_trait/0c5567b604b1cfe6/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/subtle/5b2e635a9af79e2a/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/sync_wrapper/e5e90d085a81993c/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/system-configuration-sys/3e82d239f5e23dfe/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/system-configuration/8ed40381f294ef0b/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/tao/da3272075c2eb178/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/tar/b2d6a531e37967f3/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/tauri-macros/095cb9051b197dc2/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/tauri-runtime-wry/244d6ddb044ccc76/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/tauri-runtime/672e8d18644cb588/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/tauri-utils/79843fce9d11df2b/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/tauri/37c2a212885eaaf3/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/tempfile/e58cda575de9d136/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/thiserror-impl/6eba13524f940568/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/thiserror-impl/c5a325b20d537e5e/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/thiserror/4a371071f902b818/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/thiserror/76b1dd348e2fb2f3/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/time-core/aeb17a68bf8a7e17/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/time-macros/55860bb971465d16/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/time/a028268f2bb1ce5d/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/tinystr/9f2d74b9341ee8e0/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/tokio-native-tls/765ad501fdbe70c4/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/tokio-util/96491c5604714cb3/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/tokio/07fd4b749ce09457/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/toml/9067a6168a1092f7/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/toml_datetime/f120f54dcbaebbfc/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/toml_parser/586e018bd2d953cf/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/toml_writer/0ab03d263b78e52f/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/tower-http/f5f4344a6c1c7e5f/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/tower-layer/10af5ad104048693/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/tower-service/5dd1295a2fca7dbb/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/tower/7a2973efb4053c86/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/tracing-core/0a10b5200bcdf459/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/tracing/56857374866b4356/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/try-lock/d722f9bd428c92a6/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/typeid/f05ba183a240f140/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/typenum/8c5e11fb70b58b40/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/url/81a30ed1300c894f/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/urlpattern/66135c84b5d73f0e/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/utf8_iter/189228e591d089dd/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/utf_types/c788cfdb66d23f12/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/uuid/c2442998d0cc65d3/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/walkdir/42164998ce246caa/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/want/b22e31313f5bcfa9/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/web-time/784a81338d8163cd/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/window-vibrancy/fece66c31a24b598/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/winnow/8a8b8dc981252eda/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/writeable/3ec737be969577e7/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/wry/1583d295d8369dd1/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/xattr/4ce0f91f84e55e9e/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/yoke-derive/bff996058ccc27c5/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/yoke/e093aed76f413357/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/zerocopy/c8f717a015aa4417/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/zerofrom-derive/e09232ab8d037da7/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/zerofrom/fd24a08b3a96d1ca/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/zeroize/a74f3ec19f4d2cae/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/zerotrie/1627e76083b6afb5/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/zerovec-derive/9fecb68da237bebf/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/zerovec/6bd8860ba8854e08/out -L dependency=<ws>/src/apps/desktop/src-tauri/target/release/build/zmij/0b8c92f9e19a498a/out --extern base64=<ws>/src/apps/desktop/src-tauri/target/release/build/base64/9ed8fe3cb1f69f75/out/libbase64-9ed8fe3cb1f69f75.rlib --extern httparse=<ws>/src/apps/desktop/src-tauri/target/release/build/httparse/28124fd4217abcf7/out/libhttparse-28124fd4217abcf7.rlib --extern openidconnect=<ws>/src/apps/desktop/src-tauri/target/release/build/openidconnect/96bc89835ba6e2d5/out/libopenidconnect-96bc89835ba6e2d5.rlib --extern reqwest=<ws>/src/apps/desktop/src-tauri/target/release/build/reqwest/17d8b73906554bdb/out/libreqwest-17d8b73906554bdb.rlib --extern rusqlite=<ws>/src/apps/desktop/src-tauri/target/release/build/rusqlite/6403d28fa6682734/out/librusqlite-6403d28fa6682734.rlib --extern semver=<ws>/src/apps/desktop/src-tauri/target/release/build/semver/620a69c9034f051e/out/libsemver-620a69c9034f051e.rlib --extern serde=<ws>/src/apps/desktop/src-tauri/target/release/build/serde/704b02995181227c/out/libserde-704b02995181227c.rlib --extern serde_json=<ws>/src/apps/desktop/src-tauri/target/release/build/serde_json/36e23585be9fddb1/out/libserde_json-36e23585be9fddb1.rlib --extern sha2=<ws>/src/apps/desktop/src-tauri/target/release/build/sha2/412d496d5d0bc45c/out/libsha2-412d496d5d0bc45c.rlib --extern subtle=<ws>/src/apps/desktop/src-tauri/target/release/build/subtle/5b2e635a9af79e2a/out/libsubtle-5b2e635a9af79e2a.rlib --extern tauri=<ws>/src/apps/desktop/src-tauri/target/release/build/tauri/37c2a212885eaaf3/out/libtauri-37c2a212885eaaf3.rlib --extern tauri_plugin_updater=<ws>/src/apps/desktop/src-tauri/target/release/build/tauri-plugin-updater/48d4edefe404428b/out/libtauri_plugin_updater-48d4edefe404428b.rlib --extern url=<ws>/src/apps/desktop/src-tauri/target/release/build/url/81a30ed1300c894f/out/liburl-81a30ed1300c894f.rlib --force-warn=unused_crate_dependencies -L native=<ws>/src/apps/desktop/src-tauri/target/release/build/libsqlite3-sys/da7143070c8db17a/out -L native=<ws>/src/apps/desktop/src-tauri/target/release/build/objc2-exception-helper/cc3e94aadae29008/out --cfg desktop --check-cfg 'cfg(desktop)' --check-cfg 'cfg(mobile)' --check-cfg 'cfg(dev)'`
+warning: unused import: `PathBuf`
+ --> src/project_folder.rs:1:23
+  |
+1 | use std::path::{Path, PathBuf};
+  |                       ^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `fs::File`
+ --> src/project_folder_git.rs:1:11
+  |
+1 | use std::{fs::File, io::Read, path::Path};
+  |           ^^^^^^^^
+
+warning: unused import: `io::Read`
+ --> src/project_folder_git.rs:1:21
+  |
+1 | use std::{fs::File, io::Read, path::Path};
+  |                     ^^^^^^^^
+
+warning: unused variable: `folder`
+   --> src/engineering/mod.rs:273:25
+    |
+273 |                     let folder = db
+    |                         ^^^^^^ help: if this is intentional, prefix it with an underscore: `_folder`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `chat_only_launch_spec` is never used
+    --> src/agent_adapter/dsh_acp.rs:2484:15
+     |
+2484 | pub(crate) fn chat_only_launch_spec(probe: &DshInstallProbe, runtime_root: &str, workspace: &str, credential_ref: &str, model: &st...
+     |               ^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: field `id` is never read
+  --> src/dsh_live_unsupported.rs:41:9
+   |
+40 |     Resume {
+   |     ------ field in this variant
+41 |         id: String,
+   |         ^^
+
+warning: fields `id`, `key`, and `value` are never read
+  --> src/dsh_live_unsupported.rs:44:9
+   |
+43 |     Select {
+   |     ------ fields in this variant
+44 |         id: String,
+   |         ^^
+45 |         key: String,
+   |         ^^^
+46 |         value: String,
+   |         ^^^^^
+
+warning: fields `id`, `request`, and `text` are never read
+  --> src/dsh_live_unsupported.rs:49:9
+   |
+48 |     Send {
+   |     ---- fields in this variant
+49 |         id: String,
+   |         ^^
+50 |         request: String,
+   |         ^^^^^^^
+51 |         text: String,
+   |         ^^^^
+
+warning: fields `id` and `request` are never read
+  --> src/dsh_live_unsupported.rs:54:9
+   |
+53 |     Cancel {
+   |     ------ fields in this variant
+54 |         id: String,
+   |         ^^
+55 |         request: String,
+   |         ^^^^^^^
+
+warning: field `id` is never read
+  --> src/dsh_live_unsupported.rs:58:9
+   |
+57 |     Reconcile {
+   |     --------- field in this variant
+58 |         id: String,
+   |         ^^
+
+warning: variants `Low`, `High`, and `System` are never constructed
+  --> src/native.rs:63:5
+   |
+62 | pub enum IntegrityLevel {
+   |          -------------- variants in this enum
+63 |     Low,
+   |     ^^^
+64 |     Medium,
+65 |     High,
+   |     ^^^^
+66 |     System,
+   |     ^^^^^^
+   |
+   = note: `IntegrityLevel` has derived impls for the traits `Debug` and `Clone`, but these are intentionally ignored during dead code analysis
+
+warning: method `bind_project_folder` is never used
+   --> src/store.rs:214:12
+    |
+ 81 | impl Store {
+    | ---------- method in this implementation
+...
+214 |     pub fn bind_project_folder(&mut self, project_id: i64, path: &str) -> Result<crate::project_folder::ProjectFolder> {
+    |            ^^^^^^^^^^^^^^^^^^^
+
+warning: function `packed_ref` is never used
+   --> src/project_folder_git.rs:121:4
+    |
+121 | fn packed_ref(source: &str, expected: &str) -> Option<String> {
+    |    ^^^^^^^^^^
+
+warning: function `find_origin` is never used
+   --> src/project_folder_git.rs:129:4
+    |
+129 | fn find_origin(source: &str) -> Option<String> {
+    |    ^^^^^^^^^^^
+
+warning: function `parse_head` is never used
+   --> src/project_folder_git.rs:152:8
+    |
+152 | pub fn parse_head(input: &str) -> Option<String> {
+    |        ^^^^^^^^^^
+
+warning: function `is_oid` is never used
+   --> src/project_folder_git.rs:164:4
+    |
+164 | fn is_oid(s: &str) -> bool {
+    |    ^^^^^^
+
+warning: function `safe_component` is never used
+   --> src/project_folder_git.rs:168:4
+    |
+168 | fn safe_component(c: &str) -> bool {
+    |    ^^^^^^^^^^^^^^
+
+warning: function `redact_remote` is never used
+   --> src/project_folder_git.rs:180:8
+    |
+180 | pub fn redact_remote(value: &str) -> Option<String> {
+    |        ^^^^^^^^^^^^^
+
+warning: function `call_live_list_issues_authorized` is never used
+    --> src/github_mcp.rs:1327:8
+     |
+1327 | pub fn call_live_list_issues_authorized(
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `call_live_list_issues` is never used
+    --> src/github_mcp.rs:1340:8
+     |
+1340 | pub fn call_live_list_issues(
+     |        ^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `snapshot_valid` is never used
+    --> src/updates.rs:1285:8
+     |
+ 742 | impl Service {
+     | ------------ method in this implementation
+...
+1285 |     fn snapshot_valid(&self, id: &str) -> bool {
+     |        ^^^^^^^^^^^^^^
+
+warning: stripping debug info with `rust-objcopy` failed: signal: 6 (SIGABRT)
+  |
+  = note: dyld[72043]: Library not loaded: @rpath/libLLVM.dylib
+            Referenced from: <0CD2A5EB-71C0-36E9-A5D6-21645D10A1A1> $HOME/.rustup/toolchains/stable-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
+            Reason: tried: '$HOME/.rustup/toolchains/stable-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '$HOME/.rustup/toolchains/stable-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<ws>/run/home/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
+          
+
+warning: `libravion` (bin "Libravion") generated 22 warnings (run `cargo fix --bin "Libravion" -p libravion` to apply 3 suggestions)
+    Finished `release` profile [optimized] target(s) in 11.93s

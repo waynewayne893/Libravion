@@ -1,0 +1,11 @@
+apps/desktop/src-tauri/target/release/Libravion: Mach-O 64-bit executable arm64
+bytes=24492280 mode=-rwxr-xr-x
+1e33778178269d07346a1ecf757cdb123db59de1dc6b52888a293a7e89ae47c3  apps/desktop/src-tauri/target/release/Libravion
+nm_symbol_count=52489
+CodeDirectory v=20400 size=189986 flags=0x20002(adhoc,linker-signed) hashes=5934+0 location=embedded
+Signature=adhoc
+segment __DATA 32768
+segment __DATA_CONST 262144
+segment __LINKEDIT 8239352
+segment __PAGEZERO 0
+segment __TEXT 15958016

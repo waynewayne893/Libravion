@@ -1,0 +1,47 @@
+label=A mode=net
+date_utc=2026-12-25T15:52:09Z
+sw_vers:
+ProductName:		macOS
+ProductVersion:		27.3.1
+BuildVersion:		26C91
+uname:
+Darwin <host> 27.3.0 Darwin Kernel Version 27.3.0: Sat Nov 14 16:57:33 PST 2026; root:xnu-13432.61.2~6/RELEASE_ARM64_T8152 arm64
+cpu: Apple M6 ncpu=12 memsize=17179869184
+rustc:
+rustc 1.100.1 (20ddd0171 2026-11-25)
+binary: rustc
+commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+commit-date: 2026-11-25
+host: aarch64-apple-darwin
+release: 1.100.1
+LLVM version: 23.1.5
+cargo:
+cargo 1.100.1 (3acc79c0c 2026-11-05)
+node: v24.24.0
+npm: 11.21.3
+clang:
+Apple clang version 21.0.0 (clang-2100.5.3.3)
+Target: arm64-apple-darwin27.3.0
+Thread model: posix
+InstalledDir: /Library/Developer/CommandLineTools/usr/bin
+sdkroot: /Library/Developer/CommandLineTools/SDKs/MacOSX.sdk
+head: c191bea44265433313ee2bbe2c133a92e620b4c1
+status_before (empty means clean):
+environment:
+CARGO_HOME=<ws>/run/cargo-home
+CARGO_TERM_COLOR=never
+HOME=<ws>/run/home
+LANG=en_US.UTF-8
+LC_ALL=en_US.UTF-8
+NO_COLOR=1
+OLDPWD=<ws>/src
+PATH=$HOME/.rustup/toolchains/stable-aarch64-apple-darwin/bin:$HOME/.local/state/fnm_multishells/8605_1798203640375/bin:/usr/bin:/bin:/usr/sbin:/sbin
+PWD=<ws>/src
+SHLVL=1
+TMPDIR=<ws>/run/tmp
+_=/usr/bin/env
+npm_config_audit=false
+npm_config_cache=<ws>/run/npm-cache
+npm_config_fund=false
+npm_config_update_notifier=false
+npm_config_yes=false

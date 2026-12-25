@@ -1,0 +1,2 @@
+alive=1
+ 6880  6830  89840 <ws>/run/wt-ctl/repo/apps/desktop/src-tauri/target/release/Libravion

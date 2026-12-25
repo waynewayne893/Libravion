@@ -1,0 +1,25 @@
+[T5R3] merge d9ba3d90a0b9961bbc20da5a45cc9c2355a5a62c rc=0 -> HEAD=09daf9cf76770531f599ff57e53d743b61ab51fc tree=568ae4de9b361f95df0309405db4f6811caee4c9
+    Merge made by the 'ort' strategy.
+[T6R3] merge 9d95fb78d9553d3a587f04504dd214521bac1429 rc=0 -> HEAD=7d9f213c77b25205e7366b84168dcfe8d09d41bc tree=5be3f89e177b4fdc9e1ac6bd09d153f746124baf
+    Merge made by the 'ort' strategy.
+[layout] merge 4ccf743b51b36ea0857e3aabfd8b6d01327fd2db rc=0 -> HEAD=d3b355008d182905434731d65771111b8daba5b7 tree=d6298957c5a16f7ed4c8cc010600e080d6eca6e9
+    Merge made by the 'ort' strategy.
+[perf-evidence] merge 7ecb13188661182faa5a93702bd8496d386dfd67 rc=0 -> HEAD=801fc31f9dc0d6c931b155746a665fd7df6d85dd tree=66fbb53c179c13520fa0a8adf2dc77b2340da161
+    Merge made by the 'ort' strategy.
+[navigation] merge 865a43f60959aeabf1ce823b42145aa57cf8db3e rc=0 -> HEAD=e6d29a22d94f9af5ec461a523d180da8621098ab tree=575acddb2f06ce9561eb4cb815bced7318b8503b
+    Merge made by the 'ort' strategy.
+[persist-wording] merge 8c8b4fa659a8e3536a787ba610506b3ce1c94bef rc=0 -> HEAD=c3ce4bd90d46e820ec427498d935656130fbc6c4 tree=996f32e0fccee4e1a130653150df4f614b7ba99c
+    Auto-merging apps/desktop/src-tauri/src/main.rs
+    Merge made by the 'ort' strategy.
+[win-isolation] merge 48f2bee98717e4b9bf4d486548480afd05fd37be rc=0 -> HEAD=7cc4025852518ee903dec6a3f5aaa7804f48f99e tree=e4442725380ade87ea29c4d36c0e13961ee5150a
+    Merge made by the 'ort' strategy.
+7cc4025 c3ce4bd 48f2bee | Merge commit '48f2bee98717e4b9bf4d486548480afd05fd37be' into HEAD
+c3ce4bd e6d29a2 8c8b4fa | Merge commit '8c8b4fa659a8e3536a787ba610506b3ce1c94bef' into HEAD
+e6d29a2 801fc31 865a43f | Merge commit '865a43f60959aeabf1ce823b42145aa57cf8db3e' into HEAD
+801fc31 d3b3550 7ecb131 | Merge commit '7ecb13188661182faa5a93702bd8496d386dfd67' into HEAD
+d3b3550 7d9f213 4ccf743 | Merge commit '4ccf743b51b36ea0857e3aabfd8b6d01327fd2db' into HEAD
+7d9f213 09daf9c 9d95fb7 | Merge commit '9d95fb78d9553d3a587f04504dd214521bac1429' into HEAD
+09daf9c 0b3921c d9ba3d9 | Merge commit 'd9ba3d90a0b9961bbc20da5a45cc9c2355a5a62c' into HEAD
+0b3921c 85d73e9 | docs(delivery): record S01-WS02 event/state contract evidence
+85d73e9 89a6306 | feat(contract): freeze runtime and preview state contract (S01-WS02 T3/T4)
+final: HEAD=7cc4025852518ee903dec6a3f5aaa7804f48f99e tree=e4442725380ade87ea29c4d36c0e13961ee5150a

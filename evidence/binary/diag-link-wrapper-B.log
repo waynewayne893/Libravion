@@ -1,0 +1,503 @@
+   Compiling proc-macro2 v1.0.107
+   Compiling unicode-ident v1.0.27
+   Compiling quote v1.0.47
+   Compiling libc v0.2.191
+   Compiling serde_core v1.0.230
+   Compiling icu_normalizer_data v2.4.0
+   Compiling cfg-if v1.0.5
+   Compiling icu_properties_data v2.4.0
+   Compiling zmij v1.0.23
+   Compiling siphasher v1.0.5
+   Compiling shlex v2.0.1
+   Compiling version_check v0.9.5
+   Compiling find-msvc-tools v0.1.18
+   Compiling memchr v2.8.4
+   Compiling phf_shared v0.14.0
+   Compiling cc v1.14.0
+   Compiling stable_deref_trait v1.2.1
+   Compiling zeroize v1.9.2
+   Compiling fastrand v2.5.0
+   Compiling autocfg v1.5.2
+   Compiling smallvec v1.16.6
+   Compiling phf_generator v0.14.0
+   Compiling typenum v1.20.1
+   Compiling serde v1.0.230
+   Compiling thiserror v2.0.21
+   Compiling getrandom v0.4.4
+   Compiling itoa v1.0.19
+   Compiling typeid v1.0.3
+   Compiling generic-array v0.14.9
+   Compiling time-core v0.1.9
+   Compiling strsim v0.11.1
+   Compiling ident_case v1.0.1
+   Compiling num-conv v0.2.2
+   Compiling writeable v0.6.4
+   Compiling syn v3.0.10
+   Compiling syn v2.0.119
+   Compiling utf_types v1.0.0
+   Compiling bitflags v2.13.2
+   Compiling const-oid v0.9.6
+   Compiling litemap v0.8.3
+   Compiling erased-serde v0.4.11
+   Compiling serde_json v1.0.157
+   Compiling utf8_iter v1.1.0
+   Compiling parking_lot_core v0.9.12
+   Compiling subtle v2.6.1
+   Compiling scopeguard v1.2.0
+   Compiling core-foundation-sys v0.8.7
+   Compiling new_debug_unreachable v1.0.6
+   Compiling anyhow v1.0.105
+   Compiling bytes v1.12.2
+   Compiling lock_api v0.4.14
+   Compiling string_cache_codegen v0.11.2
+   Compiling objc2-exception-helper v0.1.1
+   Compiling phf_codegen v0.14.0
+   Compiling objc2 v0.6.5
+   Compiling precomputed-hash v0.1.1
+   Compiling parking_lot v0.12.5
+   Compiling web_atoms v0.3.0
+   Compiling getrandom v0.2.17
+   Compiling objc2-encode v4.1.0
+   Compiling winnow v1.0.5
+   Compiling rand_core v0.6.4
+   Compiling string_cache v0.11.0
+   Compiling semver v1.0.28
+   Compiling serde_spanned v1.1.3
+   Compiling toml_parser v1.1.7+spec-1.1.0
+   Compiling toml_datetime v1.1.3+spec-1.1.0
+   Compiling block-buffer v0.10.4
+   Compiling crypto-common v0.1.6
+   Compiling toml_writer v1.2.0+spec-1.1.0
+   Compiling log v0.4.35
+   Compiling dtoa v1.0.11
+   Compiling percent-encoding v2.3.2
+   Compiling digest v0.10.7
+   Compiling uuid v1.29.3
+   Compiling dtoa-short v0.3.5
+   Compiling form_urlencoded v1.2.3
+   Compiling tendril v0.5.1
+   Compiling toml v1.2.3+spec-1.1.0
+   Compiling indexmap v1.9.3
+   Compiling aho-corasick v1.1.5
+   Compiling camino v1.2.6
+   Compiling alloc-no-stdlib v3.0.0
+   Compiling regex-syntax v0.8.12
+   Compiling alloc-stdlib v0.3.0
+   Compiling http v1.6.0
+   Compiling servo_arc v0.5.0
+   Compiling deranged v0.5.9
+   Compiling equivalent v1.0.3
+   Compiling web-time v1.1.0
+   Compiling hashbrown v0.12.3
+   Compiling base64ct v1.8.3
+   Compiling fnv v1.0.7
+   Compiling rustc-hash v2.1.4
+   Compiling powerfmt v0.2.1
+   Compiling synstructure v0.14.0
+   Compiling darling_core v0.24.1
+   Compiling serde_derive_internals v0.29.1
+   Compiling block2 v0.6.2
+   Compiling bit-vec v0.10.2
+   Compiling hashbrown v0.17.2
+   Compiling schemars v0.8.22
+   Compiling pem-rfc7468 v0.7.0
+   Compiling bit-set v0.11.1
+   Compiling objc2-core-foundation v0.3.2
+   Compiling time v0.3.55
+   Compiling cfb v0.14.0
+   Compiling indexmap v2.15.0
+   Compiling brotli-decompressor v6.4.2
+   Compiling regex-automata v0.4.19
+   Compiling cargo-platform v0.3.3
+   Compiling zerofrom-derive v0.1.8
+   Compiling yoke-derive v0.8.4
+   Compiling serde_derive v1.0.230
+   Compiling zerovec-derive v0.11.7
+   Compiling displaydoc v0.2.7
+   Compiling phf_macros v0.14.0
+   Compiling thiserror-impl v2.0.21
+   Compiling derive_more-impl v2.1.1
+   Compiling cssparser-macros v0.7.1
+   Compiling schemars_derive v0.8.22
+   Compiling zerofrom v0.1.8
+   Compiling phf v0.14.0
+   Compiling quick-xml v0.42.0
+   Compiling yoke v0.8.4
+   Compiling zerovec v0.11.9
+   Compiling zerotrie v0.2.5
+   Compiling derive_more v2.1.1
+   Compiling darling_macro v0.24.1
+   Compiling markup5ever v0.40.0
+   Compiling cssparser v0.38.0
+   Compiling regex v1.13.2
+   Compiling html5ever v0.40.1
+   Compiling foldhash v0.2.0
+   Compiling tauri-utils v2.11.1
+   Compiling darling v0.24.1
+   Compiling base64 v0.21.7
+   Compiling dunce v1.0.5
+   Compiling crc32fast v1.5.6
+   Compiling tinystr v0.8.5
+   Compiling potential_utf v0.1.6
+   Compiling serde_with_macros v3.25.0
+   Compiling base64 v0.23.1
+   Compiling icu_locale_core v2.4.0
+   Compiling icu_collections v2.4.0
+   Compiling selectors v0.41.0
+   Compiling same-file v1.0.6
+   Compiling dyn-clone v1.0.20
+   Compiling pin-project-lite v0.2.19
+   Compiling walkdir v2.5.1
+   Compiling brotli v9.1.5
+   Compiling swift-rs v1.0.9
+   Compiling icu_provider v2.4.0
+   Compiling jsonptr v0.8.2
+   Compiling serde_with v3.25.0
+   Compiling dom_query v0.30.0
+   Compiling icu_properties v2.4.0
+   Compiling icu_normalizer v2.4.0
+   Compiling json-patch v5.0.0
+   Compiling cargo_metadata v0.23.1
+   Compiling plist v1.10.5
+   Compiling objc2-foundation v0.3.2
+   Compiling infer v0.22.0
+   Compiling serde-untagged v0.1.9
+   Compiling der v0.7.10
+   Compiling core-foundation v0.10.1
+   Compiling idna_adapter v1.2.2
+   Compiling glob v0.3.4
+   Compiling idna v1.1.0
+   Compiling ctor v1.0.14
+   Compiling futures-core v0.3.34
+   Compiling libm v0.2.16
+   Compiling url v2.5.9
+   Compiling mio v1.2.6
+   Compiling socket2 v0.6.7
+   Compiling num-traits v0.2.19
+   Compiling tokio v1.54.2
+   Compiling urlpattern v0.6.0
+   Compiling spki v0.7.3
+   Compiling rustc_version v0.4.1
+   Compiling pkcs8 v0.10.2
+   Compiling rustix v1.1.6
+   Compiling simd-adler32 v0.3.10
+   Compiling cpufeatures v0.3.2
+   Compiling errno v0.3.15
+   Compiling time-macros v0.2.32
+   Compiling zerocopy v0.8.66
+   Compiling futures-sink v0.3.34
+   Compiling adler2 v2.0.1
+   Compiling hybrid-array v0.4.16
+   Compiling hmac v0.12.1
+   Compiling crossbeam-utils v0.8.23
+   Compiling miniz_oxide v0.9.1
+   Compiling dpi v0.1.2
+   Compiling futures-macro v0.3.34
+   Compiling http-body v1.1.0
+   Compiling signature v2.2.0
+   Compiling ff v0.13.1
+   Compiling cookie v0.18.4
+   Compiling httparse v1.10.1
+   Compiling system-configuration-sys v0.6.0
+   Compiling slab v0.4.12
+   Compiling raw-window-handle v0.6.2
+   Compiling futures-io v0.3.34
+   Compiling futures-task v0.3.34
+   Compiling heck v0.5.0
+   Compiling base16ct v0.2.0
+   Compiling sec1 v0.7.3
+   Compiling futures-util v0.3.34
+   Compiling ppv-lite86 v0.2.21
+   Compiling group v0.13.0
+   Compiling flate2 v1.1.11
+   Compiling crypto-common v0.2.2
+   Compiling block-buffer v0.12.2
+   Compiling hkdf v0.12.4
+   Compiling miniz_oxide v0.8.9
+   Compiling fdeflate v0.3.7
+   Compiling sync_wrapper v1.0.3
+   Compiling foreign-types-macros v0.2.4
+   Compiling crypto-bigint v0.5.5
+   Compiling security-framework-sys v2.17.0
+   Compiling cpufeatures v0.2.17
+   Compiling option-ext v0.2.0
+   Compiling once_cell v1.21.4
+   Compiling try-lock v0.2.5
+   Compiling const-oid v0.10.3
+   Compiling native-tls v0.2.18
+   Compiling tower-service v0.3.3
+   Compiling foreign-types-shared v0.3.1
+   Compiling tempfile v3.27.0
+   Compiling elliptic-curve v0.13.8
+   Compiling foreign-types v0.5.0
+   Compiling digest v0.11.3
+   Compiling want v0.3.2
+   Compiling dirs-sys v0.5.0
+   Compiling security-framework v3.7.0
+   Compiling sha2 v0.10.9
+   Compiling png v0.18.1
+   Compiling crossbeam-channel v0.5.17
+   Compiling wry v0.58.2
+   Compiling objc2-quartz-core v0.3.2
+   Compiling rand_chacha v0.3.1
+   Compiling objc2-app-kit v0.3.2
+   Compiling core-graphics-types v0.2.0
+   Compiling tracing-core v0.1.37
+   Compiling byteorder v1.5.1
+   Compiling atomic-waker v1.1.2
+   Compiling tauri-runtime v2.13.1
+   Compiling hyper v1.13.1
+   Compiling ico v0.6.0
+   Compiling tracing v0.1.44
+   Compiling core-graphics v0.25.0
+   Compiling rand v0.8.8
+   Compiling system-configuration v0.8.0
+   Compiling sha2 v0.11.3
+   Compiling dirs v7.0.0
+   Compiling tauri-plugin v2.8.1
+   Compiling rfc6979 v0.4.0
+   Compiling futures-channel v0.3.34
+   Compiling tauri v2.13.1
+   Compiling num-integer v0.1.47
+   Compiling curve25519-dalek v4.1.3
+   Compiling embed-resource v3.0.12
+   Compiling dispatch2 v0.3.1
+   Compiling filetime v0.2.30
+   Compiling thiserror v1.0.69
+   Compiling muda v0.22.2
+   Compiling pkg-config v0.3.34
+   Compiling getrandom v0.3.4
+   Compiling ipnet v2.12.3
+   Compiling spin v0.9.9
+   Compiling num-bigint-dig v0.8.6
+   Compiling tower-layer v0.3.3
+   Compiling vcpkg v0.2.15
+   Compiling tauri-runtime-wry v2.14.0
+   Compiling tower v0.5.3
+   Compiling hyper-util v0.1.22
+   Compiling lazy_static v1.5.1
+   Compiling libsqlite3-sys v0.35.0
+   Compiling num-iter v0.1.46
+   Compiling tauri-winres v0.3.7
+   Compiling tauri-plugin-updater v2.14.1
+   Compiling ecdsa v0.16.9
+   Compiling tauri-codegen v2.8.1
+   Compiling tokio-native-tls v0.3.1
+   Compiling primeorder v0.13.6
+   Compiling http-body-util v0.1.5
+   Compiling keyboard-types v0.8.3
+   Compiling cargo_toml v1.0.1
+   Compiling thiserror-impl v1.0.69
+   Compiling serialize-to-javascript-impl v0.1.2
+   Compiling iana-time-zone v0.1.65
+   Compiling foldhash v0.1.5
+   Compiling static_vcruntime v3.0.0
+   Compiling hashbrown v0.15.5
+   Compiling chrono v0.4.46
+   Compiling serialize-to-javascript v0.1.2
+   Compiling hyper-tls v0.6.0
+   Compiling tauri-build v2.8.1
+   Compiling objc2-web-kit v0.3.2
+   Compiling tao v0.38.0
+   Compiling tauri-macros v2.8.1
+   Compiling window-vibrancy v0.8.1
+   Compiling objc2-osa-kit v0.3.2
+   Compiling tower-http v0.6.11
+   Compiling tokio-util v0.7.20
+   Compiling ed25519 v2.2.3
+   Compiling xattr v1.7.0
+   Compiling ordered-float v2.10.1
+   Compiling pkcs1 v0.7.5
+   Compiling serde_repr v0.1.21
+   Compiling serde_path_to_error v0.1.20
+   Compiling rustls-pki-types v1.16.0
+   Compiling either v1.19.0
+   Compiling embed_plist v1.2.2
+   Compiling mime v0.3.18
+   Compiling oauth2 v5.0.0
+   Compiling itertools v0.10.5
+   Compiling reqwest v0.13.5
+   Compiling rsa v0.9.10
+   Compiling serde-value v0.7.0
+   Compiling tar v0.4.47
+   Compiling ed25519-dalek v2.2.0
+   Compiling osakit v0.3.1
+   Compiling libravion v0.2.0-preview.4 (<ws>/run/wt-b/repo/apps/desktop/src-tauri)
+   Compiling hashlink v0.10.0
+   Compiling p256 v0.13.2
+   Compiling p384 v0.13.1
+   Compiling serde_plain v1.0.2
+   Compiling fallible-streaming-iterator v0.1.9
+   Compiling minisign-verify v0.3.2
+   Compiling fallible-iterator v0.3.0
+   Compiling openidconnect v4.0.1
+   Compiling rusqlite v0.37.0
+warning: unused import: `PathBuf`
+ --> src/project_folder.rs:1:23
+  |
+1 | use std::path::{Path, PathBuf};
+  |                       ^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `fs::File`
+ --> src/project_folder_git.rs:1:11
+  |
+1 | use std::{fs::File, io::Read, path::Path};
+  |           ^^^^^^^^
+
+warning: unused import: `io::Read`
+ --> src/project_folder_git.rs:1:21
+  |
+1 | use std::{fs::File, io::Read, path::Path};
+  |                     ^^^^^^^^
+
+warning: unused variable: `folder`
+   --> src/engineering/mod.rs:273:25
+    |
+273 |                     let folder = db
+    |                         ^^^^^^ help: if this is intentional, prefix it with an underscore: `_folder`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `chat_only_launch_spec` is never used
+    --> src/agent_adapter/dsh_acp.rs:2484:15
+     |
+2484 | pub(crate) fn chat_only_launch_spec(probe: &DshInstallProbe, runtime_root: &str, workspace: &str, credential_ref: &str, model: &st...
+     |               ^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: field `id` is never read
+  --> src/dsh_live_unsupported.rs:41:9
+   |
+40 |     Resume {
+   |     ------ field in this variant
+41 |         id: String,
+   |         ^^
+
+warning: fields `id`, `key`, and `value` are never read
+  --> src/dsh_live_unsupported.rs:44:9
+   |
+43 |     Select {
+   |     ------ fields in this variant
+44 |         id: String,
+   |         ^^
+45 |         key: String,
+   |         ^^^
+46 |         value: String,
+   |         ^^^^^
+
+warning: fields `id`, `request`, and `text` are never read
+  --> src/dsh_live_unsupported.rs:49:9
+   |
+48 |     Send {
+   |     ---- fields in this variant
+49 |         id: String,
+   |         ^^
+50 |         request: String,
+   |         ^^^^^^^
+51 |         text: String,
+   |         ^^^^
+
+warning: fields `id` and `request` are never read
+  --> src/dsh_live_unsupported.rs:54:9
+   |
+53 |     Cancel {
+   |     ------ fields in this variant
+54 |         id: String,
+   |         ^^
+55 |         request: String,
+   |         ^^^^^^^
+
+warning: field `id` is never read
+  --> src/dsh_live_unsupported.rs:58:9
+   |
+57 |     Reconcile {
+   |     --------- field in this variant
+58 |         id: String,
+   |         ^^
+
+warning: variants `Low`, `High`, and `System` are never constructed
+  --> src/native.rs:63:5
+   |
+62 | pub enum IntegrityLevel {
+   |          -------------- variants in this enum
+63 |     Low,
+   |     ^^^
+64 |     Medium,
+65 |     High,
+   |     ^^^^
+66 |     System,
+   |     ^^^^^^
+   |
+   = note: `IntegrityLevel` has derived impls for the traits `Debug` and `Clone`, but these are intentionally ignored during dead code analysis
+
+warning: method `bind_project_folder` is never used
+   --> src/store.rs:214:12
+    |
+ 81 | impl Store {
+    | ---------- method in this implementation
+...
+214 |     pub fn bind_project_folder(&mut self, project_id: i64, path: &str) -> Result<crate::project_folder::ProjectFolder> {
+    |            ^^^^^^^^^^^^^^^^^^^
+
+warning: function `packed_ref` is never used
+   --> src/project_folder_git.rs:121:4
+    |
+121 | fn packed_ref(source: &str, expected: &str) -> Option<String> {
+    |    ^^^^^^^^^^
+
+warning: function `find_origin` is never used
+   --> src/project_folder_git.rs:129:4
+    |
+129 | fn find_origin(source: &str) -> Option<String> {
+    |    ^^^^^^^^^^^
+
+warning: function `parse_head` is never used
+   --> src/project_folder_git.rs:152:8
+    |
+152 | pub fn parse_head(input: &str) -> Option<String> {
+    |        ^^^^^^^^^^
+
+warning: function `is_oid` is never used
+   --> src/project_folder_git.rs:164:4
+    |
+164 | fn is_oid(s: &str) -> bool {
+    |    ^^^^^^
+
+warning: function `safe_component` is never used
+   --> src/project_folder_git.rs:168:4
+    |
+168 | fn safe_component(c: &str) -> bool {
+    |    ^^^^^^^^^^^^^^
+
+warning: function `redact_remote` is never used
+   --> src/project_folder_git.rs:180:8
+    |
+180 | pub fn redact_remote(value: &str) -> Option<String> {
+    |        ^^^^^^^^^^^^^
+
+warning: function `call_live_list_issues_authorized` is never used
+    --> src/github_mcp.rs:1327:8
+     |
+1327 | pub fn call_live_list_issues_authorized(
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `call_live_list_issues` is never used
+    --> src/github_mcp.rs:1340:8
+     |
+1340 | pub fn call_live_list_issues(
+     |        ^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `snapshot_valid` is never used
+    --> src/updates.rs:1285:8
+     |
+ 742 | impl Service {
+     | ------------ method in this implementation
+...
+1285 |     fn snapshot_valid(&self, id: &str) -> bool {
+     |        ^^^^^^^^^^^^^^
+
+warning: `libravion` (bin "Libravion") generated 21 warnings (run `cargo fix --bin "Libravion" -p libravion` to apply 3 suggestions)
+    Finished `release` profile [optimized] target(s) in 1m 39s

@@ -1,0 +1,37 @@
+rust-objcopy failures per build: rustc warning count in the build log (primary evidence),
+and the OS crash reports for the tool (corroborating; the OS stops writing reports after repeated crashes).
+generated: 2026-12-25T17:25:47Z; local time zone of file times: PST
+
+Build                       finished (local, PST)  environment          strip warnings in log
+A (regression, candidate)   07:52 (start)     isolated             2
+wrapper link (isolated)     08:02:44          isolated             2
+B (regression, code SHA)    08:16 (start)     default              0
+C (code SHA, 2nd checkout)  08:20 (start)     isolated             2
+CTL (WS02 base)             08:28 (start)     isolated             2
+relink-A.log                08:39:29          isolated             2
+relink-B.log                08:39:55          default              0
+diag-link-wrapper-B.log     08:42:01          default              0
+observe-B-build.log         08:56:43          default              0
+observe-B-env.log           09:03:20          default              0
+observe-A-env.log           09:03:36          isolated             2
+observe-B-env2.log          09:05:30          default              0
+observe-A-env2.log          09:08:12          isolated             2
+observe-B-env3.log          09:09:21          default              0
+observe-D-realcargo.log     09:15:13          default              0
+
+OS crash reports for rust-objcopy on this machine: 46
+  07:54  33 report(s)
+  08:01  1 report(s)
+  08:02  1 report(s)
+  08:20  4 report(s)
+  08:28  6 report(s)
+  08:49  1 report(s)
+  every report falls inside an isolated-environment build (07:54, 08:01, 08:02, 08:20, 08:28) or inside a direct
+  manual start of the tool at 08:49; no report falls inside a default-environment build.
+  The isolated rebuilds at 09:03 and 09:08 warned in their build logs but produced no new report: the OS had
+  stopped writing reports for this process. The warning count in the build log is therefore the primary evidence.
+
+Warning text as it appears in the isolated build logs:
+warning: stripping debug info with `rust-objcopy` failed: signal: 6 (SIGABRT)
+  |
+  = note: dyld[67476]: Library not loaded: @rpath/libLLVM.dylib

@@ -1,0 +1,104 @@
+Binary reproducibility — Release artifact of the Mac foundation freeze candidate
+================================================================================
+Candidate SHA : c191bea44265433313ee2bbe2c133a92e620b4c1
+Code SHA      : 1653fb409a996f6d5384fbbd1e619ba156789164 (docs-only delta to the candidate)
+Build command : cargo build --manifest-path apps/desktop/src-tauri/Cargo.toml --release --offline --locked --bin Libravion
+Toolchain     : rustc 1.100.1 (20ddd0171 2026-11-25), cargo 1.100.1, LLVM 23.1.5, Apple clang 21.0.0 (clang-2100.5.3.3),
+                /Library/Developer/CommandLineTools/usr/bin/ld PROJECT:ld-27200, macOS 27.3.1 (26C91) arm64
+Paths         : $HOME = the builder's home directory, <ws> = the verification workspace (private, not published)
+
+RESULT
+------
+Three deterministic artifacts exist for the same locked sources on this machine. They are the
+same program; the differences come from the build environment, not from the code.
+
+ variant  environment                                   CARGO_HOME          post-link strip   bytes       symbols  SHA-256
+ U        isolated (env -i, toolchain binaries           isolated, freshly   FAILED, rustc      24,492,280  52,489   1e33778178269d07346a1ecf757cdb123db59de1dc6b52888a293a7e89ae47c3
+          started directly)                             fetched, verified   warned 2 times
+ S        developer default environment,                 isolated            succeeded         17,066,304  429      7fbe020e441e3f491474160d29fe4760801ba6caeb9ab1d87d918a30d98cb13c
+          cargo/rustc started via the rustup proxies
+ R        developer default environment,                 developer's         succeeded         17,033,280  429      97b94bb9b2c364c75c3425997d954f90741306c4b77a912d63e2aadc6b2f1562
+          cargo/rustc started via the rustup proxies    ~/.cargo                                                     = AGY receipt 8070087599 = Grok evidence 13c4eeba
+
+ Reproductions on this machine (warning counts per build: rust-objcopy-crash-reports.txt)
+   U: 6 builds, identical hash: regression run A (candidate SHA, checkout <ws>/src), run C
+      (code SHA, checkout <ws>/run/wt-c/repo), 1 relink, 1 wrapper-instrumented link, 2 further rebuilds.
+   S: 7 builds, identical hash: regression run B (code SHA, checkout <ws>/run/wt-b/repo), 1 relink,
+      1 wrapper-instrumented link, 4 further rebuilds (one of them a full 334-crate rebuild).
+   R: 1 build (default environment, CARGO_HOME=$HOME/.cargo), recorded in observe-D-realcargo.log.
+ Evidence per variant: <run>/08b-release-info.txt, observe-*.log, binary-section-comparison.txt.
+
+ 1. U and S differ only by the post-link strip step
+    [profile.release] strip = true makes cargo pass -C strip=symbols (seen in the verbose build log).
+    On Darwin rustc runs `rust-objcopy --strip-all <output>` after linking and only WARNS when that
+    fails (rustc 1.100.1, compiler/rustc_codegen_ssa/src/back/link.rs lines 1546-1565 and 1610-1635;
+    the tool is looked up in <sysroot>/lib/rustlib/<host>/bin and then in PATH,
+    compiler/rustc_session/src/session.rs lines 817-831). The captured linker command contains no
+    strip flag (diag-linker-args.txt: 340 arguments, 0 of -Wl,-x / -Wl,-X / -Wl,-S / -s).
+    The toolchain's rust-objcopy has LC_RPATH = @loader_path/../lib, a directory without
+    libLLVM.dylib (the library is in <toolchain>/lib). It therefore starts only when
+    DYLD_FALLBACK_LIBRARY_PATH contains <toolchain>/lib.
+      isolated environment, rustc process (captured):
+         DYLD_FALLBACK_LIBRARY_PATH=<isolated HOME>/lib:/usr/local/lib:/usr/lib      no RUSTUP_* variables
+         -> dyld: Library not loaded: @rpath/libLLVM.dylib, SIGABRT,
+            "warning: stripping debug info with `rust-objcopy` failed: signal: 6 (SIGABRT)" 2 times per build,
+            the artifact is left UNSTRIPPED. The warning count is the primary evidence: 2 in every
+            isolated-environment build, 0 in every default-environment build.
+            Corroboration: the 46 rust-objcopy crash reports in ~/Library/Logs/DiagnosticReports all
+            carry the time of an isolated-environment build or of a direct manual start of the tool;
+            none falls into a default-environment build. The OS stopped writing reports after the
+            first repeated crashes, so later isolated builds warned without a new report.
+      developer default environment, rust-objcopy child process (captured, observe-B-objcopy-env2.txt):
+         DYLD_FALLBACK_LIBRARY_PATH=<toolchain>/lib:$HOME/lib:/usr/local/lib:/usr/lib
+         RUSTUP_HOME, RUSTUP_TOOLCHAIN=stable-aarch64-apple-darwin, RUSTUP_TOOLCHAIN_SOURCE=default
+         -> strip succeeds, 0 warnings, 0 crash reports.
+      direct test of the same tool: with the variable set it prints
+         "llvm-objcopy, compatible with GNU objcopy"; without it, "Library not loaded".
+    Proof: applying `rust-objcopy --strip-all` to a copy of U named `Libravion` yields S byte for byte.
+    (The tool rewrites the ad-hoc linker signature; its identifier is the output file name, so a copy
+    under another name differs in 14 signature bytes only.)
+
+ 2. S and R differ only by the length of the embedded build-host path
+    The Release binary embeds absolute source paths of registry dependencies (panic locations):
+    583 strings containing /Users/ in R, 582 in S, for example
+      R: $HOME/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/anyhow-1.0.105/src/error.rs
+      S: <ws>/run/cargo-home/registry/src/index.crates.io-1949cf8c6b5b557f/anyhow-1.0.105/src/error.rs
+    The path prefix is 37 characters in R and 95 in S.
+      __TEXT,__cstring   192,178 (S) -> 158,770 (R)   -33,408
+      __TEXT,__const   1,962,640 (S) -> 1,959,696 (R)    -2,944
+      every other section keeps its size; net file size delta -33,024 after page alignment.
+    Instruction level (binary-instruction-delta.txt): 51,033 of 2,662,667 words differ in the four code
+    sections (__text, __stubs, __text_startup, __stub_helper). Every one of them differs only in an
+    immediate or offset field: 39,362 ADRP page addresses, 11,632 ADD page offsets, 35 load/store
+    offsets, 4 wide immediates #182 -> #124 (a string length, = the 58-character prefix difference).
+    0 words differ in opcode or register bits.
+    Dependency sources are identical in both caches (registry-cache-integrity.json):
+      developer CARGO_HOME: 348 of the 495 locked packages present, 348 .crate checksums equal to
+        Cargo.lock, 348 extracted source trees byte-identical to the archives (14,804 files);
+      isolated CARGO_HOME: 495 of 495, 495 trees byte-identical (26,731 files).
+
+ 3. Build-time variables
+    LIBRAVION_BUILD_SHA was not set for R: the literal "unrecorded" occurs once in the binary.
+    LIBRAVION_UPDATER_PUBKEY: not set in any environment used here (no such variable in the shell).
+
+OBSERVATIONS FOR THE RELEASE PIPELINE (non-blocking for this candidate)
+-----------------------------------------------------------------------
+ a. The receipt's artifact SHA-256 is genuine and reproducible, under three conditions that the
+    receipt does not state: cargo/rustc started through the rustup proxies (otherwise the strip tool
+    cannot load on this machine), CARGO_HOME located at $HOME/.cargo (the path is embedded), and the
+    two build-time variables unset. A build elsewhere, including a CI runner, yields another hash.
+ b. The Release binary contains the builder's home path 583 times. That is low-severity information
+    disclosure in a shipped binary and it makes the artifact hash depend on the build location.
+    Recording the environment next to every artifact hash is needed; remapping the path is a code or
+    build configuration change and therefore outside this acceptance.
+ c. When `strip = true` cannot be honoured, the build still succeeds and only warns. A clean-room
+    environment that bypasses rustup therefore produces an unstripped Release binary without failing.
+ d. The receipt records no toolchain identity (rustc, cargo, LLVM, linker, macOS) next to the hash.
+
+WHAT WAS NOT DONE
+-----------------
+ - The captured linker command was not replayed verbatim: 18 of its inputs were temporary rustc
+   outputs that rustc removes after the link. The environment dependence was established by full
+   rebuilds in each environment instead.
+ - The binary that produced 97b94bb9 in the AGY and Grok workspaces was not inspected; only its
+   published hash was compared. R was rebuilt here and matches that hash.

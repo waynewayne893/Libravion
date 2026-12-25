@@ -1,0 +1,35 @@
+binary_sha256=071eaafff622dad2bd8600989ebb95233610ae2ae06e3578222217700766c5a5 binary_bytes=24472184
+process_environment_variables=8: CFFIXED_USER_HOME HOME LANG LC_ALL LIBRAVION_DATA_ROOT LIBRAVION_GUI_NO_PROVIDER PATH TMPDIR 
+path_visible_to_app=/usr/bin:/bin:/usr/sbin:/sbin
+provider_cli_or_node_on_path=0
+host_permissions: CGPreflightScreenCaptureAccess=true AXIsProcessTrusted=false 
+launched_pid=6880 executable=<ws>/run/wt-ctl/repo/apps/desktop/src-tauri/target/release/Libravion cwd=<ws>/run/smoke/cwd at=2026-12-25T16:30:11Z
+sample_t2: alive=1  6880  6830  97808 Libravion 
+sample_t2 descendants=0 non_system_children=0 names=
+sample_t2 open_files=59 outside_isolated_roots=0 network_sockets=0
+<ws>/tools/pixel_stats.py:26: DeprecationWarning: Image.Image.getdata is deprecated and will be removed in Pillow 14 (2027-10-15). Use get_flattened_data instead.
+  px = list(im.getdata())
+sample_t2 capture window=10140 size=1512x879 at=0,33 name='Libravion' rc=0 stats={"image": "window-10140-t2.png", "width": 3024, "height": 1758, "pixels": 5316192, "white_ratio": 0.9992, "near_white_ratio": 0.9992, "distinct_colours_quantised": 154, "most_common_colour_quantised": [240, 240, 240], "most_common_colour_share": 0.9992, "centre_pixel_rgb": [255, 255, 255]}
+sample_t2 windows: windows_for_pid=1; 10140	0	1	0	33	1512	879	Libravion;
+sample_t7: alive=1  6880  6830  89952 Libravion 
+sample_t7 descendants=0 non_system_children=0 names=
+sample_t7 open_files=59 outside_isolated_roots=0 network_sockets=0
+<ws>/tools/pixel_stats.py:26: DeprecationWarning: Image.Image.getdata is deprecated and will be removed in Pillow 14 (2027-10-15). Use get_flattened_data instead.
+  px = list(im.getdata())
+sample_t7 capture window=10140 size=1512x879 at=0,33 name='Libravion' rc=0 stats={"image": "window-10140-t7.png", "width": 3024, "height": 1758, "pixels": 5316192, "white_ratio": 0.9992, "near_white_ratio": 0.9992, "distinct_colours_quantised": 154, "most_common_colour_quantised": [240, 240, 240], "most_common_colour_share": 0.9992, "centre_pixel_rgb": [255, 255, 255]}
+sample_t7 windows: windows_for_pid=1; 10140	0	1	0	33	1512	879	Libravion;
+sample_t12: alive=1  6880  6830  89840 Libravion 
+sample_t12 descendants=0 non_system_children=0 names=
+sample_t12 open_files=59 outside_isolated_roots=0 network_sockets=0
+sample_t12 capture window=10140 size=1512x879 at=-3062,33 name='Libravion' rc=1 NO_IMAGE (could not create image from window )
+sample_t12 windows: windows_for_pid=1; 10140	0	1	-3099	33	1512	879	Libravion;
+alive_before_sigterm=1
+<ws>/tools/native_smoke.sh: line 165:  6880 Terminated: 15          "${ISO_ENV[@]}" "$BIN" > "$SMOKE/stdout.txt" 2> "$SMOKE/stderr.txt"
+sigterm_exit_status=143 (143 = terminated by signal 15)
+processes_still_alive_after_exit= none
+stdout_bytes=0 stderr_bytes=0
+isolated_entries=45:  6 data-root 39 home 
+data_root_entries: ./updater ./updater/state.json ./webview2-data ./workspace-v1 ./workspace-v1/workspace.sqlite3 ./workspace-v1/workspace.sqlite3-journal 
+app_database(read-only, immutable): ok 9 foreign_key_violations=0 schema_objects=69 
+webkit_origin_entries=0
+isolation_violations=0

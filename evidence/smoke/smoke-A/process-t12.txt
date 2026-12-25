@@ -1,0 +1,2 @@
+alive=1
+ 2629  2565  70688 <ws>/src/apps/desktop/src-tauri/target/release/Libravion

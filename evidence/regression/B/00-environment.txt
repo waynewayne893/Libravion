@@ -1,0 +1,45 @@
+label=B mode=offline
+date_utc=2026-12-25T16:16:06Z
+sw_vers:
+ProductName:		macOS
+ProductVersion:		27.3.1
+BuildVersion:		26C91
+uname:
+Darwin <host> 27.3.0 Darwin Kernel Version 27.3.0: Sat Nov 14 16:57:33 PST 2026; root:xnu-13432.61.2~6/RELEASE_ARM64_T8152 arm64
+cpu: Apple M6 ncpu=12 memsize=17179869184
+rustc:
+rustc 1.100.1 (20ddd0171 2026-11-25)
+binary: rustc
+commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+commit-date: 2026-11-25
+host: aarch64-apple-darwin
+release: 1.100.1
+LLVM version: 23.1.5
+cargo:
+cargo 1.100.1 (3acc79c0c 2026-11-05)
+node: v24.24.0
+npm: 11.21.3
+clang:
+Apple clang version 21.0.0 (clang-2100.5.3.3)
+Target: arm64-apple-darwin27.3.0
+Thread model: posix
+InstalledDir: /Library/Developer/CommandLineTools/usr/bin
+sdkroot: /Library/Developer/CommandLineTools/SDKs/MacOSX.sdk
+head: 1653fb409a996f6d5384fbbd1e619ba156789164
+status_before (empty means clean):
+environment:
+CARGO_HOME=<ws>/run/cargo-home
+CARGO_TERM_COLOR=never
+HOME=$HOME
+LANG=en_US.UTF-8
+LC_ALL=en_US.UTF-8
+NO_COLOR=1
+OLDPWD=<ws>/src
+PATH=$HOME/.zcode/preinstalled-tools/production/bin:$HOME/.minimax-code/bin:$HOME/.local/bin:/opt/anaconda3/bin:/opt/anaconda3/condabin:$HOME/.local/state/fnm_multishells/76213_1798214826519/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/System/Cryptexes/App/usr/bin:/usr/bin:/bin:/usr/sbin:/sbin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/local/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/appleinternal/bin:/pkg/env/global/bin:$HOME/.cargo/bin:$HOME/<agent-app>/Contents/Resources/tools/bfs:$HOME/<agent-app>/Contents/Resources/tools/ripgrep:$HOME/<agent-app>/Contents/Resources/tools/ugrep
+PWD=<ws>/run/wt-b/repo
+SHLVL=1
+_=/usr/bin/env
+npm_config_audit=false
+npm_config_cache=<ws>/run/npm-cache
+npm_config_fund=false
+npm_config_update_notifier=false

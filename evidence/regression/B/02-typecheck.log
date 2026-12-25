@@ -1,0 +1,8 @@
+
+> typecheck
+> npm run typecheck -w @libravion/desktop
+
+
+> typecheck
+> tsc --noEmit
+

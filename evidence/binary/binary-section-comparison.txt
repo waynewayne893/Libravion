@@ -1,0 +1,58 @@
+Section contents as stored in the file: otool -s <seg> <sect>, address column removed, SHA-256 first 12 digits / byte count
+  unstripped (isolated CARGO_HOME)             sha256=1e33778178269d07346a1ecf757cdb123db59de1dc6b52888a293a7e89ae47c3 bytes=24492280
+  stripped (isolated CARGO_HOME)               sha256=7fbe020e441e3f491474160d29fe4760801ba6caeb9ab1d87d918a30d98cb13c bytes=17066304
+  stripped (real CARGO_HOME = receipt)         sha256=97b94bb9b2c364c75c3425997d954f90741306c4b77a912d63e2aadc6b2f1562 bytes=17033280
+
+section                       size        unstripped        stripped        stripped
+__TEXT,__text             10641896      2ee16cdd3dbd    2ee16cdd3dbd    141e5499e3b6
+__TEXT,__text_startup          588      f6287bd37108    f6287bd37108    9e5b885c9b41
+__TEXT,__stubs                4080      8dff0fb77fdb    8dff0fb77fdb    e08d0b6c65ca
+__TEXT,__stub_helper          4104      d240c8d32811    d240c8d32811    cc012c1e6f8d
+__TEXT,__gcc_except_tab    1127792      814fc3b9c8cb    814fc3b9c8cb    6105dcdd8da2
+__TEXT,__const             1962640      ab8f43d7f705    ab8f43d7f705    f08cdff6097e
+__TEXT,__cstring            192178      64d8dc72c2e3    64d8dc72c2e3    89689ce08fd1
+__TEXT,__unwind_info        336968      993e51f07e9b    993e51f07e9b    5257b06270e5
+__TEXT,__eh_frame          1679740      10fdeb100b99    10fdeb100b99    92aa62ddba8f
+__DATA_CONST,__mod_init_func         8      ab59b70da23f    ab59b70da23f    ab59b70da23f
+__DATA_CONST,__const        255984      f6962df8f90b    f6962df8f90b    cdb0667f99f1
+__DATA_CONST,__objc_imageinfo         8      3f710ac088db    3f710ac088db    3f710ac088db
+__DATA_CONST,__got             712      0e2bf1d52031    0e2bf1d52031    0e2bf1d52031
+__DATA,__la_symbol_ptr        2720      49cb4c0f6aa3    49cb4c0f6aa3    49cb4c0f6aa3
+__DATA,__data                19504      9938faf5d285    9938faf5d285    47966c6d5fb9
+__DATA,__thread_vars           504      ec22388749ba    ec22388749ba    ec22388749ba
+__DATA,__thread_data           200      eccb4ec3499a    eccb4ec3499a    eccb4ec3499a
+__DATA,__thread_bss            280      cffefc14c936    cffefc14c936    4e629da1e8d7
+__DATA,__common                  0      (no content)    (no content)    (no content)
+__DATA,__bss                     0      (no content)    (no content)    (no content)
+
+Pairwise differing bytes per section (common prefix; identical = 0)
+[0] unstripped (isolated CARGO_HOME)  vs  [1] stripped (isolated CARGO_HOME)
+    sections identical: 20 of 20
+[0] unstripped (isolated CARGO_HOME)  vs  [2] stripped (real CARGO_HOME = receipt)
+    __TEXT,__text: 69163 differing bytes of 10641896
+    __TEXT,__text_startup: 5 differing bytes of 588
+    __TEXT,__stubs: 340 differing bytes of 4080
+    __TEXT,__stub_helper: 2 differing bytes of 4104
+    __TEXT,__gcc_except_tab: 2 differing bytes of 1127792
+    __TEXT,__const: size 1962640 vs 1959696 (delta +2944)
+    __TEXT,__cstring: size 192178 vs 158770 (delta +33408)
+    __TEXT,__unwind_info: 4 differing bytes of 336968
+    __TEXT,__eh_frame: 63371 differing bytes of 1679740
+    __DATA_CONST,__const: 17695 differing bytes of 255984
+    __DATA,__data: 614 differing bytes of 19504
+    __DATA,__thread_bss: 2 differing bytes of 280
+    sections identical: 8 of 20
+[1] stripped (isolated CARGO_HOME)  vs  [2] stripped (real CARGO_HOME = receipt)
+    __TEXT,__text: 69163 differing bytes of 10641896
+    __TEXT,__text_startup: 5 differing bytes of 588
+    __TEXT,__stubs: 340 differing bytes of 4080
+    __TEXT,__stub_helper: 2 differing bytes of 4104
+    __TEXT,__gcc_except_tab: 2 differing bytes of 1127792
+    __TEXT,__const: size 1962640 vs 1959696 (delta +2944)
+    __TEXT,__cstring: size 192178 vs 158770 (delta +33408)
+    __TEXT,__unwind_info: 4 differing bytes of 336968
+    __TEXT,__eh_frame: 63371 differing bytes of 1679740
+    __DATA_CONST,__const: 17695 differing bytes of 255984
+    __DATA,__data: 614 differing bytes of 19504
+    __DATA,__thread_bss: 2 differing bytes of 280
+    sections identical: 8 of 20

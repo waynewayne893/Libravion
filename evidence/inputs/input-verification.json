@@ -1,0 +1,2415 @@
+{
+  "schema": "zcode-mac-foundation-input-verification/1",
+  "generated_at": "2026-12-25T15:37:58Z",
+  "repo": "<ws>/src",
+  "checks": [
+    {
+      "section": "remote",
+      "name": "main",
+      "ok": true,
+      "detail": "expected 264eb751261572f1065780100e576ccc5cc116b0 actual 264eb751261572f1065780100e576ccc5cc116b0"
+    },
+    {
+      "section": "remote",
+      "name": "integration/stable-track-a",
+      "ok": true,
+      "detail": "expected 95c5a41925644280a6f5ed557c225ca99e4df58d actual 95c5a41925644280a6f5ed557c225ca99e4df58d"
+    },
+    {
+      "section": "remote",
+      "name": "agy/macos-p0-baseline-recovery",
+      "ok": true,
+      "detail": "expected 89a630649308649efb13190694925d9b51aae56d actual 89a630649308649efb13190694925d9b51aae56d"
+    },
+    {
+      "section": "remote",
+      "name": "dsh/stable-s01-ws02-event-state",
+      "ok": true,
+      "detail": "expected 0b3921cd94787d9fb70647e4f31efe06e8a96868 actual 0b3921cd94787d9fb70647e4f31efe06e8a96868"
+    },
+    {
+      "section": "remote",
+      "name": "agy/stable-s01-ws03a-persistence-r3",
+      "ok": true,
+      "detail": "expected d9ba3d90a0b9961bbc20da5a45cc9c2355a5a62c actual d9ba3d90a0b9961bbc20da5a45cc9c2355a5a62c"
+    },
+    {
+      "section": "remote",
+      "name": "agy/stable-s01-ws03b-design-shell-r3",
+      "ok": true,
+      "detail": "expected 9d95fb78d9553d3a587f04504dd214521bac1429 actual 9d95fb78d9553d3a587f04504dd214521bac1429"
+    },
+    {
+      "section": "remote",
+      "name": "minimax/macos-provider-stage01-convergence-001",
+      "ok": true,
+      "detail": "expected 2bf7e48508e543b1346dbbae30a6673ba3017406 actual 2bf7e48508e543b1346dbbae30a6673ba3017406"
+    },
+    {
+      "section": "remote",
+      "name": "minimax/macos-wk002-chip-sizing-001",
+      "ok": true,
+      "detail": "expected 4ccf743b51b36ea0857e3aabfd8b6d01327fd2db actual 4ccf743b51b36ea0857e3aabfd8b6d01327fd2db"
+    },
+    {
+      "section": "remote",
+      "name": "minimax/macos-perf-rt001-reducer-001",
+      "ok": true,
+      "detail": "expected 30db910fa5cf0c972f18dbc482238650433791db actual 30db910fa5cf0c972f18dbc482238650433791db"
+    },
+    {
+      "section": "remote",
+      "name": "minimax/macos-t5-clear-pending-001",
+      "ok": true,
+      "detail": "expected e481f82f61a663559d49610f544b866f72d9799e actual e481f82f61a663559d49610f544b866f72d9799e"
+    },
+    {
+      "section": "remote",
+      "name": "minimax/macos-win-qa-scripts-001",
+      "ok": true,
+      "detail": "expected 3d4e6f5809cbea232b1624c1f14db00a0eb87c6a actual 3d4e6f5809cbea232b1624c1f14db00a0eb87c6a"
+    },
+    {
+      "section": "remote",
+      "name": "minimax/macos-stage01-final-manifest-001",
+      "ok": true,
+      "detail": "expected 5982fe237c67065bb9bdd250f8324f0235682a39 actual 5982fe237c67065bb9bdd250f8324f0235682a39"
+    },
+    {
+      "section": "remote",
+      "name": "minimax/macos-stage01-final-manifest-002",
+      "ok": true,
+      "detail": "expected 3d6878892c099cfd1351a495fa193a113706fc8c actual 3d6878892c099cfd1351a495fa193a113706fc8c"
+    },
+    {
+      "section": "remote",
+      "name": "minimax/macos-win-qa-isolation-002",
+      "ok": true,
+      "detail": "expected 48f2bee98717e4b9bf4d486548480afd05fd37be actual 48f2bee98717e4b9bf4d486548480afd05fd37be"
+    },
+    {
+      "section": "remote",
+      "name": "minimax/macos-nav-platform-allowlist-001",
+      "ok": true,
+      "detail": "expected 865a43f60959aeabf1ce823b42145aa57cf8db3e actual 865a43f60959aeabf1ce823b42145aa57cf8db3e"
+    },
+    {
+      "section": "remote",
+      "name": "minimax/macos-perf-evidence-002",
+      "ok": true,
+      "detail": "expected 7ecb13188661182faa5a93702bd8496d386dfd67 actual 7ecb13188661182faa5a93702bd8496d386dfd67"
+    },
+    {
+      "section": "remote",
+      "name": "minimax/macos-persist-wording-001",
+      "ok": true,
+      "detail": "expected 8c8b4fa659a8e3536a787ba610506b3ce1c94bef actual 8c8b4fa659a8e3536a787ba610506b3ce1c94bef"
+    },
+    {
+      "section": "remote",
+      "name": "minimax/macos-provider-trust-fix-001",
+      "ok": true,
+      "detail": "expected 45f8146412e7fe9530387ae5ce80db77e69b9323 actual 45f8146412e7fe9530387ae5ce80db77e69b9323"
+    },
+    {
+      "section": "remote",
+      "name": "minimax/macos-provider-r2-b2-001",
+      "ok": true,
+      "detail": "expected dcb601a58b6261f0df55eeb7c58b15e3e314b5b5 actual dcb601a58b6261f0df55eeb7c58b15e3e314b5b5"
+    },
+    {
+      "section": "remote",
+      "name": "minimax/macos-provider-r2-b2-research-001",
+      "ok": true,
+      "detail": "expected e9fb3841a87d173d2f02b5063d583fbbc8f60492 actual e9fb3841a87d173d2f02b5063d583fbbc8f60492"
+    },
+    {
+      "section": "remote",
+      "name": "minimax/macos-provider-r2-b2-research-r2-001",
+      "ok": true,
+      "detail": "expected 7afb7f6e43cafcd74902b0cf73d37a69696cfbfb actual 7afb7f6e43cafcd74902b0cf73d37a69696cfbfb"
+    },
+    {
+      "section": "remote",
+      "name": "agy/macos-provider-r2-containment-001",
+      "ok": true,
+      "detail": "expected 22b8b43e4d1df266ddaca3f061268a43f419e17e actual 22b8b43e4d1df266ddaca3f061268a43f419e17e"
+    },
+    {
+      "section": "remote",
+      "name": "agy/macos-provider-r2-arch-correction-001",
+      "ok": true,
+      "detail": "expected c8e25680b65ed0f30497d8f004ea2e1c73129f50 actual c8e25680b65ed0f30497d8f004ea2e1c73129f50"
+    },
+    {
+      "section": "remote",
+      "name": "tag set",
+      "ok": true,
+      "detail": "['v0.2.0-preview.2', 'v0.2.0-preview.4']"
+    },
+    {
+      "section": "objects",
+      "name": "main",
+      "ok": true,
+      "detail": "264eb751261572f1065780100e576ccc5cc116b0 commit"
+    },
+    {
+      "section": "objects",
+      "name": "integration/stable-track-a",
+      "ok": true,
+      "detail": "95c5a41925644280a6f5ed557c225ca99e4df58d commit"
+    },
+    {
+      "section": "objects",
+      "name": "S_CODE (I1 apps tree)",
+      "ok": true,
+      "detail": "9f03336ccc22a48d56df75cbf3e8963a752c9c5e commit"
+    },
+    {
+      "section": "objects",
+      "name": "P0 code",
+      "ok": true,
+      "detail": "c708c078435cd3c10d9b44152e58fc4e05d5086c commit"
+    },
+    {
+      "section": "objects",
+      "name": "P0 baseline HEAD",
+      "ok": true,
+      "detail": "89a630649308649efb13190694925d9b51aae56d commit"
+    },
+    {
+      "section": "objects",
+      "name": "WS02 code",
+      "ok": true,
+      "detail": "85d73e9be6ea76250f268c72ae21139b09ee9f46 commit"
+    },
+    {
+      "section": "objects",
+      "name": "WS02 HEAD",
+      "ok": true,
+      "detail": "0b3921cd94787d9fb70647e4f31efe06e8a96868 commit"
+    },
+    {
+      "section": "objects",
+      "name": "T5 R3 code",
+      "ok": true,
+      "detail": "1886eb550375248292f3eadfb4a144da165840d7 commit"
+    },
+    {
+      "section": "objects",
+      "name": "T5 R3 HEAD",
+      "ok": true,
+      "detail": "d9ba3d90a0b9961bbc20da5a45cc9c2355a5a62c commit"
+    },
+    {
+      "section": "objects",
+      "name": "T6 R3 code",
+      "ok": true,
+      "detail": "5f179740325129358f1a0146d7de030ee5d81c47 commit"
+    },
+    {
+      "section": "objects",
+      "name": "T6 R3 HEAD",
+      "ok": true,
+      "detail": "9d95fb78d9553d3a587f04504dd214521bac1429 commit"
+    },
+    {
+      "section": "objects",
+      "name": "navigation candidate (frozen)",
+      "ok": true,
+      "detail": "a872bb71daf411166b252d9b535fe128a4a070ba commit"
+    },
+    {
+      "section": "objects",
+      "name": "navigation branch tip",
+      "ok": true,
+      "detail": "2bf7e48508e543b1346dbbae30a6673ba3017406 commit"
+    },
+    {
+      "section": "objects",
+      "name": "layout",
+      "ok": true,
+      "detail": "4ccf743b51b36ea0857e3aabfd8b6d01327fd2db commit"
+    },
+    {
+      "section": "objects",
+      "name": "perf reducer",
+      "ok": true,
+      "detail": "30db910fa5cf0c972f18dbc482238650433791db commit"
+    },
+    {
+      "section": "objects",
+      "name": "perf evidence",
+      "ok": true,
+      "detail": "7ecb13188661182faa5a93702bd8496d386dfd67 commit"
+    },
+    {
+      "section": "objects",
+      "name": "persistence clear_pending",
+      "ok": true,
+      "detail": "e481f82f61a663559d49610f544b866f72d9799e commit"
+    },
+    {
+      "section": "objects",
+      "name": "persistence wording",
+      "ok": true,
+      "detail": "8c8b4fa659a8e3536a787ba610506b3ce1c94bef commit"
+    },
+    {
+      "section": "objects",
+      "name": "Windows scripts",
+      "ok": true,
+      "detail": "3d4e6f5809cbea232b1624c1f14db00a0eb87c6a commit"
+    },
+    {
+      "section": "objects",
+      "name": "Windows isolation",
+      "ok": true,
+      "detail": "48f2bee98717e4b9bf4d486548480afd05fd37be commit"
+    },
+    {
+      "section": "objects",
+      "name": "navigation platform allowlist",
+      "ok": true,
+      "detail": "865a43f60959aeabf1ce823b42145aa57cf8db3e commit"
+    },
+    {
+      "section": "objects",
+      "name": "manifest 001",
+      "ok": true,
+      "detail": "5982fe237c67065bb9bdd250f8324f0235682a39 commit"
+    },
+    {
+      "section": "objects",
+      "name": "manifest 002 (authorized)",
+      "ok": true,
+      "detail": "f6964edbd7ec3d866f5cc661defd590d4408a334 commit"
+    },
+    {
+      "section": "objects",
+      "name": "manifest 002 tip",
+      "ok": true,
+      "detail": "3d6878892c099cfd1351a495fa193a113706fc8c commit"
+    },
+    {
+      "section": "objects",
+      "name": "Grok freeze evidence",
+      "ok": true,
+      "detail": "13c4eeba3e3e2d2db5445f8645a9608e1ac842be commit"
+    },
+    {
+      "section": "objects",
+      "name": "MAC-001 B-1 (excluded)",
+      "ok": true,
+      "detail": "45f8146412e7fe9530387ae5ce80db77e69b9323 commit"
+    },
+    {
+      "section": "objects",
+      "name": "Provider B-2 (excluded)",
+      "ok": true,
+      "detail": "dcb601a58b6261f0df55eeb7c58b15e3e314b5b5 commit"
+    },
+    {
+      "section": "objects",
+      "name": "Provider research (excluded)",
+      "ok": true,
+      "detail": "e9fb3841a87d173d2f02b5063d583fbbc8f60492 commit"
+    },
+    {
+      "section": "objects",
+      "name": "Provider research R2 (excluded)",
+      "ok": true,
+      "detail": "7afb7f6e43cafcd74902b0cf73d37a69696cfbfb commit"
+    },
+    {
+      "section": "objects",
+      "name": "Provider containment (excluded)",
+      "ok": true,
+      "detail": "22b8b43e4d1df266ddaca3f061268a43f419e17e commit"
+    },
+    {
+      "section": "objects",
+      "name": "Provider arch correction (excluded)",
+      "ok": true,
+      "detail": "c8e25680b65ed0f30497d8f004ea2e1c73129f50 commit"
+    },
+    {
+      "section": "ancestry",
+      "name": "S_CODE -> integration/stable-track-a",
+      "ok": true,
+      "detail": "9f03336ccc22a48d56df75cbf3e8963a752c9c5e -> 95c5a41925644280a6f5ed557c225ca99e4df58d"
+    },
+    {
+      "section": "ancestry",
+      "name": "integration/stable-track-a -> P0 code",
+      "ok": true,
+      "detail": "95c5a41925644280a6f5ed557c225ca99e4df58d -> c708c078435cd3c10d9b44152e58fc4e05d5086c"
+    },
+    {
+      "section": "ancestry",
+      "name": "P0 code -> P0 baseline HEAD",
+      "ok": true,
+      "detail": "c708c078435cd3c10d9b44152e58fc4e05d5086c -> 89a630649308649efb13190694925d9b51aae56d"
+    },
+    {
+      "section": "ancestry",
+      "name": "P0 baseline HEAD -> WS02 code",
+      "ok": true,
+      "detail": "89a630649308649efb13190694925d9b51aae56d -> 85d73e9be6ea76250f268c72ae21139b09ee9f46"
+    },
+    {
+      "section": "ancestry",
+      "name": "WS02 code -> WS02 HEAD",
+      "ok": true,
+      "detail": "85d73e9be6ea76250f268c72ae21139b09ee9f46 -> 0b3921cd94787d9fb70647e4f31efe06e8a96868"
+    },
+    {
+      "section": "ancestry",
+      "name": "WS02 HEAD -> T5 R3 code",
+      "ok": true,
+      "detail": "0b3921cd94787d9fb70647e4f31efe06e8a96868 -> 1886eb550375248292f3eadfb4a144da165840d7"
+    },
+    {
+      "section": "ancestry",
+      "name": "T5 R3 code -> T5 R3 HEAD",
+      "ok": true,
+      "detail": "1886eb550375248292f3eadfb4a144da165840d7 -> d9ba3d90a0b9961bbc20da5a45cc9c2355a5a62c"
+    },
+    {
+      "section": "ancestry",
+      "name": "WS02 HEAD -> T6 R3 code",
+      "ok": true,
+      "detail": "0b3921cd94787d9fb70647e4f31efe06e8a96868 -> 5f179740325129358f1a0146d7de030ee5d81c47"
+    },
+    {
+      "section": "ancestry",
+      "name": "T6 R3 code -> T6 R3 HEAD",
+      "ok": true,
+      "detail": "5f179740325129358f1a0146d7de030ee5d81c47 -> 9d95fb78d9553d3a587f04504dd214521bac1429"
+    },
+    {
+      "section": "ancestry",
+      "name": "WS02 HEAD -> navigation candidate",
+      "ok": true,
+      "detail": "0b3921cd94787d9fb70647e4f31efe06e8a96868 -> a872bb71daf411166b252d9b535fe128a4a070ba"
+    },
+    {
+      "section": "ancestry",
+      "name": "navigation candidate -> navigation branch tip",
+      "ok": true,
+      "detail": "a872bb71daf411166b252d9b535fe128a4a070ba -> 2bf7e48508e543b1346dbbae30a6673ba3017406"
+    },
+    {
+      "section": "ancestry",
+      "name": "T6 R3 HEAD -> layout",
+      "ok": true,
+      "detail": "9d95fb78d9553d3a587f04504dd214521bac1429 -> 4ccf743b51b36ea0857e3aabfd8b6d01327fd2db"
+    },
+    {
+      "section": "ancestry",
+      "name": "navigation candidate -> perf reducer",
+      "ok": true,
+      "detail": "a872bb71daf411166b252d9b535fe128a4a070ba -> 30db910fa5cf0c972f18dbc482238650433791db"
+    },
+    {
+      "section": "ancestry",
+      "name": "perf reducer -> perf evidence",
+      "ok": true,
+      "detail": "30db910fa5cf0c972f18dbc482238650433791db -> 7ecb13188661182faa5a93702bd8496d386dfd67"
+    },
+    {
+      "section": "ancestry",
+      "name": "navigation candidate -> navigation platform allowlist",
+      "ok": true,
+      "detail": "a872bb71daf411166b252d9b535fe128a4a070ba -> 865a43f60959aeabf1ce823b42145aa57cf8db3e"
+    },
+    {
+      "section": "ancestry",
+      "name": "T5 R3 HEAD -> persistence clear_pending",
+      "ok": true,
+      "detail": "d9ba3d90a0b9961bbc20da5a45cc9c2355a5a62c -> e481f82f61a663559d49610f544b866f72d9799e"
+    },
+    {
+      "section": "ancestry",
+      "name": "persistence clear_pending -> persistence wording",
+      "ok": true,
+      "detail": "e481f82f61a663559d49610f544b866f72d9799e -> 8c8b4fa659a8e3536a787ba610506b3ce1c94bef"
+    },
+    {
+      "section": "ancestry",
+      "name": "WS02 HEAD -> Windows scripts",
+      "ok": true,
+      "detail": "0b3921cd94787d9fb70647e4f31efe06e8a96868 -> 3d4e6f5809cbea232b1624c1f14db00a0eb87c6a"
+    },
+    {
+      "section": "ancestry",
+      "name": "Windows scripts -> Windows isolation",
+      "ok": true,
+      "detail": "3d4e6f5809cbea232b1624c1f14db00a0eb87c6a -> 48f2bee98717e4b9bf4d486548480afd05fd37be"
+    },
+    {
+      "section": "ancestry",
+      "name": "WS02 HEAD -> manifest 001",
+      "ok": true,
+      "detail": "0b3921cd94787d9fb70647e4f31efe06e8a96868 -> 5982fe237c67065bb9bdd250f8324f0235682a39"
+    },
+    {
+      "section": "ancestry",
+      "name": "WS02 HEAD -> manifest 002 (authorized)",
+      "ok": true,
+      "detail": "0b3921cd94787d9fb70647e4f31efe06e8a96868 -> f6964edbd7ec3d866f5cc661defd590d4408a334"
+    },
+    {
+      "section": "ancestry",
+      "name": "manifest 002 (authorized) -> manifest 002 tip",
+      "ok": true,
+      "detail": "f6964edbd7ec3d866f5cc661defd590d4408a334 -> 3d6878892c099cfd1351a495fa193a113706fc8c"
+    },
+    {
+      "section": "boundaries",
+      "name": "WS02 HEAD not merged into main",
+      "ok": true,
+      "detail": "0b3921cd94787d9fb70647e4f31efe06e8a96868"
+    },
+    {
+      "section": "boundaries",
+      "name": "WS02 HEAD not merged into integration/stable-track-a",
+      "ok": true,
+      "detail": "0b3921cd94787d9fb70647e4f31efe06e8a96868"
+    },
+    {
+      "section": "boundaries",
+      "name": "T5 R3 HEAD not merged into main",
+      "ok": true,
+      "detail": "d9ba3d90a0b9961bbc20da5a45cc9c2355a5a62c"
+    },
+    {
+      "section": "boundaries",
+      "name": "T5 R3 HEAD not merged into integration/stable-track-a",
+      "ok": true,
+      "detail": "d9ba3d90a0b9961bbc20da5a45cc9c2355a5a62c"
+    },
+    {
+      "section": "boundaries",
+      "name": "T6 R3 HEAD not merged into main",
+      "ok": true,
+      "detail": "9d95fb78d9553d3a587f04504dd214521bac1429"
+    },
+    {
+      "section": "boundaries",
+      "name": "T6 R3 HEAD not merged into integration/stable-track-a",
+      "ok": true,
+      "detail": "9d95fb78d9553d3a587f04504dd214521bac1429"
+    },
+    {
+      "section": "boundaries",
+      "name": "layout not merged into main",
+      "ok": true,
+      "detail": "4ccf743b51b36ea0857e3aabfd8b6d01327fd2db"
+    },
+    {
+      "section": "boundaries",
+      "name": "layout not merged into integration/stable-track-a",
+      "ok": true,
+      "detail": "4ccf743b51b36ea0857e3aabfd8b6d01327fd2db"
+    },
+    {
+      "section": "boundaries",
+      "name": "navigation platform allowlist not merged into main",
+      "ok": true,
+      "detail": "865a43f60959aeabf1ce823b42145aa57cf8db3e"
+    },
+    {
+      "section": "boundaries",
+      "name": "navigation platform allowlist not merged into integration/stable-track-a",
+      "ok": true,
+      "detail": "865a43f60959aeabf1ce823b42145aa57cf8db3e"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "MAC-001 B-1 not ancestor of T5 R3",
+      "ok": true,
+      "detail": "45f8146412e7fe9530387ae5ce80db77e69b9323"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "MAC-001 B-1 shares no commits with T5 R3",
+      "ok": true,
+      "detail": "6 vs 6"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "MAC-001 B-1 not ancestor of T6 R3",
+      "ok": true,
+      "detail": "45f8146412e7fe9530387ae5ce80db77e69b9323"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "MAC-001 B-1 shares no commits with T6 R3",
+      "ok": true,
+      "detail": "6 vs 6"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "MAC-001 B-1 not ancestor of layout",
+      "ok": true,
+      "detail": "45f8146412e7fe9530387ae5ce80db77e69b9323"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "MAC-001 B-1 shares no commits with layout",
+      "ok": true,
+      "detail": "7 vs 7"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "MAC-001 B-1 not ancestor of perf evidence",
+      "ok": true,
+      "detail": "45f8146412e7fe9530387ae5ce80db77e69b9323"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "MAC-001 B-1 shares no commits with perf evidence",
+      "ok": true,
+      "detail": "5 vs 5"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "MAC-001 B-1 not ancestor of navigation platform allowlist",
+      "ok": true,
+      "detail": "45f8146412e7fe9530387ae5ce80db77e69b9323"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "MAC-001 B-1 shares no commits with navigation platform allowlist",
+      "ok": true,
+      "detail": "4 vs 4"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "MAC-001 B-1 not ancestor of persistence wording",
+      "ok": true,
+      "detail": "45f8146412e7fe9530387ae5ce80db77e69b9323"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "MAC-001 B-1 shares no commits with persistence wording",
+      "ok": true,
+      "detail": "8 vs 8"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "MAC-001 B-1 not ancestor of Windows isolation",
+      "ok": true,
+      "detail": "45f8146412e7fe9530387ae5ce80db77e69b9323"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "MAC-001 B-1 shares no commits with Windows isolation",
+      "ok": true,
+      "detail": "2 vs 2"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider B-2 not ancestor of T5 R3",
+      "ok": true,
+      "detail": "dcb601a58b6261f0df55eeb7c58b15e3e314b5b5"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider B-2 shares no commits with T5 R3",
+      "ok": true,
+      "detail": "6 vs 6"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider B-2 not ancestor of T6 R3",
+      "ok": true,
+      "detail": "dcb601a58b6261f0df55eeb7c58b15e3e314b5b5"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider B-2 shares no commits with T6 R3",
+      "ok": true,
+      "detail": "6 vs 6"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider B-2 not ancestor of layout",
+      "ok": true,
+      "detail": "dcb601a58b6261f0df55eeb7c58b15e3e314b5b5"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider B-2 shares no commits with layout",
+      "ok": true,
+      "detail": "7 vs 7"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider B-2 not ancestor of perf evidence",
+      "ok": true,
+      "detail": "dcb601a58b6261f0df55eeb7c58b15e3e314b5b5"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider B-2 shares no commits with perf evidence",
+      "ok": true,
+      "detail": "5 vs 5"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider B-2 not ancestor of navigation platform allowlist",
+      "ok": true,
+      "detail": "dcb601a58b6261f0df55eeb7c58b15e3e314b5b5"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider B-2 shares no commits with navigation platform allowlist",
+      "ok": true,
+      "detail": "4 vs 4"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider B-2 not ancestor of persistence wording",
+      "ok": true,
+      "detail": "dcb601a58b6261f0df55eeb7c58b15e3e314b5b5"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider B-2 shares no commits with persistence wording",
+      "ok": true,
+      "detail": "8 vs 8"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider B-2 not ancestor of Windows isolation",
+      "ok": true,
+      "detail": "dcb601a58b6261f0df55eeb7c58b15e3e314b5b5"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider B-2 shares no commits with Windows isolation",
+      "ok": true,
+      "detail": "2 vs 2"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider research not ancestor of T5 R3",
+      "ok": true,
+      "detail": "e9fb3841a87d173d2f02b5063d583fbbc8f60492"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider research shares no commits with T5 R3",
+      "ok": true,
+      "detail": "6 vs 6"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider research not ancestor of T6 R3",
+      "ok": true,
+      "detail": "e9fb3841a87d173d2f02b5063d583fbbc8f60492"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider research shares no commits with T6 R3",
+      "ok": true,
+      "detail": "6 vs 6"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider research not ancestor of layout",
+      "ok": true,
+      "detail": "e9fb3841a87d173d2f02b5063d583fbbc8f60492"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider research shares no commits with layout",
+      "ok": true,
+      "detail": "7 vs 7"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider research not ancestor of perf evidence",
+      "ok": true,
+      "detail": "e9fb3841a87d173d2f02b5063d583fbbc8f60492"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider research shares no commits with perf evidence",
+      "ok": true,
+      "detail": "5 vs 5"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider research not ancestor of navigation platform allowlist",
+      "ok": true,
+      "detail": "e9fb3841a87d173d2f02b5063d583fbbc8f60492"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider research shares no commits with navigation platform allowlist",
+      "ok": true,
+      "detail": "4 vs 4"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider research not ancestor of persistence wording",
+      "ok": true,
+      "detail": "e9fb3841a87d173d2f02b5063d583fbbc8f60492"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider research shares no commits with persistence wording",
+      "ok": true,
+      "detail": "8 vs 8"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider research not ancestor of Windows isolation",
+      "ok": true,
+      "detail": "e9fb3841a87d173d2f02b5063d583fbbc8f60492"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider research shares no commits with Windows isolation",
+      "ok": true,
+      "detail": "2 vs 2"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider research R2 not ancestor of T5 R3",
+      "ok": true,
+      "detail": "7afb7f6e43cafcd74902b0cf73d37a69696cfbfb"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider research R2 shares no commits with T5 R3",
+      "ok": true,
+      "detail": "6 vs 6"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider research R2 not ancestor of T6 R3",
+      "ok": true,
+      "detail": "7afb7f6e43cafcd74902b0cf73d37a69696cfbfb"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider research R2 shares no commits with T6 R3",
+      "ok": true,
+      "detail": "6 vs 6"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider research R2 not ancestor of layout",
+      "ok": true,
+      "detail": "7afb7f6e43cafcd74902b0cf73d37a69696cfbfb"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider research R2 shares no commits with layout",
+      "ok": true,
+      "detail": "7 vs 7"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider research R2 not ancestor of perf evidence",
+      "ok": true,
+      "detail": "7afb7f6e43cafcd74902b0cf73d37a69696cfbfb"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider research R2 shares no commits with perf evidence",
+      "ok": true,
+      "detail": "5 vs 5"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider research R2 not ancestor of navigation platform allowlist",
+      "ok": true,
+      "detail": "7afb7f6e43cafcd74902b0cf73d37a69696cfbfb"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider research R2 shares no commits with navigation platform allowlist",
+      "ok": true,
+      "detail": "4 vs 4"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider research R2 not ancestor of persistence wording",
+      "ok": true,
+      "detail": "7afb7f6e43cafcd74902b0cf73d37a69696cfbfb"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider research R2 shares no commits with persistence wording",
+      "ok": true,
+      "detail": "8 vs 8"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider research R2 not ancestor of Windows isolation",
+      "ok": true,
+      "detail": "7afb7f6e43cafcd74902b0cf73d37a69696cfbfb"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider research R2 shares no commits with Windows isolation",
+      "ok": true,
+      "detail": "2 vs 2"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider containment not ancestor of T5 R3",
+      "ok": true,
+      "detail": "22b8b43e4d1df266ddaca3f061268a43f419e17e"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider containment shares no commits with T5 R3",
+      "ok": true,
+      "detail": "6 vs 6"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider containment not ancestor of T6 R3",
+      "ok": true,
+      "detail": "22b8b43e4d1df266ddaca3f061268a43f419e17e"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider containment shares no commits with T6 R3",
+      "ok": true,
+      "detail": "6 vs 6"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider containment not ancestor of layout",
+      "ok": true,
+      "detail": "22b8b43e4d1df266ddaca3f061268a43f419e17e"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider containment shares no commits with layout",
+      "ok": true,
+      "detail": "7 vs 7"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider containment not ancestor of perf evidence",
+      "ok": true,
+      "detail": "22b8b43e4d1df266ddaca3f061268a43f419e17e"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider containment shares no commits with perf evidence",
+      "ok": true,
+      "detail": "5 vs 5"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider containment not ancestor of navigation platform allowlist",
+      "ok": true,
+      "detail": "22b8b43e4d1df266ddaca3f061268a43f419e17e"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider containment shares no commits with navigation platform allowlist",
+      "ok": true,
+      "detail": "4 vs 4"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider containment not ancestor of persistence wording",
+      "ok": true,
+      "detail": "22b8b43e4d1df266ddaca3f061268a43f419e17e"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider containment shares no commits with persistence wording",
+      "ok": true,
+      "detail": "8 vs 8"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider containment not ancestor of Windows isolation",
+      "ok": true,
+      "detail": "22b8b43e4d1df266ddaca3f061268a43f419e17e"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider containment shares no commits with Windows isolation",
+      "ok": true,
+      "detail": "2 vs 2"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider arch correction not ancestor of T5 R3",
+      "ok": true,
+      "detail": "c8e25680b65ed0f30497d8f004ea2e1c73129f50"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider arch correction shares no commits with T5 R3",
+      "ok": true,
+      "detail": "6 vs 6"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider arch correction not ancestor of T6 R3",
+      "ok": true,
+      "detail": "c8e25680b65ed0f30497d8f004ea2e1c73129f50"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider arch correction shares no commits with T6 R3",
+      "ok": true,
+      "detail": "6 vs 6"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider arch correction not ancestor of layout",
+      "ok": true,
+      "detail": "c8e25680b65ed0f30497d8f004ea2e1c73129f50"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider arch correction shares no commits with layout",
+      "ok": true,
+      "detail": "7 vs 7"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider arch correction not ancestor of perf evidence",
+      "ok": true,
+      "detail": "c8e25680b65ed0f30497d8f004ea2e1c73129f50"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider arch correction shares no commits with perf evidence",
+      "ok": true,
+      "detail": "5 vs 5"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider arch correction not ancestor of navigation platform allowlist",
+      "ok": true,
+      "detail": "c8e25680b65ed0f30497d8f004ea2e1c73129f50"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider arch correction shares no commits with navigation platform allowlist",
+      "ok": true,
+      "detail": "4 vs 4"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider arch correction not ancestor of persistence wording",
+      "ok": true,
+      "detail": "c8e25680b65ed0f30497d8f004ea2e1c73129f50"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider arch correction shares no commits with persistence wording",
+      "ok": true,
+      "detail": "8 vs 8"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider arch correction not ancestor of Windows isolation",
+      "ok": true,
+      "detail": "c8e25680b65ed0f30497d8f004ea2e1c73129f50"
+    },
+    {
+      "section": "provider-exclusion",
+      "name": "Provider arch correction shares no commits with Windows isolation",
+      "ok": true,
+      "detail": "2 vs 2"
+    }
+  ],
+  "remote_readback": {
+    "remote": "origin",
+    "heads": 119,
+    "tags": [
+      "v0.2.0-preview.2",
+      "v0.2.0-preview.4"
+    ],
+    "refs": {
+      "main": {
+        "expected": "264eb751261572f1065780100e576ccc5cc116b0",
+        "actual": "264eb751261572f1065780100e576ccc5cc116b0"
+      },
+      "integration/stable-track-a": {
+        "expected": "95c5a41925644280a6f5ed557c225ca99e4df58d",
+        "actual": "95c5a41925644280a6f5ed557c225ca99e4df58d"
+      },
+      "agy/macos-p0-baseline-recovery": {
+        "expected": "89a630649308649efb13190694925d9b51aae56d",
+        "actual": "89a630649308649efb13190694925d9b51aae56d"
+      },
+      "dsh/stable-s01-ws02-event-state": {
+        "expected": "0b3921cd94787d9fb70647e4f31efe06e8a96868",
+        "actual": "0b3921cd94787d9fb70647e4f31efe06e8a96868"
+      },
+      "agy/stable-s01-ws03a-persistence-r3": {
+        "expected": "d9ba3d90a0b9961bbc20da5a45cc9c2355a5a62c",
+        "actual": "d9ba3d90a0b9961bbc20da5a45cc9c2355a5a62c"
+      },
+      "agy/stable-s01-ws03b-design-shell-r3": {
+        "expected": "9d95fb78d9553d3a587f04504dd214521bac1429",
+        "actual": "9d95fb78d9553d3a587f04504dd214521bac1429"
+      },
+      "minimax/macos-provider-stage01-convergence-001": {
+        "expected": "2bf7e48508e543b1346dbbae30a6673ba3017406",
+        "actual": "2bf7e48508e543b1346dbbae30a6673ba3017406"
+      },
+      "minimax/macos-wk002-chip-sizing-001": {
+        "expected": "4ccf743b51b36ea0857e3aabfd8b6d01327fd2db",
+        "actual": "4ccf743b51b36ea0857e3aabfd8b6d01327fd2db"
+      },
+      "minimax/macos-perf-rt001-reducer-001": {
+        "expected": "30db910fa5cf0c972f18dbc482238650433791db",
+        "actual": "30db910fa5cf0c972f18dbc482238650433791db"
+      },
+      "minimax/macos-t5-clear-pending-001": {
+        "expected": "e481f82f61a663559d49610f544b866f72d9799e",
+        "actual": "e481f82f61a663559d49610f544b866f72d9799e"
+      },
+      "minimax/macos-win-qa-scripts-001": {
+        "expected": "3d4e6f5809cbea232b1624c1f14db00a0eb87c6a",
+        "actual": "3d4e6f5809cbea232b1624c1f14db00a0eb87c6a"
+      },
+      "minimax/macos-stage01-final-manifest-001": {
+        "expected": "5982fe237c67065bb9bdd250f8324f0235682a39",
+        "actual": "5982fe237c67065bb9bdd250f8324f0235682a39"
+      },
+      "minimax/macos-stage01-final-manifest-002": {
+        "expected": "3d6878892c099cfd1351a495fa193a113706fc8c",
+        "actual": "3d6878892c099cfd1351a495fa193a113706fc8c"
+      },
+      "minimax/macos-win-qa-isolation-002": {
+        "expected": "48f2bee98717e4b9bf4d486548480afd05fd37be",
+        "actual": "48f2bee98717e4b9bf4d486548480afd05fd37be"
+      },
+      "minimax/macos-nav-platform-allowlist-001": {
+        "expected": "865a43f60959aeabf1ce823b42145aa57cf8db3e",
+        "actual": "865a43f60959aeabf1ce823b42145aa57cf8db3e"
+      },
+      "minimax/macos-perf-evidence-002": {
+        "expected": "7ecb13188661182faa5a93702bd8496d386dfd67",
+        "actual": "7ecb13188661182faa5a93702bd8496d386dfd67"
+      },
+      "minimax/macos-persist-wording-001": {
+        "expected": "8c8b4fa659a8e3536a787ba610506b3ce1c94bef",
+        "actual": "8c8b4fa659a8e3536a787ba610506b3ce1c94bef"
+      },
+      "minimax/macos-provider-trust-fix-001": {
+        "expected": "45f8146412e7fe9530387ae5ce80db77e69b9323",
+        "actual": "45f8146412e7fe9530387ae5ce80db77e69b9323"
+      },
+      "minimax/macos-provider-r2-b2-001": {
+        "expected": "dcb601a58b6261f0df55eeb7c58b15e3e314b5b5",
+        "actual": "dcb601a58b6261f0df55eeb7c58b15e3e314b5b5"
+      },
+      "minimax/macos-provider-r2-b2-research-001": {
+        "expected": "e9fb3841a87d173d2f02b5063d583fbbc8f60492",
+        "actual": "e9fb3841a87d173d2f02b5063d583fbbc8f60492"
+      },
+      "minimax/macos-provider-r2-b2-research-r2-001": {
+        "expected": "7afb7f6e43cafcd74902b0cf73d37a69696cfbfb",
+        "actual": "7afb7f6e43cafcd74902b0cf73d37a69696cfbfb"
+      },
+      "agy/macos-provider-r2-containment-001": {
+        "expected": "22b8b43e4d1df266ddaca3f061268a43f419e17e",
+        "actual": "22b8b43e4d1df266ddaca3f061268a43f419e17e"
+      },
+      "agy/macos-provider-r2-arch-correction-001": {
+        "expected": "c8e25680b65ed0f30497d8f004ea2e1c73129f50",
+        "actual": "c8e25680b65ed0f30497d8f004ea2e1c73129f50"
+      }
+    }
+  },
+  "commits": {
+    "main": {
+      "sha": "264eb751261572f1065780100e576ccc5cc116b0",
+      "type": "commit",
+      "parents": [
+        "6a430f45b7171ed02cf0af7e71e48113d4ce8418"
+      ],
+      "author_date": "2026-12-21T22:34:40-08:00",
+      "committer_date": "2026-12-21T22:34:40-08:00",
+      "subject": "Add AI side-hustle threads summary for analysis\n"
+    },
+    "integration/stable-track-a": {
+      "sha": "95c5a41925644280a6f5ed557c225ca99e4df58d",
+      "type": "commit",
+      "parents": [
+        "9f03336ccc22a48d56df75cbf3e8963a752c9c5e"
+      ],
+      "author_date": "2026-12-23T00:09:25-08:00",
+      "committer_date": "2026-12-23T00:09:25-08:00",
+      "subject": "docs(delivery): add S01-I1 Wave 1 integration and qualification report\n"
+    },
+    "S_CODE (I1 apps tree)": {
+      "sha": "9f03336ccc22a48d56df75cbf3e8963a752c9c5e",
+      "type": "commit",
+      "parents": [
+        "8987a1aa0d8d1720b93457ad8183de637b4a8338",
+        "356e54d8fcc75347e3ef69490af90be6a5cf82b0"
+      ],
+      "author_date": "2026-12-22T00:01:22-08:00",
+      "committer_date": "2026-12-22T00:01:22-08:00",
+      "subject": "merge(s01-i1): integrate S01-T2 Design Tokens + FIX-001 (minimax/stable-s01-t2-design-tokens)\n"
+    },
+    "P0 code": {
+      "sha": "c708c078435cd3c10d9b44152e58fc4e05d5086c",
+      "type": "commit",
+      "parents": [
+        "95c5a41925644280a6f5ed557c225ca99e4df58d"
+      ],
+      "author_date": "2026-12-24T22:50:36-08:00",
+      "committer_date": "2026-12-24T22:50:36-08:00",
+      "subject": "feat(desktop): isolate macOS portability baseline from 752138e onto 95c5a41\n"
+    },
+    "P0 baseline HEAD": {
+      "sha": "89a630649308649efb13190694925d9b51aae56d",
+      "type": "commit",
+      "parents": [
+        "c708c078435cd3c10d9b44152e58fc4e05d5086c"
+      ],
+      "author_date": "2026-12-24T22:51:20-08:00",
+      "committer_date": "2026-12-24T22:51:20-08:00",
+      "subject": "docs(delivery): archive Stage 01 P0 macOS baseline recovery evidence\n"
+    },
+    "WS02 code": {
+      "sha": "85d73e9be6ea76250f268c72ae21139b09ee9f46",
+      "type": "commit",
+      "parents": [
+        "89a630649308649efb13190694925d9b51aae56d"
+      ],
+      "author_date": "2026-12-25T00:01:39-08:00",
+      "committer_date": "2026-12-25T00:04:06-08:00",
+      "subject": "feat(contract): freeze runtime and preview state contract (S01-WS02 T3/T4)\n"
+    },
+    "WS02 HEAD": {
+      "sha": "0b3921cd94787d9fb70647e4f31efe06e8a96868",
+      "type": "commit",
+      "parents": [
+        "85d73e9be6ea76250f268c72ae21139b09ee9f46"
+      ],
+      "author_date": "2026-12-25T00:05:31-08:00",
+      "committer_date": "2026-12-25T00:05:31-08:00",
+      "subject": "docs(delivery): record S01-WS02 event/state contract evidence\n"
+    },
+    "T5 R3 code": {
+      "sha": "1886eb550375248292f3eadfb4a144da165840d7",
+      "type": "commit",
+      "parents": [
+        "99c63579eb62e89c60892caf2ef4d11925821f43"
+      ],
+      "author_date": "2026-12-25T03:05:59-08:00",
+      "committer_date": "2026-12-25T03:05:59-08:00",
+      "subject": "fix(persistence): distinguish post-rename dir-sync failure and add caller tests (S01-WS03A R3)\n"
+    },
+    "T5 R3 HEAD": {
+      "sha": "d9ba3d90a0b9961bbc20da5a45cc9c2355a5a62c",
+      "type": "commit",
+      "parents": [
+        "1886eb550375248292f3eadfb4a144da165840d7"
+      ],
+      "author_date": "2026-12-25T03:05:59-08:00",
+      "committer_date": "2026-12-25T03:05:59-08:00",
+      "subject": "docs(delivery): record S01-WS03A R3 remediation evidence\n"
+    },
+    "T6 R3 code": {
+      "sha": "5f179740325129358f1a0146d7de030ee5d81c47",
+      "type": "commit",
+      "parents": [
+        "6b0932e9ed6d716ab7ee3c1856b12747b2c78124"
+      ],
+      "author_date": "2026-12-25T03:07:21-08:00",
+      "committer_date": "2026-12-25T03:07:21-08:00",
+      "subject": "fix(ui): portal-aware AgentPicker keyboard nav and reproducible CDP audit (S01-WS03B R3)\n"
+    },
+    "T6 R3 HEAD": {
+      "sha": "9d95fb78d9553d3a587f04504dd214521bac1429",
+      "type": "commit",
+      "parents": [
+        "5f179740325129358f1a0146d7de030ee5d81c47"
+      ],
+      "author_date": "2026-12-25T03:07:21-08:00",
+      "committer_date": "2026-12-25T03:07:21-08:00",
+      "subject": "docs(delivery): record S01-WS03B R3 portal keyboard evidence\n"
+    },
+    "navigation candidate (frozen)": {
+      "sha": "a872bb71daf411166b252d9b535fe128a4a070ba",
+      "type": "commit",
+      "parents": [
+        "48f73fab7acbfe25395fe84f2338f82ceeefa7c9"
+      ],
+      "author_date": "2026-12-25T03:37:02-08:00",
+      "committer_date": "2026-12-25T03:37:02-08:00",
+      "subject": "docs(delivery): record the Stage 01 macOS WKWebView and perf convergence evidence\n"
+    },
+    "navigation branch tip": {
+      "sha": "2bf7e48508e543b1346dbbae30a6673ba3017406",
+      "type": "commit",
+      "parents": [
+        "a872bb71daf411166b252d9b535fe128a4a070ba"
+      ],
+      "author_date": "2026-12-25T03:48:43-08:00",
+      "committer_date": "2026-12-25T03:48:43-08:00",
+      "subject": "docs(delivery): add the Stage 01 native evidence kit and the R3 review record\n"
+    },
+    "layout": {
+      "sha": "4ccf743b51b36ea0857e3aabfd8b6d01327fd2db",
+      "type": "commit",
+      "parents": [
+        "9d95fb78d9553d3a587f04504dd214521bac1429"
+      ],
+      "author_date": "2026-12-25T03:54:59-08:00",
+      "committer_date": "2026-12-25T03:54:59-08:00",
+      "subject": "fix(ui): keep the Agent chip min-content contribution equal to its base size (MAC-WK-002)\n"
+    },
+    "perf reducer": {
+      "sha": "30db910fa5cf0c972f18dbc482238650433791db",
+      "type": "commit",
+      "parents": [
+        "a872bb71daf411166b252d9b535fe128a4a070ba"
+      ],
+      "author_date": "2026-12-25T04:10:42-08:00",
+      "committer_date": "2026-12-25T04:10:42-08:00",
+      "subject": "perf(desktop): make the runtime event reducer linear with a persistent seen-key set (PERF-RT-001)\n"
+    },
+    "perf evidence": {
+      "sha": "7ecb13188661182faa5a93702bd8496d386dfd67",
+      "type": "commit",
+      "parents": [
+        "30db910fa5cf0c972f18dbc482238650433791db"
+      ],
+      "author_date": "2026-12-25T06:12:21-08:00",
+      "committer_date": "2026-12-25T06:12:21-08:00",
+      "subject": "perf(desktop): report one canonical repeated measurement with transient and retained heap\n"
+    },
+    "persistence clear_pending": {
+      "sha": "e481f82f61a663559d49610f544b866f72d9799e",
+      "type": "commit",
+      "parents": [
+        "d9ba3d90a0b9961bbc20da5a45cc9c2355a5a62c"
+      ],
+      "author_date": "2026-12-25T04:12:26-08:00",
+      "committer_date": "2026-12-25T04:12:26-08:00",
+      "subject": "fix(updater): keep the pending marker, memory and disk in agreement when clearing fails\n"
+    },
+    "persistence wording": {
+      "sha": "8c8b4fa659a8e3536a787ba610506b3ce1c94bef",
+      "type": "commit",
+      "parents": [
+        "e481f82f61a663559d49610f544b866f72d9799e"
+      ],
+      "author_date": "2026-12-25T06:14:17-08:00",
+      "committer_date": "2026-12-25T06:14:17-08:00",
+      "subject": "fix(updater): report the post-rename durability uncertainty instead of a failed write\n"
+    },
+    "Windows scripts": {
+      "sha": "3d4e6f5809cbea232b1624c1f14db00a0eb87c6a",
+      "type": "commit",
+      "parents": [
+        "0b3921cd94787d9fb70647e4f31efe06e8a96868"
+      ],
+      "author_date": "2026-12-25T04:16:32-08:00",
+      "committer_date": "2026-12-25T04:16:32-08:00",
+      "subject": "fix(scripts): make the Windows QA smokes isolated, fail closed and current\n"
+    },
+    "Windows isolation": {
+      "sha": "48f2bee98717e4b9bf4d486548480afd05fd37be",
+      "type": "commit",
+      "parents": [
+        "3d4e6f5809cbea232b1624c1f14db00a0eb87c6a"
+      ],
+      "author_date": "2026-12-25T06:07:50-08:00",
+      "committer_date": "2026-12-25T06:07:50-08:00",
+      "subject": "fix(scripts): close the Windows QA isolation gaps found by the independent audit\n"
+    },
+    "navigation platform allowlist": {
+      "sha": "865a43f60959aeabf1ce823b42145aa57cf8db3e",
+      "type": "commit",
+      "parents": [
+        "a872bb71daf411166b252d9b535fe128a4a070ba"
+      ],
+      "author_date": "2026-12-25T06:09:14-08:00",
+      "committer_date": "2026-12-25T06:09:14-08:00",
+      "subject": "fix(desktop): make the embedded origin allowlist platform-specific\n"
+    },
+    "manifest 001": {
+      "sha": "5982fe237c67065bb9bdd250f8324f0235682a39",
+      "type": "commit",
+      "parents": [
+        "0b3921cd94787d9fb70647e4f31efe06e8a96868"
+      ],
+      "author_date": "2026-12-25T04:20:01-08:00",
+      "committer_date": "2026-12-25T04:20:01-08:00",
+      "subject": "docs(delivery): record the Stage 01 final convergence fixed SHA manifest\n"
+    },
+    "manifest 002 (authorized)": {
+      "sha": "f6964edbd7ec3d866f5cc661defd590d4408a334",
+      "type": "commit",
+      "parents": [
+        "0b3921cd94787d9fb70647e4f31efe06e8a96868"
+      ],
+      "author_date": "2026-12-25T06:16:50-08:00",
+      "committer_date": "2026-12-25T06:16:50-08:00",
+      "subject": "docs(delivery): record the second-round Stage 01 fixed SHA manifest\n"
+    },
+    "manifest 002 tip": {
+      "sha": "3d6878892c099cfd1351a495fa193a113706fc8c",
+      "type": "commit",
+      "parents": [
+        "f6964edbd7ec3d866f5cc661defd590d4408a334"
+      ],
+      "author_date": "2026-12-25T06:17:13-08:00",
+      "committer_date": "2026-12-25T06:17:13-08:00",
+      "subject": "docs(delivery): fix the authorization link in the second-round manifest\n"
+    },
+    "Grok freeze evidence": {
+      "sha": "13c4eeba3e3e2d2db5445f8645a9608e1ac842be",
+      "type": "commit",
+      "parents": [
+        "3ddf45c676d69181736e81c3a319f530e7928488"
+      ],
+      "author_date": "2026-12-25T07:00:58-08:00",
+      "committer_date": "2026-12-25T07:00:58-08:00",
+      "subject": "qa: record MiniMax second-round freeze-preparation independent review\n"
+    },
+    "MAC-001 B-1 (excluded)": {
+      "sha": "45f8146412e7fe9530387ae5ce80db77e69b9323",
+      "type": "commit",
+      "parents": [
+        "0cf11d9f56c2ab1ce94657a2422934878d41947a"
+      ],
+      "author_date": "2026-12-24T23:11:30-08:00",
+      "committer_date": "2026-12-24T23:11:30-08:00",
+      "subject": "docs(engineering): correct stale B-1 test statements and add mutation detection evidence\n"
+    },
+    "Provider B-2 (excluded)": {
+      "sha": "dcb601a58b6261f0df55eeb7c58b15e3e314b5b5",
+      "type": "commit",
+      "parents": [
+        "71c661d61582a5a6be096485d337457b0852d918"
+      ],
+      "author_date": "2026-12-25T01:41:41-08:00",
+      "committer_date": "2026-12-25T01:41:41-08:00",
+      "subject": "docs(engineering): archive Phase B-2 receipt, test results and the B-3 experiment design\n"
+    },
+    "Provider research (excluded)": {
+      "sha": "e9fb3841a87d173d2f02b5063d583fbbc8f60492",
+      "type": "commit",
+      "parents": [
+        "61701dd5feee223153490128a1dc73e63419c9db"
+      ],
+      "author_date": "2026-12-25T02:39:28-08:00",
+      "committer_date": "2026-12-25T02:39:28-08:00",
+      "subject": "docs(engineering): archive the Phase B-2 follow-up research and its evidence\n"
+    },
+    "Provider research R2 (excluded)": {
+      "sha": "7afb7f6e43cafcd74902b0cf73d37a69696cfbfb",
+      "type": "commit",
+      "parents": [
+        "2d003fa0de5e43798a3f6acf625f899a05306e5f"
+      ],
+      "author_date": "2026-12-25T02:58:45-08:00",
+      "committer_date": "2026-12-25T02:58:45-08:00",
+      "subject": "docs(engineering): archive the Phase B-3 design R2 and the offline architecture research\n"
+    },
+    "Provider containment (excluded)": {
+      "sha": "22b8b43e4d1df266ddaca3f061268a43f419e17e",
+      "type": "commit",
+      "parents": [
+        "dfa3b792494cdf1e863b62976b733f2fec52e2a6"
+      ],
+      "author_date": "2026-12-25T05:54:18-08:00",
+      "committer_date": "2026-12-25T05:54:18-08:00",
+      "subject": "docs(engineering): archive R-ESCAPE containment candidate, decision packet and evidence\n"
+    },
+    "Provider arch correction (excluded)": {
+      "sha": "c8e25680b65ed0f30497d8f004ea2e1c73129f50",
+      "type": "commit",
+      "parents": [
+        "12f6a074e0c0c5436d910559a1ee355c8527a6eb"
+      ],
+      "author_date": "2026-12-25T07:13:06-08:00",
+      "committer_date": "2026-12-25T07:13:06-08:00",
+      "subject": "docs(engineering): archive architecture correction analysis, MVP matrix and decision packet\n"
+    }
+  },
+  "ancestry": [
+    {
+      "ancestor": "S_CODE",
+      "ancestor_sha": "9f03336ccc22a48d56df75cbf3e8963a752c9c5e",
+      "descendant": "integration/stable-track-a",
+      "descendant_sha": "95c5a41925644280a6f5ed557c225ca99e4df58d",
+      "is_ancestor": true
+    },
+    {
+      "ancestor": "integration/stable-track-a",
+      "ancestor_sha": "95c5a41925644280a6f5ed557c225ca99e4df58d",
+      "descendant": "P0 code",
+      "descendant_sha": "c708c078435cd3c10d9b44152e58fc4e05d5086c",
+      "is_ancestor": true
+    },
+    {
+      "ancestor": "P0 code",
+      "ancestor_sha": "c708c078435cd3c10d9b44152e58fc4e05d5086c",
+      "descendant": "P0 baseline HEAD",
+      "descendant_sha": "89a630649308649efb13190694925d9b51aae56d",
+      "is_ancestor": true
+    },
+    {
+      "ancestor": "P0 baseline HEAD",
+      "ancestor_sha": "89a630649308649efb13190694925d9b51aae56d",
+      "descendant": "WS02 code",
+      "descendant_sha": "85d73e9be6ea76250f268c72ae21139b09ee9f46",
+      "is_ancestor": true
+    },
+    {
+      "ancestor": "WS02 code",
+      "ancestor_sha": "85d73e9be6ea76250f268c72ae21139b09ee9f46",
+      "descendant": "WS02 HEAD",
+      "descendant_sha": "0b3921cd94787d9fb70647e4f31efe06e8a96868",
+      "is_ancestor": true
+    },
+    {
+      "ancestor": "WS02 HEAD",
+      "ancestor_sha": "0b3921cd94787d9fb70647e4f31efe06e8a96868",
+      "descendant": "T5 R3 code",
+      "descendant_sha": "1886eb550375248292f3eadfb4a144da165840d7",
+      "is_ancestor": true
+    },
+    {
+      "ancestor": "T5 R3 code",
+      "ancestor_sha": "1886eb550375248292f3eadfb4a144da165840d7",
+      "descendant": "T5 R3 HEAD",
+      "descendant_sha": "d9ba3d90a0b9961bbc20da5a45cc9c2355a5a62c",
+      "is_ancestor": true
+    },
+    {
+      "ancestor": "WS02 HEAD",
+      "ancestor_sha": "0b3921cd94787d9fb70647e4f31efe06e8a96868",
+      "descendant": "T6 R3 code",
+      "descendant_sha": "5f179740325129358f1a0146d7de030ee5d81c47",
+      "is_ancestor": true
+    },
+    {
+      "ancestor": "T6 R3 code",
+      "ancestor_sha": "5f179740325129358f1a0146d7de030ee5d81c47",
+      "descendant": "T6 R3 HEAD",
+      "descendant_sha": "9d95fb78d9553d3a587f04504dd214521bac1429",
+      "is_ancestor": true
+    },
+    {
+      "ancestor": "WS02 HEAD",
+      "ancestor_sha": "0b3921cd94787d9fb70647e4f31efe06e8a96868",
+      "descendant": "navigation candidate",
+      "descendant_sha": "a872bb71daf411166b252d9b535fe128a4a070ba",
+      "is_ancestor": true
+    },
+    {
+      "ancestor": "navigation candidate",
+      "ancestor_sha": "a872bb71daf411166b252d9b535fe128a4a070ba",
+      "descendant": "navigation branch tip",
+      "descendant_sha": "2bf7e48508e543b1346dbbae30a6673ba3017406",
+      "is_ancestor": true
+    },
+    {
+      "ancestor": "T6 R3 HEAD",
+      "ancestor_sha": "9d95fb78d9553d3a587f04504dd214521bac1429",
+      "descendant": "layout",
+      "descendant_sha": "4ccf743b51b36ea0857e3aabfd8b6d01327fd2db",
+      "is_ancestor": true
+    },
+    {
+      "ancestor": "navigation candidate",
+      "ancestor_sha": "a872bb71daf411166b252d9b535fe128a4a070ba",
+      "descendant": "perf reducer",
+      "descendant_sha": "30db910fa5cf0c972f18dbc482238650433791db",
+      "is_ancestor": true
+    },
+    {
+      "ancestor": "perf reducer",
+      "ancestor_sha": "30db910fa5cf0c972f18dbc482238650433791db",
+      "descendant": "perf evidence",
+      "descendant_sha": "7ecb13188661182faa5a93702bd8496d386dfd67",
+      "is_ancestor": true
+    },
+    {
+      "ancestor": "navigation candidate",
+      "ancestor_sha": "a872bb71daf411166b252d9b535fe128a4a070ba",
+      "descendant": "navigation platform allowlist",
+      "descendant_sha": "865a43f60959aeabf1ce823b42145aa57cf8db3e",
+      "is_ancestor": true
+    },
+    {
+      "ancestor": "T5 R3 HEAD",
+      "ancestor_sha": "d9ba3d90a0b9961bbc20da5a45cc9c2355a5a62c",
+      "descendant": "persistence clear_pending",
+      "descendant_sha": "e481f82f61a663559d49610f544b866f72d9799e",
+      "is_ancestor": true
+    },
+    {
+      "ancestor": "persistence clear_pending",
+      "ancestor_sha": "e481f82f61a663559d49610f544b866f72d9799e",
+      "descendant": "persistence wording",
+      "descendant_sha": "8c8b4fa659a8e3536a787ba610506b3ce1c94bef",
+      "is_ancestor": true
+    },
+    {
+      "ancestor": "WS02 HEAD",
+      "ancestor_sha": "0b3921cd94787d9fb70647e4f31efe06e8a96868",
+      "descendant": "Windows scripts",
+      "descendant_sha": "3d4e6f5809cbea232b1624c1f14db00a0eb87c6a",
+      "is_ancestor": true
+    },
+    {
+      "ancestor": "Windows scripts",
+      "ancestor_sha": "3d4e6f5809cbea232b1624c1f14db00a0eb87c6a",
+      "descendant": "Windows isolation",
+      "descendant_sha": "48f2bee98717e4b9bf4d486548480afd05fd37be",
+      "is_ancestor": true
+    },
+    {
+      "ancestor": "WS02 HEAD",
+      "ancestor_sha": "0b3921cd94787d9fb70647e4f31efe06e8a96868",
+      "descendant": "manifest 001",
+      "descendant_sha": "5982fe237c67065bb9bdd250f8324f0235682a39",
+      "is_ancestor": true
+    },
+    {
+      "ancestor": "WS02 HEAD",
+      "ancestor_sha": "0b3921cd94787d9fb70647e4f31efe06e8a96868",
+      "descendant": "manifest 002 (authorized)",
+      "descendant_sha": "f6964edbd7ec3d866f5cc661defd590d4408a334",
+      "is_ancestor": true
+    },
+    {
+      "ancestor": "manifest 002 (authorized)",
+      "ancestor_sha": "f6964edbd7ec3d866f5cc661defd590d4408a334",
+      "descendant": "manifest 002 tip",
+      "descendant_sha": "3d6878892c099cfd1351a495fa193a113706fc8c",
+      "is_ancestor": true
+    }
+  ],
+  "input_files_vs_ws02": {
+    "T5 R3": {
+      "sha": "d9ba3d90a0b9961bbc20da5a45cc9c2355a5a62c",
+      "declared_base": "0b3921cd94787d9fb70647e4f31efe06e8a96868",
+      "files_vs_ws02": [
+        "apps/desktop/src-tauri/src/dsh_native.rs",
+        "apps/desktop/src-tauri/src/native_preview/mod.rs",
+        "apps/desktop/src-tauri/src/native_preview/tests.rs",
+        "apps/desktop/src-tauri/src/store.rs",
+        "apps/desktop/src-tauri/src/updates.rs",
+        "docs/delivery/STABLE-S01-WS03A-PERSISTENCE.md"
+      ],
+      "own_changes_vs_declared_base": [
+        "M\tapps/desktop/src-tauri/src/dsh_native.rs",
+        "M\tapps/desktop/src-tauri/src/native_preview/mod.rs",
+        "M\tapps/desktop/src-tauri/src/native_preview/tests.rs",
+        "M\tapps/desktop/src-tauri/src/store.rs",
+        "M\tapps/desktop/src-tauri/src/updates.rs",
+        "A\tdocs/delivery/STABLE-S01-WS03A-PERSISTENCE.md"
+      ],
+      "commits_beyond_base": 6
+    },
+    "T6 R3": {
+      "sha": "9d95fb78d9553d3a587f04504dd214521bac1429",
+      "declared_base": "0b3921cd94787d9fb70647e4f31efe06e8a96868",
+      "files_vs_ws02": [
+        "apps/desktop/harness/stub.js",
+        "apps/desktop/harness/ws03b-visual-audit.mjs",
+        "apps/desktop/src/AgentBottomDock.tsx",
+        "apps/desktop/src/AgentPicker.tsx",
+        "apps/desktop/src/Alpha2App.tsx",
+        "apps/desktop/src/Alpha2Sidebar.tsx",
+        "apps/desktop/src/Alpha2Topbar.tsx",
+        "apps/desktop/src/GlobalActivityDrawer.tsx",
+        "apps/desktop/src/HomeComposer.tsx",
+        "apps/desktop/src/SettingsView.tsx",
+        "apps/desktop/src/UnifiedSessionView.tsx",
+        "apps/desktop/src/alpha2.css",
+        "apps/desktop/src/component-tokens.css",
+        "apps/desktop/src/engineering.css",
+        "apps/desktop/src/styles.css",
+        "apps/desktop/test/stable-s01-ws03b-design-shell.test.mjs",
+        "docs/delivery/STABLE-S01-WS03B-DESIGN-SHELL.md",
+        "docs/delivery/evidence/s01-ws03b-rendered-measurements.json",
+        "docs/delivery/evidence/ws03b-agent-picker-dark-1440.png",
+        "docs/delivery/evidence/ws03b-home-dark-1440.png",
+        "docs/delivery/evidence/ws03b-home-dark-1695.png",
+        "docs/delivery/evidence/ws03b-session-dark-800.png"
+      ],
+      "own_changes_vs_declared_base": [
+        "M\tapps/desktop/harness/stub.js",
+        "A\tapps/desktop/harness/ws03b-visual-audit.mjs",
+        "M\tapps/desktop/src/AgentBottomDock.tsx",
+        "M\tapps/desktop/src/AgentPicker.tsx",
+        "M\tapps/desktop/src/Alpha2App.tsx",
+        "M\tapps/desktop/src/Alpha2Sidebar.tsx",
+        "M\tapps/desktop/src/Alpha2Topbar.tsx",
+        "M\tapps/desktop/src/GlobalActivityDrawer.tsx",
+        "M\tapps/desktop/src/HomeComposer.tsx",
+        "M\tapps/desktop/src/SettingsView.tsx",
+        "M\tapps/desktop/src/UnifiedSessionView.tsx",
+        "M\tapps/desktop/src/alpha2.css",
+        "A\tapps/desktop/src/component-tokens.css",
+        "M\tapps/desktop/src/engineering.css",
+        "M\tapps/desktop/src/styles.css",
+        "A\tapps/desktop/test/stable-s01-ws03b-design-shell.test.mjs",
+        "A\tdocs/delivery/STABLE-S01-WS03B-DESIGN-SHELL.md",
+        "A\tdocs/delivery/evidence/s01-ws03b-rendered-measurements.json",
+        "A\tdocs/delivery/evidence/ws03b-agent-picker-dark-1440.png",
+        "A\tdocs/delivery/evidence/ws03b-home-dark-1440.png",
+        "A\tdocs/delivery/evidence/ws03b-home-dark-1695.png",
+        "A\tdocs/delivery/evidence/ws03b-session-dark-800.png"
+      ],
+      "commits_beyond_base": 6
+    },
+    "layout": {
+      "sha": "4ccf743b51b36ea0857e3aabfd8b6d01327fd2db",
+      "declared_base": "9d95fb78d9553d3a587f04504dd214521bac1429",
+      "files_vs_ws02": [
+        "apps/desktop/harness/stub.js",
+        "apps/desktop/harness/ws03b-visual-audit.mjs",
+        "apps/desktop/src/AgentBottomDock.tsx",
+        "apps/desktop/src/AgentPicker.tsx",
+        "apps/desktop/src/Alpha2App.tsx",
+        "apps/desktop/src/Alpha2Sidebar.tsx",
+        "apps/desktop/src/Alpha2Topbar.tsx",
+        "apps/desktop/src/GlobalActivityDrawer.tsx",
+        "apps/desktop/src/HomeComposer.tsx",
+        "apps/desktop/src/SettingsView.tsx",
+        "apps/desktop/src/UnifiedSessionView.tsx",
+        "apps/desktop/src/alpha2.css",
+        "apps/desktop/src/component-tokens.css",
+        "apps/desktop/src/engineering.css",
+        "apps/desktop/src/styles.css",
+        "apps/desktop/test/stable-s01-ws03b-design-shell.test.mjs",
+        "docs/delivery/STABLE-S01-WS03B-DESIGN-SHELL.md",
+        "docs/delivery/evidence/s01-ws03b-rendered-measurements.json",
+        "docs/delivery/evidence/ws03b-agent-picker-dark-1440.png",
+        "docs/delivery/evidence/ws03b-home-dark-1440.png",
+        "docs/delivery/evidence/ws03b-home-dark-1695.png",
+        "docs/delivery/evidence/ws03b-session-dark-800.png"
+      ],
+      "own_changes_vs_declared_base": [
+        "M\tapps/desktop/src/alpha2.css"
+      ],
+      "commits_beyond_base": 1
+    },
+    "perf evidence": {
+      "sha": "7ecb13188661182faa5a93702bd8496d386dfd67",
+      "declared_base": "30db910fa5cf0c972f18dbc482238650433791db",
+      "files_vs_ws02": [
+        "apps/desktop/perf/perf-rt-001.mjs",
+        "apps/desktop/src-tauri/src/main.rs",
+        "apps/desktop/src/runtime.ts",
+        "apps/desktop/src/seenEventKeys.ts",
+        "apps/desktop/test/fixtures/runtime-frozen.ts",
+        "apps/desktop/test/perf-rt-001-differential.test.mjs",
+        "docs/delivery/STAGE01-MACOS-CONVERGENCE.md",
+        "docs/delivery/STAGE01-PERF-EVIDENCE-002.md",
+        "docs/delivery/STAGE01-PERF-RT001.md",
+        "docs/delivery/evidence/stage01-final/perf-rt-001-canonical.json",
+        "docs/delivery/evidence/stage01-final/perf-rt-001-optimized.json",
+        "docs/delivery/evidence/stage01-macos/macwk-native-measurements.json",
+        "docs/delivery/evidence/stage01-macos/perf-rt-001.json",
+        "docs/delivery/evidence/stage01-macos/stage01-evidence.json"
+      ],
+      "own_changes_vs_declared_base": [
+        "M\tapps/desktop/perf/perf-rt-001.mjs",
+        "A\tdocs/delivery/STAGE01-PERF-EVIDENCE-002.md",
+        "A\tdocs/delivery/evidence/stage01-final/perf-rt-001-canonical.json"
+      ],
+      "commits_beyond_base": 1
+    },
+    "navigation platform allowlist": {
+      "sha": "865a43f60959aeabf1ce823b42145aa57cf8db3e",
+      "declared_base": "a872bb71daf411166b252d9b535fe128a4a070ba",
+      "files_vs_ws02": [
+        "apps/desktop/perf/perf-rt-001.mjs",
+        "apps/desktop/src-tauri/src/main.rs",
+        "docs/delivery/STAGE01-MACOS-CONVERGENCE.md",
+        "docs/delivery/evidence/stage01-macos/macwk-native-measurements.json",
+        "docs/delivery/evidence/stage01-macos/perf-rt-001.json",
+        "docs/delivery/evidence/stage01-macos/stage01-evidence.json"
+      ],
+      "own_changes_vs_declared_base": [
+        "M\tapps/desktop/src-tauri/src/main.rs"
+      ],
+      "commits_beyond_base": 1
+    },
+    "persistence wording": {
+      "sha": "8c8b4fa659a8e3536a787ba610506b3ce1c94bef",
+      "declared_base": "e481f82f61a663559d49610f544b866f72d9799e",
+      "files_vs_ws02": [
+        "apps/desktop/src-tauri/src/dsh_native.rs",
+        "apps/desktop/src-tauri/src/main.rs",
+        "apps/desktop/src-tauri/src/native_preview/mod.rs",
+        "apps/desktop/src-tauri/src/native_preview/tests.rs",
+        "apps/desktop/src-tauri/src/store.rs",
+        "apps/desktop/src-tauri/src/updates.rs",
+        "docs/delivery/STABLE-S01-WS03A-PERSISTENCE.md",
+        "docs/delivery/STAGE01-PERSIST-WORDING.md",
+        "docs/delivery/STAGE01-T5-CLEAR-PENDING.md"
+      ],
+      "own_changes_vs_declared_base": [
+        "M\tapps/desktop/src-tauri/src/main.rs",
+        "M\tapps/desktop/src-tauri/src/native_preview/mod.rs",
+        "M\tapps/desktop/src-tauri/src/updates.rs",
+        "A\tdocs/delivery/STAGE01-PERSIST-WORDING.md"
+      ],
+      "commits_beyond_base": 1
+    },
+    "Windows isolation": {
+      "sha": "48f2bee98717e4b9bf4d486548480afd05fd37be",
+      "declared_base": "3d4e6f5809cbea232b1624c1f14db00a0eb87c6a",
+      "files_vs_ws02": [
+        "apps/desktop/scripts/alpha2-triple-agent-gui-smoke.ps1",
+        "apps/desktop/scripts/no-provider-gui-smoke.ps1",
+        "apps/desktop/scripts/windows-qa-isolation.ps1",
+        "apps/desktop/scripts/windows-qa-scripts-audit.mjs",
+        "docs/delivery/STAGE01-WINDOWS-QA-SCRIPTS.md"
+      ],
+      "own_changes_vs_declared_base": [
+        "M\tapps/desktop/scripts/alpha2-triple-agent-gui-smoke.ps1",
+        "M\tapps/desktop/scripts/no-provider-gui-smoke.ps1",
+        "A\tapps/desktop/scripts/windows-qa-isolation.ps1",
+        "M\tapps/desktop/scripts/windows-qa-scripts-audit.mjs"
+      ],
+      "commits_beyond_base": 1
+    }
+  },
+  "overlaps": [
+    {
+      "a": "T5 R3",
+      "b": "persistence wording",
+      "files": [
+        "apps/desktop/src-tauri/src/dsh_native.rs",
+        "apps/desktop/src-tauri/src/native_preview/mod.rs",
+        "apps/desktop/src-tauri/src/native_preview/tests.rs",
+        "apps/desktop/src-tauri/src/store.rs",
+        "apps/desktop/src-tauri/src/updates.rs",
+        "docs/delivery/STABLE-S01-WS03A-PERSISTENCE.md"
+      ]
+    },
+    {
+      "a": "T6 R3",
+      "b": "layout",
+      "files": [
+        "apps/desktop/harness/stub.js",
+        "apps/desktop/harness/ws03b-visual-audit.mjs",
+        "apps/desktop/src/AgentBottomDock.tsx",
+        "apps/desktop/src/AgentPicker.tsx",
+        "apps/desktop/src/Alpha2App.tsx",
+        "apps/desktop/src/Alpha2Sidebar.tsx",
+        "apps/desktop/src/Alpha2Topbar.tsx",
+        "apps/desktop/src/GlobalActivityDrawer.tsx",
+        "apps/desktop/src/HomeComposer.tsx",
+        "apps/desktop/src/SettingsView.tsx",
+        "apps/desktop/src/UnifiedSessionView.tsx",
+        "apps/desktop/src/alpha2.css",
+        "apps/desktop/src/component-tokens.css",
+        "apps/desktop/src/engineering.css",
+        "apps/desktop/src/styles.css",
+        "apps/desktop/test/stable-s01-ws03b-design-shell.test.mjs",
+        "docs/delivery/STABLE-S01-WS03B-DESIGN-SHELL.md",
+        "docs/delivery/evidence/s01-ws03b-rendered-measurements.json",
+        "docs/delivery/evidence/ws03b-agent-picker-dark-1440.png",
+        "docs/delivery/evidence/ws03b-home-dark-1440.png",
+        "docs/delivery/evidence/ws03b-home-dark-1695.png",
+        "docs/delivery/evidence/ws03b-session-dark-800.png"
+      ]
+    },
+    {
+      "a": "perf evidence",
+      "b": "navigation platform allowlist",
+      "files": [
+        "apps/desktop/perf/perf-rt-001.mjs",
+        "apps/desktop/src-tauri/src/main.rs",
+        "docs/delivery/STAGE01-MACOS-CONVERGENCE.md",
+        "docs/delivery/evidence/stage01-macos/macwk-native-measurements.json",
+        "docs/delivery/evidence/stage01-macos/perf-rt-001.json",
+        "docs/delivery/evidence/stage01-macos/stage01-evidence.json"
+      ]
+    },
+    {
+      "a": "perf evidence",
+      "b": "persistence wording",
+      "files": [
+        "apps/desktop/src-tauri/src/main.rs"
+      ]
+    },
+    {
+      "a": "navigation platform allowlist",
+      "b": "persistence wording",
+      "files": [
+        "apps/desktop/src-tauri/src/main.rs"
+      ]
+    }
+  ],
+  "union_files_vs_ws02": [
+    "apps/desktop/harness/stub.js",
+    "apps/desktop/harness/ws03b-visual-audit.mjs",
+    "apps/desktop/perf/perf-rt-001.mjs",
+    "apps/desktop/scripts/alpha2-triple-agent-gui-smoke.ps1",
+    "apps/desktop/scripts/no-provider-gui-smoke.ps1",
+    "apps/desktop/scripts/windows-qa-isolation.ps1",
+    "apps/desktop/scripts/windows-qa-scripts-audit.mjs",
+    "apps/desktop/src-tauri/src/dsh_native.rs",
+    "apps/desktop/src-tauri/src/main.rs",
+    "apps/desktop/src-tauri/src/native_preview/mod.rs",
+    "apps/desktop/src-tauri/src/native_preview/tests.rs",
+    "apps/desktop/src-tauri/src/store.rs",
+    "apps/desktop/src-tauri/src/updates.rs",
+    "apps/desktop/src/AgentBottomDock.tsx",
+    "apps/desktop/src/AgentPicker.tsx",
+    "apps/desktop/src/Alpha2App.tsx",
+    "apps/desktop/src/Alpha2Sidebar.tsx",
+    "apps/desktop/src/Alpha2Topbar.tsx",
+    "apps/desktop/src/GlobalActivityDrawer.tsx",
+    "apps/desktop/src/HomeComposer.tsx",
+    "apps/desktop/src/SettingsView.tsx",
+    "apps/desktop/src/UnifiedSessionView.tsx",
+    "apps/desktop/src/alpha2.css",
+    "apps/desktop/src/component-tokens.css",
+    "apps/desktop/src/engineering.css",
+    "apps/desktop/src/runtime.ts",
+    "apps/desktop/src/seenEventKeys.ts",
+    "apps/desktop/src/styles.css",
+    "apps/desktop/test/fixtures/runtime-frozen.ts",
+    "apps/desktop/test/perf-rt-001-differential.test.mjs",
+    "apps/desktop/test/stable-s01-ws03b-design-shell.test.mjs",
+    "docs/delivery/STABLE-S01-WS03A-PERSISTENCE.md",
+    "docs/delivery/STABLE-S01-WS03B-DESIGN-SHELL.md",
+    "docs/delivery/STAGE01-MACOS-CONVERGENCE.md",
+    "docs/delivery/STAGE01-PERF-EVIDENCE-002.md",
+    "docs/delivery/STAGE01-PERF-RT001.md",
+    "docs/delivery/STAGE01-PERSIST-WORDING.md",
+    "docs/delivery/STAGE01-T5-CLEAR-PENDING.md",
+    "docs/delivery/STAGE01-WINDOWS-QA-SCRIPTS.md",
+    "docs/delivery/evidence/s01-ws03b-rendered-measurements.json",
+    "docs/delivery/evidence/stage01-final/perf-rt-001-canonical.json",
+    "docs/delivery/evidence/stage01-final/perf-rt-001-optimized.json",
+    "docs/delivery/evidence/stage01-macos/macwk-native-measurements.json",
+    "docs/delivery/evidence/stage01-macos/perf-rt-001.json",
+    "docs/delivery/evidence/stage01-macos/stage01-evidence.json",
+    "docs/delivery/evidence/ws03b-agent-picker-dark-1440.png",
+    "docs/delivery/evidence/ws03b-home-dark-1440.png",
+    "docs/delivery/evidence/ws03b-home-dark-1695.png",
+    "docs/delivery/evidence/ws03b-session-dark-800.png"
+  ],
+  "provider_exclusion": [
+    {
+      "provider": "MAC-001 B-1",
+      "provider_sha": "45f8146412e7fe9530387ae5ce80db77e69b9323",
+      "input": "T5 R3",
+      "input_sha": "d9ba3d90a0b9961bbc20da5a45cc9c2355a5a62c",
+      "provider_head_is_ancestor": false,
+      "commits_beyond_ws02": 6,
+      "commits_beyond_ws02_not_reachable_from_provider": 6,
+      "shared_changed_files_vs_ws02": [
+        "apps/desktop/src-tauri/src/native_preview/mod.rs",
+        "apps/desktop/src-tauri/src/native_preview/tests.rs"
+      ]
+    },
+    {
+      "provider": "MAC-001 B-1",
+      "provider_sha": "45f8146412e7fe9530387ae5ce80db77e69b9323",
+      "input": "T6 R3",
+      "input_sha": "9d95fb78d9553d3a587f04504dd214521bac1429",
+      "provider_head_is_ancestor": false,
+      "commits_beyond_ws02": 6,
+      "commits_beyond_ws02_not_reachable_from_provider": 6,
+      "shared_changed_files_vs_ws02": []
+    },
+    {
+      "provider": "MAC-001 B-1",
+      "provider_sha": "45f8146412e7fe9530387ae5ce80db77e69b9323",
+      "input": "layout",
+      "input_sha": "4ccf743b51b36ea0857e3aabfd8b6d01327fd2db",
+      "provider_head_is_ancestor": false,
+      "commits_beyond_ws02": 7,
+      "commits_beyond_ws02_not_reachable_from_provider": 7,
+      "shared_changed_files_vs_ws02": []
+    },
+    {
+      "provider": "MAC-001 B-1",
+      "provider_sha": "45f8146412e7fe9530387ae5ce80db77e69b9323",
+      "input": "perf evidence",
+      "input_sha": "7ecb13188661182faa5a93702bd8496d386dfd67",
+      "provider_head_is_ancestor": false,
+      "commits_beyond_ws02": 5,
+      "commits_beyond_ws02_not_reachable_from_provider": 5,
+      "shared_changed_files_vs_ws02": [
+        "apps/desktop/src-tauri/src/main.rs",
+        "apps/desktop/src/runtime.ts"
+      ]
+    },
+    {
+      "provider": "MAC-001 B-1",
+      "provider_sha": "45f8146412e7fe9530387ae5ce80db77e69b9323",
+      "input": "navigation platform allowlist",
+      "input_sha": "865a43f60959aeabf1ce823b42145aa57cf8db3e",
+      "provider_head_is_ancestor": false,
+      "commits_beyond_ws02": 4,
+      "commits_beyond_ws02_not_reachable_from_provider": 4,
+      "shared_changed_files_vs_ws02": [
+        "apps/desktop/src-tauri/src/main.rs"
+      ]
+    },
+    {
+      "provider": "MAC-001 B-1",
+      "provider_sha": "45f8146412e7fe9530387ae5ce80db77e69b9323",
+      "input": "persistence wording",
+      "input_sha": "8c8b4fa659a8e3536a787ba610506b3ce1c94bef",
+      "provider_head_is_ancestor": false,
+      "commits_beyond_ws02": 8,
+      "commits_beyond_ws02_not_reachable_from_provider": 8,
+      "shared_changed_files_vs_ws02": [
+        "apps/desktop/src-tauri/src/main.rs",
+        "apps/desktop/src-tauri/src/native_preview/mod.rs",
+        "apps/desktop/src-tauri/src/native_preview/tests.rs"
+      ]
+    },
+    {
+      "provider": "MAC-001 B-1",
+      "provider_sha": "45f8146412e7fe9530387ae5ce80db77e69b9323",
+      "input": "Windows isolation",
+      "input_sha": "48f2bee98717e4b9bf4d486548480afd05fd37be",
+      "provider_head_is_ancestor": false,
+      "commits_beyond_ws02": 2,
+      "commits_beyond_ws02_not_reachable_from_provider": 2,
+      "shared_changed_files_vs_ws02": []
+    },
+    {
+      "provider": "Provider B-2",
+      "provider_sha": "dcb601a58b6261f0df55eeb7c58b15e3e314b5b5",
+      "input": "T5 R3",
+      "input_sha": "d9ba3d90a0b9961bbc20da5a45cc9c2355a5a62c",
+      "provider_head_is_ancestor": false,
+      "commits_beyond_ws02": 6,
+      "commits_beyond_ws02_not_reachable_from_provider": 6,
+      "shared_changed_files_vs_ws02": [
+        "apps/desktop/src-tauri/src/native_preview/mod.rs",
+        "apps/desktop/src-tauri/src/native_preview/tests.rs"
+      ]
+    },
+    {
+      "provider": "Provider B-2",
+      "provider_sha": "dcb601a58b6261f0df55eeb7c58b15e3e314b5b5",
+      "input": "T6 R3",
+      "input_sha": "9d95fb78d9553d3a587f04504dd214521bac1429",
+      "provider_head_is_ancestor": false,
+      "commits_beyond_ws02": 6,
+      "commits_beyond_ws02_not_reachable_from_provider": 6,
+      "shared_changed_files_vs_ws02": []
+    },
+    {
+      "provider": "Provider B-2",
+      "provider_sha": "dcb601a58b6261f0df55eeb7c58b15e3e314b5b5",
+      "input": "layout",
+      "input_sha": "4ccf743b51b36ea0857e3aabfd8b6d01327fd2db",
+      "provider_head_is_ancestor": false,
+      "commits_beyond_ws02": 7,
+      "commits_beyond_ws02_not_reachable_from_provider": 7,
+      "shared_changed_files_vs_ws02": []
+    },
+    {
+      "provider": "Provider B-2",
+      "provider_sha": "dcb601a58b6261f0df55eeb7c58b15e3e314b5b5",
+      "input": "perf evidence",
+      "input_sha": "7ecb13188661182faa5a93702bd8496d386dfd67",
+      "provider_head_is_ancestor": false,
+      "commits_beyond_ws02": 5,
+      "commits_beyond_ws02_not_reachable_from_provider": 5,
+      "shared_changed_files_vs_ws02": [
+        "apps/desktop/src-tauri/src/main.rs",
+        "apps/desktop/src/runtime.ts"
+      ]
+    },
+    {
+      "provider": "Provider B-2",
+      "provider_sha": "dcb601a58b6261f0df55eeb7c58b15e3e314b5b5",
+      "input": "navigation platform allowlist",
+      "input_sha": "865a43f60959aeabf1ce823b42145aa57cf8db3e",
+      "provider_head_is_ancestor": false,
+      "commits_beyond_ws02": 4,
+      "commits_beyond_ws02_not_reachable_from_provider": 4,
+      "shared_changed_files_vs_ws02": [
+        "apps/desktop/src-tauri/src/main.rs"
+      ]
+    },
+    {
+      "provider": "Provider B-2",
+      "provider_sha": "dcb601a58b6261f0df55eeb7c58b15e3e314b5b5",
+      "input": "persistence wording",
+      "input_sha": "8c8b4fa659a8e3536a787ba610506b3ce1c94bef",
+      "provider_head_is_ancestor": false,
+      "commits_beyond_ws02": 8,
+      "commits_beyond_ws02_not_reachable_from_provider": 8,
+      "shared_changed_files_vs_ws02": [
+        "apps/desktop/src-tauri/src/main.rs",
+        "apps/desktop/src-tauri/src/native_preview/mod.rs",
+        "apps/desktop/src-tauri/src/native_preview/tests.rs"
+      ]
+    },
+    {
+      "provider": "Provider B-2",
+      "provider_sha": "dcb601a58b6261f0df55eeb7c58b15e3e314b5b5",
+      "input": "Windows isolation",
+      "input_sha": "48f2bee98717e4b9bf4d486548480afd05fd37be",
+      "provider_head_is_ancestor": false,
+      "commits_beyond_ws02": 2,
+      "commits_beyond_ws02_not_reachable_from_provider": 2,
+      "shared_changed_files_vs_ws02": []
+    },
+    {
+      "provider": "Provider research",
+      "provider_sha": "e9fb3841a87d173d2f02b5063d583fbbc8f60492",
+      "input": "T5 R3",
+      "input_sha": "d9ba3d90a0b9961bbc20da5a45cc9c2355a5a62c",
+      "provider_head_is_ancestor": false,
+      "commits_beyond_ws02": 6,
+      "commits_beyond_ws02_not_reachable_from_provider": 6,
+      "shared_changed_files_vs_ws02": [
+        "apps/desktop/src-tauri/src/native_preview/mod.rs",
+        "apps/desktop/src-tauri/src/native_preview/tests.rs"
+      ]
+    },
+    {
+      "provider": "Provider research",
+      "provider_sha": "e9fb3841a87d173d2f02b5063d583fbbc8f60492",
+      "input": "T6 R3",
+      "input_sha": "9d95fb78d9553d3a587f04504dd214521bac1429",
+      "provider_head_is_ancestor": false,
+      "commits_beyond_ws02": 6,
+      "commits_beyond_ws02_not_reachable_from_provider": 6,
+      "shared_changed_files_vs_ws02": []
+    },
+    {
+      "provider": "Provider research",
+      "provider_sha": "e9fb3841a87d173d2f02b5063d583fbbc8f60492",
+      "input": "layout",
+      "input_sha": "4ccf743b51b36ea0857e3aabfd8b6d01327fd2db",
+      "provider_head_is_ancestor": false,
+      "commits_beyond_ws02": 7,
+      "commits_beyond_ws02_not_reachable_from_provider": 7,
+      "shared_changed_files_vs_ws02": []
+    },
+    {
+      "provider": "Provider research",
+      "provider_sha": "e9fb3841a87d173d2f02b5063d583fbbc8f60492",
+      "input": "perf evidence",
+      "input_sha": "7ecb13188661182faa5a93702bd8496d386dfd67",
+      "provider_head_is_ancestor": false,
+      "commits_beyond_ws02": 5,
+      "commits_beyond_ws02_not_reachable_from_provider": 5,
+      "shared_changed_files_vs_ws02": [
+        "apps/desktop/src-tauri/src/main.rs",
+        "apps/desktop/src/runtime.ts"
+      ]
+    },
+    {
+      "provider": "Provider research",
+      "provider_sha": "e9fb3841a87d173d2f02b5063d583fbbc8f60492",
+      "input": "navigation platform allowlist",
+      "input_sha": "865a43f60959aeabf1ce823b42145aa57cf8db3e",
+      "provider_head_is_ancestor": false,
+      "commits_beyond_ws02": 4,
+      "commits_beyond_ws02_not_reachable_from_provider": 4,
+      "shared_changed_files_vs_ws02": [
+        "apps/desktop/src-tauri/src/main.rs"
+      ]
+    },
+    {
+      "provider": "Provider research",
+      "provider_sha": "e9fb3841a87d173d2f02b5063d583fbbc8f60492",
+      "input": "persistence wording",
+      "input_sha": "8c8b4fa659a8e3536a787ba610506b3ce1c94bef",
+      "provider_head_is_ancestor": false,
+      "commits_beyond_ws02": 8,
+      "commits_beyond_ws02_not_reachable_from_provider": 8,
+      "shared_changed_files_vs_ws02": [
+        "apps/desktop/src-tauri/src/main.rs",
+        "apps/desktop/src-tauri/src/native_preview/mod.rs",
+        "apps/desktop/src-tauri/src/native_preview/tests.rs"
+      ]
+    },
+    {
+      "provider": "Provider research",
+      "provider_sha": "e9fb3841a87d173d2f02b5063d583fbbc8f60492",
+      "input": "Windows isolation",
+      "input_sha": "48f2bee98717e4b9bf4d486548480afd05fd37be",
+      "provider_head_is_ancestor": false,
+      "commits_beyond_ws02": 2,
+      "commits_beyond_ws02_not_reachable_from_provider": 2,
+      "shared_changed_files_vs_ws02": []
+    },
+    {
+      "provider": "Provider research R2",
+      "provider_sha": "7afb7f6e43cafcd74902b0cf73d37a69696cfbfb",
+      "input": "T5 R3",
+      "input_sha": "d9ba3d90a0b9961bbc20da5a45cc9c2355a5a62c",
+      "provider_head_is_ancestor": false,
+      "commits_beyond_ws02": 6,
+      "commits_beyond_ws02_not_reachable_from_provider": 6,
+      "shared_changed_files_vs_ws02": [
+        "apps/desktop/src-tauri/src/native_preview/mod.rs",
+        "apps/desktop/src-tauri/src/native_preview/tests.rs"
+      ]
+    },
+    {
+      "provider": "Provider research R2",
+      "provider_sha": "7afb7f6e43cafcd74902b0cf73d37a69696cfbfb",
+      "input": "T6 R3",
+      "input_sha": "9d95fb78d9553d3a587f04504dd214521bac1429",
+      "provider_head_is_ancestor": false,
+      "commits_beyond_ws02": 6,
+      "commits_beyond_ws02_not_reachable_from_provider": 6,
+      "shared_changed_files_vs_ws02": []
+    },
+    {
+      "provider": "Provider research R2",
+      "provider_sha": "7afb7f6e43cafcd74902b0cf73d37a69696cfbfb",
+      "input": "layout",
+      "input_sha": "4ccf743b51b36ea0857e3aabfd8b6d01327fd2db",
+      "provider_head_is_ancestor": false,
+      "commits_beyond_ws02": 7,
+      "commits_beyond_ws02_not_reachable_from_provider": 7,
+      "shared_changed_files_vs_ws02": []
+    },
+    {
+      "provider": "Provider research R2",
+      "provider_sha": "7afb7f6e43cafcd74902b0cf73d37a69696cfbfb",
+      "input": "perf evidence",
+      "input_sha": "7ecb13188661182faa5a93702bd8496d386dfd67",
+      "provider_head_is_ancestor": false,
+      "commits_beyond_ws02": 5,
+      "commits_beyond_ws02_not_reachable_from_provider": 5,
+      "shared_changed_files_vs_ws02": [
+        "apps/desktop/src-tauri/src/main.rs",
+        "apps/desktop/src/runtime.ts"
+      ]
+    },
+    {
+      "provider": "Provider research R2",
+      "provider_sha": "7afb7f6e43cafcd74902b0cf73d37a69696cfbfb",
+      "input": "navigation platform allowlist",
+      "input_sha": "865a43f60959aeabf1ce823b42145aa57cf8db3e",
+      "provider_head_is_ancestor": false,
+      "commits_beyond_ws02": 4,
+      "commits_beyond_ws02_not_reachable_from_provider": 4,
+      "shared_changed_files_vs_ws02": [
+        "apps/desktop/src-tauri/src/main.rs"
+      ]
+    },
+    {
+      "provider": "Provider research R2",
+      "provider_sha": "7afb7f6e43cafcd74902b0cf73d37a69696cfbfb",
+      "input": "persistence wording",
+      "input_sha": "8c8b4fa659a8e3536a787ba610506b3ce1c94bef",
+      "provider_head_is_ancestor": false,
+      "commits_beyond_ws02": 8,
+      "commits_beyond_ws02_not_reachable_from_provider": 8,
+      "shared_changed_files_vs_ws02": [
+        "apps/desktop/src-tauri/src/main.rs",
+        "apps/desktop/src-tauri/src/native_preview/mod.rs",
+        "apps/desktop/src-tauri/src/native_preview/tests.rs"
+      ]
+    },
+    {
+      "provider": "Provider research R2",
+      "provider_sha": "7afb7f6e43cafcd74902b0cf73d37a69696cfbfb",
+      "input": "Windows isolation",
+      "input_sha": "48f2bee98717e4b9bf4d486548480afd05fd37be",
+      "provider_head_is_ancestor": false,
+      "commits_beyond_ws02": 2,
+      "commits_beyond_ws02_not_reachable_from_provider": 2,
+      "shared_changed_files_vs_ws02": []
+    },
+    {
+      "provider": "Provider containment",
+      "provider_sha": "22b8b43e4d1df266ddaca3f061268a43f419e17e",
+      "input": "T5 R3",
+      "input_sha": "d9ba3d90a0b9961bbc20da5a45cc9c2355a5a62c",
+      "provider_head_is_ancestor": false,
+      "commits_beyond_ws02": 6,
+      "commits_beyond_ws02_not_reachable_from_provider": 6,
+      "shared_changed_files_vs_ws02": [
+        "apps/desktop/src-tauri/src/native_preview/mod.rs",
+        "apps/desktop/src-tauri/src/native_preview/tests.rs"
+      ]
+    },
+    {
+      "provider": "Provider containment",
+      "provider_sha": "22b8b43e4d1df266ddaca3f061268a43f419e17e",
+      "input": "T6 R3",
+      "input_sha": "9d95fb78d9553d3a587f04504dd214521bac1429",
+      "provider_head_is_ancestor": false,
+      "commits_beyond_ws02": 6,
+      "commits_beyond_ws02_not_reachable_from_provider": 6,
+      "shared_changed_files_vs_ws02": []
+    },
+    {
+      "provider": "Provider containment",
+      "provider_sha": "22b8b43e4d1df266ddaca3f061268a43f419e17e",
+      "input": "layout",
+      "input_sha": "4ccf743b51b36ea0857e3aabfd8b6d01327fd2db",
+      "provider_head_is_ancestor": false,
+      "commits_beyond_ws02": 7,
+      "commits_beyond_ws02_not_reachable_from_provider": 7,
+      "shared_changed_files_vs_ws02": []
+    },
+    {
+      "provider": "Provider containment",
+      "provider_sha": "22b8b43e4d1df266ddaca3f061268a43f419e17e",
+      "input": "perf evidence",
+      "input_sha": "7ecb13188661182faa5a93702bd8496d386dfd67",
+      "provider_head_is_ancestor": false,
+      "commits_beyond_ws02": 5,
+      "commits_beyond_ws02_not_reachable_from_provider": 5,
+      "shared_changed_files_vs_ws02": [
+        "apps/desktop/src-tauri/src/main.rs",
+        "apps/desktop/src/runtime.ts"
+      ]
+    },
+    {
+      "provider": "Provider containment",
+      "provider_sha": "22b8b43e4d1df266ddaca3f061268a43f419e17e",
+      "input": "navigation platform allowlist",
+      "input_sha": "865a43f60959aeabf1ce823b42145aa57cf8db3e",
+      "provider_head_is_ancestor": false,
+      "commits_beyond_ws02": 4,
+      "commits_beyond_ws02_not_reachable_from_provider": 4,
+      "shared_changed_files_vs_ws02": [
+        "apps/desktop/src-tauri/src/main.rs"
+      ]
+    },
+    {
+      "provider": "Provider containment",
+      "provider_sha": "22b8b43e4d1df266ddaca3f061268a43f419e17e",
+      "input": "persistence wording",
+      "input_sha": "8c8b4fa659a8e3536a787ba610506b3ce1c94bef",
+      "provider_head_is_ancestor": false,
+      "commits_beyond_ws02": 8,
+      "commits_beyond_ws02_not_reachable_from_provider": 8,
+      "shared_changed_files_vs_ws02": [
+        "apps/desktop/src-tauri/src/main.rs",
+        "apps/desktop/src-tauri/src/native_preview/mod.rs",
+        "apps/desktop/src-tauri/src/native_preview/tests.rs"
+      ]
+    },
+    {
+      "provider": "Provider containment",
+      "provider_sha": "22b8b43e4d1df266ddaca3f061268a43f419e17e",
+      "input": "Windows isolation",
+      "input_sha": "48f2bee98717e4b9bf4d486548480afd05fd37be",
+      "provider_head_is_ancestor": false,
+      "commits_beyond_ws02": 2,
+      "commits_beyond_ws02_not_reachable_from_provider": 2,
+      "shared_changed_files_vs_ws02": []
+    },
+    {
+      "provider": "Provider arch correction",
+      "provider_sha": "c8e25680b65ed0f30497d8f004ea2e1c73129f50",
+      "input": "T5 R3",
+      "input_sha": "d9ba3d90a0b9961bbc20da5a45cc9c2355a5a62c",
+      "provider_head_is_ancestor": false,
+      "commits_beyond_ws02": 6,
+      "commits_beyond_ws02_not_reachable_from_provider": 6,
+      "shared_changed_files_vs_ws02": [
+        "apps/desktop/src-tauri/src/native_preview/mod.rs",
+        "apps/desktop/src-tauri/src/native_preview/tests.rs"
+      ]
+    },
+    {
+      "provider": "Provider arch correction",
+      "provider_sha": "c8e25680b65ed0f30497d8f004ea2e1c73129f50",
+      "input": "T6 R3",
+      "input_sha": "9d95fb78d9553d3a587f04504dd214521bac1429",
+      "provider_head_is_ancestor": false,
+      "commits_beyond_ws02": 6,
+      "commits_beyond_ws02_not_reachable_from_provider": 6,
+      "shared_changed_files_vs_ws02": []
+    },
+    {
+      "provider": "Provider arch correction",
+      "provider_sha": "c8e25680b65ed0f30497d8f004ea2e1c73129f50",
+      "input": "layout",
+      "input_sha": "4ccf743b51b36ea0857e3aabfd8b6d01327fd2db",
+      "provider_head_is_ancestor": false,
+      "commits_beyond_ws02": 7,
+      "commits_beyond_ws02_not_reachable_from_provider": 7,
+      "shared_changed_files_vs_ws02": []
+    },
+    {
+      "provider": "Provider arch correction",
+      "provider_sha": "c8e25680b65ed0f30497d8f004ea2e1c73129f50",
+      "input": "perf evidence",
+      "input_sha": "7ecb13188661182faa5a93702bd8496d386dfd67",
+      "provider_head_is_ancestor": false,
+      "commits_beyond_ws02": 5,
+      "commits_beyond_ws02_not_reachable_from_provider": 5,
+      "shared_changed_files_vs_ws02": [
+        "apps/desktop/src-tauri/src/main.rs",
+        "apps/desktop/src/runtime.ts"
+      ]
+    },
+    {
+      "provider": "Provider arch correction",
+      "provider_sha": "c8e25680b65ed0f30497d8f004ea2e1c73129f50",
+      "input": "navigation platform allowlist",
+      "input_sha": "865a43f60959aeabf1ce823b42145aa57cf8db3e",
+      "provider_head_is_ancestor": false,
+      "commits_beyond_ws02": 4,
+      "commits_beyond_ws02_not_reachable_from_provider": 4,
+      "shared_changed_files_vs_ws02": [
+        "apps/desktop/src-tauri/src/main.rs"
+      ]
+    },
+    {
+      "provider": "Provider arch correction",
+      "provider_sha": "c8e25680b65ed0f30497d8f004ea2e1c73129f50",
+      "input": "persistence wording",
+      "input_sha": "8c8b4fa659a8e3536a787ba610506b3ce1c94bef",
+      "provider_head_is_ancestor": false,
+      "commits_beyond_ws02": 8,
+      "commits_beyond_ws02_not_reachable_from_provider": 8,
+      "shared_changed_files_vs_ws02": [
+        "apps/desktop/src-tauri/src/main.rs",
+        "apps/desktop/src-tauri/src/native_preview/mod.rs",
+        "apps/desktop/src-tauri/src/native_preview/tests.rs"
+      ]
+    },
+    {
+      "provider": "Provider arch correction",
+      "provider_sha": "c8e25680b65ed0f30497d8f004ea2e1c73129f50",
+      "input": "Windows isolation",
+      "input_sha": "48f2bee98717e4b9bf4d486548480afd05fd37be",
+      "provider_head_is_ancestor": false,
+      "commits_beyond_ws02": 2,
+      "commits_beyond_ws02_not_reachable_from_provider": 2,
+      "shared_changed_files_vs_ws02": []
+    }
+  ],
+  "provider_paths_overlapping_combination": [
+    "apps/desktop/src-tauri/src/main.rs",
+    "apps/desktop/src-tauri/src/native_preview/mod.rs",
+    "apps/desktop/src-tauri/src/native_preview/tests.rs",
+    "apps/desktop/src/runtime.ts"
+  ],
+  "failed_checks": [],
+  "ok": true
+}

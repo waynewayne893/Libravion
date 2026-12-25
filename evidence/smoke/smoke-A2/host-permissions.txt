@@ -1,0 +1,2 @@
+CGPreflightScreenCaptureAccess=true
+AXIsProcessTrusted=false

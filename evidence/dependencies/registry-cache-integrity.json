@@ -1,0 +1,33 @@
+{
+ "purpose": "read-only audit: registry cache vs Cargo.lock and vs the .crate archives",
+ "real": {
+  "label": "developer CARGO_HOME",
+  "registry_index_dirs": [
+   "index.crates.io-1949cf8c6b5b557f"
+  ],
+  "locked_packages_with_checksum": 495,
+  "locked_packages_present": 348,
+  "crate_files": 348,
+  "crate_checksum_ok": 348,
+  "crate_checksum_bad": [],
+  "packages_extracted": 348,
+  "members_compared": 14804,
+  "source_trees_identical_to_crate": 348,
+  "source_trees_different": []
+ },
+ "isolated": {
+  "label": "isolated CARGO_HOME",
+  "registry_index_dirs": [
+   "index.crates.io-1949cf8c6b5b557f"
+  ],
+  "locked_packages_with_checksum": 495,
+  "locked_packages_present": 495,
+  "crate_files": 495,
+  "crate_checksum_ok": 495,
+  "crate_checksum_bad": [],
+  "packages_extracted": 495,
+  "members_compared": 26731,
+  "source_trees_identical_to_crate": 495,
+  "source_trees_different": []
+ }
+}

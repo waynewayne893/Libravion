@@ -1,0 +1,11 @@
+[A] 01-npm-ci rc=0
+[A] 05-cargo-fetch rc=0
+[A] 02-typecheck rc=0
+[A] 03-npm-test rc=0
+[A] 04-npm-build rc=0
+[A] 07-cargo-test rc=0
+[A] 08-release-build rc=0
+[A] 09-win-static-audit rc=0
+[A] 10-release-check rc=0
+[A] 11-perf rc=0
+[A] done

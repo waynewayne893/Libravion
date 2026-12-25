@@ -1,0 +1,16 @@
+fetch_at=2026-12-25T15:41:08Z
+c191bea44265433313ee2bbe2c133a92e620b4c1	refs/heads/agy/macos-foundation-freeze-001
+95c5a41925644280a6f5ed557c225ca99e4df58d	refs/heads/integration/stable-track-a
+264eb751261572f1065780100e576ccc5cc116b0	refs/heads/main
+466a9f6e6b4dc12b7be8e38e406fe15520155240	refs/tags/v0.2.0-preview.2
+154531891f9315f202c07b4da9b678766adb4a6d	refs/tags/v0.2.0-preview.4
+c191bea44265433313ee2bbe2c133a92e620b4c1 1653fb409a996f6d5384fbbd1e619ba156789164 | <git identity> | 2026-12-25T07:36:28-08:00 | docs(delivery): archive Stage 01 Mac foundation freeze manifest and verification evidence
+1653fb409a996f6d5384fbbd1e619ba156789164 98ecafaee33ea3f926bd1a16c3a609d6c3541791 48f2bee98717e4b9bf4d486548480afd05fd37be | <git identity> | 2026-12-25T07:30:46-08:00 | Merge commit '48f2bee98717e4b9bf4d486548480afd05fd37be' into agy/macos-foundation-freeze-001
+98ecafaee33ea3f926bd1a16c3a609d6c3541791 2a6be294144d19a68634a9adf9715042a33e7517 8c8b4fa659a8e3536a787ba610506b3ce1c94bef | <git identity> | 2026-12-25T07:30:46-08:00 | Merge commit '8c8b4fa659a8e3536a787ba610506b3ce1c94bef' into agy/macos-foundation-freeze-001
+2a6be294144d19a68634a9adf9715042a33e7517 7cb2aa25e6a6b84270e826a480e12f1a636f7d0d 865a43f60959aeabf1ce823b42145aa57cf8db3e | <git identity> | 2026-12-25T07:30:46-08:00 | Merge commit '865a43f60959aeabf1ce823b42145aa57cf8db3e' into agy/macos-foundation-freeze-001
+7cb2aa25e6a6b84270e826a480e12f1a636f7d0d 9bbb9cf7019476dcd2cc280280d40d3433850d24 7ecb13188661182faa5a93702bd8496d386dfd67 | <git identity> | 2026-12-25T07:30:46-08:00 | Merge commit '7ecb13188661182faa5a93702bd8496d386dfd67' into agy/macos-foundation-freeze-001
+9bbb9cf7019476dcd2cc280280d40d3433850d24 6014485c844e393f541310c968329ab45d89be86 4ccf743b51b36ea0857e3aabfd8b6d01327fd2db | <git identity> | 2026-12-25T07:30:46-08:00 | Merge commit '4ccf743b51b36ea0857e3aabfd8b6d01327fd2db' into agy/macos-foundation-freeze-001
+6014485c844e393f541310c968329ab45d89be86 1c50a4151f79196e3645e478ea38c9df575f28a8 9d95fb78d9553d3a587f04504dd214521bac1429 | <git identity> | 2026-12-25T07:30:46-08:00 | Merge commit '9d95fb78d9553d3a587f04504dd214521bac1429' into agy/macos-foundation-freeze-001
+1c50a4151f79196e3645e478ea38c9df575f28a8 0b3921cd94787d9fb70647e4f31efe06e8a96868 d9ba3d90a0b9961bbc20da5a45cc9c2355a5a62c | <git identity> | 2026-12-25T07:30:46-08:00 | Merge commit 'd9ba3d90a0b9961bbc20da5a45cc9c2355a5a62c' into agy/macos-foundation-freeze-001
+0b3921cd94787d9fb70647e4f31efe06e8a96868 85d73e9be6ea76250f268c72ae21139b09ee9f46 | <git identity> | 2026-12-25T00:05:31-08:00 | docs(delivery): record S01-WS02 event/state contract evidence
+85d73e9be6ea76250f268c72ae21139b09ee9f46 89a630649308649efb13190694925d9b51aae56d | <git identity> | 2026-12-25T00:04:06-08:00 | feat(contract): freeze runtime and preview state contract (S01-WS02 T3/T4)

@@ -1,0 +1,92 @@
+# Release binary boundary scan: fixed-string search over the raw bytes and over 'nm' symbol names
+# A = clean isolated build of candidate c191bea4, unstripped (52,489 symbols), sha256 1e33778178269d07346a1ecf757cdb123db59de1dc6b52888a293a7e89ae47c3
+# B = developer-default-environment build of code 1653fb40, symbol-stripped (429 symbols remain), sha256 7fbe020e441e3f491474160d29fe4760801ba6caeb9ab1d87d918a30d98cb13c
+# groups: P0   = the 15 isolation tokens fixed by docs/delivery/STABLE-S01-P0-MACOS-BASELINE-RECOVERY.md
+#         DIAG = diagnostic-probe markers of the native evidence kit (commit 2bf7e485, excluded from the integration)
+#         PROV = identifiers of the excluded experimental Provider branches (MAC-001, r2 containment, arch correction)
+label  group token                        byte_hits nm_hits
+A      P0    process_fixture              0       0
+A      P0    FixtureChild                 0       0
+A      P0    spawn_fixture                0       0
+A      P0    native::chat                 0       0
+A      P0    mac_chat                     0       0
+A      P0    h1_probe                     0       0
+A      P0    h2_auth_probe                0       0
+A      P0    h3_probe                     0       0
+A      P0    RECOVERY_PROBE_DONE          0       0
+A      P0    H1_PROBE_DONE                0       0
+A      P0    H2_AUTH_DONE                 0       0
+A      P0    --recover                    0       0
+A      P0    --h3-approve                 0       0
+A      P0    --h3-account                 0       0
+A      P0    TREE_EXIT_CONFIRMED          0       0
+A      DIAG  LIBRAVION_DIAG               0       0
+A      DIAG  LIBRAVION_DIAG_NAV_POLICY    0       0
+A      DIAG  LIBRAVION_DIAG_WINDOW        0       0
+A      DIAG  IS_ENTRY_CHECK               0       0
+A      DIAG  DIAG_TICK                    0       0
+A      DIAG  DIAG_PROBE                   0       0
+A      DIAG  DIAG_JS                      0       0
+A      DIAG  diagnostic_probe             0       0
+A      PROV  ZeroForkSessionLock          0       0
+A      PROV  r2_c1_                       0       0
+A      PROV  r2_arch_                     0       0
+A      PROV  arch_eval                    0       0
+A      PROV  containment.rs               0       0
+A      PROV  RLIMIT_NPROC                 0       0
+A      PROV  isolatedDynamicTools         0       0
+A      PROV  AUTH-B3                      0       0
+A      PROV  AUTH-B4                      0       0
+A      PROV  CONTAINMENT-COMPAT           0       0
+A      PROV  ENGINEERING-COMPAT           0       0
+A      PROV  macChat                      0       0
+A      PROV  native/chat                  0       0
+B      P0    process_fixture              0       0
+B      P0    FixtureChild                 0       0
+B      P0    spawn_fixture                0       0
+B      P0    native::chat                 0       0
+B      P0    mac_chat                     0       0
+B      P0    h1_probe                     0       0
+B      P0    h2_auth_probe                0       0
+B      P0    h3_probe                     0       0
+B      P0    RECOVERY_PROBE_DONE          0       0
+B      P0    H1_PROBE_DONE                0       0
+B      P0    H2_AUTH_DONE                 0       0
+B      P0    --recover                    0       0
+B      P0    --h3-approve                 0       0
+B      P0    --h3-account                 0       0
+B      P0    TREE_EXIT_CONFIRMED          0       0
+B      DIAG  LIBRAVION_DIAG               0       0
+B      DIAG  LIBRAVION_DIAG_NAV_POLICY    0       0
+B      DIAG  LIBRAVION_DIAG_WINDOW        0       0
+B      DIAG  IS_ENTRY_CHECK               0       0
+B      DIAG  DIAG_TICK                    0       0
+B      DIAG  DIAG_PROBE                   0       0
+B      DIAG  DIAG_JS                      0       0
+B      DIAG  diagnostic_probe             0       0
+B      PROV  ZeroForkSessionLock          0       0
+B      PROV  r2_c1_                       0       0
+B      PROV  r2_arch_                     0       0
+B      PROV  arch_eval                    0       0
+B      PROV  containment.rs               0       0
+B      PROV  RLIMIT_NPROC                 0       0
+B      PROV  isolatedDynamicTools         0       0
+B      PROV  AUTH-B3                      0       0
+B      PROV  AUTH-B4                      0       0
+B      PROV  CONTAINMENT-COMPAT           0       0
+B      PROV  ENGINEERING-COMPAT           0       0
+B      PROV  macChat                      0       0
+B      PROV  native/chat                  0       0
+# summary
+A: tokens=36 byte_hits=0 nm_hits=0 tokens_with_hits=0
+B: tokens=36 byte_hits=0 nm_hits=0 tokens_with_hits=0
+# informational (A): build identity and navigation-origin literals
+unrecorded (build SHA unset) byte_hits=1
+tauri://localhost            byte_hits=2
+https://tauri.localhost      byte_hits=0
+# Mach-O of A
+Mach-O 64-bit executable arm64
+archs=arm64
+Format=Mach-O thin (arm64)
+CodeDirectory v=20400 size=189986 flags=0x20002(adhoc,linker-signed) hashes=5934+0 location=embedded
+Signature=adhoc
