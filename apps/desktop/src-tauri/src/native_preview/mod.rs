@@ -179,28 +179,69 @@ fn protocol(e: AcpError) -> String {
     }
 }
 
-fn persist_book(path: &Path, book: &Book) -> Result<(), String> {
-    use std::io::Write;
+pub(crate) fn sync_parent_dir(path: &Path) -> std::io::Result<()> {
+    #[cfg(unix)]
+    {
+        let parent = path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new("."));
+        let dir = std::fs::File::open(parent)?;
+        dir.sync_all()?;
+        Ok(())
+    }
+    #[cfg(not(unix))]
+    {
+        // NTFS directory metadata durability is handled by the OS journal;
+        // native Windows crash-consistency verification remains pending.
+        let _ = path;
+        Ok(())
+    }
+}
+
+fn persist_book_with<W, R, D>(
+    path: &Path,
+    book: &Book,
+    write_and_sync: W,
+    rename_fn: R,
+    dir_sync_fn: D,
+) -> Result<(), String>
+where
+    W: FnOnce(&Path, &[u8]) -> std::io::Result<()>,
+    R: FnOnce(&Path, &Path) -> std::io::Result<()>,
+    D: FnOnce(&Path) -> std::io::Result<()>,
+{
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
     let tmp = path.with_extension("json.tmp");
     let bytes = serde_json::to_vec_pretty(book).map_err(|e| e.to_string())?;
-    let write_res = (|| -> std::io::Result<()> {
-        let mut file = std::fs::File::create(&tmp)?;
-        file.write_all(&bytes)?;
-        file.sync_all()?;
-        Ok(())
-    })();
-    if let Err(error) = write_res {
+    if let Err(error) = write_and_sync(&tmp, &bytes) {
         let _ = std::fs::remove_file(&tmp);
         return Err(error.to_string());
     }
-    if let Err(error) = std::fs::rename(&tmp, path) {
+    if let Err(error) = rename_fn(&tmp, path) {
         let _ = std::fs::remove_file(&tmp);
         return Err(error.to_string());
     }
+    dir_sync_fn(path).map_err(|e| format!("sync preview state directory: {e}"))?;
     Ok(())
+}
+
+fn persist_book(path: &Path, book: &Book) -> Result<(), String> {
+    use std::io::Write;
+    persist_book_with(
+        path,
+        book,
+        |tmp, bytes| {
+            let mut file = std::fs::File::create(tmp)?;
+            file.write_all(bytes)?;
+            file.sync_all()?;
+            Ok(())
+        },
+        |tmp, dest| std::fs::rename(tmp, dest),
+        sync_parent_dir,
+    )
 }
 
 fn load_book(path: &Path) -> Result<Book, String> {
@@ -230,18 +271,25 @@ fn load_book(path: &Path) -> Result<Book, String> {
             match PreviewTurnState::parse(&turn.state) {
                 Some(PreviewTurnState::Pending) => {
                     turn.state = PreviewTurnState::Unknown.as_str().into();
+                    turn.reconciled = false;
+                }
+                Some(PreviewTurnState::NotSent) => {
+                    if turn.outcome.is_some() || turn.reconciled {
+                        turn.state = PreviewTurnState::Unknown.as_str().into();
+                        turn.reconciled = false;
+                    }
                 }
                 Some(PreviewTurnState::Completed) => {
                     let valid_outcome = match &turn.outcome {
                         None => false,
                         Some(outcome) => {
-                            let req_ok = outcome.request_id.is_empty() || outcome.request_id == turn.request;
-                            let sid_ok = outcome.session_id.is_empty()
-                                || session
-                                    .native_session_id
-                                    .as_deref()
-                                    .is_none_or(|sid| outcome.session_id == sid);
-                            req_ok && sid_ok
+                            let rt_ok = !outcome.runtime_id.trim().is_empty();
+                            let req_ok = !outcome.request_id.trim().is_empty()
+                                && outcome.request_id == turn.request;
+                            let sid_ok = !outcome.session_id.trim().is_empty()
+                                && session.native_session_id.as_deref()
+                                    == Some(outcome.session_id.as_str());
+                            rt_ok && req_ok && sid_ok
                         }
                     };
                     if !valid_outcome {
@@ -249,7 +297,10 @@ fn load_book(path: &Path) -> Result<Book, String> {
                         turn.reconciled = false;
                     }
                 }
-                _ => {}
+                Some(PreviewTurnState::Unknown) => {}
+                None => {
+                    turn.reconciled = false;
+                }
             }
         }
     }

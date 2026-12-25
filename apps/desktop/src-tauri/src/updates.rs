@@ -619,7 +619,18 @@ fn state_path(updater_dir: &Path) -> PathBuf {
     updater_dir.join("state.json")
 }
 
-fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
+fn write_atomic_with<W, R, D>(
+    path: &Path,
+    bytes: &[u8],
+    write_and_sync: W,
+    rename_fn: R,
+    dir_sync_fn: D,
+) -> Result<(), String>
+where
+    W: FnOnce(&Path, &[u8]) -> std::io::Result<()>,
+    R: FnOnce(&Path, &Path) -> std::io::Result<()>,
+    D: FnOnce(&Path) -> std::io::Result<()>,
+{
     let parent = path.parent().ok_or_else(|| "写入路径缺少父目录".to_owned())?;
     fs::create_dir_all(parent).map_err(|e| format!("创建目录失败：{e}"))?;
     let tmp = parent.join(format!(
@@ -627,19 +638,31 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
         path.file_name().and_then(|v| v.to_str()).unwrap_or("state"),
         std::process::id()
     ));
-    let mut file = fs::File::create(&tmp).map_err(|e| format!("创建临时文件失败：{e}"))?;
-    use std::io::Write;
-    file.write_all(bytes)
-        .and_then(|_| file.sync_all())
-        .map_err(|e| {
-            let _ = fs::remove_file(&tmp);
-            format!("写入临时文件失败：{e}")
-        })?;
-    drop(file);
-    fs::rename(&tmp, path).map_err(|e| {
+    write_and_sync(&tmp, bytes).map_err(|e| {
+        let _ = fs::remove_file(&tmp);
+        format!("写入临时文件失败：{e}")
+    })?;
+    rename_fn(&tmp, path).map_err(|e| {
         let _ = fs::remove_file(&tmp);
         format!("替换状态文件失败：{e}")
-    })
+    })?;
+    dir_sync_fn(path).map_err(|e| format!("替换状态文件后同步目录失败：{e}"))
+}
+
+fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    use std::io::Write;
+    write_atomic_with(
+        path,
+        bytes,
+        |tmp, data| {
+            let mut file = fs::File::create(tmp)?;
+            file.write_all(data)?;
+            file.sync_all()?;
+            Ok(())
+        },
+        |tmp, dest| fs::rename(tmp, dest),
+        crate::native_preview::sync_parent_dir,
+    )
 }
 
 fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<(), String> {
@@ -1121,6 +1144,8 @@ impl Service {
             write_json(&staging.join("snapshot.json"), &manifest)?;
             fs::rename(&staging, &final_dir)
                 .map_err(|e| format!("提交更新前快照失败：{e}"))?;
+            crate::native_preview::sync_parent_dir(&final_dir)
+                .map_err(|e| format!("提交更新前快照后同步目录失败：{e}"))?;
             Ok(db_version)
         })();
         if let Err(error) = result {
@@ -1414,6 +1439,8 @@ impl Service {
             fs::rename(&stage, db_path).map_err(|e| {
                 format!("切换已校验的恢复副本失败，正式库尚未替换：{e}")
             })?;
+            crate::native_preview::sync_parent_dir(db_path)
+                .map_err(|e| format!("切换已校验的恢复副本后同步目录失败：{e}"))?;
         }
         if fault == Some(RecoveryFault::AfterSwapBeforeMarker) {
             return Err("注入故障：正式库已切换、恢复标记更新前中断".into());
@@ -2669,7 +2696,7 @@ mod tests {
     fn ws03a_rollback_schema_and_persistence_gates_enforce_monotonic_bounds() {
         // Workspace DB schema and persistence format rollback gates must reject
         // any target older than the current live format and allow equal/newer.
-        let current_schema = 9u32;
+        let current_schema = crate::store::WORKSPACE_SCHEMA_VERSION;
         assert!(!rollback_schema_allowed(current_schema, current_schema - 1));
         assert!(rollback_schema_allowed(current_schema, current_schema));
         assert!(rollback_schema_allowed(current_schema, current_schema + 1));
@@ -2690,5 +2717,71 @@ mod tests {
         assert!(!snap.join("codex-home").exists());
         assert!(snap.join("workspace.sqlite3").is_file());
         drop(db);
+    }
+
+    #[test]
+    fn ws03a_write_atomic_syncs_parent_dir_and_propagates_faults() {
+        use std::cell::{Cell, RefCell};
+        let dir = temp_root("ws03a-write-atomic-sync");
+        let target = dir.join("state.json");
+        fs::write(&target, b"{\"prior\":true}").unwrap();
+
+        let order = RefCell::new(Vec::new());
+        write_atomic_with(
+            &target,
+            b"{\"next\":true}",
+            |tmp, data| {
+                order.borrow_mut().push("write_and_sync");
+                fs::write(tmp, data)
+            },
+            |tmp, dest| {
+                order.borrow_mut().push("rename");
+                fs::rename(tmp, dest)
+            },
+            |dest| {
+                assert_eq!(dest, target);
+                order.borrow_mut().push("dir_sync");
+                Ok(())
+            },
+        )
+        .unwrap();
+        assert_eq!(*order.borrow(), vec!["write_and_sync", "rename", "dir_sync"]);
+        assert_eq!(fs::read(&target).unwrap(), b"{\"next\":true}");
+
+        // Injected directory-sync failure propagates explicitly.
+        let err = write_atomic_with(
+            &target,
+            b"{\"after_fail\":true}",
+            |tmp, data| fs::write(tmp, data),
+            |tmp, dest| fs::rename(tmp, dest),
+            |_| Err(std::io::Error::other("injected dir sync failure")),
+        )
+        .unwrap_err();
+        assert!(err.contains("同步目录失败"), "{err}");
+
+        // Injected write failure preserves prior file and skips rename/dir_sync.
+        fs::write(&target, b"{\"keep\":true}").unwrap();
+        let called_after_write = Cell::new(false);
+        let err = write_atomic_with(
+            &target,
+            b"{\"broken\":true}",
+            |tmp, _| {
+                fs::write(tmp, b"partial")?;
+                Err(std::io::Error::other("injected write/sync failure"))
+            },
+            |_, _| {
+                called_after_write.set(true);
+                Ok(())
+            },
+            |_| {
+                called_after_write.set(true);
+                Ok(())
+            },
+        )
+        .unwrap_err();
+        assert!(!called_after_write.get());
+        assert_eq!(fs::read(&target).unwrap(), b"{\"keep\":true}");
+        assert!(err.contains("写入临时文件失败"), "{err}");
+        let _ = fs::remove_dir_all(&dir);
     }
 }

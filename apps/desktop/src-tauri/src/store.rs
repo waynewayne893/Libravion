@@ -84,7 +84,7 @@ impl Store {
         db.busy_timeout(std::time::Duration::from_millis(500))?;
         // Only the owner may reconcile interrupted turns. Keep this lock for the window lifetime.
         db.execute_batch(
-            "PRAGMA foreign_keys=ON; PRAGMA locking_mode=EXCLUSIVE; BEGIN EXCLUSIVE;",
+            "PRAGMA foreign_keys=ON; PRAGMA synchronous=FULL; PRAGMA locking_mode=EXCLUSIVE; BEGIN EXCLUSIVE;",
         )?;
         let version = db.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))?;
         match version {
@@ -746,6 +746,40 @@ mod tests {
             .query_row("SELECT state FROM turns WHERE id=1", [], |r| r.get(0))?;
         assert_eq!(state, "unknown");
         drop(reopened);
+        let _ = std::fs::remove_dir_all(dir);
+        Ok(())
+    }
+
+    #[test]
+    fn ws03a_synchronous_full_and_failed_migration_rolls_back_cleanly() -> Result<()> {
+        let dir = crate::app_data::fixture_dir("ws03a-sync-rollback");
+        let file = dir.join("workspace.sqlite3");
+        {
+            let db = Store::open(&file)?;
+            let sync_mode: i64 = db.0.query_row("PRAGMA synchronous", [], |r| r.get(0))?;
+            assert_eq!(sync_mode, 2, "expected PRAGMA synchronous=FULL (2)");
+        }
+
+        // Corrupt v1 database missing `turns` table must fail migration,
+        // roll back transaction, and keep `PRAGMA user_version=1`.
+        let broken = dir.join("broken-v1.sqlite3");
+        {
+            let conn = Connection::open(&broken)?;
+            conn.execute_batch(
+                "CREATE TABLE projects(id INTEGER PRIMARY KEY,name TEXT NOT NULL UNIQUE);
+                 INSERT INTO projects(id,name) VALUES(1,'Keep Me');
+                 PRAGMA user_version=1;",
+            )?;
+        }
+        assert!(Store::open(&broken).is_err());
+        {
+            let conn = Connection::open(&broken)?;
+            let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+            assert_eq!(version, 1, "failed migration must not bump user_version");
+            let name: String =
+                conn.query_row("SELECT name FROM projects WHERE id=1", [], |r| r.get(0))?;
+            assert_eq!(name, "Keep Me");
+        }
         let _ = std::fs::remove_dir_all(dir);
         Ok(())
     }

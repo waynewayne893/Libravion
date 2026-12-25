@@ -220,10 +220,17 @@ impl DshNativeHost {
     }
 
     fn persist_store(path: &std::path::Path, store: &DshChatStore) -> Result<(), String> {
+        use std::io::Write;
         if let Some(parent) = path.parent() { std::fs::create_dir_all(parent).map_err(|e| e.to_string())?; }
         let tmp = path.with_extension("json.tmp");
         let bytes = serde_json::to_vec_pretty(store).map_err(|e| e.to_string())?;
-        if let Err(error) = std::fs::write(&tmp, bytes) {
+        let write_res = (|| -> std::io::Result<()> {
+            let mut file = std::fs::File::create(&tmp)?;
+            file.write_all(&bytes)?;
+            file.sync_all()?;
+            Ok(())
+        })();
+        if let Err(error) = write_res {
             let _ = std::fs::remove_file(&tmp);
             return Err(error.to_string());
         }
@@ -231,6 +238,8 @@ impl DshNativeHost {
             let _ = std::fs::remove_file(&tmp);
             return Err(error.to_string());
         }
+        crate::native_preview::sync_parent_dir(path)
+            .map_err(|e| format!("sync dsh store directory: {e}"))?;
         Ok(())
     }
 
