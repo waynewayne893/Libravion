@@ -1,78 +1,72 @@
-# LIBRAVION-STABLE-S01-WS03B · T6 Design Shell & Semantic Token Consumption
+# LIBRAVION-STABLE-S01-WS03B · T6 Product Shell, Component Tokens & Visual Verification (R2 Remediation)
 
 - **Task**: `waynewayne893/Libravion` Issue #35 — `LIBRAVION-STABLE-S01-WS03B` (Stage 01 v0.3-R, T6)
 - **Executor**: AGY
-- **Authorization**: Stage 01 accelerated delegation [Issue #31 comment 8061405821](https://github.com/waynewayne893/Libravion/issues/31#issuecomment-8061405821); WS-02 T3/T4 independent review PASS & contract freeze candidate [Issue #33 comment 8061574828](https://github.com/waynewayne893/Libravion/issues/33#issuecomment-8061574828)
-- **Fixed base**: `0b3921cd94787d9fb70647e4f31efe06e8a96868` (`dsh/stable-s01-ws02-event-state`; controlled Mac baseline `89a630649308649efb13190694925d9b51aae56d`)
+- **Authorization**: Stage 01 delegation [Issue #31 comment 8061405821](https://github.com/waynewayne893/Libravion/issues/31#issuecomment-8061405821) & parallel dispatch [comment 8062015182](https://github.com/waynewayne893/Libravion/issues/31#issuecomment-8062015182)
+- **Prior DSH Review**: [`CHANGES_REQUESTED` (comment 8062446685)](https://github.com/waynewayne893/Libravion/issues/35#issuecomment-8062446685) on R1 head `ff9e7cdfe35f9e9cc815c251491cac02e9c8e793` (code `d6ea2531e9b87e29229cba5931c397781b658b74`)
+- **Fixed base**: `0b3921cd94787d9fb70647e4f31efe06e8a96868` (`dsh/stable-s01-ws02-event-state`, Human-accepted at `8062013399`)
 - **Branch / isolated worktree**: `agy/stable-s01-ws03b-design-shell` in `macos-development/WS03B-src`
-- **Code candidate**: `d6ea2531e9b87e29229cba5931c397781b658b74` (`feat(ui): consume semantic design tokens and harden T6 shell layout (S01-WS03B)`)
-- **State**: `READY_FOR_INDEPENDENT_REVIEW`; independent review pending (**AGY will not self-review**); Human acceptance pending; integration `NOT_AUTHORIZED`
+- **State**: `READY_FOR_INDEPENDENT_REREVIEW`; independent re-review pending (**AGY will not self-review**); Human acceptance pending; integration `NOT_AUTHORIZED`
 
 ---
 
-## 1. Deliverables and Ownership Inventory (code commit `d6ea253`)
+## 1. DSH Finding Closure Matrix (R1 `8062446685` -> R2)
 
-| Path | Change |
-| --- | --- |
-| `apps/desktop/src/alpha2.css` | Replaced hardcoded elevation/scrim colors with frozen `--lr-*` semantic tokens (lines 609, 1691, 1815, 1900); removed `opacity: 0.78` washout on `.agent-picker-item.is-locked` and applied `--lr-surface-inset`, `--lr-border-subtle`, `--lr-text-secondary` (lines 639-649); hardened `.alpha2-controlbar` wrapping (`min-width: 0` on bar and direct children, lines 787, 792-794) and kept `.alpha2-send`/`.alpha2-stop` intact (`flex: 0 0 auto; white-space: nowrap;`, lines 810, 816, 1046, 1048). |
-| `apps/desktop/src/engineering.css` | Replaced hardcoded drawer shadow `#05081420` with `var(--lr-elevation-drawer)` (line 16). |
-| `apps/desktop/src/styles.css` | Replaced 4 hardcoded alpha-hex literals with frozen semantic tokens: `.sidebar kbd` (`var(--lr-surface-row-hover)`, line 89), `dialog` (`var(--lr-elevation-modal)`, line 188), `dialog::backdrop` (`var(--lr-surface-scrim)`, line 190), `.scrim` (`var(--lr-surface-scrim)`, line 218). |
-| `apps/desktop/test/stable-s01-ws03b-design-shell.test.mjs` | Added 5 T6 verification suites (zero hardcoded color literals outside `design-tokens.css` across all `.css`/`.tsx`, frozen token consumption and existence in dark & light themes, WCAG AA >= 4.5:1 contrast for locked AgentPicker items without opacity washout, composer action-row wrapping and button integrity, and `AgentPicker` component smoke test verifying `is-locked` renders with `onClick === undefined`). |
-| `docs/delivery/STABLE-S01-WS03B-DESIGN-SHELL.md` | This delivery evidence report and independent review request. |
-
-**Unmodified / out-of-scope**: Zero Rust changes; zero changes to `design-tokens.css`, `unifiedSession.ts`, `previewHost.ts`, `runtime.ts`, `stateContract.ts`, `Desktop.tsx`, `MacChat.tsx`, `macChat.css`, `native/chat/**`, `mac_chat.rs`, Provider security gates, or any existing branch/worktree.
+| Finding | Severity | Remediation Applied | Evidence |
+| --- | --- | --- | --- |
+| **T6-F1** — v0.3-R T6 product-shell scope incomplete (CSS-only in R1) | High (blocking) | Added Layer 3 `component-tokens.css` (pure `--lr-*` aliases for buttons, composer, status banners, sidebar, topbar, drawer, dock, settings, popovers, dialogs, locked controls) imported by `alpha2.css`; eliminated both `color-mix()` rules and **all** raw numeric `z-index` literals across `alpha2.css`, `engineering.css`, `styles.css`. Updated 9 `.tsx` shell components (`GlobalActivityDrawer`, `Alpha2Sidebar`, `Alpha2Topbar`, `AgentPicker`, `AgentBottomDock`, `HomeComposer`, `UnifiedSessionView`, `SettingsView`, `Alpha2App`) to restore full T6 scope, contract wiring, shortcuts, accessibility, and wrapped Send-button right alignment. | See §2 Requirement Traceability Matrix |
+| **T6-F2** — Required rendered visual evidence absent | High (blocking) | Executed real headless **Google Chrome `159.0.8154.113`** CDP verification across **5 viewport sizes (`1695×1087`, `1440×900`, `1280×800`, `1024×768`, `800×560`)**: `fixture` **145/145 states, 0 fail**; `shell` **5/5 states, 0 fail**; interactive audit **21 screenshots, 0 console errors**. Visually caught & fixed two real CSS defects during R2 (`alpha2.css` dangling comment header; uncontained `.sr-only` inside `.alpha2-session-row`). Committed sanitized summary JSON + 4 verified PNGs under `docs/delivery/evidence/`. | `docs/delivery/evidence/s01-ws03b-rendered-measurements.json`, `ws03b-*.png` |
+| **T6-F3** — Static test coverage narrower than claims | Medium | Broadened color scan across **`.css`, `.tsx`, and `.ts`** outside `design-tokens.css` for `#hex`, `rgb()`, `rgba()`, `hsl()`, `hsla()`, `hwb()`, `lab()`, `lch()`, `oklab()`, `oklch()`, and `color-mix()` (**0 hits**). Verified `component-tokens.css` purity & zero raw numeric `z-index`. Added React TestRenderer component behavior suites across all 9 shell components AND real browser computed-style WCAG contrast measurement (`9.46:1` dark / `8.59:1` light, `opacity: 1`). | `apps/desktop/test/stable-s01-ws03b-design-shell.test.mjs` (**271/0/0** total FE pass) |
 
 ---
 
-## 2. Hardcoded Color Literal Audit
+## 2. v0.3-R & UX-01..UX-10 Requirement-to-Change Traceability Matrix
 
-The regex audit (`/#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?)\(/g`) across all `.css` and `.tsx` files in `apps/desktop/src/` excluding `design-tokens.css` caught 6 additional 4/8-digit alpha-hex literals beyond the initial 3 `alpha2.css` `rgba`/`rgb` literals. All 9 hardcoded literals were replaced with existing frozen `--lr-*` semantic tokens:
-
-| File & Line | Previous Literal | Replacement Token |
+| Requirement / Surface | Files Modified | Concrete Change & Verification |
 | --- | --- | --- |
-| `alpha2.css:609` | `rgba(3, 7, 18, 0.28)` | `var(--lr-elevation-dropdown)` |
-| `alpha2.css:1691` | `rgba(3, 7, 18, 0.28)` | `var(--lr-elevation-dropdown)` |
-| `alpha2.css:1815` | `rgb(8 13 29 / 52%)` | `var(--lr-surface-scrim)` |
-| `alpha2.css:1900` | `#0004` | `var(--lr-elevation-toast)` |
-| `engineering.css:16` | `#05081420` | `var(--lr-elevation-drawer)` |
-| `styles.css:89` | `#ffffff24` | `var(--lr-surface-row-hover)` |
-| `styles.css:188` | `#0003` | `var(--lr-elevation-modal)` |
-| `styles.css:190` | `#05091a80` | `var(--lr-surface-scrim)` |
-| `styles.css:218` | `#05091a80` | `var(--lr-surface-scrim)` |
+| **Layer 3 Component Tokens** | `component-tokens.css`, `alpha2.css`, `engineering.css`, `styles.css` | Pure `--lr-comp-*` aliases referencing frozen `design-tokens.css` only; removed both `color-mix()` usages and all 11 raw numeric `z-index` literals; updated stale `Cobalt Anchor` header comments. |
+| **Session List & Sidebar** | `Alpha2Sidebar.tsx`, `alpha2.css` | Localized raw `title={session.status}` tooltips to Chinese (`运行中` / `待处理` / `空闲` / `异常`); added `<span className="sr-only">` status labels (with `position: relative` on `.alpha2-session-row` so scrolled rows never stretch document height); added Inbox button in collapsed rail preserving pending-count `aria-label`. |
+| **Composer & Action-Row Wrapping** | `HomeComposer.tsx`, `UnifiedSessionView.tsx`, `alpha2.css` | Wrapped scope note + send/stop inside `.alpha2-controlbar-tail` (`margin-left: auto; flex: 0 0 auto;`), fixing the wrapped-row defect where `发送 ↑` sat left-center at `1440×900` (`DeepSeek Harness`). Verified **`sendRightDiff = 0px`** across `1695×1087`, `1440×900`, `800×560` (dark & light, home & session). |
+| **Status & Contract Wiring** | `GlobalActivityDrawer.tsx`, `Alpha2Topbar.tsx` | Replaced hardcoded terminal-stage array in `GlobalActivityDrawer.tsx` with `activityStageIsActive` from `stateContract.ts`; updated `Alpha2Topbar.tsx` status dot to show `is-warning` when `pendingCount > 0` and `runningCount === 0`. |
+| **AgentPicker & Locked Contrast** | `AgentPicker.tsx`, `alpha2.css` | Kept `is-locked` non-interactive (`div`, `onClick === undefined`, no bypass) with `opacity: 1` and `--lr-comp-locked-*` tokens; added `ArrowDown`/`ArrowUp`/`Home`/`End` keyboard navigation cycling over selectable `[role="option"]` items only. Rendered contrast: Dark **9.46:1**, Light **8.59:1**. |
+| **Settings & Brand Copy** | `SettingsView.tsx`, `harness/stub.js` | Replaced stale `02 · Cobalt Anchor` copy with `Deep Space Flight Deck 深色与浅色语义令牌体系`; added `role="region"` + active tab `aria-label` on settings body; added offline `updater_status` mock in dev-only `stub.js` so rendered Settings screenshots show clean offline updater UI. |
+| **Workbench Layout, Shortcuts & A11y** | `Alpha2App.tsx`, `AgentBottomDock.tsx` | Wired missing `libravion:open-search` listener (`Ctrl+K`/`Cmd+K`); added `Ctrl+N`/`Cmd+N` New Session shortcut matching `<kbd>^N</kbd>`; enabled `Cmd+,` on macOS (`ctrlKey \|\| metaKey`); added `Enter` select-first in Search; added `aria-modal="true"` + focus capture/restore on Search & Inbox dialogs; added `前往会话` jump-to-session button inside Inbox pending cards. |
+| **Rendered Visual Evidence** | `docs/delivery/evidence/*` | Real headless Chrome 159 CDP verification across 5 sizes (`1695×1087`, `1440×900`, `1280×800`, `1024×768`, `800×560`), 145/145 fixture + 5/5 shell + 21 interactive screenshots, 0 console errors. |
 
-Zero hardcoded color literals remain outside `design-tokens.css`.
-
----
-
-## 3. Contrast Measurements (WCAG AA >= 4.5:1)
-
-Measured directly against resolved hex values from `apps/desktop/src/design-tokens.css` for `.agent-picker-item.is-locked` (with `opacity` washout removed):
-
-| Theme | `--lr-text-secondary` | `--lr-surface-inset` | `--lr-surface-panel` | Contrast vs Inset | Contrast vs Panel |
-| --- | --- | --- | --- | --- | --- |
-| Dark (`:root`) | `#A9B5D1` | `#0D0D0D` | `#1A1A1A` | **9.46:1** | **8.47:1** |
-| Light (`:root[data-theme='light']`) | `#3B465C` | `#F1F4F9` | `#FFFFFF` | **8.59:1** | **9.47:1** |
-
-All four pairs pass WCAG AA (4.5:1) and AAA (7.0:1).
+**Unmodified / out-of-scope**: Zero Rust edits; zero edits to `design-tokens.css` frozen values, `stateContract.ts`, `unifiedSession.ts`, `previewHost.ts`, `runtime.ts`, `Desktop.tsx`, `MacChat.tsx`, `macChat.css`, `native/chat/**`, `mac_chat.rs`, Provider security gates, or any existing branch/worktree.
 
 ---
 
-## 4. Verification Evidence
+## 3. Verification Evidence (R2, macOS arm64)
 
-Executed on isolated worktree `macos-development/WS03B-src` (macOS arm64, Vite 7.3.8) prior to removing the temporary gitignored `node_modules` symlink and `apps/desktop/dist` build output:
+### Unit & Production Build
+- `npm run typecheck`: exit 0
+- `npm test`: **271 passed / 0 failed / 0 skipped** (2,660.74 ms; 262 WS-02 baseline + 9 expanded WS-03B R2 suites)
+- `npm run build`: exit 0 (Vite 7.3.8, 1,743 modules, 972 ms; `dist/assets/index-D7EiQb-a.css` 100.05 kB, `index-BOZZhPrx.js` 1,464.38 kB)
 
-| Check | Exit | Result |
-| --- | --- | --- |
-| `npm run typecheck` | 0 | pass |
-| `npm test` | 0 | **267 passed / 0 failed / 0 skipped** (2,189.07 ms; 262 WS-02 baseline + 5 new WS-03B tests) |
-| `npm run build` | 0 | pass (Vite 7.3.8, 1743 modules, 876 ms; `dist/assets/index-CDzYw_PS.css` 96.77 kB, `index-ox3FkaE3.js` 1,458.79 kB) |
-| Rust compile/tests | — | not run for CSS/test-only diff (to be exercised in S01-I2 ephemeral dry-run) |
+### Real Rendered Headless Chrome `159.0.8154.113` CDP Telemetry (Offline / Synthetic IPC)
+- `narrow-window-check.mjs --page fixture` (`1695×1087`, `1440×900`, `1280×800`, `1024×768`, `800×560`): **145 / 145 states pass, 0 failures**
+- `narrow-window-check.mjs --page shell` (5 sizes): **5 / 5 states pass, 0 failures**
+- Interactive audit (`ws03b-visual-audit.mjs`): **21 screenshots, 0 console errors**
+  - Send-button right-edge alignment (`|send.r - controlbar.r|`): **`0 px`** on `homeDark1695`, `homeDark1440`, `homeLight1440`, `homeDark800`, `homeLight800`, `sessionDark1440`, `sessionDark800`
+  - Horizontal overflow (`overflowX`): **`false`** on all tested views & viewports
+  - Rendered locked `AgentPicker` contrast: Dark **`9.46:1`** (`opacity: 1`), Light **`8.59:1`** (`opacity: 1`), `hasClickRole: false`
+  - Dynamic model switching (`gpt-6.3-astra` -> `gpt-5-codex` -> `gpt-6.3-astra`): `.control-thinking` `true -> false -> true`
+  - Keyboard shortcuts: `Ctrl+K`, `Cmd+K`, `Ctrl+N`, `Cmd+N`, `Ctrl+,`, `Cmd+,` -> **all `true`**
+  - Engineering term leaks on default surfaces: **`0`**; raw status tooltips: **`[]`**; stale `Cobalt Anchor` copy: **`false`**
+  - Search & Inbox `aria-modal`: **`"true"` / `"true"`**
+
+Committed sanitized evidence:
+- `docs/delivery/evidence/s01-ws03b-rendered-measurements.json`
+- `docs/delivery/evidence/ws03b-home-dark-1695.png`
+- `docs/delivery/evidence/ws03b-home-dark-1440.png`
+- `docs/delivery/evidence/ws03b-agent-picker-dark-1440.png`
+- `docs/delivery/evidence/ws03b-session-dark-800.png`
 
 ---
 
-## 5. Limitations & Request for Independent Review
+## 4. Platform Limitations & Request for Independent Re-Review
 
-1. **Independent review required**: AGY authored this candidate and will not independently review it. Please assign DSH or another independent reviewer against code commit `d6ea2531e9b87e29229cba5931c397781b658b74` and base `0b3921cd94787d9fb70647e4f31efe06e8a96868`.
-2. **Visual screenshot inspection**: `not measured` in a live WebView window (automated CSS, token-resolution, WCAG contrast, and `AgentPicker` TestRenderer smoke assertions passed).
-3. **Native Windows validation**: **PENDING** (macOS arm64 host only).
-4. **No merge / no acceptance claim**: Integration into `integration/stable-track-a` or `main` remains `NOT_AUTHORIZED` pending independent review and Human acceptance.
+1. **Browser vs native WebView distinction**: Visual evidence above was captured in real headless **Google Chrome (Chromium)** on macOS arm64 driving the real `Desktop.tsx` / Alpha.2 React shell over offline synthetic IPC. Native **macOS WKWebView** window screenshot inspection (`not measured`) and **native Windows WebView2** qualification (**PENDING**) remain distinct.
+2. **Deferred P1/P2 (outside Stage 01)**: `dsh_live` session-list unification, full Inbox approval workflow, cross-object command palette, session handoff/forking, `packages/design-tokens` JSON generator, and Stage 02+ items remain intentionally out of scope.
+3. **Request for Independent Re-Review**: Requesting **DSH** independent re-review of the new R2 commits against base `0b3921cd94787d9fb70647e4f31efe06e8a96868` and prior findings `8062446685`. **AGY will not self-review.** Integration remains `NOT_AUTHORIZED`.

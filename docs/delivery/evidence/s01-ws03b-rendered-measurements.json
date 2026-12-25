@@ -1,0 +1,586 @@
+{
+  "task": "LIBRAVION-STABLE-S01-WS03B (R2)",
+  "browser": "Chrome/159.0.8154.113",
+  "platform": "darwin",
+  "node": "v24.24.0",
+  "dataSource": "offline synthetic IPC (stub.js + narrow-window-fixture.ts); zero real Provider",
+  "nativeWebViewStatus": {
+    "macOS_WKWebView": "not measured",
+    "windows_WebView2": "PENDING"
+  },
+  "viewports": [
+    "1695x1087",
+    "1440x900",
+    "1280x800",
+    "1024x768",
+    "800x560"
+  ],
+  "fixtureHarness": {
+    "states": 145,
+    "failedChecks": 0,
+    "statesWithFailures": 0,
+    "byCheck": {
+      "page.noHorizontalScroll": {
+        "pass": 145,
+        "fail": 0
+      },
+      "page.noVerticalScroll": {
+        "pass": 145,
+        "fail": 0
+      },
+      "harness.ready": {
+        "pass": 145,
+        "fail": 0
+      },
+      "controls.hitAreaAtLeast24": {
+        "pass": 145,
+        "fail": 0
+      },
+      "controls.hitAreasDoNotOverlap": {
+        "pass": 145,
+        "fail": 0
+      },
+      "controls.radiusOnScale": {
+        "pass": 145,
+        "fail": 0
+      },
+      "controls.nothingBelow11px": {
+        "pass": 145,
+        "fail": 0
+      },
+      "floating.oneEdge": {
+        "pass": 145,
+        "fail": 0
+      },
+      "hints.readable": {
+        "pass": 145,
+        "fail": 0
+      },
+      "drawer.insideViewportX": {
+        "pass": 95,
+        "fail": 0
+      },
+      "drawer.noHorizontalScroll": {
+        "pass": 95,
+        "fail": 0
+      },
+      "drawer.nothingSticksOut": {
+        "pass": 95,
+        "fail": 0
+      },
+      "drawer.textWrapsOrTruncates": {
+        "pass": 95,
+        "fail": 0
+      },
+      "drawer.clampedTextIsClipped": {
+        "pass": 90,
+        "fail": 0
+      },
+      "drawer.requiredButtonsPresent": {
+        "pass": 90,
+        "fail": 0
+      },
+      "drawer.buttonsNotClippedX": {
+        "pass": 95,
+        "fail": 0
+      },
+      "drawer.clearOfDock": {
+        "pass": 95,
+        "fail": 0
+      },
+      "drawer.clearOfComposer": {
+        "pass": 95,
+        "fail": 0
+      },
+      "drawer.clearOfTopbar": {
+        "pass": 95,
+        "fail": 0
+      },
+      "drawer.clearOfSidebar": {
+        "pass": 95,
+        "fail": 0
+      },
+      "drawer.controlsReachable": {
+        "pass": 90,
+        "fail": 0
+      },
+      "drawer.end.reachable": {
+        "pass": 95,
+        "fail": 0
+      },
+      "drawer.end.lastInboxVisible": {
+        "pass": 90,
+        "fail": 0
+      },
+      "drawer.end.lastRecentVisible": {
+        "pass": 90,
+        "fail": 0
+      },
+      "drawer.end.closeVisible": {
+        "pass": 95,
+        "fail": 0
+      },
+      "drawer.end.footVisible": {
+        "pass": 95,
+        "fail": 0
+      },
+      "sidebar.rowsKeepBadgeAndDot": {
+        "pass": 75,
+        "fail": 0
+      },
+      "sidebar.longNamesTruncate": {
+        "pass": 75,
+        "fail": 0
+      },
+      "sidebar.railTextSingleLine": {
+        "pass": 75,
+        "fail": 0
+      },
+      "sidebar.listScrollsInside": {
+        "pass": 70,
+        "fail": 0
+      },
+      "sidebar.activeSessionIdentifiable": {
+        "pass": 70,
+        "fail": 0
+      },
+      "sidebar.clearOfDock": {
+        "pass": 75,
+        "fail": 0
+      },
+      "sidebar.clearOfTopbar": {
+        "pass": 75,
+        "fail": 0
+      },
+      "sidebar.clearOfComposer": {
+        "pass": 75,
+        "fail": 0
+      },
+      "sidebar.actionsVisible": {
+        "pass": 75,
+        "fail": 0
+      },
+      "topbar.singleRow": {
+        "pass": 145,
+        "fail": 0
+      },
+      "topbar.noHorizontalOverflow": {
+        "pass": 145,
+        "fail": 0
+      },
+      "topbar.groupsDoNotOverlap": {
+        "pass": 145,
+        "fail": 0
+      },
+      "topbar.actionsKept": {
+        "pass": 145,
+        "fail": 0
+      },
+      "topbar.titleTruncatesFirst": {
+        "pass": 145,
+        "fail": 0
+      },
+      "topbar.clearOfDock": {
+        "pass": 145,
+        "fail": 0
+      },
+      "topbar.clearOfComposer": {
+        "pass": 145,
+        "fail": 0
+      },
+      "content.noHorizontalScroll": {
+        "pass": 145,
+        "fail": 0
+      },
+      "content.notesWrapInsidePane": {
+        "pass": 145,
+        "fail": 0
+      },
+      "dock.insideViewport": {
+        "pass": 145,
+        "fail": 0
+      },
+      "dock.buttonsVisible": {
+        "pass": 145,
+        "fail": 0
+      },
+      "dock.clearOfDrawer": {
+        "pass": 145,
+        "fail": 0
+      },
+      "composer.inputVisible": {
+        "pass": 140,
+        "fail": 0
+      },
+      "composer.notCovered": {
+        "pass": 140,
+        "fail": 0
+      },
+      "composer.clearOfDock": {
+        "pass": 140,
+        "fail": 0
+      },
+      "flow.projectOpensWithNewSessionEntry": {
+        "pass": 5,
+        "fail": 0
+      },
+      "flow.backHome": {
+        "pass": 5,
+        "fail": 0
+      },
+      "flow.searchFindsOldSession": {
+        "pass": 5,
+        "fail": 0
+      },
+      "flow.searchPickOpensSession": {
+        "pass": 5,
+        "fail": 0
+      },
+      "flow.escapeClosesSearch": {
+        "pass": 10,
+        "fail": 0
+      },
+      "flow.escapeClosesInbox": {
+        "pass": 10,
+        "fail": 0
+      },
+      "flow.pickerOpensAndEscapeCloses": {
+        "pass": 5,
+        "fail": 0
+      },
+      "flow.projectPickerNotClipped": {
+        "pass": 5,
+        "fail": 0
+      },
+      "overflow.searchInsideViewport": {
+        "pass": 5,
+        "fail": 0
+      },
+      "floating.paletteEdge": {
+        "pass": 5,
+        "fail": 0
+      },
+      "flow.activityOpenKeepsInputUsable": {
+        "pass": 5,
+        "fail": 0
+      },
+      "flow.activityCloseReturnsToChat": {
+        "pass": 5,
+        "fail": 0
+      },
+      "flow.escapeClosesActivity": {
+        "pass": 5,
+        "fail": 0
+      },
+      "flow.panesScrollOnTheirOwn": {
+        "pass": 5,
+        "fail": 0
+      },
+      "focus.reachable": {
+        "pass": 25,
+        "fail": 0
+      },
+      "focus.ringVisible": {
+        "pass": 25,
+        "fail": 0
+      },
+      "focus.ringNotClipped": {
+        "pass": 25,
+        "fail": 0
+      },
+      "focus.regionsCovered": {
+        "pass": 25,
+        "fail": 0
+      },
+      "state.messageShown": {
+        "pass": 35,
+        "fail": 0
+      },
+      "state.messageReadable": {
+        "pass": 35,
+        "fail": 0
+      },
+      "state.wholeMessageReachable": {
+        "pass": 35,
+        "fail": 0
+      },
+      "state.actionCanBeTaken": {
+        "pass": 15,
+        "fail": 0
+      },
+      "state.sendStaysClosedWhileDisconnected": {
+        "pass": 5,
+        "fail": 0
+      },
+      "flow.emptySearchExplainsItself": {
+        "pass": 5,
+        "fail": 0
+      },
+      "flow.emptyInboxExplainsItself": {
+        "pass": 5,
+        "fail": 0
+      },
+      "empty.oneRecipe": {
+        "pass": 10,
+        "fail": 0
+      },
+      "empty.readable": {
+        "pass": 10,
+        "fail": 0
+      }
+    }
+  },
+  "shellHarness": {
+    "states": 5,
+    "failedChecks": 0,
+    "statesWithFailures": 0,
+    "byCheck": {
+      "page.noHorizontalScroll": {
+        "pass": 5,
+        "fail": 0
+      },
+      "page.noVerticalScroll": {
+        "pass": 5,
+        "fail": 0
+      },
+      "controls.hitAreaAtLeast24": {
+        "pass": 5,
+        "fail": 0
+      },
+      "controls.hitAreasDoNotOverlap": {
+        "pass": 5,
+        "fail": 0
+      },
+      "controls.radiusOnScale": {
+        "pass": 5,
+        "fail": 0
+      },
+      "controls.nothingBelow11px": {
+        "pass": 5,
+        "fail": 0
+      },
+      "floating.oneEdge": {
+        "pass": 5,
+        "fail": 0
+      },
+      "empty.oneRecipe": {
+        "pass": 5,
+        "fail": 0
+      },
+      "empty.readable": {
+        "pass": 5,
+        "fail": 0
+      },
+      "hints.readable": {
+        "pass": 5,
+        "fail": 0
+      },
+      "drawer.insideViewportX": {
+        "pass": 5,
+        "fail": 0
+      },
+      "drawer.noHorizontalScroll": {
+        "pass": 5,
+        "fail": 0
+      },
+      "drawer.nothingSticksOut": {
+        "pass": 5,
+        "fail": 0
+      },
+      "drawer.textWrapsOrTruncates": {
+        "pass": 5,
+        "fail": 0
+      },
+      "drawer.buttonsNotClippedX": {
+        "pass": 5,
+        "fail": 0
+      },
+      "drawer.clearOfDock": {
+        "pass": 5,
+        "fail": 0
+      },
+      "drawer.clearOfComposer": {
+        "pass": 5,
+        "fail": 0
+      },
+      "drawer.clearOfTopbar": {
+        "pass": 5,
+        "fail": 0
+      },
+      "drawer.clearOfSidebar": {
+        "pass": 5,
+        "fail": 0
+      },
+      "drawer.end.reachable": {
+        "pass": 5,
+        "fail": 0
+      },
+      "drawer.end.lastRecentVisible": {
+        "pass": 5,
+        "fail": 0
+      },
+      "drawer.end.closeVisible": {
+        "pass": 5,
+        "fail": 0
+      },
+      "drawer.end.footVisible": {
+        "pass": 5,
+        "fail": 0
+      },
+      "sidebar.rowsKeepBadgeAndDot": {
+        "pass": 5,
+        "fail": 0
+      },
+      "sidebar.longNamesTruncate": {
+        "pass": 5,
+        "fail": 0
+      },
+      "sidebar.railTextSingleLine": {
+        "pass": 5,
+        "fail": 0
+      },
+      "sidebar.activeSessionIdentifiable": {
+        "pass": 5,
+        "fail": 0
+      },
+      "sidebar.clearOfDock": {
+        "pass": 5,
+        "fail": 0
+      },
+      "sidebar.clearOfTopbar": {
+        "pass": 5,
+        "fail": 0
+      },
+      "sidebar.clearOfComposer": {
+        "pass": 5,
+        "fail": 0
+      },
+      "sidebar.actionsVisible": {
+        "pass": 5,
+        "fail": 0
+      },
+      "topbar.singleRow": {
+        "pass": 5,
+        "fail": 0
+      },
+      "topbar.noHorizontalOverflow": {
+        "pass": 5,
+        "fail": 0
+      },
+      "topbar.groupsDoNotOverlap": {
+        "pass": 5,
+        "fail": 0
+      },
+      "topbar.actionsKept": {
+        "pass": 5,
+        "fail": 0
+      },
+      "topbar.titleTruncatesFirst": {
+        "pass": 5,
+        "fail": 0
+      },
+      "topbar.clearOfDock": {
+        "pass": 5,
+        "fail": 0
+      },
+      "topbar.clearOfComposer": {
+        "pass": 5,
+        "fail": 0
+      },
+      "content.noHorizontalScroll": {
+        "pass": 5,
+        "fail": 0
+      },
+      "content.notesWrapInsidePane": {
+        "pass": 5,
+        "fail": 0
+      },
+      "dock.insideViewport": {
+        "pass": 5,
+        "fail": 0
+      },
+      "dock.buttonsVisible": {
+        "pass": 5,
+        "fail": 0
+      },
+      "dock.clearOfDrawer": {
+        "pass": 5,
+        "fail": 0
+      },
+      "composer.inputVisible": {
+        "pass": 5,
+        "fail": 0
+      },
+      "composer.notCovered": {
+        "pass": 5,
+        "fail": 0
+      },
+      "composer.clearOfDock": {
+        "pass": 5,
+        "fail": 0
+      }
+    }
+  },
+  "interactiveAudit": {
+    "screenshots": 21,
+    "consoleErrors": [],
+    "sendRightAlignmentPx": {
+      "homeDark1695": 0,
+      "homeDark1440": 0,
+      "homeLight1440": 0,
+      "homeDark800": 0,
+      "homeLight800": 0,
+      "sessionDark1440": 0,
+      "sessionDark800": 0
+    },
+    "overflowX": {
+      "homeDark1695": false,
+      "homeDark1440": false,
+      "homeLight1440": false,
+      "homeDark800": false,
+      "homeLight800": false,
+      "sessionDark1440": false,
+      "sessionDark800": false,
+      "drawerDark1440": false,
+      "drawerDark800": false
+    },
+    "lockedAgentPickerContrast": {
+      "dark": {
+        "opacity": "1",
+        "contrast": 9.46,
+        "hasClickRole": false
+      },
+      "light": {
+        "opacity": "1",
+        "contrast": 8.59,
+        "hasClickRole": false
+      }
+    },
+    "shortcuts": {
+      "ctrlKOpensSearch": true,
+      "metaKOpensSearch": true,
+      "ctrlNOpensHome": true,
+      "metaNOpensHome": true,
+      "ctrlCommaOpensSettings": true,
+      "metaCommaOpensSettings": true
+    },
+    "codexThinkingDynamic": {
+      "before": true,
+      "afterUnsupported": false,
+      "restored": true
+    },
+    "leakedEngineeringTerms": [],
+    "rawStatusTooltips": [],
+    "settingsHasCobaltAnchorCopy": false,
+    "dialogsAriaModal": {
+      "search": "true",
+      "inbox": "true"
+    }
+  },
+  "committedScreenshots": [
+    "ws03b-home-dark-1695.png",
+    "ws03b-home-dark-1440.png",
+    "ws03b-agent-picker-dark-1440.png",
+    "ws03b-session-dark-800.png"
+  ]
+}
