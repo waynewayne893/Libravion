@@ -122,7 +122,7 @@ OR (lease='CHAT_ONLY_QUIESCED' AND (root!='WAIT:0' OR grp!='EMPTY_OBSERVED'
 | 新增 fixture 模式 | **无**（复用既有模式） |
 | 生产逻辑改动 | **无**（未为制造复现而修改任何生产代码） |
 | 复现测试 | `native::chat::tests::mac_td_007_quarantine_then_close_writes_descendants_outside_the_lease_transaction` |
-| 契约探针 | `evidence/mac-td-007-verify.py`（**位于仓库之外**，独立于测试套件） |
+| 契约探针 | `evidence/mac-td-007-verify.py`（**位于仓库之外**，独立于测试套件）；**F-3 修订后同时接受 JSONL 与含 `rows` 数组的 JSON 文档** |
 
 ### 3.1 复现用到的既有 fixture 模式
 
@@ -186,8 +186,9 @@ PROBE_EXIT_CODE=1
 
 - 本轮**没有**通过新增 `ignore`、删除断言或修改门禁来换取全绿；
 - 缺陷的「失败」由**仓库外的独立契约探针**产生（非零退出码 **1**），
-  输出与捕获行一并归档于 `evidence/b1-mac-td-007-probe.txt` 与
-  `evidence/b1-mac-td-007-captured.json`；
+  输出与捕获行一并归档于 `evidence/b1-mac-td-007-probe.txt`、
+  `evidence/b1-mac-td-007-captured.jsonl`（原始 JSON Lines 捕获）与
+  `evidence/b1-mac-td-007-captured.json`（同源元数据文档）；
 - 仓库内的复现测试**如实断言被观测到的当前状态**（两个不一致字段同时成立），
   因此**不污染**正常全量回归，同时使缺陷形态**无法被静默改变**；
 - 缺陷复现测试与正常全量回归**分别记录、分别计数**：
@@ -262,9 +263,10 @@ PROBE_EXIT_CODE=1
 
 | 文件 | 内容 |
 |---|---|
-| `evidence/b1-mac-td-007-captured.json` | 10 行捕获账本行（脱敏：仅 fixture 模式名与账本字段值） |
-| `evidence/b1-mac-td-007-probe.txt` | 独立契约探针输出与非零退出码（失败证据） |
-| `evidence/mac-td-007-verify.py` | 独立契约探针脚本（仓库外运行，仅读 JSONL） |
+| `evidence/b1-mac-td-007-captured.jsonl` | 10 行捕获账本行的**原始 JSON Lines** 输出（脱敏：仅 fixture 模式名与账本字段值） |
+| `evidence/b1-mac-td-007-captured.json` | 同源元数据文档（`rows` 数组）；探针同样可直接消费 |
+| `evidence/b1-mac-td-007-probe.txt` | 独立契约探针输出、非零退出码与可直接复制的复现命令 |
+| `evidence/mac-td-007-verify.py` | 独立契约探针脚本（只读 JSONL 或 JSON 文档） |
 | 原始日志 | 本机受限证据目录 `logs/`（含绝对路径，不上传） |
 
 ---
@@ -275,3 +277,7 @@ PROBE_EXIT_CODE=1
 
 MAC-TD-007：**REPRODUCED**（10/10，两条触发路径），失败证据已归档，
 **未修复**（本轮无授权），修复方向仅登记待裁决。
+
+> 2026-12-25 定向修订说明：F-1 / F-2 的 test-only 修复**不涉及本缺陷**，
+> 10/10 捕获行在修订后重跑**逐行不变**；F-3 仅修正证据格式与探针输入兼容性，
+> 探针对两个已发布文件均输出 10/10 `VIOLATION` 并以 **exit 1** 结束。

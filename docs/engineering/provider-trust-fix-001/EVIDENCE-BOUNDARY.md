@@ -100,3 +100,17 @@ Release / debug 产物摘要与 A/B 归因摘要按既有规则保留；测试�
 `apps/desktop/src-tauri/src/native/chat/tests.rs`（+651 行，仅新增测试）。
 Ledger schema、scope、pin、既有 SQL 安全谓词、RPC allowlist 与既有生产生命周期逻辑**逐字未改**；
 MAC-TD-007 **已复现、未修复**（本轮无修复授权）。
+
+## 9. Phase B-1 定向修订追加归档（F-1 / F-2 / F-3）
+
+独立评审（Antigravity，R1 / attempt 1）在 [Issue #32 评论 8057902655](https://github.com/waynewayne893/Libravion/issues/32#issuecomment-8057902655) 记录 F-1、F-2、F-3 三项发现，Human 在 [Issue #32 评论 8058676495](https://github.com/waynewayne893/Libravion/issues/32#issuecomment-8058676495) 授权一次性定向修订。
+
+| 文件 | 内容 |
+|---|---|
+| `evidence/b1-mac-td-007-captured.jsonl` | MAC-TD-007 的**原始 JSON Lines 捕获**（10 行）；与 `.json` 同源 |
+| `evidence/mac-td-007-verify.py` | 独立契约探针，已更新为**同时接受** JSONL 与含 `rows` 数组的 JSON 文档（原版仅按 JSONL 解析，与 `.json` 不兼容 —— F-3） |
+| `evidence/b1-mac-td-007-probe.txt` | 探针输出、可直接复制的复现命令与两种输入格式说明 |
+
+修订后的源码范围：`native/chat/lifecycle.rs`（F-1 观察类型私有化、F-2 settle 比较无损化）与
+`native/chat/tests.rs`（+2 条负向回归测试）。**生产代码零改动**，`mod.rs` 未改；
+默认 Release 产物摘要与修订前**逐字节相同**。MAC-TD-007 **仍未修复**。

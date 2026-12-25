@@ -1,12 +1,31 @@
 # MAC-TD-007 独立契约探针输出（脱敏）
 
 探针脚本：evidence/mac-td-007-verify.py
-输入：evidence/b1-mac-td-007-captured.json
 契约来源：PROVIDER-R2-LIFECYCLE-CONTRACT.md 5.5
   * descendants 与 lease 必须在同一原子事务中落定（C-4 / I-25）
   * 提交未达预期时，descendants 不得停留在 KNOWN_SET_EXITED（C-3）
 
---- 探针输出 ---
+## 输入格式
+
+探针同时接受两种已公开的证据格式，可直接消费下列任一文件：
+
+  * `evidence/b1-mac-td-007-captured.jsonl` —— JSON Lines，每行一条捕获行（**原始测试输出**）
+  * `evidence/b1-mac-td-007-captured.json` —— 含元数据的 JSON 文档，rows 数组
+
+## 可复现步骤（在仓库检出后执行）
+
+    python3 docs/engineering/provider-trust-fix-001/evidence/mac-td-007-verify.py \
+      docs/engineering/provider-trust-fix-001/evidence/b1-mac-td-007-captured.jsonl
+    echo $?
+
+    python3 docs/engineering/provider-trust-fix-001/evidence/mac-td-007-verify.py \
+      docs/engineering/provider-trust-fix-001/evidence/b1-mac-td-007-captured.json
+    echo $?
+
+两种输入均应输出下列 10 行 VIOLATION，并以退出码 **1** 结束。
+
+## 探针输出（JSONL 输入）
+
 VIOLATION mode=third-party-origin lease=QUARANTINED descendants=KNOWN_SET_EXITED reason=REQUEST_OR_IDENTITY_UNKNOWN root=WAIT:0 grp=EMPTY_OBSERVED pipes=1 request_rows=0 request_business=NONE
 VIOLATION mode=api-key-account lease=QUARANTINED descendants=KNOWN_SET_EXITED reason=REQUEST_OR_IDENTITY_UNKNOWN root=WAIT:0 grp=EMPTY_OBSERVED pipes=1 request_rows=0 request_business=NONE
 VIOLATION mode=quota-false lease=QUARANTINED descendants=KNOWN_SET_EXITED reason=REQUEST_OR_IDENTITY_UNKNOWN root=WAIT:0 grp=EMPTY_OBSERVED pipes=1 request_rows=0 request_business=NONE
@@ -22,7 +41,8 @@ FAIL: 10 of 10 captured rows violate the atomicity contract
 --- 探针退出码 ---
 PROBE_EXIT_CODE=1
 
-说明：
+## 说明
+
 - 复现只使用合成 fixture 沙箱，未接触真实 provider 账本。
 - 两条触发路径均复现：send() 失败路径 6 个模式，start() 失败路径 4 个模式。
 - 本文件是「缺陷已复现」的失败证据：探针以非零码退出。

@@ -74,5 +74,28 @@
     最终源码重建 release binary sha256: 89b8de528b0700a519cdb9d0a6d9fe9bf2ec919ceab4ae34ff4d82d59a99a648
     结论: 与上文 G-1 记录值逐字节相同，产物未随测试源码改动漂移。
 
+## Phase B-1 定向修订复验（F-1 / F-2 / F-3）
+
+修订起点 head: 3867a8b1b78cd326f5f22d7fb986f5bea973bb0d
+修订第一类提交: 0631462f384dc418098b2a4602e147a1179924bb
+
+    默认 Release 构建 exit code: 0
+    默认 Release 产物 sha256: 89b8de528b0700a519cdb9d0a6d9fe9bf2ec919ceab4ae34ff4d82d59a99a648
+    与修订前逐字节相同: true
+    G2_VIOLATIONS: 0
+    G13_VIOLATIONS: 0（含新增令牌 ObservationKind、Observation(ObservationKind）
+    G3 (release + --cfg h1_handshake_probe) exit code: 101
+    G4 (debug probe，仅构建不执行) exit code: 0
+    debug 产物 sha256: e30ec82ca66cca90b83eb68f3bc598d161249a4280d4331d47e1da9a557df84f
+    同环境 A/B（候选 + 同位置一行注释 vs 修订树）: IDENTICAL
+    完整默认并行回归: 441 passed / 0 failed / 3 ignored（exit 0，91.23 s）
+    B-1 专项: 13 passed / 0 failed / 0 ignored
+    MAC-TD-007 独立复现: 1 passed（52.58 s），10/10 行仍复现，未修复
+    源码差异: lifecycle.rs (+65 / -20)、tests.rs (+161 / -6)；mod.rs 未改；生产代码零改动
+    F-1 编译期反证: exit 101（E0433 类型不可访问 + E0423 私有字段不可构造）
+
+说明：
+- 生产代码零改动，Official 门禁保持关闭，真实 provider 账本只读核验前后一致（后缀 c12a）。
+
 说明：
 - 原始构建日志保留在本机（未上传）：含本地绝对路径与编译输出。

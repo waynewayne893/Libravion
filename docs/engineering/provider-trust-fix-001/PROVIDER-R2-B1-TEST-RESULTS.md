@@ -17,10 +17,10 @@
 |---|---|---|---|---|---|
 | 0 | 改动前基线全量回归 | `cargo test --offline --locked` | 0 | **427 passed / 0 failed / 3 ignored** | 基线确认 |
 | 1 | B-1 全部专项测试 | `cargo test --offline --locked r2_b1_` | 0 | **11 passed / 0 failed / 0 ignored** | 通过 |
-| 1b | MAC-TD-007 专项测试（独立） | `cargo test --offline --locked mac_td_007` | 0 | **1 passed / 0 failed / 0 ignored**（50.99 s） | 通过（缺陷已复现） |
+| 1b | MAC-TD-007 专项测试（独立） | `cargo test --offline --locked mac_td_007` | 0 | **1 passed / 0 failed / 0 ignored**（52.58 s，定向修订后重跑） | 通过（缺陷已复现） |
 | 2 | Scope 相关回归 | `cargo test --offline --locked scope` | 0 | **17 passed / 0 failed / 0 ignored** | 通过 |
 | 3 | MAC-TD-007 独立合成验证 | 复现 + **仓库外契约探针** | 复现 0 / **探针 1** | 10/10 行违反原子性契约 | **缺陷已复现**（探针非零退出即为失败证据） |
-| 4 | 完整默认并行 Rust 回归 | `cargo test --offline --locked` | 0 | **439 passed / 0 failed / 3 ignored** | 通过 |
+| 4 | 完整默认并行 Rust 回归 | `cargo test --offline --locked` | 0 | **439 passed / 0 failed / 3 ignored**（首轮）→ **441 / 0 / 3**（F-1/F-2 定向修订后） | 通过 |
 | 5a | ARM64 默认 Release 构建 | `cargo build --release --offline --locked --bin Libravion` | 0 | 产物 arm64 | 通过 |
 | 5b | Release 隔离门禁扫描 | 字节级扫描 | — | G-2 0 违规 / G-13 0 违规 | 通过 |
 | 5c | Release + `--cfg h1_handshake_probe` | 同上 + probe cfg | **101** | 预期失败且确实失败 | 通过 |
@@ -33,11 +33,11 @@
 
 | | 基线（改动前） | 本轮（最终源码） | 差异 |
 |---|---|---|---|
-| passed | 427 | **439** | **+12**（本轮新增测试） |
+| passed | 427 | **439** → **441** | **+12**（B-1）→ **+14**（含 F-1/F-2 负向回归测试） |
 | failed | 0 | **0** | 0 |
 | ignored | 3 | **3** | 0（**逐条相同**，无新增 ignore） |
 | 退出码 | 0 | **0** | — |
-| 用时 | 80.28 s | **93.17 s** | — |
+| 用时 | 80.28 s | **93.17 s** → **91.23 s**（定向修订后） | — |
 
 3 个 ignored 测试与基线**完全相同**（未修改、未新增、未隐藏）：
 
@@ -66,6 +66,8 @@
 | 10 | `r2_b1_tree_exit_confirmed_is_not_assignable_or_authorising` | V-19 / I-14 分域 | ok |
 | 11 | `r2_b1_official_profile_gate_stays_closed` | G-6 / V-14 | ok |
 | 12 | `mac_td_007_quarantine_then_close_writes_descendants_outside_the_lease_transaction` | MAC-TD-007 复现 | ok |
+| 13 | `r2_b1_observation_kind_cannot_be_constructed_outside_the_lifecycle_module` | **F-1** 观察类型在模块外不可构造 | ok |
+| 14 | `r2_b1_lifecycle_settle_threshold_cannot_wrap_around` | **F-2** settle 阈值比较无损 | ok |
 
 ---
 
@@ -252,3 +254,26 @@
 5. **K3 / K4**：K3 禁用（未实现、未预留路径）；K4 未实现（需独立授权）。
 6. **Official 路径**：未开启门禁、未启动真实 Provider、未产生任何真实 generation。
 7. **MAC-TD-007 的生产修复**：本轮**未**修复（无授权）。
+
+## 10. Phase B-1 定向修订验证（F-1 / F-2 / F-3）
+
+定向修订由 Human 在 [Issue #32 评论 8058676495](https://github.com/waynewayne893/Libravion/issues/32#issuecomment-8058676495) 授权，针对 Antigravity 独立评审（[评论 8057902655](https://github.com/waynewayne893/Libravion/issues/32#issuecomment-8057902655)）的 F-1 / F-2 / F-3。
+
+| 验证项 | 方式 | 结果 |
+|---|---|---|
+| F-1 编译期反证（独立） | 用评审同形的直接构造手法在 `tests.rs` 临时插入探针并编译 | **exit 101**：`E0433`（`ObservationKind` 类型不可访问）+ `E0423`（私有字段不可构造）；探针随后移除，工作树复原 |
+| F-1 负向回归测试 | `cargo test --offline --locked r2_b1_observation_kind_cannot_be_constructed_outside_the_lifecycle_module` | **ok**（剥离注释与字符串字面量后扫描全 crate：`lifecycle.rs` 之外零构造；构造点恰 2 处且都在 `observe()`；可见面恰为 4 个只读访问器） |
+| F-2 负向回归测试 | `cargo test --offline --locked r2_b1_lifecycle_settle_threshold_cannot_wrap_around` | **ok**（`u64::MAX`、`u64::MAX-1`、`(i64::MAX as u64)+1`、`1<<63`、`1<<62` 五种阈值均断言 `None`；阈值满足时仍产出事实） |
+| B-1 专项合计 | `cargo test --offline --locked r2_b1_` | **13 passed / 0 failed / 0 ignored** |
+| 完整默认并行回归 | `cargo test --offline --locked` | **441 passed / 0 failed / 3 ignored**（exit 0，91.23 s）；ignored 与基线逐条相同 |
+| MAC-TD-007 独立复现 | `cargo test --offline --locked mac_td_007` | **1 passed**（52.58 s），10/10 行仍复现，**未修复** |
+| F-3 探针双格式 | 对已发布的 `.jsonl` 与 `.json` 分别执行 `mac-td-007-verify.py` | 两者均输出 **10/10 VIOLATION** 并以 **exit 1** 结束 |
+| G-1 默认 Release | `cargo build --release --offline --locked --bin Libravion` | exit 0；sha256 **`89b8de52…9a648`**，与修订前**逐字节相同** |
+| G-2 / G-13 扫描 | 字节级扫描 | G-2 **0 违规**；G-13 **0 违规**（含新增令牌 `ObservationKind`、`Observation(ObservationKind`） |
+| G-3 Release + probe cfg | 同上 + `--cfg h1_handshake_probe` | **exit 101** |
+| G-4 debug probe | 同上（debug，**仅构建不执行**） | exit 0；sha256 `e30ec82c…df84f`，与修订前相同 |
+| 同环境 A/B | 候选 + 同位置一行注释 vs 本修订树 | **IDENTICAL**（均 `89b8de52…`） |
+| 源码差异 | `git diff --numstat 3867a8b..HEAD -- apps/desktop/src-tauri` | 仅 `lifecycle.rs`（+65 / −20）与 `tests.rs`（+161 / −6）；`mod.rs` **未改**，生产代码零改动 |
+
+> 本节不改变 §9 的任何未验证声明：MAC-TD-007 仍**未修复**，R-ESCAPE 仍**未闭合**，
+> V-6 仍只**部分覆盖**，`KNOWN_SET_SETTLE_MS` 仍**只是测试参数**。

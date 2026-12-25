@@ -2,6 +2,7 @@
   "artifact": "PROVIDER-R2-LIFECYCLE-001 Phase B-1 MAC-TD-007 synthetic reproduction",
   "captured_by": "native::chat::tests::mac_td_007_quarantine_then_close_writes_descendants_outside_the_lease_transaction",
   "ledger": "fixture sandbox only, the real provider ledger was never touched",
+  "probe": "evidence/mac-td-007-verify.py accepts this document as well as the JSON Lines capture",
   "trigger_paths": [
     "Owner::send failure -> quarantine(REQUEST_OR_IDENTITY_UNKNOWN) -> close()",
     "Owner::start failure -> quarantine(START_FAILED) -> close()"

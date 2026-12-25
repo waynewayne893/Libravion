@@ -22,7 +22,9 @@
 | `c45d96e..8d7800e` 源码差异 | **空** | `git diff --stat c45d96e..HEAD -- apps/desktop/src-tauri/src` |
 | 公开证据清单 | **35 项全部 OK**，清单集合与磁盘文件集合完全一致 | `shasum -a 256 -c SHA256SUMS-PUBLIC.txt` + 集合 `diff` |
 | 本轮第一类（实现与测试）提交 | `3122a69c52298c5e372d0094156a13bf34808036` | 本轮新增 |
-| 本轮第二类（证据与文档）提交 | 即本文件所在提交；推送后的远端 HEAD | 本轮新增 |
+| 本轮第二类（证据与文档）提交 | `efb6785ca0fac524659510b3ec5cb40fb1b17cb5` | 本轮新增 |
+| 定向修订第一类（F-1/F-2 修订实现与测试）提交 | `{REV1}` | 本轮新增 |
+| 定向修订第二类（F-3 证据与文档修订）提交 | 即本文件所在提交；推送后的远端 HEAD | 本轮新增 |
 
 修订后的三份 R2 文档已按要求读取：
 `PROVIDER-R2-LIFECYCLE-ANALYSIS.md`（v1.1）、`PROVIDER-R2-LIFECYCLE-CONTRACT.md`（v1.1）、
@@ -36,6 +38,48 @@
 可能被误当作「完整性成立」）三项，正是本轮以实测证据闭合的项目。
 
 **未重新开展 Phase A / A.1 研究。**
+
+---
+
+## 0. Phase B-1 定向修订（F-1 / F-2 / F-3）· 2026-12-25
+
+### 0.1 修订来源与授权
+
+| 项 | 值 |
+|---|---|
+| 独立评审记录 | [Issue #32 评论 8057902655](https://github.com/waynewayne893/Libravion/issues/32#issuecomment-8057902655)（Antigravity，独立于执行者，R1 / attempt 1，只读单次） |
+| Human 授权 | [Issue #32 评论 8058676495](https://github.com/waynewayne893/Libravion/issues/32#issuecomment-8058676495)：授权 MiniMax Code 一次性修复 F-1、F-2、F-3 |
+| 固定起始 head | `3867a8b1b78cd326f5f22d7fb986f5bea973bb0d`（开工前已核对本地与远端一致，未触发停止条件） |
+| 边界 | 仅 test-only 修复；不改生产代码；不修 MAC-TD-007；不启动 B-2..B-5；不触碰真实 Provider / 认证 / 模型 / 账本写入 / 凭据 / `main` / merge / tag / release |
+| 定向修订第一类提交 | `{REV1}`（实现与测试） |
+| 定向修订第二类提交 | 即本文件所在提交；推送后的远端 HEAD |
+| 评审状态 | 仍为 `CHANGES_REQUESTED`，等待定向复核与 Human 验收 |
+
+### 0.2 三项发现的处置
+
+| ID | 评审结论 | 本轮处置 | 验证 |
+|---|---|---|---|
+| **F-1** | `pub(super) enum Observation` 的变体字段**继承枚举的可见性**，父模块可直接构造 `Observation::Observed { members: vec![], at }` 并取得 `Some(MembersEmpty)`；原 §4.1 / §4.2 的「变体字段私有」表述**不成立** | `Observation` 改为**私有字段元组结构** `pub(super) struct Observation(ObservationKind);`，`ObservationKind` 为**模块私有类型**，唯一构造点是 `observe()`；对外只暴露四个只读访问器 | **编译期反证**：用评审同形的直接构造手法编译，产出 `E0433`（类型不可访问）与 `E0423`（私有字段不可构造），构建 exit 101；新增负向回归测试 `r2_b1_observation_kind_cannot_be_constructed_outside_the_lifecycle_module`（剥离注释与字符串字面量后扫描全 crate：断言 `lifecycle.rs` 之外零构造、构造点恰 2 处且都在 `observe()`、可见面恰为四个只读访问器） |
+| **F-2** | `if elapsed < settle_ms as i64` 的 `u64 → i64` 转换在 `settle_ms > i64::MAX` 时回绕为负，使 settle 检查被绕过 | `elapsed_ms` 改为返回 `Option<u64>`（无符号时长），`members_empty` 直接以 `u64` 比较，**不再存在有损转换** | 新增负向回归测试 `r2_b1_lifecycle_settle_threshold_cannot_wrap_around`：对 `u64::MAX`、`u64::MAX-1`、`(i64::MAX as u64)+1`、`1<<63`、`1<<62` 五种阈值均断言 `None`；并断言阈值满足时仍产出事实 |
+| **F-3** | `b1-mac-td-007-probe.txt` 指向 `.json`，而 `mac-td-007-verify.py` 按 JSONL 逐行解析，直接传入会抛 `JSONDecodeError` | 探针改为**同时接受** JSONL 与含 `rows` 数组的 JSON 文档；新增公开证据 `evidence/b1-mac-td-007-captured.jsonl`（**原始测试输出**）；探针说明文件给出可直接复制的复现命令与两种输入格式 | 对**已发布的两个文件**分别执行探针，均输出 10/10 `VIOLATION` 并以 **exit 1** 结束 |
+
+### 0.3 修订对生产行为的影响：**零**
+
+| 项 | 结果 |
+|---|---|
+| 源码差异 | 仅 `lifecycle.rs`（+65 / −20）与 `tests.rs`（+161 / −6）；`mod.rs` **未改**（摘要不变），生产代码零改动 |
+| Release 产物 | sha256 **仍为 `89b8de528b0700a519cdb9d0a6d9fe9bf2ec919ceab4ae34ff4d82d59a99a648`**，与修订前**逐字节相同** |
+| 同环境 A/B | 候选 + 同位置一行注释 == 本修订树 == `89b8de52…`，**IDENTICAL** |
+| Release 隔离 | G-2 标记扫描 0 违规；G-13 新增模块面 0 违规（含新增令牌 `ObservationKind`、`Observation(ObservationKind`）；G-3 `release + --cfg h1_handshake_probe` **exit 101**；G-4 debug probe 构建 exit 0（仅构建未执行），摘要与修订前相同 |
+| 全量回归 | **441 passed / 0 failed / 3 ignored**（修订前 439；+2 为本轮负向回归测试），exit 0；3 个 ignored 与基线逐条相同 |
+| Official 门禁 | `helpers_cleared()` 仍为 `false`；`CHAT_ONLY_QUIESCED` 对 Official 继续不可达 |
+| 真实账本 | 修订前后只读核验一致（摘要后缀 `c12a`，两代 `runtime` 行未改写，`request` 0 行） |
+
+### 0.4 一处必须更正的表述
+
+§4.1 与 §4.2 第 2 条原称「`Observation` 的变体字段私有，模块外无法构造」。该表述在 Rust 语义下**不成立**
+（枚举变体字段继承枚举的可见性）。本轮已**改正表述并修复实现**：现在的真实性质是
+「观察的 kind 为模块私有类型，唯一构造点是 `observe()`」，并由编译期反证与负向回归测试双重锁定。
 
 ---
 
@@ -73,9 +117,9 @@
 
 | 文件 | 变更 | SHA-256（本轮最终） | SHA-256（候选 `c45d96e`） |
 |---|---|---|---|
-| `apps/desktop/src-tauri/src/native/chat/lifecycle.rs` | **新增**（244 行） | `fb0dda852e41d03dde22ce49b2be0671809cf1c8ac85a8b84c22347c73c9843f` | 不存在 |
+| `apps/desktop/src-tauri/src/native/chat/lifecycle.rs` | **新增**（244 行；F-1/F-2 定向修订后 **289 行**） | `9ec22d05a0ec5881b5274c6ffd168d2d12633164ec9be9146424bc6b826254c5` | 不存在 |
 | `apps/desktop/src-tauri/src/native/chat/mod.rs` | **+1 行** | `fff84d8cbda483274d575ac2a62e525ccd8dc6c4e4e05998bbc9dbbc0a54bb8e` | `0761ea59cb047cd971f2f9684f116c5279a52397a12d17def2f127f4cb7c1a92` |
-| `apps/desktop/src-tauri/src/native/chat/tests.rs` | **+651 行**（仅新增测试，未改动任何既有测试与断言） | `22fefa9140e4be0c15e145ebe1f7f3834dc96b4d5f1b6ee45124e9318fc02c0e` | `3f58f7a14a84c1c72a53e7881d456c21803226f8b4734a5de5b91d5783daf165` |
+| `apps/desktop/src-tauri/src/native/chat/tests.rs` | **+651 行**（仅新增测试，未改动任何既有测试与断言）；定向修订后 **+806 行** | `f1f59106e9cc1d61b17705223b364e006830be87ba75d58dd5a07219ccb3a203` | `3f58f7a14a84c1c72a53e7881d456c21803226f8b4734a5de5b91d5783daf165` |
 | `apps/desktop/src-tauri/src/native/chat/ledger.rs` | **未改动** | `794198e074b991b5930ff31ac9e9dc4b421fa905b33864a1849feb31dbb12fb6` | `794198e074b991b5930ff31ac9e9dc4b421fa905b33864a1849feb31dbb12fb6` |
 
 未改动（摘要与候选一致）：`trust.rs` `b28d17aa…1f6`、`policy.rs` `64552151…da88`、
@@ -120,7 +164,7 @@
 | `ProcessTable` | `fn snapshot(&self) -> Result<Vec<ProcessRow>>` | 可注入观测源接口；**B-1 不提供真实实现** |
 | `Attribution` | `Group`、`Ancestry` | **仅 K1、K2**；无 `EnvMarker`、无第三变体 |
 | `KnownSetMember` | `identity`、`attributions` | 已知集合成员 |
-| `Observation` | `Observed { members, at }` / `Unavailable { why }` | 变体字段**私有**，模块外无法构造 |
+| `Observation` | 私有字段元组结构 `Observation(ObservationKind)`；`ObservationKind` 为**模块私有类型** | **模块外无法构造**：kind 类型不可命名，唯一构造点是 `observe()`（F-1 修订后；原「变体字段私有」的表述不成立，见 §0.2） |
 | `MembersEmpty` | 两个私有字段，**无任何方法** | **观测事实**；类型上不存在可用于授权的字段或方法 |
 | `CompletenessEstablished` | **空枚举（uninhabited）** | 无构造器、无 `Default`、无 `From`、无 `unsafe` 路径 |
 | `observe()` | 注入源 → `Observation` | `snapshot()` 失败 → `Unavailable`，**绝不降级为空集合** |
@@ -132,14 +176,17 @@
 1. **祖先链按 `(pid, 启动时间)` 比较**：父进程的启动时间晚于子进程时判定为 PID 重用，
    **链在此断开**而非延伸（`ancestry_reaches`）。链离开快照（例如被 reparent 到 `launchd`）
    时**不可归因**——这正是 R-ESCAPE 的形态。
-2. **`observe` 是唯一构造 `Observation` 的入口**：`Observation` 的变体字段私有，
-   模块外（包括测试）无法用字面量构造观测，只能通过注入源获得。
+2. **`observe` 是唯一构造 `Observation` 的入口**：观察的 kind 是**模块私有类型**，
+   模块外（包括测试）无法命名它，也无法用字面量构造观测，只能通过注入源获得。
+   （**更正**：本条原写「变体字段私有」，该表述在 Rust 语义下不成立——枚举变体字段
+   继承枚举的可见性；F-1 已用私有字段元组结构修复并由编译期反证锁定，见 §0.2。）
 3. **`members_empty` 的协议边界（必须如实理解）**：两次采样之间「出现又消失」的进程
    **在本协议下不可观测**。这是两次采样设计的固有限制，也是「成员为空」永远不能推出
    「完整性成立」的根本原因。本轮**没有**声称该「之间」条件已被验证。
 4. **纯度**：模块内**无 IO、无时钟、无随机、无全局状态**；`at` 时间戳由调用方注入。
-5. **无外部构造路径**：模块内无 `serde`、无反序列化入口、无 `From`/`Default` 实现，
-   无 `impl Observation`/`impl MembersEmpty`/`impl CompletenessEstablished`。
+5. **无外部构造路径**：模块内无 `serde`、无反序列化入口、无 `From`/`Default` 实现；
+   `MembersEmpty` 与 `CompletenessEstablished` 无任何 `impl` 块；`Observation` 的
+   `impl` 块**只含四个只读访问器**，无构造器、无转换（由负向回归测试断言，见 §5）。
 
 ### 4.3 静态边界（由测试在运行时断言，不靠人工检查）
 
@@ -176,6 +223,8 @@ B-1 阶段该值**仅作为测试参数**，**未落任何生产常量**。本�
 | `r2_b1_tree_exit_confirmed_is_not_assignable_or_authorising` | 禁止域零命中，允许域仅负向测试 | V-19 / 契约 I-14 |
 | `r2_b1_official_profile_gate_stays_closed` | `helpers_cleared()` 仍为 `false`；`approved_package()`/`command()` 仍 fail-closed | G-6 / V-14 |
 | `mac_td_007_quarantine_then_close_writes_descendants_outside_the_lease_transaction` | MAC-TD-007 合成复现 | 见独立报告 |
+| `r2_b1_observation_kind_cannot_be_constructed_outside_the_lifecycle_module` | 观察类型在生命周期模块之外**不可构造**（编译期反证 + 全 crate 代码扫描） | **F-1** |
+| `r2_b1_lifecycle_settle_threshold_cannot_wrap_around` | settle 阈值比较**无损**，超出有符号范围的阈值不得绕过检查 | **F-2** |
 
 **契约 §10 中标注「B-1」的验收条件全部有对应测试或门禁项**：
 V-2（证据不足落 `UNKNOWN` 且逐字节一致 → 由既有生产路径未改动 + 本轮零生产改动保证）、
@@ -252,7 +301,7 @@ ANALYSIS §8 RR-7 对同一竞态给出的处置（「两次连续观测 + 间�
 | STOP-3 需要对 Official 开启 `helpers_cleared()` | 未命中 |
 | STOP-4 需要新增 env/CLI/诊断入口 | 未命中 |
 | STOP-5 G-1..G-13 任一不通过 | 未命中（见 §9） |
-| STOP-6 回归出现新增 failed 或新增 ignored | 未命中（**439 passed / 0 failed / 3 ignored**，ignored 与基线**逐条相同**） |
+| STOP-6 回归出现新增 failed 或新增 ignored | 未命中（**441 passed / 0 failed / 3 ignored**（定向修订后），ignored 与基线**逐条相同**） |
 | STOP-7 需要读取其他进程环境/命令行/内存/凭据/Keychain | 未命中 |
 | STOP-8 需要真实 fd 枚举或真实进程表读取 | 未命中 |
 | STOP-9 `CompletenessEstablished` 出现构造路径 | 未命中 |
@@ -275,7 +324,7 @@ ANALYSIS §8 RR-7 对同一竞态给出的处置（「两次连续观测 + 间�
 | G-2 | Release 标记全部 ABSENT | 13 个标记逐一字节扫描，**0 违规** | **通过** |
 | G-3 | `release + --cfg h1_handshake_probe` 必须失败 | **exit 101**，`error: The H1 handshake diagnostic probe is forbidden in release builds` | **通过** |
 | G-4 | debug probe 构建成功 | exit 0；arm64；sha256 `e30ec82ca66cca90b83eb68f3bc598d161249a4280d4331d47e1da9a557df84f`（**仅构建，未执行**） | **通过** |
-| G-5 | 全量回归无新增 failed / ignored | 427/0/3 → **439/0/3**；3 个 ignored 与基线**逐条相同** | **通过** |
+| G-5 | 全量回归无新增 failed / ignored | 427/0/3 → **439/0/3**（首轮）→ **441/0/3**（F-1/F-2 定向修订后，+2 为负向回归测试）；3 个 ignored 与基线**逐条相同** | **通过** |
 | G-6 | Official 门禁保持关闭 | `helpers_cleared()==false`；`approved_package()`、`command()` 均 Err | **通过** |
 | G-7 | diff 仅含白名单文件 | `mod.rs` +1、`tests.rs` +651、`lifecycle.rs` 新增 | **通过** |
 | G-8 | scope 字节不变 | 两个生产者所在代码**零改动**；锁定测试断言逐字节相同 | **通过** |
@@ -370,6 +419,7 @@ ANALYSIS §8 RR-7 对同一竞态给出的处置（「两次连续观测 + 间�
 8. **本轮新增的 MAC-TD-007 特征化测试会锁定当前缺陷形态**：若日后修复生产逻辑，
    该测试必须同步更新为新的期望行为。它**不**表示该行为是正确行为。
 9. **两次采样协议的固有盲区**：两次观测之间出现又消失的进程不可观测（§4.2 第 3 条）。
+10. **本次定向修订只关闭 F-1 / F-2 / F-3**，不改变本节其余任何结论：MAC-TD-007 仍未修复、R-ESCAPE 仍未闭合、V-6 仍只部分覆盖、`KNOWN_SET_SETTLE_MS` 仍只是测试参数。评审状态仍为 `CHANGES_REQUESTED`，等待定向复核与 Human 验收。
 
 ---
 
@@ -377,10 +427,10 @@ ANALYSIS §8 RR-7 对同一竞态给出的处置（「两次连续观测 + 间�
 
 | 类别 | 文件 |
 |---|---|
-| 实现 | `apps/desktop/src-tauri/src/native/chat/lifecycle.rs`（新增）、`mod.rs`（+1 行） |
-| 测试 | `apps/desktop/src-tauri/src/native/chat/tests.rs`（+651 行，12 个新测试） |
+| 实现 | `apps/desktop/src-tauri/src/native/chat/lifecycle.rs`（新增，定向修订后 289 行）、`mod.rs`（+1 行，定向修订**未改**） |
+| 测试 | `apps/desktop/src-tauri/src/native/chat/tests.rs`（+806 行，**14** 个新测试） |
 | 文档 | `PROVIDER-R2-B1-IMPLEMENTATION-RECEIPT.md`（本文件）、`PROVIDER-R2-B1-TEST-RESULTS.md`、`MAC-TD-007-REPRODUCTION-REPORT.md` |
-| 公开证据 | `evidence/b1-release-gates.txt`、`evidence/b1-mac-td-007-captured.json`、`evidence/b1-mac-td-007-probe.txt`、`evidence/mac-td-007-verify.py` |
+| 公开证据 | `evidence/b1-release-gates.txt`、`evidence/b1-mac-td-007-captured.json`、`evidence/b1-mac-td-007-captured.jsonl`、`evidence/b1-mac-td-007-probe.txt`、`evidence/mac-td-007-verify.py` |
 | 清单 | `SHA256SUMS-PUBLIC.txt`（更新）、`EVIDENCE-BOUNDARY.md`（追加 §8 登记） |
 
 提交策略：向 `minimax/macos-provider-trust-fix-001` 追加**两类分离提交**
