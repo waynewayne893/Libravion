@@ -1235,14 +1235,47 @@ impl Service {
         }
     }
 
-    fn clear_pending(&self) {
+    /// Clears the pending update marker.
+    ///
+    /// The in-memory state only follows the disk: a pre-rename failure leaves
+    /// the marker on disk, so the in-memory pending stays and the caller is
+    /// told the clear did not happen. A post-rename directory-sync failure
+    /// means the disk already holds the cleared state, so the in-memory state
+    /// is adopted and the durability uncertainty is recorded.
+    fn clear_pending(&self) -> Result<(), String> {
+        self.clear_pending_with(|path, state| write_json_phase(path, state))
+    }
+
+    fn clear_pending_with<F>(&self, writer: F) -> Result<(), String>
+    where
+        F: FnOnce(&Path, &State) -> Result<(), crate::native_preview::PersistError>,
+    {
         let Ok(mut inner) = self.inner.lock() else {
-            return;
+            return Err("更新状态已锁定，无法清除待处理标记".into());
         };
-        if inner.state.pending.take().is_some() {
-            let state = inner.state.clone();
-            drop(inner);
-            let _ = write_json(&state_path(&self.updater_dir), &state);
+        if inner.state.pending.is_none() {
+            return Ok(());
+        }
+        let mut next = inner.state.clone();
+        next.pending = None;
+        match writer(&state_path(&self.updater_dir), &next) {
+            Ok(()) => {
+                inner.state = next;
+                Ok(())
+            }
+            Err(crate::native_preview::PersistError::PreRename(error)) => {
+                // The disk still carries the pending marker. The in-memory
+                // state is left untouched so memory and disk stay in
+                // agreement, and the caller is told the clear did not happen.
+                Err(format!("清除待处理更新标记失败，磁盘仍保留该标记：{error}"))
+            }
+            Err(crate::native_preview::PersistError::PostRenameDirSync(error)) => {
+                // The disk already holds the cleared state: adopt it in memory
+                // and record the durability uncertainty.
+                inner.state = next;
+                inner.warning = Some(format!("更新待处理标记已清除但目录同步未确认：{error}"));
+                Err(error)
+            }
         }
     }
 
@@ -2032,8 +2065,8 @@ pub fn mark_update_pending(
     service.mark_pending(kind, from, to, snapshot)
 }
 
-pub fn clear_pending_after_failed_launch(service: &Arc<Service>) {
-    service.clear_pending();
+pub fn clear_pending_after_failed_launch(service: &Arc<Service>) -> Result<(), String> {
+    service.clear_pending()
 }
 
 #[cfg(test)]
@@ -2881,6 +2914,90 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
     }
 
+    #[test]
+    fn ws03a_r3b_clear_pending_distinguishes_pre_and_post_rename_failures() {
+        use crate::native_preview::PersistError;
+        let root = temp_root("ws03a-r3b-clear-pending");
+        let (data, _, _) = seed_install(&root);
+        let service = Service::load(&data, "1.0.0").unwrap();
+        service.mark_pending("install", "1.0.0", "2.0.0", "snap-r3b").unwrap();
+        let state_file = state_path(&service.updater_dir);
+        let pending_bytes = fs::read(&state_file).unwrap();
+        assert!(
+            service.inner.lock().unwrap().state.pending.is_some(),
+            "the pending marker must be armed before the fault"
+        );
+
+        // 1. A pre-rename failure leaves the marker on disk, so the in-memory
+        //    pending has to survive and the caller has to be told.
+        let err = service
+            .clear_pending_with(|_, _| {
+                Err(PersistError::PreRename("injected pre-rename clear fault".into()))
+            })
+            .unwrap_err();
+        assert!(err.contains("磁盘仍保留该标记"), "{err}");
+        assert!(err.contains("injected pre-rename clear fault"), "{err}");
+        assert!(
+            service.inner.lock().unwrap().state.pending.is_some(),
+            "memory must still carry the pending marker"
+        );
+        assert_eq!(
+            fs::read(&state_file).unwrap(),
+            pending_bytes,
+            "the disk bytes must not change on a pre-rename failure"
+        );
+
+        // 2. A post-rename directory-sync failure means the disk already
+        //    holds the cleared state: memory follows the disk and the
+        //    durability uncertainty is recorded.
+        let err = service
+            .clear_pending_with(|p, s| {
+                let bytes = serde_json::to_vec_pretty(s).unwrap();
+                write_atomic_with(
+                    p,
+                    &bytes,
+                    |t, d| fs::write(t, d),
+                    |t, d| fs::rename(t, d),
+                    |_| Err(std::io::Error::other("injected clear dir sync boom")),
+                )
+            })
+            .unwrap_err();
+        assert!(err.contains("injected clear dir sync boom"), "{err}");
+        assert!(
+            service.inner.lock().unwrap().state.pending.is_none(),
+            "memory must follow the disk"
+        );
+        assert!(
+            service
+                .status()
+                .warning
+                .as_deref()
+                .is_some_and(|w| w.contains("目录同步未确认"))
+        );
+        let cleared_bytes = fs::read(&state_file).unwrap();
+        assert_ne!(cleared_bytes, pending_bytes, "the disk must hold the cleared state");
+
+        // 3. Restart evidence: a fresh service reads the cleared state from
+        //    disk, so the in-memory and the on-disk marker agree.
+        let reloaded = Service::load(&data, "1.0.0").unwrap();
+        assert!(reloaded.inner.lock().unwrap().state.pending.is_none());
+    }
+
+    #[test]
+    fn ws03a_r3b_clear_pending_success_clears_memory_and_disk_together() {
+        let root = temp_root("ws03a-r3b-clear-pending-ok");
+        let (data, _, _) = seed_install(&root);
+        let service = Service::load(&data, "1.0.0").unwrap();
+        service.mark_pending("install", "1.0.0", "2.0.0", "snap-r3b-ok").unwrap();
+        let state_file = state_path(&service.updater_dir);
+        let pending_bytes = fs::read(&state_file).unwrap();
+        service.clear_pending().unwrap();
+        assert!(service.inner.lock().unwrap().state.pending.is_none());
+        let cleared_bytes = fs::read(&state_file).unwrap();
+        assert_ne!(cleared_bytes, pending_bytes);
+        let reloaded = Service::load(&data, "1.0.0").unwrap();
+        assert!(reloaded.inner.lock().unwrap().state.pending.is_none());
+    }
     #[test]
     fn ws03a_r3_set_channel_and_snapshot_post_rename_dir_sync_consistency() {
         use crate::native_preview::PersistError;
