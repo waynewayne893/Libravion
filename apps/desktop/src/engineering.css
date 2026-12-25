@@ -13,7 +13,7 @@
   font: 13px/1.55 var(--font-sans);
   overflow-wrap: anywhere;
   white-space: normal;
-  box-shadow: -10px 15px 30px #05081420;
+  box-shadow: var(--lr-elevation-drawer);
 }
 .eng-panel :is(header, footer) { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .eng-panel > :is(header, footer) { padding: 14px 18px; background: var(--side); }
