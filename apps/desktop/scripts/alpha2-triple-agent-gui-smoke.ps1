@@ -36,44 +36,24 @@ Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
 $folder=Split-Path $Exe
 
 # --- isolation preflight: fail closed before any process is started ---------
-function Fail-Closed([string]$reason){
-  Write-Host ("ISOLATION CHECK FAILED: " + $reason)
-  exit 3
-}
-if([string]::IsNullOrWhiteSpace($Exe)){ Fail-Closed 'no -Exe was given' }
-if(!(Test-Path -LiteralPath $Exe -PathType Leaf)){ Fail-Closed ("candidate executable not found: " + $Exe) }
+# The shared helper closes the path-alias gaps: reparse points are refused,
+# the protected-root checks are case-insensitive and the final path is
+# verified again after the directory has been created.
+. (Join-Path $PSScriptRoot 'windows-qa-isolation.ps1')
+if([string]::IsNullOrWhiteSpace($Exe)){ Stop-Isolation 'no -Exe was given' }
+if(!(Test-Path -LiteralPath $Exe -PathType Leaf)){ Stop-Isolation ("candidate executable not found: " + $Exe) }
 $mode = if($AllowRealProviderMode){ 'Real' } else { 'Synthetic' }
 if($mode -eq 'Real' -and [string]::IsNullOrWhiteSpace($DataRoot)){
-  Fail-Closed 'the real-provider path needs an explicit -DataRoot that points at a disposable data root'
+  Stop-Isolation 'the real-provider path needs an explicit -DataRoot that points at a disposable data root'
 }
-if([string]::IsNullOrWhiteSpace($DataRoot)){
-  $DataRoot=Join-Path $env:TEMP ('libravion-triple-agent-smoke-' + [guid]::NewGuid().ToString('N'))
-}
-if(![System.IO.Path]::IsPathRooted($DataRoot)){ Fail-Closed ('-DataRoot must be an absolute path: ' + $DataRoot) }
-$resolved=[System.IO.Path]::GetFullPath($DataRoot)
-$defaultRoot=Join-Path $env:LOCALAPPDATA 'com.libravion.desktop'
-$resolvedDefault=[System.IO.Path]::GetFullPath($defaultRoot)
-$resolvedLocal=[System.IO.Path]::GetFullPath($env:LOCALAPPDATA)
-$resolvedFolder=[System.IO.Path]::GetFullPath($folder)
-if($resolved.TrimEnd('\') -eq $resolvedDefault.TrimEnd('\')){ Fail-Closed ('-DataRoot must not be the real user data root: ' + $resolved) }
-if($resolved.TrimEnd('\').StartsWith($resolvedLocal.TrimEnd('\') + '\')){ Fail-Closed ('-DataRoot must not live under LOCALAPPDATA: ' + $resolved) }
-if($resolved.TrimEnd('\') -eq $resolvedFolder.TrimEnd('\')){ Fail-Closed ('-DataRoot must not be the candidate directory: ' + $resolved) }
-New-Item -ItemType Directory -Force -Path $resolved | Out-Null
-$env:LIBRAVION_DATA_ROOT=$resolved
-if($mode -eq 'Synthetic'){
-  $env:LIBRAVION_GUI_NO_PROVIDER='1'
-  if($env:LIBRAVION_GUI_NO_PROVIDER -ne '1'){ Fail-Closed 'the no-provider switch did not reach the process environment' }
-}else{
-  Remove-Item Env:LIBRAVION_GUI_NO_PROVIDER -ErrorAction SilentlyContinue
-  Write-Host 'WARNING: the real-provider path starts real provider processes.'
-}
-if($env:LIBRAVION_DATA_ROOT -ne $resolved){ Fail-Closed 'the isolated data root did not reach the process environment' }
-"ISOLATION OK: mode=$mode dataRoot=$resolved noProvider=$($env:LIBRAVION_GUI_NO_PROVIDER)"
-$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS='--force-renderer-accessibility'
-$env:WEBVIEW2_USER_DATA_FOLDER=Join-Path $folder 'webview2-data'
+if($mode -eq 'Real'){ Write-Host 'WARNING: the real-provider path starts real provider processes.' }
+$resolved=New-IsolatedDataRoot $DataRoot $folder 'libravion-triple-agent-smoke'
+Set-IsolatedEnvironment $resolved '--force-renderer-accessibility' ($mode -eq 'Synthetic')
+# The browser arguments and the WebView2 profile are set by the shared
+# isolation helper: the profile lives inside the isolated data root.
 # The logs stay outside the delivery directory: the smoke must not add files
 # to the directory whose checksums were already published.
-$logDir=Join-Path $env:TEMP 'libravion-triple-agent-smoke'
+$logDir=Join-Path $resolved 'logs'
 New-Item -ItemType Directory -Force -Path $logDir | Out-Null
 $p=Start-Process -FilePath $Exe -WorkingDirectory $folder -WindowStyle Hidden -PassThru -RedirectStandardError (Join-Path $logDir 'app-stderr.txt') -RedirectStandardOutput (Join-Path $logDir 'app-stdout.txt')
 try {

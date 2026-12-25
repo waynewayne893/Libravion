@@ -16,35 +16,14 @@ Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
 $folder=Split-Path $Exe
 
 # --- isolation preflight: fail closed before any process is started ---------
-function Fail-Closed([string]$reason){
-  Write-Host ("ISOLATION CHECK FAILED: " + $reason)
-  exit 3
-}
-if([string]::IsNullOrWhiteSpace($Exe)){ Fail-Closed 'no -Exe was given' }
-if(!(Test-Path -LiteralPath $Exe -PathType Leaf)){ Fail-Closed ("candidate executable not found: " + $Exe) }
-if([string]::IsNullOrWhiteSpace($DataRoot)){
-  $DataRoot=Join-Path $env:TEMP ('libravion-no-provider-smoke-' + [guid]::NewGuid().ToString('N'))
-}
-if(![System.IO.Path]::IsPathRooted($DataRoot)){ Fail-Closed ('-DataRoot must be an absolute path: ' + $DataRoot) }
-$resolved=[System.IO.Path]::GetFullPath($DataRoot)
-$defaultRoot=Join-Path $env:LOCALAPPDATA 'com.libravion.desktop'
-$resolvedDefault=[System.IO.Path]::GetFullPath($defaultRoot)
-$resolvedLocal=[System.IO.Path]::GetFullPath($env:LOCALAPPDATA)
-$resolvedFolder=[System.IO.Path]::GetFullPath($folder)
-if($resolved.TrimEnd('\') -eq $resolvedDefault.TrimEnd('\')){ Fail-Closed ('-DataRoot must not be the real user data root: ' + $resolved) }
-if($resolved.TrimEnd('\').StartsWith($resolvedLocal.TrimEnd('\') + '\')){ Fail-Closed ('-DataRoot must not live under LOCALAPPDATA: ' + $resolved) }
-if($resolved.TrimEnd('\') -eq $resolvedFolder.TrimEnd('\')){ Fail-Closed ('-DataRoot must not be the candidate directory: ' + $resolved) }
-New-Item -ItemType Directory -Force -Path $resolved | Out-Null
-$env:LIBRAVION_GUI_NO_PROVIDER='1'
-$env:LIBRAVION_DATA_ROOT=$resolved
-$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS='--force-renderer-accessibility --disable-background-networking'
-$env:WEBVIEW2_USER_DATA_FOLDER=Join-Path $resolved 'webview2-data'
-if($env:LIBRAVION_GUI_NO_PROVIDER -ne '1'){ Fail-Closed 'the no-provider switch did not reach the process environment' }
-if($env:LIBRAVION_DATA_ROOT -ne $resolved){ Fail-Closed 'the isolated data root did not reach the process environment' }
-if(!(Test-Path -LiteralPath $env:WEBVIEW2_USER_DATA_FOLDER -PathType Container)){
-  New-Item -ItemType Directory -Force -Path $env:WEBVIEW2_USER_DATA_FOLDER | Out-Null
-}
-"ISOLATION OK: no-provider=1 dataRoot=$resolved"
+# The shared helper closes the path-alias gaps: reparse points are refused,
+# the protected-root checks are case-insensitive and the final path is
+# verified again after the directory has been created.
+. (Join-Path $PSScriptRoot 'windows-qa-isolation.ps1')
+if([string]::IsNullOrWhiteSpace($Exe)){ Stop-Isolation 'no -Exe was given' }
+if(!(Test-Path -LiteralPath $Exe -PathType Leaf)){ Stop-Isolation ("candidate executable not found: " + $Exe) }
+$resolved=New-IsolatedDataRoot $DataRoot $folder 'libravion-no-provider-smoke'
+Set-IsolatedEnvironment $resolved '--force-renderer-accessibility --disable-background-networking' $true
 $beforeProviders=@(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -match 'codex|agy|deepseek' } | ForEach-Object { $_.Id } | Sort-Object -Unique)
 $beforeAll=@(Get-Process -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })
 $p=Start-Process -FilePath $Exe -WorkingDirectory $folder -WindowStyle Hidden -PassThru -RedirectStandardError (Join-Path $resolved 'gui-smoke-app-stderr.txt') -RedirectStandardOutput (Join-Path $resolved 'gui-smoke-app-stdout.txt')

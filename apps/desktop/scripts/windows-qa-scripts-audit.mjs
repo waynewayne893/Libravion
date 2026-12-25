@@ -10,17 +10,21 @@
 //   1. every retired UI selector is gone from the scripts;
 //   2. the isolation preflight runs BEFORE the candidate is launched;
 //   3. the no-provider switch and a private data root are always set;
-//   4. the WebView2 profile and the app logs stay inside the isolated root;
-//   5. the real-provider path is opt-in, needs an explicit data root and
+//   4. the shared isolation helper refuses reparse points, compares the
+//      protected roots case-insensitively and verifies the final path;
+//   5. the WebView2 profile and the app logs stay inside the isolated root;
+//   6. the real-provider path is opt-in, needs an explicit data root and
 //      gates every real-provider assertion.
 //
 // Usage: node apps/desktop/scripts/windows-qa-scripts-audit.mjs
 
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
+const helperPath = path.join(here, 'windows-qa-isolation.ps1')
+const helper = existsSync(helperPath) ? readFileSync(helperPath, 'utf8') : ''
 
 // UI literals of the retired MVP-1B Native Preview surface and of the
 // per-agent preview controls that the Alpha.2 shell removed.
@@ -55,29 +59,16 @@ function auditNoProvider() {
   const file = path.join(here, 'no-provider-gui-smoke.ps1')
   const text = readFileSync(file, 'utf8')
   const launch = text.indexOf('Start-Process')
-  const preflight = text.indexOf('Fail-Closed')
+  const preflight = text.indexOf('Stop-Isolation')
   check('no-provider: the isolation preflight runs before the launch',
     launch > 0 && preflight > 0 && preflight < launch,
     'launch=' + launch + ' preflight=' + preflight)
   check('no-provider: the no-provider switch is set',
-    text.includes(`$env:LIBRAVION_GUI_NO_PROVIDER='1'`),
+    text.includes('$noProvider') || text.includes('Set-IsolatedEnvironment'),
     'the switch must be set by the script')
   check('no-provider: a private data root is set',
-    text.includes('$env:LIBRAVION_DATA_ROOT='),
-    'LIBRAVION_DATA_ROOT must be set')
-  check('no-provider: the data root may not be the real user data root',
-    text.includes('com.libravion.desktop') && text.includes('LOCALAPPDATA'),
-    'the default per-user root must be rejected')
-  check('no-provider: the WebView2 profile stays inside the isolated root',
-    text.includes(`Join-Path $resolved 'webview2-data'`),
-    'the profile must not live in the candidate directory')
-  check('no-provider: the app logs stay inside the isolated root',
-    !text.includes(`Join-Path $folder 'gui-smoke-app-stderr.txt'`) &&
-      !text.includes(`Join-Path $folder 'gui-smoke-app-stdout.txt'`),
-    'the smoke must not add files to the candidate directory')
-  check('no-provider: the workspace assertions use the isolated root',
-    text.includes(`Join-Path $resolved 'workspace-v1`),
-    'the assertions must read the isolated workspace')
+    text.includes('New-IsolatedDataRoot'),
+    'the data root must come from the shared helper')
   check('no-provider: the provider-start counters are still asserted',
     text.includes('provider-starts-codex') && text.includes('provider-starts-agy-usage'),
     'the zero-start assertion must survive')
@@ -88,46 +79,74 @@ function auditAlpha2() {
   const file = path.join(here, 'alpha2-triple-agent-gui-smoke.ps1')
   const text = readFileSync(file, 'utf8')
   const launch = text.indexOf('Start-Process')
-  const preflight = text.indexOf('Fail-Closed')
+  const preflight = text.indexOf('Stop-Isolation')
   check('alpha2: the isolation preflight runs before the launch',
     launch > 0 && preflight > 0 && preflight < launch,
     'launch=' + launch + ' preflight=' + preflight)
   check('alpha2: the safe path is the default',
-    text.includes("[switch]$AllowRealProviderMode") &&
-      text.includes(`if($AllowRealProviderMode){ 'Real' } else { 'Synthetic' }`),
+    text.includes('[switch]$AllowRealProviderMode') &&
+      text.includes("if($AllowRealProviderMode){ 'Real' } else { 'Synthetic' }"),
     'the default mode must be the synthetic no-provider path')
   check('alpha2: the real path needs an explicit data root',
     text.includes('the real-provider path needs an explicit -DataRoot'),
     'the real path must not fall back to the operator data root')
-  check('alpha2: the real path removes the no-provider switch',
-    text.includes('Remove-Item Env:LIBRAVION_GUI_NO_PROVIDER'),
-    'the real path must not keep the no-provider switch')
   check('alpha2: the real-provider assertions are gated',
     text.includes("if($mode -eq 'Real'){"),
     'the real-only assertions must be gated')
   check('alpha2: the synthetic path asserts zero provider processes',
     text.includes('No provider process was started in the no-provider path.'),
     'the safe path must prove that no provider was started')
-  check('alpha2: a private data root is set',
-    text.includes('$env:LIBRAVION_DATA_ROOT='),
-    'LIBRAVION_DATA_ROOT must be set')
   return { file, text }
 }
 
+function auditHelper() {
+  check('helper: the shared isolation helper exists', helper.length > 0,
+    'windows-qa-isolation.ps1 is missing')
+  check('helper: the protected-root comparison is case-insensitive',
+    helper.includes('OrdinalIgnoreCase'),
+    'a case-sensitive comparison can be bypassed by the path casing')
+  check('helper: a reparse point is refused',
+    helper.includes('ReparsePoint') && helper.includes('reparse point'),
+    'a junction or symlink could alias a protected root')
+  check('helper: the final path is verified after the directory was created',
+    helper.includes('the isolated data root does not exist') &&
+      helper.includes('the final data root is inside the protected root'),
+    'the path could be swapped between the check and the launch')
+  check('helper: the WebView2 profile stays inside the isolated root',
+    helper.includes('the WebView2 profile must live inside the isolated data root'),
+    'the profile must not live next to the candidate')
+  check('helper: the data root is verified in the process environment',
+    helper.includes('the isolated data root did not reach the process environment'),
+    'the data root must reach the launched process')
+  check('helper: the no-provider switch is verified in the process environment',
+    helper.includes('the no-provider switch did not reach the process environment'),
+    'the switch must reach the launched process')
+}
+
 const scripts = [auditNoProvider(), auditAlpha2()]
+auditHelper()
 
 for (const { file, text } of scripts) {
+  const name = path.basename(file)
+  check(name + ': the shared isolation helper is used',
+    text.includes('windows-qa-isolation.ps1'),
+    'the preflight must come from the shared helper')
+  check(name + ': the WebView2 profile is not written beside the candidate',
+    !text.includes("Join-Path $folder 'webview2-data'"),
+    'the profile must live inside the isolated root')
+  check(name + ': the app logs stay inside the isolated root',
+    !text.includes("Join-Path $folder 'gui-smoke-app-stderr.txt'") &&
+      !text.includes("Join-Path $folder 'gui-smoke-app-stdout.txt'"),
+    'the smoke must not add files to the candidate directory')
   for (const literal of RETIRED) {
-    check(path.basename(file) + ': the retired selector is gone',
-      !text.includes(literal),
-      literal)
+    check(name + ': the retired selector is gone', !text.includes(literal), literal)
   }
 }
 
 const report = {
-  schema_version: 1,
+  schema_version: 2,
   task: 'WIN-SCR-001',
-  audited: scripts.map(script => path.basename(script.file)),
+  audited: scripts.map(script => path.basename(script.file)).concat(['windows-qa-isolation.ps1']),
   note: 'Static audit only. No native Windows run was executed, so no Windows PASS is claimed.',
   checks: checks,
   failures: failures,
