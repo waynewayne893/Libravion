@@ -2917,7 +2917,7 @@ fn h3_start_step_binds_the_ledger_through_the_approval_receipt() {
 
 use super::lifecycle::{
     attribute, members_empty, observe, Anchor, Attribution, CompletenessEstablished,
-    KnownSetMember, MembersEmpty, Observation, ProcessIdentity, ProcessRow, ProcessTable,
+    KnownSetMember, Observation, ProcessIdentity, ProcessRow, ProcessTable,
 };
 use sha2::{Digest, Sha256};
 
@@ -2964,9 +2964,12 @@ fn row(pid: i32, ppid: i32, pgid: i32, sid: i32, uid: u32, start: (i64, i64)) ->
 }
 
 fn members_of(observation: &Observation) -> Vec<KnownSetMember> {
-    match observation {
-        Observation::Observed { members, .. } => members.clone(),
-        Observation::Unavailable { why } => panic!("expected an observation, got {why}"),
+    match observation.members() {
+        Some(members) => members.to_vec(),
+        None => panic!(
+            "expected an observation, got {}",
+            observation.unavailable_reason().unwrap_or("an unknown reason")
+        ),
     }
 }
 
@@ -3085,7 +3088,13 @@ fn r2_b1_scope_shape_drift_is_detectable() -> Result<()> {
 #[test]
 fn r2_b1_lifecycle_snapshot_failure_is_unavailable_not_empty() {
     let observation = observe(&FailingTable, &anchor(), (1_700_000_000, 0));
-    assert!(matches!(observation, Observation::Unavailable { .. }));
+    assert!(observation.is_unavailable());
+    assert_eq!(observation.at(), None);
+    assert!(observation.members().is_none());
+    assert_eq!(
+        observation.unavailable_reason(),
+        Some("process table snapshot unavailable")
+    );
     // T-R2-06 / V-8: a failed enumeration never degrades into an empty set.
     assert!(members_empty(&observation, &observation, 250).is_none());
 }
@@ -3116,6 +3125,9 @@ fn r2_b1_lifecycle_members_empty_requires_two_settled_empty_observations() {
     assert_eq!(members[0].attributions, vec![Attribution::Group]);
     // Two settled empty observations produce the empty member fact.
     assert!(members_empty(&first, &settled, 250).is_some());
+    // The observation exposes its own timestamp to the caller.
+    assert_eq!(first.at(), Some((1_700_000_000, 0)));
+    assert_eq!(settled.at(), Some((1_700_000_000, 300_000_000)));
 }
 
 #[test]
@@ -3228,7 +3240,6 @@ fn r2_b1_lifecycle_observation_surface_is_bounded() {
     // T-R2-17 / V-20: there is no construction path from external data and
     // no conversion entry point for the observation types.
     for token in [
-        "impl Observation",
         "impl MembersEmpty",
         "impl ProcessTable",
         "impl CompletenessEstablished",
@@ -3501,6 +3512,45 @@ fn collect_rs(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
+/// Reduce a source file to its code: line comments and string literals are
+/// removed, so a scan reports what the compiler sees rather than what the
+/// prose says.
+fn code_only(source: &str) -> String {
+    let mut out = String::new();
+    for line in source.lines() {
+        let trimmed = line.trim_start();
+        if trimmed.starts_with("//") {
+            out.push('\n');
+            continue;
+        }
+        let mut code = String::new();
+        let mut in_string = false;
+        let mut escaped = false;
+        for ch in line.chars() {
+            if escaped {
+                escaped = false;
+                code.push(' ');
+                continue;
+            }
+            match ch {
+                '\\' => {
+                    escaped = in_string;
+                    code.push(' ');
+                }
+                '"' => {
+                    in_string = !in_string;
+                    code.push(' ');
+                }
+                _ if in_string => code.push(' '),
+                _ => code.push(ch),
+            }
+        }
+        out.push_str(&code);
+        out.push('\n');
+    }
+    out
+}
+
 #[test]
 fn r2_b1_tree_exit_confirmed_is_not_assignable_or_authorising() {
     // V-19: the forbidden token must not appear in any production source.
@@ -3552,4 +3602,109 @@ fn r2_b1_official_profile_gate_stays_closed() {
     assert!(Profile::Official
         .command(Path::new("/usr/bin/true"), Path::new("/private/tmp"))
         .is_err());
+}
+
+// -------------------------------------------------------------------------
+// Phase B-1 review findings F-1 and F-2 · targeted negative regression tests
+// -------------------------------------------------------------------------
+
+#[test]
+fn r2_b1_observation_kind_cannot_be_constructed_outside_the_lifecycle_module() {
+    // F-1 regression. The observation kind is held in a private field of a
+    // tuple struct and the kind type itself is private to the lifecycle
+    // module, so no caller outside that module can build an observation. The
+    // only way to obtain one is `observe`, which runs an injected source.
+    let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let mut files = Vec::new();
+    collect_rs(&manifest.join("src"), &mut files);
+    let lifecycle_rel = "src/native/chat/lifecycle.rs";
+    let mut outside_hits: Vec<String> = Vec::new();
+    for path in &files {
+        let rel = path
+            .strip_prefix(&manifest)
+            .unwrap_or(path)
+            .display()
+            .to_string();
+        if rel == lifecycle_rel {
+            continue;
+        }
+        let text = code_only(&fs::read_to_string(path).unwrap_or_default());
+        if text.contains("ObservationKind") {
+            outside_hits.push(format!("{rel}: names the observation kind"));
+        }
+        if text.contains("Observation(") {
+            outside_hits.push(format!("{rel}: constructs an observation"));
+        }
+    }
+    assert!(
+        outside_hits.is_empty(),
+        "an observation must not be constructible outside the lifecycle module: {outside_hits:?}"
+    );
+    let lifecycle = fs::read_to_string(manifest.join(lifecycle_rel)).unwrap();
+    // The observation is a tuple struct with a private field.
+    assert!(lifecycle.contains("pub(super) struct Observation(ObservationKind);"));
+    // The kind is a private type: it carries no visibility modifier.
+    assert!(lifecycle.contains("\nenum ObservationKind {"));
+    assert!(!lifecycle.contains("pub enum ObservationKind"));
+    assert!(!lifecycle.contains("pub(super) enum ObservationKind"));
+    // The only construction sites are the two arms of `observe`.
+    assert_eq!(
+        lifecycle.matches("Observation(ObservationKind::").count(),
+        2,
+        "an observation must only be constructed inside observe()"
+    );
+    // The visible surface of the observation is read accessors only.
+    let impl_start = lifecycle
+        .find("impl Observation {")
+        .expect("the accessor implementation exists");
+    let impl_end = impl_start
+        + lifecycle[impl_start..]
+            .find("\n}\n")
+            .expect("the accessor implementation ends");
+    let accessors: Vec<&str> = lifecycle[impl_start..impl_end]
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("pub(super) fn "))
+        .filter_map(|rest| rest.split('(').next())
+        .collect();
+    assert_eq!(
+        accessors,
+        vec!["members", "at", "unavailable_reason", "is_unavailable"],
+        "the observation must expose read accessors only"
+    );
+    // No conversion or default entry point exists.
+    for token in [
+        "impl From<Observation",
+        "impl TryFrom<Observation",
+        "impl Default for Observation",
+        "fn new(",
+        "fn from_",
+    ] {
+        assert!(!lifecycle.contains(token), "forbidden token {token}");
+    }
+}
+
+#[test]
+fn r2_b1_lifecycle_settle_threshold_cannot_wrap_around() {
+    // F-2 regression. The settle threshold is compared as an unsigned
+    // duration. A threshold beyond the signed range must not wrap into a
+    // negative duration and bypass the check.
+    let empty = StaticTable(vec![]);
+    let first = observe(&empty, &anchor(), (1_700_000_000, 0));
+    let second = observe(&empty, &anchor(), (1_700_000_000, 0));
+    for settle in [
+        u64::MAX,
+        u64::MAX - 1,
+        (i64::MAX as u64) + 1,
+        1u64 << 63,
+        1u64 << 62,
+    ] {
+        assert!(
+            members_empty(&first, &second, settle).is_none(),
+            "a settle threshold of {settle} must not be bypassed"
+        );
+    }
+    // A threshold that the interval does not meet yields no fact either.
+    assert!(members_empty(&first, &second, 250).is_none());
+    // A threshold that the interval meets still produces the fact.
+    assert!(members_empty(&first, &second, 0).is_some());
 }

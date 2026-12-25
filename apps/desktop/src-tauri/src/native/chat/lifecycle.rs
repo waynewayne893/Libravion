@@ -84,15 +84,24 @@ pub(super) struct KnownSetMember {
 
 /// The result of one observation.
 ///
-/// `Unavailable` is the only representation of a failed, timed out, partial or
-/// otherwise uncertain enumeration. A failure never degrades into an empty
-/// member list.
+/// An unavailable enumeration is the only representation of a failed, timed
+/// out, partial or otherwise uncertain observation. A failure never degrades
+/// into an empty member list.
 ///
-/// The variant fields are private to this module, so no caller outside this
-/// module can build an observation. There is no reading entry point for
-/// external data either.
+/// The kind lives in a private field, so no caller outside this module can
+/// build an observation: the only way to obtain one is `observe`, which runs
+/// an injected source. There is no reading entry point for external data
+/// either.
 #[derive(Clone, PartialEq, Eq, Debug)]
-pub(super) enum Observation {
+pub(super) struct Observation(ObservationKind);
+
+/// The private kind of an observation.
+///
+/// Enum variant fields inherit the visibility of their enum, so this kind is
+/// deliberately not a visible enum with visible variants. It is a private
+/// type of this module, and the only construction site is `observe`.
+#[derive(Clone, PartialEq, Eq, Debug)]
+enum ObservationKind {
     Observed {
         members: Vec<KnownSetMember>,
         /// (seconds, nanoseconds) at which the snapshot was taken.
@@ -101,6 +110,39 @@ pub(super) enum Observation {
     Unavailable {
         why: &'static str,
     },
+}
+
+impl Observation {
+    /// The attributable members, or `None` when the enumeration was
+    /// unavailable.
+    pub(super) fn members(&self) -> Option<&[KnownSetMember]> {
+        match &self.0 {
+            ObservationKind::Observed { members, .. } => Some(members),
+            ObservationKind::Unavailable { .. } => None,
+        }
+    }
+
+    /// The observation timestamp, or `None` when the enumeration was
+    /// unavailable.
+    pub(super) fn at(&self) -> Option<(i64, i64)> {
+        match &self.0 {
+            ObservationKind::Observed { at, .. } => Some(*at),
+            ObservationKind::Unavailable { .. } => None,
+        }
+    }
+
+    /// The reason the enumeration was unavailable, if it was.
+    pub(super) fn unavailable_reason(&self) -> Option<&'static str> {
+        match &self.0 {
+            ObservationKind::Observed { .. } => None,
+            ObservationKind::Unavailable { why } => Some(why),
+        }
+    }
+
+    /// Whether the enumeration was unavailable.
+    pub(super) fn is_unavailable(&self) -> bool {
+        matches!(self.0, ObservationKind::Unavailable { .. })
+    }
 }
 
 /// The known set was observed empty.
@@ -127,13 +169,13 @@ pub(super) enum CompletenessEstablished {}
 /// A failed enumeration becomes `Unavailable`, never an empty member list.
 pub(super) fn observe(table: &dyn ProcessTable, anchor: &Anchor, at: (i64, i64)) -> Observation {
     match table.snapshot() {
-        Ok(rows) => Observation::Observed {
+        Ok(rows) => Observation(ObservationKind::Observed {
             members: attribute(anchor, &rows),
             at,
-        },
-        Err(_) => Observation::Unavailable {
+        }),
+        Err(_) => Observation(ObservationKind::Unavailable {
             why: "process table snapshot unavailable",
-        },
+        }),
     }
 }
 
@@ -206,13 +248,13 @@ pub(super) fn members_empty(
     second: &Observation,
     settle_ms: u64,
 ) -> Option<MembersEmpty> {
-    let (first_members, first_at, second_members, second_at) = match (first, second) {
+    let (first_members, first_at, second_members, second_at) = match (&first.0, &second.0) {
         (
-            Observation::Observed {
+            ObservationKind::Observed {
                 members: first_members,
                 at: first_at,
             },
-            Observation::Observed {
+            ObservationKind::Observed {
                 members: second_members,
                 at: second_at,
             },
@@ -222,8 +264,11 @@ pub(super) fn members_empty(
     if !first_members.is_empty() || !second_members.is_empty() {
         return None;
     }
+    // The settle threshold is compared as an unsigned duration. It is never
+    // cast into a signed type, so a threshold beyond the signed range cannot
+    // wrap into a negative duration and bypass the check.
     let elapsed = elapsed_ms(*first_at, *second_at)?;
-    if elapsed < settle_ms as i64 {
+    if elapsed < settle_ms {
         return None;
     }
     Some(MembersEmpty {
@@ -233,12 +278,12 @@ pub(super) fn members_empty(
 }
 
 /// Milliseconds between two stamps, or no result when the order is inverted.
-fn elapsed_ms(first: (i64, i64), second: (i64, i64)) -> Option<i64> {
+///
+/// The result is an unsigned duration. An inverted or negative interval
+/// yields no result rather than a wrapped value.
+fn elapsed_ms(first: (i64, i64), second: (i64, i64)) -> Option<u64> {
     let seconds = second.0.checked_sub(first.0)?;
     let nanos = second.1.checked_sub(first.1)?;
     let total = seconds.checked_mul(1_000_000_000)?.checked_add(nanos)?;
-    if total < 0 {
-        return None;
-    }
-    Some(total / 1_000_000)
+    u64::try_from(total.div_euclid(1_000_000)).ok()
 }
