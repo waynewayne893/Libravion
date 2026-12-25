@@ -74,7 +74,7 @@ export function SettingsView({
         })}
       </nav>
 
-      <div className="alpha2-settings-body">
+      <div className="alpha2-settings-body" role="region" aria-label={SETTINGS_TABS.find(item => item.id === tab)?.label ?? '设置'}>
         {tab === 'general' && (
           <section className="alpha2-settings-section">
             <h2>通用设置</h2>
@@ -82,7 +82,7 @@ export function SettingsView({
               <div className="alpha2-card-row">
                 <div>
                   <strong>外观主题</strong>
-                  <small>遵循 02 · Cobalt Anchor 蓝紫视觉体系</small>
+                  <small>遵循 Deep Space Flight Deck 深色与浅色语义令牌体系</small>
                 </div>
                 <button type="button" className="control-chip" onClick={onToggleTheme}>
                   当前：{light ? '浅色' : '深色'}（点击切换）

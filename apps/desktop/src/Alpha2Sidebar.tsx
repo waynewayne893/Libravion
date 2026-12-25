@@ -43,6 +43,13 @@ const STATUS_DOT_CLASS: Record<UnifiedSession['status'], string> = {
   error: 'is-danger',
 }
 
+const STATUS_LABELS: Record<UnifiedSession['status'], string> = {
+  running: '运行中',
+  needs_human: '待处理',
+  idle: '空闲',
+  error: '异常',
+}
+
 export function Alpha2Sidebar({
   collapsed,
   light,
@@ -102,6 +109,14 @@ export function Alpha2Sidebar({
           <button type="button" className="icon" aria-label="搜索" onClick={onOpenSearch}>
             <Search />
           </button>
+          <button
+            type="button"
+            className="icon"
+            aria-label={inboxCount > 0 ? `收件箱（${inboxCount} 项待处理）` : '收件箱'}
+            onClick={onOpenInbox}
+          >
+            <Inbox />
+          </button>
         </div>
       ) : (
         <>
@@ -149,9 +164,10 @@ export function Alpha2Sidebar({
                       <span className="alpha2-session-title">{session.title}</span>
                       <span
                         className={`status-dot ${STATUS_DOT_CLASS[session.status]}`}
-                        title={session.status}
+                        title={STATUS_LABELS[session.status]}
                         aria-hidden="true"
                       />
+                      <span className="sr-only">（{STATUS_LABELS[session.status]}）</span>
                     </button>
                   ))}
                 </div>

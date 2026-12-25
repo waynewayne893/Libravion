@@ -154,16 +154,18 @@ export function HomeComposer({
               </select>
             </label>
             <span className="alpha2-controlbar-spacer" />
-            <span className="alpha2-scope-note">{current?.displayName ?? ''} · 对话模式</span>
-            <button
-              type="button"
-              className="primary alpha2-send"
-              disabled={!canSubmit || disabled}
-              onClick={submit}
-            >
-              发送
-              <ArrowUp size={14} />
-            </button>
+            <div className="alpha2-controlbar-tail">
+              <span className="alpha2-scope-note">{current?.displayName ?? ''} · 对话模式</span>
+              <button
+                type="button"
+                className="primary alpha2-send"
+                disabled={!canSubmit || disabled}
+                onClick={submit}
+              >
+                发送
+                <ArrowUp size={14} />
+              </button>
+            </div>
           </div>
           {submitHint && <p className="alpha2-compose-hint">{submitHint}</p>}
         </div>

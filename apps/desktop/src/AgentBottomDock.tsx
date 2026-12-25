@@ -58,8 +58,8 @@ export function AgentBottomDock({
 
   useEffect(() => {
     const handleShortcut = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.isComposing || event.repeat || !event.ctrlKey ||
-          event.altKey || event.shiftKey || event.metaKey || event.key !== ',') return
+      if (event.defaultPrevented || event.isComposing || event.repeat || !(event.ctrlKey || event.metaKey) ||
+          event.altKey || event.shiftKey || event.key !== ',') return
       event.preventDefault()
       setOpen(null)
       setAnchor(null)

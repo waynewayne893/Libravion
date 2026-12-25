@@ -73,17 +73,52 @@ export function AgentPicker({
 
   useEffect(() => {
     if (!open) return
+    function resolveListbox(): HTMLElement | null {
+      if (typeof document !== 'undefined' && typeof document.getElementById === 'function') {
+        const portal = document.getElementById(listId)
+        if (portal) return portal
+      }
+      const container = root.current
+      if (container && typeof container.querySelector === 'function') {
+        return container.querySelector<HTMLElement>('[role="listbox"]')
+      }
+      return null
+    }
+    function isInsideWidget(node: Node | null, listbox: HTMLElement | null): boolean {
+      if (!node) return false
+      if (root.current && typeof root.current.contains === 'function' && root.current.contains(node)) return true
+      if (listbox && typeof listbox.contains === 'function' && listbox.contains(node)) return true
+      return false
+    }
     function onKeyDown(event: KeyboardEvent) {
+      if (!['Escape', 'ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
+      const listbox = resolveListbox()
+      const active = typeof document !== 'undefined' ? (document.activeElement as Node | null) : null
+      const target = (event.target as Node | null) ?? null
+      if (!isInsideWidget(active, listbox) && !isInsideWidget(target, listbox)) return
       if (event.key === 'Escape') {
+        event.preventDefault()
         setOpen(false)
         triggerRef.current?.focus()
+        return
       }
+      if (!listbox || typeof listbox.querySelectorAll !== 'function') return
+      const options = [...listbox.querySelectorAll<HTMLButtonElement>('button[role="option"]:not([disabled])')]
+      if (options.length === 0) return
+      event.preventDefault()
+      const activeIdx = options.indexOf(active as HTMLButtonElement)
+      let nextIdx = 0
+      if (event.key === 'Home') nextIdx = 0
+      else if (event.key === 'End') nextIdx = options.length - 1
+      else if (event.key === 'ArrowDown') nextIdx = activeIdx < 0 ? 0 : (activeIdx + 1) % options.length
+      else nextIdx = activeIdx <= 0 ? options.length - 1 : activeIdx - 1
+      options[nextIdx]?.focus()
     }
     document.addEventListener('keydown', onKeyDown)
     return () => {
       document.removeEventListener('keydown', onKeyDown)
     }
-  }, [open])
+  }, [open, listId])
 
   return (
     <div className="agent-picker" ref={root}>
@@ -131,6 +166,7 @@ export function AgentPicker({
                 onClick={() => {
                   onAgentChange(manifest.agentId)
                   setOpen(false)
+                  triggerRef.current?.focus()
                 }}
               >
                 <AgentBadge manifest={manifest} size="lg" />

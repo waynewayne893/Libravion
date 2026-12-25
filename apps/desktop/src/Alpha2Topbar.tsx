@@ -88,7 +88,7 @@ export function Alpha2Topbar({
           onClick={onToggleActivity}
         >
           <span
-            className={`status-dot ${runningCount > 0 ? 'is-running' : 'is-idle'}`}
+            className={`status-dot ${runningCount > 0 ? 'is-running' : pendingCount > 0 ? 'is-warning' : 'is-idle'}`}
             aria-hidden="true"
           />
           <span>{pillLabel}</span>
