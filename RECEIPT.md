@@ -86,7 +86,7 @@ Not verified, and therefore not claimed:
 ## Blockers that remain, outside this candidate
 
 - Windows: native run and the `windows-qa-isolation.ps1` TOCTOU finding.
-- Provider admission for the Personal MVP on Issue #32 (AUTH-B3 rejected, AUTH-B4 not authorized). Stage 01 is not complete.
+- Provider admission for the Personal MVP on Issue #32: `AUTH-B3` rejected; `AUTH-B4` and the revised `AUTH-B4-T1A` are on HOLD (AGY decision package #31 8072300686; Grok independent review HOLD #32 8072417379, cross-link #31 8072421004). Stage 01 is not complete.
 - Codex review and Human acceptance have not happened.
 
 ## Constraints
