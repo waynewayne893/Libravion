@@ -180,12 +180,19 @@ fn protocol(e: AcpError) -> String {
 }
 
 fn persist_book(path: &Path, book: &Book) -> Result<(), String> {
+    use std::io::Write;
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
     let tmp = path.with_extension("json.tmp");
     let bytes = serde_json::to_vec_pretty(book).map_err(|e| e.to_string())?;
-    if let Err(error) = std::fs::write(&tmp, bytes) {
+    let write_res = (|| -> std::io::Result<()> {
+        let mut file = std::fs::File::create(&tmp)?;
+        file.write_all(&bytes)?;
+        file.sync_all()?;
+        Ok(())
+    })();
+    if let Err(error) = write_res {
         let _ = std::fs::remove_file(&tmp);
         return Err(error.to_string());
     }
@@ -208,14 +215,41 @@ fn load_book(path: &Path) -> Result<Book, String> {
     }
     // A process exit or app crash can leave an in-flight turn persisted as
     // pending. It is UNKNOWN after restart, never a success and never replayed.
+    // Malformed `completed` records (missing outcome or mismatched request/session
+    // identity) also downgrade to UNKNOWN and re-lock fail-closed.
     let mut seen = BTreeSet::new();
     for session in &mut book.sessions {
         if session.id.trim().is_empty() || !seen.insert(session.id.clone()) {
             return Err("preview state has an empty or duplicate session id".into());
         }
+        let mut seen_requests = BTreeSet::new();
         for turn in &mut session.turns {
-            if PreviewTurnState::parse(&turn.state) == Some(PreviewTurnState::Pending) {
-                turn.state = PreviewTurnState::Unknown.as_str().into();
+            if turn.request.trim().is_empty() || !seen_requests.insert(turn.request.clone()) {
+                return Err("preview state has an empty or duplicate turn request id".into());
+            }
+            match PreviewTurnState::parse(&turn.state) {
+                Some(PreviewTurnState::Pending) => {
+                    turn.state = PreviewTurnState::Unknown.as_str().into();
+                }
+                Some(PreviewTurnState::Completed) => {
+                    let valid_outcome = match &turn.outcome {
+                        None => false,
+                        Some(outcome) => {
+                            let req_ok = outcome.request_id.is_empty() || outcome.request_id == turn.request;
+                            let sid_ok = outcome.session_id.is_empty()
+                                || session
+                                    .native_session_id
+                                    .as_deref()
+                                    .is_none_or(|sid| outcome.session_id == sid);
+                            req_ok && sid_ok
+                        }
+                    };
+                    if !valid_outcome {
+                        turn.state = PreviewTurnState::Unknown.as_str().into();
+                        turn.reconciled = false;
+                    }
+                }
+                _ => {}
             }
         }
     }

@@ -140,6 +140,12 @@ impl Store {
             if integrity != "ok" || violations != 0 { return Err("workspace v9 migration integrity check failed".into()); }
         }
         crate::continuity::startup(&db)?;
+        let integrity: String = db.query_row("PRAGMA integrity_check", [], |r| r.get(0))?;
+        let violations: i64 =
+            db.query_row("SELECT count(*) FROM pragma_foreign_key_check", [], |r| r.get(0))?;
+        if integrity != "ok" || violations != 0 {
+            return Err("workspace integrity check failed".into());
+        }
         db.execute_batch("UPDATE turns SET state='unknown' WHERE state='pending'; COMMIT;")?;
         Ok(Self(db))
     }
@@ -627,6 +633,120 @@ mod tests {
             assert_eq!(snap["projects"].as_array().unwrap().len(), 2);
         }
         std::fs::remove_file(file)?;
+        Ok(())
+    }
+
+    #[test]
+    fn ws03a_v1_to_v9_migration_preserves_data_and_integrity() -> Result<()> {
+        let file = crate::app_data::fixture_dir("ws03a-v1-v9").join("workspace.sqlite3");
+        {
+            let conn = Connection::open(&file)?;
+            conn.execute_batch(
+                "PRAGMA foreign_keys=ON;
+                 CREATE TABLE projects(id INTEGER PRIMARY KEY,name TEXT NOT NULL UNIQUE);
+                 CREATE TABLE sessions(id INTEGER PRIMARY KEY,project INTEGER REFERENCES projects,name TEXT NOT NULL,thread TEXT UNIQUE);
+                 CREATE TABLE resources(id INTEGER PRIMARY KEY AUTOINCREMENT,project INTEGER NOT NULL REFERENCES projects,name TEXT NOT NULL,body TEXT NOT NULL,UNIQUE(project,name));
+                 CREATE TABLE selection(id INTEGER PRIMARY KEY CHECK(id=1),project INTEGER REFERENCES projects,session INTEGER REFERENCES sessions);
+                 INSERT INTO selection(id) VALUES(1);
+                 CREATE TABLE turns(
+                  id INTEGER PRIMARY KEY,session INTEGER NOT NULL REFERENCES sessions,
+                  native_id TEXT UNIQUE,model TEXT,prompt TEXT NOT NULL,reply TEXT,
+                  state TEXT NOT NULL CHECK(state IN ('note','pending','completed','unknown')),
+                  CHECK((state='completed')=(reply IS NOT NULL AND native_id IS NOT NULL))
+                 );
+                 INSERT INTO projects(id,name) VALUES(1,'T5 Project');
+                 INSERT INTO sessions(id,project,name,thread) VALUES(1,1,'T5 Session','thread-t5');
+                 UPDATE selection SET project=1, session=1 WHERE id=1;
+                 INSERT INTO turns(id,session,native_id,model,prompt,reply,state)
+                   VALUES(1,1,'turn-done','gpt-6.3-astra','hi','done','completed');
+                 INSERT INTO turns(id,session,native_id,model,prompt,reply,state)
+                   VALUES(2,1,NULL,'gpt-6.3-astra','inflight',NULL,'pending');
+                 PRAGMA user_version=1;",
+            )?;
+        }
+        let db = Store::open(&file)?;
+        assert_eq!(db.schema_version(), WORKSPACE_SCHEMA_VERSION);
+        let snap = db.snapshot()?;
+        assert_eq!(snap["projects"][0]["name"], "T5 Project");
+        assert_eq!(snap["sessions"][0]["name"], "T5 Session");
+        assert_eq!(snap["turns"][0]["state"], "completed");
+        assert_eq!(snap["turns"][1]["state"], "unknown");
+        assert_eq!(db.unsettled_turn_count()?, 1);
+        drop(db);
+        let _ = std::fs::remove_dir_all(file.parent().unwrap());
+        Ok(())
+    }
+
+    #[test]
+    fn ws03a_corrupt_and_future_schema_databases_fail_closed() -> Result<()> {
+        let dir = crate::app_data::fixture_dir("ws03a-corrupt-future");
+        let corrupt = dir.join("corrupt.sqlite3");
+        std::fs::write(&corrupt, b"not-a-valid-sqlite-database")?;
+        let before = std::fs::read(&corrupt)?;
+        assert!(Store::open(&corrupt).is_err());
+        assert_eq!(std::fs::read(&corrupt)?, before);
+
+        let future = dir.join("future.sqlite3");
+        {
+            let conn = Connection::open(&future)?;
+            conn.execute_batch("CREATE TABLE marker(id INTEGER PRIMARY KEY); PRAGMA user_version=999;")?;
+        }
+        assert!(Store::open(&future).is_err());
+        let check = Connection::open(&future)?;
+        let version: i64 = check.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+        assert_eq!(version, 999);
+        drop(check);
+
+        let negative = dir.join("negative.sqlite3");
+        {
+            let conn = Connection::open(&negative)?;
+            conn.execute_batch("CREATE TABLE marker(id INTEGER PRIMARY KEY); PRAGMA user_version=-1;")?;
+        }
+        assert!(Store::open(&negative).is_err());
+
+        let _ = std::fs::remove_dir_all(dir);
+        Ok(())
+    }
+
+    #[test]
+    fn ws03a_foreign_key_violation_fails_closed_on_open() -> Result<()> {
+        let dir = crate::app_data::fixture_dir("ws03a-fk");
+        let file = dir.join("workspace.sqlite3");
+        {
+            let db = Store::open(&file)?;
+            assert_eq!(db.schema_version(), WORKSPACE_SCHEMA_VERSION);
+        }
+        {
+            let conn = Connection::open(&file)?;
+            conn.execute_batch(
+                "PRAGMA foreign_keys=OFF;
+                 INSERT INTO turns(id,session,native_id,model,prompt,reply,state)
+                   VALUES(99,999,'orphan','m','p','r','completed');",
+            )?;
+        }
+        assert!(Store::open(&file).is_err());
+        let _ = std::fs::remove_dir_all(dir);
+        Ok(())
+    }
+
+    #[test]
+    fn ws03a_startup_converts_pending_turns_to_unknown_durably() -> Result<()> {
+        let dir = crate::app_data::fixture_dir("ws03a-pending");
+        let file = dir.join("workspace.sqlite3");
+        {
+            let mut db = Store::open(&file)?;
+            db.edit(Session { project: None, name: "Restart".into() })?;
+            db.begin(1, "thread-r", "test", Some("low"), None, "in-flight")?;
+            assert_eq!(db.unsettled_turn_count()?, 1);
+        }
+        let reopened = Store::open(&file)?;
+        assert_eq!(reopened.unsettled_turn_count()?, 1);
+        let state: String = reopened
+            .0
+            .query_row("SELECT state FROM turns WHERE id=1", [], |r| r.get(0))?;
+        assert_eq!(state, "unknown");
+        drop(reopened);
+        let _ = std::fs::remove_dir_all(dir);
         Ok(())
     }
 }

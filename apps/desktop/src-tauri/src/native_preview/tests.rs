@@ -1902,3 +1902,227 @@ fn minimax_live_native_terminal_settles_through_the_host() {
     assert_eq!(stored.sessions[0].turns[0].outcome.as_ref().unwrap().stop_reason, "end_turn");
     assert!(h.close());
 }
+
+#[test]
+fn ws03a_completed_turn_without_outcome_or_bad_identity_downgrades_and_locks() {
+    let dir = temp_root("ws03a-bad-completed");
+    let path = dir.join("preview.json");
+    let book = json!({
+        "schema": 1,
+        "sessions": [
+            {
+                "id": "s-missing-outcome",
+                "agent": "dsh",
+                "title": "missing",
+                "nativeSessionId": "ns-1",
+                "cwd": "/synthetic",
+                "createdAt": 1,
+                "model": null,
+                "effort": null,
+                "config": null,
+                "turns": [{
+                    "request": "r-1",
+                    "prompt": "hi",
+                    "state": "completed",
+                    "outcome": null,
+                    "cancelRegistered": false,
+                    "reconciled": true
+                }]
+            },
+            {
+                "id": "s-mismatched-request",
+                "agent": "dsh",
+                "title": "mismatch",
+                "nativeSessionId": "ns-2",
+                "cwd": "/synthetic",
+                "createdAt": 1,
+                "model": null,
+                "effort": null,
+                "config": null,
+                "turns": [{
+                    "request": "r-2",
+                    "prompt": "hi",
+                    "state": "completed",
+                    "outcome": {
+                        "runtimeId": "rt",
+                        "sessionId": "ns-2",
+                        "requestId": "other-req",
+                        "jsonRpcId": 1,
+                        "text": "ok",
+                        "messageId": null,
+                        "stopReason": "end_turn",
+                        "businessResult": "text",
+                        "usageUpdates": [],
+                        "textChunks": 1,
+                        "permissionRequested": false,
+                        "stopConfirmed": false
+                    },
+                    "cancelRegistered": false,
+                    "reconciled": true
+                }]
+            },
+            {
+                "id": "s-mismatched-session",
+                "agent": "dsh",
+                "title": "bad-sid",
+                "nativeSessionId": "ns-3",
+                "cwd": "/synthetic",
+                "createdAt": 1,
+                "model": null,
+                "effort": null,
+                "config": null,
+                "turns": [{
+                    "request": "r-3",
+                    "prompt": "hi",
+                    "state": "completed",
+                    "outcome": {
+                        "runtimeId": "rt",
+                        "sessionId": "foreign-sid",
+                        "requestId": "r-3",
+                        "jsonRpcId": 1,
+                        "text": "ok",
+                        "messageId": null,
+                        "stopReason": "end_turn",
+                        "businessResult": "text",
+                        "usageUpdates": [],
+                        "textChunks": 1,
+                        "permissionRequested": false,
+                        "stopConfirmed": false
+                    },
+                    "cancelRegistered": false,
+                    "reconciled": true
+                }]
+            }
+        ]
+    });
+    std::fs::write(&path, serde_json::to_vec(&book).unwrap()).unwrap();
+    let loaded = load_book(&path).unwrap();
+    assert_eq!(loaded.sessions.len(), 3);
+    for session in &loaded.sessions {
+        assert_eq!(session.turns[0].state, "unknown", "{}", session.id);
+        assert!(!session.turns[0].reconciled, "{}", session.id);
+        assert!(session_locked(session), "{}", session.id);
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn ws03a_load_book_rejects_corrupt_schema_bad_result_and_duplicate_requests() {
+    let dir = temp_root("ws03a-reject-book");
+    let path = dir.join("preview.json");
+
+    std::fs::write(&path, b"{corrupt").unwrap();
+    assert!(load_book(&path).is_err());
+
+    std::fs::write(&path, br#"{"schema":99,"sessions":[]}"#).unwrap();
+    assert!(load_book(&path).is_err());
+
+    let bad_business = json!({
+        "schema": 1,
+        "sessions": [{
+            "id": "s-1", "agent": "dsh", "title": "t", "nativeSessionId": "ns",
+            "cwd": "/s", "createdAt": 1, "model": null, "effort": null, "config": null,
+            "turns": [{
+                "request": "r-1", "prompt": "p", "state": "completed",
+                "outcome": {
+                    "runtimeId": "rt", "sessionId": "ns", "requestId": "r-1",
+                    "jsonRpcId": 1, "text": "x", "messageId": null,
+                    "stopReason": "end_turn", "businessResult": "invented",
+                    "usageUpdates": [], "textChunks": 1, "permissionRequested": false, "stopConfirmed": false
+                },
+                "cancelRegistered": false, "reconciled": false
+            }]
+        }]
+    });
+    std::fs::write(&path, serde_json::to_vec(&bad_business).unwrap()).unwrap();
+    assert!(load_book(&path).is_err());
+
+    let dup_req = json!({
+        "schema": 1,
+        "sessions": [{
+            "id": "s-1", "agent": "dsh", "title": "t", "nativeSessionId": "ns",
+            "cwd": "/s", "createdAt": 1, "model": null, "effort": null, "config": null,
+            "turns": [
+                { "request": "dup", "prompt": "a", "state": "notSent", "outcome": null, "cancelRegistered": false, "reconciled": false },
+                { "request": "dup", "prompt": "b", "state": "notSent", "outcome": null, "cancelRegistered": false, "reconciled": false }
+            ]
+        }]
+    });
+    std::fs::write(&path, serde_json::to_vec(&dup_req).unwrap()).unwrap();
+    assert!(load_book(&path).is_err());
+
+    let empty_req = json!({
+        "schema": 1,
+        "sessions": [{
+            "id": "s-1", "agent": "dsh", "title": "t", "nativeSessionId": "ns",
+            "cwd": "/s", "createdAt": 1, "model": null, "effort": null, "config": null,
+            "turns": [
+                { "request": "   ", "prompt": "a", "state": "notSent", "outcome": null, "cancelRegistered": false, "reconciled": false }
+            ]
+        }]
+    });
+    std::fs::write(&path, serde_json::to_vec(&empty_req).unwrap()).unwrap();
+    assert!(load_book(&path).is_err());
+
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn ws03a_valid_completed_and_notsent_turns_survive_atomic_roundtrip() {
+    let dir = temp_root("ws03a-roundtrip");
+    let path = dir.join("preview.json");
+    let book = Book {
+        schema: PREVIEW_SCHEMA,
+        sessions: vec![SessionRecord {
+            id: "s-valid".into(),
+            agent: "dsh".into(),
+            title: "valid".into(),
+            project_id: None,
+            native_session_id: Some("ns-1".into()),
+            cwd: "/synthetic".into(),
+            created_at: 1,
+            model: None,
+            effort: None,
+            config: None,
+            selection_drift: None,
+            turns: vec![
+                TurnRecord {
+                    request: "r-ok".into(),
+                    prompt: "hello".into(),
+                    state: "completed".into(),
+                    outcome: Some(AcpPromptOutcome {
+                        runtime_id: "rt".into(),
+                        session_id: "ns-1".into(),
+                        request_id: "r-ok".into(),
+                        json_rpc_id: 1,
+                        text: "world".into(),
+                        message_id: None,
+                        stop_reason: "end_turn".into(),
+                        business_result: AcpBusinessResult::Text,
+                        usage_updates: Vec::new(),
+                        text_chunks: 1,
+                        permission_requested: false,
+                        stop_confirmed: false,
+                    }),
+                    cancel_registered: false,
+                    reconciled: false,
+                },
+                TurnRecord {
+                    request: "r-notsent".into(),
+                    prompt: "skipped".into(),
+                    state: "notSent".into(),
+                    outcome: None,
+                    cancel_registered: false,
+                    reconciled: false,
+                },
+            ],
+        }],
+    };
+    persist_book(&path, &book).unwrap();
+    assert!(!path.with_extension("json.tmp").exists());
+    let loaded = load_book(&path).unwrap();
+    assert!(!session_locked(&loaded.sessions[0]));
+    assert_eq!(loaded.sessions[0].turns[0].state, "completed");
+    assert_eq!(loaded.sessions[0].turns[1].state, "notSent");
+    let _ = std::fs::remove_dir_all(dir);
+}

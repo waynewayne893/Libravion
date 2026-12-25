@@ -2664,4 +2664,31 @@ mod tests {
         assert!(verify_downloaded_bytes(b"payload", &digest).is_ok());
         assert!(verify_downloaded_bytes(b"tampered", &digest).is_err());
     }
+
+    #[test]
+    fn ws03a_rollback_schema_and_persistence_gates_enforce_monotonic_bounds() {
+        // Workspace DB schema and persistence format rollback gates must reject
+        // any target older than the current live format and allow equal/newer.
+        let current_schema = 9u32;
+        assert!(!rollback_schema_allowed(current_schema, current_schema - 1));
+        assert!(rollback_schema_allowed(current_schema, current_schema));
+        assert!(rollback_schema_allowed(current_schema, current_schema + 1));
+        assert!(!rollback_persistence_allowed(PERSISTENCE_FORMAT_VERSION - 1));
+        assert!(rollback_persistence_allowed(PERSISTENCE_FORMAT_VERSION));
+        assert!(rollback_persistence_allowed(PERSISTENCE_FORMAT_VERSION + 1));
+
+        // Read-only alignment boundary with macOS Provider durable storage:
+        // workspace snapshots and data roots stay scoped to workspace-v1/ and
+        // updater/, never referencing chat-only/lease.sqlite3 or codex-home/.
+        let root = temp_root("ws03a-provider-boundary");
+        let data = app_data(&root);
+        let service = Service::load(&data, "2.0.0").unwrap();
+        let db = Mutex::new(Store::open(&data.workspace_dir.join("workspace.sqlite3")).unwrap());
+        let id = service.create_snapshot("install", "1.0.0", "2.0.0", &db).unwrap();
+        let snap = root.join("updater/snapshots").join(id).join("workspace-v1");
+        assert!(!snap.join("chat-only/lease.sqlite3").exists());
+        assert!(!snap.join("codex-home").exists());
+        assert!(snap.join("workspace.sqlite3").is_file());
+        drop(db);
+    }
 }
