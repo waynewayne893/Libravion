@@ -4027,4 +4027,377 @@ fn b2_a_quarantined_row_is_not_rewritten_when_the_ledger_is_reopened() -> Result
     assert_eq!(row.2, "UNKNOWN");
     assert_eq!(row.3, "WAIT:0");
     Ok(())
+}// =========================================================================
+// PROVIDER-R2-LIFECYCLE-001 · Phase B-2 follow-up research
+// Adversarial transaction, concurrency and fault tests.
+// Disposable fixtures only. No production code is touched by this block.
+// =========================================================================
+
+#[test]
+fn b2r_adversarial_close_is_idempotent_and_second_close_is_a_no_op() -> Result<()> {
+    let s = Sandbox::new();
+    let mut o = s.approved("persistent")?;
+    o.start()?;
+    assert_eq!(o.send("plain", "hi")?, "hello");
+    o.close()?;
+    let first = read(
+        &o,
+        "SELECT lease||'|'||root||'|'||grp||'|'||descendants||'|'||pipes||'|'||COALESCE(reason,'NULL') FROM runtime",
+    );
+    // A second close must not change anything.
+    o.close()?;
+    let second = read(
+        &o,
+        "SELECT lease||'|'||root||'|'||grp||'|'||descendants||'|'||pipes||'|'||COALESCE(reason,'NULL') FROM runtime",
+    );
+    assert_eq!(first, second);
+    assert!(first.starts_with("CHAT_ONLY_QUIESCED|"));
+    Ok(())
+}
+
+#[test]
+fn b2r_adversarial_a_second_owner_cannot_open_the_same_ledger() -> Result<()> {
+    // The ledger directory is exclusively locked, so a second owner of the
+    // same base cannot exist and no concurrent close is reachable through it.
+    let s = Sandbox::new();
+    let mut o = s.approved("persistent")?;
+    o.start()?;
+    let second = Owner::open(&s.0, s.profile("persistent", A));
+    assert!(second.is_err(), "a second owner must not be able to open the ledger");
+    Ok(())
+}
+
+#[test]
+fn b2r_adversarial_fault_in_the_evidence_write_rolls_back_the_lease() -> Result<()> {
+    let s = Sandbox::new();
+    let mut o = s.approved("persistent")?;
+    o.start()?;
+    o.ledger.db.execute_batch(
+        "CREATE TRIGGER inject_evidence_failure BEFORE UPDATE OF descendants ON runtime BEGIN SELECT RAISE(ABORT, 'injected evidence failure'); END;",
+    )?;
+    assert!(o.close().is_err());
+    // The lease transition happened first and must have been rolled back.
+    assert_eq!(lease(&o), "HELD");
+    assert_eq!(read(&o, "SELECT descendants FROM runtime"), "NOT_ASSESSED");
+    assert_eq!(read(&o, "SELECT COALESCE(reason,'NULL') FROM runtime"), "NULL");
+    Ok(())
+}
+
+#[test]
+fn b2r_adversarial_fault_in_the_quarantine_write_rolls_back_the_evidence() -> Result<()> {
+    let s = Sandbox::new();
+    let mut o = s.approved("persistent")?;
+    o.start()?;
+    // Block the transition so the quarantine branch is the one that runs.
+    o.ledger.db.execute(
+        "INSERT INTO request(generation,id,thread) VALUES(?1,'b2r-request','b2r-thread')",
+        [o.gen],
+    )?;
+    o.ledger
+        .db
+        .execute("UPDATE request SET business='RUNNING' WHERE id='b2r-request'", [])?;
+    o.ledger.db.execute_batch(
+        "CREATE TRIGGER inject_quarantine_failure BEFORE UPDATE OF reason ON runtime BEGIN SELECT RAISE(ABORT, 'injected quarantine failure'); END;",
+    )?;
+    assert!(o.close().is_err());
+    // Nothing may survive: the evidence write and the quarantine are one unit.
+    assert_eq!(lease(&o), "HELD");
+    assert_eq!(read(&o, "SELECT descendants FROM runtime"), "NOT_ASSESSED");
+    assert_eq!(read(&o, "SELECT COALESCE(reason,'NULL') FROM runtime"), "NULL");
+    Ok(())
+}
+
+#[test]
+fn b2r_adversarial_fault_in_the_request_write_rolls_back_the_evidence() -> Result<()> {
+    let s = Sandbox::new();
+    let mut o = s.approved("persistent")?;
+    o.start()?;
+    o.ledger.db.execute(
+        "INSERT INTO request(generation,id,thread) VALUES(?1,'b2r-request','b2r-thread')",
+        [o.gen],
+    )?;
+    o.ledger
+        .db
+        .execute("UPDATE request SET business='RUNNING' WHERE id='b2r-request'", [])?;
+    o.ledger.db.execute_batch(
+        "CREATE TRIGGER inject_request_failure BEFORE UPDATE OF business ON request BEGIN SELECT RAISE(ABORT, 'injected request failure'); END;",
+    )?;
+    assert!(o.close().is_err());
+    assert_eq!(lease(&o), "HELD");
+    assert_eq!(read(&o, "SELECT descendants FROM runtime"), "NOT_ASSESSED");
+    Ok(())
+}
+
+#[test]
+fn b2r_adversarial_a_starting_lease_never_takes_the_quiesced_path() -> Result<()> {
+    let s = Sandbox::new();
+    let mut o = s.approved("persistent")?;
+    o.start()?;
+    // A row that is still STARTING must not be migrated to the quiesced lease.
+    o.ledger
+        .db
+        .execute("UPDATE runtime SET lease='STARTING' WHERE generation=?1", [o.gen])?;
+    assert!(o.close().is_err());
+    assert_eq!(lease(&o), "QUARANTINED");
+    assert_eq!(read(&o, "SELECT descendants FROM runtime"), "UNKNOWN");
+    Ok(())
+}
+
+#[test]
+fn b2r_adversarial_a_missing_generation_row_leaves_no_state() -> Result<()> {
+    let s = Sandbox::new();
+    let mut o = s.approved("persistent")?;
+    o.start()?;
+    o.ledger
+        .db
+        .execute("DELETE FROM runtime WHERE generation=?1", [o.gen])?;
+    // The commit must not panic and must not create anything.
+    let _ = o.close();
+    assert_eq!(read(&o, "SELECT CAST(COUNT(*) AS TEXT) FROM runtime"), "0");
+    Ok(())
+}
+
+#[test]
+fn b2r_adversarial_a_concurrent_writer_blocks_the_close_without_a_partial_write() -> Result<()> {
+    let s = Sandbox::new();
+    let mut o = s.approved("persistent")?;
+    o.start()?;
+    // A second connection holds a write transaction, so the close cannot
+    // proceed. The close must fail cleanly and leave no partial state.
+    let path = s.0.join("chat-only").join("lease.sqlite3");
+    let blocker = rusqlite::Connection::open(&path)?;
+    blocker.execute_batch("BEGIN IMMEDIATE;")?;
+    blocker.execute("UPDATE runtime SET root=root WHERE generation=?1", [o.gen])?;
+    let outcome = o.close();
+    blocker.execute_batch("ROLLBACK;")?;
+    assert!(outcome.is_err(), "the close must not succeed against a held lock");
+    assert_eq!(read(&o, "SELECT descendants FROM runtime"), "NOT_ASSESSED");
+    assert_eq!(read(&o, "SELECT COALESCE(reason,'NULL') FROM runtime"), "NULL");
+    Ok(())
+}
+
+#[test]
+fn b2r_adversarial_the_quiesce_predicate_is_keyed_to_one_generation() -> Result<()> {
+    // The lease transition is keyed on the primary key, so it can never
+    // affect more than one row, and the guard rejects anything but exactly
+    // one affected row.
+    let s = Sandbox::new();
+    let o = s.approved("persistent")?;
+    let columns: Vec<String> = o
+        .ledger
+        .db
+        .prepare("SELECT sql FROM sqlite_master WHERE name='runtime'")?
+        .query_map([], |r| r.get::<_, String>(0))?
+        .collect::<std::result::Result<Vec<String>, _>>()?;
+    let ddl = columns.first().map(String::as_str).unwrap_or_default();
+    assert!(
+        ddl.contains("generation INTEGER PRIMARY KEY"),
+        "the generation must remain the primary key: {ddl}"
+    );
+    assert!(!decision::transition_landed(2));
+    assert!(decision::transition_landed(1));
+    assert!(!decision::transition_landed(0));
+    Ok(())
+}
+
+#[test]
+fn b2r_adversarial_the_locked_feature_keys_cover_every_session_escape_path() {
+    // The locked profile must keep disabling every feature that can create
+    // a new session in the official 0.179.0 package. The official source
+    // paths that create a session are recorded in the follow-up research
+    // receipt; this test pins the feature keys that gate them.
+    let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let home = fs::read_to_string(manifest.join("src/native/chat/home.rs")).unwrap();
+    for key in [
+        "shell_tool",
+        "unified_exec",
+        "unified_exec_tty",
+        "shell_snapshot",
+        "hooks",
+        "plugin_hooks",
+        "code_mode",
+        "code_mode_host",
+        "code_mode_only",
+        "code_mode_prewarm",
+        "computer_use",
+        "browser_use",
+        "apply_patch_freeform",
+        "apps",
+        "plugins",
+        "plugin_discovery_prefetch",
+        "remote_plugin",
+        "multi_agent_v2",
+        "image_generation",
+        "in_app_browser",
+        "view_image",
+        "sleep_tool",
+        "standalone_web_search",
+        "in_app_updates",
+    ] {
+        assert!(
+            home.contains(&format!("\"{key}\"")),
+            "the locked profile must still disable {key}"
+        );
+    }
+    // Every disabled feature must be rendered into the managed config.
+    assert!(home.contains("LOCKED_DISABLED_FEATURES"));
+    assert!(home.contains("out.push_str(\"[features]\\n\");"));
+}// =========================================================================
+// PROVIDER-R2-LIFECYCLE-001 · Phase B-2 follow-up research
+// B-3 offline observation harness: a scripted process table and the
+// completeness definition that a real observation source must satisfy.
+// Test-only. Nothing here is wired into the production close path and no
+// real process table is ever read.
+// =========================================================================
+
+/// One scripted step of the synthetic process table.
+enum SnapshotStep {
+    /// The step produced a full snapshot.
+    Rows(Vec<ProcessRow>),
+    /// The step failed, timed out or returned a partial result.
+    Failure(&'static str),
+}
+
+/// A scripted process table. Each call returns the next scripted step.
+struct ScriptedTable {
+    steps: Vec<SnapshotStep>,
+    cursor: std::cell::Cell<usize>,
+}
+
+impl ScriptedTable {
+    fn new(steps: Vec<SnapshotStep>) -> Self {
+        Self {
+            steps,
+            cursor: std::cell::Cell::new(0),
+        }
+    }
+    fn calls(&self) -> usize {
+        self.cursor.get()
+    }
+}
+
+impl ProcessTable for ScriptedTable {
+    fn snapshot(&self) -> Result<Vec<ProcessRow>> {
+        let index = self.cursor.get();
+        self.cursor.set(index + 1);
+        match self.steps.get(index) {
+            Some(SnapshotStep::Rows(rows)) => Ok(rows.clone()),
+            Some(SnapshotStep::Failure(why)) => Err((*why).into()),
+            None => Err("the scripted series is exhausted".into()),
+        }
+    }
+}
+
+/// The completeness definition a real observation source must satisfy.
+///
+/// A series is complete only when every sample succeeded, the samples are
+/// strictly ordered in time, the final interval meets the settle threshold,
+/// and no attributable member was present in any sample. A series that fails
+/// any of these is incomplete and must not be read as an empty known set.
+fn b2r_series_is_complete(observations: &[Observation], settle_ms: u64) -> bool {
+    if observations.len() < 2 {
+        return false;
+    }
+    if observations.iter().any(|o| o.is_unavailable()) {
+        return false;
+    }
+    for pair in observations.windows(2) {
+        let before = pair[0].at().unwrap_or((0, 0));
+        let after = pair[1].at().unwrap_or((0, 0));
+        if after <= before {
+            return false;
+        }
+    }
+    let last = observations[observations.len() - 1].at().unwrap_or((0, 0));
+    let previous = observations[observations.len() - 2].at().unwrap_or((0, 0));
+    let elapsed_ms = match (last.0.checked_sub(previous.0), last.1.checked_sub(previous.1)) {
+        (Some(seconds), Some(nanos)) => seconds
+            .checked_mul(1000)
+            .and_then(|ms| nanos.div_euclid(1_000_000).checked_add(ms)),
+        _ => None,
+    };
+    let Some(elapsed_ms) = elapsed_ms else {
+        return false;
+    };
+    if elapsed_ms < settle_ms as i64 {
+        return false;
+    }
+    observations
+        .iter()
+        .all(|observation| observation.members().map(|m| m.is_empty()).unwrap_or(false))
+}
+
+#[test]
+fn b2r_offline_harness_classifies_complete_and_incomplete_series() {
+    let a = anchor();
+    // A complete series: two empty, strictly ordered samples beyond the
+    // settle threshold.
+    let complete = ScriptedTable::new(vec![
+        SnapshotStep::Rows(vec![]),
+        SnapshotStep::Rows(vec![]),
+    ]);
+    let first = observe(&complete, &a, (1_700_000_000, 0));
+    let second = observe(&complete, &a, (1_700_000_000, 400_000_000));
+    assert_eq!(complete.calls(), 2);
+    assert!(b2r_series_is_complete(&[first.clone(), second.clone()], 250));
+    // The empty-member fact holds for the same series.
+    assert!(members_empty(&first, &second, 250).is_some());
+
+    // A failed sample makes the series incomplete, and the failure is never
+    // collapsed into an empty set.
+    let failing = ScriptedTable::new(vec![
+        SnapshotStep::Rows(vec![]),
+        SnapshotStep::Failure("injected enumeration failure"),
+    ]);
+    let ok = observe(&failing, &a, (1_700_000_000, 0));
+    let failed = observe(&failing, &a, (1_700_000_000, 400_000_000));
+    assert!(failed.is_unavailable());
+    assert!(failed.members().is_none());
+    assert!(!b2r_series_is_complete(&[ok.clone(), failed.clone()], 250));
+    assert!(members_empty(&ok, &failed, 250).is_none());
+
+    // A member appearing in the second sample makes the series incomplete.
+    let member = ProcessRow {
+        identity: ProcessIdentity {
+            pid: 4242,
+            start: (1_700_000_000, 0),
+        },
+        ppid: 1,
+        pgid: 4242,
+        sid: 1,
+        uid: 501,
+    };
+    let churn = ScriptedTable::new(vec![
+        SnapshotStep::Rows(vec![]),
+        SnapshotStep::Rows(vec![member]),
+    ]);
+    let empty = observe(&churn, &a, (1_700_000_000, 0));
+    let occupied = observe(&churn, &a, (1_700_000_000, 400_000_000));
+    assert!(!b2r_series_is_complete(&[empty.clone(), occupied.clone()], 250));
+    assert!(members_empty(&empty, &occupied, 250).is_none());
+
+    // Samples that are not strictly ordered in time are incomplete.
+    let unordered = ScriptedTable::new(vec![
+        SnapshotStep::Rows(vec![]),
+        SnapshotStep::Rows(vec![]),
+    ]);
+    let later = observe(&unordered, &a, (1_700_000_000, 400_000_000));
+    let earlier = observe(&unordered, &a, (1_700_000_000, 0));
+    assert!(!b2r_series_is_complete(&[later, earlier], 250));
+
+    // A single sample is never a complete series.
+    let single = ScriptedTable::new(vec![SnapshotStep::Rows(vec![])]);
+    let only = observe(&single, &a, (1_700_000_000, 0));
+    assert!(!b2r_series_is_complete(&[only], 250));
+}
+
+#[test]
+fn b2r_offline_harness_exhaustion_is_a_failure_not_an_empty_set() {
+    // A source that runs out of samples must fail closed rather than report
+    // an empty known set.
+    let table = ScriptedTable::new(vec![SnapshotStep::Rows(vec![])]);
+    let first = observe(&table, &anchor(), (1_700_000_000, 0));
+    let exhausted = observe(&table, &anchor(), (1_700_000_000, 400_000_000));
+    assert!(exhausted.is_unavailable());
+    assert!(members_empty(&first, &exhausted, 250).is_none());
 }
