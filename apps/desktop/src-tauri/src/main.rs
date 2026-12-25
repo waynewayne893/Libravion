@@ -695,12 +695,42 @@ async fn updater_rollback(
     result
 }
 
+// The embedded assets are served by the Tauri custom protocol. On macOS
+// that protocol is `tauri://localhost`; on Windows the same assets are
+// served over https at `tauri.localhost`. Denying the macOS origin leaves
+// the native WKWebView on about:blank, because the app never loads its own
+// document.
+const TRUSTED_ENTRY_ORIGINS: &[(&str, &str)] =
+    &[("tauri", "localhost"), ("https", "tauri.localhost")];
+
+// The exact entry documents of the embedded single page application. Every
+// other path of the bundle stays unreachable by navigation.
+const TRUSTED_ENTRY_PATHS: &[&str] = &["/", "/index.html"];
+
 // This single-page application has no remote views or deep links.
+//
+// Only the two exact trusted origins above and the two exact entry paths
+// below may load. Credentials, queries and fragments are rejected, and every
+// other scheme, host or path stays denied. A non-default explicit port is
+// rejected as well; a default port is normalized away by the URL parser and
+// denotes the same origin, so it stays allowed.
 fn is_entry(url: &Url) -> bool {
-    matches!(
-        url.as_str(),
-        "https://tauri.localhost/" | "https://tauri.localhost/index.html"
-    )
+    if !url.username().is_empty() || url.password().is_some() || url.port().is_some() {
+        return false;
+    }
+    if url.query().is_some() || url.fragment().is_some() {
+        return false;
+    }
+    let Some(host) = url.host_str() else {
+        return false;
+    };
+    let scheme = url.scheme();
+    TRUSTED_ENTRY_ORIGINS
+        .iter()
+        .any(|(trusted_scheme, trusted_host)| {
+            scheme == *trusted_scheme && host == *trusted_host
+        })
+        && TRUSTED_ENTRY_PATHS.contains(&url.path())
 }
 
 /// Closes runtimes in order. `auth_host.close()` only runs after every other
@@ -873,11 +903,37 @@ mod tests {
 
     #[test]
     fn embedded_entry_is_allowed() {
-        for path in ["/", "/index.html"] {
-            assert!(is_entry(
-                &Url::parse(&format!("https://tauri.localhost{path}")).unwrap()
-            ));
+        for origin in ["tauri://localhost", "https://tauri.localhost"] {
+            for path in ["/", "/index.html"] {
+                assert!(
+                    is_entry(&Url::parse(&format!("{origin}{path}")).unwrap()),
+                    "{origin}{path}"
+                );
+            }
         }
+    }
+
+    #[test]
+    fn a_default_port_is_the_same_origin_and_stays_allowed() {
+        // The URL parser removes a default port, so :443 denotes the same
+        // origin as https://tauri.localhost. A non-default port is a different
+        // origin and stays denied.
+        assert!(is_entry(
+            &Url::parse("https://tauri.localhost:443/index.html").unwrap()
+        ));
+        assert!(!is_entry(
+            &Url::parse("https://tauri.localhost:8443/index.html").unwrap()
+        ));
+    }
+
+    #[test]
+    fn the_macos_custom_protocol_entry_is_not_denied() {
+        // MAC-WK-001: the macOS asset origin is the tauri custom protocol.
+        // Denying it leaves the native WKWebView on about:blank.
+        assert!(is_entry(&Url::parse("tauri://localhost/").unwrap()));
+        assert!(is_entry(
+            &Url::parse("tauri://localhost/index.html").unwrap()
+        ));
     }
 
     #[test]
@@ -891,6 +947,23 @@ mod tests {
             "https://tauri.localhost/other.html",
             "file:///C:/example.txt",
             "data:text/html,hello",
+            // The macOS custom protocol origin is trusted only for the exact
+            // entry documents.
+            "tauri://localhost/other.html",
+            "tauri://localhost/assets/index.js",
+            "tauri://localhost.example.org/",
+            "tauri://localhost:1234/",
+            "tauri://user@localhost/",
+            "tauri://localhost/?query",
+            "tauri://localhost/#fragment",
+            "tauri://localhost//evil.example/",
+            "https://tauri.localhost:8443/index.html",
+            // Neither other schemes nor lookalike hosts are trusted.
+            "http://tauri.localhost/",
+            "tauri+http://localhost/",
+            "https://tauri.localhost@evil.example/",
+            "https://evil.example/tauri.localhost/",
+            "https://tauri.localhost./",
         ] {
             assert!(!is_entry(&Url::parse(url).unwrap()), "{url}");
         }
