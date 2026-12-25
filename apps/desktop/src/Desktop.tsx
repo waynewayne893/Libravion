@@ -111,7 +111,9 @@ import {
   codexTurnsToMessages,
   dshSessionMessages,
   previewSessionsToUnified,
-  previewStreamIsActive,
+  previewStreamMatches,
+  previewStreamTargetsSession,
+  previewTurnRequiresAttention,
   verifiedNewCodexSession,
   verifiedNewPreviewSession,
   groupUnifiedSessions,
@@ -1344,12 +1346,15 @@ export function Desktop() {
   const previewLastTurn = activePreviewSession
     ? activePreviewSession.history[activePreviewSession.history.length - 1] ?? null
     : null
-  const previewUnknown = activePreviewSession?.locked || previewLastTurn?.state === 'unknown' ||
-    previewLastTurn?.state === 'pending'
+  const previewUnknown = activePreviewSession
+    ? activePreviewSession.locked ||
+      (previewLastTurn !== null && previewTurnRequiresAttention(previewLastTurn.state))
+    : false
   const previewAgentKey = activePreviewSession?.agent ?? 'dsh'
   const previewConnected = preview.snapshot?.agents?.[previewAgentKey]?.connected === true
-  const previewStreaming = previewStreamIsActive(preview.stream) && preview.stream !== null &&
-    preview.stream.agent === previewAgentKey && preview.stream.id === activePreviewSession?.id
+  const previewStreaming = previewStreamTargetsSession(
+    preview.stream, previewAgentKey, activePreviewSession?.id,
+  )
   const previewAgentName = previewAgentLabel(previewAgentKey)
   const previewManifest =
     previewAgentKey === 'antigravity'
@@ -1431,8 +1436,8 @@ export function Desktop() {
         agentId: previewAgentId(activePreviewSession.agent),
         id: activePreviewSession.id,
         editorKey: previewDraftKey(activePreviewSession),
-        stopToken: previewStreamIsActive(preview.stream) && preview.stream?.agent === activePreviewSession.agent &&
-          preview.stream.id === activePreviewSession.id ? preview.stream.request : null,
+        stopToken: previewStreamTargetsSession(preview.stream, activePreviewSession.agent, activePreviewSession.id)
+          ? preview.stream!.request : null,
         title: activePreviewSession.title,
         draft: previewDraft,
         messages: dshSessionMessages(activePreviewSession),
@@ -1453,23 +1458,15 @@ export function Desktop() {
           !preview.busy &&
           !previewStreaming,
         sendHint: activePreviewSession.configRecheckNeeded ? '模型设置待重新核对，草稿未发送。' : previewSendHint,
-        streaming:
-          previewStreamIsActive(preview.stream) && preview.stream !== null &&
-          preview.stream.agent === activePreviewSession.agent &&
-          preview.stream.id === activePreviewSession.id,
-        cancelPending:
-          previewStreamIsActive(preview.stream) && preview.stream !== null &&
-          preview.stream.agent === activePreviewSession.agent &&
-          preview.stream.id === activePreviewSession.id &&
-          preview.stream.cancelRegistered,
+        streaming: previewStreamTargetsSession(preview.stream, activePreviewSession.agent, activePreviewSession.id),
+        cancelPending: previewStreamTargetsSession(preview.stream, activePreviewSession.agent, activePreviewSession.id) &&
+          preview.stream!.cancelRegistered,
         connected: previewConnected,
         needsResume: !activePreviewSession.open,
         needsReconcile: activePreviewSession.locked,
         needsConfigRecheck: activePreviewSession.configRecheckNeeded === true,
-        streamingText:
-          preview.stream &&
-          preview.stream.agent === activePreviewSession.agent &&
-          preview.stream.id === activePreviewSession.id
+        streamingText: preview.stream &&
+          previewStreamMatches(preview.stream, activePreviewSession.agent, activePreviewSession.id)
             ? preview.stream.text
             : null,
         unknownOutcome: previewUnknown

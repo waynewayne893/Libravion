@@ -63,10 +63,17 @@ impl Events {
         self.data(kind, Value::Null);
     }
     pub fn data(&mut self, kind: &'static str, data: Value) {
+        debug_assert!(
+            !matches!(
+                crate::state_contract::classify_runtime_event(kind),
+                crate::state_contract::RuntimeEventClass::Unknown
+            ),
+            "unclassified runtime event kind: {kind}"
+        );
         self.sequence += 1;
         if let Some(sink) = &self.sink {
             sink(
-                json!({"version":1,"runtimeId":self.runtime,"seq":self.sequence,"kind":kind,
+                json!({"version":crate::state_contract::RUNTIME_EVENT_VERSION,"runtimeId":self.runtime,"seq":self.sequence,"kind":kind,
                 "sessionId":self.session,"requestId":self.request,"threadId":self.thread,"turnId":self.turn,"data":data}),
             );
         }

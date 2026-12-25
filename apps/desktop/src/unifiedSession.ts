@@ -9,38 +9,32 @@ import type { RuntimeActivityState } from './runtime'
 import { cancelBindingKey } from './harness.ts'
 import type { PreviewAgent, PreviewSession, PreviewSnapshot } from './nativePreviewModel'
 import type { AgentId } from './agentCapability'
+import {
+  previewActivity,
+  previewSessionStatus,
+  previewStreamIsActive,
+  type ActivityStage,
+  type PreviewActivityTiming,
+  type SessionActivity,
+  type SessionStatus,
+} from './stateContract.ts'
+
+export type { ActivityStage, PreviewActivityTiming, SessionActivity } from './stateContract.ts'
+export {
+  activityStageIsActive,
+  previewSessionStatus,
+  previewStreamIsActive,
+  previewStreamMatches,
+  previewStreamTargetsSession,
+  previewTurnRequiresAttention,
+} from './stateContract.ts'
 
 export type UnifiedAgentId = AgentId
 
-export type UnifiedSessionStatus = 'running' | 'needs_human' | 'idle' | 'error'
+export type UnifiedSessionStatus = SessionStatus
 
 /** The provider-level workspace scope the host actually uses for this session. */
 export type SessionWorkspaceMode = 'host-isolated-empty-runtime' | 'host-managed-preview-workspace'
-
-export type ActivityStage = 'submitting' | 'checking' | 'registered' | 'replying' | 'saving' |
-  'cancelling' | 'cancelled' | 'completed' | 'incomplete' | 'failed' | 'notSent' | 'unknown' | 'reconciling' | 'reconciled'
-
-// Only these stages describe work that is still in progress. Once the host has
-// delivered a native terminal and persisted it, the stream may still be kept
-// for display while the IPC reply is in flight, but the session itself is no
-// longer running.
-const TERMINAL_ACTIVITY_STAGES: ReadonlySet<ActivityStage> = new Set([
-  'cancelled', 'completed', 'incomplete', 'failed', 'notSent', 'unknown', 'reconciled',
-])
-
-export function activityStageIsActive(stage: ActivityStage | null | undefined): boolean {
-  return stage !== null && stage !== undefined && !TERMINAL_ACTIVITY_STAGES.has(stage)
-}
-
-export type SessionActivity = {
-  requestId: string | null
-  stage: ActivityStage
-  startedAt: number | null
-  finishedAt: number | null
-}
-export type PreviewActivityTiming = {
-  agent: PreviewAgent; id: string; request: string; startedAt: number; finishedAt: number
-}
 
 export type UnifiedSession = {
   key: string
@@ -162,38 +156,8 @@ export function codexSessionsToUnified(input: {
   }))
 }
 
-export function previewSessionStatus(session: PreviewSession, streaming: boolean): UnifiedSessionStatus {
-  if (streaming) return 'running'
-  if (session.locked) return 'needs_human'
-  const last = session.history[session.history.length - 1]
-  if (!last) return 'idle'
-  if (last.state === 'pending') return 'needs_human'
-  if (last.state === 'unknown') return 'needs_human'
-  return 'idle'
-}
-
 function activityField(activity: SessionActivity | undefined): Pick<UnifiedSession, 'activity'> {
   return activity ? { activity } : {}
-}
-
-function previewActivity(
-  session: PreviewSession,
-  stream: { request?: string; observedStage?: ActivityStage; startedAt?: number } | null,
-  timings: readonly PreviewActivityTiming[],
-): SessionActivity | undefined {
-  if (stream?.request && stream.observedStage) {
-    return { requestId: stream.request, stage: stream.observedStage, startedAt: stream.startedAt ?? null, finishedAt: null }
-  }
-  const last = session.history.at(-1)
-  if (!last) return undefined
-  const timing = timings.find(item => item.agent === session.agent && item.id === session.id && item.request === last.request)
-  const nativeCancelled = last.outcome?.businessResult === 'cancelled' &&
-    last.outcome.stopReason === 'cancelled' && last.outcome.requestId === last.request &&
-    last.outcome.sessionId === session.nativeSessionId
-  const stage: ActivityStage = last.state === 'completed' && last.outcome
-    ? nativeCancelled ? 'cancelled' : last.outcome.businessResult === 'text' ? 'completed' : 'incomplete'
-    : last.state === 'notSent' ? 'notSent' : 'unknown'
-  return { requestId: last.request, stage, startedAt: timing?.startedAt ?? null, finishedAt: timing?.finishedAt ?? null }
 }
 
 /** Every host session (DSH, Antigravity, MiniMax Code, Cursor / Grok Build) joins one list. */
@@ -231,15 +195,6 @@ export function previewSessionsToUnified(
       pinned: false,
     }
   })
-}
-
-export function previewStreamIsActive(
-  stream: { observedStage?: ActivityStage | null } | null | undefined,
-): boolean {
-  if (!stream) return false
-  // A stream without a stage is still an in-flight local submission.
-  if (stream.observedStage === undefined || stream.observedStage === null) return true
-  return activityStageIsActive(stream.observedStage)
 }
 
 function startOfDay(ts: number): number {

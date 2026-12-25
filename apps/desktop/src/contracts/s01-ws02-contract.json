@@ -1,0 +1,201 @@
+{
+  "contract": "libravion.s01-ws02.event-state",
+  "version": 1,
+  "runtime_event_version": 1,
+  "runtime_event_classes": {
+    "runtime.connecting": "runtime",
+    "connection.failed": "runtime",
+    "process.started": "process",
+    "connection.initialized": "runtime",
+    "initialization.failed": "runtime",
+    "runtime.ready": "runtime",
+    "session.checking": "session",
+    "account.checked": "session",
+    "resource.checked": "session",
+    "models.checked": "session",
+    "thread.started": "session",
+    "thread.resumed": "session",
+    "request.rejected": "turn",
+    "turn.started": "turn",
+    "text.delta": "output",
+    "provider.activity": "output",
+    "turn.completed": "turn",
+    "turn.failed": "turn",
+    "turn.unknown": "turn",
+    "reconciliation.started": "session",
+    "reconciliation.completed": "session",
+    "reconciliation.blocked": "session",
+    "approval.requested": "approval",
+    "approval.resolved": "approval",
+    "tool.started": "tool",
+    "tool.ended": "tool",
+    "cancel.requested": "cancel",
+    "cancel.deferred": "cancel",
+    "cancel.sent": "cancel",
+    "cancel.rejected": "cancel",
+    "cancel.timeout": "cancel",
+    "cancel.acknowledged": "cancel",
+    "turn.terminated": "turn",
+    "stop.confirmed": "stop",
+    "stop.unknown": "stop",
+    "engineering.requested": "engineering",
+    "file.read": "engineering",
+    "evidence.linked": "engineering",
+    "runtime.closing": "runtime",
+    "process.exit": "process",
+    "process.unknown": "process",
+    "runtime.disconnected": "runtime"
+  },
+  "runtime_turn_events": {
+    "start_or_reset": [
+      "session.checking",
+      "thread.started",
+      "thread.resumed",
+      "turn.started",
+      "reconciliation.started",
+      "request.rejected"
+    ],
+    "progress": [
+      "text.delta",
+      "provider.activity"
+    ],
+    "native_terminal_evidence": [
+      "turn.terminated"
+    ],
+    "native_failure": [
+      "turn.failed"
+    ],
+    "settlement": [
+      "turn.completed",
+      "turn.unknown",
+      "request.rejected",
+      "reconciliation.completed",
+      "reconciliation.blocked"
+    ]
+  },
+  "runtime_states": {
+    "connection_phases": [
+      "disconnected",
+      "connecting",
+      "initializing",
+      "ready",
+      "running",
+      "reconciling",
+      "closing",
+      "failed",
+      "exited_user",
+      "exited_idle",
+      "exited_cancel",
+      "exited_abnormal",
+      "process_unknown"
+    ],
+    "turn_statuses": [
+      "idle",
+      "checking",
+      "running",
+      "completed",
+      "failed",
+      "unknown",
+      "rejected",
+      "reconciling",
+      "reconciled",
+      "reconciliation_blocked"
+    ],
+    "terminal_turn_statuses": [
+      "completed",
+      "failed",
+      "unknown",
+      "rejected",
+      "reconciled",
+      "reconciliation_blocked"
+    ],
+    "activity_stages": [
+      "submitting",
+      "checking",
+      "registered",
+      "replying",
+      "saving",
+      "cancelling",
+      "cancelled",
+      "completed",
+      "incomplete",
+      "failed",
+      "notSent",
+      "unknown",
+      "reconciling",
+      "reconciled"
+    ],
+    "terminal_activity_stages": [
+      "cancelled",
+      "completed",
+      "incomplete",
+      "failed",
+      "notSent",
+      "unknown",
+      "reconciled"
+    ],
+    "session_statuses": [
+      "running",
+      "needs_human",
+      "idle",
+      "error"
+    ]
+  },
+  "preview_states": {
+    "turn_states": [
+      "pending",
+      "unknown",
+      "notSent",
+      "completed"
+    ],
+    "attention_turn_states": [
+      "pending",
+      "unknown"
+    ],
+    "terminal_turn_states": [
+      "completed",
+      "notSent",
+      "unknown"
+    ],
+    "business_results": [
+      "text",
+      "empty",
+      "truncated",
+      "refused",
+      "cancelled"
+    ],
+    "stream_kinds": [
+      "registered",
+      "delta",
+      "usage",
+      "terminal",
+      "committed",
+      "cancelRegistered",
+      "unknown",
+      "notSent"
+    ],
+    "stream_progress_kinds": [
+      "registered",
+      "delta",
+      "usage",
+      "cancelRegistered"
+    ],
+    "stream_native_terminal_kinds": [
+      "terminal"
+    ],
+    "stream_settlement_kinds": [
+      "committed",
+      "unknown",
+      "notSent"
+    ],
+    "stream_stages": {
+      "registered": "registered",
+      "delta": "replying",
+      "usage": "replying",
+      "terminal": "saving",
+      "cancelRegistered": "cancelling",
+      "unknown": "unknown",
+      "notSent": "notSent"
+    }
+  }
+}

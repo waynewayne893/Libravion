@@ -1,4 +1,12 @@
 import type { CancelTurnBinding } from './harness.ts'
+import {
+  RUNTIME_EVENT_VERSION,
+  RUNTIME_TURN_NATIVE_FAILURE_KINDS,
+  RUNTIME_TURN_SETTLEMENT_KINDS,
+  turnEventDisposition,
+  type RuntimeTurnStatus,
+  type TurnEventDisposition,
+} from './stateContract.ts'
 
 export type ProcessIdentity = {
   pid: number
@@ -58,6 +66,8 @@ export type RecordedEvent = RuntimeEvent & {
   label: string
   tone: EventTone
   isUnknownKind: boolean
+  /** Turn-state disposition: non-`apply` events are diagnostic timeline only. */
+  turnDisposition: TurnEventDisposition
 }
 
 export type ConnectionPhase =
@@ -87,17 +97,7 @@ export type ProcessStatus = {
   closeReason: string | null
 }
 
-export type TurnActivityStatus =
-  | 'idle'
-  | 'checking'
-  | 'running'
-  | 'completed'
-  | 'failed'
-  | 'unknown'
-  | 'rejected'
-  | 'reconciling'
-  | 'reconciled'
-  | 'reconciliation_blocked'
+export type TurnActivityStatus = RuntimeTurnStatus
 
 export type TurnActivity = {
   status: TurnActivityStatus
@@ -236,7 +236,7 @@ export function eventCursor() {
   let seq = 0
   return (event: RuntimeEvent) => {
     if (
-      event.version !== 1 ||
+      event.version !== RUNTIME_EVENT_VERSION ||
       !event.runtimeId ||
       !Number.isSafeInteger(event.seq) ||
       event.seq <= seq ||
@@ -708,13 +708,12 @@ export function createCodexRequest(runtimeId: string, sessionId: number, request
     },
     accept(event: RuntimeEvent) {
       if (terminal || !matches(event)) return false
-      if (['turn.completed', 'turn.unknown', 'request.rejected',
-        'reconciliation.completed', 'reconciliation.blocked'].includes(event.kind)) {
+      if (RUNTIME_TURN_SETTLEMENT_KINDS.has(event.kind)) {
         terminal = true
         return true
       }
       if (settled) return false
-      if (event.kind === 'turn.failed' || event.kind === 'turn.terminated') {
+      if (RUNTIME_TURN_NATIVE_FAILURE_KINDS.has(event.kind) || event.kind === 'turn.terminated') {
         terminated = true
         return true
       }
@@ -752,6 +751,10 @@ export function reduceRuntimeEvent(
 
   const isGap = cursorResult === 'gap'
   const meta = describeRuntimeEvent(event)
+  const turnDisposition = turnEventDisposition(
+    event.sessionId !== null ? prev.sessionTurns[event.sessionId] : undefined,
+    { kind: event.kind, requestId: event.requestId },
+  )
   const recorded: RecordedEvent = {
     ...event,
     receivedAt: nowMs,
@@ -760,6 +763,7 @@ export function reduceRuntimeEvent(
     label: meta.label,
     tone: meta.tone,
     isUnknownKind: meta.isUnknownKind,
+    turnDisposition,
   }
 
   let phase = prev.phase
@@ -791,7 +795,8 @@ export function reduceRuntimeEvent(
 
   let appendToTimeline = true
 
-  switch (event.kind) {
+  // A non-apply disposition stays only as diagnostic timeline evidence.
+  if (turnDisposition === 'apply') switch (event.kind) {
     case 'runtime.connecting':
       phase = 'connecting'
       disconnectedAt = null
@@ -863,6 +868,7 @@ export function reduceRuntimeEvent(
       }
       updateSessionTurn(cur => ({
         ...cur,
+        requestId: event.requestId ?? cur.requestId,
         threadId: event.threadId ?? cur.threadId,
         lastLabel: meta.label,
       }))
@@ -878,6 +884,7 @@ export function reduceRuntimeEvent(
       }
       updateSessionTurn(cur => ({
         ...cur,
+        requestId: event.requestId ?? cur.requestId,
         threadId: event.threadId ?? cur.threadId,
         lastLabel: meta.label,
       }))
@@ -888,6 +895,9 @@ export function reduceRuntimeEvent(
       updateSessionTurn(cur => ({
         ...cur,
         status: 'rejected',
+        requestId: event.requestId ?? cur.requestId,
+        threadId: event.threadId ?? cur.threadId,
+        turnId: event.turnId ?? cur.turnId,
         finishedAt: nowMs,
         lastLabel: meta.label,
       }))
@@ -919,6 +929,7 @@ export function reduceRuntimeEvent(
       updateSessionTurn(cur => ({
         ...cur,
         status: 'running',
+        requestId: event.requestId ?? cur.requestId,
         threadId: event.threadId ?? cur.threadId,
         turnId: event.turnId ?? cur.turnId,
         lastLabel: meta.label,
@@ -934,6 +945,7 @@ export function reduceRuntimeEvent(
       updateSessionTurn(cur => ({
         ...cur,
         status: 'running',
+        requestId: event.requestId ?? cur.requestId,
         threadId: event.threadId ?? cur.threadId,
         turnId: event.turnId ?? cur.turnId,
         deltaCount: cur.deltaCount + 1,
@@ -969,6 +981,7 @@ export function reduceRuntimeEvent(
       updateSessionTurn(cur => ({
         ...cur,
         status: 'completed',
+        requestId: event.requestId ?? cur.requestId,
         threadId: event.threadId ?? cur.threadId,
         turnId: event.turnId ?? cur.turnId,
         finishedAt: nowMs,
@@ -981,6 +994,7 @@ export function reduceRuntimeEvent(
       updateSessionTurn(cur => ({
         ...cur,
         status: 'failed',
+        requestId: event.requestId ?? cur.requestId,
         threadId: event.threadId ?? cur.threadId,
         turnId: event.turnId ?? cur.turnId,
         finishedAt: nowMs,
@@ -993,6 +1007,7 @@ export function reduceRuntimeEvent(
       updateSessionTurn(cur => ({
         ...cur,
         status: 'unknown',
+        requestId: event.requestId ?? cur.requestId,
         threadId: event.threadId ?? cur.threadId,
         turnId: event.turnId ?? cur.turnId,
         finishedAt: nowMs,
@@ -1136,11 +1151,11 @@ export function reduceRuntimeEvent(
       phase = 'reconciling'
       activeSessionId = sid ?? activeSessionId
       activeRequestId = event.requestId ?? activeRequestId
-      updateSessionTurn(() => ({
+      updateSessionTurn(cur => ({
         status: 'reconciling',
-        requestId: event.requestId,
-        threadId: event.threadId,
-        turnId: event.turnId,
+        requestId: event.requestId ?? cur.requestId,
+        threadId: event.threadId ?? cur.threadId,
+        turnId: event.turnId ?? cur.turnId,
         startedAt: nowMs,
         finishedAt: null,
         deltaCount: 0,
@@ -1151,6 +1166,7 @@ export function reduceRuntimeEvent(
       updateSessionTurn(cur => ({
         ...cur,
         status: 'reconciled',
+        requestId: event.requestId ?? cur.requestId,
         threadId: event.threadId ?? cur.threadId,
         turnId: event.turnId ?? cur.turnId,
         finishedAt: nowMs,
@@ -1162,6 +1178,7 @@ export function reduceRuntimeEvent(
       updateSessionTurn(cur => ({
         ...cur,
         status: 'reconciliation_blocked',
+        requestId: event.requestId ?? cur.requestId,
         threadId: event.threadId ?? cur.threadId,
         turnId: event.turnId ?? cur.turnId,
         finishedAt: nowMs,

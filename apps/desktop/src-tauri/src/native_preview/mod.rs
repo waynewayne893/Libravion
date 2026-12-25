@@ -8,6 +8,7 @@
 
 use crate::agent_adapter::dsh_acp::*;
 use crate::process_host::ProcessTree;
+use crate::state_contract::PreviewTurnState;
 #[cfg(not(test))]
 use crate::process_host::IntegrityLevel;
 use serde::{Deserialize, Serialize};
@@ -166,7 +167,7 @@ fn session_locked(session: &SessionRecord) -> bool {
     session
         .turns
         .iter()
-        .any(|turn| matches!(turn.state.as_str(), "pending" | "unknown") && !turn.reconciled)
+        .any(|turn| PreviewTurnState::locks_session(&turn.state, turn.reconciled))
 }
 
 fn protocol(e: AcpError) -> String {
@@ -213,8 +214,8 @@ fn load_book(path: &Path) -> Result<Book, String> {
             return Err("preview state has an empty or duplicate session id".into());
         }
         for turn in &mut session.turns {
-            if turn.state == "pending" {
-                turn.state = "unknown".into();
+            if PreviewTurnState::parse(&turn.state) == Some(PreviewTurnState::Pending) {
+                turn.state = PreviewTurnState::Unknown.as_str().into();
             }
         }
     }
@@ -2561,7 +2562,10 @@ impl Host {
         let session = &inner.book.sessions[index];
         let sid = session.native_session_id.as_deref().ok_or(UNKNOWN)?;
         let turn = session.turns.last().filter(|t| t.request == request).ok_or(UNKNOWN)?;
-        if matches!(turn.state.as_str(), "completed" | "notSent") {
+        if matches!(
+            PreviewTurnState::parse(&turn.state),
+            Some(PreviewTurnState::Completed | PreviewTurnState::NotSent)
+        ) {
             // Lost IPC response. Require the committed record on disk too.
             let stored = load_book(&self.book_path)?;
             let saved = stored.sessions.get(index).ok_or(UNKNOWN)?;
@@ -2583,7 +2587,7 @@ impl Host {
         }
         let mut next = inner.book.clone();
         let resolved = next.sessions[index].turns.last_mut().ok_or(UNKNOWN)?;
-        resolved.state = "completed".into();
+        resolved.state = PreviewTurnState::Completed.as_str().into();
         resolved.outcome = Some(outcome);
         resolved.reconciled = true;
         persist_book(&self.book_path, &next).map_err(|e| format!("{WRITE} · {e}"))?;
@@ -2741,7 +2745,7 @@ impl Host {
         inner.book.sessions[index].turns.push(TurnRecord {
             request: request.to_string(),
             prompt: text.to_string(),
-            state: "pending".into(),
+            state: PreviewTurnState::Pending.as_str().into(),
             outcome: None,
             cancel_registered: false,
             reconciled: false,
@@ -2814,12 +2818,13 @@ impl Host {
             Ok(outcome) => {
                 let mut next = inner.book.clone();
                 let turn = next.sessions[index].turns.last_mut().ok_or(UNKNOWN)?;
-                turn.state = "completed".into();
+                turn.state = PreviewTurnState::Completed.as_str().into();
                 turn.outcome = Some(outcome.clone());
                 turn.cancel_registered = cancel_registered;
                 if let Err(error) = persist_book(&self.book_path, &next) {
                     // The pending record remains authoritative, including on restart.
-                    inner.book.sessions[index].turns.last_mut().ok_or(UNKNOWN)?.state = "unknown".into();
+                    inner.book.sessions[index].turns.last_mut().ok_or(UNKNOWN)?.state =
+                        PreviewTurnState::Unknown.as_str().into();
                     event(emit, "unknown", Value::Null, outcome.message_id.as_deref());
                     return Err(format!("{WRITE} · {UNKNOWN} · {error}"));
                 }
@@ -2829,17 +2834,22 @@ impl Host {
                 Ok(())
             }
             Err(error) => {
-                let state = if submitted { "unknown" } else { "notSent" };
+                let state = if submitted {
+                    PreviewTurnState::Unknown
+                } else {
+                    PreviewTurnState::NotSent
+                };
                 let mut next = inner.book.clone();
                 if let Some(turn) = next.sessions[index].turns.last_mut() {
-                    turn.state = state.into();
+                    turn.state = state.as_str().into();
                     turn.cancel_registered = cancel_registered;
                 }
                 let saved = persist_book(&self.book_path, &next).is_ok();
                 if saved {
                     inner.book = next;
                 } else {
-                    inner.book.sessions[index].turns.last_mut().ok_or(UNKNOWN)?.state = "unknown".into();
+                    inner.book.sessions[index].turns.last_mut().ok_or(UNKNOWN)?.state =
+                        PreviewTurnState::Unknown.as_str().into();
                 }
                 // A timeout keeps the original ACP reader available for late
                 // evidence. Transport/protocol faults still quarantine the pipe.

@@ -368,6 +368,45 @@ fn failed_commit_cannot_publish_an_in_memory_terminal_or_unlock() {
 }
 
 #[test]
+fn unrecognized_persisted_turn_state_is_locked_fail_closed() {
+    let turn = |state: &str, reconciled: bool| TurnRecord {
+        request: "req".into(),
+        prompt: "prompt".into(),
+        state: state.into(),
+        outcome: None,
+        cancel_registered: false,
+        reconciled,
+    };
+    let mut session = SessionRecord {
+        id: "s".into(),
+        agent: "dsh".into(),
+        title: "t".into(),
+        project_id: None,
+        native_session_id: Some("native".into()),
+        cwd: "/tmp".into(),
+        created_at: 0,
+        model: None,
+        effort: None,
+        config: None,
+        selection_drift: None,
+        turns: vec![turn("garbled", false)],
+    };
+    assert!(session_locked(&session), "unrecognized state must lock");
+    session.turns[0].reconciled = true;
+    assert!(session_locked(&session), "reconciled flag cannot unlock an unrecognized state");
+    for state in ["completed", "notSent"] {
+        session.turns[0] = turn(state, false);
+        assert!(!session_locked(&session), "{state} is a valid settled state");
+    }
+    for state in ["pending", "unknown"] {
+        session.turns[0] = turn(state, false);
+        assert!(session_locked(&session), "{state} needs attention");
+        session.turns[0].reconciled = true;
+        assert!(!session_locked(&session), "reconciled valid pending/unknown may unlock");
+    }
+}
+
+#[test]
 fn lost_ipc_response_only_recovers_the_matching_saved_turn() {
     let h = host_for("lost-response", "normal");
     ok(&h, json!({"op":"connect","agent":"dsh"}));

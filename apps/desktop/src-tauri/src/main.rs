@@ -25,6 +25,7 @@ mod process_host;
 #[path = "process_host_unsupported.rs"]
 mod process_host;
 mod runtime;
+mod state_contract;
 mod stop;
 mod store;
 mod project_folder;

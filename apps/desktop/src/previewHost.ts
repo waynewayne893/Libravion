@@ -6,7 +6,16 @@
 // it never changes a gate, never approves a permission request and never
 // triggers a quota read for an agent whose gate is not proven.
 
-import type { ActivityStage, PreviewActivityTiming } from './unifiedSession'
+import {
+  acceptPreviewStreamFrame,
+  previewStreamDisablesCancel,
+  previewStreamObservedStage,
+  previewStreamPhase,
+  previewStreamProgress,
+  type ActivityStage,
+  type PreviewActivityTiming,
+  type PreviewStreamProgress,
+} from './stateContract.ts'
 import type { PreviewExpectedSelection } from './previewPolicy'
 import { Channel, invoke } from '@tauri-apps/api/core'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -64,32 +73,6 @@ export type PreviewHost = {
   pendingRequest: (id: string) => string | undefined
   notSentRef: { current: boolean }
   lastErrorRef: { current: string }
-}
-
-/** User facing stream phases. No engineering identifiers reach the interface. */
-const STREAM_PHASES: Record<string, string> = {
-  registered: '请求已登记',
-  delta: '正在回复',
-  usage: '正在回复',
-  terminal: '收到原生终态，正在保存',
-  committed: '已保存',
-  cancelRegistered: '取消已登记，等待原生终态',
-  unknown: '上一条指令状态尚未确认',
-  notSent: '未发送',
-}
-
-const OBSERVED_STAGES: Partial<Record<string, ActivityStage>> = {
-  registered: 'registered', delta: 'replying', usage: 'replying', terminal: 'saving',
-  cancelRegistered: 'cancelling', unknown: 'unknown', notSent: 'notSent',
-}
-
-/** `committed` carries the persisted business result; never display it as saving. */
-function committedStage(payload: unknown): ActivityStage {
-  if (payload === 'text') return 'completed'
-  if (payload === 'cancelled') return 'cancelled'
-  // empty, truncated, refused and any unrecognized result are ended without a
-  // complete textual answer. They are terminal, but not "running".
-  return 'incomplete'
 }
 
 function previewIpc<T = PreviewSnapshot>(
@@ -231,21 +214,19 @@ export function usePreviewHost(
           streamRef.current = currentStream
           cancelAvailable.current = true
           setStream(currentStream)
-          let sequence = 0
-          let terminal = false
+          let streamProgress: PreviewStreamProgress = previewStreamProgress()
           receive = frame => {
             if (finished || token !== generation.current) return
-            if (terminal && frame.kind !== 'committed') return
             if (frame.agent !== operation.agent || frame.runtime !== currentStream.runtime ||
                 frame.transport !== state.transport || frame.nativeSession !== currentStream.nativeSession) return
             if (frame.session !== operation.id) return
             if (frame.request !== operation.request) return
-            if (frame.sequence !== sequence + 1) return
-            sequence += 1
+            const verdict = acceptPreviewStreamFrame(streamProgress, frame)
+            if (!verdict.accepted) return
+            streamProgress = verdict.progress
             registered = true
             if (frame.kind === 'notSent') notSent = true
-            if (['terminal', 'committed', 'notSent', 'unknown'].includes(frame.kind)) terminal = true
-            if (terminal || frame.kind === 'cancelRegistered') cancelAvailable.current = false
+            if (previewStreamDisablesCancel(frame.kind)) cancelAvailable.current = false
             setStream(current =>
               current &&
               current.agent === operation.agent &&
@@ -254,10 +235,8 @@ export function usePreviewHost(
                 ? {
                     ...current,
                     text: current.text + (frame.kind === 'delta' && typeof frame.payload === 'string' ? frame.payload : ''),
-                    phase: STREAM_PHASES[frame.kind] ?? '处理中',
-                    observedStage: frame.kind === 'committed'
-                      ? committedStage(frame.payload)
-                      : OBSERVED_STAGES[frame.kind] ?? current.observedStage,
+                    phase: previewStreamPhase(frame.kind),
+                    observedStage: previewStreamObservedStage(frame.kind, frame.payload) ?? current.observedStage,
                     cancelRegistered:
                       current.cancelRegistered || frame.kind === 'cancelRegistered',
                   }
@@ -344,7 +323,7 @@ export function usePreviewHost(
           current && matchesPreviewTurn(current, target)
             ? {
                 ...current,
-                phase: STREAM_PHASES.cancelRegistered ?? '取消已登记，等待原生终态',
+                phase: previewStreamPhase('cancelRegistered'),
                 cancelRegistered: true,
                 observedStage: 'cancelling',
               }
