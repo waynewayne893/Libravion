@@ -78,3 +78,11 @@ Vite 测试工具尝试监听 24678 端口受到沙箱限制，SSR 测试已实�
 ### 非测试编译修正同步
 
 本批最新直接输入为 [#45 修正提交](https://github.com/kody1126/Libravion/blob/c53fca89b838962198c165883b01520d48e645fa/docs/delivery/STAGE02-A-WORKBENCH.md) `c53fca89b838962198c165883b01520d48e645fa`，合成代码 `19f0fc96e906706206f0a52ea69d7dbf7afc221c`。相对 `9235f6b84632017c41bf7d010feba42859f45d8e` 仅同步 A 的 `updates.rs` 及其记录。`git diff --check`、相对该旧 B 的 `git diff --quiet` 前端与测试路径核对、相对最新 A 的 Rust 目录逐字节核对均退出 0。前端构建与 59/59 直接复用，Rust 54/54 与两个非测试原生编译结果见 A 的补证。
+
+## 集中收尾 · 跟进 #45
+
+[Asuka 原始整改](https://github.com/waynewayne893/Libravion/issues/38#issuecomment-8090861728) · [WP-029 进度](https://github.com/waynewayne893/Libravion/issues/38#issuecomment-8090931969) · [集中收尾](https://github.com/waynewayne893/Libravion/issues/38#issuecomment-8091769409)
+
+- #47 保留原 Head `b16284a35c6acd8b828418c85339805c861872d0` 的全部提交，直接输入为 [#45 新固定头](https://github.com/kody1126/Libravion/blob/8ff28b668607dc2430c9002a7c4bebd035a886f0/docs/delivery/STAGE02-A-WORKBENCH.md) `8ff28b668607dc2430c9002a7c4bebd035a886f0`。本批代码 `f03dcae8d46c79dcee1ac09fbff3b1954d628029`，树 `8c698486bcfa6eb2a73f9ed77130e8f286a729aa`。[同步差异](https://github.com/kody1126/Libravion/compare/b16284a35c6acd8b828418c85339805c861872d0...f03dcae8d46c79dcee1ac09fbff3b1954d628029) 仅 A 的更新恢复实现、会话树测试和 A 的补证，无额外前端实现变化。PR 目标仍为 `integration/stable-stage02`，未合入主仓。
+- 本段补证前，新旧 B 相对各自 A 的增量均为 22 文件 +1080/-211。对 `c53fca89b838962198c165883b01520d48e645fa b16284a35c6acd8b828418c85339805c861872d0` 和 `8ff28b668607dc2430c9002a7c4bebd035a886f0 f03dcae8d46c79dcee1ac09fbff3b1954d628029` 各执行 `git diff --binary <A> <B> | shasum -a 256` 均退出 0，摘要同为 `87af252640cc7d610fdbd507602778183bc9eb634e126b2aca566a8eadc9d6b5`。B 自有补丁逐字节相同。
+- macOS ARM64 本地在仓库根目录运行 `npm run typecheck`、`npm run build`、`node --test --test-concurrency=1 apps/desktop/test/{stage02-workbench-activity,stage02-composer-wiring,stage02-project-session-tree,desktop-connection,desktop-no-provider,stage02-session-search,release-policy,stable-s01-ws03b-design-shell}.test.mjs`、`git diff --check`，均退出 0，Vite 1762 模块，62/62，跳过 0。单批 Vite 的测试 WebSocket 监听受沙箱限制，未影响断言。原生目录与新 A 逐字节一致，沿用其 57/57 及非测试构建。未操作真实 Provider、用户账本或 Stage 01。请 Asuka 结合 #45 的新增 A2 修正复核依赖和组合行为。
