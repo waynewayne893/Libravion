@@ -13,7 +13,7 @@ globalThis.document = {
   getElementById() { return null },
 }
 
-const { AgentBottomDock } = await loadDesktopModule('/src/AgentBottomDock.tsx')
+const { AgentBottomDock, AccountRuntimeContext } = await loadDesktopModule('/src/AgentBottomDock.tsx')
 const { commitCodexSnapshot, commitAgentAuth } = await loadDesktopModule('/src/agentAccountStore.ts')
 after(closeComponentServer)
 
@@ -37,7 +37,7 @@ const manifests = [
 ]
 
 const snapshot = {
-  schema: 1, readAt: 1900000000, connection: 'connected',
+  schema: 1, readAt: Math.floor(Date.now() / 1000), catalogEpoch: 7, connection: 'connected',
   account: {
     status: 'signedIn', type: 'chatgpt', planType: 'plus', emailMasked: 'u***@example.com',
     workspaceName: null, failure: null,
@@ -61,13 +61,16 @@ test('the dock quick card subscribes to real Codex quota snapshots and keeps mis
   commitAgentAuth(null)
   let renderer
   await act(async () => {
-    renderer = TestRenderer.create(React.createElement(AgentBottomDock, {
+    const value = { noProviderMode: false, codexDiscovered: true,
+      codexRuntime: { connected: true, blocked: false, hasModels: true, epoch: 7 } }
+    renderer = TestRenderer.create(React.createElement(AccountRuntimeContext.Provider, { value },
+      React.createElement(AgentBottomDock, {
       manifests,
       onSettings() {},
       onAgentSettings() {},
       sessions: [],
       pendingDecisions: [],
-    }))
+    })))
   })
   const codex = () => renderer.root.findByProps({ id: 'agent-dock-codex' })
   assert.match(codex().props['aria-label'], /^Codex 状态：/)

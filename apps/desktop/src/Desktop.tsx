@@ -155,6 +155,8 @@ function previewAgentId(agent: PreviewAgent): HostAgentId {
 }
 import { copyToClipboard } from './clipboard'
 import { AgentAccountCenter, AgentAccountDiagnostics } from './AgentAccountCenter'
+import { AccountRuntimeContext } from './AgentBottomDock'
+import { reconnectPreviewAccount, type ReconnectResult } from './accountReconnect'
 import { peekAgentAuth, subscribeAgentAuth } from './agentAccountStore'
 import type { AccountAgentId } from './agentAccountModel'
 import { DshFixtureDiagnostics } from './DshNativePanel'
@@ -287,6 +289,7 @@ export function Desktop() {
   const autoConnectAttempted = useRef(false)
   const autoReconnectUsed = useRef(false)
   const autoReconnectInFlight = useRef(false)
+  const accountReconnectInFlight = useRef(false)
   const [continuityObservations, setContinuityObservations] = useState<ContinuityObservationBook>(
     () => emptyContinuityObservationBook(),
   )
@@ -1377,6 +1380,7 @@ export function Desktop() {
             ? 'Codex 尚未连接本地运行时，正在自动初始化…'
             : ''
 
+  const unboundProduct = previewAgentKey === 'cursor-agent' && !previewManifest.capabilities.plainTextChat
   const previewSendHint = !previewConnected
     ? previewAgentName + ' 尚未连接本地运行时，正在自动初始化…'
     : !activePreviewSession
@@ -1441,7 +1445,7 @@ export function Desktop() {
         title: activePreviewSession.title,
         draft: previewDraft,
         messages: dshSessionMessages(activePreviewSession),
-        modelId:
+        modelId: unboundProduct ? '' :
           previewManifest.models.find(item => item.id === activePreviewSession.model)?.id ??
           activePreviewSession.model ??
           '',
@@ -1449,6 +1453,7 @@ export function Desktop() {
         canSend:
           previewDraft.trim().length > 0 &&
           previewConnected &&
+          !unboundProduct &&
           !preview.snapshot?.agents[previewAgentKey].blocked &&
           Boolean(preview.snapshot?.agents[previewAgentKey].next) &&
           !activePreviewSession.locked &&
@@ -1457,7 +1462,8 @@ export function Desktop() {
           !previewUnknown &&
           !preview.busy &&
           !previewStreaming,
-        sendHint: activePreviewSession.configRecheckNeeded ? '模型设置待重新核对，草稿未发送。' : previewSendHint,
+        sendHint: unboundProduct ? previewManifest.blockReasonUserCopy ?? '当前连接产品未知。'
+          : activePreviewSession.configRecheckNeeded ? '模型设置待重新核对，草稿未发送。' : previewSendHint,
         streaming: previewStreamTargetsSession(preview.stream, activePreviewSession.agent, activePreviewSession.id),
         cancelPending: previewStreamTargetsSession(preview.stream, activePreviewSession.agent, activePreviewSession.id) &&
           preview.stream!.cancelRegistered,
@@ -1707,7 +1713,8 @@ export function Desktop() {
     projectId: number | null,
   ): Promise<boolean | 'unknown'> {
     const prompt = text.trim()
-    if (!prompt || !validComposerProject(projectId)) return false
+    if (!prompt || !validComposerProject(projectId) ||
+        (agent === 'cursor-agent' && !cursorManifest.capabilities.plainTextChat)) return false
     const start = ++latestComposerStart.current
     const navigation = projectNavigationVersion.current
     const agentName = previewAgentLabel(agent)
@@ -1798,6 +1805,7 @@ export function Desktop() {
       return false
     }
     const agent = target.agent
+    if (agent === 'cursor-agent' && !cursorManifest.capabilities.plainTextChat) return false
     const agentName = previewAgentLabel(agent)
     const state = preview.snapshot?.agents?.[agent]
     const request = state?.next ?? null
@@ -1883,14 +1891,19 @@ export function Desktop() {
     setPreviewNotice(null)
   }
 
-  async function reconnectAccountAgent(agent: AccountAgentId) {
-    if (agent === 'codex') {
-      await reconnectCodex()
-      return
+  async function reconnectAccountAgent(agent: AccountAgentId, signal: AbortSignal): Promise<ReconnectResult> {
+    if (accountReconnectInFlight.current || preview.loading) return 'busy'
+    if (noProviderMode !== false || signal.aborted) return 'disconnectUnknown'
+    accountReconnectInFlight.current = true
+    try {
+      if (agent === 'codex') return await reconnectCodex() ? 'connected' : 'connectUnknown'
+      const host: PreviewAgent = agent === 'cursor' ? 'cursor-agent' : agent === 'deepseek-harness' ? 'dsh' : agent
+      const result = await reconnectPreviewAccount(host, preview.snapshot, preview.run, signal)
+      if (result === 'connected') setPreviewNotice(null)
+      return result
+    } finally {
+      accountReconnectInFlight.current = false
     }
-    const host: PreviewAgent = agent === 'cursor' ? 'cursor-agent' : agent === 'deepseek-harness' ? 'dsh' : agent
-    await preview.run({ op: 'disconnect', agent: host })
-    await connectPreviewAgent(host)
   }
 
   async function disconnectPreviewAgent(agent: PreviewAgent) {
@@ -1933,7 +1946,7 @@ export function Desktop() {
     setLastExit(null)
     autoReconnectUsed.current = false
     autoConnectAttempted.current = true
-    await run('正在重新连接 Codex', connectCodex)
+    return run('正在重新连接 Codex', connectCodex)
   }
 
   async function copyDiagnosticBundle() {
@@ -1982,19 +1995,22 @@ export function Desktop() {
 
   // Account, billing source and quota for every Agent. The panel keeps the
   // "Agent 与账户" tab as its only surface and reads nothing until asked.
+  const accountHost = {
+    noProviderMode,
+    codexDiscovered: adapter?.executable ? true : adapter?.blocked === false ? false : undefined,
+    codexRuntime: { connected: isConnectedPhase(activityState.phase), epoch: catalogEpoch,
+      hasModels: models.length > 0, blocked: stopBlocked || !chatAdmitted },
+  }
   const agentAccountPanel = (
     <AgentAccountCenter
       googleIdentity={googleIdentity}
       manifests={manifests}
-      codexDiscovered={adapter?.executable ? true : adapter?.blocked === false ? false : undefined}
+      {...accountHost}
       codexBusy={Boolean(busy || unresolved || activityState.phase === 'process_unknown')}
       previewBusy={Boolean(preview.busy || preview.stream)}
       previewSnapshot={preview.snapshot}
-      codexRuntime={{ connected: isConnectedPhase(activityState.phase), epoch: catalogEpoch,
-        hasModels: models.length > 0, blocked: stopBlocked || !chatAdmitted }}
-      noProviderMode={noProviderMode}
-      onReconnectAgent={agent => { void reconnectAccountAgent(agent) }}
-      onAfterAuthProbe={() => { void preview.run({ op: 'status' }) }}
+      onReconnectAgent={reconnectAccountAgent}
+      onAfterAuthProbe={async () => { await preview.run({ op: 'status' }) }}
     />
   )
 
@@ -2415,7 +2431,7 @@ export function Desktop() {
     <p className="alpha2-side-empty">请选择一个项目，或从左侧新建一个通用项目。</p>
   )
   return (
-    <>
+    <AccountRuntimeContext.Provider value={accountHost}>
       <Alpha2App
         googleIdentity={googleIdentity}
         light={light}
@@ -2648,6 +2664,6 @@ export function Desktop() {
           </form>
         </Dialog>
       )}
-    </>
+    </AccountRuntimeContext.Provider>
   )
 }

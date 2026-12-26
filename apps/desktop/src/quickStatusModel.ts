@@ -18,6 +18,7 @@ import {
   type Tone,
 } from './agentAccountModel.ts'
 import type { PreviewSnapshot } from './nativePreviewModel'
+import { describeConnection, type AccountHost } from './accountConnection.ts'
 import type { UnifiedSession } from './unifiedSession'
 import type { PendingDecision } from './GlobalActivityDrawer'
 
@@ -56,6 +57,7 @@ export type QuickStatus = {
 }
 
 export type QuickStatusInput = {
+  accountHost?: Pick<AccountHost, 'codexRuntime' | 'codexDiscovered' | 'noProviderMode'>
   manifests: readonly AgentCapabilityManifest[]
   snapshot?: CodexAccountSnapshot | null | undefined
   preview?: PreviewSnapshot | null | undefined
@@ -128,22 +130,28 @@ export function buildQuickStatuses(input: QuickStatusInput): Partial<Record<Agen
   for (const manifest of input.manifests) {
     const status = presentAgentStatus(manifest)
     const row = byAgent.get(manifest.agentId)
+    const evidence = row && describeConnection(row, {
+      noProviderMode: null, ...input.accountHost,
+      previewSnapshot: input.preview ?? null, manifests: input.manifests,
+    }, input.auth ?? null, input.snapshot ?? null, input.nowMs)
+    const historical = evidence?.historical
+    const shared = manifest.agentId === 'cursor-agent'
     result[manifest.agentId] = {
       agentId: manifest.agentId,
       displayName: manifest.displayName,
-      connectionLabel: status.label,
-      connectionTone: status.tone,
-      connectionReason: status.reason,
-      accountLabel: row?.login.label ?? '未接入',
-      accountDetail: row ? accountDetail(row) : '暂未接入此 Agent。',
-      accountTone: row?.login.tone ?? 'is-idle',
-      billingLabel: row?.billing.label ?? '未知',
-      quotaLabel: row?.quota.label ?? '未接入',
-      quotaLines: row?.lines ?? [],
-      quotaTone: row?.quota.tone ?? 'is-idle',
+      connectionLabel: shared ? evidence?.connection ?? '未知' : status.label,
+      connectionTone: shared && status.tone === 'is-ready' ? 'is-idle' : status.tone,
+      connectionReason: shared ? evidence?.reason ?? status.reason : status.reason,
+      accountLabel: historical ? '未确认登录' : row?.login.label ?? '未接入',
+      accountDetail: historical ? '上次记录无法证明当前连接的授权与计费。' : row ? accountDetail(row) : '暂未接入此 Agent。',
+      accountTone: historical ? 'is-idle' : row?.login.tone ?? 'is-idle',
+      billingLabel: historical ? '未知' : row?.billing.label ?? '未知',
+      quotaLabel: historical ? '未知' : row?.quota.label ?? '未接入',
+      quotaLines: historical ? [] : row?.lines ?? [],
+      quotaTone: historical ? 'is-idle' : row?.quota.tone ?? 'is-idle',
       readAt: manifest.agentId === 'codex' ? input.snapshot?.readAt ?? null : null,
       tasks: taskStatus(manifest.agentId, input.sessions, input.pendingDecisions),
-      modelCount: manifest.models.length,
+      modelCount: shared ? 0 : manifest.models.length,
     }
   }
   return result
