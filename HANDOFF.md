@@ -1,10 +1,10 @@
 # 当前交接
 
-## Stage 02 · 日常工作台组合候选 · 2026-12-26
+## Stage 02 · 集中收尾候选 · 2026-12-26
 
-- [#48](https://github.com/waynewayne893/Libravion/pull/48) 包含 #45、#46、#47 的提交。输入 `8ae6c3433dce643f282cd8650707f000cc1a183e`，固定代码 `cdd82ee4e81269a2b9763001591a1567d22bd732`。详见[交付矩阵、入口与回滚](docs/delivery/LIBRAVION-STAGE02-FINAL-DELIVERY.md)和[本机证据](docs/delivery/evidence/STAGE02-DAILY-WORKBENCH.json)。最终文档提交以 [#38](https://github.com/waynewayne893/Libravion/issues/38) 回执为准。
-- 实施者自测含 362 项前端、119 项定向 Rust、修复后恢复复验和 macOS ARM64 隐藏 Tauri 三轮合成冷启动。Windows 仅交叉构建。Asuka 已复验 A4 和 C1/C2，其余增量交 Asuka 审计。Human 保留合并、实机验收、真实运行和发布决定。
-- 迁移到 SQLite 10 与 Preview 2 前需可验证的备份。保留恢复归档，禁止就地降级。Stage 01 正式冻结后再协调启动互锁和迁移顺序。AUTH-B3 REJECTED，AUTH-B4-T1A HOLD。
+- [#48](https://github.com/waynewayne893/Libravion/pull/48) 第二轮固定代码 `765797c76cd2561e32154011f60e6d886085e4f2`，输入 `8ae6c3433dce643f282cd8650707f000cc1a183e`。#45 `8ff28b668607dc2430c9002a7c4bebd035a886f0` → #47 `349a6f4b0b55395c065173bcd4ee83699cda5685`，#46 保持 `ddea570aa07b98ca3898bcf62bc838b222783fc1`。参见[六项整改与回滚](docs/delivery/LIBRAVION-STAGE02-FINAL-DELIVERY.md)和[第二轮本机证据](docs/delivery/evidence/STAGE02-WP029-CLOSURE.json)。已保留[第一轮证据](docs/delivery/evidence/STAGE02-DAILY-WORKBENCH.json)。最终文档提交见 [#38](https://github.com/waynewayne893/Libravion/issues/38)。
+- 已修复迁移中断后更新状态缺失时误开空库。证据冲突时保留原库、恢复归档和标记，禁止清空状态或就地降级。执行者前端全量 365/365、合成 IPC 子集 59/59、Rust 定向 122/122，macOS ARM64 隐藏 Tauri 三轮冷启动与 SQLite 复验通过，Windows 仅交叉构建。
+- Asuka 已复验 A4 与 C1/C2。请增量复验 A1–A3、B 依赖和组合。Stage 01 冻结后再协调互锁与迁移顺序。AUTH-B3 REJECTED，AUTH-B4-T1A HOLD。Human 保留合并、真实运行与发布决定。
 
 ## LIBRAVION-PREVIEW-004-WP01 · Preview.4 UI 与基础工程专项（DSH，进行中，待复核）
 
