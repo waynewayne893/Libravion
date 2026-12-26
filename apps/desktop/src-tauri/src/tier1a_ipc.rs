@@ -852,18 +852,22 @@ mod mac {
         let domain_root = data_root.join("providers").join("codex").join("tier1a-v1");
         ensure_private_dir(&domain_root)
             .map_err(|e| format!("更新互锁阻断：Tier 1A 隔离目录校验失败（{e}）"))?;
-        let db_exists = check_no_symlink_components(&domain_root, &[LEDGER_FILE])
-            .map_err(|e| format!("更新互锁阻断：{e}"))?;
-        if !db_exists {
-            for sidecar in ["lease.sqlite3-wal", "lease.sqlite3-shm", "lease.sqlite3-journal"] {
-                if domain_root.join(sidecar).exists() {
-                    return Err("更新互锁阻断：检测到孤立的 Tier 1A 账本附属文件".into());
-                }
-            }
-            return Ok(());
-        }
+        // Tier1aLedger::open locks the directory before creating the database.
+        // An absent database alone cannot rule out an initializing owner.
         let _owner = open_domain_lock(&domain_root, 0)
             .map_err(|e| format!("更新互锁阻断：{e}"))?;
+        let db_exists = check_no_symlink_components(&domain_root, &[LEDGER_FILE])
+            .map_err(|e| format!("更新互锁阻断：{e}"))?;
+        for sidecar in ["lease.sqlite3-wal", "lease.sqlite3-shm", "lease.sqlite3-journal"] {
+            let present = check_no_symlink_components(&domain_root, &[sidecar])
+                .map_err(|e| format!("更新互锁阻断：{e}"))?;
+            if present && !db_exists {
+                return Err("更新互锁阻断：检测到孤立的 Tier 1A 账本附属文件".into());
+            }
+        }
+        if !db_exists {
+            return Ok(());
+        }
         let db_path = domain_root.join(LEDGER_FILE);
         let db = Connection::open_with_flags(
             &db_path,
@@ -1253,6 +1257,68 @@ mod tests {
     }
 
     #[test]
+    fn f01_live_boot_rejects_same_session_with_matching_evidence() {
+        let root = unique_dir("f01-live-boot");
+        let surface = Tier1aSurfaceState::from_data_root(&root);
+        let boot = mac::current_boot_uuid().unwrap();
+        let pin = "a".repeat(64);
+        let cfg = b"sandbox_mode = 'read-only'\n";
+        seed_ledger_held(&surface, &boot, &pin, &sha256_hex(cfg));
+        write_recovery_evidence(&surface.domain_root, &pin, cfg);
+
+        let err = surface.recover_reboot_live_with_bound(None).unwrap_err();
+        assert!(err.to_string().contains("kern.bootsessionuuid 未变化"));
+        assert!(surface.status_with_bound(None).unwrap().reboot_recovery_required);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn f01_live_boot_recovers_synthetic_prior_session_once() {
+        let root = unique_dir("f01-prior");
+        let surface = Tier1aSurfaceState::from_data_root(&root);
+        let boot = mac::current_boot_uuid().unwrap();
+        let mut prior = boot.clone();
+        prior.replace_range(..1, if boot.starts_with('1') { "2" } else { "1" });
+        let pin = "a".repeat(64);
+        let cfg = b"sandbox_mode = 'read-only'\n";
+        seed_ledger_held(&surface, &prior, &pin, &sha256_hex(cfg));
+        write_recovery_evidence(&surface.domain_root, &pin, cfg);
+
+        let result = surface.recover_reboot_live_with_bound(None).unwrap();
+        assert_eq!(result.recovered_count, 1);
+        assert_eq!(result.snapshot.latest_lease.as_deref(), Some(LEASE_RECOVERED));
+        assert_eq!(surface.recover_reboot_live_with_bound(None).unwrap().recovered_count, 0);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn f02_update_interlock_checks_owner_and_sidecars_before_first_database() {
+        let root = unique_dir("f02-init");
+        let surface = Tier1aSurfaceState::from_data_root(&root);
+        let domain = &surface.domain_root;
+        mac::create_private_dir_chain(domain).unwrap();
+        assert!(check_update_interlock(&root).is_ok());
+        {
+            let owner = fs::File::open(domain).unwrap();
+            owner.try_lock().unwrap();
+            assert!(check_update_interlock(&root).unwrap_err().contains("锁争用"));
+            assert_eq!(active_update_blockers(&root).len(), 1);
+        }
+        for name in ["lease.sqlite3-wal", "lease.sqlite3-shm", "lease.sqlite3-journal"] {
+            let path = domain.join(name);
+            fs::write(&path, b"").unwrap();
+            assert!(check_update_interlock(&root).is_err());
+            fs::remove_file(&path).unwrap();
+            symlink("missing", &path).unwrap();
+            assert!(check_update_interlock(&root).is_err());
+            fs::remove_file(path).unwrap();
+        }
+        assert!(check_update_interlock(&root).is_ok());
+        assert_eq!(fs::read_dir(domain).unwrap().count(), 0);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn f02_update_interlock_blocks_quarantined_residual_unknown_corrupt_symlink_and_lock() {
         let root = unique_dir("f02");
         let surface = Tier1aSurfaceState::from_data_root(&root);
@@ -1282,6 +1348,13 @@ mod tests {
         surface
             .recover_reboot_with_verified_evidence(boot2, &pin, &cfg, None, false)
             .unwrap();
+        assert!(check_update_interlock(&root).is_ok());
+
+        // Even with a valid idle database, reject dangling sidecar links.
+        let journal = surface.domain_root.join("lease.sqlite3-journal");
+        symlink("missing", &journal).unwrap();
+        assert!(check_update_interlock(&root).unwrap_err().contains("符号链接"));
+        fs::remove_file(journal).unwrap();
         assert!(check_update_interlock(&root).is_ok());
 
         // Known residual -> blocked.
