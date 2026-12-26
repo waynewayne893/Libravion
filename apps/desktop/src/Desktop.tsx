@@ -96,6 +96,8 @@ import { rememberLocation, restoreLocation, type HostSelection, type WorkspaceLo
 import { Alpha2App, type CodexSessionViewModel, type PreviewSessionViewModel } from './Alpha2App'
 import { useGoogleIdentity } from './googleIdentity'
 import { usePreviewHost } from './previewHost'
+import { publicReplyDelta } from './executionVisibilityModel'
+import { conversationExecution, useWorkbenchActivity } from './workbenchActivity'
 import {
   agyIsolationGate,
   buildAgyManifest,
@@ -242,7 +244,6 @@ export function Desktop() {
   const codexRequest = useRef<ReturnType<typeof createCodexRequest> | null>(null)
   const cancelSentRef = useRef<string | null>(null)
   const [sentCancelKey, setSentCancelKey] = useState<string | null>(null)
-  const [activity, setActivity] = useState('')
   const [activityState, setActivityState] = useState<RuntimeActivityState>(() =>
     createActivityState(),
   )
@@ -1099,7 +1100,6 @@ export function Desktop() {
     if (!keepRuntimeForRetry) runtime.current = ''
     setModels([])
     setCatalogEpoch(null)
-    setActivity('')
   }
 
   function disconnect() {
@@ -1136,7 +1136,6 @@ export function Desktop() {
       await invoke('cancel_turn', { binding })
       if (owner !== codexRequest.current || !owner.ownsStop(binding)) return
       setActivityState(prev => markCancelInvokeAccepted(prev, binding))
-      setActivity('已受理取消请求，等待原生中断')
     } catch (e) {
       if (owner !== codexRequest.current || !owner.ownsStop(binding)) return
       setError(`取消请求失败：${String(e)}`)
@@ -1202,32 +1201,8 @@ export function Desktop() {
         return
       }
       if (lifecycle || owner?.settled) return
-      const labels: Record<string, string> = {
-        'session.checking': '正在检查会话',
-        'account.checked': '已核验登录',
-        'resource.checked': '已核验普通额度',
-        'models.checked': '已核验模型',
-        'thread.resumed': '已接续原生线程',
-        'thread.started': '已建立原生线程',
-        'turn.started': '原生轮次已开始',
-        'provider.activity': '正在接收消息',
-        'cancel.requested': '已登记取消请求',
-        'cancel.acknowledged': '原生已回执取消（等待终态）',
-        'turn.terminated': '原生轮次已终结',
-        'approval.requested': '收到原生审批请求（真实环境自动拒绝）',
-        'approval.resolved': '已本地拒绝审批请求',
-        'tool.started': '检测到未授权工具活动，正在中止',
-        'tool.ended': '工具活动已结束',
-        'reconciliation.started': '正在核对原生记录',
-        'reconciliation.completed': '对账完成',
-        'reconciliation.blocked': '对账未通过',
-      }
-      const label = labels[event.kind]
-      if (label) setActivity(label)
-      if (event.kind === 'text.delta' && event.data?.text) {
-        const part = event.data.text
-        setDelta(prev => prev + part)
-      }
+      const part = publicReplyDelta(event)
+      if (part) setDelta(prev => prev + part)
     }
     try {
       const catalog = await invoke<Catalog>('connect', { events })
@@ -1372,6 +1347,20 @@ export function Desktop() {
     : !activePreview && session
       ? 'codex:' + session.id
       : null
+  const workbench = useWorkbenchActivity(unifiedSessions, activityState, nowMs, item => {
+    if (noProviderMode) return null
+    if (item.agentId === 'codex') {
+      const binding = activityState.activeTurnBinding
+      return { kind: 'codex', runtime: activityState, capState: capabilityState,
+        ownsStop: !!binding && runtime.current === binding.runtimeId &&
+          codexRequest.current?.ownsStop(binding) === true,
+        turnActive, sentCancelKey: cancelSentRef.current }
+    }
+    return preview.stream ? { kind: 'preview', stream: preview.stream, cancelAvailable: preview.canCancel() } : null
+  })
+  const visibleSession = unifiedSessions.find(item => item.key === activeSessionKey)
+  const execution = conversationExecution(visibleSession,
+    visibleSession && workbench.bySession.get(visibleSession.key), activityState)
   const workspaceError = navigationError || (activePreview && preview.snapshot && !activePreviewSession
     ? '这段会话暂时不可用，请重新选择。' : '')
   const workspaceReady = !switching && !workspaceError
@@ -1414,11 +1403,11 @@ export function Desktop() {
         : busy === '等待 Codex 回复' && streamingSessionId !== null && streamingSessionId !== session?.id
           ? 'Codex 正在另一段会话中执行，请等待其完成。'
           : catalogEpoch === null
-            ? 'Codex 尚未连接本地运行时，正在自动初始化…'
+            ? 'Codex 尚未连接，请在「Agent 与账户」中核对。'
             : ''
 
   const previewSendHint = !previewConnected
-    ? previewAgentName + ' 尚未连接本地运行时，正在自动初始化…'
+    ? previewAgentName + ' 尚未连接，请核对登录与连接状态。'
     : !activePreviewSession
       ? '尚未建立 ' + previewAgentName + ' 会话。'
       : activePreviewSession.locked
@@ -1457,7 +1446,7 @@ export function Desktop() {
           streaming: busy === '等待 Codex 回复' && streamingSessionId === session.id,
           streamingText:
             busy === '等待 Codex 回复' && streamingSessionId === session.id
-              ? delta || activity || busy
+              ? delta || null
               : null,
           unknownOutcome: unresolvedTurn
             ? {
@@ -1520,15 +1509,19 @@ export function Desktop() {
     : null
 
   const pendingDecisions: PendingDecision[] = unifiedSessions
-    .filter(item => item.status === 'needs_human')
-    .map(item => ({
+    .filter(item => item.status === 'needs_human' || workbench.bySession.get(item.key)?.status === 'WAITING_APPROVAL')
+    .map(item => workbench.bySession.get(item.key)?.status === 'WAITING_APPROVAL' ? {
+      id: item.key, typeLabel: '等待审批', risk: '请核对操作范围',
+      title: '「' + item.title + '」正在等待审批', source: '会话：' + item.title,
+      agentId: item.agentId,
+    } : {
       id: item.key,
       typeLabel: '状态待确认',
       risk: '需要人工核对',
       title: '「' + item.title + '」存在尚未确认的指令结果',
       source: '会话：' + item.title,
       agentId: item.agentId,
-    }))
+    })
 
   const changingSession = useRef(false)
   const changeSession: ChangeSession = async (target, action, projectId) => {
@@ -1627,7 +1620,6 @@ export function Desktop() {
         cancelSentRef.current = null
         setSentCancelKey(null)
         setStreamingSessionId(null)
-        setActivity('')
         const revision = projectNavigationVersion.current
         await backgroundNavigation.current
         if (projectNavigationVersion.current === revision) {
@@ -1974,7 +1966,6 @@ export function Desktop() {
         await invoke('reconcile', { runtimeId: runtime.current, session: session.id })
       } finally {
         owner.settle()
-        setActivity('')
         const revision = projectNavigationVersion.current
         const next = await read()
         if (next.session === session.id && next.turns.some(turn =>
@@ -2476,6 +2467,8 @@ export function Desktop() {
         onToggleTheme={() => setLight(value => !value)}
         manifests={manifests}
         sessions={unifiedSessions}
+        workbench={workbench}
+        execution={execution}
         archivedSessions={archivedSessions}
         onChangeSession={changeSession}
         groups={sessionGroups}

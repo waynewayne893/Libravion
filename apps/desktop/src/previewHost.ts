@@ -66,6 +66,7 @@ export type PreviewHost = {
   busy: boolean
   error: string
   stream: PreviewStream | null
+  canCancel: () => boolean
   timings: readonly PreviewActivityTiming[]
   refresh: () => Promise<void>
   run: (operation: PreviewOperation) => Promise<PreviewSnapshot | null>
@@ -394,6 +395,7 @@ export function usePreviewHost(
     return () => window.clearInterval(timer)
   }, [loading, commit])
 
-  return { snapshot, loading, busy, error, stream, timings, refresh, run, cancel, notSentRef, lastErrorRef,
+  return { snapshot, loading, busy, error, stream, canCancel: () => cancelAvailable.current,
+    timings, refresh, run, cancel, notSentRef, lastErrorRef,
     pendingRequest: id => pending.current.get(id)?.request }
 }

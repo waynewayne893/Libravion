@@ -116,6 +116,13 @@ const agySession = {
   title: 'Antigravity 会话', status: 'idle', updatedAt: 2, projectId: null, pinned: false,
 }
 
+// The component receives eligibility from Desktop, which verifies the full
+// runtime binding. This fixture exercises routing once eligibility is granted.
+function eligibleStops(...tokens) {
+  const permits = session => !!session.stopToken && tokens.includes(session.stopToken)
+  return { bySession: new Map(), canStop: permits, stillOwnsStop: permits }
+}
+
 function baseProps(overrides = {}) {
   const codexManifest = buildCodexManifest({
     models: [codexModel, plainModel],
@@ -282,9 +289,14 @@ test('a Quick Start draft stays assigned to the Agent the card explicitly select
     onStartCodexSession: async () => { destinations.push('codex'); return true },
     onStartPreviewSession: async () => { destinations.push('preview'); return true },
   }))
-  const quick = r.root.findAllByType('button').find(n => textOf(n).includes('审阅技术方案与契约'))
-  await act(async () => quick.props.onClick())
+  const quick = () => r.root.findAllByType('button').find(n => textOf(n).includes('审阅技术方案与契约'))
+  await act(async () => quick().props.onClick())
   assert.deepEqual(destinations, [], 'quick start only writes a draft')
+  const input = () => r.root.findByType('textarea')
+  await act(async () => input().props.onChange({ target: { value: '保留我实际编辑的内容' } }))
+  await act(async () => quick().props.onClick())
+  assert.equal(input().props.value, '保留我实际编辑的内容')
+  assert.deepEqual(destinations, [])
   await act(async () => r.root.findAllByType('textarea')[0].props.onKeyDown(enterEvent()))
   assert.deepEqual(destinations, ['codex'])
   await act(async () => { r.unmount() })
@@ -589,7 +601,9 @@ test('a running turn shows the stop control and a registered cancel is not a sto
     manifest,
   }
   const r = await mount(
-    baseProps({ previewView, activeSessionKey: 'dsh:dsh-s1', onStopPreview: () => calls.push('stop') }),
+    baseProps({ previewView, activeSessionKey: 'dsh:dsh-s1', onStopPreview: () => calls.push('stop'),
+      sessions: [codexSession, { ...dshSession, stopToken: 'dsh-r1', status: 'running' }, agySession],
+      workbench: eligibleStops('dsh-r1') }),
   )
   await openSession(r, 1)
   const stop = r.root.findAll(node => node.type === 'button' && textOf(node).includes('停止'))[0]
@@ -627,6 +641,7 @@ test('Preview actions retain the displayed or drawer-row session identity after 
   const sessions = [codexBackground, dshSession, background, unbound, agySession]
   const props = baseProps({
     sessions, groups: groupUnifiedSessions(sessions), previewView: view,
+    workbench: eligibleStops('codex-r3', 'dsh-r2'),
     activeSessionKey: 'dsh:dsh-s1',
     onPreviewResume: (...args) => calls.push(['resume', ...args]),
     onPreviewReconcile: (...args) => calls.push(['reconcile', ...args]),

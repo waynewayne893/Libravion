@@ -99,6 +99,7 @@ function lifecycleField(row: Pick<CodexSessionInput, 'archived' | 'lifecycleRevi
 
 export type CodexTurnInput = {
   id: number
+  requestId?: string | null
   state: 'completed' | 'unknown' | 'pending' | 'note'
 }
 
@@ -115,10 +116,12 @@ export function codexSessionStatus(
   isSelected: boolean,
   needsReview = false,
 ): UnifiedSessionStatus {
-  if (activityState.phase === 'exited_abnormal' || activityState.phase === 'process_unknown') {
-    return 'error'
-  }
   const turn = activityState.sessionTurns[sessionId]
+  // A process event belongs to a connection, not every historical session.
+  // Keep an interrupted request locked without inventing unrelated failures.
+  if ((activityState.phase === 'exited_abnormal' || activityState.phase === 'process_unknown') &&
+      ((isSelected && busy) || turn?.status === 'running' || turn?.status === 'checking' ||
+        turn?.status === 'reconciling')) return 'needs_human'
   if (turn && (turn.status === 'running' || turn.status === 'checking')) return 'running'
   if (isSelected && busy) return 'running'
   if (turn?.status === 'unknown' || turn?.status === 'reconciliation_blocked') return 'needs_human'
@@ -145,6 +148,15 @@ function codexActivity(turn: RuntimeActivityState['activeTurn'] | undefined, sub
   return { requestId: turn.requestId, stage: stages[turn.status], startedAt: turn.startedAt, finishedAt: turn.finishedAt }
 }
 
+// After restart only the selected conversation's ledger is available. Notes
+// have no request and must not create an apparent completed Agent task.
+function ledgerActivity(turns: readonly CodexTurnInput[]): SessionActivity | undefined {
+  const turn = turns.findLast(item => item.state !== 'note')
+  if (!turn?.requestId) return undefined
+  return { requestId: turn.requestId, stage: turn.state === 'completed' ? 'completed' : 'unknown',
+    startedAt: null, finishedAt: null }
+}
+
 export function codexSessionsToUnified(input: {
   sessions: readonly CodexSessionInput[]
   turns: readonly CodexTurnInput[]
@@ -161,7 +173,8 @@ export function codexSessionsToUnified(input: {
     sourceId: String(session.id),
     title: session.name,
     ...lifecycleField(session, session.turnCount),
-    ...activityField(codexActivity(input.activityState.sessionTurns[session.id], input.submittingSessionId === session.id)),
+    ...activityField(codexActivity(input.activityState.sessionTurns[session.id], input.submittingSessionId === session.id)
+      ?? (input.selectedSessionId === session.id ? ledgerActivity(input.turns) : undefined)),
     status: codexSessionStatus(
       session.id,
       session.id === input.selectedSessionId ? input.turns : [],

@@ -8,6 +8,11 @@
 //     never be described as paused or resumable.
 
 import { useMessageInput } from './useMessageInput'
+import { ComposerShortcutHint } from './ComposerShortcutHint'
+import { ExecutionVisibilityPanel } from './ExecutionVisibilityPanel'
+import { conversationText } from './conversationText'
+import type { ConversationExecution } from './workbenchActivity'
+import './composer.css'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { AlertTriangle, ArrowUp, Info, Square, XOctagon } from 'lucide-react'
 import { AgentBadge, AgentPicker } from './AgentPicker'
@@ -25,10 +30,11 @@ export type UnifiedSessionViewProps = {
   agentId: AgentId
   draft: string
   onDraftChange: (value: string) => void
-  onSend: () => void
+  onSend: () => void | Promise<void>
   canSend: boolean
   sendHint: string
   streamingText?: string | null
+  execution?: ConversationExecution | null
   /** True while the Agent is producing an answer. */
   streaming?: boolean
   stopReady?: boolean
@@ -64,6 +70,7 @@ export function UnifiedSessionView({
   canSend,
   sendHint,
   streamingText,
+  execution,
   streaming = false,
   stopReady = true,
   cancelPending = false,
@@ -79,46 +86,59 @@ export function UnifiedSessionView({
   lockedNotice,
   notice,
 }: UnifiedSessionViewProps) {
-  const { field, submit } = useMessageInput(
-    draft, onDraftChange, canSend && !disabled && !streaming, onSend,
+  const { field, submit, shortcutHint, canSubmit } = useMessageInput(
+    draft, onDraftChange, canSend && !streaming, onSend, disabled,
   )
   const end = useRef<HTMLDivElement>(null)
 
+  const follow = useRef(true)
+  const lastMessage = messages.at(-1)
+  const answer = streamingText ? conversationText(streamingText, streaming) : ''
   useEffect(() => {
+    if (!follow.current) return
     const anchor = end.current as { scrollIntoView?: (arg: unknown) => void } | null
     if (anchor && typeof anchor.scrollIntoView === 'function') {
       anchor.scrollIntoView({ block: 'end' })
     }
-  }, [messages, streamingText])
+  }, [lastMessage?.id, lastMessage?.text, streamingText, execution?.request, execution?.stage])
 
   const messageClass = (message: UnifiedMessage) =>
     'alpha2-message is-' + message.role + (message.state === 'not_sent' ? ' is-not-sent' : '')
 
   return (
     <div className="alpha2-session" aria-label={title}>
-      <div className="alpha2-stream">
+      <div className="alpha2-stream" onScroll={({ currentTarget }) => {
+        follow.current = currentTarget.scrollHeight - currentTarget.scrollTop - currentTarget.clientHeight < 64
+      }}>
         <div className="alpha2-stream-inner">
-          {messages.length === 0 && (
+          {messages.length === 0 && !streaming && !execution && (
             <p className="alpha2-stream-empty">这段会话还没有消息。</p>
           )}
-          {messages.map(message => (
-            <article key={message.id} className={messageClass(message)}>
-              {message.role === 'user' ? (
-                <div className="alpha2-bubble">{message.text}</div>
-              ) : (
-                <>
-                  <div className="alpha2-message-head">
-                    <AgentBadge manifest={manifest} size="lg" />
-                    <strong>{manifest.displayName}</strong>
-                    {message.state === 'not_sent' && (
-                      <span className="alpha2-message-tag">未发送</span>
-                    )}
-                  </div>
-                  <div className="alpha2-message-body">{message.text}</div>
-                </>
-              )}
-            </article>
-          ))}
+          {messages.map(message => {
+            if (message.role === 'system') return null
+            const text = message.role === 'user' ? message.text : conversationText(message.text)
+            if (!text.trim()) return null
+            return (
+              <article key={message.id} className={messageClass(message)}>
+                {message.role === 'user' ? (
+                  <div className="alpha2-bubble">{message.text}</div>
+                ) : (
+                  <>
+                    <div className="alpha2-message-head">
+                      <AgentBadge manifest={manifest} size="lg" />
+                      <strong>{manifest.displayName}</strong>
+                      {message.state === 'not_sent' && (
+                        <span className="alpha2-message-tag">未发送</span>
+                      )}
+                    </div>
+                    <div className="alpha2-message-body">{text}</div>
+                  </>
+                )}
+              </article>
+            )
+          })}
+
+          {execution && <ExecutionVisibilityPanel key={execution.request} input={execution.input} conversation={execution} />}
 
           {unknownOutcome && (
             <div className="alpha2-inline alpha2-inline-warn" role="status">
@@ -147,7 +167,7 @@ export function UnifiedSessionView({
                   {processExit.exitCode === null ? '' : '（退出码 ' + processExit.exitCode + '）'}
                 </strong>
                 <p>
-                  当前执行已中断，<strong>无法自动续跑</strong>。请重新连接 Agent 后发送新指令，或在开发者诊断中查看退出原因。
+                  已发出的任务<strong>无法自动续跑</strong>。请先核对结果，再决定是否重新连接。
                 </p>
               </div>
               <span className="alpha2-inline-actions">
@@ -165,17 +185,17 @@ export function UnifiedSessionView({
             </div>
           )}
 
-          {streamingText !== null && streamingText !== undefined && (
+          {answer.trim() && (
             <article className="alpha2-message is-assistant is-streaming">
               <div className="alpha2-message-head">
                 <AgentBadge manifest={manifest} size="lg" />
                 <strong>{manifest.displayName}</strong>
                 <span className="alpha2-running-note">
                   <span className="status-dot is-running" aria-hidden="true" />
-                  正在思考与生成…
+                  {streaming ? '正在回复…' : '已收到回复'}
                 </span>
               </div>
-              <div className="alpha2-message-body">{streamingText}</div>
+              <div className="alpha2-message-body">{answer}</div>
             </article>
           )}
 
@@ -189,8 +209,6 @@ export function UnifiedSessionView({
             className="alpha2-composer-input"
             aria-label="消息"
             {...field}
-            maxLength={10000}
-            disabled={disabled}
             placeholder={'继续向 ' + manifest.displayName + ' 提问…'}
           />
           <div className="alpha2-controlbar">
@@ -229,7 +247,7 @@ export function UnifiedSessionView({
                 <button
                   type="button"
                   className="primary alpha2-send"
-                  disabled={!canSend || disabled}
+                  disabled={!canSubmit}
                   onClick={submit}
                 >
                   发送
@@ -238,8 +256,8 @@ export function UnifiedSessionView({
               )}
             </div>
           </div>
+          <ComposerShortcutHint {...shortcutHint} notice={lockedNotice ? '' : sendHint} />
           {composerContext}
-          {sendHint && <p className="alpha2-compose-hint">{sendHint}</p>}
           {lockedNotice && <p className="alpha2-compose-hint is-warning">{lockedNotice}</p>}
           {notice && <p className="alpha2-compose-hint is-warning">{notice}</p>}
           {actions && <div className="alpha2-session-actions">{actions}</div>}

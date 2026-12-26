@@ -257,6 +257,34 @@ test('Codex activity and the exact stop target survive a project switch during a
     const event = { sessionId: 11, requestId, threadId: 'thread-cedar', turnId: 'turn-cedar' }
     assert.equal(buttonByText(root, '停止').props.disabled, true, 'no stop before native binding')
     await act(async () => { emit('turn.started', event) })
+    const beforeApproval = buttonByText(root, '停止')
+    assert.equal(beforeApproval.props.disabled, false)
+    const retainedStop = beforeApproval.props.onClick
+    const detail = () => root.findByProps({ 'aria-label': '执行过程' })
+    const approvalSeq = seq + 1
+    await act(async () => {
+      emit('approval.requested', { ...event, data: { action: 'write', available: true, source: 'fixture' } })
+    })
+    assert.match(textOf(detail()), /等待审批/)
+    assert.equal(buttonByText(root, '停止').props.disabled, true)
+    await act(async () => { retainedStop() })
+    assert.equal(cancelledBindings.length, 0, 'a callback captured before approval no longer owns a control')
+    await act(async () => {
+      emit('approval.resolved', { ...event, data: { source: 'fixture', requestSeq: approvalSeq, decision: 'denied' } })
+      emit('tool.ended', { ...event, data: { kind: 'fileChange', source: 'fixture', changeCount: 2,
+        status: 'declined', text: 'HIDDEN-PATCH', authorized: true } })
+      emit('text.delta', { ...event, data: { text: 'HIDDEN-REASON', itemType: 'reasoning' } })
+      emit('text.delta', { ...event, data: { text: '可见一<system-rem' } })
+    })
+    assert.doesNotMatch(textOf(root), /HIDDEN-|system-rem/)
+    await act(async () => {
+      emit('text.delta', { ...event, data: { text: 'inder>HIDDEN-MARKER</system-reminder>可见二' } })
+      emit('tool.ended', { ...event, turnId: 'wrong-turn', data: { kind: 'fileChange', changeCount: 777 } })
+    })
+    assert.equal(textOf(root).split('可见一可见二').length, 2, 'the full answer renders once, including later deltas')
+    assert.match(textOf(detail()), /审批结果.*拒绝/)
+    assert.match(textOf(detail()), /报告 2 项变更.*明细不可用/)
+    assert.doesNotMatch(textOf(root), /HIDDEN-|system-reminder|777 项变更/)
     assert.equal(buttonByText(root, '停止').props.disabled, false)
 
     await act(async () => { buttonByText(root, 'Project Birch').props.onClick() })
@@ -272,6 +300,15 @@ test('Codex activity and the exact stop target survive a project switch during a
     const drawer = root.findByProps({ 'aria-label': '全局 Agent 活动' })
     assert.match(textOf(drawer), /Cedar Chat/)
     assert.doesNotMatch(textOf(drawer), /Birch Chat/)
+    assert.doesNotMatch(textOf(root), /可见一|审批结果|报告 2 项变更/)
+    assert.match(textOf(drawer), /Project Cedar/)
+    await act(async () => { buttonByText(drawer, '打开').props.onClick() })
+    assert.equal(data.project, 41)
+    assert.equal(data.session, 11)
+    assert.match(textOf(root), /可见一可见二Cedar-only delta/)
+    assert.match(textOf(detail()), /审批结果/)
+    await act(async () => { buttonByText(root, 'Project Birch').props.onClick() })
+    await act(async () => { buttonByText(root, 'Birch Chat').props.onClick() })
     await act(async () => { buttonByText(drawer, '停止').props.onClick() })
     assert.equal(cancelledBindings.length, 1)
     assert.deepEqual(cancelledBindings[0], { runtimeId: activeRuntime, ...event })
@@ -365,6 +402,8 @@ for (const first of ['codex', 'dsh']) {
           op: 'send', ...owner, text: 'Birch DSH', selection: { model: 'ds', effort: 'high' },
         })
         await act(async () => { frame(1, null, { kind: 'registered' }) })
+        assert.match(textOf(root.findByProps({ 'aria-label': '执行过程' })), /请求已登记/)
+        assert.equal(buttonByText(root, '停止').props.disabled, true, 'a registered request is not yet a cancellable reply')
       }
       await (codexFirst ? startCodex() : startDsh())
       await click(codexFirst ? 'Project Birch' : 'Project Cedar')
@@ -383,6 +422,7 @@ for (const first of ['codex', 'dsh']) {
         frame(2, 'only-DS')
       })
       assert.match(textOf(root), codexFirst ? /only-DS/ : /only-CX/)
+      assert.match(textOf(root.findByProps({ 'aria-label': '执行过程' })), /执行中/)
       assert.doesNotMatch(textOf(root), codexFirst ? /wrong-|only-CX/ : /wrong-|only-DS/)
       await act(async () => {
         root.findAll(node => node.type === 'button' &&

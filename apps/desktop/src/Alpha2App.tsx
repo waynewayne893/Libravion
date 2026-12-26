@@ -22,6 +22,7 @@ import { HomeComposer } from './HomeComposer'
 import { CodexContextControls } from './CodexContextControls'
 import { SettingsView, type SettingsTab } from './SettingsView'
 import { UnifiedSessionView } from './UnifiedSessionView'
+import type { ConversationExecution, WorkbenchActivity } from './workbenchActivity'
 import { AgentBadge } from './AgentPicker'
 import {
   defaultThinkingFor,
@@ -91,6 +92,8 @@ export type Alpha2AppProps = {
   manifests: readonly AgentCapabilityManifest[]
   googleIdentity?: GoogleIdentityControls
   sessions: readonly UnifiedSession[]
+  workbench: WorkbenchActivity
+  execution: ConversationExecution | null
   groups: readonly UnifiedSessionGroup[]
   activeSessionKey: string | null
   destination?: WorkspaceLocation | undefined
@@ -272,16 +275,27 @@ export function Alpha2App(props: Alpha2AppProps) {
   const codexContextSession = props.sessions.find(session => session.key === props.activeSessionKey && session.agentId === 'codex')
   const codexContextProject = projects.find(project => project.id === codexContextSession?.projectId)
 
-  const runningSessions = props.sessions.filter(session => session.status === 'running')
+  const taskFor = (item: UnifiedSession) => props.workbench?.bySession.get(item.key)
+  const isActive = (item: UnifiedSession) => {
+    const state = taskFor(item)?.status
+    if (state === undefined) return item.status === 'running'
+    return state === 'RUNNING' || state === 'WAITING' || state === 'STOPPING' ||
+      item.activity?.stage === 'submitting'
+  }
+  const runningSessions = props.sessions.filter(isActive)
+  const activeSession = props.sessions.find(item => item.key === props.activeSessionKey)
+  const stopReady = !!activeSession && props.workbench?.canStop(activeSession) === true
 
   function stopSession(session: UnifiedSession) {
-    if (!session.stopToken) return
+    if (!session.stopToken || !props.workbench?.stillOwnsStop(session)) return
     if (session.agentId === 'codex') props.onStopCodex(session.sourceId, session.stopToken)
     else if (isPreviewHostAgent(session.agentId)) {
       props.onStopPreview(session.agentId, session.sourceId, session.stopToken)
     }
   }
-  const recentSessions = props.sessions.filter(session => session.status !== 'running' && session.activity !== undefined)
+  const pendingKeys = new Set(props.pendingDecisions.map(item => item.id))
+  const recentSessions = props.sessions.filter(item => !isActive(item) && !pendingKeys.has(item.key) &&
+    (taskFor(item) || item.activity || item.status === 'error'))
 
   const composerManifest =
     findComposerManifest(props.manifests, composerAgentId)
@@ -350,7 +364,12 @@ export function Alpha2App(props: Alpha2AppProps) {
   const activeDraft = useRef(composerDraft)
   const latestSubmission = useRef(0)
   const composerScopeRef = useRef(composerScope)
+  const quickFocus = useRef<string | null>(null)
   useLayoutEffect(() => {
+    if (quickFocus.current === composerScope && view === 'home') {
+      content.current?.querySelector?.<HTMLTextAreaElement>('.alpha2-home textarea')?.focus()
+    }
+    quickFocus.current = null
     activeDraft.current = composerDraft
     composerScopeRef.current = view === 'project' || view === 'home' ? composerScope : ''
   }, [composerDraft, composerScope, view])
@@ -544,10 +563,13 @@ export function Alpha2App(props: Alpha2AppProps) {
                 onModelChange={pickModel}
                 onThinkingChange={setComposerThinking}
                 text={composerText}
-                onTextChange={(value, agent) => {
+                onTextChange={(value, agent, source) => {
                   if (value) setPreferredComposerAgent(current => current ?? agent)
                   setComposerFailure(null)
-                  setComposerDrafts(current => ({ ...current, [draftScope(agent)]: { text: value } }))
+                  const key = draftScope(agent)
+                  if (source === 'quickStart' && key !== composerScope) quickFocus.current = key
+                  setComposerDrafts(current => source === 'quickStart' && current[key]?.text
+                    ? current : { ...current, [key]: { text: value } })
                 }}
                 onSubmit={submitComposer}
                 canSubmit={composerReady}
@@ -596,11 +618,11 @@ export function Alpha2App(props: Alpha2AppProps) {
                 /> : null}
                 streamingText={props.codexView.streamingText}
                 streaming={props.codexView.streaming}
-                stopReady={props.sessions.some(item => item.key === props.activeSessionKey &&
-                  item.agentId === 'codex' && !!item.stopToken)}
+                execution={props.execution}
+                stopReady={stopReady}
+                cancelPending={props.execution?.stage === 'cancelling'}
                 onStop={() => {
-                  const current = props.sessions.find(item => item.key === props.activeSessionKey)
-                  if (current?.agentId === 'codex') stopSession(current)
+                  if (activeSession?.agentId === 'codex') stopSession(activeSession)
                 }}
                 unknownOutcome={props.codexView.unknownOutcome}
                 onCheckStatus={props.onCheckStatus}
@@ -637,10 +659,11 @@ export function Alpha2App(props: Alpha2AppProps) {
                 streamingText={previewView.streamingText}
                 streaming={previewView.streaming}
                 cancelPending={previewView.cancelPending}
+                execution={props.execution}
+                stopReady={stopReady}
                 onStop={() => {
-                  if (previewView.stopToken) {
-                    props.onStopPreview(previewView.agentId, previewView.id, previewView.stopToken)
-                  }
+                  if (activeSession?.agentId === previewView.agentId && activeSession.sourceId === previewView.id &&
+                      activeSession.stopToken === previewView.stopToken) stopSession(activeSession)
                 }}
                 unknownOutcome={previewView.unknownOutcome}
                 lockedNotice={previewView.lockedNotice}
@@ -720,6 +743,9 @@ export function Alpha2App(props: Alpha2AppProps) {
           <GlobalActivityDrawer
             open={activityOpen}
             onClose={() => setActivityOpen(false)}
+            workbench={props.workbench}
+            sessions={props.sessions}
+            projects={projects}
             running={runningSessions}
             pending={props.pendingDecisions}
             recent={recentSessions}
