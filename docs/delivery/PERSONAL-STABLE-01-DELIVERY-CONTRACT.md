@@ -19,10 +19,10 @@
 
 | 步骤 | 内容 | 当前状态 | 阻塞 / 放行条件 |
 | --- | --- | --- | --- |
-| **1** | **`46cf43be` Host / Watchdog 定向独立验收**（`ab0fe487..46cf43be` 6 项增量检查，详见 [#32 8087562411](https://github.com/waynewayne893/Libravion/issues/32#issuecomment-8087562411) §3） | **待 Grok Build 执行（`WP-S01-INT-01` 前唯一剩余门禁）** | AGY 不得自审；严禁重跑 529 全量测试、D1–D3 变异循环或 `c191bea4` 审计 |
+| **1** | **`46cf43be` Host / Watchdog 定向独立验收**（`ab0fe487..46cf43be` 6 项增量检查，详见 [#32 8087562411](https://github.com/waynewayne893/Libravion/issues/32#issuecomment-8087562411) §3） | **`PASS`（[#32 8088597231](https://github.com/waynewayne893/Libravion/issues/32#issuecomment-8088597231) · 证据 `bf6b8fd2`）** | 已放行 `WP-S01-INT-01`；未授权 `AUTH-B4-T1A`、实时准入或发布 |
 | **2** | **DSH Mac `616940e1` `CONDITIONAL_PASS` 关闭条件**（见 §2.1） | **已明确 C1 / C2 / C3** | C1 在 `Personal Stable 01` 原生验收前关闭；C2 保留至 Windows 发布前；C3 全程强制 |
 | **3** | **`WP-S01-INT-01` 统一离线集成与非实时接线** | **待步骤 1 `PASS` 后立即启动** | 复用 [STAGE01-INTEGRATION-PREP-002.md](STAGE01-INTEGRATION-PREP-002.md) 4 步顺序：先 `cherry-pick 372cdd82`（已 `PASS`），再 `cherry-pick 616940e1`（`CONDITIONAL_PASS`），再合入 `ab0fe487` + `46cf43be`（外科合并 `main.rs`、`native.rs`），完成 UI↔Host `record_disclosure(pin_sha256, accepted_by, summary_sha256)` 映射与组合回归（保持 `DisabledPendingAuthB4`） |
-| **4** | **`AUTH-B4-T1A` 最终 Human 审批** | **`HOLD`（材料就绪）** | 审批包：`46cf43be:PROVIDER-R2-AUTH-B4-SINGLE-AUTHORIZATION-PACKET.md`（`1cc61112...3732`）；签署入口：[#32 8087562411](https://github.com/waynewayne893/Libravion/issues/32#issuecomment-8087562411) §4（固定 `ab0fe487` 探针 `3905148f...6a38` + `46cf43be` 看护脚本 `dfa05001...3ab1`） |
+| **4** | **`AUTH-B4-T1A` 最终 Human 审批** | **`HOLD`（材料就绪）** | 审批包：`46cf43be:PROVIDER-R2-AUTH-B4-SINGLE-AUTHORIZATION-PACKET.md`（`1cc66112...3732`）；签署入口：[#32 8087562411](https://github.com/waynewayne893/Libravion/issues/32#issuecomment-8087562411) §4（固定 `ab0fe487` 探针 `3905148f...6a38` + `46cf43be` 看护脚本 `dfa05001...3ab1`） |
 | **5** | **`WP-S01-LIVE-01` 准入切换与打包债收口** | **BLOCKED（等步骤 3/4 + 实测 `PASS` + Human 批准）** | `AUTH-B4-T1A` 实测 `PASS` 并经 Grok 核对、Human 单独批准解除 `DisabledPendingAuthB4`、收口打包前技术债（工具链/缓存固定、`$HOME` 路径重映射与扫描、`rust-objcopy` strip 失败阻断、异目录重建比对） |
 | **6** | **macOS ARM64 `Personal Stable 01` 交付与验收** | **BLOCKED（等步骤 5）** | 提供可安装、可启动、可真实使用的固定候选并完成第 3 节全部交付模板与 Human 使用验收 |
 

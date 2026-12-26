@@ -32,6 +32,16 @@ pub fn resolve_from_env(exe_dir: &Path) -> Result<AppData, String> {
     if let Some(root) = std::env::var_os("LIBRAVION_DATA_ROOT").filter(|v| !v.is_empty()) {
         return prepare(PathBuf::from(root), None).map_err(|e| format!("无法准备应用数据目录：{e}"));
     }
+    #[cfg(target_os = "macos")]
+    {
+        if let Some(home) = std::env::var_os("HOME").filter(|v| !v.is_empty()) {
+            let root = PathBuf::from(home)
+                .join("Library")
+                .join("Application Support")
+                .join(DATA_DIR_NAME);
+            return prepare(root, None).map_err(|e| format!("无法准备应用数据目录：{e}"));
+        }
+    }
     let local = std::env::var_os("LOCALAPPDATA")
         .filter(|v| !v.is_empty())
         .map(PathBuf::from)

@@ -71,7 +71,7 @@
 
 ## 5. `AUTH-B4-T1A` 最终 Human 审批材料（`HOLD`）
 
-- 完整合并审批包：`46cf43be:docs/engineering/provider-trust-fix-001/PROVIDER-R2-AUTH-B4-SINGLE-AUTHORIZATION-PACKET.md`（SHA-256 `1cc6111210e82efd5e8a2a2f367324a5ea58653d901d232a459cdeb1d0bc3732`）。
+- 完整合并审批包：`46cf43be:docs/engineering/provider-trust-fix-001/PROVIDER-R2-AUTH-B4-SINGLE-AUTHORIZATION-PACKET.md`（SHA-256 `1cc6611210e82efd5e8a2a2f367324a5ea58653d901d232a459cdeb1d0bc3732`）。
 - 最终执行固定组合：
   - 探针代码与二进制来源：**`ab0fe487`**（代码 `3d88216042ff8d90de8a0e191250a28205f49232`，Debug `--cfg b4_tier1a_probe` 基准 `5,781,240 B` / `3905148f6ac6fc9a12fe329fc05bea3f3c24fc55b61939785daf0531506f6a38`）；
   - 外部硬时限看护：**`46cf43be:docs/engineering/provider-trust-fix-001/evidence/b4-watchdog.py`**（SHA-256 `dfa0500179aee2fb76b0fc48bf8100360b6829ed89212db43e2db4b9b05a3ab1`，`--timeout 180 --grace 3`）；

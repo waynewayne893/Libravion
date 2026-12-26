@@ -28,6 +28,7 @@ mod runtime;
 mod state_contract;
 mod stop;
 mod store;
+mod tier1a_ipc;
 mod project_folder;
 mod project_folder_git;
 mod github_mcp;
@@ -883,7 +884,10 @@ fn main() {
             updater_set_channel,
             updater_check,
             updater_install,
-            updater_rollback
+            updater_rollback,
+            tier1a_ipc::tier1a_host_status,
+            tier1a_ipc::tier1a_record_disclosure,
+            tier1a_ipc::tier1a_recover_reboot
         ])
         .setup(|app| {
             let exe = std::env::current_exe()?;
@@ -930,6 +934,7 @@ fn main() {
             #[cfg(not(windows))]
             app.manage(updates.live.clone());
             app.manage(native_preview::Host::new(base.join("native-preview")).with_auth_host(auth_for_preview));
+            app.manage(tier1a_ipc::Tier1aSurfaceState::from_data_root(&data.data_root));
             app.state::<google_identity::Host>().attach_store(base.join("google-identity.dpapi"));
             let data_dir = data.webview_data_dir.clone();
             WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))

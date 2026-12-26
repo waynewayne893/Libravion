@@ -3,6 +3,7 @@ import { invoke } from '@tauri-apps/api/core'
 import { FileDiff, RefreshCw, Terminal, X } from 'lucide-react'
 import type { AccountAgentId } from './agentAccountModel'
 import type { HarnessCapabilityState } from './harness'
+import { Tier1aHostSurface } from './Tier1aHostSurface'
 import './engineering.css'
 
 type Scope = { session: number; project: number }
@@ -207,6 +208,7 @@ export function EngineeringWorkbench({ target, capabilities, port = codex }: Pro
       <div className="eng-scroll">
         {error && <p role="alert">{error}</p>}
         {view && !admitted && <p className="eng-warning">工程尚未准入。Shell、文件访问和权限批准已禁用，聊天权限保持不变。</p>}
+        <Tier1aHostSurface projectId={project ?? null} />
         <small>项目目录</small>
         <div>{view ? view.folder?.canonicalPath ?? '请先在项目中绑定本地目录' : '目录尚未核实'}</div>
         {!active && <button type="button" disabled={!ready} onClick={() => {
