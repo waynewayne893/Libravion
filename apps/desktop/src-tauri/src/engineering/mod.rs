@@ -21,9 +21,18 @@ pub(crate) fn admit() -> Result<()> {
     ] {
         harness::admit_live(profile)?;
     }
-    if !cfg!(windows)
-        || crate::provider_stats::no_provider_mode()
-        || native::process_integrity() != native::IntegrityLevel::Medium
+    if crate::provider_stats::no_provider_mode() {
+        return Err("工程运行环境未准入".into());
+    }
+    #[cfg(windows)]
+    if native::process_integrity() != native::IntegrityLevel::Medium {
+        return Err("工程运行环境未准入".into());
+    }
+    #[cfg(target_os = "macos")]
+    if !native::personal_mac_tier1a_engineering_enabled() {
+        return Err("工程运行环境未准入".into());
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
     {
         return Err("工程运行环境未准入".into());
     }
@@ -287,6 +296,7 @@ impl Workbench {
                 prompt,
             } => {
                 admit()?;
+                core.updates.check_tier1a_interlock()?;
                 core.guard()?;
                 // Share exclusion with chat/account reads, never its process or native thread.
                 let registry = core.registry.try_lock().map_err(|_| "Codex 正忙")?;
@@ -344,7 +354,7 @@ impl Workbench {
                         )
                     })();
                     let cancelled = job.control.finish()? || job.lock()?.stop.is_some();
-                    let exited = s.shutdown("engineering").is_ok() && cfg!(windows);
+                    let exited = s.shutdown("engineering").is_ok() && (cfg!(windows) || cfg!(target_os = "macos"));
                     let stop = cancelled.then(|| s.stop.verdict(exited));
                     let (phase, text) = match result {
                         _ if job.needs_file_verification()? => {
@@ -376,6 +386,7 @@ impl Workbench {
                 request,
             } => {
                 admit()?;
+                core.updates.check_tier1a_interlock()?;
                 core.guard()?;
                 let mut registry = core.registry.try_lock().map_err(|_| "Codex 正忙")?;
                 registry.maintain(std::time::Instant::now())?;

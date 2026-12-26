@@ -100,6 +100,14 @@ fn changes(v: &Value, cwd: &str) -> Result<Vec<Value>> {
             if !crate::harness::policy::workspace_guard::relative(relative) {
                 return Err("工程路径越界".into());
             }
+            #[cfg(not(windows))]
+            if relative.as_os_str().is_empty()
+                || relative
+                    .components()
+                    .any(|c| !matches!(c, std::path::Component::Normal(_)))
+            {
+                return Err("工程变更路径超出项目目录".into());
+            }
             if !relative
                 .components()
                 .all(|c| matches!(c, std::path::Component::Normal(_)))

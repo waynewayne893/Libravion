@@ -1,6 +1,24 @@
 # 当前交接
 
-## Personal MVP · Stage 01 × Stage 02 跨阶段集成（MVP-0）· 2026-12-26
+## Personal MVP · macOS ARM64 真实 Codex 接线（MVP-1 / MVP-2）· 2026-12-26
+
+- 主跟踪单：[Issue #49 · LIBRAVION-PERSONAL-MVP-INTEGRATION-READINESS-001](https://github.com/waynewayne893/Libravion/issues/49)。
+- 基线分支：`integration/personal-mvp-s01-s02`（前序 MVP-0 合并提交：`503fe9c75d9120203ea8bbeb32d7866534867dd9`）。
+- 变更文件（默认仍 fail-closed；`LIBRAVION_GUI_NO_PROVIDER=1` 无条件强制关闭）：
+  - `apps/desktop/src-tauri/src/native.rs`：新增 macOS `codex` 二进制发现（含 pinned `/Library/Application Support/Libravion/providers/codex/0.179.0/bin/codex`）、`LIBRAVION_PERSONAL_MVP_MAC_CODEX=1` 显式准入门控、macOS 进程组启动（`process_group(0)`）与诚实停止确认（`pgrp_empty`），保持 `Server::attach` 签名不变；新增 3 项单元回归及 1 项 `#[ignore]` 实机 `0.179.0` 握手探针。
+  - `apps/desktop/src-tauri/src/harness.rs`：由 `LIBRAVION_PERSONAL_MVP_MAC_TIER1A=1`（依赖 `MAC_CODEX=1` 且非 `NO_PROVIDER`）显式控制 macOS 个人工程能力上报；默认关闭时 JSON 与原版逐字节一致。
+  - `apps/desktop/src-tauri/src/engineering/mod.rs`：支持 macOS 个人 Tier 1A `admit()`，并在 `Start` / `Reconcile` 前追加 `core.updates.check_tier1a_interlock()?`；`exited` 支持 macOS 进程组退出确认。
+  - `apps/desktop/src-tauri/src/engineering/job.rs` 与 `tests.rs`：补齐非 Windows 空路径/越界遍历防御与回归。
+  - `apps/desktop/scripts/personal-mvp-mac-launch.sh`：一键启动脚本（默认使用隔离 canonical 数据根 `/private/tmp/libravion-personal-mvp-data`，支持 `--offline` 与 `--data-root=...`）。
+- 本机实测验证（macOS ARM64）：
+  - 前端：`npm run typecheck`、`npm run build`（1770 modules）、`npm test` **389/389 PASS**（0 fail / 0 skip）。
+  - Rust 定向：`cargo test --offline --locked -- native:: harness:: engineering:: updates::tests:: --test-threads=1` **318/318 PASS / 1 ignored**。
+  - 原生构建：`cargo build --locked --offline --bin Libravion` PASS（`target/debug/Libravion`，`62,128,952 B`）。
+  - 真实 `codex-cli 0.179.0` 本地非计费握手与停止探针（`mac_live_codex_0179_handshake_probe --ignored`）：发现 `0.179.0`、`models_count=9`、`account_read=ok:has_account=true:type=chatgpt`、`pgrp_empty_after_close=true`（2.81s）。
+  - 隔离 GUI 实机启动烟测（5s，`LIBRAVION_PERSONAL_MVP_MAC_CODEX=1 LIBRAVION_PERSONAL_MVP_MAC_TIER1A=1`）：存活、v10 SQLite、`SIGTERM` 退出 `-15`、0 字节 stdout/stderr、退出后无残留 `codex app-server`。
+- 待 Human 实机交互验收：V2 真实提示词流式对话、V3/V4 绑定测试项目目录的工程执行与逐项审批（`approval_policy=untrusted` / `approvalsReviewer=user`）、V6 重启持久化与是否迁移旧正式数据根。Gatekeeper 保持开启，`AUTH-B3 REJECTED`。
+
+## 历史记录 · Personal MVP · Stage 01 × Stage 02 跨阶段集成（MVP-0）· 2026-12-26
 
 - 主跟踪单：[Issue #49 · LIBRAVION-PERSONAL-MVP-INTEGRATION-READINESS-001](https://github.com/waynewayne893/Libravion/issues/49)。
 - 集成分支：`integration/personal-mvp-s01-s02`（父母提交：Stage 01 `2057d69213f8d12cc4367e364154f8ae33e2efac` + Stage 02 PR #48 合并提交 `1180bddd0591c0b72c9f6d6ec37ab10ce1a7e2d0`，树 `7b92b21b11d7273c5a89ac0eb813ee39cf5e1e7e`）。

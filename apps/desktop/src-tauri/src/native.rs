@@ -106,22 +106,56 @@ impl Registry {
     pub fn discover() -> Self {
         // Never resolve via the project, a shell shim or an IPC-supplied command.
         let configured = std::env::var_os("LIBRAVION_CODEX_EXE").map(PathBuf::from);
-        const NPM_BIN: &str = concat!(
-            "node_modules/@openai/codex/node_modules/@openai/",
-            "codex-win32-x64/vendor/x86_64-pc-windows-msvc/bin/codex.exe"
-        );
+        #[cfg(target_os = "macos")]
         let codex = configured
             .or_else(desktop_runtime)
             .or_else(|| {
-                let dirs = std::env::var_os("PATH")?;
-                std::env::split_paths(&dirs)
-                    .filter(|p| p.is_absolute())
-                    .map(|p| p.join(NPM_BIN))
+                let pinned = PathBuf::from(
+                    "/Library/Application Support/Libravion/providers/codex/0.179.0/bin/codex",
+                );
+                if pinned.is_file() {
+                    return Some(pinned);
+                }
+                let root = Path::new("/Library/Application Support/Libravion/providers/codex");
+                let mut choices = std::fs::read_dir(root)
+                    .ok()?
+                    .flatten()
+                    .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+                    .map(|e| e.path().join("bin").join("codex"))
+                    .filter(|p| p.is_file());
+                let exe = choices.next()?;
+                choices.next().is_none().then_some(exe)
+            })
+            .or_else(|| {
+                ["/opt/homebrew/bin/codex", "/usr/local/bin/codex"]
+                    .into_iter()
+                    .map(PathBuf::from)
                     .find(|p| p.is_file())
             })
             .filter(|p| {
-                p.is_absolute() && p.is_file() && p.file_name().is_some_and(|s| s == "codex.exe")
+                p.is_absolute() && p.is_file() && p.file_name().is_some_and(|s| s == "codex")
             });
+        #[cfg(not(target_os = "macos"))]
+        let codex = {
+            const NPM_BIN: &str = concat!(
+                "node_modules/@openai/codex/node_modules/@openai/",
+                "codex-win32-x64/vendor/x86_64-pc-windows-msvc/bin/codex.exe"
+            );
+            configured
+                .or_else(desktop_runtime)
+                .or_else(|| {
+                    let dirs = std::env::var_os("PATH")?;
+                    std::env::split_paths(&dirs)
+                        .filter(|p| p.is_absolute())
+                        .map(|p| p.join(NPM_BIN))
+                        .find(|p| p.is_file())
+                })
+                .filter(|p| {
+                    p.is_absolute()
+                        && p.is_file()
+                        && p.file_name().is_some_and(|s| s == "codex.exe")
+                })
+        };
         Self {
             codex,
             connection: None,
@@ -246,6 +280,8 @@ pub struct Server {
     #[cfg(target_os = "macos")]
     chat: Option<chat::Evidence>,
     #[cfg(target_os = "macos")]
+    mac_pgid: Option<i32>,
+    #[cfg(target_os = "macos")]
     stderr_eof: std::sync::Arc<std::sync::atomic::AtomicBool>,
     #[cfg(all(target_os = "macos", any(test, h1_handshake_probe)))]
     stderr_lines: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
@@ -322,24 +358,48 @@ impl Server {
             .data("runtime.closing", json!({"reason":reason}));
         self.input.take();
         let mut forced = false;
+        #[cfg(target_os = "macos")]
+        let mac_pgid = self.mac_pgid.filter(|&pgid| pgid > 1);
         for attempt in 0..60 {
             #[cfg(windows)]
             let tree_empty = matches!(self.tree.active(), Ok(0));
-            #[cfg(not(windows))]
+            #[cfg(target_os = "macos")]
+            let tree_empty = mac_pgid.map_or(true, pgrp_empty);
+            #[cfg(not(any(windows, target_os = "macos")))]
             let tree_empty = true;
             if let (true, Ok(Some(status))) = (tree_empty, self.child.try_wait()) {
                 self.exited = true;
-                self.events.data(
-                    "process.exit",
-                    json!({"pid":self.child.id(),"code":status.code(),"forced":forced,"treeConfirmed":cfg!(windows)}),
-                );
+                #[cfg(target_os = "macos")]
+                let exit_payload = if mac_pgid.is_some() {
+                    json!({"pid":self.child.id(),"code":status.code(),"forced":forced,"treeConfirmed":false,"pgrpConfirmed":true})
+                } else {
+                    json!({"pid":self.child.id(),"code":status.code(),"forced":forced,"treeConfirmed":false})
+                };
+                #[cfg(not(target_os = "macos"))]
+                let exit_payload = json!({"pid":self.child.id(),"code":status.code(),"forced":forced,"treeConfirmed":cfg!(windows)});
+                self.events.data("process.exit", exit_payload);
                 if self.stop.requested {
-                    self.events.emit(self.stop.verdict(cfg!(windows)));
+                    #[cfg(target_os = "macos")]
+                    let confirmed = mac_pgid.is_some();
+                    #[cfg(not(target_os = "macos"))]
+                    let confirmed = cfg!(windows);
+                    self.events.emit(self.stop.verdict(confirmed));
                     self.events.clear()
                 }
                 self.events.emit("runtime.disconnected");
                 return Ok(());
             }
+            #[cfg(target_os = "macos")]
+            if let Some(pgid) = mac_pgid {
+                if attempt == 12 {
+                    let _ = signal_pgrp(pgid, 15);
+                } else if attempt == 24 {
+                    forced = signal_pgrp(pgid, 9) || self.child.kill().is_ok();
+                }
+            } else if attempt == 19 {
+                forced = self.child.kill().is_ok();
+            }
+            #[cfg(not(target_os = "macos"))]
             if attempt == 19 {
                 #[cfg(windows)]
                 {
@@ -482,7 +542,84 @@ fn assess_access(integrity: IntegrityLevel, probe: std::io::Result<()>) -> Acces
     }
 }
 
+#[cfg(target_os = "macos")]
+pub(crate) fn personal_mac_codex_enabled() -> bool {
+    !crate::provider_stats::no_provider_mode()
+        && std::env::var_os("LIBRAVION_PERSONAL_MVP_MAC_CODEX").is_some_and(|v| v == "1")
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn personal_mac_codex_enabled() -> bool {
+    false
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn personal_mac_tier1a_engineering_enabled() -> bool {
+    personal_mac_codex_enabled()
+        && std::env::var_os("LIBRAVION_PERSONAL_MVP_MAC_TIER1A").is_some_and(|v| v == "1")
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn personal_mac_tier1a_engineering_enabled() -> bool {
+    false
+}
+
+#[cfg(target_os = "macos")]
+fn signal_pgrp(pgid: i32, sig: i32) -> bool {
+    if pgid <= 1 {
+        return false;
+    }
+    extern "C" {
+        fn kill(pid: i32, sig: i32) -> i32;
+    }
+    // SAFETY: pgid is verified > 1 and scoped to the process group we spawned.
+    unsafe { kill(-pgid, sig) == 0 }
+}
+
+#[cfg(target_os = "macos")]
+fn pgrp_empty(pgid: i32) -> bool {
+    if pgid <= 1 {
+        return true;
+    }
+    extern "C" {
+        fn kill(pid: i32, sig: i32) -> i32;
+    }
+    // SAFETY: signal 0 performs existence check only without signaling any process.
+    let rc = unsafe { kill(-pgid, 0) };
+    if rc == 0 {
+        return false;
+    }
+    std::io::Error::last_os_error().raw_os_error() == Some(3)
+}
+
 pub fn access_status() -> AccessStatus {
+    #[cfg(target_os = "macos")]
+    if personal_mac_codex_enabled() {
+        let home = std::env::var_os("CODEX_HOME")
+            .filter(|s| !s.is_empty())
+            .map(PathBuf::from)
+            .or_else(|| std::env::home_dir().map(|p| p.join(".codex")));
+        if let Some(id_path) = home
+            .filter(|p| p.is_absolute())
+            .map(|p| p.join("installation_id"))
+            .filter(|p| p.exists())
+        {
+            if let Err(err) = check_id(&id_path) {
+                if matches!(err.raw_os_error(), Some(1 | 13)) {
+                    return AccessStatus {
+                        blocked: true,
+                        warning: Some(
+                            "无法读写 Codex installation_id，请检查权限（勿放宽 .codex 权限）".into(),
+                        ),
+                    };
+                }
+            }
+        }
+        return AccessStatus {
+            warning: None,
+            blocked: false,
+        };
+    }
     let integrity = process_integrity();
     if integrity == IntegrityLevel::Unknown {
         return AccessStatus {
@@ -501,27 +638,38 @@ pub fn access_status() -> AccessStatus {
 }
 
 fn desktop_runtime() -> Option<PathBuf> {
-    if let Some(exe) = std::env::var_os("CODEX_APP_RUNTIME_CLI_PATH")
-        .map(PathBuf::from)
-        .filter(|p| {
-            p.is_absolute() && p.is_file() && p.file_name().is_some_and(|s| s == "codex.exe")
-        })
+    #[cfg(target_os = "macos")]
     {
-        return Some(exe);
+        return std::env::var_os("CODEX_APP_RUNTIME_CLI_PATH")
+            .map(PathBuf::from)
+            .filter(|p| {
+                p.is_absolute() && p.is_file() && p.file_name().is_some_and(|s| s == "codex")
+            });
     }
-    let root = PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("OpenAI/Codex/bin");
-    if !root.is_absolute() {
-        return None;
+    #[cfg(not(target_os = "macos"))]
+    {
+        if let Some(exe) = std::env::var_os("CODEX_APP_RUNTIME_CLI_PATH")
+            .map(PathBuf::from)
+            .filter(|p| {
+                p.is_absolute() && p.is_file() && p.file_name().is_some_and(|s| s == "codex.exe")
+            })
+        {
+            return Some(exe);
+        }
+        let root = PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("OpenAI/Codex/bin");
+        if !root.is_absolute() {
+            return None;
+        }
+        let mut choices = std::fs::read_dir(root)
+            .ok()?
+            .flatten()
+            .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+            .map(|e| e.path().join("codex.exe"))
+            .filter(|p| p.is_file());
+        let exe = choices.next()?;
+        // Do not guess the active version if an update left several installations.
+        choices.next().is_none().then_some(exe)
     }
-    let mut choices = std::fs::read_dir(root)
-        .ok()?
-        .flatten()
-        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
-        .map(|e| e.path().join("codex.exe"))
-        .filter(|p| p.is_file());
-    let exe = choices.next()?;
-    // Do not guess the active version if an update left several installations.
-    choices.next().is_none().then_some(exe)
 }
 
 impl Server {
@@ -608,13 +756,34 @@ impl Server {
                 ) && (!child.elevated || host.elevated)
                     && child.rid <= host.rid)
         })?;
-        #[cfg(not(windows))]
+        #[cfg(target_os = "macos")]
+        let (child, mac_pgid) = if cfg!(test) && fixture {
+            (cmd.spawn()?, None)
+        } else if personal_mac_codex_enabled() {
+            use std::os::unix::process::CommandExt;
+            cmd.process_group(0);
+            let child = cmd.spawn()?;
+            let pgid = i32::try_from(child.id()).ok();
+            (child, pgid)
+        } else {
+            return Err("process isolation unavailable on this platform".into());
+        };
+        #[cfg(not(any(windows, target_os = "macos")))]
         let child = if cfg!(test) && fixture {
             cmd.spawn()?
         } else {
             return Err("process isolation unavailable on this platform".into());
         };
-        Self::attach(child, #[cfg(windows)] tree)
+        let mut server = Self::attach(
+            child,
+            #[cfg(windows)]
+            tree,
+        )?;
+        #[cfg(target_os = "macos")]
+        {
+            server.mac_pgid = mac_pgid;
+        }
+        Ok(server)
     }
 
     fn attach(mut child: Child, #[cfg(windows)] tree: ProcessTree) -> Result<Self> {
@@ -682,6 +851,8 @@ impl Server {
         Ok(Self {
             #[cfg(target_os = "macos")]
             chat: None,
+            #[cfg(target_os = "macos")]
+            mac_pgid: None,
             #[cfg(target_os = "macos")]
             stderr_eof,
             #[cfg(all(target_os = "macos", any(test, h1_handshake_probe)))]
@@ -2117,6 +2288,177 @@ mod tests {
         assert!(server.prepare(None, "a", Some("low")).is_err());
         assert_eq!(server.seq, 5);
         Ok(())
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn mac_discover_resolves_codex_binary_and_rejects_invalid_names() {
+        let root = std::env::temp_dir()
+            .canonicalize()
+            .unwrap()
+            .join(format!("lv-codex-discover-{}-{}", std::process::id(), 1));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let good = root.join("codex");
+        let win = root.join("codex.exe");
+        std::fs::write(&good, b"#!/bin/sh\n").unwrap();
+        std::fs::write(&win, b"stub").unwrap();
+        let prev = std::env::var_os("LIBRAVION_CODEX_EXE");
+
+        unsafe { std::env::set_var("LIBRAVION_CODEX_EXE", &good) };
+        assert_eq!(Registry::discover().codex.as_deref(), Some(good.as_path()));
+
+        unsafe { std::env::set_var("LIBRAVION_CODEX_EXE", &win) };
+        assert!(Registry::discover().codex.is_none());
+
+        unsafe { std::env::set_var("LIBRAVION_CODEX_EXE", "relative/codex") };
+        assert!(Registry::discover().codex.is_none());
+
+        unsafe { std::env::set_var("LIBRAVION_CODEX_EXE", root.join("missing/codex")) };
+        assert!(Registry::discover().codex.is_none());
+
+        match prev {
+            Some(v) => unsafe { std::env::set_var("LIBRAVION_CODEX_EXE", v) },
+            None => unsafe { std::env::remove_var("LIBRAVION_CODEX_EXE") },
+        }
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn mac_personal_mvp_gate_respects_default_closed_and_no_provider() {
+        let prev_codex = std::env::var_os("LIBRAVION_PERSONAL_MVP_MAC_CODEX");
+        let prev_t1a = std::env::var_os("LIBRAVION_PERSONAL_MVP_MAC_TIER1A");
+        let prev_np = std::env::var_os("LIBRAVION_GUI_NO_PROVIDER");
+        let restore = |k: &str, v: &Option<std::ffi::OsString>| match v {
+            Some(val) => unsafe { std::env::set_var(k, val) },
+            None => unsafe { std::env::remove_var(k) },
+        };
+
+        unsafe {
+            std::env::remove_var("LIBRAVION_PERSONAL_MVP_MAC_CODEX");
+            std::env::remove_var("LIBRAVION_PERSONAL_MVP_MAC_TIER1A");
+            std::env::remove_var("LIBRAVION_GUI_NO_PROVIDER");
+        }
+        assert!(!personal_mac_codex_enabled());
+        assert!(!personal_mac_tier1a_engineering_enabled());
+        assert!(access_status().blocked);
+        assert!(crate::harness::admit_live(crate::harness::Profile::EngineeringReadOnly).is_err());
+        assert!(crate::engineering::admit().is_err());
+
+        unsafe {
+            std::env::set_var("LIBRAVION_PERSONAL_MVP_MAC_CODEX", "1");
+            std::env::set_var("LIBRAVION_PERSONAL_MVP_MAC_TIER1A", "1");
+        }
+        assert!(personal_mac_codex_enabled());
+        assert!(personal_mac_tier1a_engineering_enabled());
+        assert!(!access_status().blocked);
+        assert!(crate::harness::admit_live(crate::harness::Profile::EngineeringReadOnly).is_ok());
+        assert!(crate::engineering::admit().is_ok());
+        assert_eq!(crate::harness::capabilities()["personalMacTier1a"], json!(true));
+
+        unsafe { std::env::set_var("LIBRAVION_GUI_NO_PROVIDER", "1") };
+        assert!(!personal_mac_codex_enabled());
+        assert!(!personal_mac_tier1a_engineering_enabled());
+        assert!(access_status().blocked);
+        assert!(crate::engineering::admit().is_err());
+
+        restore("LIBRAVION_PERSONAL_MVP_MAC_CODEX", &prev_codex);
+        restore("LIBRAVION_PERSONAL_MVP_MAC_TIER1A", &prev_t1a);
+        restore("LIBRAVION_GUI_NO_PROVIDER", &prev_np);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn mac_personal_mvp_pgrp_spawn_kills_grandchild_and_confirms_empty() -> Result<()> {
+        let prev_codex = std::env::var_os("LIBRAVION_PERSONAL_MVP_MAC_CODEX");
+        let prev_np = std::env::var_os("LIBRAVION_GUI_NO_PROVIDER");
+        unsafe {
+            std::env::set_var("LIBRAVION_PERSONAL_MVP_MAC_CODEX", "1");
+            std::env::remove_var("LIBRAVION_GUI_NO_PROVIDER");
+        }
+        let mut cmd = Command::new("/bin/sh");
+        cmd.args(["-c", "sleep 30 & wait"]);
+        let spawned = Server::spawn_checked(cmd, false);
+        match prev_codex {
+            Some(v) => unsafe { std::env::set_var("LIBRAVION_PERSONAL_MVP_MAC_CODEX", v) },
+            None => unsafe { std::env::remove_var("LIBRAVION_PERSONAL_MVP_MAC_CODEX") },
+        }
+        match prev_np {
+            Some(v) => unsafe { std::env::set_var("LIBRAVION_GUI_NO_PROVIDER", v) },
+            None => unsafe { std::env::remove_var("LIBRAVION_GUI_NO_PROVIDER") },
+        }
+        let mut server = spawned?;
+        let pgid = server.mac_pgid.expect("mac_pgid must be set");
+        assert!(pgid > 1);
+        assert!(!pgrp_empty(pgid));
+        server.stop.requested = true;
+        server.shutdown("stop")?;
+        assert!(pgrp_empty(pgid));
+        Ok(())
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    #[ignore = "uses real local codex-cli 0.179.0 binary"]
+    fn mac_live_codex_0179_handshake_probe() -> Result<()> {
+        let prev_codex = std::env::var_os("LIBRAVION_PERSONAL_MVP_MAC_CODEX");
+        let prev_np = std::env::var_os("LIBRAVION_GUI_NO_PROVIDER");
+        let prev_exe = std::env::var_os("LIBRAVION_CODEX_EXE");
+        unsafe {
+            std::env::set_var("LIBRAVION_PERSONAL_MVP_MAC_CODEX", "1");
+            std::env::remove_var("LIBRAVION_GUI_NO_PROVIDER");
+            std::env::remove_var("LIBRAVION_CODEX_EXE");
+        }
+        let result = (|| -> Result<()> {
+            let mut reg = Registry::discover();
+            let exe = reg
+                .codex
+                .clone()
+                .ok_or("codex binary not discovered")?;
+            println!("discovered={}", exe.display());
+            let dir = std::env::temp_dir()
+                .canonicalize()?
+                .join(format!("lv-codex0179-probe-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir)?;
+            let events = crate::events::Events::new("probe".into(), |_| {});
+            let catalog = reg.connect(&dir, events)?;
+            let pgid = reg.connection.as_ref().and_then(|s| s.mac_pgid).expect("pgid");
+            println!("models_count={}", catalog.models.len());
+            println!("pgid={pgid}");
+            assert!(!catalog.models.is_empty(), "expected non-empty model catalog");
+            let account_status = reg
+                .connection
+                .as_mut()
+                .unwrap()
+                .call("account/read", json!({"refreshToken": false}))
+                .map(|v| {
+                    let has_account = !v["account"].is_null();
+                    let kind = v["account"]["type"].as_str().unwrap_or("none").to_owned();
+                    format!("ok:has_account={has_account}:type={kind}")
+                })
+                .unwrap_or_else(|_| "unavailable".to_owned());
+            println!("account_read={account_status}");
+            reg.close("verify")?;
+            assert!(pgrp_empty(pgid), "process group must be empty after close");
+            println!("pgrp_empty_after_close=true");
+            let _ = std::fs::remove_dir_all(&dir);
+            Ok(())
+        })();
+        match prev_codex {
+            Some(v) => unsafe { std::env::set_var("LIBRAVION_PERSONAL_MVP_MAC_CODEX", v) },
+            None => unsafe { std::env::remove_var("LIBRAVION_PERSONAL_MVP_MAC_CODEX") },
+        }
+        match prev_np {
+            Some(v) => unsafe { std::env::set_var("LIBRAVION_GUI_NO_PROVIDER", v) },
+            None => unsafe { std::env::remove_var("LIBRAVION_GUI_NO_PROVIDER") },
+        }
+        match prev_exe {
+            Some(v) => unsafe { std::env::set_var("LIBRAVION_CODEX_EXE", v) },
+            None => unsafe { std::env::remove_var("LIBRAVION_CODEX_EXE") },
+        }
+        result
     }
 }
 

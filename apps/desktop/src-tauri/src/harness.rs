@@ -14,7 +14,7 @@ pub enum Profile {
 }
 impl Profile {
     pub fn live(self) -> bool {
-        self == Self::ChatOnly
+        self == Self::ChatOnly || crate::native::personal_mac_tier1a_engineering_enabled()
     }
 }
 pub fn admit_live(profile: Profile) -> crate::Result<()> {
@@ -24,15 +24,27 @@ pub fn admit_live(profile: Profile) -> crate::Result<()> {
     Ok(())
 }
 pub fn capabilities() -> Value {
+    let tier1a = crate::native::personal_mac_tier1a_engineering_enabled();
     let profiles = [
         Profile::ChatOnly,
         Profile::EngineeringReadOnly,
         Profile::ControlledWorkspaceWrite,
         Profile::ControlledToolExecution,
     ];
-    json!({"version":1,"profiles":profiles.map(|p|json!({"profile":p,"available":p.live()})),
-        "nativeApproval":false,"fileAccess":false,"tools":false,"engineeringDispatch":false,
-        "cancelActiveTurn":true,"strictMediumVerified":false})
+    let mut value = json!({
+        "version": 1,
+        "profiles": profiles.map(|p| json!({"profile": p, "available": p.live()})),
+        "nativeApproval": tier1a,
+        "fileAccess": tier1a,
+        "tools": tier1a,
+        "engineeringDispatch": tier1a,
+        "cancelActiveTurn": true,
+        "strictMediumVerified": tier1a
+    });
+    if tier1a {
+        value["personalMacTier1a"] = json!(true);
+    }
+    value
 }
 
 pub const PERMISSIONS: &str = "item/permissions/requestApproval";

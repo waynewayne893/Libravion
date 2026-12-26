@@ -250,3 +250,33 @@ fn persisted_unknown_blocks_rebinding_and_update_without_a_live_job() -> Result<
     assert!(!unresolved(&db, None)?);
     Ok(())
 }
+
+#[cfg(target_os = "macos")]
+#[test]
+fn mac_changes_rejects_parent_dir_traversal() {
+    let j = Job::new(1, 2, ID.into(), "/private/tmp/fixture".into());
+    j.bind(crate::stop::Binding {
+        runtime_id: "r".into(),
+        session_id: 2,
+        request_id: ID.into(),
+        thread_id: "t".into(),
+        turn_id: "u".into(),
+    })
+    .unwrap();
+    for bad in ["../escape.txt", "/outside/file.txt", "a/../b.txt"] {
+        let frame = json!({
+            "method": "item/started",
+            "params": {
+                "threadId": "t",
+                "turnId": "u",
+                "item": {
+                    "type": "fileChange",
+                    "id": "i",
+                    "status": "inProgress",
+                    "changes": [{"path": bad, "kind": {"type": "update"}, "diff": "+x"}]
+                }
+            }
+        });
+        assert!(j.observe(&frame).is_err(), "expected rejection for {bad}");
+    }
+}
