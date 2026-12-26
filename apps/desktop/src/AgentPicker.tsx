@@ -6,7 +6,7 @@
 // — it is never rendered as a disabled decoy.
 
 import { useEffect, useId, useRef, useState } from 'react'
-import { ChevronDown, Gauge, Lock } from 'lucide-react'
+import { ChevronDown, Lock } from 'lucide-react'
 import { FloatingPanel } from './floatingLayer'
 import {
   findModel,
@@ -68,11 +68,17 @@ export function AgentPicker({
   const listId = useId()
   const current = manifests.find(manifest => manifest.agentId === agentId)
   const model = findModel(current, modelId)
+  const efforts = model?.supportsThinkingEffort ? model.effortOptions : []
+  const selectedEffort = efforts.find(option => option.value === thinking)
   const usable = manifests.filter(manifest => isAgentSelectable(manifest))
   const blocked = manifests.filter(manifest => !isAgentSelectable(manifest))
 
   useEffect(() => {
     if (!open) return
+    if (disabled) {
+      setOpen(false)
+      return
+    }
     function resolveListbox(): HTMLElement | null {
       if (typeof document !== 'undefined' && typeof document.getElementById === 'function') {
         const portal = document.getElementById(listId)
@@ -86,11 +92,13 @@ export function AgentPicker({
     }
     function isInsideWidget(node: Node | null, listbox: HTMLElement | null): boolean {
       if (!node) return false
-      if (root.current && typeof root.current.contains === 'function' && root.current.contains(node)) return true
+      // Leave the adjacent model and thinking selects' native keys alone.
+      if (triggerRef.current?.contains?.(node)) return true
       if (listbox && typeof listbox.contains === 'function' && listbox.contains(node)) return true
       return false
     }
     function onKeyDown(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return
       if (!['Escape', 'ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
       const listbox = resolveListbox()
       const active = typeof document !== 'undefined' ? (document.activeElement as Node | null) : null
@@ -118,7 +126,7 @@ export function AgentPicker({
     return () => {
       document.removeEventListener('keydown', onKeyDown)
     }
-  }, [open, listId])
+  }, [open, listId, disabled])
 
   return (
     <div className="agent-picker" ref={root}>
@@ -134,6 +142,7 @@ export function AgentPicker({
             id={`${idPrefix}-agent`}
             ref={triggerRef}
             className="control-chip"
+            aria-label={current ? '选择 Agent，当前为 ' + current.displayName : '选择 Agent'}
             aria-haspopup="listbox"
             aria-expanded={open}
             aria-controls={open ? listId : undefined}
@@ -161,6 +170,7 @@ export function AgentPicker({
                 key={manifest.agentId}
                 type="button"
                 role="option"
+                disabled={disabled}
                 aria-selected={manifest.agentId === agentId}
                 className={`agent-picker-item${manifest.agentId === agentId ? ' is-selected' : ''}`}
                 onClick={() => {
@@ -216,10 +226,14 @@ export function AgentPicker({
             id={`${idPrefix}-model`}
             aria-label="模型"
             value={model ? modelId : ''}
+            title={model?.label}
             disabled={disabled}
-            onChange={event => onModelChange(event.target.value)}
+            onChange={event => {
+              const selected = findModel(current, event.target.value)
+              if (!disabled && selected) onModelChange(selected.id)
+            }}
           >
-            {!model && <option value="">请选择模型</option>}
+            {!model && <option value="" disabled>请选择模型</option>}
             {current.models.map(item => (
               <option key={item.id} value={item.id}>
                 {item.label}
@@ -229,29 +243,30 @@ export function AgentPicker({
         </label>
       )}
 
-      {model && model.supportsThinkingEffort && model.effortOptions.length > 0 && (
-        <div
-          className="control-thinking"
-          role="group"
-          aria-label="思考强度"
-          title="思考强度（由当前模型能力动态提供）"
-        >
-          <Gauge size={13} />
-          {model.effortOptions.map(option => (
-            <button
-              key={option.value}
-              type="button"
-              className={`control-thinking-option${option.value === thinking ? ' is-selected' : ''}`}
-              aria-pressed={option.value === thinking}
-              disabled={disabled}
-              onClick={() => onThinkingChange(option.value)}
-            >
-              {option.level && model.effortOptions.filter(item => item.level === option.level).length > 1
-                ? THINKING_LEVEL_LABELS[option.level] + ' · ' + option.value
-                : option.level ? THINKING_LEVEL_LABELS[option.level] : option.label}
-            </button>
-          ))}
-        </div>
+      {efforts.length > 0 && (
+        <label className="control-select">
+          <span className="sr-only">思考强度</span>
+          <select
+            id={`${idPrefix}-thinking`}
+            aria-label="思考强度"
+            title="思考强度"
+            value={selectedEffort?.value ?? ''}
+            disabled={disabled}
+            onChange={event => {
+              const selected = efforts.find(option => option.value === event.target.value)
+              if (!disabled && selected) onThinkingChange(selected.value)
+            }}
+          >
+            {!selectedEffort && <option value="" disabled>请选择思考强度</option>}
+            {efforts.map(option => (
+              <option key={option.value} value={option.value}>
+                思考 · {option.level ? THINKING_LEVEL_LABELS[option.level] : option.label}
+                {option.level && efforts.some(item => item !== option && item.level === option.level)
+                  ? ' (' + option.value + ')' : ''}
+              </option>
+            ))}
+          </select>
+        </label>
       )}
     </div>
   )

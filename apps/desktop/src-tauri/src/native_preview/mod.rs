@@ -20,6 +20,9 @@ use std::process::{Command, Stdio};
 use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+mod session_lifecycle;
+use session_lifecycle::Lifecycle;
+
 const WAIT: Duration = Duration::from_secs(15);
 const PROMPT_WAIT: Duration = Duration::from_secs(120);
 // MiniMax Code 0.8.8 can legally keep its ACP prompt response open while its
@@ -98,6 +101,19 @@ pub enum Request {
     Disconnect { agent: PreviewAgent },
     New { agent: PreviewAgent },
     NewInProject { agent: PreviewAgent, #[serde(rename = "projectId")] project_id: i64 },
+    SessionLifecycle {
+        agent: PreviewAgent,
+        id: String,
+        action: session_lifecycle::Action,
+        #[serde(rename = "expectedProjectId", deserialize_with = "Option::deserialize")]
+        expected_project_id: Option<i64>,
+        #[serde(rename = "projectId", deserialize_with = "Option::deserialize")]
+        project_id: Option<i64>,
+        #[serde(rename = "expectedTurns")]
+        expected_turns: usize,
+        #[serde(rename = "expectedRevision")]
+        expected_revision: u64,
+    },
     List { agent: PreviewAgent },
     Resume { agent: PreviewAgent, id: String },
     Select { agent: PreviewAgent, id: String, key: String, value: String },
@@ -108,14 +124,14 @@ pub enum Request {
     Quota { agent: PreviewAgent },
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ExpectedSelection {
     model: String,
     effort: Option<String>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct TurnRecord {
     request: String,
@@ -127,7 +143,7 @@ struct TurnRecord {
     reconciled: bool,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct SessionRecord {
     id: String,
@@ -135,6 +151,8 @@ struct SessionRecord {
     title: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     project_id: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    lifecycle: Option<Lifecycle>,
     native_session_id: Option<String>,
     cwd: String,
     created_at: u64,
@@ -146,7 +164,7 @@ struct SessionRecord {
     turns: Vec<TurnRecord>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Book {
     schema: u32,
@@ -279,10 +297,12 @@ fn load_book(path: &Path) -> Result<Book, String> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Book::default()),
         Err(error) => return Err(format!("cannot read preview state: {error}")),
     };
-    let mut book: Book = serde_json::from_slice(&bytes).map_err(|e| format!("invalid preview state: {e}"))?;
-    if book.schema != PREVIEW_SCHEMA {
-        return Err(format!("unsupported preview state schema {}", book.schema));
-    }
+    parse_book(&bytes)
+}
+
+fn parse_book(bytes: &[u8]) -> Result<Book, String> {
+    let mut book: Book = serde_json::from_slice(bytes).map_err(|e| format!("invalid preview state: {e}"))?;
+    session_lifecycle::validate_format(&book)?;
     // A process exit or app crash can leave an in-flight turn persisted as
     // pending. It is UNKNOWN after restart, never a success and never replayed.
     // Malformed `completed` records (missing outcome or mismatched request/session
@@ -1699,10 +1719,21 @@ impl Host {
                 }
                 self.snapshot_current()
             }
+            lifecycle @ Request::SessionLifecycle { .. } => self.change_session(lifecycle),
             other => {
                 let mut inner = self.inner.lock().map_err(|_| "Native Preview 状态已锁定".to_string())?;
                 if inner.closed {
                     return Err("工作台已关闭，拒绝新的 Native Preview 操作".into());
+                }
+                // A stale WebView must not bypass archive by invoking an older IPC op.
+                if let Request::Resume { agent, id } | Request::Select { agent, id, .. }
+                    | Request::RecheckConfig { agent, id } | Request::Send { agent, id, .. }
+                    | Request::Reconcile { agent, id, .. } = &other
+                {
+                    if inner.book.sessions.iter().any(|s| s.agent == agent.key() &&
+                        s.id == *id && s.lifecycle().archived) {
+                        return Err("会话已归档，请先从归档中恢复。".into());
+                    }
                 }
                 match other {
                     Request::Disconnect { agent } => self.disconnect(&mut inner, agent)?,
@@ -1725,7 +1756,8 @@ impl Host {
                     Request::Send { agent, id, request, text, selection } => self.send(&mut inner, agent, &id, &request, &text, &selection, &mut emit)?,
                     Request::Reconcile { agent, id, request } => self.reconcile(&mut inner, agent, &id, &request)?,
                     Request::Quota { agent } => self.read_quota(&mut inner, agent)?,
-                    Request::Cancel { .. } | Request::Connect { .. } | Request::AutoStart {} | Request::Status {} => unreachable!(),
+                    Request::SessionLifecycle { .. } | Request::Cancel { .. } | Request::Connect { .. }
+                    | Request::AutoStart {} | Request::Status {} => unreachable!(),
                 }
                 Ok(self.snapshot(&inner))
             }
@@ -2239,6 +2271,7 @@ impl Host {
             agent: key.clone(),
             title: format!("{} 会话 {}", agent.label(), count + 1),
             project_id,
+            lifecycle: (inner.book.schema == session_lifecycle::BOOK_SCHEMA).then(Lifecycle::default),
             native_session_id: Some(open.session_id.clone()),
             cwd,
             created_at: now_secs(),
@@ -2448,6 +2481,9 @@ impl Host {
     }
 
     fn select(&self, inner: &mut Inner, agent: PreviewAgent, id: &str, key: &str, value: &str) -> Result<(), String> {
+        if inner.store_error.is_some() {
+            return Err("会话记录待核对，无法更改模型设置。".into());
+        }
         let agent_key = agent.key().to_string();
         let index = inner
             .book
@@ -3340,6 +3376,9 @@ impl Host {
             "agent": session.agent,
             "title": session.title,
             "projectId": session.project_id,
+            "archived": session.lifecycle().archived,
+            "lifecycleRevision": session.lifecycle().revision,
+            "lifecycleBlocked": session.lifecycle_blocked(inner),
             "configRecheckNeeded": session.selection_drift.is_some(),
             "nativeSessionId": session.native_session_id,
             "cwd": session.cwd,

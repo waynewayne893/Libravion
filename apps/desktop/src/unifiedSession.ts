@@ -53,6 +53,7 @@ export type UnifiedSession = {
   /** Present only when the owning backend reports a cancellable turn identity. */
   stopToken?: string
   activity?: SessionActivity
+  lifecycle?: { archived: boolean; blocked: boolean; revision: number; turns: number }
 }
 
 export type UnifiedSessionGroup = {
@@ -78,10 +79,27 @@ export const SESSION_STATUS_LABELS: Record<UnifiedSessionStatus, string> = {
 export type CodexSessionInput = {
   id: number
   name: string
+  /** Older workspace snapshots are scoped to the selected project only. */
+  projectId?: number | null
+  needsReview?: boolean
+  archived?: boolean
+  lifecycleRevision?: number
+  lifecycleBlocked?: boolean
+  turnCount?: number
+}
+
+function lifecycleField(row: Pick<CodexSessionInput, 'archived' | 'lifecycleRevision' | 'lifecycleBlocked'>, turns?: number) {
+  const { archived, lifecycleRevision: revision, lifecycleBlocked: blocked } = row
+  if (typeof archived !== 'boolean') return {}
+  // Absent or malformed evidence must never enable a write on an older host.
+  const valid = typeof revision === 'number' && Number.isSafeInteger(revision) && revision >= 0 &&
+    typeof turns === 'number' && Number.isSafeInteger(turns) && turns >= 0
+  return { lifecycle: { archived, blocked: !valid || blocked !== false, revision: revision ?? -1, turns: turns ?? -1 } }
 }
 
 export type CodexTurnInput = {
   id: number
+  requestId?: string | null
   state: 'completed' | 'unknown' | 'pending' | 'note'
 }
 
@@ -96,13 +114,19 @@ export function codexSessionStatus(
   activityState: RuntimeActivityState,
   busy: boolean,
   isSelected: boolean,
+  needsReview = false,
 ): UnifiedSessionStatus {
-  if (activityState.phase === 'exited_abnormal' || activityState.phase === 'process_unknown') {
-    return 'error'
-  }
   const turn = activityState.sessionTurns[sessionId]
+  // A process event belongs to a connection, not every historical session.
+  // Keep an interrupted request locked without inventing unrelated failures.
+  if ((activityState.phase === 'exited_abnormal' || activityState.phase === 'process_unknown') &&
+      ((isSelected && busy) || turn?.status === 'running' || turn?.status === 'checking' ||
+        turn?.status === 'reconciling')) return 'needs_human'
   if (turn && (turn.status === 'running' || turn.status === 'checking')) return 'running'
   if (isSelected && busy) return 'running'
+  if (turn?.status === 'unknown' || turn?.status === 'reconciliation_blocked') return 'needs_human'
+  if (turn?.status === 'failed') return 'error'
+  if (needsReview) return 'needs_human'
   if (isSelected && turns.some(item => item.state === 'unknown' || item.state === 'pending')) {
     return 'needs_human'
   }
@@ -124,6 +148,15 @@ function codexActivity(turn: RuntimeActivityState['activeTurn'] | undefined, sub
   return { requestId: turn.requestId, stage: stages[turn.status], startedAt: turn.startedAt, finishedAt: turn.finishedAt }
 }
 
+// After restart only the selected conversation's ledger is available. Notes
+// have no request and must not create an apparent completed Agent task.
+function ledgerActivity(turns: readonly CodexTurnInput[]): SessionActivity | undefined {
+  const turn = turns.findLast(item => item.state !== 'note')
+  if (!turn?.requestId) return undefined
+  return { requestId: turn.requestId, stage: turn.state === 'completed' ? 'completed' : 'unknown',
+    startedAt: null, finishedAt: null }
+}
+
 export function codexSessionsToUnified(input: {
   sessions: readonly CodexSessionInput[]
   turns: readonly CodexTurnInput[]
@@ -139,16 +172,19 @@ export function codexSessionsToUnified(input: {
     agentId: 'codex',
     sourceId: String(session.id),
     title: session.name,
-    ...activityField(codexActivity(input.activityState.sessionTurns[session.id], input.submittingSessionId === session.id)),
+    ...lifecycleField(session, session.turnCount),
+    ...activityField(codexActivity(input.activityState.sessionTurns[session.id], input.submittingSessionId === session.id)
+      ?? (input.selectedSessionId === session.id ? ledgerActivity(input.turns) : undefined)),
     status: codexSessionStatus(
       session.id,
-      input.turns,
+      session.id === input.selectedSessionId ? input.turns : [],
       input.activityState,
       input.submittingSessionId === undefined ? input.busy : input.submittingSessionId === session.id,
       input.submittingSessionId === session.id || input.selectedSessionId === session.id,
+      session.needsReview,
     ),
     updatedAt: null,
-    projectId: input.projectId,
+    projectId: session.projectId === undefined ? input.projectId : session.projectId,
     cwd: null,
     workspaceMode: 'host-isolated-empty-runtime',
     ...(binding?.sessionId === session.id ? { stopToken: cancelBindingKey(binding) } : {}),
@@ -185,6 +221,7 @@ export function previewSessionsToUnified(
       agentId: unifiedAgentIdForPreview(session.agent),
       sourceId: session.id,
       title: session.title,
+      ...lifecycleField(session, session.history.length),
       ...activityField(previewActivity(session, matching, timings)),
       status: previewSessionStatus(session, active),
       updatedAt: session.createdAt ? session.createdAt * 1000 : null,

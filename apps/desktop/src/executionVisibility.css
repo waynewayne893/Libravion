@@ -84,3 +84,58 @@
 .execution-visibility__seq { font-family: var(--lr-font-mono); }
 .execution-visibility dl > div { align-items: baseline; }
 .execution-visibility dd { margin-inline-start: auto; text-align: end; }
+
+.execution-visibility.is-inline {
+  margin-block: var(--lr-space-3);
+  border-color: var(--lr-border-subtle);
+  overflow: hidden;
+}
+
+.execution-visibility.is-inline summary {
+  cursor: pointer;
+  font-size: var(--lr-font-size-table-cell);
+  padding: var(--lr-space-2) var(--lr-space-3);
+  min-height: 36px;
+}
+.execution-visibility.is-inline:not([open]) summary { border: none; }
+.execution-visibility.is-inline summary:hover { background: var(--lr-surface-elevated); }
+.execution-visibility.is-inline summary:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -3px;
+}
+.execution-visibility.is-inline summary::-webkit-details-marker { display: none; }
+.execution-visibility.is-inline summary > span:first-child {
+  display: inline-flex;
+  gap: var(--lr-space-2);
+  align-items: center;
+}
+.execution-visibility.is-inline summary::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  margin-inline: 3px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg) translateY(-2px);
+}
+.execution-visibility.is-inline[open] summary::after { transform: rotate(225deg) translateY(-1px); }
+.execution-visibility__latest {
+  color: var(--lr-text-secondary);
+  flex: 1 1 120px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.execution-visibility.is-inline [role='status'] { margin-inline-start: auto; }
+.execution-visibility.is-inline ol { max-height: 30vh; overflow-y: auto; }
+.alpha2-drawer .alpha2-recent-row small,
+.alpha2-drawer .alpha2-activity-card > small {
+  display: block;
+  font-size: var(--lr-font-size-table-cell);
+  color: var(--lr-text-secondary);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.alpha2-drawer [data-state='UNKNOWN'] .alpha2-activity-title { color: var(--lr-status-warning-fg); }

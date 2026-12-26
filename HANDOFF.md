@@ -1,5 +1,11 @@
 # 当前交接
 
+## Stage 02 · A2 最终增量 · 2026-12-26
+
+- [#48](https://github.com/waynewayne893/Libravion/pull/48) 固定代码 `1c156cddae1cb76d64dbeb5e49641c56ae0e75e4`，目标 `8ae6c3433dce643f282cd8650707f000cc1a183e`。#45 `b2c2891eae9329ba09c37a5b16022964a3f52398` → #47 `bbbc362e3db2a1ebd19b9da238d7586247e52099`，#46 保持 `ddea570aa07b98ca3898bcf62bc838b222783fc1`。最终交付 SHA 见 [#38](https://github.com/waynewayne893/Libravion/issues/38)。
+- [Asuka 唯一遗留项](https://github.com/waynewayne893/Libravion/issues/38#issuecomment-8092609935) 已修。带迁移信息的标记要求精确的归档身份。缺失或错配时保留现场。仅无迁移信息、已结算版本低于 10 的旧格式可按原时间规则继续验证。详见[交付与回滚](docs/delivery/LIBRAVION-STAGE02-FINAL-DELIVERY.md)和[第三轮证据](docs/delivery/evidence/STAGE02-A2-FINAL-002.json)。历史证据已保留。
+- 实施者 macOS ARM64 回归通过。#45 和 #48 各 58/58，组合前端定向 21/21，三轮隐藏冷启动与 SQLite 核验通过。待 Asuka 增量复验 A2 和组合树，Human 保留最终验收。未经授权不合并、不处理 Stage 01 互锁、不发布。AUTH-B3 REJECTED，AUTH-B4-T1A HOLD。
+
 ## LIBRAVION-PREVIEW-004-WP01 · Preview.4 UI 与基础工程专项（DSH，进行中，待复核）
 
 - [√] 调查/实现基线：实际安装 `0.2.0-preview.3` EXE 内嵌 SHA `b6290d848846244ffb8ab24207cd94cce3c5c760`（tree `4742530e7333d89925c87fb51166fecd978b677f`）。`dot/track-a-local-integration@5b5d2608` 是其祖先；Preview.3 只有 Actions packaging-review artifact，没有 GitHub Release。

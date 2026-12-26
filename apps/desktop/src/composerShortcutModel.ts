@@ -7,6 +7,20 @@ export type ComposerShortcutState = {
   composing?: boolean
 }
 
+export const COMPOSER_MAX_LENGTH = 10_000
+
+/** Use the native WebView platform only to pick an extra shortcut. */
+export function composerPlatform(platform?: string): ComposerShortcutState['platform'] {
+  if (platform && /^Mac/i.test(platform)) return 'macos'
+  if (platform && /^Win(32|64|dows)/i.test(platform)) return 'windows'
+  return 'unknown'
+}
+
+/** Textareas expose LF even when a file imported into the draft used CRLF. */
+export function editorMatchesDraft(value: string, draft: string) {
+  return value === draft || (draft.includes('\r') && value === draft.replace(/\r\n?/g, '\n'))
+}
+
 type CompositionSignals = { isComposing?: boolean; keyCode?: number }
 
 /** Accept either a DOM keydown or a React textarea keydown. */
@@ -39,7 +53,7 @@ export function composerShortcuts(state: ComposerShortcutState) {
   if (state.composing) return { send: [], newline: null, message: '选字期间暂停快捷键' }
   if (!state.draft.trim()) return { send: [], newline, message: '输入消息后可发送' }
   // Match the textarea's maxLength (UTF-16 code units), including imported drafts.
-  if (state.draft.length > 10_000) return { send: [], newline, message: '消息过长，请缩短后发送' }
+  if (state.draft.length > COMPOSER_MAX_LENGTH) return { send: [], newline, message: '消息过长，请缩短后发送' }
   if (!state.canSubmit) return { send: [], newline, message: '暂时无法发送' }
 
   const extra = platformSend(state.platform)
@@ -63,6 +77,6 @@ export function resolveComposerShortcut(state: ComposerShortcutState, event: Com
   if (modifier === bindings.newline?.modifier) return 'newline'
   if (modifier !== 'none' && modifier !== platformSend(state.platform)?.modifier) return 'ignore'
   const target = event.currentTarget
-  if (event.repeat || (target && 'value' in target && target.value !== state.draft)) return 'suppress'
+  if (event.repeat || (target && 'value' in target && !editorMatchesDraft(target.value, state.draft))) return 'suppress'
   return bindings.send.some(binding => binding.modifier === modifier) ? 'send' : 'suppress'
 }

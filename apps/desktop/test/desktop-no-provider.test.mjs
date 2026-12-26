@@ -135,3 +135,75 @@ test('Alpha.2 no-provider GUI mode: Codex auto-init is skipped and the host star
   assert.equal(connectCalls, 0, 'switching views must not start Codex in no-provider mode')
   assert.equal(previewCalls.includes('connect'), false)
 })
+
+for (const mode of ['offline', 'unknown', 'isolated', 'unavailable']) {
+  test('historical agent controls respect the host gate without discarding drafts: ' + mode, async () => {
+    const api = globalThis.__TAURI_INTERNALS__
+    const invoke = api.invoke
+    const observed = []
+    const snapshot = previewSnapshot()
+    snapshot.noProviderMode = mode === 'offline'
+    const connected = mode !== 'unavailable'
+    Object.assign(snapshot.agents.dsh, {
+      connected, blocked: mode === 'isolated', safeToStart: mode !== 'unavailable',
+      next: 'fixture-next', runtime: 'rt', transport: 'acp',
+    })
+    const session = {
+      agent: 'dsh', id: 'locked', nativeSessionId: 'native-1', title: 'History one',
+      model: 'ds', effort: 'high', locked: true, open: false, present: true,
+      history: [{ request: 'old', prompt: 'old input', state: 'unknown', outcome: null }],
+      config: {
+        currentModel: 'ds', currentEffort: 'high', modelConfigId: 'model', effortConfigId: 'effort',
+        models: [{ group: 'ds', groupName: 'DS', value: 'ds', name: 'DS' }],
+        efforts: [{ value: 'high', name: 'High' }],
+      },
+    }
+    snapshot.sessions.push(session, { ...session, id: 'editable', title: 'History two',
+      nativeSessionId: 'native-2', open: true, locked: false, history: [] })
+    api.invoke = async (cmd, args) => {
+      if (cmd === 'gui_test_mode') {
+        if (mode === 'unknown') throw Error('missing mode')
+        return { noProvider: snapshot.noProviderMode }
+      }
+      if (cmd === 'adapter') return { executable: null, warning: null, blocked: true }
+      if (cmd === 'native_preview_request') {
+        observed.push(args.request.op)
+        return snapshot
+      }
+      if (['connect', 'send_text', 'google_identity_start'].includes(cmd)) observed.push(cmd)
+      return invoke(cmd, args)
+    }
+    try {
+      storage.clear()
+      await act(async () => {
+        mounted = TestRenderer.create(React.createElement(Desktop), {
+          createNodeMock: () => ({ scrollIntoView() {}, focus() {} }),
+        })
+      })
+      const root = mounted.root
+      const click = name => act(async () => { buttonByText(root, name).props.onClick() })
+      const input = () => root.findAllByType('textarea')[0].props
+      await click('History one')
+      await act(async () => { input().onChange({ target: { value: 'draft one' } }) })
+      const checks = ['恢复原会话', '只读核对结果', '发送']
+      if (mode !== 'isolated') checks.push(connected ? '断开 DeepSeek' : '连接 DeepSeek')
+      for (const name of checks) {
+        assert.equal(buttonByText(root, name).props.disabled, true, name)
+        // Even calling the handler directly must not reach IPC.
+        await click(name)
+      }
+      assert.equal(root.findByProps({ id: 'session-model' }).props.disabled, true)
+      await click('History two')
+      await act(async () => { input().onChange({ target: { value: 'draft two' } }) })
+      assert.equal(buttonByText(root, '发送').props.disabled, true)
+      assert.equal(root.findByProps({ id: 'session-model' }).props.disabled, true)
+      await click('发送')
+      await click('History one')
+      assert.equal(input().value, 'draft one')
+      assert.deepEqual(observed.filter(op => !['autoStart', 'status'].includes(op)), [])
+    } finally {
+      api.invoke = invoke
+      storage.clear()
+    }
+  })
+}

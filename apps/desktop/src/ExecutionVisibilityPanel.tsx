@@ -1,6 +1,8 @@
 import { Activity, FileDiff, ListChecks, MessageSquareText, ShieldCheck, Wrench } from 'lucide-react'
 import type { ActivityStage } from './unifiedSession'
 import { projectExecutionVisibility, type ExecutionInput } from './executionVisibilityModel'
+import { conversationText } from './conversationText'
+import type { ConversationExecution } from './workbenchActivity'
 import './executionVisibility.css'
 
 const statusLabels: Record<ActivityStage, string> = {
@@ -13,18 +15,25 @@ const statusLabels: Record<ActivityStage, string> = {
 const icons = { tool: Wrench, approval: ShieldCheck, error: Activity, stop: Activity }
 
 /** A read-only view of one caller-selected request. No IPC, controls, or timers. */
-export function ExecutionVisibilityPanel({ input }: { input: ExecutionInput | null }) {
-  const { stage, reply, records, partial, changes } = projectExecutionVisibility(input)
-  return (
-    <section className="execution-visibility" aria-label="执行过程">
-      <div className="execution-visibility__heading">
-        <h2><Activity aria-hidden="true" size={16} />执行过程</h2>
-        <span role="status" data-stage={stage}>{statusLabels[stage]}</span>
-      </div>
+export function ExecutionVisibilityPanel({ input, conversation }: {
+  input: ExecutionInput | null
+  conversation?: Pick<ConversationExecution, 'stage' | 'waitingApproval'>
+}) {
+  const view = projectExecutionVisibility(input)
+  const { reply, records, partial, changes } = view
+  const stage = conversation?.stage ?? view.stage
+  const status = <span role="status" data-stage={stage}>
+    {conversation?.waitingApproval ? '等待审批' : statusLabels[stage]}
+  </span>
+  const latest = records.at(-1)
+  const body = (
       <div className="execution-visibility__body">
-        <h3><MessageSquareText aria-hidden="true" size={14} />流式回复</h3>
-        <p dir="auto" className="execution-visibility__reply">{reply ?? '未报告'}</p>
-        {partial && <p className="execution-visibility__warning">事件记录不完整，仅展示已收到的内容。</p>}
+        {!conversation && <>
+          <h3><MessageSquareText aria-hidden="true" size={14} />流式回复</h3>
+          <p dir="auto" className="execution-visibility__reply">{reply && conversationText(reply) || '未报告'}</p>
+        </>}
+        {partial && <p className="execution-visibility__warning">{conversation
+          ? '仅展示保留的执行事件，回复见对话正文。' : '事件记录不完整，仅展示已收到的内容。'}</p>}
         {records.length > 0 && (
           <ol aria-label="执行事件">
             {records.map(record => {
@@ -58,6 +67,26 @@ export function ExecutionVisibilityPanel({ input }: { input: ExecutionInput | nu
           </div>
         </dl>
       </div>
+  )
+  if (conversation) {
+    return (
+      <details className="execution-visibility is-inline" aria-label="执行过程">
+        <summary className="execution-visibility__heading">
+          <span><Activity aria-hidden="true" size={15} />执行过程</span>
+          {latest && <span className="execution-visibility__latest">{latest.title} · {latest.detail}</span>}
+          {status}
+        </summary>
+        {body}
+      </details>
+    )
+  }
+  return (
+    <section className="execution-visibility" aria-label="执行过程">
+      <div className="execution-visibility__heading">
+        <h2><Activity aria-hidden="true" size={16} />执行过程</h2>
+        {status}
+      </div>
+      {body}
     </section>
   )
 }

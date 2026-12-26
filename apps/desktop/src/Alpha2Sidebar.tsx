@@ -4,9 +4,9 @@
 // the cross-vendor session list, the project section and the compact Agent
 // status strip with its quick status card.
 
-import { useEffect, useRef } from 'react'
+import { ProjectSessionTree } from './ProjectSessionTree'
 import {
-  Folder,
+  Archive,
   FolderPlus,
   Inbox,
   PanelLeftClose,
@@ -16,7 +16,6 @@ import {
 } from 'lucide-react'
 import darkMark from '../../../docs/assets/brand/libravion-mark-dark.svg'
 import lightMark from '../../../docs/assets/brand/libravion-mark-light.svg'
-import { AGENT_BADGE_CODES } from './agentCapability'
 import type { UnifiedSession, UnifiedSessionGroup } from './unifiedSession'
 
 export type Alpha2SidebarProps = {
@@ -34,20 +33,8 @@ export type Alpha2SidebarProps = {
   activeProjectId: number | null
   onSelectProject: (projectId: number | null) => void
   onCreateProject: () => void
-}
-
-const STATUS_DOT_CLASS: Record<UnifiedSession['status'], string> = {
-  running: 'is-running',
-  needs_human: 'is-warning',
-  idle: 'is-idle',
-  error: 'is-danger',
-}
-
-const STATUS_LABELS: Record<UnifiedSession['status'], string> = {
-  running: '运行中',
-  needs_human: '待处理',
-  idle: '空闲',
-  error: '异常',
+  onManage: (session: UnifiedSession) => void
+  onArchiveList: () => void
 }
 
 export function Alpha2Sidebar({
@@ -65,16 +52,9 @@ export function Alpha2Sidebar({
   activeProjectId,
   onSelectProject,
   onCreateProject,
+  onManage,
+  onArchiveList,
 }: Alpha2SidebarProps) {
-  const activeRowRef = useRef<HTMLButtonElement>(null)
-  // The list is unmounted while the rail is collapsed and would restart at the
-  // top: whenever it is shown, the current session is brought back into view.
-  useEffect(() => {
-    if (collapsed) return
-    const row = activeRowRef.current
-    if (row && typeof row.scrollIntoView === 'function') row.scrollIntoView({ block: 'nearest' })
-  }, [collapsed, activeKey])
-
   return (
     <aside
       className={`alpha2-sidebar${collapsed ? ' is-collapsed' : ''}`}
@@ -124,7 +104,7 @@ export function Alpha2Sidebar({
             <button type="button" className="primary alpha2-new-session" onClick={onNewSession}>
               <Plus />
               <span>新建会话</span>
-              <kbd>^N</kbd>
+              <kbd>{typeof navigator !== 'undefined' && /Mac/.test(navigator.platform) ? '⌘N' : 'Ctrl N'}</kbd>
             </button>
             <div className="alpha2-side-actions-row">
               <button type="button" className="control-chip" onClick={onOpenSearch}>
@@ -141,76 +121,18 @@ export function Alpha2Sidebar({
 
           <div className="alpha2-side-scroll">
             <section className="alpha2-side-section">
-              <h2 className="alpha2-side-label">最近会话</h2>
-              {groups.length === 0 && <p className="alpha2-side-empty">还没有会话。从上方开始一段新对话。</p>}
-              {groups.map(group => (
-                <div key={group.label || 'undated'} className="alpha2-session-group">
-                  {group.label && <p className="alpha2-side-label is-sub">{group.label}</p>}
-                  {group.items.map(session => (
-                    <button
-                      key={session.key}
-                      ref={session.key === activeKey ? activeRowRef : null}
-                      type="button"
-                      className={`alpha2-session-row${session.key === activeKey ? ' is-active' : ''}`}
-                      aria-current={session.key === activeKey}
-                      onClick={() => onSelectSession(session)}
-                    >
-                      <span
-                        className={`agent-badge agent-badge-sm agent-badge-${session.agentId}`}
-                        aria-hidden="true"
-                      >
-                        {AGENT_BADGE_CODES[session.agentId]}
-                      </span>
-                      <span className="alpha2-session-title">{session.title}</span>
-                      <span
-                        className={`status-dot ${STATUS_DOT_CLASS[session.status]}`}
-                        title={STATUS_LABELS[session.status]}
-                        aria-hidden="true"
-                      />
-                      <span className="sr-only">（{STATUS_LABELS[session.status]}）</span>
-                    </button>
-                  ))}
-                </div>
-              ))}
-            </section>
-
-            <section className="alpha2-side-section">
               <h2 className="alpha2-side-label">
-                项目
-                <button
-                  type="button"
-                  className="icon"
-                  aria-label="新建通用项目"
-                  title="新建通用项目"
-                  onClick={onCreateProject}
-                >
+                会话与项目
+                <button type="button" className="icon" aria-label="新建通用项目" title="新建通用项目" onClick={onCreateProject}>
                   <FolderPlus />
                 </button>
               </h2>
-              <button
-                type="button"
-                className={`alpha2-project-row${activeProjectId === null ? ' is-active' : ''}`}
-                aria-current={activeProjectId === null}
-                onClick={() => onSelectProject(null)}
-              >
-                <Folder size={13} />
-                <span>独立会话</span>
+              <ProjectSessionTree projects={projects} sessions={groups.flatMap(group => group.items)}
+                activeKey={activeKey} activeProjectId={activeProjectId}
+                onSelectProject={onSelectProject} onSelectSession={onSelectSession} onManage={onManage} />
+              <button type="button" className="control-chip" onClick={onArchiveList}>
+                <Archive size={14} /> 已归档
               </button>
-              {projects.map(project => (
-                <button
-                  key={project.id}
-                  type="button"
-                  className={`alpha2-project-row${activeProjectId === project.id ? ' is-active' : ''}`}
-                  aria-current={activeProjectId === project.id}
-                  onClick={() => onSelectProject(project.id)}
-                >
-                  <Folder size={13} />
-                  <span>{project.name}</span>
-                </button>
-              ))}
-              <p className="alpha2-side-hint">
-                项目为通用容器，绑定代码仓库与本地目录均为可选；任务与多 Agent 协作视图将在后续版本开放。
-              </p>
             </section>
           </div>
 

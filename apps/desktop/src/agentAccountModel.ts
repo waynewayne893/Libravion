@@ -181,7 +181,7 @@ export const ACCOUNT_AGENT_FACTS: readonly AgentAccountFacts[] = [
     integrated: false,
     loginCommand: 'cursor-agent login',
     loginNote:
-      'Cursor 与 Grok Build 为同一软件。需先安装官方独立命令行工具（cursor-agent 或 grok），安装后点击「刷新状态」即可开放「使用官方账号登录」与连接入口。',
+      'Cursor 与 Grok Build 共用一个连接入口，不能据此认定两者为同一软件或共享授权。请核对本机命令行工具（cursor-agent 或 grok），再刷新登录状态。',
     billingOptions: [
       { source: 'subscription', note: 'X Subscription / 套餐含额度用量池' },
       {
@@ -238,7 +238,8 @@ export function countdown(targetMs: number, nowMs: number): string {
 
 const STALE_AFTER_MS = 15 * 60 * 1000
 export function isStale(readAt: number | null, nowMs: number): boolean {
-  return readAt === null || nowMs - readAt * 1000 > STALE_AFTER_MS
+  return readAt === null || !Number.isSafeInteger(readAt) || readAt <= 0 || !Number.isFinite(nowMs) ||
+    readAt * 1000 > nowMs || nowMs - readAt * 1000 > STALE_AFTER_MS
 }
 
 // ---------------------------------------------------------------------------
@@ -249,25 +250,36 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 const optionalNumber = (value: unknown): number | null =>
   typeof value === 'number' && Number.isFinite(value) ? value : null
+const unsigned = (value: unknown): number | null =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null
+function timestamp(value: unknown): number | null {
+  const seconds = unsigned(value)
+  return seconds && Number.isFinite(new Date(seconds * 1000).getTime()) ? seconds : null
+}
 const optionalBoolean = (value: unknown): boolean | null => (typeof value === 'boolean' ? value : null)
 const optionalText = (value: unknown): string | null => (typeof value === 'string' ? value : null)
+const maskedEmail = (value: unknown) => typeof value === 'string' && /^[^@\s]?\*{3}(?:@[^@\s]+)?$/u.test(value)
+  ? value : null
 
 function parseFailure(value: unknown): ReadFailure | null {
+  if (value == null) return null
   return isObject(value) && typeof value['kind'] === 'string'
     ? { kind: value['kind'], code: optionalNumber(value['code']) }
-    : null
+    : { kind: 'unknown', code: null }
 }
 
 function parseWindow(value: unknown): QuotaWindow | null {
   if (!isObject(value)) return null
   const used = optionalNumber(value['usedPercent'])
   const remaining = optionalNumber(value['remainingPercent'])
-  if (used === null || remaining === null) return null
+  // The native projection clamps the remainder to zero when usage exceeds the limit.
+  if (used === null || remaining === null || used < 0 || remaining < 0 || remaining > 100 ||
+      Math.abs(Math.max(0, 100 - used) - remaining) > 1e-6) return null
   return {
     usedPercent: used,
     remainingPercent: remaining,
-    windowMinutes: optionalNumber(value['windowMinutes']),
-    resetsAt: optionalNumber(value['resetsAt']),
+    windowMinutes: unsigned(value['windowMinutes']),
+    resetsAt: timestamp(value['resetsAt']),
   }
 }
 
@@ -316,31 +328,31 @@ export function parseCodexSnapshot(value: unknown): CodexAccountSnapshot | null 
   }
   return {
     schema: 1,
-    ...(typeof value['catalogEpoch'] === 'number' ? { catalogEpoch: value['catalogEpoch'] } : {}),
-    readAt: optionalNumber(value['readAt']),
+    ...(unsigned(value['catalogEpoch']) !== null ? { catalogEpoch: Number(value['catalogEpoch']) } : {}),
+    readAt: timestamp(value['readAt']),
     connection: optionalText(value['connection']) ?? 'unknown',
     account: {
       status: accountStatus,
       type: optionalText(account['type']),
       planType: optionalText(account['planType']),
-      emailMasked: optionalText(account['emailMasked']),
+      emailMasked: maskedEmail(account['emailMasked']),
       workspaceName: optionalText(account['workspaceName']),
       failure: parseFailure(account['failure']),
     },
     quota: {
       status: quotaStatus,
       ordinaryUsageAllowed: optionalBoolean(quota['ordinaryUsageAllowed']),
-      resetCreditsAvailable: optionalNumber(quota['resetCreditsAvailable']),
+      resetCreditsAvailable: unsigned(quota['resetCreditsAvailable']),
       buckets: buckets.map(parseBucket).filter((bucket): bucket is QuotaBucket => bucket !== null),
       failure: parseFailure(quota['failure']),
     },
     usage: {
       status: usageStatus,
-      lifetimeTokens: optionalNumber(usage['lifetimeTokens']),
-      peakDailyTokens: optionalNumber(usage['peakDailyTokens']),
-      longestRunningTurnSec: optionalNumber(usage['longestRunningTurnSec']),
-      currentStreakDays: optionalNumber(usage['currentStreakDays']),
-      longestStreakDays: optionalNumber(usage['longestStreakDays']),
+      lifetimeTokens: unsigned(usage['lifetimeTokens']),
+      peakDailyTokens: unsigned(usage['peakDailyTokens']),
+      longestRunningTurnSec: unsigned(usage['longestRunningTurnSec']),
+      currentStreakDays: unsigned(usage['currentStreakDays']),
+      longestStreakDays: unsigned(usage['longestStreakDays']),
       failure: parseFailure(usage['failure']),
     },
   }
@@ -384,7 +396,7 @@ export function codexLoginView(snapshot: CodexAccountSnapshot | null): PartView 
     }
   }
   const account = snapshot.account
-  if (account.status === 'signedIn') {
+  if (snapshot.connection === 'connected' && account.status === 'signedIn' && !account.failure) {
     const how =
       account.type === 'chatgpt'
         ? 'ChatGPT 账号登录'
@@ -396,7 +408,7 @@ export function codexLoginView(snapshot: CodexAccountSnapshot | null): PartView 
       .filter(Boolean)
       .join(' · ')
     const checked =
-      snapshot.quota.status === 'ok'
+      snapshot.quota.status === 'ok' && !snapshot.quota.failure
         ? '服务端已验证（额度读取成功）'
         : '服务端未验证（额度未读取成功）'
     return {
@@ -426,7 +438,7 @@ export function codexLoginView(snapshot: CodexAccountSnapshot | null): PartView 
 /** `subscription` and `payg_api` come from the vendor's own account type; everything else stays unknown. */
 export function codexBillingSource(snapshot: CodexAccountSnapshot | null): BillingSource {
   const account = snapshot?.account
-  if (!account || account.status !== 'signedIn') return 'unknown'
+  if (!account || snapshot?.connection !== 'connected' || account.failure || account.status !== 'signedIn') return 'unknown'
   if (account.type === 'chatgpt') return 'subscription'
   if (account.type === 'apiKey') return 'payg_api'
   return 'unknown'
@@ -474,7 +486,8 @@ export function codexQuotaView(snapshot: CodexAccountSnapshot | null, nowMs: num
     }
   }
   const quota = snapshot.quota
-  if (quota.status === 'ok') {
+  if (quota.status === 'ok' && !quota.failure && snapshot.connection === 'connected' &&
+      snapshot.account.status === 'signedIn' && !snapshot.account.failure) {
     return {
       state: 'ok',
       label: QUOTA_STATE_LABELS.ok,
@@ -505,6 +518,7 @@ function creditsLine(credits: QuotaBucket['credits']): string | null {
   if (!credits) return null
   if (credits.unlimited === true) return 'Credits：不限量'
   if (credits.hasCredits === false) return 'Credits：无'
+  if (credits.hasCredits !== true) return null
   return `Credits：有（余额 ${credits.balance ?? '未提供'}）`
 }
 
@@ -512,7 +526,8 @@ const compact = (value: number) => new Intl.NumberFormat('zh-CN').format(value)
 
 /** One line per quota window. Each Agent keeps its own lines; nothing is added up. */
 export function codexQuotaLines(snapshot: CodexAccountSnapshot | null, nowMs: number): string[] {
-  if (!snapshot || snapshot.quota.status !== 'ok') return []
+  if (!snapshot || snapshot.connection !== 'connected' || snapshot.account.status !== 'signedIn' || snapshot.account.failure ||
+      snapshot.quota.status !== 'ok' || snapshot.quota.failure) return []
   const quota = snapshot.quota
   const lines: string[] = []
   for (const bucket of quota.buckets) {
@@ -538,7 +553,8 @@ export function codexQuotaLines(snapshot: CodexAccountSnapshot | null, nowMs: nu
 }
 
 export function codexUsageLines(snapshot: CodexAccountSnapshot | null): string[] {
-  if (!snapshot || snapshot.usage.status !== 'ok') return []
+  if (!snapshot || snapshot.connection !== 'connected' || snapshot.account.status !== 'signedIn' || snapshot.account.failure ||
+      snapshot.usage.status !== 'ok' || snapshot.usage.failure) return []
   const usage = snapshot.usage
   const count = (value: number | null, unit: string) => (value === null ? null : `${compact(value)} ${unit}`)
   const parts = [
@@ -559,7 +575,13 @@ export function mergeCodexSnapshot(
   previous: CodexAccountSnapshot | null,
   next: CodexAccountSnapshot,
 ): CodexAccountSnapshot {
-  return next.connection === 'connected' || previous === null ? next : previous
+  if (previous === null || previous.connection !== 'connected') return next
+  if (next.connection !== 'connected') return previous
+  if (previous.catalogEpoch !== undefined && next.catalogEpoch !== undefined &&
+      next.catalogEpoch !== previous.catalogEpoch) {
+    return next.catalogEpoch > previous.catalogEpoch ? next : previous
+  }
+  return (next.readAt ?? 0) >= (previous.readAt ?? 0) ? next : previous
 }
 
 // ---------------------------------------------------------------------------
@@ -573,7 +595,7 @@ function dshSessions(preview: PreviewSnapshot | null): PreviewSession[] {
 /** A completed text turn on an account-group model is the only login evidence the host holds. */
 function dshCompletedAccountSessions(preview: PreviewSnapshot | null): PreviewSession[] {
   return dshSessions(preview).filter(session =>
-    session.history.some(
+    dshModelGroup(session) === 'deepseek-account' && session.history.some(
       turn => turn.state === 'completed' && turn.outcome?.businessResult === 'text',
     ),
   )
@@ -586,12 +608,6 @@ function dshModelGroup(session: PreviewSession): string | null {
   if (config && value) {
     const option = config.models.find(model => model.value === value)
     if (option) return option.group
-  }
-  try {
-    const parsed: unknown = JSON.parse(value ?? '')
-    if (Array.isArray(parsed) && typeof parsed[0] === 'string') return parsed[0]
-  } catch {
-    // Not a JSON-array value: the group is simply unknown.
   }
   return null
 }
@@ -606,8 +622,9 @@ export function dshLoginView(preview: PreviewSnapshot | null): PartView {
 }
 
 export function dshBillingView(preview: PreviewSnapshot | null): PartView {
-  const sessions = dshSessions(preview)
-  const session = sessions.find(item => dshModelGroup(item) !== null)
+  const sessions = dshSessions(preview).filter(item => item.open && !item.locked && !item.configRecheckNeeded)
+  const groups = new Set(sessions.map(dshModelGroup))
+  const session = groups.size === 1 ? sessions[0] : undefined
   const group = session ? dshModelGroup(session) : null
   if (group === 'deepseek-account') {
     const option = session?.config?.models.find(model => model.group === group)
@@ -631,8 +648,8 @@ export function dshBillingView(preview: PreviewSnapshot | null): PartView {
     label: BILLING_SOURCE_LABELS.unknown,
     detail:
       sessions.length === 0
-        ? '尚无 DSH 会话。会话连接后，由厂商在模型目录中标明的分组确定。'
-        : '厂商模型目录未标明当前模型的计费分组。',
+        ? '没有可核对计费分组的已打开会话。'
+        : '会话使用的计费分组缺失或不一致。',
     tone: 'is-idle',
   }
 }
@@ -724,11 +741,26 @@ export function authAgentKeyFor(id: AccountAgentId): string {
   return id === 'cursor' ? 'cursor-agent' : id
 }
 
+// Schema 1 probes install.cliKind on every snapshot. Neither the launched
+// runtime nor its catalog carries that product identity. A newer matching
+// login can therefore belong to a different process than this connection.
+export const CURSOR_IDENTITY_UNKNOWN = '当前连接的产品身份未知，无法确认账号、计费或可用模型。'
+
+export function cursorDiscovery(install: Record<string, unknown> | undefined, entry?: AgentAuthEntry) {
+  const kind = install?.available === true ? install.cliKind : undefined
+  const product = kind === 'cursor-agent' ? 'Cursor' : kind === 'grok' ? 'Grok Build' : null
+  const label = kind === 'cursor-agent' ? 'Cursor Agent CLI' : kind === 'grok' ? 'Grok Build CLI' : null
+  const mismatch = entry?.auth.status === 'signedIn' && entry.auth.accountLabel !== label
+  return { product, mismatch }
+}
+
 export function parseAgentAuthSnapshot(value: unknown): AgentAuthSnapshot | null {
-  if (!isObject(value) || value['schema'] !== 1 || !isObject(value['agents'])) return null
+  if (!isObject(value) || value['schema'] !== 1 || !isObject(value['agents']) ||
+      typeof value['noProviderMode'] !== 'boolean' || ('revision' in value && unsigned(value['revision']) === null)) return null
   const rawAgents = value['agents']
   const agents: Record<string, AgentAuthEntry> = {}
   for (const [key, entry] of Object.entries(rawAgents)) {
+    if (!ACCOUNT_AGENT_FACTS.some(item => authAgentKeyFor(item.id) === key)) continue
     if (!isObject(entry) || !isObject(entry['auth']) || !isObject(entry['flow'])) continue
     const auth = entry['auth']
     const flow = entry['flow']
@@ -739,16 +771,16 @@ export function parseAgentAuthSnapshot(value: unknown): AgentAuthSnapshot | null
         status: auth['status'],
         billingSource: auth['billingSource'],
         accountLabel: optionalText(auth['accountLabel']),
-        emailMasked: optionalText(auth['emailMasked']),
+        emailMasked: maskedEmail(auth['emailMasked']),
         reason: optionalText(auth['reason']),
         ideDetected: optionalBoolean(auth['ideDetected']),
-        checkedAt: optionalNumber(auth['checkedAt']),
+        checkedAt: timestamp(auth['checkedAt']),
       },
       flow: {
         state: flow['state'],
         reason: optionalText(flow['reason']),
-        startedAt: optionalNumber(flow['startedAt']),
-        finishedAt: optionalNumber(flow['finishedAt']),
+        startedAt: timestamp(flow['startedAt']),
+        finishedAt: timestamp(flow['finishedAt']),
       },
     }
   }
@@ -847,7 +879,7 @@ const AUTH_REASON_COPY: Record<string, string> = {
   loginStatusOpensUserConfig:
     '官方自动状态查询命令没有隔离参数，会先打开用户目录下的配置文件，因此自动状态核查保持阻断；你仍可点击「使用 Google 登录」或「重新连接」通过隔离通道验证可用模型。',
   loginCompletedReconnectToVerify:
-    '已完成官方浏览器登录；正在重新连接以验证本机授权与可用模型。',
+    '官方登录流程已结束，请重新连接以核对本机授权与可用模型。',
   standaloneCliMissing:
     '检测到本机仅安装了桌面编辑器或缺少独立命令行工具；未发现可接入的官方入口，已保持阻断。',
   billingTierNotReported: '官方命令行只报告登录方式，不返回订阅或按量计费档位。',
@@ -1020,7 +1052,7 @@ export function buildAccountRows(input: {
           canReconnect: true,
           lines: [
             ...(flow ? ['本次登录 · ' + flow.label + ' · ' + flow.detail] : []),
-          ...codexQuotaLines(input.snapshot, input.nowMs),
+            ...codexQuotaLines(input.snapshot, input.nowMs),
             ...codexUsageLines(input.snapshot),
           ],
         }
@@ -1050,7 +1082,8 @@ export function buildAccountRows(input: {
               detail: '已沿用本机官方 Google 授权，无需重复登录。',
               tone: 'is-ready',
             }
-          : !flowActiveOrFailed && agyState?.authState === 'needsLogin'
+          : !flowActiveOrFailed && agyState?.authState === 'needsLogin' &&
+            authEntry?.auth.reason !== 'loginCompletedReconnectToVerify'
             ? {
                 state: 'signed_out',
                 label: LOGIN_STATE_LABELS.signed_out,
@@ -1111,15 +1144,11 @@ export function buildAccountRows(input: {
         const cliKind = isObject(install) && install['cliKind'] === 'grok' ? 'grok' : 'cursor-agent'
         const effectiveLoginCommand = cliKind === 'grok' ? 'grok login' : 'cursor-agent login'
         const installCommand = "irm 'https://cursor.com/install?win32=true' | iex"
-        const flowActiveOrFailed =
-          authEntry?.flow.state === 'waiting' ||
-          authEntry?.flow.state === 'cancelling' ||
-          authEntry?.flow.state === 'failed' ||
-          authEntry?.flow.state === 'expired'
-        const reusedAuth =
-          !flowActiveOrFailed &&
-          previewState?.authState === 'verified' &&
-          (previewState?.catalog?.models?.length ?? 0) > 0
+        const flow = flowOverlay(authEntry)
+        const billing: PartView = {
+          state: 'unknown', label: BILLING_SOURCE_LABELS.unknown,
+          detail: '当前通道未提供与连接产品绑定的计费来源。', tone: 'is-idle',
+        }
         if (!available) {
           const baseCursor = notIntegrated(facts)
           return {
@@ -1127,44 +1156,30 @@ export function buildAccountRows(input: {
             loginCommand: effectiveLoginCommand,
             installCommand,
             integrated: false,
-            login: authLoginView(authEntry, {
+            login: flow ?? {
               ...baseCursor.login,
               detail: ideDetected
-                ? '检测到本机仅安装了 Cursor / Grok Build 桌面编辑器（两者为同一软件），桌面编辑器不能直接作为连接入口。请先运行官方 CLI 安装命令，然后点击「刷新状态」即可开放官方登录与连接。'
-                : '尚未安装 Cursor / Grok Build 官方独立命令行工具（两者为同一软件）。请先运行官方 CLI 安装命令，然后点击「刷新状态」即可开放官方登录与连接。',
-            }),
-            billing: baseCursor.billing,
+                ? '检测到桌面编辑器，仍需独立命令行工具。请核对安装后刷新状态。'
+                : '尚未确认可用的独立命令行工具，请核对安装后刷新状态。',
+            },
+            billing,
             quota: baseCursor.quota,
             canProbe: true,
             canLogin: false,
             canReconnect: false,
           }
         }
-        const cursorLogin: PartView = reusedAuth
-          ? {
-              state: 'signed_in',
-              label: LOGIN_STATE_LABELS.signed_in,
-              detail: '已沿用本机官方授权，无需重复登录。',
-              tone: 'is-ready',
-            }
-          : authLoginView(authEntry, {
-              state: 'unconfirmed',
-              label: LOGIN_STATE_LABELS.unconfirmed,
-              detail: `已发现官方命令行工具（${cliKind}）。点击「使用官方账号登录」完成授权，或点击「刷新状态」查询当前登录态。`,
-              tone: 'is-idle',
-            })
+        const cursorLogin: PartView = flow ?? {
+          state: 'unconfirmed', label: LOGIN_STATE_LABELS.unconfirmed, tone: 'is-idle',
+          detail: previewState?.connected ? CURSOR_IDENTITY_UNKNOWN : '命令行工具的登录记录无法证明运行时身份。',
+        }
         return {
           ...base,
           loginCommand: effectiveLoginCommand,
           installCommand: null,
           integrated: !gateClosed,
           login: cursorLogin,
-          billing: authBillingView(authEntry, {
-            state: 'unknown',
-            label: BILLING_SOURCE_LABELS.unknown,
-            detail: '官方命令行不返回个人计费档位；请以官方网页账单页面为准。',
-            tone: 'is-idle',
-          }),
+          billing,
           quota: {
             state: 'unavailable',
             label: QUOTA_STATE_LABELS.unavailable,
@@ -1181,7 +1196,7 @@ export function buildAccountRows(input: {
 }
 
 export const ACCOUNT_CENTER_NOTICE =
-  '每个 Agent 单独列出登录方式、计费来源和可读额度，不做汇总，也不估算。读取均为厂商官方只读接口，不消耗额度；额度用尽时 Libravion 不会把任何 Agent 切换到按量付费，这里也不提供任何购买或充值入口。'
+  '各家的用量和额度不做汇总。没有可靠来源时显示未知，Libravion 不会把任何 Agent 切换到按量付费。'
 
 // Display projection only. Never use it to grant IPC permissions or to
 // infer a successful turn from metadata. A new catalog invalidates old reads.
@@ -1198,30 +1213,40 @@ export function agentReadiness(id: AccountAgentId, codex: RuntimeEvidence | unde
   const key = id === 'deepseek-harness' ? 'dsh' : id === 'cursor' ? 'cursor-agent' : id
   const state = key === 'codex' ? undefined : preview?.agents?.[key]
   const connected = key === 'codex' ? codex?.connected : state?.connected
-  const blocked = key === 'codex' ? codex?.blocked : state?.blocked || preview?.closed
+  const blocked = key === 'codex' ? codex?.blocked : state?.blocked || state?.safeToStart === false || preview?.closed
   const flow = entry?.flow.state ?? 'idle'
   const observed = key === 'codex' ? snapshot?.readAt : entry?.auth?.checkedAt
-  const fresh = observed != null && observed * 1000 <= nowMs && !isStale(observed, nowMs)
-  const matching = key !== 'codex' || (snapshot?.connection === 'connected' &&
-    codex?.epoch != null && snapshot.catalogEpoch === codex.epoch)
+  const fresh = !isStale(observed ?? null, nowMs)
+  const matching = key !== 'codex' || (codex?.connected && snapshot?.connection === 'connected' &&
+    codex?.epoch != null && codex.epoch > 0 && snapshot.catalogEpoch === codex.epoch && !snapshot.account.failure)
   const status = key === 'codex' ? snapshot?.account.status : entry?.auth.status
-  const authorization = !fresh || !matching || key === 'dsh' ? 'unknown' :
-    status === 'signedIn' ? 'authorized' : status === 'signedOut' ? 'signedOut' : 'unknown'
-  const quota = key === 'codex' && authorization === 'authorized' && snapshot?.quota.status === 'ok'
+  const verifying = flow === 'waiting' || flow === 'cancelling'
+  const verifiedCatalog = state?.authState === 'verified' && state.connected && !blocked &&
+    (state.catalog?.models?.length ?? 0) > 0
+  const authorization = key === 'dsh' || key === 'cursor-agent' || auth?.noProviderMode ||
+    preview?.noProviderMode || verifying || !matching ? 'unknown'
+    : state?.authState === 'needsLogin' || (fresh && status === 'signedOut') ? 'signedOut'
+    : status === 'blocked' || status === 'signedOut' ? 'unknown'
+    : (verifiedCatalog && key === 'antigravity') ||
+      (fresh && status === 'signedIn' && entry?.auth?.reason !== 'notChecked') ? 'authorized'
+    : 'unknown'
+  const quota = key === 'codex' && authorization === 'authorized' && snapshot?.quota.status === 'ok' && !snapshot.quota.failure
     ? snapshot.quota.ordinaryUsageAllowed : null
-  const models = key === 'codex' ? codex?.hasModels : preview?.sessions.some(s =>
+  const models = key === 'codex' ? codex?.hasModels : key === 'cursor-agent' ? false : state?.catalog?.models?.length || preview?.sessions.some(s =>
     s.agent === key && s.open && !s.locked && !s.configRecheckNeeded && s.config?.models.length)
   const reasons: string[] = []
   if (blocked || auth?.noProviderMode || preview?.noProviderMode) reasons.push('运行受限')
-  if (!connected) reasons.push('未连接')
-  if (flow === 'waiting' || flow === 'cancelling') reasons.push('登录处理中')
+  if (!connected) reasons.push(connected === false ? '未连接' : '连接未知')
+  if (verifying) reasons.push('登录处理中')
   if (authorization !== 'authorized') reasons.push(authorization === 'signedOut' ? '未登录' : '授权待核对')
   if (key === 'codex' && authorization === 'authorized' && snapshot?.account.type !== 'chatgpt') reasons.push('需要 ChatGPT 账户')
   if (!models) reasons.push('模型待核对')
   if (quota === false) reasons.push('普通额度受限')
-  if (quota == null) reasons.push('额度未确认')
+  if (key === 'codex' && quota == null) reasons.push('额度未确认')
+  if (key === 'minimax-code' && (!fresh || entry?.auth.billingSource !== 'subscription')) reasons.push('订阅待核对')
+  if (key !== 'codex' && state?.safeToStart !== true) reasons.push('启动条件待核对')
   return {
-    agentId: id, runtime: blocked ? 'blocked' : connected ? 'connected' : 'disconnected',
+    agentId: id, runtime: blocked ? 'blocked' : connected ? 'connected' : connected === false ? 'disconnected' : 'unknown',
     auth: authorization, loginFlow: flow, models: models ? 'available' : 'unknown',
     quota: quota == null ? 'unknown' : quota ? 'available' : 'exhausted',
     chat: reasons.length ? 'unconfirmed' : 'preflightPassed',

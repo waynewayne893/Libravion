@@ -74,6 +74,13 @@ function empty(stage: ActivityStage = 'unknown'): ExecutionVisibility {
   return { stage, reply: null, partial: false, records: [], changes: [] }
 }
 
+/** Only public assistant deltas may enter the conversation or the standalone view. */
+export function publicReplyDelta({ kind, data }: RuntimeEvent): string | null {
+  if (kind !== 'text.delta' || typeof data?.text !== 'string' || data.kind !== undefined ||
+      (data.itemType !== undefined && data.itemType !== 'agentMessage')) return null
+  return data.text
+}
+
 function projectRuntime({ scope, events }: RuntimeInput): ExecutionVisibility {
   if (!scope || !Array.isArray(events) || !hasId(scope.runtimeId) || !hasId(scope.requestId) ||
       scope.sessionId === null || !Number.isSafeInteger(scope.sessionId) || scope.sessionId <= 0 ||
@@ -105,12 +112,12 @@ function projectRuntime({ scope, events }: RuntimeInput): ExecutionVisibility {
     if (RUNTIME_TURN_PROGRESS_KINDS.has(kind)) {
       if (ended || turnEventDisposition(state.activeTurn, event) !== 'apply') continue
       if (kind === 'text.delta') {
-        if (typeof data?.text !== 'string' ||
-            (data.itemType !== undefined && data.itemType !== 'agentMessage') || data.kind !== undefined) {
+        const text = publicReplyDelta(event)
+        if (text === null) {
           partial = true
           continue
         }
-        chunks.push(data.text)
+        chunks.push(text)
         if ('turnDisposition' in event) partial = true
       }
       // Once running, progress cannot change the stage. Avoid rebuilding the

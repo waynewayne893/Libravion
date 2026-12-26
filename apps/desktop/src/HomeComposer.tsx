@@ -7,7 +7,9 @@
 
 import { useEffect } from 'react'
 import { useMessageInput } from './useMessageInput'
-import { ArrowUp, Laptop } from 'lucide-react'
+import { ComposerShortcutHint } from './ComposerShortcutHint'
+import { ArrowUp } from 'lucide-react'
+import './composer.css'
 import darkMark from '../../../docs/assets/brand/libravion-mark-dark.svg'
 import lightMark from '../../../docs/assets/brand/libravion-mark-light.svg'
 import { AgentPicker } from './AgentPicker'
@@ -50,8 +52,8 @@ export type HomeComposerProps = {
   onModelChange: (modelId: string) => void
   onThinkingChange: (value: string) => void
   text: string
-  onTextChange: (value: string, agent: AgentId) => void
-  onSubmit: () => void
+  onTextChange: (value: string, agent: AgentId, source?: 'quickStart') => void
+  onSubmit: () => void | Promise<void>
   canSubmit: boolean
   submitHint: string
   projects: readonly { id: number; name: string }[]
@@ -82,8 +84,8 @@ export function HomeComposer({
   light,
   disabled = false,
 }: HomeComposerProps) {
-  const { input, field, submit } = useMessageInput(
-    text, value => onTextChange(value, agentId), canSubmit && !disabled, onSubmit,
+  const { input, field, submit, shortcutHint, canSubmit: ready } = useMessageInput(
+    text, value => onTextChange(value, agentId), canSubmit, onSubmit, disabled,
   )
 
   useEffect(() => {
@@ -92,12 +94,11 @@ export function HomeComposer({
     if (field && typeof field.focus === 'function') field.focus()
   }, [])
 
-  const current = manifests.find(manifest => manifest.agentId === agentId)
   const quickCards = manifests
     .filter(manifest => manifest.availability === 'ready' && manifest.capabilities.plainTextChat && manifest.models.length > 0)
-    .slice(0, 3)
     .map(manifest => QUICK_START_CONTENT[manifest.agentId])
     .filter((card): card is QuickStart => card !== undefined)
+    .slice(0, 3)
 
   return (
     <div className={'alpha2-home' + (projectLocked ? ' alpha2-home-project' : '')}>
@@ -107,7 +108,7 @@ export function HomeComposer({
             <img alt="" src={light ? lightMark : darkMark} width={24} height={24} />
           </span>
           <h1>{projectLocked ? '在此项目开始对话' : '开始新的对话'}</h1>
-          <p>选择任意已就绪的 Agent、模型与思考强度，直接开始工作。</p>
+          {!projectLocked && quickCards.length > 0 && <p>选择 Agent，或从下方示例开始。</p>}
         </div>
 
         <div className="alpha2-composer">
@@ -115,9 +116,7 @@ export function HomeComposer({
             {...field}
             className="alpha2-composer-input"
             aria-label="消息"
-            maxLength={10000}
-            disabled={disabled}
-            placeholder="输入你的问题或任务…（Enter 发送，Shift+Enter 换行）"
+            placeholder="输入你的问题或任务…"
           />
           <div className="alpha2-controlbar">
             <AgentPicker
@@ -131,35 +130,32 @@ export function HomeComposer({
               disabled={disabled}
               idPrefix="home"
             />
-            <span className="control-chip is-static" title="当前 Agent 在本机运行">
-              <Laptop size={13} />
-              本地
-            </span>
-            <label className="control-select">
-              <span className="sr-only">项目</span>
-              <select
-                aria-label="项目"
-                value={projectId === null ? '' : String(projectId)}
-                disabled={disabled || projectLocked}
-                onChange={event =>
-                  onProjectChange(event.target.value === '' ? null : Number(event.target.value))
-                }
-              >
-                <option value="">项目：无</option>
-                {projects.map(project => (
-                  <option key={project.id} value={String(project.id)}>
-                    {project.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            {(projects.length > 0 || projectLocked) && (
+              <label className="control-select">
+                <span className="sr-only">项目</span>
+                <select
+                  aria-label="项目"
+                  value={projectId === null ? '' : String(projectId)}
+                  disabled={disabled || projectLocked}
+                  onChange={event =>
+                    onProjectChange(event.target.value === '' ? null : Number(event.target.value))
+                  }
+                >
+                  <option value="">独立会话</option>
+                  {projects.map(project => (
+                    <option key={project.id} value={String(project.id)}>
+                      {project.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <span className="alpha2-controlbar-spacer" />
             <div className="alpha2-controlbar-tail">
-              <span className="alpha2-scope-note">{current?.displayName ?? ''} · 对话模式</span>
               <button
                 type="button"
                 className="primary alpha2-send"
-                disabled={!canSubmit || disabled}
+                disabled={!ready}
                 onClick={submit}
               >
                 发送
@@ -167,14 +163,14 @@ export function HomeComposer({
               </button>
             </div>
           </div>
-          {submitHint && <p className="alpha2-compose-hint">{submitHint}</p>}
+          <ComposerShortcutHint {...shortcutHint} notice={submitHint} />
         </div>
 
         {!projectLocked && quickCards.length > 0 && (
           <div className="alpha2-quick">
             <div className="alpha2-quick-head">
               <span>快速开始</span>
-            <small>仅显示当前可用的模型和功能</small>
+              <small>仅显示当前可用的模型和功能</small>
             </div>
             <div className="alpha2-quick-grid">
               {quickCards.map(card => (
@@ -182,9 +178,10 @@ export function HomeComposer({
                   key={card.agentId}
                   type="button"
                   className="alpha2-quick-card"
+                  disabled={disabled}
                   onClick={() => {
                     onAgentChange(card.agentId)
-                    onTextChange(card.prompt, card.agentId)
+                    onTextChange(card.prompt, card.agentId, 'quickStart')
                     input.current?.focus()
                   }}
                 >
