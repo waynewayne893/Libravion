@@ -42,7 +42,7 @@ const RESTORE_STAGE_NAME: &str = "db-restore.stage.sqlite3";
 /// incompatibly. Release manifests declare it and rollback targets must cover
 /// the current value; SQLite's own version is checked separately via
 /// `schemaVersion`.
-pub const PERSISTENCE_FORMAT_VERSION: u32 = 1;
+pub const PERSISTENCE_FORMAT_VERSION: u32 = 2;
 
 fn schema_one() -> u32 {
     1

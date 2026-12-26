@@ -37,6 +37,7 @@ export type PreviewOperation =
   | { op: 'new'; agent: PreviewAgent }
   | { op: 'newInProject'; agent: PreviewAgent; projectId: number }
   | { op: 'list'; agent: PreviewAgent }
+  | ({ op: 'sessionLifecycle'; agent: PreviewAgent; id: string } & import('./sessionLifecycle').LifecycleChange)
   | { op: 'resume'; agent: PreviewAgent; id: string }
   | { op: 'reconcile'; agent: PreviewAgent; id: string; request: string }
   | { op: 'recheckConfig'; agent: PreviewAgent; id: string }
@@ -197,7 +198,7 @@ export function usePreviewHost(
           const session = source?.sessions.find(item =>
             item.agent === operation.agent && item.id === operation.id)
           if (!state?.runtime || !state.transport || state.next !== operation.request ||
-              !session?.nativeSessionId || session.locked || pending.current.has(session.id)) return null
+              !session?.nativeSessionId || session.archived || session.locked || pending.current.has(session.id)) return null
           const currentStream: PreviewStream = {
             agent: operation.agent,
             runtime: state.runtime,

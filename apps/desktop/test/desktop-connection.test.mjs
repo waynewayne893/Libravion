@@ -389,7 +389,8 @@ for (const first of ['codex', 'dsh']) {
           String(node.props['aria-label'] ?? '').startsWith('全局 Agent 活动'))[0].props.onClick()
       })
       const drawer = root.findByProps({ 'aria-label': '全局 Agent 活动' })
-      const cards = () => drawer.findAll(node => node.props.className === 'alpha2-activity-card')
+      // A background task of unknown outcome now also appears under attention.
+      const cards = () => drawer.findAllByType('section')[0].findAll(node => node.props.className === 'alpha2-activity-card')
       assert.equal(cards().length, 2)
       const origin = cards().find(card => textOf(card).includes(codexFirst ? 'Cedar Chat' : 'Birch DSH'))
       const stop = buttonByText(origin, '停止').props.onClick
@@ -427,6 +428,7 @@ for (const first of ['codex', 'dsh']) {
         }
       })
       assert.equal(cards().length, 1)
+      if (codexFirst) assert.match(textOf(drawer), /Cedar Chat」存在尚未确认的指令结果/)
       if (!codexFirst) assert.match(textOf(drawer), /Birch DSH · DeepSeek Harness · 原生轮次已取消/)
       assert.match(textOf(root), codexFirst ? /DS continues/ : /CX continues/)
       assert.doesNotMatch(textOf(root), /late-DS/)
@@ -652,3 +654,48 @@ for (const edited of [false, true]) {
     } finally { api.invoke = invoke; data = sessionSnapshot(1) }
   })
 }
+
+test('a verified new Codex conversation opens before settlement and cannot redirect a later selection', async () => {
+  const api = globalThis.__TAURI_INTERNALS__
+  const invoke = api.invoke
+  const wait = Promise.withResolvers()
+  const before = connectCalls
+  sendHold = { promise: wait.promise, args: null }
+  data = sessionSnapshot(1)
+  api.invoke = async (cmd, args) => {
+    if (cmd === 'workspace' && args.edit?.kind === 'session') {
+      data = sessionSnapshot(3)
+      // The new identity is deliberately not the first item.
+      data.sessions.push({ id: 3, name: 'New bound session' })
+      return data
+    }
+    return invoke(cmd, args)
+  }
+  try {
+    await act(async () => {
+      mounted = TestRenderer.create(React.createElement(Desktop), {
+        createNodeMock: () => ({ focus() {}, scrollIntoView() {} })
+      })
+    })
+    const root = mounted.root
+    const editor = () => root.findAllByType('textarea')[0].props
+    await waitFor(() => connectCalls === before + 1, 'synthetic connection')
+    await act(async () => editor().onChange({ target: { value: 'hello' } }))
+    await act(async () => { buttonByText(root, '发送').props.onClick() })
+    await waitFor(() => sendHold.args?.session === 3, 'new session, exact identity')
+    assert.equal(buttonByText(root, 'New bound session').props['aria-current'], true)
+    assert.ok(buttonByText(root, '停止'), 'first turn visible before settlement')
+    await act(async () => buttonByText(root, 'Session B').props.onClick())
+    await act(async () => editor().onChange({ target: { value: 'new draft' } }))
+    await act(async () => { wait.resolve(); await wait.promise })
+    assert.equal(data.session, 2)
+    assert.equal(editor().value, 'new draft')
+    await act(async () => buttonByText(root, '新建会话').props.onClick())
+    assert.equal(editor().value, '')
+  } finally {
+    wait.resolve()
+    sendHold = null
+    api.invoke = invoke
+    data = sessionSnapshot(1)
+  }
+})

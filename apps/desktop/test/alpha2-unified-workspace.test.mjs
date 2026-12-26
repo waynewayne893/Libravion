@@ -176,7 +176,7 @@ async function mount(props) {
   let renderer
   await act(async () => {
     renderer = TestRenderer.create(React.createElement(Alpha2App, props), {
-      createNodeMock: () => ({ focus() {}, scrollIntoView() {} }),
+      createNodeMock: () => ({ focus() {}, scrollIntoView() {}, showModal() {}, close() {} }),
     })
   })
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 5)) })
@@ -294,7 +294,7 @@ test('search and inbox are one viewport overlay at a time and Escape dismisses i
   assert.match(css, /\.alpha2-overlay\s*\{[^}]*position:\s*fixed;[^}]*inset:\s*0;/s)
   assert.match(css, /\.alpha2-palette-list\s*\{[^}]*overflow-y:\s*auto;/s)
   const r = await mount(baseProps())
-  const dialogs = () => r.root.findAll(n => n.type === 'div' && n.props.className === 'alpha2-overlay')
+  const dialogs = () => r.root.findAll(n => n.type === 'dialog' || (n.type === 'div' && n.props.className === 'alpha2-overlay'))
   const nav = label => r.root.findAllByType('button').find(n => textOf(n).includes(label))
   await act(async () => nav('搜索').props.onClick())
   assert.equal(dialogs().length, 1)

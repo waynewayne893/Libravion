@@ -6,7 +6,12 @@
 // workspace store stay in Desktop.tsx.
 
 import { useLayoutEffect, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Inbox, Search, X } from 'lucide-react'
+import { Inbox, X } from 'lucide-react'
+import { SessionSearchDialog } from './SessionSearchDialog'
+import { SessionOrganization } from './SessionOrganization'
+import { projectLabels } from './projectSessionTreeModel'
+import type { WorkspaceLocation } from './workspaceNavigation'
+import type { ChangeSession } from './sessionLifecycle'
 import { Alpha2Sidebar } from './Alpha2Sidebar'
 import { AgentBottomDock } from './AgentBottomDock'
 import type { GoogleIdentityControls } from './googleIdentity'
@@ -19,7 +24,6 @@ import { SettingsView, type SettingsTab } from './SettingsView'
 import { UnifiedSessionView } from './UnifiedSessionView'
 import { AgentBadge } from './AgentPicker'
 import {
-  AGENT_BADGE_CODES,
   defaultThinkingFor,
   findModel,
   isModelSelectionValid,
@@ -89,6 +93,12 @@ export type Alpha2AppProps = {
   sessions: readonly UnifiedSession[]
   groups: readonly UnifiedSessionGroup[]
   activeSessionKey: string | null
+  destination?: WorkspaceLocation | undefined
+  switching?: boolean
+  navigationError?: string
+  archivedSessions?: readonly UnifiedSession[]
+  onChangeSession?: ChangeSession
+  onNewConversation?: () => void
   onSelectSession: (session: UnifiedSession) => void
   projects: readonly { id: number; name: string }[]
   activeProjectId: number | null
@@ -96,13 +106,14 @@ export type Alpha2AppProps = {
   onCreateProject: () => void
   onSendCodex: (text: string, model: string, effort: string) => Promise<boolean>
   onSendPreview: (text: string, model: string, effort: string) => Promise<boolean>
-  onStartCodexSession: (text: string, model: string, effort: string, projectId: number | null) => Promise<boolean | 'unknown'>
+  onStartCodexSession: (text: string, model: string, effort: string, projectId: number | null, onCreated: () => void) => Promise<boolean | 'unknown'>
   onStartPreviewSession: (
     text: string,
     model: string,
     effort: string,
     agent: HostAgentId,
     projectId: number | null,
+    onCreated: () => void,
   ) => Promise<boolean | 'unknown'>
   onStopCodex: (sessionId: string, stopToken: string) => void
   onStopPreview: (agent: HostAgentId, id: string, request: string) => void
@@ -152,7 +163,12 @@ export function Alpha2App(props: Alpha2AppProps) {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [activityOpen, setActivityOpen] = useState(false)
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('general')
-  const [query, setQuery] = useState('')
+  const projects = useMemo(() => projectLabels(props.projects), [props.projects])
+  const [manage, setManage] = useState<UnifiedSession | 'archive' | null>(null)
+  const content = useRef<HTMLElement>(null)
+  const focusConversation = useRef(false)
+  const newConversation = useRef(props.onNewConversation)
+  newConversation.current = props.onNewConversation
   const [searchOpen, setSearchOpen] = useState(false)
   const [inboxOpen, setInboxOpen] = useState(false)
   const overlayReturnFocusRef = useRef<{ focus?: () => void } | null>(null)
@@ -168,6 +184,7 @@ export function Alpha2App(props: Alpha2AppProps) {
     if (target && typeof target.focus === 'function') target.focus()
   }
   function openSearchOverlay() {
+    if (manage || searchOpen) return
     captureOverlayOrigin()
     setInboxOpen(false)
     setSearchOpen(true)
@@ -198,6 +215,40 @@ export function Alpha2App(props: Alpha2AppProps) {
   const [composerDrafts, setComposerDrafts] = useState<Record<string, { text: string }>>({})
   const [composerProjectId, setComposerProjectId] = useState<number | null>(null)
   const [requestedProjectId, setRequestedProjectId] = useState<number | null>(null)
+  useLayoutEffect(() => {
+    const location = props.destination
+    if (!location) return
+    setRequestedProjectId(location.projectId)
+    setView(location.view)
+    if (location.view === 'home') setComposerProjectId(null)
+  }, [props.destination])
+
+  useLayoutEffect(() => {
+    if (!focusConversation.current || props.switching || view !== 'session' || searchOpen || inboxOpen || manage) return
+    const region = content.current
+    if (!region || !(props.codexView || props.previewView || props.navigationError)) return
+    focusConversation.current = false
+    const editor = region.querySelector?.<HTMLTextAreaElement>('textarea:not(:disabled)')
+    const target = editor ?? region
+    target.focus?.({ preventScroll: true })
+  }, [props.activeSessionKey, props.switching, props.navigationError, props.codexView, props.previewView, view, searchOpen, inboxOpen, manage])
+
+  function openSession(session: UnifiedSession) {
+    overlayReturnFocusRef.current = null
+    focusConversation.current = true
+    props.onSelectSession(session)
+    setView('session')
+  }
+
+  function openHome() {
+    newConversation.current?.()
+    setView('home')
+    setComposerProjectId(null)
+    setComposerFailure(null)
+    setSearchOpen(false)
+    setInboxOpen(false)
+  }
+
   const [sending, setSending] = useState<ReadonlySet<AgentId>>(() => new Set())
   const sendingRef = useRef(sending)
   // Reserve synchronously: two Enter/click handlers may run before a render.
@@ -219,13 +270,7 @@ export function Alpha2App(props: Alpha2AppProps) {
   // callbacks of the rendered actions.
   const previewView = props.previewView
   const codexContextSession = props.sessions.find(session => session.key === props.activeSessionKey && session.agentId === 'codex')
-  const codexContextProject = props.projects.find(project => project.id === codexContextSession?.projectId)
-
-  const filteredSessions = useMemo(() => {
-    const needle = query.trim().toLowerCase()
-    if (!needle) return props.sessions
-    return props.sessions.filter(session => session.title.toLowerCase().includes(needle))
-  }, [props.sessions, query])
+  const codexContextProject = projects.find(project => project.id === codexContextSession?.projectId)
 
   const runningSessions = props.sessions.filter(session => session.status === 'running')
 
@@ -250,14 +295,11 @@ export function Alpha2App(props: Alpha2AppProps) {
       openSearchOverlay()
     }
     function onNewSessionShortcut(event: KeyboardEvent) {
-      if (event.defaultPrevented || event.isComposing || event.repeat) return
+      if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.repeat || manage) return
       if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return
       if (event.key.toLowerCase() !== 'n') return
       event.preventDefault()
-      setSearchOpen(false)
-      setInboxOpen(false)
-      setComposerFailure(null)
-      setView('home')
+      openHome()
     }
     window.addEventListener('libravion:open-agent-settings', onOpenAgentSettings)
     window.addEventListener('libravion:open-search', onOpenSearch)
@@ -267,7 +309,7 @@ export function Alpha2App(props: Alpha2AppProps) {
       window.removeEventListener('libravion:open-search', onOpenSearch)
       window.removeEventListener('keydown', onNewSessionShortcut)
     }
-  }, [])
+  }, [manage, searchOpen])
 
   // Keep the Composer selection valid against the manifest of the chosen
   // Agent: the model list only exists once the adapter reports it.
@@ -299,8 +341,9 @@ export function Alpha2App(props: Alpha2AppProps) {
   // selectable, connected and idle, and the message must not be empty.
   const projectComposer = view === 'project'
   const targetProjectId = projectComposer ? requestedProjectId : composerProjectId
-  const projectSelectionMatches = !projectComposer || targetProjectId === props.activeProjectId
-  const draftScope = (agent: AgentId) => view + ':' + String(targetProjectId) + ':' + agent
+  const projectSelectionMatches = !props.switching && !props.navigationError &&
+    (!projectComposer || targetProjectId === props.activeProjectId)
+  const draftScope = (agent: AgentId) => 'new:' + String(targetProjectId) + ':' + agent
   const composerScope = draftScope(composerAgentId)
   const composerDraft = composerDrafts[composerScope]
   const composerText = composerDraft?.text ?? ''
@@ -309,8 +352,8 @@ export function Alpha2App(props: Alpha2AppProps) {
   const composerScopeRef = useRef(composerScope)
   useLayoutEffect(() => {
     activeDraft.current = composerDraft
-    composerScopeRef.current = composerScope
-  }, [composerDraft, composerScope])
+    composerScopeRef.current = view === 'project' || view === 'home' ? composerScope : ''
+  }, [composerDraft, composerScope, view])
   const projectTargetValid = projectSelectionMatches && (targetProjectId === null ? !projectComposer :
     Number.isSafeInteger(targetProjectId) && targetProjectId > 0 && props.projects.some(project => project.id === targetProjectId))
   const composerReady =
@@ -327,24 +370,37 @@ export function Alpha2App(props: Alpha2AppProps) {
     if (!text || !composerReady) return
     if (!claim(composerAgentId)) return
     const submission = ++latestSubmission.current
+    // Creation is confirmed before the first stream finishes. Do not wait for
+    // a whole turn, and do not steal focus after a newer choice or edit.
+    function consumeDraft() {
+      setComposerDrafts(current => {
+        if (current[composerScope] !== composerDraft) return current
+        const { [composerScope]: _sent, ...remaining } = current
+        return remaining
+      })
+    }
+    const created = () => {
+      // The newly bound editor owns this revision, even on a failed send.
+      consumeDraft()
+      if (submission === latestSubmission.current && activeDraft.current === composerDraft &&
+          composerScopeRef.current === composerScope) {
+        focusConversation.current = true
+        setView('session')
+      }
+    }
     setComposerFailure(null)
     try {
       const sent =
         composerAgentId === 'codex'
-          ? await props.onStartCodexSession(text, composerModelId, composerThinking, targetProjectId)
+          ? await props.onStartCodexSession(text, composerModelId, composerThinking, targetProjectId, created)
           : isPreviewHostAgent(composerAgentId)
-            ? await props.onStartPreviewSession(text, composerModelId, composerThinking, composerAgentId, targetProjectId)
+            ? await props.onStartPreviewSession(text, composerModelId, composerThinking, composerAgentId, targetProjectId, created)
             : false
       // An uncertain first turn owns its draft in the locked session. Do
       // not leave a second, sendable copy in the new-conversation composer.
       const stillEditing = activeDraft.current === composerDraft && composerScopeRef.current === composerScope
       if (sent === true || sent === 'unknown') {
-        setComposerDrafts(current => {
-          // An awaited receipt owns only the submitted draft in its original scope.
-          if (current[composerScope] !== composerDraft) return current
-          const { [composerScope]: _sent, ...remaining } = current
-          return remaining
-        })
+        consumeDraft()
         if (submission === latestSubmission.current && stillEditing) setView('session')
       } else if (stillEditing) {
         setComposerFailure({ agentId: composerAgentId, scope: composerScope })
@@ -395,7 +451,7 @@ export function Alpha2App(props: Alpha2AppProps) {
       : view === 'settings'
         ? '设置、安全与开发者诊断'
         : view === 'project'
-          ? props.projectName ?? '项目'
+          ? projects.find(p => p.id === requestedProjectId)?.name ?? props.projectName ?? '项目'
           : (props.codexView?.title ?? previewView?.title ?? '会话')
 
   return (
@@ -406,23 +462,23 @@ export function Alpha2App(props: Alpha2AppProps) {
         onToggleCollapsed={() => setSidebarCollapsed(value => !value)}
         groups={props.groups}
         activeKey={props.activeSessionKey}
-        onSelectSession={session => {
-          props.onSelectSession(session)
-          setView('session')
-        }}
-        onNewSession={() => {
-          setView('home')
-          setComposerFailure(null)
-        }}
+        onSelectSession={openSession}
+        onNewSession={openHome}
+        onManage={setManage}
+        onArchiveList={() => setManage('archive')}
         onOpenSearch={() => {
           if (searchOpen) closeSearchOverlay()
           else openSearchOverlay()
         }}
         onOpenInbox={openInboxOverlay}
         inboxCount={props.pendingDecisions.length}
-        projects={props.projects}
+        projects={projects}
         activeProjectId={props.activeProjectId}
         onSelectProject={projectId => {
+          if (projectId === null) {
+            openHome()
+            return
+          }
           setRequestedProjectId(projectId)
           props.onSelectProject(projectId)
           setView('project')
@@ -475,7 +531,8 @@ export function Alpha2App(props: Alpha2AppProps) {
         />
 
         <div className="alpha2-body">
-          <main className="alpha2-content">
+          <main className="alpha2-content" ref={content} tabIndex={-1}>
+            {props.navigationError && <p className="workspace-notice" role="alert">{props.navigationError}</p>}
             {(view === 'home' || (projectComposer && projectTargetValid)) && (
               <HomeComposer
                 key={composerScope}
@@ -497,7 +554,7 @@ export function Alpha2App(props: Alpha2AppProps) {
                 submitHint={composerFailure?.agentId === composerAgentId && composerFailure.scope === composerScope
                   ? noticeFor(composerAgentId) || '这条消息未发送，草稿已保留。'
                   : composerHint}
-                projects={props.projects}
+                projects={projects}
                 projectId={targetProjectId}
                 projectLocked={projectComposer}
                 onProjectChange={setComposerProjectId}
@@ -526,7 +583,7 @@ export function Alpha2App(props: Alpha2AppProps) {
                 agentId="codex"
                 draft={props.codexView.draft}
                 onDraftChange={props.onCodexDraftChange}
-                onSend={() => void sendInSession('codex')}
+                onSend={() => sendInSession('codex')}
                 canSend={props.codexView.canSend && canStart(sending, 'codex')}
                 sendHint={props.codexView.sendHint}
                 composerContext={codexContextSession ? <CodexContextControls
@@ -573,7 +630,7 @@ export function Alpha2App(props: Alpha2AppProps) {
                 agentId={previewView.agentId}
                 draft={previewView.draft}
                 onDraftChange={props.onPreviewDraftChange}
-                onSend={() => void sendInSession(previewView.agentId)}
+                onSend={() => sendInSession(previewView.agentId)}
                 canSend={previewView.canSend && canStart(sending, previewView.agentId)}
                 sendHint={previewView.sendHint}
                 notice={noticeFor(previewView.agentId)}
@@ -638,10 +695,10 @@ export function Alpha2App(props: Alpha2AppProps) {
                 }
               />
             )}
-            {view === 'session' && !props.codexView && !previewView && (
+            {view === 'session' && !props.navigationError && !props.codexView && !previewView && (
               <p className="alpha2-session-placeholder">正在打开会话…</p>
             )}
-            {view === 'project' && <div className="alpha2-project">{projectSelectionMatches ? props.projectPanel : <p>正在切换项目…</p>}</div>}
+            {view === 'project' && !props.navigationError && <div className="alpha2-project">{projectSelectionMatches ? props.projectPanel : <p>正在切换项目…</p>}</div>}
             {view === 'settings' && (
               <SettingsView
                 tab={settingsTab}
@@ -666,10 +723,7 @@ export function Alpha2App(props: Alpha2AppProps) {
             running={runningSessions}
             pending={props.pendingDecisions}
             recent={recentSessions}
-            onOpenSession={session => {
-              props.onSelectSession(session)
-              setView('session')
-            }}
+            onOpenSession={openSession}
             onStopSession={stopSession}
             onOpenInbox={openInboxOverlay}
           />
@@ -695,71 +749,12 @@ export function Alpha2App(props: Alpha2AppProps) {
       />
 
       {searchOpen && (
-        <div
-          className="alpha2-overlay"
-          role="dialog"
-          aria-modal="true"
-          aria-label="搜索会话"
-          onClick={event => { if (event.target === event.currentTarget) closeSearchOverlay() }}
-          onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); closeSearchOverlay() } }}
-        >
-          <div className="alpha2-palette">
-            <div className="alpha2-palette-head">
-              <Search size={15} />
-              <input
-                autoFocus
-                aria-label="搜索会话"
-                placeholder="搜索会话…"
-                value={query}
-                onChange={event => setQuery(event.target.value)}
-                onKeyDown={event => {
-                  if (event.key === 'Enter' && filteredSessions.length > 0) {
-                    event.preventDefault()
-                    const first = filteredSessions[0]
-                    if (first) {
-                      props.onSelectSession(first)
-                      setView('session')
-                      setSearchOpen(false)
-                      overlayReturnFocusRef.current = null
-                    }
-                  }
-                }}
-              />
-              <button
-                type="button"
-                className="icon"
-                aria-label="关闭搜索"
-                onClick={closeSearchOverlay}
-              >
-                <X />
-              </button>
-            </div>
-            <div className="alpha2-palette-list">
-              {filteredSessions.length === 0 && <p className="alpha2-drawer-empty">没有匹配的会话。</p>}
-              {filteredSessions.map(session => (
-                <button
-                  key={session.key}
-                  type="button"
-                  className="alpha2-recent-row"
-                  onClick={() => {
-                    props.onSelectSession(session)
-                    setView('session')
-                    setSearchOpen(false)
-                    overlayReturnFocusRef.current = null
-                  }}
-                >
-                  <span
-                    className={'agent-badge agent-badge-sm agent-badge-' + session.agentId}
-                    aria-hidden="true"
-                  >
-                    {AGENT_BADGE_CODES[session.agentId]}
-                  </span>
-                  <span className="alpha2-activity-title">{session.title}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
+        <SessionSearchDialog sessions={props.sessions} projects={projects}
+          onSelectSession={openSession} onClose={closeSearchOverlay} />
+      )}
+      {manage && (
+        <SessionOrganization target={manage} archived={props.archivedSessions ?? []} projects={projects}
+          onChange={props.onChangeSession} onClose={() => setManage(null)} />
       )}
 
       {inboxOpen && (
@@ -790,13 +785,8 @@ export function Alpha2App(props: Alpha2AppProps) {
                 <p className="alpha2-drawer-empty">当前没有需要你处理的事项。</p>
               )}
               {props.pendingDecisions.map(item => {
-                const targetSession = props.sessions.find(
-                  session =>
-                    session.agentId === item.agentId &&
-                    (item.source.includes(session.title) || session.title === item.title),
-                ) ?? props.sessions.find(
-                  session => session.agentId === item.agentId && session.status === 'needs_human',
-                )
+                const targetSession = props.sessions.find(session =>
+                  session.key === item.id && session.agentId === item.agentId)
                 return (
                   <div key={item.id} className="alpha2-activity-card">
                     <div className="alpha2-activity-card-head">
@@ -811,8 +801,7 @@ export function Alpha2App(props: Alpha2AppProps) {
                           type="button"
                           className="control-link"
                           onClick={() => {
-                            props.onSelectSession(targetSession)
-                            setView('session')
+                            openSession(targetSession)
                             setInboxOpen(false)
                             overlayReturnFocusRef.current = null
                           }}

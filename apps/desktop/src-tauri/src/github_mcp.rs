@@ -1774,12 +1774,12 @@ mod tests {
             assert_eq!(binding.repository, "acme/demo");
             assert!(binding.read_only_enabled);
             assert_eq!(store.edit(Edit::Project { name: "Beta".into() }).unwrap()["projects"].as_array().unwrap().len(), 2);
-            store.0.execute_batch("DROP TABLE project_github_mcp; PRAGMA user_version=8;").unwrap();
+            store.0.execute_batch("DROP TABLE project_github_mcp; DROP TABLE session_lifecycle; PRAGMA user_version=8;").unwrap();
         }
         {
             let mut store = Store::open(&file).unwrap();
             let version: i64 = store.0.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
-            assert_eq!(version, 9);
+            assert_eq!(version, i64::from(crate::store::WORKSPACE_SCHEMA_VERSION));
             store.require_project(1).unwrap();
             assert!(read_project_github_mcp(&store, 1).unwrap().is_none());
             let saved = save_project_github_repository(&mut store, 1, "acme/demo").unwrap();

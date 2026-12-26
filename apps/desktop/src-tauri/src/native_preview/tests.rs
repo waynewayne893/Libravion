@@ -382,6 +382,7 @@ fn unrecognized_persisted_turn_state_is_locked_fail_closed() {
         agent: "dsh".into(),
         title: "t".into(),
         project_id: None,
+        lifecycle: None,
         native_session_id: Some("native".into()),
         cwd: "/tmp".into(),
         created_at: 0,
@@ -2206,6 +2207,7 @@ fn ws03a_valid_completed_and_notsent_turns_survive_atomic_roundtrip() {
             agent: "dsh".into(),
             title: "valid".into(),
             project_id: None,
+            lifecycle: None,
             native_session_id: Some("ns-1".into()),
             cwd: "/synthetic".into(),
             created_at: 1,
@@ -2340,6 +2342,7 @@ fn ws03a_persist_book_orders_file_sync_rename_dir_sync_and_handles_faults() {
             agent: "dsh".into(),
             title: "Distinct".into(),
             project_id: None,
+            lifecycle: None,
             native_session_id: None,
             cwd: "/synthetic".into(),
             created_at: 42,
@@ -2639,3 +2642,6 @@ fn ws03a_r3_host_send_pre_rename_and_post_rename_dir_sync_consistency() {
         let _ = std::fs::remove_dir_all(root);
     }
 }
+
+#[path = "session_lifecycle_tests.rs"]
+mod session_lifecycle;
