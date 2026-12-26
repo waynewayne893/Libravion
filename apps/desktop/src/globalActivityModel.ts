@@ -43,6 +43,8 @@ export type ActivityTask = Readonly<{
 
 export type GlobalActivity = {
   readonly tasks: readonly ActivityTask[]
+  /** Includes idle observations and rejected transitions, even when no task row was written. */
+  readonly revisions: Readonly<Record<string, number>>
   /** A partial set of observed sessions never establishes a workspace total. */
   readonly globalTotal: 'UNKNOWN'
 }
@@ -56,6 +58,10 @@ const statuses: Record<ActivityStage, TaskStatus> = {
 
 function nonempty(value: unknown): value is string {
   return typeof value === 'string' && value.trim().length > 0
+}
+
+function ownerKey(owner: Pick<ActivitySession, 'agentId' | 'sourceId'>): string {
+  return JSON.stringify([owner.agentId, owner.sourceId])
 }
 
 function taskId(session: ActivitySession, request: string | null): string {
@@ -89,14 +95,19 @@ function approvalState(session: ActivitySession, runtime: RuntimeFacts, now?: nu
   return uncertain ? 'UNKNOWN' : null
 }
 
-function taskStatus(session: ActivitySession, stage: ActivityStage | null, snapshot: ActivitySnapshot): TaskStatus {
+function taskStatus(
+  session: ActivitySession, stage: ActivityStage | null, snapshot: ActivitySnapshot, prior: ActivityTask | undefined,
+): TaskStatus {
   if (!stage) return 'UNKNOWN'
   if (!activityStageIsActive(stage)) return statuses[stage]
-  if (session.activity?.finishedAt != null || session.status !== 'running') return 'UNKNOWN'
+  if (session.activity?.finishedAt != null || session.status === 'error') return 'UNKNOWN'
+  // Ledger attention and an in-flight read-only reconciliation can coexist.
+  if (stage === 'reconciling') return statuses[stage]
+  if (session.status !== 'running') return 'UNKNOWN'
   const { runtime } = snapshot
-  if (session.agentId === 'codex' && runtime) {
-    const stop = runtime.stopState
-    if (stop && boundTo(session, stop.binding, runtime.runtimeId)) {
+  if (session.agentId === 'codex') {
+    const stop = runtime?.stopState
+    if (runtime && stop && boundTo(session, stop.binding, runtime.runtimeId)) {
       if (stop.stopUnknown?.active) return 'UNKNOWN'
       if (stop.stopConfirmed) {
         return stop.stopConfirmed.preemptedByCompletion === false && stop.turnTerminated?.status !== 'completed'
@@ -105,7 +116,13 @@ function taskStatus(session: ActivitySession, stage: ActivityStage | null, snaps
       if (stop.turnTerminated || stop.processExited) return 'UNKNOWN'
       if (stop.cancelRequested || stop.cancelInvokeAcceptedAt !== null || stop.providerAcknowledged) return 'STOPPING'
     }
-    if (stage === 'replying') return approvalState(session, runtime, snapshot.observedAt) ?? statuses[stage]
+    if (runtime && stage === 'replying' && boundTo(session, runtime.activeTurnBinding, runtime.runtimeId)) {
+      return approvalState(session, runtime, snapshot.observedAt) ?? statuses[stage]
+    }
+    // A session-only refresh or a different runtime cannot clear this request's
+    // prior uncertainty, cancellation or pending approval.
+    if (prior?.stage === stage && (prior.status === 'UNKNOWN' || prior.status === 'STOPPING' ||
+        prior.status === 'STOPPED' || prior.status === 'WAITING_APPROVAL')) return prior.status
   }
   return statuses[stage]
 }
@@ -134,20 +151,22 @@ function canReplace(previous: ActivityTask, stage: ActivityStage | null, status:
  * unobserved sessions keep their own state across navigation.
  */
 export function updateGlobalActivity(previous: GlobalActivity | null, snapshot: ActivitySnapshot | null): GlobalActivity {
-  const base = previous ?? { tasks: [], globalTotal: 'UNKNOWN' } as const
+  const base: GlobalActivity = previous ?? { tasks: [], revisions: {}, globalTotal: 'UNKNOWN' }
   if (!snapshot || !Array.isArray(snapshot.sessions) ||
       !Number.isSafeInteger(snapshot.revision) || snapshot.revision < 0) return base
   const tasks = new Map(base.tasks.map(task => [task.id, task]))
+  const revisions = { ...base.revisions }
   const current = new Map<string, ActivityTask>()
   for (const task of tasks.values()) {
-    if (task.current) current.set(JSON.stringify([task.agentId, task.sourceId]), task)
+    if (task.current) current.set(ownerKey(task), task)
   }
   for (const session of snapshot.sessions) {
     if (!nonempty(session?.key) || !nonempty(session.sourceId) ||
         (session.agentId !== 'codex' && !isPreviewHostAgent(session.agentId))) continue
-    const owner = JSON.stringify([session.agentId, session.sourceId])
+    const owner = ownerKey(session)
+    if ((revisions[owner] ?? -1) >= snapshot.revision) continue
+    revisions[owner] = snapshot.revision
     const last = current.get(owner)
-    if (last && last.revision >= snapshot.revision) continue
     if (!session.activity && session.status === 'idle') {
       // Loss of evidence must disable stale controls without manufacturing
       // another task or overwriting a known settlement.
@@ -163,7 +182,7 @@ export function updateGlobalActivity(previous: GlobalActivity | null, snapshot: 
     const stage = request && session.activity && ACTIVITY_STAGES.includes(session.activity.stage)
       ? session.activity.stage : null
     const existing = tasks.get(id)
-    const status = taskStatus(session, stage, snapshot)
+    const status = taskStatus(session, stage, snapshot, existing)
     if (existing && ((!existing.current && last?.requestId !== null) || !canReplace(existing, stage, status))) continue
     if (last && last.id !== id) {
       if (last.requestId === null) tasks.delete(last.id)
@@ -183,7 +202,7 @@ export function updateGlobalActivity(previous: GlobalActivity | null, snapshot: 
     tasks.set(id, task)
     current.set(owner, task)
   }
-  return { tasks: [...tasks.values()], globalTotal: 'UNKNOWN' }
+  return { tasks: [...tasks.values()], revisions, globalTotal: 'UNKNOWN' }
 }
 
 export type ActivityFilter = Partial<Pick<ActivityTask, 'projectId' | 'agentId' | 'sessionKey' | 'status' | 'current'>> & {
@@ -213,7 +232,8 @@ export function canStopActivityTask(
   session: ActivitySession, evidence: StopEvidence | null,
 ): boolean {
   const task = activity.tasks.find(item => item.id === target.id)
-  if (!task?.current || task.revision !== target.revision || task.status !== 'RUNNING' || task.stage !== 'replying' ||
+  if (!task?.current || task.revision !== target.revision || activity.revisions[ownerKey(task)] !== target.revision ||
+      task.status !== 'RUNNING' || task.stage !== 'replying' ||
       !task.requestId || task.id !== taskId(session, session.activity?.requestId ?? null) ||
       task.sessionKey !== session.key || session.status !== 'running' || session.activity?.stage !== task.stage ||
       session.activity.finishedAt !== null || !nonempty(session.stopToken) || !evidence) return false

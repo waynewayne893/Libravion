@@ -34,7 +34,10 @@ test('unobserved and empty scopes never turn into a global zero or a fabricated 
   for (const view of [
     updateGlobalActivity(null, null), observe([]), observe([{ ...preview, status: 'idle', activity: undefined }]),
     observe([preview], NaN), observe([preview], -1),
-  ]) assert.deepEqual(view, { globalTotal: 'UNKNOWN', tasks: [] })
+  ]) {
+    assert.equal(view.globalTotal, 'UNKNOWN')
+    assert.deepEqual(view.tasks, [])
+  }
   for (const entry of [
     { ...preview, status: 'needs_human', activity: undefined }, at('replying', preview, null),
     at('replying', preview, '  '), at('unexpected'), at('unknown'), { ...preview, status: 'error' },
@@ -77,7 +80,7 @@ test('task identities survive moves, partial refreshes and delimiter collisions'
   assert.deepEqual(next.tasks.slice(1), initial.tasks.slice(1))
   assert.deepEqual(observe([a, b], 2, next), next)
   assert.deepEqual(observe([a], 4, next), next)
-  assert.deepEqual(observe([a], 5, next), next, 'late progress must not reopen a closed task')
+  assert.deepEqual(observe([a], 5, next).tasks, next.tasks, 'late progress must not reopen a closed task')
 })
 
 test('a new request retires the old identity without claiming success, cancellation or a still-running job', () => {
@@ -87,7 +90,7 @@ test('a new request retires the old identity without claiming success, cancellat
   assert.equal(second.tasks[0].current, false)
   assert.equal(second.tasks[1].requestId, 'next')
   assert.deepEqual(selectActivityTasks(second, { current: true }), [second.tasks[1]])
-  assert.deepEqual(observe([preview], 3, second), second)
+  assert.deepEqual(observe([preview], 3, second).tasks, second.tasks)
   const placeholder = observe([at('submitting', preview, null)])
   assert.equal(placeholder.tasks[0].status, 'UNKNOWN')
   assert.deepEqual(observe([preview], 2, placeholder).tasks.map(t => t.id), [first.tasks[0].id])
@@ -102,9 +105,9 @@ test('missing facts can be filled in without reopening a WS02 unknown settlement
   const idle = { ...preview, status: 'idle', activity: undefined }
   assert.deepEqual(observe([idle], 3, recovered).tasks.map(t => t.status), ['UNKNOWN'])
   const complete = observe([at('completed')])
-  assert.deepEqual(observe([idle], 2, complete), complete)
+  assert.deepEqual(observe([idle], 2, complete).tasks, complete.tasks)
   const locked = observe([at('unknown')])
-  assert.deepEqual(observe([preview], 3, observe([at('future')], 2, locked)), locked)
+  assert.deepEqual(observe([preview], 3, observe([at('future')], 2, locked)).tasks, locked.tasks)
 })
 
 test('activity stages retain distinct terminal results and allow only read-only recovery from unknown', () => {
@@ -118,12 +121,12 @@ test('activity stages retain distinct terminal results and allow only read-only 
   const unknown = observe([{ ...at('unknown'), status: 'needs_human' }], 2, failed)
   assert.equal(unknown.tasks[0].status, 'UNKNOWN')
   assert.equal(unknown.tasks[0].needsAttention, true)
-  assert.deepEqual(observe([preview], 3, unknown), unknown)
+  assert.deepEqual(observe([preview], 3, unknown).tasks, unknown.tasks)
   const checking = observe([at('reconciling')], 4, unknown)
   const done = observe([at('reconciled')], 5, checking)
   assert.equal(done.tasks[0].status, 'RECONCILED')
   assert.equal(done.tasks[0].id, failed.tasks[0].id)
-  assert.deepEqual(observe([preview], 6, done), done)
+  assert.deepEqual(observe([preview], 6, done).tasks, done.tasks)
 })
 
 test('only a matching unresolved approval can place an active request in the approval queue', () => {
@@ -152,8 +155,51 @@ test('cancellation acknowledgement, missing proof, natural completion and confir
   assert.equal(state(...pending, ['turn.terminated', { status: 'completed' }], ['stop.confirmed']).tasks[0].status, 'UNKNOWN')
   const stopped = state(...pending, ['turn.terminated', { status: 'interrupted' }], ['stop.confirmed'])
   assert.equal(stopped.tasks[0].status, 'STOPPED')
-  assert.deepEqual(observe([codex], 2, stopped), stopped)
+  assert.equal(observe([codex], 2, stopped).tasks[0].status, 'STOPPED')
   assert.equal(observe([at('completed', codex)], 2, state(...pending)).tasks[0].status, 'COMPLETED')
+})
+
+test('idle and rejected observations fence old snapshots per session, including a stale stop target', () => {
+  const [idle] = previewSessionsToUnified({ sessions: [host] }, null)
+  const fresh = observe([idle], 10)
+  const late = observe([preview, other], 9, fresh)
+  assert.deepEqual(late.tasks.map(t => t.agentId), ['antigravity'])
+  const a = observe([preview], 11, late)
+  const b = observe([at('replying', preview, 'new')], 12, a)
+  const stale = observe([preview], 15, b)
+  const bTask = selectActivityTasks(b, { sessionKey: preview.key, current: true })[0]
+  const live = { ...at('replying', preview, 'new'), stopToken: 'new' }
+  const proof = { kind: 'preview', stream: { ...stream, request: 'new' }, cancelAvailable: true }
+  assert.equal(canStopActivityTask(b, bTask, live, proof), true)
+  assert.equal(canStopActivityTask(stale, bTask, live, proof), false)
+  assert.deepEqual(observe([at('completed', preview, 'new')], 14, stale), stale)
+})
+
+test('a Codex ledger needing attention can have an active, non-cancellable reconciliation', () => {
+  const runtime = runtimeWith(['turn.unknown'], ['reconciliation.started'])
+  const [session] = codexSessionsToUnified({
+    sessions: [{ id: 7, name: '核对' }], selectedSessionId: 7, turns: [{ id: 1, state: 'unknown' }],
+    activityState: runtime, projectId: 9, busy: false,
+  })
+  assert.equal(session.status, 'needs_human')
+  const view = observe([session], 1, null, { runtime })
+  assert.equal(view.tasks[0].stage, 'reconciling')
+  assert.equal(view.tasks[0].status, 'RUNNING')
+  assert.equal(view.tasks[0].needsAttention, true)
+  assert.equal(canStopActivityTask(view, view.tasks[0], session, null), false)
+})
+
+test('a partial refresh cannot erase unresolved runtime evidence', () => {
+  for (const [facts, status] of [
+    [runtimeWith(['cancel.requested'], ['stop.unknown']), 'UNKNOWN'],
+    [runtimeWith(['cancel.requested']), 'STOPPING'],
+    [runtimeWith(['approval.requested', { source: 'fixture' }]), 'WAITING_APPROVAL'],
+  ]) {
+    const initial = observe([codex], 1, null, { runtime: facts })
+    const partial = observe([codex], 2, initial)
+    const unrelated = observe([codex], 3, partial, { runtime: createActivityState() })
+    for (const view of [initial, partial, unrelated]) assert.equal(view.tasks[0].status, status)
+  }
 })
 
 test('Codex stop eligibility requires current ownership, the existing capability gate and the exact unsent binding', () => {
