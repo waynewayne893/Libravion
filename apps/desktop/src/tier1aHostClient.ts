@@ -1,15 +1,26 @@
-// Non-live Tier 1A host IPC client (`WP-S01-INT-01`).
+// Non-live Tier 1A host IPC client (`WP-S01-INT-01` / `ACCEPTANCE-FIX-001`).
 //
-// Strictly maps UI disclosure acceptances `{ disclosureVersion, acceptedBy, acceptedAt }`
-// to host commands where `pin_sha256` and `summary_sha256` are derived exclusively
-// by the Rust host. Frontend payloads never carry digests or unlock live execution.
+// F-03: Computes the SHA-256 digest of the actual rendered disclosure text
+// (`TIER1A_DISCLOSURE_VERSION`, statement, SG-01..10, RR-A1..6, TD-01..06) and
+// sends `{ disclosureVersion, acceptedBy, acceptedAt, contentSha256 }` to the
+// macOS host's separate offline UI acknowledgement store. Never sends
+// `pinSha256`/`summarySha256` and never unlocks live execution.
 
 import { invoke } from '@tauri-apps/api/core'
 import {
+  TIER1A_DEFERRED_DEBT,
+  TIER1A_DISCLOSURE_VERSION,
   TIER1A_HOST_SNAPSHOT_FIELDS,
+  TIER1A_MANDATORY_SAFEGUARDS,
+  TIER1A_NON_CONTAINMENT_STATEMENT,
+  TIER1A_RESIDUAL_RISKS,
   type Tier1aDisclosureAcceptance,
   type Tier1aHostSnapshot,
 } from './tier1aDisclosureModel'
+
+export type Tier1aDisclosureAcceptPayload = Tier1aDisclosureAcceptance & {
+  contentSha256: string
+}
 
 export type Tier1aRebootRecoveryResult = {
   recoveredCount: number
@@ -19,10 +30,31 @@ export type Tier1aRebootRecoveryResult = {
 export interface Tier1aHostPort {
   status: (projectId: number | null) => Promise<Tier1aHostSnapshot>
   recordDisclosure: (
-    acceptance: Tier1aDisclosureAcceptance,
+    acceptance: Tier1aDisclosureAcceptPayload,
     projectId: number | null,
   ) => Promise<Tier1aHostSnapshot>
   recoverReboot: (projectId: number | null) => Promise<Tier1aRebootRecoveryResult>
+}
+
+/** Deterministic canonical text matching `tier1a_disclosure_canonical.txt`. */
+export function canonicalTier1aDisclosureContent(): string {
+  return [
+    TIER1A_DISCLOSURE_VERSION,
+    TIER1A_NON_CONTAINMENT_STATEMENT,
+    ...TIER1A_MANDATORY_SAFEGUARDS.map(item => `${item.id}\t${item.title}\t${item.detail}`),
+    ...TIER1A_RESIDUAL_RISKS.map(item => `${item.id}\t${item.title}\t${item.detail}`),
+    ...TIER1A_DEFERRED_DEBT.map(item => `${item.id}\t${item.title}\t${item.detail}`),
+  ].join('\n')
+}
+
+export async function computeTier1aDisclosureContentSha256(): Promise<string> {
+  const bytes = new TextEncoder().encode(canonicalTier1aDisclosureContent())
+  const subtle = globalThis.crypto?.subtle
+  if (!subtle) {
+    throw new Error('当前环境缺少 SHA-256 计算能力，无法提交披露确认')
+  }
+  const digest = await subtle.digest('SHA-256', bytes)
+  return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('')
 }
 
 function isNullableString(value: unknown): value is string | null {
@@ -81,11 +113,12 @@ export function createTauriTier1aHostPort(): Tier1aHostPort {
       return parseTier1aHostSnapshot(value)
     },
     async recordDisclosure(acceptance, projectId) {
-      // Forward strictly the three UI fields; host computes pin & summary digests.
-      const payload: Tier1aDisclosureAcceptance = {
+      // Forward strictly the four UI acknowledgement fields (never pin/summary).
+      const payload: Tier1aDisclosureAcceptPayload = {
         disclosureVersion: acceptance.disclosureVersion,
         acceptedBy: acceptance.acceptedBy,
         acceptedAt: acceptance.acceptedAt,
+        contentSha256: acceptance.contentSha256,
       }
       const value = await invoke<unknown>('tier1a_record_disclosure', {
         acceptance: payload,

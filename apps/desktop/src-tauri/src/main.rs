@@ -48,6 +48,7 @@ struct Core {
     db: Mutex<Store>,
     registry: std::sync::Arc<Mutex<Registry>>,
     cwd: std::path::PathBuf,
+    data_root: std::path::PathBuf,
     updates: std::sync::Arc<updates::Service>,
 }
 impl Core {
@@ -553,6 +554,7 @@ fn collect_active_tasks(app: &tauri::AppHandle) -> Vec<String> {
     tasks.extend(dsh.active_tasks());
     let preview = app.state::<native_preview::Host>();
     tasks.extend(preview.active_tasks());
+    tasks.extend(tier1a_ipc::active_update_blockers(&core.data_root));
     if app.state::<agent_auth::Host>().login_in_progress() {
         tasks.push("Agent authorization is in progress".into());
     }
@@ -639,6 +641,7 @@ async fn download_and_launch(
     if !active.is_empty() {
         return Ok(blocked_update(active));
     }
+    service.check_tier1a_interlock()?;
 
     let snapshot = {
         let core = app.state::<Core>();
@@ -923,6 +926,7 @@ fn main() {
                 db: Mutex::new(store),
                 registry,
                 cwd: base.join("runtime"),
+                data_root: data.data_root.clone(),
                 updates: updates.clone(),
             });
             // DSH fixture corruption is local to the DSH panel. It must not abort

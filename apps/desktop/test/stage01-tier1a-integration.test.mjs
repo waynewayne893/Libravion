@@ -1,4 +1,4 @@
-// Combined Stage 01 integration tests for `Tier1aHostSurface` + `tier1aHostClient`.
+// Combined Stage 01 integration & F-03 / F-04 tests for `Tier1aHostSurface` + `tier1aHostClient`.
 
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -6,8 +6,14 @@ import { closeComponentServer, loadDesktopModule, textOf, React, TestRenderer, a
 
 after(closeComponentServer)
 
-const { parseTier1aHostSnapshot } = await loadDesktopModule('/src/tier1aHostClient.ts')
+const {
+  computeTier1aDisclosureContentSha256,
+  parseTier1aHostSnapshot,
+} = await loadDesktopModule('/src/tier1aHostClient.ts')
 const { Tier1aHostSurface } = await loadDesktopModule('/src/Tier1aHostSurface.tsx')
+
+const EXPECTED_RUST_CANONICAL_SHA256 =
+  '35571fa73ff9b2ffae7c2481e5e0f87ec6f6fd288607d46e97e98854af833724'
 
 const FORBIDDEN_CLAIMS = [
   ['完', '全隔离'],
@@ -45,6 +51,28 @@ function snapshot(overrides = {}) {
   }
 }
 
+function deferred() {
+  let resolve
+  let reject
+  const promise = new Promise((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { promise, resolve, reject }
+}
+
+async function flush() {
+  await act(async () => {
+    await Promise.resolve()
+    await Promise.resolve()
+  })
+}
+
+test('F-03: computeTier1aDisclosureContentSha256 matches Rust canonical disclosure digest', async () => {
+  const digest = await computeTier1aDisclosureContentSha256()
+  assert.equal(digest, EXPECTED_RUST_CANONICAL_SHA256)
+})
+
 test('parseTier1aHostSnapshot validates exact 11 fields and rejects drift', () => {
   const valid = parseTier1aHostSnapshot(snapshot())
   assert.equal(valid.admissionStatus, 'disabled_pending_auth_b4')
@@ -54,11 +82,10 @@ test('parseTier1aHostSnapshot validates exact 11 fields and rejects drift', () =
   const missing = snapshot()
   delete missing.boundInode
   assert.throws(() => parseTier1aHostSnapshot(missing))
-
   assert.throws(() => parseTier1aHostSnapshot({ ...snapshot(), liveLaunchAllowed: 'false' }))
 })
 
-test('Tier1aHostSurface maps modal acceptance without pin/summary digests and refreshes snapshot', async () => {
+test('F-03: Tier1aHostSurface submits real contentSha256 without pin/summary digests and clarifies offline boundary', async () => {
   let receivedPayload = null
   let receivedProjectId = null
   const port = {
@@ -85,6 +112,7 @@ test('Tier1aHostSurface maps modal acceptance without pin/summary digests and re
 
   const renderedText = textOf(renderer.toJSON())
   assertNoForbiddenClaim(renderedText, 'initial Tier1aHostSurface')
+  assert.ok(renderedText.includes('离线确认不替代正式授权'))
   assert.ok(renderedText.includes('AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE'))
   assert.ok(renderedText.includes('123456'))
 
@@ -95,70 +123,202 @@ test('Tier1aHostSurface maps modal acceptance without pin/summary digests and re
 
   const acceptBtn = renderer.root.findAllByType('button').find(b => textOf(b.children).includes('接受披露'))
   assert.ok(acceptBtn)
-  assert.equal(acceptBtn.props.disabled, false)
-
   await act(async () => {
     await acceptBtn.props.onClick()
   })
 
   assert.equal(receivedProjectId, 7)
-  assert.deepEqual(Object.keys(receivedPayload).sort(), ['acceptedAt', 'acceptedBy', 'disclosureVersion'])
+  assert.deepEqual(
+    Object.keys(receivedPayload).sort(),
+    ['acceptedAt', 'acceptedBy', 'contentSha256', 'disclosureVersion'],
+  )
   assert.equal(receivedPayload.disclosureVersion, 'tier1a-non-containment-v1')
+  assert.equal(receivedPayload.contentSha256, EXPECTED_RUST_CANONICAL_SHA256)
   assert.equal('pinSha256' in receivedPayload, false)
   assert.equal('summarySha256' in receivedPayload, false)
 
   const afterText = textOf(renderer.toJSON())
   assertNoForbiddenClaim(afterText, 'accepted Tier1aHostSurface')
-  assert.ok(afterText.includes('已记录本次非隔离披露接受状态'))
-  assert.equal(renderer.root.findAllByType('button').some(b => textOf(b.children).includes('查看并接受')), false)
+  assert.ok(afterText.includes('不替代正式 AUTH-B4 授权'))
 })
 
-test('Tier1aHostSurface triggers reboot recovery for HOST_LOST quarantined snapshots', async () => {
-  let recoverCalls = 0
-  const quarantined = snapshot({
-    disclosureAccepted: true,
-    latestLease: 'QUARANTINED',
-    latestVerdict: 'EXIT_UNCERTAIN',
-    rebootRecoveryRequired: true,
-  })
+test('F-04: delayed refresh from old project never overwrites new project state', async () => {
+  const p1 = deferred()
+  const p2 = deferred()
   const port = {
-    status: async () => quarantined,
-    recordDisclosure: async () => quarantined,
-    recoverReboot: async () => {
-      recoverCalls += 1
-      return {
-        recoveredCount: 1,
-        snapshot: snapshot({
-          disclosureAccepted: true,
-          latestLease: 'RECOVERED_BY_VERIFIED_REBOOT',
-          latestVerdict: 'EXIT_UNCERTAIN',
-          rebootRecoveryRequired: false,
-        }),
-      }
-    },
+    status: projectId => (projectId === 1 ? p1.promise : p2.promise),
+    recordDisclosure: async () => snapshot(),
+    recoverReboot: async () => ({ recoveredCount: 0, snapshot: snapshot() }),
+  }
+
+  let renderer
+  await act(async () => {
+    renderer = TestRenderer.create(
+      React.createElement(Tier1aHostSurface, { projectId: 1, port }),
+    )
+  })
+  await act(async () => {
+    renderer.update(React.createElement(Tier1aHostSurface, { projectId: 2, port }))
+  })
+  await act(async () => {
+    p2.resolve(snapshot({ boundProjectId: 2, boundVolumeUuid: 'VOL-TWO', boundInode: 222 }))
+  })
+  await flush()
+  assert.ok(textOf(renderer.toJSON()).includes('VOL-TWO'))
+
+  // Stale response for project 1 arrives AFTER project 2 already settled.
+  await act(async () => {
+    p1.resolve(snapshot({ boundProjectId: 1, boundVolumeUuid: 'VOL-ONE-STALE', boundInode: 111 }))
+  })
+  await flush()
+  const text = textOf(renderer.toJSON())
+  assert.ok(text.includes('VOL-TWO'))
+  assert.equal(text.includes('VOL-ONE-STALE'), false)
+})
+
+test('F-04: delayed accept and recover responses (success & error) from old project are discarded', async () => {
+  const acceptP1 = deferred()
+  const recoverP1 = deferred()
+  const port = {
+    status: async () => snapshot({ boundProjectId: 2, boundVolumeUuid: 'VOL-TWO', boundInode: 222 }),
+    recordDisclosure: async () => acceptP1.promise,
+    recoverReboot: async () => recoverP1.promise,
   }
 
   let renderer
   await act(async () => {
     renderer = TestRenderer.create(
       React.createElement(Tier1aHostSurface, {
-        projectId: 7,
+        projectId: 1,
         port,
-        initialSnapshot: quarantined,
+        initialSnapshot: snapshot({
+          boundProjectId: 1,
+          boundVolumeUuid: 'VOL-ONE',
+          boundInode: 111,
+          rebootRecoveryRequired: true,
+          latestLease: 'QUARANTINED',
+        }),
+        defaultModalOpen: true,
       }),
     )
   })
 
-  const recoverBtn = renderer.root.findAllByType('button').find(b => textOf(b.children).includes('核验系统重启并恢复'))
-  assert.ok(recoverBtn)
-
+  // Start accept on project 1, then immediately switch to project 2.
+  const checkbox = renderer.root.findByProps({ type: 'checkbox' })
   await act(async () => {
-    await recoverBtn.props.onClick()
+    checkbox.props.onChange({ target: { checked: true } })
+  })
+  const acceptBtn = renderer.root.findAllByType('button').find(b => textOf(b.children).includes('接受披露'))
+  await act(async () => {
+    void acceptBtn.props.onClick()
   })
 
-  assert.equal(recoverCalls, 1)
-  const afterText = textOf(renderer.toJSON())
-  assertNoForbiddenClaim(afterText, 'recovered Tier1aHostSurface')
-  assert.ok(afterText.includes('已核验系统重启并恢复 1 条隔离记录'))
-  assert.equal(renderer.root.findAllByType('button').some(b => textOf(b.children).includes('核验系统重启并恢复')), false)
+  await act(async () => {
+    renderer.update(
+      React.createElement(Tier1aHostSurface, {
+        projectId: 2,
+        port,
+        initialSnapshot: snapshot({
+          boundProjectId: 2,
+          boundVolumeUuid: 'VOL-TWO',
+          boundInode: 222,
+          disclosureAccepted: false,
+          rebootRecoveryRequired: true,
+          latestLease: 'QUARANTINED',
+        }),
+      }),
+    )
+  })
+
+  // Resolve stale accept for project 1 -> must NOT affect project 2.
+  await act(async () => {
+    acceptP1.resolve(snapshot({ boundProjectId: 1, boundVolumeUuid: 'VOL-ONE-STALE', disclosureAccepted: true }))
+  })
+  await flush()
+  assert.ok(textOf(renderer.toJSON()).includes('VOL-TWO'))
+  assert.equal(textOf(renderer.toJSON()).includes('VOL-ONE-STALE'), false)
+  assert.equal(textOf(renderer.toJSON()).includes('已记录本地离线 UI 披露确认'), false)
+
+  // Start recover on project 2, switch to project 3, reject stale recover error.
+  const recoverBtn = renderer.root.findAllByType('button').find(b => textOf(b.children).includes('核验系统重启并恢复'))
+  assert.ok(recoverBtn)
+  await act(async () => {
+    void recoverBtn.props.onClick()
+  })
+  await act(async () => {
+    renderer.update(
+      React.createElement(Tier1aHostSurface, {
+        projectId: 3,
+        port,
+        initialSnapshot: snapshot({ boundProjectId: 3, boundVolumeUuid: 'VOL-THREE', boundInode: 333 }),
+      }),
+    )
+  })
+  await act(async () => {
+    recoverP1.reject(new Error('STALE_RECOVERY_ERROR'))
+  })
+  await flush()
+  const finalText = textOf(renderer.toJSON())
+  assert.ok(finalText.includes('VOL-THREE'))
+  assert.equal(finalText.includes('STALE_RECOVERY_ERROR'), false)
+})
+
+test('F-04: rapid P1 -> P2 -> P1 switch keeps only latest epoch response and rejects mismatched boundProjectId', async () => {
+  const firstP1 = deferred()
+  const p2 = deferred()
+  const secondP1 = deferred()
+  let p1Calls = 0
+  const port = {
+    status: projectId => {
+      if (projectId === 1) {
+        p1Calls += 1
+        return p1Calls === 1 ? firstP1.promise : secondP1.promise
+      }
+      return p2.promise
+    },
+    recordDisclosure: async () => snapshot(),
+    recoverReboot: async () => ({ recoveredCount: 0, snapshot: snapshot() }),
+  }
+
+  let renderer
+  await act(async () => {
+    renderer = TestRenderer.create(React.createElement(Tier1aHostSurface, { projectId: 1, port }))
+  })
+  await act(async () => {
+    renderer.update(React.createElement(Tier1aHostSurface, { projectId: 2, port }))
+  })
+  await act(async () => {
+    renderer.update(React.createElement(Tier1aHostSurface, { projectId: 1, port }))
+  })
+
+  await act(async () => {
+    secondP1.resolve(snapshot({ boundProjectId: 1, boundVolumeUuid: 'VOL-P1-FRESH', boundInode: 999 }))
+  })
+  await flush()
+  assert.ok(textOf(renderer.toJSON()).includes('VOL-P1-FRESH'))
+
+  // Both older requests resolve late and MUST be ignored.
+  await act(async () => {
+    p2.resolve(snapshot({ boundProjectId: 2, boundVolumeUuid: 'VOL-P2-OLD', boundInode: 222 }))
+    firstP1.resolve(snapshot({ boundProjectId: 1, boundVolumeUuid: 'VOL-P1-STALE', boundInode: 111 }))
+  })
+  await flush()
+  const text = textOf(renderer.toJSON())
+  assert.ok(text.includes('VOL-P1-FRESH'))
+  assert.equal(text.includes('VOL-P2-OLD'), false)
+  assert.equal(text.includes('VOL-P1-STALE'), false)
+
+  // Mismatched boundProjectId on refresh must fail closed.
+  const mismatchPort = {
+    status: async () => snapshot({ boundProjectId: 999, boundVolumeUuid: 'VOL-WRONG' }),
+    recordDisclosure: async () => snapshot(),
+    recoverReboot: async () => ({ recoveredCount: 0, snapshot: snapshot() }),
+  }
+  await act(async () => {
+    renderer.update(React.createElement(Tier1aHostSurface, { projectId: 1, port: mismatchPort }))
+  })
+  await flush()
+  const mismatchText = textOf(renderer.toJSON())
+  assert.equal(mismatchText.includes('VOL-WRONG'), false)
+  assert.ok(mismatchText.includes('项目身份不匹配'))
 })

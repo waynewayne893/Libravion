@@ -579,6 +579,7 @@ struct Inner {
 pub struct Service {
     #[cfg(not(windows))]
     pub(crate) live: crate::dsh_live::Host,
+    data_root: PathBuf,
     workspace_dir: PathBuf,
     updater_dir: PathBuf,
     current_version: Version,
@@ -746,6 +747,10 @@ impl Service {
         Ok(())
     }
 
+    pub fn check_tier1a_interlock(&self) -> Result<(), String> {
+        crate::tier1a_ipc::check_update_interlock(&self.data_root)
+    }
+
     pub fn load(data: &AppData, current_version: &str) -> Result<Arc<Self>, String> {
         #[cfg(not(windows))]
         let live = crate::dsh_live::Host::new(data.workspace_dir.join("dsh-live"));
@@ -765,6 +770,7 @@ impl Service {
         Ok(Arc::new(Self {
             #[cfg(not(windows))]
             live,
+            data_root: data.data_root.clone(),
             workspace_dir: data.workspace_dir.clone(),
             updater_dir,
             current_version: parsed_version,
@@ -870,6 +876,7 @@ impl Service {
     /// and immediately drop this hold if any are still running.
     pub fn acquire_update_hold(self: &Arc<Self>) -> Result<UpdateHold, String> {
         self.check_workspace()?;
+        self.check_tier1a_interlock()?;
         let mut inner = self.inner.lock().map_err(|_| "更新状态已锁定".to_owned())?;
         if inner.phase != Phase::Idle {
             return Err("已有更新操作正在进行".into());
@@ -886,6 +893,7 @@ impl Service {
 
     pub fn check_preflight(&self) -> Result<(), String> {
         self.check_workspace()?;
+        self.check_tier1a_interlock()?;
         let inner = self.inner.lock().map_err(|_| "更新状态已锁定".to_owned())?;
         if inner.phase != Phase::Idle {
             return Err("已有更新操作正在进行".into());
@@ -1061,6 +1069,7 @@ impl Service {
         target: &str,
     ) -> Result<(Update, UpdateInfo), String> {
         self.check_workspace()?;
+        self.check_tier1a_interlock()?;
         let target_version =
             Version::parse(target).map_err(|_| "回滚目标版本无效".to_owned())?;
         let fetched = tauri::async_runtime::spawn_blocking(move || fetch_releases(RELEASE_REPO)).await;
@@ -1158,6 +1167,7 @@ impl Service {
         D: FnOnce(&Path) -> std::io::Result<()>,
     {
         self.check_workspace()?;
+        self.check_tier1a_interlock()?;
         let (id, staging, final_dir) = self.snapshot_paths(kind, from, to)?;
         let staged_workspace = staging.join("workspace-v1");
         let pre_rename = (|| -> Result<(), String> {
@@ -1213,6 +1223,7 @@ impl Service {
 
     fn mark_pending(&self, kind: &str, from: &str, to: &str, snapshot: &str) -> Result<(), String> {
         self.check_workspace()?;
+        self.check_tier1a_interlock()?;
         let mut inner = self.inner.lock().map_err(|_| "更新状态已锁定".to_owned())?;
         let mut next = inner.state.clone();
         next.pending = Some(Pending {
@@ -1640,6 +1651,7 @@ impl Service {
         };
 
         let target_matches = pending.to_version == current;
+        self.check_tier1a_interlock()?;
         let mut recovered_marker = None;
         if pending.kind == "install" && target_matches {
             match (&marker, startup_restored) {
@@ -3072,6 +3084,69 @@ mod tests {
             snaps_before.len() + 1,
             "published snapshot dir must NOT be deleted on post-rename dir-sync error"
         );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn tier1a_interlock_blocks_update_service_when_quarantined_or_unknown() {
+        use std::os::unix::fs::PermissionsExt;
+        let nanos = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let root = fs::canonicalize(std::env::temp_dir())
+            .unwrap()
+            .join(format!("libravion-upd-t1a-interlock-{}-{nanos}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        fs::set_permissions(&root, fs::Permissions::from_mode(0o700)).unwrap();
+        let data = crate::app_data::resolve(&root.join("exe"), None, Some(&root)).unwrap();
+        fs::create_dir_all(&data.workspace_dir).unwrap();
+        let db = Mutex::new(Store::open(&data.workspace_dir.join("workspace.sqlite3")).unwrap());
+        let service = Service::load(&data, "1.0.0").unwrap();
+
+        // Absent Tier 1A ledger -> interlock allows hold/snapshot/mark_pending.
+        assert!(service.check_tier1a_interlock().is_ok());
+        {
+            let _hold = service.acquire_update_hold().unwrap();
+        }
+
+        // Seed quarantined Tier 1A ledger -> every update/snapshot/pending/hold path MUST fail closed.
+        let codex_dir = data.data_root.join("providers/codex");
+        let domain_dir = codex_dir.join("tier1a-v1");
+        fs::create_dir_all(&codex_dir).unwrap();
+        fs::set_permissions(&codex_dir, fs::Permissions::from_mode(0o700)).unwrap();
+        let ledger = crate::native::tier1a_runtime::Tier1aLedger::open(&domain_dir, None).unwrap();
+        let pin = "a".repeat(64);
+        let cfg = "b".repeat(64);
+        let boot1 = "11111111-1111-4111-8111-111111111111";
+        let gen = ledger.begin(boot1, &pin, &cfg).unwrap();
+        ledger.mark_held(gen, 7777, 7777).unwrap();
+        drop(ledger);
+
+        assert!(service.check_tier1a_interlock().is_err());
+        assert!(service.check_preflight().is_err());
+        assert!(service.acquire_update_hold().is_err());
+        assert!(service.create_snapshot("install", "1.0.0", "2.0.0", &db).is_err());
+        assert!(service.mark_pending("install", "1.0.0", "2.0.0", "snap-1").is_err());
+
+        // Pending settlement with quarantined Tier 1A ledger also fails closed.
+        {
+            let mut inner = service.inner.lock().unwrap();
+            inner.state.pending = Some(Pending {
+                kind: "install".into(),
+                from_version: "0.9.0".into(),
+                to_version: "1.0.0".into(),
+                snapshot: "snap-0".into(),
+                started_at: now_secs(),
+            });
+        }
+        assert!(service.finalize_startup(1, false).is_err());
+
+        // Normal read-only startup (no pending update) remains readable so user sees HOST_LOST banner.
+        {
+            let mut inner = service.inner.lock().unwrap();
+            inner.state.pending = None;
+        }
+        assert!(service.finalize_startup(1, false).is_ok());
+
         let _ = fs::remove_dir_all(&root);
     }
 }
