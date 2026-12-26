@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "task": "STAGE01-PROVIDER-CLOSURE-001 final independent review",
+  "fixed_head": "ab0fe487f805e1dce2e1917f943a9811ddc4970e",
+  "code_baseline": "3d88216042ff8d90de8a0e191250a28205f49232",
+  "release_sha256": "d9b5d763de33b7e1bda2fe5b99627ec41d6de930afabf3d9dae69b1502c0ccbb",
+  "sha256sums": "88/88 OK",
+  "auth_b3": "REJECTED",
+  "auth_b4_t1a": "HOLD / not authorized / not executed",
+  "verdict": "PASS",
+  "note": "Independent closure acceptance only. AUTH-B4 remains HOLD. No real Provider launch, merge, or release."
+}

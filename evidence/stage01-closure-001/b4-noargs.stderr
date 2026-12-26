@@ -1,0 +1,1 @@
+B4_PROBE_ERROR: 用法: <bin> b4-tier1a-probe <auth.json> <tier1a-probe-dir> <workspace-dir> <chat-only-dir>

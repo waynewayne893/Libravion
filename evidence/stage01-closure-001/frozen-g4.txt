@@ -1,0 +1,15 @@
+MATCH apps/desktop/src-tauri/src/native/chat/policy.rs 90b17bc702ca5b66fcd8075cf98f2fc192248e78
+MATCH apps/desktop/src-tauri/src/native/chat/ledger.rs acc1faa8bb88c42e8e0f9f04ad234c4b0d3b3b5b
+MATCH apps/desktop/src-tauri/src/native/chat/decision.rs f6de91c74508a5fb0862578a39f79f413aae2309
+MATCH apps/desktop/src-tauri/src/native/chat/home.rs b77ec0797da673360fde3bfc0978d3b03a1cc068
+MATCH apps/desktop/src-tauri/src/native/chat/trust.rs 352c9efa472c77d50c26eb9477428a1a83fb3ca8
+MATCH apps/desktop/src-tauri/src/native/chat/recovery.rs 02c7ca7d79f87d60fe30321eda635fa5e49a14f8
+MATCH apps/desktop/src-tauri/src/native/chat/provider_storage.rs ddb5ffa8375264edc113d4e4d0527b20eb0ed0cc
+MATCH apps/desktop/src-tauri/src/native/chat/arch_eval.rs 4a90cfbf16bd3a1cf77f0bbab5b111b6e1a74575
+MATCH apps/desktop/src-tauri/src/mac_chat.rs 86594e3fc3672df9431bd8fa316a92ffa3e300c8
+MATCH apps/desktop/src-tauri/src/engineering d7165281661f3ecfb34aa66fba0aecd420fdfa62
+MATCH apps/desktop/src-tauri/src/project_folder.rs 30b918332d44a8a4f8d373bd0c366ae10bbda144
+MATCH apps/desktop/src-tauri/tests/stdio-fixture.mjs 23724ce30c2f1972bf778631ac742a1961561914
+MATCH apps/desktop/src dcc8db3f4b97512b5d8f1f3aca90fb74577c46f6
+MATCH apps/desktop/src-tauri/Cargo.toml f0217e4595382bcf0c477d494ec2848deff946df
+MATCH apps/desktop/src-tauri/Cargo.lock ee158f7f9acb826f8d6590bebb90960c52e803e7

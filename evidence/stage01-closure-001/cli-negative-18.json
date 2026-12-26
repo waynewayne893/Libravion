@@ -1,0 +1,92 @@
+[
+  [
+    "no_root",
+    1,
+    "B4_PROBE_ERROR: 用法: <bin> b4-tier1a-probe <auth.json> <tier1a-probe-dir> <workspace-dir> <chat-only-dir>"
+  ],
+  [
+    "wrong_root",
+    1,
+    "B4_PROBE_ERROR: B4 仅接受固定用户的 chat-only 根和独立授权文件"
+  ],
+  [
+    "missing_hash",
+    1,
+    "B4_PROBE_ERROR: missing field `expected_chat_only_ledger_sha256` at line 1 column 866"
+  ],
+  [
+    "hash_drift",
+    1,
+    "B4_PROBE_ERROR: B4 受保护文件摘要或身份不匹配"
+  ],
+  [
+    "config_drift",
+    1,
+    "B4_PROBE_ERROR: B4 受保护文件摘要或身份不匹配"
+  ],
+  [
+    "missing_config",
+    1,
+    "B4_PROBE_ERROR: No such file or directory (os error 2)"
+  ],
+  [
+    "missing_ledger",
+    1,
+    "B4_PROBE_ERROR: No such file or directory (os error 2)"
+  ],
+  [
+    "alias_dir",
+    1,
+    "B4_PROBE_ERROR: B4 路径必须为已存在、无链接的规范绝对路径"
+  ],
+  [
+    "hard_link",
+    1,
+    "B4_PROBE_ERROR: B4 证据文件为空、不可信或已替换"
+  ],
+  [
+    "alias_ledger",
+    1,
+    "B4_PROBE_ERROR: B4 路径必须为已存在、无链接的规范绝对路径"
+  ],
+  [
+    "overlap",
+    1,
+    "B4_PROBE_ERROR: Tier 1A 域不得与受保护的 chat-only 域重叠"
+  ],
+  [
+    "expired",
+    1,
+    "B4_PROBE_ERROR: B4 授权未生效或已过期"
+  ],
+  [
+    "too_long",
+    1,
+    "B4_PROBE_ERROR: B4 授权窗口无效或超过 24 小时"
+  ],
+  [
+    "sidecar",
+    1,
+    "B4_PROBE_ERROR: chat-only 含未绑定文件或 SQLite 旁文件"
+  ],
+  [
+    "nonempty_workspace",
+    1,
+    "B4_PROBE_ERROR: 需要空的探针目录和一次性工作区"
+  ],
+  [
+    "bad_mode",
+    1,
+    "B4_PROBE_ERROR: B4 证据文件为空、不可信或已替换"
+  ],
+  [
+    "bad_pin_shape",
+    1,
+    "B4_PROBE_ERROR: B4 授权运行包指纹不匹配"
+  ],
+  [
+    "unknown_field",
+    1,
+    "B4_PROBE_ERROR: unknown field `other`, expected one of `authorization_id`, `granted_by`, `granted_at`, `expires_at`, `tier`, `disclosure_accepted`, `expected_pin_sha256`, `expected_config_sha256`, `expected_chat_only_root`, `expected_chat_only_ledger_sha256`, `expected_chat_config_sha256`, `app_server_start_budget`, `new_generation_budget`, `model_request_budget`, `oauth_budget`, `approved_workspace_write_budget`, `declined_sentinel_attempt_budget`, `probe_bookkeeping_isolated` at line 1 column 979"
+  ]
+]
