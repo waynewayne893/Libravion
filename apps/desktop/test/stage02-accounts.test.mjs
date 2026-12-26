@@ -1,6 +1,9 @@
 import { after, afterEach, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { describeConnection } from '../src/accountConnection.ts'
+import { reconnectPreviewAccount } from '../src/accountReconnect.ts'
+import { buildQuickStatuses } from '../src/quickStatusModel.ts'
+import { buildCursorManifest, isAgentSelectable } from '../src/agentCapability.ts'
 import {
   buildAccountRows, codexQuotaLines, codexUsageLines, dshBillingView,
   mergeCodexSnapshot, parseAgentAuthSnapshot, parseCodexSnapshot,
@@ -117,10 +120,10 @@ test('Cursor and Grok Build use one entry with separate executable evidence, nev
   assert.equal(ide.lockAuth, true)
   assert.equal(ide.authorization, '未知')
   const grok = { available: true, cliKind: 'grok' }
-  assert.match(cursor(grok, 'Grok Build CLI').cursor, /当前入口为 Grok Build/)
-  assert.equal(cursor(grok, 'Grok Build CLI').run, '可运行')
+  assert.match(cursor(grok, 'Grok Build CLI').cursor, /探测到 Grok Build/)
+  assert.equal(cursor(grok, 'Grok Build CLI').run, '未知')
   assert.equal(cursor(grok, 'Cursor Agent CLI').authorization, '未知')
-  assert.equal(cursor({ available: true, cliKind: 'cursor-agent' }, 'Cursor Agent CLI').run, '可运行')
+  assert.equal(cursor({ available: true, cliKind: 'cursor-agent' }, 'Cursor Agent CLI').run, '未知')
   assert.equal(cursor({ available: true }, 'Cursor Agent CLI').run, '未知')
   assert.equal(cursor({ available: true }, 'Cursor Agent CLI').lockAuth, true)
 })
@@ -165,6 +168,7 @@ globalThis.__TAURI_INTERNALS__ = {
 const { AgentAccountCenter } = await loadDesktopModule('/src/AgentAccountCenter.tsx')
 const { commitAgentAuth, commitCodexSnapshot } = await loadDesktopModule('/src/agentAccountStore.ts')
 const { Desktop } = await loadDesktopModule('/src/Desktop.tsx')
+const { HomeComposer } = await loadDesktopModule('/src/HomeComposer.tsx')
 const h = React.createElement
 let mounted
 const root = () => mounted.root
@@ -355,4 +359,226 @@ test('pending probes cannot trigger follow-up host work after going offline', as
   await act(async () => { finish(credential('minimax-code', { billingSource: 'subscription' })) })
   assert.deepEqual(calls, [['agent_auth_request', 'probe']])
   assert.equal(refreshed, 0)
+})
+
+// C1. Discovery and the login probe are independent of the already-running process.
+test('fresh matching probes, product switches, stale credentials and offline cannot identify the shared runtime', () => {
+  for (const [cliKind, accountLabel, checkedAt, offline] of [
+    ['grok', 'Cursor Agent CLI', now, false],
+    ['cursor-agent', 'Grok Build CLI', now, false],
+    ['grok', 'Grok Build CLI', now, false],
+    ['cursor-agent', 'Cursor Agent CLI', now, false],
+    ['grok', 'Grok Build CLI', now - 901, false],
+    ['grok', 'Grok Build CLI', now, true],
+  ]) {
+    const state = nativeAgent({
+      runtime: 'previous-runtime', transport: 'previous-channel',
+      install: { available: true, cliKind }, authState: 'verified',
+    })
+    const props = host({ 'cursor-agent': state })
+    props.previewSnapshot.noProviderMode = offline
+    const auth = credential('cursor-agent', { accountLabel, checkedAt, billingSource: 'subscription' })
+    const manifests = [buildCursorManifest({ state, catalog: state.catalog, authStatus: 'signedIn' })]
+    assert.equal(isAgentSelectable(manifests[0]), false)
+    assert.equal(manifests[0].capabilities.plainTextChat, false)
+    assert.deepEqual(manifests[0].models, [])
+    const card = status('cursor', { ...props, manifests }, auth)
+    assert.equal(card.authorization, '未知')
+    assert.equal(card.connection, '产品未知')
+    assert.equal(card.run, offline ? '受限' : '未知')
+    assert.deepEqual(card.models, [])
+    // An older caller can supply an already-ready generic manifest. Its model
+    // list must not leak back into either application status surface.
+    for (const source of [manifests, props.manifests]) {
+      const quick = buildQuickStatuses({
+        manifests: source, accountHost: props, preview: props.previewSnapshot, auth, nowMs,
+      })['cursor-agent']
+      assert.equal(quick.accountLabel, '未确认登录')
+      assert.equal(quick.connectionLabel, card.connection)
+      assert.equal(quick.billingLabel, '未知')
+      assert.equal(quick.modelCount, 0)
+      assert.doesNotMatch(quick.accountDetail, /已登录|沿用|订阅套餐/)
+    }
+  }
+})
+
+test('Codex historical reads are excluded from quick status when the host, epoch or timestamp changes', () => {
+  const props = host()
+  const snapshot = read({ quota: { status: 'ok', ordinaryUsageAllowed: true,
+    buckets: [{ primary: { usedPercent: 25, remainingPercent: 75 } }] } })
+  const quick = (accountHost, at = nowMs) =>
+    buildQuickStatuses({ manifests: props.manifests, accountHost, snapshot, nowMs: at }).codex
+  assert.equal(quick(props).accountLabel, '已登录')
+  assert.match(quick(props).quotaLines.join(' '), /75%/)
+  for (const result of [
+    quick(undefined), quick({ ...props, noProviderMode: true }), quick(props, nowMs + 901000),
+    quick({ ...props, codexRuntime: { ...props.codexRuntime, epoch: 3 } }),
+    quick({ ...props, codexRuntime: { ...props.codexRuntime, connected: false } }),
+  ]) {
+    assert.equal(result.accountLabel, '未确认登录')
+    assert.equal(result.billingLabel, '未知')
+    assert.equal(result.quotaLabel, '未知')
+    assert.deepEqual(result.quotaLines, [])
+  }
+})
+
+const mini = 'minimax-code'
+function connectionSnapshot(connected, fields = {}, root = {}) {
+  return {
+    schema: 1, closed: false, storeError: null, noProviderMode: false, sessions: [],
+    agents: { [mini]: nativeAgent({
+      connected, runtime: connected ? 'old' : null, transport: connected ? 'channel' : null,
+      jobActive: connected ? 1 : null, next: connected ? 'old-1' : null,
+      manualDisconnect: !connected, ...fields,
+    }) }, ...root,
+  }
+}
+const restored = () => connectionSnapshot(true, { runtime: 'new', transport: 'new-channel', next: 'new-1' })
+const reconnectMini = (initial, run, signal = new AbortController().signal) =>
+  reconnectPreviewAccount(mini, initial, run, signal)
+
+test('disconnect rejection, missing job proof, changed gates and uncertain ownership never reach connect', async () => {
+  for (const answer of [
+    () => Promise.reject(new Error('denied')), () => Promise.reject(new Error('timeout')), () => null,
+    () => ({ agents: {}, sessions: [] }), () => connectionSnapshot(true),
+    () => connectionSnapshot(false, { runtime: 'old' }), () => connectionSnapshot(false, { jobActive: 1 }),
+    () => connectionSnapshot(false, { manualDisconnect: false }), () => connectionSnapshot(false, { safeToStart: false }),
+    () => connectionSnapshot(false, {}, { noProviderMode: true }),
+    () => connectionSnapshot(false, {}, { storeError: 'locked' }),
+    () => connectionSnapshot(false, {}, { sessions: [{ id: 'unknown', agent: mini, history: [{ state: 'pending' }] }] }),
+  ]) {
+    const ops = []
+    const outcome = await reconnectMini(connectionSnapshot(true), async op => {
+      ops.push(op.op)
+      return answer()
+    })
+    assert.equal(outcome, 'disconnectUnknown')
+    assert.deepEqual(ops, ['disconnect'])
+  }
+})
+
+test('already disconnected skips stop; a confirmed manual stop admits one fresh runtime only', async () => {
+  for (const connected of [false, true]) {
+    const ops = []
+    const outcome = await reconnectMini(connectionSnapshot(connected), async op => {
+      assert.equal(op.agent, mini)
+      ops.push(op.op)
+      return op.op === 'disconnect' ? connectionSnapshot(false) : restored()
+    })
+    assert.equal(outcome, 'connected')
+    assert.deepEqual(ops, connected ? ['disconnect', 'connect'] : ['connect'])
+  }
+  assert.equal(await reconnectMini(connectionSnapshot(true), async op =>
+    op.op === 'disconnect' ? connectionSnapshot(false) : connectionSnapshot(true)), 'connectUnknown')
+  assert.equal(await reconnectMini(connectionSnapshot(false), async () => { throw new Error('rejected') }), 'connectUnknown')
+  assert.equal(await reconnectMini(connectionSnapshot(false, { runtime: 'unexpected' }), async () => {
+    assert.fail('must not send a host operation')
+  }), 'disconnectUnknown')
+})
+
+test('operation lock survives repeated clicks and timeout; a late stop acknowledgement cannot reconnect', async t => {
+  const initial = connectionSnapshot(true)
+  const ops = []
+  let finish
+  const event = async ({ op }) => {
+    ops.push(op)
+    return new Promise(resolve => { finish = resolve })
+  }
+  await mount(h(AgentAccountCenter, {
+    ...host(), previewSnapshot: initial,
+    onReconnectAgent: (key, signal) => reconnectPreviewAccount(key, initial, event, signal),
+  }))
+  await click(root().findByProps({ 'aria-label': '更多操作（MiniMax Code）' }))
+  const button = () => find('agent-account-reconnect-minimax-code')
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const staleClick = button().props.onClick
+  await act(async () => { staleClick(); staleClick() })
+  assert.equal(button().props.disabled, true)
+  await click(button())
+  assert.deepEqual(ops, ['disconnect'])
+  await act(async () => { t.mock.timers.tick(15_001) })
+  assert.match(textOf(root()), /连接操作超时/)
+  assert.equal(button().props.disabled, true)
+  await act(async () => { finish(connectionSnapshot(false)) })
+  assert.deepEqual(ops, ['disconnect'])
+  assert.equal(button().props.disabled, false)
+})
+
+test('real Desktop callback awaits both host phases, handles refusal and skips a redundant stop', async () => {
+  let current = connectionSnapshot(true)
+  const shared = nativeAgent({
+    install: { available: true, cliKind: 'grok' }, authState: 'verified', runtime: 'earlier',
+    catalog: { models: [{ value: 'unbound-model' }] },
+  })
+  const snapshot = () => ({ ...current, mode: 'persistent-preview', autoStartDone: true,
+    agents: { ...current.agents, 'cursor-agent': shared } })
+  let refuse = true
+  let finishStop, finishStart
+  const trace = []
+  reply = async (command, args) => {
+    switch (command) {
+      case 'workspace': return { projects: [], sessions: [], resources: [], project: null, session: null, turns: [] }
+      case 'adapter': return { executable: null, warning: null, blocked: true }
+      case 'harness_capabilities': return { version: 1, profiles: [] }
+      case 'gui_test_mode': return { noProvider: false, starts: {} }
+      case 'google_identity_status': return { status: 'offline' }
+      case 'native_preview_request': {
+        const { op, agent } = args.request
+        if (op === 'status' || op === 'autoStart') return snapshot()
+        trace.push([op, agent])
+        if (op === 'disconnect') {
+          if (refuse) throw new Error('synthetic-private-detail')
+          await new Promise(resolve => { finishStop = resolve })
+          current = connectionSnapshot(false)
+        } else if (op === 'connect') {
+          await new Promise(resolve => { finishStart = resolve })
+          if (refuse) throw new Error('synthetic-private-detail')
+          current = restored()
+        } else throw new Error('Unexpected host request')
+        return snapshot()
+      }
+      default: throw new Error('Unexpected synthetic command')
+    }
+  }
+  commitAgentAuth(credential('cursor-agent', { accountLabel: 'Grok Build CLI', checkedAt: Math.floor(Date.now() / 1000),
+    billingSource: 'subscription' }))
+  await mount(h(Desktop))
+  const chip = find('agent-dock-cursor-agent')
+  const home = root().findByType(HomeComposer).props.manifests.find(item => item.agentId === 'cursor-agent')
+  assert.equal(home.capabilities.plainTextChat, false)
+  assert.equal(home.availability, 'blocked_by_gate')
+  assert.deepEqual(home.models, [])
+  assert.match(chip.props['aria-label'], /产品未知/)
+  assert.doesNotMatch(chip.props['aria-label'], /已登录|已连接/)
+  assert.doesNotMatch(textOf(root()), /unbound-model/)
+  await click(find('agent-dock-profile'))
+  await click(buttonByText(find('agent-dock-profile-panel'), '设置'))
+  await click(buttonByText(root(), 'Agent 与账户'))
+  const card = root().findByProps({ 'aria-label': 'Cursor / Grok Build 账号、计费来源与额度' })
+  assert.match(textOf(card), /探测到 Grok Build/)
+  assert.doesNotMatch(textOf(card), /已登录|已授权|可运行|订阅套餐|unbound-model/)
+  await click(root().findByProps({ 'aria-label': '更多操作（MiniMax Code）' }))
+  const button = () => find('agent-account-reconnect-minimax-code')
+  await click(button())
+  assert.deepEqual(trace, [['disconnect', mini]])
+  assert.match(textOf(root()), /无法确认原连接已断开/)
+  assert.doesNotMatch(textOf(root()), /synthetic-private-detail/)
+  refuse = false
+  await click(button())
+  assert.equal(button().props.disabled, true)
+  await click(button())
+  await act(async () => { finishStop() })
+  assert.equal(button().props.disabled, true)
+  await click(button())
+  assert.deepEqual(trace, [['disconnect', mini], ['disconnect', mini], ['connect', mini]])
+  refuse = true
+  await act(async () => { finishStart() })
+  assert.match(textOf(root()), /未能确认新连接/)
+  refuse = false
+  await click(button())
+  assert.deepEqual(trace.at(-1), ['connect', mini])
+  assert.equal(trace.length, 4)
+  await act(async () => { finishStart() })
+  assert.equal(button().props.disabled, false)
+  assert.doesNotMatch(textOf(root()), /未能确认新连接|无法确认原连接已断开/)
 })

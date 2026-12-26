@@ -741,6 +741,19 @@ export function authAgentKeyFor(id: AccountAgentId): string {
   return id === 'cursor' ? 'cursor-agent' : id
 }
 
+// Schema 1 probes install.cliKind on every snapshot. Neither the launched
+// runtime nor its catalog carries that product identity. A newer matching
+// login can therefore belong to a different process than this connection.
+export const CURSOR_IDENTITY_UNKNOWN = '当前连接的产品身份未知，无法确认账号、计费或可用模型。'
+
+export function cursorDiscovery(install: Record<string, unknown> | undefined, entry?: AgentAuthEntry) {
+  const kind = install?.available === true ? install.cliKind : undefined
+  const product = kind === 'cursor-agent' ? 'Cursor' : kind === 'grok' ? 'Grok Build' : null
+  const label = kind === 'cursor-agent' ? 'Cursor Agent CLI' : kind === 'grok' ? 'Grok Build CLI' : null
+  const mismatch = entry?.auth.status === 'signedIn' && entry.auth.accountLabel !== label
+  return { product, mismatch }
+}
+
 export function parseAgentAuthSnapshot(value: unknown): AgentAuthSnapshot | null {
   if (!isObject(value) || value['schema'] !== 1 || !isObject(value['agents']) ||
       typeof value['noProviderMode'] !== 'boolean' || ('revision' in value && unsigned(value['revision']) === null)) return null
@@ -1131,15 +1144,11 @@ export function buildAccountRows(input: {
         const cliKind = isObject(install) && install['cliKind'] === 'grok' ? 'grok' : 'cursor-agent'
         const effectiveLoginCommand = cliKind === 'grok' ? 'grok login' : 'cursor-agent login'
         const installCommand = "irm 'https://cursor.com/install?win32=true' | iex"
-        const flowActiveOrFailed =
-          authEntry?.flow.state === 'waiting' ||
-          authEntry?.flow.state === 'cancelling' ||
-          authEntry?.flow.state === 'failed' ||
-          authEntry?.flow.state === 'expired'
-        const reusedAuth =
-          !flowActiveOrFailed &&
-          previewState?.authState === 'verified' &&
-          (previewState?.catalog?.models?.length ?? 0) > 0
+        const flow = flowOverlay(authEntry)
+        const billing: PartView = {
+          state: 'unknown', label: BILLING_SOURCE_LABELS.unknown,
+          detail: '当前通道未提供与连接产品绑定的计费来源。', tone: 'is-idle',
+        }
         if (!available) {
           const baseCursor = notIntegrated(facts)
           return {
@@ -1147,44 +1156,30 @@ export function buildAccountRows(input: {
             loginCommand: effectiveLoginCommand,
             installCommand,
             integrated: false,
-            login: authLoginView(authEntry, {
+            login: flow ?? {
               ...baseCursor.login,
               detail: ideDetected
                 ? '检测到桌面编辑器，仍需独立命令行工具。请核对安装后刷新状态。'
                 : '尚未确认可用的独立命令行工具，请核对安装后刷新状态。',
-            }),
-            billing: baseCursor.billing,
+            },
+            billing,
             quota: baseCursor.quota,
             canProbe: true,
             canLogin: false,
             canReconnect: false,
           }
         }
-        const cursorLogin: PartView = reusedAuth
-          ? {
-              state: 'signed_in',
-              label: LOGIN_STATE_LABELS.signed_in,
-              detail: '已沿用本机官方授权，无需重复登录。',
-              tone: 'is-ready',
-            }
-          : authLoginView(authEntry, {
-              state: 'unconfirmed',
-              label: LOGIN_STATE_LABELS.unconfirmed,
-              detail: `已发现官方命令行工具（${cliKind}）。点击「使用官方账号登录」完成授权，或点击「刷新状态」查询当前登录态。`,
-              tone: 'is-idle',
-            })
+        const cursorLogin: PartView = flow ?? {
+          state: 'unconfirmed', label: LOGIN_STATE_LABELS.unconfirmed, tone: 'is-idle',
+          detail: previewState?.connected ? CURSOR_IDENTITY_UNKNOWN : '命令行工具的登录记录无法证明运行时身份。',
+        }
         return {
           ...base,
           loginCommand: effectiveLoginCommand,
           installCommand: null,
           integrated: !gateClosed,
           login: cursorLogin,
-          billing: authBillingView(authEntry, {
-            state: 'unknown',
-            label: BILLING_SOURCE_LABELS.unknown,
-            detail: '官方命令行不返回个人计费档位；请以官方网页账单页面为准。',
-            tone: 'is-idle',
-          }),
+          billing,
           quota: {
             state: 'unavailable',
             label: QUOTA_STATE_LABELS.unavailable,
@@ -1228,14 +1223,16 @@ export function agentReadiness(id: AccountAgentId, codex: RuntimeEvidence | unde
   const verifying = flow === 'waiting' || flow === 'cancelling'
   const verifiedCatalog = state?.authState === 'verified' && state.connected && !blocked &&
     (state.catalog?.models?.length ?? 0) > 0
-  const authorization = key === 'dsh' || verifying || !matching ? 'unknown'
+  const authorization = key === 'dsh' || key === 'cursor-agent' || auth?.noProviderMode ||
+    preview?.noProviderMode || verifying || !matching ? 'unknown'
     : state?.authState === 'needsLogin' || (fresh && status === 'signedOut') ? 'signedOut'
     : status === 'blocked' || status === 'signedOut' ? 'unknown'
-    : verifiedCatalog || (fresh && status === 'signedIn' && entry?.auth?.reason !== 'notChecked') ? 'authorized'
+    : (verifiedCatalog && key === 'antigravity') ||
+      (fresh && status === 'signedIn' && entry?.auth?.reason !== 'notChecked') ? 'authorized'
     : 'unknown'
   const quota = key === 'codex' && authorization === 'authorized' && snapshot?.quota.status === 'ok' && !snapshot.quota.failure
     ? snapshot.quota.ordinaryUsageAllowed : null
-  const models = key === 'codex' ? codex?.hasModels : state?.catalog?.models?.length || preview?.sessions.some(s =>
+  const models = key === 'codex' ? codex?.hasModels : key === 'cursor-agent' ? false : state?.catalog?.models?.length || preview?.sessions.some(s =>
     s.agent === key && s.open && !s.locked && !s.configRecheckNeeded && s.config?.models.length)
   const reasons: string[] = []
   if (blocked || auth?.noProviderMode || preview?.noProviderMode) reasons.push('运行受限')

@@ -31,6 +31,7 @@ const manifests = [
 
 const snapshot = {
   schema: 1,
+  catalogEpoch: 7,
   readAt: 1900000000,
   connection: 'connected',
   account: {
@@ -68,7 +69,9 @@ test('quick status never invents an account or quota before the user reads them'
 
 test('quick status mirrors the existing Codex quota windows without adding them together', () => {
   const status = buildQuickStatuses({
-    manifests, snapshot, preview: null, auth: null, sessions: [], pendingDecisions: [], nowMs: 1900000000,
+    manifests, snapshot, preview: null, auth: null, sessions: [], pendingDecisions: [], nowMs: 1900000000 * 1000,
+    accountHost: { noProviderMode: false, codexDiscovered: true,
+      codexRuntime: { connected: true, blocked: false, hasModels: true, epoch: 7 } },
   })
   assert.equal(status.codex.accountLabel, '已登录')
   assert.equal(status.codex.billingLabel, '订阅套餐')

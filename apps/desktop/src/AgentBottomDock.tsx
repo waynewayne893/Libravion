@@ -1,15 +1,17 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { ChevronUp, Code2, Rocket, Settings, Sparkles, SquareTerminal, UserRound, Waves } from 'lucide-react'
 import type { GoogleIdentityControls } from './googleIdentity'
 import { GoogleAccount } from './GoogleAccount'
 import { presentAgentStatus, type AgentCapabilityManifest } from './agentCapability'
 import { peekAgentAuth, peekCodexSnapshot, subscribeAgentAuth, subscribeCodexSnapshot } from './agentAccountStore'
-import { buildQuickStatuses } from './quickStatusModel'
+import { buildQuickStatuses, type QuickStatusInput } from './quickStatusModel'
 import { formatStamp, isStale } from './agentAccountModel'
 import { FloatingPanel } from './floatingLayer'
 import type { PreviewSnapshot } from './nativePreviewModel'
 import type { UnifiedSession } from './unifiedSession'
 import type { PendingDecision } from './GlobalActivityDrawer'
+
+export const AccountRuntimeContext = createContext<NonNullable<QuickStatusInput['accountHost']>>({ noProviderMode: null })
 
 // Product shortcuts use locally bundled, neutral glyphs.
 const primary = [
@@ -43,15 +45,24 @@ export function AgentBottomDock({
   const profileGroup = useRef<HTMLDivElement>(null)
   const snapshot = useSyncExternalStore(subscribeCodexSnapshot, peekCodexSnapshot)
   const authSnapshot = useSyncExternalStore(subscribeAgentAuth, peekAgentAuth)
+  const accountHost = useContext(AccountRuntimeContext)
+  const [nowMs, setNowMs] = useState(Date.now)
+  useEffect(() => {
+    if (!snapshot && !authSnapshot) return
+    setNowMs(Date.now())
+    const timer = setInterval(() => setNowMs(Date.now()), 30_000)
+    return () => clearInterval(timer)
+  }, [snapshot, authSnapshot])
   const quickStatuses = useMemo(() => buildQuickStatuses({
+    accountHost,
     manifests,
     snapshot,
     preview: previewSnapshot ?? null,
     auth: authSnapshot,
     sessions,
     pendingDecisions,
-    nowMs: Date.now(),
-  }), [manifests, snapshot, previewSnapshot, authSnapshot, sessions, pendingDecisions])
+    nowMs,
+  }), [manifests, snapshot, previewSnapshot, authSnapshot, sessions, pendingDecisions, accountHost, nowMs])
   const current = primary.find(item => item.id === open)
   const manifest = manifests.find(item => item.agentId === current?.id)
   const status = manifest && presentAgentStatus(manifest)
@@ -151,7 +162,7 @@ export function AgentBottomDock({
                 }
               }}>
               <Icon size={19} aria-hidden="true" />
-              <span className={'status-dot ' + state.tone} aria-hidden="true" />
+              <span className={'status-dot ' + (summary?.connectionTone ?? state.tone)} aria-hidden="true" />
             </button>
           )
         })}
@@ -172,9 +183,9 @@ export function AgentBottomDock({
           <>
             <div className="alpha2-agent-popover-head">
               <current.Icon size={22} aria-hidden="true" />
-              <div><strong>{manifest.displayName}</strong><small>{status.label}</small></div>
+              <div><strong>{manifest.displayName}</strong><small>{quick.connectionLabel}</small></div>
             </div>
-            {status.reason && <p className="alpha2-agent-popover-reason">{status.reason}</p>}
+            {quick.connectionReason && <p className="alpha2-agent-popover-reason">{quick.connectionReason}</p>}
             <div className="alpha2-agent-popover-grid">
               <div><small>连接</small><span>{quick.connectionLabel}</span></div>
               <div><small>账号{quick.accountLabel === '已登录' && '（上次核对）'}</small><span>{quick.accountLabel}</span></div>

@@ -29,6 +29,7 @@ import {
 } from './agentAccountModel'
 import type { PreviewSnapshot } from './nativePreviewModel'
 import { describeConnection, hostUnavailable, type AccountHost } from './accountConnection'
+import type { ReconnectResult } from './accountReconnect'
 import { GoogleAccount, unsupportedNativeHost } from './GoogleAccount'
 import type { GoogleIdentityControls } from './googleIdentity'
 import './agentAccount.css'
@@ -56,9 +57,9 @@ function codexLoginResult(result: AgentAuthSnapshot) {
 export type AgentAccountCenterProps = AccountHost & {
   googleIdentity?: GoogleIdentityControls
   /** Host callback invoked only when the user elects to reconnect. */
-  onReconnectAgent?: (agent: AccountAgentId) => void
+  onReconnectAgent?: (agent: AccountAgentId, signal: AbortSignal) => Promise<ReconnectResult>
   /** Optional preview snapshot refresh invoked after an explicit auth probe. */
-  onAfterAuthProbe?: () => void
+  onAfterAuthProbe?: () => Promise<void>
 }
 
 function Fact({ title, view }: { title: string; view: PartView }) {
@@ -101,12 +102,15 @@ export function AgentAccountCenter(props: AgentAccountCenterProps) {
   const snapshot = useSyncExternalStore(subscribeCodexSnapshot, peekCodexSnapshot)
   const authSnapshot = useSyncExternalStore(subscribeAgentAuth, peekAgentAuth)
   const [reading, setReading] = useState(false)
+  const [reconnecting, setReconnecting] = useState<AccountAgentId | null>(null)
+  const reconnect = useRef<AbortController | null>(null)
   const [busyAuth, setBusyAuth] = useState<string | null>(null)
   const [notice, setNotice] = useState('')
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
 
   const offline = hostUnavailable(props, authSnapshot)
   const unsupported = unsupportedNativeHost()
+  useLayoutEffect(() => () => { reconnect.current?.abort() }, [offline, unsupported])
   const [nowMs, setNowMs] = useState(Date.now)
   useEffect(() => {
     if (!snapshot && !authSnapshot) return
@@ -217,7 +221,7 @@ export function AgentAccountCenter(props: AgentAccountCenterProps) {
       commitAgentAuth(parsed)
       if (peekAgentAuth() !== parsed || parsed.noProviderMode) return
       if (op === 'probe') {
-        refreshAfterProbe.current?.()
+        await refreshAfterProbe.current?.()
       } else if (op === 'startLogin' && agentId === 'codex') {
         const state = parsed.agents.codex?.flow.state
         setNotice(state === 'waiting' ? '正在请求 Codex 官方浏览器登录。'
@@ -240,6 +244,32 @@ export function AgentAccountCenter(props: AgentAccountCenterProps) {
         : op === 'cancelLogin' ? '取消结果未确认，请核对登录状态。' : '授权状态未更新，请稍后重试。')
     } finally {
       setBusyAuth(null)
+    }
+  }
+
+  async function reconnectAgent(agent: AccountAgentId) {
+    if (!onReconnectAgent || reconnect.current) return
+    const attempt = new AbortController()
+    reconnect.current = attempt
+    setReconnecting(agent)
+    setNotice('')
+    // A timeout cancels permission to continue, not the native operation.
+    // Hold the lock until the host actually settles its outstanding request.
+    const timer = setTimeout(() => {
+      attempt.abort()
+      setNotice('连接操作超时，状态尚未确认。请等待宿主返回后核对，不会自动重试。')
+    }, 15_000)
+    attempt.signal.addEventListener('abort', () => clearTimeout(timer), { once: true })
+    try {
+      const result = await onReconnectAgent(agent, attempt.signal)
+      if (attempt.signal.aborted) return
+      if (result === 'disconnectUnknown') setNotice('无法确认原连接已断开，已停止重连。请先核对运行状态。')
+      else if (result === 'busy') setNotice('已有连接操作正在进行，请稍后再试。')
+      else if (result !== 'connected') setNotice('未能确认新连接，请核对运行状态。')
+    } finally {
+      clearTimeout(timer)
+      reconnect.current = null
+      setReconnecting(null)
     }
   }
 
@@ -291,7 +321,7 @@ export function AgentAccountCenter(props: AgentAccountCenterProps) {
         {rows.map(row => {
           const authKey = authAgentKeyFor(row.id)
           const status = describeConnection(row, props, authSnapshot, snapshot, nowMs)
-          const busy = busyAuth !== null || reading || offline || unsupported
+          const busy = busyAuth !== null || reading || reconnecting !== null || offline || unsupported
           const disabledReason = offline ? NO_PROVIDER_REASON : unsupported ? '此版本在当前系统上不支持原生连接。' : status.reason ?? undefined
           const actions: {
             key: string
@@ -355,12 +385,12 @@ export function AgentAccountCenter(props: AgentAccountCenterProps) {
             actions.push({
               key: 'reconnect',
               id: `agent-account-reconnect-${authKey}`,
-              label: RECONNECT_LABEL,
+              label: reconnecting === row.id ? '正在核对连接…' : RECONNECT_LABEL,
               ariaLabel: `${RECONNECT_LABEL}（${row.displayName}）`,
               className: 'control-chip',
               disabled: busy || status.lockConnection,
               title: disabledReason,
-              onClick: () => onReconnectAgent(row.id),
+              onClick: () => reconnectAgent(row.id),
             })
           }
           if (row.installCommand) {
