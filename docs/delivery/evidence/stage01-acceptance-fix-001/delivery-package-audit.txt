@@ -1,0 +1,36 @@
+# DELIVERY-FORMAT-004 Offline Preview Package Audit (LIBRAVION-STAGE01-ACCEPTANCE-FIX-001)
+# Stored outside git repository; NOT uploaded, pending Asuka re-verification & Human upload authorization.
+
+[Directory]
+<LOCAL_WORKSPACE>/macos-development/WP-S01-ACCEPTANCE-FIX-001-delivery/
+
+[Files (DELIVERY-FORMAT-004)]
+1. Libravion-0.2.0-preview.4-stage01-fix001-arm64.dmg
+   bytes: 6701291
+   sha256: 5bbabb8d70f49158c58a9aeedd508b218545f6e558accf47dc14348dd410f8af
+   privacy_home_hits: 0
+   privacy_user_hits: 0
+   privacy_users_prefix_hits: 0
+2. SHA256SUMS.txt (generated and verified with shasum -a 256 -c)
+3. RELEASE-NOTES.md
+
+[App Bundle Inside DMG]
+- Libravion.app/Contents/MacOS/Libravion (ad-hoc signed, NOT notarized):
+  bytes: 17116736
+  sha256: d15139d509e15775558ea01ff35d7cb5da7f077671ae578b410491ff49de8c9f
+  codesign_verify: codesign --verify --deep --strict -> PASS
+  signature: adhoc
+  team_identifier: not set
+  notarization: NOT notarized
+  privacy_home_hits: 0
+  privacy_user_hits: 0
+  privacy_users_prefix_hits: 0
+
+[Unsigned Source Release Binary (target/release/Libravion)]
+- bytes: 17216688
+- sha256: 28699bd2ecbbc2f974df77545a38f8e9434c4f2cae430097232be09e1d87f8dd
+- build_sha_embedded: d0dc473c75b3ab38700836b17b16a69198c82e88
+- privacy_home_hits: 0 (down from 627 in c2e4f74)
+- privacy_user_hits: 0
+- privacy_users_prefix_hits: 0
+- g2_forbidden_tokens: 0/52

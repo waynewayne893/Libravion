@@ -1,0 +1,32 @@
+# Native macOS & DSH C1 Verification (LIBRAVION-STAGE01-ACCEPTANCE-FIX-001)
+# Clearly distinguishes automated/programmatic checks from Human physical interaction.
+
+[DSH C1: Real macOS Main-Thread NSOpenPanel (programmatic stopModalWithCode)]
+- DSH_C1_MAIN_THREAD=1
+- DSH_C1_PANEL_CLASS=NSOpenPanel
+- DSH_C1_CASE1_SELECT=PASS flags=0b001 returned_dir=true (canChooseDirectories=1, canChooseFiles=0, allowsMultipleSelection=0)
+- DSH_C1_CASE1_IDENTITY=PASS volume_uuid_len=36 inode_gt_0=true
+- DSH_C1_CASE2_CANCEL=PASS result=Ok(None)
+- DSH_C1_CASE3_PERSIST_REOPEN=PASS unchanged_after_cancel=true
+- DSH_C1_CASE4_REPLACED_DIR_REJECTED=PASS
+- Note: modal dismissal used programmatic stopModalWithCode:1/0; physical Human clicks remain for Human preview review.
+
+[Cold Start & Window Bounds (isolated canonical 0700 LIBRAVION_DATA_ROOT, LIBRAVION_GUI_NO_PROVIDER=1)]
+- COLD_START_ALIVE_5S=True
+- COLD_START_RSS_KB=99104
+- COLD_START_CHILDREN=[]
+- WINDOW: owner=Libravion name=Libravion onScreen=0 layer=0 bounds=1512x879@0,33
+- P1_SIGTERM_RC=-15 POST_ALIVE=False STDOUT_B=0 STDERR_B=0
+- DATA_ROOT_ENTRIES: updater, updater/state.json, webview2-data, workspace-v1, workspace-v1/workspace.sqlite3, workspace-v1/workspace.sqlite3-journal
+- Note: Human's real ~/Library/Application Support/com.libravion.desktop was NOT touched.
+
+[Dual-Instance Probe (same isolated LIBRAVION_DATA_ROOT)]
+- SECOND_INSTANCE_ALIVE_3S=True RC=-15 STDERR=""
+- Honest finding: Tauri single-instance plugin is NOT wired in Stage 01. Second process does not crash and exits cleanly on SIGTERM, but concurrent dual-instance launch on the same data directory is NOT blocked. Documented in RELEASE-NOTES.md.
+
+[Theme, Narrow Window & WKWebView Interaction]
+- Automated CSS/shell tests (stable-s01-ws03b-design-shell.test.mjs): 10/10 PASS (narrow window, containment, light/dark token shell).
+- Real WKWebView visual rendering, interactive clicking, light/dark visual check, and narrow-window dragging: reserved for Human offline preview review (NOT claimed as programmatically completed).
+
+[Cross-Platform]
+- DSH C2 (Windows native x86_64-pc-windows-msvc regression): not measured.

@@ -1,0 +1,46 @@
+# Combined Regression & G-1..G-4 Security Gates (LIBRAVION-STAGE01-ACCEPTANCE-FIX-001)
+Branch: agy/stage01-acceptance-fix-001
+Code SHA: d0dc473c75b3ab38700836b17b16a69198c82e88
+AUTH-B3: REJECTED | AUTH-B4-T1A: HOLD | Product Admission: disabled_pending_auth_b4 (liveLaunchAllowed=false)
+
+[Frontend]
+- npm --prefix apps/desktop run typecheck: exit=0
+- npm --prefix apps/desktop test: exit=0 | tests=302, pass=302, fail=0, skipped=0 (2293ms)
+- npm --prefix apps/desktop run build: exit=0 | 1749 modules transformed (951ms)
+- node --test apps/desktop/test/stable-s01-ws03b-design-shell.test.mjs: 10/10 pass (543ms)
+
+[Rust]
+- Targeted F-01..F-05 + Tier1A + B4 (cargo test --offline --locked -- f01_ f02_ f03_ f05_ tier1a_ b4_):
+  exit=0 | test result: ok. 58 passed; 0 failed; 0 ignored; 0 measured; 514 filtered out; finished in 0.75s
+- Full default regression (cargo test --offline --locked -- --quiet):
+  exit=0 | test result: ok. 569 passed; 0 failed; 3 ignored; 0 measured; 0 filtered out; finished in 96.57s
+  (3 unchanged baseline ignored: actual_windows_install_probe_uses_read_only_asar, live_github_mcp_list_issues_reads_bound_repository, live_github_mcp_reads_repository_pull_requests_branches_and_commits)
+- Debug --cfg b4_tier1a_probe build: exit=0 (3.54s)
+- 18-case negative CLI (stage01-closure-001-cli.py): exit=0 | 18/18 rejected rc=1 with B4_PROBE_ERROR
+
+[G-1 Path-Remapped Release Build & Privacy Scan]
+- LIBRAVION_BUILD_SHA=d0dc473c75b3ab38700836b17b16a69198c82e88
+- RUSTFLAGS=--remap-path-prefix=$HOME/.cargo/registry/src=/cargo-registry --remap-path-prefix=$HOME=/build-home --remap-path-prefix=$PWD=/workspace
+- file: Mach-O 64-bit executable arm64
+- bytes: 17216688
+- sha256: 28699bd2ecbbc2f974df77545a38f8e9434c4f2cae430097232be09e1d87f8dd
+- build_sha_embedded: true
+- privacy_home_hits: 0 (reduced from 627)
+- privacy_user_hits: 0
+- privacy_users_prefix_hits: 0
+
+[G-2 Forbidden Token Scan (52 tokens, raw bytes + nm)]
+- nm lines: 432
+- TOTAL_VIOLATIONS: 0
+- Debug positive control: 13 hits (B4_PROBE_ERROR present)
+
+[G-3 Compile-Error Gates]
+- G-3a Release + --cfg h1_handshake_probe: exit=101 ("The H1 handshake diagnostic probe is forbidden in release builds")
+- G-3b Release + --cfg b4_tier1a_probe: exit=101 ("The B4 Tier 1A diagnostic probe is forbidden in release builds")
+- G-3c Debug + --cfg h1_handshake_probe --cfg b4_tier1a_probe: exit=101 ("h1_handshake_probe and b4_tier1a_probe are mutually exclusive")
+
+[G-4 Frozen Objects, Integrity & Watchdog]
+- 12/12 untouched frozen objects vs 5ca946c046f84c60e8dea4d47e65453391d9304e: EXACT MATCH
+- Static invariants (Self::Official => false, enum CompletenessEstablished {}, DisabledPendingAuthB4, engineering::admit() Windows+Medium, TRUSTED_ENTRY_ORIGINS ("tauri", "localhost")): OK
+- docs/engineering/provider-trust-fix-001/SHA256SUMS-PUBLIC.txt: 92/92 OK (zero edits to audited directory)
+- b4-watchdog.py self-test: pass rc=0 (0.002s), timeout rc=124 / SIGTERM (1.007s)
