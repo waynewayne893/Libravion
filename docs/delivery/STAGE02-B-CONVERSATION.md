@@ -65,3 +65,12 @@ Vite 测试工具尝试监听 24678 端口受到沙箱限制，SSR 测试已实�
 同步 #45 的测试补充。相对于 B 首轮交付，提交内仅 `release-policy.test.mjs` 和 A 证据发生变化，UI 测试调整已在 B 中。产品文件、构建输入、鉴权及数据库代码不变。
 
 `node --test apps/desktop/test/release-policy.test.mjs` 退出 0，6/6，跳过 0。`git diff --check` 退出 0。其余复用上文 22 项专项和 117 项关联回归。
+
+## 依赖 #45 修复后的增量自测
+
+[Asuka 对上游的复验](https://github.com/waynewayne893/Libravion/issues/38#issuecomment-8090861728) 要求跟进 #45 修复。[最新直接输入](https://github.com/kody1126/Libravion/blob/60bea0a137d00666a884d7be0fb6799fce91c6bd/docs/delivery/STAGE02-A-WORKBENCH.md) `60bea0a137d00666a884d7be0fb6799fce91c6bd`，本节点将此提交合入个人 B 候选，合成代码 `580f99cbe262289a6e719bd628cc40063c12b014`，树 `ab88fd5eb510ec65a3ecb9fe3d546359d6ed0473`。原 `cf6f378eff30a834561644667371bd0c364a75e7` 与历史提交保留。交付 SHA 见 #47 和 #38。比较目标仍为 `integration/stable-stage02` @ `8ae6c3433dce643f282cd8650707f000cc1a183e`。
+
+- [相对 A 的差异](https://github.com/kody1126/Libravion/compare/60bea0a137d00666a884d7be0fb6799fce91c6bd...580f99cbe262289a6e719bd628cc40063c12b014) 为 22 文件 +1067/-211。同步前后对两个增量分别运行 `git diff --unified=0 <A> <B> | grep -E '^diff --git |^[+-]' | shasum -a256`，均得到 `305a298482ce471f752186ef51d387cc569c08cd60e7c209902c404b2e3678ea`。文件名及增删行相同，未给 B 引入额外 IPC 或 Rust 修改。
+- 本机 ARM64 的 `npm run typecheck`、`npm run build`、`git diff --check` 均退出 0，Vite 转换 1762 个模块。
+- `node --test --test-concurrency=1 apps/desktop/test/{stage02-workbench-activity,stage02-composer-wiring,stage02-project-session-tree,desktop-connection,desktop-no-provider,stage02-session-search,release-policy,stable-s01-ws03b-design-shell}.test.mjs` 退出 0，59/59，跳过 0。覆盖交叉新建、切回首页、重新挂载、活动中心、输入框、连接门禁、搜索和发布预检。测试 HMR 监听受沙箱限制，未影响断言。A 的 Rust 证据直接复用。
+- 均为执行者自测。#47 仍依赖 #45，新 SHA 待 Asuka 独立复验。未触发真实授权、Provider、安装更新或发布。
