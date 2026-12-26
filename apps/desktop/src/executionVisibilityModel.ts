@@ -86,15 +86,18 @@ function projectRuntime({ scope, events }: RuntimeInput): ExecutionVisibility {
   const cursor = eventCursor()
   let state = createActivityState()
   let partial = false
-  let seen = false
+  let channelGap = false
   let ended = false
   for (const event of events) {
-    if (!event || event.runtimeId !== scope.runtimeId || event.sessionId !== scope.sessionId ||
-        event.requestId !== scope.requestId || event.threadId !== scope.threadId || event.turnId !== scope.turnId) continue
+    if (!event || event.runtimeId !== scope.runtimeId) continue
+    // Sequence numbers belong to the runtime channel, including retired
+    // requests. Consume them before selecting the owner of the displayed data.
     const order = cursor(event)
     if (order === 'ignored') continue
-    if ((seen && order === 'gap') || ('gap' in event && event.gap)) partial = true
-    seen = true
+    if (order === 'gap' || ('gap' in event && event.gap)) channelGap = true
+    if (event.sessionId !== scope.sessionId || event.requestId !== scope.requestId ||
+        event.threadId !== scope.threadId || event.turnId !== scope.turnId) continue
+    if (channelGap) partial = true
     if ('turnDisposition' in event && event.turnDisposition !== 'apply') continue
     const { kind, data, seq } = event
     // No generic payload rendering. WS02 v1 exposes neither reasoning/plan

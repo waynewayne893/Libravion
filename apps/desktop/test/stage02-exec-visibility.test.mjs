@@ -46,18 +46,35 @@ test('empty, unbound and unfamiliar inputs do not imply a running task or a succ
 })
 
 test('only exact runtime identities and accepted deltas contribute, in channel order', () => {
-  const foreign = Object.keys(runtime).map(key => event(1, 'text.delta', { text: 'PRIVATE' }, { [key]: 'foreign' }))
+  const foreign = ['sessionId', 'requestId', 'threadId', 'turnId'].map((key, i) =>
+    event(i + 1, 'text.delta', { text: 'PRIVATE' }, { [key]: key === 'sessionId' ? 8 : 'foreign' }))
   const view = project(rt(
-    ...foreign, event(1, 'text.delta', { text: 'PRIVATE' }, { version: 99 }),
-    event(1, 'turn.started'), event(2, 'text.delta', { text: '第一' }),
-    event(2, 'text.delta', { text: 'duplicate' }), event(1, 'text.delta', { text: 'old' }),
-    event(3, 'text.delta', { text: ' 行\n' }), event(4, 'turn.completed'),
-    event(5, 'text.delta', { text: 'late' }), event(6, 'turn.failed'), event(7, 'turn.unknown'),
+    ...foreign, event(5, 'text.delta', { text: 'PRIVATE' }, { version: 99 }),
+    event(100, 'text.delta', { text: 'PRIVATE' }, { runtimeId: 'other' }),
+    event(5, 'turn.started'), event(6, 'text.delta', { text: '第一' }),
+    event(6, 'text.delta', { text: 'duplicate' }), event(5, 'text.delta', { text: 'old' }),
+    event(7, 'text.delta', { text: ' 行\n' }), event(8, 'turn.completed'),
+    event(9, 'text.delta', { text: 'late' }), event(10, 'turn.failed'), event(11, 'turn.unknown'),
   ))
   assert.equal(view.reply, '第一 行\n')
   assert.equal(view.stage, 'completed')
   assert.deepEqual(view.records, [])
   assert.equal(view.partial, false)
+})
+
+test('retired requests consume channel sequence numbers but cannot contribute text or leave a false gap', () => {
+  const start = event(1, 'turn.started')
+  const retired = event(2, 'text.delta', { text: 'PRIVATE' }, { requestId: 'prior', turnId: 'prior-turn' })
+  const active = event(3, 'text.delta', { text: '当前' })
+  const live = project(rt(start, retired, event(2, 'turn.completed'), active))
+  assert.equal(live.stage, 'replying')
+  assert.equal(live.reply, '当前')
+  const finished = project(rt(start, retired, active, event(4, 'turn.completed')))
+  assert.equal(finished.stage, 'completed')
+  assert.equal(finished.reply, '当前')
+  assert.equal(finished.partial, false)
+  assert.equal(project(rt(active)).partial, true)
+  assert.equal(project(rt(start, { ...retired, seq: 3 }, event(4, 'turn.completed'))).partial, true)
 })
 
 test('gaps and compact timelines disclose missing output and diagnostic events stay inert', () => {
