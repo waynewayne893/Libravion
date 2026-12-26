@@ -230,17 +230,26 @@ test('Preview navigation and local moves keep the exact owner even when Codex sh
 // Drive the actual Desktop callbacks with independently delayed creation IPC.
 // A React render can still have session=null while another create has selected
 // a Codex row on disk. Simulate a restart from SQLite + presentation hints.
-for (const latest of ['dsh', 'codex', 'home']) for (const first of ['dsh', 'codex']) {
-  test('parallel creation restores the newest ' + latest + ' choice after ' + first + ' replies first', async () => {
+const crossHostCases = ['dsh', 'codex', 'home'].flatMap(latest =>
+  ['dsh', 'codex'].map(first => ({ latest, first, previewProject: null })))
+// Same project, same local ID on both hosts. A stale render with a null
+// session must never be taken as proof that the SQLite selection is clear.
+for (const first of ['dsh', 'codex']) crossHostCases.push({ latest: 'dsh', first, previewProject: 1 })
+crossHostCases.push({ latest: 'existing', first: 'codex', previewProject: 1 })
+for (const { latest, first, previewProject } of crossHostCases) {
+  const scope = previewProject === null ? '' : ' in the same project'
+  test('parallel creation restores the newest ' + latest + ' choice after ' + first + ' replies first' + scope, async () => {
     const api = globalThis.__TAURI_INTERNALS__
     const original = api.invoke
     const gates = { dsh: Promise.withResolvers(), codex: Promise.withResolvers() }
     const sent = [], focused = [], writes = []
     directory = fixture()
-    project = selected = hold = null
+    project = previewProject
+    selected = hold = null
     edits = []
+    const anchor = Promise.withResolvers()
     const target = {
-      id: '5', agent: 'dsh', title: 'Fresh DSH', projectId: null, nativeSessionId: 'native-5',
+      id: '5', agent: 'dsh', title: 'Fresh DSH', projectId: previewProject, nativeSessionId: 'native-5',
       open: true, locked: false, history: [], model: 'ds', effort: 'high',
       config: { currentModel: 'ds', currentEffort: 'high', modelConfigId: 'model', effortConfigId: 'effort',
         models: [{ group: 'ds', groupName: 'DS', value: 'ds', name: 'DS' }], efforts: [{ value: 'high', name: 'High' }] },
@@ -276,7 +285,9 @@ for (const latest of ['dsh', 'codex', 'home']) for (const first of ['dsh', 'code
       }
       if (cmd === 'native_preview_request') {
         const op = args.request
-        if (op.op === 'new') {
+        if (op.op === 'new' || op.op === 'newInProject') {
+          assert.equal(op.op, previewProject === null ? 'new' : 'newInProject')
+          assert.equal(op.projectId ?? null, previewProject)
           await gates.dsh.promise
           peer.sessions.push(target)
           return { ...structuredClone(peer), createdSessionId: '5' }
@@ -296,30 +307,51 @@ for (const latest of ['dsh', 'codex', 'home']) for (const first of ['dsh', 'code
       const shell = () => root.find(n => typeof n.props.onStartCodexSession === 'function').props
       const begin = {
         codex: () => shell().onStartCodexSession('A', 'cx', 'high', 1, () => focused.push('codex')),
-        dsh: () => shell().onStartPreviewSession('B', 'ds', 'high', 'deepseek-harness', null, () => focused.push('dsh')),
+        dsh: () => shell().onStartPreviewSession('B', 'ds', 'high', 'deepseek-harness', previewProject, () => focused.push('dsh')),
       }
       let older, newer
       const goHome = latest === 'home'
-      const lastAgent = goHome ? 'dsh' : latest
+      const lastAgent = latest === 'codex' ? 'codex' : 'dsh'
       await act(async () => { older = begin[lastAgent === 'dsh' ? 'codex' : 'dsh']() })
       await act(async () => { newer = begin[lastAgent]() })
       if (goHome) await act(async () => { shell().onNewConversation() })
+      const chooseExisting = latest === 'existing'
       await act(async () => { gates[first].resolve() })
-      await act(async () => {
-        gates[first === 'dsh' ? 'codex' : 'dsh'].resolve()
-        assert.deepEqual(await Promise.all([older, newer]), [!goHome, !goHome])
-      })
-      assert.deepEqual(sent.sort(), goHome ? [] : [['codex', 5, 'A'], ['dsh', '5', 'B']])
-      assert.deepEqual(focused, goHome ? [] : [latest])
-      assert.deepEqual(writes, latest === 'codex' ? ['codex'] : ['codex', 'select'])
-      assert.deepEqual([project, selected], latest === 'codex' ? [1, 5] : [null, null])
-      const expected = goHome ? null : latest + ':5'
+      if (chooseExisting) hold = anchor
+      await act(async () => { gates[first === 'dsh' ? 'codex' : 'dsh'].resolve() })
+      if (chooseExisting) {
+        // The Preview selection has reached the host but its reply is pending.
+        // An explicit sidebar selection must win and cancel the unsent turn.
+        assert.deepEqual(writes, ['codex', 'select'])
+        assert.equal(hold, null)
+        await click('个人草稿')
+        assert.deepEqual(writes, ['codex', 'select'])
+        await act(async () => { anchor.resolve() })
+      }
+      assert.deepEqual(await Promise.all([older, newer]), [!goHome, !goHome && !chooseExisting])
+      const expectedSends = []
+      if (!goHome) expectedSends.push(['codex', 5, 'A'])
+      if (!goHome && !chooseExisting) expectedSends.push(['dsh', '5', 'B'])
+      assert.deepEqual(sent.sort(), expectedSends)
+      assert.deepEqual(focused, goHome || chooseExisting ? [] : [latest])
+      const expectedWrites = latest === 'codex' ? ['codex'] : ['codex', 'select']
+      if (chooseExisting) expectedWrites.push('select')
+      assert.deepEqual(writes, expectedWrites)
+      const [expected, persistedProject, persistedSession] = {
+        home: [null, null, null],
+        existing: ['codex:1', null, 1],
+        codex: ['codex:5', 1, 5],
+        dsh: ['dsh:5', previewProject, null],
+      }[latest]
+      assert.deepEqual([project, selected], [persistedProject, persistedSession])
       assert.equal(shell().activeSessionKey, expected)
       await act(async () => renderer.unmount())
       await mount(false)
       assert.equal(shell().activeSessionKey, expected)
-      assert.equal(sent.length, goHome ? 0 : 2, 'restart must not replay either message')
+      assert.deepEqual(sent.sort(), expectedSends, 'restart must not replay either message')
+      if (chooseExisting) assert.match(textOf(root), /回复-1/)
     } finally {
+      anchor.resolve()
       gates.dsh.resolve()
       gates.codex.resolve()
       api.invoke = original
