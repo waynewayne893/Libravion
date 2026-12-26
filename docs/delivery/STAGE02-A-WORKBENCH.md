@@ -108,3 +108,30 @@ macOS ARM64 执行者离线自测如下。合成数据，不含真实授权、�
 `60bea0a137d00666a884d7be0fb6799fce91c6bd` 的测试构建可用，但组合候选的 macOS 与 Windows 应用编译均以 101 退出。[E0433 记录](https://github.com/waynewayne893/Libravion/issues/38#issuecomment-8091452261) 中，迁移副本文件名误引用测试依赖。现由标准库时钟生成归档内名称，文件的独占创建拒绝碰撞，内容身份仍由快照与摘要绑定。[一处源码改动](https://github.com/kody1126/Libravion/compare/60bea0a137d00666a884d7be0fb6799fce91c6bd...4b8c3fd6113731a8a8a86984026d46633f7c6b37) `4b8c3fd6113731a8a8a86984026d46633f7c6b37`，仅 `apps/desktop/src-tauri/src/updates.rs` +4/-1，未改变前端、依赖和锁文件。
 
 在 `apps/desktop/src-tauri` 下以本次代码 SHA 设置 `LIBRAVION_BUILD_SHA`。本机 `cargo build --locked --offline --bin Libravion` 退出 0，Mach-O arm64，21 条警告。LLVM-MinGW 20261215 UCRT 环境下 `cargo build --locked --offline --target x86_64-pc-windows-gnullvm --bin Libravion` 退出 0，PE32+ x86-64，4 条警告。两者均为未签名分发的调试构建，Windows 未运行。重新执行 `cargo test --offline --locked -- updates::tests:: session_lifecycle:: store::tests:: --test-threads=1` 退出 0，54/54，忽略 0。前端沿用上一段证据。[Asuka 已关闭 A4](https://github.com/waynewayne893/Libravion/issues/38#issuecomment-8091254750)，其余问题仍待对新 SHA 增量复验。
+
+## 集中收尾 · A1–A4 增量
+
+[Asuka 原始整改](https://github.com/waynewayne893/Libravion/issues/38#issuecomment-8090861728) · [WP-029 进度](https://github.com/waynewayne893/Libravion/issues/38#issuecomment-8090931969) · [集中收尾](https://github.com/waynewayne893/Libravion/issues/38#issuecomment-8091769409)
+
+直接输入为 #45 原 Head `c53fca89b838962198c165883b01520d48e645fa`，固定代码 `a3aadf3c0682d870bc7b2e6b598c3ab90da2b0ad`，树 `1f0a75c038cd8f06168417eb04ed174406918754`。[精确增量](https://github.com/kody1126/Libravion/compare/c53fca89b838962198c165883b01520d48e645fa...a3aadf3c0682d870bc7b2e6b598c3ab90da2b0ad) 只含 `apps/desktop/src-tauri/src/updates.rs` 与 `apps/desktop/test/stage02-project-session-tree.test.mjs`，+314/-22。比较目标、文件所有权和原始输入保持不变。交付 Head 由 PR 与 #38 绑定。
+
+- **A1**。保留原选择队列和六组顺序。增加同一项目、两边本地编号相同的两种回执顺序，以及 Preview 清除 SQLite 选择尚未确认时点击已有会话的场景。断言每条消息的实际目标、焦点、写入顺序、重挂载选择和零重放。最后一例只允许已经提交的 Codex 请求，取消尚未发出的 Preview 请求。
+- **A2**。[补充故障复现](https://github.com/waynewayne893/Libravion/issues/38#issuecomment-8091789225)。迁移中若更新状态文件缺失、损坏或缺字段，载入后的空状态过去会被误判为已结算。现在仅允许已切换、存在匹配恢复结论及版本、正式库只读完整性与外键校验通过的记录归档。否则在打开可写库前停止，保留标记、失败库、原快照和迁移副本。打开期间新出现的标记也禁止结算。
+- **A2 兼容性**。私有更新状态新增可选 `lastRecoveryArchive`，记录本次已结算归档标识。旧记录无该字段时核对版本、结果、结算时间及库状态。未改变 IPC、数据库版本、Preview、WS02 和登录权限。已结算后新增的会话和消息不得用旧快照覆盖。仅合成用例补回配对状态，产品不会自动改写缺失证据。
+- **A3**。仍要求备份文件和父目录同步成功才能迁移。同步失败不得触发旧快照回退。已在有和没有 pending install 两条路径复验。仅测注入错误，未测试物理断电或 NTFS 持久性。
+- **A4**。保留[独立复验](https://github.com/waynewayne893/Libravion/issues/38#issuecomment-8091254750)的 schema 10、持久化格式 2、原生 dialog、中文状态和 IME 回车断言，纳入本轮前端回归。
+
+### 本轮命令与结果
+
+macOS ARM64，Node 24.18.0，Rust 1.101.0。前端在根目录使用 zsh，Cargo 在 `apps/desktop/src-tauri` 下离线运行并设置 `LIBRAVION_BUILD_SHA` 为对应源码提交。仅合成数据。
+
+| 工作内容 | 实际命令 | 退出码与记录 |
+| --- | --- | --- |
+| 修正前，原输入加失败用例 | `cargo test --offline --locked -- updates::tests::v9_recovery_missing_update_state --test-threads=1` | 101，AfterArchiveBeforeSwap 丢失状态后创建了空库 |
+| 类型和构建 | `npm run typecheck`、`npm run build` | 0、0，Vite 1753 模块 |
+| 选择、连接、门禁、搜索和预检 | `node --test --test-concurrency=1 apps/desktop/test/{stage02-project-session-tree,desktop-connection,desktop-no-provider,stage02-session-search,release-policy,stable-s01-ws03b-design-shell}.test.mjs` | 0，53/53，跳过 0，含会话树 15/15 |
+| 恢复、备份、迁移和存储 | `cargo test --offline --locked -- updates::tests:: session_lifecycle:: store::tests:: --test-threads=1` | 0，57/57，过滤 316，含上方修正前失败用例 |
+| 非测试应用 | `cargo build --locked --offline --bin Libravion` | 0，Mach-O arm64，嵌入固定代码 SHA，21 条警告 |
+| 路径和空白 | `git diff --check 8ae6c3433dce643f282cd8650707f000cc1a183e HEAD`、`node --check apps/desktop/test/stage02-project-session-tree.test.mjs` | 均 0 |
+
+额外覆盖两个中断点各叠加三种状态缺失、同一副本跨六次连续中断、归档失败后五类结算冲突、新旧状态的幂等清理。有效证据补齐后只结算一次。A 单独执行时 Vite 测试 WebSocket 监听收到沙箱 EPERM，SSR 断言均完成。组合 PR 的既有测试配置禁用该监听。没有新增真实 Provider、账号、安装或 GitHub CI 结论。移交 Asuka 只复验变化与受影响范围。
