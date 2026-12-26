@@ -134,14 +134,14 @@ test('repository version fields, schema constant and local preflight agree', () 
   const schema = parseWorkspaceSchemaVersion(
     readFileSync(join(repoRoot, 'apps/desktop/src-tauri/src/store.rs'), 'utf8'),
   )
-  assert.equal(schema, 9)
+  assert.equal(schema, 10)
   assert.equal(tauri.bundle.createUpdaterArtifacts, true)
   assert.equal(tauri.plugins.updater.requireSignedVersion, true)
   const channel = version.includes('-preview.') ? 'preview' : 'stable'
   const result = runPreflight({ repoRoot, env: {}, channel, version, local: true })
   assert.deepEqual(result.errors, [])
   assert.equal(result.schemaVersion, schema)
-  assert.equal(result.persistenceVersion, 1)
+  assert.equal(result.persistenceVersion, 2)
 })
 
 test('manual release workflow only creates drafts and uploads signed updater metadata', () => {

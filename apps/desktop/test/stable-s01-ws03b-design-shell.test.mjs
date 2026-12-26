@@ -231,7 +231,7 @@ test('WS-03B R2: Alpha2Sidebar localizes status tooltips and keeps inbox reachab
   })
   const dots = renderer.root.findAll(n => typeof n.props?.className === 'string' && n.props.className.includes('status-dot'))
   const titles = dots.map(d => d.props.title)
-  assert.deepEqual(titles, ['空闲', '待处理'])
+  assert.deepEqual(titles, ['空闲', '需要你处理'])
   assert.ok(!titles.some(t => ['idle', 'running', 'needs_human', 'error'].includes(t)))
   act(() => { renderer.unmount() })
 
@@ -334,7 +334,7 @@ test('WS-03B R2: AgentPicker renders locked items without bypass and Alpha2App w
       onOpenDiagnostics: () => {}, codexView: null, previewView: null, previewNotice: null,
       onCodexDraftChange: () => {}, onPreviewDraftChange: () => {},
       onCodexModelChange: () => {}, onPreviewModelChange: () => {},
-      pendingDecisions: [{ id: 'p1', typeLabel: '待确认', risk: '需人工', title: 'Check outcome', source: 'Target Session', agentId: 'deepseek-harness' }],
+      pendingDecisions: [{ id: session.key, typeLabel: '待确认', risk: '需人工', title: 'Check outcome', source: 'Target Session', agentId: 'deepseek-harness' }],
       onCopyDiagnosticBundle: () => {}, diagnosticCopyState: '',
       agentAccountPanel: null, diagnosticsPanel: null, projectPanel: null,
       capabilityState: { liveChatAdmitted: true, detail: '' }, previewSnapshot: null, projectName: null,
@@ -344,10 +344,14 @@ test('WS-03B R2: AgentPicker renders locked items without bypass and Alpha2App w
   // libravion:open-search opens aria-modal dialog and Enter selects first session.
   try {
     act(() => { globalThis.dispatchEvent(new globalThis.CustomEvent('libravion:open-search')) })
-    const searchDialog = appRenderer.root.find(n => n.props?.role === 'dialog' && n.props['aria-label'] === '搜索会话')
+    const searchDialog = appRenderer.root.find(n => n.type === 'dialog' && n.props['aria-label'] === '搜索会话')
     assert.equal(searchDialog.props['aria-modal'], 'true')
     const searchInput = appRenderer.root.find(n => n.type === 'input' && n.props['aria-label'] === '搜索会话')
-    act(() => { searchInput.props.onKeyDown({ key: 'Enter', preventDefault() {} }) })
+    act(() => { searchInput.props.onKeyDown({ key: 'Enter', currentTarget: { value: '' },
+      nativeEvent: { isComposing: true }, preventDefault() {} }) })
+    assert.equal(selectedKey, null)
+    act(() => { searchInput.props.onKeyDown({ key: 'Enter', currentTarget: { value: '' },
+      nativeEvent: { isComposing: false }, preventDefault() {} }) })
     assert.equal(selectedKey, 'dsh:s1')
 
     // Meta+N / Ctrl+N returns to HomeComposer.
