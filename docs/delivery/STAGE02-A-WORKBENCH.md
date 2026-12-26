@@ -65,3 +65,12 @@ Vite 测试工具尝试监听 24678 端口受到沙箱限制，SSR 测试已实�
 - `M apps/desktop/test/alpha2-unified-workspace.test.mjs`
 - `M apps/desktop/test/desktop-connection.test.mjs`
 - `A apps/desktop/test/stage02-project-session-tree.test.mjs`
+
+
+## WP-029 组合验证补充
+
+[组合验证记录](https://github.com/waynewayne893/Libravion/issues/38#issuecomment-8090931969)。首次交付 `309f8a3d788cab74d3c0030228a6d8f8b35244b6` 以及上文原始记录保留。当前比较基线 `8ae6c3433dce643f282cd8650707f000cc1a183e`，补测提交 `d11f152ea8407c20942be7655d5f0cc132b79ca9`，树 `c1f00f4a964cb4edd462b6e7ef641f1502bfd821`。含原始说明的本批累计变更 `31 files changed, 2158 insertions(+), 366 deletions(-)`。最终交付 SHA 见 Issue #38。
+
+核查 `release-policy.test.mjs` 中本地预检读取的 SQLite 版本 10、Preview 版本 2。历史清单验证样例仍使用旧版本。同步 `stable-s01-ws03b-design-shell.test.mjs` 的会话键、原生搜索弹窗、中文状态提示，新增组合输入下回车不跳转的断言。未改产品代码、签名策略或发行工作流。
+
+`node --test --test-concurrency=1 apps/desktop/test/release-policy.test.mjs apps/desktop/test/stable-s01-ws03b-design-shell.test.mjs` 退出 0，16/16，跳过 0。`git diff --check` 退出 0。沿用上文相同产品代码的构建、前端、Rust 和迁移验证。
