@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "task_id": "waynewayne893/Libravion#36",
+  "stage": "LIBRAVION-STAGE01-CODEX-CLOSURE-001/cloud",
+  "attempt": 1,
+  "input_commit_sha": "9f1c70a455d0c49683deb114fd57c6efd36fcee8",
+  "candidate_commit_sha": "029975c300ee8947fd37b690b870be8410c7c14c",
+  "executor": "Codex Cloud Linux x86_64",
+  "authorization": {
+    "level": "R2",
+    "scope": "Human Cloud Execution Addendum, offline only, task branch and issue receipts",
+    "ref": "https://github.com/waynewayne893/Libravion/issues/36#issuecomment-8090439549"
+  },
+  "criteria_ref": "https://github.com/waynewayne893/Libravion/issues/36#issuecomment-8089756886",
+  "runs": [],
+  "artifacts": [
+    {
+      "path": "docs/delivery/evidence/stage01-codex-closure-001/cloud.log",
+      "sha256": "bac922451d85a1c15119cbc2dcaa7da42382bfa9024d09443a310c710110d5b2"
+    },
+    {
+      "path": "docs/delivery/evidence/stage01-codex-closure-001/cloud-check.mjs",
+      "sha256": "264636d241c9b395f2c9838976e17433fb013306cf3172bd54aeed6510aa5b9b"
+    },
+    {
+      "path": "docs/delivery/evidence/stage01-codex-closure-001/probe.py",
+      "sha256": "f4b8d2664dce09a64930fb74664bb10109bb9b500be5635b1b6907641f8f116c"
+    },
+    {
+      "path": "docs/delivery/evidence/stage01-codex-closure-001/stage-diff.tsv",
+      "sha256": "5a535f102be671ede2b3816d67687e01a0f0f8ad05583e553ee0d51e3ee87acc"
+    },
+    {
+      "path": "docs/delivery/stage01-mac-validate.sh",
+      "sha256": "090ceec9633b007902ec80a74d4ab2d52989edd062af9d5a6e6d1b64a0317a58"
+    }
+  ],
+  "status": {
+    "execution": "succeeded",
+    "review": "pending",
+    "acceptance": "pending"
+  },
+  "native": "not_started",
+  "review_ref": null,
+  "acceptance_ref": null,
+  "failure": null
+}

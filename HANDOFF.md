@@ -1,5 +1,9 @@
 # 当前交接
 
+## Stage 01 离线预览 · Codex 云端接续
+
+[原生验证交接](docs/delivery/STAGE01-CODEX-CLOSURE-001.md) · `READY_FOR_MACOS_NATIVE_VALIDATION` · 源码 `029975c300ee8947fd37b690b870be8410c7c14c`。F-02 初始化锁和附属文件检查已修复，新增 F-01/F-02 Mac 回归待运行。Asuka 独立复验、真实重启、原生回归及新包均待完成。B3 REJECTED，B4-T1A HOLD。未上传。
+
 ## LIBRAVION-PREVIEW-004-WP01 · Preview.4 UI 与基础工程专项（DSH，进行中，待复核）
 
 - [√] 调查/实现基线：实际安装 `0.2.0-preview.3` EXE 内嵌 SHA `b6290d848846244ffb8ab24207cd94cce3c5c760`（tree `4742530e7333d89925c87fb51166fecd978b677f`）。`dot/track-a-local-integration@5b5d2608` 是其祖先；Preview.3 只有 Actions packaging-review artifact，没有 GitHub Release。
