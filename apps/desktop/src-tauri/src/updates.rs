@@ -1926,7 +1926,10 @@ fn prepare_migrated_snapshot(
     fault: Option<RecoveryFault>,
 ) -> Result<MigratedSnapshot, String> {
     let mut copy = MigratedSnapshot {
-        id: format!("{:032x}", rand::random::<u128>()),
+        // Archive-local filename only. create_new rejects a collision. The
+        // verified digest and snapshot binding identify the migrated bytes.
+        id: format!("{:032x}", SystemTime::now().duration_since(UNIX_EPOCH)
+            .map_err(|e| e.to_string())?.as_nanos()),
         db_user_version: crate::store::WORKSPACE_SCHEMA_VERSION,
         db_bytes: 0,
         db_sha256: String::new(),
