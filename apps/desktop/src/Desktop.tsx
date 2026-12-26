@@ -1984,6 +1984,11 @@ export function Desktop() {
   // "Agent 与账户" tab as its only surface and reads nothing until asked.
   const agentAccountPanel = (
     <AgentAccountCenter
+      googleIdentity={googleIdentity}
+      manifests={manifests}
+      codexDiscovered={adapter?.executable ? true : adapter?.blocked === false ? false : undefined}
+      codexBusy={Boolean(busy || unresolved || activityState.phase === 'process_unknown')}
+      previewBusy={Boolean(preview.busy || preview.stream)}
       previewSnapshot={preview.snapshot}
       codexRuntime={{ connected: isConnectedPhase(activityState.phase), epoch: catalogEpoch,
         hasModels: models.length > 0, blocked: stopBlocked || !chatAdmitted }}
