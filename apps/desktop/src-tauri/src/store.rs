@@ -218,8 +218,14 @@ impl Store {
         // Such a binding is never eligible for project execution.
         #[cfg(windows)]
         let identity = crate::harness::policy::workspace_guard::directory_id(std::path::Path::new(path)).ok();
-        #[cfg(not(windows))]
-        let identity: Option<(u32,u64)> = None;
+        #[cfg(windows)]
+        let identity = identity.map(|value| (value.0.to_string(), value.1.to_string()));
+        #[cfg(target_os = "macos")]
+        let identity = crate::project_folder::darwin_directory_identity(std::path::Path::new(path))
+            .ok()
+            .map(|identity| (identity.volume_uuid, identity.inode.to_string()));
+        #[cfg(not(any(windows, target_os = "macos")))]
+        let identity: Option<(String, String)> = None;
         let bound_at_ms: i64 = self.0.query_row(
             "INSERT INTO project_folders(project_id, canonical_path, bound_at_ms, volume_id, directory_id)
              VALUES (?1, ?2, ?3, ?4, ?5)
@@ -227,7 +233,13 @@ impl Store {
              volume_id=excluded.volume_id, directory_id=excluded.directory_id,
              bound_at_ms=max(project_folders.bound_at_ms+1,excluded.bound_at_ms)
              RETURNING bound_at_ms",
-            params![project_id, path, bound_at_ms, identity.map(|v|v.0.to_string()), identity.map(|v|v.1.to_string())],
+            params![
+                project_id,
+                path,
+                bound_at_ms,
+                identity.as_ref().map(|value| value.0.as_str()),
+                identity.as_ref().map(|value| value.1.as_str())
+            ],
             |row| row.get(0),
         )?;
         Ok(crate::project_folder::ProjectFolder { project_id, canonical_path: path.into(), bound_at_ms, git: None })

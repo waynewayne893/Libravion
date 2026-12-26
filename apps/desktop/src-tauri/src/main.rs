@@ -100,10 +100,54 @@ async fn pick_project_folder(
     project_id: i64,
 ) -> Ipc<Option<project_folder::ProjectFolder>> {
     only_main_window(&window)?;
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "macos")))]
     {
         let _ = project_id;
-        Err("当前仅支持 Windows 文件夹选择器".into())
+        Err("当前仅支持 Windows 和 macOS 文件夹选择器".into())
+    }
+    #[cfg(target_os = "macos")]
+    {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        static PICKING: AtomicBool = AtomicBool::new(false);
+        struct PickerLease;
+        impl Drop for PickerLease {
+            fn drop(&mut self) { PICKING.store(false, Ordering::Release); }
+        }
+        {
+            let core = window.state::<Core>();
+            core.db()?.require_project(project_id).map_err(|e| e.to_string())?;
+        }
+        if PICKING.swap(true, Ordering::AcqRel) {
+            return Err("已有文件夹选择器打开".into());
+        }
+        let lease = PickerLease;
+        let (sender, receiver) = std::sync::mpsc::channel();
+        window
+            .run_on_main_thread(move || {
+                let choice = project_folder::pick_folder(0)
+                    .and_then(|p| p.map(|p| project_folder::validated_folder(&p)).transpose());
+                let _ = sender.send(choice);
+            })
+            .map_err(|_| "无法打开文件夹选择器".to_string())?;
+        let (chosen, _lease) = tauri::async_runtime::spawn_blocking(move || {
+            let choice = receiver
+                .recv()
+                .map_err(|_| "文件夹选择器未能完成".to_string())
+                .and_then(|chosen| chosen);
+            (choice, lease)
+        })
+        .await
+        .map_err(|_| "文件夹选择器未能完成".to_string())?;
+        let Some(path) = chosen? else { return Ok(None); };
+        let core = window.state::<Core>();
+        let bench = window.state::<engineering::Workbench>();
+        let _binding = bench.binding_guard(project_id)?;
+        let binding = {
+            let mut db = core.db()?;
+            engineering::check_rebind(&db, project_id)?;
+            db.bind_project_folder(project_id, &path).map_err(|e| e.to_string())?
+        };
+        Ok(Some(binding.inspect_git()))
     }
     #[cfg(windows)]
     {

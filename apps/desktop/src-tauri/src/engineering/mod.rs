@@ -136,6 +136,32 @@ fn verify_directory(db: &Store, project: i64, bound: i64, root: &Path) -> Result
     Ok(())
 }
 
+#[cfg(target_os = "macos")]
+pub(crate) fn verify_directory(db: &Store, project: i64, bound: i64, root: &Path) -> Result<()> {
+    let identity = crate::project_folder::darwin_directory_identity(root)
+        .map_err(|_| "项目目录身份缺失或发生变化，请重新绑定")?;
+    let expected = root.to_str().ok_or("无效目录")?;
+    if identity.canonical_path != Path::new(expected) {
+        return Err("项目目录身份缺失或发生变化，请重新绑定".into());
+    }
+    let valid: bool = db.0.query_row(
+        "SELECT EXISTS(SELECT 1 FROM project_folders WHERE project_id=?1
+         AND bound_at_ms=?2 AND canonical_path=?3 AND volume_id=?4 AND directory_id=?5)",
+        params![
+            project,
+            bound,
+            expected,
+            identity.volume_uuid,
+            identity.inode.to_string()
+        ],
+        |row| row.get(0),
+    )?;
+    if !valid {
+        return Err("项目目录身份缺失或发生变化，请重新绑定".into());
+    }
+    Ok(())
+}
+
 fn reserve(
     db: &Store,
     project: i64,
@@ -158,7 +184,7 @@ fn reserve(
     if cwd != folder.canonical_path {
         return Err("项目目录已改变".into());
     }
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     verify_directory(db, project, bound, Path::new(&cwd))?;
     db.0.execute_batch(
         "CREATE TABLE IF NOT EXISTS engineering_runs(
