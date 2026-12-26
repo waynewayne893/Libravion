@@ -102,3 +102,9 @@ macOS ARM64 执行者离线自测如下。合成数据，不含真实授权、�
 恢复测试覆盖复制中途、暂存后、原库归档后、切换后目录同步、标记更新前、打开成功而结算前六个中断点。每次重新加载 Service 后恢复一次，再次打开不重复结算。分别变更旧快照、迁移副本、正式库和标记，均拒绝推进且未覆盖冲突数据。备份目录错误还覆盖有 pending install 的路径。故障为进程内注入，未模拟硬盘故障。macOS 使用父目录同步，Windows 复用原有非 Unix 实现，NTFS 耐久性须上机验证。
 
 恢复现场须保留 `updater/recovery` 完整目录、快照、更新状态及工作区，包括原失败库、迁移副本和升级前的备份。迁移需要额外磁盘空间。遇到证据不符时停止，禁止删除标记、覆盖正式库或把旧程序直接指向 v10。按上文在隔离副本验证后由 Human 决定回滚。Stage 01 启动互锁由协调者在后续授权基线同步时复核。新 SHA 待 Asuka 增量复验。
+
+### A2 非测试构建修正
+
+`60bea0a137d00666a884d7be0fb6799fce91c6bd` 的测试构建可用，但组合候选的 macOS 与 Windows 应用编译均以 101 退出。[E0433 记录](https://github.com/waynewayne893/Libravion/issues/38#issuecomment-8091452261) 中，迁移副本文件名误引用测试依赖。现由标准库时钟生成归档内名称，文件的独占创建拒绝碰撞，内容身份仍由快照与摘要绑定。[一处源码改动](https://github.com/kody1126/Libravion/compare/60bea0a137d00666a884d7be0fb6799fce91c6bd...4b8c3fd6113731a8a8a86984026d46633f7c6b37) `4b8c3fd6113731a8a8a86984026d46633f7c6b37`，仅 `apps/desktop/src-tauri/src/updates.rs` +4/-1，未改变前端、依赖和锁文件。
+
+在 `apps/desktop/src-tauri` 下以本次代码 SHA 设置 `LIBRAVION_BUILD_SHA`。本机 `cargo build --locked --offline --bin Libravion` 退出 0，Mach-O arm64，21 条警告。LLVM-MinGW 20261215 UCRT 环境下 `cargo build --locked --offline --target x86_64-pc-windows-gnullvm --bin Libravion` 退出 0，PE32+ x86-64，4 条警告。两者均为未签名分发的调试构建，Windows 未运行。重新执行 `cargo test --offline --locked -- updates::tests:: session_lifecycle:: store::tests:: --test-threads=1` 退出 0，54/54，忽略 0。前端沿用上一段证据。[Asuka 已关闭 A4](https://github.com/waynewayne893/Libravion/issues/38#issuecomment-8091254750)，其余问题仍待对新 SHA 增量复验。
