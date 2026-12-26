@@ -1,0 +1,22 @@
+# Independent gates summary — 46cf43be Host / Watchdog incremental acceptance
+# HEAD 46cf43bee3d418df694906b584c1bdb1ccdd60b9
+# BASE ab0fe487f805e1dce2e1917f943a9811ddc4970e
+
+diff_files=9
+sha256sums=92/92 OK
+frozen_g4=15/15 MATCH
+tier1a_tests=22 passed; 0 failed
+b4_tier1a_probe_build=exit 0
+watchdog_sha256=dfa0500179aee2fb76b0fc48bf8100360b6829ed89212db43e2db4b9b05a3ab1
+watchdog_pass_rc=0
+watchdog_timeout_rc=124
+release_bytes=11610320
+release_sha256=d9b5d763de33b7e1bda2fe5b99627ec41d6de930afabf3d9dae69b1502c0ccbb
+g2_scanned=52 TOTAL_VIOLATIONS=0
+packet_sha256=1cc6611210e82efd5e8a2a2f367324a5ea58653d901d232a459cdeb1d0bc3732
+probe_unchanged_vs_ab0fe487=true
+watchdog_absent_on_ab0fe487=true
+real_codex_launched=false
+auth_b4_executed=false
+verdict=PASS
+auth_b4_t1a=HOLD

@@ -1,0 +1,4 @@
+index.html bd0d33c99de5930ad2415b53aad0b2403fb20c9ad5614a8f5b9e9f46535e5aba  <QA>/wt/apps/desktop/dist/index.html
+js f4742c8a10399b6642ce4fb66dc314399e9ea3c0bea43dfa6b5de5c9f4e4c675  <QA>/wt/apps/desktop/dist/assets/index-BcS_t5aa.js
+css 0f51348951c7325c4d3cff0e6049322cd749619a425012173730b462bd0ecccd  <QA>/wt/apps/desktop/dist/assets/index-DEZuOEfH.css
+svg 7f63ab2bdb83c9de57c7d4dede59666d67e4f7d1d27008a5d3b7a476d2ab189f  <QA>/wt/apps/desktop/dist/assets/libravion-mark-dark-Fo34u6vZ.svg

@@ -1,0 +1,3 @@
+BYTES=11610320
+SHA256=d9b5d763de33b7e1bda2fe5b99627ec41d6de930afabf3d9dae69b1502c0ccbb
+<QA>/iso/target/release/Libravion: Mach-O 64-bit executable arm64

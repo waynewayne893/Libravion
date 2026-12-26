@@ -1,0 +1,27 @@
+SHA256=dfa0500179aee2fb76b0fc48bf8100360b6829ed89212db43e2db4b9b05a3ab1
+=== pass case ===
+PASS_RC:0
+stdout:
+WATCHDOG_OK
+summary:
+{
+  "timed_out": false,
+  "exit_code": 0,
+  "elapsed_sec": 0.003,
+  "timeout_sec": 5.0,
+  "signal_sent": null,
+  "pgid_isolated": true,
+  "note": "PGID termination does not guarantee detached setsid descendants are gone."
+}
+=== timeout case ===
+TIMEOUT_RC:124
+summary:
+{
+  "timed_out": true,
+  "exit_code": 124,
+  "elapsed_sec": 1.003,
+  "timeout_sec": 1.0,
+  "signal_sent": "SIGTERM",
+  "pgid_isolated": true,
+  "note": "PGID termination does not guarantee detached setsid descendants are gone."
+}

@@ -1,0 +1,11 @@
+PASS HOLD
+PASS not_authorization
+PASS code_sha_3d882160
+PASS config_sha
+PASS watchdog_180
+PASS probe_from_debug_cfg
+PASS empty_pin
+PASS approve_hold_reject
+PASS rr_a1_a6
+PASS no_real_exec_claim
+FAILS 0

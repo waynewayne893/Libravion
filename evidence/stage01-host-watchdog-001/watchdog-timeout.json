@@ -1,0 +1,9 @@
+{
+  "timed_out": true,
+  "exit_code": 124,
+  "elapsed_sec": 1.003,
+  "timeout_sec": 1.0,
+  "signal_sent": "SIGTERM",
+  "pgid_isolated": true,
+  "note": "PGID termination does not guarantee detached setsid descendants are gone."
+}

@@ -1,0 +1,13 @@
+WATCHDOG=dfa0500179aee2fb76b0fc48bf8100360b6829ed89212db43e2db4b9b05a3ab1  <QA>/wt/docs/engineering/provider-trust-fix-001/evidence/b4-watchdog.py
+PACKET=1cc6611210e82efd5e8a2a2f367324a5ea58653d901d232a459cdeb1d0bc3732  <QA>/wt/docs/engineering/provider-trust-fix-001/PROVIDER-R2-AUTH-B4-SINGLE-AUTHORIZATION-PACKET.md
+HOST=33b5a4444ea037a7da40989f7af6d7a7b3df8b6c6764e9ebffb5add3e84545db  <QA>/wt/apps/desktop/src-tauri/src/native/tier1a_host.rs
+=== probe files unchanged vs ab0fe487 ===
+=== watchdog absent on ab0fe487 ===
+WATCHDOG_ON_BASE=no
+=== b4_probe present on ab0fe487 ===
+PROBE_ON_BASE=yes
+=== apps code vs 3d882160 except host increment ===
+ apps/desktop/src-tauri/src/native.rs               |   3 +
+ apps/desktop/src-tauri/src/native/tier1a_host.rs   | 466 +++++++++++++++++++++
+ .../desktop/src-tauri/src/native/tier1a_runtime.rs |  28 ++
+ 3 files changed, 497 insertions(+)
