@@ -303,7 +303,11 @@ test('explicit probe, browser login, cancel and reconnect invoke the matching ho
   const reconnected = []
   let refreshedPreview = 0
   const preview = dshPreview('deepseek-account')
-  preview.agents['minimax-code'] = { connected: true, blocked: false, install: { available: true } }
+  // The native snapshot explicitly proves discovery and launch safety before
+  // either login or reconnect. Missing proof is covered in stage02-accounts.
+  preview.agents.antigravity.safeToStart = true
+  preview.agents.antigravity.install.available = true
+  preview.agents['minimax-code'] = { connected: true, blocked: false, safeToStart: true, install: { available: true } }
   preview.agents['cursor-agent'] = { connected: false, blocked: false, install: { available: false, ideDetected: true } }
 
   const makeAuth = (overrides = {}) => ({
