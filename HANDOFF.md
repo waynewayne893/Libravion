@@ -1,5 +1,11 @@
 # 当前交接
 
+## Stage 02 · 日常工作台组合候选 · 2026-12-26
+
+- [#48](https://github.com/waynewayne893/Libravion/pull/48) 包含 #45、#46、#47 的提交。输入 `8ae6c3433dce643f282cd8650707f000cc1a183e`，固定代码 `cdd82ee4e81269a2b9763001591a1567d22bd732`。详见[交付矩阵、入口与回滚](docs/delivery/LIBRAVION-STAGE02-FINAL-DELIVERY.md)和[本机证据](docs/delivery/evidence/STAGE02-DAILY-WORKBENCH.json)。最终文档提交以 [#38](https://github.com/waynewayne893/Libravion/issues/38) 回执为准。
+- 实施者自测含 362 项前端、119 项定向 Rust、修复后恢复复验和 macOS ARM64 隐藏 Tauri 三轮合成冷启动。Windows 仅交叉构建。Asuka 已复验 A4 和 C1/C2，其余增量交 Asuka 审计。Human 保留合并、实机验收、真实运行和发布决定。
+- 迁移到 SQLite 10 与 Preview 2 前需可验证的备份。保留恢复归档，禁止就地降级。Stage 01 正式冻结后再协调启动互锁和迁移顺序。AUTH-B3 REJECTED，AUTH-B4-T1A HOLD。
+
 ## LIBRAVION-PREVIEW-004-WP01 · Preview.4 UI 与基础工程专项（DSH，进行中，待复核）
 
 - [√] 调查/实现基线：实际安装 `0.2.0-preview.3` EXE 内嵌 SHA `b6290d848846244ffb8ab24207cd94cce3c5c760`（tree `4742530e7333d89925c87fb51166fecd978b677f`）。`dot/track-a-local-integration@5b5d2608` 是其祖先；Preview.3 只有 Actions packaging-review artifact，没有 GitHub Release。
