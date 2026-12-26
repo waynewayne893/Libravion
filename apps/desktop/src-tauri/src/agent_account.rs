@@ -523,7 +523,15 @@ mod tests {
 
     #[test]
     fn registry_without_a_live_connection_reports_not_connected() {
-        let mut registry = Registry { codex: None, connection: None, catalog_epoch: 0 };
+        let mut registry = Registry {
+            codex: None,
+            connection: None,
+            catalog_epoch: 0,
+            #[cfg(target_os = "macos")]
+            mac_pin: None,
+            #[cfg(target_os = "macos")]
+            mac_generation: 0,
+        };
         let v = registry.read_account_at(1_700_000_000);
         assert_eq!(v["connection"], "notConnected");
         assert_eq!(v["account"]["status"], "unconfirmed");

@@ -46,65 +46,80 @@ impl Server {
         if cancelled() {
             return Err("cancelled");
         }
-        let start = self
-            .call("account/login/start", json!({"type":"chatgpt"}))
-            .map_err(|_| "loginRpcFailed")?;
-        let id = start["loginId"]
-            .as_str()
-            .filter(|s| !s.is_empty() && s.len() <= 256)
-            .ok_or("invalidLoginResponse")?;
-        let wait = (|| {
-            if start["type"] != "chatgpt" {
-                return Err("invalidLoginResponse");
-            }
-            let url = browser_url(start["authUrl"].as_str().ok_or("invalidLoginUrl")?)?;
-            if cancelled() {
-                return Err("cancelled");
-            }
-            if !open(&url) {
-                return Err("browserFailed");
-            }
-            loop {
+        #[cfg(target_os = "macos")]
+        let prev_h2_auth = self.chat.as_mut().map(|chat| {
+            let prev = chat.h2_auth_only;
+            chat.h2_auth_only = true;
+            prev
+        });
+        let exchange = (|| -> Outcome<()> {
+            let start = self
+                .call("account/login/start", json!({"type":"chatgpt"}))
+                .map_err(|_| "loginRpcFailed")?;
+            let id = start["loginId"]
+                .as_str()
+                .filter(|s| !s.is_empty() && s.len() <= 256)
+                .ok_or("invalidLoginResponse")?;
+            let wait = (|| {
+                if start["type"] != "chatgpt" {
+                    return Err("invalidLoginResponse");
+                }
+                let url = browser_url(start["authUrl"].as_str().ok_or("invalidLoginUrl")?)?;
                 if cancelled() {
                     return Err("cancelled");
                 }
-                let remaining = deadline.saturating_duration_since(Instant::now());
-                if remaining.is_zero() {
-                    return Err("timeout");
+                if !open(&url) {
+                    return Err("browserFailed");
                 }
-                let frame = match self
-                    .frames
-                    .recv_timeout(remaining.min(Duration::from_millis(100)))
-                {
-                    Ok(Ok(v)) if v.get("id").is_none() => v,
-                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
-                    _ => return Err("loginTransportFailed"),
-                };
-                if frame["method"] != "account/login/completed" || frame["params"]["loginId"] != id
-                {
-                    continue;
+                loop {
+                    if cancelled() {
+                        return Err("cancelled");
+                    }
+                    let remaining = deadline.saturating_duration_since(Instant::now());
+                    if remaining.is_zero() {
+                        return Err("timeout");
+                    }
+                    let frame = match self
+                        .frames
+                        .recv_timeout(remaining.min(Duration::from_millis(100)))
+                    {
+                        Ok(Ok(v)) if v.get("id").is_none() => v,
+                        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
+                        _ => return Err("loginTransportFailed"),
+                    };
+                    if frame["method"] != "account/login/completed"
+                        || frame["params"]["loginId"] != id
+                    {
+                        continue;
+                    }
+                    if cancelled() {
+                        return Err("cancelled");
+                    }
+                    if frame["params"]["success"] != true {
+                        return Err("loginRejected");
+                    }
+                    return Ok(());
                 }
-                if cancelled() {
-                    return Err("cancelled");
+            })();
+            if let Err(reason) = wait {
+                if reason != "loginRejected" {
+                    // Only report cancellation after native acknowledgement.
+                    let response = self
+                        .call("account/login/cancel", json!({"loginId":id}))
+                        .map_err(|_| "cancelUnconfirmed")?;
+                    if response["status"] != "canceled" && response["status"] != "cancelled" {
+                        return Err("cancelUnconfirmed");
+                    }
                 }
-                if frame["params"]["success"] != true {
-                    return Err("loginRejected");
-                }
-                return Ok(());
+                return Err(reason);
             }
+            Ok(())
         })();
-        if let Err(reason) = wait {
-            if reason != "loginRejected" {
-                // Only report cancellation after native acknowledgement.
-                let response = self
-                    .call("account/login/cancel", json!({"loginId":id}))
-                    .map_err(|_| "cancelUnconfirmed")?;
-                if response["status"] != "canceled" && response["status"] != "cancelled" {
-                    return Err("cancelUnconfirmed");
-                }
-            }
-            return Err(reason);
+        #[cfg(target_os = "macos")]
+        if let (Some(prev), Some(chat)) = (prev_h2_auth, self.chat.as_mut()) {
+            chat.h2_auth_only = prev;
         }
+        exchange?;
         self.check_account().map_err(|_| "accountUnconfirmed")?;
         Ok(())
     }

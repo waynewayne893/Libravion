@@ -145,6 +145,15 @@ pub(super) struct Evidence {
 }
 
 impl Evidence {
+    pub(super) fn close_summary(&self) -> (Option<i32>, bool, bool, &'static str) {
+        (
+            self.waited.and_then(|s| s.code()),
+            self.forced,
+            self.drained,
+            self.group,
+        )
+    }
+
     #[cfg(any(test, h1_handshake_probe))]
     fn record_notification(&mut self, v: &Value) {
         if self.observed_notifications.len() < 64 {
@@ -289,6 +298,79 @@ impl Server {
         }
         Ok(())
     }
+}
+
+pub(super) use trust::{EXPECTED_MAIN_REL_PATH, INSTALL};
+
+pub(super) fn inspect_official_b1() -> Result<(PathBuf, String)> {
+    trust::inspect(Path::new(trust::INSTALL)).map(|(exe, pin, _audit)| (exe, pin))
+}
+
+pub(super) fn launch_official_b1(
+    base: &Path,
+    expected_pin: &str,
+    generation: i64,
+    runtime_id: &str,
+) -> Result<Server> {
+    let (exe, pin, _) = trust::inspect(Path::new(trust::INSTALL))?;
+    if pin != expected_pin {
+        return Err("官方固定包指纹发生漂移，拒绝启动".into());
+    }
+    let epoch = boot()?;
+    if !valid_boot(&epoch) {
+        return Err("缺少启动代次".into());
+    }
+    if base.as_os_str().is_empty()
+        || !base.is_absolute()
+        || base
+            .components()
+            .any(|c| matches!(c, std::path::Component::ParentDir))
+    {
+        return Err("B1 专属运行目录必须为无 .. 的绝对路径".into());
+    }
+    use std::os::unix::fs::DirBuilderExt;
+    match std::fs::DirBuilder::new().mode(0o700).create(base) {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+        Err(e) => return Err(e.into()),
+    }
+    trust::private_dir(base)?;
+    let validated_base = home::validate_path(base, None)?;
+    let home = home::ExclusiveHome::prepare(&validated_base, None)?;
+    let cwd = home.prepare_empty_cwd(&validated_base, generation)?;
+    let env = home.build_spawn_env(&cwd)?;
+    let mut cmd = Command::new(&exe);
+    cmd.env_clear()
+        .current_dir(&cwd)
+        .process_group(0)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .args(["app-server", "--stdio", "--strict-config"])
+        .envs(env.iter().map(|(k, v)| (k.as_str(), v.as_str())));
+    let mut child = cmd.spawn()?;
+    let pid = i32::try_from(child.id())?;
+    if pid <= 1 || unsafe { getpgid(pid) } != pid {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err("进程组归属未确认".into());
+    }
+    let mut server = Server::attach(child)?;
+    server.chat = Some(Evidence {
+        codex_home: Some(home.codex_home.clone()),
+        cwd: Some(cwd.clone()),
+        generation,
+        ..Default::default()
+    });
+    server.events.runtime = runtime_id.to_owned();
+    if let Err(err) = server
+        .initialize()
+        .and_then(|()| server.audit_chat_config(&cwd, &home.codex_home))
+    {
+        let _ = server.close_chat();
+        return Err(err);
+    }
+    Ok(server)
 }
 
 // Production cannot construct a reviewed launch until the publisher, package,

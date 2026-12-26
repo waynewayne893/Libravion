@@ -21,18 +21,9 @@ pub(crate) fn admit() -> Result<()> {
     ] {
         harness::admit_live(profile)?;
     }
-    if crate::provider_stats::no_provider_mode() {
-        return Err("工程运行环境未准入".into());
-    }
-    #[cfg(windows)]
-    if native::process_integrity() != native::IntegrityLevel::Medium {
-        return Err("工程运行环境未准入".into());
-    }
-    #[cfg(target_os = "macos")]
-    if !native::personal_mac_tier1a_engineering_enabled() {
-        return Err("工程运行环境未准入".into());
-    }
-    #[cfg(not(any(windows, target_os = "macos")))]
+    if !cfg!(windows)
+        || crate::provider_stats::no_provider_mode()
+        || native::process_integrity() != native::IntegrityLevel::Medium
     {
         return Err("工程运行环境未准入".into());
     }
@@ -354,7 +345,7 @@ impl Workbench {
                         )
                     })();
                     let cancelled = job.control.finish()? || job.lock()?.stop.is_some();
-                    let exited = s.shutdown("engineering").is_ok() && (cfg!(windows) || cfg!(target_os = "macos"));
+                    let exited = s.shutdown("engineering").is_ok() && cfg!(windows);
                     let stop = cancelled.then(|| s.stop.verdict(exited));
                     let (phase, text) = match result {
                         _ if job.needs_file_verification()? => {

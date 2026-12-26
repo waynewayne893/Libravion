@@ -1,6 +1,24 @@
 # 当前交接
 
-## Personal MVP · macOS ARM64 真实 Codex 接线（MVP-1 / MVP-2）· 2026-12-26
+## Personal MVP · B1 严格准入与三项阻塞收口 · 2026-12-26
+
+- 接续 [Asuka 验收阻塞回执](https://github.com/waynewayne893/Libravion/issues/49#issuecomment-8094971694)（前序 `8a2f04de6223c18355497e6011e4289c373384a3`），仅修复三项真实运行阻塞，优先完成 **Codex B1 严格聊天闭环**。
+- **阻塞 1 已修（默认离线 / B2 关闭 / 数据根校验）**：
+  - `harness.rs`、`engineering/mod.rs` 完整恢复默认闭合（`engineeringDispatch: false`、`strictMediumVerified: false`、`cfg!(windows)`，移除 env 放行与 `personalMacTier1a`）。
+  - `apps/desktop/scripts/personal-mvp-mac-launch.sh` 默认 `MODE=offline`（`LIBRAVION_GUI_NO_PROVIDER=1`），仅显式 `--b1-chat` 启用 `LIBRAVION_PERSONAL_MVP_MAC_CHAT_B1=1`；绝不 `unset LIBRAVION_GUI_NO_PROVIDER`（遇否决直接 exit 1）；严格拒绝相对路径、`..`、符号链接及重叠正式数据根 / `~/.codex` / `/Library/Application Support/Libravion` / `ChatGPT.app`。
+- **阻塞 2 已修（严格复用冻结 `native/chat/` 准入）**：
+  - `native/chat/mod.rs` 新增 `inspect_official_b1()` 与 `launch_official_b1()`，复用 `trust::inspect`（固定 `0.179.0` SHA-256 + 清单 + codesign Team/叶证书）、`ExclusiveHome`、`prepare_empty_cwd`、`env_clear` + 白名单、`--strict-config`、`initialize` `codexHome` 校验、`audit_chat_config`（`config/read` + `configRequirements/read`）与 `server.chat = Some(...)`。
+  - `native.rs` 移除 macOS 上所有 env/Homebrew/wildcard 可执行路径发现与宽松 `spawn_checked` 放行；`native/login.rs` 仅在 OAuth 交换窗口临时切换 `h2_auth_only`，结束后无条件恢复（不复制 `~/.codex` 凭据）。
+- **阻塞 3 已修（诚实停止语义）**：
+  - `native.rs` 的 `Server::shutdown` 在 `chat.is_some()` 分支明确上报 `treeConfirmed: false`、`pgrpState`、`residuals: "unknown"`，并在 `stop.requested` 时始终发射 `stop.unknown`（不将组空等同于完整 tree exit）；非 chat 分支恢复 `cfg!(windows)`，`engineering/mod.rs` 恢复 `cfg!(windows)`（不写虚假 `tree_exited`）。
+- **本机定向验证（macOS ARM64，未重跑无变更前端 389/389）**：
+  - 启动脚本：`bash -n` exit 0；4 项负向拦截（`NO_PROVIDER=1` 否决、正式数据根、`..` 穿越、`~/.codex`）全部 exit 1。
+  - Rust 定向：`cargo test --offline --locked -- native::tests:: harness::tests:: engineering::tests:: tier1a_ipc::tests:: --test-threads=1` **54 passed / 0 failed / 1 ignored**（3.91s）。
+  - 原生构建：`cargo build --locked --offline --bin Libravion` PASS（`target/debug/Libravion`，`62,365,656 B`，92 警告，0 错误）。
+  - 真实固定包 `0.179.0` 严格 B1 探针（`mac_live_b1_official_0179_strict_chat_probe --ignored`，5.23s）：`pinned_exe=/Library/Application Support/Libravion/providers/codex/0.179.0/bin/codex`、`exclusive_codex_home_isolated=true`、`models_count=12`、`audit_chat_config=passed`、`close_exit=treeConfirmed:false,pgrpState:EMPTY_OBSERVED,residuals:unknown`、`NO_RESIDUAL_CODEX`。
+- **红线维持**：Gatekeeper 开启 · **`AUTH-B3 REJECTED`** · **`AUTH-B4-T1A HOLD`**（B2 工程与 PTY 在 macOS 关闭）· 未启动 Stage 03。
+
+## 历史记录 · Personal MVP · macOS ARM64 真实 Codex 接线（MVP-1 / MVP-2）· 2026-12-26
 
 - 主跟踪单：[Issue #49 · LIBRAVION-PERSONAL-MVP-INTEGRATION-READINESS-001](https://github.com/waynewayne893/Libravion/issues/49)。
 - 基线分支：`integration/personal-mvp-s01-s02`（前序 MVP-0 合并提交：`503fe9c75d9120203ea8bbeb32d7866534867dd9`）。

@@ -34,6 +34,10 @@ fn setup(mode: &str) -> Result<(Core, Log)> {
             codex: None,
             connection: None,
             catalog_epoch: 1,
+            #[cfg(target_os = "macos")]
+            mac_pin: None,
+            #[cfg(target_os = "macos")]
+            mac_generation: 0,
         })),
         cwd: PathBuf::new(),
         data_root: PathBuf::new(),
