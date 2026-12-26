@@ -1,47 +1,57 @@
 # Libravion Stage 02 日常工作台交付候选
 
-**READY_FOR_STAGE02_INDEPENDENT_ACCEPTANCE** · 2026-12-26 · [#48](https://github.com/waynewayne893/Libravion/pull/48) · `0.2.0-preview.4` 开发版本
+**READY_FOR_STAGE02_FINAL_ACCEPTANCE** · 2026-12-26 · [#48](https://github.com/waynewayne893/Libravion/pull/48) · `0.2.0-preview.4` 开发版本
 
-本次提交把搜索、输入、执行过程和活动中心接入桌面工作台。会话管理和三次冷启动已在合成数据上验证。当前可交 Asuka 增量审计。真实账号、原生 Agent 日常对话、后台任务实际控制、长期使用和增量发布仍待授权与验收。
+[Asuka 上轮复核](https://github.com/waynewayne893/Libravion/issues/38#issuecomment-8092609935) 仅留 A2 归档身份一项。本次已完成实施者回归，待 Asuka 核对该项和新组合树，Human 保留最终验收权。未申请合并、跨阶段接线、真实运行或发布。
 
 | 交付定位 | 固定值 |
 | --- | --- |
 | 工程任务 | [#38 总矩阵](https://github.com/waynewayne893/Libravion/issues/38#issuecomment-8090267175) · [WP-022 与 WP-027 移交](https://github.com/waynewayne893/Libravion/issues/38#issuecomment-8090361331) · [v0.2 原计划 02.1–02.9](https://github.com/waynewayne893/Libravion/blob/3741ee8cccd3ef680b5fca32dd9b692409d94b54/docs/planning/LIBRAVION-STABLE-TRANSITION-PLAN.md#L73-L87) |
 | 研发输入与比较目标 | `waynewayne893:integration/stable-stage02` · `8ae6c3433dce643f282cd8650707f000cc1a183e` |
 | 组合分支 | `kody1126:collab/stage02-wp029-candidate-001` |
-| **固定代码候选** | [`765797c76cd2561e32154011f60e6d886085e4f2`](https://github.com/kody1126/Libravion/commit/765797c76cd2561e32154011f60e6d886085e4f2) |
-| 代码树 | `6c270f9c8b008d7c0122307de5d7d419283ff774` |
-| 本地自测记录 | [DB-02 机器可读证据](https://github.com/kody1126/Libravion/blob/4e4c2234e1074bbdc07450bf697f3b307ec36f5e/docs/delivery/evidence/STAGE02-WP029-CLOSURE.json) · 证据提交 `4e4c2234e1074bbdc07450bf697f3b307ec36f5e` |
-| 审阅方式 | [完整代码差异](https://github.com/kody1126/Libravion/compare/8ae6c3433dce643f282cd8650707f000cc1a183e...765797c76cd2561e32154011f60e6d886085e4f2) · 69 个文件，+6630/-954。该代码之后仅变更证据、本文和 HANDOFF。最终文档提交的完整 SHA 与范围见 [#38 交付回执](https://github.com/waynewayne893/Libravion/issues/38) |
+| **固定代码候选** | [`1c156cddae1cb76d64dbeb5e49641c56ae0e75e4`](https://github.com/kody1126/Libravion/commit/1c156cddae1cb76d64dbeb5e49641c56ae0e75e4) |
+| 代码树 | `ca79e534c5a01a25d3cf7f29a2427654de1d6ea9` |
+| 本地自测记录 | [第三轮 A2 证据](evidence/STAGE02-A2-FINAL-002.json) · SHA-256 `83ff58e7f898134e78d4aec329bf4f7f9c968e61e93d2db4ebdcc25e6d516fa1` |
+| 审阅方式 | [上一交付至当前代码](https://github.com/kody1126/Libravion/compare/5b5a48ee310b65816f7d2449be5a820880518948...1c156cddae1cb76d64dbeb5e49641c56ae0e75e4) 仅 1 文件，+150/−33。[相对基线](https://github.com/kody1126/Libravion/compare/8ae6c3433dce643f282cd8650707f000cc1a183e...1c156cddae1cb76d64dbeb5e49641c56ae0e75e4) 70 文件，+7187/−954。代码之后仅追加证据并更新本文及 HANDOFF，最终 Head 见 [#38](https://github.com/waynewayne893/Libravion/issues/38)。 |
 
-## 集中收尾 · 第二轮固定候选
+## 最终增量 · A2 归档身份
+
+[已结算恢复判定](https://github.com/kody1126/Libravion/blob/1c156cddae1cb76d64dbeb5e49641c56ae0e75e4/apps/desktop/src-tauri/src/updates.rs#L1634-L1676) 中，保存的归档名必须与当前标记逐字相等。缺少身份时，只有未带迁移信息且已结算库版本小于 10 的历史记录能继续核对时间。旧版的结果类型、来源与目标版本、状态、标记阶段和正式库只读校验仍然生效。没有调整存储格式、IPC 或权限。
+
+- [同秒反例与合法归档](https://github.com/kody1126/Libravion/blob/1c156cddae1cb76d64dbeb5e49641c56ae0e75e4/apps/desktop/src-tauri/src/updates.rs#L2858-L2988) 将结算时间固定到标记的同一秒。旧代码加该反例退出 101。修复后同秒和更晚的缺失身份、空身份、近似名称等均拒绝。核对状态、标记、正式库、快照、归档各文件和历史目录。精确身份可清理标记，保留后写会话与消息。
+- [旧格式夹具](https://github.com/kody1126/Libravion/blob/1c156cddae1cb76d64dbeb5e49641c56ae0e75e4/apps/desktop/src-tauri/src/updates.rs#L2990-L3068) 使用无 migration 字段的标记、无归档身份的旧结算和 SQLite 9。过期结算拒绝，合法结算归档后升级到 10。版本 10 缺失身份即使配旧标记也拒绝。[在途恢复](https://github.com/kody1126/Libravion/blob/1c156cddae1cb76d64dbeb5e49641c56ae0e75e4/apps/desktop/src-tauri/src/updates.rs#L3113-L3155) 另核对已有 pending 和标记字节保留。
+- [命令、目录、退出码与合成断言](evidence/STAGE02-A2-FINAL-002.json) 均来自实施者本机。#45 与 #48 各在 `apps/desktop/src-tauri` 运行 `cargo test --offline --locked -- updates::tests:: session_lifecycle:: store::tests:: --test-threads=1`，各 58/58，过滤 316。#48 另单跑身份子集 4/4，包含在这 58 项内。两者 `cargo build --locked --offline --bin Libravion` 成功，#48 的 ARM64 文件含固定代码 SHA。
+- #48 根目录 `npm run typecheck`、`npm run build`（1765 模块）、发布策略、离线模式和工作台外壳定向测试 21/21 均退出 0。原生目录 `python3 ../scripts/stage02-macos-smoke.py` 临时副本三轮隐藏冷启动与 SQLite 核验通过，每轮七项启动计数均为 0。前端、测试、脚本和锁文件未变，沿用上轮 Asuka 在 Linux 的 365/365。
+- #45、#47、#48 各自上一 Head 到本轮代码的 `git diff --binary` 摘要均为 `c72f293e9e82cee57becb24d42f583374c43e310f40f0fdf479010f3dd1f27be`。两轮 B 相对 A、D 相对 B 与 C 试算组合的补丁分别完全相同，详见证据的 `scope_checks`。#46 未动。两条比较基线的 `git diff --check` 退出 0。
+
+## 前轮整改及独立复核结论
 
 [Asuka 原始整改](https://github.com/waynewayne893/Libravion/issues/38#issuecomment-8090861728) · [WP-029 进度](https://github.com/waynewayne893/Libravion/issues/38#issuecomment-8090931969) · [集中收尾](https://github.com/waynewayne893/Libravion/issues/38#issuecomment-8091769409) · [首轮交付回执](https://github.com/waynewayne893/Libravion/issues/38#issuecomment-8091687230) · [首轮自测记录](https://github.com/kody1126/Libravion/blob/1029989b7c9df69f24445e15dd1cfe34b59b9976/docs/delivery/evidence/STAGE02-DAILY-WORKBENCH.json)
 
-相对 #48 上一交付 `951b2b26281b577bfdecc393a2a981932371a52d`，[代码候选增量](https://github.com/kody1126/Libravion/compare/951b2b26281b577bfdecc393a2a981932371a52d...765797c76cd2561e32154011f60e6d886085e4f2) 仅四个文件。其中两个是 A 和 B 的交付记录，另两个是更新恢复实现及项目会话树回归。未增加产品功能、改变安全权限或修改 Stage 01。本轮新证据保存在 `STAGE02-WP029-CLOSURE.json`，首轮证据仍可回查。
+[第二轮交付](https://github.com/waynewayne893/Libravion/issues/38#issuecomment-8092030219) 的[原始证据](https://github.com/kody1126/Libravion/blob/4e4c2234e1074bbdc07450bf697f3b307ec36f5e/docs/delivery/evidence/STAGE02-WP029-CLOSURE.json) 保持原字节。下表记录前轮问题和独立结论，最新 A2 增量以上节为准。
 
 | 问题 | 复验入口与结果 | 独立状态 |
 | --- | --- | --- |
-| #45 A1 | [跨宿主选择测试](https://github.com/kody1126/Libravion/blob/765797c76cd2561e32154011f60e6d886085e4f2/apps/desktop/test/stage02-project-session-tree.test.mjs#L230)。保留六组顺序，增加同项目同本地编号的两个回执顺序，以及选择回执未返回时改选已有会话。检查原生目标、消息、写入顺序、焦点、重启位置与零重放。 | 实施者通过，待 Asuka |
-| #45 A2 | [新增故障复现](https://github.com/waynewayne893/Libravion/issues/38#issuecomment-8091789225)。归档后丢失更新状态曾误开空库，修复前退出 101。[恢复实现](https://github.com/kody1126/Libravion/blob/765797c76cd2561e32154011f60e6d886085e4f2/apps/desktop/src-tauri/src/updates.rs#L1631) 和[故障注入](https://github.com/kody1126/Libravion/blob/765797c76cd2561e32154011f60e6d886085e4f2/apps/desktop/src-tauri/src/updates.rs#L2737) 现验证两个中断点各叠加三种状态异常、同一副本六次连续中断、五类结算冲突及新旧状态清理。 | 实施者通过，待 Asuka |
-| #45 A3 | [备份保护](https://github.com/kody1126/Libravion/blob/765797c76cd2561e32154011f60e6d886085e4f2/apps/desktop/src-tauri/src/session_lifecycle.rs#L44)。文件或父目录同步失败阻止迁移。单独升级与待安装更新两条路径均保留原数据。 | 实施者通过，待 Asuka |
+| #45 A1 | [跨宿主选择测试](https://github.com/kody1126/Libravion/blob/765797c76cd2561e32154011f60e6d886085e4f2/apps/desktop/test/stage02-project-session-tree.test.mjs#L230)。保留六组顺序，增加同项目同本地编号的两个回执顺序，以及选择回执未返回时改选已有会话。检查原生目标、消息、写入顺序、焦点、重启位置与零重放。 | [Asuka 通过](https://github.com/waynewayne893/Libravion/issues/38#issuecomment-8092609935) |
+| #45 A2 | [未结算标记与恢复故障注入](https://github.com/waynewayne893/Libravion/issues/38#issuecomment-8091789225) 覆盖缺失、损坏和空状态以及多轮中断。 | [仅余结算身份](https://github.com/waynewayne893/Libravion/issues/38#issuecomment-8092609935)，本轮已修，待复验 |
+| #45 A3 | [备份保护](https://github.com/kody1126/Libravion/blob/765797c76cd2561e32154011f60e6d886085e4f2/apps/desktop/src-tauri/src/session_lifecycle.rs#L44)。文件或父目录同步失败阻止迁移。单独升级与待安装更新两条路径均保留原数据。 | [Asuka 通过](https://github.com/waynewayne893/Libravion/issues/38#issuecomment-8092609935) |
 | #45 A4 | 沿用预检和搜索回归。确认 SQLite 10、Preview 2、原生弹窗、中文状态、焦点、取消、组合输入及回车。 | [原范围通过](https://github.com/waynewayne893/Libravion/issues/38#issuecomment-8091254750) |
 | #46 C1 | [账号与快捷栏联合验证](https://github.com/kody1126/Libravion/blob/765797c76cd2561e32154011f60e6d886085e4f2/apps/desktop/test/stage02-accounts.test.mjs#L365)。Cursor/Grok 探测切换、旧账号、离线和连接身份不明均不得推断登录、计费或可用模型。Codex 检查连接版本和时效。 | [原范围通过](https://github.com/waynewayne893/Libravion/issues/38#issuecomment-8091514376) |
 | #46 C2 | [重连验证](https://github.com/kody1126/Libravion/blob/765797c76cd2561e32154011f60e6d886085e4f2/apps/desktop/test/stage02-accounts.test.mjs#L440)。断开被拒、未证明、超时、迟到回执与重复点击不得触发多余的连接。验证手动断开证明和新连接身份。 | [原范围通过](https://github.com/waynewayne893/Libravion/issues/38#issuecomment-8091514376) |
-| #47 依赖 | #45 新 Head 是 #47 的祖先。补证前，新旧 B 相对各自 A 的二进制补丁摘要[完全一致](https://github.com/kody1126/Libravion/blob/349a6f4b0b55395c065173bcd4ee83699cda5685/docs/delivery/STAGE02-B-CONVERSATION.md)。B 自测 62/62。#48 包含 #47 和未改动的 #46。 | 待 Asuka 核对依赖与组合 |
+| #47 依赖 | #45 是 #47 的祖先。#48 包含 #47 和未改动的 #46。 | [B、C、D 原范围通过](https://github.com/waynewayne893/Libravion/issues/38#issuecomment-8092609935) |
 
-**恢复约束**。更新器私有状态增加可选的 `lastRecoveryArchive`，用于确认故障归档身份。仅当历史恢复已经结算、版本及标记匹配、正式库只读校验通过，才清理遗留标记。旧记录没有归档标识时另核对结算时间。证据不足时保留现场并阻止打开空库。确认已结算后不重放旧镜像，因此不会覆盖结算后新增的会话和消息。未修改 SQLite 版本、Preview 格式或 IPC。本轮恢复证据来自合成夹具。
+结算证据不足时保留现场并阻止打开空库。确认归档时不重放旧镜像，保护结算后新增的会话和消息。恢复验证使用合成数据。
 
 ## 评审顺序与重叠范围
 
 [#45](https://github.com/waynewayne893/Libravion/pull/45) 与 [#46](https://github.com/waynewayne893/Libravion/pull/46) 分别从固定集成输入出发。[#47](https://github.com/waynewayne893/Libravion/pull/47) 在 [#45](https://github.com/waynewayne893/Libravion/pull/45) 上接入会话能力。[#48](https://github.com/waynewayne893/Libravion/pull/48) 保留三批提交与作者历史，并增加联调修复和原生验证脚本。合入顺序由 Human 决定。审阅 B 时以最新 A 为输入，审阅组合时注意已包含各批提交，避免重复应用补丁。未改动主仓分支、Tag、Release 或 Stage 01 候选。
 
-| 批次 | 分支与范围 | 代码 SHA | 含证据的 Head | 增量范围 |
+| 批次 | 分支与范围 | 代码 SHA | 交付 Head 或证据 | 增量范围 |
 | --- | --- | --- | --- | --- |
-| [#45](https://github.com/waynewayne893/Libravion/pull/45) A | `collab/stage02-wp021-workbench-001` · 021/022/027 | `a3aadf3c0682d870bc7b2e6b598c3ab90da2b0ad` | [`8ff28b668607dc2430c9002a7c4bebd035a886f0`](https://github.com/kody1126/Libravion/blob/8ff28b668607dc2430c9002a7c4bebd035a886f0/docs/delivery/STAGE02-A-WORKBENCH.md) | [31 files changed, 3041 insertions(+), 400 deletions(-)](https://github.com/kody1126/Libravion/compare/8ae6c3433dce643f282cd8650707f000cc1a183e...8ff28b668607dc2430c9002a7c4bebd035a886f0) |
-| [#47](https://github.com/waynewayne893/Libravion/pull/47) B | `collab/stage02-wp023-conversation-001` · 023/024/028 | `f03dcae8d46c79dcee1ac09fbff3b1954d628029` | [`349a6f4b0b55395c065173bcd4ee83699cda5685`](https://github.com/kody1126/Libravion/blob/349a6f4b0b55395c065173bcd4ee83699cda5685/docs/delivery/STAGE02-B-CONVERSATION.md) | [22 files changed, 1088 insertions(+), 211 deletions(-)](https://github.com/kody1126/Libravion/compare/8ff28b668607dc2430c9002a7c4bebd035a886f0...349a6f4b0b55395c065173bcd4ee83699cda5685) |
+| [#45](https://github.com/waynewayne893/Libravion/pull/45) A | `collab/stage02-wp021-workbench-001` · 021/022/027 | `b2c2891eae9329ba09c37a5b16022964a3f52398` | [同代码提交](https://github.com/kody1126/Libravion/commit/b2c2891eae9329ba09c37a5b16022964a3f52398) | [31 文件，+3158/−400](https://github.com/kody1126/Libravion/compare/8ae6c3433dce643f282cd8650707f000cc1a183e...b2c2891eae9329ba09c37a5b16022964a3f52398) |
+| [#47](https://github.com/waynewayne893/Libravion/pull/47) B | `collab/stage02-wp023-conversation-001` · 023/024/028 | `bbbc362e3db2a1ebd19b9da238d7586247e52099` | [同代码提交](https://github.com/kody1126/Libravion/commit/bbbc362e3db2a1ebd19b9da238d7586247e52099) | [22 文件，+1088/−211](https://github.com/kody1126/Libravion/compare/b2c2891eae9329ba09c37a5b16022964a3f52398...bbbc362e3db2a1ebd19b9da238d7586247e52099) |
 | [#46](https://github.com/waynewayne893/Libravion/pull/46) C | `collab/stage02-wp025-accounts-001` · 025/026 | `20738f9720706c1150a6310fbc97630b56d3381e` | [`ddea570aa07b98ca3898bcf62bc838b222783fc1`](https://github.com/kody1126/Libravion/blob/ddea570aa07b98ca3898bcf62bc838b222783fc1/docs/delivery/STAGE02-WP025-026.md) | [16 files changed, 1335 insertions(+), 270 deletions(-)](https://github.com/kody1126/Libravion/compare/8ae6c3433dce643f282cd8650707f000cc1a183e...ddea570aa07b98ca3898bcf62bc838b222783fc1) |
-| [#48](https://github.com/waynewayne893/Libravion/pull/48) D | `collab/stage02-wp029-candidate-001` · 029 | `765797c76cd2561e32154011f60e6d886085e4f2` | [固定证据](https://github.com/kody1126/Libravion/blob/4e4c2234e1074bbdc07450bf697f3b307ec36f5e/docs/delivery/evidence/STAGE02-WP029-CLOSURE.json)，最终交付以 #38 为准 | [组合差异](https://github.com/kody1126/Libravion/compare/8ae6c3433dce643f282cd8650707f000cc1a183e...765797c76cd2561e32154011f60e6d886085e4f2) |
+| [#48](https://github.com/waynewayne893/Libravion/pull/48) D | `collab/stage02-wp029-candidate-001` · 029 | `1c156cddae1cb76d64dbeb5e49641c56ae0e75e4` | [本轮证据](evidence/STAGE02-A2-FINAL-002.json)，最终 Head 见 #38 | [组合差异](https://github.com/kody1126/Libravion/compare/8ae6c3433dce643f282cd8650707f000cc1a183e...1c156cddae1cb76d64dbeb5e49641c56ae0e75e4) |
 
 首轮 K-0 至 K-3 的直接输入都是 `c191bea44265433313ee2bbe2c133a92e620b4c1`。已核对四个 PR 均合入 Stage 02。复用[既有独立验收](https://github.com/waynewayne893/Libravion/issues/38#issuecomment-8090145360)的 314 项组合回归与 66 项探针，不重复计入本批。
 
@@ -90,7 +100,7 @@
 - **恢复**。保留原失败库。先在恢复归档内校验和迁移快照副本，原快照与迁移副本分别记录摘要。换入前、重试时和打开后结算前再次验证。合成用例覆盖六个中断点、旧 swapped 标记、四类证据冲突和备份目录同步失败。冲突时停止，不删除恢复现场。进程内注入未覆盖物理断电和 NTFS 持久性。
 - **准入**。AUTH-B3 保持 REJECTED，AUTH-B4-T1A 保持 HOLD。未访问 Human 账本、凭据或真实账号，未运行真实 Provider、付费请求或登录流程。未改变签名与发布权限。
 
-## 测试与可复验记录
+## 第二轮历史自测记录
 
 [机器可读清单](https://github.com/kody1126/Libravion/blob/4e4c2234e1074bbdc07450bf697f3b307ec36f5e/docs/delivery/evidence/STAGE02-WP029-CLOSURE.json) 的 `code_paths` 记录每个代码差异文件，`local_runs` 给出精确命令、工作目录、源码版本、退出码和结果，`prior_diagnostics` 保留早期失败，`native_smoke` 列出三轮断言及计数器。该文件 SHA-256 为 `125f2eb4525a0eaabe1667420f23dd9f75dda6c55d48e1e9c47fa1e1793047f5`。以下都是实施者本机结果，无 GitHub CI 结论。各行有重叠，不能相加。
 
@@ -127,8 +137,8 @@
 
 - [Asuka 首轮记录](https://github.com/waynewayne893/Libravion/issues/38#issuecomment-8090861728) 覆盖 A1–A4 与 C1–C2。实施者已在原 PR [提交定向修复](https://github.com/waynewayne893/Libravion/issues/38#issuecomment-8091430991)，其后[修正应用构建](https://github.com/waynewayne893/Libravion/issues/38#issuecomment-8091504721)。
 - [A4 独立复验](https://github.com/waynewayne893/Libravion/issues/38#issuecomment-8091254750) 通过 #45 的 16/16 和 #47 的 6/6。[C1/C2 独立复验](https://github.com/waynewayne893/Libravion/issues/38#issuecomment-8091514376) 通过 #46 的 331/331 和 32/32 额外探针。Asuka 的合并建议只覆盖 #46 的独立范围。
-- 请 Asuka 优先复验 A2 新增的未结算标记保护与已结算清理，核对 A1/A3 的竞态和备份同步、B 对 A 的依赖及 D 的组合结果。除非出现新问题，复用 A4、C1/C2 和未变组件的现有证据。
-- Stage 01 仍独立推进。Asuka 比较历史候选 `eb95a70fb836c3f370689fd4563a44165c87eb83` 时曾发现 `main.rs` 中 `session_lifecycle` 和 `tier1a_ipc` 模块声明冲突。待正式冻结并获同步授权后，由协调者重新核对实际冲突、启动恢复互锁、迁移顺序和非 Windows 原生门禁，限定复验受影响路径。
+- [Asuka 最新意见](https://github.com/waynewayne893/Libravion/issues/38#issuecomment-8092609935) 已收敛到 A2。请仅增量检查修复、原生正反例和最终组合树。若今后获 Human 合并授权，建议只引入一次 #48，保留三批提交历史。
+- Stage 01 单独推进。Asuka 报告与 `2057d692` 的只读比较涉及 `HANDOFF.md`、`main.rs`、`updates.rs` 冲突。恢复与互锁次序待另行授权，本轮未处理。
 
 ## 版本说明和回滚
 
@@ -141,7 +151,7 @@
 
 ## Human 验收清单
 
-- [ ] 先核对 #48 的代码 SHA、证据和 Asuka 独立意见，确认 Stage 01 冻结及同步方案，明确合并顺序。
+- [ ] 核对 #48 固定交付 SHA、证据和 Asuka 复验结论。通过后用新数据根做 NO_PROVIDER 源码预览。跨阶段集成、合并与发布分别另行决定。
 - [ ] 在隔离工作区打开主界面，创建普通与项目会话，输入不同草稿并快速切换。用 ⌘/Ctrl+K 定位同名项，移动、归档、重启、恢复并核对历史。
 - [ ] 在真实 macOS 输入法及 Windows WebView2 上检查中文候选上屏、换行、平台快捷键、长消息、重复按键、窄窗、缩放、主题和焦点。检查离线时禁用操作与错误提示。
 - [ ] 用授权的合成副本验证旧版升级、启动中断、恢复互锁及回滚，检查 NTFS 耐久性和安装程序。正式签名或分发需另行决定。

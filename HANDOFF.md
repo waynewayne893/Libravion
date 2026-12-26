@@ -1,10 +1,10 @@
 # 当前交接
 
-## Stage 02 · 集中收尾候选 · 2026-12-26
+## Stage 02 · A2 最终增量 · 2026-12-26
 
-- [#48](https://github.com/waynewayne893/Libravion/pull/48) 第二轮固定代码 `765797c76cd2561e32154011f60e6d886085e4f2`，输入 `8ae6c3433dce643f282cd8650707f000cc1a183e`。#45 `8ff28b668607dc2430c9002a7c4bebd035a886f0` → #47 `349a6f4b0b55395c065173bcd4ee83699cda5685`，#46 保持 `ddea570aa07b98ca3898bcf62bc838b222783fc1`。参见[六项整改与回滚](docs/delivery/LIBRAVION-STAGE02-FINAL-DELIVERY.md)和[第二轮本机证据](docs/delivery/evidence/STAGE02-WP029-CLOSURE.json)。已保留[第一轮证据](docs/delivery/evidence/STAGE02-DAILY-WORKBENCH.json)。最终文档提交见 [#38](https://github.com/waynewayne893/Libravion/issues/38)。
-- 已修复迁移中断后更新状态缺失时误开空库。证据冲突时保留原库、恢复归档和标记，禁止清空状态或就地降级。执行者前端全量 365/365、合成 IPC 子集 59/59、Rust 定向 122/122，macOS ARM64 隐藏 Tauri 三轮冷启动与 SQLite 复验通过，Windows 仅交叉构建。
-- Asuka 已复验 A4 与 C1/C2。请增量复验 A1–A3、B 依赖和组合。Stage 01 冻结后再协调互锁与迁移顺序。AUTH-B3 REJECTED，AUTH-B4-T1A HOLD。Human 保留合并、真实运行与发布决定。
+- [#48](https://github.com/waynewayne893/Libravion/pull/48) 固定代码 `1c156cddae1cb76d64dbeb5e49641c56ae0e75e4`，目标 `8ae6c3433dce643f282cd8650707f000cc1a183e`。#45 `b2c2891eae9329ba09c37a5b16022964a3f52398` → #47 `bbbc362e3db2a1ebd19b9da238d7586247e52099`，#46 保持 `ddea570aa07b98ca3898bcf62bc838b222783fc1`。最终交付 SHA 见 [#38](https://github.com/waynewayne893/Libravion/issues/38)。
+- [Asuka 唯一遗留项](https://github.com/waynewayne893/Libravion/issues/38#issuecomment-8092609935) 已修。带迁移信息的标记要求精确的归档身份。缺失或错配时保留现场。仅无迁移信息、已结算版本低于 10 的旧格式可按原时间规则继续验证。详见[交付与回滚](docs/delivery/LIBRAVION-STAGE02-FINAL-DELIVERY.md)和[第三轮证据](docs/delivery/evidence/STAGE02-A2-FINAL-002.json)。历史证据已保留。
+- 实施者 macOS ARM64 回归通过。#45 和 #48 各 58/58，组合前端定向 21/21，三轮隐藏冷启动与 SQLite 核验通过。待 Asuka 增量复验 A2 和组合树，Human 保留最终验收。未经授权不合并、不处理 Stage 01 互锁、不发布。AUTH-B3 REJECTED，AUTH-B4-T1A HOLD。
 
 ## LIBRAVION-PREVIEW-004-WP01 · Preview.4 UI 与基础工程专项（DSH，进行中，待复核）
 
