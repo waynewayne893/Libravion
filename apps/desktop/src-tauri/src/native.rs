@@ -2123,3 +2123,6 @@ mod tests {
 #[cfg(test)]
 #[path = "runtime_tests.rs"]
 mod runtime_tests;
+
+#[cfg(all(target_os = "macos", any(test, b4_tier1a_probe)))]
+pub(crate) mod tier1a_host;

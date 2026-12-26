@@ -550,6 +550,34 @@ impl Tier1aLedger {
             )
             .map_err(|_| "Tier 1A 账本缺少指定代次".into())
     }
+
+    pub(crate) fn latest_generation(&self) -> Result<Option<Tier1aRuntimeRow>> {
+        match self.db.query_row(
+            "SELECT generation, boot, pin, config_sha256, pid, pgid, root, verdict, lease, reason, fork_observed, residual_count
+             FROM runtime ORDER BY generation DESC LIMIT 1",
+            [],
+            |r| {
+                Ok(Tier1aRuntimeRow {
+                    generation: r.get(0)?,
+                    boot: r.get(1)?,
+                    pin: r.get(2)?,
+                    config_sha256: r.get(3)?,
+                    pid: r.get(4)?,
+                    pgid: r.get(5)?,
+                    root: r.get(6)?,
+                    verdict: r.get(7)?,
+                    lease: r.get(8)?,
+                    reason: r.get(9)?,
+                    fork_observed: r.get::<_, i64>(10)? != 0,
+                    residual_count: r.get(11)?,
+                })
+            },
+        ) {
+            Ok(row) => Ok(Some(row)),
+            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+            Err(err) => Err(err.into()),
+        }
+    }
 }
 
 /// Inert workspace folder-binding contract for Step 3 Mac host integration.

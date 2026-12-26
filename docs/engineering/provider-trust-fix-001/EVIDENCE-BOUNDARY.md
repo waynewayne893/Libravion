@@ -261,5 +261,20 @@ Codex 额度耗尽后，Human 授权 AGY 临时接管并续接 `STAGE01-PROVIDER
 
 `apps/` 相对 `3d88216042ff8d90de8a0e191250a28205f49232` 为 **0 字节差异**；15 处冻结对象相对 `5ca946c0` 精确一致；`AUTH-B3` **REJECTED**；`AUTH-B4-T1A` **`HOLD`**；零真实 Provider / 凭证 / OAuth / 真实账本操作。
 
+## 19. `LIBRAVION-STAGE01-FINALIZATION-001` 正式冻结登记、AUTH-B4 合并授权书与非实时宿主准备（AGY）
+
+Human 批准 Mac Foundation 冻结（`c191bea44265433313ee2bbe2c133a92e620b4c1`）与 Provider D1–D3 离线修复正式验收（`ab0fe487f805e1dce2e1917f943a9811ddc4970e`，代码 `3d88216042ff8d90de8a0e191250a28205f49232`，Grok Build `PASS` `#32 8085737399` / `ce97009e51ceec5cdef74e544a7db232a41f1a0e`）。独立分支 `agy/stage01-finalization-prep-001` 基于 `ab0fe487` 交付非实时工程准备 `WP-S01-HOST-01` 与单次合并授权包。
+
+| 文件 | 内容 |
+|---|---|
+| `PROVIDER-R2-AUTH-B4-SINGLE-AUTHORIZATION-PACKET.md` | 合并只读采集、风险披露与单次执行窗口的 `AUTH-B4-T1A` Human 授权书（**`HOLD — READY_FOR_HUMAN_DECISION`**，未执行） |
+| `STAGE01-PERSONAL-STABLE-WORK-PACKAGES.md` | 基于 `c191bea4` vs `3d882160` 实际 12 文件重叠分析的 Stage 01 剩余产品工作包、文件所有权与依赖 |
+| `evidence/b4-watchdog.py` | 独立 180s 硬时限 PGID 看护脚本（已通过合成 `rc=0` 与超时 `rc=124` 自测） |
+| `evidence/stage01-finalization-prep-001-gates.txt` | 脱敏的定向 `tier1a_` 测试、Debug B4 编译、Watchdog 自测、Release 逐位一致性与 G-2/G-4 门禁摘要 |
+| `SHA256SUMS-PUBLIC.txt` | 确定性重建覆盖全部公开文件 |
+
+新增 Rust 模块 `native/tier1a_host.rs` 及 `tier1a_runtime.rs::latest_generation` 均严格位于 `#[cfg(all(target_os = "macos", any(test, b4_tier1a_probe)))]` 之后；15 处 G-4 冻结对象保持精确一致；`AUTH-B3` **REJECTED**；`AUTH-B4-T1A` **`HOLD`**；零真实 Provider / 凭证 / OAuth / 真实账本操作；不干预 Stage 02。
+
+
 
 
