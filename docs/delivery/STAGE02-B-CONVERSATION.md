@@ -56,3 +56,12 @@ Vite 测试工具尝试监听 24678 端口受到沙箱限制，SSR 测试已实�
 - `M apps/desktop/test/stable-s01-ws03b-design-shell.test.mjs`
 - `A apps/desktop/test/stage02-composer-wiring.test.mjs`
 - `A apps/desktop/test/stage02-workbench-activity.test.mjs`
+
+
+## WP-029 同步预检断言
+
+[组合验证记录](https://github.com/waynewayne893/Libravion/issues/38#issuecomment-8090931969)。首次交付 `264123453ef57cbf4473bcbb7013e07ee53294ff` 以及上文原始记录保留。当前比较基线 `97404ae387a1ee202a707a1fe7a5bff2de560ca9`，补测提交 `abf291460694c81a1aa5d75cc5083d441c37229a`，树 `54603a1341e897a2d4132fd77633b09fa484b218`。含原始说明的本批累计变更 `22 files changed, 1058 insertions(+), 211 deletions(-)`。最终交付 SHA 见 Issue #38。
+
+同步 #45 的测试补充。相对于 B 首轮交付，提交内仅 `release-policy.test.mjs` 和 A 证据发生变化，UI 测试调整已在 B 中。产品文件、构建输入、鉴权及数据库代码不变。
+
+`node --test apps/desktop/test/release-policy.test.mjs` 退出 0，6/6，跳过 0。`git diff --check` 退出 0。其余复用上文 22 项专项和 117 项关联回归。
