@@ -296,6 +296,9 @@ struct State {
     last_outcome: Option<Outcome>,
     #[serde(default)]
     last_db_user_version: Option<u32>,
+    // Private settlement identity. Old updater state remains readable.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    last_recovery_archive: Option<String>,
 }
 
 impl Default for State {
@@ -307,6 +310,7 @@ impl Default for State {
             pending: None,
             last_outcome: None,
             last_db_user_version: None,
+            last_recovery_archive: None,
         }
     }
 }
@@ -1624,6 +1628,52 @@ impl Service {
         Ok(archive)
     }
 
+    // A lost or quarantined state file loads defaults too. Only a matching
+    // committed settlement permits cleanup after a crash between the state
+    // write and the marker rename. Never open a missing DB to check it.
+    fn archive_settled_restore(
+        &self,
+        marker: &RestoreMarker,
+        db_path: &Path,
+    ) -> Result<(), String> {
+        let state = self
+            .inner
+            .lock()
+            .map_err(|_| "更新状态已锁定".to_owned())?
+            .state
+            .clone();
+        let Some(version) = state.last_db_user_version else {
+            return Err("缺少数据库恢复结算证据，已停止启动并保留恢复记录".into());
+        };
+        let committed = state.last_outcome.as_ref().is_some_and(|outcome| {
+            outcome.kind == "startup_recovered"
+                && outcome.from_version.as_deref() == Some(marker.from_version.as_str())
+                && outcome.to_version.as_deref() == Some(marker.to_version.as_str())
+                && match state.last_recovery_archive.as_deref() {
+                    Some(archive) => archive == marker.archive_dir,
+                    // Existing settlements predate the archive identity.
+                    None => outcome.at >= marker.started_at,
+                }
+        });
+        if !committed
+            || state.pending.is_some()
+            || marker.stage != "swapped"
+            || state.last_good_version.as_deref() != Some(marker.to_version.as_str())
+            || version < marker.db_user_version
+            || marker
+                .migration
+                .as_ref()
+                .is_some_and(|copy| version != copy.db_user_version)
+        {
+            return Err("数据库恢复记录与结算证据不一致，已停止启动并保留恢复记录".into());
+        }
+        // The settled workspace may have received later writes if archiving
+        // alone failed. Check integrity and version, never roll back that data.
+        validate_sqlite_file(db_path, Some(version))?;
+        self.archive_restore_marker(marker)?;
+        Ok(())
+    }
+
     fn recover_before_open(
         &self,
         db_path: &Path,
@@ -1633,9 +1683,7 @@ impl Service {
         let marker = self.read_restore_marker()?;
         match (pending, marker) {
             (None, Some(marker)) => {
-                // Pending was already committed to state; finish archiving the
-                // historical recovery evidence before returning to normal boot.
-                self.archive_restore_marker(&marker)?;
+                self.archive_settled_restore(&marker, db_path)?;
                 Ok(false)
             }
             (Some(_), Some(_)) => {
@@ -1682,8 +1730,9 @@ impl Service {
             if startup_restored {
                 return Err("没有待结算更新，不能使用数据库恢复成功凭证".into());
             }
-            if let Some(marker) = marker {
-                self.archive_restore_marker(&marker)?;
+            if marker.is_some() {
+                // Only the pre-open check may retire a previously settled marker.
+                return Err("打开数据库期间恢复记录发生变化，已停止结算并保留现场".into());
             }
             let mut next = inner.state.clone();
             if next.last_good_version.is_none() {
@@ -1788,6 +1837,7 @@ impl Service {
         next.last_good_version = Some(current);
         next.last_db_user_version = Some(db_user_version);
         next.last_outcome = Some(outcome.clone());
+        next.last_recovery_archive = recovered_marker.as_ref().map(|marker| marker.archive_dir.clone());
         // Persist the settlement before archiving the marker: if a pre-rename
         // write fails, pending+marker remain authoritative for a later retry.
         // If directory fsync fails after rename, adopt `next` in memory to stay
@@ -2734,6 +2784,216 @@ mod tests {
             drop(final_boot);
             fs::remove_dir_all(&root).unwrap();
         }
+    }
+
+    #[test]
+    fn v9_recovery_missing_update_state_cannot_discard_an_unsettled_marker() {
+        for fault in [
+            RecoveryFault::AfterArchiveBeforeSwap,
+            RecoveryFault::AfterOpenBeforeFinalize,
+        ] {
+            for lost in ["missing", "unreadable", "empty"] {
+                let root = temp_root("restore-v9-unsettled");
+                let (data, db, source) = seed_v9_install(&root);
+                let snapshot = fs::read(&source).unwrap();
+                let first = Service::load(&data, "2.0.0").unwrap();
+                let failure = open_workspace_with_recovery_fault(&first, &db, Some(fault));
+                assert!(expect_startup_error(failure, "fault").contains("注入故障"));
+                let marker_path = first.recovery_marker_path();
+                let marker_bytes = fs::read(&marker_path).unwrap();
+                let marker = first.read_restore_marker().unwrap().unwrap();
+                let archive = first.recovery_dir().join(&marker.archive_dir);
+                let copy = marker.migration.as_ref().unwrap();
+                let official = fs::read(&db).ok();
+                assert_eq!(
+                    official.is_some(),
+                    fault == RecoveryFault::AfterOpenBeforeFinalize
+                );
+                let state = state_path(&first.updater_dir);
+                let saved = fs::read(&state).unwrap();
+                drop(first);
+                match lost {
+                    "missing" => fs::remove_file(&state).unwrap(),
+                    "unreadable" => fs::write(&state, b"{broken").unwrap(),
+                    _ => fs::write(&state, b"{}").unwrap(),
+                }
+                let retry = Service::load(&data, "2.0.0").unwrap();
+                assert!(retry.finalize_startup(10, false).is_err());
+                let result = open_workspace_with_recovery(&retry, &db);
+                assert_eq!(
+                    db.exists(),
+                    official.is_some(),
+                    "{fault:?} {lost} created a new DB"
+                );
+                assert!(result.is_err(), "{fault:?} {lost} must not settle");
+                assert_eq!(fs::read(&db).ok(), official);
+                assert_eq!(fs::read(&marker_path).unwrap(), marker_bytes);
+                assert!(retry.status().last_outcome.is_none());
+                assert!(copy.matches(&copy.path(&archive)).unwrap());
+                assert_eq!(
+                    fs::read(archive.join("workspace.sqlite3")).unwrap(),
+                    b"failed official DB"
+                );
+                assert_eq!(fs::read(&source).unwrap(), snapshot);
+                drop(retry);
+
+                // Restore the matching pending record in the isolated fixture.
+                fs::write(&state, saved).unwrap();
+                let resumed = Service::load(&data, "2.0.0").unwrap();
+                let (store, outcome) = open_workspace_with_recovery(&resumed, &db).unwrap();
+                assert_eq!(outcome.unwrap().kind, "startup_recovered");
+                assert_seeded(&store);
+                assert_eq!(store.unsettled_turn_count().unwrap(), 1);
+                assert!(!marker_path.exists());
+                drop(store);
+                drop(resumed);
+                fs::remove_dir_all(root).unwrap();
+            }
+        }
+    }
+
+    #[test]
+    fn v9_recovery_only_archives_a_confirmed_settlement_and_keeps_later_writes() {
+        let root = temp_root("restore-v9-settled");
+        let (data, db, _) = seed_v9_install(&root);
+        let service = Service::load(&data, "2.0.0").unwrap();
+        let marker_path = service.recovery_marker_path();
+        let state_path = state_path(&service.updater_dir);
+        let history = service.recovery_dir().join("history");
+        fs::create_dir_all(service.recovery_dir()).unwrap();
+        // Settlement can commit successfully even if the marker archive fails.
+        fs::write(&history, b"blocked").unwrap();
+        let (mut store, outcome) = open_workspace_with_recovery(&service, &db).unwrap();
+        assert_eq!(outcome.unwrap().kind, "startup_recovered");
+        let marker = service.read_restore_marker().unwrap().unwrap();
+        let marker_bytes = fs::read(&marker_path).unwrap();
+        let state: State = serde_json::from_slice(&fs::read(&state_path).unwrap()).unwrap();
+        assert_eq!(
+            state.last_recovery_archive.as_ref(),
+            Some(&marker.archive_dir)
+        );
+        assert!(state.pending.is_none());
+        let later = store
+            .edit(Edit::Session {
+                project: Some(1),
+                name: "later".into(),
+            })
+            .unwrap();
+        store
+            .edit(Edit::Note {
+                session: later["session"].as_i64().unwrap(),
+                text: "saved after settlement".into(),
+            })
+            .unwrap();
+        drop(store);
+        drop(service);
+        fs::remove_file(&history).unwrap();
+        let bytes = fs::read(&db).unwrap();
+        for conflict in ["archive", "outcome", "version", "old receipt", "missing DB"] {
+            let mut changed = state.clone();
+            match conflict {
+                "archive" => changed.last_recovery_archive = Some("other-archive".into()),
+                "outcome" => changed.last_outcome.as_mut().unwrap().kind = "updated".into(),
+                "version" => changed.last_db_user_version = Some(9),
+                "old receipt" => {
+                    changed.last_recovery_archive = None;
+                    changed.last_outcome.as_mut().unwrap().at = marker.started_at - 1;
+                }
+                _ => fs::remove_file(&db).unwrap(),
+            }
+            write_json(&state_path, &changed).unwrap();
+            let retry = Service::load(&data, "2.0.0").unwrap();
+            assert!(
+                open_workspace_with_recovery(&retry, &db).is_err(),
+                "{conflict}"
+            );
+            assert_eq!(fs::read(&marker_path).unwrap(), marker_bytes);
+            if conflict == "missing DB" {
+                assert!(!db.exists());
+                fs::write(&db, &bytes).unwrap();
+            }
+            assert_eq!(fs::read(&db).unwrap(), bytes);
+        }
+
+        // A legacy settlement has the same outcome and versions but no
+        // archive identity. Neither path should re-apply the old image.
+        for legacy in [false, true] {
+            let mut valid = state.clone();
+            if legacy {
+                valid.last_recovery_archive = None;
+                fs::rename(
+                    history.join(format!("{}-restore.json", marker.archive_dir)),
+                    &marker_path,
+                )
+                .unwrap();
+            }
+            write_json(&state_path, &valid).unwrap();
+            let retry = Service::load(&data, "2.0.0").unwrap();
+            let (store, outcome) = open_workspace_with_recovery(&retry, &db).unwrap();
+            assert!(outcome.is_none());
+            assert!(!marker_path.exists());
+            assert_eq!(
+                snapshot_names(&store).1,
+                vec!["later", "Session B", "Session A"]
+            );
+            assert_eq!(
+                store.snapshot().unwrap()["turns"][0]["prompt"],
+                "saved after settlement"
+            );
+            assert_eq!(store.unsettled_turn_count().unwrap(), 1);
+        }
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn v9_recovery_reuses_one_image_across_consecutive_interruptions() {
+        let root = temp_root("restore-v9-repeat");
+        let (data, db, source) = seed_v9_install(&root);
+        let original = fs::read(&source).unwrap();
+        let mut identity = None;
+        for fault in [
+            RecoveryFault::AfterStageBeforeArchive,
+            RecoveryFault::AfterArchiveBeforeSwap,
+            RecoveryFault::DirSyncAfterSwap,
+            RecoveryFault::AfterSwapBeforeMarker,
+            RecoveryFault::AfterOpenBeforeFinalize,
+            RecoveryFault::AfterOpenBeforeFinalize,
+        ] {
+            let service = Service::load(&data, "2.0.0").unwrap();
+            let failure = open_workspace_with_recovery_fault(&service, &db, Some(fault));
+            assert!(expect_startup_error(failure, "fault").contains("注入故障"));
+            let marker = service.read_restore_marker().unwrap().unwrap();
+            let archive = service.recovery_dir().join(&marker.archive_dir);
+            let copy = marker.migration.unwrap();
+            let candidate = copy.path(&archive);
+            assert!(copy.matches(&candidate).unwrap());
+            let current = (candidate, copy.db_sha256);
+            assert_eq!(&current, identity.get_or_insert_with(|| current.clone()));
+            assert_eq!(fs::read(&source).unwrap(), original);
+            assert!(service.pending_install().unwrap().is_some());
+            assert!(service.status().last_outcome.is_none());
+            if fault != RecoveryFault::AfterStageBeforeArchive {
+                assert_eq!(
+                    fs::read(archive.join("workspace.sqlite3")).unwrap(),
+                    b"failed official DB"
+                );
+            }
+        }
+        let service = Service::load(&data, "2.0.0").unwrap();
+        let (store, outcome) = open_workspace_with_recovery(&service, &db).unwrap();
+        assert_eq!(outcome.unwrap().kind, "startup_recovered");
+        assert_seeded(&store);
+        assert_eq!(store.unsettled_turn_count().unwrap(), 1);
+        assert_eq!(sha256_file(&db).unwrap().1, identity.unwrap().1);
+        drop(store);
+        drop(service);
+        let retry = Service::load(&data, "2.0.0").unwrap();
+        let (store, outcome) = open_workspace_with_recovery(&retry, &db).unwrap();
+        assert!(outcome.is_none());
+        assert_seeded(&store);
+        drop(store);
+        drop(retry);
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
