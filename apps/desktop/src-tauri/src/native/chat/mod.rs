@@ -142,9 +142,21 @@ pub(super) struct Evidence {
     forced: bool,
     drained: bool,
     group: &'static str,
+    #[cfg(test)]
+    test_group_probe: Option<std::io::Result<()>>,
 }
 
 impl Evidence {
+    // Reaping the root is final, but it does not clear the group observation.
+    // Keep a failed release sticky across watcher ticks and explicit retries.
+    pub(super) fn check_b1_release(&self) -> Result<()> {
+        if self.waited.is_some() && self.group == "EMPTY_OBSERVED" {
+            Ok(())
+        } else {
+            Err("子进程组残留未清空或未知，禁止重新连接".into())
+        }
+    }
+
     pub(super) fn close_summary(&self) -> (Option<i32>, bool, bool, &'static str) {
         (
             self.waited.and_then(|s| s.code()),
@@ -292,6 +304,10 @@ impl Server {
         } else {
             Err(std::io::Error::last_os_error())
         });
+        #[cfg(test)]
+        if let Some(probe) = evidence.test_group_probe.take() {
+            evidence.group = group_state(probe);
+        }
         self.exited = evidence.waited.is_some();
         if !self.exited {
             return Err("根进程退出未确认".into());
@@ -348,29 +364,43 @@ pub(super) fn launch_official_b1(
         .stderr(Stdio::piped())
         .args(["app-server", "--stdio", "--strict-config"])
         .envs(env.iter().map(|(k, v)| (k.as_str(), v.as_str())));
-    let mut child = cmd.spawn()?;
-    let pid = i32::try_from(child.id())?;
-    if pid <= 1 || unsafe { getpgid(pid) } != pid {
-        let _ = child.kill();
-        let _ = child.wait();
-        return Err("进程组归属未确认".into());
-    }
-    let mut server = Server::attach(child)?;
+    let mut server = Server::attach(cmd.spawn()?)?;
     server.chat = Some(Evidence {
         codex_home: Some(home.codex_home.clone()),
-        cwd: Some(cwd.clone()),
+        cwd: Some(cwd),
         generation,
         ..Default::default()
     });
     server.events.runtime = runtime_id.to_owned();
-    if let Err(err) = server
-        .initialize()
-        .and_then(|()| server.audit_chat_config(&cwd, &home.codex_home))
-    {
-        let _ = server.close_chat();
-        return Err(err);
-    }
     Ok(server)
+}
+
+impl Registry {
+    pub(super) fn initialize_b1(&mut self, server: Server) -> Result<()> {
+        // Own the child before any post-spawn validation. Failed cleanup must
+        // keep the same reconnect guard as an explicit disconnect.
+        if let Err(err) = self.connection.insert(server).initialize_chat() {
+            if let Err(close_err) = self.close("initialization") {
+                return Err(format!("{err}；{close_err}").into());
+            }
+            return Err(err);
+        }
+        Ok(())
+    }
+}
+
+impl Server {
+    fn initialize_chat(&mut self) -> Result<()> {
+        let pid = i32::try_from(self.child.id())?;
+        if pid <= 1 || unsafe { getpgid(pid) } != pid {
+            return Err("进程组归属未确认".into());
+        }
+        self.initialize()?;
+        let evidence = self.chat.as_ref().ok_or("缺少聊天运行证据")?;
+        let cwd = evidence.cwd.clone().ok_or("缺少聊天工作目录")?;
+        let home = evidence.codex_home.clone().ok_or("缺少专属 CODEX_HOME 绑定")?;
+        self.audit_chat_config(&cwd, &home)
+    }
 }
 
 // Production cannot construct a reviewed launch until the publisher, package,

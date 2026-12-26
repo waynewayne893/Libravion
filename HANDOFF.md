@@ -1,6 +1,16 @@
 # 当前交接
 
-## Personal MVP · B1 严格准入与三项阻塞收口 · 2026-12-26
+## Personal MVP · B1 最终整改 · 2026-12-26
+
+- [Issue #49 接管记录](https://github.com/waynewayne893/Libravion/issues/49#issuecomment-8096184978) · Codex 接续 [Asuka 增量复验](https://github.com/waynewayne893/Libravion/issues/49#issuecomment-8096081183)。输入为 `integration/personal-mvp-s01-s02` 的 `6898ecc402ff4b46fb53890be75f015a1b00c81d`，候选 SHA 和复现命令见该 Issue 最终回执。
+- [√] 根进程已回收且进程组为 `EMPTY_OBSERVED` 才释放 B1 连接。首次及重复关闭共用此条件。`KNOWN_RESIDUAL`、`UNKNOWN` 在本次 Registry 生命周期内保持阻断，后台维护不能自动解锁。进程组为空仍不证明整棵进程树退出。
+- [√] 注册表在启动后的进程组核验、握手、配置审计前接管子进程。任一步失败均走同一关闭路径，清理未确认时保留连接并拒绝重连。
+- [√] 启动器只接受 `/private/tmp/libravion-personal-mvp-NAME` 单层目录。默认后缀为当前 UID。首次新建，重启复查所有者、0700 模式和绑定目录身份的标记。拒绝接管无标记目录，不修改用户原有权限。临时目录可能被系统清理，仅供隔离验收。
+- [√] Mac ARM64 定向 Rust 测试 67 通过、0 失败、1 跳过（真实 Provider 探针）。首次沙箱内两项启动会话读取失败，同组在本机沙箱外通过。模拟进程实测组空和组内残留，探针错误及初始化失败时的组状态使用测试注入。启动器语法及 3 组替身测试通过。原生 debug 构建成功，离线启动两次均复用同一 SQLite v10 文件，`quick_check` 均为 `ok`。
+- [ ] `READY_FOR_HUMAN_B1_ACCEPTANCE`，等待 Asuka 独立复验和 Human 验收。复用历史前端 389/389、联合集成记录与 [AGY 固定包握手证据](https://github.com/waynewayne893/Libravion/issues/49#issuecomment-8095896567)。本轮未运行真实 Provider、登录或模型请求。
+- 从仓库根目录执行 `bash apps/desktop/scripts/personal-mvp-mac-launch.sh --offline`。人工 B1 验收时将参数换成 `--b1-chat`，重启沿用同一专用目录，仅复核本地历史。保留 `LIBRAVION_GUI_NO_PROVIDER=1` 否决。B2 / PTY 关闭，AUTH-B3 REJECTED，AUTH-B4-T1A HOLD。Stage 03–05 冻结，交付后低成本维护。
+
+## 历史记录 · Personal MVP · B1 严格准入与三项阻塞收口 · 2026-12-26
 
 - 接续 [Asuka 验收阻塞回执](https://github.com/waynewayne893/Libravion/issues/49#issuecomment-8094971694)（前序 `8a2f04de6223c18355497e6011e4289c373384a3`），仅修复三项真实运行阻塞，优先完成 **Codex B1 严格聊天闭环**。
 - **阻塞 1 已修（默认离线 / B2 关闭 / 数据根校验）**：

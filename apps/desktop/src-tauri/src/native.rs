@@ -213,7 +213,7 @@ impl Registry {
             let generation = now_gen.max(self.mac_generation + 1);
             self.mac_generation = generation;
             crate::provider_stats::note_codex_start();
-            let mut server = match chat::launch_official_b1(
+            let server = match chat::launch_official_b1(
                 &b1_base,
                 &expected_pin,
                 generation,
@@ -225,14 +225,17 @@ impl Registry {
                     return Err(e);
                 }
             };
+            if let Err(err) = self.initialize_b1(server) {
+                events.emit("connection.failed");
+                return Err(err);
+            }
+            let server = self.connection.as_mut().unwrap();
             events.data(
                 "process.started",
                 json!({"pid": server.child.id(), "contained": false}),
             );
             server.events = events;
             server.events.emit("connection.initialized");
-            self.connection = Some(server);
-            let server = self.connection.as_mut().unwrap();
             self.catalog_epoch += 1;
             server.events.emit("runtime.ready");
             return Ok(Catalog {
@@ -407,9 +410,9 @@ impl Drop for Server {
 impl Server {
     pub(crate) fn shutdown(&mut self, reason: &'static str) -> Result<()> {
         #[cfg(target_os = "macos")]
-        if self.chat.is_some() {
+        if let Some(chat) = &self.chat {
             if self.exited {
-                return Ok(());
+                return chat.check_b1_release();
             }
             if !self.stop.requested {
                 self.events.clear();
@@ -417,11 +420,8 @@ impl Server {
             self.events
                 .data("runtime.closing", json!({"reason": reason}));
             let close_res = self.close_chat();
-            let (code, forced, drained, group) = self
-                .chat
-                .as_ref()
-                .map(chat::Evidence::close_summary)
-                .unwrap_or((None, false, false, "UNKNOWN"));
+            let chat = self.chat.as_ref().ok_or("缺少聊天运行证据")?;
+            let (code, forced, drained, group) = chat.close_summary();
             if close_res.is_ok() {
                 self.events.data(
                     "process.exit",
@@ -440,9 +440,9 @@ impl Server {
                     self.events.emit(self.stop.verdict(false));
                     self.events.clear();
                 }
-                if group != "EMPTY_OBSERVED" {
+                if let Err(err) = chat.check_b1_release() {
                     self.events.emit("process.unknown");
-                    return Err("子进程组残留未清空或未知，禁止重新连接".into());
+                    return Err(err);
                 }
                 self.events.emit("runtime.disconnected");
                 return Ok(());

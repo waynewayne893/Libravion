@@ -5518,3 +5518,106 @@ fn r2_c1_containment_module_respects_d2_cfg_test_and_forbidden_token_boundaries(
         );
     }
 }
+
+fn b1_registry() -> Registry {
+    Registry {
+        codex: None,
+        connection: None,
+        catalog_epoch: 0,
+        mac_pin: None,
+        mac_generation: 0,
+    }
+}
+
+fn b1_peer(mode: &str, probe: Option<std::io::Result<()>>) -> Result<Server> {
+    let cwd = std::env::current_dir()?;
+    let home = cwd.join("fixture-home");
+    let mut cmd = Command::new("node");
+    cmd.args(["tests/stdio-fixture.mjs", mode])
+        .env("CODEX_HOME", &home)
+        .process_group(0);
+    let mut server = Server::spawn(cmd)?;
+    server.chat = Some(Evidence {
+        codex_home: Some(home),
+        cwd: Some(cwd),
+        test_group_probe: probe,
+        ..Default::default()
+    });
+    Ok(server)
+}
+
+fn assert_b1_blocked(registry: &mut Registry, expected: &str) {
+    for _ in 0..3 {
+        assert!(registry.maintain(Instant::now()).is_err());
+        assert!(registry.close("user").is_err());
+        let server = registry.connection.as_ref().unwrap();
+        assert!(server.exited && server.input.is_none());
+        assert_eq!(server.chat.as_ref().unwrap().group, expected);
+        let err = registry
+            .connect(Path::new("."), Events::default())
+            .err()
+            .unwrap();
+        assert_eq!(err.to_string(), "请先断开已有连接");
+    }
+}
+
+#[test]
+fn mac_b1_empty_observed_releases_registry() -> Result<()> {
+    let mut registry = b1_registry();
+    registry.initialize_b1(b1_peer("allow", None)?)?;
+    let server = registry.connection.as_mut().unwrap();
+    server.shutdown("user")?;
+    assert_eq!(server.chat.as_ref().unwrap().group, "EMPTY_OBSERVED");
+    registry.close("user")?;
+    registry.maintain(Instant::now())?;
+    assert!(registry.connection.is_none());
+
+    let err = registry
+        .initialize_b1(b1_peer("home-mismatch", None)?)
+        .unwrap_err();
+    assert!(err.to_string().contains("codexHome"));
+    assert!(registry.connection.is_none());
+    Ok(())
+}
+
+#[test]
+fn mac_b1_residual_and_unknown_survive_close_and_maintenance() -> Result<()> {
+    // chat-residual leaves a short-lived helper in the real fixture group.
+    for (mode, probe, group) in [
+        ("chat-residual", None, "KNOWN_RESIDUAL"),
+        (
+            "allow",
+            Some(Err(std::io::ErrorKind::PermissionDenied.into())),
+            "UNKNOWN",
+        ),
+    ] {
+        let mut registry = b1_registry();
+        registry.connection = Some(b1_peer(mode, probe)?);
+        assert!(registry.close("user").is_err());
+        assert!(registry.close("user").is_err());
+        assert_b1_blocked(&mut registry, group);
+    }
+    Ok(())
+}
+
+#[test]
+fn mac_b1_initialization_failure_retains_residual_and_unknown() -> Result<()> {
+    for (mode, message) in [
+        ("home-mismatch", "codexHome"),
+        ("config-file-store", "keyring"),
+    ] {
+        for (probe, group) in [
+            (Ok(()), "KNOWN_RESIDUAL"),
+            (Err(std::io::ErrorKind::PermissionDenied.into()), "UNKNOWN"),
+        ] {
+            let mut registry = b1_registry();
+            let err = registry
+                .initialize_b1(b1_peer(mode, Some(probe))?)
+                .unwrap_err();
+            assert!(err.to_string().contains(message), "{err}");
+            assert_eq!(registry.catalog_epoch, 0);
+            assert_b1_blocked(&mut registry, group);
+        }
+    }
+    Ok(())
+}

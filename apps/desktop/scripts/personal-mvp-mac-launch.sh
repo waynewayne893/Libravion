@@ -20,7 +20,7 @@ if [[ ! -x "$BIN" ]]; then
 fi
 
 MODE="offline"
-DATA_ROOT="${LIBRAVION_DATA_ROOT:-/private/tmp/libravion-personal-mvp-data}"
+DATA_ROOT="${LIBRAVION_DATA_ROOT-/private/tmp/libravion-personal-mvp-$UID}"
 for arg in "$@"; do
   case "$arg" in
     --offline)
@@ -33,7 +33,7 @@ for arg in "$@"; do
       DATA_ROOT="${arg#--data-root=}"
       ;;
     -h|--help)
-      echo "Usage: $0 [--offline | --b1-chat] [--data-root=/private/tmp/...]"
+      echo "Usage: $0 [--offline | --b1-chat] [--data-root=/private/tmp/libravion-personal-mvp-NAME]"
       exit 0
       ;;
     *)
@@ -49,66 +49,62 @@ if [[ "$MODE" == "b1-chat" && "${LIBRAVION_GUI_NO_PROVIDER:-}" == "1" ]]; then
   exit 1
 fi
 
-# Reject empty, relative, parent-traversal, symlinked, or formal/Desktop-overlapping data roots.
-VALIDATED_ROOT="$(python3 - "$DATA_ROOT" "${HOME:-}" <<'PY'
-import os, pathlib, sys
+# Only reuse a private root created by this launcher. Never adopt or chmod
+# an existing directory, even if its name and permissions look plausible.
+VALIDATED_ROOT="$(python3 -I - "$DATA_ROOT" "${HOME:-}" <<'PY'
+import os, pathlib, re, stat, sys
 
-raw = sys.argv[1]
-home = sys.argv[2]
-if not raw or not raw.startswith("/"):
-    sys.exit("ERROR: --data-root must be a non-empty absolute path.")
-parts = pathlib.PurePosixPath(raw).parts
-if ".." in parts:
-    sys.exit("ERROR: --data-root must not contain '..' segments.")
+raw, home = sys.argv[1:]
+if not re.fullmatch(r"/private/tmp/libravion-personal-mvp-[a-zA-Z0-9_-]+", raw):
+    sys.exit("ERROR: expected /private/tmp/libravion-personal-mvp-NAME.")
+root = pathlib.Path(raw)
+if root.is_symlink() or root.resolve() != root:
+    sys.exit("ERROR: data root must be canonical and not a symlink.")
 
-norm = pathlib.Path(os.path.normpath(raw))
-forbidden = [
-    "/Library/Application Support/Libravion",
-    "/Applications/ChatGPT.app",
-]
+# A formal path can itself be a symlink into /private/tmp.
+forbidden = ["/Library/Application Support/Libravion", "/Applications/ChatGPT.app"]
 if home:
-    forbidden.extend([
-        os.path.join(home, "Library/Application Support/com.libravion.desktop"),
-        os.path.join(home, "Library/Application Support/Libravion"),
-        os.path.join(home, ".codex"),
-        os.path.join(home, "Desktop/ChatGPT.app"),
-    ])
+    forbidden.extend(os.path.join(home, p) for p in (
+        "Library/Application Support/com.libravion.desktop",
+        "Library/Application Support/Libravion", ".codex", "Desktop/ChatGPT.app",
+    ))
+for path in forbidden:
+    target = pathlib.Path(path).resolve()
+    if root == target or root in target.parents or target in root.parents:
+        sys.exit("ERROR: data root overlaps a formal path.")
 
-def overlaps(a: pathlib.Path, b: pathlib.Path) -> bool:
-    return a == b or a.is_relative_to(b) or b.is_relative_to(a)
+os.umask(0o077)
+try:
+    root.mkdir(mode=0o700)
+    created = True
+except FileExistsError:
+    created = False
 
-for f in forbidden:
-    fp = pathlib.Path(os.path.normpath(f))
-    if overlaps(norm, fp):
-        sys.exit(f"ERROR: --data-root overlaps forbidden/formal path: {fp}")
+info = root.lstat()
+if (not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid()
+        or stat.S_IMODE(info.st_mode) != 0o700):
+    sys.exit("ERROR: data root must be an owned 0700 directory.")
 
-cur = pathlib.Path("/")
-for part in parts[1:]:
-    cur = cur / part
-    if cur.is_symlink():
-        sys.exit(f"ERROR: --data-root path contains symlink: {cur}")
-
-for f in forbidden:
-    fp = pathlib.Path(os.path.normpath(f))
+marker = root / ".libravion-personal-mvp"
+identity = f"v1 {info.st_uid} {info.st_dev} {info.st_ino}\n".encode()
+if created:
+    with marker.open("xb") as f:
+        f.write(identity)
+else:
     try:
-        if fp.exists():
-            f_real = fp.resolve()
-            if overlaps(norm, f_real):
-                sys.exit(f"ERROR: --data-root overlaps resolved forbidden/formal path: {f_real}")
-    except OSError:
-        continue
-
-print(str(norm))
+        meta = marker.lstat()
+        if (not stat.S_ISREG(meta.st_mode) or meta.st_uid != info.st_uid
+                or meta.st_nlink != 1 or stat.S_IMODE(meta.st_mode) != 0o600
+                or meta.st_size != len(identity) or marker.read_bytes() != identity):
+            sys.exit("ERROR: invalid Personal MVP directory marker.")
+    except FileNotFoundError:
+        sys.exit("ERROR: refusing to adopt an existing directory.")
+    for name in ("workspace-v1", "webview2-data", "providers", "providers/codex"):
+        if (root / name).is_symlink():
+            sys.exit("ERROR: symlink in Personal MVP data directory.")
+print(root)
 PY
 )"
-
-mkdir -m 700 -p "$VALIDATED_ROOT"
-chmod 700 "$VALIDATED_ROOT"
-REAL_ROOT="$(python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$VALIDATED_ROOT")"
-if [[ "$REAL_ROOT" != "$VALIDATED_ROOT" ]]; then
-  echo "ERROR: --data-root canonical path mismatch: $VALIDATED_ROOT != $REAL_ROOT" >&2
-  exit 1
-fi
 export LIBRAVION_DATA_ROOT="$VALIDATED_ROOT"
 
 if [[ "$MODE" == "offline" ]]; then
