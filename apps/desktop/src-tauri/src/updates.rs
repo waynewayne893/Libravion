@@ -1651,8 +1651,11 @@ impl Service {
                 && outcome.to_version.as_deref() == Some(marker.to_version.as_str())
                 && match state.last_recovery_archive.as_deref() {
                     Some(archive) => archive == marker.archive_dir,
-                    // Existing settlements predate the archive identity.
-                    None => outcome.at >= marker.started_at,
+                    // Only the pre-v10 format predates both migration and archive identity.
+                    None if marker.migration.is_none() && version < 10 => {
+                        outcome.at >= marker.started_at
+                    }
+                    None => false,
                 }
         });
         if !committed
@@ -2855,7 +2858,7 @@ mod tests {
     #[test]
     fn v9_recovery_only_archives_a_confirmed_settlement_and_keeps_later_writes() {
         let root = temp_root("restore-v9-settled");
-        let (data, db, _) = seed_v9_install(&root);
+        let (data, db, source) = seed_v9_install(&root);
         let service = Service::load(&data, "2.0.0").unwrap();
         let marker_path = service.recovery_marker_path();
         let state_path = state_path(&service.updater_dir);
@@ -2867,12 +2870,16 @@ mod tests {
         assert_eq!(outcome.unwrap().kind, "startup_recovered");
         let marker = service.read_restore_marker().unwrap().unwrap();
         let marker_bytes = fs::read(&marker_path).unwrap();
-        let state: State = serde_json::from_slice(&fs::read(&state_path).unwrap()).unwrap();
+        let mut state: State = serde_json::from_slice(&fs::read(&state_path).unwrap()).unwrap();
         assert_eq!(
             state.last_recovery_archive.as_ref(),
             Some(&marker.archive_dir)
         );
         assert!(state.pending.is_none());
+        assert!(marker.migration.is_some());
+        // Pin both records to the same second. Neither a clock tick nor test
+        // execution speed may distinguish this receipt from another attempt.
+        state.last_outcome.as_mut().unwrap().at = marker.started_at;
         let later = store
             .edit(Edit::Session {
                 project: Some(1),
@@ -2889,25 +2896,67 @@ mod tests {
         drop(service);
         fs::remove_file(&history).unwrap();
         let bytes = fs::read(&db).unwrap();
-        for conflict in ["archive", "outcome", "version", "old receipt", "missing DB"] {
+        let original = fs::read(&source).unwrap();
+        let archive = marker_path.parent().unwrap().join(&marker.archive_dir);
+        let archive_files = || {
+            fs::read_dir(&archive)
+                .unwrap()
+                .map(|entry| {
+                    let file = entry.unwrap();
+                    (file.file_name(), fs::read(file.path()).unwrap())
+                })
+                .collect::<std::collections::BTreeMap<_, _>>()
+        };
+        let preserved = archive_files();
+        assert_eq!(
+            fs::read(archive.join("workspace.sqlite3")).unwrap(),
+            b"failed official DB"
+        );
+        let image = marker.migration.as_ref().unwrap();
+        assert!(image.matches(&image.path(&archive)).unwrap());
+        for conflict in [
+            "missing identity at same second",
+            "missing identity later",
+            "empty identity",
+            "archive",
+            "outcome",
+            "version",
+            "old receipt",
+            "missing DB",
+        ] {
             let mut changed = state.clone();
             match conflict {
-                "archive" => changed.last_recovery_archive = Some("other-archive".into()),
+                "missing identity at same second" => changed.last_recovery_archive = None,
+                "missing identity later" => {
+                    changed.last_recovery_archive = None;
+                    changed.last_outcome.as_mut().unwrap().at = marker.started_at + 1;
+                }
+                "empty identity" => changed.last_recovery_archive = Some(String::new()),
+                "archive" => {
+                    changed.last_recovery_archive = Some(format!("{}-other", marker.archive_dir))
+                }
                 "outcome" => changed.last_outcome.as_mut().unwrap().kind = "updated".into(),
                 "version" => changed.last_db_user_version = Some(9),
                 "old receipt" => {
                     changed.last_recovery_archive = None;
                     changed.last_outcome.as_mut().unwrap().at = marker.started_at - 1;
                 }
-                _ => fs::remove_file(&db).unwrap(),
+                "missing DB" => fs::remove_file(&db).unwrap(),
+                _ => unreachable!(),
             }
             write_json(&state_path, &changed).unwrap();
+            let before = fs::read(&state_path).unwrap();
             let retry = Service::load(&data, "2.0.0").unwrap();
             assert!(
                 open_workspace_with_recovery(&retry, &db).is_err(),
                 "{conflict}"
             );
+            assert!(retry.pending_install().unwrap().is_none());
+            assert_eq!(fs::read(&state_path).unwrap(), before);
             assert_eq!(fs::read(&marker_path).unwrap(), marker_bytes);
+            assert_eq!(archive_files(), preserved);
+            assert_eq!(fs::read(&source).unwrap(), original);
+            assert!(!history.exists());
             if conflict == "missing DB" {
                 assert!(!db.exists());
                 fs::write(&db, &bytes).unwrap();
@@ -2915,33 +2964,97 @@ mod tests {
             assert_eq!(fs::read(&db).unwrap(), bytes);
         }
 
-        // A legacy settlement has the same outcome and versions but no
-        // archive identity. Neither path should re-apply the old image.
-        for legacy in [false, true] {
-            let mut valid = state.clone();
-            if legacy {
-                valid.last_recovery_archive = None;
-                fs::rename(
-                    history.join(format!("{}-restore.json", marker.archive_dir)),
-                    &marker_path,
-                )
-                .unwrap();
+        // A matching archive identity permits cleanup at that same second.
+        write_json(&state_path, &state).unwrap();
+        let retry = Service::load(&data, "2.0.0").unwrap();
+        let (store, outcome) = open_workspace_with_recovery(&retry, &db).unwrap();
+        assert!(outcome.is_none());
+        assert!(!marker_path.exists());
+        let archived = history.join(format!("{}-restore.json", marker.archive_dir));
+        assert_eq!(fs::read(archived).unwrap(), marker_bytes);
+        assert_eq!(archive_files(), preserved);
+        assert_eq!(
+            snapshot_names(&store).1,
+            vec!["later", "Session B", "Session A"]
+        );
+        assert_eq!(
+            store.snapshot().unwrap()["turns"][0]["prompt"],
+            "saved after settlement"
+        );
+        assert_eq!(store.unsettled_turn_count().unwrap(), 1);
+        drop(store);
+        drop(retry);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn only_a_pre_v10_settlement_without_migration_can_lack_an_archive_identity() {
+        let root = temp_root("settled-before-v10");
+        let (data, db, source) = seed_v9_install(&root);
+        let service = Service::load(&data, "2.0.0").unwrap();
+        let pending = service.pending_install().unwrap().unwrap();
+        let evidence = service.verify_snapshot_evidence(&pending).unwrap();
+        let mut marker = service.create_restore_marker(&pending, &evidence).unwrap();
+        let marker_path = service.recovery_marker_path();
+        let state_path = state_path(&service.updater_dir);
+        let archive = service.recovery_dir().join(&marker.archive_dir);
+        let failed = archive.join("workspace.sqlite3");
+        fs::rename(&db, &failed).unwrap();
+        fs::copy(&source, &db).unwrap();
+        marker.stage = "swapped".into();
+        service.write_restore_marker(&marker).unwrap();
+        drop(service);
+        let marker_bytes = fs::read(&marker_path).unwrap();
+        let raw: Value = serde_json::from_slice(&marker_bytes).unwrap();
+        assert!(raw.get("migration").is_none());
+        assert_eq!(raw["dbUserVersion"], 9);
+
+        // Recreate the pre-v10 wire format, with no lastRecoveryArchive.
+        // A receipt predating the marker must still fail.
+        let mut legacy = serde_json::json!({
+            "schema": 1, "pending": null, "lastDbUserVersion": 9,
+            "previousGoodVersion": "1.0.0", "lastGoodVersion": "2.0.0",
+            "lastOutcome": {
+                "kind": "startup_recovered", "fromVersion": "1.0.0", "toVersion": "2.0.0",
+                "at": marker.started_at - 1
             }
-            write_json(&state_path, &valid).unwrap();
-            let retry = Service::load(&data, "2.0.0").unwrap();
-            let (store, outcome) = open_workspace_with_recovery(&retry, &db).unwrap();
-            assert!(outcome.is_none());
-            assert!(!marker_path.exists());
-            assert_eq!(
-                snapshot_names(&store).1,
-                vec!["later", "Session B", "Session A"]
-            );
-            assert_eq!(
-                store.snapshot().unwrap()["turns"][0]["prompt"],
-                "saved after settlement"
-            );
-            assert_eq!(store.unsettled_turn_count().unwrap(), 1);
-        }
+        });
+        write_json(&state_path, &legacy).unwrap();
+        let stale = Service::load(&data, "2.0.0").unwrap();
+        assert!(open_workspace_with_recovery(&stale, &db).is_err());
+        assert_eq!(fs::read(&marker_path).unwrap(), marker_bytes);
+        assert_eq!(fs::read(&db).unwrap(), fs::read(&source).unwrap());
+        drop(stale);
+
+        legacy["lastOutcome"]["at"] = marker.started_at.into();
+        write_json(&state_path, &legacy).unwrap();
+        let retry = Service::load(&data, "2.0.0").unwrap();
+        let (store, outcome) = open_workspace_with_recovery(&retry, &db).unwrap();
+        assert!(outcome.is_none());
+        assert!(!marker_path.exists());
+        assert_seeded(&store);
+        assert_eq!(store.schema_version(), 10);
+        assert_eq!(store.unsettled_turn_count().unwrap(), 1);
+        let archived = retry
+            .recovery_dir()
+            .join("history")
+            .join(format!("{}-restore.json", marker.archive_dir));
+        assert_eq!(fs::read(&archived).unwrap(), marker_bytes);
+        drop(store);
+        drop(retry);
+
+        // A v10 receipt must not consume this old marker on a later boot,
+        // even though its timestamp, version pair and live DB all match.
+        fs::rename(&archived, &marker_path).unwrap();
+        legacy["lastDbUserVersion"] = 10.into();
+        write_json(&state_path, &legacy).unwrap();
+        let live = fs::read(&db).unwrap();
+        let retry = Service::load(&data, "2.0.0").unwrap();
+        assert!(open_workspace_with_recovery(&retry, &db).is_err());
+        assert_eq!(fs::read(&marker_path).unwrap(), marker_bytes);
+        assert_eq!(fs::read(&db).unwrap(), live);
+        assert_eq!(fs::read(&failed).unwrap(), b"failed official DB");
+        drop(retry);
         fs::remove_dir_all(root).unwrap();
     }
 
@@ -3024,10 +3137,14 @@ mod tests {
                 fs::write(changed, bytes).unwrap();
             }
             let before = fs::read(changed).unwrap();
+            let pending = fs::read(state_path(&first.updater_dir)).unwrap();
+            let marker_bytes = fs::read(first.recovery_marker_path()).unwrap();
             let official = fs::read(&db).unwrap();
             let retry = Service::load(&data, "2.0.0").unwrap();
             assert!(open_workspace_with_recovery(&retry, &db).is_err(), "{target}");
             assert_eq!(fs::read(changed).unwrap(), before);
+            assert_eq!(fs::read(state_path(&first.updater_dir)).unwrap(), pending);
+            assert_eq!(fs::read(first.recovery_marker_path()).unwrap(), marker_bytes);
             assert_eq!(fs::read(&db).unwrap(), official);
             assert_eq!(fs::read(archive.join("workspace.sqlite3")).unwrap(), b"failed official DB");
             assert!(retry.pending_install().unwrap().is_some());
