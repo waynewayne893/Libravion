@@ -20,10 +20,23 @@ type Observation = { revision: number; activity: GlobalActivity | null }
 export function useWorkbenchActivity(
   sessions: readonly UnifiedSession[], runtime: RuntimeActivityState, observedAt: number,
   evidence: (session: UnifiedSession) => StopEvidence | null,
+  hasSavedResult?: (session: UnifiedSession, request: string) => boolean,
 ): WorkbenchActivity {
   const committed = useRef<Observation>({ revision: 0, activity: null })
   const { revision, activity } = committed.current
-  const next = updateGlobalActivity(activity, { revision: revision + 1, sessions, runtime, observedAt })
+  // Unknown is sticky by design. A new stream frame alone cannot settle it.
+  // A matching durable receipt is a reconciliation, not a second execution.
+  const previous = new Map(activity?.tasks.map(task => [task.sessionKey, task]))
+  const observed = sessions.map((session): UnifiedSession => {
+    const prior = previous.get(session.key)
+    const record = session.activity
+    if (!prior?.current || prior.agentId !== session.agentId || prior.sourceId !== session.sourceId ||
+        !prior.requestId || prior.requestId !== record?.requestId ||
+        (prior.stage !== 'unknown' && prior.stage !== 'reconciling') ||
+        record.stage !== 'completed' || !hasSavedResult?.(session, prior.requestId)) return session
+    return { ...session, activity: { ...record, stage: 'reconciled' } }
+  })
+  const next = updateGlobalActivity(activity, { revision: revision + 1, sessions: observed, runtime, observedAt })
   const tasks = selectActivityTasks(next, { current: true })
   const bySession = new Map(tasks.map(task => [task.sessionKey, task]))
   // The host ledger owns history. Retain only the latest observation per

@@ -41,6 +41,9 @@ import type { PreviewSnapshot } from './nativePreviewModel'
 import type { UnifiedMessage, UnifiedSession, UnifiedSessionGroup } from './unifiedSession'
 
 export type CodexSessionViewModel = {
+  canCheck: boolean
+  canReconnect: boolean
+  notice: string
   title: string
   draft: string
   messages: readonly UnifiedMessage[]
@@ -57,6 +60,7 @@ export type CodexSessionViewModel = {
 }
 
 export type PreviewSessionViewModel = {
+  controls: Record<'connect' | 'disconnect' | 'resume' | 'recheck' | 'reconcile' | 'select', boolean>
   /** The agent that owns this session. */
   agentId: HostAgentId
   id: string
@@ -90,6 +94,7 @@ export type Alpha2AppProps = {
   light: boolean
   onToggleTheme: () => void
   manifests: readonly AgentCapabilityManifest[]
+  composerBlock?: (agent: AgentId) => string
   googleIdentity?: GoogleIdentityControls
   sessions: readonly UnifiedSession[]
   workbench: WorkbenchActivity
@@ -375,8 +380,9 @@ export function Alpha2App(props: Alpha2AppProps) {
   }, [composerDraft, composerScope, view])
   const projectTargetValid = projectSelectionMatches && (targetProjectId === null ? !projectComposer :
     Number.isSafeInteger(targetProjectId) && targetProjectId > 0 && props.projects.some(project => project.id === targetProjectId))
+  const blockedReason = props.composerBlock?.(composerAgentId)
   const composerReady =
-    projectTargetValid &&
+    !blockedReason && projectTargetValid &&
     composerText.trim().length > 0 &&
     composerManifest?.availability === 'ready' &&
     composerManifest.capabilities.plainTextChat &&
@@ -575,7 +581,7 @@ export function Alpha2App(props: Alpha2AppProps) {
                 canSubmit={composerReady}
                 submitHint={composerFailure?.agentId === composerAgentId && composerFailure.scope === composerScope
                   ? noticeFor(composerAgentId) || '这条消息未发送，草稿已保留。'
-                  : composerHint}
+                  : blockedReason || composerHint}
                 projects={projects}
                 projectId={targetProjectId}
                 projectLocked={projectComposer}
@@ -608,6 +614,7 @@ export function Alpha2App(props: Alpha2AppProps) {
                 onSend={() => sendInSession('codex')}
                 canSend={props.codexView.canSend && canStart(sending, 'codex')}
                 sendHint={props.codexView.sendHint}
+                notice={props.codexView.notice}
                 composerContext={codexContextSession ? <CodexContextControls
                   key={codexContextSession.key + ':' + String(codexContextSession.projectId)}
                   draft={props.codexView.draft}
@@ -625,9 +632,9 @@ export function Alpha2App(props: Alpha2AppProps) {
                   if (activeSession?.agentId === 'codex') stopSession(activeSession)
                 }}
                 unknownOutcome={props.codexView.unknownOutcome}
-                onCheckStatus={props.onCheckStatus}
+                {...(props.codexView.canCheck && { onCheckStatus: props.onCheckStatus })}
                 processExit={props.codexView.processExit}
-                onReconnect={props.onReconnect}
+                {...(props.codexView.canReconnect && { onReconnect: props.onReconnect })}
                 onOpenDiagnostics={() => {
                   props.onOpenDiagnostics()
                   setSettingsTab('diagnostics')
@@ -667,12 +674,14 @@ export function Alpha2App(props: Alpha2AppProps) {
                 }}
                 unknownOutcome={previewView.unknownOutcome}
                 lockedNotice={previewView.lockedNotice}
+                selectionDisabled={!previewView.controls?.select}
                 actions={
                   <>
                     {!previewView.connected && (
                       <button
                         type="button"
                         className="control-chip"
+                        disabled={!previewView.controls?.connect}
                         onClick={() => props.onPreviewConnect(previewView.agentId)}
                       >
                         连接 {previewView.manifest.displayName}
@@ -682,6 +691,7 @@ export function Alpha2App(props: Alpha2AppProps) {
                       <button
                         type="button"
                         className="control-chip"
+                        disabled={!previewView.controls?.disconnect}
                         onClick={() => props.onPreviewDisconnect(previewView.agentId)}
                       >
                         断开 {previewView.manifest.displayName}
@@ -691,6 +701,7 @@ export function Alpha2App(props: Alpha2AppProps) {
                       <button
                         type="button"
                         className="control-chip"
+                        disabled={!previewView.controls?.recheck}
                         onClick={() => props.onPreviewRecheckConfig(previewView.agentId, previewView.id)}
                       >
                         重新核对设置
@@ -700,6 +711,7 @@ export function Alpha2App(props: Alpha2AppProps) {
                       <button
                         type="button"
                         className="control-chip"
+                        disabled={!previewView.controls?.resume}
                         onClick={() => props.onPreviewResume(previewView.agentId, previewView.id)}
                       >
                         恢复原会话
@@ -709,6 +721,7 @@ export function Alpha2App(props: Alpha2AppProps) {
                       <button
                         type="button"
                         className="control-chip"
+                        disabled={!previewView.controls?.reconcile}
                         onClick={() => props.onPreviewReconcile(previewView.agentId, previewView.id)}
                       >
                         只读核对结果

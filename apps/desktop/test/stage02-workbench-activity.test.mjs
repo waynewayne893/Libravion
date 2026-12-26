@@ -25,10 +25,10 @@ const preview = (stage = 'replying') => previewSessionsToUnified({
 const facts = { kind: 'preview', stream: { agent: 'dsh', id: '5', request: 'one',
   observedStage: 'replying', cancelRegistered: false }, cancelAvailable: true }
 
-async function observe(t, initial, initialRuntime) {
+async function observe(t, initial, initialRuntime, hasSavedResult) {
   let value
   function Probe({ sessions, state, evidence }) {
-    value = useWorkbenchActivity(sessions, state, 1000, () => evidence)
+    value = useWorkbenchActivity(sessions, state, 1000, () => evidence, hasSavedResult)
     return null
   }
   const view = (sessions, state = createActivityState(), evidence = facts) =>
@@ -120,4 +120,27 @@ test('only public assistant output is displayed for a live or restored answer', 
   assert.match(textOf(renderer.root), /AB/)
   assert.match(textOf(renderer.root), /失败或中断/)
   assert.doesNotMatch(textOf(renderer.root), /secret|system-reminder/)
+})
+
+test('only a matching saved receipt can reconcile an unknown task with the same owner', async t => {
+  const pending = preview('unknown')
+  const completed = preview('completed')
+  const state = createActivityState()
+  const codexCompleted = codex(state, [{ requestId: 'one', state: 'completed' }])[0]
+  const seen = []
+  let owner = codexCompleted.key
+  const hook = await observe(t, [pending], state, (item, request) => {
+    seen.push([item.key, request])
+    return item.key === owner && request === 'one'
+  })
+  await hook.update([codexCompleted, completed])
+  assert.equal(hook.current().bySession.get(pending.key).status, 'UNKNOWN')
+  assert.equal(hook.current().bySession.get(codexCompleted.key).status, 'COMPLETED')
+  owner = pending.key
+  await hook.update([completed])
+  assert.equal(hook.current().bySession.get(pending.key).status, 'RECONCILED')
+  assert.deepEqual(seen, [[pending.key, 'one'], [pending.key, 'one']])
+  await hook.update([pending])
+  assert.equal(hook.current().bySession.get(pending.key).status, 'RECONCILED')
+  assert.equal(hook.current().canStop(pending), false)
 })

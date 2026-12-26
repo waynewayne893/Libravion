@@ -108,6 +108,7 @@ import {
   orderedManifests,
   previewHostFor,
   type AgentCapabilityManifest,
+  type AgentId,
   type HostAgentId,
 } from './agentCapability'
 import {
@@ -168,6 +169,7 @@ import './alpha2.css'
 
 // A fresh object for each edit distinguishes retyped text from the submitted revision.
 type Draft = { text: string; request?: string }
+type CodexIssue = { kind: 'send' | 'cancel' | 'preflight'; request: string | null }
 function previewDraftKey(session: PreviewSession) {
   return JSON.stringify([session.agent, session.id, session.nativeSessionId])
 }
@@ -249,6 +251,7 @@ export function Desktop() {
   )
   const [nowMs, setNowMs] = useState(() => Date.now())
   const [drafts, setDrafts] = useState<Record<number, Draft>>({})
+  const [codexIssues, setCodexIssues] = useState<Record<number, CodexIssue | null>>({})
   const [delta, setDelta] = useState('')
   const [light, setLight] = useState(() => localStorage.getItem('libravion.theme') === 'light')
   const [activePreview, setActivePreviewState] = useState<{ agent: PreviewAgent; id: string } | null>(null)
@@ -318,6 +321,16 @@ export function Desktop() {
 
   const project = data?.projects.find(p => p.id === data.project)
   const session = data?.sessions.find(s => s.id === data.session)
+  const issue = session && codexIssues[session.id]
+  // A lost invoke response is not a negative receipt. When navigation later
+  // exposes the owning ledger, settle only that request and that draft revision.
+  useEffect(() => {
+    if (!session || !issue?.request || !data?.turns.some(turn =>
+      turn.requestId === issue.request && turn.state === 'completed')) return
+    const id = session.id
+    setCodexIssues(prev => prev[id] === issue ? { ...prev, [id]: null } : prev)
+    setDrafts(prev => prev[id]?.request === issue.request ? { ...prev, [id]: { text: '' } } : prev)
+  }, [data, session, issue])
   const projectBinding = project ? workspaceBindings[project.id] : undefined
   const continuityGate = useRef(createRequestGate())
   const inspectGate = useRef(createRequestGate())
@@ -863,11 +876,11 @@ export function Desktop() {
       })
     invoke<{ noProvider?: boolean }>('gui_test_mode')
       .then(mode => {
-        if (current) setNoProviderMode(mode?.noProvider === true)
+        if (current && typeof mode?.noProvider === 'boolean') setNoProviderMode(mode.noProvider)
       })
       .catch(() => {
-        // Older hosts/tests without the command keep normal operation.
-        if (current) setNoProviderMode(false)
+        // A missing mode receipt is not authorization to start a connection.
+        if (current) setAutoConnectNote('未能核对本机连接权限，请重新打开应用。')
       })
     return () => {
       current = false
@@ -908,7 +921,7 @@ export function Desktop() {
   // One limited reconnect only after a confirmed old-process exit and with no
   // pending/unknown turn. It connects (no message resend) and never loops.
   useEffect(() => {
-    if (noProviderMode) return
+    if (noProviderMode !== false) return
     if (autoReconnectUsed.current || autoReconnectInFlight.current) return
     const blocker = codexAutoReconnectBlock({
       activityState,
@@ -1138,12 +1151,13 @@ export function Desktop() {
       setActivityState(prev => markCancelInvokeAccepted(prev, binding))
     } catch (e) {
       if (owner !== codexRequest.current || !owner.ownsStop(binding)) return
-      setError(`取消请求失败：${String(e)}`)
+      setCodexIssues(prev => ({ ...prev, [binding.sessionId]: { kind: 'cancel', request: binding.requestId } }))
+      setError('取消请求失败：' + String(e))
     }
   }
 
   async function connectCodex() {
-    if (noProviderMode) {
+    if (noProviderMode !== false) {
       throw new Error('无 Provider GUI 测试模式已禁用 Codex 连接（LIBRAVION_GUI_NO_PROVIDER=1）')
     }
     if (!chatAdmitted) {
@@ -1336,9 +1350,32 @@ export function Desktop() {
         busy: false,
         submittingSessionId: streamingSessionId,
         projectId: codexActivityOrigin.projectId,
-      }).filter(item => item.activity !== undefined)
+      }).filter(item => item.activity !== undefined || codexIssues[Number(item.sourceId)]?.kind === 'send')
     : []
-  const allSessions = [...unifiedCodex, ...backgroundCodex, ...unifiedHost]
+  // An invoke error with neither a matching native event nor a journal row
+  // is not proof of non-delivery. Suppress older success and stop controls
+  // until the owning session can be re-read. Do not manufacture a task ID.
+  const codexSessions = [...unifiedCodex, ...backgroundCodex].map((item): UnifiedSession => {
+    const problem = codexIssues[Number(item.sourceId)]
+    if (problem?.kind !== 'send' || item.activity?.requestId === problem.request) return item
+    return { ...item, status: 'needs_human',
+      activity: { stage: 'unknown', requestId: null, startedAt: null, finishedAt: null } }
+  })
+  const allSessions = [...codexSessions, ...unifiedHost]
+  const offline = noProviderMode || agentAuth?.noProviderMode || preview.snapshot?.noProviderMode
+  const modeHint = offline ? '离线模式下可查看记录和编辑草稿。'
+    : noProviderMode === null ? '尚未确认本机连接权限，暂时无法发送。' : ''
+  const previewHostHint = modeHint || (!preview.snapshot || preview.snapshot.closed || preview.snapshot.storeError
+    ? '暂时无法核对本机会话，请检查连接。' : '')
+  function composerBlock(agent: AgentId) {
+    if (agent === 'codex') return modeHint || (busy || stopBlocked || !profileAdmitted ||
+      activityState.phase === 'process_unknown' ? 'Codex 暂时无法开始新会话。' : '')
+    const state = preview.snapshot?.agents[hostAgentOf(agent)]
+    if (previewHostHint) return previewHostHint
+    if (preview.busy) return '另一个会话正在执行，请等待其完成。'
+    if (state?.authState === 'needsLogin') return '请先在「Agent 与账户」中核对登录。'
+    return state?.blocked === false && !state.connecting ? '' : '暂时无法开始新会话，请检查连接。'
+  }
   const unifiedSessions = allSessions.filter(item => !item.lifecycle?.archived)
   const archivedSessions = allSessions.filter(item => item.lifecycle?.archived)
   const sessionGroups = groupUnifiedSessions(unifiedSessions)
@@ -1348,7 +1385,7 @@ export function Desktop() {
       ? 'codex:' + session.id
       : null
   const workbench = useWorkbenchActivity(unifiedSessions, activityState, nowMs, item => {
-    if (noProviderMode) return null
+    if (modeHint || (item.agentId !== 'codex' && previewHostHint)) return null
     if (item.agentId === 'codex') {
       const binding = activityState.activeTurnBinding
       return { kind: 'codex', runtime: activityState, capState: capabilityState,
@@ -1357,6 +1394,17 @@ export function Desktop() {
         turnActive, sentCancelKey: cancelSentRef.current }
     }
     return preview.stream ? { kind: 'preview', stream: preview.stream, cancelAvailable: preview.canCancel() } : null
+  }, (item, request) => {
+    if (item.agentId === 'codex') {
+      return data?.session === Number(item.sourceId) && data.turns.some(turn =>
+        turn.requestId === request && turn.state === 'completed')
+    }
+    const host = hostAgentOf(item.agentId)
+    const saved = previewSessions.find(row => row.id === item.sourceId && row.agent === host)
+    const last = saved?.history.at(-1)
+    return !preview.snapshot?.storeError && !!saved?.nativeSessionId && !saved.locked &&
+      last?.state === 'completed' && last.request === request && last.outcome?.requestId === request &&
+      last.outcome.sessionId === saved.nativeSessionId && !!last.outcome.runtimeId
   })
   const visibleSession = unifiedSessions.find(item => item.key === activeSessionKey)
   const execution = conversationExecution(visibleSession,
@@ -1394,29 +1442,47 @@ export function Desktop() {
           ? cursorManifest
           : dshManifest
 
-  const codexSendHint = !profileAdmitted
-    ? '当前仅准入纯文本对话模式，发送入口保持关闭。'
-    : stopBlocked
-      ? '停止状态尚未确认，禁止发送。'
-      : unresolved
-        ? '当前会话存在待确认记录，请先完成只读核对。'
-        : busy === '等待 Codex 回复' && streamingSessionId !== null && streamingSessionId !== session?.id
-          ? 'Codex 正在另一段会话中执行，请等待其完成。'
-          : catalogEpoch === null
-            ? 'Codex 尚未连接，请在「Agent 与账户」中核对。'
-            : ''
+  const receiptMissing = issue?.kind === 'send' && !unresolved &&
+    (visibleSession?.activity?.requestId !== issue.request || visibleSession.status === 'needs_human')
+  const previewState = preview.snapshot?.agents[previewAgentKey]
+  const hostReady = !previewHostHint && !preview.busy && !previewState?.connecting
+  const previewAllowed = hostReady && previewState?.blocked === false
+  const editable = previewAllowed && previewConnected && previewManifest.availability === 'ready' &&
+    previewState?.authState !== 'needsLogin' && !previewUnknown && !activePreviewSession?.configRecheckNeeded
+  const previewControls = {
+    connect: previewAllowed && !previewConnected && previewState?.install?.available === true &&
+      previewState.safeToStart === true,
+    disconnect: hostReady && previewConnected,
+    reconcile: previewAllowed && previewConnected && !!activePreviewSession?.locked &&
+      !!activePreviewSession.nativeSessionId && !!previewLastTurn?.request,
+    resume: editable && !!activePreviewSession?.nativeSessionId && !activePreviewSession.open,
+    recheck: previewAllowed && previewConnected && !previewUnknown && !!activePreviewSession?.configRecheckNeeded,
+    select: editable && !!activePreviewSession?.open,
+  }
 
-  const previewSendHint = !previewConnected
-    ? previewAgentName + ' 尚未连接，请核对登录与连接状态。'
-    : !activePreviewSession
-      ? '尚未建立 ' + previewAgentName + ' 会话。'
-      : activePreviewSession.locked
-        ? '该会话存在尚未确认的轮次，需先只读核对结果。'
-        : !activePreviewSession.open
-          ? '该会话尚未打开，请先恢复原会话或新建会话。'
-          : preview.busy
-            ? previewAgentName + ' 正在执行另一轮，请等待其完成。'
-            : ''
+  function codexSendHint(): string {
+    if (modeHint) return modeHint
+    if (receiptMissing) return '请重新打开这段会话核对记录，确认前无法再次发送。'
+    if (!profileAdmitted) return '当前仅准入纯文本对话模式，发送入口保持关闭。'
+    if (stopBlocked) return '停止状态尚未确认，禁止发送。'
+    if (unresolved) return '当前会话存在待确认记录，请先完成只读核对。'
+    if (turnActive && streamingSessionId !== null && streamingSessionId !== session?.id)
+      return 'Codex 正在另一段会话中执行，请等待其完成。'
+    return catalogEpoch === null ? 'Codex 尚未连接，请在「Agent 与账户」中核对。' : ''
+  }
+
+  function previewSendHint(): string {
+    if (previewHostHint) return previewHostHint
+    if (previewState?.blocked) return '该连接已隔离，请在「Agent 与账户」中核对。'
+    if (previewState?.authState === 'needsLogin') return '请在「Agent 与账户」中核对登录。'
+    if (!previewConnected) return previewAgentName + ' 尚未连接，请核对登录与连接状态。'
+    if (previewUnknown) return '该会话存在尚未确认的轮次，需先只读核对结果。'
+    if (activePreviewSession?.configRecheckNeeded) return '模型设置待重新核对，草稿未发送。'
+    if (!activePreviewSession?.open) return '该会话尚未打开，请先恢复原会话或新建会话。'
+    if (preview.busy) return previewAgentName + ' 正在执行另一轮，请等待其完成。'
+    if (!previewControls.select || !previewState?.next) return '暂时无法发送，请检查连接和模型设置。'
+    return ''
+  }
 
   const codexView: CodexSessionViewModel | null =
     activePreview || !session || !workspaceReady
@@ -1424,6 +1490,8 @@ export function Desktop() {
       : {
           title: session.name,
           draft,
+          canCheck: !modeHint && !busy && !!unresolvedTurn?.requestId,
+          canReconnect: !modeHint && !busy && !stopBlocked && chatAdmitted && adapter?.blocked === false,
           messages: codexTurnsToMessages(
             (data?.turns ?? []).map(turn => ({
               id: turn.id,
@@ -1435,14 +1503,19 @@ export function Desktop() {
           modelId: model,
           thinking: effort,
           canSend:
-            draft.trim().length > 0 &&
+            !modeHint && !receiptMissing && draft.trim().length > 0 &&
             !busy &&
             catalogEpoch !== null &&
             selection.ok &&
             !unresolved &&
             profileAdmitted &&
             !stopBlocked,
-          sendHint: codexSendHint,
+          sendHint: codexSendHint(),
+          notice: unresolved || !issue ? '' : issue.kind === 'preflight'
+            ? '消息未发送，请核对连接与模型设置。'
+            : issue.kind === 'cancel'
+              ? '停止请求尚未确认，请在活动面板核对任务状态。'
+              : '未收到发送确认。请先核对这段会话的记录，系统不会自动重发。',
           streaming: busy === '等待 Codex 回复' && streamingSessionId === session.id,
           streamingText:
             busy === '等待 Codex 回复' && streamingSessionId === session.id
@@ -1475,18 +1548,10 @@ export function Desktop() {
           activePreviewSession.model ??
           '',
         thinking: activePreviewSession.effort ?? '',
-        canSend:
-          previewDraft.trim().length > 0 &&
-          previewConnected &&
-          !preview.snapshot?.agents[previewAgentKey].blocked &&
-          Boolean(preview.snapshot?.agents[previewAgentKey].next) &&
-          !activePreviewSession.locked &&
-          !activePreviewSession.configRecheckNeeded &&
-          activePreviewSession.open &&
-          !previewUnknown &&
-          !preview.busy &&
-          !previewStreaming,
-        sendHint: activePreviewSession.configRecheckNeeded ? '模型设置待重新核对，草稿未发送。' : previewSendHint,
+        controls: previewControls,
+        canSend: previewControls.select && previewDraft.trim().length > 0 &&
+          Boolean(previewState?.next) && !previewStreaming,
+        sendHint: previewSendHint(),
         streaming: previewStreamTargetsSession(preview.stream, activePreviewSession.agent, activePreviewSession.id),
         cancelPending: previewStreamTargetsSession(preview.stream, activePreviewSession.agent, activePreviewSession.id) &&
           preview.stream!.cancelRegistered,
@@ -1501,7 +1566,7 @@ export function Desktop() {
         unknownOutcome: previewUnknown
           ? { detail: '结果待核对。只有本次请求的确认记录才能解除锁定。' }
           : null,
-        lockedNotice: activePreviewSession.locked
+        lockedNotice: activePreviewSession.locked && !previewHostHint && !previewState?.blocked
           ? '该会话存在尚未确认的轮次，需先只读核对结果（不会重发）。'
           : '',
         manifest: previewManifest,
@@ -1585,20 +1650,22 @@ export function Desktop() {
     effortOverride: string,
     submitted = drafts[target.id],
   ) {
-    if (!profileAdmitted) throw new Error('真实环境仅准入纯文本对话模式。')
-    if (stopBlocked || activityState.phase === 'process_unknown') {
-      throw new Error('当前存在未证实的停止状态或未确认退出的进程，禁止发送。')
-    }
-    if (catalogEpoch === null) throw new Error('Codex 尚未连接本地运行时，请稍候重试。')
     const validated = validateSelection(models, modelOverride, effortOverride || null)
-    if (!validated.ok) throw new Error(validated.reason)
-    let unresolvedRequest: string | undefined
+    const id = target.id
+    if (modeHint || !profileAdmitted || stopBlocked || activityState.phase === 'process_unknown' ||
+        catalogEpoch === null || !validated.ok || working.current) {
+      setCodexIssues(prev => ({ ...prev, [id]: { kind: 'preflight', request: null } }))
+      return false
+    }
+    setCodexIssues(prev => prev[id] ? { ...prev, [id]: null } : prev)
+    const requestId = crypto.randomUUID()
+    let unconfirmed = false
+    let committed = false
     const sent = await run('等待 Codex 回复', async () => {
       const sessionId = target.id
       setCodexActivityOrigin(target)
       cancelSentRef.current = null
       setSentCancelKey(null)
-      const requestId = crypto.randomUUID()
       const owner = createCodexRequest(runtime.current, sessionId, requestId)
       codexRequest.current = owner
       setStreamingSessionId(sessionId)
@@ -1612,9 +1679,6 @@ export function Desktop() {
           effort: validated.effort,
           prompt,
         })
-        // The draft is cleared only after the message really left the workspace.
-        if (submitted) setDrafts(prev =>
-          prev[sessionId] === submitted ? { ...prev, [sessionId]: { text: '' } } : prev)
       } finally {
         owner.settle()
         cancelSentRef.current = null
@@ -1624,24 +1688,26 @@ export function Desktop() {
         await backgroundNavigation.current
         if (projectNavigationVersion.current === revision) {
           const next = await read()
-          if (next.session === sessionId && next.turns.some(turn =>
-            turn.requestId === requestId && turn.prompt === prompt &&
-            (turn.state === 'pending' || turn.state === 'unknown'))) {
-            unresolvedRequest = requestId
+          const receipt = next.session === sessionId && next.turns.find(turn =>
+            turn.requestId === requestId && turn.prompt === prompt)
+          if (receipt) {
+            committed = receipt.state === 'completed'
+            unconfirmed = receipt.state === 'pending' || receipt.state === 'unknown'
           }
           if (projectNavigationVersion.current === revision) setData(next)
         }
       }
     })
-    if (unresolvedRequest) {
-      const id = target.id
-      const request = unresolvedRequest
-      setDrafts(prev => prev[id] === submitted
-        ? { ...prev, [id]: { text: submitted?.text ?? prompt, request } }
-        : prev)
-      return 'unknown' as const
+    const delivered = committed || (sent && !unconfirmed)
+    if (submitted) {
+      setDrafts(prev => prev[id] !== submitted ? prev : { ...prev,
+        [id]: delivered ? { text: '' } : { ...submitted, request: requestId },
+      })
     }
-    return sent
+    if (!delivered) {
+      setCodexIssues(prev => ({ ...prev, [id]: { kind: 'send', request: requestId } }))
+    }
+    return unconfirmed ? 'unknown' as const : delivered
   }
 
   async function sendCodexMessage(
@@ -1652,7 +1718,7 @@ export function Desktop() {
     const prompt = text.trim()
     if (!prompt) return false
     try {
-      if (!session || !workspaceReady || activePreviewRef.current) return false
+      if (!session || !workspaceReady || activePreviewRef.current || unresolved || receiptMissing) return false
       const target = { ...session, projectId: data?.project ?? null }
       return (await sendToCodex(target, prompt, modelOverride, effortOverride)) === true
     } catch (e) {
@@ -1685,7 +1751,9 @@ export function Desktop() {
     target: PreviewSession | null = activePreviewSession,
     snapshot = preview.snapshot,
   ) {
-    if (!target || !snapshot) return null
+    if (!target || !snapshot || previewHostHint || snapshot.noProviderMode || snapshot.closed || snapshot.storeError ||
+        snapshot.agents[target.agent]?.blocked !== false || snapshot.agents[target.agent]?.authState === 'needsLogin' ||
+        !target.open || target.locked || target.archived || target.configRecheckNeeded) return null
     const prepared = await preparePreviewSelection(
       snapshot, target, modelValue, effortValue,
       async (key, value) => {
@@ -1714,7 +1782,7 @@ export function Desktop() {
     onCreated: () => void,
   ): Promise<boolean | 'unknown'> {
     const prompt = text.trim()
-    if (!prompt || !validComposerProject(projectId)) return false
+    if (!prompt || !validComposerProject(projectId) || composerBlock('codex')) return false
     const start = ++latestComposerStart.current
     const navigation = projectNavigationVersion.current
     try {
@@ -1752,7 +1820,7 @@ export function Desktop() {
     onCreated: () => void,
   ): Promise<boolean | 'unknown'> {
     const prompt = text.trim()
-    if (!prompt || !validComposerProject(projectId)) return false
+    if (!prompt || !validComposerProject(projectId) || composerBlock(previewAgentId(agent))) return false
     const start = ++latestComposerStart.current
     const navigation = projectNavigationVersion.current
     const agentName = previewAgentLabel(agent)
@@ -1839,7 +1907,7 @@ export function Desktop() {
     sessionTarget?: PreviewSession | null,
   ): Promise<boolean> {
     const prompt = text.trim()
-    if (!prompt) return false
+    if (!prompt || !previewControls.select) return false
     // A send always targets the session the user is looking at. There is no
     // fallback to another session.
     const target = sessionTarget ?? activePreviewSession
@@ -1957,7 +2025,7 @@ export function Desktop() {
   }
 
   async function checkStatus() {
-    if (!session || !unresolvedTurn?.requestId) return
+    if (!session || !unresolvedTurn?.requestId || modeHint || busy) return
     const requestId = unresolvedTurn.requestId
     await run('正在核对连接状态', async () => {
       const owner = createCodexRequest(runtime.current, session.id, requestId)
@@ -2471,6 +2539,7 @@ export function Desktop() {
         light={light}
         onToggleTheme={() => setLight(value => !value)}
         manifests={manifests}
+        composerBlock={composerBlock}
         sessions={unifiedSessions}
         workbench={workbench}
         execution={execution}
@@ -2500,9 +2569,16 @@ export function Desktop() {
         }
         onStopCodex={cancelActiveTurn}
         onStopPreview={stopPreviewTurn}
-        onPreviewConnect={agent => void connectPreviewAgent(hostAgentOf(agent))}
-        onPreviewDisconnect={agent => void disconnectPreviewAgent(hostAgentOf(agent))}
+        onPreviewConnect={agent => {
+          if (previewControls.connect && activePreviewRef.current?.agent === hostAgentOf(agent))
+            void connectPreviewAgent(hostAgentOf(agent))
+        }}
+        onPreviewDisconnect={agent => {
+          if (previewControls.disconnect && activePreviewRef.current?.agent === hostAgentOf(agent))
+            void disconnectPreviewAgent(hostAgentOf(agent))
+        }}
         onPreviewResume={(agent, id) => {
+          if (!previewControls.resume) return
           const host = hostAgentOf(agent)
           const selected = activePreviewRef.current
           if (selected?.agent === host && selected.id === id) {
@@ -2510,6 +2586,7 @@ export function Desktop() {
           }
         }}
         onPreviewReconcile={(agent, id) => {
+          if (!previewControls.reconcile) return
           const host = hostAgentOf(agent)
           const selected = activePreviewRef.current
           if (selected?.agent === host && selected.id === id) {
@@ -2517,6 +2594,7 @@ export function Desktop() {
           }
         }}
         onPreviewRecheckConfig={(agent, id) => {
+          if (!previewControls.recheck) return
           const host = hostAgentOf(agent)
           const selected = activePreviewRef.current
           if (selected?.agent !== host || selected.id !== id) return
@@ -2541,9 +2619,9 @@ export function Desktop() {
           setDshDrafts(prev => ({ ...prev, [previewDraftKey(activePreviewSession)]: { text: value } }))
         }}
         onCodexModelChange={(modelValue, effortValue) => selectModel(modelValue, effortValue)}
-        onPreviewModelChange={(modelValue, effortValue) =>
-          void applyPreviewSelection(modelValue, effortValue)
-        }
+        onPreviewModelChange={(modelValue, effortValue) => {
+          if (previewControls.select) void applyPreviewSelection(modelValue, effortValue)
+        }}
         pendingDecisions={pendingDecisions}
         onCopyDiagnosticBundle={() => void copyDiagnosticBundle()}
         diagnosticCopyState={diagnosticCopyState}

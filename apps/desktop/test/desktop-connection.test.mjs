@@ -589,6 +589,7 @@ for (const mode of ['rejected IPC', 'unknown snapshot', 'retyped', 'new session'
       assert.equal(input().props.value, mode === 'retyped' ? 'keep draft' : '', 'only remove the original revision')
       assert.equal(send().props.disabled, mode !== 'retyped')
       assert.match(textOf(root), /saved reply/)
+      assert.equal(root.findByProps({ 'data-stage': 'reconciled' }).children.join(''), '已核对')
       await click('DSH sibling')
       assert.equal(input().props.value, 'independent')
       assert.equal(calls.filter(c => c.op === 'send').length, 1)
@@ -689,6 +690,7 @@ for (const edited of [false, true]) {
       await click('Unknown turn')
       if (edited) { await write(''); await write('first turn') }
       await click('检查连接状态')
+      assert.equal(root.findByProps({ 'data-stage': 'reconciled' }).children.join(''), '已核对')
       assert.equal(box().value, edited ? 'first turn' : '')
       assert.equal(calls.length, 1)
     } finally { api.invoke = invoke; data = sessionSnapshot(1) }
@@ -739,3 +741,95 @@ test('a verified new Codex conversation opens before settlement and cannot redir
     data = sessionSnapshot(1)
   }
 })
+
+for (const outcome of ['missing', 'saved', 'pending', 'retyped']) {
+  test('a lost Codex send receipt stays with the originating editor: ' + outcome, async () => {
+    const api = globalThis.__TAURI_INTERNALS__
+    const invoke = api.invoke
+    const before = connectCalls
+    const gate = Promise.withResolvers()
+    let request
+    let count = 0
+    let returned = false
+    data = sessionSnapshot(1)
+    api.invoke = async (cmd, args) => {
+      if (cmd === 'send_text') {
+        count++
+        request = args
+        await gate.promise
+        if (outcome === 'pending') return null
+        throw new Error('hidden raw host diagnostic')
+      }
+      if (cmd === 'workspace' && args.edit?.kind === 'select') {
+        data = sessionSnapshot(args.edit.session)
+      }
+      if (cmd === 'workspace' && request && data.session === 1) {
+        const completed = returned && outcome !== 'missing'
+        if (completed || outcome === 'pending') {
+          data = { ...data, turns: [{ id: 41, requestId: request.requestId, prompt: request.prompt,
+            state: completed ? 'completed' : 'pending', reply: completed ? 'saved once' : null }] }
+        }
+        return data
+      }
+      return invoke(cmd, args)
+    }
+    try {
+      await act(async () => {
+        mounted = TestRenderer.create(React.createElement(Desktop), {
+          createNodeMock: () => ({ focus() {}, scrollIntoView() {} }),
+        })
+      })
+      const root = mounted.root
+      const click = name => act(async () => { buttonByText(root, name).props.onClick() })
+      const box = () => root.findAllByType('textarea')[0].props
+      const write = value => act(async () => { box().onChange({ target: { value } }) })
+      await waitFor(() => connectCalls === before + 1, 'fixture connection')
+      await click('Session A')
+      await write('one request')
+      await click('发送')
+      await waitFor(() => count === 1, 'submitted once')
+      if (outcome === 'retyped') {
+        await write('')
+        await write('one request')
+      }
+      if (outcome !== 'pending') {
+        await click('Session B')
+        await write('other draft')
+      }
+      await act(async () => { gate.resolve(); await gate.promise })
+      if (outcome === 'pending') {
+        assert.match(textOf(root), /系统不会自动重发/)
+        assert.equal(box().value, 'one request')
+        assert.equal(buttonByText(root, '发送').props.disabled, true)
+      } else {
+        assert.equal(box().value, 'other draft')
+        assert.doesNotMatch(textOf(root), /未收到发送确认|hidden raw host diagnostic/)
+        returned = true
+        await click('Session A')
+        if (outcome === 'missing') {
+          assert.match(textOf(root), /未收到发送确认/)
+          assert.doesNotMatch(textOf(root), /hidden raw host diagnostic/)
+          assert.equal(box().value, 'one request')
+          assert.equal(buttonByText(root, '发送').props.disabled, true)
+          assert.equal(root.findByProps({ 'data-stage': 'unknown' }).children.join(''), '状态未知')
+          await act(async () => {
+            root.findAllByType('button').find(node =>
+              node.props['aria-label']?.startsWith('全局 Agent 活动')).props.onClick()
+          })
+          const drawer = root.findByProps({ 'aria-label': '全局 Agent 活动' })
+          assert.match(textOf(drawer), /需要你处理 · 1.*Session A/)
+        } else {
+          assert.match(textOf(root), /saved once/)
+          assert.equal(root.findByProps({ 'data-stage': 'completed' }).children.join(''), '已完成')
+          assert.doesNotMatch(textOf(root), /未收到发送确认/)
+          assert.equal(box().value, outcome === 'retyped' ? 'one request' : '')
+        }
+      }
+      assert.equal(count, 1)
+    } finally {
+      gate.resolve()
+      api.invoke = invoke
+      data = sessionSnapshot(1)
+    }
+  })
+}

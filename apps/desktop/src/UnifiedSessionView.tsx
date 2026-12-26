@@ -50,6 +50,7 @@ export type UnifiedSessionViewProps = {
   onReconnect?: () => void
   onOpenDiagnostics?: () => void
   disabled?: boolean
+  selectionDisabled?: boolean
   lockedNotice?: string
   /** A blocked host operation, in fixed user copy. */
   notice?: string
@@ -83,6 +84,7 @@ export function UnifiedSessionView({
   onReconnect,
   onOpenDiagnostics,
   disabled = false,
+  selectionDisabled = false,
   lockedNotice,
   notice,
 }: UnifiedSessionViewProps) {
@@ -220,7 +222,7 @@ export function UnifiedSessionView({
               onAgentChange={() => {}}
               onModelChange={onModelChange}
               onThinkingChange={onThinkingChange}
-              disabled={disabled}
+              disabled={disabled || selectionDisabled || streaming || !!unknownOutcome || !!lockedNotice}
               idPrefix="session"
               lockAgent
             />
@@ -259,7 +261,7 @@ export function UnifiedSessionView({
           <ComposerShortcutHint {...shortcutHint} notice={lockedNotice ? '' : sendHint} />
           {composerContext}
           {lockedNotice && <p className="alpha2-compose-hint is-warning">{lockedNotice}</p>}
-          {notice && <p className="alpha2-compose-hint is-warning">{notice}</p>}
+          {notice && <p role="status" className="alpha2-compose-hint is-warning">{notice}</p>}
           {actions && <div className="alpha2-session-actions">{actions}</div>}
         </div>
       </div>
