@@ -609,8 +609,12 @@ for (const edited of [false, true]) {
     const calls = []
     data = sessionSnapshot(1)
     api.invoke = async (cmd, args) => {
-      // Session 3 belongs to this fixture. The shared select stub rebuilds only A/B.
-      if (cmd === 'workspace' && args?.edit?.kind === 'select' && args.edit.session === 3) return data
+      // Home clears SQLite selection, not the session directory or its ledger.
+      // The generic two-session fixture does not know about session 3.
+      if (cmd === 'workspace' && args?.edit?.kind === 'select') {
+        if (args.edit.session === null) return { ...data, session: null, turns: [] }
+        if (args.edit.session === 3) return data
+      }
       if (cmd === 'workspace' && args?.edit?.kind === 'session') {
         data = { ...sessionSnapshot(3), sessions: [{ id: 3, name: 'Unknown turn' }] }
         return data
@@ -646,7 +650,9 @@ for (const edited of [false, true]) {
       assert.equal(buttonByText(root, '发送').props.disabled, true)
       await click('新建会话')
       assert.equal(box().value, '')
+      assert.doesNotMatch(textOf(root), /系统不会自动重发/)
       await click('Unknown turn')
+      assert.match(textOf(root), /系统不会自动重发/)
       if (edited) { await write(''); await write('first turn') }
       await click('检查连接状态')
       assert.equal(box().value, edited ? 'first turn' : '')
