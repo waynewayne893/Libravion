@@ -28,7 +28,7 @@ export type ExecutionInput = RuntimeInput | PreviewInput |
 
 type ExecutionRecord = {
   seq: number
-  category: 'tool' | 'approval' | 'stop' | 'error'
+  category: 'tool' | 'approval' | 'stop' | 'error' | 'message'
   title: string
   detail: string
 }
@@ -36,6 +36,7 @@ type ExecutionRecord = {
 export type ExecutionVisibility = {
   stage: ActivityStage
   reply: string | null
+  publicSummary?: string
   partial: boolean
   records: readonly ExecutionRecord[]
   /** Per-event counts only. A start and an end can describe the same change. */
@@ -89,6 +90,7 @@ function projectRuntime({ scope, events }: RuntimeInput): ExecutionVisibility {
   const records: ExecutionRecord[] = []
   const changes: { seq: number; count: number }[] = []
   const chunks: string[] = []
+  const summaries: string[] = []
   const requests = new Set<number>()
   const cursor = eventCursor()
   let state = createActivityState()
@@ -107,10 +109,18 @@ function projectRuntime({ scope, events }: RuntimeInput): ExecutionVisibility {
     if (channelGap) partial = true
     if ('turnDisposition' in event && event.turnDisposition !== 'apply') continue
     const { kind, data, seq } = event
-    // No generic payload rendering. WS02 v1 exposes neither reasoning/plan
-    // bodies nor patch text. Only a dedicated reply delta may contribute text.
+    // The public summary is separate from the reply. Never render raw payloads.
     if (RUNTIME_TURN_PROGRESS_KINDS.has(kind)) {
       if (ended || turnEventDisposition(state.activeTurn, event) !== 'apply') continue
+      if (kind === 'provider.activity' && hasId(scope.threadId) && hasId(scope.turnId) &&
+          hasId(data?.itemId) && (data?.method === 'item/started' || data?.method === 'item/completed')) {
+        const done = data.method === 'item/completed'
+        const title = data.itemType === 'userMessage' ? '用户消息'
+          : data.itemType === 'agentMessage' ? '助手回复' : data.itemType === 'reasoning' ? '推理' : null
+        if (title) records.push({ seq, category: 'message', title, detail: done ? '已完成' : '开始' })
+        if (done && data.itemType === 'reasoning' && typeof data.publicSummary === 'string' &&
+            data.publicSummary.trim() && data.publicSummary.length <= 65536) summaries.push(data.publicSummary)
+      }
       if (kind === 'text.delta') {
         const text = publicReplyDelta(event)
         if (text === null) {
@@ -170,7 +180,8 @@ function projectRuntime({ scope, events }: RuntimeInput): ExecutionVisibility {
   // Native termination alone cannot prove that the turn was committed.
   const unresolved = ended || state.stopState.stopUnknown?.active
   const stage = unresolved && state.activeTurn.status === 'running' ? 'unknown' : runtimeStages[state.activeTurn.status]
-  return { stage, reply: chunks.join('') || null, partial, records, changes }
+  return { stage, reply: chunks.join('') || null, partial, records, changes,
+    ...(summaries.length ? { publicSummary: summaries.join('\n') } : {}) }
 }
 
 function projectPreview({ scope, frames }: PreviewInput): ExecutionVisibility {

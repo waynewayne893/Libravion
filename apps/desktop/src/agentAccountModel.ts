@@ -117,7 +117,7 @@ export const ACCOUNT_AGENT_FACTS: readonly AgentAccountFacts[] = [
     integrated: true,
     loginCommand: 'codex login',
     loginNote:
-      '官方入口：使用浏览器登录 ChatGPT 账号，或在终端运行 codex login。不要使用 --with-api-key，那会把计费改为按量付费 API。',
+      '使用「使用官方账号登录」完成 ChatGPT 授权。macOS 隔离聊天不继承终端登录。不要使用 --with-api-key，那会把计费改为按量付费 API。',
     billingOptions: [
       { source: 'subscription', note: 'ChatGPT 账号登录：用量计入套餐含额度' },
       { source: 'payg_api', note: 'API Key：按 API 价格计费，不占套餐额度' },
@@ -423,7 +423,7 @@ export function codexLoginView(snapshot: CodexAccountSnapshot | null): PartView 
       state: 'signed_out',
       label: LOGIN_STATE_LABELS.signed_out,
       detail:
-        'Codex 报告没有账号。官方登录入口：在终端运行 codex login（浏览器登录 ChatGPT）；不要使用 --with-api-key，那会改为按量付费 API。',
+        'Codex 报告没有账号。请点击「使用官方账号登录」，完成浏览器授权后重新连接。不要使用 --with-api-key，那会改为按量付费 API。',
       tone: 'is-blocked',
     }
   }

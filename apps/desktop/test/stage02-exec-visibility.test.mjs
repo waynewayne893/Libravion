@@ -182,3 +182,19 @@ test('preview channel binds all six identities and enforces WS02 ordering and se
   assert.equal(project(acp(frame(1, 'delta', { text: 'PRIVATE' }))).reply, null)
   assert.equal(project(acp(frame(1, 'newKind', 'PRIVATE'))).stage, 'unknown')
 })
+
+test('B1 renders only scoped public summaries and message lifecycle alongside the reply', async () => {
+  const item = { method: 'item/completed', itemType: 'reasoning', itemId: 'r',
+    publicSummary: '公开摘要', content: ['PRIVATE'], text: 'PRIVATE' }
+  const input = rt(event(1, 'turn.started'),
+    event(2, 'provider.activity', { method: 'item/completed', itemType: 'userMessage', itemId: 'u' }),
+    event(3, 'provider.activity', item),
+    event(4, 'provider.activity', { ...item, publicSummary: 'PRIVATE' }, { turnId: 'other' }),
+    event(5, 'provider.activity', { method: 'item/started', itemType: 'agentMessage', itemId: 'a' }),
+    event(6, 'text.delta', { itemId: 'a', text: '中文回复' }), event(7, 'turn.completed'),
+    event(8, 'provider.activity', { ...item, publicSummary: 'PRIVATE' }))
+  const html = await render(input)
+  for (const label of ['用户消息', '助手回复', '公开摘要', '中文回复']) assert.ok(html.includes(label), label)
+  assert.equal(project(input).reply, '中文回复')
+  assert.doesNotMatch(html + JSON.stringify(project(input)), /PRIVATE/)
+})

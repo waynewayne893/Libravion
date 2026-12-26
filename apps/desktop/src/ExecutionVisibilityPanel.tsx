@@ -12,7 +12,7 @@ const statusLabels: Record<ActivityStage, string> = {
   unknown: '状态未知', reconciling: '正在核对结果', reconciled: '已核对',
 }
 
-const icons = { tool: Wrench, approval: ShieldCheck, error: Activity, stop: Activity }
+const icons = { message: MessageSquareText, tool: Wrench, approval: ShieldCheck, error: Activity, stop: Activity }
 
 /** A read-only view of one caller-selected request. No IPC, controls, or timers. */
 export function ExecutionVisibilityPanel({ input, conversation }: {
@@ -53,7 +53,7 @@ export function ExecutionVisibilityPanel({ input, conversation }: {
         )}
         <dl>
           <div><dt><ListChecks aria-hidden="true" size={14} />执行计划</dt><dd>未报告</dd></div>
-          <div><dt><MessageSquareText aria-hidden="true" size={14} />公开思考摘要</dt><dd>未报告</dd></div>
+          <div><dt><MessageSquareText aria-hidden="true" size={14} />公开思考摘要</dt><dd>{view.publicSummary && conversationText(view.publicSummary) || '未报告'}</dd></div>
           {!records.some(record => record.category === 'tool') &&
             <div><dt><Wrench aria-hidden="true" size={14} />工具调用</dt><dd>未报告</dd></div>}
           {!records.some(record => record.category === 'approval') &&

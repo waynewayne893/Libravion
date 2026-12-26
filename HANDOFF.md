@@ -1,6 +1,15 @@
 # 当前交接
 
-## Personal MVP · B1 最终整改 · 2026-12-26
+## Personal MVP · Mac B1 首条消息与隔离登录 · 2026-12-26
+
+- [Issue #49 接管记录](https://github.com/waynewayne893/Libravion/issues/49#issuecomment-8096645225) · 输入 `4d37a41c253c0d426d1b74ef16a9b6f0b38134d8` 通过前序独立复核后，Human 真实聊天验收未通过。新候选固定 SHA、启动入口与证据摘要见 #49。
+- [√] 只读检查失败现场。工作区有 1 个会话、0 个线程绑定、0 个轮次。原发送守卫读取不存在的 `workspace-v1/runtime`，在登记和发送前失败。固定版 0.179.0 全新目录实测旧路径为 `NotFound`，B1 真实隔离工作目录通过校验。前端原先将预检拒绝也显示为未收到确认。历史日志没有完整 IPC 报文。
+- [√] Mac B1 只检查当前连接绑定的隔离目录。独立登录入口仅开放给已发现固定包的 B1 Codex，登录后重新连接。模型列表不能证明已授权。保留身份、普通订阅额度、模型、进程组互锁与禁用 Provider 的否决条件。
+- [√] 只将原生端明确证明登记前失败的请求标为未发送。回执丢失仍需核对，禁止自动重发。处理原生开始通知、流式文本和执行事件，只展示 Provider 公开摘要。临时线程续聊核对当前加载的线程、目录与已完成轮次，重启后只读历史。
+- [√] Mac ARM64 前端定向 72/72、Rust 定向 48/48。收紧临时线程复查并补测登录后重跑相关子集 6/6，计数不叠加。合成 stdio / IPC 覆盖中文两轮、额度拒绝、未登录、丢失回执及原始推理隔离。固定包仅做握手、配置审计、目录与未登录账户读取。原生 debug 构建与离线启动通过，SQLite v10 完整性检查正常，0 轮次。
+- [ ] 新版本等待独立复核和 Human 真实聊天。未进行真实登录、真实模型请求或重发。使用新隔离目录，进入「Agent 与账户」完成 Codex 官方授权、重新连接、读取账号与额度，再由 Human 在新会话手动发送新消息。仅 Human 实际聊天成功可验收。B2 / PTY 关闭，AUTH-B3 REJECTED，AUTH-B4-T1A HOLD，Stage 03–05 冻结。
+
+## 历史记录 · Personal MVP · B1 最终整改 · 2026-12-26
 
 - [Issue #49 接管记录](https://github.com/waynewayne893/Libravion/issues/49#issuecomment-8096184978) · Codex 接续 [Asuka 增量复验](https://github.com/waynewayne893/Libravion/issues/49#issuecomment-8096081183)。输入为 `integration/personal-mvp-s01-s02` 的 `6898ecc402ff4b46fb53890be75f015a1b00c81d`，候选 SHA 和复现命令见该 Issue 最终回执。
 - [√] 根进程已回收且进程组为 `EMPTY_OBSERVED` 才释放 B1 连接。首次及重复关闭共用此条件。`KNOWN_RESIDUAL`、`UNKNOWN` 在本次 Registry 生命周期内保持阻断，后台维护不能自动解锁。进程组为空仍不证明整棵进程树退出。

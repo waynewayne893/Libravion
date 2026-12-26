@@ -27,6 +27,7 @@ export type RuntimeEventData = {
   status?: string | null
   itemId?: string
   itemType?: string
+  publicSummary?: string
   method?: string
   contained?: boolean
   host?: Partial<ProcessIdentity> | null

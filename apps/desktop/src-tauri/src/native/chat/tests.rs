@@ -5621,3 +5621,90 @@ fn mac_b1_initialization_failure_retains_residual_and_unknown() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn mac_b1_checked_send_uses_isolated_cwd_and_preserves_receipts() -> Result<()> {
+    // Keep B1 flags confined to this single offline fixture process.
+    if std::env::var_os("LIBRAVION_TEST_B1_CHECKED").is_none() {
+        let status = Command::new(std::env::current_exe()?)
+            .args(["--exact", "native::chat::tests::mac_b1_checked_send_uses_isolated_cwd_and_preserves_receipts"])
+            .env("LIBRAVION_TEST_B1_CHECKED", "1")
+            .env("LIBRAVION_PERSONAL_MVP_MAC_CHAT_B1", "1")
+            .env_remove("LIBRAVION_GUI_NO_PROVIDER")
+            .status()?;
+        assert!(status.success());
+        return Ok(());
+    }
+    use crate::store::{Edit, Store};
+    use std::sync::{Arc, Mutex};
+    for mode in ["b1-stream", "b1-signed-out", "quota-false", "lost"] {
+        let base = Sandbox(crate::app_data::fixture_dir("b1-checked"));
+        let home = home::ExclusiveHome::prepare(&base.0, None)?;
+        let cwd = home.prepare_empty_cwd(&base.0, 1)?;
+        let mut cmd = Command::new("node");
+        cmd.arg(fs::canonicalize("tests/stdio-fixture.mjs")?).arg(mode)
+            .process_group(0).current_dir(&cwd).env("CODEX_HOME", &home.codex_home);
+        let mut server = Server::spawn(cmd)?;
+        server.chat = Some(Evidence {
+            cwd: Some(cwd.clone()), codex_home: Some(home.codex_home.clone()),
+            generation: 1, ..Default::default()
+        });
+        let mut registry = b1_registry();
+        registry.initialize_b1(server)?;
+        let log = Arc::new(Mutex::new(Vec::<Value>::new()));
+        let sink = log.clone();
+        registry.connection.as_mut().unwrap().events = Events::new("test".into(), move |v| {
+            sink.lock().unwrap().push(v);
+        });
+        let mut db = Store::open(Path::new(":memory:"))?;
+        db.edit(Edit::Session { project: None, name: "fixture".into() })?;
+        let core = crate::Core {
+            control: Default::default(), db: Mutex::new(db), registry: Arc::new(Mutex::new(registry)),
+            cwd: base.0.join("workspace-v1/runtime"), data_root: base.0.clone(),
+            updates: crate::updates::test_service(),
+        };
+        let request = |n: i32| crate::runtime::Request {
+            runtime_id: "test".into(), catalog_epoch: 0, session: 1,
+            request_id: format!("00000000-0000-4000-8000-{n:012}"),
+            model: "a".into(), effort: Some("high".into()),
+            prompt: if mode == "b1-stream" { "中文流式测试" } else { "hi" }.into(),
+        };
+        assert_eq!(core.cwd.read_dir().unwrap_err().kind(), std::io::ErrorKind::NotFound);
+        core.guard()?;
+        let result = core.send_checked(request(1));
+        if mode == "b1-stream" {
+            result.unwrap();
+            core.send_checked(request(2)).unwrap();
+            let snap = core.db()?.snapshot()?;
+            assert_eq!(snap["turns"].as_array().unwrap().len(), 2);
+            assert_eq!(snap["turns"][0]["prompt"], "中文流式测试");
+            assert_eq!(snap["turns"][1]["turnId"], "turn-2");
+            assert_eq!(snap["turns"][1]["reply"], "合成回复");
+            let events = log.lock().unwrap();
+            assert!(!format!("{events:?}").contains("PRIVATE"));
+            assert_eq!(events.iter().filter(|v| v["data"]["publicSummary"] == "公开摘要").count(), 2);
+            assert_eq!(events.iter().filter(|v| v["kind"] == "text.delta").count(), 4);
+            assert_eq!(events.iter().filter(|v| v["kind"] == "turn.completed").count(), 2);
+            drop(events);
+            {
+                let mut registry = core.registry.lock().unwrap();
+                let live = registry.connection.as_mut().unwrap();
+                assert!(live.verify_head("thread-1", "turn-1").is_err());
+                assert!(live.verify_head("unbound", "turn-2").is_err());
+                live.loaded.get_mut("thread-1").unwrap().cwd = Some("other".into());
+                assert!(live.prepare(Some("thread-1"), "a", Some("high")).is_err());
+            }
+            fs::write(cwd.join("unexpected"), b"blocked")?;
+            assert_eq!(core.send_checked(request(3)).unwrap_err()["reason"], "runtime");
+        } else if mode == "lost" {
+            assert_ne!(result.unwrap_err()["notSent"], true);
+            assert_eq!(core.db()?.snapshot()?["turns"][0]["state"], "unknown");
+        } else {
+            let err = result.unwrap_err();
+            assert_eq!(err["notSent"], true);
+            assert_eq!(err["reason"], if mode == "quota-false" { "quota" } else { "login" });
+            assert_eq!(core.db()?.snapshot()?["turns"], json!([]));
+        }
+    }
+    Ok(())
+}

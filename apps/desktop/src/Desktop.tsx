@@ -172,7 +172,23 @@ import './alpha2.css'
 
 // A fresh object for each edit distinguishes retyped text from the submitted revision.
 type Draft = { text: string; request?: string }
-type CodexIssue = { kind: 'send' | 'cancel' | 'preflight'; request: string | null }
+type CodexIssue = { kind: 'send' | 'cancel' | 'preflight'; request: string | null; detail?: string }
+
+// Only an explicit native pre-reservation refusal can prove non-delivery.
+function notSentNotice(error: unknown): string | null {
+  if (!error || typeof error !== 'object' || !('notSent' in error) || error.notSent !== true) return null
+  const reason = 'reason' in error ? error.reason : null
+  switch (reason) {
+    case 'login': return '未发送。请在「Agent 与账户」的 Codex 卡片选择「使用官方账号登录」，完成浏览器授权后重新连接。'
+    case 'quota': return '未发送。普通订阅额度未通过核验，请在「Agent 与账户」核对额度。'
+    case 'model': return '未发送。请重新连接并核对模型与思考强度。'
+    case 'expiredThread': return '未发送。临时线程已结束，请新建会话。本地历史仍可查看。'
+    case 'busy': return '未发送。Codex 正忙，请等待当前操作结束。'
+    case 'runtime': return '未发送。隔离运行目录或连接未通过检查，请重新连接。'
+    case 'workspace': return '未发送。工作区操作受限，请先核对更新状态。'
+    default: return '未发送。连接或会话预检未通过，请重新连接并核对设置。'
+  }
+}
 function previewDraftKey(session: PreviewSession) {
   return JSON.stringify([session.agent, session.id, session.nativeSessionId])
 }
@@ -207,7 +223,7 @@ type Snapshot = {
     state: 'completed' | 'unknown' | 'pending' | 'note'
   }[]
 }
-type Adapter = { executable: string | null; warning: string | null; blocked: boolean }
+type Adapter = { macB1Chat?: boolean; executable: string | null; warning: string | null; blocked: boolean }
 
 const titles = {
   project: '新建项目',
@@ -277,6 +293,7 @@ export function Desktop() {
   const [destination, setDestination] = useState<WorkspaceLocation>()
   // The Codex session whose turn is currently streaming, so a background turn is
   // never rendered inside an unrelated session.
+  const [submittedMessage, setSubmittedMessage] = useState<{ session: number; request: string; prompt: string } | null>(null)
   const [streamingSessionId, setStreamingSessionId] = useState<number | null>(null)
   const [codexActivityOrigin, setCodexActivityOrigin] = useState<(Item & { projectId: number | null }) | null>(null)
   // Create, select and lifecycle edits can all write SQLite selection. Reserve
@@ -1373,6 +1390,9 @@ export function Desktop() {
   // until the owning session can be re-read. Do not manufacture a task ID.
   const codexSessions = [...unifiedCodex, ...backgroundCodex].map((item): UnifiedSession => {
     const problem = codexIssues[Number(item.sourceId)]
+    if (problem?.kind === 'preflight' && problem.request && item.status !== 'needs_human') {
+      return { ...item, activity: { stage: 'notSent', requestId: problem.request, startedAt: null, finishedAt: null } }
+    }
     if (problem?.kind !== 'send' || item.activity?.requestId === problem.request) return item
     return { ...item, status: 'needs_human',
       activity: { stage: 'unknown', requestId: null, startedAt: null, finishedAt: null } }
@@ -1504,22 +1524,27 @@ export function Desktop() {
     return ''
   }
 
+  const inFlight = submittedMessage && submittedMessage.session === session?.id &&
+    !data?.turns.some(turn => turn.requestId === submittedMessage.request) ? submittedMessage : null
   const codexView: CodexSessionViewModel | null =
     activePreview || !session || !workspaceReady
       ? null
       : {
           title: session.name,
-          draft,
+          draft: inFlight && draft.trim() === inFlight.prompt ? '' : draft,
           canCheck: !modeHint && !busy && !!unresolvedTurn?.requestId,
           canReconnect: !modeHint && !busy && !stopBlocked && chatAdmitted && adapter?.blocked === false,
-          messages: codexTurnsToMessages(
+          messages: [...codexTurnsToMessages(
             (data?.turns ?? []).map(turn => ({
               id: turn.id,
               prompt: turn.prompt,
               reply: turn.reply,
               state: turn.state,
             })),
-          ),
+          ), ...(inFlight ? [{
+            id: 'codex-pending-' + inFlight.request, role: 'user' as const,
+            text: inFlight.prompt, state: 'normal' as const,
+          }] : [])],
           modelId: model,
           thinking: effort,
           canSend:
@@ -1532,7 +1557,7 @@ export function Desktop() {
             !stopBlocked,
           sendHint: codexSendHint(),
           notice: unresolved || !issue ? '' : issue.kind === 'preflight'
-            ? '消息未发送，请核对连接与模型设置。'
+            ? issue.detail ?? '消息未发送，请核对连接与模型设置。'
             : issue.kind === 'cancel'
               ? '停止请求尚未确认，请在活动面板核对任务状态。'
               : '未收到发送确认。请先核对这段会话的记录，系统不会自动重发。',
@@ -1683,6 +1708,7 @@ export function Desktop() {
     setCodexIssues(prev => prev[id] ? { ...prev, [id]: null } : prev)
     const requestId = crypto.randomUUID()
     let unconfirmed = false
+    let refusal: string | null = null
     let committed = false
     const sent = await run('等待 Codex 回复', async () => {
       const sessionId = target.id
@@ -1692,6 +1718,7 @@ export function Desktop() {
       const owner = createCodexRequest(runtime.current, sessionId, requestId)
       codexRequest.current = owner
       setStreamingSessionId(sessionId)
+      setSubmittedMessage({ session: sessionId, request: requestId, prompt })
       try {
         await invoke('send_text', {
           session: sessionId,
@@ -1702,6 +1729,9 @@ export function Desktop() {
           effort: validated.effort,
           prompt,
         })
+      } catch (error) {
+        refusal = notSentNotice(error)
+        throw refusal ?? error
       } finally {
         owner.settle()
         cancelSentRef.current = null
@@ -1722,7 +1752,13 @@ export function Desktop() {
         }
       }
     })
+    setSubmittedMessage(null)
     const delivered = committed || (sent && !unconfirmed)
+    if (!committed && !unconfirmed && refusal) {
+      const detail: string = refusal
+      setCodexIssues(prev => ({ ...prev, [id]: { kind: 'preflight', request: requestId, detail } }))
+      return false
+    }
     if (submitted) {
       setDrafts(prev => prev[id] !== submitted ? prev : { ...prev,
         [id]: delivered ? { text: '' } : { ...submitted, request: requestId },
@@ -2149,6 +2185,7 @@ export function Desktop() {
   }
   const agentAccountPanel = (
     <AgentAccountCenter
+      macB1Chat={adapter?.macB1Chat === true}
       googleIdentity={googleIdentity}
       manifests={manifests}
       {...accountHost}

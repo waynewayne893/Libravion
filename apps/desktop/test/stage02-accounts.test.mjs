@@ -315,6 +315,14 @@ test('unavailable CLI refresh rechecks host discovery only and non-Windows nativ
     assert.match(textOf(root()), /当前系统上不支持 Google 登录/)
     assert.equal(find('agent-account-read-codex').props.disabled, true)
     assert.equal(find('agent-account-probe-cursor-agent').props.disabled, true)
+    await update({ ...props, macB1Chat: true })
+    assert.equal(find('agent-account-read-codex').props.disabled, false)
+    await click(root().findByProps({ 'aria-label': '更多操作（Codex）' }))
+    assert.equal(find('agent-account-login-codex').props.disabled, false)
+    assert.equal(find('agent-account-probe-cursor-agent').props.disabled, true)
+    assert.match(textOf(root()), /不支持 Google 登录/)
+    await update({ ...props, macB1Chat: true, noProviderMode: true })
+    assert.equal(find('agent-account-login-codex').props.disabled, true)
     assert.deepEqual(calls, [])
   } finally {
     delete globalThis.isTauri

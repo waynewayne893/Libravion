@@ -223,9 +223,13 @@ impl Evidence {
         let ok = match v.get("method") {
             None => v.get("id").is_some(),
             Some(method) if v.get("id").is_none() && !self.h1_only_rpc && !self.h2_auth_only && !self.h3_account_only => match method.as_str() {
-                Some("turn/completed" | "item/agentMessage/delta" | "item/reasoning/textDelta") => {
-                    true
-                }
+                // Passive notifications from the pinned v2 server. Never grant
+                // a request, tool, billing decision or thread admission here.
+                Some("thread/started" | "thread/status/changed" | "thread/readState/changed"
+                    | "thread/tokenUsage/updated" | "thread/name/updated"
+                    | "account/rateLimits/updated" | "turn/started" | "turn/completed"
+                    | "item/agentMessage/delta" | "item/reasoning/summaryPartAdded"
+                    | "item/reasoning/summaryTextDelta" | "item/reasoning/textDelta") => true,
                 Some("item/started" | "item/completed") => matches!(
                     v["params"]["item"]["type"].as_str(),
                     Some("agentMessage" | "userMessage" | "reasoning" | "plan")
@@ -376,6 +380,26 @@ pub(super) fn launch_official_b1(
 }
 
 impl Registry {
+    pub(crate) fn check_b1_cwd(&self) -> Result<()> {
+        let chat = self.connection.as_ref().and_then(|s| s.chat.as_ref())
+            .ok_or("未连接隔离聊天运行时")?;
+        let cwd = chat.cwd.as_deref().ok_or("缺少受控工作目录")?;
+        let base = chat.codex_home.as_deref().and_then(Path::parent).ok_or("缺少专属目录")?;
+        let runtime = base.join(format!("runtime-{}", chat.generation));
+        if cwd != runtime.join("cwd") || home::validate_path(cwd, None)? != cwd
+            || cwd.read_dir()?.next().is_some()
+        {
+            return Err("受控工作目录不匹配或非空".into());
+        }
+        trust::private_dir(&runtime)?;
+        for name in [".git", ".codex", "AGENTS.md", "codex.toml"] {
+            if !matches!(runtime.join(name).symlink_metadata(), Err(e) if e.kind() == std::io::ErrorKind::NotFound) {
+                return Err("受控工作目录包含未授权项目标记".into());
+            }
+        }
+        Ok(())
+    }
+
     pub(super) fn initialize_b1(&mut self, server: Server) -> Result<()> {
         // Own the child before any post-spawn validation. Failed cleanup must
         // keep the same reconnect guard as an explicit disconnect.

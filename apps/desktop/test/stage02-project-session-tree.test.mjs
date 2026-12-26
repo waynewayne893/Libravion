@@ -358,3 +358,86 @@ for (const { latest, first, previewProject } of crossHostCases) {
     }
   })
 }
+
+for (const outcome of ['stream', 'login', 'lost']) {
+  test('B1 first message keeps the correct receipt and draft: ' + outcome, async () => {
+    const api = globalThis.__TAURI_INTERNALS__
+    const original = api.invoke
+    directory = fixture()
+    selected = project = hold = null
+    hostOps = []
+    edits = []
+    preview = { schema: 1, mode: 'persistent-preview', noProviderMode: false,
+      autoStartDone: true, agents: {}, sessions: [] }
+    const gate = Promise.withResolvers()
+    const calls = []
+    const turns = []
+    const prompt = '中文流式测试'
+    let channel
+    api.invoke = async (cmd, args) => {
+      if (cmd === 'gui_test_mode') return { noProvider: false }
+      if (cmd === 'adapter') return { executable: 'fixture', blocked: false, macB1Chat: true }
+      if (cmd === 'harness_capabilities') return {
+        version: 1, profiles: ['chatOnly', 'engineeringReadOnly', 'controlledWorkspaceWrite', 'controlledToolExecution']
+          .map(profile => ({ profile, available: profile === 'chatOnly' })),
+        nativeApproval: false, fileAccess: false, tools: false, engineeringDispatch: false,
+        cancelActiveTurn: true, strictMediumVerified: false,
+      }
+      if (cmd === 'connect') {
+        channel = args.events
+        return { runtimeId: 'fixture', epoch: 1, models: [
+          { id: 'a', model: 'a', displayName: 'A', reasoningCapability: 'supported',
+            supportedReasoningEfforts: [{ value: 'high', description: 'high' }], defaultReasoningEffort: 'high' },
+        ] }
+      }
+      if (cmd === 'workspace') {
+        if (args.edit?.kind === 'session') {
+          selected = 5
+          directory.push(row(5, null, '新会话'))
+        }
+        return { ...snapshot(), turns: structuredClone(turns) }
+      }
+      if (cmd !== 'send_text') return original(cmd, args)
+      calls.push(args)
+      if (outcome === 'login') throw { notSent: true, reason: 'login' }
+      if (outcome === 'lost') throw Error('missing IPC receipt')
+      const emit = (seq, kind, data = null) => channel.onmessage({
+        version: 1, seq, kind, data, runtimeId: args.runtimeId, sessionId: args.session,
+        requestId: args.requestId, threadId: 'thread', turnId: 'turn',
+      })
+      emit(1, 'turn.started')
+      emit(2, 'text.delta', { itemId: 'a', text: '流式' })
+      await gate.promise
+      turns.push({ id: 1, prompt, reply: '流式回复', requestId: args.requestId, state: 'completed' })
+      emit(3, 'turn.completed')
+    }
+    try {
+      await mount(false)
+      const shell = () => root.find(n => typeof n.props.onStartCodexSession === 'function').props
+      let sent
+      await act(async () => { sent = shell().onStartCodexSession(prompt, 'a', 'high', null, () => {}) })
+      assert.equal(calls.length, 1)
+      assert.equal(calls[0].prompt, prompt)
+      if (outcome === 'stream') {
+        const live = shell().codexView
+        assert.equal(live.draft, '')
+        assert.equal(live.messages.at(-1).text, prompt)
+        assert.equal(live.streamingText, '流式')
+        await act(async () => gate.resolve())
+        assert.equal(await sent, true)
+        assert.deepEqual(shell().codexView.messages.map(m => m.text), [prompt, '流式回复'])
+        assert.equal(shell().codexView.draft, '')
+      } else {
+        assert.equal(await sent, false)
+        assert.equal(shell().codexView.draft, prompt)
+        assert.match(shell().codexView.notice, outcome === 'login' ? /未发送.*官方账号登录/ : /未收到发送确认/)
+        assert.equal(shell().execution.stage, outcome === 'login' ? 'notSent' : 'unknown')
+        if (outcome === 'lost') assert.equal(shell().codexView.canSend, false)
+      }
+      assert.equal(calls.length, 1)
+    } finally {
+      gate.resolve()
+      api.invoke = original
+    }
+  })
+}

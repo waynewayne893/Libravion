@@ -651,6 +651,19 @@ fn open_default_browser(_: &openidconnect::url::Url) -> Result<(), Failure> {
 }
 
 pub(crate) fn open_codex_browser(url: &url::Url) -> bool {
+    // Only native::login passes a validated official OAuth URL here.
+    #[cfg(target_os = "macos")]
+    {
+        use std::process::{Command, Stdio};
+        Command::new("/usr/bin/open")
+            .args(["--", url.as_str()])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success())
+    }
+    #[cfg(not(target_os = "macos"))]
     open_default_browser(url).is_ok()
 }
 

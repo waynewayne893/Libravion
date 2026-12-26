@@ -204,6 +204,10 @@ for await (const line of createInterface({ input: process.stdin })) {
       break
     case 'account/read':
       accounts++
+      if (mode === 'b1-signed-out') {
+        respond({ account: null, requiresOpenaiAuth: true })
+        break
+      }
       if (macChat) {
         const isApi = mode === 'api-key-account' || (mode === 'logout' && accounts > 2)
         const changedAcct = mode === 'account-changed' && accounts > 2
@@ -261,7 +265,8 @@ for await (const line of createInterface({ input: process.stdin })) {
       if (mode==='notice') emit({method:'turn/started',params:{threadId:params.threadId,turn:{id:'external'}}})
       assert.ok(history.has(params.threadId))
       const busy = mode === 'racing' || (mode === 'active' && started > 0)
-      respond({thread:{id:params.threadId,status:{type:busy?'active':'idle'},turns:[]}})
+      respond({thread:{id:params.threadId,status:{type:busy?'active':'idle'},turns:[],
+        ...(macChat ? { ephemeral: true, modelProvider: 'openai', cwd: admitted.get(params.threadId)?.cwd } : {})}})
       break
     case 'thread/resume':
       if (mode === 'invalid' || (mode === 'loaded' && history.has(params.threadId))) {
@@ -302,7 +307,7 @@ for await (const line of createInterface({ input: process.stdin })) {
       } else if (mode === 'no_echo') {
         echoedEffort = null
       }
-      admitted.set(threadId, { model: params.model, effort: reqEffort })
+      admitted.set(threadId, { model: params.model, effort: reqEffort, cwd: params.cwd })
       const startResp = {
         model: params.model,
         cwd:mode==='engineering-drift'?'other':params.cwd,
@@ -327,6 +332,7 @@ for await (const line of createInterface({ input: process.stdin })) {
       else if (mode === 'isolated-string') startResp.isolatedDynamicTools = 'true'
       else if (mode !== 'legacy-omit-isolated') startResp.isolatedDynamicTools = true
       respond(startResp)
+      if (mode === 'b1-stream') emit({ method: 'thread/started', params: { thread: startResp.thread } })
       break
     }
     case 'turn/interrupt':
@@ -366,6 +372,33 @@ for await (const line of createInterface({ input: process.stdin })) {
       assert.deepEqual(params.sandboxPolicy,{type:'readOnly',networkAccess:false})
       if (engineering) assert.equal(params.approvalsReviewer,'user')
       else assert.deepEqual(params.environments, [])
+      if (mode==='b1-stream') {
+        assert.equal(params.summary, 'auto')
+        assert.equal(params.serviceTierForTurn, 'default')
+        assert.equal(params.input[0].text, '中文流式测试')
+        const turn = { id: turnId, status: 'inProgress' }
+        const send = (method, extra) => emit({ method, params: { threadId, turnId, ...extra } })
+        send('thread/status/changed', { status: { type: 'active' } })
+        send('turn/started', { turn })
+        send('item/started', { item: { type: 'userMessage', id: 'u' } })
+        respond({ turn })
+        send('item/completed', { item: { type: 'userMessage', id: 'u', clientId: params.clientUserMessageId } })
+        send('item/started', { item: { type: 'reasoning', id: 'r' } })
+        send('item/reasoning/textDelta', { itemId: 'r', delta: 'PRIVATE' })
+        send('item/reasoning/summaryPartAdded', { itemId: 'r', summaryIndex: 0 })
+        send('item/reasoning/summaryTextDelta', { itemId: 'r', summaryIndex: 0, delta: '公开摘要' })
+        send('item/reasoning/summaryTextDelta', { itemId: 'r', turnId: 'foreign', delta: 'PRIVATE' })
+        send('item/completed', { item: { type: 'reasoning', id: 'r', content: ['PRIVATE'],
+          summary: started === 1 ? ['公开摘要'] : [] } })
+        send('thread/tokenUsage/updated', {})
+        send('account/rateLimits/updated', {})
+        send('item/started', { item: { type: 'agentMessage', id: 'a' } })
+        for (const delta of ['合成', '回复']) send('item/agentMessage/delta', { itemId: 'a', delta })
+        send('item/completed', { item: { type: 'agentMessage', id: 'a', text: '合成回复' } })
+        history.get(threadId).push({ ...saved, id: turnId })
+        send('turn/completed', { turn: { id: turnId, status: 'completed' } })
+        break
+      }
       if (mode!=='desktop') assert.deepEqual(params.input, [{ type: 'text', text: 'hi', text_elements: [] }])
       assert.equal(params.effort ?? null, admittedThread.effort)
       if (mode==='forbidden' || mode==='tool-command') {

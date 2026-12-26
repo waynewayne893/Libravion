@@ -312,6 +312,7 @@ fn adapter(core: State<'_, Core>) -> Ipc<Value> {
     let status = native::access_status();
     Ok(json!({
         "provider": "codex",
+        "macB1Chat": native::personal_mac_b1_chat_enabled() && r.codex.is_some(),
         "executable": r.codex,
         "warning": status.warning,
         "blocked": status.blocked
@@ -352,35 +353,29 @@ async fn send_text(
     model: String,
     effort: Option<String>,
     prompt: String,
-) -> Ipc<()> {
-    let guard = app
-        .state::<Core>()
-        .updates
-        .begin_agent_operation()
-        .map_err(|e| e)?;
+) -> std::result::Result<(), Value> {
+    let guard = app.state::<Core>().updates.begin_agent_operation()
+        .map_err(|_| json!({"notSent":true, "reason":"workspace"}))?;
     tauri::async_runtime::spawn_blocking(move || {
         let _guard = guard;
-        let core = app.state::<Core>();
-        core.guard()?;
-        core.execute(runtime::Request {
-            session,
-            runtime_id,
-            catalog_epoch,
-            request_id,
-            model,
-            effort,
-            prompt,
+        app.state::<Core>().send_checked(runtime::Request {
+            session, runtime_id, catalog_epoch, request_id, model, effort, prompt,
         })
-        .map_err(|e| e.to_string())
     })
     .await
-    .map_err(|_| "发送状态未知，请核对会话")?
+    .map_err(|_| json!("发送状态未知，请核对会话"))?
 }
 
 impl Core {
     fn guard(&self) -> Ipc<()> {
         harness::admit_live(harness::Profile::ChatOnly).map_err(|e| e.to_string())?;
         let access = native::access_status();
+        #[cfg(target_os = "macos")]
+        if !access.blocked && native::personal_mac_b1_chat_enabled() {
+            // B1 never launches in the generic workspace-v1/runtime directory.
+            let registry = self.registry.try_lock().map_err(|_| "Codex 正忙")?;
+            return registry.check_b1_cwd().map_err(|e| e.to_string());
+        }
         if access.blocked
             || self
                 .cwd

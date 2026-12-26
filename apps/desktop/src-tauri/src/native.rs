@@ -376,6 +376,8 @@ struct AdmittedThread {
     network_access: bool,
     reasoning_effort: Option<String>,
     #[cfg(target_os = "macos")]
+    last_completed: Option<String>,
+    #[cfg(target_os = "macos")]
     isolated_dynamic_tools: bool,
     #[cfg(target_os = "macos")]
     ephemeral: bool,
@@ -685,6 +687,7 @@ fn desktop_runtime() -> Option<PathBuf> {
 }
 
 impl Server {
+    #[cfg(not(target_os = "macos"))]
     fn open(exe: &Path, dir: &Path) -> Result<Self> {
         Self::launch(exe, dir, None)
     }
@@ -1014,13 +1017,11 @@ impl Server {
                                 | "item/commandExecution/outputDelta"
                                 | "item/completed"
                                 | "item/agentMessage/delta"
+                                | "item/reasoning/summaryTextDelta"
                                 | "turn/completed"
                         )
                     )
                 {
-                    if v["params"]["item"]["type"] == "reasoning" {
-                        continue;
-                    }
                     if self.early.len() >= 64 {
                         return Err("提前通知过多".into());
                     }
@@ -1304,7 +1305,13 @@ impl Server {
                 return Err("线程、模型或隔离策略不匹配，未发送".into());
             }
             #[cfg(target_os = "macos")]
-            if is_mac_chat && (!admitted.isolated_dynamic_tools || !admitted.ephemeral) {
+            if is_mac_chat
+                && (!admitted.isolated_dynamic_tools
+                    || !admitted.ephemeral
+                    || t["ephemeral"] != true
+                    || t["cwd"].as_str() != admitted.cwd.as_deref()
+                    || t["modelProvider"] != "openai")
+            {
                 return Err("已加载线程未处于隔离临时模式，禁止继续发送".into());
             }
             let effective = match &admitted.reasoning_effort {
@@ -1355,6 +1362,7 @@ impl Server {
                         sandbox_type: "readOnly".to_owned(),
                         network_access: false,
                         reasoning_effort: echoed,
+                        last_completed: None,
                         isolated_dynamic_tools: true,
                         ephemeral: true,
                         cwd: Some(cwd.to_string_lossy().into_owned()),
@@ -1429,6 +1437,8 @@ impl Server {
                     network_access: false,
                     reasoning_effort: echoed,
                     #[cfg(target_os = "macos")]
+                    last_completed: None,
+                    #[cfg(target_os = "macos")]
                     isolated_dynamic_tools: false,
                     #[cfg(target_os = "macos")]
                     ephemeral: false,
@@ -1481,6 +1491,16 @@ impl Server {
         Ok(latest)
     }
     pub fn verify_head(&mut self, thread: &str, last: &str) -> Result<()> {
+        #[cfg(target_os = "macos")]
+        if self.chat.is_some() {
+            // 0.179.0 forbids turns/list on ephemeral threads. prepare()
+            // already checked the live thread ID, idle state and admission.
+            let admitted = self.loaded.get(thread).ok_or("临时线程未准入")?;
+            if !admitted.ephemeral || admitted.last_completed.as_deref() != Some(last) {
+                return Err("临时线程与本地已完成轮次不一致，未发送".into());
+            }
+            return Ok(());
+        }
         if self.latest(thread, false)?["id"] != last {
             return Err("原生轮次与本地记录不一致，未发送".into());
         }
@@ -1580,6 +1600,10 @@ impl Server {
         if let Some(eff) = effort {
             params["effort"] = json!(eff);
         }
+        #[cfg(target_os = "macos")]
+        if self.chat.is_some() {
+            params["summary"] = json!("auto");
+        }
         let r = self.call("turn/start", params)?;
         let turn = field(&r["turn"], "id")?;
         self.events.turn = Some(turn.to_owned());
@@ -1602,6 +1626,7 @@ impl Server {
         let mut seen = std::collections::HashSet::new();
         let deadline = Instant::now() + Duration::from_secs(120);
         let mut reply = String::new();
+        let mut summaries = HashMap::<String, String>::new();
         let mut interrupt_ready = false;
         loop {
             let v = match early.next() {
@@ -1646,6 +1671,20 @@ impl Server {
                 self.events
                     .data("turn.terminated", json!({"status":p["turn"]["status"]}));
             }
+            // Only the public summary channel is eligible. Raw reasoning
+            // textDelta and item.content never enter the UI or the ledger.
+            if v["method"] == "item/reasoning/summaryTextDelta"
+                && p["threadId"] == thread && p["turnId"] == turn
+            {
+                let id = field(p, "itemId")?;
+                if let Some(buf) = summaries.get_mut(id) {
+                    let delta = field(p, "delta")?;
+                    if buf.len() + delta.len() <= 64 * 1024 {
+                        buf.push_str(delta);
+                    }
+                }
+                continue;
+            }
             if p["threadId"] == thread
                 && p["turnId"] == turn
                 && matches!(
@@ -1678,11 +1717,22 @@ impl Server {
                 if (kind == "userMessage" && v["method"] == "item/completed") || kind == "agentMessage" {
                     interrupt_ready = true;
                 }
-                if matches!(kind, "agentMessage" | "userMessage") {
-                    self.events.data(
-                        "provider.activity",
-                        json!({"method":v["method"],"itemType":kind,"itemId":id}),
-                    );
+                if matches!(kind, "agentMessage" | "userMessage" | "reasoning") {
+                    let mut data = json!({"method":v["method"],"itemType":kind,"itemId":id});
+                    if kind == "reasoning" {
+                        if v["method"] == "item/started" {
+                            summaries.insert(id.to_owned(), String::new());
+                        } else {
+                            let delta = summaries.remove(id).unwrap_or_default();
+                            let summary = item["summary"].as_array().map(|parts| {
+                                parts.iter().filter_map(Value::as_str).collect::<Vec<_>>().join("\n")
+                            }).filter(|s| !s.trim().is_empty()).unwrap_or(delta);
+                            if !summary.trim().is_empty() && summary.len() <= 64 * 1024 {
+                                data["publicSummary"] = json!(summary);
+                            }
+                        }
+                    }
+                    self.events.data("provider.activity", data);
                 }
             }
             if v["method"] == "turn/completed"
@@ -1712,7 +1762,14 @@ impl Server {
                     self.job.as_ref().unwrap().complete()?;
                     return Ok((turn.into(), reply))
                 }
-                Event::Done if !reply.trim().is_empty() => return Ok((turn.into(), reply)),
+                Event::Done if !reply.trim().is_empty() => {
+                    #[cfg(target_os = "macos")]
+                    if self.chat.is_some() {
+                        self.loaded.get_mut(thread).ok_or("临时线程未准入")?
+                            .last_completed = Some(turn.to_owned());
+                    }
+                    return Ok((turn.into(), reply));
+                }
                 Event::Done => return Err("未收到完整的文本消息".into()),
                 Event::Skip => {}
             }
@@ -2423,13 +2480,10 @@ mod tests {
             let exe = reg.codex.clone().ok_or("pinned official 0.179.0 failed verification")?;
             assert_eq!(exe, Path::new(chat::INSTALL).join(chat::EXPECTED_MAIN_REL_PATH));
             assert!(reg.mac_pin.is_some());
-            let data_root = PathBuf::from(format!("/private/tmp/lv-b1-strict-probe-{}", std::process::id()));
-            let _ = std::fs::remove_dir_all(&data_root);
+            let data_root = crate::app_data::fixture_dir("b1-strict-probe");
             let ws = data_root.join("workspace-v1");
             let runtime = ws.join("runtime");
-            for d in [&data_root, &ws, &runtime] {
-                std::fs::DirBuilder::new().mode(0o700).create(d)?;
-            }
+            std::fs::DirBuilder::new().mode(0o700).create(&ws)?;
             let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::<Value>::new()));
             let sink = seen.clone();
             let events = crate::events::Events::new("probe-b1".into(), move |v| {
@@ -2449,6 +2503,14 @@ mod tests {
                 .clone()
                 .unwrap();
             assert!(codex_home.starts_with(&data_root));
+            // No login, thread creation, or turn. Reproduce the former guard
+            // against the same layout that a first launch actually creates.
+            assert_eq!(runtime.read_dir().unwrap_err().kind(), std::io::ErrorKind::NotFound);
+            reg.check_b1_cwd()?;
+            let account = reg.connection.as_mut().unwrap()
+                .call("account/read", json!({"refreshToken":false}))?;
+            assert_eq!(account.get("account"), Some(&Value::Null));
+            println!("legacy_runtime=NotFound isolated_cwd=verified fresh_account=signed_out");
             println!("pinned_exe={}", exe.display());
             println!("exclusive_codex_home_isolated=true");
             println!("models_count={}", catalog.models.len());
@@ -2465,7 +2527,9 @@ mod tests {
                 "close_exit=treeConfirmed:false,pgrpState:{},residuals:unknown",
                 exit_evt["data"]["pgrpState"].as_str().unwrap_or("missing")
             );
-            let _ = std::fs::remove_dir_all(&data_root);
+            assert_eq!(data_root.canonicalize()?, data_root);
+            assert_eq!(data_root.parent(), Some(Path::new("/private/tmp")));
+            std::fs::remove_dir_all(&data_root)?;
             Ok(())
         })();
         restore("LIBRAVION_PERSONAL_MVP_MAC_CHAT_B1", &prev_b1);

@@ -144,6 +144,12 @@ impl Registry {
         self.maintain(Instant::now())
             .map_err(|_| "runtimeBlocked")?;
         let temporary = self.connection.is_none();
+        #[cfg(target_os = "macos")]
+        if temporary {
+            // Even a login-only launch must own the pinned, isolated B1 home.
+            self.connect(dir, Events::default()).map_err(|_| "runtimeLaunchFailed")?;
+        }
+        #[cfg(not(target_os = "macos"))]
         if temporary {
             let exe = self.codex.as_deref().ok_or("cliMissing")?;
             crate::provider_stats::note_codex_start();
@@ -218,8 +224,14 @@ mod tests {
         ] {
             let mut cmd = Command::new("node");
             cmd.args(["tests/stdio-fixture.mjs", mode]);
+            #[cfg(target_os = "macos")]
+            std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
             let mut server = Server::spawn(cmd)?;
             server.handshake()?;
+            #[cfg(target_os = "macos")]
+            {
+                server.chat = Some(chat::Evidence::default());
+            }
             let opened = std::cell::Cell::new(false);
             let outcome = server.browser_login(
                 || mode == "login-cancel" && opened.get(),
@@ -230,6 +242,8 @@ mod tests {
                 Instant::now() + Duration::from_secs(if mode == "login-wrong" { 1 } else { 6 }),
             );
             assert!(opened.get());
+            #[cfg(target_os = "macos")]
+            assert!(!server.chat.as_ref().unwrap().h2_auth_only);
             assert_eq!(
                 outcome,
                 match mode {

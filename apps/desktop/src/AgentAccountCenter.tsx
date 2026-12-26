@@ -55,6 +55,7 @@ function codexLoginResult(result: AgentAuthSnapshot) {
 }
 
 export type AgentAccountCenterProps = AccountHost & {
+  macB1Chat?: boolean
   googleIdentity?: GoogleIdentityControls
   /** Host callback invoked only when the user elects to reconnect. */
   onReconnectAgent?: (agent: AccountAgentId, signal: AbortSignal) => Promise<ReconnectResult>
@@ -109,7 +110,9 @@ export function AgentAccountCenter(props: AgentAccountCenterProps) {
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
 
   const offline = hostUnavailable(props, authSnapshot)
-  const unsupported = unsupportedNativeHost()
+  const unsupportedHost = unsupportedNativeHost()
+  const b1 = props.macB1Chat === true && props.codexDiscovered === true
+  const unsupported = unsupportedHost && !b1
   useLayoutEffect(() => () => { reconnect.current?.abort() }, [offline, unsupported])
   const [nowMs, setNowMs] = useState(Date.now)
   useEffect(() => {
@@ -127,7 +130,7 @@ export function AgentAccountCenter(props: AgentAccountCenterProps) {
   const inFlight = useRef(false)
   useLayoutEffect(() => {
     activeRender.current = render
-    refreshAfterProbe.current = offline || unsupported || props.previewBusy ? undefined : onAfterAuthProbe
+    refreshAfterProbe.current = offline || unsupportedHost || props.previewBusy ? undefined : onAfterAuthProbe
     return () => {
       activeRender.current = null
       refreshAfterProbe.current = undefined
@@ -319,6 +322,8 @@ export function AgentAccountCenter(props: AgentAccountCenterProps) {
       )}
       <div className="agent-account-list">
         {rows.map(row => {
+          const isolatedCodex = b1 && row.id === 'codex'
+          const unsupported = unsupportedHost && !isolatedCodex
           const authKey = authAgentKeyFor(row.id)
           const status = describeConnection(row, props, authSnapshot, snapshot, nowMs)
           const busy = busyAuth !== null || reading || reconnecting !== null || offline || unsupported
@@ -406,7 +411,7 @@ export function AgentAccountCenter(props: AgentAccountCenterProps) {
               onClick: () => copyInstallCommand(row),
             })
           }
-          if (row.loginCommand) {
+          if (row.loginCommand && !isolatedCodex) {
             actions.push({
               key: 'copy',
               label: COPY_COMMAND_LABEL,
@@ -430,7 +435,8 @@ export function AgentAccountCenter(props: AgentAccountCenterProps) {
           const primaryKey = row.loginWaiting
             ? 'cancel'
             : row.id === 'codex'
-              ? props.codexRuntime?.connected === false && onReconnectAgent ? 'reconnect' : 'read'
+              ? isolatedCodex && status.authorization === '未授权' && props.codexRuntime?.connected
+                ? 'login' : props.codexRuntime?.connected === false && onReconnectAgent ? 'reconnect' : 'read'
               : row.canProbe
                 ? 'probe'
                 : row.canLogin && row.login.state === 'signed_out'
@@ -466,6 +472,9 @@ export function AgentAccountCenter(props: AgentAccountCenterProps) {
                   <div><dt>连接</dt><dd>{status.connection}</dd></div>
                   <div><dt>授权</dt><dd>{status.authorization}</dd></div>
                 </dl>
+                {isolatedCodex && !offline && status.authorization !== '已授权' && (
+                  <p className="agent-account-meta">使用此处的官方账号登录，再重新连接。隔离聊天不会使用终端的登录信息。</p>
+                )}
                 {status.reason && !unsupported && <p className="agent-account-meta">{status.reason}</p>}
                 <div className="agent-account-status">
                   <span className={'control-chip ' + (status.historical ? 'is-idle' : row.login.tone)}>

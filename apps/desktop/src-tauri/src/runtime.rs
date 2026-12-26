@@ -28,7 +28,39 @@ impl Registry {
 }
 
 impl Core {
+    pub(crate) fn send_checked(&self, req: Request) -> std::result::Result<(), serde_json::Value> {
+        use serde_json::json;
+        self.guard().map_err(|e| {
+            let reason = if e == "Codex 正忙" { "busy" } else { "runtime" };
+            json!({"notSent":true,"reason":reason})
+        })?;
+        // Only the host can attest that execution failed before reservation.
+        // A dropped IPC response or any failure after it remains uncertain.
+        let mut reserved = false;
+        self.execute_tracked(req, &mut reserved).map_err(|e| {
+            if reserved {
+                return json!(e.to_string());
+            }
+            let detail = e.to_string();
+            let reason = match detail.as_str() {
+                "账户已登出或未认证" | "仅允许官方 ChatGPT OAuth 订阅账户" => "login",
+                "Codex 正忙，未排队" => "busy",
+                "临时原生线程已结束，不可原生恢复，请新建会话" => "expiredThread",
+                _ if detail.contains("额度") || detail.contains("消费上限")
+                    || detail.starts_with("account/rateLimits/read") => "quota",
+                _ if detail.contains("模型") || detail.contains("思考强度") => "model",
+                _ => "preflight",
+            };
+            json!({"notSent":true,"reason":reason})
+        })
+    }
+
+    #[cfg(test)]
     pub fn execute(&self, req: Request) -> Result<()> {
+        self.execute_tracked(req, &mut false)
+    }
+
+    fn execute_tracked(&self, req: Request, reserved: &mut bool) -> Result<()> {
         let mut registry = self.registry.try_lock().map_err(|_| "Codex 正忙，未排队")?;
         registry.identify(&req.runtime_id)?;
         let s = registry.connection(req.catalog_epoch)?;
@@ -68,6 +100,7 @@ impl Core {
                 return Err(e);
             }
         };
+        *reserved = true;
         s.control = self.control.clone();
         let result = s
             .submit(
