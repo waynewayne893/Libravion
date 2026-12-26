@@ -1,0 +1,80 @@
+{
+  "currentPin": {
+    "bytes": 14084,
+    "policy": 3,
+    "sha256": "<SHA256_REDACTED>",
+    "shapeProblems": [],
+    "slot0IsVolumeAnchor": true,
+    "strictReadProblems": []
+  },
+  "expectedRecoveryRelation": {
+    "historical_volume_uuid_verified": false,
+    "recoveryTransactionInvoked": false,
+    "relation": "LEGACY_DEVICE_RENUMBERING_COMPATIBILITY"
+  },
+  "install": {
+    "canonicalEquals": true,
+    "codesignTeam": true,
+    "codesignTeamAndLeaf": true,
+    "devSet": [
+      "<ST_DEV_NEW>"
+    ],
+    "entryCount": 51,
+    "mainSha256": "dff4bebb18d09865a49a8175b4872cbeebeef752e60cdce0d061fa94ad5ab7bf",
+    "mainSha256Matches": true,
+    "packageJsonVersion": "0.179.0",
+    "packageJsonVersionMatches": true,
+    "packageManifestSha256": "1ed1b8653bf4d8e79bdc49d8596ae20e0c99a89fb62b70ed70c5240c99c34225",
+    "packageManifestSha256Matches": true,
+    "root": "/Library/Application Support/Libravion/providers/codex/0.179.0",
+    "uniformVolumeAnchor": true,
+    "volumeUuid": "<VOLUME_UUID_REDACTED>"
+  },
+  "ledger": {
+    "runtimeGeneration": 1,
+    "runtimeHistoricalBoot": "<BOOT_UUID_REDACTED>",
+    "runtimeLease": "QUARANTINED",
+    "runtimePinEqualsApproval": true,
+    "sha256After": "<SHA256_REDACTED>",
+    "sha256Before": "<SHA256_REDACTED>",
+    "unchanged": true
+  },
+  "legacyCompatibility": {
+    "problems": [],
+    "relation": {
+      "historical_volume_uuid_verified": false,
+      "relation": "LEGACY_DEVICE_RENUMBERING_COMPATIBILITY",
+      "stored_device": "<ST_DEV_OLD>",
+      "volume_uuid": "<VOLUME_UUID_REDACTED>"
+    },
+    "satisfied": true
+  },
+  "phase": "E3",
+  "readOnly": true,
+  "recomputationSelfCheck": {
+    "policy2RebuildEqualsStoredPin": true,
+    "rebuildSha256": "<SHA256_REDACTED>",
+    "storedDevice": "<ST_DEV_OLD>"
+  },
+  "recoveryInvoked": false,
+  "storedPin": {
+    "bytes": 12554,
+    "keyCount": 9,
+    "keys": [
+      "arch",
+      "archiveSha256",
+      "files",
+      "path",
+      "policy",
+      "provider",
+      "root",
+      "source",
+      "version"
+    ],
+    "policy": 2,
+    "sha256": "<SHA256_REDACTED>",
+    "shapeProblems": [],
+    "slot0IsDeviceNumber": true,
+    "strictReadProblems": []
+  }
+}

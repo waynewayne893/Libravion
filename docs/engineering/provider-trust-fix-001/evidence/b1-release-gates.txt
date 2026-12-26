@@ -1,0 +1,101 @@
+# Phase B-1 构建与安全门禁摘要（脱敏）
+
+## 固定基线
+    source candidate: c45d96ed717c92b6466d1bc6ebd43681eb0b6b7b
+    base evidence HEAD: 8d7800e23a118d5da5ef93f77dc88e1ab09ac5c6
+    branch: minimax/macos-provider-trust-fix-001
+    host triple: aarch64-apple-darwin (rustc 1.100.1)
+
+## 默认 ARM64 Release 构建（G-1）
+    exit code: 0
+    release binary sha256: 89b8de528b0700a519cdb9d0a6d9fe9bf2ec919ceab4ae34ff4d82d59a99a648
+    file: Mach-O 64-bit executable arm64
+
+## 默认 Release 二进制诊断标记扫描（G-2，必须全部 ABSENT）
+    ABSENT  RECOVERY_PROBE_DONE
+    ABSENT  H1_PROBE_DONE
+    ABSENT  H2_AUTH_DONE
+    ABSENT  --recover
+    ABSENT  --codex-state
+    ABSENT  --h2-auth
+    ABSENT  --h3-approve
+    ABSENT  --h3-account
+    ABSENT  h3-human:
+    ABSENT  h3_probe
+    ABSENT  人工授权
+    ABSENT  h3-approval-archive-v1
+    ABSENT  H3 诊断阶段仅允许
+    G2_VIOLATIONS: 0
+
+## 新增模块在 Release 产物中的隔离（G-13，必须全部 ABSENT）
+    ABSENT  src/native/chat/lifecycle.rs
+    ABSENT  CompletenessEstablished
+    ABSENT  MembersEmpty
+    ABSENT  KnownSetMember
+    ABSENT  ProcessIdentity
+    ABSENT  ProcessRow
+    ABSENT  members_empty
+    ABSENT  process table snapshot unavailable
+    ABSENT  native::chat::lifecycle
+    ABSENT  Attribution
+    ABSENT  TREE_EXIT_CONFIRMED
+    G13_VIOLATIONS: 0
+    说明：产物内出现的 lifecycle.rs 字样全部来自 Rust 标准库与 tokio
+    （std/src/thread/lifecycle.rs、tokio::thread::lifecycle），与本轮新增模块无关。
+
+## Release + h1_handshake_probe 门禁（G-3，必须失败）
+    exit code: 101
+    error: The H1 handshake diagnostic probe is forbidden in release builds
+
+## debug probe 构建（G-4，仅构建不执行）
+    exit code: 0
+    debug binary sha256: e30ec82ca66cca90b83eb68f3bc598d161249a4280d4331d47e1da9a557df84f
+    file: Mach-O 64-bit executable arm64
+
+## Release 产物同环境 A/B 归因（候选 vs 本轮）
+    候选 c45d96e 同环境重建 sha256: 09b0e9d291fe02fd9f3ab2cec8033e502c2e421ac83475a5eef16a1066071ff6
+    候选 + 同位置一行注释（仅行号偏移） sha256: 89b8de528b0700a519cdb9d0a6d9fe9bf2ec919ceab4ae34ff4d82d59a99a648
+    本轮 B-1 树 sha256: 89b8de528b0700a519cdb9d0a6d9fe9bf2ec919ceab4ae34ff4d82d59a99a648
+    A/B 结果: 候选加同位置一行注释与本轮产物逐字节相同。
+    归因: 唯一差异是 native/chat/mod.rs 插入一行后 panic 位置行号偏移；
+          本轮新增模块内容对 Release 产物贡献零字节。
+
+## 真实 provider 账本只读核验（实现前后各一次）
+    摘要后缀: c12a（实现前后逐字节一致）
+    integrity_check: ok
+    runtime 行数: 2（generation 1、2 的全部字段未改写）
+    approval 行数: 1
+    recovery 行数: 2
+    request 行数: 0
+    目录内仅 lease.sqlite3，无 -wal / -shm
+
+## 产物新鲜度复核（最终源码之后重建）
+    最终源码重建 exit code: 0
+    最终源码重建 release binary sha256: 89b8de528b0700a519cdb9d0a6d9fe9bf2ec919ceab4ae34ff4d82d59a99a648
+    结论: 与上文 G-1 记录值逐字节相同，产物未随测试源码改动漂移。
+
+## Phase B-1 定向修订复验（F-1 / F-2 / F-3）
+
+修订起点 head: 3867a8b1b78cd326f5f22d7fb986f5bea973bb0d
+修订第一类提交: 0631462f384dc418098b2a4602e147a1179924bb
+
+    默认 Release 构建 exit code: 0
+    默认 Release 产物 sha256: 89b8de528b0700a519cdb9d0a6d9fe9bf2ec919ceab4ae34ff4d82d59a99a648
+    与修订前逐字节相同: true
+    G2_VIOLATIONS: 0
+    G13_VIOLATIONS: 0（含新增令牌 ObservationKind、Observation(ObservationKind）
+    G3 (release + --cfg h1_handshake_probe) exit code: 101
+    G4 (debug probe，仅构建不执行) exit code: 0
+    debug 产物 sha256: e30ec82ca66cca90b83eb68f3bc598d161249a4280d4331d47e1da9a557df84f
+    同环境 A/B（候选 + 同位置一行注释 vs 修订树）: IDENTICAL
+    完整默认并行回归: 441 passed / 0 failed / 3 ignored（exit 0，91.23 s）
+    B-1 专项: 13 passed / 0 failed / 0 ignored
+    MAC-TD-007 独立复现: 1 passed（52.58 s），10/10 行仍复现，未修复
+    源码差异: lifecycle.rs (+65 / -20)、tests.rs (+161 / -6)；mod.rs 未改；生产代码零改动
+    F-1 编译期反证: exit 101（E0433 类型不可访问 + E0423 私有字段不可构造）
+
+说明：
+- 生产代码零改动，Official 门禁保持关闭，真实 provider 账本只读核验前后一致（后缀 c12a）。
+
+说明：
+- 原始构建日志保留在本机（未上传）：含本地绝对路径与编译输出。

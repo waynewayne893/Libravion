@@ -816,7 +816,26 @@ fn coordinate_window_close(
     true
 }
 
+#[cfg(all(target_os = "macos", test))]
+mod mac_chat;
+
 fn main() {
+    #[cfg(all(target_os = "macos", h1_handshake_probe))]
+    {
+        if let Err(err) = native::chat::h1_probe::run_cli() {
+            eprintln!("H1_PROBE_ERROR: {err}");
+            std::process::exit(1);
+        }
+        return;
+    }
+    #[cfg(all(target_os = "macos", b4_tier1a_probe))]
+    {
+        if let Err(err) = native::chat::b4_probe::run_cli() {
+            eprintln!("B4_PROBE_ERROR: {err}");
+            std::process::exit(1);
+        }
+        return;
+    }
     let auth_host = agent_auth::Host::default();
     let auth_for_preview = auth_host.clone();
     tauri::Builder::default()

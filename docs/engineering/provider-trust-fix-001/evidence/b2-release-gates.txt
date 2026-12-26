@@ -1,0 +1,67 @@
+# Phase B-2 构建与安全门禁摘要（脱敏）
+
+## 基线
+    B-1 已验收 head: 45f8146412e7fe9530387ae5ce80db77e69b9323
+    B-2 任务分支: minimax/macos-provider-r2-b2-001（自上述 head 创建）
+    host triple: aarch64-apple-darwin (rustc 1.100.1)
+
+## G-1 默认 Release 构建
+    exit code: 0
+    release binary sha256: 74d101784ebae882a0d3f3fec86d916f613c2f882e8fbdb20892f74b6b37c1d5
+    file: Mach-O 64-bit executable arm64
+    说明：B-2 是生产变更，摘要相对 B-1 head（89b0...）必然变化；
+          行为差异被限定为 MAC-TD-007 的不一致行消失，其余既有断言不变。
+
+## G-2 默认 Release 二进制诊断标记扫描（必须全部 ABSENT）
+    ABSENT  RECOVERY_PROBE_DONE
+    ABSENT  H1_PROBE_DONE
+    ABSENT  H2_AUTH_DONE
+    ABSENT  --recover
+    ABSENT  --codex-state
+    ABSENT  --h2-auth
+    ABSENT  --h3-approve
+    ABSENT  --h3-account
+    ABSENT  h3-human:
+    ABSENT  h3_probe
+    ABSENT  人工授权
+    ABSENT  h3-approval-archive-v1
+    ABSENT  H3 诊断阶段仅允许
+    G2_VIOLATIONS: 0
+
+## B-1 观测面在 Release 产物中仍然缺席（必须全部 ABSENT）
+    ABSENT  src/native/chat/lifecycle.rs
+    ABSENT  CompletenessEstablished
+    ABSENT  MembersEmpty
+    ABSENT  KnownSetMember
+    ABSENT  members_empty
+    ABSENT  native::chat::lifecycle
+    ABSENT  TREE_EXIT_CONFIRMED
+    ABSENT  process table snapshot unavailable
+    命中数: 0
+
+## B-2 决策面在 Release 产物中的可见性
+    decide_close / CloseIntent 符号名: 不可见（release profile strip = true）
+    KNOWN_SET_EXITED 字面量命中: 1
+    CHAT_ONLY_QUIESCED 字面量命中: 2
+    说明：命中均来自既有 SQL 与值域，不含任何诊断标记。
+
+## G-3 Release + h1_handshake_probe 门禁（必须失败）
+    exit code: 101
+    error: The H1 handshake diagnostic probe is forbidden in release builds
+
+## G-4 debug probe 构建（仅构建，不执行）
+    exit code: 0
+    debug binary sha256: 1962c50392aa5a845c293c724d5ae9511eb2ce3c94224795880ccab6ce7d9e28
+
+## 回归与门禁汇总
+    完整默认并行回归: 452 passed / 0 failed / 3 ignored（exit 0，123.62 s）
+    B-2 专项: 11 passed / 0 failed / 0 ignored
+    B-1 专项回归: 13 passed / 0 failed / 0 ignored
+    MAC-TD-007 修复后复现: 1 passed（52.04 s），10/10 行一致
+    独立契约探针（修复后捕获）: PASS，exit 0
+    变异检测 M1 / M2: 目标测试如实失败，还原后转绿
+    真实 provider 账本只读核验: 后缀 c12a 未变，integrity ok，两代 runtime 行未改写，request 0 行
+
+说明：
+- 原始构建日志保留在本机（未上传）：含本地绝对路径与编译输出。
+- 生产代码零改动以外的边界：未启动真实 Provider、未写真实账本、未执行 B-3、未合并/打标签/发布。

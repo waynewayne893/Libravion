@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "task": "B-4 prerequisite: flock lock contention retry and test stability",
+  "base_fixed_head": "50a62f0b683dc89b4bd689c1b8ac1f65e7778015",
+  "change_scope": [
+    "apps/desktop/src-tauri/src/native/chat/arch_eval.rs"
+  ],
+  "production_code_changed": false,
+  "parallel_reproduction": {
+    "command": "bash parallel-repro.sh <out> 20 <test-binary> r2_arch_  # 20 concurrent test binaries, --test-threads=4 each",
+    "before_base_50a62f0b": {
+      "runs": 20,
+      "passed": 19,
+      "failed": 1,
+      "failure_signature": "Error: \"WouldBlock\""
+    },
+    "after_candidate": {
+      "runs": 20,
+      "passed": 20,
+      "failed": 0,
+      "failure_signature": ""
+    }
+  },
+  "full_default_regression": [
+    {
+      "log": "archretry-full-run-1.log",
+      "passed": 491,
+      "failed": 0,
+      "ignored": 3,
+      "exit_code": 0
+    },
+    {
+      "log": "archretry-full-run-2.log",
+      "passed": 491,
+      "failed": 0,
+      "ignored": 3,
+      "exit_code": 0
+    }
+  ]
+}

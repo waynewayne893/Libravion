@@ -1,0 +1,54 @@
+LIBRAVION-STAGE01-FINALIZATION-001 · WP-S01-HOST-01 & AUTH-B4 Prep Gates Summary
+Branch: agy/stage01-finalization-prep-001
+Input Provider Accepted HEAD: ab0fe487f805e1dce2e1917f943a9811ddc4970e
+Input Provider Code SHA: 3d88216042ff8d90de8a0e191250a28205f49232
+Input Mac Foundation Frozen SHA: c191bea44265433313ee2bbe2c133a92e620b4c1
+Grok Build Independent Evidence SHA: ce97009e51ceec5cdef74e544a7db232a41f1a0e
+AUTH-B3: REJECTED | AUTH-B4-T1A: HOLD | Product Admission: DisabledPendingAuthB4
+
+[Toolchain]
+os: macOS 27.3.1 arm64
+kernel: Darwin 27.3.0 arm64
+rustc: rustc 1.100.1 (20ddd0171 2026-11-25)
+cargo: cargo 1.100.1 (3acc79c0c 2026-11-05)
+node: v24.24.0
+npm: 11.21.3
+
+[Targeted Fresh Verification (Non-Redundant)]
+1. Frontend dist (offline):
+   - npm ci --offline --ignore-scripts --no-audit --no-fund && npm run build: exit=0 (1744 modules, 836ms)
+   - dist/index.html: bd0d33c99de5930ad2415b53aad0b2403fb20c9ad5614a8f5b9e9f46535e5aba
+   - dist/assets/index-BcS_t5aa.js: f4742c8a10399b6642ce4fb66dc314399e9ea3c0bea43dfa6b5de5c9f4e4c675
+   - dist/assets/index-DEZuOEfH.css: 0f51348951c7325c4d3cff0e6049322cd749619a425012173730b462bd0ecccd
+   - dist/assets/libravion-mark-dark-Fo34u6vZ.svg: 7f63ab2bdb83c9de57c7d4dede59666d67e4f7d1d27008a5d3b7a476d2ab189f
+
+2. Targeted Rust tests (cargo test --locked --offline tier1a_):
+   - exit=0 | test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 516 filtered out; finished in 0.52s
+   - Includes all 6 new native::tier1a_host::tests::* tests:
+     - tier1a_host_captures_and_verifies_darwin_directory_identity_and_rejects_replacement ... ok
+     - tier1a_host_facade_enforces_disabled_pending_auth_b4_and_sanitized_snapshot ... ok
+     - tier1a_host_facade_tracks_disclosure_version_and_pin_drift ... ok
+     - tier1a_host_facade_surfaces_host_lost_and_recovers_after_verified_reboot ... ok
+     - tier1a_host_facade_blocks_chat_only_domain_overlap ... ok
+     - tier1a_host_facade_reuses_wp03_job_approval_digest ... ok
+
+3. Debug B4 probe build (--cfg b4_tier1a_probe):
+   - cargo rustc --offline --locked --bin Libravion -- --cfg b4_tier1a_probe: exit=0
+
+4. External hard-timeout watchdog synthetic self-tests (evidence/b4-watchdog.py):
+   - Pass case (--timeout 5 -- /bin/echo WATCHDOG_OK): rc=0, timed_out=false, elapsed_sec=0.003, signal_sent=null
+   - Timeout case (--timeout 1 -- /bin/sleep 10): rc=124, timed_out=true, elapsed_sec=1.004, signal_sent=SIGTERM
+
+5. Release Binary Bit-for-Bit Identity & Security Gates:
+   - Note: Moving `#[cfg(all(target_os = "macos", any(test, b4_tier1a_probe)))] pub(crate) mod tier1a_host;` to EOF of src/native.rs preserved existing panic line-number table entries.
+   - cargo build --release --locked --offline --bin Libravion: exit=0
+   - bytes: 11610320 (exact match vs baseline 11610320)
+   - sha256: d9b5d763de33b7e1bda2fe5b99627ec41d6de930afabf3d9dae69b1502c0ccbb (BIT-FOR-BIT EXACT MATCH vs accepted baseline)
+   - raw $HOME literal occurrences: 346 (retained packaging debt; binary not uploaded)
+   - G-2 52-token scan (raw bytes + nm, nm exit=0, 333 lines): TOTAL_VIOLATIONS=0
+   - G-4 15 frozen Git objects vs 5ca946c046f84c60e8dea4d47e65453391d9304e: 15/15 EXACT MATCH (0 mismatches, 0 dirty)
+
+[Not Re-Run Per Section 5 Compute Constraints]
+- Mac Foundation full audit (accepted frozen c191bea4)
+- Provider D1-D3 full 529-test suite & mutation loops (accepted ab0fe487 / Grok ce97009e)
+- Real Provider / model request / OAuth / Keychain / real ledger / real reboot: not measured

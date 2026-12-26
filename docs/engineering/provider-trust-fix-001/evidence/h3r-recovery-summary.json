@@ -1,0 +1,139 @@
+{
+  "authorisation": {
+    "grantedBy": "<HUMAN_APPROVER_REDACTED>",
+    "instruction": "授权真实重启并正式恢复",
+    "modelRequests": 0,
+    "providerRestarts": 0,
+    "repeatsOfRecovery": 0,
+    "scope": [
+      "one-real-system-reboot",
+      "one-formal-recovery-of-generation-2",
+      "independent-readonly-verification"
+    ]
+  },
+  "invariants": {
+    "approvalRowNotReplaced": true,
+    "authDomainUnchanged": true,
+    "configUnchanged": true,
+    "descendantsNotFabricated": true,
+    "generation1Untouched": true,
+    "historicalPolicy2PinUntouched": true,
+    "noAuthJsonInAuthDomain": true,
+    "noModelRequest": true,
+    "noProviderProcess": true,
+    "noStateLock": true,
+    "scopeUnchanged": true
+  },
+  "ledgerAfter": {
+    "approval": {
+      "approvedAt": 1798113075,
+      "approver": "h3-human:LIBRAVION-H3-PROVIDER-ADMISSION-001",
+      "pinPolicy": 3,
+      "rows": 1,
+      "unchanged": true
+    },
+    "generation1": {
+      "boot": "<OLD_BOOT_UUID_REDACTED>",
+      "descendants": "UNKNOWN",
+      "grp": "EMPTY_OBSERVED",
+      "lease": "RECOVERED_BY_VERIFIED_REBOOT",
+      "pinPolicy": 2,
+      "pipes": 1,
+      "reason": "HELPER_SCOPE_UNCONFIRMED",
+      "root": "WAIT:0"
+    },
+    "generation2": {
+      "boot": "<BOOT_UUID_PRE_REBOOT_REDACTED>",
+      "descendants": "UNKNOWN",
+      "grp": "EMPTY_OBSERVED",
+      "lease": "RECOVERED_BY_VERIFIED_REBOOT",
+      "pinPolicy": 3,
+      "pipes": 1,
+      "reason": "HELPER_SCOPE_UNCONFIRMED",
+      "root": "WAIT:0"
+    },
+    "generations": [
+      1,
+      2
+    ],
+    "recoveryRows": [
+      {
+        "generation": 1,
+        "newBoot": "<BOOT_UUID_PRE_REBOOT_REDACTED>"
+      },
+      {
+        "generation": 2,
+        "newBoot": "<BOOT_UUID_POST_REBOOT_REDACTED>"
+      }
+    ],
+    "requestRows": 0,
+    "runtimeRows": 2,
+    "sha256": "<POST_H3R_RECOVERY_LEDGER_SHA256_REDACTED>"
+  },
+  "openItems": {
+    "R2-A": "辅助进程树完整退出证明与 CHAT_ONLY_QUIESCED 落地（未授权，仍为 UNKNOWN）",
+    "R2-B": "契约中 scope policy 字段语义澄清",
+    "R2-C": "卷 UUID 锚跨真实重启稳定性（本轮由 G12 实测，scope 摘要重启前后一致）"
+  },
+  "postVerification": {
+    "allPassed": true,
+    "checkCount": 40,
+    "failed": []
+  },
+  "preExecutionGate": {
+    "allPassed": true,
+    "failed": [],
+    "gateCount": 50,
+    "ledgerSha256Before": "<POST_SESSION_LEDGER_SHA256_REDACTED>",
+    "scopeRecomputedAfterReboot": "<SCOPE_SHA256_REDACTED>",
+    "scopeStableAcrossReboot": true
+  },
+  "reboot": {
+    "bootAfter": "<BOOT_UUID_POST_REBOOT_REDACTED>",
+    "bootBefore": "<BOOT_UUID_PRE_REBOOT_REDACTED>",
+    "bootChanged": true,
+    "bootSource": "kern.bootsessionuuid",
+    "uptimeAtRecoveryMinutes": 18
+  },
+  "recovery": {
+    "alreadyRecovered": false,
+    "descendants": "UNKNOWN",
+    "exitCode": 0,
+    "generation": 2,
+    "grp": "EMPTY_OBSERVED",
+    "leaseAfter": "RECOVERED_BY_VERIFIED_REBOOT",
+    "leaseBefore": "QUARANTINED",
+    "ledgerSha256After": "<POST_H3R_RECOVERY_LEDGER_SHA256_REDACTED>",
+    "ledgerSha256Before": "<POST_SESSION_LEDGER_SHA256_REDACTED>",
+    "originalBoot": "<BOOT_UUID_PRE_REBOOT_REDACTED>",
+    "outcome": "recovered",
+    "pipes": 1,
+    "reason": "HELPER_SCOPE_UNCONFIRMED",
+    "recoveredNow": true,
+    "recoveryNewBoot": "<BOOT_UUID_POST_REBOOT_REDACTED>",
+    "requestCount": 0,
+    "requestUnknown": 0,
+    "root": "WAIT:0",
+    "scopeSha256": "<SCOPE_SHA256_REDACTED>",
+    "stderrBytes": 0,
+    "stdoutMarker": "RECOVERY_PROBE_DONE outcome=recovered generation=2",
+    "verifiedBoot": "<BOOT_UUID_POST_REBOOT_REDACTED>"
+  },
+  "schema": "h3r-recovery-summary-v1",
+  "status": "H3R_EXECUTED_WITH_EVIDENCE",
+  "task": "PROVIDER-H3R-REBOOT-RECOVERY-001",
+  "trust": {
+    "currentDevice": "<ST_DEV_H3R>",
+    "currentVolumeUuid": "<VOLUME_UUID_REDACTED>",
+    "deviceEntries": 51,
+    "deviceUniform": true,
+    "historicalVolumeUuidVerified": true,
+    "isIdentical": true,
+    "isLegacyCompatibilityBranch": false,
+    "livePinSha256": "<CURRENT_POLICY3_PIN_SHA256_REDACTED>",
+    "pinEqual": true,
+    "pinMatch": "identical",
+    "storedDevice": null,
+    "storedPinSha256": "<CURRENT_POLICY3_PIN_SHA256_REDACTED>"
+  }
+}

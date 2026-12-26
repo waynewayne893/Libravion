@@ -1,0 +1,70 @@
+# tier1a-impl-001-gates.txt (sanitized)
+TASK=LIBRAVION-ENG-MAC-001 PROVIDER-R2-LIFECYCLE-001
+AUTHORIZATION=Issue#32:8072494775
+BASE_SHA=5ca946c046f84c60e8dea4d47e65453391d9304e
+BRANCH=agy/macos-provider-tier1a-impl-001
+CODE_SHA=ae1eedc94023183012be0399345a3dd138a259f2
+RUSTC=rustc 1.100.1 (20ddd0171 2026-11-25)
+KERNEL=Darwin 27.3.0 xnu-13432.61.2~6/RELEASE_ARM64_T8152 arm64
+
+[SCOPED_TESTS]
+CMD=cargo test --offline -- darwin_session tier1a_ b4_probe r2_c1_ r2_arch_ mac_chat
+RESULT=ok. 39 passed; 0 failed; 0 ignored; 0 measured; 473 filtered out; finished in 2.52s
+
+[FULL_DEFAULT_REGRESSION]
+CMD=cargo test --offline
+RESULT=ok. 509 passed; 0 failed; 3 ignored; 0 measured; 0 filtered out; finished in 114.17s
+
+[DEBUG_B4_PROBE]
+CMD_BUILD=RUSTFLAGS="--cfg b4_tier1a_probe" cargo build --offline
+BUILD_RESULT=Finished dev profile in 3.15s
+CMD_TEST=RUSTFLAGS="--cfg b4_tier1a_probe" cargo test --offline -- b4_probe
+TEST_RESULT=ok. 7 passed; 0 failed; 0 ignored; 0 measured; 505 filtered out; finished in 0.43s
+CMD_MUTEX=RUSTFLAGS="--cfg h1_handshake_probe --cfg b4_tier1a_probe" cargo check --offline
+MUTEX_CFG_RC=101
+MUTEX_ERROR=h1_handshake_probe and b4_tier1a_probe are mutually exclusive
+
+[RELEASE_G1]
+CMD=cargo build --release --offline (temporary placeholder dist/index.html removed before commit; apps/desktop/src/ 0 bytes diff)
+BINARY_SIZE_BYTES=11329616
+SHA256=bbab5680fcbd21e6bf54cbad10d6a3b6cbe21b5e0a15302f7772252baa1cbc4a
+
+[RELEASE_G2_TOKEN_SCAN]
+TOKENS_SCANNED=45
+BINARY_SIZE_BYTES=11329616
+TOTAL_VIOLATIONS=0
+TOKENS=h1_handshake_probe,h2_auth_probe,h3_probe,b1_ui_fixture,run_h1_handshake,run_h2_auth,run_h3_approve,run_h3_account,run_recovery_cli,H1_PROBE_ERROR,LIBRAVION_B1_SANDBOX,stdio-fixture.mjs,chat-desktop.js,r2_c1_,r2_arch_,arch_eval,containment_to_close_evidence,ContainedChild,ContainmentPolicy,ContainmentReport,ZeroForkSessionLock,ObserveOnlySessionLock,RLIMIT_NPROC,retry_would_block,is_lock_contention,LOCK_RETRY_BUDGET,r2_arch_falsify,r2_arch_verify_p3a,r2_arch_prototype_p2a,r2_arch_honest_stop,HostToolBroker,CompletenessEstablished,SBPL_SETSID_OK,UNSANDBOXED_HOST_BRANCH_EXECUTED,b4_tier1a_probe,run_b4_probe,B4Authorization,B4_PROBE_ERROR,tier1a-probe,must-not-exist.flag,tier1a_codex,tier1a_runtime,b4_probe_matrix_tests,tier1a_host_contract_tests,LIBRAVION_B4_OK
+
+[RELEASE_G3]
+G3A_CMD=RUSTFLAGS="--cfg h1_handshake_probe" cargo build --release --offline
+G3A_RC=101
+G3B_CMD=RUSTFLAGS="--cfg b4_tier1a_probe" cargo build --release --offline
+G3B_RC=101
+
+[FROZEN_G4_DIFF_VS_5ca946c0]
+apps/desktop/src-tauri/src/native/chat/policy.rs=0 bytes
+apps/desktop/src-tauri/src/native/chat/ledger.rs=0 bytes
+apps/desktop/src-tauri/src/native/chat/decision.rs=0 bytes
+apps/desktop/src-tauri/src/native/chat/home.rs=0 bytes
+apps/desktop/src-tauri/src/native/chat/trust.rs=0 bytes
+apps/desktop/src-tauri/src/native/chat/recovery.rs=0 bytes
+apps/desktop/src-tauri/src/native/chat/provider_storage.rs=0 bytes
+apps/desktop/src-tauri/src/native/chat/arch_eval.rs=0 bytes
+apps/desktop/src-tauri/src/mac_chat.rs=0 bytes
+apps/desktop/src-tauri/src/engineering=0 bytes
+apps/desktop/src-tauri/src/project_folder.rs=0 bytes
+apps/desktop/src-tauri/tests/stdio-fixture.mjs=0 bytes
+apps/desktop/src=0 bytes
+apps/desktop/src-tauri/Cargo.toml=0 bytes
+apps/desktop/src-tauri/Cargo.lock=0 bytes
+
+[GATES_STATUS]
+AUTH_B3=REJECTED
+AUTH_B4_T1A=HOLD
+REAL_PROVIDER_LAUNCH=0
+MODEL_REQUEST=0
+OAUTH=0
+REAL_LEDGER_WRITE=0
+HOST_KEYCHAIN_DIRECT_READ=0
+OFFICIAL_HELPERS_CLEARED=false
+PRODUCT_ADMISSION_STATUS=DisabledPendingAuthB4

@@ -1,0 +1,71 @@
+# r2-evidence-correction-002-gates.txt (sanitized)
+# Task: LIBRAVION-ENG-MAC-001 / PROVIDER-R2-LIFECYCLE-001 / Issue #32 (8070163775)
+# Branch: agy/macos-provider-r2-arch-correction-002
+# Code SHA: 1a0c34db653c4c1a6231bd69dfb7f0a519358239
+# Preserved Base: c8e25680b65ed0f30497d8f004ea2e1c73129f50 (Grok audit 258f799b54e2ba1d0cb2d54e6cad6f2e2a81c9d8)
+# OS: macOS-27.3.1-arm64 (Darwin 27.3.0 / xnu-13432.61.2~6/RELEASE_ARM64_T8152)
+# Toolchain: rustc 1.100.1 (20ddd0171 2026-11-25)
+
+[CONTROLLED SEATBELT MATRIX (3/3 IDENTICAL REPEATS)]
+unsandboxed_host:
+  C1_single_allow_default: rc=0
+  C2_nested_allow_allow: rc=0
+  C3_outer_deny_write_direct: rc=1 outer_exists=False stderr="Operation not permitted"
+  C4_outer_deny_write_nested_allow_default: rc=71 stderr="sandbox-exec: sandbox_apply: Operation not permitted"
+  C5_outer_allow_nested_deny_write: rc=71 stderr="sandbox-exec: sandbox_apply: Operation not permitted"
+  C6_outer_deny_default_nested_allow: rc=71 stderr="sandbox-exec: sandbox_apply: Operation not permitted"
+  C7_outer_allow_nested_deny_default: rc=71 stderr="sandbox-exec: sandbox_apply: Operation not permitted"
+  C8_single_deny_default_true: rc=0
+  C9_outer_deny_write_nested_deny_write_both: rc=71 stderr="sandbox-exec: sandbox_apply: Operation not permitted"
+  C10_outer_deny_write_setsid_and_fork: rc=0 stdout="WAIT 0"
+  C11_codex_like_deny_default_setsid: rc=0 stdout="WAIT 0"
+presandboxed_runner (C1..C7):
+  C1..C7: all rc=71 stderr="sandbox-exec: sandbox_apply: Operation not permitted"
+
+[TARGETED r2_arch_ (SANDBOXED)]
+stdout: PRESANDBOXED_RUNNER_BRANCH_EXECUTED=true
+result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 483 filtered out; finished in 0.72s
+
+[TARGETED r2_arch_verify_p3a_ (UNSANDBOXED)]
+stdout: UNSANDBOXED_HOST_BRANCH_EXECUTED=true
+result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 490 filtered out; finished in 0.48s
+
+[TARGETED r2_c1_]
+result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 479 filtered out; finished in 0.80s
+
+[MUTATIONS]
+M-A1 (disable HostToolBroker approval gate): rc=101, 0 passed; 1 failed (0.25s)
+M-A2 (complete_tree_proven=true on non-VM tier): rc=101, 0 passed; 1 failed (0.00s)
+M-A3 (expect exit 0 for restrictive nested C7): rc=101, 0 passed; 1 failed (0.02s)
+RESTORED r2_arch_: rc=0, ok. 8 passed; 0 failed; 0 ignored; 0 measured; 483 filtered out; finished in 0.52s
+
+[FULL RUST REGRESSION]
+cmd: cargo test --offline --locked -- --quiet
+rc: 0 (109.58s)
+running: 491 tests
+result: ok. 488 passed; 0 failed; 3 ignored; 0 measured; 0 filtered out; finished in 109.41s
+
+[G-1 DEFAULT RELEASE BUILD]
+cmd: cargo build --release --offline --locked --bin Libravion
+rc: 0 (38.05s)
+file: Mach-O 64-bit executable arm64
+bytes: 11610320
+sha256: 20086afe5049eec6103e2e4b0de2c5f5921be857ed4a7f6e6758b91aca525196
+parity_with_c8e25680_and_258f799b: EXACT_MATCH
+
+[G-2 BYTE-LEVEL RELEASE SCAN]
+G2_SCANNED=34 TOTAL_VIOLATIONS=0 HITS=[]
+
+[G-3 RELEASE + --cfg h1_handshake_probe]
+rc: 101 (32.95s)
+error: could not compile `libravion` (bin "Libravion") due to 1 previous error; 4 warnings emitted
+
+[G-4 DEBUG + --cfg h1_handshake_probe (BUILD ONLY, NEVER EXECUTED)]
+rc: 0 (24.59s)
+bytes: 7958264
+sha256: 4e8925cf7db788e25281831e1fed21f90116d5cd5bbb521bc8ecd02517e04ae5
+
+[UNVERIFIED / HOLD]
+real_codex_0179_engineering_compat: "not measured"
+auth_b3_containment_compat: REJECTED (not executed)
+auth_b4_engineering_compat: HOLD (not authorized / not executed)

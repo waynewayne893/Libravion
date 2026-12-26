@@ -1,0 +1,42 @@
+{
+  "sha256_before": "<LEDGER_SHA_PREFIX_REDACTED>1efc81598191df77b5f3a749546e2007c37e9d0cbdbe94e672914fec",
+  "sha256_after": "<LEDGER_SHA_PREFIX_REDACTED>1efc81598191df77b5f3a749546e2007c37e9d0cbdbe94e672914fec",
+  "approval_equals_runtime_pin": true,
+  "policy": 2,
+  "key_count": 9,
+  "keys": [
+    "arch",
+    "archiveSha256",
+    "files",
+    "path",
+    "policy",
+    "provider",
+    "root",
+    "source",
+    "version"
+  ],
+  "files_rows": 51,
+  "row_shape_lengths": [
+    2,
+    3
+  ],
+  "rows_with_digest": 42,
+  "slot0_type": [
+    "int"
+  ],
+  "slot0_uniform": true,
+  "slot0_values_distinct": 1,
+  "identity_len_set": [
+    11
+  ],
+  "runtime_lease": "QUARANTINED",
+  "runtime_generation": 1,
+  "runtime_boot_sha256": "<BOOT_HASH_PREFIX_REDACTED>bb9ac5f0",
+  "counts": {
+    "runtime": 1,
+    "approval": 1,
+    "request": 0,
+    "recovery": 0
+  },
+  "stored_pin_sha256": "<STORED_PIN_SHA_PREFIX_REDACTED>7eb0a925b0f4c8d167149b71e4e055b12b4990c95106feb223644763"
+}

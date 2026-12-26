@@ -1,4 +1,12 @@
 use crate::{events::Events, Result};
+#[cfg(target_os = "macos")]
+pub(crate) mod chat;
+#[cfg(target_os = "macos")]
+pub(crate) mod darwin_session;
+#[cfg(all(target_os = "macos", any(test, b4_tier1a_probe)))]
+pub(crate) mod tier1a_runtime;
+#[cfg(all(target_os = "macos", test))]
+mod tier1a_host_contract_tests;
 mod terminal;
 mod login;
 use serde::Serialize;
@@ -235,6 +243,12 @@ impl Registry {
 
 type WriteRequest = (Value, std::sync::mpsc::SyncSender<std::io::Result<()>>);
 pub struct Server {
+    #[cfg(target_os = "macos")]
+    chat: Option<chat::Evidence>,
+    #[cfg(target_os = "macos")]
+    stderr_eof: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    #[cfg(all(target_os = "macos", any(test, h1_handshake_probe)))]
+    stderr_lines: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
     child: Child,
     pub control: crate::stop::Control,
     pub(crate) job: Option<crate::engineering::Job>,
@@ -260,6 +274,12 @@ struct AdmittedThread {
     sandbox_type: String,
     network_access: bool,
     reasoning_effort: Option<String>,
+    #[cfg(target_os = "macos")]
+    isolated_dynamic_tools: bool,
+    #[cfg(target_os = "macos")]
+    ephemeral: bool,
+    #[cfg(target_os = "macos")]
+    cwd: Option<String>,
 }
 
 fn public_rpc(method: &str, error: &Value) -> String {
@@ -288,6 +308,10 @@ impl Drop for Server {
 }
 impl Server {
     pub(crate) fn shutdown(&mut self, reason: &'static str) -> Result<()> {
+        #[cfg(target_os = "macos")]
+        if self.chat.is_some() {
+            return self.close_chat();
+        }
         if self.exited {
             return Ok(());
         }
@@ -576,7 +600,7 @@ impl Server {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
         #[cfg(windows)]
-        let (mut child, tree) = ProcessTree::spawn(&mut cmd, |host, child| {
+        let (child, tree) = ProcessTree::spawn(&mut cmd, |host, child| {
             (cfg!(test) && fixture)
                 || (!matches!(
                     child.integrity,
@@ -585,11 +609,15 @@ impl Server {
                     && child.rid <= host.rid)
         })?;
         #[cfg(not(windows))]
-        let mut child = if cfg!(test) && fixture {
+        let child = if cfg!(test) && fixture {
             cmd.spawn()?
         } else {
             return Err("process isolation unavailable on this platform".into());
         };
+        Self::attach(child, #[cfg(windows)] tree)
+    }
+
+    fn attach(mut child: Child, #[cfg(windows)] tree: ProcessTree) -> Result<Self> {
         // A dead reader must not hold the runtime mutex indefinitely. Only
         // one frame may be outstanding. A timeout always retires the process.
         let mut pipe = child.stdin.take().unwrap();
@@ -606,18 +634,40 @@ impl Server {
         let input = Some(writer);
         let mut reader = BufReader::new(child.stdout.take().unwrap());
         let mut stderr = BufReader::new(child.stderr.take().unwrap());
+        #[cfg(target_os = "macos")]
+        let stderr_eof = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        #[cfg(target_os = "macos")]
+        let eof = stderr_eof.clone();
+        #[cfg(all(target_os = "macos", any(test, h1_handshake_probe)))]
+        let stderr_lines = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+        #[cfg(all(target_os = "macos", any(test, h1_handshake_probe)))]
+        let stderr_capture = stderr_lines.clone();
         let (errors, diagnostics) = sync_channel(4);
         std::thread::spawn(move || {
             let mut line = vec![];
             loop {
                 line.clear();
                 match (&mut stderr).take(8192).read_until(b'\n', &mut line) {
-                    Ok(0) | Err(_) => break,
-                    _ => {
+                    #[cfg(target_os = "macos")]
+                    Ok(0) => {
+                        eof.store(true, std::sync::atomic::Ordering::Release);
+                        break;
+                    }
+                    Ok(n) if n > 0 => {
+                        #[cfg(all(target_os = "macos", any(test, h1_handshake_probe)))]
+                        if let Ok(mut buf) = stderr_capture.lock() {
+                            if buf.len() < 64 {
+                                let raw = String::from_utf8_lossy(&line);
+                                let trimmed = raw.trim_end_matches(&['\r', '\n'][..]);
+                                let capped: String = trimmed.chars().take(256).collect();
+                                buf.push(capped);
+                            }
+                        }
                         if let Some(reason) = category(&line) {
                             let _ = errors.try_send(reason);
                         }
                     }
+                    _ => break,
                 }
             }
         });
@@ -630,6 +680,12 @@ impl Server {
             }
         });
         Ok(Self {
+            #[cfg(target_os = "macos")]
+            chat: None,
+            #[cfg(target_os = "macos")]
+            stderr_eof,
+            #[cfg(all(target_os = "macos", any(test, h1_handshake_probe)))]
+            stderr_lines,
             diagnostics,
             job: None,
             control: Default::default(),
@@ -734,6 +790,13 @@ impl Server {
                 }
             }
         };
+        #[cfg(target_os = "macos")]
+        if let Some(chat) = &mut self.chat {
+            if chat.retire_interrupt(&v) {
+                return Ok(Value::Null);
+            }
+            chat.observe(&v)?;
+        }
         if v.get("id").is_some() && v.get("method").is_some() {
             if self.events.turn.is_some() && !self.stop.requested
                 && self.job.as_ref().is_some_and(|job| job.request(&v).is_ok()) {
@@ -747,6 +810,23 @@ impl Server {
         Ok(v)
     }
     fn call(&mut self, method: &str, params: Value) -> Result<Value> {
+        #[cfg(target_os = "macos")]
+        if let Some(chat) = &self.chat {
+            if chat.h2_auth_only {
+                chat::allow_h2_auth_rpc(method)?;
+            } else if chat.h1_only_rpc {
+                chat::allow_h1_rpc(method)?;
+            } else if chat.h3_account_only {
+                #[cfg(any(test, h1_handshake_probe))]
+                chat::h3_probe::allow_h3_rpc(method)?;
+                #[cfg(not(any(test, h1_handshake_probe)))]
+                {
+                    return Err("聊天 RPC 未授权".into());
+                }
+            } else {
+                chat::allow_rpc(method)?;
+            }
+        }
         self.seq += 1;
         self.write(json!({"id":self.seq,"method":method,"params":params}))?;
         let deadline = Instant::now() + Duration::from_secs(35);
@@ -793,11 +873,139 @@ impl Server {
             return Ok(v["result"].take());
         }
     }
-    fn handshake(&mut self) -> Result<()> {
-        self.call("initialize",json!({"clientInfo":{"name":"libravion","title":"Libravion","version":"0.1.0"},"capabilities":{"experimentalApi":true}}))?;
+    #[cfg(all(target_os = "macos", any(test, h1_handshake_probe)))]
+    pub(super) fn handshake_with_response(&mut self) -> Result<(u64, Value)> {
+        let resp = self.call("initialize",json!({"clientInfo":{"name":"libravion","title":"Libravion","version":"0.1.0"},"capabilities":{"experimentalApi":true}}))?;
+        let req_id = self.seq;
+        if let Some(chat) = &self.chat {
+            let expected_home = chat
+                .codex_home
+                .as_deref()
+                .ok_or("缺少专属 CODEX_HOME 绑定")?;
+            chat::policy::validate_initialize_response(&resp, expected_home)?;
+        }
         self.write(json!({"method":"initialized","params":{}}))?;
         self.events.emit("connection.initialized");
-        Ok(())
+        Ok((req_id, resp))
+    }
+    fn handshake(&mut self) -> Result<()> {
+        #[cfg(all(target_os = "macos", any(test, h1_handshake_probe)))]
+        {
+            let _ = self.handshake_with_response()?;
+            return Ok(());
+        }
+        #[cfg(not(all(target_os = "macos", any(test, h1_handshake_probe))))]
+        {
+            let resp = self.call("initialize",json!({"clientInfo":{"name":"libravion","title":"Libravion","version":"0.1.0"},"capabilities":{"experimentalApi":true}}))?;
+            #[cfg(target_os = "macos")]
+            if let Some(chat) = &self.chat {
+                let expected_home = chat
+                    .codex_home
+                    .as_deref()
+                    .ok_or("缺少专属 CODEX_HOME 绑定")?;
+                chat::policy::validate_initialize_response(&resp, expected_home)?;
+            }
+            #[cfg(not(target_os = "macos"))]
+            let _ = resp;
+            self.write(json!({"method":"initialized","params":{}}))?;
+            self.events.emit("connection.initialized");
+            Ok(())
+        }
+    }
+    #[cfg(all(target_os = "macos", any(test, h1_handshake_probe)))]
+    pub(super) fn audit_chat_config_with_responses(
+        &mut self,
+        cwd: &Path,
+        codex_home: &Path,
+    ) -> Result<((u64, Value), (u64, Value))> {
+        let cfg = self.call(
+            "config/read",
+            json!({"includeLayers": true, "cwd": cwd.to_string_lossy()}),
+        )?;
+        let cfg_id = self.seq;
+        chat::policy::validate_effective_config(&cfg, codex_home)?;
+        let reqs = self.call("configRequirements/read", json!({}))?;
+        let req_id = self.seq;
+        chat::policy::validate_config_requirements(&reqs, codex_home)?;
+        Ok(((cfg_id, cfg), (req_id, reqs)))
+    }
+    #[cfg(target_os = "macos")]
+    pub(super) fn audit_chat_config(&mut self, cwd: &Path, codex_home: &Path) -> Result<()> {
+        #[cfg(any(test, h1_handshake_probe))]
+        {
+            let _ = self.audit_chat_config_with_responses(cwd, codex_home)?;
+            return Ok(());
+        }
+        #[cfg(not(any(test, h1_handshake_probe)))]
+        {
+            let cfg = self.call(
+                "config/read",
+                json!({"includeLayers": true, "cwd": cwd.to_string_lossy()}),
+            )?;
+            chat::policy::validate_effective_config(&cfg, codex_home)?;
+            let reqs = self.call("configRequirements/read", json!({}))?;
+            chat::policy::validate_config_requirements(&reqs, codex_home)?;
+            Ok(())
+        }
+    }
+    #[cfg(target_os = "macos")]
+    pub(super) fn verify_chat_account_and_billing(
+        &mut self,
+        loaded_thread: Option<&str>,
+    ) -> Result<chat::policy::BillingReceipt> {
+        let (generation, previous_identity, was_dirty) = {
+            let chat = self.chat.as_ref().ok_or("缺少聊天运行证据")?;
+            (chat.generation, chat.identity.clone(), chat.account_dirty)
+        };
+        let acct1 = self.call("account/read", json!({"refreshToken": false}))?;
+        let id1 = chat::policy::validate_account_response(&acct1, generation)?;
+        if let Some(ref prev) = previous_identity {
+            if !prev.matches(&id1) {
+                if let Some(chat) = self.chat.as_mut() {
+                    chat.account_dirty = true;
+                    chat.billing_receipt = None;
+                }
+                return Err("检测到账户变更，当前会话许可已失效".into());
+            }
+        }
+        if was_dirty {
+            if let Some(chat) = self.chat.as_mut() {
+                chat.billing_receipt = None;
+            }
+            return Err("收到 account/updated 通知，必须重新连接并核验账户".into());
+        }
+        let mut rl_params = json!({
+            "supportsLunaReserve": false,
+            "excludeResetCreditDetails": true,
+        });
+        if let Some(tid) = loaded_thread {
+            rl_params["threadId"] = json!(tid);
+        }
+        let limits = self.call("account/rateLimits/read", rl_params)?;
+        let receipt = chat::policy::validate_rate_limits_response(&limits, &id1, Instant::now())?;
+        if let Some(ref prev) = previous_identity {
+            if !prev.matches(&receipt.identity) {
+                return Err("额度账户标识与已绑定账户不一致".into());
+            }
+        }
+        // Second account read confirms no logout or account swap happened in flight.
+        let acct2 = self.call("account/read", json!({"refreshToken": false}))?;
+        let id2 = chat::policy::validate_account_response(&acct2, generation)?;
+        if id2.user_id != id1.user_id || id2.account_id != id1.account_id {
+            return Err("账户核验期间发生变更，已拒绝发送".into());
+        }
+        if !receipt.is_valid_for(&receipt.identity, Instant::now(), chat::policy::BILLING_RECEIPT_MAX_AGE) {
+            return Err("普通订阅额度回执已过期或无效".into());
+        }
+        if let Some(chat) = self.chat.as_mut() {
+            if chat.account_dirty {
+                chat.billing_receipt = None;
+                return Err("核验期间收到 account/updated 通知，当前会话许可已失效".into());
+            }
+            chat.identity = Some(receipt.identity.clone());
+            chat.billing_receipt = Some(receipt.clone());
+        }
+        Ok(receipt)
     }
     pub(crate) fn initialize(&mut self) -> Result<()> {
         self.handshake()?;
@@ -864,10 +1072,37 @@ impl Server {
             return Err("工程任务必须使用独立线程".into());
         }
         let requested_effort = validate_effort_for_model(&self.models, model, effort)?;
-        self.check_account()?;
-        let limits = self.call("account/rateLimits/read", json!({}))?;
-        if limits["ordinaryUsageAllowed"] != true {
-            return Err("未确认可用订阅额度，未发送".into());
+        #[cfg(target_os = "macos")]
+        let is_mac_chat = self.chat.is_some();
+        #[cfg(not(target_os = "macos"))]
+        let is_mac_chat = false;
+        #[cfg(target_os = "macos")]
+        if is_mac_chat {
+            let (cwd, codex_home) = {
+                let chat = self.chat.as_ref().ok_or("缺少聊天运行证据")?;
+                (
+                    chat.cwd.clone().ok_or("缺少受控 cwd")?,
+                    chat.codex_home.clone().ok_or("缺少专属 CODEX_HOME")?,
+                )
+            };
+            self.audit_chat_config(&cwd, &codex_home)?;
+            let loaded_tid = previous.filter(|tid| self.loaded.contains_key(*tid));
+            self.verify_chat_account_and_billing(loaded_tid)?;
+            self.events.emit("account.checked");
+        } else {
+            self.check_account()?;
+            let limits = self.call("account/rateLimits/read", json!({}))?;
+            if limits["ordinaryUsageAllowed"] != true {
+                return Err("未确认可用订阅额度，未发送".into());
+            }
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            self.check_account()?;
+            let limits = self.call("account/rateLimits/read", json!({}))?;
+            if limits["ordinaryUsageAllowed"] != true {
+                return Err("未确认可用订阅额度，未发送".into());
+            }
         }
         self.events.emit("resource.checked");
         let old = self.models.clone();
@@ -904,12 +1139,67 @@ impl Server {
             {
                 return Err("线程、模型或隔离策略不匹配，未发送".into());
             }
+            #[cfg(target_os = "macos")]
+            if is_mac_chat && (!admitted.isolated_dynamic_tools || !admitted.ephemeral) {
+                return Err("已加载线程未处于隔离临时模式，禁止继续发送".into());
+            }
             let effective = match &admitted.reasoning_effort {
                 Some(eff) => Some(eff.clone()),
                 None if requested_effort.is_some() => Some("unknown".to_owned()),
                 None => None,
             };
             (id.to_owned(), effective)
+        } else if is_mac_chat {
+            #[cfg(target_os = "macos")]
+            {
+                if previous.is_some() {
+                    return Err("临时原生线程已结束，不可原生恢复，请新建会话".into());
+                }
+                let cwd = self
+                    .chat
+                    .as_ref()
+                    .and_then(|c| c.cwd.clone())
+                    .ok_or("缺少受控空 cwd")?;
+                let args = chat::policy::build_isolated_thread_start_params(
+                    model,
+                    &cwd,
+                    requested_effort.as_deref(),
+                );
+                let r = self.call("thread/start", args)?;
+                let id = chat::policy::validate_isolated_thread_start_response(&r, model, &cwd)?;
+                let echoed = match r.get("reasoningEffort") {
+                    None | Some(Value::Null) => None,
+                    Some(Value::String(s)) => {
+                        let trimmed = s.trim();
+                        if trimmed.is_empty() {
+                            None
+                        } else {
+                            Some(trimmed.to_owned())
+                        }
+                    }
+                    Some(_) => return Err("Codex 返回了无效的思考强度字段".into()),
+                };
+                let effective = match &echoed {
+                    None if requested_effort.is_some() => Some("unknown".to_owned()),
+                    other => other.clone(),
+                };
+                self.loaded.insert(
+                    id.clone(),
+                    AdmittedThread {
+                        model: model.to_owned(),
+                        approval_policy: "never".to_owned(),
+                        sandbox_type: "readOnly".to_owned(),
+                        network_access: false,
+                        reasoning_effort: echoed,
+                        isolated_dynamic_tools: true,
+                        ephemeral: true,
+                        cwd: Some(cwd.to_string_lossy().into_owned()),
+                    },
+                );
+                (id, effective)
+            }
+            #[cfg(not(target_os = "macos"))]
+            unreachable!()
         } else {
             let mut args = json!({"model":model,"modelProvider":"openai","sandbox":"read-only","approvalPolicy":"never",
                 "developerInstructions":"Respond only with plain text. Never use any tools, files, commands, agents or web search."});
@@ -974,6 +1264,12 @@ impl Server {
                     sandbox_type: "readOnly".to_owned(),
                     network_access: false,
                     reasoning_effort: echoed,
+                    #[cfg(target_os = "macos")]
+                    isolated_dynamic_tools: false,
+                    #[cfg(target_os = "macos")]
+                    ephemeral: false,
+                    #[cfg(target_os = "macos")]
+                    cwd: None,
                 },
             );
             (id.to_owned(), effective)
@@ -1093,6 +1389,22 @@ impl Server {
         prompt: &str,
         acknowledge: impl FnOnce(&str) -> Result<()>,
     ) -> Result<(String, String)> {
+        #[cfg(target_os = "macos")]
+        if let Some(chat) = &self.chat {
+            let admitted = self.loaded.get(thread).ok_or("未准入的临时线程，禁止发送")?;
+            if !admitted.isolated_dynamic_tools || !admitted.ephemeral {
+                return Err("禁止向非隔离或非临时线程发送 turn/start".into());
+            }
+            if chat.account_dirty {
+                return Err("账户状态已变更，禁止发送".into());
+            }
+            let (Some(identity), Some(receipt)) = (&chat.identity, &chat.billing_receipt) else {
+                return Err("缺少当前代次普通订阅额度回执，禁止发送".into());
+            };
+            if !receipt.is_valid_for(identity, Instant::now(), chat::policy::BILLING_RECEIPT_MAX_AGE) {
+                return Err("普通订阅额度回执已过期，禁止发送".into());
+            }
+        }
         let mut params = json!({"threadId":thread,"model":model,"clientUserMessageId":request,"input":[{"type":"text","text":prompt,"text_elements":[]}],
             "environments":[],"serviceTierForTurn":"default","sandboxPolicy":{"type":"readOnly","networkAccess":false},"approvalPolicy":"never"});
         if let Some(job) = &self.job {
@@ -1162,6 +1474,10 @@ impl Server {
                     Some("completed" | "failed" | "interrupted")
                 )
             {
+                #[cfg(target_os = "macos")]
+                if let Some(chat) = &mut self.chat {
+                    chat.terminal = p["turn"]["status"].as_str().map(str::to_owned);
+                }
                 self.stop.terminated = true;
                 self.events
                     .data("turn.terminated", json!({"status":p["turn"]["status"]}));
@@ -1807,3 +2123,6 @@ mod tests {
 #[cfg(test)]
 #[path = "runtime_tests.rs"]
 mod runtime_tests;
+
+#[cfg(all(target_os = "macos", any(test, b4_tier1a_probe)))]
+pub(crate) mod tier1a_host;

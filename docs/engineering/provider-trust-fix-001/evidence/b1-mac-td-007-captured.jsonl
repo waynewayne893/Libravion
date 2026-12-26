@@ -1,0 +1,10 @@
+{"descendants":"KNOWN_SET_EXITED","grp":"EMPTY_OBSERVED","lease":"QUARANTINED","mode":"third-party-origin","pipes":"1","reason":"REQUEST_OR_IDENTITY_UNKNOWN","request_business":"NONE","request_rows":"0","root":"WAIT:0"}
+{"descendants":"KNOWN_SET_EXITED","grp":"EMPTY_OBSERVED","lease":"QUARANTINED","mode":"api-key-account","pipes":"1","reason":"REQUEST_OR_IDENTITY_UNKNOWN","request_business":"NONE","request_rows":"0","root":"WAIT:0"}
+{"descendants":"KNOWN_SET_EXITED","grp":"EMPTY_OBSERVED","lease":"QUARANTINED","mode":"quota-false","pipes":"1","reason":"REQUEST_OR_IDENTITY_UNKNOWN","request_business":"NONE","request_rows":"0","root":"WAIT:0"}
+{"descendants":"KNOWN_SET_EXITED","grp":"EMPTY_OBSERVED","lease":"QUARANTINED","mode":"account-mismatch","pipes":"1","reason":"REQUEST_OR_IDENTITY_UNKNOWN","request_business":"NONE","request_rows":"0","root":"WAIT:0"}
+{"descendants":"KNOWN_SET_EXITED","grp":"EMPTY_OBSERVED","lease":"QUARANTINED","mode":"spend-control-reached","pipes":"1","reason":"REQUEST_OR_IDENTITY_UNKNOWN","request_business":"NONE","request_rows":"0","root":"WAIT:0"}
+{"descendants":"KNOWN_SET_EXITED","grp":"EMPTY_OBSERVED","lease":"QUARANTINED","mode":"account-changed","pipes":"1","reason":"REQUEST_OR_IDENTITY_UNKNOWN","request_business":"completed","request_rows":"1","root":"WAIT:0"}
+{"descendants":"KNOWN_SET_EXITED","grp":"EMPTY_OBSERVED","lease":"QUARANTINED","mode":"config-file-store","pipes":"1","reason":"START_FAILED","request_business":"NONE","request_rows":"0","root":"WAIT:0"}
+{"descendants":"KNOWN_SET_EXITED","grp":"EMPTY_OBSERVED","lease":"QUARANTINED","mode":"config-plugins-enabled","pipes":"1","reason":"START_FAILED","request_business":"NONE","request_rows":"0","root":"WAIT:0"}
+{"descendants":"KNOWN_SET_EXITED","grp":"EMPTY_OBSERVED","lease":"QUARANTINED","mode":"managed-hook-session-start","pipes":"1","reason":"START_FAILED","request_business":"NONE","request_rows":"0","root":"WAIT:0"}
+{"descendants":"KNOWN_SET_EXITED","grp":"EMPTY_OBSERVED","lease":"QUARANTINED","mode":"config-project-layer","pipes":"1","reason":"START_FAILED","request_business":"NONE","request_rows":"0","root":"WAIT:0"}
