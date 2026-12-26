@@ -6,6 +6,7 @@
 // declares the capability, and disappears when it does not.
 
 import { VENDOR_ACP_CANDIDATES } from './vendorAcpCandidate.ts'
+import { CURSOR_IDENTITY_UNKNOWN } from './agentAccountModel.ts'
 import type { ModelSpec } from './models'
 import type { HarnessCapabilityState } from './harness'
 import type { PreviewAgentState, PreviewCatalog, PreviewSnapshot } from './nativePreviewModel'
@@ -460,17 +461,19 @@ export function buildCursorManifest(input: CursorManifestInput): AgentCapability
   const hostBlocked = state?.blocked === true
   const signedOut = input.authStatus === 'signedOut' || state?.authState === 'needsLogin'
   const connected = state?.connected === true
-  const blocked = gateClosed || !available || hostBlocked || signedOut
+  // A scan can find Grok while an older Cursor process is still serving the
+  // catalog. Schema 1 does not attest the launched product for this runtime.
+  const blocked = gateClosed || !available || hostBlocked || signedOut || connected
   const manifest: AgentCapabilityManifest = {
     agentId: 'cursor-agent',
     displayName: AGENT_DISPLAY_NAMES['cursor-agent'],
     badgeCode: AGENT_BADGE_CODES['cursor-agent'],
-    availability: blocked ? 'blocked_by_gate' : connected ? 'ready' : 'disconnected',
+    availability: blocked ? 'blocked_by_gate' : 'disconnected',
     connecting: state?.connecting === true,
     executionScope: 'local',
-    models: !gateClosed && available && !signedOut ? modelsFromCatalog(input.catalog) : [],
+    models: [],
     capabilities: {
-      plainTextChat: !blocked && connected,
+      plainTextChat: false,
       attachments: false,
       workspaceWriteAdmitted: false,
       cloudRelayAdmitted: false,
@@ -484,10 +487,12 @@ export function buildCursorManifest(input: CursorManifestInput): AgentCapability
       : '尚未安装 Cursor / Grok Build 官方独立命令行工具；安装后可在「设置 › Agent 与账户」刷新状态并登录连接。'
   } else if (gateClosed) {
     manifest.blockReasonUserCopy = 'Cursor / Grok Build 启动门禁已关闭，待独立运行与安全验收通过后启用。'
-  } else if (signedOut) {
-    manifest.blockReasonUserCopy = 'Cursor / Grok Build 尚未登录账号，请先在「设置 › Agent 与账户」使用官方账号登录。'
   } else if (hostBlocked) {
     manifest.blockReasonUserCopy = 'Cursor / Grok Build 当前无法连接，请在诊断页核对运行状态。'
+  } else if (connected) {
+    manifest.blockReasonUserCopy = CURSOR_IDENTITY_UNKNOWN
+  } else if (signedOut) {
+    manifest.blockReasonUserCopy = '请先在「设置 › Agent 与账户」核对命令行工具和授权。'
   }
   return manifest
 }

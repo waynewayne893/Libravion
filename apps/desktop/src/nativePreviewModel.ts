@@ -50,6 +50,9 @@ export type PreviewTurn = {
 }
 export type PreviewSession = {
   projectId?: number | null
+  archived?: boolean
+  lifecycleRevision?: number
+  lifecycleBlocked?: boolean
   configRecheckNeeded?: boolean
   id: string
   agent: PreviewAgent

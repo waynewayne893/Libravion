@@ -1,13 +1,17 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { ChevronUp, Code2, Rocket, Settings, Sparkles, SquareTerminal, UserRound, Waves } from 'lucide-react'
-import { GOOGLE_IDENTITY_FAILURE_COPY, type GoogleIdentityControls } from './googleIdentity'
+import type { GoogleIdentityControls } from './googleIdentity'
+import { GoogleAccount } from './GoogleAccount'
 import { presentAgentStatus, type AgentCapabilityManifest } from './agentCapability'
 import { peekAgentAuth, peekCodexSnapshot, subscribeAgentAuth, subscribeCodexSnapshot } from './agentAccountStore'
-import { buildQuickStatuses } from './quickStatusModel'
+import { buildQuickStatuses, type QuickStatusInput } from './quickStatusModel'
+import { formatStamp, isStale } from './agentAccountModel'
 import { FloatingPanel } from './floatingLayer'
 import type { PreviewSnapshot } from './nativePreviewModel'
 import type { UnifiedSession } from './unifiedSession'
 import type { PendingDecision } from './GlobalActivityDrawer'
+
+export const AccountRuntimeContext = createContext<NonNullable<QuickStatusInput['accountHost']>>({ noProviderMode: null })
 
 // Product shortcuts use locally bundled, neutral glyphs.
 const primary = [
@@ -41,20 +45,28 @@ export function AgentBottomDock({
   const profileGroup = useRef<HTMLDivElement>(null)
   const snapshot = useSyncExternalStore(subscribeCodexSnapshot, peekCodexSnapshot)
   const authSnapshot = useSyncExternalStore(subscribeAgentAuth, peekAgentAuth)
+  const accountHost = useContext(AccountRuntimeContext)
+  const [nowMs, setNowMs] = useState(Date.now)
+  useEffect(() => {
+    if (!snapshot && !authSnapshot) return
+    setNowMs(Date.now())
+    const timer = setInterval(() => setNowMs(Date.now()), 30_000)
+    return () => clearInterval(timer)
+  }, [snapshot, authSnapshot])
   const quickStatuses = useMemo(() => buildQuickStatuses({
+    accountHost,
     manifests,
     snapshot,
     preview: previewSnapshot ?? null,
     auth: authSnapshot,
     sessions,
     pendingDecisions,
-    nowMs: Date.now(),
-  }), [manifests, snapshot, previewSnapshot, authSnapshot, sessions, pendingDecisions])
+    nowMs,
+  }), [manifests, snapshot, previewSnapshot, authSnapshot, sessions, pendingDecisions, accountHost, nowMs])
   const current = primary.find(item => item.id === open)
   const manifest = manifests.find(item => item.agentId === current?.id)
   const status = manifest && presentAgentStatus(manifest)
   const quick = current ? quickStatuses[current.id] : undefined
-  const identity = googleIdentity?.view
 
   useEffect(() => {
     const handleShortcut = (event: KeyboardEvent) => {
@@ -119,26 +131,7 @@ export function AgentBottomDock({
               <kbd aria-hidden="true">Ctrl+,</kbd>
             </button>
             <div className="alpha2-dock-profile-account">
-              <strong>Libravion 主账户（Google）</strong>
-              {identity?.status === 'signed_in' ? (
-                <>{identity.name && <span className="alpha2-dock-profile-name">{identity.name}</span>}
-                  <span className="alpha2-dock-profile-email">{identity.email}</span>
-                  <small>仅用于识别 Libravion 主账户，与各 Agent 授权相互独立。</small>
-                  <button type="button" className="control-link" disabled={googleIdentity?.busy}
-                    onClick={googleIdentity?.clear}>退出 Libravion 账号</button></>
-              ) : identity?.status === 'waiting' ? (
-                <><small>请在系统浏览器中完成登录。</small>
-                  <button type="button" className="control-link" disabled={googleIdentity?.busy}
-                    onClick={googleIdentity?.clear}>取消登录</button></>
-              ) : identity?.status === 'ready' || identity?.status === 'failed' ? (
-                <>{identity.status === 'failed' && <small role="status">{GOOGLE_IDENTITY_FAILURE_COPY[identity.reason]}</small>}
-                  <button type="button" className="control-link" disabled={googleIdentity?.busy}
-                    onClick={googleIdentity?.start}>使用 Google 登录</button>
-                  <small>仅验证主账户邮箱与名称，与各 Agent 授权相互独立，不读取 Google 文件。</small></>
-              ) : (
-                <small>{identity?.status === 'offline' ? '离线验收模式已禁用登录。' : 'Google 登录尚未配置'}</small>
-              )}
-              {googleIdentity?.note && <small role="status">{googleIdentity.note}</small>}
+              <GoogleAccount controls={googleIdentity} disabled={previewSnapshot?.noProviderMode === true} />
             </div>
           </div>
         )}
@@ -150,7 +143,7 @@ export function AgentBottomDock({
           const state = presentAgentStatus(agent)
           const summary = quickStatuses[id]
           const detail = summary
-            ? `${summary.connectionLabel}，${summary.accountLabel}，${summary.quotaLabel}，${summary.tasks.label}`
+            ? `${summary.connectionLabel}，${summary.accountLabel === '已登录' ? '上次核对' : ''}${summary.accountLabel}，${summary.quotaLabel}，${summary.tasks.label}`
             : state.label
           const description = `${agent.displayName} 状态：${detail}`
           return (
@@ -169,7 +162,7 @@ export function AgentBottomDock({
                 }
               }}>
               <Icon size={19} aria-hidden="true" />
-              <span className={'status-dot ' + state.tone} aria-hidden="true" />
+              <span className={'status-dot ' + (summary?.connectionTone ?? state.tone)} aria-hidden="true" />
             </button>
           )
         })}
@@ -190,16 +183,22 @@ export function AgentBottomDock({
           <>
             <div className="alpha2-agent-popover-head">
               <current.Icon size={22} aria-hidden="true" />
-              <div><strong>{manifest.displayName}</strong><small>{status.label}</small></div>
+              <div><strong>{manifest.displayName}</strong><small>{quick.connectionLabel}</small></div>
             </div>
-            {status.reason && <p className="alpha2-agent-popover-reason">{status.reason}</p>}
+            {quick.connectionReason && <p className="alpha2-agent-popover-reason">{quick.connectionReason}</p>}
             <div className="alpha2-agent-popover-grid">
               <div><small>连接</small><span>{quick.connectionLabel}</span></div>
-              <div><small>账号</small><span>{quick.accountLabel}</span></div>
+              <div><small>账号{quick.accountLabel === '已登录' && '（上次核对）'}</small><span>{quick.accountLabel}</span></div>
               <div><small>额度</small><span>{quick.quotaLabel}</span></div>
               <div><small>任务</small><span>{quick.tasks.label}</span></div>
             </div>
             <p className="alpha2-agent-quick-detail">{quick.accountDetail}</p>
+            {quick.readAt != null && (
+              <p className="alpha2-agent-quick-detail">
+                上次读取 · {formatStamp(quick.readAt * 1000)}
+                {isStale(quick.readAt, Date.now()) && ' · 时间已过期或无法确认，请重新核对'}
+              </p>
+            )}
             {quick.quotaLines.length > 0 && (
               <ul className="alpha2-agent-quick-lines">
                 {quick.quotaLines.map((line, index) => <li key={index}>{line}</li>)}

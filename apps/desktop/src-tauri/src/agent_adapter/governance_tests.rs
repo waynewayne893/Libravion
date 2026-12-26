@@ -367,7 +367,7 @@ fn migration_from_v4_preserves_task_and_rolls_back_partial_schema() -> Result<()
     let copy = path();
     std::fs::copy(&original,&copy)?;
     let upgraded = Store::open(&copy)?.0;
-    assert_eq!(upgraded.query_row("PRAGMA user_version",[],|r|r.get::<_,i64>(0))?, 9);
+    assert_eq!(upgraded.query_row("PRAGMA user_version",[],|r|r.get::<_,i64>(0))?, i64::from(crate::store::WORKSPACE_SCHEMA_VERSION));
     assert_eq!(ledger::contract_digest(&upgraded,1)?,before);
     assert_eq!(upgraded.query_row("PRAGMA integrity_check",[],|r|r.get::<_,String>(0))?,"ok");
     let bad = path();
@@ -404,7 +404,7 @@ fn v5_late_exhaustion_survives_v6_migration_with_settled_release() -> Result<()>
         db.execute("INSERT INTO journal(dispatch,event,kind,detail) VALUES('old','late-exhaustion','late',?)", [detail])?;
     }
     let db = Store::open(&file)?.0;
-    assert_eq!(db.query_row("PRAGMA user_version",[],|r|r.get::<_,i64>(0))?, 9);
+    assert_eq!(db.query_row("PRAGMA user_version",[],|r|r.get::<_,i64>(0))?, i64::from(crate::store::WORKSPACE_SCHEMA_VERSION));
     assert_eq!(db.query_row("SELECT ownership FROM attempts WHERE dispatch='old'",[],|r|r.get::<_,String>(0))?, "RELEASED");
     assert_eq!(db.query_row("SELECT state FROM reservations WHERE dispatch='old'",[],|r|r.get::<_,String>(0))?, "settled");
     let invalidated: Option<i64> = db.query_row("SELECT max(invalidated) FROM quota_invalidations WHERE dispatch='old'", [], |r| r.get(0))?;

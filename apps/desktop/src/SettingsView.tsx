@@ -115,13 +115,10 @@ export function SettingsView({
             <div className="alpha2-settings-head">
               <div>
                 <h2>Agent 与账户</h2>
-                <p>统一管理跨厂商 Agent 连接、可用能力与只读额度；生态池支持持续扩展。</p>
+                <p>在本机管理连接，分别核对每个 Agent 的授权与用量。</p>
               </div>
-              <button type="button" className="control-chip is-disabled" disabled>
-                + 注册新 Agent（即将支持）
-              </button>
             </div>
-            <div className="alpha2-agent-cards">
+            {agentAccountPanel ?? <div className="alpha2-agent-cards">
               {manifests.map(manifest => {
                 const blocked = !isAgentSelectable(manifest)
                 const status = presentAgentStatus(manifest)
@@ -163,8 +160,7 @@ export function SettingsView({
                   </article>
                 )
               })}
-            </div>
-            {agentAccountPanel}
+            </div>}
           </section>
         )}
 

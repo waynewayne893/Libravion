@@ -7,7 +7,7 @@ use std::path::Path;
 /// Highest `PRAGMA user_version` this build can open. The updater manifest
 /// records the same number; rollback is allowed only when the target release
 /// declares it can open the database that is currently on disk.
-pub const WORKSPACE_SCHEMA_VERSION: u32 = 9;
+pub const WORKSPACE_SCHEMA_VERSION: u32 = 10;
 const WORKSPACE_SCHEMA_VERSION_I64: i64 = WORKSPACE_SCHEMA_VERSION as i64;
 
 pub struct Store(pub(crate) Connection);
@@ -15,6 +15,7 @@ pub struct Store(pub(crate) Connection);
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Edit {
+    SessionLifecycle(crate::session_lifecycle::Change),
     Project {
         name: String,
     },
@@ -78,8 +79,30 @@ fn changed(n: usize) -> Result<()> {
     }
 }
 
+pub(crate) fn copy_database(db: &Connection, destination: &Path) -> Result<()> {
+    let mut target = Connection::open(destination)?;
+    {
+        let backup = rusqlite::backup::Backup::new(db, &mut target)?;
+        backup.run_to_completion(64, std::time::Duration::from_millis(5), None)?;
+    }
+    let integrity: String = target.query_row("PRAGMA integrity_check", [], |r| r.get(0))?;
+    let violations: i64 =
+        target.query_row("SELECT count(*) FROM pragma_foreign_key_check", [], |r| r.get(0))?;
+    if integrity != "ok" || violations != 0 {
+        return Err("更新前数据库快照完整性检查失败".into());
+    }
+    Ok(())
+}
+
 impl Store {
     pub fn open(path: &Path) -> Result<Self> {
+        Self::open_with_backup_sync(path, crate::native_preview::sync_parent_dir)
+    }
+
+    pub(crate) fn open_with_backup_sync(
+        path: &Path,
+        sync_parent: fn(&Path) -> std::io::Result<()>,
+    ) -> Result<Self> {
         let db = Connection::open(path)?;
         db.busy_timeout(std::time::Duration::from_millis(500))?;
         // Only the owner may reconcile interrupted turns. Keep this lock for the window lifetime.
@@ -87,6 +110,14 @@ impl Store {
             "PRAGMA foreign_keys=ON; PRAGMA synchronous=FULL; PRAGMA locking_mode=EXCLUSIVE; BEGIN EXCLUSIVE;",
         )?;
         let version = db.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))?;
+        if (1..10).contains(&version) && path != Path::new(":memory:") {
+            // Backup cannot read from a write transaction. EXCLUSIVE locking
+            // mode retains the writer lock while making the verified copy.
+            db.execute_batch("COMMIT;")?;
+            crate::session_lifecycle::backup_legacy(&db, path, version, sync_parent)
+                .map_err(crate::session_lifecycle::BackupFailure)?;
+            db.execute_batch("BEGIN EXCLUSIVE;")?;
+        }
         match version {
             0 => db.execute_batch(include_str!("schema.sql"))?,
             1 => db.execute_batch(
@@ -139,6 +170,9 @@ impl Store {
             let violations: i64 = db.query_row("SELECT count(*) FROM pragma_foreign_key_check", [], |r| r.get(0))?;
             if integrity != "ok" || violations != 0 { return Err("workspace v9 migration integrity check failed".into()); }
         }
+        if version < 10 {
+            db.execute_batch(include_str!("session_lifecycle_v10.sql"))?;
+        }
         crate::continuity::startup(&db)?;
         let integrity: String = db.query_row("PRAGMA integrity_check", [], |r| r.get(0))?;
         let violations: i64 =
@@ -177,18 +211,7 @@ impl Store {
         if let Some(parent) = destination.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        let mut target = Connection::open(destination)?;
-        {
-            let backup = rusqlite::backup::Backup::new(&self.0, &mut target)?;
-            backup.run_to_completion(64, std::time::Duration::from_millis(5), None)?;
-        }
-        let integrity: String = target.query_row("PRAGMA integrity_check", [], |r| r.get(0))?;
-        let violations: i64 =
-            target.query_row("SELECT count(*) FROM pragma_foreign_key_check", [], |r| r.get(0))?;
-        if integrity != "ok" || violations != 0 {
-            return Err("更新前数据库快照完整性检查失败".into());
-        }
-        Ok(())
+        copy_database(&self.0, destination)
     }
 
     pub fn require_project(&self, project_id: i64) -> Result<()> {
@@ -254,7 +277,13 @@ impl Store {
     pub fn edit(&mut self, edit: Edit) -> Result<Value> {
         let tx = self.0.transaction()?;
         use Edit::*;
+        match &edit {
+            Select { session: Some(id), .. } | Note { session: id, .. } | RenameSession { id, .. } =>
+                crate::session_lifecycle::require_visible(&tx, *id)?,
+            _ => {}
+        }
         match edit {
+            SessionLifecycle(change) => crate::session_lifecycle::apply(&tx, change)?,
             Project { name } => {
                 tx.execute(
                     "INSERT INTO projects(name) VALUES (?)",
@@ -328,12 +357,17 @@ impl Store {
         Ok(json!({
             "project":project,"session":session,
             "projects":list("SELECT json_object('id',id,'name',name) FROM projects WHERE ?1 IS NULL ORDER BY id DESC",None)?,
-            "sessions":list("SELECT json_object('id',id,'name',name) FROM sessions WHERE project IS ? ORDER BY id DESC",project)?,
+            // Navigation across projects needs identity and attention, never other transcripts.
+            "sessionDirectory":crate::session_lifecycle::directory(db)?,
+            "sessions":list("SELECT json_object('id',id,'name',name) FROM sessions s WHERE project IS ?
+                AND NOT EXISTS(SELECT 1 FROM session_lifecycle WHERE session=s.id AND archived=1)
+                ORDER BY id DESC",project)?,
             "resources":list("SELECT json_object('id',id,'name',name,'text',body) FROM resources WHERE project=? ORDER BY id DESC",project)?,
             "turns":list("SELECT json_object('id',id,'state',state,'runtimeId',runtime_id,'requestId',request_id,'threadId',(SELECT thread FROM sessions WHERE id=turns.session AND turns.state!='note'),'turnId',native_id,'prompt',prompt,'reply',reply,'model',model,'requestedEffort',requested_effort,'effectiveEffort',effective_effort) FROM turns WHERE session=? ORDER BY id",session)?
         }))
     }
     pub fn thread(&self, session: i64) -> Result<Option<String>> {
+        crate::session_lifecycle::require_visible(&self.0, session)?;
         self.0
             .query_row(
                 "SELECT thread FROM sessions WHERE id=?1 AND NOT EXISTS
@@ -606,6 +640,30 @@ mod tests {
             assert_eq!(fk_count, 0);
         }
         std::fs::remove_file(file)?;
+        Ok(())
+    }
+
+    #[test]
+    fn workbench_directory_is_global_but_messages_are_scoped() -> Result<()> {
+        let mut db = Store::open(Path::new(":memory:"))?;
+        db.edit(Project { name: "工程".into() })?;
+        db.edit(Session { project: Some(1), name: "周报".into() })?;
+        db.0.execute("INSERT INTO turns(session,prompt,state) VALUES(1,'hidden text','unknown')", [])?;
+        let home = db.edit(Session { project: None, name: "周报".into() })?;
+        assert_eq!(home["sessionDirectory"], json!([
+            {"id":2,"name":"周报","projectId":null,"needsReview":false, "archived":false,
+             "lifecycleRevision":0,"turnCount":0,"lifecycleBlocked":false},
+            {"id":1,"name":"周报","projectId":1,"needsReview":true, "archived":false,
+             "lifecycleRevision":0,"turnCount":1,"lifecycleBlocked":true}
+        ]));
+        assert_eq!(home["sessions"], json!([{"id":2,"name":"周报"}]));
+        assert_eq!(home["turns"], json!([]));
+        assert!(!home.to_string().contains("hidden text"));
+        assert!(db.edit(Select { project: None, session: Some(1) }).is_err());
+        assert_eq!(db.snapshot()?, home);
+        let scoped = db.edit(Select { project: Some(1), session: Some(1) })?;
+        assert_eq!(scoped["turns"][0]["prompt"], "hidden text");
+        assert_eq!(scoped["sessionDirectory"], home["sessionDirectory"]);
         Ok(())
     }
 

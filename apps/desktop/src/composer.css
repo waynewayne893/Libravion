@@ -1,0 +1,82 @@
+/* The drawer changes the available width independently of the window. */
+.alpha2 .alpha2-home-inner,
+.alpha2 .alpha2-composer {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.alpha2 .alpha2-home-inner {
+  align-content: center;
+}
+
+.alpha2 .alpha2-quick-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+}
+
+.alpha2 .alpha2-composer {
+  container-type: inline-size;
+  gap: var(--lr-space-2);
+}
+
+.alpha2 .alpha2-composer-input {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Expanded file context and long notices must not displace the entire thread. */
+.alpha2 .alpha2-session-compose {
+  max-height: 70%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.alpha2 .alpha2-session-compose .alpha2-composer-input {
+  min-height: 60px;
+}
+
+.alpha2 .alpha2-composer :is(.agent-picker, .agent-picker-trigger, .control-chip, .control-select, .alpha2-controlbar-tail) {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.alpha2 .alpha2-composer .agent-picker-trigger .control-chip > span:last-of-type {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.alpha2 .alpha2-composer .control-select select {
+  max-width: min(100%, 210px);
+  text-overflow: ellipsis;
+}
+
+.alpha2 .alpha2-composer .alpha2-compose-hint:not(.is-warning),
+.alpha2 .alpha2-composer .control-chip.is-static,
+.alpha2 .alpha2-composer .alpha2-scope-note {
+  color: var(--lr-text-secondary);
+}
+
+.alpha2 .alpha2-composer .alpha2-compose-hint {
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.alpha2 .alpha2-composer .alpha2-compose-hint kbd {
+  padding-inline: var(--lr-space-1);
+  font-size: inherit;
+}
+
+@container (max-width: 440px) {
+  .alpha2 .alpha2-composer .alpha2-controlbar {
+    gap: var(--lr-space-1);
+  }
+
+  .alpha2 .alpha2-composer .alpha2-controlbar-spacer,
+  .alpha2 .alpha2-composer .alpha2-scope-note {
+    display: none;
+  }
+
+  .alpha2 .alpha2-composer .alpha2-stop {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}

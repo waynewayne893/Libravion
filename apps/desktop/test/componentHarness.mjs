@@ -25,7 +25,7 @@ export async function loadDesktopModule(path) {
       logLevel: 'error',
       appType: 'custom',
       // One-shot SSR tests must not watch the Rust build directory or open an HMR socket.
-      server: { middlewareMode: true, watch: null, hmr: false },
+      server: { middlewareMode: true, watch: null, hmr: false, ws: false },
       optimizeDeps: { noDiscovery: true },
       esbuild: false,
       plugins: [typescriptTransform(), {

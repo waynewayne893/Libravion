@@ -29,6 +29,7 @@ mod state_contract;
 mod stop;
 mod store;
 mod tier1a_ipc;
+mod session_lifecycle;
 mod project_folder;
 mod project_folder_git;
 mod github_mcp;
@@ -58,7 +59,20 @@ impl Core {
     }
 }
 #[tauri::command]
-fn workspace(core: State<'_, Core>, edit: Option<Edit>) -> Ipc<Value> {
+fn workspace(window: tauri::WebviewWindow, core: State<'_, Core>, edit: Option<Edit>) -> Ipc<Value> {
+    // Keep the same registry → DB order as execute/reconcile, including the
+    // gap before a live turn has acquired a SQLite reservation.
+    let _lifecycle = if matches!(&edit, Some(Edit::SessionLifecycle(_))) {
+        only_main_window(&window)?;
+        let guard = core.updates.begin_agent_operation()?;
+        let registry = core.registry.try_lock().map_err(|_| "请等待 Codex 任务结束")?;
+        if !registry.active_tasks().is_empty() || core.control.requested().map_err(|e| e.to_string())? {
+            return Err("运行或停止状态未确认，无法更改会话".into());
+        }
+        Some((guard, registry))
+    } else {
+        None
+    };
     let mut db = core.db()?;
     match edit {
         Some(action) => db.edit(action),
@@ -439,7 +453,10 @@ async fn dsh_live_request(app: tauri::AppHandle, request: dsh_live::Request, eve
 }
 
 #[tauri::command]
-async fn native_preview_request(app: tauri::AppHandle, request: native_preview::Request, events: Channel<Value>) -> Ipc<Value> {
+async fn native_preview_request(window: tauri::WebviewWindow, app: tauri::AppHandle, request: native_preview::Request, events: Channel<Value>) -> Ipc<Value> {
+    if matches!(&request, native_preview::Request::SessionLifecycle { .. }) {
+        only_main_window(&window)?;
+    }
     let read_only = matches!(
         &request,
         native_preview::Request::Status {} | native_preview::Request::Cancel { .. }
@@ -456,9 +473,13 @@ async fn native_preview_request(app: tauri::AppHandle, request: native_preview::
     };
     tauri::async_runtime::spawn_blocking(move || {
         let _guard = guard;
-        if let native_preview::Request::NewInProject { project_id, .. } = &request {
-            let core = app.state::<Core>();
-            core.db()?.require_project(*project_id).map_err(|e| e.to_string())?;
+        match &request {
+            native_preview::Request::NewInProject { project_id, .. }
+            | native_preview::Request::SessionLifecycle { project_id: Some(project_id), .. } => {
+                let core = app.state::<Core>();
+                core.db()?.require_project(*project_id).map_err(|e| e.to_string())?;
+            }
+            _ => {}
         }
         app.state::<native_preview::Host>().handle_ipc(request, |event| { let _ = events.send(event); })
     }).await.map_err(|_| "Native Preview 宿主中断，请核对持久化记录")?

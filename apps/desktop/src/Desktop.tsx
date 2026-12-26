@@ -92,9 +92,13 @@ import {
   type ControlCenterObservationBook,
   type SchedulerObservationBook,
 } from './observationModel'
+import { confirmsChange, prepareChange, type ChangeSession } from './sessionLifecycle'
+import { rememberLocation, restoreLocation, type HostSelection, type WorkspaceLocation } from './workspaceNavigation'
 import { Alpha2App, type CodexSessionViewModel, type PreviewSessionViewModel } from './Alpha2App'
 import { useGoogleIdentity } from './googleIdentity'
 import { usePreviewHost } from './previewHost'
+import { publicReplyDelta } from './executionVisibilityModel'
+import { conversationExecution, useWorkbenchActivity } from './workbenchActivity'
 import {
   agyIsolationGate,
   buildAgyManifest,
@@ -105,6 +109,7 @@ import {
   orderedManifests,
   previewHostFor,
   type AgentCapabilityManifest,
+  type AgentId,
   type HostAgentId,
 } from './agentCapability'
 import {
@@ -156,6 +161,8 @@ function previewAgentId(agent: PreviewAgent): HostAgentId {
 }
 import { copyToClipboard } from './clipboard'
 import { AgentAccountCenter, AgentAccountDiagnostics } from './AgentAccountCenter'
+import { AccountRuntimeContext } from './AgentBottomDock'
+import { reconnectPreviewAccount, type ReconnectResult } from './accountReconnect'
 import { peekAgentAuth, subscribeAgentAuth } from './agentAccountStore'
 import type { AccountAgentId } from './agentAccountModel'
 import { DshFixtureDiagnostics } from './DshNativePanel'
@@ -165,6 +172,7 @@ import './alpha2.css'
 
 // A fresh object for each edit distinguishes retyped text from the submitted revision.
 type Draft = { text: string; request?: string }
+type CodexIssue = { kind: 'send' | 'cancel' | 'preflight'; request: string | null }
 function previewDraftKey(session: PreviewSession) {
   return JSON.stringify([session.agent, session.id, session.nativeSessionId])
 }
@@ -174,6 +182,14 @@ type Resource = Item & { text: string }
 type Snapshot = {
   projects: Item[]
   sessions: Item[]
+  sessionDirectory?: (Item & {
+    projectId: number | null
+    needsReview: boolean
+    archived: boolean
+    lifecycleRevision: number
+    lifecycleBlocked: boolean
+    turnCount: number
+  })[]
   resources: Resource[]
   project: number | null
   session: number | null
@@ -233,12 +249,12 @@ export function Desktop() {
   const codexRequest = useRef<ReturnType<typeof createCodexRequest> | null>(null)
   const cancelSentRef = useRef<string | null>(null)
   const [sentCancelKey, setSentCancelKey] = useState<string | null>(null)
-  const [activity, setActivity] = useState('')
   const [activityState, setActivityState] = useState<RuntimeActivityState>(() =>
     createActivityState(),
   )
   const [nowMs, setNowMs] = useState(() => Date.now())
   const [drafts, setDrafts] = useState<Record<number, Draft>>({})
+  const [codexIssues, setCodexIssues] = useState<Record<number, CodexIssue | null>>({})
   const [delta, setDelta] = useState('')
   const [light, setLight] = useState(() => localStorage.getItem('libravion.theme') === 'light')
   const [activePreview, setActivePreviewState] = useState<{ agent: PreviewAgent; id: string } | null>(null)
@@ -256,13 +272,22 @@ export function Desktop() {
   const agentAuth = useSyncExternalStore(subscribeAgentAuth, peekAgentAuth)
   const [exitAcknowledged, setExitAcknowledged] = useState(false)
   // The session the user picked, tracked until the workspace store confirms it.
-  const [sessionOverride, setSessionOverride] = useState<number | null>(null)
+  const [switching, setSwitching] = useState(false)
+  const [navigationError, setNavigationError] = useState('')
+  const [destination, setDestination] = useState<WorkspaceLocation>()
   // The Codex session whose turn is currently streaming, so a background turn is
   // never rendered inside an unrelated session.
   const [streamingSessionId, setStreamingSessionId] = useState<number | null>(null)
   const [codexActivityOrigin, setCodexActivityOrigin] = useState<(Item & { projectId: number | null }) | null>(null)
-  const codexSendInFlight = useRef(false)
-  const backgroundNavigation = useRef<Promise<boolean>>(Promise.resolve(true))
+  // Create, select and lifecycle edits can all write SQLite selection. Reserve
+  // their positions synchronously, before any await. Do not queue model turns
+  // or wait for one agent to finish replying before navigating to another.
+  const backgroundNavigation = useRef(Promise.resolve())
+  function queueSelection<T>(work: () => Promise<T>): Promise<T> {
+    const result = backgroundNavigation.current.then(work)
+    backgroundNavigation.current = result.then(() => {}, () => {})
+    return result
+  }
   // The runtime resets its process record when a new connection attempt
   // starts. The interrupted execution is remembered here so the workspace can
   // still tell the user that the running turn was cut off and never resumed.
@@ -288,6 +313,7 @@ export function Desktop() {
   const autoConnectAttempted = useRef(false)
   const autoReconnectUsed = useRef(false)
   const autoReconnectInFlight = useRef(false)
+  const accountReconnectInFlight = useRef(false)
   const [continuityObservations, setContinuityObservations] = useState<ContinuityObservationBook>(
     () => emptyContinuityObservationBook(),
   )
@@ -307,6 +333,16 @@ export function Desktop() {
 
   const project = data?.projects.find(p => p.id === data.project)
   const session = data?.sessions.find(s => s.id === data.session)
+  const issue = session && codexIssues[session.id]
+  // A lost invoke response is not a negative receipt. When navigation later
+  // exposes the owning ledger, settle only that request and that draft revision.
+  useEffect(() => {
+    if (!session || !issue?.request || !data?.turns.some(turn =>
+      turn.requestId === issue.request && turn.state === 'completed')) return
+    const id = session.id
+    setCodexIssues(prev => prev[id] === issue ? { ...prev, [id]: null } : prev)
+    setDrafts(prev => prev[id]?.request === issue.request ? { ...prev, [id]: { text: '' } } : prev)
+  }, [data, session, issue])
   const projectBinding = project ? workspaceBindings[project.id] : undefined
   const continuityGate = useRef(createRequestGate())
   const inspectGate = useRef(createRequestGate())
@@ -813,7 +849,13 @@ export function Desktop() {
     let current = true
     read()
       .then(db => {
-        if (current) setData(db)
+        if (!current) return
+        if (db.sessionDirectory) {
+          const location = restoreLocation(db)
+          setDestination(location)
+          setActivePreview(location.preview ?? null)
+        }
+        setData(db)
       })
       .catch(e => {
         if (current) setError(String(e))
@@ -846,11 +888,11 @@ export function Desktop() {
       })
     invoke<{ noProvider?: boolean }>('gui_test_mode')
       .then(mode => {
-        if (current) setNoProviderMode(mode?.noProvider === true)
+        if (current && typeof mode?.noProvider === 'boolean') setNoProviderMode(mode.noProvider)
       })
       .catch(() => {
-        // Older hosts/tests without the command keep normal operation.
-        if (current) setNoProviderMode(false)
+        // A missing mode receipt is not authorization to start a connection.
+        if (current) setAutoConnectNote('未能核对本机连接权限，请重新打开应用。')
       })
     return () => {
       current = false
@@ -891,7 +933,7 @@ export function Desktop() {
   // One limited reconnect only after a confirmed old-process exit and with no
   // pending/unknown turn. It connects (no message resend) and never loops.
   useEffect(() => {
-    if (noProviderMode) return
+    if (noProviderMode !== false) return
     if (autoReconnectUsed.current || autoReconnectInFlight.current) return
     const blocker = codexAutoReconnectBlock({
       activityState,
@@ -975,7 +1017,8 @@ export function Desktop() {
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if (modal || !(event.ctrlKey || event.metaKey) || event.altKey || event.isComposing) return
+      if (modal || event.defaultPrevented || event.repeat || event.shiftKey || event.altKey ||
+          !(event.ctrlKey || event.metaKey) || event.isComposing || event.keyCode === 229) return
       if (event.key.toLowerCase() === 'k') {
         event.preventDefault()
         window.dispatchEvent(new CustomEvent('libravion:open-search'))
@@ -1018,37 +1061,55 @@ export function Desktop() {
     return ok
   }
 
-  const save = (edit: object) =>
+  const save = (edit: { kind: string } & Record<string, unknown>) =>
     run('正在保存', async () => {
-      setData(await read(edit))
-    })
-  const select = (projectId: number | null, sessionId: number | null = null) => {
-    const revision = ++projectNavigationVersion.current
-    const edit = { kind: 'select', project: projectId, session: sessionId }
-    if (!codexSendInFlight.current && previewStreamRef.current?.agent !== 'dsh') return save(edit)
-
-    // Selecting an existing workspace updates local focus only. Keep this
-    // separate from the active send, and commit overlapping selections in order.
-    const pending = backgroundNavigation.current.then(async () => {
-      if (projectNavigationVersion.current !== revision) return false
-      try {
-        const next = await read(edit)
-        if (projectNavigationVersion.current !== revision) return false
-        if (next.project !== projectId || (sessionId !== null && next.session !== sessionId)) {
-          throw new Error('未能确认选中的项目或会话。')
-        }
-        setData(next)
-        return true
-      } catch (e) {
-        if (projectNavigationVersion.current === revision) {
-          setSessionOverride(null)
-          setError(String(e))
-        }
-        return false
+      const revision = projectNavigationVersion.current
+      const next = await queueSelection(() => {
+        if (revision !== projectNavigationVersion.current) throw new Error('选择已更改，请重新确认。')
+        return read(edit)
+      })
+      if (revision !== projectNavigationVersion.current) return
+      setData(next)
+      if (edit.kind === 'project' && next.project !== null) {
+        setActivePreview(null)
+        setNavigationError('')
+        const location = { view: 'project', projectId: next.project } as const
+        setDestination(location)
+        rememberLocation(location)
       }
     })
-    backgroundNavigation.current = pending
-    return pending
+
+  // Selection writes are ordered independently of sends. Superseded responses
+  // must not paint an old transcript or redirect an editor to another project.
+  function select(projectId: number | null, sessionId: number | null = null, host: HostSelection | null = null) {
+    const revision = ++projectNavigationVersion.current
+    setSwitching(true)
+    setNavigationError('')
+    return queueSelection(async () => {
+      if (projectNavigationVersion.current !== revision) return false
+      try {
+        const next = await read({ kind: 'select', project: projectId, session: sessionId })
+        if (projectNavigationVersion.current !== revision) return false
+        if (next.project !== projectId || (next.sessionDirectory && next.session !== sessionId) || (sessionId !== null &&
+            (next.session !== sessionId || !next.sessions.some(item => item.id === sessionId)))) {
+          throw new Error('选择未确认')
+        }
+        setActivePreview(host)
+        setData(next)
+        rememberLocation({
+          view: host || sessionId !== null ? 'session' : projectId === null ? 'home' : 'project',
+          projectId, ...(host && { preview: host }),
+        })
+        return true
+      } catch {
+        if (projectNavigationVersion.current === revision) {
+          setNavigationError('未能打开所选位置，请从侧栏重新选择。')
+        }
+        return false
+      } finally {
+        if (projectNavigationVersion.current === revision) setSwitching(false)
+      }
+    })
   }
 
   function update(value: string) {
@@ -1063,7 +1124,6 @@ export function Desktop() {
     if (!keepRuntimeForRetry) runtime.current = ''
     setModels([])
     setCatalogEpoch(null)
-    setActivity('')
   }
 
   function disconnect() {
@@ -1100,15 +1160,15 @@ export function Desktop() {
       await invoke('cancel_turn', { binding })
       if (owner !== codexRequest.current || !owner.ownsStop(binding)) return
       setActivityState(prev => markCancelInvokeAccepted(prev, binding))
-      setActivity('已受理取消请求，等待原生中断')
     } catch (e) {
       if (owner !== codexRequest.current || !owner.ownsStop(binding)) return
-      setError(`取消请求失败：${String(e)}`)
+      setCodexIssues(prev => ({ ...prev, [binding.sessionId]: { kind: 'cancel', request: binding.requestId } }))
+      setError('取消请求失败：' + String(e))
     }
   }
 
   async function connectCodex() {
-    if (noProviderMode) {
+    if (noProviderMode !== false) {
       throw new Error('无 Provider GUI 测试模式已禁用 Codex 连接（LIBRAVION_GUI_NO_PROVIDER=1）')
     }
     if (!chatAdmitted) {
@@ -1147,7 +1207,12 @@ export function Desktop() {
       setActivityState(prev => reduceRuntimeEvent(prev, event, result))
       if (result === 'gap') {
         setError('事件有缺口，请核对本地记录。')
-        if (!working.current) read().then(setData).catch(() => {})
+        if (!working.current) {
+          const barrier = backgroundNavigation.current
+          void barrier.then(() => read()).then(next => {
+            if (barrier === backgroundNavigation.current) setData(next)
+          }).catch(() => {})
+        }
       }
       if (event.kind === 'stop.unknown') {
         sawUnknownStopOrProcess = true
@@ -1166,32 +1231,8 @@ export function Desktop() {
         return
       }
       if (lifecycle || owner?.settled) return
-      const labels: Record<string, string> = {
-        'session.checking': '正在检查会话',
-        'account.checked': '已核验登录',
-        'resource.checked': '已核验普通额度',
-        'models.checked': '已核验模型',
-        'thread.resumed': '已接续原生线程',
-        'thread.started': '已建立原生线程',
-        'turn.started': '原生轮次已开始',
-        'provider.activity': '正在接收消息',
-        'cancel.requested': '已登记取消请求',
-        'cancel.acknowledged': '原生已回执取消（等待终态）',
-        'turn.terminated': '原生轮次已终结',
-        'approval.requested': '收到原生审批请求（真实环境自动拒绝）',
-        'approval.resolved': '已本地拒绝审批请求',
-        'tool.started': '检测到未授权工具活动，正在中止',
-        'tool.ended': '工具活动已结束',
-        'reconciliation.started': '正在核对原生记录',
-        'reconciliation.completed': '对账完成',
-        'reconciliation.blocked': '对账未通过',
-      }
-      const label = labels[event.kind]
-      if (label) setActivity(label)
-      if (event.kind === 'text.delta' && event.data?.text) {
-        const part = event.data.text
-        setDelta(prev => prev + part)
-      }
+      const part = publicReplyDelta(event)
+      if (part) setDelta(prev => prev + part)
     }
     try {
       const catalog = await invoke<Catalog>('connect', { events })
@@ -1246,7 +1287,8 @@ export function Desktop() {
   // ---- Alpha.2 capability manifests (driven by real adapter state) --------
   const previewSessions = preview.snapshot?.sessions ?? []
   const activePreviewSession =
-    previewSessions.find(item => item.id === activePreview?.id && item.agent === activePreview?.agent) ?? null
+    previewSessions.find(item => !item.archived && item.id === activePreview?.id && item.agent === activePreview?.agent &&
+      (item.projectId ?? null) === (data?.project ?? null)) ?? null
   const previewDraft = activePreviewSession ? dshDrafts[previewDraftKey(activePreviewSession)]?.text ?? '' : ''
   const dshCatalog =
     preview.snapshot?.agents?.dsh?.catalog ??
@@ -1298,7 +1340,7 @@ export function Desktop() {
 
   // ---- Cross-vendor unified session list ---------------------------------
   const unifiedCodex = codexSessionsToUnified({
-    sessions: data?.sessions ?? [],
+    sessions: data?.sessionDirectory ?? data?.sessions ?? [],
     turns: data?.turns ?? [],
     selectedSessionId: session?.id ?? null,
     activityState,
@@ -1311,7 +1353,7 @@ export function Desktop() {
     preview.stream,
     preview.timings,
   )
-  // The workspace snapshot only lists the currently selected project.
+  // Older workspace snapshots only list the currently selected project.
   // Keep the last locally launched Codex turn visible by its captured origin,
   // using the same runtime events and exact cancellation binding as the sidebar.
   const backgroundCodex = codexActivityOrigin &&
@@ -1324,18 +1366,70 @@ export function Desktop() {
         busy: false,
         submittingSessionId: streamingSessionId,
         projectId: codexActivityOrigin.projectId,
-      }).filter(item => item.activity !== undefined)
+      }).filter(item => item.activity !== undefined || codexIssues[Number(item.sourceId)]?.kind === 'send')
     : []
-  const unifiedSessions = [...unifiedCodex, ...backgroundCodex, ...unifiedHost]
-  const sessionGroups = groupUnifiedSessions(unifiedSessions.filter(item => item.projectId === (data?.project ?? null)))
+  // An invoke error with neither a matching native event nor a journal row
+  // is not proof of non-delivery. Suppress older success and stop controls
+  // until the owning session can be re-read. Do not manufacture a task ID.
+  const codexSessions = [...unifiedCodex, ...backgroundCodex].map((item): UnifiedSession => {
+    const problem = codexIssues[Number(item.sourceId)]
+    if (problem?.kind !== 'send' || item.activity?.requestId === problem.request) return item
+    return { ...item, status: 'needs_human',
+      activity: { stage: 'unknown', requestId: null, startedAt: null, finishedAt: null } }
+  })
+  const allSessions = [...codexSessions, ...unifiedHost]
+  const offline = noProviderMode || agentAuth?.noProviderMode || preview.snapshot?.noProviderMode
+  const modeHint = offline ? '离线模式下可查看记录和编辑草稿。'
+    : noProviderMode === null ? '尚未确认本机连接权限，暂时无法发送。' : ''
+  const previewHostHint = modeHint || (!preview.snapshot || preview.snapshot.closed || preview.snapshot.storeError
+    ? '暂时无法核对本机会话，请检查连接。' : '')
+  function composerBlock(agent: AgentId) {
+    if (agent === 'codex') return modeHint || (busy || stopBlocked || !profileAdmitted ||
+      activityState.phase === 'process_unknown' ? 'Codex 暂时无法开始新会话。' : '')
+    const state = preview.snapshot?.agents[hostAgentOf(agent)]
+    if (previewHostHint) return previewHostHint
+    if (agent === 'cursor-agent' && !cursorManifest.capabilities.plainTextChat)
+      return cursorManifest.blockReasonUserCopy ?? '当前连接产品未知，暂时无法发送。'
+    if (preview.busy || accountReconnectInFlight.current) return '另一个会话正在执行，请等待其完成。'
+    if (state?.authState === 'needsLogin') return '请先在「Agent 与账户」中核对登录。'
+    return state?.blocked === false && !state.connecting ? '' : '暂时无法开始新会话，请检查连接。'
+  }
+  const unifiedSessions = allSessions.filter(item => !item.lifecycle?.archived)
+  const archivedSessions = allSessions.filter(item => item.lifecycle?.archived)
+  const sessionGroups = groupUnifiedSessions(unifiedSessions)
   const activeSessionKey = activePreviewSession
     ? activePreviewSession.agent + ':' + activePreviewSession.id
-    : session
+    : !activePreview && session
       ? 'codex:' + session.id
       : null
-  // While the store has not caught up with the picked session, the previous
-  // session must not stay on screen with the new title.
-  const codexSessionReady = sessionOverride === null || sessionOverride === session?.id
+  const workbench = useWorkbenchActivity(unifiedSessions, activityState, nowMs, item => {
+    if (modeHint || (item.agentId !== 'codex' && previewHostHint)) return null
+    if (item.agentId === 'codex') {
+      const binding = activityState.activeTurnBinding
+      return { kind: 'codex', runtime: activityState, capState: capabilityState,
+        ownsStop: !!binding && runtime.current === binding.runtimeId &&
+          codexRequest.current?.ownsStop(binding) === true,
+        turnActive, sentCancelKey: cancelSentRef.current }
+    }
+    return preview.stream ? { kind: 'preview', stream: preview.stream, cancelAvailable: preview.canCancel() } : null
+  }, (item, request) => {
+    if (item.agentId === 'codex') {
+      return data?.session === Number(item.sourceId) && data.turns.some(turn =>
+        turn.requestId === request && turn.state === 'completed')
+    }
+    const host = hostAgentOf(item.agentId)
+    const saved = previewSessions.find(row => row.id === item.sourceId && row.agent === host)
+    const last = saved?.history.at(-1)
+    return !preview.snapshot?.storeError && !!saved?.nativeSessionId && !saved.locked &&
+      last?.state === 'completed' && last.request === request && last.outcome?.requestId === request &&
+      last.outcome.sessionId === saved.nativeSessionId && !!last.outcome.runtimeId
+  })
+  const visibleSession = unifiedSessions.find(item => item.key === activeSessionKey)
+  const execution = conversationExecution(visibleSession,
+    visibleSession && workbench.bySession.get(visibleSession.key), activityState)
+  const workspaceError = navigationError || (activePreview && preview.snapshot && !activePreviewSession
+    ? '这段会话暂时不可用，请重新选择。' : '')
+  const workspaceReady = !switching && !workspaceError
 
   const unresolvedTurn =
     data?.turns.find(turn => turn.state === 'unknown' || turn.state === 'pending') ?? null
@@ -1366,36 +1460,58 @@ export function Desktop() {
           ? cursorManifest
           : dshManifest
 
-  const codexSendHint = !profileAdmitted
-    ? '当前仅准入纯文本对话模式，发送入口保持关闭。'
-    : stopBlocked
-      ? '停止状态尚未确认，禁止发送。'
-      : unresolved
-        ? '当前会话存在待确认记录，请先完成只读核对。'
-        : busy === '等待 Codex 回复' && streamingSessionId !== null && streamingSessionId !== session?.id
-          ? 'Codex 正在另一段会话中执行，请等待其完成。'
-          : catalogEpoch === null
-            ? 'Codex 尚未连接本地运行时，正在自动初始化…'
-            : ''
+  const receiptMissing = issue?.kind === 'send' && !unresolved &&
+    (visibleSession?.activity?.requestId !== issue.request || visibleSession.status === 'needs_human')
+  const previewState = preview.snapshot?.agents[previewAgentKey]
+  const unboundProduct = previewAgentKey === 'cursor-agent' && !previewManifest.capabilities.plainTextChat
+  const hostReady = !previewHostHint && !preview.busy && !previewState?.connecting
+  const previewAllowed = hostReady && previewState?.blocked === false
+  const editable = previewAllowed && previewConnected && !unboundProduct && previewManifest.availability === 'ready' &&
+    previewState?.authState !== 'needsLogin' && !previewUnknown && !activePreviewSession?.configRecheckNeeded
+  const previewControls = {
+    connect: previewAllowed && !previewConnected && previewState?.install?.available === true &&
+      previewState.safeToStart === true,
+    disconnect: hostReady && previewConnected,
+    reconcile: previewAllowed && previewConnected && !!activePreviewSession?.locked &&
+      !!activePreviewSession.nativeSessionId && !!previewLastTurn?.request,
+    resume: editable && !!activePreviewSession?.nativeSessionId && !activePreviewSession.open,
+    recheck: previewAllowed && previewConnected && !unboundProduct && !previewUnknown && !!activePreviewSession?.configRecheckNeeded,
+    select: editable && !!activePreviewSession?.open,
+  }
 
-  const previewSendHint = !previewConnected
-    ? previewAgentName + ' 尚未连接本地运行时，正在自动初始化…'
-    : !activePreviewSession
-      ? '尚未建立 ' + previewAgentName + ' 会话。'
-      : activePreviewSession.locked
-        ? '该会话存在尚未确认的轮次，需先只读核对结果。'
-        : !activePreviewSession.open
-          ? '该会话尚未打开，请先恢复原会话或新建会话。'
-          : preview.busy
-            ? previewAgentName + ' 正在执行另一轮，请等待其完成。'
-            : ''
+  function codexSendHint(): string {
+    if (modeHint) return modeHint
+    if (receiptMissing) return '请重新打开这段会话核对记录，确认前无法再次发送。'
+    if (!profileAdmitted) return '当前仅准入纯文本对话模式，发送入口保持关闭。'
+    if (stopBlocked) return '停止状态尚未确认，禁止发送。'
+    if (unresolved) return '当前会话存在待确认记录，请先完成只读核对。'
+    if (turnActive && streamingSessionId !== null && streamingSessionId !== session?.id)
+      return 'Codex 正在另一段会话中执行，请等待其完成。'
+    return catalogEpoch === null ? 'Codex 尚未连接，请在「Agent 与账户」中核对。' : ''
+  }
+
+  function previewSendHint(): string {
+    if (previewHostHint) return previewHostHint
+    if (previewState?.blocked) return '该连接已隔离，请在「Agent 与账户」中核对。'
+    if (previewState?.authState === 'needsLogin') return '请在「Agent 与账户」中核对登录。'
+    if (!previewConnected) return previewAgentName + ' 尚未连接，请核对登录与连接状态。'
+    if (unboundProduct) return previewManifest.blockReasonUserCopy ?? '当前连接产品未知，暂时无法发送。'
+    if (previewUnknown) return '该会话存在尚未确认的轮次，需先只读核对结果。'
+    if (activePreviewSession?.configRecheckNeeded) return '模型设置待重新核对，草稿未发送。'
+    if (!activePreviewSession?.open) return '该会话尚未打开，请先恢复原会话或新建会话。'
+    if (preview.busy) return previewAgentName + ' 正在执行另一轮，请等待其完成。'
+    if (!previewControls.select || !previewState?.next) return '暂时无法发送，请检查连接和模型设置。'
+    return ''
+  }
 
   const codexView: CodexSessionViewModel | null =
-    activePreviewSession || !session || !codexSessionReady
+    activePreview || !session || !workspaceReady
       ? null
       : {
           title: session.name,
           draft,
+          canCheck: !modeHint && !busy && !!unresolvedTurn?.requestId,
+          canReconnect: !modeHint && !busy && !stopBlocked && chatAdmitted && adapter?.blocked === false,
           messages: codexTurnsToMessages(
             (data?.turns ?? []).map(turn => ({
               id: turn.id,
@@ -1407,18 +1523,23 @@ export function Desktop() {
           modelId: model,
           thinking: effort,
           canSend:
-            draft.trim().length > 0 &&
+            !modeHint && !receiptMissing && draft.trim().length > 0 &&
             !busy &&
             catalogEpoch !== null &&
             selection.ok &&
             !unresolved &&
             profileAdmitted &&
             !stopBlocked,
-          sendHint: codexSendHint,
+          sendHint: codexSendHint(),
+          notice: unresolved || !issue ? '' : issue.kind === 'preflight'
+            ? '消息未发送，请核对连接与模型设置。'
+            : issue.kind === 'cancel'
+              ? '停止请求尚未确认，请在活动面板核对任务状态。'
+              : '未收到发送确认。请先核对这段会话的记录，系统不会自动重发。',
           streaming: busy === '等待 Codex 回复' && streamingSessionId === session.id,
           streamingText:
             busy === '等待 Codex 回复' && streamingSessionId === session.id
-              ? delta || activity || busy
+              ? delta || null
               : null,
           unknownOutcome: unresolvedTurn
             ? {
@@ -1432,7 +1553,7 @@ export function Desktop() {
           manifest: codexManifest,
         }
 
-  const previewView: PreviewSessionViewModel | null = activePreviewSession
+  const previewView: PreviewSessionViewModel | null = workspaceReady && activePreviewSession
     ? {
         agentId: previewAgentId(activePreviewSession.agent),
         id: activePreviewSession.id,
@@ -1442,23 +1563,15 @@ export function Desktop() {
         title: activePreviewSession.title,
         draft: previewDraft,
         messages: dshSessionMessages(activePreviewSession),
-        modelId:
+        modelId: unboundProduct ? '' :
           previewManifest.models.find(item => item.id === activePreviewSession.model)?.id ??
           activePreviewSession.model ??
           '',
-        thinking: activePreviewSession.effort ?? '',
-        canSend:
-          previewDraft.trim().length > 0 &&
-          previewConnected &&
-          !preview.snapshot?.agents[previewAgentKey].blocked &&
-          Boolean(preview.snapshot?.agents[previewAgentKey].next) &&
-          !activePreviewSession.locked &&
-          !activePreviewSession.configRecheckNeeded &&
-          activePreviewSession.open &&
-          !previewUnknown &&
-          !preview.busy &&
-          !previewStreaming,
-        sendHint: activePreviewSession.configRecheckNeeded ? '模型设置待重新核对，草稿未发送。' : previewSendHint,
+        thinking: unboundProduct ? '' : activePreviewSession.effort ?? '',
+        controls: previewControls,
+        canSend: previewControls.select && previewDraft.trim().length > 0 &&
+          Boolean(previewState?.next) && !previewStreaming,
+        sendHint: previewSendHint(),
         streaming: previewStreamTargetsSession(preview.stream, activePreviewSession.agent, activePreviewSession.id),
         cancelPending: previewStreamTargetsSession(preview.stream, activePreviewSession.agent, activePreviewSession.id) &&
           preview.stream!.cancelRegistered,
@@ -1473,80 +1586,109 @@ export function Desktop() {
         unknownOutcome: previewUnknown
           ? { detail: '结果待核对。只有本次请求的确认记录才能解除锁定。' }
           : null,
-        lockedNotice: activePreviewSession.locked
+        lockedNotice: activePreviewSession.locked && !previewHostHint && !previewState?.blocked
           ? '该会话存在尚未确认的轮次，需先只读核对结果（不会重发）。'
           : '',
         manifest: previewManifest,
       }
     : null
 
-  const pendingDecisions: PendingDecision[] = [
-    ...unifiedCodex
-      .filter(item => item.status === 'needs_human')
-      .map(item => ({
-        id: item.key,
-        typeLabel: '状态待确认',
-        risk: '需要人工核对',
-        title: '「' + item.title + '」存在尚未确认的指令结果',
-        source: '会话：' + item.title,
-        agentId: 'codex' as const,
-      })),
-    ...unifiedHost
-      .filter(item => item.status === 'needs_human')
-      .map(item => ({
-        id: item.key,
-        typeLabel: '状态待确认',
-        risk: '需要人工核对',
-        title: '「' + item.title + '」存在尚未确认的指令结果',
-        source: '会话：' + item.title,
-        agentId: item.agentId,
-      })),
-  ]
+  const pendingDecisions: PendingDecision[] = unifiedSessions
+    .filter(item => item.status === 'needs_human' || workbench.bySession.get(item.key)?.status === 'WAITING_APPROVAL')
+    .map(item => workbench.bySession.get(item.key)?.status === 'WAITING_APPROVAL' ? {
+      id: item.key, typeLabel: '等待审批', risk: '请核对操作范围',
+      title: '「' + item.title + '」正在等待审批', source: '会话：' + item.title,
+      agentId: item.agentId,
+    } : {
+      id: item.key,
+      typeLabel: '状态待确认',
+      risk: '需要人工核对',
+      title: '「' + item.title + '」存在尚未确认的指令结果',
+      source: '会话：' + item.title,
+      agentId: item.agentId,
+    })
+
+  const changingSession = useRef(false)
+  const changeSession: ChangeSession = async (target, action, projectId) => {
+    const current = allSessions.find(row => row.key === target.key)
+    const change = prepareChange(current, target, action, projectId)
+    if (!change || changingSession.current || switching || !validComposerProject(projectId)) return false
+    if (target.agentId === 'codex' && (working.current || stopBlocked || activityState.phase === 'process_unknown')) return false
+    const version = projectNavigationVersion.current
+    const active = activeSessionKey === target.key
+    const host = target.agentId === 'codex' ? null : { agent: hostAgentOf(target.agentId), id: target.sourceId }
+    changingSession.current = true
+    try {
+      if (host) {
+        const next = await preview.run({ op: 'sessionLifecycle', ...host, ...change })
+        const receipt = next?.sessions.find(row => row.agent === host.agent && row.id === host.id)
+        if (!confirmsChange(receipt, change)) return false
+      } else {
+        const id = Number(target.sourceId)
+        const next = await queueSelection(() => {
+          if (version !== projectNavigationVersion.current) throw new Error('选择已更改')
+          return read({ kind: 'sessionLifecycle', id, ...change })
+        })
+        if (version !== projectNavigationVersion.current) return false
+        setData(next)
+        if (!confirmsChange(next.sessionDirectory?.find(row => row.id === id), change)) return false
+      }
+      if (version !== projectNavigationVersion.current) return true
+      if (action === 'restore' || (action === 'move' && active)) {
+        if (!await select(projectId, host ? null : Number(target.sourceId), host)) return false
+        setDestination({ view: 'session', projectId })
+      } else if (action === 'archive' && active) {
+        setActivePreview(null)
+        const location: WorkspaceLocation = { view: projectId === null ? 'home' : 'project', projectId }
+        rememberLocation(location)
+        setDestination(location)
+      }
+      return true
+    } catch {
+      // Read back after a lost receipt. Never retry a mutation implicitly.
+      const fresh = await read().catch(() => null)
+      if (fresh && version === projectNavigationVersion.current) setData(fresh)
+      return false
+    } finally {
+      changingSession.current = false
+    }
+  }
 
   // ---- Alpha.2 actions ----------------------------------------------------
   function selectUnifiedSession(item: UnifiedSession) {
-    projectNavigationVersion.current += 1
-    // Switching between agents must also switch which host owns the session:
-    // a Codex session and a host session never share the same view.
-    if (item.agentId === 'codex') {
-      setActivePreview(null)
-      setSessionOverride(Number(item.sourceId))
-      void select(item.projectId, Number(item.sourceId))
+    const current = unifiedSessions.find(row => row.key === item.key && row.agentId === item.agentId &&
+      row.sourceId === item.sourceId && row.projectId === item.projectId)
+    if (!current) {
+      setNavigationError('会话列表已更新，请重新选择。')
       return
     }
-    setSessionOverride(null)
-    if (item.projectId !== (data?.project ?? null)) void select(item.projectId)
-    setActivePreview({
-      agent: hostAgentOf(item.agentId),
-      id: item.sourceId,
-    })
+    if (current.agentId === 'codex') void select(current.projectId, Number(current.sourceId))
+    else void select(current.projectId, null, { agent: hostAgentOf(current.agentId), id: current.sourceId })
   }
-
-  useEffect(() => {
-    setSessionOverride(null)
-  }, [data?.session])
 
   async function sendToCodex(
     target: Item & { projectId: number | null },
     prompt: string,
     modelOverride: string,
     effortOverride: string,
+    submitted = drafts[target.id],
   ) {
-    if (!profileAdmitted) throw new Error('真实环境仅准入纯文本对话模式。')
-    if (stopBlocked || activityState.phase === 'process_unknown') {
-      throw new Error('当前存在未证实的停止状态或未确认退出的进程，禁止发送。')
-    }
-    if (catalogEpoch === null) throw new Error('Codex 尚未连接本地运行时，请稍候重试。')
     const validated = validateSelection(models, modelOverride, effortOverride || null)
-    if (!validated.ok) throw new Error(validated.reason)
-    let unresolvedRequest: string | undefined
+    const id = target.id
+    if (modeHint || !profileAdmitted || stopBlocked || activityState.phase === 'process_unknown' ||
+        catalogEpoch === null || !validated.ok || working.current) {
+      setCodexIssues(prev => ({ ...prev, [id]: { kind: 'preflight', request: null } }))
+      return false
+    }
+    setCodexIssues(prev => prev[id] ? { ...prev, [id]: null } : prev)
+    const requestId = crypto.randomUUID()
+    let unconfirmed = false
+    let committed = false
     const sent = await run('等待 Codex 回复', async () => {
       const sessionId = target.id
-      codexSendInFlight.current = true
       setCodexActivityOrigin(target)
       cancelSentRef.current = null
       setSentCancelKey(null)
-      const requestId = crypto.randomUUID()
       const owner = createCodexRequest(runtime.current, sessionId, requestId)
       codexRequest.current = owner
       setStreamingSessionId(sessionId)
@@ -1560,42 +1702,36 @@ export function Desktop() {
           effort: validated.effort,
           prompt,
         })
-        // The draft is cleared only after the message really left the workspace.
-        const submitted = drafts[sessionId]
-        if (submitted) setDrafts(prev =>
-          prev[sessionId] === submitted ? { ...prev, [sessionId]: { text: '' } } : prev)
       } finally {
         owner.settle()
         cancelSentRef.current = null
         setSentCancelKey(null)
         setStreamingSessionId(null)
-        setActivity('')
-        try {
-          const revision = projectNavigationVersion.current
-          await backgroundNavigation.current
-          if (projectNavigationVersion.current === revision) {
-            const next = await read()
-            if (next.session === sessionId && next.turns.some(turn =>
-              turn.requestId === requestId && turn.prompt === prompt &&
-              (turn.state === 'pending' || turn.state === 'unknown'))) {
-              unresolvedRequest = requestId
-            }
-            if (projectNavigationVersion.current === revision) setData(next)
+        const revision = projectNavigationVersion.current
+        const barrier = backgroundNavigation.current
+        await barrier
+        if (projectNavigationVersion.current === revision && barrier === backgroundNavigation.current) {
+          const next = await read()
+          const receipt = next.session === sessionId && next.turns.find(turn =>
+            turn.requestId === requestId && turn.prompt === prompt)
+          if (receipt) {
+            committed = receipt.state === 'completed'
+            unconfirmed = receipt.state === 'pending' || receipt.state === 'unknown'
           }
-        } finally {
-          codexSendInFlight.current = false
+          if (projectNavigationVersion.current === revision && barrier === backgroundNavigation.current) setData(next)
         }
       }
     })
-    if (unresolvedRequest) {
-      const id = target.id
-      const request = unresolvedRequest
-      setDrafts(prev => prev[id] === drafts[id]
-        ? { ...prev, [id]: { text: drafts[id]?.text ?? prompt, request } }
-        : prev)
-      return 'unknown' as const
+    const delivered = committed || (sent && !unconfirmed)
+    if (submitted) {
+      setDrafts(prev => prev[id] !== submitted ? prev : { ...prev,
+        [id]: delivered ? { text: '' } : { ...submitted, request: requestId },
+      })
     }
-    return sent
+    if (!delivered) {
+      setCodexIssues(prev => ({ ...prev, [id]: { kind: 'send', request: requestId } }))
+    }
+    return unconfirmed ? 'unknown' as const : delivered
   }
 
   async function sendCodexMessage(
@@ -1606,17 +1742,8 @@ export function Desktop() {
     const prompt = text.trim()
     if (!prompt) return false
     try {
-      let target = session ? { ...session, projectId: data?.project ?? null } : null
-      if (target === null) {
-        const created = await read({ kind: 'session', name: prompt.slice(0, 40), project: data?.project ?? null })
-        setData(created)
-        const fresh = created.sessions[0]
-        if (!fresh) throw new Error('无法创建本地会话。')
-        const selected = await read({ kind: 'select', project: created.project, session: fresh.id })
-        setData(selected)
-        setChoices(prev => ({ ...prev, [fresh.id]: { model: modelOverride, effort: effortOverride } }))
-        target = { ...fresh, projectId: created.project }
-      }
+      if (!session || !workspaceReady || activePreviewRef.current || unresolved || receiptMissing) return false
+      const target = { ...session, projectId: data?.project ?? null }
       return (await sendToCodex(target, prompt, modelOverride, effortOverride)) === true
     } catch (e) {
       setError(String(e))
@@ -1648,7 +1775,9 @@ export function Desktop() {
     target: PreviewSession | null = activePreviewSession,
     snapshot = preview.snapshot,
   ) {
-    if (!target || !snapshot) return null
+    if (!target || !snapshot || previewHostHint || snapshot.noProviderMode || snapshot.closed || snapshot.storeError ||
+        snapshot.agents[target.agent]?.blocked !== false || snapshot.agents[target.agent]?.authState === 'needsLogin' ||
+        !target.open || target.locked || target.archived || target.configRecheckNeeded) return null
     const prepared = await preparePreviewSelection(
       snapshot, target, modelValue, effortValue,
       async (key, value) => {
@@ -1674,26 +1803,34 @@ export function Desktop() {
     modelOverride: string,
     effortOverride: string,
     projectId: number | null,
+    onCreated: () => void,
   ): Promise<boolean | 'unknown'> {
     const prompt = text.trim()
-    if (!prompt || !validComposerProject(projectId)) return false
+    if (!prompt || !validComposerProject(projectId) || composerBlock('codex')) return false
     const start = ++latestComposerStart.current
     const navigation = projectNavigationVersion.current
     try {
-      const known = new Set(data?.sessions.map(item => item.id) ?? [])
-      const created = await read({ kind: 'session', name: prompt.slice(0, 40), project: projectId })
+      const known = new Set((data?.sessionDirectory ?? data?.sessions ?? []).map(item => item.id))
+      const created = await queueSelection(async () => {
+        if (projectNavigationVersion.current !== navigation) return null
+        return read({ kind: 'session', name: prompt.slice(0, 40), project: projectId })
+      })
+      if (!created) return false
       const fresh = verifiedNewCodexSession(created, projectId, known)
       if (!fresh) throw new Error('未能确认新建会话属于所选项目，消息未发送。')
       if (projectNavigationVersion.current !== navigation) return false
+      const submitted = { text: prompt }
+      setDrafts(prev => ({ ...prev, [fresh.id]: submitted }))
       // A slower creation may still send to its verified session, but must
       // not take focus back from the other agent's newer conversation.
       if (start === latestComposerStart.current) {
         setData(created)
         setActivePreview(null)
-        setSessionOverride(fresh.id)
+        rememberLocation({ view: 'session', projectId })
+        onCreated()
       }
       setChoices(prev => ({ ...prev, [fresh.id]: { model: modelOverride, effort: effortOverride } }))
-      return await sendToCodex({ ...fresh, projectId }, prompt, modelOverride, effortOverride)
+      return await sendToCodex({ ...fresh, projectId }, prompt, modelOverride, effortOverride, submitted)
     } catch (e) {
       setError(String(e))
       return false
@@ -1706,9 +1843,10 @@ export function Desktop() {
     effortOverride: string,
     agent: PreviewAgent,
     projectId: number | null,
+    onCreated: () => void,
   ): Promise<boolean | 'unknown'> {
     const prompt = text.trim()
-    if (!prompt || !validComposerProject(projectId)) return false
+    if (!prompt || !validComposerProject(projectId) || composerBlock(previewAgentId(agent))) return false
     const start = ++latestComposerStart.current
     const navigation = projectNavigationVersion.current
     const agentName = previewAgentLabel(agent)
@@ -1737,12 +1875,24 @@ export function Desktop() {
         return false
       }
       if (projectNavigationVersion.current !== navigation) return false
-      if (start === latestComposerStart.current && projectId !== (data?.project ?? null)) {
-        const selectedProject = await read({ kind: 'select', project: projectId, session: null })
-        if (projectNavigationVersion.current !== navigation || selectedProject.project !== projectId) return false
-        if (start === latestComposerStart.current) setData(selectedProject)
-      }
-      if (start === latestComposerStart.current) setActivePreview({ agent, id: fresh.id })
+      // The starting render can predate another agent's SQLite create. Even
+      // for the same project, explicitly clear its Codex selection in order.
+      const anchored = await queueSelection(async () => {
+        if (projectNavigationVersion.current !== navigation) return false
+        if (start !== latestComposerStart.current) return true
+        const selected = await read({ kind: 'select', project: projectId, session: null })
+        if (projectNavigationVersion.current !== navigation || selected.project !== projectId ||
+            selected.session !== null) return false
+        if (start === latestComposerStart.current) {
+          const target = { agent, id: fresh.id }
+          setData(selected)
+          setActivePreview(target)
+          rememberLocation({ view: 'session', projectId, preview: target })
+          onCreated()
+        }
+        return true
+      })
+      if (!anchored || projectNavigationVersion.current !== navigation) return false
       // The model and the thinking strength are applied to the fresh session
       // before the turn starts. A failure here stops the send.
       const submitted = { text: prompt }
@@ -1790,7 +1940,7 @@ export function Desktop() {
     sessionTarget?: PreviewSession | null,
   ): Promise<boolean> {
     const prompt = text.trim()
-    if (!prompt) return false
+    if (!prompt || !previewControls.select) return false
     // A send always targets the session the user is looking at. There is no
     // fallback to another session.
     const target = sessionTarget ?? activePreviewSession
@@ -1799,6 +1949,7 @@ export function Desktop() {
       return false
     }
     const agent = target.agent
+    if (agent === 'cursor-agent' && !cursorManifest.capabilities.plainTextChat) return false
     const agentName = previewAgentLabel(agent)
     const state = preview.snapshot?.agents?.[agent]
     const request = state?.next ?? null
@@ -1884,14 +2035,19 @@ export function Desktop() {
     setPreviewNotice(null)
   }
 
-  async function reconnectAccountAgent(agent: AccountAgentId) {
-    if (agent === 'codex') {
-      await reconnectCodex()
-      return
+  async function reconnectAccountAgent(agent: AccountAgentId, signal: AbortSignal): Promise<ReconnectResult> {
+    if (accountReconnectInFlight.current || preview.loading) return 'busy'
+    if (modeHint || signal.aborted) return 'disconnectUnknown'
+    accountReconnectInFlight.current = true
+    try {
+      if (agent === 'codex') return await reconnectCodex() ? 'connected' : 'connectUnknown'
+      const host: PreviewAgent = agent === 'cursor' ? 'cursor-agent' : agent === 'deepseek-harness' ? 'dsh' : agent
+      const result = await reconnectPreviewAccount(host, preview.snapshot, preview.run, signal)
+      if (result === 'connected') setPreviewNotice(null)
+      return result
+    } finally {
+      accountReconnectInFlight.current = false
     }
-    const host: PreviewAgent = agent === 'cursor' ? 'cursor-agent' : agent === 'deepseek-harness' ? 'dsh' : agent
-    await preview.run({ op: 'disconnect', agent: host })
-    await connectPreviewAgent(host)
   }
 
   async function disconnectPreviewAgent(agent: PreviewAgent) {
@@ -1908,7 +2064,7 @@ export function Desktop() {
   }
 
   async function checkStatus() {
-    if (!session || !unresolvedTurn?.requestId) return
+    if (!session || !unresolvedTurn?.requestId || modeHint || busy) return
     const requestId = unresolvedTurn.requestId
     await run('正在核对连接状态', async () => {
       const owner = createCodexRequest(runtime.current, session.id, requestId)
@@ -1917,14 +2073,16 @@ export function Desktop() {
         await invoke('reconcile', { runtimeId: runtime.current, session: session.id })
       } finally {
         owner.settle()
-        setActivity('')
+        const revision = projectNavigationVersion.current
+        const barrier = backgroundNavigation.current
+        await barrier
         const next = await read()
         if (next.session === session.id && next.turns.some(turn =>
           turn.requestId === requestId && turn.state === 'completed' && turn.prompt === unresolvedTurn.prompt)) {
           setDrafts(prev => prev[session.id]?.request === requestId
             ? { ...prev, [session.id]: { text: '' } } : prev)
         }
-        setData(next)
+        if (projectNavigationVersion.current === revision && barrier === backgroundNavigation.current) setData(next)
       }
     })
   }
@@ -1934,7 +2092,7 @@ export function Desktop() {
     setLastExit(null)
     autoReconnectUsed.current = false
     autoConnectAttempted.current = true
-    await run('正在重新连接 Codex', connectCodex)
+    return run('正在重新连接 Codex', connectCodex)
   }
 
   async function copyDiagnosticBundle() {
@@ -1983,14 +2141,22 @@ export function Desktop() {
 
   // Account, billing source and quota for every Agent. The panel keeps the
   // "Agent 与账户" tab as its only surface and reads nothing until asked.
+  const accountHost = {
+    noProviderMode,
+    codexDiscovered: adapter?.executable ? true : adapter?.blocked === false ? false : undefined,
+    codexRuntime: { connected: isConnectedPhase(activityState.phase), epoch: catalogEpoch,
+      hasModels: models.length > 0, blocked: stopBlocked || !chatAdmitted },
+  }
   const agentAccountPanel = (
     <AgentAccountCenter
+      googleIdentity={googleIdentity}
+      manifests={manifests}
+      {...accountHost}
+      codexBusy={Boolean(busy || unresolved || activityState.phase === 'process_unknown')}
+      previewBusy={Boolean(preview.busy || preview.stream)}
       previewSnapshot={preview.snapshot}
-      codexRuntime={{ connected: isConnectedPhase(activityState.phase), epoch: catalogEpoch,
-        hasModels: models.length > 0, blocked: stopBlocked || !chatAdmitted }}
-      noProviderMode={noProviderMode}
-      onReconnectAgent={agent => { void reconnectAccountAgent(agent) }}
-      onAfterAuthProbe={() => { void preview.run({ op: 'status' }) }}
+      onReconnectAgent={reconnectAccountAgent}
+      onAfterAuthProbe={async () => { await preview.run({ op: 'status' }) }}
     />
   )
 
@@ -2412,31 +2578,52 @@ export function Desktop() {
     <p className="alpha2-side-empty">请选择一个项目，或从左侧新建一个通用项目。</p>
   )
   return (
-    <>
+    <AccountRuntimeContext.Provider value={accountHost}>
       <Alpha2App
         googleIdentity={googleIdentity}
         light={light}
         onToggleTheme={() => setLight(value => !value)}
         manifests={manifests}
+        composerBlock={composerBlock}
         sessions={unifiedSessions}
+        workbench={workbench}
+        execution={execution}
+        archivedSessions={archivedSessions}
+        onChangeSession={changeSession}
         groups={sessionGroups}
         activeSessionKey={activeSessionKey}
+        destination={destination}
+        switching={switching}
+        navigationError={workspaceError}
         onSelectSession={selectUnifiedSession}
         projects={data.projects.map(item => ({ id: item.id, name: item.name }))}
         activeProjectId={data.project}
         onSelectProject={projectId => void select(projectId)}
+        onNewConversation={() => {
+          rememberLocation({ view: 'home', projectId: null })
+          // Home is also an explicit navigation intent. A pending creation
+          // may have changed SQLite even if this render was already at home.
+          void select(null)
+        }}
         onCreateProject={() => open('project')}
         onSendCodex={sendCodexMessage}
         onSendPreview={sendPreviewMessage}
         onStartCodexSession={startCodexSession}
-        onStartPreviewSession={(text, model, effort, agent, projectId) =>
-          startPreviewSession(text, model, effort, hostAgentOf(agent), projectId)
+        onStartPreviewSession={(text, model, effort, agent, projectId, onCreated) =>
+          startPreviewSession(text, model, effort, hostAgentOf(agent), projectId, onCreated)
         }
         onStopCodex={cancelActiveTurn}
         onStopPreview={stopPreviewTurn}
-        onPreviewConnect={agent => void connectPreviewAgent(hostAgentOf(agent))}
-        onPreviewDisconnect={agent => void disconnectPreviewAgent(hostAgentOf(agent))}
+        onPreviewConnect={agent => {
+          if (previewControls.connect && activePreviewRef.current?.agent === hostAgentOf(agent))
+            void connectPreviewAgent(hostAgentOf(agent))
+        }}
+        onPreviewDisconnect={agent => {
+          if (previewControls.disconnect && activePreviewRef.current?.agent === hostAgentOf(agent))
+            void disconnectPreviewAgent(hostAgentOf(agent))
+        }}
         onPreviewResume={(agent, id) => {
+          if (!previewControls.resume) return
           const host = hostAgentOf(agent)
           const selected = activePreviewRef.current
           if (selected?.agent === host && selected.id === id) {
@@ -2444,6 +2631,7 @@ export function Desktop() {
           }
         }}
         onPreviewReconcile={(agent, id) => {
+          if (!previewControls.reconcile) return
           const host = hostAgentOf(agent)
           const selected = activePreviewRef.current
           if (selected?.agent === host && selected.id === id) {
@@ -2451,6 +2639,7 @@ export function Desktop() {
           }
         }}
         onPreviewRecheckConfig={(agent, id) => {
+          if (!previewControls.recheck) return
           const host = hostAgentOf(agent)
           const selected = activePreviewRef.current
           if (selected?.agent !== host || selected.id !== id) return
@@ -2475,9 +2664,9 @@ export function Desktop() {
           setDshDrafts(prev => ({ ...prev, [previewDraftKey(activePreviewSession)]: { text: value } }))
         }}
         onCodexModelChange={(modelValue, effortValue) => selectModel(modelValue, effortValue)}
-        onPreviewModelChange={(modelValue, effortValue) =>
-          void applyPreviewSelection(modelValue, effortValue)
-        }
+        onPreviewModelChange={(modelValue, effortValue) => {
+          if (previewControls.select) void applyPreviewSelection(modelValue, effortValue)
+        }}
         pendingDecisions={pendingDecisions}
         onCopyDiagnosticBundle={() => void copyDiagnosticBundle()}
         diagnosticCopyState={diagnosticCopyState}
@@ -2645,6 +2834,6 @@ export function Desktop() {
           </form>
         </Dialog>
       )}
-    </>
+    </AccountRuntimeContext.Provider>
   )
 }

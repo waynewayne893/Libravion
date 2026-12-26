@@ -336,7 +336,7 @@ mod tests {
             assert_eq!(restored.canonical_path, canonical);
             assert!(store.project_folder(2).unwrap().is_none());
             let version: i64 = store.0.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
-            assert_eq!(version, 9);
+            assert_eq!(version, i64::from(crate::store::WORKSPACE_SCHEMA_VERSION));
             store.unbind_project_folder(999).unwrap_err();
         }
         let _ = std::fs::remove_file(&db);

@@ -1,6 +1,16 @@
 # 当前交接
 
-## Stage 01 离线预览 · F-02 启动恢复增量
+## Personal MVP · Stage 01 × Stage 02 跨阶段集成（MVP-0）· 2026-12-26
+
+- 主跟踪单：[Issue #49 · LIBRAVION-PERSONAL-MVP-INTEGRATION-READINESS-001](https://github.com/waynewayne893/Libravion/issues/49)。
+- 集成分支：`integration/personal-mvp-s01-s02`（父母提交：Stage 01 `2057d69213f8d12cc4367e364154f8ae33e2efac` + Stage 02 PR #48 合并提交 `1180bddd0591c0b72c9f6d6ec37ab10ce1a7e2d0`，树 `7b92b21b11d7273c5a89ac0eb813ee39cf5e1e7e`）。
+- 冲突收口：
+  - `main.rs`：并行保留 `mod tier1a_ipc;` 与 `mod session_lifecycle;`，严守 `updates -> registry -> db` 锁序。
+  - `updates.rs`：合并 `first_open` / `open_with_backup_sync` / `BackupFailure` 阻断；在 `prepare_migrated_snapshot` 与 `archive_settled_restore` 入口补加 `self.check_recovery_write()?`；维持无 `pending` 常规启动可见 `HOST_LOST` 并新增两项 v9→v10 × Tier 1A 跨阶段回归测试。
+  - `Desktop.tsx` 前端测试：补齐 `tier1a_host_status` 闭合态 mock。
+- 本阶段（MVP-0）验证保持 `LIBRAVION_GUI_NO_PROVIDER=1` 与 Gatekeeper 开启；Stage 02 与 Stage 01 历史证据保留见下方。`AUTH-B3 REJECTED`。
+
+## 历史记录 · Stage 01 离线预览 · F-02 启动恢复增量
 
 [Asuka 复验阻塞](https://github.com/waynewayne893/Libravion/issues/36#issuecomment-8090660034) · [Mac ARM64 执行记录](docs/delivery/evidence/stage01-codex-closure-001/f02-mac/receipt.json) · [用例及差异](docs/delivery/evidence/stage01-codex-closure-001/f02-mac/gates.txt)。本次从 `eb95a70fb836c3f370689fd4563a44165c87eb83` 接续。唯一候选为引入本节的提交，以 #36 回读的完整 SHA 为准。上轮云端 READY 状态已由 Asuka 的 BLOCKED 取代。当前等待增量独立复验，Mac 包资格 HOLD。AUTH-B3 REJECTED，AUTH-B4-T1A HOLD。
 
@@ -13,6 +23,11 @@
 ## 历史记录 · Stage 01 离线预览 · Codex 云端接续（已由上方状态取代）
 
 [原生验证交接](docs/delivery/STAGE01-CODEX-CLOSURE-001.md) · `READY_FOR_MACOS_NATIVE_VALIDATION` · 源码 `029975c300ee8947fd37b690b870be8410c7c14c`。F-02 初始化锁和附属文件检查已修复，新增 F-01/F-02 Mac 回归待运行。Asuka 独立复验、真实重启、原生回归及新包均待完成。B3 REJECTED，B4-T1A HOLD。未上传。
+
+## 历史记录 · Stage 02 · A2 最终增量 · 2026-12-26
+
+- [#48](https://github.com/waynewayne893/Libravion/pull/48) 固定代码 `1c156cddae1cb76d64dbeb5e49641c56ae0e75e4`，目标 `8ae6c3433dce643f282cd8650707f000cc1a183e`。#45 `b2c2891eae9329ba09c37a5b16022964a3f52398` → #47 `bbbc362e3db2a1ebd19b9da238d7586247e52099`，#46 保持 `ddea570aa07b98ca3898bcf62bc838b222783fc1`。最终合并提交为 `1180bddd0591c0b72c9f6d6ec37ab10ce1a7e2d0`（树 `7b92b21b11d7273c5a89ac0eb813ee39cf5e1e7e`）。
+- [Asuka 唯一遗留项](https://github.com/waynewayne893/Libravion/issues/38#issuecomment-8092609935) 已修并合入。带迁移信息的标记要求精确的归档身份。缺失或错配时保留现场。仅无迁移信息、已结算版本低于 10 的旧格式可按原时间规则继续验证。详见[交付与回滚](docs/delivery/LIBRAVION-STAGE02-FINAL-DELIVERY.md)和[第三轮证据](docs/delivery/evidence/STAGE02-A2-FINAL-002.json)。历史证据已保留。
 
 ## LIBRAVION-PREVIEW-004-WP01 · Preview.4 UI 与基础工程专项（DSH，进行中，待复核）
 
