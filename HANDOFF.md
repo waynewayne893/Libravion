@@ -1,6 +1,16 @@
 # 当前交接
 
-## Stage 01 离线预览 · Codex 云端接续
+## Stage 01 离线预览 · F-02 启动恢复增量
+
+[Asuka 复验阻塞](https://github.com/waynewayne893/Libravion/issues/36#issuecomment-8090660034) · [Mac ARM64 执行记录](docs/delivery/evidence/stage01-codex-closure-001/f02-mac/receipt.json) · [用例及差异](docs/delivery/evidence/stage01-codex-closure-001/f02-mac/gates.txt)。本次从 `eb95a70fb836c3f370689fd4563a44165c87eb83` 接续。唯一候选为引入本节的提交，以 #36 回读的完整 SHA 为准。上轮云端 READY 状态已由 Asuka 的 BLOCKED 取代。当前等待增量独立复验，Mac 包资格 HOLD。AUTH-B3 REJECTED，AUTH-B4-T1A HOLD。
+
+- [√] 启动时在 pending 安装或回滚打开工作库前检查工作区与 Tier 1A。恢复、失败回退、重试、归档和结算前重新检查。互锁失败直接返回，不把拒绝当成 SQLite 故障。结算落盘后若归档失败，保留 marker 并报告已结算，供下一次启动重试。无 pending 且无 marker 时仍可读取 HOST_LOST。
+- [√] 合成数据验证。旧逻辑加同一批测试和首次打开注入接口后 10 项失败，普通启动通过。修复后新增 11 项全部通过。目录锁占用与 HOST_LOST 隔离分别注入，核对工作区及更新目录的路径、inode、修改时间、文件 SHA-256 和内存 pending。互锁为时点检查，未提供跨阶段租约，也不能回滚阻塞出现之前已合法完成的写入。
+- [√] 定向 43/43。完整 Rust 首轮设置 GUI 禁用开关，547 通过、36 失败、3 忽略。自动审批拒绝在沙箱外去掉开关后重跑全套。仅将 36 项模拟测试在沙箱内以空 HOME 和仅含 Node 的 PATH 精确重跑，36/36 通过。两次按名称核对，583 项各有通过记录，未取得单次全绿结果。
+- [ ] Asuka 只复验本次 `updates.rs` 增量和日志。使用干净的候选检出，在仓库根运行 `npm ci --offline --no-audit --no-fund && npm run build`，进入 `apps/desktop/src-tauri` 运行 `LIBRAVION_GUI_NO_PROVIDER=1 cargo test --locked --offline -- updates::tests:: tier1a_ipc::tests::f02_ --test-threads=1`。不要把定向、并发和完整回归的用例数相加。
+- [ ] Human 验收、真实重启、Windows 原生验证、G1/G2、WebView 及新 ARM64 包未在本轮执行。历史脚本 `stage01-mac-validate.sh` 固定旧源码，后续原生验证须在独立副本中将构建标识绑定到经回读的唯一新 SHA，并保留干净工作树与差异校验。旧包不适用。
+
+## 历史记录 · Stage 01 离线预览 · Codex 云端接续（已由上方状态取代）
 
 [原生验证交接](docs/delivery/STAGE01-CODEX-CLOSURE-001.md) · `READY_FOR_MACOS_NATIVE_VALIDATION` · 源码 `029975c300ee8947fd37b690b870be8410c7c14c`。F-02 初始化锁和附属文件检查已修复，新增 F-01/F-02 Mac 回归待运行。Asuka 独立复验、真实重启、原生回归及新包均待完成。B3 REJECTED，B4-T1A HOLD。未上传。
 

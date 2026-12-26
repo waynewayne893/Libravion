@@ -1,0 +1,192 @@
+LIBRAVION-STAGE01-CODEX-CLOSURE-001   #36 / cloud-closure / attempt 2
+Mac ARM64  |  macOS 27.3.1 (26C91)  |  aarch64-apple-darwin
+rustc 1.100.1 / cargo 1.100.1 / Node 24.24.0 / npm 11.21.3
+Mach-O 64-bit executable arm64 (Rust test binary)
+Synthetic fixtures only. Selected test output, with local paths, identifiers and compiler diagnostics omitted.
+Clean checkout required frontendDist. npm ci --offline --no-audit --no-fund && npm run build succeeded.
+Cargo commands below run from apps/desktop/src-tauri with --locked --offline. Ignored tests stayed disabled.
+LIBRAVION_GUI_NO_PROVIDER=1 except for isolated synthetic retries noted below.
+
+Input only / sandbox sysctl limitation
+test tier1a_ipc::tests::f01_live_boot_recovers_synthetic_prior_session_once ... FAILED
+test tier1a_ipc::tests::f01_live_boot_rejects_same_session_with_matching_evidence ... FAILED
+test result: FAILED. 14 passed; 2 failed; 0 ignored; 0 measured; 559 filtered out; finished in 0.04s
+
+Input only / same two tests with native sysctl access (no reboot)
+test tier1a_ipc::tests::f01_live_boot_rejects_same_session_with_matching_evidence ... ok
+test tier1a_ipc::tests::f01_live_boot_recovers_synthetic_prior_session_once ... ok
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 573 filtered out; finished in 0.00s
+
+Control / cargo test --locked --offline -- updates::tests::f02_startup --test-threads=1
+eb95a70 + candidate f02_startup module + first_open parameter and Store::open call-site plumbing only.
+No new checks in control. updates.rs SHA-256 706b4531ed842e3d87e5a82173ba30053d6d97de844dab6aedc6232e9625fc7f
+test updates::tests::f02_startup::archived_database_before_swap ... FAILED
+test updates::tests::f02_startup::corrupt_database ... FAILED
+test updates::tests::f02_startup::fallback_database ... FAILED
+test updates::tests::f02_startup::interlock_changes_after_real_open_failure ... FAILED
+test updates::tests::f02_startup::marker_without_pending ... FAILED
+test updates::tests::f02_startup::missing_database ... FAILED
+test updates::tests::f02_startup::normal_boot_keeps_host_lost_readable ... ok
+test updates::tests::f02_startup::pending_open_would_reconcile_turns ... FAILED
+test updates::tests::f02_startup::pending_rollback_open ... FAILED
+test updates::tests::f02_startup::prepared_marker_retry ... FAILED
+test updates::tests::f02_startup::swapped_marker_retry ... FAILED
+test result: FAILED. 1 passed; 10 failed; 0 ignored; 0 measured; 575 filtered out; finished in 0.89s
+
+Control / first failing iteration was the directory lock, before reaching the quarantine iteration.
+Derived from left (after) and right (before) inventory assertions. + added, - removed, bytes changed, meta inode or mtime changed.
+Archive names normalized. marker_without_pending unexpectedly returned success instead of a veto.
+archived_database_before_swap  meta:updater/recovery  bytes:updater/recovery/db-restore.json  -updater/recovery/db-restore.stage.sqlite3  meta:workspace-v1  +workspace-v1/workspace.sqlite3
+corrupt_database  meta:updater  +updater/recovery  +updater/recovery/<archive>  +updater/recovery/<archive>/workspace.sqlite3  +updater/recovery/<archive>/workspace.sqlite3-journal  +updater/recovery/<archive>/workspace.sqlite3-shm  +updater/recovery/<archive>/workspace.sqlite3-wal  +updater/recovery/db-restore.json  meta:workspace-v1  bytes:workspace-v1/workspace.sqlite3  -workspace-v1/workspace.sqlite3-journal  -workspace-v1/workspace.sqlite3-shm  -workspace-v1/workspace.sqlite3-wal
+fallback_database  meta:updater  +updater/recovery  +updater/recovery/<archive>  +updater/recovery/<archive>/workspace.sqlite3  +updater/recovery/db-restore.json  meta:workspace-v1  bytes:workspace-v1/workspace.sqlite3
+interlock_changes_after_real_open_failure  meta:updater  +updater/recovery  +updater/recovery/<archive>  +updater/recovery/<archive>/workspace.sqlite3  +updater/recovery/db-restore.json  meta:workspace-v1  bytes:workspace-v1/workspace.sqlite3
+missing_database  meta:updater  +updater/recovery  +updater/recovery/<archive>  +updater/recovery/<archive>/workspace.sqlite3-journal  +updater/recovery/<archive>/workspace.sqlite3-shm  +updater/recovery/<archive>/workspace.sqlite3-wal  +updater/recovery/db-restore.json  meta:workspace-v1  +workspace-v1/workspace.sqlite3  -workspace-v1/workspace.sqlite3-journal  -workspace-v1/workspace.sqlite3-shm  -workspace-v1/workspace.sqlite3-wal
+pending_open_would_reconcile_turns  meta:workspace-v1  bytes:workspace-v1/workspace.sqlite3
+pending_rollback_open  meta:workspace-v1  bytes:workspace-v1/workspace.sqlite3
+prepared_marker_retry  meta:updater/recovery  meta:updater/recovery/<archive>  +updater/recovery/<archive>/workspace.sqlite3  +updater/recovery/<archive>/workspace.sqlite3-journal  +updater/recovery/<archive>/workspace.sqlite3-shm  +updater/recovery/<archive>/workspace.sqlite3-wal  bytes:updater/recovery/db-restore.json  -updater/recovery/db-restore.stage.sqlite3  meta:workspace-v1  bytes:workspace-v1/workspace.sqlite3  -workspace-v1/workspace.sqlite3-journal  -workspace-v1/workspace.sqlite3-shm  -workspace-v1/workspace.sqlite3-wal
+swapped_marker_retry  meta:updater/recovery
+
+Candidate / cargo test --locked --offline -- updates::tests:: tier1a_ipc::tests::f02_ --test-threads=1
+test tier1a_ipc::tests::f02_update_interlock_blocks_quarantined_residual_unknown_corrupt_symlink_and_lock ... ok
+test tier1a_ipc::tests::f02_update_interlock_checks_owner_and_sidecars_before_first_database ... ok
+test updates::tests::channel_selection_ignores_drafts_wrong_channels_and_missing_manifests ... ok
+test updates::tests::channel_version_rules_are_strict_and_disjoint ... ok
+test updates::tests::corrupt_settings_are_preserved_and_default_to_stable ... ok
+test updates::tests::disabled_live_unknown_vetoes_shared_operations_and_recovery ... ok
+test updates::tests::download_url_must_stay_inside_this_repository_release ... ok
+test updates::tests::f02_startup::archived_database_before_swap ... ok
+test updates::tests::f02_startup::corrupt_database ... ok
+test updates::tests::f02_startup::fallback_database ... ok
+test updates::tests::f02_startup::interlock_changes_after_real_open_failure ... ok
+test updates::tests::f02_startup::marker_without_pending ... ok
+test updates::tests::f02_startup::missing_database ... ok
+test updates::tests::f02_startup::normal_boot_keeps_host_lost_readable ... ok
+test updates::tests::f02_startup::pending_open_would_reconcile_turns ... ok
+test updates::tests::f02_startup::pending_rollback_open ... ok
+test updates::tests::f02_startup::prepared_marker_retry ... ok
+test updates::tests::f02_startup::swapped_marker_retry ... ok
+test updates::tests::first_run_uses_the_installed_channel_but_respects_an_explicit_choice ... ok
+test updates::tests::gate_blocks_new_agent_operations_and_persists_channel ... ok
+test updates::tests::idle_agy_coordination_lock_is_not_copied_but_durable_files_are ... ok
+test updates::tests::injected_recovery_failures_are_reentrant_and_never_create_an_empty_workspace ... ok
+test updates::tests::long_preview_versions_produce_bounded_recognized_snapshot_ids ... ok
+test updates::tests::manifest_requires_signed_channel_commit_sha_and_digest_metadata ... ok
+test updates::tests::missing_database_and_incomplete_recovery_evidence_fail_closed_then_retry ... ok
+test updates::tests::normal_updated_start_keeps_existing_project_sessions_and_snapshot ... ok
+test updates::tests::pending_state_classifies_success_and_unapplied_install ... ok
+test updates::tests::persistent_unknown_turn_blocks_update_probe_until_explicit_reconcile ... ok
+test updates::tests::rollback_persistence_gate_requires_target_to_cover_all_durable_formats ... ok
+test updates::tests::rollback_schema_gate_requires_target_to_open_current_database ... ok
+test updates::tests::rollback_snapshot_preserves_sqlite_and_preview_bytes_for_outer_integration ... ok
+test updates::tests::sha256_integrity_check_rejects_tampering ... ok
+test updates::tests::shipped_configuration_keeps_signed_updates_and_nsis_enabled ... ok
+test updates::tests::snapshot_evidence_and_non_db_files_survive_successful_recovery ... ok
+test updates::tests::sqlite_nofollow_rejects_symlinked_ancestor_and_leaf ... ok
+test updates::tests::stale_staging_is_cleaned_but_snapshots_are_retained ... ok
+test updates::tests::tampered_snapshot_cannot_replace_missing_database ... ok
+test updates::tests::tier1a_interlock_blocks_update_service_when_quarantined_or_unknown ... ok
+test updates::tests::ws03a_r3_set_channel_and_snapshot_post_rename_dir_sync_consistency ... ok
+test updates::tests::ws03a_r3b_clear_pending_distinguishes_pre_and_post_rename_failures ... ok
+test updates::tests::ws03a_r3b_clear_pending_success_clears_memory_and_disk_together ... ok
+test updates::tests::ws03a_rollback_schema_and_persistence_gates_enforce_monotonic_bounds ... ok
+test updates::tests::ws03a_write_atomic_syncs_parent_dir_and_propagates_faults ... ok
+test result: ok. 43 passed; 0 failed; 0 ignored; 0 measured; 543 filtered out; finished in 2.61s
+
+Candidate / cargo test --locked --offline -- updates::tests::f02_startup (default parallelism)
+test updates::tests::f02_startup::normal_boot_keeps_host_lost_readable ... ok
+test updates::tests::f02_startup::interlock_changes_after_real_open_failure ... ok
+test updates::tests::f02_startup::pending_open_would_reconcile_turns ... ok
+test updates::tests::f02_startup::missing_database ... ok
+test updates::tests::f02_startup::fallback_database ... ok
+test updates::tests::f02_startup::corrupt_database ... ok
+test updates::tests::f02_startup::swapped_marker_retry ... ok
+test updates::tests::f02_startup::archived_database_before_swap ... ok
+test updates::tests::f02_startup::prepared_marker_retry ... ok
+test updates::tests::f02_startup::marker_without_pending ... ok
+test updates::tests::f02_startup::pending_rollback_open ... ok
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 575 filtered out; finished in 0.96s
+
+Candidate / native cargo test --locked --offline -- --test-threads=1 (GUI veto enabled, exit 101)
+test agent_adapter::dsh_acp::tests::actual_windows_install_probe_uses_read_only_asar ... ignored, requires the local installed DeepSeek Harness; run explicitly for F01 evidence
+test github_mcp::tests::live_github_mcp_list_issues_reads_bound_repository ... ignored, requires a local gh auth login and network access to the official GitHub MCP endpoint
+test github_mcp::tests::live_github_mcp_reads_repository_pull_requests_branches_and_commits ... ignored, requires a local gh auth login and network access to the official GitHub MCP endpoint
+test google_identity::tests::one_attempt_at_a_time_and_cleared_or_replayed_results_cannot_sign_in ... FAILED
+test native_preview::tests::agy_connect_refuses_a_cli_that_is_not_the_verified_identity ... FAILED
+test native_preview::tests::antigravity_connect_prefetches_catalog_and_detects_needs_login_without_stray_sessions ... FAILED
+test native_preview::tests::antigravity_preview_dynamic_model_refreshes_effort_and_streams ... FAILED
+test native_preview::tests::antigravity_resume_accepts_ack_without_config_by_rebinding_persisted_catalog ... FAILED
+test native_preview::tests::auto_start_connects_eligible_agents_once_without_creating_sessions ... FAILED
+test native_preview::tests::auto_start_failure_of_one_agent_does_not_block_the_other ... FAILED
+test native_preview::tests::cancel_is_queued_while_prompt_is_in_flight_and_never_claims_stop_proof ... FAILED
+test native_preview::tests::close_while_connecting_blocks_teardown_and_never_registers_after_close ... FAILED
+test native_preview::tests::confirmed_idle_exit_gets_one_limited_reconnect_and_no_resend ... FAILED
+test native_preview::tests::cursor_grok_build_is_unified_supports_both_clis_and_rejects_ide_wrappers ... FAILED
+test native_preview::tests::dsh_model_change_can_refresh_effort_and_restore_native_default_without_prompt ... FAILED
+test native_preview::tests::dsh_preview_dynamic_config_streams_and_persists_public_text_only ... FAILED
+test native_preview::tests::failed_commit_cannot_publish_an_in_memory_terminal_or_unlock ... FAILED
+test native_preview::tests::lost_ipc_response_only_recovers_the_matching_saved_turn ... FAILED
+test native_preview::tests::manual_disconnect_stays_stopped_and_manual_connect_resets_recovery ... FAILED
+test native_preview::tests::minimax_blocks_expired_proof_and_model_or_billing_mismatch_with_zero_prompt ... FAILED
+test native_preview::tests::minimax_blocks_missing_and_unknown_permission_mode_with_zero_prompt ... FAILED
+test native_preview::tests::minimax_blocks_mixed_custom_current_and_pure_custom_catalog_with_zero_prompt ... FAILED
+test native_preview::tests::minimax_blocks_resume_permission_and_model_drift_and_missing_config_with_zero_prompt ... FAILED
+test native_preview::tests::minimax_blocks_select_permission_drift_and_unsolicited_drift_with_zero_prompt ... FAILED
+test native_preview::tests::minimax_code_enforces_default_permission_mode_and_filters_custom_api_models ... FAILED
+test native_preview::tests::project_preview_creation_records_exact_owner_without_changing_provider_workspace ... FAILED
+test native_preview::tests::s01t1_completed_minimax_session_can_send_again_without_reconnect ... FAILED
+test native_preview::tests::s01t1_duplicate_terminal_response_does_not_poison_the_next_send ... FAILED
+test native_preview::tests::s01t1_late_terminal_reconciles_the_same_stream_without_resending_and_unlocks ... FAILED
+test native_preview::tests::s01t1_late_update_after_terminal_is_not_counted_in_the_next_turn ... FAILED
+test native_preview::tests::s01t1_metadata_flood_cannot_extend_the_prompt_deadline_or_block_cancel_ticks ... FAILED
+test native_preview::tests::selection_drift_recheck_is_same_session_fresh_and_never_prompts ... FAILED
+test native_preview::tests::send_rejects_stale_frontend_selection_before_recording_or_prompting ... FAILED
+test native_preview::tests::session_presence_after_restart_is_not_prompt_evidence ... FAILED
+test native_preview::tests::sessions_are_independent_and_restart_requires_explicit_resume ... FAILED
+test native_preview::tests::tool_and_subagent_events_never_become_success_and_permission_is_always_denied ... FAILED
+test native_preview::tests::unknown_turn_survives_manual_reconnect_without_locking_new_session ... FAILED
+test native_preview::tests::usage_without_isolation_flags_rejects_agy_quota_before_workspace_or_cli ... FAILED
+test native_preview::tests::ws03a_r3_host_send_pre_rename_and_post_rename_dir_sync_consistency ... FAILED
+test tier1a_ipc::tests::f01_live_boot_recovers_synthetic_prior_session_once ... ok
+test tier1a_ipc::tests::f01_live_boot_rejects_same_session_with_matching_evidence ... ok
+test result: FAILED. 547 passed; 36 failed; 3 ignored; 0 measured; 0 filtered out; finished in 582.57s
+
+Isolated retry / same test binary, --exact --test-threads=4 with all 36 unique failed names
+Sandbox, fresh HOME and TMPDIR, Node-only PATH, no credentials or GUI override. Synthetic ACP peers, quota refusal and in-memory identity.
+The set of failed names above equals the set of passing names below. No unrestricted second full run.
+test google_identity::tests::one_attempt_at_a_time_and_cleared_or_replayed_results_cannot_sign_in ... ok
+test native_preview::tests::agy_connect_refuses_a_cli_that_is_not_the_verified_identity ... ok
+test native_preview::tests::antigravity_connect_prefetches_catalog_and_detects_needs_login_without_stray_sessions ... ok
+test native_preview::tests::auto_start_connects_eligible_agents_once_without_creating_sessions ... ok
+test native_preview::tests::auto_start_failure_of_one_agent_does_not_block_the_other ... ok
+test native_preview::tests::antigravity_preview_dynamic_model_refreshes_effort_and_streams ... ok
+test native_preview::tests::antigravity_resume_accepts_ack_without_config_by_rebinding_persisted_catalog ... ok
+test native_preview::tests::cancel_is_queued_while_prompt_is_in_flight_and_never_claims_stop_proof ... ok
+test native_preview::tests::cursor_grok_build_is_unified_supports_both_clis_and_rejects_ide_wrappers ... ok
+test native_preview::tests::dsh_model_change_can_refresh_effort_and_restore_native_default_without_prompt ... ok
+test native_preview::tests::dsh_preview_dynamic_config_streams_and_persists_public_text_only ... ok
+test native_preview::tests::failed_commit_cannot_publish_an_in_memory_terminal_or_unlock ... ok
+test native_preview::tests::lost_ipc_response_only_recovers_the_matching_saved_turn ... ok
+test native_preview::tests::manual_disconnect_stays_stopped_and_manual_connect_resets_recovery ... ok
+test native_preview::tests::minimax_blocks_missing_and_unknown_permission_mode_with_zero_prompt ... ok
+test native_preview::tests::minimax_blocks_mixed_custom_current_and_pure_custom_catalog_with_zero_prompt ... ok
+test native_preview::tests::minimax_blocks_expired_proof_and_model_or_billing_mismatch_with_zero_prompt ... ok
+test native_preview::tests::minimax_blocks_select_permission_drift_and_unsolicited_drift_with_zero_prompt ... ok
+test native_preview::tests::close_while_connecting_blocks_teardown_and_never_registers_after_close ... ok
+test native_preview::tests::minimax_blocks_resume_permission_and_model_drift_and_missing_config_with_zero_prompt ... ok
+test native_preview::tests::project_preview_creation_records_exact_owner_without_changing_provider_workspace ... ok
+test native_preview::tests::confirmed_idle_exit_gets_one_limited_reconnect_and_no_resend ... ok
+test native_preview::tests::s01t1_completed_minimax_session_can_send_again_without_reconnect ... ok
+test native_preview::tests::minimax_code_enforces_default_permission_mode_and_filters_custom_api_models ... ok
+test native_preview::tests::s01t1_duplicate_terminal_response_does_not_poison_the_next_send ... ok
+test native_preview::tests::s01t1_late_update_after_terminal_is_not_counted_in_the_next_turn ... ok
+test native_preview::tests::send_rejects_stale_frontend_selection_before_recording_or_prompting ... ok
+test native_preview::tests::s01t1_metadata_flood_cannot_extend_the_prompt_deadline_or_block_cancel_ticks ... ok
+test native_preview::tests::session_presence_after_restart_is_not_prompt_evidence ... ok
+test native_preview::tests::sessions_are_independent_and_restart_requires_explicit_resume ... ok
+test native_preview::tests::selection_drift_recheck_is_same_session_fresh_and_never_prompts ... ok
+test native_preview::tests::usage_without_isolation_flags_rejects_agy_quota_before_workspace_or_cli ... ok
+test native_preview::tests::tool_and_subagent_events_never_become_success_and_permission_is_always_denied ... ok
+test native_preview::tests::unknown_turn_survives_manual_reconnect_without_locking_new_session ... ok
+test native_preview::tests::ws03a_r3_host_send_pre_rename_and_post_rename_dir_sync_consistency ... ok
+test native_preview::tests::s01t1_late_terminal_reconciles_the_same_stream_without_resending_and_unlocks ... ok
+test result: ok. 36 passed; 0 failed; 0 ignored; 0 measured; 550 filtered out; finished in 1.84s

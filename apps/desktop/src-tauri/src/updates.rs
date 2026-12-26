@@ -1304,6 +1304,14 @@ impl Service {
                 .is_file()
     }
 
+    // The Tier 1A probe releases its directory lock on return. Recheck at
+    // recovery write boundaries, including retries after a failed Store::open.
+    // An ordinary boot without pending state or a marker must still show HOST_LOST.
+    fn check_recovery_write(&self) -> Result<(), String> {
+        self.check_workspace()?;
+        self.check_tier1a_interlock()
+    }
+
     fn recovery_dir(&self) -> PathBuf {
         self.updater_dir.join("recovery")
     }
@@ -1347,10 +1355,12 @@ impl Service {
     }
 
     fn write_restore_marker(&self, marker: &RestoreMarker) -> Result<(), String> {
+        self.check_recovery_write()?;
         write_json(&self.recovery_marker_path(), marker)
     }
 
     fn archive_restore_marker(&self, marker: &RestoreMarker) -> Result<PathBuf, String> {
+        self.check_recovery_write()?;
         let from = self.recovery_marker_path();
         let history = self.recovery_dir().join("history");
         fs::create_dir_all(&history).map_err(|e| format!("创建恢复证据归档目录失败：{e}"))?;
@@ -1447,6 +1457,7 @@ impl Service {
         pending: &Pending,
         evidence: &SnapshotEvidence,
     ) -> Result<RestoreMarker, String> {
+        self.check_recovery_write()?;
         let recovery = self.recovery_dir();
         fs::create_dir_all(&recovery).map_err(|e| format!("创建恢复目录失败：{e}"))?;
         for attempt in 0..100u32 {
@@ -1471,8 +1482,6 @@ impl Service {
                 started_at: now_secs(),
             };
             self.write_restore_marker(&marker)?;
-            fs::create_dir_all(recovery.join(&marker.archive_dir))
-                .map_err(|e| format!("创建失败数据库归档目录失败：{e}"))?;
             return Ok(marker);
         }
         Err("无法分配唯一的失败数据库归档目录".into())
@@ -1495,6 +1504,7 @@ impl Service {
         if pending.kind != "install" || pending.to_version != self.current_label {
             return Err("当前更新记录不支持数据库启动恢复".into());
         }
+        self.check_recovery_write()?;
         let evidence = self.verify_snapshot_evidence(&pending)?;
         let marker = match self.read_restore_marker()? {
             Some(marker) => {
@@ -1503,6 +1513,7 @@ impl Service {
             }
             None => self.create_restore_marker(&pending, &evidence)?,
         };
+        self.check_recovery_write()?;
         let archive = self.recovery_dir().join(&marker.archive_dir);
         fs::create_dir_all(&archive).map_err(|e| format!("创建失败库保留目录失败：{e}"))?;
         let stage = self.recovery_dir().join(RESTORE_STAGE_NAME);
@@ -1539,12 +1550,14 @@ impl Service {
                     official.display()
                 ));
             }
+            self.check_recovery_write()?;
             fs::rename(&official, &archived)
                 .map_err(|e| format!("保留失败数据库文件失败，未继续恢复：{e}"))?;
         }
         if fault == Some(RecoveryFault::AfterArchiveBeforeSwap) {
             return Err("注入故障：原库已归档、正式库切换前中断".into());
         }
+        self.check_recovery_write()?;
         if already_restored {
             let _ = fs::remove_file(&stage);
         } else {
@@ -1733,6 +1746,7 @@ impl Service {
         // write fails, pending+marker remain authoritative for a later retry.
         // If directory fsync fails after rename, adopt `next` in memory to stay
         // consistent with disk and surface a durability warning.
+        self.check_recovery_write()?;
         match write_json_phase(&state_path(&self.updater_dir), &next) {
             Ok(()) => inner.state = next,
             Err(crate::native_preview::PersistError::PreRename(error)) => return Err(error),
@@ -1745,7 +1759,10 @@ impl Service {
         }
         drop(inner);
         if let Some(marker) = recovered_marker {
-            let _ = self.archive_restore_marker(&marker);
+            // Settlement is durable. If blocked, leave the marker for the
+            // marker-only branch on the next boot and report the failed archive.
+            self.archive_restore_marker(&marker)
+                .map_err(|e| format!("更新已结算，恢复记录尚未归档：{e}"))?;
         }
         Ok(Some(outcome))
     }
@@ -1922,13 +1939,19 @@ fn open_workspace_with_recovery_inner(
     service: &Service,
     db_path: &Path,
     fault: Option<RecoveryFault>,
+    first_open: impl FnOnce(&Path) -> crate::Result<Store>,
 ) -> Result<(Store, Option<Outcome>), String> {
     service.check_workspace()?;
     // Never call Store::open first when a restore marker or a missing/corrupt
     // DB under a pending update exists: SQLite would create an empty workspace
     // and the startup state machine could mistake that for a successful update.
     let mut restored = service.recover_before_open(db_path, fault)?;
-    let store = match Store::open(db_path) {
+    // SQLite can migrate a healthy DB and reconcile pending turns on open.
+    // Keep a veto outside the match so it can never trigger fallback recovery.
+    if service.pending_install()?.is_some() {
+        service.check_recovery_write()?;
+    }
+    let store = match first_open(db_path) {
         Ok(store) => store,
         Err(first_error) if restored => {
             return Err(format!(
@@ -1939,6 +1962,7 @@ fn open_workspace_with_recovery_inner(
             if service.has_pending_install_for_current()? {
                 service.complete_failed_start_recovery_inner(db_path, fault)?;
                 restored = true;
+                service.check_recovery_write()?;
                 Store::open(db_path).map_err(|e| {
                     format!("恢复更新前快照后数据库仍无法打开，未结算更新：{e}")
                 })?
@@ -1958,7 +1982,7 @@ pub fn open_workspace_with_recovery(
     service: &Service,
     db_path: &Path,
 ) -> Result<(Store, Option<Outcome>), String> {
-    open_workspace_with_recovery_inner(service, db_path, None)
+    open_workspace_with_recovery_inner(service, db_path, None, Store::open)
 }
 
 #[cfg(test)]
@@ -1967,7 +1991,7 @@ fn open_workspace_with_recovery_fault(
     db_path: &Path,
     fault: Option<RecoveryFault>,
 ) -> Result<(Store, Option<Outcome>), String> {
-    open_workspace_with_recovery_inner(service, db_path, fault)
+    open_workspace_with_recovery_inner(service, db_path, fault, Store::open)
 }
 
 /// Persisted Codex turns are authoritative evidence of an unsettled stream.
@@ -3085,6 +3109,265 @@ mod tests {
             "published snapshot dir must NOT be deleted on post-rename dir-sync error"
         );
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[cfg(target_os = "macos")]
+    mod f02_startup {
+        use super::*;
+        use crate::native::tier1a_runtime::Tier1aLedger;
+        use std::collections::BTreeMap;
+        use std::os::unix::fs::{DirBuilderExt, MetadataExt};
+
+        // Include empty directories and file identity to catch a stage replaced with
+        // identical bytes, or a history directory created before returning an error.
+        fn inventory(root: &Path) -> BTreeMap<PathBuf, (u64, SystemTime, Option<String>)> {
+            let mut files = BTreeMap::new();
+            let mut dirs = vec![root.join("workspace-v1"), root.join("updater")];
+            while let Some(path) = dirs.pop() {
+                let meta = fs::symlink_metadata(&path).unwrap();
+                let digest = if meta.is_dir() {
+                    dirs.extend(fs::read_dir(&path).unwrap().map(|e| e.unwrap().path()));
+                    None
+                } else {
+                    assert!(meta.is_file());
+                    Some(sha256_file(&path).unwrap().1)
+                };
+                files.insert(
+                    path.strip_prefix(root).unwrap().to_owned(),
+                    (meta.ino(), meta.modified().unwrap(), digest),
+                );
+            }
+            files
+        }
+
+        fn domain(root: &Path) -> PathBuf {
+            let path = root.join("providers/codex/tier1a-v1");
+            fs::DirBuilder::new().recursive(true).mode(0o700).create(&path).unwrap();
+            path
+        }
+
+        fn host_lost(root: &Path) {
+            let ledger = Tier1aLedger::open(&domain(root), None).unwrap();
+            let gen =
+                ledger.begin("11111111-1111-4111-8111-111111111111", &"a".repeat(64), &"b".repeat(64)).unwrap();
+            ledger.mark_held(gen, 7777, 7777).unwrap();
+            drop(ledger);
+            // A new owner sees the previous HELD generation as HOST_LOST.
+            drop(Tier1aLedger::open(&domain(root), None).unwrap());
+        }
+
+        fn blocked(case: &str, setup: impl Fn(&Service, &Path), expected: Option<&str>) {
+            for quarantine in [false, true] {
+                let root = temp_root(case);
+                let (data, _, _) = seed_install(&root);
+                let db = data.workspace_dir.join("workspace.sqlite3");
+                setup(&Service::load(&data, "2.0.0").unwrap(), &db);
+                let owner = File::open(domain(&root)).unwrap();
+                let reason = if quarantine {
+                    host_lost(&root);
+                    "未恢复"
+                } else {
+                    owner.try_lock().unwrap();
+                    "锁争用"
+                };
+                let service = Service::load(&data, "2.0.0").unwrap();
+                let before = inventory(&root);
+                let pending = || serde_json::to_value(service.pending_install().unwrap()).unwrap();
+                let original = pending();
+                let err = expect_startup_error(open_workspace_with_recovery(&service, &db), case);
+                assert!(err.contains(reason), "{case}: {err}");
+                assert_eq!(inventory(&root), before, "{case}: {reason}");
+                assert_eq!(pending(), original);
+                if original.is_null() {
+                    // finalize_startup also has an independent orphan-marker branch.
+                    assert!(service.finalize_startup(9, false).unwrap_err().contains(reason));
+                    assert_eq!(inventory(&root), before);
+                }
+                drop(owner);
+                if !quarantine {
+                    let retry = Service::load(&data, "2.0.0").unwrap();
+                    let (store, outcome) = open_workspace_with_recovery(&retry, &db).unwrap();
+                    assert_eq!(outcome.as_ref().map(|o| o.kind.as_str()), expected);
+                    assert_seeded(&store);
+                    assert!(retry.pending_install().unwrap().is_none());
+                    assert!(!retry.recovery_marker_path().exists());
+                }
+                fs::remove_dir_all(root).unwrap();
+            }
+        }
+
+        fn sidecars(db: &Path) {
+            for suffix in ["-wal", "-shm", "-journal"] {
+                fs::write(db.with_file_name(format!("workspace.sqlite3{suffix}")), suffix).unwrap();
+            }
+        }
+
+        #[test]
+        fn missing_database() {
+            blocked(
+                "missing",
+                |_, db| {
+                    fs::remove_file(db).unwrap();
+                    sidecars(db);
+                },
+                Some("startup_recovered"),
+            );
+        }
+
+        #[test]
+        fn corrupt_database() {
+            blocked(
+                "corrupt",
+                |_, db| {
+                    fs::write(db, b"corrupt").unwrap();
+                    sidecars(db);
+                },
+                Some("startup_recovered"),
+            );
+        }
+
+        #[test]
+        fn prepared_marker_retry() {
+            blocked(
+                "prepared",
+                |service, db| {
+                    fs::write(db, b"corrupt").unwrap();
+                    sidecars(db);
+                    let fault = Some(RecoveryFault::AfterStageBeforeArchive);
+                    let err =
+                        expect_startup_error(open_workspace_with_recovery_fault(service, db, fault), "stage");
+                    assert!(err.contains("注入故障"));
+                    assert!(service.recovery_dir().join(RESTORE_STAGE_NAME).is_file());
+                },
+                Some("startup_recovered"),
+            );
+        }
+
+        #[test]
+        fn archived_database_before_swap() {
+            blocked(
+                "archived",
+                |service, db| {
+                    fs::write(db, b"corrupt").unwrap();
+                    sidecars(db);
+                    let fault = Some(RecoveryFault::AfterArchiveBeforeSwap);
+                    let err =
+                        expect_startup_error(open_workspace_with_recovery_fault(service, db, fault), "archive");
+                    assert!(err.contains("注入故障"));
+                    assert!(!db.exists());
+                },
+                Some("startup_recovered"),
+            );
+        }
+
+        #[test]
+        fn swapped_marker_retry() {
+            blocked(
+                "swapped",
+                |service, db| {
+                    fs::write(db, b"corrupt").unwrap();
+                    sidecars(db);
+                    service.complete_failed_start_recovery_inner(db, None).unwrap();
+                },
+                Some("startup_recovered"),
+            );
+        }
+
+        #[test]
+        fn marker_without_pending() {
+            blocked(
+                "orphan",
+                |service, db| {
+                    fs::write(db, b"corrupt").unwrap();
+                    service.complete_failed_start_recovery_inner(db, None).unwrap();
+                    service.clear_pending().unwrap();
+                },
+                None,
+            );
+        }
+
+        #[test]
+        fn pending_open_would_reconcile_turns() {
+            blocked(
+                "pending-open",
+                |_, db| {
+                    Store::open(db).unwrap().begin(1, "thread-1", "model", None, None, "prompt").unwrap();
+                },
+                Some("updated"),
+            );
+        }
+
+        #[test]
+        fn pending_rollback_open() {
+            blocked(
+                "rollback-open",
+                |service, db| {
+                    let store = Mutex::new(Store::open(db).unwrap());
+                    let snapshot = service.create_snapshot("rollback", "3.0.0", "2.0.0", &store).unwrap();
+                    service.mark_pending("rollback", "3.0.0", "2.0.0", &snapshot).unwrap();
+                    store.lock().unwrap().begin(1, "thread-1", "model", None, None, "prompt").unwrap();
+                },
+                Some("rolled_back"),
+            );
+        }
+
+        fn unsupported_version(db: &Path) {
+            Connection::open(db).unwrap().execute_batch("PRAGMA user_version=999").unwrap();
+            assert!(database_file_looks_usable(db));
+        }
+
+        #[test]
+        fn fallback_database() {
+            blocked("fallback", |_, db| unsupported_version(db), Some("startup_recovered"));
+        }
+
+        #[test]
+        fn interlock_changes_after_real_open_failure() {
+            for quarantine in [false, true] {
+                let root = temp_root("late-block");
+                let (data, _, _) = seed_install(&root);
+                let db = data.workspace_dir.join("workspace.sqlite3");
+                unsupported_version(&db);
+                let service = Service::load(&data, "2.0.0").unwrap();
+                let owner = File::open(domain(&root)).unwrap();
+                let before = inventory(&root);
+                let result = open_workspace_with_recovery_inner(&service, &db, None, |path| {
+                    let err = Store::open(path).err().expect("unsupported schema");
+                    assert!(err.to_string().contains("不支持的数据库版本"));
+                    if quarantine {
+                        host_lost(&root);
+                    } else {
+                        owner.try_lock().unwrap();
+                    }
+                    Err(err)
+                });
+                let err = expect_startup_error(result, "late block");
+                assert!(err.contains(if quarantine { "未恢复" } else { "锁争用" }), "{err}");
+                assert_eq!(inventory(&root), before);
+                assert!(service.has_pending_install_for_current().unwrap());
+                drop(owner);
+                fs::remove_dir_all(root).unwrap();
+            }
+        }
+
+        #[test]
+        fn normal_boot_keeps_host_lost_readable() {
+            let root = temp_root("normal-host-lost");
+            let (data, _, _) = seed_install(&root);
+            let service = Service::load(&data, "2.0.0").unwrap();
+            service.clear_pending().unwrap();
+            host_lost(&root);
+            let db = data.workspace_dir.join("workspace.sqlite3");
+            let (store, outcome) = open_workspace_with_recovery(&service, &db).unwrap();
+            assert_seeded(&store);
+            assert!(outcome.is_none());
+            let surface = crate::tier1a_ipc::Tier1aSurfaceState::from_data_root(&root);
+            let status = surface.status_with_bound(None).unwrap();
+            assert_eq!(status.latest_lease.as_deref(), Some("QUARANTINED"));
+            assert!(status.reboot_recovery_required && !status.live_launch_allowed);
+            drop(store);
+            fs::remove_dir_all(root).unwrap();
+        }
     }
 
     #[cfg(target_os = "macos")]
