@@ -1,0 +1,56 @@
+# macOS ARM64 Offline Integration Preview Bundle (WP-S01-INT-01)
+# Stored outside git repository (binaries are NOT committed to git).
+
+[Build Artifacts]
+bundle_dir: <LOCAL_WORKSPACE>/macos-development/WP-S01-INT-01-preview/
+format: .app bundle + compressed UDZO .dmg
+bundle_identifier: com.libravion.desktop
+version: 0.2.0-preview.4
+arch: arm64 (Mach-O 64-bit executable arm64)
+
+unsigned_release_binary:
+  path: apps/desktop/src-tauri/target/release/Libravion
+  bytes: 17183392
+  sha256: 90ffbc18ce9059485165f74ee578622efdd20e3ec8ddf08063a64f1aef7655cf
+  raw_home_literal_occurrences: 627 (retained packaging debt; not uploaded)
+
+adhoc_signed_app_binary:
+  path: Libravion.app/Contents/MacOS/Libravion
+  bytes: 17083632
+  sha256: e84f80cd5edbe1ced473822fd23a4ae0983a93bb202d80cd001b7dcb06eef893
+  codesign_verify: codesign --verify --deep --strict -> PASS
+  signature: adhoc
+  team_identifier: not set
+  notarization: NOT notarized (offline local preview only)
+
+dmg_installer:
+  path: Libravion-Stage01-Preview-arm64.dmg
+  bytes: 6684518
+  sha256: c4db60f2a976adb3351e7cc5c8bfc8dd00fc843af45abc721f710b37362a2bcd
+  volume_name: Libravion Stage01 Preview
+
+icon_icns:
+  generated_from: apps/desktop/src-tauri/icons/icon.png (512x512 RGBA)
+  bytes: 55692
+
+[Native macOS ARM64 Launch Smoke]
+env: LIBRAVION_DATA_ROOT=<isolated_0700_canonical_tmp>, LIBRAVION_GUI_NO_PROVIDER=1
+note: initial attempt using uncanonicalized /var/folders symlink failed closed in
+      dsh_live_unsupported::require_absent as designed; canonical /private/var path passed.
+alive_after_5s: true
+rss_kb: 96176
+children: [] (0)
+stdout_bytes: 0
+stderr_bytes: 0
+sigterm_rc: -15
+post_exit_alive: false
+data_root_entries: updater, updater/state.json, webview2-data, workspace-v1, workspace-v1/workspace.sqlite3, workspace-v1/workspace.sqlite3-journal
+
+[Native Window Capture (CoreGraphics)]
+method: swift CGWindowListCopyWindowInfo(.optionAll, kCGNullWindowID)
+alive: true
+stderr_bytes: 0
+sigterm_rc: -15
+window_main: owner=Libravion name=Libravion onScreen=0 layer=0 bounds=1512x884@0,33
+note: onScreen=0 reported while app remained backgrounded during headless launch;
+      visual WKWebView interaction/screenshot remains for Human preview inspection.

@@ -1,0 +1,78 @@
+# WP-S01-INT-01 · Combined Regression & G-1..G-4 Security Gates
+Branch: agy/wp-s01-int-01
+Code HEAD (Commit 4): e6f0acedee4becab8ae4e573f5d1e56719990ba7
+AUTH-B3: REJECTED | AUTH-B4-T1A: HOLD | Product Admission: disabled_pending_auth_b4 (liveLaunchAllowed=false)
+
+[Five Fixed Input Candidates]
+1. Mac Foundation:     c191bea44265433313ee2bbe2c133a92e620b4c1
+2. Provider Closure:   ab0fe487f805e1dce2e1917f943a9811ddc4970e
+3. Host / Watchdog:    46cf43bee3d418df694906b584c1bdb1ccdd60b9 (Grok PASS #32 8088597231, evidence bf6b8fd23f991c944f1475b101aee91fa929e44d)
+4. MiniMax UI:         372cdd827f0d7226c7de4f720efe2772d1008e61
+5. DSH Mac:            616940e1720afee83c69b8695736b200eac5425a
+
+[Integration Commit Stack (on prep HEAD 461e49dcfdb816d05bd35527b69603acbc56ea6e)]
+- df9d83cdb7d64778bab1acb06400ecbd9c4ca365 feat(desktop): add the Tier 1A disclosure modal, status banner and model
+- 819f9b888636d16d8653df21cbfe5695142581cd feat(stage01): implement macOS project folder picker and volume identity
+- 4562aaad49f2eae660740108c62912eb8c859de2 feat(stage01): merge Provider Closure ab0fe487 and Host/Watchdog 46cf43be with surgical main.rs/native.rs merge
+- e6f0acedee4becab8ae4e573f5d1e56719990ba7 feat(stage01): wire non-live Tier 1A host IPC/UI, macOS data root fallback, and fix AUTH-B4 hash references
+
+[Toolchain]
+os: macOS 27.3.1 arm64
+kernel: Darwin 27.3.0 arm64
+rustc: rustc 1.100.1 (20ddd0171 2026-11-25)
+cargo: cargo 1.100.1 (3acc79c0c 2026-11-05)
+node: v24.24.0
+npm: 11.21.3
+
+[Frontend Verification]
+- npm --prefix apps/desktop run typecheck: exit=0
+- npm --prefix apps/desktop test: exit=0 | tests=299, pass=299, fail=0, skipped=0 (2331ms)
+  (includes 18 WP-S01-UI-01 tests + 3 new stage01-tier1a-integration.test.mjs tests)
+- npm --prefix apps/desktop run build: exit=0 | 1749 modules transformed (917ms)
+  dist/index.html:                                   7005e2d1866e3c3594df1cd14eeedd86c9edde0ac6573ad01289e4602dbddbaa
+  dist/assets/index-D_aJLeoY.css:                    1ba4858bec48a961ad12bb18a647dcccd3e18551a914e10c29d32c82885dcd74
+  dist/assets/index-aaOzk2de.js:                     b27ad53846612f7269b5c01acbc27a398103afb5ce86f7f78f415fe37b89ac02
+  dist/assets/libravion-mark-dark-Fo34u6vZ.svg:      7f63ab2bdb83c9de57c7d4dede59666d67e4f7d1d27008a5d3b7a476d2ab189f
+
+[Rust Verification]
+- Full default regression (prior to removing unused dsh_c1_tests.rs stub; identical production code):
+  cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --offline --locked -- --quiet
+  exit=0 | test result: ok. 569 passed; 0 failed; 4 ignored; finished in 100.41s
+  (3 unchanged baseline ignored + 1 temporary dsh_c1_real_macos_nsopenpanel_select_cancel_and_persistence stub)
+- Clean post-removal scoped check (Commit 4 HEAD e6f0ace):
+  cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --offline --locked -- tier1a_ b4_ --quiet
+  exit=0 | test result: ok. 44 passed; 0 failed; 0 ignored; 0 measured; 528 filtered out; finished in 0.87s
+  (Note: total active test count on Commit 4 is 572: 569 pass / 0 fail / 3 unchanged baseline ignored.)
+- Debug B4 probe build (--cfg b4_tier1a_probe):
+  exit=0 | bytes=5805560 | sha256=6310d185f7891711036cb0e4990d79afaf8f46dedf286e40b8f8e6cc2c27225c
+- 18-case negative CLI (docs/engineering/provider-trust-fix-001/evidence/stage01-closure-001-cli.py):
+  exit=0
+
+[G-1..G-4 Security Gates]
+- G-1 Release build (verified before and after Commit 4 stub cleanup, bit-for-bit identical):
+  exit=0 | Mach-O 64-bit executable arm64
+  bytes: 17183392
+  sha256: 90ffbc18ce9059485165f74ee578622efdd20e3ec8ddf08063a64f1aef7655cf
+  raw $HOME literal occurrences: 627 (retained packaging debt; binary not uploaded)
+- G-2 Forbidden token scan (52 unique tokens against raw bytes + nm):
+  nm lines: 432
+  TOTAL_VIOLATIONS: 0
+  Debug positive control: 13 tokens matched (includes B4_PROBE_ERROR)
+- G-3a Release + --cfg h1_handshake_probe: exit=101 ("The H1 handshake diagnostic probe is forbidden in release builds")
+- G-3b Release + --cfg b4_tier1a_probe: exit=101 ("The B4 Tier 1A diagnostic probe is forbidden in release builds")
+- G-3c Debug + --cfg h1_handshake_probe --cfg b4_tier1a_probe: exit=101 ("h1_handshake_probe and b4_tier1a_probe are mutually exclusive")
+- G-4 Frozen Git objects vs 5ca946c046f84c60e8dea4d47e65453391d9304e:
+  12/12 untouched EXACT MATCH (native/chat/{policy,ledger,decision,home,trust,recovery,provider_storage,arch_eval}.rs, mac_chat.rs, tests/stdio-fixture.mjs, Cargo.toml, Cargo.lock)
+  3 intentionally evolved Stage 01 objects (engineering, project_folder.rs, apps/desktop/src) documented:
+    - engineering freeze=d7165281661f3ecfb34aa66fba0aecd420fdfa62 (evolved by DSH 616940e1 macOS verify_directory; admit() stays Windows+Medium)
+    - project_folder.rs freeze=30b918332d44a8a4f8d373bd0c366ae10bbda144 (evolved by DSH 616940e1 NSOpenPanel + Darwin identity)
+    - apps/desktop/src freeze=dcc8db3f4b97512b5d8f1f3aca90fb74577c46f6 (evolved by Foundation c191bea4, UI 372cdd82, and INT-01 Tier1aHostSurface)
+  Static invariants: Self::Official => false, enum CompletenessEstablished {}, DisabledPendingAuthB4 (tier1a_runtime.rs), engineering::admit() Windows+Medium, TRUSTED_ENTRY_ORIGINS ("tauri", "localhost"): OK
+  SHA256SUMS-PUBLIC.txt: 92/92 OK
+- Watchdog synthetic self-test (evidence/b4-watchdog.py, sha256 dfa0500179aee2fb76b0fc48bf8100360b6829ed89212db43e2db4b9b05a3ab1):
+  pass case (--timeout 5 -- /bin/echo WATCHDOG_OK): rc=0, timed_out=false, elapsed_sec=0.003, signal_sent=null
+  timeout case (--timeout 1 -- /bin/sleep 10): rc=124, timed_out=true, elapsed_sec=1.004, signal_sent=SIGTERM
+
+[Not Measured]
+- Real Provider launch / model request / OAuth / Keychain / real ledger / real macOS reboot
+- Windows native regression (DSH C2)

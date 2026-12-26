@@ -1,0 +1,36 @@
+# AUTH-B4-T1A Digest Audit (WP-S01-INT-01)
+# Audited directory: docs/engineering/provider-trust-fix-001/ (ZERO modifications made)
+
+[Measured SHA-256 Values (from 46cf43bee3d418df694906b584c1bdb1ccdd60b9)]
+PROVIDER-R2-AUTH-B4-SINGLE-AUTHORIZATION-PACKET.md:
+  measured: 1cc6611210e82efd5e8a2a2f367324a5ea58653d901d232a459cdeb1d0bc3732
+  SHA256SUMS-PUBLIC.txt line 16: 1cc6611210e82efd5e8a2a2f367324a5ea58653d901d232a459cdeb1d0bc3732
+  match: EXACT_MATCH
+
+evidence/b4-watchdog.py:
+  measured: dfa0500179aee2fb76b0fc48bf8100360b6829ed89212db43e2db4b9b05a3ab1
+  SHA256SUMS-PUBLIC.txt: dfa0500179aee2fb76b0fc48bf8100360b6829ed89212db43e2db4b9b05a3ab1
+  match: EXACT_MATCH
+
+SHA256SUMS-PUBLIC.txt verification:
+  shasum -a 256 -c SHA256SUMS-PUBLIC.txt -> 92/92 OK
+
+[Discrepancy Analysis & Correction]
+- Grok Build (#32 comment 8088597231) flagged a prefix typo in prior delivery docs.
+- Wrong abbreviation found in 2 delivery docs: `1cc61112` (missing a `6`, extra `1`).
+- True audited digest: `1cc6611210e82efd5e8a2a2f367324a5ea58653d901d232a459cdeb1d0bc3732`.
+- Corrected in:
+  - docs/delivery/STAGE01-INTEGRATION-PREP-002.md (line 74)
+  - docs/delivery/PERSONAL-STABLE-01-DELIVERY-CONTRACT.md (line 25)
+- Post-fix scan: 0 remaining occurrences of `1cc61112` under docs/.
+- Audited materials invariance: `git diff -- docs/engineering/provider-trust-fix-001/` is EMPTY.
+
+[Approval Status & Entry Point]
+AUTH-B3: REJECTED
+AUTH-B4-T1A: HOLD (not authorized, not executed)
+Final Human approval entry point:
+  https://github.com/waynewayne893/Libravion/issues/32#issuecomment-8087562411 (§4)
+Fixed execution pairing (per packet):
+  - Probe source commit: ab0fe487f805e1dce2e1917f943a9811ddc4970e (code 3d882160)
+  - Watchdog script: 46cf43be:docs/engineering/provider-trust-fix-001/evidence/b4-watchdog.py
+  - Real pin/ledger/config hashes: not measured (pending Human authorization)
