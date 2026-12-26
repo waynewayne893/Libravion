@@ -910,7 +910,7 @@ fn h1_probe_accepts_disabled_rc_and_keeps_quarantined_unknown_helpers() -> Resul
     assert_eq!(receipt["shutdown"]["requestCount"], 0);
 
     // Reopen must keep QUARANTINED and refuse idle/new run (no auto-clear).
-    let reopened = Ledger::open(&s.0)?;
+    let reopened = trust_retry_lock(|| Ledger::open(&s.0))?;
     assert!(reopened.idle().is_err());
     assert!(h1_probe::run_h1_handshake(&s.0, &install, &[peer_str, "h1-rc-disabled"], Some(A)).is_err());
     Ok(())
@@ -1127,7 +1127,7 @@ fn h1_quarantined_ledger_interlock_is_base_scoped_while_fresh_base_is_independen
     assert_eq!(old_receipt["shutdown"]["ledgerLease"], "QUARANTINED");
     assert_eq!(old_receipt["shutdown"]["ledgerReason"], "UNEXPECTED_ACTIVITY");
 
-    let old_ledger = Ledger::open(&old.0)?;
+    let old_ledger = trust_retry_lock(|| Ledger::open(&old.0))?;
     assert!(old_ledger.idle().is_err());
     let old_pin: String = old_ledger
         .db
@@ -1154,7 +1154,7 @@ fn h1_quarantined_ledger_interlock_is_base_scoped_while_fresh_base_is_independen
     assert_eq!(fresh_receipt["shutdown"]["generation"], 1);
     assert_ne!(fresh_receipt["codexHome"], old_receipt["codexHome"]);
 
-    let old_after = Ledger::open(&old.0)?;
+    let old_after = trust_retry_lock(|| Ledger::open(&old.0))?;
     assert!(old_after.idle().is_err());
     assert_eq!(
         old_after
@@ -1514,7 +1514,7 @@ fn recovery_new_boot_succeeds_and_preserves_unknown_history() -> Result<()> {
     assert_eq!(after["recoveryBoot"], B);
     assert_eq!(after["integrity"], "ok");
     // The existing ledger's only booking gate must now allow a later generation.
-    Ledger::open(&f.s.0)?.idle()?;
+    trust_retry_lock(|| Ledger::open(&f.s.0))?.idle()?;
     Ok(())
 }
 
@@ -2267,7 +2267,7 @@ fn ledger_begin_accepts_v3_pin_after_device_renumbering() -> Result<()> {
     }
     let scope =
         h1_probe::build_scope(&s.0, &home::ExclusiveHome::prepare(&s.0, None)?)?;
-    let ledger = Ledger::open(&s.0)?;
+    let ledger = trust_retry_lock(|| Ledger::open(&s.0))?;
     // The decision pin does not carry the device number, so the exact
     // equality gate still holds after a re-enumeration of the device.
     assert_eq!(audit.st_dev, fs::metadata(&install)?.dev());
