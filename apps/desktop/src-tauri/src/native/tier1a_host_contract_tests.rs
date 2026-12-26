@@ -1,8 +1,6 @@
 //! Deterministic contract tests for the public Tier 1A runtime layer.
 //!
-//! MiniMax slice `MM-T1A-02`. The interfaces under test are frozen and
-//! exported by `native::tier1a_runtime`; this file only reads them and uses
-//! disposable synthetic directories.
+//! Extends MiniMax MM-T1A-02 with synthetic crash and contention cases.
 //!
 //! Nothing here launches a Provider, performs a model request, touches a real
 //! ledger or relaxes a gate: every assertion is a contract check on inert
@@ -11,22 +9,17 @@
 #[cfg(test)]
 mod tests {
     use crate::native::tier1a_runtime::{
-        approval_digest, assert_disjoint_domain, canonicalize_workspace,
-        current_product_admission_status, ensure_path_within_workspace,
-        MacEngineeringHostContract, MacHostAdmissionStatus, Tier1aLedger,
-        WorkspaceBindingContract, LEASE_QUARANTINED, LEASE_RECOVERED,
-        TIER1A_DISCLOSURE_VERSION,
+        approval_digest, assert_disjoint_domain, canonicalize_workspace, current_product_admission_status,
+        ensure_path_within_workspace, MacEngineeringHostContract, MacHostAdmissionStatus, Tier1aLedger,
+        WorkspaceBindingContract, LEASE_QUARANTINED, LEASE_RECOVERED, TIER1A_DISCLOSURE_VERSION,
     };
     use std::fs;
-    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+    use std::os::unix::fs::PermissionsExt;
     use std::path::{Path, PathBuf};
     use std::time::{SystemTime, UNIX_EPOCH};
 
     fn unique_dir(label: &str) -> PathBuf {
-        let nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
+        let nanos = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
         let base = fs::canonicalize(std::env::temp_dir()).unwrap();
         let path = base.join(format!(
             "libravravion-tier1a-contract-{label}-{}-{nanos}",
@@ -49,10 +42,7 @@ mod tests {
 
         let bound = WorkspaceBindingContract::bind(7, &project).unwrap();
         assert_eq!(bound.project_id, 7);
-        assert_eq!(
-            bound.canonical_path,
-            canonicalize_workspace(&project).unwrap()
-        );
+        assert_eq!(bound.canonical_path, canonicalize_workspace(&project).unwrap());
 
         // A non-positive project id is refused.
         assert!(WorkspaceBindingContract::bind(0, &project).is_err());
@@ -105,9 +95,13 @@ mod tests {
         // The exact disclosure version and pin verify.
         assert!(ledger.verify_risk_acceptance(TIER1A_DISCLOSURE_VERSION, &pin).is_ok());
         // A different disclosure version is refused.
-        assert!(ledger.verify_risk_acceptance("tier1a-non-containment-v2", &pin).is_err());
+        assert!(ledger
+            .verify_risk_acceptance("tier1a-non-containment-v2", &pin)
+            .is_err());
         // A different pin is refused.
-        assert!(ledger.verify_risk_acceptance(TIER1A_DISCLOSURE_VERSION, &"c".repeat(64)).is_err());
+        assert!(ledger
+            .verify_risk_acceptance(TIER1A_DISCLOSURE_VERSION, &"c".repeat(64))
+            .is_err());
 
         let _ = fs::remove_dir_all(&root);
     }
@@ -150,25 +144,8 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
     }
 
-    /// DEFECT CHARACTERIZATION (MiniMax slice MM-T1A-02).
-    ///
-    /// Reopening the Tier 1A ledger after an in-flight (RUNNING) request row
-    /// was recorded is refused with a lock conflict instead of the documented
-    /// recovery: the reopen is expected to quarantine the in-flight request and
-    /// the generation, and to unlock again only after a verified reboot.
-    ///
-    /// The failing call is the reopen itself: the owner lock of the domain is
-    /// still held, so Tier1aLedger::open fails with the lock conflict
-    /// (std::fs::TryLockError::WouldBlock) before it can run the recovery
-    /// statements that would mark the request UNKNOWN and the generation
-    /// QUARANTINED.
-    ///
-    /// This test pins the observed behaviour so the defect is reproducible and
-    /// cannot regress silently. The implementation lives in
-    /// native/tier1a_runtime.rs, which is owned by AGY and is read-only for
-    /// this slice, so the fix is escalated rather than applied here.
     #[test]
-    fn tier1a_reopen_after_an_in_flight_request_is_refused_with_a_lock_conflict() {
+    fn tier1a_inflight_reopen_requires_unknown_quarantine_and_verified_reboot() {
         let root = unique_dir("inflight");
         let forbidden = root.join("chat-only");
         fs::create_dir_all(&forbidden).unwrap();
@@ -189,24 +166,115 @@ mod tests {
                 .unwrap();
         }
 
-        // The reopen is either refused (fail closed) or it runs the recovery
-        // and quarantines the generation. It must never leave the in-flight
-        // request active.
-        match Tier1aLedger::open(&probe, Some(&forbidden)) {
-            Ok(ledger) => {
-                let row = ledger.read_generation(1).unwrap();
-                assert_eq!(row.lease, LEASE_QUARANTINED);
-            }
-            Err(error) => {
-                let detail = error.to_string().to_lowercase();
-                assert!(
-                    detail.contains("would block"),
-                    "a refused reopen must fail closed on the lock conflict: {detail}"
-                );
+        let ledger = Tier1aLedger::open(&probe, Some(&forbidden)).unwrap();
+        let row = ledger.read_generation(1).unwrap();
+        assert_eq!(row.lease, LEASE_QUARANTINED);
+        assert_eq!(row.reason.as_deref(), Some("HOST_LOST"));
+        assert!(ledger.idle().is_err());
+        for (id, p, c) in [
+            (boot("44444444"), pin.clone(), config.clone()),
+            ("invalid".into(), pin.clone(), config.clone()),
+            (boot("55555555"), "d".repeat(64), config.clone()),
+            (boot("55555555"), pin.clone(), "d".repeat(64)),
+        ] {
+            assert!(ledger.reconcile_verified_reboot(&id, &p, &c).is_err());
+            assert!(ledger.idle().is_err());
+        }
+        assert_eq!(
+            ledger
+                .reconcile_verified_reboot(&boot("55555555"), &pin, &config)
+                .unwrap(),
+            1
+        );
+        drop(ledger);
+        let ledger = Tier1aLedger::open(&probe, Some(&forbidden)).unwrap();
+        assert_eq!(ledger.read_generation(1).unwrap().lease, LEASE_RECOVERED);
+        assert!(ledger.idle().is_ok());
+        assert_eq!(
+            ledger
+                .db
+                .query_row("SELECT status FROM request WHERE id='req-inflight'", [], |r| r
+                    .get::<_, String>(0))
+                .unwrap(),
+            "UNKNOWN"
+        );
+        drop(ledger);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    // Run the fork in a dedicated test process. It must never hold unrelated
+    // parallel tests' descriptors, or run their destructors in the child.
+    #[test]
+    fn tier1a_inherited_flock_and_process_crash() {
+        const CHILD: &str = "LIBRAVION_SYNTHETIC_FLOCK_CHILD";
+        let test = "native::tier1a_host_contract_tests::tests::tier1a_inherited_flock_and_process_crash";
+        if std::env::var_os(CHILD).is_none() {
+            let root = unique_dir("fork");
+            let output = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", test, "--test-threads=1", "--nocapture"])
+                .current_dir(&root)
+                .env(CHILD, "1")
+                .output()
+                .unwrap();
+            assert_eq!(
+                output.status.code(),
+                Some(42),
+                "{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            let ledger = Tier1aLedger::open(&root.join("tier1a-probe"), None).unwrap();
+            assert_eq!(ledger.read_generation(1).unwrap().lease, LEASE_QUARANTINED);
+            assert_eq!(
+                ledger
+                    .db
+                    .query_row("SELECT status FROM request WHERE id='crash'", [], |r| r
+                        .get::<_, String>(0))
+                    .unwrap(),
+                "UNKNOWN"
+            );
+            assert!(ledger.idle().is_err());
+            drop(ledger);
+            fs::remove_dir_all(root).unwrap();
+            return;
+        }
+        let root = std::env::current_dir().unwrap();
+        assert!(root.starts_with(std::env::temp_dir().canonicalize().unwrap()));
+        assert!(root
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .starts_with("libravravion-tier1a-contract-fork-"));
+        let probe = root.join("tier1a-probe");
+        let owner = Tier1aLedger::open(&probe, None).unwrap();
+        unsafe extern "C" {
+            fn fork() -> i32;
+            fn _exit(status: i32) -> !;
+            fn poll(fds: *mut std::ffi::c_void, count: u32, timeout: i32) -> i32;
+            fn waitpid(pid: i32, status: *mut i32, options: i32) -> i32;
+        }
+        // SAFETY: only async-signal-safe calls in the child. No SQLite calls there.
+        let pid = unsafe { fork() };
+        if pid == 0 {
+            unsafe {
+                poll(std::ptr::null_mut(), 0, 80);
+                _exit(0)
             }
         }
-
-        let _ = fs::remove_dir_all(&root);
+        assert!(pid > 0);
+        drop(owner);
+        let contested = fs::File::open(&probe).unwrap().try_lock();
+        let result = Tier1aLedger::open(&probe, None);
+        let mut status = 0;
+        assert_eq!(unsafe { waitpid(pid, &mut status, 0) }, pid);
+        assert_eq!(status, 0);
+        assert!(matches!(contested, Err(fs::TryLockError::WouldBlock)));
+        let ledger = result.unwrap();
+        let gen = ledger
+            .begin(&boot("11111111"), &"a".repeat(64), &"b".repeat(64))
+            .unwrap();
+        ledger.mark_held(gen, 1234, 1234).unwrap();
+        ledger.record_request(gen, "crash", "stage1", "RUNNING", None).unwrap();
+        std::process::exit(42);
     }
 
     /// The Tier 1A domain admits exactly one ledger instance at a time.
@@ -225,10 +293,11 @@ mod tests {
         let probe = root.join("tier1a-probe");
 
         let first = Tier1aLedger::open(&probe, Some(&forbidden)).unwrap();
-        assert!(
-            Tier1aLedger::open(&probe, Some(&forbidden)).is_err(),
-            "a second ledger instance on the same domain must be refused"
-        );
+        let error = Tier1aLedger::open(&probe, Some(&forbidden)).err().unwrap();
+        assert!(matches!(
+            error.downcast_ref::<fs::TryLockError>(),
+            Some(fs::TryLockError::WouldBlock)
+        ));
         drop(first);
 
         let _ = fs::remove_dir_all(&root);
@@ -316,12 +385,7 @@ mod tests {
             ) -> crate::Result<crate::native::tier1a_runtime::RiskAcceptanceRecord> {
                 Err("Mac host disclosure check is not wired before AUTH-B4".into())
             }
-            fn decide_approval(
-                &mut self,
-                _request_id: &str,
-                _digest: &str,
-                _allow: bool,
-            ) -> crate::Result<()> {
+            fn decide_approval(&mut self, _request_id: &str, _digest: &str, _allow: bool) -> crate::Result<()> {
                 Err("Mac host approval is not wired before AUTH-B4".into())
             }
             fn stop_and_observe(&mut self) -> crate::Result<&'static str> {
@@ -337,10 +401,7 @@ mod tests {
             }
         }
         let mut host = InertHost;
-        assert_eq!(
-            host.admission_status(),
-            MacHostAdmissionStatus::DisabledPendingAuthB4
-        );
+        assert_eq!(host.admission_status(), MacHostAdmissionStatus::DisabledPendingAuthB4);
         assert!(host.pick_and_bind_folder(1, Path::new("/tmp")).is_err());
         assert!(host.decide_approval("r", "d", true).is_err());
         assert!(host.stop_and_observe().is_err());
@@ -349,17 +410,38 @@ mod tests {
 
     #[test]
     fn tier1a_approval_digest_binds_command_and_workspace() {
-        let root = unique_dir("digest");
-        let first = approval_digest("commandExecution", "/bin/echo ok", &root);
-        let same = approval_digest("commandExecution", "/bin/echo ok", &root);
-        let other_command = approval_digest("commandExecution", "/bin/echo other", &root);
-        let other_kind = approval_digest("fileChange", "/bin/echo ok", &root);
-        assert_eq!(first, same);
-        assert_ne!(first, other_command);
-        assert_ne!(first, other_kind);
-        assert_eq!(first.len(), 64);
-
-        let _ = fs::remove_dir_all(&root);
+        use serde_json::json;
+        let snapshot = |cmd: &str, cwd: &str, rpc: i64| {
+            let job = crate::engineering::Job::new(7, 8, "req".into(), cwd.into());
+            job.bind(crate::stop::Binding {
+                runtime_id: "runtime".into(),
+                session_id: 8,
+                request_id: "req".into(),
+                thread_id: "thread".into(),
+                turn_id: "turn".into(),
+            })
+            .unwrap();
+            let started = json!({"method":"item/started","params":{"threadId":"thread","turnId":"turn",
+                "item":{"type":"commandExecution","id":"item","cwd":cwd,"command":cmd,"status":"inProgress"}}});
+            assert!(job.observe(&started).unwrap());
+            job.request(&json!({"method":"item/commandExecution/requestApproval","id":rpc,
+                "params":{"threadId":"thread","turnId":"turn","itemId":"item","approvalId":"a",
+                    "commandActions":[],"command":cmd,"cwd":cwd}}))
+                .unwrap();
+            let digest = approval_digest(&job).unwrap();
+            assert!(job.decide("req", "item", &"0".repeat(64), true).is_err());
+            job.decide("req", "item", &digest, false).unwrap();
+            assert!(approval_digest(&job).is_err());
+            digest
+        };
+        let first = snapshot("/bin/echo ok", "/ws", 42);
+        // Independently serialized WP03 vector (compact JSON, UTF-8).
+        assert_eq!(
+            first,
+            "a2d16bc4f1c24612daf8ad494e5bdae908ac48229fd523907063df302c1389e4"
+        );
+        assert_ne!(first, snapshot("/bin/echo other", "/ws", 42));
+        assert_ne!(first, snapshot("/bin/echo ok", "/other", 42));
+        assert_ne!(first, snapshot("/bin/echo ok", "/ws", 43));
     }
 }
-

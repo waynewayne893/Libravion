@@ -71,10 +71,7 @@ pub(crate) fn same_digest(expected: &str, actual: &str) -> bool {
 }
 
 /// Reject any domain path overlapping `chat-only/` or `~/.codex`.
-pub(crate) fn assert_disjoint_domain(
-    domain_root: &Path,
-    forbidden_chat_only_root: Option<&Path>,
-) -> Result<()> {
+pub(crate) fn assert_disjoint_domain(domain_root: &Path, forbidden_chat_only_root: Option<&Path>) -> Result<()> {
     let canonical = fs::canonicalize(domain_root)?;
     let s = canonical.to_string_lossy();
     if s.ends_with("/chat-only") || s.contains("/chat-only/") {
@@ -126,9 +123,7 @@ pub(crate) fn ensure_path_within_workspace(workspace: &Path, candidate: &Path) -
         let mut cursor = joined.as_path();
         let mut tail = Vec::new();
         while !cursor.exists() {
-            let name = cursor
-                .file_name()
-                .ok_or("无法解析目标路径的父目录")?;
+            let name = cursor.file_name().ok_or("无法解析目标路径的父目录")?;
             tail.push(name.to_os_string());
             cursor = cursor.parent().ok_or("无法解析目标路径的父目录")?;
         }
@@ -144,14 +139,13 @@ pub(crate) fn ensure_path_within_workspace(workspace: &Path, candidate: &Path) -
     Ok(resolved)
 }
 
-/// Deterministic SHA-256 approval digest aligned with Windows `engineering/job.rs`.
-pub(crate) fn approval_digest(kind: &str, command: &str, cwd: &Path) -> String {
-    let payload = serde_json::json!({
-        "kind": kind,
-        "command": command,
-        "cwd": cwd.to_string_lossy(),
-    });
-    sha256_hex(payload.to_string().as_bytes())
+/// Reuse the exact WP03 pending snapshot. No competing digest format.
+pub(crate) fn approval_digest(job: &crate::engineering::Job) -> Result<String> {
+    job.snapshot()?["approval"]["digest"]
+        .as_str()
+        .filter(|s| is_sha256_hex(s))
+        .map(str::to_owned)
+        .ok_or_else(|| "缺少有效审批摘要".into())
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -191,10 +185,7 @@ pub(crate) struct Tier1aLedger {
 }
 
 impl Tier1aLedger {
-    pub(crate) fn open(
-        domain_root: &Path,
-        forbidden_chat_only_root: Option<&Path>,
-    ) -> Result<Self> {
+    pub(crate) fn open(domain_root: &Path, forbidden_chat_only_root: Option<&Path>) -> Result<Self> {
         let fresh = match DirBuilder::new().mode(0o700).create(domain_root) {
             Ok(()) => true,
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => false,
@@ -207,7 +198,21 @@ impl Tier1aLedger {
             .read(true)
             .custom_flags(0x0100) // O_NOFOLLOW
             .open(domain_root)?;
-        owner.try_lock()?;
+        // Darwin File::try_lock uses flock. Fork can keep the open file
+        // description alive briefly after the original owner closes it.
+        // Retry only acquisition, never initialization or a transaction.
+        let until = std::time::Instant::now() + std::time::Duration::from_millis(500);
+        let mut retries = 100;
+        loop {
+            match owner.try_lock() {
+                Ok(()) => break,
+                Err(fs::TryLockError::WouldBlock) if retries > 0 && std::time::Instant::now() < until => {
+                    retries -= 1;
+                    std::thread::sleep(std::time::Duration::from_millis(5));
+                }
+                Err(error) => return Err(error.into()),
+            }
+        }
         let db_path = domain_root.join("lease.sqlite3");
         let db_exists = db_path.exists();
         let mut flags = OpenFlags::SQLITE_OPEN_NOFOLLOW | OpenFlags::SQLITE_OPEN_READ_WRITE;
@@ -216,9 +221,7 @@ impl Tier1aLedger {
         }
         let db = Connection::open_with_flags(&db_path, flags)?;
         db.busy_timeout(std::time::Duration::from_millis(200))?;
-        db.execute_batch(
-            "PRAGMA trusted_schema=OFF; PRAGMA foreign_keys=ON; PRAGMA synchronous=FULL;",
-        )?;
+        db.execute_batch("PRAGMA trusted_schema=OFF; PRAGMA foreign_keys=ON; PRAGMA synchronous=FULL;")?;
 
         if fresh || !db_exists {
             db.execute_batch(
@@ -275,18 +278,24 @@ impl Tier1aLedger {
                         'RECOVERED_BY_VERIFIED_REBOOT'
                     )
                     OR (lease='TIER1A_PGRP_QUIESCED_RESIDUALS_UNKNOWN' AND (verdict!='PGRP_CONFIRMED_RESIDUALS_UNKNOWN' OR residual_count!=0))
-                    OR (lease='RECOVERED_BY_VERIFIED_REBOOT' AND NOT EXISTS(SELECT 1 FROM recovery r WHERE r.generation=runtime.generation AND r.new_boot<>boot))",
+                    OR (lease='RECOVERED_BY_VERIFIED_REBOOT' AND NOT EXISTS(SELECT 1 FROM recovery r WHERE r.generation=runtime.generation AND lower(r.new_boot)<>lower(boot)))",
                 )?
                 .exists([])?
         {
             return Err("Tier 1A 账本完整性未确认".into());
         }
 
+        {
+            let mut stmt = db.prepare("SELECT boot, new_boot FROM runtime JOIN recovery USING(generation)")?;
+            let mut rows = stmt.query([])?;
+            while let Some(row) = rows.next()? {
+                if !valid_boot_uuid(&row.get::<_, String>(0)?) || !valid_boot_uuid(&row.get::<_, String>(1)?) {
+                    return Err("Tier 1A 重启记录无效".into());
+                }
+            }
+        }
         let tx = db.unchecked_transaction()?;
-        tx.execute(
-            "UPDATE request SET status='UNKNOWN' WHERE status='RUNNING'",
-            [],
-        )?;
+        tx.execute("UPDATE request SET status='UNKNOWN' WHERE status='RUNNING'", [])?;
         tx.execute(
             "UPDATE runtime SET lease='QUARANTINED', reason='HOST_LOST', root='UNKNOWN', verdict='EXIT_UNCERTAIN' WHERE lease IN ('STARTING','HELD')",
             [],
@@ -349,9 +358,7 @@ impl Tier1aLedger {
                 },
             )
             .map_err(|_| "缺少 Tier 1A 非隔离风险接受记录")?;
-        if row.disclosure_version != expected_version
-            || !same_digest(&row.pin_sha256, expected_pin_sha256)
-        {
+        if row.disclosure_version != expected_version || !same_digest(&row.pin_sha256, expected_pin_sha256) {
             return Err("Tier 1A 风险接受版本或运行包指纹不匹配".into());
         }
         Ok(row)
@@ -476,6 +483,12 @@ impl Tier1aLedger {
         if !valid_boot_uuid(new_boot) || !is_sha256_hex(pin_sha256) || !is_sha256_hex(config_sha256) {
             return Err("Tier 1A 重启恢复参数无效".into());
         }
+        // Synthetic tests inject UUIDs. A caller-supplied different UUID
+        // is never sufficient evidence of a reboot in the diagnostic build.
+        #[cfg(not(test))]
+        if !super::darwin_session::boot_session_uuid()?.eq_ignore_ascii_case(new_boot) {
+            return Err("启动代次与当前内核不符".into());
+        }
         let lower_boot = new_boot.to_ascii_lowercase();
         let tx = self.db.unchecked_transaction()?;
         let blocking: Vec<(i64, String, String, String)> = {
@@ -491,7 +504,7 @@ impl Tier1aLedger {
             out
         };
         for (gen, orig_boot, orig_pin, orig_cfg) in &blocking {
-            if orig_boot.eq_ignore_ascii_case(&lower_boot) {
+            if !valid_boot_uuid(orig_boot) || orig_boot.eq_ignore_ascii_case(&lower_boot) {
                 return Err("系统尚未重启（kern.bootsessionuuid 未变化），拒绝恢复".into());
             }
             if !same_digest(orig_pin, pin_sha256) || !same_digest(orig_cfg, config_sha256) {
@@ -597,22 +610,16 @@ mod tests {
     use std::time::{SystemTime, UNIX_EPOCH};
 
     fn unique_dir(label: &str) -> PathBuf {
-        let nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
+        let nanos = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
         let base = std::fs::canonicalize(std::env::temp_dir()).unwrap();
-        let p = base.join(format!(
-            "libravion-tier1a-rt-{label}-{}-{nanos}",
-            std::process::id()
-        ));
+        let p = base.join(format!("libravion-tier1a-rt-{label}-{}-{nanos}", std::process::id()));
         fs::create_dir_all(&p).unwrap();
         let _ = fs::set_permissions(&p, std::os::unix::fs::PermissionsExt::from_mode(0o700));
         p
     }
 
     #[test]
-    fn tier1a_workspace_escape_and_digest_contract() {
+    fn tier1a_workspace_escape_contract() {
         let ws = unique_dir("ws");
         let outside = unique_dir("outside");
         let inside = ws.join("must-not-exist.flag");
@@ -620,12 +627,6 @@ mod tests {
         assert!(resolved.starts_with(fs::canonicalize(&ws).unwrap()));
         assert!(ensure_path_within_workspace(&ws, &outside.join("escape.txt")).is_err());
         assert!(ensure_path_within_workspace(&ws, Path::new("../escape.txt")).is_err());
-        let d1 = approval_digest("commandExecution", "/bin/echo ok", &ws);
-        let d2 = approval_digest("commandExecution", "/bin/echo ok", &ws);
-        let d3 = approval_digest("commandExecution", "/bin/echo other", &ws);
-        assert_eq!(d1, d2);
-        assert_ne!(d1, d3);
-        assert!(is_sha256_hex(&d1));
         let _ = fs::remove_dir_all(&ws);
         let _ = fs::remove_dir_all(&outside);
     }
