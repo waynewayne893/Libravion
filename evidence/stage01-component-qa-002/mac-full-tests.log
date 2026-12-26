@@ -1,0 +1,476 @@
+=== cargo test --locked --offline full ===
+warning: unused import: `fs::File`
+ --> src/project_folder_git.rs:1:11
+  |
+1 | use std::{fs::File, io::Read, path::Path};
+  |           ^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `io::Read`
+ --> src/project_folder_git.rs:1:21
+  |
+1 | use std::{fs::File, io::Read, path::Path};
+  |                     ^^^^^^^^
+
+warning: unused variable: `folder`
+   --> src/engineering/mod.rs:299:25
+    |
+299 |                     let folder = db
+    |                         ^^^^^^ help: if this is intentional, prefix it with an underscore: `_folder`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: field `id` is never read
+  --> src/dsh_live_unsupported.rs:41:9
+   |
+40 |     Resume {
+   |     ------ field in this variant
+41 |         id: String,
+   |         ^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: fields `id`, `key`, and `value` are never read
+  --> src/dsh_live_unsupported.rs:44:9
+   |
+43 |     Select {
+   |     ------ fields in this variant
+44 |         id: String,
+   |         ^^
+45 |         key: String,
+   |         ^^^
+46 |         value: String,
+   |         ^^^^^
+
+warning: fields `id`, `request`, and `text` are never read
+  --> src/dsh_live_unsupported.rs:49:9
+   |
+48 |     Send {
+   |     ---- fields in this variant
+49 |         id: String,
+   |         ^^
+50 |         request: String,
+   |         ^^^^^^^
+51 |         text: String,
+   |         ^^^^
+
+warning: fields `id` and `request` are never read
+  --> src/dsh_live_unsupported.rs:54:9
+   |
+53 |     Cancel {
+   |     ------ fields in this variant
+54 |         id: String,
+   |         ^^
+55 |         request: String,
+   |         ^^^^^^^
+
+warning: field `id` is never read
+  --> src/dsh_live_unsupported.rs:58:9
+   |
+57 |     Reconcile {
+   |     --------- field in this variant
+58 |         id: String,
+   |         ^^
+
+warning: variants `High` and `System` are never constructed
+  --> src/native.rs:65:5
+   |
+62 | pub enum IntegrityLevel {
+   |          -------------- variants in this enum
+...
+65 |     High,
+   |     ^^^^
+66 |     System,
+   |     ^^^^^^
+   |
+   = note: `IntegrityLevel` has derived impls for the traits `Debug` and `Clone`, but these are intentionally ignored during dead code analysis
+
+warning: variant `Unknown` is never constructed
+  --> src/process_host_unsupported.rs:12:5
+   |
+11 | pub enum IntegrityLevel {
+   |          -------------- variant in this enum
+12 |     Unknown,
+   |     ^^^^^^^
+   |
+   = note: `IntegrityLevel` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+
+warning: fields `rid` and `integrity` are never read
+  --> src/process_host_unsupported.rs:15:9
+   |
+14 | pub struct Identity {
+   |            -------- fields in this struct
+15 |     pub rid: u32,
+   |         ^^^
+16 |     pub integrity: IntegrityLevel,
+   |         ^^^^^^^^^
+
+warning: `libravion` (bin "Libravion" test) generated 11 warnings (run `cargo fix --bin "Libravion" -p libravion --tests` to apply 2 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
+     Running unittests src/main.rs (/private/tmp/libravion-grok-qa-component-002/iso/target-mac/debug/build/libravion/5ca58cfe52f3c8bb/out/Libravion-5ca58cfe52f3c8bb)
+
+running 357 tests
+test agent_account::tests::api_key_login_reports_no_plan_and_read_limits ... ok
+test agent_account::tests::chatgpt_login_is_masked_subscription_with_both_windows ... ok
+test agent_account::tests::email_masking_keeps_a_hint_and_the_domain_only ... ok
+test agent_account::tests::empty_projection_is_distinct_from_zero_remaining ... ok
+test agent_account::tests::idle_views_never_infer_a_value ... ok
+test agent_account::tests::legacy_single_bucket_and_empty_limits_are_both_honest ... ok
+test agent_account::tests::missing_account_does_not_mean_signed_out ... ok
+test agent_account::tests::provider_failures_keep_only_kind_and_code ... ok
+test agent_account::tests::read_errors_are_classified_from_the_fixed_host_copy_only ... ok
+test agent_account::tests::registry_without_a_live_connection_reports_not_connected ... ok
+test agent_account::tests::signed_out_account_is_not_asked_for_quota_or_usage ... ok
+test agent_account::tests::token_usage_read_is_optional ... ok
+test agent_account::tests::unresolved_turn_sends_nothing ... ok
+test agent_account::tests::window_projection_clamps_remaining_and_drops_non_numbers ... ok
+test agent_adapter::dsh_acp::preview_model_refresh_only_accepts_verified_dependent_options ... ok
+test agent_adapter::dsh_acp::tests::actual_windows_install_probe_uses_read_only_asar ... ignored, requires the local installed DeepSeek Harness; run explicitly for F01 evidence
+test agent_adapter::dsh_acp::tests::adapter_capabilities_keep_unproven_operations_blocked ... ok
+test agent_adapter::dsh_acp::tests::cancel_is_a_notification_not_an_ack_or_stop_proof ... ok
+test agent_adapter::dsh_acp::tests::chat_only_launch_plan_requires_installation_metadata ... ok
+test agent_adapter::dsh_acp::tests::config_option_selection_accepts_only_discovered_values_and_confirms_effective_value ... ok
+test agent_adapter::dsh_acp::tests::credential_like_log_text_is_redacted ... ok
+test agent_adapter::dsh_acp::tests::f01_counterexample_synthetic_asar_should_be_probed_read_only ... ok
+test agent_adapter::dsh_acp::tests::f01_nested_archive_path_walks_past_non_directory_components ... ok
+test agent_adapter::dsh_acp::tests::f01_probe_distinguishes_install_version_cli_missing_corrupt_permission_and_absent ... ok
+test agent_adapter::dsh_acp::tests::f02_config_response_drift_blocks_then_explicit_resume_reconciles ... ok
+test agent_adapter::dsh_acp::tests::f02_counterexample_effort_change_cannot_silently_switch_account_to_api_model ... ok
+test agent_adapter::dsh_acp::tests::f02_counterexample_later_session_catalog_cannot_authorize_earlier_session_value ... ok
+test agent_adapter::dsh_acp::tests::f02_same_native_session_id_in_two_runtimes_is_isolated_and_outcome_carries_both_ids ... ok
+test agent_adapter::dsh_acp::tests::f02_unknown_or_closed_sessions_never_receive_config_prompt_cancel_or_close ... ok
+test agent_adapter::dsh_acp::tests::f02_unrequested_effort_drift_when_setting_model_also_blocks ... ok
+test agent_adapter::dsh_acp::tests::f03_counterexample_identical_chunks_are_meaningful_text ... ok
+test agent_adapter::dsh_acp::tests::f03_counterexample_identical_usage_snapshots_are_idempotent_not_duplicate_failure ... ok
+test agent_adapter::dsh_acp::tests::f04_cancelled_stop_reason_is_separate_from_stop_proof ... ok
+test agent_adapter::dsh_acp::tests::f04_counterexample_timeout_unknown_locks_same_turn_before_duplicate_send ... ok
+test agent_adapter::dsh_acp::tests::f04_disconnect_protocol_error_and_cancel_keep_unknown_until_reconciled ... ok
+test agent_adapter::dsh_acp::tests::f04_empty_end_turn_is_a_business_result_not_unknown_or_stop_proof ... ok
+test agent_adapter::dsh_acp::tests::f04_explicit_reconciliation_allows_same_text_with_new_request_id_but_not_duplicate_closed_id ... ok
+test agent_adapter::dsh_acp::tests::f04_late_old_response_after_reconcile_is_ignored_and_cannot_satisfy_new_request ... ok
+test agent_adapter::dsh_acp::tests::f04_late_response_can_be_reconciled_by_polling_without_resending ... ok
+test agent_adapter::dsh_acp::tests::f04_missing_or_unknown_stop_reason_and_rpc_error_are_distinct_exits ... ok
+test agent_adapter::dsh_acp::tests::f04_unknown_lock_survives_restart_is_per_session_and_reconciles_explicitly ... ok
+test agent_adapter::dsh_acp::tests::f05_counterexample_thought_is_dropped_at_receipt_not_cached_on_error ... ok
+test agent_adapter::dsh_acp::tests::f05_thought_marker_is_absent_from_all_success_and_error_exits ... ok
+test agent_adapter::dsh_acp::tests::g01_resume_never_authorizes_account_change ... ok
+test agent_adapter::dsh_acp::tests::g02_control_rpc_does_not_lose_another_turn_or_its_usage ... ok
+test agent_adapter::dsh_acp::tests::g02_late_reply_is_routed_to_its_original_session ... ok
+test agent_adapter::dsh_acp::tests::g02_late_terminal_alone_does_not_lock_session_b ... ok
+test agent_adapter::dsh_acp::tests::g03_detached_end_during_list_requires_reconciliation ... ok
+test agent_adapter::dsh_acp::tests::g03_detached_end_during_other_prompt_requires_reconciliation ... ok
+test agent_adapter::dsh_acp::tests::g03_detached_rpc_error_cannot_unlock_the_old_turn ... ok
+test agent_adapter::dsh_acp::tests::g03_no_new_turn_on_an_undrained_stream ... ok
+test agent_adapter::dsh_acp::tests::g03_restoring_the_same_stream_does_not_release_a_lock ... ok
+test agent_adapter::dsh_acp::tests::g04_message_conflict_cannot_be_promoted_by_poll ... ok
+test agent_adapter::dsh_acp::tests::g04_wrong_message_during_late_poll_stays_blocked_across_restart ... ok
+test agent_adapter::dsh_acp::tests::g05_stdio_drops_thought_before_queue_even_after_terminal ... ok
+test agent_adapter::dsh_acp::tests::initialize_requires_protocol_one_and_reads_session_capabilities ... ok
+test agent_adapter::dsh_acp::tests::list_resume_close_use_verified_acp_shapes ... ok
+test agent_adapter::dsh_acp::tests::permission_request_is_rejected_without_grant ... ok
+test agent_adapter::dsh_acp::tests::preview_effort_must_not_switch_model_and_recheck_needs_fresh_expected_pair ... ok
+test agent_adapter::dsh_acp::tests::prompt_assembles_message_text_and_usage_but_discards_private_thought ... ok
+test agent_adapter::dsh_acp::tests::prompt_rejects_wrong_session_unknown_update_and_unknown_stop_reason ... ok
+test agent_adapter::dsh_acp::tests::s01t1_duplicate_and_late_updates_after_captured_terminal_do_not_invalidate_it ... ok
+test agent_adapter::dsh_acp::tests::s01t1_duplicate_terminal_response_is_retired_and_not_attributed_to_the_next_request ... ok
+test agent_adapter::dsh_acp::tests::session_new_discovers_dynamic_models_and_reasoning_efforts ... ok
+test agent_adapter::dsh_acp::tests::stdio_transport_round_trips_synthetic_acp_peer_without_provider ... ok
+test agent_adapter::dsh_acp::tests::timeout_disconnect_and_out_of_order_response_are_errors_not_success ... ok
+test agent_adapter::tests::adapter_hub_operations_do_not_change_core_ownership ... ok
+test agent_adapter::tests::capability_defaults_unknown_and_admission_is_not_inferred ... ok
+test agent_adapter::tests::codex_adapter_projects_dynamic_models_request_and_event_v1 ... ok
+test agent_adapter::tests::codex_blocked_access_is_not_reported_available ... ok
+test agent_adapter::tests::dsh_placeholder_and_synthetic_extension_are_explicit ... ok
+test agent_adapter::tests::duplicate_dispatch_does_not_mint_another_attempt_or_owner ... ok
+test agent_adapter::tests::duplicate_event_is_rejected_and_old_instance_only_archives ... ok
+test agent_adapter::tests::governance_tests::claim_fault_then_unknown_restart_and_controlled_settlement ... ok
+test agent_adapter::tests::governance_tests::concurrency_floor_dependencies_and_runtime_exit ... ok
+test agent_adapter::tests::governance_tests::core_link_ingest_scoped_exhaustion_uses_registered_pool ... ok
+test agent_adapter::tests::governance_tests::exhaustion_fences_existing_reservations_and_survives_restart ... ok
+test agent_adapter::tests::governance_tests::exhaustion_scopes_do_not_use_caller_supplied_pool_ids ... ok
+test agent_adapter::tests::governance_tests::expired_or_changed_hold_cannot_claim_or_self_release ... ok
+test agent_adapter::tests::governance_tests::identity_scope_capability_revocation_and_budget_fail_closed ... ok
+test agent_adapter::tests::governance_tests::legacy_link_witness_tamper_blocks_release ... ok
+test agent_adapter::tests::governance_tests::managed_workspace_rejects_spoofed_pool_and_changed_estimate ... ok
+test agent_adapter::tests::governance_tests::migration_from_v4_preserves_task_and_rolls_back_partial_schema ... ok
+test agent_adapter::tests::governance_tests::quota_sequence_fence_survives_clock_rollback_after_invalidation ... ok
+test agent_adapter::tests::governance_tests::quota_sequence_fence_survives_clock_rollback_after_settlement ... ok
+test agent_adapter::tests::governance_tests::recovery_release_is_atomic_with_bound_resources ... ok
+test agent_adapter::tests::governance_tests::reservation_is_not_ownership_and_cancellation_is_explicit ... ok
+test agent_adapter::tests::governance_tests::review_preserves_authority_and_ipc_has_no_grants ... ok
+test agent_adapter::tests::governance_tests::runtime_health_and_credible_estimates_drive_fallback ... ok
+test agent_adapter::tests::governance_tests::stable_ranking_host_and_user_constraints ... ok
+test agent_adapter::tests::governance_tests::stale_estimated_unknown_and_reset_never_refill ... ok
+test agent_adapter::tests::governance_tests::two_connections_cannot_overbook_shared_pool ... ok
+test agent_adapter::tests::governance_tests::two_holds_in_same_pool_debit_both_windows_and_stop_at_limit ... ok
+test agent_adapter::tests::governance_tests::unmet_dependencies_and_mixed_attempts_block_before_sorting ... ok
+test agent_adapter::tests::governance_tests::v4_active_instances_need_new_proof_and_post_release_samples ... ok
+test agent_adapter::tests::governance_tests::v5_late_exhaustion_survives_v6_migration_with_settled_release ... ok
+test agent_adapter::tests::hub_rejects_unsupported_ops_without_calling_adapter ... ok
+test agent_adapter::tests::incomplete_stop_and_terminal_without_proof_keep_ownership_frozen ... ok
+test agent_adapter::tests::linked_checkpoint_digest_is_read_back_from_core ... ok
+test agent_adapter::tests::registry_keeps_entities_separate_and_models_do_not_create_pools ... ok
+test agent_adapter::tests::scheduler_from_m4_resource_maps_unknown_quota_and_admission ... ok
+test agent_adapter::tests::scheduler_input_is_minimal_deterministic_and_never_dispatches ... ok
+test agent_adapter::tests::targeted_foreign_pool_and_live_preview_remain_blocked ... ok
+test agent_adapter::tests::targeted_host_denies_self_authorized_adapter_before_call ... ok
+test agent_adapter::tests::targeted_legacy_replay_is_scoped_to_its_verified_runtime ... ok
+test agent_adapter::tests::targeted_runtime_local_ids_are_independent_in_the_m4_journal ... ok
+test agent_adapter::tests::targeted_scheduler_rejects_another_registered_pool ... ok
+test agent_adapter::tests::targeted_shared_pool_requires_account_membership_and_runtime_binding ... ok
+test agent_adapter::tests::two_adapters_have_isolated_identity_and_core_event_keys ... ok
+test agent_adapter::tests::unknown_start_keeps_owner_and_revoked_permit_blocks_start ... ok
+test agent_adapter::vendor_acp_probe::tests::both_candidates_negotiate_without_requiring_history_calls ... ok
+test agent_adapter::vendor_acp_probe::tests::live_transport_and_server_permission_requests_fail_closed ... ok
+test agent_adapter::vendor_acp_probe::tests::new_session_and_prompt_stay_on_the_selected_vendor_fixture ... ok
+test agent_auth::tests::agy_login_exit_zero_does_not_overwrite_record_with_blocked ... ok
+test agent_auth::tests::agy_probe_fails_closed_when_login_status_touches_user_config ... ok
+test agent_auth::tests::agy_status_parser_masks_email_and_keeps_billing_honest ... ok
+test agent_auth::tests::cancel_during_starting_terminates_spawned_tree_and_confirms_exit ... ok
+test agent_auth::tests::cancel_requires_confirmed_tree_exit_and_supports_retry ... ok
+test agent_auth::tests::classify_login_failure_maps_exit_reasons_without_leaking_raw_text ... ok
+test agent_auth::tests::codex_login_ticket_cannot_be_replayed_or_confirmed_after_cancel ... ok
+test agent_auth::tests::concurrent_start_login_reserves_slot_before_spawn_and_spawns_only_once ... ok
+test agent_auth::tests::cursor_probe_blocks_when_only_ide_is_installed ... ok
+test agent_auth::tests::ensure_minimax_probe_reuses_fresh_record_and_respects_no_provider ... ok
+test agent_auth::tests::minimax_provider_parser_strips_keys_and_classifies_billing ... ok
+test agent_auth::tests::no_provider_mode_blocks_probe_and_login_without_spawning ... ok
+test agent_auth::tests::status_returns_all_five_agents_and_clear_flow_resets_idle ... ok
+test agent_auth::tests::update_interlock_blocks_new_login_and_probe_while_allowing_status_and_cancel ... ok
+test app_data::tests::disabled_live_blocks_legacy_and_target_before_copy ... ok
+test app_data::tests::existing_target_without_database_refuses_to_hide_legacy_data ... ok
+test app_data::tests::explicit_data_root_is_used_without_touching_legacy_data ... ok
+test app_data::tests::fresh_install_uses_stable_local_app_data_path ... ok
+test app_data::tests::legacy_migration_preserves_sqlite_and_other_persistent_formats ... ok
+test app_data::tests::legacy_portable_data_and_webview_profile_are_copied_not_moved ... ok
+test continuity::tests::authorized_handoff_readback_late_result ... ok
+test continuity::tests::completion_needs_distinct_decisions_and_bytes ... ok
+test continuity::tests::conflicting_evidence_freezes_release ... ok
+test continuity::tests::crash_child ... ok
+test continuity::tests::cross_execution_and_scope_replay_are_not_proofs ... ok
+test continuity::tests::draft_alias_and_cycle ... ok
+test continuity::tests::expired_or_revoked_execution_can_only_be_settled ... ok
+test continuity::tests::hard_exit_reopens_unknown_and_fenced ... 
+running 1 test
+ok
+test continuity::tests::independent_connections_race_cross_stage ... ok
+test continuity::tests::independent_stage_counter_and_dispatch_binding ... ok
+test continuity::tests::ipc_cannot_supply_stop_or_authority ... ok
+test continuity::tests::lost_ack_duplicate_and_rollback ... ok
+test continuity::tests::missing_damaged_or_substituted_checkpoint ... ok
+test continuity::tests::offline_evidence_rejects_text_or_mislabelled_provider ... ok
+test continuity::tests::offline_ipc_contract_keeps_runtime_out_of_manifest ... ok
+test continuity::tests::ordinary_task_needs_real_test_record_not_pass_text ... ok
+test continuity::tests::quota_pause_and_partial_stop_keep_ownership ... ok
+test continuity::tests::recovery_checks_scope_expiry_and_revocation_at_use ... ok
+test continuity::tests::restart_pins_original_revision ... ok
+test continuity::tests::revision_replacement_requires_new_decision_even_with_same_binding ... ok
+test continuity::tests::stale_contradiction_and_missing_proof_are_fenced ... ok
+test continuity::tests::stale_revoked_unknown_resource_and_bad_recipient ... ok
+test continuity::tests::stop_record_and_every_nested_witness_must_survive_review ... ok
+test continuity::tests::v3_copy_preserves_workspace_and_rolls_back_on_error ... ok
+test continuity::tests::versioned_checkpoint_and_stop_freshness ... ok
+test dsh_live::tests::dangling_live_link_and_linked_ancestor_block ... ok
+test dsh_live::tests::requests_are_denied ... ok
+test dsh_live::tests::unknown_is_sticky_and_never_confirms_close ... ok
+test dsh_native::tests::chat_only_overlay_names_each_required_disabled_provider_once ... ok
+test dsh_native::tests::f01_discovery_success_never_implies_live_admission ... ok
+test dsh_native::tests::f06_actual_r2_gate_summary_is_complete_positive ... ok
+test dsh_native::tests::f06_counterexample_gate_must_reject_false_disable_details ... ok
+test dsh_native::tests::f06_gate_rejects_each_missing_field_wrong_type_and_contradiction ... ok
+test dsh_native::tests::f07_corrupt_unsupported_and_unreadable_fixture_only_disables_dsh_locally ... ok
+test dsh_native::tests::f07_counterexample_failed_config_persist_leaves_no_selection_change ... ok
+test dsh_native::tests::f07_counterexample_failed_seed_persist_leaves_store_empty ... ok
+test dsh_native::tests::f07_counterexample_failed_send_persist_leaves_no_message_or_request_counter_change ... ok
+test dsh_native::tests::f07_non_fixture_records_are_refused_by_synthetic_operations ... ok
+test dsh_native::tests::fixture_catalog_is_the_verified_r2_configuration_shape ... ok
+test dsh_native::tests::fixture_chat_persists_selection_and_messages_across_host_restart ... ok
+test dsh_native::tests::install_probe_separates_evidence_match_from_version_drift ... ok
+test dsh_native::tests::measured_effective_chat_gate_must_pass_all_conditions ... ok
+test dsh_native::tests::ws03a_r3_dsh_persist_store_phases_and_caller_consistency ... ok
+test engineering::tests::engineering_approval_and_output ... ok
+test engineering::tests::engineering_closed_and_bound ... ok
+test engineering::tests::engineering_decline_patch ... ok
+test engineering::tests::engineering_history_requires_matching_request_and_turn ... ok
+test engineering::tests::engineering_interrupt_during_approval ... ok
+test engineering::tests::engineering_mismatch_and_escalation_fail_closed ... ok
+test engineering::tests::no_success_without_a_matching_human_decision ... ok
+test engineering::tests::persisted_unknown_blocks_rebinding_and_update_without_a_live_job ... ok
+test github_mcp::tests::authorized_call_builds_the_official_readonly_list_issues_envelope ... ok
+test github_mcp::tests::authorized_readonly_calls_use_their_official_endpoint_and_canonical_arguments ... ok
+test github_mcp::tests::binding_defaults_to_disabled_and_manual_enable_is_reversible ... ok
+test github_mcp::tests::binding_persists_and_a_v8_workspace_migrates_to_v9_disabled ... ok
+test github_mcp::tests::live_github_mcp_list_issues_reads_bound_repository ... ignored, requires a local gh auth login and network access to the official GitHub MCP endpoint
+test github_mcp::tests::live_github_mcp_reads_repository_pull_requests_branches_and_commits ... ignored, requires a local gh auth login and network access to the official GitHub MCP endpoint
+test github_mcp::tests::local_fixture_list_is_explicitly_non_live_and_filters_state ... ok
+test github_mcp::tests::multiresource_tool_payloads_are_parsed_strictly_and_text_envelopes_are_supported ... ok
+test github_mcp::tests::new_readonly_tools_reject_out_of_scope_arguments_and_repository_mismatch ... ok
+test github_mcp::tests::repository_mismatch_is_rejected_in_both_request_and_tool_arguments ... ok
+test github_mcp::tests::repository_normalization_is_strict_and_canonical ... ok
+test github_mcp::tests::streamable_http_mcp_responses_accept_sse_and_json_and_expose_rpc_errors ... ok
+test github_mcp::tests::switching_project_or_repository_never_reuses_another_opt_in ... ok
+test github_mcp::tests::unauthorized_arguments_are_rejected_before_transport ... ok
+test github_mcp::tests::unbound_and_unknown_projects_are_rejected_before_transport ... ok
+test github_mcp::tests::write_and_non_allowlisted_tools_are_rejected_before_transport ... ok
+test google_identity::tests::google_documented_string_email_boolean_is_parsed_strictly ... ok
+test google_identity::tests::oauth_callback_checks_exact_host_path_state_and_rejects_duplicate_fields ... ok
+test google_identity::tests::offline_and_unconfigured_cannot_reserve_a_login ... ok
+test google_identity::tests::one_attempt_at_a_time_and_cleared_or_replayed_results_cannot_sign_in ... ok
+test google_identity::tests::synthetic_google_exchange_verifies_identity_and_rejects_invalid_results ... ok
+test harness::tests::no_live_grant_or_raw_activity ... ok
+test native::login::tests::restrict_oauth_destination_and_callback ... ok
+test native::login::tests::stdio_login_only_accepts_own_completion_and_supports_cancel ... ok
+test native::runtime_tests::cancellation_requires_both_terminal_and_exit ... ok
+test native::runtime_tests::idle_connection_is_kept_and_unexpected_process_exit_is_reaped ... ok
+test native::runtime_tests::lost_ack_and_exit_require_positive_reconciliation ... ok
+test native::runtime_tests::persistent_interleaved_sessions_dedupe_and_process_release ... ok
+test native::runtime_tests::provider_approval_request_is_never_granted ... ok
+test native::runtime_tests::restart_keeps_ledger_but_needs_a_new_native_connection ... ok
+test native::runtime_tests::second_turn_gate_changes_never_issue_turn_start ... ok
+test native::runtime_tests::unproven_exit_never_releases ... ok
+test native::terminal::tests::human_pty_uses_scoped_stream_and_exit_proof ... ok
+test native::tests::active_loaded_thread_is_rejected_without_resume ... ok
+test native::tests::broken_or_unterminated_frames_stop ... ok
+test native::tests::classify_without_disclosing_paths ... ok
+test native::tests::id_probe_neither_creates_nor_rewrites ... ok
+test native::tests::integrity_guard_blocks_low_and_warns_unknown ... ok
+test native::tests::loaded_thread_is_not_resumed_again ... ok
+test native::tests::loaded_thread_rejects_a_config_change ... ok
+test native::tests::missing_effective_effort_echo_is_recorded_honestly ... ok
+test native::tests::missing_loaded_effort_stays_unknown_across_reread ... ok
+test native::tests::model_catalog_parses_three_capability_states ... ok
+test native::tests::no_included_usage_no_thread ... ok
+test native::tests::resume_error_keeps_a_short_safe_detail ... ok
+test native::tests::scoped_events_only ... ok
+test native::tests::silent_effort_downgrade_is_rejected ... ok
+test native::tests::stale_catalog_epoch_rejected_without_dropping_connection ... ok
+test native::tests::subprocess_pagination_and_turn ... ok
+test native::tests::switching_back_to_an_admitted_thread_does_not_resume ... ok
+test native::tests::uncontained_launch_is_denied_even_in_test_binary ... ok
+test native::tests::unsupported_and_unknown_effort_rejected_before_rpc ... ok
+test native_preview::tests::a_zero_length_agy_cli_is_not_an_installed_cli ... ok
+test native_preview::tests::agy_connect_refuses_a_cli_that_is_not_the_verified_identity ... ok
+test native_preview::tests::agy_isolation_proof_is_bound_to_the_traced_argv_and_the_verified_cli_identity ... ok
+test native_preview::tests::agy_live_native_session_when_authorized ... ok
+test native_preview::tests::agy_lock_contention_is_detected_without_mutating_state_file ... ok
+test native_preview::tests::agy_session_isolation_is_the_shipped_flag_set_and_does_not_spawn ... ok
+test native_preview::tests::agy_usage_parser_and_dsh_unknown_quota_are_minimal_and_honest ... ok
+test native_preview::tests::agy_uses_official_isolated_home_and_blocks_unsafe_home ... ok
+test native_preview::tests::antigravity_connect_prefetches_catalog_and_detects_needs_login_without_stray_sessions ... ok
+test native_preview::tests::antigravity_preview_dynamic_model_refreshes_effort_and_streams ... ok
+test native_preview::tests::antigravity_resume_accepts_ack_without_config_by_rebinding_persisted_catalog ... ok
+test native_preview::tests::auto_start_connects_eligible_agents_once_without_creating_sessions ... ok
+test native_preview::tests::auto_start_failure_of_one_agent_does_not_block_the_other ... ok
+test native_preview::tests::cancel_is_queued_while_prompt_is_in_flight_and_never_claims_stop_proof ... ok
+test native_preview::tests::close_before_autostart_prevents_new_connections_after_exit ... ok
+test native_preview::tests::close_while_connecting_blocks_teardown_and_never_registers_after_close ... ok
+test native_preview::tests::confirmed_idle_exit_gets_one_limited_reconnect_and_no_resend ... ok
+test native_preview::tests::cursor_grok_build_is_unified_supports_both_clis_and_rejects_ide_wrappers ... ok
+test native_preview::tests::cursor_live_launch_gate_stays_closed_and_minimax_user_home_is_audited ... ok
+test native_preview::tests::dsh_model_change_can_refresh_effort_and_restore_native_default_without_prompt ... ok
+test native_preview::tests::dsh_preview_dynamic_config_streams_and_persists_public_text_only ... ok
+test native_preview::tests::failed_commit_cannot_publish_an_in_memory_terminal_or_unlock ... ok
+test native_preview::tests::lost_ipc_response_only_recovers_the_matching_saved_turn ... ok
+test native_preview::tests::manual_disconnect_stays_stopped_and_manual_connect_resets_recovery ... ok
+test native_preview::tests::minimax_blocks_expired_proof_and_model_or_billing_mismatch_with_zero_prompt ... ok
+test native_preview::tests::minimax_blocks_missing_and_unknown_permission_mode_with_zero_prompt ... ok
+test native_preview::tests::minimax_blocks_mixed_custom_current_and_pure_custom_catalog_with_zero_prompt ... ok
+test native_preview::tests::minimax_blocks_resume_permission_and_model_drift_and_missing_config_with_zero_prompt ... ok
+test native_preview::tests::minimax_blocks_select_permission_drift_and_unsolicited_drift_with_zero_prompt ... ok
+test native_preview::tests::minimax_code_enforces_default_permission_mode_and_filters_custom_api_models ... ok
+test native_preview::tests::minimax_live_native_terminal_settles_through_the_host ... ok
+test native_preview::tests::minimax_projection_never_invents_a_subscription_selection ... ok
+test native_preview::tests::no_provider_env_switch_proves_zero_provider_starts_in_a_fresh_process ... ok
+test native_preview::tests::no_provider_gui_mode_blocks_preview_autostart_and_connect_with_zero_starts ... ok
+test native_preview::tests::no_provider_quota_gate_rejects_agy_before_workspace_or_cli ... ok
+test native_preview::tests::preview_environment_is_host_allowlisted ... ok
+test native_preview::tests::project_preview_creation_records_exact_owner_without_changing_provider_workspace ... ok
+test native_preview::tests::s01t1_completed_minimax_session_can_send_again_without_reconnect ... ok
+test native_preview::tests::s01t1_duplicate_terminal_response_does_not_poison_the_next_send ... ok
+test native_preview::tests::s01t1_late_terminal_reconciles_the_same_stream_without_resending_and_unlocks ... ok
+test native_preview::tests::s01t1_late_update_after_terminal_is_not_counted_in_the_next_turn ... ok
+test native_preview::tests::s01t1_metadata_flood_cannot_extend_the_prompt_deadline_or_block_cancel_ticks ... ok
+test native_preview::tests::selection_drift_recheck_is_same_session_fresh_and_never_prompts ... ok
+test native_preview::tests::send_rejects_stale_frontend_selection_before_recording_or_prompting ... ok
+test native_preview::tests::session_presence_after_restart_is_not_prompt_evidence ... ok
+test native_preview::tests::sessions_are_independent_and_restart_requires_explicit_resume ... ok
+test native_preview::tests::status_is_honest_and_no_webview_authority ... ok
+test native_preview::tests::tool_and_subagent_events_never_become_success_and_permission_is_always_denied ... ok
+test native_preview::tests::unknown_turn_survives_manual_reconnect_without_locking_new_session ... ok
+test native_preview::tests::unrecognized_persisted_turn_state_is_locked_fail_closed ... ok
+test native_preview::tests::update_probe_sees_active_preview_mailbox_without_spawning_a_peer ... ok
+test native_preview::tests::update_probe_sees_persisted_unknown_preview_turn_after_restart ... ok
+test native_preview::tests::usage_without_isolation_flags_rejects_agy_quota_before_workspace_or_cli ... ok
+test native_preview::tests::ws03a_completed_turn_without_outcome_or_bad_identity_downgrades_and_locks ... ok
+test native_preview::tests::ws03a_load_book_rejects_corrupt_schema_bad_result_and_duplicate_requests ... ok
+test native_preview::tests::ws03a_pending_reconciled_and_contradictory_notsent_fail_closed ... ok
+test native_preview::tests::ws03a_persist_book_orders_file_sync_rename_dir_sync_and_handles_faults ... ok
+test native_preview::tests::ws03a_r3_host_send_pre_rename_and_post_rename_dir_sync_consistency ... ok
+test native_preview::tests::ws03a_valid_completed_and_notsent_turns_survive_atomic_roundtrip ... ok
+test process_host::tests::fixture_requires_fixed_peer_and_observed_exit ... ok
+test process_host::tests::spawn_rejects_before_starting_process ... ok
+test project_folder::tests::folder_bindings_are_project_scoped_and_survive_reopen ... ok
+test project_folder::tests::macos_binding_persists_volume_uuid_and_inode_across_reopen ... ok
+test project_folder::tests::macos_identity_uses_volume_uuid_and_inode ... ok
+test project_folder::tests::macos_verify_directory_rejects_symlink_and_replaced_directory ... ok
+test project_folder::tests::validates_existing_directories_and_rejects_files_or_missing_paths ... ok
+test project_folder_git::bounded_metadata_parsers_ignore_includes_and_match_packed_identity ... ok
+test project_folder_git::remote_provenance_labels_strip_credentials ... ok
+test project_folder_git::tests::detached_ref ... ok
+test project_folder_git::tests::ordinary_ref ... ok
+test project_folder_git::tests::refuses_non_branch_path_and_control_input ... ok
+test provider_stats::tests::no_provider_switch_parses_only_explicit_truthy_values ... ok
+test state_contract::tests::contract_metadata_and_runtime_event_classification_match_shared_json ... ok
+test state_contract::tests::preview_state_vocabulary_and_fail_closed_lock_match_shared_json ... ok
+test state_contract::tests::runtime_event_emitter_uses_contract_version ... ok
+test state_contract::tests::runtime_state_vocabularies_match_shared_json ... ok
+test state_contract::tests::runtime_turn_policy_lists_match_shared_json ... ok
+test store::tests::isolated_projects_notes_and_resources ... ok
+test store::tests::migrates_legacy_v1_workspace_and_preserves_data ... ok
+test store::tests::project_session_association_and_selection_survive_reopen ... ok
+test store::tests::reopen_restores_reply_and_blocks_ambiguous_retry ... ok
+test store::tests::ws03a_corrupt_and_future_schema_databases_fail_closed ... ok
+test store::tests::ws03a_foreign_key_violation_fails_closed_on_open ... ok
+test store::tests::ws03a_startup_converts_pending_turns_to_unknown_durably ... ok
+test store::tests::ws03a_synchronous_full_and_failed_migration_rolls_back_cleanly ... ok
+test store::tests::ws03a_v1_to_v9_migration_preserves_data_and_integrity ... ok
+test tests::an_explicit_port_is_handled_per_platform ... ok
+test tests::embedded_entry_is_allowed ... ok
+test tests::no_server_external_page_or_file_navigation ... ok
+test tests::the_macos_custom_protocol_entry_is_not_denied ... ok
+test tests::the_origin_of_the_other_platform_is_not_trusted ... ok
+test tests::window_close_refused_by_other_runtime_leaves_agent_auth_host_usable_and_retryable ... ok
+test updates::tests::channel_selection_ignores_drafts_wrong_channels_and_missing_manifests ... ok
+test updates::tests::channel_version_rules_are_strict_and_disjoint ... ok
+test updates::tests::corrupt_settings_are_preserved_and_default_to_stable ... ok
+test updates::tests::disabled_live_unknown_vetoes_shared_operations_and_recovery ... ok
+test updates::tests::download_url_must_stay_inside_this_repository_release ... ok
+test updates::tests::first_run_uses_the_installed_channel_but_respects_an_explicit_choice ... ok
+test updates::tests::gate_blocks_new_agent_operations_and_persists_channel ... ok
+test updates::tests::idle_agy_coordination_lock_is_not_copied_but_durable_files_are ... ok
+test updates::tests::injected_recovery_failures_are_reentrant_and_never_create_an_empty_workspace ... ok
+test updates::tests::long_preview_versions_produce_bounded_recognized_snapshot_ids ... ok
+test updates::tests::manifest_requires_signed_channel_commit_sha_and_digest_metadata ... ok
+test updates::tests::missing_database_and_incomplete_recovery_evidence_fail_closed_then_retry ... ok
+test updates::tests::normal_updated_start_keeps_existing_project_sessions_and_snapshot ... ok
+test updates::tests::pending_state_classifies_success_and_unapplied_install ... ok
+test updates::tests::persistent_unknown_turn_blocks_update_probe_until_explicit_reconcile ... ok
+test updates::tests::rollback_persistence_gate_requires_target_to_cover_all_durable_formats ... ok
+test updates::tests::rollback_schema_gate_requires_target_to_open_current_database ... ok
+test updates::tests::rollback_snapshot_preserves_sqlite_and_preview_bytes_for_outer_integration ... ok
+test updates::tests::sha256_integrity_check_rejects_tampering ... ok
+test updates::tests::shipped_configuration_keeps_signed_updates_and_nsis_enabled ... ok
+test updates::tests::snapshot_evidence_and_non_db_files_survive_successful_recovery ... ok
+test updates::tests::sqlite_nofollow_rejects_symlinked_ancestor_and_leaf ... ok
+test updates::tests::stale_staging_is_cleaned_but_snapshots_are_retained ... ok
+test updates::tests::tampered_snapshot_cannot_replace_missing_database ... ok
+test updates::tests::ws03a_r3_set_channel_and_snapshot_post_rename_dir_sync_consistency ... ok
+test updates::tests::ws03a_r3b_clear_pending_distinguishes_pre_and_post_rename_failures ... ok
+test updates::tests::ws03a_r3b_clear_pending_success_clears_memory_and_disk_together ... ok
+test updates::tests::ws03a_rollback_schema_and_persistence_gates_enforce_monotonic_bounds ... ok
+test updates::tests::ws03a_write_atomic_syncs_parent_dir_and_propagates_faults ... ok
+
+test result: ok. 354 passed; 0 failed; 3 ignored; 0 measured; 0 filtered out; finished in 24.83s
+
+MAC_FULL_EXIT:0

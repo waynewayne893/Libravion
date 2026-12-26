@@ -1,0 +1,36 @@
+=== node --test test/tier1a-disclosure.test.mjs ===
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ the host snapshot contract mirrors the Rust serde camelCase field set (1.454875ms)
+✔ the current disclosure version matches the Rust constant (0.050375ms)
+✔ an unknown admission status is reported as unknown instead of being guessed (0.05825ms)
+✔ the disclosure is requested again when the version changes or the acceptance is missing (0.044875ms)
+✔ the acceptance payload records the disclosure version and the accepting identity (0.300208ms)
+✔ the disclosure carries every approved safeguard, risk and debt item (0.321291ms)
+✔ the non-containment statement stays free of containment claims (0.068916ms)
+✔ the forbidden claim guard catches a containment claim (0.074833ms)
+✔ the forbidden claim guard does not fire on the honest copy (0.24725ms)
+✔ each lease state is described without overstating the outcome (0.133166ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ the status banner reports the closed admission and the honest stop verdict (7.777875ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ the status banner refuses to invent a state when the snapshot is missing (0.695334ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ the status banner reports an unrecognised admission status as unknown (1.090042ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ the disclosure modal renders every disclosure item and no containment claim (4.643708ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ the disclosure modal is an accessible modal dialog (1.542208ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ the disclosure modal only accepts after the disclosure was read (4.998ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ the disclosure modal does not ask again once the current version was accepted (1.903166ms)
+✔ the disclosure modal blocks the acceptance when the host snapshot is missing (3.968459ms)
+ℹ tests 18
+ℹ suites 0
+ℹ pass 18
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1104.39025
+UI_FOCUSED_EXIT:0

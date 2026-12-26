@@ -1,0 +1,14 @@
+PROBE_PATH /var/folders/sc/gmjvtgy55xx46p37lxt8sd6w0000gn/T/libravion-qa-mac-uuid-zd8xwkb6/dir
+ATTR_LEN 20
+PROBE_UUID DF7FCB24-DB7D-46FF-B377-01CB8A5484A7
+RAW20 14000000df7fcb24db7d46ffb37701cb8a5484a7
+DF Filesystem   512-blocks      Used  Available Capacity  Mounted on
+/dev/disk3s5 1942597960 547769608 1330838744    30%    /System/Volumes/Data
+MOUNT /System/Volumes/Data DEVICE /dev/disk3s5
+DISKUTIL_FAIL /var/folders/sc/gmjvtgy55xx46p37lxt8sd6w0000gn/T/libravion-qa-mac-uuid-zd8xwkb6/dir Command '['diskutil', 'info', '/var/folders/sc/gmjvtgy55xx46p37lxt8sd6w0000gn/T/libravion-qa-mac-uuid-zd8xwkb6/dir']' returned non-zero exit status 1.
+DISKUTIL /System/Volumes/Data VolumeUUID= DF7FCB24-DB7D-46FF-B377-01CB8A5484A7 Mount= /System/Volumes/Data Name= Data
+DISKUTIL /dev/disk3s5 VolumeUUID= DF7FCB24-DB7D-46FF-B377-01CB8A5484A7 Mount= /System/Volumes/Data Name= Data
+DISKUTIL / VolumeUUID= D2782C4A-15A2-4BF5-B810-90769CB16BB4 Mount= / Name= Macintosh HD
+DISKUTIL /System/Volumes/Data VolumeUUID= DF7FCB24-DB7D-46FF-B377-01CB8A5484A7 Mount= /System/Volumes/Data Name= Data
+MATCH_DATA True
+MATCH_ROOT False

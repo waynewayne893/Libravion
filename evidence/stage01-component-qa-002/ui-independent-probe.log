@@ -1,0 +1,27 @@
+PASS field-order
+PASS type-admissionStatus
+PASS type-liveLaunchAllowed
+PASS type-disclosureVersion
+PASS type-disclosureAccepted
+PASS type-boundProjectId
+PASS type-boundVolumeUuid
+PASS type-boundInode
+PASS type-latestLease
+PASS type-latestVerdict
+PASS type-rebootRecoveryRequired
+PASS type-knownResidualBlocked
+PASS 22-ids
+PASS payload-keys
+PASS payload-missing-pin
+PASS stale-version-payload-uses-snapshot-version
+PASS stale-needs-redisclosure
+PASS host-lost-guidance-present
+PASS latest-verdict-rendered
+PASS unknown-lease-not-guessed
+PASS pgrp-honest
+PASS known-residual-honest
+PASS missing-snapshot-unknown
+PASS bound-identity-not-required-by-wp
+BOUND_GUIDANCE []
+HOST_LOST_VIEW {"tone":"warning","headline":"实时准入未开放","detail":"Tier 1A 正式准入须等待 AUTH-B4-T1A 通过并获得单独批准；当前产品准入恒为 DisabledPendingAuthB4，本版本不会启动真实 Provider。","lines":[{"label":"实时准入","value":"未开放（disabled_pending_auth_b4 / DisabledPendingAuthB4）","tone":"warning"},{"label":"实时启动","value":"本版本不会启动真实 Provider。","tone":"info"},{"label":"披露接受","value":"待接受（当前披露版本 tier1a-non-containment-v1）","tone":"warning"},{"label":"停止结论","value":"租约已隔离（QUARANTINED）","tone":"warning"}],"guidance":["需要已验证重启恢复：宿主在异常退出后按 HOST_LOST 处理租约，须确认 kern.bootsessionuuid 已变化后才会解除阻止。","当前没有已绑定的项目目录身份（boundProjectId / boundVolumeUuid 均为空）。"]}
+FAILS 0

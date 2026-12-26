@@ -1,0 +1,11 @@
+NSOpenPanel 0x20d7635a0
+PASS uuid-format DF7FCB24-DB7D-46FF-B377-01CB8A5484A7
+PASS same-volume DF7FCB24-DB7D-46FF-B377-01CB8A5484A7 DF7FCB24-DB7D-46FF-B377-01CB8A5484A7
+PASS distinct-inode 6222571 6222572
+PASS uuid-matches-data-volume probe=DF7FCB24-DB7D-46FF-B377-01CB8A5484A7 diskutil=DF7FCB24-DB7D-46FF-B377-01CB8A5484A7
+PASS symlink-leaf-detected 
+PASS o-nofollow-rejects-symlink fd=-1 errno=20
+PASS replaced-directory-new-inode old=6222571 new=6222574
+PASS moved-keeps-old-inode 
+PASS o-directory-rejects-file fd=-1 errno=20
+FAILS 0

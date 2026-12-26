@@ -1,0 +1,4 @@
+{"tone":"warning","headline":"实时准入未开放","detail":"Tier 1A 正式准入须等待 AUTH-B4-T1A 通过并获得单独批准；当前产品准入恒为 DisabledPendingAuthB4，本版本不会启动真实 Provider。","lines":[{"label":"实时准入","value":"未开放（disabled_pending_auth_b4 / DisabledPendingAuthB4）","tone":"warning"},{"label":"实时启动","value":"本版本不会启动真实 Provider。","tone":"info"},{"label":"披露接受","value":"已接受（tier1a-non-containment-v1）","tone":"success"},{"label":"停止结论","value":"租约持有中（HELD）","tone":"info"}],"guidance":[]}
+READS_LATEST_VERDICT false
+SHOWS_BOUND_UUID false
+SHOWS_BOUND_INODE false

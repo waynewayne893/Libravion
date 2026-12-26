@@ -1,0 +1,125 @@
+=== cargo test --locked --offline engineering ===
+warning: unused import: `fs::File`
+ --> src/project_folder_git.rs:1:11
+  |
+1 | use std::{fs::File, io::Read, path::Path};
+  |           ^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `io::Read`
+ --> src/project_folder_git.rs:1:21
+  |
+1 | use std::{fs::File, io::Read, path::Path};
+  |                     ^^^^^^^^
+
+warning: unused variable: `folder`
+   --> src/engineering/mod.rs:299:25
+    |
+299 |                     let folder = db
+    |                         ^^^^^^ help: if this is intentional, prefix it with an underscore: `_folder`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: field `id` is never read
+  --> src/dsh_live_unsupported.rs:41:9
+   |
+40 |     Resume {
+   |     ------ field in this variant
+41 |         id: String,
+   |         ^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: fields `id`, `key`, and `value` are never read
+  --> src/dsh_live_unsupported.rs:44:9
+   |
+43 |     Select {
+   |     ------ fields in this variant
+44 |         id: String,
+   |         ^^
+45 |         key: String,
+   |         ^^^
+46 |         value: String,
+   |         ^^^^^
+
+warning: fields `id`, `request`, and `text` are never read
+  --> src/dsh_live_unsupported.rs:49:9
+   |
+48 |     Send {
+   |     ---- fields in this variant
+49 |         id: String,
+   |         ^^
+50 |         request: String,
+   |         ^^^^^^^
+51 |         text: String,
+   |         ^^^^
+
+warning: fields `id` and `request` are never read
+  --> src/dsh_live_unsupported.rs:54:9
+   |
+53 |     Cancel {
+   |     ------ fields in this variant
+54 |         id: String,
+   |         ^^
+55 |         request: String,
+   |         ^^^^^^^
+
+warning: field `id` is never read
+  --> src/dsh_live_unsupported.rs:58:9
+   |
+57 |     Reconcile {
+   |     --------- field in this variant
+58 |         id: String,
+   |         ^^
+
+warning: variants `High` and `System` are never constructed
+  --> src/native.rs:65:5
+   |
+62 | pub enum IntegrityLevel {
+   |          -------------- variants in this enum
+...
+65 |     High,
+   |     ^^^^
+66 |     System,
+   |     ^^^^^^
+   |
+   = note: `IntegrityLevel` has derived impls for the traits `Debug` and `Clone`, but these are intentionally ignored during dead code analysis
+
+warning: variant `Unknown` is never constructed
+  --> src/process_host_unsupported.rs:12:5
+   |
+11 | pub enum IntegrityLevel {
+   |          -------------- variant in this enum
+12 |     Unknown,
+   |     ^^^^^^^
+   |
+   = note: `IntegrityLevel` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+
+warning: fields `rid` and `integrity` are never read
+  --> src/process_host_unsupported.rs:15:9
+   |
+14 | pub struct Identity {
+   |            -------- fields in this struct
+15 |     pub rid: u32,
+   |         ^^^
+16 |     pub integrity: IntegrityLevel,
+   |         ^^^^^^^^^
+
+warning: `libravion` (bin "Libravion" test) generated 11 warnings (run `cargo fix --bin "Libravion" -p libravion --tests` to apply 2 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.11s
+     Running unittests src/main.rs (/private/tmp/libravion-grok-qa-component-002/iso/target-mac/debug/build/libravion/5ca58cfe52f3c8bb/out/Libravion-5ca58cfe52f3c8bb)
+
+running 8 tests
+test engineering::tests::engineering_approval_and_output ... ok
+test engineering::tests::engineering_closed_and_bound ... ok
+test engineering::tests::engineering_decline_patch ... ok
+test engineering::tests::engineering_history_requires_matching_request_and_turn ... ok
+test engineering::tests::engineering_interrupt_during_approval ... ok
+test engineering::tests::engineering_mismatch_and_escalation_fail_closed ... ok
+test engineering::tests::no_success_without_a_matching_human_decision ... ok
+test engineering::tests::persisted_unknown_blocks_rebinding_and_update_without_a_live_job ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 349 filtered out; finished in 0.82s
+
+MAC_ENGINEERING_EXIT:0

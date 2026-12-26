@@ -1,0 +1,503 @@
+=== npm test ===
+npm warn Unknown env config "devdir". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> test
+> node --test "test/*.test.mjs"
+
+WebSocket server error: Port 24678 is already in use
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ opening the Agent & Account tab reads nothing and claims nothing (44.378958ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ one click reads once and shows the masked account, the billing source and each window (43.609167ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ no-provider mode disables the read and says why (24.846417ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ an idle answer keeps the previous read on screen and explains itself (75.138583ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ an unreadable or interrupted answer updates nothing (47.3ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ DeepSeek Harness billing follows the preview snapshot without any host call (4.604917ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ the copy button offers the official login command and never signs in (153.310333ms)
+✔ explicit probe, browser login, cancel and reconnect invoke the matching host operations (208.557875ms)
+✔ formatters stay coarse and honest (1.121125ms)
+✔ Codex login: only a read turns 未确认登录 into 已登录, and never names the address (0.858291ms)
+✔ Codex billing source comes from the reported account type only (0.2325ms)
+✔ Codex quota lines keep every window separate and are never added up (38.207792ms)
+✔ Codex quota failures keep fixed copy; nothing is asked without an account (0.227ms)
+✔ parseCodexSnapshot accepts only the host projection (0.35825ms)
+✔ an idle answer never replaces a completed read (0.103958ms)
+✔ DeepSeek Harness: login stays unconfirmed; billing follows the vendor catalog group (0.619833ms)
+✔ Antigravity: quota stays behind the isolation gate, verified catalog reuses Google auth, and billing stays unknown (0.811708ms)
+✔ default account copy carries no engineering identifiers (1.41225ms)
+✔ the center lists five Agents; only integrated ones carry live values (0.4605ms)
+✔ multi-agent auth snapshots keep AGY, MiniMax and Cursor states honest and free of engineering tokens (0.282834ms)
+✔ cancelling flow stays retryable and safeToStart=false keeps MiniMax and Cursor non-integrated (0.110292ms)
+✔ Codex login failures do not erase the account, and stale catalogs never authorize chat (0.384ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ the dock quick card subscribes to real Codex quota snapshots and keeps missing states honest (82.630208ms)
+WebSocket server error: Port 24678 is already in use
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ Native Preview model helpers stay honest about locks, quota and send guards (0.465667ms)
+✔ the Antigravity manifest keeps the host gate text out of the default interface (0.132ms)
+✔ the DeepSeek Harness manifest mirrors the host catalog (0.403084ms)
+✔ a blocked DeepSeek Harness manifest keeps the host protocol text out of the default interface (0.076041ms)
+✔ the Alpha.2 agent picker keeps Antigravity visible but locked and offers no bypass (17.023291ms)
+WebSocket server error: Port 24678 is already in use
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ the containment sheet loads with the global sheet and ahead of the shell sheets (0.843167ms)
+✔ long content is contained: the drawer track cannot grow, actions never shrink (0.238417ms)
+✔ the title gives way before the top bar actions (0.112291ms)
+✔ below 1024px the rail and the drawer keep their own space instead of covering the chat (0.077667ms)
+✔ a long conversation scrolls inside its stream and leaves the composer in place (0.088625ms)
+✔ a notice longer than the conversation pane scrolls inside itself and keeps its text column (0.122667ms)
+✔ the shell controls share one hit area, radius and type scale; the dock and composer are left alone (0.154625ms)
+✔ state, empty states and hints take the secondary ink, one size, and a stronger floating edge (0.107125ms)
+✔ the offline fixture is long, unbroken and carries nothing from a real machine (0.823916ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ the rail brings the current session into view whenever the list is shown (195.043625ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ the rail leaves the list alone when nothing is current (26.461584ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ the current project row is marked the same way as the current session row (16.40075ms)
+✔ Escape inside the activity drawer closes it and returns focus to its entry (64.983542ms)
+WebSocket server error: Port 24678 is already in use
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ the unified list mixes Codex, DeepSeek Harness and Antigravity sessions with their badges (199.739167ms)
+✔ the Antigravity manifest follows the host isolation gate and never reports a quota (0.664542ms)
+✔ host and adapter blocks take precedence over a stale connected flag (1.563334ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ Agent picker, sidebar and settings report the same honest connection state (59.875417ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ a Quick Start draft stays assigned to the Agent the card explicitly selected (52.615167ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ search and inbox are one viewport overlay at a time and Escape dismisses it (22.8905ms)
+✔ both host agents join one session list (0.279334ms)
+✔ a cancel receipt is not a workspace snapshot (0.061209ms)
+✔ the cancel arm commits a snapshot and never the receipt (0.063209ms)
+✔ the turn policy refuses a turn that may not run (0.130291ms)
+✔ a selection is only required when the session carries another value (0.057875ms)
+✔ the default surface copy carries no engineering identifier (0.047667ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ Enter does not send while an IME composition is active and never sends twice (31.774875ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ a failed send keeps the text and reports the blocked reason (46.281208ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ new chat defaults to an available Agent when the preferred local Agent is disconnected (16.4495ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ the send entry stays closed while the Agent is not connected (20.586125ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ the DeepSeek Harness session view offers connect, resume and read-only reconcile (24.111916ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ the Antigravity session view uses the same recovery actions (21.413125ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ a running turn shows the stop control and a registered cancel is not a stop proof (70.327542ms)
+✔ Preview actions retain the displayed or drawer-row session identity after switching (28.206375ms)
+✔ cancel identity rejects a same-session receipt belonging to an earlier request (0.163833ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ a delayed cancel receipt cannot update a later turn in the same Preview session (38.35875ms)
+✔ an explicit choice must not be ignored when a selector is absent (0.117791ms)
+✔ switching models re-reads the selector and re-applies an effort reset by the model switch (0.397125ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ activity drawer distinguishes Antigravity from DSH and excludes idle never-run sessions (70.452458ms)
+✔ activity projection attributes a locally pending Codex send to its origin, not the selected tab (0.439291ms)
+✔ Preview history does not invent elapsed time, running work, or success (0.234416ms)
+✔ DSH cancellation needs matching terminal evidence, not a registered cancel (0.138083ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ project composer starts an explicitly associated conversation and independent home stays unscoped (38.656541ms)
+✔ creation receipts must match exact new session, provider and project (0.220583ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ config drift shows only explicit read-only recheck, retaining draft and exact identity (10.701125ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ unsent drafts remain isolated between home and two confirmed projects (113.762708ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ a late send receipt clears only its original draft and does not navigate another project (88.97125ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ home admits Codex plus one preview-host agent, serializing other preview agents (27.344291ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ the window bottom dock has a left profile entry and graphic shortcuts for configured agents (8.910583ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ the profile disclosure reports local mode, closes on Escape, and opens existing settings (52.341334ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ the Google identity entry is optional, explicit, and isolated from Agent actions (53.9645ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ a detached home editor cannot write or submit into a later agent, even after switching back (20.445875ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ IME, held Enter and a changed DOM value cannot submit the last rendered text (103.649ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ late success preserves a newly typed identical home draft (43.611958ms)
+✔ integrated Codex editor admits file preview while idle, then locks it during a send (51.537417ms)
+✔ reads only a small selected UTF-8 text file and rejects invalid bytes and unsupported files (0.883833ms)
+✔ project references remain relative metadata and never contain file contents (0.210583ms)
+WebSocket server error: Port 24678 is already in use
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ selecting a file does not alter the draft; explicit insertion targets the displayed Codex chat (353.3615ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ a file still being read cannot appear in a different Codex session (1.20375ms)
+✔ file import is an actionable button and forwards to the picker only when clicked (0.667584ms)
+✔ Codex auto-connect is attempted only when configured, admitted, idle and disconnected (0.792292ms)
+✔ Codex auto-reconnect is allowed once after confirmed abnormal exit with no pending turn (1.536ms)
+✔ a crash during a Codex turn is never auto-reconnected or auto-resent (0.396334ms)
+WebSocket server error: Port 24678 is already in use
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ R04 submitGoalForm: close and reopen the same-context Goal form; late old success cannot close the new instance (22.223875ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ R04 submitTaskForm: close and reopen the same-context Task form; late old success cannot close it (201.683ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ R04 submitDependForm: close and reopen the same-context dependency form; late old success cannot close it (18.77225ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ R10 Goal switch: changing Goal/context while a Goal form is pending invalidates it and late completion cannot close the new Goal form (6.969708ms)
+✔ R10 Task switch: changing Task/context while a Goal form is pending invalidates it; late completion cannot pollute the new Task context (12.178542ms)
+WebSocket server error: Port 24678 is already in use
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ F03-R1 sequence A (ContinuityPanel): late A success cannot close or change the B draft (52.821167ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ F03-R1 sequence B (ContinuityPanel): late A callback after switch cannot close the B form or touch its draft (16.455417ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ F03-R1: A→B→A is a new selection epoch; the old A success cannot close the new A form (21.859792ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ F03-R1: old failure after A→B cannot set B form error; B draft survives (4.816875ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ F03-R1: new operation still pending stays pending when old success resolves, then completes normally (12.670042ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ F03-R1: current-context success closes the current form and normal failure keeps it with the error (13.212416ms)
+✔ F03-R1 integration (Desktop runner → ContinuityPanel): a stale refresh outcome cannot close the B form (8.949458ms)
+✔ F03-R1 sequence A (Desktop runner): old success after leaving context never returns success (0.644583ms)
+✔ F03-R1 sequence B (Desktop runner): switch during the post-mutation refresh is stale (0.090666ms)
+✔ F03-R1: A→B→A has a new selection epoch; the first A result is still stale (7.213125ms)
+✔ F03-R1: old failure after context switch does not overwrite current error state (0.284959ms)
+✔ F03-R1: a new operation in progress keeps its busy state when the old operation resolves (0.39ms)
+✔ F03-R1: current-context normal success still succeeds; normal failure reports an error and keeps no retry (0.110208ms)
+✔ continuity parsers enforce schema=1 and preserve unknown states honestly (1.243167ms)
+✔ executeContinuityMutation refreshes SQLite without retrying when channel event or receipt is lost (0.308542ms)
+✔ validators align with M4 Rust constraints (lowercase SHA, logical key, transitions) (0.714084ms)
+✔ distinguishes local draft identity, fixed revision retention, and M3 LocalStop vs M4 ownership (0.42725ms)
+✔ ContinuityPanel.tsx exposes only authorized continuity IPCs and shows local-draft/ownership guards (1.178291ms)
+✔ every token follows the --lr-<group>-<role> naming (1.238208ms)
+✔ both themes define the same semantic groups (0.310333ms)
+✔ the dark base is graphite neutral and the accent stays blue-violet (0.338375ms)
+✔ text meets WCAG AA on every base surface (0.844125ms)
+✔ primary and secondary text meet WCAG AA on the hover and selected rows (0.156125ms)
+✔ interactive states read muted text as secondary, so AA holds on hover and selected rows (0.645459ms)
+✔ the global muted token is unchanged and stays out of the interactive states (0.058ms)
+✔ every status and environment chip meets WCAG AA on its own fill (0.098167ms)
+✔ brand fills and the focus ring stay readable (0.098916ms)
+✔ the theme sheets alias tokens and carry no colour of their own (1.484375ms)
+✔ the token sheet loads first in the shipped entry and in both harness entries (1.811791ms)
+✔ keyboard focus and reduced motion are supported by the sheet (0.197667ms)
+WebSocket server error: Port 24678 is already in use
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ Alpha.2 Codex auto-connects once, survives session switches, reconnects once after a confirmed exit and never resends (270.056709ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ Codex activity and the exact stop target survive a project switch during a turn (145.739ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ dual IPC: stop codex in the background while the other agent finishes (109.154375ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ dual IPC: stop dsh in the background while the other agent finishes (72.2845ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ DSH result gate: rejected IPC (81.4215ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ DSH result gate: unknown snapshot (35.737333ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ DSH result gate: retyped (76.456541ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ DSH result gate: new session (18.255875ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ DSH result gate: not sent (34.006333ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ session switch discards detached inputs and late sends without losing same-text edits (63.476667ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ Codex first-turn unknown leaves no home replay and recovery respects edits: false (34.673792ms)
+✔ Codex first-turn unknown leaves no home replay and recovery respects edits: true (31.998708ms)
+WebSocket server error: Port 24678 is already in use
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ F03-R1 actual Desktop sequence A: switch Project A→B, late A success cannot close the B form or change its draft (274.673916ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ F03-R1 actual Desktop sequence B: old refresh stays pending through A→B, then its late completion cannot close the B form (152.274416ms)
+✔ F03-R1 actual Desktop A→B→A: an older A operation cannot close a newer A form (154.797667ms)
+WebSocket server error: Port 24678 is already in use
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ Alpha.2 no-provider GUI mode: Codex auto-init is skipped and the host start counters stay zero (261.730583ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ DSH production blocked status exposes no send or enabled connect (72.995166ms)
+✔ IPC channel renders before completion, drops late and foreign events and scopes cancel (60.433084ms)
+WebSocket server error: Port 24678 is already in use
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ M5-C F08 send failure keeps the session draft while per-session busy remains scoped (134.636ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ M5-C F08 an older reload cannot overwrite newer messages (73.830375ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ M5-C F08 vanishing active session does not fall back to the first tab or move its draft (47.48675ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ M5-C F08 drafts are kept per session when switching tabs (44.117ms)
+✔ M5-C F07 unavailable fixture is local to DSH and offers no synthetic write action (31.62825ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ M5-C DSH UI helpers expose version-drift unadmitted state honestly (0.401041ms)
+✔ M5-C the fixture diagnostics panel loads a labelled fixture tab, discovers models and sends a synthetic message (145.547708ms)
+✔ dynamic model catalogs keep a selection valid without hardcoded provider names (1.140666ms)
+✔ unknown backend effort values are preserved by exact value and rebound when removed (0.16275ms)
+✔ the same model can lose thinking support or all models can disappear (0.125333ms)
+✔ backend default effort and first option remain the fallback contract (0.092666ms)
+WebSocket server error: Port 24678 is already in use
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ gated product shows project binding and never dispatches on open (26.5365ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ scoped output, native changes, once-only decision and stop use original request (67.480334ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ late snapshot cannot repopulate switched session (7.641875ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ start sends host binding version, never cwd, and stop stays responsive during send (14.675167ms)
+✔ PTY requires direct Human input, scoped to the original task (20.994167ms)
+✔ parseHarnessCapabilities is fail-closed and distinguishes live, synthetic, and unadmitted tiers (0.753291ms)
+✔ workspace binding validation enforces workspace_guard rules and stays declaration-only (0.41725ms)
+✔ cross-connection events stay chronologically ordered and evict oldest connections first (6.725917ms)
+✔ preserves empty association and unknown event kinds without attributing to active session (0.447ms)
+✔ separates all 6 cancellation/stop states, allows late text.delta, and isolates stop from turn outcome (0.59725ms)
+✔ stop.unknown blocks gates until deferred stop.confirmed arrives (0.248125ms)
+✔ tracks approvals by (runtimeId, requestSeq) and unauthorized tool activity gates (0.464ms)
+✔ Desktop.tsx, ActivityPanel.tsx, and HarnessPanels.tsx wire Harness contracts without mock approvals (1.6055ms)
+✔ starts a project-free mock session without mutating the old snapshot (0.403417ms)
+✔ concurrent tabs retain independent messages and their original agents (0.324208ms)
+✔ invalid targets, blank messages and arbitrary adapters fail closed (0.121333ms)
+✔ F01 snapshot identity: Task A -> B hides A immediately and refuses the late A receipt (1.667708ms)
+✔ F01 snapshot identity: Pool A -> B hides A quota history before a new response (0.073417ms)
+✔ F01-F02 status distinctions and error/partial never imply deterministic zero occupancy (0.261667ms)
+✔ F02 explicit clear selection preserves intent; a late list response cannot re-select a task (0.048375ms)
+✔ F02 late mutation receipt is bound to its original Project and selection context (0.056208ms)
+✔ F03 A -> B -> A rapid switching: only the latest request belongs to the new A generation (0.04625ms)
+✔ F03 occupancy: same dispatch is deduplicated; blocker count is named separately (0.127625ms)
+✔ a duplicate that arrives arbitrarily late leaves the state untouched (3.121875ms)
+✔ a frame from another runtime is inert, a same-runtime frame still applies (0.490292ms)
+✔ a gap is recorded and never filled (0.200375ms)
+✔ terminal protection and first settlement survive the optimization (0.407542ms)
+✔ an unknown kind stays diagnostic only (0.25475ms)
+✔ randomized streams keep both reducers identical (153.066917ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ FIX-002 Policy states render consistently in top card and section 9; error states never assert uninstalled (100.3345ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ FIX-002 Known policy=null is complete and installed policy shows version/content (5.687375ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ FIX-002 policy observation wording is identical with and without a selected Task (52.192917ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ FIX-002 default Planner prompt is derived from known-complete inputs only and shows incomplete boundaries (11.150333ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ FIX-002 occupancy zero requires complete reservations/evaluate/inspect even in the rendered ControlCenter (84.064084ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ P01 Fresh workspace: Known policy=null with task-scoped observations Not Loaded explicitly says uninstalled and keeps the Planner reason (2.957375ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ P02 selected Task with Known policy=null: policy observation is complete and the evaluation stays blocked (2.696416ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ P09 Policy query Error then success: the policy area recovers to the installed content and completes again (18.775042ms)
+✔ P10 Known policy=null plus missing occupancy observation: section 10 never shows deterministic zero (5.64225ms)
+✔ default workspace copy describes user capabilities without admission jargon (1.442166ms)
+✔ the default privacy tab is plain language and the engineering matrix lives in diagnostics (0.40275ms)
+✔ the default update panel is the simple mode; advanced data stays in diagnostics (0.493833ms)
+✔ the default account center keeps vendor documents out of the card markup (0.134667ms)
+✔ dialog and agent menu carry viewport-safe sizing and scrolling contracts (0.248416ms)
+WebSocket server error: Port 24678 is already in use
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ local folder IPC opens only on click; cancel keeps binding; unbind forgets the link (52.350375ms)
+✔ invalid project never calls IPC and old A picker cannot pollute B or a later A (3.278292ms)
+WebSocket server error: Port 24678 is already in use
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ repository save is default-off, enabling is explicit, and the live Issue list loads only on demand (100.576125ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ editing the repository blocks the old gate path and saving another repository turns the old opt-in off (25.521875ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ a late binding read from the previous project cannot overwrite the switched project (40.797709ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ a host gate rejection is shown and no local Issue list is rendered (25.864792ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ repository, Issue, PR, branch and commit reads use their official readonly tools and render typed results (46.331959ms)
+✔ a malformed or wrong-endpoint result clears the previous view and shows an error (26.43575ms)
+WebSocket server error: Port 24678 is already in use
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ project workspace context reports only sessions scoped to the project and real host cwds (6.350667ms)
+✔ project workspace context explains empty project preview lists without inventing a cwd (5.758167ms)
+✔ unified sessions keep the real provider cwd and mark Codex as an isolated runtime without a reported cwd (0.398917ms)
+✔ quick status never invents an account or quota before the user reads them (1.13175ms)
+✔ quick status mirrors the existing Codex quota windows without adding them together (1.999875ms)
+✔ quick task counts come from known sessions and pending decisions (0.356833ms)
+✔ model switch updates effort to target default and drops incompatible tiers (0.742542ms)
+✔ validateSelection enforces strict capability checks without silent downgrade (0.2765ms)
+✔ effortPlaceholder distinguishes not-connected, unsupported, unknown, and supported (0.038916ms)
+✔ Alpha.2 wires the reasoning effort selector, catalogEpoch, and access block guard (1.1385ms)
+✔ channel/version naming policy is strict and tags use v prefix (0.410209ms)
+✔ updater manifest binds channel, commit, SHA-256 and exact repository download URL (1.426583ms)
+✔ generator reads the real installer bytes, signature sidecar and notes (4.324917ms)
+✔ release preflight rejects unsigned/misconfigured releases (0.618667ms)
+✔ repository version fields, schema constant and local preflight agree (1.343333ms)
+✔ manual release workflow only creates drafts and uploads signed updater metadata (1.149459ms)
+✔ request gate accepts only the latest generation and explicit invalidation (0.365958ms)
+✔ a late response from an old generation cannot overwrite a newer selection state (0.073917ms)
+✔ a selection change invalidates an in-flight request before the next effect refresh (0.041125ms)
+✔ runtime cursor rejects stale, duplicate, cross-process and future-version frames (0.39275ms)
+✔ choices stay per session, including notes after restored model (0.282709ms)
+✔ initialization events emitted before connect resolves are bound and never dropped (0.868875ms)
+✔ events are ordered and deduplicated by (runtimeId, seq) and isolate sessions cleanly (0.383792ms)
+✔ distinguishes local SQLite history recovery from verified native thread.resumed (0.204083ms)
+✔ tracks manual disconnect, idle reclaim, abnormal exit, and process.unknown distinctly (0.269333ms)
+✔ tracks turn.unknown and reconciliation lifecycle accurately (0.121667ms)
+✔ Desktop.tsx and ActivityPanel.tsx bind runtime v1 contract without dropping init events (0.574209ms)
+✔ only the live Codex owner can publish output or authorize a stop (0.143875ms)
+✔ scheduler parsers enforce schema=1 and handle empty default Planner honestly (1.534042ms)
+✔ parses synthetic M5 scheduler queries, shared pools, rejections, unknown occupancy, and null usage (4.437916ms)
+✔ ControlCenterNative.tsx and Desktop.tsx wire read-only scheduler governance and Workspace context (0.568166ms)
+✔ UI-F06 scopes UNKNOWN occupancy to the selected Task and never invents a global zero (0.137917ms)
+✔ UI-F07 guards refresh, inspect and scheduler responses by generation and selection (0.177958ms)
+WebSocket server error: Port 24678 is already in use
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ shows current version and full commit, and fails closed without an updater public key (53.426667ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ checks, displays release notes and performs one-click update with verified progress (21.134208ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ disables update while background Agent tasks are running and surfaces backend race block (11.759667ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ clears verifying progress after a Windows snapshot sharing error (7.747208ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ switches channel without triggering download or downgrade (4.439084ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ rollback requires explicit confirmation and shows the previous version (57.11975ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ shows persisted post-update outcomes and keeps history honest (18.296541ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ startup detects a release but never installs until clicked; active tasks allow a later retry (6.840625ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ startup does not query unsigned builds or offer an update for a stale channel (9.63525ms)
+✔ the simplified update view shows current version and check until an update is available (6.224334ms)
+WebSocket server error: Port 24678 is already in use
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ a committed native terminal ends the UI turn and the next message can be sent (401.198917ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ text received without a native terminal stays running and cannot be sent twice (2.014416ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ duplicate, foreign, out-of-order and post-terminal events are ignored (4.981459ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ a lost send response recovers only from matching durable evidence and unlocks the session (8.42175ms)
+✔ a timeout or unknown receipt locks only the affected session (6.56525ms)
+✔ activity stages distinguish active work from terminal evidence (0.093709ms)
+✔ shared contract JSON and TypeScript definitions are the same immutable v1 vocabulary (1.841167ms)
+✔ runtime reducer keeps the first terminal outcome against late, duplicate or conflicting events (1.595083ms)
+✔ unknown and failure settlements reopen only through the legal reconciliation path (0.653458ms)
+✔ cancel, stop proof, turn failure and approval remain separate state channels (0.472084ms)
+✔ illegal reconciliation and duplicate-start transitions cannot mutate an active turn (0.167125ms)
+✔ preview stream contract enforces contiguous sequence and refuses post-terminal mutation (0.254208ms)
+✔ frontend projection treats unrecognized persistent state as attention and decouples stream target (0.349ms)
+WebSocket server error: Port 24678 is already in use
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ WS-03B R2: zero hardcoded color literals or color-mix() remain outside design-tokens.css across CSS/TSX/TS (7.2975ms)
+✔ WS-03B R2: Layer 3 component-tokens.css uses pure --lr-* aliases and eliminates raw z-index literals (0.544417ms)
+✔ WS-03B R2: locked AgentPicker items use component tokens and meet WCAG AA contrast without opacity (0.279542ms)
+✔ WS-03B R2: composer tail container keeps send/stop right-aligned when wrapped (6.936084ms)
+✔ WS-03B R2: GlobalActivityDrawer uses frozen stateContract terminal stages (3.591333ms)
+✔ WS-03B R2: Alpha2Sidebar localizes status tooltips and keeps inbox reachable when collapsed (2.433709ms)
+✔ WS-03B R2: Alpha2Topbar shows warning dot when pendingCount > 0 and nothing running (0.725541ms)
+✔ WS-03B R2: SettingsView uses Flight Deck copy and AgentBottomDock accepts Ctrl+, and Meta+, (4.242042ms)
+✔ WS-03B R2: AgentPicker renders locked items without bypass and Alpha2App wires search, Ctrl/Cmd+N, aria-modal & Inbox jump (12.559541ms)
+✔ AgentPicker keyboard navigation resolves portal listbox, skips locked items, scopes to widget, and restores focus on Escape (1.219625ms)
+WebSocket server error: Port 24678 is already in use
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ the host snapshot contract mirrors the Rust serde camelCase field set (0.743417ms)
+✔ the current disclosure version matches the Rust constant (0.052167ms)
+✔ an unknown admission status is reported as unknown instead of being guessed (0.066166ms)
+✔ the disclosure is requested again when the version changes or the acceptance is missing (0.04825ms)
+✔ the acceptance payload records the disclosure version and the accepting identity (0.128458ms)
+✔ the disclosure carries every approved safeguard, risk and debt item (0.1955ms)
+✔ the non-containment statement stays free of containment claims (0.037375ms)
+✔ the forbidden claim guard catches a containment claim (0.043791ms)
+✔ the forbidden claim guard does not fire on the honest copy (0.131ms)
+✔ each lease state is described without overstating the outcome (0.084667ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ the status banner reports the closed admission and the honest stop verdict (5.944542ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ the status banner refuses to invent a state when the snapshot is missing (0.726584ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ the status banner reports an unrecognised admission status as unknown (15.198875ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ the disclosure modal renders every disclosure item and no containment claim (3.909292ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ the disclosure modal is an accessible modal dialog (1.6825ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ the disclosure modal only accepts after the disclosure was read (7.637917ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ the disclosure modal does not ask again once the current version was accepted (5.398083ms)
+✔ the disclosure modal blocks the acceptance when the host snapshot is missing (2.863292ms)
+✔ MiniMax and unified Cursor / Grok Build map to distinct preview host keys and keep pending fallback fail-closed (0.598625ms)
+✔ MiniMax and Cursor / Grok Build manifests reflect install, auth and connection state honestly (0.131458ms)
+✔ thinking level normalization separates xhigh, none and default without colliding with high (0.048833ms)
+✔ pinned launch descriptors keep unified cursor-agent entry with no shell fallback (0.12475ms)
+✔ safeToStart=false keeps MiniMax and Cursor live gates closed and user copy stays clean (0.17875ms)
+✔ DSH model-only changes leave effort unset, explicit empty value restores provider default (0.5475ms)
+✔ late login polls cannot roll back a newer ticket or replace a fresh account read (1.868625ms)
+ℹ tests 296
+ℹ suites 0
+ℹ pass 296
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 5033.137916
+UI_FULL_EXIT:0
