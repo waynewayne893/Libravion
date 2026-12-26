@@ -245,4 +245,21 @@ Human 在 [Issue #32 评论 8072494775](https://github.com/waynewayne893/Libravi
 
 15 处冻结路径/目录相对 `5ca946c0` 均 **`0` 字节改动**；`Profile::Official::helpers_cleared()` 保持 `false`；`current_product_admission_status()` 无条件返回 `DisabledPendingAuthB4`；`AUTH-B3` 保持 **REJECTED**；`AUTH-B4-T1A` 保持 **`HOLD`**；零真实 Provider/模型/OAuth/账本/宿主 Keychain 访问。
 
+## 18. `STAGE01-PROVIDER-CLOSURE-001` 断点恢复与收口归档（AGY 接管 + `LIBRAVION-STRATEGIC-SCHEDULING-005`）
+
+Codex 额度耗尽后，Human 授权 AGY 临时接管并续接 `STAGE01-PROVIDER-CLOSURE-001`（[#32 8085390654](https://github.com/waynewayne893/Libravion/issues/32#issuecomment-8085390654) / [#31 8085425983](https://github.com/waynewayne893/Libravion/issues/31#issuecomment-8085425983)），并在 [#31 8085458377](https://github.com/waynewayne893/Libravion/issues/31#issuecomment-8085458377) / [#32 8085459166](https://github.com/waynewayne893/Libravion/issues/32#issuecomment-8085459166) 登记 `LIBRAVION-STRATEGIC-SCHEDULING-005`（Stage 01 收口与独立无阻塞 Stage 02 前置建设并行，Grok Build 为 Stage 01 唯一指定独立验收者）。独立分支 `agy/stage01-provider-closure-001` 继承自 Codex 本地固定断点 `3d88216042ff8d90de8a0e191250a28205f49232`（`534921fc` → `3d882160`，父基线 MiniMax `2fa71d05`）。
+
+| 文件 | 内容 |
+|---|---|
+| `PROVIDER-R2-TIER1A-MINIMAX-MATRIX-RESULTS.md` | *(补录至公开清单)* MiniMax `2fa71d05` 矩阵测试结果（run 1 `523/1/3` 与 `exit 0` 矛盾，原进程码未知；保留原始字节） |
+| `evidence/tier1a-minimax-matrix.txt` | *(补录至公开清单)* MiniMax `2fa71d05` 原始测试日志 |
+| `PROVIDER-R2-AUTH-B4-CLOSURE-PROPOSAL.md` | *(继承 Codex 未跟踪文件)* 绑定 `3d882160` 与 4 参数 CLI 的修订 `AUTH-B4-T1A` 提案（**`HOLD`**，未执行） |
+| `evidence/stage01-closure-001-cli.py` | *(继承 Codex 未跟踪文件)* 18 项合成 `HOME` CLI 负例脚本 |
+| `PROVIDER-R2-STAGE01-PROVIDER-CLOSURE-001.md` | AGY 接管收口总报告（断点恢复、D1–D3 与 `approval_digest` 状态、AGY 新鲜验证 vs Codex 继承证据、剩余风险与打包债、`AUTH-B4-T1A` 提案及 Grok Build 独立验收入口；状态 **`READY_FOR_INDEPENDENT_REVIEW`**） |
+| `evidence/stage01-closure-001-gates.txt` | 脱敏的 AGY 新鲜验证、Release G-1..G-4（52 token 零命中、3 组 compile_error `exit=101`、15 项冻结对象精确一致）及继承 Codex 摘要 |
+| `SHA256SUMS-PUBLIC.txt` | 确定性重建覆盖全部公开文件（88/88） |
+
+`apps/` 相对 `3d88216042ff8d90de8a0e191250a28205f49232` 为 **0 字节差异**；15 处冻结对象相对 `5ca946c0` 精确一致；`AUTH-B3` **REJECTED**；`AUTH-B4-T1A` **`HOLD`**；零真实 Provider / 凭证 / OAuth / 真实账本操作。
+
+
 
