@@ -74,3 +74,31 @@ Vite 测试工具尝试监听 24678 端口受到沙箱限制，SSR 测试已实�
 核查 `release-policy.test.mjs` 中本地预检读取的 SQLite 版本 10、Preview 版本 2。历史清单验证样例仍使用旧版本。同步 `stable-s01-ws03b-design-shell.test.mjs` 的会话键、原生搜索弹窗、中文状态提示，新增组合输入下回车不跳转的断言。未改产品代码、签名策略或发行工作流。
 
 `node --test --test-concurrency=1 apps/desktop/test/release-policy.test.mjs apps/desktop/test/stable-s01-ws03b-design-shell.test.mjs` 退出 0，16/16，跳过 0。`git diff --check` 退出 0。沿用上文相同产品代码的构建、前端、Rust 和迁移验证。
+
+## Asuka 增量复验后的 A1 至 A4 修复
+
+[独立复验](https://github.com/waynewayne893/Libravion/issues/38#issuecomment-8090861728) 的结论为 FIX_REQUIRED。[接续登记](https://github.com/waynewayne893/Libravion/issues/38#issuecomment-8091207207) 记录了修复范围。原始审计与上文首轮自测均保留。固定比较输入 `97404ae387a1ee202a707a1fe7a5bff2de560ca9`，本次[修复代码](https://github.com/kody1126/Libravion/compare/97404ae387a1ee202a707a1fe7a5bff2de560ca9...c1104422c1a47329510c7a1ebc7573f36d3604fe) `c1104422c1a47329510c7a1ebc7573f36d3604fe`，代码树 `329c09477fcf819757a5a7a3967dc094e878a7d3`，6 files changed, 535 insertions(+), 51 deletions(-)。文档交付 SHA 另见 #38 和 #45。
+
+| 项 | 修改及关键核验 |
+| --- | --- |
+| A1 | Desktop 将创建、选择和影响 SQLite 选择的写入排入同一队列。Preview 新建后显式确认目标项目与空 Codex 选择。切回首页也会使旧回执失效。后台发送独立于写入队列。两种起始顺序与两种返回顺序交叉验证，另覆盖返回首页时两种顺序。检查不串会话、每次各发送一次或全部中止、重挂载不重放。 |
+| A2 | 在恢复归档内生成独立副本，先核对原快照哈希、大小、版本、完整性及外键。在副本上迁移，关闭、复查、同步，再把迁移副本 ID、版本、长度和 SHA-256 写入恢复标记。重试先核验旧快照与该副本，结算前再次验证正式库。旧 swapped 记录可从完全匹配的原版快照继续，保存原失败库及已切换的旧库。 |
+| A3 | 升级前 SQLite 备份文件同步后调用已有父目录同步函数。失败直接停止打开，保留原库，禁止将备份失败当作损坏证据触发更新恢复。 |
+| A4 | 沿用上一补丁的两项测试文件。校验 v10/v2、待处理提示、原生 dialog 搜索、组合输入、Enter 和取消。修正模拟主界面的首页清空选择行为，保留既有会话。 |
+
+macOS ARM64 执行者离线自测如下。合成数据，不含真实授权、真实安装升级或物理断电。命令从仓库根执行，Cargo 命令进入 `apps/desktop/src-tauri` 执行。
+
+| 命令 | 退出码 | 结果 |
+| --- | --- | --- |
+| `npm run typecheck` | 0 | 无类型错误 |
+| `npm run build` | 0 | 1753 modules |
+| `node --test apps/desktop/test/stage02-project-session-tree.test.mjs apps/desktop/test/release-policy.test.mjs apps/desktop/test/stable-s01-ws03b-design-shell.test.mjs apps/desktop/test/desktop-connection.test.mjs apps/desktop/test/stage02-session-search.test.mjs` | 0 | 49/49，属于全量子集 |
+| `npm test` | 0 | 327/327，跳过 0 |
+| `cargo test --offline --locked -- updates::tests:: session_lifecycle:: store::tests:: --test-threads=1` | 0 | 54/54，忽略 0，按范围过滤 316 |
+| `git diff --check` 与暂存路径核对 | 0 | Desktop、store、session_lifecycle、updates、desktop-connection 及 stage02-project-session-tree |
+
+首次扩大前端回归时，旧夹具重建 A/B 后丢掉新建的第三段会话，323/325。修复夹具后 325/325，补入两条回首页竞态后 327/327。该工作树的 Vite 测试监听器被沙箱拒绝，组件断言均已运行。组合分支另禁用测试 HMR 的 WebSocket。Rust 11 条未使用代码等警告，未调整无关模块。
+
+恢复测试覆盖复制中途、暂存后、原库归档后、切换后目录同步、标记更新前、打开成功而结算前六个中断点。每次重新加载 Service 后恢复一次，再次打开不重复结算。分别变更旧快照、迁移副本、正式库和标记，均拒绝推进且未覆盖冲突数据。备份目录错误还覆盖有 pending install 的路径。故障为进程内注入，未模拟硬盘故障。macOS 使用父目录同步，Windows 复用原有非 Unix 实现，NTFS 耐久性须上机验证。
+
+恢复现场须保留 `updater/recovery` 完整目录、快照、更新状态及工作区，包括原失败库、迁移副本和升级前的备份。迁移需要额外磁盘空间。遇到证据不符时停止，禁止删除标记、覆盖正式库或把旧程序直接指向 v10。按上文在隔离副本验证后由 Human 决定回滚。Stage 01 启动互锁由协调者在后续授权基线同步时复核。新 SHA 待 Asuka 增量复验。

@@ -226,3 +226,103 @@ test('Preview navigation and local moves keep the exact owner even when Codex sh
   assert.doesNotMatch(textOf(root), /回复-1/)
   assert.equal(hostOps.some(op => ['connect', 'resume', 'send'].includes(op.op)), false)
 })
+
+// Drive the actual Desktop callbacks with independently delayed creation IPC.
+// A React render can still have session=null while another create has selected
+// a Codex row on disk. Simulate a restart from SQLite + presentation hints.
+for (const latest of ['dsh', 'codex', 'home']) for (const first of ['dsh', 'codex']) {
+  test('parallel creation restores the newest ' + latest + ' choice after ' + first + ' replies first', async () => {
+    const api = globalThis.__TAURI_INTERNALS__
+    const original = api.invoke
+    const gates = { dsh: Promise.withResolvers(), codex: Promise.withResolvers() }
+    const sent = [], focused = [], writes = []
+    directory = fixture()
+    project = selected = hold = null
+    edits = []
+    const target = {
+      id: '5', agent: 'dsh', title: 'Fresh DSH', projectId: null, nativeSessionId: 'native-5',
+      open: true, locked: false, history: [], model: 'ds', effort: 'high',
+      config: { currentModel: 'ds', currentEffort: 'high', modelConfigId: 'model', effortConfigId: 'effort',
+        models: [{ group: 'ds', groupName: 'DS', value: 'ds', name: 'DS' }], efforts: [{ value: 'high', name: 'High' }] },
+    }
+    const peer = { schema: 1, mode: 'persistent-preview', storeError: null, autoStartDone: true, sessions: [],
+      agents: { dsh: { label: 'DeepSeek Harness', connected: true, blocked: false, runtime: 'rt-dsh',
+        transport: 'acp', next: 'ds-1', install: {}, catalog: target.config, quota: { status: 'unknown', buckets: [] } } } }
+    api.invoke = async (cmd, args) => {
+      if (cmd === 'gui_test_mode') return { noProvider: false }
+      if (cmd === 'adapter') return { executable: 'fixture', blocked: false, warning: null }
+      if (cmd === 'harness_capabilities') return {
+        version: 1, profiles: ['chatOnly', 'engineeringReadOnly', 'controlledWorkspaceWrite', 'controlledToolExecution']
+          .map(profile => ({ profile, available: profile === 'chatOnly' })),
+        nativeApproval: false, fileAccess: false, tools: false, engineeringDispatch: false,
+        cancelActiveTurn: true, strictMediumVerified: false,
+      }
+      if (cmd === 'connect') return { runtimeId: 'rt-cx', epoch: 1, models: [
+        { id: 'cx', model: 'cx', displayName: 'CX', reasoningCapability: 'supported',
+          supportedReasoningEfforts: [{ value: 'high', description: 'high' }], defaultReasoningEffort: 'high' },
+      ] }
+      if (cmd === 'workspace' && args.edit?.kind === 'session') {
+        await gates.codex.promise
+        directory.push(row(5, 1, 'Fresh Codex'))
+        project = args.edit.project
+        selected = 5
+        writes.push('codex')
+        return snapshot()
+      }
+      if (cmd === 'workspace' && args.edit?.kind === 'select') writes.push('select')
+      if (cmd === 'send_text') {
+        sent.push(['codex', args.session, args.prompt])
+        return null
+      }
+      if (cmd === 'native_preview_request') {
+        const op = args.request
+        if (op.op === 'new') {
+          await gates.dsh.promise
+          peer.sessions.push(target)
+          return { ...structuredClone(peer), createdSessionId: '5' }
+        }
+        if (op.op === 'send') {
+          sent.push([op.agent, op.id, op.text])
+          peer.agents.dsh.next = 'ds-2'
+          target.history.push({ request: op.request, prompt: op.text, state: 'completed',
+            outcome: { runtimeId: 'rt-dsh', sessionId: 'native-5', requestId: op.request, businessResult: 'text', text: 'OK' } })
+        }
+        return structuredClone(peer)
+      }
+      return original(cmd, args)
+    }
+    try {
+      await mount(false)
+      const shell = () => root.find(n => typeof n.props.onStartCodexSession === 'function').props
+      const begin = {
+        codex: () => shell().onStartCodexSession('A', 'cx', 'high', 1, () => focused.push('codex')),
+        dsh: () => shell().onStartPreviewSession('B', 'ds', 'high', 'deepseek-harness', null, () => focused.push('dsh')),
+      }
+      let older, newer
+      const goHome = latest === 'home'
+      const lastAgent = goHome ? 'dsh' : latest
+      await act(async () => { older = begin[lastAgent === 'dsh' ? 'codex' : 'dsh']() })
+      await act(async () => { newer = begin[lastAgent]() })
+      if (goHome) await act(async () => { shell().onNewConversation() })
+      await act(async () => { gates[first].resolve() })
+      await act(async () => {
+        gates[first === 'dsh' ? 'codex' : 'dsh'].resolve()
+        assert.deepEqual(await Promise.all([older, newer]), [!goHome, !goHome])
+      })
+      assert.deepEqual(sent.sort(), goHome ? [] : [['codex', 5, 'A'], ['dsh', '5', 'B']])
+      assert.deepEqual(focused, goHome ? [] : [latest])
+      assert.deepEqual(writes, latest === 'codex' ? ['codex'] : ['codex', 'select'])
+      assert.deepEqual([project, selected], latest === 'codex' ? [1, 5] : [null, null])
+      const expected = goHome ? null : latest + ':5'
+      assert.equal(shell().activeSessionKey, expected)
+      await act(async () => renderer.unmount())
+      await mount(false)
+      assert.equal(shell().activeSessionKey, expected)
+      assert.equal(sent.length, goHome ? 0 : 2, 'restart must not replay either message')
+    } finally {
+      gates.dsh.resolve()
+      gates.codex.resolve()
+      api.invoke = original
+    }
+  })
+}
