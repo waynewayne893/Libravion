@@ -74,3 +74,7 @@ Vite 测试工具尝试监听 24678 端口受到沙箱限制，SSR 测试已实�
 - 本机 ARM64 的 `npm run typecheck`、`npm run build`、`git diff --check` 均退出 0，Vite 转换 1762 个模块。
 - `node --test --test-concurrency=1 apps/desktop/test/{stage02-workbench-activity,stage02-composer-wiring,stage02-project-session-tree,desktop-connection,desktop-no-provider,stage02-session-search,release-policy,stable-s01-ws03b-design-shell}.test.mjs` 退出 0，59/59，跳过 0。覆盖交叉新建、切回首页、重新挂载、活动中心、输入框、连接门禁、搜索和发布预检。测试 HMR 监听受沙箱限制，未影响断言。A 的 Rust 证据直接复用。
 - 均为执行者自测。#47 仍依赖 #45，新 SHA 待 Asuka 独立复验。未触发真实授权、Provider、安装更新或发布。
+
+### 非测试编译修正同步
+
+本批最新直接输入为 [#45 修正提交](https://github.com/kody1126/Libravion/blob/c53fca89b838962198c165883b01520d48e645fa/docs/delivery/STAGE02-A-WORKBENCH.md) `c53fca89b838962198c165883b01520d48e645fa`，合成代码 `19f0fc96e906706206f0a52ea69d7dbf7afc221c`。相对 `9235f6b84632017c41bf7d010feba42859f45d8e` 仅同步 A 的 `updates.rs` 及其记录。`git diff --check`、相对该旧 B 的 `git diff --quiet` 前端与测试路径核对、相对最新 A 的 Rust 目录逐字节核对均退出 0。前端构建与 59/59 直接复用，Rust 54/54 与两个非测试原生编译结果见 A 的补证。
