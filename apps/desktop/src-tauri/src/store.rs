@@ -96,6 +96,13 @@ pub(crate) fn copy_database(db: &Connection, destination: &Path) -> Result<()> {
 
 impl Store {
     pub fn open(path: &Path) -> Result<Self> {
+        Self::open_with_backup_sync(path, crate::native_preview::sync_parent_dir)
+    }
+
+    pub(crate) fn open_with_backup_sync(
+        path: &Path,
+        sync_parent: fn(&Path) -> std::io::Result<()>,
+    ) -> Result<Self> {
         let db = Connection::open(path)?;
         db.busy_timeout(std::time::Duration::from_millis(500))?;
         // Only the owner may reconcile interrupted turns. Keep this lock for the window lifetime.
@@ -107,7 +114,8 @@ impl Store {
             // Backup cannot read from a write transaction. EXCLUSIVE locking
             // mode retains the writer lock while making the verified copy.
             db.execute_batch("COMMIT;")?;
-            crate::session_lifecycle::backup_legacy(&db, path, version)?;
+            crate::session_lifecycle::backup_legacy(&db, path, version, sync_parent)
+                .map_err(crate::session_lifecycle::BackupFailure)?;
             db.execute_batch("BEGIN EXCLUSIVE;")?;
         }
         match version {

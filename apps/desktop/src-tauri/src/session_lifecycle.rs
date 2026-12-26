@@ -27,9 +27,27 @@ enum Action {
     Restore,
 }
 
+// A failed backup is not evidence that the live DB is corrupt. The updater
+// must not replace that DB with an older snapshot when this guard fires.
+#[derive(Debug)]
+pub(crate) struct BackupFailure(pub Box<dyn std::error::Error + Send + Sync>);
+
+impl std::fmt::Display for BackupFailure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "未能确认升级前备份，已停止迁移：{}", self.0)
+    }
+}
+
+impl std::error::Error for BackupFailure {}
+
 // Called after acquiring the exclusive workspace lock, before any migrations.
 // The caller keeps locking_mode=EXCLUSIVE across the commit and backup.
-pub fn backup_legacy(db: &Connection, path: &Path, version: i64) -> Result<()> {
+pub fn backup_legacy(
+    db: &Connection,
+    path: &Path,
+    version: i64,
+    sync_parent: fn(&Path) -> std::io::Result<()>,
+) -> Result<()> {
     let timestamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)?
         .as_nanos();
@@ -46,6 +64,7 @@ pub fn backup_legacy(db: &Connection, path: &Path, version: i64) -> Result<()> {
     let file = options.open(&destination)?;
     crate::store::copy_database(db, &destination)?;
     file.sync_all()?;
+    sync_parent(&destination)?;
     Ok(())
 }
 
@@ -286,6 +305,35 @@ mod tests {
             db.snapshot()?["sessionDirectory"][0]["lifecycleBlocked"],
             true
         );
+        Ok(())
+    }
+
+    #[test]
+    fn backup_directory_sync_failure_vetoes_migration_before_any_schema_write() -> Result<()> {
+        let dir = crate::app_data::fixture_dir("backup-sync");
+        let path = dir.join("workspace.sqlite3");
+        let db = seed(&path)?;
+        db.0.execute_batch("DROP TABLE session_lifecycle; PRAGMA user_version=9;")?;
+        drop(db);
+        let original = std::fs::read(&path)?;
+        let result = Store::open_with_backup_sync(&path, |backup| {
+            assert!(backup.is_file());
+            assert_eq!(backup.extension().unwrap(), "bak");
+            Err(std::io::Error::other("injected parent sync failure"))
+        });
+        let err = result.err().expect("sync failure must stop the open");
+        assert!(err.is::<super::BackupFailure>());
+        assert!(err.to_string().contains("injected parent sync failure"));
+        assert_eq!(std::fs::read(&path)?, original);
+        let unchanged = Connection::open(&path)?;
+        assert_eq!(unchanged.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))?, 9);
+        assert!(!unchanged.table_exists(None, "session_lifecycle")?);
+        drop(unchanged);
+        let reopened = Store::open(&path)?;
+        assert_eq!(reopened.schema_version(), 10);
+        assert_eq!(reopened.snapshot()?["turns"][0]["reply"], "world");
+        drop(reopened);
+        std::fs::remove_dir_all(dir)?;
         Ok(())
     }
 

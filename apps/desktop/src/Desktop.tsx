@@ -276,7 +276,15 @@ export function Desktop() {
   // never rendered inside an unrelated session.
   const [streamingSessionId, setStreamingSessionId] = useState<number | null>(null)
   const [codexActivityOrigin, setCodexActivityOrigin] = useState<(Item & { projectId: number | null }) | null>(null)
-  const backgroundNavigation = useRef<Promise<boolean>>(Promise.resolve(true))
+  // Create, select and lifecycle edits can all write SQLite selection. Reserve
+  // their positions synchronously, before any await. Do not queue model turns
+  // or wait for one agent to finish replying before navigating to another.
+  const backgroundNavigation = useRef(Promise.resolve())
+  function queueSelection<T>(work: () => Promise<T>): Promise<T> {
+    const result = backgroundNavigation.current.then(work)
+    backgroundNavigation.current = result.then(() => {}, () => {})
+    return result
+  }
   // The runtime resets its process record when a new connection attempt
   // starts. The interrupted execution is remembered here so the workspace can
   // still tell the user that the running turn was cut off and never resumed.
@@ -1052,9 +1060,10 @@ export function Desktop() {
   const save = (edit: { kind: string } & Record<string, unknown>) =>
     run('正在保存', async () => {
       const revision = projectNavigationVersion.current
-      await backgroundNavigation.current
-      if (revision !== projectNavigationVersion.current) throw new Error('选择已更改，请重新确认。')
-      const next = await read(edit)
+      const next = await queueSelection(() => {
+        if (revision !== projectNavigationVersion.current) throw new Error('选择已更改，请重新确认。')
+        return read(edit)
+      })
       if (revision !== projectNavigationVersion.current) return
       setData(next)
       if (edit.kind === 'project' && next.project !== null) {
@@ -1072,7 +1081,7 @@ export function Desktop() {
     const revision = ++projectNavigationVersion.current
     setSwitching(true)
     setNavigationError('')
-    const pending = backgroundNavigation.current.then(async () => {
+    return queueSelection(async () => {
       if (projectNavigationVersion.current !== revision) return false
       try {
         const next = await read({ kind: 'select', project: projectId, session: sessionId })
@@ -1097,8 +1106,6 @@ export function Desktop() {
         if (projectNavigationVersion.current === revision) setSwitching(false)
       }
     })
-    backgroundNavigation.current = pending
-    return pending
   }
 
   function update(value: string) {
@@ -1196,7 +1203,12 @@ export function Desktop() {
       setActivityState(prev => reduceRuntimeEvent(prev, event, result))
       if (result === 'gap') {
         setError('事件有缺口，请核对本地记录。')
-        if (!working.current) read().then(setData).catch(() => {})
+        if (!working.current) {
+          const barrier = backgroundNavigation.current
+          void barrier.then(() => read()).then(next => {
+            if (barrier === backgroundNavigation.current) setData(next)
+          }).catch(() => {})
+        }
       }
       if (event.kind === 'stop.unknown') {
         sawUnknownStopOrProcess = true
@@ -1605,7 +1617,10 @@ export function Desktop() {
         if (!confirmsChange(receipt, change)) return false
       } else {
         const id = Number(target.sourceId)
-        const next = await read({ kind: 'sessionLifecycle', id, ...change })
+        const next = await queueSelection(() => {
+          if (version !== projectNavigationVersion.current) throw new Error('选择已更改')
+          return read({ kind: 'sessionLifecycle', id, ...change })
+        })
         if (version !== projectNavigationVersion.current) return false
         setData(next)
         if (!confirmsChange(next.sessionDirectory?.find(row => row.id === id), change)) return false
@@ -1685,8 +1700,9 @@ export function Desktop() {
         setSentCancelKey(null)
         setStreamingSessionId(null)
         const revision = projectNavigationVersion.current
-        await backgroundNavigation.current
-        if (projectNavigationVersion.current === revision) {
+        const barrier = backgroundNavigation.current
+        await barrier
+        if (projectNavigationVersion.current === revision && barrier === backgroundNavigation.current) {
           const next = await read()
           const receipt = next.session === sessionId && next.turns.find(turn =>
             turn.requestId === requestId && turn.prompt === prompt)
@@ -1694,7 +1710,7 @@ export function Desktop() {
             committed = receipt.state === 'completed'
             unconfirmed = receipt.state === 'pending' || receipt.state === 'unknown'
           }
-          if (projectNavigationVersion.current === revision) setData(next)
+          if (projectNavigationVersion.current === revision && barrier === backgroundNavigation.current) setData(next)
         }
       }
     })
@@ -1786,10 +1802,12 @@ export function Desktop() {
     const start = ++latestComposerStart.current
     const navigation = projectNavigationVersion.current
     try {
-      await backgroundNavigation.current
-      if (projectNavigationVersion.current !== navigation) return false
       const known = new Set((data?.sessionDirectory ?? data?.sessions ?? []).map(item => item.id))
-      const created = await read({ kind: 'session', name: prompt.slice(0, 40), project: projectId })
+      const created = await queueSelection(async () => {
+        if (projectNavigationVersion.current !== navigation) return null
+        return read({ kind: 'session', name: prompt.slice(0, 40), project: projectId })
+      })
+      if (!created) return false
       const fresh = verifiedNewCodexSession(created, projectId, known)
       if (!fresh) throw new Error('未能确认新建会话属于所选项目，消息未发送。')
       if (projectNavigationVersion.current !== navigation) return false
@@ -1849,17 +1867,24 @@ export function Desktop() {
         return false
       }
       if (projectNavigationVersion.current !== navigation) return false
-      if (start === latestComposerStart.current && (projectId !== (data?.project ?? null) || data?.session != null)) {
-        const selectedProject = await read({ kind: 'select', project: projectId, session: null })
-        if (projectNavigationVersion.current !== navigation || selectedProject.project !== projectId) return false
-        if (start === latestComposerStart.current) setData(selectedProject)
-      }
-      if (start === latestComposerStart.current) {
-        const target = { agent, id: fresh.id }
-        setActivePreview(target)
-        rememberLocation({ view: 'session', projectId, preview: target })
-        onCreated()
-      }
+      // The starting render can predate another agent's SQLite create. Even
+      // for the same project, explicitly clear its Codex selection in order.
+      const anchored = await queueSelection(async () => {
+        if (projectNavigationVersion.current !== navigation) return false
+        if (start !== latestComposerStart.current) return true
+        const selected = await read({ kind: 'select', project: projectId, session: null })
+        if (projectNavigationVersion.current !== navigation || selected.project !== projectId ||
+            selected.session !== null) return false
+        if (start === latestComposerStart.current) {
+          const target = { agent, id: fresh.id }
+          setData(selected)
+          setActivePreview(target)
+          rememberLocation({ view: 'session', projectId, preview: target })
+          onCreated()
+        }
+        return true
+      })
+      if (!anchored || projectNavigationVersion.current !== navigation) return false
       // The model and the thinking strength are applied to the fresh session
       // before the turn starts. A failure here stops the send.
       const submitted = { text: prompt }
@@ -2035,13 +2060,15 @@ export function Desktop() {
       } finally {
         owner.settle()
         const revision = projectNavigationVersion.current
+        const barrier = backgroundNavigation.current
+        await barrier
         const next = await read()
         if (next.session === session.id && next.turns.some(turn =>
           turn.requestId === requestId && turn.state === 'completed' && turn.prompt === unresolvedTurn.prompt)) {
           setDrafts(prev => prev[session.id]?.request === requestId
             ? { ...prev, [session.id]: { text: '' } } : prev)
         }
-        if (projectNavigationVersion.current === revision) setData(next)
+        if (projectNavigationVersion.current === revision && barrier === backgroundNavigation.current) setData(next)
       }
     })
   }
@@ -2556,9 +2583,9 @@ export function Desktop() {
         onSelectProject={projectId => void select(projectId)}
         onNewConversation={() => {
           rememberLocation({ view: 'home', projectId: null })
-          if (data.project !== null || switching || navigationError) {
-            void select(null)
-          }
+          // Home is also an explicit navigation intent. A pending creation
+          // may have changed SQLite even if this render was already at home.
+          void select(null)
         }}
         onCreateProject={() => open('project')}
         onSendCodex={sendCodexMessage}
