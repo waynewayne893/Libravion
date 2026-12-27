@@ -325,6 +325,7 @@ export function Alpha2App(props: Alpha2AppProps) {
   const recentSessions = props.sessions.filter(item => !isActive(item) && !pendingKeys.has(item.key) &&
     (taskFor(item) || item.activity || item.status === 'error'))
 
+
   const composerManifest = composerAgentId ? findComposerManifest(props.manifests, composerAgentId) : undefined
 
   function navigate(next: View) {

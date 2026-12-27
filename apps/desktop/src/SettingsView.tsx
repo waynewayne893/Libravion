@@ -91,7 +91,7 @@ export function SettingsView({
               <div className="alpha2-card-row">
                 <div>
                   <strong>外观主题</strong>
-                  <small>选择 Deep Space Flight Deck 的显示方式。</small>
+                  <small>选择 Meridian Atelier 的显示方式。</small>
                 </div>
                 {appearance && onAppearance ? <AppearanceControl mode={appearance} onChange={onAppearance} /> :
                 <button type="button" className="control-chip" onClick={onToggleTheme}>

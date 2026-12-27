@@ -1,4 +1,4 @@
-/* Deep Space Flight Deck · one scroll surface, shared light and dark tokens. */
+/* Meridian Atelier · one scroll surface, shared light and dark tokens. */
 dialog.quota-dialog {
   width: min(810px, calc(100vw - 32px));
   height: min(628px, calc(100dvh - 48px));

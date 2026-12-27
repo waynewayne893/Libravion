@@ -115,8 +115,10 @@ export function HomeComposer({
           <span className="alpha2-home-mark">
             <img alt="" src={light ? lightMark : darkMark} width={24} height={24} />
           </span>
-          <h1>{projectLocked ? '在此项目开始对话' : '开始新的对话'}</h1>
-          {!projectLocked && <p>可以直接提问，也可以选择项目，预览并确认要附带的记录。</p>}
+          <h1>{projectLocked ? '在此项目开始对话' : '你的下一个创造，从这里开始'}</h1>
+          {projectLocked
+            ? <p>预览并确认要附带的记录，再开始这次对话。</p>
+            : <p className="alpha2-home-subtitle" lang="en">Your next creation starts here.</p>}
         </div>
 
         {connectionPrompt}

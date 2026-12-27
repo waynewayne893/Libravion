@@ -455,7 +455,7 @@ test('a failed send keeps the text and reports the blocked reason', async () => 
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 5)) })
   const current = r.root.findAllByType('textarea')[0]
   assert.equal(current.props.value, '保留这条输入')
-  assert.match(textOf(r.root), /开始新的对话/)
+  assert.match(textOf(r.root), /你的下一个创造，从这里开始/)
   assert.match(textOf(r.root), /所选模型未能应用，已停止发送。/)
   await act(async () => { r.unmount() })
 })

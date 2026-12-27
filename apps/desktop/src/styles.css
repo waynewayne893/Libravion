@@ -52,7 +52,7 @@ tr:hover small, tr:hover p,
 .task-row.selected small, .task-row.selected p,
 .profile-card.selected small, .profile-card.selected p { color:var(--lr-text-secondary) }
 strong,h2 { font-weight:600; color:var(--ink) }
-h1 { font-size:24px; line-height:1.35; letter-spacing:-.02em; overflow-wrap:anywhere }
+h1 { font-family:var(--lr-font-display); font-size:24px; line-height:1.35; letter-spacing:-.02em; overflow-wrap:anywhere }
 h2 { font-size:14px }
 h3 { margin:19px 8px 6px; color:var(--muted); font-size:12px; letter-spacing:.04em }
 .between,.section-title { justify-content:space-between }
@@ -69,7 +69,7 @@ h3 { margin:19px 8px 6px; color:var(--muted); font-size:12px; letter-spacing:.04
 .app { --rail:238px; height:100dvh; display:grid; grid-template-columns:var(--rail) minmax(0,1fr); grid-template-rows:40px minmax(0,1fr) 26px }
 .app.collapsed { --rail:0px }
 header { grid-column:1/-1; display:flex; align-items:center; gap:8px; padding-right:12px; background:var(--bar); border-bottom:1px solid var(--line) }
-.brand { display:flex; gap:10px; align-items:center; width:var(--rail); padding:0 14px; height:100%; background:var(--side); border-right:1px solid var(--line); font-size:15px; font-weight:600; letter-spacing:-.02em }
+.brand { display:flex; gap:10px; align-items:center; width:var(--rail); padding:0 14px; height:100%; background:var(--side); border-right:1px solid var(--line); font-family:var(--lr-font-display); font-size:15px; font-weight:600; letter-spacing:-.02em }
 .brand img { width:26px; height:26px; border:1px solid var(--border); border-radius:5px; padding:4px }
 .brand code { margin-left:auto; color:var(--muted); padding:2px 6px; border:1px solid var(--line); border-radius:4px }
 .collapsed .brand { width:auto; background:none }
