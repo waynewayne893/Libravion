@@ -1,0 +1,240 @@
+{
+  "board": {
+    "goal": {
+      "blind_safe": true,
+      "body": "Check fixture",
+      "class": "INTERNAL",
+      "confirmed": true,
+      "project": "software",
+      "to": [
+        "sim-a",
+        "sim-b",
+        "sim-v"
+      ],
+      "version": "fixture-v1"
+    },
+    "history": {
+      "blind_safe": false,
+      "body": "Previous transcript. Previous transcript. Previous transcript. Previous transcript. Previous transcript. Previous transcript. Previous transcript. Previous transcript. Previous transcript. Previous transcript. Previous transcript. Previous transcript. Previous transcript. Previous transcript. Previous transcript. Previous transcript. Previous transcript. Previous transcript. Previous transcript. Previous transcript. Previous transcript. Previous transcript. Previous transcript. Previous transcript. Previous transcript. Previous transcript. Previous transcript. Previous transcript. Previous transcript. Previous transcript. Previous transcript. Previous transcript. Previous transcript. Previous transcript. Previous transcript. Previous transcript. Previous transcript. Previous transcript. Previous transcript. Previous transcript. ",
+      "class": "INTERNAL",
+      "confirmed": true,
+      "project": "software",
+      "to": [
+        "sim-a",
+        "sim-b",
+        "sim-v"
+      ],
+      "version": "fixture-v1"
+    },
+    "limits": {
+      "blind_safe": true,
+      "body": "Read only",
+      "class": "INTERNAL",
+      "confirmed": true,
+      "project": "software",
+      "to": [
+        "sim-a",
+        "sim-b",
+        "sim-v"
+      ],
+      "version": "fixture-v1"
+    },
+    "prior": {
+      "blind_safe": false,
+      "body": "Previous opinion",
+      "class": "INTERNAL",
+      "confirmed": true,
+      "project": "software",
+      "to": [
+        "sim-a",
+        "sim-b",
+        "sim-v"
+      ],
+      "version": "fixture-v1"
+    },
+    "source": {
+      "blind_safe": true,
+      "body": "snapshot-004",
+      "class": "INTERNAL",
+      "confirmed": true,
+      "project": "software",
+      "to": [
+        "sim-a",
+        "sim-b",
+        "sim-v"
+      ],
+      "version": "fixture-v1"
+    }
+  },
+  "cards": {
+    "contract": {
+      "required": [
+        "goal",
+        "limits"
+      ],
+      "values": {
+        "history": 1,
+        "prior": 2,
+        "source": 6
+      }
+    },
+    "merge": {
+      "required": [
+        "goal",
+        "limits"
+      ],
+      "values": {
+        "history": 1,
+        "prior": 2,
+        "source": 6
+      }
+    },
+    "regression": {
+      "required": [
+        "goal",
+        "limits"
+      ],
+      "values": {
+        "history": 1,
+        "prior": 2,
+        "source": 6
+      }
+    }
+  },
+  "deadline": 80,
+  "mode": "synthetic",
+  "nodes": {
+    "sim-a": {
+      "approved": true,
+      "bids": {
+        "contract": {
+          "method": "primary",
+          "time": 8,
+          "units": 1
+        },
+        "merge": {
+          "method": "primary",
+          "time": 4,
+          "units": 1
+        },
+        "regression": {
+          "method": "primary",
+          "time": 9,
+          "units": 1
+        }
+      },
+      "bytes": 255,
+      "domain": "origin-a",
+      "pool": "a",
+      "pricing": "fixture",
+      "skills": [
+        "contract",
+        "regression",
+        "merge"
+      ],
+      "until": 100
+    },
+    "sim-b": {
+      "approved": true,
+      "bids": {
+        "contract": {
+          "method": "secondary",
+          "time": 12,
+          "units": 1
+        },
+        "merge": {
+          "method": "secondary",
+          "time": 6,
+          "units": 1
+        },
+        "regression": {
+          "method": "secondary",
+          "time": 5,
+          "units": 1
+        }
+      },
+      "bytes": 255,
+      "domain": "origin-b",
+      "pool": "b",
+      "pricing": "fixture",
+      "skills": [
+        "contract",
+        "regression",
+        "merge"
+      ],
+      "until": 100
+    },
+    "sim-v": {
+      "approved": true,
+      "bids": {},
+      "bytes": 255,
+      "domain": "origin-v",
+      "pool": "v",
+      "pricing": "fixture",
+      "skills": [
+        "verify"
+      ],
+      "until": 100
+    }
+  },
+  "now": 0,
+  "pools": {
+    "a": 4,
+    "b": 4,
+    "v": 1
+  },
+  "review": null,
+  "setup": 2,
+  "task": {
+    "data": "INTERNAL",
+    "depth": 0,
+    "explore": false,
+    "parallel_gain": "yes",
+    "project": "software",
+    "risk": "R1",
+    "slots": 2,
+    "steps": [
+      {
+        "after": [],
+        "id": "contract",
+        "needs": [
+          "contract"
+        ],
+        "reads": [
+          "snapshot"
+        ],
+        "writes": []
+      },
+      {
+        "after": [],
+        "id": "regression",
+        "needs": [
+          "regression"
+        ],
+        "reads": [
+          "snapshot"
+        ],
+        "writes": []
+      },
+      {
+        "after": [
+          "contract",
+          "regression"
+        ],
+        "id": "merge",
+        "needs": [
+          "merge"
+        ],
+        "reads": [
+          "snapshot"
+        ],
+        "writes": []
+      }
+    ],
+    "task": "software-trial",
+    "verification": "check",
+    "version": "fixture-v1"
+  },
+  "transfer": 2,
+  "work_limit": 80
+}

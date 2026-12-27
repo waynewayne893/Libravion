@@ -1,0 +1,1006 @@
+{
+  "context": {
+    "full": {
+      "bytes": 1104,
+      "ids": [
+        "goal",
+        "limits",
+        "history",
+        "prior",
+        "source"
+      ],
+      "preview": "d170521057e282bc19948735b57572b52c89dac1ff9981a60de3a10ef1ea1ea0",
+      "utility": 9
+    },
+    "trimmed": {
+      "bytes": 235,
+      "ids": [
+        "goal",
+        "limits",
+        "prior",
+        "source"
+      ],
+      "preview": "02768b1eb91dc60895478275c9e240fa25ad77eb5cc19d953e692ce921d979ef",
+      "utility": 8
+    }
+  },
+  "deadline16": {
+    "finish": 14,
+    "links": [
+      [
+        "regression",
+        "merge"
+      ]
+    ],
+    "team": [
+      "sim-a",
+      "sim-b"
+    ],
+    "total_bytes": 705,
+    "units": {
+      "a": 2,
+      "b": 1
+    },
+    "work": 21
+  },
+  "interruption": [
+    {
+      "action": "quota",
+      "after": {
+        "binding": "5c1bf53a77b620842b319242f04b187b6d6aedd511a8d8eba89bdeb81fe98162",
+        "checkpoint": "checked-item-1",
+        "dispatch": false,
+        "evaluated": 1,
+        "excluded": {
+          "contract": {
+            "sim-a": "NOT_APPROVED",
+            "sim-v": "UNKNOWN_EMPTY_OR_STALE"
+          }
+        },
+        "feasible": 1,
+        "next_attempt": 2,
+        "plan": {
+          "context": {
+            "contract": {
+              "bytes": 238,
+              "ids": [
+                "goal",
+                "limits",
+                "checkpoint",
+                "source"
+              ],
+              "preview": "197be90889f927619bda54bdfb2e16989ed93e3ee182579c6070aec0303c853e",
+              "utility": 6
+            }
+          },
+          "finish": 12,
+          "links": [],
+          "team": [
+            "sim-b"
+          ],
+          "timeline": [
+            {
+              "end": 12,
+              "owner": "sim-b",
+              "start": 0,
+              "step": "contract"
+            }
+          ],
+          "total_bytes": 238,
+          "units": {
+            "b": 1
+          },
+          "work": 12
+        },
+        "policy": "minimum",
+        "prior_rev": 5,
+        "rejected": {},
+        "simulation": true,
+        "start_offset": 5,
+        "status": "proposal"
+      },
+      "before": {
+        "dispatch": false,
+        "reason": "RECONCILE",
+        "status": "blocked"
+      },
+      "prior": "sim-a",
+      "settled": "released"
+    },
+    {
+      "action": "lost",
+      "after": {
+        "binding": "9a8c27a360943a7e5f22a1034c3b68db9906d25b3c120ffaa2da08345e6b3f97",
+        "checkpoint": "checked-item-1",
+        "dispatch": false,
+        "evaluated": 1,
+        "excluded": {
+          "contract": {
+            "sim-a": "NOT_APPROVED",
+            "sim-v": "UNKNOWN_EMPTY_OR_STALE"
+          }
+        },
+        "feasible": 1,
+        "next_attempt": 2,
+        "plan": {
+          "context": {
+            "contract": {
+              "bytes": 238,
+              "ids": [
+                "goal",
+                "limits",
+                "checkpoint",
+                "source"
+              ],
+              "preview": "197be90889f927619bda54bdfb2e16989ed93e3ee182579c6070aec0303c853e",
+              "utility": 6
+            }
+          },
+          "finish": 12,
+          "links": [],
+          "team": [
+            "sim-b"
+          ],
+          "timeline": [
+            {
+              "end": 12,
+              "owner": "sim-b",
+              "start": 0,
+              "step": "contract"
+            }
+          ],
+          "total_bytes": 238,
+          "units": {
+            "b": 1
+          },
+          "work": 12
+        },
+        "policy": "minimum",
+        "prior_rev": 5,
+        "rejected": {},
+        "simulation": true,
+        "start_offset": 5,
+        "status": "proposal"
+      },
+      "before": {
+        "dispatch": false,
+        "reason": "RECONCILE",
+        "status": "blocked"
+      },
+      "prior": "sim-a",
+      "settled": "released"
+    },
+    {
+      "action": "pause",
+      "after": {
+        "binding": "5a323db2b8aa67eb80e35a569b255563b68df0a5eb0f6e13cb5ab0e42a8b2723",
+        "checkpoint": "checked-item-1",
+        "dispatch": false,
+        "evaluated": 1,
+        "excluded": {
+          "contract": {
+            "sim-a": "NOT_APPROVED",
+            "sim-v": "UNKNOWN_EMPTY_OR_STALE"
+          }
+        },
+        "feasible": 1,
+        "next_attempt": 2,
+        "plan": {
+          "context": {
+            "contract": {
+              "bytes": 238,
+              "ids": [
+                "goal",
+                "limits",
+                "checkpoint",
+                "source"
+              ],
+              "preview": "197be90889f927619bda54bdfb2e16989ed93e3ee182579c6070aec0303c853e",
+              "utility": 6
+            }
+          },
+          "finish": 12,
+          "links": [],
+          "team": [
+            "sim-b"
+          ],
+          "timeline": [
+            {
+              "end": 12,
+              "owner": "sim-b",
+              "start": 0,
+              "step": "contract"
+            }
+          ],
+          "total_bytes": 238,
+          "units": {
+            "b": 1
+          },
+          "work": 12
+        },
+        "policy": "minimum",
+        "prior_rev": 5,
+        "rejected": {},
+        "simulation": true,
+        "start_offset": 5,
+        "status": "proposal"
+      },
+      "before": {
+        "dispatch": false,
+        "reason": "RECONCILE",
+        "status": "blocked"
+      },
+      "prior": "sim-a",
+      "settled": "released"
+    },
+    {
+      "action": "cancel",
+      "after": {
+        "dispatch": false,
+        "reason": "RECONCILE",
+        "status": "blocked"
+      },
+      "before": {
+        "dispatch": false,
+        "reason": "RECONCILE",
+        "status": "blocked"
+      },
+      "prior": "sim-a",
+      "settled": "cancelled"
+    },
+    {
+      "action": "revoke",
+      "after": {
+        "dispatch": false,
+        "reason": "RECONCILE",
+        "status": "blocked"
+      },
+      "before": {
+        "dispatch": false,
+        "reason": "RECONCILE",
+        "status": "blocked"
+      },
+      "prior": "sim-a",
+      "settled": "cancelled"
+    }
+  ],
+  "kind": "SYNTHETIC_ONLY",
+  "ledger": {
+    "acceptance": "pending",
+    "attempt": 2,
+    "events": [
+      "register",
+      "claim",
+      "started",
+      "quota",
+      "settle",
+      "claim",
+      "started",
+      "finish",
+      "review"
+    ],
+    "review": "passed",
+    "simulation": true,
+    "state": "succeeded",
+    "takeover_before_stop": "refused",
+    "task": "studio-small"
+  },
+  "matrix": {
+    "economics": {
+      "minimum": {
+        "finish": 15,
+        "links": [],
+        "team": [
+          "sim-a"
+        ],
+        "total_bytes": 708,
+        "units": {
+          "a": 3
+        },
+        "work": 15
+      },
+      "parallel": {
+        "finish": 12,
+        "links": [
+          [
+            "deduplicate",
+            "merge"
+          ]
+        ],
+        "team": [
+          "sim-a",
+          "sim-b"
+        ],
+        "total_bytes": 708,
+        "units": {
+          "a": 2,
+          "b": 1
+        },
+        "work": 18
+      },
+      "review": {
+        "finish": 25,
+        "links": [
+          [
+            "merge",
+            "audit"
+          ]
+        ],
+        "team": [
+          "sim-a",
+          "sim-v"
+        ],
+        "total_bytes": 901,
+        "units": {
+          "a": 3,
+          "v": 1
+        },
+        "work": 25
+      },
+      "sequence": {
+        "finish": 16,
+        "links": [
+          [
+            "deduplicate",
+            "merge"
+          ]
+        ],
+        "team": [
+          "sim-a",
+          "sim-b"
+        ],
+        "total_bytes": 708,
+        "units": {
+          "a": 2,
+          "b": 1
+        },
+        "work": 18
+      },
+      "single": {
+        "finish": 15,
+        "links": [],
+        "team": [
+          "sim-a"
+        ],
+        "total_bytes": 708,
+        "units": {
+          "a": 3
+        },
+        "work": 15
+      }
+    },
+    "market": {
+      "minimum": {
+        "finish": 29,
+        "links": [],
+        "team": [
+          "sim-a"
+        ],
+        "total_bytes": 699,
+        "units": {
+          "a": 3
+        },
+        "work": 29
+      },
+      "parallel": {
+        "finish": 19,
+        "links": [
+          [
+            "counterexample",
+            "merge"
+          ]
+        ],
+        "team": [
+          "sim-a",
+          "sim-b"
+        ],
+        "total_bytes": 699,
+        "units": {
+          "a": 2,
+          "b": 1
+        },
+        "work": 30
+      },
+      "review": {
+        "finish": 39,
+        "links": [
+          [
+            "merge",
+            "audit"
+          ]
+        ],
+        "team": [
+          "sim-a",
+          "sim-v"
+        ],
+        "total_bytes": 889,
+        "units": {
+          "a": 3,
+          "v": 1
+        },
+        "work": 39
+      },
+      "sequence": {
+        "finish": 28,
+        "links": [
+          [
+            "counterexample",
+            "merge"
+          ]
+        ],
+        "team": [
+          "sim-a",
+          "sim-b"
+        ],
+        "total_bytes": 699,
+        "units": {
+          "a": 2,
+          "b": 1
+        },
+        "work": 30
+      },
+      "single": {
+        "finish": 29,
+        "links": [],
+        "team": [
+          "sim-a"
+        ],
+        "total_bytes": 699,
+        "units": {
+          "a": 3
+        },
+        "work": 29
+      }
+    },
+    "math": {
+      "minimum": {
+        "finish": 26,
+        "links": [],
+        "team": [
+          "sim-a"
+        ],
+        "total_bytes": 693,
+        "units": {
+          "a": 3
+        },
+        "work": 26
+      },
+      "parallel": {
+        "finish": 17,
+        "links": [
+          [
+            "boundary",
+            "merge"
+          ]
+        ],
+        "team": [
+          "sim-a",
+          "sim-b"
+        ],
+        "total_bytes": 693,
+        "units": {
+          "a": 2,
+          "b": 1
+        },
+        "work": 26
+      },
+      "review": {
+        "finish": 39,
+        "links": [
+          [
+            "merge",
+            "audit"
+          ]
+        ],
+        "team": [
+          "sim-a",
+          "sim-v"
+        ],
+        "total_bytes": 881,
+        "units": {
+          "a": 3,
+          "v": 1
+        },
+        "work": 39
+      },
+      "sequence": {
+        "finish": 24,
+        "links": [
+          [
+            "boundary",
+            "merge"
+          ]
+        ],
+        "team": [
+          "sim-a",
+          "sim-b"
+        ],
+        "total_bytes": 693,
+        "units": {
+          "a": 2,
+          "b": 1
+        },
+        "work": 26
+      },
+      "single": {
+        "finish": 26,
+        "links": [],
+        "team": [
+          "sim-a"
+        ],
+        "total_bytes": 693,
+        "units": {
+          "a": 3
+        },
+        "work": 26
+      }
+    },
+    "personal": {
+      "minimum": {
+        "finish": 8,
+        "links": [],
+        "team": [
+          "sim-a"
+        ],
+        "total_bytes": 705,
+        "units": {
+          "a": 3
+        },
+        "work": 8
+      },
+      "parallel": {
+        "finish": 9,
+        "links": [
+          [
+            "capacity",
+            "merge"
+          ]
+        ],
+        "team": [
+          "sim-a",
+          "sim-b"
+        ],
+        "total_bytes": 705,
+        "units": {
+          "a": 2,
+          "b": 1
+        },
+        "work": 13
+      },
+      "review": {
+        "finish": 14,
+        "links": [
+          [
+            "merge",
+            "audit"
+          ]
+        ],
+        "team": [
+          "sim-a",
+          "sim-v"
+        ],
+        "total_bytes": 897,
+        "units": {
+          "a": 3,
+          "v": 1
+        },
+        "work": 14
+      },
+      "sequence": {
+        "finish": 11,
+        "links": [
+          [
+            "deadlines",
+            "merge"
+          ]
+        ],
+        "team": [
+          "sim-a",
+          "sim-b"
+        ],
+        "total_bytes": 705,
+        "units": {
+          "a": 2,
+          "b": 1
+        },
+        "work": 13
+      },
+      "single": {
+        "finish": 8,
+        "links": [],
+        "team": [
+          "sim-a"
+        ],
+        "total_bytes": 705,
+        "units": {
+          "a": 3
+        },
+        "work": 8
+      }
+    },
+    "software": {
+      "minimum": {
+        "finish": 21,
+        "links": [],
+        "team": [
+          "sim-a"
+        ],
+        "total_bytes": 705,
+        "units": {
+          "a": 3
+        },
+        "work": 21
+      },
+      "parallel": {
+        "finish": 14,
+        "links": [
+          [
+            "regression",
+            "merge"
+          ]
+        ],
+        "team": [
+          "sim-a",
+          "sim-b"
+        ],
+        "total_bytes": 705,
+        "units": {
+          "a": 2,
+          "b": 1
+        },
+        "work": 21
+      },
+      "review": {
+        "finish": 30,
+        "links": [
+          [
+            "merge",
+            "audit"
+          ]
+        ],
+        "team": [
+          "sim-a",
+          "sim-v"
+        ],
+        "total_bytes": 897,
+        "units": {
+          "a": 3,
+          "v": 1
+        },
+        "work": 30
+      },
+      "sequence": {
+        "finish": 21,
+        "links": [
+          [
+            "regression",
+            "merge"
+          ]
+        ],
+        "team": [
+          "sim-a",
+          "sim-b"
+        ],
+        "total_bytes": 705,
+        "units": {
+          "a": 2,
+          "b": 1
+        },
+        "work": 21
+      },
+      "single": {
+        "finish": 21,
+        "links": [],
+        "team": [
+          "sim-a"
+        ],
+        "total_bytes": 705,
+        "units": {
+          "a": 3
+        },
+        "work": 21
+      }
+    },
+    "website": {
+      "minimum": {
+        "finish": 8,
+        "links": [],
+        "team": [
+          "sim-a"
+        ],
+        "total_bytes": 702,
+        "units": {
+          "a": 3
+        },
+        "work": 8
+      },
+      "parallel": {
+        "finish": 9,
+        "links": [
+          [
+            "links",
+            "merge"
+          ]
+        ],
+        "team": [
+          "sim-a",
+          "sim-b"
+        ],
+        "total_bytes": 702,
+        "units": {
+          "a": 2,
+          "b": 1
+        },
+        "work": 12
+      },
+      "review": {
+        "finish": 15,
+        "links": [
+          [
+            "merge",
+            "audit"
+          ]
+        ],
+        "team": [
+          "sim-a",
+          "sim-v"
+        ],
+        "total_bytes": 893,
+        "units": {
+          "a": 3,
+          "v": 1
+        },
+        "work": 15
+      },
+      "sequence": {
+        "finish": 10,
+        "links": [
+          [
+            "links",
+            "merge"
+          ]
+        ],
+        "team": [
+          "sim-a",
+          "sim-b"
+        ],
+        "total_bytes": 702,
+        "units": {
+          "a": 2,
+          "b": 1
+        },
+        "work": 12
+      },
+      "single": {
+        "finish": 8,
+        "links": [],
+        "team": [
+          "sim-a"
+        ],
+        "total_bytes": 702,
+        "units": {
+          "a": 3
+        },
+        "work": 8
+      }
+    }
+  },
+  "scarce": {
+    "binding": "3d3cc8dcf192e3717e58ed1680378c6b39e876d8fb51255e599759fc84f5d6b4",
+    "dispatch": false,
+    "evaluated": 4,
+    "excluded": {
+      "contract": {
+        "sim-v": "NO_MATCH"
+      },
+      "merge": {
+        "sim-b": "NO_MATCH",
+        "sim-v": "NO_MATCH"
+      },
+      "regression": {
+        "sim-v": "NO_MATCH"
+      }
+    },
+    "feasible": 1,
+    "plan": {
+      "context": {
+        "contract": {
+          "bytes": 235,
+          "ids": [
+            "goal",
+            "limits",
+            "prior",
+            "source"
+          ],
+          "preview": "89672251d789519bc028d354e793ad564f19625143053f69063dde34cdb2b312",
+          "utility": 8
+        },
+        "merge": {
+          "bytes": 235,
+          "ids": [
+            "goal",
+            "limits",
+            "prior",
+            "source"
+          ],
+          "preview": "02768b1eb91dc60895478275c9e240fa25ad77eb5cc19d953e692ce921d979ef",
+          "utility": 8
+        },
+        "regression": {
+          "bytes": 235,
+          "ids": [
+            "goal",
+            "limits",
+            "prior",
+            "source"
+          ],
+          "preview": "89672251d789519bc028d354e793ad564f19625143053f69063dde34cdb2b312",
+          "utility": 8
+        }
+      },
+      "finish": 25,
+      "links": [
+        [
+          "contract",
+          "merge"
+        ],
+        [
+          "regression",
+          "merge"
+        ]
+      ],
+      "team": [
+        "sim-a",
+        "sim-b"
+      ],
+      "timeline": [
+        {
+          "end": 14,
+          "owner": "sim-b",
+          "start": 2,
+          "step": "contract"
+        },
+        {
+          "end": 19,
+          "owner": "sim-b",
+          "start": 14,
+          "step": "regression"
+        },
+        {
+          "end": 25,
+          "owner": "sim-a",
+          "start": 21,
+          "step": "merge"
+        }
+      ],
+      "total_bytes": 705,
+      "units": {
+        "a": 1,
+        "b": 2
+      },
+      "work": 27
+    },
+    "policy": "minimum",
+    "rejected": {
+      "POOL_LIMIT": 3
+    },
+    "simulation": true,
+    "status": "proposal"
+  },
+  "transfer_sweep": [
+    [
+      0,
+      14,
+      19,
+      [
+        "sim-a",
+        "sim-b"
+      ]
+    ],
+    [
+      1,
+      14,
+      20,
+      [
+        "sim-a",
+        "sim-b"
+      ]
+    ],
+    [
+      2,
+      14,
+      21,
+      [
+        "sim-a",
+        "sim-b"
+      ]
+    ],
+    [
+      3,
+      14,
+      22,
+      [
+        "sim-a",
+        "sim-b"
+      ]
+    ],
+    [
+      4,
+      15,
+      23,
+      [
+        "sim-a",
+        "sim-b"
+      ]
+    ],
+    [
+      5,
+      16,
+      24,
+      [
+        "sim-a",
+        "sim-b"
+      ]
+    ],
+    [
+      6,
+      17,
+      25,
+      [
+        "sim-a",
+        "sim-b"
+      ]
+    ],
+    [
+      7,
+      18,
+      26,
+      [
+        "sim-a",
+        "sim-b"
+      ]
+    ],
+    [
+      8,
+      19,
+      27,
+      [
+        "sim-a",
+        "sim-b"
+      ]
+    ],
+    [
+      9,
+      20,
+      28,
+      [
+        "sim-a",
+        "sim-b"
+      ]
+    ],
+    [
+      10,
+      21,
+      29,
+      [
+        "sim-a"
+      ]
+    ],
+    [
+      11,
+      22,
+      30,
+      [
+        "sim-a"
+      ]
+    ],
+    [
+      12,
+      23,
+      31,
+      [
+        "sim-a"
+      ]
+    ]
+  ]
+}

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Task Relay"
+  short_description: "Route work and safely transfer a bounded task across agents"
+  default_prompt: "Use $task-relay to compare the smallest eligible plans and prepare a human-reviewed handoff without dispatching workers."

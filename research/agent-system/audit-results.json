@@ -1,0 +1,120 @@
+{
+  "shared_omission": {
+    "agreed": true,
+    "correct": false,
+    "frozen_input_matches": false
+  },
+  "simulation": true,
+  "trials": [
+    {
+      "answer": [
+        4,
+        13
+      ],
+      "producer": "raw",
+      "repeat_flags": false,
+      "separate_flags": false,
+      "target": "raw",
+      "wrong": false
+    },
+    {
+      "answer": [
+        3,
+        10
+      ],
+      "producer": "dedup",
+      "repeat_flags": false,
+      "separate_flags": true,
+      "target": "raw",
+      "wrong": true
+    },
+    {
+      "answer": [
+        3,
+        8
+      ],
+      "producer": "passed-only",
+      "repeat_flags": false,
+      "separate_flags": true,
+      "target": "raw",
+      "wrong": true
+    },
+    {
+      "answer": [
+        3,
+        11
+      ],
+      "producer": "drop-last",
+      "repeat_flags": false,
+      "separate_flags": true,
+      "target": "raw",
+      "wrong": true
+    },
+    {
+      "answer": [
+        5,
+        16
+      ],
+      "producer": "repeat-first",
+      "repeat_flags": false,
+      "separate_flags": true,
+      "target": "raw",
+      "wrong": true
+    },
+    {
+      "answer": [
+        4,
+        13
+      ],
+      "producer": "raw",
+      "repeat_flags": false,
+      "separate_flags": true,
+      "target": "dedup",
+      "wrong": true
+    },
+    {
+      "answer": [
+        3,
+        10
+      ],
+      "producer": "dedup",
+      "repeat_flags": false,
+      "separate_flags": false,
+      "target": "dedup",
+      "wrong": false
+    },
+    {
+      "answer": [
+        3,
+        8
+      ],
+      "producer": "passed-only",
+      "repeat_flags": false,
+      "separate_flags": true,
+      "target": "dedup",
+      "wrong": true
+    },
+    {
+      "answer": [
+        3,
+        11
+      ],
+      "producer": "drop-last",
+      "repeat_flags": false,
+      "separate_flags": true,
+      "target": "dedup",
+      "wrong": true
+    },
+    {
+      "answer": [
+        5,
+        16
+      ],
+      "producer": "repeat-first",
+      "repeat_flags": false,
+      "separate_flags": true,
+      "target": "dedup",
+      "wrong": true
+    }
+  ]
+}

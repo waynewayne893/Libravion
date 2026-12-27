@@ -1,0 +1,25 @@
+{
+  "project": "studio",
+  "task": "studio-small",
+  "version": "beaeff3dc79dd4246d5cfd8b38821f0e09ebef1c",
+  "risk": "R1",
+  "data": "INTERNAL",
+  "verification": "check",
+  "parallel_gain": "unknown",
+  "explore": false,
+  "depth": 0,
+  "slots": 1,
+  "steps": [
+    {
+      "id": "image-count",
+      "needs": [
+        "html"
+      ],
+      "after": [],
+      "reads": [
+        "projects"
+      ],
+      "writes": []
+    }
+  ]
+}

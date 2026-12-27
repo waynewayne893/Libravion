@@ -1,0 +1,407 @@
+{
+  "studio-small": {
+    "project": "studio",
+    "task": "studio-small",
+    "version": "beaeff3dc79dd4246d5cfd8b38821f0e09ebef1c",
+    "risk": "R1",
+    "data": "INTERNAL",
+    "verification": "check",
+    "parallel_gain": "unknown",
+    "explore": false,
+    "depth": 0,
+    "slots": 1,
+    "steps": [
+      {
+        "id": "image-count",
+        "needs": [
+          "html"
+        ],
+        "after": [],
+        "reads": [
+          "projects"
+        ],
+        "writes": []
+      }
+    ]
+  },
+  "studio-large": {
+    "project": "studio",
+    "task": "studio-large",
+    "version": "beaeff3dc79dd4246d5cfd8b38821f0e09ebef1c",
+    "risk": "R2",
+    "data": "INTERNAL",
+    "verification": "independent",
+    "parallel_gain": "yes",
+    "explore": false,
+    "depth": 0,
+    "slots": 2,
+    "steps": [
+      {
+        "id": "draft",
+        "needs": [
+          "html"
+        ],
+        "after": [],
+        "reads": [
+          "projects"
+        ],
+        "writes": [
+          "working-copy"
+        ]
+      },
+      {
+        "id": "sitemap",
+        "needs": [
+          "url"
+        ],
+        "after": [],
+        "reads": [
+          "sitemap"
+        ],
+        "writes": []
+      },
+      {
+        "id": "integration",
+        "needs": [
+          "diff"
+        ],
+        "after": [
+          "draft",
+          "sitemap"
+        ],
+        "reads": [
+          "working-copy",
+          "sitemap"
+        ],
+        "writes": []
+      }
+    ]
+  },
+  "studio-quota": {
+    "project": "studio",
+    "task": "studio-quota",
+    "version": "beaeff3dc79dd4246d5cfd8b38821f0e09ebef1c",
+    "risk": "R1",
+    "data": "INTERNAL",
+    "verification": "check",
+    "parallel_gain": "unknown",
+    "explore": false,
+    "depth": 0,
+    "slots": 1,
+    "steps": [
+      {
+        "id": "image-count",
+        "needs": [
+          "html"
+        ],
+        "after": [],
+        "reads": [
+          "projects"
+        ],
+        "writes": []
+      },
+      {
+        "id": "recheck",
+        "needs": [
+          "readback"
+        ],
+        "after": [
+          "image-count"
+        ],
+        "reads": [
+          "projects"
+        ],
+        "writes": []
+      }
+    ]
+  },
+  "paper-small": {
+    "project": "paper",
+    "task": "paper-small",
+    "version": "18548e46c415563a1efd0fce341caf8ef0c910598b1157ee321614c41cf42e05",
+    "risk": "R1",
+    "data": "RESTRICTED",
+    "verification": "check",
+    "parallel_gain": "unknown",
+    "explore": false,
+    "depth": 0,
+    "slots": 1,
+    "steps": [
+      {
+        "id": "source-match",
+        "needs": [
+          "checksum"
+        ],
+        "after": [],
+        "reads": [
+          "manuscript"
+        ],
+        "writes": []
+      }
+    ]
+  },
+  "paper-large": {
+    "project": "paper",
+    "task": "paper-large",
+    "version": "18548e46c415563a1efd0fce341caf8ef0c910598b1157ee321614c41cf42e05",
+    "risk": "R1",
+    "data": "RESTRICTED",
+    "verification": "independent",
+    "parallel_gain": "unknown",
+    "explore": false,
+    "depth": 0,
+    "slots": 2,
+    "steps": [
+      {
+        "id": "bound",
+        "needs": [
+          "theory"
+        ],
+        "after": [],
+        "reads": [
+          "claim",
+          "certificate"
+        ],
+        "writes": []
+      }
+    ]
+  },
+  "paper-quota": {
+    "project": "paper",
+    "task": "paper-quota",
+    "version": "18548e46c415563a1efd0fce341caf8ef0c910598b1157ee321614c41cf42e05",
+    "risk": "R1",
+    "data": "RESTRICTED",
+    "verification": "check",
+    "parallel_gain": "unknown",
+    "explore": false,
+    "depth": 0,
+    "slots": 1,
+    "steps": [
+      {
+        "id": "source-match",
+        "needs": [
+          "checksum"
+        ],
+        "after": [],
+        "reads": [
+          "manuscript"
+        ],
+        "writes": []
+      },
+      {
+        "id": "recheck",
+        "needs": [
+          "readback"
+        ],
+        "after": [
+          "source-match"
+        ],
+        "reads": [
+          "manuscript"
+        ],
+        "writes": []
+      }
+    ]
+  },
+  "venture-small": {
+    "project": "venture",
+    "task": "venture-small",
+    "version": "1531bed04bcf5cf2a1a75b5317288cd42962681bd8ee01852a21620c53dacf84",
+    "risk": "R1",
+    "data": "INTERNAL",
+    "verification": "check",
+    "parallel_gain": "unknown",
+    "explore": false,
+    "depth": 0,
+    "slots": 1,
+    "steps": [
+      {
+        "id": "classify",
+        "needs": [
+          "source"
+        ],
+        "after": [],
+        "reads": [
+          "memo"
+        ],
+        "writes": []
+      }
+    ]
+  },
+  "venture-large": {
+    "project": "venture",
+    "task": "venture-large",
+    "version": "1531bed04bcf5cf2a1a75b5317288cd42962681bd8ee01852a21620c53dacf84",
+    "risk": "R1",
+    "data": "INTERNAL",
+    "verification": "human",
+    "parallel_gain": "unknown",
+    "explore": true,
+    "depth": 0,
+    "slots": 2,
+    "steps": [
+      {
+        "id": "hypothesis",
+        "needs": [
+          "market"
+        ],
+        "after": [],
+        "reads": [
+          "matrix"
+        ],
+        "writes": []
+      },
+      {
+        "id": "disproof",
+        "needs": [
+          "interview"
+        ],
+        "after": [
+          "hypothesis"
+        ],
+        "reads": [
+          "matrix"
+        ],
+        "writes": []
+      }
+    ]
+  },
+  "venture-quota": {
+    "project": "venture",
+    "task": "venture-quota",
+    "version": "1531bed04bcf5cf2a1a75b5317288cd42962681bd8ee01852a21620c53dacf84",
+    "risk": "R1",
+    "data": "INTERNAL",
+    "verification": "check",
+    "parallel_gain": "unknown",
+    "explore": false,
+    "depth": 0,
+    "slots": 1,
+    "steps": [
+      {
+        "id": "classify",
+        "needs": [
+          "source"
+        ],
+        "after": [],
+        "reads": [
+          "memo"
+        ],
+        "writes": []
+      },
+      {
+        "id": "recheck",
+        "needs": [
+          "readback"
+        ],
+        "after": [
+          "classify"
+        ],
+        "reads": [
+          "memo"
+        ],
+        "writes": []
+      }
+    ]
+  },
+  "libravion-small": {
+    "project": "libravion",
+    "task": "libravion-small",
+    "version": "532a86d034d30dfacb89418eca9415681bf0078e",
+    "risk": "R1",
+    "data": "PUBLIC",
+    "verification": "check",
+    "parallel_gain": "unknown",
+    "explore": false,
+    "depth": 0,
+    "slots": 1,
+    "steps": [
+      {
+        "id": "compare",
+        "needs": [
+          "metadata"
+        ],
+        "after": [],
+        "reads": [
+          "head"
+        ],
+        "writes": []
+      }
+    ]
+  },
+  "libravion-large": {
+    "project": "libravion",
+    "task": "libravion-large",
+    "version": "532a86d034d30dfacb89418eca9415681bf0078e",
+    "risk": "R1",
+    "data": "PUBLIC",
+    "verification": "independent",
+    "parallel_gain": "yes",
+    "explore": false,
+    "depth": 0,
+    "slots": 2,
+    "steps": [
+      {
+        "id": "mac",
+        "needs": [
+          "mac-check"
+        ],
+        "after": [],
+        "reads": [
+          "head"
+        ],
+        "writes": []
+      },
+      {
+        "id": "windows",
+        "needs": [
+          "win-check"
+        ],
+        "after": [],
+        "reads": [
+          "head"
+        ],
+        "writes": []
+      }
+    ]
+  },
+  "libravion-quota": {
+    "project": "libravion",
+    "task": "libravion-quota",
+    "version": "532a86d034d30dfacb89418eca9415681bf0078e",
+    "risk": "R1",
+    "data": "PUBLIC",
+    "verification": "check",
+    "parallel_gain": "unknown",
+    "explore": false,
+    "depth": 0,
+    "slots": 1,
+    "steps": [
+      {
+        "id": "compare",
+        "needs": [
+          "metadata"
+        ],
+        "after": [],
+        "reads": [
+          "head"
+        ],
+        "writes": []
+      },
+      {
+        "id": "recheck",
+        "needs": [
+          "readback"
+        ],
+        "after": [
+          "compare"
+        ],
+        "reads": [
+          "head"
+        ],
+        "writes": []
+      }
+    ]
+  }
+}
