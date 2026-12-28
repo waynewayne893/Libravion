@@ -1,5 +1,7 @@
 # Agent System 独立审计报告（PR #56 @ `365b6fb`）
 
+> 最新追加独立复验：[PR #56 × Build 324](Agent-System-Build324-Independent-Review.md)。以下为保留的 Build 322 原报告（`4f778605`）；其原始结果不代表最新 Build 324，复验及更新判断请见追加报告。
+
 - **审计日期**：2026-12-28（UTC）
 - **仓库**：`waynewayne893/Libravion`
 - **审计对象**：PR #56（分支 `codex/agent-system-research`）

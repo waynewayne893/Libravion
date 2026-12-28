@@ -1,0 +1,215 @@
+=== reproduction ===
+Python 3.12.16
+v24.24.0
+test_cycle (test_bridge.Bridge.test_cycle) ... ok
+test_join (test_bridge.Bridge.test_join) ... ok
+test_leak (test_bridge.Bridge.test_leak) ... ok
+test_nested (test_bridge.Bridge.test_nested) ... ok
+test_no_echo (test_bridge.Bridge.test_no_echo) ... ok
+test_split (test_bridge.Bridge.test_split) ... ok
+test_blind_reassignment (test_field.Native.test_blind_reassignment) ... ok
+test_cli (test_field.Native.test_cli) ... ok
+test_comparison (test_field.Native.test_comparison) ... ok
+test_indirect_join (test_field.Native.test_indirect_join) ... ok
+test_manifest (test_field.Native.test_manifest) ... ok
+test_minimum (test_field.Native.test_minimum) ... ok
+test_paired_contract (test_field.Native.test_paired_contract) ... ok
+test_reject_hidden_fields_and_stale (test_field.Native.test_reject_hidden_fields_and_stale) ... ok
+test_resume_gates (test_field.Native.test_resume_gates) ... ok
+test_reverse (test_field.Native.test_reverse) ... ok
+test_role_guards (test_field.Native.test_role_guards) ... ok
+test_sequential_isolation (test_field.Native.test_sequential_isolation) ... ok
+test_web_counterexamples (test_field.Native.test_web_counterexamples) ... ok
+test_bytes_and_digest (test_planner.Planning.test_bytes_and_digest) ... ok
+test_conflicts (test_planner.Planning.test_conflicts) ... ok
+test_context_mandatory (test_planner.Planning.test_context_mandatory) ... ok
+test_cycle (test_planner.Planning.test_cycle) ... ok
+test_faults (test_planner.Planning.test_faults) ... ok
+test_human_gate (test_planner.Planning.test_human_gate) ... ok
+test_independence (test_planner.Planning.test_independence) ... ok
+test_no_parallel_default (test_planner.Planning.test_no_parallel_default) ... ok
+test_no_real (test_planner.Planning.test_no_real) ... ok
+test_optional (test_planner.Planning.test_optional) ... ok
+test_quota_resume (test_planner.Planning.test_quota_resume) ... ok
+test_reproduce (test_planner.Planning.test_reproduce) ... ok
+test_review_scope (test_planner.Planning.test_review_scope) ... ok
+test_revoke (test_planner.Planning.test_revoke) ... ok
+test_schedule_properties (test_planner.Planning.test_schedule_properties) ... ok
+test_search_cap (test_planner.Planning.test_search_cap) ... ok
+test_serial_oracle (test_planner.Planning.test_serial_oracle) ... ok
+test_settled_but_deadline (test_planner.Planning.test_settled_but_deadline) ... ok
+test_shared_outage (test_planner.Planning.test_shared_outage) ... ok
+test_shared_pool (test_planner.Planning.test_shared_pool) ... ok
+test_team_size_versus_time (test_planner.Planning.test_team_size_versus_time) ... ok
+test_unknown_quota_or_stale (test_planner.Planning.test_unknown_quota_or_stale) ... ok
+
+----------------------------------------------------------------------
+Ran 41 tests in 1.128s
+
+OK
+discovery_rc=0
+test_all_candidates_unknown_or_ineligible (__main__.Journal.test_all_candidates_unknown_or_ineligible) ... ok
+test_cancel (__main__.Journal.test_cancel) ... ok
+test_changed_or_expired (__main__.Journal.test_changed_or_expired) ... ok
+test_crash_between_intent_and_ack (__main__.Journal.test_crash_between_intent_and_ack) ... ok
+test_cross_task_write_conflict (__main__.Journal.test_cross_task_write_conflict) ... ok
+test_disclosure_change (__main__.Journal.test_disclosure_change) ... ok
+test_minimal_context (__main__.Journal.test_minimal_context) ... ok
+test_no_remote_or_secret (__main__.Journal.test_no_remote_or_secret) ... ok
+test_pause_and_failed_budget (__main__.Journal.test_pause_and_failed_budget) ... ok
+test_replay_including_late_replay (__main__.Journal.test_replay_including_late_replay) ... ok
+test_review_and_rejection (__main__.Journal.test_review_and_rejection) ... ok
+test_revocation_overrides_pause (__main__.Journal.test_revocation_overrides_pause) ... ok
+test_revoke (__main__.Journal.test_revoke) ... ok
+test_secret_context_rejected (__main__.Journal.test_secret_context_rejected) ... ok
+test_stale_or_unapproved (__main__.Journal.test_stale_or_unapproved) ... ok
+test_two_connections_one_owner (__main__.Journal.test_two_connections_one_owner) ... ok
+test_unavailable_or_bad_approval (__main__.Journal.test_unavailable_or_bad_approval) ... ok
+test_unknown_and_late_events (__main__.Journal.test_unknown_and_late_events) ... ok
+test_cli_controls (__main__.Planning.test_cli_controls) ... ok
+test_eight_plans (__main__.Planning.test_eight_plans) ... ok
+test_human_and_no_gain (__main__.Planning.test_human_and_no_gain) ... ok
+test_no_recursion (__main__.Planning.test_no_recursion) ... ok
+test_quota_scenarios (__main__.Planning.test_quota_scenarios) ... ok
+test_read_write_collision (__main__.Planning.test_read_write_collision) ... ok
+test_resource_bounds (__main__.Planning.test_resource_bounds) ... ok
+test_unsafe_graph (__main__.Planning.test_unsafe_graph) ... ok
+
+----------------------------------------------------------------------
+Ran 26 tests in 0.261s
+
+OK
+baseline_rc=0
+generation_rc=0
+cmp_rc=0
+6943552e67529c9777856ef7351be0154e9f4d4cff6196414a38572c4aad44b0  ../../../evidence/reproduced-example.json
+6943552e67529c9777856ef7351be0154e9f4d4cff6196414a38572c4aad44b0  example.json
+generation_rc=0
+cmp_rc=0
+a16e51c19dd8b34e0b5fe2fa534025eb7529ae7a2b0a3580e73e3fc071fe06aa  ../../../evidence/reproduced-results.json
+a16e51c19dd8b34e0b5fe2fa534025eb7529ae7a2b0a3580e73e3fc071fe06aa  results.json
+generation_rc=0
+cmp_rc=0
+68b136e300c1573467a6b0fcf188a3a5c9eefd8dfed1987b55431ccd74ec1118  ../../../evidence/reproduced-audit-results.json
+68b136e300c1573467a6b0fcf188a3a5c9eefd8dfed1987b55431ccd74ec1118  audit-results.json
+
+=== standalone ===
+standalone copy: outside all repo roots
+.........................................
+----------------------------------------------------------------------
+Ran 41 tests in 1.514s
+
+OK
+test_all_candidates_unknown_or_ineligible (__main__.Journal.test_all_candidates_unknown_or_ineligible) ... ok
+test_cancel (__main__.Journal.test_cancel) ... ok
+test_changed_or_expired (__main__.Journal.test_changed_or_expired) ... ok
+test_crash_between_intent_and_ack (__main__.Journal.test_crash_between_intent_and_ack) ... ok
+test_cross_task_write_conflict (__main__.Journal.test_cross_task_write_conflict) ... ok
+test_disclosure_change (__main__.Journal.test_disclosure_change) ... ok
+test_minimal_context (__main__.Journal.test_minimal_context) ... ok
+test_no_remote_or_secret (__main__.Journal.test_no_remote_or_secret) ... ok
+test_pause_and_failed_budget (__main__.Journal.test_pause_and_failed_budget) ... ok
+test_replay_including_late_replay (__main__.Journal.test_replay_including_late_replay) ... ok
+test_review_and_rejection (__main__.Journal.test_review_and_rejection) ... ok
+test_revocation_overrides_pause (__main__.Journal.test_revocation_overrides_pause) ... ok
+test_revoke (__main__.Journal.test_revoke) ... ok
+test_secret_context_rejected (__main__.Journal.test_secret_context_rejected) ... ok
+test_stale_or_unapproved (__main__.Journal.test_stale_or_unapproved) ... ok
+test_two_connections_one_owner (__main__.Journal.test_two_connections_one_owner) ... ok
+test_unavailable_or_bad_approval (__main__.Journal.test_unavailable_or_bad_approval) ... ok
+test_unknown_and_late_events (__main__.Journal.test_unknown_and_late_events) ... ok
+test_cli_controls (__main__.Planning.test_cli_controls) ... ok
+test_eight_plans (__main__.Planning.test_eight_plans) ... ok
+test_human_and_no_gain (__main__.Planning.test_human_and_no_gain) ... ok
+test_no_recursion (__main__.Planning.test_no_recursion) ... ok
+test_quota_scenarios (__main__.Planning.test_quota_scenarios) ... ok
+test_read_write_collision (__main__.Planning.test_read_write_collision) ... ok
+test_resource_bounds (__main__.Planning.test_resource_bounds) ... ok
+test_unsafe_graph (__main__.Planning.test_unsafe_graph) ... ok
+
+----------------------------------------------------------------------
+Ran 26 tests in 0.372s
+
+OK
+standalone_rc=0
+
+=== previous-counterexamples ===
+test_ce01_timeline_false_expiry_suboptimal (__main__.AuditCounterexamples.test_ce01_timeline_false_expiry_suboptimal)
+List scheduling misses a feasible schedule due to static priority. ... ok
+test_ce02_timeline_makespan_suboptimal_misses_deadline (__main__.AuditCounterexamples.test_ce02_timeline_makespan_suboptimal_misses_deadline)
+List schedule returns finish=12 (DEADLINE at 10) when finish=10 exists. ... ok
+test_ce03_resume_propose_zeroes_wrong_pool_on_repeat_producer (__main__.AuditCounterexamples.test_ce03_resume_propose_zeroes_wrong_pool_on_repeat_producer)
+resume.propose reads producers[-1] instead of the last attempt owner. ... ok
+test_ce04_resume_propose_deadline_underflow_raises_bounds (__main__.AuditCounterexamples.test_ce04_resume_propose_deadline_underflow_raises_bounds)
+elapsed + transfer >= deadline raises Blocked('BOUNDS') instead of DEADLINE. ... ok
+test_ce05_resume_reassess_self_handoff_and_placeholder_proofs (__main__.AuditCounterexamples.test_ce05_resume_reassess_self_handoff_and_placeholder_proofs)
+reassess allows owner==recipient on quota, 'tbd' stop refs, and replay. ... ok
+test_ce06_trial_revoke_defects (__main__.AuditCounterexamples.test_ce06_trial_revoke_defects)
+Trial refuses revoke on unowned tasks and refuses Human revoking running tasks. ... ok
+test_ce07_public_task_accepts_internal_cards_and_preview_ignores_blind_safe (__main__.AuditCounterexamples.test_ce07_public_task_accepts_internal_cards_and_preview_ignores_blind_safe)
+PUBLIC task accepts INTERNAL cards and preview digest omits blind_safe. ... ok
+test_ce08_planner_solve_rejects_sibling_blind_recomputation (__main__.AuditCounterexamples.test_ce08_planner_solve_rejects_sibling_blind_recomputation)
+planner.solve rejects the sibling blind-recomputation DAG that bridge recommends. ... ok
+test_ce09_bridge_contract_and_isolation_gaps (__main__.AuditCounterexamples.test_ce09_bridge_contract_and_isolation_gaps)
+bridge.inspect misses same-provider fallback, unsupported agents, bad links, and shared upstream agent. ... ok
+test_ce10_brief_and_proposal_accept_control_chars_and_secret_pattern (__main__.AuditCounterexamples.test_ce10_brief_and_proposal_accept_control_chars_and_secret_pattern)
+advise/proposal accept ANSI escapes and sk- tokens without sanitization. ... ok
+test_ce11_compare_false_agreement_and_same_provider (__main__.AuditCounterexamples.test_ce11_compare_false_agreement_and_same_provider)
+compare accepts non-SHA source_digest, same-vendor sessions, and equal counts. ... ok
+test_ce12_site_check_misses_other_routes_and_crashes_on_binary_fragment (__main__.AuditCounterexamples.test_ce12_site_check_misses_other_routes_and_crashes_on_binary_fragment)
+site_check only checks /en/projects/ and crashes on binary asset fragment. ... ok
+test_ce13_manifest_check_py39_compat_and_exact_mount_prefix (__main__.AuditCounterexamples.test_ce13_manifest_check_py39_compat_and_exact_mount_prefix)
+manifest_check breaks on Python <3.11 and treats bare mount prefix as unavailable. ... ok
+test_ce14_audit_lab_same_key_different_value_silent_double_count (__main__.AuditCounterexamples.test_ce14_audit_lab_same_key_different_value_silent_double_count)
+audit_lab dedup accepts conflicting values sharing the same key. ... ok
+test_ce15_trial_submit_malformed_kwargs_raises_raw_keyerror (__main__.AuditCounterexamples.test_ce15_trial_submit_malformed_kwargs_raises_raw_keyerror)
+Trial.submit propagates raw KeyError instead of Blocked on missing claim args. ... ok
+
+----------------------------------------------------------------------
+Ran 15 tests in 0.030s
+
+OK
+prev_rc=0
+
+=== additional-counterexamples ===
+test_a01_two_tasks_reuse_one_reported_turn_same_worker (__main__.AdditionalAudit.test_a01_two_tasks_reuse_one_reported_turn_same_worker) ... ok
+test_a02_separate_ledger_duplicate_ownership (__main__.AdditionalAudit.test_a02_separate_ledger_duplicate_ownership) ... ok
+test_a03_missing_source_card_still_proposal (__main__.AdditionalAudit.test_a03_missing_source_card_still_proposal) ... ok
+test_a04_retry_failed_not_declared_supported (__main__.AdditionalAudit.test_a04_retry_failed_not_declared_supported) ... ok
+test_a05_optional_malformed_card_dropped_required_card_blocks (__main__.AdditionalAudit.test_a05_optional_malformed_card_dropped_required_card_blocks) ... ok
+test_a06_bridge_draft_common_conclusion_is_accepted (__main__.AdditionalAudit.test_a06_bridge_draft_common_conclusion_is_accepted) ... ok
+test_a07_bridge_missing_top_level_text_validation (__main__.AdditionalAudit.test_a07_bridge_missing_top_level_text_validation) ... ok
+test_a08_receipt_cannot_release_unknown_but_repeated_advice_is_stateless (__main__.AdditionalAudit.test_a08_receipt_cannot_release_unknown_but_repeated_advice_is_stateless) ... ok
+test_a09_comparison_no_integrity_binding_to_source_manifest (__main__.AdditionalAudit.test_a09_comparison_no_integrity_binding_to_source_manifest) ... ok
+test_a10_shared_pool_constraint_within_one_plan (__main__.AdditionalAudit.test_a10_shared_pool_constraint_within_one_plan) ... ok
+test_a11_exhaustive_two_task_oracle_disproves_blocked (__main__.AdditionalAudit.test_a11_exhaustive_two_task_oracle_disproves_blocked) ... ok
+
+----------------------------------------------------------------------
+Ran 11 tests in 0.014s
+
+OK
+rc=0
+
+=== build320-pins ===
+matched src-tauri/src/workflow/dispatch.rs
+matched src-tauri/src/workflow/model.rs
+matched src-tauri/src/workflow/planner.rs
+matched src-tauri/src/workflow/routing.rs
+matched src-tauri/src/workflow/tests/governance.rs
+matched src-tauri/src/workflow/validation.rs
+matched src/agentAccountModel.ts
+matched src/workflow/contract.ts
+matched src/workflow/model.ts
+Static identity only. No Rust or provider execution.
+
+=== build320-ui ===
+paired draft accepted, six invalid variants rejected
+paired draft accepted, six invalid variants rejected
+single draft accepted
+
+=== build324-ui ===
+{"draftsAccepted":3,"invalidPairMutationsRejected":12,"staticBoundaryInputsAccepted":8,"actualDispatch":false}
+latest_rc=0
+
+=== public-leads ===
+{"post_links": 10, "distinct_posts": 10, "short_link_lines": 9, "adjacent_lines": 9, "quote_lines": [54, 102], "followup_lines": [82]}

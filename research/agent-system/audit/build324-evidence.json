@@ -1,0 +1,378 @@
+{
+  "scope": {
+    "research_sha": "365b6fb7f9c2bf47ffad203d916f708c6f954ca2",
+    "research_tree": "573e5f531a9e8d7a1011e41af10425fede28c2f6",
+    "product_sha": "94a5d2a004a9047d3b6890368471726ca23f6976",
+    "product_build": 324,
+    "prior_audit_sha": "4f778605f4aea42c3cb950f01cdbb2c644c8c72c",
+    "method": "fixed GitHub connector blobs, SHA-1 Git object and SHA-256 verified; direct git TLS failed; not full checkout"
+  },
+  "environment": {
+    "python": "3.12.16",
+    "node": "24.24.0",
+    "os": "Linux"
+  },
+  "tests": {
+    "research_discovery": 41,
+    "baseline": 26,
+    "copied_standalone_repeat": 67,
+    "prior_counterexamples_reproduced": 15,
+    "additional_counterexamples_and_controls": 11,
+    "all_exit": 0,
+    "counterexamples_are_demonstrations_not_fixed": true
+  },
+  "synthetic_output_sha256": {
+    "example.json": "6943552e67529c9777856ef7351be0154e9f4d4cff6196414a38572c4aad44b0",
+    "results.json": "a16e51c19dd8b34e0b5fe2fa534025eb7529ae7a2b0a3580e73e3fc071fe06aa",
+    "audit-results.json": "68b136e300c1573467a6b0fcf188a3a5c9eefd8dfed1987b55431ccd74ec1118"
+  },
+  "output_byte_comparisons": 3,
+  "build320_pins_checked": 9,
+  "latest_ui": {
+    "draftsAccepted": 3,
+    "invalidPairMutationsRejected": 12,
+    "staticBoundaryInputsAccepted": 8,
+    "actualDispatch": false
+  },
+  "ci": {
+    "pr56": {
+      "run": 52206406974,
+      "mac": "success",
+      "windows": "success"
+    },
+    "pr55": {
+      "run": 52209052711,
+      "mac": "in_progress",
+      "windows": "in_progress"
+    }
+  },
+  "field_public_index": {
+    "post_links": 10,
+    "distinct_posts": 10,
+    "short_link_lines": 9,
+    "adjacent_lines": 9,
+    "quote_lines": [
+      54,
+      102
+    ],
+    "followup_lines": [
+      82
+    ]
+  },
+  "field_private_originals": "not available, not independently verified",
+  "hygiene": {
+    "files": 34,
+    "pattern_hits": {},
+    "python_nonstdlib_import_roots": [
+      "audit_lab",
+      "baseline",
+      "bridge",
+      "compare",
+      "experiments",
+      "manifest_check",
+      "planner",
+      "relay",
+      "resume",
+      "site_check"
+    ],
+    "limitations": "pattern-based only, no actual accounts or private inputs read"
+  },
+  "upstream_entrypoints": [
+    {
+      "repo": "microsoft/autogen",
+      "ref": "8390985108cb1e3881f5f7297765758d8ad2540c",
+      "path": "README.md",
+      "available": true,
+      "blob": "042b9df197a220ec7072a116d694cd497ec332ad",
+      "error": null
+    },
+    {
+      "repo": "microsoft/autogen",
+      "ref": "8390985108cb1e3881f5f7297765758d8ad2540c",
+      "path": "python/packages/autogen-agentchat/src/autogen_agentchat/teams/_group_chat/_selector_group_chat.py",
+      "available": true,
+      "blob": "480dc6b71641b99deaf81781a3f7302e08131603",
+      "error": null
+    },
+    {
+      "repo": "ag2ai/ag2",
+      "ref": "cc50c26a22ff7cba2f8d8abf2f10d64eb2426e8d",
+      "path": "ag2/agent.py",
+      "available": true,
+      "blob": "7f5e0b2e86f59a1267d509382b7682ac4f001ddf",
+      "error": null
+    },
+    {
+      "repo": "microsoft/agent-framework",
+      "ref": "e643cf85e1feca440ffecc48569489da0855e018",
+      "path": "python/packages/core/agent_framework/_workflows/_checkpoint.py",
+      "available": true,
+      "blob": "b82175de6bfeb017d1b30764dc70cf9383630624",
+      "error": null
+    },
+    {
+      "repo": "langchain-ai/langgraph",
+      "ref": "b792412387b682fae4e5468f39e197d6bafccd52",
+      "path": "libs/langgraph/langgraph/func/__init__.py",
+      "available": true,
+      "blob": "be310f0f8bac79efd9f19cd8983776f697d0f676",
+      "error": null
+    },
+    {
+      "repo": "crewAIInc/crewAI",
+      "ref": "7122963e4f05905a6c9581f8669830f362b4c5a6",
+      "path": "lib/crewai/src/crewai/flow/flow.py",
+      "available": true,
+      "blob": "8c6012251ba34056367df6b2e6d3b2aa9ae76450",
+      "error": null
+    },
+    {
+      "repo": "FoundationAgents/MetaGPT",
+      "ref": "11cdf466d042aece04fc6cfd13b28e1a70341b1f",
+      "path": "metagpt/team.py",
+      "available": true,
+      "blob": "5a9838885070add38a7cdd3ddf034ea40768d4b2",
+      "error": null
+    },
+    {
+      "repo": "camel-ai/camel",
+      "ref": "7e3ff3b41f71c4bd0dd51efd5ed2c897ffdf199f",
+      "path": "camel/societies/workforce/workforce.py",
+      "available": true,
+      "blob": "498cf02e4c854b7b1ec6cafbe67bfcf0b8e99364",
+      "error": null
+    },
+    {
+      "repo": "OpenHands/OpenHands",
+      "ref": "9e2b45125477360cf1b3a7bf163cb0453cbb7e21",
+      "path": "README.md",
+      "available": true,
+      "blob": "c07b80b342e6c4ded987658b8215054eb04a4ea7",
+      "error": null
+    },
+    {
+      "repo": "OpenHands/software-agent-sdk",
+      "ref": "29b3f1b7f596732e7ef3c75aa9e08fbe6290df49",
+      "path": "openhands-sdk/openhands/sdk/conversation/impl/local_conversation.py",
+      "available": true,
+      "blob": "a7551d3a197cb6de8a571ecdbc12fec61d7fb748",
+      "error": null
+    },
+    {
+      "repo": "lm-sys/RouteLLM",
+      "ref": "0b64fdafe049e596a3f5657c219329f24af24198",
+      "path": "routellm/controller.py",
+      "available": true,
+      "blob": "8a02a05de8bf61d666758335b397d694bf4aa86e",
+      "error": null
+    },
+    {
+      "repo": "metauto-ai/GPTSwarm",
+      "ref": "c23a827f561c934ce21dd950408f7606aa4a8821",
+      "path": "swarm/graph/graph.py",
+      "available": true,
+      "blob": "e5ea61dd3c43ea04bd3ab12cad2cfbe7a6e6f01b",
+      "error": null
+    },
+    {
+      "repo": "sierra-research/tau-bench",
+      "ref": "59a200c6d575d595120f1cb70fea53cef0632f6b",
+      "path": "tau_bench/run.py",
+      "available": true,
+      "blob": "a513a8233698dc55898681862713cd4ad4a74692",
+      "error": null
+    },
+    {
+      "repo": "a2aproject/A2A",
+      "ref": "bdd9c9edfaeb11c33714fee059bd73c65ddda4d9",
+      "path": "specification/a2a.proto",
+      "available": true,
+      "blob": "2814f0f9a8a3db0fa1976dd4aece8ce38700a0bf",
+      "error": null
+    },
+    {
+      "repo": "agentclientprotocol/agent-client-protocol",
+      "ref": "507bb6e52d209f2e923ac27493478d4661b2fb1b",
+      "path": "schema/v1/schema.json",
+      "available": true,
+      "blob": "f24797d896cbd86963cfe97babb83a7e98a232e9",
+      "error": null
+    },
+    {
+      "repo": "modelcontextprotocol/python-sdk",
+      "ref": "528341bdd3b0a60b68823050865b18243e6c49ac",
+      "path": "src/mcp/client/session.py",
+      "available": true,
+      "blob": "dc3abf1ea28cf7adb5282edb5d9ab4f76d3c218e",
+      "error": null
+    },
+    {
+      "repo": "openai/openai-agents-python",
+      "ref": "9c8584efba4d7831eff264f18b88fd894dc15f38",
+      "path": "src/agents/handoffs/__init__.py",
+      "available": true,
+      "blob": "101da6a0db19145dd09b64741f1c12649b95a18e",
+      "error": null
+    },
+    {
+      "repo": "google/adk-python",
+      "ref": "580c24ee4a96436b039dbabd41f403f1719c791d",
+      "path": "src/google/adk/agents/parallel_agent.py",
+      "available": true,
+      "blob": "0b31e790f6297611122df2644966fbd7dc1f6c4c",
+      "error": null
+    }
+  ],
+  "upstream_licenses": [
+    {
+      "repo": "microsoft/autogen",
+      "ref": "8390985108cb1e3881f5f7297765758d8ad2540c",
+      "path": "LICENSE-CODE",
+      "blob": "9e841e7a26e4eb057b24511e7b92d42b257a80e5",
+      "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383",
+      "root_license": "MIT"
+    },
+    {
+      "repo": "microsoft/autogen",
+      "ref": "8390985108cb1e3881f5f7297765758d8ad2540c",
+      "path": "LICENSE",
+      "blob": "2f244ac814036ecd9ba9f69782e89ce6b1dca9eb",
+      "sha256": "7e7170e3cebf88a9f60c7b8421418323c09304da1af4d5e90f4da1dc1c8a2661",
+      "root_license": "CC-BY-4.0"
+    },
+    {
+      "repo": "ag2ai/ag2",
+      "ref": "cc50c26a22ff7cba2f8d8abf2f10d64eb2426e8d",
+      "path": "LICENSE",
+      "blob": "a40e7d03d70e094a54bcc34f67f4243b0c8a382d",
+      "sha256": "18415054d6b2011f92feb403e65f213dd82f83292d55dcb8071e7ebfdd087d12",
+      "root_license": "Apache-2.0"
+    },
+    {
+      "repo": "microsoft/agent-framework",
+      "ref": "e643cf85e1feca440ffecc48569489da0855e018",
+      "path": "LICENSE",
+      "blob": "9e841e7a26e4eb057b24511e7b92d42b257a80e5",
+      "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383",
+      "root_license": "MIT"
+    },
+    {
+      "repo": "langchain-ai/langgraph",
+      "ref": "b792412387b682fae4e5468f39e197d6bafccd52",
+      "path": "LICENSE",
+      "blob": "fc0602feecdd6748623c852ab534e1ca612673c7",
+      "sha256": "d9bb52f2e3540d60ff50d8f0f5b6ba649b7fd346948c4c3d086c8afb120763c7",
+      "root_license": "MIT"
+    },
+    {
+      "repo": "crewAIInc/crewAI",
+      "ref": "7122963e4f05905a6c9581f8669830f362b4c5a6",
+      "path": "LICENSE",
+      "blob": "a6ee25527ec07201e4373fcbf89f128f304a6f2e",
+      "sha256": "28868731966f4aa37f02879839aabc797137e27ddde4e274ef9cf965f9a71774",
+      "root_license": "MIT"
+    },
+    {
+      "repo": "FoundationAgents/MetaGPT",
+      "ref": "11cdf466d042aece04fc6cfd13b28e1a70341b1f",
+      "path": "LICENSE",
+      "blob": "00d36a832e74e0a131ed5e698896206cb3724323",
+      "sha256": "74945da6216c3f6498159a55cd25c0564acc684b791c169f869117a095808b00",
+      "root_license": "MIT"
+    },
+    {
+      "repo": "camel-ai/camel",
+      "ref": "7e3ff3b41f71c4bd0dd51efd5ed2c897ffdf199f",
+      "path": "LICENSE",
+      "blob": "c46213dce5875ed087fc9fe3ce329b69d98713ed",
+      "sha256": "950deb34b1341a0ac95236fae92fe247c318c3a83a62c9ebacbe1882530ab1f6",
+      "root_license": "Apache-2.0"
+    },
+    {
+      "repo": "OpenHands/OpenHands",
+      "ref": "9e2b45125477360cf1b3a7bf163cb0453cbb7e21",
+      "path": "LICENSE",
+      "blob": "f6f60f52368bcc96f82fbe59ec65049c2c3af9db",
+      "sha256": "e1d1fa9f3a8d7bef24449d488fcd8f00f8f272cac297bb9bed161eb6175b876a",
+      "root_license": "MIT"
+    },
+    {
+      "repo": "OpenHands/software-agent-sdk",
+      "ref": "29b3f1b7f596732e7ef3c75aa9e08fbe6290df49",
+      "path": "LICENSE",
+      "blob": "b0bd86a6335a564bd3766666bebbf014fd6a8013",
+      "sha256": "14a9b631c658eee682c6c2973525fbdf808c3457176bc47513052c559cc5ce86",
+      "root_license": "MIT"
+    },
+    {
+      "repo": "lm-sys/RouteLLM",
+      "ref": "0b64fdafe049e596a3f5657c219329f24af24198",
+      "path": "LICENSE",
+      "blob": "f49a4e16e68b128803cc2dcea614603632b04eac",
+      "sha256": "43070e2d4e532684de521b885f385d0841030efa2b1a20bafb76133a5e1379c1",
+      "root_license": "Apache-2.0"
+    },
+    {
+      "repo": "metauto-ai/GPTSwarm",
+      "ref": "c23a827f561c934ce21dd950408f7606aa4a8821",
+      "path": "LICENSE",
+      "blob": "84625adab19d7a05f5a4d9fa254d710f2d25fa71",
+      "sha256": "b7a847866de8d5cb25993f3a31603e39efc1300b74f79e0a55ccfd3a3ee85672",
+      "root_license": "MIT"
+    },
+    {
+      "repo": "sierra-research/tau-bench",
+      "ref": "59a200c6d575d595120f1cb70fea53cef0632f6b",
+      "path": "LICENSE",
+      "blob": "f9898aaf4584ef45227d66baa8902053b9e39d04",
+      "sha256": "243d23d45b80122b5ac575586ccef352fdc9c45e6d7d2605449aca8a17478b42",
+      "root_license": "MIT"
+    },
+    {
+      "repo": "a2aproject/A2A",
+      "ref": "bdd9c9edfaeb11c33714fee059bd73c65ddda4d9",
+      "path": "LICENSE",
+      "blob": "d645695673349e3947e8e5ae42332d0ac3164cd7",
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "root_license": "Apache-2.0"
+    },
+    {
+      "repo": "agentclientprotocol/agent-client-protocol",
+      "ref": "507bb6e52d209f2e923ac27493478d4661b2fb1b",
+      "path": "LICENSE",
+      "blob": "1de02305f81f6dc087b6229a1d86a31774d2fa31",
+      "sha256": "f250d08cee4549b22b3b4aaaf3a743473336fd280316df5d0340717e5127a221",
+      "root_license": "Apache-2.0"
+    },
+    {
+      "repo": "modelcontextprotocol/python-sdk",
+      "ref": "528341bdd3b0a60b68823050865b18243e6c49ac",
+      "path": "LICENSE",
+      "blob": "3d48435454b105021b4f777c11b6b07d8d2ffea3",
+      "sha256": "5e13dbbc1d120fc2a03cecde7c91424ae2d7de11b63d58ded2f4431e261ee50d",
+      "root_license": "MIT"
+    },
+    {
+      "repo": "openai/openai-agents-python",
+      "ref": "9c8584efba4d7831eff264f18b88fd894dc15f38",
+      "path": "LICENSE",
+      "blob": "e5ad2c5aa30343f143a5c418004ca1a8d2cfaff4",
+      "sha256": "13df7812ca53ecaae1cb4a868844bb598373047ae1d580e4debfbef1dd5b6915",
+      "root_license": "MIT"
+    },
+    {
+      "repo": "google/adk-python",
+      "ref": "580c24ee4a96436b039dbabd41f403f1719c791d",
+      "path": "LICENSE",
+      "blob": "d645695673349e3947e8e5ae42332d0ac3164cd7",
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "root_license": "Apache-2.0"
+    }
+  ],
+  "limits": [
+    "No provider launch, no model requests, no user DB or credentials",
+    "No Mac/Windows native test performed in this audit; product CI is separate",
+    "No full third-party dependency tree/license review or source-copy comparison",
+    "No actual token/cost/quota observations; no autonomous dispatch"
+  ]
+}

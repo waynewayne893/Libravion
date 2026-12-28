@@ -1,0 +1,93 @@
+{
+  "definition": {
+    "name": "site-01",
+    "goal": "Check the static site before review",
+    "nodes": [
+      {
+        "id": "freeze",
+        "title": "freeze",
+        "kind": "human",
+        "agent": null,
+        "dependsOn": [],
+        "goal": "Confirm input scope and references: example-v1 / build-readme, frozen-dist",
+        "context": "",
+        "acceptance": "Only approved raw references. No conclusions, scores or previous attempts.",
+        "priority": 5,
+        "links": []
+      },
+      {
+        "id": "produce",
+        "title": "produce",
+        "kind": "agent",
+        "agent": null,
+        "dependsOn": [
+          "freeze"
+        ],
+        "goal": "Check the static site before review\nCounts, failing locations and verification limits\nLocal read only. No network, edits, delegation or purchases.",
+        "context": "",
+        "acceptance": "Compare sitemap, canonical and generated routes\nCheck images and local links",
+        "priority": 5,
+        "links": [],
+        "role": "executor"
+      },
+      {
+        "id": "check",
+        "title": "check",
+        "kind": "agent",
+        "agent": null,
+        "dependsOn": [
+          "freeze"
+        ],
+        "goal": "Check the static site before review\nCounts, failing locations and verification limits\nLocal read only. No network, edits, delegation or purchases.",
+        "context": "",
+        "acceptance": "Compare sitemap, canonical and generated routes\nCheck images and local links",
+        "priority": 5,
+        "links": [],
+        "role": "auditor",
+        "blindPeer": "produce"
+      },
+      {
+        "id": "compare",
+        "title": "compare",
+        "kind": "human",
+        "agent": null,
+        "dependsOn": [
+          "produce",
+          "check"
+        ],
+        "goal": "Compare both sealed results per criterion",
+        "context": "",
+        "acceptance": "Record unresolved conflicts and shared source risks.",
+        "priority": 5,
+        "links": []
+      },
+      {
+        "id": "accept",
+        "title": "accept",
+        "kind": "approval",
+        "agent": null,
+        "dependsOn": [
+          "compare"
+        ],
+        "goal": "Human acceptance",
+        "context": "",
+        "acceptance": "Verify evidence and resolve conflicts first.",
+        "priority": 5,
+        "links": []
+      }
+    ],
+    "policy": {
+      "parallel": 1,
+      "maxAgentTurns": 0,
+      "maxRetries": 0,
+      "ttlMinutes": 30,
+      "maxDepth": 4,
+      "delegation": false
+    }
+  },
+  "reasons": [
+    "separate recomputation required",
+    "brief d8395f3ed3aaea5d5ff8cd86f6504c06deffc1e90b9ecc36cc1232ce66786b15",
+    "Unassigned, zero turns. Confirm permissions, budget and fresh sessions separately."
+  ]
+}
