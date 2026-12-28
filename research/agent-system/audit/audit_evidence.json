@@ -1,0 +1,280 @@
+{
+  "audit_date_utc": "2026-12-28",
+  "repository": "waynewayne893/Libravion",
+  "audited_pr": 56,
+  "audited_branch": "codex/agent-system-research",
+  "pinned_sources": {
+    "pr56_head": "365b6fb7f9c2bf47ffad203d916f708c6f954ca2",
+    "pr56_tree": "573e5f531a9e8d7a1011e41af10425fede28c2f6",
+    "pr56_base": "a96aa91b6ac25ba6c38860958d84385b6aa65582",
+    "pr56_prior_commit": "f79b1dc2ad4564d3fde26ad33ab6e1c3db74393c",
+    "pr56_prior_asuka_review": "https://github.com/waynewayne893/Libravion/issues/49#issuecomment-8133237471",
+    "pr56_prior_asuka_scope": "f79b1dc2ad4564d3fde26ad33ab6e1c3db74393c only (does NOT cover 365b6fb)",
+    "pr55_build320": "809119f54be969c062ff0468ef1bc8d3052a5e39",
+    "pr55_build322_head": "0681658314d6dc57b0c92d75a299cfb44f1ae642",
+    "pr55_build322_tree": "a778e2101dea5587b45b57e15258a60b95bc7b6a",
+    "venture_public_index": "264eb751261572f1065780100e576ccc5cc116b0:notes/ai-side-hustle-threads-summary.md"
+  },
+  "audited_file_count": 34,
+  "audited_files": {
+    "research/agent-system/.gitignore": {
+      "bytes": 33,
+      "sha256": "6f07dbbe4cada5727c15fd947db68a37a1b9c6cb44ad88d88a089317c7a0cfdf"
+    },
+    "research/agent-system/Agent-System-Architecture.md": {
+      "bytes": 9196,
+      "sha256": "c75d82c006c0f83661a894b2f4a6f11482aa96b1f24abb71e30c7c492a9db81b"
+    },
+    "research/agent-system/Agent-System-Engineering-Feedback.md": {
+      "bytes": 10059,
+      "sha256": "f65df47398fb4e7e53e5fa033f8cb996ad5e0375e9c5a3343903e79b63b95e4d"
+    },
+    "research/agent-system/Agent-System-Research.md": {
+      "bytes": 14853,
+      "sha256": "20512c42f113f7aed494ccfd973090b120601fc44e6a07e08840ab7e66cfa35a"
+    },
+    "research/agent-system/Algorithm-Catalog.md": {
+      "bytes": 13743,
+      "sha256": "6f31c9c8dc5d774fb42730c014344e31cc371a3ae0687f664dea30272bdbbf35"
+    },
+    "research/agent-system/Libravion-Integration.md": {
+      "bytes": 8313,
+      "sha256": "4d883720da60e5ed1bc41d1199150df6c9504ccaf6f5d8f67e78ca8375c63162"
+    },
+    "research/agent-system/README.md": {
+      "bytes": 6438,
+      "sha256": "e3ae7472b56d742beace2176aa934647c65deccb10ebc5f22ed1429a75b8e9a8"
+    },
+    "research/agent-system/Workflow-Patterns.md": {
+      "bytes": 7499,
+      "sha256": "becba36b57dcfa2c4d326a2dc36ac2afe5be83c5ffb78731d8673dd977501e9b"
+    },
+    "research/agent-system/audit-results.json": {
+      "bytes": 2099,
+      "sha256": "68b136e300c1573467a6b0fcf188a3a5c9eefd8dfed1987b55431ccd74ec1118"
+    },
+    "research/agent-system/audit_lab.py": {
+      "bytes": 1918,
+      "sha256": "661cadaccd2651d5270a972d5aacd17d7171e7f01c8d5d99c2d763a86df7561e"
+    },
+    "research/agent-system/baseline/cases.json": {
+      "bytes": 7921,
+      "sha256": "9c9862e65036f52679969830c63bc9f5a60353d8344bcca3fa58ec16d7553438"
+    },
+    "research/agent-system/baseline/relay.py": {
+      "bytes": 17304,
+      "sha256": "7fb25e78a399fb3450f4e8f0ad2a0f7388468678b69c36991ac9f814f8cb0600"
+    },
+    "research/agent-system/baseline/task.json": {
+      "bytes": 433,
+      "sha256": "a7b7ed3d9b3bdd5e93dc84ba9d3fc68225965ce168cf4acb6d60ac3a2d1102e4"
+    },
+    "research/agent-system/baseline/test_relay.py": {
+      "bytes": 12213,
+      "sha256": "73ab35bb768fe53b1f5128947a54d7456b2a97cbd44c9fa9c00c1392901dbfdd"
+    },
+    "research/agent-system/bridge.py": {
+      "bytes": 9160,
+      "sha256": "0020352b6d9ffb1be8be518f04773eee9ce9a81ab9f36ef557ac6acbcce0ba1f"
+    },
+    "research/agent-system/brief.json": {
+      "bytes": 443,
+      "sha256": "fc7bca488ad8d0c9376d470d9f784bff2740c09e4e526682f9ee750b7013b857"
+    },
+    "research/agent-system/compare.py": {
+      "bytes": 2512,
+      "sha256": "710c7de4e0bee1bf8f775c4dff02b494dc43dc590eb8a00e1e32df165a391cf8"
+    },
+    "research/agent-system/example.json": {
+      "bytes": 5188,
+      "sha256": "6943552e67529c9777856ef7351be0154e9f4d4cff6196414a38572c4aad44b0"
+    },
+    "research/agent-system/experiments.py": {
+      "bytes": 4203,
+      "sha256": "5a73940a9501075d57f521be7e200f22a6f0938f8c56ca6a0f7088e65d3042f1"
+    },
+    "research/agent-system/field.json": {
+      "bytes": 1909,
+      "sha256": "7ac2f7c6918af21ca6e2fcefa305f2bafe5bf66f78dac50ccb742b5a2edf9801"
+    },
+    "research/agent-system/lead_inventory.py": {
+      "bytes": 933,
+      "sha256": "7135acfece589eb229e159180e0ead56e51e73186180d2bfe5af21087344ae43"
+    },
+    "research/agent-system/manifest_check.py": {
+      "bytes": 2137,
+      "sha256": "15a10a0d19b94252cbe65e9a31e7b5c8f31b49679522af15b12646f4a3fdec31"
+    },
+    "research/agent-system/planner.py": {
+      "bytes": 12805,
+      "sha256": "b3aa49ca95c3511be3dc97805260bee6817cb7fbbd6cd06b82c6bb5a0f8962f1"
+    },
+    "research/agent-system/receipt.json": {
+      "bytes": 430,
+      "sha256": "cc82993eadb54ed23bc75c302a4163590212972b04c2bebd91ada5c7cf0091da"
+    },
+    "research/agent-system/results.json": {
+      "bytes": 18338,
+      "sha256": "a16e51c19dd8b34e0b5fe2fa534025eb7529ae7a2b0a3580e73e3fc071fe06aa"
+    },
+    "research/agent-system/resume.py": {
+      "bytes": 6146,
+      "sha256": "c393cab3ed38924cb89a67f29a7fa8f3104c5c1d696e002d93a0fcc14b350d1b"
+    },
+    "research/agent-system/site_check.py": {
+      "bytes": 2920,
+      "sha256": "5bef54198b0d69863321c96c5f18f8daebfa0c8c050340970816534f51ef2c8f"
+    },
+    "research/agent-system/task-relay/SKILL.md": {
+      "bytes": 4463,
+      "sha256": "a5d67df1d13710207638cb0d1f298cfafba515d7e52072ffc9507e694b728bbe"
+    },
+    "research/agent-system/task-relay/agents/openai.yaml": {
+      "bytes": 264,
+      "sha256": "057c476cb2ee16356fbc309fede72a252292f98604013fbe4b1e04e3c7a6427b"
+    },
+    "research/agent-system/test_bridge.py": {
+      "bytes": 1717,
+      "sha256": "b37a895c9c2dbab6177fda5ed5310f69b5d5ddce8cb8a02141872381ab4ddec8"
+    },
+    "research/agent-system/test_field.py": {
+      "bytes": 6746,
+      "sha256": "bf6d7ae7b18ad8be5ae3c18b7f68a5fab79da30839f6a0034c3ff06550de9c79"
+    },
+    "research/agent-system/test_planner.py": {
+      "bytes": 7713,
+      "sha256": "0c9a232e000f8b3cb4d48f21a783fda297ffbc4a22ef6db11aaaa29a6c09902c"
+    },
+    "research/agent-system/validate_proposal.mjs": {
+      "bytes": 1640,
+      "sha256": "96a4267fd9490f0dfcff0b1a563dbd388e086a15157db234eb533574c8024121"
+    },
+    "research/agent-system/verify_source.py": {
+      "bytes": 1893,
+      "sha256": "b12255659f20a36d36bca369430ee24d667e6a1c7a3fe8ba99cb48fcea8a38d3"
+    }
+  },
+  "baseline_relay_sha256_match": true,
+  "independent_runs": {
+    "python_3_12_16": {
+      "version": "Python 3.12.16",
+      "unittest_root": {
+        "ran": 41,
+        "ok": 41,
+        "errors": 0,
+        "failures": 0
+      },
+      "unittest_baseline": {
+        "ran": 26,
+        "ok": 26,
+        "errors": 0,
+        "failures": 0
+      },
+      "total": "67/67 PASS",
+      "byte_for_byte": {
+        "example.json": "BYTE_IDENTICAL",
+        "results.json": "BYTE_IDENTICAL",
+        "audit-results.json": "BYTE_IDENTICAL"
+      }
+    },
+    "python_3_9_6": {
+      "version": "Python 3.9.6",
+      "unittest_root": {
+        "ran": 41,
+        "ok": 40,
+        "errors": 1,
+        "failures": 0,
+        "error_detail": "test_manifest (test_field.Native): AttributeError: module 'hashlib' has no attribute 'file_digest' at manifest_check.py:35"
+      },
+      "unittest_baseline": {
+        "ran": 26,
+        "ok": 26,
+        "errors": 0,
+        "failures": 0
+      },
+      "total": "66/67 PASS (1 ERROR)",
+      "byte_for_byte": {
+        "example.json": "BYTE_IDENTICAL",
+        "results.json": "BYTE_IDENTICAL",
+        "audit-results.json": "BYTE_IDENTICAL"
+      }
+    },
+    "standalone_copy_outside_libravion": {
+      "planner_minimum": "OK",
+      "planner_fastest": "OK",
+      "planner_brief": "OK",
+      "planner_packet": "OK",
+      "planner_definition": "OK",
+      "bridge_proposal": "OK",
+      "resume_template_exit_code": 2,
+      "external_dependencies_for_compat_scripts": "verify_source.py and validate_proposal.mjs require pinned PR #55 snapshot; validate_proposal.mjs additionally requires Node.js with --experimental-strip-types"
+    },
+    "pr55_compatibility_checks": {
+      "node_version": "v24.24.0",
+      "verify_source_py_against_build320": "9/9 matched",
+      "verify_source_py_against_build322": "FAIL (Snapshot mismatch: src-tauri/src/workflow/dispatch.rs)",
+      "validate_proposal_mjs_against_build320": "paired draft accepted, six invalid variants rejected",
+      "validate_proposal_mjs_against_build322": "paired draft accepted, six invalid variants rejected",
+      "build322_model_ts_issue_probes": {
+        "fallback_same_as_peer": "",
+        "common_upstream_agent": "",
+        "cursor_and_grok_assigned": "",
+        "empty_title_bad_links": "节点 2 · 请填写标题，最多 80 字。"
+      }
+    },
+    "venture_engine_public_index_repro": {
+      "command": "python3 -I -B lead_inventory.py <264eb751:notes/ai-side-hustle-threads-summary.md>",
+      "output": {
+        "post_links": 10,
+        "distinct_posts": 10,
+        "short_link_lines": 9,
+        "adjacent_lines": 9,
+        "quote_lines": [
+          54,
+          102
+        ],
+        "followup_lines": [
+          82
+        ]
+      }
+    }
+  },
+  "real_project_verification_matrix": {
+    "brant_studio": {
+      "classification": "real local build + same-vendor dual native sessions (Codex) + post-hoc replay",
+      "cross_vendor": false,
+      "independent_reverification": "NOT_INDEPENDENTLY_VERIFIABLE (private build dist and native session logs absent from public repo)",
+      "metric_caveat": "site_check.py only validates /en/projects/ for img/alt/src/links while field.json reports routes=20 and criteria_agreed=2/2"
+    },
+    "environmental_disclosure_research": {
+      "classification": "private local manifest byte check + historical review replay",
+      "cross_vendor": false,
+      "independent_reverification": "NOT_INDEPENDENTLY_VERIFIABLE (40 private files and manifest absent from public repo)",
+      "metric_caveat": "39/40 verified, 1 unavailable, no new mathematical finding; encoding_repairs=1 is self-reported"
+    },
+    "venture_engine": {
+      "classification": "single worker on pinned public Markdown index + historical matrix excerpt replay",
+      "cross_vendor": false,
+      "independent_reverification": "PARTIAL (public index 10/10/9/9/[54,102]/[82] independently reproduced; historical opportunity matrix excerpts NOT_INDEPENDENTLY_VERIFIABLE)",
+      "metric_caveat": "0 target buyer transaction evidence; correctly halted team expansion"
+    },
+    "quota_outage_and_recovery": {
+      "classification": "synthetic simulation only",
+      "live_provider_cost_measured": "not measured",
+      "tokens_or_billing_measured": "not measured"
+    }
+  },
+  "security_and_privacy_scan": {
+    "local_absolute_paths_found": 0,
+    "credentials_or_api_keys_found": 0,
+    "paid_model_invocations": 0,
+    "production_db_access": 0,
+    "residual_private_project_anchors": [
+      "research/agent-system/baseline/cases.json (project hashes: beaeff3d..., 18548e46..., 1531bed0..., 532a86d0...)",
+      "research/agent-system/baseline/task.json (project hash: beaeff3d...)",
+      "research/agent-system/Agent-System-Architecture.md:27 (local archive package name Agent-System-20261227)",
+      "research/agent-system/Libravion-Integration.md:54 (internal repo name AI-Environment-Assets)",
+      "research/agent-system/Workflow-Patterns.md:18 (project title 环境信息披露论文)"
+    ]
+  }
+}

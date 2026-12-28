@@ -1,0 +1,199 @@
+[
+  {
+    "id": "D-01",
+    "severity": "P1-High",
+    "area": "Quota / Interruption Recovery",
+    "title": "resume.propose() freezes wrong quota pool on repeat producer",
+    "locations": [
+      "research/agent-system/resume.py:30",
+      "research/agent-system/baseline/relay.py:224-225"
+    ],
+    "counterexample_id": "CE-03",
+    "summary": "Trial deduplicates s['producers'] by insertion order, so when an earlier worker runs again and hits quota, producers[-1] points to a different worker/pool.",
+    "impact": "Zeroes a healthy quota pool while leaving the exhausted pool open, recommending a node on the exhausted pool.",
+    "fix": "Record last_owner explicitly on every claim/settle transition in Trial (or pass the failed attempt's owner) and read last_owner in resume.propose() instead of producers[-1]."
+  },
+  {
+    "id": "D-02",
+    "severity": "P1-High",
+    "area": "Permission Revocation / Ownership",
+    "title": "Trial.change() blocks revoking unowned tasks and blocks Human from revoking running tasks",
+    "locations": [
+      "research/agent-system/baseline/relay.py:242-249"
+    ],
+    "counterexample_id": "CE-06",
+    "summary": "Only cancel handles ready/released states; revoke requires passing the owner/attempt fencing check meant for worker events.",
+    "impact": "In the reference state machine, neither an unclaimed task nor a Human-initiated emergency revocation on a running task can execute 'revoke'.",
+    "fix": "Allow explicit authority role (e.g. fixture-human) to execute revoke/cancel from ready, released, intent, running, unknown, and stop_pending without worker fencing, while retaining worker fencing for started/quota/pause/lost/failed/settle/finish."
+  },
+  {
+    "id": "D-03",
+    "severity": "P1-High",
+    "area": "Context Isolation / Disclosure",
+    "title": "planner.solve() leaks INTERNAL cards into PUBLIC tasks and preview() omits blind_safe",
+    "locations": [
+      "research/agent-system/baseline/relay.py:114-129",
+      "research/agent-system/planner.py:92-104"
+    ],
+    "counterexample_id": "CE-07",
+    "summary": "render() only restricts INTERNAL cards when node.remote is True and never checks task['data'] == 'PUBLIC'. preview() hashes body/to/node/allow_remote but omits blind_safe.",
+    "impact": "A task labeled PUBLIC silently admits INTERNAL cards into solver context; flipping blind_safe does not invalidate a prior preview digest.",
+    "fix": "Enforce card['class'] == 'PUBLIC' whenever task['data'] == 'PUBLIC', and include card blind_safe flags (and review mode) in preview() digest calculation."
+  },
+  {
+    "id": "D-04",
+    "severity": "P1-High",
+    "area": "Libravion Contract / Blind Isolation",
+    "title": "bridge.inspect() and PR #55 Build 322 model.ts miss same-provider fallback and common upstream agent contamination",
+    "locations": [
+      "research/agent-system/bridge.py:22-50",
+      "apps/desktop/src/workflow/model.ts:86-102 (PR #55 Build 322)"
+    ],
+    "counterexample_id": "CE-09",
+    "summary": "Neither bridge.py nor Build 322 model.ts rejects auditor.fallback == blindPeer.agent, neither warns when a shared upstream agent node feeds both blind peers, and bridge.py omits checks for unsupported cursor/grok-build, empty titles, and invalid links.",
+    "impact": "A draft can pass static inspection while configuring fallback to the peer's provider or channeling both blind workers through an upstream agent output.",
+    "fix": "Reject auditor.fallback matching any upstream/peer agent, flag shared upstream agent nodes feeding blind pairs with SHARED_UPSTREAM_AGENT, restrict dispatchable agents to the 4 host-supported providers (or emit UNSUPPORTED_AGENT), and mirror PR #55 validation.rs text/link constraints."
+  },
+  {
+    "id": "D-05",
+    "severity": "P1-High",
+    "area": "Interruption Advisory / Safety Gates",
+    "title": "resume.reassess() permits self-handoff on quota exhaustion, placeholder stop proofs ('tbd'), and unguarded replay",
+    "locations": [
+      "research/agent-system/resume.py:72-97"
+    ],
+    "counterexample_id": "CE-05",
+    "summary": "reference() only rejects a small lowercase blocklist (missing 'tbd', 'todo', 'n_a', etc.), never checks owner != recipient when reason == 'quota', and tracks no prior processed request/attempt to reject duplicate reassessment.",
+    "impact": "Weakly validated manual receipts can receive status='advisory' with next_attempt=2 pointing back to the same exhausted owner.",
+    "fix": "Require owner != recipient when reason == 'quota', validate structured stop receipt references (e.g. non-placeholder prefix/UUID/hash), and document/enforce external ledger idempotency against duplicate request+attempt."
+  },
+  {
+    "id": "D-06",
+    "severity": "P2-Medium",
+    "area": "DAG Scheduling / Optimality",
+    "title": "Static upward-priority list scheduling yields false EXPIRED_AT_FINISH and suboptimal makespan",
+    "locations": [
+      "research/agent-system/planner.py:114-152"
+    ],
+    "counterexample_id": "CE-01, CE-02",
+    "summary": "timeline() uses one fixed upward-priority order without considering node expiry deadlines (until) or resource-conflict blocking induced by running a non-urgent step early.",
+    "impact": "solve() can report status='blocked' (EXPIRED_AT_FINISH or DEADLINE) when a valid feasible schedule exists, contradicting naive optimality assumptions.",
+    "fix": "Clearly label solver optimality as conditional on the fixed list-schedule heuristic (not global), add optional earliest-expiry tie-breaking / bounded permutation check for <=6 steps, and report HEURISTIC_INCOMPLETE vs proven infeasible."
+  },
+  {
+    "id": "D-07",
+    "severity": "P2-Medium",
+    "area": "Architecture Consistency",
+    "title": "planner.solve() rejects sibling blind-recomputation DAGs recommended by advise()/bridge.proposal()",
+    "locations": [
+      "research/agent-system/planner.py:66-72",
+      "research/agent-system/bridge.py:112-135"
+    ],
+    "counterexample_id": "CE-08",
+    "summary": "planner.solve() mandates that the review step depend on ALL other steps (linear audit tail), whereas bridge.proposal() and PR #55 Build 320/322 mandate sibling blindPeer branches joining at compare/accept.",
+    "impact": "The scheduling/cost solver cannot evaluate the exact workflow topology recommended for Libravion integration.",
+    "fix": "Extend planner.validate() and timeline() to support explicit paired sibling blind-recomputation edges (matching blindPeer + common input + compare join) instead of requiring a single trailing review node."
+  },
+  {
+    "id": "D-08",
+    "severity": "P2-Medium",
+    "area": "Field Verification / Static Site",
+    "title": "site_check.py only audits /en/projects/ and crashes with UnicodeDecodeError on binary asset fragments",
+    "locations": [
+      "research/agent-system/site_check.py:29-56"
+    ],
+    "counterexample_id": "CE-12",
+    "summary": "check() validates sitemap/canonical across all routes, but checks img/alt/src/links only on the single page parameter (default /en/projects/). broken() parses any target file with UTF-8 HTMLParser when a URL fragment is present.",
+    "impact": "Broken images, blank alt text, or broken links on the other 19 routes go unreported; binary assets with #fragment crash the checker.",
+    "fix": "Iterate img/alt/src/anchor checks across all discovered routes (returning per-route totals and failing list) and guard fragment lookup to HTML files only."
+  },
+  {
+    "id": "D-09",
+    "severity": "P2-Medium",
+    "area": "Comparison / Verification Integrity",
+    "title": "compare.py accepts arbitrary non-SHA digests, same-provider sessions, and conflates equal counts with agreement",
+    "locations": [
+      "research/agent-system/compare.py:12-35"
+    ],
+    "counterexample_id": "CE-11",
+    "summary": "source_digest only passes old.name(), provider/domain is not checked (allowing codex-1 vs codex-2), and findings only compare integer dict equality.",
+    "impact": "Two same-vendor sessions finding completely different defects that happen to have the same count (e.g. {'broken': 1}) yield status='agree', next_action='human review'.",
+    "fix": "Require 64-hex SHA-256 for source_digest, add explicit provider/domain fields to flag same-vendor comparisons, and compare canonical issue IDs/locations (or explicitly mark count-only checks as 'count_agree_only')."
+  },
+  {
+    "id": "D-10",
+    "severity": "P2-Medium",
+    "area": "Input Validation / Secret Hygiene",
+    "title": "planner.advise()/bridge.proposal() lack control-char and credential-pattern screening equivalent to PR #55 safe_text",
+    "locations": [
+      "research/agent-system/planner.py:189-203"
+    ],
+    "counterexample_id": "CE-10",
+    "summary": "Text checks only enforce non-empty trimmed strings within length bounds; ANSI escapes and secret-like tokens (e.g. sk-...) pass straight into generated proposals.",
+    "impact": "Generated Proposal JSONs can fail PR #55 Rust safe_text validation or propagate control characters/secret-like strings into handoff files.",
+    "fix": "Add a shared safe_text pre-check matching PR #55 rules (reject ASCII/Unicode control chars except newline/tab, flag common token prefixes)."
+  },
+  {
+    "id": "D-11",
+    "severity": "P2-Medium",
+    "area": "Compatibility / Packaging",
+    "title": "Python 3.9+ documentation conflicts with hashlib.file_digest (Python 3.11+ API) in manifest_check.py",
+    "locations": [
+      "research/agent-system/manifest_check.py:35",
+      "research/agent-system/Agent-System-Architecture.md:5",
+      "research/agent-system/Algorithm-Catalog.md:36",
+      "research/agent-system/README.md:3"
+    ],
+    "counterexample_id": "CE-13",
+    "summary": "README.md requires Python 3.11+, while Agent-System-Architecture.md and Algorithm-Catalog.md claim Python 3.9+ / 3.9.6 compatibility. Running the suite on macOS system Python 3.9.6 fails in test_manifest.",
+    "impact": "Misleading runtime requirement causes immediate test failure on stock macOS /usr/bin/python3 (3.9.6).",
+    "fix": "Either replace hashlib.file_digest with a 64 KiB streaming sha256 loop for Python 3.9+ support, or explicitly update all docs and add a sys.version_info >= (3, 11) check."
+  },
+  {
+    "id": "D-12",
+    "severity": "P3-Low",
+    "area": "Error Handling / Edge Cases",
+    "title": "resume.propose() underflow raises BOUNDS; manifest_check bare mount prefix fails silently; Trial.submit leaks raw KeyError",
+    "locations": [
+      "research/agent-system/resume.py:24-27",
+      "research/agent-system/manifest_check.py:25-33",
+      "research/agent-system/baseline/relay.py:210-260"
+    ],
+    "counterexample_id": "CE-04, CE-13, CE-15",
+    "summary": "Three boundary handling inconsistencies: deadline underflow triggers generic BOUNDS; manifest entry matching --mount prefix with no relative file yields 'unavailable' instead of ValueError; missing kwargs in Trial.submit leak raw KeyError instead of Blocked.",
+    "impact": "Harder to diagnose policy rejections vs input bugs in automated callers.",
+    "fix": "Return status='blocked' with DEADLINE when elapsed+transfer >= deadline; reject empty post-prefix parts in manifest_check.py; wrap required keyword extraction in Trial.change() with explicit Blocked errors."
+  },
+  {
+    "id": "D-13",
+    "severity": "P3-Low",
+    "area": "Statistical Methodology",
+    "title": "audit_lab.py dedup ignores same-key different-value conflicts",
+    "locations": [
+      "research/agent-system/audit_lab.py:11-28"
+    ],
+    "counterexample_id": "CE-14",
+    "summary": "Both analyse() and verify() use full-row deduplication (dict.fromkeys / SELECT DISTINCT k,state,amount), silently keeping both rows when key A has amounts 3 and 4.",
+    "impact": "Docs warn against DISTINCT on conflicting keys, yet the reference checker lacks a key-conflict guard.",
+    "fix": "Add an explicit key-uniqueness conflict check (COUNT(*) vs COUNT(DISTINCT k)) returning conflict status instead of a summed total when same-key rows differ."
+  },
+  {
+    "id": "D-14",
+    "severity": "P3-Low",
+    "area": "Documentation / Desensitization Hygiene",
+    "title": "Residual private anchors, stale PR #55 Build 320 pins, missing workflow_relay v14 awareness, and stale 54-test count",
+    "locations": [
+      "research/agent-system/README.md:21",
+      "research/agent-system/Agent-System-Research.md:45",
+      "research/agent-system/verify_source.py:14-24",
+      "research/agent-system/baseline/cases.json:5",
+      "research/agent-system/Agent-System-Architecture.md:27",
+      "research/agent-system/Libravion-Integration.md:54",
+      "research/agent-system/Workflow-Patterns.md:18"
+    ],
+    "counterexample_id": "static-review",
+    "summary": "README.md claims private versions/links/anchors were removed, but cases.json/task.json retain 4 real-looking project hashes and docs mention Agent-System-20261227, AI-Environment-Assets, and 环境信息披露论文. Agent-System-Research.md still cites 54 tests instead of 67. verify_source.py pins Build 320 dispatch.rs (fails on Build 322). None of the docs reflect workflow_relay/workflow_relay_history tables added in Build 320/322 workflow_v14.sql or Command::Isolate.",
+    "impact": "Creates minor documentation drift and incomplete picture of PR #55 Build 322 compatibility.",
+    "fix": "Replace residual hashes with fixture labels, remove internal package/repo names if public-facing, update test count to 67 (or 41+26), add Build 322 pin set to verify_source.py, and document workflow_relay/Command::Isolate alignment."
+  }
+]
