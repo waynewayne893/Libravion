@@ -1,0 +1,171 @@
+# Third-party notices
+
+**Inventory as of 2026-12-28.** This is an evidence-backed source and license register for the development candidate, not a complete binary redistribution notice bundle or an approval for release. No Libravion repository license has been selected. Third-party licenses remain independently applicable.
+
+## Scope, reproducibility and limits
+
+- Integrated source: [Build 308](https://github.com/waynewayne893/Libravion/tree/a96aa91b6ac25ba6c38860958d84385b6aa65582); active draft candidate: [Build 332](https://github.com/waynewayne893/Libravion/tree/4a24eaae6e218459596a4a4d55e158e845df6218) ([PR #55](https://github.com/waynewayne893/Libravion/pull/55)).
+- Read and compared [root package.json](https://github.com/waynewayne893/Libravion/blob/4a24eaae6e218459596a4a4d55e158e845df6218/package.json), [desktop package.json](https://github.com/waynewayne893/Libravion/blob/4a24eaae6e218459596a4a4d55e158e845df6218/apps/desktop/package.json), [package-lock.json](https://github.com/waynewayne893/Libravion/blob/4a24eaae6e218459596a4a4d55e158e845df6218/package-lock.json), [Cargo.toml](https://github.com/waynewayne893/Libravion/blob/4a24eaae6e218459596a4a4d55e158e845df6218/apps/desktop/src-tauri/Cargo.toml) and [Cargo.lock](https://github.com/waynewayne893/Libravion/blob/4a24eaae6e218459596a4a4d55e158e845df6218/apps/desktop/src-tauri/Cargo.lock). These five files have no diff between the integrated baseline and Build 332, nor between the baseline and the separate visual candidate #54.
+- npm lock SHA-256: `4c966f16ef7a9e042d2234c1ce53d1e23a03335b0dbd813a13b1a03d8c56cf86` (75 external locked package entries, including optional platform packages). Cargo lock SHA-256: `bf7341ad0b258cc10438f70414e0279b9d5a668365935d72285090f6c9d6db76` (496 records, 495 registry package/version entries and one local crate; no Git-source dependencies).
+- For the 10 direct npm packages, the registry archives were downloaded read-only and integrity checked against the lock; packaged manifest license fields and conventional license file paths were inspected. For the 26 direct Rust crates and 11 selected transitive crates, the exact crates.io archives matched the SHA-256 in Cargo.lock; packaged Cargo.toml license fields and conventional license filenames were inspected. No dependency was installed or executed.
+- An SPDX expression below reflects the package's declared license; an OR expression is not a selection by Libravion. An archive link points to the original package, not a Libravion mirror. Build/test, target-optional and transitive entries must not be assumed to ship in either final binary. Complete transitive license-text collection, bundled component/feature audit, and installer inspection remain release checks.
+
+## JavaScript / TypeScript direct packages
+
+| Package | Locked version | Role | Declared license | Exact source / notice |
+| --- | --- | --- | --- | --- |
+| `@tauri-apps/api` | 2.13.0 | Runtime | Apache-2.0 OR MIT | [archive](https://registry.npmjs.org/@tauri-apps/api/-/api-2.13.0.tgz); `package/LICENSE-MIT`, `package/LICENSE-APACHE-2.0` |
+| `lucide-react` | 0.552.0 | Runtime | ISC (Feather portions: MIT) | [archive](https://registry.npmjs.org/lucide-react/-/lucide-react-0.552.0.tgz); `package/LICENSE` |
+| `react` | 19.3.1 | Runtime | MIT | [archive](https://registry.npmjs.org/react/-/react-19.3.1.tgz); `package/LICENSE` |
+| `react-dom` | 19.3.1 | Runtime | MIT | [archive](https://registry.npmjs.org/react-dom/-/react-dom-19.3.1.tgz); `package/LICENSE` |
+| `@types/react` | 19.3.3 | Build/test/type | MIT | [archive](https://registry.npmjs.org/@types/react/-/react-19.3.3.tgz); `react/LICENSE` |
+| `@types/react-dom` | 19.3.0 | Build/test/type | MIT | [archive](https://registry.npmjs.org/@types/react-dom/-/react-dom-19.3.0.tgz); `react-dom/LICENSE` |
+| `react-is` | 19.3.1 | Build/test/type | MIT | [archive](https://registry.npmjs.org/react-is/-/react-is-19.3.1.tgz); `package/LICENSE` |
+| `react-test-renderer` | 19.3.1 | Build/test/type | MIT | [archive](https://registry.npmjs.org/react-test-renderer/-/react-test-renderer-19.3.1.tgz); `package/LICENSE` |
+| `typescript` | 5.9.3 | Build/test/type | Apache-2.0 | [archive](https://registry.npmjs.org/typescript/-/typescript-5.9.3.tgz); `package/LICENSE.txt` |
+| `vite` | 7.3.8 | Build/test/type | MIT | [archive](https://registry.npmjs.org/vite/-/vite-7.3.8.tgz); `package/LICENSE.md` |
+
+The complete npm lock records 70 MIT, 2 ISC, 1 Apache-2.0 OR MIT, 1 BSD-3-Clause, 1 Apache-2.0 package entries. Besides the direct packages above, `picocolors@1.1.1` is ISC and `source-map-js@1.3.0` is BSD-3-Clause in lock metadata. Build-related optional packages include esbuild 0.28.2 and Rollup 4.71.0 platform binaries (MIT declared in the lock). The remaining 65 entries are lock-metadata-only in this review; the precise files included by Vite and the release bundle still require notice collection.
+
+## Rust direct and selected transitive packages
+
+| Package | Locked version | Role | Declared license | Exact source / notice |
+| --- | --- | --- | --- | --- |
+| `base64` | 0.21.7 | Runtime | MIT OR Apache-2.0 | [archive](https://static.crates.io/crates/base64/base64-0.21.7.crate); `LICENSE-APACHE`, `LICENSE-MIT` |
+| `chrono` | 0.4.46 | Dev | MIT OR Apache-2.0 | [archive](https://static.crates.io/crates/chrono/chrono-0.4.46.crate); `LICENSE.txt` |
+| `httparse` | 1.10.1 | Runtime | MIT OR Apache-2.0 | [archive](https://static.crates.io/crates/httparse/httparse-1.10.1.crate); `LICENSE-APACHE`, `LICENSE-MIT` |
+| `libc` | 0.2.191 | macOS | MIT OR Apache-2.0 | [archive](https://static.crates.io/crates/libc/libc-0.2.191.crate); `LICENSE-APACHE`, `LICENSE-MIT` |
+| `objc2-app-kit` | 0.3.2 | macOS | Zlib OR Apache-2.0 OR MIT | [archive](https://static.crates.io/crates/objc2-app-kit/objc2-app-kit-0.3.2.crate); no conventional notice filename found; follow up |
+| `objc2-foundation` | 0.3.2 | macOS | MIT | [archive](https://static.crates.io/crates/objc2-foundation/objc2-foundation-0.3.2.crate); no conventional notice filename found; follow up |
+| `openidconnect` | 4.0.1 | Runtime | MIT | [archive](https://static.crates.io/crates/openidconnect/openidconnect-4.0.1.crate); `LICENSE` |
+| `plist` | 1.10.5 | macOS | MIT | [archive](https://static.crates.io/crates/plist/plist-1.10.5.crate); `LICENCE` |
+| `rand` | 0.8.8 | Dev | MIT OR Apache-2.0 | [archive](https://static.crates.io/crates/rand/rand-0.8.8.crate); `COPYRIGHT`, `LICENSE-APACHE`, `LICENSE-MIT` |
+| `reqwest` | 0.13.5 | Runtime | MIT OR Apache-2.0 | [archive](https://static.crates.io/crates/reqwest/reqwest-0.13.5.crate); `LICENSE-APACHE`, `LICENSE-MIT` |
+| `rsa` | 0.9.10 | Dev | MIT OR Apache-2.0 | [archive](https://static.crates.io/crates/rsa/rsa-0.9.10.crate); `LICENSE-APACHE`, `LICENSE-MIT` |
+| `rusqlite` | 0.37.0 | Runtime | MIT | [archive](https://static.crates.io/crates/rusqlite/rusqlite-0.37.0.crate); `LICENSE` |
+| `security-framework` | 3.7.0 | macOS | MIT OR Apache-2.0 | [archive](https://static.crates.io/crates/security-framework/security-framework-3.7.0.crate); `LICENSE-APACHE`, `LICENSE-MIT` |
+| `semver` | 1.0.28 | Runtime | MIT OR Apache-2.0 | [archive](https://static.crates.io/crates/semver/semver-1.0.28.crate); `LICENSE-APACHE`, `LICENSE-MIT` |
+| `serde` | 1.0.230 | Runtime | MIT OR Apache-2.0 | [archive](https://static.crates.io/crates/serde/serde-1.0.230.crate); `LICENSE-APACHE`, `LICENSE-MIT` |
+| `serde_json` | 1.0.157 | Runtime | MIT OR Apache-2.0 | [archive](https://static.crates.io/crates/serde_json/serde_json-1.0.157.crate); `LICENSE-APACHE`, `LICENSE-MIT` |
+| `sha2` | 0.11.3 | Runtime | MIT OR Apache-2.0 | [archive](https://static.crates.io/crates/sha2/sha2-0.11.3.crate); `LICENSE-APACHE`, `LICENSE-MIT` |
+| `subtle` | 2.6.1 | Runtime | BSD-3-Clause | [archive](https://static.crates.io/crates/subtle/subtle-2.6.1.crate); `LICENSE` |
+| `system-configuration` | 0.8.0 | macOS | MIT OR Apache-2.0 | [archive](https://static.crates.io/crates/system-configuration/system-configuration-0.8.0.crate); `LICENSE-APACHE`, `LICENSE-MIT` |
+| `tauri` | 2.13.1 | Runtime | Apache-2.0 OR MIT | [archive](https://static.crates.io/crates/tauri/tauri-2.13.1.crate); `LICENSE-APACHE-2.0`, `LICENSE-MIT` |
+| `tauri-build` | 2.8.1 | Build | Apache-2.0 OR MIT | [archive](https://static.crates.io/crates/tauri-build/tauri-build-2.8.1.crate); `LICENSE-APACHE-2.0`, `LICENSE-MIT` |
+| `tauri-plugin-updater` | 2.14.1 | Runtime | Apache-2.0 OR MIT | [archive](https://static.crates.io/crates/tauri-plugin-updater/tauri-plugin-updater-2.14.1.crate); `LICENSE.spdx`, `LICENSE_APACHE-2.0`, `LICENSE_MIT` |
+| `tempfile` | 3.27.0 | macOS | MIT OR Apache-2.0 | [archive](https://static.crates.io/crates/tempfile/tempfile-3.27.0.crate); `LICENSE-APACHE`, `LICENSE-MIT` |
+| `url` | 2.5.9 | Runtime | MIT OR Apache-2.0 | [archive](https://static.crates.io/crates/url/url-2.5.9.crate); `LICENSE-APACHE`, `LICENSE-MIT` |
+| `windows` | 0.62.2 | Windows | MIT OR Apache-2.0 | [archive](https://static.crates.io/crates/windows/windows-0.62.2.crate); `license-apache-2.0`, `license-mit` |
+| `windows-sys` | 0.61.2 | Windows | MIT OR Apache-2.0 | [archive](https://static.crates.io/crates/windows-sys/windows-sys-0.61.2.crate); `license-apache-2.0`, `license-mit` |
+| `libsqlite3-sys` | 0.35.0 | Selected transitive | MIT | [archive](https://static.crates.io/crates/libsqlite3-sys/libsqlite3-sys-0.35.0.crate); `LICENSE`, `sqlcipher/LICENSE` |
+| `wry` | 0.58.2 | Selected transitive | Apache-2.0 OR MIT | [archive](https://static.crates.io/crates/wry/wry-0.58.2.crate); `LICENSE-APACHE`, `LICENSE-MIT`, `LICENSE.spdx` |
+| `tao` | 0.38.0 | Selected transitive | Apache-2.0 | [archive](https://static.crates.io/crates/tao/tao-0.38.0.crate); `LICENSE`, `LICENSE.spdx` |
+| `webview2-com` | 0.39.1 | Selected transitive | MIT | [archive](https://static.crates.io/crates/webview2-com/webview2-com-0.39.1.crate); no conventional notice filename found; follow up |
+| `webkit2gtk` | 3.1.0 | Selected transitive | MIT | [archive](https://static.crates.io/crates/webkit2gtk/webkit2gtk-3.1.0.crate); `LICENSE` |
+| `native-tls` | 0.2.18 | Selected transitive | MIT OR Apache-2.0 | [archive](https://static.crates.io/crates/native-tls/native-tls-0.2.18.crate); `LICENSE-APACHE`, `LICENSE-MIT` |
+| `openssl` | 0.10.83 | Selected transitive | Apache-2.0 | [archive](https://static.crates.io/crates/openssl/openssl-0.10.83.crate); `LICENSE`, `LICENSE-APACHE` |
+| `openssl-sys` | 0.9.119 | Selected transitive | MIT | [archive](https://static.crates.io/crates/openssl-sys/openssl-sys-0.9.119.crate); `LICENSE-MIT` |
+| `security-framework-sys` | 2.17.0 | Selected transitive | MIT OR Apache-2.0 | [archive](https://static.crates.io/crates/security-framework-sys/security-framework-sys-2.17.0.crate); `LICENSE-APACHE`, `LICENSE-MIT` |
+| `windows-core` | 0.62.2 | Selected transitive | MIT OR Apache-2.0 | [archive](https://static.crates.io/crates/windows-core/windows-core-0.62.2.crate); `license-apache-2.0`, `license-mit` |
+| `minisign-verify` | 0.3.2 | Selected transitive | MIT | [archive](https://static.crates.io/crates/minisign-verify/minisign-verify-0.3.2.crate); `LICENSE` |
+
+The Rust lock also contains 458 other registry package/version entries, not individually archive/license-text checked here. Exact identities, version and checksum are in the linked lock. The selected transitive rows cover native window/WebView, TLS, SQLite and updater-related dependencies; platform and feature selection still require an actual release dependency inventory. Where archives lack a standalone conventional license filename (e.g. objc2 bindings and webview2-com), retrieve the corresponding upstream notice, not just the manifest field.
+
+## Bundled and separate components
+
+| Component / asset | Provenance and treatment |
+| --- | --- |
+| SQLite core | `rusqlite 0.37.0` uses features `bundled` and `backup`. The verified `libsqlite3-sys 0.35.0` archive includes SQLite amalgamation 3.50.2 (the C source header specifies Fossil check-in `2af157d77fb1304a74176eaee7fbc7c7e932`); [SQLite copyright](https://www.sqlite.org/copyright.html) describes its public-domain dedication. The crate also carries SQLCipher source/license; the declared product features are not SQLCipher. Verify actual selected C sources and notices in final artifacts. |
+| Tauri native host | Wry/Tao and operating-system WebView APIs are not a separate installed Electron application. Windows WebView2 and macOS WebKit are platform runtime dependencies; native bindings' Rust licenses do not grant redistribution rights for proprietary system binaries. |
+| Codex separate dependency | [prepare-macos-codex.py](https://github.com/waynewayne893/Libravion/blob/4a24eaae6e218459596a4a4d55e158e845df6218/apps/desktop/scripts/prepare-macos-codex.py) checks the official 0.179.0 ARM64 archive and repackages its exact payload to a script-free local PKG. [build-macos-release.py](https://github.com/waynewayne893/Libravion/blob/4a24eaae6e218459596a4a4d55e158e845df6218/apps/desktop/scripts/build-macos-release.py) includes the local package in the candidate DMG. The package is not committed to the Git tree. [Official Codex source license](https://github.com/openai/codex/blob/rust-v0.179.0/LICENSE) is Apache-2.0; this does **not** by itself clear all bundled binaries/helpers, third-party notices, trademarks or account/service terms. No actual candidate PKG/DMG byte inspection or public macOS redistribution clearance in this review. |
+| Other native Agent executables | Antigravity 1.6.2 is listed as proprietary by the [official ACP registry entry](https://github.com/agentclientprotocol/registry/blob/main/antigravity-acp/agent.json). [DeepSeek Harness historical source](https://github.com/deepseek-ai/deepseek-harness/blob/9c2670d3bce5275e0d1610272958121af87787bb/LICENSE) and [MiniMax Code v0.8.5 source](https://github.com/MiniMax-AI/minimax-code/blob/v0.8.5/LICENSE) declare MIT; these are source reference versions, not clearance of the actual installed vendor executables, accounts or commercial/service terms. Cursor and Grok Build distribution terms are unchecked. No vendor CLI is a declared npm or Cargo runtime dependency. |
+| Git / GitHub | Git is invoked as a local tool; GitHub MCP is an external service using a limited own client, not a vendored server. [Fixed GitHub MCP Server reference license](https://github.com/github/github-mcp-server/blob/abadc771cdadacb4de16dc59dd8faf748ee82ab6/LICENSE): MIT, GitHub copyright. No Git or MCP server binary redistribution is established. |
+| Orca-derived reference | [Orca v1.4.308 source](https://github.com/waynewayne893/Libravion/blob/da1391efde98fd44105bcb7fba97370a28dc6e5d/docs/research/orca/ORCA-LICENSE-DEPENDENCY-REVIEW.md) is MIT. The Rust `parse_agy_usage` function adapts the response structure of the independently maintained TypeScript parser. Its comments explicitly name Orca; product does not call it. Preserve the original MIT notice below as a conservative attribution. No whole Orca package, app, UI assets or copied unchanged module was found in reviewed manifests/tree. This is not a proof that every line is independently authored. |
+| Codex-derived source data | [native/chat/tests.rs](https://github.com/waynewayne893/Libravion/blob/4a24eaae6e218459596a4a4d55e158e845df6218/apps/desktop/src-tauri/src/native/chat/tests.rs#L4463) explicitly retains the sorted feature-key literals from [Codex 0.179.0 feature table](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/features/src/lib.rs), test-only, and [provider_storage.rs](https://github.com/waynewayne893/Libravion/blob/4a24eaae6e218459596a4a4d55e158e845df6218/apps/desktop/src-tauri/src/native/chat/provider_storage.rs#L312) mirrors the keyring account derivation in own Rust. Credit upstream Apache-2.0, retain its license/source notices and distinguish extracted data/behavior adaptation from a full copied source module. |
+| Brand and design assets | Historic marks and design preview PNGs in [docs/assets](https://github.com/waynewayne893/Libravion/tree/4a24eaae6e218459596a4a4d55e158e845df6218/docs/assets), Windows application icons in [icons](https://github.com/waynewayne893/Libravion/tree/4a24eaae6e218459596a4a4d55e158e845df6218/apps/desktop/src-tauri/icons), historic evidence images, and proposed #54 macOS icon variants: [project design index](docs/design/README.md) records project design packages. No external asset license or independent ownership proof was found for each graphic; preserve original project attribution and ascertain rights before redistribution. Preview images are mock concepts, not current product screenshots. |
+| Fonts | Source CSS names local/system/fallback fonts, including the design branch's SF Pro, PingFang SC, Noto Sans CJK SC, JetBrains Mono and other fallbacks. No font binary (.ttf/.otf/.woff) was present in the inspected candidate or visual trees. Names do not imply bundled fonts, rights, or a font dependency. |
+| Research | #56 contains a distinct Python/JS research prototype with referenced publications. Not in the main or candidate application tree. Do not include its code/inputs/assets in a product notice as if already integrated. |
+
+## Preserved upstream notices
+
+These original texts are included for attribution to the referenced/adapted Orca implementation and distributed UI icon dependency. They do not designate a Libravion license.
+
+### Orca (MIT) — [fixed upstream LICENSE](https://github.com/stablyai/orca/blob/793dd75aa78902f328be633ec0dff17550b74cb3/LICENSE)
+
+```text
+MIT License
+
+Copyright (c) 2026 Lovecast Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+### Lucide and Feather — original `lucide-react@0.552.0` package LICENSE
+
+```text
+ISC License
+
+Copyright (c) for portions of Lucide are held by Cole Bemis 2013-2023 as part of Feather (MIT). All other copyright (c) for Lucide are held by Lucide Contributors 2025.
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+---
+
+The MIT License (MIT) (for portions derived from Feather)
+
+Copyright (c) 2013-2023 Cole Bemis
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## Open items before distribution
+
+1. Human decision on the repository's own license and contribution policy; no license has been assumed or created.
+2. Generate target-specific macOS/Windows dependency and binary inventories, inspect actual NSIS/DMG/PKG and WebView requirements, and preserve the full applicable upstream copyright and license texts (including NOTICE files where applicable). Verify complete notices for all selected transitive packages, native/linker/system components, and optional dependency payloads. A source manifest or this register alone does not establish compliance.
+3. Resolve license-file/attribution gaps for platform bindings and assets, including Codex official binary/helpers and packaged dependency. Verify rights and provider terms separately before public redistribution; don't treat checksums, source licenses or successful CI as distribution authorization.
+4. Record concrete direct source copying or modified derivation with source path, original version/hash, relevant notice and changed files when identified. The current review is bounded to source trees, manifests, historical records, explicit source comments, and the 47 integrity-verified packages above, not a whole-history similarity analysis.
+5. Keep notices synchronized when lock files, upstream assets, or provider packages change. Do not remove original licenses or claim endorsement.
+
+See [Acknowledgements](ACKNOWLEDGEMENTS.md) and the [technology provenance register](docs/architecture/technology-provenance.md).

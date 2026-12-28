@@ -32,6 +32,8 @@ Libravion is a personal AI desktop workbench that brings independent conversatio
 
 Start a conversation without a project, or bind a workspace when a task needs local files and Git. Choose an agent and model, follow execution events, review changes and hand off selected context. The goal is to preserve each provider's native capabilities while giving people a consistent way to work across them.
 
+The workbench is built around native provider interfaces, rather than a new model gateway. In governed projects, the workflow ties selected context and scoped permissions to task identity, execution, independent evidence review and human acceptance. The current development candidate implements bounded workflow planning, human approval, local task state and explicit handoff; live cross-provider execution and installed-app acceptance remain to be verified.
+
 Libravion is not a new AI model or a replacement for provider accounts. It is an independent workspace built around their supported interfaces and explicit permissions.
 
 **中文简介：** Libravion 是面向个人日常研发的多 Agent 通用工作台。它将对话、工程项目、Agent 管理、执行活动及人工审批集中在一个桌面客户端中。当前处于 Alpha 阶段，优先完成真实安装、账户接入、核心对话和工程体验，再逐步扩展更多 Agent 与协作能力。
@@ -121,6 +123,8 @@ flowchart TD
 
 The [Master Blueprint](docs/architecture/master-blueprint.md) records the broader architecture and design history. The initial product does not require a dedicated Libravion server.
 
+**Technical stack and provenance.** The integrated desktop uses Tauri 2, Rust, React 19, TypeScript, Vite, SQLite/rusqlite and Lucide icons. Native integrations use provider-specific protocols including Codex App Server and ACP; GitHub MCP is a scoped read-only client. These interfaces are not interchangeable account or billing channels. See [Technology provenance](docs/architecture/technology-provenance.md) for the fixed versions, source locations, original workflow lineage and distinction between packages, adapted code, protocols and research. [Third-party notices](THIRD_PARTY_NOTICES.md) records the verified package licenses and unresolved redistribution items.
+
 ## Roadmap
 
 | Phase | Focus |
@@ -135,6 +139,7 @@ Feature availability and release dates depend on the corresponding validation re
 
 - [中文项目文档索引 / Chinese documentation](docs/README.md) · [Engineering handoff](HANDOFF.md)
 - [Design and brand index](docs/design/README.md) · [Master Blueprint](docs/architecture/master-blueprint.md)
+- [Technology provenance](docs/architecture/technology-provenance.md) · [Third-party notices](THIRD_PARTY_NOTICES.md) · [Acknowledgements](ACKNOWLEDGEMENTS.md)
 - [WF5-Core architecture](docs/v5/architecture.md) · [WF5-Bridge tracks](docs/v5/tracks.md) · [Shared contract](docs/v5/shared-contract.md)
 - [WF5 research and historical records](docs/README.md#wf5-研究与历史) · [V4 archive](docs/history/v4/archive.md) · [V4 frozen decision and evidence](https://github.com/waynewayne893/Libravion/blob/ed637c00109c206803b13dba512c190bf22c820f/README.md#r01-证据索引)
 
@@ -144,13 +149,8 @@ No repository-wide license has been specified. Licensing and contribution terms 
 
 ## Acknowledgements
 
-Libravion gratefully acknowledges [Orca](https://github.com/stablyai/orca), developed by Lovecast Inc. and its open-source contributors.
+Libravion gratefully acknowledges [Orca](https://github.com/stablyai/orca), developed by Lovecast Inc. and its open-source contributors, for valuable technical references. The original acknowledgement and the bounded Orca-derived parser attribution are preserved in [ACKNOWLEDGEMENTS.md](ACKNOWLEDGEMENTS.md) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-Orca's work on native AI agent integration, session management, process isolation, and remote development infrastructure has provided valuable technical references for the development of Libravion.
+Thanks to project contributors, including [@kody1126](https://github.com/kody1126), and to the Tauri, Rust, React, SQLite, Lucide/Feather, Codex, ACP and MCP communities. Libravion is independent; attribution does not imply vendor endorsement, live integration, or a redistribution license.
 
-We deeply appreciate the time, expertise, and effort that the Orca team and its contributors have invested in advancing the open-source AI developer ecosystem.
-
-Libravion is an independently developed project with its own architecture, user experience, and human-governed workflow model. Any reused third-party components will be attributed and distributed in accordance with their respective licenses.
-
-We believe that open-source innovation advances through shared knowledge, transparent attribution, and mutual respect.
-
+The separate [Agent System research candidate](https://github.com/waynewayne893/Libravion/pull/56) is not integrated into the product. See the [detailed credits and contributor record](ACKNOWLEDGEMENTS.md).
