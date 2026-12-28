@@ -1,4 +1,4 @@
-"""Small, deterministic planning simulator. No subprocesses, credentials or dispatch."""
+"""Read-only task briefs and synthetic scheduling. No providers or dispatch."""
 import argparse
 import itertools
 import json
@@ -199,19 +199,74 @@ def solve(p, policy="minimum"):
                 status="proposal" if best else "blocked",plan=best[1] if best else None)
 
 
+def advise(brief):
+    """Translate a reviewed, read-only brief to a proposal. No capability claims."""
+    require(fields(brief, "task revision version goal sources deliverable criteria review slots limits"),
+            "BRIEF_FIELDS")
+    require(old.name(brief["task"]) and old.name(brief["version"])
+            and integer(brief["revision"], 1) and old.names(brief["sources"])
+            and 1 <= len(brief["sources"]) <= 8, "PIN_INPUTS")
+    criteria = brief["criteria"]
+    require(type(criteria) is list and 1 <= len(criteria) <= 8
+            and all(type(x) is str and x.strip() and len(x) <= 110 for x in criteria)
+            and len(set(criteria)) == len(criteria), "CRITERIA")
+    for key in ("goal", "deliverable", "limits"):
+        require(type(brief[key]) is str and brief[key].strip() and len(brief[key]) <= 500, "TEXT")
+    blind = brief["review"] == "blind"
+    require(brief["review"] in ("blind", "objective") and integer(brief["slots"], 1)
+            and brief["slots"] <= 4, "MODE")
+    workers = ["produce", "check"] if blind else ["produce"]
+    waves = [["freeze"]]
+    if brief["slots"] == 1:
+        waves.extend([w] for w in workers)
+    else:
+        waves.append(workers)
+    if blind:
+        waves.append(["compare"])
+    waves.append(["accept"])
+    binding = old.digest(brief)
+    return dict(dispatch=False, binding=binding, workers=workers, minimum_workers=len(workers),
+                waves=waves, resource_status="unverified", acceptance="pending",
+                reason="separate recomputation required" if blind else "one owner and objective checks",
+                gates=["confirm source scope and permission", "check quota before each handoff",
+                       "freeze evidence before comparison", "human decision"])
+
+
+def packet(brief, role):
+    advice = advise(brief)
+    require(role in advice["workers"], "NO_SUCH_ROLE")
+    return dict(**brief, role="independent" if brief["review"] == "blind" else role,
+                binding=advice["binding"], dispatch=False,
+                instruction=("Recompute independently from approved inputs only. Seal evidence first."
+                             if brief["review"] == "blind" else "Return evidence for each criterion and gaps."),
+                stop="Missing, stale or shared answer context, changed authority or uncertain quota")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("fixture",type=Path)
-    parser.add_argument("--policy",default="minimum")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--policy",default="minimum")
+    mode.add_argument("--brief", action="store_true")
+    mode.add_argument("--packet", choices=["produce", "check"])
+    mode.add_argument("--definition", action="store_true")
     args = parser.parse_args()
     try:
         require(args.fixture.is_file() and args.fixture.stat().st_size <= 262144, "INPUT")
         p = json.loads(args.fixture.read_text(encoding="utf8"),object_pairs_hook=old.unique)
-        result = solve(p,args.policy)
+        if args.packet:
+            result = packet(p, args.packet)
+        elif args.definition:
+            from bridge import proposal
+            result = proposal(p)
+        elif args.brief:
+            result = advise(p)
+        else:
+            result = solve(p,args.policy)
     except (Blocked, ValueError, TypeError, OSError, RecursionError) as err:
         result = dict(dispatch=False,status="blocked",error=str(err) if isinstance(err,Blocked) else "INVALID_INPUT")
     print(json.dumps(result,indent=2,ensure_ascii=False))
-    return int(result["status"]=="blocked")*2
+    return int(result.get("status")=="blocked")*2
 
 
 if __name__=="__main__":

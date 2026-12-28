@@ -1,0 +1,19 @@
+{
+  "binding": "replace-with-current-brief-binding",
+  "role": "produce",
+  "attempt": 1,
+  "request": "example-request",
+  "revision": 1,
+  "state": "unknown",
+  "reason": "quota",
+  "checkpoint": null,
+  "owner": "example-a",
+  "recipient": "example-b",
+  "worker_stop": null,
+  "downstream_stop": null,
+  "effects": "unknown",
+  "scope_confirmed": false,
+  "quota_confirmed": false,
+  "expires": 0,
+  "remaining_attempts": 0
+}

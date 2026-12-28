@@ -2,7 +2,32 @@
 
 给 Kody 与 Asuka 的增量建议，关联 [#49](https://github.com/waynewayne893/Libravion/issues/49)。不改变当前 Goal 或验收门槛。**已证实特定图的预览会包含上游答案，尚无证据证明默认复核被污染，或实际判断因此出错。**
 
-## 核对范围
+## 当前核验 · Build 320
+
+2026-12-28 重新核对 [#55](https://github.com/waynewayne893/Libravion/pull/55) 的 [809119f54be969c062ff0468ef1bc8d3052a5e39](https://github.com/waynewayne893/Libravion/commit/809119f54be969c062ff0468ef1bc8d3052a5e39)。集成基线未变。**候选已区分看稿复核与独立复算。下文 Build 318 的建议已有部分落实。** 旧分支图仍是普通交接正例，不能用来判定新配对路径泄露。
+
+| 位置 | 已核实的边界 |
+|---|---|
+| [契约](https://github.com/waynewayne893/Libravion/blob/809119f54be969c062ff0468ef1bc8d3052a5e39/apps/desktop/src/workflow/contract.ts#L13-L37) · [默认复核](https://github.com/waynewayne893/Libravion/blob/809119f54be969c062ff0468ef1bc8d3052a5e39/apps/desktop/src-tauri/src/workflow/planner.rs#L208-L228) | 复杂目标仍有人工复核。Agent 可设 role、fallback、blindPeer。Policy 增加 delegation。普通 auditor 可看候选，配对复算须显式声明 blindPeer |
+| [routing.rs](https://github.com/waynewayne893/Libravion/blob/809119f54be969c062ff0468ef1bc8d3052a5e39/apps/desktop/src-tauri/src/workflow/routing.rs#L52-L120) · [validation.rs](https://github.com/waynewayne893/Libravion/blob/809119f54be969c062ff0468ef1bc8d3052a5e39/apps/desktop/src-tauri/src/workflow/validation.rs#L86-L119) | 对比双方目标、验收、上下文、引用和有序前置列表，要求所有直属消费者同时依赖双方，拒绝复用涉及上游或同伴的服务，复核时考虑贡献历史。定义本身不能证明历史身份 |
+| [dispatch.rs](https://github.com/waynewayne893/Libravion/blob/809119f54be969c062ff0468ef1bc8d3052a5e39/apps/desktop/src-tauri/src/workflow/dispatch.rs#L43-L130) | 直属父节点的结果仍会进入消息。配对节点移除任务 ID，使用相同工作方式，预览要求新会话。共同父节点、人工输入和引用仍须按原始资料白名单筛选。若共用父节点已经写入答案，输入相等也不能保证盲审 |
+| [配对测试](https://github.com/waynewayne893/Libravion/blob/809119f54be969c062ff0468ef1bc8d3052a5e39/apps/desktop/src-tauri/src/workflow/tests/governance.rs#L56-L98) | 源码断言两条提示相等、无先完成者的答案，旧会话不可复用。此处为测试源码阅读，未运行 Rust |
+| [前端校验](https://github.com/waynewayne893/Libravion/blob/809119f54be969c062ff0468ef1bc8d3052a5e39/apps/desktop/src/workflow/model.ts#L66-L108) | 实际执行固定版 issue(definition)，双路及两份单路草稿通过。一次修改一项，分别引入额外上下文、直接依赖、同服务、单侧消费、错误角色或不同引用，6 项均被拒绝 |
+
+**现阶段只需复用现有接口。** [bridge.py](bridge.py) 生成未指派、零轮次、关闭委派的 Proposal，保留共同输入、双结果比对和人工验收。宿主执行、历史、全局暂停、用户授权仍由 Libravion 负责。建议把“共同输入内含答案”作为资料筛选回归，不将相同输入误解为来源独立。仅在发现明确的等待依赖需求后再考虑下文逐边策略。没有新增阻塞结论。
+
+在本目录用 Node 24.22.3 与 Python 3.12 复现。SNAPSHOT 是上述固定候选的独立只读检出，绝不能指向用户数据目录。脚本校验 Git blob 后加载前端纯函数。
+
+```sh
+python3 -I -B verify_source.py "$SNAPSHOT" 320
+python3 -I -B planner.py brief.json --definition > proposal.local.json
+python3 -I -B bridge.py proposal.local.json
+node --experimental-strip-types validate_proposal.mjs "$SNAPSHOT" proposal.local.json
+```
+
+## 历史核验 · Build 318
+
+### 当时的核对范围
 
 集成基线 `integration/personal-mvp-s01-s02` @ `a96aa91b6ac25ba6c38860958d84385b6aa65582`。下列实现位于 [Draft #55](https://github.com/waynewayne893/Libravion/pull/55) 的 `1f0def67a4bcb18a814612e4665c9c057e0e041d`。核对 8 个提交的历史后，比较[引入工作流的提交](https://github.com/waynewayne893/Libravion/commit/25294ca6f72d11ceed34a6548db60ec837ac56e8)与该 head，下列五个文件 Git blob 相同。不能将候选功能当成已集成版本。
 

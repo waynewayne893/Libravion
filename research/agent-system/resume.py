@@ -69,3 +69,56 @@ def demonstration(p, action="quota"):
     early = retry()
     s = event("settle",**actor,**old.observation(),checkpoint="checked-item-1")
     return dict(action=action,before=early,settled=s["state"],after=retry(),prior=pick)
+
+
+def reassess(brief, receipt, now):
+    """Read-only single-stage advice. Caller supplies observed facts, never a launch."""
+    from planner import advise, fields
+    plan = advise(brief)
+    require(fields(receipt, "binding role attempt request revision state reason checkpoint "
+                            "owner recipient worker_stop downstream_stop effects scope_confirmed "
+                            "quota_confirmed expires remaining_attempts"), "RECEIPT_FIELDS")
+    require(plan["binding"] == receipt["binding"] and integer(receipt["revision"], 1)
+            and receipt["revision"] == brief["revision"], "REPLAN")
+    def reference(key):
+        value = receipt[key]
+        return old.name(value) and value.lower() not in {
+            "unknown", "pending", "none", "requested", "null", "false", "unconfirmed",
+            "unverified", "missing", "na", "n.a.", "unavailable", "cancelled", "revoked"
+        }
+
+    require(receipt["role"] in plan["workers"] and integer(receipt["attempt"], 1)
+            and all(reference(k) for k in ("owner", "recipient", "request")), "IDENTITY")
+    require(receipt["state"] == "released" and receipt["reason"] in ("quota", "lost", "pause")
+            and all(reference(k) for k in ("worker_stop", "downstream_stop", "checkpoint"))
+            and receipt["effects"] == "read_only_confirmed", "RECONCILE")
+    require(receipt["scope_confirmed"] is True and receipt["quota_confirmed"] is True
+            and type(receipt["expires"]) is int and receipt["expires"] > now
+            and integer(receipt["remaining_attempts"], 1), "RECONFIRM")
+    # A replacement for a blinded worker cannot safely inherit an intermediate conclusion.
+    require(brief["review"] != "blind", "REVALIDATE_ISOLATION")
+    return dict(status="advisory", dispatch=False, prior_request=receipt["request"],
+                next_attempt=receipt["attempt"]+1, checkpoint_ref=receipt["checkpoint"],
+                recipient=receipt["recipient"], binding=old.digest([brief, receipt]),
+                expires=receipt["expires"], next_action="Review checkpoint and re-preview manually")
+
+
+if __name__ == "__main__":
+    import argparse
+    import json
+    import time
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("brief", type=Path)
+    cli.add_argument("receipt", type=Path)
+    args = cli.parse_args()
+
+    def read(path):
+        require(path.is_file() and path.stat().st_size <= 262144, "INPUT")
+        return json.loads(path.read_text(encoding="utf8"), object_pairs_hook=old.unique)
+
+    try:
+        print(json.dumps(reassess(read(args.brief), read(args.receipt), int(time.time())), indent=2))
+    except (Blocked, ValueError, TypeError, OSError, RecursionError) as err:
+        print(json.dumps(dict(status="blocked", dispatch=False,
+                              reason=str(err) if isinstance(err, Blocked) else "INVALID_INPUT")))
+        sys.exit(2)

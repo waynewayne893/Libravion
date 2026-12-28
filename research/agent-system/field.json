@@ -1,0 +1,36 @@
+{
+  "scope": "2026-12-27 UTC, 2026-12-28 contract replay",
+  "site": {
+    "mode": "real local build, two native Codex conversations",
+    "start": "23:29:07", "built": "23:29:39", "primary_observation": "23:30:02",
+    "independent_window": ["23:29:49", "23:30:06"],
+    "build": {"wall_s": 0.15148, "cpu_s": 0.161312, "peak_rss_kib": 41804},
+    "primary_check": {"wall_s": 0.048375, "cpu_s": 0.048097, "peak_rss_kib": 11136},
+    "shared_scope_bytes": 527, "additional_scope_copies": 1,
+    "routes": 20, "sitemap_distinct": 20, "sitemap_delta": 0, "canonical_mismatch": 0,
+    "images": 2, "blank_or_missing_alt": 0, "missing_images": 0, "anchors": 15,
+    "local_anchors": 14, "broken_local": 0, "criteria_agreed": 2, "criteria_total": 2,
+    "content_rework": 0, "false_negative_rate": null
+  },
+  "research": {
+    "mode": "real private manifest check and historical review replay",
+    "observed_window": ["23:30:58", "23:34:15"], "inventory_wall_s": 0.035,
+    "matched": 39, "unavailable": 1, "mismatch": 0, "encoding_repairs": 1,
+    "receipt_rows_matched": 10, "receipt_rows_total": 10,
+    "citations_checked": 6, "known_bad_digest_references_reproduced": 2,
+    "new_mathematical_findings": null
+  },
+  "lead_index": {
+    "mode": "one worker on a pinned document plus historical excerpts",
+    "observed_window": ["23:35:08","23:35:17"], "script_wall_s": 0.020,
+    "distinct_posts": 10, "aggregate_posts": 1, "adjacent_short_link_lines": 9,
+    "input_revisions": 1, "target_buyer_transactions_evidenced": 0
+  },
+  "coordination": {
+    "additional_human_decisions": 0, "continue_messages": 2,
+    "native_child_sessions": 1, "mandatory_human_acceptance": "pending",
+    "tokens": null, "billing": null, "quota_usage": null, "total_context_repetition": null
+  },
+  "ui_validation": {"accepted_drafts": 3, "invalid_mutations_rejected": 6, "mutations": 6},
+  "quota_outage": "simulation only"
+}

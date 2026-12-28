@@ -1,0 +1,12 @@
+{
+  "task": "site-01",
+  "revision": 1,
+  "version": "example-v1",
+  "goal": "Check the static site before review",
+  "sources": ["build-readme", "frozen-dist"],
+  "deliverable": "Counts, failing locations and verification limits",
+  "criteria": ["Compare sitemap, canonical and generated routes", "Check images and local links"],
+  "review": "blind",
+  "slots": 2,
+  "limits": "Local read only. No network, edits, delegation or purchases."
+}
