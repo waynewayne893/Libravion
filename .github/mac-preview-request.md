@@ -1,10 +1,10 @@
-Apple 芯片 Mac 个人工程候选版（0.2.0-preview.12）
+Apple 芯片 Mac 个人工程候选版（0.2.0-preview.14）
 
-- 直接继承已签名 Build 434（`de16e46b8c7f26afe65d4faa3bfcb8d29da43bce`），保留原 PR #63 及其他执行者的独立分支。
-- 五个产品入口：Codex、Antigravity、DeepSeek Harness、MiniMax Code、Grok Build。Grok Build 复用已核验的 `cursor-agent` 运行时；保留历史 Cursor / grok-build 身份与会话，不虚构认证或重复额度。
-- 修复 Mac Personal ACP 根进程退出但进程组仍存在时错误释放 marker、直接关闭/断开状态锁重入。未确认退出继续阻止重连及更新；不将进程组退出等同于全部后代退出。
-- Mac Personal ACP 的 DSH、MiniMax Code、Grok Build 连接和会话准备保留；订阅计费未证实前两条发送路径均拒绝，不启用付费 API。AGY 既有订阅/实时额度检查保留。
-- 移除未使用的第二生产 ACP 调度入口；历史独立 marker 阻止主工作台重连及更新，不自动解锁。
-- 本机前端 675/675、类型检查和生产构建通过；桌面配置 3/3；本人 ARM64 ACP 专项 12/12，2 项真实 Provider 测试未执行。完整 Mac/Windows CI 及签名构建待候选回执。
-- 保持 AUTH-B3 REJECTED、AUTH-B4-T1A HOLD、REVIEWED_HUMAN_PTY = false。
-- 本版本仅生成签名更新候选，不创建或发布 Release，不更换签名密钥。真实应用内更新、GUI 双 Agent 接续、持续性及最终验收待 Human 单独批准后执行。
+- 继承已发布 Build 440（`ab6aa0d5ef16d78880b8f60f3798a8ebc6aa1e5c` / `0.2.0-preview.12`）与 PR #69 全部当前版本收敛成果及已核验的 MiniMax PR #68 UI/UX 与数学公式增量。
+- 统一保留五个产品入口：Codex、Antigravity、DeepSeek Harness、MiniMax Code、Grok Build；不建立独立 Cursor 入口。
+- 修复 Markdown / KaTeX 公式边界缺陷（闭合 `$$` 后正文保留、未闭合公式不吞掉后续标题/正文、紧邻段落的块级公式、普通货币金额与区间不误解析、失败回退保留原文），并保持 `trust: false` / `maxSize: 10` / `maxExpand: 1000` 与 CSP 不放宽。
+- 补齐全部生产分发第三方许可证原文并打入 macOS App、DMG、更新包及 Windows 便携包，完整转录 `katex@0.19.4` 全部 20 个 `.woff2` 字体（19 个独立资源 + 1 个 CSS 内联 `KaTeX_Size3-Regular.woff2`）的 SFNT 原始版权（Design Science, Inc. 2009-2010 / Khan Academy 2014-2018）及全部 12 个 Reserved Font Names（SIL OFL 1.1）。
+- 恢复受信任历史 9 条目已发布回滚包（Build 440 / 429 / 424，按版本、Build、Commit 与 SHA-256 精确锁定）的回滚兼容性；前向安装继续强制要求完整 15 条目与许可证原文。
+- 强化签名工作流信任链：固定 `source_sha`、`source_tree`、授权分支、Draft Release 来源证明、签名前包内身份与许可证复核、签发环境审批边界（`mac-preview-signing`）及签后 `minisign-verify` 密码学验签与篡改拒绝。
+- 保持 `AUTH-B3 REJECTED`、`AUTH-B4-T1A HOLD`、`REVIEWED_HUMAN_PTY = false`。
+- 当前应用仅含本机临时签名（ad-hoc），未经 Apple Developer ID 签名或公证；本候选仅用于受控签名与更新清单生成，未经 Human 批准不发布 Release、不切换正式更新通道、不更换签名公钥。
