@@ -18,7 +18,7 @@
       },
       {
         "name": "libravion:cargo-lock-sha256",
-        "value": "60aa8180d44abbc8621757d987a191806ed9b65e0bae26e0493e7b2d5cffd3b6"
+        "value": "d9d3478bcdaf19905255c5fd7893f0d8ec2632faba9b44f67aeaa0527c72527c"
       },
       {
         "name": "libravion:npm-component-count",
@@ -26,7 +26,7 @@
       },
       {
         "name": "libravion:cargo-component-count",
-        "value": "556"
+        "value": "549"
       },
       {
         "name": "libravion:desktop-runtime-deps",
@@ -5709,35 +5709,6 @@
     },
     {
       "type": "library",
-      "bom-ref": "cargo:agent-client-protocol-schema@1.26.1",
-      "name": "agent-client-protocol-schema",
-      "version": "1.26.1",
-      "purl": "pkg:cargo/agent-client-protocol-schema@1.26.1",
-      "scope": "required",
-      "properties": [
-        {
-          "name": "libravion:ecosystem",
-          "value": "cargo"
-        },
-        {
-          "name": "libravion:relation",
-          "value": "direct-runtime"
-        }
-      ],
-      "licenses": [
-        {
-          "expression": "Apache-2.0"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "vcs",
-          "url": "https://github.com/agentclientprotocol/agent-client-protocol"
-        }
-      ]
-    },
-    {
-      "type": "library",
       "bom-ref": "cargo:aho-corasick@1.1.5",
       "name": "aho-corasick",
       "version": "1.1.5",
@@ -7038,35 +7009,6 @@
         {
           "type": "vcs",
           "url": "https://github.com/RustCrypto/formats/tree/master/const-oid"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "bom-ref": "cargo:convert_case@0.10.0",
-      "name": "convert_case",
-      "version": "0.10.0",
-      "purl": "pkg:cargo/convert_case@0.10.0",
-      "scope": "required",
-      "properties": [
-        {
-          "name": "libravion:ecosystem",
-          "value": "cargo"
-        },
-        {
-          "name": "libravion:relation",
-          "value": "transitive"
-        }
-      ],
-      "licenses": [
-        {
-          "expression": "MIT"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "vcs",
-          "url": "https://github.com/rutrum/convert-case"
         }
       ]
     },
@@ -16340,35 +16282,6 @@
     },
     {
       "type": "library",
-      "bom-ref": "cargo:schemars_derive@1.2.3",
-      "name": "schemars_derive",
-      "version": "1.2.3",
-      "purl": "pkg:cargo/schemars_derive@1.2.3",
-      "scope": "required",
-      "properties": [
-        {
-          "name": "libravion:ecosystem",
-          "value": "cargo"
-        },
-        {
-          "name": "libravion:relation",
-          "value": "transitive"
-        }
-      ],
-      "licenses": [
-        {
-          "expression": "MIT"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "vcs",
-          "url": "https://github.com/GREsau/schemars"
-        }
-      ]
-    },
-    {
-      "type": "library",
       "bom-ref": "cargo:scopeguard@1.2.0",
       "name": "scopeguard",
       "version": "1.2.0",
@@ -16692,35 +16605,6 @@
       "name": "serde_derive_internals",
       "version": "0.29.1",
       "purl": "pkg:cargo/serde_derive_internals@0.29.1",
-      "scope": "required",
-      "properties": [
-        {
-          "name": "libravion:ecosystem",
-          "value": "cargo"
-        },
-        {
-          "name": "libravion:relation",
-          "value": "transitive"
-        }
-      ],
-      "licenses": [
-        {
-          "expression": "MIT OR Apache-2.0"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "vcs",
-          "url": "https://github.com/serde-rs/serde"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "bom-ref": "cargo:serde_derive_internals@0.30.0",
-      "name": "serde_derive_internals",
-      "version": "0.30.0",
-      "purl": "pkg:cargo/serde_derive_internals@0.30.0",
       "scope": "required",
       "properties": [
         {
@@ -17727,64 +17611,6 @@
         {
           "type": "vcs",
           "url": "https://github.com/rapidfuzz/strsim-rs"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "bom-ref": "cargo:strum@0.28.0",
-      "name": "strum",
-      "version": "0.28.0",
-      "purl": "pkg:cargo/strum@0.28.0",
-      "scope": "required",
-      "properties": [
-        {
-          "name": "libravion:ecosystem",
-          "value": "cargo"
-        },
-        {
-          "name": "libravion:relation",
-          "value": "transitive"
-        }
-      ],
-      "licenses": [
-        {
-          "expression": "MIT"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "vcs",
-          "url": "https://github.com/Peternator7/strum"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "bom-ref": "cargo:strum_macros@0.28.0",
-      "name": "strum_macros",
-      "version": "0.28.0",
-      "purl": "pkg:cargo/strum_macros@0.28.0",
-      "scope": "required",
-      "properties": [
-        {
-          "name": "libravion:ecosystem",
-          "value": "cargo"
-        },
-        {
-          "name": "libravion:relation",
-          "value": "transitive"
-        }
-      ],
-      "licenses": [
-        {
-          "expression": "MIT"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "vcs",
-          "url": "https://github.com/Peternator7/strum"
         }
       ]
     },
@@ -19438,35 +19264,6 @@
         {
           "type": "vcs",
           "url": "https://github.com/unicode-rs/unicode-segmentation"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "bom-ref": "cargo:unicode-xid@0.2.6",
-      "name": "unicode-xid",
-      "version": "0.2.6",
-      "purl": "pkg:cargo/unicode-xid@0.2.6",
-      "scope": "required",
-      "properties": [
-        {
-          "name": "libravion:ecosystem",
-          "value": "cargo"
-        },
-        {
-          "name": "libravion:relation",
-          "value": "transitive"
-        }
-      ],
-      "licenses": [
-        {
-          "expression": "MIT OR Apache-2.0"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "vcs",
-          "url": "https://github.com/unicode-rs/unicode-xid"
         }
       ]
     },

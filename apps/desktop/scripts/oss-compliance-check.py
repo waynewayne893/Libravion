@@ -71,7 +71,7 @@ ATTRIBUTION_CHECKS = [
     ("apps/desktop/src/workflow/TopologyGraph.tsx", ("@xyflow/react", "@dagrejs/dagre")),
     ("apps/desktop/src/sessionSearch.ts", ("MiniSearch",)),
     ("apps/desktop/src-tauri/src/project_git/source_search.rs", ("ripgrep", "grep_searcher")),
-    ("apps/desktop/src-tauri/src/agent_adapter/acp_schema.rs", ("agent-client-protocol-schema",)),
+    ("apps/desktop/src-tauri/src/agent_adapter/acp_schema.rs", ("agentclientprotocol/agent-client-protocol",)),
     ("apps/desktop/src-tauri/src/pty_adapter.rs", ("portable-pty",)),
     ("apps/desktop/src-tauri/src/skill_frontmatter.rs", ("serde_yaml_ng",)),
     ("apps/desktop/src-tauri/src/github_cli.rs", ("gix-discover", "cli/cli")),

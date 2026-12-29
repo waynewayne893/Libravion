@@ -6,7 +6,7 @@ Unadopted candidates (`Shiki`, `Monaco Editor`, `Open-WebUI`, `OpenCode`, `Cline
 
 Lockfile provenance:
 - `package-lock.json` SHA-256: `15555ae51f6ed4c488c74888355d1f4abab83694d965b6e88f096e01db50e88b` (`209` library components in `sbom.cdx.json`)
-- `apps/desktop/src-tauri/Cargo.lock` SHA-256: `60aa8180d44abbc8621757d987a191806ed9b65e0bae26e0493e7b2d5cffd3b6` (`556` library components in `sbom.cdx.json`)
+- `apps/desktop/src-tauri/Cargo.lock` SHA-256: `d9d3478bcdaf19905255c5fd7893f0d8ec2632faba9b44f67aeaa0527c72527c` (`549` library components in `sbom.cdx.json`)
 
 ---
 
@@ -52,7 +52,6 @@ Lockfile provenance:
 | `grep-searcher` | Andrew Gallant (`BurntSushi`) | https://github.com/BurntSushi/ripgrep | `0.1.18` | `Unlicense OR MIT` | Andrew Gallant (BurntSushi) | `src/project_git/source_search.rs` | `direct-dependency` | Runs inside existing sandboxed `tracked_copy` handles with binary NUL quit & line limits | Retain MIT/Unlicense notice in `THIRD_PARTY_NOTICES.md`. Rollback: restore `lines.filter`. |
 | `grep-regex` | Andrew Gallant (`BurntSushi`) | https://github.com/BurntSushi/ripgrep | `0.1.15` | `Unlicense OR MIT` | Andrew Gallant (BurntSushi) | `src/project_git/source_search.rs` | `direct-dependency` | `fixed_strings(true)` — immune to regex ReDoS | Retain MIT/Unlicense notice. Rollback with `grep-searcher`. |
 | `grep-matcher` | Andrew Gallant (`BurntSushi`) | https://github.com/BurntSushi/ripgrep | `0.1.10` | `Unlicense OR MIT` | Andrew Gallant (BurntSushi) | `src/project_git/source_search.rs` | `direct-dependency` | Trait interface for `grep-searcher` | Retain MIT/Unlicense notice. Rollback with `grep-searcher`. |
-| `agent-client-protocol-schema` | Zed / ACP Community | https://github.com/agentclientprotocol/agent-client-protocol | `1.26.1` | `Apache-2.0` | Zed Industries & ACP Contributors | `src/agent_adapter/acp_schema.rs` | `direct-dependency` | Typed v1 schema bridge decoupled from Kody's `dsh_acp.rs` | Retain Apache-2.0 attribution. Rollback: delete `acp_schema.rs` + `mod` line. |
 | `portable-pty` | Wez Furlong (`wezterm`) | https://github.com/wezterm/wezterm | `0.9.0` | `MIT` | Wez Furlong & contributors | `src/pty_adapter.rs` | `direct-dependency` | Geometry clamping & backend status probe only; `REVIEWED_HUMAN_PTY` stays `false` | Retain MIT notice. Rollback: delete `pty_adapter.rs` + `mod` line. |
 | `serde_yaml_ng` | Antoine Catton | https://github.com/acatton/serde-yaml-ng | `0.10.0` | `MIT` | Antoine Catton & serde-yaml contributors | `src/skill_frontmatter.rs` | `direct-dependency` | Bounded 16 KB `SKILL.md` frontmatter parser with secret-string stripping | Retain MIT notice. Rollback: delete `skill_frontmatter.rs` + `mod` line. |
 | `gix-discover` | Sebastian Thiel (`GitoxideLabs`) | https://github.com/GitoxideLabs/gitoxide | `0.58.0` | `MIT OR Apache-2.0` | Sebastian Thiel & gitoxide contributors | `src/github_cli.rs` | `direct-dependency` | `features = ["sha1"]`; pure-Rust repo/worktree discovery without spawning `git` | Retain MIT/Apache-2.0 notice. Rollback: delete `github_cli.rs` + `mod` line. |
@@ -74,6 +73,7 @@ Lockfile provenance:
 
 | Project | Author / Org | Official Repository | Version / Ref | SPDX License | Copyright Notice | Libravion Module(s) | Reuse Mode | Local Modifications | Notes & Obligations |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Agent Client Protocol (ACP v1) | Zed / ACP Community | https://github.com/agentclientprotocol/agent-client-protocol | Spec v1 (crate `1.26.1` deferred) | `Apache-2.0` | Zed Industries & ACP Contributors | `src/agent_adapter/acp_schema.rs` | `architecture-reference` (schema adaptation) | Typed Rust structs modeled on ACP v1; avoids `serde_json/preserve_order` leak from crate v1.26.1 | Retain Apache-2.0 attribution; regression test enforces sorted `serde_json::Map`. |
 | GitHub CLI (`gh`) | GitHub, Inc. | https://github.com/cli/cli | External host binary | `MIT` | GitHub, Inc. | `src/github_cli.rs` | `binary-cli` (read-only JSON parsers) | Strictly read-only PR/Issue/Run parsers; zero binary bundling | No `gh` binary redistributed. |
 | GitHub MCP Server | GitHub, Inc. | https://github.com/github/github-mcp-server | Ref `abadc771` / MCP `2025-06-18` | `MIT` | GitHub, Inc. | `src/github_mcp.rs` | `architecture-reference` (protocol) | Own restricted Streamable HTTP client | No server binary bundled. |
 | OpenAI Codex | OpenAI | https://github.com/openai/codex | Ref `rust-v0.179.0` | `Apache-2.0` | OpenAI | `src/native/chat/tests.rs`, `provider_storage.rs` | `source-port` (test data) + protocol | Sorted feature-key test literals & keyring account derivation mirror | Separate official PKG handled outside Git tree. |
