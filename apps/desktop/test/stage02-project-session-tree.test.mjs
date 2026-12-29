@@ -18,8 +18,8 @@ globalThis.localStorage = {
 }
 
 const projects = [{ id: 2, name: '周报' }, { id: 1, name: '周报' }]
-const row = (id, projectId, name) => ({
-  id, projectId, name, archived: false, lifecycleRevision: 0, lifecycleBlocked: false, turnCount: 1, needsReview: false,
+const row = (id, projectId, name, turnCount = 1) => ({
+  id, projectId, name, archived: false, lifecycleRevision: 0, lifecycleBlocked: false, turnCount, needsReview: false,
 })
 const fixture = () => [row(1, null, '个人草稿'), row(2, 1, '讨论'), row(3, 2, '讨论'), row(4, 2, '讨论')]
 const session = {
@@ -481,7 +481,7 @@ for (const { latest, first, previewProject, transfer } of crossHostCases) {
       ] }
       if (cmd === 'workspace' && args.edit?.kind === 'session') {
         await gates.codex.promise
-        directory.push(row(5, 1, 'Fresh Codex'))
+        directory.push(row(5, 1, 'Fresh Codex', 0))
         project = args.edit.project
         selected = 5
         writes.push('codex')
@@ -498,6 +498,7 @@ for (const { latest, first, previewProject, transfer } of crossHostCases) {
       }
       if (cmd === 'send_text') {
         sent.push(['codex', args.session, args.prompt])
+        directory.find(item => item.id === args.session).turnCount++
         codexTurns.push({ id: 5, prompt: args.prompt, reply: 'OK', requestId: args.requestId, state: 'completed',
           runtimeId: args.runtimeId, model: args.model, threadId: 'thread-5', turnId: 'turn-5' })
         return null
@@ -625,7 +626,7 @@ for (const outcome of ['stream', 'login', 'lost', 'handoff', 'retyped', 'handoff
         if (args.edit?.kind === 'session') {
           selected = 5
           creations.push(args.edit)
-          directory.push(row(5, parent, args.edit.name))
+          directory.push(row(5, parent, args.edit.name, 0))
         }
         return { ...snapshot(), turns: structuredClone(turns) }
       }
@@ -646,6 +647,7 @@ for (const outcome of ['stream', 'login', 'lost', 'handoff', 'retyped', 'handoff
       emit(1, 'turn.started')
       emit(2, 'text.delta', { itemId: 'a', text: '流式' })
       await gate.promise
+      directory.find(item => item.id === args.session).turnCount++
       turns.push({ id: 1, prompt: args.prompt, reply: '流式回复', requestId: args.requestId, state: 'completed',
         runtimeId: args.runtimeId, model: args.model, threadId: 'thread', turnId: outcome === 'foreign-ack' ? 'other-turn' : 'turn' })
       emit(3, 'turn.completed')

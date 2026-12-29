@@ -988,13 +988,38 @@ test('creation receipts must match exact new session, provider and project', () 
   assert.equal(verifiedNewCodexSession({ ...receipt, session: 1 }, 41, knownCodex), undefined)
   const preview = { createdSessionId: 'actual', sessions: [
     { id: 'different', agent: 'dsh', projectId: 41 },
-    { id: 'actual', agent: 'antigravity', projectId: 41 },
+    { id: 'actual', agent: 'antigravity', projectId: 41, nativeSessionId: 'agy-1', open: true, locked: false, history: [] },
     { id: 'actual', agent: 'dsh', projectId: 42 },
   ] }
   assert.equal(verifiedNewPreviewSession(preview, 'antigravity', 41, new Set())?.id, 'actual')
   assert.equal(verifiedNewPreviewSession(preview, 'dsh', 41, new Set()), undefined)
   assert.equal(verifiedNewPreviewSession({ ...preview, createdSessionId: undefined }, 'dsh', 41, new Set()), undefined)
   assert.equal(verifiedNewPreviewSession(preview, 'antigravity', 41, new Set(['actual'])), undefined)
+})
+
+test('an old or ambiguous session row never serves as a new first-turn target', () => {
+  const dir = { id: 8, projectId: 9, lifecycleRevision: 0, turnCount: 0, archived: false,
+    needsReview: false, lifecycleBlocked: false }
+  const receipt = { project: 9, session: 8, sessions: [{ id: 8 }], sessionDirectory: [dir], turns: [] }
+  const known = new Set([5])
+  assert.equal(verifiedNewCodexSession(receipt, 9, known)?.id, 8)
+  for (const patch of [
+    { sessions: [{ id: 8 }, { id: 8 }] }, { turns: [{ state: 'completed' }] },
+    { historyUnavailable: true }, { sessionDirectory: [dir, dir] }, { sessionDirectory: [] },
+    ...[{ projectId: 7 }, { projectId: null }, { turnCount: 1 }, { archived: true }, { lifecycleRevision: 2 },
+        { needsReview: true }, { lifecycleBlocked: true }].map(delta => ({ sessionDirectory: [{ ...dir, ...delta }] })),
+  ]) assert.equal(verifiedNewCodexSession({ ...receipt, ...patch }, 9, known), undefined)
+  const fresh = { id: 'new', projectId: 9, agent: 'dsh', nativeSessionId: 'peer', open: true, locked: false, history: [] }
+  const check = sessions => verifiedNewPreviewSession({ createdSessionId: 'new', sessions }, 'dsh', 9, new Set())
+  assert.equal(check([fresh]), fresh)
+  assert.equal(check([fresh, { ...fresh, projectId: 8 }]), undefined)
+  assert.equal(check([fresh, { ...fresh, id: 'other', projectId: 8 }]), undefined)
+  assert.equal(check([fresh, { ...fresh, agent: 'antigravity' }]), fresh)
+  for (const patch of [{ open: false }, { archived: true }, { lifecycleRevision: 1 }, { locked: true },
+    { configRecheckNeeded: true }, { history: [{ state: 'completed' }] }, { nativeSessionId: '   ' },
+    { open: undefined }, { history: undefined }, { locked: undefined }, { nativeSessionId: undefined }]) {
+    assert.equal(check([{ ...fresh, ...patch }]), undefined)
+  }
 })
 
 test('config drift shows only explicit read-only recheck, retaining draft and exact identity', async () => {

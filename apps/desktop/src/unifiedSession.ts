@@ -398,14 +398,30 @@ export function firstMessageTitle(prompt: string): string {
 }
 
 /** Use the response's confirmed selection, never array order. */
-export function verifiedNewCodexSession<T extends { id: number }>(
-  receipt: { project: number | null; session: number | null; sessions: readonly T[] },
+export function verifiedNewCodexSession<T extends { id: number; projectId?: number | null }>(
+  receipt: {
+    project: number | null; session: number | null; sessions: readonly T[]
+    sessionDirectory?: readonly CodexSessionInput[]; turns?: readonly unknown[]; historyUnavailable?: boolean
+  },
   projectId: number | null,
   previouslyKnown: ReadonlySet<number>,
 ): T | undefined {
   if (receipt.project !== projectId || receipt.session === null ||
     !Number.isSafeInteger(receipt.session) || receipt.session <= 0 || previouslyKnown.has(receipt.session)) return undefined
-  return receipt.sessions.find(item => item.id === receipt.session)
+  const matches = receipt.sessions.filter(item => item.id === receipt.session)
+  const row = matches[0]
+  if (matches.length !== 1 || !row || (row.projectId !== undefined && row.projectId !== projectId) ||
+      receipt.historyUnavailable || receipt.turns?.length) return undefined
+  // A legacy snapshot may only contain scoped names. If a directory is
+  // present, its lifecycle and owner must confirm a brand-new conversation.
+  if (receipt.sessionDirectory !== undefined) {
+    const records = receipt.sessionDirectory.filter(item => item.id === row.id)
+    const record = records[0]
+    if (records.length !== 1 || !record || record.projectId !== projectId ||
+        record.archived !== false || record.lifecycleRevision !== 0 || record.turnCount !== 0 ||
+        record.needsReview !== false || record.lifecycleBlocked !== false) return undefined
+  }
+  return row
 }
 
 /** The host returns one creation identity; no first-new-row inference. */
@@ -416,7 +432,16 @@ export function verifiedNewPreviewSession(
   previouslyKnown: ReadonlySet<string>,
 ): PreviewSession | undefined {
   const id = receipt.createdSessionId
-  if (!id || previouslyKnown.has(id)) return undefined
-  return receipt.sessions.find(item => item.id === id && item.agent === agent &&
-    (item.projectId ?? null) === projectId)
+  if (typeof id !== 'string' || !id.trim() || previouslyKnown.has(id)) return undefined
+  const rows = receipt.sessions.filter(item => item.id === id && item.agent === agent)
+  const row = rows[0]
+  if (rows.length !== 1 || !row || (row.projectId ?? null) !== projectId ||
+      row.archived || row.locked !== false || row.open !== true || !Array.isArray(row.history) ||
+      row.history.length || row.configRecheckNeeded || row.lifecycleBlocked ||
+      (row.lifecycleRevision !== undefined && row.lifecycleRevision !== 0)) return undefined
+  const sid = row.nativeSessionId
+  if (typeof sid !== 'string' || !sid.trim() || receipt.sessions.some(
+    item => item !== row && item.agent === agent && item.nativeSessionId === sid,
+  )) return undefined
+  return row
 }
