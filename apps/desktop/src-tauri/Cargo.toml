@@ -25,6 +25,15 @@ reqwest = { version = "0.13.5", default-features = false, features = ["blocking"
 semver = "1"
 tauri-plugin-updater = { version = "=2.14.1", default-features = false, features = ["native-tls", "system-proxy"] }
 url = "2"
+# Open-source reusable backend building blocks (strictly permissive licenses)
+grep-searcher = "=0.1.18"
+grep-regex = "=0.1.15"
+grep-matcher = "=0.1.10"
+agent-client-protocol-schema = "=1.26.1"
+portable-pty = "=0.9.0"
+serde_yaml_ng = "=0.10.0"
+gix-discover = { version = "=0.58.0", features = ["sha1"] }
+tracing = "0.1"
 
 [dev-dependencies]
 chrono = "0.4"

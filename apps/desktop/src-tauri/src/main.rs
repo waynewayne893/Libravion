@@ -53,6 +53,10 @@ mod project_git;
 mod workflow;
 mod project_folder_git;
 mod github_mcp;
+mod github_cli;
+mod diagnostics;
+mod pty_adapter;
+mod skill_frontmatter;
 mod google_identity;
 mod updates;
 
