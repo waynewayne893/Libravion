@@ -115,6 +115,18 @@ def bundle(volume, scratch, exe, commit, build_number):
     shutil.copyfile(exe, binary)
     binary.chmod(0o755)
     icon(scratch, resources)
+    notices = resources / "Notices"
+    notices.mkdir()
+    for rel in (
+        "THIRD_PARTY_NOTICES.md",
+        "ACKNOWLEDGEMENTS.md",
+        "licenses/KATEX-MIT-LICENSE.txt",
+        "licenses/KATEX-FONTS-SIL-OFL-1.1.txt",
+        "licenses/RUNTIME-FRONTEND-LICENSES.txt",
+    ):
+        source = REPO / rel
+        require(source.is_file() and not source.is_symlink(), f"Missing notice file: {rel}")
+        shutil.copyfile(source, notices / source.name)
     metadata = {
         "CFBundleDevelopmentRegion": "zh_CN", "CFBundleName": "Libravion",
         "CFBundleDisplayName": "Libravion", "CFBundleExecutable": "Libravion",

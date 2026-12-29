@@ -74,6 +74,7 @@ impl Identity<'_> {
                             | "Libravion.app/Contents/"
                             | "Libravion.app/Contents/MacOS/"
                             | "Libravion.app/Contents/Resources/"
+                            | "Libravion.app/Contents/Resources/Notices/"
                             | "Libravion.app/Contents/_CodeSignature/"
                     )
                 {
@@ -100,7 +101,15 @@ impl Identity<'_> {
                         return Ok(false);
                     }
                 }
-                Some("Resources/Libravion.icns" | "_CodeSignature/CodeResources") => {
+                Some(
+                    "Resources/Libravion.icns"
+                    | "_CodeSignature/CodeResources"
+                    | "Resources/Notices/THIRD_PARTY_NOTICES.md"
+                    | "Resources/Notices/ACKNOWLEDGEMENTS.md"
+                    | "Resources/Notices/KATEX-MIT-LICENSE.txt"
+                    | "Resources/Notices/KATEX-FONTS-SIL-OFL-1.1.txt"
+                    | "Resources/Notices/RUNTIME-FRONTEND-LICENSES.txt",
+                ) => {
                     if std::io::copy(&mut entry, &mut std::io::sink())? != size {
                         return Ok(false);
                     }
@@ -108,15 +117,16 @@ impl Identity<'_> {
                 _ => return Ok(false),
             }
         }
-        // The approved packager emits five directories and four regular
-        // files. Finish the gzip checksum and reject concatenated archives.
+        // The approved packager emits six directories and nine regular
+        // files (including full third-party license notices). Finish the gzip
+        // checksum and reject concatenated archives.
         let mut stream = archive.into_inner();
         let mut padding = Vec::new();
         stream
             .by_ref()
             .take(64 * 1024 + 1)
             .read_to_end(&mut padding)?;
-        Ok(seen.len() == 9
+        Ok(seen.len() == 15
             && stream.limit() > 0
             && padding.len() <= 64 * 1024
             && padding.iter().all(|byte| *byte == 0)
@@ -176,6 +186,7 @@ mod tests {
             APP,
             "Libravion.app/Contents/MacOS/",
             "Libravion.app/Contents/Resources/",
+            "Libravion.app/Contents/Resources/Notices/",
             "Libravion.app/Contents/_CodeSignature/",
         ] {
             add(name, EntryType::Directory, b"");
@@ -220,6 +231,22 @@ mod tests {
             EntryType::Regular,
             b"icon",
         );
+        for notice in [
+            "THIRD_PARTY_NOTICES.md",
+            "ACKNOWLEDGEMENTS.md",
+            "KATEX-MIT-LICENSE.txt",
+            "KATEX-FONTS-SIL-OFL-1.1.txt",
+            "RUNTIME-FRONTEND-LICENSES.txt",
+        ] {
+            if change == "missing_notice" && notice == "KATEX-MIT-LICENSE.txt" {
+                continue;
+            }
+            add(
+                &format!("{APP}Resources/Notices/{notice}"),
+                EntryType::Regular,
+                b"license",
+            );
+        }
         if change != "missing" {
             add(
                 &format!("{APP}_CodeSignature/CodeResources"),
@@ -258,6 +285,7 @@ mod tests {
             "key",
             "duplicate",
             "missing",
+            "missing_notice",
             "extra",
             "link",
         ] {

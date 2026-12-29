@@ -24,6 +24,14 @@ try {
   if ($reader.ReadUInt32() -ne 0x4550 -or $reader.ReadUInt16() -ne 0x8664) { throw 'Host is not a Windows x64 executable.' }
 } finally { $reader.Dispose() }
 $readme = Get-Item -LiteralPath (Join-Path $PSScriptRoot 'PORTABLE-WINDOWS-README.txt')
+$repoRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../../..')).Path
+$noticeSources = [ordered]@{
+  'Notices/THIRD_PARTY_NOTICES.md' = (Get-Item -LiteralPath (Join-Path $repoRoot 'THIRD_PARTY_NOTICES.md')).FullName
+  'Notices/ACKNOWLEDGEMENTS.md' = (Get-Item -LiteralPath (Join-Path $repoRoot 'ACKNOWLEDGEMENTS.md')).FullName
+  'Notices/KATEX-MIT-LICENSE.txt' = (Get-Item -LiteralPath (Join-Path $repoRoot 'licenses/KATEX-MIT-LICENSE.txt')).FullName
+  'Notices/KATEX-FONTS-SIL-OFL-1.1.txt' = (Get-Item -LiteralPath (Join-Path $repoRoot 'licenses/KATEX-FONTS-SIL-OFL-1.1.txt')).FullName
+  'Notices/RUNTIME-FRONTEND-LICENSES.txt' = (Get-Item -LiteralPath (Join-Path $repoRoot 'licenses/RUNTIME-FRONTEND-LICENSES.txt')).FullName
+}
 $config = Get-Content -LiteralPath (Join-Path $PSScriptRoot '../src-tauri/tauri.conf.json') -Raw | ConvertFrom-Json
 $appVersion = [string]$config.version
 if ([string]::IsNullOrWhiteSpace($appVersion)) { throw 'Tauri application version missing.' }
@@ -52,11 +60,20 @@ $manifest = [ordered]@{
 }
 $manifestBytes = $utf8.GetBytes(($manifest | ConvertTo-Json -Compress) + "`n")
 $manifestHash = BytesHash $manifestBytes
-$sumsBytes = $utf8.GetBytes("$exeHash  Libravion.exe`n$readmeHash  README.txt`n$manifestHash  BUILD-MANIFEST.json`n")
+$sumLines = [Collections.Generic.List[string]]::new()
+$sumLines.Add("$exeHash  Libravion.exe")
+$sumLines.Add("$readmeHash  README.txt")
+$sumLines.Add("$manifestHash  BUILD-MANIFEST.json")
 $expected = [Collections.Generic.Dictionary[string,string]]::new($ordinal)
 $expected.Add('Libravion.exe', $exeHash)
 $expected.Add('README.txt', $readmeHash)
 $expected.Add('BUILD-MANIFEST.json', $manifestHash)
+foreach ($noticeName in $noticeSources.Keys) {
+  $noticeHash = FileHash $noticeSources[$noticeName]
+  $sumLines.Add("$noticeHash  $noticeName")
+  $expected.Add($noticeName, $noticeHash)
+}
+$sumsBytes = $utf8.GetBytes(($sumLines -join "`n") + "`n")
 $expected.Add('SHA256SUMS.txt', (BytesHash $sumsBytes))
 
 try {
@@ -65,6 +82,9 @@ try {
     $zip = [IO.Compression.ZipArchive]::new($out, [IO.Compression.ZipArchiveMode]::Create, $true)
     try {
       $items = [ordered]@{'Libravion.exe' = $exe.FullName; 'README.txt' = $readme.FullName; 'BUILD-MANIFEST.json' = $manifestBytes; 'SHA256SUMS.txt' = $sumsBytes}
+      foreach ($noticeName in $noticeSources.Keys) {
+        $items.Add($noticeName, $noticeSources[$noticeName])
+      }
       foreach ($key in $items.Keys) {
         $entry = $zip.CreateEntry($key, [IO.Compression.CompressionLevel]::Optimal)
         $entry.LastWriteTime = $time
@@ -80,8 +100,8 @@ try {
       }
     } finally { $zip.Dispose() }
   } finally { $out.Dispose() }
-  # Verify exactly four flat entries and hash the decompressed payloads without
-  # executing them or extracting arbitrary paths onto the host.
+  # Verify exact expected entries (including full Notices/* license texts) and
+  # hash the decompressed payloads without executing them.
   $seen = [Collections.Generic.HashSet[string]]::new($ordinal)
   $archive = [IO.Compression.ZipFile]::OpenRead($temp)
   try {

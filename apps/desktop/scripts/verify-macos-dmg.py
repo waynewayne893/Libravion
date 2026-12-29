@@ -41,8 +41,18 @@ def check_app(app, args):
         if not f.is_dir():
             require(f.is_file() and f.stat().st_nlink == 1, "Unexpected bundle member")
             files.add(str(f.relative_to(contents)))
-    require(files == {"Info.plist", "MacOS/Libravion", "Resources/Libravion.icns",
-                      "_CodeSignature/CodeResources"}, "Unexpected bundle contents")
+    expected_notices = {
+        "Resources/Notices/THIRD_PARTY_NOTICES.md",
+        "Resources/Notices/ACKNOWLEDGEMENTS.md",
+        "Resources/Notices/KATEX-MIT-LICENSE.txt",
+        "Resources/Notices/KATEX-FONTS-SIL-OFL-1.1.txt",
+        "Resources/Notices/RUNTIME-FRONTEND-LICENSES.txt",
+    }
+    expected_files = {"Info.plist", "MacOS/Libravion", "Resources/Libravion.icns",
+                      "_CodeSignature/CodeResources"} | expected_notices
+    require(files == expected_files, "Unexpected bundle contents")
+    for notice in expected_notices:
+        require((contents / notice).stat().st_size > 0, f"Empty notice file: {notice}")
     info = plistlib.loads((contents / "Info.plist").read_bytes())
     require(info.get("LibravionSourceCommit") == args.commit
             and info.get("CFBundleIdentifier") == IDENTIFIER

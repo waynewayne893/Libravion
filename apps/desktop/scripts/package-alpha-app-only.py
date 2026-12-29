@@ -79,8 +79,16 @@ AUTH-B3 REJECTED · AUTH-B4-T1A HOLD。Notices 中附有现有第三方声明，
         (volume / 'RELEASE-NOTES.md').write_text(notes, encoding='utf-8')
         notices = volume / 'Notices'
         notices.mkdir()
-        for name in ('ACKNOWLEDGEMENTS.md', 'THIRD_PARTY_NOTICES.md', 'docs/architecture/technology-provenance.md'):
+        for name in (
+            'ACKNOWLEDGEMENTS.md',
+            'THIRD_PARTY_NOTICES.md',
+            'docs/architecture/technology-provenance.md',
+            'licenses/KATEX-MIT-LICENSE.txt',
+            'licenses/KATEX-FONTS-SIL-OFL-1.1.txt',
+            'licenses/RUNTIME-FRONTEND-LICENSES.txt',
+        ):
             source = build['REPO'] / name
+            require(source.is_file() and not source.is_symlink(), f'Missing notice file: {name}')
             shutil.copyfile(source, notices / source.name)
         image = destination / 'Libravion-macOS-arm64.dmg'
         subprocess.run(['/usr/bin/hdiutil', 'create', '-fs', 'HFS+', '-volname', 'Libravion', '-srcfolder', volume, '-format', 'UDZO', image], check=True)
