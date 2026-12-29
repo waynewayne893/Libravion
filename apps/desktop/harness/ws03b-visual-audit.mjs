@@ -605,7 +605,7 @@ try {
     {
       name: 'macTerminal',
       url: '/harness/index.html?host=mac',
-      open: `(async () => { const b = [...document.querySelectorAll('.alpha2-project-row')].find(x => { const t = x.getAttribute('title'); return t && t !== '独立会话' }); if (!b) return false; b.click(); await new Promise(r => setTimeout(r, 1000)); return true; })()`,
+      open: `(async () => { const b = [...document.querySelectorAll('.alpha2-project-row')].find(x => { const t = x.getAttribute('title'); return t && t !== '独立会话' }); if (!b) return false; b.click(); await new Promise(r => setTimeout(r, 1000)); const t = document.querySelector('.human-terminal-toggle'); if (t && t.getAttribute('aria-expanded') !== 'true') { t.click(); await new Promise(r => setTimeout(r, 1000)); } return true; })()`,
       ready: '.human-terminal',
       scope: '.human-terminal',
     },
