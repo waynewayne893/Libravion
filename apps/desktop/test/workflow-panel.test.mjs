@@ -1370,6 +1370,45 @@ test('an unavailable handoff is distinct from an empty repository', async t => {
   assert.doesNotMatch(ui.text(), /还没有接续卡/)
 })
 
+test('an approval does not silently include indirect work or private source text in the handoff', async t => {
+  const base = single()
+  const task = { ...base.definition.nodes[0], dependsOn: ['check'] }
+  const check = { ...task, id: 'check', kind: 'approval', agent: null, title: '复核数据', dependsOn: ['data'] }
+  const data = { ...check, id: 'data', kind: 'human', title: '原始测量值', dependsOn: [] }
+  const flow = fixture({ ...base.definition, nodes: [task, check, data] }, { state: 'active', controls: ['pause', 'stop'] })
+  flow.nodes[0] = base.nodes[0]
+  Object.assign(flow.nodes[1], { state: 'done', result: '同意核对', attempt: 1 })
+  Object.assign(flow.nodes[2], { state: 'done', result: '原始样本 80913', attempt: 1 })
+  const ui = await mount(t, req => {
+    if (req.op === 'list') return [flow]
+    if (req.op === 'read') return flow
+    assert.fail('unexpected request')
+  })
+  await ui.open()
+  assert.match(ui.text(), /间接依赖的结果不会发送\s*原始测量值/)
+  assert.match(ui.text(), /同意核对/)
+  assert.doesNotMatch(ui.text(), /原始样本 80913/)
+  await ui.click('复制为草稿')
+  assert.match(ui.text(), /如需交接，请核对范围/)
+  const direct = ui.all('input').find(n => n.props.type === 'checkbox' && textOf(n.parent).includes('原始测量值'))
+  assert.equal(direct.props.checked, false)
+  await ui.input(direct, true)
+  assert.doesNotMatch(ui.text(), /间接依赖的结果不会发送/)
+  assert.equal(ui.calls.length, 2)
+})
+
+test('a filtered or incomplete submission cannot be accepted from an incomplete display', async t => {
+  const flow = single({ state: 'submitted', result: '结果<think>hidden-fixture</think>', requestId: 'r', sessionId: '1',
+    attempt: 1, allowed: ['accept', 'reject'] })
+  const ui = await mount(t, req => req.op === 'list' ? [flow] : flow)
+  await ui.open()
+  assert.doesNotMatch(ui.text(), /hidden-fixture/)
+  assert.match(ui.text(), /无法完整展示原文/)
+  assert.equal(ui.button('验收通过并解锁后续任务').props.disabled, true)
+  await ui.input('驳回原因（驳回时必填）', '需要公开结果')
+  assert.equal(ui.button('驳回成果').props.disabled, false)
+})
+
 test('provider submission shows the exact result and requires a scoped Human decision', async t => {
   const result = 'Error: timeout. Root cause was a missing response.'
   let flow = single({ state: 'submitted', result, requestId: 'r', sessionId: '1',

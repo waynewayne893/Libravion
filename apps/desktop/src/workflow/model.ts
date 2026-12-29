@@ -21,11 +21,24 @@ export const policyFields: Array<[Exclude<keyof Policy, 'delegation'>, string, n
   ['ttlMinutes', '运行时限（分钟）', 5, 10080],
   ['maxDepth', '依赖层数上限', 1, 16],
 ]
+function upstreamIds(nodes: NodeSpec[], node: NodeSpec) {
+  const ids = new Set(node.dependsOn)
+  for (const id of ids) nodes.find(n => n.id === id)?.dependsOn.forEach(d => ids.add(d))
+  return ids
+}
+
+// This projection describes what the host omits from the handoff. Never
+// turn a transitive dependency into permission to share its content.
+export function indirectInputs(nodes: NodeSpec[], node: NodeSpec) {
+  if (node.kind !== 'agent') return []
+  const ids = upstreamIds(nodes, node)
+  return nodes.filter(n => n !== node && ids.has(n.id) && !node.dependsOn.includes(n.id))
+}
+
 // Walk through approval and checkpoint nodes too. A human step does not
 // turn a contributor's results into an independent source.
 function sources(nodes: NodeSpec[], node: NodeSpec, peer = false) {
-  const ids = new Set(node.dependsOn)
-  for (const id of ids) nodes.find(n => n.id === id)?.dependsOn.forEach(d => ids.add(d))
+  const ids = upstreamIds(nodes, node)
   if (peer && node.blindPeer) ids.add(node.blindPeer)
   return nodes.filter(n => ids.has(n.id) && n.kind === 'agent')
 }

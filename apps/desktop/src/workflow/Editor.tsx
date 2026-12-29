@@ -4,7 +4,7 @@ import * as host from './host'
 import { ProjectNotes } from './ProjectNotes'
 import { estimate } from './estimate'
 import { incompatible, sharedAgentInput, issue, kinds, layers, limits, lines, linkHint, newNode, policyFields } from './model'
-import { AgentSelect, NodePicker, TextField } from './Parts'
+import { AgentSelect, InputScope, NodePicker, TextField } from './Parts'
 
 export type Draft = Proposal & { prior: Ref | null }
 
@@ -93,6 +93,7 @@ function NodeEditor({ projectId, nodes, node, update, remove, pair }: {
         })}
       </div>
       <small>不选表示无前置依赖。同层节点能否并行由实际运行限制决定。</small>
+      <InputScope nodes={nodes} node={node} editing />
     </fieldset>}
     <TextField label="节点目标" rows={2} limit={limits.goal} value={node.goal} onChange={goal => update({ goal })} />
     <TextField label="验收标准" rows={2} limit={limits.acceptance} value={node.acceptance}

@@ -120,7 +120,10 @@ impl Flow {
             Receipt::Completed(text) => {
                 // Only a bounded public answer can be reused by a downstream
                 // preview. Keep restricted or oversized text in its source.
-                if !self.data.stop_requested && validation::submission(&text, 4000).is_ok() {
+                if !self.data.stop_requested && text.chars().take(4001).count() > 4000 {
+                    node.result.clear();
+                    (State::Failed, "回复超过 4000 个字符，全文保留在原会话。未截取或交接，请核对后分段或人工整理。")
+                } else if !self.data.stop_requested && validation::submission(&text, 4000).is_ok() {
                     node.result = text;
                     (State::Submitted, "已收到回复，待人工验收。验收前不会解锁后续任务。")
                 } else {

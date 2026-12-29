@@ -1,6 +1,6 @@
 import { productForDisplay } from '../productAgents.ts'
 import { agents, type Agent, type NodeRun, type NodeSpec, type NodeState, type RunState } from './contract'
-import { agentName, executor, layers, lengthOf, routable } from './model'
+import { agentName, executor, indirectInputs, layers, lengthOf, routable } from './model'
 
 const states: Record<RunState | NodeState, [string, string]> = {
   draft: ['草稿', 'neutral'], pending: ['未开始', 'neutral'],
@@ -19,6 +19,21 @@ export function Status({ state, approval = false }: { state: RunState | NodeStat
 }
 
 const localDate = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'medium' })
+
+export function InputScope({ nodes, node, editing = false }: {
+  nodes: NodeSpec[]; node: NodeSpec; editing?: boolean
+}) {
+  if (node.kind !== 'agent' || !node.dependsOn.length) return null
+  const omitted = indirectInputs(nodes, node)
+  return <div className="wf-note">
+    <small>只交接直接依赖的结果和证据。审批意见不会自动附带被审批的原文。</small>
+    {omitted.length > 0 && <p>以下间接依赖的结果不会发送
+      <strong> {omitted.map(n => n.title || n.id).join('、')}。</strong>
+      {editing ? '如需交接，请核对范围后在上方直接勾选对应节点。'
+        : '如需原文，请在发送前复制为草稿并勾选相应节点。'}
+    </p>}
+  </div>
+}
 
 export function Stamp({ time }: { time: number }) {
   const date = new Date(time)

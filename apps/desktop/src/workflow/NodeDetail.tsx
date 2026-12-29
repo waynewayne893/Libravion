@@ -9,7 +9,7 @@ import { SelectionList } from './ProjectNotes'
 import { Handoff } from './Handoff'
 import type { Mutation } from './host'
 import { sharedAgentInput, agentName, executor, lengthOf, limits, lines, linkHint, linkProblem, reference } from './model'
-import { AgentSelect, Status, TextField } from './Parts'
+import { AgentSelect, InputScope, Status, TextField } from './Parts'
 
 type Args = Pick<WorkflowPanelProps, 'onOpenSession' | 'sessions'> & {
   flow: Flow
@@ -66,6 +66,7 @@ function Actions({ flow, node, run, disabled, pending, sessions, send, change }:
   const [stop, setStop] = useState(false)
   const allowed = (action: Action) => run.allowed.includes(action)
   const unknown = run.state === 'unknown'
+  const reviewable = !!run.result.trim() && conversationText(run.result) === run.result && lengthOf(run.result) <= limits.result
   const blocked = run.routes?.filter(r => !!r.blocked).map(r => r.agent) ?? []
   const evidence = lines(proof.split('\n'))
   const invalid = linkProblem(evidence)
@@ -98,9 +99,10 @@ function Actions({ flow, node, run, disabled, pending, sessions, send, change }:
   return <div className="wf-stack">
     {run.state === 'submitted' && node.kind === 'agent' && <div className="wf-note wf-stack">
       <p>请对照目标和验收标准核对本轮原文。拒答、占位或未完成的回复应驳回。验收通过后，后续任务可使用这份结果。</p>
+      {!reviewable && <p role="alert">无法完整展示原文，已暂停验收。请核对原会话后驳回或停止流程。</p>}
       <TextField label="驳回原因（驳回时必填）" rows={2} value={note} limit={512} onChange={setNote} disabled={disabled} />
       <div className="lr-toolbar">
-        <button tabIndex={0} type="button" disabled={disabled || !allowed('accept') || !!note.trim()}
+        <button tabIndex={0} type="button" disabled={disabled || !reviewable || !allowed('accept') || !!note.trim()}
           onClick={() => act('accept', run.result)}>验收通过并解锁后续任务</button>
         <button tabIndex={0} type="button" disabled={disabled || !allowed('reject') || !note.trim() || lengthOf(note) > 512}
           onClick={() => act('reject', note.trim())}>驳回成果</button>
@@ -194,6 +196,7 @@ export function NodeDetail(props: Args) {
     </details>}
     {node.dependsOn.length > 0 && <section>
       <strong>上游交付</strong>
+      <InputScope nodes={flow.definition.nodes} node={node} />
       {sharedAgentInput(flow.definition.nodes, node) && <p className="wf-note">
         共用上游 Agent 的输入。核对来源时请将共用结论视为同一份证据。</p>}
       {node.dependsOn.map(id => {

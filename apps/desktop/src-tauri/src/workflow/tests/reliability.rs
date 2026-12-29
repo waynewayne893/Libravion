@@ -234,6 +234,55 @@ fn damaged_request_identity_never_prevents_a_global_halt_or_frees_a_reservation(
 }
 
 #[test]
+fn handoff_is_complete_at_the_character_limit_and_explains_overflow_without_replay() -> Result<()> {
+    let boundary = format!("{}末尾🧪", "样".repeat(3997));
+    assert_eq!(boundary.chars().count(), 4000);
+    let (st, f) = submitted(&boundary)?;
+    let accepted = act(&st, &f, "task", "accept", &boundary)?;
+    let p = preview(&st, &accepted, "peer", "2")?;
+    assert!(p["prompt"].as_str().unwrap().contains(&boundary));
+
+    let st = fixture()?;
+    let f = start(&st, vec![spec("task", "agent", &[]), spec("peer", "agent", &["task"])])?;
+    let p = dispatch_first(&st, &f)?;
+    let overflow = format!("{boundary}尾");
+    inject(&st, 1, REQUEST, p["prompt"].as_str().unwrap(), Some(&overflow))?;
+    receipt::startup(&st.0, T + 300)?;
+    let shown = read(&st, &f)?;
+    let detail = shown["nodes"][0]["detail"].as_str().unwrap();
+    assert!(detail.contains("4000") && detail.contains("原会话"), "{detail}");
+    assert_eq!(shown["nodes"][0]["result"], "");
+    assert_eq!(shown["usedAgentTurns"], 1);
+    assert!(preview(&st, &shown, "peer", "2").is_err());
+    let saved: String = st.0.query_row("SELECT reply FROM turns WHERE request_id=?", [REQUEST], |r| r.get(0))?;
+    assert_eq!(saved, overflow);
+    Ok(())
+}
+
+#[test]
+fn approval_edges_do_not_silently_share_an_earlier_unselected_result() -> Result<()> {
+    for explicit in [false, true] {
+        let st = fixture()?;
+        let inputs: &[&str] = if explicit { &["ready", "source"] } else { &["ready"] };
+        let f = start(&st, vec![
+            spec("source", "human", &[]),
+            spec("ready", "approval", &["source"]),
+            spec("task", "agent", inputs),
+        ])?;
+        let full = format!("{}end-of-approved-dataset", "项".repeat(3600));
+        let f = act(&st, &f, "source", "complete", &full)?;
+        let f = act(&st, &f, "ready", "approve", "允许核对已选择的资料")?;
+        let p = preview(&st, &f, "task", "1")?;
+        assert_eq!(p["reviewInputs"], true);
+        let prompt = p["prompt"].as_str().unwrap();
+        assert!(prompt.contains("允许核对已选择的资料"));
+        assert_eq!(prompt.contains(&full), explicit);
+        assert_eq!(prompt.contains("end-of-approved-dataset"), explicit);
+    }
+    Ok(())
+}
+
+#[test]
 fn delivery_requires_explicit_acceptance_even_when_provider_finished() -> Result<()> {
     let mut unsafe_replies = Vec::new();
     for answer in ["抱歉，我不能完成这项任务。", "Sorry, I cannot complete this task.", "暂未完成，等待补充数据。", "I will get back to you tomorrow.", "测量值为 42。"] {
