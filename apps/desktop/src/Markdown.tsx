@@ -7,6 +7,7 @@ import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'reac
 import katex from 'katex'
 import { Check, Copy } from 'lucide-react'
 import { copyToClipboard } from './clipboard'
+import { highlightCode } from './markdownHighlight'
 import { inlineText, parseMarkdown, type Block, type Inline } from './markdownParser'
 import { scrollSurfaceProps, useOverflowFocus } from './useOverflowFocus'
 import './markdown.css'
@@ -65,6 +66,7 @@ function renderInline(items: Inline[], keyPrefix: string): ReactNode[] {
 function CodeBlock({ lang, value }: { lang: string; value: string }) {
   const [copied, setCopied] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const tokens = useMemo(() => highlightCode(lang, value), [lang, value])
   // A code block that is wider than its box has to be readable with the
   // keyboard, and it has to say what it is.
   const preRef = useRef<HTMLPreElement>(null)
@@ -97,7 +99,11 @@ function CodeBlock({ lang, value }: { lang: string; value: string }) {
         ref={preRef}
         {...scrollSurfaceProps(overflows, lang ? `代码块（${lang}）` : '代码块')}
       >
-        <code>{value}</code>
+        <code>{tokens.map((tok, index) => (
+          tok.className
+            ? <span key={index} className={tok.className}>{tok.text}</span>
+            : tok.text
+        ))}</code>
       </pre>
     </figure>
   )

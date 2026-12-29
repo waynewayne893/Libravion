@@ -119,3 +119,47 @@
 }
 .project-git .pg-source pre span[aria-hidden] { color: var(--sub); }
 .project-git .pg-source [data-match="true"] { background: var(--selected); font-weight: 600; }
+.project-git .pg-diff-structured { display: grid; gap: 6px; margin-top: 6px; }
+.project-git .pg-diff-toolbar { display: flex; gap: 6px; align-items: center; }
+.project-git .pg-diff-scroll {
+  max-height: min(44dvh, 420px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--inset);
+  user-select: text;
+}
+.project-git .pg-diff-filename {
+  padding: 5px 10px;
+  font: 600 var(--lr-type-12)/1.4 ui-monospace, Menlo, monospace;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+.project-git .pg-diff-hunk-head {
+  padding: 3px 10px;
+  font: var(--lr-type-12)/1.5 ui-monospace, Menlo, monospace;
+  color: var(--lr-text-link);
+  background: var(--selected);
+}
+.project-git .pg-diff-table {
+  width: 100%;
+  border-collapse: collapse;
+  font: var(--lr-type-12)/1.55 ui-monospace, Menlo, monospace;
+}
+.project-git .pg-diff-table tr[data-kind="add"],
+.project-git .pg-diff-table td[data-kind="add"] { color: var(--lr-status-success-fg); background: var(--lr-status-success-bg); }
+.project-git .pg-diff-table tr[data-kind="remove"],
+.project-git .pg-diff-table td[data-kind="remove"] { color: var(--lr-status-danger-fg); background: var(--lr-status-danger-bg); }
+.project-git .pg-diff-num {
+  width: 38px;
+  min-width: 34px;
+  padding: 0 6px;
+  text-align: right;
+  color: var(--sub);
+  user-select: none;
+  vertical-align: top;
+}
+.project-git .pg-diff-code { padding: 0 8px; white-space: pre-wrap; overflow-wrap: anywhere; vertical-align: top; }
+.project-git .pg-diff-split .pg-diff-code { width: 50%; }
+.project-git .pg-excerpt { margin-top: 6px; }

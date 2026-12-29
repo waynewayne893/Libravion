@@ -12,3 +12,6 @@
 .human-terminal button:hover:enabled { color: var(--brand-primary); }
 .human-terminal :focus-visible { outline: 2px solid var(--brand-primary); outline-offset: 2px; }
 .human-terminal > small { display: block; margin-top: 10px; line-height: 1.55; }
+.human-terminal-xterm-wrap { margin: 12px 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--bg); }
+.human-terminal-xterm { height: clamp(224px, 38vh, 540px); width: 100%; padding: 6px; box-sizing: border-box; }
+.human-terminal-xterm-wrap .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

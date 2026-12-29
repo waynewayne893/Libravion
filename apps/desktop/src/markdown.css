@@ -215,3 +215,17 @@ h6.lr-md-heading { font-size: var(--lr-font-size-body); }
   border: 0;
   border-top: 1px solid var(--lr-border-subtle);
 }
+
+/* ------------------------------------------- syntax highlighting tokens */
+/* All colours resolve through --lr-tok-* tokens defined in design-tokens.css. */
+.lr-tok-keyword { color: var(--lr-tok-keyword); font-weight: 500; }
+.lr-tok-string { color: var(--lr-tok-string); }
+.lr-tok-comment { color: var(--lr-text-muted); font-style: italic; }
+.lr-tok-number { color: var(--lr-tok-number); }
+.lr-tok-title { color: var(--lr-tok-title); }
+.lr-tok-type { color: var(--lr-tok-type); }
+.lr-tok-attr { color: var(--lr-tok-attr); }
+.lr-tok-symbol { color: var(--lr-tok-symbol); }
+.lr-tok-addition { color: var(--lr-status-success-fg); }
+.lr-tok-deletion { color: var(--lr-status-danger-fg); }
+.lr-tok-meta { color: var(--lr-text-secondary); }

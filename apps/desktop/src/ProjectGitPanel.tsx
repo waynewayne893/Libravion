@@ -1,5 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Files, GitBranch, GitCompare, RefreshCw, X } from 'lucide-react'
+import { DiffViewer } from './components/DiffViewer'
+import { CodeEditorView, detectLanguageFromPath } from './components/CodeEditorView'
 import {
   canChangeWorktree, changeLabel, changeWorktree, gitDiff, gitFailure, gitStatus, validBranch,
   findSource, validSourceQuery, previewSource, saveSource, type SourceResults, type SourcePreview,
@@ -28,14 +30,9 @@ function Diff({ patch, onClose, onReview, busy }: {
   return (
     <div className="pg-diff">
       <button tabIndex={0} type="button" onClick={onClose}><X size={14} aria-hidden="true" />关闭差异</button>
-      <pre tabIndex={0} ref={ref} aria-label="文件差异" onKeyDown={event => {
+      <DiffViewer text={patch.text} ariaLabel="文件差异" preRef={ref} onKeyDown={event => {
         if (event.key === 'Escape') { event.stopPropagation(); onClose() }
-      }}>
-        {patch.text.split('\n').map((line, i) => (
-          <span key={i} data-kind={line.startsWith('+') ? 'add' : line.startsWith('-') ? 'remove' :
-            line.startsWith('@@') ? 'hunk' : undefined}>{line}{'\n'}</span>
-        ))}
-      </pre>
+      }} />
       {review && <>
         <div className="pg-tabs" role="group" aria-label="本地审阅意见">
           <button tabIndex={0} type="button" aria-pressed={review.verdict === 'accepted'}
@@ -110,7 +107,13 @@ function SourceSearch({ busy, scope, report, run }: {
             <summary tabIndex={0}><bdi>{hit.path}</bdi> · 第 {hit.line} 行</summary>
             {preview?.selection.hit === hitIndex ? <>
               <p>仅保存下面的快照到项目记录。请核对内容和来源，之后需要单独选择才会用于交接。</p>
-              <pre dir="ltr" className="pg-excerpt">{preview.text}</pre>
+              <CodeEditorView
+                value={preview.text}
+                language={detectLanguageFromPath(hit.path)}
+                readOnly
+                ariaLabel={`${hit.path} 摘录预览`}
+                className="pg-excerpt"
+              />
               <div className="pg-tabs">
                 <button tabIndex={0} type="button" disabled={busy} onClick={save}>确认保存摘录</button>
                 <button tabIndex={0} type="button" disabled={busy} onClick={() => setPreview(null)}>取消摘录</button>

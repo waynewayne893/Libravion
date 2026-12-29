@@ -122,3 +122,34 @@
   .workflow-panel .lr-row { padding-block: 6px; }
   .workflow-panel .wf-toggle { flex-wrap: wrap; }
 }
+
+/* ------------------------------------------- workflow topology (@xyflow/react) */
+.workflow-panel .wf-topo-wrap { display: grid; gap: 8px; min-width: 0; }
+.workflow-panel .wf-topo-canvas {
+  height: 280px;
+  width: 100%;
+  border: 1px solid var(--lr-border-subtle);
+  border-radius: var(--lr-radius-lg);
+  background: var(--lr-surface-inset);
+  overflow: hidden;
+}
+.workflow-panel .wf-topo-node {
+  width: 216px;
+  min-height: 76px;
+  padding: 8px 10px;
+  border-radius: var(--lr-radius-md);
+  border: 1px solid var(--lr-border-default);
+  background: var(--lr-surface-panel);
+  color: var(--lr-text-primary);
+  display: grid;
+  gap: 6px;
+  box-sizing: border-box;
+  font-size: var(--lr-type-12, .75rem);
+}
+.workflow-panel .wf-topo-node.is-selected { border-color: var(--lr-border-focus); box-shadow: 0 0 0 2px var(--lr-color-brand-blue-soft-border); }
+.workflow-panel .wf-topo-node-head { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.workflow-panel .wf-topo-node-meta { display: flex; justify-content: space-between; align-items: center; gap: 6px; color: var(--lr-text-secondary); }
+.workflow-panel .wf-topo-kblist { display: flex; flex-wrap: wrap; gap: 6px; }
+.workflow-panel .wf-topo-chip { font-size: var(--lr-type-12, .75rem); padding: 4px 8px; }
+.workflow-panel .wf-topo-chip[aria-pressed="true"] { border-color: var(--lr-border-focus); background: var(--lr-surface-row-selected); }
+.workflow-panel .wf-topo-fallback { padding: 8px 10px; border-radius: var(--lr-radius-md); background: var(--lr-surface-inset); }
