@@ -19,7 +19,39 @@ class PackageConfig(unittest.TestCase):
 
         ofl = (repo / 'licenses/KATEX-FONTS-SIL-OFL-1.1.txt').read_text(encoding='utf-8')
         self.assertIn('SIL OPEN FONT LICENSE Version 1.1', ofl)
-        self.assertIn('KaTeX_Main-Regular.woff2', ofl)
+        self.assertIn('Copyright (c) 2009-2010 Design Science, Inc.', ofl)
+        self.assertIn('Copyright (c) 2009-2010, Design Science, Inc. (<www.mathjax.org>)', ofl)
+        self.assertIn('Copyright (c) 2014-2018 Khan Academy (<www.khanacademy.org>)', ofl)
+        self.assertIn('with Reserved Font Name', ofl)
+        for family in (
+            'KaTeX_AMS', 'KaTeX_Caligraphic', 'KaTeX_Fraktur', 'KaTeX_Main',
+            'KaTeX_Math', 'KaTeX_SansSerif', 'KaTeX_Script', 'KaTeX_Size1',
+            'KaTeX_Size2', 'KaTeX_Size3', 'KaTeX_Size4', 'KaTeX_Typewriter',
+        ):
+            self.assertIn(f'`{family}`', ofl)
+        for font_file in (
+            'KaTeX_AMS-Regular.woff2',
+            'KaTeX_Caligraphic-Bold.woff2',
+            'KaTeX_Caligraphic-Regular.woff2',
+            'KaTeX_Fraktur-Bold.woff2',
+            'KaTeX_Fraktur-Regular.woff2',
+            'KaTeX_Main-Bold.woff2',
+            'KaTeX_Main-BoldItalic.woff2',
+            'KaTeX_Main-Italic.woff2',
+            'KaTeX_Main-Regular.woff2',
+            'KaTeX_Math-BoldItalic.woff2',
+            'KaTeX_Math-Italic.woff2',
+            'KaTeX_SansSerif-Bold.woff2',
+            'KaTeX_SansSerif-Italic.woff2',
+            'KaTeX_SansSerif-Regular.woff2',
+            'KaTeX_Script-Regular.woff2',
+            'KaTeX_Size1-Regular.woff2',
+            'KaTeX_Size2-Regular.woff2',
+            'KaTeX_Size3-Regular.woff2',
+            'KaTeX_Size4-Regular.woff2',
+            'KaTeX_Typewriter-Regular.woff2',
+        ):
+            self.assertIn(font_file, ofl)
 
         runtime = (repo / 'licenses/RUNTIME-FRONTEND-LICENSES.txt').read_text(encoding='utf-8')
         for marker in ('react@19.3.1', 'react-dom@19.3.1', 'lucide-react@0.552.0', '@tauri-apps/api@2.13.0'):

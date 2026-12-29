@@ -1,33 +1,64 @@
 # KaTeX Bundled Math Fonts — SIL Open Font License 1.1
 
-This notice applies to the 19 KaTeX `.woff2` font files bundled in `apps/desktop/dist/assets/`
-(from `katex@0.19.4`, with `.woff` and `.ttf` excluded via the Vite `katex-woff2-only` plugin):
+This notice applies to all 20 KaTeX `.woff2` font files bundled from `katex@0.19.4`
+(upstream fonts: https://github.com/KaTeX/katex-fonts, SFNT version `Version 1.1; ttfautohint (v1.8.3)`),
+comprising 19 standalone `.woff2` assets in `apps/desktop/dist/assets/` plus 1 Vite CSS data-URI
+inlined font (`KaTeX_Size3-Regular.woff2`, 3,624 bytes). `.woff` and `.ttf` files are excluded
+via the Vite `katex-woff2-only` plugin.
 
-- KaTeX_AMS-Regular.woff2
-- KaTeX_Caligraphic-Bold.woff2
-- KaTeX_Caligraphic-Regular.woff2
-- KaTeX_Fraktur-Bold.woff2
-- KaTeX_Fraktur-Regular.woff2
-- KaTeX_Main-Bold.woff2
-- KaTeX_Main-BoldItalic.woff2
-- KaTeX_Main-Italic.woff2
-- KaTeX_Main-Regular.woff2
-- KaTeX_Math-BoldItalic.woff2
-- KaTeX_Math-Italic.woff2
-- KaTeX_SansSerif-Bold.woff2
-- KaTeX_SansSerif-Italic.woff2
-- KaTeX_SansSerif-Regular.woff2
-- KaTeX_Script-Regular.woff2
-- KaTeX_Size1-Regular.woff2
-- KaTeX_Size2-Regular.woff2
-- KaTeX_Size4-Regular.woff2
-- KaTeX_Typewriter-Regular.woff2
+## Verbatim Upstream SFNT Copyright Statement (`nameID 0`)
 
-Copyright Notice:
-The KaTeX fonts (https://github.com/KaTeX/katex-fonts) are derived from the Computer Modern,
-AMS, and BaKoMa TeX font families and are maintained by Khan Academy and KaTeX contributors.
+```text
+Copyright (c) 2009-2010 Design Science, Inc.
+Copyright (c) 2014-2018 Khan Academy
+```
+
+## Verbatim Upstream SFNT License & Reserved Font Name Statement (`nameID 13`)
+
+Every bundled KaTeX `.woff2` font carries the following statement with `<FAMILY>` replaced
+by its Reserved Font Name listed in the table below:
+
+```text
+Copyright (c) 2009-2010, Design Science, Inc. (<www.mathjax.org>)
+Copyright (c) 2014-2018 Khan Academy (<www.khanacademy.org>),
+with Reserved Font Name <FAMILY>.
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This license available with a FAQ at:
+http://scripts.sil.org/OFL
+```
+
+## Complete Inventory of Shipped KaTeX Fonts (20 `.woff2` Files / 12 Reserved Font Names)
+
+| Font file | Reserved Font Name | Version | Delivery form | Copyright & License |
+| --- | --- | --- | --- | --- |
+| `KaTeX_AMS-Regular.woff2` | `KaTeX_AMS` | `Version 1.1; ttfautohint (v1.8.3)` | `dist/assets/` | Copyright (c) 2009-2010, Design Science, Inc. (<www.mathjax.org>); Copyright (c) 2014-2018 Khan Academy (<www.khanacademy.org>); SIL OFL 1.1 |
+| `KaTeX_Caligraphic-Bold.woff2` | `KaTeX_Caligraphic` | `Version 1.1; ttfautohint (v1.8.3)` | `dist/assets/` | Copyright (c) 2009-2010, Design Science, Inc. (<www.mathjax.org>); Copyright (c) 2014-2018 Khan Academy (<www.khanacademy.org>); SIL OFL 1.1 |
+| `KaTeX_Caligraphic-Regular.woff2` | `KaTeX_Caligraphic` | `Version 1.1; ttfautohint (v1.8.3)` | `dist/assets/` | Copyright (c) 2009-2010, Design Science, Inc. (<www.mathjax.org>); Copyright (c) 2014-2018 Khan Academy (<www.khanacademy.org>); SIL OFL 1.1 |
+| `KaTeX_Fraktur-Bold.woff2` | `KaTeX_Fraktur` | `Version 1.1; ttfautohint (v1.8.3)` | `dist/assets/` | Copyright (c) 2009-2010, Design Science, Inc. (<www.mathjax.org>); Copyright (c) 2014-2018 Khan Academy (<www.khanacademy.org>); SIL OFL 1.1 |
+| `KaTeX_Fraktur-Regular.woff2` | `KaTeX_Fraktur` | `Version 1.1; ttfautohint (v1.8.3)` | `dist/assets/` | Copyright (c) 2009-2010, Design Science, Inc. (<www.mathjax.org>); Copyright (c) 2014-2018 Khan Academy (<www.khanacademy.org>); SIL OFL 1.1 |
+| `KaTeX_Main-Bold.woff2` | `KaTeX_Main` | `Version 1.1; ttfautohint (v1.8.3)` | `dist/assets/` | Copyright (c) 2009-2010, Design Science, Inc. (<www.mathjax.org>); Copyright (c) 2014-2018 Khan Academy (<www.khanacademy.org>); SIL OFL 1.1 |
+| `KaTeX_Main-BoldItalic.woff2` | `KaTeX_Main` | `Version 1.1; ttfautohint (v1.8.3)` | `dist/assets/` | Copyright (c) 2009-2010, Design Science, Inc. (<www.mathjax.org>); Copyright (c) 2014-2018 Khan Academy (<www.khanacademy.org>); SIL OFL 1.1 |
+| `KaTeX_Main-Italic.woff2` | `KaTeX_Main` | `Version 1.1; ttfautohint (v1.8.3)` | `dist/assets/` | Copyright (c) 2009-2010, Design Science, Inc. (<www.mathjax.org>); Copyright (c) 2014-2018 Khan Academy (<www.khanacademy.org>); SIL OFL 1.1 |
+| `KaTeX_Main-Regular.woff2` | `KaTeX_Main` | `Version 1.1; ttfautohint (v1.8.3)` | `dist/assets/` | Copyright (c) 2009-2010, Design Science, Inc. (<www.mathjax.org>); Copyright (c) 2014-2018 Khan Academy (<www.khanacademy.org>); SIL OFL 1.1 |
+| `KaTeX_Math-BoldItalic.woff2` | `KaTeX_Math` | `Version 1.1; ttfautohint (v1.8.3)` | `dist/assets/` | Copyright (c) 2009-2010, Design Science, Inc. (<www.mathjax.org>); Copyright (c) 2014-2018 Khan Academy (<www.khanacademy.org>); SIL OFL 1.1 |
+| `KaTeX_Math-Italic.woff2` | `KaTeX_Math` | `Version 1.1; ttfautohint (v1.8.3)` | `dist/assets/` | Copyright (c) 2009-2010, Design Science, Inc. (<www.mathjax.org>); Copyright (c) 2014-2018 Khan Academy (<www.khanacademy.org>); SIL OFL 1.1 |
+| `KaTeX_SansSerif-Bold.woff2` | `KaTeX_SansSerif` | `Version 1.1; ttfautohint (v1.8.3)` | `dist/assets/` | Copyright (c) 2009-2010, Design Science, Inc. (<www.mathjax.org>); Copyright (c) 2014-2018 Khan Academy (<www.khanacademy.org>); SIL OFL 1.1 |
+| `KaTeX_SansSerif-Italic.woff2` | `KaTeX_SansSerif` | `Version 1.1; ttfautohint (v1.8.3)` | `dist/assets/` | Copyright (c) 2009-2010, Design Science, Inc. (<www.mathjax.org>); Copyright (c) 2014-2018 Khan Academy (<www.khanacademy.org>); SIL OFL 1.1 |
+| `KaTeX_SansSerif-Regular.woff2` | `KaTeX_SansSerif` | `Version 1.1; ttfautohint (v1.8.3)` | `dist/assets/` | Copyright (c) 2009-2010, Design Science, Inc. (<www.mathjax.org>); Copyright (c) 2014-2018 Khan Academy (<www.khanacademy.org>); SIL OFL 1.1 |
+| `KaTeX_Script-Regular.woff2` | `KaTeX_Script` | `Version 1.1; ttfautohint (v1.8.3)` | `dist/assets/` | Copyright (c) 2009-2010, Design Science, Inc. (<www.mathjax.org>); Copyright (c) 2014-2018 Khan Academy (<www.khanacademy.org>); SIL OFL 1.1 |
+| `KaTeX_Size1-Regular.woff2` | `KaTeX_Size1` | `Version 1.1; ttfautohint (v1.8.3)` | `dist/assets/` | Copyright (c) 2009-2010, Design Science, Inc. (<www.mathjax.org>); Copyright (c) 2014-2018 Khan Academy (<www.khanacademy.org>); SIL OFL 1.1 |
+| `KaTeX_Size2-Regular.woff2` | `KaTeX_Size2` | `Version 1.1; ttfautohint (v1.8.3)` | `dist/assets/` | Copyright (c) 2009-2010, Design Science, Inc. (<www.mathjax.org>); Copyright (c) 2014-2018 Khan Academy (<www.khanacademy.org>); SIL OFL 1.1 |
+| `KaTeX_Size3-Regular.woff2` | `KaTeX_Size3` | `Version 1.1; ttfautohint (v1.8.3)` | CSS `data:font/woff2` inline (3,624 B) | Copyright (c) 2009-2010, Design Science, Inc. (<www.mathjax.org>); Copyright (c) 2014-2018 Khan Academy (<www.khanacademy.org>); SIL OFL 1.1 |
+| `KaTeX_Size4-Regular.woff2` | `KaTeX_Size4` | `Version 1.1; ttfautohint (v1.8.3)` | `dist/assets/` | Copyright (c) 2009-2010, Design Science, Inc. (<www.mathjax.org>); Copyright (c) 2014-2018 Khan Academy (<www.khanacademy.org>); SIL OFL 1.1 |
+| `KaTeX_Typewriter-Regular.woff2` | `KaTeX_Typewriter` | `Version 1.1; ttfautohint (v1.8.3)` | `dist/assets/` | Copyright (c) 2009-2010, Design Science, Inc. (<www.mathjax.org>); Copyright (c) 2014-2018 Khan Academy (<www.khanacademy.org>); SIL OFL 1.1 |
+
+Reserved Font Names (12 total): `KaTeX_AMS`, `KaTeX_Caligraphic`, `KaTeX_Fraktur`, `KaTeX_Main`,
+`KaTeX_Math`, `KaTeX_SansSerif`, `KaTeX_Script`, `KaTeX_Size1`, `KaTeX_Size2`, `KaTeX_Size3`,
+`KaTeX_Size4`, `KaTeX_Typewriter`.
+
 The bundled fonts are distributed under the SIL Open Font License, Version 1.1, reproduced in
-full below.
+full below (source FAQ: http://scripts.sil.org/OFL).
 
 -----------------------------------------------------------
 SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
