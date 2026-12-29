@@ -122,15 +122,17 @@ def decompress_gzip_strict(raw: bytes) -> bytes:
         if total > MAX_EXPANDED:
             fail(f"expanded archive exceeds maximum {MAX_EXPANDED} bytes")
         chunks.append(piece)
+        pos += chunk_size
         if decomp.eof:
             break
         if decomp.unconsumed_tail:
             # Should only happen if max_length stopped output, already bounded above.
             fail("unexpected unconsumed gzip payload within size bound")
-        pos += chunk_size
     if not decomp.eof:
         fail("truncated or invalid gzip stream")
-    if decomp.unused_data:
+    # unused_data only covers bytes already submitted to zlib. At a chunk
+    # boundary the next chunk may still contain a suffix or another member.
+    if decomp.unused_data or pos < len(raw):
         fail("trailing bytes or concatenated gzip stream detected")
     tail = decomp.flush()
     total += len(tail)

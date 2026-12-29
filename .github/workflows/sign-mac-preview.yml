@@ -88,9 +88,11 @@ jobs:
             -H "Authorization: Bearer $GH_TOKEN" \
             "https://api.github.com/repos/waynewayne893/Libravion/releases/$RELEASE_ID" \
             -o "$workdir/release.json"
-          sums_asset_id="$(python3 - "$workdir/release.json" <<'PY'
+          sums_asset_id="$(python3 - "$workdir/release.json" "$RELEASE_ID" <<'PY'
           import json, sys
           data = json.load(open(sys.argv[1], encoding="utf-8"))
+          if str(data.get("id")) != sys.argv[2]:
+              raise SystemExit("Draft release ID mismatch")
           matches = [a for a in data.get("assets", []) if a.get("name") == "SHA256SUMS.txt"]
           if len(matches) != 1:
               raise SystemExit(f"Expected exactly 1 SHA256SUMS.txt asset, found {len(matches)}")
@@ -129,6 +131,7 @@ jobs:
             --archive-sha256 "$ARCHIVE_SHA256" \
             --executable-sha256 "$EXECUTABLE_SHA256" \
             --repo-root "$PWD"
+          cargo run --locked --manifest-path apps/desktop/scripts/verify-mac-bundle/Cargo.toml -- "$workdir/Libravion.app.tar.gz"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: verified-mac-archive-${{ inputs.source_sha }}
@@ -190,7 +193,7 @@ jobs:
             --repo-root "$PWD"
       - name: Sign fixed read-only archive with environment-scoped key
         env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.MAC_PREVIEW_ENV_SIGNING_KEY }}
         run: |
           test -n "$TAURI_SIGNING_PRIVATE_KEY"
           test -n "$LIBRAVION_UPDATER_PUBKEY"

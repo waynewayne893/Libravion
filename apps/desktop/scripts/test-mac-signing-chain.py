@@ -209,9 +209,13 @@ class MacSigningChainTests(unittest.TestCase):
             "verify-mac-signing-input.py check-archive",
             "verify-mac-signing-input.py check-manifest",
             "verify-mac-update.sh",
+            "verify-mac-bundle/Cargo.toml",
+            "secrets.MAC_PREVIEW_ENV_SIGNING_KEY",
+            "Draft release ID mismatch",
             "chmod 0444",
         ):
             self.assertIn(required, text, f"workflow missing {required}")
+        self.assertNotIn("secrets.TAURI_SIGNING_PRIVATE_KEY", text)
         self.assertNotIn("gh release", text)
         self.assertNotIn("contents: write", text)
 
@@ -358,6 +362,25 @@ class MacSigningChainTests(unittest.TestCase):
             "--signature-file", str(sig_file),
         )
         self.assertEqual(m_ok.returncode, 0, m_ok.stderr)
+
+    def test_gzip_member_end_on_either_side_of_a_read_boundary(self) -> None:
+        raw, exe_sha = build_synthetic_archive(pubkey_b64=self.pub1)
+        self.assertEqual(raw[3], 0)
+        archive = self.dir / "boundary.tar.gz"
+        for delta in (-1, 0, 1):
+            # Add a legal NUL-terminated gzip comment without changing the tar.
+            size = 2 * 65536 + delta
+            member = raw[:3] + b"\x10" + raw[4:10] + b"x" * (size - len(raw) - 1) + b"\0" + raw[10:]
+            self.assertEqual(len(member), size)
+            for suffix in (b"", b"\0", raw):
+                with self.subTest(delta=delta, suffix_size=len(suffix)):
+                    data = member + suffix
+                    archive.write_bytes(data)
+                    res = run_verifier(*self._archive_args(archive, sha256_hex(data), exe_sha),
+                                       env_extra={"LIBRAVION_UPDATER_PUBKEY": self.pub1})
+                    self.assertEqual(res.returncode == 0, not suffix, res.stderr)
+                    if suffix:
+                        self.assertIn("trailing bytes", res.stderr)
 
     def test_archive_negative_cases(self) -> None:
         raw, exe_sha = build_synthetic_archive(pubkey_b64=self.pub1)
