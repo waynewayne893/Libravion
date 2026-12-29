@@ -49,7 +49,11 @@ export function WorkbenchEntry(props: EntryProps) {
         </div>
       </div>}
       {(props.local || browsing) && <div className="entry-local">
-        <span>{props.local ? '当前处于离线模式，仍可整理项目与会话。' : '随时可以在「Agent 与账户」中连接。'}</span>
+        {/* 没有可用的 Agent 时，新的对话开不了头。这一句说清楚，免得人点了
+            「新建会话」却看不到反应，也不知道下一步该做什么。 */}
+        <span>{!available
+          ? '还没有可以对话的 Agent，连接一个之后才能开始新的对话。'
+          : props.local ? '当前处于离线模式，仍可整理项目与会话。' : '随时可以在「Agent 与账户」中连接。'}</span>
         <button tabIndex={0} type="button" className="control-link" onClick={props.onAgents}>Agent 与账户</button>
       </div>}
       {!props.project && <div className="entry-actions">

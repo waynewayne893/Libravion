@@ -201,6 +201,22 @@ test('native cancellation, missing confirmation, offline and fixed-client states
   assert.ok(calls.every(([cmd]) => !cmd.endsWith('_start')))
 })
 
+test('the local workbench says a conversation cannot start without an Agent', async () => {
+  const withoutAgent = await mount(WorkbenchEntry, {
+    light: false, project: false, local: true, connection: null, context: null, alternatives: [], hasDraft: false,
+    onCreateProject() {}, onSearch() {}, onAgents() {},
+  })
+  assert.match(textOf(withoutAgent), /还没有可以对话的 Agent/)
+  assert.match(textOf(withoutAgent), /连接一个之后才能开始新的对话/)
+
+  const withAgent = await mount(WorkbenchEntry, {
+    light: false, project: false, local: true, connection: null, context: null,
+    alternatives: [{ agentId: 'codex', displayName: 'Codex' }], hasDraft: false,
+    onCreateProject() {}, onSearch() {}, onAgents() {},
+  })
+  assert.doesNotMatch(textOf(withAgent), /还没有可以对话的 Agent/)
+})
+
 test('offline workbench prioritizes projects, history and quota without a fake connected state', async () => {
   const actions = []
   const quota = () => actions.push('quota')
