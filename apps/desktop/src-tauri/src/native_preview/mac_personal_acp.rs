@@ -323,7 +323,7 @@ const QUOTA_IDENTITY: &str = "Antigravity 本机版本、授权或连接已变�
 fn quota_identity(consent: &OptInEntry, digest: &str) -> bool {
     consent.enabled && consent.mode == "personal"
         && digest == consent.pinned_fingerprint
-        && pinned_release(PreviewAgent::Antigravity, digest).is_some()
+        && mac_environment::antigravity::version_for_digest(digest).is_some()
 }
 
 pub(super) fn read_agy_quota_json(
@@ -944,7 +944,7 @@ mod tests {
         let mut grant = OptInEntry {
             enabled: true, mode: "personal".into(), pinned_fingerprint: pin.into(), authorized_at: 1,
         };
-        assert_eq!(pinned_release(PreviewAgent::Antigravity, previous), Some("1.6.3"));
+        assert_eq!(mac_environment::antigravity::version_for_digest(previous), Some("1.6.3"));
         assert!(quota_identity(&grant, pin));
         assert!(!quota_identity(&grant, previous));
         assert!(read_agy_quota_json(&grant, || false).is_err());
