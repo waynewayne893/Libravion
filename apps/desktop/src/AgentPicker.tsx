@@ -252,7 +252,7 @@ export function AgentPicker({
         </FloatingPanel>
       </div>
 
-      {current && current.models.length > 0 && (
+      {current && (lockAgent || current.models.length > 0) && (
         <label className="control-select">
           <span className="sr-only">模型</span>
           <select
@@ -260,13 +260,13 @@ export function AgentPicker({
             aria-label="模型"
             value={model ? modelId : ''}
             title={model?.label}
-            disabled={disabled}
+            disabled={disabled || current.models.length === 0}
             onChange={event => {
               const selected = findModel(current, event.target.value)
               if (!disabled && selected) onModelChange(selected.id)
             }}
           >
-            {!model && <option value="" disabled>请选择模型</option>}
+            {!model && <option value="" disabled>{current.models.length ? '请选择模型' : '暂无可用模型'}</option>}
             {current.models.map(item => (
               <option key={item.id} value={item.id}>
                 {item.label}

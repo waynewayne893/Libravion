@@ -195,7 +195,13 @@ for (const mode of ['offline', 'unknown', 'isolated', 'unavailable']) {
         // Even calling the handler directly must not reach IPC.
         await click(name)
       }
-      assert.equal(root.findByProps({ id: 'session-model' }).props.disabled, true)
+      const picker = root.findByProps({ id: 'session-model' })
+      assert.equal(picker.props.disabled, true)
+      if (mode !== 'unknown') {
+        assert.equal(picker.props.value, '')
+        assert.deepEqual(picker.findAllByType('option').map(item => item.props.value), [''])
+        await act(async () => { picker.props.onChange({ target: { value: 'ds' } }) })
+      }
       await click('History two')
       await act(async () => { input().onChange({ target: { value: 'draft two' } }) })
       assert.equal(buttonByText(root, '发送').props.disabled, true)
