@@ -49,7 +49,19 @@ pub(super) fn validate_format(book: &Book) -> Result<(), String> {
     if !matches!(book.schema, PREVIEW_SCHEMA | BOOK_SCHEMA) {
         return Err(format!("unsupported preview state schema {}", book.schema));
     }
+    // Local ids alone cannot distinguish two records for the same native
+    // conversation. Scope the native id to its Agent, never to its project.
+    // Older unbound histories have no native id and remain readable.
+    let mut origins = BTreeSet::new();
     for session in &book.sessions {
+        if PreviewAgent::from_key(&session.agent).is_none()
+            || session.project_id.is_some_and(|p| p <= 0 || p as u64 > MAX_SAFE_INTEGER)
+            || session.native_session_id.as_deref().is_some_and(|sid| {
+                sid.trim().is_empty() || !origins.insert((session.agent.as_str(), sid))
+            })
+        {
+            return Err("原生会话身份或项目归属不明确，请保留原文件并核对备份。".into());
+        }
         match (book.schema, session.lifecycle) {
             (PREVIEW_SCHEMA, None) => {}
             (BOOK_SCHEMA, Some(state))

@@ -86,6 +86,63 @@ fn no_linked_staging_or_history_is_followed() {
 }
 
 #[test]
+fn well_typed_native_aliases_across_projects_are_not_distinct_conversations() {
+    let root = temp_root("cross-project-identity");
+    let path = root.join("preview.json");
+    let mut first = session("a");
+    first["projectId"] = json!(1);
+    let mut alias = session("b");
+    alias["projectId"] = json!(2);
+    alias["nativeSessionId"] = first["nativeSessionId"].clone();
+    let mut other = session("other-agent");
+    other["agent"] = json!("antigravity");
+    other["nativeSessionId"] = first["nativeSessionId"].clone();
+    assert!(parse_book(&ledger(vec![first.clone(), other.clone()])).is_ok());
+    let mut archived = alias.clone();
+    archived["lifecycle"] = json!({"revision":1, "archived":true});
+    let mut current = first.clone();
+    current["lifecycle"] = json!({"revision":0, "archived":false});
+    let v2 = json!({"schema":2,"sessions":[current, archived]});
+    assert!(parse_book(&serde_json::to_vec(&v2).unwrap()).is_err());
+    let bytes = ledger(vec![session("healthy"), first, alias, other]);
+    fs::write(&path, &bytes).unwrap();
+    let h = Host::new(root).with_no_provider(true);
+    let view = ok(&h, json!({"op":"status"}));
+    assert!(view["storeError"].is_string());
+    let ids = view["sessions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["id"].as_str().unwrap())
+        .collect::<BTreeSet<_>>();
+    assert_eq!(ids, BTreeSet::from(["healthy", "other-agent"]));
+    assert!(!h.active_tasks().is_empty());
+    assert!(h.persist_book(&Book::default()).is_err());
+    assert_eq!(fs::read(&path).unwrap(), bytes);
+}
+
+#[test]
+fn well_typed_unattributable_rows_cannot_become_normal_preview_history() {
+    for (field, invalid) in [
+        ("agent", json!("other")),
+        ("projectId", json!(0)),
+        ("projectId", json!(9007199254740992_i64)),
+        ("nativeSessionId", json!("   ")),
+    ] {
+        let mut bad = session("invalid");
+        bad[field] = invalid;
+        assert!(parse_book(&ledger(vec![bad])).is_err(), "{field}");
+    }
+    // Historical pending rows can lack a native binding. Do not alias those
+    // unbound histories to one another or suppress their unresolved state.
+    let mut a = session("old-a");
+    a["nativeSessionId"] = Value::Null;
+    let mut b = session("old-b");
+    b["nativeSessionId"] = Value::Null;
+    assert!(parse_book(&ledger(vec![a, b])).is_ok());
+}
+
+#[test]
 fn malformed_row_keeps_unambiguous_history_read_only() {
     let root = temp_root("one-bad-row");
     let path = root.join("preview.json");

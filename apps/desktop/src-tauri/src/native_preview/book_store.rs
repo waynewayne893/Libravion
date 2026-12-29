@@ -141,13 +141,10 @@ fn history(bytes: &[u8]) -> Option<Book> {
         let Some(sid) = &row.native_session_id else {
             continue;
         };
+        // Whole-file ambiguity must be checked before validating each
+        // survivor against the same format rules as a normal open.
         if ids.get(&row.id) != Some(&1)
-            || sid.trim().is_empty()
             || origins.get(&(row.agent.clone(), sid.clone())) != Some(&1)
-            || PreviewAgent::from_key(&row.agent).is_none()
-            || row
-                .project_id
-                .is_some_and(|p| p <= 0 || p > (1i64 << 53) - 1)
         {
             continue;
         }
