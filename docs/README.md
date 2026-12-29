@@ -22,7 +22,7 @@ Libravion 是统一、跨 Provider 的个人 AI 桌面工作台。面向学术�
 | Agent | 已验证及剩余限制 |
 | --- | --- |
 | Codex | 原生 App Server，账户、额度、选模及一次真实 GUI 对话已验证；连续对话与完整恢复待进一步验收。 |
-| Antigravity | ACP、CLI 发现及用量读取；原生双 Agent 测试有成功证据，已安装应用连接、停止及恢复尚未通过。 |
+| Antigravity | ACP、CLI 发现及用量读取；原生双 Agent 测试有成功证据，已安装应用连接尝试失败，运行时状态仍未解决；安全恢复与真实 GUI 交接保持 HOLD。 |
 | DeepSeek Harness | Adapter 与连接路径已有实现，真实 Mac 对话与计费待核验。 |
 | MiniMax Code | Adapter 与运行时发现已实现，真实 Mac 对话、账户及计费待核验。 |
 | Grok Build | 唯一产品入口，兼容已核验的 `cursor-agent` 后端。认证归属于实际后端，不意味着有独立 Grok 账户。真实发送仍受门禁限制，不再单设 Cursor 产品项。 |
@@ -33,7 +33,7 @@ Libravion 是统一、跨 Provider 的个人 AI 桌面工作台。面向学术�
 
 ## 当前工程进展与路线
 
-截至 2026-12-29，正式公开的 Mac 预览为 Build 440；[PR #66](https://github.com/waynewayne893/Libravion/pull/66) 的 Build 458 未发布，[Kody PR #65](https://github.com/waynewayne893/Libravion/pull/65) 的 Build 471 / Preview.14 是在审的未合并候选，不能当作正式交付。跟踪 [CI](https://github.com/waynewayne893/Libravion/actions/runs/52498816050) 及 [Issue #49](https://github.com/waynewayne893/Libravion/issues/49)。
+截至 2026-12-29，正式公开的 Mac 预览为 Build 440；[PR #66](https://github.com/waynewayne893/Libravion/pull/66) 的 Build 458 未发布，Build 470 和 471 已暂停交付。[Kody PR #65](https://github.com/waynewayne893/Libravion/pull/65) 的当前候选为 [Build 487 / Preview.14](https://github.com/kody1126/Libravion/commit/d8f3e97739aed6a9f29bdf98ada973b628f67e59)，尚未合并或发布。[Mac 与 Windows 原生 CI](https://github.com/waynewayne893/Libravion/actions/runs/52519388612) 通过，独立复验覆盖 54 个不同的原生定向用例；但[独立审查](https://github.com/waynewayne893/Libravion/pull/65#issuecomment-8187133641) 仍因工作流成果验收语义、可信签名和真实日用验收保持 HOLD；组合视觉随后已在临时集成中通过独立复验。[PR #68](https://github.com/waynewayne893/Libravion/pull/68) 的视觉测试增量已在两个固定候选的临时组合中通过独立视觉复验（前端 729 项、Chromium 窄窗 87 状态、原生 WKWebView 23 状态）。该验证不代表正式安装或合并，实际合入仍待审批。487 不是下载推荐。跟踪 [Issue #49](https://github.com/waynewayne893/Libravion/issues/49)，严格区分 CI、合成测试与真实日用验收。
 
 Alpha 优先保障真实日用与基础可靠性：账户、项目、历史、人工跨 Agent 交接、停止、恢复和签名原位更新。Beta 再逐步扩充 Provider 和产品体验；复杂自主编队、递归委派、长期无人调度保持长期研究方向，不作为个人日用版交付条件。Stable 取决于实际使用与验收，不承诺日期。
 
