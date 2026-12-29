@@ -23,6 +23,10 @@ impl Binding {
 
 pub(super) enum Change {
     Select(Binding),
+    Update {
+        item: Binding,
+        expected_revision: String,
+    },
     Remove(Binding),
 }
 
@@ -37,31 +41,41 @@ pub(super) fn apply(
     store.require_project(project)?;
     let tx = store.0.transaction()?;
     if let Some(change) = change {
-        // No upsert. A stale save must not silently replace a different
-        // revision, and a stale removal cannot clear a newer selection.
-        let (item, sql) = match change {
-            Change::Select(item) => (
-                item,
+        // A preference can only move from the revision reviewed by the
+        // caller. Never delete and reinsert or silently follow a new file.
+        let item = match &change {
+            Change::Select(item) | Change::Update { item, .. } | Change::Remove(item) => item,
+        };
+        if !item.valid() {
+            return Err("changed".into());
+        }
+        let server = item.server_id.as_deref().unwrap_or_default();
+        let values = params![project, item.id, item.revision, server];
+        let modified = match &change {
+            Change::Select(_) => tx.execute(
                 "INSERT INTO project_local_resources(project_id,resource_id,revision,server_id)
                  VALUES (?1,?2,?3,?4)",
-            ),
-            Change::Remove(item) => (
-                item,
+                values,
+            )?,
+            Change::Remove(_) => tx.execute(
                 "DELETE FROM project_local_resources WHERE project_id=?1
                  AND resource_id=?2 AND revision=?3 AND server_id=?4",
-            ),
+                values,
+            )?,
+            Change::Update {
+                expected_revision, ..
+            } => {
+                if !digest(expected_revision) || expected_revision == &item.revision {
+                    return Err("changed".into());
+                }
+                tx.execute(
+                    "UPDATE project_local_resources SET revision=?3 WHERE project_id=?1
+                     AND resource_id=?2 AND server_id=?4 AND revision=?5",
+                    params![project, item.id, item.revision, server, expected_revision],
+                )?
+            }
         };
-        if !item.valid()
-            || tx.execute(
-                sql,
-                params![
-                    project,
-                    item.id,
-                    item.revision,
-                    item.server_id.unwrap_or_default()
-                ],
-            )? != 1
-        {
+        if modified != 1 {
             return Err("changed".into());
         }
     }
@@ -146,6 +160,57 @@ mod tests {
             apply(&mut store, 1, Some(Change::Remove(mcp)))?,
             [skill, other]
         );
+        Ok(())
+    }
+
+    #[test]
+    fn update_requires_the_exact_previous_choice_and_never_overwrites_siblings() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let db = dir.path().join("choices.sqlite");
+        let mut store = Store::open(&db)?;
+        let skill = mark("a", None);
+        let server = mark("b", Some("e"));
+        let sibling = mark("b", Some("f"));
+        let next = |item: &Binding| Binding {
+            revision: "c".repeat(64),
+            ..item.clone()
+        };
+        let update = |item: &Binding, old: &str| {
+            Some(Change::Update {
+                item: item.clone(),
+                expected_revision: old.to_owned(),
+            })
+        };
+        for name in ["first", "other"] {
+            store.edit(Edit::Project { name: name.into() })?;
+        }
+        for project in [1, 2] {
+            for item in [&skill, &server, &sibling] {
+                apply(&mut store, project, Some(Change::Select(item.clone())))?;
+            }
+        }
+        for original in [&skill, &server] {
+            let new = next(original);
+            for bad in ["", "bogus", &new.revision, &"9".repeat(64)] {
+                assert!(apply(&mut store, 1, update(&new, bad)).is_err());
+            }
+            assert!(apply(&mut store, 1, update(original, &original.revision)).is_err());
+            assert!(apply(&mut store, 1, update(&mark("9", None), &original.revision)).is_err());
+            apply(&mut store, 1, update(&new, &original.revision))?;
+            let racing = Binding {
+                revision: "8".repeat(64),
+                ..original.clone()
+            };
+            assert!(apply(&mut store, 1, update(&racing, &original.revision)).is_err());
+            assert!(apply(&mut store, 1, Some(Change::Remove(original.clone()))).is_err());
+        }
+        drop(store);
+        let mut reopened = Store::open(&db)?;
+        assert_eq!(
+            apply(&mut reopened, 1, None)?,
+            [next(&skill), next(&server), sibling.clone()]
+        );
+        assert_eq!(apply(&mut reopened, 2, None)?, [skill, server, sibling]);
         Ok(())
     }
 

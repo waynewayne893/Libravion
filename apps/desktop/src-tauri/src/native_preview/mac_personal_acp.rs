@@ -10,6 +10,8 @@
 //! Never weakens `AUTH-B3`, `AUTH-B4-T1A`, `REVIEWED_HUMAN_PTY`, or the
 //! existing `MAC_PREVIEW_CLOSED` contract on `native_preview::Host`.
 
+pub(super) mod ownership;
+
 use super::mac_observed_acp::MacObservedAcp;
 use super::PreviewAgent;
 use crate::agent_adapter::dsh_acp::{AcpClient, AcpTransport};
@@ -29,6 +31,17 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Manager, WebviewWindow};
+
+// Admission at the prompt boundary; connection and session metadata alone do not establish billing.
+pub(super) fn prompt_billing_guard(agent: PreviewAgent) -> std::result::Result<(), String> {
+    match agent {
+        // Existing personal-mode consent and realtime quota proof still apply.
+        PreviewAgent::Antigravity => Ok(()),
+        PreviewAgent::Dsh => Err("DeepSeek Harness：未核实订阅计费，按量付费未获授权；消息未发送。".into()),
+        PreviewAgent::MiniMaxCode => Err("MiniMax Code：隔离配置不代表订阅计费已核实；消息未发送。".into()),
+        PreviewAgent::CursorAgent => Err("Grok Build（cursor-agent）：未核实订阅计费，按量付费未获授权；消息未发送。".into()),
+    }
+}
 
 const OPT_IN_FILE: &str = ".mac-personal-acp-opt-in.json";
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(20);
@@ -111,12 +124,17 @@ fn write_opt_in(data_root: &Path, ledger: &OptInLedger) -> Result<()> {
     Ok(())
 }
 
+impl OptInLedger {
+    fn enabled_entry(&self, agent: PreviewAgent) -> Option<&OptInEntry> {
+        if self.schema != 1 { return None; }
+        self.agents.get(agent.key()).filter(|entry| {
+            entry.enabled && matches!(entry.mode.as_str(), "personal" | "isolated")
+        })
+    }
+}
+
 pub(super) fn opted_in_entry(data_root: &Path, agent: PreviewAgent) -> Option<OptInEntry> {
-    let mut ledger = read_opt_in(data_root);
-    if ledger.schema != 1 { return None; }
-    ledger.agents.remove(agent.key()).filter(|entry| {
-        entry.enabled && matches!(entry.mode.as_str(), "personal" | "isolated")
-    })
+    read_opt_in(data_root).enabled_entry(agent).cloned()
 }
 
 fn marker_path(root: &Path, agent: PreviewAgent) -> PathBuf {
@@ -124,9 +142,10 @@ fn marker_path(root: &Path, agent: PreviewAgent) -> PathBuf {
 }
 
 pub(super) fn marker_exists(root: &Path, agent: PreviewAgent) -> bool {
-    !matches!(marker_path(root, agent).symlink_metadata(), Err(e) if e.kind() == std::io::ErrorKind::NotFound)
+    ownership::blocked(root, agent)
 }
 
+#[cfg(test)]
 pub(super) fn acquire_marker(root: &Path, agent: PreviewAgent) -> Result<File> {
     fs::create_dir_all(root)?;
     let path = marker_path(root, agent);
@@ -142,18 +161,8 @@ pub(super) fn acquire_marker(root: &Path, agent: PreviewAgent) -> Result<File> {
     Ok(file)
 }
 
-pub(super) fn release_marker(root: &Path, agent: PreviewAgent, file: &File) -> bool {
-    let path = marker_path(root, agent);
-    let (Ok(before), Ok(now)) = (file.metadata(), path.symlink_metadata()) else {
-        return false;
-    };
-    now.is_file()
-        && now.nlink() == 1
-        && now.dev() == before.dev()
-        && now.ino() == before.ino()
-        && fs::remove_file(&path)
-            .and_then(|()| super::sync_parent_dir(&path))
-            .is_ok()
+pub(super) fn release_marker(root: &Path, agent: PreviewAgent, claim: &ownership::Claim) -> bool {
+    claim.finish(root, agent).is_ok()
 }
 
 fn sha256_file_hex(path: &Path) -> Result<String> {
@@ -296,71 +305,16 @@ pub(crate) fn verify_runtime(agent: PreviewAgent) -> Result<(String, String)> {
             let root = home.join(".local/share/cursor-agent/versions/2026.12.15-99da7c2");
             let tree = sha256_tree_hex(&root)?;
             if tree != CURSOR_TREE_SHA {
-                return Err("Cursor Agent 2026.12.15 目录摘要不匹配".into());
+                return Err("Grok Build 旧版命令行 2026.12.15 目录摘要不匹配".into());
             }
             Ok((tree, root.join("node").display().to_string()))
         }
     }
 }
 
-/// Real-time Antigravity quota-group guard parsed from `agy usage --json`.
-/// Hard-blocks sending if the target model's group is exhausted (`<= 0.0`),
-/// disabled, or unrecognized (fail-closed) so paid AI credits are never drawn.
-pub(crate) fn check_agy_quota_value(usage: &Value, model_id: &str) -> Result<String> {
-    if usage["status"] != "SUCCESS" {
-        return Err("未能确认 Antigravity 额度状态，已阻止发送。".into());
-    }
-    let target_group = if model_id.starts_with("gemini-") {
-        "Gemini Models"
-    } else if model_id.starts_with("claude-") || model_id.starts_with("gpt-") {
-        "Claude and GPT models"
-    } else {
-        return Err("未知 Antigravity 模型分组，已阻止发送。".into());
-    };
-    let groups = usage
-        .pointer("/command/data/groups")
-        .and_then(Value::as_array)
-        .ok_or("Antigravity 额度分组格式无法识别，已阻止发送。")?;
-    let mut matching = groups.iter().filter(|g| g["name"].as_str() == Some(target_group));
-    let group = matching.next().ok_or("未找到对应模型分组额度，已阻止发送。")?;
-    if matching.next().is_some() || group.get("disabled").is_some_and(|v| v != false) {
-        return Err("额度分组重复、受限或状态未知，已阻止发送。".into());
-    }
-    let buckets = group["buckets"]
-        .as_array()
-        .filter(|b| !b.is_empty())
-        .ok_or("额度分桶缺失，已阻止发送。")?;
-    let mut summary = Vec::new();
-    for bucket in buckets {
-        // agy 1.6.4 omits false. A present but malformed value is not false.
-        let disabled = match bucket.get("disabled") {
-            None => false,
-            Some(v) => v.as_bool().ok_or("额度状态未知，已阻止发送。")?,
-        };
-        let remaining = bucket["remaining_fraction"].as_f64();
-        let name = bucket["name"].as_str().unwrap_or("额度");
-        if disabled {
-            return Err(format!(
-                "{target_group} 当前处于受限状态（{name} 已禁用），已阻止发送以免动用额外付费额度。"
-            )
-            .into());
-        }
-        let Some(fraction) = remaining else {
-            return Err("额度剩余比例缺失，已阻止发送。".into());
-        };
-        if !fraction.is_finite() || !(0.0..=1.0).contains(&fraction) {
-            return Err("额度比例异常，已阻止发送。".into());
-        }
-        if fraction == 0.0 {
-            return Err(format!(
-                "{target_group} 额度已耗尽（{name} 剩余 0%），已阻止发送以免动用额外 AI Credits。"
-            )
-            .into());
-        }
-        summary.push(format!("{name} {:.0}%", (fraction * 100.0).clamp(0.0, 100.0)));
-    }
-    Ok(format!("{target_group} · {}", summary.join(" / ")))
-}
+mod usage;
+pub(crate) use usage::check_agy_quota_value;
+pub(super) use usage::parse_agy_quota_view;
 
 pub(super) fn read_agy_quota_json() -> Result<Value> {
     let home = user_home()?;
@@ -371,6 +325,7 @@ pub(super) fn read_agy_quota_json() -> Result<Value> {
         .tempdir_in("/private/tmp")?;
     let mut child = Command::new(&exe)
         .args(["usage", "--json"])
+        .current_dir(dir.path())
         .env_clear()
         .env("PATH", "/usr/bin:/bin:/usr/sbin:/sbin")
         .env("HOME", &home)
@@ -385,7 +340,7 @@ pub(super) fn read_agy_quota_json() -> Result<Value> {
     let (tx, rx) = std::sync::mpsc::sync_channel(1);
     std::thread::spawn(move || {
         let mut s = String::new();
-        if out.take(262_144).read_to_string(&mut s).is_ok() {
+        if out.take(262_145).read_to_string(&mut s).is_ok() && s.len() <= 262_144 {
             let _ = tx.send(s);
         }
     });
@@ -405,63 +360,6 @@ pub(super) fn read_agy_quota_json() -> Result<Value> {
     Ok(serde_json::from_str(&raw)?)
 }
 
-pub(super) fn parse_agy_quota_view(usage: &Value) -> Result<Value> {
-    if usage["status"] != "SUCCESS" {
-        return Err("未能确认 Antigravity 额度状态".into());
-    }
-    let groups = usage
-        .pointer("/command/data/groups")
-        .and_then(Value::as_array)
-        .ok_or("Antigravity 额度分组格式无法识别")?;
-    let mut buckets_out = Vec::new();
-    let mut summaries = Vec::new();
-    for group in groups {
-        let group_name = group["name"].as_str().unwrap_or("未知分组");
-        let Some(buckets) = group["buckets"].as_array() else {
-            continue;
-        };
-        let mut parts = Vec::new();
-        for bucket in buckets {
-            let disabled = match group.get("disabled") {
-                Some(Value::Bool(true)) => Some(true),
-                Some(Value::Bool(false)) | None => bucket.get("disabled").map_or(Some(false), Value::as_bool),
-                _ => None,
-            };
-            let name = bucket["name"].as_str().unwrap_or("额度");
-            let fraction = bucket["remaining_fraction"].as_f64();
-            let pct = fraction
-                .filter(|f| disabled == Some(false) && (0.0..=1.0).contains(f))
-                .map(|f| (f * 100.0).round() as i64);
-            if disabled == Some(true) {
-                parts.push(format!("{name} 已禁用"));
-            } else if let Some(p) = pct {
-                parts.push(format!("{name} {p}%"));
-            } else {
-                parts.push(format!("{name} 未知"));
-            }
-            buckets_out.push(json!({
-                "group": group_name,
-                "bucketId": bucket.get("id").and_then(Value::as_str).unwrap_or(""),
-                "bucketName": name,
-                "window": bucket.get("window").and_then(Value::as_str),
-                "disabled": disabled,
-                "remainingPercent": if disabled == Some(true) { Some(0) } else { pct },
-                "usedPercent": if disabled == Some(true) { None } else { pct.map(|p| 100 - p) },
-                "resetTime": bucket.get("reset_time").and_then(Value::as_str),
-            }));
-        }
-        if !parts.is_empty() {
-            summaries.push(format!("{group_name}: {}", parts.join(" / ")));
-        }
-    }
-    Ok(json!({
-        "status": if buckets_out.is_empty() { "unavailable" } else { "ok" },
-        "sampledAt": now_secs(),
-        "detail": summaries.join("；"),
-        "buckets": buckets_out,
-    }))
-}
-
 pub(super) fn read_agy_quota_view() -> Result<Value> {
     let usage = read_agy_quota_json()?;
     parse_agy_quota_view(&usage)
@@ -476,7 +374,9 @@ pub(super) fn spawn_agent(
     agent: PreviewAgent,
     mode: &str,
     workspace: &Path,
-) -> Result<(MacObservedAcp, String)> {
+    root: &Path,
+) -> Result<(MacObservedAcp, String, ownership::Claim)> {
+    if marker_exists(root, agent) { return Err(super::EXIT_UNKNOWN.into()); }
     let home = user_home()?;
     fs::create_dir_all(workspace)?;
     let mut env = vec![
@@ -557,16 +457,21 @@ pub(super) fn spawn_agent(
         }
     };
     let arg_refs: Vec<&str> = args.iter().map(String::as_str).collect();
+    // Publish the process-bound record before the kernel barrier allows exec.
+    let mut owner = None;
     let (session, stdin, stdout, stderr) =
-        ObserveOnlySession::spawn_interactive(&exe, &arg_refs, &env, workspace)?;
+        ObserveOnlySession::spawn_guarded(&exe, &arg_refs, &env, workspace, |child| {
+            owner = Some(ownership::Claim::arm(root, agent, child)?);
+            Ok(())
+        })?;
     let observed = MacObservedAcp::attach(session, stdin, stdout, stderr);
     let runtime_id = format!("mac-{}-{}", agent.key(), observed.stream_id());
-    Ok((observed, runtime_id))
+    Ok((observed, runtime_id, owner.ok_or(super::EXIT_UNKNOWN)?))
 }
 
 struct LiveConn {
     client: AcpClient<MacObservedAcp>,
-    marker: File,
+    marker: ownership::Claim,
     runtime_id: String,
     mode: String,
     agent_version: String,
@@ -605,13 +510,13 @@ impl MacPersonalAcpHost {
         let mut agents = serde_json::Map::new();
         for agent in super::ALL_PREVIEW_AGENTS {
             let key = agent.key();
-            let opt = ledger.agents.get(key);
+            let opt = ledger.enabled_entry(agent);
             let conn = conns.as_ref().and_then(|m| m.get(key));
             let unconfirmed = conn.is_none() && marker_exists(acp_root, agent);
             agents.insert(
                 key.into(),
                 json!({
-                    "enabled": opt.is_some_and(|e| e.enabled),
+                    "enabled": opt.is_some(),
                     "mode": opt.map(|e| e.mode.as_str()).unwrap_or("isolated"),
                     "authorizedAt": opt.map(|e| e.authorized_at),
                     "connected": conn.is_some(),
@@ -623,26 +528,11 @@ impl MacPersonalAcpHost {
                     "supportsResume": conn.map(|c| c.supports_resume),
                     "supportsClose": conn.map(|c| c.supports_close),
                     "exitUnconfirmed": unconfirmed,
+                    "sendBlockedReason": prompt_billing_guard(agent).err(),
                 }),
             );
         }
         json!({ "agents": agents })
-    }
-
-    pub(crate) fn shutdown_agent(&self, acp_root: &Path, agent: PreviewAgent) {
-        let Ok(mut conns) = self.conns.lock() else {
-            return;
-        };
-        if let Some(mut conn) = conns.remove(agent.key()) {
-            conn.cancel_flag.store(true, Ordering::Release);
-            if let (Some(sid), true) = (conn.session_id.take(), conn.supports_close) {
-                let _ = conn.client.close_session(&sid, Duration::from_secs(3));
-            }
-            let evidence = conn.client.transport_mut().close();
-            if evidence.is_some_and(|ev| ev.root_exit_confirmed) {
-                let _ = release_marker(acp_root, agent, &conn.marker);
-            }
-        }
     }
 
     pub(crate) fn shutdown_all(&self, acp_root: &Path) {
@@ -658,7 +548,7 @@ impl MacPersonalAcpHost {
                 }
                 let evidence = conn.client.transport_mut().close();
                 if let Some(agent) = PreviewAgent::from_key(&key) {
-                    if evidence.is_some_and(|ev| ev.root_exit_confirmed) {
+                    if evidence.is_some_and(|ev| ev.may_release_personal_marker()) {
                         let _ = release_marker(acp_root, agent, &conn.marker);
                     }
                 }
@@ -725,7 +615,7 @@ pub(crate) async fn mac_agent_runtime_status(window: WebviewWindow) -> Ipc<Value
     let core = window.state::<Core>();
     let host = window.state::<MacPersonalAcpHost>();
     let acp_root = core.data_root.join("mac-personal-acp");
-    Ok(host.status(&core.data_root, &acp_root))
+    window.state::<super::Host>().project_personal_status(host.status(&core.data_root, &acp_root))
 }
 
 #[tauri::command]
@@ -740,6 +630,8 @@ pub(crate) async fn enable_mac_agent_runtime(
         if provider_stats::no_provider_mode() || core.control.requested().unwrap_or(true) {
             return Err("当前运行模式不允许启用本机 Agent".into());
         }
+        let host = window.state::<super::Host>();
+        let expected = host.while_mac_idle(agent, || Ok(opted_in_entry(&core.data_root, agent)))?;
         let (fingerprint, path_label) = verify_runtime(agent).map_err(|e| e.to_string())?;
         let mode = if personal_profile { "personal" } else { "isolated" };
         let disclosure = match agent {
@@ -758,25 +650,35 @@ pub(crate) async fn enable_mac_agent_runtime(
                 if personal_profile { "使用个人 ~/.minimax（可能触发本地库迁移）" } else { "隔离 --profile libravion-iso（不动 ~/.minimax）" }
             ),
             PreviewAgent::CursorAgent => format!(
-                "将启用 Cursor Agent 本机 ACP 运行。\n路径：{path_label}\n摘要：{}\n提示：须先在官方 CLI 执行 cursor-agent login；ACP v1 仅支持 list/loadSession（不支持 resume/close），工具权限默认自动拒绝。",
+                "将启用 Grok Build 旧版命令行协议核对。\n路径：{path_label}\n摘要：{}\n提示：须先在官方 CLI 执行 cursor-agent login；当前仅核对连接，不支持发送或恢复、关闭远端会话，工具权限默认拒绝。",
                 &fingerprint[..16]
             ),
         };
         confirm_native(&window, "授权启用本机 Agent 运行？", disclosure, "确认启用")?;
-        let mut ledger = read_opt_in(&core.data_root);
-        ledger.schema = 1;
-        ledger.agents.insert(
-            agent.key().into(),
-            OptInEntry {
-                enabled: true,
-                mode: mode.into(),
-                pinned_fingerprint: fingerprint,
-                authorized_at: now_secs(),
-            },
-        );
-        write_opt_in(&core.data_root, &ledger).map_err(|e| e.to_string())?;
+        let _hold = core.updates.begin_agent_operation()?;
+        if provider_stats::no_provider_mode() || core.control.requested().unwrap_or(true)
+            || !verify_runtime(agent).is_ok_and(|(current, _)| current == fingerprint)
+        { return Err("本机程序或工作台状态已变化，未保存授权。".into()); }
+        host.while_mac_idle(agent, || {
+            if opted_in_entry(&core.data_root, agent) != expected {
+                return Err("本机授权已经改变，请重新核对。".into());
+            }
+            let mut ledger = read_opt_in(&core.data_root);
+            if ledger.schema != 1 { return Err("无法核对本机授权，已保留原记录。".into()); }
+            ledger.agents.insert(
+                agent.key().into(),
+                OptInEntry {
+                    enabled: true,
+                    mode: mode.into(),
+                    pinned_fingerprint: fingerprint,
+                    authorized_at: now_secs(),
+                },
+            );
+            write_opt_in(&core.data_root, &ledger).map_err(|e| e.to_string())?;
+            Ok(())
+        })?;
         let acp_root = core.data_root.join("mac-personal-acp");
-        Ok(window.state::<MacPersonalAcpHost>().status(&core.data_root, &acp_root))
+        host.project_personal_status(window.state::<MacPersonalAcpHost>().status(&core.data_root, &acp_root))
     })
     .await
     .map_err(|_| "授权流程异常中断".to_string())?
@@ -791,11 +693,14 @@ pub(crate) async fn disable_mac_agent_runtime(
     let core = window.state::<Core>();
     let host = window.state::<MacPersonalAcpHost>();
     let acp_root = core.data_root.join("mac-personal-acp");
-    host.shutdown_agent(&acp_root, agent);
-    let mut ledger = read_opt_in(&core.data_root);
-    ledger.agents.remove(agent.key());
-    write_opt_in(&core.data_root, &ledger).map_err(|e| e.to_string())?;
-    Ok(host.status(&core.data_root, &acp_root))
+    let _hold = core.updates.begin_agent_operation()?;
+    window.state::<super::Host>().while_mac_idle(agent, || {
+        let mut ledger = read_opt_in(&core.data_root);
+        if ledger.schema != 1 { return Err("无法核对本机授权，已保留原记录。".into()); }
+        ledger.agents.remove(agent.key());
+        write_opt_in(&core.data_root, &ledger).map_err(|e| e.to_string())
+    })?;
+    window.state::<super::Host>().project_personal_status(host.status(&core.data_root, &acp_root))
 }
 
 #[tauri::command]
@@ -837,24 +742,18 @@ pub(crate) async fn mac_personal_acp_request(
                 if fingerprint != opt.pinned_fingerprint {
                     return Err("程序版本或摘要已变化，请重新核验并授权。".into());
                 }
-                let marker = acquire_marker(&acp_root, agent).map_err(|e| e.to_string())?;
                 let workspace = acp_root.join("workspaces").join(agent.key());
-                let (observed, runtime_id) = match spawn_agent(agent, &opt.mode, &workspace) {
-                    Ok(v) => v,
-                    Err(e) => {
-                        let _ = release_marker(&acp_root, agent, &marker);
-                        return Err(e.to_string());
-                    }
-                };
+                let (observed, runtime_id, marker) = spawn_agent(agent, &opt.mode, &workspace, &acp_root)
+                    .map_err(|e| e.to_string())?;
                 let mut client = AcpClient::new_for_runtime(&runtime_id, observed);
                 let hello = match client.initialize(HANDSHAKE_TIMEOUT) {
                     Ok(h) => h,
                     Err(e) => {
                         let ev = client.transport_mut().close();
-                        if ev.is_some_and(|x| x.root_exit_confirmed) {
+                        if ev.is_some_and(|x| x.may_release_personal_marker()) {
                             let _ = release_marker(&acp_root, agent, &marker);
                         }
-                        return Err(format!("ACP 握手失败：{e}"));
+                        return Err(format!("ACP 握手失败：{}", super::protocol(e)));
                     }
                 };
                 let conn = LiveConn {
@@ -884,12 +783,13 @@ pub(crate) async fn mac_personal_acp_request(
                         let _ = conn.client.close_session(&sid, Duration::from_secs(3));
                     }
                     let ev = conn.client.transport_mut().close();
-                    if ev.is_some_and(|x| x.root_exit_confirmed) {
-                        let _ = release_marker(&acp_root, agent, &conn.marker);
-                    } else {
-                        return Err("根进程退出未确认，已保留锁定防止重连或更新。".into());
+                    if !ev.is_some_and(|x| x.may_release_personal_marker())
+                        || !release_marker(&acp_root, agent, &conn.marker)
+                    {
+                        return Err("进程组退出未确认或存在残留，已保留锁定防止重连或更新。".into());
                     }
                 }
+                drop(conns);
                 Ok(host.status(&core.data_root, &acp_root))
             }
             PersonalAction::New { agent } => {
@@ -933,6 +833,8 @@ pub(crate) async fn mac_personal_acp_request(
                 text,
                 resources,
             } => {
+                // Reject before resource access, turn registration or native submission.
+                prompt_billing_guard(agent)?;
                 if text.trim().is_empty() || text.len() > 64 * 1024 {
                     return Err("消息内容为空或超过上限".into());
                 }
@@ -946,10 +848,10 @@ pub(crate) async fn mac_personal_acp_request(
                         .query_row("SELECT project FROM selection LIMIT 1", [], |r| r.get(0))
                         .map_err(|_| "请先选定项目后再附加本地资源")?;
                     drop(db);
-                    handoff::confirm_read(&window, project_id, &parsed)?;
+                    handoff::confirm_read(&window, project_id, agent.key(), &parsed)?;
                     let db = core.db()?;
                     let (rendered, _proof) =
-                        handoff::project(&db.0, project_id, &parsed).map_err(|e| e.to_string())?;
+                        handoff::project(&db.0, project_id, agent.key(), &parsed).map_err(|e| e.to_string())?;
                     attached = rendered;
                 }
                 let mut conns = host.conns.lock().map_err(|_| "连接状态锁定")?;
@@ -1023,13 +925,15 @@ pub(crate) async fn mac_personal_acp_request(
                 let conn = conns
                     .get_mut(agent.key())
                     .ok_or("请先连接该本机 Agent")?;
-                if let Some(sid) = conn.session_id.take() {
+                if let Some(sid) = conn.session_id.as_ref() {
                     if conn.supports_close {
                         conn.client
-                            .close_session(&sid, HANDSHAKE_TIMEOUT)
+                            .close_session(sid, HANDSHAKE_TIMEOUT)
                             .map_err(|e| format!("关闭会话失败：{e}"))?;
                     }
+                    conn.session_id = None;
                 }
+                drop(conns);
                 Ok(host.status(&core.data_root, &acp_root))
             }
             PersonalAction::Cancel { .. } => unreachable!(),
@@ -1042,6 +946,15 @@ pub(crate) async fn mac_personal_acp_request(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn personal_prompt_billing_blocks_unverified_providers_before_send() {
+        for agent in [PreviewAgent::Dsh, PreviewAgent::MiniMaxCode, PreviewAgent::CursorAgent] {
+            let err = prompt_billing_guard(agent).expect_err("unverified billing must prevent submission");
+            assert!(err.contains("计费") && err.contains("未发送"));
+        }
+        assert!(prompt_billing_guard(PreviewAgent::Antigravity).is_ok());
+    }
 
     #[test]
     fn agy_quota_guard_blocks_exhausted_disabled_and_unknown_groups() {
@@ -1116,6 +1029,52 @@ mod tests {
     }
 
     #[test]
+    fn runtime_status_uses_the_same_valid_preference_as_admission() {
+        let data = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
+        let host = MacPersonalAcpHost::new();
+        let agent = PreviewAgent::Antigravity;
+        for (schema, mode, enabled, accepted) in [
+            (1, "personal", true, true),
+            (1, "isolated", true, true),
+            (1, "personal", false, false),
+            (1, "unknown", true, false),
+            (2, "personal", true, false),
+        ] {
+            let entry = OptInEntry {
+                enabled,
+                mode: mode.into(),
+                pinned_fingerprint: "synthetic".into(),
+                authorized_at: 17,
+            };
+            let agents = BTreeMap::from([(agent.key().to_owned(), entry)]);
+            write_opt_in(data.path(), &OptInLedger { schema, agents }).unwrap();
+            let status = host.status(data.path(), &data.path().join("mac-personal-acp"));
+            let row = &status["agents"][agent.key()];
+            assert_eq!(opted_in_entry(data.path(), agent).is_some(), accepted);
+            assert_eq!(row["enabled"], accepted);
+            assert_eq!(row["authorizedAt"].is_u64(), accepted);
+            assert_eq!(row["connected"], false);
+        }
+    }
+
+    #[test]
+    fn legacy_direct_owner_marker_blocks_main_host_and_update() {
+        use crate::native_preview::{Host, Request};
+        let dir = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
+        let data = dir.path();
+        let agent = PreviewAgent::CursorAgent;
+        let marker = acquire_marker(&data.join("mac-personal-acp"), agent).unwrap();
+        let host = Host::new(data.join("native-preview")).with_mac_opt_in_root(data.to_path_buf());
+        let snap = host.handle(Request::Status {}, |_| {}).unwrap();
+        assert_eq!(snap["agents"][agent.key()]["blocked"], true);
+        assert_eq!(snap["agents"][agent.key()]["reason"], super::super::EXIT_UNKNOWN);
+        assert!(!host.active_tasks().is_empty());
+        assert!(host.handle(Request::Connect { agent }, |_| {}).is_err());
+        assert!(marker_exists(&data.join("mac-personal-acp"), agent));
+        drop(marker);
+    }
+
+    #[test]
     fn mac_preview_host_stays_closed_when_unopted_or_tampered() {
         use crate::native_preview::{Host, Request, ALL_PREVIEW_AGENTS, MAC_PREVIEW_CLOSED};
         let data = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
@@ -1186,9 +1145,13 @@ mod tests {
         });
         let view = parse_agy_quota_view(&sample).unwrap();
         assert_eq!(view["status"], "ok");
-        assert_eq!(view["buckets"][0]["remainingPercent"], 84);
+        assert_eq!(view["buckets"][0]["remainingPercent"].as_f64(), Some(84.0));
         assert_eq!(view["buckets"][1]["disabled"], true);
-        assert_eq!(view["buckets"][1]["remainingPercent"], 0);
+        // A disabled bucket has no usable reading. Zero is reserved for a
+        // measured exhausted balance, never synthesized from disabled=true.
+        assert_eq!(view["buckets"][1].get("remainingPercent"), Some(&Value::Null));
+        assert_eq!(view["buckets"][1].get("usedPercent"), Some(&Value::Null));
+        assert!(check_agy_quota_value(&sample, "claude-opus-5-5-high").is_err());
         assert!(view["detail"].as_str().unwrap().contains("Gemini Models"));
         assert!(view["detail"].as_str().unwrap().contains("已禁用"));
     }
@@ -1306,7 +1269,9 @@ mod tests {
         // 1. Antigravity: Connect -> Quota -> New -> Select(gemini) -> Send -> Disconnect -> Connect -> Resume -> Blocked Claude Send -> Disconnect
         let snap = host.handle(Request::Connect { agent: PreviewAgent::Antigravity }, |_| {}).expect("agy connect");
         assert_eq!(snap["agents"]["antigravity"]["connected"], true);
-        let q = host.handle(Request::Quota { agent: PreviewAgent::Antigravity }, |_| {}).expect("agy quota");
+        let q = host.handle(Request::Quota { agent: PreviewAgent::Antigravity,
+            expected_runtime: Some(snap["agents"]["antigravity"]["runtime"].as_str().unwrap().into())
+        }, |_| {}).expect("agy quota");
         println!("AGY_QUOTA: {}", q["agents"]["antigravity"]["quota"]["detail"]);
 
         let created = host.handle(Request::New { agent: PreviewAgent::Antigravity }, |_| {}).expect("agy new");

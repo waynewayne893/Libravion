@@ -8,7 +8,7 @@
 // snapshot that was replaced without a content change.
 
 import { useLayoutEffect, useRef } from 'react'
-import { codexTurnsToMessages, type UnifiedMessage } from './unifiedSession'
+import { codexTurnsToMessages, type CodexTurnDetail, type UnifiedMessage } from './unifiedSession'
 import type { ContextUsage } from './providers/contextUsage'
 
 /** An empty list that keeps its identity. */
@@ -22,7 +22,7 @@ export type CodexTurnLike = {
   id: number
   prompt: string
   reply: string | null
-  state: 'completed' | 'unknown' | 'pending' | 'note'
+  state: CodexTurnDetail['state']
 }
 
 /** A send the host has not confirmed in the turn ledger yet. */

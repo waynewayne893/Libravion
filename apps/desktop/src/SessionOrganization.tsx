@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Archive, Pencil, RotateCcw, X } from 'lucide-react'
 import { AGENT_DISPLAY_NAMES } from './agentCapability'
-import { lifecycleBlock, titleIssue, type ChangeSession, type SessionOperation } from './sessionLifecycle'
+import { canRenameSession, lifecycleBlock, titleIssue, type ChangeSession, type SessionOperation } from './sessionLifecycle'
 import { createSessionSearch, type SearchProject } from './sessionSearch'
 import type { UnifiedSession } from './unifiedSession'
 
@@ -101,6 +101,7 @@ export function SessionOrganization({ target, archived, projects, onChange, onCl
                 if (!issue && rename.trim() !== target.title) void change(target, { rename })
               }} />
           </label>
+          {target.agentId !== 'codex' && <small>仅修改本机显示名称，保留原有会话、目录和历史。</small>}
           {issue && <small role="alert">{issue}</small>}
           <footer>
             <button tabIndex={0} type="button" className="control-chip" disabled={pending}
@@ -124,7 +125,7 @@ export function SessionOrganization({ target, archived, projects, onChange, onCl
           </label>
           <small>只更改会话归属。不会迁移文件、更改运行目录或授予权限。</small>
           <footer>
-            {target.agentId === 'codex' && (
+            {canRenameSession(target) && (
               <button tabIndex={0} type="button" className="control-chip" disabled={pending || !onChange}
                 onClick={() => { setRename(target.title); setError('') }}>
                 <Pencil size={14} /> 重命名

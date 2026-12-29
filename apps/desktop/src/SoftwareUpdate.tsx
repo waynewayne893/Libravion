@@ -31,6 +31,9 @@ export type UpdaterStatus = {
   signingConfigured: boolean
   rollback: { available: boolean; targetVersion: string | null }
   lastOutcome: LastOutcome | null
+  currentVersionRecorded?: boolean | null
+  pendingRestart?: boolean
+  mcpInspection?: 'active' | 'unsettled'
   updating: boolean
   warning: string | null
   activeTasks: string[]
@@ -61,6 +64,8 @@ export type InstallOutcome = {
   message?: string
 }
 
+export type ExpectedPackage = Pick<UpdateInfo, 'commit' | 'sha256'>
+
 export type SoftwareUpdateApi = {
   status: () => Promise<UpdaterStatus>
   setChannel: (channel: UpdateChannel) => Promise<UpdaterStatus>
@@ -69,6 +74,7 @@ export type SoftwareUpdateApi = {
     channel: UpdateChannel,
     version: string,
     onEvent: (event: UpdateEvent) => void,
+    expected: ExpectedPackage,
   ) => Promise<InstallOutcome>
   rollback: (
     version: string,
@@ -90,7 +96,23 @@ function formatDate(value: string | null) {
   return date.toLocaleDateString('zh-CN')
 }
 
-function outcomeLabel(outcome: LastOutcome | null) {
+function currentOffer(status: UpdaterStatus, check: CheckResult) {
+  const update = check.update
+  return status.signingConfigured && !status.updating && !status.pendingRestart &&
+    check.status === 'available' && status.channel === check.channel &&
+    status.currentVersion === check.currentVersion && status.currentCommit === check.currentCommit &&
+    !!update && update.channel === check.channel && update.version === check.latestVersion &&
+    /^[0-9a-f]{40}$/.test(update.commit) && /^[0-9a-f]{64}$/.test(update.sha256)
+}
+
+function expectedPackage({ commit, sha256 }: UpdateInfo): ExpectedPackage {
+  return { commit, sha256 }
+}
+
+function outcomeLabel(status: UpdaterStatus | null) {
+  if (status?.pendingRestart) return '上次更新尚未结算。请退出并重新启动 Libravion，核对结果后再试。'
+  if (status?.currentVersionRecorded === false) return '当前版本与上次记录不同。检查更新不会改写原有记录。'
+  const outcome = status?.lastOutcome
   if (!outcome) return ''
   const from = outcome.fromVersion ? `v${outcome.fromVersion}` : '上一版本'
   const to = outcome.toVersion ? `v${outcome.toVersion}` : '新版本'
@@ -100,9 +122,9 @@ function outcomeLabel(outcome: LastOutcome | null) {
     case 'rolled_back':
       return `已从 ${from} 回滚到 ${to}。回滚前快照仍保留在更新数据目录中。`
     case 'install_not_applied':
-      return `上次安装未生效，当前仍运行 ${from}；数据没有被改动。`
+      return `上次安装未生效，启动时仍运行 ${from}。`
     case 'rollback_not_applied':
-      return `上次回滚未生效，当前仍运行 ${from}；数据没有被改动。`
+      return `上次回滚未生效，启动时仍运行 ${from}。`
     case 'startup_recovered':
       return outcome.detail ||
         `新版本 ${to} 初始化数据库失败：失败库已另存，当前已恢复更新前快照并继续运行。`
@@ -148,11 +170,14 @@ export function SoftwareUpdatePanel({ api, mode = 'diagnostics', macHost = false
   }, [api])
 
   const activeTasks = status?.activeTasks ?? []
-  const updating = busy !== null || Boolean(status?.updating)
+  const action = useRef(false)
+  const updating = busy !== null || Boolean(status?.updating || status?.pendingRestart)
+  const outcome = outcomeLabel(status)
   const signedReady = status?.signingConfigured === true
 
   async function changeChannel(channel: UpdateChannel) {
-    if (!status || updating || channel === status.channel) return
+    if (!status || updating || channel === status.channel || action.current) return
+    action.current = true
     setMessage('')
     setCheck(null)
     setProgress(null)
@@ -163,12 +188,14 @@ export function SoftwareUpdatePanel({ api, mode = 'diagnostics', macHost = false
     } catch (error) {
       setMessage(String(error))
     } finally {
+      action.current = false
       setBusy(null)
     }
   }
 
   async function checkNow() {
-    if (!status || updating || !signedReady) return
+    if (!status || updating || !signedReady || action.current) return
+    action.current = true
     setMessage('')
     setProgress(null)
     setCheck(null)
@@ -176,23 +203,30 @@ export function SoftwareUpdatePanel({ api, mode = 'diagnostics', macHost = false
     setBusy('checking')
     try {
       const result = await api.check(status.channel)
+      const latest = await refreshStatus()
+      if (latest.channel !== result.channel || latest.currentVersion !== result.currentVersion ||
+          latest.currentCommit !== result.currentCommit || (result.status === 'available' && !currentOffer(latest, result))) {
+        setMessage('更新信息已变化，请重新检查。')
+        return
+      }
       setCheck(result)
-      await refreshStatus()
     } catch (error) {
       setMessage(String(error))
     } finally {
+      action.current = false
       setBusy(null)
     }
   }
 
   async function runInstall() {
     const update = check?.update
-    if (!status || !update || updating) return
+    if (!status || !update || !check || updating || action.current || activeTasks.length || !currentOffer(status, check)) return
+    action.current = true
     setMessage('')
     setProgress({ phase: 'downloading', downloaded: 0 })
     setBusy('installing')
     try {
-      const outcome = await api.install(status.channel, update.version, event => setProgress(event))
+      const outcome = await api.install(status.channel, update.version, event => setProgress(event), expectedPackage(update))
       if (outcome.status === 'blocked_by_active_tasks') {
         setProgress(null)
         setBlockedTasks(outcome.activeTasks ?? [])
@@ -200,17 +234,22 @@ export function SoftwareUpdatePanel({ api, mode = 'diagnostics', macHost = false
       }
       await refreshStatus()
     } catch (error) {
+      setCheck(null)
       setProgress(null)
       setMessage(String(error))
       await refreshStatus().catch(() => undefined)
     } finally {
+      action.current = false
       setBusy(null)
     }
   }
 
   async function runRollback() {
     const target = status?.rollback.targetVersion
-    if (!status || !target || updating) return
+    if (!status || !target || updating || action.current || !confirmRollback || !signedReady ||
+        activeTasks.length || status.currentVersionRecorded === false || !status.rollback.available) return
+    action.current = true
+    setCheck(null)
     setMessage('')
     setProgress({ phase: 'downloading', downloaded: 0 })
     setBusy('rollingback')
@@ -223,10 +262,12 @@ export function SoftwareUpdatePanel({ api, mode = 'diagnostics', macHost = false
       }
       await refreshStatus()
     } catch (error) {
+      setCheck(null)
       setProgress(null)
       setMessage(String(error))
       await refreshStatus().catch(() => undefined)
     } finally {
+      action.current = false
       setBusy(null)
       setConfirmRollback(false)
     }
@@ -298,10 +339,13 @@ export function SoftwareUpdatePanel({ api, mode = 'diagnostics', macHost = false
             ? '此本机版本未配置受信任的更新来源，检查和安装已停用。更新时请先核对新安装映像的来源与校验值。'
             : '当前版本未启用应用内更新，请使用正式发布版本。'}</div>
         )}
-        {macHost && status?.lastOutcome && <p role="status">{outcomeLabel(status.lastOutcome)}</p>}
+        {(macHost || status?.pendingRestart) && outcome && <p role="status">{outcome}</p>}
         {activeTasks.length > 0 && (
           <div className="software-update-banner is-warning" role="status">
-            有 {activeTasks.length} 个后台任务正在进行，完成后再更新。
+            {status?.mcpInspection === 'unsettled'
+              ? '上次本地 MCP 检查的进程状态未确认。请在“本地资源”核对上次退出，再回来检查更新。'
+              : status?.mcpInspection === 'active' ? '本地 MCP 检查尚未结束，请稍后再检查更新。'
+              : <>有 {activeTasks.length} 个后台任务正在进行，完成后再更新。</>}
           </div>
         )}
         {message && <div className="software-update-banner is-error" role="alert">{message}</div>}
@@ -353,9 +397,9 @@ export function SoftwareUpdatePanel({ api, mode = 'diagnostics', macHost = false
 
   return (
     <div className="software-update" aria-label="Libravion 软件更新">
-      {status?.lastOutcome && (
+      {outcome && (
         <div className="software-update-banner" role="status">
-          {outcomeLabel(status.lastOutcome)}
+          {outcome}
         </div>
       )}
       {status?.warning && (
@@ -491,7 +535,7 @@ export function SoftwareUpdatePanel({ api, mode = 'diagnostics', macHost = false
         </div>
       )}
 
-      {status?.rollback.available && status.rollback.targetVersion && (
+      {status?.rollback.available && status.rollback.targetVersion && status.currentVersionRecorded !== false && !status.pendingRestart && (
         <section className="software-update-rollback" aria-label="回滚上一版本">
           <div>
             <strong>回滚到 v{status.rollback.targetVersion}</strong>
@@ -554,12 +598,11 @@ export function UpdateAvailabilityNotice({ api }: { api: SoftwareUpdateApi }) {
     let live = true
     void (async () => {
       const status = await api.status()
-      if (!live || !status.signingConfigured || status.updating) return
+      if (!live || !status.signingConfigured || status.updating || status.pendingRestart) return
       const result = await api.check(status.channel)
       if (!live || result.status !== 'available' || !result.update) return
       const now = await api.status()
-      if (live && now.signingConfigured && !now.updating &&
-          now.channel === result.channel && now.currentVersion === result.currentVersion) {
+      if (live && currentOffer(now, result)) {
         setOffer(result)
       }
     })().catch(() => { /* Manual check still exposes network errors in Settings. */ })
@@ -574,8 +617,7 @@ export function UpdateAvailabilityNotice({ api }: { api: SoftwareUpdateApi }) {
     let accepted = false
     try {
       const status = await api.status()
-      if (!status.signingConfigured || status.updating || status.channel !== offer.channel ||
-          status.currentVersion !== offer.currentVersion) {
+      if (!currentOffer(status, offer)) {
         setMessage('更新状态已变化，请到设置重新检查。')
         return
       }
@@ -585,7 +627,7 @@ export function UpdateAvailabilityNotice({ api }: { api: SoftwareUpdateApi }) {
       }
       const outcome = await api.install(offer.channel, offer.update.version, event => {
         if (event.phase === 'failed') setMessage(event.message || '更新失败。')
-      })
+      }, expectedPackage(offer.update))
       if (outcome.status === 'blocked_by_active_tasks') {
         setMessage(outcome.message || '有后台任务未结束，稍后可以重试。')
         return

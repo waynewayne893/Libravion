@@ -36,6 +36,10 @@ const outDir = path.resolve(argOf('out', path.join(tmpdir(), 'libravion-visual-m
 // The surface the matrix captures. The home surface keeps the delivered
 // baseline; the session surface opens a real conversation.
 const view = argOf('view', 'home')
+// The state the shell is in. The default harness reports a connected Agent.
+// 'firstrun' reports an environment that admits no Agent at all, and 'mac'
+// reports the macOS host, whose admission gate has its own user copy.
+const state = argOf('state', 'default')
 // The length of the conversation. The turns belong to the selected session,
 // the only session the host reports turns for.
 const turns = Math.max(0, Number(argOf('turns', '0')) || 0)
@@ -153,6 +157,9 @@ const probeCode = `(() => {
     headline: document.querySelector('.alpha2-home-head h1')?.textContent?.trim() || null,
     entryTitle: document.querySelector('.alpha2 .entry-inner h1')?.textContent?.trim() || null,
     composer: !!document.querySelector('#home-agent'),
+    agentChipLabel: document.querySelector('#home-agent')?.getAttribute('aria-label') || null,
+    sendDisabled: document.querySelector('.alpha2-send')?.disabled ?? null,
+    sendTitle: document.querySelector('.alpha2-send')?.getAttribute('title') || null,
     sessionOpen: !!document.querySelector('.alpha2-session'),
     messageCount: document.querySelectorAll('.alpha2-message').length,
     // The scroll panes have to be reachable by the keyboard in every engine.
@@ -243,10 +250,13 @@ try {
       await send('Page.addScriptToEvaluateOnNewDocument', {
         source: 'try { localStorage.setItem("libravion.theme", "' + theme + '") } catch (e) {}',
       })
+      const query = []
+      if (view === 'session') query.push('view=session')
+      if (state === 'firstrun') query.push('agents=blocked')
+      if (state === 'mac') query.push('host=mac')
+      if (turns > 0) query.push('turns=' + turns)
       await send('Page.navigate', {
-        url: origin + '/harness/index.html' +
-          (view === 'session' ? '?view=session' : '') +
-          (turns > 0 ? '&turns=' + turns : ''),
+        url: origin + '/harness/index.html' + (query.length ? '?' + query.join('&') : ''),
       })
       let ready = false
       for (let i = 0; i < 80; i++) {
@@ -288,6 +298,7 @@ try {
         file,
         width, height, theme,
         view,
+        state,
         turns,
         probe,
         sha256: createHash('sha256').update(Buffer.from(data, 'base64')).digest('hex'),
@@ -295,13 +306,20 @@ try {
     }
   }
   writeFileSync(path.join(outDir, 'visual-matrix.json'), JSON.stringify(report, null, 2))
-  const bad = report.shots.filter(s => s.probe.overflowX || s.probe.dockOverlaps > 0 || s.probe.dockPaintedLabels > 0 || s.probe.leakedTerms.length)
+  // The first-run surface has no composer; every other home state has one.
+  const bad = report.shots.filter(s => s.probe.overflowX || s.probe.dockOverlaps > 0 ||
+    s.probe.dockPaintedLabels > 0 || s.probe.leakedTerms.length ||
+    // The shot has to carry the theme it was asked for, otherwise the
+    // evidence of one theme is filed under the name of the other.
+    s.probe.theme !== s.theme ||
+    (s.view === 'home' && s.probe.composer !== (s.state !== 'firstrun')))
   console.log('VISUAL_MATRIX shots=' + report.shots.length + ' problems=' + bad.length + ' consoleErrors=' + report.consoleErrors.length + ' out=' + outDir)
   for (const shot of report.shots) {
     console.log('  ' + shot.file + ' theme=' + shot.probe.theme + ' overflowX=' + shot.probe.overflowX +
       ' dockOverlaps=' + shot.probe.dockOverlaps + ' dockPaintedLabels=' + shot.probe.dockPaintedLabels +
       ' leaked=' + shot.probe.leakedTerms.length +
-      ' headline=' + JSON.stringify(shot.probe.headline))
+      ' headline=' + JSON.stringify(shot.probe.headline) +
+      ' state=' + shot.state + ' composer=' + shot.probe.composer)
   }
   if (bad.length) process.exitCode = 1
 } finally {

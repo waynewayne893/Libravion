@@ -250,7 +250,9 @@ export function ProjectContextDialog({ projectId, destination: base, attached, o
   const active = records?.entries.filter(row => !row.deleted) ?? []
   const removed = records?.entries.filter(row => row.deleted) ?? []
   const canAttach = !!destination?.modelId && !!destination.text && destination.agentId !== 'grok-build'
-  const recipient = destination ? AGENT_DISPLAY_NAMES[destination.agentId] + ' · ' + destination.modelId : ''
+  const recipient = destination
+    ? [AGENT_DISPLAY_NAMES[destination.agentId], destination.modelId, destination.route.effort].filter(Boolean).join(' · ')
+    : ''
   const hasSummary = selected.some(item => active.find(row => row.id === item.id)?.category === 'summary')
   let content: ReactNode
   let actions: ReactNode
@@ -265,11 +267,11 @@ export function ProjectContextDialog({ projectId, destination: base, attached, o
           </div>
           {notice && <p role="status" className="pc-notice">{notice}</p>}
           {records?.transfers && <ProjectFiles folder={records.folder} busy={busy} count={selected.length} onReview={reviewFile} />}
-          {records?.sessionResources === true && !onNewInProject && <ProjectSessionResources
+          {records?.sessionResources === true && !onNewInProject && base && base.agentId !== 'grok-build' && <ProjectSessionResources
             catalog={catalog} selected={resources} busy={busy}
             onLoad={() => void run(() => {
               const token = generation.current
-              return sessionCatalog(projectId, () => generation.current === token)
+              return sessionCatalog(projectId, base.agentId, () => generation.current === token)
             }, result => {
               setCatalog(result)
               setResources([])

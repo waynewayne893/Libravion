@@ -75,7 +75,7 @@ fn shell_wait_and_empty_group_are_not_detached_descendant_exit_proof() -> Result
 
 #[test]
 fn migration_uses_no_terminal_contents_and_loss_of_the_table_fails_closed() -> Result<()> {
-    let db = Store(rusqlite::Connection::open_in_memory()?);
+    let db = Store(rusqlite::Connection::open_in_memory()?, None);
     db.0.execute_batch("CREATE TABLE projects(id INTEGER PRIMARY KEY); PRAGMA user_version=12;")?;
     assert!(pending(&db)?.is_none());
     db.0.execute_batch(include_str!("../../human_terminal_v13.sql"))?;

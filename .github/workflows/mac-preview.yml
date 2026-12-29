@@ -1,7 +1,7 @@
 name: Signed Mac preview
 on:
   push:
-    branches: [codex/mac-personal-runtime-49, agy/mac-personal-delivery-49, codex/personal-engineering-49]
+    branches: [codex/mac-personal-runtime-49, agy/mac-personal-delivery-49, codex/personal-engineering-49, asuka/personal-434-delivery]
     paths: ['.github/mac-preview-request.md']
 
 permissions:
@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   bundle:
-    if: github.repository == 'waynewayne893/Libravion' && (github.ref == 'refs/heads/codex/mac-personal-runtime-49' || github.ref == 'refs/heads/agy/mac-personal-delivery-49' || github.ref == 'refs/heads/codex/personal-engineering-49')
+    if: github.repository == 'waynewayne893/Libravion' && (github.ref == 'refs/heads/codex/mac-personal-runtime-49' || github.ref == 'refs/heads/agy/mac-personal-delivery-49' || github.ref == 'refs/heads/codex/personal-engineering-49' || github.ref == 'refs/heads/asuka/personal-434-delivery')
     runs-on: macos-15
     timeout-minutes: 50
     env:
@@ -36,6 +36,8 @@ jobs:
           test "$(uname -m)" = arm64
           if [ "$GITHUB_REF" = "refs/heads/codex/personal-engineering-49" ]; then
             test "$VERSION" = "0.2.0-preview.11"
+          elif [ "$GITHUB_REF" = "refs/heads/asuka/personal-434-delivery" ]; then
+            test "$VERSION" = "0.2.0-preview.12"
           fi
           grep -Fx "version = \"$VERSION\"" apps/desktop/src-tauri/Cargo.toml
           npm ci --ignore-scripts --no-audit --no-fund

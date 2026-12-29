@@ -87,8 +87,8 @@ function makeApi(initial = {}, overrides = {}) {
       calls.check.push(channel)
       return availableCheck({ channel })
     },
-    async install(channel, version, onEvent) {
-      calls.install.push({ channel, version })
+    async install(channel, version, onEvent, expected) {
+      calls.install.push({ channel, version, expected })
       onEvent({ phase: 'downloading', downloaded: 50, total: 100 })
       onEvent({ phase: 'verifying' })
       if (overrides.blockedOnInstall) {
@@ -115,10 +115,10 @@ async function flush() {
   })
 }
 
-async function mount(api, mode) {
+async function mount(api, mode, macHost = false) {
   let renderer
   await act(async () => {
-    renderer = TestRenderer.create(React.createElement(SoftwareUpdatePanel, { api, mode }))
+    renderer = TestRenderer.create(React.createElement(SoftwareUpdatePanel, { api, mode, macHost }))
     await Promise.resolve()
   })
   await flush()
@@ -158,7 +158,8 @@ test('checks, displays release notes and performs one-click update with verified
   assert.ok(text.includes('c'.repeat(40)))
   assert.match(text, /一键更新到 v0\.3\.0-preview\.1/)
   await click(button(r.root, '一键更新到'))
-  assert.deepEqual(calls.install, [{ channel: 'preview', version: '0.3.0-preview.1' }])
+  assert.deepEqual(calls.install, [{ channel: 'preview', version: '0.3.0-preview.1',
+    expected: { commit: updateInfo().commit, sha256: DIGEST } }])
   text = textOf(r.root)
   assert.match(text, /签名与完整性校验通过/)
   assert.ok(r.root.findAllByType('section').some(node => textOf(node).includes('可用更新')))
@@ -253,7 +254,8 @@ test('startup detects a release but never installs until clicked; active tasks a
   assert.deepEqual(calls.install, [])
   setState(baseStatus())
   await click(button(r.root, '更新并重启'))
-  assert.deepEqual(calls.install, [{ channel: 'preview', version: '0.3.0-preview.1' }])
+  assert.deepEqual(calls.install, [{ channel: 'preview', version: '0.3.0-preview.1',
+    expected: { commit: updateInfo().commit, sha256: DIGEST } }])
 })
 
 test('startup does not query unsigned builds or offer an update for a stale channel', async () => {
@@ -300,6 +302,72 @@ test('the simplified update view shows current version and check until an update
   await act(async () => r.unmount())
 })
 
+test('a manual install never inherits another release’s success or rollback in either update panel', async () => {
+  const { api, calls } = makeApi({
+    currentVersionRecorded: false, currentBuild: '429', currentVersion: '0.2.0-preview.10',
+    rollback: { available: true, targetVersion: '0.2.0-preview.2' },
+    lastOutcome: { kind: 'updated', fromVersion: '0.2.0-preview.2', toVersion: '0.2.0-preview.3', at: 1, detail: null },
+  })
+  for (const mode of ['simple', 'diagnostics']) {
+    const view = await mount(api, mode, true)
+    assert.match(textOf(view.root), /当前版本与上次记录不同/)
+    assert.match(textOf(view.root), /Build 429/)
+    assert.doesNotMatch(textOf(view.root), /已从|回滚到 v|preview\.3/)
+    assert.equal(button(view.root, mode === 'simple' ? '检查更新' : '前往软件更新').props.disabled, false)
+    await act(async () => view.unmount())
+  }
+  assert.deepEqual(calls.rollback, [])
+  assert.deepEqual(calls.install, [])
+})
+
+test('a pending restart blocks settings, startup checks and old rollback controls', async () => {
+  const { api, calls } = makeApi({ pendingRestart: true, rollback: { available:true, targetVersion:'0.1.0' } })
+  const panel = await mount(api, 'simple', true)
+  assert.match(textOf(panel.root), /上次更新尚未结算/)
+  assert.equal(button(panel.root, '检查更新').props.disabled, true)
+  await act(async () => { panel.update(React.createElement(UpdateAvailabilityNotice, { api })) })
+  await flush()
+  assert.deepEqual(calls.check, [])
+  assert.equal(panel.toJSON(), null)
+  await act(async () => panel.unmount())
+})
+
+test('stale host readbacks and an unbound package never enable the install action', async () => {
+  for (const patch of [
+    { currentCommit: 'f'.repeat(40) }, { currentVersion: '0.1.0' }, { channel: 'stable' },
+    { latestVersion: '0.3.0-preview.2' }, { update: updateInfo({ channel: 'stable' }) },
+    { update: updateInfo({ sha256: 'bad' }) }, { update: updateInfo({ commit: 'a'.repeat(39) }) },
+  ]) {
+    const { api, calls } = makeApi()
+    const view = await mount({ ...api, check: async () => availableCheck(patch) }, 'simple', true)
+    await click(button(view.root, '检查更新'))
+    assert.match(textOf(view.root), /更新信息已变化/)
+    assert.doesNotMatch(textOf(view.root), /发现新版本|更新到 v/)
+    assert.deepEqual(calls.install, [])
+    await act(async () => view.unmount())
+  }
+})
+
+test('same-tick install clicks submit once and a changed candidate requires another check', async () => {
+  const { api } = makeApi()
+  let calls = 0
+  let reject
+  const view = await mount({ ...api, install: async (_channel, _target, _onEvent, expected) => {
+    calls++
+    assert.deepEqual(expected, { commit: updateInfo().commit, sha256: DIGEST })
+    return new Promise((_, fail) => { reject = fail })
+  } }, 'simple', true)
+  await click(button(view.root, '检查更新'))
+  const install = button(view.root, '更新到 v').props.onClick
+  await act(async () => { install(); install() })
+  assert.equal(calls, 1)
+  await act(async () => { reject('候选包已变化，请重新检查更新。') })
+  assert.match(textOf(view.root), /候选包已变化/)
+  assert.doesNotMatch(textOf(view.root), /更新到 v/)
+  assert.equal(button(view.root, '检查更新').props.disabled, false)
+  await act(async () => view.unmount())
+})
+
 test('mounted preview shows the embedded Build but never checks or applies an update', async () => {
   for (const [build, preview] of [['331', true], ['331', false], ['untrusted', true]]) {
     const calls = []
@@ -328,5 +396,17 @@ test('mounted preview shows the embedded Build but never checks or applies an up
     } finally {
       await act(async () => panel?.unmount())
     }
+  }
+})
+
+test('the update blocker distinguishes an active check from an unsettled MCP process', async () => {
+  for (const mcpInspection of ['active','unsettled']) {
+    const {api, calls} = makeApi({ mcpInspection, activeTasks:['local mcp'] })
+    const view = await mount(api, 'simple', true)
+    assert.match(textOf(view.root), mcpInspection === 'active' ? /MCP 检查尚未结束/ : /本地资源.*核对上次退出/)
+    await click(button(view.root,'检查更新'))
+    assert.equal(button(view.root,'更新到 v').props.disabled,true)
+    assert.deepEqual(calls.install,[])
+    await act(async () => view.unmount())
   }
 })

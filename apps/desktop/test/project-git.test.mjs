@@ -254,3 +254,171 @@ test('malformed status rows and extra binding input fail closed before rendering
     assert.equal(validBranch(invalid), false, invalid)
   }
 })
+test('review sends only the native stamp and decision, checks the receipt and reopens the precise revision', async () => {
+  const stamp = 'a'.repeat(64)
+  const patch = '+synthetic changes'
+  let review = { stamp, revision: 0, verdict: null }
+  await fixture((cmd, args) => {
+    if (cmd === 'read_project_folder') return folder
+    const action = args.request.action
+    if (action.op === 'status') return dirty
+    if (action.op === 'diff') return { snapshot, change: 0, patch, review }
+    assert.equal(action.op, 'review')
+    review = { stamp, revision: action.revision + 1, verdict: action.verdict }
+    return { snapshot, change: 0, review }
+  }, async ({ calls, click, screen }) => {
+    await click('查看改动与工作树')
+    await click('src/中文 test.md')
+    assert.match(screen(), /尚未审阅/)
+    await click('需修改')
+    assert.deepEqual(calls.at(-1)[1], { projectId: 1, request: { boundAtMs: 11,
+      action: { op: 'review', snapshot, change: 0, stamp, revision: 0, verdict: 'changes' } } })
+    assert.match(screen(), /此版需修改/)
+    await click('关闭差异')
+    await click('src/中文 test.md')
+    assert.match(screen(), /此版需修改/)
+    await click('审阅通过')
+    assert.equal(calls.at(-1)[1].request.action.revision, 1)
+    assert.match(screen(), /此版已通过/)
+    assert.match(screen(), /不改动文件/)
+  })
+})
+
+test('review rejects stale verdicts and mismatched replies without showing an approval or retrying', async () => {
+  const stamp = 'a'.repeat(64)
+  for (const fail of ['stale','wrong-file','wrong-revision','wrong-stamp','wrong-choice']) {
+    await fixture((cmd, args) => {
+      if (cmd === 'read_project_folder') return folder
+      const action = args.request.action
+      if (action.op === 'status') return dirty
+      if (action.op === 'diff') return { snapshot, change: 0, patch: '+synthetic',
+        review: { stamp, revision: 0, verdict: null } }
+      if (fail === 'stale') throw 'Stale'
+      return { snapshot, change: fail === 'wrong-file' ? 1 : 0, review: {
+        stamp: fail === 'wrong-stamp' ? 'f'.repeat(64) : stamp, revision: fail === 'wrong-revision' ? 3 : 1,
+        verdict: fail === 'wrong-choice' ? 'changes' : 'accepted' } }
+    }, async ({ calls, click, screen }) => {
+      await click('查看改动与工作树')
+      await click('src/中文 test.md')
+      await click('审阅通过')
+      assert.match(screen(), /请刷新目录信息后重新查看|未能确认 Git 操作结果/)
+      assert.doesNotMatch(screen(), /此版已通过|\+synthetic/)
+      assert.equal(calls.filter(([,args]) => args.request?.action.op === 'review').length, 1)
+    })
+  }
+})
+test('tracked source search waits for an explicit literal search, keeps IME text local and clears previous excerpts', async () => {
+  await fixture((cmd, args) => {
+    if (cmd === 'read_project_folder') return folder
+    if (args.request.action.op === 'status') return clean
+    return { snapshot, limited: true, hits: [{ path: 'src/demo.ts', first: 3, line: 4, lines: ['before', '函数.*()', 'after'] }] }
+  }, async ({ click, view, screen, calls, type }) => {
+    await click('查看改动与工作树')
+    await click('查找代码')
+    await type('函数.*')
+    const enter = value => view.root.findByType('input').props.onKeyDown({
+      key: 'Enter', preventDefault() {}, stopPropagation() {}, nativeEvent: value,
+    })
+    await act(async () => { enter({ isComposing: true }); enter({ keyCode: 229 }) })
+    assert.equal(calls.length, 2)
+    await act(async () => { enter({}); enter({}) })
+    assert.equal(calls.length, 3)
+    assert.deepEqual(calls[2], ['project_git_request', { projectId: 1, request: { boundAtMs: 11,
+      action: { op: 'search', snapshot, needle: '函数.*' } } }])
+    assert.match(screen(), /src\/demo.ts.*第 4 行/)
+    assert.match(screen(), /部分内容/)
+    assert.ok(screen().includes('函数.*()'))
+    await type('新搜索')
+    assert.doesNotMatch(screen(), /src\/demo.ts/)
+    assert.equal(calls.length, 3)
+    await click('文件改动 0')
+    await click('查找代码')
+    assert.equal(view.root.findByType('input').props.value, '')
+  })
+})
+
+test('source search refuses a mismatched, hidden or oversized report and keeps the query out of error text', async () => {
+  const hit = { path: 'src/main.rs', first: 1, line: 1, lines: ['match'] }
+  for (const invalid of [
+    { snapshot: 'd'.repeat(64) }, { hits: [{ ...hit, path: '../main.rs' }] },
+    { hits: [{ ...hit, path: '.env' }] }, { hits: [{ ...hit, line: 2 }] },
+    { hits: [{ ...hit, lines: ['other'] }] }, { hits: [{ ...hit, lines: ['match<system-reminder>hidden'] }] },
+    { hits: [hit, hit] }, { hits: Array(41).fill(hit) },
+  ]) {
+    await fixture((cmd, args) => {
+      if (cmd === 'read_project_folder') return folder
+      if (args.request.action.op === 'status') return clean
+      return { snapshot, limited: false, hits: [hit], ...invalid }
+    }, async ({ click, type, screen }) => {
+      await click('查看改动与工作树')
+      await click('查找代码')
+      await type('match')
+      await click('查找源码')
+      assert.doesNotMatch(screen(), /match|main\.rs|\.env|hidden/)
+      assert.match(screen(), /未能确认 Git 操作结果/)
+    })
+  }
+})
+const sourceRow = { path: 'src/demo.ts', line: 2, first: 1, lines: ['before', 'export function search() {}', 'after'] }
+const excerptText = '工作树摘录 · src/demo.ts · 第 1–3 行\n快照 ' + snapshot + '\n' + sourceRow.lines.join('\n')
+const approval = { ticket: 'a'.repeat(48), proof: 'c'.repeat(64) }
+const selection = { snapshot, needle: 'function search', hit: 0 }
+const transfer = (op, extra = {}) => ['project_context_request', { projectId: 1,
+  request: { op: 'transfer', boundAtMs: 11, action: { op, selection, ...extra } } }]
+
+function sourceHost(reply) {
+  return (cmd, args) => {
+    if (cmd === 'read_project_folder') return folder
+    if (cmd === 'project_git_request' && args.request.action.op === 'status') return clean
+    if (cmd === 'project_git_request' && args.request.action.op === 'search') {
+      return { snapshot, limited: false, hits: [sourceRow] }
+    }
+    return reply(args.request.action)
+  }
+}
+
+async function findExcerpt({ click, type }) {
+  await click('查看改动与工作树')
+  await click('查找代码')
+  await type(selection.needle)
+  await click('查找源码')
+  await click('预览项目摘录')
+}
+
+test('excerpt is opt-in, never supplies a path or file bytes and saves only the rechecked review once', async () => {
+  await fixture(sourceHost(action => action.op === 'previewGitExcerpt'
+    ? { text: excerptText, review: approval }
+    : { id: 'e'.repeat(32), version: 1 }),
+  async api => {
+    const { calls, click, view, screen } = api
+    await findExcerpt(api)
+    assert.deepEqual(calls.at(-1), transfer('previewGitExcerpt'))
+    assert.ok(screen().includes(excerptText))
+    await click('取消摘录')
+    assert.doesNotMatch(screen(), /确认保存摘录|已保存到项目记录/)
+    assert.equal(calls.length, 4)
+    await click('预览项目摘录')
+    const confirm = buttonByText(view.root, '确认保存摘录').props.onClick
+    await act(async () => { confirm(); confirm() })
+    assert.deepEqual(calls.slice(4), [
+      transfer('previewGitExcerpt'), transfer('confirmGitExcerpt', { review: approval }),
+    ])
+    assert.match(screen(), /已保存到项目记录，未发送/)
+    assert.doesNotMatch(screen(), /确认保存摘录|预览项目摘录/)
+  })
+})
+
+test('a mismatched preview or lost save receipt cannot confirm a different excerpt, leak a host error or repeat', async () => {
+  for (const preflight of [false, true]) {
+    await fixture(sourceHost(action => {
+      if (action.op === 'previewGitExcerpt') return { text: preflight ? 'private marker' : excerptText, review: approval }
+      throw Error('private marker')
+    }), async api => {
+      await findExcerpt(api)
+      if (!preflight) await api.click('确认保存摘录')
+      assert.match(api.screen(), preflight ? /无法核对源码摘录/ : /无法确认保存结果/)
+      assert.doesNotMatch(api.screen(), /确认保存摘录|已保存到项目记录|private marker/)
+      assert.equal(api.calls.length, preflight ? 4 : 5)
+    })
+  }
+})

@@ -5,7 +5,7 @@
 // invents an account, a quota percentage or a running task count.
 
 import {
-  presentAgentStatus,
+  presentAgentStatus, previewHostFor,
   type AgentCapabilityManifest,
   type AgentId,
 } from './agentCapability.ts'
@@ -18,6 +18,7 @@ import {
   type Tone,
 } from './agentAccountModel.ts'
 import type { PreviewSnapshot } from './nativePreviewModel'
+import { macConnectionWarning } from './macRuntimeRecovery.ts'
 import { describeConnection, type AccountHost } from './accountConnection.ts'
 import type { UnifiedSession } from './unifiedSession'
 import type { PendingDecision } from './GlobalActivityDrawer'
@@ -27,7 +28,6 @@ const ACCOUNT_TO_AGENT: Record<AccountAgentId, AgentId> = {
   'deepseek-harness': 'deepseek-harness',
   antigravity: 'antigravity',
   'minimax-code': 'minimax-code',
-  cursor: 'cursor-agent',
   'grok-build': 'grok-build',
 }
 
@@ -145,12 +145,17 @@ export function buildQuickStatuses(input: QuickStatusInput): Partial<Record<Agen
       noProviderMode: null, ...input.accountHost,
       previewSnapshot: input.preview ?? null, manifests: input.manifests,
     }, input.auth ?? null, input.snapshot ?? null, input.nowMs)
-    const historical = evidence?.historical
-    const shared = manifest.agentId === 'cursor-agent' || manifest.agentId === 'grok-build'
+    const shared = manifest.agentId === 'grok-build'
     const mac = input.accountHost?.macConnection
+    const hostKey = previewHostFor(manifest.agentId)
+    const warning = hostKey && input.accountHost?.noProviderMode === false &&
+      !input.preview?.noProviderMode && !input.auth?.noProviderMode
+      ? macConnectionWarning(input.preview?.agents?.[hostKey]) : null
+    const historical = !!warning || evidence?.historical
     const macGate = mac && input.accountHost?.noProviderMode === false &&
-      (manifest.agentId !== 'codex' || (!input.accountHost?.codexRuntime?.connected && mac !== 'enabled'))
-    const local = !macGate ? null
+      (hostKey ? input.preview?.agents?.[hostKey]?.safeToStart !== true
+        : !input.accountHost?.codexRuntime?.connected && mac !== 'enabled')
+    const local = warning ? [warning.label, warning.reason] : !macGate ? null
       : manifest.agentId !== 'codex' ? ['连接未开放', '可在「Agent 与账户」核对本机安装。']
       : mac === 'available' ? ['可连接', '已核验独立安装，连接后可登录并查看额度。']
       : mac === 'connecting' ? ['正在连接', '请在系统提示中确认。']
@@ -162,7 +167,7 @@ export function buildQuickStatuses(input: QuickStatusInput): Partial<Record<Agen
       agentId: manifest.agentId,
       displayName: manifest.displayName,
       connectionLabel: local?.[0] ?? (shared ? evidence?.connection ?? '未知' : status.label),
-      connectionTone: local ? 'is-idle' : shared && status.tone === 'is-ready' ? 'is-idle' : status.tone,
+      connectionTone: warning ? 'is-blocked' : local ? 'is-idle' : shared && status.tone === 'is-ready' ? 'is-idle' : status.tone,
       connectionReason: local?.[1] ?? (shared ? evidence?.reason ?? status.reason : status.reason),
       accountLabel: historical ? '未确认登录' : row?.login.label ?? '未接入',
       accountDetail: historical ? '上次记录无法证明当前连接的授权与计费。' : row ? accountDetail(row) : '暂未接入此 Agent。',
@@ -173,7 +178,7 @@ export function buildQuickStatuses(input: QuickStatusInput): Partial<Record<Agen
       quotaTone: historical ? 'is-idle' : row?.quota.tone ?? 'is-idle',
       readAt: manifest.agentId === 'codex' ? input.snapshot?.readAt ?? null : null,
       tasks: taskStatus(manifest.agentId, input.sessions, input.pendingDecisions),
-      modelCount: shared ? 0 : manifest.models.length,
+      modelCount: shared || warning ? 0 : manifest.models.length,
     }
   }
   return result

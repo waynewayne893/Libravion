@@ -1,3 +1,4 @@
+import { linkedSession } from './destination'
 import { useState } from 'react'
 import { conversationText } from '../conversationText'
 import type { Flow, WorkflowPanelProps } from './contract'
@@ -79,7 +80,7 @@ function History({ flow, selected, sessions, onOpenSession }: HistoryProps) {
     {!events.length && <p className="lr-empty">暂无事件记录。</p>}
     {events.slice(0, limit).map(event => {
       const node = flow.definition.nodes.find(n => n.id === event.nodeId)
-      const session = sessions.find(s => event.sessionId === s.id && event.agent === s.agent)
+      const session = linkedSession(sessions, event.agent, event.sessionId ?? null)
       return <div className="wf-event" key={event.seq}>
         <div className="wf-line">
           <small>#{event.seq} · <Stamp time={event.time} /> · {node?.title ?? event.nodeId ?? '工作流'}

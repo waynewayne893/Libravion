@@ -21,8 +21,12 @@ pub(super) fn read(db: &Connection, project: i64, now: i64) -> Result<Value> {
     let ids=db.prepare("SELECT id FROM workflows WHERE project=? AND state NOT IN ('draft','stopped','done') ORDER BY id")?
         .query_map([project],|r|r.get::<_,i64>(0))?.collect::<rusqlite::Result<Vec<_>>>()?;
     let mut rows = vec![];
+    let mut unavailable = 0usize;
     for id in ids {
-        let mut f = Flow::load(db, project, id)?;
+        let Some(mut f) = super::ledger::readable(Flow::load(db, project, id))? else {
+            unavailable += 1;
+            continue;
+        };
         f.expire(now);
         if !f.changes.is_empty() {
             f.save(db, now)?
@@ -56,7 +60,7 @@ pub(super) fn read(db: &Connection, project: i64, now: i64) -> Result<Value> {
     }
     rows.sort_by_key(|(key, _)| *key);
     Ok(
-        json!({"projectId":project,"at":now,"paused":super::interlock::open(db).is_err(),
+        json!({"projectId":project,"at":now,"unavailable":unavailable,"paused":super::interlock::open(db).is_err(),
         "items":rows.into_iter().map(|(_,value)|value).collect::<Vec<_>>()}),
     )
 }

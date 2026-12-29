@@ -22,23 +22,22 @@ fn canonical_product_ids_never_infer_a_transport_or_share_a_login() {
         "deepseek-harness",
         "antigravity",
         "minimax-code",
-        "cursor",
         "grok-build",
     ];
     for name in names {
         let id = serde_json::from_value::<Provider>(json!(name)).unwrap();
         assert_eq!(json!(id), name);
-        let supported = !matches!(name, "cursor" | "grok-build");
+        let supported = name != "grok-build";
         assert_eq!(
             route(json!({"provider":name,"action":{"op":"startLogin"}})).is_some(),
             supported
         );
         assert_eq!(
             route(json!({"provider":name,"action":{"op":"connect"}})).is_some(),
-            supported || (name == "cursor" && cfg!(target_os = "macos"))
+            supported || (name == "grok-build" && cfg!(target_os = "macos"))
         );
     }
-    for alias in ["dsh", "cursor-agent", "grok", "Codex", "agent", "unknown"] {
+    for alias in ["dsh", "cursor", "cursor-agent", "grok", "Codex", "agent", "unknown"] {
         assert!(route(json!({"provider":alias,"action":{"op":"connect"}})).is_none());
     }
     for invalid in [
@@ -174,4 +173,73 @@ fn workflow_acp_route_carries_provider_and_binding() {
             _
         ))
     ));
+}
+
+#[test]
+fn grok_uses_the_legacy_ledger_without_aliasing_credentials_or_dispatch() {
+    for name in ["cursor", "cursor-agent", "grok-build"] {
+        let id: Provider = serde_json::from_value(json!(name)).unwrap();
+        assert_eq!(json!(id), name, "historical identity must round-trip");
+        assert!(id.auth().is_err());
+        assert!(id.acp().is_err(), "no workflow dispatch or receipt borrowing");
+        for op in ["probe", "startLogin", "cancelLogin", "quota", "new", "list"] {
+            assert!(route(json!({"provider":name,"action":{"op":op}})).is_none());
+        }
+        for action in [
+            json!({"op":"resume","id":"old"}),
+            json!({"op":"newInProject","projectId":4}),
+            json!({"op":"send","turn":{"kind":"acp","id":"s","request":"r","text":"x","selection":{"model":"m"}}}),
+        ] {
+            assert!(route(json!({"provider":name,"action":action})).is_none());
+        }
+        let archive = route(json!({"provider":name,"action":{"op":"sessionLifecycle",
+            "id":"local","action":"archive","expectedProjectId":7,"projectId":7,
+            "expectedTurns":1,"expectedRevision":0}}));
+        assert_eq!(matches!(archive, Some(Route::Acp(Some(Provider::GrokBuild),
+            native_preview::Request::SessionLifecycle {
+                agent: native_preview::PreviewAgent::CursorAgent, expected_project_id: Some(7), ..
+            }))), name == "grok-build");
+        let rename = route(json!({"provider":name,"action":{"op":"renameLocalSession","edit":{
+            "id":"local","name":"new","expectedTitle":"old",
+            "expectedProjectId":7,"expectedTurns":1,"expectedRevision":0}}}));
+        assert_eq!(matches!(rename, Some(Route::Acp(Some(Provider::GrokBuild),
+            native_preview::Request::RenameLocalSession {
+                agent: native_preview::PreviewAgent::CursorAgent, ..
+            }))), name == "grok-build");
+        let stop = route(json!({"provider":name,"action":{"op":"disconnect"}}));
+        if name == "grok-build" {
+            assert!(matches!(stop, Some(Route::Acp(Some(Provider::GrokBuild),
+                native_preview::Request::Disconnect { agent: native_preview::PreviewAgent::CursorAgent }))));
+        } else {
+            assert!(stop.is_none());
+        }
+    }
+}
+
+#[test]
+fn personal_exit_receipt_has_one_host_no_process_arguments_and_requires_admission() {
+    let action = json!({"op":"reconcileExit","ticket":"b".repeat(64)});
+    for provider in ["antigravity", "deepseek-harness", "minimax-code", "grok-build"] {
+        let r = route(json!({"provider":provider,"action":action}));
+        assert_eq!(r.is_some(), cfg!(target_os = "macos"));
+        #[cfg(target_os = "macos")]
+        {
+            let Some(Route::Acp(Some(owner), req)) = r else { panic!() };
+            assert_eq!(json!(owner), provider);
+            assert!(acp::needs_admission(&req));
+            assert!(matches!(req, native_preview::Request::ReconcileExit { .. }));
+        }
+    }
+    for provider in ["codex", "cursor", "cursor-agent"] {
+        assert!(route(json!({"provider":provider,"action":action})).is_none());
+    }
+    assert!(route(json!({"action":action})).is_none());
+    for invalid in [
+        json!({"ticket":""}), json!({"ticket":"b".repeat(64),"pid":123}),
+        json!({"ticket":"b".repeat(64),"path":"/tmp/mock"}),
+    ] {
+        let mut invalid = invalid;
+        invalid["op"] = json!("reconcileExit");
+        assert!(route(json!({"provider":"antigravity","action":invalid})).is_none());
+    }
 }

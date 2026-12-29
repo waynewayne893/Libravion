@@ -29,7 +29,7 @@ globalThis.__TAURI_INTERNALS__ = {
 const { AgentAccountCenter } = await loadDesktopModule('/src/AgentAccountCenter.tsx')
 const { installationLabel, chooseMacCli } = await loadDesktopModule('/src/MacEnvironment.tsx')
 const { previewTurnStatus } = await loadDesktopModule('/src/nativePreviewModel.ts')
-const ids = ['codex', 'deepseek-harness', 'antigravity', 'minimax-code', 'cursor', 'grok-build']
+const ids = ['codex', 'deepseek-harness', 'antigravity', 'minimax-code', 'grok-build']
 const fixture = () => ({
   offline: false, personal: true, package: 'verified', permitted: true, enabled: false, approved: false,
   tools: {
@@ -68,10 +68,10 @@ test('Finder inventory is metadata only, no inherited login or Windows commands'
   await update()
   const copy = textOf(root())
   for (const label of ['应用 2.43.1', 'GitHub CLI', 'Node.js 24.18.0',
-    '系统网页代理已配置', 'Skill 3', 'MCP 配置文件，未载入', 'Cursor', 'Grok Build', '核对登录状态'])
+    '系统网页代理已配置', 'Skill 3', 'MCP 配置文件，未载入', 'Grok Build', '核对登录状态'])
     assert.ok(copy.includes(label), label)
   assert.doesNotMatch(copy, /PowerShell|已授权|可运行|已连接到|Google 登录|菜单栏|重开|重启/)
-  assert.equal(root().findAllByType('article').length, 6)
+  assert.equal(root().findAllByType('article').length, 5)
   await act(async () => buttonByText(root(), '更多操作').props.onClick())
   assert.match(textOf(root()), /独立版 0.179.0/)
   assert.equal(root().findAllByProps({ id: 'agent-account-read-codex' }).length, 0)
@@ -136,7 +136,7 @@ test('the native chooser only receives a product id, never opens login and canno
   assert.equal(root().findAllByProps({ id: 'agent-account-select-grok-build' }).length, 0)
   assert.match((await chooseMacCli('grok-build')).message, /文件名与此 Agent/)
   choice = () => 'verified'
-  assert.match((await chooseMacCli('cursor')).message, /无法核实所选文件/)
+  assert.match((await chooseMacCli('grok-build')).message, /无法核实所选文件/)
   choice = () => { throw Error('/private/path-do-not-show') }
   await act(async () => choose('codex').props.onClick())
   assert.doesNotMatch(textOf(root()), /path-do-not-show/)
@@ -147,7 +147,7 @@ test('the native chooser only receives a product id, never opens login and canno
   answer = fixture
   choice = () => 'verified'
   await act(async () => choose('codex').props.onClick())
-  assert.deepEqual(chosen, ['grok-build', 'cursor', 'codex', 'codex', 'codex'].map(agent => ({ agent })))
+  assert.deepEqual(chosen, ['grok-build', 'grok-build', 'codex', 'codex', 'codex'].map(agent => ({ agent })))
   assert.equal(calls.filter(value => value === 'desktop_environment').length, 2)
   assert.ok(calls.every(value => ['desktop_environment', 'choose_local_cli'].includes(value)))
 })
@@ -166,10 +166,10 @@ test('choosing a file is single-flight, offline revocation invalidates a pending
   assert.doesNotMatch(textOf(root()), /已核验|继续官方登录|可对话/)
 })
 
-test('a legacy five-entry installation report cannot falsely assign a product to the sixth row', async () => {
+test('a legacy report with a separate Cursor entry cannot grant a connection', async () => {
   answer = () => {
     const old = fixture()
-    old.tools.agents.pop()
+    old.tools.agents.push({ ...old.tools.agents.at(-1), id: 'cursor' })
     return old
   }
   await update()
@@ -179,12 +179,12 @@ test('a legacy five-entry installation report cannot falsely assign a product to
 
 test('candidate versions stay separate from app versions and cannot supply arbitrary labels or authorize login', async () => {
   const data = fixture()
-  const item = data.tools.agents.find(entry => entry.id === 'cursor')
+  const item = data.tools.agents.find(entry => entry.id === 'grok-build')
   Object.assign(item, { cli: true, cliVersion: '2.5.12', app: true, version: '3.0.4' })
   answer = () => data
   await update()
-  assert.equal(installationLabel(data, 'cursor'), '发现 CLI 2.5.12')
-  assert.equal(installationLabel(data, 'grok-build'), '常用位置未发现')
+  assert.equal(installationLabel(data, 'grok-build'), '发现 CLI 2.5.12')
+  assert.doesNotMatch(textOf(root()), /Cursor/)
   assert.match(textOf(root()), /应用 3.0.4 · CLI 2.5.12（Homebrew 目录）/)
   assert.doesNotMatch(textOf(root()), /已授权|可对话/)
   item.cliVersion = '2.5.12-private-data'
@@ -299,7 +299,7 @@ test('reuse the exact discovered official CLI without a renderer path or automat
   answer = () => structuredClone(data)
   await update({ onCliBound: () => { changed++ } })
   const button = agent => root().findByProps({ id: 'agent-account-autoBind-' + agent })
-  assert.equal(root().findAllByProps({ id: 'agent-account-autoBind-cursor' }).length, 0)
+  assert.equal(root().findAllByProps({ id: 'agent-account-autoBind-grok-build' }).length, 0)
   choice = () => 'cancelled'
   await act(async () => button('codex').props.onClick())
   assert.equal(changed, 0)

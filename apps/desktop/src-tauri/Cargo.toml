@@ -1,6 +1,6 @@
 [package]
 name = "libravion"
-version = "0.2.0-preview.11"
+version = "0.2.0-preview.14"
 edition = "2021"
 publish = false
 
@@ -36,6 +36,10 @@ strip = true
 opt-level = 1
 
 [target.'cfg(target_os = "macos")'.dependencies]
+# Same archive readers already locked by tauri-plugin-updater on macOS.
+flate2 = "1"
+tar = "0.4"
+chrono = { version = "0.4", default-features = false, features = ["std"] }
 libc = "0.2"
 tempfile = "=3.27.0"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSAlert", "NSOpenPanel", "NSSavePanel", "NSPanel", "NSWindow", "NSWorkspace", "NSApplication", "NSButton", "NSControl", "NSResponder", "NSView"] }

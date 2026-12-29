@@ -97,6 +97,9 @@ let measureScript = """
     drag: drag.slice(0, 6),
     title: document.title,
     theme: de.getAttribute('data-theme'),
+    // The stored preference, so a picture that shows the wrong theme says
+    // whether the page never received it or the shell ignored it.
+    themePreference: (function () { try { return localStorage.getItem('libravion.theme'); } catch (error) { return null; } })(),
     harnessReady: de.getAttribute('data-harness-ready'),
     harnessError: de.getAttribute('data-harness-error'),
     devicePixelRatio: window.devicePixelRatio,
@@ -343,7 +346,7 @@ final class Shot: NSObject, WKNavigationDelegate {
         if !theme.isEmpty {
             let appearance = WKUserScript(source: """
             (function () {
-              try { localStorage.setItem('libravion.theme', " + jsonLiteral(theme) + ") } catch (error) {}
+              try { localStorage.setItem('libravion.theme', \(jsonLiteral(theme))) } catch (error) {}
             })()
             """, injectionTime: .atDocumentStart, forMainFrameOnly: true)
             config.userContentController.addUserScript(appearance)

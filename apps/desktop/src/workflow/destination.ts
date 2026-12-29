@@ -1,3 +1,6 @@
+import { antigravityRestriction } from '../antigravityQuota.ts'
+import { productForDisplay } from '../productAgents.ts'
+import { routable } from './model.ts'
 import type { AgentCapabilityManifest } from '../agentCapability'
 import type { UnifiedSession } from '../unifiedSession'
 import type { PreviewAgent, PreviewSnapshot } from '../nativePreviewModel'
@@ -8,9 +11,24 @@ type Scope = {
   manifests: readonly AgentCapabilityManifest[]
   sessions: readonly UnifiedSession[]
   snapshot: PreviewSnapshot | null
-  host: (agent: Exclude<Agent, 'codex' | 'cursor' | 'grok-build'>) => PreviewAgent
+  host: (agent: Exclude<Agent, 'codex' | 'grok-build'>) => PreviewAgent
   codex: (id: number) => Destination | null
   blocked: (row: UnifiedSession) => string
+}
+
+// Navigation may resolve a historical alias. A dispatch may not. Keep the
+// raw key on the session so a second host with the same local ID cannot win.
+export function historyOnly(projectId: number, sessions: readonly UnifiedSession[]): SessionChoice[] {
+  return sessions.filter(row => row.projectId === projectId && !row.lifecycle?.archived &&
+    row.agentId === 'grok-build' && row.key === 'cursor-agent:' + row.sourceId)
+    .map(row => ({ id: row.sourceId, agent: row.agentId, title: row.title,
+      available: false, reason: '旧版会话仅可查看历史记录。' }))
+}
+
+export function linkedSession(sessions: readonly SessionChoice[], agent: string | null, id: string | null) {
+  if (!agent || !id) return undefined
+  const matches = sessions.filter(row => row.id === id && productForDisplay(row.agent) === productForDisplay(agent))
+  return matches.length === 1 ? matches[0] : undefined
 }
 
 // The workspace can include multiple products in the legacy cursor-agent
@@ -19,10 +37,10 @@ export function destinations(scope: Scope): SessionChoice[] {
   const choices: SessionChoice[] = []
   for (const row of scope.sessions) {
     if (row.projectId !== scope.projectId || row.lifecycle?.archived ||
-        row.agentId === 'cursor-agent' || row.agentId === 'grok-build') continue
+        !routable(row.agentId)) continue
     const { sourceId: id, agentId: agent, title } = row
     const manifest = scope.manifests.find(item => item.agentId === agent)
-    const unavailable = scope.blocked(row) ||
+    let unavailable = scope.blocked(row) ||
       (row.status === 'running' || row.status === 'needs_human' || row.lifecycle?.blocked
         ? '请先核对这段会话中未完成的操作。' : '') ||
       (manifest?.availability !== 'ready' || !manifest.capabilities.plainTextChat
@@ -43,7 +61,8 @@ export function destinations(scope: Scope): SessionChoice[] {
           session.agent === host && session.nativeSessionId && session.open && session.locked === false &&
           !session.archived && !session.configRecheckNeeded && session.model &&
           session.config?.currentModel === session.model && session.config.currentEffort === session.effort) {
-        target = { runtimeId: active.runtime, catalogEpoch: null, model: session.model, effort: session.effort }
+        if (agent === 'antigravity') unavailable = antigravityRestriction(active, session.model, Date.now())
+        if (!unavailable) target = { runtimeId: active.runtime, catalogEpoch: null, model: session.model, effort: session.effort }
       }
     }
     choices.push(target ? { id, agent, title, available: true, reason: '', target }
@@ -54,6 +73,7 @@ export function destinations(scope: Scope): SessionChoice[] {
 
 export function resolveDispatch(projectId: number, selection: SendSelection, choices: readonly SessionChoice[]) {
   const { flow, nodeId, preview } = selection
+  if (!routable(preview.agent)) throw new Error('该历史会话不能作为派发目标。')
   const matches = choices.filter(row => row.agent === preview.agent && row.id === preview.sessionId)
   const selected = matches.length === 1 ? matches[0] : null
   const current = selected?.target
@@ -63,7 +83,7 @@ export function resolveDispatch(projectId: number, selection: SendSelection, cho
       prior.catalogEpoch !== current.catalogEpoch) throw new Error('请重新预览当前会话和模型。')
   const binding: WorkflowBinding = { projectId, flow, nodeId, digest: preview.digest }
   if (preview.reviewInputs) {
-    if (!preview.digest || selection.reviewedInputs !== preview.digest) throw new Error('请核对独立复算的共用资料。')
+    if (!preview.digest || selection.reviewedInputs !== preview.digest) throw new Error('请核对本次预览的前置交付和共用资料。')
     binding.reviewedInputs = selection.reviewedInputs
   } else if (selection.reviewedInputs !== undefined) throw new Error('请重新预览当前任务。')
   return { selected, target: current, binding }

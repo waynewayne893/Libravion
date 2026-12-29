@@ -126,6 +126,39 @@ fn only_explicit_public_metadata_or_quoted_body_reaches_a_fresh_session_on_each_
 }
 
 #[test]
+fn skill_access_uses_the_native_directory_and_the_exact_recipient() -> Result<()> {
+    for (directory, owner) in [
+        (".agents/skills", Some("all")),
+        (".codex/skills", Some("codex")),
+        (".dsh/skills", Some("deepseek-harness")),
+        (".gemini/antigravity/skills", Some("antigravity")),
+        (".claude/skills", None),
+        (".cursor/skills", None),
+    ] {
+        let mut f = Fixture::new()?;
+        let path = f.root.join(directory).join("guide");
+        fs::create_dir_all(&path)?;
+        fs::write(path.join("SKILL.md"), format!("{HEADER_TEXT}private guide"))?;
+        let (skill, _) = fixture_resources(&f.root, &mut f.db, 1)?;
+        for agent in ["codex", "deepseek-harness", "minimax-code", "antigravity", "cursor-agent", "grok-build"] {
+            for portion in ["description", "markdown"] {
+                let target = destination(agent, json!([{"item":skill,"portion":portion}]));
+                let result = f.first(json!({"op":"preview","items":[],"destination":target}));
+                if (owner == Some("all") || owner == Some(agent)) && !matches!(agent, "grok-build" | "cursor-agent") {
+                    let preview = result?["preview"].as_str().unwrap().to_owned();
+                    assert!(preview.contains("交付前核对格式"));
+                    assert_eq!(preview.contains("private guide"), portion == "markdown");
+                } else {
+                    let error = result.expect_err("must not project a private Skill").to_string();
+                    assert!(!error.contains("private guide") && !error.contains("交付前核对格式"));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn revocation_links_and_last_moment_edits_block_both_reservations() -> Result<()> {
     for agent in ["codex", "deepseek-harness"] {
         for action in ["replace", "symlink", "revoke", "mcp"] {

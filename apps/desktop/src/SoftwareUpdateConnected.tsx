@@ -5,6 +5,7 @@ import {
   UpdateAvailabilityNotice,
   type CheckResult,
   type InstallOutcome,
+  type ExpectedPackage,
   type SoftwareUpdateApi,
   type UpdateChannel,
   type UpdateEvent,
@@ -19,10 +20,11 @@ const updateApi: SoftwareUpdateApi = {
     channel: UpdateChannel,
     version: string,
     onEvent: (event: UpdateEvent) => void,
+    expected: ExpectedPackage,
   ) => {
     const events = new Channel<UpdateEvent>()
     events.onmessage = onEvent
-    return invoke<InstallOutcome>('updater_install', { channel, version, events })
+    return invoke<InstallOutcome>('updater_install', { channel, version, events, expected })
   },
   rollback: (version: string, onEvent: (event: UpdateEvent) => void) => {
     const events = new Channel<UpdateEvent>()

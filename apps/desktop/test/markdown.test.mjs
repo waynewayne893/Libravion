@@ -57,6 +57,39 @@ test('only http and https links become links', () => {
   assert.match(inlineText(unsafe[0].children), /javascript:alert\(1\)/)
 })
 
+test('a backslash escapes punctuation only, so a formula keeps its commands', () => {
+  const blocks = parseMarkdown('公式 $\\hat{\\beta} = X^\\top y$ 与转义 \\*文字\\*')
+  assert.equal(blocks.length, 1)
+  assert.equal(blocks[0].kind, 'paragraph')
+  const text = inlineText(blocks[0].children)
+  assert.match(text, /\\hat\{\\beta\} = X\^\\top y/)
+  assert.match(text, /\*文字\*/)
+})
+
+test('a formula stands alone as a block and sits inline in a sentence', () => {
+  const blocks = parseMarkdown('行内 $a^2 + b^2 = c^2$ 结束。\n\n$$\n\\sum_{i=1}^{n} x_i\n$$\n')
+  assert.equal(blocks.length, 2)
+  assert.equal(blocks[0].kind, 'paragraph')
+  const inline = blocks[0].children.find(item => item.kind === 'math')
+  assert.equal(inline.value, 'a^2 + b^2 = c^2')
+  assert.equal(blocks[1].kind, 'math')
+  assert.equal(blocks[1].value, '\\sum_{i=1}^{n} x_i')
+})
+
+test('a price is not a formula', () => {
+  const blocks = parseMarkdown('这本书 $5，另一本 $6。')
+  assert.equal(blocks.length, 1)
+  assert.equal(blocks[0].children.some(item => item.kind === 'math'), false)
+  assert.match(inlineText(blocks[0].children), /\$5/)
+})
+
+test('an escaped dollar stays a dollar and the formula next to it still parses', () => {
+  const blocks = parseMarkdown('价格 \\$5 与公式 $x$')
+  assert.equal(blocks[0].children.filter(item => item.kind === 'math').length, 1)
+  assert.equal(blocks[0].children.find(item => item.kind === 'math').value, 'x')
+  assert.match(inlineText(blocks[0].children), /\$5/)
+})
+
 test('a table keeps its header, its rows and its alignment', () => {
   const blocks = parseMarkdown('| 名称 | 值 |\n| --- | ---: |\n| a | 1 |')
   const table = blocks[0]

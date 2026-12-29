@@ -20,11 +20,11 @@ fn session_key(row: &SessionRecord, runtime: &str) -> crate::Result<String> {
 // Never infer an empty ledger from a missing file. Require the actual book
 // emitted by persist_book, including explicit nulls, and the validated view
 // held by this Host. parse_book normalizes interrupted turns to UNKNOWN.
-fn durable(path: &Path) -> Option<(Book, Book)> {
+pub(super) fn durable(path: &Path) -> Option<(Book, Book)> {
     if !std::fs::symlink_metadata(path).ok()?.is_file() {
         return None;
     }
-    let bytes = std::fs::read(path).ok()?;
+    let bytes = book_store::read(path).ok()??;
     let raw: Book = serde_json::from_slice(&bytes).ok()?;
     if serde_json::to_vec_pretty(&raw).ok()? != bytes {
         return None;
@@ -59,7 +59,7 @@ pub(super) fn arm(
     let slot = host.active.lock().map_err(|_| invalid())?;
     let row = book.sessions.get(index).ok_or_else(invalid)?;
     if !slot.as_ref().is_some_and(|a| {
-        a.id == row.id && a.agent == row.agent && a.request == request && !a.cancel
+        a.workflow && a.id == row.id && a.agent == row.agent && a.request == request && !a.cancel
     }) || !durable(&host.book_path).is_some_and(|(raw, _)| raw == *book)
     {
         return Err(invalid());

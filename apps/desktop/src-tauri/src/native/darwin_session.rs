@@ -762,6 +762,18 @@ pub(crate) fn spawn_session_locked(
     env: &[(String, String)],
     cwd: &Path,
 ) -> Result<(PinnedIdentity, i32, File, File, File)> {
+    spawn_session_before_exec(exe, args, env, cwd, |_| Ok(()))
+}
+
+// Parent-only admission while the child is still blocked on go. Failure
+// closes go without writing G and reaps the child before returning.
+fn spawn_session_before_exec(
+    exe: &Path,
+    args: &[&str],
+    env: &[(String, String)],
+    cwd: &Path,
+    before_exec: impl FnOnce(PinnedIdentity) -> Result<()>,
+) -> Result<(PinnedIdentity, i32, File, File, File)> {
     let exe_c = CString::new(exe.as_os_str().as_bytes())?;
     let cwd_c = CString::new(cwd.as_os_str().as_bytes())?;
     let mut argv_c = Vec::with_capacity(args.len() + 1);
@@ -894,6 +906,7 @@ pub(crate) fn spawn_session_locked(
         if unsafe { getpgid(pid) } != pid {
             return Err("初始进程组归属未确认".into());
         }
+        before_exec(pinned)?;
         let kq = register_proc_kqueue(pid)?;
         Ok((pinned, kq))
     })();
@@ -970,7 +983,18 @@ impl ObserveOnlySession {
         env: &[(String, String)],
         cwd: &Path,
     ) -> Result<(Self, File, File, File)> {
-        let (pinned, kq, stdin, stdout, stderr) = spawn_session_locked(exe, args, env, cwd)?;
+        Self::spawn_guarded(exe, args, env, cwd, |_| Ok(()))
+    }
+
+    pub(crate) fn spawn_guarded(
+        exe: &Path,
+        args: &[&str],
+        env: &[(String, String)],
+        cwd: &Path,
+        before_exec: impl FnOnce(PinnedIdentity) -> Result<()>,
+    ) -> Result<(Self, File, File, File)> {
+        let (pinned, kq, stdin, stdout, stderr) =
+            spawn_session_before_exec(exe, args, env, cwd, before_exec)?;
         let session = Self {
             pinned,
             kq,
@@ -1047,13 +1071,45 @@ impl ObserveOnlySession {
         Ok(signaled)
     }
 
+    /// A pinned child is live only if the kernel still identifies it as ours
+    /// and a non-consuming wait reports no pending exit. Never signal or reap.
+    pub(crate) fn running(&self) -> Option<bool> {
+        if self.reaped {
+            return Some(false);
+        }
+        let mut si = SigInfo::default();
+        // SAFETY: valid local siginfo storage and WNOWAIT, scoped to this child.
+        let rc = unsafe {
+            waitid(P_PID, self.pinned.pid as u32, &mut si, WEXITED | WNOHANG | WNOWAIT)
+        };
+        if rc != 0 {
+            return None;
+        }
+        if si.si_pid == self.pinned.pid && si.si_code != 0 {
+            return Some(false);
+        }
+        let current = read_bsd_info(self.pinned.pid).ok()?;
+        verify_identity_match(&self.pinned, &current).ok()?.then_some(true)
+    }
+
     /// Explicit shutdown, zombie-pinned residual inspection, and honest verdict.
     pub(crate) fn close_and_observe(
-        mut self,
+        self,
         graceful: Duration,
         kill_timeout: Duration,
         external_pipes_drained: bool,
     ) -> ObserveOnlyReport {
+        self.close_retaining_owner(graceful, kill_timeout, external_pipes_drained).0
+    }
+
+    /// Only return the original kernel owner for an unreaped child. A caller
+    /// can never reconstruct this authority from a PID or a persisted record.
+    pub(crate) fn close_retaining_owner(
+        mut self,
+        graceful: Duration,
+        kill_timeout: Duration,
+        external_pipes_drained: bool,
+    ) -> (ObserveOnlyReport, Option<Self>) {
         self.captured_stdin.take();
         let total = graceful.saturating_add(kill_timeout);
         let start = Instant::now();
@@ -1143,7 +1199,7 @@ impl ObserveOnlySession {
             pgrp_empty_after_reap,
         );
 
-        ObserveOnlyReport {
+        let report = ObserveOnlyReport {
             pinned: self.pinned,
             identity_reverified_before_kill: self.identity_reverified_before_kill,
             forced: self.forced,
@@ -1160,7 +1216,8 @@ impl ObserveOnlySession {
             verdict,
             stdout_lines,
             stderr_lines,
-        }
+        };
+        (report, (!self.reaped).then_some(self))
     }
 }
 

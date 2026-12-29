@@ -1,3 +1,4 @@
+import { productByHost } from './productAgents.ts'
 import { savedContextUsage, type ContextUsage } from './providers/contextUsage.ts'
 // Cross-vendor unified session model (LIBRAVION-UX-001 §1.2 / §4.2 #4).
 //
@@ -6,7 +7,7 @@ import { savedContextUsage, type ContextUsage } from './providers/contextUsage.t
 // one list so the sidebar can mix them, and both render through the same
 // `<UnifiedSessionView />`.
 
-import type { RuntimeActivityState } from './runtime'
+import type { RuntimeActivityState, SavedTurnState } from './runtime'
 import { cancelBindingKey } from './harness.ts'
 import type { PreviewAgent, PreviewSession, PreviewSnapshot } from './nativePreviewModel'
 import type { AgentId } from './agentCapability'
@@ -54,6 +55,7 @@ export type UnifiedSession = {
   /** Present only when the owning backend reports a cancellable turn identity. */
   stopToken?: string
   activity?: SessionActivity
+  localTitleSupported?: boolean
   lifecycle?: { archived: boolean; blocked: boolean; revision: number; turns: number }
 }
 
@@ -102,7 +104,15 @@ function lifecycleField(row: Pick<CodexSessionInput, 'archived' | 'lifecycleRevi
 export type CodexTurnInput = {
   id: number
   requestId?: string | null
-  state: 'completed' | 'unknown' | 'pending' | 'note'
+  state: SavedTurnState
+}
+
+export function codexFailureNotice(turns: readonly CodexTurnInput[]): string {
+  const failure = turns.findLast(turn => turn.state === 'failed' || turn.state === 'interrupted')
+  if (!failure) return ''
+  return failure.state === 'interrupted'
+    ? '这轮对话已中断，记录已保留。请新建会话继续。'
+    : '这轮对话未取得可用回复，记录已保留。请新建会话继续。'
 }
 
 /**
@@ -127,11 +137,11 @@ export function codexSessionStatus(
   if (turn && (turn.status === 'running' || turn.status === 'checking')) return 'running'
   if (isSelected && busy) return 'running'
   if (turn?.status === 'unknown' || turn?.status === 'reconciliation_blocked') return 'needs_human'
-  if (turn?.status === 'failed') return 'error'
   if (needsReview) return 'needs_human'
   if (isSelected && turns.some(item => item.state === 'unknown' || item.state === 'pending')) {
     return 'needs_human'
   }
+  if (turn?.status === 'failed' || (isSelected && codexFailureNotice(turns))) return 'error'
   return 'idle'
 }
 
@@ -155,7 +165,8 @@ function codexActivity(turn: RuntimeActivityState['activeTurn'] | undefined, sub
 function ledgerActivity(turns: readonly CodexTurnInput[]): SessionActivity | undefined {
   const turn = turns.findLast(item => item.state !== 'note')
   if (!turn?.requestId) return undefined
-  return { requestId: turn.requestId, stage: turn.state === 'completed' ? 'completed' : 'unknown',
+  return { requestId: turn.requestId, stage: turn.state === 'completed' ? 'completed'
+    : turn.state === 'failed' || turn.state === 'interrupted' ? 'failed' : 'unknown',
     startedAt: null, finishedAt: null }
 }
 
@@ -198,14 +209,6 @@ function activityField(activity: SessionActivity | undefined): Pick<UnifiedSessi
   return activity ? { activity } : {}
 }
 
-/** Every host session (DSH, Antigravity, MiniMax Code, Cursor / Grok Build) joins one list. */
-function unifiedAgentIdForPreview(agent: PreviewAgent): UnifiedAgentId {
-  if (agent === 'antigravity') return 'antigravity'
-  if (agent === 'minimax-code') return 'minimax-code'
-  if (agent === 'cursor-agent') return 'cursor-agent'
-  return 'deepseek-harness'
-}
-
 export function previewSessionsToUnified(
   snapshot: PreviewSnapshot | null,
   streaming: { agent: PreviewAgent; id: string; request?: string; observedStage?: ActivityStage; startedAt?: number } | null,
@@ -220,9 +223,10 @@ export function previewSessionsToUnified(
     const active = previewStreamIsActive(matching)
     return {
       key: `${session.agent}:${session.id}`,
-      agentId: unifiedAgentIdForPreview(session.agent),
+      agentId: productByHost[session.agent],
       sourceId: session.id,
       title: session.title,
+      ...(session.localTitleSupported === true ? { localTitleSupported: true } : {}),
       ...lifecycleField(session, session.history.length),
       ...activityField(previewActivity(session, matching, timings)),
       status: previewSessionStatus(session, active),
@@ -315,7 +319,7 @@ export type CodexTurnDetail = {
   id: number
   prompt: string
   reply: string | null
-  state: 'completed' | 'unknown' | 'pending' | 'note'
+  state: SavedTurnState
 }
 
 /** Normalises the Codex turn ledger into the shared message language. */
@@ -328,7 +332,7 @@ export function codexTurnsToMessages(turns: readonly CodexTurnDetail[]): Unified
       text: turn.prompt,
       state: turn.state === 'note' ? 'not_sent' : 'normal',
     })
-    if (turn.reply) {
+    if (turn.state === 'completed' && turn.reply) {
       messages.push({
         id: `codex-assistant-${turn.id}`,
         role: 'assistant',
@@ -339,6 +343,43 @@ export function codexTurnsToMessages(turns: readonly CodexTurnDetail[]): Unified
   }
   return messages
 }
+export type CodexSubmission = {
+  session: number
+  project: number | null
+  runtimeId: string
+  request: string
+  model: string
+  prompt: string
+  threadId?: string
+  turnId?: string
+}
+
+type SavedCodexTurn = CodexTurnDetail & Pick<CodexTurnInput, 'requestId'> & {
+  model: string | null
+  runtimeId: string | null
+  threadId: string | null
+  turnId: string | null
+}
+
+/** A change of tabs or an invoke response alone cannot identify a saved reply. */
+export function verifiedCodexReceipt(
+  snapshot: { session: number | null; project: number | null; turns: readonly SavedCodexTurn[] },
+  expected: CodexSubmission,
+): SavedTurnState | undefined {
+  if (snapshot.session !== expected.session || snapshot.project !== expected.project ||
+      !expected.runtimeId || !expected.request) return
+  const rows = snapshot.turns.filter(item => item.requestId === expected.request)
+  if (rows.length !== 1) return
+  const [turn] = rows
+  if (!turn || turn.runtimeId !== expected.runtimeId || turn.prompt !== expected.prompt ||
+      turn.model !== expected.model || !turn.threadId?.trim() || turn.state === 'note' ||
+      (expected.threadId && turn.threadId !== expected.threadId) ||
+      (expected.turnId && turn.turnId !== expected.turnId)) return
+  if (turn.state === 'pending' || turn.state === 'unknown') return turn.state
+  if (!turn.turnId?.trim() || (turn.state === 'completed' ? !turn.reply?.trim() : turn.reply !== null)) return
+  return turn.state
+}
+
 /** Use the response's confirmed selection, never array order. */
 export function verifiedNewCodexSession<T extends { id: number }>(
   receipt: { project: number | null; session: number | null; sessions: readonly T[] },

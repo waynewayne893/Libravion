@@ -6,7 +6,10 @@
 //! admission must bind this transport to the provider's durable ownership and
 //! subscription policy, rather than derive permission from its handshake.
 use crate::agent_adapter::dsh_acp::{AcpError, AcpTransport, StdioAcpTransport};
-use crate::native::darwin_session::{HonestStopVerdict, ObserveOnlySession};
+use crate::native::{
+    darwin_identity::absent,
+    darwin_session::{probe_pgrp_empty, HonestStopVerdict, ObserveOnlySession},
+};
 use serde_json::Value;
 use std::{fs::File, time::Duration};
 
@@ -20,6 +23,16 @@ pub(super) struct StopEvidence {
 }
 #[allow(dead_code)]
 impl StopEvidence {
+    /// Personal ACP is a trusted, non-adversarial process-group policy.
+    /// Only confirmed group quiescence with no observed residual permits its
+    /// local marker release; detached descendants remain unknowable. Never
+    /// promote this to Windows Job or Tier1A complete-tree evidence.
+    pub(super) fn may_release_personal_marker(self) -> bool {
+        self.root_exit_confirmed
+            && self.group_empty == Some(true)
+            && self.verdict == HonestStopVerdict::PgrpConfirmedResidualsUnknown
+    }
+
     /// The existing Preview Job / updater / reconnect contract needs stronger
     /// proof than Darwin ObserveOnly offers, even on the clean path.
     pub(super) fn may_release_legacy_job(self) -> bool {
@@ -40,6 +53,7 @@ pub(super) struct MacObservedAcp {
     io: Option<StdioAcpTransport>,
     id: String,
     close_evidence: Option<StopEvidence>,
+    residuals: Option<(i32, Vec<i32>)>,
 }
 #[allow(dead_code)]
 impl MacObservedAcp {
@@ -54,7 +68,7 @@ impl MacObservedAcp {
         // the Provider's admission or billing state.
         let io = StdioAcpTransport::attach_observed_pipes(stdin, stdout, stderr, true);
         let id = io.stream_id().to_owned();
-        Self { session: Some(session), io: Some(io), id, close_evidence: None }
+        Self { session: Some(session), io: Some(io), id, close_evidence: None, residuals: None }
     }
 
     fn io(&mut self) -> Result<&mut StdioAcpTransport, AcpError> {
@@ -66,7 +80,24 @@ impl MacObservedAcp {
     }
 
     pub(super) fn is_open(&self) -> bool {
-        self.session.is_some() && self.io.is_some()
+        self.io.is_some() && self.running() == Some(true)
+    }
+
+    pub(super) fn running(&self) -> Option<bool> {
+        match self.session.as_ref() {
+            Some(session) => session.running(),
+            None if self.close_evidence.is_some_and(|e| e.root_exit_confirmed) => Some(false),
+            None => None,
+        }
+    }
+
+    /// A delayed helper may exit after the leader was reaped. Preserve the
+    /// original observation. A later probe never sends a nonzero signal.
+    pub(super) fn residuals_gone(&self) -> bool {
+        self.session.is_none() && self.residuals.as_ref().is_some_and(|(leader, pids)| {
+            absent(*leader) && probe_pgrp_empty(*leader) == Some(true)
+                && pids.iter().all(|pid| absent(*pid))
+        })
     }
 
     pub(super) fn close_evidence(&self) -> Option<StopEvidence> {
@@ -85,9 +116,18 @@ impl MacObservedAcp {
         if let Some(session) = self.session.take() {
             // We do not claim external stdout/stderr were fully drained: the
             // framing reader can stop on invalid or oversized messages.
-            let observed = session.close_and_observe(
+            let (observed, retained) = session.close_retaining_owner(
                 Duration::from_millis(750), Duration::from_secs(2), false,
             );
+            self.session = retained;
+            if observed.exit_confirmed && observed.kqueue_error.is_none()
+                && observed.verdict == HonestStopVerdict::KnownResidualDetected
+            {
+                let pids = observed.zombie_pgrp_members.iter()
+                    .chain(&observed.zombie_child_members)
+                    .map(|member| member.identity.pid).collect();
+                self.residuals = Some((observed.pinned.pid, pids));
+            }
             self.close_evidence = Some(StopEvidence {
                 root_exit_confirmed: observed.exit_confirmed,
                 group_empty: observed.pgrp_empty_after_reap,
@@ -135,6 +175,8 @@ mod tests {
         assert_eq!(pinned.pid, pinned.pgid);
         assert_ne!(pinned.start, (0, 0));
         let mut pipe = MacObservedAcp::attach(session, stdin, stdout, stderr);
+        assert_eq!(pipe.running(), Some(true));
+        assert!(pipe.is_open());
         let id = pipe.stream_id().to_owned();
         let message = json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}});
         pipe.send(&message).unwrap();
@@ -144,6 +186,7 @@ mod tests {
         assert_eq!(evidence.group_empty, Some(true));
         assert_eq!(evidence.verdict, HonestStopVerdict::PgrpConfirmedResidualsUnknown);
         assert!(!evidence.may_release_legacy_job());
+        assert!(evidence.may_release_personal_marker());
         assert_eq!(pipe.close(), Some(evidence));
         assert_eq!(pipe.stream_id(), id);
         let mut submitted = false;
@@ -168,9 +211,19 @@ mod tests {
         assert_eq!(evidence.verdict, HonestStopVerdict::KnownResidualDetected);
         assert!(!evidence.may_release_legacy_job());
         assert_eq!(pipe.close(), Some(evidence));
-        // The fixture's finite child terminates naturally. No PID lookup or
-        // signal after the owner is reaped.
-        std::thread::sleep(Duration::from_millis(2100));
+        let transport = super::super::PreviewTransport::MacPersonal { inner: Box::new(pipe), filtered: true };
+        assert_eq!(transport.mac_personal_exit_confirmed(), Some(false), "root exited but live group must retain personal marker");
+        // The finite child exits naturally. Only read-only presence probes
+        // can settle that later observation. Never retry a group stop.
+        let super::super::PreviewTransport::MacPersonal { inner, .. } = transport else { unreachable!() };
+        assert_eq!(inner.running(), Some(false));
+        assert!(!inner.residuals_gone());
+        let until = std::time::Instant::now() + Duration::from_secs(5);
+        while !inner.residuals_gone() && std::time::Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(25));
+        }
+        assert!(inner.residuals_gone());
+        assert_eq!(inner.close_evidence(), Some(evidence));
     }
 
     #[test]
@@ -184,6 +237,9 @@ mod tests {
                 for root_exit_confirmed in [true, false] {
                     let evidence = StopEvidence { root_exit_confirmed, group_empty, verdict };
                     assert!(!evidence.may_release_legacy_job());
+                    assert_eq!(evidence.may_release_personal_marker(),
+                        root_exit_confirmed && group_empty == Some(true)
+                        && verdict == HonestStopVerdict::PgrpConfirmedResidualsUnknown);
                 }
             }
         }

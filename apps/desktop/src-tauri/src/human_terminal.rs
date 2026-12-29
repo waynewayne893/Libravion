@@ -329,11 +329,20 @@ impl Host {
         {
             return false;
         }
-        let pending = {
+        // A selection or final UI save can briefly hold the database at
+        // Cmd-Q. Keep admission locked and read the actual ledger once it is
+        // available. Never block the main thread on a writer requiring UI.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_millis(80);
+        let pending = loop {
             match core.db.try_lock() {
-                Ok(db) => unresolved(&db, None).unwrap_or(true),
-                Err(std::sync::TryLockError::WouldBlock) => return false,
-                Err(std::sync::TryLockError::Poisoned(_)) => true,
+                Ok(db) => break unresolved(&db, None).unwrap_or(true),
+                Err(std::sync::TryLockError::WouldBlock) => {
+                    if std::time::Instant::now() >= deadline {
+                        return false;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(4));
+                }
+                Err(std::sync::TryLockError::Poisoned(_)) => break true,
             }
         };
         if pending && !mac_desktop::dialog("终端还有未核对的进程",

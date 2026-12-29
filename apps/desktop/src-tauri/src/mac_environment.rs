@@ -18,12 +18,11 @@ pub(crate) mod antigravity;
 pub(crate) mod status;
 
 impl LocalAgent {
-    const ALL: [Self; 6] = [
+    const ALL: [Self; 5] = [
         Self::Codex,
         Self::Antigravity,
         Self::DeepSeekHarness,
         Self::MiniMaxCode,
-        Self::Cursor,
         Self::GrokBuild,
     ];
 
@@ -33,8 +32,8 @@ impl LocalAgent {
             Self::Antigravity => &["Antigravity.app"],
             Self::DeepSeekHarness => &["DeepSeek Harness.app"],
             Self::MiniMaxCode => &["MiniMax Code.app"],
-            Self::Cursor => &["Cursor.app"],
-            Self::GrokBuild => &["Grok Build.app"],
+            Self::GrokBuild => &["Grok Build.app", "Cursor.app"],
+            Self::LegacyCursor | Self::LegacyCursorAgent => &[],
         }
     }
 
@@ -45,8 +44,8 @@ impl LocalAgent {
             Self::DeepSeekHarness => &["dsh", "deepseek-harness"],
             Self::MiniMaxCode => &["minimax-code", "mcode"],
             // "agent" alone is ambiguous. It never identifies a product.
-            Self::Cursor => &["cursor-agent"],
-            Self::GrokBuild => &["grok", "grok-build"],
+            Self::GrokBuild => &["grok", "grok-build", "cursor-agent"],
+            Self::LegacyCursor | Self::LegacyCursorAgent => &[],
         }
     }
 }
@@ -277,7 +276,10 @@ fn cli_candidate(dir: &Path, agent: LocalAgent) -> Option<PathBuf> {
         let codex_bundle = agent == LocalAgent::Codex
             && (target.ends_with("@openai/codex/bin/codex.js")
                 || file == "codex-aarch64-apple-darwin");
-        if (agent.commands().contains(&file) || codex_bundle) && executable(&target) {
+        // A single display row is not evidence of CLI equivalence. In
+        // particular, do not identify a grok symlink as cursor-agent.
+        let alias = agent == LocalAgent::GrokBuild && *name != file;
+        if !alias && (agent.commands().contains(&file) || codex_bundle) && executable(&target) {
             return Some(target);
         }
     }
@@ -667,7 +669,7 @@ mod tests {
     }
 
     #[test]
-    fn mac_agents_do_not_alias_another_product_or_an_unqualified_agent() {
+    fn five_mac_products_preserve_the_provenance_of_each_cli() {
         let root = std::env::temp_dir()
             .canonicalize()
             .unwrap()
@@ -691,16 +693,19 @@ mod tests {
                 "antigravity",
                 "deepseek-harness",
                 "minimax-code",
-                "cursor",
                 "grok-build"
             ]
         );
         assert_eq!(agents[0]["app"], false);
         assert_eq!(agents[0]["embedded"], false);
         assert_eq!(agents[4]["app"], true);
-        assert_eq!(agents[4]["cli"], false);
-        assert_eq!(agents[5]["app"], false);
-        assert_eq!(agents[5]["cli"], true);
+        assert_eq!(agents[4]["cli"], true);
+        assert_eq!(
+            cli_candidate(&bin, LocalAgent::GrokBuild).unwrap().file_name().unwrap(),
+            "grok"
+        );
+        fs::remove_file(bin.join("grok")).unwrap();
+        assert!(cli_candidate(&bin, LocalAgent::GrokBuild).is_none());
         fs::create_dir_all(apps.join("Grok Build.app")).unwrap();
         fs::remove_file(bin.join("cursor-agent")).unwrap();
         executable_fixture(&bin, "cursor-agent");
@@ -712,7 +717,11 @@ mod tests {
         assert_eq!(info["agents"][0]["embedded"], true);
         assert_eq!(info["agents"][0]["cli"], false);
         assert_eq!(info["agents"][4]["cli"], true);
-        assert_eq!(info["agents"][5]["app"], true);
+        assert_eq!(info["agents"][4]["app"], true);
+        assert_eq!(
+            cli_candidate(&bin, LocalAgent::GrokBuild).unwrap().file_name().unwrap(),
+            "cursor-agent"
+        );
         assert!(!bin.join("ran").exists());
         fs::remove_dir_all(root).unwrap();
     }
@@ -741,7 +750,7 @@ mod tests {
     #[test]
     fn automatic_binding_never_selects_unreviewed_providers() {
         for agent in [LocalAgent::DeepSeekHarness, LocalAgent::MiniMaxCode,
-                      LocalAgent::Cursor, LocalAgent::GrokBuild] {
+                      LocalAgent::LegacyCursor, LocalAgent::LegacyCursorAgent, LocalAgent::GrokBuild] {
             assert!(known_cli(agent).is_none());
         }
     }
@@ -775,12 +784,12 @@ mod tests {
             CliCheck::Rejected
         );
         assert_eq!(
-            inspect_choice(LocalAgent::Cursor, &fixed, &root, no_audit),
+            inspect_choice(LocalAgent::LegacyCursor, &fixed, &root, no_audit),
             CliCheck::WrongName
         );
         let grok = executable_fixture(&root, "grok");
         assert_eq!(
-            inspect_choice(LocalAgent::Cursor, &grok, &root, no_audit),
+            inspect_choice(LocalAgent::LegacyCursor, &grok, &root, no_audit),
             CliCheck::WrongName
         );
         assert_eq!(

@@ -1,12 +1,34 @@
 // Renders an answer as Markdown. Every element comes from React, so the
-// answer text can never inject markup into the shell.
+// answer text can never inject markup into the shell. A formula is the one
+// exception, and it stays inside its own node: KaTeX fills an element this
+// component owns, and KaTeX escapes the source it is given.
 
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import katex from 'katex'
 import { Check, Copy } from 'lucide-react'
 import { copyToClipboard } from './clipboard'
 import { inlineText, parseMarkdown, type Block, type Inline } from './markdownParser'
 import { scrollSurfaceProps, useOverflowFocus } from './useOverflowFocus'
 import './markdown.css'
+
+// A formula is typeset by KaTeX into the node this component owns. With the
+// default trust setting KaTeX emits no links or images from the source, and
+// a source it cannot read stays readable as text.
+function MathFormula({ value, display }: { value: string; display: boolean }) {
+  const ref = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const node = ref.current
+    if (!node) return
+    try {
+      katex.render(value, node, { displayMode: display, throwOnError: false, strict: false })
+    } catch {
+      node.textContent = value
+    }
+  }, [value, display])
+  return display
+    ? <div className="lr-md-math lr-md-math-display" ref={ref as React.RefObject<HTMLDivElement>} />
+    : <span className="lr-md-math" ref={ref as React.RefObject<HTMLSpanElement>} />
+}
 
 function renderInline(items: Inline[], keyPrefix: string): ReactNode[] {
   return items.map((item, index) => {
@@ -16,6 +38,8 @@ function renderInline(items: Inline[], keyPrefix: string): ReactNode[] {
         return <span key={key}>{item.value}</span>
       case 'code':
         return <code key={key} className="lr-md-code">{item.value}</code>
+      case 'math':
+        return <MathFormula key={key} value={item.value} display={false} />
       case 'strong':
         return <strong key={key}>{renderInline(item.children, key)}</strong>
       case 'em':
@@ -141,6 +165,8 @@ function renderBlock(block: Block, key: string): ReactNode {
       return <TableBlock key={key} block={block} keyPrefix={key} />
     case 'rule':
       return <hr key={key} className="lr-md-rule" />
+    case 'math':
+      return <MathFormula key={key} value={block.value} display />
   }
 }
 

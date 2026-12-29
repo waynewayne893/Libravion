@@ -1,3 +1,4 @@
+import { isLegacyGrok } from '../productAgents.ts'
 import { invoke } from '@tauri-apps/api/core'
 import { conversationText } from '../conversationText.ts'
 import { agents, roleNames, type Agent, type Command, type Destination, type Definition, type DispatchPreview, type Flow,
@@ -10,7 +11,7 @@ const ask = <T>(projectId: number, request: Command) => invoke<T>('workflow_requ
 const int = (n: number) => Number.isSafeInteger(n) && n >= 0
 const text = (value: unknown) => typeof value === 'string'
 const texts = (value: unknown) => Array.isArray(value) && value.every(text)
-const agent = (value: Agent | null) => value === null || agents.includes(value)
+const agent = (value: Agent | null) => value === null || agents.includes(value) || isLegacyGrok(value)
 const runStates = ['draft', 'active', 'paused', 'stopping', 'stopped', 'done', 'failed', 'unknown']
 const nodeStates = ['pending', 'running', 'waiting', 'done', 'failed', 'blocked', 'unknown', 'stopped']
 
@@ -20,7 +21,8 @@ function check(condition: unknown): asserts condition {
 
 function checkSummary(row: Summary, projectId: number) {
   check(row && row.projectId === projectId && int(row.id) && row.id > 0 && int(row.revision) &&
-    row.revision > 0 && text(row.name) && runStates.includes(row.state) && int(row.updatedAt))
+    row.revision > 0 && text(row.name) && runStates.includes(row.state) && int(row.updatedAt) &&
+    (row.unavailable === undefined || (row.unavailable === true && row.state === 'unknown')))
 }
 
 function checkDefinition(def: Definition) {
@@ -43,6 +45,7 @@ function checkDefinition(def: Definition) {
 // Reject incomplete or unrelated responses instead of inferring a state.
 function checked(flow: Flow, projectId: number, id?: number): Flow {
   checkSummary(flow, projectId)
+  check(!flow.unavailable)
   check(id === undefined || flow.id === id)
   checkDefinition(flow.definition)
   check(Array.isArray(flow.nodes) && flow.nodes.length === flow.definition.nodes.length &&

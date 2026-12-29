@@ -400,7 +400,7 @@ for await (const line of createInterface({ input: process.stdin })) {
       // Deliberately still running after acknowledgement.
       emit({method:'item/agentMessage/delta',params:{threadId,turnId:'turn-1',itemId:'i',delta:'still running'}})
       if (mode==='cancel-disconnect') process.exit(3)
-      if (mode==='cancel-terminal' || mode==='cancel-early' || mode==='engineering-stop') {
+      if (mode==='cancel-terminal' || mode==='cancel-early' || mode==='cancel-before-ack' || mode==='engineering-stop') {
         emit({method:'turn/completed',params:{threadId,turn:{id:'turn-1',status:'interrupted'}}})
       }
       break
@@ -462,7 +462,13 @@ for await (const line of createInterface({ input: process.stdin })) {
         send('turn/completed', { turn: { id: turnId, status: 'completed' } })
         break
       }
-      if (mode!=='desktop') assert.deepEqual(params.input, [{ type: 'text', text: 'hi', text_elements: [] }])
+      if (mode === 'cancel-before-ack' || mode === 'cancel-missing-ack') {
+        assert.equal(params.input.length, 1)
+        assert.equal(params.input[0].type, 'text')
+        assert.deepEqual(params.input[0].text_elements, [])
+        assert.match(params.input[0].text, /^【Libravion · 工作流任务 v1】/)
+        assert.match(params.input[0].text, /完成任务 task/)
+      } else if (mode!=='desktop') assert.deepEqual(params.input, [{ type: 'text', text: 'hi', text_elements: [] }])
       assert.equal(params.effort ?? null, admittedThread.effort)
       if (mode==='forbidden' || mode==='tool-command') {
         emit({id:900,method:'item/commandExecution/requestApproval',params:{}})
@@ -514,9 +520,15 @@ for await (const line of createInterface({ input: process.stdin })) {
       if (mode==='lost') process.exit(23)
       const send=(method,extra)=>emit({method,params:{threadId:params.threadId,turnId,...extra}})
       if (mode==='persistent') send('item/agentMessage/delta',{itemId:'i',delta:'early'})
+      if (mode === 'cancel-missing-ack') { changedQuota(); break }
+      if (mode === 'cancel-before-ack') changedQuota()
       if (mode === 'billing-cap-in-turn' && started === 1) {
         changedQuota()
         emit({ method: 'account/rateLimits/updated', params: { rateLimits: { spendControlReached: null } } })
+      }
+      if (mode === 'start-failed') {
+        respond({ turn: { id: turnId, status: 'failed' } })
+        break
       }
       respond({turn:{id:turnId,status:'inProgress'}})
       if (engineering) {
@@ -525,7 +537,7 @@ for await (const line of createInterface({ input: process.stdin })) {
         emit({id:800,method:'item/commandExecution/requestApproval',params:{kind:'command',startedAtMs:Date.now(),threadId,turnId,itemId:'cmd',command:tool.command,cwd}})
         continue
       }
-      if (mode==='cancel-early') {
+      if (mode==='cancel-early' || mode==='cancel-before-ack') {
         // The RPC receipt precedes the bound user item. Foreign events must
         // not open the interrupt gate before that item's completion.
         const item = { type:'userMessage', id:'u', clientId:params.clientUserMessageId }
@@ -536,8 +548,17 @@ for await (const line of createInterface({ input: process.stdin })) {
       }
       if (mode.startsWith('cancel-') && !(mode==='cancel-first' && started>1)) break
       if (mode==='crash') process.exit(24)
-      if (mode==='failed') {
-        send('turn/completed',{turn:{id:turnId,status:'failed'}})
+      if (['failed', 'interrupted', 'empty-done', 'conflict-failed', 'conflict-success', 'foreign-failed'].includes(mode)) {
+        const status = mode === 'interrupted' ? 'interrupted'
+          : mode === 'empty-done' || mode === 'conflict-success' ? 'completed' : 'failed'
+        if (mode === 'conflict-success') {
+          send('item/completed', { item: { type: 'agentMessage', id: 'i', text: 'wrong' } })
+        }
+        send('turn/completed', {
+          turn: { id: turnId, status, ...(mode === 'foreign-failed'
+            ? { items: [{ type: 'userMessage', clientId: 'other' }] } : {}) },
+          ...(mode.startsWith('conflict-') ? { turnId: 'other' } : {}),
+        })
         break
       }
       send('item/agentMessage/delta',{turnId:'stale',itemId:'i',delta:'wrong'})

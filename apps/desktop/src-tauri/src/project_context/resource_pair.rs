@@ -47,7 +47,14 @@ pub(crate) fn exercise_resource_transports(
         updates: crate::updates::test_service(),
     };
     let ctx = |op: Value| -> Result<Value> {
-        request(&mut *core.db()?, &host, 1, serde_json::from_value(op)?)
+        let command: Request = serde_json::from_value(op)?;
+        if let Request::Preview { destination, .. }
+        | Request::Confirm { destination, .. }
+        | Request::Redeem { destination, .. } = &command
+        {
+            verify_route(&core, &host, destination)?;
+        }
+        request(&mut *core.db()?, &host, 1, command)
     };
     let approve = |target: Value| -> Result<Value> {
         let p = ctx(json!({"op":"preview","destination":target,"items":[]}))?;
@@ -58,6 +65,7 @@ pub(crate) fn exercise_resource_transports(
     };
     let mut a = approve(
         json!({"agentId":"codex","modelId":"a","text":"check the format",
+        "route":{"runtimeId":"test","catalogEpoch":0,"effort":"high"},
         "resources":[{"item":skill,"portion":"markdown"}]}),
     )?;
     let session = core.db()?.edit(Edit::Session {
@@ -81,16 +89,18 @@ pub(crate) fn exercise_resource_transports(
 
     let acp =
         |v: Value| -> Result<Value> { Ok(host.handle_ipc(serde_json::from_value(v)?, |_| {})?) };
-    acp(json!({"op":"connect","agent":"dsh"}))?;
+    let connected = acp(json!({"op":"connect","agent":"dsh"}))?;
     let config: Value = serde_json::from_str(include_str!("../dsh_native_fixture_config.json"))?;
     let mut b = approve(
         json!({"agentId":"deepseek-harness","modelId":config[0]["currentValue"],
+        "route":{"runtimeId":connected["agents"]["dsh"]["runtime"],"effort":config[1]["currentValue"]},
         "text":"review the result","resources":[{"item":mcp,"portion":"declaration"}]}),
     )?;
     let current = acp(json!({"op":"newInProject","agent":"dsh","projectId":1}))?;
     let s = &current["sessions"][0];
     assert_eq!(s["model"], config[0]["currentValue"]);
     b["sessionId"] = s["id"].clone();
+    let target = b["destination"].clone();
     let message = ctx(b)?;
     let mut events = vec![];
     let send = json!({"op":"send","agent":"dsh","id":s["id"],"text":message["message"],
@@ -99,5 +109,30 @@ pub(crate) fn exercise_resource_transports(
     assert!(result["notSent"].is_null());
     assert!(events.iter().any(|v| v["kind"] == "committed"));
     assert!(serde_json::to_string(&events)?.contains("declaration received"));
+
+    // Race a real native send registration. The user discards the attachment
+    // while the ACP book is busy, before the transport's first prompt byte.
+    let mut packet = approve(target)?;
+    let again = acp(json!({"op":"newInProject","agent":"dsh","projectId":1}))?;
+    let row = again["sessions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|v| v["id"] != s["id"])
+        .unwrap();
+    packet["sessionId"] = row["id"].clone();
+    let ticket = packet["ticket"].clone();
+    let body = ctx(packet)?;
+    let command = json!({"op":"send","agent":"dsh","id":row["id"],"text":body["message"],
+        "request":again["agents"]["dsh"]["next"],"selection":{"model":row["model"],"effort":row["effort"]}});
+    let mut progress = vec![];
+    let refused = host.handle_ipc(serde_json::from_value(command)?, |event| {
+        if event["kind"] == "registered" {
+            ctx(json!({"op":"discard","ticket":ticket})).unwrap();
+        }
+        progress.push(event["kind"].clone());
+    })?;
+    assert_eq!(refused["notSent"]["id"], row["id"]);
+    assert_eq!(progress, vec![json!("registered"), json!("notSent")]);
     Ok(())
 }

@@ -5,13 +5,16 @@
 //! https://api.githubcopilot.com/mcp/x/issues/readonly
 //!
 //! This module implements the local project/repository/tool gate and the official
-//! `tools/call` envelope for `list_issues`. The live transport is a small
+//! inventory check and one approved read. The live transport is a small
 //! Streamable HTTP MCP client for the official remote endpoint. It reads the
 //! already-authenticated GitHub CLI session in-process through `gh auth token`
 //! (never stored, logged or sent to the WebView). A deterministic local fixture
 //! remains available for offline verification. OAuth onboarding and a generic
 //! credential manager are not implemented here.
 
+mod discovery;
+#[cfg(test)]
+mod discovery_tests;
 mod evidence;
 
 use crate::store::Store;
@@ -164,6 +167,13 @@ pub enum GithubReadResult {
     PullRequests(PullRequestListResult),
     Branches(BranchListResult),
     Commits(CommitListResult),
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct VerifiedRead {
+    #[serde(flatten)]
+    read: GithubReadResult,
+    discovery: discovery::Discovery,
 }
 
 #[derive(Debug, Deserialize)]
@@ -655,7 +665,7 @@ fn read_tool_endpoint(tool: &str) -> Option<&'static str> {
 
 /// The single call-time gate. A binding is not authorization: project existence,
 /// explicit per-project opt-in, target repository equality in both places, and
-/// the one-tool allowlist are all checked here, before any transport is called.
+/// the five-tool allowlist are all checked here, before any transport is called.
 pub fn authorize_call(
     store: &Store,
     request: &ToolCallRequest,
@@ -1137,30 +1147,24 @@ fn parse_mcp_messages(
     if trimmed.is_empty() {
         return Ok(Vec::new());
     }
-    let is_sse = content_type
-        .map(|value| value.to_ascii_lowercase().contains("text/event-stream"))
-        .unwrap_or(false)
-        || trimmed.starts_with("event:")
-        || trimmed.starts_with("data:");
-    if !is_sse {
+    let media_type = content_type.and_then(|v| v.split(';').next()).unwrap_or("").trim();
+    if media_type.eq_ignore_ascii_case("application/json") {
         let value: Value = serde_json::from_str(trimmed)
             .map_err(|_| invalid_response("GitHub MCP 响应不是合法 JSON"))?;
-        return if let Some(array) = value.as_array() {
-            Ok(array.clone())
-        } else {
-            Ok(vec![value])
-        };
+        return Ok(vec![value]);
+    }
+    if !media_type.eq_ignore_ascii_case("text/event-stream") {
+        return Err(invalid_response("GitHub MCP 响应格式无法识别"));
     }
 
-    fn flush(messages: &mut Vec<Value>, data: &mut Vec<String>) {
-        if data.is_empty() {
-            return;
-        }
+    fn flush(messages: &mut Vec<Value>, data: &mut Vec<String>) -> Result<(), GateError> {
+        if data.is_empty() { return Ok(()); }
         let joined = data.join("\n");
         data.clear();
-        if let Ok(value) = serde_json::from_str::<Value>(&joined) {
-            messages.push(value);
-        }
+        if messages.len() >= 128 { return Err(invalid_response("GitHub MCP 消息过多")) }
+        messages.push(serde_json::from_str(&joined)
+            .map_err(|_| invalid_response("GitHub MCP 事件无效"))?);
+        Ok(())
     }
 
     let mut messages = Vec::new();
@@ -1168,12 +1172,12 @@ fn parse_mcp_messages(
     for raw in body.split('\n') {
         let line = raw.trim_end_matches('\r');
         if line.is_empty() {
-            flush(&mut messages, &mut data);
+            flush(&mut messages, &mut data)?;
         } else if let Some(rest) = line.strip_prefix("data:") {
             data.push(rest.strip_prefix(' ').unwrap_or(rest).to_owned());
         }
     }
-    flush(&mut messages, &mut data);
+    flush(&mut messages, &mut data)?;
     if messages.is_empty() {
         return Err(invalid_response("GitHub MCP SSE 响应不含 JSON-RPC 消息"));
     }
@@ -1181,6 +1185,16 @@ fn parse_mcp_messages(
 }
 
 fn rpc_result_for_id(messages: &[Value], id: i64) -> Result<Value, GateError> {
+    for message in messages {
+        let notification = message.get("id").is_none()
+            && message["method"].as_str().is_some_and(|m| m.starts_with("notifications/"))
+            && message.get("result").is_none() && message.get("error").is_none();
+        if message["jsonrpc"] != "2.0" || (!notification &&
+            (message["id"].as_i64() != Some(id) || message.get("method").is_some()
+                || message.get("error").is_some() == message.get("result").is_some())) {
+            return Err(invalid_response("GitHub MCP 回复与请求不一致"));
+        }
+    }
     let mut replies = messages.iter()
         .filter(|message| message.get("id").and_then(Value::as_i64) == Some(id));
     let Some(message) = replies.next() else {
@@ -1190,11 +1204,18 @@ fn rpc_result_for_id(messages: &[Value], id: i64) -> Result<Value, GateError> {
         return Err(invalid_response("GitHub MCP 响应包含重复请求 id"));
     }
     if let Some(error) = message.get("error") {
-        let detail = evidence::label(error.get("message").and_then(Value::as_str).unwrap_or("未知错误"));
+        // A remote error may echo headers or other untrusted content.
+        let detail = match (error["code"].as_i64(), error["message"].as_str()) {
+            (Some(-32601), _) => "工具不可用",
+            (Some(-32602), _) => "参数无效",
+            (_, Some("denied" | "Forbidden" | "Unauthorized")) => "访问被拒绝 (denied)",
+            _ => "远程请求未成功",
+        };
         return Err(GateError::new("transport_error", format!("GitHub MCP 返回错误：{detail}")));
     }
     message
         .get("result")
+        .filter(|value| value.is_object())
         .cloned()
         .ok_or_else(|| invalid_response("GitHub MCP 响应缺少 result"))
 }
@@ -1222,11 +1243,10 @@ fn mcp_post_blocking(
     }
     let response = request.send().map_err(|e| github_mcp_network_error(&e))?;
     let status = response.status();
-    let session_id = response
-        .headers()
-        .get("mcp-session-id")
-        .and_then(|value| value.to_str().ok())
-        .map(str::to_owned);
+    let mut ids = response.headers().get_all("mcp-session-id").iter();
+    let session_id = ids.next().map(|value| value.to_str().map(str::to_owned))
+        .transpose().map_err(|_| invalid_response("GitHub MCP 会话标识无效"))?;
+    if ids.next().is_some() {return Err(invalid_response("GitHub MCP 会话标识重复"));}
     let content_type = response
         .headers()
         .get(reqwest::header::CONTENT_TYPE)
@@ -1245,6 +1265,9 @@ fn mcp_post_blocking(
             format!("GitHub MCP 远程端点返回 HTTP {}。", status.as_u16()),
         ));
     }
+    if !read_messages && (status.as_u16() != 202 || !body.is_empty()) {
+        return Err(invalid_response("GitHub MCP 初始化通知未获确认"));
+    }
     let messages = if read_messages {
         parse_mcp_messages(content_type.as_deref(), &body)?
     } else {
@@ -1254,11 +1277,11 @@ fn mcp_post_blocking(
 }
 
 /// Live read-only path. The caller must have passed `authorize_call` first.
-/// The GitHub CLI token is read into memory for one request and never appears in
+/// The GitHub CLI token is read into memory for one read and never appears in
 /// an error, a log line, the WebView or the database.
 fn live_tool_result_payload(
     call: &AuthorizedCall, recheck: &impl Fn() -> Result<(), GateError>,
-) -> Result<Value, GateError> {
+) -> Result<(Value, discovery::Discovery), GateError> {
     if read_tool_endpoint(call.tool) != Some(call.endpoint) {
         return Err(invalid_response("GitHub MCP 端点不在本任务授权范围内"));
     }
@@ -1272,60 +1295,14 @@ fn live_tool_result_payload(
         .build()
         .map_err(|_| GateError::new("github_mcp_network_error", "无法初始化 GitHub MCP 客户端"))?;
 
-    recheck()?;
-    let init = mcp_post_blocking(
-        &client,
-        call.endpoint,
-        &token,
-        None,
-        None,
-        &json!({
-            "jsonrpc": "2.0",
-            "id": 1,
-            "method": "initialize",
-            "params": {
-                "protocolVersion": MCP_PROTOCOL_VERSION,
-                "capabilities": {},
-                "clientInfo": {
-                    "name": "libravion-github-mcp",
-                    "version": env!("CARGO_PKG_VERSION")
-                }
-            }
-        }),
-        true,
-    )?;
-    let init_result = rpc_result_for_id(&init.messages, 1)?;
-    let protocol_version = init_result
-        .get("protocolVersion")
-        .and_then(Value::as_str)
-        .unwrap_or(MCP_PROTOCOL_VERSION)
-        .to_owned();
-    let session_id = init.session_id.as_deref();
-    recheck()?;
-    mcp_post_blocking(
-        &client,
-        call.endpoint,
-        &token,
-        session_id,
-        Some(&protocol_version),
-        &json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }),
-        false,
-    )?;
-
-    let mut tool_payload = call.payload.clone();
-    tool_payload["id"] = json!(2);
-    recheck()?;
-    let tool_reply = mcp_post_blocking(
-        &client,
-        call.endpoint,
-        &token,
-        session_id,
-        Some(&protocol_version),
-        &tool_payload,
-        true,
-    )?;
-    let tool_result = rpc_result_for_id(&tool_reply.messages, 2)?;
-    tool_result_payload(&tool_result)
+    let started = std::time::Instant::now();
+    discovery::dispatch(call, recheck, |payload, session, protocol| {
+        if started.elapsed() >= Duration::from_secs(60) {
+            return Err(GateError::new("github_mcp_network_error", "GitHub MCP 读取超时"));
+        }
+        mcp_post_blocking(&client, call.endpoint, &token, session, protocol,
+            payload, payload.get("id").is_some())
+    })
 }
 
 /// Dispatch the already-authorized readonly call and parse only its documented
@@ -1333,8 +1310,17 @@ fn live_tool_result_payload(
 pub(crate) fn call_live_guarded(
     call: &AuthorizedCall,
     recheck: impl Fn() -> Result<(), GateError>,
-) -> Result<GithubReadResult, GateError> {
-    let payload = live_tool_result_payload(call, &recheck)?;
+) -> Result<VerifiedRead, GateError> {
+    let (payload, discovery) = live_tool_result_payload(call, &recheck)?;
+    verified_read(call, payload, discovery, &recheck)
+}
+
+fn verified_read(
+    call: &AuthorizedCall,
+    payload: Value,
+    discovery: discovery::Discovery,
+    recheck: &impl Fn() -> Result<(), GateError>,
+) -> Result<VerifiedRead, GateError> {
     recheck()?;
     evidence::validate(call, &payload)?;
     let repository = call.repository.clone();
@@ -1370,7 +1356,17 @@ pub(crate) fn call_live_guarded(
         _ => return Err(GateError::new("tool_not_allowed", "不受支持的 GitHub 只读工具")),
     };
     recheck()?;
-    Ok(result)
+    Ok(VerifiedRead { read: result, discovery })
+}
+
+pub(crate) fn authorize_revision(
+    store: &Store, request: &ToolCallRequest, expected: i64,
+) -> Result<AuthorizedCall, GateError> {
+    let current = authorize_call(store, request)?;
+    if current.revision != expected {
+        return Err(GateError::new("grant_changed", "请重新核对 GitHub 授权"));
+    }
+    Ok(current)
 }
 
 pub(crate) fn recheck_call(
@@ -1384,7 +1380,7 @@ pub(crate) fn recheck_call(
 
 #[cfg(test)]
 fn call_live_authorized(call: &AuthorizedCall) -> Result<GithubReadResult, GateError> {
-    call_live_guarded(call, || Ok(()))
+    call_live_guarded(call, || Ok(())).map(|value| value.read)
 }
 
 /// Compatibility wrapper for the first list_issues slice.
@@ -1418,7 +1414,7 @@ mod tests {
     use std::cell::Cell;
     use std::path::Path;
 
-    fn store() -> Store {
+    pub(super) fn store() -> Store {
         let mut store = Store::open(Path::new(":memory:")).unwrap();
         for name in ["Alpha", "Beta"] {
             store.edit(Edit::Project { name: name.into() }).unwrap();
@@ -1431,7 +1427,7 @@ mod tests {
         store.edit(Edit::Select { project: Some(project_id), session: None }).unwrap();
     }
 
-    fn request(project_id: i64, repository: &str, tool: &str) -> ToolCallRequest {
+    pub(super) fn request(project_id: i64, repository: &str, tool: &str) -> ToolCallRequest {
         let (owner, repo) = repository.split_once('/').unwrap_or((repository, ""));
         ToolCallRequest {
             project_id,
@@ -1441,7 +1437,7 @@ mod tests {
         }
     }
 
-    fn enable(store: &mut Store, project_id: i64, repository: &str) {
+    pub(super) fn enable(store: &mut Store, project_id: i64, repository: &str) {
         let saved = save_project_github_repository(store, project_id, repository).unwrap();
         assert!(!saved.read_only_enabled, "new binding must default to disabled");
         let enabled = set_project_github_mcp_enabled(store, project_id, repository, true).unwrap();

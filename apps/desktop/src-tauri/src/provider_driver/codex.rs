@@ -78,7 +78,8 @@ impl ProviderDriver for AppServer {
                 Command::ReadAccount => Ok(agent_account::read(&core)),
                 Command::Send(turn, None) => core.send_checked(turn).map(|_| Value::Null),
                 Command::Send(turn, Some(binding)) => {
-                    let mut gate = crate::workflow::Admission::new(&core, binding);
+                    let sources = app.state::<crate::native_preview::Host>();
+                    let mut gate = crate::workflow::Admission::new(&core, binding).with_sources(&sources);
                     let result = core.send_admitted(turn, Some(&mut gate));
                     let not_sent = result.as_ref().is_err_and(|e| e["notSent"] == true);
                     gate.finish(None, not_sent)

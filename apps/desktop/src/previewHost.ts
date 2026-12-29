@@ -36,9 +36,14 @@ export type PreviewOperation =
   | { op: 'autoStart' }
   | { op: 'connect'; agent: PreviewAgent }
   | { op: 'disconnect'; agent: PreviewAgent }
+  | { op: 'reconcileExit'; agent: PreviewAgent; ticket: string }
   | { op: 'new'; agent: PreviewAgent }
   | { op: 'newInProject'; agent: PreviewAgent; projectId: number }
   | { op: 'list'; agent: PreviewAgent }
+  | { op: 'renameLocalSession'; agent: PreviewAgent; edit: {
+      id: string; name: string; expectedTitle: string
+      expectedProjectId: number | null; expectedTurns: number; expectedRevision: number
+    } }
   | ({ op: 'sessionLifecycle'; agent: PreviewAgent; id: string } & import('./sessionLifecycle').LifecycleChange)
   | { op: 'resume'; agent: PreviewAgent; id: string }
   | { op: 'reconcile'; agent: PreviewAgent; id: string; request: string }
@@ -46,7 +51,7 @@ export type PreviewOperation =
   | { op: 'select'; agent: PreviewAgent; id: string; key: string; value: string }
   | { op: 'send'; agent: PreviewAgent; id: string; request: string; text: string; selection: PreviewExpectedSelection; workflow?: WorkflowBinding }
   | { op: 'cancel'; agent: PreviewAgent; id: string; request: string }
-  | { op: 'quota'; agent: PreviewAgent }
+  | { op: 'quota'; agent: PreviewAgent; expectedRuntime: string }
 
 export type PreviewStream = {
   contextUsage?: ContextUsage | null

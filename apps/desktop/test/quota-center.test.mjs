@@ -120,19 +120,19 @@ afterEach(async () => {
 })
 after(closeComponentServer)
 
-test('plain event opens one native dialog and exposes six separate sources without a single implicit read', async () => {
+test('plain event opens one native dialog and exposes five separate sources without a single implicit read', async () => {
   assert.equal(root().findAllByType('dialog').length, 0)
   await open()
   assert.equal(opened, 1)
   assert.equal(dialog().props['aria-modal'], true)
-  assert.equal(buttons().filter(item => item.props['aria-controls'] === 'quota-details').length, 6)
+  assert.equal(buttons().filter(item => item.props['aria-controls'] === 'quota-details').length, 5)
   assert.match(copy(), /未读取/)
   assert.match(copy(), /未查询按量付费账户/)
   assert.equal(root().findAllByType('meter').length, 0)
   assert.equal(root().findAllByType('input').length, 0)
   for (const [id, name] of [
     ['antigravity', 'Antigravity'], ['minimax-code', 'MiniMax Code'], ['deepseek-harness', 'DeepSeek Harness'],
-    ['cursor-agent', 'Cursor'], ['grok-build', 'Grok Build'],
+    ['grok-build', 'Grok Build'],
   ]) {
     await click(select(id))
     assert.equal(select(id).props['aria-pressed'], true)
@@ -322,7 +322,7 @@ test('abandoned, offline, reconnect, auth and external-write races cannot commit
     if (transition === 'close') await click(button('关闭额度中心'))
     if (transition === 'offline') await update({ noProviderMode: true })
     if (transition === 'busy') await update({ codexBusy: true })
-    if (transition === 'switch') await click(select('cursor-agent'))
+    if (transition === 'switch') await click(select('grok-build'))
     if (transition === 'epoch') await update({ codexRuntime: { ...props.codexRuntime, epoch: 8 } })
     if (transition === 'auth') await act(async () => {
       commitAgentAuth({ noProviderMode: false, agents: { codex: { flow: { state: 'waiting' } } } })
@@ -386,4 +386,39 @@ test('a rolling restriction clears figures and pending reads, without retiring t
   assert.equal(calls.length, 2)
   assert.match(copy(), /普通额度可用/)
   assert.equal(textOf(shortcut()), '模型 5h 78%')
+})
+
+test('Antigravity refresh belongs to one runtime and a late error cannot replace its successor', async () => {
+  const pending = deferred()
+  const reads = []
+  const preview = runtime => ({ sessions: [], agents: { antigravity: {
+    runtime, safeToStart: true, connected: true, blocked: false, connecting: false,
+    install: { isolation: { quotaAllowed: true } },
+    quota: { status: 'ok', sampledAt: now / 1000, runtimeId: runtime, detail: 'private',
+      buckets: [{ bucketId: 'a', bucketName: '每周', group: 'Gemini Models', disabled: false,
+        remainingPercent: 64, usedPercent: 36, resetTime: new Date(now + 3000).toISOString() }] },
+  } } })
+  await update({
+    previewSnapshot: preview('first'),
+    manifests: [...props.manifests, { agentId: 'antigravity', models: [], availability: 'ready' }],
+    refreshAgy: runtime => { reads.push(runtime); return pending.promise },
+  })
+  await open()
+  await click(select('antigravity'))
+  const agyButton = () => button('刷新 Antigravity 额度')
+  assert.match(copy(), /64%/)
+  assert.doesNotMatch(copy(), /private/)
+  const run = agyButton().props.onClick
+  await act(async () => { run(); run() })
+  assert.deepEqual(reads, ['first'])
+  await update({ previewSnapshot: preview('second') })
+  await act(async () => { pending.resolve(null); await pending.promise })
+  assert.equal(agyButton().props.disabled, false)
+  assert.doesNotMatch(copy(), /读取失败/)
+  assert.match(copy(), /64%/)
+  now += 3000
+  await act(async () => window.dispatchEvent(new Event('focus')))
+  assert.match(copy(), /需刷新|已过期/)
+  assert.doesNotMatch(copy(), /64%/)
+  assert.deepEqual(reads, ['first'])
 })

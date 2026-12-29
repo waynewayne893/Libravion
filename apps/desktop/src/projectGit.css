@@ -106,3 +106,16 @@
 .project-git .pg-diff [data-kind="remove"] { color: var(--danger); }
 .project-git .pg-diff [data-kind="hunk"] { color: var(--lr-text-link); }
 .project-git :focus-visible { outline: 2px solid var(--brand-border-focus); outline-offset: 2px; }
+.project-git .pg-source summary { cursor: pointer; padding-block: 7px; color: var(--lr-text-link); }
+.project-git .pg-source pre {
+  font: var(--lr-type-12)/1.6 ui-monospace, Menlo, monospace;
+  background: var(--inset);
+  border-radius: var(--radius-md);
+  padding: 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  tab-size: 4;
+}
+.project-git .pg-source pre span[aria-hidden] { color: var(--sub); }
+.project-git .pg-source [data-match="true"] { background: var(--selected); font-weight: 600; }

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { Search, Star, EyeOff, Eye, RefreshCw, FileText, Plug } from 'lucide-react'
+import { McpRecovery } from './LocalMcpCheck'
 import { LocalResourcePreview } from './LocalResourcesPreview'
 import { ProjectChoices, useProjectChoices, type Project } from './LocalResourcesProject'
 import {
@@ -95,16 +96,22 @@ export function LocalResources({ macHost, noProviderMode, projects = [], activeP
         : result === undefined ? <p role="status">正在检查常用资源目录…</p>
         : result === null ? <p role="status">扫描未完成，请稍后重新扫描。</p>
         : <ResourceCatalog key={String(project?.id) + '.' + revision}
-            result={result} projects={eligible} project={project} onProject={setTarget}
+            result={result} projects={eligible} project={project} activeProjectId={activeProjectId} onProject={setTarget}
             preferences={preferences} mark={mark} temporary={temporary} />}
+      {permitted && <details className="local-selected-rows">
+        <summary>本地 MCP 退出核对</summary>
+        <p>如果检查意外中断，可在这里核对上次退出。仅核对进程记录，不会启动或停止程序。</p>
+        <McpRecovery />
+      </details>}
     </section>
   )
 }
 
-function ResourceCatalog({ result, projects, project, onProject, preferences, mark, temporary }: {
+function ResourceCatalog({ result, projects, project, activeProjectId, onProject, preferences, mark, temporary }: {
   result: ResourceInventory
   projects: readonly Project[]
   project: Project | null
+  activeProjectId: number | null
   onProject: (id: number | null) => void
   preferences: ResourcePreferences
   mark: (id: string, kind: ResourceMark) => void
@@ -179,7 +186,7 @@ function ResourceCatalog({ result, projects, project, onProject, preferences, ma
                 <p>{skill ? '未加载到对话。' : '未连接服务，服务运行状态未知。'}</p>
                 {!hidden && <div className="local-resource-actions">
                   <RevealResource key={item.revision} item={item} label={label} />
-                  <LocalResourcePreview item={item} label={label} choices={choices}
+                  <LocalResourcePreview item={item} label={label} choices={choices} activeProjectId={activeProjectId}
                     preview={previews.get(item.id)} onPreview={next => cache(item.id, next)} />
                 </div>}
               </div>
@@ -199,10 +206,10 @@ function ResourceCatalog({ result, projects, project, onProject, preferences, ma
     </ul>}
     <details className="local-resource-scope">
       <summary>扫描范围与权限</summary>
-      <p>检查共享目录以及 Codex、Cursor、Antigravity 和 Claude 常用目录中的 SKILL.md。
-        Codex 配置只在主动预览时核对 MCP 声明。不会启动服务。</p>
+      <p>检查共享目录以及 Codex、Grok Build 旧版、Antigravity 和 Claude 常用目录中的 SKILL.md。
+        扫描与预览不会启动服务。已选入当前项目的本地 MCP 可单独确认一次工具核对。</p>
       <p>扫描只检查文件信息。点击预览后，本机只展示 Skill 头部的公开名称与说明，或 MCP 配置声明的服务器、工具名与开关。不会执行脚本或显示命令、服务地址、环境变量。</p>
-      <p>搜索包含本页已预览的内容。收藏和隐藏只影响列表。文件变更后需重新选择，项目偏好不会授予工具调用权限。</p>
+      <p>搜索包含本页已预览的内容。收藏和隐藏只影响列表。文件变更后请先预览，再更新项目中的引用。更新不会修改原文件或授予工具调用权限。</p>
     </details>
   </>
 }

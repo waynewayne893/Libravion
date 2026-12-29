@@ -339,6 +339,82 @@ fn real_offline_git_reference_rechecks_snapshot_before_saving_and_never_sends_pa
 }
 
 #[test]
+fn git_excerpt_requires_the_same_result_binding_and_single_use_review() -> Result<()> {
+    let _git_lock = crate::project_git::TEST_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    let (_synthetic, repo) = crate::project_git::test_repository();
+    let mut f = Fixture::new()?;
+    f.db.edit(Edit::Select {
+        project: Some(1),
+        session: None,
+    })?;
+    let path = repo.to_str().unwrap();
+    f.db.bind_project_folder(1, path)?;
+    let file = repo.join("README.md");
+    let text = "before\nCedar example\nafter\noutside\nCedar again\n";
+    fs::write(&file, text)?;
+    let reference = crate::project_git::context_reference(&f.db, 1)?;
+    let stamp = reference
+        .lines()
+        .find_map(|line| line.strip_prefix("差异引用 "))
+        .unwrap();
+    let selection = json!({"snapshot":stamp,"needle":"Cedar","hit":0});
+    let preview = || json!({"op":"previewGitExcerpt","selection":selection});
+    let confirm =
+        |p: &Value| json!({"op":"confirmGitExcerpt","selection":selection,"review":p["review"]});
+    let mut invalid = preview();
+    invalid["selection"]["path"] = json!("../unsafe.md");
+    assert!(f.transfer(invalid).is_err());
+    let mut absent = preview();
+    absent["selection"]["hit"] = json!(2);
+    assert!(f.transfer(absent).is_err());
+    let first = f.transfer(preview())?;
+    assert_eq!(
+        first["text"],
+        format!("工作树摘录 · README.md · 第 1–3 行\n快照 {stamp}\nbefore\nCedar example\nafter")
+    );
+    assert_eq!(f.list()?, json!([]));
+    let mut replaced = confirm(&first);
+    replaced["selection"]["hit"] = json!(1);
+    assert!(f.transfer(replaced).is_err());
+    assert!(f.transfer(confirm(&first)).is_err());
+
+    let old = f.transfer(preview())?;
+    f.db.bind_project_folder(1, path)?;
+    assert!(f.transfer(confirm(&old)).is_err());
+    assert_eq!(f.list()?, json!([]));
+
+    let ok = f.transfer(preview())?;
+    let item = f.transfer(confirm(&ok))?;
+    assert!(f.transfer(confirm(&ok)).is_err());
+    f.reopen()?;
+    let entries = f.list()?;
+    assert_eq!(entries.as_array().unwrap().len(), 1);
+    assert_eq!(entries[0]["origin"]["kind"], "git");
+    assert_eq!(entries[0]["body"], ok["text"]);
+    assert_eq!(entries[0]["category"], "reference");
+    assert_eq!(fs::read_to_string(&file)?, text);
+    let items = json!([item]);
+    let planned = f.approve(&items, "codex")?;
+    let message = planned["preview"].as_str().unwrap();
+    assert!(message.contains("Cedar example") && !message.contains("Cedar again"));
+
+    let stale = f.transfer(preview())?;
+    // Even a change outside the excerpt invalidates the reviewed snapshot.
+    fs::write(&file, text.replace("outside", "replacement"))?;
+    assert!(f.transfer(confirm(&stale)).is_err());
+    assert!(f.transfer(preview()).is_err());
+    fs::write(&file, text)?;
+    // Restoring identical bytes does not restore the old file identity stamp.
+    assert!(f.transfer(preview()).is_err());
+    assert_eq!(f.list()?, entries);
+    f.db.bind_project_folder(1, path)?;
+    assert!(f.approve(&items, "codex").is_err());
+    f.close()
+}
+
+#[test]
 fn read_only_or_unsettled_work_cannot_be_replaced_and_legacy_secrets_are_hidden() -> Result<()> {
     let mut f = Fixture::new()?;
     let project = f.bind()?;

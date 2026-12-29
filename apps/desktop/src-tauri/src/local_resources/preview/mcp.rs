@@ -49,6 +49,10 @@ impl Server {
         ))
     }
 
+    pub(super) fn local_name(&self, id: Option<&str>) -> Option<&str> {
+        (self.transport == "command" && self.selectable(id)).then_some(self.name.as_str())
+    }
+
     pub(super) fn selectable(&self, id: Option<&str>) -> bool {
         id == Some(&self.id) && self.disabled != Some(true) && self.transport != "unknown"
     }

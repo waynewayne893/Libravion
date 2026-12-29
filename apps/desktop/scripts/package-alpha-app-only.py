@@ -8,6 +8,7 @@ import argparse
 import os
 from pathlib import Path
 import platform
+import plistlib
 import re
 import runpy
 import shutil
@@ -59,17 +60,21 @@ def package(destination, *, update_only=False, with_archive=False):
             if update_only:
                 return
         (volume / 'Applications').symlink_to('/Applications', target_is_directory=True)
-        notes = f'''# Libravion · Alpha unified candidate
+        version = plistlib.loads((app / 'Contents/Info.plist').read_bytes())['LibravionVersion']
+        notes = f'''# Libravion · macOS ARM64 本地预览
 
-Build {number}; source {commit}.
+{version} · Build {number} · 源码 {commit}
 
-- macOS ARM64 only. Ad-hoc integrity signature, not Developer ID signed or notarized.
-- If Gatekeeper refuses launch, stop; do not bypass it.
-- Read-only mounted preview is offline, temporary, and cannot authorize Providers.
-- Back up any existing application and Library/Application Support/com.libravion.desktop.personal before dragging to Applications. Eject the image, then launch from Applications. Do not open a migrated v14 database with older software.
-- The Notices folder retains the reviewed partial third-party inventory; this is not public distribution clearance.
-- No Codex installer or other vendor CLI is bundled. Use the existing approved local installation or the official fixed-version provider route and explicit account authorization in Agent & Accounts. Never use a paid API fallback.
-- Real authentication, subscription billing, multi-turn chat, native work, and Human acceptance remain separate. AUTH-B3 REJECTED; AUTH-B4-T1A HOLD. No public release.
+在只读磁盘映像中打开应用可进行离线预览。预览使用临时数据，退出后清理。请先保存需要的记录。
+如 Gatekeeper 拦截，请停止并保留系统提示。无需关闭系统保护或更改安全设置。
+此副本使用本机临时签名校验完整性，尚无 Apple Developer ID 签名或公证。
+
+已有安装的用户请保留原应用。日常升级请等待可信预览渠道发布后使用「软件更新 → 检查更新」。
+更换应用或恢复数据前，请先退出应用并独立备份原应用及整个 Library/Application Support/com.libravion.desktop.personal。
+数据根含设备和目录身份信息。恢复时需核对原目录，请勿用较早的程序打开升级后的数据库。
+
+本映像不附带第三方运行时或安装器。登录、计费和实际工程执行需要单独确认。
+AUTH-B3 REJECTED · AUTH-B4-T1A HOLD。Notices 中附有现有第三方声明，公开分发仍需单独审查。
 '''
         (volume / 'RELEASE-NOTES.md').write_text(notes, encoding='utf-8')
         notices = volume / 'Notices'
@@ -98,7 +103,13 @@ Build {number}; source {commit}.
         finally:
             subprocess.run(['/usr/bin/hdiutil', 'detach', mount], check=True)
         (destination / 'RELEASE-NOTES.md').write_text(notes, encoding='utf-8')
-        (destination / 'SHA256SUMS.txt').write_text(f'{sha(image)}  {image.name}\n{sha(destination / "RELEASE-NOTES.md")}  RELEASE-NOTES.md\n')
+        outputs = [image, destination / 'RELEASE-NOTES.md']
+        if with_archive:
+            outputs.append(archive)
+        (destination / 'SHA256SUMS.txt').write_text(
+            ''.join(f'{sha(path)}  {path.name}\n' for path in outputs), encoding='ascii')
+        if with_archive:
+            require(result.returncode == 0, 'Mounted preview launch failed. See native smoke status.')
         print(f'DMG_SHA256={sha(image)} BUILD={number} COMMIT={commit}', flush=True)
     require(build['sources']() == commit, 'Source moved during packaging')
 

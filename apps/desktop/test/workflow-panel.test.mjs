@@ -2,6 +2,7 @@ import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { act, closeComponentServer, loadDesktopModule, React, TestRenderer, textOf } from './componentHarness.mjs'
 import { templates } from '../src/workflow/templates.ts'
+import { githubKind, normalizeEvidence, relayEvidence } from '../src/workflow/evidence.ts'
 import { issue, layers, linkProblem } from '../src/workflow/model.ts'
 
 globalThis.window = globalThis
@@ -392,7 +393,14 @@ test('a waiting approval is distinct from a dependency blocker and may accept a 
       flow = structuredClone(flow)
       flow.state = 'done'
       flow.revision++
-      Object.assign(flow.nodes[1], { state: 'done', allowed: [] })
+      Object.assign(flow.nodes[1], { state: 'done', allowed: ['revoke'] })
+      return flow
+    }
+    if (req.action === 'revoke') {
+      flow = structuredClone(flow)
+      flow.state = 'stopped'
+      flow.revision++
+      Object.assign(flow.nodes[1], { state: 'failed', result: req.text, allowed: [] })
       return flow
     }
   })
@@ -411,6 +419,18 @@ test('a waiting approval is distinct from a dependency blocker and may accept a 
   assert.deepEqual(ui.calls.at(-1).request, { op: 'node', nodeId: 'review', action: 'approve',
     agent: null, text: '', flow: { id: 9, revision: 2 }, evidence: [] })
   assert.match(ui.text(), /已完成 2 \/ 2/)
+  await ui.click(/^2\. 验收交付物/)
+  await ui.click('撤销批准')
+  assert.ok(ui.button('确认撤销并停止派发').props.disabled)
+  await ui.input('撤销原因','需要核对原始记录')
+  await ui.click('保留批准')
+  await ui.click('撤销批准')
+  assert.ok(ui.button('确认撤销并停止派发').props.disabled)
+  await ui.input('撤销原因','已撤回授权')
+  await ui.click('确认撤销并停止派发')
+  assert.deepEqual(ui.calls.at(-1).request, { op: 'node', nodeId: 'review', action: 'revoke',
+    agent: null, text: '已撤回授权', flow: { id: 9, revision: 3 }, evidence: [] })
+  assert.match(ui.text(), /已停止/)
 })
 
 test('a project switch or unrelated host response cannot expose an old workflow', async t => {
@@ -876,6 +896,76 @@ async function stopReview(ui) {
   await ui.input('本次停止核对评论地址',issueUrl+'#issuecomment-60')
 }
 
+test('manual references support a run and a case-sensitive tag, never a branch, query or foreign receipt', () => {
+  const root = 'https://github.com/example/demo/'
+  const release = root + 'releases/tag/Preview-13.1'
+  const run = root + 'actions/runs/52471203437'
+  assert.equal(normalizeEvidence('https://github.com/Example/Demo/releases/tag/Preview-13.1'), release)
+  assert.equal(githubKind(run), 'Actions 运行')
+  assert.equal(githubKind(release), 'Release')
+  assert.equal(linkProblem([run, release, commit]), '')
+  assert.ok(relayEvidence(issueUrl, [run, release, issueUrl + '#issuecomment-11', root + 'pull/14']))
+  for (const tail of ['actions/runs/0','actions/runs/01','actions/runs/123?token=x','actions/runs/9007199254740992',
+    'actions/runs/123/job/456','releases/latest','releases/tag/./more','releases/tag/%2F','releases/tag/test..a',
+    'releases/tag/one.lock','releases/tag/v1#fragment','tree/main']) {
+    assert.ok(linkProblem([root + tail]), tail)
+    assert.equal(relayEvidence(issueUrl, [root + tail]), false)
+  }
+  for (const values of [[issueUrl], [run, run], [run.replace('demo', 'external')], [release.replace('demo', 'demo2')],
+    [root + 'issues/45#issuecomment-50'], [issueUrl + '#issuecomment-18446744073709551616']]) {
+    assert.equal(relayEvidence(issueUrl, values), false)
+  }
+})
+
+test('the delivery form keeps a release tag intact and labels a manual run as unverified', async t => {
+  const { list, pending } = pendingReceipt()
+  const run = 'https://github.com/example/demo/actions/runs/124'
+  const tag = 'https://github.com/example/demo/releases/tag/v1.0.1-RC'
+  let change
+  const ui = await mount(t, req => {
+    if (req.op === 'list') return []
+    if (req.request.op === 'list') return { ...list, items: [pending.info] }
+    if (req.request.op === 'read') return pending
+    assert.equal(req.request.op, 'change')
+    change = req.request.action
+    const card = { ...pending.card, events: [...pending.card.events,
+      { actor:'bob', at:time, previous:pending.digest, action:change }] }
+    const digest = '2'.repeat(64)
+    return { ...pending, card, digest, version:'7'.repeat(64), allowed:[],
+      packet: JSON.stringify({protocol:'libravion.task.v2',card,digest}),
+      info: { ...pending.info,revision:4,status:{...pending.info.status,state:'delivered'} } }
+  })
+  await ui.click(/^工作流/)
+  await ui.click('任务接续卡')
+  await ui.click(/^核对布局/)
+  await ui.click('交付或交还')
+  await ui.input('交付摘要与未解决问题', '构建记录已登记')
+  await ui.input('已经发生的操作','未写入')
+  await ui.input('原实例和下游停止依据','已核对退出回执，无下游任务')
+  await stopReview(ui)
+  const ack = ui.all('input').filter(n => n.props.type === 'checkbox')[1]
+  await ui.input(ui.all('input').filter(n => n.props.type === 'checkbox')[0],true)
+  for (const reused of [issueUrl + '#issuecomment-50', 'https://github.com/example/demo/commit/' + pending.card.topic.inputSha]) {
+    await ui.input('同库证据（每行一个）', reused)
+    await ui.input(ack,true)
+    assert.ok(ui.button('保存本次记录').props.disabled)
+    assert.match(ui.text(), /本次交付提供新证据/)
+  }
+  await ui.input(ui.all('input').filter(n => n.props.type === 'checkbox')[0],false)
+  assert.equal(ack.props.checked,false)
+  await ui.input('同库证据（每行一个）', run.replace('demo','another'))
+  await ui.input(ack,true)
+  assert.ok(ui.button('保存本次记录').props.disabled)
+  await ui.input('同库证据（每行一个）', run + '\n' + tag.replace('demo','Demo'))
+  await ui.input(ack,true)
+  assert.equal(ui.button('保存本次记录').props.disabled,false)
+  await ui.click('保存本次记录')
+  assert.deepEqual(change.evidence, [run,tag])
+  assert.equal(change.complete,false)
+  assert.match(ui.text(), /手工关联，未核验远端状态/)
+  assert.match(ui.text(), /Actions 运行.*Release.*v1\.0\.1-RC/s)
+})
+
 test('an edit after confirming a handoff invalidates the acknowledgment and cannot mark completion by default', async t => {
   const {list,pending}=pendingReceipt()
   const ui = await mount(t, req => {
@@ -1015,6 +1105,42 @@ test('both peers need explicit review of common inputs for this preview and dest
   assert.equal(sent.length,1)
   assert.equal(sent[0].reviewedInputs,preview.digest)
   assert.equal(sent[0].preview.sessionId,'replacement')
+})
+
+test('downstream sends require a fresh review of the exact upstream result for this preview', async t => {
+  const base = single()
+  const task = { ...base.definition.nodes[0], dependsOn: ['prior'] }
+  const prior = { ...task, id: 'prior', title: '人工核对', kind: 'human', agent: null, dependsOn: [] }
+  const flow = fixture({ ...base.definition, nodes: [task, prior] }, { state: 'active', controls: ['pause','stop'] })
+  flow.nodes[0] = base.nodes[0]
+  Object.assign(flow.nodes[1], { state: 'done', result: 'Checked tables', attempt: 1 })
+  const sent = []
+  let preview = handoff
+  const ui = await mount(t, req => {
+    if (req.op === 'list') return [flow]
+    if (req.op === 'read') return flow
+    if (req.op === 'preview') return preview
+  }, { sessions: [session], onDispatch: async selection => sent.push(selection) })
+  await ui.open()
+  await ui.input(sessionSelect(ui),session.id)
+  await ui.click('预览交接内容')
+  assert.match(ui.text(),/无法安全展示/)
+  preview = { ...handoff, reviewInputs: true }
+  await ui.click('预览交接内容')
+  const review = () => ui.all('input').find(n => n.props.type === 'checkbox' && textOf(n.parent).includes('检查前置结果'))
+  await ui.input(confirmCheck(ui),true)
+  assert.ok(ui.button('确认发送一轮').props.disabled)
+  await ui.input(review(),true)
+  await ui.click('取消交接')
+  preview = { ...preview, digest: 'd'.repeat(64) }
+  await ui.click('预览交接内容')
+  assert.equal(review().props.checked,false)
+  assert.equal(confirmCheck(ui).props.checked,false)
+  await ui.input(review(),true)
+  await ui.input(confirmCheck(ui),true)
+  await ui.click('确认发送一轮')
+  assert.equal(sent.length,1)
+  assert.equal(sent[0].reviewedInputs,preview.digest)
 })
 
 function commonInputGraph() {
@@ -1162,4 +1288,36 @@ test('legacy delivery can only record a supplement, never silently release an un
   assert.equal(action.check.claim,'b'.repeat(32))
   assert.match(ui.text(),/宿主退出回执/)
   assert.doesNotMatch(ui.text(),/停止待核对，保留占用/)
+})
+
+test('a damaged record displays a warning without becoming an actionable or empty queue', async t => {
+  const healthy = single()
+  const ui = await mount(t, req => {
+    if (req.op === 'list') return [healthy, { ...healthy, id: 10, name: 'untrusted title', unavailable: true, state: 'unknown' }]
+    if (req.op === 'queue') return { projectId: 7, at: time, unavailable: 1, paused: false, items: [] }
+    if (req.op === 'read' && req.id === 9) return healthy
+    assert.fail('unexpected action ' + req.op)
+  })
+  await ui.click(/^工作流/)
+  assert.match(ui.text(), /工作流 #10 暂不可用/)
+  assert.doesNotMatch(ui.text(), /untrusted title/)
+  assert.ok(!ui.all('button').some(button => textOf(button).includes('#10')))
+  await ui.click('本项目任务队列')
+  assert.match(ui.text(), /另有 1 条工作流无法核对/)
+  assert.doesNotMatch(ui.text(), /没有未结清的节点/)
+  await ui.click(/^单节点计划#9/)
+  assert.deepEqual(ui.calls.map(c => c.request.op), ['list', 'queue', 'read'])
+})
+
+test('an unavailable handoff is distinct from an empty repository', async t => {
+  const ui = await mount(t, req => {
+    if (req.op === 'list') return []
+    if (req.op === 'relay' && req.request.op === 'list')
+      return { repository: 'example/demo', binding: 'b'.repeat(64), paused: false, items: [], unavailable: 2 }
+    assert.fail('unexpected action ' + req.op)
+  })
+  await ui.click(/^工作流/)
+  await ui.click('任务接续卡')
+  assert.match(ui.text(), /有 2 张接续卡无法核对/)
+  assert.doesNotMatch(ui.text(), /还没有接续卡/)
 })

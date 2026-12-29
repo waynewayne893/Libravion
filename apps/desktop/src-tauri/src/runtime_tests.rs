@@ -149,7 +149,7 @@ fn second_turn_gate_changes_never_issue_turn_start() -> Result<()> {
 
 #[test]
 fn lost_ack_and_exit_require_positive_reconciliation() -> Result<()> {
-    for mode in ["lost", "crash", "failed"] {
+    for mode in ["lost", "crash"] {
         let (core, log) = setup(mode)?;
         assert!(core.execute(request(mode, 1, 1)).is_err());
         assert!(core.db()?.thread(1).is_err());
@@ -160,14 +160,6 @@ fn lost_ack_and_exit_require_positive_reconciliation() -> Result<()> {
             .unwrap()
             .iter()
             .any(|e| e["kind"] == "turn.unknown"));
-        if mode == "failed" {
-            assert!(log
-                .lock()
-                .unwrap()
-                .iter()
-                .any(|e| e["kind"] == "turn.failed"));
-            continue;
-        }
         attach(&core, "wrong-client", &log)?;
         assert!(core.execute(request("wrong-client", 2, 1)).is_err());
         assert!(core.reconcile("wrong-client", 1).is_err());
@@ -334,6 +326,7 @@ fn cancellation_requires_both_terminal_and_exit() -> Result<()> {
             assert!(index("turn.terminated") < index("process.exit"));
         }
         assert_eq!(events[index("process.exit")]["data"]["treeConfirmed"], cfg!(windows));
+        assert_eq!(core.db()?.unsettled_turn_count()?, usize::from(!(cfg!(windows) && terminal)));
         if cfg!(windows) && terminal {
             assert!(index("process.exit") < index("stop.confirmed"));
         } else {
@@ -464,5 +457,162 @@ fn dual_runtime_codex_stop_leaves_dsh_prompt_running() -> Result<()> {
     assert_eq!(turn["outcome"]["text"], "before after");
     assert!(host.close());
     std::fs::remove_dir_all(root)?;
+    Ok(())
+}
+
+#[test]
+fn ordinary_terminal_needs_identity_and_exit_without_claiming_success() -> Result<()> {
+    for (mode, expected) in [
+        ("failed", "failed"),
+        ("interrupted", "interrupted"),
+        ("start-failed", "failed"),
+        ("empty-done", "failed"),
+    ] {
+        let (core, log) = setup(mode)?;
+        let path = crate::app_data::fixture_dir(mode).join("workspace.sqlite3");
+        let mut db = Store::open(&path)?;
+        db.edit(Edit::Session {
+            project: None,
+            name: "A".into(),
+        })?;
+        *core.db()? = db;
+        assert!(core.execute(request(mode, 1, 1)).is_err());
+        assert!(core.registry.lock().unwrap().connection.is_none());
+        let check = |db: &Store| -> Result<()> {
+            let snapshot = db.snapshot()?;
+            let t = &snapshot["turns"][0];
+            assert_eq!(t["state"], expected, "{mode}");
+            assert_eq!(t["turnId"], "turn-1");
+            assert_eq!(t["prompt"], "hi");
+            assert!(t["reply"].is_null());
+            assert_eq!(db.unsettled_turn_count()?, 0);
+            assert!(db.unresolved(1).is_err());
+            assert!(db.reconcile(1, "turn-1", "invented").is_err());
+            assert!(db.thread(1).is_err());
+            assert!(db
+                .check_request(&request(mode, 1, 1).request_id, "hi")
+                .is_err());
+            Ok(())
+        };
+        check(&*core.db()?)?;
+        drop(core);
+        let db = Store::open(&path)?;
+        check(&db)?;
+        let events = log.lock().unwrap();
+        assert!(events.iter().any(|e| e["kind"] == "turn.failed"));
+        assert!(events.iter().any(|e| e["kind"] == "process.exit"));
+        assert!(!events
+            .iter()
+            .any(|e| e["kind"] == "turn.completed" || e["kind"] == "turn.unknown"));
+        db.0.execute_batch("UPDATE turns SET runtime_id='other'")?;
+        assert_eq!(db.unsettled_turn_count()?, 1);
+        assert_eq!(db.snapshot()?["turns"][0]["state"], "unknown");
+    }
+    Ok(())
+}
+
+#[test]
+fn conflicting_terminal_does_not_prove_success_or_failure() -> Result<()> {
+    for mode in ["conflict-failed", "foreign-failed", "conflict-success"] {
+        let (core, log) = setup(mode)?;
+        assert!(core.execute(request(mode, 1, 1)).is_err(), "{mode}");
+        assert_eq!(core.db()?.unsettled_turn_count()?, 1);
+        assert!(core.db()?.unresolved(1).is_ok());
+        assert!(log
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|e| e["kind"] == "turn.unknown"));
+    }
+    Ok(())
+}
+
+#[test]
+fn workflow_halt_between_turn_write_and_acknowledgement_reaches_only_that_turn() -> Result<()> {
+    use crate::workflow::{interlock, tests::synthetic_codex_admission, Admission};
+    for mode in ["cancel-before-ack", "cancel-missing-ack"] {
+        let (core, log) = setup(mode)?;
+        let core = Arc::new(core);
+        let (req, binding) = synthetic_codex_admission(&core, mode)?;
+        let weak = Arc::downgrade(&core);
+        let history = log.clone();
+        let dir = std::env::temp_dir().join(format!("halt-synthetic-{}", rand::random::<u64>()));
+        std::fs::create_dir(&dir)?;
+        let host = crate::native_preview::Host::isolated_context_book(dir.clone());
+        core.registry
+            .lock()
+            .unwrap()
+            .connection
+            .as_mut()
+            .unwrap()
+            .events = Events::new(mode.into(), move |event| {
+            let Some(core) = weak.upgrade() else { return };
+            let mut events = history.lock().unwrap();
+            if event["kind"] == "resource.checked" && event["data"]["reason"] == "quotaChanged" {
+                // Synchronous fixture notification before the turn/start RPC response.
+                assert!(event["turnId"].is_null());
+                let result = interlock::apply_to_core(
+                    &core,
+                    &host,
+                    interlock::Request::Halt { revision: 1 },
+                )
+                .unwrap();
+                assert_eq!(result["outstanding"], 1);
+                events.push(result);
+            }
+            if event["kind"] == "turn.started" && !core.control.requested().unwrap() {
+                // Bound the negative test as well. Record the missed halt before
+                // cleaning up the isolated process through an ordinary cancel.
+                events.push(serde_json::json!({"kind":"missed"}));
+                let stop: crate::stop::Binding = serde_json::from_value(serde_json::json!({
+                    "runtimeId":mode,"sessionId":1,"requestId":event["requestId"],
+                    "threadId":event["threadId"],"turnId":event["turnId"],
+                }))
+                .unwrap();
+                core.control.request(&stop).unwrap();
+            }
+            events.push(event);
+        });
+        let mut gate = Admission::new(&core, binding);
+        let stopped = core.execute_synthetic_workflow(req, &mut gate).unwrap_err();
+        gate.finish(None, false)?;
+        let events = log.lock().unwrap();
+        std::fs::remove_dir_all(dir)?;
+        let halt = events
+            .iter()
+            .find(|e| e["closed"] == true)
+            .unwrap_or_else(|| panic!("halt missed: {stopped}"));
+        assert_eq!(halt["cancelRequested"], 1);
+        assert!(!events.iter().any(|e| e["kind"] == "missed"));
+        let acknowledged = mode == "cancel-before-ack";
+        for kind in [
+            "cancel.sent",
+            "cancel.acknowledged",
+            "turn.terminated",
+            "turn.started",
+        ] {
+            assert_eq!(
+                events.iter().filter(|e| e["kind"] == kind).count(),
+                usize::from(acknowledged),
+                "{kind}"
+            );
+        }
+        assert_eq!(
+            events
+                .iter()
+                .filter(|e| e["kind"] == "process.exit")
+                .count(),
+            1
+        );
+        assert!(!events.iter().any(|e| e["kind"] == "turn.completed"));
+        let proven = cfg!(windows) && acknowledged;
+        assert_eq!(events.iter().any(|e| e["kind"] == "stop.confirmed"), proven);
+        assert!(!core.control.requested()?);
+        let outcome: String =
+            core.db()?
+                .0
+                .query_row("SELECT outcome FROM workflow_attempts", [], |r| r.get(0))?;
+        assert_eq!(outcome, if proven { "failed" } else { "unknown" });
+    }
     Ok(())
 }

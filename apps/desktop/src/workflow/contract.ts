@@ -1,5 +1,6 @@
 // Versioned workflow boundary. The host, never the editor, owns observed state.
-export const agents = ['codex', 'deepseek-harness', 'antigravity', 'minimax-code', 'cursor', 'grok-build'] as const
+import { productAgentIds } from '../productAgents.ts'
+export const agents = productAgentIds
 export type Agent = typeof agents[number]
 export const roleNames = { planner: '规划者', coordinator: '协调者', executor: '执行者', auditor: '复核者', integrator: '整合者' } as const
 export type Role = keyof typeof roleNames
@@ -29,7 +30,7 @@ export type NodeSpec = {
   projectNotes?: NotePick[] | undefined
   acceptance: string
   priority: number // 0..9
-  links: string[] // GitHub issue, PR, commit URL, 40-hex commit or worktree:<safe label>
+  links: string[] // GitHub issue, PR, commit, Actions run or release tag URL, 40-hex commit or worktree:<safe label>
 }
 export type Policy = {
   parallel: number // 1..4
@@ -40,7 +41,7 @@ export type Policy = {
   delegation?: boolean
 }
 export type Definition = { name: string; goal: string; nodes: NodeSpec[]; policy: Policy }
-export type Action = 'complete' | 'approve' | 'reject' | 'retry' | 'rework' | 'assign' | 'correct' | 'dispatch' | 'reconcile' | 'stop'
+export type Action = 'complete' | 'approve' | 'revoke' | 'reject' | 'retry' | 'rework' | 'assign' | 'correct' | 'dispatch' | 'reconcile' | 'stop'
 export type NodeRun = {
   id: string
   state: NodeState
@@ -61,6 +62,7 @@ export type WorkflowEvent = {
   attempt: number; agent: Agent | null; evidence: string[]; requestId?: string | null; sessionId?: string | null; result?: string
 }
 export type Summary = {
+  unavailable?: true
   id: number; projectId: number; revision: number; name: string; state: RunState; updatedAt: number
 }
 export type Flow = Summary & {

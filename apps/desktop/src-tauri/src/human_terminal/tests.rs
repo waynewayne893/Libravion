@@ -326,6 +326,39 @@ fn unsupported_arguments_and_multiline_or_hidden_input_are_denied() {
 }
 
 #[test]
+fn close_rechecks_the_ledger_after_a_short_ui_write_but_refuses_sustained_contention() -> Result<()> {
+    let (_temporary, core) = Fixture::new()?.core()?;
+    let host = Host::default();
+
+    // Holding the guard on this thread simulates a blocked writer. A close
+    // must never wait forever, assume an empty ledger or latch admission.
+    let blocked = core.db.lock().unwrap();
+    assert!(!host.begin_close(&core));
+    assert!(!host.closing.load(Ordering::Acquire));
+    drop(blocked);
+
+    // Simulate a selection commit finishing just after the exit event.
+    std::thread::scope(|scope| {
+        let db = &core.db;
+        let (started, busy) = std::sync::mpsc::sync_channel(0);
+        scope.spawn(move || {
+            let _write = db.lock().unwrap();
+            started.send(()).unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(8));
+        });
+        busy.recv().unwrap();
+        assert!(host.begin_close(&core));
+        assert!(host.closing.load(Ordering::Acquire));
+    });
+    host.resume();
+    let opening = host.admission.lock().unwrap();
+    assert!(!host.begin_close(&core));
+    assert!(!host.closing.load(Ordering::Acquire));
+    drop(opening);
+    Ok(())
+}
+
+#[test]
 fn release_gate_is_closed_status_never_autostarts_and_live_close_is_refused() -> Result<()> {
     let f = Fixture::new()?;
     let (run, peer) = f.pair()?;

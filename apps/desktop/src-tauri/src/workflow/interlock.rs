@@ -117,11 +117,26 @@ pub(super) fn apply(db: &Connection, request: Request, now: i64) -> Result<(Valu
             let mut q=tx.prepare("SELECT agent,session,request FROM workflow_attempts WHERE settled IS NULL AND outcome='running'")?;
             let mut rows = q.query([])?;
             while let Some(row) = rows.next()? {
-                pending.push(Pending {
-                    agent: serde_json::from_value(Value::String(row.get(0)?))?,
-                    session: row.get(1)?,
-                    request: row.get(2)?,
-                })
+                // Do not guess an owner for a malformed local identity.
+                // Keep counting its unresolved row; a different healthy
+                // request still needs to be stopped. SQL errors propagate.
+                let (Ok(agent), Ok(session), Ok(request)) = (
+                    row.get_ref(0)?.as_str(),
+                    row.get_ref(1)?.as_str(),
+                    row.get_ref(2)?.as_str(),
+                ) else {
+                    continue;
+                };
+                let Ok(agent) = serde_json::from_value(Value::String(agent.into())) else {
+                    continue;
+                };
+                if !session.trim().is_empty() && !request.trim().is_empty() {
+                    pending.push(Pending {
+                        agent,
+                        session: session.into(),
+                        request: request.into(),
+                    });
+                }
             }
         }
     }
@@ -151,6 +166,10 @@ pub(crate) fn workflow_safety(
     request: Request,
 ) -> Ipc<Value> {
     crate::only_main_window(&window)?;
+    apply_to_core(&core, &host, request)
+}
+
+pub(crate) fn apply_to_core(core: &Core, host: &Host, request: Request) -> Ipc<Value> {
     let (mut out, pending) = {
         let store = core.db()?;
         apply(&store.0, request, now_ms().map_err(|_| "请核对时间。")?).map_err(|e| {
@@ -161,7 +180,7 @@ pub(crate) fn workflow_safety(
             }
         })?
     };
-    out["cancelRequested"] = json!(cancel(&core.control, &host, pending));
+    out["cancelRequested"] = json!(cancel(&core.control, host, pending));
     Ok(out)
 }
 
@@ -175,6 +194,7 @@ mod tests {
     #[test]
     fn cancels_only_locked_workflow_owner_and_keeps_status_unsettled() -> Result<()> {
         let control = Control::default();
+        control.reserve_workflow("run", 2, "req", "thread", || Ok(()))?;
         control.bind(Binding {
             runtime_id: "run".into(),
             session_id: 2,

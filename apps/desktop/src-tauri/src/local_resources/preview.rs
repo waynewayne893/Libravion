@@ -137,6 +137,35 @@ pub(super) fn inspect_selected(selected: &Selection) -> Result<Preview, &'static
     Ok(result)
 }
 
+// Re-open only the exact Codex declaration the user inspected. This never
+// returns config bytes to IPC, diagnostics or an external process.
+pub(super) fn selected_command(
+    selected: &Selection,
+    item: &Binding,
+) -> Result<(String, toml::Table), &'static str> {
+    if selected.item.kind != "mcp" || selected.item.source != "codex"
+        || selected.item.bytes > MAX_CONFIG as i64
+    {
+        return Err("unsupported");
+    }
+    let file = open(selected).ok_or("changed")?;
+    let mut raw = String::new();
+    (&file).take(MAX_CONFIG + 1).read_to_string(&mut raw).map_err(|_| "changed")?;
+    if raw.len() as i64 != selected.item.bytes || !still_same(&file, selected)
+        || selected.path().is_none() || item.id != selected.item.id || item.revision != selected.item.revision
+    {
+        return Err("changed");
+    }
+    let (servers, partial) = mcp::codex(&item.id, raw.as_bytes()).ok_or("unsupported")?;
+    if partial { return Err("unsupported"); }
+    let server = servers.iter().find_map(|s| s.local_name(item.server_id.as_deref())).ok_or("changed")?;
+    // Never forward raw TOML diagnostics (they can quote unrelated credentials).
+    let config = raw.parse::<toml::Table>().map_err(|_| "unsupported")?;
+    let record = config.get("mcp_servers").and_then(|s| s.get(server))
+        .and_then(toml::Value::as_table).ok_or("changed")?;
+    Ok((server.to_owned(), record.clone()))
+}
+
 // Separate from the public header preview. Reading the Markdown requires
 // an explicit request in a project handoff and a native confirmation.
 pub(super) fn markdown(selected: &Selection) -> Result<String, &'static str> {

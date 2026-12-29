@@ -3,20 +3,21 @@ import {
   parseLocalResources, parseProjectResources, parseResourcePreview, readPreferences, sources,
   type LocalResource, type ProjectResource, type ResourcePreview,
 } from './localResourcesModel'
+import type { AgentId } from './agentCapability'
 import type { SessionResource } from './projectContextModel'
 
 type Row = { file: LocalResource; saved: ProjectResource[]; preview?: ResourcePreview }
-export type Catalog = { rows: Row[]; hidden: number; stale: number; partial: boolean }
+export type Catalog = { rows: Row[]; hidden: number; exclusive: number; stale: number; partial: boolean }
 type Portion = SessionResource['portion']
 
 // No scan on open. List only the explicitly chosen project. Opening one
 // description never implicitly reads the other files or attaches a body.
-export async function sessionCatalog(projectId: number, active: () => boolean): Promise<Catalog> {
+export async function sessionCatalog(projectId: number, recipient: AgentId, active: () => boolean): Promise<Catalog> {
   try {
     const raw = await invoke<unknown>('local_resource_request', { request: { op: 'list', projectId } })
     const marks = parseProjectResources(raw, projectId)
     if (!active() || !marks) throw new Error()
-    const result: Catalog = { rows: [], hidden: 0, stale: 0, partial: false }
+    const result: Catalog = { rows: [], hidden: 0, exclusive: 0, stale: 0, partial: false }
     const prefs = readPreferences()
     const shown = marks.filter(mark => prefs.get(mark.id) !== 'hidden')
     result.hidden = marks.length - shown.length
@@ -30,6 +31,15 @@ export async function sessionCatalog(projectId: number, active: () => boolean): 
       const file = files.get(mark.id)
       if (!file || file.revision !== mark.revision || (file.kind === 'mcp') !== (mark.serverId !== null)) {
         result.stale++
+        continue
+      }
+      // Scope is derived from the discovered directory, never from a Skill
+      // header or a saved title. The host checks it again before any content.
+      if (file.kind === 'skill' && file.source !== 'shared' &&
+          !(file.source === 'codex' && recipient === 'codex') &&
+          !(file.source === 'deepseek' && recipient === 'deepseek-harness') &&
+          !(file.source === 'antigravity' && recipient === 'antigravity')) {
+        result.exclusive++
         continue
       }
       const row: Row = groups.get(file.id) ?? { file, saved: [] }
@@ -51,7 +61,7 @@ export async function withDetails(catalog: Catalog, file: LocalResource): Promis
     if (!preview) throw new Error()
     return { ...catalog, rows: catalog.rows.map(row => row.file === file ? { ...row, preview } : row) }
   } catch {
-    throw '无法核对这项资源的公开信息。请从“本地资源”移除旧版本后重新选择。'
+    throw '无法核对这项资源的公开信息。请在“本地资源”中预览并更新项目版本。'
   }
 }
 
@@ -77,7 +87,8 @@ export function ProjectSessionResources({ catalog, selected, busy, onLoad, onDet
     {catalog && <>
       <small>仅附加到新会话的首条消息。最多选 4 项，合计 24 KiB。先核对来源，预览后再确认。不会安装 Skill 或启动 MCP。</small>
       {!catalog.rows.length && <p>暂无可选资源。请在设置的“本地资源”中预览并选入这个项目。</p>}
-      {!!catalog.stale && <small>{catalog.stale} 项版本变化或无法读取，请在“本地资源”中重新选择。</small>}
+      {!!catalog.stale && <small>{catalog.stale} 项版本变化或无法读取，请在“本地资源”中核对并更新。</small>}
+      {!!catalog.exclusive && <small>已略过 {catalog.exclusive} 项其他 Agent 的专属 Skill。可选用共享目录中的 Skill。</small>}
       {!!catalog.hidden && <small>已略过 {catalog.hidden} 项隐藏资源。</small>}
       {catalog.partial && <small>仅显示这次扫描能核对的项目资源。</small>}
       {catalog.rows.map(({ file, saved, preview }) => {

@@ -1,14 +1,16 @@
+import { githubKind } from './evidence.ts'
+import { productForDisplay } from '../productAgents.ts'
 import { ACCOUNT_AGENT_FACTS } from '../agentAccountModel.ts'
 import type { Agent, Definition, Flow, NodeKind, NodeSpec, NotePick, Policy, Ref } from './contract.ts'
 
-export const routable = (agent: Agent) =>
+export const routable = (agent: Agent): agent is Exclude<Agent, 'grok-build'> =>
   ['codex', 'deepseek-harness', 'antigravity', 'minimax-code'].includes(agent)
 
 export const kinds: Record<NodeKind, string> = {
   human: '人工交付', approval: '人工审批', agent: 'Agent 任务', checkpoint: '本地快照',
 }
-export const agentName = (id: Agent | null) =>
-  id ? ACCOUNT_AGENT_FACTS.find(item => item.id === id)?.displayName ?? id : '待指派'
+export const agentName = (id: Agent | 'cursor' | 'cursor-agent' | null) =>
+  id ? ACCOUNT_AGENT_FACTS.find(item => item.id === productForDisplay(id))?.displayName ?? id : '待指派'
 export const executor = (node: NodeSpec) => node.kind === 'agent' ? agentName(node.agent) : kinds[node.kind]
 export const reference = ({ id, revision }: Flow): Ref => ({ id, revision })
 
@@ -63,16 +65,14 @@ function noteKey(n: NodeSpec) {
 export const limits = { name: 80, goal: 2000, context: 4000, acceptance: 1000, result: 4000, nodes: 32, links: 8 }
 export const lengthOf = (text: string) => Array.from(text).length
 export const lines = (values: string[]) => values.map(line => line.trim()).filter(Boolean)
-export const linkHint = '每行一条，最多 8 条。支持 GitHub Issue、PR 或提交网址、40 位提交号、worktree:名称（1 到 64 位英数字、下划线或短横线）。'
+export const linkHint = '每行一条，最多 8 条。支持 GitHub Issue、PR、提交、Actions 运行或 Release 标签网址、40 位提交号、worktree:名称（1 到 64 位英数字、下划线或短横线）。'
 export function linkProblem(raw: string[]): string {
   const refs = lines(raw)
   if (refs.length > limits.links) return '最多可添加 8 条引用。'
   if (new Set(refs).size !== refs.length) return '请去掉重复引用。'
-  const github = /^https:\/\/github\.com\/[\w-]{1,39}\/([\w.-]{1,100})\/(?:(?:issues|pull)\/([1-9]\d*)|commit\/[a-fA-F\d]{40})$/
   if (refs.some(ref => {
     if (/^[a-f\d]{40}$/i.test(ref) || /^worktree:[\w-]{1,64}$/.test(ref)) return false
-    const match = github.exec(ref)
-    return !match || match[1] === '.' || match[1] === '..' || (!!match[2] && !Number.isSafeInteger(Number(match[2])))
+    return !githubKind(ref)
   })) {
     return '请检查引用格式。' + linkHint
   }

@@ -333,6 +333,11 @@ pub(crate) enum Request {
     Preview { id: String, revision: String },
     List { project_id: i64 },
     Select { project_id: i64, item: Binding },
+    Update {
+        project_id: i64,
+        item: Binding,
+        expected_revision: String,
+    },
     Remove { project_id: i64, item: Binding },
 }
 
@@ -381,15 +386,19 @@ pub(crate) async fn local_resource_request(
                 return Ok(Reply::Preview(preview));
             }
             Request::List { project_id } => (project_id, None),
-            Request::Select { project_id, item } => {
-                let preview = inspect(&item.id, &item.revision)?;
-                if !preview.allows(&item) {
-                    return Err("unavailable".into());
-                }
-                (project_id, Some(Change::Select(item)))
+            Request::Select { project_id, item } => (project_id, Some(Change::Select(item))),
+            Request::Update { project_id, item, expected_revision } => {
+                (project_id, Some(Change::Update { item, expected_revision }))
             }
             Request::Remove { project_id, item } => (project_id, Some(Change::Remove(item))),
         };
+        // Selecting a newer revision needs exactly the same verification as
+        // a first selection. Neither a stale id nor a preview is authority.
+        if let Some(Change::Select(item) | Change::Update { item, .. }) = &change {
+            if !inspect(&item.id, &item.revision)?.allows(item) {
+                return Err("unavailable".into());
+            }
+        }
         let mut store = core.db().map_err(|_| "busy")?;
         if !permitted() {
             return Err("restricted".into());
@@ -846,6 +855,8 @@ mod tests {
         for invalid in [
             json!({"op":"preview","id":"x","revision":"y","path":"../unsafe"}),
             json!({"op":"list","projectId":1,"tools":true}),
+            json!({"op":"update","projectId":1,"item":{"id":"x","revision":"y"}}),
+            json!({"op":"update","projectId":1,"expectedRevision":"r","item":{"id":"x","revision":"y","args":[]}}),
             json!({"op":"call","projectId":1,"tool":"list"}),
             json!({"op":"select","projectId":1,"item":{"id":"x","revision":"y","command":"no"}}),
         ] {

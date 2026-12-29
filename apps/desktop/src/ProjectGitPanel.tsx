@@ -2,6 +2,8 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { Files, GitBranch, GitCompare, RefreshCw, X } from 'lucide-react'
 import {
   canChangeWorktree, changeLabel, changeWorktree, gitDiff, gitFailure, gitStatus, validBranch,
+  findSource, validSourceQuery, previewSource, saveSource, type SourceResults, type SourcePreview,
+  reviewDiff, type GitPatch, type GitVerdict,
   recoverWorktree, type GitReport, type GitRecovery, type RecoveryDecision, type WorktreeResult,
 } from './projectGit'
 import './projectGit.css'
@@ -14,9 +16,13 @@ type Props = {
   onBound: (pending: boolean) => void
 }
 
-type Patch = { change: number; text: string }
-
-function Diff({ patch, onClose }: { patch: Patch; onClose: () => void }) {
+function Diff({ patch, onClose, onReview, busy }: {
+  patch: GitPatch
+  onClose: () => void
+  onReview: (verdict: GitVerdict) => void
+  busy: boolean
+}) {
+  const review = patch.review
   const ref = useRef<HTMLPreElement>(null)
   useLayoutEffect(() => { ref.current?.focus() }, [patch])
   return (
@@ -30,8 +36,99 @@ function Diff({ patch, onClose }: { patch: Patch; onClose: () => void }) {
             line.startsWith('@@') ? 'hunk' : undefined}>{line}{'\n'}</span>
         ))}
       </pre>
+      {review && <>
+        <div className="pg-tabs" role="group" aria-label="本地审阅意见">
+          <button tabIndex={0} type="button" aria-pressed={review.verdict === 'accepted'}
+            disabled={busy || review.verdict === 'accepted'} onClick={() => onReview('accepted')}>审阅通过</button>
+          <button tabIndex={0} type="button" aria-pressed={review.verdict === 'changes'}
+            disabled={busy || review.verdict === 'changes'} onClick={() => onReview('changes')}>需修改</button>
+          <span aria-live="polite">{review.verdict === 'accepted' ? '此版已通过' :
+            review.verdict === 'changes' ? '此版需修改' : '尚未审阅'}</span>
+        </div>
+        <small>意见仅对应这次查看的差异，不改动文件、不暂存或授权执行。刷新可核对最新改动。</small>
+      </>}
     </div>
   )
+}
+
+function SourceSearch({ busy, scope, report, run }: {
+  busy: boolean
+  scope: Pick<Props, 'projectId' | 'boundAtMs'>
+  report: GitReport
+  run: <T>(label: string, task: () => Promise<T>, done: (value: T) => void, keepOn?: string[]) => Promise<void>
+}) {
+  const [text, setText] = useState('')
+  const [result, setResult] = useState<SourceResults | null>(null)
+  const [preview, setPreview] = useState<SourcePreview | null>(null)
+  const [saved, setSaved] = useState<number[]>([])
+  const query = text.trim()
+  const enabled = !busy && validSourceQuery(query)
+  function clear() {
+    setResult(null)
+    setPreview(null)
+    setSaved([])
+  }
+  function search() {
+    if (!enabled) return
+    clear()
+    void run('正在检索本地源码…', () => findSource(scope, report, query), setResult, ['Protected', 'Limit'])
+  }
+  function review(index: number) {
+    if (!result || busy) return
+    setPreview(null)
+    void run('正在核对摘录来源…', () => previewSource(scope, report, result, query, index), setPreview)
+  }
+  function save() {
+    if (!preview || busy) return
+    setPreview(null)
+    void run('正在复核并保存摘录…', () => saveSource(scope, preview),
+      () => setSaved(previous => [...previous, preview.selection.hit]))
+  }
+  return <section className="pg-source" aria-label="检索工作树源码">
+    <div className="pg-new">
+      <label>在本地源码中查找
+        <input type="search" autoComplete="off" autoCapitalize="none" spellCheck={false}
+          maxLength={128} placeholder="至少两个字符，区分大小写" value={text} disabled={busy}
+          onChange={event => { setText(event.currentTarget.value); clear() }}
+          onKeyDown={event => {
+            if (event.key !== 'Enter' || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return
+            event.stopPropagation()
+            event.preventDefault()
+            if (!event.repeat) search()
+          }} />
+      </label>
+      <button type="button" tabIndex={0} onClick={search} disabled={!enabled}>查找源码</button>
+    </div>
+    <small>仅查找 Git 已跟踪的本地源码和 Markdown。跳过隐藏、敏感和不支持的文件。检索不会向 Agent 发送内容。</small>
+    {query && !validSourceQuery(query) && <p>请输入至少两个字符，最多 128 字节。</p>}
+    {result && <>
+      <p role="status">{result.hits.length ? '显示 ' + result.hits.length + ' 处匹配' : '可显示的内容中未找到匹配'}
+        {result.limited && '。受文件大小或结果数量限制，仅检查或展示了部分内容'}</p>
+      <ul className="pg-list">
+        {result.hits.map((hit, hitIndex) => <li key={hit.path + ':' + hit.line}>
+          <details>
+            <summary tabIndex={0}><bdi>{hit.path}</bdi> · 第 {hit.line} 行</summary>
+            {preview?.selection.hit === hitIndex ? <>
+              <p>仅保存下面的快照到项目记录。请核对内容和来源，之后需要单独选择才会用于交接。</p>
+              <pre dir="ltr" className="pg-excerpt">{preview.text}</pre>
+              <div className="pg-tabs">
+                <button tabIndex={0} type="button" disabled={busy} onClick={save}>确认保存摘录</button>
+                <button tabIndex={0} type="button" disabled={busy} onClick={() => setPreview(null)}>取消摘录</button>
+              </div>
+            </> : <>
+              <pre dir="ltr">{hit.lines.map((line, index) =>
+                <span key={index} data-match={hit.first + index === hit.line}>
+                  <span aria-hidden="true">{hit.first + index} </span>{line}{'\n'}
+                </span>)}</pre>
+              {saved.includes(hitIndex) ? <small role="status">已保存到项目记录，未发送</small>
+                : !report.operation && !report.partial &&
+                  <button tabIndex={0} type="button" disabled={busy} onClick={() => review(hitIndex)}>预览项目摘录</button>}
+            </>}
+          </details>
+        </li>)}
+      </ul>
+    </>}
+  </section>
 }
 
 const proof = { verified: '身份已核对', missing: '未发现', changed: '有变化或无法核对' }
@@ -83,8 +180,8 @@ export function ProjectGitPanel({ projectId, boundAtMs, disabled, onBusy, onBoun
   const [report, setReport] = useState<GitReport | null>(null)
   const [recovery, setRecovery] = useState<GitRecovery | null>(null)
   const [interrupted, setInterrupted] = useState(false)
-  const [tab, setTab] = useState<'changes' | 'trees' | 'branches'>('changes')
-  const [patch, setPatch] = useState<Patch | null>(null)
+  const [tab, setTab] = useState<'changes' | 'trees' | 'branches' | 'source'>('changes')
+  const [patch, setPatch] = useState<GitPatch | null>(null)
   const [name, setName] = useState('')
   const [notice, setNotice] = useState('')
   const [progress, setProgress] = useState('')
@@ -196,6 +293,9 @@ export function ProjectGitPanel({ projectId, boundAtMs, disabled, onBusy, onBoun
           <button tabIndex={0} type="button" aria-pressed={tab === 'changes'} disabled={busy} onClick={() => chooseTab('changes')}>
             <Files size={14} aria-hidden="true" />文件改动 {report.changes.length}{report.truncated && '+'}
           </button>
+          <button tabIndex={0} type="button" aria-pressed={tab === 'source'} disabled={busy} onClick={() => chooseTab('source')}>
+            查找代码
+          </button>
           <button tabIndex={0} type="button" aria-pressed={tab === 'branches'} disabled={busy} onClick={() => chooseTab('branches')}>
             本地分支 {report.branches.length}{report.branchesPartial && '+'}
           </button>
@@ -207,6 +307,8 @@ export function ProjectGitPanel({ projectId, boundAtMs, disabled, onBusy, onBoun
         {report.partial && <p>部分工作树无法核对。仅列出可识别的同级登记。</p>}
         {report.hidden > 0 && <p>有 {report.hidden} 条敏感或无法安全检查的路径已隐藏。</p>}
         {report.truncated && <p>仅列出前 {report.changes.length} 项改动。</p>}
+        {tab === 'source' && <SourceSearch key={projectId + ':' + boundAtMs + ':' + report.snapshot} busy={busy}
+          scope={scope} report={report} run={run} />}
         {tab === 'branches' && <>
           {report.branchesPartial && <p>部分分支无法安全读取或超出列表上限。</p>}
           {!report.branches.length && <p>暂无可显示的本地分支。</p>}
@@ -230,12 +332,14 @@ export function ProjectGitPanel({ projectId, boundAtMs, disabled, onBusy, onBoun
                     if (patch?.change === index) { closePatch(); return }
                     focused.current = event.currentTarget
                     void run('正在核对文件差异…', () => gitDiff(scope, report, index),
-                      text => setPatch({ change: index, text }), ['Protected', 'Limit'])
+                      setPatch, ['Protected', 'Limit'])
                   }}>
                   <bdi>{file.path}</bdi>
                   <span>{changeLabel(file.status)}</span>
                 </button>
-                {patch?.change === index && <Diff patch={patch} onClose={closePatch} />}
+                {patch?.change === index && <Diff patch={patch} busy={busy} onClose={closePatch}
+                  onReview={verdict => void run('正在重新核对差异并保存意见…',
+                    () => reviewDiff(scope, report, patch, verdict), setPatch)} />}
               </li>
             ))}
           </ul>

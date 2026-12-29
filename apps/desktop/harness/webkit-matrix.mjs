@@ -80,6 +80,20 @@ function builtInStates() {
     list.push({ size: first, view: 'session', theme: 'dark', sidebar: 'expanded', drawer: 'closed', notice, empty: null, now: FIXTURE_NOW })
   }
   list.push({ size: first, view: 'session', theme: 'light', sidebar: 'expanded', drawer: 'closed', notice: null, empty: 'messages', now: FIXTURE_NOW })
+  // The entry state of a fresh install: the environment admits no Agent, so
+  // the guide answers instead of the composer. It lives on the app harness
+  // page rather than on the fixture, and the engine the app ships on has to
+  // show it as well: the guide is the first thing a new user meets.
+  for (const size of sizes) {
+    for (const theme of ['dark', 'light']) {
+      list.push({
+        size, theme, now: FIXTURE_NOW,
+        name: 'entry-' + size.width + 'x' + size.height + '-' + theme,
+        path: '/harness/index.html?agents=blocked',
+        expect: '.workbench-entry',
+      })
+    }
+  }
   return list
 }
 
@@ -199,7 +213,7 @@ function shoot(binary, target, state) {
       // hidden page gets one tick per second instead of twenty.
       const lagComparable = !state.lag ||
         (expectedTicks === 0 || (lag.ticks || 0) >= expectedTicks * 0.9)
-      resolve({ name: name(state), file: path.basename(png), lagComparable, ...measurement })
+      resolve({ name: name(state), file: path.basename(png), lagComparable, requestedTheme: state.theme || null, ...measurement })
     })
   })
 }
@@ -265,6 +279,11 @@ async function main() {
   const failed = results.states.filter(state =>
     state.error || state.overflowCount > 0 || state.scrollWidth > state.clientWidth ||
     state.harnessError ||
+    // The picture has to carry the theme the run asked for. The probe writes
+    // the preference before the shell reads it, so a picture of the wrong
+    // theme means the write did not reach the page, and the run says so
+    // instead of filing a dark picture under the name of a light one.
+    (state.requestedTheme && state.theme !== state.requestedTheme) ||
     // The fixture page announces its readiness. The real shell does not, so
     // there the mounted shell is the proof that the page came up.
     (state.harnessReady !== '1' && !state.shellPresent) ||

@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { ChevronUp, Code2, Orbit, Rocket, Settings, Sparkles, SquareTerminal, UserRound, Waves } from 'lucide-react'
+import { ChevronUp, Orbit, Rocket, Settings, Sparkles, SquareTerminal, UserRound, Waves } from 'lucide-react'
 import { GoogleAccount } from './GoogleAccount'
 import type { GoogleIdentityControls } from './googleIdentity'
 import { nativeMac } from './appearance'
@@ -21,7 +21,6 @@ const primary = [
   { id: 'deepseek-harness', Icon: Waves },
   { id: 'antigravity', Icon: Rocket },
   { id: 'minimax-code', Icon: Sparkles },
-  { id: 'cursor-agent', Icon: Code2 },
   { id: 'grok-build', Icon: Orbit },
 ] as const
 

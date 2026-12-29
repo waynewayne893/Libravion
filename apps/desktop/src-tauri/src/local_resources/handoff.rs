@@ -1,6 +1,6 @@
 //! An explicit one-message selection, separate from discovery and project
 //! bookmarks. Re-read only the exact approved projection. The final guard
-//! stores opaque IDs and a digest, never a copy of file or config contents.
+//! stores the recipient, opaque IDs and a digest, never file or config contents.
 use super::{preview, resolve_selection, Binding, Preview};
 use crate::{project_context::safe_text, Core, Ipc, Result};
 use rusqlite::{params, Connection};
@@ -12,7 +12,9 @@ use std::{
 };
 use tauri::{Manager, WebviewWindow};
 
-const CHANGED: &str = "项目资源已移除或版本已变，请在本地资源中重新选择。";
+const CHANGED: &str = "项目资源已移除或版本已变，请在本地资源中核对并更新。";
+const PRIVATE: &str =
+    "所选 Skill 来自其他 Agent 的专属目录。请使用当前 Agent 或共享目录中的 Skill。";
 const UNSAFE: &str =
     "无法安全读取所选内容。正文须为 16 KiB 内的普通 Markdown，请核对来源或仅选说明。";
 const LIMIT: &str = "每条消息最多附加 4 项资源，资源合计不超过 24 KiB。";
@@ -33,9 +35,52 @@ pub(crate) struct Choice {
     portion: Portion,
 }
 
+// Source comes from a fresh native lookup, never from the webview. A
+// project binding is a bookmark, not permission to send a private Skill
+// to another provider. A selected MCP declaration contains public names only.
+#[derive(Clone, Copy, Serialize, Deserialize)]
+enum Recipient {
+    Codex,
+    DeepSeek,
+    Antigravity,
+    MiniMax,
+}
+
+impl Recipient {
+    fn from_agent(agent: &str) -> std::result::Result<Self, &'static str> {
+        match agent {
+            "codex" => Ok(Self::Codex),
+            "deepseek-harness" | "dsh" => Ok(Self::DeepSeek),
+            "antigravity" => Ok(Self::Antigravity),
+            "minimax-code" => Ok(Self::MiniMax),
+            _ => Err("当前接入不支持附加项目资源。"),
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Codex => "Codex",
+            Self::DeepSeek => "DeepSeek Harness",
+            Self::Antigravity => "Antigravity",
+            Self::MiniMax => "MiniMax Code",
+        }
+    }
+
+    fn allows_skill(self, source: &str) -> bool {
+        source == "shared"
+            || matches!(
+                (self, source),
+                (Self::Codex, "codex")
+                    | (Self::DeepSeek, "deepseek")
+                    | (Self::Antigravity, "antigravity")
+            )
+    }
+}
+
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Proof {
+    recipient: Recipient,
     choices: Vec<Choice>,
     digest: [u8; 32],
 }
@@ -95,19 +140,32 @@ fn bound(db: &Connection, project: i64, choices: &[Choice]) -> Result<()> {
     Ok(())
 }
 
-fn selection(root: &Path, choice: &Choice) -> Result<super::Selection> {
+fn selection(
+    root: &Path,
+    recipient: Recipient,
+    choice: &Choice,
+) -> std::result::Result<super::Selection, &'static str> {
     let b = &choice.item;
     let selected = resolve_selection(root, &b.id, &b.revision).ok_or(CHANGED)?;
     if (selected.item.kind == "mcp") != b.server_id.is_some() {
-        return Err(CHANGED.into());
+        return Err(CHANGED);
+    }
+    if selected.item.kind == "skill" && !recipient.allows_skill(selected.item.source) {
+        return Err(PRIVATE);
     }
     Ok(selected)
 }
 
-pub(crate) fn confirm_read(window: &WebviewWindow, project: i64, choices: &[Choice]) -> Ipc<()> {
+pub(crate) fn confirm_read(
+    window: &WebviewWindow,
+    project: i64,
+    agent: &str,
+    choices: &[Choice],
+) -> Ipc<()> {
     if choices.is_empty() {
         return Ok(());
     }
+    let recipient = Recipient::from_agent(agent)?;
     let core = window.state::<Core>();
     let permitted = || -> Ipc<()> {
         if crate::provider_stats::no_provider_mode()
@@ -135,9 +193,12 @@ pub(crate) fn confirm_read(window: &WebviewWindow, project: i64, choices: &[Choi
     } else {
         crate::project_context::source_label(&project_name)
     };
-    let mut details = format!("项目 #{project} · {label}\n");
+    let mut details = format!(
+        "接收方 · {}\n项目 #{project} · {label}\n",
+        recipient.label()
+    );
     for choice in choices {
-        let selected = selection(&root, choice).map_err(|_| CHANGED)?;
+        let selected = selection(&root, recipient, choice)?;
         let portion = match choice.portion {
             Portion::Markdown => "Skill 说明和 Markdown 正文",
             Portion::Description => "仅 Skill 名称和说明",
@@ -145,7 +206,17 @@ pub(crate) fn confirm_read(window: &WebviewWindow, project: i64, choices: &[Choi
         };
         details.push_str(&format!(
             "\n{} · {} · {}",
-            selected.item.source, selected.item.name, portion
+            match selected.item.source {
+                "shared" => "共享目录",
+                "codex" => "Codex",
+                "deepseek" => "DeepSeek Harness",
+                "antigravity" => "Antigravity",
+                "cursor" => "Grok Build（旧版）",
+                "claude" => "Claude",
+                _ => return Err(CHANGED.into()),
+            },
+            selected.item.name,
+            portion
         ));
     }
     details.push_str("\n\n仅预览所选文本。确认附加并发送后，文本会保留在会话中并交给所选服务。不会安装 Skill 或启动 MCP。");
@@ -165,11 +236,11 @@ pub(crate) fn confirm_read(window: &WebviewWindow, project: i64, choices: &[Choi
     permitted()
 }
 
-fn render(root: &Path, choices: &[Choice]) -> Result<String> {
+fn render(root: &Path, recipient: Recipient, choices: &[Choice]) -> Result<String> {
     validate(choices)?;
     let mut result = String::new();
     for choice in choices {
-        let selected = selection(root, choice)?;
+        let selected = selection(root, recipient, choice)?;
         let source = selected.item.source;
         let preview = preview::inspect_selected(&selected).map_err(|_| UNSAFE)?;
         if !preview.allows(&choice.item) {
@@ -220,11 +291,14 @@ fn render(root: &Path, choices: &[Choice]) -> Result<String> {
 pub(crate) fn project(
     db: &Connection,
     project: i64,
+    agent: &str,
     choices: &[Choice],
 ) -> Result<(String, Vec<u8>)> {
+    let recipient = Recipient::from_agent(agent)?;
     bound(db, project, choices)?;
-    let text = render(&home()?, choices)?;
+    let text = render(&home()?, recipient, choices)?;
     let proof = Proof {
+        recipient,
         choices: choices.to_vec(),
         digest: Sha256::digest(text.as_bytes()).into(),
     };
@@ -235,7 +309,7 @@ pub(crate) fn project(
 // Check the files again at reservation, after the one-shot grant is spent.
 pub(crate) fn verify(bytes: &[u8]) -> Result<()> {
     let proof: Proof = serde_json::from_slice(bytes)?;
-    let text = render(&home()?, &proof.choices)?;
+    let text = render(&home()?, proof.recipient, &proof.choices)?;
     let digest: [u8; 32] = Sha256::digest(text.as_bytes()).into();
     if proof.digest != digest {
         return Err(CHANGED.into());

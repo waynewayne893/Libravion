@@ -10,6 +10,7 @@ for (const key of ['addEventListener', 'removeEventListener', 'dispatchEvent']) 
 
 const calls = []
 const callbacks = new Map()
+let onRequest
 let nextCb = 1
 globalThis.__TAURI_INTERNALS__ = {
   transformCallback(fn) {
@@ -27,7 +28,7 @@ globalThis.__TAURI_INTERNALS__ = {
     }
     const [mappedCmd, mappedArgs] = transportFixture(cmd, args)
     calls.push([mappedCmd, mappedArgs?.request?.op, mappedArgs?.request?.agent])
-    return { ok: true }
+    return onRequest ? onRequest(mappedArgs?.request) : { ok: true }
   },
 }
 
@@ -37,6 +38,7 @@ afterEach(async () => {
   if (screen) await act(async () => screen.unmount())
   screen = null
   calls.length = 0
+  onRequest = undefined
 })
 after(closeComponentServer)
 
@@ -135,8 +137,8 @@ test('MacAgentCard exposes MiniMax isolated login copy command without touching 
   assert.match(textOf(screen.root), /mcode --profile libravion-iso login/)
 })
 
-test('opted-in macOS Antigravity reports live quota and exposes workflow destination while Cursor/Grok remain excluded', async () => {
-  const { buildAgyManifest, buildCursorManifest, buildGrokManifest, agyIsolationGate } =
+test('opted-in macOS Antigravity reports live quota and exposes workflow destination while Grok and historical host keys remain excluded', async () => {
+  const { buildAgyManifest, buildGrokManifest, agyIsolationGate } =
     await loadDesktopModule('/src/agentCapability.ts')
   const { destinations } = await loadDesktopModule('/src/workflow/destination.ts')
 
@@ -160,7 +162,8 @@ test('opted-in macOS Antigravity reports live quota and exposes workflow destina
       },
     },
     quota: {
-      status: 'available',
+      status: 'ok',
+      runtimeId: 'rt-agy-1',
       sampledAt: 1798480000,
       buckets: [
         { group: 'Gemini Models', bucketId: 'g-week', bucketName: 'Weekly Limit Remaining', remainingPercent: 75, usedPercent: 25, disabled: false },
@@ -203,8 +206,11 @@ test('opted-in macOS Antigravity reports live quota and exposes workflow destina
   assert.equal(agyManifest.availability, 'ready')
   assert.equal(agyManifest.capabilities.plainTextChat, true)
   assert.equal(agyManifest.capabilities.quotaReporting, 'known')
+  const stale = buildAgyManifest({ state: { ...snap.agents.antigravity, runtime: 'rt-agy-2' },
+    catalog: null, isolation: gate.isolation, authStatus: 'signedIn' })
+  assert.notEqual(stale.capabilities.quotaReporting, 'known')
 
-  const cursorManifest = buildCursorManifest({
+  const grokManifest = buildGrokManifest({
     state: {
       ...snap.agents.antigravity,
       label: 'Cursor',
@@ -214,13 +220,12 @@ test('opted-in macOS Antigravity reports live quota and exposes workflow destina
     catalog: null,
     authStatus: null,
   })
-  const grokManifest = buildGrokManifest()
-  assert.equal(cursorManifest.capabilities.plainTextChat, false)
+  assert.equal(grokManifest.agentId, 'grok-build')
   assert.equal(grokManifest.capabilities.plainTextChat, false)
 
   const list = destinations({
     projectId: 1,
-    manifests: [agyManifest, cursorManifest, grokManifest],
+    manifests: [agyManifest, grokManifest],
     sessions: [
       { projectId: 1, sourceId: 'agy-s1', agentId: 'antigravity', title: 'AGY Review', status: 'idle', lifecycle: { archived: false, blocked: false } },
       { projectId: 1, sourceId: 'cur-s1', agentId: 'cursor-agent', title: 'Cursor Legacy', status: 'idle', lifecycle: { archived: false, blocked: false } },
@@ -235,4 +240,141 @@ test('opted-in macOS Antigravity reports live quota and exposes workflow destina
   assert.equal(list[0].agent, 'antigravity')
   assert.equal(list[0].available, true)
   assert.equal(list[0].target.model, 'gemini-4-neon')
+})
+
+const lifecycle = (phase, more = {}) => makePreview({
+  macLifecycle: { phase, authorized: true, ...more },
+})
+const mount = async (preview, refresh = async () => {}) => act(async () => {
+  const tree = React.createElement(AgentAccountCenter, baseProps(preview, refresh))
+  if (screen) screen.update(tree)
+  else screen = TestRenderer.create(tree)
+})
+const button = (action, key = 'antigravity') =>
+  screen.root.findAllByProps({ id: 'agent-account-' + action + '-' + key })[0]
+const press = async (action, key) => act(async () => button(action, key).props.onClick())
+const card = () => screen.root.findByProps({ 'aria-label': 'Antigravity 连接管理' })
+
+test('rejected handshake reads back the retained owner and suppresses a second launch or quota probe', async () => {
+  let refreshes = 0
+  const refresh = async () => {
+    refreshes++
+    screen.update(React.createElement(AgentAccountCenter, baseProps(lifecycle('owned', {
+      failure: 'ACP 初始化失败：ACP 等待超时',
+    }), refresh)))
+  }
+  onRequest = request => {
+    assert.equal(request.op, 'connect')
+    throw 'FAKE_PRIVATE stderr'
+  }
+  await mount(makePreview({ safeToStart: true, blocked: false, install: { available: true } }), refresh)
+  const staleConnect = button('connectPreview').props.onClick
+  await press('connectPreview')
+  assert.equal(refreshes, 1)
+  assert.match(textOf(card()), /进程仍在运行/)
+  assert.match(textOf(card()), /ACP 初始化失败：ACP 等待超时/)
+  assert.doesNotMatch(textOf(card()), /FAKE_PRIVATE|对话未启用|已连接|授权启用|读取模型与额度/)
+  for (const id of ['enableRuntime','disableRuntime','autoBind','select','connectPreview','inspectClient']) {
+    assert.equal(button(id), undefined, id)
+  }
+  await act(async () => { staleConnect() })
+  await press('refreshExit')
+  assert.equal(refreshes, 2)
+  assert.deepEqual(calls.map(([,op]) => op), ['connect'])
+  onRequest = request => { assert.equal(request.op, 'disconnect'); throw 'FAKE_PRIVATE' }
+  await press('disconnectPreview')
+  assert.equal(refreshes, 3)
+  assert.deepEqual(calls.map(([,op]) => op), ['connect','disconnect'])
+  assert.doesNotMatch(textOf(card()), /FAKE_PRIVATE|已断开/)
+  assert.ok(button('disconnectPreview'))
+})
+
+test('status never issues an exit command and a stale witness cannot apply to another snapshot', async () => {
+  let reads = 0
+  const refresh = async () => { reads++ }
+  const ticket = 'a'.repeat(64)
+  let request
+  onRequest = r => { request = r; return {} }
+  await mount(lifecycle('witness', { ticket }), refresh)
+  const stale = button('reconcileExit').props.onClick
+  assert.match(textOf(card()), /旧版退出待核对/)
+  assert.equal(button('disconnectPreview'), undefined)
+  await press('refreshExit')
+  assert.equal(request, undefined)
+  await press('reconcileExit')
+  assert.deepEqual(request, { op: 'reconcileExit', agent: 'antigravity', ticket })
+  await mount(lifecycle('reboot'), refresh)
+  assert.equal(button('reconcileExit'), undefined)
+  assert.match(textOf(card()), /等待重启 Mac/)
+  await act(async () => { stale() })
+  assert.equal(calls.length, 1)
+  await mount(lifecycle('ready', { ticket: 'b'.repeat(64) }), refresh)
+  assert.match(textOf(card()), /归档已核对记录/)
+  await press('reconcileExit')
+  assert.equal(request.ticket, 'b'.repeat(64))
+  assert.equal(reads, 3)
+  assert.equal(calls.length, 2)
+})
+
+test('unknown, orphaned and invalid records only expose status, retained owners expose disconnect', async () => {
+  for (const phase of ['unknown','orphan','connecting','future','witness','ready']) {
+    await mount(lifecycle(phase, { ticket: 'bad-ticket' }))
+    const actions = card().findAllByType('button').map(b => b.props.id)
+    assert.deepEqual(actions, ['agent-account-refreshExit-antigravity'], phase)
+    assert.doesNotMatch(textOf(card()), /对话未启用|已连接|可对话/)
+  }
+  for (const phase of ['owned','unconfirmed','settled']) {
+    await mount(lifecycle(phase))
+    assert.ok(button('disconnectPreview'))
+    assert.ok(button('refreshExit'))
+    assert.equal(button('enableRuntime'), undefined)
+  }
+  assert.deepEqual(calls, [])
+})
+
+test('a clean failed handshake is distinct from opt-out and allows only explicit reconnect', async () => {
+  const error = 'ACP 版本核验失败，Antigravity CLI 未在已核验清单内。'
+  const snap = makePreview({ safeToStart:true, blocked:false, install:{available:true},
+    macLifecycle: { phase: 'failed', authorized:true, failure:error } })
+  await mount(snap)
+  assert.match(textOf(card()),/连接失败/)
+  assert.match(textOf(card()),/版本核验失败/)
+  assert.equal(button('disconnectPreview'), undefined)
+  assert.equal(button('enableRuntime'), undefined)
+  assert.deepEqual(calls, [])
+  const { macConnectionIssue } = await loadDesktopModule('/src/macRuntimeRecovery.ts')
+  assert.match(macConnectionIssue(snap.agents.antigravity), /上次连接失败/)
+  assert.match(macConnectionIssue(lifecycle('unconfirmed').agents.antigravity), /退出待核对/)
+  assert.equal(macConnectionIssue(lifecycle('connected').agents.antigravity), '')
+  await press('connectPreview')
+  assert.deepEqual(calls.map(([,op]) => op), ['connect'])
+})
+
+test('Grok Build recovery uses its only public identity and never opens a session', async () => {
+  const snap = makePreview()
+  snap.agents['cursor-agent'] = { ...snap.agents.antigravity, label:'Grok Build',
+    macLifecycle: {phase:'ready',ticket:'c'.repeat(64),authorized:true} }
+  await mount(snap)
+  await press('reconcileExit','grok-build')
+  assert.deepEqual(calls, [['native_preview_request','reconcileExit','cursor-agent']])
+})
+
+test('a missing, stale or billing-blocked snapshot cannot present an enabled chat', async () => {
+  const snapshot = makePreview()
+  delete snapshot.agents.antigravity
+  await mount(snapshot)
+  assert.equal(button('enableRuntime'), undefined)
+  assert.match(textOf(card()), /状态待核对/)
+  await mount(makePreview({ reason: '无法确认 ACP 进程已退出，保留所有权并暂停重连与更新。' }))
+  assert.equal(button('enableRuntime'), undefined)
+  assert.ok(button('refreshExit'))
+  const blocked = makePreview()
+  blocked.agents.dsh = { ...blocked.agents.antigravity, label:'DeepSeek Harness', connected:true, blocked:false,
+    safeToStart:true, sendBlockedReason:'订阅未核实，按量付费未获授权。',
+    macLifecycle:{ phase:'connected', authorized:true } }
+  await mount(blocked)
+  const dsh = screen.root.findByProps({ 'aria-label': 'DeepSeek Harness 连接管理' })
+  assert.match(textOf(dsh), /仅已握手/)
+  assert.match(textOf(dsh), /按量付费未获授权/)
+  assert.doesNotMatch(textOf(dsh), /可对话|开始对话/)
 })

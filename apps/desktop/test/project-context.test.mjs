@@ -18,7 +18,8 @@ const { Alpha2App } = await loadDesktopModule('/src/Alpha2App.tsx')
 const { HomeComposer } = await loadDesktopModule('/src/HomeComposer.tsx')
 after(closeComponentServer)
 
-const scope = { projectId: 7, scope: 'new:7:codex', agentId: 'codex', modelId: 'alpha', text: '继续接续' }
+const route = { runtimeId: 'codex-synthetic', catalogEpoch: 4, effort: null }
+const scope = { route, projectId: 7, scope: 'new:7:codex', agentId: 'codex', modelId: 'alpha', text: '继续接续' }
 const ref = { id: '1'.repeat(32), version: 2 }
 const task = '【Libravion · 项目交接 v1】\n已核对工作区。\n\n本次任务\n继续接续'
 const fixture = {
@@ -183,7 +184,7 @@ test('one-shot handoff resolves exact bytes once for a verified new chat, withou
   assert.equal(calls.some(e => e.op === 'redeem'), false)
   assert.equal(calls.some(e => e.op === 'sources'), false)
   assert.deepEqual(calls.find(e => e.op === 'confirm'), {
-    projectId: 7, op: 'confirm', destination: { agentId: 'codex', modelId: 'alpha', text: '继续接续' },
+    projectId: 7, op: 'confirm', destination: { route, agentId: 'codex', modelId: 'alpha', text: '继续接续' },
     items: [ref], ticket: 'unconfirmed', preview: task,
   })
   const submit = h.state.take
@@ -224,6 +225,26 @@ test('changing text, model, agent, project or leaving the composer cannot transf
   assert.equal(calls.some(e => e.op === 'redeem'), false)
 })
 
+test('an attachment needs a new confirmation after a runtime, catalog or effort change', async t => {
+  const calls = host(t)
+  const h = await mount(t)
+  for (const current of [{ ...route, runtimeId: 'other' }, { ...route, catalogEpoch: 5 },
+    { ...route, effort: 'high' }, null]) {
+    await attach(h.root)
+    await h.update({ ...scope, route: { ...route } })
+    assert.equal(h.state.blocked, false)
+    const old = h.state.take
+    await h.update({ ...scope, route: current })
+    assert.equal(old(), null)
+    await h.update(scope)
+    assert.equal(h.state.blocked, true)
+    assert.equal(h.state.take(), null)
+    await act(async () => { label(h.root, '移除本次交接').props.onClick() })
+  }
+  assert.equal(calls.filter(e => e.op === 'discard' && e.ticket === 'approved').length, 4)
+  assert.equal(calls.some(e => e.op === 'redeem'), false)
+})
+
 test('late replies from a previous project are ignored even after returning to its original ID', async t => {
   let finish
   const calls = host(t, request => {
@@ -245,10 +266,11 @@ test('late replies from a previous project are ignored even after returning to i
 test('resolver rejects identity changes, IPC ambiguity and any altered native preview without a fallback', async t => {
   const calls = host(t, request => { if (request.op === 'redeem') return { message: 'unexpected payload' } })
   const handoff = () => ({
-    projectId: 7, destination: { agentId: 'codex', modelId: 'alpha', text: '继续接续' },
+    projectId: 7, destination: { route, agentId: 'codex', modelId: 'alpha', text: '继续接续' },
     items: [ref], ticket: 'confirmed', preview: task,
   })
-  for (const patch of [{ projectId: 8 }, { agentId: 'deepseek-harness' }, { modelId: 'other' }, { text: 'new' }, { sessionId: '' }]) {
+  for (const patch of [{ projectId: 8 }, { agentId: 'deepseek-harness' }, { modelId: 'other' }, { text: 'new' }, { sessionId: '' },
+    { route: null }, { route: { ...route, catalogEpoch: 9 } }, { route: { ...route, runtimeId: 'replacement' } }]) {
     await assert.rejects(resolveProjectHandoff(handoff(), { ...scope, sessionId: '89', ...patch }))
   }
   assert.equal(calls.some(e => e.op === 'redeem'), false)
@@ -271,6 +293,7 @@ async function workspace(t, overrides) {
   const props = {
     light: false, sessions: [], groups: [], activeSessionKey: null,
     projects: [{ id: 7, name: '演示项目' }], activeProjectId: 7, destination: { view: 'project', projectId: 7 },
+    contextRoute: () => route,
     manifests: [manifest('codex', 'alpha'), manifest('deepseek-harness', 'beta')],
     pendingDecisions: [], codexView: null, previewView: null, previewNotice: null,
     capabilityState: { status: 'loading' }, ...overrides,
@@ -511,8 +534,8 @@ test('unbound projects guide users to bind a folder without offering file operat
   assert.deepEqual(calls.map(c => c.op), ['list'])
 })
 
-function resourceContext(t, intercept) {
-  const skill = { id: '1'.repeat(64), revision: '2'.repeat(64), name: 'docs', kind: 'skill', source: 'shared', bytes: 180, modifiedAt: null }
+function resourceContext(t, intercept, source = 'shared') {
+  const skill = { id: '1'.repeat(64), revision: '2'.repeat(64), name: 'docs', kind: 'skill', source, bytes: 180, modifiedAt: null }
   const hidden = { ...skill, id: '3'.repeat(64), name: 'hidden-name' }
   const stale = { ...skill, id: '4'.repeat(64), name: 'old-version' }
   const mcp = { ...skill, id: '5'.repeat(64), kind: 'mcp', source: 'cursor', name: 'mcp.json' }
@@ -560,7 +583,7 @@ test('a new session explicitly selects just the reviewed skill and MCP declarati
   assert.equal(label(h.root, '附加 共享目录 · docs').props.value, '')
   await change(h.root, '附加 共享目录 · docs', 'description')
   await change(h.root, '附加 共享目录 · docs', 'markdown')
-  await act(async () => label(h.root, '查看公开信息 Cursor · mcp.json').props.onClick())
+  await act(async () => label(h.root, '查看公开信息 Grok Build（旧版） · mcp.json').props.onClick())
   assert.doesNotMatch(textOf(h.root), /not-chosen|edit_notes/)
   await act(async () => { label(h.root, '仅附加声明 docs-service').props.onChange({ target: { checked: true } }) })
   assert.equal(events.length, 1)
@@ -585,6 +608,31 @@ test('a new session explicitly selects just the reviewed skill and MCP declarati
     assert.doesNotMatch(JSON.stringify(event.destination), /writer|整理发布说明|read_notes|mcp\.json/)
   }
   assert.equal(calls.length, 4)
+})
+
+test('private Skill controls and cached previews stay with their source Agent; public MCP declarations stay separate', async t => {
+  const { calls } = resourceContext(t, undefined, 'codex')
+  const h = await mount(t)
+  await click(h.root, '项目上下文')
+  await click(h.root, '选择项目 Skill 或 MCP')
+  await act(async () => label(h.root, '查看公开信息 Codex · docs').props.onClick())
+  const old = label(h.root, '附加 Codex · docs').props.onChange
+  await change(h.root, '附加 Codex · docs', 'markdown')
+  assert.equal(button(h.root, '预览交接').props.disabled, false)
+  const before = calls.length
+  await h.update({ ...scope, agentId: 'deepseek-harness' })
+  await click(h.root, '项目上下文')
+  await click(h.root, '选择项目 Skill 或 MCP')
+  await act(async () => old({ target: { value: 'markdown' } }))
+  assert.equal(calls.length, before + 2)
+  assert.doesNotMatch(textOf(h.root), /Codex · docs|整理发布说明/)
+  assert.match(textOf(h.root), /略过 1 项其他 Agent 的专属 Skill/)
+  assert.equal(button(h.root, '预览交接').props.disabled, true)
+  await act(async () => label(h.root, '查看公开信息 Grok Build（旧版） · mcp.json').props.onClick())
+  assert.match(textOf(h.root), /docs-service/)
+  await h.update({ ...scope, agentId: 'grok-build' })
+  await click(h.root, '项目上下文')
+  assert.doesNotMatch(textOf(h.root), /选择项目 Skill|docs-service/)
 })
 
 test('reloading removes picks, and no result or detached selection can cross project changes', async t => {

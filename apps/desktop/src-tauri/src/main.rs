@@ -10,6 +10,8 @@ mod mac_desktop;
 #[cfg(target_os = "macos")]
 mod mac_settings;
 #[cfg(target_os = "macos")]
+mod mac_update_bundle;
+#[cfg(target_os = "macos")]
 mod local_resources;
 #[cfg(target_os = "macos")]
 mod mac_directory;
@@ -45,6 +47,7 @@ mod stop;
 mod store;
 mod tier1a_ipc;
 mod session_lifecycle;
+mod project_archive;
 mod project_folder;
 mod project_git;
 mod workflow;
@@ -72,13 +75,19 @@ struct Core {
 impl Core {
     fn db(&self) -> Ipc<std::sync::MutexGuard<'_, Store>> {
         self.updates.check_workspace()?;
-        self.db.lock().map_err(|_| "工作区已锁定".to_owned())
+        let store = self.db.lock().map_err(|_| "工作区已锁定".to_owned())?;
+        self.updates.admit_workspace()?;
+        store.verify_owner()?;
+        Ok(store)
     }
 }
 #[tauri::command]
 fn workspace(window: tauri::WebviewWindow, core: State<'_, Core>, edit: Option<Edit>) -> Ipc<Value> {
     // Keep the same registry → DB order as execute/reconcile, including the
     // gap before a live turn has acquired a SQLite reservation.
+    if matches!(&edit, Some(Edit::ProjectArchive(_))) {
+        only_main_window(&window)?;
+    }
     let _lifecycle = if matches!(
         &edit,
         Some(Edit::SessionLifecycle(_) | Edit::RenameSession { .. })
@@ -95,7 +104,9 @@ fn workspace(window: tauri::WebviewWindow, core: State<'_, Core>, edit: Option<E
     };
     let mut db = core.db()?;
     match edit {
-        Some(action) => db.edit(action),
+        Some(action) => project_context::edit_workspace(
+            &mut db, &window.state::<native_preview::Host>(), action,
+        ),
         None => db.snapshot(),
     }
     .map_err(|e| e.to_string())
@@ -289,14 +300,15 @@ async fn github_mcp_call(
     window: tauri::WebviewWindow,
     core: State<'_, Core>,
     request: github_mcp::ToolCallRequest,
-) -> Ipc<github_mcp::GithubReadResult> {
+    expected_revision: i64,
+) -> Ipc<github_mcp::VerifiedRead> {
     only_main_window(&window)?;
     if provider_stats::no_provider_mode() {
         return Err("offline".into());
     }
     let authorized = {
         let db = core.db()?;
-        github_mcp::authorize_call(&db, &request).map_err(|e| e.code.to_owned())?
+        github_mcp::authorize_revision(&db, &request, expected_revision).map_err(|e| e.code.to_owned())?
     };
     let hold = core.updates.begin_agent_operation().map_err(|_| "busy")?;
     tauri::async_runtime::spawn_blocking(move || {
@@ -313,14 +325,16 @@ async fn github_mcp_call(
         {
             recheck().map_err(|e| e.code.to_owned())?;
             let message = format!(
-                "使用本机 GitHub CLI 登录，通过官方 GitHub MCP 只读端点读取 {}。\n本次操作为 {}。{}不会上传工作区文件。",
+                "使用本机 GitHub CLI 登录，通过官方 GitHub MCP 只读端点读取 {}。\n先核对工具列表，再调用一次 {}。{}不会上传工作区文件。",
                 authorized.repository, authorized.tool, authorized.read_scope(),
             );
             let (send, receive) = std::sync::mpsc::sync_channel(1);
             window.run_on_main_thread(move || {
                 let _ = send.send(mac_desktop::dialog("允许本次 GitHub 读取？", &message, Some("读取一次")));
             }).map_err(|_| "busy")?;
-            if !receive.recv().unwrap_or(false) { return Err("cancelled".to_string()) }
+            if !receive.recv_timeout(std::time::Duration::from_secs(120)).unwrap_or(false) {
+                return Err("cancelled".to_string());
+            }
         }
         github_mcp::call_live_guarded(&authorized, recheck).map_err(|e| e.code.to_owned())
     })
@@ -472,6 +486,14 @@ fn collect_update_tasks(app: &tauri::AppHandle) -> Vec<String> {
     #[cfg(target_os = "macos")]
     let tasks = {
         let mut tasks = tasks;
+        if app.state::<native_preview::Host>().mac_personal_update_blocked() {
+            tasks.push("请先断开本机 Agent 并核对进程退出。".into());
+        }
+        if app.state::<local_resources::mcp_inspect::Host>().active()
+            || local_resources::mcp_inspect::blocks_update(&app.state::<Core>().data_root)
+        {
+            tasks.push("本地 MCP 核对仍在进行，或上次退出未确认".into());
+        }
         if let Some(blocker) = human_terminal::update_blocker(&app.state::<Core>()) {
             tasks.push(blocker.into());
         }
@@ -489,6 +511,12 @@ fn updater_status_value(app: &tauri::AppHandle) -> Ipc<Value> {
     #[cfg(target_os = "macos")]
     if let Some(build) = option_env!("LIBRAVION_BUILD_NUMBER") {
         object.insert("currentBuild".into(), json!(build));
+    }
+    #[cfg(target_os = "macos")]
+    if app.state::<local_resources::mcp_inspect::Host>().active() {
+        object.insert("mcpInspection".into(), json!("active"));
+    } else if local_resources::mcp_inspect::blocks_update(&app.state::<Core>().data_root) {
+        object.insert("mcpInspection".into(), json!("unsettled"));
     }
     object.insert(
         "activeTasks".into(),
@@ -555,6 +583,14 @@ async fn download_and_launch(
         .await
         .map_err(|_| "下载中断或更新包未通过签名校验。当前应用未更改，请检查网络后重新检查更新。".to_string())?;
     updates::verify_downloaded_bytes(&bytes, &info.sha256).map_err(|e| e.to_string())?;
+    #[cfg(target_os = "macos")]
+    mac_update_bundle::verify(
+        &bytes,
+        &info.version,
+        update.raw_json["platforms"]["darwin-aarch64"]["build"].as_u64(),
+        &info.commit,
+        &updates::configured_pubkey(),
+    )?;
 
     // The hold has blocked new operations since before the download. Probe
     // once more immediately before replacing anything, in case an external
@@ -571,12 +607,19 @@ async fn download_and_launch(
             .create_snapshot(kind, &from, &info.version, &core.db)
             .map_err(|e| format!("创建更新前快照失败，已取消更新：{e}"))?
     };
+    // Copying the workspace can take time. Keep a newly busy or detached
+    // database out of the pending transition, even after snapshot publication.
+    let active = collect_update_tasks(app);
+    if !active.is_empty() {
+        return Ok(blocked_update(active));
+    }
     updates::mark_update_pending(service, kind, &from, &info.version, &snapshot)
         .map_err(|e| format!("保存更新恢复状态失败，已取消更新：{e}"))?;
     let _ = events.send(json!({ "phase": "installing", "version": info.version }));
     match update.install(&bytes) {
         Ok(()) => {
             let _ = events.send(json!({ "phase": "restarting", "version": info.version }));
+            service.installed_for_restart()?;
             app.restart()
         }
         Err(error) => {
@@ -598,6 +641,7 @@ async fn updater_install(
     app: tauri::AppHandle,
     channel: String,
     version: String,
+    expected: updates::ExpectedPackage,
     events: Channel<Value>,
 ) -> Ipc<Value> {
     #[cfg(target_os = "macos")]
@@ -614,7 +658,7 @@ async fn updater_install(
         drop(hold);
         return Ok(blocked_update(active));
     }
-    let (update, info) = match service.candidate_for(channel, &version) {
+    let (update, info) = match service.candidate_for(channel, &version, &expected) {
         Ok(candidate) => candidate,
         Err(error) => {
             drop(hold);
@@ -726,6 +770,7 @@ fn is_entry(url: &Url) -> bool {
 fn coordinate_window_close(
     close_dsh: impl FnOnce() -> bool,
     close_preview: impl FnOnce() -> bool,
+    restore_preview: impl FnOnce(),
     close_registry: impl FnOnce() -> bool,
     auth_host: &agent_auth::Host,
     clear_google: impl FnOnce(),
@@ -737,9 +782,11 @@ fn coordinate_window_close(
         return false;
     }
     if !close_registry() {
+        restore_preview();
         return false;
     }
     if !auth_host.close() {
+        restore_preview();
         return false;
     }
     clear_google();
@@ -751,13 +798,27 @@ fn close_workspace(window: &impl tauri::Manager<tauri::Wry>) -> bool {
     let preview = window.state::<native_preview::Host>();
     let core = window.state::<Core>();
     let auth = window.state::<agent_auth::Host>();
+    let hold = match core.updates.begin_close(&core.db) {
+        Ok(Some(hold)) => hold,
+        Ok(None) => return true,
+        Err(()) => return false,
+    };
     #[cfg(target_os = "macos")]
     let terminal = window.state::<human_terminal::Host>();
     #[cfg(target_os = "macos")]
-    if !terminal.begin_close(&core) { return false; }
+    let inspections = window.state::<local_resources::mcp_inspect::Host>();
+    #[cfg(target_os = "macos")]
+    {
+        if !inspections.begin_close() { return false; }
+        if !terminal.begin_close(&core) {
+            inspections.resume();
+            return false;
+        }
+    }
     let closed = coordinate_window_close(
         || dsh.close(),
         || preview.close(),
+        || preview.resume_after_refused_close(),
         || match core.registry.try_lock() {
             Ok(mut registry) => registry.close("window").is_ok(),
             Err(_) => false,
@@ -766,7 +827,13 @@ fn close_workspace(window: &impl tauri::Manager<tauri::Wry>) -> bool {
         || google_identity::clear_on_close(window),
     );
     #[cfg(target_os = "macos")]
-    if !closed { terminal.resume(); }
+    if !closed {
+        terminal.resume();
+        inspections.resume();
+    }
+    if closed {
+        hold.commit();
+    }
     closed
 }
 
@@ -829,10 +896,11 @@ fn main() {
             native_preview::mac_personal_acp::enable_mac_agent_runtime,
             #[cfg(target_os = "macos")]
             native_preview::mac_personal_acp::disable_mac_agent_runtime,
-            #[cfg(target_os = "macos")]
-            native_preview::mac_personal_acp::mac_personal_acp_request,
+            // The main native_preview Host is the sole production ACP dispatch.
             #[cfg(target_os = "macos")]
             local_resources::mcp_inspect::inspect_local_mcp,
+            #[cfg(target_os = "macos")]
+            local_resources::mcp_inspect::reconcile_local_mcp,
             #[cfg(target_os = "macos")]
             mac_environment::choose_local_cli,
             #[cfg(target_os = "macos")]
@@ -914,6 +982,8 @@ fn main() {
             app.manage(engineering::Workbench::default());
             #[cfg(target_os = "macos")]
             app.manage(human_terminal::Host::default());
+            #[cfg(target_os = "macos")]
+            app.manage(local_resources::mcp_inspect::Host::default());
             #[cfg(target_os = "macos")]
             app.manage(native_preview::mac_personal_acp::MacPersonalAcpHost::new());
             #[cfg(target_os = "macos")]
@@ -997,11 +1067,21 @@ fn main() {
             #[cfg(target_os = "macos")]
             if let tauri::RunEvent::ExitRequested { api, .. } = &_event {
                 if let Some(window) = _app.get_webview_window("main") {
-                    if !close_workspace(&window) { api.prevent_exit(); }
+                    if !close_workspace(&window) {
+                        api.prevent_exit();
+                        if window.is_visible().unwrap_or(false) {
+                            mac_desktop::close_refused();
+                        }
+                    }
+                } else if let Some(host) = _app.try_state::<local_resources::mcp_inspect::Host>() {
+                    if !host.begin_close() { api.prevent_exit(); }
                 }
             }
             #[cfg(target_os = "macos")]
             if matches!(_event, tauri::RunEvent::Exit) {
+                if let Some(host) = _app.try_state::<local_resources::mcp_inspect::Host>() {
+                    let _ = host.begin_close();
+                }
                 if let Some(terminal) = _app.try_state::<human_terminal::Host>() {
                     terminal.shutdown();
                 }
@@ -1126,30 +1206,109 @@ mod tests {
         }
     }
 
+    fn isolated_core() -> Core {
+        Core {
+            db: Mutex::new(Store::open(std::path::Path::new(":memory:")).unwrap()),
+            updates: updates::test_service(),
+            control: Default::default(),
+            registry: std::sync::Arc::new(Mutex::new(Registry {
+                codex: None,
+                connection: None,
+                catalog_epoch: 1,
+                #[cfg(target_os = "macos")]
+                mac_pin: None,
+                #[cfg(target_os = "macos")]
+                mac_generation: 0,
+            })),
+            cwd: Default::default(),
+            data_root: Default::default(),
+        }
+    }
+
+    #[test]
+    fn update_hold_excludes_ordinary_workspace_edits() {
+        let core = isolated_core();
+        let hold = core.updates.acquire_update_hold().unwrap();
+        let edit = || core.db()?.edit(Edit::Project { name: "paper".into() }).map_err(|e| e.to_string());
+        assert!(edit().is_err());
+        drop(hold);
+        assert!(edit().is_ok());
+        assert_eq!(core.db().unwrap().snapshot().unwrap()["projects"].as_array().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn shutdown_is_atomic_with_admission_and_reversible_on_refusal() {
+        let core = isolated_core();
+        let close = || core.updates.begin_close(&core.db);
+        let task = core.updates.begin_agent_operation().unwrap();
+        assert!(close().is_err());
+        drop(task);
+        let update = core.updates.acquire_update_hold().unwrap();
+        assert!(close().is_err());
+        assert!(core.updates.installed_for_restart().is_err());
+        drop(update);
+        // A late edit cannot overlap the last write or latch the UI shut.
+        let edit = core.db().unwrap();
+        assert!(close().is_err());
+        edit.0.execute_batch("BEGIN IMMEDIATE").unwrap();
+        drop(edit);
+        assert!(close().is_err());
+        core.db().unwrap().0.execute_batch("ROLLBACK").unwrap();
+
+        let first = close().unwrap().unwrap();
+        assert!(core.db().is_err());
+        assert!(core.updates.begin_agent_operation().is_err());
+        assert!(core.updates.acquire_update_hold().is_err());
+        assert!(close().is_err());
+        drop(first);
+        assert!(core.db().is_ok());
+        assert!(core.updates.begin_agent_operation().is_ok());
+        close().unwrap().unwrap().commit();
+        assert!(close().unwrap().is_none());
+        assert!(core.db().is_err());
+        assert!(core.updates.begin_agent_operation().is_err());
+    }
+
+    #[test]
+    fn refused_window_close_restores_preview_admission_without_restarting() {
+        let auth = agent_auth::Host::new(false, false);
+        let root = app_data::fixture_dir("preview-retry");
+        let preview = native_preview::Host::new(root.clone());
+        let closed = || preview.handle_ipc(native_preview::Request::Status {}, |_| {}).unwrap()["closed"].clone();
+        assert!(!coordinate_window_close(|| true, || preview.close(), || preview.resume_after_refused_close(), || false, &auth, || panic!()));
+        assert_eq!(closed(), false);
+        assert!(!auth.is_closed());
+        assert!(coordinate_window_close(|| true, || preview.close(), || preview.resume_after_refused_close(), || true, &auth, || {}));
+        assert_eq!(closed(), true);
+        assert!(auth.is_closed());
+        drop(preview);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
     #[test]
     fn window_close_refused_by_other_runtime_leaves_agent_auth_host_usable_and_retryable() {
         let auth = agent_auth::Host::new(false, false);
         let mut google_cleared = false;
 
         // DSH refuses close -> auth host stays open and usable.
-        assert!(!coordinate_window_close(|| false, || true, || true, &auth, || google_cleared = true));
+        assert!(!coordinate_window_close(|| false, || true, || {}, || true, &auth, || google_cleared = true));
         assert!(!auth.is_closed());
         assert!(!google_cleared);
         assert!(auth.handle(agent_auth::Request::Status {}).is_ok());
 
         // Preview refuses close -> auth host stays open and usable.
-        assert!(!coordinate_window_close(|| true, || false, || true, &auth, || google_cleared = true));
+        assert!(!coordinate_window_close(|| true, || false, || {}, || true, &auth, || google_cleared = true));
         assert!(!auth.is_closed());
         assert!(!google_cleared);
 
         // Registry refuses close -> auth host stays open and usable.
-        assert!(!coordinate_window_close(|| true, || true, || false, &auth, || google_cleared = true));
+        assert!(!coordinate_window_close(|| true, || true, || {}, || false, &auth, || google_cleared = true));
         assert!(!auth.is_closed());
         assert!(!google_cleared);
         assert!(auth.handle(agent_auth::Request::Status {}).is_ok());
 
         // Retry succeeds once every runtime confirms shutdown.
-        assert!(coordinate_window_close(|| true, || true, || true, &auth, || google_cleared = true));
+        assert!(coordinate_window_close(|| true, || true, || {}, || true, &auth, || google_cleared = true));
         assert!(auth.is_closed());
         assert!(google_cleared);
     }

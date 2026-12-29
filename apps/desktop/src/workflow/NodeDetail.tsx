@@ -1,3 +1,5 @@
+import { githubKind } from './evidence'
+import { linkedSession } from './destination'
 import { useState } from 'react'
 import { conversationText } from '../conversationText'
 import type { Action, Agent, Flow, NodeRun, NodeSpec, SendSelection, WorkflowPanelProps } from './contract'
@@ -21,7 +23,13 @@ type Args = Pick<WorkflowPanelProps, 'onOpenSession' | 'sessions'> & {
 }
 
 export function Evidence({ items }: { items: string[] }) {
-  return <ul className="wf-evidence">{items.map((item, index) => <li key={index}><code>{conversationText(item)}</code></li>)}</ul>
+  return <ul className="wf-evidence">{items.map((item, index) => {
+    const kind = githubKind(item)
+    return <li key={index}>
+      {kind && <small>{kind} · 未核验远端状态　</small>}
+      <code>{conversationText(item)}</code>
+    </li>
+  })}</ul>
 }
 
 function Isolation({ flow, run, disabled, change }: Pick<Args, 'flow' | 'run' | 'disabled' | 'change'>) {
@@ -71,6 +79,19 @@ function Actions({ flow, node, run, disabled, pending, sessions, send, change }:
     <button tabIndex={0} type="button" disabled={disabled || !allowed('reconcile')} onClick={() => act('reconcile')}>核对请求结果</button>
     <Isolation key={run.requestId} flow={flow} run={run} disabled={disabled || !allowed('reconcile')} change={change} />
   </div>
+  if (node.kind === 'approval' && run.state === 'done' && allowed('revoke')) {
+    if (!stop) return <button tabIndex={0} type="button" disabled={disabled} onClick={() => setStop(true)}>撤销批准</button>
+    return <div className="wf-note wf-stack">
+      <p>撤销将停止整个流程的后续派发，原决定保留。已发送的任务仍须到关联会话核对和停止。</p>
+      <TextField label="撤销原因" value={note} onChange={setNote} disabled={disabled} rows={2} limit={512} />
+      <div className="lr-toolbar">
+        <button tabIndex={0} type="button" onClick={() => { setStop(false); setNote('') }}>保留批准</button>
+        <button tabIndex={0} type="button" className="wf-danger"
+          disabled={disabled || !note.trim() || lengthOf(note) > 512}
+          onClick={() => act('revoke', note.trim())}>确认撤销并停止派发</button>
+      </div>
+    </div>
+  }
   if (flow.state === 'unknown') return null
   if (flow.state === 'draft' || flow.state === 'done' || flow.state === 'stopped') return null
 
@@ -134,7 +155,7 @@ function Actions({ flow, node, run, disabled, pending, sessions, send, change }:
 
 export function NodeDetail(props: Args) {
   const { flow, node, run, sessions, onOpenSession, choose } = props
-  const linked = sessions.find(item => item.id === run.sessionId && item.agent === node.agent)
+  const linked = linkedSession(sessions, node.agent, run.sessionId)
   return <section className="lr-detail wf-stack" aria-label="节点详情">
     <div className="wf-line">
       <strong>{node.title}</strong>
@@ -187,6 +208,6 @@ export function NodeDetail(props: Args) {
       <button tabIndex={0} type="button" disabled={!linked} onClick={() => linked && onOpenSession(linked.agent, linked.id)}>打开会话</button>
     </div>}
     <Replanning {...props} key={flow.revision + ':' + node.id} />
-    <Actions {...props} key={JSON.stringify([node.id, node.agent, run.state, run.attempt])} />
+    <Actions {...props} key={JSON.stringify([flow.id, node.id, node.agent, run.state, run.attempt, node.kind === 'approval' ? flow.revision : null])} />
   </section>
 }

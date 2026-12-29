@@ -18,22 +18,39 @@ pub(super) fn selected(db: &Connection, project: i64) -> Result<()> {
     Ok(())
 }
 
+// Used only around pure row reads/decoders. Invalid application data stays
+// on disk and cannot authorize an operation. Statement, transaction and I/O
+// errors must still abort the outer transaction.
+pub(super) fn readable<T>(record: Result<T>) -> Result<Option<T>> {
+    match record {
+        Ok(value) => Ok(Some(value)),
+        Err(error) => match error.downcast_ref::<rusqlite::Error>() {
+            Some(rusqlite::Error::FromSqlConversionFailure(..)
+                | rusqlite::Error::InvalidColumnType(..)
+                | rusqlite::Error::IntegralValueOutOfRange(..)) => Ok(None),
+            Some(_) => Err(error),
+            None if error.is::<std::io::Error>() => Err(error),
+            None => Ok(None),
+        },
+    }
+}
+
 pub(super) fn list(db: &Connection, project: i64) -> Result<Value> {
-    let mut q=db.prepare("SELECT id,revision,name,state,updated FROM workflows WHERE project=? ORDER BY updated DESC,id DESC")?;
+    let mut q = db.prepare(
+        "SELECT id,revision,updated FROM workflows WHERE project=? ORDER BY updated DESC,id DESC",
+    )?;
     let rows = q.query_map([project], |r| {
-        Ok((
-            r.get::<_, i64>(0)?,
-            r.get::<_, i64>(1)?,
-            r.get::<_, String>(2)?,
-            r.get::<_, String>(3)?,
-            r.get::<_, i64>(4)?,
-        ))
+        Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?, r.get::<_, i64>(2)?))
     })?;
     let mut out = vec![];
     for row in rows {
-        let (id, revision, name, state, updated) = row?;
-        text(&name, 80, false)?;
-        out.push(json!({"id":id,"projectId":project,"revision":revision,"name":name,"state":state,"updatedAt":updated}));
+        let (id, revision, updated) = row?;
+        out.push(match readable(Flow::load(db, project, id))? {
+            Some(f) => json!({"id":id,"projectId":project,"revision":revision,
+                "name":f.data.definition.name,"state":f.state,"updatedAt":updated}),
+            None => json!({"id":id,"projectId":project,"revision":revision,
+                "name":"记录无法核对","state":"unknown","unavailable":true,"updatedAt":0}),
+        });
     }
     Ok(Value::Array(out))
 }
@@ -47,7 +64,10 @@ impl Flow {
         let state: Status = serde_json::from_value(Value::String(state))?;
         let data: Snapshot = serde_json::from_str(&snapshot)?;
         structure(&data.definition)?;
-        if name != data.definition.name
+        if !(0..=9_007_199_254_740_991).contains(&updated)
+            || revision >= 9_007_199_254_740_991
+            || data.expires_at.is_some_and(|at| !(0..=9_007_199_254_740_991).contains(&at))
+            || name != data.definition.name
             || data.definition.nodes.len() != data.nodes.len()
             || (state == Status::Draft) != data.expires_at.is_none()
             || data.stop_requested != matches!(state, Status::Stopped | Status::Stopping)
@@ -94,7 +114,7 @@ impl Flow {
         {
             return Err(INVALID.into());
         }
-        Ok(Self {
+        let flow = Self {
             project,
             id,
             revision,
@@ -102,7 +122,9 @@ impl Flow {
             state,
             data,
             changes: vec![],
-        })
+        };
+        flow.verify_history(db)?;
+        Ok(flow)
     }
     pub(super) fn current(db: &Connection, project: i64, key: Ref, now: i64) -> Result<Self> {
         let flow = Self::load(db, project, key.id)?;
@@ -158,7 +180,7 @@ impl Flow {
             |r| r.get(0),
         )?;
         for mut event in self.changes.drain(..) {
-            seq += 1;
+            seq = seq.checked_add(1).ok_or(INVALID)?;
             event.time = ts;
             event.seq = seq;
             db.execute(

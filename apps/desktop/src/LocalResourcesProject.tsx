@@ -7,7 +7,9 @@ import {
 } from './localResourcesModel'
 
 export type Project = { id: number; name: string }
-type Mutation = { op: 'select' | 'remove'; item: ProjectResource }
+type Mutation =
+  | { op: 'select' | 'remove'; item: ProjectResource }
+  | { op: 'update'; item: ProjectResource; expectedRevision: string }
 
 function matches(a: ProjectResource, b: ProjectResource) {
   return a.id === b.id && a.serverId === b.serverId
@@ -38,7 +40,7 @@ export function useProjectChoices(project: Project | null) {
       result = parseProjectResources(raw, projectId)
       if (result && change) {
         const same = result.find(row => matches(row, change.item))
-        if (change.op === 'select' ? same?.revision !== change.item.revision : same !== undefined) result = null
+        if (change.op === 'remove' ? same !== undefined : same?.revision !== change.item.revision) result = null
       }
     } catch { /* Save acknowledgement may have been lost. Re-read, never retry a write. */ }
     if (!active.current || call !== epoch.current) return
@@ -74,12 +76,14 @@ export function ProjectChoice({ choices, item, label, removeOnly = false }: {
   if (!choices.project || !choices.items) return null
   const existing = choices.items.find(row => matches(row, item))
   if (!existing && removeOnly) return null
-  const text = !existing ? '选入项目' : existing.revision === item.revision ? '移出项目' : '移除旧选择'
+  const update = !removeOnly && existing && existing.revision !== item.revision
+  const text = !existing ? '选入项目' : update ? '更新项目版本' : '移出项目'
   const projectName = choices.project.name
   return <button tabIndex={0} type="button" className="control-chip" disabled={choices.busy}
     title={text + ' · ' + projectName}
     aria-label={text + ' ' + label} onClick={() => {
       if (!mounted.current) return
+      if (update) return choices.refresh({ op: 'update', item, expectedRevision: existing.revision })
       return choices.refresh(existing ? { op: 'remove', item: existing } : { op: 'select', item })
     }}>{text}{!removeOnly && <span className="local-target-name">{projectName}</span>}</button>
 }
@@ -120,7 +124,7 @@ export function ProjectChoices({ choices, inventory, previews, preferences }: {
           : kind
         return <div className="local-selected-choice" key={mark.id + mark.serverId}>
           <span>{i + 1}. {label}
-            {!fresh ? <small>原版本无法核对，移除后可重新选择。</small>
+            {!fresh ? <small>原版本无法核对。可预览新版后更新，或移出项目。</small>
               : mark.serverId && !server && !hidden && <small>预览该配置可核对服务器名称。</small>}
           </span>
           <ProjectChoice choices={choices} item={mark} label={'第 ' + (i + 1) + ' 项 ' + label} removeOnly />

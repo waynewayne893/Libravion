@@ -2,7 +2,7 @@
 //! the identity of the writer. Neither the packet nor a lease grants access.
 use super::super::{
     hash,
-    validation::{text, valid_link},
+    validation::{deliverable, text, valid_link},
 };
 use crate::Result;
 use serde::{Deserialize, Serialize};
@@ -203,7 +203,7 @@ impl State {
                 out.push("deliver");
             }
             "delivered" if issuer => {
-                if self.complete {
+                if self.complete && live {
                     out.push("accept")
                 }
                 if self.attempt < MAX_ATTEMPTS && live {
@@ -261,9 +261,12 @@ impl Card {
         self.events.iter().any(|e| match &e.action {
             Action::Confirm { comment } | Action::Accept { comment } => comment == url,
             Action::Deliver {
-                check: Some(check), ..
+                evidence, check, ..
+            } => {
+                evidence.iter().any(|v| v == url)
+                    || check.as_ref().is_some_and(|c| c.comment == url)
             }
-            | Action::VerifyStop { check, .. } => check.comment == url,
+            Action::VerifyStop { check, .. } => check.comment == url,
             _ => false,
         })
     }
@@ -404,7 +407,18 @@ impl Card {
                                     && !evidence[..i].contains(v)
                             }),
                     )?;
-                    s.complete = *complete;
+                    if *complete {
+                        deliverable(summary, 512)?;
+                        // The handoff, stop check and review each need their own
+                        // evidence. An unchanged input or previous attempt alone
+                        // cannot prove this delivery. Late records never renew TTL.
+                        let input = format!("https://github.com/{repo}/commit/{}", t.input_sha);
+                        ensure(evidence.iter().all(|v| !comment_of(v, &t.issue) || !prefix.used_comment(v))
+                            && evidence.iter().any(|v| !v.eq_ignore_ascii_case(&input)
+                                && !prefix.events.iter().any(|e| matches!(&e.action,
+                                    Action::Deliver { evidence: old, .. } if old.iter().any(|o|o.eq_ignore_ascii_case(v))))))?;
+                    }
+                    s.complete = *complete && e.at < s.until;
                     s.uncertain = false;
                     s.state = "delivered";
                 }

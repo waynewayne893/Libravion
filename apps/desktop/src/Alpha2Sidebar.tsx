@@ -31,7 +31,7 @@ export type Alpha2SidebarProps = {
   onOpenSearch: () => void
   onOpenInbox: () => void
   inboxCount: number
-  projects: readonly { id: number; name: string }[]
+  projects: readonly import('./sessionSearch').SearchProject[]
   activeProjectId: number | null
   onSelectProject: (projectId: number | null) => void
   onCreateProject: () => void

@@ -15,10 +15,12 @@ func require(_ condition: Bool, _ message: String) {
 
 let args = CommandLine.arguments
 let image = args.count == 5 && args[3] == "image"
-require(image || args.count == 4 || (args.count == 5 && args[3] == "migration"),
-        "Expected app-path, commit and scratch, image <executable-sha256>, migration [prior app] or first-install")
+// Same-schema launch and backup recovery are distinct from an updater install.
+let continuity = args.count == 5 && args[3] == "continuity"
+require(image || continuity || args.count == 4 || (args.count == 5 && args[3] == "migration"),
+        "Expected app-path, commit and scratch, image <executable-sha256>, migration [prior app], continuity <archived 440 app> or first-install")
 let installed = args[3] == "first-install"
-let migration = args[3] == "migration"
+let migration = args[3] == "migration" || continuity
 require(installed || migration || image || args[3] == "scratch", "Unknown profile")
 let candidate = URL(fileURLWithPath: args[1]).standardizedFileURL
 let prior = migration && args.count == 5 ? URL(fileURLWithPath: args[4]).standardizedFileURL : nil
@@ -53,16 +55,25 @@ if let prior {
     // Only archived, independently pinned local artifacts may seed the scratch root.
     let v12 = Bundle(url: prior)?.infoDictionary?["LibravionSourceCommit"] as? String == "809783f15af5045ecc999fb765ffebc02f9c2617"
     let v13 = Bundle(url: prior)?.infoDictionary?["LibravionSourceCommit"] as? String == "1f0def67a4bcb18a814612e4665c9c057e0e041d"
-    priorSchema = v13 ? 13 : v12 ? 12 : 11
-    try verifyBundle(prior, commit: v13 ? "1f0def67a4bcb18a814612e4665c9c057e0e041d" : v12 ? "809783f15af5045ecc999fb765ffebc02f9c2617"
+    priorSchema = continuity ? 14 : v13 ? 13 : v12 ? 12 : 11
+    let source440 = "ab6aa0d5ef16d78880b8f60f3798a8ebc6aa1e5c"
+    if continuity {
+        let info = Bundle(url: candidate)?.infoDictionary
+        require(prior.path != "/Applications/Libravion.app" && candidate.path != "/Applications/Libravion.app" &&
+                args[2] != source440 && (Int(info?["CFBundleVersion"] as? String ?? "") ?? 0) > 440 &&
+                Bundle(url: prior)?.infoDictionary?["LibravionVersion"] as? String == "0.2.0-preview.12",
+                "Continuity needs an archived Build 440 and a newer local build")
+    }
+    try verifyBundle(prior, commit: continuity ? source440 : v13 ? "1f0def67a4bcb18a814612e4665c9c057e0e041d" : v12 ? "809783f15af5045ecc999fb765ffebc02f9c2617"
                                        : "b536fcddececc6b2851413a70b8c8aeaad7766b1")
     let file = prior.appendingPathComponent("Contents/MacOS/Libravion")
     let bytes = try Data(contentsOf: file, options: .mappedIfSafe)
     let sha = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
-    let expected = v13 ? "f728f2861b2a9e52ee856ddb21b14ab86d49ca27a176423cfb730dc45eb8f635" : v12 ? "6f0271674b6bfa4a386106ff47abbb69f83f96992d2e4d953e30489fbd50a363"
+    let expected = continuity ? "d095af9568d7dc822154f11b88aa67cc40917e6bcde01ad59890a53375c54336"
+                       : v13 ? "f728f2861b2a9e52ee856ddb21b14ab86d49ca27a176423cfb730dc45eb8f635" : v12 ? "6f0271674b6bfa4a386106ff47abbb69f83f96992d2e4d953e30489fbd50a363"
                        : "26b313c32118256b754fcec951d0f6b1e5ac0e9abc63ae15c53d4a59b520eb9f"
     require(prior.path != candidate.path && sha == expected, "Unexpected prior build")
-    print("prior=\(v13 ? 318 : v12 ? 314 : 288) source_and_executable_pinned=true")
+    print("prior=\(continuity ? 440 : v13 ? 318 : v12 ? 314 : 288) source_and_executable_pinned=true")
 }
 
 let scratch = URL(fileURLWithPath: "/private/tmp/libravion-launch-\(UUID().uuidString)")
@@ -124,6 +135,17 @@ func sql(_ path: URL, _ statement: String, writable: Bool = false) throws -> Str
     return String(decoding: bytes, as: UTF8.self)
 }
 
+let snapshot = scratch.appendingPathComponent("pre-candidate.sqlite")
+var snapshotID: UInt64?
+var snapshotDigest: SHA256.Digest?
+
+func checkSnapshot() throws {
+    let identity = try fileID(snapshot)
+    let bytes = try Data(contentsOf: snapshot)
+    require(continuity && identity == snapshotID && SHA256.hash(data: bytes) == snapshotDigest,
+            "Scratch backup changed before recovery")
+}
+
 func verifyMigration(pass: Int) throws {
     if pass == 1 {
         let extraCount = prior == nil || priorSchema >= 12 ? """
@@ -152,7 +174,7 @@ func verifyMigration(pass: Int) throws {
         let v12Resource = priorSchema >= 12 ? """
             INSERT INTO project_local_resources VALUES(1,lower(hex(zeroblob(32))),lower(hex(zeroblob(32))),'');
             """ : ""
-        let v13Run = priorSchema == 13 ? """
+        let v13Run = priorSchema >= 13 ? """
             INSERT INTO workflows VALUES(1,1,1,'Review',1,'active','{"definition":{"name":"Review","goal":"Review","nodes":[{"id":"review","title":"Review","kind":"human","agent":null,"dependsOn":[],"goal":"Check","context":"","acceptance":"Record","priority":3,"links":[]}],"policy":{"parallel":1,"maxAgentTurns":0,"maxRetries":1,"ttlMinutes":5,"maxDepth":1}},"nodes":[{"id":"review","state":"waiting","detail":"Review","attempt":0,"result":"","evidence":[],"sessionId":null,"requestId":null}],"usedAgentTurns":0,"expiresAt":4102444800000,"stopRequested":false}');
             """ : ""
         let seeded = try sql(database, """
@@ -181,12 +203,25 @@ func verifyMigration(pass: Int) throws {
             PRAGMA integrity_check; PRAGMA foreign_key_check; PRAGMA user_version;
             """, writable: true)
         require(seeded == "ok\n\(priorSchema)\n", "Prior fixture incomplete")
+        if continuity {
+            // A local snapshot for this smoke test. No automatic migration
+            // backup is expected when both releases already use schema 14.
+            _ = try sql(database, "VACUUM INTO '\(snapshot.path)';", writable: true)
+            snapshotID = try fileID(snapshot)
+            snapshotDigest = SHA256.hash(data: try Data(contentsOf: snapshot))
+            try checkSnapshot()
+        }
         print("seed=v\(priorSchema) synthetic=true pending=1 completed=1 archived=1 engineering_record=1")
         return
     }
-    let saved = try fm.contentsOfDirectory(at: database.deletingLastPathComponent(),
+    var saved = try fm.contentsOfDirectory(at: database.deletingLastPathComponent(),
                                            includingPropertiesForKeys: nil).filter {
         $0.lastPathComponent.hasPrefix("workspace.sqlite3.pre-stage02-v\(priorSchema)-") && $0.pathExtension == "bak"
+    }
+    if continuity {
+        require(saved.isEmpty, "Unexpected schema migration for current profile")
+        try checkSnapshot()
+        saved = [snapshot]
     }
     require(saved.count == 1, "Expected one durable pre-migration backup")
     _ = try fileID(saved[0])
@@ -233,9 +268,9 @@ func verifyMigration(pass: Int) throws {
     let tables = "SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('workflows','workflow_previews','workflow_attempts','workflow_events','human_terminal_runs');"
     let priorTables = try sql(saved[0], tables)
     let currentTables = try sql(database, tables)
-    require(priorTables == (priorSchema == 13 ? "5\n" : "0\n") && currentTables == "5\n",
+    require(priorTables == (priorSchema >= 13 ? "5\n" : "0\n") && currentTables == "5\n",
             "Incorrect workflow or terminal migration")
-    if priorSchema == 13 {
+    if priorSchema >= 13 {
         let run = "SELECT state,revision,json_extract(snapshot,'$.definition.name') FROM workflows WHERE id=1;"
         let before = try sql(saved[0], run)
         let after = try sql(database, run)
@@ -252,12 +287,46 @@ func verifyMigration(pass: Int) throws {
         SELECT count(*) FROM local_cli_bindings;
         """)
     require(resources == "1\n0\n", "Project selection not retained or a CLI was implicitly bound")
-    print("migration=\(pass) v\(priorSchema)_backup=intact recovered=unknown turns=2 revisions=2 client_setting=1 approvals=0")
+    if continuity {
+        let attempts = try sql(database, """
+            SELECT count(*) FROM workflow_attempts;
+            SELECT count(*) FROM workflow_previews;
+            SELECT count(*) FROM human_terminal_runs;
+            """)
+        require(attempts == "0\n0\n0\n", "An unapproved task was created")
+        print("continuity=\(pass) backup=intact workflow=paused pending=unknown turns=2 revisions=2 client_setting=1 approvals=0")
+        if pass == 3 {
+            // Restore only an inode-pinned database created by this process,
+            // after a clean exit. The pending record must exist before reboot.
+            try checkSnapshot()
+            _ = try sql(database, ".restore \(snapshot.path)", writable: true)
+            let restored = try sql(database, query)
+            require(ownsFixture(database) && restored == old, "Offline restore did not match the original fixture")
+            print("scratch_restore=verified pending=pending rerun=false")
+        }
+    } else {
+        print("migration=\(pass) v\(priorSchema)_backup=intact recovered=unknown turns=2 revisions=2 client_setting=1 approvals=0")
+    }
+}
+
+// Observe the launch from a second process without opening SQLite, starting
+// a competing application or touching a real profile. Check the directory
+// lease both while the candidate is running and after a normal exit.
+func workspaceLeaseBusy() -> Bool? {
+    guard ownsFixture(database) else { return nil }
+    let dir = database.deletingLastPathComponent()
+    let fd = open(dir.path, O_DIRECTORY | O_NOFOLLOW | O_RDONLY | O_CLOEXEC)
+    guard fd >= 0 else { return nil }
+    defer { close(fd) }
+    if flock(fd, LOCK_EX | LOCK_NB) != 0 {
+        return errno == EWOULDBLOCK ? true : nil
+    }
+    return flock(fd, LOCK_UN) == 0 ? false : nil
 }
 
 var dbID: UInt64?
 var markerID: UInt64?
-for pass in 1...(migration ? 3 : 2) {
+for pass in 1...(continuity ? 4 : migration ? 3 : 2) {
     let app = pass == 1 ? (prior ?? candidate) : candidate
     let schema = pass == 1 && prior != nil ? priorSchema : 14
     let config = NSWorkspace.OpenConfiguration()
@@ -329,7 +398,13 @@ for pass in 1...(migration ? 3 : 2) {
     markerID = thisMarker
     require(!fm.fileExists(atPath: root.appendingPathComponent("providers").path),
             "Unexpected provider directory")
+    let probeLease = migration && !installed && pass > 1
+    let wasBusy = probeLease ? workspaceLeaseBusy() : nil
     require(instance.terminate() && until(25, { instance.isTerminated }), "Normal termination not confirmed")
+    if probeLease {
+        require(wasBusy == true && workspaceLeaseBusy() == false, "Expected exclusive ownership until exit")
+        print("lease=\(pass) process_held=true other_writer_refused=true released_on_exit=true")
+    }
     let values = try sql(database, "PRAGMA quick_check; PRAGMA user_version;")
     require(values == "ok\n\(schema)\n", "Unexpected workspace schema or integrity")
     print("launch=\(pass) mode=\(args[3]) ready=true normal_exit=true stable_database=true schema=\(schema) quick_check=ok provider_directory=absent")

@@ -11,6 +11,10 @@ const PR_ENDPOINT = 'https://api.githubcopilot.com/mcp/x/pull_requests/readonly'
 const REPOS_ENDPOINT = 'https://api.githubcopilot.com/mcp/x/repos/readonly'
 const NOTICE = '已通过官方 GitHub MCP 远程只读端点读取 GitHub 数据。'
 
+function discovery(tool, revision = 1, projectId = 7) {
+  return { tool, revision, projectId, protocol: '2025-06-18', pages: 1 }
+}
+
 function liveIssueList(repository) {
   return {
     source: 'github_mcp', live: true, notice: NOTICE, repository, endpoint: ENDPOINT,
@@ -57,6 +61,7 @@ test('repository save is default-off, enabling is explicit, and the live Issue l
       if (command === 'github_mcp_call') {
         listCalls += 1
         assert.deepEqual(args, {
+          expectedRevision: 11,
           request: {
             projectId: 7,
             repository: 'acme/demo',
@@ -64,7 +69,7 @@ test('repository save is default-off, enabling is explicit, and the live Issue l
             arguments: { owner: 'acme', repo: 'demo' },
           },
         })
-        return liveIssueList('acme/demo')
+        return { ...liveIssueList('acme/demo'), discovery: discovery('list_issues', 11) }
       }
       throw new Error('unexpected command ' + command)
     },
@@ -111,6 +116,7 @@ test('repository save is default-off, enabling is explicit, and the live Issue l
     assert.equal(listCalls, 1)
     assert.match(textOf(r.root), /#101 实时样例：只读 Issue/)
     assert.match(textOf(r.root), /GitHub MCP · 实时只读/)
+    assert.match(textOf(r.root), /已核对工具并调用 list_issues · MCP 2025-06-18/)
     assert.match(textOf(r.root), /GitHub Issue 列表 · acme\/demo/)
     assert.match(textOf(r.root), /已通过官方 GitHub MCP 远程只读端点读取 GitHub 数据/)
     assert.match(textOf(r.root), /更新于 2026-12-19T00:00:00Z/)
@@ -251,6 +257,9 @@ test('only known gate codes reach the UI and internal errors cannot leak paths o
     for (const [cause, hint] of [
       [{ code: 'grant_changed', message: 'private-synthetic-marker' }, /授权已变化/],
       ['cancelled', /已取消/],
+      ['tool_unavailable', /没有提供所选工具/],
+      ['discovery_incomplete', /未能核对完整工具列表/],
+      ['github_mcp_protocol', /未确认兼容的工具协议/],
       ['private-synthetic-marker', /未能读取 GitHub 数据/],
     ]) {
       reason = cause
@@ -300,7 +309,8 @@ test('repository, Issue, PR, branch and commit reads use their official readonly
       if (command === 'read_project_github_mcp') return { ...binding }
       if (command === 'github_mcp_call') {
         calls.push(args.request)
-        return responses[args.request.tool]
+        assert.equal(args.expectedRevision, binding.updatedAtMs)
+        return { discovery: discovery(args.request.tool), ...responses[args.request.tool] }
       }
       throw new Error('unexpected command ' + command)
     },
@@ -343,8 +353,9 @@ test('a malformed or wrong-endpoint result clears the previous view and shows an
     async invoke(command) {
       if (command === 'read_project_github_mcp') return { ...binding }
       if (command === 'github_mcp_call') {
-        if (mode === 'issues') return liveIssueList('acme/demo')
+        if (mode === 'issues') return { ...liveIssueList('acme/demo'), discovery: discovery('list_issues') }
         return {
+          discovery: discovery('list_branches'),
           source: 'github_mcp', live: true, notice: NOTICE, repository: 'acme/demo', endpoint: ENDPOINT,
           branches: [],
         }
@@ -382,7 +393,8 @@ async function evidenceView(run, reply) {
       }
       assert.equal(command, 'github_mcp_call')
       calls.push(args.request)
-      return reply(args.request)
+      assert.equal(args.expectedRevision, 1)
+      return { discovery: discovery(args.request.tool, 1, args.request.projectId), ...await reply(args.request) }
     },
     transformCallback() { return 1 },
     unregisterCallback() {},
@@ -477,6 +489,12 @@ test('duplicates, conflicting states, wrong endpoints, SHA substitutions and sec
     { ...issue, endpoint: PR_ENDPOINT },
     { ...issue, repository: 'acme/other' },
     { ...issue, live: false },
+    { ...issue, discovery: undefined },
+    { ...issue, discovery: discovery('list_issues', 2) },
+    { ...issue, discovery: discovery('list_issues', 1, 9) },
+    { ...issue, discovery: discovery('list_commits') },
+    { ...issue, discovery: { ...discovery('list_issues'), pages: 0 } },
+    { ...issue, discovery: { ...discovery('list_issues'), protocol: 'private' } },
     { ...meta, commits: [{ ...row, sha: 'b'.repeat(40) }] },
     { ...meta, commits: [{ ...row, sha: '0'.repeat(40) }] },
     { ...meta, commits: [row, { ...row, sha: 'b'.repeat(40) }] },

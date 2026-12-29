@@ -118,6 +118,10 @@ const failures = new Map([
   ['grant_changed', '读取期间授权已变化。请核对仓库，重新读取。'],
   ['not_enabled', '请先为当前仓库开启只读访问。'],
   ['github_auth_unavailable', '未能确认 GitHub CLI 登录。请先在本机完成 GitHub 官方登录。'],
+  ['github_mcp_protocol', 'GitHub 未确认兼容的工具协议。本次未取得结果。'],
+  ['discovery_incomplete', '未能核对完整工具列表，未调用工具。'],
+  ['tool_unavailable', '当前 GitHub 只读端点没有提供所选工具，未调用工具。'],
+  ['transport_error', 'GitHub MCP 调用未返回有效结果。请核对权限和请求范围。'],
   ['github_mcp_network_error', '无法连接 GitHub MCP。请检查网络后重试。'],
   ['github_mcp_http_error', 'GitHub 拒绝了本次请求。请检查仓库权限与登录状态。'],
   ['invalid_response', 'GitHub 返回的数据不完整或无法识别。'],
@@ -144,7 +148,7 @@ function parseBinding(value: unknown, projectId: number): GithubMcpBinding | nul
     normalizeRepository(item.repository) !== item.repository ||
     typeof item.readOnlyEnabled !== 'boolean' ||
     typeof item.updatedAtMs !== 'number' ||
-    !Number.isFinite(item.updatedAtMs) ||
+    !Number.isSafeInteger(item.updatedAtMs) ||
     item.updatedAtMs < 0
   ) {
     throw new Error('invalid github mcp binding')
@@ -342,6 +346,17 @@ function parseCommitList(value: unknown, repository: string): CommitList {
   }
 }
 
+function discoveryReceipt(value: unknown, resource: ResultResource, binding: GithubMcpBinding) {
+  const receipt = (value as { discovery?: Record<string, unknown> } | null)?.discovery
+  if (!receipt || receipt.projectId !== binding.projectId || receipt.revision !== binding.updatedAtMs ||
+      receipt.tool !== TOOL[resource] ||
+      (receipt.protocol !== '2025-06-18' && receipt.protocol !== '2025-03-26') ||
+      typeof receipt.pages !== 'number' || !Number.isInteger(receipt.pages) || receipt.pages < 1 || receipt.pages > 4) {
+    throw new Error('invalid GitHub discovery receipt')
+  }
+  return '已核对工具并调用 ' + TOOL[resource] + ' · MCP ' + receipt.protocol
+}
+
 function parseLoadedResult(resource: ResultResource, value: unknown, repository: string): LoadedResult {
   switch (resource) {
     case 'repository': return { resource, data: parseRepositoryView(value, repository) }
@@ -365,7 +380,7 @@ function ProjectGithubMcpSelection({ projectId }: { projectId: number }) {
   const [operation, setOperation] = useState<'read' | 'save' | 'enable' | 'disable' | 'list' | null>('read')
   const [loadingResource, setLoadingResource] = useState<ResultResource | null>(null)
   const [error, setError] = useState('')
-  const [result, setResult] = useState<LoadedResult | EvidenceCheck | null>(null)
+  const [result, setResult] = useState<{ data: LoadedResult | EvidenceCheck; receipt: string } | null>(null)
   const alive = useRef(false)
   const busy = useRef(true)
   const epoch = useRef(0)
@@ -488,6 +503,7 @@ function ProjectGithubMcpSelection({ projectId }: { projectId: number }) {
       const owner = binding.repository.slice(0, slash)
       const repo = binding.repository.slice(slash + 1)
       const value = await invoke<unknown>('github_mcp_call', {
+        expectedRevision: binding.updatedAtMs,
         request: {
           projectId,
           repository: binding.repository,
@@ -497,7 +513,8 @@ function ProjectGithubMcpSelection({ projectId }: { projectId: number }) {
       })
       if (!alive.current || epoch.current !== token) return
       const loaded = parseLoadedResult(resource, value, binding.repository)
-      setResult(target ? checkEvidence(loaded, target) : loaded)
+      setResult({ data: target ? checkEvidence(loaded, target) : loaded,
+        receipt: discoveryReceipt(value, resource, binding) })
     } catch (cause) {
       if (!alive.current || epoch.current !== token) return
       setResult(null)
@@ -678,7 +695,7 @@ function ProjectGithubMcpSelection({ projectId }: { projectId: number }) {
       <div className="alpha2-card-row">
         <div>
           <strong>按需实时读取</strong>
-          <small>每次点击只发出一个官方只读工具调用；不自动轮询，不写入 GitHub。</small>
+          <small>先核对当前端点提供的工具，再调用一次选中的只读工具。不会自动轮询。</small>
         </div>
       </div>
       <div className="alpha2-activity-actions" role="group" aria-label="GitHub 实时只读读取">
@@ -702,7 +719,10 @@ function ProjectGithubMcpSelection({ projectId }: { projectId: number }) {
       {error && <p className="alpha2-github-error" role="status">{error}</p>}
 
       {result && binding?.readOnlyEnabled && savedMatchesInput &&
-        ('target' in result ? <GithubEvidenceResult check={result} /> : renderLoaded(result))}
+        <>
+          <small className="alpha2-github-hint">{result.receipt}</small>
+          {'target' in result.data ? <GithubEvidenceResult check={result.data} /> : renderLoaded(result.data)}
+        </>}
     </section>
   )
 }

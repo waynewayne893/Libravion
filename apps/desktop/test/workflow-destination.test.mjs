@@ -71,3 +71,29 @@ test('source checks stay bound to the reviewed preview and cannot be replayed on
   assert.equal(resolveDispatch(1,confirmed,choices).binding.reviewedInputs,preview.digest)
   assert.throws(() => resolveDispatch(1,{...confirmed,preview:{...preview,reviewInputs:false}},choices))
 })
+test('the reviewed workflow target cannot consume a fresh exhausted AGY model group', () => {
+  const data = fixture()
+  data.host = () => 'antigravity'
+  const agent = data.snapshot.agents.dsh
+  data.snapshot.agents.antigravity = agent
+  data.sessions[1].agentId = data.manifests[1].agentId = 'antigravity'
+  const current = data.snapshot.sessions[0]
+  current.agent = 'antigravity'
+  current.model = current.config.currentModel = 'claude-sample'
+  agent.install = { isolation: { quotaAllowed: true } }
+  agent.safeToStart = true
+  const first = destinations(data)[1]
+  assert.equal(first.available, true)
+  agent.quota = { runtimeId: agent.runtime, status: 'ok', sampledAt: Math.floor(Date.now() / 1000), buckets: [
+    { group: 'Claude and GPT models', bucketId: '5h', window: '5h', remainingPercent: 0, usedPercent: 100, disabled: false },
+    { group: 'Gemini Models', bucketId: '5h', window: '5h', remainingPercent: 80, usedPercent: 20, disabled: false },
+  ] }
+  const after = destinations(data)
+  assert.equal(after[1].available, false)
+  assert.equal(after[1].target, undefined)
+  assert.match(after[1].reason, /额度已耗尽/)
+  assert.throws(() => resolveDispatch(1, { flow: { id: 2, revision: 3 }, nodeId: 'review',
+    preview: { agent: first.agent, sessionId: first.id, target: first.target, digest: '1'.repeat(64) } }, after))
+  current.model = current.config.currentModel = 'gemini-sample'
+  assert.equal(destinations(data)[1].available, true)
+})

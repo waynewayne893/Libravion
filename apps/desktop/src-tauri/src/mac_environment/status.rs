@@ -357,7 +357,7 @@ fn read(agent: LocalAgent, home: &Path) -> Check<String> {
                 }
             ))
         }
-        LocalAgent::Cursor => {
+        LocalAgent::GrokBuild => {
             let root = home.join(".local/share/cursor-agent/versions/2026.12.15-99da7c2");
             release(
                 &root,
@@ -377,12 +377,12 @@ fn read(agent: LocalAgent, home: &Path) -> Check<String> {
             )?;
             if text.to_lowercase().contains("not logged") {
                 return Ok(
-                    "Cursor Agent 尚未登录。请通过 cursor-agent login 完成官方登录，再重新核对。ACP v1 仅声明 list，未声明 resume/close。"
+                    "Grok Build 旧版命令行尚未登录。请通过 cursor-agent login 完成官方登录，再重新核对。ACP v1 仅声明 list，未声明 resume/close。"
                         .into(),
                 );
             }
             if text.to_lowercase().contains("logged in as") {
-                return Ok("Cursor Agent 已登录。订阅与按量付费状态待核对。ACP v1 仅声明 list，未声明 resume/close。".into());
+                return Ok("Grok Build 旧版命令行报告已登录。账户、订阅与按量付费状态待核对，暂不可发送。ACP v1 仅声明 list，未声明 resume/close。".into());
             }
             Err(FAIL)
         }
@@ -405,7 +405,7 @@ pub(crate) async fn check_client(
             .ok_or(BAD)?;
         let detail = match agent {
             LocalAgent::Antigravity => "Antigravity 将访问官方服务读取模型与额度。",
-            LocalAgent::Cursor => "Cursor Agent 将核对官方登录状态。",
+            LocalAgent::GrokBuild => "Grok Build 旧版命令行将核对官方登录状态。",
             LocalAgent::MiniMaxCode => "MiniMax Code 将使用临时目录离线核对会话协议。",
             LocalAgent::DeepSeekHarness => {
                 "DeepSeek Harness 将在临时目录离线新建、关闭并恢复空会话。"

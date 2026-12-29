@@ -118,6 +118,9 @@ impl Flow {
         use Action::*;
         let node = &self.data.nodes[index];
         let spec = &self.data.definition.nodes[index];
+        if spec.kind == Kind::Approval && node.state == State::Done && !self.data.stop_requested {
+            return vec![Revoke];
+        }
         if node.state == State::Unknown {
             return vec![Reconcile];
         }
@@ -152,7 +155,7 @@ impl Flow {
         {
             actions.push(Rework);
         }
-        if self.state == Status::Active && node.state == State::Waiting {
+        if self.state == Status::Active && node.state == State::Waiting && self.parents_ready(index) {
             match spec.kind {
                 Kind::Human => actions.push(Complete),
                 Kind::Approval => actions.extend([Approve, Reject]),
@@ -245,7 +248,7 @@ impl Flow {
         use Action::*;
         if (action == Assign) != agent.is_some()
             || !matches!(action, Complete | Approve | Reject) && !evidence.is_empty()
-            || !matches!(action, Complete | Approve | Reject | Correct) && !value.is_empty()
+            || !matches!(action, Complete | Approve | Reject | Revoke | Correct) && !value.is_empty()
         {
             return Err("请仅提交本次操作需要的内容。".into());
         }
@@ -253,8 +256,24 @@ impl Flow {
         let spec = &mut self.data.definition.nodes[i];
         let node = &mut self.data.nodes[i];
         let message = match action {
+            Revoke => {
+                text(&value, 512, false)?;
+                // Prior approvals and usage remain in the append-only events.
+                // Revocation stops new dispatch; it cannot undo sent requests.
+                node.state = State::Failed;
+                node.detail = "批准已撤销，原决定已留档".into();
+                node.result = value;
+                node.evidence.clear();
+                self.record(Some(i), "人工撤销批准");
+                self.halt("已撤销批准，停止新任务。在途请求仍需逐一核对");
+                return Ok(());
+            }
             Complete | Approve | Reject => {
-                text(&value, 4000, matches!(action, Approve) && value.is_empty())?;
+                if action == Reject {
+                    text(&value, 4000, false)?;
+                } else if action == Complete || !value.is_empty() {
+                    super::deliverable(&value, 4000)?;
+                }
                 node.attempt += 1;
                 node.evidence = evidence;
                 node.result = value;
@@ -369,12 +388,7 @@ impl Flow {
                     continue;
                 }
                 let spec = &self.data.definition.nodes[i];
-                let open = spec.depends_on.iter().all(|d| {
-                    self.data
-                        .nodes
-                        .iter()
-                        .any(|n| &n.id == d && n.state == State::Done)
-                });
+                let open = self.parents_ready(i);
                 let slot = self.slot();
                 let n = &mut self.data.nodes[i];
                 if !open {
@@ -405,7 +419,7 @@ impl Flow {
                     Kind::Human => "等待人工提交结果",
                     Kind::Approval => "等待人工审批",
                     _ if spec.agent.is_none() => "请指定 Agent",
-                    _ if matches!(spec.agent, Some(Provider::Cursor | Provider::GrokBuild)) => {
+                    _ if matches!(spec.agent, Some(Provider::LegacyCursor | Provider::LegacyCursorAgent | Provider::GrokBuild)) => {
                         "此 Agent 暂不可用，请重新指定"
                     }
                     _ if !slot => "已达并发上限，等待其他任务结束",

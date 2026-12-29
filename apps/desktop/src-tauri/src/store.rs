@@ -1,3 +1,6 @@
+pub(crate) mod projection;
+mod turn_outcome;
+
 use crate::Result;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::Deserialize;
@@ -10,7 +13,8 @@ use std::path::Path;
 pub const WORKSPACE_SCHEMA_VERSION: u32 = 14;
 const WORKSPACE_SCHEMA_VERSION_I64: i64 = WORKSPACE_SCHEMA_VERSION as i64;
 
-pub struct Store(pub(crate) Connection);
+// Drop the SQLite connection before releasing its workspace or verification handles.
+pub struct Store(pub(crate) Connection, pub(crate) Option<crate::updates::WorkspaceOwner>);
 
 /// Reconstruct only synthetic workspaces used by recovery and migration
 /// tests. Keep the exact table sets together as the production schema grows.
@@ -41,6 +45,7 @@ pub(crate) fn prior_fixture(db: &Connection, version: u32) -> Result<()> {
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Edit {
     SessionLifecycle(crate::session_lifecycle::Change),
+    ProjectArchive(crate::project_archive::Change),
     Project {
         name: String,
     },
@@ -121,6 +126,13 @@ pub(crate) fn copy_database(db: &Connection, destination: &Path) -> Result<()> {
 }
 
 impl Store {
+    pub(crate) fn verify_owner(&self) -> std::result::Result<(),String> {
+        if let Some(owner) = &self.1 {
+            owner.verify()?;
+        }
+        Ok(())
+    }
+
     pub fn open(path: &Path) -> Result<Self> {
         Self::open_with_backup_sync(path, crate::native_preview::sync_parent_dir)
     }
@@ -129,13 +141,25 @@ impl Store {
         path: &Path,
         sync_parent: fn(&Path) -> std::io::Result<()>,
     ) -> Result<Self> {
-        let db = Connection::open(path)?;
+        // A nonempty SQLite file with no workspace schema is not a
+        // first launch. In particular VACUUM can produce a valid empty
+        // database which must not settle a pending upgrade.
+        let existing = path != Path::new(":memory:") && path.try_exists()?;
+        let nonempty = existing && path.metadata()?.len() > 0;
+        let db = if existing {
+            Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)?
+        } else {
+            Connection::open(path)?
+        };
         db.busy_timeout(std::time::Duration::from_millis(500))?;
         // Only the owner may reconcile interrupted turns. Keep this lock for the window lifetime.
         db.execute_batch(
             "PRAGMA foreign_keys=ON; PRAGMA synchronous=FULL; PRAGMA locking_mode=EXCLUSIVE; BEGIN EXCLUSIVE;",
         )?;
         let version = db.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))?;
+        if version == 0 && nonempty {
+            return Err("现有数据库缺少工作区版本，已保留原文件，请核对备份。".into());
+        }
         if (1..WORKSPACE_SCHEMA_VERSION_I64).contains(&version) && path != Path::new(":memory:") {
             #[cfg(target_os = "macos")]
             crate::mac_desktop::check_upgrade(path, version)
@@ -218,6 +242,7 @@ impl Store {
         }
         crate::project_context::initialize(&db)?;
         crate::continuity::startup(&db)?;
+        turn_outcome::project(&db)?;
         crate::workflow::startup(&db)?;
         let integrity: String = db.query_row("PRAGMA integrity_check", [], |r| r.get(0))?;
         let violations: i64 =
@@ -226,7 +251,7 @@ impl Store {
             return Err("workspace integrity check failed".into());
         }
         db.execute_batch("UPDATE turns SET state='unknown' WHERE state='pending'; COMMIT;")?;
-        Ok(Self(db))
+        Ok(Self(db, None))
     }
 
     pub fn schema_version(&self) -> u32 {
@@ -240,7 +265,7 @@ impl Store {
     /// state. Startup already converts stale `pending` rows to `unknown`.
     pub fn unsettled_turn_count(&self) -> Result<usize> {
         let count: i64 = self.0.query_row(
-            "SELECT count(*) FROM turns WHERE state IN ('pending','unknown')",
+            "SELECT count(*) FROM codex_turns WHERE effective_state IN ('pending','unknown')",
             [],
             |row| row.get(0),
         )?;
@@ -250,6 +275,7 @@ impl Store {
     /// Create a consistent SQLite snapshot while the live connection keeps
     /// its exclusive lock. Used immediately before launching an installer.
     pub fn backup_to(&self, destination: &Path) -> Result<()> {
+        self.verify_owner()?;
         if destination.exists() {
             return Err("备份目标已存在，拒绝覆盖".into());
         }
@@ -320,8 +346,10 @@ impl Store {
     }
 
     pub fn edit(&mut self, edit: Edit) -> Result<Value> {
+        self.verify_owner()?;
         let tx = self.0.transaction()?;
         use Edit::*;
+        let selecting = matches!(&edit, Select { .. } | Project { .. } | Session { .. });
         match &edit {
             Select { session: Some(id), .. } | Note { session: id, .. } | RenameSession { id, .. } =>
                 crate::session_lifecycle::require_visible(&tx, *id)?,
@@ -329,6 +357,7 @@ impl Store {
         }
         match edit {
             SessionLifecycle(change) => crate::session_lifecycle::apply(&tx, change)?,
+            ProjectArchive(change) => crate::project_archive::apply(&tx, change)?,
             Project { name } => {
                 tx.execute(
                     "INSERT INTO projects(name) VALUES (?)",
@@ -392,33 +421,15 @@ impl Store {
                 )?;
             }
         }
+        let snapshot = projection::snapshot(&tx, selecting)?;
         tx.commit()?;
-        self.snapshot()
+        Ok(snapshot)
     }
     pub fn snapshot(&self) -> Result<Value> {
-        let db = &self.0;
-        let (project, session): (Option<i64>, Option<i64>) =
-            db.query_row("SELECT project,session FROM selection", [], |r| {
-                Ok((r.get(0)?, r.get(1)?))
-            })?;
-        let list = |sql: &str, key: Option<i64>| -> Result<Vec<Value>> {
-            let mut q = db.prepare(sql)?;
-            let rows = q.query_map([key], |r| r.get::<_, String>(0))?;
-            rows.map(|s| Ok(serde_json::from_str(&s?)?)).collect()
-        };
-        Ok(json!({
-            "project":project,"session":session,
-            "projects":list("SELECT json_object('id',id,'name',name) FROM projects WHERE ?1 IS NULL ORDER BY id DESC",None)?,
-            // Navigation across projects needs identity and attention, never other transcripts.
-            "sessionDirectory":crate::session_lifecycle::directory(db)?,
-            "sessions":list("SELECT json_object('id',id,'name',name) FROM sessions s WHERE project IS ?
-                AND NOT EXISTS(SELECT 1 FROM session_lifecycle WHERE session=s.id AND archived=1)
-                ORDER BY id DESC",project)?,
-            "resources":list("SELECT json_object('id',id,'name',name,'text',body) FROM resources WHERE project=? ORDER BY id DESC",project)?,
-            "turns":list("SELECT json_object('id',id,'state',state,'runtimeId',runtime_id,'requestId',request_id,'threadId',(SELECT thread FROM sessions WHERE id=turns.session AND turns.state!='note'),'turnId',native_id,'prompt',prompt,'reply',reply,'model',model,'requestedEffort',requested_effort,'effectiveEffort',effective_effort) FROM turns WHERE session=? ORDER BY id",session)?
-        }))
+        projection::snapshot(&self.0, false)
     }
     pub fn thread(&self, session: i64) -> Result<Option<String>> {
+        projection::require_readable(&self.0, session)?;
         crate::session_lifecycle::require_visible(&self.0, session)?;
         self.0
             .query_row(
@@ -461,7 +472,7 @@ impl Store {
         Ok(self.0.query_row("SELECT native_id FROM turns WHERE session=? AND state='completed' ORDER BY id DESC LIMIT 1",[session],|r|r.get(0)).optional()?)
     }
     pub fn unresolved(&self, session: i64) -> Result<(i64, String, String, Option<String>)> {
-        Ok(self.0.query_row("SELECT t.id,s.thread,t.request_id,t.native_id FROM turns t JOIN sessions s ON s.id=t.session WHERE t.session=? AND t.state='unknown' AND t.request_id IS NOT NULL ORDER BY t.id DESC LIMIT 1",[session],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?)))?)
+        Ok(self.0.query_row("SELECT t.id,s.thread,t.request_id,t.native_id FROM codex_turns t JOIN sessions s ON s.id=t.session WHERE t.session=? AND t.effective_state='unknown' AND t.request_id IS NOT NULL ORDER BY t.id DESC LIMIT 1",[session],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?)))?)
     }
     pub fn acknowledge(&self, id: i64, turn: &str) -> Result<()> {
         changed(self.0.execute(
@@ -470,7 +481,7 @@ impl Store {
         )?)
     }
     pub fn reconcile(&self, id: i64, turn: &str, reply: &str) -> Result<()> {
-        changed(self.0.execute("UPDATE turns SET native_id=?1,reply=?2,state='completed' WHERE id=?3 AND state='unknown' AND (native_id IS NULL OR native_id=?1)",params![turn,reply,id])?)
+        changed(self.0.execute("UPDATE turns SET native_id=?1,reply=?2,state='completed' WHERE id=?3 AND state='unknown' AND EXISTS(SELECT 1 FROM codex_turns WHERE id=?3 AND effective_state='unknown') AND (native_id IS NULL OR native_id=?1)",params![turn,reply,id])?)
     }
     #[cfg(test)]
     pub fn begin(
@@ -501,10 +512,13 @@ impl Store {
         requested_effort: Option<&str>,
         effective_effort: Option<&str>,
         text: &str,
-        runtime: Option<&str>,
+        runtime: Option<(&str, u64)>,
         request: Option<&str>,
     ) -> Result<i64> {
-        crate::project_context::check_codex_dispatch(&self.0, session, model, text)?;
+        crate::project_context::check_codex_dispatch(
+            &self.0, session, model, text, runtime, requested_effort,
+        )?;
+        let runtime = runtime.map(|(id, _)| id);
         let req_effort = valid_effort(requested_effort)?;
         let eff_effort = valid_effort(effective_effort)?;
         self.thread(session)?;

@@ -1,6 +1,7 @@
 import { memo, useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react'
 import { ChevronDown, ChevronRight, Ellipsis, Folder, MessageSquare, Plus } from 'lucide-react'
 import { AGENT_BADGE_CODES, AGENT_DISPLAY_NAMES } from './agentCapability'
+import { canRenameSession } from './sessionLifecycle'
 import { sessionBranches } from './projectSessionTreeModel'
 import { SESSION_STATUS_LABELS, type UnifiedSession } from './unifiedSession'
 import type { SearchProject } from './sessionSearch'
@@ -50,7 +51,7 @@ const SessionLeaf = memo(function SessionLeaf({
         <span className="sr-only">（{SESSION_STATUS_LABELS[session.status]}）</span>
       </button>
       <button tabIndex={0} className="icon" type="button" aria-label={'管理会话 ' + label + ' · ' + AGENT_DISPLAY_NAMES[session.agentId]}
-        title={session.agentId === 'codex' ? '重命名、移动或归档' : '移动或归档'} disabled={!available} onClick={() => onManage(session)}><Ellipsis /></button>
+        title={canRenameSession(session) ? '重命名、移动或归档' : '移动或归档'} disabled={!available} onClick={() => onManage(session)}><Ellipsis /></button>
     </div>
   )
 })
@@ -60,17 +61,21 @@ export function ProjectSessionTree({ projects, sessions, activeKey, activeProjec
   const branches = useMemo(() => sessionBranches(projects, sessions), [projects, sessions])
   const active = sessions.find(item => item.key === activeKey)
   const owner = active ? active.projectId : activeProjectId
+  const archived = branches.filter(branch => branch.archived === true)
+  const archivedOwner = archived.some(branch => branch.id === owner)
+  const [archiveOpen, setArchiveOpen] = useState(archivedOwner)
   const [expanded, setExpanded] = useState(() => new Set([null, owner]))
   const selected = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     setExpanded(previous => previous.has(owner) ? previous : new Set(previous).add(owner))
-  }, [owner, activeKey])
-  const visible = expanded.has(owner)
+    if (archivedOwner) setArchiveOpen(true)
+  }, [owner, activeKey, archivedOwner])
+  const visible = expanded.has(owner) && (!archivedOwner || archiveOpen)
   useEffect(() => {
     if (visible) selected.current?.scrollIntoView?.({ block: 'nearest' })
   }, [activeKey, owner, visible])
 
-  return branches.map(({ id: projectId, name, rows, available }) => {
+  function renderBranch({ id: projectId, name, rows, available }: typeof branches[number]) {
     const open = expanded.has(projectId)
     const current = highlightProject && activeProjectId === projectId
     const region = id + '-' + String(projectId)
@@ -119,5 +124,21 @@ export function ProjectSessionTree({ projects, sessions, activeKey, activeProjec
         </div>
       </section>
     )
-  })
+  }
+
+  return <>
+    {branches.filter(branch => !branch.archived).map(renderBranch)}
+    {archived.length > 0 && <div className="project-archive-group">
+      <button tabIndex={0} type="button" className="alpha2-project-row"
+        aria-expanded={archiveOpen} aria-controls={id + '-archived-projects'}
+        onClick={() => setArchiveOpen(value => !value)}>
+        {archiveOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+        <span>已归档项目</span>
+        <span className="project-archive-count">{archived.length}</span>
+      </button>
+      <div id={id + '-archived-projects'} hidden={!archiveOpen}>
+        {archiveOpen && archived.map(renderBranch)}
+      </div>
+    </div>}
+  </>
 }

@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core'
+import { requestTransfer, type SourceSelection } from './projectContextModel'
 
 type Tree = {
   name: string
@@ -27,8 +28,10 @@ type Scope = { projectId: number; boundAtMs: number }
 type Mutation = { op: 'switch'; worktree: number } | { op: 'create'; branch: string }
 
 const failures = {
+  ExcerptStale: '无法核对源码摘录，请刷新工作树并重新查找。',
+  ExcerptUnknown: '无法确认保存结果，请先打开项目记录核对，避免重复保存。',
   Busy: '工作区正在处理其他任务，或上一次任务结果尚待核对。请稍后重试。',
-  Stale: '绑定、分支或文件已变动。请刷新目录信息后重新查看。',
+  Stale: '绑定、分支、文件或审阅意见已变动。请刷新目录信息后重新查看。',
   Untrusted: '无法安全读取目录。请检查目录权限、链接和本地磁盘状态。',
   Tools: '未找到可信的 Git。请在这台 Mac 上安装 Apple 命令行工具后重试。',
   Layout: '无法核对仓库结构。请绑定普通 Git 仓库或同级工作树。暂不支持子模块、链接文件和稀疏检出。',
@@ -189,17 +192,119 @@ export async function recoverWorktree(scope: Scope, report: GitRecovery, decisio
   return receipt(result, decision === 'clear')
 }
 
-export async function gitDiff(scope: Scope, report: GitReport, change: number): Promise<string> {
+type SourceHit = { path: string; first: number; line: number; lines: string[] }
+export type SourceResults = { hits: SourceHit[]; limited: boolean }
+
+export function validSourceQuery(text: string) {
+  return [...text].length >= 2 && text === text.trim() && !control.test(text) &&
+    new TextEncoder().encode(text).length <= 128
+}
+
+export async function findSource(scope: Scope, report: GitReport, needle: string): Promise<SourceResults> {
+  if (!validSourceQuery(needle)) throw Error('Invalid query')
+  const value = await request(scope, { op: 'search', snapshot: report.snapshot, needle })
+  if (!record(value) || value.snapshot !== report.snapshot || typeof value.limited !== 'boolean' ||
+      !Array.isArray(value.hits) || value.hits.length > 40) throw Error('Invalid search')
+  const seen = new Set<string>()
+  const hits = value.hits.map((hit): SourceHit => {
+    if (!record(hit) || !validPath(hit.path) || hit.path.split('/').some(part => part.startsWith('.')) ||
+        typeof hit.first !== 'number' || !Number.isSafeInteger(hit.first) || hit.first < 1 ||
+        typeof hit.line !== 'number' || !Number.isSafeInteger(hit.line) || hit.line > 262144 ||
+        hit.line < hit.first || hit.line > hit.first + 1 || !Array.isArray(hit.lines) ||
+        hit.lines.length > 3 || hit.lines.length > hit.line - hit.first + 2 ||
+        !hit.lines.every((line: unknown) => typeof line === 'string' && line.length <= 512 &&
+          !control.test(line.replace(/\t/g, '')) && !/<\s*\/?\s*(?:system[-_]reminder|analysis|think|internal|tool_call|tool_result)\b/i.test(line)) ||
+        !hit.lines[hit.line - hit.first]?.includes(needle)) throw Error('Invalid source excerpt')
+    const key = hit.path + ':' + hit.line
+    if (seen.has(key)) throw Error('Duplicate source excerpt')
+    seen.add(key)
+    return { path: hit.path, first: hit.first, line: hit.line, lines: hit.lines }
+  })
+  return { hits, limited: value.limited }
+}
+
+export type SourcePreview = {
+  selection: SourceSelection
+  text: string
+  review: { ticket: string; proof: string }
+}
+
+// Request the same ordinal under the same snapshot. Never send a path or
+// source text back as input. Display only a review that matches the local hit.
+export async function previewSource(scope: Scope, report: GitReport, result: SourceResults, needle: string,
+  index: number): Promise<SourcePreview> {
+  const hit = result.hits[index]
+  if (!hit || report.operation || report.partial || !validSourceQuery(needle)) throw 'ExcerptStale'
+  const selection = { snapshot: report.snapshot, needle, hit: index }
+  const end = hit.first + hit.lines.length - 1
+  const text = '工作树摘录 · ' + hit.path + ' · 第 ' + hit.first + '–' + end + ' 行\n快照 ' +
+    report.snapshot + '\n' + hit.lines.join('\n')
+  try {
+    const response = await requestTransfer(scope.projectId, scope.boundAtMs, 'previewGitExcerpt', { selection })
+    const review = response?.review
+    if (response?.text === text && typeof review?.ticket === 'string' && /^[0-9a-f]{48}$/.test(review.ticket) &&
+        typeof review.proof === 'string' && /^[0-9a-f]{64}$/.test(review.proof)) {
+      return { selection, text, review: { ticket: review.ticket, proof: review.proof } }
+    }
+  } catch {
+    // Never forward arbitrary host errors or source bytes to a notice.
+  }
+  throw 'ExcerptStale'
+}
+
+export async function saveSource(scope: Scope, { selection, review }: SourcePreview) {
+  try {
+    const row = await requestTransfer(scope.projectId, scope.boundAtMs, 'confirmGitExcerpt', { selection, review })
+    if (row?.version === 1 && typeof row.id === 'string' && /^[0-9a-f]{32}$/.test(row.id)) return
+  } catch {
+    // A transport error could happen after the insert. Never auto-retry.
+  }
+  throw 'ExcerptUnknown'
+}
+
+export type GitVerdict = 'accepted' | 'changes'
+type GitReview = { stamp: string; revision: number; verdict: GitVerdict | null }
+export type GitPatch = { change: number; text: string; review: GitReview | null }
+
+function readReview(value: unknown): GitReview {
+  if (!record(value) || typeof value.stamp !== 'string' || !/^[a-f0-9]{64}$/.test(value.stamp) ||
+      typeof value.revision !== 'number' || !Number.isSafeInteger(value.revision) || value.revision < 0 ||
+      (value.verdict !== null && value.verdict !== 'accepted' && value.verdict !== 'changes') ||
+      (value.revision === 0) !== (value.verdict === null)) throw Error('Invalid Git review')
+  return { stamp: value.stamp, revision: value.revision, verdict: value.verdict }
+}
+
+function reviewable(report: GitReport) {
+  return !report.truncated && !report.partial && !report.operation && !report.hidden
+}
+
+export async function gitDiff(scope: Scope, report: GitReport, change: number): Promise<GitPatch> {
   if (!Number.isSafeInteger(change) || !report.changes[change]) throw Error('Invalid file selection')
   const value = await request(scope, { op: 'diff', snapshot: report.snapshot, change })
   if (!record(value) || value.snapshot !== report.snapshot || value.change !== change ||
     typeof value.patch !== 'string' || !value.patch || value.patch.length > 96 * 1024 ||
     control.test(value.patch.replace(/[\r\n\t]/g, ''))) throw Error('Invalid Git diff')
-  return value.patch
+  const review = reviewable(report) && 'review' in value ? readReview(value.review) : null
+  return { change, text: value.patch, review }
+}
+
+export async function reviewDiff(scope: Scope, report: GitReport, patch: GitPatch, verdict: GitVerdict): Promise<GitPatch> {
+  const { change } = patch
+  const { stamp, revision, verdict: previous } = readReview(patch.review)
+  if (!reviewable(report) || !Number.isSafeInteger(change) || !report.changes[change] ||
+      (verdict !== 'accepted' && verdict !== 'changes') || previous === verdict ||
+      revision === Number.MAX_SAFE_INTEGER) throw Error('Invalid review selection')
+  const value = await request(scope, { op: 'review', snapshot: report.snapshot, change, stamp, revision, verdict })
+  if (!record(value) || value.snapshot !== report.snapshot || value.change !== change) throw Error('Unconfirmed Git review')
+  const review = readReview(value.review)
+  if (review.stamp !== stamp || review.revision !== revision + 1 || review.verdict !== verdict) {
+    throw Error('Unconfirmed Git review')
+  }
+  return { ...patch, review }
 }
 
 export function canChangeWorktree(report: GitReport) {
-  return !report.truncated && !report.partial && !report.operation && !report.hidden && !report.changes.length
+  return reviewable(report) && !report.changes.length
 }
 
 export function validBranch(branch: string) {

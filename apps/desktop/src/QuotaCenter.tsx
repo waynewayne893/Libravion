@@ -2,6 +2,7 @@ import {
   createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore,
   type ReactNode,
 } from 'react'
+import { antigravityWindows } from './antigravityQuota'
 import { provider } from './providers/driver'
 import { Gauge, RefreshCw, SlidersHorizontal, X } from 'lucide-react'
 import {
@@ -21,7 +22,7 @@ import { pageScrollProps, useScrollSurface } from './useOverflowFocus'
 import './quota.css'
 
 type Snapshot = CodexAccountSnapshot
-type Props = QuotaHost & { children?: ReactNode; light?: boolean; refreshAgy?: () => Promise<unknown>; acpBusy?: boolean }
+type Props = QuotaHost & { children?: ReactNode; light?: boolean; refreshAgy?: (runtime: string) => Promise<unknown>; acpBusy?: boolean }
 const QuotaContext = createContext<QuotaView | null>(null)
 const otherViews = ['open-agent-settings', 'open-settings', 'open-search', 'open-diagnostics',
   'open-resources', 'open-updates', 'open-identity', 'new-session']
@@ -75,13 +76,15 @@ function AutoRefresh({ readAt, refresh }: { readAt: number | null; refresh: () =
 }
 
 /** Wake at the next actual reset, even if it falls between normal clock ticks. */
-function useClock(snapshot: Snapshot | null) {
+function useClock(snapshot: Snapshot | null, agy: Parameters<typeof antigravityWindows>[0]) {
   const [tick, advance] = useState(0)
   useEffect(() => {
     const now = Date.now()
     const boundaries = [
       (snapshot?.readAt ?? 0) * 1000 + LIVE_MS, (snapshot?.readAt ?? 0) * 1000 + 15 * 60_000 + 1,
       ...(snapshot?.quota.buckets ?? []).flatMap(quotaWindows).map(w => (w.resetsAt ?? 0) * 1000),
+      (agy?.quota?.sampledAt ?? 0) * 1000 + LIVE_MS,
+      ...(antigravityWindows(agy) ?? []).map(reading => reading.reset ?? 0),
     ]
     const delay = boundaries.reduce((ms, time) => time > now ? Math.min(ms, time - now) : ms, 30_000)
     const update = () => advance(value => value + 1)
@@ -93,14 +96,15 @@ function useClock(snapshot: Snapshot | null) {
       document.removeEventListener?.('visibilitychange', update)
       window.removeEventListener('focus', update)
     }
-  }, [tick, snapshot])
+  }, [tick, snapshot, agy])
   return Date.now()
 }
 
 export function QuotaCenter({ children, light, ...nativeHost }: Props) {
   const auth = useSyncExternalStore(subscribeAgentAuth, peekAgentAuth)
   const snapshot = useSyncExternalStore(subscribeCodexSnapshot, peekCodexSnapshot)
-  const nowMs = useClock(snapshot)
+  const agy = nativeHost.previewSnapshot?.agents?.antigravity
+  const nowMs = useClock(snapshot, agy)
   const [selected, setSelected] = useState<QuotaAgent | null>(null)
   const [lastGood, setLastGood] = useState<Snapshot | null>(null)
   const [live, setLive] = useState<Snapshot | null>(null)
@@ -110,18 +114,29 @@ export function QuotaCenter({ children, light, ...nativeHost }: Props) {
   const [reading, setReading] = useState(false)
   const [agyReading, setAgyReading] = useState(false)
   const [agyError, setAgyError] = useState('')
-  const agyRuntime = nativeHost.previewSnapshot?.agents?.antigravity?.runtime
-  useEffect(() => { setAgyError('') }, [agyRuntime, selected])
+  const agyRequest = useRef<symbol | null>(null)
+  const agyRuntime = agy?.runtime
+  useLayoutEffect(() => {
+    setAgyError('')
+    setAgyReading(false)
+    return () => { agyRequest.current = null }
+  }, [agyRuntime, selected, nativeHost.noProviderMode, agy?.connected, agy?.blocked])
   async function refreshAgy() {
-    if (agyReading || nativeHost.acpBusy || !nativeHost.refreshAgy) return
+    if (agyRequest.current || nativeHost.acpBusy || !nativeHost.refreshAgy || !agyRuntime ||
+        previewQuota('antigravity', nativeHost, auth, Date.now()).readBlock) return
+    const token = Symbol()
+    agyRequest.current = token
     setAgyReading(true)
     setAgyError('')
     try {
-      if (!await nativeHost.refreshAgy()) setAgyError('读取失败，请核对连接。')
+      if (!await nativeHost.refreshAgy(agyRuntime) && agyRequest.current === token) setAgyError('读取失败，请核对连接。')
     } catch {
-      setAgyError('读取失败，请核对连接。')
+      if (agyRequest.current === token) setAgyError('读取失败，请核对连接。')
     } finally {
-      setAgyReading(false)
+      if (agyRequest.current === token) {
+        agyRequest.current = null
+        setAgyReading(false)
+      }
     }
   }
   const inFlight = useRef(false)
@@ -295,7 +310,7 @@ export function QuotaCenter({ children, light, ...nativeHost }: Props) {
                 <span className="quota-connection">{view.connection}</span>
                 {selected === 'antigravity' && !view.readBlock && nativeHost.refreshAgy && (
                   <button tabIndex={0} type="button" className="quota-action quota-refresh" aria-label="刷新 Antigravity 额度"
-                    disabled={agyReading || nativeHost.acpBusy} onClick={() => void refreshAgy()}>
+                    disabled={agyReading || !!nativeHost.acpBusy} onClick={() => void refreshAgy()}>
                     <RefreshCw size={14} aria-hidden="true" />{agyReading ? '刷新中…' : '刷新额度'}
                   </button>
                 )}

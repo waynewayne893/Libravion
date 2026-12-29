@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Agent, DispatchPreview, Flow, NodeSpec, SendSelection, SessionChoice } from './contract'
 import { preview, problem } from './host'
-import { agentName, reference, sharedAgentInput } from './model'
+import { agentName, reference, routable, sharedAgentInput } from './model'
 
 type Props = {
   flow: Flow
@@ -16,6 +16,7 @@ function Review({ flow, node, session, send }: Pick<Props, 'flow' | 'node' | 'se
   const [confirmed, setConfirmed] = useState(false)
   const [reviewed, setReviewed] = useState(false)
   const paired = !!node.blindPeer || flow.definition.nodes.some(n => n.blindPeer === node.id)
+  const needsReview = paired || node.dependsOn.length > 0
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const lock = useRef(false)
@@ -25,6 +26,7 @@ function Review({ flow, node, session, send }: Pick<Props, 'flow' | 'node' | 'se
   // The host independently checks its clock and the exact session stamp.
   function expire() {
     setResult(null)
+    setReviewed(false)
     setConfirmed(false)
     setError('本次预览已过期，请重新预览。')
   }
@@ -43,7 +45,7 @@ function Review({ flow, node, session, send }: Pick<Props, 'flow' | 'node' | 'se
     try {
       setReviewed(false)
       const next = await preview(flow.projectId, reference(flow), node.id, session.id, session.agent, session.target)
-      if (!!next.reviewInputs !== paired || !!next.sharedAgentInput !== sharedAgentInput(flow.definition.nodes, node)) throw new Error('Mismatched source review')
+      if (!!next.reviewInputs !== needsReview || !!next.sharedAgentInput !== sharedAgentInput(flow.definition.nodes, node)) throw new Error('Mismatched source review')
       setResult(next)
     } catch (e) {
       setError(problem(e, '无法安全展示本次交接，请核对工作流和目标会话。'))
@@ -54,13 +56,13 @@ function Review({ flow, node, session, send }: Pick<Props, 'flow' | 'node' | 'se
   }
 
   function confirm() {
-    if (!result || !confirmed || (paired && !reviewed) || lock.current || !expires.current) return
+    if (!result || !confirmed || (needsReview && !reviewed) || lock.current || !expires.current) return
     if (Date.now() >= expires.current) return expire()
     expires.current = 0
     setConfirmed(false)
     setResult(null)
     send({ flow: reference(flow), nodeId: node.id, preview: result,
-      ...(paired && { reviewedInputs: result.digest }) })
+      ...(needsReview && { reviewedInputs: result.digest }) })
   }
 
   if (!result) return <>
@@ -73,17 +75,18 @@ function Review({ flow, node, session, send }: Pick<Props, 'flow' | 'node' | 'se
     <pre className="wf-text" dir="auto">{result.prompt}</pre>
     <small>请在 5 分钟内确认。目标会话可能已有历史记录，本轮可能消耗账户额度。</small>
     {result.sharedAgentInput && <p>该复算与另一方共用上游 Agent 的资料。共同结论不能算两份独立证据。</p>}
-    {paired && <label className="wf-check">
+    {needsReview && <label className="wf-check">
       <input type="checkbox" checked={reviewed} onChange={e => setReviewed(e.target.checked)} />
-      我已核对共用资料、前置结果和外部文件，未发现另一方的答案。软件无法替我检查外部文件。
+      {paired ? '我已核对共用资料、前置结果和外部文件，未发现另一方的答案。软件无法替我检查外部文件。'
+        : '我已检查前置结果及证据，确认可以交给本次任务使用。'}
     </label>}
     <label className="wf-check">
       <input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />
       我已核对目标会话、上下文和上游交付，授权发送这一轮
     </label>
     <div className="lr-toolbar">
-      <button tabIndex={0} type="button" onClick={() => { setConfirmed(false); setResult(null) }}>取消交接</button>
-      <button tabIndex={0} type="button" className="wf-primary" disabled={!confirmed || (paired && !reviewed)} onClick={confirm}>确认发送一轮</button>
+      <button tabIndex={0} type="button" onClick={() => { setConfirmed(false); setReviewed(false); setResult(null) }}>取消交接</button>
+      <button tabIndex={0} type="button" className="wf-primary" disabled={!confirmed || (needsReview && !reviewed)} onClick={confirm}>确认发送一轮</button>
     </div>
   </div>
 }
@@ -91,11 +94,12 @@ function Review({ flow, node, session, send }: Pick<Props, 'flow' | 'node' | 'se
 export function Handoff({ flow, node, sessions, send, disabled }: Props) {
   const [choice, setChoice] = useState('')
   const agent: Agent | null = node.agent
-  const matches = sessions.filter(session => session.agent === agent)
+  const matches = agent && routable(agent) ? sessions.filter(session => session.agent === agent) : []
   const selected = matches.filter(session => session.id === choice)
   const target = selected.length === 1 ? selected[0] : undefined
   const exhausted = flow.usedAgentTurns >= flow.definition.policy.maxAgentTurns
   const hint = !agent ? '请先指派执行 Agent。'
+    : !routable(agent) ? '旧版会话仅可查看历史记录，请选择可派发的执行者。'
     : exhausted ? '本流程的 Agent 轮次已用尽。'
     : !matches.length ? '请先在本项目创建对应 Agent 的会话。'
     : !choice ? '选择已有会话后可预览实际发送内容。'

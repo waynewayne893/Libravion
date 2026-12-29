@@ -10,6 +10,7 @@
 
 export type Inline =
   | { kind: 'text'; value: string }
+  | { kind: 'math'; value: string }
   | { kind: 'code'; value: string }
   | { kind: 'strong'; children: Inline[] }
   | { kind: 'em'; children: Inline[] }
@@ -26,6 +27,7 @@ export type Block =
   | { kind: 'quote'; blocks: Block[] }
   | { kind: 'table'; header: Inline[][]; rows: Inline[][][]; align: ('left' | 'center' | 'right')[] }
   | { kind: 'rule' }
+  | { kind: 'math'; value: string }
 
 const SAFE_LINK = /^https?:\/\//i
 
@@ -34,6 +36,31 @@ function isSafeHref(href: string): boolean {
 }
 
 // --------------------------------------------------------------- inline
+
+// Only ASCII punctuation can be escaped (CommonMark). A backslash before
+// anything else stays in the text: a formula such as \hat{x} has to arrive
+// as it was written, not lose its command to the escape.
+function isAsciiPunctuation(char: string) {
+  const code = char.charCodeAt(0)
+  return (code >= 0x21 && code <= 0x2f) || (code >= 0x3a && code <= 0x40) ||
+    (code >= 0x5b && code <= 0x60) || (code >= 0x7b && code <= 0x7e)
+}
+
+// 行内公式：$...$。开头的 $ 后面不能是空白，结尾的 $ 前面不能是空白，内容不能
+// 为空，也不能跨行 —— 这样「$5 和 $6」这样的价钱不会被当成公式。
+function findInlineMathClose(text: string, from: number) {
+  if (from >= text.length || /\s/.test(text[from]!)) return -1
+  for (let i = from; i < text.length; i += 1) {
+    const char = text[i]!
+    if (char === '\\') { i += 1; continue }
+    if (char === '\n') return -1
+    if (char === '$') {
+      if (i === from || /\s/.test(text[i - 1]!)) return -1
+      return i
+    }
+  }
+  return -1
+}
 
 function pushText(items: Inline[], value: string) {
   if (!value) return
@@ -58,9 +85,24 @@ export function parseInline(text: string): Inline[] {
   while (index < text.length) {
     const char = text[index]!
     if (char === '\\' && index + 1 < text.length) {
-      buffer += text[index + 1]
-      index += 2
+      const next = text[index + 1]!
+      if (isAsciiPunctuation(next)) {
+        buffer += next
+        index += 2
+        continue
+      }
+      buffer += char
+      index += 1
       continue
+    }
+    if (char === '$') {
+      const close = findInlineMathClose(text, index + 1)
+      if (close > index) {
+        flush()
+        items.push({ kind: 'math', value: text.slice(index + 1, close) })
+        index = close + 1
+        continue
+      }
     }
     if (char === '`') {
       const close = findClose(text, '`', index + 1)
@@ -131,6 +173,7 @@ export function parseInline(text: string): Inline[] {
 
 // ---------------------------------------------------------------- blocks
 
+const MATH_FENCE = /^\s*\$\$(.*)$/
 const FENCE = /^\s*(`{3,}|~{3,})\s*([\w+#.-]*)\s*$/
 const HEADING = /^\s*(#{1,6})\s+(.*?)\s*#*\s*$/
 const RULE = /^\s*([-*_])\s*(?:\1\s*){2,}$/
@@ -180,6 +223,33 @@ function parseBlocks(source: string, depth: number): Block[] {
     const line = lines[index]!
     if (!line.trim()) {
       index += 1
+      continue
+    }
+    // 行间公式：$$ 开头，到下一个 $$ 结束，可以是单行，也可以跨多行。
+    const mathStart = line.match(MATH_FENCE)
+    if (mathStart) {
+      const first = mathStart[1] ?? ''
+      const single = first.indexOf('$$')
+      if (single >= 0) {
+        blocks.push({ kind: 'math', value: first.slice(0, single).trim() })
+        index += 1
+        continue
+      }
+      const body: string[] = []
+      if (first.trim()) body.push(first)
+      index += 1
+      while (index < lines.length) {
+        const current = lines[index]!
+        const closing = current.indexOf('$$')
+        if (closing >= 0) {
+          if (current.slice(0, closing).trim()) body.push(current.slice(0, closing))
+          index += 1
+          break
+        }
+        body.push(current)
+        index += 1
+      }
+      blocks.push({ kind: 'math', value: body.join('\n').trim() })
       continue
     }
     const fence = line.match(FENCE)
@@ -284,7 +354,9 @@ function parseBlocks(source: string, depth: number): Block[] {
 // accessible summary of a code block.
 export function inlineText(items: Inline[]): string {
   return items.map(item => {
-    if (item.kind === 'text' || item.kind === 'code') return item.value
+    // A formula contributes its source: that is what a reader can paste into
+    // a paper, and what a screen reader can at least spell out.
+    if (item.kind === 'text' || item.kind === 'code' || item.kind === 'math') return item.value
     return inlineText(item.children)
   }).join('')
 }

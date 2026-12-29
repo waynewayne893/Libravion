@@ -35,6 +35,13 @@ pub(crate) enum Action {
         items: Vec<Reference>,
         overwrite: bool,
     },
+    PreviewGitExcerpt {
+        selection: crate::project_git::SourceSelection,
+    },
+    ConfirmGitExcerpt {
+        selection: crate::project_git::SourceSelection,
+        review: Review,
+    },
     PreviewGit {},
     ConfirmGit {
         review: Review,
@@ -111,6 +118,20 @@ fn git(db: &Store, project: i64, root: &document::Root) -> Result<(String, Strin
     safe_text(&text, MAX_ENTRY)?;
     root.recheck()?;
     Ok((digest(&("git", &root.binding, &text))?, text))
+}
+
+#[cfg(target_os = "macos")]
+fn git_excerpt(
+    db: &Store,
+    project: i64,
+    root: &document::Root,
+    selection: &crate::project_git::SourceSelection,
+) -> Result<(String, String)> {
+    let text = crate::project_git::context_excerpt(db, project, selection)?;
+    safe_text(&text, MAX_ENTRY)?;
+    root.recheck()?;
+    let proof = digest(&("git-excerpt", &root.binding, selection, &text))?;
+    Ok((proof, text))
 }
 
 #[cfg(target_os = "macos")]
@@ -229,8 +250,10 @@ pub(super) fn handle(
 ) -> Result<Value> {
     use Action::*;
     // Burn the ticket even if the binding/file vanished or a recheck fails.
-    if let ConfirmImport { review, .. } | ConfirmExport { review, .. } | ConfirmGit { review } =
-        &action
+    if let ConfirmImport { review, .. }
+    | ConfirmExport { review, .. }
+    | ConfirmGitExcerpt { review, .. }
+    | ConfirmGit { review } = &action
     {
         spend(
             &db.0,
@@ -244,6 +267,27 @@ pub(super) fn handle(
     require_current(db, project)?;
     let root = document::Root::open(db, project, Some(bound))?;
     match action {
+        PreviewGitExcerpt { selection } => {
+            let (proof, text) = git_excerpt(db, project, &root, &selection)?;
+            preview(db, project, proof, json!({"text":text}))
+        }
+        ConfirmGitExcerpt { selection, review } => {
+            let (proof, text) = git_excerpt(db, project, &root, &selection)?;
+            if proof != review.proof {
+                return Err(CHANGED.into());
+            }
+            append(
+                db,
+                host,
+                project,
+                None,
+                "reference",
+                &text,
+                Origin::Git {
+                    binding: root.binding,
+                },
+            )
+        }
         PreviewGit {} => {
             let (proof, text) = git(db, project, &root)?;
             preview(db, project, proof, json!({"text":text}))

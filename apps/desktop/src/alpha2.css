@@ -900,6 +900,16 @@
   border-top: 1px solid var(--line);
 }
 
+.alpha2-quota-choice {
+  flex: 1 1 210px;
+  min-width: 0;
+  font-size: var(--lr-type-13);
+  overflow-wrap: anywhere;
+}
+.alpha2-quota-choice summary { cursor: pointer; color: var(--lr-text-link); }
+.alpha2-quota-choice small { display: block; line-height: 1.5; color: var(--sub); margin: 6px 0; }
+.alpha2-quota-choice > div { display: flex; flex-wrap: wrap; gap: 6px; }
+
 .alpha2-session-placeholder {
   padding: 40px 24px;
   font-size: var(--lr-type-13);
@@ -1368,6 +1378,18 @@
 
 .software-update-card {
   padding: 4px 16px;
+}
+
+/* The diagnostics column can be narrower than the viewport when both
+   side panes are open. Keep the build and channel labels readable. */
+.software-update-card > .alpha2-card-row { flex-wrap: wrap; }
+.software-update-card > .alpha2-card-row > div { flex: 1 1 14rem; }
+.software-update-card .control-chip.is-static {
+  flex: 0 1 auto;
+  max-width: 100%;
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .software-update-row,
