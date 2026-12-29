@@ -168,15 +168,6 @@ try {
       return 'none';
     })()`)
     await sleep(240)
-    // A surface moves for a moment after the theme changes: the colours
-    // transition over 120 milliseconds. A reading taken in that moment
-    // still belongs to the old theme, which is how the accounts page was
-    // reported as unreadable in light. The transition only advances when
-    // the engine paints a frame, and a headless page paints when it is
-    // asked for one, so the run asks for a frame, waits, and asks again.
-    await send('Page.captureScreenshot', { format: 'png' })
-    await evalJson(`new Promise(resolve => setTimeout(resolve, 300))`)
-    await send('Page.captureScreenshot', { format: 'png' })
     const now = await evalJson(`document.documentElement.dataset.theme || 'dark'`)
     assert.equal(now, theme, `the theme did not switch to ${theme} (control: ${switched})`)
   }
@@ -575,8 +566,11 @@ try {
     {
       name: 'workflowScale',
       url: '/harness/index.html?workflow_scale=32',
-      open: `(async () => { if (!document.querySelector('.workflow-panel')) { const b = [...document.querySelectorAll('.alpha2-project-row')].find(x => { const t = x.getAttribute('title'); return t && t !== '独立会话' }); if (!b) return false; b.click(); await new Promise(r => setTimeout(r, 700)); } const toggle = document.querySelector('.workflow-panel .wf-toggle'); if (!toggle) return false; if (toggle.getAttribute('aria-expanded') !== 'true') { toggle.click(); await new Promise(r => setTimeout(r, 800)); } return true; })()`,
-      ready: '.workflow-panel .wf-toggle[aria-expanded="true"]',
+      // The scaled fixture fills the flow of one saved workflow, so the run
+      // view of that workflow is what carries the scale. The library on
+      // its own looks the same at any scale.
+      open: `(async () => { if (!document.querySelector('.workflow-panel')) { const b = [...document.querySelectorAll('.alpha2-project-row')].find(x => { const t = x.getAttribute('title'); return t && t !== '独立会话' }); if (!b) return false; b.click(); await new Promise(r => setTimeout(r, 700)); } const toggle = document.querySelector('.workflow-panel .wf-toggle'); if (!toggle) return false; if (toggle.getAttribute('aria-expanded') !== 'true') { toggle.click(); await new Promise(r => setTimeout(r, 800)); } const row = [...document.querySelectorAll('.workflow-panel .lr-row')].find(x => ((x.querySelector('strong') || {}).textContent || '').includes('通用交付')); if (row) { row.click(); await new Promise(r => setTimeout(r, 1200)); } return true; })()`,
+      ready: '.workflow-panel .wf-columns',
       scope: '.workflow-panel',
     },
     {
