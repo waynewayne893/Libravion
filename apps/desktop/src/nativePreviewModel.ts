@@ -136,6 +136,30 @@ export type PreviewSnapshot = {
   agents: Record<PreviewAgent, PreviewAgentState>
   sessions: PreviewSession[]
 }
+// Connection evidence may outlive its process while a new snapshot is in
+// flight. Launch permission and a historical session are not live model proof.
+export function currentPreviewRuntime(snapshot: PreviewSnapshot | null, agent: PreviewAgent) {
+  const state = snapshot?.agents?.[agent]
+  if (!snapshot || snapshot.noProviderMode || snapshot.closed || snapshot.storeError ||
+      !state?.connected || state.blocked !== false || state.connecting || state.safeToStart === false ||
+      (state.macLifecycle && state.macLifecycle.phase !== 'connected')) return null
+  return state
+}
+
+export function currentPreviewCatalog(snapshot: PreviewSnapshot | null, agent: PreviewAgent,
+  projectId: number | null = null): PreviewCatalog | null {
+  const state = currentPreviewRuntime(snapshot, agent)
+  if (!state || state.safeToStart !== true || state.authState === 'needsLogin') return null
+  // An explicitly empty connection catalog also supersedes old session data.
+  if (state.catalog) return state.catalog
+  const candidates = snapshot?.sessions?.filter(session => session.agent === agent &&
+    (session.projectId ?? null) === projectId && !session.archived && session.open &&
+    session.present && !session.locked && !session.configRecheckNeeded && !session.lifecycleBlocked &&
+    !session.history?.some(turn => turn.state !== 'completed' && turn.state !== 'notSent') && session.config)
+  // A model from one of several sessions is not a connection-wide default.
+  return candidates?.length === 1 ? candidates[0]?.config ?? null : null
+}
+
 export type PreviewStreamEvent = {
   agent: PreviewAgent
   runtime: string

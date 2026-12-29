@@ -7,6 +7,7 @@ import {
 } from './agentAccountModel.ts'
 
 export type AccountHost = {
+  activeProjectId?: number | null
   previewSnapshot: PreviewSnapshot | null
   noProviderMode: boolean | null
   manifests?: readonly AgentCapabilityManifest[]
@@ -63,7 +64,7 @@ export function describeConnection(row: AccountRow, host: AccountHost, auth: Age
   const connected = codex ? runtime?.connected : state?.connected
   const connection = state?.connecting ? '正在连接'
     : observedLabel(connected, '已连接', '未连接')
-  const readiness = agentReadiness(row.id, runtime, snapshot, auth, preview, nowMs)
+  const readiness = agentReadiness(row.id, runtime, snapshot, auth, preview, nowMs, host.activeProjectId)
   const entry = auth?.agents[authAgentKeyFor(row.id)]
   const isolation = install?.isolation as { safe?: boolean } | undefined
   const verified = !offline && readiness.auth === 'authorized' && row.login.state === 'signed_in'
@@ -74,7 +75,8 @@ export function describeConnection(row: AccountRow, host: AccountHost, auth: Age
     preview?.closed || Boolean(preview?.storeError) || state?.blocked || state?.safeToStart === false ||
     (key === 'antigravity' && isolation?.safe !== true)
   const missing = codex ? !runtime || available == null : !state || available == null
-  const restricted = offline || hostBlocked || manifest?.availability === 'blocked_by_gate'
+  const restricted = offline || hostBlocked || Boolean(state?.sendBlockedReason) ||
+    readiness.runtime === 'blocked' || manifest?.availability === 'blocked_by_gate'
   // The previous runtime can still say needsLogin after a successful official
   // login. The host needs a user-requested reconnect to verify the new catalog.
   // Never treat this transition as permission to chat or start another login.
@@ -129,7 +131,7 @@ export function describeConnection(row: AccountRow, host: AccountHost, auth: Age
     hasUsage: codex && codexUsageLines(snapshot).length > 0,
     refreshOnly: available !== true || state?.safeToStart !== true,
     discoveryNote: null,
-    models: connected && !restricted ? manifest?.models.map(model => model.label) ?? [] : [],
+    models: connected && !restricted && readiness.models === 'available' ? manifest?.models.map(model => model.label) ?? [] : [],
     lockProbe,
     lockRead: Boolean(busy || row.loginWaiting || hostBlocked || runtime?.connected === false),
     lockAuth: locked || verifyLogin,

@@ -147,7 +147,7 @@ import {
 } from './messageDerivation'
 import type { PendingDecision } from './GlobalActivityDrawer'
 import { macConnectionIssue } from './macRuntimeRecovery'
-import { lastPermissionDenied, matchesPreviewTurn, PREVIEW_STORAGE_NOTICE, previewNotSentUserCopy, type PreviewAgent, type PreviewSession } from './nativePreviewModel'
+import { currentPreviewCatalog, lastPermissionDenied, matchesPreviewTurn, PREVIEW_STORAGE_NOTICE, previewNotSentUserCopy, type PreviewAgent, type PreviewSession } from './nativePreviewModel'
 import {
   decidePreviewTurn,
   preparePreviewSelection,
@@ -1293,21 +1293,13 @@ export function Desktop() {
       (item.projectId ?? null) === (data?.project ?? null)) ?? null
   const revision = activePreviewSession ? dshDrafts[previewDraftKey(activePreviewSession)] : undefined
   const previewDraft = revision === submittingPreview ? '' : revision?.text ?? ''
-  const dshCatalog =
-    preview.snapshot?.agents?.dsh?.catalog ??
-    previewSessions.find(item => item.agent === 'dsh' && item.config)?.config ??
-    null
-  const agyCatalog =
-    preview.snapshot?.agents?.antigravity?.catalog ??
-    previewSessions.find(item => item.agent === 'antigravity' && item.config)?.config ??
-    null
-  const minimaxCatalog =
-    preview.snapshot?.agents?.['minimax-code']?.catalog ??
-    previewSessions.find(item => item.agent === 'minimax-code' && item.config)?.config ??
-    null
+  const dshCatalog = currentPreviewCatalog(preview.snapshot, 'dsh', data?.project ?? null)
+  const agyCatalog = currentPreviewCatalog(preview.snapshot, 'antigravity', data?.project ?? null)
+  const minimaxCatalog = currentPreviewCatalog(preview.snapshot, 'minimax-code', data?.project ?? null)
   // Display only current-epoch evidence. Previous logins cannot verify a
   // new connection, and the main Google identity cannot authorize an Agent.
   const accountHost = {
+    activeProjectId: data?.project ?? null,
     noProviderMode,
     codexDiscovered: adapter?.executable ? true : adapter?.blocked === false ? false : undefined,
     codexRuntime: { connected: isConnectedPhase(activityState.phase), epoch: catalogEpoch,

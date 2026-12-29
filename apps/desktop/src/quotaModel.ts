@@ -1,3 +1,4 @@
+import { currentPreviewCatalog } from './nativePreviewModel.ts'
 import { macConnectionWarning } from './macRuntimeRecovery.ts'
 import { antigravityWindows, QUOTA_LIVE_MS } from './antigravityQuota.ts'
 import { grokRuntimeVerified, isLegacyGrok } from './productAgents.ts'
@@ -158,15 +159,11 @@ export function previewQuota(id: Exclude<QuotaAgent, 'codex'>, host: QuotaHost, 
     Array.isArray(preview?.sessions) &&
     !state.connecting && state.blocked === false && state.safeToStart === true && manifest?.availability === 'ready'
   const entry = auth?.agents[id]
-  const verified = connected && agentReadiness(id, undefined, null, auth, preview, nowMs).auth === 'authorized'
+  const verified = connected && agentReadiness(id, undefined, null, auth, preview, nowMs, host.activeProjectId).auth === 'authorized'
   view.connection = pending ? '连接待确认' : offline ? '离线' : connected ? '已连接' : state?.connecting ? '连接中'
     : state?.connected === false ? '未连接' : '连接待确认'
   if (verified || (id === 'deepseek-harness' && connected)) {
-    // A manifest may fall back to the last historical session. Only join
-    // against a live catalog or an open, unlocked, verified session.
-    const options = state?.catalog?.models ?? preview?.sessions.filter(session =>
-      session.agent === key && session.open && !session.locked && !session.configRecheckNeeded &&
-      !session.archived && session.present).flatMap(session => session.config?.models ?? []) ?? []
+    const options = currentPreviewCatalog(preview, key, host.activeProjectId)?.models ?? []
     const offered = new Set(options.map(option => option.value))
     view.models = manifest?.models.filter(model => offered.has(model.id)) ?? []
   }

@@ -7,7 +7,7 @@ import type { ProductAgent } from './productAgents.ts'
 // 未知 / 阻断 together with its reason; it is never inferred from a product
 // name. Quotas are listed per Agent and are never summed into one pool.
 
-import type { PreviewSession, PreviewSnapshot } from './nativePreviewModel'
+import { currentPreviewCatalog, currentPreviewRuntime, type PreviewSession, type PreviewSnapshot } from './nativePreviewModel.ts'
 
 export type AccountAgentId = ProductAgent
 
@@ -1123,7 +1123,9 @@ export function buildAccountRows(input: {
           authEntry?.flow.state === 'failed' ||
           authEntry?.flow.state === 'expired'
         const reusedGoogleAuth =
-          !flowActiveOrFailed && agyState?.authState === 'verified' && agyCatalogModels > 0
+          !flowActiveOrFailed && !input.auth?.noProviderMode && authEntry?.auth.status !== 'signedOut' &&
+          authEntry?.auth.status !== 'blocked' && currentPreviewRuntime(input.preview, 'antigravity')?.authState === 'verified' &&
+          agyCatalogModels > 0
         const agyLogin: PartView = reusedGoogleAuth
           ? {
               state: 'signed_in',
@@ -1216,7 +1218,7 @@ export type RuntimeEvidence = {
 }
 export function agentReadiness(id: AccountAgentId, codex: RuntimeEvidence | undefined,
   snapshot: CodexAccountSnapshot | null, auth: AgentAuthSnapshot | null,
-  preview: PreviewSnapshot | null, nowMs: number) {
+  preview: PreviewSnapshot | null, nowMs: number, projectId: number | null = null) {
   // Legacy snapshots report an executable candidate, never the identity of
   // the running process. Neither product owns that connection or its catalog.
   if (id === 'grok-build') {
@@ -1230,7 +1232,9 @@ export function agentReadiness(id: AccountAgentId, codex: RuntimeEvidence | unde
   const key = id === 'deepseek-harness' ? 'dsh' : id
   const state = key === 'codex' ? undefined : preview?.agents?.[key]
   const connected = key === 'codex' ? codex?.connected : state?.connected
-  const blocked = key === 'codex' ? codex?.blocked : state?.blocked || state?.safeToStart === false || preview?.closed
+  const blocked = key === 'codex' ? codex?.blocked : state?.blocked || state?.safeToStart === false ||
+    state?.connecting || preview?.closed || Boolean(preview?.storeError) ||
+    (state?.macLifecycle && state.macLifecycle.phase !== 'connected' && connected)
   const flow = entry?.flow.state ?? 'idle'
   const observed = key === 'codex' ? snapshot?.readAt : entry?.auth?.checkedAt
   const fresh = !isStale(observed ?? null, nowMs)
@@ -1238,7 +1242,7 @@ export function agentReadiness(id: AccountAgentId, codex: RuntimeEvidence | unde
     codex?.epoch != null && codex.epoch > 0 && snapshot.catalogEpoch === codex.epoch && !snapshot.account.failure)
   const status = key === 'codex' ? snapshot?.account.status : entry?.auth.status
   const verifying = flow === 'waiting' || flow === 'cancelling'
-  const verifiedCatalog = state?.authState === 'verified' && state.connected && !blocked &&
+  const verifiedCatalog = state?.authState === 'verified' && state.connected && state.blocked === false && !blocked &&
     (state.catalog?.models?.length ?? 0) > 0
   const authorization = key === 'dsh' || auth?.noProviderMode ||
     preview?.noProviderMode || verifying || !matching ? 'unknown'
@@ -1251,11 +1255,13 @@ export function agentReadiness(id: AccountAgentId, codex: RuntimeEvidence | unde
     : 'unknown'
   const quota = key === 'codex' && authorization === 'authorized' && snapshot
     ? codexOrdinaryQuota(snapshot, nowMs) : null
-  const models = key === 'codex' ? codex?.hasModels : state?.catalog?.models?.length || preview?.sessions.some(s =>
-    s.agent === key && s.open && !s.locked && !s.configRecheckNeeded && s.config?.models.length)
+  const models = !auth?.noProviderMode && !preview?.noProviderMode && (key === 'codex'
+    ? connected && matching && codex?.hasModels
+    : currentPreviewCatalog(preview, key, projectId)?.models?.length)
   const reasons: string[] = []
   if (blocked || auth?.noProviderMode || preview?.noProviderMode) reasons.push('运行受限')
   if (!connected) reasons.push(connected === false ? '未连接' : '连接未知')
+  if (state?.sendBlockedReason) reasons.push('发送受限')
   if (verifying) reasons.push('登录处理中')
   if (authorization !== 'authorized') reasons.push(authorization === 'signedOut' ? '未登录' : '授权待核对')
   if (key === 'codex' && authorization === 'authorized' && snapshot?.account.type !== 'chatgpt') reasons.push('需要 ChatGPT 账户')

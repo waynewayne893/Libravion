@@ -398,7 +398,8 @@ export const AGY_BLOCK_REASON =
 export function buildAgyManifest(input: AgyManifestInput): AgentCapabilityManifest {
   const isolation = input.isolation
   const safe = isolation?.safe === true
-  const hostBlocked = input.state?.blocked === true
+  const hostBlocked = input.state?.blocked === true || input.state?.safeToStart === false ||
+    input.state?.connecting === true || Boolean(input.state?.sendBlockedReason)
   const connected = input.state?.connected === true
   const signedOut = input.authStatus === 'signedOut' || input.state?.authState === 'needsLogin'
   const hasLiveQuota = safe && !signedOut && isolation.quotaAllowed === true &&
@@ -428,6 +429,8 @@ export function buildAgyManifest(input: AgyManifestInput): AgentCapabilityManife
     manifest.blockReasonUserCopy = AGY_BLOCK_REASON
   } else if (signedOut) {
     manifest.blockReasonUserCopy = 'Antigravity 尚未登录账号，请先在「设置 › Agent 与账户」使用 Google 登录。'
+  } else if (input.state?.sendBlockedReason) {
+    manifest.blockReasonUserCopy = 'Antigravity 当前发送受限，请先核对订阅与连接。'
   } else if (hostBlocked) {
     manifest.blockReasonUserCopy = 'Antigravity 当前无法连接，请在诊断页核对运行状态。'
   }
