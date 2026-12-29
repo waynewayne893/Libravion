@@ -617,6 +617,20 @@ try {
       scope: '.project-repository',
     },
     {
+      name: 'relay',
+      url: '/harness/index.html',
+      open: `(async () => {\n  const project = [...document.querySelectorAll('.alpha2-project-row')].find(x => { const t = x.getAttribute('title'); return t && t !== '独立会话' });\n  if (!project) return false;\n  project.click();\n  await new Promise(r => setTimeout(r, 1000));\n  const toggle = document.querySelector('.workflow-panel .wf-toggle');\n  if (toggle && toggle.getAttribute('aria-expanded') !== 'true') { toggle.click(); await new Promise(r => setTimeout(r, 900)); }\n  const relay = [...document.querySelectorAll('.workflow-panel button')].find(b => (b.textContent || '').includes('任务接续卡'));\n  if (!relay) return false;\n  relay.click();\n  await new Promise(r => setTimeout(r, 1100));\n  return true;\n})()`,
+      ready: 'section[aria-label="任务接续卡"]',
+      scope: '.workflow-panel',
+    },
+    {
+      name: 'stopReview',
+      url: '/harness/index.html',
+      open: `(async () => {\n  const project = [...document.querySelectorAll('.alpha2-project-row')].find(x => { const t = x.getAttribute('title'); return t && t !== '独立会话' });\n  if (!project) return false;\n  project.click();\n  await new Promise(r => setTimeout(r, 1000));\n  const toggle = document.querySelector('.workflow-panel .wf-toggle');\n  if (toggle && toggle.getAttribute('aria-expanded') !== 'true') { toggle.click(); await new Promise(r => setTimeout(r, 900)); }\n  const row = [...document.querySelectorAll('.workflow-panel .lr-row')].find(x => ((x.querySelector('strong') || {}).textContent || '').includes('通用交付'));\n  if (!row) return false;\n  row.click();\n  await new Promise(r => setTimeout(r, 1400));\n  const stop = [...document.querySelectorAll('.workflow-panel button')].find(b => (b.textContent || '').trim() === '停止工作流');\n  if (!stop || stop.disabled) return false;\n  stop.click();\n  await new Promise(r => setTimeout(r, 700));\n  return true;\n})()`,
+      ready: '.workflow-panel .wf-note.wf-stack',
+      scope: '.workflow-panel',
+    },
+    {
       name: 'engineering',
       url: '/harness/index.html?view=session',
       ready: '.alpha2-stream',
@@ -704,6 +718,7 @@ try {
     'contrastWorkflowDark', 'contrastWorkflowLight', 'contrastWorkflowScaleDark', 'contrastWorkflowScaleLight',
     'contrastActivityDark', 'contrastActivityLight', 'contrastSearchDark', 'contrastSearchLight',
     'contrastMacProjectDark', 'contrastMacProjectLight', 'contrastMacTerminalDark', 'contrastMacTerminalLight',
+    'contrastRelayDark', 'contrastRelayLight', 'contrastStopReviewDark', 'contrastStopReviewLight',
     'contrastMacRepositoryDark', 'contrastMacRepositoryLight',
     'contrastOrganizationDark', 'contrastOrganizationLight',
   ]
