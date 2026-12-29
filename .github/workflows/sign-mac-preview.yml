@@ -32,7 +32,7 @@ concurrency:
 
 jobs:
   fetch-draft:
-    if: github.repository == 'waynewayne893/Libravion' && github.ref == 'refs/heads/agy/mac-personal-delivery-49'
+    if: github.repository == 'waynewayne893/Libravion' && (github.ref == 'refs/heads/agy/mac-personal-delivery-49' || github.ref == 'refs/heads/integration/personal-alpha-consolidation-49')
     permissions:
       contents: write
     runs-on: ubuntu-24.04
@@ -61,7 +61,7 @@ jobs:
 
   sign:
     needs: fetch-draft
-    if: github.repository == 'waynewayne893/Libravion' && github.ref == 'refs/heads/agy/mac-personal-delivery-49'
+    if: github.repository == 'waynewayne893/Libravion' && (github.ref == 'refs/heads/agy/mac-personal-delivery-49' || github.ref == 'refs/heads/integration/personal-alpha-consolidation-49')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
