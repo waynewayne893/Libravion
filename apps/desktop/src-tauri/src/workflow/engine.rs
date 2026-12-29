@@ -356,7 +356,7 @@ impl Flow {
             Dispatch | Reconcile | Rework => return Err(DENIED.into()),
         };
         self.record(Some(i), message);
-        if matches!(action, Approve | Complete) {
+        if matches!(action, Approve | Complete | Accept) {
             let scope = self.decision_scope(i)?;
             self.changes.last_mut().ok_or(DENIED)?.decision_scope = Some(scope);
         }

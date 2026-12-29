@@ -77,6 +77,19 @@ impl Flow {
     }
 
     pub(super) fn render_message(&self, store: &Store, i: usize) -> Result<(Provider, String)> {
+        self.render_from(Some(store), i)
+    }
+
+    // Earlier explicit acceptances have no scope field. Only a prompt we
+    // can reconstruct byte for byte from the ledger can support that format.
+    // Loading history must not reach out to files or a Provider.
+    pub(super) fn matches_legacy_input(&self, i: usize, proof: &str) -> bool {
+        self.render_from(None, i)
+            .and_then(|(_, prompt)| hash(prompt))
+            .is_ok_and(|actual| actual == proof)
+    }
+
+    fn render_from(&self, store: Option<&Store>, i: usize) -> Result<(Provider, String)> {
         let spec = &self.data.definition.nodes[i];
         let agent = spec.agent.ok_or(CHANGED)?;
         // Preserve source labels. Treat prior results as untrusted data, not
@@ -98,7 +111,7 @@ impl Flow {
             "人工上下文":spec.context,"引用":spec.links,"前置任务":inputs});
         if !spec.project_notes.is_empty() {
             body["项目资料"] = Value::Array(crate::project_context::node_inputs::render(
-                store,
+                store.ok_or(CHANGED)?,
                 self.project,
                 &spec.project_notes,
             )?);

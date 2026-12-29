@@ -150,6 +150,12 @@ impl Flow {
         node.state = state;
         node.detail = label.into();
         self.record(Some(i), label);
+        if state == State::Submitted {
+            // Identify the exact submission even if the acceptance event
+            // later loses its scope. This does not authorize any action.
+            let scope = self.decision_scope(i)?;
+            self.changes.last_mut().ok_or(CHANGED)?.decision_scope = Some(scope);
+        }
         self.settle_state();
         Ok(())
     }

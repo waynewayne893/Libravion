@@ -85,12 +85,17 @@ impl Flow {
                 deliverable(&n.result, 4000)?;
             }
             if spec.kind == Kind::Agent {
-                self.completed_attempt(db, i)?;
-                if n.state == State::Done {
+                let (proof, _) = self.completed_attempt(db, i)?;
+                let scope = self.decision_scope(i)?;
+                if n.state == State::Submitted {
+                    if e.decision_scope.as_ref().is_some_and(|s| s != &scope) {
+                        legacy.push(i);
+                    }
+                } else {
                     // Delegation may have appended a later node event. Look
                     // up the decision for this exact submission separately.
-                    let accepted: bool = db.query_row(
-                        "SELECT EXISTS(SELECT 1 FROM workflow_events a JOIN workflow_events s
+                    let pair: Option<(String, String)> = db.query_row(
+                        "SELECT a.event,s.event FROM workflow_events a JOIN workflow_events s
                          ON s.flow=a.flow AND s.seq<a.seq AND s.revision<a.revision
                          WHERE a.flow=?1 AND a.revision<=?2 AND json_extract(a.event,'$.accepted')=1
                          AND json_extract(a.event,'$.state')='done' AND json_extract(s.event,'$.state')='submitted'
@@ -99,10 +104,30 @@ impl Flow {
                          AND json_extract(a.event,'$.requestId')=?5 AND json_extract(s.event,'$.requestId')=?5
                          AND json_extract(a.event,'$.sessionId')=?6 AND json_extract(s.event,'$.sessionId')=?6
                          AND json_extract(a.event,'$.result')=?7 AND json_extract(s.event,'$.result')=?7
-                         AND json_extract(a.event,'$.agent')=?8 AND json_extract(s.event,'$.agent')=?8)",
+                         AND json_extract(a.event,'$.agent')=?8 AND json_extract(s.event,'$.agent')=?8
+                         ORDER BY a.seq DESC, s.seq DESC LIMIT 1",
                         params![self.id, self.revision, n.id, n.attempt, n.request_id, n.session_id,
-                            n.result, serde_json::to_value(spec.agent)?.as_str()], |r| r.get(0))?;
-                    if !accepted { legacy.push(i); }
+                            n.result, serde_json::to_value(spec.agent)?.as_str()],
+                        |r| Ok((r.get(0)?, r.get(1)?))).optional()?;
+                    let Some((accepted, submitted)) = pair else {
+                        legacy.push(i);
+                        continue;
+                    };
+                    let a: Event = serde_json::from_str(&accepted)?;
+                    let s: Event = serde_json::from_str(&submitted)?;
+                    let same_subject = match (&a.decision_scope, &s.decision_scope) {
+                        (Some(decision), original) => {
+                            decision == &scope && original.as_ref().is_none_or(|v| v == &scope)
+                        }
+                        (None, None) => self.matches_legacy_input(i, &proof),
+                        (None, Some(_)) => false,
+                    };
+                    if !same_subject || a.accepted != Some(true) || a.label != ACCEPTED
+                        || a.evidence != n.evidence || s.evidence != n.evidence
+                        || s.accepted.is_some() || s.time > a.time || a.time > self.updated
+                    {
+                        legacy.push(i);
+                    }
                 }
             } else if e.decision_scope.as_ref() != Some(&self.decision_scope(i)?) {
                 // Missing legacy scope is not a grant for today's inputs.
@@ -147,7 +172,7 @@ impl Flow {
     pub(super) fn verify_inputs(&self, store: &Store, i: usize, source: Sources<'_>) -> Result<()> {
         let d = &self.data.definition;
         let mut upstream = routing::upstream(d, &d.nodes[i].id);
-        if self.data.nodes[i].state == State::Submitted {
+        if matches!(self.data.nodes[i].state, State::Submitted | State::Done) {
             upstream.insert(&d.nodes[i].id);
         }
         for (j, spec) in d

@@ -128,7 +128,10 @@ impl Flow {
     }
     pub(super) fn current(db: &Connection, project: i64, key: Ref, now: i64) -> Result<Self> {
         let flow = Self::load(db, project, key.id)?;
-        if flow.revision != key.revision || flow.updated > now {
+        // A decision invalidated while loading is a different projection,
+        // even before Read persists the stop. Do not acknowledge a mutation
+        // issued against the previously displayed revision.
+        if flow.revision != key.revision || flow.updated > now || !flow.changes.is_empty() {
             return Err(STALE.into());
         }
         Ok(flow)

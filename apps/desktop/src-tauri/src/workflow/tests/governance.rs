@@ -146,6 +146,75 @@ fn rework_invalidates_downstream_approvals_without_releasing_turns_or_resending(
 }
 
 #[test]
+fn agent_decisions_require_the_reviewed_scope_or_an_exact_legacy_submission() -> Result<()> {
+    for (damage, expected) in [
+        ("UPDATE workflow_events SET event=json_remove(event,'$.decisionScope') \
+          WHERE json_extract(event,'$.accepted')=1", "stopped"),
+        ("UPDATE workflow_events SET event=json_set(event,'$.decisionScope','unrelated') \
+          WHERE json_extract(event,'$.accepted')=1", "stopped"),
+        ("UPDATE workflow_events SET event=json_remove(event,'$.decisionScope')", "done"),
+        ("UPDATE workflow_events SET event=json_remove(event,'$.decisionScope'); \
+          UPDATE workflows SET snapshot=json_set(snapshot,'$.definition.goal','replaced')", "stopped"),
+    ] {
+        let st = fixture()?;
+        let f = start(&st, vec![spec("task", "agent", &[])])?;
+        let accepted = finish(&st, &f, Some("verified sample"))?;
+        st.0.execute_batch(damage)?;
+        let current = read(&st, &accepted)?;
+        assert_eq!(current["state"], expected, "{damage}");
+        assert_eq!(current["nodes"][0]["result"], "verified sample");
+        assert_eq!(current["usedAgentTurns"], 1);
+    }
+    Ok(())
+}
+
+#[test]
+fn accepted_agent_decision_cannot_move_to_a_different_goal_or_criterion() -> Result<()> {
+    for path in ["goal", "nodes[0].acceptance", "nodes[0].context", "nodes[0].links[0]"] {
+        let st = fixture()?;
+        let f = start(&st, vec![spec("task", "agent", &[])])?;
+        let accepted = finish(&st, &f, Some("样本数为 42。"))?;
+        assert_eq!(read(&st, &accepted)?["state"], "done");
+        let value = if path.ends_with("links[0]") { "worktree:another" } else { "changed" };
+        st.0.execute(
+            "UPDATE workflows SET snapshot=json_set(snapshot,?1,?2)",
+            params![format!("$.definition.{path}"), value],
+        )?;
+        let after = read(&st, &accepted)?;
+        assert_eq!(after["state"], "stopped", "{path}");
+        assert_eq!(after["nodes"][0]["result"], "样本数为 42。");
+        assert_eq!(after["usedAgentTurns"], 1);
+        assert_eq!(read(&st, &after)?["revision"], after["revision"]);
+    }
+    Ok(())
+}
+
+#[test]
+fn accepted_agent_proposal_is_rechecked_before_adding_another_task() -> Result<()> {
+    let answer = r#"{"task":{"title":"核对","goal":"重算数值","acceptance":"提供证据"}}"#;
+    let st = fixture()?;
+    let mut d = graph(vec![
+        spec("task", "agent", &[]),
+        spec("review", "approval", &["task"]),
+    ]);
+    d["policy"]["delegation"] = json!(true);
+    d["nodes"][0]["role"] = json!("planner");
+    let f = control(&st, &save(&st, d)?, "start")?;
+    let f = finish(&st, &f, Some(answer))?;
+    let digest = &f["nodes"][0]["proposals"][0]["digest"];
+    assert!(digest.is_string());
+    let cmd = json!({"op":"delegate","flow":key(&f),"parent":"task","before":"review","digest":digest});
+    st.0.execute("UPDATE turns SET reply='withdrawn' WHERE request_id=?", [REQUEST])?;
+    assert!(send(&st, cmd.clone(), T + 300).is_err());
+    assert_eq!(read(&st, &f)?["revision"], f["revision"]);
+    st.0.execute("UPDATE turns SET reply=? WHERE request_id=?", [answer, REQUEST])?;
+    let added = send(&st, cmd, T + 300)?;
+    assert_eq!(read(&st, &added)?["nodes"][0]["state"], "done");
+    assert_eq!(added["usedAgentTurns"], 1);
+    Ok(())
+}
+
+#[test]
 fn planner_proposals_are_local_bounded_and_need_current_human_approval() -> Result<()> {
     let answer = r#"{"task":{"title":"交叉核查","goal":"查证结果","acceptance":"给出记录"}}"#;
     for (enabled, budget, depth, text, allow) in [

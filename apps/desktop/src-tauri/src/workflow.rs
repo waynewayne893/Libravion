@@ -191,6 +191,10 @@ fn execute(
             let mut f = Flow::current(&tx, project, flow, now)?;
             f.expire(now);
             if f.changes.is_empty() {
+                // The preview digest alone cannot prove that the accepted
+                // planner reply and all its upstream sources still exist.
+                let i = f.index(&parent)?;
+                f.verify_inputs(store, i, dependencies::Sources::Inspect(host))?;
                 f.delegate(&tx, &parent, &before, &digest)?;
                 f.advance(&tx)?;
             }
