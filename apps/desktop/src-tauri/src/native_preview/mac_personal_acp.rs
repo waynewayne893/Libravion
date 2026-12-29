@@ -26,10 +26,10 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Write};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Manager, WebviewWindow};
 
 // Admission at the prompt boundary; connection and session metadata alone do not establish billing.
@@ -314,6 +314,7 @@ pub(crate) fn verify_runtime(agent: PreviewAgent) -> Result<(String, String)> {
 }
 
 mod usage;
+mod usage_process;
 pub(crate) use usage::check_agy_quota_value;
 pub(super) use usage::parse_agy_quota_view;
 
@@ -341,44 +342,14 @@ pub(super) fn read_agy_quota_json(
     let dir = tempfile::Builder::new()
         .prefix("lv-agy-quota-")
         .tempdir_in("/private/tmp")?;
-    let mut child = Command::new(&exe)
-        .args(["usage", "--json"])
-        .current_dir(dir.path())
-        .env_clear()
-        .env("PATH", "/usr/bin:/bin:/usr/sbin:/sbin")
-        .env("HOME", &home)
-        .env("TMPDIR", dir.path())
-        .env("NO_COLOR", "1")
-        .env("NO_OPEN_BROWSER", "1")
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()?;
-    let out = child.stdout.take().ok_or("额度查询管道不可用")?;
-    let (tx, rx) = std::sync::mpsc::sync_channel(1);
-    std::thread::spawn(move || {
-        let mut s = String::new();
-        if out.take(262_145).read_to_string(&mut s).is_ok() && s.len() <= 262_144 {
-            let _ = tx.send(s);
-        }
-    });
-    let deadline = Instant::now() + QUOTA_TIMEOUT;
-    let raw = loop {
-        match child.try_wait() {
-            Ok(Some(st)) if st.success() => break rx.recv_timeout(Duration::from_secs(2))?,
-            Ok(Some(_)) => return Err("Antigravity 额度查询失败，已阻止发送。".into()),
-            Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(40)),
-            _ => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Err("Antigravity 额度查询超时，已阻止发送。".into());
-            }
-        }
+    let still_authorized = || {
+        sha256_file_hex(&exe).is_ok_and(|fp| quota_identity(consent, &fp)) && consent_current()
     };
-    if !consent_current() || !sha256_file_hex(&exe).is_ok_and(|fp| quota_identity(consent, &fp)) {
+    let raw = usage_process::query(&exe, &home, dir.path(), still_authorized)?;
+    if !still_authorized() {
         return Err(QUOTA_IDENTITY.into());
     }
-    serde_json::from_str(&raw).map_err(|_| "无法核对 Antigravity 额度结果。".into())
+    serde_json::from_slice(&raw).map_err(|_| "无法核对 Antigravity 额度结果。".into())
 }
 
 pub(super) fn spawn_agent(
