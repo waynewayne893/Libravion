@@ -1,5 +1,5 @@
 import { conversationText } from './conversationText'
-import { GithubEvidenceLookup, GithubEvidenceResult, GithubReference, checkEvidence,
+import { GithubEvidenceLookup, GithubEvidenceResult, GithubReference, checkEvidence, draftLabel,
   type EvidenceTarget, type EvidenceCheck } from './ProjectGithubEvidence'
 import { invoke } from '@tauri-apps/api/core'
 import { useEffect, useRef, useState } from 'react'
@@ -61,12 +61,12 @@ type RepositoryView = {
   source: typeof LIVE_SOURCE; live: true; notice: string; repository: string; endpoint: string
   repositoryInfo: RepositoryInfo
 }
-type PullRequestRow = { number: number; title: string; state: string; draft: boolean; author: string | null; updatedAt: string | null }
+type PullRequestRow = { number: number; title: string; state: string; draft: boolean | null; author: string | null; updatedAt: string | null }
 type PullRequestList = {
   source: typeof LIVE_SOURCE; live: true; notice: string; repository: string; endpoint: string
   pullRequests: PullRequestRow[]
 }
-type BranchRow = { name: string; sha: string; protected: boolean }
+type BranchRow = { name: string; sha: string; protected: boolean | null }
 type BranchList = {
   source: typeof LIVE_SOURCE; live: true; notice: string; repository: string; endpoint: string
   branches: BranchRow[]
@@ -281,7 +281,7 @@ function parsePullRequestRow(value: unknown): PullRequestRow {
   const item = value as Record<string, unknown>
   if (
     typeof item.number !== 'number' || !Number.isSafeInteger(item.number) || item.number <= 0 ||
-    typeof item.title !== 'string' || typeof item.state !== 'string' || typeof item.draft !== 'boolean' ||
+    typeof item.title !== 'string' || typeof item.state !== 'string' || (item.draft !== null && typeof item.draft !== 'boolean') ||
     (item.author !== null && typeof item.author !== 'string') ||
     (item.updatedAt !== null && typeof item.updatedAt !== 'string')
   ) {
@@ -305,7 +305,7 @@ function parsePullRequestList(value: unknown, repository: string): PullRequestLi
 function parseBranchRow(value: unknown): BranchRow {
   if (!value || typeof value !== 'object') throw new Error('invalid branch row')
   const item = value as Record<string, unknown>
-  if (typeof item.name !== 'string' || !item.name || !isSha(item.sha) || typeof item.protected !== 'boolean') {
+  if (typeof item.name !== 'string' || !item.name || !isSha(item.sha) || (item.protected !== null && typeof item.protected !== 'boolean')) {
     throw new Error('invalid branch row')
   }
   if (displayField(item.name) !== item.name) throw new Error('invalid branch')
@@ -580,7 +580,7 @@ function ProjectGithubMcpSelection({ projectId }: { projectId: number }) {
             <ol>{loaded.data.pullRequests.map(pr => (
               <li key={pr.number}><div>
                 <strong>#{pr.number} {pr.title}</strong>
-                <small>{pr.state}{pr.draft ? ' · 草稿' : ''}{pr.author ? ' · ' + pr.author : ''}</small>
+                <small>{pr.state} · {draftLabel(pr.draft)}{pr.author ? ' · ' + pr.author : ''}</small>
                 {pr.updatedAt && <small>更新于 {pr.updatedAt}</small>}
                 <GithubReference repository={loaded.data.repository} kind="pull" id={pr.number} />
               </div></li>
@@ -598,7 +598,7 @@ function ProjectGithubMcpSelection({ projectId }: { projectId: number }) {
             <ol>{loaded.data.branches.map(branch => (
               <li key={branch.name}><div>
                 <strong>{branch.name}</strong>
-                <small>{branch.sha.slice(0, 12)}{branch.protected ? ' · 受保护' : ''}</small>
+                <small>{branch.sha.slice(0, 12)} · {branch.protected === null ? '保护状态未知' : branch.protected ? '受保护' : '未受保护'}</small>
                 <GithubReference repository={loaded.data.repository} kind="commit" id={branch.sha} />
               </div></li>
             ))}</ol>

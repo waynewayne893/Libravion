@@ -293,11 +293,12 @@ test('repository, Issue, PR, branch and commit reads use their official readonly
       source: 'github_mcp', live: true, notice: NOTICE, repository: 'acme/demo', endpoint: PR_ENDPOINT,
       pullRequests: [
         { number: 42, title: '实时样例 PR', state: 'open', draft: true, author: 'owner', updatedAt: '2026-12-19T00:00:00Z' },
+        { number: 43, title: '待核对', state: 'closed', draft: null, author: null, updatedAt: null },
       ],
     },
     list_branches: {
       source: 'github_mcp', live: true, notice: NOTICE, repository: 'acme/demo', endpoint: REPOS_ENDPOINT,
-      branches: [{ name: 'main', sha, protected: true }],
+      branches: [{ name: 'main', sha, protected: true }, { name: 'preview', sha, protected: null }],
     },
     list_commits: {
       source: 'github_mcp', live: true, notice: NOTICE, repository: 'acme/demo', endpoint: REPOS_ENDPOINT,
@@ -323,8 +324,8 @@ test('repository, Issue, PR, branch and commit reads use their official readonly
     await tick()
     for (const [label, tool, expectedTexts] of [
       ['查看仓库信息', 'search_repositories', [/只读仓库说明/, /默认分支 main/, /公开仓库/]],
-      ['查看 Pull Request', 'list_pull_requests', [/#42 实时样例 PR/, /草稿/]],
-      ['查看分支', 'list_branches', [/main/, /受保护/]],
+      ['查看 Pull Request', 'list_pull_requests', [/#42 实时样例 PR/, /草稿/, /草稿状态未知/]],
+      ['查看分支', 'list_branches', [/main/, /受保护/, /保护状态未知/]],
       ['查看提交', 'list_commits', [/修复只读读取/]],
     ]) {
       await act(async () => { buttonByText(r.root, label).props.onClick() })
@@ -453,7 +454,7 @@ test('evidence reads only a bound canonical reference and only after a click', a
     await input(base + 'pull/42')
     await submit()
     assert.deepEqual(calls.at(-1).arguments, { owner: 'acme', repo: 'demo', state: 'all', perPage: 100 })
-    assert.match(textOf(root), /closed/)
+    assert.match(textOf(root), /closed.*草稿状态未知/)
     assert.doesNotMatch(textOf(root), /已合并|已通过验收/)
     assert.deepEqual(written(), [base + 'pull/42'])
     for (const ref of [sha.toUpperCase(), base + 'commit/' + sha]) {
@@ -469,7 +470,7 @@ test('evidence reads only a bound canonical reference and only after a click', a
     const meta = { source: 'github_mcp', live: true, notice: NOTICE, repository: request.repository }
     if (request.tool === 'list_pull_requests') {
       return { ...meta, endpoint: PR_ENDPOINT, pullRequests: [
-        { number: 42, title: 'title', state: 'closed', draft: false, author: null, updatedAt: null },
+        { number: 42, title: 'title', state: 'closed', draft: null, author: null, updatedAt: null },
       ] }
     }
     return { ...meta, endpoint: REPOS_ENDPOINT, commits: [

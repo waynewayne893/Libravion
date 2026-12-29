@@ -95,7 +95,7 @@ export function checkEvidence(loaded: LoadedResult, target: EvidenceTarget): Evi
   } else if (loaded.resource === 'pullRequests' && target.resource === 'pullRequests') {
     const item = loaded.data.pullRequests.find(row => row.number === target.id)
     if (item) data = { title: item.title,
-      meta: [item.state, item.draft && '草稿', item.author, item.updatedAt].filter(Boolean).join(' · ') }
+      meta: [item.state, draftLabel(item.draft), item.author, item.updatedAt].filter(Boolean).join(' · ') }
   } else if (loaded.resource === 'commits' && target.resource === 'commits') {
     const [item] = loaded.data.commits
     if (item) {
@@ -104,6 +104,10 @@ export function checkEvidence(loaded: LoadedResult, target: EvidenceTarget): Evi
     }
   } else throw new Error('mismatched evidence type')
   return { target, data }
+}
+
+export function draftLabel(draft: boolean | null): string {
+  return draft === null ? '草稿状态未知' : draft ? '草稿' : '非草稿'
 }
 
 export function GithubEvidenceResult({ check: { target, data } }: { check: EvidenceCheck }) {

@@ -104,7 +104,7 @@ pub struct PullRequestRow {
     pub number: u64,
     pub title: String,
     pub state: String,
-    pub draft: bool,
+    pub draft: Option<bool>,
     pub author: Option<String>,
     pub updated_at: Option<String>,
 }
@@ -125,7 +125,7 @@ pub struct PullRequestListResult {
 pub struct BranchRow {
     pub name: String,
     pub sha: String,
-    pub protected: bool,
+    pub protected: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -925,7 +925,7 @@ fn parse_pull_request_row(item: &Value) -> Result<PullRequestRow, GateError> {
         .map(|value| evidence::display(value, 2048, false))
         .ok_or_else(|| invalid_response("Pull Request 缺少 title"))?;
     let state = evidence::state(obj.get("state").and_then(Value::as_str));
-    let draft = obj.get("draft").and_then(Value::as_bool).unwrap_or(false);
+    let draft = obj.get("draft").and_then(Value::as_bool);
     let author = obj
         .get("user")
         .and_then(Value::as_object)
@@ -960,7 +960,7 @@ fn parse_branch_row(item: &Value) -> Result<BranchRow, GateError> {
         .filter(|sha| valid_object_sha(sha))
         .map(|sha| sha.to_ascii_lowercase())
         .ok_or_else(|| invalid_response("分支缺少有效 sha"))?;
-    let protected = obj.get("protected").and_then(Value::as_bool).unwrap_or(false);
+    let protected = obj.get("protected").and_then(Value::as_bool);
     Ok(BranchRow { name, sha, protected })
 }
 
@@ -1764,6 +1764,17 @@ mod tests {
     }
 
     #[test]
+    fn missing_review_and_protection_signals_do_not_become_false() {
+        for raw in [Value::Null, json!("false"), json!(0), json!(false), json!(true)] {
+            let expected = raw.as_bool().map_or(Value::Null, Value::Bool);
+            let pr = parse_pull_request_row(&json!({"number":42,"title":"fix","draft":raw})).unwrap();
+            let branch = parse_branch_row(&json!({"name":"main","sha":"a".repeat(40),"protected":raw})).unwrap();
+            assert_eq!(json!(pr)["draft"], expected);
+            assert_eq!(json!(branch)["protected"], expected);
+        }
+    }
+
+    #[test]
     fn multiresource_tool_payloads_are_parsed_strictly_and_text_envelopes_are_supported() {
         let pull_requests = json!([
             {"number":24,"title":"Draft PR","state":"open","draft":true,"user":{"login":"owner"},"updated_at":"2026-12-19T00:00:00Z"},
@@ -1777,9 +1788,9 @@ mod tests {
         let rows = parse_pull_request_list_payload(&payload).unwrap();
         assert_eq!(rows.len(), 2);
         assert_eq!(rows[0].number, 24);
-        assert!(rows[0].draft);
+        assert_eq!(rows[0].draft, Some(true));
         assert_eq!(rows[0].author.as_deref(), Some("owner"));
-        assert!(!rows[1].draft);
+        assert_eq!(rows[1].draft, None);
         assert_eq!(rows[1].author, None);
 
         let sha = "a".repeat(40);
@@ -1787,7 +1798,7 @@ mod tests {
         let rows = parse_branch_list_payload(&branches).unwrap();
         assert_eq!(rows[0].name, "main");
         assert_eq!(rows[0].sha, sha);
-        assert!(rows[0].protected);
+        assert_eq!(rows[0].protected, Some(true));
 
         let commits = json!([{
             "sha": sha,
