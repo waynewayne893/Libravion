@@ -558,6 +558,27 @@ try {
       scope: '.alpha2-content',
     },
     {
+      name: 'activity',
+      url: '/harness/index.html?view=session',
+      open: `(() => { const b = document.querySelector('.alpha2-activity-pill'); if (b) b.click(); return !!b })()`,
+      ready: '.alpha2-drawer',
+      scope: '.alpha2-drawer',
+    },
+    {
+      name: 'search',
+      url: '/harness/index.html?view=session',
+      open: `(() => { const b = [...document.querySelectorAll('.alpha2-side-actions-row button')].find(x => x.textContent.includes('搜索')); if (b) b.click(); return !!b })()`,
+      ready: '.session-search',
+      scope: '.session-search',
+    },
+    {
+      name: 'organization',
+      url: '/harness/index.html?view=session',
+      open: `(() => { const b = document.querySelector('.session-leaf button[aria-label^="管理会话"]'); if (b) b.click(); return !!b })()`,
+      ready: 'dialog.session-organization',
+      scope: '.session-organization',
+    },
+    {
       name: 'workflow',
       open: `(async () => { if (!document.querySelector('.workflow-panel')) { const b = [...document.querySelectorAll('.alpha2-project-row')].find(x => { const t = x.getAttribute('title'); return t && t !== '独立会话' }); if (!b) return false; b.click(); await new Promise(r => setTimeout(r, 700)); } const toggle = document.querySelector('.workflow-panel .wf-toggle'); if (!toggle) return false; if (toggle.getAttribute('aria-expanded') !== 'true') { toggle.click(); await new Promise(r => setTimeout(r, 800)); } return true; })()`,
       ready: '.workflow-panel .wf-toggle[aria-expanded="true"]',
@@ -632,6 +653,8 @@ try {
     'contrastQuotaDark', 'contrastQuotaLight', 'contrastResourcesDark', 'contrastResourcesLight',
     'contrastAgentsDark', 'contrastAgentsLight', 'contrastEngineeringDark', 'contrastEngineeringLight',
     'contrastWorkflowDark', 'contrastWorkflowLight', 'contrastWorkflowScaleDark', 'contrastWorkflowScaleLight',
+    'contrastActivityDark', 'contrastActivityLight', 'contrastSearchDark', 'contrastSearchLight',
+    'contrastOrganizationDark', 'contrastOrganizationLight',
   ]
   for (const key of contrastKeys) {
     const reading = report.checks[key]
