@@ -471,6 +471,45 @@ try {
 
   report.checks.agentPickerKeyboard = { before: kbBefore, steps: kbSteps, pass: true }
 
+  // The search palette advertises its keys on screen, so they have to work:
+  // the arrows move the selection, Escape closes and gives the focus back,
+  // Enter opens the session that is selected.
+  await send('Page.navigate', { url: origin + '/harness/index.html' })
+  await waitForSelector('#home-agent', 'home')
+  await evalJson(`(() => {
+    const b = [...document.querySelectorAll('.alpha2-side-actions-row button')].find(x => (x.textContent || '').includes('搜索'));
+    if (b) b.click();
+    return !!b;
+  })()`)
+  await waitForSelector('.session-search', 'search')
+  const selected = () => evalJson(`(document.querySelector('.session-search [role="option"][aria-selected="true"]')?.textContent || '').trim().slice(0, 24)`)
+  const kbSearch = { first: await selected() }
+  await pressKey('ArrowDown', 'ArrowDown', 40)
+  await sleep(220)
+  kbSearch.second = await selected()
+  await pressKey('ArrowUp', 'ArrowUp', 38)
+  await sleep(220)
+  kbSearch.third = await selected()
+  await pressKey('Escape', 'Escape', 27)
+  await sleep(320)
+  kbSearch.closed = !(await evalJson(`Boolean(document.querySelector('.session-search'))`))
+  kbSearch.focusReturned = await evalJson(`document.activeElement ? (document.activeElement.getAttribute('aria-label') || document.activeElement.tagName) : null`)
+  assert.ok(kbSearch.first, 'the palette shows a selected session')
+  assert.notEqual(kbSearch.second, kbSearch.first, 'the arrow key moves the selection')
+  assert.equal(kbSearch.third, kbSearch.first, 'the arrow key moves back')
+  assert.equal(kbSearch.closed, true, 'Escape closes the palette')
+  await evalJson(`(() => {
+    const b = [...document.querySelectorAll('.alpha2-side-actions-row button')].find(x => (x.textContent || '').includes('搜索'));
+    if (b) b.click();
+    return !!b;
+  })()`)
+  await waitForSelector('.session-search', 'search')
+  await pressKey('Enter', 'Enter', 13, 0, '\r')
+  await sleep(900)
+  kbSearch.opened = await evalJson(`Boolean(document.querySelector('.alpha2-stream'))`)
+  assert.equal(kbSearch.opened, true, 'Enter opens the selected session')
+  report.checks.searchKeyboard = kbSearch
+
   // 3. Settings general check
   await setTheme('dark')
   await evalJson(`document.querySelector('#agent-dock-profile')?.click()`)
