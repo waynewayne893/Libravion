@@ -638,6 +638,13 @@ try {
       scope: '.local-resources',
     },
     {
+      name: 'localWorkbench',
+      url: '/harness/index.html?agents=blocked',
+      open: `(async () => {\n  const skip = [...document.querySelectorAll('.entry-connect-actions button')].find(x => (x.textContent || '').includes('暂时跳过'));\n  if (!skip) return false;\n  skip.click();\n  await new Promise(r => setTimeout(r, 900));\n  return true;\n})()`,
+      ready: '.entry-local',
+      scope: '.workbench-entry',
+    },
+    {
       name: 'relay',
       url: '/harness/index.html',
       open: `(async () => {\n  const project = [...document.querySelectorAll('.alpha2-project-row')].find(x => { const t = x.getAttribute('title'); return t && t !== '独立会话' });\n  if (!project) return false;\n  project.click();\n  await new Promise(r => setTimeout(r, 1000));\n  const toggle = document.querySelector('.workflow-panel .wf-toggle');\n  if (toggle && toggle.getAttribute('aria-expanded') !== 'true') { toggle.click(); await new Promise(r => setTimeout(r, 900)); }\n  const relay = [...document.querySelectorAll('.workflow-panel button')].find(b => (b.textContent || '').includes('任务接续卡'));\n  if (!relay) return false;\n  relay.click();\n  await new Promise(r => setTimeout(r, 1100));\n  return true;\n})()`,
@@ -740,6 +747,7 @@ try {
     'contrastActivityDark', 'contrastActivityLight', 'contrastSearchDark', 'contrastSearchLight',
     'contrastMacProjectDark', 'contrastMacProjectLight', 'contrastMacTerminalDark', 'contrastMacTerminalLight',
     'contrastRelayDark', 'contrastRelayLight', 'contrastStopReviewDark', 'contrastStopReviewLight',
+    'contrastLocalWorkbenchDark', 'contrastLocalWorkbenchLight',
     'contrastSettingsSecurityDark', 'contrastSettingsSecurityLight',
     'contrastSettingsDiagnosticsDark', 'contrastSettingsDiagnosticsLight',
     'contrastMacResourcesDark', 'contrastMacResourcesLight',
