@@ -262,16 +262,24 @@ try {
       if (!front) continue;
       const back = bg(el);
       const ink = { r: front.r * front.a + back.r * (1 - front.a), g: front.g * front.a + back.g * (1 - front.a), b: front.b * front.a + back.b * (1 - front.a) };
-      rows.push({
-        selector: describe(el), text: own.slice(0, 36), ratio: cr(ink, back), size: cs.fontSize, color: cs.color,
-        // The tokens this element resolves, and the chain it sits in, so a
-        // colour that belongs to another theme can be traced.
-        resolved: { sub: cs.getPropertyValue('--sub').trim(), secondary: cs.getPropertyValue('--lr-text-secondary').trim(), link: cs.getPropertyValue('--lr-text-link').trim() },
-        chain: (() => { const out = []; for (let n = el.parentElement; n && n !== document.documentElement; n = n.parentElement) { const s = getComputedStyle(n); out.push(n.tagName.toLowerCase() + '.' + String(n.className || '').trim().split(/\s+/).slice(0, 2).join('.') + ' theme=' + (n.getAttribute('data-theme') || '-') + ' color=' + s.color + ' bg=' + s.backgroundColor); if (out.length >= 4) break } return out })(),
-
-      });
+      rows.push({ el, selector: describe(el), text: own.slice(0, 36), ratio: cr(ink, back), size: cs.fontSize, color: cs.color });
     }
     rows.sort((a, b) => a.ratio - b.ratio);
+    // The tokens a failing element resolves and the chain it sits in. They
+    // are only worth carrying for a failure, so they are read there.
+    for (const row of rows) {
+      if (row.ratio >= 4.5) { delete row.el; continue }
+      const el = row.el
+      const cs = getComputedStyle(el)
+      row.resolved = { sub: cs.getPropertyValue('--sub').trim(), secondary: cs.getPropertyValue('--lr-text-secondary').trim(), link: cs.getPropertyValue('--lr-text-link').trim() }
+      row.chain = []
+      for (let n = el.parentElement; n && n !== document.documentElement; n = n.parentElement) {
+        const s = getComputedStyle(n)
+        row.chain.push(n.tagName.toLowerCase() + '.' + String(n.className || '').trim().split(/\s+/).slice(0, 2).join('.') + ' theme=' + (n.getAttribute('data-theme') || '-') + ' color=' + s.color + ' bg=' + s.backgroundColor)
+        if (row.chain.length >= 4) break
+      }
+      delete row.el
+    }
     // The placeholder of the composer is text as well, and a sweep of text
     // nodes cannot see it, so it is measured on its own.
     let placeholder = null;
