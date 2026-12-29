@@ -925,7 +925,7 @@ test('Preview history does not invent elapsed time, running work, or success', (
 })
 
 test('DSH cancellation needs matching terminal evidence, not a registered cancel', () => {
-  const outcome = { businessResult: 'cancelled', stopReason: 'cancelled', sessionId: 'native',
+  const outcome = { runtimeId: 'rt', text: '', businessResult: 'cancelled', stopReason: 'cancelled', sessionId: 'native',
     requestId: 'r', stopConfirmed: false }
   function stage(overrides) {
     const session = { id: 's', agent: 'dsh', nativeSessionId: 'native', createdAt: 0, locked: false,
@@ -936,7 +936,8 @@ test('DSH cancellation needs matching terminal evidence, not a registered cancel
   assert.equal(stage({ requestId: 'old' }), 'incomplete')
   assert.equal(stage({ sessionId: 'different' }), 'incomplete')
   assert.equal(stage({ stopReason: 'end_turn' }), 'incomplete')
-  assert.equal(stage({ stopReason: 'end_turn', businessResult: 'text' }), 'completed')
+  assert.equal(stage({ stopReason: 'end_turn', businessResult: 'text' }), 'unknown')
+  assert.equal(stage({ stopReason: 'end_turn', businessResult: 'text', text: 'normal reply' }), 'completed')
 })
 
 test('project composer starts an explicitly associated conversation and independent home stays unscoped', async () => {
@@ -1455,7 +1456,8 @@ test('the reply lifecycle is announced without reading the whole answer', async 
     await act(async () => {
       r.update(React.createElement(Alpha2App, {
         ...props,
-        previewView: { ...props.previewView, streaming: false, streamingText: null },
+        previewView: { ...props.previewView, streaming: false, streamingText: null,
+          messages: [{ id: 'new-assistant', role: 'assistant', state: 'normal', text: '正在写的第一段' }] },
       }))
     })
     assert.equal(textOf(live()), '已收到回复')

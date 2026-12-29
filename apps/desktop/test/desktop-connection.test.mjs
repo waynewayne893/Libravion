@@ -538,7 +538,7 @@ for (const mode of ['rejected IPC', 'unknown snapshot', 'retyped', 'new session'
         result.sessions[0].history.push({
           request: owner.request, prompt: 'keep draft', state: 'completed',
           outcome: { runtimeId: read === 3 ? 'other' : 'rt-dsh', sessionId: 'native-11',
-            requestId: owner.request, businessResult: 'text', text: 'saved reply' },
+            requestId: owner.request, stopReason: 'end_turn', businessResult: 'text', text: 'saved reply' },
         })
       }
       return result

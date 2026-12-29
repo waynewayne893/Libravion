@@ -9,7 +9,7 @@ import { savedContextUsage, savedPreviewOutcome, type ContextUsage } from './pro
 
 import type { RuntimeActivityState, SavedTurnState } from './runtime'
 import { cancelBindingKey } from './harness.ts'
-import type { PreviewAgent, PreviewSession, PreviewSnapshot } from './nativePreviewModel'
+import type { PreviewAgent, PreviewOutcome, PreviewSession, PreviewSnapshot } from './nativePreviewModel'
 import type { AgentId } from './agentCapability'
 import {
   previewActivity,
@@ -70,7 +70,8 @@ export type UnifiedMessage = {
   role: 'user' | 'assistant' | 'system'
   text: string
   /** `unknown` means the outcome is not confirmed; the UI must not resend. */
-  state: 'normal' | 'unknown' | 'not_sent'
+  state: 'normal' | 'unknown' | 'not_sent' | 'failed' | 'interrupted' | 'reconciled'
+    | 'cancelled' | 'empty' | 'refused' | 'truncated' | 'incomplete' | 'tool_denied'
 }
 
 export const SESSION_STATUS_LABELS: Record<UnifiedSessionStatus, string> = {
@@ -221,6 +222,20 @@ export function previewSessionsToUnified(
     // The persisted snapshot remains the source of truth for the final state
     // and the next request identity.
     const active = previewStreamIsActive(matching)
+    const activity = previewActivity(session, matching, timings)
+    // A live committed frame was validated by the stream receiver. On
+    // restart, require the matching saved outcome for a completed activity.
+    const last = session.history.at(-1)
+    let status = previewSessionStatus(session, active)
+    if (last && activity?.stage === 'completed' && !(matching?.request && matching.observedStage)) {
+      const result = savedPreviewOutcome(session, last)
+      if (!result || previewMessageState(result) === 'unknown') {
+        activity.stage = 'unknown'
+        status = 'needs_human'
+      } else if (result.permissionRequested) {
+        activity.stage = 'incomplete'
+      }
+    }
     return {
       key: `${session.agent}:${session.id}`,
       agentId: productByHost[session.agent],
@@ -228,8 +243,8 @@ export function previewSessionsToUnified(
       title: session.title,
       ...(session.localTitleSupported === true ? { localTitleSupported: true } : {}),
       ...lifecycleField(session, session.history.length),
-      ...activityField(previewActivity(session, matching, timings)),
-      status: previewSessionStatus(session, active),
+      ...activityField(activity),
+      status,
       updatedAt: session.createdAt ? session.createdAt * 1000 : null,
       projectId: session.projectId ?? null,
       cwd: typeof session.cwd === 'string' && session.cwd.trim() ? session.cwd : null,
@@ -290,17 +305,30 @@ export function groupUnifiedSessions(
   return groups
 }
 
-/** Normalises a DeepSeek Harness session into the shared message language. */
+function previewMessageState(outcome: PreviewOutcome): UnifiedMessage['state'] {
+  switch (outcome.businessResult) {
+    case 'cancelled': return outcome.stopReason === 'cancelled' ? 'cancelled' : 'incomplete'
+    case 'empty': case 'truncated': case 'refused': return outcome.businessResult
+    case 'text':
+      if (!outcome.text.trim() || outcome.stopReason !== 'end_turn') return 'unknown'
+      return outcome.permissionRequested ? 'tool_denied' : 'normal'
+    default: return 'unknown'
+  }
+}
+
+/** Preserve each saved turn's settlement even after the live panel closes. */
 export function dshSessionMessages(session: PreviewSession): UnifiedMessage[] {
   const messages: UnifiedMessage[] = []
   for (const turn of session.history) {
     const outcome = savedPreviewOutcome(session, turn)
+    const state = outcome ? previewMessageState(outcome)
+      : turn.state === 'notSent' && turn.outcome === null && !turn.reconciled ? 'not_sent'
+        : turn.state === 'unknown' && turn.reconciled ? 'reconciled' : 'unknown'
     messages.push({
       id: `dsh-user-${turn.request}`,
       role: 'user',
       text: turn.prompt,
-      state: outcome ? 'normal' : turn.state === 'notSent' && turn.outcome === null && !turn.reconciled
-        ? 'not_sent' : 'unknown',
+      state,
     })
     if (outcome) {
       const contextUsage = savedContextUsage(session, turn)
@@ -309,7 +337,7 @@ export function dshSessionMessages(session: PreviewSession): UnifiedMessage[] {
         id: `dsh-assistant-${turn.request}`,
         role: 'assistant',
         text: outcome.text,
-        state: 'normal',
+        state,
       })
     }
   }
@@ -332,7 +360,9 @@ export function codexTurnsToMessages(turns: readonly CodexTurnDetail[]): Unified
       id: `codex-user-${turn.id}`,
       role: 'user',
       text: turn.prompt,
-      state: turn.state === 'note' ? 'not_sent' : 'normal',
+      state: turn.state === 'note' ? 'not_sent'
+        : turn.state === 'failed' || turn.state === 'interrupted' ? turn.state
+          : turn.state === 'completed' && turn.reply?.trim() ? 'normal' : 'unknown',
     })
     if (turn.state === 'completed' && turn.reply) {
       messages.push({

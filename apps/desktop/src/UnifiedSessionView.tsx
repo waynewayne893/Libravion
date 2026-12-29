@@ -70,6 +70,32 @@ export type MessageBadge = {
   blocked: boolean
 }
 
+const messageLabels: Record<UnifiedMessage['state'], string> = {
+  normal: '', not_sent: '未发送', unknown: '结果未知 · 待核对', reconciled: '已核对 · 结果仍未知',
+  failed: '执行失败', interrupted: '已中断', cancelled: 'Agent 回报已取消',
+  empty: '空回复', refused: 'Agent 拒绝', truncated: '回复已截断', incomplete: '回复不完整',
+  tool_denied: '工具请求未获授权',
+}
+
+function turnAnnouncement(
+  previousId: string | undefined, last: UnifiedMessage | undefined, stage: ConversationExecution['stage'] | undefined,
+  unknown: boolean, exited: boolean,
+) {
+  if (exited) return 'Agent 已退出，请核对记录'
+  if (unknown || stage === 'unknown' || stage === 'reconciling') return messageLabels.unknown
+  if (stage === 'cancelled') return messageLabels.cancelled
+  if (stage === 'failed') return messageLabels.failed
+  if (stage === 'notSent') return messageLabels.not_sent
+  if (stage === 'incomplete') return messageLabels.incomplete
+  if (stage === 'reconciled') return messageLabels.reconciled
+  if (stage && stage !== 'completed') return '等待确认结果'
+  if (last && last.id !== previousId) {
+    if (messageLabels[last.state]) return messageLabels[last.state]
+    if (last.role === 'assistant' && conversationText(last.text).trim()) return '已收到回复'
+  }
+  return '回复已结束，结果待核对'
+}
+
 // A message only changes when its own text changes. Keeping it out of the
 // thread render means a streamed answer no longer re-renders every earlier
 // message of the conversation.
@@ -86,7 +112,10 @@ const Message = memo(function Message({
   return (
     <article className={className}>
       {message.role === 'user' ? (
-        <div className="alpha2-bubble">{message.text}</div>
+        <>
+          <div className="alpha2-bubble">{message.text}</div>
+          {message.state !== 'normal' && <span className="alpha2-message-tag">{messageLabels[message.state]}</span>}
+        </>
       ) : (
         <>
           <div className="alpha2-message-head">
@@ -198,23 +227,24 @@ export function UnifiedSessionView({
   }), [manifest.agentId, manifest.badgeCode, manifest.displayName, manifest.availability])
   const end = useRef<HTMLDivElement>(null)
   const [liveStatus, setLiveStatus] = useState('')
-  const streamingRef = useRef(false)
+  const streamingRef = useRef<{ previousId: string | undefined } | null>(null)
+  const lastMessage = messages.at(-1)
+  const stage = execution?.stage
   // The answer itself is never announced: the whole reply would be read out
   // on every chunk. Only the turn changes are.
   useEffect(() => {
     if (streaming) {
-      streamingRef.current = true
-      setLiveStatus('正在回复…')
+      streamingRef.current ??= { previousId: lastMessage?.id }
+      setLiveStatus(cancelPending ? '已申请取消，等待确认' : '正在回复…')
       return
     }
     if (streamingRef.current) {
-      streamingRef.current = false
-      setLiveStatus('已收到回复')
+      setLiveStatus(turnAnnouncement(streamingRef.current.previousId, lastMessage, stage, !!unknownOutcome, !!processExit))
+      streamingRef.current = null
     }
-  }, [streaming])
+  }, [streaming, lastMessage, stage, unknownOutcome, processExit, cancelPending])
 
   const follow = useRef(true)
-  const lastMessage = messages.at(-1)
   const answer = streamingText ? conversationText(streamingText, streaming) : ''
   useEffect(() => {
     if (!follow.current) return
@@ -304,8 +334,8 @@ export function UnifiedSessionView({
                 <AgentBadge manifest={manifest} size="lg" />
                 <strong>{manifest.displayName}</strong>
                 <span className="alpha2-running-note">
-                  <span className="status-dot is-running" aria-hidden="true" />
-                  {streaming ? '正在回复…' : '已收到回复'}
+                  {streaming && <span className="status-dot is-running" aria-hidden="true" />}
+                  {streaming ? '正在回复…' : '已接收的片段 · 请核对结果'}
                 </span>
               </div>
               <div className="alpha2-message-body is-markdown"><Markdown value={answer} /></div>
