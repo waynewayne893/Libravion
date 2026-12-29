@@ -10,7 +10,7 @@ impl Host {
         assert!(self.mac_personal_opt_in(agent).is_none());
         let mut claim = None;
         let script = if width == 1280 {
-            r#"read hello; printf '%s\n' '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"agentInfo":{"name":"local-peer","version":"1.6.4"}}}'; read eof"#
+            r#"read hello; printf '%s\n' '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"agentInfo":{"name":"Antigravity ACP Server","version":"1.6.4"}}}'; read eof"#
         } else {
             r#"read hello; /bin/sleep 14 & printf '%s\n' '{"jsonrpc":"2.0","id":1,"error":{"code":-32001,"message":"RAW_SHOULD_NOT_APPEAR"}}'; exit 0"#
         };
@@ -28,7 +28,8 @@ impl Host {
         let opt = mac_personal_acp::OptInEntry {
             enabled: true,
             mode: "personal".into(),
-            pinned_fingerprint: "test-copy".into(),
+            // Synthetic handshake only. No personal consent ledger is written.
+            pinned_fingerprint: "13582618a5470511c1fdecfb77f725757076785defb807e6803a06413e43f926".into(),
             authorized_at: 0,
         };
         let observed = mac_observed_acp::MacObservedAcp::attach(session, stdin, stdout, stderr);
