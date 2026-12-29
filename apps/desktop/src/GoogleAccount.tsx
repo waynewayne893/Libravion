@@ -22,11 +22,11 @@ export function GoogleAccount({ controls, disabled = false }: {
       {identity?.status === 'signed_in' ? (
         <>{identity.name && <span className="alpha2-dock-profile-name">{identity.name}</span>}
           <span className="alpha2-dock-profile-email">{identity.email}</span>
-          <button type="button" className="control-link" disabled={locked}
+          <button tabIndex={0} type="button" className="control-link" disabled={locked}
             onClick={() => { if (!locked) controls?.clear() }}>退出 Libravion 账号</button></>
       ) : identity?.status === 'waiting' ? (
         <><small>请在系统浏览器中完成登录。</small>
-          <button type="button" className="control-link" disabled={locked}
+          <button tabIndex={0} type="button" className="control-link" disabled={locked}
             onClick={() => { if (!locked) controls?.clear() }}>取消登录</button></>
       ) : unsupportedNativeHost() && controls?.macHost !== true ? (
         <small>此版本在当前系统上不支持 Google 登录。</small>
@@ -34,7 +34,7 @@ export function GoogleAccount({ controls, disabled = false }: {
         <>{identity.status === 'failed' && <small role="status">
             {GOOGLE_IDENTITY_FAILURE_COPY[identity.reason] ?? '未能确认 Google 身份，请重试。'}
           </small>}
-          <button type="button" className="control-link" disabled={locked}
+          <button tabIndex={0} type="button" className="control-link" disabled={locked}
             onClick={() => { if (!locked) controls?.start() }}>使用 Google 登录</button></>
       ) : (
         <small>{identity?.status === 'offline' ? '离线验收模式已禁用登录。'

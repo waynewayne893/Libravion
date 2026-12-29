@@ -1,0 +1,624 @@
+{
+ "schema": "libravion.scroll-surface-workspace.v1",
+ "purpose": "Prove what the keyboard can reach in the engine the macOS app ships with, on the surfaces the browser audit cannot see, and record the scroll surfaces that were out of reach before this round.",
+ "engine": {
+  "native": "WKWebView (the engine the macOS app ships with)",
+  "browser": "Chromium headless over CDP (NOT the native macOS WKWebView)",
+  "probes": [
+   "apps/desktop/harness/scroll-container-audit.mjs",
+   "apps/desktop/harness/session-keyboard-check.mjs",
+   "apps/desktop/harness/webkit-keyboard.swift"
+  ]
+ },
+ "platformRule": {
+  "claim": "In WKWebView on macOS the Tab key reaches the form controls and the elements that carry a tabindex of their own. A button or a link without a tabindex is left out.",
+  "howItWasMeasured": "A synthetic page (harness/webkit-keyboard.swift --rule true) holds elements that differ only in what they are and whether they carry a tabindex, and the element that holds the focus is read after every real key press.",
+  "syntheticPage": {
+   "tabStops": [
+    "button.r-button-tabindex",
+    "a.r-link-tabindex",
+    "input.r-input",
+    "select.r-select",
+    "summary.r-summary",
+    "div.r-div-tabindex",
+    "body",
+    "button.r-button-tabindex"
+   ],
+   "reached": [
+    "button with a tabindex",
+    "link with a tabindex",
+    "input",
+    "select",
+    "summary",
+    "div with a tabindex"
+   ],
+   "notReached": [
+    "button without a tabindex",
+    "link without a tabindex",
+    "div without a tabindex"
+   ]
+  },
+  "inTheShell": {
+   "surfacesWalked": [
+    "the conversation",
+    "the workspace page with the account panel",
+    "the workspace page with the diagnostics panel",
+    "the quota dialog",
+    "the session search"
+   ],
+   "reached": [
+    "textarea.alpha2-composer-input",
+    "select.",
+    "summary.",
+    "elements with a tabindex of their own"
+   ],
+   "notReached": [
+    "every button of the shell, including the close button of the session search"
+   ]
+  },
+  "correction": "An earlier wording of this file said the web layer cannot change the order. That was wrong: a button with a tabindex does enter the order, as measured above. Giving every button of the shell a tabindex would change the focus model of the whole product, which is a product decision and not a fix of a broken surface; this round made the scroll surfaces themselves focusable instead.",
+  "caveat": "The rule is the platform behaviour of a WKWebView while the system setting for full keyboard access is off. The state of the shell with that setting on was not measured."
+ },
+ "audit": {
+  "probe": "apps/desktop/harness/scroll-container-audit.mjs",
+  "engine": "Chromium headless",
+  "states": 14,
+  "mounted": 14,
+  "unmounted": 0,
+  "unreachable": 0,
+  "mechanisms": {
+   "tab-stop": "the Tab key stops on the container",
+   "focusable-children": "the container holds children the user can tab into",
+   "aria-controller": "a focusable controller owns the container through aria-controls"
+  },
+  "coverage": "The audit runs in the browser engine only. The defects of this round were found by the native probe, not by the audit: in the browser engine those surfaces held focusable descendants, so the audit saw them as reachable.",
+  "statesCovered": [
+   {
+    "name": "shell-home",
+    "path": "/harness/index.html",
+    "mounted": true,
+    "containers": 3,
+    "scrollable": 0,
+    "problems": 0
+   },
+   {
+    "name": "shell-session",
+    "path": "/harness/index.html?view=session&turns=40",
+    "mounted": true,
+    "containers": 6,
+    "scrollable": 1,
+    "problems": 0
+   },
+   {
+    "name": "shell-session-wide",
+    "path": "/harness/index.html?view=session&code=1",
+    "mounted": true,
+    "containers": 8,
+    "scrollable": 2,
+    "problems": 0
+   },
+   {
+    "name": "fixture-session",
+    "path": "/harness/narrow-window.html?view=session&drawer=open",
+    "mounted": true,
+    "containers": 9,
+    "scrollable": 3,
+    "problems": 0
+   },
+   {
+    "name": "fixture-project",
+    "path": "/harness/narrow-window.html?view=project&drawer=open",
+    "mounted": true,
+    "containers": 5,
+    "scrollable": 2,
+    "problems": 0
+   },
+   {
+    "name": "shell-resources",
+    "path": "/harness/index.html?perf=60",
+    "mounted": true,
+    "containers": 3,
+    "scrollable": 1,
+    "problems": 0
+   },
+   {
+    "name": "shell-identity",
+    "path": "/harness/index.html?perf=60",
+    "mounted": true,
+    "containers": 3,
+    "scrollable": 1,
+    "problems": 0
+   },
+   {
+    "name": "shell-diagnostics",
+    "path": "/harness/index.html?perf=60",
+    "mounted": true,
+    "containers": 14,
+    "scrollable": 2,
+    "problems": 0
+   },
+   {
+    "name": "shell-updates",
+    "path": "/harness/index.html?perf=60",
+    "mounted": true,
+    "containers": 3,
+    "scrollable": 1,
+    "problems": 0
+   },
+   {
+    "name": "shell-agents",
+    "path": "/harness/index.html?perf=60",
+    "mounted": true,
+    "containers": 3,
+    "scrollable": 2,
+    "problems": 0
+   },
+   {
+    "name": "shell-search",
+    "path": "/harness/index.html?perf=60",
+    "mounted": true,
+    "containers": 1,
+    "scrollable": 1,
+    "problems": 0
+   },
+   {
+    "name": "shell-quota",
+    "path": "/harness/index.html?perf=60",
+    "mounted": true,
+    "containers": 1,
+    "scrollable": 0,
+    "problems": 0
+   },
+   {
+    "name": "shell-engineering",
+    "path": "/harness/index.html?view=session&perf=60",
+    "mounted": true,
+    "containers": 8,
+    "scrollable": 2,
+    "problems": 0
+   },
+   {
+    "name": "shell-activity",
+    "path": "/harness/index.html?view=session&turns=40&perf=60",
+    "mounted": true,
+    "containers": 7,
+    "scrollable": 2,
+    "problems": 0
+   }
+  ],
+  "engineeringPanel": {
+   "state": "shell-engineering",
+   "mounted": true,
+   "note": "The task log of the engineering panel is a scroll surface, but in the harness it does not overflow (620 px of content in a 620 px box), so its overflow contract was not exercised there."
+  }
+ },
+ "defects": [
+  {
+   "surface": "the workspace page of the shell (the account panel and the diagnostics panel)",
+   "element": "alpha2-content",
+   "label": "工作区内容",
+   "engine": "WKWebView (the engine the macOS app ships with)",
+   "before": {
+    "tabStops": [
+     "div.alpha2-side-scroll",
+     "select.",
+     "body",
+     "div.alpha2-side-scroll"
+    ],
+    "reached": false,
+    "arrowMoved": true,
+    "focusTarget": {
+     "clientHeight": 798,
+     "focusableDescendants": 13,
+     "focusClass": "main.alpha2-content",
+     "focused": true,
+     "focusIsPane": true,
+     "label": null,
+     "role": null,
+     "scrollable": true,
+     "scrollHeight": 2021,
+     "scrollLeft": 0,
+     "scrollTop": 400,
+     "scrollWidth": 1180,
+     "tabIndex": -1
+    }
+   },
+   "after": {
+    "tabStops": [
+     "div.alpha2-side-scroll",
+     "select.",
+     "PANE:main.alpha2-content",
+     "body",
+     "div.alpha2-side-scroll"
+    ],
+    "reached": true,
+    "arrowMoved": true,
+    "label": "工作区内容",
+    "tabIndex": 0,
+    "scrollable": true,
+    "scrollHeight": 2021,
+    "clientHeight": 798
+   }
+  },
+  {
+   "surface": "the body of the quota dialog",
+   "element": "quota-body",
+   "label": "额度明细",
+   "engine": "WKWebView (the engine the macOS app ships with)",
+   "before": {
+    "tabStops": [
+     "body",
+     "dialog.quota-dialog",
+     "body"
+    ],
+    "reached": false,
+    "arrowMoved": false,
+    "focusTarget": {
+     "clientHeight": 566,
+     "focusableDescendants": 6,
+     "focusClass": "div.quota-body",
+     "focused": false,
+     "focusIsPane": false,
+     "label": null,
+     "role": null,
+     "scrollable": false,
+     "scrollHeight": 566,
+     "scrollLeft": 0,
+     "scrollTop": 0,
+     "scrollWidth": 808,
+     "tabIndex": -1
+    }
+   },
+   "after": {
+    "tabStops": [
+     "dialog.quota-dialog",
+     "PANE:div.quota-body",
+     "body",
+     "dialog.quota-dialog"
+    ],
+    "reached": true,
+    "arrowMoved": true,
+    "label": "额度明细",
+    "tabIndex": 0,
+    "scrollable": true,
+    "scrollHeight": 355,
+    "clientHeight": 120
+   }
+  },
+  {
+   "surface": "the workspace page with the diagnostics panel",
+   "element": "alpha2-content",
+   "label": "工作区内容",
+   "engine": "WKWebView (the engine the macOS app ships with)",
+   "before": {
+    "tabStops": [
+     "select.",
+     "summary.",
+     "summary.",
+     "summary.",
+     "summary.",
+     "summary.",
+     "summary.",
+     "summary.",
+     "body",
+     "div.alpha2-side-scroll",
+     "select."
+    ],
+    "reached": false,
+    "arrowMoved": true,
+    "focusTarget": {
+     "clientHeight": 798,
+     "focusableDescendants": 23,
+     "focusClass": "main.alpha2-content",
+     "focused": true,
+     "focusIsPane": true,
+     "label": null,
+     "role": null,
+     "scrollable": true,
+     "scrollHeight": 5523,
+     "scrollLeft": 0,
+     "scrollTop": 400,
+     "scrollWidth": 1180,
+     "tabIndex": -1
+    }
+   },
+   "after": {
+    "tabStops": [
+     "div.alpha2-side-scroll",
+     "select.",
+     "PANE:main.alpha2-content",
+     "select.",
+     "summary.",
+     "summary.",
+     "summary.",
+     "summary.",
+     "summary.",
+     "summary.",
+     "summary.",
+     "body",
+     "div.alpha2-side-scroll"
+    ],
+    "reached": true,
+    "arrowMoved": true,
+    "label": "工作区内容",
+    "tabIndex": 0,
+    "scrollable": true,
+    "scrollHeight": 5523,
+    "clientHeight": 798
+   }
+  }
+ ],
+ "quotaBodyForcedToOverflow": {
+  "why": "The quota body does not overflow with the few agents of the harness, so its contract was measured with the body constrained to 120px.",
+  "forced": {
+   "clientHeight": 120,
+   "forced": true,
+   "label": "额度明细",
+   "scrollHeight": 355,
+   "tabIndex": -1
+  },
+  "nativeTabStops": [
+   "dialog.quota-dialog",
+   "PANE:div.quota-body",
+   "body",
+   "dialog.quota-dialog"
+  ],
+  "nativeArrowMoved": true,
+  "browserTabStop": {
+   "key": "e8",
+   "tag": "div",
+   "cls": "quota-body",
+   "label": "额度明细",
+   "pane": null
+  }
+ },
+ "browserAfter": {
+  "workspacePage": {
+   "key": "e146",
+   "tag": "main",
+   "cls": "alpha2-content",
+   "label": "工作区内容",
+   "pane": null
+  },
+  "quotaBody": {
+   "key": "e8",
+   "tag": "div",
+   "cls": "quota-body",
+   "label": "额度明细",
+   "pane": null
+  },
+  "sessionTabStops": 42,
+  "sessionPanesReached": [
+   "rail",
+   "conversation"
+  ]
+ },
+ "sessionSearch": {
+  "why": "The result list of the search is driven by its combobox, so it is scrolled by the arrow keys of the input and not by its own key handler.",
+  "native": {
+   "surfaceMounted": true,
+   "arrowDown": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    39,
+    97,
+    154,
+    211,
+    268,
+    325,
+    382
+   ],
+   "arrowUp": [
+    325,
+    325,
+    325,
+    325,
+    325,
+    325,
+    285,
+    228,
+    171,
+    114,
+    57,
+    0
+   ],
+   "tabStops": [
+    "body",
+    "dialog.session-search",
+    "input.",
+    "body"
+   ]
+  },
+  "browser": {
+   "arrowDown": null,
+   "arrowUp": null,
+   "tabStops": [
+    "icon",
+    "session-search-list",
+    "body",
+    "e3",
+    "icon"
+   ]
+  },
+  "finding": "The arrow keys move the result list in both engines, by the same amount at every reading: scrollTop 0 to 382 with twelve presses of ArrowDown, and back to 0 with ArrowUp. The first press of ArrowUp pulls the list back to the highlighted row (325) before it walks up to the top. The list is not in the Tab order of the native engine, and it is in the Tab order of the browser engine only because the engine puts a scroll container without focusable descendants into the order on its own. Neither engine needs it there: the combobox owns the focus."
+ },
+ "regression": {
+  "tests": "577 / 577 (568 before the round of this file, 9 contract tests)",
+  "typecheck": "passed",
+  "build": "passed",
+  "browserMatrix": "12 / 12 byte-identical (session page and long conversation)",
+  "nativeMatrix": "21 / 21 byte-identical",
+  "narrowWindow": "0 / 87 failing checks",
+  "sessionTabStops": "42, the same as before (the workspace page does not scroll in the conversation, so it adds no stop there)",
+  "browserScrollAudit": "14 / 14 states mounted, 0 unreachable",
+  "nativeScrollAudit": "14 / 14 states mounted, 0 unreachable",
+  "contract": "test/scroll-surface-workspace.test.mjs, 9 tests; 3 of them fail against the code of the previous round, all 9 pass against the code of this round",
+  "nativeProbeDefaultPath": {
+   "now": [
+    "summary.execution-visibility__heading",
+    "textarea.alpha2-composer-input",
+    "body",
+    "PANE:div.alpha2-side-scroll",
+    "select.",
+    "PANE:div.alpha2-stream",
+    "summary.execution-visibility__heading"
+   ],
+   "archived": [
+    "summary.execution-visibility__heading",
+    "textarea.alpha2-composer-input",
+    "body",
+    "PANE:div.alpha2-side-scroll",
+    "select.",
+    "PANE:div.alpha2-stream",
+    "summary.execution-visibility__heading"
+   ],
+   "same": true,
+   "note": "The walk of the native probe was reshaped in this round, so the default run was compared with the archived evidence item by item."
+  }
+ },
+ "coverage": {
+  "measured": [
+   "the browser audit over 14 states of the shell",
+   "the native Tab walk and the arrow keys over five surfaces of the shell",
+   "the native engine rule on a synthetic page",
+   "the three scroll surfaces of this round, before and after",
+   "the native scroll surface inventory over the same 14 states"
+  ],
+  "notMeasured": [
+   "the state of the shell with the system setting for full keyboard access on was not measured",
+   "the engineering panel under a real engineering task: the harness has no real task, only the admission card",
+   "the window level acceptance of the native shell (title bar, traffic lights, shadow, the link to the system theme) still needs a human with the screen recording permission"
+  ]
+ },
+ "merge": {
+  "kodyHead": "1f0def67a4bcb18a814612e4665c9c057e0e041d",
+  "kodyMovedThisRound": false,
+  "verifiedOn": "820344b",
+  "mergeTree": "8e66905c6155c0e162cf6cc8b82dd5ea5e80ae02",
+  "mergeCommit": "8554d6801207004dffb13eefe025361d325855be",
+  "conflicts": 0,
+  "tests": "615 / 615",
+  "typecheck": "passed",
+  "build": "passed",
+  "how": "A detached worktree at the merge commit, with node_modules linked to the worktree of this branch, ran the whole suite. The branch itself is not merged with the branch of Kody: the merge is only tested for compatibility, so nothing of his work is overwritten."
+ },
+ "nativeAudit": {
+  "purpose": "The scroll surface inventory in the engine the macOS app ships with. The browser audit could not see the gaps of that engine; this one walks the same states and measures what the keyboard really reaches.",
+  "probe": "apps/desktop/harness/webkit-keyboard.swift --audit true, run by apps/desktop/harness/native-scroll-audit.mjs",
+  "engine": "WKWebView (the engine the macOS app ships with)",
+  "mechanism": "The reachability is judged by the stops of the Tab key, not by a count of focusable descendants: the engine of this app leaves the buttons out of the Tab order, so a count of focusable descendants is not a promise.",
+  "states": 14,
+  "mounted": 14,
+  "unreachable": 0,
+  "firstRound": {
+   "unreachable": 1,
+   "found": "div.eng-scroll (the task log of the engineering panel)",
+   "why": "In the native engine the flex row of the Tier 1A card keeps its widest line and grows out of the panel: .alpha2-card-row was 422 wide with 476 of content, and .eng-scroll was 488 wide with 509 of content. The contract of that round only looked at the vertical axis, so the panel had no focus at all and the overflowing text could not be read with the keyboard.",
+   "fix": "A card row may shrink its text block, the text may break, and a scroll surface counts as overflowing in either direction.",
+   "after": "The task log no longer overflows in the native engine: the state went from two scrollable surfaces to one."
+  },
+  "statesCovered": [
+   {
+    "name": "shell-home",
+    "mounted": true,
+    "containers": 3,
+    "scrollable": 1,
+    "problems": 0
+   },
+   {
+    "name": "shell-session",
+    "mounted": true,
+    "containers": 6,
+    "scrollable": 2,
+    "problems": 0
+   },
+   {
+    "name": "shell-session-wide",
+    "mounted": true,
+    "containers": 8,
+    "scrollable": 2,
+    "problems": 0
+   },
+   {
+    "name": "shell-resources",
+    "mounted": true,
+    "containers": 3,
+    "scrollable": 1,
+    "problems": 0
+   },
+   {
+    "name": "shell-identity",
+    "mounted": true,
+    "containers": 3,
+    "scrollable": 1,
+    "problems": 0
+   },
+   {
+    "name": "shell-diagnostics",
+    "mounted": true,
+    "containers": 14,
+    "scrollable": 2,
+    "problems": 0
+   },
+   {
+    "name": "shell-updates",
+    "mounted": true,
+    "containers": 3,
+    "scrollable": 1,
+    "problems": 0
+   },
+   {
+    "name": "shell-agents",
+    "mounted": true,
+    "containers": 3,
+    "scrollable": 2,
+    "problems": 0
+   },
+   {
+    "name": "shell-search",
+    "mounted": true,
+    "containers": 1,
+    "scrollable": 1,
+    "problems": 0
+   },
+   {
+    "name": "shell-quota",
+    "mounted": true,
+    "containers": 1,
+    "scrollable": 0,
+    "problems": 0
+   },
+   {
+    "name": "shell-engineering",
+    "mounted": true,
+    "containers": 8,
+    "scrollable": 1,
+    "problems": 0
+   },
+   {
+    "name": "shell-activity",
+    "mounted": true,
+    "containers": 7,
+    "scrollable": 2,
+    "problems": 0
+   },
+   {
+    "name": "fixture-session",
+    "mounted": true,
+    "containers": 9,
+    "scrollable": 3,
+    "problems": 0
+   },
+   {
+    "name": "fixture-project",
+    "mounted": true,
+    "containers": 5,
+    "scrollable": 2,
+    "problems": 0
+   }
+  ]
+ }
+}

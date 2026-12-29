@@ -47,9 +47,9 @@ export function ProjectFiles({ folder, busy, count, onReview }: {
   return (
     <section className="pc-files" aria-label="项目文件与 Git">
       <div className="pc-actions">
-        <button type="button" disabled={busy} onClick={() => onReview('import')}><Download size={14} />导入 Markdown</button>
-        <button type="button" disabled={busy || !count} onClick={() => onReview('export')}><Upload size={14} />导出所选</button>
-        <button type="button" disabled={busy} onClick={() => onReview('git')}><GitBranch size={14} />添加 Git 引用</button>
+        <button tabIndex={0} type="button" disabled={busy} onClick={() => onReview('import')}><Download size={14} />导入 Markdown</button>
+        <button tabIndex={0} type="button" disabled={busy || !count} onClick={() => onReview('export')}><Upload size={14} />导出所选</button>
+        <button tabIndex={0} type="button" disabled={busy} onClick={() => onReview('git')}><GitBranch size={14} />添加 Git 引用</button>
       </div>
       <small>预览后再确认 · <bdi>{folder.path}/{file}</bdi></small>
     </section>
@@ -151,5 +151,5 @@ export function FileConfirmation({ preview, choice, busy, onConfirm }: {
     enabled = existing === null || choice.overwrite
     label = existing === null ? '确认创建文件' : '确认备份并覆盖'
   }
-  return <button type="button" className="primary" disabled={busy || !enabled} onClick={onConfirm}>{label}</button>
+  return <button tabIndex={0} type="button" className="primary" disabled={busy || !enabled} onClick={onConfirm}>{label}</button>
 }

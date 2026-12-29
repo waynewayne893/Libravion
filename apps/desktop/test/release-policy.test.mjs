@@ -41,6 +41,15 @@ function validInput(overrides = {}) {
   }
 }
 
+test('Mac-only manifest binds its archive, build and digest independently of Windows', () => {
+  const url = releaseDownloadUrl('1.2.3', 'Libravion.app.tar.gz')
+  const manifest = buildUpdaterManifest(validInput({ macBuild: 420, url }))
+  assert.deepEqual(Object.keys(manifest.platforms), ['darwin-aarch64'])
+  assert.deepEqual(manifest.platforms['darwin-aarch64'], { url, signature: 'dummy-signature', sha256: DIGEST, build: 420 })
+  for (const macBuild of [0, -1, 1.5, 1e10, '420']) assert.throws(() => buildUpdaterManifest(validInput({ macBuild, url })))
+  assert.throws(() => buildUpdaterManifest(validInput({ macBuild: 420 })))
+})
+
 test('channel/version naming policy is strict and tags use v prefix', () => {
   assert.equal(validateChannelVersion('stable', '1.2.3').ok, true)
   assert.equal(validateChannelVersion('stable', '1.2.3-preview.1').ok, false)
@@ -165,7 +174,19 @@ test('repository version fields, schema constant and local preflight agree', () 
   const schema = parseWorkspaceSchemaVersion(
     readFileSync(join(repoRoot, 'apps/desktop/src-tauri/src/store.rs'), 'utf8'),
   )
-  assert.equal(schema, 12)
+  assert.equal(schema, 14)
+  const safety = readFileSync(join(repoRoot, 'apps/desktop/src-tauri/src/workflow_v14.sql'), 'utf8')
+  assert.match(safety, /PRAGMA user_version=14;\s*$/)
+  for (const name of ['workflow_interlock', 'workflow_relay', 'workflow_relay_history']) {
+    assert.ok(safety.includes('CREATE TABLE ' + name + '('), name)
+  }
+  const migration = readFileSync(join(repoRoot, 'apps/desktop/src-tauri/src/workflow_v13.sql'), 'utf8')
+  assert.match(migration, /PRAGMA user_version=13;\s*$/)
+  for (const name of ['workflows', 'workflow_events', 'workflow_attempts', 'workflow_previews']) {
+    assert.ok(migration.includes('CREATE TABLE ' + name + '('), name)
+  }
+  const terminal = readFileSync(join(repoRoot, 'apps/desktop/src-tauri/src/human_terminal_v13.sql'), 'utf8')
+  assert.match(terminal, /CREATE TABLE human_terminal_runs\s*\(/)
   assert.equal(tauri.bundle.createUpdaterArtifacts, true)
   assert.equal(tauri.plugins.updater.requireSignedVersion, true)
   const channel = version.includes('-preview.') ? 'preview' : 'stable'

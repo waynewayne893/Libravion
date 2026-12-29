@@ -18,10 +18,12 @@ import {
 } from './stateContract.ts'
 import type { PreviewExpectedSelection } from './previewPolicy'
 import { provider } from './providers/driver'
+import type { WorkflowBinding } from './workflow/contract'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   isPreviewSnapshot,
   matchesPreviewTurn,
+  previewPermissionDenied,
   resolveCancelReceipt,
   type PreviewAgent,
   type PreviewSession,
@@ -34,20 +36,26 @@ export type PreviewOperation =
   | { op: 'autoStart' }
   | { op: 'connect'; agent: PreviewAgent }
   | { op: 'disconnect'; agent: PreviewAgent }
+  | { op: 'reconcileExit'; agent: PreviewAgent; ticket: string }
   | { op: 'new'; agent: PreviewAgent }
   | { op: 'newInProject'; agent: PreviewAgent; projectId: number }
   | { op: 'list'; agent: PreviewAgent }
+  | { op: 'renameLocalSession'; agent: PreviewAgent; edit: {
+      id: string; name: string; expectedTitle: string
+      expectedProjectId: number | null; expectedTurns: number; expectedRevision: number
+    } }
   | ({ op: 'sessionLifecycle'; agent: PreviewAgent; id: string } & import('./sessionLifecycle').LifecycleChange)
   | { op: 'resume'; agent: PreviewAgent; id: string }
   | { op: 'reconcile'; agent: PreviewAgent; id: string; request: string }
   | { op: 'recheckConfig'; agent: PreviewAgent; id: string }
   | { op: 'select'; agent: PreviewAgent; id: string; key: string; value: string }
-  | { op: 'send'; agent: PreviewAgent; id: string; request: string; text: string; selection: PreviewExpectedSelection }
+  | { op: 'send'; agent: PreviewAgent; id: string; request: string; text: string; selection: PreviewExpectedSelection; workflow?: WorkflowBinding }
   | { op: 'cancel'; agent: PreviewAgent; id: string; request: string }
-  | { op: 'quota'; agent: PreviewAgent }
+  | { op: 'quota'; agent: PreviewAgent; expectedRuntime: string }
 
 export type PreviewStream = {
   contextUsage?: ContextUsage | null
+  permissionDenied?: boolean
   agent: PreviewAgent
   runtime: string
   nativeSession: string
@@ -228,6 +236,7 @@ export function usePreviewHost(
             registered = true
             if (frame.kind === 'notSent') notSent = true
             if (previewStreamDisablesCancel(frame.kind)) cancelAvailable.current = false
+            const denied = previewPermissionDenied(frame)
             setStream(current =>
               current &&
               current.agent === operation.agent &&
@@ -237,8 +246,10 @@ export function usePreviewHost(
                     ...current,
                     contextUsage: frame.kind === 'usage' ? parseContextUsage(frame.payload) : current.contextUsage ?? null,
                     text: current.text + (frame.kind === 'delta' && typeof frame.payload === 'string' ? frame.payload : ''),
-                    phase: previewStreamPhase(frame.kind),
-                    observedStage: previewStreamObservedStage(frame.kind, frame.payload) ?? current.observedStage,
+                    permissionDenied: denied || current.permissionDenied === true,
+                    phase: denied ? '已拒绝工具权限请求' : previewStreamPhase(frame.kind),
+                    observedStage: denied ? current.observedStage :
+                      previewStreamObservedStage(frame.kind, frame.payload) ?? current.observedStage,
                     cancelRegistered:
                       current.cancelRegistered || frame.kind === 'cancelRegistered',
                   }
@@ -380,19 +391,36 @@ export function usePreviewHost(
     }
   }, [commit])
 
-  // Idle polling only observes. It never mutates and never re-sends.
+  // Observation is available during updates. A separate request can only
+  // recover host-confirmed idle exits, never resume a session or replay a turn.
   useEffect(() => {
     if (loading) return
+    let disposed = false
+    let recovering = false
     const timer = window.setInterval(() => {
-      if (busyRef.current) return
+      if (disposed || busyRef.current || recovering) return
       const token = ++generation.current
+      const current = () => !disposed && !busyRef.current && token === generation.current
       void previewIpc({ op: 'status' })
-        .then(next => {
-          if (!busyRef.current && token === generation.current) commit(next)
+        .then(async next => {
+          if (!current() || !isPreviewSnapshot(next)) return
+          commit(next)
+          if (next.reconnectPending !== true || next.closed || next.noProviderMode ||
+              next.storeError || pending.current.size || !current()) return
+          recovering = true
+          try {
+            const recovered = await provider.reconnectLost<PreviewSnapshot>()
+            if (current()) commit(recovered)
+          } finally {
+            recovering = false
+          }
         })
         .catch(() => {})
     }, 3000)
-    return () => window.clearInterval(timer)
+    return () => {
+      disposed = true
+      window.clearInterval(timer)
+    }
   }, [loading, commit])
 
   return { snapshot, loading, busy, error, stream, canCancel: () => cancelAvailable.current,

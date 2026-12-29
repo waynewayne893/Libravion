@@ -18,7 +18,7 @@ import {
   buildDshManifest,
   defaultThinkingFor,
 } from '../src/agentCapability.ts'
-import { codexSessionsToUnified, groupUnifiedSessions, previewSessionsToUnified, verifiedNewCodexSession, verifiedNewPreviewSession } from '../src/unifiedSession.ts'
+import { codexFailureNotice, codexSessionsToUnified, codexTurnsToMessages, verifiedCodexReceipt, groupUnifiedSessions, previewSessionsToUnified, firstMessageTitle, verifiedNewCodexSession, verifiedNewPreviewSession } from '../src/unifiedSession.ts'
 import { createActivityState } from '../src/runtime.ts'
 import { decidePreviewTurn, preparePreviewSelection, previewSelectionRequired, PREVIEW_BLOCK_COPY } from '../src/previewPolicy.ts'
 import { isPreviewSnapshot, matchesPreviewTurn, resolveCancelReceipt } from '../src/nativePreviewModel.ts'
@@ -220,6 +220,20 @@ test('the unified list mixes Codex, DeepSeek Harness and Antigravity sessions wi
   assert.equal(picked.agentId, 'antigravity')
   assert.equal(picked.sourceId, 'antigravity-s1')
   await act(async () => { r.unmount() })
+})
+
+test('an unreadable local row shows a recovery notice without hiding healthy conversations', async () => {
+  let selected
+  const r = await mount(baseProps({ partialWorkspace: true, onSelectSession: item => { selected = item } }))
+  try {
+    assert.match(textOf(r.root), /已保留原数据/)
+    const rows = sessionRows(r)
+    assert.ok(rows.length)
+    await act(async () => { rows[0].props.onClick() })
+    assert.equal(selected.agentId, 'codex')
+  } finally {
+    await act(async () => { r.unmount() })
+  }
 })
 
 test('the Antigravity manifest follows the host isolation gate and never reports a quota', () => {
@@ -456,7 +470,7 @@ test('a failed send keeps the text and reports the blocked reason', async () => 
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 5)) })
   const current = r.root.findAllByType('textarea')[0]
   assert.equal(current.props.value, '保留这条输入')
-  assert.match(textOf(r.root), /开始新的对话/)
+  assert.match(textOf(r.root), /你的下一个创造，从这里开始/)
   assert.match(textOf(r.root), /所选模型未能应用，已停止发送。/)
   await act(async () => { r.unmount() })
 })
@@ -868,6 +882,35 @@ test('activity projection attributes a locally pending Codex send to its origin,
   assert.equal(result[1].activity, undefined)
 })
 
+test('a released failure survives navigation and cannot turn into a reply or a request to resend', () => {
+  const expected = { request: 'r', runtimeId: 'owner', session: 1, project: 3, prompt: 'question', model: 'x' }
+  const item = { id: 1, prompt: 'question', reply: null, requestId: 'r', model: 'x',
+    threadId: 'thread', turnId: 'turn', runtimeId: 'owner', state: 'failed' }
+  const receipt = { project: 3, session: 1, turns: [item] }
+  for (const state of ['failed', 'interrupted']) {
+    const turn = { ...item, state }
+    const turns = [turn, { id: 2, state: 'note', prompt: 'note', reply: null }]
+    assert.equal(verifiedCodexReceipt({ ...receipt, turns }, expected), state)
+    assert.match(codexFailureNotice(turns), /新建会话/)
+    const sessions = codexSessionsToUnified({ sessions: [{ id: 1, name: 'A' }, { id: 2, name: 'B' }],
+      turns, selectedSessionId: 1, activityState: createActivityState(), busy: false, projectId: 3 })
+    assert.equal(sessions[0].status, 'error')
+    assert.equal(sessions[0].activity.stage, 'failed')
+    assert.equal(sessions[1].status, 'idle')
+    assert.equal(codexTurnsToMessages([{ ...turn, reply: 'stale' }]).length, 1)
+  }
+  const ok = { ...item, state: 'completed', reply: 'yes' }
+  assert.equal(verifiedCodexReceipt({ ...receipt, turns: [ok] }, expected), 'completed')
+  assert.equal(verifiedCodexReceipt({ ...receipt, turns: [ok, item] }, expected), undefined)
+  for (const change of [{ runtimeId: 'other' }, { model: 'other' }, { prompt: 'other' },
+    { requestId: 'other' }, { threadId: null }, { turnId: '' }, { reply: ' ' }]) {
+    assert.equal(verifiedCodexReceipt({ ...receipt, turns: [{ ...ok, ...change }] }, expected), undefined)
+  }
+  for (const change of [{ session: 2 }, { project: null }]) {
+    assert.equal(verifiedCodexReceipt({ ...receipt, ...change }, expected), undefined)
+  }
+})
+
 test('Preview history does not invent elapsed time, running work, or success', () => {
   const sess = { id: 's1', agent: 'antigravity', title: 'AGY', createdAt: 123, locked: false }
   const pending = { ...sess, history: [{ request: 'p', state: 'pending' }] }
@@ -882,7 +925,7 @@ test('Preview history does not invent elapsed time, running work, or success', (
 })
 
 test('DSH cancellation needs matching terminal evidence, not a registered cancel', () => {
-  const outcome = { businessResult: 'cancelled', stopReason: 'cancelled', sessionId: 'native',
+  const outcome = { runtimeId: 'rt', text: '', businessResult: 'cancelled', stopReason: 'cancelled', sessionId: 'native',
     requestId: 'r', stopConfirmed: false }
   function stage(overrides) {
     const session = { id: 's', agent: 'dsh', nativeSessionId: 'native', createdAt: 0, locked: false,
@@ -893,7 +936,8 @@ test('DSH cancellation needs matching terminal evidence, not a registered cancel
   assert.equal(stage({ requestId: 'old' }), 'incomplete')
   assert.equal(stage({ sessionId: 'different' }), 'incomplete')
   assert.equal(stage({ stopReason: 'end_turn' }), 'incomplete')
-  assert.equal(stage({ stopReason: 'end_turn', businessResult: 'text' }), 'completed')
+  assert.equal(stage({ stopReason: 'end_turn', businessResult: 'text' }), 'unknown')
+  assert.equal(stage({ stopReason: 'end_turn', businessResult: 'text', text: 'normal reply' }), 'completed')
 })
 
 test('project composer starts an explicitly associated conversation and independent home stays unscoped', async () => {
@@ -928,6 +972,15 @@ test('project composer starts an explicitly associated conversation and independ
   }
 })
 
+test('new session titles keep graphemes, normalize controls and respect the native byte limit', () => {
+  assert.equal(firstMessageTitle('  计划\r\n\t步骤\u0000一   '), '计划 步骤 一')
+  assert.equal(firstMessageTitle('e\u0301'.repeat(42)), 'e\u0301'.repeat(40))
+  const title = firstMessageTitle('👩🏽‍🔬'.repeat(30))
+  assert.equal(title, '👩🏽‍🔬'.repeat(Math.floor(240 / Buffer.byteLength('👩🏽‍🔬'))))
+  assert.equal(firstMessageTitle('x' + '\u0301'.repeat(120)), '新会话')
+  assert.equal(firstMessageTitle('🛰️\ud800A'), '🛰️ A')
+})
+
 test('creation receipts must match exact new session, provider and project', () => {
   const knownCodex = new Set([1])
   const receipt = { project: 41, session: 2, sessions: [{ id: 99 }, { id: 2 }] }
@@ -936,13 +989,38 @@ test('creation receipts must match exact new session, provider and project', () 
   assert.equal(verifiedNewCodexSession({ ...receipt, session: 1 }, 41, knownCodex), undefined)
   const preview = { createdSessionId: 'actual', sessions: [
     { id: 'different', agent: 'dsh', projectId: 41 },
-    { id: 'actual', agent: 'antigravity', projectId: 41 },
+    { id: 'actual', agent: 'antigravity', projectId: 41, nativeSessionId: 'agy-1', open: true, locked: false, history: [] },
     { id: 'actual', agent: 'dsh', projectId: 42 },
   ] }
   assert.equal(verifiedNewPreviewSession(preview, 'antigravity', 41, new Set())?.id, 'actual')
   assert.equal(verifiedNewPreviewSession(preview, 'dsh', 41, new Set()), undefined)
   assert.equal(verifiedNewPreviewSession({ ...preview, createdSessionId: undefined }, 'dsh', 41, new Set()), undefined)
   assert.equal(verifiedNewPreviewSession(preview, 'antigravity', 41, new Set(['actual'])), undefined)
+})
+
+test('an old or ambiguous session row never serves as a new first-turn target', () => {
+  const dir = { id: 8, projectId: 9, lifecycleRevision: 0, turnCount: 0, archived: false,
+    needsReview: false, lifecycleBlocked: false }
+  const receipt = { project: 9, session: 8, sessions: [{ id: 8 }], sessionDirectory: [dir], turns: [] }
+  const known = new Set([5])
+  assert.equal(verifiedNewCodexSession(receipt, 9, known)?.id, 8)
+  for (const patch of [
+    { sessions: [{ id: 8 }, { id: 8 }] }, { turns: [{ state: 'completed' }] },
+    { historyUnavailable: true }, { sessionDirectory: [dir, dir] }, { sessionDirectory: [] },
+    ...[{ projectId: 7 }, { projectId: null }, { turnCount: 1 }, { archived: true }, { lifecycleRevision: 2 },
+        { needsReview: true }, { lifecycleBlocked: true }].map(delta => ({ sessionDirectory: [{ ...dir, ...delta }] })),
+  ]) assert.equal(verifiedNewCodexSession({ ...receipt, ...patch }, 9, known), undefined)
+  const fresh = { id: 'new', projectId: 9, agent: 'dsh', nativeSessionId: 'peer', open: true, locked: false, history: [] }
+  const check = sessions => verifiedNewPreviewSession({ createdSessionId: 'new', sessions }, 'dsh', 9, new Set())
+  assert.equal(check([fresh]), fresh)
+  assert.equal(check([fresh, { ...fresh, projectId: 8 }]), undefined)
+  assert.equal(check([fresh, { ...fresh, id: 'other', projectId: 8 }]), undefined)
+  assert.equal(check([fresh, { ...fresh, agent: 'antigravity' }]), fresh)
+  for (const patch of [{ open: false }, { archived: true }, { lifecycleRevision: 1 }, { locked: true },
+    { configRecheckNeeded: true }, { history: [{ state: 'completed' }] }, { nativeSessionId: '   ' },
+    { open: undefined }, { history: undefined }, { locked: undefined }, { nativeSessionId: undefined }]) {
+    assert.equal(check([{ ...fresh, ...patch }]), undefined)
+  }
 })
 
 test('config drift shows only explicit read-only recheck, retaining draft and exact identity', async () => {
@@ -1105,12 +1183,18 @@ test('the window bottom dock has a left profile entry and graphic shortcuts for 
 })
 
 test('the profile disclosure reports local mode, closes on Escape, and opens existing settings', async () => {
-  let keydown
+  // Every window listener receives the key, exactly like the browser does.
+  // A single slot would only ever see the listener that was registered last.
+  const keydowns = []
   let restoredFocus = 0
   const oldAdd = globalThis.addEventListener
   const oldRemove = globalThis.removeEventListener
-  globalThis.addEventListener = (name, fn) => { if (name === 'keydown') keydown = fn }
-  globalThis.removeEventListener = (name, fn) => { if (name === 'keydown' && keydown === fn) keydown = undefined }
+  globalThis.addEventListener = (name, fn) => { if (name === 'keydown') keydowns.push(fn) }
+  globalThis.removeEventListener = (name, fn) => {
+    if (name !== 'keydown') return
+    const index = keydowns.indexOf(fn)
+    if (index >= 0) keydowns.splice(index, 1)
+  }
   let r
   try {
     await act(async () => {
@@ -1150,7 +1234,11 @@ test('the profile disclosure reports local mode, closes on Escape, and opens exi
     r = await mount(baseProps())
     assert.ok(!r.root.findAllByType('h2').some(h => textOf(h) === '通用设置'))
     let prevented = false
-    await act(async () => keydown({ key: ',', ctrlKey: true, preventDefault() { prevented = true } }))
+    const shortcut = { key: ',', ctrlKey: true, defaultPrevented: false, preventDefault() {
+      prevented = true
+      shortcut.defaultPrevented = true
+    } }
+    await act(async () => { keydowns.slice().forEach(listener => listener(shortcut)) })
     assert.ok(prevented)
     assert.ok(r.root.findAllByType('h2').some(h => textOf(h) === '通用设置'))
   } finally {
@@ -1290,4 +1378,156 @@ test('integrated Codex editor admits file preview while idle, then locks it duri
     await act(async () => { receipt.resolve(true); await receipt.promise })
     await act(async () => r.unmount())
   }
+})
+
+test('the bottom dock keeps its window listeners because its settings entry keeps its identity', async () => {
+  const r = await mount(baseProps())
+  try {
+    const dockProps = () => r.root.findAll(node => node.type && node.type.name === 'AgentBottomDock')[0].props
+    const first = dockProps().onSettings
+    assert.equal(typeof first, 'function')
+    await act(async () => { r.update(React.createElement(Alpha2App, baseProps())) })
+    assert.equal(dockProps().onSettings, first,
+      'a new function on every render took the dock window listeners down and set them up again')
+  } finally {
+    await act(async () => { r.unmount() })
+  }
+})
+
+test('the inbox overlay keeps the keyboard inside itself', async () => {
+  const r = await mount(baseProps())
+  try {
+    const nav = label => r.root.findAllByType('button').find(n => textOf(n).includes(label))
+    await act(async () => nav('收件箱').props.onClick())
+    const overlay = r.root.findAll(n => n.type === 'div' && n.props.className === 'alpha2-overlay')[0]
+    assert.ok(overlay, 'the inbox is one viewport overlay')
+    assert.equal(overlay.props.role, 'dialog')
+    assert.equal(overlay.props['aria-modal'], 'true')
+    assert.equal(overlay.props.tabIndex, -1)
+    const focused = []
+    const controls = ['first', 'last'].map(name => ({
+      name,
+      focus() { focused.push(name) },
+      hasAttribute() { return false },
+      getAttribute() { return null },
+      getClientRects() { return [{}] },
+    }))
+    const container = { focus() { focused.push('overlay') }, querySelectorAll() { return controls } }
+    let prevented = 0
+    await act(async () => overlay.props.onKeyDown({
+      key: 'Tab', shiftKey: false, preventDefault() { prevented += 1 }, stopPropagation() {},
+      currentTarget: container,
+    }))
+    assert.equal(prevented, 1, 'Tab must not leave a modal overlay')
+    assert.deepEqual(focused, ['first'], 'the focus stays on a control of the overlay')
+  } finally {
+    await act(async () => { r.unmount() })
+  }
+})
+
+test('a session that is still opening says so in a live region', async () => {
+  const r = await mount(baseProps({ activeSessionKey: dshSession.key }))
+  try {
+    await openSession(r, 1)
+    const placeholder = r.root.findAll(n => n.type === 'p' && n.props.className === 'alpha2-session-placeholder')[0]
+    assert.ok(placeholder, 'the opening placeholder is shown')
+    assert.equal(placeholder.props.role, 'status')
+  } finally {
+    await act(async () => { r.unmount() })
+  }
+})
+
+test('the reply lifecycle is announced without reading the whole answer', async () => {
+  const props = baseProps({ activeSessionKey: dshSession.key })
+  props.previewView = {
+    agentId: 'deepseek-harness', id: 'dsh-s1', stopToken: null, title: 'DeepSeek 会话',
+    draft: '', messages: [], modelId: 'r1', thinking: 'high', canSend: true, sendHint: '',
+    streamingText: '正在写的第一段', streaming: true, cancelPending: false,
+    unknownOutcome: null, lockedNotice: '', connected: true, needsResume: false, needsReconcile: false,
+    manifest: buildDshManifest({ state: dshState(), catalog: dshCatalog, installedVersion: '0.3.0-rc.4' }),
+  }
+  const r = await mount(props)
+  try {
+    await openSession(r, 1)
+    const live = () => r.root.findAll(n => n.type === 'p' && n.props['aria-live'] === 'polite')[0]
+    assert.ok(live(), 'the session announces the turn')
+    assert.equal(textOf(live()), '正在回复…')
+    assert.doesNotMatch(textOf(live()), /正在写的第一段/, 'the answer itself is not read out')
+    await act(async () => {
+      r.update(React.createElement(Alpha2App, {
+        ...props,
+        previewView: { ...props.previewView, streaming: false, streamingText: null,
+          messages: [{ id: 'new-assistant', role: 'assistant', state: 'normal', text: '正在写的第一段' }] },
+      }))
+    })
+    assert.equal(textOf(live()), '已收到回复')
+  } finally {
+    await act(async () => { r.unmount() })
+  }
+})
+
+test('the session status actions are one labelled group, not a send control', async () => {
+  const props = baseProps({ activeSessionKey: dshSession.key })
+  props.previewView = {
+    agentId: 'deepseek-harness', id: 'dsh-s1', stopToken: null, title: 'DeepSeek 会话',
+    draft: '', messages: [], modelId: 'r1', thinking: 'high', canSend: false, sendHint: '',
+    streamingText: null, streaming: false, cancelPending: false, unknownOutcome: null,
+    lockedNotice: '', connected: false, needsResume: true, needsReconcile: false,
+    manifest: buildDshManifest({ state: dshState({ connected: false }), catalog: dshCatalog, installedVersion: '0.3.0-rc.4' }),
+  }
+  const r = await mount(props)
+  try {
+    await openSession(r, 1)
+    const group = r.root.findAll(n => n.props.className === 'alpha2-session-actions')[0]
+    assert.ok(group, 'the recovery actions are rendered')
+    assert.equal(group.props.role, 'group')
+    assert.equal(group.props['aria-label'], '会话状态操作')
+  } finally {
+    await act(async () => { r.unmount() })
+  }
+})
+test('quota handoff chooses another Agent in the same project without copying or submitting a draft', async () => {
+  const calls = []
+  const sessions = [{ ...codexSession, projectId: 41 }]
+  const props = baseProps({ activeSessionKey: codexSession.key, sessions, groups: groupUnifiedSessions(sessions),
+    projects: [{ id: 41, name: 'Cedar' }], activeProjectId: 41, codexAccountRequired: true,
+    onSelectProject: id => calls.push(id), onStartPreviewSession: async (...args) => { calls.push(args); return false },
+    onCodexDraftChange: () => calls.push('edited'), onSendCodex: async () => calls.push('sent'),
+    composerBlock: agent => agent === 'deepseek-harness' ? '未连接' : '' })
+  props.codexView = { manifest: props.manifests[0], title: codexSession.title, messages: [],
+    modelId: codexModel.id, draft: '原会话未发送内容', canSend: false, quotaRestricted: true,
+    thinking: 'high', streaming: false, sendHint: '普通额度受限' }
+  const r = await mount(props)
+  try {
+    await openSession(r, 0)
+    const buttons = label => r.root.findAllByType('button').filter(b => textOf(b) === label)
+    assert.equal(buttons('Codex · 新会话').length, 0)
+    assert.equal(buttons('DeepSeek Harness · 新会话').length, 0)
+    const pick = () => buttons('Antigravity · 新会话')[0].props.onClick
+    const stale = pick()
+    for (const changes of [
+      { activeProjectId: 42 }, { switching: true }, { noProviderMode: true },
+      { codexView: { ...props.codexView, streaming: true } },
+      { codexView: { ...props.codexView, unknownOutcome: { detail: '待核对' } } },
+      { codexView: { ...props.codexView, quotaRestricted: false } },
+    ]) {
+      await act(async () => r.update(React.createElement(Alpha2App, { ...props, ...changes })))
+      assert.equal(buttons('Antigravity · 新会话').length, 0)
+    }
+    await act(async () => r.update(React.createElement(Alpha2App, props)))
+    await act(async () => stale())
+    assert.deepEqual(calls, [])
+    const fresh = pick()
+    await act(async () => { fresh(); fresh() })
+    assert.deepEqual(calls, [41])
+    const input = () => r.root.findAllByType('textarea')[0]
+    assert.equal(input().props.value, '')
+    await act(async () => input().props.onChange({ target: { value: '新会话内容' } }))
+    await act(async () => input().props.onKeyDown(enterEvent()))
+    assert.equal(calls.length, 2)
+    assert.equal(calls[1][0], '新会话内容')
+    assert.equal(calls[1][3], 'antigravity')
+    assert.equal(calls[1][4], 41)
+    assert.equal(calls[1][6], undefined)
+  } finally { await act(async () => r.unmount()) }
 })

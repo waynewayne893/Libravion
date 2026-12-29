@@ -51,3 +51,17 @@ dialog.session-organization {
 .session-archive-list { overflow-y: auto; max-height: 55dvh; }
 .session-archive-row { padding: var(--lr-space-3) 0; border-top: 1px solid var(--lr-border-subtle); }
 .session-archive-row .control-chip { flex-shrink: 0; }
+
+.project-archive-group {
+  margin-block-start: var(--lr-space-2);
+  padding-block-start: var(--lr-space-2);
+  border-block-start: 1px solid var(--lr-border-subtle);
+}
+.project-archive-group > .alpha2-project-row {
+  color: var(--lr-text-secondary);
+  width: 100%;
+}
+.project-archive-count { margin-inline-start: auto; font-variant-numeric: tabular-nums; }
+.project-filing { display: flex; align-items: center; flex-wrap: wrap; gap: var(--lr-space-2); }
+.project-filing > small { flex: 1 1 12rem; color: var(--lr-text-secondary); line-height: 1.5; }
+.project-filing > [role="alert"] { color: var(--lr-status-warning-fg); }

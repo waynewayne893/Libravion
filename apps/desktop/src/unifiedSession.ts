@@ -1,4 +1,5 @@
-import { savedContextUsage, type ContextUsage } from './providers/contextUsage.ts'
+import { productByHost } from './productAgents.ts'
+import { savedContextUsage, savedPreviewOutcome, type ContextUsage } from './providers/contextUsage.ts'
 // Cross-vendor unified session model (LIBRAVION-UX-001 §1.2 / §4.2 #4).
 //
 // Codex sessions come from the local SQLite workspace; DeepSeek Harness
@@ -6,9 +7,9 @@ import { savedContextUsage, type ContextUsage } from './providers/contextUsage.t
 // one list so the sidebar can mix them, and both render through the same
 // `<UnifiedSessionView />`.
 
-import type { RuntimeActivityState } from './runtime'
+import type { RuntimeActivityState, SavedTurnState } from './runtime'
 import { cancelBindingKey } from './harness.ts'
-import type { PreviewAgent, PreviewSession, PreviewSnapshot } from './nativePreviewModel'
+import type { PreviewAgent, PreviewOutcome, PreviewSession, PreviewSnapshot } from './nativePreviewModel'
 import type { AgentId } from './agentCapability'
 import {
   previewActivity,
@@ -54,6 +55,7 @@ export type UnifiedSession = {
   /** Present only when the owning backend reports a cancellable turn identity. */
   stopToken?: string
   activity?: SessionActivity
+  localTitleSupported?: boolean
   lifecycle?: { archived: boolean; blocked: boolean; revision: number; turns: number }
 }
 
@@ -68,7 +70,8 @@ export type UnifiedMessage = {
   role: 'user' | 'assistant' | 'system'
   text: string
   /** `unknown` means the outcome is not confirmed; the UI must not resend. */
-  state: 'normal' | 'unknown' | 'not_sent'
+  state: 'normal' | 'unknown' | 'not_sent' | 'failed' | 'interrupted' | 'reconciled'
+    | 'cancelled' | 'empty' | 'refused' | 'truncated' | 'incomplete' | 'tool_denied'
 }
 
 export const SESSION_STATUS_LABELS: Record<UnifiedSessionStatus, string> = {
@@ -102,7 +105,15 @@ function lifecycleField(row: Pick<CodexSessionInput, 'archived' | 'lifecycleRevi
 export type CodexTurnInput = {
   id: number
   requestId?: string | null
-  state: 'completed' | 'unknown' | 'pending' | 'note'
+  state: SavedTurnState
+}
+
+export function codexFailureNotice(turns: readonly CodexTurnInput[]): string {
+  const failure = turns.findLast(turn => turn.state === 'failed' || turn.state === 'interrupted')
+  if (!failure) return ''
+  return failure.state === 'interrupted'
+    ? '这轮对话已中断，记录已保留。请新建会话继续。'
+    : '这轮对话未取得可用回复，记录已保留。请新建会话继续。'
 }
 
 /**
@@ -127,11 +138,11 @@ export function codexSessionStatus(
   if (turn && (turn.status === 'running' || turn.status === 'checking')) return 'running'
   if (isSelected && busy) return 'running'
   if (turn?.status === 'unknown' || turn?.status === 'reconciliation_blocked') return 'needs_human'
-  if (turn?.status === 'failed') return 'error'
   if (needsReview) return 'needs_human'
   if (isSelected && turns.some(item => item.state === 'unknown' || item.state === 'pending')) {
     return 'needs_human'
   }
+  if (turn?.status === 'failed' || (isSelected && codexFailureNotice(turns))) return 'error'
   return 'idle'
 }
 
@@ -155,7 +166,8 @@ function codexActivity(turn: RuntimeActivityState['activeTurn'] | undefined, sub
 function ledgerActivity(turns: readonly CodexTurnInput[]): SessionActivity | undefined {
   const turn = turns.findLast(item => item.state !== 'note')
   if (!turn?.requestId) return undefined
-  return { requestId: turn.requestId, stage: turn.state === 'completed' ? 'completed' : 'unknown',
+  return { requestId: turn.requestId, stage: turn.state === 'completed' ? 'completed'
+    : turn.state === 'failed' || turn.state === 'interrupted' ? 'failed' : 'unknown',
     startedAt: null, finishedAt: null }
 }
 
@@ -198,14 +210,6 @@ function activityField(activity: SessionActivity | undefined): Pick<UnifiedSessi
   return activity ? { activity } : {}
 }
 
-/** Every host session (DSH, Antigravity, MiniMax Code, Cursor / Grok Build) joins one list. */
-function unifiedAgentIdForPreview(agent: PreviewAgent): UnifiedAgentId {
-  if (agent === 'antigravity') return 'antigravity'
-  if (agent === 'minimax-code') return 'minimax-code'
-  if (agent === 'cursor-agent') return 'cursor-agent'
-  return 'deepseek-harness'
-}
-
 export function previewSessionsToUnified(
   snapshot: PreviewSnapshot | null,
   streaming: { agent: PreviewAgent; id: string; request?: string; observedStage?: ActivityStage; startedAt?: number } | null,
@@ -218,14 +222,29 @@ export function previewSessionsToUnified(
     // The persisted snapshot remains the source of truth for the final state
     // and the next request identity.
     const active = previewStreamIsActive(matching)
+    const activity = previewActivity(session, matching, timings)
+    // A live committed frame was validated by the stream receiver. On
+    // restart, require the matching saved outcome for a completed activity.
+    const last = session.history.at(-1)
+    let status = previewSessionStatus(session, active)
+    if (last && activity?.stage === 'completed' && !(matching?.request && matching.observedStage)) {
+      const result = savedPreviewOutcome(session, last)
+      if (!result || previewMessageState(result) === 'unknown') {
+        activity.stage = 'unknown'
+        status = 'needs_human'
+      } else if (result.permissionRequested) {
+        activity.stage = 'incomplete'
+      }
+    }
     return {
       key: `${session.agent}:${session.id}`,
-      agentId: unifiedAgentIdForPreview(session.agent),
+      agentId: productByHost[session.agent],
       sourceId: session.id,
       title: session.title,
+      ...(session.localTitleSupported === true ? { localTitleSupported: true } : {}),
       ...lifecycleField(session, session.history.length),
-      ...activityField(previewActivity(session, matching, timings)),
-      status: previewSessionStatus(session, active),
+      ...activityField(activity),
+      status,
       updatedAt: session.createdAt ? session.createdAt * 1000 : null,
       projectId: session.projectId ?? null,
       cwd: typeof session.cwd === 'string' && session.cwd.trim() ? session.cwd : null,
@@ -286,24 +305,39 @@ export function groupUnifiedSessions(
   return groups
 }
 
-/** Normalises a DeepSeek Harness session into the shared message language. */
+function previewMessageState(outcome: PreviewOutcome): UnifiedMessage['state'] {
+  switch (outcome.businessResult) {
+    case 'cancelled': return outcome.stopReason === 'cancelled' ? 'cancelled' : 'incomplete'
+    case 'empty': case 'truncated': case 'refused': return outcome.businessResult
+    case 'text':
+      if (!outcome.text.trim() || outcome.stopReason !== 'end_turn') return 'unknown'
+      return outcome.permissionRequested ? 'tool_denied' : 'normal'
+    default: return 'unknown'
+  }
+}
+
+/** Preserve each saved turn's settlement even after the live panel closes. */
 export function dshSessionMessages(session: PreviewSession): UnifiedMessage[] {
   const messages: UnifiedMessage[] = []
   for (const turn of session.history) {
+    const outcome = savedPreviewOutcome(session, turn)
+    const state = outcome ? previewMessageState(outcome)
+      : turn.state === 'notSent' && turn.outcome === null && !turn.reconciled ? 'not_sent'
+        : turn.state === 'unknown' && turn.reconciled ? 'reconciled' : 'unknown'
     messages.push({
       id: `dsh-user-${turn.request}`,
       role: 'user',
       text: turn.prompt,
-      state: turn.state === 'notSent' ? 'not_sent' : 'normal',
+      state,
     })
-    if (turn.outcome) {
+    if (outcome) {
       const contextUsage = savedContextUsage(session, turn)
       messages.push({
         ...(contextUsage ? { contextUsage } : {}),
         id: `dsh-assistant-${turn.request}`,
         role: 'assistant',
-        text: turn.outcome.text,
-        state: 'normal',
+        text: outcome.text,
+        state,
       })
     }
   }
@@ -315,7 +349,7 @@ export type CodexTurnDetail = {
   id: number
   prompt: string
   reply: string | null
-  state: 'completed' | 'unknown' | 'pending' | 'note'
+  state: SavedTurnState
 }
 
 /** Normalises the Codex turn ledger into the shared message language. */
@@ -326,9 +360,11 @@ export function codexTurnsToMessages(turns: readonly CodexTurnDetail[]): Unified
       id: `codex-user-${turn.id}`,
       role: 'user',
       text: turn.prompt,
-      state: turn.state === 'note' ? 'not_sent' : 'normal',
+      state: turn.state === 'note' ? 'not_sent'
+        : turn.state === 'failed' || turn.state === 'interrupted' ? turn.state
+          : turn.state === 'completed' && turn.reply?.trim() ? 'normal' : 'unknown',
     })
-    if (turn.reply) {
+    if (turn.state === 'completed' && turn.reply) {
       messages.push({
         id: `codex-assistant-${turn.id}`,
         role: 'assistant',
@@ -339,15 +375,85 @@ export function codexTurnsToMessages(turns: readonly CodexTurnDetail[]): Unified
   }
   return messages
 }
+export type CodexSubmission = {
+  session: number
+  project: number | null
+  runtimeId: string
+  request: string
+  model: string
+  prompt: string
+  threadId?: string
+  turnId?: string
+}
+
+type SavedCodexTurn = CodexTurnDetail & Pick<CodexTurnInput, 'requestId'> & {
+  model: string | null
+  runtimeId: string | null
+  threadId: string | null
+  turnId: string | null
+}
+
+/** A change of tabs or an invoke response alone cannot identify a saved reply. */
+export function verifiedCodexReceipt(
+  snapshot: { session: number | null; project: number | null; turns: readonly SavedCodexTurn[] },
+  expected: CodexSubmission,
+): SavedTurnState | undefined {
+  if (snapshot.session !== expected.session || snapshot.project !== expected.project ||
+      !expected.runtimeId || !expected.request) return
+  const rows = snapshot.turns.filter(item => item.requestId === expected.request)
+  if (rows.length !== 1) return
+  const [turn] = rows
+  if (!turn || turn.runtimeId !== expected.runtimeId || turn.prompt !== expected.prompt ||
+      turn.model !== expected.model || !turn.threadId?.trim() || turn.state === 'note' ||
+      (expected.threadId && turn.threadId !== expected.threadId) ||
+      (expected.turnId && turn.turnId !== expected.turnId)) return
+  if (turn.state === 'pending' || turn.state === 'unknown') return turn.state
+  if (!turn.turnId?.trim() || (turn.state === 'completed' ? !turn.reply?.trim() : turn.reply !== null)) return
+  return turn.state
+}
+
+/** The store accepts at most 240 UTF-8 bytes. Keep whole characters in
+ * the sidebar title without editing the actual prompt or breaking IPC. */
+export function firstMessageTitle(prompt: string): string {
+  const line = prompt.replace(/[\s\p{Cc}\p{Cs}]+/gu, ' ').trim()
+  const characters = new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(line)
+  const encoder = new TextEncoder()
+  let title = ''
+  let bytes = 0
+  let count = 0
+  for (const { segment } of characters) {
+    bytes += encoder.encode(segment).length
+    if (++count > 40 || bytes > 240) break
+    title += segment
+  }
+  return title.trimEnd() || '新会话'
+}
+
 /** Use the response's confirmed selection, never array order. */
-export function verifiedNewCodexSession<T extends { id: number }>(
-  receipt: { project: number | null; session: number | null; sessions: readonly T[] },
+export function verifiedNewCodexSession<T extends { id: number; projectId?: number | null }>(
+  receipt: {
+    project: number | null; session: number | null; sessions: readonly T[]
+    sessionDirectory?: readonly CodexSessionInput[]; turns?: readonly unknown[]; historyUnavailable?: boolean
+  },
   projectId: number | null,
   previouslyKnown: ReadonlySet<number>,
 ): T | undefined {
   if (receipt.project !== projectId || receipt.session === null ||
     !Number.isSafeInteger(receipt.session) || receipt.session <= 0 || previouslyKnown.has(receipt.session)) return undefined
-  return receipt.sessions.find(item => item.id === receipt.session)
+  const matches = receipt.sessions.filter(item => item.id === receipt.session)
+  const row = matches[0]
+  if (matches.length !== 1 || !row || (row.projectId !== undefined && row.projectId !== projectId) ||
+      receipt.historyUnavailable || receipt.turns?.length) return undefined
+  // A legacy snapshot may only contain scoped names. If a directory is
+  // present, its lifecycle and owner must confirm a brand-new conversation.
+  if (receipt.sessionDirectory !== undefined) {
+    const records = receipt.sessionDirectory.filter(item => item.id === row.id)
+    const record = records[0]
+    if (records.length !== 1 || !record || record.projectId !== projectId ||
+        record.archived !== false || record.lifecycleRevision !== 0 || record.turnCount !== 0 ||
+        record.needsReview !== false || record.lifecycleBlocked !== false) return undefined
+  }
+  return row
 }
 
 /** The host returns one creation identity; no first-new-row inference. */
@@ -358,7 +464,16 @@ export function verifiedNewPreviewSession(
   previouslyKnown: ReadonlySet<string>,
 ): PreviewSession | undefined {
   const id = receipt.createdSessionId
-  if (!id || previouslyKnown.has(id)) return undefined
-  return receipt.sessions.find(item => item.id === id && item.agent === agent &&
-    (item.projectId ?? null) === projectId)
+  if (typeof id !== 'string' || !id.trim() || previouslyKnown.has(id)) return undefined
+  const rows = receipt.sessions.filter(item => item.id === id && item.agent === agent)
+  const row = rows[0]
+  if (rows.length !== 1 || !row || (row.projectId ?? null) !== projectId ||
+      row.archived || row.locked !== false || row.open !== true || !Array.isArray(row.history) ||
+      row.history.length || row.configRecheckNeeded || row.lifecycleBlocked ||
+      (row.lifecycleRevision !== undefined && row.lifecycleRevision !== 0)) return undefined
+  const sid = row.nativeSessionId
+  if (typeof sid !== 'string' || !sid.trim() || receipt.sessions.some(
+    item => item !== row && item.agent === agent && item.nativeSessionId === sid,
+  )) return undefined
+  return row
 }

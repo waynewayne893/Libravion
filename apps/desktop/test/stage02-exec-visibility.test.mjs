@@ -183,6 +183,25 @@ test('preview channel binds all six identities and enforces WS02 ordering and se
   assert.equal(project(acp(frame(1, 'newKind', 'PRIVATE'))).stage, 'unknown')
 })
 
+test('ACP denied permissions project only the local decision and leave WS02 settlement unchanged', async () => {
+  const denied = { message: null, permissionDenied: true, rawInput: 'PRIVATE', rawOutput: 'PRIVATE' }
+  const input = acp(frame(1, 'registered'), frame(2, 'delta', '', { ...denied, session: 'other' }),
+    frame(2, 'delta', '', denied), frame(2, 'delta', '', denied))
+  const view = project(input)
+  assert.equal(view.stage, 'registered')
+  assert.equal(view.reply, null)
+  assert.equal(view.records.length, 1)
+  assert.equal(view.records[0].category, 'approval')
+  const html = await render(input)
+  assert.match(html, /已拒绝工具权限请求/)
+  assert.doesNotMatch(html, /PRIVATE|已执行|已完成/)
+  const terminal = project(acp(...input.frames, frame(3, 'delta', 'OK'), frame(4, 'terminal'),
+    frame(5, 'delta', '', denied), frame(5, 'committed', 'text')))
+  assert.equal(terminal.reply, 'OK')
+  assert.equal(terminal.records.length, 1)
+  assert.equal(terminal.stage, 'completed')
+})
+
 test('B1 renders only scoped public summaries and message lifecycle alongside the reply', async () => {
   const item = { method: 'item/completed', itemType: 'reasoning', itemId: 'r',
     publicSummary: '公开摘要', content: ['PRIVATE'], text: 'PRIVATE' }

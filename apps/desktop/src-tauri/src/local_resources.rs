@@ -1,6 +1,9 @@
 //! Scans are metadata-only. A separate, explicit request may project public
 //! fields from one revision of a fixed file. Project choices are bookmarks,
 //! never permission for a provider to execute or transmit anything.
+pub(crate) mod handoff;
+#[cfg(target_os = "macos")]
+pub(crate) mod mcp_inspect;
 mod preview;
 mod projects;
 
@@ -20,16 +23,18 @@ use std::{
 };
 use tauri::Manager;
 
-const SKILL_DIRS: [(&str, &str); 5] = [
+const SKILL_DIRS: [(&str, &str); 6] = [
     ("shared", ".agents/skills"),
     ("codex", ".codex/skills"),
+    ("deepseek", ".dsh/skills"),
     ("cursor", ".cursor/skills"),
     ("antigravity", ".gemini/antigravity/skills"),
     ("claude", ".claude/skills"),
 ];
-// Only dedicated MCP files. A general preferences file (e.g. config.toml)
-// cannot establish that any MCP configuration exists without reading it.
-const MCP_CONFIGS: [(&str, &str, &CStr); 3] = [
+// A general settings file is a candidate only. Project just mcp_servers
+// on explicit preview. Never infer an active server from file presence.
+const MCP_CONFIGS: [(&str, &str, &CStr); 4] = [
+    ("codex", ".codex", c"config.toml"),
     ("cursor", ".cursor", c"mcp.json"),
     ("claude", ".config/claude", c"mcp.json"),
     ("antigravity", ".gemini/antigravity", c"mcp_config.json"),
@@ -99,7 +104,7 @@ fn checked_info(s: libc::stat) -> io::Result<libc::stat> {
 }
 
 pub(crate) fn has_mcp_config(home: &Path) -> bool {
-    MCP_CONFIGS.iter().any(|(_, relative, file)| {
+    MCP_CONFIGS.iter().filter(|(id,_,_)| *id != "codex").any(|(_, relative, file)| {
         directory(&home.join(relative))
             .and_then(|dir| file_info(&dir, file))
             .is_ok()
@@ -108,7 +113,7 @@ pub(crate) fn has_mcp_config(home: &Path) -> bool {
 
 // Limit names to ordinary, short slugs. Don't reproduce paths, invisible
 // characters, token-shaped strings or arbitrary config keys as UI labels.
-fn valid_name(name: &str) -> bool {
+pub(super) fn valid_name(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
     (1..=48).contains(&name.chars().count())
         && !name.starts_with(['.', '-', '_'])
@@ -328,6 +333,11 @@ pub(crate) enum Request {
     Preview { id: String, revision: String },
     List { project_id: i64 },
     Select { project_id: i64, item: Binding },
+    Update {
+        project_id: i64,
+        item: Binding,
+        expected_revision: String,
+    },
     Remove { project_id: i64, item: Binding },
 }
 
@@ -376,18 +386,32 @@ pub(crate) async fn local_resource_request(
                 return Ok(Reply::Preview(preview));
             }
             Request::List { project_id } => (project_id, None),
-            Request::Select { project_id, item } => {
-                let preview = inspect(&item.id, &item.revision)?;
-                if !preview.allows(&item) {
-                    return Err("unavailable".into());
-                }
-                (project_id, Some(Change::Select(item)))
+            Request::Select { project_id, item } => (project_id, Some(Change::Select(item))),
+            Request::Update { project_id, item, expected_revision } => {
+                (project_id, Some(Change::Update { item, expected_revision }))
             }
             Request::Remove { project_id, item } => (project_id, Some(Change::Remove(item))),
         };
+        // Selecting a newer revision needs exactly the same verification as
+        // a first selection. Neither a stale id nor a preview is authority.
+        if let Some(Change::Select(item) | Change::Update { item, .. }) = &change {
+            if !inspect(&item.id, &item.revision)?.allows(item) {
+                return Err("unavailable".into());
+            }
+        }
         let mut store = core.db().map_err(|_| "busy")?;
         if !permitted() {
             return Err("restricted".into());
+        }
+        if change.is_some() {
+            // Revoke before mutation. A removal followed by selecting the same
+            // revision must not resurrect an earlier grant, on either host.
+            crate::project_context::revoke_for_binding(
+                &store,
+                &window.state::<crate::native_preview::Host>(),
+                project_id,
+            )
+            .map_err(|_| "busy")?;
         }
         let items = projects::apply(&mut store, project_id, change).map_err(|_| "project")?;
         Ok(Reply::Project { project_id, items })
@@ -551,21 +575,21 @@ mod tests {
         assert!(has_mcp_config(&home.0));
         let report = discover(&home.0);
         assert!(!report.partial);
-        assert_eq!(report.items.len(), 5);
+        assert_eq!(report.items.len(), 6);
         assert_eq!(
             report
                 .items
                 .iter()
                 .filter(|item| item.kind == "mcp")
                 .count(),
-            2
+            3
         );
         assert!(report
             .items
             .iter()
             .all(|item| item.bytes > 0 && item.id.len() == 64));
         let ids: std::collections::BTreeSet<_> = report.items.iter().map(|item| &item.id).collect();
-        assert_eq!(ids.len(), 5);
+        assert_eq!(ids.len(), 6);
         let projection = serde_json::to_string(&report).unwrap();
         assert!(!projection.contains("private-config"));
         assert!(!projection.contains(home.0.to_str().unwrap()));
@@ -831,6 +855,8 @@ mod tests {
         for invalid in [
             json!({"op":"preview","id":"x","revision":"y","path":"../unsafe"}),
             json!({"op":"list","projectId":1,"tools":true}),
+            json!({"op":"update","projectId":1,"item":{"id":"x","revision":"y"}}),
+            json!({"op":"update","projectId":1,"expectedRevision":"r","item":{"id":"x","revision":"y","args":[]}}),
             json!({"op":"call","projectId":1,"tool":"list"}),
             json!({"op":"select","projectId":1,"item":{"id":"x","revision":"y","command":"no"}}),
         ] {

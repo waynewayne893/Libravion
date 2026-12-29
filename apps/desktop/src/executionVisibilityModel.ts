@@ -1,4 +1,4 @@
-import type { PreviewStreamEvent } from './nativePreviewModel.ts'
+import { previewPermissionDenied, type PreviewStreamEvent } from './nativePreviewModel.ts'
 import {
   createActivityState, eventCursor, reduceRuntimeEvent,
   type RecordedEvent, type RuntimeEvent,
@@ -191,6 +191,7 @@ function projectPreview({ scope, frames }: PreviewInput): ExecutionVisibility {
   }
   const view = empty()
   const chunks: string[] = []
+  const records: ExecutionRecord[] = []
   let progress = previewStreamProgress()
   for (const frame of frames) {
     if (!frame || frame.agent !== scope.agent || frame.session !== scope.session || frame.request !== scope.request ||
@@ -201,13 +202,17 @@ function projectPreview({ scope, frames }: PreviewInput): ExecutionVisibility {
       continue
     }
     progress = verdict.progress
+    if (previewPermissionDenied(frame)) {
+      records.push({ seq: frame.sequence, category: 'approval', title: '已拒绝工具权限请求', detail: '未授予执行权限' })
+      continue
+    }
     view.stage = previewStreamObservedStage(frame.kind, frame.payload) ?? 'unknown'
     if (frame.kind === 'delta') {
       if (typeof frame.payload === 'string') chunks.push(frame.payload)
       else view.partial = true
     }
   }
-  return { ...view, reply: chunks.join('') || null }
+  return { ...view, records, reply: chunks.join('') || null }
 }
 
 export function projectExecutionVisibility(input: ExecutionInput | null): ExecutionVisibility {

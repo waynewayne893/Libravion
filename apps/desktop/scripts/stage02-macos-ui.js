@@ -7,6 +7,8 @@
   const button = (text, root = document) => [...root.querySelectorAll('button')]
     .find(node => node.textContent.trim() === text)
   const pause = ms => new Promise(resolve => setTimeout(resolve, ms))
+  const products = ['Codex', 'Antigravity', 'DeepSeek Harness', 'MiniMax Code', 'Grok Build']
+  const exactProducts = labels => labels.length === products.length && products.every(name => labels.includes(name))
   const results = []
   let step = 'start'
   const expect = (name, value) => {
@@ -46,6 +48,84 @@
     .every(el => el.scrollWidth <= el.clientWidth + 1)
   const showRail = async () => {
     if (one('.alpha2.is-collapsed')) await click('rail', () => one('.alpha2-topbar-left button[aria-label="展开侧栏"]'))
+  }
+
+  // Give the workflow its own launches, separate from the longer context and
+  // appearance checks. This template has only a human node and an approval.
+  async function checkManualWorkflow() {
+    const panel = () => one('.workflow-panel')
+    const has = text => panel()?.textContent.includes(text)
+    const action = text => button(text, panel())
+    const field = name => one('.workflow-panel textarea[aria-label="' + name + '"]')
+    const fits = () => checkWidth() && panel().scrollWidth <= panel().clientWidth + 1
+    await click('project', () => one('.alpha2-project-row[title=Cedar]'))
+    await click('flow', () => one('.wf-toggle'))
+    if (stage02Round === 4) {
+      expect('narrowFlow', innerWidth <= 805)
+      await until('emptyFlow', () => has('还没有保存的工作流'))
+      await click('templates', () => one('.wf-templates')?.parentElement.querySelector('summary'))
+      await click('manual', () => all('.wf-templates button').find(el => el.textContent.includes('通用交付')))
+      expect('editorFit', fits())
+      await click('draft', () => action('保存草稿'))
+      await click('start', () => action('启动工作流'))
+      await until('blocked', () => field('交付结果') && has('等待上游'))
+      expect('blank', action('提交交付结果').disabled && !action('批准'))
+      edit(field('交付结果'), 'Cedar report')
+      edit(field('交付证据（可选）'), 'worktree:synthetic')
+      await click('deliver', () => action('提交交付结果'))
+      await until('delivered', () => has('已完成 1 / 2') && has('待批准'))
+      await click('review', () => all('.workflow-panel nav[aria-label="节点与依赖"] .lr-row')[1])
+      const opinion = () => field('审批意见（拒绝时必填）')
+      await until('handoff', () => opinion() && has('Cedar report'))
+      expect('reason', action('拒绝并记录原因').disabled && fits())
+      edit(opinion(), 'Check supporting material')
+      await click('reject', () => action('拒绝并记录原因'))
+      await until('failed', () => has('Check supporting material') && has('失败') && !action('批准'))
+      await click('retry', () => action('重试失败节点'))
+      await click('continue', () => action('继续运行'))
+      await until('again', opinion)
+      edit(opinion(), 'Verified offline')
+      await click('approve', () => action('批准'))
+    } else {
+      await click('savedFlow', () => all('.workflow-panel .lr-row').find(el => el.textContent.includes('通用交付')))
+    }
+    await until('completed', () => has('已完成 2 / 2') && has('Agent 已用 0 /') && has('Verified offline'))
+    expect('finalFlow', !action('批准') && fits())
+  }
+
+  async function checkLocalReview() {
+    const git = () => one('.project-git')
+    const fits = () => checkWidth() && git().scrollWidth <= git().clientWidth + 1
+    await click('git', () => button('查看改动与工作树'))
+    await click('code', () => button('查找代码'))
+    const field = await until('needle', () => one('.pg-source input'))
+    edit(field, '本地检索')
+    await click('lookup', () => button('查找源码'))
+    await click('hit', () => one('.pg-source summary'))
+    expect('scope', all('.pg-source summary').length === 1 &&
+      one('.pg-source summary').textContent.trim() === 'other.rs · 第 2 行' &&
+      one('.pg-source details[open] pre').textContent.includes('following line') &&
+      !git().textContent.includes('private marker') && fits())
+    if (stage02Round === 4) {
+      await click('readExcerpt', () => button('预览项目摘录'))
+      await until('sourceProof', () => one('.pg-excerpt')?.textContent.includes(field.value) &&
+        one('.pg-excerpt')?.textContent.includes('快照 ') && fits())
+      await click('saveExcerpt', () => button('确认保存摘录'))
+      await until('localOnly', () => git().textContent.includes('已保存到项目记录，未发送'))
+    } else {
+      await click('reviewRecords', () => one('.pc-open'))
+      await until('savedExcerpt', () => all('.pc-row').length === 4 && !one('.pc-row input:checked') &&
+        all('.pc-body').some(row => row.textContent.includes('工作树摘录') && row.textContent.includes(field.value)))
+      await click('finishRecords', () => label('关闭项目上下文'))
+    }
+    await click('changes', () => button('文件改动 1'))
+    await click('patch', () => all('.pg-file').find(el => el.textContent.includes('sample.ts')))
+    await until('content', () => one('.pg-diff')?.textContent.includes('selectedProject'))
+    if (stage02Round === 4) {
+      await click('review', () => button('审阅通过'))
+    }
+    await until('accepted', () => one('.pg-diff')?.textContent.includes('此版已通过'))
+    expect('bound', button('审阅通过')?.disabled && fits())
   }
 
   async function run() {
@@ -132,10 +212,9 @@
       await until('follow', () => document.documentElement.dataset.appearance === 'system')
       await click('accounts', () => label('Agent 与账户'))
       const panel = await until('cards', () => one('.agent-account'))
-      expect('separate', !panel.textContent.includes('主账户（Google）') &&
-        panel.querySelectorAll('article').length === 6 &&
-        panel.textContent.includes('Cursor') && panel.textContent.includes('Grok Build') &&
-        !panel.textContent.includes('Cursor / Grok Build'))
+      expect('fiveProducts', !panel.textContent.includes('主账户（Google）') &&
+        exactProducts([...panel.querySelectorAll('article')].map(card => card.querySelector('strong')?.textContent)) &&
+        !panel.querySelector('article[aria-label="Cursor 连接管理"]'))
       expect('noRun', ![...panel.querySelectorAll('button')].some(b =>
         !b.disabled && /^(连接|重新连接|登录|使用 Google 登录)/.test(b.textContent.trim())))
       expect('fit', checkWidth() && [...panel.querySelectorAll('article')].every(card =>
@@ -155,26 +234,33 @@
       edit(text(), '记录迁移进度')
       await click('save2', () => button('保存修改', pc()))
       await click('excerpt', () => button('从会话摘录', pc()))
-      const source = await until('source', () => one('.pc-dialog select[aria-label="来源消息"]'))
+      // A restricted reply and a partial identity remain in history, but
+      // neither may be exported. Diagnose an empty list without waiting for
+      // a selector that the empty state deliberately does not render.
+      const source = await until('source', () => one('.pc-dialog select[aria-label="来源消息"]') ||
+        pc()?.textContent.includes('此项目还没有可摘录的消息'))
+      expect('boundSource', source.options?.length === 2 && source.options[1].value === '0' &&
+        source.options[1].text.endsWith('消息 3'))
       edit(source, '0')
       edit(one('.pc-dialog select[aria-label="摘录角色"]'), 'human')
       await click('read', () => button('查看原文', pc()))
       const raw = await until('original', () => one('.pc-dialog textarea[aria-label="消息原文"]'))
-      expect('safe', raw.value === 'local question' && !pc().textContent.includes('private marker'))
-      edit(one('.pc-dialog textarea[aria-label="摘录内容"]'), 'local question')
+      expect('safe', raw.value === 'research question' && !pc().textContent.includes('private marker') && !pc().textContent.includes('unbound input'))
+      edit(one('.pc-dialog textarea[aria-label="摘录内容"]'), 'research question')
       await click('confirmExcerpt', () => button('确认摘录', pc()))
       await until('pair', () => all('.pc-row input').length === 2)
       expect('optIn', !one('.pc-row input:checked') && button('预览交接', pc()).disabled)
       for (const checkbox of all('.pc-row input')) checkbox.click()
       await click('summary', () => button('生成交接摘要', pc()))
       await until('preview', () => one('.pc-preview')?.textContent.includes('记录迁移进度') &&
-        one('.pc-preview').textContent.includes('local question'))
+        one('.pc-preview').textContent.includes('research question') &&
+        !/unbound input|local question|private marker/.test(one('.pc-preview').textContent))
       await click('accept', () => button('确认保存摘要', pc()))
       await until('saved', () => all('.pc-row').length === 3 && pc().scrollWidth <= pc().clientWidth + 1)
       await click('finish', () => label('关闭项目上下文'))
       await click('resume', () => one('.alpha2-session-row[title="兰花手记"]'))
       await until('session', answer)
-    } else {
+    } else if (stage02Round === 3) {
       await until('reopened', () => answer() && composer() && one('.alpha2-session[aria-label="兰花手记"]'))
       expect('selected', !!one('.session-branch[aria-label=Cedar] .alpha2-session-row.is-active'))
       expect('clean', !document.body.textContent.includes('private marker') && composer().value === '')
@@ -192,6 +278,25 @@
         button('预览交接', one('.pc-dialog'))?.disabled)
       expect('noTransfer', !one('.pc-detach'))
       await click('finish', () => label('关闭项目上下文'))
+      await click('resume', () => one('.alpha2-session-row[title="兰花手记"]'))
+      await until('session', answer)
+    } else {
+      await until('reopened', answer)
+      await checkManualWorkflow()
+      await checkLocalReview()
+      const group = () => one('.project-archive-group')
+      const filed = () => group()?.querySelector('.alpha2-project-row[title=Cedar]') &&
+        group()?.querySelector('.alpha2-session-row[title="兰花手记"]') && button('恢复项目')
+      if (stage02Round === 4) {
+        await click('fileProject', () => button('归档项目'))
+        await click('fileConfirm', () => button('确认归档项目'))
+        await until('filed', filed)
+      } else {
+        await until('fileReopen', filed)
+        await click('unfile', () => button('恢复项目'))
+        await until('unfiled', () => !group() && button('归档项目'))
+      }
+      expect('sameReview', one('.pg-diff')?.textContent.includes('此版已通过') && checkWidth())
       await click('resume', () => one('.alpha2-session-row[title="兰花手记"]'))
       await until('session', answer)
     }

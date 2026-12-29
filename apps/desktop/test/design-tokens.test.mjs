@@ -2,7 +2,7 @@
 // token that drifts fails here before it reaches a screenshot.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 
 const source = name => readFileSync(new URL('../src/' + name, import.meta.url), 'utf8')
 const sheet = source('design-tokens.css').replace(/\/\*[\s\S]*?\*\//g, '')
@@ -215,4 +215,31 @@ test('keyboard focus and reduced motion are supported by the sheet', () => {
   assert.match(sheet, /@media \(prefers-reduced-motion: reduce\)/)
   assert.match(sheet, /animation-duration:\s*1ms\s*!important/)
   assert.match(sheet, /transition-duration:\s*1ms\s*!important/)
+})
+
+// Every sheet that ships with the app, read from the directory: a new sheet
+// must not be able to skip the scale.
+const FEATURE_SHEETS = readdirSync(new URL('../src/', import.meta.url))
+  .filter(name => name.endsWith('.css') && !['design-tokens.css', 'component-tokens.css'].includes(name))
+  .sort()
+
+test('every font size in the feature sheets comes from the type scale', () => {
+  for (const name of FEATURE_SHEETS) {
+    const text = source(name)
+    for (const match of text.matchAll(/font(?:-size)?\s*:([^;}]*)/g)) {
+      const value = match[1]
+      const raw = value.match(/(?<![-\w.])(\d+(?:\.\d+)?)px/)
+      assert.equal(raw, null, name + ' uses a raw font size: ' + value.trim())
+    }
+  }
+})
+
+test('the semantic font names point into the type scale', () => {
+  for (const name of ['--lr-font-size-wordmark', '--lr-font-size-page-title', '--lr-font-size-section-title',
+    '--lr-font-size-kpi-value', '--lr-font-size-body', '--lr-font-size-table-cell',
+    '--lr-font-size-table-header', '--lr-font-size-badge', '--lr-font-size-caption', '--lr-font-size-mono']) {
+    assert.match(root[name], /^var\(--lr-type-[\d-]+\)$/, name + ' reads the scale')
+    const size = resolve(name, root)
+    assert.match(size, /^\d+(?:\.\d+)?px$/, name + ' resolves to a size')
+  }
 })

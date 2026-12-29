@@ -337,7 +337,7 @@ export function ContinuityPanel({
           <h2>Persistent Goal · {projectName}</h2>
         </div>
         <div className="tags">
-          <button
+          <button tabIndex={0}
             type="button"
             className="outline"
             disabled={busy}
@@ -347,7 +347,7 @@ export function ContinuityPanel({
             <RefreshCw />
             刷新
           </button>
-          <button type="button" className="outline" disabled={busy} onClick={openCreateGoal}>
+          <button tabIndex={0} type="button" className="outline" disabled={busy} onClick={openCreateGoal}>
             <Plus />
             新建 Goal
           </button>
@@ -383,7 +383,7 @@ export function ContinuityPanel({
             const latestGoal = g.history[g.history.length - 1]?.goal
             return (
               <div key={g.id} className={`goal-card ${isSel ? 'selected' : ''}`}>
-                <button
+                <button tabIndex={0}
                   type="button"
                   className="goal-card-head"
                   aria-pressed={isSel}
@@ -423,7 +423,7 @@ export function ContinuityPanel({
 
                     <div className="tags goal-actions">
                       {['active', 'paused'].includes(g.state) && (
-                        <button
+                        <button tabIndex={0}
                           type="button"
                           className="outline"
                           disabled={busy}
@@ -433,7 +433,7 @@ export function ContinuityPanel({
                         </button>
                       )}
                       {g.state === 'active' && (
-                        <button
+                        <button tabIndex={0}
                           type="button"
                           className="outline"
                           disabled={busy}
@@ -444,7 +444,7 @@ export function ContinuityPanel({
                         </button>
                       )}
                       {allowedGoalTransitions(g.state).map(nextState => (
-                        <button
+                        <button tabIndex={0}
                           key={nextState}
                           type="button"
                           className="outline"
@@ -481,7 +481,7 @@ export function ContinuityPanel({
                           const taskSelected = selectedTaskId === t.id
                           const revStale = t.revision !== g.revision
                           return (
-                            <button
+                            <button tabIndex={0}
                               key={t.id}
                               type="button"
                               className={`task-row ${taskSelected ? 'selected' : ''}`}
@@ -535,7 +535,7 @@ export function ContinuityPanel({
                 {issueInfo.label}
               </span>
             </div>
-            <button type="button" className="outline" onClick={onOpenControlCenter}>
+            <button tabIndex={0} type="button" className="outline" onClick={onOpenControlCenter}>
               在 Control Center 查看调度
             </button>
           </div>
@@ -585,7 +585,7 @@ export function ContinuityPanel({
                         : '无'}
                     </code>
                     {taskInspect.epoch === 0 && (
-                      <button
+                      <button tabIndex={0}
                         type="button"
                         className="outline"
                         disabled={busy}
@@ -632,7 +632,7 @@ export function ContinuityPanel({
                     onChange={e => setInspectSha(e.target.value)}
                     placeholder="40位小写 SHA"
                   />
-                  <button
+                  <button tabIndex={0}
                     type="button"
                     className="outline"
                     disabled={busy}
@@ -791,7 +791,7 @@ export function ContinuityPanel({
                 {taskInspect.history.length > 0 && (
                   <div className="tags">
                     {taskInspect.history.map(d => (
-                      <button
+                      <button tabIndex={0}
                         key={d}
                         type="button"
                         className="outline"
@@ -814,7 +814,7 @@ export function ContinuityPanel({
                     onChange={e => setDispatchInput(e.target.value)}
                     placeholder="输入 dispatch 标识进行 lookup…"
                   />
-                  <button
+                  <button tabIndex={0}
                     type="button"
                     className="outline"
                     disabled={busy || !dispatchInput.trim()}
@@ -1060,7 +1060,7 @@ export function ContinuityPanel({
             )}
 
             {formError && <div role="alert">{formError}</div>}
-            <button type="submit" className="primary" disabled={busy}>
+            <button tabIndex={0} type="submit" className="primary" disabled={busy}>
               提交
             </button>
           </form>

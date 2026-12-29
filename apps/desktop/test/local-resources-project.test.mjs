@@ -1,6 +1,6 @@
 import { after, afterEach, beforeEach, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { parseProjectResources, parseResourcePreview } from '../src/localResourcesModel.ts'
+import { parseMcpInventory, parseProjectResources, parseResourcePreview } from '../src/localResourcesModel.ts'
 import { act, buttonByText, closeComponentServer, loadDesktopModule, React, TestRenderer, textOf } from './componentHarness.mjs'
 
 const skill = { id: '1'.repeat(64), revision: '2'.repeat(64), name: 'docs', kind: 'skill', source: 'shared', bytes: 100, modifiedAt: null }
@@ -38,7 +38,12 @@ globalThis.__TAURI_INTERNALS__ = {
     if (op === 'preview') return id === skill.id ? publicSkill : publicMcp
     const selected = selections.get(projectId) ?? []
     if (op === 'select') selected.push(item)
-    else if (op === 'remove') {
+    else if (op === 'update') {
+      const index = selected.findIndex(row => row.id === item.id && row.revision === args.request.expectedRevision &&
+        row.serverId === item.serverId)
+      assert.notEqual(index, -1)
+      selected[index] = item
+    } else if (op === 'remove') {
       const index = selected.findIndex(row => row.id === item.id && row.revision === item.revision && row.serverId === item.serverId)
       assert.notEqual(index, -1)
       selected.splice(index, 1)
@@ -139,19 +144,19 @@ test('only an explicit preview extends search, only checked references are sent 
 
 test('only a named eligible MCP server can be selected and a different project has independent choices', async () => {
   await mount()
-  await click(byLabel('查看服务器与工具 Cursor · mcp.json'))
+  await click(byLabel('查看服务器与工具 Grok Build（旧版） · mcp.json'))
   assert.match(text(), /声明工具\s*read_notes/)
   assert.match(text(), /排除工具\s*edit_notes/)
   assert.match(text(), /配置已停用/)
   assert.match(text(), /运行状态未知/)
   assert.match(text(), /结果不完整/)
-  assert.equal(labelled('选入项目 Cursor · mcp.json · inactive').length, 0)
-  assert.equal(labelled('选入项目 Cursor · mcp.json · other').length, 0)
+  assert.equal(labelled('选入项目 Grok Build（旧版） · mcp.json · inactive').length, 0)
+  assert.equal(labelled('选入项目 Grok Build（旧版） · mcp.json · other').length, 0)
   await search('READ_NOTES')
   assert.equal(root().findAllByType('li').length, 1)
-  await click(byLabel('选入项目 Cursor · mcp.json · notes'))
+  await click(byLabel('选入项目 Grok Build（旧版） · mcp.json · notes'))
   assert.deepEqual(requests().at(-1), { op: 'select', projectId: 7, item: serverChoice })
-  const old = byLabel('移出项目 Cursor · mcp.json · notes').props.onClick
+  const old = byLabel('移出项目 Grok Build（旧版） · mcp.json · notes').props.onClick
   await switchProject(9)
   assert.doesNotMatch(text(), /read_notes/)
   assert.match(text(), /本项目已选 0 项/)
@@ -160,10 +165,49 @@ test('only a named eligible MCP server can be selected and a different project h
   await switchProject(7)
   assert.match(text(), /本项目已选 1 项/)
   assert.doesNotMatch(text(), /read_notes/)
-  await click(byLabel('查看服务器与工具 Cursor · mcp.json'))
-  await click(byLabel('移出项目 Cursor · mcp.json · notes'))
+  await click(byLabel('查看服务器与工具 Grok Build（旧版） · mcp.json'))
+  await click(byLabel('移出项目 Grok Build（旧版） · mcp.json · notes'))
   assert.deepEqual(selections.get(7), [])
   assert.equal(calls.some(([command]) => command.includes('github')), false)
+})
+
+test('only a fresh preview can replace an exact Skill or MCP revision and never mutates another project', async () => {
+  const oldSkill = { ...skillChoice, revision: '7'.repeat(64) }
+  const oldServer = { ...serverChoice, revision: '8'.repeat(64) }
+  selections.set(7, [oldSkill, oldServer])
+  selections.set(9, [oldSkill])
+  await mount()
+  const skillLabel = '共享目录 · docs'
+  const mcpLabel = 'Grok Build（旧版） · mcp.json'
+  assert.equal(labelled('更新项目版本 ' + skillLabel).length, 0)
+  await click(byLabel('预览公开说明 ' + skillLabel))
+  assert.equal(requests().some(row => row.op === 'update'), false)
+  await click(byLabel('更新项目版本 ' + skillLabel))
+  assert.deepEqual(requests().at(-1), { op: 'update', projectId: 7, item: skillChoice, expectedRevision: oldSkill.revision })
+  assert.match(text(), /本项目已选 1 项 · 1 项已变更/)
+  await click(byLabel('查看服务器与工具 ' + mcpLabel))
+  assert.equal(labelled('更新项目版本 ' + mcpLabel + ' · inactive').length, 0)
+  await click(byLabel('更新项目版本 ' + mcpLabel + ' · notes'))
+  assert.deepEqual(requests().at(-1), { op: 'update', projectId: 7, item: serverChoice, expectedRevision: oldServer.revision })
+  assert.deepEqual(selections.get(7), [skillChoice, serverChoice])
+  assert.deepEqual(selections.get(9), [oldSkill])
+  assert.equal(requests().some(row => ['remove', 'select'].includes(row.op)), false)
+  assert.match(text(), /本项目已选 2 项/)
+})
+
+test('a stale update acknowledgement never confirms the new revision or retries the write', async () => {
+  const oldSkill = { ...skillChoice, revision: 'a'.repeat(64) }
+  selections.set(7, [oldSkill])
+  intercept = (_, args) => args?.request?.op === 'update' ? { projectId: 7, items: [oldSkill] } : undefined
+  await mount()
+  await click(byLabel('预览公开说明 共享目录 · docs'))
+  await click(byLabel('更新项目版本 共享目录 · docs'))
+  assert.match(text(), /未能确认项目选择/)
+  assert.equal(labelled('更新项目版本 共享目录 · docs').length, 0)
+  await click(buttonByText(root(), '重新读取'))
+  assert.deepEqual(requests().at(-1), { op: 'list', projectId: 7 })
+  assert.equal(requests().filter(row => row.op === 'update').length, 1)
+  assert.deepEqual(selections.get(7), [oldSkill])
 })
 
 test('rescan clears previews, identifies changed or missing entries and permits exact removal', async () => {
@@ -243,7 +287,9 @@ test('the existing GitHub card reads a local binding only on expansion and calls
     }
     if (command === 'github_mcp_call') {
       assert.deepEqual(args.request, { projectId: 7, repository, tool: 'list_issues', arguments: { owner: 'fixture', repo: 'docs' } })
+      assert.equal(args.expectedRevision, 123)
       return { source: 'github_mcp', live: true, repository, notice: '合成只读结果', totalCount: 0,
+        discovery: { projectId: 7, revision: 123, tool: 'list_issues', protocol: '2025-06-18', pages: 1 },
         endpoint: 'https://api.githubcopilot.com/mcp/x/issues/readonly', issues: [] }
     }
   }
@@ -259,4 +305,122 @@ test('the existing GitHub card reads a local binding only on expansion and calls
   await switchProject(9)
   assert.doesNotMatch(text(), /合成只读结果|fixture\/docs/)
   assert.equal(calls.filter(([cmd]) => cmd === 'github_mcp_call').length, 1)
+})
+
+const codexMcp = { ...mcp, source: 'codex', name: 'config.toml' }
+const peek = '查看服务器与工具 Codex · config.toml'
+const inspect = '核对工具列表 notes'
+const report = { projectId:7, item:serverChoice, server:'notes', protocol:'2025-06-18', tools:['read_notes'], partial:false }
+const catalog = { ...publicMcp, partial:false, servers:[server] }
+
+test('inspection receipts require an exact resource, server, protocol and project with only safe tool names', () => {
+  const parse = reply => parseMcpInventory(reply, 7, serverChoice, server)
+  assert.deepEqual(parse(report), { protocol:report.protocol, tools:report.tools, partial:false })
+  for (const change of [
+    { projectId:9 }, { server:'foreign' }, { protocol:'unknown' }, { partial:0 },
+    { item:{ ...serverChoice, serverId:'c'.repeat(64) } }, { item:{ ...serverChoice, revision:'0'.repeat(64) } },
+    { tools:['edit_notes'] }, { tools:['api_key'] }, { tools:['read_notes','read_notes'] },
+    { tools:['<system-reminder>'] }, { description:'private' }, { item:{ ...serverChoice, command:'foreign' } },
+  ]) assert.equal(parse({ ...report, ...change }), null)
+})
+
+test('selection alone never starts a service, explicit checks submit only the current pinned identity', async () => {
+  snapshot = {items:[codexMcp],partial:false}
+  const probes = []
+  intercept = (cmd,args) => {
+    if (args?.request?.op === 'preview') return catalog
+    if (cmd === 'inspect_local_mcp') { probes.push(args); return report }
+  }
+  await mount()
+  await click(byLabel(peek))
+  assert.equal(labelled(inspect).length,0)
+  await click(byLabel('选入项目 Codex · config.toml · notes'))
+  assert.equal(probes.length,0)
+  await click(byLabel(inspect))
+  assert.deepEqual(probes,[{request:{projectId:7,item:serverChoice}}])
+  assert.match(text(), /本次发现\s*read_notes/)
+  assert.match(text(), /已结束.*2025-06-18/)
+  await click(byLabel('移出项目 Codex · config.toml · notes'))
+  assert.doesNotMatch(text(),/本次发现/)
+  assert.equal(labelled(inspect).length,0)
+  assert.equal(probes.length,1)
+  assert.doesNotMatch(JSON.stringify([...storage]),/read_notes|notes|2025-06-18/)
+})
+
+test('an abandoned one-time list never survives project switch, re-entry, or receipt uncertainty', async () => {
+  snapshot = {items:[codexMcp],partial:false}
+  selections.set(7,[serverChoice])
+  selections.set(9,[serverChoice])
+  let settle,pending,counter=0
+  intercept = (cmd,args) => {
+    if (args?.request?.op === 'preview') return catalog
+    if (cmd === 'inspect_local_mcp') {
+      counter++
+      return new Promise(resolve => {settle=resolve})
+    }
+  }
+  await mount()
+  await click(byLabel(peek))
+  const old=byLabel(inspect).props.onClick
+  await act(async () => {pending=old();await old()})
+  assert.equal(counter,1)
+  await switchProject(9)
+  await click(byLabel(peek))
+  assert.equal(labelled(inspect).length,0)
+  await act(async () => {settle(report);await pending;await old()})
+  assert.equal(counter,1)
+  assert.doesNotMatch(text(),/本次发现/)
+  await switchProject(7)
+  await click(byLabel(peek))
+  intercept = cmd => cmd==='inspect_local_mcp' ? Promise.reject('unsettled') : undefined
+  await click(byLabel(inspect))
+  assert.equal(byLabel(inspect).props.disabled,true)
+  assert.match(text(),/无法确认本次进程已退出/)
+})
+
+test('MCP recovery does not launch, replay or require an existing project resource', async () => {
+  snapshot = { items: [], partial: false }
+  let proof = 'needsReboot'
+  intercept = (cmd, args) => {
+    if (cmd === 'reconcile_local_mcp') {
+      assert.deepEqual(args, {})
+      return proof
+    }
+  }
+  await mount({ projects: [], activeProjectId: null })
+  assert.equal(calls.filter(([cmd]) => cmd === 'reconcile_local_mcp').length, 0)
+  const recover = () => click(buttonByText(root(), '核对上次 MCP 退出'))
+  await recover()
+  assert.match(text(), /重新启动 Mac/)
+  proof = 'rebooted'
+  await recover()
+  assert.match(text(), /旧记录已归档/)
+  assert.equal(calls.filter(([cmd]) => cmd === 'inspect_local_mcp').length, 0)
+  await mount({ projects: [], noProviderMode: true })
+  assert.doesNotMatch(text(), /核对上次 MCP 退出/)
+})
+
+test('an unsettled MCP check stays locked on an untrusted reply and recovery never retries it automatically', async () => {
+  snapshot = { items: [codexMcp], partial: false }
+  selections.set(7,[serverChoice])
+  let evidence = { ok: true, name:'private' }
+  intercept = (cmd, args) => {
+    if (args?.request?.op === 'preview') return catalog
+    if (cmd === 'inspect_local_mcp') return Promise.reject('unsettled')
+    if (cmd === 'reconcile_local_mcp') return evidence
+    if (cmd === 'local_resource_request') return undefined
+  }
+  await mount()
+  await click(byLabel(peek))
+  await click(byLabel(inspect))
+  const retry = () => click(buttonByText(root(), '核对检查进程'))
+  await retry()
+  assert.equal(byLabel(inspect).props.disabled, true)
+  assert.match(text(), /退出证据不足/)
+  assert.doesNotMatch(text(), /private/)
+  evidence = 'exited'
+  await retry()
+  assert.equal(byLabel(inspect).props.disabled, false)
+  assert.equal(calls.filter(([cmd]) => cmd === 'inspect_local_mcp').length, 1)
+  assert.match(text(), /再次核对工具列表仍需单独确认/)
 })

@@ -9,9 +9,15 @@ mod desktop;
 #[cfg(target_os = "macos")]
 mod git;
 #[cfg(target_os = "macos")]
+mod journal;
+#[cfg(target_os = "macos")]
 mod repository;
 #[cfg(target_os = "macos")]
+mod review;
+#[cfg(target_os = "macos")]
 mod shadow;
+#[cfg(target_os = "macos")]
+mod source_search;
 #[cfg(all(test, target_os = "macos"))]
 mod tests;
 #[cfg(target_os = "macos")]
@@ -41,6 +47,7 @@ enum Fault {
     Name,
     Volume,
     Partial,
+    RecoveryBlocked,
 }
 
 #[cfg(target_os = "macos")]
@@ -68,9 +75,67 @@ pub(crate) struct Request {
 )]
 enum Action {
     Status {},
-    Diff { snapshot: String, change: usize },
-    Switch { snapshot: String, worktree: usize },
-    Create { snapshot: String, branch: String },
+    Diff {
+        snapshot: String,
+        change: usize,
+    },
+    Search {
+        snapshot: String,
+        needle: String,
+    },
+    Review {
+        snapshot: String,
+        change: usize,
+        stamp: String,
+        revision: i64,
+        verdict: Verdict,
+    },
+    Switch {
+        snapshot: String,
+        worktree: usize,
+    },
+    Create {
+        snapshot: String,
+        branch: String,
+    },
+    Recover {
+        snapshot: String,
+        decision: Decision,
+    },
+}
+
+// The UI can select one previously displayed result by ordinal. It never
+// supplies a source path or bytes to persist as a Git-origin record.
+#[derive(Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct SourceSelection {
+    snapshot: String,
+    needle: String,
+    hit: usize,
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn context_excerpt(
+    db: &Store,
+    project: i64,
+    selection: &SourceSelection,
+) -> crate::Result<String> {
+    desktop::excerpt(db, project, selection)
+        .map_err(|_| "无法核对源码摘录，请刷新工作树并重新查找。".into())
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+enum Verdict {
+    Accepted,
+    Changes,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+enum Decision {
+    Finish,
+    Clear,
 }
 
 pub(crate) fn context_reference(db: &Store, project: i64) -> crate::Result<String> {

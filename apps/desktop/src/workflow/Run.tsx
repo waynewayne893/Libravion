@@ -1,0 +1,156 @@
+import { linkedSession } from './destination'
+import { useState } from 'react'
+import { conversationText } from '../conversationText'
+import type { Flow, WorkflowPanelProps } from './contract'
+import type { Draft } from './Editor'
+import type { Mutation } from './host'
+import { agentName, limits, reference } from './model'
+import { Evidence, NodeDetail } from './NodeDetail'
+import { NodePicker, Stamp, Status } from './Parts'
+import { useRun, type RunProps } from './useRun'
+
+type Edit = { onEdit: (draft: Draft) => void }
+type Control = Flow['controls'][number]
+
+function Controls({ flow, disabled, change, onEdit }: Edit & {
+  flow: Flow
+  disabled: boolean
+  change: (request: Mutation) => void
+}) {
+  const [confirm, setConfirm] = useState<Control | null>(null)
+  const { definition, state } = flow
+  const draft = state === 'draft'
+  const enough = definition.policy.maxAgentTurns >= definition.nodes.filter(node => node.kind === 'agent').length
+  const can = (action: Control) => !disabled && flow.controls.includes(action)
+  function control(action: Control) {
+    if (can(action)) change({ op: 'control', flow: reference(flow), action })
+  }
+
+  function copy() {
+    const name = Array.from(definition.name).slice(0, limits.name - 5).join('') + ' · 副本'
+    onEdit({ prior: null, reasons: ['只复用工作流定义。新草稿的 Agent 轮次预算已归零。'],
+      definition: { ...definition, name, policy: { ...definition.policy, maxAgentTurns: 0 } } })
+  }
+
+  return <div className="wf-stack">
+    <div className="lr-toolbar">
+      {draft && <>
+        <button tabIndex={0} type="button" className="wf-primary" disabled={!can('start') || !enough} onClick={() => control('start')}>启动工作流</button>
+        <button tabIndex={0} type="button" disabled={disabled}
+          onClick={() => onEdit({ definition, prior: reference(flow), reasons: [] })}>编辑草稿</button>
+      </>}
+      {state === 'active' && <button tabIndex={0} type="button" disabled={!can('pause')} onClick={() => control('pause')}>暂停</button>}
+      {state === 'paused' && <button tabIndex={0} type="button" className="wf-primary" disabled={!can('resume')} onClick={() => control('resume')}>继续运行</button>}
+      {['active', 'paused', 'failed', 'stopping', 'unknown'].includes(state) &&
+        <button tabIndex={0} type="button" className="wf-danger" disabled={!can('stop')} onClick={() => setConfirm('stop')}>停止工作流</button>}
+      <button tabIndex={0} type="button" disabled={disabled || state === 'unknown'} onClick={copy}>复制为草稿</button>
+      {draft && <button tabIndex={0} type="button" className="wf-danger" disabled={!can('delete')} onClick={() => setConfirm('delete')}>删除草稿</button>}
+    </div>
+    {draft && <small>{!enough ? 'Agent 轮次少于节点数，请编辑草稿并调整预算。' :
+      '启动后保留预算和依赖。满足条件的本地快照会自动生成，Agent 任务需逐次确认。'}</small>}
+    {state === 'active' && <small>暂停只阻止后续调度，不会中断已发出的请求。</small>}
+    {state === 'paused' && <small>流程已暂停，已发出的请求仍可能运行。核对节点后手动继续。</small>}
+    {state === 'unknown' && <p className="wf-note">有请求的结果尚未确认，请选择状态未知的节点核对。即使停止派发，也需等所有在途请求有回执后才会显示已停止。</p>}
+    {state === 'stopping' && <p className="wf-note">正在等待已发出请求的回执。请到关联会话取消或核对。</p>}
+    {confirm && <div className="wf-note wf-stack">
+      <p>{confirm === 'delete' ? '删除此草稿后无法恢复。' :
+        '将停止整个工作流的新派发。已发出的请求仍可能消耗额度，请到关联会话取消或核对。'}</p>
+      <div className="lr-toolbar">
+        <button tabIndex={0} type="button" onClick={() => setConfirm(null)}>取消</button>
+        <button tabIndex={0} type="button" className="wf-danger" disabled={!can(confirm)}
+          onClick={() => control(confirm)}>{confirm === 'delete' ? '确认删除草稿' : '确认停止工作流'}</button>
+      </div>
+    </div>}
+  </div>
+}
+
+type HistoryProps = Pick<WorkflowPanelProps, 'sessions' | 'onOpenSession'> & { flow: Flow; selected: string }
+
+function History({ flow, selected, sessions, onOpenSession }: HistoryProps) {
+  const [onlyNode, setOnlyNode] = useState(false)
+  const [limit, setLimit] = useState(10)
+  const events = flow.events.filter(e => !onlyNode || e.nodeId === selected).sort((a, b) => b.seq - a.seq)
+  return <section className="wf-stack" aria-label="事件记录">
+    <div className="wf-line">
+      <strong>最近事件 · {events.length}</strong>
+      <label className="wf-check">
+        <input type="checkbox" checked={onlyNode} onChange={e => setOnlyNode(e.target.checked)} />仅当前节点
+      </label>
+    </div>
+    {!events.length && <p className="lr-empty">暂无事件记录。</p>}
+    {events.slice(0, limit).map(event => {
+      const node = flow.definition.nodes.find(n => n.id === event.nodeId)
+      const session = linkedSession(sessions, event.agent, event.sessionId ?? null)
+      return <div className="wf-event" key={event.seq}>
+        <div className="wf-line">
+          <small>#{event.seq} · <Stamp time={event.time} /> · {node?.title ?? event.nodeId ?? '工作流'}
+            {event.agent && ' · ' + agentName(event.agent)}{event.attempt > 0 && ' · 第 ' + event.attempt + ' 次'}</small>
+          <Status state={event.state} approval={node?.kind === 'approval'} />
+        </div>
+        <p>{conversationText(event.label)}</p>
+        {event.result && <details>
+          <summary>查看本次结果</summary>
+          <p className="wf-text">{conversationText(event.result)}</p>
+        </details>}
+        {event.requestId && <small>请求 <code>{event.requestId}</code></small>}
+        {event.sessionId && <div className="wf-line">
+          <small>会话 {event.sessionId}</small>
+          <button tabIndex={0} type="button" disabled={!session} onClick={() => session && onOpenSession(session.agent, session.id)}>
+            打开当时的会话
+          </button>
+        </div>}
+        {event.evidence.length > 0 && <Evidence items={event.evidence} />}
+      </div>
+    })}
+    {events.length > limit && <button tabIndex={0} type="button" onClick={() => setLimit(limit + 20)}>查看更早记录</button>}
+  </section>
+}
+
+function initialSelection(flow: Flow) {
+  return flow.nodes.find(n => n.state === 'unknown') ?? flow.nodes.find(n => n.state === 'failed') ??
+    flow.nodes.find(n => n.state === 'submitted' || n.state === 'waiting' || n.state === 'running') ?? flow.nodes[0]!
+}
+
+export function Run(props: RunProps & Edit & { selectedNode?: string | undefined }) {
+  const { flow, reading, writing, readError, error, awaiting, pending, refresh, change, dispatch, disabled } = useRun(props)
+  const [selection, choose] = useState(props.selectedNode ?? '')
+  const run = flow && (flow.nodes.find(n => n.id === selection) ?? initialSelection(flow))
+  const node = flow?.definition.nodes.find(n => n.id === run?.id)
+  const policy = flow?.definition.policy
+
+  return <div className="wf-stack">
+    <div className="wf-line">
+      <button tabIndex={0} type="button" disabled={writing} onClick={props.onBack}>返回列表</button>
+      <button tabIndex={0} type="button" disabled={reading} onClick={refresh}>刷新状态</button>
+    </div>
+    {readError && <p className="wf-error" role="alert">{readError}{flow && ' 下方为上次读取的记录。'}</p>}
+    {error && <p className="wf-error" role="alert">{error} 请刷新状态并核对记录。</p>}
+    {(!flow && reading || writing || awaiting) && <small role="status">
+      {writing ? '正在提交操作…' : awaiting ? '正在等待派发回执…' : '正在读取工作流…'}
+    </small>}
+    {flow && run && node && policy && <>
+      <div className="lr-page-head">
+        <div className="wf-line"><strong>{flow.name}</strong><Status state={flow.state} /></div>
+        <small>#{flow.id} · 版本 {flow.revision} · 更新于 <Stamp time={flow.updatedAt} /></small>
+        <p className="wf-text">{flow.definition.goal}</p>
+      </div>
+      <div className="lr-card wf-stack">
+        <div className="wf-line">
+          <strong>已完成 {flow.nodes.filter(item => item.state === 'done').length} / {flow.nodes.length} 个节点</strong>
+          <span>Agent 已用 {flow.usedAgentTurns} / {policy.maxAgentTurns} 轮</span>
+        </div>
+        <small>Agent 并发上限 {policy.parallel} · 每节点重试上限 {policy.maxRetries} · 最多 {policy.maxDepth} 层
+          {' · '}{flow.expiresAt === null ? '时限 ' + policy.ttlMinutes + ' 分钟' : <>截止 <Stamp time={flow.expiresAt} /></>}</small>
+        {flow.suspended && <p className="wf-note" role="status">已暂停所有项目的工作流派发。请从「活动」核对在途请求，再解除全局暂停。</p>}
+        <Controls key={flow.revision} flow={flow} disabled={disabled} change={change} onEdit={props.onEdit} />
+      </div>
+      <div className="wf-columns">
+        <NodePicker nodes={flow.definition.nodes} runs={flow.nodes} selected={run.id} choose={choose} />
+        <NodeDetail flow={flow} node={node} run={run} pending={pending.has(run.id)}
+          disabled={disabled || !props.visible} sessions={props.sessions} onOpenSession={props.onOpenSession}
+          choose={choose} send={dispatch} change={change} />
+      </div>
+      <History flow={flow} selected={run.id} sessions={props.sessions} onOpenSession={props.onOpenSession} />
+    </>}
+  </div>
+}

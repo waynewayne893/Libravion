@@ -1,0 +1,1259 @@
+{
+ "schema": "libravion.native-scroll-audit.v2",
+ "engine": "WKWebView (the engine the macOS app ships with)",
+ "probe": "apps/desktop/harness/webkit-keyboard.swift --audit true, run by apps/desktop/harness/native-scroll-audit.mjs",
+ "command": "node harness/native-scroll-audit.mjs --out <dir>",
+ "mechanisms": {
+  "tab-stop": "the Tab key stops on the container",
+  "focusable-children": "the container holds children the user can tab into",
+  "aria-controller": "a focusable controller owns the container through aria-controls"
+ },
+ "coverage": {
+  "states": 14,
+  "mounted": 14,
+  "unmounted": 0,
+  "unreachable": 0,
+  "truncated": 0,
+  "note": "原生 WKWebView。本审计只量原生引擎；浏览器引擎的同名审计是 harness/scroll-container-audit.mjs。"
+ },
+ "focusOrder": {
+  "reading": [
+   "这一轮的改动只有一个：每个交互控件都显式声明自己在 Tab 顺序里的位置。",
+   "原生引擎的 Tab 走查因此从每个状态 3 到 13 个停靠点涨到 44 到 172 个，14 个状态都挂载、0 个滚动面到不了。",
+   "走查有按键次数上限，所以「走完一整圈」和「撞到上限」必须分得开：被截断的状态单独标出，脚本以非零退出码结束。",
+   "每个状态只留停靠点数量、按标签的分布和前 8 个样本；完整清单由上面那条命令重新生成。"
+  ],
+  "states": [
+   {
+    "name": "shell-home",
+    "path": "/harness/index.html?perf=60",
+    "expect": ".alpha2",
+    "scope": null,
+    "mounted": true,
+    "containers": [
+     {
+      "cls": "div.alpha2-side-scroll",
+      "scrollable": true,
+      "tabIndex": 0,
+      "role": "group",
+      "label": "会话与项目列表",
+      "focusableDescendants": 134,
+      "focusableControllers": 0,
+      "mechanism": "tab-stop",
+      "inTabOrder": true
+     },
+     {
+      "cls": "main.alpha2-content",
+      "scrollable": false,
+      "tabIndex": -1,
+      "role": null,
+      "label": "工作区内容",
+      "focusableDescendants": 5,
+      "focusableControllers": 0,
+      "mechanism": "tab-stop-child",
+      "inTabOrder": false
+     },
+     {
+      "cls": "div.alpha2-agent-strip",
+      "scrollable": false,
+      "tabIndex": -1,
+      "role": null,
+      "label": null,
+      "focusableDescendants": 6,
+      "focusableControllers": 0,
+      "mechanism": "tab-stop-child",
+      "inTabOrder": false
+     }
+    ],
+    "problems": [],
+    "walkTruncated": false,
+    "tabStopsBefore": 4,
+    "tabStopsAfter": 159,
+    "tabStopsAfterByTag": {
+     "button": 156,
+     "div": 1,
+     "select": 1,
+     "body": 1
+    },
+    "sample": [
+     "button|alpha2-brand-button|返回首页",
+     "button|icon|收起侧栏",
+     "button|primary.alpha2-new-session|",
+     "button|control-chip|",
+     "button|control-chip|",
+     "button||Agent 与账户",
+     "button||额度中心",
+     "button||本机资源"
+    ]
+   },
+   {
+    "name": "shell-session",
+    "path": "/harness/index.html?view=session&turns=40&perf=60",
+    "expect": ".alpha2-stream",
+    "scope": null,
+    "mounted": true,
+    "containers": [
+     {
+      "cls": "div.alpha2-side-scroll",
+      "scrollable": true,
+      "tabIndex": 0,
+      "role": "group",
+      "label": "会话与项目列表",
+      "focusableDescendants": 134,
+      "focusableControllers": 0,
+      "mechanism": "tab-stop",
+      "inTabOrder": true
+     },
+     {
+      "cls": "main.alpha2-content",
+      "scrollable": false,
+      "tabIndex": -1,
+      "role": null,
+      "label": "工作区内容",
+      "focusableDescendants": 7,
+      "focusableControllers": 0,
+      "mechanism": "tab-stop-child",
+      "inTabOrder": false
+     },
+     {
+      "cls": "div.alpha2-stream",
+      "scrollable": true,
+      "tabIndex": 0,
+      "role": "region",
+      "label": "会话记录",
+      "focusableDescendants": 1,
+      "focusableControllers": 0,
+      "mechanism": "tab-stop",
+      "inTabOrder": true
+     },
+     {
+      "cls": "div.alpha2-session-compose",
+      "scrollable": false,
+      "tabIndex": -1,
+      "role": null,
+      "label": null,
+      "focusableDescendants": 5,
+      "focusableControllers": 0,
+      "mechanism": "tab-stop-child",
+      "inTabOrder": false
+     },
+     {
+      "cls": "textarea.alpha2-composer-input",
+      "scrollable": false,
+      "tabIndex": 0,
+      "role": null,
+      "label": "消息",
+      "focusableDescendants": 0,
+      "focusableControllers": 0,
+      "mechanism": "tab-stop",
+      "inTabOrder": true
+     },
+     {
+      "cls": "div.alpha2-agent-strip",
+      "scrollable": false,
+      "tabIndex": -1,
+      "role": null,
+      "label": null,
+      "focusableDescendants": 6,
+      "focusableControllers": 0,
+      "mechanism": "tab-stop-child",
+      "inTabOrder": false
+     }
+    ],
+    "problems": [],
+    "walkTruncated": false,
+    "tabStopsBefore": 7,
+    "tabStopsAfter": 162,
+    "tabStopsAfterByTag": {
+     "button": 156,
+     "div": 2,
+     "select": 1,
+     "summary": 1,
+     "textarea": 1,
+     "body": 1
+    },
+    "sample": [
+     "button|alpha2-brand-button|返回首页",
+     "button|icon|收起侧栏",
+     "button|primary.alpha2-new-session|",
+     "button|control-chip|",
+     "button|control-chip|",
+     "button||Agent 与账户",
+     "button||额度中心",
+     "button||本机资源"
+    ]
+   },
+   {
+    "name": "shell-session-wide",
+    "path": "/harness/index.html?view=session&code=1",
+    "expect": ".lr-md-pre",
+    "scope": null,
+    "mounted": true,
+    "containers": [
+     {
+      "cls": "div.alpha2-side-scroll",
+      "scrollable": false,
+      "tabIndex": 0,
+      "role": "group",
+      "label": "会话与项目列表",
+      "focusableDescendants": 14,
+      "focusableControllers": 0,
+      "mechanism": "tab-stop",
+      "inTabOrder": true
+     },
+     {
+      "cls": "main.alpha2-content",
+      "scrollable": false,
+      "tabIndex": -1,
+      "role": null,
+      "label": "工作区内容",
+      "focusableDescendants": 9,
+      "focusableControllers": 0,
+      "mechanism": "tab-stop-child",
+      "inTabOrder": false
+     },
+     {
+      "cls": "div.alpha2-stream",
+      "scrollable": true,
+      "tabIndex": 0,
+      "role": "region",
+      "label": "会话记录",
+      "focusableDescendants": 3,
+      "focusableControllers": 0,
+      "mechanism": "tab-stop",
+      "inTabOrder": true
+     },
+     {
+      "cls": "pre.lr-md-pre",
+      "scrollable": true,
+      "tabIndex": 0,
+      "role": "group",
+      "label": "代码块（ts）",
+      "focusableDescendants": 0,
+      "focusableControllers": 0,
+      "mechanism": "tab-stop",
+      "inTabOrder": true
+     },
+     {
+      "cls": "div.lr-md-tablewrap",
+      "scrollable": false,
+      "tabIndex": -1,
+      "role": null,
+      "label": null,
+      "focusableDescendants": 0,
+      "focusableControllers": 0,
+      "mechanism": "none",
+      "inTabOrder": false
+     },
+     {
+      "cls": "div.alpha2-session-compose",
+      "scrollable": false,
+      "tabIndex": -1,
+      "role": null,
+      "label": null,
+      "focusableDescendants": 5,
+      "focusableControllers": 0,
+      "mechanism": "tab-stop-child",
+      "inTabOrder": false
+     },
+     {
+      "cls": "textarea.alpha2-composer-input",
+      "scrollable": false,
+      "tabIndex": 0,
+      "role": null,
+      "label": "消息",
+      "focusableDescendants": 0,
+      "focusableControllers": 0,
+      "mechanism": "tab-stop",
+      "inTabOrder": true
+     },
+     {
+      "cls": "div.alpha2-agent-strip",
+      "scrollable": false,
+      "tabIndex": -1,
+      "role": null,
+      "label": null,
+      "focusableDescendants": 6,
+      "focusableControllers": 0,
+      "mechanism": "tab-stop-child",
+      "inTabOrder": false
+     }
+    ],
+    "problems": [],
+    "walkTruncated": false,
+    "tabStopsBefore": 8,
+    "tabStopsAfter": 44,
+    "tabStopsAfterByTag": {
+     "button": 37,
+     "div": 2,
+     "select": 1,
+     "pre": 1,
+     "summary": 1,
+     "textarea": 1,
+     "body": 1
+    },
+    "sample": [
+     "button|alpha2-brand-button|返回首页",
+     "button|icon|收起侧栏",
+     "button|primary.alpha2-new-session|",
+     "button|control-chip|",
+     "button|control-chip|",
+     "button||Agent 与账户",
+     "button||额度中心",
+     "button||本机资源"
+    ]
+   },
+   {
+    "name": "shell-resources",
+    "path": "/harness/index.html?perf=60",
+    "expect": "section.local-resources",
+    "scope": null,
+    "mounted": true,
+    "containers": [
+     {
+      "cls": "div.alpha2-side-scroll",
+      "scrollable": true,
+      "tabIndex": 0,
+      "role": "group",
+      "label": "会话与项目列表",
+      "focusableDescendants": 134,
+      "focusableControllers": 0,
+      "mechanism": "tab-stop",
+      "inTabOrder": true
+     },
+     {
+      "cls": "main.alpha2-content",
+      "scrollable": false,
+      "tabIndex": -1,
+      "role": null,
+      "label": "工作区内容",
+      "focusableDescendants": 0,
+      "focusableControllers": 0,
+      "mechanism": "none",
+      "inTabOrder": false
+     },
+     {
+      "cls": "div.alpha2-agent-strip",
+      "scrollable": false,
+      "tabIndex": -1,
+      "role": null,
+      "label": null,
+      "focusableDescendants": 6,
+      "focusableControllers": 0,
+      "mechanism": "tab-stop-child",
+      "inTabOrder": false
+     }
+    ],
+    "problems": [],
+    "walkTruncated": false,
+    "tabStopsBefore": 4,
+    "tabStopsAfter": 154,
+    "tabStopsAfterByTag": {
+     "button": 151,
+     "div": 1,
+     "select": 1,
+     "body": 1
+    },
+    "sample": [
+     "button|alpha2-brand-button|返回首页",
+     "button|icon|收起侧栏",
+     "button|primary.alpha2-new-session|",
+     "button|control-chip|",
+     "button|control-chip|",
+     "button||Agent 与账户",
+     "button||额度中心",
+     "button||本机资源"
+    ]
+   },
+   {
+    "name": "shell-identity",
+    "path": "/harness/index.html?perf=60",
+    "expect": "section.identity-page",
+    "scope": null,
+    "mounted": true,
+    "containers": [
+     {
+      "cls": "div.alpha2-side-scroll",
+      "scrollable": true,
+      "tabIndex": 0,
+      "role": "group",
+      "label": "会话与项目列表",
+      "focusableDescendants": 134,
+      "focusableControllers": 0,
+      "mechanism": "tab-stop",
+      "inTabOrder": true
+     },
+     {
+      "cls": "main.alpha2-content",
+      "scrollable": false,
+      "tabIndex": -1,
+      "role": null,
+      "label": "工作区内容",
+      "focusableDescendants": 1,
+      "focusableControllers": 0,
+      "mechanism": "tab-stop-child",
+      "inTabOrder": false
+     },
+     {
+      "cls": "div.alpha2-agent-strip",
+      "scrollable": false,
+      "tabIndex": -1,
+      "role": null,
+      "label": null,
+      "focusableDescendants": 6,
+      "focusableControllers": 0,
+      "mechanism": "tab-stop-child",
+      "inTabOrder": false
+     }
+    ],
+    "problems": [],
+    "walkTruncated": false,
+    "tabStopsBefore": 4,
+    "tabStopsAfter": 155,
+    "tabStopsAfterByTag": {
+     "button": 152,
+     "div": 1,
+     "select": 1,
+     "body": 1
+    },
+    "sample": [
+     "button|alpha2-brand-button|返回首页",
+     "button|icon|收起侧栏",
+     "button|primary.alpha2-new-session|",
+     "button|control-chip|",
+     "button|control-chip|",
+     "button||Agent 与账户",
+     "button||额度中心",
+     "button||本机资源"
+    ]
+   },
+   {
+    "name": "shell-diagnostics",
+    "path": "/harness/index.html?perf=60",
+    "expect": ".diagnostic-commands",
+    "scope": null,
+    "mounted": true,
+    "containers": [
+     {
+      "cls": "div.alpha2-side-scroll",
+      "scrollable": true,
+      "tabIndex": 0,
+      "role": "group",
+      "label": "会话与项目列表",
+      "focusableDescendants": 134,
+      "focusableControllers": 0,
+      "mechanism": "tab-stop",
+      "inTabOrder": true
+     },
+     {
+      "cls": "main.alpha2-content",
+      "scrollable": true,
+      "tabIndex": 0,
+      "role": null,
+      "label": "工作区内容",
+      "focusableDescendants": 18,
+      "focusableControllers": 0,
+      "mechanism": "tab-stop",
+      "inTabOrder": true
+     },
+     {
+      "cls": "aside.activity-panel",
+      "scrollable": false,
+      "tabIndex": -1,
+      "role": null,
+      "label": "Agent Activity Panel",
+      "focusableDescendants": 3,
+      "focusableControllers": 0,
+      "mechanism": "tab-stop-child",
+      "inTabOrder": false
+     },
+     {
+      "cls": "div.activity-events",
+      "scrollable": false,
+      "tabIndex": -1,
+      "role": null,
+      "label": null,
+      "focusableDescendants": 0,
+      "focusableControllers": 0,
+      "mechanism": "none",
+      "inTabOrder": false
+     },
+     {
+      "cls": "div.panel",
+      "scrollable": false,
+      "tabIndex": -1,
+      "role": null,
+      "label": null,
+      "focusableDescendants": 0,
+      "focusableControllers": 0,
+      "mechanism": "none",
+      "inTabOrder": false
+     },
+     {
+      "cls": "div.panel",
+      "scrollable": false,
+      "tabIndex": -1,
+      "role": null,
+      "label": null,
+      "focusableDescendants": 0,
+      "focusableControllers": 0,
+      "mechanism": "none",
+      "inTabOrder": false
+     },
+     {
+      "cls": "div.panel",
+      "scrollable": false,
+      "tabIndex": -1,
+      "role": null,
+      "label": null,
+      "focusableDescendants": 0,
+      "focusableControllers": 0,
+      "mechanism": "none",
+      "inTabOrder": false
+     },
+     {
+      "cls": "div.panel",
+      "scrollable": false,
+      "tabIndex": -1,
+      "role": null,
+      "label": null,
+      "focusableDescendants": 0,
+      "focusableControllers": 0,
+      "mechanism": "none",
+      "inTabOrder": false
+     },
+     {
+      "cls": "div.panel",
+      "scrollable": false,
+      "tabIndex": -1,
+      "role": null,
+      "label": null,
+      "focusableDescendants": 0,
+      "focusableControllers": 0,
+      "mechanism": "none",
+      "inTabOrder": false
+     },
+     {
+      "cls": "div.panel",
+      "scrollable": false,
+      "tabIndex": -1,
+      "role": null,
+      "label": null,
+      "focusableDescendants": 0,
+      "focusableControllers": 0,
+      "mechanism": "none",
+      "inTabOrder": false
+     },
+     {
+      "cls": "div.panel",
+      "scrollable": false,
+      "tabIndex": -1,
+      "role": null,
+      "label": null,
+      "focusableDescendants": 0,
+      "focusableControllers": 0,
+      "mechanism": "none",
+      "inTabOrder": false
+     },
+     {
+      "cls": "div.panel",
+      "scrollable": false,
+      "tabIndex": -1,
+      "role": null,
+      "label": null,
+      "focusableDescendants": 0,
+      "focusableControllers": 0,
+      "mechanism": "none",
+      "inTabOrder": false
+     },
+     {
+      "cls": "div.panel",
+      "scrollable": false,
+      "tabIndex": -1,
+      "role": null,
+      "label": null,
+      "focusableDescendants": 0,
+      "focusableControllers": 0,
+      "mechanism": "none",
+      "inTabOrder": false
+     },
+     {
+      "cls": "div.alpha2-agent-strip",
+      "scrollable": false,
+      "tabIndex": -1,
+      "role": null,
+      "label": null,
+      "focusableDescendants": 6,
+      "focusableControllers": 0,
+      "mechanism": "tab-stop-child",
+      "inTabOrder": false
+     }
+    ],
+    "problems": [],
+    "walkTruncated": false,
+    "tabStopsBefore": 13,
+    "tabStopsAfter": 172,
+    "tabStopsAfterByTag": {
+     "button": 160,
+     "div": 1,
+     "select": 2,
+     "main": 1,
+     "summary": 7,
+     "body": 1
+    },
+    "sample": [
+     "button|alpha2-brand-button|返回首页",
+     "button|icon|收起侧栏",
+     "button|primary.alpha2-new-session|",
+     "button|control-chip|",
+     "button|control-chip|",
+     "button||Agent 与账户",
+     "button||额度中心",
+     "button||本机资源"
+    ]
+   },
+   {
+    "name": "shell-updates",
+    "path": "/harness/index.html?perf=60",
+    "expect": ".software-update-settings-card",
+    "scope": null,
+    "mounted": true,
+    "containers": [
+     {
+      "cls": "div.alpha2-side-scroll",
+      "scrollable": true,
+      "tabIndex": 0,
+      "role": "group",
+      "label": "会话与项目列表",
+      "focusableDescendants": 134,
+      "focusableControllers": 0,
+      "mechanism": "tab-stop",
+      "inTabOrder": true
+     },
+     {
+      "cls": "main.alpha2-content",
+      "scrollable": false,
+      "tabIndex": -1,
+      "role": null,
+      "label": "工作区内容",
+      "focusableDescendants": 0,
+      "focusableControllers": 0,
+      "mechanism": "none",
+      "inTabOrder": false
+     },
+     {
+      "cls": "div.alpha2-agent-strip",
+      "scrollable": false,
+      "tabIndex": -1,
+      "role": null,
+      "label": null,
+      "focusableDescendants": 6,
+      "focusableControllers": 0,
+      "mechanism": "tab-stop-child",
+      "inTabOrder": false
+     }
+    ],
+    "problems": [],
+    "walkTruncated": false,
+    "tabStopsBefore": 4,
+    "tabStopsAfter": 154,
+    "tabStopsAfterByTag": {
+     "button": 151,
+     "div": 1,
+     "select": 1,
+     "body": 1
+    },
+    "sample": [
+     "button|alpha2-brand-button|返回首页",
+     "button|icon|收起侧栏",
+     "button|primary.alpha2-new-session|",
+     "button|control-chip|",
+     "button|control-chip|",
+     "button||Agent 与账户",
+     "button||额度中心",
+     "button||本机资源"
+    ]
+   },
+   {
+    "name": "shell-agents",
+    "path": "/harness/index.html?perf=60",
+    "expect": "section.agent-account",
+    "scope": null,
+    "mounted": true,
+    "containers": [
+     {
+      "cls": "div.alpha2-side-scroll",
+      "scrollable": true,
+      "tabIndex": 0,
+      "role": "group",
+      "label": "会话与项目列表",
+      "focusableDescendants": 134,
+      "focusableControllers": 0,
+      "mechanism": "tab-stop",
+      "inTabOrder": true
+     },
+     {
+      "cls": "main.alpha2-content",
+      "scrollable": true,
+      "tabIndex": 0,
+      "role": null,
+      "label": "工作区内容",
+      "focusableDescendants": 8,
+      "focusableControllers": 0,
+      "mechanism": "tab-stop",
+      "inTabOrder": true
+     },
+     {
+      "cls": "div.alpha2-agent-strip",
+      "scrollable": false,
+      "tabIndex": -1,
+      "role": null,
+      "label": null,
+      "focusableDescendants": 6,
+      "focusableControllers": 0,
+      "mechanism": "tab-stop-child",
+      "inTabOrder": false
+     }
+    ],
+    "problems": [],
+    "walkTruncated": false,
+    "tabStopsBefore": 5,
+    "tabStopsAfter": 163,
+    "tabStopsAfterByTag": {
+     "button": 159,
+     "div": 1,
+     "select": 1,
+     "main": 1,
+     "body": 1
+    },
+    "sample": [
+     "button|alpha2-brand-button|返回首页",
+     "button|icon|收起侧栏",
+     "button|primary.alpha2-new-session|",
+     "button|control-chip|",
+     "button|control-chip|",
+     "button||Agent 与账户",
+     "button||额度中心",
+     "button||本机资源"
+    ]
+   },
+   {
+    "name": "shell-search",
+    "path": "/harness/index.html?perf=60",
+    "expect": "dialog.session-search[open]",
+    "scope": "dialog.session-search",
+    "mounted": true,
+    "containers": [
+     {
+      "cls": "div.session-search-list",
+      "scrollable": true,
+      "tabIndex": -1,
+      "role": "listbox",
+      "label": "会话搜索结果",
+      "focusableDescendants": 0,
+      "focusableControllers": 1,
+      "mechanism": "aria-controller",
+      "inTabOrder": false
+     }
+    ],
+    "problems": [],
+    "walkTruncated": false,
+    "tabStopsBefore": 4,
+    "tabStopsAfter": 5,
+    "tabStopsAfterByTag": {
+     "dialog": 2,
+     "input": 1,
+     "button": 1,
+     "body": 1
+    },
+    "sample": [
+     "dialog|session-search|搜索会话",
+     "input||搜索会话",
+     "button|icon|关闭搜索",
+     "?||",
+     "dialog|session-search|搜索会话"
+    ]
+   },
+   {
+    "name": "shell-quota",
+    "path": "/harness/index.html?perf=60",
+    "expect": "dialog.quota-dialog[open]",
+    "scope": "dialog.quota-dialog",
+    "mounted": true,
+    "containers": [
+     {
+      "cls": "div.quota-body",
+      "scrollable": false,
+      "tabIndex": -1,
+      "role": "region",
+      "label": "额度明细",
+      "focusableDescendants": 6,
+      "focusableControllers": 0,
+      "mechanism": "tab-stop-child",
+      "inTabOrder": false
+     }
+    ],
+    "problems": [],
+    "walkTruncated": false,
+    "tabStopsBefore": 3,
+    "tabStopsAfter": 11,
+    "tabStopsAfterByTag": {
+     "dialog": 2,
+     "button": 8,
+     "body": 1
+    },
+    "sample": [
+     "dialog|quota-dialog|",
+     "button|quota-action|管理 Agent",
+     "button|quota-close|关闭额度中心",
+     "button||Codex",
+     "button||Antigravity",
+     "button||DeepSeek Harness",
+     "button||MiniMax Code",
+     "button||Cursor"
+    ]
+   },
+   {
+    "name": "shell-engineering",
+    "path": "/harness/index.html?view=session&perf=60",
+    "expect": "aside.eng-panel",
+    "scope": null,
+    "mounted": true,
+    "containers": [
+     {
+      "cls": "div.alpha2-side-scroll",
+      "scrollable": true,
+      "tabIndex": 0,
+      "role": "group",
+      "label": "会话与项目列表",
+      "focusableDescendants": 134,
+      "focusableControllers": 0,
+      "mechanism": "tab-stop",
+      "inTabOrder": true
+     },
+     {
+      "cls": "div.eng-scroll",
+      "scrollable": false,
+      "tabIndex": -1,
+      "role": null,
+      "label": "工程工作台记录",
+      "focusableDescendants": 1,
+      "focusableControllers": 0,
+      "mechanism": "tab-stop-child",
+      "inTabOrder": false
+     },
+     {
+      "cls": "textarea.",
+      "scrollable": false,
+      "tabIndex": 0,
+      "role": null,
+      "label": "工程任务说明",
+      "focusableDescendants": 0,
+      "focusableControllers": 0,
+      "mechanism": "none",
+      "inTabOrder": false
+     },
+     {
+      "cls": "main.alpha2-content",
+      "scrollable": false,
+      "tabIndex": -1,
+      "role": null,
+      "label": "工作区内容",
+      "focusableDescendants": 7,
+      "focusableControllers": 0,
+      "mechanism": "tab-stop-child",
+      "inTabOrder": false
+     },
+     {
+      "cls": "div.alpha2-stream",
+      "scrollable": false,
+      "tabIndex": 0,
+      "role": "region",
+      "label": "会话记录",
+      "focusableDescendants": 1,
+      "focusableControllers": 0,
+      "mechanism": "tab-stop",
+      "inTabOrder": true
+     },
+     {
+      "cls": "div.alpha2-session-compose",
+      "scrollable": false,
+      "tabIndex": -1,
+      "role": null,
+      "label": null,
+      "focusableDescendants": 5,
+      "focusableControllers": 0,
+      "mechanism": "tab-stop-child",
+      "inTabOrder": false
+     },
+     {
+      "cls": "textarea.alpha2-composer-input",
+      "scrollable": false,
+      "tabIndex": 0,
+      "role": null,
+      "label": "消息",
+      "focusableDescendants": 0,
+      "focusableControllers": 0,
+      "mechanism": "tab-stop",
+      "inTabOrder": true
+     },
+     {
+      "cls": "div.alpha2-agent-strip",
+      "scrollable": false,
+      "tabIndex": -1,
+      "role": null,
+      "label": null,
+      "focusableDescendants": 6,
+      "focusableControllers": 0,
+      "mechanism": "tab-stop-child",
+      "inTabOrder": false
+     }
+    ],
+    "problems": [],
+    "walkTruncated": false,
+    "tabStopsBefore": 7,
+    "tabStopsAfter": 165,
+    "tabStopsAfterByTag": {
+     "button": 159,
+     "div": 2,
+     "select": 1,
+     "summary": 1,
+     "textarea": 1,
+     "body": 1
+    },
+    "sample": [
+     "button|alpha2-brand-button|返回首页",
+     "button|icon|收起侧栏",
+     "button|primary.alpha2-new-session|",
+     "button|control-chip|",
+     "button|control-chip|",
+     "button||Agent 与账户",
+     "button||额度中心",
+     "button||本机资源"
+    ]
+   },
+   {
+    "name": "shell-activity",
+    "path": "/harness/index.html?view=session&turns=40&perf=60",
+    "expect": "aside.alpha2-drawer",
+    "scope": null,
+    "mounted": true,
+    "containers": [
+     {
+      "cls": "div.alpha2-side-scroll",
+      "scrollable": true,
+      "tabIndex": 0,
+      "role": "group",
+      "label": "会话与项目列表",
+      "focusableDescendants": 134,
+      "focusableControllers": 0,
+      "mechanism": "tab-stop",
+      "inTabOrder": true
+     },
+     {
+      "cls": "main.alpha2-content",
+      "scrollable": false,
+      "tabIndex": -1,
+      "role": null,
+      "label": "工作区内容",
+      "focusableDescendants": 7,
+      "focusableControllers": 0,
+      "mechanism": "tab-stop-child",
+      "inTabOrder": false
+     },
+     {
+      "cls": "div.alpha2-stream",
+      "scrollable": true,
+      "tabIndex": 0,
+      "role": "region",
+      "label": "会话记录",
+      "focusableDescendants": 1,
+      "focusableControllers": 0,
+      "mechanism": "tab-stop",
+      "inTabOrder": true
+     },
+     {
+      "cls": "div.alpha2-session-compose",
+      "scrollable": false,
+      "tabIndex": -1,
+      "role": null,
+      "label": null,
+      "focusableDescendants": 5,
+      "focusableControllers": 0,
+      "mechanism": "tab-stop-child",
+      "inTabOrder": false
+     },
+     {
+      "cls": "textarea.alpha2-composer-input",
+      "scrollable": false,
+      "tabIndex": 0,
+      "role": null,
+      "label": "消息",
+      "focusableDescendants": 0,
+      "focusableControllers": 0,
+      "mechanism": "tab-stop",
+      "inTabOrder": true
+     },
+     {
+      "cls": "div.alpha2-drawer-body",
+      "scrollable": false,
+      "tabIndex": 0,
+      "role": "group",
+      "label": "活动记录",
+      "focusableDescendants": 1,
+      "focusableControllers": 0,
+      "mechanism": "tab-stop",
+      "inTabOrder": true
+     },
+     {
+      "cls": "div.alpha2-agent-strip",
+      "scrollable": false,
+      "tabIndex": -1,
+      "role": null,
+      "label": null,
+      "focusableDescendants": 6,
+      "focusableControllers": 0,
+      "mechanism": "tab-stop-child",
+      "inTabOrder": false
+     }
+    ],
+    "problems": [],
+    "walkTruncated": false,
+    "tabStopsBefore": 8,
+    "tabStopsAfter": 165,
+    "tabStopsAfterByTag": {
+     "button": 158,
+     "div": 3,
+     "select": 1,
+     "summary": 1,
+     "textarea": 1,
+     "body": 1
+    },
+    "sample": [
+     "button|alpha2-brand-button|返回首页",
+     "button|icon|收起侧栏",
+     "button|primary.alpha2-new-session|",
+     "button|control-chip|",
+     "button|control-chip|",
+     "button||Agent 与账户",
+     "button||额度中心",
+     "button||本机资源"
+    ]
+   },
+   {
+    "name": "fixture-session",
+    "path": "/harness/narrow-window.html?view=session&drawer=open",
+    "expect": ".alpha2-stream",
+    "scope": null,
+    "mounted": true,
+    "containers": [
+     {
+      "cls": "div.alpha2-side-scroll",
+      "scrollable": true,
+      "tabIndex": 0,
+      "role": "group",
+      "label": "会话与项目列表",
+      "focusableDescendants": 124,
+      "focusableControllers": 0,
+      "mechanism": "tab-stop",
+      "inTabOrder": true
+     },
+     {
+      "cls": "main.alpha2-content",
+      "scrollable": false,
+      "tabIndex": -1,
+      "role": null,
+      "label": "工作区内容",
+      "focusableDescendants": 4,
+      "focusableControllers": 0,
+      "mechanism": "tab-stop-child",
+      "inTabOrder": false
+     },
+     {
+      "cls": "div.alpha2-stream",
+      "scrollable": true,
+      "tabIndex": 0,
+      "role": "region",
+      "label": "会话记录",
+      "focusableDescendants": 2,
+      "focusableControllers": 0,
+      "mechanism": "tab-stop",
+      "inTabOrder": true
+     },
+     {
+      "cls": "pre.lr-md-pre",
+      "scrollable": false,
+      "tabIndex": -1,
+      "role": null,
+      "label": null,
+      "focusableDescendants": 0,
+      "focusableControllers": 0,
+      "mechanism": "none",
+      "inTabOrder": false
+     },
+     {
+      "cls": "div.lr-md-tablewrap",
+      "scrollable": false,
+      "tabIndex": -1,
+      "role": null,
+      "label": null,
+      "focusableDescendants": 0,
+      "focusableControllers": 0,
+      "mechanism": "none",
+      "inTabOrder": false
+     },
+     {
+      "cls": "div.alpha2-session-compose",
+      "scrollable": false,
+      "tabIndex": -1,
+      "role": null,
+      "label": null,
+      "focusableDescendants": 1,
+      "focusableControllers": 0,
+      "mechanism": "tab-stop-child",
+      "inTabOrder": false
+     },
+     {
+      "cls": "textarea.alpha2-composer-input",
+      "scrollable": false,
+      "tabIndex": 0,
+      "role": null,
+      "label": "消息",
+      "focusableDescendants": 0,
+      "focusableControllers": 0,
+      "mechanism": "tab-stop",
+      "inTabOrder": true
+     },
+     {
+      "cls": "div.alpha2-drawer-body",
+      "scrollable": true,
+      "tabIndex": 0,
+      "role": "group",
+      "label": "活动记录",
+      "focusableDescendants": 10,
+      "focusableControllers": 0,
+      "mechanism": "tab-stop",
+      "inTabOrder": true
+     },
+     {
+      "cls": "div.alpha2-agent-strip",
+      "scrollable": false,
+      "tabIndex": -1,
+      "role": null,
+      "label": null,
+      "focusableDescendants": 3,
+      "focusableControllers": 0,
+      "mechanism": "tab-stop-child",
+      "inTabOrder": false
+     }
+    ],
+    "problems": [],
+    "walkTruncated": false,
+    "tabStopsBefore": 6,
+    "tabStopsAfter": 157,
+    "tabStopsAfterByTag": {
+     "button": 151,
+     "div": 3,
+     "a": 1,
+     "textarea": 1,
+     "body": 1
+    },
+    "sample": [
+     "button|alpha2-brand-button|返回首页",
+     "button|icon|收起侧栏",
+     "button|primary.alpha2-new-session|",
+     "button|control-chip|",
+     "button|control-chip|",
+     "button||Agent 与账户",
+     "button||额度中心",
+     "button||本机资源"
+    ]
+   },
+   {
+    "name": "fixture-project",
+    "path": "/harness/narrow-window.html?view=project&drawer=open",
+    "expect": ".alpha2-project",
+    "scope": null,
+    "mounted": true,
+    "containers": [
+     {
+      "cls": "div.alpha2-side-scroll",
+      "scrollable": true,
+      "tabIndex": 0,
+      "role": "group",
+      "label": "会话与项目列表",
+      "focusableDescendants": 124,
+      "focusableControllers": 0,
+      "mechanism": "tab-stop",
+      "inTabOrder": true
+     },
+     {
+      "cls": "main.alpha2-content",
+      "scrollable": false,
+      "tabIndex": -1,
+      "role": null,
+      "label": "工作区内容",
+      "focusableDescendants": 5,
+      "focusableControllers": 0,
+      "mechanism": "tab-stop-child",
+      "inTabOrder": false
+     },
+     {
+      "cls": "textarea.alpha2-composer-input",
+      "scrollable": false,
+      "tabIndex": 0,
+      "role": null,
+      "label": "消息",
+      "focusableDescendants": 0,
+      "focusableControllers": 0,
+      "mechanism": "tab-stop",
+      "inTabOrder": true
+     },
+     {
+      "cls": "div.alpha2-drawer-body",
+      "scrollable": true,
+      "tabIndex": 0,
+      "role": "group",
+      "label": "活动记录",
+      "focusableDescendants": 10,
+      "focusableControllers": 0,
+      "mechanism": "tab-stop",
+      "inTabOrder": true
+     },
+     {
+      "cls": "div.alpha2-agent-strip",
+      "scrollable": false,
+      "tabIndex": -1,
+      "role": null,
+      "label": null,
+      "focusableDescendants": 3,
+      "focusableControllers": 0,
+      "mechanism": "tab-stop-child",
+      "inTabOrder": false
+     }
+    ],
+    "problems": [],
+    "walkTruncated": false,
+    "tabStopsBefore": 7,
+    "tabStopsAfter": 158,
+    "tabStopsAfterByTag": {
+     "button": 152,
+     "div": 2,
+     "textarea": 1,
+     "select": 2,
+     "body": 1
+    },
+    "sample": [
+     "button|alpha2-brand-button|返回首页",
+     "button|icon|收起侧栏",
+     "button|primary.alpha2-new-session|",
+     "button|control-chip|",
+     "button|control-chip|",
+     "button||Agent 与账户",
+     "button||额度中心",
+     "button||本机资源"
+    ]
+   }
+  ]
+ }
+}

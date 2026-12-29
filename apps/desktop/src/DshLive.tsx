@@ -123,27 +123,27 @@ export function DshLive() {
     <div className="between">
       <strong>DeepSeek Account · {view?.connected ? ready && view.remaining ? '已连接 · 会话可用' : '已连接' : '未连接'}</strong>
       <div className="tags">
-        <button className="outline" disabled={busy} onClick={() => void run({ op: 'status' })}>检查准入</button>
-        <button className="primary" disabled={busy || (!view?.connected && !view?.admitted)}
+        <button tabIndex={0} className="outline" disabled={busy} onClick={() => void run({ op: 'status' })}>检查准入</button>
+        <button tabIndex={0} className="primary" disabled={busy || (!view?.connected && !view?.admitted)}
           onClick={() => void run({ op: view?.connected ? 'disconnect' : 'connect' })}>
           {view?.connected ? '断开 DSH' : '连接 DSH'}
         </button>
-        <button className="outline" disabled={!enabled} onClick={() => void run({ op: 'new' })}>新建 DSH 会话</button>
-        <button className="outline" disabled={!enabled} onClick={() => void run({ op: 'list' })}>核对会话列表</button>
+        <button tabIndex={0} className="outline" disabled={!enabled} onClick={() => void run({ op: 'new' })}>新建 DSH 会话</button>
+        <button tabIndex={0} className="outline" disabled={!enabled} onClick={() => void run({ op: 'list' })}>核对会话列表</button>
       </div>
     </div>
     {view?.reason && <p role="status">{view.reason}</p>}
     {error && <p role="alert">{error}</p>}
     {view?.connected && <small>本次授权剩余 {view.remaining} 次 · 取消登记、原生终态和进程退出均不能证明远端已完全停止</small>}
     <div className="tags">
-      {view?.sessions.map(s => <button key={s.id} className="outline" aria-pressed={s.id === selected}
+      {view?.sessions.map(s => <button tabIndex={0} key={s.id} className="outline" aria-pressed={s.id === selected}
         disabled={busy} onClick={() => { select(s.id); setError('') }}>{s.session}{s.locked ? ' · UNKNOWN' : s.open ? '' : ' · 待恢复'}</button>)}
     </div>
     {active && view && <>
       <div className="tags">
-        <button className="outline" disabled={!enabled || active.open || active.locked}
+        <button tabIndex={0} className="outline" disabled={!enabled || active.open || active.locked}
           onClick={() => void run({ op: 'resume', id: selected })}>恢复原会话</button>
-        <button className="outline" disabled={!enabled || !active.locked}
+        <button tabIndex={0} className="outline" disabled={!enabled || !active.locked}
           onClick={() => void run({ op: 'reconcile', id: selected })}>只读核对原生会话</button>
         {config && <>
           <label>账户模型 <select disabled={!ready} value={config.currentModel ?? ''}
@@ -172,9 +172,9 @@ export function DshLive() {
         <textarea aria-label="DSH 实时消息" placeholder="向 DeepSeek Account 发送文本" disabled={!ready} value={draft}
           onChange={e => setDrafts({ ...drafts, [selected]: e.target.value })} />
         <div className="actions">
-          <button className="primary" disabled={!ready || !draft.trim() || !view.remaining || new TextEncoder().encode(draft).length > 32768}
+          <button tabIndex={0} className="primary" disabled={!ready || !draft.trim() || !view.remaining || new TextEncoder().encode(draft).length > 32768}
             onClick={() => void run({ op: 'send', id: selected, text: draft, request: view.next })}>发送消息</button>
-          <button className="outline" disabled={!stream || cancelling} onClick={() => void cancel()}>取消本轮</button>
+          <button tabIndex={0} className="outline" disabled={!stream || cancelling} onClick={() => void cancel()}>取消本轮</button>
         </div>
       </div>
     </>}

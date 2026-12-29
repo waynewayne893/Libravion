@@ -1,0 +1,295 @@
+{
+ "schema": "libravion.plain-user-copy.v1",
+ "purpose": "默认界面的文案不用运行时的词汇说话。",
+ "rule": {
+  "forbidden": [
+   "子进程",
+   "进程组",
+   "进程树",
+   "互锁",
+   "后代进程",
+   "进程待核对",
+   "进程完整性",
+   "installation_id",
+   "Windows Job",
+   "setsid",
+   "Stop Unknown",
+   "authorized=false",
+   "strictMediumVerified",
+   "harness_capabilities",
+   "available=true",
+   "available=false"
+  ],
+  "surfaces": [
+   "runtime.ts · describeRuntimeEvent 的事件标签",
+   "ControlCenterNative.tsx · deriveCodexLiveStatus 的状态与说明",
+   "harness.ts · evaluateSecurityGates 的门禁通知标题与正文",
+   "src/userCopy.ts · 共享文案",
+   "ActivityPanel.tsx · Desktop.tsx · 走同一份共享文案"
+  ],
+  "contract": "apps/desktop/test/user-copy-plain.test.mjs（4 条）",
+  "kept": "apps/desktop/src/tier1aDisclosureModel.ts 的披露文本保留运行时的词汇：合规文本要精确，术语是它的一部分。"
+ },
+ "changed": [
+  {
+   "file": "apps/desktop/src/ActivityPanel.tsx",
+   "line": 211,
+   "from": "<small>子进程完整性 / 提权</small>",
+   "to": "<small>{PROCESS_IDENTITY_LABEL}</small>"
+  },
+  {
+   "file": "apps/desktop/src/ActivityPanel.tsx",
+   "line": 267,
+   "from": "{state.phase === 'process_unknown' ? '复核子进程退出' : '主动断开 Codex'}",
+   "to": "{state.phase === 'process_unknown' ? PROCESS_UNKNOWN_RECHECK : '主动断开 Codex'}"
+  },
+  {
+   "file": "apps/desktop/src/ActivityPanel.tsx",
+   "line": 279,
+   "from": "子进程退出状态未确认，后端已禁止建立新连接；可点击「复核子进程退出」再次检查。",
+   "to": "{PROCESS_UNKNOWN_TITLE}。系统已禁止建立新连接；可以点「{PROCESS_UNKNOWN_RECHECK}」再查一次。"
+  },
+  {
+   "file": "apps/desktop/src/ControlCenterNative.tsx",
+   "line": 85,
+   "from": "label: '状态未知 (Unknown)',",
+   "to": "label: '状态还不确定',"
+  },
+  {
+   "file": "apps/desktop/src/ControlCenterNative.tsx",
+   "line": 87,
+   "from": "detail: '子进程退出或停止状态未确认，已禁止重连与派工。',",
+   "to": "detail: PROCESS_UNKNOWN_DETAIL,"
+  },
+  {
+   "file": "apps/desktop/src/Desktop.tsx",
+   "line": 1178,
+   "from": "setError('子进程退出待确认，已禁止发起新连接')",
+   "to": "setError(PROCESS_UNKNOWN_LABEL)"
+  },
+  {
+   "file": "apps/desktop/src/harness.ts",
+   "line": 551,
+   "from": "title: '正在核验 Harness 能力契约',",
+   "to": "title: '正在确认运行环境',"
+  },
+  {
+   "file": "apps/desktop/src/harness.ts",
+   "line": 552,
+   "from": "detail: '尚未取得 harness_capabilities v1 响应，连接与发送入口保持锁定。',",
+   "to": "detail: '还没拿到运行环境的确认结果，连接与发送入口保持锁定。',"
+  },
+  {
+   "file": "apps/desktop/src/harness.ts",
+   "line": 559,
+   "from": "title: 'Harness 能力校验失败（已关闭入口）',",
+   "to": "title: '运行环境检查没有通过（已关闭入口）',"
+  },
+  {
+   "file": "apps/desktop/src/harness.ts",
+   "line": 560,
+   "from": "detail: capState.reason,",
+   "to": "detail: '运行环境检查没有通过，连接与发送入口保持锁定。',"
+  },
+  {
+   "file": "apps/desktop/src/harness.ts",
+   "line": 568,
+   "from": "title: 'Chat Only 能力未准入',",
+   "to": "title: 'Chat Only（纯文本对话）还没有准入',"
+  },
+  {
+   "file": "apps/desktop/src/harness.ts",
+   "line": 569,
+   "from": "detail: 'harness_capabilities 未声明 chatOnly.available=true，真实连接入口已禁用。',",
+   "to": "detail: '当前环境还没有开放真实连接入口。',"
+  },
+  {
+   "file": "apps/desktop/src/harness.ts",
+   "line": 577,
+   "from": "title: '严格 Medium IL 尚未独立验证',",
+   "to": "title: '更严格的运行模式还没有独立验证',"
+  },
+  {
+   "file": "apps/desktop/src/harness.ts",
+   "line": 578,
+   "from": "detail: 'strictMediumVerified=false：请在普通完整性独立目录中运行，严禁放宽 .codex 目录权限或依赖模拟审批绕过门禁。',",
+   "to": "detail: '请在普通目录中运行，不要放宽 .codex 目录权限，也不要用模拟审批绕过限制。',"
+  },
+  {
+   "file": "apps/desktop/src/harness.ts",
+   "line": 586,
+   "from": "? '仅支持 Windows 离线合成测试夹具（available=false），真实环境禁止工程文件读取与派发。'",
+   "to": "? '这个模式目前只能在 Windows 的离线测试环境里用，真实环境不能读工程文件，也不能派发任务。'"
+  },
+  {
+   "file": "apps/desktop/src/harness.ts",
+   "line": 587,
+   "from": ": '该执行配置在真实环境与后端均未准入（available=false）。'",
+   "to": ": '这个模式在真实环境里还不能用。'"
+  },
+  {
+   "file": "apps/desktop/src/harness.ts",
+   "line": 593,
+   "from": "detail: `${tierNote} 真实环境继续仅允许 Chat Only，发送入口已阻止。`,",
+   "to": "detail: `${tierNote} 真实环境目前只允许纯文本对话，发送入口已拦下。`,"
+  },
+  {
+   "file": "apps/desktop/src/harness.ts",
+   "line": 602,
+   "from": "title: '本地运行权限门禁阻断连接',",
+   "to": "title: '本地运行权限没有通过，连接被拦下',"
+  },
+  {
+   "file": "apps/desktop/src/harness.ts",
+   "line": 603,
+   "from": "detail: adapter.warning ?? '进程完整性或 installation_id 访问检查未通过。',",
+   "to": "detail: adapter.warning ?? '本地运行环境的访问检查没有通过。',"
+  },
+  {
+   "file": "apps/desktop/src/harness.ts",
+   "line": 618,
+   "from": "title: '未找到可用的 Codex Runtime 程序',",
+   "to": "title: '没有找到可用的 Codex 程序',"
+  },
+  {
+   "file": "apps/desktop/src/harness.ts",
+   "line": 619,
+   "from": "detail: '请确认桌面内置 CLI 或 LIBRAVION_CODEX_EXE 绝对路径后重启。',",
+   "to": "detail: '请确认桌面内置程序的位置，或 LIBRAVION_CODEX_EXE 的绝对路径，然后重启。',"
+  },
+  {
+   "file": "apps/desktop/src/harness.ts",
+   "line": 628,
+   "from": "title: '子进程树退出未确认（禁止重连）',",
+   "to": "title: '还没确认后台任务是否已结束（禁止重联）',"
+  },
+  {
+   "file": "apps/desktop/src/harness.ts",
+   "line": 629,
+   "from": "detail: 'Windows Job 活动计数或根进程退出尚未证实，宿主保留连接所有权；请复核子进程退出。',",
+   "to": "detail: '运行的任务是否已经结束还没有证实，系统先保留连接；请复核后台任务退出后再继续。',"
+  },
+  {
+   "file": "apps/desktop/src/harness.ts",
+   "line": 638,
+   "from": "title: '取消停止状态未知（Stop Unknown）',",
+   "to": "title: '取消操作的结果还不确定',"
+  },
+  {
+   "file": "apps/desktop/src/harness.ts",
+   "line": 648,
+   "from": "title: '检测到未授权原生工具活动（authorized=false）',",
+   "to": "title: '检测到未经允许的工具活动',"
+  },
+  {
+   "file": "apps/desktop/src/harness.ts",
+   "line": 649,
+   "from": "detail: '真实环境禁止工具与文件修改，宿主已按安全门禁拒绝并中止轮次；请核对原生记录后谨慎处理。',",
+   "to": "detail: '真实环境不允许工具和文件改动，这次请求已经被拦下并停止；请先核对记录再继续。',"
+  },
+  {
+   "file": "apps/desktop/src/runtime.ts",
+   "line": 403,
+   "from": "label: d?.pid ? `子进程已启动 (PID ${d.pid})` : '子进程已启动',",
+   "to": "label: PROCESS_STARTED_LABEL,"
+  },
+  {
+   "file": "apps/desktop/src/runtime.ts",
+   "line": 539,
+   "from": "return { label: '子进程退出未确认，禁止发起新连接', tone: 'warning', isUnknownKind: false }",
+   "to": "return { label: PROCESS_UNKNOWN_LABEL, tone: 'warning', isUnknownKind: false }"
+  },
+  {
+   "file": "apps/desktop/src/runtime.ts",
+   "line": 1258,
+   "from": "reason: '缺少原生终态或本地进程树退出证明，禁止重派、接管或重连。',",
+   "to": "reason: '还没确认这次操作是否已经结束，暂时不能重新派发、接管或重连。',"
+  },
+  {
+   "file": "apps/desktop/src/runtime.ts",
+   "line": 1503,
+   "from": "return '子进程提前退出'",
+   "to": "return PROCESS_EXITED_LABEL"
+  }
+ ],
+ "kodyBranch": {
+  "branch": "kody1126/Libravion:collab/macos-personal-delivery-001 @ 1f0def67a4bcb18a814612e4665c9c057e0e041d",
+  "files": [
+   "apps/desktop/src/HumanTerminal.tsx",
+   "apps/desktop/test/human-terminal.test.mjs"
+  ],
+  "patch": "docs/delivery/evidence/meridian-visual/workflow-plain-copy.patch",
+  "findings": [
+   {
+    "line": 10,
+    "from": "unknown: '进程待核对'",
+    "to": "unknown: '待确认'"
+   },
+   {
+    "line": 18,
+    "from": "系统 shell 已退出，退出码 N。",
+    "to": "终端已退出，退出码 N。"
+   },
+   {
+    "line": 19,
+    "from": "系统 shell 收到信号 N 后退出。",
+    "to": "终端被信号 N 打断后退出。"
+   },
+   {
+    "line": 19,
+    "from": "尚未确认系统 shell 是否已退出。",
+    "to": "还没确认终端是否已退出。"
+   },
+   {
+    "line": 20,
+    "from": "原进程组中仍有进程。",
+    "to": "还有程序在运行。"
+   },
+   {
+    "line": 21,
+    "from": "原进程组已清空，其他后代进程状态未知。",
+    "to": "这次运行的程序都结束了，但有些后台程序的状态还不确定。"
+   },
+   {
+    "line": 21,
+    "from": "后代进程状态未知。",
+    "to": "后台程序的状态还不确定。"
+   },
+   {
+    "line": 22,
+    "from": "检查时仍有子进程存在。请先保存工作。",
+    "to": "还有程序没结束。请先保存你的工作。"
+   },
+   {
+    "line": 23,
+    "from": "本次运行期间曾检测到 shell 创建子进程。",
+    "to": "这次运行里还启动过额外的后台程序。"
+   },
+   {
+    "line": 29,
+    "from": "已检测到系统重启。核对后可解除互锁，请另行检查之前的文件改动。",
+    "to": "检测到 Mac 重启过。核对后可以解除限制；之前改过的文件请再确认一遍。"
+   },
+   {
+    "line": 225,
+    "from": "适配面板",
+    "to": "适应面板大小"
+   },
+   {
+    "line": 166,
+    "from": "<button className=\"human-terminal-toggle\"",
+    "to": "<button type=\"button\" className=\"human-terminal-toggle\""
+   }
+  ],
+  "assertions": [
+   "human-terminal.test.mjs 的三处字符串断言改指新的说法，语义不变：后代进程状态未知 → 后台程序的状态还不确定；创建子进程 → 还启动过额外的后台程序；尚未确认系统 shell → 还没确认终端是否已退出。"
+  ],
+  "verified": {
+   "applied": "git apply --check 通过，git apply 无冲突",
+   "tests": "541 / 541",
+   "typecheck": "pass",
+   "build": "pass",
+   "worktree": "在 FETCH_HEAD 的独立工作树上验证，双方分支都没有被改写。"
+  }
+ }
+}

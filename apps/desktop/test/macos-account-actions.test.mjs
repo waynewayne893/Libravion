@@ -195,7 +195,7 @@ test('invalidating an unread account rejects a late response and requires a new 
     onReconnectAgent: async () => { connects++; return 'disconnectUnknown' },
     codexRuntime: { connected: true, epoch: null, hasModels: false, blocked: false },
   }))
-  assert.match(textOf(root()), /账号已变化/)
+  assert.match(textOf(root()), /连接待核对/)
   assert.equal(connects, 0)
   await click(byText('重新核对连接'))
   assert.equal(connects, 1)

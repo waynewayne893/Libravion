@@ -5,6 +5,13 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
+#[cfg(target_os = "macos")]
+#[path = "mac_antigravity_tests.rs"]
+mod mac_antigravity_tests;
+
+#[path = "book_tests.rs"]
+mod book_tests;
+
 static NEXT: AtomicU64 = AtomicU64::new(1);
 
 fn temp_root(name: &str) -> PathBuf {
@@ -640,8 +647,70 @@ fn auto_start_failure_of_one_agent_does_not_block_the_other() {
 }
 
 #[test]
+fn status_cannot_start_a_process_while_the_updater_owns_admission() {
+    let h = host_for("status-updater-hold", "normal");
+    let updates = crate::updates::test_service();
+    let live = ok(&h, json!({"op":"connect","agent":"dsh"}));
+    let attempts = live["agents"]["dsh"]["startAttempts"].clone();
+    assert_eq!(attempts, 1);
+    h.inner.lock().unwrap().connections["dsh"].job.terminate().unwrap();
+    let hold = updates.acquire_update_hold().unwrap();
+    let mut observed_dead = false;
+    for _ in 0..200 {
+        let view = h.handle_ipc(Request::Status {}, |_| panic!("unexpected stream")).unwrap();
+        assert_eq!(view["agents"]["dsh"]["startAttempts"], attempts, "poll must not launch");
+        if view["agents"]["dsh"]["connected"] == false {
+            observed_dead = true;
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(25));
+    }
+    assert!(observed_dead, "fixture did not exit");
+    for _ in 0..3 {
+        assert!(h.reconnect_lost(&updates).is_err());
+        let s = ok(&h, json!({"op":"status"}));
+        assert_eq!(s["reconnectPending"], true);
+        assert_eq!(s["agents"]["dsh"]["startAttempts"], attempts);
+        assert_eq!(s["agents"]["dsh"]["autoReconnectUsed"], false);
+    }
+    drop(hold);
+    // Observation stays passive even after admission reopens.
+    let s = ok(&h, json!({"op":"status"}));
+    assert_eq!(s["agents"]["dsh"]["startAttempts"], attempts);
+    let s = h.reconnect_lost(&updates).unwrap();
+    assert_eq!(s["reconnectPending"], false);
+    assert_eq!(s["agents"]["dsh"]["startAttempts"], 2);
+    assert_eq!(s["agents"]["dsh"]["connected"], true);
+    let s = h.reconnect_lost(&updates).unwrap();
+    assert_eq!(s["agents"]["dsh"]["startAttempts"], 2);
+    assert!(h.close());
+}
+
+#[test]
+fn pending_recovery_cannot_override_disconnect_or_shutdown() {
+    let updates = crate::updates::test_service();
+    for closing in [false, true] {
+        let h = host_for("lost-veto", "normal");
+        ok(&h, json!({"op":"connect","agent":"dsh"}));
+        h.inner.lock().unwrap().connections["dsh"].job.terminate().unwrap();
+        assert_eq!(wait_until_disconnected(&h, "dsh")["reconnectPending"], true);
+        if closing {
+            assert!(h.close());
+        } else {
+            ok(&h, json!({"op":"disconnect","agent":"dsh"}));
+        }
+        let s = h.reconnect_lost(&updates).unwrap();
+        assert_eq!(s["reconnectPending"], false);
+        assert_eq!(s["agents"]["dsh"]["startAttempts"], 1);
+        assert_eq!(s["agents"]["dsh"]["connected"], false);
+        assert_eq!(s["agents"]["dsh"]["autoReconnectUsed"], false);
+    }
+}
+
+#[test]
 fn confirmed_idle_exit_gets_one_limited_reconnect_and_no_resend() {
     let root = temp_root("auto-reconnect");
+    let updates = crate::updates::test_service();
     let h = host_at(&root, "normal");
     let s = ok(&h, json!({"op":"autoStart"}));
     let first_rt = s["agents"]["dsh"]["runtime"].as_str().unwrap().to_string();
@@ -655,6 +724,9 @@ fn confirmed_idle_exit_gets_one_limited_reconnect_and_no_resend() {
     let mut s = json!(null);
     for _ in 0..100 {
         s = ok(&h, json!({"op":"status"}));
+        if s["reconnectPending"] == true {
+            s = h.reconnect_lost(&updates).unwrap();
+        }
         if s["agents"]["dsh"]["connected"] == true
             && s["agents"]["dsh"]["runtime"].as_str() != Some(first_rt.as_str())
         {
@@ -704,6 +776,10 @@ fn unknown_turn_survives_manual_reconnect_without_locking_new_session() {
     assert!(s["agents"]["dsh"]["lastError"].as_str().unwrap().contains("未决轮次"));
     let s = ok(&h, json!({"op":"status"}));
     assert_eq!(s["agents"]["dsh"]["connected"], false, "locked loss must never auto reconnect");
+    assert_eq!(s["reconnectPending"], false);
+    let maintained = h.reconnect_lost(&crate::updates::test_service()).unwrap();
+    assert_eq!(maintained["agents"]["dsh"]["connected"], false);
+    assert_eq!(maintained["agents"]["dsh"]["startAttempts"], s["agents"]["dsh"]["startAttempts"]);
     let s = ok(&h, json!({"op":"connect","agent":"dsh"}));
     assert_eq!(s["agents"]["dsh"]["connected"], true);
     assert_eq!(s["sessions"][0]["locked"], true);
@@ -732,6 +808,32 @@ fn manual_disconnect_stays_stopped_and_manual_connect_resets_recovery() {
     assert_eq!(s["agents"]["dsh"]["connected"], true);
     assert_eq!(s["agents"]["dsh"]["manualDisconnect"], false);
     assert_eq!(s["agents"]["dsh"]["autoReconnectUsed"], false);
+}
+
+#[test]
+fn agy_quota_is_scoped_to_the_selected_runtime_and_removed_on_disconnect() {
+    let h = host_for("quota-reconnect", "normal");
+    ok(&h, json!({"op":"connect","agent":"antigravity"}));
+    let agent = PreviewAgent::Antigravity;
+    {
+        let mut inner=h.inner.lock().unwrap();
+        let id=inner.connections.get(agent.key()).unwrap().runtime_id.clone();
+        let install=json!({"isolation":{"quotaAllowed":true}});
+        let mut sample=json!({"status":"ok","runtimeId":"other","detail":"previous","buckets":[]});
+        inner.quota.insert(agent.key().to_string(),sample.clone());
+        assert_ne!(h.agent_view(&inner,agent,install.clone())["quota"]["status"], "ok");
+        sample["runtimeId"]=json!(id);
+        inner.quota.insert(agent.key().to_string(),sample);
+        assert_eq!(h.agent_view(&inner,agent,install)["quota"]["status"],"ok");
+        assert_ne!(h.agent_view(&inner,agent,json!({}))["quota"]["status"],"ok");
+    }
+    let stale = call(&h, json!({"op":"quota","agent":"antigravity","expectedRuntime":"other"})).unwrap_err();
+    assert!(stale.contains("连接已变化"));
+    assert!(h.inner.lock().unwrap().quota.contains_key(agent.key()));
+    ok(&h, json!({"op":"disconnect","agent":"antigravity"}));
+    assert!(!h.inner.lock().unwrap().quota.contains_key(agent.key()));
+    let next=ok(&h, json!({"op":"connect","agent":"antigravity"}));
+    assert!(!next["agents"]["antigravity"]["quota"].to_string().contains("previous"));
 }
 
 #[test]
@@ -1268,11 +1370,16 @@ fn update_probe_sees_active_preview_mailbox_without_spawning_a_peer() {
     let host = Host::new(temp_root("update-probe")).with_no_provider(true);
     assert!(host.active_tasks().is_empty());
     *host.active.lock().unwrap() = Some(Active {
+        workflow: false,
         agent: "dsh".into(),
         id: "synthetic-session".into(),
         request: "dsh-1".into(),
         cancel: false,
     });
+    assert!(!host.request_workflow_stop(
+        crate::provider_driver::Provider::DeepSeekHarness, "synthetic-session", "dsh-1",
+    ));
+    assert!(!host.active.lock().unwrap().as_ref().unwrap().cancel);
     let tasks = host.active_tasks();
     assert!(
         tasks.iter().any(|task| task.contains("Preview Agent 任务正在运行")),
@@ -1641,6 +1748,9 @@ fn cursor_grok_build_is_unified_supports_both_clis_and_rejects_ide_wrappers() {
     assert_eq!(CursorCliKind::Grok.status_args(), &["models"]);
     assert!(p_grok.blocked_reason.is_none());
 
+    assert!(!is_harmless_metadata_frame(&json!({"jsonrpc":"2.0","method":"_x.ai/auth/changed","params":{}})));
+    assert!(!is_harmless_metadata_frame(&json!({"jsonrpc":"2.0","method":"mcode/session/permissions","params":{}})));
+    assert!(!is_harmless_metadata_frame(&json!({"jsonrpc":"2.0","method":"_x.ai/session/setup","result":{},"params":{}})));
     assert!(is_harmless_metadata_frame(&json!({"jsonrpc":"2.0","method":"_x.ai/mcp/servers_updated","params":{}})));
     assert!(is_harmless_metadata_frame(&json!({"jsonrpc":"2.0","method":"_x.ai/session/setup","params":{"phase":"auth"}})));
     assert!(!is_harmless_metadata_frame(&json!({"jsonrpc":"2.0","id":1,"method":"session/request_permission","params":{}})));
@@ -1778,6 +1888,61 @@ fn s01t1_late_terminal_reconciles_the_same_stream_without_resending_and_unlocks(
     assert_eq!(continued["sessions"][0]["locked"], false);
     assert_eq!(peer_prompt_count(&h.root, "dsh"), 2);
     assert!(h.close());
+}
+
+#[test]
+fn selection_echo_is_not_a_grant_and_must_match_session_and_response() {
+    for (scenario, valid) in [
+        ("selection-echo-same", true),
+        ("selection-echo-conflict", false),
+        ("selection-echo-foreign", false),
+    ] {
+        let h = host_for(scenario, scenario);
+        let agent = "antigravity";
+        ok(&h, json!({"op":"connect","agent":agent}));
+        let original = ok(&h, json!({"op":"new","agent":agent}));
+        let id = &original["createdSessionId"];
+        let changed = call(&h, json!({
+            "op":"select","agent":agent,"id":id,"key":"thought_level","value":"low"
+        }));
+        assert_eq!(changed.is_ok(), valid, "{scenario}");
+        let status = ok(&h, json!({"op":"status"}));
+        if valid {
+            assert_eq!(status["sessions"][0]["effort"], "low");
+        } else {
+            assert_ne!(status["sessions"][0]["effort"], "low");
+            assert!(call(&h, json!({"op":"send","agent":agent,"id":id,
+                "request":original["agents"][agent]["next"],"text":"must not send"})).is_err());
+        }
+        assert_eq!(peer_prompt_count(&h.root, agent), 0);
+        assert!(h.close());
+    }
+}
+
+#[test]
+fn filtered_prompt_cannot_hide_a_change_of_config_or_mode() {
+    for text in ["config-during-answer", "mode-during-answer"] {
+        let h = host_for(text, "normal");
+        ok(&h, json!({"op":"connect","agent":"antigravity"}));
+        let created = ok(&h, json!({"op":"new","agent":"antigravity"}));
+        let id = &created["createdSessionId"];
+        let request = &created["agents"]["antigravity"]["next"];
+        let mut frames = Vec::new();
+        let cmd = parse_for(&h, json!({
+            "op":"send","agent":"antigravity","id":id,"request":request,"text":text
+        }));
+        assert!(h.handle(cmd, |frame| frames.push(frame)).is_err(), "{text}");
+        assert!(!json!(frames).to_string().contains("UNTRUSTED_AFTER_CHANGE"));
+        assert!(frames.iter().any(|frame| frame["kind"] == "unknown"));
+        assert!(!frames.iter().any(|frame| frame["kind"] == "committed"));
+        let status = ok(&h, json!({"op":"status"}));
+        assert_eq!(status["agents"]["antigravity"]["blocked"], true);
+        assert_eq!(status["sessions"][0]["history"][0]["state"], "unknown");
+        assert_eq!(status["sessions"][0]["locked"], true);
+        assert!(call(&h, json!({"op":"reconcile","agent":"antigravity","id":id,"request":request})).is_err());
+        assert_eq!(peer_prompt_count(&h.root, "antigravity"), 1);
+        assert!(h.close());
+    }
 }
 
 #[test]
@@ -2145,11 +2310,19 @@ fn ws03a_completed_turn_without_outcome_or_bad_identity_downgrades_and_locks() {
     std::fs::write(&path, serde_json::to_vec(&book).unwrap()).unwrap();
     let loaded = load_book(&path).unwrap();
     assert_eq!(loaded.sessions.len(), 7);
+    let host = host_at(&dir, "normal");
+    let original = std::fs::read(&path).unwrap();
     for session in &loaded.sessions {
         assert_eq!(session.turns[0].state, "unknown", "{}", session.id);
         assert!(!session.turns[0].reconciled, "{}", session.id);
         assert!(session_locked(session), "{}", session.id);
+        let view = host.session_view(&host.inner.lock().unwrap(), session);
+        let row = &view["history"][0];
+        assert_eq!(row["state"], "unknown");
+        assert_eq!(row["prompt"], session.turns[0].prompt);
+        assert!(row["outcome"].is_null(), "untrusted outcome surfaced in {}", session.id);
     }
+    assert_eq!(std::fs::read(&path).unwrap(), original);
     let _ = std::fs::remove_dir_all(dir);
 }
 
@@ -2272,6 +2445,11 @@ fn ws03a_valid_completed_and_notsent_turns_survive_atomic_roundtrip() {
     assert!(!session_locked(&loaded.sessions[0]));
     assert_eq!(loaded.sessions[0].turns[0].state, "completed");
     assert_eq!(loaded.sessions[0].turns[1].state, "notSent");
+    let host = host_at(&dir, "normal");
+    let view = host.session_view(&host.inner.lock().unwrap(), &loaded.sessions[0]);
+    assert_eq!(view["history"][0]["outcome"]["text"], "world");
+    assert_eq!(view["history"][1]["state"], "notSent");
+    assert!(view["history"][1]["outcome"].is_null());
     let _ = std::fs::remove_dir_all(dir);
 }
 
@@ -2663,3 +2841,6 @@ fn ws03a_r3_host_send_pre_rename_and_post_rename_dir_sync_consistency() {
 
 #[path = "session_lifecycle_tests.rs"]
 mod session_lifecycle;
+
+#[path = "workflow_recovery_tests.rs"]
+mod workflow_recovery;

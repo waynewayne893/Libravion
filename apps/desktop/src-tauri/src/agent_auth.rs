@@ -39,6 +39,9 @@ use std::thread;
 use std::time::{Duration, Instant};
 use tauri::{State, WebviewWindow};
 
+#[cfg(target_os = "macos")]
+pub(crate) mod mac_antigravity;
+
 pub const SCHEMA: u64 = 1;
 const PROBE_TIMEOUT: Duration = Duration::from_secs(8);
 const MINIMAX_PROBE_TIMEOUT: Duration = Duration::from_secs(30);
@@ -181,6 +184,8 @@ impl ActiveLogin {
 }
 
 struct Inner {
+    #[cfg(target_os = "macos")]
+    mac_agy: Option<mac_antigravity::Subscription>,
     ticket_seq: u64,
     snapshot_seq: u64,
     // Local attempt number only. Never expose the vendor's login identifier.
@@ -245,6 +250,8 @@ impl Host {
             agy_login_status_safe,
             cancel_wait: CANCEL_EXIT_WAIT,
             inner: Arc::new(Mutex::new(Inner {
+                #[cfg(target_os = "macos")]
+                mac_agy: None,
                 ticket_seq: 0,
                 snapshot_seq: 0,
                 codex_attempt: 0,
@@ -267,6 +274,19 @@ impl Host {
             .lock()
             .ok()
             .and_then(|inner| inner.records.get(agent.key()).cloned())
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn replace_agy_binding(&self, save: impl FnOnce() -> crate::Ipc<()>) -> crate::Ipc<()> {
+        let key = AuthAgent::Antigravity.key();
+        let mut inner = self.inner.try_lock().map_err(|_| "busy")?;
+        if self.no_provider || inner.closed { return Err("restricted".into()); }
+        if inner.update_holds > 0 || !inner.jobs.is_empty() { return Err("busy".into()); }
+        save()?;
+        inner.mac_agy = None;
+        inner.records.insert(key.into(), AuthRecord::initial());
+        inner.flows.insert(key.into(), LoginFlowState::default());
+        Ok(())
     }
 
     #[cfg(test)]

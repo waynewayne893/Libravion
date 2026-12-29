@@ -31,6 +31,11 @@ impl Registry {
 
 impl Core {
     pub(crate) fn send_checked(&self, req: Request) -> std::result::Result<(), serde_json::Value> {
+        self.send_admitted(req, None)
+    }
+
+    pub(crate) fn send_admitted(&self, req: Request, admission: Option<&mut crate::workflow::Admission>)
+        -> std::result::Result<(), serde_json::Value> {
         use serde_json::json;
         self.guard().map_err(|e| {
             let reason = if e == "Codex 正忙" { "busy" } else { "runtime" };
@@ -39,7 +44,7 @@ impl Core {
         // Only the host can attest that execution failed before reservation.
         // A dropped IPC response or any failure after it remains uncertain.
         let mut reserved = false;
-        self.execute_tracked(req, &mut reserved).map_err(|e| {
+        self.execute_tracked(req, &mut reserved, admission).map_err(|e| {
             if reserved {
                 return json!(e.to_string());
             }
@@ -59,10 +64,21 @@ impl Core {
 
     #[cfg(test)]
     pub fn execute(&self, req: Request) -> Result<()> {
-        self.execute_tracked(req, &mut false)
+        self.execute_tracked(req, &mut false, None)
     }
 
-    fn execute_tracked(&self, req: Request, reserved: &mut bool) -> Result<()> {
+    // Same in-memory fixture path as execute(), with an actual workflow
+    // admission. No new IPC or alternate production authorization.
+    #[cfg(test)]
+    pub(crate) fn execute_synthetic_workflow(&self, req: Request, admission: &mut crate::workflow::Admission) -> Result<()> {
+        self.execute_tracked(req, &mut false, Some(admission))
+    }
+
+    fn execute_tracked(&self, req: Request, reserved: &mut bool,
+        mut admission: Option<&mut crate::workflow::Admission>) -> Result<()> {
+        if req.prompt.contains(crate::workflow::HEADER) != admission.is_some() {
+            return Err(crate::workflow::CHANGED.into());
+        }
         let mut registry = self.registry.try_lock().map_err(|_| "Codex 正忙，未排队")?;
         registry.identify(&req.runtime_id)?;
         let s = registry.connection(req.catalog_epoch)?;
@@ -71,6 +87,15 @@ impl Core {
             db.check_request(&req.request_id, &req.prompt)?;
             (db.thread(req.session)?, db.last_turn(req.session)?)
         };
+        if let Some(gate) = admission.as_deref_mut() {
+            gate.admit(crate::workflow::Send {
+                agent: crate::provider_driver::Provider::Codex,
+                session: &req.session.to_string(),
+                request: &req.request_id,
+                prompt: &req.prompt,
+                stamp: &crate::workflow::hash((&req.runtime_id, req.catalog_epoch, &req.model, &req.effort))?,
+            })?;
+        }
         s.events.scope(req.session, &req.request_id);
         s.events.thread = thread.clone();
         s.events.emit("session.checking");
@@ -82,16 +107,29 @@ impl Core {
             } else {
                 s.events.emit("thread.started");
             }
-            let id = self.db()?.reserve(
+            let mut db = self.db()?;
+            if let Some(gate) = admission.as_deref() {
+                gate.before_codex_turn(&db)?;
+            }
+            // History and project checks can overlap a rolling quota update.
+            s.require_current_billing()?;
+            let mut reserve = || db.reserve(
                 req.session,
                 &p.thread_id,
                 &req.model,
                 p.requested_effort.as_deref(),
                 p.effective_effort.as_deref(),
                 &req.prompt,
-                Some(&req.runtime_id),
+                Some((&req.runtime_id, req.catalog_epoch)),
                 Some(&req.request_id),
-            )?;
+            );
+            let id = if admission.is_some() {
+                self.control.reserve_workflow(
+                    &req.runtime_id, req.session, &req.request_id, &p.thread_id, reserve,
+                )?
+            } else {
+                reserve()?
+            };
             Ok((p, id))
         })();
         let (p, id) = match prepared {
@@ -136,9 +174,25 @@ impl Core {
                     .db()
                     .map_err(|e| e.into())
                     .and_then(|db| db.finish(id, None));
-                s.events.emit("turn.unknown");
-                registry.close(if cancelled { "cancel" } else { "unknown" })?;
+                let proof = e.downcast_ref::<crate::native::turn_outcome::Unsuccessful>()
+                    .filter(|proof| {
+                        let b = &proof.binding;
+                        marked.is_ok()
+                            && b.runtime_id == req.runtime_id && b.session_id == req.session
+                            && b.request_id == req.request_id && b.thread_id == p.thread_id
+                            && s.events.binding().as_ref() == Some(b)
+                            && (!cancelled || (cfg!(windows) && s.stop.terminated))
+                    });
+                if proof.is_none() {
+                    s.events.emit("turn.unknown");
+                }
+                let reason = if cancelled { "cancel" } else if proof.is_some() { "failure" } else { "unknown" };
+                registry.close(reason)?;
                 marked?;
+                if let Some(proof) = proof {
+                    self.db()?.record_unsuccessful(id, proof, cancelled)?;
+                    return Err(format!("{e}，请新建会话继续").into());
+                }
                 Err(format!("{e}，请先核对原生轮次").into())
             }
         }

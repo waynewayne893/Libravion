@@ -13,7 +13,10 @@ export function projectLabels(projects: readonly SearchProject[]) {
   for (const ids of names.values()) {
     if (ids.length > 1) ids.sort((a, b) => a - b).forEach((id, i) => ranks.set(id, i + 1))
   }
-  return projects.map(({ id, name }) => ({ id, name: ranks.has(id) ? name + ' · ' + ranks.get(id) : name }))
+  return projects.map(({ id, name, archived }) => ({
+    id, name: ranks.has(id) ? name + ' · ' + ranks.get(id) : name,
+    ...(archived === true ? { archived: true } : {}),
+  }))
 }
 
 export function sessionBranches(projects: readonly SearchProject[], sessions: readonly UnifiedSession[]) {
@@ -25,7 +28,7 @@ export function sessionBranches(projects: readonly SearchProject[], sessions: re
     list.push({ session, label: hit.duplicateNumber ? hit.title + ' · ' + hit.duplicateNumber : hit.title })
     branches.set(session.projectId, list)
   })
-  const roots: { id: number | null; name: string }[] = [{ id: null, name: '独立会话' }, ...projects]
+  const roots: { id: number | null; name: string; archived?: boolean }[] = [{ id: null, name: '独立会话' }, ...projects]
   // A partial project snapshot must not turn an orphan into a personal chat.
   const known = new Set(roots.map(row => row.id))
   for (const id of branches.keys()) if (!known.has(id)) roots.push({ id, name: '项目暂不可用' })

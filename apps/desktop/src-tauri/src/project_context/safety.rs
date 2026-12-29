@@ -3,7 +3,7 @@
 //! their own file APIs. Mentioning a filename does not authorize opening it.
 use crate::Result;
 
-fn assigned_secret(lower: &str) -> bool {
+fn assigned_secret(lower: &str, sections: bool) -> bool {
     // Check the key at a separator, including JSON quoting, env prefixes,
     // camelCase and Markdown/code formatting. A label with no value is common
     // in engineering prose, as are TypeScript field declarations.
@@ -45,7 +45,7 @@ fn assigned_secret(lower: &str) -> bool {
         let tail = raw.trim_start();
         if tail.is_empty()
             || tail.starts_with(['，', '。', '、', '；', '）', '】', ',', ';', ')', '}', ']'])
-            || (raw.starts_with('\n') && starts_section(tail))
+            || (sections && raw.starts_with('\n') && starts_section(tail))
         {
             return false;
         }
@@ -163,6 +163,16 @@ fn secret_value(lower: &str) -> bool {
 }
 
 pub(crate) fn safe_text(text: &str, limit: usize) -> Result<()> {
+    check(text, limit, false)
+}
+
+// Section boundaries are meaningful only for structured documents whose
+// individual values are also checked independently by safe_text.
+pub(super) fn sectioned(text: &str, limit: usize) -> Result<()> {
+    check(text, limit, true)
+}
+
+fn check(text: &str, limit: usize, sections: bool) -> Result<()> {
     if text.trim().is_empty() || text.len() > limit {
         return Err(format!("内容为空或超过 {limit} 字节，请精简后再试。").into());
     }
@@ -220,7 +230,7 @@ pub(crate) fn safe_text(text: &str, limit: usize) -> Result<()> {
         || lower
             .match_indices("bearer")
             .any(|(i, _)| lower[i + 6..].starts_with(char::is_whitespace))
-        || assigned_secret(&lower)
+        || assigned_secret(&lower, sections)
         || protected_path(&lower)
         || secret_value(&lower)
     {
@@ -251,6 +261,9 @@ mod tests {
             assert!(safe_text(ok, 4096).is_ok(), "{ok}");
         }
         for bad in [
+            "password:\n## synthetic-value",
+            "api_key:\n本次任务\nfixture",
+            "token:\n目标与背景 · fixture",
             "OPENAI_API_KEY=fixture",
             "refreshToken : fixture",
             "token: `fixture`",

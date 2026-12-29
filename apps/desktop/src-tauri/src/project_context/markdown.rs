@@ -23,7 +23,7 @@ pub(super) fn render(rows: &[Entry]) -> Result<String> {
             row.id, row.version
         ));
     }
-    safe_text(&text, document::MAX_FILE)?;
+    crate::project_context::safety::sectioned(&text, document::MAX_FILE)?;
     Ok(text)
 }
 
@@ -163,7 +163,7 @@ fn plain(text: &str) -> Result<Vec<Section>> {
 }
 
 fn parse(text: &str) -> Result<Vec<Section>> {
-    safe_text(text, document::MAX_FILE)?;
+    crate::project_context::safety::sectioned(text, document::MAX_FILE)?;
     let text = normalize(text);
     let mut sections = Vec::new();
     if text.lines().next() == Some(TITLE) {

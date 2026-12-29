@@ -5,12 +5,17 @@
 //! https://api.githubcopilot.com/mcp/x/issues/readonly
 //!
 //! This module implements the local project/repository/tool gate and the official
-//! `tools/call` envelope for `list_issues`. The live transport is a small
+//! inventory check and one approved read. The live transport is a small
 //! Streamable HTTP MCP client for the official remote endpoint. It reads the
 //! already-authenticated GitHub CLI session in-process through `gh auth token`
 //! (never stored, logged or sent to the WebView). A deterministic local fixture
 //! remains available for offline verification. OAuth onboarding and a generic
 //! credential manager are not implemented here.
+
+mod discovery;
+#[cfg(test)]
+mod discovery_tests;
+mod evidence;
 
 use crate::store::Store;
 use rusqlite::{params, OptionalExtension};
@@ -99,7 +104,7 @@ pub struct PullRequestRow {
     pub number: u64,
     pub title: String,
     pub state: String,
-    pub draft: bool,
+    pub draft: Option<bool>,
     pub author: Option<String>,
     pub updated_at: Option<String>,
 }
@@ -120,7 +125,7 @@ pub struct PullRequestListResult {
 pub struct BranchRow {
     pub name: String,
     pub sha: String,
-    pub protected: bool,
+    pub protected: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -162,6 +167,13 @@ pub enum GithubReadResult {
     PullRequests(PullRequestListResult),
     Branches(BranchListResult),
     Commits(CommitListResult),
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct VerifiedRead {
+    #[serde(flatten)]
+    read: GithubReadResult,
+    discovery: discovery::Discovery,
 }
 
 #[derive(Debug, Deserialize)]
@@ -653,7 +665,7 @@ fn read_tool_endpoint(tool: &str) -> Option<&'static str> {
 
 /// The single call-time gate. A binding is not authorization: project existence,
 /// explicit per-project opt-in, target repository equality in both places, and
-/// the one-tool allowlist are all checked here, before any transport is called.
+/// the five-tool allowlist are all checked here, before any transport is called.
 pub fn authorize_call(
     store: &Store,
     request: &ToolCallRequest,
@@ -816,30 +828,31 @@ fn parse_issue_row(item: &Value) -> Result<IssueRow, GateError> {
     let number = obj
         .get("number")
         .and_then(Value::as_u64)
-        .filter(|number| *number > 0)
+        .filter(|number| (1..=evidence::MAX_NUMBER).contains(number))
         .ok_or_else(|| invalid_response("Issue 缺少 number"))?;
     let title = obj
         .get("title")
         .and_then(Value::as_str)
-        .map(str::to_owned)
+        .map(|value| evidence::display(value, 2048, false))
         .ok_or_else(|| invalid_response("Issue 缺少 title"))?;
-    let state = obj.get("state").and_then(Value::as_str).unwrap_or("UNKNOWN").to_owned();
+    let state = evidence::state(obj.get("state").and_then(Value::as_str));
     let author = obj
         .get("user")
         .and_then(Value::as_object)
         .and_then(|user| user.get("login"))
         .and_then(Value::as_str)
-        .map(str::to_owned);
+        .map(evidence::label);
     let labels = obj
         .get("labels")
         .and_then(Value::as_array)
         .map(|labels| {
             labels
                 .iter()
+                .take(100)
                 .filter_map(|label| match label {
-                    Value::String(name) => Some(name.clone()),
+                    Value::String(name) => Some(evidence::label(name)),
                     Value::Object(map) => {
-                        map.get("name").and_then(Value::as_str).map(str::to_owned)
+                        map.get("name").and_then(Value::as_str).map(evidence::label)
                     }
                     _ => None,
                 })
@@ -849,18 +862,15 @@ fn parse_issue_row(item: &Value) -> Result<IssueRow, GateError> {
     let updated_at = obj
         .get("updated_at")
         .and_then(Value::as_str)
-        .map(str::to_owned);
+        .map(evidence::label);
     Ok(IssueRow { number, title, state, author, labels, updated_at })
 }
 
 fn tool_result_payload(result: &Value) -> Result<Value, GateError> {
-    if result.get("isError").and_then(Value::as_bool) == Some(true) {
-        let text = content_text(result)
-            .unwrap_or_else(|| "GitHub MCP 工具返回错误".to_owned())
-            .chars()
-            .take(500)
-            .collect::<String>();
-        return Err(GateError::new("transport_error", format!("GitHub MCP 工具返回错误：{text}")));
+    match result.get("isError") {
+        Some(Value::Bool(true)) => return Err(GateError::new("transport_error", "GitHub MCP 工具返回错误")),
+        None | Some(Value::Bool(false)) => {}
+        _ => return Err(invalid_response("GitHub MCP 错误标记无效")),
     }
     let payload = if let Some(structured) = result
         .get("structuredContent")
@@ -869,7 +879,7 @@ fn tool_result_payload(result: &Value) -> Result<Value, GateError> {
         structured.clone()
     } else if let Some(text) = content_text(result) {
         serde_json::from_str(&text)
-            .map_err(|e| invalid_response(format!("GitHub MCP text 内容不是 JSON：{e}")))?
+            .map_err(|_| invalid_response("GitHub MCP text 内容不是 JSON"))?
     } else {
         return Err(invalid_response("GitHub MCP 响应缺少 structuredContent 或 text 内容"));
     };
@@ -892,11 +902,12 @@ fn parse_issue_list_result(result: &Value) -> Result<(Vec<IssueRow>, Option<u64>
 }
 
 fn optional_text(value: &Value, key: &str) -> Option<String> {
-    value.get(key).and_then(Value::as_str).map(str::to_owned)
+    value.get(key).and_then(Value::as_str).map(evidence::label)
 }
 
 fn valid_object_sha(value: &str) -> bool {
     matches!(value.len(), 40 | 64) && value.bytes().all(|b| b.is_ascii_hexdigit())
+        && value.bytes().any(|b| b != b'0')
 }
 
 fn parse_pull_request_row(item: &Value) -> Result<PullRequestRow, GateError> {
@@ -906,21 +917,21 @@ fn parse_pull_request_row(item: &Value) -> Result<PullRequestRow, GateError> {
     let number = obj
         .get("number")
         .and_then(Value::as_u64)
-        .filter(|number| *number > 0)
+        .filter(|number| (1..=evidence::MAX_NUMBER).contains(number))
         .ok_or_else(|| invalid_response("Pull Request 缺少 number"))?;
     let title = obj
         .get("title")
         .and_then(Value::as_str)
-        .map(str::to_owned)
+        .map(|value| evidence::display(value, 2048, false))
         .ok_or_else(|| invalid_response("Pull Request 缺少 title"))?;
-    let state = optional_text(item, "state").unwrap_or_else(|| "unknown".to_owned());
-    let draft = obj.get("draft").and_then(Value::as_bool).unwrap_or(false);
+    let state = evidence::state(obj.get("state").and_then(Value::as_str));
+    let draft = obj.get("draft").and_then(Value::as_bool);
     let author = obj
         .get("user")
         .and_then(Value::as_object)
         .and_then(|user| user.get("login"))
         .and_then(Value::as_str)
-        .map(str::to_owned);
+        .map(evidence::label);
     let updated_at = optional_text(item, "updated_at");
     Ok(PullRequestRow { number, title, state, draft, author, updated_at })
 }
@@ -939,8 +950,9 @@ fn parse_branch_row(item: &Value) -> Result<BranchRow, GateError> {
     let name = obj
         .get("name")
         .and_then(Value::as_str)
-        .filter(|name| !name.is_empty())
-        .map(str::to_owned)
+        .filter(|name| !name.is_empty() && !name.chars().any(char::is_control)
+            && crate::project_context::safe_text(name, 1024).is_ok())
+        .map(String::from)
         .ok_or_else(|| invalid_response("分支缺少 name"))?;
     let sha = obj
         .get("sha")
@@ -948,7 +960,7 @@ fn parse_branch_row(item: &Value) -> Result<BranchRow, GateError> {
         .filter(|sha| valid_object_sha(sha))
         .map(|sha| sha.to_ascii_lowercase())
         .ok_or_else(|| invalid_response("分支缺少有效 sha"))?;
-    let protected = obj.get("protected").and_then(Value::as_bool).unwrap_or(false);
+    let protected = obj.get("protected").and_then(Value::as_bool);
     Ok(BranchRow { name, sha, protected })
 }
 
@@ -976,17 +988,17 @@ fn parse_commit_row(item: &Value) -> Result<CommitRow, GateError> {
     let message = commit
         .get("message")
         .and_then(Value::as_str)
-        .map(str::to_owned)
+        .map(|value| evidence::display(value, 8192, true))
         .ok_or_else(|| invalid_response("提交缺少 message"))?;
     let author = commit.get("author").and_then(Value::as_object);
     let author_name = author
         .and_then(|author| author.get("name"))
         .and_then(Value::as_str)
-        .map(str::to_owned);
+        .map(evidence::label);
     let authored_at = author
         .and_then(|author| author.get("date"))
         .and_then(Value::as_str)
-        .map(str::to_owned);
+        .map(evidence::label);
     Ok(CommitRow { sha, message, author_name, authored_at })
 }
 
@@ -1022,7 +1034,8 @@ fn parse_repository_info_payload(
         .ok_or_else(|| invalid_response("仓库缺少 full_name"))?;
     Ok(RepositoryInfo {
         full_name: full_name.to_ascii_lowercase(),
-        description: optional_text(item, "description"),
+        description: item.get("description").and_then(Value::as_str)
+            .map(|value| evidence::display(value, 2048, false)),
         default_branch: optional_text(item, "default_branch"),
         private: obj.get("private").and_then(Value::as_bool),
         archived: obj.get("archived").and_then(Value::as_bool),
@@ -1035,7 +1048,7 @@ fn parse_issue_list_response(
     response: &Value,
 ) -> Result<(Vec<IssueRow>, Option<u64>), GateError> {
     if let Some(error) = response.get("error") {
-        let message = error.get("message").and_then(Value::as_str).unwrap_or("未知错误");
+        let message = evidence::label(error.get("message").and_then(Value::as_str).unwrap_or("未知错误"));
         return Err(GateError::new("transport_error", format!("GitHub MCP 返回错误：{message}")));
     }
     let result = response
@@ -1134,30 +1147,24 @@ fn parse_mcp_messages(
     if trimmed.is_empty() {
         return Ok(Vec::new());
     }
-    let is_sse = content_type
-        .map(|value| value.to_ascii_lowercase().contains("text/event-stream"))
-        .unwrap_or(false)
-        || trimmed.starts_with("event:")
-        || trimmed.starts_with("data:");
-    if !is_sse {
+    let media_type = content_type.and_then(|v| v.split(';').next()).unwrap_or("").trim();
+    if media_type.eq_ignore_ascii_case("application/json") {
         let value: Value = serde_json::from_str(trimmed)
             .map_err(|_| invalid_response("GitHub MCP 响应不是合法 JSON"))?;
-        return if let Some(array) = value.as_array() {
-            Ok(array.clone())
-        } else {
-            Ok(vec![value])
-        };
+        return Ok(vec![value]);
+    }
+    if !media_type.eq_ignore_ascii_case("text/event-stream") {
+        return Err(invalid_response("GitHub MCP 响应格式无法识别"));
     }
 
-    fn flush(messages: &mut Vec<Value>, data: &mut Vec<String>) {
-        if data.is_empty() {
-            return;
-        }
+    fn flush(messages: &mut Vec<Value>, data: &mut Vec<String>) -> Result<(), GateError> {
+        if data.is_empty() { return Ok(()); }
         let joined = data.join("\n");
         data.clear();
-        if let Ok(value) = serde_json::from_str::<Value>(&joined) {
-            messages.push(value);
-        }
+        if messages.len() >= 128 { return Err(invalid_response("GitHub MCP 消息过多")) }
+        messages.push(serde_json::from_str(&joined)
+            .map_err(|_| invalid_response("GitHub MCP 事件无效"))?);
+        Ok(())
     }
 
     let mut messages = Vec::new();
@@ -1165,12 +1172,12 @@ fn parse_mcp_messages(
     for raw in body.split('\n') {
         let line = raw.trim_end_matches('\r');
         if line.is_empty() {
-            flush(&mut messages, &mut data);
+            flush(&mut messages, &mut data)?;
         } else if let Some(rest) = line.strip_prefix("data:") {
             data.push(rest.strip_prefix(' ').unwrap_or(rest).to_owned());
         }
     }
-    flush(&mut messages, &mut data);
+    flush(&mut messages, &mut data)?;
     if messages.is_empty() {
         return Err(invalid_response("GitHub MCP SSE 响应不含 JSON-RPC 消息"));
     }
@@ -1178,24 +1185,37 @@ fn parse_mcp_messages(
 }
 
 fn rpc_result_for_id(messages: &[Value], id: i64) -> Result<Value, GateError> {
-    let Some(message) = messages
-        .iter()
-        .find(|message| message.get("id").and_then(Value::as_i64) == Some(id))
-    else {
+    for message in messages {
+        let notification = message.get("id").is_none()
+            && message["method"].as_str().is_some_and(|m| m.starts_with("notifications/"))
+            && message.get("result").is_none() && message.get("error").is_none();
+        if message["jsonrpc"] != "2.0" || (!notification &&
+            (message["id"].as_i64() != Some(id) || message.get("method").is_some()
+                || message.get("error").is_some() == message.get("result").is_some())) {
+            return Err(invalid_response("GitHub MCP 回复与请求不一致"));
+        }
+    }
+    let mut replies = messages.iter()
+        .filter(|message| message.get("id").and_then(Value::as_i64) == Some(id));
+    let Some(message) = replies.next() else {
         return Err(invalid_response("GitHub MCP 响应缺少本次请求的 id"));
     };
+    if replies.next().is_some() {
+        return Err(invalid_response("GitHub MCP 响应包含重复请求 id"));
+    }
     if let Some(error) = message.get("error") {
-        let detail = error
-            .get("message")
-            .and_then(Value::as_str)
-            .unwrap_or("未知错误")
-            .chars()
-            .take(300)
-            .collect::<String>();
+        // A remote error may echo headers or other untrusted content.
+        let detail = match (error["code"].as_i64(), error["message"].as_str()) {
+            (Some(-32601), _) => "工具不可用",
+            (Some(-32602), _) => "参数无效",
+            (_, Some("denied" | "Forbidden" | "Unauthorized")) => "访问被拒绝 (denied)",
+            _ => "远程请求未成功",
+        };
         return Err(GateError::new("transport_error", format!("GitHub MCP 返回错误：{detail}")));
     }
     message
         .get("result")
+        .filter(|value| value.is_object())
         .cloned()
         .ok_or_else(|| invalid_response("GitHub MCP 响应缺少 result"))
 }
@@ -1223,11 +1243,10 @@ fn mcp_post_blocking(
     }
     let response = request.send().map_err(|e| github_mcp_network_error(&e))?;
     let status = response.status();
-    let session_id = response
-        .headers()
-        .get("mcp-session-id")
-        .and_then(|value| value.to_str().ok())
-        .map(str::to_owned);
+    let mut ids = response.headers().get_all("mcp-session-id").iter();
+    let session_id = ids.next().map(|value| value.to_str().map(str::to_owned))
+        .transpose().map_err(|_| invalid_response("GitHub MCP 会话标识无效"))?;
+    if ids.next().is_some() {return Err(invalid_response("GitHub MCP 会话标识重复"));}
     let content_type = response
         .headers()
         .get(reqwest::header::CONTENT_TYPE)
@@ -1246,6 +1265,9 @@ fn mcp_post_blocking(
             format!("GitHub MCP 远程端点返回 HTTP {}。", status.as_u16()),
         ));
     }
+    if !read_messages && (status.as_u16() != 202 || !body.is_empty()) {
+        return Err(invalid_response("GitHub MCP 初始化通知未获确认"));
+    }
     let messages = if read_messages {
         parse_mcp_messages(content_type.as_deref(), &body)?
     } else {
@@ -1255,11 +1277,11 @@ fn mcp_post_blocking(
 }
 
 /// Live read-only path. The caller must have passed `authorize_call` first.
-/// The GitHub CLI token is read into memory for one request and never appears in
+/// The GitHub CLI token is read into memory for one read and never appears in
 /// an error, a log line, the WebView or the database.
 fn live_tool_result_payload(
     call: &AuthorizedCall, recheck: &impl Fn() -> Result<(), GateError>,
-) -> Result<Value, GateError> {
+) -> Result<(Value, discovery::Discovery), GateError> {
     if read_tool_endpoint(call.tool) != Some(call.endpoint) {
         return Err(invalid_response("GitHub MCP 端点不在本任务授权范围内"));
     }
@@ -1273,60 +1295,14 @@ fn live_tool_result_payload(
         .build()
         .map_err(|_| GateError::new("github_mcp_network_error", "无法初始化 GitHub MCP 客户端"))?;
 
-    recheck()?;
-    let init = mcp_post_blocking(
-        &client,
-        call.endpoint,
-        &token,
-        None,
-        None,
-        &json!({
-            "jsonrpc": "2.0",
-            "id": 1,
-            "method": "initialize",
-            "params": {
-                "protocolVersion": MCP_PROTOCOL_VERSION,
-                "capabilities": {},
-                "clientInfo": {
-                    "name": "libravion-github-mcp",
-                    "version": env!("CARGO_PKG_VERSION")
-                }
-            }
-        }),
-        true,
-    )?;
-    let init_result = rpc_result_for_id(&init.messages, 1)?;
-    let protocol_version = init_result
-        .get("protocolVersion")
-        .and_then(Value::as_str)
-        .unwrap_or(MCP_PROTOCOL_VERSION)
-        .to_owned();
-    let session_id = init.session_id.as_deref();
-    recheck()?;
-    mcp_post_blocking(
-        &client,
-        call.endpoint,
-        &token,
-        session_id,
-        Some(&protocol_version),
-        &json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }),
-        false,
-    )?;
-
-    let mut tool_payload = call.payload.clone();
-    tool_payload["id"] = json!(2);
-    recheck()?;
-    let tool_reply = mcp_post_blocking(
-        &client,
-        call.endpoint,
-        &token,
-        session_id,
-        Some(&protocol_version),
-        &tool_payload,
-        true,
-    )?;
-    let tool_result = rpc_result_for_id(&tool_reply.messages, 2)?;
-    tool_result_payload(&tool_result)
+    let started = std::time::Instant::now();
+    discovery::dispatch(call, recheck, |payload, session, protocol| {
+        if started.elapsed() >= Duration::from_secs(60) {
+            return Err(GateError::new("github_mcp_network_error", "GitHub MCP 读取超时"));
+        }
+        mcp_post_blocking(&client, call.endpoint, &token, session, protocol,
+            payload, payload.get("id").is_some())
+    })
 }
 
 /// Dispatch the already-authorized readonly call and parse only its documented
@@ -1334,9 +1310,19 @@ fn live_tool_result_payload(
 pub(crate) fn call_live_guarded(
     call: &AuthorizedCall,
     recheck: impl Fn() -> Result<(), GateError>,
-) -> Result<GithubReadResult, GateError> {
-    let payload = live_tool_result_payload(call, &recheck)?;
+) -> Result<VerifiedRead, GateError> {
+    let (payload, discovery) = live_tool_result_payload(call, &recheck)?;
+    verified_read(call, payload, discovery, &recheck)
+}
+
+fn verified_read(
+    call: &AuthorizedCall,
+    payload: Value,
+    discovery: discovery::Discovery,
+    recheck: &impl Fn() -> Result<(), GateError>,
+) -> Result<VerifiedRead, GateError> {
     recheck()?;
+    evidence::validate(call, &payload)?;
     let repository = call.repository.clone();
     let endpoint = call.endpoint;
     let result = match call.tool {
@@ -1370,7 +1356,17 @@ pub(crate) fn call_live_guarded(
         _ => return Err(GateError::new("tool_not_allowed", "不受支持的 GitHub 只读工具")),
     };
     recheck()?;
-    Ok(result)
+    Ok(VerifiedRead { read: result, discovery })
+}
+
+pub(crate) fn authorize_revision(
+    store: &Store, request: &ToolCallRequest, expected: i64,
+) -> Result<AuthorizedCall, GateError> {
+    let current = authorize_call(store, request)?;
+    if current.revision != expected {
+        return Err(GateError::new("grant_changed", "请重新核对 GitHub 授权"));
+    }
+    Ok(current)
 }
 
 pub(crate) fn recheck_call(
@@ -1384,7 +1380,7 @@ pub(crate) fn recheck_call(
 
 #[cfg(test)]
 fn call_live_authorized(call: &AuthorizedCall) -> Result<GithubReadResult, GateError> {
-    call_live_guarded(call, || Ok(()))
+    call_live_guarded(call, || Ok(())).map(|value| value.read)
 }
 
 /// Compatibility wrapper for the first list_issues slice.
@@ -1418,7 +1414,7 @@ mod tests {
     use std::cell::Cell;
     use std::path::Path;
 
-    fn store() -> Store {
+    pub(super) fn store() -> Store {
         let mut store = Store::open(Path::new(":memory:")).unwrap();
         for name in ["Alpha", "Beta"] {
             store.edit(Edit::Project { name: name.into() }).unwrap();
@@ -1431,7 +1427,7 @@ mod tests {
         store.edit(Edit::Select { project: Some(project_id), session: None }).unwrap();
     }
 
-    fn request(project_id: i64, repository: &str, tool: &str) -> ToolCallRequest {
+    pub(super) fn request(project_id: i64, repository: &str, tool: &str) -> ToolCallRequest {
         let (owner, repo) = repository.split_once('/').unwrap_or((repository, ""));
         ToolCallRequest {
             project_id,
@@ -1441,7 +1437,7 @@ mod tests {
         }
     }
 
-    fn enable(store: &mut Store, project_id: i64, repository: &str) {
+    pub(super) fn enable(store: &mut Store, project_id: i64, repository: &str) {
         let saved = save_project_github_repository(store, project_id, repository).unwrap();
         assert!(!saved.read_only_enabled, "new binding must default to disabled");
         let enabled = set_project_github_mcp_enabled(store, project_id, repository, true).unwrap();
@@ -1768,6 +1764,17 @@ mod tests {
     }
 
     #[test]
+    fn missing_review_and_protection_signals_do_not_become_false() {
+        for raw in [Value::Null, json!("false"), json!(0), json!(false), json!(true)] {
+            let expected = raw.as_bool().map_or(Value::Null, Value::Bool);
+            let pr = parse_pull_request_row(&json!({"number":42,"title":"fix","draft":raw})).unwrap();
+            let branch = parse_branch_row(&json!({"name":"main","sha":"a".repeat(40),"protected":raw})).unwrap();
+            assert_eq!(json!(pr)["draft"], expected);
+            assert_eq!(json!(branch)["protected"], expected);
+        }
+    }
+
+    #[test]
     fn multiresource_tool_payloads_are_parsed_strictly_and_text_envelopes_are_supported() {
         let pull_requests = json!([
             {"number":24,"title":"Draft PR","state":"open","draft":true,"user":{"login":"owner"},"updated_at":"2026-12-19T00:00:00Z"},
@@ -1781,9 +1788,9 @@ mod tests {
         let rows = parse_pull_request_list_payload(&payload).unwrap();
         assert_eq!(rows.len(), 2);
         assert_eq!(rows[0].number, 24);
-        assert!(rows[0].draft);
+        assert_eq!(rows[0].draft, Some(true));
         assert_eq!(rows[0].author.as_deref(), Some("owner"));
-        assert!(!rows[1].draft);
+        assert_eq!(rows[1].draft, None);
         assert_eq!(rows[1].author, None);
 
         let sha = "a".repeat(40);
@@ -1791,7 +1798,7 @@ mod tests {
         let rows = parse_branch_list_payload(&branches).unwrap();
         assert_eq!(rows[0].name, "main");
         assert_eq!(rows[0].sha, sha);
-        assert!(rows[0].protected);
+        assert_eq!(rows[0].protected, Some(true));
 
         let commits = json!([{
             "sha": sha,

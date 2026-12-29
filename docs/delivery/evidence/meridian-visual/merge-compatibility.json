@@ -1,0 +1,66 @@
+{
+ "schema": "libravion.merge-compatibility.v6",
+ "purpose": "Verify that this branch and the Kody branch work together, in an independent worktree, without touching either branch.",
+ "inputs": {
+  "mine": "minimax/meridian-visual-adaptation-001",
+  "mineHead": "67ea03bdd88ac1d49345935801f4e98b76eebf87",
+  "kody": "kody1126/Libravion:collab/macos-personal-delivery-001",
+  "kodyHead": "1f0def67a4bcb18a814612e4665c9c057e0e041d"
+ },
+ "merge": {
+  "tool": "git merge --no-commit --no-ff <kody head> inside a detached worktree",
+  "mergeTree": "db17a02f1c5b4177ba5d4dff949589bc0574d69a",
+  "mergeCommit": "f4c05e203f72a989df177011b47a0bf42c0c2ada",
+  "conflicts": 1,
+  "conflictingFiles": [
+   "apps/desktop/src/ProjectGitPanel.tsx"
+  ],
+  "resolution": "git checkout --theirs apps/desktop/src/ProjectGitPanel.tsx && node apps/desktop/scripts/ensure-focus-order.mjs",
+  "resolutionNote": "Kody added the worktree recovery to the same file, in the same region where this branch declares the tab index of the buttons. Taking his version and declaring the missing places on the merged tree keeps both. The tool declared 66 controls in 60 files on the merged tree, among them the 38 buttons of his new src/workflow/ subtree, HumanTerminal.tsx and WorkflowPanel.tsx.",
+  "overlappingFiles": [
+   "apps/desktop/src/Desktop.tsx",
+   "apps/desktop/src/projectGit.css",
+   "apps/desktop/src/ProjectGitPanel.tsx",
+   "apps/desktop/src/AgentAccountCenter.tsx",
+   "apps/desktop/src/MacEnvironment.tsx",
+   "apps/desktop/src/ProjectFolderCard.tsx"
+  ],
+  "overlappingFilesNote": "Desktop.tsx, AgentAccountCenter.tsx, MacEnvironment.tsx and ProjectFolderCard.tsx merged by themselves. The only conflict is ProjectGitPanel.tsx.",
+  "note": "A merge tree that carries conflict markers is not a merge: the check has to resolve the conflict and run the tree, which is what the command above does."
+ },
+ "verification": {
+  "method": "Detached worktrees outside the working tree, each with the repository own node_modules by symlink. Neither branch is checked out or rewritten in place.",
+  "mineAlone": {
+   "tests": 588,
+   "pass": 588,
+   "fail": 0,
+   "typecheck": "pass",
+   "build": "pass"
+  },
+  "kodyAlone": {
+   "tests": 541,
+   "pass": 541,
+   "fail": 0,
+   "typecheck": "pass"
+  },
+  "merged": {
+   "tests": 626,
+   "pass": 626,
+   "fail": 0,
+   "typecheck": "pass",
+   "build": "pass"
+  },
+  "reading": "626 = this branch 588 plus the 38 tests Kody added on his branch. Every test on both sides passes on the merged tree; no test was skipped, removed or weakened.",
+  "verifiedAt": "67ea03bdd88ac1d49345935801f4e98b76eebf87. The only commit after it is this evidence file.",
+  "note": "The merge tree carries the workflow fixture of harness/stub.js, so the workflow panel of the merged tree answers the list and can be measured (see workflow-native-readout.json)."
+ },
+ "reproduce": [
+  "git fetch --quiet https://github.com/kody1126/Libravion.git collab/macos-personal-delivery-001",
+  "git worktree add --detach /tmp/lv-merge-check HEAD",
+  "cd /tmp/lv-merge-check && git merge --no-commit --no-ff 1f0def67a4bcb18a814612e4665c9c057e0e041d",
+  "git checkout --theirs apps/desktop/src/ProjectGitPanel.tsx",
+  "node apps/desktop/scripts/ensure-focus-order.mjs",
+  "ln -s <repository>/node_modules /tmp/lv-merge-check/node_modules",
+  "cd /tmp/lv-merge-check && npm test && npm run typecheck && npm run build"
+ ]
+}

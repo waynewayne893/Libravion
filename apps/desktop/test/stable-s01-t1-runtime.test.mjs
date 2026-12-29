@@ -178,6 +178,43 @@ test('a committed native terminal ends the UI turn and the next message can be s
   }
 })
 
+test('ACP permission denial is scoped, public, cancellable and never an assistant reply or terminal', async () => {
+  const mock = tauriMock(snapshot())
+  const { host, renderer } = await mountHook()
+  try {
+    let sending
+    await act(async () => {
+      sending = host().run({ op: 'send', agent: 'dsh', id: 's-local', request: TURN_REQUEST, text: 'hello' })
+    })
+    const events = mock.sends[0].events
+    const denied = { permissionDenied: true, tool: 'PRIVATE' }
+    await push(events, [frame(1, 'registered'), frame(2, 'delta', '', { ...denied, runtime: 'other' })])
+    assert.notEqual(host().stream.permissionDenied, true)
+    await push(events, [frame(2, 'delta', '', denied)])
+    assert.equal(host().stream.permissionDenied, true)
+    assert.equal(host().stream.observedStage, 'registered')
+    assert.equal(host().stream.text, '')
+    assert.equal(host().canCancel(), true)
+    assert.doesNotMatch(JSON.stringify(host().stream), /PRIVATE/)
+    await push(events, [frame(3, 'delta', 'OK'), frame(4, 'terminal', 'end_turn')])
+    assert.equal(host().stream.text, 'OK')
+    assert.equal(host().stream.permissionDenied, true)
+    assert.equal(host().stream.observedStage, 'saving')
+    assert.equal(host().canCancel(), false)
+    mock.setLatest(snapshot({ next: NEXT_REQUEST, history: [
+      turn(TURN_REQUEST, 'hello', 'completed', { ...outcome(TURN_REQUEST), permissionRequested: true }),
+    ] }))
+    await act(async () => { mock.sends[0].resolve(mock.latest); assert.ok(await sending) })
+    const { lastPermissionDenied } = await loadDesktopModule('/src/nativePreviewModel.ts')
+    const record = host().snapshot.sessions[0]
+    assert.equal(lastPermissionDenied(record), true)
+    assert.equal(lastPermissionDenied({ ...record, nativeSessionId: 'other' }), false)
+    assert.equal(lastPermissionDenied({ ...record, history: [{ ...record.history[0], request: 'other' }] }), false)
+  } finally {
+    await act(async () => renderer.unmount())
+  }
+})
+
 test('text received without a native terminal stays running and cannot be sent twice', async () => {
   const mock = tauriMock(snapshot())
   const { host, renderer } = await mountHook()

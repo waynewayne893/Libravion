@@ -12,12 +12,21 @@ export function parseContextUsage(value: unknown): ContextUsage | null {
   return { used, size }
 }
 
-export function savedContextUsage(session: PreviewSession, turn: PreviewTurn) {
+/** Unknown rows can retain an untrusted receipt in older hosts. Apply the
+ * same request and native session check to both the reply and its counters. */
+export function savedPreviewOutcome(session: PreviewSession, turn: PreviewTurn) {
   const outcome = turn.outcome
-  if (turn.state !== 'completed' || !outcome || !session.nativeSessionId ||
-      outcome.sessionId !== session.nativeSessionId || !outcome.runtimeId ||
-      !turn.request || outcome.requestId !== turn.request || !Array.isArray(outcome.usageUpdates)) return null
-  return parseContextUsage(outcome.usageUpdates.at(-1))
+  if (turn.state !== 'completed' || !outcome ||
+      typeof session.nativeSessionId !== 'string' || !session.nativeSessionId.trim() ||
+      typeof outcome.runtimeId !== 'string' || !outcome.runtimeId.trim() ||
+      typeof turn.request !== 'string' || !turn.request.trim() || typeof outcome.text !== 'string' ||
+      outcome.sessionId !== session.nativeSessionId || outcome.requestId !== turn.request) return null
+  return outcome
+}
+
+export function savedContextUsage(session: PreviewSession, turn: PreviewTurn) {
+  const outcome = savedPreviewOutcome(session, turn)
+  return outcome && Array.isArray(outcome.usageUpdates) ? parseContextUsage(outcome.usageUpdates.at(-1)) : null
 }
 
 export function streamingContextUsage(session: PreviewSession, stream: PreviewStream | null) {

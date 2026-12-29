@@ -1,0 +1,2253 @@
+{
+  "schema": "libravion.native-keyboard-panes.v1",
+  "purpose": "Archive the native WKWebView measurement of the three scroll panes, before and after the change, with the digest of every screenshot so the pixel claim can be re-checked.",
+  "engine": "WKWebView (the engine the macOS app ships with)",
+  "probe": "apps/desktop/harness/webkit-snapshot.swift, measured inside the page; the focus is restored right after the measurement, so no screenshot is taken from a focused pane.",
+  "runs": {
+    "before": {
+      "label": "pane-probe",
+      "engine": "WKWebView (WebKit) — the engine the macOS app renders in",
+      "generatedAt": "2026-12-27T19:26:29.936Z",
+      "node": "v24.24.0",
+      "platform": "darwin",
+      "sizes": [
+        {
+          "width": 1440,
+          "height": 900
+        },
+        {
+          "width": 1040,
+          "height": 700
+        },
+        {
+          "width": 900,
+          "height": 700
+        },
+        {
+          "width": 820,
+          "height": 560
+        }
+      ],
+      "states": [
+        {
+          "name": "1440x900_home_sb-expanded_dw-open_dark",
+          "keyboardPanes": {
+            "conversation": null,
+            "rail": {
+              "tabIndex": -1,
+              "tabIndexAttr": null,
+              "role": null,
+              "label": null,
+              "scrollable": true,
+              "takesFocus": false
+            },
+            "activity": {
+              "tabIndex": -1,
+              "tabIndexAttr": null,
+              "role": null,
+              "label": null,
+              "scrollable": true,
+              "takesFocus": false
+            }
+          },
+          "screenshotSha256": "0faf1927e66af16d67b8e55c6b1c96edb5435701408adbb87c237b5e66e3509e"
+        },
+        {
+          "name": "1440x900_home_sb-expanded_dw-open_light",
+          "keyboardPanes": {
+            "conversation": null,
+            "rail": {
+              "tabIndex": -1,
+              "tabIndexAttr": null,
+              "role": null,
+              "label": null,
+              "scrollable": true,
+              "takesFocus": false
+            },
+            "activity": {
+              "tabIndex": -1,
+              "tabIndexAttr": null,
+              "role": null,
+              "label": null,
+              "scrollable": true,
+              "takesFocus": false
+            }
+          },
+          "screenshotSha256": "d51b9ac317df2897d5a55be784786af332ce610c31baa23db4dca12780fbe6f4"
+        },
+        {
+          "name": "1440x900_session_sb-expanded_dw-open_dark",
+          "keyboardPanes": {
+            "conversation": {
+              "tabIndex": -1,
+              "tabIndexAttr": null,
+              "role": null,
+              "label": null,
+              "scrollable": true,
+              "takesFocus": false
+            },
+            "rail": {
+              "tabIndex": -1,
+              "tabIndexAttr": null,
+              "role": null,
+              "label": null,
+              "scrollable": true,
+              "takesFocus": false
+            },
+            "activity": {
+              "tabIndex": -1,
+              "tabIndexAttr": null,
+              "role": null,
+              "label": null,
+              "scrollable": true,
+              "takesFocus": false
+            }
+          },
+          "screenshotSha256": "357d6d1921f7d6bf407eb02b8ac12c786b4430692970cfe69852d9ea07a929b4"
+        },
+        {
+          "name": "1440x900_session_sb-expanded_dw-open_light",
+          "keyboardPanes": {
+            "conversation": {
+              "tabIndex": -1,
+              "tabIndexAttr": null,
+              "role": null,
+              "label": null,
+              "scrollable": true,
+              "takesFocus": false
+            },
+            "rail": {
+              "tabIndex": -1,
+              "tabIndexAttr": null,
+              "role": null,
+              "label": null,
+              "scrollable": true,
+              "takesFocus": false
+            },
+            "activity": {
+              "tabIndex": -1,
+              "tabIndexAttr": null,
+              "role": null,
+              "label": null,
+              "scrollable": true,
+              "takesFocus": false
+            }
+          },
+          "screenshotSha256": "f4eb2b3f3cb28e6bd4daa591514d52818d77de7cb1fc4596138999388eb56348"
+        },
+        {
+          "name": "1040x700_home_sb-expanded_dw-open_dark",
+          "keyboardPanes": {
+            "conversation": null,
+            "rail": {
+              "tabIndex": -1,
+              "tabIndexAttr": null,
+              "role": null,
+              "label": null,
+              "scrollable": true,
+              "takesFocus": false
+            },
+            "activity": {
+              "tabIndex": -1,
+              "tabIndexAttr": null,
+              "role": null,
+              "label": null,
+              "scrollable": true,
+              "takesFocus": false
+            }
+          },
+          "screenshotSha256": "c67f986f2e42a860656561d10a1ae1113350dff342dc8481513a140073f2bc9f"
+        },
+        {
+          "name": "1040x700_home_sb-expanded_dw-open_light",
+          "keyboardPanes": {
+            "conversation": null,
+            "rail": {
+              "tabIndex": -1,
+              "tabIndexAttr": null,
+              "role": null,
+              "label": null,
+              "scrollable": true,
+              "takesFocus": false
+            },
+            "activity": {
+              "tabIndex": -1,
+              "tabIndexAttr": null,
+              "role": null,
+              "label": null,
+              "scrollable": true,
+              "takesFocus": false
+            }
+          },
+          "screenshotSha256": "0de4d6743ed6bd5e745aa6c2e571145491eb7b1eb5b519e3eea96cd955738619"
+        },
+        {
+          "name": "1040x700_session_sb-expanded_dw-open_dark",
+          "keyboardPanes": {
+            "conversation": {
+              "tabIndex": -1,
+              "tabIndexAttr": null,
+              "role": null,
+              "label": null,
+              "scrollable": true,
+              "takesFocus": false
+            },
+            "rail": {
+              "tabIndex": -1,
+              "tabIndexAttr": null,
+              "role": null,
+              "label": null,
+              "scrollable": true,
+              "takesFocus": false
+            },
+            "activity": {
+              "tabIndex": -1,
+              "tabIndexAttr": null,
+              "role": null,
+              "label": null,
+              "scrollable": true,
+              "takesFocus": false
+            }
+          },
+          "screenshotSha256": "66b22b444f7fb6298f4fb13d728145fb88f490416ad958bd3596ab0810f77894"
+        },
+        {
+          "name": "1040x700_session_sb-expanded_dw-open_light",
+          "keyboardPanes": {
+            "conversation": {
+              "tabIndex": -1,
+              "tabIndexAttr": null,
+              "role": null,
+              "label": null,
+              "scrollable": true,
+              "takesFocus": false
+            },
+            "rail": {
+              "tabIndex": -1,
+              "tabIndexAttr": null,
+              "role": null,
+              "label": null,
+              "scrollable": true,
+              "takesFocus": false
+            },
+            "activity": {
+              "tabIndex": -1,
+              "tabIndexAttr": null,
+              "role": null,
+              "label": null,
+              "scrollable": true,
+              "takesFocus": false
+            }
+          },
+          "screenshotSha256": "024a1a4481d3d1b11434acb765ac62d124c09ebdf83cb2c43030360b6d302a11"
+        },
+        {
+          "name": "900x700_home_sb-expanded_dw-open_dark",
+          "keyboardPanes": {
+            "conversation": null,
+            "rail": {
+              "tabIndex": -1,
+              "tabIndexAttr": null,
+              "role": null,
+              "label": null,
+              "scrollable": true,
+              "takesFocus": false
+            },
+            "activity": {
+              "tabIndex": -1,
+              "tabIndexAttr": null,
+              "role": null,
+              "label": null,
+              "scrollable": true,
+              "takesFocus": false
+            }
+          },
+          "screenshotSha256": "6ab51b90bba0c4d3fa0e7339e9da1c650465a12777f30382a05f07c62f5386c0"
+        },
+        {
+          "name": "900x700_home_sb-expanded_dw-open_light",
+          "keyboardPanes": {
+            "conversation": null,
+            "rail": {
+              "tabIndex": -1,
+              "tabIndexAttr": null,
+              "role": null,
+              "label": null,
+              "scrollable": true,
+              "takesFocus": false
+            },
+            "activity": {
+              "tabIndex": -1,
+              "tabIndexAttr": null,
+              "role": null,
+              "label": null,
+              "scrollable": true,
+              "takesFocus": false
+            }
+          },
+          "screenshotSha256": "bd805faee2447a13f0be788144f9b0ca03dd5f1737fc956e28f4394e919bfcc3"
+        },
+        {
+          "name": "900x700_session_sb-expanded_dw-open_dark",
+          "keyboardPanes": {
+            "conversation": {
+              "tabIndex": -1,
+              "tabIndexAttr": null,
+              "role": null,
+              "label": null,
+              "scrollable": true,
+              "takesFocus": false
+            },
+            "rail": {
+              "tabIndex": -1,
+              "tabIndexAttr": null,
+              "role": null,
+              "label": null,
+              "scrollable": true,
+              "takesFocus": false
+            },
+            "activity": {
+              "tabIndex": -1,
+              "tabIndexAttr": null,
+              "role": null,
+              "label": null,
+              "scrollable": true,
+              "takesFocus": false
+            }
+          },
+          "screenshotSha256": "98162f77fc5760a9a8ab58c197cb13a71d9f9ba4e48dd03638b3f77b95a3afd2"
+        },
+        {
+          "name": "900x700_session_sb-expanded_dw-open_light",
+          "keyboardPanes": {
+            "conversation": {
+              "tabIndex": -1,
+              "tabIndexAttr": null,
+              "role": null,
+              "label": null,
+              "scrollable": true,
+              "takesFocus": false
+            },
+            "rail": {
+              "tabIndex": -1,
+              "tabIndexAttr": null,
+              "role": null,
+              "label": null,
+              "scrollable": true,
+              "takesFocus": false
+            },
+            "activity": {
+              "tabIndex": -1,
+              "tabIndexAttr": null,
+              "role": null,
+              "label": null,
+              "scrollable": true,
+              "takesFocus": false
+            }
+          },
+          "screenshotSha256": "39d6e8d6e9505613a721669e92638469675772a5945d89936014840f1b3e7b66"
+        },
+        {
+          "name": "820x560_home_sb-expanded_dw-open_dark",
+          "keyboardPanes": {
+            "conversation": null,
+            "rail": {
+              "tabIndex": -1,
+              "tabIndexAttr": null,
+              "role": null,
+              "label": null,
+              "scrollable": true,
+              "takesFocus": false
+            },
+            "activity": {
+              "tabIndex": -1,
+              "tabIndexAttr": null,
+              "role": null,
+              "label": null,
+              "scrollable": true,
+              "takesFocus": false
+            }
+          },
+          "screenshotSha256": "853240f00c24237519c5b458f1dd8982c5888f7a34ecc689f85008c8f07dec0c"
+        },
+        {
+          "name": "820x560_home_sb-expanded_dw-open_light",
+          "keyboardPanes": {
+            "conversation": null,
+            "rail": {
+              "tabIndex": -1,
+              "tabIndexAttr": null,
+              "role": null,
+              "label": null,
+              "scrollable": true,
+              "takesFocus": false
+            },
+            "activity": {
+              "tabIndex": -1,
+              "tabIndexAttr": null,
+              "role": null,
+              "label": null,
+              "scrollable": true,
+              "takesFocus": false
+            }
+          },
+          "screenshotSha256": "fa89b56f1c9cb0049cb718561ece4553341d527e9571a8a811b38110d250ac87"
+        },
+        {
+          "name": "820x560_session_sb-expanded_dw-open_dark",
+          "keyboardPanes": {
+            "conversation": {
+              "tabIndex": -1,
+              "tabIndexAttr": null,
+              "role": null,
+              "label": null,
+              "scrollable": true,
+              "takesFocus": false
+            },
+            "rail": {
+              "tabIndex": -1,
+              "tabIndexAttr": null,
+              "role": null,
+              "label": null,
+              "scrollable": true,
+              "takesFocus": false
+            },
+            "activity": {
+              "tabIndex": -1,
+              "tabIndexAttr": null,
+              "role": null,
+              "label": null,
+              "scrollable": true,
+              "takesFocus": false
+            }
+          },
+          "screenshotSha256": "be33afe908b26b106ee5a60151481656457541315940e6552d3bd5c40197f5b9"
+        },
+        {
+          "name": "820x560_session_sb-expanded_dw-open_light",
+          "keyboardPanes": {
+            "conversation": {
+              "tabIndex": -1,
+              "tabIndexAttr": null,
+              "role": null,
+              "label": null,
+              "scrollable": true,
+              "takesFocus": false
+            },
+            "rail": {
+              "tabIndex": -1,
+              "tabIndexAttr": null,
+              "role": null,
+              "label": null,
+              "scrollable": true,
+              "takesFocus": false
+            },
+            "activity": {
+              "tabIndex": -1,
+              "tabIndexAttr": null,
+              "role": null,
+              "label": null,
+              "scrollable": true,
+              "takesFocus": false
+            }
+          },
+          "screenshotSha256": "32181b25bc00879b7336ec06092189ef39462aab2d15c7bc81e1637b2822053e"
+        },
+        {
+          "name": "1440x900_session_sb-expanded_dw-closed_dark_pending",
+          "keyboardPanes": {
+            "conversation": {
+              "tabIndex": -1,
+              "tabIndexAttr": null,
+              "role": null,
+              "label": null,
+              "scrollable": true,
+              "takesFocus": false
+            },
+            "rail": {
+              "tabIndex": -1,
+              "tabIndexAttr": null,
+              "role": null,
+              "label": null,
+              "scrollable": true,
+              "takesFocus": false
+            },
+            "activity": null
+          },
+          "screenshotSha256": "b8ab8f9b4ee0c103708c6962cdb35ed8ba63614fcede05a020b7a6d62cfc41e1"
+        },
+        {
+          "name": "1440x900_session_sb-expanded_dw-closed_dark_failed",
+          "keyboardPanes": {
+            "conversation": {
+              "tabIndex": -1,
+              "tabIndexAttr": null,
+              "role": null,
+              "label": null,
+              "scrollable": true,
+              "takesFocus": false
+            },
+            "rail": {
+              "tabIndex": -1,
+              "tabIndexAttr": null,
+              "role": null,
+              "label": null,
+              "scrollable": true,
+              "takesFocus": false
+            },
+            "activity": null
+          },
+          "screenshotSha256": "7c2d94d61e2d4b446389a0b3bbf6b795c02c56ed97613df9bb75d23102d34b05"
+        },
+        {
+          "name": "1440x900_session_sb-expanded_dw-closed_dark_disconnected",
+          "keyboardPanes": {
+            "conversation": {
+              "tabIndex": -1,
+              "tabIndexAttr": null,
+              "role": null,
+              "label": null,
+              "scrollable": true,
+              "takesFocus": false
+            },
+            "rail": {
+              "tabIndex": -1,
+              "tabIndexAttr": null,
+              "role": null,
+              "label": null,
+              "scrollable": true,
+              "takesFocus": false
+            },
+            "activity": null
+          },
+          "screenshotSha256": "83042bbddfa9270a26bcbe2bb0c1b22977928fc8e562f479b69da4b39260da45"
+        },
+        {
+          "name": "1440x900_session_sb-expanded_dw-closed_dark_loading",
+          "keyboardPanes": {
+            "conversation": null,
+            "rail": {
+              "tabIndex": -1,
+              "tabIndexAttr": null,
+              "role": null,
+              "label": null,
+              "scrollable": true,
+              "takesFocus": false
+            },
+            "activity": null
+          },
+          "screenshotSha256": "5faa6b07a9a5f59430e5e8b9e97183b0739ddaa5aa28cb021fd95657372af7b3"
+        },
+        {
+          "name": "1440x900_session_sb-expanded_dw-closed_light_empty-messages",
+          "keyboardPanes": {
+            "conversation": {
+              "tabIndex": -1,
+              "tabIndexAttr": null,
+              "role": null,
+              "label": null,
+              "scrollable": false,
+              "takesFocus": false
+            },
+            "rail": {
+              "tabIndex": -1,
+              "tabIndexAttr": null,
+              "role": null,
+              "label": null,
+              "scrollable": true,
+              "takesFocus": false
+            },
+            "activity": null
+          },
+          "screenshotSha256": "f99a390b6fb9637528b8c8f3d610993dd3e904d4505d71d43ad9d7a1a0d9af48"
+        }
+      ]
+    },
+    "after": {
+      "label": "pane-focus-final",
+      "engine": "WKWebView (WebKit) — the engine the macOS app renders in",
+      "generatedAt": "2026-12-27T19:29:55.902Z",
+      "node": "v24.24.0",
+      "platform": "darwin",
+      "sizes": [
+        {
+          "width": 1440,
+          "height": 900
+        },
+        {
+          "width": 1040,
+          "height": 700
+        },
+        {
+          "width": 900,
+          "height": 700
+        },
+        {
+          "width": 820,
+          "height": 560
+        }
+      ],
+      "states": [
+        {
+          "name": "1440x900_home_sb-expanded_dw-open_dark",
+          "keyboardPanes": {
+            "conversation": null,
+            "rail": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "会话与项目列表",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "activity": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "活动记录",
+              "scrollable": true,
+              "takesFocus": true
+            }
+          },
+          "screenshotSha256": "0faf1927e66af16d67b8e55c6b1c96edb5435701408adbb87c237b5e66e3509e"
+        },
+        {
+          "name": "1440x900_home_sb-expanded_dw-open_light",
+          "keyboardPanes": {
+            "conversation": null,
+            "rail": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "会话与项目列表",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "activity": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "活动记录",
+              "scrollable": true,
+              "takesFocus": true
+            }
+          },
+          "screenshotSha256": "d51b9ac317df2897d5a55be784786af332ce610c31baa23db4dca12780fbe6f4"
+        },
+        {
+          "name": "1440x900_session_sb-expanded_dw-open_dark",
+          "keyboardPanes": {
+            "conversation": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "region",
+              "label": "会话记录",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "rail": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "会话与项目列表",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "activity": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "活动记录",
+              "scrollable": true,
+              "takesFocus": true
+            }
+          },
+          "screenshotSha256": "357d6d1921f7d6bf407eb02b8ac12c786b4430692970cfe69852d9ea07a929b4"
+        },
+        {
+          "name": "1440x900_session_sb-expanded_dw-open_light",
+          "keyboardPanes": {
+            "conversation": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "region",
+              "label": "会话记录",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "rail": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "会话与项目列表",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "activity": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "活动记录",
+              "scrollable": true,
+              "takesFocus": true
+            }
+          },
+          "screenshotSha256": "f4eb2b3f3cb28e6bd4daa591514d52818d77de7cb1fc4596138999388eb56348"
+        },
+        {
+          "name": "1040x700_home_sb-expanded_dw-open_dark",
+          "keyboardPanes": {
+            "conversation": null,
+            "rail": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "会话与项目列表",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "activity": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "活动记录",
+              "scrollable": true,
+              "takesFocus": true
+            }
+          },
+          "screenshotSha256": "c67f986f2e42a860656561d10a1ae1113350dff342dc8481513a140073f2bc9f"
+        },
+        {
+          "name": "1040x700_home_sb-expanded_dw-open_light",
+          "keyboardPanes": {
+            "conversation": null,
+            "rail": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "会话与项目列表",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "activity": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "活动记录",
+              "scrollable": true,
+              "takesFocus": true
+            }
+          },
+          "screenshotSha256": "0de4d6743ed6bd5e745aa6c2e571145491eb7b1eb5b519e3eea96cd955738619"
+        },
+        {
+          "name": "1040x700_session_sb-expanded_dw-open_dark",
+          "keyboardPanes": {
+            "conversation": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "region",
+              "label": "会话记录",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "rail": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "会话与项目列表",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "activity": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "活动记录",
+              "scrollable": true,
+              "takesFocus": true
+            }
+          },
+          "screenshotSha256": "66b22b444f7fb6298f4fb13d728145fb88f490416ad958bd3596ab0810f77894"
+        },
+        {
+          "name": "1040x700_session_sb-expanded_dw-open_light",
+          "keyboardPanes": {
+            "conversation": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "region",
+              "label": "会话记录",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "rail": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "会话与项目列表",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "activity": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "活动记录",
+              "scrollable": true,
+              "takesFocus": true
+            }
+          },
+          "screenshotSha256": "024a1a4481d3d1b11434acb765ac62d124c09ebdf83cb2c43030360b6d302a11"
+        },
+        {
+          "name": "900x700_home_sb-expanded_dw-open_dark",
+          "keyboardPanes": {
+            "conversation": null,
+            "rail": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "会话与项目列表",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "activity": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "活动记录",
+              "scrollable": true,
+              "takesFocus": true
+            }
+          },
+          "screenshotSha256": "6ab51b90bba0c4d3fa0e7339e9da1c650465a12777f30382a05f07c62f5386c0"
+        },
+        {
+          "name": "900x700_home_sb-expanded_dw-open_light",
+          "keyboardPanes": {
+            "conversation": null,
+            "rail": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "会话与项目列表",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "activity": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "活动记录",
+              "scrollable": true,
+              "takesFocus": true
+            }
+          },
+          "screenshotSha256": "bd805faee2447a13f0be788144f9b0ca03dd5f1737fc956e28f4394e919bfcc3"
+        },
+        {
+          "name": "900x700_session_sb-expanded_dw-open_dark",
+          "keyboardPanes": {
+            "conversation": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "region",
+              "label": "会话记录",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "rail": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "会话与项目列表",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "activity": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "活动记录",
+              "scrollable": true,
+              "takesFocus": true
+            }
+          },
+          "screenshotSha256": "98162f77fc5760a9a8ab58c197cb13a71d9f9ba4e48dd03638b3f77b95a3afd2"
+        },
+        {
+          "name": "900x700_session_sb-expanded_dw-open_light",
+          "keyboardPanes": {
+            "conversation": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "region",
+              "label": "会话记录",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "rail": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "会话与项目列表",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "activity": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "活动记录",
+              "scrollable": true,
+              "takesFocus": true
+            }
+          },
+          "screenshotSha256": "39d6e8d6e9505613a721669e92638469675772a5945d89936014840f1b3e7b66"
+        },
+        {
+          "name": "820x560_home_sb-expanded_dw-open_dark",
+          "keyboardPanes": {
+            "conversation": null,
+            "rail": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "会话与项目列表",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "activity": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "活动记录",
+              "scrollable": true,
+              "takesFocus": true
+            }
+          },
+          "screenshotSha256": "853240f00c24237519c5b458f1dd8982c5888f7a34ecc689f85008c8f07dec0c"
+        },
+        {
+          "name": "820x560_home_sb-expanded_dw-open_light",
+          "keyboardPanes": {
+            "conversation": null,
+            "rail": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "会话与项目列表",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "activity": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "活动记录",
+              "scrollable": true,
+              "takesFocus": true
+            }
+          },
+          "screenshotSha256": "fa89b56f1c9cb0049cb718561ece4553341d527e9571a8a811b38110d250ac87"
+        },
+        {
+          "name": "820x560_session_sb-expanded_dw-open_dark",
+          "keyboardPanes": {
+            "conversation": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "region",
+              "label": "会话记录",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "rail": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "会话与项目列表",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "activity": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "活动记录",
+              "scrollable": true,
+              "takesFocus": true
+            }
+          },
+          "screenshotSha256": "be33afe908b26b106ee5a60151481656457541315940e6552d3bd5c40197f5b9"
+        },
+        {
+          "name": "820x560_session_sb-expanded_dw-open_light",
+          "keyboardPanes": {
+            "conversation": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "region",
+              "label": "会话记录",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "rail": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "会话与项目列表",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "activity": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "活动记录",
+              "scrollable": true,
+              "takesFocus": true
+            }
+          },
+          "screenshotSha256": "32181b25bc00879b7336ec06092189ef39462aab2d15c7bc81e1637b2822053e"
+        },
+        {
+          "name": "1440x900_session_sb-expanded_dw-closed_dark_pending",
+          "keyboardPanes": {
+            "conversation": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "region",
+              "label": "会话记录",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "rail": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "会话与项目列表",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "activity": null
+          },
+          "screenshotSha256": "b8ab8f9b4ee0c103708c6962cdb35ed8ba63614fcede05a020b7a6d62cfc41e1"
+        },
+        {
+          "name": "1440x900_session_sb-expanded_dw-closed_dark_failed",
+          "keyboardPanes": {
+            "conversation": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "region",
+              "label": "会话记录",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "rail": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "会话与项目列表",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "activity": null
+          },
+          "screenshotSha256": "7c2d94d61e2d4b446389a0b3bbf6b795c02c56ed97613df9bb75d23102d34b05"
+        },
+        {
+          "name": "1440x900_session_sb-expanded_dw-closed_dark_disconnected",
+          "keyboardPanes": {
+            "conversation": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "region",
+              "label": "会话记录",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "rail": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "会话与项目列表",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "activity": null
+          },
+          "screenshotSha256": "83042bbddfa9270a26bcbe2bb0c1b22977928fc8e562f479b69da4b39260da45"
+        },
+        {
+          "name": "1440x900_session_sb-expanded_dw-closed_dark_loading",
+          "keyboardPanes": {
+            "conversation": null,
+            "rail": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "会话与项目列表",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "activity": null
+          },
+          "screenshotSha256": "5faa6b07a9a5f59430e5e8b9e97183b0739ddaa5aa28cb021fd95657372af7b3"
+        },
+        {
+          "name": "1440x900_session_sb-expanded_dw-closed_light_empty-messages",
+          "keyboardPanes": {
+            "conversation": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "region",
+              "label": "会话记录",
+              "scrollable": false,
+              "takesFocus": true
+            },
+            "rail": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "会话与项目列表",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "activity": null
+          },
+          "screenshotSha256": "f99a390b6fb9637528b8c8f3d610993dd3e904d4505d71d43ad9d7a1a0d9af48"
+        }
+      ]
+    },
+    "currentCode": {
+      "label": "keyboard-current",
+      "engine": "WKWebView (WebKit) — the engine the macOS app renders in",
+      "generatedAt": "2026-12-27T19:46:18.866Z",
+      "node": "v24.24.0",
+      "platform": "darwin",
+      "sizes": [
+        {
+          "width": 1440,
+          "height": 900
+        },
+        {
+          "width": 1040,
+          "height": 700
+        },
+        {
+          "width": 900,
+          "height": 700
+        },
+        {
+          "width": 820,
+          "height": 560
+        }
+      ],
+      "states": [
+        {
+          "name": "1440x900_home_sb-expanded_dw-open_dark",
+          "keyboardPanes": {
+            "conversation": null,
+            "rail": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "会话与项目列表",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "activity": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "活动记录",
+              "scrollable": true,
+              "takesFocus": true
+            }
+          },
+          "screenshotSha256": "0faf1927e66af16d67b8e55c6b1c96edb5435701408adbb87c237b5e66e3509e"
+        },
+        {
+          "name": "1440x900_home_sb-expanded_dw-open_light",
+          "keyboardPanes": {
+            "conversation": null,
+            "rail": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "会话与项目列表",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "activity": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "活动记录",
+              "scrollable": true,
+              "takesFocus": true
+            }
+          },
+          "screenshotSha256": "d51b9ac317df2897d5a55be784786af332ce610c31baa23db4dca12780fbe6f4"
+        },
+        {
+          "name": "1440x900_session_sb-expanded_dw-open_dark",
+          "keyboardPanes": {
+            "conversation": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "region",
+              "label": "会话记录",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "rail": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "会话与项目列表",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "activity": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "活动记录",
+              "scrollable": true,
+              "takesFocus": true
+            }
+          },
+          "screenshotSha256": "357d6d1921f7d6bf407eb02b8ac12c786b4430692970cfe69852d9ea07a929b4"
+        },
+        {
+          "name": "1440x900_session_sb-expanded_dw-open_light",
+          "keyboardPanes": {
+            "conversation": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "region",
+              "label": "会话记录",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "rail": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "会话与项目列表",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "activity": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "活动记录",
+              "scrollable": true,
+              "takesFocus": true
+            }
+          },
+          "screenshotSha256": "f4eb2b3f3cb28e6bd4daa591514d52818d77de7cb1fc4596138999388eb56348"
+        },
+        {
+          "name": "1040x700_home_sb-expanded_dw-open_dark",
+          "keyboardPanes": {
+            "conversation": null,
+            "rail": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "会话与项目列表",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "activity": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "活动记录",
+              "scrollable": true,
+              "takesFocus": true
+            }
+          },
+          "screenshotSha256": "c67f986f2e42a860656561d10a1ae1113350dff342dc8481513a140073f2bc9f"
+        },
+        {
+          "name": "1040x700_home_sb-expanded_dw-open_light",
+          "keyboardPanes": {
+            "conversation": null,
+            "rail": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "会话与项目列表",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "activity": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "活动记录",
+              "scrollable": true,
+              "takesFocus": true
+            }
+          },
+          "screenshotSha256": "0de4d6743ed6bd5e745aa6c2e571145491eb7b1eb5b519e3eea96cd955738619"
+        },
+        {
+          "name": "1040x700_session_sb-expanded_dw-open_dark",
+          "keyboardPanes": {
+            "conversation": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "region",
+              "label": "会话记录",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "rail": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "会话与项目列表",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "activity": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "活动记录",
+              "scrollable": true,
+              "takesFocus": true
+            }
+          },
+          "screenshotSha256": "66b22b444f7fb6298f4fb13d728145fb88f490416ad958bd3596ab0810f77894"
+        },
+        {
+          "name": "1040x700_session_sb-expanded_dw-open_light",
+          "keyboardPanes": {
+            "conversation": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "region",
+              "label": "会话记录",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "rail": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "会话与项目列表",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "activity": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "活动记录",
+              "scrollable": true,
+              "takesFocus": true
+            }
+          },
+          "screenshotSha256": "024a1a4481d3d1b11434acb765ac62d124c09ebdf83cb2c43030360b6d302a11"
+        },
+        {
+          "name": "900x700_home_sb-expanded_dw-open_dark",
+          "keyboardPanes": {
+            "conversation": null,
+            "rail": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "会话与项目列表",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "activity": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "活动记录",
+              "scrollable": true,
+              "takesFocus": true
+            }
+          },
+          "screenshotSha256": "6ab51b90bba0c4d3fa0e7339e9da1c650465a12777f30382a05f07c62f5386c0"
+        },
+        {
+          "name": "900x700_home_sb-expanded_dw-open_light",
+          "keyboardPanes": {
+            "conversation": null,
+            "rail": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "会话与项目列表",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "activity": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "活动记录",
+              "scrollable": true,
+              "takesFocus": true
+            }
+          },
+          "screenshotSha256": "bd805faee2447a13f0be788144f9b0ca03dd5f1737fc956e28f4394e919bfcc3"
+        },
+        {
+          "name": "900x700_session_sb-expanded_dw-open_dark",
+          "keyboardPanes": {
+            "conversation": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "region",
+              "label": "会话记录",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "rail": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "会话与项目列表",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "activity": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "活动记录",
+              "scrollable": true,
+              "takesFocus": true
+            }
+          },
+          "screenshotSha256": "98162f77fc5760a9a8ab58c197cb13a71d9f9ba4e48dd03638b3f77b95a3afd2"
+        },
+        {
+          "name": "900x700_session_sb-expanded_dw-open_light",
+          "keyboardPanes": {
+            "conversation": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "region",
+              "label": "会话记录",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "rail": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "会话与项目列表",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "activity": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "活动记录",
+              "scrollable": true,
+              "takesFocus": true
+            }
+          },
+          "screenshotSha256": "39d6e8d6e9505613a721669e92638469675772a5945d89936014840f1b3e7b66"
+        },
+        {
+          "name": "820x560_home_sb-expanded_dw-open_dark",
+          "keyboardPanes": {
+            "conversation": null,
+            "rail": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "会话与项目列表",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "activity": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "活动记录",
+              "scrollable": true,
+              "takesFocus": true
+            }
+          },
+          "screenshotSha256": "853240f00c24237519c5b458f1dd8982c5888f7a34ecc689f85008c8f07dec0c"
+        },
+        {
+          "name": "820x560_home_sb-expanded_dw-open_light",
+          "keyboardPanes": {
+            "conversation": null,
+            "rail": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "会话与项目列表",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "activity": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "活动记录",
+              "scrollable": true,
+              "takesFocus": true
+            }
+          },
+          "screenshotSha256": "fa89b56f1c9cb0049cb718561ece4553341d527e9571a8a811b38110d250ac87"
+        },
+        {
+          "name": "820x560_session_sb-expanded_dw-open_dark",
+          "keyboardPanes": {
+            "conversation": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "region",
+              "label": "会话记录",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "rail": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "会话与项目列表",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "activity": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "活动记录",
+              "scrollable": true,
+              "takesFocus": true
+            }
+          },
+          "screenshotSha256": "be33afe908b26b106ee5a60151481656457541315940e6552d3bd5c40197f5b9"
+        },
+        {
+          "name": "820x560_session_sb-expanded_dw-open_light",
+          "keyboardPanes": {
+            "conversation": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "region",
+              "label": "会话记录",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "rail": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "会话与项目列表",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "activity": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "活动记录",
+              "scrollable": true,
+              "takesFocus": true
+            }
+          },
+          "screenshotSha256": "32181b25bc00879b7336ec06092189ef39462aab2d15c7bc81e1637b2822053e"
+        },
+        {
+          "name": "1440x900_session_sb-expanded_dw-closed_dark_pending",
+          "keyboardPanes": {
+            "conversation": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "region",
+              "label": "会话记录",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "rail": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "会话与项目列表",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "activity": null
+          },
+          "screenshotSha256": "b8ab8f9b4ee0c103708c6962cdb35ed8ba63614fcede05a020b7a6d62cfc41e1"
+        },
+        {
+          "name": "1440x900_session_sb-expanded_dw-closed_dark_failed",
+          "keyboardPanes": {
+            "conversation": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "region",
+              "label": "会话记录",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "rail": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "会话与项目列表",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "activity": null
+          },
+          "screenshotSha256": "7c2d94d61e2d4b446389a0b3bbf6b795c02c56ed97613df9bb75d23102d34b05"
+        },
+        {
+          "name": "1440x900_session_sb-expanded_dw-closed_dark_disconnected",
+          "keyboardPanes": {
+            "conversation": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "region",
+              "label": "会话记录",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "rail": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "会话与项目列表",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "activity": null
+          },
+          "screenshotSha256": "83042bbddfa9270a26bcbe2bb0c1b22977928fc8e562f479b69da4b39260da45"
+        },
+        {
+          "name": "1440x900_session_sb-expanded_dw-closed_dark_loading",
+          "keyboardPanes": {
+            "conversation": null,
+            "rail": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "会话与项目列表",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "activity": null
+          },
+          "screenshotSha256": "5faa6b07a9a5f59430e5e8b9e97183b0739ddaa5aa28cb021fd95657372af7b3"
+        },
+        {
+          "name": "1440x900_session_sb-expanded_dw-closed_light_empty-messages",
+          "keyboardPanes": {
+            "conversation": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "region",
+              "label": "会话记录",
+              "scrollable": false,
+              "takesFocus": true
+            },
+            "rail": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "会话与项目列表",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "activity": null
+          },
+          "screenshotSha256": "f99a390b6fb9637528b8c8f3d610993dd3e904d4505d71d43ad9d7a1a0d9af48"
+        }
+      ]
+    },
+    "scrollSurfaceRun": {
+      "label": "scroll-surface",
+      "engine": "WKWebView (WebKit) — the engine the macOS app renders in",
+      "generatedAt": "2026-12-27T19:58:25.492Z",
+      "node": "v24.24.0",
+      "platform": "darwin",
+      "sizes": [
+        {
+          "width": 1440,
+          "height": 900
+        },
+        {
+          "width": 1040,
+          "height": 700
+        },
+        {
+          "width": 900,
+          "height": 700
+        },
+        {
+          "width": 820,
+          "height": 560
+        }
+      ],
+      "states": [
+        {
+          "name": "1440x900_home_sb-expanded_dw-open_dark",
+          "keyboardPanes": {
+            "conversation": null,
+            "rail": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "会话与项目列表",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "activity": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "活动记录",
+              "scrollable": true,
+              "takesFocus": true
+            }
+          },
+          "screenshotSha256": "0faf1927e66af16d67b8e55c6b1c96edb5435701408adbb87c237b5e66e3509e"
+        },
+        {
+          "name": "1440x900_home_sb-expanded_dw-open_light",
+          "keyboardPanes": {
+            "conversation": null,
+            "rail": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "会话与项目列表",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "activity": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "活动记录",
+              "scrollable": true,
+              "takesFocus": true
+            }
+          },
+          "screenshotSha256": "d51b9ac317df2897d5a55be784786af332ce610c31baa23db4dca12780fbe6f4"
+        },
+        {
+          "name": "1440x900_session_sb-expanded_dw-open_dark",
+          "keyboardPanes": {
+            "conversation": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "region",
+              "label": "会话记录",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "rail": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "会话与项目列表",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "activity": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "活动记录",
+              "scrollable": true,
+              "takesFocus": true
+            }
+          },
+          "screenshotSha256": "357d6d1921f7d6bf407eb02b8ac12c786b4430692970cfe69852d9ea07a929b4"
+        },
+        {
+          "name": "1440x900_session_sb-expanded_dw-open_light",
+          "keyboardPanes": {
+            "conversation": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "region",
+              "label": "会话记录",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "rail": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "会话与项目列表",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "activity": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "活动记录",
+              "scrollable": true,
+              "takesFocus": true
+            }
+          },
+          "screenshotSha256": "f4eb2b3f3cb28e6bd4daa591514d52818d77de7cb1fc4596138999388eb56348"
+        },
+        {
+          "name": "1040x700_home_sb-expanded_dw-open_dark",
+          "keyboardPanes": {
+            "conversation": null,
+            "rail": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "会话与项目列表",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "activity": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "活动记录",
+              "scrollable": true,
+              "takesFocus": true
+            }
+          },
+          "screenshotSha256": "c67f986f2e42a860656561d10a1ae1113350dff342dc8481513a140073f2bc9f"
+        },
+        {
+          "name": "1040x700_home_sb-expanded_dw-open_light",
+          "keyboardPanes": {
+            "conversation": null,
+            "rail": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "会话与项目列表",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "activity": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "活动记录",
+              "scrollable": true,
+              "takesFocus": true
+            }
+          },
+          "screenshotSha256": "0de4d6743ed6bd5e745aa6c2e571145491eb7b1eb5b519e3eea96cd955738619"
+        },
+        {
+          "name": "1040x700_session_sb-expanded_dw-open_dark",
+          "keyboardPanes": {
+            "conversation": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "region",
+              "label": "会话记录",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "rail": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "会话与项目列表",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "activity": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "活动记录",
+              "scrollable": true,
+              "takesFocus": true
+            }
+          },
+          "screenshotSha256": "66b22b444f7fb6298f4fb13d728145fb88f490416ad958bd3596ab0810f77894"
+        },
+        {
+          "name": "1040x700_session_sb-expanded_dw-open_light",
+          "keyboardPanes": {
+            "conversation": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "region",
+              "label": "会话记录",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "rail": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "会话与项目列表",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "activity": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "活动记录",
+              "scrollable": true,
+              "takesFocus": true
+            }
+          },
+          "screenshotSha256": "024a1a4481d3d1b11434acb765ac62d124c09ebdf83cb2c43030360b6d302a11"
+        },
+        {
+          "name": "900x700_home_sb-expanded_dw-open_dark",
+          "keyboardPanes": {
+            "conversation": null,
+            "rail": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "会话与项目列表",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "activity": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "活动记录",
+              "scrollable": true,
+              "takesFocus": true
+            }
+          },
+          "screenshotSha256": "6ab51b90bba0c4d3fa0e7339e9da1c650465a12777f30382a05f07c62f5386c0"
+        },
+        {
+          "name": "900x700_home_sb-expanded_dw-open_light",
+          "keyboardPanes": {
+            "conversation": null,
+            "rail": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "会话与项目列表",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "activity": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "活动记录",
+              "scrollable": true,
+              "takesFocus": true
+            }
+          },
+          "screenshotSha256": "bd805faee2447a13f0be788144f9b0ca03dd5f1737fc956e28f4394e919bfcc3"
+        },
+        {
+          "name": "900x700_session_sb-expanded_dw-open_dark",
+          "keyboardPanes": {
+            "conversation": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "region",
+              "label": "会话记录",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "rail": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "会话与项目列表",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "activity": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "活动记录",
+              "scrollable": true,
+              "takesFocus": true
+            }
+          },
+          "screenshotSha256": "98162f77fc5760a9a8ab58c197cb13a71d9f9ba4e48dd03638b3f77b95a3afd2"
+        },
+        {
+          "name": "900x700_session_sb-expanded_dw-open_light",
+          "keyboardPanes": {
+            "conversation": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "region",
+              "label": "会话记录",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "rail": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "会话与项目列表",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "activity": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "活动记录",
+              "scrollable": true,
+              "takesFocus": true
+            }
+          },
+          "screenshotSha256": "39d6e8d6e9505613a721669e92638469675772a5945d89936014840f1b3e7b66"
+        },
+        {
+          "name": "820x560_home_sb-expanded_dw-open_dark",
+          "keyboardPanes": {
+            "conversation": null,
+            "rail": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "会话与项目列表",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "activity": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "活动记录",
+              "scrollable": true,
+              "takesFocus": true
+            }
+          },
+          "screenshotSha256": "853240f00c24237519c5b458f1dd8982c5888f7a34ecc689f85008c8f07dec0c"
+        },
+        {
+          "name": "820x560_home_sb-expanded_dw-open_light",
+          "keyboardPanes": {
+            "conversation": null,
+            "rail": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "会话与项目列表",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "activity": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "活动记录",
+              "scrollable": true,
+              "takesFocus": true
+            }
+          },
+          "screenshotSha256": "fa89b56f1c9cb0049cb718561ece4553341d527e9571a8a811b38110d250ac87"
+        },
+        {
+          "name": "820x560_session_sb-expanded_dw-open_dark",
+          "keyboardPanes": {
+            "conversation": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "region",
+              "label": "会话记录",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "rail": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "会话与项目列表",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "activity": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "活动记录",
+              "scrollable": true,
+              "takesFocus": true
+            }
+          },
+          "screenshotSha256": "be33afe908b26b106ee5a60151481656457541315940e6552d3bd5c40197f5b9"
+        },
+        {
+          "name": "820x560_session_sb-expanded_dw-open_light",
+          "keyboardPanes": {
+            "conversation": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "region",
+              "label": "会话记录",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "rail": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "会话与项目列表",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "activity": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "活动记录",
+              "scrollable": true,
+              "takesFocus": true
+            }
+          },
+          "screenshotSha256": "32181b25bc00879b7336ec06092189ef39462aab2d15c7bc81e1637b2822053e"
+        },
+        {
+          "name": "1440x900_session_sb-expanded_dw-closed_dark_pending",
+          "keyboardPanes": {
+            "conversation": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "region",
+              "label": "会话记录",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "rail": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "会话与项目列表",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "activity": null
+          },
+          "screenshotSha256": "b8ab8f9b4ee0c103708c6962cdb35ed8ba63614fcede05a020b7a6d62cfc41e1"
+        },
+        {
+          "name": "1440x900_session_sb-expanded_dw-closed_dark_failed",
+          "keyboardPanes": {
+            "conversation": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "region",
+              "label": "会话记录",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "rail": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "会话与项目列表",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "activity": null
+          },
+          "screenshotSha256": "7c2d94d61e2d4b446389a0b3bbf6b795c02c56ed97613df9bb75d23102d34b05"
+        },
+        {
+          "name": "1440x900_session_sb-expanded_dw-closed_dark_disconnected",
+          "keyboardPanes": {
+            "conversation": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "region",
+              "label": "会话记录",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "rail": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "会话与项目列表",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "activity": null
+          },
+          "screenshotSha256": "83042bbddfa9270a26bcbe2bb0c1b22977928fc8e562f479b69da4b39260da45"
+        },
+        {
+          "name": "1440x900_session_sb-expanded_dw-closed_dark_loading",
+          "keyboardPanes": {
+            "conversation": null,
+            "rail": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "会话与项目列表",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "activity": null
+          },
+          "screenshotSha256": "5faa6b07a9a5f59430e5e8b9e97183b0739ddaa5aa28cb021fd95657372af7b3"
+        },
+        {
+          "name": "1440x900_session_sb-expanded_dw-closed_light_empty-messages",
+          "keyboardPanes": {
+            "conversation": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "region",
+              "label": "会话记录",
+              "scrollable": false,
+              "takesFocus": true
+            },
+            "rail": {
+              "tabIndex": 0,
+              "tabIndexAttr": "0",
+              "role": "group",
+              "label": "会话与项目列表",
+              "scrollable": true,
+              "takesFocus": true
+            },
+            "activity": null
+          },
+          "screenshotSha256": "f99a390b6fb9637528b8c8f3d610993dd3e904d4505d71d43ad9d7a1a0d9af48"
+        }
+      ]
+    }
+  },
+  "screenshots": {
+    "identical": 21,
+    "changed": 0,
+    "changedNames": [],
+    "identicalToTheCurrentCode": 21,
+    "currentCodeNote": "The native matrix was run again after the keyboard handling was added. Every screenshot is byte-identical to the run before it, so the key handling changes no pixels in the engine the app ships with either.",
+    "identicalToTheScrollSurfaceRun": 21,
+    "scrollSurfaceNote": "The native matrix was run again after the reading surface was made keyboard reachable. Every screenshot is byte-identical to the run before it."
+  }
+}

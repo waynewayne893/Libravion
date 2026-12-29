@@ -165,7 +165,7 @@ fn read_file(file: &File, path: &Path) -> Result<Contents> {
     }
     // Empty files still exist and require an explicit overwrite and backup.
     if !text.is_empty() {
-        safe_text(&text, MAX_FILE)?;
+        crate::project_context::safety::sectioned(&text, MAX_FILE)?;
     }
     Ok(Contents {
         identity: identity(&before),

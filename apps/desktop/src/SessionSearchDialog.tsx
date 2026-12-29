@@ -108,7 +108,7 @@ export function SessionSearchDialog({ sessions, projects, onSelectSession, onClo
           }}
           onKeyDown={navigate}
         />
-        <button type="button" className="icon" aria-label="关闭搜索" onClick={onClose}>
+        <button tabIndex={0} type="button" className="icon" aria-label="关闭搜索" onClick={onClose}>
           <X aria-hidden="true" />
         </button>
       </div>

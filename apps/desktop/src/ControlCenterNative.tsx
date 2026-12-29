@@ -12,6 +12,7 @@ import {
   Users,
 } from 'lucide-react'
 import type { GoalSummary, TaskInspect } from './continuityModel'
+import { PROCESS_UNKNOWN_DETAIL } from './userCopy'
 import { isCompleteKnown, observationStatusLabel, type Observation } from './observation'
 import type { ControlCenterObservationBook } from './observationModel'
 import { isLiveChatAdmitted, type ExecutionProfileId, type HarnessCapabilityState, profileLabel } from './harness'
@@ -81,9 +82,9 @@ export function deriveCodexLiveStatus(params: {
   ) {
     return {
       status: 'unknown',
-      label: '状态未知 (Unknown)',
+      label: '状态还不确定',
       tone: 'warning',
-      detail: '子进程退出或停止状态未确认，已禁止重连与派工。',
+      detail: PROCESS_UNKNOWN_DETAIL,
     }
   }
   if (
@@ -339,11 +340,11 @@ export function ControlCenterNative({
           <span className="badge neutral">
             <Lock /> automatic_dispatch={String(decision?.automatic_dispatch ?? false)} · 只读无派工入口
           </span>
-          <button type="button" className="outline" disabled={loading} onClick={onRefresh}>
+          <button tabIndex={0} type="button" className="outline" disabled={loading} onClick={onRefresh}>
             <RefreshCw />
             {loading ? '刷新中…' : '只读刷新'}
           </button>
-          <button type="button" className="outline" onClick={onBackToWorkspace}>
+          <button tabIndex={0} type="button" className="outline" onClick={onBackToWorkspace}>
             <ArrowLeft />
             返回 Workspace
           </button>
@@ -649,7 +650,7 @@ export function ControlCenterNative({
                         )}
                       </td>
                       <td>
-                        <button
+                        <button tabIndex={0}
                           type="button"
                           className="outline"
                           aria-pressed={selectedPoolId === p.id}

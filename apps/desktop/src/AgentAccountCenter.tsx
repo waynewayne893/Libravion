@@ -1,9 +1,12 @@
+import { grokRuntimeVerified } from './productAgents.ts'
+import { macRecovery } from './macRuntimeRecovery'
 // Agent & Account Center: one compact card per Agent inside the existing
 // "Agent 与账户" settings tab. Opening the tab never contacts a vendor or
 // starts a login flow. Every read, auth probe, official browser sign-in,
 // cancel and reconnect happens only on an explicit user click.
 
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { invoke } from '@tauri-apps/api/core'
 import { provider } from './providers/driver'
 import { copyToClipboard } from './clipboard'
 import {
@@ -110,8 +113,16 @@ export function accountSummaryDetail(row: AccountRow): string {
   }
 }
 
-type MacOperation = 'activate' | 'read' | 'login' | 'cancel' | 'reconnect' | 'disconnect' | 'select' | 'installer'
+const MAC_RESULT_UNKNOWN = '未确认操作结果。请核对当前连接和退出状态。'
+type MacOperation = 'refreshExit' | 'reconcileExit' | 'inspectClient' | 'enableRuntime' | 'disableRuntime' | 'connectPreview' | 'disconnectPreview' | 'copyCursorLogin' | 'copyMinimaxLogin' | 'activate' | 'read' | 'login' | 'cancel' | 'reconnect' | 'disconnect' | 'select' | 'autoBind' | 'installer'
 type MacTask = { agent: AccountAgentId; operation: MacOperation }
+
+function previewKeyFor(agent: AccountAgentId): 'dsh' | 'antigravity' | 'minimax-code' | 'cursor-agent' | null {
+  if (agent === 'deepseek-harness') return 'dsh'
+  if (agent === 'grok-build') return 'cursor-agent'
+  if (agent === 'antigravity' || agent === 'minimax-code') return agent
+  return null
+}
 
 function MacAgentCard({ row, status, host, local, admitted, offline, task, waiting, account, notice, onOperation }: {
   row: AccountRow
@@ -138,6 +149,15 @@ function MacAgentCard({ row, status, host, local, admitted, offline, task, waiti
   const runtime = host.codexRuntime
   const activation = host.macActivation
   const report = local.report
+  const previewKey = previewKeyFor(row.id)
+  const previewState = previewKey ? host.previewSnapshot?.agents?.[previewKey] : undefined
+  const recovery = macRecovery(previewState)
+  const lifecycle = previewState?.macLifecycle
+  const failed = lifecycle?.phase === 'failed'
+  const macPreviewEnabled = !codex && (row.id === 'grok-build' ? grokRuntimeVerified(previewState) : previewState?.safeToStart === true)
+  const macPreviewConnected = macPreviewEnabled && previewState?.connected === true && previewState?.blocked !== true
+  const agy = row.id === 'antigravity' && report?.personal && report.antigravity !== undefined &&
+    report.antigravity !== 'unavailable'
   const connected = codex && admitted && runtime?.connected === true
   const changed = connected && runtime?.epoch === null
   const current = connected && account?.catalogEpoch != null && account.catalogEpoch === runtime?.epoch &&
@@ -162,10 +182,26 @@ function MacAgentCard({ row, status, host, local, admitted, offline, task, waiti
   const needsInstall = codex && !connected && (report?.package === 'missing' || report?.package === 'rejected')
   const canReveal = needsInstall && report.personal && report.installerBound === true && !report.standalone && !report.selected
   const active = task?.agent === row.id ? task.operation : null
+  const autoBind = !recovery && !connected && report?.personal === true && !report.offline &&
+    (codex ? report.standalone === true && report.permitted === true && report.package !== 'verified' && !report.selected
+      : agy && report.agyCandidate === true && report.antigravity === 'unbound')
   const state = offline || report?.offline ? '已暂停'
+    : active === 'autoBind' ? '核验已有程序中'
     : active === 'select' ? '选择文件中'
     : active === 'installer' ? '校验安装包中'
-    : !codex ? checking ? '检查中' : localStatus
+    : active === 'inspectClient' ? '正在核对'
+    : active === 'enableRuntime' ? '授权中'
+    : active === 'connectPreview' ? '正在连接'
+    : active === 'disconnectPreview' ? '正在断开'
+    : active === 'refreshExit' || active === 'reconcileExit' ? '正在核对'
+    : active === 'disableRuntime' ? '正在停用'
+    : recovery ? recovery.label
+    : failed ? '连接失败'
+    : previewKey && report?.personal && !previewState ? '状态待核对'
+    : !codex ? checking ? '检查中' : report === null ? '连接异常'
+      : macPreviewConnected ? row.id === 'grok-build' || previewState?.sendBlockedReason ? '仅已握手' : '已连接'
+      : macPreviewEnabled ? '已授权 · 可连接'
+      : lifecycle?.authorized ? '授权待核验' : '对话未启用'
     : row.loginWaiting ? '等待登录'
     : active === 'disconnect' ? '正在断开'
     : active === 'read' ? '正在读取'
@@ -179,20 +215,32 @@ function MacAgentCard({ row, status, host, local, admitted, offline, task, waiti
     : !admitted ? activation?.available && !activation.disabled ? '可连接' : '未连接'
     : !connected ? '已断开'
     : userBusy ? '使用中'
-    : changed ? '账号已变化'
+    : changed ? '连接待核对'
     : exhausted ? '额度受限'
     : verified && status.run === '可运行' ? '可对话'
     : wrongType ? '需要 ChatGPT 账号'
     : needsLogin ? '尚未登录'
     : verified ? '已授权'
     : '已连接 · 待核对'
-  const message = offline || report?.offline || checking ? ''
-    : !codex ? '此版本仅支持检查安装。'
+  const message = offline || report?.offline ? ''
+    : recovery ? recovery.detail
+    : failed ? macPreviewEnabled ? '退出已核对。再次连接需要你手动操作。' : '请核对运行授权和程序版本。'
+    : checking ? ''
+    : macPreviewConnected && previewState?.sendBlockedReason ? previewState.sendBlockedReason
+    : agy ? report.antigravity === 'bound'
+      ? '可向官方服务核对模型与额度。未确认订阅范围前，不能发送消息。'
+      : report.antigravity === 'changed'
+      ? '原程序已变更或无法核验。请重新选择官方版本，连接仍受限。'
+      : '可核验官方 ARM64 版 1.6.2 至 1.6.4 的 ~/.local/bin/agy。仅保存选择，不会登录或连接。'
+    : row.id === 'deepseek-harness' ? '在离线临时目录验证新建、关闭和恢复会话，不会使用个人项目。'
+    : row.id === 'minimax-code' ? '核对 MiniMax Code 的会话协议。不会迁移个人配置或访问自定义服务。'
+    : row.id === 'grok-build' ? '仅核对旧版 cursor-agent 协议。登录与计费由该命令行工具的账户负责，暂不可发送或恢复。'
+    : !codex ? '请先核对官方客户端。'
     : row.loginWaiting ? '请在系统浏览器完成授权，也可以取消登录。'
     : report === null ? '检查失败后仍可手动选择本机命令行工具。'
     : !report?.permitted ? '本次运行不允许连接。'
     : report.package === 'rejected' ? '独立包校验失败。请重新选择可信版本。'
-    : report.package === 'missing' && report.standalone ? '发现本机 Codex 目录。请选择 bin/codex 核验版本和签名。'
+    : report.package === 'missing' && report.standalone ? '发现本机 Codex 目录。可直接核验并复用，或选择 bin/codex 核验版本和签名。'
     : report.package === 'missing' ? '连接需要经核验的 Codex 0.179.0 独立包。'
     : !admitted ? activation?.blocker || (activation?.available
       ? '已核验独立版 0.179.0。连接后可使用官方账号登录。'
@@ -200,7 +248,7 @@ function MacAgentCard({ row, status, host, local, admitted, offline, task, waiti
     : !connected ? status.lockConnection ? status.reason || '请先核对当前任务状态。'
       : '重新连接后将核对账号和额度，不会自动发送消息。'
     : userBusy ? '当前操作结束后可管理连接。'
-    : changed ? '重新连接后会核对新账号、模型和额度，不会自动发送消息。'
+    : changed ? '重新连接后会核对账号、模型和额度，不会自动发送消息。'
     : status.lockRead ? '请先核对活动中的任务和连接状态。'
     : needsLogin ? '请使用 ChatGPT 账号完成官方登录。'
     : wrongType ? '此连接仅使用 ChatGPT 订阅，请切换账号。'
@@ -212,7 +260,7 @@ function MacAgentCard({ row, status, host, local, admitted, offline, task, waiti
   const action = (operation: MacOperation, label: string, blocked = false, main = false) => {
     const disabled = locked || blocked || (waiting && operation !== 'cancel')
     return (
-      <button type="button" id={`agent-account-${operation}-${row.id}`}
+      <button tabIndex={0} type="button" id={`agent-account-${operation}-${row.id}`}
         className={main ? codex ? 'primary' : 'control-chip' : 'control-link'}
         aria-label={`${label}（${row.displayName}）`} disabled={disabled}
         title={disabled ? message || '请等待当前操作结束。' : undefined}
@@ -221,13 +269,21 @@ function MacAgentCard({ row, status, host, local, admitted, offline, task, waiti
       </button>
     )
   }
-  const select = (main = false) => action('select', codex ? '选择本机 CLI…' : '核对文件类型…',
+  const select = (main = false) => action('select', codex || agy ? '选择本机 CLI…' : '核对文件类型…',
     userBusy || checking || connected, main)
-  const change = (main = false) => <button type="button"
+  const change = (main = false) => <button tabIndex={0} type="button"
     className={main ? 'primary' : 'control-link'} disabled={!canSwitch}
     onClick={() => { if (canSwitch && latest.current === token) setConfirmEpoch(runtime?.epoch ?? null) }}>切换账号</button>
   const primary = offline || report?.offline ? null
-    : !codex ? select(true)
+    : recovery ? recovery.disconnect
+      ? action('disconnectPreview', recovery.disconnect, userBusy, true)
+      : recovery.record ? action('reconcileExit', recovery.record.label, userBusy, true)
+      : action('refreshExit', '刷新连接状态', userBusy, true)
+    : autoBind ? action('autoBind', '核验并复用已有 CLI', userBusy || checking, true)
+    : agy && report.antigravity !== 'bound' ? select(true)
+    : !codex ? !report?.personal ? null
+      : action('inspectClient', agy ? '读取模型与额度' : row.id === 'deepseek-harness' ? '验证隔离会话'
+        : row.id === 'grok-build' ? '核对登录状态' : '核对会话协议', userBusy || checking, true)
     : row.loginWaiting ? action('cancel', CANCEL_LOGIN_LABEL, false, true)
     : canReveal ? action('installer', '在 Finder 中显示安装包', userBusy, true)
     : needsInstall || report === null ? select(true)
@@ -238,7 +294,7 @@ function MacAgentCard({ row, status, host, local, admitted, offline, task, waiti
     : needsLogin ? action('login', START_LOGIN_LABEL, !canUse || status.lockAuth, true)
     : wrongType ? change(true)
     : exhausted || (verified && status.run === '可运行') ? (
-      <button type="button" className="primary"
+      <button tabIndex={0} type="button" className="primary"
         onClick={() => window.dispatchEvent(new Event('libravion:open-quota'))}>查看额度</button>
     ) : action('read', active === 'read' ? '正在读取…' : READ_CODEX_LABEL, !canUse || status.lockRead, true)
 
@@ -249,22 +305,45 @@ function MacAgentCard({ row, status, host, local, admitted, offline, task, waiti
           <span className="agent-badge agent-badge-sm agent-account-badge" aria-hidden="true">{row.badge}</span>
           <strong>{row.displayName}</strong>
         </div>
-        <span className={'agent-account-state' + (state === '可对话' || state === '可连接' ? ' ready' : '')}>{state}</span>
+        <span className={'agent-account-state' + (state === '可对话' || state === '可连接' || state === '已连接' || state === '已授权 · 可连接' ? ' ready' : '')}>{state}</span>
       </div>
+      {!codex && !offline && !checking && <p className="agent-account-meta">安装 · {localStatus}</p>}
+      {!offline && (failed || recovery) && lifecycle?.failure &&
+        <p role="status" className="agent-account-notice">{lifecycle.failure}</p>}
       {message && <p className="agent-account-meta">{message}</p>}
       {codex && host.loginRefresh && needsLogin && <p className="agent-account-meta">登录后将自动重新连接，刷新模型和额度。</p>}
-      {notice && <p role="status" className="agent-account-notice">{notice}</p>}
+      {notice && (!recovery && !failed || notice === MAC_RESULT_UNKNOWN && !lifecycle?.failure) &&
+        <p role="status" className="agent-account-notice">{notice}</p>}
       {codex && activation?.notice && !offline && <p role="status" className="agent-account-notice">{activation.notice}</p>}
       {needsInstall && <details className="mac-package-guide">
         <summary>{report?.package === 'rejected' ? '修复安装' : '安装指引'}</summary>
         <p>已有官方独立版时，点「选择本机 CLI…」核验 bin/codex。通过核验后无需重装。</p>
-        <p>如需安装，在 Libravion 安装映像的 Codex 文件夹中打开 Libravion-Codex-0.179.0-arm64.pkg。
+        {report?.installerBound ? <p>如需安装，在 Libravion 安装映像的 Codex 文件夹中打开 Libravion-Codex-0.179.0-arm64.pkg。
           仅在确认来源后通过系统安装器安装。若系统拦截，请停止安装。完成后点「重新检查」。</p>
+          : <p>此安装映像仅含 Libravion，不附带 Codex 安装包。若没有已核验的官方独立版，请使用
+            官方发行渠道，
+            当前连接仅支持经审核的 0.179.0。不要用桌面内嵌程序、非官方包或替换认证文件。</p>}
         <p>此独立包用于核对版本、签名和安装位置。不会导入其他客户端的凭据。</p>
       </details>}
+      {!recovery && !codex && !offline && report?.personal && row.id === 'minimax-code' && previewState?.authState === 'needsLogin' &&
+        <p className="agent-account-meta">隔离环境尚未登录，请在终端运行 mcode --profile libravion-iso login。</p>}
       {(primary || (codex && !offline)) && <div className="agent-account-actions">
         {primary}
-        {codex && !offline && <button type="button" className="control-link"
+        {recovery && (recovery.disconnect || recovery.record) && action('refreshExit', '刷新连接状态', userBusy)}
+        {!recovery && <>
+          {autoBind && select()}
+          {!codex && !offline && report?.personal && row.id === 'grok-build' && action('copyCursorLogin', '复制登录命令', userBusy || checking)}
+          {!codex && !offline && report?.personal && row.id === 'minimax-code' && action('copyMinimaxLogin', '复制隔离登录命令', userBusy || checking)}
+          {!codex && !offline && report?.personal && previewState && !macPreviewEnabled && !previewState.connected && (!agy || report.antigravity === 'bound') &&
+            action('enableRuntime', '授权启用本机运行', userBusy || checking)}
+          {!codex && !offline && report?.personal && macPreviewEnabled && !previewState?.connected &&
+            action('connectPreview', failed ? '重新连接运行时' : '连接运行时', userBusy || checking || previewState?.connecting === true, true)}
+          {!codex && !offline && report?.personal && previewState?.connected &&
+            action('disconnectPreview', '断开连接', userBusy || checking)}
+          {!codex && !offline && report?.personal && (previewState?.safeToStart || lifecycle?.authorized) &&
+            action('disableRuntime', '停用运行', userBusy || checking)}
+        </>}
+        {codex && !offline && <button tabIndex={0} type="button" className="control-link"
           aria-label={`${expanded ? '收起操作' : '更多操作'}（${row.displayName}）`} aria-expanded={expanded}
           onClick={() => { setExpanded(!expanded); setConfirmEpoch(null) }}>{expanded ? '收起操作' : '更多操作'}</button>}
       </div>}
@@ -277,7 +356,7 @@ function MacAgentCard({ row, status, host, local, admitted, offline, task, waiti
               action('read', '重新读取账号与额度', !canUse || status.lockRead)}
             {host.onDisconnectAgent && action('disconnect', '断开连接', userBusy || runtime?.blocked !== false)}
           </>}
-          {!connected && (!needsInstall || canReveal) && report !== null && select()}
+          {!connected && !autoBind && (!needsInstall || canReveal) && report !== null && select()}
         </div>
         <dl className="agent-connection-facts">
           <div><dt>安装</dt><dd>{localStatus}</dd></div>
@@ -290,8 +369,8 @@ function MacAgentCard({ row, status, host, local, admitted, offline, task, waiti
           断开会保留本地记录与登录，不会退出官方账号。</p>
       </div>}
       {confirming && <div className="agent-account-more" role="group" aria-label="确认切换 Codex 账号">
-        <p className="agent-account-meta">将在系统浏览器重新登录。{host.loginRefresh ? '完成后将重新连接，刷新模型和额度。' : '授权成功后，需重新连接并核对新账号与额度。'}</p>
-        <button type="button" className="control-link" onClick={() => setConfirmEpoch(null)}>取消</button>
+        <p className="agent-account-meta">将在系统浏览器重新登录。{host.loginRefresh ? '完成后将重新连接，刷新模型和额度。' : '授权成功后，需重新连接并重新核对账号与额度。'}</p>
+        <button tabIndex={0} type="button" className="control-link" onClick={() => setConfirmEpoch(null)}>取消</button>
         {action('login', '继续官方登录', !canSwitch, true)}
       </div>}
     </article>
@@ -483,7 +562,7 @@ export function AgentAccountCenter(props: AgentAccountCenterProps) {
   }
 
   async function reconnectAgent(agent: AccountAgentId) {
-    if (!onReconnectAgent || reconnect.current || agent === 'grok-build' || agent === 'cursor') return
+    if (!onReconnectAgent || reconnect.current || agent === 'grok-build') return
     const attempt = new AbortController()
     reconnect.current = attempt
     setReconnecting(agent)
@@ -515,9 +594,18 @@ export function AgentAccountCenter(props: AgentAccountCenterProps) {
   }
 
   async function performMacOperation(operation: MacOperation, agent: AccountAgentId) {
+    const macPreviewOp = operation === 'refreshExit' || operation === 'reconcileExit' ||
+      operation === 'inspectClient' || operation === 'enableRuntime' ||
+      operation === 'disableRuntime' || operation === 'connectPreview' ||
+      operation === 'disconnectPreview' || operation === 'copyCursorLogin' || operation === 'copyMinimaxLogin'
     if (!mac || offline || inFlight.current || activeRender.current !== render ||
-      (agent !== 'codex' && operation !== 'select') ||
-      (!b1 && operation !== 'activate' && operation !== 'select' && operation !== 'installer')) return
+      (agent !== 'codex' && !macPreviewOp && operation !== 'select' && !(agent === 'antigravity' && operation === 'autoBind')) ||
+      (!b1 && !macPreviewOp && operation !== 'activate' && operation !== 'select' && operation !== 'autoBind' && operation !== 'installer')) return
+    const key = previewKeyFor(agent)
+    const recovery = key ? macRecovery(props.previewSnapshot?.agents?.[key]) : null
+    if (recovery && operation !== 'refreshExit' &&
+      !(operation === 'disconnectPreview' && recovery.disconnect) &&
+      !(operation === 'reconcileExit' && recovery.record)) return
     inFlight.current = true
     setNotice('')
     setNoticeAgent(agent)
@@ -526,16 +614,104 @@ export function AgentAccountCenter(props: AgentAccountCenterProps) {
     const generation = permissionGeneration.current
     try {
       switch (operation) {
+        case 'inspectClient': {
+          const result = await invoke<string>('check_client', { agent }).catch((err: unknown) =>
+            typeof err === 'string' && err.length <= 80 && !/[a-z0-9]{16}|@|[/\\]/i.test(err) ? err : '客户端核对失败，请检查版本与授权。')
+          if (generation === permissionGeneration.current) setNotice(result)
+          break
+        }
+        case 'copyCursorLogin': {
+          const ok = await copyToClipboard('cursor-agent login')
+          if (generation === permissionGeneration.current) {
+            setNotice(ok ? '已复制 cursor-agent login，请在终端完成官方登录后点击「核对登录状态」。' : '当前宿主不允许访问剪贴板，请在终端手动运行 cursor-agent login。')
+          }
+          break
+        }
+        case 'copyMinimaxLogin': {
+          const ok = await copyToClipboard('mcode --profile libravion-iso login')
+          if (generation === permissionGeneration.current) {
+            setNotice(ok ? '已复制 mcode --profile libravion-iso login，请在终端完成隔离登录后重新连接。' : '当前宿主不允许访问剪贴板，请在终端手动运行 mcode --profile libravion-iso login。')
+          }
+          break
+        }
+        case 'enableRuntime': {
+          const previewKey = previewKeyFor(agent)
+          if (!previewKey) break
+          const personalProfile = agent === 'antigravity'
+          await invoke('enable_mac_agent_runtime', { agent: previewKey, personalProfile })
+          await props.onAfterAuthProbe?.()
+          if (generation === permissionGeneration.current) {
+            setNotice(agent === 'antigravity'
+              ? '已授权启用 Antigravity 本机 ACP（实时拦截 0%/受限分组，工具默认拒绝）。'
+              : agent === 'minimax-code'
+              ? '已授权启用 MiniMax Code 隔离 ACP（--profile libravion-iso，不动 ~/.minimax）。'
+              : agent === 'deepseek-harness'
+              ? '已授权启用 DeepSeek Harness 隔离 ACP（未动个人 ~/.dsh）。'
+              : '已授权启用 Grok Build 旧版命令行协议（须先完成官方 cursor-agent login）。')
+          }
+          break
+        }
+        case 'refreshExit':
+          await props.onAfterAuthProbe?.()
+          break
+        case 'reconcileExit': {
+          if (!key || !recovery?.record) break
+          await provider.acp({ op: 'reconcileExit', agent: key, ticket: recovery.record.ticket }, () => {})
+          await props.onAfterAuthProbe?.()
+          break
+        }
+        case 'connectPreview': {
+          const previewKey = previewKeyFor(agent)
+          if (!previewKey) break
+          const connected = await provider.acp<PreviewSnapshot>({ op: 'connect', agent: previewKey }, () => {})
+          await props.onAfterAuthProbe?.()
+          if (generation === permissionGeneration.current) {
+            const state = connected?.agents?.[previewKey]
+            if (connected?.closed || connected?.storeError || connected?.noProviderMode || state?.connected !== true ||
+                state.connecting || state.blocked !== false || (agent === 'grok-build' && !grokRuntimeVerified(state))) {
+              setNotice('尚未核实当前连接，请刷新状态并检查授权。')
+              break
+            }
+            setNotice(state.sendBlockedReason ? '' : agent === 'antigravity'
+              ? '已连接 Antigravity。发送前仍会核对模型和可用额度。'
+              : '协议握手已完成。账户和计费尚未核实，暂不可发送。')
+          }
+          break
+        }
+        case 'disconnectPreview': {
+          const previewKey = previewKeyFor(agent)
+          if (!previewKey) break
+          await provider.acp({ op: 'disconnect', agent: previewKey }, () => {})
+          await props.onAfterAuthProbe?.()
+          if (generation === permissionGeneration.current) {
+            setNotice('已断开该本机运行时连接。')
+          }
+          break
+        }
+        case 'disableRuntime': {
+          const previewKey = previewKeyFor(agent)
+          if (!previewKey) break
+          if (props.previewSnapshot?.agents?.[previewKey]?.connected) {
+            await provider.acp({ op: 'disconnect', agent: previewKey }, () => {})
+          }
+          await invoke('disable_mac_agent_runtime', { agent: previewKey })
+          await props.onAfterAuthProbe?.()
+          if (generation === permissionGeneration.current) {
+            setNotice('已停用该本机 Agent 运行授权。')
+          }
+          break
+        }
         case 'installer': {
           const result = await revealCodexInstaller()
           if (generation === permissionGeneration.current) setNotice(result)
           break
         }
+        case 'autoBind':
         case 'select': {
-          const result = await chooseMacCli(agent)
+          const result = await chooseMacCli(agent, operation === 'autoBind')
           // A native binding persists even if the account tab has closed.
           // Retire the desktop's earlier consent first, without reopening it.
-          if (result.bound) props.onCliBound?.()
+          if (result.bound && agent === 'codex') props.onCliBound?.()
           const current = generation === permissionGeneration.current
           if (result.checked && (current || (result.bound && props.macEnvironment))) local.refresh()
           if (current) setNotice(result.message)
@@ -568,8 +744,19 @@ export function AgentAccountCenter(props: AgentAccountCenterProps) {
           break
         }
       }
-    } catch {
-      setNotice('操作未完成，请核对当前连接。')
+    } catch (err: unknown) {
+      // A rejected IPC call cannot establish exit. Re-read the owner even
+      // when the connect request never returned a snapshot to this card.
+      if (generation !== permissionGeneration.current) return
+      if (key && ['connectPreview', 'disconnectPreview', 'enableRuntime', 'disableRuntime', 'reconcileExit'].includes(operation)) {
+        try { await props.onAfterAuthProbe?.() } catch { /* leave the current owner visible */ }
+        if (generation !== permissionGeneration.current) return
+        setNotice(MAC_RESULT_UNKNOWN)
+      } else if (typeof err === 'string' && err.length > 0 && err.length <= 96 && !/[a-z0-9]{16}|@|[/\\]/i.test(err)) {
+        setNotice(err)
+      } else {
+        setNotice('操作未完成，请核对当前连接。')
+      }
     } finally {
       inFlight.current = false
       setMacTask(null)
@@ -672,6 +859,18 @@ export function AgentAccountCenter(props: AgentAccountCenterProps) {
               onClick: readCodex,
             })
           }
+          if (row.id === 'grok-build') {
+            actions.push({
+              key: 'refresh',
+              id: 'agent-account-refresh-grok-build',
+              label: '重新检查安装',
+              ariaLabel: '重新检查安装（Grok Build）',
+              className: 'control-chip',
+              disabled: busy || !onAfterAuthProbe || !!props.previewBusy || !!props.previewSnapshot?.closed,
+              title: disabledReason,
+              onClick: () => refreshAfterProbe.current?.(),
+            })
+          }
           if (row.canProbe) {
             actions.push({
               key: 'probe',
@@ -760,6 +959,7 @@ export function AgentAccountCenter(props: AgentAccountCenterProps) {
             : row.id === 'codex'
               ? isolatedCodex && status.authorization === '未授权' && props.codexRuntime?.connected
                 ? 'login' : props.codexRuntime?.connected === false && onReconnectAgent ? 'reconnect' : 'read'
+              : row.id === 'grok-build' ? 'refresh'
               : row.canProbe
                 ? 'probe'
                 : row.canLogin && row.login.state === 'signed_out'
@@ -790,7 +990,7 @@ export function AgentAccountCenter(props: AgentAccountCenterProps) {
                 </span>
               </div>
               <div className="agent-account-summary">
-                {status.cursor && <p className="agent-account-meta">{status.cursor}</p>}
+                {status.discoveryNote && <p className="agent-account-meta">{status.discoveryNote}</p>}
                 <dl className="agent-connection-facts">
                   <div><dt>安装</dt><dd>{status.installation}</dd></div>
                   <div><dt>入口</dt><dd>{status.discovered}</dd></div>
@@ -809,7 +1009,7 @@ export function AgentAccountCenter(props: AgentAccountCenterProps) {
                     {status.historical && '上次记录 · '}{row.login.label}
                   </span>
                   <span className="agent-account-detail">
-                    {status.historical && row.id === 'cursor' ? '请刷新当前命令行工具的授权状态。' : accountSummaryDetail(row)}
+                    {status.historical && row.id === 'grok-build' ? '请刷新当前命令行工具的授权状态。' : accountSummaryDetail(row)}
                   </span>
                 </div>
                 <p className="agent-account-meta">
@@ -829,7 +1029,7 @@ export function AgentAccountCenter(props: AgentAccountCenterProps) {
               </div>
               <div className="agent-account-actions">
                 {visible.map(action => (
-                  <button
+                  <button tabIndex={0}
                     key={action.key}
                     type="button"
                     id={action.id}
@@ -843,7 +1043,7 @@ export function AgentAccountCenter(props: AgentAccountCenterProps) {
                   </button>
                 ))}
                 {secondary.length > 0 && (
-                  <button
+                  <button tabIndex={0}
                     type="button"
                     className="control-link"
                     aria-label={`${isExpanded ? '收起操作' : '更多操作'}（${row.displayName}）`}
@@ -857,7 +1057,7 @@ export function AgentAccountCenter(props: AgentAccountCenterProps) {
               {isExpanded && secondary.length > 0 && (
                 <div className="agent-account-more" aria-label={`${row.displayName} 更多操作`}>
                   {secondary.map(action => (
-                    <button
+                    <button tabIndex={0}
                       key={action.key}
                       type="button"
                       id={action.id}

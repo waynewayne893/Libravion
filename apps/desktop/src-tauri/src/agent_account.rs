@@ -171,26 +171,25 @@ fn bucket_has_data(bucket: &Value) -> bool {
         || bucket["spendControlReached"].is_boolean()
 }
 
-/// Projects one rate-limit snapshot per metered bucket. The multi-bucket view
-/// wins when the backend sends it; otherwise the single backward-compatible
-/// bucket is used. The upsell banner, the account id and the reset-credit rows
-/// are not projected.
 /// Shared by the account view and the final native send gate. Optional
 /// signals may be absent, but malformed values cannot prove a safe balance.
-pub(crate) fn spend_control(read: &Value) -> Result<bool, &'static str> {
+fn spend_control(read: &Value) -> Result<bool, &'static str> {
     let mut reached = false;
     let mut malformed = false;
     let mut observe = |bucket: &Value| {
-        if bucket.is_null() { return }
         if !bucket.is_object() { malformed = true; return }
         match &bucket["spendControlReached"] {
             Value::Bool(true) => reached = true,
+            // The optional cap signal is nullable in the App Server protocol.
+            // Absence never substitutes for ordinaryUsageAllowed == true.
             Value::Null | Value::Bool(false) => {}
             _ => malformed = true,
         }
     };
     observe(read);
-    observe(&read["rateLimits"]);
+    // The protocol permits a missing or null optional snapshot. An entry
+    // actually present in the keyed map must itself be a snapshot.
+    if !read["rateLimits"].is_null() { observe(&read["rateLimits"]) }
     if let Some(by_id) = read["rateLimitsByLimitId"].as_object() {
         for bucket in by_id.values() { observe(bucket) }
     } else if !read["rateLimitsByLimitId"].is_null() {
@@ -199,6 +198,38 @@ pub(crate) fn spend_control(read: &Value) -> Result<bool, &'static str> {
     if reached { Ok(true) } else if malformed { Err("无法确认账户消费上限") } else { Ok(false) }
 }
 
+fn check_workspace(response: &Value, workspace_id: Option<&str>) -> Result<(), &'static str> {
+    // A userId cannot establish ownership of a workspace quota.
+    if let Some(raw) = response.get("accountId").filter(|v| !v.is_null()) {
+        let id = raw.as_str().filter(|s| !s.trim().is_empty())
+            .ok_or("额度回执账户标识无效")?;
+        if workspace_id != Some(id) {
+            return Err("额度回执 accountId 与当前登录账户不匹配，拒绝发送");
+        }
+    }
+    Ok(())
+}
+
+/// Both App Server send paths require a fresh positive subscription signal.
+/// Never infer permission from displayed balances, reset credits or an API key.
+pub(crate) fn require_subscription_quota(
+    limits: &Value,
+    workspace_id: Option<&str>,
+) -> Result<(), &'static str> {
+    if limits.get("ordinaryUsageAllowed") != Some(&Value::Bool(true)) {
+        return Err("未确认普通订阅额度可用（ordinaryUsageAllowed 非 true），禁止发送且不切换付费 credits/API");
+    }
+    check_workspace(limits, workspace_id)?;
+    if spend_control(limits)? {
+        return Err("账户已触达消费上限，禁止发送");
+    }
+    Ok(())
+}
+
+/// Projects one rate-limit snapshot per metered bucket. The multi-bucket view
+/// wins when the backend sends it; otherwise the single backward-compatible
+/// bucket is used. The upsell banner, the account id and the reset-credit rows
+/// are not projected.
 fn project_quota(read: &Value) -> Value {
     let mut buckets: Vec<Value> = Vec::new();
     if let Some(by_id) = read["rateLimitsByLimitId"].as_object() {
@@ -274,7 +305,7 @@ fn account_revision(account: &Value) -> Option<u64> {
     Some(last.1)
 }
 
-fn valid_subscription(read: &Value) -> bool {
+pub(crate) fn valid_subscription(read: &Value) -> bool {
     if read["account"]["type"] != "chatgpt"
         || read.get("requiresOpenaiAuth").is_some_and(|v| v != true)
     {
@@ -303,10 +334,7 @@ fn same_identity(before: &Value, after: &Value) -> bool {
 }
 
 fn matches_workspace(response: &Value, account: &Value) -> bool {
-    // userId and chatgptAccountId are distinct namespaces. Never compare one
-    // to the other or accept a foreign account's amounts as cached data.
-    let id = &response["accountId"];
-    id.is_null() || (id.is_string() && id == &account["workspaceRouting"]["chatgptAccountId"])
+    check_workspace(response, account["workspaceRouting"]["chatgptAccountId"].as_str()).is_ok()
 }
 
 pub(crate) fn identity_failure(read_at: u64, kind: &str) -> Value {
@@ -737,10 +765,12 @@ mod tests {
             view["ordinaryUsageAllowed"] = json!(true);
             assert_eq!(project_quota(&view)["spendControlReached"], true);
             assert_eq!(spend_control(&view), Ok(true));
+            assert!(require_subscription_quota(&view, None).is_err());
         }
         for value in [json!("false"), json!(0), json!({})] {
             let view = json!({"ordinaryUsageAllowed":true,"rateLimits":{"spendControlReached":value}});
             assert!(spend_control(&view).is_err());
+            assert!(require_subscription_quota(&view, None).is_err());
             assert_eq!(project_quota(&view)["ordinaryUsageAllowed"], Value::Null);
         }
     }

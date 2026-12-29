@@ -8,6 +8,12 @@
 //! admission/update gate, pre-update data snapshots, rollback eligibility,
 //! startup recovery and bounded cleanup.
 
+mod closing;
+mod ownership;
+mod snapshot_files;
+pub(crate) use ownership::{regular, WorkspaceOwner};
+#[cfg(windows)]
+pub(crate) use ownership::single_file;
 use crate::app_data::AppData;
 use crate::store::Store;
 use rusqlite::{Connection, OpenFlags};
@@ -17,7 +23,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::fs::File;
 use std::fs;
-use std::io::{Read, Write};
+use std::io::{Read, Seek, Write};
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 use std::sync::{Arc, Mutex};
@@ -183,7 +189,7 @@ impl Default for Settings {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(PartialEq, Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Pending {
     /// `install` or `rollback`.
@@ -247,6 +253,9 @@ impl MigratedSnapshot {
     }
 
     fn matches(&self, path: &Path) -> Result<bool, String> {
+        if regular(path)?.is_none() {
+            return Ok(false);
+        }
         let (size, hash) = sha256_file(path)?;
         Ok(size == self.db_bytes && hash == self.db_sha256)
     }
@@ -269,7 +278,7 @@ enum RecoveryFault {
     BackupDirectorySync,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(PartialEq, Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Outcome {
     /// updated | rolled_back | install_not_applied | rollback_not_applied |
@@ -281,7 +290,7 @@ pub struct Outcome {
     pub detail: Option<String>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(PartialEq, Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct State {
     #[serde(default = "schema_one")]
@@ -332,6 +341,8 @@ pub struct StatusView {
     pub signing_configured: bool,
     pub rollback: RollbackView,
     pub last_outcome: Option<Outcome>,
+    pub current_version_recorded: Option<bool>,
+    pub pending_restart: bool,
     pub updating: bool,
     pub warning: Option<String>,
 }
@@ -408,6 +419,13 @@ fn release_channel(release: &GithubRelease) -> Option<Channel> {
 
 fn has_manifest_asset(release: &GithubRelease) -> bool {
     release.assets.iter().any(|asset| asset.name == MANIFEST_ASSET)
+        && release.assets.iter().any(|asset| {
+            if cfg!(target_os = "macos") {
+                asset.name == "Libravion.app.tar.gz"
+            } else {
+                asset.name.ends_with("_x64-setup.exe")
+            }
+        })
 }
 
 pub fn select_release<'a>(releases: &'a [GithubRelease], channel: Channel) -> Option<&'a GithubRelease> {
@@ -479,6 +497,14 @@ fn validate_download_url(url: &Url, tag: &str) -> Result<(), String> {
         return Err("更新包文件名无效".into());
     }
     Ok(())
+}
+
+#[cfg(any(test, target_os = "macos"))]
+fn newer_build(installed: Option<&str>, next: &Value) -> bool {
+    match (installed.and_then(|s| s.parse::<u64>().ok()), next.as_u64()) {
+        (Some(current), Some(candidate)) => current > 0 && candidate > current && candidate <= 9_999_999_999,
+        _ => false,
+    }
 }
 
 // The static GitHub feed may publish both platforms. A top-level SHA for
@@ -636,15 +662,61 @@ struct Candidate {
 enum Phase {
     Idle,
     Updating,
+    Restarting,
+    Closing,
+    Closed,
 }
 
 struct Inner {
     phase: Phase,
     active_operations: usize,
+    check_epoch: u64,
     candidate: Option<Candidate>,
     settings: Settings,
     state: State,
     warning: Option<String>,
+}
+
+const PENDING_RESTART: &str = "另一次更新等待重启核对，已保留更新前快照。";
+const CHECK_CHANGED: &str = "更新通道或候选包已变，请重新检查更新。";
+
+impl Inner {
+    fn begin_check(&mut self, channel: Channel) -> Result<u64, String> {
+        if self.phase != Phase::Idle || self.settings.channel != channel {
+            return Err(CHECK_CHANGED.into());
+        }
+        if self.state.pending.is_some() {
+            return Err(PENDING_RESTART.into());
+        }
+        self.invalidate_checks();
+        Ok(self.check_epoch)
+    }
+
+    fn invalidate_checks(&mut self) {
+        self.check_epoch = self.check_epoch.wrapping_add(1);
+        self.candidate = None;
+    }
+
+    fn may_publish(&self, channel: Channel, epoch: u64) -> bool {
+        self.phase == Phase::Idle
+            && self.settings.channel == channel
+            && self.state.pending.is_none()
+            && self.check_epoch == epoch
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ExpectedPackage {
+    commit: String,
+    sha256: String,
+}
+
+impl ExpectedPackage {
+    fn matches(&self, info: &UpdateInfo, channel: Channel, version: &str) -> bool {
+        info.channel == channel && info.version == version
+            && self.commit == info.commit && self.sha256 == info.sha256
+    }
 }
 
 pub struct Service {
@@ -710,15 +782,17 @@ where
         .ok_or_else(|| PersistError::PreRename("写入路径缺少父目录".to_owned()))?;
     fs::create_dir_all(parent)
         .map_err(|e| PersistError::PreRename(format!("创建目录失败：{e}")))?;
+    // This suffix separates local writers. Exclusive creation owns the
+    // staging name. A collision or failed open never grants cleanup rights.
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT_WRITE: AtomicU64 = AtomicU64::new(0);
     let tmp = parent.join(format!(
-        ".{}.tmp-{}",
+        ".{}.tmp-{}-{}-{}",
         path.file_name().and_then(|v| v.to_str()).unwrap_or("state"),
-        std::process::id()
+        std::process::id(), now_millis(), NEXT_WRITE.fetch_add(1, Ordering::Relaxed)
     ));
-    write_and_sync(&tmp, bytes).map_err(|e| {
-        let _ = fs::remove_file(&tmp);
-        PersistError::PreRename(format!("写入临时文件失败：{e}"))
-    })?;
+    write_and_sync(&tmp, bytes)
+        .map_err(|e| PersistError::PreRename(format!("写入临时文件失败：{e}")))?;
     rename_fn(&tmp, path).map_err(|e| {
         let _ = fs::remove_file(&tmp);
         PersistError::PreRename(format!("替换状态文件失败：{e}"))
@@ -733,7 +807,7 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), crate::native_preview::
         path,
         bytes,
         |tmp, data| {
-            let mut file = fs::File::create(tmp)?;
+            let mut file = fs::OpenOptions::new().create_new(true).write(true).open(tmp)?;
             file.write_all(data)?;
             file.sync_all()?;
             Ok(())
@@ -786,19 +860,11 @@ fn load_settings(path: &Path, initial_channel: Channel) -> (Settings, Option<Str
 }
 
 fn load_state(path: &Path) -> (State, Option<String>) {
-    match fs::read(path) {
-        Ok(bytes) => match serde_json::from_slice::<State>(&bytes) {
-            Ok(state) if state.schema == STATE_SCHEMA => (state, None),
-            _ => {
-                let warning = quarantine(path, "更新状态");
-                (State::default(), warning)
-            }
-        },
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => (State::default(), None),
-        Err(error) => (
-            State::default(),
-            Some(format!("读取更新状态失败：{error}")),
-        ),
+    // Unlike preferences, an unreadable state may contain a live pending
+    // update. Preserve its path and require a fresh check under the lease.
+    match ownership::read_state(path) {
+        Ok(state) => (state.unwrap_or_default(), None),
+        Err(error) => (State::default(), Some(error)),
     }
 }
 
@@ -819,6 +885,13 @@ impl Service {
     }
 
     pub fn check_tier1a_interlock(&self) -> Result<(), String> {
+        for item in fs::read_dir(&self.data_root).map_err(|_| "无法核对工作树操作记录")? {
+            let name = item.map_err(|_| "无法核对工作树操作记录")?.file_name();
+            let name = name.to_string_lossy();
+            if name.starts_with("worktree-") && name.ends_with(".pending") {
+                return Err("工作树操作尚待核对，请先完成恢复再更新。".into());
+            }
+        }
         crate::tier1a_ipc::check_update_interlock(&self.data_root)
     }
 
@@ -849,6 +922,7 @@ impl Service {
             inner: Mutex::new(Inner {
                 phase: Phase::Idle,
                 active_operations: 0,
+                check_epoch: 0,
                 candidate: None,
                 settings,
                 state,
@@ -871,11 +945,15 @@ impl Service {
 
     pub fn status(&self) -> StatusView {
         let inner = self.inner.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        let target = inner
-            .state
-            .previous_good_version
-            .clone()
-            .filter(|version| version != &self.current_label);
+        // A manual installation can leave a valid record for an older
+        // binary. Do not erase it, present it as current, or inherit its
+        // rollback target. A plain check never settles an installation.
+        let current_version_recorded = inner.state.last_good_version.as_deref()
+            .map(|v| v == self.current_label);
+        let pending_restart = inner.state.pending.is_some();
+        let target = inner.state.previous_good_version.clone()
+            .filter(|v| !pending_restart && current_version_recorded == Some(true)
+                && v != &self.current_label && Version::parse(v).is_ok());
         StatusView {
             schema_version: STATE_SCHEMA,
             current_version: self.current_label.clone(),
@@ -887,7 +965,9 @@ impl Service {
                 target_version: target,
             },
             last_outcome: inner.state.last_outcome.clone(),
-            updating: inner.phase != Phase::Idle,
+            current_version_recorded,
+            pending_restart,
+            updating: matches!(inner.phase, Phase::Updating | Phase::Restarting),
             warning: inner.warning.clone(),
         }
     }
@@ -910,7 +990,7 @@ impl Service {
         match writer(&settings_path(&self.updater_dir), &next_settings) {
             Ok(()) => {
                 inner.settings = next_settings;
-                inner.candidate = None;
+                inner.invalidate_checks();
                 drop(inner);
                 Ok(self.status())
             }
@@ -919,7 +999,7 @@ impl Service {
                 // Disk already holds `next_settings`; adopt in memory so state
                 // matches disk and surface an explicit durability warning.
                 inner.settings = next_settings;
-                inner.candidate = None;
+                inner.invalidate_checks();
                 let message = format!("更新通道设置已写入但目录同步未确认：{error}");
                 inner.warning = Some(message.clone());
                 Err(message)
@@ -934,7 +1014,10 @@ impl Service {
         self.check_workspace()?;
         let mut inner = self.inner.lock().map_err(|_| "更新状态已锁定".to_owned())?;
         if inner.phase != Phase::Idle {
-            return Err("Libravion 正在下载或安装更新，请稍后再启动或继续 Agent 任务".into());
+            return Err("Libravion 正在退出或更新，请稍后再启动或继续 Agent 任务".into());
+        }
+        if inner.state.pending.is_some() {
+            return Err(PENDING_RESTART.into());
         }
         inner.active_operations += 1;
         drop(inner);
@@ -955,6 +1038,12 @@ impl Service {
         if inner.active_operations > 0 {
             return Err("仍有 Agent 请求正在处理，请稍候再更新".into());
         }
+        if inner.state.pending.is_some() {
+            return Err(PENDING_RESTART.into());
+        }
+        // Retain the selected candidate until its identity has been checked
+        // under this hold. A previous in-flight probe must never replace it.
+        inner.check_epoch = inner.check_epoch.wrapping_add(1);
         inner.phase = Phase::Updating;
         drop(inner);
         Ok(UpdateHold {
@@ -996,17 +1085,17 @@ impl Service {
         }
     }
 
-    fn clear_candidate(&self) {
-        if let Ok(mut inner) = self.inner.lock() {
-            inner.candidate = None;
-        }
-    }
-
     pub async fn check_update(self: &Arc<Self>, app: &AppHandle, channel: Channel) -> CheckResult {
         if let Err(message) = self.check_preflight() {
             return self.check_result(channel, "blocked", None, None, Some(message));
         }
-        self.clear_candidate();
+        let epoch = match self.inner.lock()
+            .map_err(|_| "更新状态已锁定".to_owned())
+            .and_then(|mut inner| inner.begin_check(channel))
+        {
+            Ok(epoch) => epoch,
+            Err(message) => return self.check_result(channel, "blocked", None, None, Some(message)),
+        };
         let fetched = tauri::async_runtime::spawn_blocking(move || fetch_releases(RELEASE_REPO)).await;
         let releases = match fetched {
             Ok(Ok(releases)) => releases,
@@ -1080,6 +1169,12 @@ impl Service {
             Ok(info) => info,
             Err(message) => return self.check_result(channel, "error", latest, None, Some(message)),
         };
+        #[cfg(target_os = "macos")]
+        if !newer_build(option_env!("LIBRAVION_BUILD_NUMBER"),
+            &update.raw_json["platforms"]["darwin-aarch64"]["build"]) {
+            return self.check_result(channel, "blocked", latest, None,
+                Some("无法确认新版本的构建号更高，已保留当前版本。".into()));
+        }
         if info.published_at.is_none() {
             info.published_at = release.published_at.clone();
         }
@@ -1097,13 +1192,13 @@ impl Service {
         }
         {
             let mut inner = self.inner.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-            if inner.phase != Phase::Idle {
+            if !inner.may_publish(channel, epoch) {
                 return self.check_result(
                     channel,
                     "blocked",
                     latest,
                     None,
-                    Some("已有更新操作正在进行".into()),
+                    Some(CHECK_CHANGED.into()),
                 );
             }
             inner.candidate = Some(Candidate {
@@ -1115,20 +1210,24 @@ impl Service {
         self.check_result(channel, "available", latest, Some(info), None)
     }
 
-    pub fn candidate_for(
+    pub(crate) fn candidate_for(
         &self,
         channel: Channel,
         version: &str,
+        expected: &ExpectedPackage,
     ) -> Result<(Update, UpdateInfo), String> {
-        let inner = self.inner.lock().map_err(|_| "更新状态已锁定".to_owned())?;
-        let candidate = inner
-            .candidate
-            .as_ref()
-            .ok_or_else(|| "请先检查更新并等待签名校验完成".to_owned())?;
-        if candidate.channel != channel || candidate.info.version != version {
-            return Err("待安装版本与最近一次检查结果不一致，请重新检查更新".into());
+        let mut inner = self.inner.lock().map_err(|_| "更新状态已锁定".to_owned())?;
+        if inner.phase != Phase::Updating || inner.settings.channel != channel
+            || inner.state.pending.is_some()
+            || !inner.candidate.as_ref().is_some_and(|candidate| candidate.channel == channel
+                && expected.matches(&candidate.info, channel, version))
+        {
+            return Err(CHECK_CHANGED.into());
         }
-        Ok((candidate.update.clone(), candidate.info.clone()))
+        // Consume this exact approval. Never substitute a same-version
+        // rebuild, or retry a failed download with an old prompt.
+        let candidate = inner.candidate.take().ok_or(CHECK_CHANGED)?;
+        Ok((candidate.update, candidate.info))
     }
 
     pub async fn rollback_candidate(
@@ -1243,11 +1342,13 @@ impl Service {
             let staged_db = staged_workspace.join("workspace.sqlite3");
             let (db_version, copied, db_sha256, db_bytes) = {
                 let store = db.lock().map_err(|_| "工作区数据库已锁定，无法创建快照".to_owned())?;
+                store.verify_owner()?;
                 let db_version = store.schema_version();
                 store
                     .backup_to(&staged_db)
                     .map_err(|e| format!("备份数据库失败，已取消更新：{e}"))?;
-                let copied = copy_snapshot_files(&self.workspace_dir, &staged_workspace)?;
+                let copied = snapshot_files::copy(&self.workspace_dir, &staged_workspace)?;
+                store.verify_owner()?;
                 self.check_workspace()?;
                 #[cfg(not(windows))]
                 crate::dsh_live::check_workspace(&staged_workspace)?;
@@ -1268,6 +1369,8 @@ impl Service {
                 persistence_version: Some(PERSISTENCE_FORMAT_VERSION),
             };
             write_json(&staging.join("snapshot.json"), &manifest)?;
+            db.lock().map_err(|_| "工作区数据库已锁定，无法提交快照")?.verify_owner()?;
+            self.check_startup_state()?;
             fs::rename(&staging, &final_dir)
                 .map_err(|e| format!("提交更新前快照失败：{e}"))?;
             Ok(())
@@ -1292,6 +1395,9 @@ impl Service {
         self.check_workspace()?;
         self.check_tier1a_interlock()?;
         let mut inner = self.inner.lock().map_err(|_| "更新状态已锁定".to_owned())?;
+        if inner.state.pending.is_some() {
+            return Err(PENDING_RESTART.into());
+        }
         let mut next = inner.state.clone();
         next.pending = Some(Pending {
             kind: kind.to_owned(),
@@ -1300,6 +1406,7 @@ impl Service {
             snapshot: snapshot.to_owned(),
             started_at: now_secs(),
         });
+        ownership::compare_state(&self.updater_dir, &inner.state)?;
         match write_json_phase(&state_path(&self.updater_dir), &next) {
             Ok(()) => {
                 inner.state = next;
@@ -1338,6 +1445,7 @@ impl Service {
         }
         let mut next = inner.state.clone();
         next.pending = None;
+        ownership::compare_state(&self.updater_dir, &inner.state)?;
         match writer(&state_path(&self.updater_dir), &next) {
             Ok(()) => {
                 inner.state = next;
@@ -1423,11 +1531,13 @@ impl Service {
 
     fn write_restore_marker(&self, marker: &RestoreMarker) -> Result<(), String> {
         self.check_recovery_write()?;
+        self.check_startup_state()?;
         write_json(&self.recovery_marker_path(), marker)
     }
 
     fn archive_restore_marker(&self, marker: &RestoreMarker) -> Result<PathBuf, String> {
         self.check_recovery_write()?;
+        self.check_startup_state()?;
         let from = self.recovery_marker_path();
         let history = self.recovery_dir().join("history");
         fs::create_dir_all(&history).map_err(|e| format!("创建恢复证据归档目录失败：{e}"))?;
@@ -1470,17 +1580,27 @@ impl Service {
         if pending.kind != "install" {
             return Err("只有安装更新的快照可用于启动恢复".into());
         }
-        let manifest = self.read_snapshot_manifest(&pending.snapshot)?;
-        if manifest.kind != pending.kind
-            || manifest.from_version != pending.from_version
-            || manifest.to_version != pending.to_version
+        self.verify_snapshot_database(&pending.kind, &pending.from_version, &pending.to_version, &pending.snapshot)
+    }
+
+    fn verify_snapshot_database(
+        &self, kind: &str, from: &str, to: &str, snapshot: &str,
+    ) -> Result<SnapshotEvidence, String> {
+        if !valid_id_component(snapshot) {
+            return Err("更新前快照标识无效".into());
+        }
+        snapshot_files::check_layout(&self.updater_dir, snapshot)?;
+        let manifest = self.read_snapshot_manifest(snapshot)?;
+        if manifest.kind != kind
+            || manifest.from_version != from
+            || manifest.to_version != to
         {
             return Err("更新前快照身份与待恢复更新不一致，无法恢复".into());
         }
         let source = self
             .updater_dir
             .join("snapshots")
-            .join(&pending.snapshot)
+            .join(snapshot)
             .join("workspace-v1")
             .join("workspace.sqlite3");
         #[cfg(not(windows))]
@@ -1588,12 +1708,15 @@ impl Service {
             return Err("当前更新记录不支持数据库启动恢复".into());
         }
         self.check_recovery_write()?;
+        self.check_startup_state()?;
         let evidence = self.verify_snapshot_evidence(&pending)?;
+        let intact = ownership::intact_database(db_path)?;
         let mut marker = match self.read_restore_marker()? {
             Some(marker) => {
                 self.validate_restore_marker(&marker, &pending, &evidence)?;
                 marker
             }
+            None if intact => return Err("数据库未确认损坏，拒绝用更新前快照替换。".into()),
             None => self.create_restore_marker(&pending, &evidence)?,
         };
         self.check_recovery_write()?;
@@ -1633,6 +1756,11 @@ impl Service {
             None
         };
         let already_restored = official_hash.as_ref() == Some(expected_sha);
+        let legacy_swap = marker.migration.is_some()
+            && official_hash.as_ref() == Some(&marker.snapshot_db_sha256);
+        if intact && !already_restored && !legacy_swap {
+            return Err("恢复期间出现另一份可读数据库，已保留现场，未覆盖。".into());
+        }
         if marker.stage == "swapped" && !already_restored {
             return Err("恢复证据冲突：正式库与已切换的副本不一致，已停止且未覆盖。".into());
         }
@@ -1656,6 +1784,7 @@ impl Service {
                 ));
             }
             self.check_recovery_write()?;
+            self.check_startup_state()?;
             fs::rename(&official, &archived)
                 .map_err(|e| format!("保留失败数据库文件失败，未继续恢复：{e}"))?;
             crate::native_preview::sync_parent_dir(&archived)
@@ -1665,6 +1794,7 @@ impl Service {
             return Err("注入故障：原库已归档、正式库切换前中断".into());
         }
         self.check_recovery_write()?;
+        self.check_startup_state()?;
         if already_restored {
             let _ = fs::remove_file(&stage);
         } else {
@@ -1758,7 +1888,7 @@ impl Service {
                 Ok(true)
             }
             (Some(pending), None) => {
-                if !database_file_looks_usable(db_path) {
+                if ownership::missing_or_short(db_path)? {
                     if pending.kind == "install" && pending.to_version == self.current_label {
                         self.complete_failed_start_recovery_inner(db_path, fault)?;
                         Ok(true)
@@ -1781,15 +1911,23 @@ impl Service {
 
     /// Finish the startup state machine after the workspace database opened.
     /// This is the only place a pending install/rollback becomes "last good".
-    pub fn finalize_startup(
+    #[cfg(test)]
+    fn finalize_startup(&self, version: u32, restored: bool) -> Result<Option<Outcome>, String> {
+        let file = File::open(self.workspace_dir.join("workspace.sqlite3")).ok();
+        self.finalize_open_database(version, restored, file.as_ref(), None)
+    }
+
+    fn finalize_open_database(
         &self,
         db_user_version: u32,
         startup_restored: bool,
+        database: Option<&File>,
+        owner: Option<&WorkspaceOwner>,
     ) -> Result<Option<Outcome>, String> {
         self.check_workspace()?;
         let marker = self.read_restore_marker()?;
-        let db_path = self.workspace_dir.join("workspace.sqlite3");
-        let db_usable = database_file_looks_usable(&db_path);
+        self.check_startup_state()?;
+        let db_usable = database.is_some_and(database_file_looks_usable);
         let current = self.current_label.clone();
         let now = now_secs();
         let mut inner = self.inner.lock().map_err(|_| "更新状态已锁定".to_owned())?;
@@ -1808,6 +1946,8 @@ impl Service {
                 next.last_good_version = Some(current);
             }
             next.last_db_user_version = Some(db_user_version);
+            if let Some(owner) = owner { owner.verify()?; }
+            ownership::compare_state(&self.updater_dir, &inner.state)?;
             match write_json_phase(&state_path(&self.updater_dir), &next) {
                 Ok(()) => inner.state = next,
                 Err(crate::native_preview::PersistError::PreRename(error)) => return Err(error),
@@ -1821,6 +1961,13 @@ impl Service {
             return Ok(None);
         };
 
+        if !matches!(pending.kind.as_str(), "install" | "rollback")
+            || pending.from_version == pending.to_version
+            || Version::parse(&pending.from_version).is_err()
+            || Version::parse(&pending.to_version).is_err()
+        {
+            return Err("待处理更新的版本或操作无效，已保留记录与快照。".into());
+        }
         let target_matches = pending.to_version == current;
         self.check_tier1a_interlock()?;
         let mut recovered_marker = None;
@@ -1836,7 +1983,10 @@ impl Service {
                         return Err("恢复后的工作区数据库缺失或损坏，拒绝结算更新".into());
                     }
                     if let Some(copy) = &marker.migration {
-                        if db_user_version != copy.db_user_version || !copy.matches(&db_path)? {
+                        let mut file = database.ok_or("缺少已打开数据库")?;
+                        file.rewind().map_err(|e| e.to_string())?;
+                        let (size, hash) = sha256_reader(file)?;
+                        if db_user_version != copy.db_user_version || size != copy.db_bytes || hash != copy.db_sha256 {
                             return Err("正式数据库与已核验的迁移证据不符，拒绝结算更新".into());
                         }
                     } else if db_user_version != marker.db_user_version {
@@ -1903,8 +2053,12 @@ impl Service {
         if matches!(kind, "updated" | "rolled_back" | "startup_recovered") {
             next.previous_good_version =
                 Some(pending.from_version.clone()).filter(|version| version != &current);
+            next.last_good_version = Some(current);
+        } else if kind == "indeterminate" {
+            // Running a third binary is not evidence that either side of the
+            // interrupted update was installed. Retain the last known version.
+            next.previous_good_version = None;
         }
-        next.last_good_version = Some(current);
         next.last_db_user_version = Some(db_user_version);
         next.last_outcome = Some(outcome.clone());
         next.last_recovery_archive = recovered_marker.as_ref().map(|marker| marker.archive_dir.clone());
@@ -1913,6 +2067,8 @@ impl Service {
         // If directory fsync fails after rename, adopt `next` in memory to stay
         // consistent with disk and surface a durability warning.
         self.check_recovery_write()?;
+        if let Some(owner) = owner { owner.verify()?; }
+        ownership::compare_state(&self.updater_dir, &inner.state)?;
         match write_json_phase(&state_path(&self.updater_dir), &next) {
             Ok(()) => inner.state = next,
             Err(crate::native_preview::PersistError::PreRename(error)) => return Err(error),
@@ -1970,15 +2126,18 @@ fn valid_id_component(value: &str) -> bool {
 }
 
 fn sha256_file(path: &Path) -> Result<(u64, String), String> {
-    let mut file =
-        File::open(path).map_err(|e| format!("无法读取 {}：{e}", path.display()))?;
+    let file = File::open(path).map_err(|e| format!("无法读取 {}：{e}", path.display()))?;
+    sha256_reader(file)
+}
+
+fn sha256_reader(mut file: impl Read) -> Result<(u64, String), String> {
     let mut hasher = Sha256::new();
     let mut buffer = [0u8; 65536];
     let mut total = 0u64;
     loop {
         let read = file
             .read(&mut buffer)
-            .map_err(|e| format!("读取 {} 失败：{e}", path.display()))?;
+            .map_err(|e| format!("读取校验内容失败：{e}"))?;
         if read == 0 {
             break;
         }
@@ -1993,16 +2152,13 @@ fn sha256_file(path: &Path) -> Result<(u64, String), String> {
     Ok((total, digest))
 }
 
-fn database_file_looks_usable(path: &Path) -> bool {
-    let Ok(metadata) = fs::metadata(path) else {
+fn database_file_looks_usable(mut file: &File) -> bool {
+    let Ok(metadata) = file.metadata() else {
         return false;
     };
     if !metadata.is_file() || metadata.len() < 100 {
         return false;
     }
-    let Ok(mut file) = File::open(path) else {
-        return false;
-    };
     let mut header = [0u8; 16];
     file.read_exact(&mut header).is_ok() && &header == b"SQLite format 3\0"
 }
@@ -2147,6 +2303,7 @@ fn open_workspace_with_recovery_inner(
     first_open: impl FnOnce(&Path) -> crate::Result<Store>,
 ) -> Result<(Store, Option<Outcome>), String> {
     service.check_workspace()?;
+    let (lease, fresh) = service.claim_workspace(db_path)?;
     // Never call Store::open first when a restore marker or a missing/corrupt
     // DB under a pending update exists: SQLite would create an empty workspace
     // and the startup state machine could mistake that for a successful update.
@@ -2156,7 +2313,8 @@ fn open_workspace_with_recovery_inner(
     if service.pending_install()?.is_some() {
         service.check_recovery_write()?;
     }
-    let store = match first_open(db_path) {
+    let mut identity = ownership::DatabaseIdentity::capture(db_path, fresh)?;
+    let mut store = match first_open(db_path) {
         Ok(store) => store,
         Err(error) if error.is::<crate::session_lifecycle::BackupFailure>() => {
             return Err(error.to_string());
@@ -2167,10 +2325,15 @@ fn open_workspace_with_recovery_inner(
             ));
         }
         Err(first_error) => {
-            if service.has_pending_install_for_current()? {
+            if service.has_pending_install_for_current()?
+                && first_error.downcast_ref::<rusqlite::Error>().is_some_and(ownership::corruption)
+            {
+                identity.check(db_path)?;
+                drop(identity);
                 service.complete_failed_start_recovery_inner(db_path, fault)?;
                 restored = true;
                 service.check_recovery_write()?;
+                identity = ownership::DatabaseIdentity::capture(db_path, false)?;
                 Store::open(db_path).map_err(|e| {
                     format!("恢复更新前快照后数据库仍无法打开，未结算更新：{e}")
                 })?
@@ -2182,7 +2345,15 @@ fn open_workspace_with_recovery_inner(
     if fault == Some(RecoveryFault::AfterOpenBeforeFinalize) {
         return Err("注入故障：正式库已打开、启动结算前中断".into());
     }
-    let outcome = service.finalize_startup(store.schema_version(), restored)?;
+    store.1 = Some(identity.bind(db_path, lease)?);
+    store.verify_owner()?;
+    let schema = store.schema_version();
+    if schema != crate::store::WORKSPACE_SCHEMA_VERSION {
+        return Err("无法核对已打开的数据库版本，已保留更新记录。".into());
+    }
+    let outcome = service.finalize_open_database(
+        schema, restored, store.1.as_ref().map(|owner| &owner.database), store.1.as_ref(),
+    )?;
     Ok((store, outcome))
 }
 
@@ -2214,6 +2385,9 @@ fn open_workspace_with_recovery_fault(
 /// Persisted Codex turns are authoritative evidence of an unsettled stream.
 /// The read-only probe never acknowledges, clears or replays anything.
 pub fn persisted_store_tasks(store: &Store) -> Vec<String> {
+    if let Err(reason) = store.verify_owner() {
+        return vec![reason];
+    }
     let mut tasks = match store.unsettled_turn_count() {
         Ok(0) => Vec::new(),
         Ok(count) => vec![format!(
@@ -2221,6 +2395,18 @@ pub fn persisted_store_tasks(store: &Store) -> Vec<String> {
         )],
         Err(_) => vec!["Codex 持久轮次状态无法核验，需先只读核对".into()],
     };
+    // The native turn may not have reached its own ledger. The workflow
+    // reservation alone blocks installation until explicitly reconciled.
+    match store.0.query_row("SELECT count(*) FROM workflow_attempts WHERE settled IS NULL", [], |r| r.get::<_, i64>(0)) {
+        Ok(0) => (),
+        Ok(count) => tasks.push(format!("工作流有 {count} 个请求未结清，请先在对应任务中核对")),
+        Err(_) => tasks.push("工作流请求账本无法核验".into()),
+    }
+    match store.0.query_row("SELECT EXISTS(SELECT 1 FROM attempts WHERE ownership!='RELEASED')", [], |r| r.get::<_, bool>(0)) {
+        Ok(false) => (),
+        Ok(true) => tasks.push("接续任务仍持有执行权，请先核对退出和释放记录".into()),
+        Err(_) => tasks.push("接续任务账本无法核验".into()),
+    }
     match crate::engineering::unresolved(store, None) {
         Ok(false) => (),
         Ok(true) => tasks.push("工程任务或终端退出仍待核对".into()),
@@ -2248,55 +2434,6 @@ fn newest_modified_time(path: &Path) -> Option<SystemTime> {
     metadata.modified().ok()
 }
 
-/// Copy non-database files from `workspace-v1` into the snapshot. The live
-/// database is snapshotted through SQLite's backup API, not by raw file copy.
-fn copy_snapshot_files(source: &Path, destination: &Path) -> Result<u32, String> {
-    if !source.is_dir() {
-        return Ok(0);
-    }
-    // AGY keeps this coordination file open exclusively for the life of
-    // its connection. It contains no durable state and is not restored.
-    // Do not exclude Antigravity state files or relax the live-task gate.
-    let agy_host_lock = source.join("native-preview").join("antigravity-home").join("agy-host.lock");
-    let mut count = 0u32;
-    for entry in fs::read_dir(source).map_err(|e| format!("读取工作区失败：{e}"))? {
-        let entry = entry.map_err(|e| e.to_string())?;
-        let name = entry.file_name().to_string_lossy().to_string();
-        if name == "runtime"
-            || name == "workspace.sqlite3"
-            || name.starts_with("workspace.sqlite3-")
-        {
-            continue;
-        }
-        copy_snapshot_entry(&entry.path(), &destination.join(&name), &agy_host_lock, &mut count)?;
-    }
-    Ok(count)
-}
-
-fn copy_snapshot_entry(source: &Path, destination: &Path, agy_host_lock: &Path, count: &mut u32) -> Result<(), String> {
-    if source == agy_host_lock {
-        return Ok(());
-    }
-    let metadata = fs::symlink_metadata(source).map_err(|e| e.to_string())?;
-    if metadata.file_type().is_symlink() {
-        return Ok(());
-    }
-    if metadata.is_dir() {
-        fs::create_dir_all(destination).map_err(|e| e.to_string())?;
-        for entry in fs::read_dir(source).map_err(|e| e.to_string())? {
-            let entry = entry.map_err(|e| e.to_string())?;
-            copy_snapshot_entry(&entry.path(), &destination.join(entry.file_name()), agy_host_lock, count)?;
-        }
-    } else if metadata.is_file() {
-        if let Some(parent) = destination.parent() {
-            fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-        }
-        fs::copy(source, destination).map_err(|e| e.to_string())?;
-        *count = count.saturating_add(1);
-    }
-    Ok(())
-}
-
 pub fn rollback_schema_allowed(current_db_version: u32, target_schema_version: u32) -> bool {
     target_schema_version >= current_db_version
 }
@@ -2320,6 +2457,7 @@ pub fn mark_update_pending(
     to: &str,
     snapshot: &str,
 ) -> Result<(), String> {
+    service.verify_launch_snapshot(kind, from, to, snapshot)?;
     service.mark_pending(kind, from, to, snapshot)
 }
 
@@ -2343,6 +2481,8 @@ pub fn test_service() -> Arc<Service> {
 
 #[cfg(test)]
 mod tests {
+    mod ownership;
+
     use super::*;
     use crate::store::Edit;
 
@@ -2502,6 +2642,10 @@ mod tests {
                     ),
                 },
                 GithubAsset {
+                    name: "Libravion.app.tar.gz".into(),
+                    browser_download_url: format!("https://github.com/{RELEASE_REPO}/releases/download/{tag}/Libravion.app.tar.gz"),
+                },
+                GithubAsset {
                     name: format!("Libravion_{}_x64-setup.exe", tag.trim_start_matches('v')),
                     browser_download_url: format!(
                         "https://github.com/{RELEASE_REPO}/releases/download/{tag}/Libravion_{}_x64-setup.exe",
@@ -2538,6 +2682,20 @@ mod tests {
             Value::Null
         );
         assert_eq!(config["plugins"]["updater"]["allowDowngrades"], Value::Null);
+    }
+
+    #[test]
+    fn only_new_builds_and_local_platform_are_candidates() {
+        use serde_json::json;
+        for value in [json!(418), json!(417), json!("419"), Value::Null] {
+            assert!(!newer_build(Some("418"), &value));
+        }
+        assert!(newer_build(Some("418"), &json!(419)));
+        let mut foreign = release("v0.7.0", false, false);
+        foreign.assets.retain(|a| if cfg!(target_os = "macos") {
+            !a.name.ends_with(".tar.gz")
+        } else { !a.name.ends_with(".exe") });
+        assert!(select_release(&[foreign], Channel::Stable).is_none());
     }
 
     #[test]
@@ -3543,6 +3701,89 @@ mod tests {
     }
 
     #[test]
+    fn check_epoch_and_package_identity_bind_install_to_the_reviewed_bytes() {
+        let service = test_service();
+        let start = || service.inner.lock().unwrap().begin_check(Channel::Stable).unwrap();
+        let valid = |epoch| service.inner.lock().unwrap().may_publish(Channel::Stable, epoch);
+        let early = start();
+        let late = start();
+        assert!(!valid(early) && valid(late));
+        service.set_channel(Channel::Preview).unwrap();
+        assert!(service.inner.lock().unwrap().begin_check(Channel::Stable).is_err());
+        service.set_channel(Channel::Stable).unwrap();
+        assert!(!valid(late));
+        let epoch = start();
+        drop(service.acquire_update_hold().unwrap());
+        assert!(!valid(epoch));
+
+        let info = UpdateInfo {
+            version: "2.0.0".into(), channel: Channel::Stable, notes: String::new(),
+            commit: "a".repeat(40), sha256: "c".repeat(64), published_at: None,
+            schema_version: 14, persistence_version: PERSISTENCE_FORMAT_VERSION,
+        };
+        let mut expected = ExpectedPackage { commit: info.commit.clone(), sha256: info.sha256.clone() };
+        assert!(expected.matches(&info, Channel::Stable, "2.0.0"));
+        assert!(!expected.matches(&info, Channel::Preview, "2.0.0"));
+        assert!(!expected.matches(&info, Channel::Stable, "2.0.1"));
+        expected.sha256 = "d".repeat(64);
+        assert!(!expected.matches(&info, Channel::Stable, "2.0.0"));
+        expected.sha256 = info.sha256.clone();
+        expected.commit = "b".repeat(40);
+        assert!(!expected.matches(&info, Channel::Stable, "2.0.0"));
+    }
+
+    #[test]
+    fn manual_install_keeps_old_evidence_until_a_real_pending_transition_is_settled() {
+        let root = temp_root("manual-then-update");
+        let (data, _, _) = seed_install(&root);
+        let db_path = data.workspace_dir.join("workspace.sqlite3");
+        let two = Service::load(&data, "2.0.0").unwrap();
+        let (store, result) = open_workspace_with_recovery(&two, &db_path).unwrap();
+        assert_eq!(result.unwrap().kind, "updated");
+        assert!(two.status().rollback.available);
+        drop(store);
+
+        let manual = Service::load(&data, "2.1.0").unwrap();
+        let (store, outcome) = open_workspace_with_recovery(&manual, &db_path).unwrap();
+        assert!(outcome.is_none());
+        assert_eq!(manual.status().current_version_recorded, Some(false));
+        assert!(!manual.status().rollback.available);
+        assert_eq!(manual.status().last_outcome.unwrap().to_version.as_deref(), Some("2.0.0"));
+        let state = state_path(&manual.updater_dir);
+        let before = fs::read(&state).unwrap();
+        let epoch = manual.inner.lock().unwrap().begin_check(Channel::Stable).unwrap();
+        assert!(manual.inner.lock().unwrap().may_publish(Channel::Stable, epoch));
+        assert_eq!(fs::read(&state).unwrap(), before);
+
+        let db = Mutex::new(store);
+        let snapshot = manual.create_snapshot("install", "2.1.0", "2.2.0", &db).unwrap();
+        manual.mark_pending("install", "2.1.0", "2.2.0", &snapshot).unwrap();
+        drop(db);
+        let pending = fs::read(&state).unwrap();
+        assert!(manual.status().pending_restart);
+        assert!(manual.mark_pending("install", "2.1.0", "2.3.0", &snapshot).is_err());
+        assert!(manual.acquire_update_hold().is_err());
+        assert!(manual.inner.lock().unwrap().begin_check(Channel::Stable).is_err());
+        assert_eq!(fs::read(&state).unwrap(), pending);
+
+        for (from, to, kind) in [("2.1.0", "2.2.0", "updated"), ("2.2.0", "2.1.0", "rolled_back")] {
+            let service = Service::load(&data, to).unwrap();
+            let (store, outcome) = open_workspace_with_recovery(&service, &db_path).unwrap();
+            assert_seeded(&store);
+            assert_eq!(fs::read(data.workspace_dir.join("native-preview/preview.json")).unwrap(), PREVIEW_FIXTURE);
+            assert_eq!(outcome.unwrap().kind, kind);
+            let status = service.status();
+            assert_eq!(status.current_version_recorded, Some(true));
+            assert_eq!(status.rollback.target_version.as_deref(), Some(from));
+            assert!(!status.pending_restart);
+            if kind == "updated" {
+                let snap = service.create_snapshot("rollback", to, from, &Mutex::new(store)).unwrap();
+                service.mark_pending("rollback", to, from, &snap).unwrap();
+            }
+        }
+    }
+
+    #[test]
     fn pending_state_classifies_success_and_unapplied_install() {
         let root = temp_root("pending");
         let data = app_data(&root);
@@ -3719,9 +3960,10 @@ mod tests {
     fn ws03a_r3b_clear_pending_distinguishes_pre_and_post_rename_failures() {
         use crate::native_preview::PersistError;
         let root = temp_root("ws03a-r3b-clear-pending");
-        let (data, _, _) = seed_install(&root);
+        let (data, original, _) = seed_install(&root);
         let service = Service::load(&data, "1.0.0").unwrap();
-        service.mark_pending("install", "1.0.0", "2.0.0", "snap-r3b").unwrap();
+        assert!(service.mark_pending("install", "1.0.0", "2.0.0", "snap-r3b").is_err());
+        assert_eq!(service.inner.lock().unwrap().state.pending.as_ref().unwrap().snapshot, original);
         let state_file = state_path(&service.updater_dir);
         let pending_bytes = fs::read(&state_file).unwrap();
         assert!(
@@ -3793,9 +4035,10 @@ mod tests {
     #[test]
     fn ws03a_r3b_clear_pending_success_clears_memory_and_disk_together() {
         let root = temp_root("ws03a-r3b-clear-pending-ok");
-        let (data, _, _) = seed_install(&root);
+        let (data, original, _) = seed_install(&root);
         let service = Service::load(&data, "1.0.0").unwrap();
-        service.mark_pending("install", "1.0.0", "2.0.0", "snap-r3b-ok").unwrap();
+        assert!(service.mark_pending("install", "1.0.0", "2.0.0", "snap-r3b-ok").is_err());
+        assert_eq!(service.inner.lock().unwrap().state.pending.as_ref().unwrap().snapshot, original);
         let state_file = state_path(&service.updater_dir);
         let pending_bytes = fs::read(&state_file).unwrap();
         service.clear_pending().unwrap();
@@ -4073,6 +4316,11 @@ mod tests {
                 |service, db| {
                     let store = Mutex::new(Store::open(db).unwrap());
                     let snapshot = service.create_snapshot("rollback", "3.0.0", "2.0.0", &store).unwrap();
+                    // The shared fixture already staged an install. Settle it
+                    // before preparing a distinct pending rollback for F02.
+                    assert!(service.mark_pending("rollback", "3.0.0", "2.0.0", &snapshot).is_err());
+                    let schema = store.lock().unwrap().schema_version();
+                    assert_eq!(service.finalize_startup(schema, false).unwrap().unwrap().kind, "updated");
                     service.mark_pending("rollback", "3.0.0", "2.0.0", &snapshot).unwrap();
                     store.lock().unwrap().begin(1, "thread-1", "model", None, None, "prompt").unwrap();
                 },
@@ -4080,14 +4328,16 @@ mod tests {
             );
         }
 
-        fn unsupported_version(db: &Path) {
-            Connection::open(db).unwrap().execute_batch("PRAGMA user_version=999").unwrap();
-            assert!(database_file_looks_usable(db));
+        // An intact but newer schema is not evidence of corruption (covered
+        // separately in ownership). Exercise the fallback gate with real damage.
+        fn truncated_page(db: &Path) {
+            fs::OpenOptions::new().write(true).open(db).unwrap().set_len(4096).unwrap();
+            assert!(database_file_looks_usable(&File::open(db).unwrap()));
         }
 
         #[test]
         fn fallback_database() {
-            blocked("fallback", |_, db| unsupported_version(db), Some("startup_recovered"));
+            blocked("fallback", |_, db| truncated_page(db), Some("startup_recovered"));
         }
 
         #[test]
@@ -4096,13 +4346,13 @@ mod tests {
                 let root = temp_root("late-block");
                 let (data, _, _) = seed_install(&root);
                 let db = data.workspace_dir.join("workspace.sqlite3");
-                unsupported_version(&db);
+                truncated_page(&db);
                 let service = Service::load(&data, "2.0.0").unwrap();
                 let owner = File::open(domain(&root)).unwrap();
                 let before = inventory(&root);
                 let result = open_workspace_with_recovery_inner(&service, &db, None, |path| {
-                    let err = Store::open(path).err().expect("unsupported schema");
-                    assert!(err.to_string().contains("不支持的数据库版本"));
+                    let err = Store::open(path).err().expect("truncated database");
+                    assert!(err.downcast_ref::<rusqlite::Error>().is_some_and(crate::updates::ownership::corruption));
                     if quarantine {
                         host_lost(&root);
                     } else {

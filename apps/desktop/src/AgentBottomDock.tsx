@@ -1,11 +1,11 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { ChevronUp, Code2, Orbit, Rocket, Settings, Sparkles, SquareTerminal, UserRound, Waves } from 'lucide-react'
+import { ChevronUp, Orbit, Rocket, Settings, Sparkles, SquareTerminal, UserRound, Waves } from 'lucide-react'
 import { GoogleAccount } from './GoogleAccount'
 import type { GoogleIdentityControls } from './googleIdentity'
 import { nativeMac } from './appearance'
 import { presentAgentStatus, type AgentCapabilityManifest } from './agentCapability'
 import { peekAgentAuth, peekCodexSnapshot, subscribeAgentAuth, subscribeCodexSnapshot } from './agentAccountStore'
-import { buildQuickStatuses, type QuickStatusInput } from './quickStatusModel'
+import { agentStatusDetail, buildQuickStatuses, type QuickStatusInput } from './quickStatusModel'
 import { formatStamp, isStale } from './agentAccountModel'
 import { FloatingPanel } from './floatingLayer'
 import { composerPlatform } from './composerShortcutModel'
@@ -21,7 +21,6 @@ const primary = [
   { id: 'deepseek-harness', Icon: Waves },
   { id: 'antigravity', Icon: Rocket },
   { id: 'minimax-code', Icon: Sparkles },
-  { id: 'cursor-agent', Icon: Code2 },
   { id: 'grok-build', Icon: Orbit },
 ] as const
 
@@ -124,7 +123,7 @@ export function AgentBottomDock({
         // Only dismiss on a confirmed outside target; pointer and Escape still work.
         if (open === 'profile' && event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(null)
       }}>
-        <button type="button" id="agent-dock-profile" ref={profileButton}
+        <button tabIndex={0} type="button" id="agent-dock-profile" ref={profileButton}
           className="alpha2-dock-profile-trigger" aria-label="账户与设置" title="账户与设置"
           aria-expanded={open === 'profile'}
           aria-controls={open === 'profile' ? 'agent-dock-profile-panel' : undefined}
@@ -147,17 +146,17 @@ export function AgentBottomDock({
                 ? <GoogleAccount controls={googleIdentity} disabled={accountHost.noProviderMode === true} />
                 : <small>无需登录即可使用</small>}
             </div>
-            <button type="button" className="alpha2-dock-profile-settings" aria-label="设置" aria-keyshortcuts={macShortcuts ? 'Meta+,' : 'Control+,'}
+            <button tabIndex={0} type="button" className="alpha2-dock-profile-settings" aria-label="设置" aria-keyshortcuts={macShortcuts ? 'Meta+,' : 'Control+,'}
               onClick={() => { profileButton.current?.focus(); setOpen(null); onSettings() }}>
               <Settings size={17} aria-hidden="true" />
               <span>设置</span>
               <kbd aria-hidden="true">{macShortcuts ? '⌘,' : 'Ctrl+,'}</kbd>
             </button>
-            <button className="alpha2-dock-profile-settings" type="button" onClick={() => {
+            <button tabIndex={0} className="alpha2-dock-profile-settings" type="button" onClick={() => {
               setOpen(null)
               window.dispatchEvent(new Event('libravion:open-identity'))
             }}><UserRound size={17} aria-hidden="true"/><span>Libravion 主账户</span></button>
-            <button className="alpha2-dock-profile-settings" type="button" onClick={() => {
+            <button tabIndex={0} className="alpha2-dock-profile-settings" type="button" onClick={() => {
               setOpen(null)
               onAgentSettings()
             }}><SquareTerminal size={17} aria-hidden="true"/><span>Agent 与账户</span></button>
@@ -171,11 +170,11 @@ export function AgentBottomDock({
           const state = presentAgentStatus(agent)
           const summary = quickStatuses[id]
           const detail = summary
-            ? `${summary.connectionLabel}，${summary.accountLabel === '已登录' ? '上次核对' : ''}${summary.accountLabel}，${summary.quotaLabel}，${summary.tasks.label}`
+            ? agentStatusDetail(summary)
             : state.label
           const description = `${agent.displayName} 状态：${detail}`
           return (
-            <button key={id} type="button" id={'agent-dock-' + id}
+            <button tabIndex={0} key={id} type="button" id={'agent-dock-' + id}
               className={'alpha2-agent-chip' + (open === id ? ' is-open' : '')}
               title={description}
               aria-label={description}
@@ -237,16 +236,16 @@ export function AgentBottomDock({
               </ul>
             )}
             <div className="alpha2-agent-popover-foot">
-              <button type="button" className="control-link" onClick={() => {
+              <button tabIndex={0} type="button" className="control-link" onClick={() => {
                 setOpen(null)
                 setAnchor(null)
                 onAgentSettings()
               }}>管理 Agent 与账户</button>
-              <button type="button" className="control-link" onClick={() => {
+              <button tabIndex={0} type="button" className="control-link" onClick={() => {
                 setOpen(null)
                 window.dispatchEvent(new CustomEvent('libravion:open-quota', { detail: manifest.agentId }))
               }}>额度详情</button>
-              <button type="button" className="control-link" onClick={() => {
+              <button tabIndex={0} type="button" className="control-link" onClick={() => {
                 document.getElementById('agent-dock-' + manifest.agentId)?.focus()
                 setOpen(null)
                 setAnchor(null)

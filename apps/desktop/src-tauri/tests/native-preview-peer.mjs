@@ -6,6 +6,9 @@ import { join } from 'node:path'
 
 const agent = process.argv[2] || 'dsh'
 const scenario = process.env.LIBRAVION_PREVIEW_SCENARIO || 'normal'
+const macAgy = agent === 'antigravity' && scenario.startsWith('mac-agy')
+let authenticated = scenario !== 'mac-agy-login'
+let statusReads = 0
 const cwd = process.cwd()
 const stateFile = join(cwd, 'peer-sessions.json')
 const promptCountFile = join(cwd, 'peer-prompt-count.txt')
@@ -102,7 +105,9 @@ const optionsFor = s => {
     ] },
     { id: 'thought_level', category: 'thought_level', type: 'select', currentValue: s.effort,
       options: agyEfforts(s.model).map(value => ({ value, name: value })) },
-    { id: 'mode', category: 'mode', type: 'select', currentValue: 'default', options: [{ value: 'default', name: 'Default' }] },
+    { id: 'mode', category: 'mode', type: 'select',
+      currentValue: scenario === 'mac-agy-auto' ? 'auto' : 'default',
+      options: [{ value: 'default', name: 'Default' }, ...(macAgy ? [{ value: 'auto', name: 'Auto' }] : [])] },
   ]
 }
 function newSession(sessionCwd) {
@@ -153,6 +158,12 @@ createInterface({ input: process.stdin, crlfDelay: Infinity }).on('line', line =
       const id = pendingPrompt
       pendingPermission = null
       pendingPrompt = null
+      if (macAgy) {
+        if (permissionResponse !== 'cancelled') process.exit(34)
+        send({ method: 'session/update', params: { sessionId: sid, update: {
+          sessionUpdate: 'tool_call_update', toolCallId: 't1', status: 'failed', rawOutput: 'PRIVATE_TOOL_OUTPUT',
+        } } })
+      }
       send({ method: 'session/update', params: { sessionId: sid, update: { sessionUpdate: 'agent_message_chunk', messageId: 'm-perm', content: { type: 'text', text: 'permission:' + permissionResponse } } } })
       setTimeout(() => reply(id, { stopReason: 'end_turn' }), 15)
       return
@@ -160,6 +171,7 @@ createInterface({ input: process.stdin, crlfDelay: Infinity }).on('line', line =
     return
   }
   const { id, method, params: p = {} } = msg
+  if (macAgy && (method === 'session/list' || method === 'session/resume')) process.exit(30)
   const update = data => send({ method: 'session/update', params: { sessionId: p.sessionId, update: data } })
   switch (method) {
     case 'initialize': {
@@ -185,17 +197,58 @@ createInterface({ input: process.stdin, crlfDelay: Infinity }).on('line', line =
           ? [{ id: 'oauth-personal' }, { id: 'gemini-api-key' }, { id: 'agent-platform' }]
           : [],
       }
+      if (macAgy) {
+        if (p.protocolVersion !== 1 || p.clientCapabilities?.terminal !== false ||
+          p.clientCapabilities?.fs?.readTextFile !== false || p.clientCapabilities?.fs?.writeTextFile !== false) process.exit(31)
+        hello.agentInfo = {
+          name: scenario === 'mac-agy-wrong-agent' ? 'other' : 'Antigravity ACP Server',
+          version: scenario === 'mac-agy-wrong-version' ? '1.5.32' : '1.6.2',
+        }
+        if (scenario !== 'mac-agy-no-status') hello.agentCapabilities.auth = { status: {} }
+        hello.authMethods.push({ id: 'PRIVATE_LOGIN_METHOD' })
+        if (scenario === 'mac-agy-duplicate-method') hello.authMethods.push({ id: 'oauth-personal' })
+        if (scenario === 'mac-agy-terminal') hello.authMethods[0].type = 'terminal'
+      }
       if (scenario === 'slow-init') {
         setTimeout(() => reply(id, hello), 600)
         return
       }
       return reply(id, hello)
     }
+    case 'authenticate': {
+      if (scenario !== 'mac-agy-login' || authenticated || JSON.stringify(p) !== '{"methodId":"oauth-personal"}') process.exit(32)
+      authenticated = true
+      send({ method: 'auth/status_update', params: { state: 'authenticated' } })
+      return reply(id, {})
+    }
+    case 'auth/status': {
+      if (!macAgy || scenario === 'mac-agy-no-status' || Object.keys(p).length !== 0) process.exit(33)
+      if (scenario === 'mac-agy-signout' && ++statusReads === 3) authenticated = false
+      return reply(id, { state: authenticated ? 'authenticated' : 'unauthenticated',
+        accounts: [{ email: 'PRIVATE_ACCOUNT@example.invalid', active: true, label: 'PRIVATE_PLAN' }] })
+    }
     case 'session/new': {
+      if (macAgy && (!authenticated || p.cwd !== cwd || JSON.stringify(p.mcpServers) !== '[]')) process.exit(35)
       if (scenario === 'needs-login' && agent === 'antigravity') {
         return fail(id, -32001, 'Authentication required')
       }
       const sid = newSession(p.cwd)
+      if (macAgy && scenario === 'mac-agy-extra-models') {
+        const opts = optionsFor(sessions[sid])
+        opts[0].options[0].name = 'PRIVATE_PLAN'
+        opts[0].options[0].description = 'PRIVATE_DESCRIPTION'
+        opts[0].options.push({ value: 'other-billing', name: 'PRIVATE_API' })
+        return reply(id, { sessionId: sid, configOptions: opts })
+      }
+      if (macAgy && scenario === 'mac-agy-unknown-billing') {
+        const opts = optionsFor(sessions[sid])
+        opts[0].options[0]._meta = { provider: 'PRIVATE_API_ROUTE' }
+        return reply(id, { sessionId: sid, configOptions: opts })
+      }
+      if (scenario === 'mac-agy-duplicate-mode') {
+        const opts = optionsFor(sessions[sid])
+        return reply(id, { sessionId: sid, configOptions: [...opts, opts.at(-1)] })
+      }
       return reply(id, { sessionId: sid, configOptions: optionsFor(sessions[sid]) })
     }
     case 'session/list': {
@@ -252,6 +305,13 @@ createInterface({ input: process.stdin, crlfDelay: Infinity }).on('line', line =
         } else s.effort = p.value
         save()
         if (agent === 'minimax-code') update({ sessionUpdate: 'config_option_update' })
+        if (scenario.startsWith('selection-echo-')) {
+          const changes = { sessionUpdate: 'config_option_update',
+            configOptions: scenario === 'selection-echo-conflict' ? [] : optionsFor(s) }
+          if (scenario === 'selection-echo-foreign') {
+            send({ method: 'session/update', params: { sessionId: 'wrong-session', update: changes } })
+          } else update(changes)
+        }
         // The provider applied the intended pair, but its SET reply echoes a different valid value.
         let echoed = scenario.startsWith('selection-drift') ? { ...s, effort: 'high' } : s
         if (agent === 'minimax-code' && scenario === 'mcode-select-perm-drift') {
@@ -279,6 +339,13 @@ createInterface({ input: process.stdin, crlfDelay: Infinity }).on('line', line =
       recordPrompt()
       pendingPrompt = id
       const text = p.prompt?.[0]?.text ?? ''
+      if (scenario === 'resource-stream') {
+        if (agent !== 'dsh' || promptCount !== 1 || p.prompt.length !== 1 ||
+            !text.startsWith('【Libravion · 项目交接 v1】') || !text.includes('MCP 声明 · docs') ||
+            !text.includes('read_notes') || !text.endsWith('review the result') ||
+            /Skill protocol|edit_notes|private-args|fixture-only|not-for-export|unselected/.test(text)) process.exit(49)
+        return finishPrompt(update, 'end_turn', ['declaration received'])
+      }
       if (scenario === 'dual-runtime' && agent === 'dsh') {
         // Make overlap observable at the peer, and withhold the second chunk
         // until the test sees Codex's process-tree stop proof.
@@ -292,13 +359,39 @@ createInterface({ input: process.stdin, crlfDelay: Infinity }).on('line', line =
         }, 20)
         return
       }
+      if (text === 'config-during-answer' || text === 'mode-during-answer') {
+        update(text === 'config-during-answer'
+          ? { sessionUpdate: 'config_option_update', configOptions: [] }
+          : { sessionUpdate: 'current_mode_update', currentModeId: 'auto' })
+        return finishPrompt(update, 'end_turn', ['UNTRUSTED_AFTER_CHANGE'])
+      }
       if (text === 'crash') return setTimeout(() => process.exit(17), 20)
+      if (macAgy && text === 'changed') {
+        send({ method: 'auth/status_update', params: { state: 'authenticated',
+          accounts: [{ email: 'PRIVATE_REPLACEMENT@example.invalid' }] } })
+        return finishPrompt(update, 'end_turn', ['UNTRUSTED_LATE_REPLY'])
+      }
+      if (macAgy && text === 'idle-change') {
+        finishPrompt(update, 'end_turn', ['ok'])
+        return setTimeout(() => send({ method: 'auth/status_update', params: { state: 'unauthenticated' } }), 50)
+      }
+      if (macAgy && text === 'drift') return update({ sessionUpdate: 'current_mode_update', currentModeId: 'auto' })
+      if (macAgy && text === 'billable') return update({ sessionUpdate: 'usage_update', used: 12, size: 3000, cost: { amount: 1, currency: 'USD' } })
+      if (macAgy && text === 'rpc-failure') return fail(id, -32001, 'PRIVATE_LOGIN_URL')
+      if (macAgy && text === 'executed') return update({ sessionUpdate: 'tool_call', toolCallId: 't1', status: 'completed', rawOutput: 'PRIVATE_TOOL_OUTPUT' })
+      if (macAgy && text === 'cross-session') return send({ method: 'session/update', params: { sessionId: 'other', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'OTHER_DATA' } } } })
       if (text === 'hang') return
       if (text === 'tool') return update({ sessionUpdate: 'tool_call', toolCallId: 't1', title: 'synthetic tool' })
       if (text === 'subagent') return update({ sessionUpdate: 'subagent_update' })
       if (text === 'permission') {
         pendingPermission = 900
         permissionSession = p.sessionId
+        if (macAgy) {
+          update({ sessionUpdate: 'tool_call', toolCallId: 't1', status: 'pending', rawInput: 'PRIVATE_TOOL_INPUT' })
+          return send({ id: 900, method: 'session/request_permission', params: {
+            sessionId: p.sessionId, toolCall: { toolCallId: 't1' }, options: [{ kind: 'allow_once', optionId: 'allow' }],
+          } })
+        }
         return send({ id: 900, method: 'session/request_permission', params: { sessionId: p.sessionId, options: [] } })
       }
       if (text === 'empty') return finishPrompt(update, 'end_turn')

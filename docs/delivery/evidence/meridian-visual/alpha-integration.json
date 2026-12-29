@@ -1,0 +1,287 @@
+{
+  "label": "libravion-alpha-final-visual-001",
+  "generatedAt": "2026-12-28T07:10:35.075Z",
+  "purpose": "The final visual adaptation of the real product on top of the latest engineering candidate, with the conflict handling, the defect fixes and the evidence of this round.",
+  "integration": {
+    "candidate": {
+      "source": "kody1126/Libravion:collab/macos-personal-delivery-001 (PR #55)",
+      "build": "Build 332",
+      "head": "4a24eaae6e218459596a4a4d55e158e845df6218",
+      "tree": "4e9fd0d8984188556936c5e0d08015e8a4ebfc5a"
+    },
+    "commonBase": "a96aa91b6ac25ba6c38860958d84385b6aa65582",
+    "visualBranch": {
+      "source": "waynewayne893/Libravion:minimax/meridian-visual-adaptation-001 (PR #54)",
+      "head": "eae6c77ad88fba5e8ed4ea8b099b1d1ff651093d"
+    },
+    "mergeCommit": "769e7d1418c58644bb31586125df45aae774f967",
+    "productSourceHead": "42cf28539531649c5ca1aaf2e024e0eda49882a8",
+    "devToolingHead": "56715dc01ec50d3becec6f3752f8d8f7241f69a4",
+    "verificationNote": "The native matrices, the narrow window matrix and the build were measured on the product source head. The commit after it tightens the focus order rule (a development script and its cases) and touches no shipped source, so the measured interface is the same.",
+    "conflicts": [
+      {
+        "file": "apps/desktop/src/GlobalActivityDrawer.tsx",
+        "candidate": "the <WorkflowSafety /> entry (global pause and correction of every project workflow)",
+        "visual": "the focusable scroll container (tabIndex, role=\"group\", aria-label=\"活动记录\")",
+        "resolution": "both kept: the drawer body carries the attributes and holds the safety panel"
+      },
+      {
+        "file": "apps/desktop/src/ProjectContextDialog.tsx",
+        "candidate": "the relaxed guard (!selected.length && !resources.length), so a selection of resources alone can still be previewed",
+        "visual": "tabIndex={0} on the button",
+        "resolution": "both kept: the guard of the candidate and the declared focus place of the visual branch"
+      },
+      {
+        "file": "apps/desktop/src/ProjectGitPanel.tsx",
+        "candidate": "the interrupted and recovery wording and icons of the worktree review",
+        "visual": "tabIndex={0} and the keyboard conventions of the visual branch",
+        "resolution": "both kept: the wording of the candidate, the declared focus place of the visual branch"
+      }
+    ],
+    "independentlyPreflighted": "The same three conflicts were found by the independent pre-check on Issue #49 before this merge."
+  },
+  "fixes": [
+    {
+      "finding": "parseMarkdown recursed once per quote level. 8000 nested quote marks threw a RangeError on this tree and took the conversation with it; 4000 did not.",
+      "change": "The nesting stops at 32 levels and the rest of the quote is kept as plain text.",
+      "tests": "Four cases: the words survive a deep quote, the nesting stops at a depth a reader can follow, a quote inside a quote is still a quote, and an answer with a deep quote still renders."
+    },
+    {
+      "finding": "The focus order rule wrote the source of the app at import time, so the contract test could repair the code it was checking and still stay green.",
+      "change": "The command line part of the rule runs only when the rule is the program that is started; the rule itself is a pure function.",
+      "tests": "A new case file: importing the rule leaves every source file byte for byte as it was, the report mode fails on a control without a declaration and changes nothing, the repair mode declares it and the report mode then passes."
+    },
+    {
+      "finding": "The focus order rule only accepted the declaration as the first attribute of the tag, so the five controls the candidate wrote with tabIndex later in the tag were reported as missing, and the repair would have given them a second tabIndex.",
+      "change": "The rule asks whether the control declares its place at all. The contract test counts the controls the same way.",
+      "tests": "The rule cases now cover a declaration in a later attribute, and a control with an arrow function that declares nothing."
+    },
+    {
+      "finding": "The rule also accepted a negative tab index as a declaration. A negative tab index says the opposite: the element is focusable by script and the Tab key skips it, so such a button passed the rule while it stayed unreachable.",
+      "change": "Only a tab index of zero or more declares a place in the order. The repair does not guess over such a control; it says which ones it could not repair.",
+      "tests": "The rule cases cover tabIndex={-1} on a button and on a link, and a case file checks that the repair leaves such a control alone and says so."
+    },
+    {
+      "finding": "The drawer check wrote the control as a pass when it found it and left the check out when it did not, so a control that disappeared took the check with it.",
+      "change": "The fixture states what it holds before the check looks at the screen, and the check holds the drawer to it.",
+      "tests": "drawer.openControlPresent and drawer.stopControlPresent are now judged in 38 of 58 states with 0 skipped; before, the stop control was never judged at all."
+    },
+    {
+      "finding": "The three sheets the candidate brought in carried a raw font size, which the type scale contract of the visual branch forbids.",
+      "change": "They read the scale now (var(--lr-type-12)), the same size on screen.",
+      "tests": "The type scale contract of the test suite passes."
+    },
+    {
+      "finding": "The conversation stream scrolled a focused link flush against its own bottom edge, so the focus ring was cut by the container. The defect was latent: the link was clipped by less than a pixel and stayed above the threshold of the check. The candidate changed the height of the content and the ring was cut for real.",
+      "change": "The stream keeps a scroll padding, the way the rail and the activity drawer keep theirs.",
+      "tests": "focus.reachable and focus.ringNotClipped pass in 10 of 10 states that walk the focus order; before the change 4 and 5 states failed."
+    }
+  ],
+  "regression": {
+    "unitAndContractTests": {
+      "command": "npm test",
+      "total": 663,
+      "pass": 663,
+      "fail": 0,
+      "skipped": 0
+    },
+    "typecheck": {
+      "command": "npm run typecheck",
+      "result": "pass"
+    },
+    "build": {
+      "command": "npm run build",
+      "result": "pass",
+      "js": "index-ChGtk2O8.js",
+      "css": "index-gudZzvER.css"
+    },
+    "focusOrderContract": {
+      "command": "node apps/desktop/scripts/ensure-focus-order.mjs --check",
+      "result": "every interactive control declares its place in the focus order",
+      "files": 69,
+      "declared": 0,
+      "note": "The repair mode changes nothing on this tree: every control of the merged product declares its place."
+    },
+    "narrowWindow": {
+      "command": "node harness/narrow-window-check.mjs --sizes 1024x768,800x560 --keepStates session",
+      "engine": "Chrome/159.0.8154.113",
+      "note": "Headless Chrome (--headless=new). No visible window is opened and the screen is never taken over.",
+      "states": 58,
+      "distinctChecks": 81,
+      "failingStates": [],
+      "drawerOpenControlPresent": {
+        "pass": 38,
+        "fail": 0,
+        "skipped": 0
+      },
+      "drawerStopControlPresent": {
+        "pass": 38,
+        "fail": 0,
+        "skipped": 0
+      },
+      "focusReachable": {
+        "pass": 10,
+        "fail": 0,
+        "skipped": 0
+      },
+      "focusRingNotClipped": {
+        "pass": 10,
+        "fail": 0,
+        "skipped": 0
+      },
+      "focusRingVisible": {
+        "pass": 10,
+        "fail": 0,
+        "skipped": 0
+      }
+    },
+    "nativeMatrix": {
+      "command": "node harness/webkit-matrix.mjs --sizes 1440x900,1040x700,900x700,820x560 --freeze-animations",
+      "engine": "WKWebView (WebKit) — the engine the macOS app renders in",
+      "states": 21,
+      "failed": 0,
+      "horizontalOverflow": 0,
+      "pageErrors": 0,
+      "notReady": 0,
+      "domNodeRange": [
+        874,
+        1125
+      ],
+      "generatedAt": "2026-12-28T07:02:00.103Z"
+    },
+    "nativeWorkflowMatrix": {
+      "command": "node harness/webkit-matrix.mjs --states harness/workflow-visual-states.mjs --sizes 1440x900,1040x700,900x700,820x560",
+      "engine": "WKWebView (WebKit) — the engine the macOS app renders in",
+      "states": 24,
+      "failed": 0,
+      "horizontalOverflow": 0,
+      "pageErrors": 0,
+      "generatedAt": "2026-12-28T07:02:24.685Z",
+      "readings": [
+        {
+          "size": "1440x900",
+          "library": {
+            "openMs": 52,
+            "domNodes": 1174,
+            "libraryRows": 2
+          },
+          "run": {
+            "openMs": 158,
+            "runMs": 97,
+            "domNodes": 1248,
+            "nodeButtons": 3,
+            "eventRows": 4,
+            "eventLabel": "最近事件 · 4"
+          },
+          "run32": {
+            "openMs": 152,
+            "runMs": 90,
+            "domNodes": 1420,
+            "libraryRows": 33,
+            "nodeButtons": 32,
+            "eventRows": 10,
+            "eventLabel": "最近事件 · 120"
+          }
+        },
+        {
+          "size": "1040x700",
+          "library": {
+            "openMs": 58,
+            "domNodes": 1174,
+            "libraryRows": 2
+          },
+          "run": {
+            "openMs": 155,
+            "runMs": 94,
+            "domNodes": 1248,
+            "nodeButtons": 3,
+            "eventRows": 4,
+            "eventLabel": "最近事件 · 4"
+          },
+          "run32": {
+            "openMs": 163,
+            "runMs": 102,
+            "domNodes": 1420,
+            "libraryRows": 33,
+            "nodeButtons": 32,
+            "eventRows": 10,
+            "eventLabel": "最近事件 · 120"
+          }
+        },
+        {
+          "size": "900x700",
+          "library": {
+            "openMs": 52,
+            "domNodes": 1174,
+            "libraryRows": 2
+          },
+          "run": {
+            "openMs": 156,
+            "runMs": 95,
+            "domNodes": 1248,
+            "nodeButtons": 3,
+            "eventRows": 4,
+            "eventLabel": "最近事件 · 4"
+          },
+          "run32": {
+            "openMs": 163,
+            "runMs": 102,
+            "domNodes": 1420,
+            "libraryRows": 33,
+            "nodeButtons": 32,
+            "eventRows": 10,
+            "eventLabel": "最近事件 · 120"
+          }
+        },
+        {
+          "size": "820x560",
+          "library": {
+            "openMs": 54,
+            "domNodes": 1174,
+            "libraryRows": 2
+          },
+          "run": {
+            "openMs": 159,
+            "runMs": 97,
+            "domNodes": 1248,
+            "nodeButtons": 3,
+            "eventRows": 4,
+            "eventLabel": "最近事件 · 4"
+          },
+          "run32": {
+            "openMs": 155,
+            "runMs": 92,
+            "domNodes": 1420,
+            "libraryRows": 33,
+            "nodeButtons": 32,
+            "eventRows": 10,
+            "eventLabel": "最近事件 · 120"
+          }
+        }
+      ],
+      "shellClockAB": {
+        "state": "the run view of a 32 node workflow",
+        "clockOn": {
+          "openMs": 155,
+          "runMs": 94,
+          "domNodes": 1464
+        },
+        "clockOff": {
+          "openMs": 154,
+          "runMs": 92,
+          "domNodes": 1464
+        },
+        "note": "Front end render time inside the page, not a round trip to a backend."
+      }
+    }
+  },
+  "stillPending": [
+    "The native window chrome (title bar, traffic lights, window shadow, the link to the system light and dark theme, the feel of dragging and resizing) still needs a human: it needs screen recording permission, and screencapture is black on this machine. The evidence here is the rendering of the web content in the same WebKit engine, not a photograph of the window.",
+    "The behaviour of the system setting \"full keyboard access\" was not measured; no system setting was changed in this round.",
+    "The real workflow engine was not measured: the fixture runs nothing. A node really running, an event really coming back and an approval really written down belong to the runtime of Kody.",
+    "The stop control of the real product is not measured by the harness: the offline fixture carries no host evidence, so the product is right to offer no stop control there. The check holds the drawer to what the page states, which is zero here.",
+    "The other harness page (harness/index.html) states no expectation, so the two drawer checks are skipped there.",
+    "The narrow window matrix runs in headless Chrome, a driver of its own, not in the browser of this session: it opens no visible window and never takes over the screen.",
+    "The original AGY design assets are not available; nothing was copied from them and no number was made up."
+  ]
+}

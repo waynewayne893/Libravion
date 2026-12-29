@@ -1,0 +1,859 @@
+{
+  "schema": "libravion.workflow-native-visual.v1",
+  "purpose": "Kody 的工作流界面此前只有键盘与滚动面的读数（§10.21）：没有原生截图、没有窄窗口读数、没有复杂工作流的前端性能读数，也没有可复现的原生视觉矩阵。本轮补上这几项，并把「原生矩阵逐字节一致」这个检查本身修成可复现的。",
+  "where": {
+    "branch": "minimax/meridian-visual-adaptation-001",
+    "measuredIn": "合并工作树：minimax/meridian-visual-adaptation-001 + kody1126/Libravion:collab/macos-personal-delivery-001 @ 1f0def67a4bcb18a814612e4665c9c057e0e041d（合并提交 fab3482；唯一冲突 apps/desktop/src/ProjectGitPanel.tsx，按前几轮做法取对方版本后补焦点声明）",
+    "engine": "WKWebView (the engine the macOS app ships with)",
+    "probe": "apps/desktop/harness/webkit-snapshot.swift，由 apps/desktop/harness/webkit-matrix.mjs 驱动；工作流状态定义在 apps/desktop/harness/workflow-visual-states.mjs",
+    "fixture": "harness/stub.js 的工作流夹具可缩放（?workflow_scale=N，上限 32，与产品自身的节点上限 src/workflow/model.ts 的 limits.nodes 一致）。夹具不跑任何东西：没有节点真的在跑，没有事件真的回传。"
+  },
+  "toolChanges": {
+    "script": "原生截图工具现在可以在页面 ready 之后执行一段脚本（--script），所以需要先点开的面才能被拍到。",
+    "expect": "--expect 指定这一状态要打开的面。等待期内它没出现，这一状态判失败（退出码 7）并且不写 PNG：一张没打开的壳的截图不能当成证据。",
+    "afterScript": "--after-script 在面出现之后读数（打开耗时、DOM 规模、节点数、事件条数）。",
+    "lag": "事件循环探针：50 毫秒一次的定时器报告自己迟到了多少，最长的间隔就是主线程被占住的时长。页面对引擎不可见时定时器会被节流到每秒一次，所以读数附带可见性与刻度数，不可比的状态不算数。",
+    "intervals": "页面请求的定时器与触发次数都被计数：外壳自己的一秒时钟因此可以被证明真的在跑（clock=on 时 1000ms 的定时器在 4 秒窗口里触发了 17 次，clock=off 时根本没有这个定时器）。",
+    "theme": "--theme 把主题钉住：外壳默认跟随系统外观，黄昏拍的和中午拍的不是一个样子。",
+    "now": "--now 把页面的时钟钉住：活动抽屉里「正在处理 · N 秒」的数字每次运行都不同，不钉住截图就不可比。",
+    "freezeAnimations": "--freeze-animations 在截图前关掉动画（与产品对 prefers-reduced-motion: reduce 的处理一致）：运行状态点是 1.6 秒的无限循环动画，相位不同两张图就不是同一张。",
+    "errors": "页面自己的报错会被收集并写进读数：一个什么都没量到的状态会说明自己为什么没量到。"
+  },
+  "nativeWorkflowMatrix": {
+    "states": 24,
+    "failed": 0,
+    "unmounted": 0,
+    "sizes": [
+      "1440x900",
+      "1040x700",
+      "900x700",
+      "820x560"
+    ],
+    "horizontalOverflow": 0,
+    "readings": [
+      {
+        "name": "1440x900_baseline-session",
+        "surface": {
+          "expected": "",
+          "mounted": true
+        },
+        "error": null,
+        "openMs": null,
+        "runMs": null,
+        "domNodes": 1466,
+        "libraryRows": null,
+        "nodeButtons": null,
+        "eventRows": null,
+        "eventLabel": null,
+        "pageHeight": null,
+        "pageVisible": null,
+        "overflowCount": 0,
+        "horizontalOverflow": false,
+        "theme": "dark",
+        "timingComparable": true,
+        "mainThread": {
+          "ticks": 78,
+          "medianGapMs": 52,
+          "maxGapMs": 53,
+          "maxBlockMs": 3,
+          "gapsOver100ms": 0
+        },
+        "clockIntervalFires": 0
+      },
+      {
+        "name": "1440x900_clock-tick",
+        "surface": {
+          "expected": ".diagnostic-commands",
+          "mounted": true
+        },
+        "error": null,
+        "openMs": null,
+        "runMs": null,
+        "domNodes": 1478,
+        "libraryRows": null,
+        "nodeButtons": null,
+        "eventRows": null,
+        "eventLabel": null,
+        "pageHeight": null,
+        "pageVisible": null,
+        "overflowCount": 0,
+        "horizontalOverflow": false,
+        "theme": "dark",
+        "timingComparable": true,
+        "mainThread": {
+          "ticks": 80,
+          "medianGapMs": 52,
+          "maxGapMs": 54,
+          "maxBlockMs": 4,
+          "gapsOver100ms": 0
+        },
+        "clockIntervalFires": 0
+      },
+      {
+        "name": "1440x900_workflow-library",
+        "surface": {
+          "expected": ".workflow-panel .lr-row",
+          "mounted": true
+        },
+        "error": null,
+        "openMs": 51,
+        "runMs": null,
+        "domNodes": 1170,
+        "libraryRows": 2,
+        "nodeButtons": null,
+        "eventRows": null,
+        "eventLabel": null,
+        "pageHeight": 426,
+        "pageVisible": 426,
+        "overflowCount": 0,
+        "horizontalOverflow": false,
+        "theme": "dark",
+        "timingComparable": true,
+        "mainThread": {
+          "ticks": 80,
+          "medianGapMs": 52,
+          "maxGapMs": 53,
+          "maxBlockMs": 3,
+          "gapsOver100ms": 0
+        },
+        "clockIntervalFires": 0
+      },
+      {
+        "name": "1440x900_workflow-run",
+        "surface": {
+          "expected": "section[aria-label=\"事件记录\"]",
+          "mounted": true
+        },
+        "error": null,
+        "openMs": 160,
+        "runMs": 100,
+        "domNodes": 1247,
+        "libraryRows": 4,
+        "nodeButtons": 3,
+        "eventRows": 4,
+        "eventLabel": "最近事件 · 4",
+        "pageHeight": 1387,
+        "pageVisible": 1387,
+        "overflowCount": 0,
+        "horizontalOverflow": false,
+        "theme": "dark",
+        "timingComparable": true,
+        "mainThread": {
+          "ticks": 80,
+          "medianGapMs": 52,
+          "maxGapMs": 53,
+          "maxBlockMs": 3,
+          "gapsOver100ms": 0
+        },
+        "clockIntervalFires": 0
+      },
+      {
+        "name": "1440x900_workflow-run-32-nodes",
+        "surface": {
+          "expected": "section[aria-label=\"事件记录\"]",
+          "mounted": true
+        },
+        "error": null,
+        "openMs": 158,
+        "runMs": 97,
+        "domNodes": 1419,
+        "libraryRows": 33,
+        "nodeButtons": 32,
+        "eventRows": 10,
+        "eventLabel": "最近事件 · 120",
+        "pageHeight": 3193,
+        "pageVisible": 3193,
+        "overflowCount": 0,
+        "horizontalOverflow": false,
+        "theme": "dark",
+        "timingComparable": true,
+        "mainThread": {
+          "ticks": 80,
+          "medianGapMs": 52,
+          "maxGapMs": 53,
+          "maxBlockMs": 3,
+          "gapsOver100ms": 0
+        },
+        "clockIntervalFires": 0
+      },
+      {
+        "name": "1040x700_baseline-session",
+        "surface": {
+          "expected": "",
+          "mounted": true
+        },
+        "error": null,
+        "openMs": null,
+        "runMs": null,
+        "domNodes": 1466,
+        "libraryRows": null,
+        "nodeButtons": null,
+        "eventRows": null,
+        "eventLabel": null,
+        "pageHeight": null,
+        "pageVisible": null,
+        "overflowCount": 0,
+        "horizontalOverflow": false,
+        "theme": "dark",
+        "timingComparable": false,
+        "mainThread": {
+          "ticks": 10,
+          "medianGapMs": 51,
+          "maxGapMs": 1000,
+          "maxBlockMs": 950,
+          "gapsOver100ms": 4
+        },
+        "clockIntervalFires": 0
+      },
+      {
+        "name": "1040x700_clock-tick",
+        "surface": {
+          "expected": ".diagnostic-commands",
+          "mounted": true
+        },
+        "error": null,
+        "openMs": null,
+        "runMs": null,
+        "domNodes": 1478,
+        "libraryRows": null,
+        "nodeButtons": null,
+        "eventRows": null,
+        "eventLabel": null,
+        "pageHeight": null,
+        "pageVisible": null,
+        "overflowCount": 0,
+        "horizontalOverflow": false,
+        "theme": "dark",
+        "timingComparable": true,
+        "mainThread": {
+          "ticks": 80,
+          "medianGapMs": 52,
+          "maxGapMs": 53,
+          "maxBlockMs": 3,
+          "gapsOver100ms": 0
+        },
+        "clockIntervalFires": 0
+      },
+      {
+        "name": "1040x700_workflow-library",
+        "surface": {
+          "expected": ".workflow-panel .lr-row",
+          "mounted": true
+        },
+        "error": null,
+        "openMs": 57,
+        "runMs": null,
+        "domNodes": 1170,
+        "libraryRows": 2,
+        "nodeButtons": null,
+        "eventRows": null,
+        "eventLabel": null,
+        "pageHeight": 426,
+        "pageVisible": 426,
+        "overflowCount": 0,
+        "horizontalOverflow": false,
+        "theme": "dark",
+        "timingComparable": true,
+        "mainThread": {
+          "ticks": 80,
+          "medianGapMs": 52,
+          "maxGapMs": 55,
+          "maxBlockMs": 5,
+          "gapsOver100ms": 0
+        },
+        "clockIntervalFires": 0
+      },
+      {
+        "name": "1040x700_workflow-run",
+        "surface": {
+          "expected": "section[aria-label=\"事件记录\"]",
+          "mounted": true
+        },
+        "error": null,
+        "openMs": 159,
+        "runMs": 99,
+        "domNodes": 1247,
+        "libraryRows": 4,
+        "nodeButtons": 3,
+        "eventRows": 4,
+        "eventLabel": "最近事件 · 4",
+        "pageHeight": 1387,
+        "pageVisible": 1387,
+        "overflowCount": 0,
+        "horizontalOverflow": false,
+        "theme": "dark",
+        "timingComparable": true,
+        "mainThread": {
+          "ticks": 80,
+          "medianGapMs": 52,
+          "maxGapMs": 55,
+          "maxBlockMs": 5,
+          "gapsOver100ms": 0
+        },
+        "clockIntervalFires": 0
+      },
+      {
+        "name": "1040x700_workflow-run-32-nodes",
+        "surface": {
+          "expected": "section[aria-label=\"事件记录\"]",
+          "mounted": true
+        },
+        "error": null,
+        "openMs": 160,
+        "runMs": 99,
+        "domNodes": 1419,
+        "libraryRows": 33,
+        "nodeButtons": 32,
+        "eventRows": 10,
+        "eventLabel": "最近事件 · 120",
+        "pageHeight": 3193,
+        "pageVisible": 3193,
+        "overflowCount": 0,
+        "horizontalOverflow": false,
+        "theme": "dark",
+        "timingComparable": true,
+        "mainThread": {
+          "ticks": 80,
+          "medianGapMs": 52,
+          "maxGapMs": 53,
+          "maxBlockMs": 3,
+          "gapsOver100ms": 0
+        },
+        "clockIntervalFires": 0
+      },
+      {
+        "name": "900x700_baseline-session",
+        "surface": {
+          "expected": "",
+          "mounted": true
+        },
+        "error": null,
+        "openMs": null,
+        "runMs": null,
+        "domNodes": 1466,
+        "libraryRows": null,
+        "nodeButtons": null,
+        "eventRows": null,
+        "eventLabel": null,
+        "pageHeight": null,
+        "pageVisible": null,
+        "overflowCount": 0,
+        "horizontalOverflow": false,
+        "theme": "dark",
+        "timingComparable": true,
+        "mainThread": {
+          "ticks": 80,
+          "medianGapMs": 52,
+          "maxGapMs": 53,
+          "maxBlockMs": 3,
+          "gapsOver100ms": 0
+        },
+        "clockIntervalFires": 0
+      },
+      {
+        "name": "900x700_clock-tick",
+        "surface": {
+          "expected": ".diagnostic-commands",
+          "mounted": true
+        },
+        "error": null,
+        "openMs": null,
+        "runMs": null,
+        "domNodes": 1478,
+        "libraryRows": null,
+        "nodeButtons": null,
+        "eventRows": null,
+        "eventLabel": null,
+        "pageHeight": null,
+        "pageVisible": null,
+        "overflowCount": 0,
+        "horizontalOverflow": false,
+        "theme": "dark",
+        "timingComparable": true,
+        "mainThread": {
+          "ticks": 80,
+          "medianGapMs": 52,
+          "maxGapMs": 53,
+          "maxBlockMs": 3,
+          "gapsOver100ms": 0
+        },
+        "clockIntervalFires": 0
+      },
+      {
+        "name": "900x700_workflow-library",
+        "surface": {
+          "expected": ".workflow-panel .lr-row",
+          "mounted": true
+        },
+        "error": null,
+        "openMs": 58,
+        "runMs": null,
+        "domNodes": 1170,
+        "libraryRows": 2,
+        "nodeButtons": null,
+        "eventRows": null,
+        "eventLabel": null,
+        "pageHeight": 414,
+        "pageVisible": 414,
+        "overflowCount": 0,
+        "horizontalOverflow": false,
+        "theme": "dark",
+        "timingComparable": true,
+        "mainThread": {
+          "ticks": 80,
+          "medianGapMs": 52,
+          "maxGapMs": 53,
+          "maxBlockMs": 3,
+          "gapsOver100ms": 0
+        },
+        "clockIntervalFires": 0
+      },
+      {
+        "name": "900x700_workflow-run",
+        "surface": {
+          "expected": "section[aria-label=\"事件记录\"]",
+          "mounted": true
+        },
+        "error": null,
+        "openMs": 162,
+        "runMs": 101,
+        "domNodes": 1247,
+        "libraryRows": 4,
+        "nodeButtons": 3,
+        "eventRows": 4,
+        "eventLabel": "最近事件 · 4",
+        "pageHeight": 1647,
+        "pageVisible": 1647,
+        "overflowCount": 0,
+        "horizontalOverflow": false,
+        "theme": "dark",
+        "timingComparable": true,
+        "mainThread": {
+          "ticks": 80,
+          "medianGapMs": 52,
+          "maxGapMs": 53,
+          "maxBlockMs": 3,
+          "gapsOver100ms": 0
+        },
+        "clockIntervalFires": 0
+      },
+      {
+        "name": "900x700_workflow-run-32-nodes",
+        "surface": {
+          "expected": "section[aria-label=\"事件记录\"]",
+          "mounted": true
+        },
+        "error": null,
+        "openMs": 162,
+        "runMs": 101,
+        "domNodes": 1419,
+        "libraryRows": 33,
+        "nodeButtons": 32,
+        "eventRows": 10,
+        "eventLabel": "最近事件 · 120",
+        "pageHeight": 3657,
+        "pageVisible": 3657,
+        "overflowCount": 0,
+        "horizontalOverflow": false,
+        "theme": "dark",
+        "timingComparable": true,
+        "mainThread": {
+          "ticks": 80,
+          "medianGapMs": 52,
+          "maxGapMs": 54,
+          "maxBlockMs": 4,
+          "gapsOver100ms": 0
+        },
+        "clockIntervalFires": 0
+      },
+      {
+        "name": "820x560_baseline-session",
+        "surface": {
+          "expected": "",
+          "mounted": true
+        },
+        "error": null,
+        "openMs": null,
+        "runMs": null,
+        "domNodes": 1466,
+        "libraryRows": null,
+        "nodeButtons": null,
+        "eventRows": null,
+        "eventLabel": null,
+        "pageHeight": null,
+        "pageVisible": null,
+        "overflowCount": 0,
+        "horizontalOverflow": false,
+        "theme": "dark",
+        "timingComparable": true,
+        "mainThread": {
+          "ticks": 80,
+          "medianGapMs": 52,
+          "maxGapMs": 53,
+          "maxBlockMs": 3,
+          "gapsOver100ms": 0
+        },
+        "clockIntervalFires": 0
+      },
+      {
+        "name": "820x560_clock-tick",
+        "surface": {
+          "expected": ".diagnostic-commands",
+          "mounted": true
+        },
+        "error": null,
+        "openMs": null,
+        "runMs": null,
+        "domNodes": 1478,
+        "libraryRows": null,
+        "nodeButtons": null,
+        "eventRows": null,
+        "eventLabel": null,
+        "pageHeight": null,
+        "pageVisible": null,
+        "overflowCount": 0,
+        "horizontalOverflow": false,
+        "theme": "dark",
+        "timingComparable": true,
+        "mainThread": {
+          "ticks": 80,
+          "medianGapMs": 52,
+          "maxGapMs": 53,
+          "maxBlockMs": 3,
+          "gapsOver100ms": 0
+        },
+        "clockIntervalFires": 0
+      },
+      {
+        "name": "820x560_workflow-library",
+        "surface": {
+          "expected": ".workflow-panel .lr-row",
+          "mounted": true
+        },
+        "error": null,
+        "openMs": 59,
+        "runMs": null,
+        "domNodes": 1170,
+        "libraryRows": 2,
+        "nodeButtons": null,
+        "eventRows": null,
+        "eventLabel": null,
+        "pageHeight": 414,
+        "pageVisible": 414,
+        "overflowCount": 0,
+        "horizontalOverflow": false,
+        "theme": "dark",
+        "timingComparable": true,
+        "mainThread": {
+          "ticks": 80,
+          "medianGapMs": 52,
+          "maxGapMs": 53,
+          "maxBlockMs": 3,
+          "gapsOver100ms": 0
+        },
+        "clockIntervalFires": 0
+      },
+      {
+        "name": "820x560_workflow-run",
+        "surface": {
+          "expected": "section[aria-label=\"事件记录\"]",
+          "mounted": true
+        },
+        "error": null,
+        "openMs": 160,
+        "runMs": 99,
+        "domNodes": 1247,
+        "libraryRows": 4,
+        "nodeButtons": 3,
+        "eventRows": 4,
+        "eventLabel": "最近事件 · 4",
+        "pageHeight": 1647,
+        "pageVisible": 1647,
+        "overflowCount": 0,
+        "horizontalOverflow": false,
+        "theme": "dark",
+        "timingComparable": true,
+        "mainThread": {
+          "ticks": 80,
+          "medianGapMs": 52,
+          "maxGapMs": 53,
+          "maxBlockMs": 3,
+          "gapsOver100ms": 0
+        },
+        "clockIntervalFires": 0
+      },
+      {
+        "name": "820x560_workflow-run-32-nodes",
+        "surface": {
+          "expected": "section[aria-label=\"事件记录\"]",
+          "mounted": true
+        },
+        "error": null,
+        "openMs": 161,
+        "runMs": 101,
+        "domNodes": 1419,
+        "libraryRows": 33,
+        "nodeButtons": 32,
+        "eventRows": 10,
+        "eventLabel": "最近事件 · 120",
+        "pageHeight": 3657,
+        "pageVisible": 3657,
+        "overflowCount": 0,
+        "horizontalOverflow": false,
+        "theme": "dark",
+        "timingComparable": true,
+        "mainThread": {
+          "ticks": 80,
+          "medianGapMs": 52,
+          "maxGapMs": 53,
+          "maxBlockMs": 3,
+          "gapsOver100ms": 0
+        },
+        "clockIntervalFires": 0
+      },
+      {
+        "name": "1440x900_clock-on-baseline",
+        "surface": {
+          "expected": "",
+          "mounted": true
+        },
+        "error": null,
+        "openMs": null,
+        "runMs": null,
+        "domNodes": 1488,
+        "libraryRows": null,
+        "nodeButtons": null,
+        "eventRows": null,
+        "eventLabel": null,
+        "pageHeight": null,
+        "pageVisible": null,
+        "overflowCount": 0,
+        "horizontalOverflow": false,
+        "theme": "dark",
+        "timingComparable": true,
+        "mainThread": {
+          "ticks": 80,
+          "medianGapMs": 52,
+          "maxGapMs": 53,
+          "maxBlockMs": 3,
+          "gapsOver100ms": 0
+        },
+        "clockIntervalFires": 16
+      },
+      {
+        "name": "1440x900_clock-off-baseline",
+        "surface": {
+          "expected": "",
+          "mounted": true
+        },
+        "error": null,
+        "openMs": null,
+        "runMs": null,
+        "domNodes": 1488,
+        "libraryRows": null,
+        "nodeButtons": null,
+        "eventRows": null,
+        "eventLabel": null,
+        "pageHeight": null,
+        "pageVisible": null,
+        "overflowCount": 0,
+        "horizontalOverflow": false,
+        "theme": "dark",
+        "timingComparable": true,
+        "mainThread": {
+          "ticks": 80,
+          "medianGapMs": 52,
+          "maxGapMs": 54,
+          "maxBlockMs": 4,
+          "gapsOver100ms": 0
+        },
+        "clockIntervalFires": 0
+      },
+      {
+        "name": "1440x900_clock-on-workflow-32",
+        "surface": {
+          "expected": "section[aria-label=\"事件记录\"]",
+          "mounted": true
+        },
+        "error": null,
+        "openMs": 165,
+        "runMs": 104,
+        "domNodes": 1463,
+        "libraryRows": 33,
+        "nodeButtons": 32,
+        "eventRows": 10,
+        "eventLabel": "最近事件 · 120",
+        "pageHeight": 3193,
+        "pageVisible": 3193,
+        "overflowCount": 0,
+        "horizontalOverflow": false,
+        "theme": "dark",
+        "timingComparable": true,
+        "mainThread": {
+          "ticks": 80,
+          "medianGapMs": 52,
+          "maxGapMs": 55,
+          "maxBlockMs": 5,
+          "gapsOver100ms": 0
+        },
+        "clockIntervalFires": 17
+      },
+      {
+        "name": "1440x900_clock-off-workflow-32",
+        "surface": {
+          "expected": "section[aria-label=\"事件记录\"]",
+          "mounted": true
+        },
+        "error": null,
+        "openMs": 161,
+        "runMs": 101,
+        "domNodes": 1463,
+        "libraryRows": 33,
+        "nodeButtons": 32,
+        "eventRows": 10,
+        "eventLabel": "最近事件 · 120",
+        "pageHeight": 3193,
+        "pageVisible": 3193,
+        "overflowCount": 0,
+        "horizontalOverflow": false,
+        "theme": "dark",
+        "timingComparable": true,
+        "mainThread": {
+          "ticks": 80,
+          "medianGapMs": 52,
+          "maxGapMs": 53,
+          "maxBlockMs": 3,
+          "gapsOver100ms": 0
+        },
+        "clockIntervalFires": 0
+      }
+    ]
+  },
+  "clockAb": {
+    "method": "同一状态、同一窗口，只把外壳自己的一秒时钟打开或关掉（harness/perf-probe.html 的 ?clock=off）。页面用 perf-probe 页而不是 index 页，因为只有前者会真的连上运行时、时钟才会启动。",
+    "repeats": [
+      {
+        "repeat": "rep1",
+        "name": "clock-on-baseline",
+        "comparable": true,
+        "ticks": 80,
+        "maxBlockMs": 3,
+        "clockFires": 17
+      },
+      {
+        "repeat": "rep1",
+        "name": "clock-on-workflow-32",
+        "comparable": true,
+        "ticks": 80,
+        "maxBlockMs": 4,
+        "clockFires": 17
+      },
+      {
+        "repeat": "rep1-off",
+        "name": "clock-off-baseline",
+        "comparable": true,
+        "ticks": 80,
+        "maxBlockMs": 3,
+        "clockFires": 0
+      },
+      {
+        "repeat": "rep1-off",
+        "name": "clock-off-workflow-32",
+        "comparable": true,
+        "ticks": 80,
+        "maxBlockMs": 3,
+        "clockFires": 0
+      },
+      {
+        "repeat": "rep2",
+        "name": "clock-on-baseline",
+        "comparable": false,
+        "ticks": 10,
+        "maxBlockMs": 950,
+        "clockFires": 13
+      },
+      {
+        "repeat": "rep2",
+        "name": "clock-on-workflow-32",
+        "comparable": true,
+        "ticks": 80,
+        "maxBlockMs": 5,
+        "clockFires": 17
+      },
+      {
+        "repeat": "rep2-off",
+        "name": "clock-off-baseline",
+        "comparable": true,
+        "ticks": 80,
+        "maxBlockMs": 3,
+        "clockFires": 0
+      },
+      {
+        "repeat": "rep2-off",
+        "name": "clock-off-workflow-32",
+        "comparable": true,
+        "ticks": 80,
+        "maxBlockMs": 3,
+        "clockFires": 0
+      },
+      {
+        "repeat": "rep3",
+        "name": "clock-on-baseline",
+        "comparable": true,
+        "ticks": 80,
+        "maxBlockMs": 4,
+        "clockFires": 17
+      },
+      {
+        "repeat": "rep3",
+        "name": "clock-on-workflow-32",
+        "comparable": true,
+        "ticks": 80,
+        "maxBlockMs": 4,
+        "clockFires": 17
+      },
+      {
+        "repeat": "rep3-off",
+        "name": "clock-off-baseline",
+        "comparable": true,
+        "ticks": 80,
+        "maxBlockMs": 3,
+        "clockFires": 0
+      },
+      {
+        "repeat": "rep3-off",
+        "name": "clock-off-workflow-32",
+        "comparable": true,
+        "ticks": 80,
+        "maxBlockMs": 5,
+        "clockFires": 0
+      }
+    ],
+    "comparableRuns": 11,
+    "medianMaxBlockMs": {
+      "clockOnBaseline": 4,
+      "clockOffBaseline": 3,
+      "clockOnWorkflow32": 4,
+      "clockOffWorkflow32": 3
+    },
+    "reading": "在产品允许的最大工作流（32 个节点、120 条事件）开着的时候，外壳自己的一秒时钟开着与关掉，主线程被占住的最长时长都在个位数毫秒（时钟的代价低于这个探针的分辨率）。节点数从 3 增到 32 时，DOM 规模从 1247 增到 1419 个节点，节点列表随节点数线性增长，而事件记录一次只渲染最近 10 条（120 条事件时仍只有 10 行）。"
+  },
+  "determinism": {
+    "method": "同一构建连续跑两遍原生矩阵（21 个状态：2 个视图 × 2 个主题 × 4 个尺寸 + 5 个边界状态），逐张比 sha256。",
+    "before": "不做处理时：同一构建两遍跑出来的图逐张不同，差异落在那个 1.6 秒的呼吸点上。",
+    "afterFreeze": "加上 --freeze-animations（关掉动画）：21 张里 18 张逐字节一致，剩下 3 张差在活动抽屉里的「正在处理 · N 秒」。",
+    "afterPinnedClock": "再把页面的时钟与夹具的时钟一起钉住（--now 与 ?now=）：21 / 21 逐字节一致。",
+    "result": "21 / 21"
+  },
+  "correction": {
+    "what": "此前多轮写的「原生 21 张截图逐字节一致」不成立为可复现的检查。",
+    "why": "原生矩阵的画面里有一个无限循环的运行状态点（.status-dot.is-running，src/alpha2.css:537，1.6 秒一轮），活动抽屉里还有随当前时刻变化的「正在处理 · N 秒」。两张截图只有在动画相位和秒数都相同时才会逐字节相同；此前那几次「一致」是两次运行恰好落在同一相位，不代表这个检查可以复现。",
+    "now": "本轮给探针加了 --freeze-animations 与 --now（夹具侧同时加了 ?now=），原生矩阵 21 / 21 逐字节一致可以复现；此前的逐字节结论请以本条为准。"
+  },
+  "stillPending": [
+    "原生窗口外壳（标题栏、交通灯、窗口阴影、与系统深浅主题联动、真实拖拽缩放手感）仍需人工：需要屏幕录制权限，本机 screencapture 全黑。现有证据是同一 WebKit 引擎下的网页内容渲染，不是窗口照片。",
+    "真实的工作流引擎没有量过：夹具不跑任何东西，节点真的在跑、事件真的回传、审批真的落库属于 Kody 的运行时。",
+    "夹具的上限是产品自身的 32 个节点；真实工作流的事件量可能远大于 120 条，但事件记录一次只渲染 10 条，DOM 规模不受事件总量影响。",
+    "原生矩阵的四个尺寸只覆盖本轮的宽度区间；更窄的宽度由浏览器侧的窄窗口矩阵（0 / 87 失败）覆盖。"
+  ]
+}

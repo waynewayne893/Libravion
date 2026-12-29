@@ -1,3 +1,6 @@
+import { conversationText } from './conversationText'
+import { GithubEvidenceLookup, GithubEvidenceResult, GithubReference, checkEvidence, draftLabel,
+  type EvidenceTarget, type EvidenceCheck } from './ProjectGithubEvidence'
 import { invoke } from '@tauri-apps/api/core'
 import { useEffect, useRef, useState } from 'react'
 
@@ -58,12 +61,12 @@ type RepositoryView = {
   source: typeof LIVE_SOURCE; live: true; notice: string; repository: string; endpoint: string
   repositoryInfo: RepositoryInfo
 }
-type PullRequestRow = { number: number; title: string; state: string; draft: boolean; author: string | null; updatedAt: string | null }
+type PullRequestRow = { number: number; title: string; state: string; draft: boolean | null; author: string | null; updatedAt: string | null }
 type PullRequestList = {
   source: typeof LIVE_SOURCE; live: true; notice: string; repository: string; endpoint: string
   pullRequests: PullRequestRow[]
 }
-type BranchRow = { name: string; sha: string; protected: boolean }
+type BranchRow = { name: string; sha: string; protected: boolean | null }
 type BranchList = {
   source: typeof LIVE_SOURCE; live: true; notice: string; repository: string; endpoint: string
   branches: BranchRow[]
@@ -73,7 +76,7 @@ type CommitList = {
   source: typeof LIVE_SOURCE; live: true; notice: string; repository: string; endpoint: string
   commits: CommitRow[]
 }
-type LoadedResult =
+export type LoadedResult =
   | { resource: 'repository'; data: RepositoryView }
   | { resource: 'issues'; data: IssueList }
   | { resource: 'pullRequests'; data: PullRequestList }
@@ -115,6 +118,10 @@ const failures = new Map([
   ['grant_changed', '读取期间授权已变化。请核对仓库，重新读取。'],
   ['not_enabled', '请先为当前仓库开启只读访问。'],
   ['github_auth_unavailable', '未能确认 GitHub CLI 登录。请先在本机完成 GitHub 官方登录。'],
+  ['github_mcp_protocol', 'GitHub 未确认兼容的工具协议。本次未取得结果。'],
+  ['discovery_incomplete', '未能核对完整工具列表，未调用工具。'],
+  ['tool_unavailable', '当前 GitHub 只读端点没有提供所选工具，未调用工具。'],
+  ['transport_error', 'GitHub MCP 调用未返回有效结果。请核对权限和请求范围。'],
   ['github_mcp_network_error', '无法连接 GitHub MCP。请检查网络后重试。'],
   ['github_mcp_http_error', 'GitHub 拒绝了本次请求。请检查仓库权限与登录状态。'],
   ['invalid_response', 'GitHub 返回的数据不完整或无法识别。'],
@@ -141,7 +148,7 @@ function parseBinding(value: unknown, projectId: number): GithubMcpBinding | nul
     normalizeRepository(item.repository) !== item.repository ||
     typeof item.readOnlyEnabled !== 'boolean' ||
     typeof item.updatedAtMs !== 'number' ||
-    !Number.isFinite(item.updatedAtMs) ||
+    !Number.isSafeInteger(item.updatedAtMs) ||
     item.updatedAtMs < 0
   ) {
     throw new Error('invalid github mcp binding')
@@ -154,10 +161,29 @@ function parseBinding(value: unknown, projectId: number): GithubMcpBinding | nul
   }
 }
 
+// Screen again at the WebView boundary, including older host responses.
+function displayField(value: string, multiline = false): string {
+  if (value.length > (multiline ? 8192 : 2048)
+    || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u200b\u2028-\u202e\u2060-\u206f\ufeff]/.test(value)
+    || (!multiline && /[\r\n\t]/.test(value))
+    || /gh[oprsu]_|github_pat_|bearer\s|sk-(?:proj|ant)-|system[-_]reminder|(?:token|password|secret|cookie|api[_-]?key)["']?\s*[:=]/i.test(value)
+    || conversationText(value) !== value) return '〔内容已隐藏〕'
+  return value
+}
+
+function distinctRows<T>(rows: T[], key: (row: T) => string | number): T[] {
+  if (rows.length > 100 || new Set(rows.map(key)).size !== rows.length) throw new Error('invalid row set')
+  return rows
+}
+
+function publicState(value: string) {
+  return /^(?:open|closed)$/i.test(value) ? value : 'UNKNOWN'
+}
+
 function textOrNull(value: unknown): string | null {
   if (value === null || value === undefined) return null
   if (typeof value !== 'string') throw new Error('invalid text field')
-  return value
+  return displayField(value)
 }
 function boolOrNull(value: unknown): boolean | null {
   if (value === null || value === undefined) return null
@@ -170,7 +196,7 @@ function countOrNull(value: unknown): number | null {
   return value
 }
 function isSha(value: unknown): value is string {
-  return typeof value === 'string' && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(value)
+  return typeof value === 'string' && !/^0+$/.test(value) && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(value)
 }
 
 function parseLiveEnvelope(value: unknown, resource: ResultResource, repository: string): Record<string, unknown> {
@@ -204,11 +230,11 @@ function parseIssue(value: unknown): IssueRow {
   }
   return {
     number: item.number,
-    title: item.title,
-    state: item.state,
-    author: item.author as string | null,
-    labels: item.labels as string[],
-    updatedAt: item.updatedAt as string | null,
+    title: displayField(item.title),
+    state: publicState(item.state),
+    author: textOrNull(item.author),
+    labels: item.labels.slice(0, 100).map(label => displayField(label)),
+    updatedAt: textOrNull(item.updatedAt),
   }
 }
 
@@ -223,10 +249,10 @@ function parseIssueList(value: unknown, repository: string): IssueList {
   return {
     source: LIVE_SOURCE,
     live: true,
-    notice: item.notice as string,
+    notice: displayField(item.notice as string),
     repository,
     endpoint: ENDPOINTS.issues,
-    issues: item.issues.map(parseIssue),
+    issues: distinctRows(item.issues.map(parseIssue), row => row.number),
     totalCount: item.totalCount as number | null,
   }
 }
@@ -237,7 +263,7 @@ function parseRepositoryView(value: unknown, repository: string): RepositoryView
   const info = item.repositoryInfo as Record<string, unknown>
   if (typeof info.fullName !== 'string' || info.fullName !== repository) throw new Error('repository mismatch')
   return {
-    source: LIVE_SOURCE, live: true, notice: item.notice as string, repository, endpoint: ENDPOINTS.repository,
+    source: LIVE_SOURCE, live: true, notice: displayField(item.notice as string), repository, endpoint: ENDPOINTS.repository,
     repositoryInfo: {
       fullName: info.fullName,
       description: textOrNull(info.description),
@@ -255,15 +281,15 @@ function parsePullRequestRow(value: unknown): PullRequestRow {
   const item = value as Record<string, unknown>
   if (
     typeof item.number !== 'number' || !Number.isSafeInteger(item.number) || item.number <= 0 ||
-    typeof item.title !== 'string' || typeof item.state !== 'string' || typeof item.draft !== 'boolean' ||
+    typeof item.title !== 'string' || typeof item.state !== 'string' || (item.draft !== null && typeof item.draft !== 'boolean') ||
     (item.author !== null && typeof item.author !== 'string') ||
     (item.updatedAt !== null && typeof item.updatedAt !== 'string')
   ) {
     throw new Error('invalid pull request row')
   }
   return {
-    number: item.number, title: item.title, state: item.state, draft: item.draft,
-    author: item.author as string | null, updatedAt: item.updatedAt as string | null,
+    number: item.number, title: displayField(item.title), state: publicState(item.state), draft: item.draft,
+    author: textOrNull(item.author), updatedAt: textOrNull(item.updatedAt),
   }
 }
 
@@ -271,26 +297,27 @@ function parsePullRequestList(value: unknown, repository: string): PullRequestLi
   const item = parseLiveEnvelope(value, 'pullRequests', repository)
   if (!Array.isArray(item.pullRequests)) throw new Error('invalid pull request list')
   return {
-    source: LIVE_SOURCE, live: true, notice: item.notice as string, repository,
-    endpoint: ENDPOINTS.pullRequests, pullRequests: item.pullRequests.map(parsePullRequestRow),
+    source: LIVE_SOURCE, live: true, notice: displayField(item.notice as string), repository,
+    endpoint: ENDPOINTS.pullRequests, pullRequests: distinctRows(item.pullRequests.map(parsePullRequestRow), row => row.number),
   }
 }
 
 function parseBranchRow(value: unknown): BranchRow {
   if (!value || typeof value !== 'object') throw new Error('invalid branch row')
   const item = value as Record<string, unknown>
-  if (typeof item.name !== 'string' || !item.name || !isSha(item.sha) || typeof item.protected !== 'boolean') {
+  if (typeof item.name !== 'string' || !item.name || !isSha(item.sha) || (item.protected !== null && typeof item.protected !== 'boolean')) {
     throw new Error('invalid branch row')
   }
-  return { name: item.name, sha: item.sha, protected: item.protected }
+  if (displayField(item.name) !== item.name) throw new Error('invalid branch')
+  return { name: item.name, sha: item.sha.toLowerCase(), protected: item.protected }
 }
 
 function parseBranchList(value: unknown, repository: string): BranchList {
   const item = parseLiveEnvelope(value, 'branches', repository)
   if (!Array.isArray(item.branches)) throw new Error('invalid branch list')
   return {
-    source: LIVE_SOURCE, live: true, notice: item.notice as string, repository,
-    endpoint: ENDPOINTS.branches, branches: item.branches.map(parseBranchRow),
+    source: LIVE_SOURCE, live: true, notice: displayField(item.notice as string), repository,
+    endpoint: ENDPOINTS.branches, branches: distinctRows(item.branches.map(parseBranchRow), row => row.name),
   }
 }
 
@@ -305,8 +332,8 @@ function parseCommitRow(value: unknown): CommitRow {
     throw new Error('invalid commit row')
   }
   return {
-    sha: item.sha, message: item.message,
-    authorName: item.authorName as string | null, authoredAt: item.authoredAt as string | null,
+    sha: item.sha.toLowerCase(), message: displayField(item.message, true),
+    authorName: textOrNull(item.authorName), authoredAt: textOrNull(item.authoredAt),
   }
 }
 
@@ -314,9 +341,20 @@ function parseCommitList(value: unknown, repository: string): CommitList {
   const item = parseLiveEnvelope(value, 'commits', repository)
   if (!Array.isArray(item.commits)) throw new Error('invalid commit list')
   return {
-    source: LIVE_SOURCE, live: true, notice: item.notice as string, repository,
-    endpoint: ENDPOINTS.commits, commits: item.commits.map(parseCommitRow),
+    source: LIVE_SOURCE, live: true, notice: displayField(item.notice as string), repository,
+    endpoint: ENDPOINTS.commits, commits: distinctRows(item.commits.map(parseCommitRow), row => row.sha),
   }
+}
+
+function discoveryReceipt(value: unknown, resource: ResultResource, binding: GithubMcpBinding) {
+  const receipt = (value as { discovery?: Record<string, unknown> } | null)?.discovery
+  if (!receipt || receipt.projectId !== binding.projectId || receipt.revision !== binding.updatedAtMs ||
+      receipt.tool !== TOOL[resource] ||
+      (receipt.protocol !== '2025-06-18' && receipt.protocol !== '2025-03-26') ||
+      typeof receipt.pages !== 'number' || !Number.isInteger(receipt.pages) || receipt.pages < 1 || receipt.pages > 4) {
+    throw new Error('invalid GitHub discovery receipt')
+  }
+  return '已核对工具并调用 ' + TOOL[resource] + ' · MCP ' + receipt.protocol
 }
 
 function parseLoadedResult(resource: ResultResource, value: unknown, repository: string): LoadedResult {
@@ -342,7 +380,7 @@ function ProjectGithubMcpSelection({ projectId }: { projectId: number }) {
   const [operation, setOperation] = useState<'read' | 'save' | 'enable' | 'disable' | 'list' | null>('read')
   const [loadingResource, setLoadingResource] = useState<ResultResource | null>(null)
   const [error, setError] = useState('')
-  const [result, setResult] = useState<LoadedResult | null>(null)
+  const [result, setResult] = useState<{ data: LoadedResult | EvidenceCheck; receipt: string } | null>(null)
   const alive = useRef(false)
   const busy = useRef(true)
   const epoch = useRef(0)
@@ -351,6 +389,7 @@ function ProjectGithubMcpSelection({ projectId }: { projectId: number }) {
     const token = ++epoch.current
     busy.current = true
     setOperation(next)
+    setResult(null)
     setLoadingResource(null)
     setError('')
     return token
@@ -451,7 +490,7 @@ function ProjectGithubMcpSelection({ projectId }: { projectId: number }) {
     }
   }
 
-  async function loadResource(resource: ResultResource) {
+  async function loadResource(resource: ResultResource, target?: EvidenceTarget) {
     if (!alive.current || busy.current || !binding || !binding.readOnlyEnabled || !savedMatchesInput) return
     const token = ++epoch.current
     busy.current = true
@@ -464,15 +503,18 @@ function ProjectGithubMcpSelection({ projectId }: { projectId: number }) {
       const owner = binding.repository.slice(0, slash)
       const repo = binding.repository.slice(slash + 1)
       const value = await invoke<unknown>('github_mcp_call', {
+        expectedRevision: binding.updatedAtMs,
         request: {
           projectId,
           repository: binding.repository,
           tool: TOOL[resource],
-          arguments: { owner, repo },
+          arguments: { owner, repo, ...target?.args },
         },
       })
       if (!alive.current || epoch.current !== token) return
-      setResult(parseLoadedResult(resource, value, binding.repository))
+      const loaded = parseLoadedResult(resource, value, binding.repository)
+      setResult({ data: target ? checkEvidence(loaded, target) : loaded,
+        receipt: discoveryReceipt(value, resource, binding) })
     } catch (cause) {
       if (!alive.current || epoch.current !== token) return
       setResult(null)
@@ -522,6 +564,7 @@ function ProjectGithubMcpSelection({ projectId }: { projectId: number }) {
                 <strong>#{issue.number} {issue.title}</strong>
                 <small>{issue.state}{issue.author ? ' · ' + issue.author : ''}{issue.labels.length ? ' · ' + issue.labels.join(', ') : ''}</small>
                 {issue.updatedAt && <small>更新于 {issue.updatedAt}</small>}
+                <GithubReference repository={loaded.data.repository} kind="issues" id={issue.number} />
               </div></li>
             ))}</ol>
           )}
@@ -537,8 +580,9 @@ function ProjectGithubMcpSelection({ projectId }: { projectId: number }) {
             <ol>{loaded.data.pullRequests.map(pr => (
               <li key={pr.number}><div>
                 <strong>#{pr.number} {pr.title}</strong>
-                <small>{pr.state}{pr.draft ? ' · 草稿' : ''}{pr.author ? ' · ' + pr.author : ''}</small>
+                <small>{pr.state} · {draftLabel(pr.draft)}{pr.author ? ' · ' + pr.author : ''}</small>
                 {pr.updatedAt && <small>更新于 {pr.updatedAt}</small>}
+                <GithubReference repository={loaded.data.repository} kind="pull" id={pr.number} />
               </div></li>
             ))}</ol>
           )}
@@ -554,7 +598,8 @@ function ProjectGithubMcpSelection({ projectId }: { projectId: number }) {
             <ol>{loaded.data.branches.map(branch => (
               <li key={branch.name}><div>
                 <strong>{branch.name}</strong>
-                <small>{branch.sha.slice(0, 12)}{branch.protected ? ' · 受保护' : ''}</small>
+                <small>{branch.sha.slice(0, 12)} · {branch.protected === null ? '保护状态未知' : branch.protected ? '受保护' : '未受保护'}</small>
+                <GithubReference repository={loaded.data.repository} kind="commit" id={branch.sha} />
               </div></li>
             ))}</ol>
           )}
@@ -572,6 +617,7 @@ function ProjectGithubMcpSelection({ projectId }: { projectId: number }) {
                 <strong>{commit.message.split(/\r?\n/, 1)[0]}</strong>
                 <small>{commit.sha.slice(0, 12)}{commit.authorName ? ' · ' + commit.authorName : ''}</small>
                 {commit.authoredAt && <small>提交于 {commit.authoredAt}</small>}
+                <GithubReference repository={loaded.data.repository} kind="commit" id={commit.sha} />
               </div></li>
             ))}</ol>
           )}
@@ -616,7 +662,7 @@ function ProjectGithubMcpSelection({ projectId }: { projectId: number }) {
           autoComplete="off"
           onChange={event => updateRepository(event.target.value)}
         />
-        <button type="button" className="control-chip" disabled={!canSave} onClick={() => void saveRepository()}>
+        <button tabIndex={0} type="button" className="control-chip" disabled={!canSave} onClick={() => void saveRepository()}>
           {operation === 'save' ? '正在保存…' : '保存仓库'}
         </button>
       </div>
@@ -629,7 +675,7 @@ function ProjectGithubMcpSelection({ projectId }: { projectId: number }) {
           {binding && !savedMatchesInput && <small>仓库输入已更改，先保存仓库再开启。</small>}
         </div>
         <div className="alpha2-activity-actions">
-          <button
+          <button tabIndex={0}
             type="button"
             className="control-chip"
             aria-pressed={binding?.readOnlyEnabled ?? false}
@@ -649,12 +695,12 @@ function ProjectGithubMcpSelection({ projectId }: { projectId: number }) {
       <div className="alpha2-card-row">
         <div>
           <strong>按需实时读取</strong>
-          <small>每次点击只发出一个官方只读工具调用；不自动轮询，不写入 GitHub。</small>
+          <small>先核对当前端点提供的工具，再调用一次选中的只读工具。不会自动轮询。</small>
         </div>
       </div>
       <div className="alpha2-activity-actions" role="group" aria-label="GitHub 实时只读读取">
         {RESOURCE_ORDER.map(resource => (
-          <button
+          <button tabIndex={0}
             key={resource}
             type="button"
             className="control-chip"
@@ -666,9 +712,17 @@ function ProjectGithubMcpSelection({ projectId }: { projectId: number }) {
         ))}
       </div>
 
+      {binding?.readOnlyEnabled && savedMatchesInput && operation !== 'disable' &&
+        <GithubEvidenceLookup key={binding.repository} repository={binding.repository} disabled={!canRead}
+          read={target => void loadResource(target.resource, target)}
+          clear={() => { setResult(null); setError('') }} />}
       {error && <p className="alpha2-github-error" role="status">{error}</p>}
 
-      {result && binding?.readOnlyEnabled && savedMatchesInput && renderLoaded(result)}
+      {result && binding?.readOnlyEnabled && savedMatchesInput &&
+        <>
+          <small className="alpha2-github-hint">{result.receipt}</small>
+          {'target' in result.data ? <GithubEvidenceResult check={result.data} /> : renderLoaded(result.data)}
+        </>}
     </section>
   )
 }

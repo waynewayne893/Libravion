@@ -76,7 +76,7 @@ export function Alpha2Topbar({
     }}>
       <div className="alpha2-topbar-left">
         {collapsed && (
-          <button
+          <button tabIndex={0}
             type="button"
             className="icon"
             aria-label="展开侧栏"
@@ -90,7 +90,7 @@ export function Alpha2Topbar({
       </div>
       <div className="alpha2-topbar-right">
         {trailing}
-        <button
+        <button tabIndex={0}
           ref={entryRef}
           type="button"
           className={`alpha2-activity-pill${activityOpen ? ' is-open' : ''}`}
@@ -112,7 +112,7 @@ export function Alpha2Topbar({
           }}>
             {appearanceOptions.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
           </select>
-        </label> : <button
+        </label> : <button tabIndex={0}
           type="button"
           className="icon"
           aria-label={light ? '切换至深色主题' : '切换至浅色主题'}

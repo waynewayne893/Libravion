@@ -1,5 +1,6 @@
 // Native Preview UI model. Mirrors the serde(camelCase) shapes of native_preview.rs.
 export type PreviewAgent = 'dsh' | 'antigravity' | 'minimax-code' | 'cursor-agent'
+export const PREVIEW_STORAGE_NOTICE = '本机会话记录暂时只读。请保留原文件和暂存记录，核对备份后再打开。'
 export type PreviewAuthState = 'verified' | 'needsLogin' | 'unknown'
 export type PreviewTurnIdentity = { agent: PreviewAgent; id: string; request: string }
 
@@ -53,6 +54,7 @@ export type PreviewSession = {
   archived?: boolean
   lifecycleRevision?: number
   lifecycleBlocked?: boolean
+  localTitleSupported?: boolean
   configRecheckNeeded?: boolean
   id: string
   agent: PreviewAgent
@@ -73,11 +75,12 @@ export type PreviewQuotaBucket = {
   bucketId: string
   bucketName: string
   window?: string | null
-  remainingPercent: number
-  usedPercent: number
+  disabled?: boolean | null
+  remainingPercent: number | null
+  usedPercent: number | null
   resetTime?: string | null
 }
-export type PreviewQuota = { status: string; detail?: string | null; sampledAt?: number | null; buckets: PreviewQuotaBucket[] }
+export type PreviewQuota = { status: string; runtimeId?: string; detail?: string | null; sampledAt?: number | null; buckets: PreviewQuotaBucket[] }
 export type PreviewHello = {
   protocolVersion: number
   agentName: string
@@ -86,11 +89,20 @@ export type PreviewHello = {
   sessionResume: boolean
   sessionClose: boolean
 }
+export type MacLifecycle = {
+  phase: 'idle' | 'connecting' | 'connected' | 'failed' | 'owned' | 'unconfirmed' | 'settled'
+    | 'orphan' | 'unknown' | 'witness' | 'reboot' | 'ready'
+  authorized: boolean
+  failure?: string
+  ticket?: string
+}
 export type PreviewAgentState = {
+  macLifecycle?: MacLifecycle | null
   label: string
   connected: boolean
   blocked: boolean
   reason: string | null
+  sendBlockedReason?: string | null
   runtime: string | null
   transport: string | null
   hello: PreviewHello | null
@@ -112,6 +124,7 @@ export type PreviewSnapshot = {
   schema: number
   mode: string
   autoStartDone?: boolean
+  reconnectPending?: boolean
   closed?: boolean
   noProviderMode?: boolean
   providerStarts?: ProviderStartCounts
@@ -123,6 +136,30 @@ export type PreviewSnapshot = {
   agents: Record<PreviewAgent, PreviewAgentState>
   sessions: PreviewSession[]
 }
+// Connection evidence may outlive its process while a new snapshot is in
+// flight. Launch permission and a historical session are not live model proof.
+export function currentPreviewRuntime(snapshot: PreviewSnapshot | null, agent: PreviewAgent) {
+  const state = snapshot?.agents?.[agent]
+  if (!snapshot || snapshot.noProviderMode || snapshot.closed || snapshot.storeError ||
+      !state?.connected || state.blocked !== false || state.connecting || state.safeToStart === false ||
+      (state.macLifecycle && state.macLifecycle.phase !== 'connected')) return null
+  return state
+}
+
+export function currentPreviewCatalog(snapshot: PreviewSnapshot | null, agent: PreviewAgent,
+  projectId: number | null = null): PreviewCatalog | null {
+  const state = currentPreviewRuntime(snapshot, agent)
+  if (!state || state.safeToStart !== true || state.authState === 'needsLogin') return null
+  // An explicitly empty connection catalog also supersedes old session data.
+  if (state.catalog) return state.catalog
+  const candidates = snapshot?.sessions?.filter(session => session.agent === agent &&
+    (session.projectId ?? null) === projectId && !session.archived && session.open &&
+    session.present && !session.locked && !session.configRecheckNeeded && !session.lifecycleBlocked &&
+    !session.history?.some(turn => turn.state !== 'completed' && turn.state !== 'notSent') && session.config)
+  // A model from one of several sessions is not a connection-wide default.
+  return candidates?.length === 1 ? candidates[0]?.config ?? null : null
+}
+
 export type PreviewStreamEvent = {
   agent: PreviewAgent
   runtime: string
@@ -134,6 +171,20 @@ export type PreviewStreamEvent = {
   kind: string
   payload: unknown
   message: string | null
+  permissionDenied?: true
+}
+
+/** Optional public decision on an empty WS02 delta. No tool metadata. */
+export function previewPermissionDenied(frame: PreviewStreamEvent) {
+  return frame.kind === 'delta' && frame.payload === '' &&
+    frame.message === null && frame.permissionDenied === true
+}
+
+export function lastPermissionDenied(session: PreviewSession | null | undefined) {
+  const turn = session?.history.at(-1)
+  return turn?.state === 'completed' && turn.outcome?.permissionRequested === true &&
+    turn.outcome.requestId === turn.request && !!session?.nativeSessionId &&
+    turn.outcome.sessionId === session.nativeSessionId
 }
 
 /**
@@ -204,7 +255,7 @@ export const PROVIDER_START_CONTROLS = [
   { id: 'provider-starts-antigravity', label: 'AGY', key: 'antigravity' },
   { id: 'provider-starts-agy-usage', label: 'AGY Usage', key: 'agyUsage' },
   { id: 'provider-starts-minimax-code', label: 'MiniMax Code', key: 'minimaxCode' },
-  { id: 'provider-starts-cursor-agent', label: '旧版命令行宿主（来源待核对）', key: 'cursorAgent' },
+  { id: 'provider-starts-cursor-agent', label: 'Grok Build 旧版命令行（来源待核对）', key: 'cursorAgent' },
   { id: 'provider-starts-auth-flow', label: 'Auth Flow', key: 'authFlow' },
 ] as const
 
@@ -223,7 +274,8 @@ export function previewTurnStatus(turn: PreviewTurn): string {
   if (turn.state === 'completed' && turn.outcome) {
     const result = PREVIEW_BUSINESS_LABELS[turn.outcome.businessResult] ?? turn.outcome.businessResult
     const cancel = turn.cancelRegistered ? '取消已登记 · ' : ''
-    return `${cancel}${result} · ${turn.outcome.stopReason} · 已保存`
+    const tool = turn.outcome.permissionRequested ? '已拒绝工具权限请求 · ' : ''
+    return `${cancel}${tool}${result} · ${turn.outcome.stopReason} · 已保存`
   }
   if (turn.state === 'notSent') return '未发送 · 未扣额度'
   if (turn.reconciled) return 'UNKNOWN · 已人工核对（不代表成功或停止）'
@@ -258,6 +310,23 @@ export function previewSessionStateLabel(session: PreviewSession): string {
 /** Maps host not-sent reasons to fixed, user-facing Chinese copy free of engineering tokens. */
 export function previewNotSentUserCopy(rawReason: string | null | undefined): string {
   if (!rawReason) return '未发送，输入已保留。'
+  if (rawReason.includes('本机会话记录') || rawReason.includes('本地 Preview 记录不可用')) {
+    return '未发送，输入已保留。' + PREVIEW_STORAGE_NOTICE
+  }
+  if (rawReason.includes('分组额度') || rawReason.includes('额度查询') || rawReason.includes('未知 Antigravity 模型分组')) {
+    return '未发送，输入已保留。当前无法核对所选模型的额度，请在额度中心刷新后再试。'
+  }
+  if (
+    rawReason.includes('额度已耗尽') ||
+    rawReason.includes('AI Credits') ||
+    rawReason.includes('受限状态') ||
+    rawReason.includes('额度分组')
+  ) {
+    return '未发送，输入已保留：当前所选模型分组额度已耗尽或受限，已阻止发送以免动用额外付费额度；请切换到仍有额度的模型分组。'
+  }
+  if (rawReason.includes('摘要已变化') || rawReason.includes('重新核验')) {
+    return '未发送，输入已保留：本机程序版本或摘要已变化，请在「Agent 与账户」重新核验后再连接。'
+  }
   if (rawReason.includes('permissionMode') || rawReason.includes('权限')) {
     return '未发送，输入已保留：未确认默认安全权限模式，不会自动放宽或重发。'
   }
@@ -277,6 +346,7 @@ export function previewSendGuard(snapshot: PreviewSnapshot, agent: PreviewAgent,
   const state = snapshot.agents[agent]
   if (!state.connected) return '请先连接该 Agent 的 Preview'
   if (state.blocked) return '连接已锁定，请断开并重新连接后再核对/恢复'
+  if (state.sendBlockedReason) return state.sendBlockedReason
   if (!state.next) return '当前没有可用的请求身份，请刷新或重新连接'
   if (!session) return '请选择或新建一个会话'
   if (session.agent !== agent) return '会话不属于当前 Agent'

@@ -1,3 +1,4 @@
+import type { ProductAgent } from './productAgents.ts'
 // Agent & Account Center model (LIBRAVION Track A · accounts and usage).
 //
 // Three questions per Agent — who is signed in, which billing source pays for
@@ -6,9 +7,9 @@
 // 未知 / 阻断 together with its reason; it is never inferred from a product
 // name. Quotas are listed per Agent and are never summed into one pool.
 
-import type { PreviewSession, PreviewSnapshot } from './nativePreviewModel'
+import { currentPreviewCatalog, currentPreviewRuntime, type PreviewSession, type PreviewSnapshot } from './nativePreviewModel.ts'
 
-export type AccountAgentId = 'codex' | 'deepseek-harness' | 'antigravity' | 'minimax-code' | 'cursor' | 'grok-build'
+export type AccountAgentId = ProductAgent
 
 /** How the vendor bills this Agent's usage. `unknown` is an answer, not a gap to fill. */
 export type BillingSource = 'subscription' | 'plan_key' | 'payg_api' | 'account_wallet' | 'unknown'
@@ -180,31 +181,14 @@ export const ACCOUNT_AGENT_FACTS: readonly AgentAccountFacts[] = [
       'MiniMax Code 没有非交互的额度命令。官方额度入口：MiniMax Code 设置「用量与模型」或会话内 /status。',
   },
   {
-    id: 'cursor',
-    displayName: 'Cursor',
-    badge: 'CR',
-    integrated: false,
-    loginCommand: 'cursor-agent login',
-    loginNote:
-      '只识别 Cursor 独立命令行工具。安装编辑器不能证明已登录。',
-    billingOptions: [
-      { source: 'unknown', note: '请在 Cursor 中核对账户和计费方式' },
-    ],
-    quotaNote: '当前连接未提供可核实的个人额度，请在 Cursor 中查看。',
-  },
-  {
     id: 'grok-build',
     displayName: 'Grok Build',
     badge: 'GB',
     integrated: false,
     loginCommand: null,
-    loginNote: '可检查本机的 Grok Build 安装。独立连接尚未开放，未读取其他应用的授权。',
+    loginNote: '仅核对已授权的旧版命令行协议，不继承旧登录、订阅或模型。',
     billingOptions: [
-      { source: 'subscription', note: 'X Subscription / 套餐含额度用量池' },
-      {
-        source: 'payg_api',
-        note: '预付 credits / 按需用量与自带 API Key；个人套餐按需用量需手动开启',
-      },
+      { source: 'unknown', note: '请在对应命令行工具的官方账户中核对套餐与按量用量' },
     ],
     quotaNote:
       '当前未接入个人额度查询，请在 Grok 账户内查看。',
@@ -405,6 +389,7 @@ const CODEX_FAILURE_COPY: Record<string, string> = {
   readRestricted: '当前连接未开放这项读取',
   usageNotReturned: 'Codex 未返回用量数据',
   quotaNotReturned: 'Codex 未返回可用的额度数据',
+  quotaChanged: '额度已变化，请重新读取后再发送。',
   unknownAccountType: 'Codex 返回了无法识别的账号类型',
 }
 
@@ -748,7 +733,7 @@ export function agyQuotaView(preview: PreviewSnapshot | null): PartView {
     return {
       state: 'not_read',
       label: QUOTA_STATE_LABELS.not_read,
-      detail: '安全门禁已允许额度查询，但本页尚未接入读取。',
+      detail: '请前往额度中心查看或刷新分组读数。发送时会重新核验。',
       tone: 'is-idle',
     }
   }
@@ -795,21 +780,13 @@ export type AgentAuthSnapshot = {
 }
 
 export function authAgentKeyFor(id: AccountAgentId): string {
-  return id === 'cursor' ? 'cursor-agent' : id
+  return id === 'grok-build' ? 'cursor-agent' : id
 }
 
 // Schema 1 probes install.cliKind on every snapshot. Neither the launched
 // runtime nor its catalog carries that product identity. A newer matching
 // login can therefore belong to a different process than this connection.
-export const CURSOR_IDENTITY_UNKNOWN = '当前连接的产品身份未知，无法确认账号、计费或可用模型。'
-
-export function cursorDiscovery(install: Record<string, unknown> | undefined, entry?: AgentAuthEntry) {
-  const kind = install?.available === true ? install.cliKind : undefined
-  const product = kind === 'cursor-agent' ? 'Cursor' : null
-  const label = kind === 'cursor-agent' ? 'Cursor Agent CLI' : null
-  const mismatch = entry?.auth.status === 'signedIn' && entry.auth.accountLabel !== label
-  return { product, mismatch }
-}
+export const GROK_IDENTITY_UNKNOWN = '当前连接无法核实账户、计费方式或可用模型，暂不可发送。'
 
 export function codexLoginFailure(result: AgentAuthSnapshot): string {
   const state = flowOverlay(result.agents.codex)
@@ -1095,7 +1072,7 @@ export function buildAccountRows(input: {
   nowMs: number
 }): AccountRow[] {
   return ACCOUNT_AGENT_FACTS.map((facts): AccountRow => {
-    const authEntry = facts.id === 'grok-build' || facts.id === 'cursor'
+    const authEntry = facts.id === 'grok-build'
       ? undefined : input.auth?.agents[authAgentKeyFor(facts.id)]
     const loginWaiting = authEntry?.flow.state === 'waiting' || authEntry?.flow.state === 'cancelling'
     const base = {
@@ -1146,7 +1123,9 @@ export function buildAccountRows(input: {
           authEntry?.flow.state === 'failed' ||
           authEntry?.flow.state === 'expired'
         const reusedGoogleAuth =
-          !flowActiveOrFailed && agyState?.authState === 'verified' && agyCatalogModels > 0
+          !flowActiveOrFailed && !input.auth?.noProviderMode && authEntry?.auth.status !== 'signedOut' &&
+          authEntry?.auth.status !== 'blocked' && currentPreviewRuntime(input.preview, 'antigravity')?.authState === 'verified' &&
+          agyCatalogModels > 0
         const agyLogin: PartView = reusedGoogleAuth
           ? {
               state: 'signed_in',
@@ -1208,60 +1187,18 @@ export function buildAccountRows(input: {
         }
       }
       case 'grok-build': {
-        const entry = notIntegrated(facts)
-        const inventory = input.preview?.agents?.['cursor-agent']?.install
-        const detected = isObject(inventory) && inventory['grokBuildDetected'] === true
-        return { ...base, ...entry, login: detected ?
-          { ...entry.login, detail: '检测到 Grok Build 命令行工具，尚未验证登录或对话接口。' } : entry.login }
-      }
-      case 'cursor': {
-        const previewState = input.preview?.agents?.['cursor-agent']
-        const install = previewState?.install
-        const available = cursorDiscovery(install).product === 'Cursor'
-        const ideDetected = isObject(install) && install['ideDetected'] === true
-        const installCommand = "irm 'https://cursor.com/install?win32=true' | iex"
-        const billing: PartView = {
-          state: 'unknown', label: BILLING_SOURCE_LABELS.unknown,
-          detail: '当前通道未提供与连接产品绑定的计费来源。', tone: 'is-idle',
-        }
-        if (!available) {
-          const baseCursor = notIntegrated(facts)
-          return {
-            ...base,
-            installCommand,
-            integrated: false,
-            login: {
-              ...baseCursor.login,
-              detail: ideDetected
-                ? '检测到桌面编辑器，仍需独立命令行工具。请核对安装后刷新状态。'
-                : '尚未确认可用的独立命令行工具，请核对安装后刷新状态。',
-            },
-            billing,
-            quota: baseCursor.quota,
-            canProbe: true,
-            canLogin: false,
-            canReconnect: false,
-          }
-        }
-        const cursorLogin: PartView = {
-          state: 'unconfirmed', label: LOGIN_STATE_LABELS.unconfirmed, tone: 'is-idle',
-          detail: previewState?.connected ? CURSOR_IDENTITY_UNKNOWN : '命令行工具的登录记录无法证明运行时身份。',
-        }
+        const state = input.preview?.agents?.['cursor-agent']
+        const install = state?.install
+        const detected = install?.grokBuildDetected === true || install?.available === true
+        const detail = state?.connected ? GROK_IDENTITY_UNKNOWN : detected
+          ? '已发现命令行工具，尚未验证当前账户。'
+          : install?.ideDetected === true ? '已发现编辑器，尚未核实命令行工具。' : '尚未核实命令行工具与当前账户。'
         return {
           ...base,
-          installCommand: null,
-          integrated: false,
-          login: cursorLogin,
-          billing,
-          quota: {
-            state: 'unavailable',
-            label: QUOTA_STATE_LABELS.unavailable,
-            detail: facts.quotaNote,
-            tone: 'is-blocked',
-          },
-          canProbe: true,
-          canLogin: false,
-          canReconnect: false,
+          login: { state: 'unconfirmed', label: LOGIN_STATE_LABELS.unconfirmed, tone: 'is-idle', detail },
+          billing: { state: 'unknown', label: BILLING_SOURCE_LABELS.unknown, tone: 'is-idle',
+            detail: '当前通道未提供与账户绑定的计费来源。' },
+          quota: { state: 'unavailable', label: QUOTA_STATE_LABELS.unavailable, detail: facts.quotaNote, tone: 'is-blocked' },
         }
       }
     }
@@ -1281,10 +1218,10 @@ export type RuntimeEvidence = {
 }
 export function agentReadiness(id: AccountAgentId, codex: RuntimeEvidence | undefined,
   snapshot: CodexAccountSnapshot | null, auth: AgentAuthSnapshot | null,
-  preview: PreviewSnapshot | null, nowMs: number) {
+  preview: PreviewSnapshot | null, nowMs: number, projectId: number | null = null) {
   // Legacy snapshots report an executable candidate, never the identity of
   // the running process. Neither product owns that connection or its catalog.
-  if (id === 'cursor' || id === 'grok-build') {
+  if (id === 'grok-build') {
     return {
       agentId: id, runtime: 'unknown', auth: 'unknown', loginFlow: 'idle', models: 'unknown',
       quota: 'unknown', chat: 'unconfirmed', engineering: 'blocked', terminal: 'blocked',
@@ -1295,7 +1232,9 @@ export function agentReadiness(id: AccountAgentId, codex: RuntimeEvidence | unde
   const key = id === 'deepseek-harness' ? 'dsh' : id
   const state = key === 'codex' ? undefined : preview?.agents?.[key]
   const connected = key === 'codex' ? codex?.connected : state?.connected
-  const blocked = key === 'codex' ? codex?.blocked : state?.blocked || state?.safeToStart === false || preview?.closed
+  const blocked = key === 'codex' ? codex?.blocked : state?.blocked || state?.safeToStart === false ||
+    state?.connecting || preview?.closed || Boolean(preview?.storeError) ||
+    (state?.macLifecycle && state.macLifecycle.phase !== 'connected' && connected)
   const flow = entry?.flow.state ?? 'idle'
   const observed = key === 'codex' ? snapshot?.readAt : entry?.auth?.checkedAt
   const fresh = !isStale(observed ?? null, nowMs)
@@ -1303,7 +1242,7 @@ export function agentReadiness(id: AccountAgentId, codex: RuntimeEvidence | unde
     codex?.epoch != null && codex.epoch > 0 && snapshot.catalogEpoch === codex.epoch && !snapshot.account.failure)
   const status = key === 'codex' ? snapshot?.account.status : entry?.auth.status
   const verifying = flow === 'waiting' || flow === 'cancelling'
-  const verifiedCatalog = state?.authState === 'verified' && state.connected && !blocked &&
+  const verifiedCatalog = state?.authState === 'verified' && state.connected && state.blocked === false && !blocked &&
     (state.catalog?.models?.length ?? 0) > 0
   const authorization = key === 'dsh' || auth?.noProviderMode ||
     preview?.noProviderMode || verifying || !matching ? 'unknown'
@@ -1316,11 +1255,13 @@ export function agentReadiness(id: AccountAgentId, codex: RuntimeEvidence | unde
     : 'unknown'
   const quota = key === 'codex' && authorization === 'authorized' && snapshot
     ? codexOrdinaryQuota(snapshot, nowMs) : null
-  const models = key === 'codex' ? codex?.hasModels : state?.catalog?.models?.length || preview?.sessions.some(s =>
-    s.agent === key && s.open && !s.locked && !s.configRecheckNeeded && s.config?.models.length)
+  const models = !auth?.noProviderMode && !preview?.noProviderMode && (key === 'codex'
+    ? connected && matching && codex?.hasModels
+    : currentPreviewCatalog(preview, key, projectId)?.models?.length)
   const reasons: string[] = []
   if (blocked || auth?.noProviderMode || preview?.noProviderMode) reasons.push('运行受限')
   if (!connected) reasons.push(connected === false ? '未连接' : '连接未知')
+  if (state?.sendBlockedReason) reasons.push('发送受限')
   if (verifying) reasons.push('登录处理中')
   if (authorization !== 'authorized') reasons.push(authorization === 'signedOut' ? '未登录' : '授权待核对')
   if (key === 'codex' && authorization === 'authorized' && snapshot?.account.type !== 'chatgpt') reasons.push('需要 ChatGPT 账户')

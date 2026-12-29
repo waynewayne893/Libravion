@@ -1,6 +1,7 @@
 //! Finder entry point. The private directory and explicit B1 choice belong
 //! to one local installation. Launching a development binary never adopts it.
 use crate::{native, native::chat::Selection, project_folder, provider_stats, Result};
+mod image;
 use objc2_app_kit::NSAlert;
 use objc2_foundation::{MainThreadMarker, NSString};
 use std::{
@@ -47,6 +48,7 @@ impl Upgrade {
 }
 
 struct Profile {
+    preview: Option<image::Preview>,
     upgrade: Upgrade,
     root: PathBuf,
     identity: String,
@@ -168,6 +170,7 @@ impl Profile {
             }
         }
         Ok(Self {
+            preview: None,
             upgrade: Upgrade::Unconfirmed,
             root,
             identity,
@@ -322,6 +325,25 @@ pub(crate) fn root() -> Option<&'static Path> {
     SESSION.get().map(|profile| profile.root.as_path())
 }
 
+pub(crate) fn image_preview() -> bool {
+    SESSION.get().is_some_and(|profile| profile.preview.is_some())
+}
+
+pub(crate) fn installed_only() -> crate::Ipc<()> {
+    if image_preview() {
+        return Err("磁盘映像仅供离线预览，请安装后再使用此功能。".into());
+    }
+    Ok(())
+}
+
+pub(crate) fn finish_preview() {
+    if let Some(profile) = SESSION.get() {
+        if let Some(preview) = &profile.preview {
+            preview.finish(profile);
+        }
+    }
+}
+
 pub(crate) fn temporary_webview() -> bool {
     provider_stats::no_provider_mode() || env::var_os("LIBRAVION_DATA_ROOT").is_some_and(|v| !v.is_empty())
 }
@@ -364,9 +386,15 @@ pub(crate) fn prepare() -> Result<bool> {
     if !exe.ends_with("Contents/MacOS/Libravion") {
         return Ok(true);
     }
+    let external = env::var_os("LIBRAVION_DATA_ROOT").filter(|v| !v.is_empty());
+    if external.is_none() && image::read_only(&exe)? {
+        // Resolve this before inspecting home, migration or any saved consent.
+        SESSION.set(image::start()?).map_err(|_| "工作台已经初始化。")?;
+        return Ok(true);
+    }
     // Explicit test roots stay isolated and offline. Never import a portable
     // database beside the executable or a Windows profile.
-    let (parent, isolated) = match env::var_os("LIBRAVION_DATA_ROOT").filter(|v| !v.is_empty()) {
+    let (parent, isolated) = match external {
         Some(path) => {
             let path = PathBuf::from(path);
             let parent = path.parent().ok_or("无效的临时目录。")?;
@@ -520,7 +548,7 @@ pub(crate) fn install_menu(app: &tauri::App) -> tauri::Result<()> {
         &item("libra.agents", "Agent 与账户", None)?,
         &item("libra.quota", "额度中心", None)?,
     ])?;
-    if root().is_some() {
+    if root().is_some() && !image_preview() {
         root_menu.append(&item("libra.b1", "Codex 连接偏好…", None)?)?;
     }
     // Cmd-Q follows the same host interlocks as a main-window close request.
@@ -797,4 +825,26 @@ mod tests {
         assert!(!root.join(MARKER).exists());
         fs::remove_dir_all(parent).unwrap();
     }
+}
+
+#[cfg(test)]
+pub(crate) fn exclusive_test_login() -> Result<PathBuf> {
+    let parent = env::home_dir()
+        .ok_or("Missing home")?
+        .join("Library/Application Support");
+    let root = parent.join(PROFILE);
+    if !root.join(PREFERENCE).is_file()
+        || !root
+            .join("providers/codex/personal-b1-chat/codex-home")
+            .is_dir()
+    {
+        return Err("Requires an existing authorized installation".into());
+    }
+    let profile = Profile::attach(&parent)?;
+    if !profile.approved() || !permits_chat() {
+        return Err("B1 not authorized".into());
+    }
+    profile.active.store(true, Ordering::Release);
+    SESSION.set(profile).map_err(|_| "Already in use")?;
+    Ok(root.join("workspace-v1/runtime"))
 }

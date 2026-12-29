@@ -1,0 +1,139 @@
+{
+ "schema": "libravion.keyboard-reach.v1",
+ "purpose": "同一页面上，浏览器引擎与原生引擎的 Tab 顺序逐项比对。",
+ "rule": "WKWebView（macOS 应用实际使用的引擎）只把表单控件和带 tabindex 的元素放进顺序；不带 tabindex 的 button 与 a 不在顺序里。合成页与真实应用页各测一次，见 harness/webkit-keyboard.swift --rule true 与本文件的实测读数。",
+ "page": "/harness/index.html?view=session&turns=40&perf=60",
+ "measurement": "harness/session-keyboard-check.mjs（Chromium，另有 --controls 清单模式）与 harness/webkit-keyboard.swift --audit true（WKWebView），同一 URL、同一 DOM 标记。",
+ "before": {
+  "browser": {
+   "stops": 162,
+   "byTag": {
+    "button": 156,
+    "div": 2,
+    "select": 1,
+    "summary": 1,
+    "textarea": 1,
+    "body": 1
+   }
+  },
+  "native": {
+   "stops": 7,
+   "tabStops": [
+    "alpha2-side-scroll",
+    "e2",
+    "alpha2-stream",
+    "execution-visibility__heading",
+    "alpha2-composer-input",
+    "body",
+    "alpha2-side-scroll"
+   ]
+  }
+ },
+ "after": {
+  "browser": {
+   "stops": 162,
+   "byTag": {
+    "button": 156,
+    "div": 2,
+    "select": 1,
+    "summary": 1,
+    "textarea": 1,
+    "body": 1
+   }
+  },
+  "native": {
+   "stops": 162,
+   "byTag": {
+    "button": 156,
+    "div": 2,
+    "select": 1,
+    "summary": 1,
+    "textarea": 1,
+    "body": 1
+   }
+  }
+ },
+ "identical": {
+  "browserBeforeAndAfter": true,
+  "nativeAfterAndBrowserAfter": true,
+  "comparedBy": "标签 + 类名 + aria-label，按停靠点逐项比对"
+ },
+ "controls": {
+  "source": "harness/session-keyboard-check.mjs --controls（浏览器侧 DOM 清单）",
+  "total": 162,
+  "byTag": {
+   "button": 155,
+   "div": 2,
+   "select": 1,
+   "main": 1,
+   "summary": 1,
+   "textarea": 1,
+   "input": 1
+  },
+  "withoutExplicitIndex": 4,
+  "withoutExplicitIndexSample": [
+   "select.",
+   "summary.execution-visibility__heading",
+   "textarea.alpha2-composer-input",
+   "input."
+  ],
+  "invisible": 2,
+  "invisibleSample": [
+   "select. visible=true painted=false",
+   "input. visible=false painted=true"
+  ],
+  "zeroSized": 0,
+  "reading": [
+   "没有一个按钮或链接缺索引；4 个没有显式索引的全部是原生表单控件（select / summary / textarea / input），引擎本来就把它们放进顺序。",
+   "两个不在顺序里的控件是隐藏的 input 和本视图下未渲染的工作区滚动面（main.alpha2-content），这是应该的。",
+   "走查的 162 次停靠 = 清单里 160 个可达控件 + body + 走完一圈回到起点的那一跳。"
+  ]
+ },
+ "pixels": {
+  "nativeMatrix": {
+   "shots": 21,
+   "byteIdenticalBeforeAndAfter": 21,
+   "structurallyIdenticalToArchivedBaseline": 21
+  },
+  "browserMatrix": {
+   "shots": 6,
+   "identicalToArchivedBaseline": 6
+  },
+  "narrowWindow": {
+   "checks": 87,
+   "failures": 0
+  }
+ },
+ "sample": {
+  "browserFirst": [
+   "button|alpha2-brand-button|返回首页",
+   "button|icon|收起侧栏",
+   "button|primary.alpha2-new-session|",
+   "button|control-chip|",
+   "button|control-chip|",
+   "button||Agent 与账户",
+   "button||额度中心",
+   "button||本机资源",
+   "div|alpha2-side-scroll|会话与项目列表",
+   "button|icon|新建通用项目"
+  ],
+  "nativeFirst": [
+   "button|alpha2-brand-button|返回首页",
+   "button|icon|收起侧栏",
+   "button|primary.alpha2-new-session|",
+   "button|control-chip|",
+   "button|control-chip|",
+   "button||Agent 与账户",
+   "button||额度中心",
+   "button||本机资源",
+   "div|alpha2-side-scroll|会话与项目列表",
+   "button|icon|新建通用项目"
+  ]
+ },
+ "reading": [
+  "改前：浏览器引擎在会话页停 162 次，其中 156 次落在按钮上；原生 WKWebView 只停 7 次，一个按钮都到不了。",
+  "改后：原生引擎停 162 次，标签、类名、aria-label 与浏览器引擎逐项相同。",
+  "浏览器侧改前改后逐项相同：这次改动没有扰动浏览器的顺序。",
+  "原生引擎的规则是平台行为，公开的 WebKit 接口改不了；改法是让控件自己声明位置，于是可达性不再依赖系统设置。"
+ ]
+}
