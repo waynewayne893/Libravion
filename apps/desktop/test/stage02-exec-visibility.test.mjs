@@ -183,6 +183,49 @@ test('preview channel binds all six identities and enforces WS02 ordering and se
   assert.equal(project(acp(frame(1, 'newKind', 'PRIVATE'))).stage, 'unknown')
 })
 
+test('ACP plans replace only the scoped public counts and never imply settlement', async () => {
+  const first = { pending: 1, inProgress: 1, completed: 0 }
+  const latest = { pending: 0, inProgress: 0, completed: 1 }
+  const plan = (n, counts, extra = {}) => frame(n, 'delta', '', { message: null, planCounts: counts, ...extra })
+  const a = acp(frame(1, 'registered'), plan(2, latest, { nativeSession: 'other' }),
+    plan(2, { ...first, entries: ['PRIVATE'] }), plan(2, latest))
+  assert.deepEqual(project(a).plan, first)
+  const b = acp(...a.frames, plan(3, latest))
+  const view = project(b)
+  assert.deepEqual(view.plan, latest)
+  assert.equal(view.stage, 'registered')
+  assert.equal(view.reply, null)
+  assert.deepEqual(view.records, [])
+  const html = await render(b)
+  assert.match(html, /待办 0 · 进行中 0 · 已完成 1/)
+  assert.doesNotMatch(html + JSON.stringify(view), /PRIVATE/)
+  for (const invalid of [null, {}, [], { ...first, completed: -1 }, { ...first, pending: 256 },
+    { ...first, pending: 0.5 }, { ...first, pending: '2' }, { pending: 0, inProgress: 0, completed: 0 }]) {
+    assert.equal(project(acp(...b.frames, plan(4, invalid))).plan, null)
+  }
+  assert.deepEqual(project(acp(...b.frames, frame(4, 'terminal'), plan(5, first))).plan, latest)
+  assert.equal(project(acp(frame(1, 'delta', 'OK', { message: null, planCounts: latest }))).plan, undefined)
+})
+
+test('ACP denied permissions project only the local decision and leave WS02 settlement unchanged', async () => {
+  const denied = { message: null, permissionDenied: true, rawInput: 'PRIVATE', rawOutput: 'PRIVATE' }
+  const input = acp(frame(1, 'registered'), frame(2, 'delta', '', { ...denied, session: 'other' }),
+    frame(2, 'delta', '', denied), frame(2, 'delta', '', denied))
+  const view = project(input)
+  assert.equal(view.stage, 'registered')
+  assert.equal(view.reply, null)
+  assert.equal(view.records.length, 1)
+  assert.equal(view.records[0].category, 'approval')
+  const html = await render(input)
+  assert.match(html, /已拒绝工具权限请求/)
+  assert.doesNotMatch(html, /PRIVATE|已执行|已完成/)
+  const terminal = project(acp(...input.frames, frame(3, 'delta', 'OK'), frame(4, 'terminal'),
+    frame(5, 'delta', '', denied), frame(5, 'committed', 'text')))
+  assert.equal(terminal.reply, 'OK')
+  assert.equal(terminal.records.length, 1)
+  assert.equal(terminal.stage, 'completed')
+})
+
 test('B1 renders only scoped public summaries and message lifecycle alongside the reply', async () => {
   const item = { method: 'item/completed', itemType: 'reasoning', itemId: 'r',
     publicSummary: '公开摘要', content: ['PRIVATE'], text: 'PRIVATE' }

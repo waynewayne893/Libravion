@@ -72,7 +72,7 @@ function setup({ confirm = () => true, offline = false, action, adapter, report 
       case 'desktop_environment': return {
         personal: true, permitted: true, offline, package: 'verified', enabled, approved: enabled,
         tools: {
-          agents: ['codex', 'deepseek-harness', 'antigravity', 'minimax-code', 'cursor', 'grok-build']
+          agents: ['codex', 'deepseek-harness', 'antigravity', 'minimax-code', 'grok-build']
             .map(id => ({ id, app: false, version: null, cli: false, embedded: false })),
           git: true, gh: false, node: false, nvmVersion: null, npm: false, python: false, rust: false,
           localSkills: null, sharedSkills: null, mcpConfig: false, systemProxy: null,
@@ -219,10 +219,11 @@ test('a disabled chat profile explains why authorization is unavailable', async 
   assert.equal(count('request_mac_chat'), 0)
 })
 
-test('missing package gives installer instructions, only reinspection is available', async () => {
+test('app-only image without a package pin never advertises a bundled installer', async () => {
   await mount({ report: { package: 'missing' } })
   await click(buttonByText(root(), '查看连接选项'))
-  assert.match(textOf(root()), /Libravion-Codex-0\.179\.0-arm64\.pkg/)
+  assert.match(textOf(root()), /不附带 Codex 安装包/)
+  assert.doesNotMatch(textOf(root()), /Libravion-Codex-0\.179\.0-arm64\.pkg/)
   await click(buttonByText(root(), '重新检查'))
   assert.equal(count('desktop_environment'), 2)
   assert.equal(count('request_mac_chat'), 0)

@@ -579,19 +579,7 @@ pub(crate) fn validate_rate_limits_response(
     identity: &AccountIdentity,
     issued_at: Instant,
 ) -> Result<BillingReceipt> {
-    if limits.get("ordinaryUsageAllowed") != Some(&Value::Bool(true)) {
-        return Err("未确认普通订阅额度可用（ordinaryUsageAllowed 非 true），禁止发送且不切换付费 credits/API".into());
-    }
-    if let Some(limit_acct) = limits.get("accountId").filter(|v| !v.is_null()) {
-        let id = limit_acct.as_str().filter(|s| !s.trim().is_empty())
-            .ok_or("额度回执账户标识无效")?;
-        if identity.account_id.as_deref() != Some(id) {
-            return Err("额度回执 accountId 与当前登录账户不匹配，拒绝发送".into());
-        }
-    }
-    if crate::agent_account::spend_control(limits)? {
-        return Err("账户已触达消费上限，禁止发送".into());
-    }
+    crate::agent_account::require_subscription_quota(limits, identity.account_id.as_deref())?;
     Ok(BillingReceipt {
         identity: identity.clone(),
         ordinary_usage_allowed: true,

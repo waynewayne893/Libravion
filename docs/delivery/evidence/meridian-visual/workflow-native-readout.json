@@ -1,0 +1,372 @@
+{
+ "schema": "libravion.workflow-native-readout.v1",
+ "purpose": "Kody 的工作流界面此前没有在原生引擎里量过：它只存在于他的分支，工作流库要 host.list()，而 harness 的桩没有这个回答，面板只能显示错误状态。本轮在合并树上把两个面打开，两个引擎各量一遍。",
+ "where": {
+  "measuredIn": "合并工作树：minimax/meridian-visual-adaptation-001 + kody1126/Libravion:collab/macos-personal-delivery-001 @ 1f0def67a4bcb18a814612e4665c9c057e0e041d",
+  "fixture": "harness/stub.js 增加 workflow_request 的回答：一个项目的两个已保存工作流（列表），以及一个运行中的工作流（节点、事件、审批表单）。夹具不跑任何东西，不代表真实工作。",
+  "states": "两个审计脚本各加两个状态（project-workflow、project-workflow-run）。这两个状态依赖他的界面，所以没有进本分支，以补丁交付：docs/delivery/evidence/meridian-visual/workflow-native-states.patch（2 个文件、35 行）。",
+  "patchAppliesTo": "The two audit runners are on this branch (native-scroll-audit.mjs and scroll-container-audit.mjs were added here, Kody has no such files). git apply --check and git apply both succeed on this branch; the patch does not apply to 1f0def67 because the files are not there."
+ },
+ "native": {
+  "engine": "WKWebView (the engine the macOS app ships with)",
+  "probe": "apps/desktop/harness/webkit-keyboard.swift --audit true, run by apps/desktop/harness/native-scroll-audit.mjs",
+  "coverage": {
+   "states": 16,
+   "mounted": 16,
+   "unmounted": 0,
+   "unreachable": 0,
+   "truncated": 0,
+   "engine": "原生 WKWebView。本审计只量原生引擎；浏览器引擎的同名审计是 harness/scroll-container-audit.mjs。"
+  },
+  "states": [
+   {
+    "name": "project-workflow",
+    "mounted": true,
+    "scrollContainers": 4,
+    "scrollable": 2,
+    "unreachable": 0,
+    "walkTruncated": false,
+    "tabStops": 174,
+    "containers": [
+     {
+      "cls": "div.alpha2-side-scroll",
+      "scrollable": true,
+      "label": "会话与项目列表",
+      "mechanism": "tab-stop",
+      "keyboardReachable": true
+     },
+     {
+      "cls": "main.alpha2-content",
+      "scrollable": true,
+      "label": "工作区内容",
+      "mechanism": "tab-stop",
+      "keyboardReachable": true
+     },
+     {
+      "cls": "textarea.",
+      "scrollable": false,
+      "label": "想完成什么？",
+      "mechanism": "tab-stop",
+      "keyboardReachable": true
+     },
+     {
+      "cls": "div.alpha2-agent-strip",
+      "scrollable": false,
+      "label": null,
+      "mechanism": "tab-stop-child",
+      "keyboardReachable": true
+     }
+    ],
+    "workflowStops": [
+     {
+      "index": 152,
+      "tag": "button",
+      "cls": "wf-toggle",
+      "label": null
+     },
+     {
+      "index": 153,
+      "tag": "textarea",
+      "cls": null,
+      "label": "想完成什么？"
+     },
+     {
+      "index": 154,
+      "tag": "button",
+      "cls": null,
+      "label": null
+     },
+     {
+      "index": 156,
+      "tag": "button",
+      "cls": null,
+      "label": null
+     },
+     {
+      "index": 157,
+      "tag": "button",
+      "cls": "lr-row",
+      "label": null
+     },
+     {
+      "index": 158,
+      "tag": "button",
+      "cls": "lr-row",
+      "label": null
+     }
+    ]
+   },
+   {
+    "name": "project-workflow-run",
+    "mounted": true,
+    "scrollContainers": 6,
+    "scrollable": 2,
+    "unreachable": 0,
+    "walkTruncated": false,
+    "tabStops": 181,
+    "containers": [
+     {
+      "cls": "div.alpha2-side-scroll",
+      "scrollable": true,
+      "label": "会话与项目列表",
+      "mechanism": "tab-stop",
+      "keyboardReachable": true
+     },
+     {
+      "cls": "main.alpha2-content",
+      "scrollable": true,
+      "label": "工作区内容",
+      "mechanism": "tab-stop",
+      "keyboardReachable": true
+     },
+     {
+      "cls": "section.lr-detail.wf-stack",
+      "scrollable": false,
+      "label": "节点详情",
+      "mechanism": "tab-stop-child",
+      "keyboardReachable": true
+     },
+     {
+      "cls": "textarea.",
+      "scrollable": false,
+      "label": "审批意见（拒绝时必填）",
+      "mechanism": "tab-stop",
+      "keyboardReachable": true
+     },
+     {
+      "cls": "textarea.",
+      "scrollable": false,
+      "label": "审批证据（可选）",
+      "mechanism": "tab-stop",
+      "keyboardReachable": true
+     },
+     {
+      "cls": "div.alpha2-agent-strip",
+      "scrollable": false,
+      "label": null,
+      "mechanism": "tab-stop-child",
+      "keyboardReachable": true
+     }
+    ],
+    "workflowStops": [
+     {
+      "index": 152,
+      "tag": "button",
+      "cls": "wf-toggle",
+      "label": null
+     },
+     {
+      "index": 153,
+      "tag": "button",
+      "cls": null,
+      "label": null
+     },
+     {
+      "index": 154,
+      "tag": "button",
+      "cls": null,
+      "label": null
+     },
+     {
+      "index": 155,
+      "tag": "button",
+      "cls": null,
+      "label": null
+     },
+     {
+      "index": 157,
+      "tag": "button",
+      "cls": null,
+      "label": null
+     },
+     {
+      "index": 158,
+      "tag": "button",
+      "cls": "lr-row",
+      "label": null
+     },
+     {
+      "index": 159,
+      "tag": "button",
+      "cls": "lr-row",
+      "label": null
+     },
+     {
+      "index": 160,
+      "tag": "button",
+      "cls": "lr-row",
+      "label": null
+     },
+     {
+      "index": 162,
+      "tag": "button",
+      "cls": "lr-row",
+      "label": null
+     },
+     {
+      "index": 163,
+      "tag": "textarea",
+      "cls": null,
+      "label": "审批意见（拒绝时必填）"
+     },
+     {
+      "index": 164,
+      "tag": "textarea",
+      "cls": null,
+      "label": "审批证据（可选）"
+     }
+    ]
+   }
+  ]
+ },
+ "browser": {
+  "engine": "Chromium headless",
+  "probe": "apps/desktop/harness/scroll-container-audit.mjs",
+  "coverage": {
+   "states": 16,
+   "unmounted": 0,
+   "unreachable": 0
+  },
+  "states": [
+   {
+    "name": "project-workflow",
+    "mounted": true,
+    "scrollContainers": 4,
+    "scrollable": 1,
+    "unreachable": 0,
+    "containers": [
+     {
+      "cls": "div.alpha2-.ide-.croll",
+      "scrollable": false,
+      "label": "会话与项目列表",
+      "mechanism": "tab-stop",
+      "keyboardReachable": true
+     },
+     {
+      "cls": "main.alpha2-content",
+      "scrollable": true,
+      "label": "工作区内容",
+      "mechanism": "tab-stop",
+      "keyboardReachable": true
+     },
+     {
+      "cls": "textarea.",
+      "scrollable": false,
+      "label": "想完成什么？",
+      "mechanism": "tab-stop",
+      "keyboardReachable": true
+     },
+     {
+      "cls": "div.alpha2-agent-.trip",
+      "scrollable": false,
+      "label": null,
+      "mechanism": "focusable-children",
+      "keyboardReachable": true
+     }
+    ]
+   },
+   {
+    "name": "project-workflow-run",
+    "mounted": true,
+    "scrollContainers": 6,
+    "scrollable": 1,
+    "unreachable": 0,
+    "containers": [
+     {
+      "cls": "div.alpha2-.ide-.croll",
+      "scrollable": false,
+      "label": "会话与项目列表",
+      "mechanism": "tab-stop",
+      "keyboardReachable": true
+     },
+     {
+      "cls": "main.alpha2-content",
+      "scrollable": true,
+      "label": "工作区内容",
+      "mechanism": "tab-stop",
+      "keyboardReachable": true
+     },
+     {
+      "cls": "section.lr-detail wf-.tack",
+      "scrollable": false,
+      "label": "节点详情",
+      "mechanism": "focusable-children",
+      "keyboardReachable": true
+     },
+     {
+      "cls": "textarea.",
+      "scrollable": false,
+      "label": "审批意见（拒绝时必填）",
+      "mechanism": "tab-stop",
+      "keyboardReachable": true
+     },
+     {
+      "cls": "textarea.",
+      "scrollable": false,
+      "label": "审批证据（可选）",
+      "mechanism": "tab-stop",
+      "keyboardReachable": true
+     },
+     {
+      "cls": "div.alpha2-agent-.trip",
+      "scrollable": false,
+      "label": null,
+      "mechanism": "focusable-children",
+      "keyboardReachable": true
+     }
+    ]
+   }
+  ]
+ },
+ "reading": [
+  "工作流库与运行详情在两个引擎里都挂载成功：原生 16 个状态 0 个挂载失败、浏览器 16 个状态 0 个挂载失败。",
+  "两个引擎里都没有到不了的滚动面：原生 0 个、浏览器 0 个。",
+  "工作流库的控件在原生引擎的 Tab 顺序里：工作流开关 → 目标输入框 → 手动新建 → 模板折叠项 → 刷新列表 → 两条已保存的工作流。「生成建议计划」此刻是禁用的（目标为空），所以它不在顺序里。",
+  "运行详情的控件也在顺序里：开关、返回列表、刷新状态、运行控件、节点行、审批意见与审批证据两个输入框。",
+  "运行详情页的工作区内容高 2909px、可视 711px，是可滚动面且键盘可达（机制 tab-stop）。"
+ ],
+ "stillPending": [
+  "夹具不是真实后端：真实的工作流引擎（节点真的在跑、事件真的回传、审批真的落库）没有量过，那属于 Kody 的运行时。",
+  "两个审计状态要等分支合并（或等他应用补丁）才在共享脚本里；本分支上它们不存在，因为本分支没有工作流界面。"
+ ],
+ "tabOrderWithNames": {
+  "engine": "Chromium headless (the browser engine)",
+  "method": "The focus is put on the workflow toggle and the Tab key is pressed; every stop is read with its visible text.",
+  "why": "The native audit counts the same stops but records the tag and the class, not the visible text, so the names in the delivery table are measured here.",
+  "stops": [
+   {
+    "order": 1,
+    "tag": "textarea",
+    "aria": "想完成什么？"
+   },
+   {
+    "order": 2,
+    "tag": "button",
+    "text": "手动新建"
+   },
+   {
+    "order": 3,
+    "tag": "summary",
+    "text": "从模板创建 · 4"
+   },
+   {
+    "order": 4,
+    "tag": "button",
+    "text": "刷新列表"
+   },
+   {
+    "order": 5,
+    "tag": "button",
+    "cls": "lr-row",
+    "text": "通用交付 #101 · 版本 3"
+   },
+   {
+    "order": 6,
+    "tag": "button",
+    "cls": "lr-row",
+    "text": "研究核查 #102 · 版本 1"
+   }
+  ],
+  "note": "The seventh Tab press leaves the workflow panel for the next control of the page."
+ }
+}

@@ -8,6 +8,7 @@ DESKTOP = Path(__file__).resolve().parents[1]
 
 FORBIDDEN = (
     b"dsh_native_fixture_", b"dsh_native_snapshot", b"dsh-native-chat.json",
+    b"RAW_SHOULD_NOT_APPEAR", b"seed_synthetic_acp_exit_check", b"synthetic-handshake-fail-kept-group",
     b"github_mcp_fixture_call", b"gui_test_mode", b"createMockProvider",
 )
 

@@ -1,6 +1,7 @@
 import { Activity, FileDiff, ListChecks, MessageSquareText, ShieldCheck, Wrench } from 'lucide-react'
 import type { ActivityStage } from './unifiedSession'
 import { projectExecutionVisibility, type ExecutionInput } from './executionVisibilityModel'
+import { previewPlanLabel } from './nativePreviewModel'
 import { conversationText } from './conversationText'
 import type { ConversationExecution } from './workbenchActivity'
 import './executionVisibility.css'
@@ -52,7 +53,7 @@ export function ExecutionVisibilityPanel({ input, conversation }: {
           </ol>
         )}
         <dl>
-          <div><dt><ListChecks aria-hidden="true" size={14} />执行计划</dt><dd>未报告</dd></div>
+          <div><dt><ListChecks aria-hidden="true" size={14} />执行计划</dt><dd>{view.plan ? previewPlanLabel(view.plan) : '未报告'}</dd></div>
           <div><dt><MessageSquareText aria-hidden="true" size={14} />公开思考摘要</dt><dd>{view.publicSummary && conversationText(view.publicSummary) || '未报告'}</dd></div>
           {!records.some(record => record.category === 'tool') &&
             <div><dt><Wrench aria-hidden="true" size={14} />工具调用</dt><dd>未报告</dd></div>}

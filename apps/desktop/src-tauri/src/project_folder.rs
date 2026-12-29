@@ -124,7 +124,7 @@ mod macos {
         unsafe { send(object, selector, argument) }
     }
 
-    fn pick_folder_inner() -> Result<Option<PathBuf>, String> {
+    fn pick_inner(root: Option<&Path>) -> Result<Option<PathBuf>, String> {
         unsafe {
             let class = objc_getClass(b"NSOpenPanel\0".as_ptr().cast());
             if class.is_null() {
@@ -134,10 +134,31 @@ mod macos {
             if panel.is_null() {
                 return Err("无法创建 macOS 文件夹选择器".into());
             }
-            let _: () = message1(panel, selector(b"setCanChooseFiles:\0"), 0i8);
-            let _: () = message1(panel, selector(b"setCanChooseDirectories:\0"), 1i8);
+            let folder = i8::from(root.is_none());
+            let _: () = message1(panel, selector(b"setCanChooseFiles:\0"), 1i8 - folder);
+            let _: () = message1(panel, selector(b"setCanChooseDirectories:\0"), folder);
             let _: () = message1(panel, selector(b"setAllowsMultipleSelection:\0"), 0i8);
-            let _: () = message1(panel, selector(b"setCanCreateDirectories:\0"), 1i8);
+            let _: () = message1(panel, selector(b"setCanCreateDirectories:\0"), folder);
+            if let Some(root) = root {
+                let path = std::ffi::CString::new(root.as_os_str().as_encoded_bytes())
+                    .map_err(|_| "无法确认本地项目目录。")?;
+                let string = objc_getClass(b"NSString\0".as_ptr().cast());
+                let url_class = objc_getClass(b"NSURL\0".as_ptr().cast());
+                let value: Object = message1(string, selector(b"stringWithUTF8String:\0"), path.as_ptr());
+                if value.is_null() {
+                    return Err("无法确认本地项目目录。".into());
+                }
+                let url: Object = message1(url_class, selector(b"fileURLWithPath:\0"), value);
+                if url.is_null() {
+                    return Err("无法确认本地项目目录。".into());
+                }
+                let _: () = message1(panel, selector(b"setDirectoryURL:\0"), url);
+                let _: () = message1(panel, selector(b"setResolvesAliases:\0"), 0i8);
+                let note = std::ffi::CString::new("选择项目内的单个文件以计算指纹。可安全预览的小型文本会显示在本机，确认后才保存引用。")
+                    .map_err(|_| "无法显示文件选择提示。")?;
+                let label: Object = message1(string, selector(b"stringWithUTF8String:\0"), note.as_ptr());
+                let _: () = message1(panel, selector(b"setMessage:\0"), label);
+            }
             let response: i64 = message(panel, selector(b"runModal\0"));
             if response == 0 {
                 return Ok(None);
@@ -148,6 +169,9 @@ mod macos {
             let url: Object = message(panel, selector(b"URL\0"));
             if url.is_null() {
                 return Err("没有可访问的本地目录".into());
+            }
+            if root.is_some() && message::<i8>(url, selector(b"isFileURL\0")) == 0 {
+                return Err("仅支持本地文件。".into());
             }
             let path: Object = message(url, selector(b"path\0"));
             if path.is_null() {
@@ -164,10 +188,13 @@ mod macos {
         }
     }
 
-    pub(crate) fn pick_folder() -> Result<Option<PathBuf>, String> {
+    pub(super) fn pick(root: Option<&Path>) -> Result<Option<PathBuf>, String> {
+        // runModal can re-enter the main loop. Never overlap directory and file pickers.
+        static PANEL: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _panel = PANEL.try_lock().map_err(|_| "请先关闭已有的选择窗口。")?;
         unsafe {
             let pool = objc_autoreleasePoolPush();
-            let result = pick_folder_inner();
+            let result = pick_inner(root);
             objc_autoreleasePoolPop(pool);
             result
         }
@@ -296,7 +323,12 @@ pub(crate) fn darwin_directory_identity(
 
 #[cfg(target_os = "macos")]
 pub fn pick_folder(_owner: isize) -> Result<Option<PathBuf>, String> {
-    macos::pick_folder()
+    macos::pick(None)
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn pick_reference(root: &Path) -> Result<Option<PathBuf>, String> {
+    macos::pick(Some(root))
 }
 
 #[cfg(windows)]

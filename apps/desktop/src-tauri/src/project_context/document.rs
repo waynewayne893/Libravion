@@ -1,4 +1,4 @@
-//! macOS only. Every child is a fixed, single-component name relative to
+//! macOS only. Each child is opened by one checked component relative to
 //! a verified open directory. Neither preview nor import creates anything.
 //! Export never truncates an existing file. Darwin's exclusive rename or
 //! atomic exchange keeps the original inode, including changes by an editor.
@@ -13,6 +13,9 @@ use std::{
     },
     path::{Path, PathBuf},
 };
+
+#[path = "file_reference.rs"]
+pub(in crate::project_context) mod file_reference;
 
 pub(super) const MAX_FILE: usize = 256 * 1024;
 const DIR: &CStr = c".libravion";
@@ -165,7 +168,7 @@ fn read_file(file: &File, path: &Path) -> Result<Contents> {
     }
     // Empty files still exist and require an explicit overwrite and backup.
     if !text.is_empty() {
-        safe_text(&text, MAX_FILE)?;
+        crate::project_context::safety::sectioned(&text, MAX_FILE)?;
     }
     Ok(Contents {
         identity: identity(&before),

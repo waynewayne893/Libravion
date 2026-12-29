@@ -7,7 +7,7 @@ pub(super) enum Command {
     Discover,
     Connect,
     ReadAccount,
-    Send(runtime::Request),
+    Send(runtime::Request, Option<crate::workflow::Binding>),
     Cancel(stop::Binding),
     Disconnect(String),
     Reconcile(String, i64),
@@ -15,7 +15,7 @@ pub(super) enum Command {
 
 impl Command {
     pub(super) fn needs_admission(&self) -> bool {
-        matches!(self, Self::Send(_) | Self::Connect | Self::Reconcile(..))
+        matches!(self, Self::Send(..) | Self::Connect | Self::Reconcile(..))
     }
 }
 
@@ -31,7 +31,7 @@ impl ProviderDriver for AppServer {
                 .map(|_| Value::Null)
                 .map_err(|e| json!(e.to_string()));
         }
-        let sending = matches!(command, Command::Send(_));
+        let sending = matches!(command, Command::Send(..));
         let guard = if command.needs_admission() {
             Some(core.updates.begin_agent_operation().map_err(|e| {
                 if sending {
@@ -47,7 +47,7 @@ impl ProviderDriver for AppServer {
             Command::Connect => "连接中断",
             Command::Disconnect(_) => "退出状态未知",
             Command::Reconcile(..) => "核对中断",
-            Command::Send(_) => "发送状态未知，请核对会话",
+            Command::Send(..) => "发送状态未知，请核对会话",
             _ => "读取中断，请重新核对",
         };
         tauri::async_runtime::spawn_blocking(move || {
@@ -76,7 +76,16 @@ impl ProviderDriver for AppServer {
                         .map_err(|e| json!(e.to_string()))
                 }
                 Command::ReadAccount => Ok(agent_account::read(&core)),
-                Command::Send(turn) => core.send_checked(turn).map(|_| Value::Null),
+                Command::Send(turn, None) => core.send_checked(turn).map(|_| Value::Null),
+                Command::Send(turn, Some(binding)) => {
+                    let sources = app.state::<crate::native_preview::Host>();
+                    let mut gate = crate::workflow::Admission::new(&core, binding).with_sources(&sources);
+                    let result = core.send_admitted(turn, Some(&mut gate));
+                    let not_sent = result.as_ref().is_err_and(|e| e["notSent"] == true);
+                    gate.finish(None, not_sent)
+                        .map_err(|_| json!(crate::workflow::UNCONFIRMED))?;
+                    result.map(|_| Value::Null)
+                }
                 Command::Disconnect(id) => {
                     let mut host = registry()?;
                     if host.connection.is_some() {

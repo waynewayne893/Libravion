@@ -1,3 +1,7 @@
+import { currentPreviewCatalog } from './nativePreviewModel.ts'
+import { macConnectionWarning } from './macRuntimeRecovery.ts'
+import { antigravityWindows, QUOTA_LIVE_MS } from './antigravityQuota.ts'
+import { grokRuntimeVerified, isLegacyGrok } from './productAgents.ts'
 // Read-only projections. Provider units and model buckets are never pooled.
 // Source of truth is a native account read on the current connection. The
 // manifest describes a model catalog only; it cannot establish a balance.
@@ -14,7 +18,6 @@ export const QUOTA_AGENTS = [
   { id: 'antigravity', name: 'Antigravity', badge: 'AG' },
   { id: 'deepseek-harness', name: 'DeepSeek Harness', badge: 'DS' },
   { id: 'minimax-code', name: 'MiniMax Code', badge: 'MM' },
-  { id: 'cursor-agent', name: 'Cursor', badge: 'CU' },
   { id: 'grok-build', name: 'Grok Build', badge: 'GB' },
 ] as const
 export type QuotaAgent = typeof QUOTA_AGENTS[number]['id']
@@ -22,7 +25,7 @@ export type QuotaHost = AccountHost & { manifests: readonly AgentCapabilityManif
 export type QuotaState = 'offline' | 'disconnected' | 'unavailable' | 'unsupported' | 'unread' |
   'failed' | 'cached' | 'live' | 'expired'
 export const AUTO_REFRESH_MS = 10 * 60_000
-export const LIVE_MS = 60_000
+export const LIVE_MS = QUOTA_LIVE_MS
 
 type Snapshot = CodexAccountSnapshot
 type Auth = AgentAuthSnapshot | null
@@ -44,7 +47,7 @@ export type QuotaView = {
 }
 
 export function quotaAgent(id: unknown) {
-  return QUOTA_AGENTS.find(agent => agent.id === id)
+  return QUOTA_AGENTS.find(agent => agent.id === (isLegacyGrok(id) ? 'grok-build' : id))
 }
 
 function loginActive(auth: Auth) {
@@ -130,14 +133,22 @@ export function previewQuota(id: Exclude<QuotaAgent, 'codex'>, host: QuotaHost, 
   const preview = host.previewSnapshot
   const offline = hostUnavailable(host, auth)
   const pending = host.noProviderMode == null
+  const slot = id === 'deepseek-harness' ? 'dsh' : id === 'grok-build' ? 'cursor-agent' : id
+  const warning = offline ? null : macConnectionWarning(preview?.agents?.[slot])
+  if (warning) {
+    return { ...view, state: 'unavailable', connection: warning.label, status: '额度未知',
+      title: '没有可核对的当前额度', hint: warning.reason, readBlock: warning.reason }
+  }
   // The old preview slot did not bind the launched product to its receipt.
   // Neither a historical Cursor/Grok login nor IDE detection identifies it.
-  if (id === 'cursor-agent' || id === 'grok-build') {
-    const cursor = id === 'cursor-agent'
-    view.source = cursor ? 'Cursor 个人用量页' : 'Grok Build 个人用量页'
-    view.hint = cursor ? '请在 Cursor 账户的用量页核对套餐与按量用量。' :
-      '请在 Grok Build 的用量页核对套餐与按量用量。'
-    view.connection = pending ? '连接待确认' : offline ? '离线' : '未确认独立连接'
+  if (id === 'grok-build') {
+    const state = preview?.agents?.['cursor-agent']
+    const verifiedProduct = grokRuntimeVerified(state) && !preview?.closed && !preview?.storeError && !state?.connecting
+    view.source = 'Grok Build · 旧版 cursor-agent 账户用量页'
+    view.hint = '当前连接不能确认账户或剩余额度，请在对应账户的用量页核对。'
+    view.connection = pending ? '连接待确认' : offline ? '离线'
+      : verifiedProduct && state?.connected === true && state.blocked === false ? '已握手'
+      : '未确认独立连接'
     return view
   }
 
@@ -148,15 +159,11 @@ export function previewQuota(id: Exclude<QuotaAgent, 'codex'>, host: QuotaHost, 
     Array.isArray(preview?.sessions) &&
     !state.connecting && state.blocked === false && state.safeToStart === true && manifest?.availability === 'ready'
   const entry = auth?.agents[id]
-  const verified = connected && agentReadiness(id, undefined, null, auth, preview, nowMs).auth === 'authorized'
+  const verified = connected && agentReadiness(id, undefined, null, auth, preview, nowMs, host.activeProjectId).auth === 'authorized'
   view.connection = pending ? '连接待确认' : offline ? '离线' : connected ? '已连接' : state?.connecting ? '连接中'
     : state?.connected === false ? '未连接' : '连接待确认'
   if (verified || (id === 'deepseek-harness' && connected)) {
-    // A manifest may fall back to the last historical session. Only join
-    // against a live catalog or an open, unlocked, verified session.
-    const options = state?.catalog?.models ?? preview?.sessions.filter(session =>
-      session.agent === key && session.open && !session.locked && !session.configRecheckNeeded &&
-      !session.archived && session.present).flatMap(session => session.config?.models ?? []) ?? []
+    const options = currentPreviewCatalog(preview, key, host.activeProjectId)?.models ?? []
     const offered = new Set(options.map(option => option.value))
     view.models = manifest?.models.filter(model => offered.has(model.id)) ?? []
   }
@@ -164,11 +171,46 @@ export function previewQuota(id: Exclude<QuotaAgent, 'codex'>, host: QuotaHost, 
     ? entry.auth.emailMasked ?? '已授权' : '已授权'
 
   if (id === 'antigravity') {
-    view.state = 'unavailable'
-    view.status = '读取受限'
-    view.source = 'Antigravity 官方用量页'
-    view.title = '已暂停本地额度查询'
-    view.hint = '当前查询工具会访问个人插件配置。请在 Antigravity 中查看各模型的额度与重置时间。'
+    const isolation = state?.install?.['isolation'] as { quotaAllowed?: boolean } | undefined
+    const allowed = connected && isolation?.quotaAllowed === true && state?.authState !== 'needsLogin' &&
+      typeof state.runtime === 'string' && !!state.runtime.trim()
+    view.readBlock = allowed ? null : '请先连接已授权的个人运行时。'
+    const readings = allowed ? antigravityWindows(state) : null
+    if (readings && state) {
+      const sample = (state.quota.sampledAt ?? 0) * 1000
+      const resets = readings.flatMap(bucket => bucket.reset === null ? [] :
+        [{ name: bucket.group + ' ' + bucket.name, reset: bucket.reset }])
+      const summary = new Map<string, string[]>()
+      for (const reading of readings) {
+        const parts = summary.get(reading.group) ?? []
+        parts.push(reading.name + ' ' + (reading.remaining === null ? '已禁用'
+          : reading.remaining === 0 ? '额度已耗尽' : formatPercent(reading.remaining)))
+        summary.set(reading.group, parts)
+      }
+      const stale = !Number.isSafeInteger(sample) || sample <= 0 || sample > nowMs ||
+        nowMs - sample >= LIVE_MS || resets.some(item => item.reset <= nowMs)
+      view.state = stale ? 'expired' : 'live'
+      view.status = stale ? '需刷新' : '已核对（分组保护）'
+      view.source = 'Antigravity CLI · agy usage'
+      view.title = stale ? '额度快照已过期，请刷新'
+        : [...summary].map(([label, parts]) => label + ' · ' + parts.join(' / ')).join('；')
+      view.hint = stale ? '历史读数不能确认当前剩余额度。' : [
+        '发送前重新核对所选分组。额度耗尽、受限或无法确认时停止发送。',
+        ...resets.map(item => item.name + ' 重置于 ' + new Date(item.reset).toLocaleString('zh-CN')),
+      ].join(' · ')
+    } else if (allowed) {
+      view.state = 'failed'
+      view.status = '读取失败'
+      view.source = 'Antigravity CLI · agy usage'
+      view.title = state?.quota?.status === 'partial' ? '分组信息不完整，请重新核对' : '未取得当前额度'
+      view.hint = '请刷新额度或在官方客户端中核对。'
+    } else {
+      view.state = 'unavailable'
+      view.status = '读取受限'
+      view.source = 'Antigravity 官方用量页'
+      view.title = '已暂停本地额度查询'
+      view.hint = '请先连接已授权的个人运行时，或在 Antigravity 中核对额度与重置时间。'
+    }
   } else if (id === 'deepseek-harness') {
     view.source = 'DeepSeek Harness 账户钱包'
     view.hint = '请在 DeepSeek Harness 中分别核对充值和赠送钱包余额。当前连接不返回钱包金额。'
@@ -241,6 +283,13 @@ export function codexQuota(input: QuotaInput): QuotaView {
   view.billing = active.account.planType ? 'ChatGPT · ' + active.account.planType : 'ChatGPT · 套餐类型未返回'
   if (runtime?.hasModels && !isStale(active.readAt, nowMs)) {
     view.models = host.manifests.find(item => item.agentId === 'codex')?.models ?? []
+  }
+  if (active.quota.failure?.kind === 'quotaChanged') {
+    view.state = 'expired'
+    view.status = '需刷新'
+    view.title = '额度已变化'
+    view.hint = '请刷新额度后再发送，已开始的对话不受影响。'
+    return view
   }
   view.usage = active.usage
   const success = measured(active)

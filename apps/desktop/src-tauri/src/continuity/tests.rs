@@ -578,3 +578,37 @@ fn offline_evidence_rejects_text_or_mislabelled_provider() -> Result<()> {
     assert_eq!(scalar(&db,"SELECT count(*) FROM journal WHERE kind='offline_fact'",[])?,0);
     Ok(())
 }
+
+#[test]
+fn completion_checks_current_goal_execution_and_inspected_baseline() -> Result<()> {
+    for mode in ["failed", "cancelled", "revised", "baseline"] {
+        let mut db = fixture()?;
+        let mut b = start(&mut db)?;
+        if mode == "cancelled" {
+            request(&mut db, Request::Lifecycle { id: 1, version: 1, state: "cancelled".into() })?;
+        }
+        let digest = if mode == "failed" {
+            let proof = fixture_proof(&mut db, &b, None, Outcome::Failed)?;
+            observe(&mut db, &b, "stop", Reconciled(Outcome::Failed, proof))?;
+            b.seq += 1;
+            let w = work(&db, &b)?;
+            let digest = save(&mut db, &b, 0, w)?;
+            fixture_approval(&mut db, &b, "decision", None)?;
+            release(&mut db, &b, "decision")?;
+            digest
+        } else { finish(&mut db, &mut b)? };
+        if matches!(mode, "failed" | "cancelled") {
+            assert!(decide(&mut db, &b.dispatch, &digest, "human", "accept", Verdict::Accepted).is_err());
+            continue;
+        }
+        decide(&mut db, &b.dispatch, &digest, "peer", "review", Verdict::ReviewPassed)?;
+        decide(&mut db, &b.dispatch, &digest, "human", "accept", Verdict::Accepted)?;
+        let mut base = baseline();
+        if mode == "revised" {
+            request(&mut db, Request::Revise { id: 1, version: 1, goal: goal("revision") })?;
+        } else { base.sha = "f".repeat(40); }
+        let view = request(&mut db, Request::Inspect { task: 1, baseline: base })?;
+        assert_eq!(view["complete"], false);
+    }
+    Ok(())
+}

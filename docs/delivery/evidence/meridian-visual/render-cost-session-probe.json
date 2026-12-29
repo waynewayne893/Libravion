@@ -1,0 +1,166 @@
+{
+  "schema": "libravion.render-cost-session.v1",
+  "generatedAt": "2026-12-27T19:19:11.243Z",
+  "purpose": "Measure what the one-second clock costs on the conversation surface, and prove that the memoized message rows stop being re-rendered when their content did not change.",
+  "engine": {
+    "react": "Node + react-test-renderer (NOT a browser, NOT the native macOS WKWebView)",
+    "browser": "Chromium headless over CDP (NOT the native macOS WKWebView)",
+    "native": "not covered here; the native WKWebView matrix (21/21) is separate evidence"
+  },
+  "commands": [
+    "node apps/desktop/harness/render-cost-probe.mjs --out <dir> --view session --sessions 2 --turns 40 --renders 40",
+    "node apps/desktop/harness/render-cost-probe.mjs --out <dir> --view home --sessions 60 --turns 6 --renders 40",
+    "LIBRAVION_CHECK_BROWSER=<chrome> node apps/desktop/harness/perf-probe.mjs --out <dir> --view session --turns 40 --sample-ms 6000 --repeat 5",
+    "node apps/desktop/harness/visual-matrix.mjs --out <dir> --view session --turns 40 --sizes 1440x900,1280x800,900x700"
+  ],
+  "fixtureCorrection": {
+    "summary": "The probe fixture did not match the host, and the shell never opened a conversation. Both are corrected here.",
+    "hostFacts": [
+      "src-tauri/src/store.rs: the workspace snapshot reports the turns of the SELECTED session only (WHERE session=?).",
+      "src-tauri/src/session_lifecycle.rs: the workspace snapshot always reports the session directory, and the shell reads it (restoreLocation) to decide which surface to open.",
+      "src/unifiedSession.ts: codexSessionsToUnified only reads the turn ledger for the selected session."
+    ],
+    "beforeRound": [
+      "The probe put every session's turns into the ledger, so the conversation rendered a transcript the host can never produce.",
+      "The fixture had no session directory, so restoreLocation never ran and the shell stayed on the home surface. The 'long conversation' cost had therefore never been measured."
+    ],
+    "afterRound": [
+      "The ledger holds the selected session's turns only.",
+      "The fixture reports a session directory, so ?view=session opens a real conversation; ?view=home keeps the home surface for comparison."
+    ]
+  },
+  "workload": {
+    "name": "one Codex session with 40 turns, on the session surface",
+    "sessions": 2,
+    "turns": 40,
+    "messages": 80,
+    "answerLengthChars": 2000,
+    "elementsBefore": 961,
+    "elementsAfter": 963,
+    "elementsNote": "The two extra nodes are the presentational AgentBadgeMark component. The rendered DOM is identical."
+  },
+  "react": {
+    "before": {
+      "rerenderMedianMs": 1.797,
+      "rerenderMinMs": 1.606,
+      "messageRowsKept": "0/80",
+      "messageRows": 80
+    },
+    "after": {
+      "rerenderMedianMs": 1.014,
+      "rerenderMinMs": 0.798,
+      "messageRowsKept": "80/80",
+      "messageRows": 80
+    },
+    "reading": {
+      "medianBeforeMs": 1.797,
+      "medianAfterMs": 1.014,
+      "reductionPercent": 43.6,
+      "rangesOverlap": false,
+      "note": "Before the change the whole conversation was re-rendered on every clock tick: 0 of 80 rows kept their rendered output. After the change every row keeps it. The behavioural evidence and the cost measurement agree."
+    },
+    "reproduced": {
+      "method": "The same probe with the three component files checked out from f85dd81 (the state before this round) instead of stashed, so the measurement does not depend on an uncommitted tree.",
+      "before": {
+        "rerenderMedianMs": 1.792,
+        "rerenderMinMs": 1.553,
+        "messageRowsKept": "0/80"
+      },
+      "after": {
+        "rerenderMedianMs": 1.046,
+        "rerenderMinMs": 0.81,
+        "messageRowsKept": "80/80"
+      },
+      "reading": "The same conclusion as the stash-based run: -41.6 percent on the median, and the before minimum (1.553 ms) stays above the after median (1.046 ms)."
+    }
+  },
+  "reactHomeSurface": {
+    "note": "The same probe on the home surface, corrected fixture. The conversation is not rendered there, so this round is neutral on that surface; the small median difference is within the run-to-run spread.",
+    "before": [
+      {
+        "median": 0.919,
+        "min": 0.767
+      },
+      {
+        "median": 0.936,
+        "min": 0.761
+      }
+    ],
+    "after": [
+      {
+        "median": 0.966,
+        "min": 0.763
+      },
+      {
+        "median": 0.985,
+        "min": 0.782
+      }
+    ],
+    "reading": "Neutral. The per-tick message derivation and reconciliation are the price paid for not re-rendering the conversation, and they are paid on every surface.",
+    "realisticLength": {
+      "note": "The home surface with 40 turns in the ledger, so the cost of the per-tick derivation is measured at a realistic length.",
+      "before": {
+        "rerenderMedianMs": 0.998,
+        "rerenderMinMs": 0.791
+      },
+      "after": {
+        "rerenderMedianMs": 0.991,
+        "rerenderMinMs": 0.775
+      },
+      "reading": "Neutral. The conversation is not rendered on this surface, so this round buys nothing here and costs nothing either."
+    }
+  },
+  "browserEngine": {
+    "name": "session surface, 41 turns (82 messages), 766 DOM nodes, 5 rounds",
+    "before": {
+      "clockCostRoundsScriptMsPerSecond": [
+        3,
+        2.167,
+        2.833,
+        3,
+        3.334
+      ],
+      "medianClockCostScriptMsPerSecond": 3,
+      "medianClockCostTaskMsPerSecond": 3.833,
+      "clockIntercepts": [
+        2
+      ],
+      "consoleErrors": []
+    },
+    "after": {
+      "clockCostRoundsScriptMsPerSecond": [
+        2.833,
+        2.666,
+        2.666,
+        2.5,
+        2.334
+      ],
+      "medianClockCostScriptMsPerSecond": 2.666,
+      "medianClockCostTaskMsPerSecond": 2.833,
+      "clockIntercepts": [
+        2
+      ],
+      "consoleErrors": []
+    },
+    "reading": {
+      "medianBeforeMsPerSecond": 3,
+      "medianAfterMsPerSecond": 2.666,
+      "reductionPercent": 11.1,
+      "rangesOverlap": true,
+      "note": "Directional only: the round ranges overlap, so the engine side does not separate the two states on its own. The task medians are noisier still (one outlier round on each side). The clean separation is the React-side measurement and the row-identity evidence."
+    }
+  },
+  "verification": {
+    "visualMatrixHome": "6 of 6 screenshots byte-identical to the cascade baseline (sha256).",
+    "visualMatrixSession": "6 of 6 new screenshots of the conversation surface, no horizontal overflow, no leaked engineering terms, 0 console errors.",
+    "webkitMatrix": "21 of 21, dpr=2, horizontal overflow 0.",
+    "narrowWindow": "0 of 87 failures.",
+    "tests": "557 pass, 0 fail (the merged tree with Kody's branch: 588 of 588).",
+    "visualMatrixLongSession": "6 of 6 screenshots of a 41-turn conversation (82 messages), no horizontal overflow, no leaked engineering terms, 0 console errors."
+  },
+  "reproduce": [
+    "cd apps/desktop && node harness/render-cost-probe.mjs --out <dir> --view session --sessions 2 --turns 40 --renders 40",
+    "git stash push -- src/AgentPicker.tsx src/UnifiedSessionView.tsx src/Desktop.tsx   # the 'before' side",
+    "LIBRAVION_CHECK_BROWSER=<chrome> node harness/perf-probe.mjs --out <dir> --view session --turns 40 --repeat 5"
+  ]
+}

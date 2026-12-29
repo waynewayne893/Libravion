@@ -21,7 +21,7 @@ use std::{
     os::unix::fs::MetadataExt,
 };
 
-const FILE_COUNT: usize = 24_000;
+pub(super) const FILE_COUNT: usize = 24_000;
 const OBJECT_COUNT: usize = 32_768;
 const OBJECT_BYTES: u64 = 512 * 1024 * 1024;
 const WORKING_BYTES: u64 = 192 * 1024 * 1024;

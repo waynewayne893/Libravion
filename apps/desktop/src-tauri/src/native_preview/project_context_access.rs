@@ -1,14 +1,19 @@
 //! Read local, settled public messages only. Avoid the Status path, which
 //! inspects installed providers and may reconnect a previously lost process.
 use super::*;
-use crate::project_context::{fingerprint, source_label, Side, Source, HANDOFF_INVALID, HEADER};
+use crate::project_context::{
+    fingerprint, fresh_approval, source_label, Route, Side, Source, HANDOFF_INVALID, HEADER,
+};
 
 const CHANGED: &str = "会话不可用或归属已改变，请重新选择。";
 
 pub(super) struct Grant {
     project: i64,
     fingerprint: Vec<u8>,
-    issued: Instant,
+    resource_check: Option<Vec<u8>>,
+    issued: i64,
+    claimed: bool,
+    ticket: String,
 }
 
 fn display_key(key: &str) -> &str {
@@ -20,13 +25,19 @@ fn display_key(key: &str) -> &str {
 }
 
 fn settled(session: &SessionRecord, turn: &TurnRecord) -> bool {
-    turn.state == "completed"
-        && turn.outcome.as_ref().is_some_and(|outcome| {
-            Some(&outcome.session_id) == session.native_session_id.as_ref()
-                && !outcome.request_id.is_empty()
-                && outcome.request_id == turn.request
-                && outcome.business_result == AcpBusinessResult::Text
+    session.selection_drift.is_none()
+        && workflow_access::bound_outcome(session, turn).is_some_and(|outcome| {
+            workflow_access::complete_text(turn, outcome)
+                && crate::workflow::deliverable(&outcome.text, 256 * 1024).is_ok()
         })
+}
+
+fn unique_origin(book: &Book, row: &SessionRecord) -> bool {
+    !book.sessions.iter().any(|other| {
+        other.id != row.id
+            && other.agent == row.agent
+            && other.native_session_id == row.native_session_id
+    })
 }
 
 fn fresh<'a>(
@@ -64,7 +75,7 @@ impl Host {
         choices: &mut Vec<Value>,
     ) -> Result<(), String> {
         let inner = self.inner.try_lock().map_err(|_| CHANGED)?;
-        if inner.closed || inner.store_error.is_some() {
+        if inner.closed || inner.store_error.is_some() || !self.book_current() {
             return Err(CHANGED.into());
         }
         for row in inner
@@ -74,7 +85,7 @@ impl Host {
             .rev()
             .filter(|s| s.project_id == Some(project) && !s.lifecycle().archived)
         {
-            if PreviewAgent::from_key(&row.agent).is_none() {
+            if PreviewAgent::from_key(&row.agent).is_none() || !unique_origin(&inner.book, row) {
                 continue;
             }
             for (index, turn) in row.turns.iter().enumerate().rev() {
@@ -95,7 +106,7 @@ impl Host {
         source: &Source,
     ) -> Result<String, String> {
         let inner = self.inner.try_lock().map_err(|_| CHANGED)?;
-        if inner.closed || inner.store_error.is_some() {
+        if inner.closed || inner.store_error.is_some() || !self.book_current() {
             return Err(CHANGED.into());
         }
         let mut matches = inner
@@ -106,12 +117,17 @@ impl Host {
         let row = matches.next().ok_or(CHANGED)?;
         if matches.next().is_some()
             || source.turn <= 0
+            || !unique_origin(&inner.book, row)
             || row.project_id != Some(project)
             || row.lifecycle().archived
             || i64::try_from(row.lifecycle().revision).ok() != Some(source.revision)
             || PreviewAgent::from_key(&row.agent).is_none()
             || display_key(&row.agent) != source.agent_id
         {
+            return Err(CHANGED.into());
+        }
+        assert_no_reparse_chain(&self.root, &self.book_path).map_err(|_| CHANGED)?;
+        if load_book(&self.book_path).map_err(|_| CHANGED)? != inner.book {
             return Err(CHANGED.into());
         }
         let index = usize::try_from(source.turn - 1).map_err(|_| CHANGED)?;
@@ -126,6 +142,14 @@ impl Host {
         })
     }
 
+    pub(crate) fn retain_context_project(&self, project: Option<i64>) -> Result<(), String> {
+        let mut slot = self.context_grant.lock().map_err(|_| HANDOFF_INVALID)?;
+        if slot.as_ref().is_some_and(|g| Some(g.project) != project) {
+            *slot = None;
+        }
+        Ok(())
+    }
+
     pub(crate) fn revoke_project_context(&self, project: i64) -> Result<(), String> {
         let mut slot = self.context_grant.lock().map_err(|_| HANDOFF_INVALID)?;
         if slot.as_ref().is_some_and(|grant| grant.project == project) {
@@ -134,9 +158,42 @@ impl Host {
         Ok(())
     }
 
+    pub(crate) fn discard_context_ticket(&self, project: i64, ticket: &str) -> Result<(), String> {
+        let mut slot = self.context_grant.lock().map_err(|_| HANDOFF_INVALID)?;
+        if slot
+            .as_ref()
+            .is_some_and(|g| g.project == project && g.ticket == ticket)
+        {
+            *slot = None;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn verify_context_route(&self, agent: &str, route: &Route) -> Result<(), String> {
+        let inner = self.inner.try_lock().map_err(|_| HANDOFF_INVALID)?;
+        let key = if agent == "deepseek-harness" {
+            "dsh"
+        } else {
+            agent
+        };
+        let connection = inner.connections.get(key).ok_or(HANDOFF_INVALID)?;
+        if inner.closed
+            || inner.store_error.is_some()
+            || !self.book_current()
+            || connection.blocked
+            || connection.auth_state == PreviewAuthState::NeedsLogin
+            || connection.client.runtime_id() != route.runtime_id
+            || connection.runtime_id != route.runtime_id
+            || route.catalog_epoch.is_some()
+        {
+            return Err(HANDOFF_INVALID.into());
+        }
+        Ok(())
+    }
+
     pub(crate) fn context_session_count(&self) -> Result<i64, String> {
         let inner = self.inner.try_lock().map_err(|_| HANDOFF_INVALID)?;
-        if inner.closed || inner.store_error.is_some() {
+        if inner.closed || inner.store_error.is_some() || !self.book_current() {
             return Err(CHANGED.into());
         }
         i64::try_from(inner.book.sessions.len()).map_err(|_| CHANGED.into())
@@ -146,12 +203,19 @@ impl Host {
         &self,
         floor: i64,
         project: i64,
+        ticket: &str,
+        issued: i64,
         agent: &str,
         session: &str,
         model: &str,
+        route: Option<&Route>,
         text: &str,
+        resource_check: Option<Vec<u8>>,
     ) -> Result<(), String> {
         let inner = self.inner.try_lock().map_err(|_| HANDOFF_INVALID)?;
+        if !self.book_current() {
+            return Err(HANDOFF_INVALID.into());
+        }
         let row = fresh(&inner, project, agent, session, model)?;
         if !inner
             .book
@@ -162,43 +226,77 @@ impl Host {
         {
             return Err(HANDOFF_INVALID.into());
         }
-        let proof = fingerprint(&(agent, session, model, text, &row.native_session_id))
-            .map_err(|_| HANDOFF_INVALID)?;
+        let actual = inner
+            .connections
+            .get(&row.agent)
+            .map(|conn| Route::new(conn.client.runtime_id(), None, row.effort.as_deref()));
+        if actual.as_ref() != route || !fresh_approval(issued) {
+            return Err(HANDOFF_INVALID.into());
+        }
+        let proof = fingerprint(&(agent, row, text, route)).map_err(|_| HANDOFF_INVALID)?;
         let mut slot = self.context_grant.lock().map_err(|_| HANDOFF_INVALID)?;
         *slot = Some(Grant {
             project,
             fingerprint: proof,
-            issued: Instant::now(),
+            resource_check,
+            issued,
+            claimed: false,
+            ticket: ticket.to_owned(),
         });
         Ok(())
     }
 
-    // Called with the same book lock held through reservation and send.
+    // Claim once under the book lock. Leave a revocable identity in the
+    // separate slot until the transport is actually about to enqueue. A
+    // preflight error can never restore this grant to the unclaimed state.
     pub(super) fn check_context_dispatch(
         &self,
         inner: &Inner,
         agent: PreviewAgent,
         session: &str,
         model: &str,
+        effort: Option<&str>,
         text: &str,
-    ) -> Result<(), String> {
-        if !text.trim().starts_with(HEADER) {
-            return Ok(());
+    ) -> Result<Option<String>, String> {
+        if !text.contains(HEADER.trim()) {
+            return Ok(None);
         }
-        let grant = self
-            .context_grant
-            .lock()
-            .map_err(|_| HANDOFF_INVALID)?
-            .take()
-            .ok_or(HANDOFF_INVALID)?;
+        let mut slot = self.context_grant.lock().map_err(|_| HANDOFF_INVALID)?;
+        let mut grant = slot.take().ok_or(HANDOFF_INVALID)?;
         let key = display_key(agent.key());
         let row = fresh(inner, grant.project, key, session, model)?;
-        let proof = fingerprint(&(key, session, model, text, &row.native_session_id))
-            .map_err(|_| HANDOFF_INVALID)?;
-        if grant.fingerprint != proof || grant.issued.elapsed() > Duration::from_secs(600) {
+        let route = inner
+            .connections
+            .get(&row.agent)
+            .map(|conn| Route::new(conn.client.runtime_id(), None, effort));
+        let proof = fingerprint(&(key, row, text, route)).map_err(|_| HANDOFF_INVALID)?;
+        if grant.claimed
+            || grant.fingerprint != proof
+            || row.effort.as_deref() != effort
+            || !fresh_approval(grant.issued)
+        {
             return Err(HANDOFF_INVALID.into());
         }
-        Ok(())
+        let ticket = grant.ticket.clone();
+        grant.claimed = true;
+        *slot = Some(grant);
+        Ok(Some(ticket))
+    }
+
+    pub(super) fn arm_context_dispatch(&self, ticket: &str) -> Result<(), String> {
+        let mut slot = self.context_grant.lock().map_err(|_| HANDOFF_INVALID)?;
+        if !slot
+            .as_ref()
+            .is_some_and(|g| g.ticket == ticket && g.claimed)
+        {
+            return Err(HANDOFF_INVALID.into());
+        }
+        let grant = slot.take().ok_or(HANDOFF_INVALID)?;
+        if !fresh_approval(grant.issued) {
+            return Err(HANDOFF_INVALID.into());
+        }
+        crate::project_context::recheck_resources(grant.resource_check.as_deref())
+            .map_err(|_| HANDOFF_INVALID.into())
     }
 }
 
@@ -227,7 +325,9 @@ impl Host {
         let inner = self.inner.lock().unwrap();
         assert!(self.is_no_provider_mode());
         assert!(inner.start_attempts.is_empty());
-        self.check_context_dispatch(&inner, PreviewAgent::Dsh, id, model, message)
+        let ticket =
+            self.check_context_dispatch(&inner, PreviewAgent::Dsh, id, model, None, message)?;
+        ticket.map_or(Ok(()), |t| self.arm_context_dispatch(&t))
     }
 
     pub(crate) fn fixture_move_target(&self, id: &str, project: i64) {

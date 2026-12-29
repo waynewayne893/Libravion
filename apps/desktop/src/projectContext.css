@@ -4,7 +4,7 @@
   gap: 2px;
   min-width: 0;
 }
-.pc-control .pc-open, .pc-control .pc-detach, .pc-dialog button {
+.pc-control .pc-open, .pc-dialog button {
   display: inline-flex;
   gap: 5px;
   align-items: center;
@@ -12,19 +12,32 @@
   padding: 6px 9px;
   min-height: 30px;
   line-height: 1.35;
-  font-size: 12px;
+  font-size: var(--lr-type-12);
   color: var(--ink);
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   white-space: nowrap;
 }
-.pc-control .pc-open { flex-shrink: 0; }
-.pc-control .pc-detach, .pc-dialog .pc-head button, .pc-dialog .pc-row-tools button {
+
+.pc-control .pc-detach {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  justify-content: center;
+  min-height: 30px;
+  line-height: 1.35;
+  font-size: var(--lr-type-12);
+  color: var(--ink);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  white-space: nowrap;
   border-color: transparent;
   padding: 4px 6px;
   background: transparent;
 }
+.pc-control .pc-open { flex-shrink: 0; }
+
 .pc-control :is(.pc-open, .pc-detach, button):not(:disabled):hover { background: var(--hover); }
 .pc-dialog button:disabled { cursor: default; opacity: .58; }
 .pc-dialog button.primary:not(:disabled) {
@@ -45,7 +58,7 @@
   max-width: none;
   white-space: normal;
   text-align: start;
-  font: 13px/1.6 var(--font-sans);
+  font: var(--lr-type-13)/1.6 var(--font-sans);
   overflow: hidden;
 }
 .pc-dialog::backdrop { background: var(--lr-surface-scrim); }
@@ -54,7 +67,7 @@
   flex-direction: column;
   max-height: min(760px, calc(100dvh - 52px));
 }
-.pc-dialog .pc-head, .pc-dialog .pc-foot, .pc-actions, .pc-metadata, .pc-row-tools {
+.pc-dialog .pc-head, .pc-dialog .pc-foot, .pc-actions, .pc-metadata {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -77,7 +90,7 @@
   white-space: nowrap;
   color: var(--sub);
 }
-.pc-dialog h2 { margin: 0; font-size: 15px; font-weight: 600; }
+.pc-dialog h2 { margin: 0; font-size: var(--lr-type-15); font-weight: 600; }
 .pc-dialog p { margin: 0; color: var(--sub); }
 .pc-pane {
   padding: 16px;
@@ -94,8 +107,9 @@
   border-radius: var(--radius-lg);
   background: var(--inset);
 }
-.pc-empty span, .pc-dialog small, .pc-metadata { font-size: 12px; color: var(--sub); }
+.pc-empty span, .pc-dialog small, .pc-metadata { font-size: var(--lr-type-12); color: var(--sub); }
 .pc-dialog .pc-foot small { flex: 1 1 156px; }
+.pc-dialog .pc-actions input[type="number"],
 .pc-dialog .pc-field :is(select, textarea), .pc-dialog .pc-actions select {
   padding: 8px 10px;
   color: var(--ink);
@@ -110,6 +124,8 @@
 }
 .pc-dialog .pc-field :is(select, textarea) { width: 100%; }
 .pc-dialog .pc-actions select { width: auto; }
+.pc-dialog .pc-actions input[type="number"] { width: 8em; user-select: text; }
+.pc-dialog .pc-file-lines { max-height: 14em; overflow: auto; }
 .pc-dialog textarea { user-select: text; }
 .pc-row, .pc-preview {
   border: 1px solid var(--border);
@@ -128,9 +144,15 @@
   accent-color: var(--brand-primary);
 }
 .pc-entry { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.pc-metadata strong { font-size: 13px; color: var(--ink); }
+.pc-metadata strong { font-size: var(--lr-type-13); color: var(--ink); }
 .pc-metadata time { margin-inline-start: auto; }
-.pc-row-tools { justify-content: flex-end; margin-top: 4px; gap: 4px; }
+.pc-row-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  justify-content: flex-end;
+  margin-top: 4px;
+}
 .pc-body, .pc-dialog .pc-preview {
   color: var(--ink);
   white-space: pre-wrap;
@@ -170,4 +192,32 @@
   overflow-wrap: anywhere;
   max-height: 20dvh;
   overflow-y: auto;
+}
+
+.pc-dialog .pc-session-resources {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
+  margin-block: 10px;
+  font-size: var(--lr-type-12);
+  overflow-wrap: anywhere;
+}
+.pc-dialog .pc-session-resources .pc-entry {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+}
+.pc-dialog .pc-session-resources label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: 100%;
+}
+.pc-dialog .pc-session-resources select {
+  max-width: 100%;
+}
+.pc-dialog .pc-session-resources :focus-visible {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 2px;
 }

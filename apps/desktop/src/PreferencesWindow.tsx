@@ -64,13 +64,13 @@ export function PreferencesWindow() {
     }
   }, [])
   function route(destination: Destination, title: string, description: string) {
-    return <button type="button" className="preferences-link" onClick={() => void navigate(destination)}>
+    return <button tabIndex={0} type="button" className="preferences-link" onClick={() => void navigate(destination)}>
       <span><strong>{title}</strong><small>{description}</small></span><ArrowUpRight size={16} aria-hidden="true" />
     </button>
   }
   return <div className="mac-preferences">
     <nav aria-label="设置分区">{pages.map(([id, title, Icon]) =>
-      <button key={id} type="button" aria-current={page === id ? 'page' : undefined} onClick={() => setPage(id)}>
+      <button tabIndex={0} key={id} type="button" aria-current={page === id ? 'page' : undefined} onClick={() => setPage(id)}>
         <Icon size={16} aria-hidden="true" />{title}
       </button>)}
     </nav>
@@ -96,7 +96,7 @@ export function PreferencesWindow() {
           <section><div className="preferences-startup">
             <span><strong>自动连接 Codex · {startup ? '已开启' : '已关闭'}</strong>
               <small>{startup ? '关闭后不影响当前会话。' : '可在连接时确认下次自动连接。'}</small></span>
-            {startup && <button type="button" disabled={saving} onClick={() => void save('disableStartup')}>关闭自动连接…</button>}
+            {startup && <button tabIndex={0} type="button" disabled={saving} onClick={() => void save('disableStartup')}>关闭自动连接…</button>}
           </div></section>
         </>}
         <h2><Cpu size={15}/>选择连接</h2>
@@ -117,8 +117,8 @@ export function PreferencesWindow() {
       {page === 'keyboard' && <>
         <h2><Keyboard size={15}/>发送消息</h2>
         <div className="appearance-options" role="group" aria-label="发送快捷键">
-          <button type="button" disabled={saving} aria-pressed={!commandOnly} onClick={() => void save('sendWithEnter')}>Enter 或 ⌘Enter</button>
-          <button type="button" disabled={saving} aria-pressed={commandOnly} onClick={() => void save('sendWithCommand')}>仅 ⌘Enter</button>
+          <button tabIndex={0} type="button" disabled={saving} aria-pressed={!commandOnly} onClick={() => void save('sendWithEnter')}>Enter 或 ⌘Enter</button>
+          <button tabIndex={0} type="button" disabled={saving} aria-pressed={commandOnly} onClick={() => void save('sendWithCommand')}>仅 ⌘Enter</button>
         </div>
         <p>{commandOnly ? '按 Enter 换行，适合长消息。' : '按 ⇧Enter 换行。'} 中文选字时不会发送。</p>
         <section className="preferences-shortcuts">

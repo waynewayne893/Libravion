@@ -1,0 +1,495 @@
+{
+  "schema": "libravion.scroll-pane-keyboard.v2",
+  "purpose": "Prove that the three scroll panes of the shell can be reached with the Tab key and scrolled with the keyboard, in the engine the app ships with and in the browser engine.",
+  "defect": "The three panes had no tabindex, no role and no name. The focus rules the stylesheet already carried for them could never apply, and in both engines no pane was in the Tab order.",
+  "panes": {
+    "conversation": {
+      "selector": ".alpha2-stream",
+      "role": "region",
+      "label": "会话记录"
+    },
+    "rail": {
+      "selector": ".alpha2-side-scroll",
+      "role": "group",
+      "label": "会话与项目列表"
+    },
+    "activity": {
+      "selector": ".alpha2-drawer-body",
+      "role": "group",
+      "label": "活动记录"
+    }
+  },
+  "before": {
+    "native": {
+      "state": "1440x900_session_sb-expanded_dw-open_dark",
+      "source": "native-keyboard-panes.json -> runs.before: the native matrix with the probe, on the code before the change (the run itself is archived with the digest of every screenshot).",
+      "panes": {
+        "conversation": {
+          "tabIndex": -1,
+          "tabIndexAttr": null,
+          "role": null,
+          "label": null,
+          "scrollable": true,
+          "takesFocus": false
+        },
+        "rail": {
+          "tabIndex": -1,
+          "tabIndexAttr": null,
+          "role": null,
+          "label": null,
+          "scrollable": true,
+          "takesFocus": false
+        },
+        "activity": {
+          "tabIndex": -1,
+          "tabIndexAttr": null,
+          "role": null,
+          "label": null,
+          "scrollable": true,
+          "takesFocus": false
+        }
+      }
+    },
+    "chromium": {
+      "source": "session-keyboard-chromium.json -> runs.shell-before and runs.fixture-before.",
+      "shell": {
+        "conversation": {
+          "tabIndex": -1,
+          "role": null,
+          "label": null,
+          "scrollable": true,
+          "focusableDescendants": 1
+        },
+        "rail": {
+          "tabIndex": -1,
+          "role": null,
+          "label": null,
+          "scrollable": false,
+          "focusableDescendants": 14
+        },
+        "activity": null
+      },
+      "fixture": {
+        "conversation": {
+          "tabIndex": -1,
+          "role": null,
+          "label": null,
+          "scrollable": true,
+          "focusableDescendants": 2
+        },
+        "rail": {
+          "tabIndex": -1,
+          "role": null,
+          "label": null,
+          "scrollable": true,
+          "focusableDescendants": 124
+        },
+        "activity": {
+          "tabIndex": -1,
+          "role": null,
+          "label": null,
+          "scrollable": true,
+          "focusableDescendants": 10
+        }
+      },
+      "tabOrder": {
+        "presses": 40,
+        "panesReached": []
+      }
+    }
+  },
+  "after": {
+    "native": {
+      "state": "1440x900_session_sb-expanded_dw-open_dark",
+      "source": "native-keyboard-panes.json -> runs.after: the same native matrix on the code after the change.",
+      "panes": {
+        "conversation": {
+          "tabIndex": 0,
+          "tabIndexAttr": "0",
+          "role": "region",
+          "label": "会话记录",
+          "scrollable": true,
+          "takesFocus": true
+        },
+        "rail": {
+          "tabIndex": 0,
+          "tabIndexAttr": "0",
+          "role": "group",
+          "label": "会话与项目列表",
+          "scrollable": true,
+          "takesFocus": true
+        },
+        "activity": {
+          "tabIndex": 0,
+          "tabIndexAttr": "0",
+          "role": "group",
+          "label": "活动记录",
+          "scrollable": true,
+          "takesFocus": true
+        }
+      }
+    },
+    "chromium": {
+      "source": "session-keyboard-chromium.json -> runs.shell-after and runs.fixture-after.",
+      "shell": {
+        "conversation": {
+          "tabIndex": 0,
+          "role": "region",
+          "label": "会话记录",
+          "scrollable": true,
+          "focusableDescendants": 1
+        },
+        "rail": {
+          "tabIndex": 0,
+          "role": "group",
+          "label": "会话与项目列表",
+          "scrollable": false,
+          "focusableDescendants": 14
+        },
+        "activity": null
+      },
+      "fixture": {
+        "conversation": {
+          "tabIndex": 0,
+          "role": "region",
+          "label": "会话记录",
+          "scrollable": true,
+          "focusableDescendants": 2
+        },
+        "rail": {
+          "tabIndex": 0,
+          "role": "group",
+          "label": "会话与项目列表",
+          "scrollable": true,
+          "focusableDescendants": 124
+        },
+        "activity": {
+          "tabIndex": 0,
+          "role": "group",
+          "label": "活动记录",
+          "scrollable": true,
+          "focusableDescendants": 10
+        }
+      },
+      "tabOrder": {
+        "presses": 42,
+        "panesReached": [
+          "rail",
+          "conversation"
+        ]
+      }
+    }
+  },
+  "arrowScroll": {
+    "chromium": {
+      "shell": {
+        "pane": "conversation",
+        "selector": ".alpha2-stream",
+        "before": {
+          "focused": true,
+          "scrollTop": 0,
+          "scrollHeight": 33292,
+          "clientHeight": 467,
+          "scrollable": true
+        },
+        "after": {
+          "scrollTop": 600
+        },
+        "moved": true
+      },
+      "fixture": {
+        "pane": "conversation",
+        "selector": ".alpha2-stream",
+        "before": {
+          "focused": true,
+          "scrollTop": 0,
+          "scrollHeight": 1263,
+          "clientHeight": 473,
+          "scrollable": true
+        },
+        "after": {
+          "scrollTop": 600
+        },
+        "moved": true
+      }
+    },
+    "webkit": {
+      "engineDefault": [
+        {
+          "after": {
+            "scrollTop": 467
+          },
+          "before": {
+            "clientHeight": 554,
+            "focusableDescendants": 1,
+            "focused": true,
+            "label": "会话记录",
+            "role": "region",
+            "scrollable": true,
+            "scrollHeight": 32486,
+            "scrollTop": 400,
+            "tabIndex": 0
+          },
+          "key": "arrowDown",
+          "keys": "[{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"}]",
+          "trace": [
+            400,
+            426,
+            440,
+            440,
+            467
+          ]
+        },
+        {
+          "after": {
+            "scrollTop": 333
+          },
+          "before": {
+            "clientHeight": 554,
+            "focusableDescendants": 1,
+            "focused": true,
+            "label": "会话记录",
+            "role": "region",
+            "scrollable": true,
+            "scrollHeight": 32486,
+            "scrollTop": 400,
+            "tabIndex": 0
+          },
+          "key": "arrowUp",
+          "keys": "[{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"}]",
+          "trace": [
+            400,
+            374,
+            360,
+            360,
+            333
+          ]
+        },
+        {
+          "after": {
+            "scrollTop": 31900
+          },
+          "before": {
+            "clientHeight": 554,
+            "focusableDescendants": 1,
+            "focused": true,
+            "label": "会话记录",
+            "role": "region",
+            "scrollable": true,
+            "scrollHeight": 32486,
+            "scrollTop": 400,
+            "tabIndex": 0
+          },
+          "key": "pageDown",
+          "keys": "[{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"End\",\"code\":\"PageDown\",\"keyCode\":34,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"End\",\"code\":\"PageDown\",\"keyCode\":34,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"End\",\"code\":\"PageDown\",\"keyCode\":34,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"End\",\"code\":\"PageDown\",\"keyCode\":34,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"End\",\"code\":\"PageDown\",\"keyCode\":34,\"prevented\":false,\"target\":\"alpha2-stream\"}]",
+          "trace": [
+            22112,
+            29613,
+            31362,
+            31789,
+            31900
+          ]
+        },
+        {
+          "after": {
+            "scrollTop": 2775
+          },
+          "before": {
+            "clientHeight": 554,
+            "focusableDescendants": 1,
+            "focused": true,
+            "label": "会话记录",
+            "role": "region",
+            "scrollable": true,
+            "scrollHeight": 32486,
+            "scrollTop": 400,
+            "tabIndex": 0
+          },
+          "key": "space",
+          "keys": "[{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"End\",\"code\":\"PageDown\",\"keyCode\":34,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"End\",\"code\":\"PageDown\",\"keyCode\":34,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"End\",\"code\":\"PageDown\",\"keyCode\":34,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"End\",\"code\":\"PageDown\",\"keyCode\":34,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"End\",\"code\":\"PageDown\",\"keyCode\":34,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\" \",\"code\":\"Space\",\"keyCode\":32,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\" \",\"code\":\"Space\",\"keyCode\":32,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\" \",\"code\":\"Space\",\"keyCode\":32,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\" \",\"code\":\"Space\",\"keyCode\":32,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\" \",\"code\":\"Space\",\"keyCode\":32,\"prevented\":false,\"target\":\"alpha2-stream\"}]",
+          "trace": [
+            829,
+            1322,
+            1812,
+            2307,
+            2775
+          ]
+        }
+      ],
+      "withThePaneHandlingTheKeys": [
+        {
+          "after": {
+            "scrollTop": 1000
+          },
+          "before": {
+            "clientHeight": 554,
+            "focusableDescendants": 1,
+            "focused": true,
+            "label": "会话记录",
+            "role": "region",
+            "scrollable": true,
+            "scrollHeight": 32486,
+            "scrollTop": 400,
+            "tabIndex": 0
+          },
+          "key": "arrowDown",
+          "keys": "[{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"}]",
+          "trace": [
+            520,
+            640,
+            760,
+            880,
+            1000
+          ]
+        },
+        {
+          "after": {
+            "scrollTop": 0
+          },
+          "before": {
+            "clientHeight": 554,
+            "focusableDescendants": 1,
+            "focused": true,
+            "label": "会话记录",
+            "role": "region",
+            "scrollable": true,
+            "scrollHeight": 32486,
+            "scrollTop": 400,
+            "tabIndex": 0
+          },
+          "key": "arrowUp",
+          "keys": "[{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"}]",
+          "trace": [
+            280,
+            160,
+            40,
+            0,
+            0
+          ]
+        },
+        {
+          "after": {
+            "scrollTop": 31932
+          },
+          "before": {
+            "clientHeight": 554,
+            "focusableDescendants": 1,
+            "focused": true,
+            "label": "会话记录",
+            "role": "region",
+            "scrollable": true,
+            "scrollHeight": 32486,
+            "scrollTop": 400,
+            "tabIndex": 0
+          },
+          "key": "pageDown",
+          "keys": "[{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"End\",\"code\":\"PageDown\",\"keyCode\":34,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"End\",\"code\":\"PageDown\",\"keyCode\":34,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"End\",\"code\":\"PageDown\",\"keyCode\":34,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"End\",\"code\":\"PageDown\",\"keyCode\":34,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"End\",\"code\":\"PageDown\",\"keyCode\":34,\"prevented\":false,\"target\":\"alpha2-stream\"}]",
+          "trace": [
+            31932,
+            31932,
+            31932,
+            31932,
+            31932
+          ]
+        },
+        {
+          "after": {
+            "scrollTop": 2795
+          },
+          "before": {
+            "clientHeight": 554,
+            "focusableDescendants": 1,
+            "focused": true,
+            "label": "会话记录",
+            "role": "region",
+            "scrollable": true,
+            "scrollHeight": 32486,
+            "scrollTop": 400,
+            "tabIndex": 0
+          },
+          "key": "space",
+          "keys": "[{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"End\",\"code\":\"PageDown\",\"keyCode\":34,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"End\",\"code\":\"PageDown\",\"keyCode\":34,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"End\",\"code\":\"PageDown\",\"keyCode\":34,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"End\",\"code\":\"PageDown\",\"keyCode\":34,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"End\",\"code\":\"PageDown\",\"keyCode\":34,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\" \",\"code\":\"Space\",\"keyCode\":32,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\" \",\"code\":\"Space\",\"keyCode\":32,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\" \",\"code\":\"Space\",\"keyCode\":32,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\" \",\"code\":\"Space\",\"keyCode\":32,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\" \",\"code\":\"Space\",\"keyCode\":32,\"prevented\":false,\"target\":\"alpha2-stream\"}]",
+          "trace": [
+            863,
+            1350,
+            1795,
+            2308,
+            2795
+          ]
+        }
+      ]
+    },
+    "reading": "Chromium scrolls the focused pane by itself, WebKit moves it by a few pixels and does not move it at all from the top. The pane therefore handles the arrow keys itself, with a fixed step of 120 px in both engines."
+  },
+  "engineRule": {
+    "question": "Does the engine put a scroll container into the Tab order on its own?",
+    "page": "A synthetic page whose containers differ only in what they hold.",
+    "containers": {
+      "plain": {
+        "tabIndex": -1,
+        "scrollable": true,
+        "focusableDescendants": 0
+      },
+      "withbutton": {
+        "tabIndex": -1,
+        "scrollable": true,
+        "focusableDescendants": 1
+      },
+      "container": {
+        "tabIndex": -1,
+        "scrollable": true,
+        "focusableDescendants": 0
+      },
+      "flexchild": {
+        "tabIndex": -1,
+        "scrollable": true,
+        "focusableDescendants": 0
+      },
+      "explicit": {
+        "tabIndex": 0,
+        "scrollable": true,
+        "focusableDescendants": 0
+      },
+      "nested": {
+        "tabIndex": -1,
+        "scrollable": true,
+        "focusableDescendants": 0
+      },
+      "inner-scroller": {
+        "tabIndex": -1,
+        "scrollable": true,
+        "focusableDescendants": 0
+      }
+    },
+    "tabOrder": [
+      "plain",
+      "inner",
+      "container",
+      "flexchild",
+      "explicit",
+      "inner-scroller",
+      "after",
+      "body",
+      "plain"
+    ],
+    "reading": "A scroll container joins the order only when it has no focusable descendant. A container with one focusable child is left out, and so is a container whose descendant is itself a focusable scroll container."
+  },
+  "corrections": [
+    "The earlier version of this file took the native after-state from the first state of the matrix, which is a home state where the conversation pane does not exist, and it read the conversation as null while the conclusion said otherwise. The after-state is now the session state, named above.",
+    "The earlier version of this file stated that Chromium puts a scroll container into the Tab order when it holds no focusable child, and that the reachability of the pane therefore changed with the content. Measured: the conversation pane always holds a focusable descendant (the disclosure of the execution log), so it was never in the Tab order, in either engine, before the change.",
+    "The earlier version of this file reported the browser engine only through element.focus(). Whether a pane is in the Tab order is a different fact, and it is now measured with a real Tab walk."
+  ],
+  "files": {
+    "native-keyboard-panes.json": "The native WKWebView matrix before and after the change, per state, with the digest of every screenshot.",
+    "session-keyboard-chromium.json": "The Chromium engine rule, the Tab walks before and after, and the arrow keys.",
+    "session-keyboard-webkit.json": "The native Tab walk and the arrow key traces, with and without the pane handling the keys."
+  },
+  "reproduce": [
+    "cd apps/desktop && swiftc -O harness/webkit-snapshot.swift -o /tmp/webkit-snapshot && swiftc -O harness/webkit-keyboard.swift -o /tmp/webkit-keyboard",
+    "node harness/webkit-matrix.mjs --label panes --out <dir> --sizes 1440x900,1040x700,900x700,820x560",
+    "/tmp/webkit-keyboard --url http://127.0.0.1:5173/harness/index.html?view=session --out <dir>/kb-native.json",
+    "LIBRAVION_CHECK_BROWSER=<chrome> node harness/session-keyboard-check.mjs --rule --out <dir>/kb-rule.json",
+    "LIBRAVION_CHECK_BROWSER=<chrome> node harness/session-keyboard-check.mjs --url /harness/index.html?view=session --turns=40 --out <dir>/kb-shell.json",
+    "LIBRAVION_CHECK_BROWSER=<chrome> node harness/session-keyboard-check.mjs --url /harness/narrow-window.html?view=session --drawer=open --out <dir>/kb-fixture.json"
+  ]
+}

@@ -1,0 +1,476 @@
+{
+  "schema": "libravion.scroll-surface-keyboard.v1",
+  "purpose": "Inventory every scroll container of the shell and check whether the keyboard can reach it, then fix the ones that cannot be reached.",
+  "defect": "A code block that is wider than its box is a scroll surface. In the engine the macOS app ships with, a scroll container without focusable children is left out of the Tab order, so the rest of a long code line could not be read with the keyboard at all. The stylesheet even carried the focus ring for the code area, with a comment saying the area is keyboard reachable - the element simply could not take the focus.",
+  "inventory": {
+    "probe": "apps/desktop/harness/scroll-container-audit.mjs",
+    "method": "Every element the engine treats as a scroll container is marked with a number, the Tab key is pressed until the focus comes back to where it started, and every stop is matched against the marked containers.",
+    "criterion": "A container is reachable when the Tab key stops on it, or when it holds focusable children the user can tab into. The second half was checked in the native engine as well: with the focus on a session row of the rail, the arrow keys move the rail (scrollTop 400, 426, 440, 466) - about 13 px per press, the engine default.",
+    "before": {
+      "states": [
+        {
+          "name": "shell-home",
+          "containers": 3,
+          "scrollable": 0,
+          "unreachable": 0
+        },
+        {
+          "name": "shell-session",
+          "containers": 6,
+          "scrollable": 1,
+          "unreachable": 0
+        },
+        {
+          "name": "shell-session-wide",
+          "containers": 8,
+          "scrollable": 2,
+          "unreachable": 0
+        },
+        {
+          "name": "fixture-session",
+          "containers": 9,
+          "scrollable": 3,
+          "unreachable": 0
+        },
+        {
+          "name": "fixture-project",
+          "containers": 5,
+          "scrollable": 2,
+          "unreachable": 0
+        }
+      ],
+      "reading": "No container of the shell was unreachable in these states, in the browser engine. The code block was reachable in the browser engine only, because the engine puts a scroll container without focusable children into the Tab order on its own - and it was unreachable in the engine the app ships with, which the native probe found, not this audit."
+    },
+    "after": {
+      "states": [
+        {
+          "name": "shell-home",
+          "containers": 3,
+          "scrollable": 0,
+          "unreachable": 0
+        },
+        {
+          "name": "shell-session",
+          "containers": 6,
+          "scrollable": 1,
+          "unreachable": 0
+        },
+        {
+          "name": "shell-session-wide",
+          "containers": 8,
+          "scrollable": 2,
+          "unreachable": 0
+        },
+        {
+          "name": "fixture-session",
+          "containers": 9,
+          "scrollable": 3,
+          "unreachable": 0
+        },
+        {
+          "name": "fixture-project",
+          "containers": 5,
+          "scrollable": 2,
+          "unreachable": 0
+        }
+      ],
+      "reading": "The audit runs in the browser engine only. The native engine was checked with the native probe, one surface at a time."
+    },
+    "coverage": {
+      "engine": "Chromium headless only",
+      "states": 5,
+      "note": "The native engine was not audited as a whole. The gap in it was found by the native probe (a code block that is not in the Tab order), and the native probe was then used for the surfaces it flags."
+    }
+  },
+  "codeBlock": {
+    "chromium": {
+      "before": {
+        "tabStops": null,
+        "arrow": {
+          "pane": "conversation",
+          "selector": ".lr-md-pre",
+          "before": {
+            "focused": true,
+            "scrollTop": 0,
+            "scrollLeft": 0,
+            "scrollHeight": 41,
+            "clientHeight": 41,
+            "scrollWidth": 8867,
+            "clientWidth": 758,
+            "scrollable": true
+          },
+          "after": {
+            "scrollTop": 0,
+            "scrollLeft": 166
+          },
+          "key": "ArrowRight",
+          "moved": true
+        }
+      },
+      "after": {
+        "arrow": {
+          "pane": "conversation",
+          "selector": ".lr-md-pre",
+          "before": {
+            "focused": true,
+            "scrollTop": 0,
+            "scrollLeft": 0,
+            "scrollHeight": 41,
+            "clientHeight": 41,
+            "scrollWidth": 8867,
+            "clientWidth": 758,
+            "scrollable": true
+          },
+          "after": {
+            "scrollTop": 0,
+            "scrollLeft": 166
+          },
+          "key": "ArrowRight",
+          "moved": true
+        }
+      },
+      "reading": "The browser engine already put the overflowing code block into the Tab order, on its own rule, and the arrow keys scrolled it sideways. What it did not have was a name."
+    },
+    "webkit": {
+      "before": {
+        "tabStops": [
+          "PANE:div.alpha2-side-scroll",
+          "select.",
+          "PANE:div.alpha2-stream",
+          "summary.execution-visibility__heading",
+          "textarea.alpha2-composer-input",
+          "body",
+          "PANE:div.alpha2-side-scroll"
+        ],
+        "arrow": [
+          [
+            "arrowDown",
+            [
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          ],
+          [
+            "arrowUp",
+            [
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          ],
+          [
+            "arrowRight",
+            [
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          ],
+          [
+            "arrowLeft",
+            [
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          ],
+          [
+            "pageDown",
+            [
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          ],
+          [
+            "space",
+            [
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          ]
+        ]
+      },
+      "after": {
+        "tabStops": [
+          "summary.execution-visibility__heading",
+          "textarea.alpha2-composer-input",
+          "body",
+          "PANE:div.alpha2-side-scroll",
+          "select.",
+          "PANE:div.alpha2-stream",
+          "pre.lr-md-pre",
+          "summary.execution-visibility__heading"
+        ],
+        "arrow": [
+          [
+            "arrowDown",
+            [
+              [
+                0,
+                0
+              ],
+              [
+                0,
+                0
+              ],
+              [
+                0,
+                0
+              ],
+              [
+                0,
+                0
+              ],
+              [
+                0,
+                0
+              ]
+            ]
+          ],
+          [
+            "arrowUp",
+            [
+              [
+                0,
+                0
+              ],
+              [
+                0,
+                0
+              ],
+              [
+                0,
+                0
+              ],
+              [
+                0,
+                0
+              ],
+              [
+                0,
+                0
+              ]
+            ]
+          ],
+          [
+            "arrowRight",
+            [
+              [
+                0,
+                0
+              ],
+              [
+                0,
+                0
+              ],
+              [
+                0,
+                27
+              ],
+              [
+                0,
+                40
+              ],
+              [
+                0,
+                40
+              ]
+            ]
+          ],
+          [
+            "arrowLeft",
+            [
+              [
+                0,
+                40
+              ],
+              [
+                0,
+                13
+              ],
+              [
+                0,
+                0
+              ],
+              [
+                0,
+                0
+              ],
+              [
+                0,
+                -1
+              ]
+            ]
+          ],
+          [
+            "pageDown",
+            [
+              [
+                0,
+                0
+              ],
+              [
+                0,
+                0
+              ],
+              [
+                0,
+                0
+              ],
+              [
+                0,
+                0
+              ],
+              [
+                0,
+                0
+              ]
+            ]
+          ],
+          [
+            "space",
+            [
+              [
+                0,
+                0
+              ],
+              [
+                0,
+                0
+              ],
+              [
+                0,
+                0
+              ],
+              [
+                0,
+                0
+              ],
+              [
+                0,
+                0
+              ]
+            ]
+          ]
+        ]
+      },
+      "reading": "In the engine the macOS app ships with, the code block was not in the Tab order and no arrow key moved it. After the change it is in the order and the left and right arrows scroll it sideways."
+    }
+  },
+  "surfaces": {
+    "before": [
+      {
+        "index": 4,
+        "tag": "pre",
+        "cls": "lr-md-pre",
+        "id": null,
+        "scrollable": true,
+        "scrollHeight": 41,
+        "clientHeight": 41,
+        "tabIndex": -1,
+        "role": null,
+        "label": null,
+        "focusableDescendants": 0,
+        "focusableDescendantSample": [],
+        "inTabOrder": true,
+        "keyboardReachable": true
+      },
+      {
+        "index": 5,
+        "tag": "div",
+        "cls": "lr-md-tablewrap",
+        "id": null,
+        "scrollable": false,
+        "scrollHeight": 423,
+        "clientHeight": 423,
+        "tabIndex": -1,
+        "role": null,
+        "label": null,
+        "focusableDescendants": 0,
+        "focusableDescendantSample": [],
+        "inTabOrder": false,
+        "keyboardReachable": false
+      }
+    ],
+    "after": [
+      {
+        "index": 4,
+        "tag": "pre",
+        "cls": "lr-md-pre",
+        "id": null,
+        "scrollable": true,
+        "scrollHeight": 41,
+        "clientHeight": 41,
+        "tabIndex": 0,
+        "role": "group",
+        "label": "代码块（ts）",
+        "focusableDescendants": 0,
+        "focusableDescendantSample": [],
+        "inTabOrder": true,
+        "keyboardReachable": true
+      },
+      {
+        "index": 5,
+        "tag": "div",
+        "cls": "lr-md-tablewrap",
+        "id": null,
+        "scrollable": false,
+        "scrollHeight": 423,
+        "clientHeight": 423,
+        "tabIndex": -1,
+        "role": null,
+        "label": null,
+        "focusableDescendants": 0,
+        "focusableDescendantSample": [],
+        "inTabOrder": false,
+        "keyboardReachable": false
+      }
+    ]
+  },
+  "fix": {
+    "rule": "A scroll surface that overflows carries the focus and a name of its own; a surface that fits adds no stop to the Tab order.",
+    "code": "apps/desktop/src/useOverflowFocus.ts (overflowsHorizontally, useOverflowFocus, scrollSurfaceProps), used by the code block and the table wrapper in apps/desktop/src/Markdown.tsx.",
+    "name": "代码块（语言）for a code block, 表格 for a table.",
+    "ring": "markdown.css draws the focus ring of both surfaces inside their own edge, so the clipping cannot hide it."
+  },
+  "contracts": {
+    "test": "apps/desktop/test/markdown-scroll-surface.test.mjs (5 cases: the overflow rule, the focus props, no tab stop while it fits, both surfaces wired to the contract, both focus rings drawn).",
+    "before": "The file does not run on the code before the change: the module it imports does not exist there."
+  },
+  "pixels": {
+    "browser": "The session matrix (6) and the long-conversation matrix (6) are byte-identical to the published baselines: 12 of 12.",
+    "native": "The native WKWebView matrix (21 states) is byte-identical to the run before this change: 21 of 21.",
+    "narrow": "The narrow-window matrix: 0 of 87 states fail."
+  },
+  "reproduce": [
+    "cd apps/desktop && LIBRAVION_CHECK_BROWSER=<chrome> node harness/scroll-container-audit.mjs --out <dir>",
+    "cd apps/desktop && LIBRAVION_CHECK_BROWSER=<chrome> node harness/session-keyboard-check.mjs --url /harness/index.html?view=session --code=1 --pane .lr-md-pre --arrow ArrowRight --out <dir>/chromium.json",
+    "cd apps/desktop && swiftc -O harness/webkit-keyboard.swift -o /tmp/webkit-keyboard && /tmp/webkit-keyboard --url http://127.0.0.1:5173/harness/index.html?view=session --code=1 --pane .lr-md-pre --out <dir>/webkit.json"
+  ],
+  "table": {
+    "today": "The reading surface wraps the cells (white-space: pre-wrap) and breaks anywhere (overflow-wrap: anywhere on .lr-md), so the table never overflows and is not a scroll surface yet.",
+    "contract": "The focus contract is wired and covered by the test file.",
+    "measuredInTheBrowser": "Forcing the table to 2400 px makes the wrapper overflow: it takes the focus, carries the name 表格, and the arrow keys scroll it sideways (scrollLeft 0 to 600).",
+    "nativeEngine": "Not measured. The fixture table node is replaced while the probe measures it, so the forced width could not be kept and the surface could not be held in the overflowing state. Marked as pending."
+  },
+  "focusRing": {
+    "how": "harness/session-keyboard-check.mjs --shot <file> brings the surface into view, focuses it and photographs it.",
+    "what": "The ring is a 2 px outline drawn on the inner edge of the code block, so the overflow: hidden of the figure around it cannot clip it.",
+    "file": "scroll-surface-codeblock-focus.png"
+  }
+}

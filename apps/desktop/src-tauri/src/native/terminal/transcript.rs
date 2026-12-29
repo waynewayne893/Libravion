@@ -108,6 +108,17 @@ impl Transcript {
         Ok(())
     }
 
+    // The local owner drains each decoded block into a bounded history.
+    // A new block retains the UTF-8 and escape decoders. Leave the remote
+    // RPC lifetime cap unchanged and bound an unconsumed local buffer too.
+    #[cfg(target_os = "macos")]
+    pub(in crate::native) fn append_local(&mut self, out: &mut String, chunk: &[u8]) -> Result<()> {
+        if out.is_empty() {
+            self.consumed = 0;
+        }
+        self.append(out, chunk, false, false)
+    }
+
     pub(in crate::native) fn finish(&mut self, out: &mut String) {
         for decoder in [&mut self.stdout, &mut self.stderr] {
             if !decoder.suffix.is_empty() {

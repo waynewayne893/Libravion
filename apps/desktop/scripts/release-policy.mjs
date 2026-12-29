@@ -57,6 +57,7 @@ export function buildUpdaterManifest({
   sha256,
   schemaVersion,
   persistenceVersion,
+  macBuild,
   url,
 }) {
   const versionCheck = validateChannelVersion(channel, version)
@@ -73,7 +74,11 @@ export function buildUpdaterManifest({
   if (typeof signature !== 'string' || signature.trim().length === 0) {
     throw new Error('更新包签名不能为空')
   }
-  const expectedUrl = releaseDownloadUrl(version)
+  const mac = macBuild !== undefined
+  if (mac && (!Number.isSafeInteger(macBuild) || macBuild < 1 || macBuild > 9999999999)) {
+    throw new Error('无效的 Mac Build')
+  }
+  const expectedUrl = mac ? releaseDownloadUrl(version, 'Libravion.app.tar.gz') : releaseDownloadUrl(version)
   if (url !== expectedUrl) {
     throw new Error('更新包 URL 必须等于本仓库对应版本 Release 的 NSIS 安装包地址')
   }
@@ -84,7 +89,9 @@ export function buildUpdaterManifest({
     notes,
     pub_date: parsedDate.toISOString(),
     platforms: {
-      [INSTALLER_PLATFORM]: { signature: signature.trim(), url },
+      [mac ? 'darwin-aarch64' : INSTALLER_PLATFORM]: {
+        signature: signature.trim(), url, ...(mac ? { build: macBuild, sha256 } : {}),
+      },
     },
     commit,
     channel,

@@ -1,0 +1,79 @@
+/* The status label shares a flex row with the repository description. */
+.alpha2-github-card .alpha2-card-row > span.control-chip {
+  flex-shrink: 0;
+}
+
+.alpha2-github-card .github-evidence {
+  min-width: 0;
+  max-width: 100%;
+  font-size: var(--lr-type-12);
+  color: var(--sub);
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+
+.alpha2-github-card .github-evidence summary {
+  cursor: pointer;
+  color: var(--ink);
+  width: fit-content;
+  padding-block: 4px;
+}
+
+.alpha2-github-card .github-evidence-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: 8px;
+  padding-block: 6px;
+}
+
+.alpha2-github-card .github-evidence label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  gap: 5px;
+}
+
+.alpha2-github-card .github-evidence :is(input, select, textarea) {
+  box-sizing: border-box;
+  min-height: 32px;
+  min-width: 0;
+  width: 100%;
+  padding: 5px 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+}
+
+.alpha2-github-card .github-evidence textarea {
+  min-height: 5em;
+  resize: vertical;
+}
+
+.alpha2-github-card .github-note-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 8px;
+  width: 100%;
+}
+
+.alpha2-github-card .github-evidence :focus-visible {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 1px;
+}
+
+.alpha2-github-card .github-evidence :is(code, pre) {
+  display: block;
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.alpha2-github-card .alpha2-github-issues {
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

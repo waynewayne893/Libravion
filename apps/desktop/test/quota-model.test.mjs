@@ -1,3 +1,4 @@
+import { antigravityRestriction } from '../src/antigravityQuota.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
@@ -39,9 +40,9 @@ const view = (snapshot, extra = {}) => codexQuota({
   auth: null, host, nowMs, snapshot, previous: null, live: snapshot, error: '', ...extra,
 })
 
-test('six independent sources reject invented balances, IDE identity, and mixed-product credentials', () => {
+test('five independent sources reject invented balances, IDE identity, and mixed-product credentials', () => {
   assert.deepEqual(QUOTA_AGENTS.map(item => item.name),
-    ['Codex', 'Antigravity', 'DeepSeek Harness', 'MiniMax Code', 'Cursor', 'Grok Build'])
+    ['Codex', 'Antigravity', 'DeepSeek Harness', 'MiniMax Code', 'Grok Build'])
   const state = {
     connected: true, safeToStart: true, blocked: false, authState: 'verified',
     install: { available: true, cliKind: 'grok', ideDetected: true },
@@ -63,11 +64,11 @@ test('six independent sources reject invented balances, IDE identity, and mixed-
     assert.equal(result.allowed, null)
     assert.doesNotMatch(JSON.stringify(result), /99|x\*\*\*/)
     assert.equal(result.state, id === 'antigravity' ? 'unavailable' : 'unsupported')
-    if (['cursor-agent', 'grok-build'].includes(id)) {
+    if (id === 'grok-build') {
       assert.notEqual(result.connection, '已连接')
       assert.equal(result.account, '未确认')
       assert.deepEqual(result.models, [])
-      assert.doesNotMatch(result.hint, id === 'cursor-agent' ? /Grok/ : /Cursor/)
+      assert.doesNotMatch(result.hint, /Cursor/)
     }
     if (id === 'minimax-code') assert.equal(result.billing, '订阅套餐')
   }
@@ -217,4 +218,142 @@ test('malformed or incomplete values cannot appear as money, a free plan, an unk
   assert.equal(sparse.quota.buckets[0].primary.remainingPercent, 0)
   assert.equal(view(sparse).allowed, null)
   assert.equal(codexFailureDetail({ kind: '__proto__' }), '未取得结果')
+})
+
+test('AGY quota needs a current personal connection, timestamp and unexpired window', () => {
+  const data = { ...host, previewSnapshot: { sessions: [], agents: { antigravity: {
+    connected: true, blocked: false, safeToStart: true, install: { isolation: { quotaAllowed: true } },
+    runtime: 'agy-fixture',
+    quota: { status: 'ok', sampledAt: at, runtimeId: 'agy-fixture', detail: 'private stale text', buckets: [
+      { group: 'Gemini Models', bucketId: 'weekly', window: 'weekly', disabled: false,
+        remainingPercent: 60, usedPercent: 40, resetTime: new Date(nowMs + 20000).toISOString() },
+    ] },
+  } } } }
+  const project = (offset = 0) => previewQuota('antigravity', data, null, nowMs + offset)
+  assert.match(project().hint, /weekly 重置于/)
+  assert.match(project().title, /60%/)
+  assert.doesNotMatch(project().title, /private/)
+  const agent = data.previewSnapshot.agents.antigravity
+  const reading = agent.quota
+  for (const bad of [{ runtimeId: 'old' }, { runtimeId: undefined }, { buckets: [] }, { status: 'partial' },
+    { buckets: [...reading.buckets, ...reading.buckets] },
+    { buckets: [{ ...reading.buckets[0], usedPercent: 2 }] }, { buckets: [{ ...reading.buckets[0], disabled: true }] }]) {
+    agent.quota = { ...reading, ...bad }
+    assert.equal(project().state, 'failed')
+    assert.doesNotMatch(project().title, /60%|private/)
+  }
+  agent.quota = reading
+  for (const offset of [-1, 20000, LIVE_MS]) {
+    assert.equal(project(offset).state, 'expired')
+    assert.doesNotMatch(project(offset).title, /60%/)
+  }
+  data.previewSnapshot.agents.antigravity.install.isolation.quotaAllowed = false
+  assert.equal(project().state, 'unavailable')
+  assert.ok(project().readBlock)
+})
+
+test('previewQuota surfaces opted-in live AGY quota and verified handshake without inferring an account', () => {
+  const agyLive = previewQuota('antigravity', {
+    ...host,
+    previewSnapshot: {
+      schema: 1, mode: 'persistent-preview', closed: false, storeError: null,
+      agents: {
+        antigravity: {
+          label: 'Antigravity', connected: true, connecting: false, blocked: false, safeToStart: true,
+          install: { isolation: { quotaAllowed: true } },
+          runtime: 'agy-session',
+          quota: { status: 'ok', sampledAt: at, runtimeId: 'agy-session', buckets: [
+            { group: 'Gemini Models', bucketId: 'w', window: 'weekly', disabled: false, remainingPercent: 75, usedPercent: 25 },
+            { group: 'Gemini Models', bucketId: '5h', window: '5h', disabled: false, remainingPercent: 0.01, usedPercent: 99.99 },
+            { group: 'Claude and GPT models', bucketId: 'w', window: 'weekly', disabled: true, remainingPercent: null, usedPercent: null },
+            { group: 'Claude and GPT models', bucketId: '5h', window: '5h', disabled: false, remainingPercent: 0, usedPercent: 100 },
+          ] },
+        },
+      },
+      sessions: [],
+    },
+    manifests: [{ agentId: 'antigravity', availability: 'ready', models: [] }],
+  }, null, nowMs)
+  assert.equal(agyLive.state, 'live')
+  assert.equal(agyLive.status, '已核对（分组保护）')
+  assert.match(agyLive.title, /75%/)
+  assert.match(agyLive.title, /<0\.1%/)
+  assert.match(agyLive.title, /已禁用/)
+  assert.match(agyLive.title, /额度已耗尽/)
+  assert.equal(agyLive.allowed, null)
+
+  const cursorVerified = previewQuota('grok-build', {
+    ...host,
+    previewSnapshot: {
+      schema: 1, mode: 'persistent-preview', closed: false, storeError: null,
+      agents: {
+        'cursor-agent': {
+          label: 'Cursor', connected: true, connecting: false, blocked: false, safeToStart: true,
+          install: { available: true, verifiedProduct: 'cursor-agent' },
+          quota: { status: 'unavailable', buckets: [] },
+        },
+      },
+      sessions: [],
+    },
+    manifests: [{ agentId: 'grok-build', availability: 'ready', models: [] }],
+  }, null, nowMs)
+  assert.equal(cursorVerified.connection, '已握手')
+  assert.equal(cursorVerified.status, '不支持查询')
+
+  const cursorLegacy = previewQuota('grok-build', {
+    ...host,
+    previewSnapshot: {
+      schema: 1, mode: 'persistent-preview', closed: false, storeError: null,
+      agents: {
+        'cursor-agent': {
+          label: 'Cursor', connected: true, connecting: false, blocked: false, safeToStart: true,
+          install: { available: true },
+          quota: { status: 'unavailable', buckets: [] },
+        },
+      },
+      sessions: [],
+    },
+    manifests: [],
+  }, null, nowMs)
+  assert.equal(cursorLegacy.connection, '未确认独立连接')
+})
+test('a zero, disabled or stale model group is local to its runtime, window and exact model family', () => {
+  const bucket = { group: 'Claude and GPT models', bucketId: 'weekly', window: 'weekly',
+    disabled: false, remainingPercent: 0, usedPercent: 100, resetTime: new Date(nowMs + 9000).toISOString() }
+  const state = { connected: true, connecting: false, blocked: false, safeToStart: true, runtime: 'one',
+    install: { isolation: { quotaAllowed: true } },
+    quota: { status: 'ok', runtimeId: 'one', sampledAt: at, buckets: [bucket] } }
+  const hint = (model = 'gpt-sample', time = nowMs) => antigravityRestriction(state, model, time)
+  assert.match(hint(), /额度已耗尽/)
+  assert.match(hint('claude-sample'), /额度已耗尽/)
+  assert.equal(hint('gemini-sample'), '')
+  assert.equal(hint('claude'), '')
+  assert.equal(hint(undefined, nowMs + 9000), '')
+  assert.equal(hint(undefined, nowMs - 1), '')
+  state.quota.runtimeId = 'other'
+  assert.equal(hint(), '')
+  state.quota.runtimeId = 'one'
+  Object.assign(bucket, { disabled: true, usedPercent: null, remainingPercent: null, resetTime: null })
+  assert.match(hint(), /已禁用/)
+  assert.equal(hint(undefined, nowMs + LIVE_MS), '')
+  state.install.isolation.quotaAllowed = false
+  assert.equal(hint(), '')
+})
+
+test('unresolved personal ACP owners quarantine even a stale ready receipt across all four slots', () => {
+  for (const [id,key] of [['antigravity','antigravity'],['minimax-code','minimax-code'],
+    ['deepseek-harness','dsh'],['grok-build','cursor-agent']]) {
+    const previewSnapshot = { sessions:[], agents:{ [key]: {
+      connected:true, connecting:false, blocked:false, safeToStart:true, authState:'verified',
+      runtime:'old', install:{ available:true, isolation:{ quotaAllowed:true } },
+      macLifecycle:{ authorized:true, phase:'unconfirmed' },
+    } } }
+    const view = previewQuota(id, { noProviderMode:false, previewSnapshot, manifests }, null, nowMs)
+    assert.equal(view.connection, '退出待核对')
+    assert.equal(view.allowed, null)
+    assert.equal(view.status, '额度未知')
+    assert.match(view.readBlock, /Agent 与账户/)
+    assert.deepEqual(view.models, [])
+    assert.equal(previewQuota(id, { noProviderMode:true, previewSnapshot, manifests }, null, nowMs).connection, '离线')
+  }
 })

@@ -1,0 +1,165 @@
+import { isLegacyGrok } from '../productAgents.ts'
+import { invoke } from '@tauri-apps/api/core'
+import { conversationText } from '../conversationText.ts'
+import { agents, roleNames, type Agent, type Command, type Destination, type Definition, type DispatchPreview, type Flow,
+  type Proposal, type Ref, type Summary, type NotePage, type NotePick } from './contract.ts'
+import { kinds, layers, limits, policyFields, validNotes } from './model.ts'
+
+export type Mutation = Extract<Command, { op: 'control' | 'node' | 'delegate' | 'isolate' }>
+
+const ask = <T>(projectId: number, request: Command) => invoke<T>('workflow_request', { projectId, request })
+const int = (n: number) => Number.isSafeInteger(n) && n >= 0
+const text = (value: unknown) => typeof value === 'string'
+const texts = (value: unknown) => Array.isArray(value) && value.every(text)
+const agent = (value: Agent | null) => value === null || agents.includes(value) || isLegacyGrok(value)
+const runStates = ['draft', 'active', 'paused', 'stopping', 'stopped', 'done', 'failed', 'unknown']
+const nodeStates = ['pending', 'running', 'submitted', 'waiting', 'done', 'failed', 'blocked', 'unknown', 'stopped']
+
+function check(condition: unknown): asserts condition {
+  if (!condition) throw new Error('Invalid workflow response')
+}
+
+function checkSummary(row: Summary, projectId: number) {
+  check(row && row.projectId === projectId && int(row.id) && row.id > 0 && int(row.revision) &&
+    row.revision > 0 && text(row.name) && runStates.includes(row.state) && int(row.updatedAt) &&
+    (row.unavailable === undefined || (row.unavailable === true && row.state === 'unknown')))
+}
+
+function checkDefinition(def: Definition) {
+  check(def && text(def.name) && text(def.goal) && def.policy &&
+    policyFields.every(([key]) => int(def.policy[key])) && Array.isArray(def.nodes) &&
+    def.nodes.length && def.nodes.length <= limits.nodes)
+  check(def.policy.delegation === undefined || typeof def.policy.delegation === 'boolean')
+  for (const node of def.nodes) {
+    check(node && text(node.id) && /^[A-Za-z][A-Za-z0-9_-]{0,39}$/.test(node.id) &&
+      Object.hasOwn(kinds, node.kind) && agent(node.agent) && texts(node.dependsOn) &&
+      text(node.title) && text(node.goal) && text(node.context) && text(node.acceptance) &&
+      int(node.priority) && validNotes(node.projectNotes) && (!node.projectNotes?.length || node.kind === 'agent') &&
+      texts(node.links) && (node.role == null || Object.hasOwn(roleNames, node.role)) &&
+      (node.fallback == null || agent(node.fallback)) && (node.blindPeer == null || text(node.blindPeer)))
+  }
+  check(layers(def.nodes))
+}
+
+// The IPC type alone cannot bind a receipt to its project, workflow and node.
+// Reject incomplete or unrelated responses instead of inferring a state.
+function checked(flow: Flow, projectId: number, id?: number): Flow {
+  checkSummary(flow, projectId)
+  check(!flow.unavailable)
+  check(id === undefined || flow.id === id)
+  checkDefinition(flow.definition)
+  check(Array.isArray(flow.nodes) && flow.nodes.length === flow.definition.nodes.length &&
+    int(flow.usedAgentTurns) && (flow.expiresAt === null || int(flow.expiresAt)) &&
+    texts(flow.controls) && Array.isArray(flow.events))
+  const remaining = new Set(flow.definition.nodes.map(node => node.id))
+  for (const node of flow.nodes) {
+    check(node && remaining.delete(node.id) && nodeStates.includes(node.state) &&
+      text(node.detail) && int(node.attempt) && text(node.result) && texts(node.evidence) &&
+      (node.requestId === null || text(node.requestId)) && (node.sessionId === null || text(node.sessionId)) &&
+      texts(node.allowed) && (node.isolated === undefined || (node.state === 'unknown' && typeof node.isolated === 'boolean')))
+    if (node.routes !== undefined) {
+      check(Array.isArray(node.routes) && node.routes.length <= agents.length &&
+        new Set(node.routes.map(r => r.agent)).size === node.routes.length)
+      for (const r of node.routes) check(r && agents.includes(r.agent) && ['acp','app-server'].includes(r.protocol) &&
+        [r.active, r.unknown, r.replies, r.failures].every(int) && r.replies + r.failures <= 32 &&
+        (r.meanMs === null || int(r.meanMs)) && typeof r.preferred === 'boolean' && (r.blocked === null || text(r.blocked)))
+    }
+    if (node.rework !== undefined) check(Array.isArray(node.rework) && node.rework.every(r => text(r.source) &&
+      texts(r.affected) && r.affected.includes(r.source) && r.affected.includes(node.id)))
+    if (node.proposals !== undefined) check(Array.isArray(node.proposals) && node.proposals.every(p =>
+      text(p.before) && /^[0-9a-f]{64}$/.test(p.digest) && p.child?.kind === 'agent' && p.child.agent === null &&
+      p.child.role === 'executor' && p.child.dependsOn.length === 1 && p.child.dependsOn[0] === node.id &&
+      [p.child.title, p.child.goal, p.child.acceptance].every(text)))
+  }
+  for (const event of flow.events) {
+    check(event && int(event.seq) && int(event.time) && text(event.label) && int(event.attempt) &&
+      (event.nodeId === null || text(event.nodeId)) && agent(event.agent) && texts(event.evidence) &&
+      (event.result === undefined || text(event.result)) &&
+      (event.requestId == null || text(event.requestId)) && (event.sessionId == null || text(event.sessionId)) &&
+      (nodeStates.includes(event.state) || runStates.includes(event.state)))
+  }
+  return flow
+}
+
+export async function list(projectId: number) {
+  const rows = await ask<Summary[]>(projectId, { op: 'list' })
+  check(Array.isArray(rows))
+  for (const item of rows) checkSummary(item, projectId)
+  check(new Set(rows.map(item => item.id)).size === rows.length)
+  return rows
+}
+
+export async function read(projectId: number, id: number) {
+  return checked(await ask<Flow>(projectId, { op: 'read', id }), projectId, id)
+}
+
+export async function propose(projectId: number, goal: string) {
+  const proposal = await ask<Proposal>(projectId, { op: 'propose', goal })
+  checkDefinition(proposal.definition)
+  check(texts(proposal.reasons))
+  if (proposal.parallelItems !== undefined) {
+    const items = proposal.parallelItems
+    const tasks = proposal.definition.nodes.filter(node => node.kind === 'agent')
+    check(texts(items) && items.length >= 2 && items.length <= 6 &&
+      tasks.length === items.length && proposal.definition.policy.parallel === 1 &&
+      tasks.every((node, i) => node.id === items[i] && !node.blindPeer &&
+        (i === 0 || node.dependsOn.includes(items[i - 1]!))))
+  }
+  return proposal
+}
+
+export async function save(projectId: number, prior: Ref | null, definition: Definition) {
+  const flow = checked(await ask<Flow>(projectId, { op: 'save', prior, definition }), projectId, prior?.id)
+  check(flow.state === 'draft' && (!prior || flow.revision > prior.revision))
+  return flow
+}
+
+export async function change(projectId: number, request: Mutation) {
+  const result = await ask<Flow | null>(projectId, request)
+  if (request.op === 'control' && request.action === 'delete') {
+    check(result === null)
+    return null
+  }
+  check(result && result.revision >= request.flow.revision)
+  return checked(result, projectId, request.flow.id)
+}
+
+export async function readNotes(projectId: number, item: NotePick) {
+  check(validNotes([item]))
+  const result = await ask<{ projectId: number; item: NotePick; text: string }>(projectId, { op: 'readNote', item })
+  check(result && result.projectId === projectId && validNotes([result.item]) &&
+    result.item.id === item.id && result.item.version === item.version && result.item.mode === item.mode &&
+    result.item.stamp === item.stamp && text(result.text) && result.text.trim() &&
+    result.text.length <= 24576 && conversationText(result.text) === result.text)
+  return result.text
+}
+
+export async function projectNotes(projectId: number, query: string, offset: number) {
+  const page = await ask<NotePage>(projectId, { op: 'projectNotes', query, offset })
+  check(page && page.projectId === projectId && page.offset === offset && typeof page.more === 'boolean' &&
+    Array.isArray(page.items) && page.items.length <= 12 && (!page.more || page.items.length === 12))
+  for (const item of page.items) {
+    check(item && int(item.updatedAt) && validNotes([{ id: item.id, version: item.version, stamp: item.stamp, mode: 'full' }]) &&
+      [item.category, item.source, item.body, item.extract].every(value =>
+        typeof value === 'string' && value.trim().length && value.length <= 8192 && conversationText(value) === value))
+  }
+  check(new Set(page.items.map(item => item.id)).size === page.items.length)
+  return page
+}
+
+export async function preview(projectId: number, flow: Ref, nodeId: string, sessionId: string, agent: Agent, target?: Destination) {
+  const result = await ask<DispatchPreview>(projectId, { op: 'preview', flow, nodeId, sessionId, ...(target && { target }) })
+  check(result && result.sessionId === sessionId && result.agent === agent &&
+    text(result.digest) && /^[0-9a-f]{64}$/.test(result.digest) && text(result.prompt) && result.prompt.trim() &&
+    (result.reviewInputs === undefined || result.reviewInputs === true) &&
+    (result.sharedAgentInput === undefined || (result.reviewInputs === true && typeof result.sharedAgentInput === 'boolean')) &&
+    conversationText(result.prompt) === result.prompt)
+  return target ? { ...result, target } : result
+}
+
+// Only the host's short public messages may be shown. Transport errors may
+// contain a command, a path or a raw response body.
+export function problem(error: unknown, fallback: string) {
+  return typeof error === 'string' && /^[\u3400-\u9fff][^\n\r<>]{0,180}$/.test(error)
+    ? error : fallback
+}

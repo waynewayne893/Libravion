@@ -1,6 +1,7 @@
 //! Process-wide provider start counters and the unified no-provider GUI test switch.
 //!
-//! The switch is an operator/CI environment variable read by the Rust host only
+//! An app on a read-only Mac volume always runs in this mode. Otherwise
+//! the switch is an operator/CI environment variable read by the Rust host only
 //! (never a WebView request field): `LIBRAVION_GUI_NO_PROVIDER=1` disables all
 //! automatic provider initialization and refuses any Codex / ACP provider start
 //! so an isolated GUI smoke can prove zero provider starts for Codex, DSH, AGY.
@@ -21,6 +22,10 @@ pub fn no_provider_mode_from(value: Option<&str>) -> bool {
 }
 
 pub fn no_provider_mode() -> bool {
+    #[cfg(target_os = "macos")]
+    if crate::mac_desktop::image_preview() {
+        return true;
+    }
     no_provider_mode_from(std::env::var("LIBRAVION_GUI_NO_PROVIDER").ok().as_deref())
 }
 

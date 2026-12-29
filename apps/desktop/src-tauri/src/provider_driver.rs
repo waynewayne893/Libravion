@@ -23,8 +23,13 @@ pub(crate) enum Provider {
     Antigravity,
     #[serde(rename = "minimax-code")]
     MiniMaxCode,
-    Cursor,
     GrokBuild,
+    // Read historical workflow identities without rewriting the original key
+    // or making either alias an addressable provider.
+    #[serde(rename = "cursor")]
+    LegacyCursor,
+    #[serde(rename = "cursor-agent")]
+    LegacyCursorAgent,
 }
 
 impl Provider {
@@ -35,19 +40,20 @@ impl Provider {
             Self::DeepSeekHarness => Ok(Auth::DeepSeekHarness),
             Self::Antigravity => Ok(Auth::Antigravity),
             Self::MiniMaxCode => Ok(Auth::MiniMaxCode),
-            Self::Cursor | Self::GrokBuild => Err(UNSUPPORTED.into()),
+            Self::LegacyCursor | Self::LegacyCursorAgent | Self::GrokBuild => Err(UNSUPPORTED.into()),
         }
     }
-    fn acp(self) -> Ipc<native_preview::PreviewAgent> {
+    pub(crate) fn acp(self) -> Ipc<native_preview::PreviewAgent> {
         use native_preview::PreviewAgent as Agent;
         match self {
             Self::DeepSeekHarness => Ok(Agent::Dsh),
             Self::Antigravity => Ok(Agent::Antigravity),
             Self::MiniMaxCode => Ok(Agent::MiniMaxCode),
-            // The historical cursor-agent ledger may contain either CLI.
-            // It remains available for local history only.
-            Self::Cursor => Ok(Agent::CursorAgent),
-            Self::Codex | Self::GrokBuild => Err(UNSUPPORTED.into()),
+            // Also used by workflow admission. Never expose the historical
+            // ledger as an executable workflow destination.
+            Self::Codex | Self::GrokBuild | Self::LegacyCursor | Self::LegacyCursorAgent => {
+                Err(UNSUPPORTED.into())
+            }
         }
     }
 }
@@ -82,11 +88,14 @@ enum Operation {
         request: agent_account::Request,
     },
     Status {},
+    ReconnectLost {},
     AutoStart {},
     Connect {},
     Disconnect {
         runtime_id: Option<String>,
     },
+    #[cfg(target_os = "macos")]
+    ReconcileExit { ticket: String },
     New {},
     NewInProject {
         project_id: i64,
@@ -103,6 +112,7 @@ enum Operation {
     RecheckConfig {
         id: String,
     },
+    RenameLocalSession { edit: native_preview::LocalRename },
     SessionLifecycle {
         id: String,
         action: native_preview::LifecycleAction,
@@ -115,6 +125,7 @@ enum Operation {
     },
     Send {
         turn: Turn,
+        workflow: Option<crate::workflow::Binding>,
     },
     Cancel {
         binding: Cancellation,
@@ -122,7 +133,7 @@ enum Operation {
     Reconcile {
         target: Recovery,
     },
-    Quota {},
+    Quota { expected_runtime: Option<String> },
     // Retain the separately contained Windows DSH transport until its native
     // persistence and cancellation proofs can be migrated without loss.
     WindowsDsh {
@@ -165,9 +176,11 @@ enum Recovery {
 
 enum Route {
     Access,
+    ReconnectLost,
     Auth(agent_auth::Request),
     Codex(codex::Command),
     Acp(Option<Provider>, native_preview::Request),
+    WorkflowAcp(Provider, native_preview::Request, crate::workflow::Binding),
     WindowsDsh(dsh_live::Request),
 }
 
@@ -203,8 +216,9 @@ impl Request {
                 Some(Codex),
                 Op::Send {
                     turn: Turn::AppServer { input },
+                    workflow,
                 },
-            ) => Route::Codex(Native::Send(input)),
+            ) => Route::Codex(Native::Send(input, workflow)),
             (
                 Some(Codex),
                 Op::Cancel {
@@ -222,21 +236,36 @@ impl Request {
                 },
             ) => Route::Codex(Native::Reconcile(runtime_id, session)),
             (None, Op::Status {}) => Route::Acp(None, Acp::Status {}),
+            (None, Op::ReconnectLost {}) => Route::ReconnectLost,
             (None, Op::AutoStart {}) => Route::Acp(None, Acp::AutoStart {}),
             (Some(DeepSeekHarness), Op::WindowsDsh { request }) => Route::WindowsDsh(request),
             (Some(id), op) => {
-                let agent = id.acp()?;
-                if id == Cursor
-                    && !matches!(
+                let agent = if id == GrokBuild {
+                    // The Mac host still requires explicit opt-in and the pinned
+                    // CLI. A handshake grants no login, catalog or turn rights.
+                    let personal = match &op {
+                        #[cfg(target_os = "macos")]
+                        Op::Connect {} | Op::ReconcileExit { .. } => true,
+                        _ => false,
+                    };
+                    if !personal && !matches!(
                         op,
-                        Op::SessionLifecycle { .. } | Op::Disconnect { .. } | Op::Cancel { .. }
-                    )
-                {
-                    return Err(UNSUPPORTED.into());
-                }
+                        Op::SessionLifecycle { .. } | Op::RenameLocalSession { .. }
+                        | Op::Disconnect { .. } | Op::Cancel { .. }
+                    ) {
+                        return Err(UNSUPPORTED.into());
+                    }
+                    native_preview::PreviewAgent::CursorAgent
+                } else {
+                    id.acp()?
+                };
+                let provider_owner = id;
                 let request = match op {
                     Op::Connect {} => Acp::Connect { agent },
                     Op::Disconnect { runtime_id: None } => Acp::Disconnect { agent },
+                    #[cfg(target_os = "macos")]
+                    Op::ReconcileExit { ticket } if ticket.len() == 64 && ticket.bytes().all(|b| b.is_ascii_hexdigit()) =>
+                        Acp::ReconcileExit { agent, ticket },
                     Op::New {} => Acp::New { agent },
                     Op::NewInProject { project_id } => Acp::NewInProject { agent, project_id },
                     Op::List {} => Acp::List { agent },
@@ -248,7 +277,8 @@ impl Request {
                         value,
                     },
                     Op::RecheckConfig { id } => Acp::RecheckConfig { agent, id },
-                    Op::Quota {} => Acp::Quota { agent },
+                    Op::Quota { expected_runtime } => Acp::Quota { agent, expected_runtime },
+                    Op::RenameLocalSession { edit } => Acp::RenameLocalSession { agent, edit },
                     Op::SessionLifecycle {
                         id,
                         action,
@@ -273,13 +303,20 @@ impl Request {
                                 text,
                                 selection,
                             },
-                    } => Acp::Send {
-                        agent,
-                        id,
-                        request,
-                        text,
-                        selection,
-                    },
+                        workflow,
+                    } => {
+                        let cmd = Acp::Send {
+                            agent,
+                            id,
+                            request,
+                            text,
+                            selection,
+                        };
+                        if let Some(binding) = workflow {
+                            return Ok(Route::WorkflowAcp(provider_owner, cmd, binding));
+                        }
+                        cmd
+                    }
                     Op::Cancel {
                         binding: Cancellation::Acp { id, request },
                     } => Acp::Cancel { agent, id, request },
@@ -327,6 +364,7 @@ impl Route {
         match self {
             Self::Codex(codex::Command::Connect) => Some(Some(Provider::Codex)),
             Self::Acp(id, _) => Some(*id),
+            Self::WorkflowAcp(id, ..) => Some(Some(*id)),
             Self::WindowsDsh(_) => Some(Some(Provider::DeepSeekHarness)),
             _ => None,
         }
@@ -344,7 +382,11 @@ impl Route {
                 .await
                 .map_err(Value::String),
             Self::Codex(command) => codex::AppServer::execute(app, command, stream).await,
+            Self::ReconnectLost => acp::reconnect_lost(app).await,
             Self::Acp(_, command) => acp::Acp::execute(app, command, stream).await,
+            Self::WorkflowAcp(_, command, binding) => {
+                acp::send_workflow(app, command, stream, binding).await
+            }
             Self::WindowsDsh(command) => acp::WindowsDsh::execute(app, command, stream).await,
         }
     }

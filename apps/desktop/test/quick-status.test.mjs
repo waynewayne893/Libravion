@@ -105,3 +105,27 @@ test('quick task counts come from known sessions and pending decisions', () => {
   assert.equal(unknown.codex.tasks.known, false)
   assert.equal(unknown.codex.tasks.label, '任务状态暂不可用')
 })
+
+test('the Mac dock names unresolved owners and cannot reuse a prior ready catalog or balance', () => {
+  const id = 'antigravity'
+  const manifest = { ...manifests[0], agentId: id, displayName: 'Antigravity' }
+  for (const [phase, label] of [
+    ['owned', '进程仍在运行'], ['unknown', '退出状态未知'], ['failed', '连接失败'], ['unconfirmed', '退出待核对'],
+  ]) {
+    const status = buildQuickStatuses({
+      accountHost: { macConnection:'available', noProviderMode:false },
+      manifests:[manifest], sessions:[], pendingDecisions:[], nowMs:1900000000,
+      preview: { sessions:[], agents: { [id]: {
+        connected:false, safeToStart:phase === 'failed', blocked:phase !== 'failed',
+        install:{ available:true }, macLifecycle:{ phase, authorized:true },
+      } } },
+    }).antigravity
+    assert.equal(status.connectionLabel, label)
+    assert.equal(status.connectionTone, 'is-blocked')
+    assert.match(status.connectionReason, /Agent 与账户/)
+    assert.equal(status.quotaLabel, '未知')
+    assert.deepEqual(status.quotaLines, [])
+    assert.equal(status.modelCount, 0)
+    assert.equal(status.tasks.running, 0)
+  }
+})

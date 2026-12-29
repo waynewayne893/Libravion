@@ -15,6 +15,10 @@ export const isAppearance = (value: unknown): value is Appearance =>
 export const nativeMac = () => typeof window !== 'undefined' &&
   (window as Window & { __LIBRAVION_MAC__?: boolean }).__LIBRAVION_MAC__ === true
 
+// Display hint only. Native startup and IPC independently enforce the boundary.
+export const imagePreview = () => nativeMac() &&
+  (window as Window & { __LIBRAVION_IMAGE_PREVIEW__?: boolean }).__LIBRAVION_IMAGE_PREVIEW__ === true
+
 const key = 'libravion.theme'
 const systemAppearance = () => typeof window !== 'undefined' ? window.matchMedia?.('(prefers-color-scheme: light)') : undefined
 function readPreference(): Appearance {
@@ -81,7 +85,7 @@ export function useAppearance() {
 export function AppearanceControl({ mode, onChange }: { mode: Appearance; onChange: (next: Appearance) => void }) {
   return <div role="group" aria-label="外观主题" className="appearance-options">
     {appearanceOptions.map(({ id, label, Icon }) =>
-      <button type="button" aria-pressed={mode === id} key={id} onClick={() => onChange(id)}>
+      <button tabIndex={0} type="button" aria-pressed={mode === id} key={id} onClick={() => onChange(id)}>
         <Icon size={16} aria-hidden="true" />{label}
       </button>)}
   </div>

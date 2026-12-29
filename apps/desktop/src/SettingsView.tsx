@@ -69,7 +69,7 @@ export function SettingsView({
         {SETTINGS_TABS.map(item => {
           const Icon = item.icon
           return (
-            <button
+            <button tabIndex={0}
               key={item.id}
               type="button"
               className={tab === item.id ? 'is-active' : ''}
@@ -91,10 +91,10 @@ export function SettingsView({
               <div className="alpha2-card-row">
                 <div>
                   <strong>外观主题</strong>
-                  <small>选择 Deep Space Flight Deck 的显示方式。</small>
+                  <small>选择 Meridian Atelier 的显示方式。</small>
                 </div>
                 {appearance && onAppearance ? <AppearanceControl mode={appearance} onChange={onAppearance} /> :
-                <button type="button" className="control-chip" onClick={onToggleTheme}>
+                <button tabIndex={0} type="button" className="control-chip" onClick={onToggleTheme}>
                   当前：{light ? '浅色' : '深色'}（点击切换）
                 </button>}
               </div>
@@ -231,7 +231,7 @@ export function SettingsView({
                 <h2>开发者诊断</h2>
                 <p>查看运行状态和权限检查结果。分享诊断包前请先核对内容。</p>
               </div>
-              <button type="button" className="primary control-chip" onClick={onCopyDiagnosticBundle}>
+              <button tabIndex={0} type="button" className="primary control-chip" onClick={onCopyDiagnosticBundle}>
                 <Copy size={13} />
                 复制诊断包
               </button>

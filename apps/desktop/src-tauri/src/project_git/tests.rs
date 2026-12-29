@@ -3,10 +3,11 @@
 use super::{
     context_reference,
     git::GIT,
+    journal::{Journal, Phase, Scope, INTERRUPT},
     repository::Repository,
     shadow::Snapshot,
     worktree::{bind, publish, Plan},
-    Fault, Request,
+    Decision, Fault, Request,
 };
 use crate::store::{Edit, Store};
 use std::{
@@ -123,9 +124,395 @@ impl Fixture {
         }
     }
 
+    fn scope(&self) -> Scope<'_> {
+        Scope {
+            data: self._base.path(),
+            project: 1,
+            bound: self.bound,
+        }
+    }
+
     fn repo(&self) -> Repository {
         Repository::bound(&self.db, 1, Some(self.bound)).unwrap().1
     }
+}
+
+// Inject at a completed rename, drop the shadow and its handles, then reopen
+// the database like a new desktop process. A counter alone cannot prove what
+// made it to disk.
+fn interrupted(at: Phase) -> Fixture {
+    let f = Fixture::new();
+    let repo = f.repo();
+    let plan = Plan::create(&repo, "review").unwrap();
+    let scan = Snapshot::capture(&repo).unwrap();
+    INTERRUPT.set(Some(at));
+    let result = publish(f.scope(), &repo, &scan, &plan);
+    INTERRUPT.set(None);
+    assert!(matches!(result, Err(Fault::Partial)), "{at:?}");
+    drop(scan);
+    drop(repo);
+    let Fixture {
+        _base,
+        root,
+        db,
+        bound,
+        sha,
+    } = f;
+    drop(db);
+    let db = Store::open(&_base.path().join("test.sqlite")).unwrap();
+    Fixture {
+        _base,
+        root,
+        db,
+        bound,
+        sha,
+    }
+}
+
+#[test]
+fn project_git_reopens_each_interrupted_boundary_and_only_finishes_the_missing_moves() {
+    use Phase::*;
+    for (stop, expected) in [
+        (Prepared, [false, false, false, false]),
+        (Locked, [true, false, false, false]),
+        (Branched, [false, true, false, false]),
+        (CheckedOut, [false, true, true, false]),
+        (Published, [false, true, true, true]),
+    ] {
+        let mut f = interrupted(stop);
+        let repo = f.repo();
+        let paths = [
+            f.root.join(".git/refs/heads/review.lock"),
+            f.root.join(".git/refs/heads/review"),
+            f.root.with_file_name("合成 repo-review"),
+            f.root.join(".git/worktrees/review"),
+        ];
+        let index = fs::read(f.root.join(".git/index")).unwrap();
+        let facts = || paths.each_ref().map(|file| file.exists());
+        assert_eq!(facts(), expected, "{stop:?}");
+        let pending = Journal::load(f.scope(), &repo).unwrap().unwrap();
+        let scan = Snapshot::capture(&repo).unwrap();
+        let review = pending.review(f.scope(), &repo, Some(&scan)).unwrap();
+        let view = serde_json::to_value(&review).unwrap();
+        assert_eq!(review.phase, Some(stop), "{view}");
+        assert!(review.can_finish, "{view}");
+        assert_eq!(review.can_clear, matches!(stop, Prepared | Published));
+        assert_eq!(view["branch"], "review");
+        assert_eq!(view["commit"], f.sha);
+        assert!(!view.to_string().contains("/private/"));
+        for (key, present) in ["lock", "reference", "checkout", "registration"]
+            .into_iter()
+            .zip(expected)
+        {
+            assert_eq!(
+                view[key],
+                if present { "verified" } else { "missing" },
+                "{stop:?}"
+            );
+        }
+        // Neither inspection nor a cancelled native confirmation advances a move.
+        let (_, detail, _) = pending
+            .confirmation(&repo, &review, Decision::Finish)
+            .unwrap();
+        assert!(detail.contains("review") && detail.contains(&f.sha));
+        let other = Plan::create(&repo, "unrelated").unwrap();
+        assert!(matches!(
+            publish(f.scope(), &repo, &scan, &other),
+            Err(Fault::Partial)
+        ));
+        assert!(pending
+            .check(f.scope(), &repo, &scan, &"f".repeat(64), Decision::Finish)
+            .is_err());
+        if !review.can_clear {
+            assert!(pending
+                .check(f.scope(), &repo, &scan, &review.snapshot, Decision::Clear)
+                .is_err());
+        }
+        assert_eq!(facts(), expected);
+        assert_eq!(f.repo().path, f.root);
+        let confirmed = Snapshot::capture(&repo).unwrap();
+        let verified = pending
+            .check(
+                f.scope(),
+                &repo,
+                &confirmed,
+                &review.snapshot,
+                Decision::Finish,
+            )
+            .unwrap();
+        let next = pending.advance(&repo, verified.phase.unwrap()).unwrap();
+        assert_eq!(facts(), [false, true, true, true]);
+        assert_eq!(fixture_git(&next.path, &["rev-parse", "HEAD"]), f.sha);
+        assert_eq!(fs::read(next.path.join("README.md")).unwrap(), b"offline\n");
+        Snapshot::capture(&next).unwrap().report.writable().unwrap();
+        bind(&mut f.db, 1, f.bound, &next).unwrap();
+        // Crash after the SQL commit but before the receipt is retired.
+        let (folder, bound) = Repository::bound(&f.db, 1, None).unwrap();
+        let scope = Scope {
+            bound: folder.bound_at_ms,
+            ..f.scope()
+        };
+        let resumed = Journal::load(scope, &bound).unwrap().unwrap();
+        let current = Snapshot::capture(&bound).unwrap();
+        let reviewed = resumed.review(scope, &bound, Some(&current)).unwrap();
+        assert!(!reviewed.can_finish && reviewed.can_clear);
+        assert!(resumed
+            .check(
+                scope,
+                &bound,
+                &current,
+                &reviewed.snapshot,
+                Decision::Finish
+            )
+            .is_err());
+        resumed
+            .check(scope, &bound, &current, &reviewed.snapshot, Decision::Clear)
+            .unwrap();
+        resumed.retire(&bound, &current, true).unwrap();
+        assert!(Journal::load(scope, &bound).unwrap().is_none());
+        assert_eq!(facts(), [false, true, true, true]);
+        assert_eq!(fs::read(f.root.join(".git/index")).unwrap(), index);
+        assert!(fixture_git(&next.path, &["status", "--porcelain"]).is_empty());
+    }
+}
+
+#[test]
+fn project_git_recovery_rejects_substitutions_and_late_mutations_without_touching_artifacts() {
+    use Phase::*;
+    for (at, scenario) in [
+        (Locked, "same-bytes-new-inode"),
+        (Branched, "changed-reference"),
+        (Branched, "foreign-folder"),
+        (Branched, "changed-staging"),
+        (CheckedOut, "changed-checkout"),
+        (CheckedOut, "symlink"),
+        (Published, "changed-registration"),
+        (Locked, "dirty-source"),
+        (Branched, "different-branch-same-commit"),
+        (Branched, "missing-scratch"),
+    ] {
+        let f = interrupted(at);
+        let repo = f.repo();
+        let journal = Journal::load(f.scope(), &repo).unwrap().unwrap();
+        let scan = Snapshot::capture(&repo).unwrap();
+        let before = journal.review(f.scope(), &repo, Some(&scan)).unwrap();
+        assert!(before.can_finish, "{scenario}");
+        let root = &f.root;
+        let branch = root.join(".git/refs/heads/review");
+        let lock = branch.with_extension("lock");
+        let checkout = root.with_file_name("合成 repo-review");
+        let registration = root.join(".git/worktrees/review");
+        let staging = fs::read_dir(f._base.path())
+            .unwrap()
+            .map(|row| row.unwrap().path())
+            .find(|p| p.extension().is_some_and(|s| s == "pending"))
+            .unwrap();
+        let held = f._base.path().join("held");
+        let observed = match scenario {
+            "same-bytes-new-inode" => {
+                fs::rename(&lock, &held).unwrap();
+                fs::copy(&held, &lock).unwrap();
+                lock
+            }
+            "changed-reference" => {
+                fs::write(&branch, format!("{}\n", "1".repeat(40))).unwrap();
+                branch
+            }
+            "foreign-folder" => {
+                fs::create_dir(&checkout).unwrap();
+                fs::write(checkout.join("mine"), "keep").unwrap();
+                checkout.join("mine")
+            }
+            "changed-staging" => {
+                let file = staging.join("new-admin/HEAD");
+                fs::write(&file, "ref: refs/heads/main\n").unwrap();
+                file
+            }
+            "missing-scratch" => {
+                fs::rename(staging.join("new-admin"), &held).unwrap();
+                held.join("HEAD")
+            }
+            "changed-checkout" => {
+                let file = checkout.join("README.md");
+                fs::write(&file, "edited!\n").unwrap();
+                file
+            }
+            "symlink" => {
+                fs::rename(&checkout, &held).unwrap();
+                symlink(&held, &checkout).unwrap();
+                held.join("README.md")
+            }
+            "changed-registration" => {
+                let file = registration.join("locked");
+                fs::write(&file, "human lock").unwrap();
+                file
+            }
+            "different-branch-same-commit" => {
+                let file = root.join(".git/HEAD");
+                fs::write(root.join(".git/refs/heads/moved"), format!("{}\n", f.sha)).unwrap();
+                fs::write(&file, "ref: refs/heads/moved\n").unwrap();
+                file
+            }
+            "dirty-source" => {
+                let file = root.join("README.md");
+                fs::write(&file, "unsaved work").unwrap();
+                file
+            }
+            _ => unreachable!(),
+        };
+        let bytes = fs::read(&observed).unwrap();
+        let current = f.repo();
+        let fresh = Snapshot::capture(&current).unwrap();
+        let state = journal.review(f.scope(), &current, Some(&fresh)).unwrap();
+        assert!(!state.can_finish && !state.can_clear, "{scenario}");
+        for decision in [Decision::Finish, Decision::Clear] {
+            for stamp in [&before.snapshot, &state.snapshot] {
+                assert!(
+                    journal
+                        .check(f.scope(), &current, &fresh, stamp, decision)
+                        .is_err(),
+                    "{scenario}"
+                );
+            }
+        }
+        assert!(Journal::load(f.scope(), &current).unwrap().is_some());
+        assert_eq!(fs::read(observed).unwrap(), bytes);
+        assert_eq!(f.repo().path, f.root);
+        assert_eq!(registration.exists(), at == Published);
+    }
+}
+
+#[test]
+fn project_git_recovery_requires_an_independent_decision_and_preserves_manually_resolved_files() {
+    let f = interrupted(Phase::Locked);
+    let repo = f.repo();
+    let journal = Journal::load(f.scope(), &repo).unwrap().unwrap();
+    let scan = Snapshot::capture(&repo).unwrap();
+    let old = journal.review(f.scope(), &repo, Some(&scan)).unwrap();
+    let another = Scope {
+        project: 2,
+        ..f.scope()
+    };
+    assert!(matches!(
+        Journal::load(another, &repo),
+        Err(Fault::RecoveryBlocked)
+    ));
+    let newer = Scope {
+        bound: f.bound + 1,
+        ..f.scope()
+    };
+    assert!(
+        !journal
+            .review(newer, &repo, Some(&scan))
+            .unwrap()
+            .can_finish
+    );
+    let moved = f._base.path().join("manually-retained");
+    fs::rename(f.root.join(".git/refs/heads/review.lock"), &moved).unwrap();
+    let current = f.repo();
+    let scan = Snapshot::capture(&current).unwrap();
+    let resolved = journal.review(f.scope(), &current, Some(&scan)).unwrap();
+    assert!(!resolved.can_finish && resolved.can_clear);
+    assert!(journal
+        .check(f.scope(), &current, &scan, &old.snapshot, Decision::Clear)
+        .is_err());
+    assert!(journal
+        .check(
+            f.scope(),
+            &current,
+            &scan,
+            &resolved.snapshot,
+            Decision::Finish
+        )
+        .is_err());
+    journal
+        .check(
+            f.scope(),
+            &current,
+            &scan,
+            &resolved.snapshot,
+            Decision::Clear,
+        )
+        .unwrap();
+    let (_, body, _) = journal
+        .confirmation(&current, &resolved, Decision::Clear)
+        .unwrap();
+    assert!(body.contains("保留"));
+    journal.retire(&current, &scan, false).unwrap();
+    assert!(Journal::load(f.scope(), &current).unwrap().is_none());
+    let saved = fs::read_dir(f._base.path())
+        .unwrap()
+        .map(|row| row.unwrap().path())
+        .find(|p| p.to_string_lossy().contains(".saved-"))
+        .unwrap();
+    assert_eq!(
+        fs::read(saved.join("new-tree/README.md")).unwrap(),
+        b"offline\n"
+    );
+    assert_eq!(fs::read_to_string(moved).unwrap(), format!("{}\n", f.sha));
+    assert!(!f.root.join(".git/refs/heads/review").exists());
+    assert_eq!(f.repo().path, f.root);
+}
+
+#[test]
+fn project_git_recovery_rejects_a_corrupt_receipt_and_repeated_interruption() {
+    let f = interrupted(Phase::Locked);
+    let repo = f.repo();
+    let pending = Journal::load(f.scope(), &repo).unwrap().unwrap();
+    let scan = Snapshot::capture(&repo).unwrap();
+    let original = pending.review(f.scope(), &repo, Some(&scan)).unwrap();
+    let verified = pending
+        .check(
+            f.scope(),
+            &repo,
+            &scan,
+            &original.snapshot,
+            Decision::Finish,
+        )
+        .unwrap();
+    INTERRUPT.set(Some(Phase::CheckedOut));
+    let result = pending.advance(&repo, verified.phase.unwrap());
+    INTERRUPT.set(None);
+    assert!(matches!(result, Err(Fault::Partial)));
+    let current = f.repo();
+    let next = Snapshot::capture(&current).unwrap();
+    assert!(pending
+        .check(
+            f.scope(),
+            &current,
+            &next,
+            &original.snapshot,
+            Decision::Finish
+        )
+        .is_err());
+    let updated = pending.review(f.scope(), &current, Some(&next)).unwrap();
+    assert_eq!(updated.phase, Some(Phase::CheckedOut));
+    let receipt = fs::read_dir(f._base.path())
+        .unwrap()
+        .map(|row| row.unwrap().path())
+        .find(|p| p.extension().is_some_and(|s| s == "pending"))
+        .unwrap()
+        .join("receipt.json");
+    fs::write(&receipt, b"{}").unwrap();
+    assert!(matches!(
+        Journal::load(f.scope(), &current),
+        Err(Fault::RecoveryBlocked)
+    ));
+    assert!(pending
+        .check(
+            f.scope(),
+            &current,
+            &next,
+            &updated.snapshot,
+            Decision::Finish
+        )
+        .is_err());
+    assert_eq!(fs::read(receipt).unwrap(), b"{}");
+    assert!(!f.root.join(".git/worktrees/review").exists());
+    assert_eq!(
+        fs::read(f.root.with_file_name("合成 repo-review").join("README.md")).unwrap(),
+        b"offline\n"
+    );
 }
 
 #[test]
@@ -192,7 +579,7 @@ fn project_git_creates_valid_new_branch_and_worktree_then_rebinds_without_touchi
     let (_, message, _) = plan.confirmation(&repo, 1).unwrap();
     assert!(message.contains("review-1") && message.contains(&f.sha));
     let status = Snapshot::capture(&repo).unwrap();
-    let next = publish(&repo, &status, &plan).unwrap();
+    let (next, journal) = publish(f.scope(), &repo, &status, &plan).unwrap();
     assert_eq!(fixture_git(&next.path, &["rev-parse", "HEAD"]), f.sha);
     assert_eq!(
         fixture_git(&next.path, &["branch", "--show-current"]),
@@ -206,6 +593,8 @@ fn project_git_creates_valid_new_branch_and_worktree_then_rebinds_without_touchi
     assert_eq!(fixture_git(&f.root, &["branch", "--show-current"]), "main");
     assert_eq!(Plan::create(&repo, "review-1"), Err(Fault::Collision));
     bind(&mut f.db, 1, f.bound, &next).unwrap();
+    journal.retire(&repo, &status, true).unwrap();
+    assert!(Journal::load(f.scope(), &next).unwrap().is_none());
     assert!(Repository::bound(&f.db, 1, Some(f.bound)).is_err());
     let (current, after) = Repository::bound(&f.db, 1, None).unwrap();
     assert!(current.bound_at_ms > f.bound);
@@ -280,9 +669,15 @@ fn project_git_rejects_dirty_stale_and_colliding_worktree_requests() {
     let plan = Plan::create(&repo, "task").unwrap();
     let first = Snapshot::capture(&repo).unwrap();
     fs::write(f.root.join("README.md"), "changed after approval\n").unwrap();
-    assert!(matches!(publish(&repo, &first, &plan), Err(Fault::Stale)));
+    assert!(matches!(
+        publish(f.scope(), &repo, &first, &plan),
+        Err(Fault::Stale)
+    ));
     let changed = Snapshot::capture(&repo).unwrap();
-    assert!(matches!(publish(&repo, &changed, &plan), Err(Fault::Dirty)));
+    assert!(matches!(
+        publish(f.scope(), &repo, &changed, &plan),
+        Err(Fault::Dirty)
+    ));
     assert!(!plan.path(&repo).exists() && !f.root.join(".git/refs/heads/task").exists());
     fs::create_dir(plan.path(&repo)).unwrap();
     fs::write(plan.path(&repo).join("mine"), "keep").unwrap();
@@ -353,6 +748,9 @@ fn project_git_denies_link_traversal_stale_identity_unselected_projects_and_arbi
     assert!(context_reference(&f.db, 1).is_err());
     for invalid in [
         r#"{"boundAtMs":1,"action":{"op":"command","name":"fetch"}}"#,
+        r#"{"boundAtMs":1,"action":{"op":"recover","decision":"delete","snapshot":"x"}}"#,
+        r#"{"boundAtMs":1,"action":{"op":"recover","decision":"finish","snapshot":"x","branch":"injected"}}"#,
+        r#"{"boundAtMs":1,"action":{"op":"recover","decision":"clear","snapshot":"x","confirmed":true}}"#,
         r#"{"boundAtMs":1,"action":{"op":"status","cwd":"/tmp"}}"#,
         r#"{"boundAtMs":1,"action":{"op":"diff","snapshot":"x","change":0,"path":"other"}}"#,
         r#"{"boundAtMs":1,"action":{"op":"create","branch":"task","snapshot":"x","confirmed":true}}"#,
@@ -503,7 +901,7 @@ fn project_git_publish_requires_the_same_pinned_target_and_binding() {
     let repo = f.repo();
     let plan = Plan::create(&repo, "guard").unwrap();
     let scan = Snapshot::capture(&repo).unwrap();
-    let next = publish(&repo, &scan, &plan).unwrap();
+    let (next, _) = publish(f.scope(), &repo, &scan, &plan).unwrap();
     let stale = next.path.with_file_name("moved");
     fs::rename(&next.path, &stale).unwrap();
     fs::create_dir(&next.path).unwrap();
@@ -547,6 +945,58 @@ fn project_git_packed_objects_work_without_following_alternates_or_inheriting_at
 }
 
 #[test]
+fn project_git_tracked_handoff_survives_interruption_but_private_backups_stay_outside() {
+    let f = Fixture::new();
+    let dir = f.root.join(".libravion");
+    fs::create_dir(&dir).unwrap();
+    fs::write(dir.join("CONTEXT.md"), "handoff\n").unwrap();
+    fixture_git(&f.root, &["add", "--", ".libravion/CONTEXT.md"]);
+    let tree = fixture_git(&f.root, &["write-tree"]);
+    let author = "Fixture <offline@example.invalid> 1700000000 +0000";
+    fs::write(
+        f._base.path().join("fixture-object"),
+        format!("tree {tree}\nauthor {author}\ncommitter {author}\n\ntracked handoff\n"),
+    )
+    .unwrap();
+    let commit = fixture_git(
+        &f.root,
+        &["hash-object", "-w", "-t", "commit", "../fixture-object"],
+    );
+    fs::write(f.root.join(".git/refs/heads/main"), format!("{commit}\n")).unwrap();
+    fs::create_dir_all(f.root.join(".git/info")).unwrap();
+    fs::write(f.root.join(".git/info/exclude"), ".libravion/*.bak\n").unwrap();
+    fs::write(dir.join("private.bak"), "stay private").unwrap();
+    let repo = f.repo();
+    let scan = Snapshot::capture(&repo).unwrap();
+    let plan = Plan::create(&repo, "handoff").unwrap();
+    INTERRUPT.set(Some(Phase::Branched));
+    let result = publish(f.scope(), &repo, &scan, &plan);
+    INTERRUPT.set(None);
+    assert!(matches!(result, Err(Fault::Partial)));
+    drop(scan);
+    let fresh = f.repo();
+    let journal = Journal::load(f.scope(), &fresh).unwrap().unwrap();
+    let status = Snapshot::capture(&fresh).unwrap();
+    let review = journal.review(f.scope(), &fresh, Some(&status)).unwrap();
+    let allowed = journal
+        .check(
+            f.scope(),
+            &fresh,
+            &status,
+            &review.snapshot,
+            Decision::Finish,
+        )
+        .unwrap();
+    let target = journal.advance(&fresh, allowed.phase.unwrap()).unwrap();
+    assert_eq!(
+        fs::read(target.path.join(".libravion/CONTEXT.md")).unwrap(),
+        b"handoff\n"
+    );
+    assert!(!target.path.join(".libravion/private.bak").exists());
+    assert_eq!(fs::read(dir.join("private.bak")).unwrap(), b"stay private");
+}
+
+#[test]
 fn project_git_context_document_is_visible_but_backups_remain_private_and_dirty() {
     let f = Fixture::new();
     let repo = f.repo();
@@ -580,4 +1030,234 @@ fn project_git_context_document_is_visible_but_backups_remain_private_and_dirty(
     fs::create_dir_all(f.root.join(".git/info")).unwrap();
     fs::write(f.root.join(".git/info/exclude"), ".libravion/*.bak\n").unwrap();
     assert_eq!(Snapshot::capture(&repo).unwrap().report.hidden, 0);
+}
+#[test]
+fn project_git_review_is_bound_to_the_visible_bytes_and_survives_reopen_without_writing_git() {
+    use super::{review::response, Action, Verdict};
+    let _guard = super::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut f = Fixture::new();
+    let file = f.root.join("src/初始 file.txt");
+    fs::write(&file, "proposed\n").unwrap();
+    let index = fs::read(f.root.join(".git/index")).unwrap();
+    let repo = f.repo();
+    let captured = Snapshot::capture(&repo).unwrap();
+    let patch = captured.diff(&repo, 0).unwrap();
+    let request = |report: &super::shadow::Report| Action::Diff {
+        snapshot: report.snapshot.clone(),
+        change: 0,
+    };
+    let report = &captured.report;
+    let preview = response(&f.db, f.scope(), report, 0, &patch, request(report)).unwrap();
+    assert_eq!(preview["review"]["revision"], 0);
+    assert!(!f.db.0.table_exists(None, "project_git_review_v1").unwrap());
+    let stamp = preview["review"]["stamp"].as_str().unwrap();
+    let mark = |revision, verdict| Action::Review {
+        snapshot: report.snapshot.clone(),
+        change: 0,
+        stamp: stamp.into(),
+        revision,
+        verdict,
+    };
+    assert_eq!(
+        response(
+            &f.db,
+            f.scope(),
+            report,
+            0,
+            "+different",
+            mark(0, Verdict::Accepted)
+        ),
+        Err(Fault::Stale)
+    );
+    let mut rebound = f.scope();
+    rebound.bound += 1;
+    assert_eq!(
+        response(
+            &f.db,
+            rebound,
+            report,
+            0,
+            &patch,
+            mark(0, Verdict::Accepted)
+        ),
+        Err(Fault::Stale)
+    );
+    let saved = response(
+        &f.db,
+        f.scope(),
+        report,
+        0,
+        &patch,
+        mark(0, Verdict::Changes),
+    )
+    .unwrap();
+    assert_eq!(saved["review"]["verdict"], "changes");
+    assert!(saved.get("patch").is_none());
+    assert_eq!(
+        response(
+            &f.db,
+            f.scope(),
+            report,
+            0,
+            &patch,
+            mark(0, Verdict::Accepted)
+        ),
+        Err(Fault::Stale)
+    );
+    assert_eq!(
+        response(
+            &f.db,
+            f.scope(),
+            report,
+            0,
+            &patch,
+            mark(1, Verdict::Changes)
+        ),
+        Err(Fault::Stale)
+    );
+    let accepted = response(
+        &f.db,
+        f.scope(),
+        report,
+        0,
+        &patch,
+        mark(1, Verdict::Accepted),
+    )
+    .unwrap();
+    assert_eq!(accepted["review"]["revision"], 2);
+    assert_eq!(accepted["review"]["verdict"], "accepted");
+    let backup = f._base.path().join("backup.sqlite");
+    f.db.backup_to(&backup).unwrap();
+    f.db = Store::open(&backup).unwrap();
+    let new_repo = f.repo();
+    let reopened = Snapshot::capture(&new_repo).unwrap();
+    let diff = reopened.diff(&new_repo, 0).unwrap();
+    let fresh = &reopened.report;
+    let read = response(&f.db, f.scope(), fresh, 0, &diff, request(fresh)).unwrap();
+    assert_eq!(read["review"], accepted["review"]);
+    assert_eq!(fs::read_to_string(&file).unwrap(), "proposed\n");
+    assert_eq!(fs::read(f.root.join(".git/index")).unwrap(), index);
+    fs::write(&file, "revised\n").unwrap();
+    let mut changed = Snapshot::capture(&new_repo).unwrap();
+    let revised = changed.diff(&new_repo, 0).unwrap();
+    let next = &changed.report;
+    let no_decision = response(&f.db, f.scope(), next, 0, &revised, request(next)).unwrap();
+    assert_eq!(no_decision["review"]["verdict"], serde_json::Value::Null);
+    assert_ne!(no_decision["review"]["stamp"], stamp);
+    assert_eq!(
+        response(
+            &f.db,
+            f.scope(),
+            next,
+            0,
+            &revised,
+            mark(2, Verdict::Changes)
+        ),
+        Err(Fault::Stale)
+    );
+    changed.report.truncated = true;
+    let partial = &changed.report;
+    assert!(
+        response(&f.db, f.scope(), partial, 0, &revised, request(partial))
+            .unwrap()
+            .get("review")
+            .is_none()
+    );
+}
+
+#[test]
+fn project_git_review_does_not_accept_a_path_or_an_executable_decision() {
+    use serde_json::json;
+    let mut action = json!({"op":"review","snapshot":"a".repeat(64),"change":0,"stamp":"b".repeat(64),"revision":0,"verdict":"accepted"});
+    assert!(serde_json::from_value::<super::Action>(action.clone()).is_ok());
+    action["path"] = json!("src/example");
+    assert!(serde_json::from_value::<super::Action>(action.clone()).is_err());
+    action.as_object_mut().unwrap().remove("path");
+    action["verdict"] = json!("apply");
+    assert!(serde_json::from_value::<super::Action>(action).is_err());
+}
+#[test]
+fn project_git_literal_search_is_read_only_tracked_and_scoped_to_the_private_snapshot() {
+    use super::source_search::search;
+    let _guard = super::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let f = Fixture::new();
+    let write = |path: &str, value: &str| fs::write(f.root.join(path), value).unwrap();
+    write("src/示例.rs", "original\n");
+    write("src/withheld.rs", "Cedar.*hidden\npassword: synthetic\n");
+    write("src/.hidden.ts", "Cedar.*hidden\n");
+    write("src/ambiguous.ts", "Cedar.*hidden\rreplace\n");
+    write("src/invisible.ts", "Cedar.*hidden\u{200d}\n");
+    write("src/private-key.ts", "Cedar.*hidden\n");
+    write("src/over.ts", &format!("Cedar.*{}", "x".repeat(262144)));
+    write(
+        "src/blocked.md",
+        "<system-reminder>masked</system-reminder>\nCedar.*hidden\n",
+    );
+    write("src/other.json", "Cedar.*hidden");
+    fs::write(f.root.join("src/binary.ts"), b"Cedar.*hidden\x00").unwrap();
+    fixture_git(&f.root, &["add", "--", "src"]);
+    write("src/ignored.rs", "Cedar.*not-tracked");
+    write(
+        "src/示例.rs",
+        "before\r\nCedar.*函数\r\nafter\r\noutside\r\n",
+    );
+    let saved_index = fs::read(f.root.join(".git/index")).unwrap();
+    let repo = f.repo();
+    let snap = Snapshot::capture(&repo).unwrap();
+    let status = &snap.report.snapshot;
+    assert_eq!(
+        search(&snap, "Cedar.*").unwrap(),
+        serde_json::json!({
+            "snapshot":status,"limited":true,
+            "hits":[{"path":"src/示例.rs","first":1,"line":2,"lines":["before","Cedar.*函数","after"]}]
+        })
+    );
+    let chinese = search(&snap, "函数").unwrap();
+    assert_eq!(chinese["hits"][0]["line"], 2);
+    assert_eq!(
+        search(&snap, "offline").unwrap()["hits"][0]["path"],
+        "README.md"
+    );
+    assert_eq!(
+        search(&snap, "Cedar(.*)").unwrap()["hits"],
+        serde_json::json!([])
+    );
+    for needle in [
+        "",
+        "a",
+        " Cedar",
+        "line\nnext",
+        "password: fixture",
+        "<system-reminder>",
+        &"x".repeat(129),
+    ] {
+        assert_eq!(search(&snap, needle), Err(Fault::Protected));
+    }
+    assert_eq!(saved_index, fs::read(f.root.join(".git/index")).unwrap());
+    snap.revalidate(&repo).unwrap();
+    write("src/示例.rs", "updated\n");
+    assert_eq!(snap.revalidate(&repo), Err(Fault::Stale));
+    assert_eq!(
+        Snapshot::capture(&repo).unwrap().report.check(status),
+        Err(Fault::Stale)
+    );
+    let invalid =
+        serde_json::json!({"op":"search","snapshot":status,"needle":"Cedar","path":"README.md"});
+    assert!(serde_json::from_value::<super::Action>(invalid).is_err());
+}
+
+#[test]
+fn project_git_search_caps_results_and_rejects_a_link_in_the_private_checkout() {
+    use super::source_search::search;
+    let _guard = super::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let f = Fixture::new();
+    fs::write(f.root.join("README.md"), "match\n".repeat(41)).unwrap();
+    let snap = Snapshot::capture(&f.repo()).unwrap();
+    let limited = search(&snap, "match").unwrap();
+    assert_eq!(limited["hits"].as_array().unwrap().len(), 40);
+    assert_eq!(limited["limited"], true);
+    let copy = snap.scratch.tree.join("README.md");
+    fs::rename(&copy, snap.scratch.base.path().join("retained")).unwrap();
+    symlink(f.root.join("README.md"), copy).unwrap();
+    assert!(search(&snap, "match").is_err());
 }

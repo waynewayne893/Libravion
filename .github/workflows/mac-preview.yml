@@ -1,0 +1,67 @@
+name: Signed Mac preview
+on:
+  push:
+    branches: [codex/mac-personal-runtime-49, agy/mac-personal-delivery-49, codex/personal-engineering-49, asuka/personal-434-delivery]
+    paths: ['.github/mac-preview-request.md']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: libravion-49-mac-preview
+  cancel-in-progress: false
+
+jobs:
+  bundle:
+    if: github.repository == 'waynewayne893/Libravion' && (github.ref == 'refs/heads/codex/mac-personal-runtime-49' || github.ref == 'refs/heads/agy/mac-personal-delivery-49' || github.ref == 'refs/heads/codex/personal-engineering-49' || github.ref == 'refs/heads/asuka/personal-434-delivery')
+    runs-on: macos-15
+    timeout-minutes: 50
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/../mac-build
+      LIBRAVION_UPDATER_PUBKEY: ${{ vars.LIBRAVION_UPDATER_PUBKEY }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Validate source and prepare locked dependencies
+        run: |
+          VERSION="$(node -p 'require("./apps/desktop/src-tauri/tauri.conf.json").version')"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(uname -m)" = arm64
+          if [ "$GITHUB_REF" = "refs/heads/codex/personal-engineering-49" ]; then
+            test "$VERSION" = "0.2.0-preview.11"
+          elif [ "$GITHUB_REF" = "refs/heads/asuka/personal-434-delivery" ]; then
+            test "$VERSION" = "0.2.0-preview.12"
+          fi
+          grep -Fx "version = \"$VERSION\"" apps/desktop/src-tauri/Cargo.toml
+          npm ci --ignore-scripts --no-audit --no-fund
+          cargo fetch --locked --manifest-path apps/desktop/src-tauri/Cargo.toml --target aarch64-apple-darwin
+          npm ci --prefix apps/desktop/scripts/signing --ignore-scripts --no-audit --no-fund
+      - name: Build sealed ARM64 bundle from full history
+        run: python3 -B apps/desktop/scripts/package-alpha-app-only.py --update-only "$RUNNER_TEMP/mac"
+      - name: Bind version to package
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          test -n "$TAURI_SIGNING_PRIVATE_KEY"
+          apps/desktop/scripts/signing/node_modules/.bin/tauri signer sign --app-version "$VERSION" "$RUNNER_TEMP/mac/Libravion.app.tar.gz" </dev/null >/dev/null
+      - name: Verify signature and tamper rejection before generating manifest
+        run: |
+          archive="$RUNNER_TEMP/mac/Libravion.app.tar.gz"
+          bash apps/desktop/scripts/verify-mac-update.sh "$archive" "$VERSION"
+          node apps/desktop/scripts/generate-latest-json.mjs --channel preview --version "$VERSION" \
+            --commit "$GITHUB_SHA" --mac-build "$(git rev-list --count HEAD)" \
+            --installer "$archive" --signature "$archive.sig" --notes-file .github/mac-preview-request.md \
+            --output "$RUNNER_TEMP/mac/latest.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: mac-preview-${{ github.sha }}
+          path: ${{ runner.temp }}/mac/
+          if-no-files-found: error
+          retention-days: 7

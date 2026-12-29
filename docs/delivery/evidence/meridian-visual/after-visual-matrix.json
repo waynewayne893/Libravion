@@ -1,0 +1,143 @@
+{
+  "generatedAt": "2026-12-27T15:24:43.746Z",
+  "engine": "Chromium headless over CDP (NOT the native macOS WKWebView)",
+  "browser": "Chrome/159.0.8154.113",
+  "platform": "darwin",
+  "sizes": [
+    [
+      1440,
+      900
+    ],
+    [
+      1280,
+      800
+    ],
+    [
+      900,
+      700
+    ]
+  ],
+  "shots": [
+    {
+      "file": "1440x900_dark.png",
+      "width": 1440,
+      "height": 900,
+      "theme": "dark",
+      "probe": {
+        "theme": "dark",
+        "overflowX": false,
+        "overflowY": false,
+        "scrollW": 1440,
+        "clientW": 1440,
+        "shellOverflowX": false,
+        "dockOverlaps": 0,
+        "dockPaintedLabels": 0,
+        "dockLabelWidth": 0,
+        "leakedTerms": [],
+        "headline": "你的下一个创造，从这里开始"
+      },
+      "sha256": "b4a927aabe28d156a0741ac42fd46d70a8585b9925bd90fc2e02add54384538b"
+    },
+    {
+      "file": "1440x900_light.png",
+      "width": 1440,
+      "height": 900,
+      "theme": "light",
+      "probe": {
+        "theme": "light",
+        "overflowX": false,
+        "overflowY": false,
+        "scrollW": 1440,
+        "clientW": 1440,
+        "shellOverflowX": false,
+        "dockOverlaps": 0,
+        "dockPaintedLabels": 0,
+        "dockLabelWidth": 0,
+        "leakedTerms": [],
+        "headline": "你的下一个创造，从这里开始"
+      },
+      "sha256": "bf633aff938cf770d34702fdc70a8e1bf986fdd057d0b9b1f680f54e92bb8934"
+    },
+    {
+      "file": "1280x800_dark.png",
+      "width": 1280,
+      "height": 800,
+      "theme": "dark",
+      "probe": {
+        "theme": "dark",
+        "overflowX": false,
+        "overflowY": false,
+        "scrollW": 1280,
+        "clientW": 1280,
+        "shellOverflowX": false,
+        "dockOverlaps": 0,
+        "dockPaintedLabels": 0,
+        "dockLabelWidth": 0,
+        "leakedTerms": [],
+        "headline": "你的下一个创造，从这里开始"
+      },
+      "sha256": "7f043872a3197a692b516e5715225726437971dc3432645c028da3396760cf5d"
+    },
+    {
+      "file": "1280x800_light.png",
+      "width": 1280,
+      "height": 800,
+      "theme": "light",
+      "probe": {
+        "theme": "light",
+        "overflowX": false,
+        "overflowY": false,
+        "scrollW": 1280,
+        "clientW": 1280,
+        "shellOverflowX": false,
+        "dockOverlaps": 0,
+        "dockPaintedLabels": 0,
+        "dockLabelWidth": 0,
+        "leakedTerms": [],
+        "headline": "你的下一个创造，从这里开始"
+      },
+      "sha256": "7c6d36a40d381dc3625f9b8c27be1333d6b07ef5f28927a030b40697c4b314e5"
+    },
+    {
+      "file": "900x700_dark.png",
+      "width": 900,
+      "height": 700,
+      "theme": "dark",
+      "probe": {
+        "theme": "dark",
+        "overflowX": false,
+        "overflowY": false,
+        "scrollW": 900,
+        "clientW": 900,
+        "shellOverflowX": false,
+        "dockOverlaps": 0,
+        "dockPaintedLabels": 0,
+        "dockLabelWidth": 0,
+        "leakedTerms": [],
+        "headline": "你的下一个创造，从这里开始"
+      },
+      "sha256": "51be7aac10447a1a9f26daeb490b36c1efd0c89c347516f5581569ba39ed3098"
+    },
+    {
+      "file": "900x700_light.png",
+      "width": 900,
+      "height": 700,
+      "theme": "light",
+      "probe": {
+        "theme": "light",
+        "overflowX": false,
+        "overflowY": false,
+        "scrollW": 900,
+        "clientW": 900,
+        "shellOverflowX": false,
+        "dockOverlaps": 0,
+        "dockPaintedLabels": 0,
+        "dockLabelWidth": 0,
+        "leakedTerms": [],
+        "headline": "你的下一个创造，从这里开始"
+      },
+      "sha256": "b4205138d307f183b9afc8c17279bb73b7db100079680a90f0e2725ebc94c7f9"
+    }
+  ],
+  "consoleErrors": []
+}

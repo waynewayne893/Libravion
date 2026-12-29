@@ -34,7 +34,7 @@
     edit(one('.appearance-quick select'), 'dark')
     await until('dark', () => document.documentElement.dataset.appearance === 'dark')
     const chips = all('button.alpha2-agent-chip')
-    expect('six', chips.length === 6 && new Set(chips.map(chip => chip.textContent)).size === 6)
+    expect('five', exactProducts(chips.map(chip => chip.querySelector('.dock-agent-label')?.textContent)))
     expect('dockLabels', chips.every((chip, index) => {
       const name = chip.querySelector('.dock-agent-label')
       return name && inside(name, chip) && fits(chip) && inside(chip) &&
@@ -47,9 +47,11 @@
       await pause(100)
       expect('anchor', popup(layer) && layer.getBoundingClientRect().bottom <= trigger.getBoundingClientRect().top + 1 &&
         layer.getBoundingClientRect().right >= trigger.getBoundingClientRect().left)
-      expect('chipFocus', document.activeElement === trigger)
+      // The status card uses a portal. Focus must enter the first action
+      // without traversing the page, then return to the originating chip.
+      expect('panelFocus', document.activeElement === button('管理 Agent 与账户', layer))
       key(document.activeElement, 'Escape')
-      await until('dismiss', () => !one('#agent-dock-details'))
+      await until('dismiss', () => !one('#agent-dock-details') && document.activeElement === trigger)
     }
     key(window, 'k', { metaKey: true, isComposing: true })
     await pause(80)
@@ -91,7 +93,8 @@
     await click('quota', () => label('额度中心'))
     const quota = await until('quotaFit', () => one('.quota-dialog[open]'))
     const sources = all('.quota-agents button')
-    expect('sources', sources.length === 6 && popup(quota) && fits(one('.quota-body')))
+    expect('sources', exactProducts(sources.map(source => source.getAttribute('aria-label'))) &&
+      popup(quota) && fits(one('.quota-body')))
     for (const source of sources) {
       source.click()
       await pause(60)
@@ -99,7 +102,7 @@
         !all('.quota-refresh').some(control => !control.disabled) && !one('.quota-detail progress') &&
         !/\d+%/.test(one('.quota-detail').textContent))
     }
-    key(sources[5], 'Home')
+    key(sources.at(-1), 'Home')
     await until('quotaKeys', () => sources[0].getAttribute('aria-pressed') === 'true')
     await click('manageAgents', () => label('管理 Agent'))
     const panel = await until('accounts', () => !dialog() && one('.mac-agent-account'))
@@ -108,8 +111,20 @@
     await until('verified', () => panel.textContent.includes(veto ? '本次运行不允许连接' : '独立版 0.179.0'))
     expect('choice', !!button('连接 Codex', panel) === !veto)
     const cards = [...panel.querySelectorAll('article')]
-    expect('cards', cards.length === 6 && cards.every(row => row.querySelectorAll('.agent-account-state').length === 1) &&
-      !!one('article[aria-label="Cursor 连接管理"]') && !!one('article[aria-label="Grok Build 连接管理"]'))
+    expect('cards', exactProducts(cards.map(card => card.querySelector('strong')?.textContent)) &&
+      cards.every(row => row.querySelectorAll('.agent-account-state').length === 1) &&
+      !one('article[aria-label="Cursor 连接管理"]') && !!one('article[aria-label="Grok Build 连接管理"]'))
+    if (innerWidth === 800) {
+      const agy = one('article[aria-label="Antigravity 连接管理"]')
+      const noLaunch = () => !/对话未启用|授权启用|连接运行时|读取模型与额度|断开连接/.test(agy.textContent)
+      await until('legacyAcp', () => button('记录当前现场', agy))
+      expect('acpExitOnly', noLaunch() && fits(agy) && fitPage())
+      await click('acpRefresh', () => button('刷新连接状态', agy))
+      await click('acpWitness', () => button('记录当前现场', agy))
+      await until('acpBootHeld', () => agy.textContent.includes('等待重启 Mac'))
+      expect('acpNoRelease', noLaunch() && !button('记录当前现场', agy) &&
+        !button('归档已核对记录', agy) && fits(agy) && fitPage())
+    }
     for (const more of panel.querySelectorAll('button[aria-expanded="false"], details > summary')) more.click()
     await pause(150)
     expect('expanded', fitPage() && cards.every(fits))
@@ -133,10 +148,16 @@
     await until('diagnostics', () => one('.alpha2-diagnostics'))
     await click('drawer', () => one('button.alpha2-activity-pill'))
     const drawer = await until('drawerOpen', () => one('.alpha2-drawer'))
-    expect('drawerFit', inside(drawer) && fits(drawer) && fitPage() &&
-      getComputedStyle(drawer).overflowY === 'hidden' &&
-      all('.alpha2-drawer *').filter(node => ['scroll', 'auto'].includes(getComputedStyle(node).overflowY)
-        && node.scrollHeight > node.clientHeight + 2).length <= 1)
+    await until('drawerInside', () => inside(drawer))
+    expect('drawerWidth', fits(drawer))
+    const content = one('.alpha2-content')
+    expect('drawerPage' + content.clientWidth + 'x' + content.scrollWidth, fitPage())
+    expect('updateLabels', all('.software-update-card .control-chip.is-static').length > 0 &&
+      all('.software-update-card .control-chip.is-static').every(fits))
+    expect('drawerClip', getComputedStyle(drawer).overflowY === 'hidden')
+    const scrollers = all('.alpha2-drawer *').filter(node => ['scroll', 'auto'].includes(getComputedStyle(node).overflowY)
+      && node.scrollHeight > node.clientHeight + 2)
+    expect('drawerScroll', scrollers.length <= 1 && scrollers.every(el => el.classList.contains('alpha2-drawer-body')))
     await click('close', () => label('收起活动抽屉'))
     key(window, 'n', { metaKey: true })
     await until('new', () => one('.workbench-entry') && !one('textarea'))
@@ -151,5 +172,6 @@
     await click('projectContext', () => one('.pc-open'))
     await until('emptyProject', () => !!one('.pc-empty') && popup(dialog()))
     await click('closeProject', () => label('关闭项目上下文'))
-    return 'OK-' + innerWidth + '-settings4-window2-deniedIPC-theme-accounts6-quota6-identity-resources-shortcuts-popups-project'
+    await until('projectClosed', () => !dialog() && !!one('.pc-open'))
+    return 'OK-' + innerWidth + '-settings4-window2-deniedIPC-theme-accounts5-quota5-identity-resources-shortcuts-popups-project'
   }

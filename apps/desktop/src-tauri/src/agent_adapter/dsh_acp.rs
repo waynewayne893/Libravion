@@ -491,11 +491,20 @@ fn new_stream_id() -> String {
     format!("{}-{now}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed))
 }
 
+fn topology_change(frame: &Value) -> bool {
+    frame["method"] == "session/update" && matches!(
+        frame.pointer("/params/update/sessionUpdate").and_then(Value::as_str),
+        Some("config_option_update" | "current_mode_update"))
+}
+
 pub trait AcpTransport: Send {
     /// Stable for the lifetime of one connection, including across moves.
     fn stream_id(&self) -> &str;
     fn supports_ticks(&self) -> bool { false }
     fn live(&self) -> bool { false }
+    // Some preview peers echo their selection change before the RPC reply.
+    // No other transport gets an exception to topology checks.
+    fn preview_config_echo(&self) -> bool { false }
     fn before_control(&mut self) -> Result<(), AcpError> { Ok(()) }
     fn submit(&mut self, frame: &Value, check: &mut dyn FnMut() -> Result<(), AcpError>, submitted: &mut bool) -> Result<(), AcpError> {
         check()?;
@@ -527,6 +536,26 @@ pub struct StdioAcpTransport {
 }
 
 impl StdioAcpTransport {
+    /// Status checks have no in-flight prompts. Let the official client
+    /// finish its local cleanup before the bounded shutdown fallback.
+    #[cfg(target_os = "macos")]
+    pub(crate) fn finish_check(&mut self) -> bool {
+        self.stdin.take();
+        let Some(child) = self.child.as_mut() else { return false };
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while std::time::Instant::now() < deadline {
+            match child.try_wait() {
+                Ok(Some(exit)) => {
+                    self.child.take();
+                    return exit.success();
+                }
+                Ok(None) => thread::sleep(Duration::from_millis(30)),
+                Err(_) => break,
+            }
+        }
+        false
+    }
+
     pub fn spawn(mut command: Command) -> Result<Self, AcpError> {
         let child = command
             .stdin(Stdio::piped())
@@ -540,9 +569,26 @@ impl StdioAcpTransport {
     }
 
     pub(crate) fn attach(mut child: Child, live: bool) -> Result<Self, AcpError> {
-        let mut stdin = child.stdin.take().ok_or_else(|| AcpError::Io("missing child stdin".into()))?;
+        let stdin = child.stdin.take().ok_or_else(|| AcpError::Io("missing child stdin".into()))?;
         let stdout = child.stdout.take().ok_or_else(|| AcpError::Io("missing child stdout".into()))?;
         let stderr = child.stderr.take().ok_or_else(|| AcpError::Io("missing child stderr".into()))?;
+        Ok(Self::from_pipes(Some(child), stdin, stdout, stderr, live))
+    }
+
+    /// The caller already owns a pinned Darwin session, not a std Child.
+    /// Pipe attachment does not grant launch, login, or session permissions.
+    #[cfg(target_os = "macos")]
+    pub(crate) fn attach_observed_pipes(stdin: File, stdout: File, stderr: File, live: bool) -> Self {
+        Self::from_pipes(None, stdin, stdout, stderr, live)
+    }
+
+    fn from_pipes(
+        child: Option<Child>,
+        mut stdin: impl Write + Send + 'static,
+        stdout: impl Read + Send + 'static,
+        stderr: impl Read + Send + 'static,
+        live: bool,
+    ) -> Self {
         let (tx, rx) = mpsc::sync_channel(64);
         thread::spawn(move || {
             let mut reader = BufReader::new(stdout);
@@ -602,7 +648,7 @@ impl StdioAcpTransport {
                 if done.send(result).is_err() { break; }
             }
         });
-        Ok(Self { live, #[cfg(test)] partial: false, stream_id: new_stream_id(), child: Some(child), stdin: Some(writer), writes, rx })
+        Self { live, #[cfg(test)] partial: false, stream_id: new_stream_id(), child, stdin: Some(writer), writes, rx }
     }
 
     /// No queued update from a prior turn or account topology change may
@@ -626,6 +672,9 @@ impl StdioAcpTransport {
     pub(crate) fn drain_unsolicited_frames(&mut self) -> Result<Vec<Value>, AcpError> {
         let mut frames = Vec::new();
         loop {
+            if frames.len() >= 128 {
+                return Err(AcpError::Protocol("excessive unsolicited ACP frames".into()));
+            }
             match self.rx.try_recv() {
                 Err(mpsc::TryRecvError::Empty) => return Ok(frames),
                 Ok(Ok(frame)) => frames.push(frame),
@@ -903,11 +952,52 @@ pub struct AcpPromptOutcome {
     pub stop_confirmed: bool,
 }
 
+/// Advisory ACP v1 checklist. Only bounded public state counts cross IPC.
+/// Each notification replaces the complete list. Never retain or display
+/// entry text, internal thoughts, tool payloads or extension metadata.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AcpPlanCounts {
+    pending: u16,
+    in_progress: u16,
+    completed: u16,
+}
+
+impl AcpPlanCounts {
+    fn snapshot(entries: &[Value]) -> Option<Self> {
+        if entries.is_empty() || entries.len() > 256 {
+            return None;
+        }
+        let mut counts = Self::default();
+        for entry in entries {
+            if !entry["content"].as_str().is_some_and(|s| !s.trim().is_empty())
+                || !matches!(entry["priority"].as_str(), Some("high" | "medium" | "low"))
+            {
+                return None;
+            }
+            match entry["status"].as_str()? {
+                "pending" => counts.pending += 1,
+                "in_progress" => counts.in_progress += 1,
+                "completed" => counts.completed += 1,
+                _ => return None,
+            }
+        }
+        Some(counts)
+    }
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct AcpPromptProgress {
+    // Live view only. No saved plan, authority, budget or completion evidence.
+    #[serde(skip)]
+    pub plan: Option<AcpPlanCounts>,
     /// A rejected frame cannot subsequently become a successful result.
     pub invalid: bool,
+    // Scoped to this turn, including a late response after a timeout. Never
+    // infer permission activity from another session's global counter.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub permission_requested: bool,
     pub text: String,
     pub message_id: Option<String>,
     pub usage_updates: Vec<AcpUsageUpdate>,
@@ -956,6 +1046,17 @@ impl AcpPromptProgress {
             // notification Value is dropped at receipt and no thought text enters
             // progress, recovery state, errors, logs or snapshots.
             "agent_thought_chunk" => {}
+            "plan" if update["entries"].is_array() => {
+                self.plan = update["entries"].as_array().and_then(|rows| AcpPlanCounts::snapshot(rows));
+            }
+            // Informational extensions are scoped to the expected session
+            // above. Never use them to rename a session or register commands.
+            "available_commands_update" if update["availableCommands"].is_array() => {}
+            "session_info_update" if update.as_object().is_some_and(|fields| {
+                fields.keys().all(|k| matches!(k.as_str(), "sessionUpdate" | "title" | "updatedAt" | "_meta"))
+                    && ["title", "updatedAt"].iter().any(|k| update.get(*k).is_some())
+                    && ["title", "updatedAt"].iter().all(|k| update[*k].is_string() || update[*k].is_null())
+            }) => {}
             "usage_update" => {
                 let used = update.get("used").and_then(Value::as_u64)
                     .ok_or_else(|| AcpError::Protocol("usage_update lacks used".into()))?;
@@ -981,7 +1082,6 @@ impl AcpPromptProgress {
         session_id: &str,
         request_id: &str,
         json_rpc_id: u64,
-        permission_requested: bool,
     ) -> Result<AcpPromptOutcome, AcpError> {
         if self.invalid {
             return Err(AcpError::Protocol("invalidated turn requires reconciliation".into()));
@@ -1006,7 +1106,7 @@ impl AcpPromptProgress {
             business_result,
             usage_updates: self.usage_updates,
             text_chunks: self.text_chunks,
-            permission_requested,
+            permission_requested: self.permission_requested,
             stop_confirmed: false,
         })
     }
@@ -1077,6 +1177,18 @@ pub struct AcpClient<T: AcpTransport> {
     detached_turns: BTreeSet<u64>,
     pub initialize: Option<AcpInitialize>,
     pub permission_requests: usize,
+    // These capabilities belong to the negotiated transport. Restoring a
+    // history snapshot cannot authorize an account read or a browser flow.
+    auth_status_capable: bool,
+    agent_auth_methods: BTreeSet<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum AcpAuthStatus {
+    Authenticated,
+    Unauthenticated,
+    Unknown,
+    NotRequired,
 }
 
 impl<T: AcpTransport> AcpClient<T> {
@@ -1095,6 +1207,8 @@ impl<T: AcpTransport> AcpClient<T> {
             detached_turns: BTreeSet::new(),
             initialize: None,
             permission_requests: 0,
+            auth_status_capable: false,
+            agent_auth_methods: BTreeSet::new(),
         }
     }
 
@@ -1169,6 +1283,8 @@ impl<T: AcpTransport> AcpClient<T> {
             retired_response_ids: state.retired_response_ids.into_iter().collect(),
             initialize: state.initialize,
             permission_requests: state.permission_requests,
+            auth_status_capable: false,
+            agent_auth_methods: BTreeSet::new(),
         })
     }
 
@@ -1277,8 +1393,11 @@ impl<T: AcpTransport> AcpClient<T> {
     /// Live mode keeps its stricter `ensure_quiet` contract and is unchanged.
     fn discard_stale_before_prompt(&mut self) -> Result<(), AcpError> {
         if self.transport.live() { return Ok(()); }
-        loop {
+        for _ in 0..128 {
             let Some(msg) = self.transport.try_recv()? else { return Ok(()) };
+            if topology_change(&msg) {
+                return Err(AcpError::Protocol("ACP selection changed before dispatch".into()));
+            }
             if let Some(method) = msg.get("method").and_then(Value::as_str) {
                 if msg.get("id").is_some() {
                     self.reject_server_request(&msg)?;
@@ -1327,6 +1446,7 @@ impl<T: AcpTransport> AcpClient<T> {
             }
             return Err(AcpError::Protocol("unexpected response before prompt dispatch".into()));
         }
+        Err(AcpError::Protocol("excessive stale ACP frames".into()))
     }
 
     fn request(&mut self, method: &str, params: Value, timeout: Duration) -> Result<Value, AcpError> {
@@ -1334,6 +1454,7 @@ impl<T: AcpTransport> AcpClient<T> {
         let id = self.next_id;
         self.next_id = self.next_id.saturating_add(1);
         self.transport.send(&json!({"jsonrpc":"2.0","id":id,"method":method,"params":params}))?;
+        let mut echoed: Option<Value> = None;
         let deadline = Instant::now() + timeout;
         loop {
             let now = Instant::now();
@@ -1345,7 +1466,25 @@ impl<T: AcpTransport> AcpClient<T> {
                 if msg.get("id").is_some() {
                     self.reject_server_request(&msg)?;
                 }
-                if self.transport.live() || msg.pointer("/params/update/sessionUpdate").and_then(Value::as_str) == Some("config_option_update") {
+                if method == "session/set_config_option" && self.transport.preview_config_echo()
+                    && !self.transport.live() && msg["jsonrpc"] == "2.0"
+                    && msg["method"] == "session/update" && msg.get("id").is_none()
+                    && msg.get("error").is_none() && msg.get("result").is_none()
+                    && params["sessionId"].as_str().is_some_and(|s| !s.is_empty())
+                    && msg["params"]["sessionId"] == params["sessionId"]
+                    && msg["params"]["update"]["sessionUpdate"] == "config_option_update"
+                {
+                    // A notification cannot substitute for the verified RPC
+                    // response. If it supplied a catalog, both must agree.
+                    if let Some(options) = msg["params"]["update"].get("configOptions") {
+                        if !options.is_array() || echoed.as_ref().is_some_and(|v| v != options) {
+                            return Err(AcpError::Protocol("conflicting ACP config echo".into()));
+                        }
+                        echoed = Some(options.clone());
+                    }
+                    continue;
+                }
+                if self.transport.live() || topology_change(&msg) {
                     return Err(AcpError::Protocol("ACP topology changed; reconnect and verify selection".into()));
                 }
                 // Notifications received outside an active prompt are not cached.
@@ -1354,13 +1493,19 @@ impl<T: AcpTransport> AcpClient<T> {
             }
             let response_id = msg.get("id").and_then(Value::as_u64);
             if response_id == Some(id) {
-                return Self::response_result(msg);
+                let response = Self::response_result(msg)?;
+                if echoed.is_some_and(|options| response["configOptions"] != options) {
+                    return Err(AcpError::Protocol("ACP config echo disagrees with response".into()));
+                }
+                return Ok(response);
             }
             return Err(AcpError::Protocol(format!("unexpected or out-of-order response id while awaiting {id}")));
         }
     }
 
     pub fn initialize(&mut self, timeout: Duration) -> Result<AcpInitialize, AcpError> {
+        self.auth_status_capable = false;
+        self.agent_auth_methods.clear();
         let result = self.request("initialize", json!({
             "protocolVersion": ACP_PROTOCOL_VERSION,
             "clientCapabilities": {"fs": {"readTextFile": false, "writeTextFile": false}, "terminal": false},
@@ -1397,8 +1542,51 @@ impl<T: AcpTransport> AcpClient<T> {
             session_close: session_caps.and_then(|c| c.get("close")).map(|v| v.is_object()).unwrap_or(false),
             auth_methods,
         };
+        self.auth_status_capable = caps.pointer("/auth/status").is_some_and(Value::is_object);
+        if let Some(methods) = result["authMethods"].as_array().filter(|all| all.len() <= 16) {
+            for method in methods {
+                let Some(id) = method["id"].as_str() else { continue };
+                if init.auth_methods.iter().any(|name| name == id)
+                    && methods.iter().filter(|item| item["id"] == id).count() == 1
+                    && method.get("type").is_none_or(|kind| kind == "agent")
+                {
+                    self.agent_auth_methods.insert(id.into());
+                }
+            }
+        }
         self.initialize = Some(init.clone());
         Ok(init)
+    }
+
+    pub(crate) fn supports_agent_auth(&self, id: &str) -> bool {
+        self.agent_auth_methods.contains(id)
+    }
+
+    /// ACP v1 declares accounts display-only. Never retain an email, token,
+    /// profile label or plan as a stable identity or as evidence for billing.
+    pub(crate) fn auth_status(&mut self, timeout: Duration) -> Result<AcpAuthStatus, AcpError> {
+        if !self.auth_status_capable { return Ok(AcpAuthStatus::Unknown); }
+        let status = self.request("auth/status", json!({}), timeout)?;
+        match status["state"].as_str() {
+            Some("authenticated") => Ok(AcpAuthStatus::Authenticated),
+            Some("unauthenticated") => Ok(AcpAuthStatus::Unauthenticated),
+            Some("not_required") => Ok(AcpAuthStatus::NotRequired),
+            Some("unknown") => Ok(AcpAuthStatus::Unknown),
+            _ => Err(AcpError::Protocol("invalid ACP authentication status".into())),
+        }
+    }
+
+    /// Host-only protocol primitive. There is no IPC method taking a login
+    /// method, command, credential or URL. Login success is not chat consent.
+    pub(crate) fn authenticate_personal(&mut self, timeout: Duration) -> Result<(), AcpError> {
+        if !self.auth_status_capable || !self.supports_agent_auth("oauth-personal") {
+            return Err(AcpError::Invalid("personal OAuth was not negotiated".into()));
+        }
+        let reply = self.request("authenticate", json!({"methodId":"oauth-personal"}), timeout)?;
+        if !reply.is_object() {
+            return Err(AcpError::Protocol("invalid ACP authentication reply".into()));
+        }
+        Ok(())
     }
 
     fn parse_validated_config(&self, result: &Value, operation: &str) -> Result<AcpConfigCatalog, AcpError> {
@@ -1922,6 +2110,9 @@ impl<T: AcpTransport> AcpClient<T> {
                 {
                     return Err(AcpError::Protocol("unexpected peer request".into()));
                 }
+                if method == "session/request_permission" && msg["params"]["sessionId"] == session_id {
+                    progress.permission_requested = true;
+                }
                 return Ok(PromptFrame::Continue);
             }
             if method != "session/update" {
@@ -2019,7 +2210,6 @@ impl<T: AcpTransport> AcpClient<T> {
         self.discard_stale_before_prompt()?;
         let rpc_id = self.next_id;
         self.next_id = self.next_id.saturating_add(1);
-        let before_permissions = self.permission_requests;
         let send_result = self.transport.submit(&json!({
             "jsonrpc":"2.0","id":rpc_id,"method":"session/prompt",
             "params":{"sessionId":session_id,"prompt":[{"type":"text","text":text}]}
@@ -2028,7 +2218,7 @@ impl<T: AcpTransport> AcpClient<T> {
             self.record_unknown_turn(session_id, request_id, rpc_id, format!("send result is ambiguous: {error}"), AcpPromptProgress::default());
             return Err(error);
         }
-        let deadline = Instant::now() + timeout;
+        let mut deadline = Instant::now() + timeout;
         let mut progress = AcpPromptProgress::default();
         let mut cancelled = false;
         loop {
@@ -2036,6 +2226,9 @@ impl<T: AcpTransport> AcpClient<T> {
                 if cancel && !cancelled {
                     cancelled = true;
                     self.cancel(session_id)?;
+                    // Bound the foreground wait. A silent peer remains UNKNOWN
+                    // on the original reader, available for reconciliation.
+                    deadline = deadline.min(Instant::now() + Duration::from_secs(2));
                 }
                 Ok(())
             });
@@ -2067,8 +2260,22 @@ impl<T: AcpTransport> AcpClient<T> {
             match frame {
                 PromptFrame::Continue => continue,
                 PromptFrame::Response(response) => {
+                    // Only a well-formed, correlated authentication denial
+                    // before any output or permission activity is unambiguous.
+                    if response["jsonrpc"] == "2.0" && response.get("result").is_none()
+                        && response.get("method").is_none() && response.get("params").is_none()
+                        && response["error"]["code"].as_i64() == Some(-32001)
+                        && response["error"]["message"].is_string()
+                        && !cancelled && progress == AcpPromptProgress::default()
+                    {
+                        let mut refusal = progress.into_outcome(&json!({"stopReason":"refusal"}),
+                            &self.runtime_id, session_id, request_id, rpc_id)?;
+                        refusal.stop_reason = "rpc_error_-32001".into();
+                        self.accept_prompt_outcome(session_id, request_id, rpc_id);
+                        return Ok(refusal);
+                    }
                     match Self::response_result(response) {
-                        Ok(result) => match progress.clone().into_outcome(&result, &self.runtime_id, session_id, request_id, rpc_id, self.permission_requests > before_permissions) {
+                        Ok(result) => match progress.clone().into_outcome(&result, &self.runtime_id, session_id, request_id, rpc_id) {
                             Ok(outcome) => {
                                 self.accept_prompt_outcome(session_id, request_id, rpc_id);
                                 return Ok(outcome);
@@ -2099,7 +2306,6 @@ impl<T: AcpTransport> AcpClient<T> {
             Some(unknown) => unknown,
             None => return Ok(None),
         };
-        let before_permissions = self.permission_requests;
         let deadline = Instant::now() + wait;
         if unknown.progress.invalid {
             return Err(AcpError::Protocol("invalidated turn requires reconciliation".into()));
@@ -2108,7 +2314,7 @@ impl<T: AcpTransport> AcpClient<T> {
             let outcome = match reply {
                 Ok(reason) => Ok(unknown.progress.into_outcome(
                     &json!({"stopReason":reason}), &self.runtime_id, session_id,
-                    &unknown.request_id, unknown.json_rpc_id, false,
+                    &unknown.request_id, unknown.json_rpc_id,
                 )?),
                 Err(code) => Err(AcpError::Rpc(code, "late ACP RPC error".into())),
             };
@@ -2146,7 +2352,7 @@ impl<T: AcpTransport> AcpClient<T> {
             match frame {
                 PromptFrame::Continue => continue,
                 PromptFrame::Response(response) => match Self::response_result(response) {
-                    Ok(result) => match progress.clone().into_outcome(&result, &self.runtime_id, session_id, &unknown.request_id, unknown.json_rpc_id, self.permission_requests > before_permissions) {
+                    Ok(result) => match progress.clone().into_outcome(&result, &self.runtime_id, session_id, &unknown.request_id, unknown.json_rpc_id) {
                         Ok(outcome) => {
                             self.accept_prompt_outcome(session_id, &unknown.request_id, unknown.json_rpc_id);
                             return Ok(Some(outcome));
@@ -2621,8 +2827,29 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn public_plan_entries_are_scoped_bounded_and_never_serialized_with_unknown_turns() {
+        let mut p = AcpPromptProgress::default();
+        let item = json!({"content":"PRIVATE","priority":"low","status":"completed"});
+        let plan = |rows: Value| update("s1", json!({"sessionUpdate":"plan","entries":rows}));
+        for invalid in [
+            json!([]), json!([{"content":"PRIVATE"}]), json!([item, {"status":"pending"}]),
+            json!([{"content":"PRIVATE","priority":"low","status":"fake"}]), json!(vec![item.clone();257]),
+        ] {
+            p.observe_update(&plan(json!([item])), "s1").unwrap();
+            assert_eq!(p.plan.unwrap().completed, 1);
+            assert!(!serde_json::to_string(&p).unwrap().contains("plan"));
+            p.observe_update(&plan(invalid), "s1").unwrap();
+            assert_eq!(p, AcpPromptProgress::default());
+        }
+        assert!(p.observe_update(&plan(json!([item])), "other").is_err());
+        assert!(p.invalid && p.plan.is_none());
+        assert!(!serde_json::to_string(&p).unwrap().contains("PRIVATE"));
+    }
+
+    #[test]
     fn prompt_assembles_message_text_and_usage_but_discards_private_thought() {
         let mut client = bound_s1_client(vec![
+            Ok(update("s1", json!({"sessionUpdate":"plan","entries":[{"content":"private plan"}]}))),
             Ok(update("s1", json!({"sessionUpdate":"agent_thought_chunk","messageId":"m1","content":{"type":"text","text":"PRIVATE_THOUGHT_MUST_NOT_LEAK"}}))),
             Ok(update("s1", json!({"sessionUpdate":"agent_message_chunk","messageId":"m1","content":{"type":"text","text":"hel"}}))),
             Ok(update("s1", json!({"sessionUpdate":"agent_message_chunk","messageId":"m1","content":{"type":"text","text":"lo"}}))),
@@ -2676,6 +2903,20 @@ pub(crate) mod tests {
         assert_eq!(sent["result"]["outcome"]["outcome"], "cancelled");
         assert_eq!(client.permission_requests, 1);
         assert!(client.transport().sent.iter().all(|m| m.to_string() != "allow"));
+    }
+
+    #[test]
+    fn a_denied_permission_remains_attached_to_the_original_late_response() {
+        let mut client = bound_s1_client(vec![
+            Ok(json!({"jsonrpc":"2.0","id":99,"method":"session/request_permission","params":{"sessionId":"s1"}})),
+            Err(AcpError::Timeout("prompt deadline".into())),
+            Ok(response(3, json!({"stopReason":"end_turn"}))),
+            Ok(response(4, json!({"stopReason":"end_turn"}))),
+        ]);
+        assert!(client.prompt("s1", "first", Duration::from_secs(1)).is_err());
+        let late = client.poll_unknown_turn("s1", Duration::from_secs(1)).unwrap().unwrap();
+        assert!(late.permission_requested);
+        assert!(!client.prompt("s1", "next", Duration::from_secs(1)).unwrap().permission_requested);
     }
 
     #[test]

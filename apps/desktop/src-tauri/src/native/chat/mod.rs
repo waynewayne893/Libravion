@@ -23,7 +23,9 @@ pub(crate) mod h3_probe;
 pub(crate) mod recovery;
 #[cfg(any(test, h1_handshake_probe))]
 pub(crate) mod provider_storage;
-pub(crate) use trust::{binding::Selection, private_dir, release::{approved_root, standalone_bin}};
+pub(crate) use trust::{
+    binding::Selection, private_dir, release::{approved_root, standalone_bin}, standalone_identity,
+};
 #[cfg(any(test, b4_tier1a_probe))]
 pub(crate) mod tier1a_codex;
 #[cfg(any(test, b4_tier1a_probe))]
@@ -134,6 +136,9 @@ pub(super) struct Evidence {
     pub identity: Option<policy::AccountIdentity>,
     pub billing_receipt: Option<policy::BillingReceipt>,
     pub account_dirty: bool,
+    // One workspace routing notification is expected before the first
+    // authenticated account read completes on 0.179.0.
+    pub awaiting_initial_route: bool,
     pub generation: i64,
     pub h1_only_rpc: bool,
     pub h2_auth_only: bool,
@@ -229,6 +234,18 @@ impl Evidence {
             Some(method) if v.get("id").is_none() && !self.h1_only_rpc && !self.h2_auth_only && !self.h3_account_only => match method.as_str() {
                 // Passive notifications from the pinned v2 server. Never grant
                 // a request, tool, billing decision or thread admission here.
+                Some("deprecationNotice") => v["params"]["summary"].is_string(),
+                Some("warning") => v["params"]["message"].is_string(),
+                Some("thread/settings/updated") => {
+                    let settings = &v["params"]["threadSettings"];
+                    settings["approvalPolicy"] == "never"
+                        && settings["sandboxPolicy"]["type"] == "readOnly"
+                        && settings["sandboxPolicy"]["networkAccess"] == false
+                        && settings["modelProvider"] == "openai"
+                        && self.cwd.as_deref().and_then(Path::to_str).is_some_and(|cwd| settings["cwd"] == cwd)
+                }
+                Some("thread/queue/changed" | "turn/moderationMetadata" | "model/verification"
+                    | "model/safetyBuffering/updated") => v["params"]["threadId"].is_string(),
                 Some("thread/started" | "thread/status/changed" | "thread/readState/changed"
                     | "thread/tokenUsage/updated" | "thread/name/updated"
                     | "account/rateLimits/updated" | "turn/started" | "turn/completed"
@@ -425,11 +442,34 @@ impl Server {
         if pid <= 1 || unsafe { getpgid(pid) } != pid {
             return Err("进程组归属未确认".into());
         }
-        self.initialize()?;
-        let evidence = self.chat.as_ref().ok_or("缺少聊天运行证据")?;
+        let evidence = self.chat.as_mut().ok_or("缺少聊天运行证据")?;
+        if evidence.identity.is_some() || evidence.billing_receipt.is_some() || self.events.turn.is_some() {
+            return Err("请使用新连接核对账号".into());
+        }
+        evidence.awaiting_initial_route = true;
         let cwd = evidence.cwd.clone().ok_or("缺少聊天工作目录")?;
         let home = evidence.codex_home.clone().ok_or("缺少专属 CODEX_HOME 绑定")?;
-        self.audit_chat_config(&cwd, &home)
+        let generation = evidence.generation;
+        self.handshake()?;
+        self.audit_chat_config(&cwd, &home)?;
+        // No catalog has been published. A routing-ready event at this
+        // boundary requires matching identities on either side of model/list.
+        // It cannot issue a billing receipt or reset an existing revocation.
+        let first = self.call("account/read", json!({"refreshToken": false}))?;
+        let routed_before_catalog = !self.chat.as_ref().unwrap().awaiting_initial_route;
+        self.require_current_account()?;
+        self.catalog()?;
+        let routed = !std::mem::take(&mut self.chat.as_mut().unwrap().awaiting_initial_route)
+            || routed_before_catalog;
+        if routed {
+            let before = policy::validate_account_response(&first, generation)?;
+            let after = self.checked_chat_identity(generation)?;
+            if !before.matches(&after) {
+                return Err("连接期间账号信息不一致，请重新连接".into());
+            }
+            self.chat.as_mut().unwrap().identity = Some(after);
+        }
+        self.require_current_account()
     }
 }
 

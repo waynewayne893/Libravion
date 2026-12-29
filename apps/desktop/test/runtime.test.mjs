@@ -322,3 +322,19 @@ test('only the live Codex owner can publish output or authorize a stop', () => {
   assert.equal(owner.accept(makeEvent(7, 'turn.started', target)), false)
   assert.equal(owner.accept(makeEvent(8, 'turn.unknown', target)), false)
 })
+
+test('a passive quota warning leaves idle and in-flight ownership and stop binding intact', () => {
+  const ready = reduceRuntimeEvent(createActivityState(), makeEvent(1, 'runtime.ready'), 'next')
+  const binding = { sessionId: 7, requestId: 'request', threadId: 'thread', turnId: 'turn' }
+  const running = reduceRuntimeEvent(ready, makeEvent(2, 'turn.started', binding), 'next')
+  for (const state of [ready, running]) {
+    const next = reduceRuntimeEvent(state, makeEvent(3, 'resource.checked', {
+      sessionId: 8, requestId: 'retired', data: { reason: 'quotaChanged' },
+    }), 'next')
+    assert.equal(next.phase, state.phase)
+    assert.deepEqual(next.activeTurnBinding, state.activeTurnBinding)
+    assert.deepEqual(next.sessionTurns, state.sessionTurns)
+    assert.equal(next.activeRequestId, state.activeRequestId)
+    assert.match(next.events.at(-1).label, /额度已变化/)
+  }
+})

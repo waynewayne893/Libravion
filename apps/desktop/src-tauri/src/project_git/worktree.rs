@@ -3,6 +3,7 @@
 //! Do not run checkout, hooks, git commands or cleanup on the live repository.
 use super::{
     git::copy_file,
+    journal::{Journal, Phase, Scope},
     repository::{
         exists, leaf, plain_label, same, trusted_dir, trusted_owner, visible, Repository, Tree,
         MAX_TREES, META_LIMIT,
@@ -38,21 +39,27 @@ pub(super) enum Plan {
     Switch(Tree),
 }
 
-fn heads(repo: &Repository) -> Local<File> {
+pub(super) fn heads(repo: &Repository) -> Local<File> {
     trusted_dir(&trusted_dir(&repo.common, "refs")?, "heads")
 }
 
-fn available(repo: &Repository, branch: &str, folder: &str, locked: bool) -> Local<()> {
+pub(super) fn available(repo: &Repository, branch: &str, folder: &str, phase: Phase) -> Local<()> {
     let branches = heads(repo)?;
-    if exists(&branches, branch)?
-        || (!locked && exists(&branches, &format!("{branch}.lock"))?)
+    if (phase < Phase::Branched && exists(&branches, branch)?)
+        || (phase != Phase::Locked && exists(&branches, &format!("{branch}.lock"))?)
         || exists(&repo.common, "packed-refs.lock")?
-        || exists(&repo.parent, folder)?
-        || repo
-            .branches
-            .iter()
-            .any(|b| b.name.eq_ignore_ascii_case(branch))
+        || (phase < Phase::CheckedOut && exists(&repo.parent, folder)?)
+        || repo.branches.iter().any(|b| {
+            b.name.eq_ignore_ascii_case(branch) && (phase < Phase::Branched || b.name != branch)
+        })
         || repo.trees.iter().any(|tree| {
+            if phase == Phase::Published
+                && tree.name == folder
+                && tree.registration.as_deref() == Some(branch)
+                && tree.head.branch.as_deref() == Some(branch)
+            {
+                return false;
+            }
             tree.name.eq_ignore_ascii_case(folder)
                 || tree
                     .head
@@ -65,7 +72,7 @@ fn available(repo: &Repository, branch: &str, folder: &str, locked: bool) -> Loc
     }
     if let Some(worktrees) = entry(&repo.common, "worktrees", true)? {
         trusted_owner(&worktrees)?;
-        if exists(&worktrees, branch)? {
+        if phase < Phase::Published && exists(&worktrees, branch)? {
             return Err(Fault::Collision);
         }
     }
@@ -81,25 +88,32 @@ fn available(repo: &Repository, branch: &str, folder: &str, locked: bool) -> Loc
     Ok(())
 }
 
+pub(super) fn folder_for(repo: &Repository, branch: &str) -> Local<String> {
+    if !safe_component(branch)
+        || !plain_label(branch)
+        || !branch.as_bytes()[0].is_ascii_alphanumeric()
+        || branch.len() > 48
+        || branch.eq_ignore_ascii_case("HEAD")
+        || branch.ends_with(".lock")
+    {
+        return Err(Fault::Name);
+    }
+    let folder = format!("{}-{branch}", leaf(&repo.main)?);
+    if !plain_label(&folder) {
+        return Err(Fault::Name);
+    }
+    Ok(folder)
+}
+
 impl Plan {
     pub fn create(repo: &Repository, branch: &str) -> Local<Self> {
         trusted_owner(&repo.parent)?;
-        if repo.trees.len() >= MAX_TREES
-            || !safe_component(branch)
-            || !plain_label(branch)
-            || !branch.as_bytes()[0].is_ascii_alphanumeric()
-            || branch.len() > 48
-            || branch.eq_ignore_ascii_case("HEAD")
-            || branch.ends_with(".lock")
-        {
-            return Err(Fault::Name);
-        }
-        let folder = format!("{}-{branch}", leaf(&repo.main)?);
-        if !plain_label(&folder) {
-            return Err(Fault::Name);
+        let folder = folder_for(repo, branch)?;
+        if repo.trees.len() >= MAX_TREES {
+            return Err(Fault::Limit);
         }
         let commit = repo.head().commit.clone().ok_or(Fault::Unborn)?;
-        available(repo, branch, &folder, false)?;
+        available(repo, branch, &folder, Phase::Prepared)?;
         Ok(Self::Create {
             branch: branch.to_owned(),
             folder,
@@ -133,7 +147,7 @@ impl Plan {
         let (title, summary, action) = match self {
             Self::Create { branch, commit, .. } => (
                 "创建并绑定新工作树？",
-                format!("将在本地新增分支 {branch}、工作树目录和 Git 登记。\n起点 {commit}"),
+                format!("将在本地新增分支 {branch}、工作树目录和 Git 登记。\n起点 {commit}\n若中断，应用会保留尚未发布的文件和恢复记录，等待你确认。"),
                 "创建并切换",
             ),
             Self::Switch(tree) => (
@@ -153,7 +167,7 @@ impl Plan {
     }
 }
 
-fn rename_new(from: &File, old: &str, to: &File, new: &str) -> Local<()> {
+pub(super) fn rename_new(from: &File, old: &str, to: &File, new: &str) -> Local<()> {
     if [old, new]
         .iter()
         .any(|s| s.contains('/') || matches!(*s, "." | ".." | ""))
@@ -205,7 +219,15 @@ fn stage_contents(snapshot: &Snapshot, staging: &Path) -> Local<()> {
     Ok(())
 }
 
-pub(super) fn publish(repo: &Repository, snapshot: &Snapshot, plan: &Plan) -> Local<Repository> {
+pub(super) fn publish(
+    scope: Scope<'_>,
+    repo: &Repository,
+    snapshot: &Snapshot,
+    plan: &Plan,
+) -> Local<(Repository, Journal)> {
+    if Journal::load(scope, repo)?.is_some() {
+        return Err(Fault::Partial);
+    }
     snapshot.report.writable()?;
     let Plan::Create {
         branch,
@@ -218,8 +240,10 @@ pub(super) fn publish(repo: &Repository, snapshot: &Snapshot, plan: &Plan) -> Lo
     if &Plan::create(repo, branch)? != plan {
         return Err(Fault::Stale);
     }
-    let base = snapshot.scratch.base.path();
-    let source = File::open(base)?;
+    let source = File::open(snapshot.scratch.base.path())?;
+    let base = snapshot.scratch.base.path().join("publication");
+    fs::create_dir(&base)?;
+    fs::set_permissions(&base, fs::Permissions::from_mode(0o700))?;
     if source.metadata()?.dev() != repo.root.metadata()?.dev() {
         return Err(Fault::Volume);
     }
@@ -243,8 +267,6 @@ pub(super) fn publish(repo: &Repository, snapshot: &Snapshot, plan: &Plan) -> Lo
         fs::copy(snapshot.scratch.git.join("index"), admin.join("index"))?;
     }
     fs::write(base.join("new-ref"), format!("{commit}\n"))?;
-    let staged = File::open(&staging)?;
-    let prepared_ref = File::open(base.join("new-ref"))?;
     let branches = heads(repo)?;
     // Recheck the active folder, registration, HEAD, and all file changes
     // after staging. The source checkout is never edited, even on failure.
@@ -257,7 +279,7 @@ pub(super) fn publish(repo: &Repository, snapshot: &Snapshot, plan: &Plan) -> Lo
         return Err(Fault::Stale);
     }
     snapshot.revalidate(&fresh)?;
-    available(repo, branch, folder, false)?;
+    available(repo, branch, folder, Phase::Prepared)?;
     let registrations = match entry(&repo.common, "worktrees", true)? {
         Some(dir) => {
             trusted_owner(&dir)?;
@@ -272,7 +294,6 @@ pub(super) fn publish(repo: &Repository, snapshot: &Snapshot, plan: &Plan) -> Lo
             trusted_dir(&repo.common, "worktrees")?
         }
     };
-    let lock = format!("{branch}.lock");
     let ref_path = repo.main.join(".git/refs/heads");
     if !pinned_path_is(&branches, &ref_path)
         || !pinned_path_is(&registrations, &repo.main.join(".git/worktrees"))
@@ -281,36 +302,21 @@ pub(super) fn publish(repo: &Repository, snapshot: &Snapshot, plan: &Plan) -> Lo
     {
         return Err(Fault::Stale);
     }
-    rename_new(&source, "new-ref", &branches, &lock)?;
-    // After this point a failure is a partial publication. Never unlink
-    // anything in the repository, force an update, retry, or hide the risk.
-    (|| {
-        available(repo, branch, folder, true)?;
-        if !pinned_path_is(&prepared_ref, &ref_path.join(&lock))
-            || read(&branches, &lock, 64)?.as_deref() != Some(&format!("{commit}\n"))
-        {
-            return Err(Fault::Stale);
-        }
-        rename_new(&branches, &lock, &branches, branch)?;
-        if !pinned_path_is(&prepared_ref, &ref_path.join(branch)) {
-            return Err(Fault::Stale);
-        }
-        rename_new(&source, "new-tree", &repo.parent, folder)?;
-        rename_new(&source, "new-admin", &registrations, branch)?;
-        let target = trusted_dir(&repo.parent, folder)?;
-        if !same(&staged, &target)? {
-            return Err(Fault::Stale);
-        }
-        let next = Repository::open(&path, target)?;
-        if !same(&next.common, &repo.common)?
-            || next.head().branch.as_ref() != Some(branch)
-            || next.head().commit.as_ref() != Some(commit)
-        {
-            return Err(Fault::Stale);
-        }
-        Ok(next)
-    })()
-    .map_err(|_: Fault| Fault::Partial)
+    // Persist the remaining moves and their identities before the first
+    // public name appears. A dropped Scratch never erases recovery evidence.
+    let journal = Journal::start(
+        scope,
+        repo,
+        branch,
+        &source,
+        &base,
+        &branches,
+        &registrations,
+    )?;
+    let next = journal
+        .advance(repo, Phase::Prepared)
+        .map_err(|_| Fault::Partial)?;
+    Ok((next, journal))
 }
 
 pub(super) fn bind(db: &mut Store, project: i64, previous: i64, next: &Repository) -> Local<()> {

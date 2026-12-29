@@ -1,0 +1,27 @@
+.conversation-find {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.conversation-find input {
+  flex: 1 1 150px;
+  min-width: 80px;
+  max-width: 100%;
+  border: 1px solid var(--border);
+  background: var(--inset);
+  color: var(--ink);
+  font: inherit;
+  border-radius: var(--radius-md);
+  padding: 6px 8px;
+  user-select: text;
+}
+.conversation-find small { color: var(--sub); font-size: var(--lr-type-12); }
+.alpha2-session .alpha2-message[aria-current="true"] {
+  outline: 2px solid var(--brand-border-focus);
+  outline-offset: 3px;
+  border-radius: var(--radius-md);
+  scroll-margin-block: 12px;
+}

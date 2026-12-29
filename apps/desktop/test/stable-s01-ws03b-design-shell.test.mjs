@@ -264,7 +264,7 @@ test('WS-03B R2: Alpha2Topbar shows warning dot when pendingCount > 0 and nothin
   act(() => { renderer.unmount() })
 })
 
-test('WS-03B R2: SettingsView uses Flight Deck copy and AgentBottomDock accepts Ctrl+, and Meta+,', () => {
+test('WS-03B R2: SettingsView uses Meridian Atelier copy and AgentBottomDock accepts Ctrl+, and Meta+,', () => {
   const dsh = makeReadyDsh()
   let renderer
   act(() => {
@@ -276,7 +276,7 @@ test('WS-03B R2: SettingsView uses Flight Deck copy and AgentBottomDock accepts 
     }))
   })
   const text = JSON.stringify(renderer.toJSON())
-  assert.match(text, /Deep Space Flight Deck/)
+  assert.match(text, /Meridian Atelier/)
   assert.doesNotMatch(text, /Cobalt Anchor/)
   act(() => { renderer.unmount() })
 

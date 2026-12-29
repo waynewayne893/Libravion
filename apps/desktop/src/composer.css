@@ -1,21 +1,18 @@
-/* The drawer changes the available width independently of the window. */
-.alpha2 .alpha2-home-inner,
+.alpha2 .alpha2-home-inner {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+}
+
 .alpha2 .alpha2-composer {
   min-width: 0;
   grid-template-columns: minmax(0, 1fr);
-}
-
-.alpha2 .alpha2-home-inner {
-  align-content: center;
+  container-type: inline-size;
+  gap: var(--lr-space-2);
 }
 
 .alpha2 .alpha2-quick-grid {
   grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
-}
-
-.alpha2 .alpha2-composer {
-  container-type: inline-size;
-  gap: var(--lr-space-2);
 }
 
 .alpha2 .alpha2-composer-input {
@@ -50,8 +47,7 @@
 }
 
 .alpha2 .alpha2-composer .alpha2-compose-hint:not(.is-warning),
-.alpha2 .alpha2-composer .control-chip.is-static,
-.alpha2 .alpha2-composer .alpha2-scope-note {
+.alpha2 .alpha2-composer .control-chip.is-static {
   color: var(--lr-text-secondary);
 }
 
@@ -70,8 +66,7 @@
     gap: var(--lr-space-1);
   }
 
-  .alpha2 .alpha2-composer .alpha2-controlbar-spacer,
-  .alpha2 .alpha2-composer .alpha2-scope-note {
+  .alpha2 .alpha2-composer .alpha2-controlbar-spacer {
     display: none;
   }
 
