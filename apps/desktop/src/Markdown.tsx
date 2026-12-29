@@ -28,6 +28,9 @@ function MathFormula({ value, display }: { value: string; display: boolean }) {
         maxSize: 10,
         maxExpand: 1000,
       })
+      if (!(node.textContent || '').trim()) {
+        node.textContent = value
+      }
     } catch {
       node.textContent = value
     }

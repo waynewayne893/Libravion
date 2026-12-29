@@ -46,8 +46,26 @@ function isAsciiPunctuation(char: string) {
     (code >= 0x5b && code <= 0x60) || (code >= 0x7b && code <= 0x7e)
 }
 
-// 行内公式：$...$。开头的 $ 后面不能是空白，结尾的 $ 前面不能是空白，内容不能
-// 为空，也不能跨行 —— 这样「$5 和 $6」这样的价钱不会被当成公式。
+function isEscapedAt(text: string, index: number): boolean {
+  let slashes = 0
+  for (let i = index - 1; i >= 0 && text[i] === '\\'; i -= 1) slashes += 1
+  return slashes % 2 === 1
+}
+
+function findUnescapedDoubleDollar(text: string, from = 0): number {
+  for (let i = from; i + 1 < text.length; i += 1) {
+    if (text[i] === '$' && text[i + 1] === '$' && !isEscapedAt(text, i)) return i
+  }
+  return -1
+}
+
+const CJK_PROSE_PUNCTUATION = /[，。；：、！？（）【】《》]/
+const CURRENCY_RANGE_INNER = /^\d[\d,.]*\s*[-–—~]$/
+const TEX_TEXT_WRAPPER = /\\(?:text|mbox|mathrm)\{[^{}]*\}/g
+
+// Inline math: $...$ or same-line $$...$$.
+// Fails closed to literal text on currency amounts/ranges, unclosed delimiters,
+// or cross-line spans so prose and financial figures are never eaten or mangled.
 function findInlineMathClose(text: string, from: number) {
   if (from >= text.length || /\s/.test(text[from]!)) return -1
   for (let i = from; i < text.length; i += 1) {
@@ -56,6 +74,13 @@ function findInlineMathClose(text: string, from: number) {
     if (char === '\n') return -1
     if (char === '$') {
       if (i === from || /\s/.test(text[i - 1]!)) return -1
+      // Pandoc/GFM currency rule: a closing '$' directly followed by a digit
+      // indicates another monetary amount (e.g. "$5-$10", "$5，另一本$6").
+      if (i + 1 < text.length && /[0-9]/.test(text[i + 1]!)) return -1
+      const inner = text.slice(from, i)
+      if (CURRENCY_RANGE_INNER.test(inner)) return -1
+      const outsideText = inner.replace(TEX_TEXT_WRAPPER, '')
+      if (CJK_PROSE_PUNCTUATION.test(outsideText)) return -1
       return i
     }
   }
@@ -96,13 +121,36 @@ export function parseInline(text: string): Inline[] {
       continue
     }
     if (char === '$') {
-      const close = findInlineMathClose(text, index + 1)
-      if (close > index) {
-        flush()
-        items.push({ kind: 'math', value: text.slice(index + 1, close) })
-        index = close + 1
+      if (text.startsWith('$$', index)) {
+        const close = findUnescapedDoubleDollar(text, index + 2)
+        const newline = text.indexOf('\n', index + 2)
+        if (close > index + 2 && (newline === -1 || close < newline)) {
+          const inner = text.slice(index + 2, close).trim()
+          if (inner) {
+            flush()
+            items.push({ kind: 'math', value: inner })
+            index = close + 2
+            continue
+          }
+        }
+        buffer += '$$'
+        index += 2
         continue
       }
+      // Reject currency prefixes like US$10, HK$20, or trailing digits like 10$.
+      const previous = index > 0 ? text[index - 1]! : ''
+      if (!/[A-Za-z0-9]/.test(previous)) {
+        const close = findInlineMathClose(text, index + 1)
+        if (close > index) {
+          flush()
+          items.push({ kind: 'math', value: text.slice(index + 1, close) })
+          index = close + 1
+          continue
+        }
+      }
+      buffer += char
+      index += 1
+      continue
     }
     if (char === '`') {
       const close = findClose(text, '`', index + 1)
@@ -215,6 +263,54 @@ function stripQuoteMarks(text: string): string {
   return text.split('\n').map(line => line.replace(/^(?:\s*>\s?)+/, '')).join('\n')
 }
 
+type ClosedMathBlock = {
+  value: string
+  closeLine: number
+  trailing: string
+}
+
+// Match only properly closed, non-empty $$...$$ blocks. An unclosed $$ falls
+// back to ordinary text so streaming answers and missing delimiters never
+// swallow following headings or prose.
+function findClosedMathBlock(lines: string[], startIndex: number): ClosedMathBlock | null {
+  const start = lines[startIndex]!.match(MATH_FENCE)
+  if (!start) return null
+  const first = start[1] ?? ''
+  const single = findUnescapedDoubleDollar(first)
+  if (single >= 0) {
+    const value = first.slice(0, single).trim()
+    if (!value) return null
+    return {
+      value,
+      closeLine: startIndex,
+      trailing: first.slice(single + 2).trim(),
+    }
+  }
+  const body: string[] = []
+  if (first.trim()) body.push(first)
+  for (let scan = startIndex + 1; scan < lines.length; scan += 1) {
+    const current = lines[scan]!
+    if (!current.trim()) return null
+    const closing = findUnescapedDoubleDollar(current)
+    if (closing >= 0) {
+      const before = current.slice(0, closing)
+      if (before.trim()) body.push(before)
+      const value = body.join('\n').trim()
+      if (!value) return null
+      return {
+        value,
+        closeLine: scan,
+        trailing: current.slice(closing + 2).trim(),
+      }
+    }
+    if (HEADING.test(current) || FENCE.test(current) || RULE.test(current) || QUOTE.test(current) || LIST_ITEM.test(current)) {
+      return null
+    }
+    body.push(current)
+  }
+  return null
+}
+
 function parseBlocks(source: string, depth: number): Block[] {
   const lines = source.replace(/\r\n?/g, '\n').split('\n')
   const blocks: Block[] = []
@@ -225,31 +321,15 @@ function parseBlocks(source: string, depth: number): Block[] {
       index += 1
       continue
     }
-    // 行间公式：$$ 开头，到下一个 $$ 结束，可以是单行，也可以跨多行。
-    const mathStart = line.match(MATH_FENCE)
-    if (mathStart) {
-      const first = mathStart[1] ?? ''
-      const single = first.indexOf('$$')
-      if (single >= 0) {
-        blocks.push({ kind: 'math', value: first.slice(0, single).trim() })
-        index += 1
-        continue
+    const mathBlock = findClosedMathBlock(lines, index)
+    if (mathBlock) {
+      blocks.push({ kind: 'math', value: mathBlock.value })
+      if (mathBlock.trailing) {
+        lines[mathBlock.closeLine] = mathBlock.trailing
+        index = mathBlock.closeLine
+      } else {
+        index = mathBlock.closeLine + 1
       }
-      const body: string[] = []
-      if (first.trim()) body.push(first)
-      index += 1
-      while (index < lines.length) {
-        const current = lines[index]!
-        const closing = current.indexOf('$$')
-        if (closing >= 0) {
-          if (current.slice(0, closing).trim()) body.push(current.slice(0, closing))
-          index += 1
-          break
-        }
-        body.push(current)
-        index += 1
-      }
-      blocks.push({ kind: 'math', value: body.join('\n').trim() })
       continue
     }
     const fence = line.match(FENCE)
@@ -328,7 +408,7 @@ function parseBlocks(source: string, depth: number): Block[] {
         // A continuation line belongs to the item above it.
         while (index < lines.length) {
           const next = lines[index]!
-          if (!next.trim() || LIST_ITEM.test(next) || TASK_ITEM.test(next)) break
+          if (!next.trim() || LIST_ITEM.test(next) || TASK_ITEM.test(next) || findClosedMathBlock(lines, index) !== null) break
           parts.push(next.trim())
           index += 1
         }
@@ -340,7 +420,8 @@ function parseBlocks(source: string, depth: number): Block[] {
     const paragraph: string[] = []
     while (index < lines.length && lines[index]!.trim()) {
       const current = lines[index]!
-      if (HEADING.test(current) || FENCE.test(current) || RULE.test(current) || LIST_ITEM.test(current) || QUOTE.test(current)) break
+      const startsTable = isTableRow(current) && index + 1 < lines.length && TABLE_SEPARATOR.test(lines[index + 1]!)
+      if (HEADING.test(current) || FENCE.test(current) || RULE.test(current) || LIST_ITEM.test(current) || QUOTE.test(current) || startsTable || findClosedMathBlock(lines, index) !== null) break
       paragraph.push(current)
       index += 1
     }
