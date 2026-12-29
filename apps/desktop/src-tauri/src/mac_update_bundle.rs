@@ -20,34 +20,39 @@ pub(crate) enum VerifyMode {
 }
 
 #[derive(Clone, Copy, Debug)]
-struct LegacyRollbackRelease {
-    version: &'static str,
+struct LegacyRollbackRelease<'a> {
+    version: &'a str,
     build: u64,
-    commit: &'static str,
-    archive_sha256: &'static str,
+    commit: &'a str,
+    archive_sha256: &'a str,
+    public_key_sha256: &'a str,
 }
 
-// Published pre-notices macOS ARM64 releases signed with the active updater
-// public key (SHA-256 30f25f24992516dcdd8e6ba9f488820b811a9a9467bd91263547f41ccd59bd90).
-// Allowed ONLY for explicit rollback with an exact (version, build, commit, archive_sha256)
-// match; forward installs always require the full 15-entry layout with bundled notices.
-const LEGACY_ROLLBACK_RELEASES: &[LegacyRollbackRelease] = &[
+// Published pre-notices macOS ARM64 releases. Match the entire historical
+// trust anchor as well as the archive. A substring in Mach-O data alone
+// cannot identify the key. Tauri still verifies the signature first.
+const LEGACY_PUBLIC_KEY_SHA256: &str =
+    "30f25f24992516dcdd8e6ba9f488820b811a9a9467bd91263547f41ccd59bd90";
+const LEGACY_ROLLBACK_RELEASES: &[LegacyRollbackRelease<'static>] = &[
     LegacyRollbackRelease {
         version: "0.2.0-preview.12",
         build: 440,
         commit: "ab6aa0d5ef16d78880b8f60f3798a8ebc6aa1e5c",
+        public_key_sha256: LEGACY_PUBLIC_KEY_SHA256,
         archive_sha256: "c8398147d724a4301e2bcf56f8b89a36ca7f1088ffe730b00b58a5f6d1e6a5ac",
     },
     LegacyRollbackRelease {
         version: "0.2.0-preview.10",
         build: 429,
         commit: "6da0dc18d746017f81e204cd9ddd737d3c139118",
+        public_key_sha256: LEGACY_PUBLIC_KEY_SHA256,
         archive_sha256: "1769aee3217b99fe7f45e3765b532260654a7190c159548d943dd3c55f4ef96d",
     },
     LegacyRollbackRelease {
         version: "0.2.0-preview.7",
         build: 424,
         commit: "36fc88ed8d41b30ddb60560f1ff037ec0030a357",
+        public_key_sha256: LEGACY_PUBLIC_KEY_SHA256,
         archive_sha256: "6067084eff578fab173e69f95a314ac58156e46764b6652a9299b151c0595393",
     },
 ];
@@ -110,7 +115,7 @@ fn verify_with_allowlist(
     commit: &str,
     public_key: &str,
     mode: VerifyMode,
-    legacy_allowlist: &[LegacyRollbackRelease],
+    legacy_allowlist: &[LegacyRollbackRelease<'_>],
 ) -> Result<(), String> {
     let build_num = build
         .filter(|n| (1..=9_999_999_999).contains(n))
@@ -149,15 +154,17 @@ impl Identity<'_> {
         &self,
         bytes: &[u8],
         mode: VerifyMode,
-        legacy_allowlist: &[LegacyRollbackRelease],
+        legacy_allowlist: &[LegacyRollbackRelease<'_>],
     ) -> std::io::Result<bool> {
         let archive_sha256 = sha256_lower_hex(bytes);
+        let public_key_sha256 = sha256_lower_hex(self.public_key.as_bytes());
         let allow_legacy_9 = mode == VerifyMode::Rollback
             && legacy_allowlist.iter().any(|r| {
                 r.version == self.version
                     && r.build == self.build_num
                     && r.commit == self.commit
                     && r.archive_sha256 == archive_sha256
+                    && r.public_key_sha256 == public_key_sha256
             });
         // Mirror the app-only bundle accepted by verify-macos-dmg.py. Use raw
         // entries so a PAX path override cannot rename a verified member.
@@ -468,12 +475,13 @@ mod tests {
     fn legacy_nine_entry_bundle_is_only_accepted_for_pinned_rollback() {
         let legacy = sample_legacy_9("");
         let digest = sha256_lower_hex(&legacy);
-        let leaked: &'static str = Box::leak(digest.into_boxed_str());
+        let key_digest = sha256_lower_hex(KEY.as_bytes());
         let allowlist = [LegacyRollbackRelease {
             version: "0.2.0-preview.12",
             build: 440,
             commit: COMMIT,
-            archive_sha256: leaked,
+            archive_sha256: &digest,
+            public_key_sha256: &key_digest,
         }];
 
         // Production allowlist rejects unpinned 9-entry archives for both modes.
@@ -503,6 +511,19 @@ mod tests {
             &allowlist,
         )
         .unwrap();
+
+        // A short string may occur inside the image for unrelated reasons.
+        // It must never stand in for this historical release's full trust anchor.
+        assert!(verify_with_allowlist(
+            &legacy,
+            "0.2.0-preview.12",
+            Some(440),
+            COMMIT,
+            "public-key",
+            VerifyMode::Rollback,
+            &allowlist,
+        )
+        .is_err());
 
         // Any mismatch or tampering must fail closed.
         assert!(verify_with_allowlist(
