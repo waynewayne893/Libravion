@@ -284,7 +284,7 @@ function pageLib() {
 }
 
 function pageMeasure(L) {
-  const { rect, describe, style, visibility, text, textLines, hasDirectText, maxOverflow, maxOverflowPast, maxBottomOverflow, intersect } = L
+  const { rect, describe, style, visibility, text, textLines, hasDirectText, maxOverflow, maxOverflowPast, maxBottomOverflow, contrast, intersect } = L
   const q = (selector, root = document) => root.querySelector(selector)
   const qa = (selector, root = document) => [...root.querySelectorAll(selector)]
   const de = document.documentElement
@@ -444,6 +444,12 @@ function pageMeasure(L) {
       clientHeight: content.clientHeight, scrollHeight: content.scrollHeight,
       maxOverflowX: maxOverflow(content, contentRect),
       notes: qa('.alpha2-inline, .alpha2-compose-hint', content).map(el => ({ name: describe(el), rect: rect(el), lines: textLines(el), overflowX: el.scrollWidth > el.clientWidth + 1 })),
+      // The text of a rendered answer: paragraphs, lists, quotes, code and
+      // the cells of a table. A long answer is read for a long time, so the
+      // contrast of its parts is measured in every theme the matrix runs.
+      markdown: qa('.alpha2-stream .lr-md p, .alpha2-stream .lr-md li, .alpha2-stream .lr-md td, .alpha2-stream .lr-md th, .alpha2-stream .lr-md pre, .alpha2-stream .lr-md code, .alpha2-stream .lr-md h1, .alpha2-stream .lr-md h2, .alpha2-stream .lr-md h3, .alpha2-stream .lr-md blockquote', content)
+        .filter(el => textLines(el) > 0)
+        .map(el => ({ name: describe(el), contrast: contrast(el), size: style(el).fontSize })),
     } : null,
     drawer: drawerInfo,
     sidebar: sidebarInfo,
@@ -1099,6 +1105,9 @@ function evaluateChecks(m, end, focus, flows, controls, state) {
   // scroll sideways or carry the composer below the first screen.
   set('content.noHorizontalScroll', !!m.content && m.content.scrollWidth <= m.content.clientWidth && m.content.maxOverflowX <= 0.5)
   set('content.notesWrapInsidePane', !!m.content && m.content.notes.every(note => !note.overflowX && note.rect.r <= m.viewport.width + 0.5))
+  // The same bar as everywhere else: the text of an answer has to be
+  // readable against what is behind it, in the light theme as well.
+  set('content.markdownReadable', !!m.content && m.content.markdown.every(part => part.contrast >= 4.5))
   set('dock.insideViewport', k.rect.x >= -0.5 && k.rect.r <= vw + 0.5 && k.rect.y >= -0.5 && k.rect.b <= vh + 0.5)
   set('dock.buttonsVisible', k.buttons.length >= 4 && k.buttons.every(button => button.v >= 0.99 && onTop(button)))
   set('dock.clearOfDrawer', !m.overlaps.drawerxdock)

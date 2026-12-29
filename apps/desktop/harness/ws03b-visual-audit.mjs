@@ -256,7 +256,20 @@ try {
       rows.push({ selector: describe(el), text: own.slice(0, 36), ratio: cr(ink, back), size: cs.fontSize, color: cs.color });
     }
     rows.sort((a, b) => a.ratio - b.ratio);
-    return { scope: __SCOPE__, found: true, total: rows.length, below: rows.filter(row => row.ratio < 4.5).length, worst: rows.slice(0, 12) };
+    // The placeholder of the composer is text as well, and a sweep of text
+    // nodes cannot see it, so it is measured on its own.
+    let placeholder = null;
+    const field = document.querySelector('textarea.alpha2-composer-input, input.alpha2-composer-input');
+    if (field) {
+      const cs = getComputedStyle(field, '::placeholder');
+      const front = parse(cs.color);
+      if (front) {
+        const back = bg(field);
+        const ink = { r: front.r * front.a + back.r * (1 - front.a), g: front.g * front.a + back.g * (1 - front.a), b: front.b * front.a + back.b * (1 - front.a) };
+        placeholder = { color: cs.color, ratio: cr(ink, back) };
+      }
+    }
+    return { scope: __SCOPE__, found: true, total: rows.length, below: rows.filter(row => row.ratio < 4.5).length, worst: rows.slice(0, 12), placeholder };
   })()`
   const measureContrast = async scope => {
     const code = textContrastProbeCode.replace(/__SCOPE__/g, JSON.stringify(scope))
@@ -461,7 +474,7 @@ try {
   //    be read.
   const readingSurfaces = [
     { name: 'home', url: '/harness/index.html', ready: '#home-agent', scope: '.alpha2-home' },
-    { name: 'session', url: '/harness/index.html?view=session', ready: '.alpha2-stream', scope: '.alpha2-stream' },
+    { name: 'session', url: '/harness/index.html?view=session&turns=14', ready: '.alpha2-stream', scope: '.alpha2-stream' },
   ]
   await setSize(1440, 900)
   let readingShot = 8
@@ -503,6 +516,10 @@ try {
     assert.equal(reading.found, true, key + ': the reading surface was not on the page')
     assert.equal(reading.below, 0, key + ': text below 4.5:1 -> ' +
       JSON.stringify(reading.worst.filter(row => row.ratio < 4.5)))
+    if (reading.placeholder) {
+      assert.ok(reading.placeholder.ratio >= 4.5, key + ': the composer placeholder at ' +
+        reading.placeholder.ratio + ':1 (' + reading.placeholder.color + ')')
+    }
   }
 
   writeFileSync(path.join(outDir, 'audit-report.json'), JSON.stringify(report, null, 2))
