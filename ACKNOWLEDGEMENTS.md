@@ -32,11 +32,16 @@ We believe that open-source innovation advances through shared knowledge, transp
 
 ## Open-source foundations and specifications
 
-- **Tauri, Wry and Tao**, the Rust ecosystem, **React, TypeScript and Vite**: the native desktop shell, frontend and build tooling. Their actual locked versions are recorded in [Third-party notices](THIRD_PARTY_NOTICES.md).
-- **SQLite** and **rusqlite**, for the embedded data store and backup/restore infrastructure.
-- **Lucide** and **Feather**, for interface icons. The exact Lucide package carries ISC and Feather's MIT attribution; both original notices are preserved in [Third-party notices](THIRD_PARTY_NOTICES.md).
-- **OpenAI Codex**, the **Agent Client Protocol** community, **Model Context Protocol**, **GitHub MCP Server**, **Google identity** and the **OpenID Connect Rust client**: documented interfaces and independently implemented adapters. Use of a protocol is not necessarily code reuse or an available live provider connection.
-- **Microsoft Windows and Apple macOS system APIs**: platform-native lifecycle, file dialogs, WebView and identity mechanisms. These are platform dependencies, not Libravion-owned or automatically redistributable assets.
+- **Tauri, Wry and Tao** (`tauri-apps/tauri`), the Rust ecosystem, **React, TypeScript and Vite**: the native desktop shell, frontend and build tooling. Their actual locked versions are recorded in [Third-party notices](THIRD_PARTY_NOTICES.md).
+- **SQLite** (with FTS5) and **rusqlite**: embedded data store, full-text search capability and backup/restore infrastructure.
+- **Lucide** and **Feather**: interface icons (ISC / Feather MIT).
+- **unified, remark-parse, remark-gfm** (adapted with Libravion math/financial boundary guards), **KaTeX** (with bundled SIL OFL 1.1 fonts), **lowlight** and **highlight.js** (pure-JS token highlighting, BSD-3-Clause): AI conversation rendering.
+- **xterm.js** (lazy read-only viewport wrapper), **portable-pty** (from **WezTerm**, geometry/capability probe only), **CodeMirror 6** (lazy editor/viewer), **diff2html** (parser-only wrapped in escaped React rendering) and **ripgrep** (`grep-searcher`, `grep-regex`, `grep-matcher` literal engine inside sandboxed snapshots): terminal, code, diff and source search.
+- **React Flow (`@xyflow/react`)** and **dagre** (read-only DAG topology over Libravion's governance ledger), **MiniSearch** (hybrid BM25 + CJK bigram read-only session search), **serde-yaml-ng** (bounded `SKILL.md` frontmatter parser), **gitoxide (`gix-discover`)** (pure-Rust repo discovery), and **tracing** (secret-redacting diagnostics).
+- **Agent Client Protocol** (`agent-client-protocol-schema`), **Model Context Protocol**, **GitHub CLI (`gh`)** (read-only JSON projection), **GitHub MCP Server**, **OpenAI Codex**, **Google identity** and **openidconnect**: documented protocols and adapters. Use of a protocol is not a claim of vendor endorsement.
+- **Microsoft Windows and Apple macOS system APIs**: platform-native lifecycle, file dialogs, WebView and identity mechanisms.
+
+See [docs/open-source/REUSE-MAP.md](docs/open-source/REUSE-MAP.md), [docs/open-source/INTEGRATION-REGISTER.md](docs/open-source/INTEGRATION-REGISTER.md), and [docs/open-source/sbom.cdx.json](docs/open-source/sbom.cdx.json) for the complete asset inventory, modifications, and unadopted candidate evaluations.
 
 ## Design and research
 

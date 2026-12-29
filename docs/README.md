@@ -1,6 +1,6 @@
 # Libravion 文档
 
-[产品与安装](../README.md) · [Personal Stable 01 目标](GOAL.md) · [架构](architecture/personal-stable.md) · [协作边界](../AGENTS.md) · [开发交接](../HANDOFF.md)
+[产品与安装](../README.md) · [Personal Stable 01 目标](GOAL.md) · [架构](architecture/personal-stable.md) · [协作边界](../AGENTS.md) · [开发交接](../HANDOFF.md) · [开源致谢](../ACKNOWLEDGEMENTS.md) · [复用地图](open-source/REUSE-MAP.md) · [资产登记](open-source/INTEGRATION-REGISTER.md) · [SBOM](open-source/sbom.cdx.json)
 
 当前执行入口为 [Issue #49](https://github.com/waynewayne893/Libravion/issues/49)。旧文档中的版本、授权和验收结论只适用于记录中的范围。
 

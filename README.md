@@ -52,3 +52,12 @@ cargo test --locked --bin Libravion -- --test-threads=1
 ```
 
 默认测试使用合成会话与临时目录。涉及真实身份、付费请求、系统安装、终端或项目写入的验收由本人单独授权。查看 [PR 检查](.github/workflows/personal-stable.yml)、[协作规则](AGENTS.md) 和[历史设计与交付记录](docs/README.md)。
+
+## 开源致谢（Acknowledgements）
+
+Libravion 的工程实现复用并感谢以下成熟开源项目及其维护者（仅列示实际引入、适配或作为协议/源码参考的项目，不代表上游项目与 Libravion 存在官方合作或背书关系；完整版权声明与许可证原文见 [ACKNOWLEDGEMENTS.md](ACKNOWLEDGEMENTS.md)、[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)、[REUSE-MAP.md](docs/open-source/REUSE-MAP.md)、[INTEGRATION-REGISTER.md](docs/open-source/INTEGRATION-REGISTER.md) 与 [CycloneDX SBOM](docs/open-source/sbom.cdx.json)）：
+
+- **桌面壳层与核心基础设施**：[Tauri / Wry / Tao](https://github.com/tauri-apps/tauri)（跨平台桌面壳层与安全更新）、[React](https://github.com/facebook/react)、[Lucide](https://github.com/lucide-icons/lucide)、[rusqlite](https://github.com/rusqlite/rusqlite) 与 SQLite FTS5、[tracing](https://github.com/tokio-rs/tracing)（脱敏诊断）、[MiniSearch](https://github.com/lucaong/minisearch)（只读会话 BM25 检索，已适配中文双字分词）。
+- **AI 对话渲染与代码高亮**：[unified](https://github.com/unifiedjs/unified) / [remark-parse](https://github.com/remarkjs/remark) / [remark-gfm](https://github.com/remarkjs/remark-gfm)（CommonMark + GFM 解析，外层保留 Libravion 金融金额、公式边界与引用深度防护）、[KaTeX](https://github.com/KaTeX/KaTeX)（数学公式排版与随包 SIL OFL 1.1 字体）、[lowlight](https://github.com/wooorm/lowlight) 与 [highlight.js](https://github.com/highlightjs/highlight.js)（纯 JS 令牌化语法高亮，无原始 HTML 注入）。
+- **终端、编辑器、差异与源码检索**：[xterm.js](https://github.com/xtermjs/xterm.js)（`TerminalViewport` 懒加载只读终端视口，保留人工终端安全协议）、[portable-pty](https://github.com/wezterm/wezterm)（跨平台 PTY 几何与能力探测，不放行 `REVIEWED_HUMAN_PTY`）、[CodeMirror 6](https://github.com/codemirror/state)（懒加载代码/Markdown 查看与编辑）、[diff2html](https://github.com/rtfpessoa/diff2html)（仅复用纯解析器并由 React 安全渲染统一/并排差异）、[ripgrep](https://github.com/BurntSushi/ripgrep)（`grep-searcher`/`grep-regex`/`grep-matcher` 字面量检索内核，运行于受控快照句柄内）。
+- **工作流拓扑、协议与工程工具**：[React Flow (`@xyflow/react`)](https://github.com/xyflow/xyflow) 与 [dagre](https://github.com/dagrejs/dagre)（只读工作流 DAG 拓扑投影，保留 Libravion 自研治理账本）、[Agent Client Protocol](https://github.com/agentclientprotocol/agent-client-protocol)（`agent-client-protocol-schema` 类型校验）、[serde-yaml-ng](https://github.com/acatton/serde-yaml-ng)（`SKILL.md` frontmatter 安全解析）、[gitoxide](https://github.com/GitoxideLabs/gitoxide)（`gix-discover` 纯 Rust 仓库发现）、[GitHub CLI (`gh`)](https://github.com/cli/cli)（只读 JSON 投影接口参考）以及 [Orca](https://github.com/stablyai/orca)（MIT，配额响应解析结构参考）。
