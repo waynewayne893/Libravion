@@ -169,7 +169,8 @@ try {
     })()`)
     await sleep(240)
     const now = await evalJson(`document.documentElement.dataset.theme || 'dark'`)
-    assert.equal(now, theme, `the theme did not switch to ${theme} (control: ${switched})`)
+    const where = await evalJson(`JSON.stringify({ url: location.search, shell: !!document.querySelector('.alpha2'), topbar: !!document.querySelector('.alpha2-topbar') })`)
+    assert.equal(now, theme, `the theme did not switch to ${theme} (control: ${switched}, page: ${where})`)
   }
   const snap = async name => {
     const { data } = await send('Page.captureScreenshot', { format: 'png' })
@@ -608,7 +609,7 @@ try {
       const themeKey = theme[0].toUpperCase() + theme.slice(1)
       if (surface.url) {
         await send('Page.navigate', { url: origin + surface.url })
-        await sleep(1500)
+        await sleep(2200)
       }
       await setTheme(theme)
       const opened = await evalJson(surface.open)
@@ -625,6 +626,33 @@ try {
       await pressKey('Escape', 'Escape', 27)
       await sleep(220)
     }
+  }
+
+  // The overlays are read at a narrow window too. A palette, a side panel
+  // and a dialog are laid out against the window they open in, and the
+  // narrow window is the one that squeezes them.
+  const narrowNames = ['activity', 'search', 'organization', 'workflow', 'workflowScale']
+  await setSize(800, 560)
+  for (const name of narrowNames) {
+    const surface = workbenchSurfaces.find(item => item.name === name)
+    if (!surface) continue
+    const key = surface.name[0].toUpperCase() + surface.name.slice(1)
+    if (surface.url) {
+      await send('Page.navigate', { url: origin + surface.url })
+      await sleep(1500)
+    }
+    await setTheme('dark')
+    const opened = await evalJson(surface.open)
+    if (!opened) {
+      report.checks['narrow' + key] = { opened: false, overflowX: false }
+      continue
+    }
+    await waitForSelector(surface.ready, surface.name)
+    await sleep(700)
+    report.checks['narrow' + key] = { opened: true, ...await evalJson(layoutProbeCode) }
+    await snap('narrow-' + surface.name + '-800')
+    await pressKey('Escape', 'Escape', 27)
+    await sleep(220)
   }
 
   assert.equal(report.consoleErrors.length, 0, `Console errors: ${report.consoleErrors.join('; ')}`)
@@ -656,6 +684,10 @@ try {
     'contrastActivityDark', 'contrastActivityLight', 'contrastSearchDark', 'contrastSearchLight',
     'contrastOrganizationDark', 'contrastOrganizationLight',
   ]
+  for (const key of ['narrowActivity', 'narrowSearch', 'narrowOrganization', 'narrowWorkflow', 'narrowWorkflowScale']) {
+    assert.equal(report.checks[key].opened, true, key + ': the surface did not open in a narrow window')
+    assert.equal(report.checks[key].overflowX, false, key + ': the window overflows sideways')
+  }
   for (const key of contrastKeys) {
     const reading = report.checks[key]
     assert.equal(reading.found, true, key + ': the reading surface was not on the page')
