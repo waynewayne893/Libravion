@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Terminal } from 'lucide-react'
+import { TerminalViewport } from './components/TerminalViewport'
 import {
   initialSize, parseStatus, safeInput, terminalError, terminalPort,
   type Session, type TerminalAction, type TerminalInput, type TerminalPort, type View,
@@ -183,11 +184,15 @@ function ProjectTerminal({ project, port }: { project: number; port: TerminalPor
         <button tabIndex={0} type="button" className="outline" disabled={busy || locked}
           onClick={() => void perform({ op: 'open', bound: view.bound })}>打开本地终端</button>
       </>}
-      {run && (active || !!run.text) && <pre ref={output} role="log" aria-label="本地终端输出" dir="ltr" tabIndex={0}
-        onScroll={e => {
-          const el = e.currentTarget
-          follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 30
-        }}>{run.text}</pre>}
+      {run && (active || !!run.text) && <TerminalViewport
+        text={run.text}
+        cols={run.cols}
+        rows={run.rows}
+        follow={follow.current}
+        onFollowChange={next => { follow.current = next }}
+        logRef={output}
+        ariaLabel="本地终端输出"
+      />}
       {run?.phase === 'running' && <>
         <form onSubmit={event => {
           event.preventDefault()

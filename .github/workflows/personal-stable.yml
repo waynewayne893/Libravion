@@ -61,6 +61,8 @@ jobs:
         run: cargo build --locked --release --bin Libravion
       - name: Check source identity and test-only entry points
         run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} apps/desktop/scripts/check-release-boundary.py
+      - name: Check open-source licenses, SBOM, register, and attributions
+        run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} apps/desktop/scripts/oss-compliance-check.py
       - name: Verify Windows x64 portable candidate
         if: runner.os == 'Windows' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'integration/personal-alpha-consolidation-49'
         shell: pwsh

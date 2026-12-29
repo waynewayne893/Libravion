@@ -103,6 +103,15 @@
   /* Brass text on dark surfaces. */
   --lr-text-brass: var(--lr-color-brass);
 
+  /* --------------------------------------------------- syntax highlighting */
+  --lr-tok-keyword: #FF7B72;
+  --lr-tok-string: #A5D6FF;
+  --lr-tok-number: #79C0FF;
+  --lr-tok-title: #D2A8FF;
+  --lr-tok-type: #FFA657;
+  --lr-tok-attr: #7EE787;
+  --lr-tok-symbol: #79C0FF;
+
   /* ------------------------------------------- status (Error = spec danger) */
   --lr-status-running-fg: #38BDF8;
   --lr-status-running-bg: #0E293D;
@@ -302,6 +311,15 @@
   --lr-text-link: #2541B2;
   --lr-text-link-hover: var(--lr-text-primary);
   --lr-text-brass: var(--lr-color-brass);
+
+  /* --------------------------------------------------- syntax highlighting */
+  --lr-tok-keyword: #CF222E;
+  --lr-tok-string: #0A3069;
+  --lr-tok-number: #0550AE;
+  --lr-tok-title: #8250DF;
+  --lr-tok-type: #953800;
+  --lr-tok-attr: #116329;
+  --lr-tok-symbol: #0550AE;
 
   /* ------------------------------------------- status (Error = spec danger) */
   --lr-status-running-fg: #0369A1;

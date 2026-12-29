@@ -1,12 +1,14 @@
-// A small, safe Markdown reader for the conversation surface.
+// Standards-compliant CommonMark + GFM Markdown reader powered by unified,
+// remark-parse, and remark-gfm (micromark), wrapped with Libravion's hardened
+// math-delimiter, financial-currency, streaming-fence, link-allowlist, and
+// blockquote-depth safety guards.
 //
 // The renderer only ever produces React elements, never HTML, so a provider
-// answer cannot inject markup. Links are limited to http and https. The
-// parser is streaming safe: an answer that is still arriving is parsed with
-// the same rules, and an unterminated fence becomes a code block.
-//
-// No dependency is added: the product ships no Markdown library today and
-// this keeps the supply chain and the bundle small.
+// answer cannot inject markup. Links are limited to http and https.
+
+import { unified } from 'unified'
+import remarkParse from 'remark-parse'
+import remarkGfm from 'remark-gfm'
 
 export type Inline =
   | { kind: 'text'; value: string }
@@ -29,22 +31,28 @@ export type Block =
   | { kind: 'rule' }
   | { kind: 'math'; value: string }
 
+type MdastNode = {
+  type: string
+  value?: string
+  depth?: number
+  lang?: string | null
+  meta?: string | null
+  ordered?: boolean | null
+  checked?: boolean | null
+  url?: string
+  align?: ('left' | 'center' | 'right' | null)[] | null
+  children?: MdastNode[]
+}
+
+const remarkProcessor = unified().use(remarkParse).use(remarkGfm)
+
 const SAFE_LINK = /^https?:\/\//i
 
 function isSafeHref(href: string): boolean {
   return SAFE_LINK.test(href.trim())
 }
 
-// --------------------------------------------------------------- inline
-
-// Only ASCII punctuation can be escaped (CommonMark). A backslash before
-// anything else stays in the text: a formula such as \hat{x} has to arrive
-// as it was written, not lose its command to the escape.
-function isAsciiPunctuation(char: string) {
-  const code = char.charCodeAt(0)
-  return (code >= 0x21 && code <= 0x2f) || (code >= 0x3a && code <= 0x40) ||
-    (code >= 0x5b && code <= 0x60) || (code >= 0x7b && code <= 0x7e)
-}
+// --------------------------------------------------------------- helpers
 
 function isEscapedAt(text: string, index: number): boolean {
   let slashes = 0
@@ -94,129 +102,329 @@ function pushText(items: Inline[], value: string) {
   else items.push({ kind: 'text', value })
 }
 
-function findClose(text: string, marker: string, from: number): number {
-  const index = text.indexOf(marker, from)
-  return index
+// ------------------------------------------------- math masking / restore
+
+type MathSentinel = {
+  prefix: string
+  suffix: string
+  pattern: RegExp
+  values: string[]
 }
 
-export function parseInline(text: string): Inline[] {
-  const items: Inline[] = []
-  let buffer = ''
-  let index = 0
-  const flush = () => {
-    pushText(items, buffer)
-    buffer = ''
+function createMathSentinel(source: string): MathSentinel {
+  let prefix = 'LRMATHTOKEN'
+  let suffix = 'ENDLRMATH'
+  while (source.includes(prefix) || source.includes(suffix)) {
+    prefix += 'X'
+    suffix += 'X'
   }
-  while (index < text.length) {
-    const char = text[index]!
-    if (char === '\\' && index + 1 < text.length) {
-      const next = text[index + 1]!
-      if (isAsciiPunctuation(next)) {
-        buffer += next
-        index += 2
+  return {
+    prefix,
+    suffix,
+    pattern: new RegExp(`${prefix}(\\d+)${suffix}`, 'g'),
+    values: [],
+  }
+}
+
+/**
+ * Replace verified inline math spans ($...$ and same-line $$...$$) outside of
+ * code spans with inert alphanumeric tokens so remark-parse cannot consume
+ * LaTeX backslashes (e.g. \hat{\beta}, ^\top) or confuse underscores inside
+ * formulas with emphasis markers.
+ */
+function maskInlineMath(text: string, sentinel: MathSentinel): string {
+  let out = ''
+  let i = 0
+  while (i < text.length) {
+    const ch = text[i]!
+    // Skip inline code spans untouched.
+    if (ch === '`') {
+      let tickLen = 1
+      while (i + tickLen < text.length && text[i + tickLen] === '`') tickLen += 1
+      const marker = text.slice(i, i + tickLen)
+      const close = text.indexOf(marker, i + tickLen)
+      if (close > i) {
+        out += text.slice(i, close + tickLen)
+        i = close + tickLen
         continue
       }
-      buffer += char
-      index += 1
+      out += marker
+      i += tickLen
       continue
     }
-    if (char === '$') {
-      if (text.startsWith('$$', index)) {
-        const close = findUnescapedDoubleDollar(text, index + 2)
-        const newline = text.indexOf('\n', index + 2)
-        if (close > index + 2 && (newline === -1 || close < newline)) {
-          const inner = text.slice(index + 2, close).trim()
+    // Preserve escaped dollar signs and escaped punctuation verbatim for remark.
+    if (ch === '\\' && i + 1 < text.length) {
+      out += text.slice(i, i + 2)
+      i += 2
+      continue
+    }
+    if (ch === '$') {
+      if (text.startsWith('$$', i)) {
+        const close = findUnescapedDoubleDollar(text, i + 2)
+        const newline = text.indexOf('\n', i + 2)
+        if (close > i + 2 && (newline === -1 || close < newline)) {
+          const inner = text.slice(i + 2, close).trim()
           if (inner) {
-            flush()
-            items.push({ kind: 'math', value: inner })
-            index = close + 2
+            const id = sentinel.values.length
+            sentinel.values.push(inner)
+            out += `${sentinel.prefix}${id}${sentinel.suffix}`
+            i = close + 2
             continue
           }
         }
-        buffer += '$$'
-        index += 2
+        out += '$$'
+        i += 2
         continue
       }
       // Reject currency prefixes like US$10, HK$20, or trailing digits like 10$.
-      const previous = index > 0 ? text[index - 1]! : ''
+      const previous = i > 0 ? text[i - 1]! : ''
       if (!/[A-Za-z0-9]/.test(previous)) {
-        const close = findInlineMathClose(text, index + 1)
-        if (close > index) {
-          flush()
-          items.push({ kind: 'math', value: text.slice(index + 1, close) })
-          index = close + 1
+        const close = findInlineMathClose(text, i + 1)
+        if (close > i) {
+          const inner = text.slice(i + 1, close)
+          const id = sentinel.values.length
+          sentinel.values.push(inner)
+          out += `${sentinel.prefix}${id}${sentinel.suffix}`
+          i = close + 1
           continue
         }
       }
-      buffer += char
-      index += 1
+      out += ch
+      i += 1
       continue
     }
-    if (char === '`') {
-      const close = findClose(text, '`', index + 1)
-      if (close > index) {
-        flush()
-        items.push({ kind: 'code', value: text.slice(index + 1, close) })
-        index = close + 1
-        continue
-      }
-    }
-    if (char === '[') {
-      const labelEnd = text.indexOf(']', index + 1)
-      if (labelEnd > index && text[labelEnd + 1] === '(') {
-        const hrefEnd = text.indexOf(')', labelEnd + 2)
-        if (hrefEnd > labelEnd) {
-          const label = text.slice(index + 1, labelEnd)
-          const href = text.slice(labelEnd + 2, hrefEnd).trim().split(/\s+/)[0] ?? ''
-          if (isSafeHref(href)) {
-            flush()
-            items.push({ kind: 'link', href: href.trim(), children: parseInline(label) })
-            index = hrefEnd + 1
-            continue
-          }
-        }
-      }
-    }
-    if (text.startsWith('**', index) || text.startsWith('__', index)) {
-      const marker = text.slice(index, index + 2)
-      const close = findClose(text, marker, index + 2)
-      if (close > index) {
-        flush()
-        items.push({ kind: 'strong', children: parseInline(text.slice(index + 2, close)) })
-        index = close + 2
-        continue
-      }
-    }
-    if (text.startsWith('~~', index)) {
-      const close = findClose(text, '~~', index + 2)
-      if (close > index) {
-        flush()
-        items.push({ kind: 'strike', children: parseInline(text.slice(index + 2, close)) })
-        index = close + 2
-        continue
-      }
-    }
-    if (char === '*' || char === '_') {
-      const next = text[index + 1]
-      const previous = index > 0 ? (text[index - 1] ?? '') : ''
-      // An underscore inside a word stays part of the word.
-      const insideWord = char === '_' && /[A-Za-z0-9]/.test(previous)
-      if (!insideWord && next && next !== ' ') {
-        const close = findClose(text, char, index + 1)
-        const beforeClose = close > index ? text[close - 1] : ''
-        if (close > index && beforeClose && beforeClose !== ' ') {
-          flush()
-          items.push({ kind: 'em', children: parseInline(text.slice(index + 1, close)) })
-          index = close + 1
-          continue
-        }
-      }
-    }
-    buffer += char
-    index += 1
+    out += ch
+    i += 1
   }
-  flush()
-  return items
+  return out
+}
+
+function restoreMathInText(text: string, sentinel: MathSentinel, out: Inline[]) {
+  if (!sentinel.values.length) {
+    pushText(out, text)
+    return
+  }
+  sentinel.pattern.lastIndex = 0
+  let cursor = 0
+  let match: RegExpExecArray | null
+  while ((match = sentinel.pattern.exec(text)) !== null) {
+    if (match.index > cursor) {
+      pushText(out, text.slice(cursor, match.index))
+    }
+    const id = Number(match[1])
+    const value = sentinel.values[id]
+    if (value !== undefined) {
+      out.push({ kind: 'math', value })
+    } else {
+      pushText(out, match[0])
+    }
+    cursor = match.index + match[0].length
+  }
+  if (cursor < text.length) {
+    pushText(out, text.slice(cursor))
+  }
+}
+
+// -------------------------------------------------- mdast -> Inline/Block
+
+function convertInlineNodes(nodes: MdastNode[] | undefined, sentinel: MathSentinel): Inline[] {
+  const out: Inline[] = []
+  if (!nodes) return out
+  for (const node of nodes) {
+    switch (node.type) {
+      case 'text':
+        restoreMathInText(node.value ?? '', sentinel, out)
+        break
+      case 'break':
+        pushText(out, '\n')
+        break
+      case 'inlineCode':
+        out.push({ kind: 'code', value: node.value ?? '' })
+        break
+      case 'strong':
+        out.push({ kind: 'strong', children: convertInlineNodes(node.children, sentinel) })
+        break
+      case 'emphasis':
+        out.push({ kind: 'em', children: convertInlineNodes(node.children, sentinel) })
+        break
+      case 'delete':
+        out.push({ kind: 'strike', children: convertInlineNodes(node.children, sentinel) })
+        break
+      case 'link': {
+        const href = (node.url ?? '').trim()
+        const children = convertInlineNodes(node.children, sentinel)
+        if (isSafeHref(href)) {
+          out.push({ kind: 'link', href, children })
+        } else {
+          // Keep unsafe link text + raw target readable without emitting an anchor.
+          const label = inlineText(children)
+          pushText(out, label ? `${label} (${href})` : href)
+        }
+        break
+      }
+      case 'html':
+        // Provider output can never inject raw HTML.
+        pushText(out, node.value ?? '')
+        break
+      case 'image': {
+        const alt = (node as { alt?: string }).alt ?? ''
+        const url = (node.url ?? '').trim()
+        pushText(out, alt ? `${alt} (${url})` : url)
+        break
+      }
+      default:
+        if (node.children) {
+          out.push(...convertInlineNodes(node.children, sentinel))
+        } else if (node.value) {
+          restoreMathInText(node.value, sentinel, out)
+        }
+        break
+    }
+  }
+  return out
+}
+
+function listItemToInline(item: MdastNode, sentinel: MathSentinel): Inline[] {
+  const out: Inline[] = []
+  const children = item.children ?? []
+  children.forEach((child, idx) => {
+    if (idx > 0) pushText(out, '\n')
+    if (child.type === 'paragraph') {
+      out.push(...convertInlineNodes(child.children, sentinel))
+    } else if (child.type === 'list') {
+      // Flatten nested list items cleanly into readable lines with indent.
+      const nested = child.children ?? []
+      nested.forEach((sub, sIdx) => {
+        if (sIdx > 0) pushText(out, '\n')
+        const bullet = child.ordered ? `${sIdx + 1}. ` : '- '
+        pushText(out, '  ' + bullet)
+        out.push(...listItemToInline(sub, sentinel))
+      })
+    } else if (child.type === 'code') {
+      out.push({ kind: 'code', value: child.value ?? '' })
+    } else {
+      out.push(...convertInlineNodes(child.children ?? (child.value ? [{ type: 'text', value: child.value }] : []), sentinel))
+    }
+  })
+  return out
+}
+
+function convertBlockNodes(nodes: MdastNode[] | undefined, sentinel: MathSentinel, depth: number): Block[] {
+  const out: Block[] = []
+  if (!nodes) return out
+  for (const node of nodes) {
+    switch (node.type) {
+      case 'paragraph':
+        out.push({ kind: 'paragraph', children: convertInlineNodes(node.children, sentinel) })
+        break
+      case 'heading':
+        out.push({
+          kind: 'heading',
+          level: Math.min(6, Math.max(1, node.depth ?? 1)),
+          children: convertInlineNodes(node.children, sentinel),
+        })
+        break
+      case 'code':
+        out.push({
+          kind: 'code',
+          lang: (node.lang ?? '').trim().toLowerCase(),
+          value: node.value ?? '',
+        })
+        break
+      case 'thematicBreak':
+        out.push({ kind: 'rule' })
+        break
+      case 'blockquote': {
+        if (depth + 1 >= MAX_QUOTE_DEPTH) {
+          out.push({
+            kind: 'quote',
+            blocks: [{ kind: 'paragraph', children: [{ kind: 'text', value: mdastPlainText(node) }] }],
+          })
+        } else {
+          out.push({ kind: 'quote', blocks: convertBlockNodes(node.children, sentinel, depth + 1) })
+        }
+        break
+      }
+      case 'list': {
+        const items: ListItem[] = (node.children ?? []).map(child => ({
+          checked: typeof child.checked === 'boolean' ? child.checked : null,
+          children: listItemToInline(child, sentinel),
+        }))
+        out.push({ kind: 'list', ordered: Boolean(node.ordered), items })
+        break
+      }
+      case 'table': {
+        const rows = node.children ?? []
+        const headerRow = rows[0]
+        const header = (headerRow?.children ?? []).map(cell => convertInlineNodes(cell.children, sentinel))
+        const align: ('left' | 'center' | 'right')[] = (node.align ?? []).map(a =>
+          a === 'center' || a === 'right' ? a : 'left',
+        )
+        while (align.length < header.length) align.push('left')
+        const bodyRows = rows.slice(1).map(row =>
+          (row.children ?? []).map(cell => convertInlineNodes(cell.children, sentinel)),
+        )
+        out.push({ kind: 'table', header, rows: bodyRows, align })
+        break
+      }
+      case 'html':
+        out.push({ kind: 'paragraph', children: [{ kind: 'text', value: node.value ?? '' }] })
+        break
+      default:
+        if (node.children) {
+          out.push(...convertBlockNodes(node.children, sentinel, depth))
+        }
+        break
+    }
+  }
+  return out
+}
+
+function mdastPlainText(node: MdastNode): string {
+  if (typeof node.value === 'string') return node.value
+  if (node.children) return node.children.map(mdastPlainText).join('')
+  return ''
+}
+
+function parseMarkdownSegment(segment: string, depth: number): Block[] {
+  if (!segment.trim()) return []
+  const sentinel = createMathSentinel(segment)
+  // Mask inline math only outside fenced code blocks.
+  const lines = segment.split('\n')
+  const maskedLines: string[] = []
+  let activeFence: { char: string; len: number } | null = null
+  for (const line of lines) {
+    const fence = line.match(FENCE)
+    if (!activeFence && fence) {
+      activeFence = { char: fence[1]![0]!, len: fence[1]!.length }
+      maskedLines.push(line)
+      continue
+    }
+    if (activeFence && fence && fence[1]![0] === activeFence.char && fence[1]!.length >= activeFence.len && !fence[2]) {
+      activeFence = null
+      maskedLines.push(line)
+      continue
+    }
+    maskedLines.push(activeFence ? line : maskInlineMath(line, sentinel))
+  }
+  const tree = remarkProcessor.parse(maskedLines.join('\n')) as MdastNode
+  return convertBlockNodes(tree.children, sentinel, depth)
+}
+
+// ---------------------------------------------------------------- inline
+
+export function parseInline(text: string): Inline[] {
+  if (!text) return []
+  const sentinel = createMathSentinel(text)
+  const masked = maskInlineMath(text, sentinel)
+  const tree = remarkProcessor.parse(masked) as MdastNode
+  const first = tree.children?.[0]
+  if (first && first.type === 'paragraph') {
+    return convertInlineNodes(first.children, sentinel)
+  }
+  const out: Inline[] = []
+  restoreMathInText(masked, sentinel, out)
+  return out
 }
 
 // ---------------------------------------------------------------- blocks
@@ -227,29 +435,6 @@ const HEADING = /^\s*(#{1,6})\s+(.*?)\s*#*\s*$/
 const RULE = /^\s*([-*_])\s*(?:\1\s*){2,}$/
 const QUOTE = /^\s*>\s?(.*)$/
 const LIST_ITEM = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/
-const TASK_ITEM = /^(\s*)([-*+]|\d+[.)])\s+\[([ xX])\]\s*(.*)$/
-const TABLE_SEPARATOR = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/
-
-function splitRow(line: string): string[] {
-  return line.replace(/^\s*\|/, '').replace(/\|\s*$/, '').split('|').map(cell => cell.trim())
-}
-
-function isTableRow(line: string): boolean {
-  return line.includes('|') && splitRow(line).length > 1
-}
-
-function alignOf(cell: string): 'left' | 'center' | 'right' {
-  const value = cell.trim()
-  const left = value.startsWith(':')
-  const right = value.endsWith(':')
-  if (left && right) return 'center'
-  if (right) return 'right'
-  return 'left'
-}
-
-export function parseMarkdown(source: string): Block[] {
-  return parseBlocks(source, 0)
-}
 
 // A quote nests the block parser inside itself. An answer that quotes itself
 // hundreds of times walks the call stack into a RangeError, and the RangeError
@@ -311,18 +496,70 @@ function findClosedMathBlock(lines: string[], startIndex: number): ClosedMathBlo
   return null
 }
 
+function parseQuoteAtDepth(lines: string[], startIndex: number, depth: number): { block: Block; nextIndex: number } {
+  const body: string[] = []
+  let index = startIndex
+  while (index < lines.length) {
+    const current = lines[index]!.match(QUOTE)
+    if (!current) break
+    body.push(current[1]!)
+    index += 1
+  }
+  const inner = body.join('\n')
+  if (depth + 1 >= MAX_QUOTE_DEPTH) {
+    return {
+      block: {
+        kind: 'quote',
+        blocks: [{ kind: 'paragraph', children: [{ kind: 'text', value: stripQuoteMarks(inner) }] }],
+      },
+      nextIndex: index,
+    }
+  }
+  return {
+    block: { kind: 'quote', blocks: parseBlocks(inner, depth + 1) },
+    nextIndex: index,
+  }
+}
+
 function parseBlocks(source: string, depth: number): Block[] {
   const lines = source.replace(/\r\n?/g, '\n').split('\n')
   const blocks: Block[] = []
+  let segment: string[] = []
+
+  const flushSegment = () => {
+    if (!segment.length) return
+    const text = segment.join('\n')
+    segment = []
+    blocks.push(...parseMarkdownSegment(text, depth))
+  }
+
   let index = 0
   while (index < lines.length) {
     const line = lines[index]!
-    if (!line.trim()) {
+
+    // Fenced code blocks are passed verbatim into the segment buffer so $$
+    // inside code examples never splits into a math block.
+    const fence = line.match(FENCE)
+    if (fence) {
+      const marker = fence[1]!
+      segment.push(line)
       index += 1
+      while (index < lines.length) {
+        const current = lines[index]!
+        segment.push(current)
+        const closing = current.match(FENCE)
+        index += 1
+        if (closing && closing[1]![0] === marker[0] && closing[1]!.length >= marker.length && !closing[2]) {
+          break
+        }
+      }
       continue
     }
+
+    // Intercept closed $$...$$ display math blocks before delegating to remark.
     const mathBlock = findClosedMathBlock(lines, index)
     if (mathBlock) {
+      flushSegment()
       blocks.push({ kind: 'math', value: mathBlock.value })
       if (mathBlock.trailing) {
         lines[mathBlock.closeLine] = mathBlock.trailing
@@ -332,103 +569,26 @@ function parseBlocks(source: string, depth: number): Block[] {
       }
       continue
     }
-    const fence = line.match(FENCE)
-    if (fence) {
-      const marker = fence[1]!
-      const lang = (fence[2] ?? '').toLowerCase()
-      const body: string[] = []
-      index += 1
-      while (index < lines.length) {
-        const current = lines[index]!
-        const closing = current.match(FENCE)
-        if (closing && closing[1]![0] === marker[0] && closing[1]!.length >= marker.length && !closing[2]) {
-          index += 1
-          break
-        }
-        body.push(current)
-        index += 1
-      }
-      blocks.push({ kind: 'code', lang, value: body.join('\n') })
+
+    // Guard against deeply nested blockquotes before remark-parse can recurse.
+    if (QUOTE.test(line)) {
+      flushSegment()
+      const { block, nextIndex } = parseQuoteAtDepth(lines, index, depth)
+      blocks.push(block)
+      index = nextIndex
       continue
     }
-    const heading = line.match(HEADING)
-    if (heading) {
-      blocks.push({ kind: 'heading', level: heading[1]!.length, children: parseInline(heading[2]!) })
-      index += 1
-      continue
-    }
-    if (RULE.test(line)) {
-      blocks.push({ kind: 'rule' })
-      index += 1
-      continue
-    }
-    const quote = line.match(QUOTE)
-    if (quote) {
-      const body: string[] = []
-      while (index < lines.length) {
-        const current = lines[index]!.match(QUOTE)
-        if (!current) break
-        body.push(current[1]!)
-        index += 1
-      }
-      const inner = body.join('\n')
-      blocks.push({
-        kind: 'quote',
-        blocks: depth + 1 >= MAX_QUOTE_DEPTH
-          ? [{ kind: 'paragraph', children: [{ kind: 'text', value: stripQuoteMarks(inner) }] }]
-          : parseBlocks(inner, depth + 1),
-      })
-      continue
-    }
-    if (isTableRow(line) && index + 1 < lines.length && TABLE_SEPARATOR.test(lines[index + 1]!)) {
-      const header = splitRow(line).map(cell => parseInline(cell))
-      const align = splitRow(lines[index + 1]!).map(alignOf)
-      index += 2
-      const rows: Inline[][][] = []
-      while (index < lines.length && isTableRow(lines[index]!)) {
-        rows.push(splitRow(lines[index]!).map(cell => parseInline(cell)))
-        index += 1
-      }
-      blocks.push({ kind: 'table', header, rows, align })
-      continue
-    }
-    const listMatch = line.match(LIST_ITEM)
-    if (listMatch) {
-      const ordered = /\d/.test(listMatch[2]!)
-      const items: ListItem[] = []
-      while (index < lines.length) {
-        const current = lines[index]!
-        const task = current.match(TASK_ITEM)
-        const plain = current.match(LIST_ITEM)
-        if (!plain) break
-        const taskChecked = task ? task[3]!.toLowerCase() === 'x' : null
-        const content = task ? task[4]! : plain[3]!
-        const parts = [content]
-        index += 1
-        // A continuation line belongs to the item above it.
-        while (index < lines.length) {
-          const next = lines[index]!
-          if (!next.trim() || LIST_ITEM.test(next) || TASK_ITEM.test(next) || findClosedMathBlock(lines, index) !== null) break
-          parts.push(next.trim())
-          index += 1
-        }
-        items.push({ checked: taskChecked, children: parseInline(parts.join('\n')) })
-      }
-      blocks.push({ kind: 'list', ordered, items })
-      continue
-    }
-    const paragraph: string[] = []
-    while (index < lines.length && lines[index]!.trim()) {
-      const current = lines[index]!
-      const startsTable = isTableRow(current) && index + 1 < lines.length && TABLE_SEPARATOR.test(lines[index + 1]!)
-      if (HEADING.test(current) || FENCE.test(current) || RULE.test(current) || LIST_ITEM.test(current) || QUOTE.test(current) || startsTable || findClosedMathBlock(lines, index) !== null) break
-      paragraph.push(current)
-      index += 1
-    }
-    if (paragraph.length) blocks.push({ kind: 'paragraph', children: parseInline(paragraph.join('\n')) })
-    else index += 1
+
+    segment.push(line)
+    index += 1
   }
+
+  flushSegment()
   return blocks
+}
+
+export function parseMarkdown(source: string): Block[] {
+  return parseBlocks(source, 0)
 }
 
 // The plain text of a parsed answer, used for the copy action and for the

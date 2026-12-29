@@ -342,3 +342,25 @@ test('mathematical modeling, tables, fenced code blocks, and escapes coexist cle
   assert.match(inlineText(model[4].children), /\$100/)
   assert.match(inlineText(model[4].children), /\\/)
 })
+
+test('syntax highlighting produces safe React token spans without raw HTML', async () => {
+  const { highlightCode, resolveHighlightLanguage, supportedHighlightLanguages } = await loadDesktopModule('/src/markdownHighlight.ts')
+  assert.equal(resolveHighlightLanguage('ts'), 'typescript')
+  assert.equal(resolveHighlightLanguage('rs'), 'rust')
+  assert.equal(resolveHighlightLanguage('unknown-lang-xyz'), null)
+  assert.ok(supportedHighlightLanguages().length >= 15)
+
+  const tsTokens = highlightCode('ts', 'const answer: number = 42')
+  assert.ok(tsTokens.some(t => t.className === 'lr-tok-keyword' && t.text === 'const'))
+  assert.ok(tsTokens.some(t => t.className === 'lr-tok-number' && t.text === '42'))
+
+  const xssTokens = highlightCode('html', '<script>alert(1)</script>')
+  assert.equal(xssTokens.map(t => t.text).join(''), '<script>alert(1)</script>')
+
+  const fallbackTokens = highlightCode('nonexistent', 'plain text')
+  assert.deepEqual(fallbackTokens, [{ text: 'plain text' }])
+
+  const renderer = render('```rust\nfn main() { let x = 1; }\n```')
+  const keywordSpans = renderer.root.findAll(node => node.type === 'span' && node.props.className === 'lr-tok-keyword')
+  assert.ok(keywordSpans.length >= 2)
+})
