@@ -723,11 +723,15 @@ test('a verified new Codex conversation opens before settlement and cannot redir
   const invoke = api.invoke
   const wait = Promise.withResolvers()
   const before = connectCalls
+  const prefix = '样'.repeat(39)
+  const prompt = prefix + '🛰️\n请核对数据'
+  let suggested
   sendHold = { promise: wait.promise, args: null }
   data = sessionSnapshot(1)
   api.invoke = async (cmd, args) => {
     ;[cmd, args] = transportFixture(cmd, args)
     if (cmd === 'workspace' && args.edit?.kind === 'session') {
+      suggested = args.edit.name
       data = sessionSnapshot(3)
       // The new identity is deliberately not the first item.
       data.sessions.push({ id: 3, name: 'New bound session' })
@@ -744,9 +748,11 @@ test('a verified new Codex conversation opens before settlement and cannot redir
     const root = mounted.root
     const editor = () => root.findAllByType('textarea')[0].props
     await waitFor(() => connectCalls === before + 1, 'synthetic connection')
-    await act(async () => editor().onChange({ target: { value: 'hello' } }))
+    await act(async () => editor().onChange({ target: { value: prompt } }))
     await act(async () => { buttonByText(root, '发送').props.onClick() })
     await waitFor(() => sendHold.args?.session === 3, 'new session, exact identity')
+    assert.equal(suggested, prefix + '🛰️')
+    assert.equal(sendHold.args.prompt, prompt)
     assert.equal(buttonByText(root, 'New bound session').props['aria-current'], true)
     assert.ok(buttonByText(root, '停止'), 'first turn visible before settlement')
     await act(async () => buttonByText(root, 'Session B').props.onClick())

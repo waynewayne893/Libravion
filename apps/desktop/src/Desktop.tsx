@@ -128,6 +128,7 @@ import {
   previewStreamTargetsSession,
   previewTurnRequiresAttention,
   verifiedCodexReceipt,
+  firstMessageTitle,
   verifiedNewCodexSession,
   verifiedNewPreviewSession,
   type CodexSubmission,
@@ -1885,7 +1886,7 @@ export function Desktop() {
       const known = new Set((data?.sessionDirectory ?? data?.sessions ?? []).map(item => item.id))
       const created = await queueSelection(async () => {
         if (projectNavigationVersion.current !== navigation) return null
-        return read({ kind: 'session', name: prompt.slice(0, 40), project: projectId })
+        return read({ kind: 'session', name: firstMessageTitle(prompt), project: projectId })
       })
       if (!created) return false
       const fresh = verifiedNewCodexSession(created, projectId, known)

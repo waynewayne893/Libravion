@@ -18,7 +18,7 @@ import {
   buildDshManifest,
   defaultThinkingFor,
 } from '../src/agentCapability.ts'
-import { codexFailureNotice, codexSessionsToUnified, codexTurnsToMessages, verifiedCodexReceipt, groupUnifiedSessions, previewSessionsToUnified, verifiedNewCodexSession, verifiedNewPreviewSession } from '../src/unifiedSession.ts'
+import { codexFailureNotice, codexSessionsToUnified, codexTurnsToMessages, verifiedCodexReceipt, groupUnifiedSessions, previewSessionsToUnified, firstMessageTitle, verifiedNewCodexSession, verifiedNewPreviewSession } from '../src/unifiedSession.ts'
 import { createActivityState } from '../src/runtime.ts'
 import { decidePreviewTurn, preparePreviewSelection, previewSelectionRequired, PREVIEW_BLOCK_COPY } from '../src/previewPolicy.ts'
 import { isPreviewSnapshot, matchesPreviewTurn, resolveCancelReceipt } from '../src/nativePreviewModel.ts'
@@ -969,6 +969,15 @@ test('project composer starts an explicitly associated conversation and independ
   } finally {
     await act(async () => { r.unmount() })
   }
+})
+
+test('new session titles keep graphemes, normalize controls and respect the native byte limit', () => {
+  assert.equal(firstMessageTitle('  计划\r\n\t步骤\u0000一   '), '计划 步骤 一')
+  assert.equal(firstMessageTitle('e\u0301'.repeat(42)), 'e\u0301'.repeat(40))
+  const title = firstMessageTitle('👩🏽‍🔬'.repeat(30))
+  assert.equal(title, '👩🏽‍🔬'.repeat(Math.floor(240 / Buffer.byteLength('👩🏽‍🔬'))))
+  assert.equal(firstMessageTitle('x' + '\u0301'.repeat(120)), '新会话')
+  assert.equal(firstMessageTitle('🛰️\ud800A'), '🛰️ A')
 })
 
 test('creation receipts must match exact new session, provider and project', () => {

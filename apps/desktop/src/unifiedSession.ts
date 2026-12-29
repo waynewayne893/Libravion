@@ -380,6 +380,23 @@ export function verifiedCodexReceipt(
   return turn.state
 }
 
+/** The store accepts at most 240 UTF-8 bytes. Keep whole characters in
+ * the sidebar title without editing the actual prompt or breaking IPC. */
+export function firstMessageTitle(prompt: string): string {
+  const line = prompt.replace(/[\s\p{Cc}\p{Cs}]+/gu, ' ').trim()
+  const characters = new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(line)
+  const encoder = new TextEncoder()
+  let title = ''
+  let bytes = 0
+  let count = 0
+  for (const { segment } of characters) {
+    bytes += encoder.encode(segment).length
+    if (++count > 40 || bytes > 240) break
+    title += segment
+  }
+  return title.trimEnd() || '新会话'
+}
+
 /** Use the response's confirmed selection, never array order. */
 export function verifiedNewCodexSession<T extends { id: number }>(
   receipt: { project: number | null; session: number | null; sessions: readonly T[] },
