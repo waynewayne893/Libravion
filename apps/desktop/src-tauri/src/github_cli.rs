@@ -37,7 +37,7 @@ pub struct GhPullRequestSummary {
     pub head_ref_name: String,
     pub base_ref_name: String,
     #[serde(default)]
-    pub is_draft: bool,
+    pub is_draft: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
@@ -104,7 +104,19 @@ mod tests {
         .unwrap();
         assert_eq!(prs.len(), 1);
         assert_eq!(prs[0].number, 69);
-        assert!(prs[0].is_draft);
+        assert_eq!(prs[0].is_draft, Some(true));
+
+        let tri_state = parse_gh_pr_list(
+            r#"[
+                {"number":1,"title":"explicit false","state":"OPEN","headRefName":"a","baseRefName":"b","isDraft":false},
+                {"number":2,"title":"missing","state":"OPEN","headRefName":"a","baseRefName":"b"},
+                {"number":3,"title":"null","state":"OPEN","headRefName":"a","baseRefName":"b","isDraft":null}
+            ]"#,
+        )
+        .unwrap();
+        assert_eq!(tri_state[0].is_draft, Some(false));
+        assert_eq!(tri_state[1].is_draft, None);
+        assert_eq!(tri_state[2].is_draft, None);
 
         let issues = parse_gh_issue_list(
             r#"[{"number":49,"title":"Personal MVP","state":"OPEN"}]"#,
