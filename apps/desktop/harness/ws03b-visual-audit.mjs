@@ -175,6 +175,17 @@ try {
     writeFileSync(path.join(outDir, `${name}.png`), Buffer.from(data, 'base64'))
     report.screenshots.push(`${name}.png`)
   }
+  const waitForSelector = async (selector, label) => {
+    for (let i = 0; i < 80; i++) {
+      try {
+        if (await evalJson(`Boolean(document.querySelector(${JSON.stringify(selector)}))`)) return true
+      } catch (err) {
+        if (!String(err).includes('navigated or closed')) throw err
+      }
+      await sleep(150)
+    }
+    throw new Error('the surface never appeared: ' + label)
+  }
   const pressKey = async (key, code, vk, modifiers = 0, text = undefined) => {
     const base = { key, code, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk, modifiers }
     await send('Input.dispatchKeyEvent', { type: text ? 'keyDown' : 'rawKeyDown', ...base, ...(text ? { text } : {}) })
@@ -213,6 +224,44 @@ try {
       hasClickRole: el.tagName.toLowerCase() === 'button' || el.getAttribute('role') === 'option',
     };
   })()`
+
+  // The text a person reads for a long time has to carry its contrast
+  // in both themes. The measurement walks the way the narrow window check
+  // does: the colour of the text over the first opaque background behind
+  // it, so a translucent colour is measured as it is seen and not as it is
+  // written. The scope is a reading surface, so the text of a list row or
+  // of a chip is left to the check that owns that surface.
+  const textContrastProbeCode = `(() => {
+    const parse = s => { const m = /rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)(?:,\\s*([0-9.]+))?/.exec(s || ''); return m ? { r: +m[1], g: +m[2], b: +m[3], a: m[4] === undefined ? 1 : +m[4] } : null; };
+    const lum = c => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); };
+    const cr = (a, b) => { const l1 = lum(a), l2 = lum(b); return +((Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)).toFixed(2); };
+    const bg = el => { let n = el; while (n) { const c = parse(getComputedStyle(n).backgroundColor); if (c && c.a >= 0.95) return c; n = n.parentElement; } return { r: 10, g: 12, b: 18, a: 1 }; };
+    const describe = el => el.tagName.toLowerCase() + (typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\\s+/).join('.') : '');
+    const scope = document.querySelector(__SCOPE__);
+    if (!scope) return { scope: __SCOPE__, found: false, total: 0, below: [], worst: [] };
+    const rows = [];
+    for (const el of scope.querySelectorAll('*')) {
+      const own = Array.from(el.childNodes).filter(n => n.nodeType === 3 && n.textContent.trim()).map(n => n.textContent.trim()).join(' ');
+      if (!own) continue;
+      if (el.closest('.sr-only')) continue;
+      if (el.matches('[disabled], [aria-disabled="true"]')) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0) continue;
+      const cs = getComputedStyle(el);
+      if (cs.visibility === 'hidden' || cs.display === 'none') continue;
+      const front = parse(cs.color);
+      if (!front) continue;
+      const back = bg(el);
+      const ink = { r: front.r * front.a + back.r * (1 - front.a), g: front.g * front.a + back.g * (1 - front.a), b: front.b * front.a + back.b * (1 - front.a) };
+      rows.push({ selector: describe(el), text: own.slice(0, 36), ratio: cr(ink, back), size: cs.fontSize, color: cs.color });
+    }
+    rows.sort((a, b) => a.ratio - b.ratio);
+    return { scope: __SCOPE__, found: true, total: rows.length, below: rows.filter(row => row.ratio < 4.5).length, worst: rows.slice(0, 12) };
+  })()`
+  const measureContrast = async scope => {
+    const code = textContrastProbeCode.replace(/__SCOPE__/g, JSON.stringify(scope))
+    return evalJson(code)
+  }
 
   const layoutProbeCode = `(() => {
     const doc = document.documentElement;
@@ -376,7 +425,13 @@ try {
   await evalJson(`document.querySelector('.alpha2-dock-profile-settings')?.click()`)
   await sleep(220)
   report.checks.settingsGeneralDark = await evalJson(layoutProbeCode)
+  report.checks.contrastSettingsDark = await measureContrast('.alpha2-settings-body')
   await snap('05-settings-general-dark-1440')
+  await setTheme('light')
+  report.checks.settingsGeneralLight = await evalJson(layoutProbeCode)
+  report.checks.contrastSettingsLight = await measureContrast('.alpha2-settings-body')
+  await snap('05b-settings-general-light-1440')
+  await setTheme('dark')
 
   // 4. The entry state of a fresh install: no Agent is admitted, so the
   //    guide answers instead of the composer.
@@ -400,6 +455,29 @@ try {
   report.checks.entryStateLight = await evalJson(entryProbeCode)
   await snap('07-entry-state-light-1440')
 
+  // 5. The text a person reads for a long time, measured in both
+  //    themes. The light theme was never measured for contrast before, and
+  //    a theme that is easy on the eyes is not the same as a theme that can
+  //    be read.
+  const readingSurfaces = [
+    { name: 'home', url: '/harness/index.html', ready: '#home-agent', scope: '.alpha2-home' },
+    { name: 'session', url: '/harness/index.html?view=session', ready: '.alpha2-stream', scope: '.alpha2-stream' },
+  ]
+  await setSize(1440, 900)
+  let readingShot = 8
+  for (const surface of readingSurfaces) {
+    await send('Page.navigate', { url: origin + surface.url })
+    await waitForSelector(surface.ready, surface.name)
+    await setTheme('dark')
+    const key = surface.name[0].toUpperCase() + surface.name.slice(1)
+    report.checks['contrast' + key + 'Dark'] = await measureContrast(surface.scope)
+    await setTheme('light')
+    report.checks['contrast' + key + 'Light'] = await measureContrast(surface.scope)
+    await snap('0' + readingShot + '-' + surface.name + '-light-1440')
+    readingShot += 1
+    await setTheme('dark')
+  }
+
   assert.equal(report.consoleErrors.length, 0, `Console errors: ${report.consoleErrors.join('; ')}`)
   assert.equal(report.checks.homeDark1695.theme, 'dark')
   assert.equal(report.checks.homeDark1440.theme, 'dark')
@@ -420,6 +498,12 @@ try {
   assert.match(report.checks.entryStateDark.primaryText, /连接 Agent/)
   assert.equal(report.checks.entryStateDark.primaryVisible, true)
   assert.deepEqual(report.checks.entryStateDark.cards, ['创建项目', '查找会话', '额度中心'])
+  for (const key of ['contrastHomeDark', 'contrastHomeLight', 'contrastSessionDark', 'contrastSessionLight', 'contrastSettingsDark', 'contrastSettingsLight']) {
+    const reading = report.checks[key]
+    assert.equal(reading.found, true, key + ': the reading surface was not on the page')
+    assert.equal(reading.below, 0, key + ': text below 4.5:1 -> ' +
+      JSON.stringify(reading.worst.filter(row => row.ratio < 4.5)))
+  }
 
   writeFileSync(path.join(outDir, 'audit-report.json'), JSON.stringify(report, null, 2))
   console.log(`WS03B_AUDIT_PASS out=${outDir} screenshots=${report.screenshots.length} consoleErrors=${report.consoleErrors.length} kbOptions=${kbBefore.portalOptions.length}`)
