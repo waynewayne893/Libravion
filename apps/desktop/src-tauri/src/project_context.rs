@@ -586,7 +586,7 @@ fn compose(
     };
     if !matches!(
         destination.agent_id.as_str(),
-        "codex" | "deepseek-harness" | "antigravity" | "minimax-code" | "cursor-agent"
+        "codex" | "deepseek-harness" | "antigravity" | "minimax-code"
     ) || destination.model_id.trim().is_empty()
         || destination.model_id.len() > 512
         || destination.model_id.chars().any(char::is_control)
@@ -1095,6 +1095,11 @@ mod tests {
     use super::*;
     use crate::store::{Edit, WORKSPACE_SCHEMA_VERSION};
     use std::{fs, path::PathBuf};
+
+    mod purpose {
+        use super::*;
+        include!("project_context/purpose_tests.rs");
+    }
 
     #[cfg(target_os = "macos")]
     mod resources {
