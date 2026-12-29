@@ -53,20 +53,11 @@ Inspected directly via GitHub API (`https://github.com/oceanbase/powercontext`, 
 - Live GitHub CI: `Native desktop on windows-2025` **SUCCESS**, `Native desktop on macos-26` **QUEUED**. Last Asuka audit comment covers Build 506 (`7ac66fa`); post-`e3fee04` independent re-verification remains pending.
 - This OSS integration branch (`feat/oss-asset-integration-49`) branches strictly from `e3fee04` in an isolated clone and does **not** modify `consolidation-49` or PR #69.
 
-**Kody PR #71 comparison (`kody1126:collab/next-personal-workbench-49` @ `94380979d8503655b3725bb68eecb4c68d284f27` vs `e3fee04`):**
-- Git divergence: **9 commits ahead / 6 behind `e3fee04`** (`status: diverged`).
-- **7 unique functional commits owned by Kody** (`8dd6ba0f`, `c4ed22d9`, `619befca`, `1ed3727b`, `1800c57c`, `23e350f1`, `94380979`) — **0 overlapping edits from `feat/oss-asset-integration-49`**:
-  - `apps/desktop/src-tauri/src/workflow.rs`, `workflow/{dependencies,dispatch,engine,ledger,planner,receipt}.rs`, `workflow/tests/{governance,reliability}.rs`
-  - `apps/desktop/src-tauri/src/agent_adapter/dsh_acp.rs`
-  - `apps/desktop/src-tauri/src/mac_environment/antigravity.rs`
-  - `apps/desktop/src-tauri/src/native_preview/{mac_antigravity,mac_personal_acp,mac_personal_lifecycle,mod,tests}.rs`, `NATIVE_PREVIEW.md`, `tests/native-preview-peer.mjs`
-  - `apps/desktop/src/workflow/{Editor,NodeDetail,Parts}.tsx`, `workflow/{contract,host,model}.ts`
-  - `apps/desktop/src/{Desktop,ExecutionVisibilityPanel}.tsx`, `{accountConnection,agentAccountModel,agentCapability,executionVisibilityModel,nativePreviewModel,previewHost,quotaModel}.ts`
-  - `apps/desktop/test/{live-client-evidence,stable-s01-t1-runtime,stage02-exec-visibility,workflow-panel}.test.mjs`
-- **6 non-conflicting PR #69 cherry-pick sync overlaps** (Kody cherry-picked `04af6ce` -> `2b7feb57` and `bf53876` -> `8bc48c2a`, both already ancestors of `e3fee04`):
-  - `apps/desktop/src/Markdown.tsx`, `apps/desktop/src/markdownParser.ts`, `apps/desktop/test/markdown.test.mjs`
-  - `THIRD_PARTY_NOTICES.md`, `licenses/RUNTIME-FRONTEND-LICENSES.txt`, `apps/desktop/scripts/test-alpha-package.py`
-  - Resolution plan: when Kody's PR #71 reaches a fixed accepted commit, rebase/merge onto Kody's commit, resolve only those 6 duplicate cherry-pick hunks in favor of this branch's unified OSS versions, and re-run `oss-compliance-check.py` + full test suites.
+**Kody PR #71 comparison (`kody1126:collab/next-personal-workbench-49` @ `cda35e751766b8fd66e749d3d51f988a09daca94` vs `e3fee04`):**
+- Git divergence vs Build 503 (`27160bf`): **14 commits ahead** (`4` cherry-picks of Build 503→508: `2b7feb5`, `8bc48c2`, `12a0e51`, `a4c1a01`; **`10` unique Kody commits**: `8dd6ba0`, `c4ed22d`, `619befc`, `1ed3727`, `1800c57`, `23e350f`, `9438097`, `7ac02e2`, `266a908`, `cda35e7`).
+- Notable Kody hardening beyond Build 509: `266a908` binds legacy 9-entry rollback entries in `mac_update_bundle.rs` to full `LEGACY_PUBLIC_KEY_SHA256` (`30f25f24...`). Marked for inheritance in the unified next-version integration plan.
+- **0 conflicts with Kody's 10 unique commits**; the **7 overlapping files** (`THIRD_PARTY_NOTICES.md`, `licenses/RUNTIME-FRONTEND-LICENSES.txt`, `test-alpha-package.py`, `main.rs`, `Markdown.tsx`, `markdownParser.ts`, `markdown.test.mjs`) all originate strictly from Kody's PR #69 cherry-picks.
+- Full matrix & 5-phase unified integration plan: [PR71-PR72-CONFLICT-AND-INTEGRATION-PLAN.md](PR71-PR72-CONFLICT-AND-INTEGRATION-PLAN.md). Complete 3-category attributions: [OPEN-SOURCE-ACKNOWLEDGEMENTS-REGISTRY.md](OPEN-SOURCE-ACKNOWLEDGEMENTS-REGISTRY.md).
 
 All Phase 2/3 integrations were added via isolated new modules (`acp_schema.rs`, `pty_adapter.rs`, `skill_frontmatter.rs`, `github_cli.rs`, `diagnostics.rs`, `TopologyGraph.tsx`, `DiffViewer.tsx`, `TerminalViewport.tsx`, `CodeEditorView.tsx`, `markdownHighlight.ts`) or minimal surgical wiring (`Run.tsx`, `HumanTerminal.tsx`, `ProjectGitPanel.tsx`, `Markdown.tsx`, `sessionSearch.ts`, `source_search.rs`).
 
