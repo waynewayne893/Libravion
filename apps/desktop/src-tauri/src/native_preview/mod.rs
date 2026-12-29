@@ -4136,7 +4136,8 @@ impl Host {
                             "mode": "mac-personal-opt-in",
                             "safe": available,
                             "proven": available,
-                            "verifiedCliVersion": "1.6.4",
+                            "verifiedCliVersion": verify_res.as_ref().ok().and_then(|(digest, _)|
+                                crate::mac_environment::antigravity::version_for_digest(digest)),
                             "quotaAllowed": available && inner.connections.get(agent.key())
                                 .is_some_and(|conn| self.personal_quota_allowed(conn)),
                             "stateFileContention": false,

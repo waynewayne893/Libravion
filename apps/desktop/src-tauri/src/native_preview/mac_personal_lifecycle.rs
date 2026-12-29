@@ -98,13 +98,17 @@ impl Host {
                 "该 Agent 未声明 ACP protocolVersion=1；Preview 未建立".into(),
             ));
         }
+        // Consent is for one pinned release. Another allowlisted version
+        // or product must not supply its session list or model catalog.
         if agent == PreviewAgent::Antigravity
-            && !crate::mac_environment::antigravity::is_known_version(hello.agent_version.trim())
+            && (hello.agent_name != "Antigravity ACP Server"
+                || crate::mac_environment::antigravity::version_for_digest(&opt.pinned_fingerprint)
+                    != Some(hello.agent_version.as_str()))
         {
             return Err(fail_mac(
                 client,
                 marker,
-                "ACP 版本核验失败，Antigravity CLI 未在已核验清单内。".into(),
+                "ACP 版本核验失败，产品或版本与已授权的 Antigravity 程序不一致。".into(),
             ));
         }
         if matches!(agent, PreviewAgent::Dsh | PreviewAgent::MiniMaxCode) && !hello.session_resume {
@@ -368,7 +372,9 @@ mod tests {
     use crate::native::darwin_session::ObserveOnlySession;
 
     const AGENT: PreviewAgent = PreviewAgent::Antigravity;
-    const GOOD: &str = r#"read hello; printf '%s\n' '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"agentInfo":{"name":"synthetic","version":"1.6.4"}}}'; read eof"#;
+    // The fixture pins the reviewed 1.6.4 digest, without reading a client.
+    const PIN: &str = "13582618a5470511c1fdecfb77f725757076785defb807e6803a06413e43f926";
+    const GOOD: &str = r#"read hello; printf '%s\n' '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"agentInfo":{"name":"Antigravity ACP Server","version":"1.6.4"}}}'; read eof"#;
 
     fn isolated() -> (tempfile::TempDir, Host) {
         let data = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
@@ -394,7 +400,7 @@ mod tests {
         let opt = mac_personal_acp::OptInEntry {
             enabled: true,
             mode: "personal".into(),
-            pinned_fingerprint: "test".into(),
+            pinned_fingerprint: PIN.into(),
             authorized_at: 1,
         };
         let observed = mac_observed_acp::MacObservedAcp::attach(session, stdin, stdout, stderr);
@@ -416,6 +422,25 @@ mod tests {
     }
 
     #[test]
+    fn known_but_different_release_cannot_reuse_mac_consent() {
+        for script in [
+            GOOD.replace("1.6.4", "1.6.2"),
+            GOOD.replace("1.6.4", "1.6.3"),
+            GOOD.replace("1.6.4", " 1.6.4 "),
+            GOOD.replace("Antigravity ACP Server", "OTHER_PRIVATE"),
+        ] {
+            let (_data, host) = isolated();
+            let rejected = synthetic(&host, &script, Duration::from_secs(1));
+            assert!(rejected.is_err(), "wrong release or identity was admitted");
+            let view = status(&host);
+            assert!(!view.to_string().contains("OTHER_PRIVATE"));
+            assert_eq!(view["connected"], false);
+            assert!(view["next"].is_null());
+            assert!(!mac_personal_acp::marker_exists(&host.root, AGENT));
+        }
+    }
+
+    #[test]
     fn handshake_stage_is_preserved_without_raw_rpc_version_or_credentials() {
         let cases = [
             (
@@ -427,7 +452,7 @@ mod tests {
                 "版本核验失败",
             ),
             (
-                r#"read hello; printf '%s\n' '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"agentInfo":{"version":"1.6.4"},"agentCapabilities":{"sessionCapabilities":{"list":{}}}}}'; read list; printf '%s\n' '{"jsonrpc":"2.0","id":2,"error":{"code":-32603,"message":"FAKE_PRIVATE"}}'; read eof"#,
+                r#"read hello; printf '%s\n' '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"agentInfo":{"name":"Antigravity ACP Server","version":"1.6.4"},"agentCapabilities":{"sessionCapabilities":{"list":{}}}}}'; read list; printf '%s\n' '{"jsonrpc":"2.0","id":2,"error":{"code":-32603,"message":"FAKE_PRIVATE"}}'; read eof"#,
                 "会话列表失败",
             ),
             ("read hello; read eof", "超时"),
@@ -748,7 +773,7 @@ mod tests {
         let other = host
             .project_personal_status_with(raw, |agent, grant| {
                 assert_eq!(agent, AGENT);
-                grant.pinned_fingerprint == "test"
+                grant.pinned_fingerprint == PIN
             })
             .unwrap();
         assert_eq!(other["agents"][key]["connected"], true);

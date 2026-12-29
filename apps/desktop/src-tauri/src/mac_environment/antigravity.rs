@@ -20,8 +20,8 @@ pub(crate) fn is_known_version(version: &str) -> bool {
     KNOWN.iter().any(|(v, _)| *v == version)
 }
 
-pub(crate) fn is_known_digest(digest: &str) -> bool {
-    KNOWN.iter().any(|(_, d)| *d == digest)
+pub(crate) fn version_for_digest(digest: &str) -> Option<&'static str> {
+    KNOWN.iter().find_map(|&(version, expected)| (digest == expected).then_some(version))
 }
 const PROGRAM: &str = "9c31842f91de3cdf2ea6569debb2d22784ba75cefe0d7fc010c1153be94e2acd";
 const REQUIREMENT: &str = r#"anchor apple generic and identifier "cli" and certificate leaf[subject.OU] = "EQHXZ8M8AV" and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf = H"765bb3620a0f7a33500da39b20122b1cec41140f""#;
@@ -159,6 +159,17 @@ pub(crate) fn require_selection(core: &crate::Core) -> crate::Ipc<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_pinned_release_maps_only_to_its_own_version() {
+        for &(version, digest) in KNOWN {
+            assert_eq!(version_for_digest(digest), Some(version));
+            assert!(version_for_digest(&digest.to_uppercase()).is_none());
+            assert!(version_for_digest(&digest[..63]).is_none());
+        }
+        assert!(version_for_digest("").is_none());
+        assert!(version_for_digest(&"0".repeat(64)).is_none());
+    }
 
     #[test]
     fn selection_is_exact_and_does_not_grant_a_different_product_or_release() -> crate::Result<()> {

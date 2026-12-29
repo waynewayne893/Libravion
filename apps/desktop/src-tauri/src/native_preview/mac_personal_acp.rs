@@ -256,7 +256,7 @@ pub(crate) fn verify_runtime(agent: PreviewAgent) -> Result<(String, String)> {
         PreviewAgent::Antigravity => {
             let exe = home.join(".local/bin/agy");
             let hex = sha256_file_hex(&exe)?;
-            if !mac_environment::antigravity::is_known_digest(&hex) {
+            if mac_environment::antigravity::version_for_digest(&hex).is_none() {
                 return Err("Antigravity 程序摘要未匹配已核验版本（1.6.2–1.6.4）".into());
             }
             let ok = Command::new("/usr/bin/codesign")
