@@ -1964,6 +1964,14 @@ impl Host {
             && self.mac_personal_opt_in(PreviewAgent::Antigravity).as_ref() == Some(consent))
     }
 
+    #[cfg(target_os = "macos")]
+    fn personal_quota(&self, conn: &Connection) -> crate::Result<Value> {
+        let OwnedProcess::MacObserved { consent, .. } = &conn.job else {
+            return Err("当前连接不支持个人额度。".into());
+        };
+        mac_personal_acp::read_agy_quota_json(consent, || self.personal_quota_allowed(conn))
+    }
+
     fn guard_antigravity(&self, agent: PreviewAgent) -> bool {
         if !cfg!(target_os = "macos") || agent != PreviewAgent::Antigravity { return false; }
         #[cfg(target_os = "macos")]
@@ -2424,13 +2432,10 @@ impl Host {
         }
         let result = self.open_connection(agent, manual);
         #[cfg(target_os = "macos")]
-        let initial_quota = if agent == PreviewAgent::Antigravity
-            && result.as_ref().is_ok_and(|conn| self.personal_quota_allowed(conn))
-        {
-            mac_personal_acp::read_agy_quota_view().ok()
-        } else {
-            None
-        };
+        let initial_quota = result.as_ref().ok()
+            .filter(|_| agent == PreviewAgent::Antigravity)
+            .and_then(|conn| self.personal_quota(conn).ok())
+            .and_then(|usage| mac_personal_acp::parse_agy_quota_view(&usage).ok());
         let mut inner = self.inner.lock().map_err(|_| "Native Preview 状态已锁定".to_string())?;
         inner.connecting.remove(&key);
         if inner.closed {
@@ -3765,9 +3770,9 @@ impl Host {
         if agent == PreviewAgent::Antigravity && inner.connections.get(&key)
             .is_some_and(|conn| matches!(conn.job, OwnedProcess::MacObserved { .. })) {
             inner.quota.remove(&key);
-            let usage = mac_personal_acp::read_agy_quota_json().map_err(|e| e.to_string())?;
-            let mut view = mac_personal_acp::parse_agy_quota_view(&usage).map_err(|e| e.to_string())?;
             let conn = inner.connections.get(&key).ok_or(UNKNOWN)?;
+            let usage = self.personal_quota(conn).map_err(|e| e.to_string())?;
+            let mut view = mac_personal_acp::parse_agy_quota_view(&usage).map_err(|e| e.to_string())?;
             self.check_mac_consent(agent, conn)?;
             view["runtimeId"] = json!(conn.runtime_id);
             inner.quota.insert(key.clone(), view);
@@ -4061,9 +4066,11 @@ impl Host {
                     if !self.personal_quota_allowed(conn) {
                         return Err("隔离或受限连接不能查询个人额度。".into());
                     }
-                    let mut view = mac_personal_acp::read_agy_quota_view().unwrap_or_else(|_| json!({
-                        "status":"unavailable", "buckets":[], "detail":"额度查询失败，请稍后重试。"
-                    }));
+                    let mut view = self.personal_quota(conn)
+                        .and_then(|usage| mac_personal_acp::parse_agy_quota_view(&usage))
+                        .unwrap_or_else(|_| json!({
+                            "status":"unavailable", "buckets":[], "detail":"额度查询失败，请稍后重试。"
+                        }));
                     self.check_mac_consent(agent, conn)?;
                     view["runtimeId"] = json!(conn.runtime_id);
                     inner.quota.insert("antigravity".into(), view);

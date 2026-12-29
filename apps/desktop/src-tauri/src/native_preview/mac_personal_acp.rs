@@ -317,10 +317,27 @@ mod usage;
 pub(crate) use usage::check_agy_quota_value;
 pub(super) use usage::parse_agy_quota_view;
 
-pub(super) fn read_agy_quota_json() -> Result<Value> {
+const QUOTA_IDENTITY: &str = "Antigravity 本机版本、授权或连接已变化，未采用额度结果。";
+
+fn quota_identity(consent: &OptInEntry, digest: &str) -> bool {
+    consent.enabled && consent.mode == "personal"
+        && digest == consent.pinned_fingerprint
+        && pinned_release(PreviewAgent::Antigravity, digest).is_some()
+}
+
+pub(super) fn read_agy_quota_json(
+    consent: &OptInEntry,
+    consent_current: impl Fn() -> bool,
+) -> Result<Value> {
+    if provider_stats::no_provider_mode() || !consent_current() {
+        return Err(QUOTA_IDENTITY.into());
+    }
     let home = user_home()?;
     let exe = home.join(".local/bin/agy");
-    verify_runtime(PreviewAgent::Antigravity)?;
+    let (digest, path) = verify_runtime(PreviewAgent::Antigravity).map_err(|_| QUOTA_IDENTITY)?;
+    if !quota_identity(consent, &digest) || Path::new(&path) != exe || !consent_current() {
+        return Err(QUOTA_IDENTITY.into());
+    }
     let dir = tempfile::Builder::new()
         .prefix("lv-agy-quota-")
         .tempdir_in("/private/tmp")?;
@@ -358,17 +375,10 @@ pub(super) fn read_agy_quota_json() -> Result<Value> {
             }
         }
     };
-    Ok(serde_json::from_str(&raw)?)
-}
-
-pub(super) fn read_agy_quota_view() -> Result<Value> {
-    let usage = read_agy_quota_json()?;
-    parse_agy_quota_view(&usage)
-}
-
-pub(super) fn verify_agy_live_quota(model_id: &str) -> Result<String> {
-    let parsed = read_agy_quota_json()?;
-    check_agy_quota_value(&parsed, model_id)
+    if !consent_current() || !sha256_file_hex(&exe).is_ok_and(|fp| quota_identity(consent, &fp)) {
+        return Err(QUOTA_IDENTITY.into());
+    }
+    serde_json::from_str(&raw).map_err(|_| "无法核对 Antigravity 额度结果。".into())
 }
 
 pub(super) fn spawn_agent(
@@ -474,7 +484,7 @@ struct LiveConn {
     client: AcpClient<MacObservedAcp>,
     marker: ownership::Claim,
     runtime_id: String,
-    mode: String,
+    consent: OptInEntry,
     agent_version: String,
     session_id: Option<String>,
     current_model: Option<String>,
@@ -761,7 +771,7 @@ pub(crate) async fn mac_personal_acp_request(
                     client,
                     marker,
                     runtime_id,
-                    mode: opt.mode.clone(),
+                    consent: opt,
                     agent_version: hello.agent_version,
                     session_id: None,
                     current_model: None,
@@ -808,7 +818,7 @@ pub(crate) async fn mac_personal_acp_request(
                 Ok(json!({
                     "sessionId": sess.session_id,
                     "config": sess.config,
-                    "status": { "mode": conn.mode, "version": conn.agent_version }
+                    "status": { "mode": conn.consent.mode, "version": conn.agent_version }
                 }))
             }
             PersonalAction::Select {
@@ -862,12 +872,11 @@ pub(crate) async fn mac_personal_acp_request(
                 let sid = conn.session_id.clone().ok_or("请先建立会话")?;
                 if agent == PreviewAgent::Antigravity {
                     let model_id = conn.current_model.as_deref().unwrap_or("");
-                    if conn.mode != "personal" || !opted_in_entry(&core.data_root, agent)
-                        .is_some_and(|opt| opt.mode == conn.mode && verify_runtime(agent)
-                            .is_ok_and(|(fp, _)| fp == opt.pinned_fingerprint)) {
-                        return Err("订阅配置与连接不符，请重新授权并连接。".into());
-                    }
-                    verify_agy_live_quota(model_id).map_err(|e| e.to_string())?;
+                    let usage = read_agy_quota_json(&conn.consent, || {
+                        opted_in_entry(&core.data_root, agent).as_ref() == Some(&conn.consent)
+                            && conn.client.transport().is_open()
+                    }).map_err(|e| e.to_string())?;
+                    check_agy_quota_value(&usage, model_id).map_err(|e| e.to_string())?;
                 }
                 let prompt = if attached.is_empty() {
                     text
@@ -955,6 +964,27 @@ mod tests {
             assert!(err.contains("计费") && err.contains("未发送"));
         }
         assert!(prompt_billing_guard(PreviewAgent::Antigravity).is_ok());
+    }
+
+    #[test]
+    fn agy_quota_requires_the_same_personal_grant_even_for_another_trusted_release() {
+        let pin = "13582618a5470511c1fdecfb77f725757076785defb807e6803a06413e43f926";
+        let previous = "04122726aecd3b9da4511a490d336ef3357a3771a228763305dc5b279cf9d28e";
+        let mut grant = OptInEntry {
+            enabled: true, mode: "personal".into(), pinned_fingerprint: pin.into(), authorized_at: 1,
+        };
+        assert_eq!(pinned_release(PreviewAgent::Antigravity, previous), Some("1.6.3"));
+        assert!(quota_identity(&grant, pin));
+        assert!(!quota_identity(&grant, previous));
+        assert!(read_agy_quota_json(&grant, || false).is_err());
+        grant.enabled = false;
+        assert!(!quota_identity(&grant, pin));
+        grant.enabled = true;
+        grant.mode = "isolated".into();
+        assert!(!quota_identity(&grant, pin));
+        grant.mode = "personal".into();
+        grant.pinned_fingerprint = "unknown".into();
+        assert!(!quota_identity(&grant, "unknown"));
     }
 
     #[test]
