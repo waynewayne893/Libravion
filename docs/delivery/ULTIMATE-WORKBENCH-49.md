@@ -215,7 +215,7 @@ git diff --check ab6aa0d5..HEAD
 
 | 方案 | 离线包内体积 | 供应链 | 风险 |
 | --- | --- | --- | --- |
-| 内置 KaTeX 0.19.4 | `katex.min.js` 273KB + `katex.min.css` 25KB + 20 个 woff2 字体 296KB ≈ **570KB**；woff 与 ttf 另 876KB 可不进包 | 新增一个 MIT 依赖，字体为 SIL OFL，要写进 THIRD_PARTY_NOTICES | 完整可靠；离线包与签名足迹变大，需与 Kody 协调打包 |
+| 内置 KaTeX 0.19.4 | `katex.min.js` 273KB + `katex.min.css` 25KB + 20 个 woff2 字体 296KB = **594KB**；woff 与 ttf 另 876KB 可不进包 | 新增一个 MIT 依赖，字体为 SIL OFL，要写进 THIRD_PARTY_NOTICES | 完整可靠；离线包与签名足迹变大，需与 Kody 协调打包 |
 | 自建子集渲染 | 零 | 无 | 覆盖面有限；LaTeX 解析错了比不排版更糟 |
 | 保持源码文本 | 零 | 无 | 论文与建模场景每天要人肉读公式 |
 
