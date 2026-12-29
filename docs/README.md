@@ -1,12 +1,55 @@
-# Libravion 项目文档
+# Libravion 中文文档
 
-| 当前入口 | 内容与状态 |
+[English README](../README.md) · [下载预览版](https://github.com/waynewayne893/Libravion/releases) · [研发进度](https://github.com/waynewayne893/Libravion/issues/49)
+
+> 当前为 Alpha / Preview，尚无 Stable 正式稳定版本。五 Agent 日用闭环仍在验收，不代表五个均可真实对话或执行工程任务。
+
+## 产品定位
+
+Libravion 是统一、跨 Provider 的个人 AI 桌面工作台。面向学术研究、论文写作、经济与金融建模、数据分析、学习、商业探索、创作及软件开发。普通任务直接开启对话；需要多 Agent 协作时，由用户选择交接对象、审阅共享上下文并确认结果。不是模型网关，也不替代各厂商的账户、订阅或权限。
+
+## 下载与安装
+
+| 平台 | 最新公开预览 | 安装方式 |
+| --- | --- | --- |
+| macOS Apple Silicon (ARM64) | [Preview.12 / Build 440](https://github.com/waynewayne893/Libravion/releases/tag/v0.2.0-preview.12) | 面向已有可信预览安装的签名更新包；设置 → 软件更新 → 检查更新 → 更新并重启。首次安装 DMG 尚未公开，未获 Apple Developer ID 公证。 |
+| Windows x64 | [Preview.4](https://github.com/waynewayne893/Libravion/releases/tag/v0.2.0-preview.4) | [Setup.exe 下载](https://github.com/waynewayne893/Libravion/releases/download/v0.2.0-preview.4/Libravion_0.2.0-preview.4_x64-setup.exe)，需要 WebView2。更新包已签名，非 Authenticode 签名。 |
+
+已验证 Mac Preview.10 → Preview.12 应用内更新及自动重启；更广泛的历史保留和异常恢复仍需实机验证。不要绕过系统安全机制。Mac 与 Windows 目前尚未实现发布版本与真实能力的完全对齐。
+
+## 五 Agent 接入（Mac 公开版本口径）
+
+| Agent | 已验证及剩余限制 |
 | --- | --- |
-| [产品概览](../README.md) | 云端优先的通用多智能体工作流基础设施，处于 Product Design 收尾阶段。 |
-| [研发交接](../HANDOFF.md) | 任务基线、候选状态和待人工复核事项。 |
-| [设计归档](design/README.md) | v0.2 Complete、品牌母版、版本优先级与本地归档校验。 |
-| [Master Blueprint](architecture/master-blueprint.md) | BP-001 至 BP-010，技术蓝图候选。 |
-| [工程治理](../AGENTS.md) | DB-01 权限与接续，DB-02 证据与验收。新任务使用[工程任务模板](../.github/ISSUE_TEMPLATE/engineering-task.md)。 |
+| Codex | 原生 App Server，账户、额度、选模及一次真实 GUI 对话已验证；连续对话与完整恢复待进一步验收。 |
+| Antigravity | ACP、CLI 发现及用量读取；原生双 Agent 测试有成功证据，已安装应用连接、停止及恢复尚未通过。 |
+| DeepSeek Harness | Adapter 与连接路径已有实现，真实 Mac 对话与计费待核验。 |
+| MiniMax Code | Adapter 与运行时发现已实现，真实 Mac 对话、账户及计费待核验。 |
+| Grok Build | 唯一产品入口，兼容已核验的 `cursor-agent` 后端。认证归属于实际后端，不意味着有独立 Grok 账户。真实发送仍受门禁限制，不再单设 Cursor 产品项。 |
+
+独立会话、项目、搜索、历史、账户及活动面板已经进入预览。项目上下文、Skill 发现、MCP 声明、Git/GitHub 证据、人工接续与工作流在 Alpha 研发线逐步完善；真实 Skill/MCP 执行、通用工程写入与交互终端尚未普遍开放。原生测试与真实 GUI 验收分别记录。
+
+查看[英文首页的产品界面截图](../README.md#workbench-preview)（实际产品组件的 WebKit 测试宿主截图，合成数据，不代表实时 Provider 运行）。
+
+## 当前工程进展与路线
+
+截至 2026-12-29，正式公开的 Mac 预览为 Build 440；[PR #66](https://github.com/waynewayne893/Libravion/pull/66) 的 Build 458 未发布，[Kody PR #65](https://github.com/waynewayne893/Libravion/pull/65) 的 Build 471 / Preview.14 是在审的未合并候选，不能当作正式交付。跟踪 [CI](https://github.com/waynewayne893/Libravion/actions/runs/52498816050) 及 [Issue #49](https://github.com/waynewayne893/Libravion/issues/49)。
+
+Alpha 优先保障真实日用与基础可靠性：账户、项目、历史、人工跨 Agent 交接、停止、恢复和签名原位更新。Beta 再逐步扩充 Provider 和产品体验；复杂自主编队、递归委派、长期无人调度保持长期研究方向，不作为个人日用版交付条件。Stable 取决于实际使用与验收，不承诺日期。
+
+## 构建与贡献
+
+默认分支是公开文档基线，产品源码需检出固定发布 Tag 或经确认的研发分支。参见 [English README · Build from source](../README.md#build-from-source)。项目使用 Tauri 2、Rust、React/TypeScript、Vite 与 SQLite。按平台配置原生工具链，使用锁定依赖并保留回归证据。
+
+通过 [Issues](https://github.com/waynewayne893/Libravion/issues) 提交问题或建议，说明平台、版本、复现及脱敏证据；遵循[工程规范](../AGENTS.md)和[任务模板](../.github/ISSUE_TEMPLATE/engineering-task.md)。安全问题先私下联系维护者。仓库公开可见，但尚未指定项目整体许可证；第三方组件适用各自许可，不得推定再分发授权。
+
+| 文档 | 内容 |
+| --- | --- |
+| [产品概览](../README.md) | 英文首页、下载、功能状态、产品截图与构建。 |
+| [研发交接](../HANDOFF.md) | 历史基线与交付记录。 |
+| [设计归档](design/README.md) | 品牌及历史概念设计。 |
+| [Master Blueprint](architecture/master-blueprint.md) | 技术蓝图与长期架构。 |
+| [技术来源](architecture/technology-provenance.md) · [第三方声明](../THIRD_PARTY_NOTICES.md) · [致谢](../ACKNOWLEDGEMENTS.md) | 来源、许可、复用方式与贡献者。 |
 
 ## WF5 研究与历史
 

@@ -9,7 +9,7 @@
 
 <h1 align="center">Libravion</h1>
 
-<p align="center"><strong>A desktop workspace for human-governed AI collaboration.</strong></p>
+<p align="center"><strong>One personal AI workspace, across providers.</strong></p>
 
 <p align="center">
   <em>Your next creation starts here.</em><br>
@@ -17,140 +17,156 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/waynewayne893/Libravion/releases/tag/v0.2.0-preview.4">Windows Preview</a> ·
+  <a href="https://github.com/waynewayne893/Libravion/releases">Downloads</a> ·
+  <a href="docs/README.md">简体中文</a> ·
   <a href="https://github.com/waynewayne893/Libravion/issues/49">Development status</a> ·
-  <a href="docs/README.md">中文文档</a> ·
-  <a href="docs/design/README.md">Design</a> ·
   <a href="docs/architecture/master-blueprint.md">Architecture</a>
 </p>
 
-> **Development status: Alpha / Preview.** Libravion is no longer just a design concept. Desktop builds exist, but the unified macOS and Windows experience is still being validated. There is no stable release yet.
+> **Alpha / Preview.** Public desktop previews are available. The full five-agent daily-use experience is still under development. No Stable release has been published.
 
 ## What is Libravion?
 
-Libravion is a personal AI desktop workbench that brings independent conversations, projects, coding agents, local resources and human-reviewed engineering workflows into one interface.
+Libravion is a provider-independent desktop workbench for personal AI-assisted work. Instead of switching between separate agent applications, keep conversations, projects, selected context, local resources and reviews in one workspace while using each provider's supported native interfaces.
 
-Start a conversation without a project, or bind a workspace when a task needs local files and Git. Choose an agent and model, follow execution events, review changes and hand off selected context. The goal is to preserve each provider's native capabilities while giving people a consistent way to work across them.
+It is designed for research and writing, learning, economic and financial modelling, data analysis, business exploration, creative work and software development. A simple question should need only a single conversation. A larger task can bring in another agent to continue or independently review the work, with the user choosing what context to share and when to approve the result.
 
-The workbench is built around native provider interfaces, rather than a new model gateway. In governed projects, the workflow ties selected context and scoped permissions to task identity, execution, independent evidence review and human acceptance. The current development candidate implements bounded workflow planning, human approval, local task state and explicit handoff; live cross-provider execution and installed-app acceptance remain to be verified.
+Libravion is not a model, a subscription reseller or an unrestricted autonomous agent platform. It is an independent client; provider accounts, model availability and billing remain with their respective providers.
 
-Libravion is not a new AI model or a replacement for provider accounts. It is an independent workspace built around their supported interfaces and explicit permissions.
+## Downloads
 
-**中文简介：** Libravion 是面向个人日常研发的多 Agent 通用工作台。它将对话、工程项目、Agent 管理、执行活动及人工审批集中在一个桌面客户端中。当前处于 Alpha 阶段，优先完成真实安装、账户接入、核心对话和工程体验，再逐步扩展更多 Agent 与协作能力。
+| Platform | Latest public preview | Distribution |
+| --- | --- | --- |
+| macOS (Apple Silicon / ARM64) | [0.2.0-preview.12 · Build 440](https://github.com/waynewayne893/Libravion/releases/tag/v0.2.0-preview.12) | Signed [in-app update archive](https://github.com/waynewayne893/Libravion/releases/download/v0.2.0-preview.12/Libravion.app.tar.gz) for existing trusted Mac previews |
+| Windows (x64) | [0.2.0-preview.4](https://github.com/waynewayne893/Libravion/releases/tag/v0.2.0-preview.4) | [Download Windows installer](https://github.com/waynewayne893/Libravion/releases/download/v0.2.0-preview.4/Libravion_0.2.0-preview.4_x64-setup.exe) (NSIS; WebView2 required) |
 
-## Downloads & Development Channels
+**Windows:** run the setup executable and open Libravion. The signed updater uses the Preview channel; Windows Authenticode signing is not provided by this preview.
 
-| Channel | Availability |
-| --- | --- |
-| Windows | [v0.2.0-preview.4](https://github.com/waynewayne893/Libravion/releases/tag/v0.2.0-preview.4) public pre-release for testing. Not a stable release. |
-| macOS ARM64 (Apple Silicon) | [Build 332 development candidate](https://github.com/waynewayne893/Libravion/pull/55). Local DMG produced and reviewed offline; public macOS distribution, notarization and installed-app acceptance remain pending. |
-| Source | [Current integration branch](https://github.com/waynewayne893/Libravion/tree/integration/personal-mvp-s01-s02); [active development PR](https://github.com/waynewayne893/Libravion/pull/55). The default branch provides project documentation. |
+**macOS:** existing trusted installations can use Settings → Software Update → Check for updates → Update and restart. An actual update from Preview.10 to Preview.12 has been [verified](https://github.com/waynewayne893/Libravion/issues/49#issuecomment-8178266440). Preview.12 distributes an updater archive, **not a public first-install DMG**. A first-time installer and Developer ID notarization remain outstanding. Do not bypass Gatekeeper or manually replace an active installation. Intel Mac and Linux are not currently published desktop targets.
 
-Use the [Releases page](https://github.com/waynewayne893/Libravion/releases) for publicly distributed files. A local development build is not a public release or evidence of production readiness.
+See the release pages for checksums, signatures and version-specific constraints. Updaters are designed to verify the package and protect active work; unresolved runtime state can block an update. Recovery and preservation of nonempty histories still need broader live verification. The two platforms do not yet have feature or release parity.
 
-## Current Workbench
+## Workbench preview
 
-The following summarizes implemented or offline-tested areas of the current development candidate. It does not imply that every feature is available in the published Windows preview or has passed live provider acceptance.
+The Meridian Atelier interface brings together a conversation composer, projects, activity, accounts and review tools.
 
-| Area | Development progress |
-| --- | --- |
-| Conversations & projects | Independent project and general sessions, session organization, search, history and local persistence. |
-| Agent & account center | Provider discovery, model and effort selection, identity and quota reporting where supported. Account authorization and live usage still require per-provider validation. |
-| Execution & activity | Streaming/event projections, global activity, stop and recovery handling; native live behavior remains to be verified. |
-| Engineering workspace | Local folder binding, Git status/diff, worktree and recovery controls. Real engineering writes and terminal execution remain gated. |
-| Context & resources | Project context, selected Skill/MCP declarations and read-only GitHub evidence lookup. Live third-party tool execution is not implied. |
-| Human-reviewed workflows | Task planning, approvals, explicit handoff, evidence and uncertain-state recovery. True cross-provider execution remains an acceptance milestone. |
-| Installation & updates | Windows preview installation/update path; native Apple Silicon candidate, isolated DMG preview and data migration tests. Final installation and signed release/update validation remain pending. |
+<p align="center">
+  <img src="https://raw.githubusercontent.com/waynewayne893/Libravion/ab6aa0d5ef16d78880b8f60f3798a8ebc6aa1e5c/docs/delivery/evidence/meridian-visual/alpha-final-native-home-1440x900-dark.png" alt="Libravion's rendered home and conversation composer in the macOS WebKit visual test host" width="100%">
+</p>
 
-## Provider Integrations
-
-Libravion keeps provider identity, authentication, billing, model availability and runtime capability separate. A detected executable, visible model list or synthetic protocol test does not establish a usable live connection.
-
-| Provider | Current development scope |
-| --- | --- |
-| Codex | Primary integration path through the native App Server; account, quota and session controls under validation. |
-| Antigravity | ACP adapter and macOS admission work; real connection and usage validation pending. |
-| DeepSeek Harness | Native/ACP adapter work; macOS end-to-end acceptance pending. |
-| MiniMax Code | Adapter and protocol work; macOS account/runtime acceptance pending. |
-| Cursor / Grok Build | Related but distinct runtime identities; discovery and integration work, not a completed live integration. |
-
-Additional providers can be considered after the Alpha foundation is usable. No affiliation or endorsement by these vendors is implied.
-
-## Development Snapshot
-
-**As of 2026-12-28:** the active candidate is [Build 332, `4a24eaa`](https://github.com/kody1126/Libravion/commit/4a24eaae6e218459596a4a4d55e158e845df6218), in [PR #55](https://github.com/waynewayne893/Libravion/pull/55).
-
-- [macOS and Windows native CI](https://github.com/waynewayne893/Libravion/actions/runs/52223330580) passed for the candidate: 570 frontend tests, 817 Mac Rust tests (7 ignored), and 489 Windows Rust tests (3 ignored).
-- [Independent incremental review](https://github.com/waynewayne893/Libravion/issues/49#issuecomment-8140319831): conditional offline pass. These tests do not establish real sign-in, model requests, billing, or live workflow behavior.
-- The [Meridian Atelier visual candidate (#54)](https://github.com/waynewayne893/Libravion/pull/54) is separate. Final integration, conflict resolution and product acceptance remain pending.
-- Follow the [product readiness matrix](https://github.com/kody1126/Libravion/blob/4a24eaae6e218459596a4a4d55e158e845df6218/docs/delivery/PRODUCT-READINESS.md) and [Issue #49](https://github.com/waynewayne893/Libravion/issues/49) for the exact scope and remaining verification.
+*Product UI captured from the combined Alpha's WKWebView visual test host with synthetic data. These are screenshots of implemented interface components, not design mockups, live agent executions or screenshots of the installed Build 440.*
 
 <details>
-<summary>Early v0.2 design concept (historical)</summary>
+<summary>Project workspace and workflow interface</summary>
 
-The images below are the original design concept with mock data, not screenshots of Build 332 or a released product.
+<img src="https://raw.githubusercontent.com/waynewayne893/Libravion/ab6aa0d5ef16d78880b8f60f3798a8ebc6aa1e5c/docs/delivery/evidence/meridian-visual/alpha-final-workflow-library-1440x900.png" alt="Project workspace and workflow library rendered in the macOS WebKit test host" width="100%">
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/preview/workspace-dark.png">
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/preview/workspace-light.png">
-  <img src="docs/assets/preview/workspace-light.png" alt="Historical v0.2 workspace design concept with mock agent cards">
-</picture>
-
-[Light preview](docs/assets/preview/workspace-light.png) · [Dark preview](docs/assets/preview/workspace-dark.png)
+*Visual test fixture, not a completed live workflow. [Screenshot provenance](https://github.com/waynewayne893/Libravion/blob/ab6aa0d5ef16d78880b8f60f3798a8ebc6aa1e5c/docs/delivery/evidence/meridian-visual/alpha-integration.json). Installed-app screenshots will be added after a privacy-reviewed product capture.*
 
 </details>
 
-## Architecture & Principles
+## Agent integrations
 
-Libravion's desktop implementation uses Tauri, Rust, React/TypeScript and SQLite. The workspace separates the UI, provider runtime, local project permissions and evidence. Its engineering workflow is GitHub-first; ordinary conversations do not require GitHub.
+There are five product entries in the public Mac preview. Their capabilities differ by provider, platform, login and verified permissions; an installed CLI or visible model catalog is not proof that a conversation can be sent.
+
+| Agent | Current Mac preview evidence |
+| --- | --- |
+| Codex | Native App Server; account and quota read, model selection and one actual GUI conversation validated in Build 440. Broader multi-turn, reconnect and recovery validation continues. |
+| Antigravity | ACP, official CLI discovery and usage reporting exercised. A controlled native Codex → Antigravity test completed; real installed-app connection and safe recovery are not yet accepted. |
+| DeepSeek Harness | Adapter and account/runtime routes exist. Mac live chat and billing verification remain pending. |
+| MiniMax Code | Adapter and local runtime discovery; Mac live chat, account/billing admission and recovery remain pending. |
+| Grok Build | One unified product entry backed by the verified legacy `cursor-agent` runtime where supported. Actual authentication remains with that backend; no separate Cursor product entry or independently verified Grok subscription is claimed. Live sending remains gated. |
+
+See the [actual GUI acceptance record](https://github.com/waynewayne893/Libravion/issues/49#issuecomment-8179789045) and [product readiness matrix](https://github.com/waynewayne893/Libravion/blob/ab6aa0d5ef16d78880b8f60f3798a8ebc6aa1e5c/docs/delivery/PRODUCT-READINESS.md) for scope and evidence. Earlier provider-specific records reflect their own build and platform. No separate Cursor entry is intended in the current product.
+
+## Capabilities and maturity
+
+| Area | What exists, and what is still being validated |
+| --- | --- |
+| Conversations & projects | Preview workbench with independent and project sessions, history, search, local persistence and folder binding. Full history restoration and cross-platform parity remain under validation. |
+| Agent & account center | Unified provider selection, native discovery, model/effort, account and quota reporting where supported. Native login and entitlement are provider-specific. Unknown values are not treated as available. |
+| Activity & execution | Streaming response and execution-event projections, background activity, cancellation and recovery controls. Live reliability across providers is still an acceptance priority. |
+| Project resources | Selected project context, local Skill discovery and MCP declarations; scoped Git/GitHub references. Live Skill invocation and arbitrary MCP tool execution are not generally available or validated. |
+| Human-led collaboration | Workflow planning, task ownership, explicit context handoff, approvals and evidence views are implemented in the Alpha line. A native two-provider test is evidence for the integration path, not a full GUI acceptance. |
+| Engineering tools | Git status/diff, worktree and controlled engineering infrastructure exist in development. General file writes, command execution and Human terminal (PTY) remain restricted; opening a folder is not permission to modify it. |
+| Installation & recovery | Public signed previews for both platforms, a real Mac in-app update and tested migration/recovery paths. First-install macOS distribution and broader real-device recovery are still pending. |
+
+Libravion aims to keep ordinary conversations straightforward while making consequential operations explicit. It does not imply that every visible control can perform a live action yet.
+
+## Architecture
 
 ```mermaid
 flowchart TD
-    H["Human · scope and approval"] --> L["Libravion desktop workspace"]
+    H["User · scope and approval"] --> L["Libravion desktop"]
     L --> C["Conversations and projects"]
-    C --> A["Provider adapters and native runtimes"]
-    C --> W["Human-reviewed engineering workflows"]
-    W --> G["GitHub and local Git evidence"]
-    G --> R["Independent review"]
-    R --> H
+    C --> A["Provider adapters · native CLI / App Server / ACP"]
+    C --> S["Local workspace · SQLite and selected resources"]
+    C --> W["Human-led handoff and review"]
+    W --> G["Git / GitHub evidence"]
+    G --> H
 ```
 
-- **Desktop-first, cloud-first for suitable execution, local-optional.** Keep one desktop workspace while allowing local or cloud execution according to the task.
-- **Provider-independent.** Respect native APIs/CLI protocols and verify actual capabilities.
-- **GitHub-first engineering.** Track scoped changes, commits, pull requests and review evidence.
-- **Human governance.** Permissions, consequential actions and acceptance remain explicit.
-- **Evidence-first.** Distinguish implementation, offline tests and real-device acceptance. Unknown execution outcomes are not silently retried.
+- **Desktop-first:** one native workspace, with local or cloud execution chosen to fit the task. No dedicated Libravion server is required for the initial product.
+- **Provider-independent:** use native interfaces and preserve actual capability, account and billing differences rather than introduce a model gateway.
+- **Human-led:** share selected context, approve consequential actions, and review outcomes. Unknown results require reconciliation rather than automatic replay.
+- **GitHub-first for engineering:** scoped changes, commits, PRs and evidence; everyday chats and personal projects do not require GitHub.
 
-The [Master Blueprint](docs/architecture/master-blueprint.md) records the broader architecture and design history. The initial product does not require a dedicated Libravion server.
-
-**Technical stack and provenance.** The integrated desktop uses Tauri 2, Rust, React 19, TypeScript, Vite, SQLite/rusqlite and Lucide icons. Native integrations use provider-specific protocols including Codex App Server and ACP; GitHub MCP is a scoped read-only client. These interfaces are not interchangeable account or billing channels. See [Technology provenance](docs/architecture/technology-provenance.md) for the fixed versions, source locations, original workflow lineage and distinction between packages, adapted code, protocols and research. [Third-party notices](THIRD_PARTY_NOTICES.md) records the verified package licenses and unresolved redistribution items.
+The implementation uses Tauri 2, Rust, React 19, TypeScript, Vite, SQLite/rusqlite and Lucide icons. Native provider protocols include Codex App Server and Agent Client Protocol (ACP); Model Context Protocol (MCP) is used for scoped integration work. Read the [architecture blueprint](docs/architecture/master-blueprint.md), [technology provenance](docs/architecture/technology-provenance.md) and [third-party notices](THIRD_PARTY_NOTICES.md).
 
 ## Roadmap
 
-| Phase | Focus |
-| --- | --- |
-| Alpha (current) | Consolidate the existing desktop workbench and visual design; deliver one installable candidate, verify real account connection, conversation, history, execution and recovery on the target machine. |
-| Beta (planned) | Expand provider support and improve cross-agent handoff, project tools and day-to-day experience based on actual usage. |
-| Stable (future) | Establish reliable installation/update, security, recovery and sustained daily-use evidence before a stable release. |
+- **Alpha (current):** make the five-entry personal workbench reliable for daily use: native connections, conversations, projects, selected resources, human-led handoff and review, persistence, cancellation, recovery and signed updates. Fix shared reliability issues before expanding scope.
+- **Beta (planned):** broaden supported providers and improve the daily-use collaboration and resource experience based on real use.
+- **Longer term:** explore richer autonomous coordination, task delegation and distributed execution. These are not current release requirements; the separate [Agent System research](https://github.com/waynewayne893/Libravion/pull/56) is not integrated into the product.
+- **Stable:** sustained real-device use, trustworthy installation/update and recovery, and explicit product acceptance. No release date is promised.
 
-Feature availability and release dates depend on the corresponding validation results.
+### Engineering status (2026-12-29)
 
-## Documentation & Contributing
+The default branch is the public documentation baseline. The latest public Mac build (440) came from [PR #64](https://github.com/waynewayne893/Libravion/pull/64); [native macOS and Windows CI](https://github.com/waynewayne893/Libravion/actions/runs/52454349251) and [signed build](https://github.com/waynewayne893/Libravion/actions/runs/52454312125) passed. [Preview.13 / Build 458](https://github.com/waynewayne893/Libravion/pull/66) is an unpublished candidate.
 
-- [中文项目文档索引 / Chinese documentation](docs/README.md) · [Engineering handoff](HANDOFF.md)
-- [Design and brand index](docs/design/README.md) · [Master Blueprint](docs/architecture/master-blueprint.md)
-- [Technology provenance](docs/architecture/technology-provenance.md) · [Third-party notices](THIRD_PARTY_NOTICES.md) · [Acknowledgements](ACKNOWLEDGEMENTS.md)
-- [WF5-Core architecture](docs/v5/architecture.md) · [WF5-Bridge tracks](docs/v5/tracks.md) · [Shared contract](docs/v5/shared-contract.md)
-- [WF5 research and historical records](docs/README.md#wf5-研究与历史) · [V4 archive](docs/history/v4/archive.md) · [V4 frozen decision and evidence](https://github.com/waynewayne893/Libravion/blob/ed637c00109c206803b13dba512c190bf22c820f/README.md#r01-证据索引)
+Active engineering is in [PR #65](https://github.com/waynewayne893/Libravion/pull/65). At this snapshot the head is [Build 471 / Preview.14](https://github.com/kody1126/Libravion/commit/4ec248588bbcb8d4d446b32c563939fdf4b1e8eb), an unmerged candidate awaiting independent review, [CI (queued at the time of this snapshot)](https://github.com/waynewayne893/Libravion/actions/runs/52498816050), trusted signing and product acceptance. It is not a download recommendation. Follow [Issue #49](https://github.com/waynewayne893/Libravion/issues/49) for current scope and status. CI and synthetic tests do not establish live provider or daily-use acceptance.
 
-Discuss proposed changes in [GitHub Issues](https://github.com/waynewayne893/Libravion/issues) and follow the [engineering rules](AGENTS.md) and [task template](.github/ISSUE_TEMPLATE/engineering-task.md).
+<details>
+<summary>Historical v0.2 design concept</summary>
 
-No repository-wide license has been specified. Licensing and contribution terms remain open for human review.
+These are early mockups, kept for design history rather than used as screenshots of the product.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/preview/workspace-dark.png">
+  <img src="docs/assets/preview/workspace-light.png" alt="Historical v0.2 workspace concept (mock data)">
+</picture>
+
+[Light concept](docs/assets/preview/workspace-light.png) · [Dark concept](docs/assets/preview/workspace-dark.png)
+
+</details>
+
+## Build from source
+
+The public default branch contains documentation, not the desktop source checkout. To reproduce the published Mac preview, check out its exact release tag:
+
+```sh
+git clone --branch v0.2.0-preview.12 https://github.com/waynewayne893/Libravion.git
+cd Libravion
+npm ci --ignore-scripts --no-audit --no-fund
+npm run typecheck
+npm test
+npm run build
+cargo build --release --locked --manifest-path apps/desktop/src-tauri/Cargo.toml
+```
+
+Use Node.js 24/npm and Rust, with the native platform toolchain: Apple Silicon and Xcode command-line tools on Mac; MSVC x64, Windows SDK and WebView2 on Windows. For the currently published Windows installer source, check out `v0.2.0-preview.4` instead. See the fixed [desktop build notes](https://github.com/waynewayne893/Libravion/blob/ab6aa0d5ef16d78880b8f60f3798a8ebc6aa1e5c/apps/desktop/README.md) and [native host notes](https://github.com/waynewayne893/Libravion/blob/ab6aa0d5ef16d78880b8f60f3798a8ebc6aa1e5c/apps/desktop/src-tauri/README.md) (the latter includes historical Windows-specific details). Local builds are not signed public updates. Prefer CI's version-specific packaging workflow for distributable artifacts.
+
+## Contributing & license
+
+- Discuss proposals or reproducible issues in [Issues](https://github.com/waynewayne893/Libravion/issues) first; include OS, build/commit, expected and actual behavior, and sanitized evidence.
+- Follow [engineering rules](AGENTS.md) and the [task template](.github/ISSUE_TEMPLATE/engineering-task.md). Use a focused branch and PR with regression evidence. Do not expose credentials, private histories or personal data.
+- Report security concerns privately to the maintainer before public disclosure; do not post exploit details in general issues.
+- The repository is publicly visible, but **no repository-wide license has been specified**. Public visibility does not grant open-source redistribution rights. Third-party components retain their respective licenses. See [third-party notices](THIRD_PARTY_NOTICES.md).
 
 ## Acknowledgements
 
-Libravion gratefully acknowledges [Orca](https://github.com/stablyai/orca), developed by Lovecast Inc. and its open-source contributors, for valuable technical references. The original acknowledgement and the bounded Orca-derived parser attribution are preserved in [ACKNOWLEDGEMENTS.md](ACKNOWLEDGEMENTS.md) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Libravion gratefully acknowledges [Orca](https://github.com/stablyai/orca), developed by Lovecast Inc. and its open-source contributors, for valuable technical references. Original attribution and the bounded Orca-derived parser attribution are recorded in [Acknowledgements](ACKNOWLEDGEMENTS.md) and [Third-party notices](THIRD_PARTY_NOTICES.md).
 
-Thanks to project contributors, including [@kody1126](https://github.com/kody1126), and to the Tauri, Rust, React, SQLite, Lucide/Feather, Codex, ACP and MCP communities. Libravion is independent; attribution does not imply vendor endorsement, live integration, or a redistribution license.
+Thanks to the project contributors, including [@kody1126](https://github.com/kody1126), and the Tauri, Rust, React, SQLite, Lucide/Feather, Codex, ACP and MCP communities. Attribution does not imply vendor endorsement or license clearance.
 
-The separate [Agent System research candidate](https://github.com/waynewayne893/Libravion/pull/56) is not integrated into the product. See the [detailed credits and contributor record](ACKNOWLEDGEMENTS.md).
+[中文文档与历史索引](docs/README.md) · [Design archive](docs/design/README.md) · [Engineering handoff](HANDOFF.md) · [Technology provenance](docs/architecture/technology-provenance.md)
