@@ -37,6 +37,21 @@ test('only the last matching ACP window survives history and live session projec
   assert.deepEqual(parseContextUsage({ used: 0, size: 2 }), { used: 0, size: 2 })
 })
 
+test('only a completed result bound to this native session and request may reach the transcript', () => {
+  for (const mismatch of [
+    { state: 'unknown' }, { state: 'notSent' }, { state: 'pending' }, { state: 'future-state' },
+    { outcome: null }, ...[{ sessionId: 'another' }, { requestId: 'foreign' }, { runtimeId: '  ' }]
+      .map(change => ({ outcome: { ...outcome, ...change } })),
+  ]) {
+    const messages = dshSessionMessages({ ...session, history: [{ ...turn, ...mismatch }] })
+    assert.deepEqual(messages.map(message => message.role), ['user'])
+    assert.equal(messages[0].state, 'unknown')
+    assert.doesNotMatch(JSON.stringify(messages), /private-marker|ok/)
+  }
+  assert.equal(dshSessionMessages({ ...session, history: [{ ...turn, state: 'notSent', outcome: null }] })[0].state, 'not_sent')
+  assert.equal(dshSessionMessages(session)[1].text, 'ok')
+})
+
 test('context usage belongs to the assistant response only and never implies a paid balance', () => {
   const messages = dshSessionMessages(session)
   assert.equal(messages[0].contextUsage, undefined)

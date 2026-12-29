@@ -282,6 +282,21 @@ fn parse_book(bytes: &[u8]) -> Result<Book, String> {
     validate_book(serde_json::from_slice(bytes).map_err(|e| format!("invalid preview state: {e}"))?)
 }
 
+impl TurnRecord {
+    // Legacy rows can have opaque request IDs. Keep the established on-disk
+    // checks for reading history. Dispatch and handoff apply stricter checks.
+    fn visible_outcome(&self, native: Option<&str>) -> Option<&AcpPromptOutcome> {
+        self.outcome.as_ref().filter(|outcome| {
+            self.state == "completed"
+                && !outcome.runtime_id.trim().is_empty()
+                && !self.request.trim().is_empty()
+                && outcome.request_id == self.request
+                && !outcome.session_id.trim().is_empty()
+                && native == Some(outcome.session_id.as_str())
+        })
+    }
+}
+
 fn validate_book(mut book: Book) -> Result<Book, String> {
     session_lifecycle::validate_format(&book)?;
     // A process exit or app crash can leave an in-flight turn persisted as
@@ -315,19 +330,7 @@ fn validate_book(mut book: Book) -> Result<Book, String> {
                     }
                 }
                 Some(PreviewTurnState::Completed) => {
-                    let valid_outcome = match &turn.outcome {
-                        None => false,
-                        Some(outcome) => {
-                            let rt_ok = !outcome.runtime_id.trim().is_empty();
-                            let req_ok = !outcome.request_id.trim().is_empty()
-                                && outcome.request_id == turn.request;
-                            let sid_ok = !outcome.session_id.trim().is_empty()
-                                && session.native_session_id.as_deref()
-                                    == Some(outcome.session_id.as_str());
-                            rt_ok && req_ok && sid_ok
-                        }
-                    };
-                    if !valid_outcome {
+                    if turn.visible_outcome(session.native_session_id.as_deref()).is_none() {
                         turn.state = PreviewTurnState::Unknown.as_str().into();
                         turn.reconciled = false;
                     }
@@ -4405,6 +4408,26 @@ impl Host {
             (Some(c), Some(sid)) => c.present.contains(sid),
             _ => false,
         };
+        // An unknown record may retain a foreign receipt for recovery on
+        // disk. Never serialize it (including its text and usage) to the UI.
+        #[derive(Serialize)]
+        #[serde(rename_all = "camelCase")]
+        struct HistoryRow<'a> {
+            request: &'a str,
+            prompt: &'a str,
+            state: &'a str,
+            outcome: Option<&'a AcpPromptOutcome>,
+            cancel_registered: bool,
+            reconciled: bool,
+        }
+        let history: Vec<_> = session.turns.iter().map(|turn| HistoryRow {
+            request: &turn.request,
+            prompt: &turn.prompt,
+            state: &turn.state,
+            outcome: turn.visible_outcome(sid),
+            cancel_registered: turn.cancel_registered,
+            reconciled: turn.reconciled,
+        }).collect();
         json!({
             "id": session.id,
             "agent": session.agent,
@@ -4424,7 +4447,7 @@ impl Host {
             "open": open,
             "present": present,
             "locked": session_locked(session),
-            "history": session.turns,
+            "history": history,
         })
     }
 }

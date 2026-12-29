@@ -2310,11 +2310,19 @@ fn ws03a_completed_turn_without_outcome_or_bad_identity_downgrades_and_locks() {
     std::fs::write(&path, serde_json::to_vec(&book).unwrap()).unwrap();
     let loaded = load_book(&path).unwrap();
     assert_eq!(loaded.sessions.len(), 7);
+    let host = host_at(&dir, "normal");
+    let original = std::fs::read(&path).unwrap();
     for session in &loaded.sessions {
         assert_eq!(session.turns[0].state, "unknown", "{}", session.id);
         assert!(!session.turns[0].reconciled, "{}", session.id);
         assert!(session_locked(session), "{}", session.id);
+        let view = host.session_view(&host.inner.lock().unwrap(), session);
+        let row = &view["history"][0];
+        assert_eq!(row["state"], "unknown");
+        assert_eq!(row["prompt"], session.turns[0].prompt);
+        assert!(row["outcome"].is_null(), "untrusted outcome surfaced in {}", session.id);
     }
+    assert_eq!(std::fs::read(&path).unwrap(), original);
     let _ = std::fs::remove_dir_all(dir);
 }
 
@@ -2437,6 +2445,11 @@ fn ws03a_valid_completed_and_notsent_turns_survive_atomic_roundtrip() {
     assert!(!session_locked(&loaded.sessions[0]));
     assert_eq!(loaded.sessions[0].turns[0].state, "completed");
     assert_eq!(loaded.sessions[0].turns[1].state, "notSent");
+    let host = host_at(&dir, "normal");
+    let view = host.session_view(&host.inner.lock().unwrap(), &loaded.sessions[0]);
+    assert_eq!(view["history"][0]["outcome"]["text"], "world");
+    assert_eq!(view["history"][1]["state"], "notSent");
+    assert!(view["history"][1]["outcome"].is_null());
     let _ = std::fs::remove_dir_all(dir);
 }
 

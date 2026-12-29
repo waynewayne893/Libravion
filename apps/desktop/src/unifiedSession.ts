@@ -1,5 +1,5 @@
 import { productByHost } from './productAgents.ts'
-import { savedContextUsage, type ContextUsage } from './providers/contextUsage.ts'
+import { savedContextUsage, savedPreviewOutcome, type ContextUsage } from './providers/contextUsage.ts'
 // Cross-vendor unified session model (LIBRAVION-UX-001 §1.2 / §4.2 #4).
 //
 // Codex sessions come from the local SQLite workspace; DeepSeek Harness
@@ -294,19 +294,21 @@ export function groupUnifiedSessions(
 export function dshSessionMessages(session: PreviewSession): UnifiedMessage[] {
   const messages: UnifiedMessage[] = []
   for (const turn of session.history) {
+    const outcome = savedPreviewOutcome(session, turn)
     messages.push({
       id: `dsh-user-${turn.request}`,
       role: 'user',
       text: turn.prompt,
-      state: turn.state === 'notSent' ? 'not_sent' : 'normal',
+      state: outcome ? 'normal' : turn.state === 'notSent' && turn.outcome === null && !turn.reconciled
+        ? 'not_sent' : 'unknown',
     })
-    if (turn.outcome) {
+    if (outcome) {
       const contextUsage = savedContextUsage(session, turn)
       messages.push({
         ...(contextUsage ? { contextUsage } : {}),
         id: `dsh-assistant-${turn.request}`,
         role: 'assistant',
-        text: turn.outcome.text,
+        text: outcome.text,
         state: 'normal',
       })
     }
