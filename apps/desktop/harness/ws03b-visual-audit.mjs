@@ -596,6 +596,27 @@ try {
       scope: '.workflow-panel',
     },
     {
+      name: 'macProject',
+      url: '/harness/index.html?host=mac',
+      open: `(async () => { const b = [...document.querySelectorAll('.alpha2-project-row')].find(x => { const t = x.getAttribute('title'); return t && t !== '独立会话' }); if (!b) return false; b.click(); await new Promise(r => setTimeout(r, 1000)); return true; })()`,
+      ready: '.human-terminal',
+      scope: '.alpha2-project-panel',
+    },
+    {
+      name: 'macTerminal',
+      url: '/harness/index.html?host=mac',
+      open: `(async () => { const b = [...document.querySelectorAll('.alpha2-project-row')].find(x => { const t = x.getAttribute('title'); return t && t !== '独立会话' }); if (!b) return false; b.click(); await new Promise(r => setTimeout(r, 1000)); return true; })()`,
+      ready: '.human-terminal',
+      scope: '.human-terminal',
+    },
+    {
+      name: 'macRepository',
+      url: '/harness/index.html?host=mac',
+      open: `(async () => { const b = [...document.querySelectorAll('.alpha2-project-row')].find(x => { const t = x.getAttribute('title'); return t && t !== '独立会话' }); if (!b) return false; b.click(); await new Promise(r => setTimeout(r, 1000)); return true; })()`,
+      ready: '.project-repository',
+      scope: '.project-repository',
+    },
+    {
       name: 'engineering',
       url: '/harness/index.html?view=session',
       ready: '.alpha2-stream',
@@ -631,7 +652,7 @@ try {
   // The overlays are read at a narrow window too. A palette, a side panel
   // and a dialog are laid out against the window they open in, and the
   // narrow window is the one that squeezes them.
-  const narrowNames = ['activity', 'search', 'organization', 'workflow', 'workflowScale']
+  const narrowNames = ['activity', 'search', 'organization', 'workflow', 'workflowScale', 'macProject']
   await setSize(800, 560)
   for (const name of narrowNames) {
     const surface = workbenchSurfaces.find(item => item.name === name)
@@ -682,9 +703,11 @@ try {
     'contrastAgentsDark', 'contrastAgentsLight', 'contrastEngineeringDark', 'contrastEngineeringLight',
     'contrastWorkflowDark', 'contrastWorkflowLight', 'contrastWorkflowScaleDark', 'contrastWorkflowScaleLight',
     'contrastActivityDark', 'contrastActivityLight', 'contrastSearchDark', 'contrastSearchLight',
+    'contrastMacProjectDark', 'contrastMacProjectLight', 'contrastMacTerminalDark', 'contrastMacTerminalLight',
+    'contrastMacRepositoryDark', 'contrastMacRepositoryLight',
     'contrastOrganizationDark', 'contrastOrganizationLight',
   ]
-  for (const key of ['narrowActivity', 'narrowSearch', 'narrowOrganization', 'narrowWorkflow', 'narrowWorkflowScale']) {
+  for (const key of ['narrowActivity', 'narrowSearch', 'narrowOrganization', 'narrowWorkflow', 'narrowWorkflowScale', 'narrowMacProject']) {
     assert.equal(report.checks[key].opened, true, key + ': the surface did not open in a narrow window')
     assert.equal(report.checks[key].overflowX, false, key + ': the window overflows sideways')
   }
