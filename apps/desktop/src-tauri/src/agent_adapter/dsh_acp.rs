@@ -491,11 +491,20 @@ fn new_stream_id() -> String {
     format!("{}-{now}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed))
 }
 
+fn topology_change(frame: &Value) -> bool {
+    frame["method"] == "session/update" && matches!(
+        frame.pointer("/params/update/sessionUpdate").and_then(Value::as_str),
+        Some("config_option_update" | "current_mode_update"))
+}
+
 pub trait AcpTransport: Send {
     /// Stable for the lifetime of one connection, including across moves.
     fn stream_id(&self) -> &str;
     fn supports_ticks(&self) -> bool { false }
     fn live(&self) -> bool { false }
+    // Some preview peers echo their selection change before the RPC reply.
+    // No other transport gets an exception to topology checks.
+    fn preview_config_echo(&self) -> bool { false }
     fn before_control(&mut self) -> Result<(), AcpError> { Ok(()) }
     fn submit(&mut self, frame: &Value, check: &mut dyn FnMut() -> Result<(), AcpError>, submitted: &mut bool) -> Result<(), AcpError> {
         check()?;
@@ -663,6 +672,9 @@ impl StdioAcpTransport {
     pub(crate) fn drain_unsolicited_frames(&mut self) -> Result<Vec<Value>, AcpError> {
         let mut frames = Vec::new();
         loop {
+            if frames.len() >= 128 {
+                return Err(AcpError::Protocol("excessive unsolicited ACP frames".into()));
+            }
             match self.rx.try_recv() {
                 Err(mpsc::TryRecvError::Empty) => return Ok(frames),
                 Ok(Ok(frame)) => frames.push(frame),
@@ -1335,8 +1347,11 @@ impl<T: AcpTransport> AcpClient<T> {
     /// Live mode keeps its stricter `ensure_quiet` contract and is unchanged.
     fn discard_stale_before_prompt(&mut self) -> Result<(), AcpError> {
         if self.transport.live() { return Ok(()); }
-        loop {
+        for _ in 0..128 {
             let Some(msg) = self.transport.try_recv()? else { return Ok(()) };
+            if topology_change(&msg) {
+                return Err(AcpError::Protocol("ACP selection changed before dispatch".into()));
+            }
             if let Some(method) = msg.get("method").and_then(Value::as_str) {
                 if msg.get("id").is_some() {
                     self.reject_server_request(&msg)?;
@@ -1385,6 +1400,7 @@ impl<T: AcpTransport> AcpClient<T> {
             }
             return Err(AcpError::Protocol("unexpected response before prompt dispatch".into()));
         }
+        Err(AcpError::Protocol("excessive stale ACP frames".into()))
     }
 
     fn request(&mut self, method: &str, params: Value, timeout: Duration) -> Result<Value, AcpError> {
@@ -1392,6 +1408,7 @@ impl<T: AcpTransport> AcpClient<T> {
         let id = self.next_id;
         self.next_id = self.next_id.saturating_add(1);
         self.transport.send(&json!({"jsonrpc":"2.0","id":id,"method":method,"params":params}))?;
+        let mut echoed: Option<Value> = None;
         let deadline = Instant::now() + timeout;
         loop {
             let now = Instant::now();
@@ -1403,7 +1420,25 @@ impl<T: AcpTransport> AcpClient<T> {
                 if msg.get("id").is_some() {
                     self.reject_server_request(&msg)?;
                 }
-                if self.transport.live() || msg.pointer("/params/update/sessionUpdate").and_then(Value::as_str) == Some("config_option_update") {
+                if method == "session/set_config_option" && self.transport.preview_config_echo()
+                    && !self.transport.live() && msg["jsonrpc"] == "2.0"
+                    && msg["method"] == "session/update" && msg.get("id").is_none()
+                    && msg.get("error").is_none() && msg.get("result").is_none()
+                    && params["sessionId"].as_str().is_some_and(|s| !s.is_empty())
+                    && msg["params"]["sessionId"] == params["sessionId"]
+                    && msg["params"]["update"]["sessionUpdate"] == "config_option_update"
+                {
+                    // A notification cannot substitute for the verified RPC
+                    // response. If it supplied a catalog, both must agree.
+                    if let Some(options) = msg["params"]["update"].get("configOptions") {
+                        if !options.is_array() || echoed.as_ref().is_some_and(|v| v != options) {
+                            return Err(AcpError::Protocol("conflicting ACP config echo".into()));
+                        }
+                        echoed = Some(options.clone());
+                    }
+                    continue;
+                }
+                if self.transport.live() || topology_change(&msg) {
                     return Err(AcpError::Protocol("ACP topology changed; reconnect and verify selection".into()));
                 }
                 // Notifications received outside an active prompt are not cached.
@@ -1412,7 +1447,11 @@ impl<T: AcpTransport> AcpClient<T> {
             }
             let response_id = msg.get("id").and_then(Value::as_u64);
             if response_id == Some(id) {
-                return Self::response_result(msg);
+                let response = Self::response_result(msg)?;
+                if echoed.is_some_and(|options| response["configOptions"] != options) {
+                    return Err(AcpError::Protocol("ACP config echo disagrees with response".into()));
+                }
+                return Ok(response);
             }
             return Err(AcpError::Protocol(format!("unexpected or out-of-order response id while awaiting {id}")));
         }

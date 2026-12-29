@@ -305,6 +305,13 @@ createInterface({ input: process.stdin, crlfDelay: Infinity }).on('line', line =
         } else s.effort = p.value
         save()
         if (agent === 'minimax-code') update({ sessionUpdate: 'config_option_update' })
+        if (scenario.startsWith('selection-echo-')) {
+          const changes = { sessionUpdate: 'config_option_update',
+            configOptions: scenario === 'selection-echo-conflict' ? [] : optionsFor(s) }
+          if (scenario === 'selection-echo-foreign') {
+            send({ method: 'session/update', params: { sessionId: 'wrong-session', update: changes } })
+          } else update(changes)
+        }
         // The provider applied the intended pair, but its SET reply echoes a different valid value.
         let echoed = scenario.startsWith('selection-drift') ? { ...s, effort: 'high' } : s
         if (agent === 'minimax-code' && scenario === 'mcode-select-perm-drift') {
@@ -351,6 +358,12 @@ createInterface({ input: process.stdin, crlfDelay: Infinity }).on('line', line =
           finishPrompt(update, 'end_turn', ['after'])
         }, 20)
         return
+      }
+      if (text === 'config-during-answer' || text === 'mode-during-answer') {
+        update(text === 'config-during-answer'
+          ? { sessionUpdate: 'config_option_update', configOptions: [] }
+          : { sessionUpdate: 'current_mode_update', currentModeId: 'auto' })
+        return finishPrompt(update, 'end_turn', ['UNTRUSTED_AFTER_CHANGE'])
       }
       if (text === 'crash') return setTimeout(() => process.exit(17), 20)
       if (macAgy && text === 'changed') {

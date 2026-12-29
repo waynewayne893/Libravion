@@ -1170,7 +1170,7 @@ impl PreviewTransport {
         if !filtered {
             return Ok(());
         }
-        loop {
+        for _ in 0..128 {
             match inner.try_recv()? {
                 None => return Ok(()),
                 Some(frame)
@@ -1190,6 +1190,7 @@ impl PreviewTransport {
                 }
             }
         }
+        Err(AcpError::Protocol("excessive idle ACP metadata".into()))
     }
 }
 
@@ -1204,12 +1205,17 @@ fn is_idle_usage_update(value: &Value) -> bool {
 }
 
 fn is_harmless_metadata_frame(value: &Value) -> bool {
-    if value.get("id").is_some() {
+    if value["jsonrpc"] != "2.0" || value.get("id").is_some()
+        || value.get("result").is_some() || value.get("error").is_some()
+    {
         return false;
     }
     let method = value.get("method").and_then(Value::as_str).unwrap_or("");
-    if method.starts_with("mcode/session/") || method.starts_with("_x.ai/") {
-        return true;
+    // Do not turn an entire vendor namespace into a trusted metadata
+    // channel. Unknown operations and account changes stay visible.
+    if matches!(method, "mcode/session/current_session_update" |
+        "_x.ai/mcp/servers_updated" | "_x.ai/session/setup") {
+        return value.get("params").is_some_and(Value::is_object);
     }
     if method != "session/update" {
         return false;
@@ -1218,9 +1224,7 @@ fn is_harmless_metadata_frame(value: &Value) -> bool {
         value.pointer("/params/update/sessionUpdate").and_then(Value::as_str),
         Some(
             "available_commands_update"
-                | "current_mode_update"
                 | "user_message_chunk"
-                | "config_option_update"
                 | "session_info_update"
                 | "plan"
         )
@@ -1228,6 +1232,14 @@ fn is_harmless_metadata_frame(value: &Value) -> bool {
 }
 
 impl AcpTransport for PreviewTransport {
+    fn preview_config_echo(&self) -> bool {
+        match self {
+            Self::Filtered(_) => true,
+            #[cfg(target_os = "macos")]
+            Self::MacPersonal { filtered, .. } => *filtered,
+            _ => false,
+        }
+    }
     fn stream_id(&self) -> &str {
         match self {
             #[cfg(target_os = "macos")]
@@ -1316,20 +1328,9 @@ impl AcpTransport for PreviewTransport {
             #[cfg(target_os = "macos")]
             Self::MacAntigravity(t) => t.check_idle().inspect_err(|_| t.revoke()).map(|_| None),
             #[cfg(target_os = "macos")]
-            Self::MacPersonal { inner, filtered: false } => inner.try_recv(),
-            #[cfg(target_os = "macos")]
-            Self::MacPersonal { inner, filtered: true } => loop {
-                match inner.try_recv()? {
-                    Some(value) if is_harmless_metadata_frame(&value) => continue,
-                    other => return Ok(other),
-                }
-            },
-            Self::Filtered(t) => loop {
-                match t.try_recv_frame()? {
-                    Some(value) if is_harmless_metadata_frame(&value) => continue,
-                    other => return Ok(other),
-                }
-            },
+            Self::MacPersonal { inner, .. } => inner.try_recv(),
+            // The client's bounded preflight must see every drained frame.
+            Self::Filtered(t) => t.try_recv_frame(),
         }
     }
     fn shutdown(&mut self) {

@@ -1748,6 +1748,9 @@ fn cursor_grok_build_is_unified_supports_both_clis_and_rejects_ide_wrappers() {
     assert_eq!(CursorCliKind::Grok.status_args(), &["models"]);
     assert!(p_grok.blocked_reason.is_none());
 
+    assert!(!is_harmless_metadata_frame(&json!({"jsonrpc":"2.0","method":"_x.ai/auth/changed","params":{}})));
+    assert!(!is_harmless_metadata_frame(&json!({"jsonrpc":"2.0","method":"mcode/session/permissions","params":{}})));
+    assert!(!is_harmless_metadata_frame(&json!({"jsonrpc":"2.0","method":"_x.ai/session/setup","result":{},"params":{}})));
     assert!(is_harmless_metadata_frame(&json!({"jsonrpc":"2.0","method":"_x.ai/mcp/servers_updated","params":{}})));
     assert!(is_harmless_metadata_frame(&json!({"jsonrpc":"2.0","method":"_x.ai/session/setup","params":{"phase":"auth"}})));
     assert!(!is_harmless_metadata_frame(&json!({"jsonrpc":"2.0","id":1,"method":"session/request_permission","params":{}})));
@@ -1885,6 +1888,61 @@ fn s01t1_late_terminal_reconciles_the_same_stream_without_resending_and_unlocks(
     assert_eq!(continued["sessions"][0]["locked"], false);
     assert_eq!(peer_prompt_count(&h.root, "dsh"), 2);
     assert!(h.close());
+}
+
+#[test]
+fn selection_echo_is_not_a_grant_and_must_match_session_and_response() {
+    for (scenario, valid) in [
+        ("selection-echo-same", true),
+        ("selection-echo-conflict", false),
+        ("selection-echo-foreign", false),
+    ] {
+        let h = host_for(scenario, scenario);
+        let agent = "antigravity";
+        ok(&h, json!({"op":"connect","agent":agent}));
+        let original = ok(&h, json!({"op":"new","agent":agent}));
+        let id = &original["createdSessionId"];
+        let changed = call(&h, json!({
+            "op":"select","agent":agent,"id":id,"key":"thought_level","value":"low"
+        }));
+        assert_eq!(changed.is_ok(), valid, "{scenario}");
+        let status = ok(&h, json!({"op":"status"}));
+        if valid {
+            assert_eq!(status["sessions"][0]["effort"], "low");
+        } else {
+            assert_ne!(status["sessions"][0]["effort"], "low");
+            assert!(call(&h, json!({"op":"send","agent":agent,"id":id,
+                "request":original["agents"][agent]["next"],"text":"must not send"})).is_err());
+        }
+        assert_eq!(peer_prompt_count(&h.root, agent), 0);
+        assert!(h.close());
+    }
+}
+
+#[test]
+fn filtered_prompt_cannot_hide_a_change_of_config_or_mode() {
+    for text in ["config-during-answer", "mode-during-answer"] {
+        let h = host_for(text, "normal");
+        ok(&h, json!({"op":"connect","agent":"antigravity"}));
+        let created = ok(&h, json!({"op":"new","agent":"antigravity"}));
+        let id = &created["createdSessionId"];
+        let request = &created["agents"]["antigravity"]["next"];
+        let mut frames = Vec::new();
+        let cmd = parse_for(&h, json!({
+            "op":"send","agent":"antigravity","id":id,"request":request,"text":text
+        }));
+        assert!(h.handle(cmd, |frame| frames.push(frame)).is_err(), "{text}");
+        assert!(!json!(frames).to_string().contains("UNTRUSTED_AFTER_CHANGE"));
+        assert!(frames.iter().any(|frame| frame["kind"] == "unknown"));
+        assert!(!frames.iter().any(|frame| frame["kind"] == "committed"));
+        let status = ok(&h, json!({"op":"status"}));
+        assert_eq!(status["agents"]["antigravity"]["blocked"], true);
+        assert_eq!(status["sessions"][0]["history"][0]["state"], "unknown");
+        assert_eq!(status["sessions"][0]["locked"], true);
+        assert!(call(&h, json!({"op":"reconcile","agent":"antigravity","id":id,"request":request})).is_err());
+        assert_eq!(peer_prompt_count(&h.root, "antigravity"), 1);
+        assert!(h.close());
+    }
 }
 
 #[test]
