@@ -512,6 +512,28 @@ try {
   assert.equal(kbSearch.opened, true, 'Enter opens the selected session')
   report.checks.searchKeyboard = kbSearch
 
+  // The answer with formulas has to arrive typeset, not as source: the
+  // fixture carries an inline and a display formula, and neither the TeX
+  // source nor a dollar sign may be left in what a reader sees.
+  await send('Page.navigate', { url: origin + '/harness/index.html?math=1&view=session' })
+  await waitForSelector('.alpha2-stream', 'math session')
+  await sleep(900)
+  report.checks.formula = await evalJson(`(() => {
+    const stream = document.querySelector('.alpha2-stream');
+    const text = stream ? stream.innerText : '';
+    return {
+      katex: stream ? stream.querySelectorAll('.katex').length : 0,
+      display: stream ? stream.querySelectorAll('.katex-display').length : 0,
+      sourceLeft: text.includes('\\hat{\\beta}'),
+      dollarsLeft: (text.match(/\\$/g) || []).length,
+    };
+  })()`)
+  await snap('10-formula-dark-1440')
+  assert.ok(report.checks.formula.katex > 0, 'a formula is typeset')
+  assert.equal(report.checks.formula.display, 1, 'the display formula is a block of its own')
+  assert.equal(report.checks.formula.sourceLeft, false, 'the TeX source does not reach the reader')
+  assert.equal(report.checks.formula.dollarsLeft, 0, 'no dollar sign is left in the answer')
+
   // 3. Settings general check
   await setTheme('dark')
   await evalJson(`document.querySelector('#agent-dock-profile')?.click()`)
