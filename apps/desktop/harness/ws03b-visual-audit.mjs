@@ -133,7 +133,8 @@ try {
   client.ws.addEventListener('message', ev => {
     const msg = JSON.parse(String(ev.data))
     if (msg.method === 'Runtime.exceptionThrown') {
-      report.consoleErrors.push('exception: ' + (msg.params?.exceptionDetails?.text || 'unknown'))
+      const details = msg.params?.exceptionDetails
+      report.consoleErrors.push('exception: ' + (details?.exception?.description || details?.text || 'unknown'))
     } else if (msg.method === 'Runtime.consoleAPICalled' && msg.params?.type === 'error') {
       report.consoleErrors.push('console.error: ' + JSON.stringify(msg.params.args))
     }
@@ -202,6 +203,21 @@ try {
     await sleep(100)
   }
 
+  // A reading of contrast belongs to the settled surface. A theme change
+  // moves the colours over a transition, and a page that paints no frame
+  // does not move them, so a reading taken in that moment belongs to the
+  // old theme. The transitions are frozen for the whole run: the state
+  // that is read is the state a person rests on.
+  await send('Page.addScriptToEvaluateOnNewDocument', {
+    source: `(() => {
+      try {
+        const style = document.createElement('style');
+        style.textContent = '*, *::before, *::after { transition: none !important; }';
+        const mount = () => { try { (document.head || document.documentElement).appendChild(style); } catch (error) {} };
+        if (document.documentElement) mount(); else document.addEventListener('DOMContentLoaded', mount);
+      } catch (error) {}
+    })()`,
+  })
   await setSize(1440, 900)
   await send('Page.navigate', { url: `${origin}/harness/index.html` })
   let appReady = false
@@ -551,6 +567,19 @@ try {
       scope: '.alpha2-content',
     },
     {
+      name: 'workflow',
+      open: `(async () => { if (!document.querySelector('.workflow-panel')) { const b = [...document.querySelectorAll('.alpha2-project-row')].find(x => { const t = x.getAttribute('title'); return t && t !== '独立会话' }); if (!b) return false; b.click(); await new Promise(r => setTimeout(r, 700)); } const toggle = document.querySelector('.workflow-panel .wf-toggle'); if (!toggle) return false; if (toggle.getAttribute('aria-expanded') !== 'true') { toggle.click(); await new Promise(r => setTimeout(r, 800)); } return true; })()`,
+      ready: '.workflow-panel .wf-toggle[aria-expanded="true"]',
+      scope: '.workflow-panel',
+    },
+    {
+      name: 'workflowScale',
+      url: '/harness/index.html?workflow_scale=32',
+      open: `(async () => { if (!document.querySelector('.workflow-panel')) { const b = [...document.querySelectorAll('.alpha2-project-row')].find(x => { const t = x.getAttribute('title'); return t && t !== '独立会话' }); if (!b) return false; b.click(); await new Promise(r => setTimeout(r, 700)); } const toggle = document.querySelector('.workflow-panel .wf-toggle'); if (!toggle) return false; if (toggle.getAttribute('aria-expanded') !== 'true') { toggle.click(); await new Promise(r => setTimeout(r, 800)); } return true; })()`,
+      ready: '.workflow-panel .wf-toggle[aria-expanded="true"]',
+      scope: '.workflow-panel',
+    },
+    {
       name: 'engineering',
       url: '/harness/index.html?view=session',
       ready: '.alpha2-stream',
@@ -564,7 +593,7 @@ try {
       const themeKey = theme[0].toUpperCase() + theme.slice(1)
       if (surface.url) {
         await send('Page.navigate', { url: origin + surface.url })
-        await waitForSelector(surface.ready, surface.name)
+        await sleep(1500)
       }
       await setTheme(theme)
       const opened = await evalJson(surface.open)
@@ -573,6 +602,9 @@ try {
         continue
       }
       await waitForSelector(surface.ready, surface.name)
+      // A surface that reads its own list needs a moment before its text
+      // is on the page.
+      await sleep(700)
       report.checks['contrast' + key + themeKey] = await measureContrast(surface.scope)
       if (theme === 'light') await snap('contrast-' + surface.name + '-light-1440')
       await pressKey('Escape', 'Escape', 27)
@@ -605,6 +637,7 @@ try {
     'contrastSettingsDark', 'contrastSettingsLight', 'contrastInboxDark', 'contrastInboxLight',
     'contrastQuotaDark', 'contrastQuotaLight', 'contrastResourcesDark', 'contrastResourcesLight',
     'contrastAgentsDark', 'contrastAgentsLight', 'contrastEngineeringDark', 'contrastEngineeringLight',
+    'contrastWorkflowDark', 'contrastWorkflowLight', 'contrastWorkflowScaleDark', 'contrastWorkflowScaleLight',
   ]
   for (const key of contrastKeys) {
     const reading = report.checks[key]
