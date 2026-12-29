@@ -9,7 +9,7 @@ use std::path::Path;
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Change {
-    id: i64,
+    pub(crate) id: i64,
     action: Action,
     #[serde(deserialize_with = "Option::deserialize")]
     expected_project_id: Option<i64>,
@@ -106,7 +106,7 @@ pub fn backup_legacy(
     Ok(())
 }
 
-pub fn directory(db: &Connection) -> Result<Vec<Value>> {
+pub fn directory(db: &Connection, partial: &mut bool) -> Result<Vec<Value>> {
     // This ledger only exists on workspaces that opened engineering features.
     // Never re-parent a session carrying an engineering workspace binding.
     let bound = if db.table_exists(None, "engineering_runs")? {
@@ -117,7 +117,7 @@ pub fn directory(db: &Connection) -> Result<Vec<Value>> {
     let sql = format!(
         "SELECT s.id, s.name, s.project, coalesce(l.archived,0), coalesce(l.revision,0),
           (SELECT count(*) FROM turns t WHERE t.session=s.id),
-          EXISTS(SELECT 1 FROM turns t WHERE t.session=s.id AND t.state IN ('pending','unknown')),
+          EXISTS(SELECT 1 FROM codex_turns t WHERE t.session=s.id AND t.effective_state IN ('pending','unknown')),
           {bound}
          FROM sessions s LEFT JOIN session_lifecycle l ON l.session=s.id ORDER BY s.id DESC"
     );
@@ -135,7 +135,7 @@ pub fn directory(db: &Connection) -> Result<Vec<Value>> {
             "lifecycleBlocked": review || row.get::<_, bool>(7)?,
         }))
     })?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
+    crate::store::projection::rows(rows, partial)
 }
 
 pub fn require_visible(db: &Connection, id: i64) -> Result<()> {
@@ -176,7 +176,7 @@ pub fn apply(tx: &Transaction<'_>, edit: Change) -> Result<()> {
          WHERE s.id=?1 AND s.project IS ?2 AND coalesce(l.revision,0)=?3
          AND coalesce(l.archived,0)=?4 AND (?5 IS NULL OR EXISTS(SELECT 1 FROM projects WHERE id=?5))
          AND (SELECT count(*) FROM turns WHERE session=s.id)=?6
-         AND NOT EXISTS(SELECT 1 FROM turns WHERE session=s.id AND state IN ('pending','unknown')))",
+         AND NOT EXISTS(SELECT 1 FROM codex_turns WHERE session=s.id AND effective_state IN ('pending','unknown')))",
         params![id, expected_project_id, expected_revision, action == Action::Restore, project_id, expected_turns],
         |r| r.get(0),
     )?;

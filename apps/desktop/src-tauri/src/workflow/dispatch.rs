@@ -1,6 +1,6 @@
 //! Explicit, one-use dispatch to an existing session. Admission happens inside
 //! the native transport lock. There is no worker capable of waking a provider.
-use super::{ledger, model::*, now_ms};
+use super::{dependencies::Sources, ledger, model::*, now_ms};
 use crate::{native_preview::Host, provider_driver::Provider, Core, Result, Store};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
@@ -138,6 +138,7 @@ impl Flow {
     ) -> Result<Value> {
         let db = &store.0;
         super::interlock::open(db)?;
+        self.verify_inputs(store, index, Sources::Inspect(host))?;
         let (agent, prompt) = self.message(store, index)?;
         let fresh = self.needs_new_session(index);
         let stamp = if agent == Provider::Codex {
@@ -192,8 +193,10 @@ impl Flow {
         db.execute("INSERT OR REPLACE INTO workflow_previews(flow,node,digest,issued,stamp) VALUES (?,?,?,?,?)",
             params![self.id,node,digest,now,proof])?;
         let mut view = json!({"prompt":prompt,"digest":digest,"agent":agent,"sessionId":session});
-        if super::routing::paired(&self.data.definition, node) {
+        if self.requires_review(index) {
             view["reviewInputs"] = json!(true);
+        }
+        if super::routing::paired(&self.data.definition, node) {
             view["sharedAgentInput"] = json!(has_common_agent(&self.data.definition, node));
         }
         Ok(view)
@@ -207,6 +210,7 @@ pub(crate) struct Ticket {
     pub index: usize,
     pub request: String,
     acp_reserved: Option<String>,
+    reviewed_until: i64,
     spec: String,
 }
 
@@ -227,10 +231,12 @@ impl Ticket {
             || n.request_id.as_ref() != Some(&self.request)
             || hash(spec)? != self.spec
             || f.updated > now
+            || now >= self.reviewed_until
             || f.data.expires_at.is_none_or(|deadline| deadline <= now)
         {
             return Err(CHANGED.into());
         }
+        f.verify_inputs(db, self.index, Sources::CheckedBook)?;
         if !spec.project_notes.is_empty() {
             crate::project_context::node_inputs::render(db, self.project, &spec.project_notes)?;
         }
@@ -261,8 +267,9 @@ pub(super) fn reserve(
     let i = flow.index(&binding.node_id)?;
     let (agent, prompt) = flow.message(store, i)?;
     let paired = super::routing::paired(&flow.data.definition, &binding.node_id);
-    if binding.reviewed_inputs.as_ref() != paired.then_some(&binding.digest) {
-        return Err("请重新预览，独立复算还需核对共用资料和外部文件未包含另一方答案。".into());
+    flow.verify_inputs(store, i, Sources::CheckedBook)?;
+    if binding.reviewed_inputs.as_ref() != flow.requires_review(i).then_some(&binding.digest) {
+        return Err("请重新预览并确认前置交付。独立复算还需核对共用资料。".into());
     }
     if turn.agent != agent
         || prompt != turn.prompt
@@ -292,10 +299,12 @@ pub(super) fn reserve(
         &prompt,
         &stamp,
     ))?;
-    if tx.execute("DELETE FROM workflow_previews WHERE flow=? AND node=? AND digest=? AND stamp=? AND issued BETWEEN ? AND ?",
-        params![flow.id,binding.node_id,binding.digest,proof,now-300_000,now])?!=1 {
-        return Err(CHANGED.into())
-    }
+    let issued: i64 = tx.query_row("DELETE FROM workflow_previews
+        WHERE flow=? AND node=? AND digest=? AND stamp=? AND issued>? AND issued<=? RETURNING issued",
+        params![flow.id,binding.node_id,binding.digest,proof,now-300_000,now],
+        |r| r.get(0)).optional()?.ok_or(CHANGED)?;
+    let reviewed_until = issued.checked_add(300_000).ok_or(CHANGED)?;
+    let reviewed = flow.requires_review(i);
     let n = &mut flow.data.nodes[i];
     n.attempt += 1;
     n.request_id = Some(turn.request.to_owned());
@@ -331,6 +340,8 @@ pub(super) fn reserve(
         Some(i),
         if paired {
             "登记本轮请求，已确认核查独立复算的共用资料"
+        } else if reviewed {
+            "登记本轮请求，已确认核对前置交付"
         } else {
             "登记本轮请求"
         },
@@ -345,12 +356,14 @@ pub(super) fn reserve(
         index: i,
         request: turn.request.to_owned(),
         spec,
+        reviewed_until,
         acp_reserved,
     })
 }
 
 pub(crate) struct Admission<'a> {
     core: &'a Core,
+    source_host: Option<&'a Host>,
     binding: Binding,
     ticket: Option<Ticket>,
     acp_armed: std::sync::OnceLock<String>,
@@ -359,10 +372,15 @@ impl<'a> Admission<'a> {
     pub(crate) fn new(core: &'a Core, binding: Binding) -> Self {
         Self {
             core,
+            source_host: None,
             binding,
             ticket: None,
             acp_armed: Default::default(),
         }
+    }
+    pub(crate) fn with_sources(mut self, host: &'a Host) -> Self {
+        self.source_host = Some(host);
+        self
     }
     pub(crate) fn project(&self) -> i64 {
         self.binding.project_id
@@ -382,8 +400,8 @@ impl<'a> Admission<'a> {
         if ticket.acp_reserved.is_some() {
             return Err(CHANGED.into());
         }
-        ticket.active(db, now_ms()?)?;
-        Ok(())
+        let f = ticket.active(db, now_ms()?)?;
+        f.verify_inputs(db, ticket.index, Sources::Inspect(self.source_host))
     }
     /// Last check inside AcpTransport::submit, before the writer owns bytes.
     /// The durable one-way transition consumes the only negative proof. Even

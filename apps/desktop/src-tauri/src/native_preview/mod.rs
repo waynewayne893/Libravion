@@ -20,6 +20,9 @@ use std::process::{Command, Stdio};
 use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+mod book_store;
+#[cfg(test)]
+use book_store::{persist_book, persist_book_with};
 mod project_context_access;
 mod workflow_access;
 mod workflow_barrier;
@@ -268,63 +271,18 @@ impl std::fmt::Display for PersistError {
     }
 }
 
-fn persist_book_with<W, R, D>(
-    path: &Path,
-    book: &Book,
-    write_and_sync: W,
-    rename_fn: R,
-    dir_sync_fn: D,
-) -> Result<(), PersistError>
-where
-    W: FnOnce(&Path, &[u8]) -> std::io::Result<()>,
-    R: FnOnce(&Path, &Path) -> std::io::Result<()>,
-    D: FnOnce(&Path) -> std::io::Result<()>,
-{
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| PersistError::PreRename(e.to_string()))?;
-    }
-    let tmp = path.with_extension("json.tmp");
-    let bytes = serde_json::to_vec_pretty(book).map_err(|e| PersistError::PreRename(e.to_string()))?;
-    if let Err(error) = write_and_sync(&tmp, &bytes) {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(PersistError::PreRename(error.to_string()));
-    }
-    if let Err(error) = rename_fn(&tmp, path) {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(PersistError::PreRename(error.to_string()));
-    }
-    dir_sync_fn(path)
-        .map_err(|e| PersistError::PostRenameDirSync(format!("sync preview state directory: {e}")))?;
-    Ok(())
-}
-
-fn persist_book(path: &Path, book: &Book) -> Result<(), PersistError> {
-    use std::io::Write;
-    persist_book_with(
-        path,
-        book,
-        |tmp, bytes| {
-            let mut file = std::fs::File::create(tmp)?;
-            file.write_all(bytes)?;
-            file.sync_all()?;
-            Ok(())
-        },
-        |tmp, dest| std::fs::rename(tmp, dest),
-        sync_parent_dir,
-    )
-}
-
 fn load_book(path: &Path) -> Result<Book, String> {
-    let bytes = match std::fs::read(path) {
-        Ok(bytes) => bytes,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Book::default()),
-        Err(error) => return Err(format!("cannot read preview state: {error}")),
-    };
-    parse_book(&bytes)
+    match book_store::read(path)? {
+        Some(bytes) => parse_book(&bytes),
+        None => Ok(Book::default()),
+    }
 }
 
 fn parse_book(bytes: &[u8]) -> Result<Book, String> {
-    let mut book: Book = serde_json::from_slice(bytes).map_err(|e| format!("invalid preview state: {e}"))?;
+    validate_book(serde_json::from_slice(bytes).map_err(|e| format!("invalid preview state: {e}"))?)
+}
+
+fn validate_book(mut book: Book) -> Result<Book, String> {
     session_lifecycle::validate_format(&book)?;
     // A process exit or app crash can leave an in-flight turn persisted as
     // pending. It is UNKNOWN after restart, never a success and never replayed.
@@ -1448,6 +1406,7 @@ struct Inner {
 }
 
 struct Active {
+    workflow: bool,
     agent: String,
     id: String,
     request: String,
@@ -1457,6 +1416,7 @@ struct Active {
 pub struct Host {
     root: PathBuf,
     book_path: PathBuf,
+    book_version: Mutex<book_store::Version>,
     inner: Mutex<Inner>,
     active: Mutex<Option<Active>>,
     context_grant: Mutex<Option<project_context_access::Grant>>,
@@ -1664,7 +1624,7 @@ impl Host {
         let mut tasks = Vec::new();
         match self.inner.try_lock() {
             Ok(inner) => {
-                if inner.store_error.is_some() {
+                if inner.store_error.is_some() || !self.book_current() {
                     tasks.push(
                         "Native Preview 持久记录无法核验，需先只读核对；不会自动重发".into(),
                     );
@@ -1707,13 +1667,11 @@ impl Host {
 
     pub fn new(root: PathBuf) -> Self {
         let book_path = root.join("preview.json");
-        let (book, store_error) = match load_book(&book_path) {
-            Ok(book) => (book, None),
-            Err(error) => (Book::default(), Some(error)),
-        };
+        let (book, version, store_error) = book_store::open(&book_path);
         Self {
             root,
             book_path,
+            book_version: Mutex::new(version),
             inner: Mutex::new(Inner {
                 book,
                 store_error,
@@ -1814,14 +1772,6 @@ impl Host {
     #[cfg(not(target_os = "macos"))]
     fn is_mac_personal(&self, _agent: PreviewAgent) -> bool {
         false
-    }
-
-    fn persist_book(&self, book: &Book) -> Result<(), PersistError> {
-        #[cfg(test)]
-        if let Some(hook) = &self.persist_hook {
-            return hook(&self.book_path, book);
-        }
-        persist_book(&self.book_path, book)
     }
 
     #[cfg(test)]
@@ -2156,6 +2106,19 @@ impl Host {
         }
     }
 
+    /// A different host refused the same serialized window-close attempt.
+    /// Disconnected agents stay disconnected. Only explicit user actions
+    /// may reconnect them, and no interrupted request is replayed.
+    pub(crate) fn resume_after_refused_close(&self) {
+        if let Ok(mut inner) = self.inner.lock() {
+            if inner.closed {
+                inner.closed = false;
+                inner.auto_start_done = true;
+                inner.reconnect_pending.clear();
+            }
+        }
+    }
+
     pub fn close(&self) -> bool {
         // A Mac status render can briefly hold the ledger on Cmd-Q. Recheck
         // the original owner under its lock, without waiting on a full handshake
@@ -2289,6 +2252,20 @@ impl Host {
                 if inner.closed {
                     return Err("工作台已关闭，拒绝新的 Native Preview 操作".into());
                 }
+                // Always allow cancellation, disconnect and process-exit
+                // reconciliation, even if the history has become unreadable.
+                if matches!(&other, Request::New { .. } | Request::NewInProject { .. } | Request::List { .. }
+                    | Request::Resume { .. } | Request::Select { .. } | Request::RecheckConfig { .. }
+                    | Request::Send { .. } | Request::Reconcile { .. } | Request::Quota { .. })
+                {
+                    if let Some(error) = &inner.store_error {
+                        if matches!(&other, Request::Select { .. }) {
+                            return Err("会话记录待核对，无法更改模型设置。".into());
+                        }
+                        return Err(format!("本地 Preview 记录不可用，已保留原文件：{error}"));
+                    }
+                    if !self.book_current() { return Err(book_store::CHANGED.into()); }
+                }
         // Recheck after taking the same book lock as admission. An
         // orphan is active even if it has no native turn yet.
         // Workflow-admitted sends already hold their own workflow Admission
@@ -2400,6 +2377,7 @@ impl Host {
             if let Some(error) = &inner.store_error {
                 return Err(format!("本地 Preview 记录不可用，已保留原文件：{error}"));
             }
+            if !self.book_current() { return Err(book_store::CHANGED.into()); }
             #[cfg(target_os = "macos")]
             if self.is_mac_personal(agent) && !manual {
                 return Err("请手动连接本机 Agent。".into());
@@ -2718,7 +2696,7 @@ impl Host {
                 return;
             }
             inner.auto_start_done = true;
-            if inner.store_error.is_some() {
+            if inner.store_error.is_some() || !self.book_current() {
                 return;
             }
             // Unified host-side operator/test switch (never a WebView request
@@ -3663,7 +3641,9 @@ impl Host {
         if text.trim().starts_with(crate::workflow::HEADER) != admission.is_some() {
             return Err(crate::workflow::CHANGED.into());
         }
-        self.check_context_dispatch(inner, agent, id, &selection.model, text)?;
+        let handoff = self.check_context_dispatch(
+            inner, agent, id, &selection.model, selection.effort.as_deref(), text,
+        )?;
         let key = agent.key().to_string();
         if let Some(error) = &inner.store_error {
             return Err(format!("本地 Preview 记录不可用，已保留原文件：{error}"));
@@ -3797,13 +3777,19 @@ impl Host {
             if slot.is_some() {
                 return Err("已有一个 Preview 轮次正在运行，请等待或取消".into());
             }
-            if let Some(gate) = admission.as_deref_mut() {
+            if admission.is_some() || handoff.is_some() {
                 workflow_barrier::verify_before(self, inner, request)?;
+            }
+            if let Some(gate) = admission.as_deref_mut() {
                 workflow_access::admit(inner, gate, agent, id, request, text)?;
             }
-            *slot = Some(Active { agent: key.clone(), id: id.to_string(), request: request.to_string(), cancel: false });
+            *slot = Some(Active {
+                workflow: admission.is_some(),
+                agent: key.clone(), id: id.to_string(), request: request.to_string(), cancel: false,
+            });
         }
-        let result = self.do_send(inner, index, agent, id, request, text, emit, admission.as_deref());
+        let result = self.do_send(inner, index, agent, id, request, text, emit,
+            admission.as_deref(), handoff.as_deref());
         if let Ok(mut slot) = self.active.lock() {
             *slot = None;
         }
@@ -3820,6 +3806,7 @@ impl Host {
         text: &str,
         emit: &mut dyn FnMut(Value),
         admission: Option<&crate::workflow::Admission>,
+        handoff: Option<&str>,
     ) -> Result<(), String> {
         let key = agent.key().to_string();
         let sid = inner.book.sessions[index].native_session_id.clone().ok_or("会话没有原生 session ID")?;
@@ -3894,7 +3881,13 @@ impl Host {
                 prompt_wait,
                 &mut || match admission {
                     Some(gate) => workflow_barrier::arm(self, &mut inner.book, index, request, &runtime, gate),
-                    None => Ok(()),
+                    None if !self.book_current() => Err(AcpError::Invalid(book_store::CHANGED.into())),
+                    None => handoff.map_or(Ok(()), |ticket| {
+                        if !workflow_barrier::durable(&self.book_path).is_some_and(|(raw, _)| raw == inner.book) {
+                            return Err(AcpError::Invalid(crate::project_context::HANDOFF_INVALID.into()));
+                        }
+                        self.arm_context_dispatch(ticket).map_err(AcpError::Invalid)
+                    }),
                 },
                 &mut submitted,
                 |progress: &AcpPromptProgress| {
@@ -4271,13 +4264,19 @@ impl Host {
 
     fn snapshot(&self, inner: &Inner) -> Value {
         let agents = self.preview_agents(inner);
-        let sessions: Vec<Value> = inner.book.sessions.iter().map(|s| self.session_view(inner, s)).collect();
+        let store_error = inner.store_error.as_deref()
+            .or_else(|| (!self.book_current()).then_some(book_store::CHANGED));
+        let sessions: Vec<Value> = inner.book.sessions.iter().map(|s| {
+            let mut view = self.session_view(inner, s);
+            if store_error.is_some() { view["lifecycleBlocked"] = json!(true); }
+            view
+        }).collect();
         json!({
             "schema": PREVIEW_SCHEMA,
             "mode": "persistent-preview",
             "autoStartDone": inner.auto_start_done,
             "reconnectPending": !inner.reconnect_pending.is_empty() && !inner.closed
-                && inner.store_error.is_none() && !self.is_no_provider_mode(),
+                && store_error.is_none() && !self.is_no_provider_mode(),
             "closed": inner.closed,
             "noProviderMode": self.is_no_provider_mode(),
             "providerStarts": crate::provider_stats::start_counts(),
@@ -4285,7 +4284,7 @@ impl Host {
             "autoDispatch": false,
             "strongIsolation": false,
             "stopConfirmed": false,
-            "storeError": inner.store_error,
+            "storeError": store_error,
             "agents": agents,
             "sessions": sessions,
         })

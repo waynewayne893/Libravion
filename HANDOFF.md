@@ -4,6 +4,8 @@
 
 从 [Preview.14 验收矩阵与恢复说明](docs/delivery/ULTIMATE-WORKBENCH-49.md) 接手。独立输入为 #64 Build 440 `ab6aa0d5`。本线使用 `kody1126:collab/ultimate-workbench-49`，评审目标为 `waynewayne893:integration/personal-mvp-s01-s02`。请从 [#65](https://github.com/waynewayne893/Libravion/pull/65) 和 [#49](https://github.com/waynewayne893/Libravion/issues/49) 回读同一候选的 SHA、CI 与产物摘要。
 
+按 [#49 战略范围](https://github.com/waynewayne893/Libravion/issues/49#issuecomment-8181888411) 和 [#65 复验要求](https://github.com/waynewayne893/Libravion/pull/65#issuecomment-8181878708)，先验个人日常工作台。复杂自主执行继续 HOLD，日常路径的可靠性必须复验。470、471 已暂停交付。固定产品源码 `5edca3df2c6353c698b2f0f12286e8d4e209dedd`，隔离测试输入 `7dfc137cc2297fd4b48b6b02dad0647a4ad4c391`。七组公开反例、回归入口与未公开材料缺口见[个人工作台可靠性复验](docs/delivery/ULTIMATE-WORKBENCH-49.md#个人工作台可靠性复验)。请 Asuka 按固定提交增量验收。
+
 440 的真实 Antigravity 连接未确认退出。保留旧进程、应用和数据。停止重复连接，等待明确授权的现场处理。当前增量仅有离线与隔离窗口证据。签名、真实登录和聊天、安装、合并与发布均需各自授权。#66 的 Preview.13 独立保留。
 
 ## 既有候选记录

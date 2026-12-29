@@ -58,11 +58,12 @@ fn delivery(c: &Value, complete: bool) -> Value {
         .rev()
         .find_map(|e| e["action"].get("nonce"))
         .unwrap();
-    let comment = 90_000 + c["info"]["status"]["attempt"].as_u64().unwrap();
+    let attempt = c["info"]["status"]["attempt"].as_u64().unwrap();
+    let comment = 90_000 + attempt;
     json!({"kind":"deliver","complete":complete,"summary":"已检查宽度","effects":"只生成合成截图",
         "check":{"instance":"exited","claim":claim,"downstream":"none","effects":"recorded","source":"hostExit",
         "comment":format!("{ISSUE}#issuecomment-{comment}")},
-        "stopped":"原实例已退出，无下游任务","evidence":["https://github.com/example/repo/pull/17"]})
+        "stopped":"原实例已退出，无下游任务","evidence":[format!("https://github.com/example/repo/pull/{}",16+attempt)]})
 }
 fn advance(a: &Store, b: &Store, c: &Value, action: Value, now: i64) -> Result<Value> {
     let next = edit(a, c, action, now)?;
@@ -107,7 +108,10 @@ fn manual_run_and_release_references_survive_exchange_without_advancing_acceptan
         "example/repo/releases/tag/v1#fragment",
     ] {
         handoff["evidence"] = json!([format!("https://github.com/{bad}")]);
-        assert!(edit(&b, &confirmed, handoff.clone(), T + 3).is_err(), "{bad}");
+        assert!(
+            edit(&b, &confirmed, handoff.clone(), T + 3).is_err(),
+            "{bad}"
+        );
     }
     let links = json!([
         "https://github.com/example/repo/pull/23",
@@ -118,8 +122,17 @@ fn manual_run_and_release_references_survive_exchange_without_advancing_acceptan
     handoff["evidence"] = links.clone();
     let received = advance(&b, &a, &confirmed, handoff, T + 4)?;
     assert_eq!(received["info"]["status"]["state"], "delivered");
-    assert_eq!(get(&a, &received, T + 5)?["card"]["events"][2]["action"]["evidence"], links);
-    assert!(edit(&a, &received, json!({"kind":"accept","comment":links[2]}), T + 6).is_err());
+    assert_eq!(
+        get(&a, &received, T + 5)?["card"]["events"][2]["action"]["evidence"],
+        links
+    );
+    assert!(edit(
+        &a,
+        &received,
+        json!({"kind":"accept","comment":links[2]}),
+        T + 6
+    )
+    .is_err());
     Ok(())
 }
 
@@ -160,7 +173,11 @@ fn exchange_scopes_roles_keeps_all_attempts_and_never_issues_permissions() -> Re
     let claim2 = advance(&c, &a, &fresh, claim(), T + 6)?;
     assert!(edit(&a, &claim2, confirm(120), T + 7).is_err());
     let receipt = advance(&a, &c, &claim2, confirm(121), T + 7)?;
-    let ready = advance(&c, &a, &receipt, delivery(&receipt, true), T + 8)?;
+    let revision = delivery(&receipt, true);
+    let mut stale = revision.clone();
+    stale["evidence"] = delivery(&confirmed, false)["evidence"].clone();
+    assert!(edit(&c, &receipt, stale, T + 8).is_err());
+    let ready = advance(&c, &a, &receipt, revision, T + 8)?;
     let accepted = advance(
         &a,
         &c,
@@ -290,6 +307,7 @@ fn unknown_and_expired_leases_never_enable_another_attempt_but_late_evidence_is_
     assert_eq!(seen["info"]["expired"], true);
     assert_eq!(seen["info"]["status"]["uncertain"], true);
     assert!(get(&b, &held, deadline - 1).is_err());
+    assert!(edit(&b, &held, delivery(&held, true), deadline + 1).is_err());
     let late = edit(&b, &held, delivery(&held, false), deadline + 1)?;
     assert!(inspect(&a, &late, deadline + 1).is_err()); // Missing intermediate receipt
     let export = relay(
@@ -419,7 +437,10 @@ fn bounded_returns_cannot_reset_deadline_and_history_corruption_never_silently_h
         a.0.execute("DELETE FROM workflow_relay_history WHERE revision=5", [])?;
     assert_eq!(affected, 1);
     assert!(get(&a, &received, T).is_err());
-    assert!(relay(&a, json!({"op":"list"}), T).is_err());
+    let list = relay(&a, json!({"op":"list"}), T)?;
+    assert_eq!(list["unavailable"], 1);
+    assert_eq!(list["items"], json!([]));
+    assert!(get(&a, &received, T).is_err());
     Ok(())
 }
 
@@ -660,5 +681,78 @@ fn typed_stop_evidence_is_specific_to_the_claim_and_distinct_from_acceptance() -
     )
     .is_err());
     assert_eq!(count(&a, "workflow_attempts")?, 0);
+    Ok(())
+}
+
+#[test]
+fn broken_history_cannot_hide_a_different_handoff_or_authorize_an_edit() -> Result<()> {
+    let a = desk()?;
+    let bad = offer(&a, topic())?;
+    let mut details = topic();
+    details["title"] = json!("另一个研究项目");
+    let healthy = offer(&a, details)?;
+    a.0.execute(
+        "DELETE FROM workflow_relay_history WHERE uid=?",
+        [bad["card"]["uid"].as_str()],
+    )?;
+    let rows = relay(&a, json!({"op":"list"}), T)?;
+    assert_eq!(rows["unavailable"], 1);
+    assert_eq!(rows["items"].as_array().unwrap().len(), 1);
+    assert_eq!(rows["items"][0]["uid"], healthy["card"]["uid"]);
+    assert!(!rows
+        .to_string()
+        .contains(bad["card"]["uid"].as_str().unwrap()));
+    assert!(get(&a, &bad, T).is_err());
+    assert!(get(&a, &healthy, T).is_ok());
+    assert_eq!(
+        a.0.query_row("SELECT count(*) FROM workflow_relay", [], |r| r
+            .get::<_, i64>(0))?,
+        2
+    );
+    Ok(())
+}
+
+#[test]
+fn no_acceptance_for_reused_claims_stale_inputs_placeholders_or_expired_handovers() -> Result<()> {
+    let a = desk()?;
+    let b = desk()?;
+    let received = sync(&b, &offer(&a, topic())?, T)?;
+    let claimed = advance(&b, &a, &received, claim(), T + 1)?;
+    let confirmed = advance(&a, &b, &claimed, confirm(120), T + 2)?;
+    for (key, v) in [
+        ("summary", json!("TBD")),
+        ("summary", json!("已拒绝")),
+        ("evidence", json!([format!("{ISSUE}#issuecomment-120")])),
+        (
+            "evidence",
+            json!([format!(
+                "https://github.com/example/repo/commit/{}",
+                "a".repeat(40)
+            )]),
+        ),
+    ] {
+        let mut d = delivery(&confirmed, true);
+        d[key] = v;
+        assert!(edit(&b, &confirmed, d, T + 3).is_err(), "{key}");
+    }
+    let mut d = delivery(&confirmed, true);
+    d["evidence"] = json!([format!("{ISSUE}#issuecomment-124")]);
+    let ready = advance(&b, &a, &confirmed, d, T + 4)?;
+    assert!(edit(
+        &a,
+        &ready,
+        json!({"kind":"accept","comment":format!("{ISSUE}#issuecomment-124")}),
+        T + 5
+    )
+    .is_err());
+    let deadline = T + 900_000;
+    assert_eq!(get(&a, &ready, deadline)?["allowed"], json!(["close"]));
+    assert!(edit(
+        &a,
+        &ready,
+        json!({"kind":"accept","comment":format!("{ISSUE}#issuecomment-125")}),
+        deadline
+    )
+    .is_err());
     Ok(())
 }

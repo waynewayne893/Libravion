@@ -79,6 +79,19 @@ function Actions({ flow, node, run, disabled, pending, sessions, send, change }:
     <button tabIndex={0} type="button" disabled={disabled || !allowed('reconcile')} onClick={() => act('reconcile')}>核对请求结果</button>
     <Isolation key={run.requestId} flow={flow} run={run} disabled={disabled || !allowed('reconcile')} change={change} />
   </div>
+  if (node.kind === 'approval' && run.state === 'done' && allowed('revoke')) {
+    if (!stop) return <button tabIndex={0} type="button" disabled={disabled} onClick={() => setStop(true)}>撤销批准</button>
+    return <div className="wf-note wf-stack">
+      <p>撤销将停止整个流程的后续派发，原决定保留。已发送的任务仍须到关联会话核对和停止。</p>
+      <TextField label="撤销原因" value={note} onChange={setNote} disabled={disabled} rows={2} limit={512} />
+      <div className="lr-toolbar">
+        <button tabIndex={0} type="button" onClick={() => { setStop(false); setNote('') }}>保留批准</button>
+        <button tabIndex={0} type="button" className="wf-danger"
+          disabled={disabled || !note.trim() || lengthOf(note) > 512}
+          onClick={() => act('revoke', note.trim())}>确认撤销并停止派发</button>
+      </div>
+    </div>
+  }
   if (flow.state === 'unknown') return null
   if (flow.state === 'draft' || flow.state === 'done' || flow.state === 'stopped') return null
 
@@ -195,6 +208,6 @@ export function NodeDetail(props: Args) {
       <button tabIndex={0} type="button" disabled={!linked} onClick={() => linked && onOpenSession(linked.agent, linked.id)}>打开会话</button>
     </div>}
     <Replanning {...props} key={flow.revision + ':' + node.id} />
-    <Actions {...props} key={JSON.stringify([node.id, node.agent, run.state, run.attempt])} />
+    <Actions {...props} key={JSON.stringify([flow.id, node.id, node.agent, run.state, run.attempt, node.kind === 'approval' ? flow.revision : null])} />
   </section>
 }

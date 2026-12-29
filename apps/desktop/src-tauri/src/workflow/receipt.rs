@@ -38,13 +38,15 @@ impl Target<'_> {
     pub(crate) fn armed(&self, session: &str) -> Result<String> {
         hash(("acp/submit/v1", self, session))
     }
-    fn codex(&self, db: &Connection) -> Result<Receipt> {
+    pub(super) fn codex(&self, db: &Connection) -> Result<Receipt> {
         let row=db.query_row(
-            "SELECT s.project,t.session,t.prompt,t.state,t.native_id,t.reply,t.runtime_id,s.thread
-             FROM turns t JOIN sessions s ON s.id=t.session
+            "SELECT s.project,t.session,t.prompt,t.effective_state,t.native_id,t.reply,t.runtime_id,s.thread
+             FROM codex_turns t JOIN sessions s ON s.id=t.session
              JOIN workflow_attempts a ON a.turn_id=t.id AND t.request_id=a.request
-             WHERE t.request_id=?",
-            [self.request],|row|Ok((row.get::<_,Option<i64>>(0)?,row.get::<_,i64>(1)?,row.get::<_,String>(2)?,
+             WHERE t.request_id=? AND a.flow=? AND a.project=? AND a.node=? AND a.attempt=?
+                AND a.session=? AND a.agent='codex'
+                AND NOT EXISTS(SELECT 1 FROM session_lifecycle WHERE session=t.session AND archived=1)",
+            params![self.request,self.flow,self.project,self.node,self.attempt,self.session],|row|Ok((row.get::<_,Option<i64>>(0)?,row.get::<_,i64>(1)?,row.get::<_,String>(2)?,
                 row.get::<_,String>(3)?,row.get::<_,Option<String>>(4)?,row.get::<_,Option<String>>(5)?,
                 row.get::<_,Option<String>>(6)?,row.get::<_,Option<String>>(7)?))).optional()?;
         let Some((project, session, prompt, state, turn, reply, runtime, thread)) = row else {
@@ -53,11 +55,16 @@ impl Target<'_> {
         if project != Some(self.project)
             || session.to_string() != self.session
             || hash(&prompt)? != self.proof
-            || state != "completed"
             || [turn, runtime, thread]
                 .iter()
                 .any(|v| v.as_ref().is_none_or(|s| s.trim().is_empty()))
         {
+            return Ok(Receipt::Unknown);
+        }
+        if matches!(state.as_str(), "failed" | "interrupted") {
+            return Ok(Receipt::Failed("原生轮次已失败或中断，请核对会话"));
+        }
+        if state != "completed" {
             return Ok(Receipt::Unknown);
         }
         Ok(match reply.filter(|s| !s.trim().is_empty()) {
@@ -113,12 +120,13 @@ impl Flow {
             Receipt::Completed(text) => {
                 // Only a bounded public answer can be reused by a downstream
                 // preview. Keep restricted or oversized text in its source.
-                node.result = if validation::text(&text, 4000, false).is_ok() {
-                    text
+                if validation::deliverable(&text, 4000).is_ok() {
+                    node.result = text;
+                    (State::Done, "已收到回复，成果仍须人工核对")
                 } else {
-                    "本轮已结束，回复过长或含受限内容，未转交正文。请人工核对关联会话。".into()
-                };
-                (State::Done, "已核对回复，工程结果仍须验收")
+                    node.result.clear();
+                    (State::Failed, "回复不适合作为交付，未传给后续任务。请核对原会话。")
+                }
             }
             Receipt::Failed(reason) => (State::Failed, reason),
             Receipt::Absent | Receipt::Unknown => {
@@ -153,7 +161,11 @@ pub(super) fn startup(db: &Connection, now: i64) -> Result<()> {
         .query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?)))?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     for (project, id) in ids {
-        let mut f = Flow::load(db, project, id)?;
+        // Skip only invalid records before making any changes to their
+        // attempts. They keep their session locks and update vetoes.
+        let Some(mut f) = super::ledger::readable(Flow::load(db, project, id))? else {
+            continue;
+        };
         // The ACP book belongs to another host. At database open it is
         // unavailable. Reconciliation remains explicit after that host loads.
         for i in 0..f.data.nodes.len() {

@@ -442,6 +442,8 @@ for (const first of ['codex', 'dsh']) {
       assert.equal(cards().length, 2, 'a cancel receipt is not terminal')
       const finishCodex = () => act(async () => {
         emit(codexFirst ? 'turn.unknown' : 'turn.completed', binding())
+        if (!codexFirst) data = { ...data, turns: [{ id: 11, ...binding(), state: 'completed',
+          runtimeId: codex.args.runtimeId, model: codex.args.model, prompt: codex.args.prompt, reply: 'CX done' }] }
         codex.resolve()
         await codex.promise
       })
@@ -645,8 +647,9 @@ test('session switch discards detached inputs and late sends without losing same
   } finally { wait.resolve(); sendHold = null }
 })
 
-for (const edited of [false, true]) {
-  test('Codex first-turn unknown leaves no home replay and recovery respects edits: ' + edited, async () => {
+for (const outcome of ['saved', 'edited', 'different turn']) {
+  const edited = outcome === 'edited'
+  test('Codex first-turn unknown leaves no home replay and recovery respects edits: ' + outcome, async () => {
     const api = globalThis.__TAURI_INTERNALS__
     const invoke = api.invoke
     const calls = []
@@ -666,11 +669,13 @@ for (const edited of [false, true]) {
       if (cmd === 'send_text') {
         calls.push(args)
         data = { ...data, turns: [{ id: 1, requestId: args.requestId, runtimeId: args.runtimeId,
+          threadId: 'thread-3', turnId: 'turn-3',
           state: 'unknown', prompt: args.prompt, reply: null, model: args.model }] }
         throw Error('fixture response lost')
       }
       if (cmd === 'reconcile') {
-        data = { ...data, turns: [{ ...data.turns[0], state: 'completed', reply: 'saved result' }] }
+        data = { ...data, turns: [{ ...data.turns[0], state: 'completed', reply: 'saved result',
+          turnId: outcome === 'different turn' ? 'other-turn' : 'turn-3' }] }
         return null
       }
       return invoke(cmd, args)
@@ -699,8 +704,15 @@ for (const edited of [false, true]) {
       assert.match(textOf(root), /系统不会自动重发/)
       if (edited) { await write(''); await write('first turn') }
       await click('检查连接状态')
-      assert.equal(root.findByProps({ 'data-stage': 'reconciled' }).children.join(''), '已核对')
-      assert.equal(box().value, edited ? 'first turn' : '')
+      if (outcome === 'different turn') {
+        assert.equal(root.findByProps({ 'data-stage': 'unknown' }).children.join(''), '状态未知')
+        assert.doesNotMatch(textOf(root), /saved result/)
+        assert.equal(buttonByText(root, '发送').props.disabled, true)
+        assert.equal(box().value, 'first turn')
+      } else {
+        assert.equal(root.findByProps({ 'data-stage': 'reconciled' }).children.join(''), '已核对')
+        assert.equal(box().value, edited ? 'first turn' : '')
+      }
       assert.equal(calls.length, 1)
     } finally { api.invoke = invoke; data = sessionSnapshot(1) }
   })
@@ -752,7 +764,7 @@ test('a verified new Codex conversation opens before settlement and cannot redir
   }
 })
 
-for (const outcome of ['missing', 'saved', 'pending', 'retyped']) {
+for (const outcome of ['missing', 'saved', 'pending', 'retyped', 'foreign']) {
   test('a lost Codex send receipt stays with the originating editor: ' + outcome, async () => {
     const api = globalThis.__TAURI_INTERNALS__
     const invoke = api.invoke
@@ -778,6 +790,8 @@ for (const outcome of ['missing', 'saved', 'pending', 'retyped']) {
         const completed = returned && outcome !== 'missing'
         if (completed || outcome === 'pending') {
           data = { ...data, turns: [{ id: 41, requestId: request.requestId, prompt: request.prompt,
+            runtimeId: outcome === 'foreign' ? 'different-runtime' : request.runtimeId,
+            model: request.model, threadId: 'fixture-thread', turnId: completed ? 'fixture-turn' : null,
             state: completed ? 'completed' : 'pending', reply: completed ? 'saved once' : null }] }
         }
         return data
@@ -817,9 +831,9 @@ for (const outcome of ['missing', 'saved', 'pending', 'retyped']) {
         assert.doesNotMatch(textOf(root), /未收到发送确认|hidden raw host diagnostic/)
         returned = true
         await click('Session A')
-        if (outcome === 'missing') {
+        if (outcome === 'missing' || outcome === 'foreign') {
           assert.match(textOf(root), /未收到发送确认/)
-          assert.doesNotMatch(textOf(root), /hidden raw host diagnostic/)
+          assert.doesNotMatch(textOf(root), /hidden raw host diagnostic|saved once/)
           assert.equal(box().value, 'one request')
           assert.equal(buttonByText(root, '发送').props.disabled, true)
           assert.equal(root.findByProps({ 'data-stage': 'unknown' }).children.join(''), '状态未知')

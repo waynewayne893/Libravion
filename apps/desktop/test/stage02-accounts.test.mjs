@@ -1,6 +1,7 @@
 import { transportFixture } from './providerFixture.mjs'
 import { after, afterEach, test } from 'node:test'
 import assert from 'node:assert/strict'
+import { previewNotSentUserCopy } from '../src/nativePreviewModel.ts'
 import { describeConnection } from '../src/accountConnection.ts'
 import { reconnectPreviewAccount } from '../src/accountReconnect.ts'
 import { buildQuickStatuses } from '../src/quickStatusModel.ts'
@@ -42,6 +43,22 @@ function status(id, props, auth = null, snapshot = null) {
   const row = buildAccountRows({ preview: props.previewSnapshot, auth, snapshot, nowMs }).find(item => item.id === id)
   return describeConnection(row, props, auth, snapshot, nowMs)
 }
+
+test('damaged preview history stays read-only without disabling the separate Codex store or echoing errors', () => {
+  const props = host({ dsh: nativeAgent(), 'cursor-agent': nativeAgent(), 'minimax-code': nativeAgent(), antigravity: nativeAgent() })
+  props.previewSnapshot.storeError = '本机会话记录已变化 [sensitive fixture]'
+  for (const key of ['deepseek-harness', 'minimax-code', 'antigravity', 'grok-build']) {
+    const view = status(key, props)
+    assert.match(view.reason, /只读.*保留.*备份/)
+    assert.doesNotMatch(view.reason, /sensitive/)
+    assert.equal(view.lockConnection, true)
+    assert.deepEqual(view.models, [])
+  }
+  const copy = previewNotSentUserCopy(props.previewSnapshot.storeError)
+  assert.match(copy, /未发送.*只读/)
+  assert.doesNotMatch(copy, /sensitive/)
+  assert.equal(status('codex', props, null, read()).run, '可运行')
+})
 
 test('current Codex catalog, admission, account and explicit quota evidence are all required', () => {
   const codex = (snapshot, props = host()) => status('codex', props, null, snapshot)

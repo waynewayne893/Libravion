@@ -1,3 +1,4 @@
+import { usedReference } from './relayProtocol'
 import type { RecordView, StopCheck } from './relayProtocol'
 import { TextField } from './Parts'
 
@@ -27,9 +28,7 @@ export function checkedStop(view: RecordView, form: DraftCheck, stopped: string,
     : source === 'noLaunch') return null
   const start = view.card.topic.issue + '#issuecomment-'
   if (!comment.startsWith(start) || !/^[1-9]\d*$/.test(comment.slice(start.length)) ||
-      unresolved(stopped) || unresolved(effects) || view.card.events.some(({ action: a }) =>
-        ('comment' in a && a.comment === comment) || ('check' in a && a.check?.comment === comment) ||
-        (a.kind === 'deliver' && a.evidence.includes(comment)))) return null
+      unresolved(stopped) || unresolved(effects) || usedReference(view, comment)) return null
   return { instance, downstream, source, effects: result, claim: claim.nonce, comment }
 }
 

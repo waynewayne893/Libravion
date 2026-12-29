@@ -78,6 +78,7 @@ import {
   sessionChoice,
   shortId,
   type RuntimeActivityState,
+  type SavedTurnState,
   type RuntimeEvent,
 } from './runtime'
 import { PROCESS_UNKNOWN_LABEL } from './userCopy'
@@ -121,12 +122,15 @@ import {
   type HostAgentId,
 } from './agentCapability'
 import {
+  codexFailureNotice,
   dshSessionMessages,
   previewStreamMatches,
   previewStreamTargetsSession,
   previewTurnRequiresAttention,
+  verifiedCodexReceipt,
   verifiedNewCodexSession,
   verifiedNewPreviewSession,
+  type CodexSubmission,
   type UnifiedSession,
 } from './unifiedSession'
 import {
@@ -143,7 +147,7 @@ import {
 } from './messageDerivation'
 import type { PendingDecision } from './GlobalActivityDrawer'
 import { macConnectionIssue } from './macRuntimeRecovery'
-import { lastPermissionDenied, matchesPreviewTurn, previewNotSentUserCopy, type PreviewAgent, type PreviewSession } from './nativePreviewModel'
+import { lastPermissionDenied, matchesPreviewTurn, PREVIEW_STORAGE_NOTICE, previewNotSentUserCopy, type PreviewAgent, type PreviewSession } from './nativePreviewModel'
 import {
   decidePreviewTurn,
   preparePreviewSelection,
@@ -175,7 +179,7 @@ import { copyToClipboard } from './clipboard'
 import { AgentAccountCenter, AgentAccountDiagnostics } from './AgentAccountCenter'
 import { AccountRuntimeContext } from './AgentBottomDock'
 import { QuotaCenter } from './QuotaCenter'
-import { resolveProjectHandoff, type ProjectHandoff } from './projectContextModel'
+import { resolveProjectHandoff, type ContextRoute, type ProjectHandoff } from './projectContextModel'
 import { nativeMac, useAppearance } from './appearance'
 import { reconnectPreviewAccount, type ReconnectResult } from './accountReconnect'
 import { invalidateCodexAccount, invalidateCodexQuota, peekAgentAuth, peekCodexSnapshot, subscribeAgentAuth, subscribeCodexSnapshot } from './agentAccountStore'
@@ -214,6 +218,8 @@ function previewDraftKey(session: PreviewSession) {
 type Item = { id: number; name: string }
 type Resource = Item & { text: string }
 type Snapshot = {
+  partial?: boolean
+  historyUnavailable?: boolean
   projects: ArchiveProject[]
   sessions: Item[]
   sessionDirectory?: (Item & {
@@ -238,7 +244,7 @@ type Snapshot = {
     requestId: string | null
     threadId: string | null
     turnId: string | null
-    state: 'completed' | 'unknown' | 'pending' | 'note'
+    state: SavedTurnState
   }[]
 }
 
@@ -256,7 +262,7 @@ const read = (edit?: object) => invoke<Snapshot>('workspace', { edit: edit ?? nu
 
 export function Desktop() {
   const identity = useGoogleIdentity()
-  const [data, setData] = useState<Snapshot>()
+  const [stored, setData] = useState<Snapshot>()
   const access = useProviderAccess()
   const { adapter, capabilityState, noProviderMode, autoConnectNote, setAutoConnectNote } = access
   const googleIdentity = { ...identity, macHost: adapter?.macHost === true }
@@ -290,6 +296,21 @@ export function Desktop() {
   const [nowMs, setNowMs] = useState(() => Date.now())
   const [drafts, setDrafts] = useState<Record<number, Draft>>({})
   const [codexIssues, setCodexIssues] = useState<Record<number, CodexIssue | null>>({})
+  // A request id can collide with an unrelated receipt. Keep the original
+  // ledger intact, but never project that reply into this conversation.
+  const { data, pendingIssues } = useMemo(() => {
+    const current = { data: stored, pendingIssues: codexIssues }
+    if (!stored || stored.session === null) return current
+    const problem = codexIssues[stored.session]
+    if (problem?.kind !== 'send') return current
+    const receipt = verifiedCodexReceipt(stored, problem.submission)
+    if (receipt === 'completed' || receipt === 'failed' || receipt === 'interrupted') {
+      return { data: stored, pendingIssues: { ...codexIssues, [stored.session]: null } }
+    }
+    if (receipt) return current
+    const turns = stored.turns.filter(turn => turn.requestId !== problem.request)
+    return { data: { ...stored, turns }, pendingIssues: codexIssues }
+  }, [stored, codexIssues])
   const [delta, setDelta] = useState('')
   const appearance = useAppearance()
   const { light } = appearance
@@ -371,11 +392,15 @@ export function Desktop() {
   // A lost invoke response is not a negative receipt. When navigation later
   // exposes the owning ledger, settle only that request and that draft revision.
   useEffect(() => {
-    if (!session || !issue?.request || !data?.turns.some(turn =>
-      turn.requestId === issue.request && turn.state === 'completed')) return
+    if (!session || !issue?.request || !data) return
+    const saved = issue.kind === 'send' ? verifiedCodexReceipt(data, issue.submission)
+      : data.turns.find(turn => turn.requestId === issue.request)?.state
+    if (saved !== 'completed' && saved !== 'failed' && saved !== 'interrupted') return
     const id = session.id
     setCodexIssues(prev => prev[id] === issue ? { ...prev, [id]: null } : prev)
-    setDrafts(prev => prev[id]?.request === issue.request ? { ...prev, [id]: { text: '' } } : prev)
+    if (saved === 'completed') {
+      setDrafts(prev => prev[id]?.request === issue.request ? { ...prev, [id]: { text: '' } } : prev)
+    }
   }, [data, session, issue])
   const projectBinding = project ? workspaceBindings[project.id] : undefined
   const continuityGate = useRef(createRequestGate())
@@ -1354,13 +1379,13 @@ export function Desktop() {
     previewStream: preview.stream,
     previewTimings: preview.timings,
     activityOrigin: codexActivityOrigin,
-    codexIssues,
+    codexIssues: pendingIssues,
   })
   const offline = noProviderMode || agentAuth?.noProviderMode || preview.snapshot?.noProviderMode
   const modeHint = offline ? '离线模式下可查看记录和编辑草稿。'
     : noProviderMode === null ? '尚未确认本机连接权限，暂时无法发送。' : ''
-  const previewHostHint = modeHint || (!preview.snapshot || preview.snapshot.closed || preview.snapshot.storeError
-    ? '暂时无法核对本机会话，请检查连接。' : '')
+  const previewHostHint = preview.snapshot?.storeError ? PREVIEW_STORAGE_NOTICE
+    : modeHint || (!preview.snapshot || preview.snapshot.closed ? '暂时无法核对本机会话，请检查连接。' : '')
   const codexQuotaLimited = needsCodexAccount && readiness.quota === 'exhausted'
   const codexQuotaHint = codexQuotaLimited ? 'Codex 普通额度受限。请刷新额度或手动选择其他 Agent。' : ''
   function composerBlock(agent: AgentId, selectedModel?: string) {
@@ -1442,8 +1467,9 @@ export function Desktop() {
           ? grokManifest
           : dshManifest
 
-  const receiptMissing = issue?.kind === 'send' && !unresolved &&
-    (visibleSession?.activity?.requestId !== issue.request || visibleSession.status === 'needs_human')
+  const codexFailure = data?.historyUnavailable ? '部分历史记录无法读取。请保留备份，在新会话中继续。'
+    : unresolved || !data ? '' : codexFailureNotice(data.turns)
+  const receiptMissing = issue?.kind === 'send' && !unresolved && !codexFailure
   const previewState = preview.snapshot?.agents[previewAgentKey]
   const unboundProduct = previewAgentKey === 'cursor-agent' && !previewManifest.capabilities.plainTextChat
   const hostReady = !previewHostHint && !preview.busy && !previewState?.connecting
@@ -1465,6 +1491,7 @@ export function Desktop() {
     ? antigravityRestriction(previewState, activePreviewSession.model, nowMs) : ''
   function codexSendHint(): string {
     if (modeHint) return modeHint
+    if (codexFailure) return codexFailure
     if (needsCodexAccount && !unresolved && !stopBlocked) return codexQuotaHint || '请在「Agent 与账户」核对 Codex 连接、账号与额度。'
     if (receiptMissing) return '请重新打开这段会话核对记录，确认前无法再次发送。'
     if (!profileAdmitted) return '当前仅准入纯文本对话模式，发送入口保持关闭。'
@@ -1507,23 +1534,23 @@ export function Desktop() {
       : {
           title: session.name,
           draft: inFlight && drafts[session.id] === inFlight.revision ? '' : draft,
-          canCheck: !modeHint && !busy && !!unresolvedTurn?.requestId,
+          canCheck: !modeHint && !busy && !data?.historyUnavailable && !!unresolvedTurn?.requestId,
           canReconnect: !modeHint && !busy && !stopBlocked && chatAdmitted && adapter?.blocked === false,
           messages: codexMessages,
           modelId: model,
           thinking: effort,
           canSend:
-            !modeHint && !needsCodexAccount && !receiptMissing && draft.trim().length > 0 &&
+            !modeHint && !needsCodexAccount && !codexFailure && !receiptMissing && draft.trim().length > 0 &&
             !busy &&
             catalogEpoch !== null &&
             selection.ok &&
             !unresolved &&
             profileAdmitted &&
             !stopBlocked,
-          quotaRestricted: codexQuotaLimited && !modeHint && !unresolved && !stopBlocked && !receiptMissing &&
+          quotaRestricted: codexQuotaLimited && !codexFailure && !modeHint && !unresolved && !stopBlocked && !receiptMissing &&
             activityState.phase !== 'process_unknown',
           sendHint: codexSendHint(),
-          notice: unresolved || !issue ? '' : issue.kind === 'preflight'
+          notice: codexFailure || unresolved || !issue ? '' : issue.kind === 'preflight'
             ? issue.detail ?? '消息未发送，请核对连接与模型设置。'
             : issue.kind === 'cancel'
               ? '停止请求尚未确认，请在活动面板核对任务状态。'
@@ -1704,19 +1731,23 @@ export function Desktop() {
     let unconfirmed = false
     let refusal: string | null = null
     let committed = false
+    const submission: CodexSubmission = { project: target.projectId, session: id, request: requestId,
+      model: modelOverride, runtimeId: runtime.current, prompt }
+    let observed = false
+    let failed = false
     const sent = await run('等待 Codex 回复', async () => {
       const sessionId = target.id
       setCodexActivityOrigin(target)
       cancelSentRef.current = null
       setSentCancelKey(null)
-      const owner = createCodexRequest(runtime.current, sessionId, requestId)
+      const owner = createCodexRequest(submission.runtimeId, sessionId, requestId)
       codexRequest.current = owner
       setStreamingSessionId(sessionId)
       setSubmittedMessage({ session: sessionId, request: requestId, prompt, revision: submitted ?? undefined })
       try {
         await provider.codex.send({
           session: sessionId,
-          runtimeId: runtime.current,
+          runtimeId: submission.runtimeId,
           requestId,
           catalogEpoch,
           model: modelOverride,
@@ -1728,6 +1759,7 @@ export function Desktop() {
         throw refusal ?? error
       } finally {
         owner.settle()
+        if (owner.acknowledged) Object.assign(submission, owner.acknowledged)
         cancelSentRef.current = null
         setSentCancelKey(null)
         setStreamingSessionId(null)
@@ -1736,18 +1768,24 @@ export function Desktop() {
         await barrier
         if (projectNavigationVersion.current === revision && barrier === backgroundNavigation.current) {
           const next = await read()
-          const receipt = next.session === sessionId && next.turns.find(turn =>
-            turn.requestId === requestId && turn.prompt === prompt)
-          if (receipt) {
-            committed = receipt.state === 'completed'
-            unconfirmed = receipt.state === 'pending' || receipt.state === 'unknown'
+          observed = next.session === sessionId
+          const receipt = verifiedCodexReceipt(next, submission)
+          committed = receipt === 'completed'
+          failed = receipt === 'failed' || receipt === 'interrupted'
+          unconfirmed = receipt === 'pending' || receipt === 'unknown'
+          if (unconfirmed) {
+            const row = next.turns.find(turn => turn.requestId === requestId)
+            if (row?.threadId) submission.threadId = row.threadId
+            if (row?.turnId) submission.turnId = row.turnId
           }
           if (projectNavigationVersion.current === revision && barrier === backgroundNavigation.current) setData(next)
         }
       }
     })
     setSubmittedMessage(null)
-    const delivered = committed || (sent && !unconfirmed)
+    // The native send resolves only after commit. If the originating session
+    // is visible its own receipt must also match, even on a successful invoke.
+    const delivered = committed || (sent && !observed)
     if (!committed && !unconfirmed && refusal) {
       const detail: string = refusal
       setCodexIssues(prev => ({ ...prev, [id]: { kind: 'preflight', request: requestId, detail } }))
@@ -1758,8 +1796,8 @@ export function Desktop() {
         [id]: delivered ? { text: '' } : { ...submitted, request: requestId },
       })
     }
-    if (!delivered) {
-      setCodexIssues(prev => ({ ...prev, [id]: { kind: 'send', request: requestId } }))
+    if (!delivered && !failed) {
+      setCodexIssues(prev => ({ ...prev, [id]: { kind: 'send', request: requestId, submission } }))
     }
     return unconfirmed ? 'unknown' as const : delivered
   }
@@ -1772,7 +1810,7 @@ export function Desktop() {
     const prompt = text.trim()
     if (!prompt) return false
     try {
-      if (!session || !workspaceReady || activePreviewRef.current || unresolved || receiptMissing) return false
+      if (!session || !workspaceReady || activePreviewRef.current || unresolved || codexFailure || receiptMissing) return false
       const target = { ...session, projectId: data?.project ?? null }
       return (await sendToCodex(target, prompt, modelOverride, effortOverride)) === true
     } catch (e) {
@@ -1828,6 +1866,17 @@ export function Desktop() {
       Boolean(data?.projects.some(item => item.id === projectId)))
   }
 
+  function contextRoute(agent: AgentId, thinking: string): ContextRoute | null {
+    const effort = thinking || null
+    if (agent === 'codex') {
+      return !runtime.current || catalogEpoch === null ? null : { runtimeId: runtime.current, catalogEpoch, effort }
+    }
+    if (!isPreviewHostAgent(agent)) return null
+    const state = preview.snapshot?.agents[hostAgentOf(agent)]
+    return state?.connected && state.runtime && !state.blocked && state.authState !== 'needsLogin'
+      ? { runtimeId: state.runtime, catalogEpoch: null, effort } : null
+  }
+
   async function startCodexSession(
     text: string,
     modelOverride: string,
@@ -1863,6 +1912,7 @@ export function Desktop() {
       setChoices(prev => ({ ...prev, [fresh.id]: { model: modelOverride, effort: effortOverride } }))
       const message = handoff ? await resolveProjectHandoff(handoff, {
         projectId, agentId: 'codex', modelId: modelOverride, text: prompt, sessionId: String(fresh.id),
+        route: contextRoute('codex', effortOverride),
       }).catch(() => null) : prompt
       if (!message || projectNavigationVersion.current !== navigation || (handoff && latestComposerStart.current !== start)) {
         if (handoff) setCodexIssues(prev => ({ ...prev, [fresh.id]: { kind: 'preflight', request: null, detail: handoffStopped } }))
@@ -1965,7 +2015,10 @@ export function Desktop() {
       if (request === null) return false
       setPreviewNotice(null)
       const message = handoff ? await resolveProjectHandoff(handoff, {
-        projectId, agentId: previewAgentId(agent), modelId: modelOverride, text: prompt, sessionId: fresh.id,
+        projectId, agentId: previewAgentId(agent), modelId: prepared.selection.model, text: prompt, sessionId: fresh.id,
+        route: state?.runtime ? {
+          runtimeId: state.runtime, catalogEpoch: null, effort: prepared.selection.effort,
+        } : null,
       }).catch(() => null) : prompt
       if (!message || projectNavigationVersion.current !== navigation || (handoff && latestComposerStart.current !== start)) {
         if (handoff && latestComposerStart.current === start) notePreviewFailure(agent, handoffStopped, fresh.id)
@@ -2127,7 +2180,7 @@ export function Desktop() {
   }
 
   async function checkStatus() {
-    if (!session || !unresolvedTurn?.requestId || modeHint || busy) return
+    if (!session || data?.historyUnavailable || !unresolvedTurn?.requestId || modeHint || busy) return
     const requestId = unresolvedTurn.requestId
     await run('正在核对连接状态', async () => {
       const owner = createCodexRequest(runtime.current, session.id, requestId)
@@ -2140,11 +2193,8 @@ export function Desktop() {
         const barrier = backgroundNavigation.current
         await barrier
         const next = await read()
-        if (next.session === session.id && next.turns.some(turn =>
-          turn.requestId === requestId && turn.state === 'completed' && turn.prompt === unresolvedTurn.prompt)) {
-          setDrafts(prev => prev[session.id]?.request === requestId
-            ? { ...prev, [session.id]: { text: '' } } : prev)
-        }
+        // Only the submission-bound effect may clear a draft. A request id
+        // and identical prompt alone cannot identify its owner.
         if (projectNavigationVersion.current === revision && barrier === backgroundNavigation.current) setData(next)
       }
     })
@@ -2743,6 +2793,7 @@ export function Desktop() {
         onToggleTheme={() => appearance.select(light ? 'dark' : 'light')}
         manifests={manifests}
         composerBlock={composerBlock}
+        contextRoute={contextRoute}
         sessions={unifiedSessions}
         workbench={workbench}
         execution={execution}
@@ -2753,6 +2804,8 @@ export function Desktop() {
         destination={destination}
         switching={switching}
         navigationError={workspaceError}
+        partialWorkspace={data.partial === true}
+        partialHistory={data.historyUnavailable === true}
         onSelectSession={openUnifiedSession}
         projects={projectLabels}
         activeProjectId={data.project}

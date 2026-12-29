@@ -21,7 +21,8 @@ function check(condition: unknown): asserts condition {
 
 function checkSummary(row: Summary, projectId: number) {
   check(row && row.projectId === projectId && int(row.id) && row.id > 0 && int(row.revision) &&
-    row.revision > 0 && text(row.name) && runStates.includes(row.state) && int(row.updatedAt))
+    row.revision > 0 && text(row.name) && runStates.includes(row.state) && int(row.updatedAt) &&
+    (row.unavailable === undefined || (row.unavailable === true && row.state === 'unknown')))
 }
 
 function checkDefinition(def: Definition) {
@@ -44,6 +45,7 @@ function checkDefinition(def: Definition) {
 // Reject incomplete or unrelated responses instead of inferring a state.
 function checked(flow: Flow, projectId: number, id?: number): Flow {
   checkSummary(flow, projectId)
+  check(!flow.unavailable)
   check(id === undefined || flow.id === id)
   checkDefinition(flow.definition)
   check(Array.isArray(flow.nodes) && flow.nodes.length === flow.definition.nodes.length &&

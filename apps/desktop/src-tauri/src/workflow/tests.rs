@@ -389,7 +389,8 @@ fn recovered_stop_needs_a_proven_terminal_and_does_not_publish_hidden_reply() ->
     let stopped = read(&st, &f)?;
     assert!(!stopped.to_string().contains("private fixture"));
     assert_eq!(stopped["state"], "stopped");
-    assert_eq!(stopped["nodes"][0]["state"], "done");
+    assert_eq!(stopped["nodes"][0]["state"], "failed");
+    assert_eq!(stopped["nodes"][0]["result"], "");
     assert_eq!(stopped["usedAgentTurns"], 1);
     Ok(())
 }
@@ -598,7 +599,10 @@ pub(crate) fn exercise_transports(registry: crate::native::Registry, root: &Path
     let turn = json!({"op":"send","agent":"dsh","id":s["id"],"text":prompt,"request":peer["next"],
         "selection":{"model":s["model"],"effort":s["effort"]}});
     assert!(acp(turn.clone())?["notSent"].is_object());
-    let mut gate = Admission::new(&core, binding(&f, "review", &plan)?);
+    assert_eq!(plan["reviewInputs"], true);
+    let mut confirmed = binding(&f, "review", &plan)?;
+    confirmed.reviewed_inputs = Some(confirmed.digest.clone());
+    let mut gate = Admission::new(&core, confirmed);
     let mut events = vec![];
     let response = host.handle_admitted(
         serde_json::from_value(turn.clone())?,
@@ -608,7 +612,9 @@ pub(crate) fn exercise_transports(registry: crate::native::Registry, root: &Path
     assert!(response["notSent"].is_null(), "{}", response["reason"]);
     assert!(events.iter().any(|e| e["kind"] == "committed"));
     gate.finish(Some(&host), false)?;
-    let mut replay = Admission::new(&core, binding(&f, "review", &plan)?);
+    let mut replay_binding = binding(&f, "review", &plan)?;
+    replay_binding.reviewed_inputs = Some(replay_binding.digest.clone());
+    let mut replay = Admission::new(&core, replay_binding);
     let response =
         host.handle_admitted(serde_json::from_value(turn)?, |_| {}, Some(&mut replay))?;
     assert!(response["notSent"].is_object());
@@ -618,6 +624,14 @@ pub(crate) fn exercise_transports(registry: crate::native::Registry, root: &Path
     assert_eq!(f["nodes"][1]["requestId"], peer["next"]);
     assert_eq!(f["usedAgentTurns"], 2);
     assert_eq!(f["nodes"][2]["state"], "waiting");
+    let book = root.join("acp").join("preview.json");
+    let original = std::fs::read(&book)?;
+    let mut changed: Value = serde_json::from_slice(&original)?;
+    changed["sessions"][0]["projectId"] = json!(2);
+    std::fs::write(&book, serde_json::to_vec_pretty(&changed)?)?;
+    assert!(cmd(json!({"op":"node","flow":key(&f),"nodeId":"accept","action":"approve",
+        "agent":null,"text":"旧记录","evidence":[]})).is_err());
+    std::fs::write(&book, original)?;
     let approved = cmd(
         json!({"op":"node","flow":key(&f),"nodeId":"accept","action":"approve",
         "agent":null,"text":"合成验收","evidence":["https://github.com/example/project/issues/2"]}),
@@ -647,7 +661,7 @@ fn stop_between_preparation_and_submission_rejects_the_pending_turn_and_recovers
             None,
             None,
             p["prompt"].as_str().unwrap(),
-            Some("run"),
+            Some(("run", 1)),
             Some(REQUEST)
         )
         .is_err());
@@ -844,6 +858,7 @@ fn invalid_snapshot_cannot_defeat_the_workspace_stop() -> Result<()> {
 }
 
 mod governance;
+mod reliability;
 
 // Exercise the normal workflow parser and transaction from the synthetic ACP
 // crash matrix without adding any IPC endpoint or production fault switch.
@@ -1064,4 +1079,45 @@ fn personal_subscription_relay() -> Result<()> {
     assert_eq!(reopened["nodes"][2]["state"], "waiting");
     println!("Review=PASS, resumed, reopened. Human approval remains pending.");
     Ok(())
+}
+mod dependencies;
+
+pub(crate) fn synthetic_codex_admission(
+    core: &Core,
+    runtime: &str,
+) -> Result<(crate::runtime::Request, Binding)> {
+    let mut db = core.db()?;
+    *db = fixture()?;
+    let definition = graph(vec![
+        spec("task", "agent", &[]),
+        spec("review", "approval", &["task"]),
+    ]);
+    let draft = send(
+        &db,
+        json!({"op":"save","prior":null,"definition":definition}),
+        now_ms()?,
+    )?;
+    let flow = send(
+        &db,
+        json!({"op":"control","flow":key(&draft),"action":"start"}),
+        now_ms()?,
+    )?;
+    let plan = send(
+        &db,
+        json!({"op":"preview","flow":key(&flow),"nodeId":"task","sessionId":"1",
+        "target":{"runtimeId":runtime,"model":"a","effort":"high","catalogEpoch":1}}),
+        now_ms()?,
+    )?;
+    Ok((
+        crate::runtime::Request {
+            runtime_id: runtime.into(),
+            catalog_epoch: 1,
+            session: 1,
+            request_id: REQUEST.into(),
+            model: "a".into(),
+            effort: Some("high".into()),
+            prompt: plan["prompt"].as_str().unwrap().into(),
+        },
+        binding(&flow, "task", &plan)?,
+    ))
 }

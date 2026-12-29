@@ -261,10 +261,24 @@ impl Host {
         if is_reparse(&tmp) || tmp.try_exists().map_err(|_| STALE)? {
             return Err("有未确认的暂存记录，请先核对会话存储。".into());
         }
-        let bytes = fs::read(&self.book_path).map_err(|_| STALE)?;
+        if !self.book_current() {
+            return Err(STALE.into());
+        }
+        let bytes = book_store::read(&self.book_path).map_err(|_| STALE)?.ok_or(STALE)?;
         let disk = parse_book(&bytes).map_err(|_| STALE)?;
         if disk != inner.book {
             return Err(STALE.into());
+        }
+        // The source of an approved handoff may be this session, with a
+        // pending dispatch in either host. Invalidate before the first write.
+        if let Some(owner) = row.project_id {
+            if let Some(core) = core {
+                let db = core.db()?;
+                crate::project_context::revoke_for_binding(&db, self, owner)
+                    .map_err(|_| LOCKED)?;
+            } else {
+                self.revoke_project_context(owner)?;
+            }
         }
         let mut next = disk;
         if next.schema == PREVIEW_SCHEMA {

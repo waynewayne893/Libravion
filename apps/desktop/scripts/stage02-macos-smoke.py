@@ -27,10 +27,12 @@ SEED = r'''
                 store.edit(Edit::Session { name: "Orchid".into(), project: None }).expect("seed fixture");
                 store.0.execute_batch("
                     UPDATE sessions SET thread='fixture-thread' WHERE id=2;
-                    INSERT INTO turns(session,native_id,prompt,reply,state,request_id)
+                    INSERT INTO turns(session,native_id,prompt,reply,state,request_id,runtime_id)
                       VALUES (2,'local-turn','local question',
                       'local answer<system-reminder>private marker</system-reminder>',
-                      'completed','offline-observation');")?;
+                      'completed','offline-observation','offline-owner'),
+                      (2,'partial-turn','unbound input','unbound result','completed','partial-request',NULL),
+                      (2,'public-turn','research question','research result','completed','public-request','offline-owner');")?;
             }
             if round == 4 {
                 let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().join("source");
@@ -102,13 +104,17 @@ def check_store(root, round_number):
     db = root / "offline-data/workspace-v1/workspace.sqlite3"
     with sqlite3.connect(db.as_uri() + "?mode=ro", uri=True) as conn:
         row = conn.execute("""
-          SELECT s.project, s.thread, l.archived, l.revision, t.request_id, t.native_id, t.state, t.prompt, t.reply
+          SELECT s.project, s.thread, l.archived, l.revision, t.request_id, t.native_id, t.state, t.prompt, t.reply, t.runtime_id
           FROM sessions s JOIN session_lifecycle l ON s.id=l.session JOIN turns t ON t.session=s.id
-          WHERE s.name=? AND s.id=2""", ("Orchid" if round_number == 1 else "兰花手记",)).fetchall()
-        expected = (1, "fixture-thread", int(round_number == 1), 2 if round_number == 1 else 4,
-                    "offline-observation", "local-turn", "completed", "local question",
-                    "local answer<system-reminder>private marker</system-reminder>")
-        if row != [expected] or conn.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
+          WHERE s.name=? AND s.id=2 ORDER BY t.id""", ("Orchid" if round_number == 1 else "兰花手记",)).fetchall()
+        scope = (1, "fixture-thread", int(round_number == 1), 2 if round_number == 1 else 4)
+        expected = [
+            (*scope, "offline-observation", "local-turn", "completed", "local question",
+             "local answer<system-reminder>private marker</system-reminder>", "offline-owner"),
+            (*scope, "partial-request", "partial-turn", "completed", "unbound input", "unbound result", None),
+            (*scope, "public-request", "public-turn", "completed", "research question", "research result", "offline-owner"),
+        ]
+        if row != expected or conn.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
             raise RuntimeError("Unexpected ledger after native UI run")
         if conn.execute("PRAGMA user_version").fetchone() != (14,):
             raise RuntimeError("Workspace schema not migrated")
@@ -120,6 +126,17 @@ def check_store(root, round_number):
             expected_revisions = (5, 4, 2, 1, 0, 1) if round_number >= 4 else (4, 3, 2, 1, 0, 1)
             if revisions != expected_revisions:
                 raise RuntimeError("Unexpected context history after native UI run")
+            records = [(body, json.loads(origin)) for body, origin in conn.execute(
+                "SELECT body, origin FROM project_context_revisions WHERE project_id=1")]
+            sources = [(body, origin["source"]) for body, origin in records if origin["kind"] == "excerpt"]
+            if sources != [("research question", {"agentId": "codex", "sessionId": "2",
+                                                    "revision": 4, "turn": 3, "side": "human"})]:
+                raise RuntimeError("Unexpected source or session identity in saved excerpt")
+            summaries = [body for body, origin in records if origin["kind"] == "summary"]
+            if (len(summaries) != 1 or "research question" not in summaries[0] or
+                    any(term in body for body, _ in records
+                        for term in ("private marker", "unbound input", "local question"))):
+                raise RuntimeError("Ineligible message entered project context")
         if round_number >= 4:
             excerpts = conn.execute("""
                 SELECT version, body FROM project_context_revisions

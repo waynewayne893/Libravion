@@ -9,6 +9,9 @@ use std::sync::Arc;
 #[path = "mac_antigravity_tests.rs"]
 mod mac_antigravity_tests;
 
+#[path = "book_tests.rs"]
+mod book_tests;
+
 static NEXT: AtomicU64 = AtomicU64::new(1);
 
 fn temp_root(name: &str) -> PathBuf {
@@ -1367,11 +1370,16 @@ fn update_probe_sees_active_preview_mailbox_without_spawning_a_peer() {
     let host = Host::new(temp_root("update-probe")).with_no_provider(true);
     assert!(host.active_tasks().is_empty());
     *host.active.lock().unwrap() = Some(Active {
+        workflow: false,
         agent: "dsh".into(),
         id: "synthetic-session".into(),
         request: "dsh-1".into(),
         cancel: false,
     });
+    assert!(!host.request_workflow_stop(
+        crate::provider_driver::Provider::DeepSeekHarness, "synthetic-session", "dsh-1",
+    ));
+    assert!(!host.active.lock().unwrap().as_ref().unwrap().cancel);
     let tasks = host.active_tasks();
     assert!(
         tasks.iter().any(|task| task.contains("Preview Agent 任务正在运行")),

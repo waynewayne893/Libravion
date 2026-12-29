@@ -36,8 +36,13 @@ export type ProjectRecords = {
   transfers: boolean; folder: ContextFolder | null; sessionResources?: boolean
 }
 export type SessionResource = { item: ProjectResource; portion: 'description' | 'markdown' | 'declaration' }
-export type Destination = { agentId: AgentId; modelId: string; text: string; resources?: SessionResource[] }
-export type ProjectScope = Omit<Destination, 'agentId' | 'resources'> & { agentId: AgentId | null; projectId: number | null; scope: string }
+export type ContextRoute = { runtimeId: string; catalogEpoch: number | null; effort: string | null }
+export type Destination = {
+  agentId: AgentId; modelId: string; text: string; route: ContextRoute; resources?: SessionResource[]
+}
+export type ProjectScope = Pick<Destination, 'modelId' | 'text'> & {
+  agentId: AgentId | null; projectId: number | null; scope: string; route: ContextRoute | null
+}
 export type ContextPreview = { ticket: string; preview: string }
 export type ProjectHandoff = ContextPreview & {
   projectId: number
@@ -117,9 +122,15 @@ export function discardApproval(projectId: number, ticket: string) {
   void contextRequest(projectId, 'discard', { ticket }).catch(() => {})
 }
 
+export function sameRoute(a: ContextRoute | null, b: ContextRoute | null) {
+  return a === b || (!!a && !!b && a.runtimeId === b.runtimeId &&
+    a.catalogEpoch === b.catalogEpoch && a.effort === b.effort)
+}
+
 export function matchesDestination(value: ProjectHandoff, target: Omit<ProjectScope, 'scope'>) {
   const expected = value.destination
   return value.projectId === target.projectId && expected.agentId === target.agentId &&
+    !!target.route?.runtimeId && sameRoute(expected.route, target.route) &&
     expected.modelId === target.modelId && expected.text === target.text.trim()
 }
 
@@ -129,7 +140,7 @@ export function matchesDestination(value: ProjectHandoff, target: Omit<ProjectSc
 const taken = new WeakSet<ProjectHandoff>()
 export async function resolveProjectHandoff(
   handoff: ProjectHandoff,
-  target: Destination & { projectId: number | null; sessionId: string },
+  target: Omit<ProjectScope, 'scope'> & { sessionId: string },
 ): Promise<string> {
   const invalid = '交接已失效或目标已改变，请重新预览。消息未发送。'
   if (taken.has(handoff)) throw new Error(invalid)

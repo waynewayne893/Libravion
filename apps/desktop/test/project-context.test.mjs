@@ -18,7 +18,8 @@ const { Alpha2App } = await loadDesktopModule('/src/Alpha2App.tsx')
 const { HomeComposer } = await loadDesktopModule('/src/HomeComposer.tsx')
 after(closeComponentServer)
 
-const scope = { projectId: 7, scope: 'new:7:codex', agentId: 'codex', modelId: 'alpha', text: '继续接续' }
+const route = { runtimeId: 'codex-synthetic', catalogEpoch: 4, effort: null }
+const scope = { route, projectId: 7, scope: 'new:7:codex', agentId: 'codex', modelId: 'alpha', text: '继续接续' }
 const ref = { id: '1'.repeat(32), version: 2 }
 const task = '【Libravion · 项目交接 v1】\n已核对工作区。\n\n本次任务\n继续接续'
 const fixture = {
@@ -183,7 +184,7 @@ test('one-shot handoff resolves exact bytes once for a verified new chat, withou
   assert.equal(calls.some(e => e.op === 'redeem'), false)
   assert.equal(calls.some(e => e.op === 'sources'), false)
   assert.deepEqual(calls.find(e => e.op === 'confirm'), {
-    projectId: 7, op: 'confirm', destination: { agentId: 'codex', modelId: 'alpha', text: '继续接续' },
+    projectId: 7, op: 'confirm', destination: { route, agentId: 'codex', modelId: 'alpha', text: '继续接续' },
     items: [ref], ticket: 'unconfirmed', preview: task,
   })
   const submit = h.state.take
@@ -224,6 +225,26 @@ test('changing text, model, agent, project or leaving the composer cannot transf
   assert.equal(calls.some(e => e.op === 'redeem'), false)
 })
 
+test('an attachment needs a new confirmation after a runtime, catalog or effort change', async t => {
+  const calls = host(t)
+  const h = await mount(t)
+  for (const current of [{ ...route, runtimeId: 'other' }, { ...route, catalogEpoch: 5 },
+    { ...route, effort: 'high' }, null]) {
+    await attach(h.root)
+    await h.update({ ...scope, route: { ...route } })
+    assert.equal(h.state.blocked, false)
+    const old = h.state.take
+    await h.update({ ...scope, route: current })
+    assert.equal(old(), null)
+    await h.update(scope)
+    assert.equal(h.state.blocked, true)
+    assert.equal(h.state.take(), null)
+    await act(async () => { label(h.root, '移除本次交接').props.onClick() })
+  }
+  assert.equal(calls.filter(e => e.op === 'discard' && e.ticket === 'approved').length, 4)
+  assert.equal(calls.some(e => e.op === 'redeem'), false)
+})
+
 test('late replies from a previous project are ignored even after returning to its original ID', async t => {
   let finish
   const calls = host(t, request => {
@@ -245,10 +266,11 @@ test('late replies from a previous project are ignored even after returning to i
 test('resolver rejects identity changes, IPC ambiguity and any altered native preview without a fallback', async t => {
   const calls = host(t, request => { if (request.op === 'redeem') return { message: 'unexpected payload' } })
   const handoff = () => ({
-    projectId: 7, destination: { agentId: 'codex', modelId: 'alpha', text: '继续接续' },
+    projectId: 7, destination: { route, agentId: 'codex', modelId: 'alpha', text: '继续接续' },
     items: [ref], ticket: 'confirmed', preview: task,
   })
-  for (const patch of [{ projectId: 8 }, { agentId: 'deepseek-harness' }, { modelId: 'other' }, { text: 'new' }, { sessionId: '' }]) {
+  for (const patch of [{ projectId: 8 }, { agentId: 'deepseek-harness' }, { modelId: 'other' }, { text: 'new' }, { sessionId: '' },
+    { route: null }, { route: { ...route, catalogEpoch: 9 } }, { route: { ...route, runtimeId: 'replacement' } }]) {
     await assert.rejects(resolveProjectHandoff(handoff(), { ...scope, sessionId: '89', ...patch }))
   }
   assert.equal(calls.some(e => e.op === 'redeem'), false)
@@ -271,6 +293,7 @@ async function workspace(t, overrides) {
   const props = {
     light: false, sessions: [], groups: [], activeSessionKey: null,
     projects: [{ id: 7, name: '演示项目' }], activeProjectId: 7, destination: { view: 'project', projectId: 7 },
+    contextRoute: () => route,
     manifests: [manifest('codex', 'alpha'), manifest('deepseek-harness', 'beta')],
     pendingDecisions: [], codexView: null, previewView: null, previewNotice: null,
     capabilityState: { status: 'loading' }, ...overrides,

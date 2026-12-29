@@ -41,7 +41,7 @@ export type Policy = {
   delegation?: boolean
 }
 export type Definition = { name: string; goal: string; nodes: NodeSpec[]; policy: Policy }
-export type Action = 'complete' | 'approve' | 'reject' | 'retry' | 'rework' | 'assign' | 'correct' | 'dispatch' | 'reconcile' | 'stop'
+export type Action = 'complete' | 'approve' | 'revoke' | 'reject' | 'retry' | 'rework' | 'assign' | 'correct' | 'dispatch' | 'reconcile' | 'stop'
 export type NodeRun = {
   id: string
   state: NodeState
@@ -62,6 +62,7 @@ export type WorkflowEvent = {
   attempt: number; agent: Agent | null; evidence: string[]; requestId?: string | null; sessionId?: string | null; result?: string
 }
 export type Summary = {
+  unavailable?: true
   id: number; projectId: number; revision: number; name: string; state: RunState; updatedAt: number
 }
 export type Flow = Summary & {

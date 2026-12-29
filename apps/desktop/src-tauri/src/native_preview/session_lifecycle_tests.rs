@@ -213,6 +213,7 @@ fn unsettled_busy_quarantined_and_replaced_books_cannot_be_changed() {
     );
     drop(lock);
     *host.active.lock().unwrap() = Some(Active {
+        workflow: false,
         agent: "dsh".into(),
         id: "local".into(),
         request: "other".into(),

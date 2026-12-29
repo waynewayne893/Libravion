@@ -234,20 +234,27 @@
       edit(text(), '记录迁移进度')
       await click('save2', () => button('保存修改', pc()))
       await click('excerpt', () => button('从会话摘录', pc()))
-      const source = await until('source', () => one('.pc-dialog select[aria-label="来源消息"]'))
+      // A restricted reply and a partial identity remain in history, but
+      // neither may be exported. Diagnose an empty list without waiting for
+      // a selector that the empty state deliberately does not render.
+      const source = await until('source', () => one('.pc-dialog select[aria-label="来源消息"]') ||
+        pc()?.textContent.includes('此项目还没有可摘录的消息'))
+      expect('boundSource', source.options?.length === 2 && source.options[1].value === '0' &&
+        source.options[1].text.endsWith('消息 3'))
       edit(source, '0')
       edit(one('.pc-dialog select[aria-label="摘录角色"]'), 'human')
       await click('read', () => button('查看原文', pc()))
       const raw = await until('original', () => one('.pc-dialog textarea[aria-label="消息原文"]'))
-      expect('safe', raw.value === 'local question' && !pc().textContent.includes('private marker'))
-      edit(one('.pc-dialog textarea[aria-label="摘录内容"]'), 'local question')
+      expect('safe', raw.value === 'research question' && !pc().textContent.includes('private marker') && !pc().textContent.includes('unbound input'))
+      edit(one('.pc-dialog textarea[aria-label="摘录内容"]'), 'research question')
       await click('confirmExcerpt', () => button('确认摘录', pc()))
       await until('pair', () => all('.pc-row input').length === 2)
       expect('optIn', !one('.pc-row input:checked') && button('预览交接', pc()).disabled)
       for (const checkbox of all('.pc-row input')) checkbox.click()
       await click('summary', () => button('生成交接摘要', pc()))
       await until('preview', () => one('.pc-preview')?.textContent.includes('记录迁移进度') &&
-        one('.pc-preview').textContent.includes('local question'))
+        one('.pc-preview').textContent.includes('research question') &&
+        !/unbound input|local question|private marker/.test(one('.pc-preview').textContent))
       await click('accept', () => button('确认保存摘要', pc()))
       await until('saved', () => all('.pc-row').length === 3 && pc().scrollWidth <= pc().clientWidth + 1)
       await click('finish', () => label('关闭项目上下文'))

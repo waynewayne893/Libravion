@@ -107,7 +107,12 @@ function Library({ projectId, visible, navigate }: {
     {rows?.length === 0 && !error && !loading &&
       <p className="lr-empty">还没有保存的工作流。可以先试用「通用交付」，由你提交成果并验收。</p>}
     <div>
-      {rows?.map(row => <button tabIndex={0} className="lr-row" key={row.id} type="button" disabled={planning}
+      {rows?.map(row => row.unavailable ? <div className="lr-row" key={row.id} role="status">
+        <span className="wf-field">
+          <strong>工作流 #{row.id} 暂不可用</strong>
+          <small>记录无法核对。已保留原始数据和未结请求，请核对备份。</small>
+        </span>
+      </div> : <button tabIndex={0} className="lr-row" key={row.id} type="button" disabled={planning}
         onClick={() => navigate({ view: 'run', id: row.id })}>
         <span className="wf-field">
           <strong>{row.name}</strong>

@@ -152,7 +152,8 @@ export function Relay({ projectId, back }: Props) {
         <button tabIndex={0} type="button" disabled={busy || list.paused} onClick={() => open({kind:'new'})}>发出接续卡</button>
         <button tabIndex={0} type="button" disabled={busy} onClick={() => open({kind:'import'})}>接收接续卡</button>
       </div>
-      {!list.items.length && <p>当前仓库还没有接续卡。</p>}
+      {!!list.unavailable && <p role="status" className="wf-error">有 {list.unavailable} 张接续卡无法核对。原始记录已保留，请检查历史和备份。</p>}
+      {!list.items.length && !list.unavailable && <p>当前仓库还没有接续卡。</p>}
       {list.items.map(row => <button tabIndex={0} key={row.uid} className="lr-row" type="button"
         disabled={busy} onClick={() => save({ op:'read', uid:row.uid })}>
         <span className="wf-field"><strong>{row.title}</strong>

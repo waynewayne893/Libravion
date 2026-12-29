@@ -309,6 +309,21 @@ func verifyMigration(pass: Int) throws {
     }
 }
 
+// Observe the launch from a second process without opening SQLite, starting
+// a competing application or touching a real profile. Check the directory
+// lease both while the candidate is running and after a normal exit.
+func workspaceLeaseBusy() -> Bool? {
+    guard ownsFixture(database) else { return nil }
+    let dir = database.deletingLastPathComponent()
+    let fd = open(dir.path, O_DIRECTORY | O_NOFOLLOW | O_RDONLY | O_CLOEXEC)
+    guard fd >= 0 else { return nil }
+    defer { close(fd) }
+    if flock(fd, LOCK_EX | LOCK_NB) != 0 {
+        return errno == EWOULDBLOCK ? true : nil
+    }
+    return flock(fd, LOCK_UN) == 0 ? false : nil
+}
+
 var dbID: UInt64?
 var markerID: UInt64?
 for pass in 1...(continuity ? 4 : migration ? 3 : 2) {
@@ -383,7 +398,13 @@ for pass in 1...(continuity ? 4 : migration ? 3 : 2) {
     markerID = thisMarker
     require(!fm.fileExists(atPath: root.appendingPathComponent("providers").path),
             "Unexpected provider directory")
+    let probeLease = migration && !installed && pass > 1
+    let wasBusy = probeLease ? workspaceLeaseBusy() : nil
     require(instance.terminate() && until(25, { instance.isTerminated }), "Normal termination not confirmed")
+    if probeLease {
+        require(wasBusy == true && workspaceLeaseBusy() == false, "Expected exclusive ownership until exit")
+        print("lease=\(pass) process_held=true other_writer_refused=true released_on_exit=true")
+    }
     let values = try sql(database, "PRAGMA quick_check; PRAGMA user_version;")
     require(values == "ok\n\(schema)\n", "Unexpected workspace schema or integrity")
     print("launch=\(pass) mode=\(args[3]) ready=true normal_exit=true stable_database=true schema=\(schema) quick_check=ok provider_directory=absent")

@@ -21,7 +21,7 @@ const INIT: &str = "CREATE TABLE project_sidebar_v1 (
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Change {
-    id: i64,
+    pub(crate) id: i64,
     expected_name: String,
     expected_revision: i64,
     archived: bool,
@@ -75,7 +75,7 @@ pub(super) fn apply(tx: &Transaction<'_>, change: Change) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn directory(db: &Connection) -> Result<Vec<Value>> {
+pub(super) fn directory(db: &Connection, partial: &mut bool) -> Result<Vec<Value>> {
     let sql = if db.table_exists(None, TABLE)? {
         "SELECT p.id,p.name,coalesce(a.archived,0),coalesce(a.revision,0)
          FROM projects p LEFT JOIN project_sidebar_v1 a ON a.project=p.id ORDER BY p.id DESC"
@@ -94,7 +94,7 @@ pub(super) fn directory(db: &Connection) -> Result<Vec<Value>> {
         }
         Ok(item)
     })?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
+    crate::store::projection::rows(rows, partial)
 }
 
 #[cfg(test)]

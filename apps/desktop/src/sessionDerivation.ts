@@ -13,7 +13,9 @@ import type { PreviewActivityTiming } from './stateContract'
 import type { RuntimeActivityState } from './runtime'
 
 /** A send, cancel or preflight problem attached to one Codex session. */
-export type CodexIssue = { kind: 'send' | 'cancel' | 'preflight'; request: string | null; detail?: string }
+export type CodexIssue =
+  | { kind: 'send'; request: string; submission: import('./unifiedSession').CodexSubmission }
+  | { kind: 'cancel' | 'preflight'; request: string | null; detail?: string }
 
 /** Stable empty inputs. A fresh literal would invalidate the memo on every render. */
 export const NO_CODEX_SESSIONS: readonly CodexSessionInput[] = []
@@ -78,17 +80,17 @@ export function deriveSessions(input: SessionDerivationInput, nowMs: number): De
         projectId: origin.projectId,
       }).filter(item => item.activity !== undefined || input.codexIssues[Number(item.sourceId)]?.kind === 'send')
     : []
-  // An invoke error with neither a matching native event nor a journal row
-  // is not proof of non-delivery. Suppress older success and stop controls
-  // until the owning session can be re-read. Do not manufacture a task ID.
+  // An unverified send keeps the session under review until the owning
+  // editor validates its full receipt. A matching id alone cannot settle it.
   const codexSessions = [...unifiedCodex, ...backgroundCodex].map((item): UnifiedSession => {
     const problem = input.codexIssues[Number(item.sourceId)]
     if (problem?.kind === 'preflight' && problem.request && item.status !== 'needs_human') {
       return { ...item, activity: { stage: 'notSent', requestId: problem.request, startedAt: null, finishedAt: null } }
     }
-    if (problem?.kind !== 'send' || item.activity?.requestId === problem.request) return item
+    if (problem?.kind !== 'send') return item
+    const requestId = item.activity?.requestId === problem.request ? problem.request : null
     return { ...item, status: 'needs_human',
-      activity: { stage: 'unknown', requestId: null, startedAt: null, finishedAt: null } }
+      activity: { stage: 'unknown', requestId, startedAt: null, finishedAt: null } }
   })
   const allSessions = [...codexSessions, ...unifiedHost]
   const unifiedSessions = allSessions.filter(item => !item.lifecycle?.archived)

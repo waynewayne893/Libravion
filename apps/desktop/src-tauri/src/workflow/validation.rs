@@ -11,6 +11,36 @@ pub(super) fn text(value: &str, max: usize, optional: bool) -> Ipc<()> {
     }
     safe_text(value, max * 4).map_err(|_| "请移除凭据、内部指令、工具原文或不可见控制字符。".into())
 }
+
+// Result validation is restricted to delivery, never ordinary conversations.
+// The native structured outcome is checked first. Exclude explicit refusals
+// and known placeholders here, without treating arbitrary prose as proof that
+// an assignment was carried out. The reviewer must examine the actual result.
+pub(crate) fn deliverable(value: &str, max: usize) -> Ipc<()> {
+    text(value, max, false)?;
+    let normalized = value.to_lowercase();
+    let compact: String = normalized.chars().filter(|v| v.is_alphanumeric()).collect();
+    let words = normalized.trim_start_matches(|v: char| !v.is_alphanumeric());
+    if compact.is_empty()
+        || [
+            "tbd todo na none null unknown pending placeholder wip failed failure error cancelled canceled",
+            "refused rejected denied notcompleted unavailable noresult nooutput incomplete notdone",
+            "拒绝 拒答 已拒绝 失败 已失败 中断 已中断 取消 已取消 已停止 执行失败 任务失败 任务取消",
+            "未完成 未执行 未开始 未发送 待定 待补 待补充 待核对 待确认 未知 占位 占位符 暂无 无 无结果 没有结果",
+        ].iter().flat_map(|line| line.split_whitespace()).any(|v| v == compact)
+        || ["我无法完成","我无法执行","我不能执行","我不能帮助","无法执行该任务","无法完成该任务",
+            "抱歉我无法","对不起我无法","请求被拒绝","该请求已被拒绝","本轮已结束回复过长或含受限内容",
+            "任务已取消","任务已失败","本轮没有可用回复"].iter().any(|prefix|compact.starts_with(prefix))
+        || ["i can't help","i can’t help","i cannot help","i cannot comply","i can't comply",
+            "i cannot complete","i can't complete","i'm sorry, but i can't","sorry, i can't",
+            "i am unable to comply","request refused","task failed:", "failed:", "error:"]
+            .iter().any(|prefix|words.starts_with(prefix))
+    {
+        return Err("请提供可复核的实际结果。占位、拒绝、失败和取消不能作为交付。".into());
+    }
+    Ok(())
+}
+
 fn slug(value: &str, max: usize, dot: bool) -> bool {
     !value.is_empty()
         && value.len() <= max

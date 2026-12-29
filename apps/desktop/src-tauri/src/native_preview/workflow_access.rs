@@ -60,6 +60,35 @@ pub(super) fn admit(
         .map_err(|_| CHANGED.to_owned())
 }
 
+pub(super) fn bound_outcome<'a>(
+    row: &SessionRecord,
+    turn: &'a TurnRecord,
+) -> Option<&'a AcpPromptOutcome> {
+    let outcome = turn.outcome.as_ref()?;
+    let number = turn
+        .request
+        .strip_prefix(&outcome.runtime_id)?
+        .strip_prefix('-')?;
+    (turn.state == "completed"
+        && !outcome.session_id.trim().is_empty()
+        && Some(&outcome.session_id) == row.native_session_id.as_ref()
+        && outcome.request_id == turn.request
+        && !outcome.runtime_id.trim().is_empty()
+        && number
+            .parse::<usize>()
+            .is_ok_and(|n| n > 0 && n.to_string() == number))
+    .then_some(outcome)
+}
+
+pub(super) fn complete_text(turn: &TurnRecord, outcome: &AcpPromptOutcome) -> bool {
+    outcome.business_result == AcpBusinessResult::Text
+        && !turn.cancel_registered
+        && !outcome.permission_requested
+        && !outcome.stop_confirmed
+        && outcome.stop_reason == "end_turn"
+        && !outcome.text.trim().is_empty()
+}
+
 pub(super) fn receipt(inner: &Inner, target: Target<'_>) -> crate::Result<Receipt> {
     let Some(row) = session(inner, target.project, target.agent, target.session) else {
         return Ok(Receipt::Unknown);
@@ -77,29 +106,17 @@ pub(super) fn receipt(inner: &Inner, target: Target<'_>) -> crate::Result<Receip
     if turn.state == "notSent" && turn.outcome.is_none() && !turn.reconciled {
         return Ok(Receipt::Failed("宿主确认该请求未发出，请核对会话"));
     }
-    let Some(outcome) = turn.outcome.as_ref() else {
+    let Some(outcome) = bound_outcome(row, turn) else {
         return Ok(Receipt::Unknown);
     };
-    if turn.state != "completed"
-        || outcome.session_id.is_empty()
-        || Some(&outcome.session_id) != row.native_session_id.as_ref()
-        || outcome.request_id != target.request
-        || outcome.runtime_id.is_empty()
-        || !target
-            .request
-            .strip_prefix(&outcome.runtime_id)
-            .and_then(|id| id.strip_prefix('-'))
-            .is_some_and(|n| n.parse::<usize>().is_ok_and(|n| n > 0))
-    {
-        return Ok(Receipt::Unknown);
-    }
     Ok(match outcome.business_result {
+        AcpBusinessResult::Text if turn.cancel_registered || outcome.stop_confirmed => {
+            Receipt::Unknown
+        }
         AcpBusinessResult::Text if outcome.permission_requested => {
             Receipt::Failed("工具权限未获批准，请在关联会话中核对并调整目标")
         }
-        AcpBusinessResult::Text
-            if !outcome.text.trim().is_empty() && outcome.stop_reason == "end_turn" =>
-        {
+        AcpBusinessResult::Text if complete_text(turn, outcome) => {
             Receipt::Completed(outcome.text.clone())
         }
         AcpBusinessResult::Cancelled if !outcome.stop_confirmed => Receipt::Unknown,
@@ -127,7 +144,8 @@ impl Host {
         let Some(current) = slot.as_mut() else {
             return false;
         };
-        if current.agent != agent.key()
+        if !current.workflow
+            || current.agent != agent.key()
             || current.id != session
             || current.request != request
             || current.cancel
@@ -146,6 +164,9 @@ impl Host {
         fresh: bool,
     ) -> crate::Result<String> {
         let inner = self.inner.try_lock().map_err(|_| UNAVAILABLE)?;
+        if !self.book_current() {
+            return Err(UNAVAILABLE.into());
+        }
         let row = session(&inner, project, agent, id).ok_or(UNAVAILABLE)?;
         if fresh && !row.turns.is_empty() {
             return Err("复核或独立复算须使用本项目中全新的会话。".into());
@@ -163,6 +184,20 @@ impl Host {
         }
         stamp(&inner, project, agent, id)
     }
+    pub(crate) fn workflow_source(&self, target: Target<'_>) -> crate::Result<Receipt> {
+        let inner = self.inner.try_lock().map_err(|_| UNAVAILABLE)?;
+        if !self.book_current() {
+            return Err(UNAVAILABLE.into());
+        }
+        let row =
+            session(&inner, target.project, target.agent, target.session).ok_or(UNAVAILABLE)?;
+        let (_, saved) = super::workflow_barrier::durable(&self.book_path).ok_or(UNAVAILABLE)?;
+        if saved != inner.book || row.lifecycle().archived || row.selection_drift.is_some() {
+            return Err(UNAVAILABLE.into());
+        }
+        receipt(&inner, target)
+    }
+
     pub(crate) fn workflow_receipt(
         &self,
         target: Target<'_>,

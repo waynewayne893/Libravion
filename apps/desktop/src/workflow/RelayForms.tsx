@@ -3,7 +3,7 @@ import { checkedStop, StopReview, type DraftCheck } from './StopReview'
 import { TextField } from './Parts'
 import { normalizeEvidence, relayEvidence } from './evidence'
 import { lengthOf, lines } from './model'
-import { operations, type Change, type Operation, type RecordView, type Topic } from './relayProtocol'
+import { operations, usedReference, type Change, type Operation, type RecordView, type Topic } from './relayProtocol'
 
 type TextKey = Exclude<keyof Topic, 'ttlMinutes' | 'issue'>
 const fields: [TextKey, string, number, number?][] = [
@@ -72,6 +72,9 @@ export function Decision({ view, kind, disabled, onSave, back }: {
   const limit = kind === 'deliver' ? 512 : 256
   const evidence = lines(links.split('\n')).map(normalizeEvidence)
   const validEvidence = relayEvidence(view.card.topic.issue, evidence)
+  const fresh = evidence.some(url => !usedReference(view, url) &&
+    !url.toLowerCase().endsWith('/commit/' + view.card.topic.inputSha.toLowerCase()))
+  const duplicate = evidence.some(url => url.includes('#issuecomment-') && usedReference(view, url))
   function value(): Change | null {
     if (kind === 'claim') return { kind, nonce: '' }
     const text = main.trim()
@@ -79,6 +82,7 @@ export function Decision({ view, kind, disabled, onSave, back }: {
     if (kind === 'accept' || kind === 'confirm') {
       const prefix = view.card.topic.issue + '#issuecomment-'
       const address = normalize(text)
+      if (usedReference(view, address) || view.info.expired) return null
       return address.startsWith(prefix) && /^[1-9]\d*$/.test(address.slice(prefix.length)) ? { kind, comment: address } : null
     }
     if (kind === 'uncertain') return { kind, detail: text }
@@ -89,7 +93,7 @@ export function Decision({ view, kind, disabled, onSave, back }: {
     if (!check || ![effects, stopped].every(s => !!s.trim() && lengthOf(s) <= 256)) return null
     if (kind === 'verifyStop') return { kind, check, effects: effects.trim(), stopped: stopped.trim() }
     if (!validEvidence || evidence.includes(check.comment) ||
-        (check.instance === 'neverStarted' && complete)) return null
+        (complete && (check.instance === 'neverStarted' || !fresh || duplicate || view.info.expired))) return null
     return { kind, check, summary: text, effects: effects.trim(), stopped: stopped.trim(), evidence, complete }
   }
   const data = value()
@@ -110,7 +114,9 @@ export function Decision({ view, kind, disabled, onSave, back }: {
       <TextField label="同库证据（每行一个）" value={links} onChange={revise(setLinks)} rows={3} hint="1–4 条 PR、提交、Actions 运行、Release 标签、其他 Issue 或原 Issue 的评论地址" />
       {links.trim() && !validEvidence && <small role="status">请填写同一仓库的完整地址，去掉重复项、查询参数和原 Issue 本身。</small>}
       <small>手工关联，未核验远端状态。请在摘要中说明实际结果。</small>
-      <label className="wf-line"><input type="checkbox" checked={complete} onChange={e => revise(setComplete)(e.target.checked)} />
+      {complete && (!fresh || duplicate) && <small role="status">请为本次交付提供新证据，领取、停止和验收须分别登记。</small>}
+      {view.info.expired && <small>任务已到期，只能交还并核对记录。</small>}
+      <label className="wf-line"><input type="checkbox" disabled={view.info.expired} checked={complete} onChange={e => revise(setComplete)(e.target.checked)} />
         已完成，提交验收（不选则交还未完成的任务）</label>
     </>}
     <label className="wf-line"><input type="checkbox" checked={checked} onChange={e => setChecked(e.target.checked)} />

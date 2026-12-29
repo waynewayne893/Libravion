@@ -61,6 +61,7 @@ pub(crate) enum Control {
 pub(crate) enum Action {
     Complete,
     Approve,
+    Revoke,
     Reject,
     Retry,
     Rework,

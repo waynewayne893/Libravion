@@ -18,7 +18,7 @@ import {
   buildDshManifest,
   defaultThinkingFor,
 } from '../src/agentCapability.ts'
-import { codexSessionsToUnified, groupUnifiedSessions, previewSessionsToUnified, verifiedNewCodexSession, verifiedNewPreviewSession } from '../src/unifiedSession.ts'
+import { codexFailureNotice, codexSessionsToUnified, codexTurnsToMessages, verifiedCodexReceipt, groupUnifiedSessions, previewSessionsToUnified, verifiedNewCodexSession, verifiedNewPreviewSession } from '../src/unifiedSession.ts'
 import { createActivityState } from '../src/runtime.ts'
 import { decidePreviewTurn, preparePreviewSelection, previewSelectionRequired, PREVIEW_BLOCK_COPY } from '../src/previewPolicy.ts'
 import { isPreviewSnapshot, matchesPreviewTurn, resolveCancelReceipt } from '../src/nativePreviewModel.ts'
@@ -220,6 +220,20 @@ test('the unified list mixes Codex, DeepSeek Harness and Antigravity sessions wi
   assert.equal(picked.agentId, 'antigravity')
   assert.equal(picked.sourceId, 'antigravity-s1')
   await act(async () => { r.unmount() })
+})
+
+test('an unreadable local row shows a recovery notice without hiding healthy conversations', async () => {
+  let selected
+  const r = await mount(baseProps({ partialWorkspace: true, onSelectSession: item => { selected = item } }))
+  try {
+    assert.match(textOf(r.root), /已保留原数据/)
+    const rows = sessionRows(r)
+    assert.ok(rows.length)
+    await act(async () => { rows[0].props.onClick() })
+    assert.equal(selected.agentId, 'codex')
+  } finally {
+    await act(async () => { r.unmount() })
+  }
 })
 
 test('the Antigravity manifest follows the host isolation gate and never reports a quota', () => {
@@ -866,6 +880,35 @@ test('activity projection attributes a locally pending Codex send to its origin,
   assert.equal(result[0].stopToken, undefined)
   assert.equal(result[1].status, 'idle')
   assert.equal(result[1].activity, undefined)
+})
+
+test('a released failure survives navigation and cannot turn into a reply or a request to resend', () => {
+  const expected = { request: 'r', runtimeId: 'owner', session: 1, project: 3, prompt: 'question', model: 'x' }
+  const item = { id: 1, prompt: 'question', reply: null, requestId: 'r', model: 'x',
+    threadId: 'thread', turnId: 'turn', runtimeId: 'owner', state: 'failed' }
+  const receipt = { project: 3, session: 1, turns: [item] }
+  for (const state of ['failed', 'interrupted']) {
+    const turn = { ...item, state }
+    const turns = [turn, { id: 2, state: 'note', prompt: 'note', reply: null }]
+    assert.equal(verifiedCodexReceipt({ ...receipt, turns }, expected), state)
+    assert.match(codexFailureNotice(turns), /新建会话/)
+    const sessions = codexSessionsToUnified({ sessions: [{ id: 1, name: 'A' }, { id: 2, name: 'B' }],
+      turns, selectedSessionId: 1, activityState: createActivityState(), busy: false, projectId: 3 })
+    assert.equal(sessions[0].status, 'error')
+    assert.equal(sessions[0].activity.stage, 'failed')
+    assert.equal(sessions[1].status, 'idle')
+    assert.equal(codexTurnsToMessages([{ ...turn, reply: 'stale' }]).length, 1)
+  }
+  const ok = { ...item, state: 'completed', reply: 'yes' }
+  assert.equal(verifiedCodexReceipt({ ...receipt, turns: [ok] }, expected), 'completed')
+  assert.equal(verifiedCodexReceipt({ ...receipt, turns: [ok, item] }, expected), undefined)
+  for (const change of [{ runtimeId: 'other' }, { model: 'other' }, { prompt: 'other' },
+    { requestId: 'other' }, { threadId: null }, { turnId: '' }, { reply: ' ' }]) {
+    assert.equal(verifiedCodexReceipt({ ...receipt, turns: [{ ...ok, ...change }] }, expected), undefined)
+  }
+  for (const change of [{ session: 2 }, { project: null }]) {
+    assert.equal(verifiedCodexReceipt({ ...receipt, ...change }, expected), undefined)
+  }
 })
 
 test('Preview history does not invent elapsed time, running work, or success', () => {

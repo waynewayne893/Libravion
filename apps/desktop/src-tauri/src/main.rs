@@ -75,7 +75,10 @@ struct Core {
 impl Core {
     fn db(&self) -> Ipc<std::sync::MutexGuard<'_, Store>> {
         self.updates.check_workspace()?;
-        self.db.lock().map_err(|_| "工作区已锁定".to_owned())
+        let store = self.db.lock().map_err(|_| "工作区已锁定".to_owned())?;
+        self.updates.admit_workspace()?;
+        store.verify_owner()?;
+        Ok(store)
     }
 }
 #[tauri::command]
@@ -101,7 +104,9 @@ fn workspace(window: tauri::WebviewWindow, core: State<'_, Core>, edit: Option<E
     };
     let mut db = core.db()?;
     match edit {
-        Some(action) => db.edit(action),
+        Some(action) => project_context::edit_workspace(
+            &mut db, &window.state::<native_preview::Host>(), action,
+        ),
         None => db.snapshot(),
     }
     .map_err(|e| e.to_string())
@@ -602,12 +607,19 @@ async fn download_and_launch(
             .create_snapshot(kind, &from, &info.version, &core.db)
             .map_err(|e| format!("创建更新前快照失败，已取消更新：{e}"))?
     };
+    // Copying the workspace can take time. Keep a newly busy or detached
+    // database out of the pending transition, even after snapshot publication.
+    let active = collect_update_tasks(app);
+    if !active.is_empty() {
+        return Ok(blocked_update(active));
+    }
     updates::mark_update_pending(service, kind, &from, &info.version, &snapshot)
         .map_err(|e| format!("保存更新恢复状态失败，已取消更新：{e}"))?;
     let _ = events.send(json!({ "phase": "installing", "version": info.version }));
     match update.install(&bytes) {
         Ok(()) => {
             let _ = events.send(json!({ "phase": "restarting", "version": info.version }));
+            service.installed_for_restart()?;
             app.restart()
         }
         Err(error) => {
@@ -758,6 +770,7 @@ fn is_entry(url: &Url) -> bool {
 fn coordinate_window_close(
     close_dsh: impl FnOnce() -> bool,
     close_preview: impl FnOnce() -> bool,
+    restore_preview: impl FnOnce(),
     close_registry: impl FnOnce() -> bool,
     auth_host: &agent_auth::Host,
     clear_google: impl FnOnce(),
@@ -769,9 +782,11 @@ fn coordinate_window_close(
         return false;
     }
     if !close_registry() {
+        restore_preview();
         return false;
     }
     if !auth_host.close() {
+        restore_preview();
         return false;
     }
     clear_google();
@@ -783,6 +798,11 @@ fn close_workspace(window: &impl tauri::Manager<tauri::Wry>) -> bool {
     let preview = window.state::<native_preview::Host>();
     let core = window.state::<Core>();
     let auth = window.state::<agent_auth::Host>();
+    let hold = match core.updates.begin_close(&core.db) {
+        Ok(Some(hold)) => hold,
+        Ok(None) => return true,
+        Err(()) => return false,
+    };
     #[cfg(target_os = "macos")]
     let terminal = window.state::<human_terminal::Host>();
     #[cfg(target_os = "macos")]
@@ -798,6 +818,7 @@ fn close_workspace(window: &impl tauri::Manager<tauri::Wry>) -> bool {
     let closed = coordinate_window_close(
         || dsh.close(),
         || preview.close(),
+        || preview.resume_after_refused_close(),
         || match core.registry.try_lock() {
             Ok(mut registry) => registry.close("window").is_ok(),
             Err(_) => false,
@@ -809,6 +830,9 @@ fn close_workspace(window: &impl tauri::Manager<tauri::Wry>) -> bool {
     if !closed {
         terminal.resume();
         inspections.resume();
+    }
+    if closed {
+        hold.commit();
     }
     closed
 }
@@ -1182,30 +1206,109 @@ mod tests {
         }
     }
 
+    fn isolated_core() -> Core {
+        Core {
+            db: Mutex::new(Store::open(std::path::Path::new(":memory:")).unwrap()),
+            updates: updates::test_service(),
+            control: Default::default(),
+            registry: std::sync::Arc::new(Mutex::new(Registry {
+                codex: None,
+                connection: None,
+                catalog_epoch: 1,
+                #[cfg(target_os = "macos")]
+                mac_pin: None,
+                #[cfg(target_os = "macos")]
+                mac_generation: 0,
+            })),
+            cwd: Default::default(),
+            data_root: Default::default(),
+        }
+    }
+
+    #[test]
+    fn update_hold_excludes_ordinary_workspace_edits() {
+        let core = isolated_core();
+        let hold = core.updates.acquire_update_hold().unwrap();
+        let edit = || core.db()?.edit(Edit::Project { name: "paper".into() }).map_err(|e| e.to_string());
+        assert!(edit().is_err());
+        drop(hold);
+        assert!(edit().is_ok());
+        assert_eq!(core.db().unwrap().snapshot().unwrap()["projects"].as_array().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn shutdown_is_atomic_with_admission_and_reversible_on_refusal() {
+        let core = isolated_core();
+        let close = || core.updates.begin_close(&core.db);
+        let task = core.updates.begin_agent_operation().unwrap();
+        assert!(close().is_err());
+        drop(task);
+        let update = core.updates.acquire_update_hold().unwrap();
+        assert!(close().is_err());
+        assert!(core.updates.installed_for_restart().is_err());
+        drop(update);
+        // A late edit cannot overlap the last write or latch the UI shut.
+        let edit = core.db().unwrap();
+        assert!(close().is_err());
+        edit.0.execute_batch("BEGIN IMMEDIATE").unwrap();
+        drop(edit);
+        assert!(close().is_err());
+        core.db().unwrap().0.execute_batch("ROLLBACK").unwrap();
+
+        let first = close().unwrap().unwrap();
+        assert!(core.db().is_err());
+        assert!(core.updates.begin_agent_operation().is_err());
+        assert!(core.updates.acquire_update_hold().is_err());
+        assert!(close().is_err());
+        drop(first);
+        assert!(core.db().is_ok());
+        assert!(core.updates.begin_agent_operation().is_ok());
+        close().unwrap().unwrap().commit();
+        assert!(close().unwrap().is_none());
+        assert!(core.db().is_err());
+        assert!(core.updates.begin_agent_operation().is_err());
+    }
+
+    #[test]
+    fn refused_window_close_restores_preview_admission_without_restarting() {
+        let auth = agent_auth::Host::new(false, false);
+        let root = app_data::fixture_dir("preview-retry");
+        let preview = native_preview::Host::new(root.clone());
+        let closed = || preview.handle_ipc(native_preview::Request::Status {}, |_| {}).unwrap()["closed"].clone();
+        assert!(!coordinate_window_close(|| true, || preview.close(), || preview.resume_after_refused_close(), || false, &auth, || panic!()));
+        assert_eq!(closed(), false);
+        assert!(!auth.is_closed());
+        assert!(coordinate_window_close(|| true, || preview.close(), || preview.resume_after_refused_close(), || true, &auth, || {}));
+        assert_eq!(closed(), true);
+        assert!(auth.is_closed());
+        drop(preview);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
     #[test]
     fn window_close_refused_by_other_runtime_leaves_agent_auth_host_usable_and_retryable() {
         let auth = agent_auth::Host::new(false, false);
         let mut google_cleared = false;
 
         // DSH refuses close -> auth host stays open and usable.
-        assert!(!coordinate_window_close(|| false, || true, || true, &auth, || google_cleared = true));
+        assert!(!coordinate_window_close(|| false, || true, || {}, || true, &auth, || google_cleared = true));
         assert!(!auth.is_closed());
         assert!(!google_cleared);
         assert!(auth.handle(agent_auth::Request::Status {}).is_ok());
 
         // Preview refuses close -> auth host stays open and usable.
-        assert!(!coordinate_window_close(|| true, || false, || true, &auth, || google_cleared = true));
+        assert!(!coordinate_window_close(|| true, || false, || {}, || true, &auth, || google_cleared = true));
         assert!(!auth.is_closed());
         assert!(!google_cleared);
 
         // Registry refuses close -> auth host stays open and usable.
-        assert!(!coordinate_window_close(|| true, || true, || false, &auth, || google_cleared = true));
+        assert!(!coordinate_window_close(|| true, || true, || {}, || false, &auth, || google_cleared = true));
         assert!(!auth.is_closed());
         assert!(!google_cleared);
         assert!(auth.handle(agent_auth::Request::Status {}).is_ok());
 
         // Retry succeeds once every runtime confirms shutdown.
-        assert!(coordinate_window_close(|| true, || true, || true, &auth, || google_cleared = true));
+        assert!(coordinate_window_close(|| true, || true, || {}, || true, &auth, || google_cleared = true));
         assert!(auth.is_closed());
         assert!(google_cleared);
     }

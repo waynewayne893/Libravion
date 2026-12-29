@@ -1,5 +1,6 @@
 // Native Preview UI model. Mirrors the serde(camelCase) shapes of native_preview.rs.
 export type PreviewAgent = 'dsh' | 'antigravity' | 'minimax-code' | 'cursor-agent'
+export const PREVIEW_STORAGE_NOTICE = '本机会话记录暂时只读。请保留原文件和暂存记录，核对备份后再打开。'
 export type PreviewAuthState = 'verified' | 'needsLogin' | 'unknown'
 export type PreviewTurnIdentity = { agent: PreviewAgent; id: string; request: string }
 
@@ -285,6 +286,9 @@ export function previewSessionStateLabel(session: PreviewSession): string {
 /** Maps host not-sent reasons to fixed, user-facing Chinese copy free of engineering tokens. */
 export function previewNotSentUserCopy(rawReason: string | null | undefined): string {
   if (!rawReason) return '未发送，输入已保留。'
+  if (rawReason.includes('本机会话记录') || rawReason.includes('本地 Preview 记录不可用')) {
+    return '未发送，输入已保留。' + PREVIEW_STORAGE_NOTICE
+  }
   if (rawReason.includes('分组额度') || rawReason.includes('额度查询') || rawReason.includes('未知 Antigravity 模型分组')) {
     return '未发送，输入已保留。当前无法核对所选模型的额度，请在额度中心刷新后再试。'
   }

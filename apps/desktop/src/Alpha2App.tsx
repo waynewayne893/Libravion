@@ -12,7 +12,7 @@ import { invoke } from '@tauri-apps/api/core'
 import { imagePreview, nativeMac, type Appearance } from './appearance'
 import { WorkbenchEntry, IdentityPage, EmptyInbox } from './WorkbenchEntry'
 import { useProjectContext } from './ProjectContext'
-import { discardApproval, type ProjectHandoff } from './projectContextModel'
+import { discardApproval, type ContextRoute, type ProjectHandoff } from './projectContextModel'
 import { LocalResources } from './LocalResources'
 import { Inbox, X } from 'lucide-react'
 import { SessionSearchDialog } from './SessionSearchDialog'
@@ -108,6 +108,7 @@ export type Alpha2AppProps = {
   onToggleTheme: () => void
   manifests: readonly AgentCapabilityManifest[]
   composerBlock?: (agent: AgentId, model?: string) => string
+  contextRoute?: (agent: AgentId, effort: string) => ContextRoute | null
   googleIdentity?: GoogleIdentityControls
   macConnectionPrompt?: ReactNode
   codexAccountRequired?: boolean
@@ -122,6 +123,8 @@ export type Alpha2AppProps = {
   destination?: WorkspaceLocation | undefined
   switching?: boolean
   navigationError?: string
+  partialWorkspace?: boolean
+  partialHistory?: boolean
   archivedSessions?: readonly UnifiedSession[]
   onChangeSession?: ChangeSession
   onNewConversation?: () => void
@@ -517,10 +520,11 @@ export function Alpha2App(props: Alpha2AppProps) {
       }}>{m.displayName} · 新会话</button>)}</div>
   </details> : null
   const context = useProjectContext(sessionProject !== null ? {
-    projectId: sessionProject, scope: 'session:' + props.activeSessionKey, agentId: null, modelId: '', text: '',
+    projectId: sessionProject, scope: 'session:' + props.activeSessionKey, agentId: null, modelId: '', text: '', route: null,
   } : {
     projectId: projectTargetValid && (projectComposer || view === 'home') ? targetProjectId : null,
     agentId: composerAgentId, modelId: composerAgentId ? composerModelId : '', scope: composerScope, text: composerText,
+    route: composerAgentId ? props.contextRoute?.(composerAgentId, composerThinking) ?? null : null,
   }, sessionProject === null ? undefined : () => {
     setRequestedProjectId(sessionProject)
     props.onSelectProject(sessionProject)
@@ -700,7 +704,7 @@ export function Alpha2App(props: Alpha2AppProps) {
                 props.activeProjectId === codexContextSession.projectId ? {
                   session: Number(codexContextSession.sourceId), project: codexContextSession.projectId,
                   model: props.codexView.modelId, effort: props.codexView.thinking, name: props.codexView.title,
-                  ready: !props.codexView.streaming && !props.codexView.unknownOutcome && !props.codexView.processExit,
+                  ready: !props.partialHistory && !props.codexView.streaming && !props.codexView.unknownOutcome && !props.codexView.processExit,
                 } : null} />
             {view === 'session' ? (
               <span className="control-chip is-static" title="纯文本对话；不会修改本地文件或自动执行任务">
@@ -716,6 +720,9 @@ export function Alpha2App(props: Alpha2AppProps) {
 
         {imagePreview() && <div className="alpha2-image-preview" role="status">
           <strong>离线预览</strong>不会打开个人工作区。退出后不保留本次内容。
+        </div>}
+        {props.partialWorkspace && <div className="workspace-notice" role="status">
+          有些本地记录无法核对，已保留原数据。其他记录仍可使用，请先检查备份。
         </div>}
         <div className="alpha2-body">
           <main className="alpha2-content" ref={content} {...pageScrollProps(workspaceScrolls, '工作区内容')}>

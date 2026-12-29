@@ -8,6 +8,12 @@
 //! admission/update gate, pre-update data snapshots, rollback eligibility,
 //! startup recovery and bounded cleanup.
 
+mod closing;
+mod ownership;
+mod snapshot_files;
+pub(crate) use ownership::{regular, WorkspaceOwner};
+#[cfg(windows)]
+pub(crate) use ownership::single_file;
 use crate::app_data::AppData;
 use crate::store::Store;
 use rusqlite::{Connection, OpenFlags};
@@ -17,7 +23,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::fs::File;
 use std::fs;
-use std::io::{Read, Write};
+use std::io::{Read, Seek, Write};
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 use std::sync::{Arc, Mutex};
@@ -183,7 +189,7 @@ impl Default for Settings {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(PartialEq, Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Pending {
     /// `install` or `rollback`.
@@ -247,6 +253,9 @@ impl MigratedSnapshot {
     }
 
     fn matches(&self, path: &Path) -> Result<bool, String> {
+        if regular(path)?.is_none() {
+            return Ok(false);
+        }
         let (size, hash) = sha256_file(path)?;
         Ok(size == self.db_bytes && hash == self.db_sha256)
     }
@@ -269,7 +278,7 @@ enum RecoveryFault {
     BackupDirectorySync,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(PartialEq, Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Outcome {
     /// updated | rolled_back | install_not_applied | rollback_not_applied |
@@ -281,7 +290,7 @@ pub struct Outcome {
     pub detail: Option<String>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(PartialEq, Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct State {
     #[serde(default = "schema_one")]
@@ -653,6 +662,9 @@ struct Candidate {
 enum Phase {
     Idle,
     Updating,
+    Restarting,
+    Closing,
+    Closed,
 }
 
 struct Inner {
@@ -770,15 +782,17 @@ where
         .ok_or_else(|| PersistError::PreRename("写入路径缺少父目录".to_owned()))?;
     fs::create_dir_all(parent)
         .map_err(|e| PersistError::PreRename(format!("创建目录失败：{e}")))?;
+    // This suffix separates local writers. Exclusive creation owns the
+    // staging name. A collision or failed open never grants cleanup rights.
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT_WRITE: AtomicU64 = AtomicU64::new(0);
     let tmp = parent.join(format!(
-        ".{}.tmp-{}",
+        ".{}.tmp-{}-{}-{}",
         path.file_name().and_then(|v| v.to_str()).unwrap_or("state"),
-        std::process::id()
+        std::process::id(), now_millis(), NEXT_WRITE.fetch_add(1, Ordering::Relaxed)
     ));
-    write_and_sync(&tmp, bytes).map_err(|e| {
-        let _ = fs::remove_file(&tmp);
-        PersistError::PreRename(format!("写入临时文件失败：{e}"))
-    })?;
+    write_and_sync(&tmp, bytes)
+        .map_err(|e| PersistError::PreRename(format!("写入临时文件失败：{e}")))?;
     rename_fn(&tmp, path).map_err(|e| {
         let _ = fs::remove_file(&tmp);
         PersistError::PreRename(format!("替换状态文件失败：{e}"))
@@ -793,7 +807,7 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), crate::native_preview::
         path,
         bytes,
         |tmp, data| {
-            let mut file = fs::File::create(tmp)?;
+            let mut file = fs::OpenOptions::new().create_new(true).write(true).open(tmp)?;
             file.write_all(data)?;
             file.sync_all()?;
             Ok(())
@@ -846,19 +860,11 @@ fn load_settings(path: &Path, initial_channel: Channel) -> (Settings, Option<Str
 }
 
 fn load_state(path: &Path) -> (State, Option<String>) {
-    match fs::read(path) {
-        Ok(bytes) => match serde_json::from_slice::<State>(&bytes) {
-            Ok(state) if state.schema == STATE_SCHEMA => (state, None),
-            _ => {
-                let warning = quarantine(path, "更新状态");
-                (State::default(), warning)
-            }
-        },
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => (State::default(), None),
-        Err(error) => (
-            State::default(),
-            Some(format!("读取更新状态失败：{error}")),
-        ),
+    // Unlike preferences, an unreadable state may contain a live pending
+    // update. Preserve its path and require a fresh check under the lease.
+    match ownership::read_state(path) {
+        Ok(state) => (state.unwrap_or_default(), None),
+        Err(error) => (State::default(), Some(error)),
     }
 }
 
@@ -954,7 +960,7 @@ impl Service {
             last_outcome: inner.state.last_outcome.clone(),
             current_version_recorded,
             pending_restart,
-            updating: inner.phase != Phase::Idle,
+            updating: matches!(inner.phase, Phase::Updating | Phase::Restarting),
             warning: inner.warning.clone(),
         }
     }
@@ -1001,7 +1007,10 @@ impl Service {
         self.check_workspace()?;
         let mut inner = self.inner.lock().map_err(|_| "更新状态已锁定".to_owned())?;
         if inner.phase != Phase::Idle {
-            return Err("Libravion 正在下载或安装更新，请稍后再启动或继续 Agent 任务".into());
+            return Err("Libravion 正在退出或更新，请稍后再启动或继续 Agent 任务".into());
+        }
+        if inner.state.pending.is_some() {
+            return Err(PENDING_RESTART.into());
         }
         inner.active_operations += 1;
         drop(inner);
@@ -1326,11 +1335,13 @@ impl Service {
             let staged_db = staged_workspace.join("workspace.sqlite3");
             let (db_version, copied, db_sha256, db_bytes) = {
                 let store = db.lock().map_err(|_| "工作区数据库已锁定，无法创建快照".to_owned())?;
+                store.verify_owner()?;
                 let db_version = store.schema_version();
                 store
                     .backup_to(&staged_db)
                     .map_err(|e| format!("备份数据库失败，已取消更新：{e}"))?;
-                let copied = copy_snapshot_files(&self.workspace_dir, &staged_workspace)?;
+                let copied = snapshot_files::copy(&self.workspace_dir, &staged_workspace)?;
+                store.verify_owner()?;
                 self.check_workspace()?;
                 #[cfg(not(windows))]
                 crate::dsh_live::check_workspace(&staged_workspace)?;
@@ -1351,6 +1362,8 @@ impl Service {
                 persistence_version: Some(PERSISTENCE_FORMAT_VERSION),
             };
             write_json(&staging.join("snapshot.json"), &manifest)?;
+            db.lock().map_err(|_| "工作区数据库已锁定，无法提交快照")?.verify_owner()?;
+            self.check_startup_state()?;
             fs::rename(&staging, &final_dir)
                 .map_err(|e| format!("提交更新前快照失败：{e}"))?;
             Ok(())
@@ -1386,6 +1399,7 @@ impl Service {
             snapshot: snapshot.to_owned(),
             started_at: now_secs(),
         });
+        ownership::compare_state(&self.updater_dir, &inner.state)?;
         match write_json_phase(&state_path(&self.updater_dir), &next) {
             Ok(()) => {
                 inner.state = next;
@@ -1424,6 +1438,7 @@ impl Service {
         }
         let mut next = inner.state.clone();
         next.pending = None;
+        ownership::compare_state(&self.updater_dir, &inner.state)?;
         match writer(&state_path(&self.updater_dir), &next) {
             Ok(()) => {
                 inner.state = next;
@@ -1509,11 +1524,13 @@ impl Service {
 
     fn write_restore_marker(&self, marker: &RestoreMarker) -> Result<(), String> {
         self.check_recovery_write()?;
+        self.check_startup_state()?;
         write_json(&self.recovery_marker_path(), marker)
     }
 
     fn archive_restore_marker(&self, marker: &RestoreMarker) -> Result<PathBuf, String> {
         self.check_recovery_write()?;
+        self.check_startup_state()?;
         let from = self.recovery_marker_path();
         let history = self.recovery_dir().join("history");
         fs::create_dir_all(&history).map_err(|e| format!("创建恢复证据归档目录失败：{e}"))?;
@@ -1556,17 +1573,27 @@ impl Service {
         if pending.kind != "install" {
             return Err("只有安装更新的快照可用于启动恢复".into());
         }
-        let manifest = self.read_snapshot_manifest(&pending.snapshot)?;
-        if manifest.kind != pending.kind
-            || manifest.from_version != pending.from_version
-            || manifest.to_version != pending.to_version
+        self.verify_snapshot_database(&pending.kind, &pending.from_version, &pending.to_version, &pending.snapshot)
+    }
+
+    fn verify_snapshot_database(
+        &self, kind: &str, from: &str, to: &str, snapshot: &str,
+    ) -> Result<SnapshotEvidence, String> {
+        if !valid_id_component(snapshot) {
+            return Err("更新前快照标识无效".into());
+        }
+        snapshot_files::check_layout(&self.updater_dir, snapshot)?;
+        let manifest = self.read_snapshot_manifest(snapshot)?;
+        if manifest.kind != kind
+            || manifest.from_version != from
+            || manifest.to_version != to
         {
             return Err("更新前快照身份与待恢复更新不一致，无法恢复".into());
         }
         let source = self
             .updater_dir
             .join("snapshots")
-            .join(&pending.snapshot)
+            .join(snapshot)
             .join("workspace-v1")
             .join("workspace.sqlite3");
         #[cfg(not(windows))]
@@ -1674,12 +1701,15 @@ impl Service {
             return Err("当前更新记录不支持数据库启动恢复".into());
         }
         self.check_recovery_write()?;
+        self.check_startup_state()?;
         let evidence = self.verify_snapshot_evidence(&pending)?;
+        let intact = ownership::intact_database(db_path)?;
         let mut marker = match self.read_restore_marker()? {
             Some(marker) => {
                 self.validate_restore_marker(&marker, &pending, &evidence)?;
                 marker
             }
+            None if intact => return Err("数据库未确认损坏，拒绝用更新前快照替换。".into()),
             None => self.create_restore_marker(&pending, &evidence)?,
         };
         self.check_recovery_write()?;
@@ -1719,6 +1749,11 @@ impl Service {
             None
         };
         let already_restored = official_hash.as_ref() == Some(expected_sha);
+        let legacy_swap = marker.migration.is_some()
+            && official_hash.as_ref() == Some(&marker.snapshot_db_sha256);
+        if intact && !already_restored && !legacy_swap {
+            return Err("恢复期间出现另一份可读数据库，已保留现场，未覆盖。".into());
+        }
         if marker.stage == "swapped" && !already_restored {
             return Err("恢复证据冲突：正式库与已切换的副本不一致，已停止且未覆盖。".into());
         }
@@ -1742,6 +1777,7 @@ impl Service {
                 ));
             }
             self.check_recovery_write()?;
+            self.check_startup_state()?;
             fs::rename(&official, &archived)
                 .map_err(|e| format!("保留失败数据库文件失败，未继续恢复：{e}"))?;
             crate::native_preview::sync_parent_dir(&archived)
@@ -1751,6 +1787,7 @@ impl Service {
             return Err("注入故障：原库已归档、正式库切换前中断".into());
         }
         self.check_recovery_write()?;
+        self.check_startup_state()?;
         if already_restored {
             let _ = fs::remove_file(&stage);
         } else {
@@ -1844,7 +1881,7 @@ impl Service {
                 Ok(true)
             }
             (Some(pending), None) => {
-                if !database_file_looks_usable(db_path) {
+                if ownership::missing_or_short(db_path)? {
                     if pending.kind == "install" && pending.to_version == self.current_label {
                         self.complete_failed_start_recovery_inner(db_path, fault)?;
                         Ok(true)
@@ -1867,15 +1904,23 @@ impl Service {
 
     /// Finish the startup state machine after the workspace database opened.
     /// This is the only place a pending install/rollback becomes "last good".
-    pub fn finalize_startup(
+    #[cfg(test)]
+    fn finalize_startup(&self, version: u32, restored: bool) -> Result<Option<Outcome>, String> {
+        let file = File::open(self.workspace_dir.join("workspace.sqlite3")).ok();
+        self.finalize_open_database(version, restored, file.as_ref(), None)
+    }
+
+    fn finalize_open_database(
         &self,
         db_user_version: u32,
         startup_restored: bool,
+        database: Option<&File>,
+        owner: Option<&WorkspaceOwner>,
     ) -> Result<Option<Outcome>, String> {
         self.check_workspace()?;
         let marker = self.read_restore_marker()?;
-        let db_path = self.workspace_dir.join("workspace.sqlite3");
-        let db_usable = database_file_looks_usable(&db_path);
+        self.check_startup_state()?;
+        let db_usable = database.is_some_and(database_file_looks_usable);
         let current = self.current_label.clone();
         let now = now_secs();
         let mut inner = self.inner.lock().map_err(|_| "更新状态已锁定".to_owned())?;
@@ -1894,6 +1939,8 @@ impl Service {
                 next.last_good_version = Some(current);
             }
             next.last_db_user_version = Some(db_user_version);
+            if let Some(owner) = owner { owner.verify()?; }
+            ownership::compare_state(&self.updater_dir, &inner.state)?;
             match write_json_phase(&state_path(&self.updater_dir), &next) {
                 Ok(()) => inner.state = next,
                 Err(crate::native_preview::PersistError::PreRename(error)) => return Err(error),
@@ -1929,7 +1976,10 @@ impl Service {
                         return Err("恢复后的工作区数据库缺失或损坏，拒绝结算更新".into());
                     }
                     if let Some(copy) = &marker.migration {
-                        if db_user_version != copy.db_user_version || !copy.matches(&db_path)? {
+                        let mut file = database.ok_or("缺少已打开数据库")?;
+                        file.rewind().map_err(|e| e.to_string())?;
+                        let (size, hash) = sha256_reader(file)?;
+                        if db_user_version != copy.db_user_version || size != copy.db_bytes || hash != copy.db_sha256 {
                             return Err("正式数据库与已核验的迁移证据不符，拒绝结算更新".into());
                         }
                     } else if db_user_version != marker.db_user_version {
@@ -2010,6 +2060,8 @@ impl Service {
         // If directory fsync fails after rename, adopt `next` in memory to stay
         // consistent with disk and surface a durability warning.
         self.check_recovery_write()?;
+        if let Some(owner) = owner { owner.verify()?; }
+        ownership::compare_state(&self.updater_dir, &inner.state)?;
         match write_json_phase(&state_path(&self.updater_dir), &next) {
             Ok(()) => inner.state = next,
             Err(crate::native_preview::PersistError::PreRename(error)) => return Err(error),
@@ -2067,15 +2119,18 @@ fn valid_id_component(value: &str) -> bool {
 }
 
 fn sha256_file(path: &Path) -> Result<(u64, String), String> {
-    let mut file =
-        File::open(path).map_err(|e| format!("无法读取 {}：{e}", path.display()))?;
+    let file = File::open(path).map_err(|e| format!("无法读取 {}：{e}", path.display()))?;
+    sha256_reader(file)
+}
+
+fn sha256_reader(mut file: impl Read) -> Result<(u64, String), String> {
     let mut hasher = Sha256::new();
     let mut buffer = [0u8; 65536];
     let mut total = 0u64;
     loop {
         let read = file
             .read(&mut buffer)
-            .map_err(|e| format!("读取 {} 失败：{e}", path.display()))?;
+            .map_err(|e| format!("读取校验内容失败：{e}"))?;
         if read == 0 {
             break;
         }
@@ -2090,16 +2145,13 @@ fn sha256_file(path: &Path) -> Result<(u64, String), String> {
     Ok((total, digest))
 }
 
-fn database_file_looks_usable(path: &Path) -> bool {
-    let Ok(metadata) = fs::metadata(path) else {
+fn database_file_looks_usable(mut file: &File) -> bool {
+    let Ok(metadata) = file.metadata() else {
         return false;
     };
     if !metadata.is_file() || metadata.len() < 100 {
         return false;
     }
-    let Ok(mut file) = File::open(path) else {
-        return false;
-    };
     let mut header = [0u8; 16];
     file.read_exact(&mut header).is_ok() && &header == b"SQLite format 3\0"
 }
@@ -2244,6 +2296,7 @@ fn open_workspace_with_recovery_inner(
     first_open: impl FnOnce(&Path) -> crate::Result<Store>,
 ) -> Result<(Store, Option<Outcome>), String> {
     service.check_workspace()?;
+    let (lease, fresh) = service.claim_workspace(db_path)?;
     // Never call Store::open first when a restore marker or a missing/corrupt
     // DB under a pending update exists: SQLite would create an empty workspace
     // and the startup state machine could mistake that for a successful update.
@@ -2253,7 +2306,8 @@ fn open_workspace_with_recovery_inner(
     if service.pending_install()?.is_some() {
         service.check_recovery_write()?;
     }
-    let store = match first_open(db_path) {
+    let mut identity = ownership::DatabaseIdentity::capture(db_path, fresh)?;
+    let mut store = match first_open(db_path) {
         Ok(store) => store,
         Err(error) if error.is::<crate::session_lifecycle::BackupFailure>() => {
             return Err(error.to_string());
@@ -2264,10 +2318,15 @@ fn open_workspace_with_recovery_inner(
             ));
         }
         Err(first_error) => {
-            if service.has_pending_install_for_current()? {
+            if service.has_pending_install_for_current()?
+                && first_error.downcast_ref::<rusqlite::Error>().is_some_and(ownership::corruption)
+            {
+                identity.check(db_path)?;
+                drop(identity);
                 service.complete_failed_start_recovery_inner(db_path, fault)?;
                 restored = true;
                 service.check_recovery_write()?;
+                identity = ownership::DatabaseIdentity::capture(db_path, false)?;
                 Store::open(db_path).map_err(|e| {
                     format!("恢复更新前快照后数据库仍无法打开，未结算更新：{e}")
                 })?
@@ -2279,7 +2338,15 @@ fn open_workspace_with_recovery_inner(
     if fault == Some(RecoveryFault::AfterOpenBeforeFinalize) {
         return Err("注入故障：正式库已打开、启动结算前中断".into());
     }
-    let outcome = service.finalize_startup(store.schema_version(), restored)?;
+    store.1 = Some(identity.bind(db_path, lease)?);
+    store.verify_owner()?;
+    let schema = store.schema_version();
+    if schema != crate::store::WORKSPACE_SCHEMA_VERSION {
+        return Err("无法核对已打开的数据库版本，已保留更新记录。".into());
+    }
+    let outcome = service.finalize_open_database(
+        schema, restored, store.1.as_ref().map(|owner| &owner.database), store.1.as_ref(),
+    )?;
     Ok((store, outcome))
 }
 
@@ -2311,6 +2378,9 @@ fn open_workspace_with_recovery_fault(
 /// Persisted Codex turns are authoritative evidence of an unsettled stream.
 /// The read-only probe never acknowledges, clears or replays anything.
 pub fn persisted_store_tasks(store: &Store) -> Vec<String> {
+    if let Err(reason) = store.verify_owner() {
+        return vec![reason];
+    }
     let mut tasks = match store.unsettled_turn_count() {
         Ok(0) => Vec::new(),
         Ok(count) => vec![format!(
@@ -2352,55 +2422,6 @@ fn newest_modified_time(path: &Path) -> Option<SystemTime> {
     metadata.modified().ok()
 }
 
-/// Copy non-database files from `workspace-v1` into the snapshot. The live
-/// database is snapshotted through SQLite's backup API, not by raw file copy.
-fn copy_snapshot_files(source: &Path, destination: &Path) -> Result<u32, String> {
-    if !source.is_dir() {
-        return Ok(0);
-    }
-    // AGY keeps this coordination file open exclusively for the life of
-    // its connection. It contains no durable state and is not restored.
-    // Do not exclude Antigravity state files or relax the live-task gate.
-    let agy_host_lock = source.join("native-preview").join("antigravity-home").join("agy-host.lock");
-    let mut count = 0u32;
-    for entry in fs::read_dir(source).map_err(|e| format!("读取工作区失败：{e}"))? {
-        let entry = entry.map_err(|e| e.to_string())?;
-        let name = entry.file_name().to_string_lossy().to_string();
-        if name == "runtime"
-            || name == "workspace.sqlite3"
-            || name.starts_with("workspace.sqlite3-")
-        {
-            continue;
-        }
-        copy_snapshot_entry(&entry.path(), &destination.join(&name), &agy_host_lock, &mut count)?;
-    }
-    Ok(count)
-}
-
-fn copy_snapshot_entry(source: &Path, destination: &Path, agy_host_lock: &Path, count: &mut u32) -> Result<(), String> {
-    if source == agy_host_lock {
-        return Ok(());
-    }
-    let metadata = fs::symlink_metadata(source).map_err(|e| e.to_string())?;
-    if metadata.file_type().is_symlink() {
-        return Ok(());
-    }
-    if metadata.is_dir() {
-        fs::create_dir_all(destination).map_err(|e| e.to_string())?;
-        for entry in fs::read_dir(source).map_err(|e| e.to_string())? {
-            let entry = entry.map_err(|e| e.to_string())?;
-            copy_snapshot_entry(&entry.path(), &destination.join(entry.file_name()), agy_host_lock, count)?;
-        }
-    } else if metadata.is_file() {
-        if let Some(parent) = destination.parent() {
-            fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-        }
-        fs::copy(source, destination).map_err(|e| e.to_string())?;
-        *count = count.saturating_add(1);
-    }
-    Ok(())
-}
-
 pub fn rollback_schema_allowed(current_db_version: u32, target_schema_version: u32) -> bool {
     target_schema_version >= current_db_version
 }
@@ -2424,6 +2445,7 @@ pub fn mark_update_pending(
     to: &str,
     snapshot: &str,
 ) -> Result<(), String> {
+    service.verify_launch_snapshot(kind, from, to, snapshot)?;
     service.mark_pending(kind, from, to, snapshot)
 }
 
@@ -2447,6 +2469,8 @@ pub fn test_service() -> Arc<Service> {
 
 #[cfg(test)]
 mod tests {
+    mod ownership;
+
     use super::*;
     use crate::store::Edit;
 
@@ -4292,14 +4316,16 @@ mod tests {
             );
         }
 
-        fn unsupported_version(db: &Path) {
-            Connection::open(db).unwrap().execute_batch("PRAGMA user_version=999").unwrap();
-            assert!(database_file_looks_usable(db));
+        // An intact but newer schema is not evidence of corruption (covered
+        // separately in ownership). Exercise the fallback gate with real damage.
+        fn truncated_page(db: &Path) {
+            fs::OpenOptions::new().write(true).open(db).unwrap().set_len(4096).unwrap();
+            assert!(database_file_looks_usable(&File::open(db).unwrap()));
         }
 
         #[test]
         fn fallback_database() {
-            blocked("fallback", |_, db| unsupported_version(db), Some("startup_recovered"));
+            blocked("fallback", |_, db| truncated_page(db), Some("startup_recovered"));
         }
 
         #[test]
@@ -4308,13 +4334,13 @@ mod tests {
                 let root = temp_root("late-block");
                 let (data, _, _) = seed_install(&root);
                 let db = data.workspace_dir.join("workspace.sqlite3");
-                unsupported_version(&db);
+                truncated_page(&db);
                 let service = Service::load(&data, "2.0.0").unwrap();
                 let owner = File::open(domain(&root)).unwrap();
                 let before = inventory(&root);
                 let result = open_workspace_with_recovery_inner(&service, &db, None, |path| {
-                    let err = Store::open(path).err().expect("unsupported schema");
-                    assert!(err.to_string().contains("不支持的数据库版本"));
+                    let err = Store::open(path).err().expect("truncated database");
+                    assert!(err.downcast_ref::<rusqlite::Error>().is_some_and(crate::updates::ownership::corruption));
                     if quarantine {
                         host_lost(&root);
                     } else {

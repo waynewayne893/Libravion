@@ -11,13 +11,14 @@ type Item = {
   flowId: number; revision: number; flow: string; flowState: RunState; nodeId: string; title: string
   state: NodeState; attempt: number; kind: NodeKind; priority: number; agent: Agent | null; remaining: number; expiresAt: number
 }
-type Snapshot = { projectId: number; at: number; paused: boolean; items: Item[] }
+type Snapshot = { projectId: number; at: number; paused: boolean; unavailable?: number; items: Item[] }
 const numeric = (value: number) => Number.isSafeInteger(value) && value >= 0
 
 async function read(projectId: number) {
   const q = await invoke<Snapshot>('workflow_request', { projectId, request: { op: 'queue' } })
   const seen = new Set<string>()
   if (q?.projectId !== projectId || !numeric(q.at) || typeof q.paused !== 'boolean' || !Array.isArray(q.items)) throw Error()
+  if (q.unavailable !== undefined && !numeric(q.unavailable)) throw Error()
   for (const item of q.items) {
     const id = item.flowId + '/' + item.nodeId
     if (seen.has(id) || ![item.flowId, item.revision, item.attempt, item.priority, item.remaining, item.expiresAt].every(numeric) ||
@@ -58,7 +59,8 @@ export function Queue({ projectId, open }: Props) {
     {snapshot && <>
       {snapshot.paused && <p className="wf-note">所有项目已暂停派发。</p>}
       <small>截至 <Stamp time={snapshot.at} />。先列出状态未知与在途请求，同一组按优先级从高到低。打开只读取详情。</small>
-      {!snapshot.items.length && <p>本项目没有未结清的节点。</p>}
+      {!!snapshot.unavailable && <p role="status" className="wf-error">另有 {snapshot.unavailable} 条工作流无法核对，未计入队列。未结请求仍受保护。</p>}
+      {!snapshot.items.length && !snapshot.unavailable && <p>本项目没有未结清的节点。</p>}
       {snapshot.items.map(i => <button tabIndex={0} key={i.flowId + '/' + i.nodeId} type="button" className="lr-row"
         onClick={() => open(i.flowId, i.nodeId)}>
         <span className="wf-field">

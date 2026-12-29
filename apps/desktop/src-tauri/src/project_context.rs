@@ -89,9 +89,31 @@ fn serialize_body<S: serde::Serializer>(
     serializer.serialize_str(public_body(body))
 }
 
+// A preview and its eventual send must describe the same runtime and
+// selection. The actual native handles, never a WebView flag, attest this.
+#[derive(Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct Route {
+    pub(crate) runtime_id: String,
+    pub(crate) catalog_epoch: Option<u64>,
+    pub(crate) effort: Option<String>,
+}
+
+impl Route {
+    pub(crate) fn new(runtime: &str, epoch: Option<u64>, effort: Option<&str>) -> Self {
+        Self {
+            runtime_id: runtime.into(),
+            catalog_epoch: epoch,
+            effort: effort.map(str::to_owned),
+        }
+    }
+}
+
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct Destination {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    route: Option<Route>,
     agent_id: String,
     model_id: String,
     text: String,
@@ -285,6 +307,55 @@ fn revoke(db: &Connection, host: &Host, project: i64) -> Result<()> {
     Ok(())
 }
 
+// Called while Core owns the store. A change of source ownership or the
+// selected project must also invalidate a permit already redeemed by the
+// other host. Opening the intended new conversation keeps its own preview.
+pub(crate) fn edit_workspace(
+    db: &mut Store,
+    host: &Host,
+    edit: crate::store::Edit,
+) -> Result<Value> {
+    use crate::store::Edit::*;
+    let conn = &db.0;
+    let retain = |project: Option<i64>| -> Result<()> {
+        conn.execute(
+            "DELETE FROM temp.project_context_approvals WHERE project_id IS NOT ?
+             AND stage IN ('approved','codex','preview')",
+            [project],
+        )?;
+        host.retain_context_project(project)?;
+        Ok(())
+    };
+    match &edit {
+        SessionLifecycle(change) => revoke_session(conn, host, change.id)?,
+        RenameSession { id, .. } => revoke_session(conn, host, *id)?,
+        ProjectArchive(change) => revoke(conn, host, change.id)?,
+        RenameProject { id, .. } => revoke(conn, host, *id)?,
+        Project { .. }
+        | Select {
+            session: Some(_), ..
+        } => retain(None)?,
+        Session { project, .. }
+        | Select {
+            project,
+            session: None,
+        } => retain(*project)?,
+        _ => {}
+    }
+    db.edit(edit)
+}
+
+fn revoke_session(conn: &Connection, host: &Host, session: i64) -> Result<()> {
+    if let Some(project) =
+        conn.query_row("SELECT project FROM sessions WHERE id=?", [session], |r| {
+            r.get::<_, Option<i64>>(0)
+        })?
+    {
+        revoke(conn, host, project)?;
+    }
+    Ok(())
+}
+
 // Called under Core's store lock before any project folder/worktree change.
 // Cover the gap between redemption and actual dispatch in both chat hosts.
 pub(crate) fn revoke_for_binding(db: &Store, host: &Host, project: i64) -> Result<()> {
@@ -367,46 +438,57 @@ fn append_revision(
     Ok(json!({"id": id, "version": version}))
 }
 
+// Retain complete, old unbound local history. A partial newer identity
+// or a corrupt field is not usable as evidence. Listing and reading must
+// enforce the same eligibility rules.
+const CODEX_SOURCES: &str = "SELECT s.id, s.name, coalesce(l.revision,0), t.id, t.reply, t.prompt
+     FROM sessions s JOIN turns t ON t.session=s.id
+     LEFT JOIN session_lifecycle l ON l.session=s.id
+     WHERE s.project=?1 AND coalesce(l.archived,0)=0 AND t.state='completed'
+       AND typeof(s.name)='text' AND typeof(coalesce(l.revision,0))='integer'
+       AND typeof(s.thread)='text' AND trim(s.thread)!=''
+       AND typeof(t.native_id)='text' AND trim(t.native_id)!=''
+       AND typeof(t.reply)='text' AND typeof(t.prompt)='text'
+       AND ((t.runtime_id IS NULL AND t.request_id IS NULL) OR
+            (typeof(t.runtime_id)='text' AND trim(t.runtime_id)!=''
+             AND typeof(t.request_id)='text' AND trim(t.request_id)!=''))";
+
 fn sources(db: &Connection, host: &Host, project: i64) -> Result<Value> {
-    let mut query = db.prepare(
-        "SELECT s.id, s.name, coalesce(l.revision,0), t.id
-         FROM sessions s JOIN turns t ON t.session=s.id
-         LEFT JOIN session_lifecycle l ON l.session=s.id
-         WHERE s.project=? AND coalesce(l.archived,0)=0 AND t.state='completed'
-         ORDER BY s.id DESC,t.id DESC",
-    )?;
-    let rows = query.query_map([project], |r| {
-        Ok(json!({
+    let mut query = db.prepare(&format!("{CODEX_SOURCES} ORDER BY s.id DESC,t.id DESC"))?;
+    let mut rows = query.query([project])?;
+    let mut choices = Vec::new();
+    while let Some(r) = rows.next()? {
+        let (Ok(title), Ok(reply)) = (r.get::<_, String>(1), r.get::<_, String>(4)) else {
+            continue;
+        };
+        if crate::workflow::deliverable(&reply, 256 * 1024).is_err() {
+            continue;
+        }
+        choices.push(json!({
             "agentId":"codex", "sessionId":r.get::<_,i64>(0)?.to_string(),
-            "title":source_label(&r.get::<_,String>(1)?), "revision":r.get::<_,i64>(2)?,
+            "title":source_label(&title), "revision":r.get::<_,i64>(2)?,
             "turn":r.get::<_,i64>(3)?,
-        }))
-    })?;
-    let mut choices = rows.collect::<rusqlite::Result<Vec<_>>>()?;
-    // No Status request: that path can reconnect a dropped provider.
+        }));
+    }
     let unavailable = host.append_context_sources(project, &mut choices).is_err();
     Ok(json!({"sources":choices, "previewUnavailable":unavailable}))
 }
 
 fn source_text(db: &Connection, host: &Host, project: i64, source: &Source) -> Result<String> {
     let text: String = if source.agent_id == "codex" {
-        db.query_row(
-            "SELECT CASE WHEN ?1 THEN t.reply ELSE t.prompt END
-             FROM sessions s JOIN turns t ON t.session=s.id
-             LEFT JOIN session_lifecycle l ON l.session=s.id
-             WHERE s.project=?2 AND CAST(s.id AS TEXT)=?3 AND t.id=?4 AND t.state='completed'
-               AND coalesce(l.archived,0)=0 AND coalesce(l.revision,0)=?5",
-            params![
-                source.side == Side::Agent,
-                project,
-                source.session_id,
-                source.turn,
-                source.revision
-            ],
-            |r| r.get(0),
+        let (reply, prompt): (String, String) = db.query_row(
+            &format!("{CODEX_SOURCES} AND CAST(s.id AS TEXT)=?2 AND t.id=?3 AND coalesce(l.revision,0)=?4"),
+            params![project, source.session_id, source.turn, source.revision],
+            |r| Ok((r.get(4)?,r.get(5)?)),
         )
         .optional()?
-        .ok_or(SOURCE_CHANGED)?
+        .ok_or(SOURCE_CHANGED)?;
+        crate::workflow::deliverable(&reply, 256 * 1024).map_err(|_| SOURCE_CHANGED)?;
+        if source.side == Side::Agent {
+            reply
+        } else {
+            prompt
+        }
     } else {
         host.project_source_text(project, source)?
     };
@@ -450,7 +532,9 @@ fn selected(
                 if summary || row.category != "summary" {
                     return Err(STALE.into());
                 }
-                selected(store, host, project, items, true)?;
+                if summary_text(&selected(store, host, project, items, true)?)? != row.body {
+                    return Err(STALE.into());
+                }
             }
             Origin::Markdown { binding, .. } | Origin::Git { binding } => {
                 transfer::check_binding(store, project, binding)?;
@@ -528,7 +612,10 @@ fn compose(
     #[cfg(target_os = "macos")]
     let proof = if destination.has_resources() {
         let (text, proof) = crate::local_resources::handoff::project(
-            &db.0, project, &destination.agent_id, &destination.resources,
+            &db.0,
+            project,
+            &destination.agent_id,
+            &destination.resources,
         )?;
         message.push_str(&text);
         Some(proof)
@@ -574,32 +661,40 @@ pub(crate) fn initialize(db: &Connection) -> Result<()> {
 }
 
 fn issue(db: &Connection, project: i64, stage: &str, digest: &[u8]) -> Result<String> {
-    issue_checked(db, project, stage, digest, None)
+    Ok(db.query_row(
+        "INSERT OR REPLACE INTO temp.project_context_approvals(project_id,stage,ticket,digest,issued)
+         VALUES(?,?,lower(hex(randomblob(24))),?,?) RETURNING ticket",
+        params![project,stage,digest,now()?], |r| r.get(0),
+    )?)
 }
 
-fn issue_checked(
+// Redemption consumes the approved preview but preserves its identity and
+// original expiry for an explicit discard, including during native preflight.
+fn arm_codex(
     db: &Connection,
     project: i64,
-    stage: &str,
+    ticket: &str,
+    issued: i64,
     digest: &[u8],
     resource_check: Option<Vec<u8>>,
-) -> Result<String> {
-    if stage == "codex" {
-        db.execute(
-            "DELETE FROM temp.project_context_approvals WHERE stage='codex'",
-            [],
-        )?;
-    } else if stage == "preview" {
-        db.execute(
-            "DELETE FROM temp.project_context_approvals WHERE stage='approved' AND project_id=?",
-            [project],
-        )?;
-    }
-    Ok(db.query_row(
-        "INSERT OR REPLACE INTO temp.project_context_approvals(project_id,stage,ticket,digest,issued,resource_check)
-         VALUES(?,?,lower(hex(randomblob(24))),?,?,?) RETURNING ticket",
-        params![project,stage,digest,now()?,resource_check], |r| r.get(0),
-    )?)
+) -> Result<()> {
+    db.execute(
+        "DELETE FROM temp.project_context_approvals WHERE stage='codex'",
+        [],
+    )?;
+    db.execute(
+        "INSERT INTO temp.project_context_approvals(project_id,stage,ticket,digest,issued,resource_check)
+         VALUES(?,'codex',?,?,?,?)",
+        params![project,ticket,digest,issued,resource_check],
+    )?;
+    Ok(())
+}
+
+pub(crate) fn fresh_approval(issued: i64) -> bool {
+    now()
+        .ok()
+        .and_then(|current| current.checked_sub(issued))
+        .is_some_and(|age| (0..=TTL_MS).contains(&age))
 }
 
 fn spend(
@@ -608,13 +703,13 @@ fn spend(
     stage: &str,
     ticket: Option<&str>,
     digest: &[u8],
-) -> Result<(i64, Option<Vec<u8>>)> {
+) -> Result<(i64, Option<Vec<u8>>, i64)> {
     let row: Option<(i64, String, Vec<u8>, i64, i64, Option<Vec<u8>>)> = db
         .query_row(
             "DELETE FROM temp.project_context_approvals WHERE
-            (?1 IS NOT NULL AND ticket=?1) OR (?1 IS NULL AND stage=?2)
+            stage=?2 AND (?1 IS NULL OR (ticket=?1 AND project_id=?3))
          RETURNING project_id,stage,digest,issued,floor,resource_check",
-            params![ticket, stage],
+            params![ticket, stage, project],
             |r| {
                 Ok((
                     r.get(0)?,
@@ -628,14 +723,10 @@ fn spend(
         )
         .optional()?;
     let (owner, phase, proof, time, floor, resource_check) = row.ok_or(HANDOFF_INVALID)?;
-    if owner != project
-        || phase != stage
-        || proof != digest
-        || !(0..=TTL_MS).contains(&(now()? - time))
-    {
+    if owner != project || phase != stage || proof != digest || !fresh_approval(time) {
         return Err(HANDOFF_INVALID.into());
     }
-    Ok((floor, resource_check))
+    Ok((floor, resource_check, time))
 }
 
 pub(crate) fn check_codex_dispatch(
@@ -643,6 +734,8 @@ pub(crate) fn check_codex_dispatch(
     session: i64,
     model: &str,
     text: &str,
+    runtime: Option<(&str, u64)>,
+    effort: Option<&str>,
 ) -> Result<()> {
     if !text.trim().starts_with(HEADER) {
         return Ok(());
@@ -657,12 +750,13 @@ pub(crate) fn check_codex_dispatch(
         )
         .optional()?
         .unwrap_or(-1);
-    let (_, resources) = spend(
+    let route = runtime.map(|(runtime, epoch)| Route::new(runtime, Some(epoch), effort));
+    let (_, resources, _) = spend(
         db,
         project,
         "codex",
         None,
-        &fingerprint(&(session, model, text))?,
+        &fingerprint(&(session, model, text, route))?,
     )?;
     recheck_resources(resources.as_deref())
 }
@@ -764,6 +858,12 @@ fn request(db: &mut Store, host: &Host, project: i64, request: Request) -> Resul
         }
         Preview { items, destination } => {
             let (preview, _) = compose(db, host, project, &items, &destination)?;
+            conn.execute(
+                "DELETE FROM temp.project_context_approvals WHERE project_id=?
+                 AND stage IN ('preview','approved','codex')",
+                [project],
+            )?;
+            host.revoke_project_context(project)?;
             let ticket = issue(
                 conn,
                 project,
@@ -804,7 +904,7 @@ fn request(db: &mut Store, host: &Host, project: i64, request: Request) -> Resul
             preview,
             session_id,
         } => {
-            let (floor, _) = spend(
+            let (floor, _, issued) = spend(
                 conn,
                 project,
                 "approved",
@@ -822,20 +922,24 @@ fn request(db: &mut Store, host: &Host, project: i64, request: Request) -> Resul
                      AND NOT EXISTS (SELECT 1 FROM session_lifecycle WHERE session=s.id)",
                     params![session_id,project,floor], |r| r.get(0),
                 ).optional()?.ok_or(HANDOFF_INVALID)?;
-                issue_checked(
+                arm_codex(
                     conn,
                     project,
-                    "codex",
-                    &fingerprint(&(session, destination.model_id, &message))?,
+                    &ticket,
+                    issued,
+                    &fingerprint(&(session, destination.model_id, &message, destination.route))?,
                     resource_check,
                 )?;
             } else {
                 host.approve_project_dispatch(
                     floor,
                     project,
+                    &ticket,
+                    issued,
                     &destination.agent_id,
                     &session_id,
                     &destination.model_id,
+                    destination.route.as_ref(),
                     &message,
                     resource_check,
                 )?;
@@ -843,6 +947,7 @@ fn request(db: &mut Store, host: &Host, project: i64, request: Request) -> Resul
             Ok(json!({"message":message}))
         }
         Discard { ticket } => {
+            host.discard_context_ticket(project, &ticket)?;
             conn.execute(
                 "DELETE FROM temp.project_context_approvals WHERE ticket=? AND project_id=?",
                 params![ticket, project],
@@ -850,6 +955,33 @@ fn request(db: &mut Store, host: &Host, project: i64, request: Request) -> Resul
             Ok(Value::Null)
         }
     }
+}
+
+// The calling window cannot nominate a different connection. Check only
+// handles already owned by the host, without connecting or issuing a probe.
+// The grant is independently checked again under the reservation lock.
+fn verify_route(core: &Core, host: &Host, destination: &Destination) -> Ipc<()> {
+    let route = destination.route.as_ref().ok_or(HANDOFF_INVALID)?;
+    if route.runtime_id.trim().is_empty()
+        || route.runtime_id.len() > 512
+        || route
+            .effort
+            .as_deref()
+            .is_some_and(|e| e.trim().is_empty() || e.len() > 512)
+    {
+        return Err(HANDOFF_INVALID.into());
+    }
+    if destination.agent_id != "codex" {
+        return host.verify_context_route(&destination.agent_id, route);
+    }
+    let mut registry = core.registry.try_lock().map_err(|_| HANDOFF_INVALID)?;
+    let server = registry
+        .connection(route.catalog_epoch.ok_or(HANDOFF_INVALID)?)
+        .map_err(|_| HANDOFF_INVALID)?;
+    if server.events.runtime != route.runtime_id {
+        return Err(HANDOFF_INVALID.into());
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -863,11 +995,12 @@ pub(crate) async fn project_context_request(
         let core = window.state::<Core>();
         let host = window.state::<Host>();
         let _guard = core.updates.begin_agent_operation()?;
-        #[cfg(target_os = "macos")]
         if let Request::Preview { destination, .. }
         | Request::Confirm { destination, .. }
         | Request::Redeem { destination, .. } = &request
         {
+            verify_route(&core, &host, destination)?;
+            #[cfg(target_os = "macos")]
             if destination.has_resources() {
                 if crate::provider_stats::no_provider_mode()
                     || crate::mac_desktop::root().is_none()
@@ -970,6 +1103,11 @@ mod tests {
     mod transfers {
         use super::*;
         include!("project_context/transfer_tests.rs");
+    }
+
+    mod dispatch {
+        use super::*;
+        include!("project_context/dispatch_tests.rs");
     }
 
     struct Fixture {
@@ -1369,9 +1507,9 @@ mod tests {
         let mut f = Fixture::new()?;
         let book = json!({"schema":1,"sessions":[{
             "id":"dsh-s1","title":"重复标题","agent":"dsh","projectId":1,"cwd":"/synthetic",
-            "createdAt":1,"nativeSessionId":"native-a","turns":[{"request":"r1","prompt":"question",
+            "createdAt":1,"nativeSessionId":"native-a","turns":[{"request":"rt-1","prompt":"question",
                 "state":"completed","cancelRegistered":false,"reconciled":false,"outcome":{
-                    "runtimeId":"rt","sessionId":"native-a","requestId":"r1","jsonRpcId":1,
+                    "runtimeId":"rt","sessionId":"native-a","requestId":"rt-1","jsonRpcId":1,
                     "text":"执行结果。其余历史。","stopReason":"end_turn","businessResult":"text",
                     "usageUpdates":[],"textChunks":1,"permissionRequested":false,"stopConfirmed":false
                 }}]},{

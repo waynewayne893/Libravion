@@ -428,8 +428,11 @@ const crossHostCases = ['dsh', 'codex', 'home'].flatMap(latest =>
 for (const first of ['dsh', 'codex']) crossHostCases.push({ latest: 'dsh', first, previewProject: 1 })
 crossHostCases.push({ latest: 'existing', first: 'codex', previewProject: 1 })
 function handoffFor(agentId, modelId, text) {
+  const route = agentId === 'codex'
+    ? { runtimeId: 'fixture', catalogEpoch: 1, effort: 'high' }
+    : { runtimeId: 'rt-dsh', catalogEpoch: null, effort: 'high' }
   return {
-    projectId: 1, destination: { agentId, modelId, text },
+    projectId: 1, destination: { agentId, modelId, text, route },
     items: [{ id: 'record', version: 2 }], ticket: 'synthetic-confirmation',
     preview: '【Libravion · 项目交接 v1】\n已确认：保留中文标题\n' + text,
   }
@@ -446,7 +449,7 @@ for (const { latest, first, previewProject, transfer } of crossHostCases) {
     const api = globalThis.__TAURI_INTERNALS__
     const original = api.invoke
     const gates = { dsh: Promise.withResolvers(), codex: Promise.withResolvers() }
-    const sent = [], focused = [], writes = [], redemptions = []
+    const sent = [], focused = [], writes = [], redemptions = [], codexTurns = []
     const packet = transfer ? handoffFor('deepseek-harness', 'ds', 'B') : undefined
     directory = fixture()
     project = previewProject
@@ -482,7 +485,10 @@ for (const { latest, first, previewProject, transfer } of crossHostCases) {
         project = args.edit.project
         selected = 5
         writes.push('codex')
-        return snapshot()
+        return { ...snapshot(), turns: [] }
+      }
+      if (cmd === 'workspace' && !args.edit && selected === 5) {
+        return { ...snapshot(), turns: structuredClone(codexTurns) }
       }
       if (cmd === 'workspace' && args.edit?.kind === 'select') writes.push('select')
       if (cmd === 'project_context_request') {
@@ -492,6 +498,8 @@ for (const { latest, first, previewProject, transfer } of crossHostCases) {
       }
       if (cmd === 'send_text') {
         sent.push(['codex', args.session, args.prompt])
+        codexTurns.push({ id: 5, prompt: args.prompt, reply: 'OK', requestId: args.requestId, state: 'completed',
+          runtimeId: args.runtimeId, model: args.model, threadId: 'thread-5', turnId: 'turn-5' })
         return null
       }
       if (cmd === 'native_preview_request') {
@@ -576,7 +584,7 @@ for (const { latest, first, previewProject, transfer } of crossHostCases) {
   })
 }
 
-for (const outcome of ['stream', 'login', 'lost', 'handoff', 'retyped', 'handoff-rejected', 'handoff-navigated']) {
+for (const outcome of ['stream', 'login', 'lost', 'handoff', 'retyped', 'handoff-rejected', 'handoff-navigated', 'foreign-ack']) {
   test('B1 first message keeps the correct receipt and draft: ' + outcome, async () => {
     const api = globalThis.__TAURI_INTERNALS__
     const original = api.invoke
@@ -638,7 +646,8 @@ for (const outcome of ['stream', 'login', 'lost', 'handoff', 'retyped', 'handoff
       emit(1, 'turn.started')
       emit(2, 'text.delta', { itemId: 'a', text: '流式' })
       await gate.promise
-      turns.push({ id: 1, prompt: args.prompt, reply: '流式回复', requestId: args.requestId, state: 'completed' })
+      turns.push({ id: 1, prompt: args.prompt, reply: '流式回复', requestId: args.requestId, state: 'completed',
+        runtimeId: args.runtimeId, model: args.model, threadId: 'thread', turnId: outcome === 'foreign-ack' ? 'other-turn' : 'turn' })
       emit(3, 'turn.completed')
     }
     try {
@@ -665,6 +674,7 @@ for (const outcome of ['stream', 'login', 'lost', 'handoff', 'retyped', 'handoff
       }
       assert.equal(calls.length, 1)
       assert.equal(calls[0].prompt, message)
+      if (outcome === 'foreign-ack') await act(async () => gate.resolve())
       if (outcome === 'stream' || outcome === 'handoff' || outcome === 'retyped') {
         const live = shell().codexView
         assert.equal(live.draft, '')
@@ -683,7 +693,10 @@ for (const outcome of ['stream', 'login', 'lost', 'handoff', 'retyped', 'handoff
         assert.equal(shell().codexView.draft, prompt)
         assert.match(shell().codexView.notice, outcome === 'login' ? /未发送.*官方账号登录/ : /未收到发送确认/)
         assert.equal(shell().execution.stage, outcome === 'login' ? 'notSent' : 'unknown')
-        if (outcome === 'lost') assert.equal(shell().codexView.canSend, false)
+        if (outcome === 'lost' || outcome === 'foreign-ack') assert.equal(shell().codexView.canSend, false)
+        if (outcome === 'foreign-ack') {
+          assert.equal(shell().codexView.messages.some(message => message.text === '流式回复'), false)
+        }
       }
       assert.equal(calls.length, 1)
     } finally {

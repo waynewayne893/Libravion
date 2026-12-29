@@ -1,6 +1,6 @@
 import { grokRuntimeVerified } from './productAgents.ts'
 import type { AgentCapabilityManifest } from './agentCapability'
-import type { PreviewSnapshot } from './nativePreviewModel'
+import { PREVIEW_STORAGE_NOTICE, type PreviewSnapshot } from './nativePreviewModel.ts'
 import {
   agentReadiness, authAgentKeyFor, codexUsageLines, GROK_IDENTITY_UNKNOWN, formatStamp, isStale,
   type AccountRow, type AgentAuthSnapshot, type CodexAccountSnapshot, type RuntimeEvidence,
@@ -39,7 +39,7 @@ export function describeConnection(row: AccountRow, host: AccountHost, auth: Age
       discovered: cli ? '可发现' : '未知',
       connection: handshake ? '已握手' : verified && state?.connecting ? '正在连接' : '未知',
       authorization: '未知', run: '受限',
-      reason: offline ? null : handshake ? GROK_IDENTITY_UNKNOWN : '尚未核实旧版运行时与登录身份。',
+      reason: preview?.storeError ? PREVIEW_STORAGE_NOTICE : offline ? null : handshake ? GROK_IDENTITY_UNKNOWN : '尚未核实旧版运行时与登录身份。',
       historical: auth?.agents['cursor-agent']?.auth?.status === 'signedIn',
       sourceLabel: '本机安装与协议核对', hasUsage: false, refreshOnly: true,
       discoveryNote: cli ? '已发现命令行工具。安装记录不代表账户授权。' : null, models: [] as string[],
@@ -93,7 +93,8 @@ export function describeConnection(row: AccountRow, host: AccountHost, auth: Age
   const run = offline ? '受限' : missing ? '未知'
     : restricted ? '受限' : busy ? '忙碌' : runnable ? '可运行' :
     connected === false || readiness.auth === 'signedOut' || readiness.quota === 'exhausted' ? '暂不可用' : '未知'
-  const reason = offline ? null
+  const reason = !codex && preview?.storeError ? PREVIEW_STORAGE_NOTICE
+    : offline ? null
     : !codex && !state ? '尚未取得本机检测结果。'
     : available === false ? '本机未发现可用入口，请检查安装和运行环境。'
     : missing ? '入口尚未确认，请重新核对。'
