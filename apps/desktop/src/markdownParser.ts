@@ -35,6 +35,15 @@ function isSafeHref(href: string): boolean {
 
 // --------------------------------------------------------------- inline
 
+// Only ASCII punctuation can be escaped (CommonMark). A backslash before
+// anything else stays in the text: a formula such as \hat{x} has to arrive
+// as it was written, not lose its command to the escape.
+function isAsciiPunctuation(char: string) {
+  const code = char.charCodeAt(0)
+  return (code >= 0x21 && code <= 0x2f) || (code >= 0x3a && code <= 0x40) ||
+    (code >= 0x5b && code <= 0x60) || (code >= 0x7b && code <= 0x7e)
+}
+
 function pushText(items: Inline[], value: string) {
   if (!value) return
   const last = items.at(-1)
@@ -58,8 +67,14 @@ export function parseInline(text: string): Inline[] {
   while (index < text.length) {
     const char = text[index]!
     if (char === '\\' && index + 1 < text.length) {
-      buffer += text[index + 1]
-      index += 2
+      const next = text[index + 1]!
+      if (isAsciiPunctuation(next)) {
+        buffer += next
+        index += 2
+        continue
+      }
+      buffer += char
+      index += 1
       continue
     }
     if (char === '`') {

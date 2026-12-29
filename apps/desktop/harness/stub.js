@@ -478,6 +478,35 @@ if (WIDE_CONTENT) {
   })
 }
 
+// Dev-only: an answer that carries formulas, so the state of the formula
+// rendering is visible in the evidence instead of assumed. Opt-in and inert
+// by default, so the delivered visual matrix stays reproducible.
+const MATH_CONTENT = new URLSearchParams(window.location.search).get('math') === '1'
+
+if (MATH_CONTENT) {
+  workspace.turns.push({
+    id: 190001,
+    prompt: '把回归的闭式解写成公式',
+    reply: [
+      '最小二乘的闭式解是 $\\hat{\\beta} = (X^\\top X)^{-1} X^\\top y$，其中 $X$ 是设计矩阵。',
+      '',
+      '$$',
+      '\\hat{\\beta} = (X^\\top X)^{-1} X^\\top y',
+      '$$',
+      '',
+      '残差平方和记作 $\\sum_{i=1}^{n} (y_i - \\hat{y}_i)^2$。',
+    ].join('\n'),
+    model: 'gpt-6.3-astra',
+    requestedEffort: 'high',
+    effectiveEffort: 'high',
+    runtimeId: catalog.runtimeId,
+    requestId: 'req-harness-math',
+    threadId: 'thread-harness-1',
+    turnId: 'turn-harness-math',
+    state: 'completed',
+  })
+}
+
 // The host always reports the session directory
 // (src-tauri/src/session_lifecycle.rs), and the shell reads it to decide
 // which surface to open. Without it the harness never reaches a conversation.
