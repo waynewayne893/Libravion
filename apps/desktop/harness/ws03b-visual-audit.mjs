@@ -617,6 +617,27 @@ try {
       scope: '.project-repository',
     },
     {
+      name: 'settingsSecurity',
+      url: '/harness/index.html',
+      open: `(async () => {\n  const profile = document.querySelector('#agent-dock-profile');\n  if (!profile) return false;\n  profile.click();\n  await new Promise(r => setTimeout(r, 450));\n  const settings = document.querySelector('.alpha2-dock-profile-settings');\n  if (!settings) return false;\n  settings.click();\n  await new Promise(r => setTimeout(r, 700));\n  const tab = [...document.querySelectorAll('.alpha2-settings-nav button')].find(b => ((b.querySelector('span') || {}).textContent || '').trim() === "安全与权限");\n  if (!tab) return false;\n  tab.click();\n  await new Promise(r => setTimeout(r, 700));\n  return true;\n})()`,
+      ready: '.alpha2-settings-body',
+      scope: '.alpha2-settings-body',
+    },
+    {
+      name: 'settingsDiagnostics',
+      url: '/harness/index.html',
+      open: `(async () => {\n  const profile = document.querySelector('#agent-dock-profile');\n  if (!profile) return false;\n  profile.click();\n  await new Promise(r => setTimeout(r, 450));\n  const settings = document.querySelector('.alpha2-dock-profile-settings');\n  if (!settings) return false;\n  settings.click();\n  await new Promise(r => setTimeout(r, 700));\n  const tab = [...document.querySelectorAll('.alpha2-settings-nav button')].find(b => ((b.querySelector('span') || {}).textContent || '').trim() === "诊断（开发者）");\n  if (!tab) return false;\n  tab.click();\n  await new Promise(r => setTimeout(r, 700));\n  return true;\n})()`,
+      ready: '.alpha2-settings-body',
+      scope: '.alpha2-settings-body',
+    },
+    {
+      name: 'macResources',
+      url: '/harness/index.html?host=mac',
+      open: `(async () => {\n  const b = [...document.querySelectorAll('nav.workbench-links button')].find(x => x.getAttribute('aria-label') === '本机资源');\n  if (!b) return false;\n  b.click();\n  await new Promise(r => setTimeout(r, 1100));\n  return true;\n})()`,
+      ready: '.local-resources',
+      scope: '.local-resources',
+    },
+    {
       name: 'relay',
       url: '/harness/index.html',
       open: `(async () => {\n  const project = [...document.querySelectorAll('.alpha2-project-row')].find(x => { const t = x.getAttribute('title'); return t && t !== '独立会话' });\n  if (!project) return false;\n  project.click();\n  await new Promise(r => setTimeout(r, 1000));\n  const toggle = document.querySelector('.workflow-panel .wf-toggle');\n  if (toggle && toggle.getAttribute('aria-expanded') !== 'true') { toggle.click(); await new Promise(r => setTimeout(r, 900)); }\n  const relay = [...document.querySelectorAll('.workflow-panel button')].find(b => (b.textContent || '').includes('任务接续卡'));\n  if (!relay) return false;\n  relay.click();\n  await new Promise(r => setTimeout(r, 1100));\n  return true;\n})()`,
@@ -719,6 +740,9 @@ try {
     'contrastActivityDark', 'contrastActivityLight', 'contrastSearchDark', 'contrastSearchLight',
     'contrastMacProjectDark', 'contrastMacProjectLight', 'contrastMacTerminalDark', 'contrastMacTerminalLight',
     'contrastRelayDark', 'contrastRelayLight', 'contrastStopReviewDark', 'contrastStopReviewLight',
+    'contrastSettingsSecurityDark', 'contrastSettingsSecurityLight',
+    'contrastSettingsDiagnosticsDark', 'contrastSettingsDiagnosticsLight',
+    'contrastMacResourcesDark', 'contrastMacResourcesLight',
     'contrastMacRepositoryDark', 'contrastMacRepositoryLight',
     'contrastOrganizationDark', 'contrastOrganizationLight',
   ]
