@@ -498,6 +498,8 @@ try {
   assert.notEqual(kbSearch.second, kbSearch.first, 'the arrow key moves the selection')
   assert.equal(kbSearch.third, kbSearch.first, 'the arrow key moves back')
   assert.equal(kbSearch.closed, true, 'Escape closes the palette')
+  assert.ok(kbSearch.focusReturned && kbSearch.focusReturned !== 'BODY',
+    'Escape gives the focus back to a control, not to nothing')
   await evalJson(`(() => {
     const b = [...document.querySelectorAll('.alpha2-side-actions-row button')].find(x => (x.textContent || '').includes('搜索'));
     if (b) b.click();
@@ -575,6 +577,7 @@ try {
   const workbenchSurfaces = [
     {
       name: 'inbox',
+      url: '/harness/index.html',
       open: `(() => { const b = [...document.querySelectorAll('.alpha2-side-actions-row button')].find(x => x.textContent.includes('收件箱')); if (b) b.click(); return !!b })()`,
       ready: '.alpha2-overlay',
       scope: '.alpha2-palette',
