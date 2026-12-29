@@ -838,25 +838,30 @@ mod tests {
 
     #[test]
     fn short_mac_status_poll_does_not_veto_quit_but_busy_or_connecting_must() {
-        for (hold, connecting, accepted) in [(12, false, true), (12, true, false)] {
+        // A wall-clock sleep can overshoot the entire 80 ms budget on a
+        // loaded runner. Advance only the clock and keep the real ledger lock.
+        for (hold, connecting, accepted) in [(12, false, true), (12, true, false), (84, false, false)] {
             let (_data, host) = isolated();
-            let (started, ready) = std::sync::mpsc::sync_channel(0);
-            let observed = std::thread::scope(|threads| {
-                threads.spawn(|| {
-                    let mut state = host.inner.lock().unwrap();
-                    if connecting {
-                        state.connecting.insert(AGENT.key().into());
+            let mut state = host.inner.lock().unwrap();
+            if connecting {
+                state.connecting.insert(AGENT.key().into());
+            }
+            let _ = host.mac_lifecycle(&state, AGENT, |_| panic!("idle status cannot probe"));
+            let mut poll = Some(state);
+            let clock = std::cell::Cell::new(Duration::ZERO);
+            let observed = host.close_with_clock(
+                || clock.get(),
+                |step| {
+                    assert_eq!(step, Duration::from_millis(4));
+                    clock.set(clock.get() + step);
+                    assert!(clock.get() <= Duration::from_millis(80));
+                    if clock.get() >= Duration::from_millis(hold) {
+                        drop(poll.take());
                     }
-                    // Same current host lock as the read-only lifecycle poll.
-                    let _ =
-                        host.mac_lifecycle(&state, AGENT, |_| panic!("idle status cannot probe"));
-                    started.send(()).unwrap();
-                    std::thread::sleep(Duration::from_millis(hold));
-                    drop(state);
-                });
-                ready.recv().unwrap();
-                host.close()
-            });
+                },
+            );
+            assert_eq!(clock.get(), Duration::from_millis(hold.min(80)));
+            drop(poll);
             assert_eq!(observed, accepted, "hold={hold} connecting={connecting}");
             assert_eq!(host.inner.lock().unwrap().closed, accepted);
         }
