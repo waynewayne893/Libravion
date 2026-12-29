@@ -162,6 +162,54 @@ test('goal planning comes from the host and starting an underfunded graph remain
   assert.equal(ui.button('保存草稿').props.disabled, false)
 })
 
+for (const choice of ['default', 'independent', 'undo', 'edit', 'invalid']) {
+  test('parallel suggestions keep ordered inputs until reviewed in the editor · ' + choice, async t => {
+    const original = structuredClone(templates[2])
+    original.nodes[2].dependsOn.push('support')
+    original.policy.maxAgentTurns = 2
+    const parallelItems = choice === 'invalid' ? ['question', 'oppose'] : ['support', 'oppose']
+    let stored
+    const ui = await mount(t, req => {
+      if (req.op === 'list') return []
+      if (req.op === 'propose') return { definition: original, reasons: ['核对原始清单'], parallelItems }
+      if (req.op === 'save') return (stored = fixture(req.definition))
+      if (req.op === 'read') return stored
+      assert.fail('unexpected action ' + req.op)
+    })
+    await ui.click(/^工作流/)
+    await ui.input('想完成什么？', original.goal)
+    await ui.click('生成建议计划')
+    const label = '确认清单各项互不依赖'
+    const control = () => ui.all('input').find(node => node.props['aria-label'] === label)
+    if (choice === 'invalid') {
+      assert.equal(control(), undefined)
+      assert.match(ui.text(), /暂时无法生成建议/)
+      return
+    }
+    assert.equal(control().props.checked, false)
+    assert.ok(ui.text().includes(original.nodes[2].goal))
+    if (choice === 'edit') {
+      await ui.input('工作流目标', '要求按顺序研究')
+      assert.equal(control(), undefined)
+    } else if (choice !== 'default') {
+      await ui.input(label, true)
+      assert.equal(control().props.checked, true)
+      if (choice === 'undo') await ui.input(label, false)
+    }
+    assert.equal(ui.calls.length, 2)
+    await ui.click('保存草稿')
+    const { definition } = stored
+    const parallel = choice === 'independent'
+    assert.equal(definition.policy.parallel, parallel ? 2 : 1)
+    assert.equal(definition.policy.maxAgentTurns, 2)
+    assert.equal(definition.policy.delegation ?? false, false)
+    assert.deepEqual(definition.nodes[2].dependsOn, parallel ? ['question'] : ['question', 'support'])
+    assert.deepEqual(definition.nodes[3].dependsOn, ['support', 'oppose'])
+    assert.deepEqual(original.nodes[2].dependsOn, ['question', 'support'])
+    assert.equal(Object.hasOwn(definition, 'parallelItems'), false)
+  })
+}
+
 test('manual completion and approval evidence stay bound to node and revision, rejection requires a reason', async t => {
   let flow = fixture()
   const ui = await mount(t, req => {

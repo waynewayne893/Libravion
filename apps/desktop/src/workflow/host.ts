@@ -97,6 +97,14 @@ export async function propose(projectId: number, goal: string) {
   const proposal = await ask<Proposal>(projectId, { op: 'propose', goal })
   checkDefinition(proposal.definition)
   check(texts(proposal.reasons))
+  if (proposal.parallelItems !== undefined) {
+    const items = proposal.parallelItems
+    const tasks = proposal.definition.nodes.filter(node => node.kind === 'agent')
+    check(texts(items) && items.length >= 2 && items.length <= 6 &&
+      tasks.length === items.length && proposal.definition.policy.parallel === 1 &&
+      tasks.every((node, i) => node.id === items[i] && !node.blindPeer &&
+        (i === 0 || node.dependsOn.includes(items[i - 1]!))))
+  }
   return proposal
 }
 

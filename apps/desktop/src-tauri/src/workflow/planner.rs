@@ -81,7 +81,10 @@ pub(super) fn propose(goal: String) -> Result<Value> {
         "delete", "release",
     ]);
     let listed = steps(&goal);
-    let parallel = !listed.is_empty()
+    // Free text (including quotes and constraints later in the goal) cannot
+    // grant independence. Offer an editable alternative, never remove an
+    // edge in the draft returned to old or new clients.
+    let offer_parallel = !listed.is_empty()
         && lower.lines().next().is_some_and(|line| {
             line.split(['，', ',', '。', ':', '：']).any(|part| matches!(
                 part.trim(), "分别并行" | "并行处理" | "并行完成" | "in parallel" | "run in parallel"
@@ -196,15 +199,15 @@ pub(super) fn propose(goal: String) -> Result<Value> {
             item.depends_on = base.clone();
             item.context = common.clone();
             item.role = Some(Role::Executor);
-            if !parallel && index > 0 {
+            if index > 0 {
                 item.depends_on.push(results[index - 1].clone());
             }
             nodes.push(item);
             results.push(id);
         }
         reasons.push(
-            if parallel {
-                "按明示的并行清单分支。请先核对资料范围和共享资源冲突。"
+            if offer_parallel {
+                "清单提到了并行。默认保留顺序和上一步成果，请核对全部约束后决定是否移除依赖。"
             } else {
                 "按清单顺序规划，避免未授权并行或同时改动同一资源。前一项结果会交给下一项。"
             }
@@ -251,7 +254,7 @@ pub(super) fn propose(goal: String) -> Result<Value> {
         goal,
         nodes,
         policy: Policy {
-            parallel: if parallel { 2 } else { 1 },
+            parallel: 1,
             max_agent_turns: results.len() as u8,
             max_retries: 0,
             ttl_minutes: 120,
@@ -260,5 +263,9 @@ pub(super) fn propose(goal: String) -> Result<Value> {
         },
     };
     validate(&def)?;
-    Ok(json!({"definition":def,"reasons":reasons}))
+    let mut proposal = json!({"definition":def,"reasons":reasons});
+    if offer_parallel {
+        proposal["parallelItems"] = json!(results);
+    }
+    Ok(proposal)
 }

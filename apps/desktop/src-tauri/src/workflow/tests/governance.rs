@@ -241,10 +241,30 @@ fn v13_upgrade_preserves_legacy_run_pauses_and_rolls_back_on_invalid_tables() ->
 }
 
 #[test]
+fn a_heading_cannot_drop_dependencies_or_override_later_constraints() -> Result<()> {
+    let st = fixture()?;
+    for goal in [
+        "并行处理：\n1. 汇总研究证据\n2. 等第一项完成后依据其结论建模",
+        "Run in parallel:\n1. Collect observations\n2. Derive estimates from the results of step 1.",
+        "研究，分别并行\n1. 整理样本\n2. 核对来源\n前一份结果是第二项必需的材料。",
+    ] {
+        let proposal = send(&st, json!({"op":"propose","goal":goal}), T)?;
+        let def: Definition = serde_json::from_value(proposal["definition"].clone())?;
+        assert_eq!(def.goal, goal);
+        assert_eq!(def.policy.parallel, 1);
+        let last = def.nodes.iter().find(|node| node.id == "work-2").unwrap();
+        assert!(last.depends_on.iter().any(|dep| dep == "work-1"));
+    }
+    assert_eq!(send(&st, json!({"op":"list"}), T)?, json!([]));
+    Ok(())
+}
+
+#[test]
 fn ordered_lists_use_explicit_dependencies_and_parallelism_is_only_a_draft() -> Result<()> {
     let st = fixture()?;
     for (prefix, parallel) in [
         ("研究，分别并行", true),
+        ("Run in parallel:", true),
         ("禁止并行处理", false),
         ("不能并行处理", false),
         ("不要使用并行处理", false),
@@ -264,10 +284,16 @@ fn ordered_lists_use_explicit_dependencies_and_parallelism_is_only_a_draft() -> 
             .filter(|s| s.kind == model::Kind::Agent)
             .collect::<Vec<_>>();
         assert_eq!(workers.len(), 3);
-        assert_eq!(def.policy.parallel, if parallel { 2 } else { 1 });
+        assert_eq!(def.policy.parallel, 1);
+        if parallel {
+            assert_eq!(plan["parallelItems"], json!(["work-1", "work-2", "work-3"]));
+        } else {
+            assert!(plan.get("parallelItems").is_none());
+        }
         assert_eq!(def.policy.max_agent_turns, 3);
         assert!(!def.policy.delegation);
-        assert_eq!(workers[1].depends_on.contains(&workers[0].id), !parallel);
+        assert!(workers[1].depends_on.contains(&workers[0].id));
+        assert!(workers[2].depends_on.contains(&workers[1].id));
         assert_eq!(workers[2].context, prefix);
         assert_eq!(workers[2].goal, "来源核对");
         assert!(workers.iter().all(|n| n.agent.is_none()));

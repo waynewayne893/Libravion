@@ -75,7 +75,7 @@ export type Flow = Summary & {
   controls: Array<'start' | 'pause' | 'resume' | 'stop' | 'delete'>
 }
 export type Ref = { id: number; revision: number }
-export type Proposal = { definition: Definition; reasons: string[] }
+export type Proposal = { definition: Definition; reasons: string[]; parallelItems?: string[] }
 export type Destination = { runtimeId: string; model: string; effort: string | null; catalogEpoch: number | null }
 export type WorkflowBinding = { projectId: number; flow: Ref; nodeId: string; digest: string; reviewedInputs?: string }
 export type SessionChoice = { id: string; agent: Agent; title: string; available: boolean; reason: string; target?: Destination }

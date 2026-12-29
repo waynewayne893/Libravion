@@ -106,7 +106,20 @@ function NodeEditor({ projectId, nodes, node, update, remove, pair }: {
   </section>
 }
 
+// Only the original generated list can opt in. Preserve all scope,
+// approval and review edges. Edits make the one-click shortcut expire.
+function independentList({ prior, definition, parallelItems }: Draft): Definition | null {
+  if (prior || !parallelItems) return null
+  const nodes = definition.nodes.map(node => {
+    const index = parallelItems.indexOf(node.id)
+    if (index <= 0 || node.kind !== 'agent') return node
+    return { ...node, dependsOn: node.dependsOn.filter(id => id !== parallelItems[index - 1]) }
+  })
+  return { ...definition, nodes, policy: { ...definition.policy, parallel: 2 } }
+}
+
 export function Editor({ projectId, draft, onSaved, onCancel }: EditorProps) {
+  const [independent] = useState(() => independentList(draft))
   const [def, setDef] = useState(draft.definition)
   const [selected, setSelected] = useState(def.nodes[0]!.id)
   const [discard, setDiscard] = useState(false)
@@ -189,6 +202,19 @@ export function Editor({ projectId, draft, onSaved, onCancel }: EditorProps) {
       {draft.reasons.map((item, i) => <p key={i}>{item}</p>)}
     </div>}
     <fieldset className="wf-stack" disabled={saving}>
+      {independent && (def === draft.definition || def === independent) && <div className="wf-note">
+        <label className="wf-check">
+          <input type="checkbox" aria-label="确认清单各项互不依赖" checked={def === independent}
+            onChange={e => {
+              setDef(e.target.checked ? independent : draft.definition)
+              setDiscard(false)
+              setError('')
+            }} />
+          我已核对清单，各项互不依赖，也不会争用同一资源
+        </label>
+        <small>勾选后最多并行两项，清单各项不再接收上一项成果。修改草稿后可在节点中逐项调整依赖。</small>
+        <ol>{nodes.filter(node => node.kind === 'agent').map(node => <li key={node.id}>{node.goal}</li>)}</ol>
+      </div>}
       <TextField label="工作流名称" value={def.name} limit={limits.name} onChange={name => patch({ name })} />
       <TextField label="工作流目标" rows={2} value={def.goal} limit={limits.goal} onChange={goal => patch({ goal })} />
       <section className="lr-card wf-stack" aria-label="权限与预算">
