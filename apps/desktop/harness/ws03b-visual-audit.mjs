@@ -167,6 +167,15 @@ try {
       return 'none';
     })()`)
     await sleep(240)
+    // A surface moves for a moment after the theme changes: the colours
+    // transition over 120 milliseconds. A reading taken in that moment
+    // still belongs to the old theme, which is how the accounts page was
+    // reported as unreadable in light. The transition only advances when
+    // the engine paints a frame, and a headless page paints when it is
+    // asked for one, so the run asks for a frame, waits, and asks again.
+    await send('Page.captureScreenshot', { format: 'png' })
+    await evalJson(`new Promise(resolve => setTimeout(resolve, 300))`)
+    await send('Page.captureScreenshot', { format: 'png' })
     const now = await evalJson(`document.documentElement.dataset.theme || 'dark'`)
     assert.equal(now, theme, `the theme did not switch to ${theme} (control: ${switched})`)
   }
@@ -253,7 +262,14 @@ try {
       if (!front) continue;
       const back = bg(el);
       const ink = { r: front.r * front.a + back.r * (1 - front.a), g: front.g * front.a + back.g * (1 - front.a), b: front.b * front.a + back.b * (1 - front.a) };
-      rows.push({ selector: describe(el), text: own.slice(0, 36), ratio: cr(ink, back), size: cs.fontSize, color: cs.color });
+      rows.push({
+        selector: describe(el), text: own.slice(0, 36), ratio: cr(ink, back), size: cs.fontSize, color: cs.color,
+        // The tokens this element resolves, and the chain it sits in, so a
+        // colour that belongs to another theme can be traced.
+        resolved: { sub: cs.getPropertyValue('--sub').trim(), secondary: cs.getPropertyValue('--lr-text-secondary').trim(), link: cs.getPropertyValue('--lr-text-link').trim() },
+        chain: (() => { const out = []; for (let n = el.parentElement; n && n !== document.documentElement; n = n.parentElement) { const s = getComputedStyle(n); out.push(n.tagName.toLowerCase() + '.' + String(n.className || '').trim().split(/\s+/).slice(0, 2).join('.') + ' theme=' + (n.getAttribute('data-theme') || '-') + ' color=' + s.color + ' bg=' + s.backgroundColor); if (out.length >= 4) break } return out })(),
+
+      });
     }
     rows.sort((a, b) => a.ratio - b.ratio);
     // The placeholder of the composer is text as well, and a sweep of text
@@ -269,7 +285,15 @@ try {
         placeholder = { color: cs.color, ratio: cr(ink, back) };
       }
     }
-    return { scope: __SCOPE__, found: true, total: rows.length, below: rows.filter(row => row.ratio < 4.5).length, worst: rows.slice(0, 12), placeholder };
+    return {
+      scope: __SCOPE__, found: true, total: rows.length,
+      below: rows.filter(row => row.ratio < 4.5).length, worst: rows.slice(0, 12), placeholder,
+      // The theme and the tokens the measurement was taken in, so a reading
+      // that does not belong to the theme it claims can be seen.
+      theme: document.documentElement.dataset.theme || null,
+      tokenSecondary: getComputedStyle(document.documentElement).getPropertyValue('--lr-text-secondary').trim(),
+      tokenLink: getComputedStyle(document.documentElement).getPropertyValue('--lr-text-link').trim(),
+    };
   })()`
   const measureContrast = async scope => {
     const code = textContrastProbeCode.replace(/__SCOPE__/g, JSON.stringify(scope))
@@ -491,6 +515,63 @@ try {
     await setTheme('dark')
   }
 
+  // 6. The rest of the workbench surfaces. Each one is opened the way a
+  //    person opens it, and its text is measured in both themes.
+  const workbenchSurfaces = [
+    {
+      name: 'inbox',
+      open: `(() => { const b = [...document.querySelectorAll('.alpha2-side-actions-row button')].find(x => x.textContent.includes('收件箱')); if (b) b.click(); return !!b })()`,
+      ready: '.alpha2-overlay',
+      scope: '.alpha2-palette',
+    },
+    {
+      name: 'quota',
+      open: `(() => { const b = [...document.querySelectorAll('nav.workbench-links button')].find(x => x.getAttribute('aria-label') === '额度中心'); if (b) b.click(); return !!b })()`,
+      ready: '.quota-dialog',
+      scope: '.quota-dialog',
+    },
+    {
+      name: 'resources',
+      open: `(() => { const b = [...document.querySelectorAll('nav.workbench-links button')].find(x => x.getAttribute('aria-label') === '本机资源'); if (b) b.click(); return !!b })()`,
+      ready: '.local-resources',
+      scope: '.local-resources',
+    },
+    {
+      name: 'agents',
+      open: `(() => { const b = [...document.querySelectorAll('nav.workbench-links button')].find(x => x.getAttribute('aria-label') === 'Agent 与账户'); if (b) b.click(); return !!b })()`,
+      ready: '.agent-account-card',
+      scope: '.alpha2-content',
+    },
+    {
+      name: 'engineering',
+      url: '/harness/index.html?view=session',
+      ready: '.alpha2-stream',
+      open: `(() => { const b = [...document.querySelectorAll('.alpha2-topbar-right button')].find(x => x.textContent.includes('工程')); if (b) b.click(); return !!b })()`,
+      scope: '.eng-panel',
+    },
+  ]
+  for (const surface of workbenchSurfaces) {
+    const key = surface.name[0].toUpperCase() + surface.name.slice(1)
+    for (const theme of ['dark', 'light']) {
+      const themeKey = theme[0].toUpperCase() + theme.slice(1)
+      if (surface.url) {
+        await send('Page.navigate', { url: origin + surface.url })
+        await waitForSelector(surface.ready, surface.name)
+      }
+      await setTheme(theme)
+      const opened = await evalJson(surface.open)
+      if (!opened) {
+        report.checks['contrast' + key + themeKey] = { scope: surface.scope, found: false, opened: false, total: 0, below: 0 }
+        continue
+      }
+      await waitForSelector(surface.ready, surface.name)
+      report.checks['contrast' + key + themeKey] = await measureContrast(surface.scope)
+      if (theme === 'light') await snap('contrast-' + surface.name + '-light-1440')
+      await pressKey('Escape', 'Escape', 27)
+      await sleep(220)
+    }
+  }
+
   assert.equal(report.consoleErrors.length, 0, `Console errors: ${report.consoleErrors.join('; ')}`)
   assert.equal(report.checks.homeDark1695.theme, 'dark')
   assert.equal(report.checks.homeDark1440.theme, 'dark')
@@ -511,7 +592,13 @@ try {
   assert.match(report.checks.entryStateDark.primaryText, /连接 Agent/)
   assert.equal(report.checks.entryStateDark.primaryVisible, true)
   assert.deepEqual(report.checks.entryStateDark.cards, ['创建项目', '查找会话', '额度中心'])
-  for (const key of ['contrastHomeDark', 'contrastHomeLight', 'contrastSessionDark', 'contrastSessionLight', 'contrastSettingsDark', 'contrastSettingsLight']) {
+  const contrastKeys = [
+    'contrastHomeDark', 'contrastHomeLight', 'contrastSessionDark', 'contrastSessionLight',
+    'contrastSettingsDark', 'contrastSettingsLight', 'contrastInboxDark', 'contrastInboxLight',
+    'contrastQuotaDark', 'contrastQuotaLight', 'contrastResourcesDark', 'contrastResourcesLight',
+    'contrastAgentsDark', 'contrastAgentsLight', 'contrastEngineeringDark', 'contrastEngineeringLight',
+  ]
+  for (const key of contrastKeys) {
     const reading = report.checks[key]
     assert.equal(reading.found, true, key + ': the reading surface was not on the page')
     assert.equal(reading.below, 0, key + ': text below 4.5:1 -> ' +
