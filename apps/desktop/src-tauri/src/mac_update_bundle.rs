@@ -4,6 +4,7 @@
 //! extract, launch or give the archive a filesystem destination here.
 use flate2::bufread::GzDecoder;
 use plist::Value;
+use sha2::{Digest, Sha256};
 use std::io::{Cursor, Read};
 use tar::Archive;
 
@@ -12,6 +13,54 @@ const APP: &str = "Libravion.app/Contents/";
 const MAX_EXPANDED: u64 = 256 * 1024 * 1024;
 const MAX_PLIST: u64 = 64 * 1024;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum VerifyMode {
+    Install,
+    Rollback,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct LegacyRollbackRelease {
+    version: &'static str,
+    build: u64,
+    commit: &'static str,
+    archive_sha256: &'static str,
+}
+
+// Published pre-notices macOS ARM64 releases signed with the active updater
+// public key (SHA-256 30f25f24992516dcdd8e6ba9f488820b811a9a9467bd91263547f41ccd59bd90).
+// Allowed ONLY for explicit rollback with an exact (version, build, commit, archive_sha256)
+// match; forward installs always require the full 15-entry layout with bundled notices.
+const LEGACY_ROLLBACK_RELEASES: &[LegacyRollbackRelease] = &[
+    LegacyRollbackRelease {
+        version: "0.2.0-preview.12",
+        build: 440,
+        commit: "ab6aa0d5ef16d78880b8f60f3798a8ebc6aa1e5c",
+        archive_sha256: "c8398147d724a4301e2bcf56f8b89a36ca7f1088ffe730b00b58a5f6d1e6a5ac",
+    },
+    LegacyRollbackRelease {
+        version: "0.2.0-preview.10",
+        build: 429,
+        commit: "6da0dc18d746017f81e204cd9ddd737d3c139118",
+        archive_sha256: "1769aee3217b99fe7f45e3765b532260654a7190c159548d943dd3c55f4ef96d",
+    },
+    LegacyRollbackRelease {
+        version: "0.2.0-preview.7",
+        build: 424,
+        commit: "36fc88ed8d41b30ddb60560f1ff037ec0030a357",
+        archive_sha256: "6067084eff578fab173e69f95a314ac58156e46764b6652a9299b151c0595393",
+    },
+];
+
+fn sha256_lower_hex(bytes: &[u8]) -> String {
+    let digest = Sha256::digest(bytes);
+    let mut out = String::with_capacity(64);
+    for byte in digest {
+        out.push_str(&format!("{byte:02x}"));
+    }
+    out
+}
+
 pub(crate) fn verify(
     bytes: &[u8],
     version: &str,
@@ -19,12 +68,57 @@ pub(crate) fn verify(
     commit: &str,
     public_key: &str,
 ) -> Result<(), String> {
+    verify_with_allowlist(
+        bytes,
+        version,
+        build,
+        commit,
+        public_key,
+        VerifyMode::Install,
+        LEGACY_ROLLBACK_RELEASES,
+    )
+}
+
+pub(crate) fn verify_for_kind(
+    bytes: &[u8],
+    version: &str,
+    build: Option<u64>,
+    commit: &str,
+    public_key: &str,
+    kind: &str,
+) -> Result<(), String> {
+    let mode = match kind {
+        "install" => VerifyMode::Install,
+        "rollback" => VerifyMode::Rollback,
+        _ => return Err(MISMATCH.into()),
+    };
+    verify_with_allowlist(
+        bytes,
+        version,
+        build,
+        commit,
+        public_key,
+        mode,
+        LEGACY_ROLLBACK_RELEASES,
+    )
+}
+
+fn verify_with_allowlist(
+    bytes: &[u8],
+    version: &str,
+    build: Option<u64>,
+    commit: &str,
+    public_key: &str,
+    mode: VerifyMode,
+    legacy_allowlist: &[LegacyRollbackRelease],
+) -> Result<(), String> {
+    let build_num = build
+        .filter(|n| (1..=9_999_999_999).contains(n))
+        .ok_or(MISMATCH)?;
     let expected = Identity {
         version,
-        build: build
-            .filter(|n| (1..=9_999_999_999).contains(n))
-            .ok_or(MISMATCH)?
-            .to_string(),
+        build_num,
+        build: build_num.to_string(),
         commit,
         public_key,
     };
@@ -33,7 +127,9 @@ pub(crate) fn verify(
         || !commit
             .bytes()
             .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
-        || !expected.matches(bytes).unwrap_or(false)
+        || !expected
+            .matches(bytes, mode, legacy_allowlist)
+            .unwrap_or(false)
     {
         return Err(MISMATCH.into());
     }
@@ -42,17 +138,32 @@ pub(crate) fn verify(
 
 struct Identity<'a> {
     version: &'a str,
+    build_num: u64,
     build: String,
     commit: &'a str,
     public_key: &'a str,
 }
 
 impl Identity<'_> {
-    fn matches(&self, bytes: &[u8]) -> std::io::Result<bool> {
+    fn matches(
+        &self,
+        bytes: &[u8],
+        mode: VerifyMode,
+        legacy_allowlist: &[LegacyRollbackRelease],
+    ) -> std::io::Result<bool> {
+        let archive_sha256 = sha256_lower_hex(bytes);
+        let allow_legacy_9 = mode == VerifyMode::Rollback
+            && legacy_allowlist.iter().any(|r| {
+                r.version == self.version
+                    && r.build == self.build_num
+                    && r.commit == self.commit
+                    && r.archive_sha256 == archive_sha256
+            });
         // Mirror the app-only bundle accepted by verify-macos-dmg.py. Use raw
         // entries so a PAX path override cannot rename a verified member.
         let mut archive = Archive::new(GzDecoder::new(bytes).take(MAX_EXPANDED + 1));
         let mut seen = std::collections::BTreeSet::new();
+        let mut notice_entries: usize = 0;
         for entry in archive.entries()?.raw(true) {
             let mut entry = entry?;
             let header = entry.header();
@@ -67,18 +178,19 @@ impl Identity<'_> {
                 return Ok(false);
             }
             if header.entry_type().is_dir() {
-                if entry.size() != 0
-                    || !matches!(
-                        name,
-                        "Libravion.app/"
-                            | "Libravion.app/Contents/"
-                            | "Libravion.app/Contents/MacOS/"
-                            | "Libravion.app/Contents/Resources/"
-                            | "Libravion.app/Contents/Resources/Notices/"
-                            | "Libravion.app/Contents/_CodeSignature/"
-                    )
-                {
+                if entry.size() != 0 {
                     return Ok(false);
+                }
+                match name {
+                    "Libravion.app/"
+                    | "Libravion.app/Contents/"
+                    | "Libravion.app/Contents/MacOS/"
+                    | "Libravion.app/Contents/Resources/"
+                    | "Libravion.app/Contents/_CodeSignature/" => {}
+                    "Libravion.app/Contents/Resources/Notices/" => {
+                        notice_entries += 1;
+                    }
+                    _ => return Ok(false),
                 }
                 continue;
             }
@@ -101,15 +213,19 @@ impl Identity<'_> {
                         return Ok(false);
                     }
                 }
+                Some("Resources/Libravion.icns" | "_CodeSignature/CodeResources") => {
+                    if std::io::copy(&mut entry, &mut std::io::sink())? != size {
+                        return Ok(false);
+                    }
+                }
                 Some(
-                    "Resources/Libravion.icns"
-                    | "_CodeSignature/CodeResources"
-                    | "Resources/Notices/THIRD_PARTY_NOTICES.md"
+                    "Resources/Notices/THIRD_PARTY_NOTICES.md"
                     | "Resources/Notices/ACKNOWLEDGEMENTS.md"
                     | "Resources/Notices/KATEX-MIT-LICENSE.txt"
                     | "Resources/Notices/KATEX-FONTS-SIL-OFL-1.1.txt"
                     | "Resources/Notices/RUNTIME-FRONTEND-LICENSES.txt",
                 ) => {
+                    notice_entries += 1;
                     if std::io::copy(&mut entry, &mut std::io::sink())? != size {
                         return Ok(false);
                     }
@@ -117,16 +233,20 @@ impl Identity<'_> {
                 _ => return Ok(false),
             }
         }
-        // The approved packager emits six directories and nine regular
-        // files (including full third-party license notices). Finish the gzip
-        // checksum and reject concatenated archives.
+        // Current packager emits 6 directories and 9 regular files (including
+        // full third-party license notices). Pinned pre-notices published
+        // releases emit 5 directories and 4 regular files and are accepted
+        // exclusively in Rollback mode. Finish the gzip checksum and reject
+        // concatenated archives.
+        let layout_ok = (seen.len() == 15 && notice_entries == 6)
+            || (allow_legacy_9 && seen.len() == 9 && notice_entries == 0);
         let mut stream = archive.into_inner();
         let mut padding = Vec::new();
         stream
             .by_ref()
             .take(64 * 1024 + 1)
             .read_to_end(&mut padding)?;
-        Ok(seen.len() == 15
+        Ok(layout_ok
             && stream.limit() > 0
             && padding.len() <= 64 * 1024
             && padding.iter().all(|byte| *byte == 0)
@@ -267,6 +387,10 @@ mod tests {
     fn binding_checks_the_signed_payload_against_the_selected_release() {
         let bundle = sample("");
         verify(&bundle, VERSION, Some(7), COMMIT, KEY).unwrap();
+        verify_for_kind(&bundle, VERSION, Some(7), COMMIT, KEY, "install").unwrap();
+        verify_for_kind(&bundle, VERSION, Some(7), COMMIT, KEY, "rollback").unwrap();
+        assert!(verify_for_kind(&bundle, VERSION, Some(7), COMMIT, KEY, "unknown").is_err());
+        assert!(verify_for_kind(&bundle, VERSION, Some(7), COMMIT, KEY, "").is_err());
         for build in [None, Some(0), Some(8)] {
             assert!(verify(&bundle, VERSION, build, COMMIT, KEY).is_err());
         }
@@ -274,6 +398,168 @@ mod tests {
         assert!(verify(&bundle, VERSION, Some(7), &"b".repeat(40), KEY).is_err());
         assert!(verify(&bundle, VERSION, Some(7), COMMIT, "other-key").is_err());
         assert!(verify(&bundle, VERSION, Some(7), COMMIT, "").is_err());
+    }
+
+    fn sample_legacy_9(change: &str) -> Vec<u8> {
+        let mut archive = Builder::new(GzEncoder::new(Vec::new(), Compression::fast()));
+        let mut add = |name: &str, kind: EntryType, bytes: &[u8]| {
+            let mut header = Header::new_ustar();
+            header.set_path(name).unwrap();
+            header.set_size(bytes.len() as u64);
+            header.set_mode(0o755);
+            header.set_entry_type(kind);
+            header.set_cksum();
+            archive.append(&header, bytes).unwrap();
+        };
+        for name in [
+            "Libravion.app/",
+            APP,
+            "Libravion.app/Contents/MacOS/",
+            "Libravion.app/Contents/Resources/",
+            "Libravion.app/Contents/_CodeSignature/",
+        ] {
+            add(name, EntryType::Directory, b"");
+        }
+        if change == "partial_notice_dir" {
+            add("Libravion.app/Contents/Resources/Notices/", EntryType::Directory, b"");
+        }
+        let mut plist = Vec::new();
+        let mut info = plist::Dictionary::new();
+        for (key, value) in [
+            ("CFBundleIdentifier", "com.libravion.desktop.personal"),
+            ("CFBundleExecutable", "Libravion"),
+            ("CFBundlePackageType", "APPL"),
+            ("CFBundleVersion", "440"),
+            ("LibravionVersion", "0.2.0-preview.12"),
+            ("LibravionSourceCommit", COMMIT),
+        ] {
+            info.insert(key.into(), Value::String(value.into()));
+        }
+        Value::Dictionary(info).to_writer_xml(&mut plist).unwrap();
+        add(&format!("{APP}Info.plist"), EntryType::Regular, &plist);
+        let mut image = vec![0xcf, 0xfa, 0xed, 0xfe, 12, 0, 0, 1, 0, 0, 0, 0, 2, 0, 0, 0];
+        image.extend_from_slice(COMMIT.as_bytes());
+        image.extend_from_slice(KEY.as_bytes());
+        if change == "tampered" {
+            image.push(b'X');
+        }
+        add(&format!("{APP}MacOS/Libravion"), EntryType::Regular, &image);
+        add(
+            &format!("{APP}Resources/Libravion.icns"),
+            EntryType::Regular,
+            b"icon",
+        );
+        if change == "partial_notice_file" {
+            add(
+                &format!("{APP}Resources/Notices/KATEX-MIT-LICENSE.txt"),
+                EntryType::Regular,
+                b"license",
+            );
+        }
+        add(
+            &format!("{APP}_CodeSignature/CodeResources"),
+            EntryType::Regular,
+            b"seal",
+        );
+        archive.into_inner().unwrap().finish().unwrap()
+    }
+
+    #[test]
+    fn legacy_nine_entry_bundle_is_only_accepted_for_pinned_rollback() {
+        let legacy = sample_legacy_9("");
+        let digest = sha256_lower_hex(&legacy);
+        let leaked: &'static str = Box::leak(digest.into_boxed_str());
+        let allowlist = [LegacyRollbackRelease {
+            version: "0.2.0-preview.12",
+            build: 440,
+            commit: COMMIT,
+            archive_sha256: leaked,
+        }];
+
+        // Production allowlist rejects unpinned 9-entry archives for both modes.
+        assert!(verify_for_kind(&legacy, "0.2.0-preview.12", Some(440), COMMIT, KEY, "install").is_err());
+        assert!(verify_for_kind(&legacy, "0.2.0-preview.12", Some(440), COMMIT, KEY, "rollback").is_err());
+
+        // Even when pinned, 9-entry layout is rejected for forward install.
+        assert!(verify_with_allowlist(
+            &legacy,
+            "0.2.0-preview.12",
+            Some(440),
+            COMMIT,
+            KEY,
+            VerifyMode::Install,
+            &allowlist,
+        )
+        .is_err());
+
+        // Pinned 9-entry layout succeeds ONLY for rollback with exact identity and digest.
+        verify_with_allowlist(
+            &legacy,
+            "0.2.0-preview.12",
+            Some(440),
+            COMMIT,
+            KEY,
+            VerifyMode::Rollback,
+            &allowlist,
+        )
+        .unwrap();
+
+        // Any mismatch or tampering must fail closed.
+        assert!(verify_with_allowlist(
+            &legacy,
+            "0.2.0-preview.13",
+            Some(440),
+            COMMIT,
+            KEY,
+            VerifyMode::Rollback,
+            &allowlist,
+        )
+        .is_err());
+        assert!(verify_with_allowlist(
+            &legacy,
+            "0.2.0-preview.12",
+            Some(441),
+            COMMIT,
+            KEY,
+            VerifyMode::Rollback,
+            &allowlist,
+        )
+        .is_err());
+        assert!(verify_with_allowlist(
+            &legacy,
+            "0.2.0-preview.12",
+            Some(440),
+            &"b".repeat(40),
+            KEY,
+            VerifyMode::Rollback,
+            &allowlist,
+        )
+        .is_err());
+        assert!(verify_with_allowlist(
+            &legacy,
+            "0.2.0-preview.12",
+            Some(440),
+            COMMIT,
+            "other-key",
+            VerifyMode::Rollback,
+            &allowlist,
+        )
+        .is_err());
+        for change in ["tampered", "partial_notice_dir", "partial_notice_file"] {
+            assert!(
+                verify_with_allowlist(
+                    &sample_legacy_9(change),
+                    "0.2.0-preview.12",
+                    Some(440),
+                    COMMIT,
+                    KEY,
+                    VerifyMode::Rollback,
+                    &allowlist,
+                )
+                .is_err(),
+                "{change}"
+            );
+        }
     }
 
     #[test]

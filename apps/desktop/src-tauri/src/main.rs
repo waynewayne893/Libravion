@@ -588,12 +588,13 @@ async fn download_and_launch(
         .map_err(|_| "下载中断或更新包未通过签名校验。当前应用未更改，请检查网络后重新检查更新。".to_string())?;
     updates::verify_downloaded_bytes(&bytes, &info.sha256).map_err(|e| e.to_string())?;
     #[cfg(target_os = "macos")]
-    mac_update_bundle::verify(
+    mac_update_bundle::verify_for_kind(
         &bytes,
         &info.version,
         update.raw_json["platforms"]["darwin-aarch64"]["build"].as_u64(),
         &info.commit,
         &updates::configured_pubkey(),
+        kind,
     )?;
 
     // The hold has blocked new operations since before the download. Probe
