@@ -11,6 +11,8 @@ use rusqlite::{params, Connection, OptionalExtension};
 // program, not the tarball digest. Never execute a shim or a project copy.
 pub(crate) const VERSION: &str = "1.6.2";
 const KNOWN: &[(&str, &str)] = &[
+    // ARM64 agy 1.6.6, verified locally with the exact Google signing requirement.
+    ("1.6.6", "af5cb9c6a6a336a42dbaa3333a123dafc7f2bfc2403c030a88a95295007057fc"),
     // ARM64 agy 1.6.5, verified with the same Google signing requirement.
     ("1.6.5", "23261008e761db731c5537785fbd0352fa2b90bef97f63668d7b37a6f9d63b3b"),
     ("1.6.4", "13582618a5470511c1fdecfb77f725757076785defb807e6803a06413e43f926"),
