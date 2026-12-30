@@ -9,8 +9,8 @@ import type { AgentCapabilityManifest } from './agentCapability'
 import { hostUnavailable, type AccountHost } from './accountConnection.ts'
 import {
   agentReadiness, codexBillingSource, codexFailureDetail, codexOrdinaryQuota,
-  codexSpendCapped, codexWindowExpired, dshBillingView, formatPercent, isStale,
-  type AgentAuthSnapshot, type CodexAccountSnapshot, type QuotaBucket, type QuotaWindow,
+  codexSpendCapped, codexWindowExpired, dshBillingView, formatPercent, isStale, parseQuotaEvidence,
+  type AgentAuthSnapshot, type CodexAccountSnapshot, type QuotaBucket, type QuotaWindow, type RuntimeQuotaEvidence,
 } from './agentAccountModel.ts'
 
 export const QUOTA_AGENTS = [
@@ -44,6 +44,7 @@ export type QuotaView = {
   usage: Snapshot['usage'] | null
   allowed: boolean | null
   readBlock: string | null
+  evidence?: RuntimeQuotaEvidence
 }
 
 export function quotaAgent(id: unknown) {
@@ -176,6 +177,8 @@ export function previewQuota(id: Exclude<QuotaAgent, 'codex'>, host: QuotaHost, 
       typeof state.runtime === 'string' && !!state.runtime.trim()
     view.readBlock = allowed ? null : '请先连接已授权的个人运行时。'
     const readings = allowed ? antigravityWindows(state) : null
+    const agyEvidence = parseQuotaEvidence(state?.quota?.evidence)
+    if (agyEvidence) view.evidence = agyEvidence
     if (readings && state) {
       const sample = (state.quota.sampledAt ?? 0) * 1000
       const resets = readings.flatMap(bucket => bucket.reset === null ? [] :
@@ -246,6 +249,7 @@ export function codexQuota(input: QuotaInput): QuotaView {
     : runtime?.connected === true && !runtime.blocked ? '已连接' : '连接待确认'
   view.readBlock = readBlock(host, auth)
   const active = currentAccount(host, auth, snapshot, nowMs)
+  if (active?.evidence) view.evidence = active.evidence
   if (view.readBlock && (!active || host.codexBusy !== true)) {
     view.state = host.noProviderMode == null ? 'unavailable' : offline ? 'offline' :
       runtime?.connected === false ? 'disconnected' : 'unavailable'

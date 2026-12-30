@@ -69,6 +69,38 @@ export type TokenUsage = {
   failure: ReadFailure | null
 }
 /** Mirrors `agent_account.rs` (schema 1): what the host projects from three official reads. */
+export type RuntimeQuotaEvidence = {
+  observed: boolean
+  revision: number
+  refreshing: boolean
+  runtime: {
+    version: string | null
+    fingerprint: string | null
+    verified: boolean
+    evidence: string
+    source: string | null
+  }
+  account: {
+    status: string
+    evidence: string
+  }
+  quota: {
+    status: string
+    evidence: string
+    source: string | null
+  }
+  reset: {
+    evidence: string
+    resetCredits: number | null
+  }
+  updatedAt: {
+    sampledAt: number | null
+    ageSecs: number | null
+    fresh: boolean | null
+    evidence: string
+  }
+}
+
 export type CodexAccountSnapshot = {
   catalogEpoch?: number
   /** Local display generation only. Never accepted as an authorization. */
@@ -94,6 +126,7 @@ export type CodexAccountSnapshot = {
     failure: ReadFailure | null
   }
   usage: TokenUsage
+  evidence?: RuntimeQuotaEvidence
 }
 
 export type PartView = { state: string; label: string; detail: string; tone: Tone }
@@ -320,6 +353,49 @@ function parseBucket(value: unknown): QuotaBucket | null {
  * Accepts only the shape the host projects. Anything else is dropped, so a
  * receipt or a foreign object can never be presented as an account read.
  */
+export function parseQuotaEvidence(value: unknown): RuntimeQuotaEvidence | undefined {
+  if (!isObject(value) || !isObject(value['runtime']) || !isObject(value['account']) ||
+      !isObject(value['quota']) || !isObject(value['reset']) || !isObject(value['updatedAt'])) {
+    return undefined
+  }
+  const rt = value['runtime']
+  const ac = value['account']
+  const qt = value['quota']
+  const rs = value['reset']
+  const up = value['updatedAt']
+  return {
+    observed: value['observed'] === true,
+    revision: unsigned(value['revision']) ?? 0,
+    refreshing: value['refreshing'] === true,
+    runtime: {
+      version: optionalText(rt['version']),
+      fingerprint: optionalText(rt['fingerprint']),
+      verified: rt['verified'] === true,
+      evidence: optionalText(rt['evidence']) ?? 'unknown',
+      source: optionalText(rt['source']),
+    },
+    account: {
+      status: optionalText(ac['status']) ?? 'unknown',
+      evidence: optionalText(ac['evidence']) ?? 'unknown',
+    },
+    quota: {
+      status: optionalText(qt['status']) ?? 'unknown',
+      evidence: optionalText(qt['evidence']) ?? 'unknown',
+      source: optionalText(qt['source']),
+    },
+    reset: {
+      evidence: optionalText(rs['evidence']) ?? 'unknown',
+      resetCredits: unsigned(rs['resetCredits']),
+    },
+    updatedAt: {
+      sampledAt: timestamp(up['sampledAt']),
+      ageSecs: unsigned(up['ageSecs']),
+      fresh: optionalBoolean(up['fresh']),
+      evidence: optionalText(up['evidence']) ?? 'unknown',
+    },
+  }
+}
+
 export function parseCodexSnapshot(value: unknown): CodexAccountSnapshot | null {
   if (!isObject(value) || value['schema'] !== 1 || !isObject(value['account'])) return null
   if (!isObject(value['quota']) || !isObject(value['usage'])) return null
@@ -370,6 +446,7 @@ export function parseCodexSnapshot(value: unknown): CodexAccountSnapshot | null 
       longestStreakDays: unsigned(usage['longestStreakDays']),
       failure: parseFailure(usage['failure']),
     },
+    ...(parseQuotaEvidence(value['evidence']) ? { evidence: parseQuotaEvidence(value['evidence'])! } : {}),
   }
 }
 

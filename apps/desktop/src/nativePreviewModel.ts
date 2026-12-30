@@ -80,7 +80,7 @@ export type PreviewQuotaBucket = {
   usedPercent: number | null
   resetTime?: string | null
 }
-export type PreviewQuota = { status: string; runtimeId?: string; detail?: string | null; sampledAt?: number | null; buckets: PreviewQuotaBucket[] }
+export type PreviewQuota = { status: string; runtimeId?: string; detail?: string | null; sampledAt?: number | null; buckets: PreviewQuotaBucket[]; evidence?: Record<string, unknown> }
 export type PreviewHello = {
   protocolVersion: number
   agentName: string
