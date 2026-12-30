@@ -33,11 +33,20 @@ export function restoreLocation(snapshot: {
   try {
     const value = JSON.parse(localStorage.getItem(KEY) ?? 'null')
     if (value?.view === 'home') return home
-    if (value?.projectId === projectId && snapshot.session === null && value.view === 'session') {
+    if (snapshot.session === null && value?.view === 'session') {
       const { agent, id } = value.preview ?? {}
-      if (['dsh', 'antigravity', 'minimax-code', 'cursor-agent'].includes(agent) &&
+      const hintProject = value.projectId ?? null
+      // A session that belongs to no project is restored whatever the
+      // workspace is on: it is not part of any project, so there is no
+      // project to cross. A session of a project is restored only while
+      // the workspace is still on that project.
+      const withinProject = hintProject === null || hintProject === projectId
+      // The hosts a preview can run under. Codex is deliberately not here:
+      // a Codex conversation belongs to the database and is restored from
+      // there, not from a hint.
+      if (withinProject && ['dsh', 'antigravity', 'minimax-code', 'cursor-agent'].includes(agent) &&
           typeof id === 'string' && id.trim() && id.length <= 256) {
-        return { view: 'session', projectId, preview: { agent, id } }
+        return { view: 'session', projectId: hintProject, preview: { agent, id } }
       }
     }
   } catch { /* Ignore corrupt or unavailable presentation hints. */ }
