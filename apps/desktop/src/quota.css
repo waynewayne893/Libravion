@@ -1,4 +1,4 @@
-/* Deep Space Flight Deck · one scroll surface, shared light and dark tokens. */
+/* Meridian Atelier · one scroll surface, shared light and dark tokens. */
 dialog.quota-dialog {
   width: min(810px, calc(100vw - 32px));
   height: min(628px, calc(100dvh - 48px));
@@ -7,7 +7,7 @@ dialog.quota-dialog {
   border: 1px solid var(--lr-border-default);
   border-radius: var(--lr-radius-xl);
   box-shadow: var(--lr-elevation-modal);
-  font: 13px/1.55 var(--lr-font-sans);
+  font: var(--lr-type-13)/1.55 var(--lr-font-sans);
   font-variant-numeric: tabular-nums;
   overflow: hidden;
   overscroll-behavior: contain;
@@ -39,7 +39,7 @@ dialog.quota-dialog {
   border-bottom: 1px solid var(--lr-border-subtle);
 }
 
-.quota-header h2 { font-size: 15px; font-weight: 650; margin-right: auto; }
+.quota-header h2 { font-size: var(--lr-type-15); font-weight: 650; margin-right: auto; }
 .quota-header > svg { color: var(--lr-text-link); }
 .quota-dialog .quota-action, .quota-close {
   justify-content: center;
@@ -48,7 +48,7 @@ dialog.quota-dialog {
   border-radius: var(--lr-radius-md);
   border: 1px solid var(--lr-border-default);
   color: var(--lr-text-primary);
-  font-size: 12.5px;
+  font-size: var(--lr-type-12-5);
   font-weight: 500;
 }
 
@@ -72,6 +72,10 @@ dialog.quota-dialog {
   overscroll-behavior: contain;
 }
 
+/* The body of the dialog is a scroll surface: its ring is drawn inside, so
+   the dialog cannot cut it. */
+.quota-body:focus-visible { outline-offset: -2px; }
+
 .quota-agents {
   position: sticky;
   top: 0;
@@ -91,7 +95,7 @@ dialog.quota-dialog {
   gap: 9px;
   color: var(--lr-text-secondary);
   padding: 7px 9px;
-  font-size: 12.5px;
+  font-size: var(--lr-type-12-5);
   font-weight: 530;
   line-height: 1.4;
   border-radius: var(--lr-radius-md);
@@ -106,7 +110,7 @@ dialog.quota-dialog {
   border-radius: var(--lr-radius-md);
   background: var(--lr-surface-panel);
   color: var(--lr-text-secondary);
-  font-size: 11px;
+  font-size: var(--lr-type-11);
   font-weight: 650;
   letter-spacing: -.02em;
   flex-shrink: 0;
@@ -114,7 +118,7 @@ dialog.quota-dialog {
 
 .quota-name small {
   display: block;
-  font-size: 11.5px;
+  font-size: var(--lr-type-11-5);
   font-weight: 400;
   color: var(--lr-text-secondary);
   margin-top: 2px;
@@ -142,10 +146,10 @@ dialog.quota-dialog {
 }
 
 .quota-detail :is(.quota-heading, .quota-toolbar, .quota-time, .quota-window > div) { flex-wrap: wrap; }
-.quota-toolbar h3 { color: var(--lr-text-primary); font-size: 20px; line-height: 1.35; font-weight: 650; letter-spacing: -.025em; }
+.quota-toolbar h3 { color: var(--lr-text-primary); font-size: var(--lr-type-20); line-height: 1.35; font-weight: 650; letter-spacing: -.025em; }
 .quota-dialog :is(.quota-connection, .quota-time, .quota-note, .quota-auto, .quota-window small) {
   color: var(--lr-text-secondary);
-  font-size: 12px;
+  font-size: var(--lr-type-12);
 }
 
 .quota-summary {
@@ -158,16 +162,16 @@ dialog.quota-dialog {
 }
 
 .quota-heading { justify-content: space-between; }
-.quota-heading strong { font-size: 15px; font-weight: 630; }
-.quota-heading > span { color: var(--lr-text-secondary); font-size: 12px; }
+.quota-heading strong { font-size: var(--lr-type-15); font-weight: 630; }
+.quota-heading > span { color: var(--lr-text-secondary); font-size: var(--lr-type-12); }
 .quota-summary[data-attention="true"] .quota-heading strong,
 .quota-warning, .control-chip.quota-shortcut[data-attention="true"] { color: var(--lr-status-warning-fg); }
 .quota-summary p, .quota-missing { color: var(--lr-text-secondary); line-height: 1.65; }
 .quota-time time { color: var(--lr-text-secondary); }
 
 .quota-measures, .quota-bucket { display: grid; gap: 12px; min-width: 0; }
-.quota-bucket h4 { font-size: 13px; font-weight: 600; }
-.quota-bucket h4 span { color: var(--lr-text-secondary); font-size: 12px; font-weight: 400; margin-left: 10px; }
+.quota-bucket h4 { font-size: var(--lr-type-13); font-weight: 600; }
+.quota-bucket h4 span { color: var(--lr-text-secondary); font-size: var(--lr-type-12); font-weight: 400; margin-left: 10px; }
 .quota-bucket + .quota-bucket { border-top: 1px solid var(--lr-border-subtle); padding-top: 12px; }
 .quota-windows { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(196px, 100%), 1fr)); gap: 14px 22px; }
 .quota-window {
@@ -178,7 +182,7 @@ dialog.quota-dialog {
 }
 .quota-window[data-history="true"] { --quota-fill: var(--lr-text-muted); }
 .quota-window > div, .quota-credits, .quota-resets { justify-content: space-between; }
-.quota-window b { font-size: 19px; font-weight: 620; }
+.quota-window b { font-size: var(--lr-type-19); font-weight: 620; }
 .quota-window[data-empty="true"] b { color: var(--lr-status-warning-fg); }
 .quota-window meter {
   appearance: none;
@@ -188,12 +192,12 @@ dialog.quota-dialog {
   overflow: hidden;
   background: var(--lr-border-default);
   border: none;
-  border-radius: 4px;
+  border-radius: var(--lr-radius-sm);
 }
 
 .quota-window meter::-webkit-meter-bar { background: var(--lr-border-default); border: none; height: 6px; }
-.quota-window meter::-webkit-meter-optimum-value { background: var(--quota-fill); border-radius: 4px; }
-.quota-window meter::-moz-meter-bar { background: var(--quota-fill); border-radius: 4px; }
+.quota-window meter::-webkit-meter-optimum-value { background: var(--quota-fill); border-radius: var(--lr-radius-sm); }
+.quota-window meter::-moz-meter-bar { background: var(--quota-fill); border-radius: var(--lr-radius-sm); }
 .quota-credits, .quota-resets { color: var(--lr-text-secondary); }
 .quota-credits strong, .quota-resets strong { color: var(--lr-text-primary); font-weight: 570; }
 
@@ -208,7 +212,7 @@ dialog.quota-dialog {
 .quota-facts dt { color: var(--lr-text-secondary); }
 .quota-models { display: flex; flex-wrap: wrap; gap: 5px; }
 .quota-models span {
-  font-size: 12px;
+  font-size: var(--lr-type-12);
   padding: 2px 7px;
   background: var(--lr-surface-inset);
   border-radius: var(--lr-radius-sm);
@@ -248,7 +252,7 @@ dialog.quota-dialog {
 
 @media (max-width: 600px) {
   .quota-agents { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .quota-agents button { font-size: 12px; }
+  .quota-agents button { font-size: var(--lr-type-12); }
   .quota-dialog .quota-header { gap: 6px; }
   .quota-heading { align-items: flex-start; }
   .quota-facts { grid-template-columns: 65px minmax(0, 1fr); }
@@ -257,5 +261,5 @@ dialog.quota-dialog {
 @media (max-width: 414px) {
   .quota-header > svg, .quota-action > svg, .quota-agents button > .quota-badge { display: none; }
   .quota-agents button { justify-content: center; }
-  .quota-toolbar h3 { font-size: 17px; }
+  .quota-toolbar h3 { font-size: var(--lr-type-17); }
 }

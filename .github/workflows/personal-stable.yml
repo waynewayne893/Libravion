@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, windows-2025]
+        os: [macos-26, windows-2025]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     env:
@@ -30,6 +30,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: ${{ contains(fromJSON('["integration/alpha-unified-candidate","integration/mac-local-agent-candidate","integration/personal-alpha-consolidation-49","integration/final-personal-release"]'), github.head_ref) && '0' || '1' }}
+      - name: Bind consolidation binaries to the reviewed head after checking the merge tree
+        if: github.event.pull_request.head.repo.full_name == github.repository && contains(fromJSON('["integration/personal-alpha-consolidation-49","integration/final-personal-release"]'), github.head_ref)
+        shell: bash
+        env:
+          CANDIDATE: ${{ github.event.pull_request.head.sha }}
+        run: |
+          test "$(git rev-parse HEAD^{tree})" = "$(git rev-parse "$CANDIDATE^{tree}")"
+          echo "LIBRAVION_BUILD_SHA=$CANDIDATE" >> "$GITHUB_ENV"
+          echo "LIBRAVION_BUILD_NUMBER=$(git rev-list --count "$CANDIDATE")" >> "$GITHUB_ENV"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
@@ -51,3 +61,69 @@ jobs:
         run: cargo build --locked --release --bin Libravion
       - name: Check source identity and test-only entry points
         run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} apps/desktop/scripts/check-release-boundary.py
+      - name: Check OSS compliance and Mac signing chain on macOS
+        if: runner.os == 'macOS' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'integration/final-personal-release'
+        run: |
+          cargo fetch --locked --manifest-path apps/desktop/src-tauri/Cargo.toml
+          npm ci --prefix apps/desktop/scripts/signing --ignore-scripts --no-audit --no-fund
+          python3 -B apps/desktop/scripts/oss-compliance-check.py
+          python3 -B apps/desktop/scripts/test-oss-compliance.py
+          python3 -B apps/desktop/scripts/test-mac-signing-chain.py
+      - name: Verify Windows x64 portable candidate
+        if: runner.os == 'Windows' && github.event.pull_request.head.repo.full_name == github.repository && contains(fromJSON('["integration/personal-alpha-consolidation-49","integration/final-personal-release"]'), github.head_ref)
+        env:
+          PYTHONUTF8: '1'
+        shell: pwsh
+        run: |
+          cargo fetch --locked --manifest-path apps/desktop/src-tauri/Cargo.toml
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python apps/desktop/scripts/generate-sbom.py --check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python apps/desktop/scripts/oss-compliance-check.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python apps/desktop/scripts/test-alpha-package.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $version = (Get-Content -Raw apps/desktop/src-tauri/tauri.conf.json | ConvertFrom-Json).version
+          ./apps/desktop/scripts/package-windows-portable.ps1 -HostExe apps/desktop/src-tauri/target/release/Libravion.exe -OutputDir "$env:RUNNER_TEMP/portable" -ReleaseVersion $version -SourceCommit $env:LIBRAVION_BUILD_SHA
+      - name: Retain unsigned Windows preview for independent review
+        if: runner.os == 'Windows' && github.event.pull_request.head.repo.full_name == github.repository && contains(fromJSON('["integration/personal-alpha-consolidation-49","integration/final-personal-release"]'), github.head_ref)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: libravion-windows-x64-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/portable/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Alpha unified package configuration checks
+        if: runner.os == 'macOS' && github.event.pull_request.head.repo.full_name == github.repository && contains(fromJSON('["integration/alpha-unified-candidate","integration/mac-local-agent-candidate"]'), github.head_ref)
+        run: python3 -B apps/desktop/scripts/test-alpha-package.py
+      - name: Build exact Alpha ARM64 app-only candidate and check mounted image
+        if: runner.os == 'macOS' && github.event.pull_request.head.repo.full_name == github.repository && contains(fromJSON('["integration/alpha-unified-candidate","integration/mac-local-agent-candidate"]'), github.head_ref)
+        env:
+          ALPHA_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          test "$(uname -m)" = arm64
+          test "$(git rev-parse HEAD^{tree})" = "$(git rev-parse "$ALPHA_HEAD^{tree}")"
+          git checkout --detach "$ALPHA_HEAD"
+          python3 -B apps/desktop/scripts/package-alpha-app-only.py "$RUNNER_TEMP/libravion-alpha"
+      - name: Capture native WKWebView fixture surfaces (no Provider)
+        if: runner.os == 'macOS' && github.event.pull_request.head.repo.full_name == github.repository && contains(fromJSON('["integration/alpha-unified-candidate","integration/mac-local-agent-candidate"]'), github.head_ref)
+        working-directory: apps/desktop
+        run: |
+          out="$RUNNER_TEMP/libravion-alpha/native-fixtures"
+          mkdir -p "$out"
+          set +e
+          node harness/webkit-matrix.mjs --freeze-animations --sizes 1440x900,820x560 --out "$out/session" > "$out/session.log" 2>&1
+          a=$?
+          node harness/webkit-matrix.mjs --freeze-animations --states harness/workflow-visual-states.mjs --sizes 1440x900,820x560 --out "$out/workflow" > "$out/workflow.log" 2>&1
+          b=$?
+          printf 'session=%s\nworkflow=%s\n' "$a" "$b" | tee "$out/status.txt"
+          # Retain actual results even if runner GUI support is unavailable.
+          exit 0
+      - name: Retain Alpha candidate and checksums (not a Release)
+        if: runner.os == 'macOS' && github.event.pull_request.head.repo.full_name == github.repository && contains(fromJSON('["integration/alpha-unified-candidate","integration/mac-local-agent-candidate"]'), github.head_ref)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: libravion-alpha-macos-arm64
+          path: ${{ runner.temp }}/libravion-alpha/
+          if-no-files-found: error
+          retention-days: 7

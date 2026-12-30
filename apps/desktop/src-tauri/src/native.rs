@@ -1,18 +1,23 @@
 use crate::{events::Events, Result};
 #[cfg(target_os = "macos")]
 pub(crate) mod chat;
-#[cfg(all(target_os = "macos", any(test, b4_tier1a_probe)))]
+#[cfg(target_os = "macos")]
+#[cfg_attr(not(any(test, b4_tier1a_probe)), allow(dead_code))]
 pub(crate) mod darwin_session;
+#[cfg(target_os = "macos")]
+pub(crate) mod darwin_identity;
 #[cfg(all(target_os = "macos", any(test, b4_tier1a_probe)))]
 pub(crate) mod tier1a_runtime;
 #[cfg(all(target_os = "macos", test))]
 mod tier1a_host_contract_tests;
 mod terminal;
-#[cfg(all(target_os = "macos", test))]
-mod darwin_pty;
+pub(crate) mod turn_outcome;
+#[cfg(target_os = "macos")]
+pub(crate) mod darwin_pty;
 #[cfg(all(target_os = "macos", test))]
 mod darwin_pty_offline;
 mod login;
+mod quota;
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::{
@@ -306,9 +311,7 @@ impl Registry {
                     Ok(Ok(v)) if v.get("id").is_none() => {
                         // Notifications have the same authority while idle as
                         // they do inside an RPC. Never forward the raw payload.
-                        if v["method"].as_str() == Some("account/updated") {
-                            server.revoke_account();
-                        }
+                        server.observe_account_signal(&v);
                     }
                     Ok(Ok(v)) if v.get("method").is_some() => {
                         let denial = crate::harness::reject_native(&v, &mut server.events);
@@ -382,6 +385,7 @@ pub struct Server {
     seq: u64,
     models: Vec<ModelSpec>,
     account_revoked: bool,
+    quota: quota::Watch,
     // Threads already admitted by this stdio runtime. A later turn on any of
     // them is read, not resumed. Policy fields come from that admission.
     loaded: HashMap<String, AdmittedThread>,
@@ -405,21 +409,13 @@ struct AdmittedThread {
 
 fn public_rpc(method: &str, error: &Value) -> String {
     let code = error["code"].as_i64().unwrap_or(-1);
-    let raw = error["message"].as_str().unwrap_or("").trim();
-    let lower = raw.to_ascii_lowercase();
-    let safe = !raw.is_empty()
-        && raw.len() <= 160
-        && !raw.contains('\\')
-        && !raw.contains('/')
-        && !raw.contains('@')
-        && !lower.contains("token")
-        && !lower.contains("key")
-        && !lower.contains("secret");
-    if safe {
-        format!("Codex 未完成 {method}，错误码 {code}：{raw}")
-    } else {
-        format!("Codex 未完成 {method}，错误码 {code}")
-    }
+    // Free-form provider diagnostics may include workspace names, arguments
+    // or account data. Only reproduce a fixed, actionable protocol detail.
+    let detail = match (method, code, error["message"].as_str()) {
+        ("thread/resume", -32600, Some("thread already loaded")) => "：thread already loaded",
+        _ => "",
+    };
+    format!("Codex 未完成 {method}，错误码 {code}{detail}")
 }
 
 impl Drop for Server {
@@ -908,8 +904,11 @@ impl Server {
             }
         });
         let (tx, frames) = sync_channel(32);
+        let quota = quota::Watch::default();
+        let observe = quota.reader();
         std::thread::spawn(move || loop {
             let value = frame(&mut reader);
+            if let Ok(v) = &value { observe(v); }
             let stop = value.is_err();
             if tx.send(value).is_err() || stop {
                 break;
@@ -937,6 +936,7 @@ impl Server {
             seq: 0,
             models: vec![],
             account_revoked: false,
+            quota,
             loaded: HashMap::new(),
         })
     }
@@ -964,7 +964,12 @@ impl Server {
                     self.events.emit("cancel.deferred");
                 }
             }
-            let limit = self.stop.deadline.unwrap_or(deadline).min(deadline);
+            let awaiting_turn = if self.events.turn.is_none() {
+                self.control.pending_deadline(deadline)?
+            } else {
+                None
+            };
+            let limit = self.stop.deadline.or(awaiting_turn).unwrap_or(deadline).min(deadline);
             if cancellable {
                 if let Some(job) = &self.job {
                     if let Some(answer) = job.reply()? {
@@ -997,6 +1002,8 @@ impl Server {
             let wait = if cancellable {
                 let tick = remaining.min(Duration::from_millis(80));
                 if self.stop.requested { tick.min(gate) } else { tick }
+            } else if awaiting_turn.is_some() {
+                remaining.min(Duration::from_millis(80))
             } else {
                 remaining
             };
@@ -1032,11 +1039,15 @@ impl Server {
             if chat.retire_interrupt(&v) {
                 return Ok(Value::Null);
             }
+            if chat.awaiting_initial_route && v.get("id").is_none()
+                && v["method"] == "account/updated" && v["params"]["reason"] == "workspaceRoutingReady"
+            {
+                chat.awaiting_initial_route = false;
+                return Ok(Value::Null);
+            }
             chat.observe(&v)?;
         }
-        if v.get("id").is_none() && v["method"].as_str() == Some("account/updated") {
-            self.revoke_account();
-        }
+        self.observe_account_signal(&v);
         if v.get("id").is_some() && v.get("method").is_some() {
             if self.events.turn.is_some() && !self.stop.requested
                 && self.job.as_ref().is_some_and(|job| job.request(&v).is_ok()) {
@@ -1286,12 +1297,28 @@ impl Server {
         }
         Err("模型分页超限".into())
     }
-    fn check_account(&mut self) -> Result<()> {
+    fn check_account(&mut self) -> Result<Value> {
         let account = self.call("account/read", json!({"refreshToken":false}))?;
         if account["account"]["type"] != "chatgpt" {
             return Err("仅允许使用现有 ChatGPT 登录".into());
         }
         self.events.emit("account.checked");
+        Ok(account)
+    }
+    fn verify_subscription(&mut self) -> Result<()> {
+        self.require_current_account()?;
+        let account = self.check_account()?;
+        self.require_current_account()?;
+        if !crate::agent_account::valid_subscription(&account) {
+            return Err("无法核验当前订阅账户，未发送".into());
+        }
+        let limits = self.call("account/rateLimits/read", json!({
+            "supportsLunaReserve": false, "excludeResetCreditDetails": true,
+        }))?;
+        self.require_current_account()?;
+        crate::agent_account::require_subscription_quota(
+            &limits, account["workspaceRouting"]["chatgptAccountId"].as_str(),
+        )?;
         Ok(())
     }
     /// Account, billing source and quota for the Agent & Account Center. Only
@@ -1300,8 +1327,9 @@ impl Server {
     /// `agent_account`, never the raw account payload.
     pub(crate) fn read_account_at(&mut self, read_at: u64) -> Value {
         let pending = self.events.turn.is_some() || self.stop.requested;
+        if !pending { self.quota.begin(); }
         #[cfg(target_os = "macos")]
-        {
+        let mut view = {
             let generation = self.chat.as_ref().map(|chat| chat.generation);
             let mut observed = None;
             let view = crate::agent_account::snapshot_with_binding(
@@ -1325,9 +1353,15 @@ impl Server {
                 }
             }
             view
-        }
+        };
         #[cfg(not(target_os = "macos"))]
-        crate::agent_account::codex_snapshot(pending, read_at, |method, params| self.call(method, params))
+        let mut view = crate::agent_account::codex_snapshot(pending, read_at, |method, params| self.call(method, params));
+        if !pending && !self.quota.finish() && view["account"]["status"] == "signedIn" {
+            let mut unread = crate::agent_account::idle_view("quotaChanged", read_at);
+            view["quota"] = unread["quota"].take();
+            view["usage"] = unread["usage"].take();
+        }
+        view
     }
     pub fn prepare(
         &mut self,
@@ -1338,6 +1372,7 @@ impl Server {
         if self.job.is_some() && previous.is_some() {
             return Err("工程任务必须使用独立线程".into());
         }
+        self.quota.begin();
         let requested_effort = validate_effort_for_model(&self.models, model, effort)?;
         #[cfg(target_os = "macos")]
         let is_mac_chat = self.chat.is_some();
@@ -1356,26 +1391,16 @@ impl Server {
             let loaded_tid = previous.filter(|tid| self.loaded.contains_key(*tid));
             self.verify_chat_account_and_billing(loaded_tid)?;
             self.events.emit("account.checked");
-        } else {
-            self.check_account()?;
-            let limits = self.call("account/rateLimits/read", json!({}))?;
-            if limits["ordinaryUsageAllowed"] != true {
-                return Err("未确认可用订阅额度，未发送".into());
-            }
         }
-        #[cfg(not(target_os = "macos"))]
-        {
-            self.check_account()?;
-            let limits = self.call("account/rateLimits/read", json!({}))?;
-            if limits["ordinaryUsageAllowed"] != true {
-                return Err("未确认可用订阅额度，未发送".into());
-            }
+        if !is_mac_chat {
+            self.verify_subscription()?;
         }
-        self.require_current_account()?;
+        self.quota.approve();
+        self.require_current_billing()?;
         self.events.emit("resource.checked");
         let old = self.models.clone();
         self.catalog()?;
-        self.require_current_account()?;
+        self.require_current_billing()?;
         if old != self.models {
             return Err("模型目录发生变化，请重新连接".into());
         }
@@ -1564,6 +1589,7 @@ impl Server {
                 .into());
             }
         }
+        self.require_current_billing()?;
         self.events.thread = Some(id.clone());
         Ok(PreparedThread {
             thread_id: id,
@@ -1709,15 +1735,16 @@ impl Server {
         if self.chat.is_some() {
             params["summary"] = json!("auto");
         }
+        self.consume_billing()?;
         let r = self.call("turn/start", params)?;
         let turn = field(&r["turn"], "id")?;
+        turn_outcome::verify(&r, thread, turn, request)?;
         self.events.turn = Some(turn.to_owned());
         acknowledge(turn)?;
-        if let Some(status) = r["turn"]["status"].as_str() {
-            if matches!(status, "failed" | "interrupted") {
-                self.events.data("turn.failed", json!({"status":status}));
-                return Err("原生轮次未成功启动".into());
-            }
+        match r["turn"]["status"].as_str() {
+            Some("failed") => return Err(self.unsuccessful("failed")),
+            Some("interrupted") => return Err(self.unsuccessful("interrupted")),
+            _ => {}
         }
         self.stop = Default::default();
         if let Some(binding) = self.events.binding() {
@@ -1768,6 +1795,7 @@ impl Server {
                     Some("completed" | "failed" | "interrupted")
                 )
             {
+                turn_outcome::verify(p, thread, turn, request)?;
                 #[cfg(target_os = "macos")]
                 if let Some(chat) = &mut self.chat {
                     chat.terminal = p["turn"]["status"].as_str().map(str::to_owned);
@@ -1775,6 +1803,11 @@ impl Server {
                 self.stop.terminated = true;
                 self.events
                     .data("turn.terminated", json!({"status":p["turn"]["status"]}));
+                match p["turn"]["status"].as_str() {
+                    Some("failed") => return Err(self.unsuccessful("failed")),
+                    Some("interrupted") => return Err(self.unsuccessful("interrupted")),
+                    _ => {}
+                }
             }
             // Only the public summary channel is eligible. Raw reasoning
             // textDelta and item.content never enter the UI or the ledger.
@@ -1840,14 +1873,6 @@ impl Server {
                     self.events.data("provider.activity", data);
                 }
             }
-            if v["method"] == "turn/completed"
-                && p["threadId"] == thread
-                && p["turn"]["id"] == turn
-                && matches!(p["turn"]["status"].as_str(), Some("failed" | "interrupted"))
-            {
-                self.events
-                    .data("turn.failed", json!({"status":p["turn"]["status"]}));
-            }
             match event(&v, thread, turn)? {
                 Event::Delta(s) => {
                     let id = field(p, "itemId")?;
@@ -1875,7 +1900,7 @@ impl Server {
                     }
                     return Ok((turn.into(), reply));
                 }
-                Event::Done => return Err("未收到完整的文本消息".into()),
+                Event::Done => return Err(self.unsuccessful("empty")),
                 Event::Skip => {}
             }
         }
@@ -2377,6 +2402,17 @@ mod tests {
     }
 
     #[test]
+    fn account_and_turn_errors_do_not_echo_provider_diagnostics() {
+        for method in ["account/read", "account/rateLimits/read", "thread/resume", "turn/start"] {
+            for message in ["PRIVATE workspace", "Bearer PRIVATE", "thread already loaded PRIVATE"] {
+                let text = public_rpc(method, &json!({"code":-32600,"message":message}));
+                assert_eq!(text, format!("Codex 未完成 {method}，错误码 -32600"));
+                assert_eq!(crate::agent_account::classify(&text), ("rpc", Some(-32600)));
+            }
+        }
+    }
+
+    #[test]
     fn resume_error_keeps_a_short_safe_detail() -> Result<()> {
         let mut server = fixture("invalid")?;
         let err = server
@@ -2438,6 +2474,35 @@ mod tests {
         assert!(err.to_string().contains("模型目录已更新"));
         assert!(reg.connection.is_some());
         assert!(reg.connection(2).is_ok());
+        Ok(())
+    }
+
+    // This is the App Server path used on Windows. Exercise it on macOS
+    // too, without using the separately gated macOS chat runtime.
+    #[test]
+    fn subscription_gate_refuses_conflicting_receipts_before_a_turn() -> Result<()> {
+        for mode in [
+            "billing-top", "billing-main", "billing-hidden", "billing-bad-cap",
+            "billing-bad-bucket", "billing-bad-map", "billing-foreign", "billing-bad-id",
+            "billing-no-workspace", "billing-unbound", "billing-not-true", "billing-updated", "billing-capped-after-read",
+            "billing-allow",
+        ] {
+            let mut server = fixture(mode)?;
+            let result = server.prepare(None, "a", Some("low")).and_then(|p| {
+                server.submit(&p.thread_id, "a", Some("low"), "fixture", "hi", |_| Ok(()))
+            });
+            let counts = server.call("fixture/billingCounts", json!({}))?;
+            let allowed = mode == "billing-allow";
+            assert_eq!(counts, json!({
+                "accounts": 1, "resources": u8::from(mode != "billing-unbound"),
+                "created": u8::from(allowed), "turnsSent": u8::from(allowed),
+            }), "{mode}");
+            if allowed {
+                assert_eq!(result?.1, "hello");
+            } else {
+                assert!(result.is_err(), "{mode}");
+            }
+        }
         Ok(())
     }
 

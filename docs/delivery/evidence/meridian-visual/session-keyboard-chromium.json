@@ -1,0 +1,946 @@
+{
+  "schema": "libravion.session-keyboard-chromium.v1",
+  "purpose": "Prove where the Tab key stops in the browser engine, before and after the change, and that the conversation can be scrolled with the arrow keys.",
+  "engine": {
+    "name": "Chromium headless",
+    "version": "159.0.8154.113",
+    "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36"
+  },
+  "probe": "apps/desktop/harness/session-keyboard-check.mjs",
+  "method": "The Tab key is pressed through the DevTools protocol until the focus comes back to where it started; every stop is read from document.activeElement. The arrow keys are sent the same way, and the scroll position of the conversation pane is read before and after.",
+  "engineRule": {
+    "question": "Does the engine put a scroll container into the Tab order on its own?",
+    "page": "A synthetic page whose containers differ only in what they hold.",
+    "containers": {
+      "plain": {
+        "tabIndex": -1,
+        "scrollable": true,
+        "focusableDescendants": 0
+      },
+      "withbutton": {
+        "tabIndex": -1,
+        "scrollable": true,
+        "focusableDescendants": 1
+      },
+      "container": {
+        "tabIndex": -1,
+        "scrollable": true,
+        "focusableDescendants": 0
+      },
+      "flexchild": {
+        "tabIndex": -1,
+        "scrollable": true,
+        "focusableDescendants": 0
+      },
+      "explicit": {
+        "tabIndex": 0,
+        "scrollable": true,
+        "focusableDescendants": 0
+      },
+      "nested": {
+        "tabIndex": -1,
+        "scrollable": true,
+        "focusableDescendants": 0
+      },
+      "inner-scroller": {
+        "tabIndex": -1,
+        "scrollable": true,
+        "focusableDescendants": 0
+      }
+    },
+    "tabOrder": [
+      "plain",
+      "inner",
+      "container",
+      "flexchild",
+      "explicit",
+      "inner-scroller",
+      "after",
+      "body",
+      "plain"
+    ],
+    "reading": "A scroll container joins the order only when it has no focusable descendant. A container with one focusable child is left out, and so is a container whose descendant is itself a focusable scroll container."
+  },
+  "runs": {
+    "shell-before": {
+      "url": "/harness/index.html?view=session&turns=40",
+      "panes": {
+        "conversation": {
+          "tabIndex": -1,
+          "tabIndexAttr": null,
+          "role": null,
+          "label": null,
+          "scrollable": true,
+          "clientHeight": 467,
+          "scrollHeight": 33292,
+          "focusableDescendants": 1,
+          "focusableDescendantSample": [
+            "summary.execution-visibility__heading"
+          ]
+        },
+        "rail": {
+          "tabIndex": -1,
+          "tabIndexAttr": null,
+          "role": null,
+          "label": null,
+          "scrollable": false,
+          "clientHeight": 520,
+          "scrollHeight": 520,
+          "focusableDescendants": 14,
+          "focusableDescendantSample": [
+            "button.icon",
+            "button.icon",
+            "button.alpha2-project-row",
+            "button.icon"
+          ]
+        },
+        "activity": null
+      },
+      "tabOrder": {
+        "presses": 40,
+        "panesReached": [],
+        "stops": [
+          "button.alpha2-brand-button",
+          "button.icon",
+          "button.primary.alpha2-new-session",
+          "button.control-chip",
+          "button.control-chip",
+          "button",
+          "button",
+          "button",
+          "button.icon",
+          "button.icon",
+          "button.alpha2-project-row",
+          "button.icon",
+          "button.alpha2-project-row",
+          "button.icon",
+          "button.alpha2-session-row.is-active",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.icon",
+          "button.alpha2-project-row",
+          "button.icon",
+          "button.control-chip.archive-entry",
+          "button.control-chip",
+          "button.alpha2-activity-pill",
+          "select",
+          "summary.execution-visibility__heading",
+          "textarea.alpha2-composer-input",
+          "button.control-chip.quota-shortcut",
+          "button.pc-open",
+          "button.control-chip.alpha2-context-file",
+          "button.control-chip",
+          "button.alpha2-dock-profile-trigger",
+          "button.alpha2-agent-chip",
+          "button.alpha2-agent-chip",
+          "button.alpha2-agent-chip",
+          "button.alpha2-agent-chip",
+          "button.alpha2-agent-chip",
+          "button.alpha2-agent-chip",
+          "body",
+          "button.alpha2-brand-button"
+        ]
+      },
+      "arrowScroll": {
+        "pane": "conversation",
+        "selector": ".alpha2-stream",
+        "before": {
+          "focused": true,
+          "scrollTop": 0,
+          "scrollHeight": 33292,
+          "clientHeight": 467,
+          "scrollable": true
+        },
+        "after": {
+          "scrollTop": 156
+        },
+        "moved": true
+      }
+    },
+    "shell-after": {
+      "url": "/harness/index.html?view=session&turns=40",
+      "panes": {
+        "conversation": {
+          "tabIndex": 0,
+          "tabIndexAttr": "0",
+          "role": "region",
+          "label": "会话记录",
+          "scrollable": true,
+          "clientHeight": 467,
+          "scrollHeight": 33292,
+          "focusableDescendants": 1,
+          "focusableDescendantSample": [
+            "summary.execution-visibility__heading"
+          ]
+        },
+        "rail": {
+          "tabIndex": 0,
+          "tabIndexAttr": "0",
+          "role": "group",
+          "label": "会话与项目列表",
+          "scrollable": false,
+          "clientHeight": 520,
+          "scrollHeight": 520,
+          "focusableDescendants": 14,
+          "focusableDescendantSample": [
+            "button.icon",
+            "button.icon",
+            "button.alpha2-project-row",
+            "button.icon"
+          ]
+        },
+        "activity": null
+      },
+      "tabOrder": {
+        "presses": 42,
+        "panesReached": [
+          "rail",
+          "conversation"
+        ],
+        "stops": [
+          "button.alpha2-brand-button",
+          "button.icon",
+          "button.primary.alpha2-new-session",
+          "button.control-chip",
+          "button.control-chip",
+          "button",
+          "button",
+          "button",
+          "PANE:alpha2-side-scroll",
+          "button.icon",
+          "button.icon",
+          "button.alpha2-project-row",
+          "button.icon",
+          "button.alpha2-project-row",
+          "button.icon",
+          "button.alpha2-session-row.is-active",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.icon",
+          "button.alpha2-project-row",
+          "button.icon",
+          "button.control-chip.archive-entry",
+          "button.control-chip",
+          "button.alpha2-activity-pill",
+          "select",
+          "PANE:alpha2-stream",
+          "summary.execution-visibility__heading",
+          "textarea.alpha2-composer-input",
+          "button.control-chip.quota-shortcut",
+          "button.pc-open",
+          "button.control-chip.alpha2-context-file",
+          "button.control-chip",
+          "button.alpha2-dock-profile-trigger",
+          "button.alpha2-agent-chip",
+          "button.alpha2-agent-chip",
+          "button.alpha2-agent-chip",
+          "button.alpha2-agent-chip",
+          "button.alpha2-agent-chip",
+          "button.alpha2-agent-chip",
+          "body",
+          "button.alpha2-brand-button"
+        ]
+      },
+      "arrowScroll": {
+        "pane": "conversation",
+        "selector": ".alpha2-stream",
+        "before": {
+          "focused": true,
+          "scrollTop": 0,
+          "scrollHeight": 33292,
+          "clientHeight": 467,
+          "scrollable": true
+        },
+        "after": {
+          "scrollTop": 600
+        },
+        "moved": true
+      }
+    },
+    "fixture-before": {
+      "url": "/harness/narrow-window.html?view=session&drawer=open",
+      "panes": {
+        "conversation": {
+          "tabIndex": -1,
+          "tabIndexAttr": null,
+          "role": null,
+          "label": null,
+          "scrollable": true,
+          "clientHeight": 473,
+          "scrollHeight": 1263,
+          "focusableDescendants": 2,
+          "focusableDescendantSample": [
+            "button.lr-md-copy",
+            "a."
+          ]
+        },
+        "rail": {
+          "tabIndex": -1,
+          "tabIndexAttr": null,
+          "role": null,
+          "label": null,
+          "scrollable": true,
+          "clientHeight": 520,
+          "scrollHeight": 2026,
+          "focusableDescendants": 124,
+          "focusableDescendantSample": [
+            "button.icon",
+            "button.icon",
+            "button.alpha2-project-row",
+            "button.alpha2-session-row"
+          ]
+        },
+        "activity": {
+          "tabIndex": -1,
+          "tabIndexAttr": null,
+          "role": null,
+          "label": null,
+          "scrollable": true,
+          "clientHeight": 605,
+          "scrollHeight": 1092,
+          "focusableDescendants": 10,
+          "focusableDescendantSample": [
+            "button.control-link",
+            "button.control-link",
+            "button.control-link",
+            "button.control-link"
+          ]
+        }
+      },
+      "tabOrder": {
+        "presses": 154,
+        "panesReached": [],
+        "stops": [
+          "textarea.alpha2-composer-input",
+          "button.icon",
+          "button.control-link",
+          "button.control-link",
+          "button.control-link",
+          "button.control-link",
+          "button.control-link",
+          "button.control-link",
+          "button.alpha2-recent-row",
+          "button.alpha2-recent-row",
+          "button.alpha2-recent-row",
+          "button.alpha2-recent-row",
+          "button.alpha2-dock-profile-trigger",
+          "button.alpha2-agent-chip",
+          "button.alpha2-agent-chip",
+          "button.alpha2-agent-chip",
+          "body",
+          "button.alpha2-brand-button",
+          "button.icon",
+          "button.primary.alpha2-new-session",
+          "button.control-chip",
+          "button.control-chip",
+          "button",
+          "button",
+          "button",
+          "button.icon",
+          "button.icon",
+          "button.alpha2-project-row",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row.is-active",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.icon",
+          "button.alpha2-project-row",
+          "button.icon",
+          "button.icon",
+          "button.alpha2-project-row",
+          "button.icon",
+          "button.control-chip.archive-entry",
+          "button.alpha2-activity-pill.is-open",
+          "button.icon",
+          "button.lr-md-copy",
+          "a",
+          "textarea.alpha2-composer-input"
+        ]
+      },
+      "arrowScroll": {
+        "pane": "conversation",
+        "selector": ".alpha2-stream",
+        "before": {
+          "focused": true,
+          "scrollTop": 0,
+          "scrollHeight": 1263,
+          "clientHeight": 473,
+          "scrollable": true
+        },
+        "after": {
+          "scrollTop": 156
+        },
+        "moved": true
+      }
+    },
+    "fixture-after": {
+      "url": "/harness/narrow-window.html?view=session&drawer=open",
+      "panes": {
+        "conversation": {
+          "tabIndex": 0,
+          "tabIndexAttr": "0",
+          "role": "region",
+          "label": "会话记录",
+          "scrollable": true,
+          "clientHeight": 473,
+          "scrollHeight": 1263,
+          "focusableDescendants": 2,
+          "focusableDescendantSample": [
+            "button.lr-md-copy",
+            "a."
+          ]
+        },
+        "rail": {
+          "tabIndex": 0,
+          "tabIndexAttr": "0",
+          "role": "group",
+          "label": "会话与项目列表",
+          "scrollable": true,
+          "clientHeight": 520,
+          "scrollHeight": 2026,
+          "focusableDescendants": 124,
+          "focusableDescendantSample": [
+            "button.icon",
+            "button.icon",
+            "button.alpha2-project-row",
+            "button.alpha2-session-row"
+          ]
+        },
+        "activity": {
+          "tabIndex": 0,
+          "tabIndexAttr": "0",
+          "role": "group",
+          "label": "活动记录",
+          "scrollable": true,
+          "clientHeight": 605,
+          "scrollHeight": 1092,
+          "focusableDescendants": 10,
+          "focusableDescendantSample": [
+            "button.control-link",
+            "button.control-link",
+            "button.control-link",
+            "button.control-link"
+          ]
+        }
+      },
+      "tabOrder": {
+        "presses": 157,
+        "panesReached": [
+          "activity",
+          "rail",
+          "conversation"
+        ],
+        "stops": [
+          "textarea.alpha2-composer-input",
+          "button.icon",
+          "PANE:alpha2-drawer-body",
+          "button.control-link",
+          "button.control-link",
+          "button.control-link",
+          "button.control-link",
+          "button.control-link",
+          "button.control-link",
+          "button.alpha2-recent-row",
+          "button.alpha2-recent-row",
+          "button.alpha2-recent-row",
+          "button.alpha2-recent-row",
+          "button.alpha2-dock-profile-trigger",
+          "button.alpha2-agent-chip",
+          "button.alpha2-agent-chip",
+          "button.alpha2-agent-chip",
+          "body",
+          "button.alpha2-brand-button",
+          "button.icon",
+          "button.primary.alpha2-new-session",
+          "button.control-chip",
+          "button.control-chip",
+          "button",
+          "button",
+          "button",
+          "PANE:alpha2-side-scroll",
+          "button.icon",
+          "button.icon",
+          "button.alpha2-project-row",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.alpha2-session-row.is-active",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.icon",
+          "button.alpha2-project-row",
+          "button.icon",
+          "button.icon",
+          "button.alpha2-project-row",
+          "button.icon",
+          "button.control-chip.archive-entry",
+          "button.alpha2-activity-pill.is-open",
+          "button.icon",
+          "PANE:alpha2-stream",
+          "button.lr-md-copy",
+          "a",
+          "textarea.alpha2-composer-input"
+        ]
+      },
+      "arrowScroll": {
+        "pane": "conversation",
+        "selector": ".alpha2-stream",
+        "before": {
+          "focused": true,
+          "scrollTop": 0,
+          "scrollHeight": 1263,
+          "clientHeight": 473,
+          "scrollable": true
+        },
+        "after": {
+          "scrollTop": 600
+        },
+        "moved": true
+      }
+    },
+    "shell-tabindex-only": {
+      "url": "/harness/index.html?view=session&turns=40",
+      "state": "The change of this round, with the tabindex but without the pane handling the keys. It is the state the engine default is measured in.",
+      "panes": {
+        "conversation": {
+          "tabIndex": 0,
+          "tabIndexAttr": "0",
+          "role": "region",
+          "label": "会话记录",
+          "scrollable": true,
+          "clientHeight": 467,
+          "scrollHeight": 33292,
+          "focusableDescendants": 1,
+          "focusableDescendantSample": [
+            "summary.execution-visibility__heading"
+          ]
+        },
+        "rail": {
+          "tabIndex": 0,
+          "tabIndexAttr": "0",
+          "role": "group",
+          "label": "会话与项目列表",
+          "scrollable": false,
+          "clientHeight": 520,
+          "scrollHeight": 520,
+          "focusableDescendants": 14,
+          "focusableDescendantSample": [
+            "button.icon",
+            "button.icon",
+            "button.alpha2-project-row",
+            "button.icon"
+          ]
+        },
+        "activity": null
+      },
+      "tabOrder": {
+        "presses": 42,
+        "panesReached": [
+          "rail",
+          "conversation"
+        ],
+        "stops": [
+          "button.alpha2-brand-button",
+          "button.icon",
+          "button.primary.alpha2-new-session",
+          "button.control-chip",
+          "button.control-chip",
+          "button",
+          "button",
+          "button",
+          "PANE:alpha2-side-scroll",
+          "button.icon",
+          "button.icon",
+          "button.alpha2-project-row",
+          "button.icon",
+          "button.alpha2-project-row",
+          "button.icon",
+          "button.alpha2-session-row.is-active",
+          "button.icon",
+          "button.alpha2-session-row",
+          "button.icon",
+          "button.icon",
+          "button.alpha2-project-row",
+          "button.icon",
+          "button.control-chip.archive-entry",
+          "button.control-chip",
+          "button.alpha2-activity-pill",
+          "select",
+          "PANE:alpha2-stream",
+          "summary.execution-visibility__heading",
+          "textarea.alpha2-composer-input",
+          "button.control-chip.quota-shortcut",
+          "button.pc-open",
+          "button.control-chip.alpha2-context-file",
+          "button.control-chip",
+          "button.alpha2-dock-profile-trigger",
+          "button.alpha2-agent-chip",
+          "button.alpha2-agent-chip",
+          "button.alpha2-agent-chip",
+          "button.alpha2-agent-chip",
+          "button.alpha2-agent-chip",
+          "button.alpha2-agent-chip",
+          "body",
+          "button.alpha2-brand-button"
+        ]
+      },
+      "arrowScroll": {
+        "pane": "conversation",
+        "selector": ".alpha2-stream",
+        "before": {
+          "focused": true,
+          "scrollTop": 0,
+          "scrollHeight": 33292,
+          "clientHeight": 467,
+          "scrollable": true
+        },
+        "after": {
+          "scrollTop": 167
+        },
+        "moved": true
+      }
+    },
+    "code-block-before": {
+      "url": "/harness/index.html?view=session&code=1",
+      "state": "The code block before it carried the focus contract of its own.",
+      "panes": {
+        "conversation": {
+          "tabIndex": 0,
+          "tabIndexAttr": "0",
+          "role": "region",
+          "label": "会话记录",
+          "scrollable": true,
+          "clientHeight": 467,
+          "scrollHeight": 956,
+          "focusableDescendants": 2,
+          "focusableDescendantSample": [
+            "button.lr-md-copy",
+            "summary.execution-visibility__heading"
+          ]
+        },
+        "rail": {
+          "tabIndex": 0,
+          "tabIndexAttr": "0",
+          "role": "group",
+          "label": "会话与项目列表",
+          "scrollable": false,
+          "clientHeight": 520,
+          "scrollHeight": 520,
+          "focusableDescendants": 14,
+          "focusableDescendantSample": [
+            "button.icon",
+            "button.icon",
+            "button.alpha2-project-row",
+            "button.icon"
+          ]
+        },
+        "activity": null
+      },
+      "arrowScroll": {
+        "pane": "conversation",
+        "selector": ".lr-md-pre",
+        "before": {
+          "focused": true,
+          "scrollTop": 0,
+          "scrollLeft": 0,
+          "scrollHeight": 41,
+          "clientHeight": 41,
+          "scrollWidth": 8867,
+          "clientWidth": 758,
+          "scrollable": true
+        },
+        "after": {
+          "scrollTop": 0,
+          "scrollLeft": 166
+        },
+        "key": "ArrowRight",
+        "moved": true
+      }
+    },
+    "code-block-after": {
+      "url": "/harness/index.html?view=session&code=1",
+      "state": "The code block after it carries the focus contract of its own.",
+      "panes": {
+        "conversation": {
+          "tabIndex": 0,
+          "tabIndexAttr": "0",
+          "role": "region",
+          "label": "会话记录",
+          "scrollable": true,
+          "clientHeight": 467,
+          "scrollHeight": 956,
+          "focusableDescendants": 3,
+          "focusableDescendantSample": [
+            "button.lr-md-copy",
+            "pre.lr-md-pre",
+            "summary.execution-visibility__heading"
+          ]
+        },
+        "rail": {
+          "tabIndex": 0,
+          "tabIndexAttr": "0",
+          "role": "group",
+          "label": "会话与项目列表",
+          "scrollable": false,
+          "clientHeight": 520,
+          "scrollHeight": 520,
+          "focusableDescendants": 14,
+          "focusableDescendantSample": [
+            "button.icon",
+            "button.icon",
+            "button.alpha2-project-row",
+            "button.icon"
+          ]
+        },
+        "activity": null
+      },
+      "arrowScroll": {
+        "pane": "conversation",
+        "selector": ".lr-md-pre",
+        "before": {
+          "focused": true,
+          "scrollTop": 0,
+          "scrollLeft": 0,
+          "scrollHeight": 41,
+          "clientHeight": 41,
+          "scrollWidth": 8867,
+          "clientWidth": 758,
+          "scrollable": true
+        },
+        "after": {
+          "scrollTop": 0,
+          "scrollLeft": 166
+        },
+        "key": "ArrowRight",
+        "moved": true
+      }
+    }
+  },
+  "reading": [
+    "Before the change no pane of the shell was in the Tab order in either page: the conversation always holds a focusable descendant, the rail holds its rows and the drawer holds its controls.",
+    "After the change every pane is in the order, and the walk grows by exactly the number of panes: 40 to 42 on the shell, 154 to 157 on the fixture. The other stops keep their order.",
+    "The arrow keys move the conversation: five presses of ArrowDown take scrollTop from 0 to 600 on both pages.",
+    "With the tabindex but without the pane handling the keys, the Chromium engine default moves the conversation by 167 px over five arrow presses, about 33 px per press. The pane handles the keys itself so that the step is 120 px in every engine.",
+    "The browser engine already put the overflowing code block into the Tab order and scrolled it sideways on its own rule. What the code block lacked was a name, and in the engine the app ships with it was not reachable at all."
+  ]
+}

@@ -26,6 +26,33 @@ pub(crate) struct Server {
 }
 
 impl Server {
+    pub(in crate::local_resources) fn declaration(&self, id: &str) -> Option<String> {
+        if !self.selectable(Some(id)) {
+            return None;
+        }
+        // A declaration supplies neither credentials nor actual capabilities.
+        // Do not export excluded tool names or make assumptions when absent.
+        let names: Vec<_> = self
+            .tools
+            .iter()
+            .filter(|name| !self.excluded_tools.contains(name))
+            .map(String::as_str)
+            .collect();
+        let tools = if names.is_empty() {
+            "未列出".to_owned()
+        } else {
+            names.join("、")
+        };
+        Some(format!(
+            "MCP 声明 · {}\n声明的工具名：{}\n未确认连接与可用性，未授权调用。",
+            self.name, tools
+        ))
+    }
+
+    pub(super) fn local_name(&self, id: Option<&str>) -> Option<&str> {
+        (self.transport == "command" && self.selectable(id)).then_some(self.name.as_str())
+    }
+
     pub(super) fn selectable(&self, id: Option<&str>) -> bool {
         id == Some(&self.id) && self.disabled != Some(true) && self.transport != "unknown"
     }
@@ -89,9 +116,9 @@ struct Definition {
     enabled: Option<bool>,
     #[serde(default)]
     tools: Vec<String>,
-    #[serde(default, alias = "includeTools")]
+    #[serde(default, alias = "enabled_tools", alias = "includeTools")]
     enabled_tools: Vec<String>,
-    #[serde(default, alias = "excludeTools")]
+    #[serde(default, alias = "disabled_tools", alias = "excludeTools")]
     disabled_tools: Vec<String>,
 }
 
@@ -108,7 +135,22 @@ fn names(values: impl Iterator<Item = String>, partial: &mut bool) -> BTreeSet<S
 }
 
 pub(super) fn fields(id: &str, reader: impl std::io::Read) -> Option<(Vec<Server>, bool)> {
-    let config: Config = serde_json::from_reader(reader).ok()?;
+    project(id, serde_json::from_reader(reader).ok()?)
+}
+
+pub(super) fn codex(id: &str, mut reader: impl std::io::Read) -> Option<(Vec<Server>, bool)> {
+    #[derive(Deserialize)]
+    struct Settings {
+        #[serde(default, deserialize_with = "unique_servers")]
+        mcp_servers: BTreeMap<String, Definition>,
+    }
+    let mut raw = String::new();
+    reader.read_to_string(&mut raw).ok()?;
+    let settings: Settings = toml::from_str(&raw).ok()?;
+    project(id, Config { servers: settings.mcp_servers })
+}
+
+fn project(id: &str, config: Config) -> Option<(Vec<Server>, bool)> {
     let mut servers = Vec::new();
     let mut partial = false;
     for (name, definition) in config.servers {
@@ -156,6 +198,24 @@ pub(super) fn fields(id: &str, reader: impl std::io::Read) -> Option<(Vec<Server
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn toml_projects_metadata_only() {
+        let (s, partial) = codex("id", br#"
+            other = "PRIVATE"
+            [mcp_servers.example]
+            command = "PRIVATE"
+            args = ["PRIVATE"]
+            enabled_tools = ["list", "update"]
+            disabled_tools = ["update"]
+            [mcp_servers.example.env]
+            key = "PRIVATE"
+        "#.as_slice()).unwrap();
+        assert!(!partial);
+        assert_eq!(s[0].tools, ["list"]);
+        assert_eq!(s[0].transport, "command");
+        assert!(!serde_json::to_string(&s).unwrap().contains("PRIVATE"));
+    }
 
     #[test]
     fn exclusions_apply_before_truncation_and_conflicting_switches_fail_closed() {

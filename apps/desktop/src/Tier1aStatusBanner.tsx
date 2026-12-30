@@ -26,16 +26,18 @@ export type Tier1aStatusBannerProps = {
 }
 
 const styles: Record<string, CSSProperties> = {
-  root: { display: 'grid', gap: 8 },
-  head: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
-  headline: { marginRight: 0 },
-  detail: { margin: 0, fontSize: 12, lineHeight: 1.65, color: 'var(--sub)' },
-  lines: { display: 'grid', gap: 5, margin: 0 },
-  line: { display: 'flex', gap: 8, alignItems: 'baseline', fontSize: 12 },
+  // A long value (a digest, a path) has to be able to break, or it grows
+  // out of the card it is shown in.
+  root: { display: 'grid', gap: 8, minWidth: 0 },
+  head: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', minWidth: 0 },
+  headline: { marginRight: 0, minWidth: 0, overflowWrap: 'anywhere' },
+  detail: { margin: 0, fontSize: 12, lineHeight: 1.65, color: 'var(--sub)', overflowWrap: 'anywhere' },
+  lines: { display: 'grid', gap: 5, margin: 0, minWidth: 0 },
+  line: { display: 'flex', gap: 8, alignItems: 'baseline', fontSize: 12, minWidth: 0 },
   label: { color: 'var(--muted)', minInlineSize: 72, flex: 'none' },
-  value: { color: 'var(--ink)', margin: 0 },
-  guidance: { margin: 0, paddingInlineStart: 18, display: 'grid', gap: 4 },
-  guidanceItem: { fontSize: 12, lineHeight: 1.6, color: 'var(--sub)' },
+  value: { color: 'var(--ink)', margin: 0, minWidth: 0, overflowWrap: 'anywhere' },
+  guidance: { margin: 0, paddingInlineStart: 18, display: 'grid', gap: 4, minWidth: 0 },
+  guidanceItem: { fontSize: 12, lineHeight: 1.6, color: 'var(--sub)', overflowWrap: 'anywhere' },
   success: {
     borderColor: 'var(--lr-status-verified-border)',
     background: 'var(--lr-status-verified-bg)',

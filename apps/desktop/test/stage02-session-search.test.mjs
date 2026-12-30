@@ -1,5 +1,6 @@
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
+import { createProjectSearch } from '../src/projectSearch.ts'
 import { createSessionSearch } from '../src/sessionSearch.ts'
 import { act, closeComponentServer, loadDesktopModule, React, TestRenderer, textOf } from './componentHarness.mjs'
 
@@ -16,6 +17,23 @@ const second = session('dsh:1', '周报 [v2]', 7, 'deepseek-harness')
 const third = session('codex:2', 'Review API', 8)
 const sessions = Object.freeze([first, second, third])
 const keys = hits => hits.map(hit => hit.key)
+
+test('project search ranks visible names and rejects ambiguous or invalid identities', () => {
+  const projects = [
+    { id: 9, name: 'Café notes', folder: 'private-directory' },
+    { id: 10, name: 'Café', archived: true },
+    { id: 11, name: '项目', token: 'secret' },
+    { id: 0, name: 'zero' }, { id: 1, name: 'ambiguous' }, { id: 1, name: 'other' },
+  ]
+  const find = createProjectSearch(projects)
+  assert.deepEqual(find('ＣＡＦＥ́').map(row => row.projectId), [10, 9])
+  assert.deepEqual(find('notes café').map(row => row.projectId), [9])
+  assert.equal(find('').length, 3)
+  for (const query of ['ambiguous', 'secret', 'private-directory', 'zero', 'other', '11']) {
+    assert.deepEqual(find(query), [])
+    assert.doesNotMatch(JSON.stringify(find('')), /secret|private-directory/)
+  }
+})
 
 test('search combines literal terms across visible fields without indexing private data', () => {
   const search = createSessionSearch(sessions, projects)

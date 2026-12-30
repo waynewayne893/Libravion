@@ -4,6 +4,7 @@ import { FileDiff, RefreshCw, Terminal, X } from 'lucide-react'
 import type { AccountAgentId } from './agentAccountModel'
 import type { HarnessCapabilityState } from './harness'
 import { Tier1aHostSurface } from './Tier1aHostSurface'
+import { pageScrollProps, useScrollSurface } from './useOverflowFocus'
 import './engineering.css'
 
 type Scope = { session: number; project: number }
@@ -67,9 +68,9 @@ function HumanTerminal({ task, disabled, send }: {
       }}>
         <input aria-label="终端输入" autoComplete="off" spellCheck={false} maxLength={512}
           value={line} onChange={e => setLine(e.target.value)} disabled={disabled}/>
-        <button disabled={disabled}>发送一行</button>
-        <button type="button" disabled={disabled} onClick={() => send({ kind: 'interrupt' })}>Ctrl+C</button>
-        <button type="button" disabled={disabled} onClick={() => send({ kind: 'resize', cols: 60, rows: 24 })}>60 × 24</button>
+        <button tabIndex={0} disabled={disabled}>发送一行</button>
+        <button tabIndex={0} type="button" disabled={disabled} onClick={() => send({ kind: 'interrupt' })}>Ctrl+C</button>
+        <button tabIndex={0} type="button" disabled={disabled} onClick={() => send({ kind: 'resize', cols: 60, rows: 24 })}>60 × 24</button>
       </form>
     </>}
   </section>
@@ -101,7 +102,7 @@ function ToolCard({ tool }: { tool: Tool }) {
     {tool.decision && <small>{tool.decision === 'accept' ? '已选择允许一次' :
       tool.decision === 'decline' ? '已拒绝或过期' : '请求已撤回'}</small>}
     {tool.command && <pre dir="ltr">{tool.command}</pre>}
-    {tool.changes.map((file, index) => <section key={index}>
+    {tool.changes.map(file => <section key={file.path}>
       <bdi>{{ add: '新增', delete: '删除', update: '修改' }[file.kind]} · {file.path}</bdi>
       <pre dir="ltr">{file.diff.split('\n').map((line, n) =>
         <span key={n} className={line.startsWith('+') ? 'eng-add' : line.startsWith('-') ? 'eng-remove' : ''}>{line}{'\n'}</span>)}</pre>
@@ -140,6 +141,11 @@ export function EngineeringWorkbench({ target, capabilities, port = codex }: Pro
     ['engineeringReadOnly', 'controlledWorkspaceWrite', 'controlledToolExecution'].every(profile =>
       capabilitiesReady.profiles.some(p => p.profile === profile && p.available))
   const draft = drafts[key] ?? ''
+  // The task log of the panel is a scroll surface of its own. The hooks sit
+  // above the early return below, or the component would render a different
+  // number of hooks from one render to the next.
+  const scroll = useRef<HTMLDivElement>(null)
+  const scrolls = useScrollSurface(scroll, open)
 
   useEffect(() => { setOpen(false); setError(''); setData(null) }, [key])
   useEffect(() => {
@@ -195,30 +201,30 @@ export function EngineeringWorkbench({ target, capabilities, port = codex }: Pro
   const canStart = ready && !!draft.trim()
   const approvalTool = pending && task.tools.find(t => t.id === pending.item && t.status === 'inProgress')
   return <>
-    <button type="button" className="control-chip" aria-expanded={open} onClick={() => setOpen(!open)}>
+    <button tabIndex={0} type="button" className="control-chip" aria-expanded={open} onClick={() => setOpen(!open)}>
       <Terminal size={14} />{pending || view?.background?.waiting ? '工程待审批' : active || following ? '工程运行中' : '工程'}
     </button>
     {open && <aside className="eng-panel" aria-label="原生工程工作台" onKeyDown={e => {
       if (e.key === 'Escape') { e.stopPropagation(); setOpen(false) }
     }}>
       <header><strong>工程工作台</strong><span>{target.name} · {target.model}</span>
-        <button aria-label="只读核对工程任务" onClick={() => { setError(''); refresh(n => n + 1) }}><RefreshCw size={16} /></button>
-        <button aria-label="收起工程工作台" onClick={() => setOpen(false)}><X size={17} /></button>
+        <button tabIndex={0} aria-label="只读核对工程任务" onClick={() => { setError(''); refresh(n => n + 1) }}><RefreshCw size={16} /></button>
+        <button tabIndex={0} aria-label="收起工程工作台" onClick={() => setOpen(false)}><X size={17} /></button>
       </header>
-      <div className="eng-scroll">
+      <div className="eng-scroll" ref={scroll} {...pageScrollProps(scrolls, '工程工作台记录')}>
         {error && <p role="alert">{error}</p>}
         {view && !admitted && <p className="eng-warning">工程尚未准入。Shell、文件访问和权限批准已禁用，聊天权限保持不变。</p>}
         <Tier1aHostSurface projectId={project ?? null} />
         <small>项目目录</small>
         <div>{view ? view.folder?.canonicalPath ?? '请先在项目中绑定本地目录' : '目录尚未核实'}</div>
-        {!active && <button type="button" disabled={!ready} onClick={() => {
+        {!active && <button tabIndex={0} type="button" disabled={!ready} onClick={() => {
           if (ready && view?.folder) void send({ op: 'openTerminal', project: target.project, session: target.session,
             request: crypto.randomUUID(), bound: view.folder.boundAtMs })
         }}>打开人工终端 · 只读</button>}
         {view?.background && <p>会话 {view.background.session} · {view.background.waiting ? '等待审批' : status[view.background.phase]}，请返回原会话查看。</p>}
         {task && <>
           <header><strong>{status[task.phase]}</strong><small>请求 {task.request.slice(0, 8)}</small>
-            {active && <button disabled={task.phase !== 'running' || waiting || !!task.stop}
+            {active && <button tabIndex={0} disabled={task.phase !== 'running' || waiting || !!task.stop}
               onClick={() => void send({ op: 'stop', request: task.request })}>停止任务</button>}
           </header>
           {task.cwd && <p>本次工作目录 · {task.cwd}</p>}
@@ -226,14 +232,14 @@ export function EngineeringWorkbench({ target, capabilities, port = codex }: Pro
           {task.stop && <p>{task.stop === 'stop.confirmed' ? '已确认原生终态与进程树退出' :
             task.stop === 'requested' ? '停止已登记，等待终态' : '停止未证实'}</p>}
           {task.phase === 'unknown' && <p className="eng-warning">结果无法确认，禁止重派。请核对原生记录及工作目录。</p>}
-          {task.phase === 'unknown' && task.terminal == null && <button disabled={!admitted || waiting} onClick={() => void send({
+          {task.phase === 'unknown' && task.terminal == null && <button tabIndex={0} disabled={!admitted || waiting} onClick={() => void send({
             op: 'reconcile', request: task.request, session: task.session, project: task.project,
           })}>只读核对原生轮次</button>}
           {pending && approvalTool && <section role="dialog" aria-label="原生权限请求" className="eng-approval">
             <strong>审批本次操作 · 剩余 {pending.seconds} 秒</strong>
             <p>请核对目录及完整内容。允许命令可能超出只读沙箱，超时自动拒绝。</p>
             <ToolCard tool={approvalTool} />
-            <footer>{[false, true].map(allow => <button key={String(allow)}
+            <footer>{[false, true].map(allow => <button tabIndex={0} key={String(allow)}
               disabled={!admitted || !!task.stop || waiting || !!error}
               onClick={() => void send({ op: 'decide', request: task.request, item: pending.item, digest: pending.digest, allow })}>
               {allow ? '仅允许这一次' : '拒绝'}</button>)}</footer>
@@ -255,7 +261,7 @@ export function EngineeringWorkbench({ target, capabilities, port = codex }: Pro
       <footer>
         <textarea aria-label="工程任务说明" disabled={!admitted || sending || active} placeholder="描述本次工程任务"
           value={draft} onChange={e => setDrafts({ ...drafts, [key]: e.target.value })} />
-        <button disabled={!canStart} onClick={() => {
+        <button tabIndex={0} disabled={!canStart} onClick={() => {
           if (canStart && view?.folder) void send({ op: 'start', request: crypto.randomUUID(), project: target.project,
             session: target.session, model: target.model, effort: target.effort || null, prompt: draft, bound: view.folder.boundAtMs })
         }}>执行任务</button>

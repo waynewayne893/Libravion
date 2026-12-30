@@ -39,3 +39,44 @@ test('the desktop has one provider request boundary and one owner-checked stream
   await assert.rejects(provider.acp({ op:'connect', agent:'grok' }, () => {}), /未识别/)
   assert.equal(calls.length, 4)
 })
+
+test('one reviewed workflow binding travels beside its turn and never inside provider text or selection', async () => {
+  const workflow = { projectId: 2, flow: { id: 10, revision: 1 }, nodeId: 'review', digest: 'e'.repeat(64) }
+  const input = { session: 8, runtimeId: 'r', catalogEpoch: 42, requestId: 'i', prompt: 'local fixture', model: 'fixture' }
+  const turn = { id: 'a', request: 'r-3', selection: { model: 'local', effort: null }, text: 'local fixture' }
+  await provider.codex.send(input, workflow)
+  await provider.acp({ op: 'send', agent: 'antigravity', ...turn, workflow }, () => {})
+  await provider.acp({ op: 'send', agent: 'dsh', ...turn }, () => {})
+  assert.deepEqual(calls.slice(-3).map(({ request }) => request), [
+    { provider: 'codex', action: { op: 'send', workflow, turn: { kind: 'appServer', input } } },
+    { provider: 'antigravity', action: { op: 'send', workflow, turn: { kind: 'acp', ...turn } } },
+    { provider: 'deepseek-harness', action: { op: 'send', turn: { kind: 'acp', ...turn } } },
+  ])
+})
+
+test('a legacy session stays on the canonical Grok driver and cannot issue a turn or borrow stream frames', async () => {
+  const n = calls.length
+  const seen = []
+  const edit = { id: 'old', name: 'local', expectedTitle: 'original', expectedProjectId: 7, expectedRevision: 1, expectedTurns: 3 }
+  await provider.acp({ op: 'connect', agent: 'cursor-agent' }, event => seen.push(event))
+  await provider.acp({ op: 'renameLocalSession', agent: 'cursor-agent', edit }, assert.fail)
+  await provider.acp({ op: 'sessionLifecycle', agent: 'cursor-agent', id: 'old', action: 'archive',
+    expectedProjectId: 7, projectId: 7, expectedRevision: 2, expectedTurns: 3 }, () => {})
+  assert.deepEqual(calls.slice(n).map(c => c.request), [
+    { provider: 'grok-build', action: { op: 'connect' } },
+    { provider: 'grok-build', action: { op: 'renameLocalSession', edit } },
+    { provider: 'grok-build', action: { op: 'sessionLifecycle', id: 'old', action: 'archive',
+      expectedProjectId: 7, projectId: 7, expectedRevision: 2, expectedTurns: 3 } },
+  ])
+  for (const id of ['cursor', 'cursor-agent', 'grok', 'grok-build']) {
+    calls[n].events.onmessage({provider: id, event: {id}})
+  }
+  assert.deepEqual(seen, [{ id: 'grok-build' }])
+  for (const op of ['new', 'list', 'quota', 'resume', 'send', 'newInProject']) {
+    await assert.rejects(provider.acp({ op, agent: 'cursor-agent' }, assert.fail), /暂不支持/)
+  }
+  for (const agent of ['cursor', 'grok-build', 'constructor', '__proto__']) {
+    await assert.rejects(provider.acp({ op:'connect', agent }, assert.fail), /未识别/)
+  }
+  assert.equal(calls.length, n + 3)
+})

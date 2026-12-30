@@ -5,6 +5,7 @@
 // waits for a human, and what recently finished or was interrupted.
 // The footer keeps the honest "no server initially" statement.
 
+import { WorkflowSafety } from './workflow/Safety'
 import { Activity, Info, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { AGENT_BADGE_CODES, AGENT_DISPLAY_NAMES, type AgentId } from './agentCapability'
@@ -95,12 +96,15 @@ export function GlobalActivityDrawer({
           <Activity size={15} />
           <strong>全局 Agent 活动</strong>
         </div>
-        <button type="button" className="icon" aria-label="收起活动抽屉" onClick={onClose}>
+        <button tabIndex={0} type="button" className="icon" aria-label="收起活动抽屉" onClick={onClose}>
           <X />
         </button>
       </div>
 
-      <div className="alpha2-drawer-body">
+{/* The activity list scrolls on its own. It takes the focus so the
+          keyboard can read it, in every engine. */}
+      <div className="alpha2-drawer-body" tabIndex={0} role="group" aria-label="活动记录">
+        <WorkflowSafety />
         <section>
           <h3 className="alpha2-drawer-label">运行中 · {running.length}</h3>
           {running.length === 0 && <p className="alpha2-drawer-empty">尚未观察到运行中的任务。</p>}
@@ -122,7 +126,7 @@ export function GlobalActivityDrawer({
                   {AGENT_DISPLAY_NAMES[session.agentId]} · {describe(session)}
                 </span>
                 <span className="alpha2-activity-actions">
-                  <button
+                  <button tabIndex={0}
                     type="button"
                     className="control-link"
                     onClick={() => onOpenSession(session)}
@@ -130,7 +134,7 @@ export function GlobalActivityDrawer({
                     打开
                   </button>
                   {workbench?.canStop(session) && (
-                    <button
+                    <button tabIndex={0}
                       type="button"
                       className="control-link"
                       onClick={() => onStopSession(session)}
@@ -160,11 +164,11 @@ export function GlobalActivityDrawer({
                 <small>{owner ? projectName(owner) + ' · ' + AGENT_DISPLAY_NAMES[owner.agentId] : item.source}</small>
                 <div className="alpha2-activity-card-foot">
                   {owner && (
-                    <button type="button" className="control-link" onClick={() => onOpenSession(owner)}>
+                    <button tabIndex={0} type="button" className="control-link" onClick={() => onOpenSession(owner)}>
                       前往会话
                     </button>
                   )}
-                  <button type="button" className="control-link" onClick={onOpenInbox}>
+                  <button tabIndex={0} type="button" className="control-link" onClick={onOpenInbox}>
                     前往收件箱处理
                   </button>
                 </div>
@@ -177,7 +181,7 @@ export function GlobalActivityDrawer({
           <h3 className="alpha2-drawer-label">最近可核对的活动</h3>
           {recent.length === 0 && <p className="alpha2-drawer-empty">还没有已结束的会话。</p>}
           {recent.map(session => (
-            <button
+            <button tabIndex={0}
               key={taskFor(session)?.id ?? session.key}
               data-state={taskFor(session)?.status}
               type="button"

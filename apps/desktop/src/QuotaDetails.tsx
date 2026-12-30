@@ -98,8 +98,9 @@ export function QuotaDetails({ view, nowMs, reading }: { view: QuotaView; nowMs:
 
       {receipt && <div className="quota-measures">
         {!hasWindows && <p className="quota-missing">本次未返回额度窗口或剩余百分比。</p>}
-        {receipt.quota.buckets.map((bucket, index) => (
-          <Bucket key={index} bucket={bucket} nowMs={nowMs} historical={historical} />
+        {receipt.quota.buckets.map(bucket => (
+          <Bucket key={bucket.limitId + ':' + (bucket.normalModelSlug ?? '')} bucket={bucket}
+            nowMs={nowMs} historical={historical} />
         ))}
         {receipt.quota.resetCreditsAvailable !== null && (
           <p className="quota-resets">可用的额度重置次数 <strong>{receipt.quota.resetCreditsAvailable} 次</strong></p>

@@ -5,6 +5,8 @@ import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 const emit = v => console.log(JSON.stringify(v))
 const mode = process.argv[2] ?? 'allow'
+const changedQuota = () => emit({ method: 'account/rateLimits/updated',
+  params: { rateLimits: { spendControlReached: true, limitId: 'PRIVATE-LIMIT' } } })
 const macChat = Boolean(process.env.CODEX_HOME)
 const codexHome = process.env.CODEX_HOME ?? ''
 let threadId, model, created=0, started=0, accounts=0, resources=0, catalogs=0, turnsSent=0
@@ -197,6 +199,7 @@ for await (const line of createInterface({ input: process.stdin })) {
       break
     case 'model/list':
       if (!params.cursor) catalogs++
+      if (mode === 'billing-capped-after-read' && resources === 1 && !params.cursor) changedQuota()
       if (mode==='drift' && catalogs>=3) modelsPage1[1].supportedReasoningEfforts.pop()
       respond(
         params.cursor
@@ -204,8 +207,18 @@ for await (const line of createInterface({ input: process.stdin })) {
           : { data: modelsPage1, nextCursor: 'page2' },
       )
       break
+    case 'fixture/billingCounts':
+      assert.ok(mode.startsWith('billing-'))
+      respond({ accounts, resources, created, turnsSent })
+      break
     case 'account/read':
+      if (mode === 'b1-stream' && accounts === 0) {
+        emit({ method: 'account/updated', params: { reason: 'workspaceRoutingReady' } })
+        emit({ method: 'deprecationNotice', params: { summary: 'PRIVATE' } })
+        emit({ method: 'warning', params: { message: 'PRIVATE' } })
+      }
       accounts++
+      if (mode === 'quota-changed-after-read' && resources === 1 && accounts === (macChat ? 3 : 2)) changedQuota()
       if (mode === 'b1-signed-out') {
         respond({ account: null, requiresOpenaiAuth: true })
         break
@@ -227,11 +240,43 @@ for await (const line of createInterface({ input: process.stdin })) {
           },
         })
       } else {
-        respond({ account: { type: mode==='logout' && accounts>1 ? 'apiKey' : 'chatgpt' } })
+        respond({
+          account: { type: mode==='logout' && accounts>1 ? 'apiKey' : 'chatgpt' },
+          requiresOpenaiAuth: true,
+          userId: mode === 'billing-unbound' ? null : 'member-fixture',
+          workspaceRouting: ['billing-no-workspace', 'billing-unbound'].includes(mode) ? null :
+            { chatgptAccountId: 'workspace-fixture', backendOrigin: 'https://chatgpt.com' },
+        })
       }
       break
     case 'account/rateLimits/read':
       resources++
+      if (mode.startsWith('billing-')) {
+        assert.deepEqual(params, { supportsLunaReserve: false, excludeResetCreditDetails: true })
+        const overrides = {
+          'billing-top': { spendControlReached: true },
+          'billing-main': { rateLimits: { spendControlReached: true } },
+          'billing-hidden': { rateLimitsByLimitId: { a: {}, other: { spendControlReached: true } } },
+          'billing-bad-cap': { rateLimitsByLimitId: { other: { spendControlReached: 'false' } } },
+          'billing-bad-bucket': { rateLimitsByLimitId: { other: null } },
+          'billing-bad-map': { rateLimitsByLimitId: [] },
+          'billing-foreign': { accountId: 'member-fixture' },
+          'billing-bad-id': { accountId: 7 },
+          'billing-not-true': { ordinaryUsageAllowed: 'true' },
+          'billing-updated': {},
+          'billing-capped-after-read': {},
+          'billing-cap-in-turn': {},
+          'billing-cap-at-head': {},
+          'billing-cap-at-start': {},
+          'billing-no-workspace': {},
+          'billing-allow': { rateLimitsByLimitId: { a: { spendControlReached: false } } },
+        }
+        assert.ok(Object.hasOwn(overrides, mode))
+        if (mode === 'billing-updated') emit({ method: 'account/updated', params: {} })
+        respond({ ordinaryUsageAllowed: true, accountId: 'workspace-fixture',
+          rateLimits: { spendControlReached: false }, ...overrides[mode] })
+        break
+      }
       if (macChat) {
         assert.equal(params.supportsLunaReserve, false)
         assert.equal(params.excludeResetCreditDetails, true)
@@ -258,6 +303,7 @@ for await (const line of createInterface({ input: process.stdin })) {
       }
       break
     case 'thread/turns/list':
+      if (mode === 'billing-cap-at-head') changedQuota()
       assert.equal(params.limit,1)
       assert.equal(params.sortDirection,'desc')
       assert.ok(history.has(params.threadId))
@@ -277,6 +323,7 @@ for await (const line of createInterface({ input: process.stdin })) {
         break
       }
     case 'thread/start': {
+      if (mode === 'billing-cap-at-start') changedQuota()
       assert.equal(params.approvalPolicy, engineering?'untrusted':'never')
       if (engineering) assert.equal(params.cwd,cwd)
       assert.equal(params.sandbox, 'read-only')
@@ -335,7 +382,7 @@ for await (const line of createInterface({ input: process.stdin })) {
       else if (mode === 'isolated-string') startResp.isolatedDynamicTools = 'true'
       else if (mode !== 'legacy-omit-isolated') startResp.isolatedDynamicTools = true
       respond(startResp)
-      if (mode === 'b1-stream') emit({ method: 'thread/started', params: { thread: startResp.thread } })
+      if (mode === 'b1-stream' || mode === 'workflow-stream' || mode === 'resource-stream') emit({ method: 'thread/started', params: { thread: startResp.thread } })
       break
     }
     case 'turn/interrupt':
@@ -353,7 +400,7 @@ for await (const line of createInterface({ input: process.stdin })) {
       // Deliberately still running after acknowledgement.
       emit({method:'item/agentMessage/delta',params:{threadId,turnId:'turn-1',itemId:'i',delta:'still running'}})
       if (mode==='cancel-disconnect') process.exit(3)
-      if (mode==='cancel-terminal' || mode==='cancel-early' || mode==='engineering-stop') {
+      if (mode==='cancel-terminal' || mode==='cancel-early' || mode==='cancel-before-ack' || mode==='engineering-stop') {
         emit({method:'turn/completed',params:{threadId,turn:{id:'turn-1',status:'interrupted'}}})
       }
       break
@@ -375,10 +422,23 @@ for await (const line of createInterface({ input: process.stdin })) {
       assert.deepEqual(params.sandboxPolicy,{type:'readOnly',networkAccess:false})
       if (engineering) assert.equal(params.approvalsReviewer,'user')
       else assert.deepEqual(params.environments, [])
-      if (mode==='b1-stream') {
+      if (mode==='b1-stream' || mode==='workflow-stream' || mode==='resource-stream') {
         assert.equal(params.summary, 'auto')
         assert.equal(params.serviceTierForTurn, 'default')
-        assert.equal(params.input[0].text, '中文流式测试')
+        if (mode === 'workflow-stream') {
+          assert.equal(started, 1)
+          assert.equal(params.input.length, 1)
+          assert.match(params.input[0].text, /^【Libravion · 工作流任务 v1】/)
+          assert.match(params.input[0].text, /完成任务 task/)
+          assert.doesNotMatch(params.input[0].text, /PRIVATE/)
+        } else if (mode === 'resource-stream') {
+          assert.equal(started, 1)
+          assert.equal(params.input.length, 1)
+          assert.match(params.input[0].text, /^【Libravion · 项目交接 v1】/)
+          assert.match(params.input[0].text, /\n> Skill protocol sample\n/)
+          assert.match(params.input[0].text, /check the format$/)
+          assert.doesNotMatch(params.input[0].text, /read_notes|not-for-export|private-args|MCP|fixture-only/)
+        } else assert.equal(params.input[0].text, '中文流式测试')
         const turn = { id: turnId, status: 'inProgress' }
         const send = (method, extra) => emit({ method, params: { threadId, turnId, ...extra } })
         send('thread/status/changed', { status: { type: 'active' } })
@@ -402,7 +462,13 @@ for await (const line of createInterface({ input: process.stdin })) {
         send('turn/completed', { turn: { id: turnId, status: 'completed' } })
         break
       }
-      if (mode!=='desktop') assert.deepEqual(params.input, [{ type: 'text', text: 'hi', text_elements: [] }])
+      if (mode === 'cancel-before-ack' || mode === 'cancel-missing-ack') {
+        assert.equal(params.input.length, 1)
+        assert.equal(params.input[0].type, 'text')
+        assert.deepEqual(params.input[0].text_elements, [])
+        assert.match(params.input[0].text, /^【Libravion · 工作流任务 v1】/)
+        assert.match(params.input[0].text, /完成任务 task/)
+      } else if (mode!=='desktop') assert.deepEqual(params.input, [{ type: 'text', text: 'hi', text_elements: [] }])
       assert.equal(params.effort ?? null, admittedThread.effort)
       if (mode==='forbidden' || mode==='tool-command') {
         emit({id:900,method:'item/commandExecution/requestApproval',params:{}})
@@ -454,6 +520,16 @@ for await (const line of createInterface({ input: process.stdin })) {
       if (mode==='lost') process.exit(23)
       const send=(method,extra)=>emit({method,params:{threadId:params.threadId,turnId,...extra}})
       if (mode==='persistent') send('item/agentMessage/delta',{itemId:'i',delta:'early'})
+      if (mode === 'cancel-missing-ack') { changedQuota(); break }
+      if (mode === 'cancel-before-ack') changedQuota()
+      if (mode === 'billing-cap-in-turn' && started === 1) {
+        changedQuota()
+        emit({ method: 'account/rateLimits/updated', params: { rateLimits: { spendControlReached: null } } })
+      }
+      if (mode === 'start-failed') {
+        respond({ turn: { id: turnId, status: 'failed' } })
+        break
+      }
       respond({turn:{id:turnId,status:'inProgress'}})
       if (engineering) {
         assert.equal(params.cwd,cwd)
@@ -461,7 +537,7 @@ for await (const line of createInterface({ input: process.stdin })) {
         emit({id:800,method:'item/commandExecution/requestApproval',params:{kind:'command',startedAtMs:Date.now(),threadId,turnId,itemId:'cmd',command:tool.command,cwd}})
         continue
       }
-      if (mode==='cancel-early') {
+      if (mode==='cancel-early' || mode==='cancel-before-ack') {
         // The RPC receipt precedes the bound user item. Foreign events must
         // not open the interrupt gate before that item's completion.
         const item = { type:'userMessage', id:'u', clientId:params.clientUserMessageId }
@@ -472,8 +548,17 @@ for await (const line of createInterface({ input: process.stdin })) {
       }
       if (mode.startsWith('cancel-') && !(mode==='cancel-first' && started>1)) break
       if (mode==='crash') process.exit(24)
-      if (mode==='failed') {
-        send('turn/completed',{turn:{id:turnId,status:'failed'}})
+      if (['failed', 'interrupted', 'empty-done', 'conflict-failed', 'conflict-success', 'foreign-failed'].includes(mode)) {
+        const status = mode === 'interrupted' ? 'interrupted'
+          : mode === 'empty-done' || mode === 'conflict-success' ? 'completed' : 'failed'
+        if (mode === 'conflict-success') {
+          send('item/completed', { item: { type: 'agentMessage', id: 'i', text: 'wrong' } })
+        }
+        send('turn/completed', {
+          turn: { id: turnId, status, ...(mode === 'foreign-failed'
+            ? { items: [{ type: 'userMessage', clientId: 'other' }] } : {}) },
+          ...(mode.startsWith('conflict-') ? { turnId: 'other' } : {}),
+        })
         break
       }
       send('item/agentMessage/delta',{turnId:'stale',itemId:'i',delta:'wrong'})

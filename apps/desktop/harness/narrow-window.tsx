@@ -24,6 +24,8 @@ import { isPreviewHostAgent } from '../src/agentCapability'
 import '../src/design-tokens.css'
 import '../src/styles.css'
 import '../src/alpha2-narrow-window.css'
+import '../src/workbench.css'
+import '../src/patterns.css'
 import {
   Alpha2App,
   type Alpha2AppProps,
@@ -47,7 +49,12 @@ import {
 const params = new URLSearchParams(location.search)
 const manifests = fixtureManifests()
 const empty = params.get('empty')
-const sessions = empty === 'all' ? [] : fixtureSessions()
+// The clock of the fixture can be pinned (?now=<epoch ms>). Without it the
+// times of the fixture are relative to the moment of the run, and a picture
+// of the same state is a different picture the next minute.
+const nowParam = Number(params.get('now'))
+const fixtureNow = Number.isFinite(nowParam) && nowParam > 0 ? nowParam : Date.now()
+const sessions = empty === 'all' ? [] : fixtureSessions(fixtureNow)
 const pendingDecisions = empty === 'all' ? [] : fixturePendingDecisions()
 const messages = empty === 'messages' ? [] : fixtureMessages()
 // "Failed" is the Codex path: the local Agent process has exited.
@@ -110,6 +117,12 @@ function HarnessShell() {
         click('.alpha2-topbar [aria-label="展开侧栏"]')
         await nextFrame()
       }
+      // What the drawer has to offer, stated before the check looks at the
+      // screen: how many sessions are running, and how many of them may be
+      // stopped. The offline fixture carries no host evidence, so the product
+      // is right to offer no stop control here.
+      document.documentElement.dataset.harnessRunningCount = String(sessions.filter(item => item.status === 'running').length)
+      document.documentElement.dataset.harnessStopCount = '0'
       document.documentElement.dataset.harnessReady = '1'
     })().catch((error: unknown) => {
       document.documentElement.dataset.harnessError = String(error)
@@ -168,7 +181,7 @@ function HarnessShell() {
     onToggleTheme: () => setLight(value => !value),
     manifests,
     sessions,
-    groups: fixtureGroups(sessions),
+    groups: fixtureGroups(sessions, fixtureNow),
     activeSessionKey: activeKey,
     onSelectSession: item => { setActiveKey(item.key); setDraft('') },
     projects,

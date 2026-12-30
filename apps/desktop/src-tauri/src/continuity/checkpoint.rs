@@ -81,7 +81,13 @@ pub fn complete(db: &Connection, id: i64) -> Result<()> {
     dependencies(db, id)?;
     verified(db, id)
 }
+fn current_goal(db: &Connection, id: i64) -> Result<()> {
+    require(scalar(db, "SELECT count(*) FROM tasks t JOIN goals g ON t.goal=g.id
+        WHERE t.id=? AND t.rev=g.rev AND g.state IN ('active','completed')", [id])? == 1, "goal changed or inactive")
+}
+
 fn verified(db: &Connection, id: i64) -> Result<()> {
+    current_goal(db, id)?;
     let a = latest(db, id)?;
     let t = spec(db, id)?;
     require(a["execution"] == "SUCCEEDED" && a["ownership"] == "RELEASED" && a["stop"] == "STOP_CONFIRMED"
@@ -108,6 +114,11 @@ pub fn decide(db: &mut Connection, d: &str, digest: &str, actor: &str, reference
     let (cp, actual) = read(&tx, d)?;
     require(a["ownership"] == "RELEASED" && actual == digest && valid(reference) && valid(actor) && actor != cp.source.agent
          && latest(&tx, cp.source.task)?["dispatch"] == d, "decision binding")?;
+    if matches!(verdict, Verdict::Accepted | Verdict::ReviewPassed) {
+        current_goal(&tx, cp.source.task)?;
+        require(a["execution"] == "SUCCEEDED" && a["stop"] == "STOP_CONFIRMED"
+            && a["conflict"] == 0, "unverified execution")?;
+    }
     let (axis, outcome) = match verdict {
         Verdict::ReviewPassed => ("review", "passed"), Verdict::ReviewFailed => ("review", "failed"),
         Verdict::Accepted => ("acceptance", "accepted"), Verdict::Rejected => ("acceptance", "rejected")
@@ -146,5 +157,5 @@ pub(super) fn inspect(db: &Connection, id: i64, baseline: &Baseline) -> Result<V
     Ok(json!({"schema": 1, "task": id, "fixed": fixed, "current_goal": goal, "epoch": epoch, "head": head,
         "issues": strings(db, "SELECT issue FROM issue_refs WHERE task=? ORDER BY issue", id)?,
         "history": strings(db, "SELECT dispatch FROM attempts WHERE task=? ORDER BY epoch", id)?,
-        "checkpoint": checkpoint, "blocks": blocks, "requires_new_permit": true, "complete": complete(db, id).is_ok()}))
+        "checkpoint": checkpoint, "blocks": blocks, "requires_new_permit": true, "complete": blocks.is_empty() && complete(db, id).is_ok()}))
 }

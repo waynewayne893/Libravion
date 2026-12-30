@@ -1,0 +1,80 @@
+{
+  "schema": "libravion.render-cost.v1",
+  "engine": "Node + react-test-renderer (NOT a browser, NOT the native macOS WKWebView)",
+  "command": "node apps/desktop/harness/render-cost-probe.mjs --out <dir> --sessions <n> --turns <n> --renders <n>",
+  "method": [
+    "The real <Desktop/> is rendered through the repository's own React test renderer with the same Tauri IPC fixture the connection tests use.",
+    "The application's own one-second interval is suppressed during the measurement, so the numbers are the cost of one re-render alone.",
+    "One re-render is one forced update of the shell root with unchanged evidence: exactly what the one-second clock does.",
+    "The median of the forced updates is reported. The numbers are evidence, not assertions; the regression tests use reference identity instead.",
+    "The 'before' state is the pre-round component set, taken with git checkout of the three component files at fea000a."
+  ],
+  "scenarios": [
+    {
+      "sessions": 60,
+      "turns": 360,
+      "elementsBefore": 1130,
+      "elementsAfter": 1190,
+      "rerenderMedianMsBefore": 2.308,
+      "rerenderMedianMsAfter": 1.235,
+      "rerenderMinMsBefore": 1.821,
+      "rerenderMinMsAfter": 1.083,
+      "savedMsPerTick": 1.073,
+      "reductionPercent": 46.5,
+      "derivationCostPerCallMs": 0.039,
+      "derivationNote": "The derivation itself did not get cheaper. Before the change a clock tick paid this amount on every tick; after the change the tick does not call it at all."
+    },
+    {
+      "sessions": 240,
+      "turns": 1440,
+      "elementsBefore": 3650,
+      "elementsAfter": 3890,
+      "rerenderMedianMsBefore": 6.332,
+      "rerenderMedianMsAfter": 2.19,
+      "rerenderMinMsBefore": 5.117,
+      "rerenderMinMsAfter": 1.903,
+      "savedMsPerTick": 4.142,
+      "reductionPercent": 65.4,
+      "derivationCostPerCallMs": 0.136,
+      "derivationNote": "The derivation itself did not get cheaper. Before the change a clock tick paid this amount on every tick; after the change the tick does not call it at all."
+    }
+  ],
+  "summary": {
+    "clockHz": 1,
+    "note": "The one-second clock stays. Approval expiry is governed by it, so the tick keeps its exact cadence.",
+    "remainingCost": "What is left is React reconciling the rest of the shell (top bar, activity drawer, diagnostics). Removing it needs the activity observation to move into a child component with context, which is a governance-adjacent change and is proposed to Kody/Asuka instead of being taken here."
+  },
+  "correction": {
+    "date": "2026-12-27, later round (10.12)",
+    "whatWasWrong": [
+      "The probe fixture put every session's turns into the workspace ledger, but the host reports the turns of the SELECTED session only (src-tauri/src/store.rs).",
+      "The fixture had no sessionDirectory, so restoreLocation never ran and the shell stayed on the home surface. The numbers in this file therefore measure the home surface plus the sidebar, not a conversation."
+    ],
+    "whatStillHolds": "The claim this file supported - the session list derivation is no longer redone on every clock tick - is unchanged and is held by test/session-derivation.test.mjs. The figures were never evidence about the cost of a long conversation.",
+    "supersededBy": "render-cost-session-probe.json holds the conversation-surface measurement on a host-faithful fixture, plus the corrected home-surface comparison.",
+    "correctedHomeSurface": {
+      "note": "Same probe, corrected fixture, home surface, 60 sessions. Neutral: the conversation is not rendered there, so this round buys nothing on that surface.",
+      "before": [
+        {
+          "medianMs": 0.919,
+          "minMs": 0.767
+        },
+        {
+          "medianMs": 0.936,
+          "minMs": 0.761
+        }
+      ],
+      "after": [
+        {
+          "medianMs": 0.966,
+          "minMs": 0.763
+        },
+        {
+          "medianMs": 0.985,
+          "minMs": 0.782
+        }
+      ]
+    },
+    "commandNote": "The command in this file no longer reproduces the numbers above: the fixture was corrected afterwards, so a rerun today measures a host-faithful fixture. The numbers are kept as the historical record of that round and are superseded by render-cost-session-probe.json."
+  }
+}

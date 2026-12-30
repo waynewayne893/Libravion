@@ -2,7 +2,7 @@
   "identifier": "com.libravion.desktop.personal",
   "bundle": {
     "targets": ["app", "dmg"],
-    "icon": ["icons/icon.png"],
+    "icon": ["icons/icon-macos.png"],
     "macOS": { "minimumSystemVersion": "11.0" }
   }
 }

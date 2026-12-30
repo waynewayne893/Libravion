@@ -79,6 +79,13 @@ for await (const line of createInterface({ input: process.stdin })) {
         emit({ id, error: { code: -32000, message: 'PRIVATE not signed in' } })
       } else {
         emit({ id, result: account(mode) })
+        if (mode === 'idleQuota') {
+          for (const spendControlReached of [true, true, null]) {
+            emit({ method: 'account/rateLimits/updated', params: {
+              rateLimits: { spendControlReached, limitName: 'PRIVATE-LIMIT' },
+            } })
+          }
+        }
         if (mode === 'idleChange') {
           // An unsolicited, duplicated notification after the RPC has returned.
           for (let i = 0; i < 2; i++)
@@ -91,6 +98,11 @@ for await (const line of createInterface({ input: process.stdin })) {
       // never with an experiment or a thread attached.
       assert.ok(signedIn(mode), 'no quota read without an account')
       assert.deepEqual(params, { supportsLunaReserve: false, excludeResetCreditDetails: true })
+      if (mode === 'notifyQuota') {
+        emit({ method: 'account/rateLimits/updated', params: {
+          rateLimits: { spendControlReached: true, limitId: 'PRIVATE-LIMIT' },
+        } })
+      }
       if (mode === 'notifyChange') {
         emit({ method: 'account/updated', params: { authMode: 'chatgpt', planType: 'pro' } })
       }

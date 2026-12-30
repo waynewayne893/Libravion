@@ -36,7 +36,7 @@ export function Dialog({ title, children, close }: {
     onClick={event => { if (event.target === ref.current) close() }}>
     <div className="modal-body">
       <div className="between"><h2 id="modal-title">{title}</h2>
-        <button aria-label="关闭窗口" className="icon" onClick={close}><X /></button>
+        <button tabIndex={0} aria-label="关闭窗口" className="icon" onClick={close}><X /></button>
       </div>
       {children}
     </div>
@@ -46,7 +46,7 @@ export function Dialog({ title, children, close }: {
 export function Sessions({ items, open }: { items: readonly Session[]; open: (s: Session) => void }) {
   return <div className="panel rows">
     {items.length === 0 && <p className="empty">没有匹配的会话</p>}
-    {items.map(s => <button key={s.id} className="session-row" onClick={() => open(s)}>
+    {items.map(s => <button tabIndex={0} key={s.id} className="session-row" onClick={() => open(s)}>
       <Mark preset={s.preset} />
       <span className="stack"><strong>{s.title}</strong><small>{s.project || '未关联项目（独立）'}</small></span>
       <Mode preset={s.preset} /><Environment preset={s.preset} />

@@ -12,6 +12,7 @@ let authSnapshot: AgentAuthSnapshot | null = null
 // is pending (both snapshots can be null).
 let codexGeneration = 0
 let retiredAttempt = 0
+let quotaRetiredThrough: number | null = null
 export function accountGeneration() { return codexGeneration }
 
 export function invalidateCodexAccount(): void {
@@ -27,6 +28,33 @@ export function invalidateCodexAccount(): void {
     for (const listener of [...authListeners]) listener()
   }
   commitCodexSnapshot(null)
+}
+
+// An adverse rolling update is not a logout. Invalidate pending reads
+// and cached spending data, keeping identity, catalog and login flow.
+export function invalidateCodexQuota(): void {
+  codexGeneration++
+  const flow = authSnapshot?.agents.codex?.flow.state
+  if (flow !== 'waiting' && flow !== 'cancelling') {
+    quotaRetiredThrough = Math.max(quotaRetiredThrough ?? 0, authSnapshot?.codexAttempt ?? 0)
+  }
+  if (authSnapshot?.codexReadback) {
+    authSnapshot = { ...authSnapshot, codexReadback: null }
+    for (const listener of [...authListeners]) listener()
+  }
+  if (!snapshot || snapshot.account.type !== 'chatgpt') return
+  const failure = { kind: 'quotaChanged', code: null }
+  commitCodexSnapshot({
+    ...snapshot,
+    quota: {
+      status: 'notRead', ordinaryUsageAllowed: null,
+      resetCreditsAvailable: null, buckets: [], failure,
+    },
+    usage: {
+      status: 'notRead', lifetimeTokens: null, peakDailyTokens: null,
+      longestRunningTurnSec: null, currentStreakDays: null, longestStreakDays: null, failure,
+    },
+  })
 }
 
 const listeners = new Set<() => void>()
@@ -62,7 +90,13 @@ export function subscribeAgentAuth(listener: () => void): () => void {
 export function commitAgentAuth(next: AgentAuthSnapshot | null): void {
   // Status polling may resolve after a newer cancellation or login.
   if (next?.revision != null && authSnapshot?.revision != null && next.revision <= authSnapshot.revision) return
-  if (!next) retiredAttempt = 0
+  if (!next) {
+    retiredAttempt = 0
+    quotaRetiredThrough = null
+  }
+  if (next && quotaRetiredThrough !== null && (next.codexAttempt ?? 0) <= quotaRetiredThrough) {
+    next = { ...next, codexReadback: null }
+  }
   if (next && retiredAttempt && (!next.codexAttempt || next.codexAttempt <= retiredAttempt)) {
     const agents = { ...next.agents }
     delete agents.codex

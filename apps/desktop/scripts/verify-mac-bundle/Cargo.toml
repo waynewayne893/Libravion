@@ -1,0 +1,15 @@
+[package]
+name = "verify-mac-bundle"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "verify-mac-bundle"
+path = "main.rs"
+
+[dependencies]
+flate2 = "=1.1.11"
+plist = "=1.10.5"
+sha2 = "=0.11.3"
+tar = "=0.4.47"

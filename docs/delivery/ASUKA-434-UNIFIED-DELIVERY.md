@@ -1,0 +1,18 @@
+# Build 434 successor: independent preflight
+
+Input `de16e46b8c7f26afe65d4faa3bfcb8d29da43bce` (#63). Installed baseline Build 429 / preview.10. CI run 52448367892 (Mac + Windows success), signed artifact run 52448361129 (success). On the target Apple Silicon Mac the downloaded exact run artifact matched the existing delivery files byte-for-byte. The archive SHA-256 is `43615517135612142995767881202ac6b11cefa40fc678278b5c91fd3f2ef4ef`; manifest commit/version/sha256/signature matched. The installed Build 429 embedded public key matched the already authorized SHA-256. Offline minisign-verify 0.3.2 cryptographic verification accepted the archive/version and rejected a single-byte mutation. Strict app signature verification and ARM64/Build 434 metadata matched. Neither this signature check nor CI constitutes notarization or an in-app update.
+
+The installed 429 opened a real window; no model call was launched by this check. Ordinary idle Cmd-Q exited; this is not reproduction of the earlier 25-second terminate problem with its original isolated state. Personal workspace SQLite backup quick_check=ok, schema=14. Application and workspace files privately backed up on the local device, no credential home exported. Baseline count-only check: one project, zero sessions/turns/workflows; history retention cannot be claimed without a nonempty test history. Existing personal data and original build are retained.
+
+## Scope
+- Five displayed product entries, one existing cursor-agent runtime for Grok Build. Legacy IDs, history and actual auth identity preserved.
+- Sole production ACP dispatch retained in the main workspace. A legacy secondary marker fails closed before reconnect and blocks update; no duplicate product or connection owner is admitted.
+- Native process-group residual failure reproduced with harmless local child (root exit true, group still alive); marker must remain. Clean group exit accepted only under trusted-personal scope, not as proof of all descendants. Separate direct ACP IPC status-lock re-entry fixed. Windows / engineering release policy unchanged.
+- Source-level billing admission now rejects Mac Personal ACP DSH, MiniMax and Grok Build/cursor-agent before native submission when subscription proof is absent. This is not a failure of installation detection. The UI projects the actual no-send reason. Existing Windows auth and AGY quota checks remain.
+- Required real product acceptance remains: in-app update (not external replacement), restart and data/config retention, real GUI Codex-to-Antigravity low-cost handoff, evidence and approval, stop/UNKNOWN recovery, no duplicate requests. No publication, no real engineering writes, no additional paid API and no gates relaxed.
+
+## Final local verification (before CI signing)
+- Full frontend regression 675 passed, 0 failed; TypeScript and Vite production build passed; desktop static configuration 3/3.
+- Mac ARM64 native targeted release test binary: `mac_personal_acp` 9 passed, 0 failed, 2 live probes ignored; `mac_acp_observed` 3 passed, 0 failed, 0 ignored. These are isolated native tests, not provider or GUI acceptance.
+- Known limits: no complete descendant proof after process-group exit; no 25-second termination reproduction under original state. External MCP inspection is not runtime sandbox proof (blocking stdio and arbitrary executable startup); no real MCP, Skill or engineering write/terminal acceptance performed. Controlled engineering remains HOLD; preimage, approvals and reversible isolated worktree must be separately reviewed before enabling.
+- Signing is a new Preview.12 artifact, not reusing Build 434 bytes; existing trust key unchanged. Human publication approval remains required.

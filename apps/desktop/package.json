@@ -1,5 +1,6 @@
 {
   "name": "@libravion/desktop",
+  "license": "Apache-2.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -10,8 +11,15 @@
     "test": "node --test \"test/*.test.mjs\""
   },
   "dependencies": {
+    "@dagrejs/dagre": "3.1.5",
     "@tauri-apps/api": "2.13.0",
+    "@xyflow/react": "13.1.0",
+    "diff2html": "3.8.34",
+    "highlight.js": "11.13.0",
+    "katex": "^0.19.4",
+    "lowlight": "3.3.0",
     "lucide-react": "0.552.0",
+    "minisearch": "7.3.0",
     "react": "19",
     "react-dom": "19"
   },

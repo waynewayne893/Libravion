@@ -1,0 +1,241 @@
+name: Sign Mac preview archive
+on:
+  workflow_dispatch:
+    inputs:
+      source_sha:
+        description: Exact 40-hex commit SHA of the built archive
+        required: true
+        type: string
+      source_tree:
+        description: Exact 40-hex Git tree SHA of source_sha
+        required: true
+        type: string
+      version:
+        description: Exact SemVer release version (e.g. 0.2.0 or 0.2.0-preview.14)
+        required: true
+        type: string
+      mac_build:
+        description: Exact git rev-list --count HEAD build number
+        required: true
+        type: string
+      release_id:
+        description: GitHub draft release numeric ID providing provenance
+        required: true
+        type: string
+      asset_id:
+        description: GitHub draft release asset numeric ID for Libravion.app.tar.gz
+        required: true
+        type: string
+      archive_sha256:
+        description: Exact SHA-256 hex digest of Libravion.app.tar.gz
+        required: true
+        type: string
+      executable_sha256:
+        description: Exact SHA-256 hex digest of Contents/MacOS/Libravion
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: libravion-49-mac-preview
+  cancel-in-progress: false
+
+jobs:
+  verify-input:
+    if: >-
+      github.repository == 'waynewayne893/Libravion' &&
+      github.ref == 'refs/heads/integration/final-personal-release' &&
+      github.sha == inputs.source_sha
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      SOURCE: ${{ inputs.source_sha }}
+      SOURCE_TREE: ${{ inputs.source_tree }}
+      VERSION: ${{ inputs.version }}
+      MAC_BUILD: ${{ inputs.mac_build }}
+      RELEASE_ID: ${{ inputs.release_id }}
+      ASSET_ID: ${{ inputs.asset_id }}
+      ARCHIVE_SHA256: ${{ inputs.archive_sha256 }}
+      EXECUTABLE_SHA256: ${{ inputs.executable_sha256 }}
+      LIBRAVION_UPDATER_PUBKEY: ${{ vars.LIBRAVION_UPDATER_PUBKEY }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Fetch draft release provenance and fixed archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$SOURCE" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$SOURCE_TREE" =~ ^[0-9a-f]{40}$ ]]
+          if [[ "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            CHANNEL="stable"
+          elif [[ "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-preview\.[1-9][0-9]*$ ]]; then
+            CHANNEL="preview"
+          else
+            echo "Invalid version format: $VERSION" >&2
+            exit 1
+          fi
+          [[ "$MAC_BUILD" =~ ^[1-9][0-9]{0,9}$ ]]
+          [[ "$RELEASE_ID" =~ ^[0-9]+$ ]]
+          [[ "$ASSET_ID" =~ ^[0-9]+$ ]]
+          [[ "$ARCHIVE_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          [[ "$EXECUTABLE_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          workdir="$RUNNER_TEMP/verify-input"
+          mkdir -p "$workdir"
+          chmod 0700 "$workdir"
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+            -H 'Accept: application/vnd.github+json' \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            "https://api.github.com/repos/waynewayne893/Libravion/releases/$RELEASE_ID" \
+            -o "$workdir/release.json"
+          sums_asset_id="$(python3 - "$workdir/release.json" "$RELEASE_ID" <<'PY'
+          import json, sys
+          data = json.load(open(sys.argv[1], encoding="utf-8"))
+          if str(data.get("id")) != sys.argv[2]:
+              raise SystemExit("Draft release ID mismatch")
+          matches = [a for a in data.get("assets", []) if a.get("name") == "SHA256SUMS.txt"]
+          if len(matches) != 1:
+              raise SystemExit(f"Expected exactly 1 SHA256SUMS.txt asset, found {len(matches)}")
+          print(matches[0]["id"])
+          PY
+          )"
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+            -H 'Accept: application/octet-stream' \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            "https://api.github.com/repos/waynewayne893/Libravion/releases/assets/$sums_asset_id" \
+            -o "$workdir/SHA256SUMS.txt"
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+            -H 'Accept: application/octet-stream' \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            "https://api.github.com/repos/waynewayne893/Libravion/releases/assets/$ASSET_ID" \
+            -o "$workdir/Libravion.app.tar.gz"
+          chmod 0444 "$workdir/Libravion.app.tar.gz"
+      - name: Verify draft release provenance and internal bundle identity
+        run: |
+          workdir="$RUNNER_TEMP/verify-input"
+          python3 -B apps/desktop/scripts/verify-mac-signing-input.py check-draft-provenance \
+            --release-json "$workdir/release.json" \
+            --sums-file "$workdir/SHA256SUMS.txt" \
+            --repo waynewayne893/Libravion \
+            --version "$VERSION" \
+            --source-sha "$SOURCE" \
+            --asset-id "$ASSET_ID" \
+            --archive-sha256 "$ARCHIVE_SHA256" \
+            --executable-sha256 "$EXECUTABLE_SHA256"
+          python3 -B apps/desktop/scripts/verify-mac-signing-input.py check-archive \
+            --archive "$workdir/Libravion.app.tar.gz" \
+            --source-sha "$SOURCE" \
+            --source-tree "$SOURCE_TREE" \
+            --version "$VERSION" \
+            --mac-build "$MAC_BUILD" \
+            --archive-sha256 "$ARCHIVE_SHA256" \
+            --executable-sha256 "$EXECUTABLE_SHA256" \
+            --repo-root "$PWD"
+          cargo run --locked --manifest-path apps/desktop/scripts/verify-mac-bundle/Cargo.toml -- "$workdir/Libravion.app.tar.gz"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: verified-mac-archive-${{ inputs.source_sha }}
+          path: ${{ runner.temp }}/verify-input/Libravion.app.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+
+  sign:
+    needs: verify-input
+    if: >-
+      github.repository == 'waynewayne893/Libravion' &&
+      github.ref == 'refs/heads/integration/final-personal-release' &&
+      github.sha == inputs.source_sha
+    environment: mac-preview-signing
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      SOURCE: ${{ inputs.source_sha }}
+      SOURCE_TREE: ${{ inputs.source_tree }}
+      VERSION: ${{ inputs.version }}
+      MAC_BUILD: ${{ inputs.mac_build }}
+      ARCHIVE_SHA256: ${{ inputs.archive_sha256 }}
+      EXECUTABLE_SHA256: ${{ inputs.executable_sha256 }}
+      LIBRAVION_UPDATER_PUBKEY: ${{ vars.LIBRAVION_UPDATER_PUBKEY }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Check toolchain and install pinned Tauri signer CLI
+        run: |
+          command -v cargo
+          command -v rustc
+          npm ci --prefix apps/desktop/scripts/signing --ignore-scripts --no-audit --no-fund
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce
+        with:
+          name: verified-mac-archive-${{ env.SOURCE }}
+          path: ${{ runner.temp }}/mac
+      - name: Re-verify bundle immediately before signing (anti-substitution)
+        run: |
+          chmod 0700 "$RUNNER_TEMP/mac"
+          archive="$RUNNER_TEMP/mac/Libravion.app.tar.gz"
+          chmod 0444 "$archive"
+          python3 -B apps/desktop/scripts/verify-mac-signing-input.py check-archive \
+            --archive "$archive" \
+            --source-sha "$SOURCE" \
+            --source-tree "$SOURCE_TREE" \
+            --version "$VERSION" \
+            --mac-build "$MAC_BUILD" \
+            --archive-sha256 "$ARCHIVE_SHA256" \
+            --executable-sha256 "$EXECUTABLE_SHA256" \
+            --repo-root "$PWD"
+      - name: Sign fixed read-only archive with environment-gated trust root key
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.MAC_PREVIEW_ENV_SIGNING_KEY || secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          test -n "$TAURI_SIGNING_PRIVATE_KEY"
+          test -n "$LIBRAVION_UPDATER_PUBKEY"
+          archive="$RUNNER_TEMP/mac/Libravion.app.tar.gz"
+          apps/desktop/scripts/signing/node_modules/.bin/tauri signer sign --app-version "$VERSION" "$archive" </dev/null >/dev/null
+          test -s "$archive.sig"
+          printf '%s  %s\n' "$ARCHIVE_SHA256" "$archive" | sha256sum -c -
+      - name: Cryptographically verify signature and tamper rejection via minisign-verify
+        run: |
+          archive="$RUNNER_TEMP/mac/Libravion.app.tar.gz"
+          bash apps/desktop/scripts/verify-mac-update.sh "$archive" "$VERSION" "Libravion.app.tar.gz"
+      - name: Generate and verify unsigned-release draft manifest
+        run: |
+          if [[ "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            CHANNEL="stable"
+          elif [[ "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-preview\.[1-9][0-9]*$ ]]; then
+            CHANNEL="preview"
+          else
+            echo "Invalid version format: $VERSION" >&2
+            exit 1
+          fi
+          archive="$RUNNER_TEMP/mac/Libravion.app.tar.gz"
+          node apps/desktop/scripts/generate-latest-json.mjs --channel "$CHANNEL" --version "$VERSION" \
+            --commit "$SOURCE" --mac-build "$MAC_BUILD" --installer "$archive" --signature "$archive.sig" \
+            --notes-file .github/mac-preview-request.md --output "$RUNNER_TEMP/mac/latest.json"
+          python3 -B apps/desktop/scripts/verify-mac-signing-input.py check-manifest \
+            --manifest "$RUNNER_TEMP/mac/latest.json" \
+            --version "$VERSION" \
+            --source-sha "$SOURCE" \
+            --mac-build "$MAC_BUILD" \
+            --archive-sha256 "$ARCHIVE_SHA256" \
+            --signature-file "$archive.sig"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: mac-preview-${{ env.SOURCE }}
+          path: ${{ runner.temp }}/mac/
+          if-no-files-found: error
+          retention-days: 7

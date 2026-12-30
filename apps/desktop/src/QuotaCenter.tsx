@@ -2,6 +2,7 @@ import {
   createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore,
   type ReactNode,
 } from 'react'
+import { antigravityWindows } from './antigravityQuota'
 import { provider } from './providers/driver'
 import { Gauge, RefreshCw, SlidersHorizontal, X } from 'lucide-react'
 import {
@@ -17,10 +18,11 @@ import {
   type QuotaAgent, type QuotaHost, type QuotaView,
 } from './quotaModel'
 import { QuotaDetails } from './QuotaDetails'
+import { pageScrollProps, useScrollSurface } from './useOverflowFocus'
 import './quota.css'
 
 type Snapshot = CodexAccountSnapshot
-type Props = QuotaHost & { children?: ReactNode; light?: boolean }
+type Props = QuotaHost & { children?: ReactNode; light?: boolean; refreshAgy?: (runtime: string) => Promise<unknown>; acpBusy?: boolean }
 const QuotaContext = createContext<QuotaView | null>(null)
 const otherViews = ['open-agent-settings', 'open-settings', 'open-search', 'open-diagnostics',
   'open-resources', 'open-updates', 'open-identity', 'new-session']
@@ -36,7 +38,7 @@ export function QuotaButton({ agentId, modelId }: { agentId: QuotaAgent; modelId
   const hint = isCodex ? [codex.status, readAt ? formatClock(readAt * 1000) : null, codex.title, text]
     .filter(Boolean).join(' · ') : '查看额度来源与查询方式'
   return (
-    <button type="button" className="control-chip quota-shortcut" aria-haspopup="dialog"
+    <button tabIndex={0} type="button" className="control-chip quota-shortcut" aria-haspopup="dialog"
       data-attention={isCodex && (codex.allowed === false || ['failed', 'expired'].includes(codex.state))}
       title={name + ' · ' + hint} aria-label={'打开额度中心，' + name + '，' + hint}
       onClick={event => {
@@ -74,14 +76,15 @@ function AutoRefresh({ readAt, refresh }: { readAt: number | null; refresh: () =
 }
 
 /** Wake at the next actual reset, even if it falls between normal clock ticks. */
-function useClock(snapshot: Snapshot | null) {
+function useClock(snapshot: Snapshot | null, agy: Parameters<typeof antigravityWindows>[0]) {
   const [tick, advance] = useState(0)
   useEffect(() => {
-    if (!snapshot?.readAt) return
     const now = Date.now()
     const boundaries = [
-      snapshot.readAt * 1000 + LIVE_MS, snapshot.readAt * 1000 + 15 * 60_000 + 1,
-      ...snapshot.quota.buckets.flatMap(quotaWindows).map(w => (w.resetsAt ?? 0) * 1000),
+      (snapshot?.readAt ?? 0) * 1000 + LIVE_MS, (snapshot?.readAt ?? 0) * 1000 + 15 * 60_000 + 1,
+      ...(snapshot?.quota.buckets ?? []).flatMap(quotaWindows).map(w => (w.resetsAt ?? 0) * 1000),
+      (agy?.quota?.sampledAt ?? 0) * 1000 + LIVE_MS,
+      ...(antigravityWindows(agy) ?? []).map(reading => reading.reset ?? 0),
     ]
     const delay = boundaries.reduce((ms, time) => time > now ? Math.min(ms, time - now) : ms, 30_000)
     const update = () => advance(value => value + 1)
@@ -93,14 +96,15 @@ function useClock(snapshot: Snapshot | null) {
       document.removeEventListener?.('visibilitychange', update)
       window.removeEventListener('focus', update)
     }
-  }, [tick, snapshot])
+  }, [tick, snapshot, agy])
   return Date.now()
 }
 
 export function QuotaCenter({ children, light, ...nativeHost }: Props) {
   const auth = useSyncExternalStore(subscribeAgentAuth, peekAgentAuth)
   const snapshot = useSyncExternalStore(subscribeCodexSnapshot, peekCodexSnapshot)
-  const nowMs = useClock(snapshot)
+  const agy = nativeHost.previewSnapshot?.agents?.antigravity
+  const nowMs = useClock(snapshot, agy)
   const [selected, setSelected] = useState<QuotaAgent | null>(null)
   const [lastGood, setLastGood] = useState<Snapshot | null>(null)
   const [live, setLive] = useState<Snapshot | null>(null)
@@ -108,6 +112,33 @@ export function QuotaCenter({ children, light, ...nativeHost }: Props) {
   const [failure, setFailure] = useState<{ snapshot: Snapshot | null; message: string } | null>(null)
   const [refusal, setRefusal] = useState<{ epoch: number; offline: boolean } | null>(null)
   const [reading, setReading] = useState(false)
+  const [agyReading, setAgyReading] = useState(false)
+  const [agyError, setAgyError] = useState('')
+  const agyRequest = useRef<symbol | null>(null)
+  const agyRuntime = agy?.runtime
+  useLayoutEffect(() => {
+    setAgyError('')
+    setAgyReading(false)
+    return () => { agyRequest.current = null }
+  }, [agyRuntime, selected, nativeHost.noProviderMode, agy?.connected, agy?.blocked])
+  async function refreshAgy() {
+    if (agyRequest.current || nativeHost.acpBusy || !nativeHost.refreshAgy || !agyRuntime ||
+        previewQuota('antigravity', nativeHost, auth, Date.now()).readBlock) return
+    const token = Symbol()
+    agyRequest.current = token
+    setAgyReading(true)
+    setAgyError('')
+    try {
+      if (!await nativeHost.refreshAgy(agyRuntime) && agyRequest.current === token) setAgyError('读取失败，请核对连接。')
+    } catch {
+      if (agyRequest.current === token) setAgyError('读取失败，请核对连接。')
+    } finally {
+      if (agyRequest.current === token) {
+        agyRequest.current = null
+        setAgyReading(false)
+      }
+    }
+  }
   const inFlight = useRef(false)
   // An exited connection can be detected by the account RPC before its
   // runtime event reaches React. Revoke old figures and all refresh actions.
@@ -125,7 +156,8 @@ export function QuotaCenter({ children, light, ...nativeHost }: Props) {
   // reversal. A failed quota read may retain a separately labelled last read
   // only on an identical, host-verified account and catalog.
   useLayoutEffect(() => {
-    setLastGood(previous => measured(active) ? active : sameAccount(previous, active) ? previous : null)
+    setLastGood(previous => active?.quota.failure?.kind === 'quotaChanged' ? null :
+      measured(active) ? active : sameAccount(previous, active) ? previous : null)
     setLive(previous => previous === active ? previous : null)
     setRecovered(previous => previous === active ? previous : null)
     setFailure(previous => previous?.snapshot === snapshot && !blocked ? previous : null)
@@ -208,6 +240,9 @@ export function QuotaCenter({ children, light, ...nativeHost }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const scroll = useRef<HTMLDivElement>(null)
   const open = !!agent
+  // The body of the dialog scrolls, and everything in it is a button, so the
+  // keyboard can only reach it when the body itself takes the focus.
+  const quotaScrolls = useScrollSurface(scroll, open)
   useLayoutEffect(() => {
     const node = dialog.current
     if (!open || !node) return
@@ -231,18 +266,18 @@ export function QuotaCenter({ children, light, ...nativeHost }: Props) {
           <header className="quota-header">
             <Gauge size={19} aria-hidden="true" />
             <h2 id="quota-center-title">额度中心</h2>
-            <button type="button" className="quota-action" aria-label="管理 Agent"
+            <button tabIndex={0} type="button" className="quota-action" aria-label="管理 Agent"
               onClick={() => window.dispatchEvent(new CustomEvent('libravion:open-agent-settings', { detail: selected }))}>
               <SlidersHorizontal size={14} aria-hidden="true" />管理 Agent
             </button>
-            <button type="button" className="quota-close" aria-label="关闭额度中心" onClick={() => setSelected(null)}>
+            <button tabIndex={0} type="button" className="quota-close" aria-label="关闭额度中心" onClick={() => setSelected(null)}>
               <X size={17} aria-hidden="true" />
             </button>
           </header>
-          <div className="quota-body" ref={scroll}>
+          <div className="quota-body" ref={scroll} role="region" {...pageScrollProps(quotaScrolls, '额度明细')}>
             <nav className="quota-agents" aria-label="选择额度来源">
               {sources.map((item, index) => (
-                <button type="button" key={item.id} data-agent={item.id}
+                <button tabIndex={0} type="button" key={item.id} data-agent={item.id}
                   aria-pressed={item.id === selected} aria-controls="quota-details"
                   aria-label={item.name} aria-describedby={'quota-source-' + item.id}
                   onKeyDown={event => {
@@ -273,15 +308,23 @@ export function QuotaCenter({ children, light, ...nativeHost }: Props) {
               <div className="quota-toolbar">
                 <h3>{agent.name}</h3>
                 <span className="quota-connection">{view.connection}</span>
+                {selected === 'antigravity' && !view.readBlock && nativeHost.refreshAgy && (
+                  <button tabIndex={0} type="button" className="quota-action quota-refresh" aria-label="刷新 Antigravity 额度"
+                    disabled={agyReading || !!nativeHost.acpBusy} onClick={() => void refreshAgy()}>
+                    <RefreshCw size={14} aria-hidden="true" />{agyReading ? '刷新中…' : '刷新额度'}
+                  </button>
+                )}
                 {selected === 'codex' && (!blocked || host.codexBusy && view.receipt) && (
-                  <button type="button" className="quota-action quota-refresh" aria-label="刷新 Codex 额度"
+                  <button tabIndex={0} type="button" className="quota-action quota-refresh" aria-label="刷新 Codex 额度"
                     disabled={!!blocked || reading} title={blocked ?? '只读核对账户与额度'}
                     onClick={() => void refresh()}>
                     <RefreshCw size={14} aria-hidden="true" />{reading ? '刷新中…' : '刷新额度'}
                   </button>
                 )}
               </div>
-              <QuotaDetails view={view} nowMs={nowMs} reading={selected === 'codex' && reading} />
+              {selected === 'antigravity' && agyError ? <p role="alert">{agyError}</p> :
+                <QuotaDetails view={view} nowMs={nowMs}
+                  reading={selected === 'codex' ? reading : selected === 'antigravity' && agyReading} />}
               {selected === 'codex' && !error && mayAutoRefresh(host, auth, active, nowMs) && (
                 <AutoRefresh key={epoch + '/' + active?.accountRevision + '/' + active?.account.planType}
                   readAt={active?.readAt ?? null}

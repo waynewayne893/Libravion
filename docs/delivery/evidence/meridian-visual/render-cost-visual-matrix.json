@@ -1,0 +1,150 @@
+{
+  "schema": "libravion.render-cost-visual-matrix.v1",
+  "engine": "Chromium headless over CDP (NOT the native macOS WKWebView)",
+  "browser": "Chrome/159.0.8154.113",
+  "generatedAt": "2026-12-27T18:43:36.948Z",
+  "sizes": [
+    [
+      1440,
+      900
+    ],
+    [
+      1280,
+      800
+    ],
+    [
+      900,
+      700
+    ]
+  ],
+  "consoleErrors": [],
+  "comparison": "The React render-cost round changed no pixel. Every shot matches both the already-verified cascade-round baseline and the pre-round component state.",
+  "shots": [
+    {
+      "file": "1280x800_dark.png",
+      "sha256": "4dee6889f70fb1cdd5bf676761afc9e52ed9e2f93d3b9a6ed74fca795ecdab25",
+      "matchesCascadeBaseline": true,
+      "matchesPreRoundState": true,
+      "probe": {
+        "theme": "dark",
+        "overflowX": false,
+        "overflowY": false,
+        "scrollW": 1280,
+        "clientW": 1280,
+        "shellOverflowX": false,
+        "dockOverlaps": 0,
+        "dockPaintedLabels": 0,
+        "dockLabelWidth": 0,
+        "leakedTerms": [],
+        "headline": null,
+        "entryTitle": "从一个项目开始",
+        "composer": false
+      }
+    },
+    {
+      "file": "1280x800_light.png",
+      "sha256": "dbfc548d481cc5e330bd3a877388f12768e97b12f33d56b67a85a5b4d5bac62c",
+      "matchesCascadeBaseline": true,
+      "matchesPreRoundState": true,
+      "probe": {
+        "theme": "light",
+        "overflowX": false,
+        "overflowY": false,
+        "scrollW": 1280,
+        "clientW": 1280,
+        "shellOverflowX": false,
+        "dockOverlaps": 0,
+        "dockPaintedLabels": 0,
+        "dockLabelWidth": 0,
+        "leakedTerms": [],
+        "headline": null,
+        "entryTitle": "从一个项目开始",
+        "composer": false
+      }
+    },
+    {
+      "file": "1440x900_dark.png",
+      "sha256": "99e65001d36cf47d16c190e8fe06bdb4a5bd2bcc6d8e25986c9be49224105433",
+      "matchesCascadeBaseline": true,
+      "matchesPreRoundState": true,
+      "probe": {
+        "theme": "dark",
+        "overflowX": false,
+        "overflowY": false,
+        "scrollW": 1440,
+        "clientW": 1440,
+        "shellOverflowX": false,
+        "dockOverlaps": 0,
+        "dockPaintedLabels": 0,
+        "dockLabelWidth": 0,
+        "leakedTerms": [],
+        "headline": null,
+        "entryTitle": "从一个项目开始",
+        "composer": false
+      }
+    },
+    {
+      "file": "1440x900_light.png",
+      "sha256": "e750351b04ef708cc5b5a322ce707bc62f4ebaaef398f4980e3fe7346065d4f0",
+      "matchesCascadeBaseline": true,
+      "matchesPreRoundState": true,
+      "probe": {
+        "theme": "light",
+        "overflowX": false,
+        "overflowY": false,
+        "scrollW": 1440,
+        "clientW": 1440,
+        "shellOverflowX": false,
+        "dockOverlaps": 0,
+        "dockPaintedLabels": 0,
+        "dockLabelWidth": 0,
+        "leakedTerms": [],
+        "headline": null,
+        "entryTitle": "从一个项目开始",
+        "composer": false
+      }
+    },
+    {
+      "file": "900x700_dark.png",
+      "sha256": "7fe088eaaeb8b43c792757c74343eaafba26295bac24edfa6b000ff4d60e22d2",
+      "matchesCascadeBaseline": true,
+      "matchesPreRoundState": true,
+      "probe": {
+        "theme": "dark",
+        "overflowX": false,
+        "overflowY": false,
+        "scrollW": 900,
+        "clientW": 900,
+        "shellOverflowX": false,
+        "dockOverlaps": 0,
+        "dockPaintedLabels": 0,
+        "dockLabelWidth": 0,
+        "leakedTerms": [],
+        "headline": null,
+        "entryTitle": "从一个项目开始",
+        "composer": false
+      }
+    },
+    {
+      "file": "900x700_light.png",
+      "sha256": "77018a17567c040250b27d5322b8aa1fcd2a7c4e3f992a85d82cc9c082140f87",
+      "matchesCascadeBaseline": true,
+      "matchesPreRoundState": true,
+      "probe": {
+        "theme": "light",
+        "overflowX": false,
+        "overflowY": false,
+        "scrollW": 900,
+        "clientW": 900,
+        "shellOverflowX": false,
+        "dockOverlaps": 0,
+        "dockPaintedLabels": 0,
+        "dockLabelWidth": 0,
+        "leakedTerms": [],
+        "headline": null,
+        "entryTitle": "从一个项目开始",
+        "composer": false
+      }
+    }
+  ]
+}

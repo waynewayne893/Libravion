@@ -23,7 +23,7 @@ export function Workspace({ data, preset, project, setPreset, setProject, config
     <div className="between intro">
       <div><h1>直接开始一个独立会话</h1>
         <p>无需先建项目、无需绑定 GitHub；每个会话独立持有 Agent、运行环境与模型配置。</p></div>
-      <button className="outline" onClick={() => configure(preset)}><SlidersHorizontal />自定义新会话</button>
+      <button tabIndex={0} className="outline" onClick={() => configure(preset)}><SlidersHorizontal />自定义新会话</button>
     </div>
     <div className="composer panel">
       <textarea value={text} onChange={e => edit(e.target.value)} aria-label="会话目标"
@@ -47,12 +47,12 @@ export function Workspace({ data, preset, project, setPreset, setProject, config
             {data.projects.map(p => <option key={p.name}>{p.name}</option>)}
           </select>
         </label>
-        <button className="primary" onClick={launch}>在新标签页启动<ArrowRight /></button>
+        <button tabIndex={0} className="primary" onClick={launch}>在新标签页启动<ArrowRight /></button>
       </div>
     </div>
 
     <div className="presets">
-      {data.presets.map(p => <button className="panel" key={p.code} onClick={() => configure(p)}>
+      {data.presets.map(p => <button tabIndex={0} className="panel" key={p.code} onClick={() => configure(p)}>
         <span className="between"><Mark preset={p} /><Environment preset={p} /></span>
         <strong>{p.label} · {p.name}</strong><small>{p.description}</small>
       </button>)}
@@ -61,28 +61,28 @@ export function Workspace({ data, preset, project, setPreset, setProject, config
     <div className="home-grid">
       <section>
         <div className="section-title"><h2>最近会话（跨项目与独立会话）</h2>
-          <button onClick={() => panel('library')}>打开全部 {data.sessions.length} 条 <ArrowRight /></button>
+          <button tabIndex={0} onClick={() => panel('library')}>打开全部 {data.sessions.length} 条 <ArrowRight /></button>
         </div>
         <Sessions items={data.sessions.slice(0, 5)} open={open} />
       </section>
       <aside>
         <div className="section-title"><h2>待处理事项</h2>
-          <button onClick={() => panel('decisions')}>前往裁决 <ArrowRight /></button></div>
+          <button tabIndex={0} onClick={() => panel('decisions')}>前往裁决 <ArrowRight /></button></div>
         <div className="panel pending">{data.decisions.map((item, i) =>
-          <button key={item.id} onClick={() => panel('decisions')}>
+          <button tabIndex={0} key={item.id} onClick={() => panel('decisions')}>
             <span className="between"><strong>{item.title}</strong><span className={'badge ' + (i ? 'warning' : 'teal')}>{item.state}</span></span>
             <small>{item.detail}</small>
           </button>)}</div>
         <div className="section-title"><h2>简要算力状态</h2>
-          <button onClick={() => panel('compute')}>详情 <ArrowRight /></button></div>
+          <button tabIndex={0} onClick={() => panel('compute')}>详情 <ArrowRight /></button></div>
         <Compute data={data} />
       </aside>
     </div>
 
     <div className="section-title"><h2>项目容器（可选 · 不区分行业模板）</h2>
-      <button onClick={() => panel('projects')}>全部项目 <ArrowRight /></button></div>
+      <button tabIndex={0} onClick={() => panel('projects')}>全部项目 <ArrowRight /></button></div>
     <div className="projects">{data.projects.map(p =>
-      <button className="panel" key={p.name} onClick={() => { setProject(p.name); configure(preset) }}>
+      <button tabIndex={0} className="panel" key={p.name} onClick={() => { setProject(p.name); configure(preset) }}>
         <span className="between"><strong><Folder />{p.name}</strong><small>{p.note}</small></span>
         <small>{data.sessions.filter(s => s.project === p.name).length} 个会话 · {p.resources.length} 项资源</small>
         <span className="tags">{p.resources.map(r => <span key={r} className="badge">{r}</span>)}</span>

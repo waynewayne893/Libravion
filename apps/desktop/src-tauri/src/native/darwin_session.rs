@@ -412,6 +412,10 @@ pub(crate) fn read_byte_exact(fd: i32) -> io::Result<u8> {
 }
 
 pub(crate) fn read_bsd_info(pid: i32) -> Result<PinnedIdentity> {
+    bsd_identity(pid, false)
+}
+
+fn bsd_identity(pid: i32, include_zombie: bool) -> Result<PinnedIdentity> {
     if pid <= 0 {
         return Err("无效进程号".into());
     }
@@ -422,7 +426,7 @@ pub(crate) fn read_bsd_info(pid: i32) -> Result<PinnedIdentity> {
         proc_pidinfo(
             pid,
             PROC_PIDTBSDINFO,
-            0,
+            u64::from(include_zombie),
             (&mut info as *mut ProcBsdInfo).cast(),
             expected,
         )
@@ -653,7 +657,11 @@ pub(crate) fn reverify_and_kill_root(pinned: &PinnedIdentity) -> Result<(bool, b
 }
 
 pub(crate) fn reverify_and_kill_pgrp(pinned: &PinnedIdentity) -> Result<(bool, bool)> {
-    let current = match read_bsd_info(pinned.pid) {
+    signal_owned_group(pinned, false)
+}
+
+fn signal_owned_group(pinned: &PinnedIdentity, include_zombie: bool) -> Result<(bool, bool)> {
+    let current = match bsd_identity(pinned.pid, include_zombie) {
         Ok(id) => id,
         Err(_) => return Ok((false, false)),
     };
@@ -761,6 +769,18 @@ pub(crate) fn spawn_session_locked(
     args: &[&str],
     env: &[(String, String)],
     cwd: &Path,
+) -> Result<(PinnedIdentity, i32, File, File, File)> {
+    spawn_session_before_exec(exe, args, env, cwd, |_| Ok(()))
+}
+
+// Parent-only admission while the child is still blocked on go. Failure
+// closes go without writing G and reaps the child before returning.
+fn spawn_session_before_exec(
+    exe: &Path,
+    args: &[&str],
+    env: &[(String, String)],
+    cwd: &Path,
+    before_exec: impl FnOnce(PinnedIdentity) -> Result<()>,
 ) -> Result<(PinnedIdentity, i32, File, File, File)> {
     let exe_c = CString::new(exe.as_os_str().as_bytes())?;
     let cwd_c = CString::new(cwd.as_os_str().as_bytes())?;
@@ -894,6 +914,7 @@ pub(crate) fn spawn_session_locked(
         if unsafe { getpgid(pid) } != pid {
             return Err("初始进程组归属未确认".into());
         }
+        before_exec(pinned)?;
         let kq = register_proc_kqueue(pid)?;
         Ok((pinned, kq))
     })();
@@ -970,7 +991,18 @@ impl ObserveOnlySession {
         env: &[(String, String)],
         cwd: &Path,
     ) -> Result<(Self, File, File, File)> {
-        let (pinned, kq, stdin, stdout, stderr) = spawn_session_locked(exe, args, env, cwd)?;
+        Self::spawn_guarded(exe, args, env, cwd, |_| Ok(()))
+    }
+
+    pub(crate) fn spawn_guarded(
+        exe: &Path,
+        args: &[&str],
+        env: &[(String, String)],
+        cwd: &Path,
+        before_exec: impl FnOnce(PinnedIdentity) -> Result<()>,
+    ) -> Result<(Self, File, File, File)> {
+        let (pinned, kq, stdin, stdout, stderr) =
+            spawn_session_before_exec(exe, args, env, cwd, before_exec)?;
         let session = Self {
             pinned,
             kq,
@@ -1047,13 +1079,45 @@ impl ObserveOnlySession {
         Ok(signaled)
     }
 
+    /// A pinned child is live only if the kernel still identifies it as ours
+    /// and a non-consuming wait reports no pending exit. Never signal or reap.
+    pub(crate) fn running(&self) -> Option<bool> {
+        if self.reaped {
+            return Some(false);
+        }
+        let mut si = SigInfo::default();
+        // SAFETY: valid local siginfo storage and WNOWAIT, scoped to this child.
+        let rc = unsafe {
+            waitid(P_PID, self.pinned.pid as u32, &mut si, WEXITED | WNOHANG | WNOWAIT)
+        };
+        if rc != 0 {
+            return None;
+        }
+        if si.si_pid == self.pinned.pid && si.si_code != 0 {
+            return Some(false);
+        }
+        let current = read_bsd_info(self.pinned.pid).ok()?;
+        verify_identity_match(&self.pinned, &current).ok()?.then_some(true)
+    }
+
     /// Explicit shutdown, zombie-pinned residual inspection, and honest verdict.
     pub(crate) fn close_and_observe(
-        mut self,
+        self,
         graceful: Duration,
         kill_timeout: Duration,
         external_pipes_drained: bool,
     ) -> ObserveOnlyReport {
+        self.close_retaining_owner(graceful, kill_timeout, external_pipes_drained).0
+    }
+
+    /// Only return the original kernel owner for an unreaped child. A caller
+    /// can never reconstruct this authority from a PID or a persisted record.
+    pub(crate) fn close_retaining_owner(
+        mut self,
+        graceful: Duration,
+        kill_timeout: Duration,
+        external_pipes_drained: bool,
+    ) -> (ObserveOnlyReport, Option<Self>) {
         self.captured_stdin.take();
         let total = graceful.saturating_add(kill_timeout);
         let start = Instant::now();
@@ -1093,6 +1157,15 @@ impl ObserveOnlySession {
         let (zombie_pgrp_members, zombie_child_members, root, exit_confirmed, pgrp_empty_after_reap) =
             if zombie_pinned {
                 let (pgrp, children) = zombie_pin_and_scan(&self.pinned, &mut self.telemetry);
+                // A leader can exit first. Keep it unreaped through the
+                // existing identity check; never reconstruct authority from
+                // an exit marker or signal a group after releasing the pin.
+                if !pgrp.is_empty() && !self.forced && self.pinned.pid == self.pinned.pgid {
+                    self.forced = true;
+                    if let Ok((verified, _)) = signal_owned_group(&self.pinned, true) {
+                        self.identity_reverified_before_kill = Some(verified);
+                    }
+                }
                 match wait_for_pid(self.pinned.pid, 0) {
                     Ok(Some(status)) => {
                         self.reaped = true;
@@ -1143,7 +1216,7 @@ impl ObserveOnlySession {
             pgrp_empty_after_reap,
         );
 
-        ObserveOnlyReport {
+        let report = ObserveOnlyReport {
             pinned: self.pinned,
             identity_reverified_before_kill: self.identity_reverified_before_kill,
             forced: self.forced,
@@ -1160,7 +1233,8 @@ impl ObserveOnlySession {
             verdict,
             stdout_lines,
             stderr_lines,
-        }
+        };
+        (report, (!self.reaped).then_some(self))
     }
 }
 
@@ -1301,4 +1375,22 @@ mod tests {
             HonestStopVerdict::PgrpConfirmedResidualsUnknown
         );
     }
+}
+
+#[cfg(test)]
+#[test]
+fn exited_leader_does_not_abandon_its_verified_process_group() {
+    let dir = tempfile::tempdir().unwrap();
+    let (session, stdin, stdout, stderr) = ObserveOnlySession::spawn_interactive(
+        Path::new("/bin/sh"), &["-c", "/bin/sleep 8 & exit 0"], &[], &dir.path().canonicalize().unwrap()
+    ).unwrap();
+    drop((stdin, stdout, stderr));
+    let (report, _) = session.close_retaining_owner(Duration::from_millis(500), Duration::from_secs(1), false);
+    assert!(report.exit_confirmed);
+    assert_eq!(report.identity_reverified_before_kill, Some(true), "{report:?}");
+    let until = Instant::now() + Duration::from_secs(2);
+    while probe_pgrp_empty(report.pinned.pgid) != Some(true) && Instant::now() < until {
+        thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(probe_pgrp_empty(report.pinned.pgid), Some(true));
 }

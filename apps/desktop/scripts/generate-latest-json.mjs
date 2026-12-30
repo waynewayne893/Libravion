@@ -48,7 +48,8 @@ export function generateManifestFiles({ spec }) {
   const notes = readFileSync(required(spec, 'notes-file'), 'utf8')
   const installer = readFileSync(installerPath)
   const sha256 = createHash('sha256').update(installer).digest('hex')
-  const expectedFilename = installerFilename(version)
+  const macBuild = 'mac-build' in spec ? Number(required(spec, 'mac-build')) : undefined
+  const expectedFilename = macBuild !== undefined ? 'Libravion.app.tar.gz' : installerFilename(version)
   if (basename(installerPath) !== expectedFilename) {
     throw new Error(`安装包文件名必须为 ${expectedFilename}`)
   }
@@ -63,11 +64,17 @@ export function generateManifestFiles({ spec }) {
     sha256,
     schemaVersion,
     persistenceVersion,
+    macBuild,
     url: releaseDownloadUrl(version, expectedFilename),
   })
   // Keep the historical Windows digest. A Darwin archive always has a
   // distinct digest and signed version, never the install DMG or dependency.
   if ('macos-archive' in spec || 'macos-signature' in spec) {
+    if (macBuild !== undefined) throw new Error('重复的 Mac 更新包')
+    const build = 'macos-build' in spec ? Number(required(spec, 'macos-build')) : undefined
+    if (build !== undefined && (!Number.isSafeInteger(build) || build <= 0 || build > 9999999999)) {
+      throw new Error('无效的 Mac Build')
+    }
     const archive = required(spec, 'macos-archive')
     const sidecar = required(spec, 'macos-signature')
     if (basename(archive) !== 'Libravion.app.tar.gz') throw new Error('预期 Libravion.app.tar.gz')
@@ -78,6 +85,7 @@ export function generateManifestFiles({ spec }) {
     manifest.platforms['darwin-aarch64'] = {
       url: releaseDownloadUrl(version, basename(archive)),
       signature: macSignature,
+      ...(build === undefined ? {} : { build }),
       sha256: createHash('sha256').update(bytes).digest('hex'),
     }
   }

@@ -195,11 +195,11 @@ export function Tier1aDisclosureModal({
           </label>
           <div style={styles.actions}>
             {onDismiss ? (
-              <button type="button" onClick={onDismiss}>
+              <button tabIndex={0} type="button" onClick={onDismiss}>
                 稍后处理
               </button>
             ) : null}
-            <button type="button" disabled={!canAccept} onClick={handleAccept}>
+            <button tabIndex={0} type="button" disabled={!canAccept} onClick={handleAccept}>
               {busy ? '正在记录…' : '接受披露'}
             </button>
           </div>

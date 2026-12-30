@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Activity, X } from 'lucide-react'
+import { PROCESS_IDENTITY_LABEL, PROCESS_UNKNOWN_RECHECK, PROCESS_UNKNOWN_TITLE } from './userCopy'
 import {
   profileLabel,
   type ExecutionProfileId,
@@ -163,7 +164,7 @@ export function ActivityPanel({
           </span>
         </div>
         {onClose && (
-          <button aria-label="收起 Agent 活动面板" className="icon" onClick={onClose}>
+          <button tabIndex={0} aria-label="收起 Agent 活动面板" className="icon" onClick={onClose}>
             <X />
           </button>
         )}
@@ -207,7 +208,7 @@ export function ActivityPanel({
           </code>
         </div>
         <div>
-          <small>子进程完整性 / 提权</small>
+          <small>{PROCESS_IDENTITY_LABEL}</small>
           <code title={identitySummary(state.process.child)}>
             {identitySummary(state.process.child)}
           </code>
@@ -262,8 +263,8 @@ export function ActivityPanel({
 
       {canDisconnect && (
         <div className="activity-controls">
-          <button className="outline" onClick={onDisconnect}>
-            {state.phase === 'process_unknown' ? '复核子进程退出' : '主动断开 Codex'}
+          <button tabIndex={0} className="outline" onClick={onDisconnect}>
+            {state.phase === 'process_unknown' ? PROCESS_UNKNOWN_RECHECK : '主动断开 Codex'}
           </button>
         </div>
       )}
@@ -275,7 +276,7 @@ export function ActivityPanel({
       )}
       {state.phase === 'process_unknown' && (
         <div role="alert" className="activity-alert">
-          子进程退出状态未确认，后端已禁止建立新连接；可点击「复核子进程退出」再次检查。
+          {PROCESS_UNKNOWN_TITLE}。系统已禁止建立新连接；可以点「{PROCESS_UNKNOWN_RECHECK}」再查一次。
         </div>
       )}
       {state.lastError && state.phase !== 'process_unknown' && (
@@ -306,21 +307,21 @@ export function ActivityPanel({
           {state.droppedEventCount > 0 ? `（已淘汰旧事件 ${state.droppedEventCount}）` : ''}
         </strong>
         <div className="switch">
-          <button
+          <button tabIndex={0}
             type="button"
             aria-pressed={scopeFilter === 'all'}
             onClick={() => setScopeFilter('all')}
           >
             全部
           </button>
-          <button
+          <button tabIndex={0}
             type="button"
             aria-pressed={scopeFilter === 'session'}
             onClick={() => setScopeFilter('session')}
           >
             当前会话
           </button>
-          <button
+          <button tabIndex={0}
             type="button"
             aria-pressed={scopeFilter === 'unassociated'}
             onClick={() => setScopeFilter('unassociated')}

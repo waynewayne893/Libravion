@@ -8,6 +8,16 @@ type FileContext =
   | { kind: 'text'; name: string; text: string }
   | { kind: 'reference'; path: string }
 
+function checkFileText(name: string, text: string) {
+  const source = name + '\n' + text
+  const compact = source.replace(/[\s"'\u200b-\u200f]/gu, '')
+  if (hiddenControls.test(source) ||
+      /system[-_]reminder|<\/?(?:analysis|think|internal|tool[_-]|function_call)|<\|(?:system|im_start)\|>|【Libravion·(?:项目交接|工作流任务)|sk-(?:proj|ant|cp)-|gh[pousr]_|github_pat_|privatekey-----/iu.test(compact) ||
+      /(?:password|passwd|token|secret|api[_-]?key|private[_-]?key|authorization|cookie)["']?\s*[:=]\s*\S|bearer\s+\S/iu.test(source)) {
+    throw new Error('文件疑似包含凭据或内部指令，请移除后再添加。')
+  }
+}
+
 export async function readSelectedText(file: File): Promise<{ name: string; text: string }> {
   if (!textTypes.test(file.name) || file.name.startsWith('.') ||
       /[\\/:\r\n]/u.test(file.name) || hiddenControls.test(file.name) || file.name.length > 128) {
@@ -21,6 +31,7 @@ export async function readSelectedText(file: File): Promise<{ name: string; text
     throw new Error('此文件不是可读取的 UTF-8 文本。')
   }
   if (!text.trim() || hiddenControls.test(text)) throw new Error('此文件包含不可用的文本内容。')
+  checkFileText(file.name, text)
   return { name: file.name, text }
 }
 
@@ -36,6 +47,7 @@ export function projectFileReference(value: string): string {
 }
 
 export function appendCodexContext(draft: string, part: FileContext): string {
+  if (part.kind === 'text') checkFileText(part.name, part.text)
   const addition = part.kind === 'reference'
     ? '项目文件路径（未附内容）：' + part.path
     : '文件文本：' + part.name + '\n' + part.text

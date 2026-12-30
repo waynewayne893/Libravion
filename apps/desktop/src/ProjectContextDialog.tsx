@@ -1,14 +1,17 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowLeft, History, Plus, Quote, X } from 'lucide-react'
+import { HandoffGuide, prepareBrief } from './HandoffGuide'
 import { AGENT_DISPLAY_NAMES } from './agentCapability'
 import {
   categories, contextRequest, discardApproval, reference,
-  type Category, type ContextPreview, type ContextRef, type Destination, type Entry,
-  type ContextFolder, type ProjectHandoff, type ProjectRecords, type Source, type Sources, type TransferPreview,
+  type Category, type ContextPreview, type ContextRef, type Destination, type Entry, type HandoffBrief, type HandoffMode,
+  type ContextFolder, type ProjectHandoff, type ProjectRecords, type SessionResource, type Source, type Sources, type TransferPreview,
 } from './projectContextModel'
 import {
   confirmTransfer, FileConfirmation, FileReview, noTransferChoice, ProjectFiles, reviewTransfer,
 } from './ProjectContextTransfer'
+
+import { ProjectSessionResources, sessionCatalog, withDetails, type Catalog } from './ProjectSessionResources'
 
 type Props = {
   projectId: number
@@ -34,7 +37,7 @@ const titles = {
   list: '项目上下文', edit: '项目记录', delete: '删除记录', history: '版本历史', origins: '生成摘要时的记录',
   source: '从会话摘录', summary: '确认交接摘要', preview: '交接预览', attached: '本次交接', transfer: '文件预览',
 }
-const transferTitles = { import: '导入 Markdown', export: '导出 Markdown', git: '预览 Git 引用' }
+const transferTitles = { file: '核对项目文件引用', import: '导入 Markdown', export: '导出 Markdown', git: '预览 Git 引用' }
 
 function originText(row: Entry) {
   const origin = row.origin
@@ -68,7 +71,7 @@ function Revision({ row }: { row: Entry }) {
   )
 }
 
-export function ProjectContextDialog({ projectId, destination, attached, onClose, onAttach, onDetach, onNewInProject }: Props) {
+export function ProjectContextDialog({ projectId, destination: base, attached, onClose, onAttach, onDetach, onNewInProject }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const pane = useRef<HTMLDivElement>(null)
   const composing = useRef(false)
@@ -81,6 +84,20 @@ export function ProjectContextDialog({ projectId, destination, attached, onClose
   const [records, setRecords] = useState<ProjectRecords | null>(null)
   const [page, setPage] = useState<Page>({ type: attached ? 'attached' : 'list' })
   const [selected, setSelected] = useState<ContextRef[]>([])
+  const [catalog, setCatalog] = useState<Catalog | null>(null)
+  const [resources, setResources] = useState<SessionResource[]>([])
+  const [mode, setMode] = useState<HandoffMode>('continue')
+  const [brief, setBrief] = useState<HandoffBrief>({})
+  const independent = mode === 'independent'
+  const notes = prepareBrief(independent ? {} : brief)
+  // Build a fresh allowlist for this preview. In independent mode neither
+  // hidden selections nor previous notes can enter any of the three requests.
+  const destination: Destination | null = base && {
+    agentId: base.agentId, modelId: base.modelId, text: base.text, route: base.route,
+    ...(mode !== 'continue' ? { purpose: mode } : {}),
+    ...(!independent && resources.length ? { resources } : {}),
+    ...(notes.count ? { brief: notes.brief } : {}),
+  }
   const [category, setCategory] = useState<Category>('goal')
   const [body, setBody] = useState('')
   const [choice, setChoice] = useState('')
@@ -127,6 +144,8 @@ export function ProjectContextDialog({ projectId, destination, attached, onClose
         // The write has committed. Retire its controls before the next read
         // so a lost refresh cannot offer the same addition a second time.
         setRecords(null)
+        setResources([])
+        setCatalog(null)
         setPage({ type: 'list' })
         setSelected([])
         setBody('')
@@ -143,6 +162,8 @@ export function ProjectContextDialog({ projectId, destination, attached, onClose
     }, result => {
       setRecords(result)
       setSelected([])
+      setResources([])
+      setCatalog(null)
       setBody('')
       setLoaded(null)
       setPage({ type: 'list' })
@@ -198,7 +219,8 @@ export function ProjectContextDialog({ projectId, destination, attached, onClose
   }
 
   function preview(type: 'summary' | 'preview') {
-    const items = selected
+    if (composing.current || (type === 'preview' && !canPreview)) return
+    const items = independent ? [] : selected
     const show = (data: ContextPreview) => setPage({ type, data, items })
     if (type === 'summary') void run(() => contextRequest(projectId, 'summary', { items }), show)
     else if (destination) void run(() => contextRequest(projectId, 'preview', { items, destination }), show)
@@ -206,8 +228,9 @@ export function ProjectContextDialog({ projectId, destination, attached, onClose
 
   function reviewFile(kind: TransferPreview['kind']) {
     const folder = records?.folder
-    if (!folder || !records.transfers) return
+    if (!records?.transfers || !folder?.current) return
     void run(() => reviewTransfer(projectId, folder, kind, selected), preview => {
+      if (!preview) return
       setTransferChoice(noTransferChoice)
       setPage({ type: 'transfer', folder, preview })
     })
@@ -241,22 +264,38 @@ export function ProjectContextDialog({ projectId, destination, attached, onClose
   const active = records?.entries.filter(row => !row.deleted) ?? []
   const removed = records?.entries.filter(row => row.deleted) ?? []
   const canAttach = !!destination?.modelId && !!destination.text && destination.agentId !== 'grok-build'
-  const recipient = destination ? AGENT_DISPLAY_NAMES[destination.agentId] + ' · ' + destination.modelId : ''
+  const canPreview = canAttach && !!records && !notes.oversized &&
+    (independent || !!(selected.length || resources.length || notes.count))
+  const recipient = destination
+    ? [AGENT_DISPLAY_NAMES[destination.agentId], destination.modelId, destination.route.effort].filter(Boolean).join(' · ')
+    : ''
   const hasSummary = selected.some(item => active.find(row => row.id === item.id)?.category === 'summary')
   let content: ReactNode
   let actions: ReactNode
   switch (page.type) {
-    case 'list':
-      content = (
+    case 'list': {
+      const materials = independent ? <pre className="pc-preview">{base?.text}</pre> : (
         <>
           <div className="pc-actions">
-            <button type="button" disabled={busy || !records} onClick={() => edit(null)}><Plus size={15} />添加记录</button>
-            <button type="button" disabled={busy || !records} onClick={selectSource}><Quote size={14} />从会话摘录</button>
-            <button type="button" disabled={busy} onClick={() => load()}>刷新</button>
+            <button tabIndex={0} type="button" disabled={busy || !records} onClick={() => edit(null)}><Plus size={15} />添加记录</button>
+            <button tabIndex={0} type="button" disabled={busy || !records} onClick={selectSource}><Quote size={14} />从会话摘录</button>
+            <button tabIndex={0} type="button" disabled={busy} onClick={() => load()}>刷新</button>
           </div>
           {notice && <p role="status" className="pc-notice">{notice}</p>}
           {records?.transfers && <ProjectFiles folder={records.folder} busy={busy} count={selected.length} onReview={reviewFile} />}
-          {!busy && records && active.length === 0 && (
+          {records?.sessionResources === true && !onNewInProject && base && base.agentId !== 'grok-build' && <ProjectSessionResources
+            catalog={catalog} selected={resources} busy={busy}
+            onLoad={() => void run(() => {
+              const token = generation.current
+              return sessionCatalog(projectId, base.agentId, () => generation.current === token)
+            }, result => {
+              setCatalog(result)
+              setResources([])
+            })}
+            onDetails={file => { if (catalog) void run(() => withDetails(catalog, file), setCatalog) }}
+            onSelect={items => { if (currentView && !running.current) { setResources(items); setError('') } }}
+          />}
+          {!busy && records && active.length === 0 && !catalog && (
             <div className="pc-empty">
               <strong>留下目标、成果或下一步</strong>
               <span>先添加记录，或从已完成的会话中摘录。切换 Agent 后，勾选要交接的内容。</span>
@@ -274,23 +313,23 @@ export function ProjectContextDialog({ projectId, destination, attached, onClose
                   <Revision row={row} />
                 </label>
                 <div className="pc-row-tools">
-                  <button type="button" disabled={busy} onClick={() => edit(row)}>编辑</button>
-                  <button type="button" disabled={busy} onClick={() => void run(
+                  <button tabIndex={0} type="button" disabled={busy} onClick={() => edit(row)}>编辑</button>
+                  <button tabIndex={0} type="button" disabled={busy} onClick={() => void run(
                     () => contextRequest(projectId, 'history', { id: row.id }),
                     versions => setPage({ type: 'history', versions }),
                   )}><History size={13} />历史</button>
-                  <button type="button" disabled={busy} onClick={() => setPage({ type: 'delete', entry: row })}>删除</button>
+                  <button tabIndex={0} type="button" disabled={busy} onClick={() => setPage({ type: 'delete', entry: row })}>删除</button>
                 </div>
               </article>
             )
           })}
           {!!removed.length && (
             <div className="pc-removed">
-              <button type="button" aria-expanded={showRemoved} onClick={() => setShowRemoved(!showRemoved)}>
+              <button tabIndex={0} type="button" aria-expanded={showRemoved} onClick={() => setShowRemoved(!showRemoved)}>
                 {showRemoved ? '收起已删除记录' : '查看已删除记录'}（{removed.length}）
               </button>
               {showRemoved && removed.map(row => (
-                <button key={row.id} type="button" disabled={busy} onClick={() => void run(
+                <button tabIndex={0} key={row.id} type="button" disabled={busy} onClick={() => void run(
                   () => contextRequest(projectId, 'history', { id: row.id }),
                   versions => setPage({ type: 'history', versions }),
                 )}>{categories[row.category]} · {new Date(row.updatedAt).toLocaleString('zh-CN')} · 查看历史</button>
@@ -299,25 +338,38 @@ export function ProjectContextDialog({ projectId, destination, attached, onClose
           )}
         </>
       )
+      content = (
+        <>
+          {base && !onNewInProject && base.agentId !== 'grok-build' &&
+            <HandoffGuide mode={mode} brief={brief} count={notes.count} busy={busy || !records}
+              onMode={value => { if (currentView && !running.current) { setMode(value); setError('') } }}
+              onEdit={value => { if (currentView && !running.current) { setBrief(value); setError('') } }} />}
+          {materials}
+        </>
+      )
       actions = (
         <>
-          <small>{selected.length ? '已选 ' + selected.length + ' 条' : '默认不附加任何记录'}
+          <small>{independent ? '只附本次问题' : resources.length ? '已选 ' + selected.length + ' 条记录、' + resources.length + ' 项资源'
+            : selected.length ? '已选 ' + selected.length + ' 条' : notes.count ? '仅使用本次说明' : '默认不附加任何记录'}
+            {notes.count > 0 && ' · 说明 ' + notes.count + ' 项'}
+            {notes.oversized && ' · 每项最多 8192 字节，整条消息最多 32768 字节。请精简后再预览。'}
             {onNewInProject ? ' · 在项目中新建会话后，可重新选择记录并预览交接。' :
               !canAttach && ' · 选择可用模型并写好消息后可预览交接。'}
-            {hasSummary && ' · 生成摘要时请只选原始记录。'}
+            {!independent && hasSummary && ' · 生成摘要时请只选原始记录。'}
           </small>
           <div className="pc-actions">
-            <button type="button" disabled={busy || !selected.length || hasSummary}
-              onClick={() => preview('summary')}>生成交接摘要</button>
+            {!independent && <button tabIndex={0} type="button" disabled={busy || !selected.length || hasSummary}
+              onClick={() => preview('summary')}>生成交接摘要</button>}
             {onNewInProject
-              ? <button type="button" className="primary" disabled={busy}
+              ? <button tabIndex={0} type="button" className="primary" disabled={busy}
                   onClick={() => { if (currentView && !running.current) { onClose(); onNewInProject() } }}>在项目中继续</button>
-              : <button type="button" className="primary" disabled={busy || !selected.length || !canAttach}
+              : <button tabIndex={0} type="button" className="primary" disabled={busy || !canPreview}
                   onClick={() => preview('preview')}>预览交接</button>}
           </div>
         </>
       )
       break
+    }
     case 'transfer':
       content = <FileReview folder={page.folder} preview={page.preview} choice={transferChoice}
         onChoice={setTransferChoice} busy={busy} />
@@ -338,7 +390,7 @@ export function ProjectContextDialog({ projectId, destination, attached, onClose
     case 'edit': {
       const previous = page.entry && reference(page.entry)
       content = form(false)
-      actions = <button type="button" className="primary" disabled={busy || !body.trim() || tooLong}
+      actions = <button tabIndex={0} type="button" className="primary" disabled={busy || !body.trim() || tooLong}
         onClick={() => load(() => contextRequest(projectId, 'save', { previous, category, body }))}>
         {previous ? '保存修改' : '保存记录'}
       </button>
@@ -349,7 +401,7 @@ export function ProjectContextDialog({ projectId, destination, attached, onClose
         <Revision row={page.entry} />
         <p>删除后无法再选择这条记录。先前版本会保留在本机历史中。</p>
       </>
-      actions = <button type="button" className="pc-danger" disabled={busy}
+      actions = <button tabIndex={0} type="button" className="pc-danger" disabled={busy}
         onClick={() => load(() => contextRequest(projectId, 'delete', { previous: reference(page.entry) }))}>
         确认删除
       </button>
@@ -359,7 +411,7 @@ export function ProjectContextDialog({ projectId, destination, attached, onClose
         <article className="pc-row" key={row.version}>
           <Revision row={row} />
           {row.origin.kind === 'summary' && (
-            <button type="button" disabled={busy} onClick={() => void run(
+            <button tabIndex={0} type="button" disabled={busy} onClick={() => void run(
               () => contextRequest(projectId, 'summarySources', { summary: reference(row) }),
               sources => setPage({ type: 'origins', versions: page.versions, sources }),
             )}>查看摘要来源</button>
@@ -405,7 +457,7 @@ export function ProjectContextDialog({ projectId, destination, attached, onClose
                   <option value="agent">Agent 回复</option>
                   <option value="human">我的提问</option>
                 </select>
-                <button type="button" disabled={busy || !current} onClick={() => {
+                <button tabIndex={0} type="button" disabled={busy || !current} onClick={() => {
                   if (!current) return
                   const { agentId, sessionId, revision, turn } = current
                   const source = { agentId, sessionId, revision, turn, side }
@@ -429,7 +481,7 @@ export function ProjectContextDialog({ projectId, destination, attached, onClose
           )}
         </>
       )
-      actions = loaded && <button type="button" className="primary" disabled={busy || !valid || tooLong}
+      actions = loaded && <button tabIndex={0} type="button" className="primary" disabled={busy || !valid || tooLong}
         onClick={() => load(() => contextRequest(projectId, 'excerpt', { source: loaded.source, category, body }))}>
         确认摘录
       </button>
@@ -440,7 +492,7 @@ export function ProjectContextDialog({ projectId, destination, attached, onClose
         <p>本机从所选 {page.items.length} 条记录中提取要点，长段落可能截短。请核对后再保存。</p>
         <pre className="pc-preview">{page.data.preview}</pre>
       </>
-      actions = <button type="button" className="primary" disabled={busy} onClick={() => load(() =>
+      actions = <button tabIndex={0} type="button" className="primary" disabled={busy} onClick={() => load(() =>
         contextRequest(projectId, 'confirmSummary', { items: page.items, ...page.data }))}>
         确认保存摘要
       </button>
@@ -450,15 +502,17 @@ export function ProjectContextDialog({ projectId, destination, attached, onClose
       const review = page.type === 'preview' ? page : null
       content = <>
         <p>接收方为 <strong>{recipient}</strong>。以下是首条消息的完整内容。确认后请在 10 分钟内手动发送。</p>
+        {!!(review ? destination?.resources?.length : attached?.destination.resources?.length) &&
+          <p>所选资源将以引用文本发送并保留在会话中。请逐行核对，不要发送私人信息或未经许可的内容。</p>}
         <pre className="pc-preview">{review?.data.preview ?? attached?.preview}</pre>
       </>
       actions = review && destination ? (
-        <button type="button" className="primary" disabled={busy} onClick={() => void run(
+        <button tabIndex={0} type="button" className="primary" disabled={busy} onClick={() => void run(
           () => contextRequest(projectId, 'confirm', { items: review.items, destination, ...review.data }),
           result => onAttach({ projectId, destination, items: review.items, ticket: result.ticket, preview: review.data.preview }),
         )}>确认附加到本次消息</button>
       ) : (
-        <button type="button" disabled={busy} onClick={() => { onDetach(); load() }}>移除并重新选择</button>
+        <button tabIndex={0} type="button" disabled={busy} onClick={() => { onDetach(); load() }}>移除并重新选择</button>
       )
       break
     }
@@ -472,10 +526,10 @@ export function ProjectContextDialog({ projectId, destination, attached, onClose
       <div className="pc-shell" aria-busy={busy}>
         <div className="pc-head">
           {page.type !== 'list' && page.type !== 'attached' &&
-            <button type="button" disabled={busy} onClick={back} aria-label={page.type === 'origins' ? '返回版本历史' : '返回项目记录'}><ArrowLeft size={17} /></button>}
+            <button tabIndex={0} type="button" disabled={busy} onClick={back} aria-label={page.type === 'origins' ? '返回版本历史' : '返回项目记录'}><ArrowLeft size={17} /></button>}
           <h2>{page.type === 'transfer' ? transferTitles[page.preview.kind] : titles[page.type]}</h2>
           <bdi>{records?.name}</bdi>
-          <button type="button" disabled={busy} aria-label="关闭项目上下文" onClick={onClose}><X size={17} /></button>
+          <button tabIndex={0} type="button" disabled={busy} aria-label="关闭项目上下文" onClick={onClose}><X size={17} /></button>
         </div>
         <div className="pc-pane" ref={pane}>{content}</div>
         {error && <div role="alert" className="pc-error">{error}</div>}

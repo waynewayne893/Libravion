@@ -74,7 +74,9 @@ test('the dock quick card subscribes to real Codex quota snapshots and keeps mis
   })
   const codex = () => renderer.root.findByProps({ id: 'agent-dock-codex' })
   assert.match(codex().props['aria-label'], /^Codex 状态：/)
-  assert.match(codex().props['aria-label'], /未确认登录，未读取/)
+  // The chip names its fields: a reader of the chip alone has to know what
+  // "未读取" is about.
+  assert.match(codex().props['aria-label'], /账号未确认登录，额度未读取/)
 
   await act(async () => codex().props.onClick())
   const card = () => renderer.root.findByProps({ id: 'agent-dock-details' })
@@ -84,7 +86,7 @@ test('the dock quick card subscribes to real Codex quota snapshots and keeps mis
   assert.doesNotMatch(textOf(card()), /剩余 75%/)
 
   await act(async () => commitCodexSnapshot(snapshot))
-  assert.match(codex().props['aria-label'], /已登录，已读取/)
+  assert.match(codex().props['aria-label'], /账号上次核对时已登录，额度已读取/)
   assert.match(textOf(card()), /剩余 75%/)
   assert.match(textOf(card()), /ChatGPT/)
 

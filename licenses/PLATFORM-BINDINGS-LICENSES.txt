@@ -1,0 +1,285 @@
+# Platform Bindings Upstream Licenses & Copyright Notices
+
+This file preserves the upstream license terms, copyright attributions, and
+exact source provenance for the three platform-binding Rust crates (plus two
+directly coupled `webview2-rs` crates) locked in `apps/desktop/src-tauri/Cargo.lock`
+for Libravion 0.2.0.
+
+Notice for Apache-2.0 election: where a crate offers Apache-2.0 as an option
+(e.g., `objc2-app-kit` under `Zlib OR Apache-2.0 OR MIT`), the full verbatim
+Apache License, Version 2.0 text is distributed alongside this file in
+`Notices/LICENSE` (and at the repository root `LICENSE`).
+
+-------------------------------------------------------------------------------
+1. objc2-app-kit@0.3.2 & objc2-foundation@0.3.2
+-------------------------------------------------------------------------------
+
+- Crates & locked versions:
+  - `objc2-app-kit` `0.3.2`
+    - crates.io SHA-256: `d49e936b501e5c5bf01fda3a9452ff86dc3ea98ad5f283e1455153142d97518c`
+    - Declared SPDX license (`Cargo.toml`): `Zlib OR Apache-2.0 OR MIT`
+    - Path in upstream VCS: `framework-crates/objc2-app-kit`
+  - `objc2-foundation` `0.3.2`
+    - crates.io SHA-256: `e3e0adef53c21f888deb4fa59fc59f7eb17404926ee8a6f59f5df0fd7f9f3272`
+    - Declared SPDX license (`Cargo.toml`): `MIT`
+    - Path in upstream VCS: `framework-crates/objc2-foundation`
+- Upstream repository: `https://github.com/madsmtm/objc2`
+- Exact VCS commit (`.cargo_vcs_info.json`): `7b1abfd750a2cacaea71d6a56ecfb83cb7de560b`
+- Workspace author (`Cargo.toml`): `Mads Marquart <mads@marquart.dk>`
+- Note: The published crates.io tarballs do not include a standalone `LICENSE`
+  file; the verbatim upstream `LICENSE.md` from commit
+  `7b1abfd750a2cacaea71d6a56ecfb83cb7de560b` is reproduced below, followed by
+  the referenced MIT License text (`Copyright (c) Mads Marquart and objc2 contributors`).
+
+--- Verbatim upstream LICENSE.md (madsmtm/objc2@7b1abfd750a2cacaea71d6a56ecfb83cb7de560b) ---
+
+# License
+
+The licensing of these crates is a bit complicated:
+- The crates `objc2`, `block2`, `objc2-foundation` and `objc2-encode` are
+  [currently][#23] licensed under [the MIT license][MIT].
+- All other crates are trio-licensed under the [Zlib], [Apache-2.0] or [MIT]
+  license, at your option.
+
+Furthermore, the crates are (usually automatically) derived from Apple SDKs,
+and that may have implications for licensing, see below for details.
+
+[#23]: https://github.com/madsmtm/objc2/issues/23
+[MIT]: https://opensource.org/license/MIT
+[Zlib]: https://zlib.net/zlib_license.html
+[Apache-2.0]: https://www.apache.org/licenses/LICENSE-2.0
+
+
+## Apple SDKs
+
+These crates are derived from Apple SDKs shipped with Xcode. You can obtain a
+copy of the Xcode license at:
+
+https://www.apple.com/legal/sla/docs/xcode.pdf
+
+Or by typing `xcodebuild -license` in your terminal.
+
+From reading the license, it is unclear whether distributing derived works
+such as these crates are allowed?
+
+But in any case, to practically use these crates, you will have to link, and
+that only works when you have the correct Xcode SDK available to provide the
+required `.tbd` files, which is why we choose to still use the normal SPDX
+identifiers in the crates (Xcode is required to use the crates, and when using
+Xcode you have already agreed to the Xcode license).
+
+--- MIT License text (referenced by objc2 LICENSE.md for objc2-foundation and objc2-app-kit) ---
+
+MIT License
+
+Copyright (c) Mads Marquart and objc2 contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+-------------------------------------------------------------------------------
+2. webview2-com@0.39.1, webview2-com-sys@0.39.1 & webview2-com-macros@0.8.1
+-------------------------------------------------------------------------------
+
+- Crates & locked versions:
+  - `webview2-com` `0.39.1`
+    - crates.io SHA-256: `3f89fca7a704cee10dcb3654c1dbb8941d1783132f1917358af75bec37a7d7e6`
+    - Declared SPDX license (`Cargo.toml`): `MIT`
+    - Upstream VCS commit (`.cargo_vcs_info.json`): `edc2caf886175ccaebe86078c9cfe1ae2a187328`
+    - Path in upstream VCS: `crates/webview2-com`
+  - `webview2-com-sys` `0.39.1`
+    - Declared SPDX license (`Cargo.toml`): `MIT`
+    - Upstream VCS commit (`.cargo_vcs_info.json`): `edc2caf886175ccaebe86078c9cfe1ae2a187328`
+    - Path in upstream VCS: `crates/bindings`
+  - `webview2-com-macros` `0.8.1`
+    - Declared SPDX license (`Cargo.toml`): `MIT`
+    - Upstream VCS commit (`.cargo_vcs_info.json`): `dffa41a8a46d3f5565eefbff2de57d38d399f158`
+    - Path in upstream VCS: `crates/callback-macros`
+- Upstream repository: `https://github.com/wravery/webview2-rs`
+- Note: The published crates.io tarballs do not include a standalone `LICENSE`
+  file; the verbatim upstream `LICENSE` file is identical at both commits
+  (`edc2caf886175ccaebe86078c9cfe1ae2a187328` and `dffa41a8a46d3f5565eefbff2de57d38d399f158`)
+  and is reproduced below.
+
+--- Verbatim upstream LICENSE (wravery/webview2-rs@edc2caf886175ccaebe86078c9cfe1ae2a187328) ---
+
+MIT License
+
+Copyright (c) 2021 Bill Avery
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+-------------------------------------------------------------------------------
+3. minisign-verify@0.3.2 (MIT + derived rust-crypto ISC)
+-------------------------------------------------------------------------------
+
+- Locked version: `minisign-verify` `0.3.2`
+- crates.io SHA-256: `beec7eed7f5c4e28fcd0d431e33deda1cc005573e05cf652d00039e7a8877075`
+- Upstream repository: `https://github.com/jedisct1/rust-minisign-verify`
+- Upstream VCS commit (`.cargo_vcs_info.json`): `98b672329991efbed8714b3ca8850670faaeddd8`
+- Declared SPDX license (`Cargo.toml`): `MIT` (includes derived `rust-crypto` ISC notice)
+
+--- Verbatim crate LICENSE (minisign-verify-0.3.2/LICENSE) ---
+
+Copyright (c) 2019-2026 Frank Denis
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+--
+
+The sha512.rs, sha256.rs and slh_dsa.rs files in the src/crypto folder
+are covered by the license above.
+
+The other files in the src/crypto folder (blake2b.rs, cryptoutil.rs,
+curve25519.rs and ed25519.rs) are derived from the rust-crypto project:
+https://github.com/DaGenix/rust-crypto
+
+Original ISC license follows:
+
+Copyright (c) 2006-2009 Graydon Hoare
+Copyright (c) 2009-2013 Mozilla Foundation
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+-------------------------------------------------------------------------------
+4. tracing-core@0.1.37 & tracing@0.1.44 (MIT)
+-------------------------------------------------------------------------------
+
+- `tracing-core` `0.1.37`:
+  - crates.io SHA-256: `35ce68ad442924d0ecb5b35745e9f6c4acff2825ebb76cfccafacef9eed5315f`
+  - Upstream repository: `https://github.com/tokio-rs/tracing`
+  - Declared SPDX license (`Cargo.toml`): `MIT`
+- `tracing` `0.1.44`:
+  - Upstream repository: `https://github.com/tokio-rs/tracing`
+  - Declared SPDX license (`Cargo.toml`): `MIT`
+
+--- Verbatim crate LICENSE (tracing-core-0.1.37/LICENSE) ---
+
+Copyright (c) 2019 Tokio Contributors
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+--- Verbatim crate LICENSE (tracing-0.1.44/LICENSE) ---
+
+Copyright (c) 2019 Tokio Contributors
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.

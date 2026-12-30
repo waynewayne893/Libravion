@@ -90,10 +90,7 @@ impl Server {
                     // Login waits on the raw channel. A change can precede a
                     // rejection or cancellation and must also revoke the old
                     // session in those cases.
-                    if frame["method"] == "account/updated" {
-                        self.revoke_account();
-                        continue;
-                    }
+                    self.observe_account_signal(&frame);
                     if frame["method"] != "account/login/completed"
                         || frame["params"]["loginId"] != id
                     {
