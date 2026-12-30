@@ -10,7 +10,7 @@
 | 工程基线（Kody 下一版候选，Build 539） | `f772196353ff0be7cd2d77b36183d63671ed4c27` | `22e79c05a64f507a676cb20f3d099f0893d405d3` |
 | 本线实现（本文档所在提交之前） | `22cc1f2f6e552ec36b9110a75fb68ec2aa849ea7` | `1e68e353e08bda5227af7287403dd395932dfca1` |
 
-本线三笔实现：
+本线在基线之上的**实现提交**（文档提交不在表内）：
 
 | 提交 | 内容 |
 | --- | --- |
@@ -18,11 +18,16 @@
 | `3dfd685` | AGY 工作流拓扑的隔离评估与 Meridian Atelier 适配（§6） |
 | `6b6d6ff` | 评估用依赖移出正式依赖集，许可证登记注明其性质 |
 | `b86e163` | 把「分批加载历史」这条限制用测试钉住 |
-| `7b66f02` | 一条回答可以被带走（复制这条回复） |
+| `7b66f02` | 一条回答可以被带走（复制这条回复，§3.2） |
 | `ee51d2b` | 日常路径与长公式的门禁 |
+| `e06fad0` | 屏幕上那一句必须是宿主发回的那一句（日常路径的门禁） |
+| `ae574b5` | 「取消」不是「停止」：两个状态由组件测试钉住（§3.3） |
+| `5862d18` | 不属于任何项目的会话，重启后回不来（恢复规则修好，§3.4） |
+| `5bce5c7` | 预览会话重启后回得来（浏览器门禁，§3.4） |
+| `660465d` | 夹具的宿主记住自己停在哪个项目（§3.4） |
 | `51a0f54` | 阅读位置改成按消息 id 锚定，并跨启动保留（§3.1） |
 | `6f7de1c` | 日用场景门禁：公式的排版与带走、多项目并行与阅读位置的归属（§7） |
-| `9e53d58` | 进程退出的错误卡自己走进视野；夹具能留住一轮运行中的对话（§3.3） |
+| `9e53d58` | 进程退出的错误卡自己走进视野；夹具能留住一轮运行中的对话（§3.3、§3.7） |
 | `bfe3a50` | 夹具给本机资源页一份清单源，Skill 与 MCP 的界面因此可读可验（§7） |
 | `dfaa578` | 夹具给接续卡一份记录，人工传递与确认的流程因此可读可验（§7） |
 | `abc2242` | 会话里的文件与项目路径引用成为门禁：先预览、只发路径、凭据文件被拒（§7） |
@@ -32,7 +37,7 @@
 | `e295f59` | 界面用语：工程标识不进人打开的设置（§3.10） |
 | `13d4d74` | 会话改名、归档与恢复：夹具带上会话生命周期，流程因此可验（§3.11） |
 | `38e3b80` | GitHub 卡片：绑定、默认关闭、失败出声，不拿空列表冒充没有 Issue（§3.12） |
-| `22cc1f2` | 错误卡走进视野的前后对比截图（§3.5、§15 要求的那一对） |
+| `22cc1f2` | 错误卡走进视野的前后对比截图（§3.7、§十五 要的那一对） |
 
 分支：`minimax/next-personal-workbench-ux-49`（基于 `f7721963`）。
 基线来源：Kody `kody1126:collab/next-personal-workbench-49`，即 [PR #71](https://github.com/waynewayne893/Libravion/pull/71) 的当前头。
@@ -252,10 +257,23 @@
 
 最差一项 4.79:1。范围说明：扫的是阅读面；列表行内与禁用态的弱化文字不在其中，由拥有该表面的检查负责。
 
-截图（实际运行界面，已入库）：`docs/delivery/evidence/next-version-471/` ——
+截图（实际运行界面，已入库 29 张）与完整读数，都在 `docs/delivery/evidence/next-version-471/`：
 
-**前后对比**：错误卡走进视野的前与后（`37-error-card-before-1024.png` / `38-error-card-after-1024.png`），见 §3.5。
-`12-oss-topology-dark-1440.png`、`12-oss-topology-light-1440.png`、`13-oss-topology-narrow-800.png`、`11-reading-position-800.png`、`14-answer-copy-1440.png`、`15-long-formula-800.png`、`16-everyday-path-1440.png`，以及完整读数 `ws03b-audit-report.json`。
+| 组 | 截图 |
+| --- | --- |
+| 视觉矩阵与对比度 | `12-oss-topology-dark-1440.png`、`12-oss-topology-light-1440.png`、`13-oss-topology-narrow-800.png`、`14-answer-copy-1440.png`、`15-long-formula-800.png`、`16-everyday-path-1440.png` |
+| 阅读位置 | `11-reading-position-800.png`、`17-reading-place-message-800.png`、`18-reading-place-after-return-800.png`、`19-reading-place-after-restart-800.png` |
+| 公式带走、多项目 | `20-formula-typeset-1440.png`、`21-formula-taken-away-1440.png`、`22-project-and-reading-place-1440.png` |
+| 停止生成与进程退出 | `23-stop-running-1440.png`、`24-stop-cancel-registered-1440.png`、`25-process-exit-in-view-1440.png` |
+| 五个 Agent、软件更新 | `29-agent-accounts-1440.png`、`30-software-update-1440.png` |
+| 长标题与长文件名 | `31-long-names-800.png`、`32-long-file-name-800.png` |
+| 工作流运行视图 | `33-workflow-run-1440.png` |
+| 设置用语 | `34-settings-wording-1440.png` |
+| 会话改名与归档恢复 | `35-session-rename-archive-1440.png` |
+| GitHub 失败出声 | `36-github-card-1440.png` |
+| **前后对比** | `37-error-card-before-1024.png`（前：错误卡在屏幕外）、`38-error-card-after-1024.png`（后：错误卡走进视野）—— 见 §3.7 |
+
+读数文件：`ws03b-audit-report.json`（视觉矩阵与对比度）、`reading-position-report.json`、`daily-scenarios-report.json`、`error-card-before-after.json`、`webkit-matrix.json`。
 
 ## 6. AGY 开源组件：评估与集成建议
 
