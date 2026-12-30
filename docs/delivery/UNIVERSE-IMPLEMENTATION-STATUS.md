@@ -26,7 +26,7 @@
 | 5 | Agent 详情与 Command Center | 完成 | `universe-command-center.test.mjs` 6 项；分组、定位、打开会话与共享上下文实测通过 |
 | 6 | 真实工作流 / 会话 / fixture 适配层 | 完成 | `universe-workflow-projection.test.mjs` 7 项；真实适配器只调用 list/read 与共享上下文读取 |
 | 7 | Constellation 模板 | 完成 | `universe-templates.test.mjs` 10 项；保存、新建、替换、导入、导出实测通过 |
-| 8 | 独立体验入口与主线接线说明 | 部分 | 已有 `harness/universe.html` 独立体验页 |
+| 8 | 独立体验入口与主线接线说明 | 完成 | `docs/delivery/UNIVERSE-INTEGRATION-NOTES.md`：独立入口用法 + 六个主线插入点与最小补丁建议 |
 | 9 | 测试、界面验证与性能记录 | 未开始 | |
 
 ## 已交付内容
@@ -91,7 +91,13 @@
 - `src/universe/Constellation.tsx`：右侧第三个面板「星座」，内置模板、我的模板、保存、导入、导出各自分区。
 - `src/universe/store.ts`：新增 `space/fromTemplate` 与 `space/replaceTemplate` 两个动作，模板只影响实例与连线。
 
-### Step 8 · 待开始
+### Step 8 · 独立体验入口与主线接线说明
+
+- `apps/desktop/harness/universe.html` + `universe.tsx`：独立体验入口。挂载真实组件、跑在合成数据上，提供「减少动态效果」「窄窗」「重置演示数据」三个开关；演示模式顶部始终标注来源。
+- `docs/delivery/UNIVERSE-INTEGRATION-NOTES.md`：主线接线说明——独立入口用法、模块对外接口与属性表、行为契约、**六个插入点**（`Alpha2App.tsx:178` 视图联合类型、`:703-715` 标题链、`:1036-1043` 渲染分支、`:386` 导航函数、`Alpha2Sidebar.tsx:41` 工作台回调类型、`WorkbenchEntry.tsx` 工作台导航条目与 `onOpen` 类型），每处都给出最小补丁建议（只加分支，不改现有行为）。
+- 本分支没有修改任何共享入口：`Alpha2App.tsx`、`Alpha2Sidebar.tsx`、`WorkbenchEntry.tsx`、`Studio.tsx`、`main.rs` 与现有工作流引擎均未改动；接线由主线在自己的分支上决定与执行。
+
+### Step 9 · 待开始
 
 
 ## 验证记录
