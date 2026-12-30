@@ -742,7 +742,7 @@ try {
   // The interface comes back after a restart: the session that was open is
   // the session that opens again.
   await setSize(1440, 900)
-  await send('Page.navigate', { url: origin + '/harness/index.html?view=session' })
+  await send('Page.navigate', { url: origin + '/harness/index.html?view=session&project=1' })
   await waitForSelector('.alpha2-stream', 'session')
   await sleep(1200)
   const beforeRestart = await evalJson(`(document.querySelector('.alpha2-topbar-title')?.textContent || '').trim()`)
@@ -757,7 +757,7 @@ try {
   // A preview conversation comes back after a restart too. The host reports
   // no current session (?free=1), so the shell has to restore it from its
   // own hint — the path a session of no project takes.
-  await send('Page.navigate', { url: origin + '/harness/index.html?view=session&free=1' })
+  await send('Page.navigate', { url: origin + '/harness/index.html?view=session&free=1&project=' })
   await waitForSelector('#home-agent', 'home')
   await sleep(700)
   await evalJson(`(() => {
