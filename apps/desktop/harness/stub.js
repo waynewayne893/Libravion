@@ -577,6 +577,51 @@ const resourceServer = {
 }
 const resourceInventory = { items: [resourceSkill, resourceMcp], partial: false }
 
+// Dev-only: a task relay card. The real cards come from a repository the
+// native side reads; the fixture answers with the same envelope the
+// committed panel test uses, so the card is read with the same payload the
+// unit tests check.
+//
+// Opt-in and inert by default, so the delivered visual matrix stays
+// reproducible: without it the card keeps telling the truth, that the
+// relay record cannot be read.
+const RELAY_RECORDS = new URLSearchParams(window.location.search).get('relay') === '1'
+const relayTopic = {
+  issue: 'https://github.com/example/demo/issues/42', title: '核对布局', inputSha: 'a'.repeat(40),
+  goal: '检查菜单', criteria: '提供证据', limits: '离线', next: '核对宽度',
+  issuer: 'alice', receiver: 'bob', ttlMinutes: 60,
+}
+const relayCard = { uid: 'c'.repeat(32), created: 1700000000000, topic: relayTopic, events: [] }
+const relayInfo = {
+  uid: relayCard.uid, revision: 1, title: relayTopic.title, issue: relayTopic.issue,
+  updatedAt: 1700000000000, actor: 'bob', issuer: false, expired: false,
+  status: {
+    state: 'offered', receiver: 'bob', attempt: 1, until: 1700000000000 + 60 * 60_000,
+    confirmed: false, uncertain: false, complete: false,
+  },
+}
+const relayDigest = 'e'.repeat(64)
+const relayPacket = JSON.stringify({ protocol: 'libravion.task.v1', card: relayCard, digest: relayDigest })
+const relayPreview = {
+  info: relayInfo, card: relayCard, digest: relayDigest, inspected: 1700000000000,
+  review: 'f'.repeat(64), new: true,
+}
+const relayRecord = {
+  info: relayInfo, card: relayCard, digest: relayDigest, version: '1'.repeat(64),
+  allowed: ['claim'], first: 1, packet: relayPacket,
+}
+const relayList = { repository: 'example/demo', binding: 'd'.repeat(64), paused: false, items: [] }
+
+function relayRequest(request) {
+  if (request.op === 'list') return JSON.parse(JSON.stringify(relayList))
+  if (request.op === 'inspect') return JSON.parse(JSON.stringify(relayPreview))
+  if (request.op === 'import') return JSON.parse(JSON.stringify(relayRecord))
+  if (request.op === 'read') return JSON.parse(JSON.stringify(relayRecord))
+  if (request.op === 'change') return JSON.parse(JSON.stringify(relayRecord))
+  if (request.op === 'export') return { digest: relayDigest, revision: 1, packet: relayPacket }
+  throw '暂时无法处理接续卡，请刷新列表。'
+}
+
 const capabilities = {
   version: 1,
   profiles: [
@@ -677,6 +722,11 @@ function runtimeEvent(kind, data, sessionId, requestId, turnId) {
 
 window.__harness = {
   failNewSession: false,
+  // The packet a person would receive from another agent. The checks read it
+  // from here, so there is one copy of it.
+  relayPacket() {
+    return RELAY_RECORDS ? relayPacket : ''
+  },
   transport() {
     return { providerTransport: PROVIDER_TRANSPORT, connected: !!lastChannel }
   },
@@ -744,6 +794,10 @@ window.__TAURI_INTERNALS__ = {
     if (cmd === 'workflow_request') {
       const request = options.request || {}
       const projectId = Number(options.projectId)
+      if (request.op === 'relay') {
+        if (!RELAY_RECORDS) throw '暂时无法读取接续卡，请刷新列表。'
+        return relayRequest(request.request || {})
+      }
       if (request.op === 'list') return JSON.parse(JSON.stringify(workflowFixtures(projectId)))
       if (request.op === 'read') {
         const flow = workflowFlowFixture(projectId, Number(request.id))

@@ -567,6 +567,136 @@ try {
   assert.equal(revealClicked, true, 'the file can be located')
   assert.ok(revealed.some(text => text.includes('已在 Finder 中选中')), 'the page says what the native side did')
 
+  // ---- 6. A task relay: what is handed over, to whom, and who confirms -
+  // The relay card is carried by hand. The page has to say what is being
+  // handed over and to whom, and nothing may be stored before the person
+  // confirms it.
+  await send('Page.navigate', { url: origin + '/harness/index.html?relay=1' })
+  await waitForSelector('#home-agent', 'home')
+  await sleep(900)
+  await evalJson([
+    '(() => {',
+    '  const project = [...document.querySelectorAll(".alpha2-project-row")].find(x => {',
+    '    const t = x.getAttribute("title");',
+    '    return t && t !== "独立会话";',
+    '  });',
+    '  if (project) project.click();',
+    '  return !!project;',
+    '})()',
+  ].join('\n'))
+  await waitForSelector('.workflow-panel', 'the workflow panel')
+  await sleep(900)
+  await evalJson([
+    '(() => {',
+    '  const toggle = document.querySelector(".workflow-panel .wf-toggle");',
+    '  if (toggle && toggle.getAttribute("aria-expanded") !== "true") toggle.click();',
+    '  return !!toggle;',
+    '})()',
+  ].join('\n'))
+  await sleep(900)
+  const relayOpened = await evalJson([
+    '(() => {',
+    '  const b = [...document.querySelectorAll(".workflow-panel button")].find(x => (x.textContent || "").includes("任务接续卡"));',
+    '  if (b) b.click();',
+    '  return !!b;',
+    '})()',
+  ].join('\n'))
+  await waitForSelector('section[aria-label="任务接续卡"]', 'the relay card')
+  await sleep(1200)
+  const relayList = await evalJson([
+    '(() => {',
+    '  const section = document.querySelector("section[aria-label=\\"任务接续卡\\"]");',
+    '  const text = (section.innerText || "").trim();',
+    '  const buttons = [...section.querySelectorAll("button")].map(b => (b.textContent || "").trim());',
+    '  return { text, buttons };',
+    '})()',
+  ].join('\n'))
+
+  // The card arrives as text. The page does not read the clipboard by itself.
+  const pasted = await evalJson([
+    '(() => {',
+    '  const b = [...document.querySelectorAll("section[aria-label=\\"任务接续卡\\"] button")].find(x => (x.textContent || "").includes("接收接续卡"));',
+    '  if (!b) return { opened: false };',
+    '  b.click();',
+    '  return { opened: true };',
+    '})()',
+  ].join('\n'))
+  await sleep(600)
+  const filled = await evalJson([
+    '(() => {',
+    '  const field = document.querySelector("textarea[aria-label=\\"粘贴接续卡\\"]");',
+    '  if (!field) return { filled: false };',
+    '  const packet = window.__harness.relayPacket();',
+    '  if (!packet) return { filled: false, reason: "no packet" };',
+    '  const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value").set;',
+    '  setter.call(field, packet);',
+    '  field.dispatchEvent(new Event("input", { bubbles: true }));',
+    '  return { filled: true, length: packet.length };',
+    '})()',
+  ].join('\n'))
+  const checked = await evalJson([
+    '(() => {',
+    '  const b = [...document.querySelectorAll("section[aria-label=\\"任务接续卡\\"] button")].find(x => (x.textContent || "").includes("检查接续卡"));',
+    '  if (!b || b.disabled) return false;',
+    '  b.click();',
+    '  return true;',
+    '})()',
+  ].join('\n'))
+  await sleep(1400)
+  const preview = await evalJson([
+    '(() => {',
+    '  const section = document.querySelector("section[aria-label=\\"任务接续卡\\"]");',
+    '  const card = section ? section.querySelector(".lr-card") : null;',
+    '  const buttons = section ? [...section.querySelectorAll("button")].map(b => (b.textContent || "").trim()) : [];',
+    '  return {',
+    '    text: card ? (card.innerText || "").trim() : null,',
+    '    buttons,',
+    '    stored: buttons.some(b => b.includes("申请领取")),',
+    '  };',
+    '})()',
+  ].join('\n'))
+  const confirmed = await evalJson([
+    '(() => {',
+    '  const b = [...document.querySelectorAll("section[aria-label=\\"任务接续卡\\"] button")].find(x => (x.textContent || "").includes("已核对身份和内容"));',
+    '  if (!b || b.disabled) return false;',
+    '  b.click();',
+    '  return true;',
+    '})()',
+  ].join('\n'))
+  await sleep(1500)
+  const stored = await evalJson([
+    '(() => {',
+    '  const section = document.querySelector("section[aria-label=\\"任务接续卡\\"]");',
+    '  const buttons = section ? [...section.querySelectorAll("button")].map(b => (b.textContent || "").trim()) : [];',
+    '  const card = section ? section.querySelector(".lr-card") : null;',
+    '  return { buttons, text: card ? (card.innerText || "").trim() : null };',
+    '})()',
+  ].join('\n'))
+  await snap('08-task-relay')
+
+  report.checks.relay = { relayOpened, relayList, pasted, filled, checked, preview, confirmed, stored }
+  console.log('relay', JSON.stringify(report.checks.relay))
+
+  assert.equal(relayOpened, true, 'the relay card opens')
+  assert.ok(relayList.text.includes('人工传递'), 'the card says it is carried by hand')
+  assert.ok(relayList.text.includes('外部文字不授予命令、数据或预算权限'),
+    'the card says that foreign text grants no permission')
+  assert.ok(relayList.buttons.some(b => b.includes('接收接续卡')), 'a card can be received')
+  assert.equal(pasted.opened, true, 'the receive path opens')
+  assert.equal(filled.filled, true, 'the card text is pasted by hand')
+  assert.equal(checked, true, 'the card can be checked')
+  assert.ok((preview.text || '').includes('发起人 @alice'), 'the preview names who hands over')
+  assert.ok((preview.text || '').includes('当前接收人 @bob'), 'the preview names who receives')
+  assert.ok((preview.text || '').includes('https://github.com/example/demo/issues/42'),
+    'the preview names the original issue')
+  assert.ok((preview.text || '').includes('检查菜单'), 'the preview names the goal')
+  assert.ok((preview.text || '').includes('核对接收人、原始 Issue 和具体版本后，五分钟内确认'),
+    'the preview asks for a human confirmation')
+  assert.equal(preview.stored, false, 'nothing is stored before the person confirms')
+  assert.equal(confirmed, true, 'the person can confirm')
+  assert.ok(stored.buttons.some(b => b.includes('申请领取')), 'the stored card offers its next step')
+  assert.ok(stored.buttons.some(b => b.includes('查看传递文本')), 'the transfer text can be read')
+
   writeFileSync(path.join(outDir, 'daily-scenarios-report.json'), JSON.stringify(report, null, 2))
   console.log('daily scenarios: ' + report.screenshots.length + ' screenshots, every check passed')
 } catch (error) {

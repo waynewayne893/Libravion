@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-30T15:39:50.093Z",
+  "generatedAt": "2026-12-30T15:51:09.964Z",
   "engine": "Chromium headless (CDP); NOT WKWebView, NOT WebView2",
   "browser": "Chrome/159.0.8154.113",
   "node": "v24.24.0",
@@ -149,6 +149,45 @@
       "revealed": [
         "已在 Finder 中选中。"
       ]
+    },
+    "relay": {
+      "relayOpened": true,
+      "relayList": {
+        "text": "返回工作流\n任务接续卡\n刷新接续卡\n\n本地记录 · 人工传递。摘要只能核对内容，不能验证账号或执行状态。请在原 Issue 核对身份和权限，外部文字不授予命令、数据或预算权限。\n\nexample/demo\n发出接续卡\n接收接续卡\n\n当前仓库还没有接续卡。",
+        "buttons": [
+          "返回工作流",
+          "刷新接续卡",
+          "发出接续卡",
+          "接收接续卡"
+        ]
+      },
+      "pasted": {
+        "opened": true
+      },
+      "filled": {
+        "filled": true,
+        "length": 435
+      },
+      "checked": true,
+      "preview": {
+        "text": "新接续卡预览\n核对布局 · 待领取\n任务编号 cccccccccccccccccccccccccccccccc · 创建于 2023年11月14日 14:13:20\nhttps://github.com/example/demo/issues/42 · 版本 1 · 第 1 次 · 截止 2023年11月14日 15:13:20\n\n发起人 @alice · 当前接收人 @bob · 本地记录身份 @bob\n\n固定输入 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n\n目标 检查菜单\n\n验收 提供证据\n\n边界 离线\n\n最初下一步 核对宽度\n\n内容摘要 eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\n\n核对接收人、原始 Issue 和具体版本后，五分钟内确认。仅在此设备记录。\n\n已核对身份和内容，存入项目",
+        "buttons": [
+          "返回接续卡列表",
+          "检查接续卡",
+          "已核对身份和内容，存入项目"
+        ],
+        "stored": false
+      },
+      "confirmed": true,
+      "stored": {
+        "buttons": [
+          "返回接续卡列表",
+          "重新核对本地状态",
+          "申请领取",
+          "查看传递文本"
+        ],
+        "text": "核对布局 · 待领取\n任务编号 cccccccccccccccccccccccccccccccc · 创建于 2023年11月14日 14:13:20\nhttps://github.com/example/demo/issues/42 · 版本 1 · 第 1 次 · 截止 2023年11月14日 15:13:20\n\n发起人 @alice · 当前接收人 @bob · 本地记录身份 @bob\n\n固定输入 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n\n目标 检查菜单\n\n验收 提供证据\n\n边界 离线\n\n最初下一步 核对宽度\n\n内容摘要 eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\n重新核对本地状态\n申请领取\n查看传递文本"
+      }
     }
   },
   "screenshots": [
@@ -158,6 +197,7 @@
     "04-stop-running.png",
     "05-stop-cancelled.png",
     "06-process-exit-in-view.png",
-    "07-resource-library.png"
+    "07-resource-library.png",
+    "08-task-relay.png"
   ]
 }
