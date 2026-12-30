@@ -803,7 +803,7 @@ export function Alpha2App(props: Alpha2AppProps) {
         </div>}
         {nativeShell && typeof document !== 'undefined' && typeof document.createElement === 'function' &&
           (imagePreview() || props.noProviderMode === false) && <Suspense fallback={null}>
-          <Studio browserScope={browserScope} browserReply={browserReply} previewOnly={imagePreview()} project={props.activeProjectId} projectName={projects.find(p => p.id === props.activeProjectId)?.name}
+          <Studio browserScope={browserScope} browserReply={browserReply} previewOnly={imagePreview()} manifests={props.manifests} project={props.activeProjectId} projectName={projects.find(p => p.id === props.activeProjectId)?.name}
             resources={() => openNav('resources')}
             workflow={() => {
               if (!props.activeProjectId) return

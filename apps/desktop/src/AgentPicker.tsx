@@ -195,7 +195,7 @@ export function AgentPicker({
           ariaLabel="选择 Agent"
           initialFocusSelector='[aria-selected="true"]'
         >
-            <p className="agent-picker-group">选择 Agent</p>
+            <p className="agent-picker-group">选择对话的 Agent</p>
             {usable.map(manifest => (
               <button tabIndex={0}
                 key={manifest.agentId}

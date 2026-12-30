@@ -15,7 +15,8 @@ import {
 } from 'lucide-react'
 import { AgentLogo } from '../AgentLogo'
 import { productAgentIds } from '../productAgents'
-import { AGENT_DISPLAY_NAMES } from '../agentCapability'
+import { AGENT_DISPLAY_NAMES, presentAgentStatus, type AgentCapabilityManifest } from '../agentCapability'
+import { AGENT_STATUS_WORDS } from '../agentStatusWords.ts'
 import { ConsoleView, LAYOUT_EVENT } from './ConsoleView'
 import { Documents } from './Documents'
 import { Attachments } from './Attachments'
@@ -27,6 +28,8 @@ import './studio.css'
 
 type Props = {
   previewOnly?: boolean
+  /** The same manifests the composer reads, so both surfaces tell one story. */
+  manifests?: readonly AgentCapabilityManifest[] | undefined
   project: number | null
   browserScope?: string | undefined
   browserReply?: string | undefined
@@ -78,6 +81,7 @@ function RestoredPanel({ panel, onRestart, onClose }: {
 
 export default function Studio({
   previewOnly = false,
+  manifests,
   project,
   projectName,
   browserScope,
@@ -431,6 +435,7 @@ export default function Studio({
         <>
           <h3>原生终端</h3>
           <p>使用各客户端已有的本机身份和权限。请在原生界面核对账户、模型和计费，确认后再提交。</p>
+          <p>这里启动的是各客户端的本机命令行；输入框旁的 Agent 选择器决定的是跟谁说话，是两件事。</p>
           {project ? (
             <label>
               <input type="checkbox" checked={useProject} onChange={(e) => setProject(e.target.checked)} />
@@ -440,13 +445,25 @@ export default function Studio({
             <p>独立会话使用临时目录，退出后清除。需要保留文件时请先打开项目。</p>
           )}
           <div className="studio-agents">
-            {productAgentIds.map((id) => (
-              <button tabIndex={0} key={id} onClick={() => run(AGENT_DISPLAY_NAMES[id], id)}>
-                <AgentLogo id={id} />
-                {AGENT_DISPLAY_NAMES[id]}
-                <small>{id === 'grok-build' ? 'Cursor 运行时' : 'CLI'}</small>
-              </button>
-            ))}
+            {productAgentIds.map((id) => {
+              const manifest = manifests?.find(item => item.agentId === id)
+              const status = manifest ? presentAgentStatus(manifest) : null
+              // A gate the host closed keeps the command line closed too.
+              const blocked = status?.tone === 'is-blocked'
+              const runtime = id === 'grok-build' ? 'Cursor 运行时' : 'CLI'
+              const note = status && status.label !== AGENT_STATUS_WORDS.chatReady
+                ? runtime + ' · ' + status.label
+                : runtime
+              return (
+                <button tabIndex={0} key={id} disabled={blocked}
+                  title={blocked ? status?.reason ?? undefined : undefined}
+                  onClick={() => run(AGENT_DISPLAY_NAMES[id], id)}>
+                  <AgentLogo id={id} />
+                  {AGENT_DISPLAY_NAMES[id]}
+                  <small>{note}</small>
+                </button>
+              )
+            })}
             <button tabIndex={0} onClick={() => run('Shell', 'shell')}>
               <SquareTerminal size={18} />
               系统终端
