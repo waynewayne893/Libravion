@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-Hans">
+  <head>
+    <meta charset="utf-8" />
+    <title>合成首页</title>
+  </head>
+  <body>
+    <h1 id="title">合成首页</h1>
+    <p id="status">idle</p>
+    <button id="go" type="button">继续</button>
+    <label>名称 <input id="name" name="name" /></label>
+    <a id="next" href="/synthetic/next.html">下一页</a>
+    <script>
+      document.getElementById('go').addEventListener('click', function () {
+        document.getElementById('status').textContent = 'clicked'
+      })
+      document.getElementById('name').addEventListener('input', function (event) {
+        document.getElementById('status').textContent = 'typed:' + event.target.value
+      })
+    </script>
+  </body>
+</html>
