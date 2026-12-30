@@ -54,7 +54,18 @@ class PackageConfig(unittest.TestCase):
             self.assertIn(font_file, ofl)
 
         runtime = (repo / 'licenses/RUNTIME-FRONTEND-LICENSES.txt').read_text(encoding='utf-8')
-        for marker in ('react@19.3.1', 'react-dom@19.3.1', 'lucide-react@0.552.0', '@tauri-apps/api@2.13.0'):
+        for marker in (
+            'react@19.3.1',
+            'react-dom@19.3.1',
+            'lucide-react@0.552.0',
+            '@tauri-apps/api@2.13.0',
+            'lowlight@3.3.0',
+            'highlight.js@11.13.0',
+            'diff2html@3.8.34',
+            '@xyflow/react@13.1.0',
+            '@dagrejs/dagre@3.1.5',
+            'minisearch@7.3.0',
+        ):
             self.assertIn(marker, runtime)
 
         required_names = (

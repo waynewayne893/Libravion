@@ -7,6 +7,8 @@ use super::{
     Fault, Local,
 };
 use crate::{project_context::safe_text, project_folder_git::mac::entry};
+use grep_regex::RegexMatcherBuilder;
+use grep_searcher::{BinaryDetection, SearcherBuilder, Sink, SinkMatch};
 use serde_json::{json, Value};
 use std::{fs::File, io::Read};
 
@@ -133,6 +135,15 @@ fn collect(snapshot: &Snapshot, needle: &str) -> Local<(Vec<Hit>, bool)> {
         .ok_or(Fault::Layout)?;
     let private = trusted_dir(&base, name)?;
     let tree = trusted_dir(&private, "checkout")?;
+    let matcher = RegexMatcherBuilder::new()
+        .fixed_strings(true)
+        .case_insensitive(false)
+        .build(needle)
+        .map_err(|_| Fault::Protected)?;
+    let mut searcher = SearcherBuilder::new()
+        .binary_detection(BinaryDetection::quit(b'\x00'))
+        .line_number(true)
+        .build();
     let mut remaining = TOTAL_LIMIT;
     let mut hits = Vec::new();
     let mut limited = false;
@@ -163,7 +174,11 @@ fn collect(snapshot: &Snapshot, needle: &str) -> Local<(Vec<Hit>, bool)> {
         };
         // Screen the entire file, not just the matching line. Do not report
         // which screened files contain the term or count protected matches.
-        if !text.contains(needle) || safe_text(text, FILE_LIMIT).is_err() {
+        if safe_text(text, FILE_LIMIT).is_err() {
+            continue;
+        }
+        let matched_lines = ripgrep_matching_lines(&mut searcher, &matcher, &bytes);
+        if matched_lines.is_empty() {
             continue;
         }
         let lines: Vec<_> = text.lines().collect();
@@ -175,11 +190,13 @@ fn collect(snapshot: &Snapshot, needle: &str) -> Local<(Vec<Hit>, bool)> {
         {
             continue;
         }
-        for (index, line) in lines
-            .iter()
-            .enumerate()
-            .filter(|(_, line)| line.contains(needle))
-        {
+        for line_no in matched_lines {
+            let Some(index) = line_no.checked_sub(1) else {
+                continue;
+            };
+            let Some(line) = lines.get(index) else {
+                continue;
+            };
             if hits.len() == MAX_HITS {
                 limited = true;
                 break 'files;
@@ -215,4 +232,77 @@ fn collect(snapshot: &Snapshot, needle: &str) -> Local<(Vec<Hit>, bool)> {
     }
     snapshot.scratch.check_time()?;
     Ok((hits, limited))
+}
+
+struct LineCollector {
+    lines: Vec<usize>,
+}
+
+impl Sink for LineCollector {
+    type Error = std::io::Error;
+
+    fn matched(
+        &mut self,
+        _searcher: &grep_searcher::Searcher,
+        mat: &SinkMatch<'_>,
+    ) -> Result<bool, Self::Error> {
+        if let Some(num) = mat.line_number() {
+            if let Ok(line_no) = usize::try_from(num) {
+                self.lines.push(line_no);
+            }
+        }
+        Ok(self.lines.len() <= MAX_HITS)
+    }
+}
+
+/// Run BurntSushi/ripgrep's fixed-string literal searcher over already-screened
+/// in-memory bytes so regex metacharacters can never cause ReDoS and NUL bytes
+/// abort as binary automatically.
+fn ripgrep_matching_lines(
+    searcher: &mut grep_searcher::Searcher,
+    matcher: &grep_regex::RegexMatcher,
+    bytes: &[u8],
+) -> Vec<usize> {
+    let mut collector = LineCollector { lines: Vec::new() };
+    let _ = searcher.search_slice(matcher, bytes, &mut collector);
+    collector.lines
+}
+
+#[cfg(test)]
+mod ripgrep_tests {
+    use super::*;
+
+    #[test]
+    fn ripgrep_treats_regex_metacharacters_as_literals_and_skips_binary() {
+        let needle = "(a+)+$";
+        let matcher = RegexMatcherBuilder::new()
+            .fixed_strings(true)
+            .case_insensitive(false)
+            .build(needle)
+            .unwrap();
+        let mut searcher = SearcherBuilder::new()
+            .binary_detection(BinaryDetection::quit(b'\x00'))
+            .line_number(true)
+            .build();
+        let text = "line one\nliteral (a+)+$ here\n中文第三行\n".as_bytes();
+        assert_eq!(ripgrep_matching_lines(&mut searcher, &matcher, text), vec![2]);
+
+        let binary = b"head\x00literal (a+)+$ hidden\n";
+        assert!(ripgrep_matching_lines(&mut searcher, &matcher, binary).is_empty());
+    }
+
+    #[test]
+    fn ripgrep_matches_multibyte_cjk_literals_with_exact_line_numbers() {
+        let matcher = RegexMatcherBuilder::new()
+            .fixed_strings(true)
+            .case_insensitive(false)
+            .build("工作树摘录")
+            .unwrap();
+        let mut searcher = SearcherBuilder::new()
+            .binary_detection(BinaryDetection::quit(b'\x00'))
+            .line_number(true)
+            .build();
+        let text = "第一行\n第二行\n保存工作树摘录记录\n".as_bytes();
+        assert_eq!(ripgrep_matching_lines(&mut searcher, &matcher, text), vec![3]);
+    }
 }

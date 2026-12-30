@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Files, GitBranch, GitCompare, RefreshCw, X } from 'lucide-react'
+import { DiffViewer } from './components/DiffViewer'
 import {
   canChangeWorktree, changeLabel, changeWorktree, gitDiff, gitFailure, gitStatus, validBranch,
   findSource, validSourceQuery, previewSource, saveSource, type SourceResults, type SourcePreview,
@@ -28,14 +29,9 @@ function Diff({ patch, onClose, onReview, busy }: {
   return (
     <div className="pg-diff">
       <button tabIndex={0} type="button" onClick={onClose}><X size={14} aria-hidden="true" />关闭差异</button>
-      <pre tabIndex={0} ref={ref} aria-label="文件差异" onKeyDown={event => {
+      <DiffViewer text={patch.text} ariaLabel="文件差异" preRef={ref} onKeyDown={event => {
         if (event.key === 'Escape') { event.stopPropagation(); onClose() }
-      }}>
-        {patch.text.split('\n').map((line, i) => (
-          <span key={i} data-kind={line.startsWith('+') ? 'add' : line.startsWith('-') ? 'remove' :
-            line.startsWith('@@') ? 'hunk' : undefined}>{line}{'\n'}</span>
-        ))}
-      </pre>
+      }} />
       {review && <>
         <div className="pg-tabs" role="group" aria-label="本地审阅意见">
           <button tabIndex={0} type="button" aria-pressed={review.verdict === 'accepted'}

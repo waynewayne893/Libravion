@@ -8,6 +8,7 @@
 //! explicit native claim_reserved operation requests an M4 claim. The Core
 //! remains the sole ownership authority. No outbound dispatch or new live calls.
 
+pub mod acp_schema;
 pub mod codex;
 pub mod contract;
 pub mod core_link;

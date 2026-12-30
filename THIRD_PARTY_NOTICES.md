@@ -166,6 +166,28 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## Libravion 0.2.0 Added Open-Source Components
+
+The following permissive-licensed direct dependencies were integrated into the final personal workbench (full verbatim license texts for frontend runtime packages are bundled in `licenses/RUNTIME-FRONTEND-LICENSES.txt`, and the full locked inventory is generated in `docs/open-source/sbom.cdx.json`):
+
+| Ecosystem | Package | Version | License | Role |
+| --- | --- | --- | --- | --- |
+| npm | `@xyflow/react` | `13.1.0` | MIT | Read-only workflow DAG topology canvas (`src/workflow/TopologyGraph.tsx`) |
+| npm | `@dagrejs/dagre` | `3.1.5` | MIT | Deterministic left-to-right DAG layout |
+| npm | `lowlight` | `3.3.0` | MIT | Pure-JS token-based syntax highlighting |
+| npm | `highlight.js` | `11.13.0` | BSD-3-Clause | Language grammars for `lowlight` |
+| npm | `diff2html` | `3.8.34` | MIT | Pure diff parser rendered as escaped React elements (`src/components/DiffViewer.tsx`) |
+| npm | `minisearch` | `7.3.0` | MIT | Transient BM25 + CJK bigram session search (`src/sessionSearch.ts`) |
+| Cargo | `grep-searcher` | `=0.1.18` | Unlicense OR MIT | Ripgrep literal search kernel inside bounded snapshot handles |
+| Cargo | `grep-regex` | `=0.1.15` | Unlicense OR MIT | Ripgrep literal/regex matcher builder |
+| Cargo | `grep-matcher` | `=0.1.10` | Unlicense OR MIT | Ripgrep matcher trait |
+| Cargo | `serde_yaml_ng` | `=0.10.0` | MIT | 16 KiB sanitized `SKILL.md` frontmatter parser |
+| Cargo | `gix-discover` | `=0.58.0` | MIT OR Apache-2.0 | Pure-Rust Git repository discovery (`src/github_cli.rs`) |
+| Cargo | `tracing` | `0.1` | MIT | Sanitized structured diagnostics (`src/diagnostics.rs`) |
+| Cargo | `flate2` | `1` | MIT OR Apache-2.0 | macOS update archive gzip reader (already locked with `tauri-plugin-updater`) |
+
+Excluded from this release by security/scope policy: `portable-pty`, `@xterm/xterm`, `@xterm/addon-fit` (`REVIEWED_HUMAN_PTY: false`), `@codemirror/*` / `@lezer/highlight` (no unreviewed file write path), and `unified` / `remark-parse` / `remark-gfm` (preserving PR #71's stricter math/currency parser).
+
 ## Open items before distribution
 
 1. Human decision on the repository's own license and contribution policy; no license has been assumed or created.

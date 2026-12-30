@@ -7,6 +7,7 @@ import type { Mutation } from './host'
 import { agentName, limits, reference } from './model'
 import { Evidence, NodeDetail } from './NodeDetail'
 import { NodePicker, Stamp, Status } from './Parts'
+import { TopologyGraph } from './TopologyGraph'
 import { useRun, type RunProps } from './useRun'
 
 type Edit = { onEdit: (draft: Draft) => void }
@@ -114,6 +115,7 @@ function initialSelection(flow: Flow) {
 export function Run(props: RunProps & Edit & { selectedNode?: string | undefined }) {
   const { flow, reading, writing, readError, error, awaiting, pending, refresh, change, dispatch, disabled } = useRun(props)
   const [selection, choose] = useState(props.selectedNode ?? '')
+  const [viewMode, setViewMode] = useState<'list' | 'topology'>('list')
   const run = flow && (flow.nodes.find(n => n.id === selection) ?? initialSelection(flow))
   const node = flow?.definition.nodes.find(n => n.id === run?.id)
   const policy = flow?.definition.policy
@@ -144,8 +146,17 @@ export function Run(props: RunProps & Edit & { selectedNode?: string | undefined
         {flow.suspended && <p className="wf-note" role="status">已暂停所有项目的工作流派发。请从「活动」核对在途请求，再解除全局暂停。</p>}
         <Controls key={flow.revision} flow={flow} disabled={disabled} change={change} onEdit={props.onEdit} />
       </div>
+      <div className="wf-line" role="group" aria-label="节点视图切换">
+        <button tabIndex={0} type="button" aria-pressed={viewMode === 'list'} onClick={() => setViewMode('list')}>列表视图</button>
+        <button tabIndex={0} type="button" aria-pressed={viewMode === 'topology'} onClick={() => setViewMode('topology')}>拓扑图</button>
+      </div>
+      {viewMode === 'topology' && (
+        <TopologyGraph nodes={flow.definition.nodes} runs={flow.nodes} selected={run.id} choose={choose} />
+      )}
       <div className="wf-columns">
-        <NodePicker nodes={flow.definition.nodes} runs={flow.nodes} selected={run.id} choose={choose} />
+        {viewMode === 'list' && (
+          <NodePicker nodes={flow.definition.nodes} runs={flow.nodes} selected={run.id} choose={choose} />
+        )}
         <NodeDetail flow={flow} node={node} run={run} pending={pending.has(run.id)}
           disabled={disabled || !props.visible} sessions={props.sessions} onOpenSession={props.onOpenSession}
           choose={choose} send={dispatch} change={change} />

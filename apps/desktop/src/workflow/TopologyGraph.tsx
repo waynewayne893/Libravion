@@ -13,9 +13,9 @@
 import { useMemo } from 'react'
 import * as dagre from '@dagrejs/dagre'
 import { ReactFlow, Background, Controls, type Edge, type Node, type NodeProps, Handle, Position } from '@xyflow/react'
-import './topology.css'
-import type { NodeRun, NodeSpec, NodeState } from '../../src/workflow/contract'
-import { agentName, executor } from '../../src/workflow/model'
+import '@xyflow/react/dist/style.css'
+import type { NodeRun, NodeSpec, NodeState } from './contract'
+import { agentName, executor } from './model'
 
 const NODE_WIDTH = 216
 const NODE_HEIGHT = 76
@@ -162,7 +162,7 @@ function canMountFlowCanvas(): boolean {
 
 export type TopologyGraphProps = {
   nodes: readonly NodeSpec[]
-  runs?: readonly NodeRun[]
+  runs?: readonly NodeRun[] | undefined
   selected: string
   choose: (id: string) => void
 }

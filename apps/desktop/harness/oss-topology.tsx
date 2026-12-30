@@ -11,7 +11,8 @@ import { createRoot } from 'react-dom/client'
 import '../src/design-tokens.css'
 import '../src/styles.css'
 import '../src/patterns.css'
-import { TopologyGraph } from './oss/TopologyGraph'
+import '../src/workflow/panel.css'
+import { TopologyGraph } from '../src/workflow/TopologyGraph'
 import type { NodeRun, NodeSpec, NodeState } from '../src/workflow/contract'
 
 const params = new URLSearchParams(window.location.search)
