@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-30T17:16:07.769Z",
+  "generatedAt": "2026-12-30T17:29:30.763Z",
   "engine": "Chromium headless (CDP); NOT WKWebView, NOT WebView2",
   "browser": "Chrome/159.0.8154.113",
   "node": "v24.24.0",
@@ -468,6 +468,42 @@
         "hasIssueSection": false,
         "saysNoIssues": false
       }
+    },
+    "find": {
+      "openedFind": true,
+      "findFocus": {
+        "present": true,
+        "focused": true
+      },
+      "typed": {
+        "typed": true
+      },
+      "firstHit": {
+        "status": "1 / 40 条",
+        "marked": 1,
+        "markedId": "codex-assistant-200000",
+        "inView": true
+      },
+      "moved": true,
+      "secondHit": {
+        "status": "2 / 40 条",
+        "marked": 1,
+        "markedId": "codex-assistant-200001",
+        "inView": true
+      },
+      "missed": {
+        "typed": true
+      },
+      "noHit": {
+        "status": "没有匹配",
+        "marked": 0,
+        "markedId": null,
+        "inView": false
+      },
+      "closed": {
+        "closed": true,
+        "focused": true
+      }
     }
   },
   "screenshots": [
@@ -487,6 +523,7 @@
     "14-workflow-run.png",
     "15-settings-wording.png",
     "16-session-rename-archive.png",
-    "17-github-card.png"
+    "17-github-card.png",
+    "18-conversation-find.png"
   ]
 }

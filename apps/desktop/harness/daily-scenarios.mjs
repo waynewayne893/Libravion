@@ -1446,6 +1446,108 @@ try {
   assert.equal(failed.hasIssueSection, false, 'no Issue list is shown after a failed read')
   assert.equal(failed.saysNoIssues, false, 'a failed read does not look like a repository with no issues')
 
+  // ---- 15. Find inside the conversation ---------------------------------
+  // Searching inside a long conversation and landing on the hit. The count
+  // has to be honest, the hit has to come into view, and closing has to
+  // give the focus back.
+  await send('Page.navigate', { url: origin + '/harness/index.html?view=session&turns=40' })
+  await waitForSelector('.alpha2-stream', 'a long conversation')
+  await sleep(1600)
+  const openedFind = await evalJson([
+    '(() => {',
+    '  const b = [...document.querySelectorAll("button[aria-label]")].find(x => x.getAttribute("aria-label") === "在当前会话查找");',
+    '  if (b) b.click();',
+    '  return !!b;',
+    '})()',
+  ].join('\n'))
+  await sleep(600)
+  const findFocus = await evalJson([
+    '(() => {',
+    '  const field = document.querySelector("input[aria-label=查找已加载的消息]");',
+    '  return { present: !!field, focused: !!field && document.activeElement === field };',
+    '})()',
+  ].join('\n'))
+  const typed = await evalJson([
+    '(() => {',
+    '  const field = document.querySelector("input[aria-label=查找已加载的消息]");',
+    '  if (!field) return { typed: false };',
+    '  const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;',
+    '  setter.call(field, "长对话回复");',
+    '  field.dispatchEvent(new Event("input", { bubbles: true }));',
+    '  return { typed: true };',
+    '})()',
+  ].join('\n'))
+  await sleep(800)
+  const FIND_PROBE = [
+    '(() => {',
+    '  const bar = document.querySelector("div[role=search]");',
+    '  const status = bar ? bar.querySelector("small[role=status]") : null;',
+    '  const marked = [...document.querySelectorAll(".alpha2-message[aria-current=true]")];',
+    '  const pane = document.querySelector(".alpha2-stream");',
+    '  const rect = marked.length ? marked[0].getBoundingClientRect() : null;',
+    '  const paneRect = pane ? pane.getBoundingClientRect() : null;',
+    '  return {',
+    '    status: status ? (status.textContent || "").trim() : null,',
+    '    marked: marked.length,',
+    '    markedId: marked.length ? marked[0].getAttribute("data-message-id") : null,',
+    '    inView: !!(rect && paneRect && rect.top < paneRect.bottom && rect.bottom > paneRect.top),',
+    '  };',
+    '})()',
+  ].join('\n')
+  const firstHit = await evalJson(FIND_PROBE)
+  const moved = await evalJson([
+    '(() => {',
+    '  const b = [...document.querySelectorAll("button[aria-label]")].find(x => x.getAttribute("aria-label") === "下一条匹配");',
+    '  if (!b || b.disabled) return false;',
+    '  b.click();',
+    '  return true;',
+    '})()',
+  ].join('\n'))
+  await sleep(800)
+  const secondHit = await evalJson(FIND_PROBE)
+  const missed = await evalJson([
+    '(() => {',
+    '  const field = document.querySelector("input[aria-label=查找已加载的消息]");',
+    '  if (!field) return { typed: false };',
+    '  const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;',
+    '  setter.call(field, "这段话不在会话里");',
+    '  field.dispatchEvent(new Event("input", { bubbles: true }));',
+    '  return { typed: true };',
+    '})()',
+  ].join('\n'))
+  await sleep(700)
+  const noHit = await evalJson(FIND_PROBE)
+  await pressKey('Escape', 'Escape', 27, 0)
+  await sleep(600)
+  const closed = await evalJson([
+    '(() => {',
+    '  const bar = document.querySelector("div[role=search]");',
+    '  const trigger = [...document.querySelectorAll("button[aria-label]")].find(x => x.getAttribute("aria-label") === "在当前会话查找");',
+    '  return { closed: !bar, focused: !!trigger && document.activeElement === trigger };',
+    '})()',
+  ].join('\n'))
+  await snap('18-conversation-find')
+
+  report.checks.find = { openedFind, findFocus, typed, firstHit, moved, secondHit, missed, noHit, closed }
+  console.log('find', JSON.stringify(report.checks.find))
+
+  assert.equal(openedFind, true, 'the conversation can be searched')
+  assert.equal(findFocus.present, true, 'the search field is there')
+  assert.equal(findFocus.focused, true, 'the search field takes the keyboard')
+  assert.equal(typed.typed, true, 'a term can be written')
+  assert.ok((firstHit.status || '').includes('/ 40 条'), 'the count of the matches is shown')
+  assert.equal(firstHit.marked, 1, 'exactly one message is marked')
+  assert.equal(firstHit.inView, true, 'the match is in view')
+  assert.equal(moved, true, 'the next match can be taken')
+  assert.ok((secondHit.status || '').includes('2 / 40 条'), 'the count follows the cursor')
+  assert.equal(secondHit.markedId !== firstHit.markedId, true, 'a different message is marked')
+  assert.equal(secondHit.inView, true, 'the next match comes into view')
+  assert.equal(missed.typed, true, 'a term that is not there can be written')
+  assert.equal(noHit.status, '没有匹配', 'a term that is not there says so')
+  assert.equal(noHit.marked, 0, 'nothing is marked when there is no match')
+  assert.equal(closed.closed, true, 'Escape closes the search')
+  assert.equal(closed.focused, true, 'closing gives the focus back')
+
   writeFileSync(path.join(outDir, 'daily-scenarios-report.json'), JSON.stringify(report, null, 2))
   console.log('daily scenarios: ' + report.screenshots.length + ' screenshots, every check passed')
 } catch (error) {
