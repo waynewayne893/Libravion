@@ -166,6 +166,23 @@ const COPY_LABEL_PROBE = [
   '})()',
 ].join('\n')
 
+const MONEY_PROBE = [
+  '(() => {',
+  '  const bodies = [...document.querySelectorAll(".alpha2-message-body")];',
+  '  const body = bodies.find(b => (b.innerText || "").includes("12,000"));',
+  '  if (!body) return { found: false };',
+  '  const text = body.innerText || "";',
+  '  const math = [...body.querySelectorAll(".katex")].map(k => k.innerText || "");',
+  '  return {',
+  '    found: true,',
+  '    text: text.slice(0, 200),',
+  '    moneyVisible: text.includes("$12,000-$15,000") && text.includes("$250"),',
+  '    moneyInMath: math.some(value => value.includes("12,000") || value.includes("250")),',
+  '    mathDollars: math.reduce((sum, value) => sum + value.split("$").length - 1, 0),',
+  '    laidOut: body.querySelectorAll(".katex").length,',
+  '  };',
+  '})()',
+].join('\n')
 const READ_SURFACE_PROBE = [
   '(() => {',
   '  const pane = document.querySelector(".alpha2-stream");',
@@ -315,6 +332,19 @@ try {
       'the glyphs of the laid out formula are not what is taken away')
   }
 
+
+  // The same answer with money beside a formula: the amounts have to stay
+  // amounts, and the formula has to stay a formula.
+  const money = await evalJson(MONEY_PROBE)
+  await snap('02b-money-beside-formula')
+  report.checks.money = money
+  console.log('money', JSON.stringify(report.checks.money))
+
+  assert.equal(money.found, true, 'an answer with money in it is there')
+  assert.equal(money.moneyVisible, true, 'the amounts stay the way they were written')
+  assert.equal(money.moneyInMath, false, 'no amount was swallowed into a formula')
+  assert.equal(money.mathDollars, 0, 'no dollar sign reaches the rendered formula')
+  assert.ok(money.laidOut > 0, 'the formula beside the money is still laid out')
   // ---- 2. More than one project, and the place that belongs to a session
   await send('Page.navigate', { url: origin + '/harness/index.html?view=session&turns=40' })
   await waitForSelector('.alpha2-stream', 'a long conversation')

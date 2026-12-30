@@ -543,6 +543,24 @@ if (MATH_CONTENT) {
     turnId: 'turn-harness-math',
     state: 'completed',
   })
+
+  workspace.turns.push({
+    id: 190002,
+    prompt: '把金额和公式放在一起看看',
+    reply: [
+      '本期成本 $12,000-$15,000，单价 $250。成本记作 $C = c + v$。',
+      '',
+      '金额不会被当成公式：$5-$10、US$100 与 $250 都按原样读。',
+    ].join('\n'),
+    model: 'gpt-6.3-astra',
+    requestedEffort: 'high',
+    effectiveEffort: 'high',
+    runtimeId: catalog.runtimeId,
+    requestId: 'req-harness-money',
+    threadId: 'thread-harness-1',
+    turnId: 'turn-harness-money',
+    state: 'completed',
+  })
 }
 
 // Dev-only: the lifecycle of a session in the harness — renamed, archived,
