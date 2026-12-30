@@ -85,16 +85,7 @@ export function movePanel<T extends { id: number }>(items: T[], from: number, to
   next.splice(target, 0, item)
   return next
 }
-export function quote(title: string, text: string) {
-  return (
-    '引用 · ' +
-    title +
-    '\n' +
-    text
-      .trim()
-      .split('\n')
-      .map((line) => '> ' + line)
-      .join('\n')
-  )
-}
+// The shape of a reference is shared with the composer, so both write the
+// same thing into the draft.
+export { quote } from '../referenceFormat.ts'
 export type Reference = (title: string, value: string) => void

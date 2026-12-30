@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react'
 import Papa from 'papaparse'
 import { unzipSync, strFromU8 } from 'fflate'
 import type { Launch, Panel, Reference } from './model'
+import { ATTACHMENT_EXCERPT } from '../referenceFormat.ts'
 
 type Preview = { text: string; rows?: string[][]; image?: string; note?: string }
 // One reference stays inside the draft budget of the conversation.
-export const REFERENCE_LIMIT = 7000
+export const REFERENCE_LIMIT = ATTACHMENT_EXCERPT
 const xml = (data: Uint8Array) => {
   const doc = new DOMParser().parseFromString(strFromU8(data), 'application/xml')
   if (doc.querySelector('parsererror') || doc.doctype) throw Error('无法解析文档')

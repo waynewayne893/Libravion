@@ -1,9 +1,10 @@
 import type { Panel } from './model'
 import { quote } from './model'
+import { DRAFT_BUDGET as SHARED_DRAFT_BUDGET } from '../referenceFormat.ts'
 
 // The conversation draft accepts 10,000 characters. A reference is clamped to
 // that budget, so a long excerpt is shortened instead of failing the draft.
-export const DRAFT_BUDGET = 10000
+export const DRAFT_BUDGET = SHARED_DRAFT_BUDGET
 
 // The workspace is a side panel. It never grows past the window it lives in.
 export function clampWidth(width: number, viewport: number) {
@@ -17,7 +18,9 @@ export function clampReference(title: string, text: string, budget = DRAFT_BUDGE
   const head = full.split('\n')[0] ?? ''
   const room = Math.max(0, budget - head.length - 1)
   const body = full.slice(head.length + 1, head.length + 1 + room)
-  return { text: head + '\n' + body, dropped: full.length - body.length }
+  // Only the body is dropped. Counting the heading as well would tell the
+  // reader that more was lost than really was.
+  return { text: head + '\n' + body, dropped: full.length - head.length - 1 - body.length }
 }
 
 // A tab keeps its terminal while the view changes, the tab order changes or

@@ -831,15 +831,16 @@ try {
   assert.ok((filePreview.text || '').includes('summary.csv'), 'the preview names the file')
   assert.ok((filePreview.text || '').includes('加入草稿不会发送'), 'the preview says the text waits for the message')
   assert.equal(addedText, true, 'the file can be added to the draft')
-  assert.ok(draftAfterText.includes('文件文本：summary.csv'), 'the draft carries the file text')
+  assert.ok(draftAfterText.includes('引用 · summary.csv'), 'the draft carries the file text')
   assert.ok(draftAfterText.includes('季度汇总,收入,1200'), 'the draft carries what the file said')
   assert.equal(pathButton, true, 'the project path control is on screen')
   assert.equal(pathNote.present, true, 'the path field is on screen')
   assert.ok((pathNote.note || '').includes('只加入相对路径，不会打开或发送文件内容'),
     'the page says a path is only a path')
   assert.equal(addedPath, true, 'the path can be added to the draft')
-  assert.ok(draftAfterPath.includes('项目文件路径（未附内容）：docs/summary.csv'),
+  assert.ok(draftAfterPath.includes('引用 · 项目文件路径（未附内容）'),
     'the draft carries the relative path and nothing else')
+  assert.ok(draftAfterPath.includes('> docs/summary.csv'), 'the path is the only thing added')
   assert.equal(refused, true, 'a file can be offered')
   assert.ok((refusal || '').includes('凭据'), 'a file that carries a credential is refused')
 
