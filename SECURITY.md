@@ -4,10 +4,13 @@
 
 **Please do not report security vulnerabilities through public GitHub Issues or Pull Requests.**
 
-To report a suspected vulnerability in Libravion:
+> **GitHub Private Vulnerability Reporting status:** Currently **disabled** on this repository (`enabled: false`). Do not rely on `/security/advisories/new` until enabled by the maintainer.
 
-1. Use **GitHub Private Vulnerability Reporting** on `https://github.com/waynewayne893/Libravion/security/advisories/new` (once enabled by the maintainer), or
-2. Contact the project maintainer directly via the public contact method listed on `@waynewayne893`'s GitHub profile.
+To report a suspected vulnerability privately today:
+
+1. Contact the maintainer `@waynewayne893` privately via the public contact handle on [`https://github.com/waynewayne893`](https://github.com/waynewayne893) (X/Twitter: [`https://x.com/guo465947`](https://x.com/guo465947)) to establish a private channel before sharing any technical details.
+2. If direct messaging is unavailable, open a **content-free** coordination request on [Issues](https://github.com/waynewayne893/Libravion/issues) titled `[Security Contact Request]` containing **no vulnerability details, PoC, logs, or affected code paths**, asking the maintainer to provide a private channel.
+3. Once the maintainer enables GitHub Private Vulnerability Reporting, private advisories will be accepted directly through the repository's [Security tab](https://github.com/waynewayne893/Libravion/security).
 
 Please include:
 - Affected version / Build number / Commit SHA and OS (macOS ARM64 or Windows x64).

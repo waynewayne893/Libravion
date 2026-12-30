@@ -1,7 +1,7 @@
 name: Bug Report
 description: Report a reproducible bug in Libravion (never include secrets or private tokens)
 title: "[Bug]: "
-labels: ["bug", "triage"]
+labels: ["bug"]
 body:
   - type: markdown
     attributes:
