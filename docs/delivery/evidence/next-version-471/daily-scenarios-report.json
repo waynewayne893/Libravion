@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-30T16:03:26.730Z",
+  "generatedAt": "2026-12-30T16:17:38.150Z",
   "engine": "Chromium headless (CDP); NOT WKWebView, NOT WebView2",
   "browser": "Chrome/159.0.8154.113",
   "node": "v24.24.0",
@@ -214,6 +214,47 @@
       "draftAfterPath": "文件文本：summary.csv\n季度汇总,收入,1200\n季度汇总,成本,800\n\n项目文件路径（未附内容）：docs/summary.csv",
       "refused": true,
       "refusal": "文件疑似包含凭据或内部指令，请移除后再添加。"
+    },
+    "agents": {
+      "openedAccounts": true,
+      "accounts": [
+        {
+          "name": "Codex",
+          "text": "CX\nCodex\n能否运行未知\n安装\n未知\n入口\n可发现\n连接\n已连接\n授权\n未知\n\n请读取当前连接的账号与额度。\n\n未确认登录\n尚未读取。点击「读取 Codex 账号与额度」后由 Codex 运行时报告账号；进程已启动不等于已登录。\n\n计费 未知 · 额度 未读取 · 用量未知\n\n来源 · Codex 官方账号、额度与用量接口\n\n读取 Codex 账号与额度\n更多操作"
+        },
+        {
+          "name": "DeepSeek Harness",
+          "text": "DS\nDeepSeek Harness\n能否运行未知\n安装\n未知\n入口\n可发现\n连接\n已连接\n授权\n未知\n\n请在 DeepSeek Harness 应用内登录。此通道不支持核对当前授权。\n\n未确认登录\nLibravion 的接入通道不返回账号状态（连接时不提供登录方式）；进程已启动不等于已登录。官方登录入口：在 DeepSeek Harness 应用内登录 DeepSeek 账号（系统浏览器授权）。\n\n计费 未知 · 额度 不可读取 · 用量未知\n\n来源 · 已打开会话的模型目录\n\n重新连接运行时"
+        },
+        {
+          "name": "Antigravity",
+          "text": "AG\nAntigravity\n受限\n安装\n未知\n入口\n可发现\n连接\n未连接\n授权\n未知\n\nAntigravity 当前无法连接，请在诊断页核对运行状态。\n\n未确认登录\nAntigravity 授权保存在系统钥匙串中；点击「使用 Google 登录」或「重新连接」即可通过安全隔离通道确认可用模型与授权状态。\n\n计费 未知 · 额度 阻断 · 用量未知\n\n来源 · 本机隔离连接与官方授权结果\n\n重新连接运行时\n更多操作"
+        },
+        {
+          "name": "MiniMax Code",
+          "text": "MM\nMiniMax Code\n能否运行未知\n安装\n未知\n入口\n未知\n连接\n未知\n授权\n未知\n\n尚未取得本机检测结果。\n\n未接入\n暂未接入此 Agent，请在对应应用中登录。\n\n计费 未知 · 额度 未接入 · 用量未知\n\n来源 · 本机连接与官方登录状态\n\n刷新状态\n更多操作"
+        },
+        {
+          "name": "Grok Build",
+          "text": "GB\nGrok Build\n受限\n安装\n未知\n入口\n未知\n连接\n未知\n授权\n未知\n\n尚未核实旧版运行时与登录身份。\n\n未确认登录\n尚未核实命令行工具与当前账户。\n\n计费 未知 · 额度 不可读取 · 用量未知\n\n来源 · 本机安装与协议核对\n\n重新检查安装"
+        }
+      ]
+    },
+    "update": {
+      "updateCard": {
+        "present": true,
+        "text": "软件更新\n查看当前版本及可用的更新渠道。\n当前版本\nv0.2.0-preview.4\n检查更新\n当前版本未启用应用内更新，请使用正式发布版本。",
+        "buttons": [
+          {
+            "text": "检查更新",
+            "disabled": true
+          }
+        ]
+      },
+      "updateDiagnostics": {
+        "present": true,
+        "text": "离线验证模式：仅展示更新界面布局，不连接网络或安装更新。\n此构建未配置更新签名公钥，已停用下载与安装。请使用带正式公钥的已签名发布版本。\n当前版本\n更新不会更换软件入口；版本由应用包与发布标签共同标识。\nv0.2.0-preview.4\nCommit SHA\noffline-harness\nStable 通道\n更新通道\nStable 只接收 X.Y.Z；Preview 接收 X.Y.Z-preview.N。切换通道不会自动降级。\nStable 稳定版\nPreview 预览版\n检查更新"
+      }
     }
   },
   "screenshots": [
@@ -225,6 +266,8 @@
     "06-process-exit-in-view.png",
     "07-resource-library.png",
     "08-task-relay.png",
-    "09-file-and-path.png"
+    "09-file-and-path.png",
+    "10-agent-accounts.png",
+    "11-software-update.png"
   ]
 }

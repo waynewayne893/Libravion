@@ -255,6 +255,12 @@ try {
     await send('Input.dispatchKeyEvent', { type: 'keyUp', ...base })
     await sleep(200)
   }
+  const pressKey = async (key, code, vk, modifiers = 0) => {
+    const base = { key, code, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk, modifiers }
+    await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...base })
+    await send('Input.dispatchKeyEvent', { type: 'keyUp', ...base })
+    await sleep(200)
+  }
   const clickRow = (selector, text) => evalJson([
     '(() => {',
     '  const row = [...document.querySelectorAll(' + JSON.stringify(selector) + ')].find(x => (x.textContent || "").includes(' + JSON.stringify(text) + '));',
@@ -836,6 +842,107 @@ try {
     'the draft carries the relative path and nothing else')
   assert.equal(refused, true, 'a file can be offered')
   assert.ok((refusal || '').includes('凭据'), 'a file that carries a credential is refused')
+
+  // ---- 8. Five agents, four states each, and no sixth entry -------------
+  // One workbench for every agent, and the list is not allowed to grow a
+  // product of its own: Grok Build reuses the Cursor runtime, so there is
+  // no Cursor entry beside it. Each agent says what is known about it:
+  // installed, entry, connected, authorized.
+  await send('Page.navigate', { url: origin + '/harness/index.html' })
+  await waitForSelector('#home-agent', 'home')
+  await sleep(1200)
+  const openedAccounts = await evalJson([
+    '(() => {',
+    '  const b = [...document.querySelectorAll("nav.workbench-links button")].find(x => x.getAttribute("aria-label") === "Agent 与账户");',
+    '  if (b) b.click();',
+    '  return !!b;',
+    '})()',
+  ].join('\n'))
+  await waitForSelector('.agent-account-card', 'the agent accounts')
+  await sleep(1400)
+  const accounts = await evalJson([
+    '(() => {',
+    '  return [...document.querySelectorAll(".agent-account-card")].map(card => {',
+    '    const name = card.querySelector("strong");',
+    '    return {',
+    '      name: name ? (name.textContent || "").trim() : "",',
+    '      text: (card.innerText || "").trim(),',
+    '    };',
+    '  });',
+    '})()',
+  ].join('\n'))
+  await snap('10-agent-accounts')
+
+  report.checks.agents = { openedAccounts, accounts }
+  console.log('agents', JSON.stringify(report.checks.agents))
+
+  assert.equal(openedAccounts, true, 'the agent accounts open')
+  assert.equal(accounts.length, 5, 'there are five agents, and no more')
+  assert.deepEqual(accounts.map(card => card.name).sort(),
+    ['Antigravity', 'Codex', 'DeepSeek Harness', 'Grok Build', 'MiniMax Code'],
+    'the five agents are the ones the goal keeps')
+  assert.equal(accounts.some(card => card.name.includes('Cursor')), false,
+    'there is no Cursor product beside Grok Build')
+  for (const card of accounts) {
+    assert.ok(card.text.includes('安装'), card.name + ' says whether it is installed')
+    assert.ok(card.text.includes('连接'), card.name + ' says whether it is connected')
+    assert.ok(card.text.includes('授权'), card.name + ' says whether it is authorized')
+  }
+  assert.ok(accounts.some(card => card.text.includes('未知') || card.text.includes('未确认')),
+    'nothing claims to know more than it does')
+
+  // ---- 9. The update surface fails closed --------------------------------
+  // Without a trusted signing key, the check and the install are stopped and
+  // the page says why. The current version is still readable.
+  await send('Page.navigate', { url: origin + '/harness/index.html' })
+  await waitForSelector('#home-agent', 'home')
+  await sleep(900)
+  await evalJson('(() => { const p = document.querySelector("#agent-dock-profile"); if (p) p.click(); return !!p })()')
+  await sleep(600)
+  await evalJson('(() => { const s = document.querySelector(".alpha2-dock-profile-settings"); if (s) s.click(); return !!s })()')
+  await sleep(1200)
+  const updateCard = await evalJson([
+    '(() => {',
+    '  const card = document.querySelector(".software-update-settings-card");',
+    '  if (!card) return { present: false };',
+    '  const buttons = [...card.querySelectorAll("button")].map(b => ({ text: (b.textContent || "").trim(), disabled: b.disabled }));',
+    '  return { present: true, text: (card.innerText || "").trim(), buttons };',
+    '})()',
+  ].join('\n'))
+  await evalJson([
+    '(() => {',
+    '  const tab = [...document.querySelectorAll(".alpha2-settings-nav button")].find(b => {',
+    '    const span = b.querySelector("span");',
+    '    return span && (span.textContent || "").trim() === "诊断（开发者）";',
+    '  });',
+    '  if (tab) tab.click();',
+    '  return !!tab;',
+    '})()',
+  ].join('\n'))
+  await sleep(1200)
+  const updateDiagnostics = await evalJson([
+    '(() => {',
+    '  const panel = document.querySelector(".software-update");',
+    '  if (!panel) return { present: false };',
+    '  return { present: true, text: (panel.innerText || "").trim() };',
+    '})()',
+  ].join('\n'))
+  await snap('11-software-update')
+
+  report.checks.update = { updateCard, updateDiagnostics }
+  console.log('update', JSON.stringify(report.checks.update))
+
+  assert.equal(updateCard.present, true, 'the update card is in the settings')
+  assert.ok((updateCard.text || '').includes('v0.2.0-preview.4'), 'the current version is readable')
+  const checkButton = (updateCard.buttons || []).find(b => b.text.includes('检查更新'))
+  assert.ok(checkButton, 'checking for updates is the entry')
+  assert.equal(checkButton.disabled, true, 'without a trusted signing key the check is stopped')
+  assert.ok((updateCard.text || '').includes('未启用应用内更新'), 'the page says why the update is off')
+  assert.equal((updateCard.buttons || []).some(b => b.text.includes('更新到 v')), false,
+    'no install is offered')
+  assert.equal(updateDiagnostics.present, true, 'the update diagnostics are readable')
+  assert.ok((updateDiagnostics.text || '').includes('离线验证模式'), 'the harness says it is offline')
+  assert.ok((updateDiagnostics.text || '').includes('未配置更新签名公钥'), 'the signing key is named')
 
   writeFileSync(path.join(outDir, 'daily-scenarios-report.json'), JSON.stringify(report, null, 2))
   console.log('daily scenarios: ' + report.screenshots.length + ' screenshots, every check passed')
