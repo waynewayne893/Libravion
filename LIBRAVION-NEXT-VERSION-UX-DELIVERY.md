@@ -67,7 +67,7 @@
 | --- | --- | --- |
 | 类型检查 | `npm run typecheck` | 通过（库类型仍受检查，未加 `skipLibCheck`） |
 | 前端完整回归 | `npm test` | 792/792 通过 |
-| 生产构建 | `npm run build` | 通过，3.2MB（`index-Dh5Pz6XF.js`、`index-Bxq7hNbk.css`）；正式包里没有拓扑代码（`grep -c 'xyflow\|dagre' dist/assets/*.js` = 0） |
+| 生产构建 | `npm run build` | 通过，3.2MB（`index-Dh5Pz6XF.js`、`index-BN5Xq4Vz.css`）；正式包里没有拓扑代码（`grep -c 'xyflow\|dagre\|wf-topo' dist/assets/*.js` = 0） |
 | Chromium 视觉与交互矩阵 | `harness/ws03b-visual-audit.mjs` | 43 张截图；22 个界面 × 深浅 44 组对比度读数全部 ≥ 4.5:1；窄窗浮层 6 处；阅读位置、公式、搜索快捷键、回答复制、长公式、日常路径、AGY 拓扑各一条判据 |
 | 窄窗布局矩阵 | `harness/narrow-window-check.mjs` | 87/87 状态通过 |
 | macOS 原生矩阵 | `harness/webkit-matrix.mjs` | 23/23 状态通过（dpr=2，溢出 0，滚动条占位 0） |
@@ -105,7 +105,7 @@
 最差一项 4.79:1。范围说明：扫的是阅读面；列表行内与禁用态的弱化文字不在其中，由拥有该表面的检查负责。
 
 截图（实际运行界面，已入库）：`docs/delivery/evidence/next-version-471/` ——
-`12-oss-topology-dark-1440.png`、`12-oss-topology-light-1440.png`、`13-oss-topology-narrow-800.png`、`11-reading-position-800.png`，以及完整读数 `ws03b-audit-report.json`。
+`12-oss-topology-dark-1440.png`、`12-oss-topology-light-1440.png`、`13-oss-topology-narrow-800.png`、`11-reading-position-800.png`、`14-answer-copy-1440.png`、`15-long-formula-800.png`、`16-everyday-path-1440.png`，以及完整读数 `ws03b-audit-report.json`。
 
 ## 6. AGY 开源组件：评估与集成建议
 

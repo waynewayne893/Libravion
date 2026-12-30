@@ -734,6 +734,10 @@ try {
   assert.equal(report.checks.everydayPath.after.stillStreaming, false, 'the turn settles')
   assert.equal(report.checks.everydayPath.after.unsent, false, 'the answer is not left as unsent')
   assert.equal(report.checks.everydayPath.after.copyable, true, 'the answer can be taken away')
+  assert.equal(report.checks.everydayPath.after.sent.length, 0, 'a settled answer carries no state tag')
+  assert.ok(
+    (report.checks.everydayPath.after.lastText || '').includes('这是 Alpha.2 统一工作台返回的示例回复。'),
+    'the answer on screen is the answer that was sent')
 
   // 3. Settings general check
   await setTheme('dark')
