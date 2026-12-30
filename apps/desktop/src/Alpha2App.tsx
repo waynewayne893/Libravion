@@ -259,12 +259,14 @@ export function Alpha2App(props: Alpha2AppProps) {
     availableAgents.filter(m => !props.composerBlock?.(m.agentId)),
   [preferredComposerAgent, availableAgents, props.composerBlock])
   const candidates = useMemo(() => choices.length ? choices : availableAgents, [choices, availableAgents])
-  const last = useRef(previousChoice())
+  const restored = useMemo(previousChoice, [])
+  const last = useRef(restored)
   const preferredReady = candidates.find(m => m.agentId === (preferredComposerAgent ?? last.current?.agent ?? 'deepseek-harness'))
   const composerAgentId = preferredReady?.agentId ?? (preferredComposerAgent ? null : candidates[0]?.agentId ?? null)
   const [composerModelId, setComposerModelId] = useState('')
   const [composerThinking, setComposerThinking] = useState('')
   const [composerDrafts, setComposerDrafts] = useState<Record<string, { text: string }>>({})
+  const [unassignedDrafts, setUnassignedDrafts] = useState<Record<string, string>>({})
   const [composerProjectId, setComposerProjectId] = useState<number | null>(null)
   const [requestedProjectId, setRequestedProjectId] = useState<number | null>(null)
   useLayoutEffect(() => {
@@ -304,6 +306,7 @@ export function Alpha2App(props: Alpha2AppProps) {
     if (nativeShell) window.dispatchEvent(new Event('libravion:show-chat'))
     newConversation.current?.()
     setView('home')
+    if (nativeShell) requestAnimationFrame(() => content.current?.querySelector<HTMLTextAreaElement>('.alpha2-composer-input')?.focus())
     setComposerProjectId(null)
     setComposerFailure(null)
     setPreferredComposerAgent(null)
@@ -485,6 +488,8 @@ export function Alpha2App(props: Alpha2AppProps) {
   const projectSelectionMatches = !props.switching && !props.navigationError &&
     (!projectComposer || targetProjectId === props.activeProjectId)
   const draftScope = (agent: AgentId | null) => 'new:' + String(targetProjectId) + ':' + agent
+  const unassignedScope = draftScope(null)
+  const unassigned = unassignedDrafts[unassignedScope] ?? ''
   const composerScope = draftScope(composerAgentId)
   const composerDraft = composerDrafts[composerScope]
   const composerText = composerDraft?.text ?? ''
@@ -742,8 +747,9 @@ export function Alpha2App(props: Alpha2AppProps) {
         {props.partialWorkspace && <div className="workspace-notice" role="status">
           有些本地记录无法核对，已保留原数据。其他记录仍可使用，请先检查备份。
         </div>}
-        {nativeShell && !imagePreview() && props.noProviderMode === false && <Suspense fallback={null}>
-          <Studio project={props.activeProjectId} projectName={projects.find(p => p.id === props.activeProjectId)?.name}
+        {nativeShell && typeof document !== 'undefined' && typeof document.createElement === 'function' &&
+          (imagePreview() || props.noProviderMode === false) && <Suspense fallback={null}>
+          <Studio previewOnly={imagePreview()} project={props.activeProjectId} projectName={projects.find(p => p.id === props.activeProjectId)?.name}
             resources={() => openNav('resources')}
             workflow={() => {
               if (!props.activeProjectId) return
@@ -754,10 +760,11 @@ export function Alpha2App(props: Alpha2AppProps) {
               if (props.switching || props.navigationError) return false
               const inSession = view === 'session'
               const editor = props.codexView ?? previewView
-              if (inSession ? !editor || editor.streaming : (!composerAgentId || !(view === 'home' || projectComposer))) return false
-              const next = [inSession ? editor?.draft : composerText, text].filter(Boolean).join('\n\n')
+              if (inSession ? !editor || editor.streaming : !(view === 'home' || projectComposer)) return false
+              const next = [inSession ? editor?.draft : composerAgentId ? composerText : unassigned, text].filter(Boolean).join('\n\n')
               if (next.length > 10000) return false
               if (inSession) (props.codexView ? props.onCodexDraftChange : props.onPreviewDraftChange)(next)
+              else if (!composerAgentId) setUnassignedDrafts(current => ({...current,[unassignedScope]:next}))
               else {
                 setPreferredComposerAgent(composerAgentId)
                 setComposerDrafts(current => ({ ...current, [composerScope]: { text: next } }))
@@ -768,6 +775,19 @@ export function Alpha2App(props: Alpha2AppProps) {
         <div className="alpha2-body">
           <main className="alpha2-content" ref={content} {...pageScrollProps(workspaceScrolls, '工作区内容')}>
             {props.navigationError && <p className="workspace-notice" role="alert">{props.navigationError}</p>}
+            {nativeShell && (view === 'home' || (projectComposer && projectTargetValid)) && (!composerAgentId || unassigned) &&
+              <section className="pending-composer" aria-label="未发送草稿">
+                <textarea className="alpha2-composer-input" aria-label="未选择 Agent 的草稿" autoFocus
+                  placeholder="输入你的问题或任务，连接 Agent 后再发送…" value={unassigned} maxLength={10000}
+                  onChange={event => {const text=event.target.value;setUnassignedDrafts(current=>({...current,[unassignedScope]:text}))}}/>
+                {composerAgentId && <button tabIndex={0} className="control-chip" type="button"
+                  disabled={composerText.length + unassigned.length + (composerText ? 2 : 0)>10000}
+                  onClick={()=>{
+                    setPreferredComposerAgent(composerAgentId)
+                    setComposerDrafts(current=>({...current,[composerScope]:{text:[composerText,unassigned].filter(Boolean).join('\n\n')}}))
+                    setUnassignedDrafts(current=>({...current,[unassignedScope]:''}))
+                  }}>将草稿加入 {composerManifest?.displayName}</button>}
+              </section>}
             {(view === 'home' || (projectComposer && projectTargetValid)) && !composerAgentId && (
               <WorkbenchEntry project={projectComposer} light={props.light}
                 hasDraft={!!preferredComposerAgent && !!composerDrafts[draftScope(preferredComposerAgent)]?.text}

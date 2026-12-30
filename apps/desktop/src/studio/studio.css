@@ -51,7 +51,7 @@
 .alpha2 :is(.studio-nav, .studio) button:hover:not(:disabled),
 .alpha2 :is(.studio-nav, .studio) button[aria-pressed='true'] {
   background: var(--brand-accent-soft);
-  color: var(--brand-accent);
+  color: var(--brand-primary);
 }
 .alpha2 .studio {
   position: relative;
@@ -155,7 +155,7 @@
 }
 .studio-agents {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(185px, 100%), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(204px, 100%), 1fr));
   gap: 7px;
   margin: 13px 0;
 }
@@ -171,17 +171,17 @@
   opacity: 0.72;
 }
 .studio-console {
-  background: var(--studio-shell);
+  background: var(--lr-studio-shell);
   padding: 6px 10px;
-  color: var(--studio-text);
+  color: var(--lr-studio-text);
 }
 .studio-console .studio-row {
   font-size: 12px;
   overflow-wrap: anywhere;
 }
 .alpha2 .studio-console button {
-  color: var(--studio-text);
-  border-color: var(--studio-border);
+  color: var(--lr-studio-text);
+  border-color: var(--lr-studio-border);
 }
 .studio-screen {
   flex: 1;
@@ -212,8 +212,8 @@
 .studio-editor .cm-editor {
   min-height: 48vh;
   max-height: 68vh;
-  color: var(--studio-type);
-  background: var(--studio-paper);
+  color: var(--lr-studio-type);
+  background: var(--lr-studio-paper);
   font-size: 13px;
 }
 .studio-editor .cm-scroller {
@@ -226,4 +226,43 @@
   .alpha2-body:has(.studio:not([hidden])) .alpha2-controlbar {
     flex-wrap: wrap;
   }
+}
+
+.alpha2 .studio-tabs > button {
+  flex: none;
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  background-color: var(--bg);
+}
+.alpha2 .studio-tabs > div {
+  flex: none;
+}
+.alpha2 .studio-agents button {
+  white-space: normal;
+  text-align: left;
+}
+.studio-options {
+  flex-shrink: 0;
+}
+
+.studio-panes:has(.studio-divider) {
+  gap: 0;
+}
+.studio-panes:has(.studio-divider) > .studio-pane {
+  flex: none;
+}
+.studio-divider {
+  background: var(--line);
+  flex: none;
+  touch-action: none;
+}
+.studio-divider:is(:hover, :focus-visible) {
+  background: var(--brand-primary);
+}
+.studio-divider.horizontal {
+  cursor: col-resize;
+}
+.studio-divider.vertical {
+  cursor: row-resize;
 }

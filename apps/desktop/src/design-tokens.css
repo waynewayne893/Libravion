@@ -392,11 +392,11 @@
 }
 
 :root {
-  --studio-logo: #fafafa;
-  --studio-shell: #191b20;
-  --studio-text: #edeee9;
-  --studio-cursor: #98bcff;
-  --studio-border: #434550;
-  --studio-paper: #faf9f6;
-  --studio-type: #292d38;
+  --lr-studio-logo: #fafafa;
+  --lr-studio-shell: #191b20;
+  --lr-studio-text: #edeee9;
+  --lr-studio-cursor: #98bcff;
+  --lr-studio-border: #434550;
+  --lr-studio-paper: #faf9f6;
+  --lr-studio-type: #292d38;
 }

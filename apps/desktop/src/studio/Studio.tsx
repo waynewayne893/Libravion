@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import Split from 'split.js'
+import { useLayoutEffect, useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { invoke } from '@tauri-apps/api/core'
 import {
@@ -24,14 +25,22 @@ import './studio.css'
 
 let serial = 0
 type Props = {
+  previewOnly?: boolean
   project: number | null
   projectName: string | undefined
   append: (text: string) => boolean
   workflow: () => void
   resources: () => void
 }
-export default function Studio({ project, projectName, append, workflow, resources }: Props) {
-  const [prefs, setPrefs] = useState(layout)
+export default function Studio({
+  previewOnly = false,
+  project,
+  projectName,
+  append,
+  workflow,
+  resources,
+}: Props) {
+  const [prefs, setPrefs] = useState(() => (previewOnly ? { ...layout(), mode: 'chat' as const } : layout()))
   const { mode, width, vertical } = prefs
   const [full, setFull] = useState(false)
   const [panels, setPanels] = useState<Panel[]>([])
@@ -40,10 +49,22 @@ export default function Studio({ project, projectName, append, workflow, resourc
   const [notice, setNotice] = useState('')
   const [live, setLive] = useState<Set<number>>(new Set())
   const [cloud, setCloud] = useState(false)
-  const [repo, setRepo] = useState(() => { try {return localStorage.getItem('libravion.github.lastRepo') ?? ''} catch {return ''} })
-  useEffect(() => { if (/^[\w.-]+\/[\w.-]+$/.test(repo)) try {localStorage.setItem('libravion.github.lastRepo',repo)}catch{} },[repo])
+  const [repo, setRepo] = useState(() => {
+    try {
+      return localStorage.getItem('libravion.github.lastRepo') ?? ''
+    } catch {
+      return ''
+    }
+  })
+  useEffect(() => {
+    if (/^[\w.-]+\/[\w.-]+$/.test(repo))
+      try {
+        localStorage.setItem('libravion.github.lastRepo', repo)
+      } catch {}
+  }, [repo])
   const [branch, setBranch] = useState('main')
   const [task, setTask] = useState('')
+  const [space, setSpace] = useState('')
   const [remote, setRemote] = useState('')
   const [env, setEnv] = useState('')
   const [dsh, setDsh] = useState('')
@@ -53,6 +74,52 @@ export default function Studio({ project, projectName, append, workflow, resourc
   const directory = useRef<HTMLInputElement>(null)
   const drag = useRef(0)
   const bound = useProject ? project : null
+  const panes = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (mode === 'chat' || !active || !second || !panes.current) return
+    const pair = Array.from(panes.current.querySelectorAll<HTMLElement>('.studio-pane:not([hidden])'))
+    if (pair.length !== 2) return
+    const key = vertical ? 'libravion.term.vertical' : 'libravion.term.horizontal'
+    let ratio = 50
+    try {
+      const saved = Number(localStorage.getItem(key))
+      if (saved >= 15 && saved <= 85) ratio = saved
+    } catch {}
+    const split = Split(pair, {
+      direction: vertical ? 'vertical' : 'horizontal',
+      sizes: [ratio, 100 - ratio],
+      minSize: 100,
+      gutterSize: 7,
+      snapOffset: 0,
+      onDragEnd: (sizes) => {
+        try {
+          localStorage.setItem(key, String(sizes[0]))
+        } catch {}
+      },
+      gutter: (_, direction) => {
+        const el = document.createElement('div')
+        el.className = 'studio-divider ' + direction
+        el.setAttribute('role', 'separator')
+        el.setAttribute('aria-label', '调整终端分屏')
+        el.setAttribute('aria-orientation', vertical ? 'horizontal' : 'vertical')
+        el.tabIndex = 0
+        el.addEventListener('keydown', (event) => {
+          const keys = vertical ? ['ArrowUp', 'ArrowDown'] : ['ArrowLeft', 'ArrowRight']
+          const sign = keys.indexOf(event.key)
+          if (sign < 0) return
+          event.preventDefault()
+          const current = split.getSizes()[0] ?? 50
+          const value = Math.max(15, Math.min(85, current + (sign ? 5 : -5)))
+          split.setSizes([value, 100 - value])
+          try {
+            localStorage.setItem(key, String(value))
+          } catch {}
+        })
+        return el
+      },
+    })
+    return () => split.destroy()
+  }, [mode, active, second, panels, vertical, full])
   const host = document.querySelector('.alpha2-body')
   const track = useCallback(
     (id: number, running: boolean) =>
@@ -66,10 +133,11 @@ export default function Studio({ project, projectName, append, workflow, resourc
     [],
   )
   useEffect(() => {
+    if (previewOnly) return
     try {
       localStorage.setItem('libravion.studio', JSON.stringify(prefs))
     } catch {}
-  }, [prefs])
+  }, [prefs, previewOnly])
   const switchView = (value: Mode) => {
     setFull(false)
     setPrefs((p) => ({ ...p, mode: value }))
@@ -92,17 +160,32 @@ export default function Studio({ project, projectName, append, workflow, resourc
     launch(title, { tool, project: bound, ...extra })
   const home = (remote = false) => {
     setActive(0)
+    setNotice('')
     setSecond(0)
     setCloud(remote)
     if (mode === 'chat') switchView('split')
   }
+  useEffect(() => {
+    if (previewOnly) return
+    function requestLogin(e: Event) {
+      const agent = (e as CustomEvent).detail
+      if (!productAgentIds.includes(agent) || agent === 'deepseek-harness') return
+      const title = AGENT_DISPLAY_NAMES[agent as keyof typeof AGENT_DISPLAY_NAMES]
+      launch(title + ' · 登录', { tool: agent, login: true, project: null })
+      switchView('split')
+    }
+    window.addEventListener('libravion:login-cli', requestLogin)
+    return () => window.removeEventListener('libravion:login-cli', requestLogin)
+  })
   const attach = useCallback(
     (input: FileList) => {
       const files = Array.from(input).filter(
         (f) =>
+          (!previewOnly || !f.webkitRelativePath) &&
           !(f.webkitRelativePath || f.name).split('/').some((n) => n.startsWith('.') || n === 'node_modules'),
       )
       if (!files.length || files.length > 500) {
+        setPrefs((s) => ({ ...s, mode: 'split' }))
         setNotice('请选取 1 至 500 个非隐藏文件')
         return
       }
@@ -119,7 +202,7 @@ export default function Studio({ project, projectName, append, workflow, resourc
       setFull(false)
       setPrefs((p) => ({ ...p, mode: 'split' }))
     },
-    [bound],
+    [bound, previewOnly],
   )
   useEffect(() => {
     const drop = (e: DragEvent) => {
@@ -131,7 +214,10 @@ export default function Studio({ project, projectName, append, workflow, resourc
       if (e.dataTransfer?.types.includes('Files')) e.preventDefault()
     }
     const paste = (e: ClipboardEvent) => {
-      if (e.clipboardData?.files.length && (e.target as Element)?.closest?.('.alpha2-composer')) {
+      if (
+        e.clipboardData?.files.length &&
+        (e.target as Element)?.closest?.('.alpha2-composer, .pending-composer')
+      ) {
         e.preventDefault()
         attach(e.clipboardData.files)
       }
@@ -236,8 +322,19 @@ export default function Studio({ project, projectName, append, workflow, resourc
             )}
           </div>
           <div className="studio-row">
-            <input value={dsh} aria-label="DeepSeek 会话编号" placeholder="DeepSeek 会话编号" onChange={e=>setDsh(e.target.value)}/>
-            <button tabIndex={0} disabled={!dsh} onClick={()=>run('DeepSeek Harness','deepseek-harness',{target:dsh})}>继续 DeepSeek</button>
+            <input
+              value={dsh}
+              aria-label="DeepSeek 会话编号"
+              placeholder="DeepSeek 会话编号"
+              onChange={(e) => setDsh(e.target.value)}
+            />
+            <button
+              tabIndex={0}
+              disabled={!dsh}
+              onClick={() => run('DeepSeek Harness', 'deepseek-harness', { target: dsh })}
+            >
+              继续 DeepSeek
+            </button>
           </div>
           <h3>项目与工具</h3>
           <div className="studio-row">
@@ -316,6 +413,22 @@ export default function Studio({ project, projectName, append, workflow, resourc
               Antigravity Remote
             </button>
           </div>
+          <div className="studio-row">
+            <input
+              placeholder="已有 Codespace 名称"
+              aria-label="Codespace 名称"
+              value={space}
+              onChange={(e) => setSpace(e.target.value)}
+            />
+            <button
+              tabIndex={0}
+              disabled={!space}
+              onClick={() => run('Codespaces', 'codespace', { target: space, project: null })}
+            >
+              连接 Codespace…
+            </button>
+          </div>
+          <p>连接可能唤醒已停止的实例并消耗额度，请先确认费用。</p>
           <h3>GitHub</h3>
           <div className="studio-row">
             <input
@@ -377,43 +490,53 @@ export default function Studio({ project, projectName, append, workflow, resourc
   return (
     <>
       <nav className="studio-nav" aria-label="工作视角">
-        {views.map(([value, label, Icon]) => (
-          <button tabIndex={0} key={value} aria-pressed={mode === value} onClick={() => switchView(value)}>
-            <Icon size={15} />
-            {label}
-          </button>
-        ))}
+        {views
+          .filter(([value]) => !previewOnly || value !== 'terminal')
+          .map(([value, label, Icon]) => (
+            <button tabIndex={0} key={value} aria-pressed={mode === value} onClick={() => switchView(value)}>
+              <Icon size={15} />
+              {label}
+            </button>
+          ))}
         <i />
-        <button tabIndex={0} onClick={() => home(true)}>
-          <Cloud size={15} />
-          云端
-        </button>
-        <button tabIndex={0} onClick={() => browse()}>
-          <Globe size={15} />
-          浏览器
-        </button>
-        <button tabIndex={0} onClick={() => open({ kind: 'file', title: '文件', project })}>
-          <Files size={15} />
-          文件
-        </button>
+        {!previewOnly && (
+          <>
+            <button tabIndex={0} onClick={() => home(true)}>
+              <Cloud size={15} />
+              云端
+            </button>
+            <button tabIndex={0} onClick={() => browse()}>
+              <Globe size={15} />
+              浏览器
+            </button>
+            <button tabIndex={0} onClick={() => open({ kind: 'file', title: '文件', project })}>
+              <Files size={15} />
+              文件
+            </button>
+          </>
+        )}
         <button tabIndex={0} onClick={() => picker.current?.click()}>
           <Paperclip size={15} />
           附件
         </button>
-        <button tabIndex={0} onClick={() => directory.current?.click()}>
-          文件夹
-        </button>
-        <button
-          tabIndex={0}
-          onClick={() => {
-            switchView('chat')
-            workflow()
-          }}
-          disabled={!project}
-          title="打开当前项目的工作流"
-        >
-          工作流
-        </button>
+        {!previewOnly && (
+          <>
+            <button tabIndex={0} onClick={() => directory.current?.click()}>
+              文件夹
+            </button>
+            <button
+              tabIndex={0}
+              onClick={() => {
+                switchView('chat')
+                workflow()
+              }}
+              disabled={!project}
+              title="打开当前项目的工作流"
+            >
+              工作流
+            </button>
+          </>
+        )}
         <input
           ref={picker}
           hidden
@@ -427,7 +550,7 @@ export default function Studio({ project, projectName, append, workflow, resourc
         <input
           ref={(e) => {
             directory.current = e
-            e?.setAttribute('webkitdirectory', '')
+            if (!previewOnly) e?.setAttribute('webkitdirectory', '')
           }}
           hidden
           multiple
@@ -487,14 +610,18 @@ export default function Studio({ project, projectName, append, workflow, resourc
                     drag.current = 0
                   }}
                   onDragOver={(e) => e.preventDefault()}
-                  onDrop={() => setPanels((prev) => movePanel(prev, drag.current, p.id))}
+                  onDrop={() => {
+                    const from = drag.current
+                    setPanels((prev) => movePanel(prev, from, p.id))
+                  }}
                 >
                   <button
                     tabIndex={0}
                     aria-pressed={p.id === active}
                     onClick={() => {
                       setActive(p.id)
-                      if (second === p.id) setSecond(active)
+                      if (second === p.id)
+                        setSecond(panels.find((t) => t.id === active)?.kind === 'terminal' ? active : 0)
                     }}
                   >
                     {live.has(p.id) ? '• ' : ''}
@@ -536,8 +663,23 @@ export default function Studio({ project, projectName, append, workflow, resourc
                 {notice}
               </button>
             )}
-            <div className={'studio-panes' + (vertical ? ' vertical' : '')}>
-              {!active && launcher}
+            <div ref={panes} className={'studio-panes' + (vertical ? ' vertical' : '')}>
+              {!active &&
+                (previewOnly ? (
+                  <div className="studio-page">
+                    <h3>本地附件预览</h3>
+                    <p>
+                      拖入文件、在输入框中粘贴截图或选择附件。可预览图片、文本、PDF 文本层、DOCX
+                      正文和表格，并将摘录加入草稿。
+                    </p>
+                    <button tabIndex={0} onClick={() => picker.current?.click()}>
+                      选择文件
+                    </button>
+                    <p>只读映像中不会启动终端、连接账户或访问项目目录。</p>
+                  </div>
+                ) : (
+                  launcher
+                ))}
               {panels.map((p) => (
                 <section
                   className="studio-pane"
@@ -554,7 +696,7 @@ export default function Studio({ project, projectName, append, workflow, resourc
                   ) : p.kind === 'file' ? (
                     <Documents panel={p} reference={reference} dirty={track} />
                   ) : (
-                    <Attachments panel={p} reference={reference} launch={launch} />
+                    <Attachments panel={p} reference={reference} {...(previewOnly ? {} : { launch })} />
                   )}
                 </section>
               ))}

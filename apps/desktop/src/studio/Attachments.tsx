@@ -75,7 +75,7 @@ export async function preview(file: File): Promise<Preview> {
       return {
         text: '',
         image: canvas.toDataURL('image/png'),
-        note: '仅保留像素。点击附图后，在 Codex 原生会话中输入提示并发送。',
+        note: '本地预览仅保留图片像素。',
       }
     } finally {
       bitmap.close()
@@ -118,7 +118,7 @@ export function Attachments({
 }: {
   panel: Panel
   reference: Reference
-  launch: (label: string, options: Launch) => void
+  launch?: (label: string, options: Launch) => void
 }) {
   const files = panel.files ?? []
   const [index, setIndex] = useState(0)
@@ -173,18 +173,20 @@ export function Attachments({
           {view.image ? (
             <>
               <img className="studio-picture" src={view.image} alt={file.name} />
-              <button
-                tabIndex={0}
-                onClick={() =>
-                  launch('Codex · 附图', {
-                    tool: 'codex',
-                    project: panel.project,
-                    image: view.image!.split(',')[1]!,
-                  })
-                }
-              >
-                在 Codex CLI 中附图
-              </button>
+              {launch && (
+                <button
+                  tabIndex={0}
+                  onClick={() =>
+                    launch('Codex · 附图', {
+                      tool: 'codex',
+                      project: panel.project,
+                      image: view.image!.split(',')[1]!,
+                    })
+                  }
+                >
+                  在 Codex CLI 中附图
+                </button>
+              )}
             </>
           ) : (
             <>

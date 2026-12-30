@@ -1,3 +1,4 @@
+import { AgentLogo } from './AgentLogo'
 import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { CornerDownLeft, Folder, Search, X } from 'lucide-react'
 import { createProjectSearch } from './projectSearch'
@@ -30,6 +31,7 @@ export function SessionSearchDialog({ sessions, projects, onSelectSession, onSel
   const [limit, setLimit] = useState(BATCH)
   const search = useMemo(() => projectMode ? createProjectSearch(projects) : createSessionSearch(sessions, projects),
     [projectMode, sessions, projects])
+  const agents = useMemo(() => new Map(sessions.map(s => [s.key, s.agentId])), [sessions])
   const hits = useMemo(() => search(query), [search, query])
   const total = useMemo(() => projectMode ? search('').length : sessions.length, [projectMode, search, sessions])
   const currentKey = activeKey ?? hits[0]?.key
@@ -171,7 +173,7 @@ export function SessionSearchDialog({ sessions, projects, onSelectSession, onSel
             onClick={() => select(hit.key)}
           >
             <span className="agent-badge agent-badge-lg" aria-hidden="true">
-              {'projectId' in hit ? <Folder size={16} /> : hit.badge}
+              {'projectId' in hit ? <Folder size={16} /> : agents.has(hit.key) ? <AgentLogo id={agents.get(hit.key)!} /> : null}
             </span>
             <span className="session-search-copy">
               <span>

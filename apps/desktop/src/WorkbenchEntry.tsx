@@ -26,7 +26,7 @@ export function WorkbenchEntry(props: EntryProps) {
   const goQuota = () => window.dispatchEvent(new Event('libravion:open-quota'))
   const available = props.alternatives[0]
   const heading = props.project ? '在这个项目中接续工作'
-    : props.local || browsing ? '本地工作台' : '从一个项目开始'
+    : props.local || browsing ? '本地工作台' : '连接 Agent 开始对话'
   return <section className={'workbench-entry' + (props.project ? ' is-project' : '')} aria-label="开始工作">
     <div className="entry-inner">
       <header>
@@ -34,7 +34,7 @@ export function WorkbenchEntry(props: EntryProps) {
         <h1>{heading}</h1>
         <p>{props.project
           ? '先整理目标和进度。连接后可选择要交给下一个 Agent 的内容。'
-          : '在项目里记录决策和进度，查看 Agent 额度。切换时只交接你选中的内容。'}</p>
+          : '可以直接对话，也可以选择项目来保留共享资料和进度。'}</p>
       </header>
       {props.context}
       {props.hasDraft && <p role="status">当前 Agent 暂不可用，草稿已保留在原会话入口。</p>}

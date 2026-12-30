@@ -3,23 +3,23 @@
   "product": "Libravion",
   "version": "0.3.0",
   "lockfiles": {
-    "packageLockSha256": "7cc2e9ad2d3ec61d43060ab1e6b26c59e73e3e7dc0ef191ec85f847e3d8f3908",
+    "packageLockSha256": "5c01593df1e4f9bc455ffcaa24a7e813ed624e90c2e0f87e7ea8d4d37d64652f",
     "cargoLockSha256": "cb48528de01f9ea8b0fd04eeb85cf76bf2bf15a9a6c589f5133d4085a78b3556",
     "cycloneDxSbomPath": "docs/open-source/sbom.cdx.json",
-    "cycloneDxSbomSha256": "000a268d0dee9f8da39ed5b6bf5f1438162879e534b32dbd74fefed1f574dab7"
+    "cycloneDxSbomSha256": "4adf33291abea264e5c22af789e727bb11f50aedc0a7751c09f1ec3a3aba4183"
   },
   "bundledNoticesSha256": {
     "LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
     "NOTICE": "618ff0031fdc88d138c54baef6cdd6f60db112f0af89965519cc1c944f07c4d4",
-    "THIRD_PARTY_NOTICES.md": "b90be31df2f16836d0f5c20cf0f9fd6083ac5fca7d40db8808c88ebca28eb0e7",
+    "THIRD_PARTY_NOTICES.md": "de2b3d1a37f7d3783111fde053b690df029b1b5dd9897cc9d93e4bb8fddc69cf",
     "ACKNOWLEDGEMENTS.md": "043b0421202ee71579cec9dcf755e29491f04308ab3ca5056950bbea190d142b",
     "licenses/KATEX-MIT-LICENSE.txt": "766ccc1f306c885aa45542a9846bbd0a505b27a0374f146778171c2254ce18e3",
     "licenses/KATEX-FONTS-SIL-OFL-1.1.txt": "bfd558b8a867d12b6ba09ac3b28c60f4a65d1c344357d21ef70033c2aa9c365f",
-    "licenses/RUNTIME-FRONTEND-LICENSES.txt": "b54ef138bba9e09e9b8e585e94c701067c08c7b9352b46841dedaf532744a7b2",
+    "licenses/RUNTIME-FRONTEND-LICENSES.txt": "57bac4b97e250d6978e8bb423d50ae601726ae5bbb8a37110db36145ef058a7a",
     "licenses/PLATFORM-BINDINGS-LICENSES.txt": "260ed96925f207b99ac084012e2d9bef508ba15b99efb98571bb7c66c86bbf0a"
   },
   "frontendRuntime": {
-    "packageCount": 77,
+    "packageCount": 78,
     "packages": [
       {
         "name": "@codemirror/autocomplete",
@@ -389,6 +389,11 @@
       {
         "name": "scheduler",
         "version": "0.28.0",
+        "license": "MIT"
+      },
+      {
+        "name": "split.js",
+        "version": "1.6.5",
         "license": "MIT"
       },
       {

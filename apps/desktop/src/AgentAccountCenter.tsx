@@ -1,3 +1,4 @@
+import { AgentLogo } from './AgentLogo'
 import { grokRuntimeVerified } from './productAgents.ts'
 import { macClientFacts, previewKeyFor, type ProjectHistory } from './macClientFacts'
 import { macRecovery } from './macRuntimeRecovery'
@@ -298,7 +299,7 @@ function MacAgentCard({ row, status, host, local, admitted, offline, task, waiti
     <article className="alpha2-card agent-account-card mac-agent-card" aria-label={`${row.displayName} 连接管理`}>
       <div className="agent-account-head">
         <div className="alpha2-agent-card-head">
-          <span className="agent-badge agent-badge-sm agent-account-badge" aria-hidden="true">{row.badge}</span>
+          <span className="agent-badge agent-badge-sm agent-account-badge" aria-hidden="true"><AgentLogo id={row.id} /></span>
           <strong>{row.displayName}</strong>
         </div>
         <span className={'agent-account-state' + (state === '可对话' || state === '可连接' || state === '已连接' || state === '本机已授权 · 可连接' ? ' ready' : '')}>{state}</span>
@@ -331,7 +332,12 @@ function MacAgentCard({ row, status, host, local, admitted, offline, task, waiti
         <p>此独立包用于核对版本、签名和安装位置。不会导入其他客户端的凭据。</p>
       </details>}
       {!recovery && !codex && !offline && report?.personal && row.id === 'minimax-code' && previewState?.authState === 'needsLogin' &&
-        <p className="agent-account-meta">隔离环境尚未登录，请在终端运行 mcode --profile libravion-iso login。</p>}
+        <p className="agent-account-meta">隔离连接和原生 CLI 使用不同配置。原生登录仅供终端使用。</p>}
+      {!offline && report?.personal && !report.offline && !recovery && !connected && !macPreviewConnected && row.id !== 'deepseek-harness' &&
+        <button tabIndex={0} type="button" className="control-chip" disabled={locked || userBusy || waiting}
+          onClick={() => window.dispatchEvent(new CustomEvent('libravion:login-cli', { detail: row.id }))}>
+          登录原生 CLI…
+        </button>}
       {(primary || (codex && !offline)) && <div className="agent-account-actions">
         {primary}
         {recovery && (recovery.disconnect || recovery.record) && action('refreshExit', '刷新连接状态', userBusy)}
@@ -986,7 +992,7 @@ export function AgentAccountCenter(props: AgentAccountCenterProps) {
               <div className="alpha2-card-row">
                 <div className="alpha2-agent-card-head">
                   <span className="agent-badge agent-badge-sm agent-account-badge" aria-hidden="true">
-                    {row.badge}
+                    <AgentLogo id={row.id} />
                   </span>
                   <strong>{row.displayName}</strong>
                 </div>

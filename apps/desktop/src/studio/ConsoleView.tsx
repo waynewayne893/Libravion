@@ -28,7 +28,7 @@ export function ConsoleView({
     let chain = Promise.resolve()
     const token = (key: string) =>
       getComputedStyle(document.documentElement)
-        .getPropertyValue('--studio-' + key)
+        .getPropertyValue('--lr-studio-' + key)
         .trim()
     const terminal = new Terminal({
       fontSize: 13,
@@ -68,6 +68,7 @@ export function ConsoleView({
         if ('bytes' in event) terminal.write(Uint8Array.from(event.bytes))
         else {
           done = true
+          if (panel.launch?.login) window.dispatchEvent(new Event('libravion:mac-preference'))
           setLive(false)
           setState(event.exit === null ? '退出状态未知' : '已退出 · ' + event.exit)
           onLive(panel.id, false)
@@ -105,7 +106,10 @@ export function ConsoleView({
     <div className="studio-console">
       <div className="studio-row">
         <strong>{panel.title}</strong>
-        {panel.launch?.tool==='deepseek-harness' && <span>原生单次任务 · 输入后按回车，再按 Ctrl+D 提交。输出含会话编号。</span>}
+        {panel.launch?.login && <span>请在厂商页面登录，结束后在账户页核对状态。</span>}
+        {panel.launch?.tool === 'deepseek-harness' && (
+          <span>原生单次任务 · 输入后按回车，再按 Ctrl+D 提交。输出含会话编号。</span>
+        )}
         <span role="status">{failure || state}</span>
         <button tabIndex={0} disabled={!selection} onClick={() => reference(panel.title, selection)}>
           引用选区

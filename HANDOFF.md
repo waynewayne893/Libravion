@@ -1,5 +1,9 @@
 # Personal Stable 01 接续
 
+## 0.3.0 Unified Workspace · Mac 集成候选
+
+从 [试用入口、复用清单与验证状态](docs/delivery/UNIFIED-WORKSPACE-030.md) 接续。以本地候选目录的提交号和校验值为准。仅本轮获准 Mac 终端逐次原生确认和有限原生账户验证。Codex 一次测试已用，不重复发送。没有授权替换稳定版、解除旧限制、合并、签发或发布。
+
 ## #49 下一版个人工作台 · Kody 的 Draft #71
 
 [固定源码、公开缺陷核销、五个 Agent 和九个日用场景](docs/delivery/NEXT-PERSONAL-WORKBENCH.md) 对照 #69 的 530 与 #71 的产品源码 536。最新候选的完整 SHA、树、双平台结果和本机映像摘要以 [#71](https://github.com/waynewayne893/Libravion/pull/71) 和 [#49](https://github.com/waynewayne893/Libravion/issues/49) 的同一固定回执为准。请 AGY Neon 定向复验，Asuka 评估净增量并保留当前版本的签发保护。当前未授权合并、发布、真实账号或正式数据操作。

@@ -2294,6 +2294,9 @@
   outline-offset: -2px;
 }
 
-.alpha2 .agent-logo { display:inline-block; object-fit:contain; flex:none; vertical-align:middle; max-width:100%; max-height:100%; background:var(--studio-logo); border-radius:5px; padding:1px; }
+.alpha2 .agent-logo { display:inline-block; object-fit:contain; flex:none; vertical-align:middle; max-width:100%; max-height:100%; background:var(--lr-studio-logo); border-radius:5px; padding:1px; }
 .alpha2 .agent-badge:has(.agent-logo) { background:transparent; border:0; }
 .alpha2 .agent-badge-lg .agent-logo { width:26px; height:26px; }
+
+.alpha2 .pending-composer {width:min(680px,92%);margin:24px auto 8px;padding:12px;border:1px solid var(--line);border-radius:16px;background:var(--bg)}
+.alpha2 .pending-composer textarea {display:block;width:100%;min-height:72px;resize:vertical}

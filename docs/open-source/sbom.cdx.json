@@ -14,7 +14,7 @@
     "properties": [
       {
         "name": "libravion:package-lock-sha256",
-        "value": "7cc2e9ad2d3ec61d43060ab1e6b26c59e73e3e7dc0ef191ec85f847e3d8f3908"
+        "value": "5c01593df1e4f9bc455ffcaa24a7e813ed624e90c2e0f87e7ea8d4d37d64652f"
       },
       {
         "name": "libravion:cargo-lock-sha256",
@@ -22,7 +22,7 @@
       },
       {
         "name": "libravion:npm-component-count",
-        "value": "150"
+        "value": "151"
       },
       {
         "name": "libravion:cargo-component-count",
@@ -30,7 +30,7 @@
       },
       {
         "name": "libravion:desktop-runtime-deps",
-        "value": "21"
+        "value": "22"
       }
     ]
   },
@@ -3893,6 +3893,33 @@
       "licenses": [
         {
           "expression": "BSD-3-Clause"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "npm:split.js@1.6.5",
+      "name": "split.js",
+      "version": "1.6.5",
+      "purl": "pkg:npm/split.js@1.6.5",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "libravion:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "libravion:relation",
+          "value": "direct-runtime"
+        },
+        {
+          "name": "libravion:npm-integrity",
+          "value": "sha512-mPTnGCiS/RiuTNsVhCm9De9cCAUsrNFFviRbADdKiiV+Kk8HKp/0fWu7Kr8pi3/yBmsqLFHuXGT9UUZ+CNLwFw=="
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "MIT"
         }
       ]
     },

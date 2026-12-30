@@ -4,6 +4,7 @@
 
 | Component | Version | License | Integration |
 |---|---|---|---|
+| `split.js` | 1.6.5 | MIT | Resizable terminal panes |
 | `portable-pty` | 0.9.0 | MIT | macOS interactive PTY, explicit user launch |
 | `@xterm/xterm`, `@xterm/addon-fit` | 6.0.0, 0.11.0 | MIT | Terminal output, input and resize |
 | `@codemirror/view`, `@codemirror/state`, `@codemirror/commands`, `@codemirror/lang-javascript` | 6.44.5, 6.7.6, 6.11.2, 6.2.5 | MIT | Project text editor |

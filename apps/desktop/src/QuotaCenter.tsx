@@ -1,3 +1,4 @@
+import { AgentLogo } from './AgentLogo'
 import {
   createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore,
   type ReactNode,
@@ -294,7 +295,7 @@ export function QuotaCenter({ children, light, ...nativeHost }: Props) {
                     buttons?.[next]?.focus()
                   }}
                   onClick={() => setSelected(item.id)}>
-                  <span className="quota-badge" aria-hidden="true">{item.badge}</span>
+                  <span className="quota-badge" aria-hidden="true"><AgentLogo id={item.id} /></span>
                   <span className="quota-name">{item.name}
                     <small id={'quota-source-' + item.id}>
                       {item.view.allowed === false ? item.view.title :
@@ -325,6 +326,8 @@ export function QuotaCenter({ children, light, ...nativeHost }: Props) {
               {selected === 'antigravity' && agyError ? <p role="alert">{agyError}</p> :
                 <QuotaDetails view={view} nowMs={nowMs}
                   reading={selected === 'codex' ? reading : selected === 'antigravity' && agyReading} />}
+              {selected === 'antigravity' && agyRuntime && !view.readBlock && !agyError && nativeHost.refreshAgy &&
+                <AutoRefresh key={'agy/' + agyRuntime} readAt={null} refresh={() => void refreshAgy()} />}
               {selected === 'codex' && !error && mayAutoRefresh(host, auth, active, nowMs) && (
                 <AutoRefresh key={epoch + '/' + active?.accountRevision + '/' + active?.account.planType}
                   readAt={active?.readAt ?? null}

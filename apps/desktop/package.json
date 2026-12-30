@@ -31,7 +31,8 @@
     "papaparse": "5.7.2",
     "pdfjs-dist": "6.5.438",
     "react": "19",
-    "react-dom": "19"
+    "react-dom": "19",
+    "split.js": "1.6.5"
   },
   "devDependencies": {
     "@types/papaparse": "5.5.3",

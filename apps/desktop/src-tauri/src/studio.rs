@@ -13,14 +13,14 @@ use crate::{
 };
 pub(crate) use browser::*;
 pub(crate) use documents::*;
-use portable_pty::{ChildKiller, CommandBuilder, MasterPty, PtySize};
+use portable_pty::{CommandBuilder, MasterPty, PtySize};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{
     collections::HashMap,
     io::{Read, Write},
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::{mpsc, Arc, Mutex},
 };
 use tauri::{ipc::Channel, Manager, WebviewWindow};
 
@@ -79,6 +79,8 @@ pub(crate) struct Launch {
     branch: String,
     #[serde(default)]
     resume: bool,
+    #[serde(default)]
+    login: bool,
     image: Option<String>,
 }
 fn name(s: &str) -> bool {
@@ -106,8 +108,18 @@ fn options(q: &Launch) -> Ipc<Vec<String>> {
     use Tool::*;
     let t = q.target.as_str();
     let repo = q.repo.as_str();
+    if q.login {
+        if q.resume || q.image.is_some() || q.project.is_some() || !t.is_empty() {
+            return Err("登录必须在独立窗口中进行".into());
+        }
+        return match q.tool {
+            Codex | Antigravity | GrokBuild | MinimaxCode => Ok(vec!["login".into()]),
+            _ => Err("该客户端未提供独立登录入口".into()),
+        };
+    }
     let mut args = match q.tool {
         Shell => vec!["--noprofile", "--norc", "-i"],
+        MinimaxCode if q.resume => vec!["--session"],
         Codex if q.resume => vec!["resume"],
         Antigravity if q.resume => vec!["--continue"],
         GrokBuild if q.resume => vec!["--resume"],
@@ -130,7 +142,6 @@ fn options(q: &Launch) -> Ipc<Vec<String>> {
             "ask",
             "-",
         ],
-        MinimaxCode if q.resume => vec!["--session"],
         Remote if t.is_empty() => vec!["--remote-agent"],
         Remote if name(t) => vec!["--remote-agent", "--project", t],
         Conversations => vec!["conversations", "list"],
@@ -223,12 +234,12 @@ fn program(tool: Tool, home: &Path) -> Ipc<(PathBuf, Vec<String>)> {
     }
 }
 struct Console {
-    master: Box<dyn MasterPty + Send>,
-    input: Box<dyn Write + Send>,
-    killer: Box<dyn ChildKiller + Send + Sync>,
+    master: Mutex<Box<dyn MasterPty + Send>>,
+    input: Mutex<Box<dyn Write + Send>>,
+    stop: mpsc::SyncSender<mpsc::Sender<bool>>,
 }
 #[derive(Clone, Default)]
-pub(crate) struct Consoles(Arc<Mutex<HashMap<String, Arc<Mutex<Console>>>>>);
+pub(crate) struct Consoles(Arc<Mutex<HashMap<String, Arc<Console>>>>);
 fn size(cols: u16, rows: u16) -> PtySize {
     PtySize {
         cols: cols.clamp(20, 400),
@@ -303,7 +314,9 @@ fn launch(window: WebviewWindow, request: Launch, events: Channel<Value>) -> Ipc
     } else {
         None
     };
-    let warning = if request.tool == Tool::DeepseekHarness {
+    let warning = if request.login {
+        "这是原生 CLI 登录，将更新该客户端本机账户。只使用厂商登录流程。不要在此输入 API 密钥。"
+    } else if request.tool == Tool::DeepseekHarness {
         "DeepSeek 使用原生 headless 配置。请先确认账户和计费方式，再输入任务，回车后按 Ctrl+D 提交。"
     } else if request.tool == Tool::Workflow {
         "将向 GitHub 提交工作流，可能产生费用。关闭本机窗口不会取消已提交的任务。"
@@ -357,13 +370,14 @@ fn launch(window: WebviewWindow, request: Launch, events: Channel<Value>) -> Ipc
         .spawn_command(cmd)
         .map_err(|_| "无法启动 CLI，请核对安装和目录")?;
     drop(pair.slave);
+    let (stop, requests) = mpsc::sync_channel(1);
     slots.insert(
         id.clone(),
-        Arc::new(Mutex::new(Console {
-            master: pair.master,
-            input,
-            killer: child.clone_killer(),
-        })),
+        Arc::new(Console {
+            master: Mutex::new(pair.master),
+            input: Mutex::new(input),
+            stop,
+        }),
     );
     drop(slots);
     let key = id.clone();
@@ -387,7 +401,23 @@ fn launch(window: WebviewWindow, request: Launch, events: Channel<Value>) -> Ipc
         let _hold = hold;
         let _scratch = scratch;
         let _media = media;
-        let status = child.wait();
+        // Reap and signal on a single owner. A stale control cannot signal a
+        // recycled PID, and a blocked PTY paste never prevents a stop request.
+        let status = loop {
+            match child.try_wait() {
+                Ok(Some(status)) => break Ok(status),
+                Err(err) if err.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(err) => break Err(err),
+                Ok(None) => {}
+            }
+            match requests.recv_timeout(std::time::Duration::from_millis(150)) {
+                Ok(reply) => {
+                    let _ = reply.send(child.kill().is_ok());
+                }
+                Err(mpsc::RecvTimeoutError::Disconnected) => break child.wait(),
+                Err(mpsc::RecvTimeoutError::Timeout) => {}
+            }
+        };
         if let Ok(mut slots) = pool.0.lock() {
             slots.remove(&key);
         }
@@ -414,16 +444,29 @@ pub(crate) async fn console_control(
         .cloned()
         .ok_or("终端已结束")?;
     tauri::async_runtime::spawn_blocking(move || {
-        let mut c = entry.lock().map_err(|_| "终端不可用")?;
         if stop == Some(true) {
-            c.killer.kill().map_err(|_| "停止未确认")?
+            let (reply, status) = mpsc::channel();
+            entry.stop.try_send(reply).map_err(|_| "已停止或正在停止")?;
+            if status.recv_timeout(std::time::Duration::from_secs(3)) != Ok(true) {
+                return Err("停止未确认".into());
+            }
         } else if let Some((x, y)) = resize {
-            c.master.resize(size(x, y)).map_err(|_| "未能调整终端")?
+            entry
+                .master
+                .lock()
+                .map_err(|_| "终端不可用")?
+                .resize(size(x, y))
+                .map_err(|_| "未能调整终端")?
         } else if let Some(text) = input {
             if text.len() > 65536 {
                 return Err("请分段粘贴".into());
             }
-            c.input.write_all(text.as_bytes()).map_err(|_| "写入失败")?;
+            entry
+                .input
+                .lock()
+                .map_err(|_| "终端不可用")?
+                .write_all(text.as_bytes())
+                .map_err(|_| "写入失败")?;
         }
         Ok(())
     })
@@ -442,6 +485,7 @@ mod tests {
             repo: "demo/workbench".into(),
             branch: "feature/a".into(),
             resume: false,
+            login: false,
             image: None,
         }
     }
@@ -488,9 +532,41 @@ mod tests {
             ["--cloud", "--env", "env_1"]
         );
         assert!(decode_png("ZmFrZQ==").is_err());
+        let mut login = request(Tool::MinimaxCode, "");
+        login.resume = true;
+        assert_eq!(options(&login).unwrap(), ["--session"]);
+        login.login = true;
+        assert!(options(&login).is_err());
+        login.resume = false;
+        assert_eq!(options(&login).unwrap(), ["login"]);
+        login.tool = Tool::Shell;
+        assert!(options(&login).is_err());
         assert!(
             serde_json::from_str::<Launch>(r#"{"tool":"shell","args":["-c","date"]}"#).is_err()
         );
+    }
+    #[test]
+    #[ignore = "requires installed macOS native clients and GitHub CLI"]
+    fn verify_installed_clients_without_launching() {
+        let home = PathBuf::from(std::env::var_os("HOME").unwrap());
+        let mut failures = Vec::new();
+        for tool in [
+            Tool::Shell,
+            Tool::Codex,
+            Tool::Antigravity,
+            Tool::DeepseekHarness,
+            Tool::MinimaxCode,
+            Tool::GrokBuild,
+            Tool::Remote,
+            Tool::Pr,
+        ] {
+            match program(tool, &home) {
+                Ok((path, _)) if path.is_file() => (),
+                Ok(_) => failures.push(format!("{tool:?}: missing executable")),
+                Err(e) => failures.push(format!("{tool:?}: {e}")),
+            }
+        }
+        assert!(failures.is_empty(), "{failures:?}");
     }
     #[test]
     fn isolated_pty_round_trip_and_resize() {

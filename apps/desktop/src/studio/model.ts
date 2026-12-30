@@ -25,6 +25,7 @@ export type Launch = {
   branch?: string
   repo?: string
   resume?: boolean
+  login?: boolean
   image?: string
 }
 export type Panel = {
