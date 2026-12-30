@@ -45,6 +45,8 @@
 | `@lezer/highlight` | https://code.haverbeke.berlin/lezer/highlight (镜像: https://github.com/lezer-parser/highlight) | Marijn Haverbeke & contributors | `1.2.5` | `MIT` | `CodeEditorView.tsx` 令牌高亮表 | `Copyright (C) 2018 by Marijn Haverbeke <marijn@haverbeke.berlin> and others` |
 | `@xyflow/react` | https://github.com/xyflow/xyflow | webkid GmbH (`xyflow`) | `13.1.0` | `MIT` | `src/workflow/TopologyGraph.tsx`、`Run.tsx` 只读 DAG 拓扑投影 | `Copyright (c) 2019-2025 webkid GmbH` |
 | `@dagrejs/dagre` | https://github.com/dagrejs/dagre | Chris Pettitt / dagrejs | `3.1.5` | `MIT` | `src/workflow/TopologyGraph.tsx` 确定性 `LR` 有向无环图布局 | `Copyright (c) 2012-2014 Chris Pettitt` |
+| `@xyflow/react`（协作空间模块复用同一版本） | https://github.com/xyflow/xyflow | webkid GmbH (`xyflow`) | `13.1.0` | `MIT` | `apps/desktop/src/universe/` 协作空间的自由画布（拖拽、平移、缩放、选中、连线） | `Copyright (c) 2019-2025 webkid GmbH` |
+| `@dagrejs/dagre`（协作空间模块复用同一版本） | https://github.com/dagrejs/dagre | Chris Pettitt / dagrejs | `3.1.5` | `MIT` | `apps/desktop/src/universe/layout.ts` 按前置依赖给空间排布 | `Copyright (c) 2012-2014 Chris Pettitt` |
 | `minisearch` | https://github.com/lucaong/minisearch | Luca Ongaro | `7.3.0` | `MIT` | `src/sessionSearch.ts` 只读会话 BM25 + 中文双字分词检索 | `Copyright 2022 Luca Ongaro` |
 
 ### A2. 前端构建与测试开发依赖（npm devDependencies — 6 项，不直接打入运行时产物）
@@ -156,7 +158,8 @@
 | GitHub CLI (`gh`) | https://github.com/cli/cli | GitHub, Inc. | 本机外部二进制 | `MIT` | `src/github_cli.rs` 只读 JSON 投影解析（不捆绑分发 `gh` 二进制） | GitHub, Inc. |
 | GitHub MCP Server | https://github.com/github/github-mcp-server | GitHub, Inc. | Ref `abadc771` | `MIT` | `src/github_mcp.rs` 远程只读接口参考（不捆绑服务端） | GitHub, Inc. |
 | OpenAI Codex | https://github.com/openai/codex | OpenAI | Ref `rust-v0.179.0` | `Apache-2.0` | 测试特征键字面量与 Keychain 命名对齐（官方独立 PKG 不入 Git 树） | OpenAI |
-| Orca | https://github.com/stablyai/orca | Lovecast Inc. | `v1.4.308` (`793dd75`) | `MIT` | `parse_agy_usage` 响应结构参考（当前产品未启用/仅测试保留；原文 MIT 已保守保留于 `THIRD_PARTY_NOTICES.md`） | `Copyright (c) 2026 Lovecast Inc.` |
+| Orca | https://github.com/stablyai/orca | Lovecast Inc. | `v1.4.308` (`793dd75aa78902f328be633ec0dff17550b74cb3`) | `MIT` | `native/quota/agy_usage.rs` 独立移植 Antigravity usage 响应的发现/解析规则（日志噪声中的 JSON 信封、模型轮次拒绝、零重置与未知窗口保留）；`parse_agy_usage` 仅测试保留。发送准入解析未改。原文 MIT 已保留于 `THIRD_PARTY_NOTICES.md` | `Copyright (c) 2026 Lovecast Inc.` |
+| CodexBar | https://github.com/steipete/CodexBar | Peter Steinberger | `v0.88.3` (`d96dcb15f2c1e7cd74e508ab29ea0f316af3bf68`) | `MIT` | `native/quota/agy_usage.rs` 独立移植 Antigravity 额度摘要的解析/发现规则（`command.data`/`response`/`summary`/根对象的载荷发现、`displayName`/`bucketId`/`remaining` 别名、epoch 零重置视为未知）；未引入凭据读取、本地会话/数据库发现、PATH 发现、UI 或应用包。原文 MIT 已保留于 `THIRD_PARTY_NOTICES.md` | `Copyright (c) 2026 Peter Steinberger` |
 | DeepSeek Harness | https://github.com/deepseek-ai/deepseek-harness | DeepSeek AI | Ref `9c2670d3` | `MIT` | ACP 协议对接参考（不捆绑可执行文件） | DeepSeek AI |
 | MiniMax Code | https://github.com/MiniMax-AI/minimax-code | MiniMax AI | Ref `v0.8.5` | `MIT` | ACP 协议对接参考（不捆绑可执行文件） | MiniMax AI |
 

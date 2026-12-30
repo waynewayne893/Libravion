@@ -357,3 +357,41 @@ test('unresolved personal ACP owners quarantine even a stale ready receipt acros
     assert.equal(previewQuota(id, { noProviderMode:true, previewSnapshot, manifests }, null, nowMs).connection, '离线')
   }
 })
+
+test('optional runtime quota evidence passes through when present and stays absent when missing', () => {
+  const sampleEvidence = {
+    observed: true,
+    revision: 2,
+    refreshing: false,
+    runtime: { version: '1.6.6', fingerprint: 'a'.repeat(64), verified: true, evidence: 'measured', source: 'host' },
+    account: { status: 'unknown', evidence: 'absent' },
+    quota: { status: 'ok', evidence: 'measured', source: 'agy usage' },
+    reset: { evidence: 'measured', resetCredits: null },
+    updatedAt: { sampledAt: Math.floor(nowMs / 1000), ageSecs: 1, fresh: true, evidence: 'measured' },
+  }
+  const withoutEv = {
+    sessions: [],
+    agents: {
+      antigravity: {
+        connected: true, connecting: false, blocked: false, safeToStart: true, authState: 'verified',
+        runtime: 'agy-1', install: { available: true, isolation: { quotaAllowed: true } },
+        quota: { status: 'ok', runtimeId: 'agy-1', sampledAt: Math.floor(nowMs / 1000), buckets: [] },
+      },
+    },
+  }
+  assert.equal(previewQuota('antigravity', { noProviderMode: false, previewSnapshot: withoutEv, manifests }, null, nowMs).evidence, undefined)
+
+  const withEv = {
+    sessions: [],
+    agents: {
+      antigravity: {
+        ...withoutEv.agents.antigravity,
+        quota: { ...withoutEv.agents.antigravity.quota, evidence: sampleEvidence },
+      },
+    },
+  }
+  const parsed = previewQuota('antigravity', { noProviderMode: false, previewSnapshot: withEv, manifests }, null, nowMs)
+  assert.equal(parsed.evidence?.runtime.version, '1.6.6')
+  assert.equal(parsed.evidence?.quota.evidence, 'measured')
+  assert.equal(parsed.evidence?.updatedAt.fresh, true)
+})

@@ -44,7 +44,7 @@ function localHistory(project: ProjectHistory | undefined, agent: PreviewAgent |
   const pending = local.length - settled.length
   const parts = [`${local.length} 条本地会话`]
   if (pending) parts.push(`${pending} 条待核对`)
-  if (canResume && live?.hello?.sessionResume && live.hello.sessionList) {
+  if (canResume && live?.hello?.sessionList && (live.hello.sessionResume || live.hello.loadSession)) {
     const listed = settled.filter(s => s.present && !s.open && s.nativeSessionId?.trim() &&
       (agent !== 'minimax-code' || s.model?.trim())).length
     if (listed) parts.push(`${listed} 条可申请恢复`)
@@ -69,8 +69,8 @@ export function macClientFacts(id: AccountAgentId, status: ReturnType<typeof des
   const connected = permitted && (!agent ? host.codexRuntime?.connected === true : Boolean(live))
   const version = permitted ? pinnedVersion(id, state) : ''
   const personal = id === 'codex' || id === 'antigravity'
-  const account = connected && personal ? status.authorization
-    : connected && state?.authState === 'needsLogin' ? '未登录' : '待核对'
+  const account = connected && (live?.authState === 'needsLogin' || live?.loginAtConnect === false) ? '未登录'
+    : connected && personal ? status.authorization : '待核对'
   const isolation = state?.install?.isolation as { quotaAllowed?: boolean } | undefined
   const canSubmit = connected && account === '已授权' && status.run === '可运行' &&
     !state?.sendBlockedReason && (id === 'codex' || (id === 'antigravity' &&
@@ -83,7 +83,8 @@ export function macClientFacts(id: AccountAgentId, status: ReturnType<typeof des
   return [
     ['安装与核验', version ? `已核验 CLI ${version}` : installation],
     ['本机运行', permitted ? '已许可' : '未确认许可'],
-    ['厂商账户', account],
+    ['厂商账户', connected && live?.loginAtConnect === true && account === '待核对' && id !== 'grok-build'
+      ? '连接时已登录 · 订阅待核对' : account],
     ['连接', connected ? personal ? '已连接' : '仅已握手' : state?.connecting ? '连接中' : '未确认连接'],
     ['对话', chat],
     ['当前项目', localHistory(project, agent, host, live, canSubmit && !host.previewBusy)],

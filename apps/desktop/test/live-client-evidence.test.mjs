@@ -154,3 +154,16 @@ test('a permitted program and a connected legacy client do not imply a paid logi
     }
   }
 })
+
+test('ACP login is scoped to the current process and cannot authorize a paid turn', () => {
+  const fields = { loginAtConnect: true, authState: 'unknown', catalog: null, sendBlockedReason: 'blocked',
+    install: { available: true }, macLifecycle: { phase: 'connected', authorized: true } }
+  const facts = overrides => Object.fromEntries(macClientFacts('minimax-code', { authorization: '已授权', run: '可运行' },
+    { noProviderMode: false, previewSnapshot: { agents: { 'minimax-code': makeState({ ...fields, ...overrides }) },
+      sessions: [] } }, false, 'CLI'))
+  assert.match(facts({})['厂商账户'], /连接时已登录/)
+  assert.match(facts({})['对话'], /发送受限/)
+  assert.equal(facts({ authState: 'needsLogin' })['厂商账户'], '未登录')
+  for (const changed of [{ connected: false }, { blocked: true }, { connecting: true }, { loginAtConnect: null },
+    { macLifecycle: { phase: 'orphan' } }]) assert.equal(facts(changed)['厂商账户'], '待核对')
+})

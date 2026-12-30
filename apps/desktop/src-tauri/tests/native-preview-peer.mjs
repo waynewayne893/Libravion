@@ -189,8 +189,8 @@ createInterface({ input: process.stdin, crlfDelay: Infinity }).on('line', line =
                   version: scenario === 'unverified-agy-version' ? '1.5.31' : '1.5.32',
                 },
         agentCapabilities: {
-          sessionCapabilities: agent === 'cursor-agent' ? { list: {} } : { list: {}, resume: {}, close: {} },
-          loadSession: agent === 'antigravity',
+          sessionCapabilities: scenario === 'load-only' ? {list:{}} : agent === 'cursor-agent' ? { list: {} } : { list: {}, resume: {}, close: {} },
+          loadSession: scenario === 'load-only' || agent === 'antigravity',
         },
         promptCapabilities: { image: false, audio: false, embeddedContext: false },
         authMethods: agent === 'antigravity'
@@ -257,7 +257,12 @@ createInterface({ input: process.stdin, crlfDelay: Infinity }).on('line', line =
         .map(([sessionId, s]) => ({ sessionId, cwd: s.cwd }))
       return reply(id, { sessions: rows })
     }
+    case 'session/load':
+      if (scenario !== 'load-only') return fail(id, -32601, 'unsupported')
+      send({method:'session/update',params:{sessionId:p.sessionId,update:{sessionUpdate:'user_message_chunk',content:{type:'text',text:'REPLAY_PRIVATE'}}}})
+      // fall through to the same session and workspace checks
     case 'session/resume': {
+      if (scenario === 'load-only' && method !== 'session/load') return fail(id, -32601, 'unsupported')
       const s = sessions[p.sessionId]
       if (!s) return fail(id, -32002, 'Session not found: ' + p.sessionId)
       if (s.cwd !== p.cwd) return fail(id, -32602, 'session cwd does not match')

@@ -1569,3 +1569,30 @@ test('quota handoff chooses another Agent in the same project without copying or
     assert.equal(calls[1][6], undefined)
   } finally { await act(async () => r.unmount()) }
 })
+
+
+test('Codex local continuation quotes a settled pair only after a click and preserves the draft', async () => {
+  const props = baseProps({ activeSessionKey: codexSession.key, onStartCodexSession: () => assert.fail('auto-send') })
+  const messages = [
+    {id:'codex-user-7',role:'user',state:'normal',text:'fixture question'},
+    {id:'codex-assistant-7',role:'assistant',state:'normal',text:'answer line 1\nline 2'},
+  ]
+  props.codexView = { manifest: props.manifests[0], title: codexSession.title, messages,
+    modelId: codexModel.id, thinking: 'high', draft: '', canSend: false, streaming: false }
+  const r = await mount(props)
+  try {
+    await openSession(r, 0)
+    const action = () => r.root.findAllByType('button').find(b => textOf(b) === '将末轮问答加入新草稿')
+    const prior = action().props.onClick
+    await act(async () => r.update(React.createElement(Alpha2App, { ...props, codexView: {
+      ...props.codexView, unknownOutcome: {detail:'unsettled'} } })))
+    assert.equal(action(), undefined)
+    await act(async () => prior())
+    assert.equal(r.root.findByType('textarea').props.value, '')
+    await act(async () => r.update(React.createElement(Alpha2App, props)))
+    await act(async () => action().props.onClick())
+    assert.match(r.root.findByType('textarea').props.value, /> fixture question[\s\S]+> answer line 1\n> line 2/)
+    await openSession(r, 0)
+    assert.equal(action(), undefined)
+  } finally { await act(async () => r.unmount()) }
+})

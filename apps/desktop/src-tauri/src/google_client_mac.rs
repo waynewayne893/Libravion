@@ -17,6 +17,7 @@ pub(crate) enum Request {
         #[serde(rename = "clientId")]
         client_id: String,
     },
+    ImportDesktop {},
     Remove {},
 }
 
@@ -42,6 +43,54 @@ fn public_id(value: &str) -> Option<ClientId> {
         return None;
     }
     super::client_id(value)
+}
+
+// A user-chosen Google Desktop client export stays in the native process.
+// Deserialize only the public identifier. Ignore every endpoint in the file.
+fn desktop_export(bytes: &[u8]) -> Option<ClientId> {
+    #[derive(Deserialize)]
+    struct Desktop { client_id: String }
+    #[derive(Deserialize)]
+    struct Export { installed: Desktop, web: Option<serde::de::IgnoredAny> }
+    if bytes.len() > 32768 { return None; }
+    let data = serde_json::from_slice::<Export>(bytes).ok()?;
+    if data.web.is_some() { return None; }
+    public_id(&data.installed.client_id)
+}
+
+fn choose_public_id() -> Ipc<Option<String>> {
+    use objc2_app_kit::NSOpenPanel;
+    use objc2_foundation::{MainThreadMarker, NSString};
+    use std::io::Read;
+    use std::os::unix::fs::OpenOptionsExt;
+    let panel = NSOpenPanel::openPanel(MainThreadMarker::new().ok_or("请在主窗口操作")?);
+    panel.setCanChooseDirectories(false);
+    panel.setCanChooseFiles(true);
+    panel.setCanCreateDirectories(false);
+    panel.setAllowsMultipleSelection(false);
+    panel.setResolvesAliases(false);
+    panel.setCanDownloadUbiquitousContents(false);
+    panel.setMessage(Some(&NSString::from_str(
+        "选择从 Google Cloud 下载的桌面应用 JSON。仅导入公开客户端 ID，核对后再保存。"
+    )));
+    if panel.runModal() != 1 { return Ok(None); }
+    let url = panel.URL().filter(|u| u.isFileURL()).ok_or("请选择本地 JSON 文件")?;
+    let path = PathBuf::from(url.path().ok_or("无法选择文件")?.to_string());
+    if !path.extension().is_some_and(|s| s.eq_ignore_ascii_case("json")) {
+        return Err("请选择桌面应用 JSON 文件".into());
+    }
+    let file = std::fs::OpenOptions::new().read(true)
+        .custom_flags(libc::O_NOFOLLOW_ANY | libc::O_NONBLOCK)
+        .open(path).map_err(|_| "无法打开所选文件")?;
+    if !file.metadata().is_ok_and(|m| m.is_file() && m.len() <= 32768) {
+        return Err("请选择 32 KiB 以内的本机桌面客户端配置".into());
+    }
+    let mut bytes = Vec::with_capacity(32769);
+    let result = file.take(32769).read_to_end(&mut bytes);
+    let id = result.ok().and_then(|_| desktop_export(&bytes));
+    bytes.fill(0);
+    let id = id.ok_or("请检查是否为 Google 桌面应用配置")?;
+    Ok(Some(id.as_str().to_owned()))
 }
 
 fn scoped_path(base: &Path, id: &ClientId) -> PathBuf {
@@ -179,7 +228,26 @@ pub(crate) async fn google_client_preferences(
         return host.receipt(false);
     }
     let _guard = core.updates.begin_agent_operation()?;
-    let change = host.prepare(request)?;
+    let change = if matches!(request, Request::ImportDesktop {}) {
+        let before = {
+            let state = host.state.lock().map_err(|_| "账户暂不可用")?;
+            if !host.may_edit_client(&state) || state.local_client.is_some() {
+                return Err("请先核对当前配置".into());
+            }
+            state.ticket
+        };
+        let (tx, rx) = std::sync::mpsc::sync_channel(1);
+        window.run_on_main_thread(move || { let _ = tx.send(choose_public_id()); })
+            .map_err(|_| "无法打开文件选择窗口")?;
+        let choice = tauri::async_runtime::spawn_blocking(move || rx.recv())
+            .await.map_err(|_| "无法获取选择结果")?.map_err(|_| "选择已中断")??;
+        let Some(client_id) = choice else { return host.receipt(false) };
+        let change = host.prepare(Request::Set { client_id })?;
+        if change.ticket != before { return Err("账户已变更，请重新核对".into()); }
+        change
+    } else {
+        host.prepare(request)?
+    };
     let (title, detail, button) = if let Some(id) = &change.choice {
         ("保存 Google 桌面客户端 ID？", format!(
             "仅使用你信任的桌面应用。请核对完整的公开 ID。\n\n{}\n\n仅保存在本机，不发起登录，不改变 Agent 授权。", id.as_str()),
@@ -224,6 +292,19 @@ mod tests {
         Request::Set {
             client_id: ID.to_owned(),
         }
+    }
+
+    #[test]
+    fn desktop_export_accepts_only_installed_public_identity() {
+        let desktop = serde_json::json!({"client_id":ID,"client_secret":"SYNTHETIC_PRIVATE",
+            "token_uri":"https://untrusted.invalid","redirect_uris":["http://localhost"]});
+        let parse = |v: serde_json::Value| desktop_export(&serde_json::to_vec(&v).unwrap());
+        assert_eq!(parse(serde_json::json!({"installed":desktop})).unwrap().as_str(), ID);
+        assert!(parse(serde_json::json!({"web":desktop})).is_none());
+        assert!(parse(serde_json::json!({"installed":desktop,"web":desktop})).is_none());
+        assert!(parse(serde_json::json!({"installed":{"client_id":"wrong"}})).is_none());
+        assert!(desktop_export(&[b' ';32769]).is_none());
+        assert!(serde_json::from_str::<Request>(r#"{"op":"importDesktop","path":"untrusted"}"#).is_err());
     }
 
     #[test]

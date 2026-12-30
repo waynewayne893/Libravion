@@ -127,6 +127,50 @@ test('MacAgentCard exposes enable -> connect -> disconnect/disable and refreshes
   assert.equal(refreshes, 4)
 })
 
+test('native login refresh is explicit and does not interrupt an open session', async () => {
+  const calls = []
+  const snap = makePreview({
+    safeToStart: true, blocked: false, connected: true, authState: 'needsLogin',
+    install: { available: true }, macLifecycle: { phase: 'connected', authorized: true },
+  })
+  const render = (sessions = []) => React.createElement(AgentAccountCenter, {
+    ...baseProps({ ...snap, sessions }, async () => {}),
+    onReconnectAgent: async agent => { calls.push(agent); return 'connected' },
+  })
+  await act(async () => { screen = TestRenderer.create(render()) })
+  assert.match(textOf(card()), /需要登录/)
+  assert.deepEqual(calls, [])
+  await press('reconnect')
+  assert.deepEqual(calls, ['antigravity'])
+  await act(async () => screen.update(render([{agent:'antigravity',open:true,history:[]}])) )
+  assert.equal(button('reconnect'), undefined)
+})
+
+test('MiniMax login targets the authorized ACP profile', async () => {
+  const observed = []
+  const listen = event => observed.push(event.detail)
+  window.addEventListener('libravion:login-cli', listen)
+  try {
+    for (const profile of ['isolated', 'personal']) {
+      const preview = makePreview()
+      preview.agents['minimax-code'] = { ...preview.agents.antigravity, connected: false,
+        blocked: false, safeToStart: true, install: { available: true },
+        macLifecycle: { phase: 'idle', authorized: true, profile } }
+      const render = () => React.createElement(AgentAccountCenter, baseProps(preview, async () => {}))
+      await act(async () => { screen = TestRenderer.create(render()) })
+      const card = screen.root.findByProps({ 'aria-label': 'MiniMax Code 连接管理' })
+      const label = profile === 'isolated' ? '登录隔离账户…' : '登录原生 CLI…'
+      await act(async () => buttonByText(card, label).props.onClick())
+      assert.deepEqual(observed.at(-1), profile === 'isolated'
+        ? {agent:'minimax-code',isolatedLogin:true} : 'minimax-code')
+      await act(async () => screen.unmount())
+      screen = null
+    }
+  } finally {
+    window.removeEventListener('libravion:login-cli', listen)
+  }
+})
+
 test('MacAgentCard exposes MiniMax isolated login copy command without touching ~/.minimax', async () => {
   await act(async () => {
     screen = TestRenderer.create(React.createElement(AgentAccountCenter, baseProps(makePreview(), async () => {})))
