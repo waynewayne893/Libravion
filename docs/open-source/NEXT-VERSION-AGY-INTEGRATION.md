@@ -72,7 +72,42 @@ export function buildWorkflowTopology(
 | 窄窗 800×560 | 无横向溢出 |
 | 截图 | `12-oss-topology-dark-1440`、`12-oss-topology-light-1440`、`13-oss-topology-narrow-800` |
 
-## 6. 正式集成前要解决的事
+## 6. 另外两个组件：接口与为什么先不动
+
+### 终端（@xterm/xterm 6.0.0 + @xterm/addon-fit 0.11.0）
+
+```ts
+// apps/desktop/src/components/TerminalViewport.tsx（PR #72）
+export type TerminalViewportProps = {
+  text: string                        // 已经有的一段输出
+  cols?: number
+  rows?: number
+  follow?: boolean
+  onFollowChange?: (follow: boolean) => void
+  logRef?: React.RefObject<HTMLPreElement | null>
+  ariaLabel?: string
+}
+```
+
+它渲染的是**一段已有的输出**，不是活的 PTY：没有输入通道，也不持有进程。它本身不扩大权限 —— 真正要动的是它背后的宿主通道，而那是原生侧的事，`REVIEWED_HUMAN_PTY` 仍是 `false`。在授权之前，产品里只保留现有的受控终端入口，这个组件不接线。
+
+### 编辑器（@codemirror/* 十一个包）
+
+```ts
+// apps/desktop/src/components/CodeEditorView.tsx（PR #72）
+export type CodeEditorViewProps = {
+  value: string
+  language?: string
+  readOnly?: boolean
+  onChange?: (value: string) => void   // ← 写路径
+  ariaLabel?: string
+  className?: string
+}
+```
+
+`onChange` 就是写路径。接上它之前必须先有原生侧的受控写入（绑定目录、身份复核、可回滚），否则前端等于开了一个不受控的写入口 —— 这正是「不得通过资源引用获得额外权限」与「不得扩大文件写入权限」两条要挡的。`readOnly` 的用法（只看与引用）可以先在隔离区评估。
+
+## 7. 正式集成前要解决的事
 
 1. **类型门禁**：要么给 `@xyflow/react` 的类型打补丁，要么就 `skipLibCheck` 的取舍达成一致。MiniMax 的意见是不要用全局 `skipLibCheck` 换一块画布 —— 这一轮的隔离验证正是靠「把移植件放在类型检查范围之外」才没有削弱这道门禁。
 2. **接线位置**：#71 的 `workflow/Run.tsx` 里节点是列表，AGY 的做法是在运行视图里加一个「拓扑 / 列表」切换。接线时应当保留列表为默认，拓扑是可选视图 —— 列表在窄窗与读屏下都更稳。
