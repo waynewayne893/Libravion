@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-30T16:41:06.457Z",
+  "generatedAt": "2026-12-30T16:50:49.532Z",
   "engine": "Chromium headless (CDP); NOT WKWebView, NOT WebView2",
   "browser": "Chrome/159.0.8154.113",
   "node": "v24.24.0",
@@ -373,6 +373,10 @@
           }
         ]
       }
+    },
+    "wording": {
+      "findings": [],
+      "diagnosticsLength": 4365
     }
   },
   "screenshots": [
@@ -389,6 +393,7 @@
     "11-software-update.png",
     "12-long-names-800.png",
     "13-long-file-name-800.png",
-    "14-workflow-run.png"
+    "14-workflow-run.png",
+    "15-settings-wording.png"
   ]
 }

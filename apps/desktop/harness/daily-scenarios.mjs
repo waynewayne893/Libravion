@@ -1124,6 +1124,49 @@ try {
   assert.ok(reject, 'there is a reject action with a reason')
   assert.equal(approve.disabled, true, 'approving is not offered before the runtime allows it')
 
+  // ---- 12. No engineering identifiers in the surfaces a person reads ----
+  // The goal asks for fewer engineering terms. The engineer's own surface may
+  // show them; the settings a person opens may not.
+  await send('Page.navigate', { url: origin + '/harness/index.html' })
+  await waitForSelector('#home-agent', 'home')
+  await sleep(1000)
+  await evalJson('(() => { const p = document.querySelector("#agent-dock-profile"); if (p) p.click(); return !!p })()')
+  await sleep(600)
+  await evalJson('(() => { const s = document.querySelector(".alpha2-dock-profile-settings"); if (s) s.click(); return !!s })()')
+  await waitForSelector('.alpha2-settings-nav', 'the settings')
+  await sleep(1000)
+  const SETTING_TABS = ['通用', 'Agent 与账户', '安全与权限']
+  const tabTexts = {}
+  for (const label of SETTING_TABS) {
+    await evalJson('(() => { const t = [...document.querySelectorAll(".alpha2-settings-nav button")].find(b => ((b.querySelector("span") || {}).textContent || "").trim() === ' + JSON.stringify(label) + '); if (t) t.click(); return !!t })()')
+    await sleep(800)
+    tabTexts[label] = await evalJson('(() => { const body = document.querySelector(".alpha2-settings-body"); return body ? (body.innerText || "") : "" })()')
+  }
+  await evalJson('(() => { const t = [...document.querySelectorAll(".alpha2-settings-nav button")].find(b => ((b.querySelector("span") || {}).textContent || "").trim() === "诊断（开发者）"); if (t) t.click(); return !!t })()')
+  await sleep(900)
+  const diagnosticsText = await evalJson('(() => { const body = document.querySelector(".alpha2-settings-body"); return body ? (body.innerText || "") : "" })()')
+  await snap('15-settings-wording')
+
+  const INTERNAL_TERMS = ['runtimeId', 'requestId', 'threadId', 'turnId', 'catalogEpoch', 'sourceId',
+    'sessionKey', 'editorKey', 'stopToken', 'activityState', 'eventCursor', 'nativePreview']
+  const LEAKS = [/undefined/, /NaN/, /\[object Object\]/, /\bnull\b/]
+  const findings = []
+  for (const label of SETTING_TABS) {
+    const text = tabTexts[label] || ''
+    for (const term of INTERNAL_TERMS) {
+      if (text.toLowerCase().includes(term.toLowerCase())) findings.push(label + ': ' + term)
+    }
+    for (const pattern of LEAKS) {
+      if (pattern.test(text)) findings.push(label + ': ' + String(pattern))
+    }
+  }
+
+  report.checks.wording = { findings, diagnosticsLength: (diagnosticsText || '').length }
+  console.log('wording', JSON.stringify(report.checks.wording))
+
+  assert.deepEqual(findings, [], 'the settings a person opens carry no engineering identifiers')
+  assert.ok((diagnosticsText || '').length > 0, 'the engineer surface still says something')
+
   writeFileSync(path.join(outDir, 'daily-scenarios-report.json'), JSON.stringify(report, null, 2))
   console.log('daily scenarios: ' + report.screenshots.length + ' screenshots, every check passed')
 } catch (error) {
