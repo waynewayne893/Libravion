@@ -145,6 +145,16 @@ pub(super) fn report(core: Option<&crate::Core>) -> &'static str {
     }
 }
 
+/// Display-only identity of the host-verified binding. Re-reads and rechecks
+/// the selection; never a launch permission or an account assertion.
+pub(super) fn verified_identity(core: &crate::Core) -> Option<(String, String)> {
+    let directory = install_dir()?;
+    verified_selection(core, &directory)
+        .ok()
+        .flatten()
+        .map(|choice| (choice.version, choice.fingerprint))
+}
+
 /// Re-read the native selection on explicit connect, never accept a renderer
 /// report, shell lookup or a cached fingerprint as permission to launch.
 pub(crate) fn require_selection(core: &crate::Core) -> crate::Ipc<()> {

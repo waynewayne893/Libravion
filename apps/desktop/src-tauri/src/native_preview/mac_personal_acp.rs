@@ -362,6 +362,18 @@ pub(super) fn read_agy_quota_json(
     if !quota_identity(consent, &digest) || Path::new(&path) != exe || !consent_current() {
         return Err(QUOTA_IDENTITY.into());
     }
+    // Display-only evidence for the host snapshot; never grants a connection
+    // or a send. Recording it before the query means a timeout still leaves
+    // the independently verified runtime identity visible.
+    crate::native::quota::evidence::remember_runtime(
+        "antigravity",
+        crate::native::quota::evidence::RuntimeIdentity::verified(
+            "antigravity",
+            pinned_release(PreviewAgent::Antigravity, &digest).map(str::to_owned),
+            Some(digest.clone()),
+            "native_preview/verify_runtime",
+        ),
+    );
     let dir = tempfile::Builder::new()
         .prefix("lv-agy-quota-")
         .tempdir_in("/private/tmp")?;
