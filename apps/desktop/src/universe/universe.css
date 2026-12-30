@@ -120,6 +120,22 @@
   font-size: var(--lr-font-size-caption);
 }
 
+/* The save state of the local layout store. */
+.universe-save {
+  padding: 0 var(--lr-space-2);
+  color: var(--lr-text-muted);
+  font-size: var(--lr-font-size-caption);
+  white-space: nowrap;
+}
+
+.universe-save[data-state='saved'] {
+  color: var(--lr-status-success-fg);
+}
+
+.universe-save[data-state='failed'] {
+  color: var(--lr-status-danger-fg);
+}
+
 .universe-sep {
   width: 1px;
   height: 18px;
@@ -362,6 +378,23 @@
   background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.42), rgba(0, 0, 0, 0) 72%);
   filter: blur(2px);
   pointer-events: none;
+}
+
+/* The mark of an agent sits on a soft plate, so a dark mark stays
+   readable on a dark body in both themes. */
+.uni-planet-emblem {
+  position: relative;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(
+    circle at 50% 50%,
+    rgba(255, 255, 255, 0.88) 0%,
+    rgba(255, 255, 255, 0.74) 58%,
+    rgba(255, 255, 255, 0) 78%
+  );
 }
 
 .uni-planet-body .agent-logo {
@@ -760,6 +793,23 @@
   .universe-tools {
     width: 100%;
   }
+}
+
+/* A host may place the space in a narrow pane while the window stays wide.
+   The same rules apply, so the detail panel moves under the canvas. */
+.universe.is-narrow .universe-main {
+  flex-direction: column;
+}
+
+.universe.is-narrow .universe-inspector {
+  width: 100%;
+  border-left: 0;
+  border-top: 1px solid var(--lr-border-subtle);
+  max-height: 42vh;
+}
+
+.universe.is-narrow .universe-tools {
+  width: 100%;
 }
 
 /* The parchment theme keeps the body of the sphere: the light is softer and

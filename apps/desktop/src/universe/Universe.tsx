@@ -16,15 +16,28 @@ import { activeSpace, createUniverseStore, type UniverseStore } from './store.ts
 import type { PlanetStatus, RouteKind, RouteStatus, UniverseDocument } from './model.ts'
 import { createFixtureAdapter } from './adapters/fixture.ts'
 import type { UniverseAdapter } from './adapters/workflow.ts'
+import {
+  loadUniverse,
+  saveUniverse,
+  type UniverseLoadResult,
+  type UniverseStorage,
+} from './persistence.ts'
 import './universe.css'
 
 export type UniverseViewProps = {
   projectId: number | null
   projectName?: string | null
+  // A host may hand in its own store. Then the host owns the lifecycle and
+  // this surface never writes to the local store.
   store?: UniverseStore
+  // The initial layout, used when the local store holds nothing yet.
   document?: UniverseDocument
   adapter?: UniverseAdapter
+  // The local layout store. Without it nothing is written to disk.
+  storage?: UniverseStorage | null
   reducedMotion?: boolean
+  // A host may place the space in a narrow pane even when the window is wide.
+  narrow?: boolean
   onOpenSession?: (sessionId: string) => void
   onNotice?: (message: string) => void
 }
@@ -41,12 +54,34 @@ export function UniverseView({
   store: providedStore,
   document,
   adapter,
+  storage,
   reducedMotion = false,
+  narrow = false,
   onOpenSession,
   onNotice,
 }: UniverseViewProps) {
-  const [store] = useState(() => providedStore ?? createUniverseStore(document))
+  // The local store is read once, before the first paint. A damaged record
+  // is reported and repaired by the recovery of the module, never guessed.
+  const [boot] = useState(() => {
+    if (providedStore) return { store: providedStore, load: null as UniverseLoadResult | null }
+    if (storage) {
+      const load = loadUniverse(storage)
+      const initial =
+        load.document.spaces.length > 0 ? load.document : (document ?? load.document)
+      return { store: createUniverseStore(initial), load }
+    }
+    return { store: createUniverseStore(document), load: null as UniverseLoadResult | null }
+  })
+  const store = boot.store
   const runtime = useSyncExternalStore(store.subscribe, store.getState, store.getState)
+  const [saveState, setSaveState] = useState<'idle' | 'saved' | 'failed' | 'restored'>('idle')
+  const [saveError, setSaveError] = useState<string | null>(null)
+
+  // A layout that came from the local store is named as such, so the surface
+  // never claims a save that did not happen in this session.
+  useEffect(() => {
+    if (boot.load && boot.load.status === 'loaded') setSaveState('restored')
+  }, [boot.load])
   const space = activeSpace(runtime)
   const [statuses, setStatuses] = useState<Record<string, PlanetStatus>>({})
   const [routeStatuses, setRouteStatuses] = useState<Record<string, RouteStatus>>({})
@@ -58,6 +93,42 @@ export function UniverseView({
   const [nonce, setNonce] = useState(0)
 
   const reader = useMemo(() => adapter ?? createFixtureAdapter(), [adapter])
+
+  // The layout is written back with a version number. Only the layout is
+  // stored: a run state never reaches the disk, it is always projected.
+  useEffect(() => {
+    if (!storage || providedStore) return
+    let timer: ReturnType<typeof setTimeout> | null = null
+    let written: UniverseDocument | null = null
+    const write = () => {
+      const current = store.getState().document
+      if (current === written) return
+      written = current
+      const result = saveUniverse(storage, current)
+      setSaveState(result.ok ? 'saved' : 'failed')
+      setSaveError(result.error)
+    }
+    const schedule = () => {
+      if (timer !== null) clearTimeout(timer)
+      timer = setTimeout(write, 250)
+    }
+    const flush = () => {
+      if (timer !== null) {
+        clearTimeout(timer)
+        timer = null
+      }
+      write()
+    }
+    // A layout that was never touched is still worth keeping.
+    if (!boot.load || boot.load.status === 'empty') write()
+    const unsubscribe = store.subscribe(schedule)
+    window.addEventListener('pagehide', flush)
+    return () => {
+      unsubscribe()
+      if (timer !== null) clearTimeout(timer)
+      window.removeEventListener('pagehide', flush)
+    }
+  }, [storage, providedStore, store, boot.load])
 
   // The observed state is projected, never stored in the space.
   useEffect(() => {
@@ -172,7 +243,13 @@ export function UniverseView({
   }
 
   return (
-    <div className={'universe' + (mode === 'fixture' ? ' is-demo' : '')}>
+    <div
+      className={
+        'universe' +
+        (mode === 'fixture' ? ' is-demo' : '') +
+        (narrow ? ' is-narrow' : '')
+      }
+    >
       <header className="universe-bar">
         <SpaceManager
           runtime={runtime}
@@ -245,6 +322,17 @@ export function UniverseView({
           >
             重做
           </button>
+          {storage && !providedStore && (
+            <span className="universe-save" data-state={saveState}>
+              {saveState === 'failed'
+                ? '保存失败'
+                : saveState === 'saved'
+                  ? '布局已保存'
+                  : saveState === 'restored'
+                    ? '已恢复本地布局'
+                    : '尚未保存'}
+            </span>
+          )}
         </div>
       </header>
       {notice && (
@@ -255,6 +343,18 @@ export function UniverseView({
       {note && (
         <p className="universe-note" role="note">
           {note}
+        </p>
+      )}
+      {boot.load && boot.load.issues.length > 0 && (
+        <p className="universe-note" role="note">
+          {boot.load.status === 'refused'
+            ? '本地空间未加载：' + boot.load.issues[0]!.message
+            : '本地空间已恢复 ' + boot.load.issues.length + ' 处：' + boot.load.issues[0]!.message}
+        </p>
+      )}
+      {saveError && (
+        <p className="universe-notice" role="status">
+          {saveError}
         </p>
       )}
       <div className="universe-main">

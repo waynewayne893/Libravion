@@ -7,3 +7,4 @@
 export * from './model.ts'
 export * from './validation.ts'
 export * from './store.ts'
+export * from './persistence.ts'

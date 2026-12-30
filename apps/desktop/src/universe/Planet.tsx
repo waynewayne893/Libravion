@@ -50,7 +50,9 @@ export function UniversePlanetNode({ data, selected }: NodeProps<UniverseFlowNod
         </svg>
         <span className="uni-planet-body">
           <span className="uni-planet-gloss" aria-hidden="true" />
-          <AgentLogo id={planet.agent} />
+          <span className="uni-planet-emblem">
+            <AgentLogo id={planet.agent} />
+          </span>
         </span>
         <span className="uni-planet-atmosphere" aria-hidden="true" />
         {/* The handles sit inside the orb, so a route leaves the body itself

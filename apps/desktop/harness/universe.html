@@ -7,6 +7,14 @@
     <style>
       html, body { margin: 0; height: 100%; }
       #root { height: 100vh; }
+      .harness { display: flex; flex-direction: column; height: 100vh; }
+      .harness-tools {
+        display: flex; align-items: center; gap: 12px;
+        padding: 6px 12px; font: 12px -apple-system, system-ui, sans-serif;
+        color: #6E6759; background: #F1EDE3; border-bottom: 1px solid #E7E0D2;
+      }
+      .harness-tools button { font: inherit; cursor: pointer; }
+      .harness-surface { flex: 1; min-height: 0; }
     </style>
   </head>
   <body>
