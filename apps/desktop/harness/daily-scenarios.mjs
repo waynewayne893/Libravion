@@ -840,7 +840,7 @@ try {
   assert.equal(addedPath, true, 'the path can be added to the draft')
   assert.ok(draftAfterPath.includes('引用 · 项目文件路径（未附内容）'),
     'the draft carries the relative path and nothing else')
-  assert.ok(draftAfterPath.includes('> docs/summary.csv'), 'the path is the only thing added')
+  assert.ok(draftAfterPath.includes('\ndocs/summary.csv'), 'the path is the only thing added')
   assert.equal(refused, true, 'a file can be offered')
   assert.ok((refusal || '').includes('凭据'), 'a file that carries a credential is refused')
 

@@ -7,7 +7,7 @@
 // the host rebuilds, a draft the user reads, an excerpt of a file. Each one
 // is named here and used from here.
 
-/** The shape of every reference in the draft. */
+/** The shape of an excerpt in the draft: the heading, then the quoted lines. */
 export function quote(title: string, text: string) {
   return (
     '引用 · ' +
@@ -19,6 +19,16 @@ export function quote(title: string, text: string) {
       .map((line) => '> ' + line)
       .join('\n')
   )
+}
+
+/**
+ * The shape of a whole file in the draft: the same heading, but the body is
+ * the file itself. A file is not a quotation, and marking every line of one
+ * would double what it costs in the draft — a two thousand row table would
+ * no longer fit at all.
+ */
+export function quoteWhole(title: string, text: string) {
+  return '引用 · ' + title + '\n' + text.trim()
 }
 
 /** The draft, and everything quoted into it, share one character budget. */

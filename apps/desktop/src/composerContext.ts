@@ -2,7 +2,7 @@ import {
   COMPOSER_FILE_BYTES,
   DRAFT_BUDGET,
   DRAFT_BYTES,
-  quote,
+  quoteWhole,
 } from './referenceFormat.ts'
 
 const MAX_FILE_BYTES = COMPOSER_FILE_BYTES
@@ -55,10 +55,11 @@ export function projectFileReference(value: string): string {
 
 export function appendCodexContext(draft: string, part: FileContext): string {
   if (part.kind === 'text') checkFileText(part.name, part.text)
-  // The same shape as every other reference, so the draft reads one way.
+  // The same heading as every other reference. The body is the file itself:
+  // a file is not a quotation, and quoting it would cost twice the room.
   const addition = part.kind === 'reference'
-    ? quote('项目文件路径（未附内容）', part.path)
-    : quote(part.name, part.text)
+    ? quoteWhole('项目文件路径（未附内容）', part.path)
+    : quoteWhole(part.name, part.text)
   const next = draft + (draft.length ? '\n\n' : '') + addition
   if (next.length > MAX_DRAFT_UNITS || new TextEncoder().encode(next).length > MAX_DRAFT_BYTES) {
     throw new Error('加入后会超过消息长度，请缩短草稿或换小一点的文件。')

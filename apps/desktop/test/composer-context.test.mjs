@@ -20,7 +20,7 @@ test('project references remain relative metadata and never contain file content
     assert.throws(() => projectFileReference(invalid))
   }
   assert.equal(appendCodexContext('请看', { kind:'reference', path:'docs/notes.md' }),
-    '请看\n\n引用 · 项目文件路径（未附内容）\n> docs/notes.md')
+    '请看\n\n引用 · 项目文件路径（未附内容）\ndocs/notes.md')
   assert.throws(() => appendCodexContext('x'.repeat(10000), { kind:'reference', path:'a.md' }))
 })
 
