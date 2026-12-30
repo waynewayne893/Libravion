@@ -4,13 +4,10 @@
 
 **Please do not report security vulnerabilities through public GitHub Issues or Pull Requests.**
 
-> **GitHub Private Vulnerability Reporting status:** Currently **disabled** on this repository (`enabled: false`). Do not rely on `/security/advisories/new` until enabled by the maintainer.
+To report a suspected vulnerability in Libravion privately:
 
-To report a suspected vulnerability privately today:
-
-1. Contact the maintainer `@waynewayne893` privately via the public contact handle on [`https://github.com/waynewayne893`](https://github.com/waynewayne893) (X/Twitter: [`https://x.com/guo465947`](https://x.com/guo465947)) to establish a private channel before sharing any technical details.
-2. If direct messaging is unavailable, open a **content-free** coordination request on [Issues](https://github.com/waynewayne893/Libravion/issues) titled `[Security Contact Request]` containing **no vulnerability details, PoC, logs, or affected code paths**, asking the maintainer to provide a private channel.
-3. Once the maintainer enables GitHub Private Vulnerability Reporting, private advisories will be accepted directly through the repository's [Security tab](https://github.com/waynewayne893/Libravion/security).
+1. **Primary channel (GitHub Private Vulnerability Reporting — enabled):** Open the repository's [Security tab](https://github.com/waynewayne893/Libravion/security) and click **Report a vulnerability**, or go directly to [`https://github.com/waynewayne893/Libravion/security/advisories/new`](https://github.com/waynewayne893/Libravion/security/advisories/new) (GitHub account sign-in required).
+2. **Fallback channel (if unable to use GitHub Private Vulnerability Reporting):** Contact the maintainer `@waynewayne893` privately via [`https://github.com/waynewayne893`](https://github.com/waynewayne893) (X/Twitter: [`https://x.com/guo465947`](https://x.com/guo465947)) to arrange a private channel before sharing any technical details.
 
 Please include:
 - Affected version / Build number / Commit SHA and OS (macOS ARM64 or Windows x64).
