@@ -49,6 +49,7 @@ import {
 import type { HarnessCapabilityState } from './harness'
 import type { PreviewSnapshot } from './nativePreviewModel'
 import type { UnifiedMessage, UnifiedSession, UnifiedSessionGroup } from './unifiedSession'
+import { focusAgent } from './agentFocusStore'
 
 export type CodexSessionViewModel = {
   canCheck: boolean
@@ -417,14 +418,22 @@ export function Alpha2App(props: Alpha2AppProps) {
   }
 
   useEffect(() => {
-    const onOpenAgentSettings = openAgents
-    const routes = {
+    // The agent that was asked about travels with the event, so the account
+    // centre and the quota centre answer about the right one.
+    const onOpenAgentSettings = (event: Event) => {
+      focusAgent((event as CustomEvent<string>).detail)
+      openAgents()
+    }
+    const routes: Record<string, (event: Event) => void> = {
       'libravion:open-resources': () => navigate('resources'),
       'libravion:open-updates': () => navigate('updates'),
       'libravion:open-identity': () => navigate('identity'),
       'libravion:open-diagnostics': () => navigate('diagnostics'),
       'libravion:new-session': () => { if (!manage) openHome() },
-      'libravion:open-quota': () => { setSearchOpen(false); setInboxOpen(false) },
+      'libravion:open-quota': (event) => {
+        focusAgent((event as CustomEvent<string>).detail)
+        setSearchOpen(false); setInboxOpen(false)
+      },
     }
     for (const [key, handler] of Object.entries(routes)) window.addEventListener(key, handler)
     function onOpenSearch() {

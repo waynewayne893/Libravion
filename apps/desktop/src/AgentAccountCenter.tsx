@@ -8,6 +8,8 @@ import { macRecovery } from './macRuntimeRecovery'
 // cancel and reconnect happens only on an explicit user click.
 
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { peekAgentFocus, subscribeAgentFocus } from './agentFocusStore'
+import { productAgentIds } from './productAgents.ts'
 import { invoke } from '@tauri-apps/api/core'
 import { provider } from './providers/driver'
 import { copyToClipboard } from './clipboard'
@@ -299,7 +301,7 @@ function MacAgentCard({ row, status, host, local, admitted, offline, task, waiti
     : wrongType ? change(true)
     : exhausted || (verified && status.run === '可运行') ? (
       <button tabIndex={0} type="button" className="primary"
-        onClick={() => window.dispatchEvent(new Event('libravion:open-quota'))}>查看额度</button>
+        onClick={() => window.dispatchEvent(new CustomEvent('libravion:open-quota', { detail: row.id }))}>查看额度</button>
     ) : action('read', active === 'read' ? '正在读取…' : READ_CODEX_LABEL, !canUse || status.lockRead, true)
 
   return (
@@ -409,6 +411,14 @@ export function AgentAccountCenter(props: AgentAccountCenterProps) {
   const [notice, setNotice] = useState('')
   const [macTask, setMacTask] = useState<MacTask | null>(null)
   const [noticeAgent, setNoticeAgent] = useState<AccountAgentId>('codex')
+  // "查看原因" is pressed on one agent; the note belongs to that agent.
+  const focus = useSyncExternalStore(subscribeAgentFocus, peekAgentFocus)
+  useEffect(() => {
+    const id = focus?.agentId
+    if (id && (productAgentIds as readonly string[]).includes(id)) {
+      setNoticeAgent(id as AccountAgentId)
+    }
+  }, [focus?.nonce])
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
 
   const offline = hostUnavailable(props, authSnapshot) || props.macEnvironment?.report?.offline === true
