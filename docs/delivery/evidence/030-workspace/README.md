@@ -22,3 +22,14 @@
 
 - `daily-scenarios-report.json` —— 日用场景门禁的每一项读数。
 - `ws03b-audit-report.json` —— Chromium 视觉矩阵的截图清单与对比度读数。
+
+## 工作区界面（新增门禁 `harness/studio-workspace-check.mjs`）
+
+| 文件 | 界面 | 门禁查的是什么 |
+| --- | --- | --- |
+| `studio-preview-pdf.png` | PDF 预览 | 文本层被读出来，页数写清楚 |
+| `studio-preview-png.png` | 图片预览 | 本地图片被画出来 |
+| `studio-guard-unquoted-attachment.png` | 关闭标签前先问 | 没人引用的附件不会被静默丢掉 |
+| `studio-tabs-after-restart.png` | 重启后的标签 | 标签清单回来了，标签里的东西照实说「待重开」 |
+
+`studio-workspace-report.json` —— 这道门禁的每一项读数（十项：六种文件的预览、一种读不了的文件、标签标记、关闭前的询问、重启后的标签）。
