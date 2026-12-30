@@ -1,6 +1,6 @@
 # Third-Party Notices
 
-> **Repository license notice:** This file records third-party components, adapted upstream references, and separately licensed assets only. It does **not** activate a repository-wide license for Libravion. The maintainer (`@waynewayne893`) has selected **Apache License, Version 2.0** as the target license; candidate texts are staged under [`docs/open-source/candidates/`](docs/open-source/candidates/README.md) and remain inactive until formally promoted to the repository root `LICENSE`.
+> **Repository license notice:** Libravion itself is licensed under the **[Apache License, Version 2.0](LICENSE)** (`Copyright 2026 Brant Wayne (waynewayne893) and Libravion Contributors`; see [NOTICE](NOTICE)). This file records third-party components, adapted upstream references, and separately licensed assets, which remain governed by their own original licenses.
 
 **Inventory baseline:** Libravion `0.2.0` release candidate ([PR #74](https://github.com/waynewayne893/Libravion/pull/74), branch `integration/final-personal-release`, commit `94a86ce7f529ac428bc7abece3b6b9b9374fe622`, SBOM `docs/open-source/sbom.cdx.json` with **653** locked components: 113 npm + 540 Cargo). Current `main` remains the public documentation baseline.
 
@@ -51,7 +51,7 @@ Libravion `0.2.0` bundles 20 `.woff2` math font files from `katex@0.19.4` / `kat
 ## 4. Original Project Icons & Brand Assets
 
 - **Icons & design graphics (`apps/desktop/src-tauri/icons/`, `docs/assets/`):** Maintainer-confirmed original Libravion assets (`Human-confirmed`).
-- **Trademark boundary:** Original asset ownership does not grant trademark licensing. Under Section 6 of the target Apache License, Version 2.0, the "Libravion" name, icons, logos, and brand marks are excluded from open-source trademark rights. Any newly added third-party icons or fonts in future releases must be verified incrementally before distribution.
+- **Trademark boundary:** Original asset ownership does not grant trademark licensing. Under Section 6 of the [Apache License, Version 2.0](LICENSE), the "Libravion" name, icons, logos, and brand marks are excluded from open-source trademark rights. Any newly added third-party icons or fonts in future releases must be verified incrementally before distribution.
 
 ## 5. Adapted References & External Tools (Not Bundled)
 
@@ -134,7 +134,7 @@ SOFTWARE.
 
 ## 7. Open Compliance Items Before Public Release Distribution
 
-1. **Repository license activation:** Complete written confirmation from `@kody1126` and record attribution for the 4 `Libravion Contributor` commits on [Issue #75](https://github.com/waynewayne893/Libravion/issues/75), then await explicit maintainer approval before promoting [`docs/open-source/candidates/LICENSE.APACHE-2.0.candidate`](docs/open-source/candidates/LICENSE.APACHE-2.0.candidate) to root `LICENSE`.
+1. **Parallel contributor record & manifest sync:** Complete written confirmation from `@kody1126` and record attribution for the 4 `Libravion Contributor` commits in parallel on [Issue #75](https://github.com/waynewayne893/Libravion/issues/75), and synchronize `license` metadata fields in `package.json`, `apps/desktop/package.json`, and `apps/desktop/src-tauri/Cargo.toml` to `"Apache-2.0"` during `0.2.0` `main` convergence.
 2. **Upstream license-file fetch for 3 platform crates:** Retrieve and archive official upstream `LICENSE`/copyright notices from matching release tags for `objc2-app-kit@0.3.2`, `objc2-foundation@0.3.2`, and `webview2-com@0.39.1` before public binary distribution.
 3. **Codex official binary/helper boundary:** Verify rights, bundled helper notices, and provider terms separately before redistributing any external Codex binary package; source `Apache-2.0` licensing does not establish binary redistribution clearance.
 4. **Release-bound SBOM & artifact synchronization:** At `0.2.0` `main` convergence, regenerate and verify target-specific macOS/Windows inventories, `docs/open-source/sbom.cdx.json`, `Notices/`, `LICENSE`, `NOTICE`, and `THIRD_PARTY_NOTICES.md` against the exact frozen release Commit SHA.

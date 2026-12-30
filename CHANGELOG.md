@@ -4,8 +4,8 @@ All notable changes to Libravion will be documented in this file. The format fol
 
 ## [Unreleased]
 
-### Governance & Open-Source Readiness (`docs/open-source-readiness`, draft preparation)
-- Staged verbatim official **Apache License, Version 2.0** candidate text and candidate `NOTICE` under [`docs/open-source/candidates/`](docs/open-source/candidates/README.md) (selected by maintainer; **not yet promoted to root `LICENSE` or activated**).
+### Governance & Open-Source Release (`docs/open-source-readiness`)
+- Adopted the official verbatim **[Apache License, Version 2.0](LICENSE)** and **[NOTICE](NOTICE)** at the repository root (`Copyright 2026 Brant Wayne (waynewayne893) and Libravion Contributors`).
 - Added [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), [GOVERNANCE.md](GOVERNANCE.md), [CHANGELOG.md](CHANGELOG.md), [docs/BUILD-AND-INSTALL.md](docs/BUILD-AND-INSTALL.md), PR/Issue templates, and P2 release/convergence templates.
 - Reconciled [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) with the `0.2.0` 653-component SBOM inventory while preserving PR #67 README content and existing provenance records.
 - Removed unrelated `notes/ai-side-hustle-threads-summary.md` from the governance branch (history sensitivity check found no secrets or PII).

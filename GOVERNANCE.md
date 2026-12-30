@@ -1,6 +1,6 @@
 # Project Governance
 
-Libravion is currently maintained as a **maintainer-led project** preparing for formal Apache-2.0 open-source release, with explicit human approval gates for high-impact decisions.
+Libravion is currently maintained as a **maintainer-led open-source project** licensed under the **[Apache License, Version 2.0](LICENSE)**, with explicit human approval gates for high-impact decisions.
 
 ## Roles
 
@@ -13,7 +13,7 @@ Libravion is currently maintained as a **maintainer-led project** preparing for 
 
 The following actions are never automated and always require explicit Human approval:
 
-1. Activating, promoting, or changing the repository's open-source license or `NOTICE` (Apache-2.0 is selected as the target license; candidate texts are staged under [`docs/open-source/candidates/`](docs/open-source/candidates/README.md) and are not yet active).
+1. Changing the repository's open-source license ([LICENSE](LICENSE)) or attribution notice ([NOTICE](NOTICE)).
 2. Merging into `main` or publishing a public GitHub Release / Tag.
 3. Invoking signing keys (`mac-preview-signing` environment) or switching production update channels.
 4. Admitting new execution privileges (e.g., enabling `ControlledWorkspaceWrite`, `ControlledToolExecution`, or `REVIEWED_HUMAN_PTY`).
@@ -21,7 +21,7 @@ The following actions are never automated and always require explicit Human appr
 
 ## Brand & Trademark Stewardship
 
-The original Libravion icons, logos, and design assets are maintainer-confirmed original assets. Under Section 6 of the target Apache License, Version 2.0, open-source code licensing does **not** grant permission to use the "Libravion" name, icons, logos, or brand marks as trademarks or to imply official endorsement. See [`docs/open-source/candidates/NOTICE.candidate`](docs/open-source/candidates/NOTICE.candidate) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+The original Libravion icons, logos, and design assets are maintainer-confirmed original assets. Under Section 6 of the [Apache License, Version 2.0](LICENSE), open-source code licensing does **not** grant permission to use the "Libravion" name, icons, logos, or brand marks as trademarks or to imply official endorsement. See [NOTICE](NOTICE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## Transparency & Evidence Standard
 

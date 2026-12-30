@@ -25,6 +25,7 @@
   <a href="GOVERNANCE.md">Governance</a> ·
   <a href="CHANGELOG.md">Changelog</a> ·
   <a href="THIRD_PARTY_NOTICES.md">Third-Party Notices</a> ·
+  <a href="LICENSE">License</a> ·
   <a href="https://github.com/waynewayne893/Libravion/issues/49">Development status</a> ·
   <a href="docs/architecture/master-blueprint.md">Architecture</a>
 </p>
@@ -168,7 +169,7 @@ Use Node.js 24/npm and Rust, with the native platform toolchain: Apple Silicon a
 - Discuss proposals or reproducible issues in [Issues](https://github.com/waynewayne893/Libravion/issues) first; include OS, build/commit, expected and actual behavior, and sanitized evidence.
 - Follow [engineering rules](AGENTS.md) and the appropriate [issue template](https://github.com/waynewayne893/Libravion/issues/new/choose) (including the internal [task template](.github/ISSUE_TEMPLATE/engineering-task.md)). Use a focused branch and PR with regression evidence. Do not expose credentials, private histories or personal data.
 - Report security concerns privately following [SECURITY.md](SECURITY.md) before public disclosure; do not post exploit details in general issues.
-- The repository is publicly visible, but **no repository-wide license is active yet**. Public visibility does not grant open-source redistribution rights. The maintainer (`@waynewayne893`) has selected **Apache License, Version 2.0** as the target license for formal open-source release; the verbatim official candidate text and candidate `NOTICE` are staged for review under [`docs/open-source/candidates/`](docs/open-source/candidates/README.md) and will take effect only after written contributor confirmation ([Issue #75](https://github.com/waynewayne893/Libravion/issues/75)) and explicit maintainer promotion to repository root `LICENSE`.
+- Libravion is licensed under the **[Apache License, Version 2.0](LICENSE)** (`Copyright 2026 Brant Wayne (waynewayne893) and Libravion Contributors`; see [NOTICE](NOTICE)). Written confirmation of historical contributions is tracked in parallel in [Issue #75](https://github.com/waynewayne893/Libravion/issues/75).
 - Original Libravion icons and brand marks are maintainer-confirmed original assets; trademark and brand use are outside Apache-2.0 (Section 6). Third-party components retain their respective original licenses; see [third-party notices](THIRD_PARTY_NOTICES.md) and [Acknowledgements](ACKNOWLEDGEMENTS.md).
 
 ## Acknowledgements

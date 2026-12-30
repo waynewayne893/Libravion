@@ -43,8 +43,8 @@ python3 -m unittest apps/desktop/scripts/test-oss-compliance.py
 
 ## Licensing & Contribution Terms
 
-- **Target repository license (not yet active):** The maintainer (`@waynewayne893`) has selected **Apache License, Version 2.0** as the target license for formal open-source release. Candidate texts are staged under [`docs/open-source/candidates/`](docs/open-source/candidates/README.md) and do not take effect until formally promoted to the repository root `LICENSE`.
-- **Inbound = Outbound (effective upon formal `LICENSE` adoption):** By submitting a Pull Request to this repository, you confirm that you have the right to contribute the work and agree that your contribution will be licensed under the repository's primary open-source license (**Apache License, Version 2.0**).
+- **Repository license (Apache-2.0):** Libravion is licensed under the **[Apache License, Version 2.0](LICENSE)** (`Copyright 2026 Brant Wayne (waynewayne893) and Libravion Contributors`; see [NOTICE](NOTICE)).
+- **Inbound = Outbound:** By submitting a Pull Request to this repository, you confirm that you have the right to contribute the work and agree that your contribution is licensed under the **Apache License, Version 2.0**.
 - **Developer Certificate of Origin (DCO) recommended:** Contributors are encouraged to sign off commits (`git commit -s`) to record authorship clearly.
 - **AI-assisted contributions:** AI coding tools may be used to assist implementation, testing, or documentation, provided a human contributor reviews, verifies, and takes responsibility for the submitted changes and licensing compliance.
 
