@@ -128,9 +128,9 @@ test('the shell controls share one hit area, radius and type scale; the dock and
   assert.match(link, /margin:\s*-3px -2px/)
   const brand = declarations('.alpha2 .alpha2-brand-button')
   assert.match(brand, /min-height:\s*30px/)
-  assert.match(brand, /border-radius:\s*var\(--radius-sm\)/)
+  assert.match(brand, /border-radius:\s*var\(--lr-radius-md\)/)
   const radius = declarations('.alpha2 :is(.icon, .primary, .control-link):not(.alpha2-agent-dock *, .alpha2-composer *)')
-  assert.match(radius, /border-radius:\s*var\(--radius-sm\)/)
+  assert.match(radius, /border-radius:\s*var\(--lr-radius-md\)/)
   assert.match(declarations('.alpha2 .alpha2-inbox-badge'), /font-size:\s*var\(--lr-type-11\)/)
   assert.match(declarations('.alpha2 :is(.alpha2-drawer, .alpha2-palette) :is(.alpha2-risk-badge, .alpha2-activity-risk, .alpha2-activity-card-foot)'), /font-size:\s*var\(--lr-type-11\)/)
   // The rule reads the scale, and the scale still means 11px.
