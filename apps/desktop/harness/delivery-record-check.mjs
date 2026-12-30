@@ -27,6 +27,12 @@ const git = (...args) => execFileSync('git', args, { cwd: repoRoot, encoding: 'u
 // 1. the record names the base it was built on
 assert.ok(record.includes(BASE), 'the record names the base it was built on: ' + BASE)
 
+// 1b. the fixed commit and tree the record names are on this branch
+const fixed = record.match(/本线产品实现（本文档所在提交之前） \| `([0-9a-f]{40})` \| `([0-9a-f]{40})`/)
+assert.ok(fixed, 'the record names the fixed commit and tree of the product work')
+assert.ok(git('merge-base', '--is-ancestor', fixed[1], 'HEAD') === '', 'the fixed commit is on the branch')
+assert.equal(git('rev-parse', fixed[1] + '^{tree}'), fixed[2], 'the tree the record names is the tree of that commit')
+
 // 2. the number of product commits the record claims. The count is of the
 // commits that touch the product, so committing the record itself does not
 // move it.
