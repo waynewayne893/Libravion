@@ -9,8 +9,11 @@ import {
   type AgentCapabilityManifest,
   type AgentId,
 } from './agentCapability.ts'
+import { AGENT_STATUS_WORDS as STATUS } from './agentStatusWords.ts'
 import {
   buildAccountRows,
+  LOGIN_STATE_LABELS,
+  QUOTA_STATE_LABELS,
   type AccountAgentId,
   type AccountRow,
   type AgentAuthSnapshot,
@@ -61,7 +64,7 @@ export type QuickStatus = {
 // names of the fields travel with them: a reader of the chip alone has to
 // know what "未读取" is about.
 export function agentStatusDetail(status: QuickStatus): string {
-  const account = status.accountLabel === '已登录' ? '上次核对时已登录' : status.accountLabel
+  const account = status.accountLabel === LOGIN_STATE_LABELS.signed_in ? '上次核对时已登录' : status.accountLabel
   return `连接${status.connectionLabel}，账号${account}，额度${status.quotaLabel}，${status.tasks.label}`
 }
 
@@ -156,24 +159,24 @@ export function buildQuickStatuses(input: QuickStatusInput): Partial<Record<Agen
       (hostKey ? input.preview?.agents?.[hostKey]?.safeToStart !== true
         : !input.accountHost?.codexRuntime?.connected && mac !== 'enabled')
     const local = warning ? [warning.label, warning.reason] : !macGate ? null
-      : manifest.agentId !== 'codex' ? ['连接未开放', '可在「Agent 与账户」核对本机安装。']
-      : mac === 'available' ? ['可连接', '已核验独立安装，连接后可登录并查看额度。']
-      : mac === 'connecting' ? ['正在连接', '请在系统提示中确认。']
-      : mac === 'unverified' ? ['待核验', '请在「Agent 与账户」选择本机 Codex，核验版本和签名。']
-      : mac === 'missing' ? ['需要安装', '请在「Agent 与账户」查看安装指引。']
-      : mac === 'rejected' ? ['需要修复', '未能核验安装，请在「Agent 与账户」查看修复指引。']
-      : ['未连接', '请在「Agent 与账户」核对连接条件。']
+      : manifest.agentId !== 'codex' ? [STATUS.unavailable, '可在「Agent 与账户」核对本机安装。']
+      : mac === 'available' ? [STATUS.connectable, '已核验独立安装，连接后可登录并查看额度。']
+      : mac === 'connecting' ? [STATUS.connecting, '请在系统提示中确认。']
+      : mac === 'unverified' ? [STATUS.pending, '请在「Agent 与账户」选择本机 Codex，核验版本和签名。']
+      : mac === 'missing' ? [STATUS.needsInstall, '请在「Agent 与账户」查看安装指引。']
+      : mac === 'rejected' ? [STATUS.needsRepair, '未能核验安装，请在「Agent 与账户」查看修复指引。']
+      : [STATUS.disconnected, '请在「Agent 与账户」核对连接条件。']
     result[manifest.agentId] = {
       agentId: manifest.agentId,
       displayName: manifest.displayName,
-      connectionLabel: local?.[0] ?? (shared ? evidence?.connection ?? '未知' : status.label),
+      connectionLabel: local?.[0] ?? (shared ? evidence?.connection ?? '未知' : status.connection),
       connectionTone: warning ? 'is-blocked' : local ? 'is-idle' : shared && status.tone === 'is-ready' ? 'is-idle' : status.tone,
       connectionReason: local?.[1] ?? (shared ? evidence?.reason ?? status.reason : status.reason),
-      accountLabel: historical ? '未确认登录' : row?.login.label ?? '未接入',
+      accountLabel: historical ? LOGIN_STATE_LABELS.unconfirmed : row?.login.label ?? LOGIN_STATE_LABELS.not_integrated,
       accountDetail: historical ? '上次记录无法证明当前连接的授权与计费。' : row ? accountDetail(row) : '暂未接入此 Agent。',
       accountTone: historical ? 'is-idle' : row?.login.tone ?? 'is-idle',
       billingLabel: historical ? '未知' : row?.billing.label ?? '未知',
-      quotaLabel: historical ? '未知' : row?.quota.label ?? '未接入',
+      quotaLabel: historical ? '未知' : row?.quota.label ?? QUOTA_STATE_LABELS.not_integrated,
       quotaLines: historical ? [] : row?.lines ?? [],
       quotaTone: historical ? 'is-idle' : row?.quota.tone ?? 'is-idle',
       readAt: manifest.agentId === 'codex' ? input.snapshot?.readAt ?? null : null,

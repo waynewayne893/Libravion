@@ -1,6 +1,7 @@
 import { grokRuntimeVerified } from './productAgents.ts'
 import type { AgentCapabilityManifest } from './agentCapability'
 import { PREVIEW_STORAGE_NOTICE, type PreviewSnapshot } from './nativePreviewModel.ts'
+import { AGENT_STATUS_WORDS as STATUS } from './agentStatusWords.ts'
 import {
   agentReadiness, authAgentKeyFor, codexUsageLines, GROK_IDENTITY_UNKNOWN, formatStamp, isStale,
   type AccountRow, type AgentAuthSnapshot, type CodexAccountSnapshot, type RuntimeEvidence,
@@ -38,7 +39,7 @@ export function describeConnection(row: AccountRow, host: AccountHost, auth: Age
     return {
       installation: cli ? '已发现 CLI' : !offline && state?.install?.ideDetected ? '已安装编辑器' : '未知',
       discovered: cli ? '可发现' : '未知',
-      connection: handshake ? '已握手' : verified && state?.connecting ? '正在连接' : '未知',
+      connection: handshake ? STATUS.handshakeOnly : verified && state?.connecting ? STATUS.connecting : '未知',
       authorization: '未知', run: '受限',
       reason: preview?.storeError ? PREVIEW_STORAGE_NOTICE : offline ? null : handshake ? GROK_IDENTITY_UNKNOWN : '尚未核实旧版运行时与登录身份。',
       historical: auth?.agents['cursor-agent']?.auth?.status === 'signedIn',
@@ -62,8 +63,8 @@ export function describeConnection(row: AccountRow, host: AccountHost, auth: Age
   const available = codex ? host.codexDiscovered : install?.available
   const discovered = observedLabel(available, '可发现', '未发现')
   const connected = codex ? runtime?.connected : state?.connected
-  const connection = state?.connecting ? '正在连接'
-    : observedLabel(connected, '已连接', '未连接')
+  const connection = state?.connecting ? STATUS.connecting
+    : observedLabel(connected, STATUS.connected, STATUS.disconnected)
   const readiness = agentReadiness(row.id, runtime, snapshot, auth, preview, nowMs, host.activeProjectId)
   const entry = auth?.agents[authAgentKeyFor(row.id)]
   const isolation = install?.isolation as { safe?: boolean } | undefined
@@ -94,7 +95,8 @@ export function describeConnection(row: AccountRow, host: AccountHost, auth: Age
     manifest.models.length > 0
   const run = offline ? '受限' : missing ? '未知'
     : restricted ? '受限' : busy ? '忙碌' : runnable ? '可运行' :
-    connected === false || readiness.auth === 'signedOut' || readiness.quota === 'exhausted' ? '暂不可用' : '未知'
+    connected === false || readiness.auth === 'signedOut' || readiness.quota === 'exhausted'
+      ? STATUS.unavailable : '未知'
   const reason = !codex && preview?.storeError ? PREVIEW_STORAGE_NOTICE
     : offline ? null
     : !codex && !state ? '尚未取得本机检测结果。'

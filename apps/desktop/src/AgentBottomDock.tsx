@@ -6,7 +6,7 @@ import { nativeMac } from './appearance'
 import { presentAgentStatus, type AgentCapabilityManifest } from './agentCapability'
 import { peekAgentAuth, peekCodexSnapshot, subscribeAgentAuth, subscribeCodexSnapshot } from './agentAccountStore'
 import { agentStatusDetail, buildQuickStatuses, type QuickStatusInput } from './quickStatusModel'
-import { formatStamp, isStale } from './agentAccountModel'
+import { formatStamp, isStale, LOGIN_STATE_LABELS } from './agentAccountModel'
 import { FloatingPanel } from './floatingLayer'
 import { composerPlatform } from './composerShortcutModel'
 import type { PreviewSnapshot } from './nativePreviewModel'
@@ -218,11 +218,12 @@ export function AgentBottomDock({
             {quick.connectionReason && <p className="alpha2-agent-popover-reason">{quick.connectionReason}</p>}
             <div className="alpha2-agent-popover-grid">
               <div><small>连接</small><span>{quick.connectionLabel}</span></div>
-              <div><small>账号{quick.accountLabel === '已登录' && '（上次核对）'}</small><span>{quick.accountLabel}</span></div>
+              <div><small>账号{quick.accountLabel === LOGIN_STATE_LABELS.signed_in && '（上次核对）'}</small><span>{quick.accountLabel}</span></div>
               <div><small>额度</small><span>{quick.quotaLabel}</span></div>
               <div><small>任务</small><span>{quick.tasks.label}</span></div>
             </div>
-            {quick.accountDetail && !['未确认登录', '未接入'].includes(quick.accountLabel) &&
+            {quick.accountDetail &&
+              ![LOGIN_STATE_LABELS.unconfirmed, LOGIN_STATE_LABELS.not_integrated].includes(quick.accountLabel) &&
               <p className="alpha2-agent-quick-detail">{quick.accountDetail}</p>}
             {quick.readAt != null && (
               <p className="alpha2-agent-quick-detail">

@@ -2,6 +2,7 @@ import type { AccountAgentId } from './agentAccountModel'
 import type { AccountHost, describeConnection } from './accountConnection'
 import { currentPreviewRuntime, type PreviewAgent, type PreviewAgentState } from './nativePreviewModel.ts'
 import { grokRuntimeVerified } from './productAgents.ts'
+import { AGENT_STATUS_WORDS as STATUS } from './agentStatusWords.ts'
 
 export type ProjectHistory = {
   id: number
@@ -85,7 +86,8 @@ export function macClientFacts(id: AccountAgentId, status: ReturnType<typeof des
     ['本机运行', permitted ? '已许可' : '未确认许可'],
     ['厂商账户', connected && live?.loginAtConnect === true && account === '待核对' && id !== 'grok-build'
       ? '连接时已登录 · 订阅待核对' : account],
-    ['连接', connected ? personal ? '已连接' : '仅已握手' : state?.connecting ? '连接中' : '未确认连接'],
+    ['连接', connected ? personal ? STATUS.connected : STATUS.handshakeOnly
+      : state?.connecting ? STATUS.connecting : STATUS.pending],
     ['对话', chat],
     ['当前项目', localHistory(project, agent, host, live, canSubmit && !host.previewBusy)],
     ['人工交接', handoff],
