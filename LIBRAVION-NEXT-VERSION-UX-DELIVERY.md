@@ -94,6 +94,7 @@
 | macOS 原生矩阵 | `harness/webkit-matrix.mjs` | 23/23 状态通过（dpr=2，溢出 0，滚动条占位 0） |
 | 视觉矩阵 | `harness/visual-matrix.mjs` | 0 问题 |
 | 门禁自证 | 故障注入 | 表格单元格、账户说明、面板标题、方向键、芯片状态色分别注入后整轮变红，撤销后恢复 |
+| 门禁可重复 | 同一棵树连跑两次 | 72 组读数逐项比对，零差异 |
 
 ## 5. 界面覆盖与读数（22 个产品界面 × 深浅 = 44 组，另有 AGY 拓扑隔离面 2 组 = 46 组读数；表中 23 行，最后一行是拓扑）
 
@@ -140,6 +141,8 @@
 
 ## 7. 日用场景的覆盖映射与已知限制（这是覆盖映射，不是端到端验证）
 
+**这一节要直说：目标里的十项日用场景，本轮只把其中两项做成了可运行的验收（日常路径、跨启动恢复），其余八项仍然是覆盖映射，没有端到端跑过。** 真实 Provider 能力不足的那些项（学术往返、跨 Agent 真实交接、Skill 与 MCP 实际使用、GitHub 实际查询、退出与更新）都需要真机与授权。
+
 | 场景 | 本轮覆盖到的界面与判据 | 仍未验证 |
 | --- | --- | --- |
 | 学术研究与论文写作 | 公式排版与金额区分的判据、Markdown/代码/表格、长对话阅读位置 | 真实 Provider 的往返未验 |
@@ -180,7 +183,7 @@
 ## 9. 复核方式
 
 ```sh
-candidate=5bce5c7453bbd7a24895c522e91f56ba4f5d983e
+candidate=$(git rev-parse HEAD)
 baseline=f772196353ff0be7cd2d77b36183d63671ed4c27
 git rev-parse "$candidate^{tree}" "$candidate:apps/desktop"
 git diff --stat "$baseline" "$candidate" -- apps/desktop/src apps/desktop/harness
