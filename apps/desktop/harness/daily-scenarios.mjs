@@ -1548,6 +1548,115 @@ try {
   assert.equal(closed.closed, true, 'Escape closes the search')
   assert.equal(closed.focused, true, 'closing gives the focus back')
 
+  // ---- 16. Archive a project and bring it back -------------------------
+  // A project is put away, not thrown away: its sessions, its folders and
+  // its grants stay, and it can be taken out again.
+  await send('Page.navigate', { url: origin + '/harness/index.html?view=session&project=1' })
+  await waitForSelector('.alpha2-project-row', 'the sidebar')
+  await sleep(900)
+  const openedProject = await evalJson([
+    '(() => {',
+    '  const p = [...document.querySelectorAll(".alpha2-project-row")].find(x => (x.getAttribute("title") || "").includes("Libravion"));',
+    '  if (p) p.click();',
+    '  return !!p;',
+    '})()',
+  ].join('\n'))
+  await sleep(1400)
+  const archiveOffered = await evalJson([
+    '(() => {',
+    '  const b = [...document.querySelectorAll("button")].find(x => (x.textContent || "").trim() === "归档项目");',
+    '  if (b) b.click();',
+    '  return !!b;',
+    '})()',
+  ].join('\n'))
+  await sleep(600)
+  const projectArchiveNote = await evalJson([
+    '(() => {',
+    '  const s = [...document.querySelectorAll("small")].find(x => (x.textContent || "").includes("已归档项目"));',
+    '  return s ? (s.textContent || "").trim() : null;',
+    '})()',
+  ].join('\n'))
+  const archivedProject = await evalJson([
+    '(() => {',
+    '  const b = [...document.querySelectorAll("button")].find(x => (x.textContent || "").trim() === "确认归档项目");',
+    '  if (!b || b.disabled) return false;',
+    '  b.click();',
+    '  return true;',
+    '})()',
+  ].join('\n'))
+  await sleep(1600)
+  const TREE_PROBE = [
+    '(() => {',
+    '  const rows = [...document.querySelectorAll(".alpha2-project-row")].filter(r => r.getBoundingClientRect().width > 0)',
+    '    .map(r => ({ title: r.getAttribute("title") || "", text: (r.innerText || "").trim(), inArchive: !!r.closest(".project-archive-group") }));',
+    '  const sessions = [...document.querySelectorAll(".alpha2-session-row")].filter(r => r.getBoundingClientRect().width > 0)',
+    '    .map(r => (r.innerText || "").trim());',
+    '  return {',
+    '    rows,',
+    '    sessions,',
+    '    hasArchivedGroup: rows.some(r => r.text.includes("已归档项目")),',
+    '    hasActiveProject: rows.some(r => r.title.includes("Libravion") && !r.inArchive),',
+    '    archivedProject: rows.some(r => r.title.includes("Libravion") && r.inArchive),',
+    '  };',
+    '})()',
+  ].join('\n')
+  const afterProjectArchive = await evalJson(TREE_PROBE)
+  // Open the archive group and the project inside it.
+  const expanded = await evalJson([
+    '(() => {',
+    '  const b = [...document.querySelectorAll(".alpha2-project-row")].find(x => (x.innerText || "").includes("已归档项目"));',
+    '  return b ? b.getAttribute("aria-expanded") === "true" : false;',
+    '})()',
+  ].join('\n'))
+  await sleep(800)
+  const openedArchived = await evalJson([
+    '(() => {',
+    '  const p = [...document.querySelectorAll(".alpha2-project-row")].find(x =>',
+    '    (x.getAttribute("title") || "").includes("Libravion") && x.getBoundingClientRect().width > 0);',
+    '  if (p) p.click();',
+    '  return !!p;',
+    '})()',
+  ].join('\n'))
+  await sleep(1400)
+  const restoreOffered = await evalJson([
+    '(() => {',
+    '  const b = [...document.querySelectorAll("button")].find(x => (x.textContent || "").trim() === "恢复项目");',
+    '  const s = [...document.querySelectorAll("small")].find(x => (x.textContent || "").includes("项目已归档"));',
+    '  return { present: !!b, note: s ? (s.textContent || "").trim() : null };',
+    '})()',
+  ].join('\n'))
+  const restoredProject = await evalJson([
+    '(() => {',
+    '  const b = [...document.querySelectorAll("button")].find(x => (x.textContent || "").trim() === "恢复项目");',
+    '  if (!b || b.disabled) return false;',
+    '  b.click();',
+    '  return true;',
+    '})()',
+  ].join('\n'))
+  await sleep(1600)
+  const afterProjectRestore = await evalJson(TREE_PROBE)
+  await snap('19-project-archive')
+
+  report.checks.projectArchive = {
+    openedProject, archiveOffered, projectArchiveNote, archivedProject, afterProjectArchive,
+    expanded, openedArchived, restoreOffered, restoredProject, afterProjectRestore,
+  }
+  console.log('project archive', JSON.stringify(report.checks.projectArchive))
+
+  assert.equal(openedProject, true, 'the project opens')
+  assert.equal(archiveOffered, true, 'a project can be archivedProject')
+  assert.ok((projectArchiveNote || '').includes('保留会话、文件夹和授权'), 'the archive says what is kept')
+  assert.equal(archivedProject, true, 'the archive can be confirmed')
+  assert.equal(afterProjectArchive.hasArchivedGroup, true, 'the archive group appears')
+  assert.equal(afterProjectArchive.archivedProject, true, 'the project moves into the archive')
+  assert.equal(afterProjectArchive.hasActiveProject, false, 'it is no longer an active project')
+  assert.equal(expanded, true, 'the archive group is open, so the project stays visible')
+  assert.equal(openedArchived, true, 'the archivedProject project can still be opened')
+  assert.equal(restoreOffered.present, true, 'it can be restoredProject')
+  assert.ok((restoreOffered.note || '').includes('仍可打开原有会话'), 'the archivedProject project says its sessions are still there')
+  assert.equal(restoredProject, true, 'the restore can be confirmed')
+  assert.equal(afterProjectRestore.hasActiveProject, true, 'it is back in the active list')
+
   writeFileSync(path.join(outDir, 'daily-scenarios-report.json'), JSON.stringify(report, null, 2))
   console.log('daily scenarios: ' + report.screenshots.length + ' screenshots, every check passed')
 } catch (error) {

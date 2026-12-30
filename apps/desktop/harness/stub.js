@@ -244,8 +244,11 @@ const rememberedProject = (() => {
 const workspace = {
   project: rememberedProject,
   projects: [
-    { id: 1, name: LONG_NAMES ? LONG_PROJECT_NAME : 'Libravion' },
-    { id: 2, name: 'Q1 个人研究笔记' },
+    // Dev-only: the filing evidence of a project. The real host reports
+    // whether a project is archived and a revision that moves with it; the
+    // interface refuses to archive a project whose evidence is missing.
+    { id: 1, name: LONG_NAMES ? LONG_PROJECT_NAME : 'Libravion', archived: false, archiveRevision: 0 },
+    { id: 2, name: 'Q1 个人研究笔记', archived: false, archiveRevision: 0 },
   ],
   session: 11,
   sessions: [
@@ -710,6 +713,14 @@ function applyEdit(edit) {
     workspace.project = edit.project ?? null
     workspace.session = id
     try { localStorage.setItem(HOST_PROJECT_KEY, String(workspace.project ?? '')) } catch (error) { /* the host keeps it in memory */ }
+  }
+  if (edit.kind === 'projectArchive') {
+    const project = workspace.projects.find(item => item.id === Number(edit.id))
+    if (!project) throw '未找到该项目。'
+    if (project.name !== edit.expectedName) throw '项目已变化，请重新打开后再试。'
+    if (project.archiveRevision !== edit.expectedRevision) throw '项目已变化，请重新打开后再试。'
+    project.archived = edit.archived === true
+    project.archiveRevision = edit.expectedRevision + 1
   }
   if (edit.kind === 'renameSession') {
     const id = Number(edit.id)

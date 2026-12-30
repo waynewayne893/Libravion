@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-30T17:29:30.763Z",
+  "generatedAt": "2026-12-30T17:47:48.689Z",
   "engine": "Chromium headless (CDP); NOT WKWebView, NOT WebView2",
   "browser": "Chrome/159.0.8154.113",
   "node": "v24.24.0",
@@ -504,6 +504,78 @@
         "closed": true,
         "focused": true
       }
+    },
+    "projectArchive": {
+      "openedProject": true,
+      "archiveOffered": true,
+      "projectArchiveNote": "项目将移入侧栏的「已归档项目」。保留会话、文件夹和授权，任务仍可在活动中查看。",
+      "archivedProject": true,
+      "afterProjectArchive": {
+        "rows": [
+          {
+            "title": "独立会话",
+            "text": "独立会话",
+            "inArchive": false
+          },
+          {
+            "title": "Q1 个人研究笔记",
+            "text": "Q1 个人研究笔记",
+            "inArchive": false
+          },
+          {
+            "title": "",
+            "text": "已归档项目\n1",
+            "inArchive": true
+          },
+          {
+            "title": "Libravion",
+            "text": "Libravion",
+            "inArchive": true
+          }
+        ],
+        "sessions": [
+          "DS\nDeepSeek Harness\nDeepSeek Harness 跨厂商对话协议对比\n（需要你处理）",
+          "CX\nCodex\n梳理 Alpha.2 统一工作台边界\n（空闲）",
+          "CX\nCodex\n审阅接口契约设计\n（空闲）"
+        ],
+        "hasArchivedGroup": true,
+        "hasActiveProject": false,
+        "archivedProject": true
+      },
+      "expanded": true,
+      "openedArchived": true,
+      "restoreOffered": {
+        "present": true,
+        "note": "项目已归档，仍可打开原有会话。"
+      },
+      "restoredProject": true,
+      "afterProjectRestore": {
+        "rows": [
+          {
+            "title": "独立会话",
+            "text": "独立会话",
+            "inArchive": false
+          },
+          {
+            "title": "Libravion",
+            "text": "Libravion",
+            "inArchive": false
+          },
+          {
+            "title": "Q1 个人研究笔记",
+            "text": "Q1 个人研究笔记",
+            "inArchive": false
+          }
+        ],
+        "sessions": [
+          "DS\nDeepSeek Harness\nDeepSeek Harness 跨厂商对话协议对比\n（需要你处理）",
+          "CX\nCodex\n梳理 Alpha.2 统一工作台边界\n（空闲）",
+          "CX\nCodex\n审阅接口契约设计\n（空闲）"
+        ],
+        "hasArchivedGroup": false,
+        "hasActiveProject": true,
+        "archivedProject": false
+      }
     }
   },
   "screenshots": [
@@ -524,6 +596,7 @@
     "15-settings-wording.png",
     "16-session-rename-archive.png",
     "17-github-card.png",
-    "18-conversation-find.png"
+    "18-conversation-find.png",
+    "19-project-archive.png"
   ]
 }
