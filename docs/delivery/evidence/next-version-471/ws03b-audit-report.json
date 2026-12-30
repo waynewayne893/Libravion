@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-30T02:22:09.397Z",
+  "generatedAt": "2026-12-30T03:30:35.915Z",
   "engine": "Chromium headless (CDP over offline synthetic IPC; NOT WKWebView, NOT WebView2)",
   "browser": "Chrome/159.0.8154.113",
   "node": "v24.24.0",
@@ -14,6 +14,9 @@
     "12-oss-topology-dark-1440.png",
     "12-oss-topology-light-1440.png",
     "13-oss-topology-narrow-800.png",
+    "14-answer-copy-1440.png",
+    "15-long-formula-800.png",
+    "16-everyday-path-1440.png",
     "05-settings-general-dark-1440.png",
     "05b-settings-general-light-1440.png",
     "06-entry-state-dark-1440.png",
@@ -172,8 +175,8 @@
       "opened": true
     },
     "formula": {
-      "katex": 4,
-      "display": 1,
+      "katex": 5,
+      "display": 2,
       "sourceLeft": false,
       "dollarsLeft": 0
     },
@@ -404,11 +407,35 @@
       "leakedTerms": [],
       "staleCobalt": false
     },
+    "answerCopy": {
+      "found": true,
+      "copyButtons": 5,
+      "label": "复制这条回复",
+      "formulaCount": 5,
+      "copied": "已复制这条回复"
+    },
+    "longFormula": {
+      "overflowX": false,
+      "paneOverflow": false,
+      "widestFormula": 536
+    },
+    "everydayPath": {
+      "before": 2,
+      "sent": true,
+      "after": {
+        "count": 4,
+        "lastText": "CX\nCodex\n\n这是 Alpha.2 统一工作台返回的示例回复。",
+        "copyable": true,
+        "stillStreaming": false,
+        "unsent": false,
+        "sent": []
+      }
+    },
     "settingsGeneralDark": {
       "theme": "dark",
       "overflowX": false,
-      "scrollW": 800,
-      "clientW": 800,
+      "scrollW": 1440,
+      "clientW": 1440,
       "sendRightDiff": null,
       "leakedTerms": [],
       "staleCobalt": false
@@ -512,8 +539,8 @@
     "settingsGeneralLight": {
       "theme": "light",
       "overflowX": false,
-      "scrollW": 800,
-      "clientW": 800,
+      "scrollW": 1440,
+      "clientW": 1440,
       "sendRightDiff": null,
       "leakedTerms": [],
       "staleCobalt": false
