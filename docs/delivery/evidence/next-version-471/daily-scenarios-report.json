@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-30T13:46:17.749Z",
+  "generatedAt": "2026-12-30T14:03:06.651Z",
   "engine": "Chromium headless (CDP); NOT WKWebView, NOT WebView2",
   "browser": "Chrome/159.0.8154.113",
   "node": "v24.24.0",
@@ -82,11 +82,58 @@
           "atBottom": false
         }
       }
+    },
+    "stop": {
+      "wrote": true,
+      "sent": true,
+      "running": {
+        "present": true,
+        "label": "停止",
+        "disabled": false,
+        "claimsStopped": false,
+        "streaming": true
+      },
+      "focusedStop": true,
+      "cancelled": {
+        "present": true,
+        "label": "取消已登记，等待原生终态",
+        "disabled": true,
+        "claimsStopped": false,
+        "streaming": true
+      }
+    },
+    "exit": {
+      "readingBefore": {
+        "found": true,
+        "top": 10912,
+        "atBottom": false,
+        "anchorId": "codex-user-200013",
+        "offset": 11,
+        "stored": {
+          "anchorId": "codex-user-200013",
+          "offset": 10.75,
+          "top": 10912,
+          "atBottom": false
+        }
+      },
+      "exited": "sent",
+      "error": {
+        "present": true,
+        "visible": true,
+        "text": "本地 Agent 进程已意外退出（退出码 1）\n\n已发出的任务无法自动续跑。请先",
+        "top": 525,
+        "bottom": 598,
+        "paneTop": 48,
+        "paneBottom": 602
+      }
     }
   },
   "screenshots": [
     "01-formula-on-screen.png",
     "02-formula-copied.png",
-    "03-project-and-reading-place.png"
+    "03-project-and-reading-place.png",
+    "04-stop-running.png",
+    "05-stop-cancelled.png",
+    "06-process-exit-in-view.png"
   ]
 }

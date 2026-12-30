@@ -353,6 +353,115 @@ try {
   assert.ok(back.stored && back.stored.anchorId === reading.anchorId,
     'the place that is written down is the same message')
 
+  // ---- 3. Stopping a running turn is not stopping it yet ------------------
+  // A turn that is still running has a stop control. Pressing it registers a
+  // cancellation; the native turn has not ended yet, so the control says so
+  // and stays disabled. Nothing on the surface may claim the turn was
+  // stopped.
+  await send('Page.navigate', { url: origin + '/harness/index.html?running=1&view=session' })
+  await waitForSelector('.alpha2-stream', 'a session')
+  await sleep(1500)
+  const wrote = await evalJson([
+    '(() => {',
+    '  const field = document.querySelector("textarea.alpha2-composer-input");',
+    '  if (!field) return false;',
+    '  const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value").set;',
+    '  setter.call(field, "这一轮会留在运行态");',
+    '  field.dispatchEvent(new Event("input", { bubbles: true }));',
+    '  return true;',
+    '})()',
+  ].join('\n'))
+  await sleep(400)
+  const sent = await evalJson('(() => { const b = document.querySelector(".alpha2-send"); if (b && !b.disabled) { b.click(); return true } return false })()')
+  await sleep(2000)
+  const STOP_PROBE = [
+    '(() => {',
+    '  const b = document.querySelector(".alpha2-stop");',
+    '  const surface = document.querySelector(".alpha2-session");',
+    '  return {',
+    '    present: !!b,',
+    '    label: b ? (b.textContent || "").trim() : null,',
+    '    disabled: b ? b.disabled : null,',
+    '    claimsStopped: !!surface && (surface.innerText || "").includes("已停止"),',
+    '    streaming: !!document.querySelector(".alpha2-message.is-streaming"),',
+    '  };',
+    '})()',
+  ].join('\n')
+  const running = await evalJson(STOP_PROBE)
+  await snap('04-stop-running')
+  const focusedStop = await evalJson('(() => { const b = document.querySelector(".alpha2-stop"); if (b) b.focus(); return !!b && document.activeElement === b })()')
+  await pressEnter()
+  await sleep(1400)
+  const cancelled = await evalJson(STOP_PROBE)
+  await snap('05-stop-cancelled')
+
+  report.checks.stop = { wrote, sent, running, focusedStop, cancelled }
+  console.log('stop', JSON.stringify(report.checks.stop))
+
+  assert.equal(wrote, true, 'the composer takes a prompt')
+  assert.equal(sent, true, 'the prompt is sent')
+  assert.equal(running.present, true, 'a running turn has a stop control')
+  assert.equal(running.label, '停止', 'the control says 停止')
+  assert.equal(running.disabled, false, 'the control can be pressed')
+  assert.equal(running.claimsStopped, false, 'nothing claims the turn was stopped')
+  assert.equal(focusedStop, true, 'the stop control takes the keyboard')
+  assert.equal(cancelled.present, true, 'the control is still there')
+  assert.equal(cancelled.label, '取消已登记，等待原生终态',
+    'the cancellation is registered, and the native turn has not ended')
+  assert.equal(cancelled.disabled, true, 'the control is disabled while the native turn has not ended')
+  assert.equal(cancelled.claimsStopped, false, 'nothing claims the turn was stopped')
+
+  // ---- 4. A process that dies must not stay out of sight ----------------
+  // The reader is reading older messages when the local Agent process
+  // exits. The error is a new fact: it comes into the view by itself.
+  await send('Page.navigate', { url: origin + '/harness/index.html?view=session&turns=40' })
+  await waitForSelector('.alpha2-stream', 'a long conversation')
+  await sleep(1500)
+  await evalJson([
+    '(() => {',
+    '  const pane = document.querySelector(".alpha2-stream");',
+    '  if (!pane) return false;',
+    '  const room = Math.max(0, pane.scrollHeight - pane.clientHeight);',
+    '  pane.scrollTop = Math.floor(room / 3);',
+    '  return true;',
+    '})()',
+  ].join('\n'))
+  await send('Page.captureScreenshot', { format: 'png' })
+  await sleep(500)
+  const readingBefore = await evalJson(READ_SURFACE_PROBE)
+  const exited = await evalJson('(() => { try { return String(window.__harness.exitProcess(1)) } catch (error) { return "error: " + String(error) } })()')
+  await sleep(1500)
+  const EXIT_PROBE = [
+    '(() => {',
+    '  const card = document.querySelector(".alpha2-inline-error");',
+    '  const pane = document.querySelector(".alpha2-stream");',
+    '  if (!card || !pane) return { present: !!card, visible: false, text: null };',
+    '  const c = card.getBoundingClientRect();',
+    '  const p = pane.getBoundingClientRect();',
+    '  return {',
+    '    present: true,',
+    '    visible: c.height > 0 && c.top < p.bottom && c.bottom > p.top,',
+    '    text: (card.innerText || "").trim().slice(0, 40),',
+    '    top: Math.round(c.top),',
+    '    bottom: Math.round(c.bottom),',
+    '    paneTop: Math.round(p.top),',
+    '    paneBottom: Math.round(p.bottom),',
+    '  };',
+    '})()',
+  ].join('\n')
+  const error = await evalJson(EXIT_PROBE)
+  await snap('06-process-exit-in-view')
+
+  report.checks.exit = { readingBefore, exited, error }
+  console.log('exit', JSON.stringify(report.checks.exit))
+
+  assert.equal(readingBefore.atBottom, false, 'the reader is reading older messages')
+  assert.ok(readingBefore.anchorId, 'the reader is in the middle of the conversation')
+  assert.notEqual(exited, 'no-channel', 'the local process could be ended')
+  assert.equal(error.present, true, 'the exit is on screen')
+  assert.equal(error.visible, true, 'the exit came into the view by itself')
+  assert.ok((error.text || '').includes('意外退出'), 'the exit says what happened')
+
   writeFileSync(path.join(outDir, 'daily-scenarios-report.json'), JSON.stringify(report, null, 2))
   console.log('daily scenarios: ' + report.screenshots.length + ' screenshots, every check passed')
 } catch (error) {

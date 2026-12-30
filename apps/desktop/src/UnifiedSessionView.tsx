@@ -329,6 +329,7 @@ export function UnifiedSessionView({
   }), [manifest.agentId, manifest.badgeCode, manifest.displayName, manifest.availability])
   const end = useRef<HTMLDivElement>(null)
   const stream = useRef<HTMLDivElement>(null)
+  const exitNotice = useRef<HTMLDivElement>(null)
   const restoredKey = useRef('')
   const firstMessageId = useRef<string | undefined>(undefined)
   const [liveStatus, setLiveStatus] = useState('')
@@ -401,6 +402,21 @@ export function UnifiedSessionView({
   // 关掉应用之前，把读到的地方写下来。滚动本身有节流，这里补上最后一次，
   // 免得读者刚停下来就被关掉，那一段就白读了。
   useEffect(() => () => { flushReadingPosition(sessionKey) }, [sessionKey])
+  // 本地进程退出是一条新的事实，它不能被留在屏幕外面。读者可能在读更早的
+  // 消息，错误卡片自己走进视野里。
+  //
+  // 打开会话时不算：那时读者自己的位置算数，卡片仍在会话记录里，活动面板
+  // 也带着它。读者回到自己读到的地方，不是被拉走。
+  const exitSeen = useRef(!!processExit)
+  useEffect(() => {
+    if (!processExit) {
+      exitSeen.current = false
+      return
+    }
+    if (exitSeen.current) return
+    exitSeen.current = true
+    exitNotice.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [processExit])
   const match = useRef<HTMLElement>(null)
   const find = useConversationFind(messages, () => {
     follow.current = true
@@ -480,7 +496,7 @@ export function UnifiedSessionView({
           )}
 
           {processExit && (
-            <div className="alpha2-inline alpha2-inline-error" role="alert">
+            <div className="alpha2-inline alpha2-inline-error" role="alert" ref={exitNotice}>
               <XOctagon size={16} />
               <div>
                 <strong>
