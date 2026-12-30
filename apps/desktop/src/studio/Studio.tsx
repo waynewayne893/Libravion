@@ -1,5 +1,5 @@
 import Split from 'split.js'
-import { useLayoutEffect, useCallback, useEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { invoke } from '@tauri-apps/api/core'
 import {
@@ -21,11 +21,9 @@ import { Documents } from './Documents'
 import { Attachments } from './Attachments'
 import { Browser } from './Browser'
 import { CloudPanel } from './cloud'
-import { closeGuard, layout, movePanel, unreferencedFiles, type Mode, type Launch, type Panel, type Tool } from './model'
+import { closeGuard, layout, movePanel, restorePanels, storePanels, unreferencedFiles, type Mode, type Launch, type Panel, type Tool } from './model'
 import { clampReference, clampWidth } from './interactions'
 import './studio.css'
-
-let serial = 0
 
 type Props = {
   previewOnly?: boolean
@@ -37,6 +35,47 @@ type Props = {
   workflow: () => void
   resources: () => void
 }
+/**
+ * A tab that came back from a previous run. The tab list is remembered so the
+ * person sees what they were working on, but nothing inside a tab survives:
+ * a terminal needs the host to bring the session back and an attachment is a
+ * file the user picked. Each restored tab says which of the two it is.
+ */
+function RestoredPanel({ panel, onRestart, onClose }: {
+  panel: Panel
+  onRestart: () => void
+  onClose: () => void
+}) {
+  if (panel.kind === 'attachment') {
+    const names = panel.fileNames ?? []
+    return (
+      <div className="studio-page">
+        <h3>附件不会跨启动保留</h3>
+        <p>
+          这个标签上次退出前有 {names.length} 个文件
+          {names.length ? '：' + names.join('、') : ''}。文件本身没有被保存，请重新拖入或选择。
+        </p>
+        <button tabIndex={0} onClick={onClose}>关闭这个标签</button>
+      </div>
+    )
+  }
+  const copy = panel.kind === 'terminal'
+    ? '这个终端在上次退出时还在运行。恢复旧会话要由原生侧按会话编号重开；现在可以重新启动一个同配置的新终端。'
+    : panel.kind === 'web'
+      ? '这个网页标签来自上次退出。重新打开会回到同一个地址。'
+      : '这个文件标签来自上次退出。重新打开会回到项目目录，文件本身没有被保存。'
+  const label = panel.kind === 'terminal' ? '重新启动终端'
+    : panel.kind === 'web' ? '重新打开网页' : '重新打开项目目录'
+  return (
+    <div className="studio-page">
+      <h3>待重开</h3>
+      <p>{copy}</p>
+      <button tabIndex={0} onClick={onRestart}>{label}</button>
+      <button tabIndex={0} onClick={onClose}>关闭这个标签</button>
+    </div>
+  )
+}
+
 export default function Studio({
   previewOnly = false,
   project,
@@ -50,8 +89,12 @@ export default function Studio({
   const [prefs, setPrefs] = useState(() => (previewOnly ? { ...layout(), mode: 'chat' as const } : layout()))
   const { mode, width, vertical } = prefs
   const [full, setFull] = useState(false)
-  const [panels, setPanels] = useState<Panel[]>([])
-  const [active, setActive] = useState(0)
+  // The tab list survives an application restart; what is inside a tab does not.
+  const restored = useMemo<Panel[]>(() => (previewOnly ? [] : restorePanels()), [previewOnly])
+  const [panels, setPanels] = useState<Panel[]>(restored)
+  const [active, setActive] = useState(restored[0]?.id ?? 0)
+  // A restored tab already owns an id, so a new tab must not take it.
+  const serial = useRef(restored.reduce((max, panel) => Math.max(max, panel.id), 0))
   const [second, setSecond] = useState(0)
   const [notice, setNotice] = useState('')
   const [live, setLive] = useState<Set<number>>(new Set())
@@ -187,6 +230,10 @@ export default function Studio({
       localStorage.setItem('libravion.studio', JSON.stringify(prefs))
     } catch {}
   }, [prefs, previewOnly])
+  useEffect(() => {
+    if (previewOnly) return
+    storePanels(panels)
+  }, [panels, previewOnly])
   // A narrow window must not leave a workspace that is wider than the window.
   useEffect(() => {
     const onResize = () => {
@@ -217,7 +264,7 @@ export default function Studio({
     setMemory((m) => ({ ...m, [mode]: id }))
   }
   const open = (panel: Omit<Panel, 'id'>) => {
-    const id = ++serial
+    const id = ++serial.current
     setPanels((prev) => [...prev, { ...panel, id }])
     setNotice('')
     if (mode === 'chat' || panel.kind !== 'terminal') switchView('split', id)
@@ -263,7 +310,7 @@ export default function Studio({
       }
       const panel: Panel = {
         kind: 'attachment',
-        id: ++serial,
+        id: ++serial.current,
         title: files.length === 1 ? files[0]!.name : files.length + ' 个附件',
         project: bound,
         files,
@@ -630,6 +677,7 @@ export default function Studio({
                   <button
                     tabIndex={0}
                     aria-pressed={p.id === active}
+                    title={p.restored ? '待重开 · ' + p.title : p.title}
                     onClick={() => {
                       select(p.id)
                       if (second === p.id)
@@ -646,6 +694,7 @@ export default function Studio({
                     {live.has(p.id) ? '• ' : ''}
                     {dirty.has(p.id) ? '✎ ' : ''}
                     {unreferenced(p) > 0 ? '⇡ ' : ''}
+                    {p.restored ? '↻ ' : ''}
                     {p.title}
                   </button>
                   <button tabIndex={0} aria-label={'关闭 ' + p.title} onClick={() => close(p)}>
@@ -737,7 +786,12 @@ export default function Studio({
                   key={p.id}
                   hidden={p.id !== primary && !(showSecond && p.id === second)}
                 >
-                  {p.kind === 'terminal' ? (
+                  {p.restored ? (
+                    <RestoredPanel panel={p}
+                      onRestart={() => setPanels((prev) =>
+                        prev.map((item) => item.id === p.id ? { ...item, restored: false } : item))}
+                      onClose={() => close(p)} />
+                  ) : p.kind === 'terminal' ? (
                     <ConsoleView panel={p} reference={reference} onLive={track} />
                   ) : p.kind === 'web' ? (
                     <Browser panel={p} reference={reference} scope={browserScope} reply={browserReply} />
