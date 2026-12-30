@@ -1,0 +1,20 @@
+Libravion
+Copyright 2026 Brant Wayne (waynewayne893) and Libravion Contributors
+
+This product includes software developed for the Libravion project
+(https://github.com/waynewayne893/Libravion).
+
+"Libravion" and the original Libravion icons, logos, and brand marks are
+project-owned original assets and are not granted for trademark or brand
+use under the Apache License, Version 2.0 (see Section 6).
+
+Third-party components, adapted upstream references, and separately
+licensed assets (including SIL Open Font License 1.1 KaTeX math fonts,
+MIT/ISC/BSD/Apache-2.0 runtime libraries, and conservative attribution for
+Orca and OpenAI Codex references) remain subject to their respective
+original licenses and notices. See THIRD_PARTY_NOTICES.md and the licenses/
+directory distributed with release artifacts for full attribution and
+verbatim license texts.
+
+No affiliation with or endorsement by OpenAI, Anthropic, Google, DeepSeek,
+MiniMax, Lovecast Inc. (Orca), Microsoft, or Apple is implied.

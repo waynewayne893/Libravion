@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security Vulnerability (Private Report)
+    url: https://github.com/waynewayne893/Libravion/security/advisories/new
+    about: Report security issues privately instead of opening a public issue.
+  - name: Documentation & Build Guide
+    url: https://github.com/waynewayne893/Libravion/blob/main/docs/BUILD-AND-INSTALL.md
+    about: Check prerequisites, reproducible build commands, and known limitations first.
