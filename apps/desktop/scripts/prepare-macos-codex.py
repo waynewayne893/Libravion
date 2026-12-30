@@ -16,7 +16,7 @@ import tarfile
 import tempfile
 import xml.etree.ElementTree as ET
 
-TRUST = (Path(__file__).resolve().parents[1] / "src-tauri/src/native/chat/trust.rs").read_text()
+TRUST = (Path(__file__).resolve().parents[1] / "src-tauri/src/native/chat/trust.rs").read_text(encoding="utf-8")
 
 
 def pin(name):

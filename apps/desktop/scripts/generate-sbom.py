@@ -40,7 +40,7 @@ BUNDLED_NOTICE_FILES = (
 
 
 def sha256_file(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
 
 
 def npm_purl(name: str, version: str) -> str:
@@ -127,6 +127,7 @@ def collect_cargo_components() -> list[dict[str, Any]]:
             str(CARGO_MANIFEST),
         ],
         text=True,
+        encoding="utf-8",
     )
     meta = json.loads(raw)
     manifest_text = CARGO_MANIFEST.read_text(encoding="utf-8")
@@ -243,6 +244,7 @@ def collect_platform_cargo_runtime(triple: str) -> list[dict[str, str]]:
             str(CARGO_MANIFEST),
         ],
         text=True,
+        encoding="utf-8",
     )
     meta = json.loads(raw)
     resolve = meta.get("resolve") or {}
@@ -393,7 +395,7 @@ def main() -> int:
         if not OUT_PATH.is_file():
             print(f"MISSING SBOM: {OUT_PATH}", file=sys.stderr)
             return 1
-        existing = OUT_PATH.read_text(encoding="utf-8")
+        existing = OUT_PATH.read_text(encoding="utf-8").replace("\r\n", "\n")
         if existing != text:
             print(
                 f"STALE SBOM: {OUT_PATH} differs from regenerated lockfile output",
@@ -403,7 +405,7 @@ def main() -> int:
         if not PLATFORM_OUT_PATH.is_file():
             print(f"MISSING PLATFORM SBOM: {PLATFORM_OUT_PATH}", file=sys.stderr)
             return 1
-        existing_plat = PLATFORM_OUT_PATH.read_text(encoding="utf-8")
+        existing_plat = PLATFORM_OUT_PATH.read_text(encoding="utf-8").replace("\r\n", "\n")
         if existing_plat != plat_text:
             print(
                 f"STALE PLATFORM SBOM: {PLATFORM_OUT_PATH} differs from regenerated output",

@@ -115,7 +115,7 @@ def direct_cargo_deps() -> list[str]:
 
 
 def sha256_file(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
 
 
 def run_checks() -> list[str]:
@@ -230,6 +230,7 @@ def run_checks() -> list[str]:
             str(CARGO_MANIFEST),
         ],
         text=True,
+        encoding="utf-8",
     )
     meta = json.loads(raw)
     direct_cargo = direct_cargo_deps()

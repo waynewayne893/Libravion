@@ -73,7 +73,7 @@ class PackageConfig(unittest.TestCase):
         self.assertNotIn('not shipped in apps/desktop/dist', runtime)
 
         import hashlib
-        root_license = (repo / 'LICENSE').read_bytes()
+        root_license = (repo / 'LICENSE').read_bytes().replace(b'\r\n', b'\n')
         self.assertEqual(
             hashlib.sha256(root_license).hexdigest(),
             'cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30',

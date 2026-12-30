@@ -71,12 +71,18 @@ jobs:
           python3 -B apps/desktop/scripts/test-mac-signing-chain.py
       - name: Verify Windows x64 portable candidate
         if: runner.os == 'Windows' && github.event.pull_request.head.repo.full_name == github.repository && contains(fromJSON('["integration/personal-alpha-consolidation-49","integration/final-personal-release"]'), github.head_ref)
+        env:
+          PYTHONUTF8: '1'
         shell: pwsh
         run: |
           cargo fetch --locked --manifest-path apps/desktop/src-tauri/Cargo.toml
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python apps/desktop/scripts/generate-sbom.py --check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python apps/desktop/scripts/oss-compliance-check.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python apps/desktop/scripts/test-alpha-package.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $version = (Get-Content -Raw apps/desktop/src-tauri/tauri.conf.json | ConvertFrom-Json).version
           ./apps/desktop/scripts/package-windows-portable.ps1 -HostExe apps/desktop/src-tauri/target/release/Libravion.exe -OutputDir "$env:RUNNER_TEMP/portable" -ReleaseVersion $version -SourceCommit $env:LIBRAVION_BUILD_SHA
       - name: Retain unsigned Windows preview for independent review
