@@ -37,10 +37,14 @@ NOTICES = REPO / "THIRD_PARTY_NOTICES.md"
 ACK = REPO / "ACKNOWLEDGEMENTS.md"
 README = REPO / "README.md"
 DOCS_README = REPO / "docs/README.md"
+ROOT_LICENSE = REPO / "LICENSE"
+ROOT_NOTICE = REPO / "NOTICE"
 RUNTIME_LIC = REPO / "licenses/RUNTIME-FRONTEND-LICENSES.txt"
 KATEX_LIC = REPO / "licenses/KATEX-MIT-LICENSE.txt"
 KATEX_OFL = REPO / "licenses/KATEX-FONTS-SIL-OFL-1.1.txt"
+PLATFORM_LIC = REPO / "licenses/PLATFORM-BINDINGS-LICENSES.txt"
 SBOM = REPO / "docs/open-source/sbom.cdx.json"
+PLATFORM_SBOM = REPO / "docs/open-source/platform-distribution-sbom.json"
 
 PERMISSIVE_TOKENS = (
     "MIT",
@@ -119,6 +123,8 @@ def run_checks() -> list[str]:
 
     # 1. Check required files exist.
     for path in (
+        ROOT_LICENSE,
+        ROOT_NOTICE,
         REGISTER,
         REUSE_MAP,
         NOTICES,
@@ -128,16 +134,53 @@ def run_checks() -> list[str]:
         RUNTIME_LIC,
         KATEX_LIC,
         KATEX_OFL,
+        PLATFORM_LIC,
         SBOM,
+        PLATFORM_SBOM,
     ):
         if not path.is_file():
             errors.append(f"Missing required compliance file: {path.relative_to(REPO)}")
     if errors:
         return errors
 
+    root_license_text = ROOT_LICENSE.read_text(encoding="utf-8")
+    root_notice_text = ROOT_NOTICE.read_text(encoding="utf-8")
+    platform_lic_text = PLATFORM_LIC.read_text(encoding="utf-8")
+    if "Apache License" not in root_license_text or "Version 2.0" not in root_license_text:
+        errors.append("Root LICENSE missing Apache License Version 2.0 text")
+    if "Copyright 2026 Brant Wayne" not in root_notice_text:
+        errors.append("Root NOTICE missing Libravion copyright attribution")
+    for marker in (
+        "objc2-app-kit",
+        "objc2-foundation",
+        "webview2-com",
+        "Bill Avery",
+        "Mads Marquart",
+        "minisign-verify",
+        "Frank Denis",
+        "Graydon Hoare",
+        "Mozilla Foundation",
+        "tracing-core",
+        "Tokio Contributors",
+    ):
+        if marker not in platform_lic_text:
+            errors.append(
+                f"PLATFORM-BINDINGS-LICENSES.txt missing required attribution marker: {marker}"
+            )
+
     register_text = REGISTER.read_text(encoding="utf-8")
     notices_text = NOTICES.read_text(encoding="utf-8")
     runtime_lic_text = RUNTIME_LIC.read_text(encoding="utf-8")
+    for stale in ("evaluation-only", "not shipped in apps/desktop/dist"):
+        if stale in runtime_lic_text:
+            errors.append(
+                f"RUNTIME-FRONTEND-LICENSES.txt contains stale inaccurate marker: {stale!r}"
+            )
+    for marker in ("webkid GmbH", "Chris Pettitt", "Paul Henschel", "Mike Bostock"):
+        if marker not in runtime_lic_text:
+            errors.append(
+                f"RUNTIME-FRONTEND-LICENSES.txt missing required attribution marker: {marker}"
+            )
     katex_lic_text = KATEX_LIC.read_text(encoding="utf-8")
     readme_text = README.read_text(encoding="utf-8")
     docs_readme_text = DOCS_README.read_text(encoding="utf-8")
@@ -216,6 +259,18 @@ def run_checks() -> list[str]:
         errors.append("SBOM package-lock.json SHA-256 is stale; re-run generate-sbom.py")
     if props.get("libravion:cargo-lock-sha256") != sha256_file(CARGO_LOCK):
         errors.append("SBOM Cargo.lock SHA-256 is stale; re-run generate-sbom.py")
+
+    plat_sbom = json.loads(PLATFORM_SBOM.read_text(encoding="utf-8"))
+    lockfiles = plat_sbom.get("lockfiles", {})
+    if lockfiles.get("packageLockSha256") != sha256_file(NPM_LOCK):
+        errors.append("platform-distribution-sbom.json package-lock.json SHA-256 is stale")
+    if lockfiles.get("cargoLockSha256") != sha256_file(CARGO_LOCK):
+        errors.append("platform-distribution-sbom.json Cargo.lock SHA-256 is stale")
+    if lockfiles.get("cycloneDxSbomSha256") != sha256_file(SBOM):
+        errors.append("platform-distribution-sbom.json sbom.cdx.json SHA-256 is stale")
+    for rel, expected_hash in (plat_sbom.get("bundledNoticesSha256") or {}).items():
+        if sha256_file(REPO / rel) != expected_hash:
+            errors.append(f"platform-distribution-sbom.json hash mismatch for {rel}")
 
     # 6. Public Acknowledgements parity check.
     if "Acknowledgements" not in readme_text or "开源致谢" not in readme_text:

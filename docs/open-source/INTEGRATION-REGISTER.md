@@ -6,9 +6,9 @@ Complete 10-field register of every open-source project **directly integrated**,
 
 Unadopted candidates (`Shiki`, `Monaco Editor`, `Open-WebUI`, `OpenCode`, `Cline`, `AutoGen`, `LangGraph`, `OceanBase PowerContext`, `rmcp`, `libgit2`, `Sigstore/Cosign`, `SLSA`, `cargo-about`, `ORT`) are intentionally **excluded** from the integrated tables below and tracked in [REUSE-MAP.md](REUSE-MAP.md).
 
-Lockfile provenance:
-- `package-lock.json` SHA-256: `15555ae51f6ed4c488c74888355d1f4abab83694d965b6e88f096e01db50e88b` (`209` library components in `sbom.cdx.json`)
-- `apps/desktop/src-tauri/Cargo.lock` SHA-256: `d9d3478bcdaf19905255c5fd7893f0d8ec2632faba9b44f67aeaa0527c72527c` (`549` library components in `sbom.cdx.json`)
+Lockfile provenance (PR #72 historical snapshot; superseded for `0.2.0` release by `docs/open-source/sbom.cdx.json` with `653` components: `113` npm + `540` Cargo, and target-platform mapping in `docs/open-source/platform-distribution-sbom.json`):
+- Historical PR #72 `package-lock.json` SHA-256: `15555ae51f6ed4c488c74888355d1f4abab83694d965b6e88f096e01db50e88b` (`209` library components at PR #72 time)
+- Historical PR #72 `apps/desktop/src-tauri/Cargo.lock` SHA-256: `d9d3478bcdaf19905255c5fd7893f0d8ec2632faba9b44f67aeaa0527c72527c` (`549` library components at PR #72 time)
 
 ---
 

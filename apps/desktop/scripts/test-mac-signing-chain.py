@@ -31,11 +31,14 @@ BUILD = "509"
 COMMIT = "a" * 40
 TREE = "b" * 40
 NOTICE_MAP = {
+    "Libravion.app/Contents/Resources/Notices/LICENSE": "LICENSE",
+    "Libravion.app/Contents/Resources/Notices/NOTICE": "NOTICE",
     "Libravion.app/Contents/Resources/Notices/THIRD_PARTY_NOTICES.md": "THIRD_PARTY_NOTICES.md",
     "Libravion.app/Contents/Resources/Notices/ACKNOWLEDGEMENTS.md": "ACKNOWLEDGEMENTS.md",
     "Libravion.app/Contents/Resources/Notices/KATEX-MIT-LICENSE.txt": "licenses/KATEX-MIT-LICENSE.txt",
     "Libravion.app/Contents/Resources/Notices/KATEX-FONTS-SIL-OFL-1.1.txt": "licenses/KATEX-FONTS-SIL-OFL-1.1.txt",
     "Libravion.app/Contents/Resources/Notices/RUNTIME-FRONTEND-LICENSES.txt": "licenses/RUNTIME-FRONTEND-LICENSES.txt",
+    "Libravion.app/Contents/Resources/Notices/PLATFORM-BINDINGS-LICENSES.txt": "licenses/PLATFORM-BINDINGS-LICENSES.txt",
 }
 
 
@@ -120,8 +123,20 @@ def build_synthetic_archive(
             for tar_name, repo_rel in NOTICE_MAP.items():
                 if change == "missing_notice" and repo_rel.endswith("KATEX-MIT-LICENSE.txt"):
                     continue
+                if change == "missing_license" and repo_rel == "LICENSE":
+                    continue
+                if change == "missing_root_notice" and repo_rel == "NOTICE":
+                    continue
+                if change == "missing_platform_license" and repo_rel.endswith("PLATFORM-BINDINGS-LICENSES.txt"):
+                    continue
                 content = (REPO / repo_rel).read_bytes()
                 if change == "tampered_notice" and repo_rel.endswith("KATEX-MIT-LICENSE.txt"):
+                    content = content + b" "
+                if change == "tampered_license" and repo_rel == "LICENSE":
+                    content = content + b" "
+                if change == "tampered_root_notice" and repo_rel == "NOTICE":
+                    content = content + b" "
+                if change == "tampered_platform_license" and repo_rel.endswith("PLATFORM-BINDINGS-LICENSES.txt"):
                     content = content + b" "
                 add_file(tar_name, content)
 
@@ -405,7 +420,13 @@ class MacSigningChainTests(unittest.TestCase):
         for change in (
             "legacy_9",
             "missing_notice",
+            "missing_license",
+            "missing_root_notice",
+            "missing_platform_license",
             "tampered_notice",
+            "tampered_license",
+            "tampered_root_notice",
+            "tampered_platform_license",
             "missing_commit",
             "missing_pubkey",
             "forbidden_marker",

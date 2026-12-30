@@ -65,15 +65,48 @@ class PackageConfig(unittest.TestCase):
             '@xyflow/react@13.1.0',
             '@dagrejs/dagre@3.1.5',
             'minisearch@7.3.0',
+            'Paul Henschel',
+            'Mike Bostock',
         ):
             self.assertIn(marker, runtime)
+        self.assertNotIn('evaluation-only', runtime)
+        self.assertNotIn('not shipped in apps/desktop/dist', runtime)
+
+        import hashlib
+        root_license = (repo / 'LICENSE').read_bytes()
+        self.assertEqual(
+            hashlib.sha256(root_license).hexdigest(),
+            'cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30',
+        )
+        root_notice = (repo / 'NOTICE').read_text(encoding='utf-8')
+        self.assertIn('Copyright 2026 Brant Wayne', root_notice)
+        platform_lic = (repo / 'licenses/PLATFORM-BINDINGS-LICENSES.txt').read_text(encoding='utf-8')
+        for marker in (
+            'objc2-app-kit',
+            'objc2-foundation',
+            'webview2-com',
+            '7b1abfd750a2cacaea71d6a56ecfb83cb7de560b',
+            'edc2caf886175ccaebe86078c9cfe1ae2a187328',
+            'Mads Marquart',
+            'Bill Avery',
+            'minisign-verify',
+            'Frank Denis',
+            'Graydon Hoare',
+            'Mozilla Foundation',
+            'tracing-core',
+            'Tokio Contributors',
+        ):
+            self.assertIn(marker, platform_lic)
 
         required_names = (
+            'LICENSE',
+            'NOTICE',
             'THIRD_PARTY_NOTICES.md',
             'ACKNOWLEDGEMENTS.md',
             'KATEX-MIT-LICENSE.txt',
             'KATEX-FONTS-SIL-OFL-1.1.txt',
             'RUNTIME-FRONTEND-LICENSES.txt',
+            'PLATFORM-BINDINGS-LICENSES.txt',
         )
         for script_name in (
             'build-macos-release.py',

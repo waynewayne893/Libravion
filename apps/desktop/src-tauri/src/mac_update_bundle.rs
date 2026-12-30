@@ -226,11 +226,14 @@ impl Identity<'_> {
                     }
                 }
                 Some(
-                    "Resources/Notices/THIRD_PARTY_NOTICES.md"
+                    "Resources/Notices/LICENSE"
+                    | "Resources/Notices/NOTICE"
+                    | "Resources/Notices/THIRD_PARTY_NOTICES.md"
                     | "Resources/Notices/ACKNOWLEDGEMENTS.md"
                     | "Resources/Notices/KATEX-MIT-LICENSE.txt"
                     | "Resources/Notices/KATEX-FONTS-SIL-OFL-1.1.txt"
-                    | "Resources/Notices/RUNTIME-FRONTEND-LICENSES.txt",
+                    | "Resources/Notices/RUNTIME-FRONTEND-LICENSES.txt"
+                    | "Resources/Notices/PLATFORM-BINDINGS-LICENSES.txt",
                 ) => {
                     notice_entries += 1;
                     if std::io::copy(&mut entry, &mut std::io::sink())? != size {
@@ -240,12 +243,13 @@ impl Identity<'_> {
                 _ => return Ok(false),
             }
         }
-        // Current packager emits 6 directories and 9 regular files (including
-        // full third-party license notices). Pinned pre-notices published
-        // releases emit 5 directories and 4 regular files and are accepted
-        // exclusively in Rollback mode. Finish the gzip checksum and reject
-        // concatenated archives.
-        let layout_ok = (seen.len() == 15 && notice_entries == 6)
+        // Current packager emits 6 directories and 12 regular files (including
+        // Apache-2.0 LICENSE, NOTICE, and full third-party/platform-binding
+        // license notices). Pinned pre-notices published releases emit 5
+        // directories and 4 regular files and are accepted exclusively in
+        // Rollback mode. Finish the gzip checksum and reject concatenated
+        // archives.
+        let layout_ok = (seen.len() == 18 && notice_entries == 9)
             || (allow_legacy_9 && seen.len() == 9 && notice_entries == 0);
         let mut stream = archive.into_inner();
         let mut padding = Vec::new();
@@ -359,13 +363,21 @@ mod tests {
             b"icon",
         );
         for notice in [
+            "LICENSE",
+            "NOTICE",
             "THIRD_PARTY_NOTICES.md",
             "ACKNOWLEDGEMENTS.md",
             "KATEX-MIT-LICENSE.txt",
             "KATEX-FONTS-SIL-OFL-1.1.txt",
             "RUNTIME-FRONTEND-LICENSES.txt",
+            "PLATFORM-BINDINGS-LICENSES.txt",
         ] {
-            if change == "missing_notice" && notice == "KATEX-MIT-LICENSE.txt" {
+            if (change == "missing_notice" && notice == "KATEX-MIT-LICENSE.txt")
+                || (change == "missing_license" && notice == "LICENSE")
+                || (change == "missing_root_notice" && notice == "NOTICE")
+                || (change == "missing_platform_license"
+                    && notice == "PLATFORM-BINDINGS-LICENSES.txt")
+            {
                 continue;
             }
             add(
@@ -617,6 +629,9 @@ mod tests {
             "duplicate",
             "missing",
             "missing_notice",
+            "missing_license",
+            "missing_root_notice",
+            "missing_platform_license",
             "extra",
             "link",
         ] {

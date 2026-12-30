@@ -32,11 +32,14 @@ EXPECTED_DIRS = {
     "Libravion.app/Contents/_CodeSignature/",
 }
 NOTICE_MAP = {
+    "Resources/Notices/LICENSE": "LICENSE",
+    "Resources/Notices/NOTICE": "NOTICE",
     "Resources/Notices/THIRD_PARTY_NOTICES.md": "THIRD_PARTY_NOTICES.md",
     "Resources/Notices/ACKNOWLEDGEMENTS.md": "ACKNOWLEDGEMENTS.md",
     "Resources/Notices/KATEX-MIT-LICENSE.txt": "licenses/KATEX-MIT-LICENSE.txt",
     "Resources/Notices/KATEX-FONTS-SIL-OFL-1.1.txt": "licenses/KATEX-FONTS-SIL-OFL-1.1.txt",
     "Resources/Notices/RUNTIME-FRONTEND-LICENSES.txt": "licenses/RUNTIME-FRONTEND-LICENSES.txt",
+    "Resources/Notices/PLATFORM-BINDINGS-LICENSES.txt": "licenses/PLATFORM-BINDINGS-LICENSES.txt",
 }
 EXPECTED_FILES = {
     "Info.plist",
@@ -342,15 +345,17 @@ def verify_archive(
         fail(f"tar trailing padding exceeds {MAX_ZERO_PADDING} bytes: {len(trailing)}")
     if any(b != 0 for b in trailing):
         fail("non-zero bytes after tar end-of-archive block")
-    if seen != (EXPECTED_DIRS | {APP_PREFIX + f for f in EXPECTED_FILES}):
-        fail(f"bundle layout mismatch: got {len(seen)} entries, expected 15")
+    expected_entries = EXPECTED_DIRS | {APP_PREFIX + f for f in EXPECTED_FILES}
+    expected_count = len(expected_entries)
+    if seen != expected_entries:
+        fail(f"bundle layout mismatch: got {len(seen)} entries, expected {expected_count}")
     if seen_files != EXPECTED_FILES:
         fail("bundle file set mismatch")
 
     print(
         f"SIGNING_INPUT_ARCHIVE_OK=true version={version} build={mac_build} "
         f"source={source_sha} tree={source_tree} archive_sha256={archive_sha256} "
-        f"executable_sha256={executable_sha256} entries=15"
+        f"executable_sha256={executable_sha256} entries={expected_count}"
     )
 
 

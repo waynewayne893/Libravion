@@ -118,11 +118,14 @@ def bundle(volume, scratch, exe, commit, build_number):
     notices = resources / "Notices"
     notices.mkdir()
     for rel in (
+        "LICENSE",
+        "NOTICE",
         "THIRD_PARTY_NOTICES.md",
         "ACKNOWLEDGEMENTS.md",
         "licenses/KATEX-MIT-LICENSE.txt",
         "licenses/KATEX-FONTS-SIL-OFL-1.1.txt",
         "licenses/RUNTIME-FRONTEND-LICENSES.txt",
+        "licenses/PLATFORM-BINDINGS-LICENSES.txt",
     ):
         source = REPO / rel
         require(source.is_file() and not source.is_symlink(), f"Missing notice file: {rel}")

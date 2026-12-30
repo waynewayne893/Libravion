@@ -26,11 +26,14 @@ try {
 $readme = Get-Item -LiteralPath (Join-Path $PSScriptRoot 'PORTABLE-WINDOWS-README.txt')
 $repoRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../../..')).Path
 $noticeSources = [ordered]@{
+  'Notices/LICENSE' = (Get-Item -LiteralPath (Join-Path $repoRoot 'LICENSE')).FullName
+  'Notices/NOTICE' = (Get-Item -LiteralPath (Join-Path $repoRoot 'NOTICE')).FullName
   'Notices/THIRD_PARTY_NOTICES.md' = (Get-Item -LiteralPath (Join-Path $repoRoot 'THIRD_PARTY_NOTICES.md')).FullName
   'Notices/ACKNOWLEDGEMENTS.md' = (Get-Item -LiteralPath (Join-Path $repoRoot 'ACKNOWLEDGEMENTS.md')).FullName
   'Notices/KATEX-MIT-LICENSE.txt' = (Get-Item -LiteralPath (Join-Path $repoRoot 'licenses/KATEX-MIT-LICENSE.txt')).FullName
   'Notices/KATEX-FONTS-SIL-OFL-1.1.txt' = (Get-Item -LiteralPath (Join-Path $repoRoot 'licenses/KATEX-FONTS-SIL-OFL-1.1.txt')).FullName
   'Notices/RUNTIME-FRONTEND-LICENSES.txt' = (Get-Item -LiteralPath (Join-Path $repoRoot 'licenses/RUNTIME-FRONTEND-LICENSES.txt')).FullName
+  'Notices/PLATFORM-BINDINGS-LICENSES.txt' = (Get-Item -LiteralPath (Join-Path $repoRoot 'licenses/PLATFORM-BINDINGS-LICENSES.txt')).FullName
 }
 $config = Get-Content -LiteralPath (Join-Path $PSScriptRoot '../src-tauri/tauri.conf.json') -Raw | ConvertFrom-Json
 $appVersion = [string]$config.version

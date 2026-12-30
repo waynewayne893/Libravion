@@ -74,18 +74,21 @@ def package(destination, *, update_only=False, with_archive=False):
 数据根含设备和目录身份信息。恢复时需核对原目录，请勿用较早的程序打开升级后的数据库。
 
 本映像不附带第三方运行时或安装器。登录、计费和实际工程执行需要单独确认。
-AUTH-B3 REJECTED · AUTH-B4-T1A HOLD。Notices 中附有现有第三方声明，公开分发仍需单独审查。
+AUTH-B3 REJECTED · AUTH-B4-T1A HOLD。应用与映像的 Notices 目录均随附 Apache-2.0 LICENSE、NOTICE 及完整第三方许可声明。
 '''
         (volume / 'RELEASE-NOTES.md').write_text(notes, encoding='utf-8')
         notices = volume / 'Notices'
         notices.mkdir()
         for name in (
+            'LICENSE',
+            'NOTICE',
             'ACKNOWLEDGEMENTS.md',
             'THIRD_PARTY_NOTICES.md',
             'docs/architecture/technology-provenance.md',
             'licenses/KATEX-MIT-LICENSE.txt',
             'licenses/KATEX-FONTS-SIL-OFL-1.1.txt',
             'licenses/RUNTIME-FRONTEND-LICENSES.txt',
+            'licenses/PLATFORM-BINDINGS-LICENSES.txt',
         ):
             source = build['REPO'] / name
             require(source.is_file() and not source.is_symlink(), f'Missing notice file: {name}')

@@ -42,11 +42,14 @@ def check_app(app, args):
             require(f.is_file() and f.stat().st_nlink == 1, "Unexpected bundle member")
             files.add(str(f.relative_to(contents)))
     expected_notices = {
+        "Resources/Notices/LICENSE",
+        "Resources/Notices/NOTICE",
         "Resources/Notices/THIRD_PARTY_NOTICES.md",
         "Resources/Notices/ACKNOWLEDGEMENTS.md",
         "Resources/Notices/KATEX-MIT-LICENSE.txt",
         "Resources/Notices/KATEX-FONTS-SIL-OFL-1.1.txt",
         "Resources/Notices/RUNTIME-FRONTEND-LICENSES.txt",
+        "Resources/Notices/PLATFORM-BINDINGS-LICENSES.txt",
     }
     expected_files = {"Info.plist", "MacOS/Libravion", "Resources/Libravion.icns",
                       "_CodeSignature/CodeResources"} | expected_notices

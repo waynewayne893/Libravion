@@ -22,6 +22,21 @@ CARGO_LOCK = REPO / "apps/desktop/src-tauri/Cargo.lock"
 CARGO_MANIFEST = REPO / "apps/desktop/src-tauri/Cargo.toml"
 DESKTOP_PKG = REPO / "apps/desktop/package.json"
 OUT_PATH = REPO / "docs/open-source/sbom.cdx.json"
+PLATFORM_OUT_PATH = REPO / "docs/open-source/platform-distribution-sbom.json"
+TARGET_PLATFORMS = (
+    ("macos-arm64", "aarch64-apple-darwin"),
+    ("windows-x64", "x86_64-pc-windows-msvc"),
+)
+BUNDLED_NOTICE_FILES = (
+    "LICENSE",
+    "NOTICE",
+    "THIRD_PARTY_NOTICES.md",
+    "ACKNOWLEDGEMENTS.md",
+    "licenses/KATEX-MIT-LICENSE.txt",
+    "licenses/KATEX-FONTS-SIL-OFL-1.1.txt",
+    "licenses/RUNTIME-FRONTEND-LICENSES.txt",
+    "licenses/PLATFORM-BINDINGS-LICENSES.txt",
+)
 
 
 def sha256_file(path: Path) -> str:
@@ -213,9 +228,167 @@ def build_sbom() -> dict[str, Any]:
     }
 
 
+def collect_platform_cargo_runtime(triple: str) -> list[dict[str, str]]:
+    raw = subprocess.check_output(
+        [
+            "cargo",
+            "metadata",
+            "--format-version",
+            "1",
+            "--locked",
+            "--offline",
+            "--filter-platform",
+            triple,
+            "--manifest-path",
+            str(CARGO_MANIFEST),
+        ],
+        text=True,
+    )
+    meta = json.loads(raw)
+    resolve = meta.get("resolve") or {}
+    pkgs = {p["id"]: p for p in meta.get("packages", [])}
+    nodes = {n["id"]: n for n in resolve.get("nodes", [])}
+    root_id = resolve.get("root")
+    if not root_id or root_id not in nodes:
+        raise RuntimeError(f"Missing cargo resolve root for {triple}")
+    # Traverse only normal/build runtime edges (exclude dev-dependencies).
+    seen: set[str] = set()
+    stack = [root_id]
+    while stack:
+        nid = stack.pop()
+        if nid in seen:
+            continue
+        seen.add(nid)
+        for dep in nodes[nid].get("deps", []):
+            kinds = dep.get("dep_kinds") or []
+            if any(k.get("kind") in (None, "build") for k in kinds):
+                stack.append(dep["pkg"])
+    out: dict[str, dict[str, str]] = {}
+    for pid in seen:
+        pkg = pkgs[pid]
+        if pkg["name"] == "libravion":
+            continue
+        key = f"{pkg['name']}@{pkg['version']}"
+        out[key] = {
+            "name": pkg["name"],
+            "version": pkg["version"],
+            "license": (pkg.get("license") or "").strip(),
+        }
+    return [out[k] for k in sorted(out)]
+
+
+def collect_npm_runtime_closure() -> list[dict[str, str]]:
+    lock = json.loads(NPM_LOCK.read_text(encoding="utf-8"))
+    packages = lock.get("packages", {})
+    direct_pkg = json.loads(DESKTOP_PKG.read_text(encoding="utf-8"))
+    root_deps = list(direct_pkg.get("dependencies", {}).keys())
+
+    def resolve_key(name: str, from_key: str) -> str | None:
+        # Walk up node_modules nesting from from_key.
+        parts = from_key.split("/") if from_key else []
+        while True:
+            prefix = "/".join(parts)
+            cand = f"{prefix}/node_modules/{name}" if prefix else f"node_modules/{name}"
+            if cand in packages:
+                return cand
+            if "node_modules" not in parts:
+                break
+            idx = len(parts) - 1 - parts[::-1].index("node_modules")
+            parts = parts[:idx]
+        top = f"node_modules/{name}"
+        return top if top in packages else None
+
+    seen_keys: set[str] = set()
+    queue: list[tuple[str, str]] = [(name, "apps/desktop") for name in root_deps]
+    while queue:
+        name, parent = queue.pop()
+        key = resolve_key(name, parent)
+        if not key or key in seen_keys:
+            continue
+        seen_keys.add(key)
+        info = packages[key]
+        for field in ("dependencies", "optionalDependencies"):
+            for dep_name in (info.get(field) or {}).keys():
+                queue.append((dep_name, key))
+
+    out: dict[str, dict[str, str]] = {}
+    for key in seen_keys:
+        info = packages[key]
+        ver = info.get("version")
+        if not ver or info.get("link"):
+            continue
+        name = key.rsplit("node_modules/", 1)[-1]
+        ref = f"{name}@{ver}"
+        out[ref] = {
+            "name": name,
+            "version": ver,
+            "license": (info.get("license") or "").strip(),
+        }
+    return [out[k] for k in sorted(out)]
+
+
+def build_platform_distribution_sbom(sbom_text: str) -> dict[str, Any]:
+    tauri_conf = json.loads(
+        (REPO / "apps/desktop/src-tauri/tauri.conf.json").read_text(encoding="utf-8")
+    )
+    cargo_targets: dict[str, Any] = {}
+    for label, triple in TARGET_PLATFORMS:
+        crates = collect_platform_cargo_runtime(triple)
+        cargo_targets[label] = {
+            "targetTriple": triple,
+            "cargoRuntimePackageCount": len(crates),
+            "cargoRuntimePackages": crates,
+        }
+    npm_runtime = collect_npm_runtime_closure()
+    notice_hashes = {
+        rel: sha256_file(REPO / rel) for rel in BUNDLED_NOTICE_FILES
+    }
+    return {
+        "schemaVersion": 1,
+        "product": "Libravion",
+        "version": tauri_conf.get("version", "0.0.0"),
+        "lockfiles": {
+            "packageLockSha256": sha256_file(NPM_LOCK),
+            "cargoLockSha256": sha256_file(CARGO_LOCK),
+            "cycloneDxSbomPath": "docs/open-source/sbom.cdx.json",
+            "cycloneDxSbomSha256": hashlib.sha256(sbom_text.encode("utf-8")).hexdigest(),
+        },
+        "bundledNoticesSha256": notice_hashes,
+        "frontendRuntime": {
+            "packageCount": len(npm_runtime),
+            "packages": npm_runtime,
+            "bundledFonts": {
+                "source": "katex@0.19.4",
+                "format": "woff2",
+                "count": 20,
+                "standaloneAssets": 19,
+                "cssInlinedAssets": 1,
+                "license": "SIL-OFL-1.1",
+            },
+        },
+        "targets": cargo_targets,
+        "systemRuntimeDependenciesNotRedistributed": [
+            "Apple WebKit / macOS System Frameworks (macos-arm64)",
+            "Microsoft Edge WebView2 Runtime (windows-x64)",
+        ],
+        "externalUserLocalAgentsNotBundled": {
+            "vendorPackageBundled": False,
+            "agents": [
+                "Codex CLI",
+                "Antigravity CLI",
+                "DeepSeek Harness",
+                "MiniMax Code",
+                "Grok Build",
+            ],
+        },
+    }
+
+
 def main() -> int:
     sbom = build_sbom()
     text = json.dumps(sbom, indent=2, ensure_ascii=False) + "\n"
+    plat_sbom = build_platform_distribution_sbom(text)
+    plat_text = json.dumps(plat_sbom, indent=2, ensure_ascii=False) + "\n"
     if "--check" in sys.argv[1:]:
         if not OUT_PATH.is_file():
             print(f"MISSING SBOM: {OUT_PATH}", file=sys.stderr)
@@ -227,16 +400,34 @@ def main() -> int:
                 file=sys.stderr,
             )
             return 1
+        if not PLATFORM_OUT_PATH.is_file():
+            print(f"MISSING PLATFORM SBOM: {PLATFORM_OUT_PATH}", file=sys.stderr)
+            return 1
+        existing_plat = PLATFORM_OUT_PATH.read_text(encoding="utf-8")
+        if existing_plat != plat_text:
+            print(
+                f"STALE PLATFORM SBOM: {PLATFORM_OUT_PATH} differs from regenerated output",
+                file=sys.stderr,
+            )
+            return 1
         print(
             f"SBOM OK: {len(sbom['components'])} components "
             f"(npm={sbom['metadata']['properties'][2]['value']}, "
-            f"cargo={sbom['metadata']['properties'][3]['value']})"
+            f"cargo={sbom['metadata']['properties'][3]['value']}); "
+            f"platform-dist npm_runtime={plat_sbom['frontendRuntime']['packageCount']}, "
+            f"macos={plat_sbom['targets']['macos-arm64']['cargoRuntimePackageCount']}, "
+            f"windows={plat_sbom['targets']['windows-x64']['cargoRuntimePackageCount']}"
         )
         return 0
     OUT_PATH.parent.mkdir(parents=True, exist_ok=True)
     OUT_PATH.write_text(text, encoding="utf-8")
+    PLATFORM_OUT_PATH.write_text(plat_text, encoding="utf-8")
     print(
-        f"WROTE {OUT_PATH.relative_to(REPO)}: {len(sbom['components'])} components"
+        f"WROTE {OUT_PATH.relative_to(REPO)}: {len(sbom['components'])} components; "
+        f"WROTE {PLATFORM_OUT_PATH.relative_to(REPO)}: "
+        f"npm_runtime={plat_sbom['frontendRuntime']['packageCount']}, "
+        f"macos={plat_sbom['targets']['macos-arm64']['cargoRuntimePackageCount']}, "
+        f"windows={plat_sbom['targets']['windows-x64']['cargoRuntimePackageCount']}"
     )
     return 0
 
