@@ -43,6 +43,10 @@ mod process_host;
 #[cfg(not(windows))]
 #[path = "process_host_unsupported.rs"]
 mod process_host;
+#[cfg(windows)]
+mod windows_process;
+#[cfg(windows)]
+mod windows_runtime;
 mod runtime;
 mod state_contract;
 mod stop;
