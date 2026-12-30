@@ -462,6 +462,111 @@ try {
   assert.equal(error.visible, true, 'the exit came into the view by itself')
   assert.ok((error.text || '').includes('意外退出'), 'the exit says what happened')
 
+  // ---- 5. The local resource library: a skill and an MCP config ---------
+  // The real list comes from a native scan. The fixture answers with the
+  // same shapes the committed tests use, so the page has content to read.
+  await send('Page.navigate', { url: origin + '/harness/index.html?resources=1&host=mac' })
+  await waitForSelector('#home-agent', 'home')
+  await sleep(900)
+  const openedResources = await evalJson([
+    '(() => {',
+    '  const b = [...document.querySelectorAll("nav.workbench-links button")].find(x => x.getAttribute("aria-label") === "本机资源");',
+    '  if (b) b.click();',
+    '  return !!b;',
+    '})()',
+  ].join('\n'))
+  await waitForSelector('.local-resources', 'the resource library')
+  await sleep(1400)
+  const inventory = await evalJson([
+    '(() => {',
+    '  const rows = [...document.querySelectorAll(".local-resource-list li")].map(li => (li.innerText || "").trim().split("\\n")[0]);',
+    '  const counts = [...document.querySelectorAll(".local-resources p[role=status]")].map(p => (p.textContent || "").trim()).filter(t => t.startsWith("显示 "));',
+    '  return { rows, counts };',
+    '})()',
+  ].join('\n'))
+
+  // The skill: the public description is what may be shown.
+  const skillOpened = await evalJson([
+    '(() => {',
+    '  const li = [...document.querySelectorAll(".local-resource-list li")].find(x => (x.innerText || "").includes("docs"));',
+    '  if (!li) return false;',
+    '  const summary = li.querySelector("summary");',
+    '  if (summary) summary.click();',
+    '  const b = [...li.querySelectorAll("button")].find(x => (x.getAttribute("aria-label") || "").startsWith("预览公开说明"));',
+    '  if (b) b.click();',
+    '  return !!b;',
+    '})()',
+  ].join('\n'))
+  await sleep(900)
+  const skillText = await evalJson([
+    '(() => {',
+    '  const li = [...document.querySelectorAll(".local-resource-list li")].find(x => (x.innerText || "").includes("docs"));',
+    '  const p = li ? li.querySelector(".local-public-preview") : null;',
+    '  return p ? (p.innerText || "").trim() : null;',
+    '})()',
+  ].join('\n'))
+
+  // The MCP config: the servers, their tools, and what is not granted.
+  const mcpOpened = await evalJson([
+    '(() => {',
+    '  const li = [...document.querySelectorAll(".local-resource-list li")].find(x => (x.innerText || "").includes("mcp.json"));',
+    '  if (!li) return false;',
+    '  const summary = li.querySelector("summary");',
+    '  if (summary) summary.click();',
+    '  const b = [...li.querySelectorAll("button")].find(x => (x.getAttribute("aria-label") || "").startsWith("查看服务器与工具"));',
+    '  if (b) b.click();',
+    '  return !!b;',
+    '})()',
+  ].join('\n'))
+  await sleep(1000)
+  const mcpText = await evalJson([
+    '(() => {',
+    '  const li = [...document.querySelectorAll(".local-resource-list li")].find(x => (x.innerText || "").includes("mcp.json"));',
+    '  const panel = li ? li.querySelector(".local-mcp-preview") : null;',
+    '  return panel ? [...panel.querySelectorAll(".local-public-preview")].map(p => (p.innerText || "").trim()) : [];',
+    '})()',
+  ].join('\n'))
+
+  // The file itself: the native side locates it, the page says so.
+  const revealClicked = await evalJson([
+    '(() => {',
+    '  const li = [...document.querySelectorAll(".local-resource-list li")].find(x => (x.innerText || "").includes("docs"));',
+    '  if (!li) return false;',
+    '  const b = [...li.querySelectorAll("button")].find(x => (x.getAttribute("aria-label") || "").startsWith("在 Finder 中显示"));',
+    '  if (b) b.click();',
+    '  return !!b;',
+    '})()',
+  ].join('\n'))
+  await sleep(800)
+  const revealed = await evalJson([
+    '(() => {',
+    '  const li = [...document.querySelectorAll(".local-resource-list li")].find(x => (x.innerText || "").includes("docs"));',
+    '  return li ? [...li.querySelectorAll("p[role=status]")].map(p => (p.textContent || "").trim()) : [];',
+    '})()',
+  ].join('\n'))
+  await snap('07-resource-library')
+
+  report.checks.resources = { openedResources, inventory, skillOpened, skillText, mcpOpened, mcpText, revealClicked, revealed }
+  console.log('resources', JSON.stringify(report.checks.resources))
+
+  assert.equal(openedResources, true, 'the resource library opens')
+  assert.deepEqual(inventory.counts, ['显示 2 项'], 'the inventory is read')
+  assert.ok(inventory.rows.some(row => row.includes('docs')), 'the skill is listed')
+  assert.ok(inventory.rows.some(row => row.includes('mcp.json')), 'the MCP config is listed')
+  assert.equal(skillOpened, true, 'the skill can be previewed')
+  assert.ok((skillText || '').includes('整理需求，编写评审文档。'), 'the public description is shown')
+  assert.ok((skillText || '').includes('共享 Skill'), 'the skill says where it comes from')
+  assert.equal(mcpOpened, true, 'the MCP config can be opened')
+  assert.equal(mcpText.length, 2, 'both servers are shown')
+  assert.ok((mcpText[0] || '').includes('notes'), 'the first server is named')
+  assert.ok((mcpText[0] || '').includes('运行状态未知'), 'the running state is not invented')
+  assert.ok((mcpText[0] || '').includes('未授予 Agent 调用权限'), 'the permission is not implied')
+  assert.ok((mcpText[0] || '').includes('read_notes'), 'the declared tools are listed')
+  assert.ok((mcpText[0] || '').includes('edit_notes'), 'the excluded tools are listed')
+  assert.ok((mcpText[1] || '').includes('配置已停用'), 'a disabled config says so')
+  assert.equal(revealClicked, true, 'the file can be located')
+  assert.ok(revealed.some(text => text.includes('已在 Finder 中选中')), 'the page says what the native side did')
+
   writeFileSync(path.join(outDir, 'daily-scenarios-report.json'), JSON.stringify(report, null, 2))
   console.log('daily scenarios: ' + report.screenshots.length + ' screenshots, every check passed')
 } catch (error) {

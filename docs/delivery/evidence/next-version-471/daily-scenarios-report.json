@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-30T14:03:06.651Z",
+  "generatedAt": "2026-12-30T15:39:50.093Z",
   "engine": "Chromium headless (CDP); NOT WKWebView, NOT WebView2",
   "browser": "Chrome/159.0.8154.113",
   "node": "v24.24.0",
@@ -126,6 +126,29 @@
         "paneTop": 48,
         "paneBottom": 602
       }
+    },
+    "resources": {
+      "openedResources": true,
+      "inventory": {
+        "rows": [
+          "docs",
+          "mcp.json"
+        ],
+        "counts": [
+          "显示 2 项"
+        ]
+      },
+      "skillOpened": true,
+      "skillText": "writing\n\n整理需求，编写评审文档。\n\n共享 Skill，可在支持资源交接的会话中选用。\n\n选入项目\nLibravion",
+      "mcpOpened": true,
+      "mcpText": [
+        "notes\n\n本地命令 · 配置未注明开关 · 运行状态未知\n\n可引用声明 · 未授予 Agent 调用权限\n\n声明工具　read_notes\n\n排除工具　edit_notes\n\n选入项目\nLibravion",
+        "inactive\n\n服务地址 · 配置已停用 · 运行状态未知\n\n暂不可选入 · 未授予 Agent 调用权限\n\n声明工具　read_notes\n\n排除工具　edit_notes"
+      ],
+      "revealClicked": true,
+      "revealed": [
+        "已在 Finder 中选中。"
+      ]
     }
   },
   "screenshots": [
@@ -134,6 +157,7 @@
     "03-project-and-reading-place.png",
     "04-stop-running.png",
     "05-stop-cancelled.png",
-    "06-process-exit-in-view.png"
+    "06-process-exit-in-view.png",
+    "07-resource-library.png"
   ]
 }

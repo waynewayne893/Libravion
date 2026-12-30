@@ -553,6 +553,30 @@ if (VIEW === 'session') {
   }))
 }
 
+// Dev-only: the inventory of the local resource library. The real list comes
+// from a native scan of the shared directory and the agent directories; the
+// fixture answers with a small list so the page has something to read in
+// development. The shapes are the ones the committed tests use, so the page
+// is exercised with the same payload the unit tests check.
+//
+// Opt-in and inert by default, so the delivered visual matrix stays
+// reproducible: without it the page keeps telling the truth, that the scan
+// has not finished.
+const RESOURCE_INVENTORY = new URLSearchParams(window.location.search).get('resources') === '1'
+const resourceSkill = {
+  id: '1'.repeat(64), revision: '2'.repeat(64), name: 'docs', kind: 'skill',
+  source: 'shared', bytes: 100, modifiedAt: 1800000000,
+}
+const resourceMcp = {
+  ...resourceSkill, id: '3'.repeat(64), name: 'mcp.json', source: 'cursor', kind: 'mcp',
+  bytes: 240, modifiedAt: 1800003600,
+}
+const resourceServer = {
+  id: '4'.repeat(64), name: 'notes', transport: 'command', disabled: null,
+  tools: ['read_notes'], excludedTools: ['edit_notes'],
+}
+const resourceInventory = { items: [resourceSkill, resourceMcp], partial: false }
+
 const capabilities = {
   version: 1,
   profiles: [
@@ -731,6 +755,37 @@ window.__TAURI_INTERNALS__ = {
       throw '暂时无法读取工作流，请刷新列表。'
     }
     if (cmd === 'adapter') return adapter
+    if (cmd === 'local_resources_snapshot') {
+      if (!RESOURCE_INVENTORY) throw '本机扫描尚未完成。'
+      return JSON.parse(JSON.stringify(resourceInventory))
+    }
+    if (cmd === 'reveal_local_resource') {
+      if (!RESOURCE_INVENTORY) return false
+      return true
+    }
+    if (cmd === 'local_resource_request') {
+      const request = options.request || {}
+      if (!RESOURCE_INVENTORY) throw '本机扫描尚未完成。'
+      if (request.op === 'preview') {
+        if (request.id === resourceSkill.id) {
+          return {
+            id: resourceSkill.id, revision: resourceSkill.revision, kind: 'skill',
+            name: 'writing', description: '整理需求，编写评审文档。',
+          }
+        }
+        if (request.id === resourceMcp.id) {
+          return {
+            id: resourceMcp.id, revision: resourceMcp.revision, kind: 'mcp', partial: false,
+            servers: [resourceServer, {
+              ...resourceServer, id: '5'.repeat(64), transport: 'endpoint', name: 'inactive', disabled: true,
+            }],
+          }
+        }
+        return null
+      }
+      if (request.op === 'list') return { projectId: Number(request.projectId), items: [] }
+      return null
+    }
     if (cmd === 'gui_test_mode') return { noProvider: false }
     if (cmd === 'connect') {
       lastChannel = options.events
