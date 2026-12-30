@@ -51,7 +51,7 @@
 | 项目 | 命令 | 结果 |
 | --- | --- | --- |
 | 类型检查 | `npm run typecheck` | 通过（库类型仍受检查，未加 `skipLibCheck`） |
-| 前端完整回归 | `npm test` | 788/788 通过 |
+| 前端完整回归 | `npm test` | 789/789 通过 |
 | 生产构建 | `npm run build` | 通过，3.2MB；产物哈希与移植前逐字节一致 |
 | Chromium 视觉与交互矩阵 | `harness/ws03b-visual-audit.mjs` | 40 张截图；22 个界面 × 深浅 44 组对比度读数全部 ≥ 4.5:1；窄窗浮层 6 处；阅读位置、公式、搜索快捷键、AGY 拓扑各一条判据 |
 | 窄窗布局矩阵 | `harness/narrow-window-check.mjs` | 87/87 状态通过 |
