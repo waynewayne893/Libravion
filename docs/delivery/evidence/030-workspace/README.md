@@ -12,6 +12,8 @@
 | `workbench-home-dark-800.png` | 800×560 窄窗 | ws03b 视觉矩阵 |
 | `settings-general-light-1440.png` | 设置（浅色） | ws03b 视觉矩阵 |
 | `file-and-path-reference.png` | 放进对话的文件与路径：同一种引用标题 | 日用场景第 9 项 |
+| `money-beside-formula.png` | 金额与公式并排 | 金额按原样读，旁边的公式照常排版 |
+| `formula-on-screen.png` | 公式排版 | TeX 源码与公式里的美元符号都不到读者眼前 |
 | `project-and-reading-place.png` | 多项目并行与阅读位置归属 | 日用场景第 3 项 |
 | `process-exit-in-view.png` | 进程退出时错误卡自己走进视野 | 日用场景第 6 项 |
 | `session-rename-archive.png` | 会话改名与归档恢复 | 日用场景第 16 项 |

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-30T21:17:46.877Z",
+  "generatedAt": "2026-12-30T21:41:46.193Z",
   "engine": "Chromium headless (CDP over offline synthetic IPC; NOT WKWebView, NOT WebView2)",
   "browser": "Chrome/159.0.8154.113",
   "node": "v24.24.0",
@@ -175,10 +175,12 @@
       "opened": true
     },
     "formula": {
-      "katex": 5,
+      "katex": 6,
       "display": 2,
       "sourceLeft": false,
-      "dollarsLeft": 0
+      "dollarsLeft": 7,
+      "mathDollars": 0,
+      "moneyVisible": true
     },
     "readingPosition": {
       "left": {
@@ -409,7 +411,7 @@
     },
     "answerCopy": {
       "found": true,
-      "copyButtons": 5,
+      "copyButtons": 6,
       "label": "复制这条回复",
       "formulaCount": 5,
       "copied": "已复制这条回复"

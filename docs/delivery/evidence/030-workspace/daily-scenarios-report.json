@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-30T21:21:45.818Z",
+  "generatedAt": "2026-12-30T21:37:14.614Z",
   "engine": "Chromium headless (CDP); NOT WKWebView, NOT WebView2",
   "browser": "Chrome/159.0.8154.113",
   "node": "v24.24.0",
@@ -44,6 +44,14 @@
         "length": 345,
         "text": "最小二乘的闭式解是 $\\hat{\\beta} = (X^\\top X)^{-1} X^\\top y$，其中 $X$ 是设计矩阵。$\\hat{\\beta} = (X^\\top X)^{-1} X^\\top y$残差平方和记作 $\\sum_{i=1}^{n} (y_i - \\hat{y}_i)^2$。一条很长的公式，用来量它在窄窗口里会不会把会话记录撑破：$\\hat{\\beta} = \\left( X"
       }
+    },
+    "money": {
+      "found": true,
+      "text": "本期成本 $12,000-$15,000，单价 $250。成本记作 \n𝐶\n=\n𝑐\n+\n𝑣\nC=c+v。\n\n金额不会被当成公式：$5-$10、US$100 与 $250 都按原样读。",
+      "moneyVisible": true,
+      "moneyInMath": false,
+      "mathDollars": 0,
+      "laidOut": 1
     },
     "projects": {
       "reading": {
@@ -589,6 +597,7 @@
   "screenshots": [
     "01-formula-on-screen.png",
     "02-formula-copied.png",
+    "02b-money-beside-formula.png",
     "03-project-and-reading-place.png",
     "04-stop-running.png",
     "05-stop-cancelled.png",
