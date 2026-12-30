@@ -10,6 +10,8 @@
 - **本轮只验证了 React Flow 工作流拓扑**，因为它是三者中唯一同时满足「只读」「不碰终端与文件写权限」「正是下一版要的东西」（#八 的节点与依赖关系展示）的那一个。
 - **xterm.js 终端与 CodeMirror 编辑器本轮不接。** 终端要 PTY，`REVIEWED_HUMAN_PTY` 仍是 `false`；编辑器要文件写入路径。这两项都属于授权边界内的另外两条线，不能为了视觉效果打开。
 - **正式集成前有一个必须先解决的条件：类型门禁。** `@xyflow/react@13.1.0` 的发布类型与本仓库的 `exactOptionalPropertyTypes: true` 不兼容，import 就在 `node_modules/@xyflow/react/dist/index.d.ts` 里报错。#72 的解法是给 `apps/desktop/tsconfig.json` 加 `skipLibCheck: true` —— 那会停掉**全仓库**的库类型检查。本轮没有采用它。
+- **这道门禁的精确证据**（本轮用 `tsc -p` 单独把移植件放进类型检查范围复现）：7 条报错全部落在 `@xyflow/react/dist/index.d.ts` 自己的声明里，指向同一个原因 —— 库的 `NodeBase.origin` 是可选属性，`exactOptionalPropertyTypes` 下 `NodeType["origin"]` 是 `NodeOrigin | undefined`，不能赋给约束里要求的 `origin: NodeOrigin`。**不是我们的代码造成的，也不是我们的代码能修的**；npm 上 `@xyflow/react` 最新就是 13.1.0，没有更高版本可换。可选做法只有两个：给这个包的类型打补丁，或者用全局 `skipLibCheck` 换掉整仓的类型检查。
+- **产品这一侧已经有工作流 DAG 了，所以这道门禁不在下一版的必经之路上。** #71 的 `src/workflow/` 带着完整的一套：`Editor`、`Governance`、`Handoff`、`NodeDetail`、`Parts`、`Queue`、`Relay`、`Run`、`Safety`、`StopReview`，加上 `src/WorkflowPanel.tsx` 与 `panel.css`，节点模型里本来就有 `dependsOn` 与拓扑分层 `layers()`。#八要的「节点与依赖关系展示」产品自己已经能画。因此本轮的结论是：**React Flow 保持在隔离区，不接进运行视图**；正式集成与否留给 Kody/AGY/Human 判断，但下一版不依赖它。
 
 ## 2. 组件接口（供正式集成使用）
 
@@ -109,7 +111,7 @@ export type CodeEditorViewProps = {
 
 ## 7. 正式集成前要解决的事
 
-1. **类型门禁**：要么给 `@xyflow/react` 的类型打补丁，要么就 `skipLibCheck` 的取舍达成一致。MiniMax 的意见是不要用全局 `skipLibCheck` 换一块画布 —— 这一轮的隔离验证正是靠「把移植件放在类型检查范围之外」才没有削弱这道门禁。
+1. **类型门禁**：报错全在 `@xyflow/react` 自己的声明里（见第 1 节的精确证据），要么给这个包的类型打补丁（范围可控，但要写进构建流程并对版本升级失败即报错），要么就 `skipLibCheck` 的取舍达成一致。MiniMax 的意见是不要用全局 `skipLibCheck` 换一块画布 —— 这一轮的隔离验证正是靠「把移植件放在类型检查范围之外」才没有削弱这道门禁。**同时也要说清楚：产品自带工作流 DAG（`src/workflow/`），这条不是下一版的前置条件。**
 2. **接线位置**：#71 的 `workflow/Run.tsx` 里节点是列表，AGY 的做法是在运行视图里加一个「拓扑 / 列表」切换。接线时应当保留列表为默认，拓扑是可选视图 —— 列表在窄窗与读屏下都更稳。
 3. **不要带入 #72 的其他改动**：`markdownParser.ts`、`unifiedSession.ts`、`sessionSearch.ts` 与 #71 的产品增量重叠，#71 的公式解析（金额与公式的区分）比 #72 的更严，按 #71 为准。
 4. **终端与编辑器**：维持 HOLD，不因本次组件评估而改变 `REVIEWED_HUMAN_PTY=false` 与文件写入边界。
