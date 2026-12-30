@@ -1,0 +1,14 @@
+.human-terminal { min-width: 0; overflow-wrap: anywhere; }
+.human-terminal .human-terminal-toggle { display: flex; align-items: center; gap: 8px; color: var(--ink); background: none; border: none; padding: 4px 0; }
+.human-terminal .human-terminal-toggle small { font-weight: 400; }
+.human-terminal p { margin: 10px 0; color: var(--sub); line-height: 1.55; }
+.human-terminal [role=alert] { color: var(--warning); }
+.human-terminal :is(pre, input) { font: var(--lr-type-13, .8125rem)/1.54 Menlo, monospace; color: var(--ink); background: var(--bg); border: 1px solid var(--line); padding: 12px; border-radius: 8px; box-sizing: border-box; }
+.human-terminal pre { margin: 12px 0; overflow: auto; height: clamp(224px, 38vh, 540px); white-space: pre-wrap; unicode-bidi: isolate; user-select: text; }
+.human-terminal form, .human-terminal-actions { margin-top: 10px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.human-terminal form input { min-width: 120px; flex: 1; padding: 7px 10px; }
+.human-terminal-actions button { font: inherit; color: var(--ink); background: var(--inset); border: 1px solid var(--line); border-radius: 7px; padding: 5px 9px; }
+.human-terminal button:disabled { opacity: .54; cursor: not-allowed; }
+.human-terminal button:hover:enabled { color: var(--brand-primary); }
+.human-terminal :focus-visible { outline: 2px solid var(--brand-primary); outline-offset: 2px; }
+.human-terminal > small { display: block; margin-top: 10px; line-height: 1.55; }

@@ -80,7 +80,7 @@ export function MacConnectionPrompt({ local, activation, reason }: {
     : report === undefined ? '正在检查这台 Mac 上的 Codex…'
     : report === null ? '未能核对本机环境，请在设置中重新检查。'
     : !report.permitted ? '本次运行限制了 Codex 连接，仍可浏览本地项目与历史。'
-    : report.package === 'missing' && report.standalone ? '发现本机 Codex 目录。请在「Agent 与账户」中选择 bin/codex 核验。'
+    : report.package === 'missing' && report.standalone ? '发现本机 Codex 目录。请在「Agent 与账户」中核验并复用已有 CLI。'
     : report.package === 'missing' ? '请选择已有的 Codex 0.179.0 独立版，或查看安装指引。'
     : report.package === 'rejected' ? 'Codex 独立包校验失败，已阻止连接。'
     : activation.available ? activation.blocker || '已核验 Codex 0.179.0。连接后可单独登录。'
@@ -89,7 +89,7 @@ export function MacConnectionPrompt({ local, activation, reason }: {
   return (
     <div className="mac-connection-prompt">
       <p role="status">{message}</p>
-      <button type="button" className={activation.available && !activation.disabled ? 'primary' : 'control-link'}
+      <button tabIndex={0} type="button" className={activation.available && !activation.disabled ? 'primary' : 'control-link'}
         disabled={activation.pending}
         onClick={() => {
           window.dispatchEvent(new Event('libravion:open-agent-settings'))

@@ -1,4 +1,5 @@
 import type { CancelTurnBinding } from './harness.ts'
+import { PROCESS_EXITED_LABEL, PROCESS_STARTED_LABEL, PROCESS_UNKNOWN_LABEL } from './userCopy.ts'
 import { createSeenEventKeys, withSeenEventKey } from './seenEventKeys.ts'
 import {
   RUNTIME_EVENT_VERSION,
@@ -212,11 +213,13 @@ export type RuntimeActivityState = {
   lastError: string | null
 }
 
+export type SavedTurnState = 'completed' | 'unknown' | 'pending' | 'note' | 'failed' | 'interrupted'
+
 export type SavedTurnSummary = {
   model: string | null
   requestedEffort: string | null
   effectiveEffort?: string | null
-  state?: 'completed' | 'unknown' | 'pending' | 'note'
+  state?: SavedTurnState
   threadId?: string | null
   turnId?: string | null
   runtimeId?: string | null
@@ -399,7 +402,7 @@ export function describeRuntimeEvent(event: RuntimeEvent): {
       return { label: '连接预检或进程启动失败', tone: 'warning', isUnknownKind: false }
     case 'process.started':
       return {
-        label: d?.pid ? `子进程已启动 (PID ${d.pid})` : '子进程已启动',
+        label: PROCESS_STARTED_LABEL,
         tone: 'blue',
         isUnknownKind: false,
       }
@@ -415,6 +418,7 @@ export function describeRuntimeEvent(event: RuntimeEvent): {
       if (d?.reason === 'accountChanged') return { label: '账号状态已变化，请重新核对', tone: 'warning', isUnknownKind: false }
       return { label: '已核验 ChatGPT 登录状态', tone: 'blue', isUnknownKind: false }
     case 'resource.checked':
+      if (d?.reason === 'quotaChanged') return { label: '额度已变化，请重新读取', tone: 'warning', isUnknownKind: false }
       return { label: '已核验普通订阅额度', tone: 'blue', isUnknownKind: false }
     case 'models.checked':
       return { label: '已复验模型目录一致性', tone: 'blue', isUnknownKind: false }
@@ -535,7 +539,7 @@ export function describeRuntimeEvent(event: RuntimeEvent): {
       }
     }
     case 'process.unknown':
-      return { label: '子进程退出未确认，禁止发起新连接', tone: 'warning', isUnknownKind: false }
+      return { label: PROCESS_UNKNOWN_LABEL, tone: 'warning', isUnknownKind: false }
     case 'runtime.disconnected':
       return { label: '原生持久连接已释放', tone: 'neutral', isUnknownKind: false }
     default:
@@ -707,6 +711,7 @@ export function createCodexRequest(runtimeId: string, sessionId: number, request
   return {
     settle() { settled = true },
     get settled() { return settled },
+    get acknowledged() { return binding && { threadId: binding.threadId, turnId: binding.turnId } },
     ownsStop(target: CancelTurnBinding) {
       return !!binding && !settled && !terminated && !terminal && matches(target)
     },
@@ -848,6 +853,7 @@ export function reduceRuntimeEvent(
     case 'models.checked':
       // A passive revocation is not a new turn, successful login, or stop.
       if (event.kind === 'account.checked' && event.data?.reason === 'accountChanged') break
+      if (event.kind === 'resource.checked' && event.data?.reason === 'quotaChanged') break
       phase = phase === 'reconciling' ? 'reconciling' : 'running'
       activeSessionId = sid ?? activeSessionId
       activeRequestId = event.requestId ?? activeRequestId
@@ -1254,7 +1260,7 @@ export function reduceRuntimeEvent(
           seq: event.seq,
           at: nowMs,
           active: true,
-          reason: '缺少原生终态或本地进程树退出证明，禁止重派、接管或重连。',
+          reason: '还没确认这次操作是否已经结束，暂时不能重新派发、接管或重连。',
         },
       }
       break
@@ -1499,7 +1505,7 @@ export function closeReasonLabel(reason: string | null): string {
     case 'unexpected-request':
       return '拒绝未授权客户端请求并关闭'
     case 'exit':
-      return '子进程提前退出'
+      return PROCESS_EXITED_LABEL
     case 'transport':
       return '通信通道异常'
     case 'initialization':

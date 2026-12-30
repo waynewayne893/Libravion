@@ -14,14 +14,15 @@ use std::{
 use tauri::Manager;
 
 pub(crate) use crate::provider_driver::Provider as LocalAgent;
+pub(crate) mod antigravity;
+pub(crate) mod status;
 
 impl LocalAgent {
-    const ALL: [Self; 6] = [
+    const ALL: [Self; 5] = [
         Self::Codex,
         Self::Antigravity,
         Self::DeepSeekHarness,
         Self::MiniMaxCode,
-        Self::Cursor,
         Self::GrokBuild,
     ];
 
@@ -31,8 +32,8 @@ impl LocalAgent {
             Self::Antigravity => &["Antigravity.app"],
             Self::DeepSeekHarness => &["DeepSeek Harness.app"],
             Self::MiniMaxCode => &["MiniMax Code.app"],
-            Self::Cursor => &["Cursor.app"],
-            Self::GrokBuild => &["Grok Build.app"],
+            Self::GrokBuild => &["Grok Build.app", "Cursor.app"],
+            Self::LegacyCursor | Self::LegacyCursorAgent => &[],
         }
     }
 
@@ -43,8 +44,8 @@ impl LocalAgent {
             Self::DeepSeekHarness => &["dsh", "deepseek-harness"],
             Self::MiniMaxCode => &["minimax-code", "mcode"],
             // "agent" alone is ambiguous. It never identifies a product.
-            Self::Cursor => &["cursor-agent"],
-            Self::GrokBuild => &["grok", "grok-build"],
+            Self::GrokBuild => &["grok", "grok-build", "cursor-agent"],
+            Self::LegacyCursor | Self::LegacyCursorAgent => &[],
         }
     }
 }
@@ -60,12 +61,16 @@ fn installer_pin() -> Option<&'static str> {
     })
 }
 
-fn on_image(file: &fs::File) -> bool {
+pub(crate) fn volume(file: &fs::File) -> std::io::Result<libc::statfs> {
     let mut data = std::mem::MaybeUninit::<libc::statfs>::uninit();
     if unsafe { libc::fstatfs(file.as_raw_fd(), data.as_mut_ptr()) } != 0 {
-        return false;
+        return Err(std::io::Error::last_os_error());
     }
-    let volume = unsafe { data.assume_init() };
+    Ok(unsafe { data.assume_init() })
+}
+
+fn on_image(file: &fs::File) -> bool {
+    let Ok(volume) = volume(file) else { return false };
     let flags = (libc::MNT_RDONLY | libc::MNT_LOCAL) as u32;
     let field = |bytes: &[libc::c_char], expected: &[u8]| {
         bytes.get(expected.len()) == Some(&0)
@@ -271,7 +276,10 @@ fn cli_candidate(dir: &Path, agent: LocalAgent) -> Option<PathBuf> {
         let codex_bundle = agent == LocalAgent::Codex
             && (target.ends_with("@openai/codex/bin/codex.js")
                 || file == "codex-aarch64-apple-darwin");
-        if (agent.commands().contains(&file) || codex_bundle) && executable(&target) {
+        // A single display row is not evidence of CLI equivalence. In
+        // particular, do not identify a grok symlink as cursor-agent.
+        let alias = agent == LocalAgent::GrokBuild && *name != file;
+        if !alias && (agent.commands().contains(&file) || codex_bundle) && executable(&target) {
             return Some(target);
         }
     }
@@ -297,10 +305,19 @@ fn inventory(home: &Path, applications: &Path, mut bins: Vec<PathBuf>) -> Value 
         ".cursor/bin",
         ".grok/bin",
         ".dsh/bin",
+        ".minimax-code/bin",
     ] {
         bins.push(home.join(name));
     }
-    let nvm = nvm_nodes(home);
+    let mut nvm = nvm_nodes(home);
+    nvm.extend(home.join(".local/share/fnm/node-versions").read_dir().into_iter()
+        .flatten().flatten().take(128).filter_map(|entry| {
+            let version = semver::Version::parse(entry.file_name().to_str()?.strip_prefix('v')?).ok()?;
+            let bin = entry.path().join("installation/bin");
+            (version.pre.is_empty() && version.build.is_empty() && entry.file_type().ok()?.is_dir()
+                && executable(&bin.join("node"))).then_some((version, bin))
+        }));
+    nvm.sort_unstable_by(|a,b| b.0.cmp(&a.0));
     bins.extend(nvm.iter().map(|(_, bin)| bin.clone()));
     let cli = |names: &[&str]| {
         bins.iter()
@@ -317,7 +334,11 @@ fn inventory(home: &Path, applications: &Path, mut bins: Vec<PathBuf>) -> Value 
                         &p.join("Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex"),
                     )
                 });
-        let candidate = bins.iter().find_map(|dir| cli_candidate(dir, id));
+        let candidate = bins.iter().find_map(|dir| cli_candidate(dir, id)).or_else(|| {
+            if id == LocalAgent::DeepSeekHarness {
+                cli_candidate(&bundle.as_ref()?.join("Contents/Resources/runtime/cli/bin"), id)
+            } else { None }
+        });
         let version = candidate.as_ref().and_then(|target| {
             ["/opt/homebrew", "/usr/local"]
                 .iter()
@@ -380,6 +401,8 @@ pub(crate) enum CliCheck {
     Rejected,
     Arm64,
     Verified,
+    AntigravityBound,
+    NotFound,
 }
 
 fn acceptable_mode(mode: u32) -> bool {
@@ -439,10 +462,19 @@ fn choose_file(agent: LocalAgent) -> crate::Ipc<Option<PathBuf>> {
     panel.setMessage(Some(&NSString::from_str(&format!(
         "选择本机的 {} 可执行文件。{}不会运行所选文件。",
         agent.commands().join(" 或 "),
-        if agent == LocalAgent::Codex {
-            "核验通过后保存此选择。更改选择将关闭原有自动连接。"
-        } else { "仅检查文件类型，无法启用连接。" }
+        match agent {
+            LocalAgent::Codex => "核验通过后保存此选择。更改选择将关闭原有自动连接。",
+            LocalAgent::Antigravity => "仅保存已核验的官方 ARM64 版本。此操作不会登录或启用连接。",
+            _ => "仅检查文件类型，无法启用连接。",
+        }
     ))));
+    if agent == LocalAgent::Antigravity {
+        if let Some(dir) = antigravity::install_dir().filter(|p| p.is_dir()) {
+            panel.setDirectoryURL(Some(&NSURL::fileURLWithPath(
+                &NSString::from_str(&dir.to_string_lossy()),
+            )));
+        }
+    }
     if agent == LocalAgent::Codex {
         let root = crate::native::chat::standalone_bin()
             .unwrap_or_else(|| Path::new(crate::native::mac_package_root()).join("bin"));
@@ -461,10 +493,23 @@ fn choose_file(agent: LocalAgent) -> crate::Ipc<Option<PathBuf>> {
     }
 }
 
+// No renderer-supplied path and no shell/PATH execution. The explicit
+// "reuse existing official CLI" action selects exactly the same immutable
+// install location as the file picker. It still goes through the full pin,
+// signature, permission, and profile checks below.
+fn known_cli(agent: LocalAgent) -> Option<PathBuf> {
+    match agent {
+        LocalAgent::Codex => crate::native::chat::standalone_bin().map(|bin| bin.join("codex")),
+        LocalAgent::Antigravity => antigravity::install_dir().map(|bin| bin.join("agy")),
+        _ => None,
+    }
+}
+
 #[tauri::command]
 pub(crate) async fn choose_local_cli(
     window: tauri::WebviewWindow,
     agent: LocalAgent,
+    automatic: Option<bool>,
 ) -> crate::Ipc<CliCheck> {
     crate::only_main_window(&window)?;
     tauri::async_runtime::spawn_blocking(move || {
@@ -482,16 +527,47 @@ pub(crate) async fn choose_local_cli(
             Ok(())
         };
         allowed()?;
-        let (send, receive) = std::sync::mpsc::sync_channel(1);
-        window
-            .run_on_main_thread(move || {
-                let _ = send.send(choose_file(agent));
-            })
-            .map_err(|_| "picker")?;
-        let Some(path) = receive.recv().map_err(|_| "picker")?? else {
-            return Ok(CliCheck::Cancelled);
+        let path = if automatic == Some(true) {
+            // An absent or unreviewed candidate must not silently fall back
+            // to a different installation or open the picker unexpectedly.
+            let Some(path) = known_cli(agent).filter(|p| p.is_file()) else {
+                return Ok(CliCheck::NotFound);
+            };
+            let (send, receive) = std::sync::mpsc::sync_channel(1);
+            let detail = format!("将核验并保存以下官方安装位置：\n{}\n更改绑定会使旧连接许可失效。不会登录、启动 Agent 或发送请求。", path.display());
+            window.run_on_main_thread(move || {
+                let _ = send.send(crate::mac_desktop::dialog(
+                    "复用本机 CLI？", &detail, Some("核验并绑定"),
+                ));
+            }).map_err(|_| "picker")?;
+            if !receive.recv().map_err(|_| "picker")? {
+                return Ok(CliCheck::Cancelled);
+            }
+            path
+        } else {
+            let (send, receive) = std::sync::mpsc::sync_channel(1);
+            window
+                .run_on_main_thread(move || {
+                    let _ = send.send(choose_file(agent));
+                })
+                .map_err(|_| "picker")?;
+            let Some(path) = receive.recv().map_err(|_| "picker")?? else {
+                return Ok(CliCheck::Cancelled);
+            };
+            path
         };
         allowed()?;
+        if agent == LocalAgent::Antigravity {
+            let choice = match antigravity::Selection::inspect(&path) {
+                Ok(verified) => verified,
+                Err(reason) => return Ok(reason),
+            };
+            allowed()?;
+            let db = core.db.try_lock().map_err(|_| "busy")?;
+            window.state::<crate::native_preview::Host>()
+                .replace_agy_binding(|| choice.save(&db.0))?;
+            return Ok(CliCheck::AntigravityBound);
+        }
         let root = crate::native::chat::approved_root(&path);
         let mut selected = None;
         let check = inspect_choice(agent, &path, root.unwrap_or(Path::new("")), || {
@@ -509,7 +585,7 @@ pub(crate) async fn choose_local_cli(
     .map_err(|_| "picker")?
 }
 
-pub(crate) fn snapshot() -> Value {
+pub(crate) fn snapshot(core: Option<&crate::Core>) -> Value {
     let blocked = crate::provider_stats::no_provider_mode();
     let personal = crate::mac_desktop::root().is_some();
     if blocked {
@@ -540,6 +616,8 @@ pub(crate) fn snapshot() -> Value {
         data["systemProxy"] = json!(system_proxy());
     }
     json!({"offline":false,"personal":personal,"package":package,
+        "antigravity":antigravity::report(core),
+        "agyCandidate":known_cli(LocalAgent::Antigravity).is_some_and(|p| p.is_file()),
         "installerBound":personal && installer_pin().is_some(),
         "selected":selected, "standalone":crate::native::chat::standalone_bin().is_some(),
         "enabled":crate::native::personal_mac_b1_chat_enabled(),
@@ -591,7 +669,7 @@ mod tests {
     }
 
     #[test]
-    fn mac_agents_do_not_alias_another_product_or_an_unqualified_agent() {
+    fn five_mac_products_preserve_the_provenance_of_each_cli() {
         let root = std::env::temp_dir()
             .canonicalize()
             .unwrap()
@@ -615,16 +693,19 @@ mod tests {
                 "antigravity",
                 "deepseek-harness",
                 "minimax-code",
-                "cursor",
                 "grok-build"
             ]
         );
         assert_eq!(agents[0]["app"], false);
         assert_eq!(agents[0]["embedded"], false);
         assert_eq!(agents[4]["app"], true);
-        assert_eq!(agents[4]["cli"], false);
-        assert_eq!(agents[5]["app"], false);
-        assert_eq!(agents[5]["cli"], true);
+        assert_eq!(agents[4]["cli"], true);
+        assert_eq!(
+            cli_candidate(&bin, LocalAgent::GrokBuild).unwrap().file_name().unwrap(),
+            "grok"
+        );
+        fs::remove_file(bin.join("grok")).unwrap();
+        assert!(cli_candidate(&bin, LocalAgent::GrokBuild).is_none());
         fs::create_dir_all(apps.join("Grok Build.app")).unwrap();
         fs::remove_file(bin.join("cursor-agent")).unwrap();
         executable_fixture(&bin, "cursor-agent");
@@ -636,7 +717,11 @@ mod tests {
         assert_eq!(info["agents"][0]["embedded"], true);
         assert_eq!(info["agents"][0]["cli"], false);
         assert_eq!(info["agents"][4]["cli"], true);
-        assert_eq!(info["agents"][5]["app"], true);
+        assert_eq!(info["agents"][4]["app"], true);
+        assert_eq!(
+            cli_candidate(&bin, LocalAgent::GrokBuild).unwrap().file_name().unwrap(),
+            "cursor-agent"
+        );
         assert!(!bin.join("ran").exists());
         fs::remove_dir_all(root).unwrap();
     }
@@ -659,6 +744,14 @@ mod tests {
             "tmp/codex/0.179.0/bin/codex",
         ] {
             assert!(read(path).is_none());
+        }
+    }
+
+    #[test]
+    fn automatic_binding_never_selects_unreviewed_providers() {
+        for agent in [LocalAgent::DeepSeekHarness, LocalAgent::MiniMaxCode,
+                      LocalAgent::LegacyCursor, LocalAgent::LegacyCursorAgent, LocalAgent::GrokBuild] {
+            assert!(known_cli(agent).is_none());
         }
     }
 
@@ -691,12 +784,12 @@ mod tests {
             CliCheck::Rejected
         );
         assert_eq!(
-            inspect_choice(LocalAgent::Cursor, &fixed, &root, no_audit),
+            inspect_choice(LocalAgent::LegacyCursor, &fixed, &root, no_audit),
             CliCheck::WrongName
         );
         let grok = executable_fixture(&root, "grok");
         assert_eq!(
-            inspect_choice(LocalAgent::Cursor, &grok, &root, no_audit),
+            inspect_choice(LocalAgent::LegacyCursor, &grok, &root, no_audit),
             CliCheck::WrongName
         );
         assert_eq!(
@@ -728,10 +821,14 @@ mod tests {
     #[ignore = "requires local installation metadata, never launches any agent"]
     fn mac_local_inventory_read_only() {
         let before = crate::provider_stats::start_counts();
-        let data = snapshot();
+        let data = snapshot(None);
         assert_eq!(before, crate::provider_stats::start_counts());
         assert_eq!(data["offline"], false);
-        assert_eq!(data["tools"]["agents"].as_array().unwrap().len(), 6);
+        // Compatibility aliases must never create a sixth product entry.
+        let ids = data["tools"]["agents"].as_array().unwrap().iter()
+            .map(|row| row["id"].as_str().unwrap())
+            .collect::<Vec<_>>();
+        assert_eq!(ids, ["codex", "antigravity", "deepseek-harness", "minimax-code", "grok-build"]);
         assert!(!data.to_string().contains("/Users/"));
         println!("LOCAL_INVENTORY={data}");
     }

@@ -1,16 +1,21 @@
-import { Download, GitBranch, Upload } from 'lucide-react'
+import { Download, FilePlus, GitBranch, Upload } from 'lucide-react'
 import { categories, requestTransfer, type ContextFolder, type ContextRef, type TransferPreview } from './projectContextModel'
+import { fileSelection, ProjectFileReview, type FileRange } from './ProjectFileReview'
 
 const file = '.libravion/CONTEXT.md'
 type Kind = TransferPreview['kind']
-export type TransferChoice = { selected: number[]; overwrite: boolean }
+export type TransferChoice = { selected: number[]; overwrite: boolean; range?: FileRange }
 export const noTransferChoice: TransferChoice = { selected: [], overwrite: false }
 
 export async function reviewTransfer(
   projectId: number, folder: ContextFolder, kind: Kind, items: ContextRef[],
-): Promise<TransferPreview> {
+): Promise<TransferPreview | null> {
   const { boundAtMs } = folder
   switch (kind) {
+    case 'file': {
+      const data = await requestTransfer(projectId, boundAtMs, 'previewFile', {})
+      return data ? { kind, data } : null
+    }
     case 'git': return { kind, data: await requestTransfer(projectId, boundAtMs, 'previewGit', {}) }
     case 'import': return { kind, data: await requestTransfer(projectId, boundAtMs, 'previewImport', {}) }
     case 'export': return { kind, items, data: await requestTransfer(projectId, boundAtMs, 'previewExport', { items }) }
@@ -23,6 +28,13 @@ export async function confirmTransfer(
   const { boundAtMs } = folder
   const { review } = preview.data
   switch (preview.kind) {
+    case 'file': {
+      const { relative, stamp } = preview.data
+      const record = fileSelection(preview.data, choice.range)
+      if (!record) throw '请检查摘录的行号和长度。'
+      await requestTransfer(projectId, boundAtMs, 'confirmFile', { review, relative, stamp, ...record })
+      return '已保存文件引用。交接时可单独勾选，不会自动发送文件。'
+    }
     case 'git':
       await requestTransfer(projectId, boundAtMs, 'confirmGit', { review })
       return '已保存 Git 快照。交接时请勾选这条记录。'
@@ -42,16 +54,18 @@ export async function confirmTransfer(
 export function ProjectFiles({ folder, busy, count, onReview }: {
   folder: ContextFolder | null; busy: boolean; count: number; onReview: (kind: Kind) => void
 }) {
-  if (!folder) return <p>需要导入、导出 Markdown 或添加 Git 引用时，请先在项目的「本地文件夹」中选择文件夹，再刷新。</p>
-  if (!folder.current) return <p>请先在侧栏打开此项目，再导入、导出 Markdown 或添加 Git 引用。</p>
+  if (!folder) return <p>需要引用文件、导入、导出 Markdown 或添加 Git 引用时，请先在项目的「本地文件夹」中选择文件夹，再刷新。</p>
+  if (!folder.current) return <p>请先在侧栏打开此项目，再引用文件、导入、导出 Markdown 或添加 Git 引用。</p>
   return (
     <section className="pc-files" aria-label="项目文件与 Git">
       <div className="pc-actions">
-        <button type="button" disabled={busy} onClick={() => onReview('import')}><Download size={14} />导入 Markdown</button>
-        <button type="button" disabled={busy || !count} onClick={() => onReview('export')}><Upload size={14} />导出所选</button>
-        <button type="button" disabled={busy} onClick={() => onReview('git')}><GitBranch size={14} />添加 Git 引用</button>
+        <button tabIndex={0} type="button" disabled={busy} onClick={() => onReview('file')}><FilePlus size={14} />引用本地文件</button>
+        <button tabIndex={0} type="button" disabled={busy} onClick={() => onReview('import')}><Download size={14} />导入 Markdown</button>
+        <button tabIndex={0} type="button" disabled={busy || !count} onClick={() => onReview('export')}><Upload size={14} />导出所选</button>
+        <button tabIndex={0} type="button" disabled={busy} onClick={() => onReview('git')}><GitBranch size={14} />添加 Git 引用</button>
       </div>
-      <small>预览后再确认 · <bdi>{folder.path}/{file}</bdi></small>
+      <small>可引用项目内的文档、图片、代码和数据（单个文件不超过 32 MiB）。预览后再保存。</small>
+      <small>Markdown 导入与导出 · <bdi>{folder.path}/{file}</bdi></small>
     </section>
   )
 }
@@ -62,6 +76,10 @@ export function FileReview({ folder, preview, choice, onChoice, busy }: {
   folder: ContextFolder; preview: TransferPreview; choice: TransferChoice
   onChoice: (choice: TransferChoice) => void; busy: boolean
 }) {
+  if (preview.kind === 'file') return (
+    <ProjectFileReview file={preview.data} range={choice.range} busy={busy}
+      onChange={range => onChoice(range ? { ...choice, range } : noTransferChoice)} />
+  )
   const path = <bdi className="pc-location">{folder.path}/{file}</bdi>
   if (preview.kind === 'git') return (
     <>
@@ -141,7 +159,10 @@ export function FileConfirmation({ preview, choice, busy, onConfirm }: {
 }) {
   let label = '确认保存 Git 引用'
   let enabled = true
-  if (preview.kind === 'import') {
+  if (preview.kind === 'file') {
+    label = '确认保存文件引用'
+    enabled = !!fileSelection(preview.data, choice.range)
+  } else if (preview.kind === 'import') {
     if (preview.data.changes.every(change => change.state === 'same')) return <small>本地已有相同内容，无需导入。</small>
     enabled = choice.selected.length > 0
     label = '确认导入 ' + choice.selected.length + ' 条'
@@ -151,5 +172,5 @@ export function FileConfirmation({ preview, choice, busy, onConfirm }: {
     enabled = existing === null || choice.overwrite
     label = existing === null ? '确认创建文件' : '确认备份并覆盖'
   }
-  return <button type="button" className="primary" disabled={busy || !enabled} onClick={onConfirm}>{label}</button>
+  return <button tabIndex={0} type="button" className="primary" disabled={busy || !enabled} onClick={onConfirm}>{label}</button>
 }

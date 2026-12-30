@@ -1,0 +1,217 @@
+/* ==========================================================================
+   Meridian Atelier · answer surface
+
+   The reading surface of a reply: code, tables, lists and quotes. Every
+   value resolves through the --lr-* tokens, so an answer reads the same in
+   both themes and follows the type scale of the design system.
+   ========================================================================== */
+
+.lr-md {
+  display: grid;
+  gap: var(--lr-space-3);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* A grid item sizes to its content by default. The reading surface has to be
+   allowed to shrink, so a long code line scrolls inside its own block
+   instead of widening the conversation column. */
+.lr-md > * { min-width: 0; }
+
+.lr-md-paragraph {
+  margin: 0;
+  white-space: pre-wrap;
+  line-height: var(--lr-line-height-body);
+}
+
+.lr-md-heading {
+  margin: 0;
+  font-family: var(--lr-font-display);
+  font-weight: var(--lr-weight-semibold);
+  letter-spacing: -0.01em;
+  color: var(--lr-text-primary);
+  line-height: var(--lr-line-height-section-title);
+}
+
+h3.lr-md-heading { font-size: var(--lr-type-16); }
+h4.lr-md-heading { font-size: var(--lr-type-14-5); }
+h5.lr-md-heading,
+h6.lr-md-heading { font-size: var(--lr-font-size-body); }
+
+/* Inline code sits in the reading rhythm, not in a chip that breaks it. */
+.lr-md-code {
+  padding: 1px 5px;
+  border-radius: var(--lr-radius-xs);
+  border: 1px solid var(--lr-border-subtle);
+  background: var(--lr-surface-inset);
+  color: var(--lr-text-primary);
+  font-family: var(--lr-font-mono);
+  font-size: var(--lr-font-size-mono);
+  line-height: var(--lr-line-height-mono);
+}
+
+.lr-md a {
+  color: var(--lr-text-link);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.lr-md a:hover { color: var(--lr-text-link-hover); }
+
+/* ------------------------------------------------------------- code block */
+
+.lr-md-codeblock {
+  margin: 0;
+  max-width: 100%;
+  border: 1px solid var(--lr-border-subtle);
+  border-radius: var(--lr-radius-lg);
+  background: var(--lr-surface-inset);
+  overflow: hidden;
+  min-width: 0;
+}
+
+.lr-md-codebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--lr-space-2);
+  padding: var(--lr-space-1) var(--lr-space-2) var(--lr-space-1) var(--lr-space-3);
+  border-bottom: 1px solid var(--lr-border-subtle);
+  background: var(--lr-surface-panel);
+}
+
+.lr-md-lang {
+  font-family: var(--lr-font-mono);
+  font-size: var(--lr-font-size-caption);
+  color: var(--lr-text-muted);
+  text-transform: lowercase;
+}
+
+.lr-md-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--lr-space-1);
+  min-height: 24px;
+  padding: 0 var(--lr-space-2);
+  border-radius: var(--lr-radius-sm);
+  border: 1px solid transparent;
+  color: var(--lr-text-secondary);
+  font-size: var(--lr-font-size-caption);
+}
+
+.lr-md-copy:hover {
+  background: var(--lr-surface-row-hover);
+  border-color: var(--lr-border-subtle);
+  color: var(--lr-text-primary);
+}
+
+/* The scrollable code area and the wide table are keyboard reachable, so
+   their focus ring has to stay visible even though they clip their own
+   overflow. */
+.lr-md-pre:focus-visible,
+.lr-md-tablewrap:focus-visible,
+.lr-md-copy:focus-visible {
+  outline: 2px solid var(--lr-border-focus);
+  outline-offset: -2px;
+}
+
+.lr-md-pre {
+  margin: 0;
+  min-width: 0;
+  max-width: 100%;
+  padding: var(--lr-space-3);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  font-family: var(--lr-font-mono);
+  font-size: var(--lr-font-size-mono);
+  line-height: var(--lr-line-height-mono);
+  color: var(--lr-text-primary);
+  white-space: pre;
+  tab-size: 2;
+}
+
+/* ------------------------------------------------------------------ lists */
+
+.lr-md-list {
+  margin: 0;
+  padding-left: var(--lr-space-5);
+  display: grid;
+  gap: var(--lr-space-1);
+  line-height: var(--lr-line-height-body);
+}
+
+.lr-md-list li { min-width: 0; }
+
+.lr-md-task {
+  list-style: none;
+  margin-left: calc(var(--lr-space-5) * -1);
+  display: flex;
+  align-items: baseline;
+  gap: var(--lr-space-2);
+}
+
+.lr-md-check {
+  color: var(--lr-text-muted);
+  flex: 0 0 auto;
+  font-size: var(--lr-font-size-body);
+}
+
+.lr-md-check.is-done { color: var(--lr-status-success-fg); }
+
+/* ----------------------------------------------------------------- quotes */
+
+.lr-md-quote {
+  margin: 0;
+  padding: var(--lr-space-1) 0 var(--lr-space-1) var(--lr-space-3);
+  border-left: 2px solid var(--lr-border-strong);
+  color: var(--lr-text-secondary);
+  display: grid;
+  gap: var(--lr-space-2);
+}
+
+/* ----------------------------------------------------------------- tables */
+
+.lr-md-tablewrap {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  border: 1px solid var(--lr-border-subtle);
+  border-radius: var(--lr-radius-lg);
+}
+
+.lr-md-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--lr-font-size-table-cell);
+  line-height: var(--lr-line-height-table-cell);
+}
+
+.lr-md-table th,
+.lr-md-table td {
+  padding: var(--lr-space-2) var(--lr-space-3);
+  border-bottom: 1px solid var(--lr-border-subtle);
+  border-right: 1px solid var(--lr-border-subtle);
+  text-align: left;
+  vertical-align: top;
+  white-space: pre-wrap;
+}
+
+.lr-md-table th:last-child,
+.lr-md-table td:last-child { border-right: 0; }
+
+.lr-md-table tbody tr:last-child td { border-bottom: 0; }
+
+.lr-md-table th {
+  background: var(--lr-surface-panel);
+  color: var(--lr-text-primary);
+  font-weight: var(--lr-weight-semibold);
+  font-size: var(--lr-font-size-table-header);
+}
+
+/* ------------------------------------------------------------------- rule */
+
+.lr-md-rule {
+  width: 100%;
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--lr-border-subtle);
+}

@@ -1,7 +1,8 @@
 export const sources = {
   shared: '共享目录',
   codex: 'Codex',
-  cursor: 'Cursor',
+  deepseek: 'DeepSeek Harness',
+  cursor: 'Grok Build（旧版）',
   antigravity: 'Antigravity',
   claude: 'Claude',
 } as const
@@ -111,12 +112,17 @@ export function parseLocalResources(value: unknown): ResourceInventory | null {
         typeof bytes !== 'number' || !Number.isSafeInteger(bytes) || bytes < 0 ||
         !(modifiedAt === null || (typeof modifiedAt === 'number' && Number.isSafeInteger(modifiedAt) &&
           modifiedAt > 0 && modifiedAt <= 253402300799))) return null
-    if (kind === 'mcp' && !((source === 'antigravity' && name === 'mcp_config.json') ||
+    if (kind === 'mcp' && !((source === 'codex' && name === 'config.toml') || (source === 'antigravity' && name === 'mcp_config.json') ||
       ((source === 'cursor' || source === 'claude') && name === 'mcp.json'))) return null
     ids.add(id)
     items.push({ id, revision, kind, name, source: source as keyof typeof sources, bytes, modifiedAt })
   }
   return { items, partial: value.partial }
+}
+
+export const preferenceKey = 'libravion.localResources.v1'
+export function readPreferences(): ResourcePreferences {
+  try { return parseResourcePreferences(localStorage.getItem(preferenceKey)) } catch { return new Map() }
 }
 
 export function parseResourcePreferences(raw: string | null): ResourcePreferences {
@@ -151,6 +157,7 @@ export function filterResources(items: LocalResource[], preferences: ResourcePre
     if ((filter === 'skill' || filter === 'mcp') && filter !== item.kind) return false
     if (!needle) return true
     const searchable = [item.name, item.kind, sources[item.source]]
+    if (item.source === 'cursor') searchable.push('cursor', 'cursor-agent')
     const preview = previews?.get(item.id)
     if (mark !== 'hidden' && preview?.revision === item.revision) {
       if (preview.kind === 'skill') searchable.push(preview.name, preview.description)
@@ -159,4 +166,20 @@ export function filterResources(items: LocalResource[], preferences: ResourcePre
     return searchable.some(text => text.normalize('NFKC').toLowerCase().includes(needle))
   }).sort((a, b) => Number(preferences.get(b.id) === 'favorite') - Number(preferences.get(a.id) === 'favorite') ||
     a.name.localeCompare(b.name, 'zh-CN') || a.source.localeCompare(b.source))
+}
+
+export type McpInventory = { protocol: string; tools: string[]; partial: boolean }
+
+// Observations are one-time receipts. Neither declarations nor a successful
+// tools/list carry an active connection, account identity or execution grant.
+export function parseMcpInventory(value: unknown, projectId: number, item: ProjectResource, server: McpServer): McpInventory | null {
+  if (!isObject(value) || Object.keys(value).length !== 6 || value.projectId !== projectId ||
+      !isObject(value.item) || Object.keys(value.item).length !== 3 ||
+      !validId(item.id) || !validId(item.revision) || !validId(item.serverId) || item.serverId !== server.id ||
+      server.transport !== 'command' || server.disabled === true || value.server !== server.name ||
+      value.item.id !== item.id || value.item.revision !== item.revision || value.item.serverId !== server.id ||
+      typeof value.protocol !== 'string' || !['2025-06-18', '2025-03-26', '2024-11-05'].includes(value.protocol) ||
+      !toolNames(value.tools) || value.tools.some(name => server.excludedTools.includes(name)) ||
+      typeof value.partial !== 'boolean') return null
+  return { tools: value.tools, partial: value.partial, protocol: value.protocol }
 }

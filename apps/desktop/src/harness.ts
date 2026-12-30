@@ -548,16 +548,16 @@ export function evaluateSecurityGates(params: {
       id: 'cap-loading',
       severity: 'warning',
       category: 'security',
-      title: '正在核验 Harness 能力契约',
-      detail: '尚未取得 harness_capabilities v1 响应，连接与发送入口保持锁定。',
+      title: '正在确认运行环境',
+      detail: '还没拿到运行环境的确认结果，连接与发送入口保持锁定。',
     })
   } else if (capState.status === 'blocked') {
     notices.push({
       id: 'cap-blocked',
       severity: 'block',
       category: 'security',
-      title: 'Harness 能力校验失败（已关闭入口）',
-      detail: capState.reason,
+      title: '运行环境检查没有通过（已关闭入口）',
+      detail: '运行环境检查没有通过，连接与发送入口保持锁定。',
     })
   } else {
     if (!isLiveChatAdmitted(capState)) {
@@ -565,8 +565,8 @@ export function evaluateSecurityGates(params: {
         id: 'chat-unadmitted',
         severity: 'block',
         category: 'capability',
-        title: 'Chat Only 能力未准入',
-        detail: 'harness_capabilities 未声明 chatOnly.available=true，真实连接入口已禁用。',
+        title: 'Chat Only（纯文本对话）还没有准入',
+        detail: '当前环境还没有开放真实连接入口。',
       })
     }
     if (!capState.capabilities.strictMediumVerified) {
@@ -574,8 +574,8 @@ export function evaluateSecurityGates(params: {
         id: 'strict-medium-unverified',
         severity: 'warning',
         category: 'security',
-        title: '严格 Medium IL 尚未独立验证',
-        detail: 'strictMediumVerified=false：请在普通完整性独立目录中运行，严禁放宽 .codex 目录权限或依赖模拟审批绕过门禁。',
+        title: '更严格的运行模式还没有独立验证',
+        detail: '请在普通目录中运行，不要放宽 .codex 目录权限，也不要用模拟审批绕过限制。',
       })
     }
   }
@@ -583,14 +583,14 @@ export function evaluateSecurityGates(params: {
   if (selectedProfile !== 'chatOnly') {
     const tierNote =
       selectedProfile === 'engineeringReadOnly'
-        ? '仅支持 Windows 离线合成测试夹具（available=false），真实环境禁止工程文件读取与派发。'
-        : '该执行配置在真实环境与后端均未准入（available=false）。'
+        ? '这个模式目前只能在 Windows 的离线测试环境里用，真实环境不能读工程文件，也不能派发任务。'
+        : '这个模式在真实环境里还不能用。'
     notices.push({
       id: 'profile-unadmitted',
       severity: 'block',
       category: 'capability',
       title: `当前配置「${profileLabel(selectedProfile)}」未准入真实环境`,
-      detail: `${tierNote} 真实环境继续仅允许 Chat Only，发送入口已阻止。`,
+      detail: `${tierNote} 真实环境目前只允许纯文本对话，发送入口已拦下。`,
     })
   }
 
@@ -599,8 +599,8 @@ export function evaluateSecurityGates(params: {
       id: 'adapter-blocked',
       severity: 'block',
       category: 'permission',
-      title: '本地运行权限门禁阻断连接',
-      detail: adapter.warning ?? '进程完整性或 installation_id 访问检查未通过。',
+      title: '本地运行权限没有通过，连接被拦下',
+      detail: adapter.warning ?? '本地运行环境的访问检查没有通过。',
     })
   } else if (adapter?.warning) {
     notices.push({
@@ -615,8 +615,8 @@ export function evaluateSecurityGates(params: {
       id: 'adapter-missing-exe',
       severity: 'block',
       category: 'permission',
-      title: '未找到可用的 Codex Runtime 程序',
-      detail: '请确认桌面内置 CLI 或 LIBRAVION_CODEX_EXE 绝对路径后重启。',
+      title: '没有找到可用的 Codex 程序',
+      detail: '请确认桌面内置程序的位置，或 LIBRAVION_CODEX_EXE 的绝对路径，然后重启。',
     })
   }
 
@@ -625,8 +625,8 @@ export function evaluateSecurityGates(params: {
       id: 'process-unknown',
       severity: 'block',
       category: 'security',
-      title: '子进程树退出未确认（禁止重连）',
-      detail: 'Windows Job 活动计数或根进程退出尚未证实，宿主保留连接所有权；请复核子进程退出。',
+      title: '还没确认后台任务是否已结束（禁止重联）',
+      detail: '运行的任务是否已经结束还没有证实，系统先保留连接；请复核后台任务退出后再继续。',
     })
   }
 
@@ -635,7 +635,7 @@ export function evaluateSecurityGates(params: {
       id: 'stop-unknown',
       severity: 'block',
       category: 'security',
-      title: '取消停止状态未知（Stop Unknown）',
+      title: '取消操作的结果还不确定',
       detail: runtime.stopState.stopUnknown.reason,
     })
   }
@@ -645,8 +645,8 @@ export function evaluateSecurityGates(params: {
       id: 'unauthorized-tool',
       severity: 'block',
       category: 'security',
-      title: '检测到未授权原生工具活动（authorized=false）',
-      detail: '真实环境禁止工具与文件修改，宿主已按安全门禁拒绝并中止轮次；请核对原生记录后谨慎处理。',
+      title: '检测到未经允许的工具活动',
+      detail: '真实环境不允许工具和文件改动，这次请求已经被拦下并停止；请先核对记录再继续。',
     })
   }
 

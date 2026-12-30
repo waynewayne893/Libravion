@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core'
 import { useEffect, useRef, useState } from 'react'
 import { ProjectGitPanel } from './ProjectGitPanel'
+import { imagePreview } from './appearance'
 
 type GitState = 'not_git' | 'unsupported_gitdir' | 'inaccessible' | 'unborn_or_unresolved' | 'branch' | 'detached'
 const markerLabels = {
@@ -80,6 +81,11 @@ function parseBinding(value: unknown, projectId: number): BoundFolder | null {
 
 export function ProjectFolderCard({ projectId }: { projectId: number | null }) {
   if (projectId === null || !Number.isSafeInteger(projectId) || projectId <= 0) return null
+  if (imagePreview()) return <section className="alpha2-card" aria-label="项目本地文件夹">
+    <div className="alpha2-card-row"><div><strong>本地文件夹</strong>
+      <small>从磁盘映像预览时无法关联本地目录。安装后可在此选择文件夹。</small>
+    </div></div>
+  </section>
   // Different project means a different selection lifetime, including A → B → A.
   return <ProjectFolderSelection key={projectId} projectId={projectId} />
 }
@@ -90,12 +96,12 @@ function ProjectFolderSelection({ projectId }: { projectId: number }) {
   const [error, setError] = useState('')
   const [known, setKnown] = useState(false)
   const [gitBusy, setGitBusy] = useState(false)
-  const [changedTree, setChangedTree] = useState(false)
+  const [changedTree, setChangedTree] = useState<false | 'done' | 'pending'>(false)
   const alive = useRef(false)
   const busy = useRef(true)
   const epoch = useRef(0)
 
-  function readBinding(afterSwitch = false) {
+  function readBinding(afterSwitch: false | 'done' | 'pending' = false) {
     const token = ++epoch.current
     busy.current = true
     setOperation('read')
@@ -171,20 +177,20 @@ function ProjectFolderSelection({ projectId }: { projectId: number }) {
             : binding ? (binding.canonicalPath.split(/[/\\\\]/).filter(Boolean).at(-1) ?? binding.canonicalPath)
             : known ? '尚未绑定本地文件夹。' : '绑定状态暂未确认。'}</small>
           {binding && operation !== 'read' && <small>{gitLabel(binding.git)}</small>}
-          {binding && operation === null && changedTree && <small role="status">工作树已切换，原目录已保留。</small>}
+          {binding && operation === null && changedTree && <small role="status">工作树已切换，原目录已保留。{changedTree === 'pending' && '请查看工作树，核对剩余恢复记录。'}</small>}
           {binding?.git?.local && binding.git.local.markers.length > 0 && operation !== 'read' &&
             <small>检测到 Git 标记 · {binding.git.local.markers.join('、')}</small>}
         </div>
         <div className="alpha2-activity-actions">
-          {(binding || (!known && error)) && <button type="button" className="control-chip"
+          {(binding || (!known && error)) && <button tabIndex={0} type="button" className="control-chip"
             disabled={operation !== null || gitBusy} onClick={() => { if (alive.current && !busy.current && !gitBusy) readBinding() }}>
             刷新目录信息
           </button>}
-          <button type="button" className="control-chip" disabled={operation !== null || gitBusy} onClick={() => void change('pick')}>
+          <button tabIndex={0} type="button" className="control-chip" disabled={operation !== null || gitBusy} onClick={() => void change('pick')}>
             {operation === 'pick' ? '正在选择…' : binding ? '更换文件夹' : '选择文件夹'}
           </button>
           {binding && (
-            <button type="button" className="control-chip" disabled={operation !== null || gitBusy} onClick={() => void change('unbind')}>
+            <button tabIndex={0} type="button" className="control-chip" disabled={operation !== null || gitBusy} onClick={() => void change('unbind')}>
               {operation === 'unbind' ? '正在解除…' : '解除绑定'}
             </button>
           )}
@@ -211,7 +217,7 @@ function ProjectFolderSelection({ projectId }: { projectId: number }) {
       )}
       {binding?.git?.canInspect && operation !== 'read' &&
         <ProjectGitPanel key={binding.boundAtMs} projectId={projectId} boundAtMs={binding.boundAtMs}
-          disabled={operation !== null} onBusy={setGitBusy} onBound={() => readBinding(true)} />}
+          disabled={operation !== null} onBusy={setGitBusy} onBound={pending => readBinding(pending ? 'pending' : 'done')} />}
       {error && <p role="status">{error}</p>}
     </section>
   )

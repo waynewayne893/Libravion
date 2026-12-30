@@ -31,6 +31,12 @@ after(closeComponentServer)
 
 const source = name => readFileSync(new URL('../src/' + name, import.meta.url), 'utf8')
 const sheet = source('alpha2-narrow-window.css').replace(/\/\*[\s\S]*?\*\//g, '')
+const tokenSheet = source('design-tokens.css')
+const tokenValue = name => {
+  const match = tokenSheet.match(new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*:\\s*([^;]+);'))
+  assert.ok(match, 'token ' + name)
+  return match[1].trim()
+}
 const escapeRegExp = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const declarations = selector => {
   const match = sheet.match(new RegExp(escapeRegExp(selector) + '\\s*\\{([^}]*)\\}'))
@@ -125,13 +131,16 @@ test('the shell controls share one hit area, radius and type scale; the dock and
   assert.match(brand, /border-radius:\s*var\(--radius-sm\)/)
   const radius = declarations('.alpha2 :is(.icon, .primary, .control-link):not(.alpha2-agent-dock *, .alpha2-composer *)')
   assert.match(radius, /border-radius:\s*var\(--radius-sm\)/)
-  assert.match(declarations('.alpha2 .alpha2-inbox-badge'), /font-size:\s*11px/)
-  assert.match(declarations('.alpha2 :is(.alpha2-drawer, .alpha2-palette) :is(.alpha2-risk-badge, .alpha2-activity-risk, .alpha2-activity-card-foot)'), /font-size:\s*11px/)
+  assert.match(declarations('.alpha2 .alpha2-inbox-badge'), /font-size:\s*var\(--lr-type-11\)/)
+  assert.match(declarations('.alpha2 :is(.alpha2-drawer, .alpha2-palette) :is(.alpha2-risk-badge, .alpha2-activity-risk, .alpha2-activity-card-foot)'), /font-size:\s*var\(--lr-type-11\)/)
+  // The rule reads the scale, and the scale still means 11px.
+  assert.equal(tokenValue('--lr-type-11'), '11px')
 })
 
 test('state, empty states and hints take the secondary ink, one size, and a stronger floating edge', () => {
   const empty = declarations('.alpha2 :is(.alpha2-side-empty, .alpha2-drawer-empty, .alpha2-stream-empty)')
-  assert.match(empty, /font-size:\s*12\.5px/)
+  assert.match(empty, /font-size:\s*var\(--lr-type-12-5\)/)
+  assert.equal(tokenValue('--lr-type-12-5'), '12.5px')
   assert.match(empty, /line-height:\s*1\.6/)
   assert.match(empty, /color:\s*var\(--sub\)/)
   assert.match(declarations('.alpha2 :is(.alpha2-side-hint, .alpha2-drawer-foot, .alpha2-activity-risk, .alpha2-activity-card-foot > span:first-child)'), /color:\s*var\(--sub\)/)

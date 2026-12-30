@@ -1,0 +1,76 @@
+@import '@xyflow/react/dist/style.css';
+
+/* Meridian Atelier adaptation for the ported AGY topology component.
+   The node card, the chip list and the states are the workbench's own
+   tokens. React Flow brings its own chrome — the dotted background, the
+   zoom controls, the edges, the attribution — and left alone it reads as a
+   foreign surface in both themes, so it is given the same surfaces,
+   borders and focus treatment as the rest of the shell. */
+
+.wf-topo-wrap { display: grid; gap: 8px; min-width: 0; }
+
+.wf-topo-canvas {
+  height: 280px;
+  width: 100%;
+  border: 1px solid var(--lr-border-subtle);
+  border-radius: var(--lr-radius-lg);
+  background: var(--lr-surface-inset);
+  overflow: hidden;
+}
+
+.wf-topo-node {
+  width: 216px;
+  min-height: 76px;
+  padding: 8px 10px;
+  border-radius: var(--lr-radius-md);
+  border: 1px solid var(--lr-border-default);
+  background: var(--lr-surface-panel);
+  color: var(--lr-text-primary);
+  display: grid;
+  gap: 6px;
+  box-sizing: border-box;
+  font-size: var(--lr-type-12, .75rem);
+}
+
+.wf-topo-node.is-selected {
+  border-color: var(--lr-border-focus);
+  box-shadow: 0 0 0 2px var(--lr-color-brand-blue-soft-border);
+}
+
+.wf-topo-node-head { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wf-topo-node-meta { display: flex; justify-content: space-between; align-items: center; gap: 6px; color: var(--lr-text-secondary); }
+.wf-topo-kblist { display: flex; flex-wrap: wrap; gap: 6px; }
+.wf-topo-chip { font-size: var(--lr-type-12, .75rem); padding: 4px 8px; }
+
+/* The state under a chip name was left in the muted token, which reads at
+   4.38 to 1 on this surface. The secondary token clears the bar in both
+   themes, and the chip keeps its quiet look. */
+.wf-topo-chip small { color: var(--lr-text-secondary); }
+.wf-topo-chip[aria-pressed="true"] { border-color: var(--lr-border-focus); background: var(--lr-surface-row-selected); }
+.wf-topo-fallback { padding: 8px 10px; border-radius: var(--lr-radius-md); background: var(--lr-surface-inset); }
+
+/* --- React Flow's own chrome, brought into the design system --- */
+
+.wf-topo-canvas .react-flow__background { background: var(--lr-surface-inset); }
+.wf-topo-canvas .react-flow__attribution { display: none; }
+.wf-topo-canvas .react-flow__node { font-family: inherit; }
+
+.wf-topo-canvas .react-flow__controls { box-shadow: none; border: 1px solid var(--lr-border-subtle); border-radius: var(--lr-radius-md); overflow: hidden; }
+
+.wf-topo-canvas .react-flow__controls-button {
+  background: var(--lr-surface-panel);
+  border-bottom: 1px solid var(--lr-border-subtle);
+  color: var(--lr-text-secondary);
+  fill: var(--lr-text-secondary);
+  width: 28px;
+  height: 28px;
+}
+
+.wf-topo-canvas .react-flow__controls-button:hover { background: var(--lr-surface-row-hover); color: var(--lr-text-primary); fill: var(--lr-text-primary); }
+
+.wf-topo-canvas .react-flow__controls-button:focus-visible { outline: 2px solid var(--lr-border-focus); outline-offset: -2px; }
+
+.wf-topo-canvas .react-flow__edge-path { stroke: var(--lr-border-default); stroke-width: 1.5; }
+
+.wf-topo-canvas .react-flow__edge:hover .react-flow__edge-path,
+.wf-topo-canvas .react-flow__edge.selected .react-flow__edge-path { stroke: var(--lr-border-focus); stroke-width: 2; }

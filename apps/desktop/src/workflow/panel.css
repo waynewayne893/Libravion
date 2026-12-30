@@ -1,0 +1,124 @@
+/* Project card only. Reuse Meridian pattern names with local fallbacks for
+   builds where the shared pattern sheet hasn't landed yet. */
+.workflow-panel { container-type: inline-size; color: var(--lr-text-primary); overflow-wrap: anywhere; }
+.workflow-panel [hidden] { display: none; }
+.workflow-panel :is(button, section, div, fieldset, label, input, textarea, select, nav, details) { min-width: 0; }
+.workflow-panel :is(p, ul, fieldset, pre) { margin: 0; }
+.workflow-panel :is(small, p) { color: var(--lr-text-secondary); line-height: 1.55; }
+.workflow-panel small { font-size: var(--lr-type-12, .75rem); }
+.workflow-panel :is(time, code) { font-variant-numeric: tabular-nums; }
+.workflow-panel :is(code, .wf-text, .wf-event, .wf-note) { user-select: text; }
+.workflow-panel .wf-text { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
+.workflow-panel pre.wf-text { padding: 10px; background: var(--lr-surface-inset); border-radius: var(--lr-radius-md); }
+.workflow-panel button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  min-height: 30px;
+  max-width: 100%;
+  justify-content: center;
+  border: 1px solid var(--lr-border-default);
+  border-radius: var(--lr-radius-md);
+  font: inherit;
+  color: var(--lr-text-primary);
+  background: var(--lr-surface-panel);
+}
+.workflow-panel button:disabled { cursor: default; opacity: .55; }
+.workflow-panel button:not(:disabled):hover { background: var(--lr-surface-row-hover); }
+.workflow-panel button.wf-primary {
+  background: var(--lr-color-brand-blue);
+  border-color: transparent;
+  color: var(--lr-text-on-brand);
+}
+.workflow-panel button.wf-primary:not(:disabled):hover { background: var(--lr-color-brand-blue-hover); }
+.workflow-panel button.wf-toggle {
+  background: transparent;
+  border-color: transparent;
+  padding: 0;
+  justify-content: flex-start;
+  gap: 10px;
+  text-align: start;
+}
+.workflow-panel .wf-toggle small { flex: 1; }
+.workflow-panel :is(.wf-error, button.wf-danger) { color: var(--lr-status-danger-fg); }
+.workflow-panel .wf-stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--lr-space-3); align-content: start; }
+.workflow-panel .wf-stack > button { justify-self: start; }
+.workflow-panel :is(.wf-line, .lr-toolbar) { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
+.workflow-panel .wf-line { justify-content: space-between; }
+.workflow-panel :is(.wf-fields, .wf-templates) {
+  display: grid;
+  gap: 10px;
+  align-items: end;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr));
+}
+.workflow-panel .wf-templates { grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); align-items: stretch; }
+.workflow-panel .wf-templates > button { display: grid; align-content: start; justify-content: start; }
+.workflow-panel :is(.lr-detail, .lr-card, .lr-empty) { border: 1px solid var(--lr-border-subtle); border-radius: var(--lr-radius-lg); padding: 12px; }
+.workflow-panel :is(.wf-note, .lr-empty) { padding: 10px 12px; border-radius: var(--lr-radius-md); background: var(--lr-surface-inset); }
+.workflow-panel .wf-columns { display: grid; gap: 12px; grid-template-columns: minmax(205px, 1fr) minmax(0, 2fr); align-items: start; }
+.workflow-panel .wf-group > small { display: block; padding: 4px 8px; }
+.workflow-panel .lr-row {
+  display: flex;
+  width: 100%;
+  text-align: start;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  padding: 9px 8px;
+  border-color: transparent;
+  background: transparent;
+}
+.workflow-panel .lr-row[aria-pressed="true"] {
+  box-shadow: inset 3px 0 0 var(--lr-border-focus);
+  background: var(--lr-surface-row-selected);
+}
+.workflow-panel .wf-field { display: grid; flex: 1 1 105px; min-width: 0; gap: 2px; }
+.workflow-panel .lr-status {
+  display: inline-flex;
+  white-space: nowrap;
+  align-items: center;
+  font-size: var(--lr-type-12, .75rem);
+  gap: 6px;
+  color: var(--lr-status-neutral-fg);
+  padding: 1px 5px;
+}
+.workflow-panel .lr-status::before { content: ''; background: currentColor; border-radius: 50%; width: 7px; height: 7px; }
+.workflow-panel .lr-status.is-ready { color: var(--lr-status-success-fg); }
+.workflow-panel .lr-status.is-running { color: var(--lr-status-running-fg); }
+.workflow-panel .lr-status.is-waiting { color: var(--lr-status-warning-fg); }
+.workflow-panel .lr-status.is-danger { color: var(--lr-status-danger-fg); }
+.workflow-panel .lr-status.is-governance { color: var(--lr-status-governance-fg, var(--lr-env-local-fg)); }
+.workflow-panel .lr-status.is-unknown {
+  border: 1px dashed var(--lr-status-unknown-border);
+  color: var(--lr-status-unknown-fg);
+  background: var(--lr-status-unknown-bg);
+  border-radius: var(--lr-radius-sm);
+}
+.workflow-panel .lr-status.is-unknown::before { display: none; }
+.workflow-panel :is(label, .wf-deps) { display: grid; gap: 5px; align-content: start; }
+.workflow-panel fieldset { padding: 0; border: none; }
+.workflow-panel .wf-check { display: flex; gap: 6px; align-items: center; }
+.workflow-panel :is(select, textarea, input:not([type="checkbox"])) {
+  width: 100%;
+  padding: 6px 8px;
+  min-height: 32px;
+  resize: none;
+  border: 1px solid var(--lr-border-default);
+  color: var(--lr-text-primary);
+  background: var(--lr-surface-inset);
+  border-radius: var(--lr-radius-md);
+}
+.workflow-panel input[type="checkbox"] { flex: none; margin: 0; accent-color: var(--lr-color-brand-blue); }
+.workflow-panel [aria-invalid="true"] { border-color: var(--lr-status-danger-border); }
+.workflow-panel summary { cursor: pointer; font-weight: var(--lr-weight-medium); }
+.workflow-panel details[open] > summary { margin-bottom: 8px; }
+.workflow-panel :is(.wf-event, .wf-upstream) { border-top: 1px solid var(--lr-border-subtle); padding-top: 8px; }
+.workflow-panel .wf-evidence { padding-inline-start: 18px; }
+.workflow-panel :focus-visible { outline: 2px solid var(--lr-border-focus); outline-offset: 2px; }
+
+@container (max-width: 595px) {
+  .workflow-panel .wf-columns { grid-template-columns: minmax(0, 1fr); }
+  .workflow-panel .wf-columns > nav { gap: 4px; }
+  .workflow-panel .lr-row { padding-block: 6px; }
+  .workflow-panel .wf-toggle { flex-wrap: wrap; }
+}

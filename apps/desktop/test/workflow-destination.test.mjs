@@ -1,0 +1,99 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { destinations, resolveDispatch } from '../src/workflow/destination.ts'
+
+const destination = { runtimeId: 'offline', catalogEpoch: 7, model: 'sample', effort: 'medium' }
+function fixture() {
+  const current = { projectId: 1, status: 'idle', title: '合成会话' }
+  return {
+    projectId: 1, blocked: () => '', host: () => 'dsh', codex: () => destination,
+    manifests: ['codex', 'deepseek-harness'].map(agentId => ({
+      agentId, availability: 'ready', capabilities: { plainTextChat: true },
+    })),
+    sessions: [
+      { ...current, sourceId: '1', agentId: 'codex' },
+      { ...current, sourceId: 'acp', agentId: 'deepseek-harness' },
+      { ...current, projectId: null, sourceId: '2', agentId: 'codex' },
+      { ...current, projectId: 2, sourceId: '3', agentId: 'codex' },
+      { ...current, lifecycle: { archived: true }, sourceId: '4', agentId: 'codex' },
+      { ...current, sourceId: 'legacy', agentId: 'cursor-agent' },
+    ],
+    snapshot: {
+      agents: { dsh: { runtime: 'peer', connected: true, blocked: false, next: 'peer-2' } },
+      sessions: [{ ...current, id: 'acp', agent: 'dsh', nativeSessionId: 'local', open: true, locked: false,
+        model: 'sample', effort: 'medium', config: { currentModel: 'sample', currentEffort: 'medium' } }],
+    },
+  }
+}
+
+test('only project-bound visible sessions with a fresh catalog may take the reviewed prompt', () => {
+  const scope = fixture()
+  const choices = destinations(scope)
+  assert.deepEqual(choices.map(c => [c.agent, c.id, c.available]), [['codex', '1', true], ['deepseek-harness', 'acp', true]])
+  const selection = { flow: { id: 7, revision: 5 }, nodeId: 'work',
+    preview: { digest: '1'.repeat(64), agent: 'codex', sessionId: '1', target: destination } }
+  const { binding } = resolveDispatch(1, selection, choices)
+  assert.deepEqual(binding, { projectId: 1, nodeId: 'work', flow: selection.flow, digest: selection.preview.digest })
+  for (const change of [{ runtimeId: 'other' }, { model: 'different' }, { effort: null }, { catalogEpoch: 8 }]) {
+    assert.throws(() => resolveDispatch(1, selection, destinations({ ...scope, codex: () => ({ ...destination, ...change }) })))
+  }
+  assert.throws(() => resolveDispatch(1, selection, [...choices, choices[0]]))
+  assert.throws(() => resolveDispatch(1, selection, destinations({ ...scope, blocked: () => 'offline' })))
+})
+
+test('a paused, stale, changed or unauthenticated ACP session cannot be a fallback', () => {
+  for (const mutate of [
+    s => { s.snapshot.noProviderMode = true }, s => { s.snapshot.storeError = 'error' },
+    s => { s.snapshot.agents.dsh.authState = 'needsLogin' }, s => { s.snapshot.agents.dsh.connected = false },
+    s => { s.snapshot.agents.dsh.blocked = true }, s => { s.snapshot.agents.dsh.next = null },
+    s => { s.snapshot.sessions[0].projectId = 2 }, s => { s.snapshot.sessions[0].locked = true },
+    s => { s.snapshot.sessions[0].config.currentEffort = 'low' }, s => { s.snapshot.sessions[0].agent = 'antigravity' },
+    s => { s.snapshot.sessions[0].archived = true }, s => { s.snapshot.sessions.push(s.snapshot.sessions[0]) },
+    s => { s.sessions[1].status = 'needs_human' }, s => { s.sessions[1].status = 'running' },
+    s => { s.manifests[1].availability = 'blocked_by_gate' }, s => { s.manifests[1].capabilities.plainTextChat = false },
+  ]) {
+    const scope = fixture()
+    mutate(scope)
+    const [codex, acp] = destinations(scope)
+    assert.ok(codex.available)
+    assert.equal(acp.available, false)
+    assert.equal(acp.target, undefined)
+  }
+})
+
+test('source checks stay bound to the reviewed preview and cannot be replayed on other dispatches', () => {
+  const choices = destinations(fixture())
+  const preview = { digest:'f'.repeat(64), agent:'codex', sessionId:'1', target:destination, reviewInputs:true }
+  const selection = { flow:{id:4,revision:3}, nodeId:'test', preview }
+  assert.throws(() => resolveDispatch(1,selection,choices))
+  assert.throws(() => resolveDispatch(1,{...selection,reviewedInputs:'e'.repeat(64)},choices))
+  const confirmed = {...selection, reviewedInputs:preview.digest}
+  assert.equal(resolveDispatch(1,confirmed,choices).binding.reviewedInputs,preview.digest)
+  assert.throws(() => resolveDispatch(1,{...confirmed,preview:{...preview,reviewInputs:false}},choices))
+})
+test('the reviewed workflow target cannot consume a fresh exhausted AGY model group', () => {
+  const data = fixture()
+  data.host = () => 'antigravity'
+  const agent = data.snapshot.agents.dsh
+  data.snapshot.agents.antigravity = agent
+  data.sessions[1].agentId = data.manifests[1].agentId = 'antigravity'
+  const current = data.snapshot.sessions[0]
+  current.agent = 'antigravity'
+  current.model = current.config.currentModel = 'claude-sample'
+  agent.install = { isolation: { quotaAllowed: true } }
+  agent.safeToStart = true
+  const first = destinations(data)[1]
+  assert.equal(first.available, true)
+  agent.quota = { runtimeId: agent.runtime, status: 'ok', sampledAt: Math.floor(Date.now() / 1000), buckets: [
+    { group: 'Claude and GPT models', bucketId: '5h', window: '5h', remainingPercent: 0, usedPercent: 100, disabled: false },
+    { group: 'Gemini Models', bucketId: '5h', window: '5h', remainingPercent: 80, usedPercent: 20, disabled: false },
+  ] }
+  const after = destinations(data)
+  assert.equal(after[1].available, false)
+  assert.equal(after[1].target, undefined)
+  assert.match(after[1].reason, /额度已耗尽/)
+  assert.throws(() => resolveDispatch(1, { flow: { id: 2, revision: 3 }, nodeId: 'review',
+    preview: { agent: first.agent, sessionId: first.id, target: first.target, digest: '1'.repeat(64) } }, after))
+  current.model = current.config.currentModel = 'gemini-sample'
+  assert.equal(destinations(data)[1].available, true)
+})

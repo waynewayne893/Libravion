@@ -1,6 +1,7 @@
 //! Darwin master-side I/O for a single human terminal. The authorized process
 //! owner, not this transport, must supply the descriptor and prove exit.
-//! Keep the adapter out of the release target until that owner is admitted.
+//! Only the Mac Human terminal owns a production master. Admission belongs
+//! to that owner and never loosens the independent Agent engineering gate.
 use super::terminal::Transcript;
 use crate::{
     engineering::{Job, TerminalInput},
@@ -12,7 +13,15 @@ use std::{
     os::fd::AsRawFd,
 };
 
-pub(super) struct AttachedPty {
+#[derive(Clone, Copy, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum Key {
+    Eof,
+    ClearLine,
+    Backspace,
+}
+
+pub(crate) struct AttachedPty {
     master: File,
     job: Job,
     owner: (i64, i64, String),
@@ -20,7 +29,7 @@ pub(super) struct AttachedPty {
 }
 
 impl AttachedPty {
-    pub(super) fn attach(master: File, job: Job) -> Result<Self> {
+    pub(crate) fn attach(master: File, job: Job) -> Result<Self> {
         let fd = master.as_raw_fd();
         // SAFETY: the owned descriptor stays live through each getter.
         let flags = unsafe { libc::fcntl(fd, libc::F_GETFL) };
@@ -57,7 +66,7 @@ impl AttachedPty {
         })
     }
 
-    pub(super) fn descriptor(&self) -> i32 {
+    pub(crate) fn descriptor(&self) -> i32 {
         self.master.as_raw_fd()
     }
 
@@ -67,7 +76,15 @@ impl AttachedPty {
 
     // Serialize the final ownership/stop check with a single non-blocking
     // syscall. A short write is ambiguous: never replay even its tail.
-    pub(super) fn deliver(&mut self, request: &str) -> Result<()> {
+    pub(crate) fn deliver(&mut self, request: &str) -> Result<()> {
+        self.deliver_one(request, None)
+    }
+
+    pub(crate) fn key(&mut self, request: &str, key: Key) -> Result<()> {
+        self.deliver_one(request, Some(key))
+    }
+
+    fn deliver_one(&mut self, request: &str, key: Option<Key>) -> Result<()> {
         let mut s = self.job.lock()?;
         if !self.owns(s.project, s.session, &s.request)
             || request != s.request
@@ -77,7 +94,10 @@ impl AttachedPty {
         {
             return Err("终端已停止或归属不符".into());
         }
-        let input = s.input.take().ok_or("没有待处理的输入")?;
+        if key.is_some() && s.input.is_some() {
+            return Err("已有待处理的输入".into());
+        }
+        let input = s.input.take();
         let mut write = |data: &[u8]| {
             self.master.write(data).and_then(|n| {
                 if n == data.len() {
@@ -87,10 +107,14 @@ impl AttachedPty {
                 }
             })
         };
-        let result = match &input {
-            TerminalInput::Line { text } => write(format!("{text}\n").as_bytes()),
-            TerminalInput::Interrupt => write(&[3]),
-            TerminalInput::Resize { cols, rows } => {
+        let result = match (&input, key) {
+            (None, Some(Key::Eof)) => write(&[4]),
+            (None, Some(Key::ClearLine)) => write(&[21]),
+            (None, Some(Key::Backspace)) => write(&[127]),
+            (Some(TerminalInput::Line { text }), _) => write(format!("{text}\n").as_bytes()),
+            (Some(TerminalInput::Interrupt), _) => write(&[3]),
+            (None, None) => return Err("没有待处理的输入".into()),
+            (Some(TerminalInput::Resize { cols, rows }), _) => {
                 let dims = libc::winsize {
                     ws_col: *cols,
                     ws_row: *rows,
@@ -108,7 +132,7 @@ impl AttachedPty {
         match result {
             Ok(()) => Ok(()),
             Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
-                s.input = Some(input);
+                s.input = input;
                 Err(e.into())
             }
             Err(_) => {
@@ -121,7 +145,7 @@ impl AttachedPty {
 
     /// Read at most one block per poll so an active peer cannot starve stop.
     /// A disconnected terminal never certifies the process or its descendants.
-    pub(super) fn read_ready(&mut self) -> Result<usize> {
+    pub(crate) fn read_ready(&mut self) -> Result<usize> {
         let mut s = self.job.lock()?;
         if !self.owns(s.project, s.session, &s.request) || s.phase != "running" {
             return Err("终端会话已变化".into());
@@ -130,7 +154,7 @@ impl AttachedPty {
         let mut chunk = [0u8; 4096];
         match self.master.read(&mut chunk) {
             Ok(n) if n > 0 => {
-                if self.output.append(out, &chunk[..n], false, false).is_ok() {
+                if self.output.append_local(out, &chunk[..n]).is_ok() {
                     return Ok(n);
                 }
                 self.output.finish(out);

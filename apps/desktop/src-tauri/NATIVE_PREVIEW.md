@@ -134,7 +134,9 @@ PreToolUse/PostToolUse 命令钩子）以及插件 hooks 会在全局 config 下
 - 残余：同一次 prompt 打开了用户目录下的 `~\.gemini\antigravity\daemon`、`antigravity-ide\daemon`、`antigravity-backup\daemon` 目录对象，没有打开这些目录里的文件。这不是 hooks / plugins / MCP 加载。
 - `agy usage --json` 没有上述隔离参数。同日追踪在读到额度结果之前就打开了用户 `~\.gemini\antigravity-cli\secplugins\config.json`，进程随即被终止。因此 `read_quota` 在创建工作目录和启动 CLI 之前拒绝，`isolation.quotaAllowed=false`，按钮保持禁用。
 - `agy_safety_check` 仍然阻断隔离 home 里的非空 hooks、插件 hooks、用户插件条目、非空 mcp，以及工作目录祖先上的非空 `.agents/hooks.json`。官方 CLI 首次启动写入的唯一内置条目 `plugins.swarm.enabled=true` 不阻断；其他插件 id 或额外字段仍然阻断。
-- AGY 传输在交给既有 ACP Client 之前丢掉 `available_commands_update`、`current_mode_update`、`user_message_chunk`、`config_option_update`、`session_info_update`、`plan`。这些帧不进入文本，也不改已绑定的模型。`tool_call` 与 subagent 更新仍使轮次 UNKNOWN。
+- 收到模型或权限模式变化后停止沿用原选择。只有支持回显的客户端在明确的 `session/set_config_option` 期间，才可接收同一会话的 `config_option_update`。若通知包含目录，必须与随后验证的 RPC 响应一致。发送后发生漂移会锁定原请求并标为 UNKNOWN，禁止自动重放。
+- 按 [ACP v1 的计划通知](https://agentclientprotocol.com/protocol/v1/agent-plan) 展示当前请求的待办、进行中和完成数量。每次清单完整替换，空清单或无法核对的条目清除旧统计。最多核对 256 项。WS02 仅用空文本增量携带可选的 `planCounts`。不存储步骤文本、推理、工具参数或命令，不以完成数量作为执行或验收凭据。
+- 会话标题和可用命令通知不改写工作台数据或权限。未获支持的工具执行、子 Agent 操作及异常帧仍按原协议拒绝或隔离。
 - 不修改用户全局配置，不复制凭据。官方 CLI 会把钥匙串里的现有账户写进隔离 app-data 目录；该目录留在本机预览根下，不进入 Git。
 - 若实机出现 hook 执行或未知工具事件，按 UNKNOWN 处理并停止，不点击解除本地锁，不宣称为 OS 沙箱。
 

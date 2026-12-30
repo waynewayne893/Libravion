@@ -34,3 +34,9 @@ Thumbs.db
 .vscode/
 .idea/
 node_modules.orig/
+
+# The data container of the native probes: they are command line tools
+# without a bundle identifier, so WebKit can resolve it against the working
+# directory. The probes run in a temporary directory now; this keeps the
+# folder out of the tree if one of them ever runs from here.
+apps/desktop/undefined/

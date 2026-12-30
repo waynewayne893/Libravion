@@ -2,7 +2,7 @@ import { AGENT_BADGE_CODES, AGENT_DISPLAY_NAMES } from './agentCapability.ts'
 import type { UnifiedSession } from './unifiedSession'
 
 type SessionMetadata = Pick<UnifiedSession, 'key' | 'title' | 'agentId' | 'projectId'>
-export type SearchProject = { id: number; name: string }
+export type SearchProject = { id: number; name: string; archived?: boolean }
 type SearchHit = Pick<SessionMetadata, 'key' | 'title'> & {
   project: string
   agent: string

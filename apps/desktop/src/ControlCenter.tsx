@@ -7,18 +7,18 @@ export function ControlCenter({ data, panel }: { data: Snapshot; panel: (name: P
   return <div className="control">
     <div className="between page-heading">
       <h1>Command Center</h1><small>跨项目工程控制总览 · 仅显示模拟数据</small>
-      <button className="outline" onClick={() => panel('projects')}><Folder />查看项目</button>
+      <button tabIndex={0} className="outline" onClick={() => panel('projects')}><Folder />查看项目</button>
     </div>
     <div className="alert badge warning">
       <TriangleAlert size={17} /><strong>算力提醒</strong>
       Codex 模拟余量约 12%，低于 15% 阈值。协调者尚未切换。
-      <button onClick={() => panel('compute')}>查看算力 <ArrowRight /></button>
+      <button tabIndex={0} onClick={() => panel('compute')}>查看算力 <ArrowRight /></button>
     </div>
     <div className="metrics">
-      <button className="panel" onClick={() => panel('decisions')}>待 Human 决策事项<b>{data.decisions.length} <small>项 Pending</small></b>1 项待确认 · 1 项建议</button>
-      <button className="panel" onClick={() => panel('library')}>会话记录<b>{data.sessions.length} <small>个会话</small></b>含未关联项目的独立会话</button>
-      <button className="panel" onClick={() => panel('agents')}>工程协调者互斥态<b>1 / 1 <small>Codex</small></b>libravion-core · 模拟协调</button>
-      <button className="panel" onClick={() => panel('projects')}>已关联项目<b>{data.projects.length} <small>个项目</small></b>GitHub · Metadata-only</button>
+      <button tabIndex={0} className="panel" onClick={() => panel('decisions')}>待 Human 决策事项<b>{data.decisions.length} <small>项 Pending</small></b>1 项待确认 · 1 项建议</button>
+      <button tabIndex={0} className="panel" onClick={() => panel('library')}>会话记录<b>{data.sessions.length} <small>个会话</small></b>含未关联项目的独立会话</button>
+      <button tabIndex={0} className="panel" onClick={() => panel('agents')}>工程协调者互斥态<b>1 / 1 <small>Codex</small></b>libravion-core · 模拟协调</button>
+      <button tabIndex={0} className="panel" onClick={() => panel('projects')}>已关联项目<b>{data.projects.length} <small>个项目</small></b>GitHub · Metadata-only</button>
     </div>
     <div className="control-grid">
       <section>
@@ -28,7 +28,7 @@ export function ControlCenter({ data, panel }: { data: Snapshot; panel: (name: P
             <tbody>{data.decisions.map(d => <tr key={d.id}><td><code>{d.id}</code></td>
               <td><strong>{d.title}</strong><small>{d.detail}</small></td>
               <td><span className="badge warning">{d.state}</span></td>
-              <td><button className="outline" onClick={() => panel('decisions')}>查看</button></td>
+              <td><button tabIndex={0} className="outline" onClick={() => panel('decisions')}>查看</button></td>
             </tr>)}</tbody>
           </table>
         </div>

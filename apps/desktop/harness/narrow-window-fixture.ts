@@ -212,11 +212,37 @@ export function fixturePendingDecisions(): PendingDecision[] {
   ]
 }
 
+// A rendered answer, so the reading surface is exercised at every width.
+const MARKDOWN_ANSWER = [
+  '核对结果如下。',
+  '',
+  '## 构建产物清单',
+  '',
+  '- 入口文件已生成',
+  '- 资源目录缺失',
+  '- [x] 校验哈希',
+  '- [ ] 重新打包',
+  '',
+  '打包命令：',
+  '',
+  '```bash',
+  'npm run build --workspace @libravion/desktop && cd apps/desktop/src-tauri && cargo build --release',
+  '```',
+  '',
+  '| 产物 | 状态 | 大小 |',
+  '| --- | --- | ---: |',
+  '| index.html | 已生成 | 0.5 kB |',
+  '| assets | 缺失 | - |',
+  '',
+  '细节见 [构建说明](https://example.com/build)。',
+].join('\n')
+
 export function fixtureMessages(): UnifiedMessage[] {
   return [
     { id: 'fixture-message-1', role: 'user', text: '请核对这个路径下的构建产物是否完整：' + LONG_PATH, state: 'normal' },
     { id: 'fixture-message-2', role: 'assistant', text: '已核对。目录存在，但构建产物不完整，需要重新打包后再验证一次。', state: 'normal' },
     { id: 'fixture-message-3', role: 'user', text: '打包时出现了这条错误：' + LONG_ERROR, state: 'normal' },
+    { id: 'fixture-message-3b', role: 'assistant', text: MARKDOWN_ANSWER, state: 'normal' },
     // Enough turns for the conversation pane to scroll on its own in a short window.
     ...Array.from({ length: 6 }, (_, index) => ({
       id: 'fixture-message-' + (4 + index),

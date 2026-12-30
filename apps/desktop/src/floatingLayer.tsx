@@ -7,6 +7,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { focusReturnTarget, focusTargetIn } from './floatingFocus'
 
 export type FloatingPlacement = 'top-start' | 'bottom-start'
 
@@ -28,6 +29,8 @@ export type FloatingPanelProps = {
   preferred?: FloatingPlacement
   gap?: number
   margin?: number
+  /** The element that takes the focus when the panel opens. */
+  initialFocusSelector?: string
   children: ReactNode
 }
 
@@ -42,6 +45,7 @@ export function FloatingPanel({
   preferred = 'top-start',
   gap = 8,
   margin = 8,
+  initialFocusSelector,
   children,
 }: FloatingPanelProps) {
   const panelRef = useRef<HTMLDivElement>(null)
@@ -113,6 +117,38 @@ export function FloatingPanel({
     return () => document.removeEventListener('mousedown', onPointerDown)
   }, [open, anchor, onDismiss])
 
+  // The panel is portaled to the end of the document, so the Tab key would have
+  // to walk the whole page to reach it. The focus goes into the panel when
+  // it opens, and back to the control that opened it when it closes - but
+  // only when the focus was still inside, so a click outside keeps the
+  // focus where the person put it.
+  //
+  // The focus waits for the panel to be on the screen. A panel that is
+  // still hidden cannot take the focus, and the browser drops the request
+  // without a word - the focus would stay on the control that opened it.
+  useEffect(() => {
+    if (!open || !geometry.ready) return
+    const panel = panelRef.current
+    if (!panel) return
+    const target = focusTargetIn(panel, initialFocusSelector)
+    target.focus({ preventScroll: true })
+  }, [open, geometry.ready, initialFocusSelector])
+
+  // The opener is read from the closure of the run that opened the panel,
+  // so a panel that is closed in the same tick still knows which control
+  // it belongs to.
+  useEffect(() => {
+    if (!open) return
+    const panel = panelRef.current
+    if (!panel) return
+    const opener = anchor
+    return () => {
+      const active = typeof document === 'undefined' ? null : document.activeElement
+      const back = focusReturnTarget(panel, active, opener)
+      back?.focus({ preventScroll: true })
+    }
+  }, [open, anchor])
+
   if (!open) return null
   const positioned = canPortal && anchor
   const style: CSSProperties | undefined = positioned
@@ -133,6 +169,7 @@ export function FloatingPanel({
       id={id}
       role={role}
       aria-label={ariaLabel}
+      tabIndex={-1}
       style={style}
     >
       {children}

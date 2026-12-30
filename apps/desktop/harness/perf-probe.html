@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Libravion engine-cost probe (dev only)</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <!-- Dev-only harness: mounts the real <Desktop/> shell with the Tauri IPC
+         layer stubbed, so the driver can measure what the shell costs while
+         its one-second clock keeps committing. Not part of the shipped bundle. -->
+    <script type="module" src="./perf-probe.tsx"></script>
+  </body>
+</html>

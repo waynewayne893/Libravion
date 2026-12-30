@@ -86,7 +86,7 @@
   border-radius: var(--radius-sm);
   background: var(--inset);
   color: var(--sub);
-  font-size: 12.5px;
+  font-size: var(--lr-type-12-5);
   white-space: nowrap;
 }
 
@@ -218,9 +218,16 @@
 /* Open, Stop and the inbox entry keep their size and stay on one line. */
 .alpha2 .alpha2-drawer .alpha2-activity-actions { flex: 0 0 auto; }
 
+/* Open, Stop and the inbox entry keep their size and stay on one line, and
+   every one of them can be hit: at least 24 x 24. The padding widens the hit
+   area and the negative margin leaves every row where it was, so the two links
+   of a card (10px apart) never overlap. */
 .alpha2 .alpha2-drawer .control-link {
   flex: 0 0 auto;
   white-space: nowrap;
+  min-height: 24px;
+  padding: 3px 2px;
+  margin: -3px -2px;
 }
 
 .alpha2 .alpha2-drawer .alpha2-recent-row {
@@ -284,20 +291,6 @@
 .alpha2 .alpha2-side-scroll:focus-visible,
 .alpha2 .alpha2-drawer-body:focus-visible { outline-offset: -2px; }
 
-/* ------------------------------------------------------------ basic controls
-   One recipe for the controls of the shell. The bottom dock and the composer
-   keep theirs: they are in flight on other branches. */
-
-/* Every control can be hit: at least 24 x 24. The text links of the activity
-   drawer were a bare 17px line, and Stop is one of them. The padding widens
-   the hit area and the negative margin leaves every row where it was, so the
-   two links of a card (10px apart) never overlap. */
-.alpha2 .alpha2-drawer .control-link {
-  min-height: 24px;
-  padding: 3px 2px;
-  margin: -3px -2px;
-}
-
 /* The brand button is the way home: as tall as the icon buttons beside it. */
 .alpha2 .alpha2-brand-button {
   min-height: 30px;
@@ -305,7 +298,7 @@
 }
 
 /* The pending count is read at a glance; 11px is the floor of the shell. */
-.alpha2 .alpha2-inbox-badge { font-size: 11px; }
+.alpha2 .alpha2-inbox-badge { font-size: var(--lr-type-11); }
 
 /* One corner radius for the controls of the shell: the small radius of the
    scale, which the chips, the rows and Send already use. */
@@ -319,7 +312,7 @@
    themes. Meta text keeps the muted ink. Nothing is set below 11px. */
 
 .alpha2 :is(.alpha2-side-empty, .alpha2-drawer-empty, .alpha2-stream-empty) {
-  font-size: 12.5px;
+  font-size: var(--lr-type-12-5);
   line-height: 1.6;
   color: var(--sub);
 }
@@ -329,7 +322,7 @@
 }
 
 .alpha2 :is(.alpha2-drawer, .alpha2-palette) :is(.alpha2-risk-badge, .alpha2-activity-risk, .alpha2-activity-card-foot) {
-  font-size: 11px;
+  font-size: var(--lr-type-11);
 }
 
 /* Why a result is pending or a run failed is the message itself. */

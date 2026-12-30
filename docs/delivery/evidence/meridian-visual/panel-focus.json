@@ -1,0 +1,196 @@
+{
+ "schema": "libravion.panel-focus.v1",
+ "purpose": "浮层面板（Agent 快捷栏状态卡、输入区的 Agent 选择器）对键盘是否可达：打开时焦点进得去，Tab 留在面板里，Escape 关得掉，焦点回得来。",
+ "defect": {
+  "what": "浮层挂在文档末尾（portal），Tab 要走完整页才碰得到。改前实测：面板打开后焦点仍留在 chip 上，Tab 往前走的是页面里的下一个控件，面板要走若干次 Tab 才碰到。",
+  "where": "apps/desktop/src/floatingLayer.tsx（两个调用方：AgentBottomDock.tsx、AgentPicker.tsx）",
+  "engineNote": "两个引擎都测了：原生 WKWebView（应用实际使用的引擎）与浏览器引擎。原生侧读数与浏览器侧一致。"
+ },
+ "rule": {
+  "file": "apps/desktop/src/floatingFocus.ts",
+  "note": "规则只写一处，纯函数，可单测。",
+  "canTakeFocus": "表单控件、带 href 的链接、summary 自己能接焦点；其余元素要自己声明 tabindex；禁用的控件与隐藏的输入不算。",
+  "focusTargetIn": "优先元素（列表框开在选中的那一项）→ 面板里第一个能接焦点的控件 → 面板自己（空面板也不是死路）。",
+  "focusReturnTarget": "只有焦点还在面板里时才还给打开它的那颗控件；点到别处去了，焦点留在用户放的地方。",
+  "timing": "焦点要等面板真的在屏幕上（几何量好、visibility 不是 hidden）才送进去——浏览器对隐藏元素的 focus() 是静默丢弃的。"
+ },
+ "contract": {
+  "file": "apps/desktop/test/floating-focus.test.mjs",
+  "assertions": 4,
+  "covers": [
+   "焦点进面板时落在该落的元素上（优先元素 / 第一个控件 / 面板自己）",
+   "只有焦点还在面板里时才归还给打开它的控件",
+   "规则本身没有写松：禁用控件、隐藏输入、没有 tabindex 的元素都不接焦点"
+  ]
+ },
+ "engines": {
+  "browser": {
+   "probe": "apps/desktop/harness/panel-keyboard-check.mjs",
+   "engine": "Chromium headless (the browser engine; the native one is measured by the Swift probe)",
+   "page": "/harness/index.html?view=session&turns=40&perf=60",
+   "trigger": ".alpha2-agent-chip",
+   "panel": ".alpha2-agent-popover",
+   "before": {
+    "focusOnOpen": "still on the control that opened it",
+    "focusAfterTab": "walked away to alpha2-agent-chip",
+    "focusAfterArrow": "walked away to DeepSeek Harness 状态：连接暂不可用，账号未确认登录，额度不可读取，暂无运行中的任务",
+    "escape": "the panel closed",
+    "focusAfterEscape": "back on the control that opened it",
+    "tabPressesToReachThePanel": 6,
+    "panelTookTheFocus": false,
+    "reading": [
+     "the focus stays on the control that opened the panel",
+     "the Tab key walks away from the panel",
+     "the panel is reached after 6 Tab presses",
+     "Escape closes the panel",
+     "the focus goes back to the control that opened the panel"
+    ]
+   },
+   "after": {
+    "focusOnOpen": "inside the panel (control-link)",
+    "focusAfterTab": "inside the panel (control-link)",
+    "focusAfterArrow": "inside the panel (control-link)",
+    "escape": "the panel closed",
+    "focusAfterEscape": "back on the control that opened it",
+    "tabPressesToReachThePanel": 0,
+    "panelTookTheFocus": true,
+    "reading": [
+     "the focus goes into the panel when it opens",
+     "the Tab key stays inside the panel",
+     "the panel takes the focus when it opens, there is nothing to walk",
+     "Escape closes the panel",
+     "the focus goes back to the control that opened the panel"
+    ]
+   }
+  },
+  "native": {
+   "probe": "apps/desktop/harness/native-panel-check.mjs（Swift 探针 harness/webkit-keyboard.swift --panel true）",
+   "engine": "WKWebView (the engine the macOS app ships with)",
+   "page": "/harness/index.html?view=session&turns=40&perf=60",
+   "trigger": ".alpha2-agent-chip",
+   "panel": ".alpha2-agent-popover",
+   "before": {
+    "focusOnOpen": "still on the control that opened it",
+    "focusAfterTab": "walked away to DeepSeek Harness 状态：连接暂不可用，账号未确认登录，额度不可读取，暂无运行中的任务",
+    "focusAfterArrow": "walked away to DeepSeek Harness 状态：连接暂不可用，账号未确认登录，额度不可读取，暂无运行中的任务",
+    "escape": "the panel closed",
+    "focusAfterEscape": "back on the control that opened it",
+    "tabPressesToReachThePanel": 6,
+    "panelReachedInTheWalk": true,
+    "panelTookTheFocus": false
+   },
+   "after": {
+    "focusOnOpen": "inside the panel (control-link)",
+    "focusAfterTab": "inside the panel (control-link)",
+    "focusAfterArrow": "inside the panel (control-link)",
+    "escape": "the panel closed",
+    "focusAfterEscape": "back on the control that opened it",
+    "tabPressesToReachThePanel": 0,
+    "panelReachedInTheWalk": true,
+    "panelTookTheFocus": true
+   }
+  },
+  "picker": {
+   "probe": "apps/desktop/harness/panel-keyboard-check.mjs and apps/desktop/harness/native-panel-check.mjs",
+   "page": "apps/desktop/harness/picker-probe.html (dev only: it mounts the real AgentPicker component on the offline fixture manifests)",
+   "why": "The session view locks the agent (lockAgent), so its picker cannot be opened there, and the home view of the harness has no connected agent, so the composer never appears. The probe page mounts the real component so the contract of the panel it opens can be measured.",
+   "trigger": ".agent-picker-trigger .control-chip",
+   "panel": ".agent-picker-pop",
+   "browser": {
+    "before": {
+     "focusOnOpen": "still on the control that opened it",
+     "focusAfterTab": "walked away to ",
+     "focusAfterArrow": "walked away to 模型",
+     "escape": "the panel stayed open",
+     "focusAfterEscape": "not on the control that opened it",
+     "tabPressesToReachThePanel": null,
+     "panelTookTheFocus": false,
+     "reading": [
+      "the focus stays on the control that opened the panel",
+      "the Tab key walks away from the panel",
+      "the panel was not reached within 120 Tab presses",
+      "Escape does not close the panel",
+      "the focus does not go back to the control that opened the panel"
+     ]
+    },
+    "after": {
+     "focusOnOpen": "inside the panel (agent-picker-item.is-selected)",
+     "focusAfterTab": "inside the panel (agent-picker-item)",
+     "focusAfterArrow": "inside the panel (agent-picker-item)",
+     "escape": "the panel closed",
+     "focusAfterEscape": "back on the control that opened it",
+     "tabPressesToReachThePanel": 0,
+     "panelTookTheFocus": true,
+     "reading": [
+      "the focus goes into the panel when it opens",
+      "the Tab key stays inside the panel",
+      "the panel takes the focus when it opens, there is nothing to walk",
+      "Escape closes the panel",
+      "the focus goes back to the control that opened the panel"
+     ]
+    }
+   },
+   "native": {
+    "before": {
+     "focusOnOpen": "still on the control that opened it",
+     "focusAfterTab": "walked away to 模型",
+     "focusAfterArrow": "walked away to 模型",
+     "escape": "the panel stayed open",
+     "focusAfterEscape": "not on the control that opened it",
+     "tabPressesToReachThePanel": 40,
+     "panelReachedInTheWalk": false,
+     "panelTookTheFocus": false
+    },
+    "after": {
+     "focusOnOpen": "inside the panel (agent-picker-item.is-selected)",
+     "focusAfterTab": "inside the panel (agent-picker-item)",
+     "focusAfterArrow": "inside the panel (agent-picker-item)",
+     "escape": "the panel closed",
+     "focusAfterEscape": "back on the control that opened it",
+     "tabPressesToReachThePanel": 0,
+     "panelReachedInTheWalk": true,
+     "panelTookTheFocus": true
+    }
+   }
+  }
+ },
+ "regression": {
+  "tests": "npm test 588 / 588（上一轮 584，本轮 +4）",
+  "typecheck": "通过",
+  "build": "通过",
+  "focusOrderContract": "node scripts/ensure-focus-order.mjs --check：每个交互控件都声明了自己在焦点顺序里的位置",
+  "browserTabStops": "会话页仍是 162 个停靠点（与改前相同）",
+  "browserControlList": "162 个控件，其中 4 个没有显式索引的全是原生表单控件（select / summary / textarea / input）",
+  "pixelsBrowser": "会话长对话矩阵 6 / 6 与归档基线逐字节一致（sha256）",
+  "pixelsNative": "原生视觉矩阵 21 / 21：改前改后逐字节一致；21 个状态的结构字段与归档基线逐项一致（keyboardPanes 字段是更早一轮改的，两次运行完全相同）",
+  "nativeScrollAudit": "14 个状态：0 个挂载失败、0 个滚动面到不了、0 个走查被截断",
+  "narrowWindow": "0 / 87 失败"
+ },
+ "stillPending": [
+  "The picker was measured on a dev-only page that mounts the real component on the offline fixture manifests, not inside the whole shell: the session view locks the agent and the home view of the harness has no connected agent. The component contract is measured; the whole-shell variant is still to be pressed by a person.",
+  "面板打开时会出现焦点环：视觉矩阵里没有「面板打开」这个状态，所以像素没动；真实应用里打开面板会看到焦点环（这是想要的）。"
+ ],
+ "measurementOrder": "open -> one Tab -> one ArrowDown -> Escape -> the walk that counts the presses it takes to reach the panel",
+ "closeEvents": {
+  "purpose": "The agent dock closes its panel on window events (open-search, open-quota, new-session). With the focus inside the panel, the close must not take the focus away from the surface that just opened.",
+  "engine": "Chromium headless (the session page, the real shell)",
+  "measured": [
+   {
+    "event": "libravion:open-search",
+    "panelClosed": true,
+    "focusAfter": "the search input (搜索会话)"
+   },
+   {
+    "event": "libravion:open-quota",
+    "panelClosed": true,
+    "focusAfter": "the quota dialog button (Codex)"
+   },
+   {
+    "event": "libravion:new-session",
+    "panelClosed": true,
+    "focusAfter": "the body (the new session view takes no focus)"
+   }
+  ],
+  "rule": "The focus goes back to the opener only when it was still inside the panel. When the panel is unmounted the browser drops the focus to the body, so the rule finds nothing to hand back and the surface that just opened keeps the focus."
+ }
+}

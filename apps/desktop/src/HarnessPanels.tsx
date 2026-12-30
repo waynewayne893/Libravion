@@ -49,7 +49,7 @@ export function SecurityGatesBanner({
               </span>
             </div>
             {notice.id === 'profile-unadmitted' && onSelectChatOnly && (
-              <button type="button" className="outline" onClick={onSelectChatOnly}>
+              <button tabIndex={0} type="button" className="outline" onClick={onSelectChatOnly}>
                 切回 Chat Only
               </button>
             )}
@@ -88,7 +88,7 @@ export function ExecutionProfilePanel({
                 : '能力校验受阻'}
           </span>
         </div>
-        <button type="button" className="outline" onClick={onClose}>
+        <button tabIndex={0} type="button" className="outline" onClick={onClose}>
           收起配置
         </button>
       </div>
@@ -104,7 +104,7 @@ export function ExecutionProfilePanel({
           <span>
             已选中「{profileLabel(selectedProfile)}」，该模式在真实环境未准入（available=false）。真实环境继续仅允许 Chat Only。
           </span>
-          <button type="button" className="outline" onClick={() => onSelectProfile('chatOnly')}>
+          <button tabIndex={0} type="button" className="outline" onClick={() => onSelectProfile('chatOnly')}>
             切回 Chat Only
           </button>
         </div>
@@ -120,7 +120,7 @@ export function ExecutionProfilePanel({
                 ? 'blue'
                 : 'warning'
           return (
-            <button
+            <button tabIndex={0}
               key={entry.profile}
               type="button"
               className={`profile-card ${selected ? 'selected' : ''}`}
@@ -205,7 +205,7 @@ export function WorkspaceIdentityCard({
           <FolderGit2 />
           <h2>工程工作区身份</h2>
         </div>
-        <button type="button" className="outline" disabled={!!busy} onClick={onOpenEditor}>
+        <button tabIndex={0} type="button" className="outline" disabled={!!busy} onClick={onOpenEditor}>
           {binding ? '编辑声明' : '绑定工作区'}
         </button>
       </div>
@@ -263,7 +263,7 @@ export function WorkspaceIdentityCard({
             </ul>
           )}
           <div>
-            <button type="button" className="outline" disabled={!!busy} onClick={onClear}>
+            <button tabIndex={0} type="button" className="outline" disabled={!!busy} onClick={onClear}>
               清除本地绑定声明
             </button>
           </div>
@@ -298,7 +298,7 @@ export function StopLifecycleCard({
     <section className="harness-card" aria-label="任务取消与停止状态">
       <div className="between">
         <strong>任务取消与停止状态</strong>
-        <button
+        <button tabIndex={0}
           type="button"
           className="outline cancel-turn-btn"
           disabled={!canCancel || cancelPending}

@@ -9,8 +9,8 @@ export function transportFixture(command, args) {
   const { op, ...data } = action
   const stream = command === 'provider_stream'
   const events = stream ? { onmessage: event => args.events.onmessage({ provider, event }) } : undefined
-  const agent = provider === 'deepseek-harness' ? 'dsh' : provider === 'cursor' ? 'cursor-agent' : provider
-  assert.ok(provider === null || ['codex','deepseek-harness','antigravity','minimax-code','cursor','grok-build'].includes(provider))
+  const agent = provider === 'deepseek-harness' ? 'dsh' : provider === 'grok-build' ? 'cursor-agent' : provider
+  assert.ok(provider === null || ['codex','deepseek-harness','antigravity','minimax-code','grok-build'].includes(provider))
   if (op === 'access') {
     assert.equal(provider, null)
     assert.equal(stream, false)
@@ -18,8 +18,9 @@ export function transportFixture(command, args) {
   }
   if (['probe','startLogin','cancelLogin','clearFlow','authStatus'].includes(op)) {
     assert.equal(stream, false)
+    assert.notEqual(provider, 'grok-build')
     return ['agent_auth_request', { request: op === 'authStatus' ? { op: 'status' } :
-      { op, agent: provider === 'cursor' ? 'cursor-agent' : provider } }]
+      { op, agent: provider } }]
   }
   if (provider === 'codex') {
     assert.equal(stream, op === 'connect')

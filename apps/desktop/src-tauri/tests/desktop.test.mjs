@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 
 const read = path => readFileSync(new URL('../' + path, import.meta.url))
 const config = JSON.parse(read('tauri.conf.json'))
@@ -14,6 +14,9 @@ test('only the production frontend is embedded, without a dev server', () => {
     assert.match(asset, /^\.\/assets\/[\w.-]+$/)
     assert.ok(read('../dist/' + asset).length > 0)
   }
+  const built = readdirSync(new URL('../../dist/assets/', import.meta.url))
+  assert.ok(built.some(name => name.endsWith('.woff2')), 'expected bundled woff2 math fonts')
+  assert.equal(built.some(name => name.endsWith('.woff') || name.endsWith('.ttf')), false, 'unexpected legacy woff/ttf fonts in bundle')
 })
 
 test('the only declared capability grants no plugin permissions', () => {
@@ -30,6 +33,10 @@ test('the only declared capability grants no plugin permissions', () => {
   for (const name of ['default-src', 'frame-src', 'form-action']) {
     assert.ok(directives.includes(name + " 'none'"))
   }
+  assert.ok(directives.includes("script-src 'self'"))
+  assert.ok(directives.includes("style-src 'self'"))
+  assert.ok(directives.includes("style-src-attr 'unsafe-inline'"))
+  assert.ok(directives.includes("font-src 'self'"))
   assert.ok(directives.includes('connect-src ipc: https://ipc.localhost'))
   assert.equal(config.bundle.externalBin, undefined)
 })

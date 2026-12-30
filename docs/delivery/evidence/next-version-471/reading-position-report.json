@@ -1,0 +1,80 @@
+{
+  "generatedAt": "2026-12-30T13:31:28.294Z",
+  "engine": "Chromium headless (CDP); NOT WKWebView, NOT WebView2",
+  "browser": "Chrome/159.0.8154.113",
+  "node": "v24.24.0",
+  "platform": "darwin",
+  "checks": {
+    "limit": 44389,
+    "reading": {
+      "found": true,
+      "title": "梳理 Alpha.2 统一工作台边界",
+      "top": 22194,
+      "limit": 44389,
+      "atBottom": false,
+      "rows": 82,
+      "anchorId": "codex-assistant-200019",
+      "offset": 913,
+      "stored": {
+        "key": "codex:11",
+        "value": {
+          "anchorId": "codex-assistant-200019",
+          "offset": 913.25,
+          "top": 22194,
+          "atBottom": false
+        }
+      }
+    },
+    "back": {
+      "found": true,
+      "title": "梳理 Alpha.2 统一工作台边界",
+      "top": 22194,
+      "limit": 44389,
+      "atBottom": false,
+      "rows": 82,
+      "anchorId": "codex-assistant-200019",
+      "offset": 913,
+      "stored": {
+        "key": "codex:11",
+        "value": {
+          "anchorId": "codex-assistant-200019",
+          "offset": 913.25,
+          "top": 22194,
+          "atBottom": false
+        }
+      }
+    },
+    "restarted": {
+      "found": true,
+      "title": "梳理 Alpha.2 统一工作台边界",
+      "top": 22194,
+      "limit": 44389,
+      "atBottom": false,
+      "rows": 82,
+      "anchorId": "codex-assistant-200019",
+      "offset": 913,
+      "stored": {
+        "key": "codex:11",
+        "value": {
+          "anchorId": "codex-assistant-200019",
+          "offset": 913.25,
+          "top": 22194,
+          "atBottom": false
+        }
+      }
+    },
+    "surface": {
+      "url": "http://127.0.0.1:5173/harness/index.html?view=session&turns=40",
+      "hasStream": true,
+      "hasHome": false,
+      "title": "梳理 Alpha.2 统一工作台边界",
+      "locationHint": "{\"view\":\"session\",\"projectId\":1}",
+      "hostProject": "1"
+    }
+  },
+  "screenshots": [
+    "01-reading-position.png",
+    "02-reading-position-back.png",
+    "03-reading-position-after-restart.png"
+  ]
+}

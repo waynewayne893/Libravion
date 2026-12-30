@@ -51,6 +51,11 @@
   --lr-comp-scrim-bg: var(--lr-surface-scrim);
   --lr-comp-toast-shadow: var(--lr-elevation-toast);
 
+  /* Governance accent: approvals, permission and policy states. */
+  --lr-comp-governance-fg: var(--lr-color-brass);
+  --lr-comp-governance-bg: var(--lr-color-brass-soft);
+  --lr-comp-governance-border: var(--lr-color-brass-soft-border);
+
   /* Locked / unavailable agent controls (WCAG AA without opacity washout) */
   --lr-comp-locked-bg: var(--lr-surface-inset);
   --lr-comp-locked-border: var(--lr-border-subtle);

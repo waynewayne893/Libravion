@@ -340,16 +340,16 @@ test('default account copy carries no engineering identifiers', () => {
   }
 })
 
-test('the center lists six Agents; only integrated ones carry live values', () => {
-  assert.deepEqual(ACCOUNT_AGENT_FACTS.map(facts => facts.id), ['codex', 'deepseek-harness', 'antigravity', 'minimax-code', 'cursor', 'grok-build'])
+test('the center lists five Agents; only integrated ones carry live values', () => {
+  assert.deepEqual(ACCOUNT_AGENT_FACTS.map(facts => facts.id), ['codex', 'deepseek-harness', 'antigravity', 'minimax-code', 'grok-build'])
   const rows = buildAccountRows({ snapshot: null, preview: null, nowMs: NOW })
-  assert.equal(rows.length, 6)
-  for (const id of ['minimax-code', 'cursor', 'grok-build']) {
+  assert.equal(rows.length, 5)
+  for (const id of ['minimax-code', 'grok-build']) {
     const row = rows.find(item => item.id === id)
     assert.equal(row.integrated, false)
-    assert.equal(row.login.state, 'not_integrated')
+    assert.equal(row.login.state, id === 'grok-build' ? 'unconfirmed' : 'not_integrated')
     assert.equal(row.billing.state, 'unknown')
-    assert.equal(row.quota.state, 'not_integrated')
+    assert.equal(row.quota.state, id === 'grok-build' ? 'unavailable' : 'not_integrated')
     assert.deepEqual(row.lines, [])
     assert.match(row.vendor, /厂商文档列出的计费来源/)
   }
@@ -422,13 +422,13 @@ test('multi-agent auth snapshots keep AGY, MiniMax and Cursor states honest and 
   assert.equal(mm.integrated, true)
   assert.equal(mm.login.state, 'signed_in')
   assert.equal(mm.billing.state, 'subscription')
-  const cu = rows.find(r => r.id === 'cursor')
-  assert.equal(cu.displayName, 'Cursor')
+  const cu = rows.find(r => r.id === 'grok-build')
+  assert.equal(cu.displayName, 'Grok Build')
   assert.equal(cu.integrated, false)
   assert.equal(cu.canLogin, false)
-  assert.equal(cu.installCommand, "irm 'https://cursor.com/install?win32=true' | iex")
-  assert.equal(cu.loginCommand, 'cursor-agent login')
-  assert.equal(cu.login.state, 'not_integrated', 'a legacy unbound cancellation does not identify Cursor')
+  assert.equal(cu.installCommand, undefined)
+  assert.equal(cu.loginCommand, null)
+  assert.equal(cu.login.state, 'unconfirmed', 'a legacy unbound cancellation does not identify Cursor')
   for (const row of [agy, mm, cu]) {
     const joined = [row.login.label, row.login.detail, row.billing.label, row.billing.detail, row.quota.label, row.quota.detail].join(' ')
     for (const token of ['ACP', 'PID', 'Runtime ID', 'Medium IL', 'strictMediumVerified', 'policy=null', 'LIBRAVION_AGY_ISOLATION_PROVEN', 'fixture', 'SQLite', 'UNKNOWN', 'Pool']) {
@@ -445,14 +445,15 @@ test('multi-agent auth snapshots keep AGY, MiniMax and Cursor states honest and 
     const legacy = { agents: { 'cursor-agent': { auth: { status: 'signedIn', accountLabel: 'Grok Build CLI',
       billingSource: 'subscription' }, flow: { state: 'waiting' } } } }
     const candidates = buildAccountRows({ snapshot: null, preview: old, auth: legacy, nowMs: NOW })
-    for (const id of ['cursor', 'grok-build']) {
+    assert.equal(candidates.find(r => r.id === 'cursor'), undefined)
+    for (const id of ['grok-build']) {
       const row = candidates.find(r => r.id === id)
       assert.equal(row.integrated, false)
       assert.equal(row.canLogin, false)
       assert.equal(row.canReconnect, false)
       assert.equal(row.loginWaiting, false)
       assert.equal(row.billing.state, 'unknown')
-      assert.equal(row.loginCommand, id === 'cursor' ? 'cursor-agent login' : null)
+      assert.equal(row.loginCommand, null)
       const status = agentReadiness(id, undefined, null, legacy, old, NOW)
       assert.equal(status.models, 'unknown')
       assert.equal(status.auth, 'unknown')
@@ -483,7 +484,7 @@ test('cancelling flow stays retryable and safeToStart=false keeps MiniMax and Cu
   assert.equal(mm.loginWaiting, true)
   assert.equal(mm.login.state, 'cancelling')
   assert.equal(mm.login.label, '正在确认退出')
-  const cu = rows.find(r => r.id === 'cursor')
+  const cu = rows.find(r => r.id === 'grok-build')
   assert.equal(cu.integrated, false)
   assert.equal(cu.canReconnect, false)
   for (const token of ['ACP', 'PID', 'Runtime ID', 'Medium IL', 'strictMediumVerified', 'policy=null', 'LIBRAVION_AGY_ISOLATION_PROVEN', 'fixture', 'SQLite', 'UNKNOWN', 'Pool']) {

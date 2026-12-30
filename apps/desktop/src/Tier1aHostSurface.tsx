@@ -195,7 +195,7 @@ export function Tier1aHostSurface({
           </small>
         </div>
         <div className="alpha2-activity-actions">
-          <button
+          <button tabIndex={0}
             type="button"
             className="control-chip"
             disabled={busy}
@@ -204,7 +204,7 @@ export function Tier1aHostSurface({
             刷新状态
           </button>
           {snapshot && !snapshot.disclosureAccepted ? (
-            <button
+            <button tabIndex={0}
               type="button"
               className="control-chip"
               disabled={busy}
@@ -214,7 +214,7 @@ export function Tier1aHostSurface({
             </button>
           ) : null}
           {snapshot?.rebootRecoveryRequired ? (
-            <button
+            <button tabIndex={0}
               type="button"
               className="control-chip"
               disabled={busy}

@@ -4,6 +4,7 @@
 // the cross-vendor session list, the project section and the compact Agent
 // status strip with its quick status card.
 
+import { useMemo } from 'react'
 import { ProjectSessionTree } from './ProjectSessionTree'
 import {
   Archive,
@@ -30,7 +31,7 @@ export type Alpha2SidebarProps = {
   onOpenSearch: () => void
   onOpenInbox: () => void
   inboxCount: number
-  projects: readonly { id: number; name: string }[]
+  projects: readonly import('./sessionSearch').SearchProject[]
   activeProjectId: number | null
   onSelectProject: (projectId: number | null) => void
   onCreateProject: () => void
@@ -60,13 +61,16 @@ export function Alpha2Sidebar({
   activeView,
   onWorkbench,
 }: Alpha2SidebarProps) {
+  // The groups are memoized by the shell. Flattening them once keeps the
+  // session list out of the clock's path as well.
+  const listedSessions = useMemo(() => groups.flatMap(group => group.items), [groups])
   return (
     <aside
       className={`alpha2-sidebar${collapsed ? ' is-collapsed' : ''}`}
       aria-label="主导航"
     >
       <div className="alpha2-brand">
-        <button
+        <button tabIndex={0}
           type="button"
           className="alpha2-brand-button"
           onClick={onNewSession}
@@ -75,7 +79,7 @@ export function Alpha2Sidebar({
           <img alt="" src={light ? lightMark : darkMark} width={22} height={22} />
           <span>Libravion</span>
         </button>
-        <button
+        <button tabIndex={0}
           type="button"
           className="icon"
           aria-label={collapsed ? '展开侧栏' : '收起侧栏'}
@@ -88,13 +92,15 @@ export function Alpha2Sidebar({
 
       {collapsed ? (
         <div className="alpha2-rail-collapsed">
-          <button type="button" className="icon" aria-label="新建会话" onClick={onNewSession}>
+          <button tabIndex={0} type="button" className="icon" aria-label="新建会话"
+            aria-keyshortcuts="Meta+N Control+N" onClick={onNewSession}>
             <Plus />
           </button>
-          <button type="button" className="icon" aria-label="搜索" onClick={onOpenSearch}>
+          <button tabIndex={0} type="button" className="icon" aria-label="搜索"
+            aria-keyshortcuts="Meta+K Control+K" onClick={onOpenSearch}>
             <Search />
           </button>
-          <button
+          <button tabIndex={0}
             type="button"
             className="icon"
             aria-label={inboxCount > 0 ? `收件箱（${inboxCount} 项待处理）` : '收件箱'}
@@ -107,17 +113,19 @@ export function Alpha2Sidebar({
       ) : (
         <>
           <div className="alpha2-side-actions">
-            <button type="button" className="primary alpha2-new-session" aria-current={activeView === 'home' ? 'page' : undefined} onClick={onNewSession}>
+            <button tabIndex={0} type="button" className="primary alpha2-new-session" aria-current={activeView === 'home' ? 'page' : undefined}
+              aria-keyshortcuts="Meta+N Control+N" onClick={onNewSession}>
               <Plus />
               <span>新建会话</span>
               <kbd>{typeof navigator !== 'undefined' && /Mac/.test(navigator.platform) ? '⌘N' : 'Ctrl N'}</kbd>
             </button>
             <div className="alpha2-side-actions-row">
-              <button type="button" className="control-chip" onClick={onOpenSearch}>
+              <button tabIndex={0} type="button" className="control-chip" aria-keyshortcuts="Meta+K Control+K"
+                title="搜索会话（⌘K / Ctrl K）" onClick={onOpenSearch}>
                 <Search size={13} />
                 <span>搜索</span>
               </button>
-              <button type="button" className="control-chip" onClick={onOpenInbox}>
+              <button tabIndex={0} type="button" className="control-chip" onClick={onOpenInbox}>
                 <Inbox size={13} />
                 <span>收件箱</span>
                 {inboxCount > 0 && <span className="alpha2-inbox-badge">{inboxCount}</span>}
@@ -126,18 +134,21 @@ export function Alpha2Sidebar({
           </div>
 
           {onWorkbench && <WorkspaceNavigation active={activeView ?? ''} onOpen={onWorkbench} compact={false} />}
-          <div className="alpha2-side-scroll">
+          {/* The session list is a scroll container of its own. A long list
+              has to be scrollable with the keyboard, so the container takes
+              the focus instead of waiting for an engine default. */}
+          <div className="alpha2-side-scroll" tabIndex={0} role="group" aria-label="会话与项目列表">
             <section className="alpha2-side-section">
               <h2 className="alpha2-side-label">
                 会话与项目
-                <button type="button" className="icon" aria-label="新建通用项目" title="新建通用项目" onClick={onCreateProject}>
+                <button tabIndex={0} type="button" className="icon" aria-label="新建通用项目" title="新建通用项目" onClick={onCreateProject}>
                   <FolderPlus />
                 </button>
               </h2>
-              <ProjectSessionTree projects={projects} sessions={groups.flatMap(group => group.items)}
+              <ProjectSessionTree projects={projects} sessions={listedSessions}
                 activeKey={activeKey} activeProjectId={activeProjectId} highlightProject={activeView === undefined || activeView === 'project'}
                 onSelectProject={onSelectProject} onSelectSession={onSelectSession} onManage={onManage} />
-              <button type="button" className="control-chip archive-entry" onClick={onArchiveList}>
+              <button tabIndex={0} type="button" className="control-chip archive-entry" onClick={onArchiveList}>
                 <Archive size={14} /> 已归档
               </button>
             </section>

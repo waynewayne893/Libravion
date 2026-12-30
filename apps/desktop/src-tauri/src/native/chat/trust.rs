@@ -217,6 +217,95 @@ pub fn private_dir(path: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Single-file distributions only. The caller pins the reviewed installation
+/// path, exact executable digest and Apple designated requirement together.
+/// The returned identity is a preference fingerprint, never a launch permit.
+pub(crate) fn standalone_identity(
+    path: &Path,
+    sha256: &'static str,
+    requirement: &'static str,
+) -> Result<String> {
+    if !path.is_absolute() || path.canonicalize()?.as_os_str() != path.as_os_str() {
+        return Err("需要规范绝对路径".into());
+    }
+    let verify_dirs = || -> Result<Vec<(u64, u64)>> {
+        let mut chain = Vec::new();
+        for dir in path.ancestors().skip(1) {
+            let f = checked_entry(dir, release::home(), &mut || {})?;
+            let metadata = f.metadata()?;
+            if !metadata.is_dir() {
+                return Err("安装位置已变更".into());
+            }
+            chain.push((metadata.dev(), metadata.ino()));
+        }
+        Ok(chain)
+    };
+    let chain = verify_dirs()?;
+    let file = checked(path)?;
+    let meta = file.metadata()?;
+    if !meta.is_file() || meta.nlink() != 1 || meta.mode() & 0o111 != 0o111 {
+        return Err("可执行文件类型或权限不符".into());
+    }
+    let anchor = volume_anchor(&file)?;
+    check_arm64_program(&file, meta.len(), sha256)?;
+    entry_unchanged(&file, path, &meta)?;
+    let signature = std::process::Command::new("/usr/bin/codesign")
+        .env_clear()
+        .args(["--verify", "--strict"])
+        .arg(format!("-R={requirement}"))
+        .arg(path)
+        .output()?;
+    if !signature.status.success() { return Err("签名未通过核验".into()); }
+    if verify_dirs()? != chain { return Err("安装位置已变更".into()); }
+    let current = checked(path)?;
+    check_uniform(meta.dev(), current.metadata()?.dev(), &anchor, &volume_anchor(&current)?)?;
+    entry_unchanged(&current, path, &meta)?;
+    entry_unchanged(&file, path, &meta)?;
+    Ok(hex(&Sha256::digest(serde_json::to_vec(&json!([
+        path, sha256, requirement, identity(&meta, &anchor)
+    ]))?)))
+}
+
+fn check_arm64_program(mut input: impl Read, size: u64, sha256: &str) -> Result<()> {
+    if !(32..=512 * 1024 * 1024).contains(&size) { return Err("文件长度不符".into()); }
+    let mut header = [0; 32];
+    input.read_exact(&mut header)?;
+    if header[..8] != [0xcf, 0xfa, 0xed, 0xfe, 12, 0, 0, 1] || header[12..16] != [2, 0, 0, 0] {
+        return Err("需要原生 ARM64 Mach-O".into());
+    }
+    let mut hash = Sha256::new();
+    hash.update(header);
+    let mut rest = input.take(size - 32);
+    let mut buf = [0; 65536];
+    while rest.limit() > 0 {
+        let n = rest.read(&mut buf)?;
+        if n == 0 { return Err("文件长度已变更".into()); }
+        hash.update(&buf[..n]);
+    }
+    if hex(&hash.finalize()) != sha256 { return Err("发行文件摘要不符".into()); }
+    Ok(())
+}
+
+#[test]
+fn standalone_arm64_program_rejects_wrappers_other_architectures_and_byte_changes() {
+    let mut data = vec![0u8; 70_000];
+    data[..8].copy_from_slice(&[0xcf, 0xfa, 0xed, 0xfe, 12, 0, 0, 1]);
+    data[12] = 2;
+    let size = data.len() as u64;
+    let digest = hex(&Sha256::digest(&data));
+    check_arm64_program(&data[..], size, &digest).unwrap();
+    assert!(check_arm64_program(&data[..100], size, &digest).is_err());
+    assert!(check_arm64_program(&data[..], 31, &digest).is_err());
+    assert!(check_arm64_program(&data[..], u64::MAX, &digest).is_err());
+    for byte in [0, 4, 12] {
+        let mut other = data.clone();
+        other[byte] ^= 1;
+        assert!(check_arm64_program(&other[..], size, &hex(&Sha256::digest(&other))).is_err());
+    }
+    data[69999] = 1;
+    assert!(check_arm64_program(&data[..], size, &digest).is_err());
+}
+
 // Raw metadata keeps the device and inode numbers. It drives every
 // immediate check, so a swap or a re-enumeration during inspection is still
 // detected.

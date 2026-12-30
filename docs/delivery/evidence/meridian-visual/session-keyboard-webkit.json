@@ -1,0 +1,1128 @@
+{
+  "schema": "libravion.webkit-keyboard.v1",
+  "purpose": "Prove where the Tab key stops in the engine the macOS app ships with, and how far the arrow keys move the conversation and the code block there.",
+  "engine": "WKWebView (the engine the macOS app ships with)",
+  "probe": "apps/desktop/harness/webkit-keyboard.swift",
+  "method": "Real key events are sent to the web view; the page records the event.key it receives and the scroll position is read after every single press. The trace holds [scrollTop, scrollLeft].",
+  "runs": {
+    "conversation-engine-default": {
+      "url": "http://127.0.0.1:5199/harness/index.html?view=session&turns=40",
+      "panes": {
+        "activity": null,
+        "conversation": {
+          "label": "会话记录",
+          "role": "region",
+          "scrollable": true,
+          "tabIndex": 0
+        },
+        "rail": {
+          "label": "会话与项目列表",
+          "role": "group",
+          "scrollable": false,
+          "tabIndex": 0
+        }
+      },
+      "arrowMoved": true,
+      "arrowKeys": [
+        {
+          "after": {
+            "scrollTop": {
+              "scrollLeft": 0,
+              "scrollTop": 467
+            }
+          },
+          "before": {
+            "clientHeight": 554,
+            "focusableDescendants": 1,
+            "focused": true,
+            "label": "会话记录",
+            "role": "region",
+            "scrollable": true,
+            "scrollHeight": 32486,
+            "scrollLeft": 0,
+            "scrollTop": 400,
+            "scrollWidth": 1180,
+            "tabIndex": 0
+          },
+          "key": "arrowDown",
+          "keys": "[{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"}]",
+          "trace": [
+            [
+              400,
+              0
+            ],
+            [
+              427,
+              0
+            ],
+            [
+              440,
+              0
+            ],
+            [
+              440,
+              0
+            ],
+            [
+              467,
+              0
+            ]
+          ]
+        },
+        {
+          "after": {
+            "scrollTop": {
+              "scrollLeft": 0,
+              "scrollTop": 334
+            }
+          },
+          "before": {
+            "clientHeight": 554,
+            "focusableDescendants": 1,
+            "focused": true,
+            "label": "会话记录",
+            "role": "region",
+            "scrollable": true,
+            "scrollHeight": 32486,
+            "scrollLeft": 0,
+            "scrollTop": 400,
+            "scrollWidth": 1180,
+            "tabIndex": 0
+          },
+          "key": "arrowUp",
+          "keys": "[{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"}]",
+          "trace": [
+            [
+              400,
+              0
+            ],
+            [
+              374,
+              0
+            ],
+            [
+              360,
+              0
+            ],
+            [
+              360,
+              0
+            ],
+            [
+              334,
+              0
+            ]
+          ]
+        },
+        {
+          "after": {
+            "scrollTop": {
+              "scrollLeft": 0,
+              "scrollTop": 400
+            }
+          },
+          "before": {
+            "clientHeight": 554,
+            "focusableDescendants": 1,
+            "focused": true,
+            "label": "会话记录",
+            "role": "region",
+            "scrollable": true,
+            "scrollHeight": 32486,
+            "scrollLeft": 0,
+            "scrollTop": 400,
+            "scrollWidth": 1180,
+            "tabIndex": 0
+          },
+          "key": "arrowRight",
+          "keys": "[{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"alpha2-stream\"}]",
+          "trace": [
+            [
+              400,
+              0
+            ],
+            [
+              400,
+              0
+            ],
+            [
+              400,
+              0
+            ],
+            [
+              400,
+              0
+            ],
+            [
+              400,
+              0
+            ]
+          ]
+        },
+        {
+          "after": {
+            "scrollTop": {
+              "scrollLeft": 0,
+              "scrollTop": 400
+            }
+          },
+          "before": {
+            "clientHeight": 554,
+            "focusableDescendants": 1,
+            "focused": true,
+            "label": "会话记录",
+            "role": "region",
+            "scrollable": true,
+            "scrollHeight": 32486,
+            "scrollLeft": 0,
+            "scrollTop": 400,
+            "scrollWidth": 1180,
+            "tabIndex": 0
+          },
+          "key": "arrowLeft",
+          "keys": "[{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowLeft\",\"code\":\"ArrowLeft\",\"keyCode\":37,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowLeft\",\"code\":\"ArrowLeft\",\"keyCode\":37,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowLeft\",\"code\":\"ArrowLeft\",\"keyCode\":37,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowLeft\",\"code\":\"ArrowLeft\",\"keyCode\":37,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowLeft\",\"code\":\"ArrowLeft\",\"keyCode\":37,\"prevented\":false,\"target\":\"alpha2-stream\"}]",
+          "trace": [
+            [
+              400,
+              0
+            ],
+            [
+              400,
+              0
+            ],
+            [
+              400,
+              0
+            ],
+            [
+              400,
+              0
+            ],
+            [
+              400,
+              0
+            ]
+          ]
+        },
+        {
+          "after": {
+            "scrollTop": {
+              "scrollLeft": 0,
+              "scrollTop": 31799
+            }
+          },
+          "before": {
+            "clientHeight": 554,
+            "focusableDescendants": 1,
+            "focused": true,
+            "label": "会话记录",
+            "role": "region",
+            "scrollable": true,
+            "scrollHeight": 32486,
+            "scrollLeft": 0,
+            "scrollTop": 400,
+            "scrollWidth": 1180,
+            "tabIndex": 0
+          },
+          "key": "pageDown",
+          "keys": "[{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowLeft\",\"code\":\"ArrowLeft\",\"keyCode\":37,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowLeft\",\"code\":\"ArrowLeft\",\"keyCode\":37,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowLeft\",\"code\":\"ArrowLeft\",\"keyCode\":37,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowLeft\",\"code\":\"ArrowLeft\",\"keyCode\":37,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowLeft\",\"code\":\"ArrowLeft\",\"keyCode\":37,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"End\",\"code\":\"PageDown\",\"keyCode\":34,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"End\",\"code\":\"PageDown\",\"keyCode\":34,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"End\",\"code\":\"PageDown\",\"keyCode\":34,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"End\",\"code\":\"PageDown\",\"keyCode\":34,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"End\",\"code\":\"PageDown\",\"keyCode\":34,\"prevented\":false,\"target\":\"alpha2-stream\"}]",
+          "trace": [
+            [
+              400,
+              0
+            ],
+            [
+              24118,
+              0
+            ],
+            [
+              29889,
+              0
+            ],
+            [
+              31398,
+              0
+            ],
+            [
+              31799,
+              0
+            ]
+          ]
+        },
+        {
+          "after": {
+            "scrollTop": {
+              "scrollLeft": 0,
+              "scrollTop": 2802
+            }
+          },
+          "before": {
+            "clientHeight": 554,
+            "focusableDescendants": 1,
+            "focused": true,
+            "label": "会话记录",
+            "role": "region",
+            "scrollable": true,
+            "scrollHeight": 32486,
+            "scrollLeft": 0,
+            "scrollTop": 400,
+            "scrollWidth": 1180,
+            "tabIndex": 0
+          },
+          "key": "space",
+          "keys": "[{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowLeft\",\"code\":\"ArrowLeft\",\"keyCode\":37,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowLeft\",\"code\":\"ArrowLeft\",\"keyCode\":37,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowLeft\",\"code\":\"ArrowLeft\",\"keyCode\":37,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowLeft\",\"code\":\"ArrowLeft\",\"keyCode\":37,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowLeft\",\"code\":\"ArrowLeft\",\"keyCode\":37,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"End\",\"code\":\"PageDown\",\"keyCode\":34,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"End\",\"code\":\"PageDown\",\"keyCode\":34,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"End\",\"code\":\"PageDown\",\"keyCode\":34,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"End\",\"code\":\"PageDown\",\"keyCode\":34,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"End\",\"code\":\"PageDown\",\"keyCode\":34,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\" \",\"code\":\"Space\",\"keyCode\":32,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\" \",\"code\":\"Space\",\"keyCode\":32,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\" \",\"code\":\"Space\",\"keyCode\":32,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\" \",\"code\":\"Space\",\"keyCode\":32,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\" \",\"code\":\"Space\",\"keyCode\":32,\"prevented\":false,\"target\":\"alpha2-stream\"}]",
+          "trace": [
+            [
+              861,
+              0
+            ],
+            [
+              1348,
+              0
+            ],
+            [
+              1810,
+              0
+            ],
+            [
+              2316,
+              0
+            ],
+            [
+              2802,
+              0
+            ]
+          ]
+        }
+      ],
+      "tabPresses": 7,
+      "tabStops": [
+        "summary.execution-visibility__heading",
+        "textarea.alpha2-composer-input",
+        "body",
+        "PANE:div.alpha2-side-scroll",
+        "select.",
+        "PANE:div.alpha2-stream",
+        "summary.execution-visibility__heading"
+      ],
+      "panesReached": [
+        "div.alpha2-side-scroll",
+        "div.alpha2-stream"
+      ]
+    },
+    "conversation-with-the-pane-handling-the-keys": {
+      "url": "http://127.0.0.1:5199/harness/index.html?view=session&turns=40",
+      "panes": {
+        "activity": null,
+        "conversation": {
+          "label": "会话记录",
+          "role": "region",
+          "scrollable": true,
+          "tabIndex": 0
+        },
+        "rail": {
+          "label": "会话与项目列表",
+          "role": "group",
+          "scrollable": false,
+          "tabIndex": 0
+        }
+      },
+      "arrowMoved": true,
+      "arrowKeys": [
+        {
+          "after": {
+            "scrollTop": {
+              "scrollLeft": 0,
+              "scrollTop": 1000
+            }
+          },
+          "before": {
+            "clientHeight": 554,
+            "focusableDescendants": 1,
+            "focused": true,
+            "label": "会话记录",
+            "role": "region",
+            "scrollable": true,
+            "scrollHeight": 32486,
+            "scrollLeft": 0,
+            "scrollTop": 400,
+            "scrollWidth": 1180,
+            "tabIndex": 0
+          },
+          "key": "arrowDown",
+          "keys": "[{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"}]",
+          "trace": [
+            [
+              520,
+              0
+            ],
+            [
+              640,
+              0
+            ],
+            [
+              760,
+              0
+            ],
+            [
+              880,
+              0
+            ],
+            [
+              1000,
+              0
+            ]
+          ]
+        },
+        {
+          "after": {
+            "scrollTop": {
+              "scrollLeft": 0,
+              "scrollTop": 0
+            }
+          },
+          "before": {
+            "clientHeight": 554,
+            "focusableDescendants": 1,
+            "focused": true,
+            "label": "会话记录",
+            "role": "region",
+            "scrollable": true,
+            "scrollHeight": 32486,
+            "scrollLeft": 0,
+            "scrollTop": 400,
+            "scrollWidth": 1180,
+            "tabIndex": 0
+          },
+          "key": "arrowUp",
+          "keys": "[{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"}]",
+          "trace": [
+            [
+              280,
+              0
+            ],
+            [
+              160,
+              0
+            ],
+            [
+              40,
+              0
+            ],
+            [
+              0,
+              0
+            ],
+            [
+              0,
+              0
+            ]
+          ]
+        },
+        {
+          "after": {
+            "scrollTop": {
+              "scrollLeft": 0,
+              "scrollTop": 400
+            }
+          },
+          "before": {
+            "clientHeight": 554,
+            "focusableDescendants": 1,
+            "focused": true,
+            "label": "会话记录",
+            "role": "region",
+            "scrollable": true,
+            "scrollHeight": 32486,
+            "scrollLeft": 0,
+            "scrollTop": 400,
+            "scrollWidth": 1180,
+            "tabIndex": 0
+          },
+          "key": "arrowRight",
+          "keys": "[{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"alpha2-stream\"}]",
+          "trace": [
+            [
+              400,
+              0
+            ],
+            [
+              400,
+              0
+            ],
+            [
+              400,
+              0
+            ],
+            [
+              400,
+              0
+            ],
+            [
+              400,
+              0
+            ]
+          ]
+        },
+        {
+          "after": {
+            "scrollTop": {
+              "scrollLeft": 0,
+              "scrollTop": 400
+            }
+          },
+          "before": {
+            "clientHeight": 554,
+            "focusableDescendants": 1,
+            "focused": true,
+            "label": "会话记录",
+            "role": "region",
+            "scrollable": true,
+            "scrollHeight": 32486,
+            "scrollLeft": 0,
+            "scrollTop": 400,
+            "scrollWidth": 1180,
+            "tabIndex": 0
+          },
+          "key": "arrowLeft",
+          "keys": "[{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowLeft\",\"code\":\"ArrowLeft\",\"keyCode\":37,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowLeft\",\"code\":\"ArrowLeft\",\"keyCode\":37,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowLeft\",\"code\":\"ArrowLeft\",\"keyCode\":37,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowLeft\",\"code\":\"ArrowLeft\",\"keyCode\":37,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowLeft\",\"code\":\"ArrowLeft\",\"keyCode\":37,\"prevented\":false,\"target\":\"alpha2-stream\"}]",
+          "trace": [
+            [
+              400,
+              0
+            ],
+            [
+              400,
+              0
+            ],
+            [
+              400,
+              0
+            ],
+            [
+              400,
+              0
+            ],
+            [
+              400,
+              0
+            ]
+          ]
+        },
+        {
+          "after": {
+            "scrollTop": {
+              "scrollLeft": 0,
+              "scrollTop": 31932
+            }
+          },
+          "before": {
+            "clientHeight": 554,
+            "focusableDescendants": 1,
+            "focused": true,
+            "label": "会话记录",
+            "role": "region",
+            "scrollable": true,
+            "scrollHeight": 32486,
+            "scrollLeft": 0,
+            "scrollTop": 400,
+            "scrollWidth": 1180,
+            "tabIndex": 0
+          },
+          "key": "pageDown",
+          "keys": "[{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowLeft\",\"code\":\"ArrowLeft\",\"keyCode\":37,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowLeft\",\"code\":\"ArrowLeft\",\"keyCode\":37,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowLeft\",\"code\":\"ArrowLeft\",\"keyCode\":37,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowLeft\",\"code\":\"ArrowLeft\",\"keyCode\":37,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowLeft\",\"code\":\"ArrowLeft\",\"keyCode\":37,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"End\",\"code\":\"PageDown\",\"keyCode\":34,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"End\",\"code\":\"PageDown\",\"keyCode\":34,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"End\",\"code\":\"PageDown\",\"keyCode\":34,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"End\",\"code\":\"PageDown\",\"keyCode\":34,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"End\",\"code\":\"PageDown\",\"keyCode\":34,\"prevented\":false,\"target\":\"alpha2-stream\"}]",
+          "trace": [
+            [
+              31932,
+              0
+            ],
+            [
+              31932,
+              0
+            ],
+            [
+              31932,
+              0
+            ],
+            [
+              31932,
+              0
+            ],
+            [
+              31932,
+              0
+            ]
+          ]
+        },
+        {
+          "after": {
+            "scrollTop": {
+              "scrollLeft": 0,
+              "scrollTop": 2318
+            }
+          },
+          "before": {
+            "clientHeight": 554,
+            "focusableDescendants": 1,
+            "focused": true,
+            "label": "会话记录",
+            "role": "region",
+            "scrollable": true,
+            "scrollHeight": 32486,
+            "scrollLeft": 0,
+            "scrollTop": 400,
+            "scrollWidth": 1180,
+            "tabIndex": 0
+          },
+          "key": "space",
+          "keys": "[{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowLeft\",\"code\":\"ArrowLeft\",\"keyCode\":37,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowLeft\",\"code\":\"ArrowLeft\",\"keyCode\":37,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowLeft\",\"code\":\"ArrowLeft\",\"keyCode\":37,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowLeft\",\"code\":\"ArrowLeft\",\"keyCode\":37,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"ArrowLeft\",\"code\":\"ArrowLeft\",\"keyCode\":37,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"End\",\"code\":\"PageDown\",\"keyCode\":34,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"End\",\"code\":\"PageDown\",\"keyCode\":34,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"End\",\"code\":\"PageDown\",\"keyCode\":34,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"End\",\"code\":\"PageDown\",\"keyCode\":34,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\"End\",\"code\":\"PageDown\",\"keyCode\":34,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\" \",\"code\":\"Space\",\"keyCode\":32,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\" \",\"code\":\"Space\",\"keyCode\":32,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\" \",\"code\":\"Space\",\"keyCode\":32,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\" \",\"code\":\"Space\",\"keyCode\":32,\"prevented\":false,\"target\":\"alpha2-stream\"},{\"key\":\" \",\"code\":\"Space\",\"keyCode\":32,\"prevented\":false,\"target\":\"alpha2-stream\"}]",
+          "trace": [
+            [
+              400,
+              0
+            ],
+            [
+              882,
+              0
+            ],
+            [
+              1338,
+              0
+            ],
+            [
+              1829,
+              0
+            ],
+            [
+              2318,
+              0
+            ]
+          ]
+        }
+      ],
+      "tabPresses": 7,
+      "tabStops": [
+        "summary.execution-visibility__heading",
+        "textarea.alpha2-composer-input",
+        "body",
+        "PANE:div.alpha2-side-scroll",
+        "select.",
+        "PANE:div.alpha2-stream",
+        "summary.execution-visibility__heading"
+      ],
+      "panesReached": [
+        "div.alpha2-side-scroll",
+        "div.alpha2-stream"
+      ]
+    },
+    "code-block-before": {
+      "url": "http://127.0.0.1:5199/harness/index.html?view=session&code=1",
+      "panes": {
+        "activity": null,
+        "conversation": {
+          "label": "会话记录",
+          "role": "region",
+          "scrollable": true,
+          "tabIndex": 0
+        },
+        "rail": {
+          "label": "会话与项目列表",
+          "role": "group",
+          "scrollable": false,
+          "tabIndex": 0
+        }
+      },
+      "arrowMoved": false,
+      "arrowKeys": [
+        {
+          "after": {
+            "scrollTop": 0
+          },
+          "before": {
+            "clientHeight": 41,
+            "focusableDescendants": 0,
+            "focused": false,
+            "label": null,
+            "role": null,
+            "scrollable": false,
+            "scrollHeight": 41,
+            "scrollLeft": 0,
+            "scrollTop": 0,
+            "scrollWidth": 8867,
+            "tabIndex": -1
+          },
+          "key": "arrowDown",
+          "keys": "[{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"BODY\"}]",
+          "trace": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "after": {
+            "scrollTop": 0
+          },
+          "before": {
+            "clientHeight": 41,
+            "focusableDescendants": 0,
+            "focused": false,
+            "label": null,
+            "role": null,
+            "scrollable": false,
+            "scrollHeight": 41,
+            "scrollLeft": 0,
+            "scrollTop": 0,
+            "scrollWidth": 8867,
+            "tabIndex": -1
+          },
+          "key": "arrowUp",
+          "keys": "[{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"BODY\"}]",
+          "trace": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "after": {
+            "scrollTop": 0
+          },
+          "before": {
+            "clientHeight": 41,
+            "focusableDescendants": 0,
+            "focused": false,
+            "label": null,
+            "role": null,
+            "scrollable": false,
+            "scrollHeight": 41,
+            "scrollLeft": 0,
+            "scrollTop": 0,
+            "scrollWidth": 8867,
+            "tabIndex": -1
+          },
+          "key": "arrowRight",
+          "keys": "[{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"BODY\"}]",
+          "trace": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "after": {
+            "scrollTop": 0
+          },
+          "before": {
+            "clientHeight": 41,
+            "focusableDescendants": 0,
+            "focused": false,
+            "label": null,
+            "role": null,
+            "scrollable": false,
+            "scrollHeight": 41,
+            "scrollLeft": 0,
+            "scrollTop": 0,
+            "scrollWidth": 8867,
+            "tabIndex": -1
+          },
+          "key": "arrowLeft",
+          "keys": "[{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowLeft\",\"code\":\"ArrowLeft\",\"keyCode\":37,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowLeft\",\"code\":\"ArrowLeft\",\"keyCode\":37,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowLeft\",\"code\":\"ArrowLeft\",\"keyCode\":37,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowLeft\",\"code\":\"ArrowLeft\",\"keyCode\":37,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowLeft\",\"code\":\"ArrowLeft\",\"keyCode\":37,\"prevented\":false,\"target\":\"BODY\"}]",
+          "trace": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "after": {
+            "scrollTop": 0
+          },
+          "before": {
+            "clientHeight": 41,
+            "focusableDescendants": 0,
+            "focused": false,
+            "label": null,
+            "role": null,
+            "scrollable": false,
+            "scrollHeight": 41,
+            "scrollLeft": 0,
+            "scrollTop": 0,
+            "scrollWidth": 8867,
+            "tabIndex": -1
+          },
+          "key": "pageDown",
+          "keys": "[{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowLeft\",\"code\":\"ArrowLeft\",\"keyCode\":37,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowLeft\",\"code\":\"ArrowLeft\",\"keyCode\":37,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowLeft\",\"code\":\"ArrowLeft\",\"keyCode\":37,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowLeft\",\"code\":\"ArrowLeft\",\"keyCode\":37,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowLeft\",\"code\":\"ArrowLeft\",\"keyCode\":37,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"End\",\"code\":\"PageDown\",\"keyCode\":34,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"End\",\"code\":\"PageDown\",\"keyCode\":34,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"End\",\"code\":\"PageDown\",\"keyCode\":34,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"End\",\"code\":\"PageDown\",\"keyCode\":34,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"End\",\"code\":\"PageDown\",\"keyCode\":34,\"prevented\":false,\"target\":\"BODY\"}]",
+          "trace": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "after": {
+            "scrollTop": 0
+          },
+          "before": {
+            "clientHeight": 41,
+            "focusableDescendants": 0,
+            "focused": false,
+            "label": null,
+            "role": null,
+            "scrollable": false,
+            "scrollHeight": 41,
+            "scrollLeft": 0,
+            "scrollTop": 0,
+            "scrollWidth": 8867,
+            "tabIndex": -1
+          },
+          "key": "space",
+          "keys": "[{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowLeft\",\"code\":\"ArrowLeft\",\"keyCode\":37,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowLeft\",\"code\":\"ArrowLeft\",\"keyCode\":37,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowLeft\",\"code\":\"ArrowLeft\",\"keyCode\":37,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowLeft\",\"code\":\"ArrowLeft\",\"keyCode\":37,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"ArrowLeft\",\"code\":\"ArrowLeft\",\"keyCode\":37,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"End\",\"code\":\"PageDown\",\"keyCode\":34,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"End\",\"code\":\"PageDown\",\"keyCode\":34,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"End\",\"code\":\"PageDown\",\"keyCode\":34,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"End\",\"code\":\"PageDown\",\"keyCode\":34,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\"End\",\"code\":\"PageDown\",\"keyCode\":34,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\" \",\"code\":\"Space\",\"keyCode\":32,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\" \",\"code\":\"Space\",\"keyCode\":32,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\" \",\"code\":\"Space\",\"keyCode\":32,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\" \",\"code\":\"Space\",\"keyCode\":32,\"prevented\":false,\"target\":\"BODY\"},{\"key\":\" \",\"code\":\"Space\",\"keyCode\":32,\"prevented\":false,\"target\":\"BODY\"}]",
+          "trace": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "tabPresses": 7,
+      "tabStops": [
+        "PANE:div.alpha2-side-scroll",
+        "select.",
+        "PANE:div.alpha2-stream",
+        "summary.execution-visibility__heading",
+        "textarea.alpha2-composer-input",
+        "body",
+        "PANE:div.alpha2-side-scroll"
+      ],
+      "panesReached": [
+        "div.alpha2-side-scroll",
+        "div.alpha2-stream"
+      ]
+    },
+    "code-block-after": {
+      "url": "http://127.0.0.1:5199/harness/index.html?view=session&code=1",
+      "panes": {
+        "activity": null,
+        "conversation": {
+          "label": "会话记录",
+          "role": "region",
+          "scrollable": true,
+          "tabIndex": 0
+        },
+        "rail": {
+          "label": "会话与项目列表",
+          "role": "group",
+          "scrollable": false,
+          "tabIndex": 0
+        }
+      },
+      "arrowMoved": true,
+      "arrowKeys": [
+        {
+          "after": {
+            "scrollTop": {
+              "scrollLeft": 0,
+              "scrollTop": 0
+            }
+          },
+          "before": {
+            "clientHeight": 41,
+            "focusableDescendants": 0,
+            "focused": true,
+            "label": "代码块（ts）",
+            "role": "group",
+            "scrollable": false,
+            "scrollHeight": 41,
+            "scrollLeft": 0,
+            "scrollTop": 0,
+            "scrollWidth": 8867,
+            "tabIndex": 0
+          },
+          "key": "arrowDown",
+          "keys": "[{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"lr-md-pre\"}]",
+          "trace": [
+            [
+              0,
+              0
+            ],
+            [
+              0,
+              0
+            ],
+            [
+              0,
+              0
+            ],
+            [
+              0,
+              0
+            ],
+            [
+              0,
+              0
+            ]
+          ]
+        },
+        {
+          "after": {
+            "scrollTop": {
+              "scrollLeft": 0,
+              "scrollTop": 0
+            }
+          },
+          "before": {
+            "clientHeight": 41,
+            "focusableDescendants": 0,
+            "focused": true,
+            "label": "代码块（ts）",
+            "role": "group",
+            "scrollable": false,
+            "scrollHeight": 41,
+            "scrollLeft": 0,
+            "scrollTop": 0,
+            "scrollWidth": 8867,
+            "tabIndex": 0
+          },
+          "key": "arrowUp",
+          "keys": "[{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"lr-md-pre\"}]",
+          "trace": [
+            [
+              0,
+              0
+            ],
+            [
+              0,
+              0
+            ],
+            [
+              0,
+              0
+            ],
+            [
+              0,
+              0
+            ],
+            [
+              0,
+              0
+            ]
+          ]
+        },
+        {
+          "after": {
+            "scrollTop": {
+              "scrollLeft": 40,
+              "scrollTop": 0
+            }
+          },
+          "before": {
+            "clientHeight": 41,
+            "focusableDescendants": 0,
+            "focused": true,
+            "label": "代码块（ts）",
+            "role": "group",
+            "scrollable": false,
+            "scrollHeight": 41,
+            "scrollLeft": 0,
+            "scrollTop": 0,
+            "scrollWidth": 8867,
+            "tabIndex": 0
+          },
+          "key": "arrowRight",
+          "keys": "[{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"lr-md-pre\"}]",
+          "trace": [
+            [
+              0,
+              0
+            ],
+            [
+              0,
+              0
+            ],
+            [
+              0,
+              27
+            ],
+            [
+              0,
+              40
+            ],
+            [
+              0,
+              40
+            ]
+          ]
+        },
+        {
+          "after": {
+            "scrollTop": {
+              "scrollLeft": -1,
+              "scrollTop": 0
+            }
+          },
+          "before": {
+            "clientHeight": 41,
+            "focusableDescendants": 0,
+            "focused": true,
+            "label": "代码块（ts）",
+            "role": "group",
+            "scrollable": false,
+            "scrollHeight": 41,
+            "scrollLeft": 40,
+            "scrollTop": 0,
+            "scrollWidth": 8867,
+            "tabIndex": 0
+          },
+          "key": "arrowLeft",
+          "keys": "[{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowLeft\",\"code\":\"ArrowLeft\",\"keyCode\":37,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowLeft\",\"code\":\"ArrowLeft\",\"keyCode\":37,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowLeft\",\"code\":\"ArrowLeft\",\"keyCode\":37,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowLeft\",\"code\":\"ArrowLeft\",\"keyCode\":37,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowLeft\",\"code\":\"ArrowLeft\",\"keyCode\":37,\"prevented\":false,\"target\":\"lr-md-pre\"}]",
+          "trace": [
+            [
+              0,
+              40
+            ],
+            [
+              0,
+              13
+            ],
+            [
+              0,
+              0
+            ],
+            [
+              0,
+              0
+            ],
+            [
+              0,
+              -1
+            ]
+          ]
+        },
+        {
+          "after": {
+            "scrollTop": {
+              "scrollLeft": 0,
+              "scrollTop": 0
+            }
+          },
+          "before": {
+            "clientHeight": 41,
+            "focusableDescendants": 0,
+            "focused": true,
+            "label": "代码块（ts）",
+            "role": "group",
+            "scrollable": false,
+            "scrollHeight": 41,
+            "scrollLeft": 0,
+            "scrollTop": 0,
+            "scrollWidth": 8867,
+            "tabIndex": 0
+          },
+          "key": "pageDown",
+          "keys": "[{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowLeft\",\"code\":\"ArrowLeft\",\"keyCode\":37,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowLeft\",\"code\":\"ArrowLeft\",\"keyCode\":37,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowLeft\",\"code\":\"ArrowLeft\",\"keyCode\":37,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowLeft\",\"code\":\"ArrowLeft\",\"keyCode\":37,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowLeft\",\"code\":\"ArrowLeft\",\"keyCode\":37,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"End\",\"code\":\"PageDown\",\"keyCode\":34,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"End\",\"code\":\"PageDown\",\"keyCode\":34,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"End\",\"code\":\"PageDown\",\"keyCode\":34,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"End\",\"code\":\"PageDown\",\"keyCode\":34,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"End\",\"code\":\"PageDown\",\"keyCode\":34,\"prevented\":false,\"target\":\"lr-md-pre\"}]",
+          "trace": [
+            [
+              0,
+              0
+            ],
+            [
+              0,
+              0
+            ],
+            [
+              0,
+              0
+            ],
+            [
+              0,
+              0
+            ],
+            [
+              0,
+              0
+            ]
+          ]
+        },
+        {
+          "after": {
+            "scrollTop": {
+              "scrollLeft": 0,
+              "scrollTop": 0
+            }
+          },
+          "before": {
+            "clientHeight": 41,
+            "focusableDescendants": 0,
+            "focused": true,
+            "label": "代码块（ts）",
+            "role": "group",
+            "scrollable": false,
+            "scrollHeight": 41,
+            "scrollLeft": 0,
+            "scrollTop": 0,
+            "scrollWidth": 8867,
+            "tabIndex": 0
+          },
+          "key": "space",
+          "keys": "[{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowDown\",\"code\":\"ArrowDown\",\"keyCode\":40,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowUp\",\"code\":\"ArrowUp\",\"keyCode\":38,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"keyCode\":39,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowLeft\",\"code\":\"ArrowLeft\",\"keyCode\":37,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowLeft\",\"code\":\"ArrowLeft\",\"keyCode\":37,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowLeft\",\"code\":\"ArrowLeft\",\"keyCode\":37,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowLeft\",\"code\":\"ArrowLeft\",\"keyCode\":37,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"ArrowLeft\",\"code\":\"ArrowLeft\",\"keyCode\":37,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"End\",\"code\":\"PageDown\",\"keyCode\":34,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"End\",\"code\":\"PageDown\",\"keyCode\":34,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"End\",\"code\":\"PageDown\",\"keyCode\":34,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"End\",\"code\":\"PageDown\",\"keyCode\":34,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\"End\",\"code\":\"PageDown\",\"keyCode\":34,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\" \",\"code\":\"Space\",\"keyCode\":32,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\" \",\"code\":\"Space\",\"keyCode\":32,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\" \",\"code\":\"Space\",\"keyCode\":32,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\" \",\"code\":\"Space\",\"keyCode\":32,\"prevented\":false,\"target\":\"lr-md-pre\"},{\"key\":\" \",\"code\":\"Space\",\"keyCode\":32,\"prevented\":false,\"target\":\"lr-md-pre\"}]",
+          "trace": [
+            [
+              0,
+              0
+            ],
+            [
+              0,
+              0
+            ],
+            [
+              0,
+              0
+            ],
+            [
+              0,
+              0
+            ],
+            [
+              0,
+              0
+            ]
+          ]
+        }
+      ],
+      "tabPresses": 8,
+      "tabStops": [
+        "summary.execution-visibility__heading",
+        "textarea.alpha2-composer-input",
+        "body",
+        "PANE:div.alpha2-side-scroll",
+        "select.",
+        "PANE:div.alpha2-stream",
+        "pre.lr-md-pre",
+        "summary.execution-visibility__heading"
+      ],
+      "panesReached": [
+        "div.alpha2-side-scroll",
+        "div.alpha2-stream"
+      ]
+    }
+  },
+  "reading": [
+    "The Tab walk stops at the two panes of the shell: the rail and the conversation.",
+    "The engine default moves the conversation by about 13 px per arrow press and does not move it at all when the pane is already at the top. The app handler moves it by a fixed 120 px per press, in both directions, and stops at the ends.",
+    "The space key is left to the engine: WebKit scrolls a focused scrollable region by about 490 px per press.",
+    "The code block was not in the Tab order at all and no arrow key moved it. After the change it is in the order and the left and right arrows scroll it sideways."
+  ]
+}

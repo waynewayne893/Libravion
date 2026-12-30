@@ -1,0 +1,299 @@
+/* ==========================================================================
+   Meridian Atelier · reusable surface patterns
+
+   The pattern layer for the surfaces that are still to come: workflow
+   screens, the engineering workbench and the multi-Agent management views.
+   Every value resolves through the --lr-* tokens, so a pattern inherits the
+   current theme and never hardcodes a colour, a radius or a size.
+
+   Use a pattern class on the surface, then compose it with the existing
+   component classes (control-chip, alpha2-card, alpha2-admission-row, …).
+   Do not add a new colour, radius or font size to a pattern.
+   ========================================================================== */
+
+@import './component-tokens.css';
+
+:root {
+  /* Pattern layer tokens. They resolve through the semantic tokens, so a
+     pattern never reaches past the design system. */
+  --lr-pattern-page-gap: var(--lr-space-6);
+  --lr-pattern-card-gap: var(--lr-space-3);
+  --lr-pattern-card-padding: var(--lr-space-4);
+  --lr-pattern-section-gap: var(--lr-space-10);
+  --lr-pattern-radius: var(--lr-radius-lg);
+  --lr-pattern-border: var(--lr-border-subtle);
+  --lr-pattern-surface: var(--lr-surface-panel);
+  --lr-pattern-surface-inset: var(--lr-surface-inset);
+  --lr-pattern-title: var(--lr-text-primary);
+  --lr-pattern-body: var(--lr-text-secondary);
+  --lr-pattern-muted: var(--lr-text-muted);
+  --lr-pattern-target: 24px;
+}
+
+/* ------------------------------------------------------------ page shell */
+
+/* One page: a title, an optional lead line, then the content. The content
+   area scrolls on its own, so a long list never moves the title away. */
+.lr-page {
+  display: grid;
+  gap: var(--lr-pattern-page-gap);
+  align-content: start;
+  min-height: 100%;
+  padding: var(--lr-space-6) clamp(var(--lr-space-4), 3%, var(--lr-space-6)) var(--lr-space-10);
+}
+
+.lr-page-head {
+  display: grid;
+  gap: var(--lr-space-1);
+  justify-items: start;
+}
+
+.lr-page-head h1,
+.lr-page-head h2 {
+  margin: 0;
+  font-family: var(--lr-font-display);
+  font-size: var(--lr-font-size-page-title);
+  font-weight: var(--lr-weight-semibold);
+  letter-spacing: -0.015em;
+  line-height: var(--lr-line-height-page-title);
+  color: var(--lr-pattern-title);
+}
+
+.lr-page-head p {
+  margin: 0;
+  max-width: 60ch;
+  font-size: var(--lr-font-size-body);
+  line-height: var(--lr-line-height-body);
+  color: var(--lr-pattern-body);
+}
+
+.lr-page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--lr-space-2);
+}
+
+/* ------------------------------------------------------------------ card */
+
+/* The one card of the system: a surface, a hairline border and a radius from
+   the scale. Cards never carry a second border or a shadow of their own. */
+.lr-card {
+  display: grid;
+  gap: var(--lr-pattern-card-gap);
+  padding: var(--lr-pattern-card-padding);
+  border: 1px solid var(--lr-pattern-border);
+  border-radius: var(--lr-pattern-radius);
+  background: var(--lr-pattern-surface);
+  min-width: 0;
+}
+
+.lr-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--lr-space-3);
+  min-width: 0;
+}
+
+.lr-card-head strong {
+  font-size: var(--lr-font-size-body);
+  color: var(--lr-pattern-title);
+}
+
+.lr-card-head small {
+  font-size: var(--lr-font-size-caption);
+  line-height: var(--lr-line-height-caption);
+  color: var(--lr-pattern-muted);
+}
+
+.lr-card-body {
+  font-size: var(--lr-font-size-body);
+  line-height: var(--lr-line-height-body);
+  color: var(--lr-pattern-body);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* --------------------------------------------------------------- toolbar */
+
+/* A row of actions above a list. It wraps, and every control keeps the
+   24px target. */
+.lr-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--lr-space-2);
+  min-width: 0;
+}
+
+.lr-toolbar-separator {
+  width: 1px;
+  align-self: stretch;
+  margin-inline: var(--lr-space-1);
+  background: var(--lr-pattern-border);
+}
+
+/* ---------------------------------------------------------- status chips */
+
+/* A state label. The tone comes from the status tokens, so a chip never
+   invents a colour, and the label always carries the state in words. */
+.lr-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--lr-space-1);
+  min-height: var(--lr-pattern-target);
+  padding: 0 var(--lr-space-2);
+  border: 1px solid transparent;
+  border-radius: var(--lr-radius-pill);
+  font-size: var(--lr-font-size-badge);
+  line-height: var(--lr-line-height-badge);
+  white-space: nowrap;
+}
+
+.lr-status.is-ready { color: var(--lr-status-success-fg); background: var(--lr-status-success-bg); }
+.lr-status.is-running { color: var(--lr-status-running-fg); background: var(--lr-status-running-bg); }
+.lr-status.is-warning { color: var(--lr-status-warning-fg); background: var(--lr-status-warning-bg); }
+.lr-status.is-danger { color: var(--lr-status-danger-fg); background: var(--lr-status-danger-bg); }
+.lr-status.is-blocked { color: var(--lr-status-neutral-fg); background: var(--lr-status-neutral-bg); }
+.lr-status.is-governance {
+  color: var(--lr-color-brass);
+  background: var(--lr-color-brass-soft);
+  border-color: var(--lr-color-brass-soft-border);
+}
+/* An unknown state is never shown as a plain fact. */
+.lr-status.is-unknown {
+  color: var(--lr-status-unknown-fg);
+  background: var(--lr-status-unknown-bg);
+  border: 1px dashed var(--lr-status-unknown-border);
+}
+
+/* ------------------------------------------------------------ empty state */
+
+/* One empty state for the whole product: a title, a line of explanation and
+   the action that moves forward. */
+.lr-empty {
+  display: grid;
+  gap: var(--lr-space-2);
+  justify-items: start;
+  padding: var(--lr-space-6) var(--lr-space-4);
+  border: 1px dashed var(--lr-pattern-border);
+  border-radius: var(--lr-pattern-radius);
+  background: var(--lr-pattern-surface-inset);
+  max-width: 52ch;
+}
+
+.lr-empty strong {
+  font-size: var(--lr-font-size-body);
+  color: var(--lr-pattern-title);
+}
+
+.lr-empty p {
+  margin: 0;
+  font-size: var(--lr-font-size-caption);
+  line-height: var(--lr-line-height-caption);
+  color: var(--lr-pattern-muted);
+}
+
+/* ------------------------------------------------------------ detail rail */
+
+/* The right-hand detail panel of a workflow or Agent screen. It is a column
+   with its own scroll, so a long detail never pushes the list away. */
+.lr-detail {
+  display: grid;
+  gap: var(--lr-pattern-page-gap);
+  align-content: start;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--lr-pattern-card-padding);
+  border-left: 1px solid var(--lr-pattern-border);
+  background: var(--lr-surface-sidebar);
+}
+
+.lr-detail h3 {
+  margin: 0;
+  font-size: var(--lr-font-size-section-title);
+  font-weight: var(--lr-weight-semibold);
+  color: var(--lr-pattern-title);
+}
+
+.lr-detail-facts {
+  display: grid;
+  gap: var(--lr-space-2);
+}
+
+.lr-detail-fact {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.lr-detail-fact small {
+  font-size: var(--lr-font-size-caption);
+  color: var(--lr-pattern-muted);
+}
+
+.lr-detail-fact span {
+  font-size: var(--lr-font-size-body);
+  color: var(--lr-pattern-title);
+  overflow-wrap: anywhere;
+}
+
+/* ------------------------------------------------------------- list rows */
+
+/* A row of a management list: a title, an optional state and one action. */
+.lr-row {
+  display: flex;
+  align-items: center;
+  gap: var(--lr-space-2);
+  width: 100%;
+  min-height: var(--lr-pattern-target);
+  padding: var(--lr-space-2) var(--lr-space-3);
+  border: 1px solid transparent;
+  border-radius: var(--lr-radius-sm);
+  text-align: left;
+  min-width: 0;
+}
+
+.lr-row:hover { background: var(--lr-surface-row-hover); }
+
+.lr-row.is-active {
+  background: var(--lr-surface-row-selected);
+  box-shadow: inset 2px 0 0 var(--lr-color-brand-blue);
+}
+
+.lr-row-title {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--lr-font-size-body);
+  color: var(--lr-pattern-title);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* -------------------------------------------------------------- sections */
+
+.lr-section {
+  display: grid;
+  gap: var(--lr-pattern-card-gap);
+  min-width: 0;
+}
+
+.lr-section-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--lr-space-2);
+  margin: 0;
+  font-size: var(--lr-font-size-section-title);
+  font-weight: var(--lr-weight-semibold);
+  color: var(--lr-pattern-title);
+}
+
+.lr-section-title small {
+  font-size: var(--lr-font-size-caption);
+  font-weight: var(--lr-weight-regular);
+  color: var(--lr-pattern-muted);
+}

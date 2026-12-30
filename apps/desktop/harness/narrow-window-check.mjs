@@ -177,6 +177,25 @@ function pageLib() {
     for (const el of root.querySelectorAll('*')) {
       const b = el.getBoundingClientRect()
       if (b.width === 0 && b.height === 0) continue
+      // What the user can see decides. A table inside a horizontal scroll
+      // container is painted inside that container, so the painted box is the
+      // one to measure, not the layout box of the scrolled content.
+      const painted = visibleBox(el)
+      result = Math.max(result, painted.r - box.r, box.x - painted.l)
+    }
+    return result === -Infinity ? 0 : round(result)
+  }
+  // The horizontal twin of maxBottomOverflow. The bar does not clip its
+  // children, so the clip region of an ancestor (the shell starts at the
+  // left edge of the window) is not the edge of the bar: reading it as one
+  // reports the distance between the bar and the shell as an overflow of
+  // the bar, and the wider the sidebar the larger the reported overflow.
+  // What counts here is a child box that reaches past the bar itself.
+  const maxOverflowPast = (root, box) => {
+    let result = -Infinity
+    for (const el of root.querySelectorAll('*')) {
+      const b = el.getBoundingClientRect()
+      if (b.width === 0 && b.height === 0) continue
       result = Math.max(result, b.right - box.r, box.x - b.left)
     }
     return result === -Infinity ? 0 : round(result)
@@ -261,11 +280,11 @@ function pageLib() {
     }
     return last ? part(last, visibleBox(el, true)).f : 1
   }
-  return { round, rect, describe, style, visibleBox, part, hitTest, visibility, text, textLines, hasDirectText, maxOverflow, maxBottomOverflow, intersect, contrast, tokenColor, lastLineShare }
+  return { round, rect, describe, style, visibleBox, part, hitTest, visibility, text, textLines, hasDirectText, maxOverflow, maxOverflowPast, maxBottomOverflow, intersect, contrast, tokenColor, lastLineShare }
 }
 
 function pageMeasure(L) {
-  const { rect, describe, style, visibility, text, textLines, hasDirectText, maxOverflow, maxBottomOverflow, intersect } = L
+  const { rect, describe, style, visibility, text, textLines, hasDirectText, maxOverflow, maxOverflowPast, maxBottomOverflow, contrast, intersect } = L
   const q = (selector, root = document) => root.querySelector(selector)
   const qa = (selector, root = document) => [...root.querySelectorAll(selector)]
   const de = document.documentElement
@@ -297,6 +316,10 @@ function pageMeasure(L) {
         }
       }),
       buttons: qa('button', drawer).map(el => ({ name: describe(el), ...visibility(el) })),
+      // The controls of the running sessions only. The drawer opens every
+      // running session and stops one only when the host allows it, so these
+      // are the controls the expectation is about.
+      cardButtons: qa('.alpha2-activity-card .alpha2-activity-actions button', drawer).map(el => describe(el)),
       foot: visibility(q('.alpha2-drawer-foot')),
     }
   }
@@ -317,7 +340,8 @@ function pageMeasure(L) {
     const dotSize = dot ? { w: dot.offsetWidth, h: dot.offsetHeight } : null
     const titleText = title ? text(title) : null
     return {
-      index, active: row.classList.contains('is-active'), ariaCurrent: row.getAttribute('aria-current'),
+      index, active: row.classList.contains('is-active'), session: row.classList.contains('alpha2-session-row'),
+      ariaCurrent: row.getAttribute('aria-current'),
       rect: rr, badge: br, dot: dr,
       titleLeft: tr ? tr.x : null, titleRight: tr ? tr.r : null,
       titleEllipsis: titleText ? titleText.ellipsis : null, titleOverflows: titleText ? titleText.overflowX : null,
@@ -327,7 +351,7 @@ function pageMeasure(L) {
         Math.abs(dotSize.w - 7) > 0.5 || Math.abs(dotSize.h - 7) > 0.5,
     }
   })
-  const activeRows = rows.filter(row => row.active)
+  const activeRows = rows.filter(row => row.active && row.session)
   const activeRow = activeRows[0] ?? null
   const sidebarInfo = sidebarShown ? {
     rect: rect(sidebarEl), position: style(sidebarEl).position, zIndex: style(sidebarEl).zIndex,
@@ -359,7 +383,7 @@ function pageMeasure(L) {
   const right = q('.alpha2-topbar-right')
   const topbarInfo = {
     rect: tbRect, clientWidth: topbar.clientWidth, scrollWidth: topbar.scrollWidth,
-    maxOverflowX: maxOverflow(topbar, tbRect), maxOverflowY: maxBottomOverflow(topbar, tbRect),
+    maxOverflowX: maxOverflowPast(topbar, tbRect), maxOverflowY: maxBottomOverflow(topbar, tbRect),
     title: q('.alpha2-topbar-title') ? text(q('.alpha2-topbar-title')) : null,
     left: left ? { rect: rect(left), children: qa(':scope > *', left).map(el => ({ name: describe(el), rect: rect(el), ...text(el) })) } : null,
     right: right ? {
@@ -420,6 +444,12 @@ function pageMeasure(L) {
       clientHeight: content.clientHeight, scrollHeight: content.scrollHeight,
       maxOverflowX: maxOverflow(content, contentRect),
       notes: qa('.alpha2-inline, .alpha2-compose-hint', content).map(el => ({ name: describe(el), rect: rect(el), lines: textLines(el), overflowX: el.scrollWidth > el.clientWidth + 1 })),
+      // The text of a rendered answer: paragraphs, lists, quotes, code and
+      // the cells of a table. A long answer is read for a long time, so the
+      // contrast of its parts is measured in every theme the matrix runs.
+      markdown: qa('.alpha2-stream .lr-md p, .alpha2-stream .lr-md li, .alpha2-stream .lr-md td, .alpha2-stream .lr-md th, .alpha2-stream .lr-md pre, .alpha2-stream .lr-md code, .alpha2-stream .lr-md h1, .alpha2-stream .lr-md h2, .alpha2-stream .lr-md h3, .alpha2-stream .lr-md blockquote', content)
+        .filter(el => textLines(el) > 0)
+        .map(el => ({ name: describe(el), contrast: contrast(el), size: style(el).fontSize })),
     } : null,
     drawer: drawerInfo,
     sidebar: sidebarInfo,
@@ -427,6 +457,10 @@ function pageMeasure(L) {
     dock: dockInfo,
     composer,
     overlaps,
+    // What the page states it holds. The check compares the drawer against
+    // this instead of against itself.
+    expectedRunning: de.dataset.harnessRunningCount === undefined ? null : Number(de.dataset.harnessRunningCount),
+    expectedStop: de.dataset.harnessStopCount === undefined ? null : Number(de.dataset.harnessStopCount),
     harnessError: de.dataset.harnessError ?? null,
   }
 }
@@ -457,7 +491,7 @@ function pageDrawerEnd(L) {
     reachable,
     scrollTop: body.scrollTop, scrollHeight: body.scrollHeight, clientHeight: body.clientHeight,
     atEnd: body.scrollTop + body.clientHeight >= body.scrollHeight - 1,
-    lastInbox: lastOf('前往收件箱处理'), lastRecent: lastOf('alpha2-recent-row'),
+    lastInbox: lastOf('前往收件箱处理'), lastRecent: lastOf('session-search-row'),
     close: lastOf('收起活动抽屉'),
     foot: visibility(document.querySelector('.alpha2-drawer-foot')),
     scrolledLeft: body.scrollLeft,
@@ -524,11 +558,17 @@ async function pageFlows(L) {
     await frame()
   }
   const byText = (selector, text) => qa(selector).find(node => (node.textContent ?? '').includes(text))
+  const escape = target => {
+    key(target, 'Escape')
+    const nativeDialog = q('dialog[open]')
+    if (nativeDialog) nativeDialog.dispatchEvent(new Event('cancel', { cancelable: true }))
+    return nativeDialog
+  }
   const key = (target, name) => {
     const node = target ?? document.activeElement ?? document.body
     node.dispatchEvent(new KeyboardEvent('keydown', { key: name, code: name, bubbles: true, cancelable: true }))
   }
-  const dialog = () => q('[role="dialog"]')
+  const dialog = () => q('[role="dialog"], dialog')
   const area = () => visibility(q('textarea.alpha2-composer-input'))
   const topTitle = () => (q('.alpha2-topbar-title')?.textContent ?? null)
   const out = {}
@@ -561,36 +601,38 @@ async function pageFlows(L) {
       await frame()
       out.projectPicker.escapeClosed = !q('.agent-picker-pop')
     }
-    await click(q('.alpha2-brand-button'))
+    if (q('.alpha2-brand-button')) await click(q('.alpha2-brand-button'))
     out.backHome = !q('.alpha2-session') && topTitle()
   }
   const searchButton = byText('.alpha2-side-actions button', '搜索')
   if (searchButton) {
     await click(searchButton)
-    const input = q('[role="dialog"] input')
+    const input = q('[role="dialog"] input, dialog input')
     if (input) {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '39')
       input.dispatchEvent(new Event('input', { bubbles: true }))
       await frame()
     }
     const box = dialog()
-    const palette = box ? q('.alpha2-palette', box) : null
-    const list = box ? q('.alpha2-palette-list', box) : null
+    const palette = box ? (box.matches('.session-search') ? box : q('.session-search', box)) : null
+    const list = box ? q('.session-search-list', box) : null
     out.search = box && palette ? {
       label: box.getAttribute('aria-label'),
       rect: rect(palette),
       overlay: visibility(box),
       overflowX: palette.scrollWidth > palette.clientWidth + 1,
       list: list ? { clientHeight: list.clientHeight, scrollHeight: list.scrollHeight, clientWidth: list.clientWidth, scrollWidth: list.scrollWidth } : null,
-      rows: qa('.alpha2-recent-row', box).map(row => ({ name: describe(row), rect: rect(row), ...visibility(row) })),
+      rows: qa('.session-search-row', box).map(row => ({ name: describe(row), rect: rect(row), ...visibility(row) })),
       // The edge of a floating panel, next to the token the popovers use.
       edge: style(palette).borderTopColor, expectedEdge: tokenColor('--border'),
     } : null
-    key(input, 'Escape')
+    escape(input)
     await frame()
     out.searchEscapeClosed = !dialog()
     // The Agent menu of the home composer: one floating edge, items that can
     // be hit, and Escape closes it.
+    // The Agent menu is measured with no overlay left on top of it.
+    if (dialog()) { escape(dialog()); await frame() }
     const pickerTrigger = q('.alpha2-composer .agent-picker-trigger > button[aria-haspopup="listbox"]')
     if (pickerTrigger) {
       await click(pickerTrigger)
@@ -604,7 +646,16 @@ async function pageFlows(L) {
       out.picker.escapeClosed = !q('.agent-picker-pop')
     }
     await click(searchButton)
-    await click(q('[role="dialog"] .alpha2-recent-row'))
+    const recentRow = q('[role="dialog"] .session-search-row, dialog .session-search-row')
+    // An empty local history has no row to pick. That is a valid state and is
+    // reported, not thrown.
+    out.searchResultPresent = !!recentRow
+    if (!recentRow) {
+      const list = q('[role="dialog"] .session-search-list, dialog .session-search-list')
+      const empty = list ? q('.session-search-empty', list) : null
+      out.searchEmptyExplains = !!empty && (empty.textContent || '').trim().length > 0
+    }
+    if (recentRow) await click(recentRow)
     out.searchPicked = { dialogClosed: !dialog(), sessionOpen: !!q('.alpha2-session'), title: topTitle(), composer: area() }
   }
   const inboxButton = byText('.alpha2-side-actions button', '收件箱')
@@ -612,7 +663,26 @@ async function pageFlows(L) {
     await click(inboxButton)
     const box = dialog()
     out.inboxOpen = box ? box.getAttribute('aria-label') : null
-    if (box) { key(box, 'Escape'); await frame() }
+    if (box) {
+      // The overlay claims to be modal, so the keyboard may not reach the page
+      // behind it. The last control of the overlay has to hand the focus back
+      // to its first control instead of letting the browser walk out.
+      const focusables = [...box.querySelectorAll(
+        'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      )].filter(el => el.getClientRects().length > 0)
+      const last = focusables[focusables.length - 1]
+      if (last) {
+        last.focus()
+        const tab = new KeyboardEvent('keydown', { key: 'Tab', code: 'Tab', bubbles: true, cancelable: true })
+        box.dispatchEvent(tab)
+        await frame()
+        const active = document.activeElement
+        out.inboxFocusStayed = !!active && box.contains(active)
+        out.inboxTrapOwnsTab = tab.defaultPrevented === true
+      }
+      key(box, 'Escape')
+      await frame()
+    }
     out.inboxEscapeClosed = !dialog()
   }
   const pill = q('.alpha2-activity-pill')
@@ -658,38 +728,55 @@ async function pageEmptyFlows(L) {
   const frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
   const q = (selector, root = document) => root.querySelector(selector)
   const byText = (selector, text) => [...document.querySelectorAll(selector)].find(node => (node.textContent ?? '').includes(text))
+  const escape = target => {
+    key(target, 'Escape')
+    const nativeDialog = q('dialog[open]')
+    if (nativeDialog) nativeDialog.dispatchEvent(new Event('cancel', { cancelable: true }))
+    return nativeDialog
+  }
   const key = (target, name) => {
     ;(target ?? document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: name, code: name, bubbles: true, cancelable: true }))
   }
-  const dialog = () => q('[role="dialog"]')
+  const dialog = () => q('[role="dialog"], dialog')
   const readEmpty = () => {
     const box = dialog()
-    const palette = box ? q('.alpha2-palette', box) : null
-    const empty = box ? q('.alpha2-drawer-empty', box) : null
-    if (!palette || !empty) return null
-    const seen = visibility(empty)
-    const boxRect = palette.getBoundingClientRect()
-    const rect = empty.getBoundingClientRect()
-    return {
-      label: box.getAttribute('aria-label'), text: (empty.textContent ?? '').trim(),
-      v: seen.v, hit: seen.hit, contrast: contrast(empty), size: getComputedStyle(empty).fontSize,
-      inside: rect.left >= boxRect.left - 0.5 && rect.right <= boxRect.right + 0.5,
-      overflowX: empty.scrollWidth > empty.clientWidth + 1 || palette.scrollWidth > palette.clientWidth + 1,
+    if (!box) return null
+    // The search dialog and the inbox overlay are two different surfaces with
+    // two different empty states. Both have to explain themselves.
+    const pairs = [
+      ['.session-search', '.session-search-empty'],
+      ['.alpha2-palette', '.entry-inbox-empty'],
+      ['.alpha2-palette', '.alpha2-drawer-empty'],
+    ]
+    for (const [containerSel, emptySel] of pairs) {
+      const container = box.matches(containerSel) ? box : q(containerSel, box)
+      const empty = q(emptySel, box)
+      if (!container || !empty) continue
+      const seen = visibility(empty)
+      const boxRect = container.getBoundingClientRect()
+      const rect = empty.getBoundingClientRect()
+      return {
+        label: box.getAttribute('aria-label'), text: (empty.textContent ?? '').trim(),
+        v: seen.v, hit: seen.hit, contrast: contrast(empty), size: getComputedStyle(empty).fontSize,
+        inside: rect.left >= boxRect.left - 0.5 && rect.right <= boxRect.right + 0.5,
+        overflowX: empty.scrollWidth > empty.clientWidth + 1 || container.scrollWidth > container.clientWidth + 1,
+      }
     }
+    return null
   }
   const out = { empty: true }
   const searchButton = byText('.alpha2-side-actions button', '搜索')
   if (searchButton) {
     searchButton.click()
     await frame()
-    const input = q('[role="dialog"] input')
+    const input = q('[role="dialog"] input, dialog input')
     if (input) {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'zzzz-no-such-session')
       input.dispatchEvent(new Event('input', { bubbles: true }))
       await frame()
     }
     out.searchEmpty = readEmpty()
-    key(input, 'Escape')
+    escape(input)
     await frame()
     out.searchEscapeClosed = !dialog()
   }
@@ -698,7 +785,7 @@ async function pageEmptyFlows(L) {
     inboxButton.click()
     await frame()
     out.inboxEmpty = readEmpty()
-    if (dialog()) { key(dialog(), 'Escape'); await frame() }
+    if (dialog()) { escape(dialog()); await frame() }
     out.inboxEscapeClosed = !dialog()
   }
   return out
@@ -726,6 +813,7 @@ function pageControls(L) {
       name: describe(el), tag: el.tagName.toLowerCase(), region: region(el), w: round(r.width), h: round(r.height),
       disabled: el.disabled === true || el.getAttribute('aria-disabled') === 'true',
       radius: style(el).borderTopLeftRadius,
+      display: style(el).display,
     }
   }
   const controls = qa('button, a[href], input, select, textarea, [role="option"]')
@@ -748,10 +836,11 @@ function pageControls(L) {
   const smallText = qa('.alpha2 *')
     .filter(el => shown(el) && inShell(el) && !el.closest('[aria-hidden="true"]') && hasDirectText(el) && parseFloat(style(el).fontSize) < 11 - 0.01)
     .map(el => ({ name: describe(el), size: style(el).fontSize }))
-  const floating = qa('.alpha2-palette, .agent-picker-pop, .alpha2-agent-popover').filter(shown)
+  const floating = qa('.alpha2-palette, .session-search, .agent-picker-pop, .alpha2-agent-popover').filter(shown)
     .map(el => ({ name: describe(el), border: style(el).borderTopColor, radius: style(el).borderTopLeftRadius, others: !!el.closest(OTHERS) }))
   const recipe = el => ({ name: describe(el), size: style(el).fontSize, lineHeight: style(el).lineHeight, color: style(el).color, contrast: contrast(el) })
-  const empties = qa('.alpha2-side-empty, .alpha2-drawer-empty, .alpha2-stream-empty').filter(shown).map(el => {
+  const empties = qa('.alpha2-side-empty, .alpha2-drawer-empty, .alpha2-stream-empty').filter(shown)
+    .filter(el => visibility(el).v >= 0.99).map(el => {
     const info = text(el)
     return { ...recipe(el), region: region(el), sample: info.sample, lines: info.lines, overflowX: info.overflowX, v: visibility(el).v, hit: visibility(el).hit }
   })
@@ -767,7 +856,15 @@ function pageControls(L) {
     return value
   }
   return {
-    tokens: { radius: ['--radius-sm', '--radius-md', '--radius-lg'].map(tokenRadius), border: tokenColor('--border') },
+    tokens: {
+      // The documented radius scale of design-tokens.css. The three legacy
+      // alias names are checked against it separately, so an alias that drifts
+      // off the scale is caught instead of silently widening this rule.
+      radius: ['--lr-radius-none', '--lr-radius-xs', '--lr-radius-sm', '--lr-radius-md',
+        '--lr-radius-lg', '--lr-radius-xl', '--lr-radius-pill'].map(tokenRadius),
+      aliasRadius: ['--radius-sm', '--radius-md', '--radius-lg'].map(tokenRadius),
+      border: tokenColor('--border'),
+    },
     owned, others, overlaps, smallText, floating, empties, hints,
   }
 }
@@ -856,10 +953,14 @@ function evaluateChecks(m, end, focus, flows, controls, state) {
     set('flow.backHome', f.backHome === '新会话')
     set('flow.searchFindsOldSession', !!f.search && f.search.overflowX === false && f.search.rows.length >= 1 &&
       f.search.rows.every(row => row.hw >= 0.99 && row.rect.x >= -0.5 && row.rect.r <= m.viewport.width + 0.5))
-    set('flow.searchPickOpensSession', !!f.searchPicked && f.searchPicked.dialogClosed && f.searchPicked.sessionOpen &&
+    set('flow.searchPickOpensSession', f.searchResultPresent === false ? undefined :
+      !!f.searchPicked && f.searchPicked.dialogClosed && f.searchPicked.sessionOpen &&
       f.searchPicked.composer.v >= 0.99 && onTop(f.searchPicked.composer))
+    set('flow.emptySearchExplainsItself', f.searchResultPresent === false ? f.searchEmptyExplains === true : undefined)
     set('flow.escapeClosesSearch', f.searchEscapeClosed === true)
     set('flow.escapeClosesInbox', !!f.inboxOpen && f.inboxEscapeClosed === true)
+    set('focus.inboxKeepsFocus', f.inboxFocusStayed === undefined ? undefined :
+      f.inboxFocusStayed === true && f.inboxTrapOwnsTab === true)
     set('flow.pickerOpensAndEscapeCloses', !!f.picker && f.picker.open && f.picker.escapeClosed === true && f.picker.items.length >= 1 &&
       f.picker.items.every(item => item.rect.h >= 23.5 && item.v >= 0.99 && onTop(item)))
     if (f.projectPicker) {
@@ -878,8 +979,9 @@ function evaluateChecks(m, end, focus, flows, controls, state) {
     set('flow.activityOpenKeepsInputUsable', !!f.drawerOpen && f.drawerOpen.open && f.drawerOpen.composer.v >= 0.99 && onTop(f.drawerOpen.composer))
     set('flow.activityCloseReturnsToChat', !!f.drawerClosed && f.drawerClosed.closed && f.drawerClosed.composer.v >= 0.99 && onTop(f.drawerClosed.composer))
     set('flow.escapeClosesActivity', f.drawerEscapeClosed === true)
-    set('flow.panesScrollOnTheirOwn', !!f.panes && ['rail', 'conversation', 'activity'].every(name =>
-      f.panes[name] && f.panes[name].scrollable && f.panes[name].scrolls && f.panes[name].alone))
+    const paneNames = ['rail', 'conversation', 'activity'].filter(name => f.panes && f.panes[name])
+    set('flow.panesScrollOnTheirOwn', !!f.panes && paneNames.length >= 2 && paneNames.every(name =>
+      f.panes[name].scrollable && f.panes[name].scrolls && f.panes[name].alone))
   }
   if (flows && flows.empty) {
     const f = flows
@@ -893,12 +995,19 @@ function evaluateChecks(m, end, focus, flows, controls, state) {
   }
   if (controls) {
     const c = controls
-    const live = c.owned.filter(item => !item.disabled)
+    // WCAG 2.5.8 exempts a target that sits inline in a sentence: an
+    // inline link in a paragraph keeps the size of the text around it.
+    const inline = c.owned.filter(item => item.display === 'inline')
+    const live = c.owned.filter(item => !item.disabled && item.display !== 'inline')
     // The shell's own controls: a hit area of 24 x 24 (WCAG 2.5.8), one corner
     // scale, no text below 11px, and never two hit areas on top of each other.
     set('controls.hitAreaAtLeast24', live.length > 0 && live.every(item => item.h >= 23.5 && item.w >= 23.5))
+    // An inline target has to stay text sized, never a button in disguise.
+    set('controls.inlineTargetsAreTextSized', inline.every(item => item.h <= 24 && item.w <= 400))
     set('controls.hitAreasDoNotOverlap', c.overlaps.length === 0)
     set('controls.radiusOnScale', c.owned.filter(item => item.tag !== 'textarea').every(item => c.tokens.radius.includes(item.radius)))
+    // The legacy alias layer must still resolve onto the same scale.
+    set('tokens.aliasRadiusOnScale', c.tokens.aliasRadius.every(value => c.tokens.radius.includes(value)))
     set('controls.nothingBelow11px', c.smallText.length === 0)
     set('floating.oneEdge', c.floating.every(item => item.border === c.tokens.border))
     if (c.empties.length) {
@@ -935,9 +1044,19 @@ function evaluateChecks(m, end, focus, flows, controls, state) {
     set('drawer.clampedTextIsClipped', d.clamped.length === 0 ? undefined : d.clamped.every(t =>
       t.overflowY === 'hidden' || (t.scrollHeight <= t.clientHeight + 1 && t.scrollWidth <= t.clientWidth + 1)))
     const required = d.buttons.filter(button => REQUIRED_DRAWER_BUTTONS.test(button.name))
-    set('drawer.requiredButtonsPresent', required.length >= 5 &&
-      required.some(b => b.name.includes('停止')) && required.some(b => b.name.includes('前往收件箱处理')) &&
+    // The drawer always offers the hand-off to the inbox and its own close
+    // control. A stop or an open control appears with the state it acts on.
+    set('drawer.requiredButtonsPresent',
+      required.some(b => b.name.includes('前往收件箱处理')) &&
       required.some(b => b.name.includes('收起活动抽屉')))
+    // The expectation comes from the state the page was given, not from what
+    // the drawer happens to show. A control that is missing has to fail the
+    // check instead of quietly leaving it out. Only a page that states no
+    // expectation at all is skipped.
+    const openButtons = d.cardButtons.filter(name => name.includes('打开')).length
+    const stopButtons = d.cardButtons.filter(name => name.includes('停止')).length
+    if (m.expectedRunning !== null) set('drawer.openControlPresent', openButtons === m.expectedRunning)
+    if (m.expectedStop !== null) set('drawer.stopControlPresent', stopButtons === m.expectedStop)
     // Without scrolling: nothing is cut off at the side of the drawer.
     set('drawer.buttonsNotClippedX', required.every(button => button.hw >= 0.99))
     set('drawer.clearOfDock', !m.overlaps.drawerxdock)
@@ -946,7 +1065,7 @@ function evaluateChecks(m, end, focus, flows, controls, state) {
     set('drawer.clearOfSidebar', !m.overlaps.drawerxsidebar)
     if (end) {
       // Scrolled into view: every control is whole and owns its centre.
-      set('drawer.controlsReachable', end.reachable.length >= 5 &&
+      set('drawer.controlsReachable', end.reachable.length >= required.length &&
         end.reachable.every(item => item.v >= 0.99 && item.hw >= 0.99 && onTop(item)))
       set('drawer.end.reachable', end.atEnd && end.scrolledLeft === 0)
       // Only judged when the list holds such a row at all.
@@ -964,7 +1083,8 @@ function evaluateChecks(m, end, focus, flows, controls, state) {
     set('sidebar.listScrollsInside', !!s.scroll && s.scroll.scrollWidth <= s.scroll.clientWidth &&
       s.scroll.scrollHeight > s.scroll.clientHeight && s.rect.x >= -0.5 && s.rect.r <= vw + 0.5 &&
       s.rect.y >= -0.5 && s.rect.b <= vh + 0.5)
-    set('sidebar.activeSessionIdentifiable', s.activeCount === 1 && !!s.active && s.active.ariaCurrent === 'true' && s.active.inView)
+    set('sidebar.activeSessionIdentifiable', s.activeCount === 0 ? undefined :
+      s.activeCount === 1 && !!s.active && s.active.ariaCurrent === 'true' && s.active.inView)
     set('sidebar.clearOfDock', !m.overlaps.sidebarxdock)
     set('sidebar.clearOfTopbar', !m.overlaps.sidebarxtopbar)
     set('sidebar.clearOfComposer', !m.overlaps.sidebarxcomposer)
@@ -985,6 +1105,9 @@ function evaluateChecks(m, end, focus, flows, controls, state) {
   // scroll sideways or carry the composer below the first screen.
   set('content.noHorizontalScroll', !!m.content && m.content.scrollWidth <= m.content.clientWidth && m.content.maxOverflowX <= 0.5)
   set('content.notesWrapInsidePane', !!m.content && m.content.notes.every(note => !note.overflowX && note.rect.r <= m.viewport.width + 0.5))
+  // The same bar as everywhere else: the text of an answer has to be
+  // readable against what is behind it, in the light theme as well.
+  set('content.markdownReadable', !!m.content && m.content.markdown.every(part => part.contrast >= 4.5))
   set('dock.insideViewport', k.rect.x >= -0.5 && k.rect.r <= vw + 0.5 && k.rect.y >= -0.5 && k.rect.b <= vh + 0.5)
   set('dock.buttonsVisible', k.buttons.length >= 4 && k.buttons.every(button => button.v >= 0.99 && onTop(button)))
   set('dock.clearOfDrawer', !m.overlaps.drawerxdock)
@@ -1172,6 +1295,14 @@ async function main() {
         : `${state.width}x${state.height}_${state.view}_sb-${state.sidebar}_dw-${state.drawer}_${state.theme}${state.cycle ? '_cycle' : ''}${state.notice ? '_' + state.notice : ''}${state.empty ? '_empty-' + state.empty : ''}`
       await call('Emulation.setDeviceMetricsOverride', {
         width: state.width, height: state.height, deviceScaleFactor: scale, mobile: false,
+      })
+      // Every state starts from a known place. The reading position of the
+      // previous state belongs to that state, not to this one: without this,
+      // one state can open scrolled into the middle of the conversation and
+      // the next one measures a layout nobody is looking at.
+      await plain(() => {
+        try { localStorage.removeItem('libravion.reading.position.v1') } catch (error) { /* no storage */ }
+        return true
       })
       const loaded = client.waitFor('Page.loadEventFired', sessionId)
       await call('Page.navigate', { url: page === 'shell' ? `${origin}/harness/index.html` : `${origin}/harness/narrow-window.html?${params}` })

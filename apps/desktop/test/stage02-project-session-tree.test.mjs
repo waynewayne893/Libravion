@@ -18,8 +18,8 @@ globalThis.localStorage = {
 }
 
 const projects = [{ id: 2, name: '周报' }, { id: 1, name: '周报' }]
-const row = (id, projectId, name) => ({
-  id, projectId, name, archived: false, lifecycleRevision: 0, lifecycleBlocked: false, turnCount: 1, needsReview: false,
+const row = (id, projectId, name, turnCount = 1) => ({
+  id, projectId, name, archived: false, lifecycleRevision: 0, lifecycleBlocked: false, turnCount, needsReview: false,
 })
 const fixture = () => [row(1, null, '个人草稿'), row(2, 1, '讨论'), row(3, 2, '讨论'), row(4, 2, '讨论')]
 const session = {
@@ -69,11 +69,34 @@ test('reload accepts only the selected project and local identity, never replays
   assert.equal(restoreLocation(state).view, 'project')
 })
 
+test('a session of no project is restored whatever the workspace is on', () => {
+  const snapshot = { project: 1, session: null, projects: [{ id: 1 }, { id: 2 }], sessions: [] }
+  // A session outside every project can be read while the workspace sits on
+  // another project. Restoring it is not crossing a project boundary, so it
+  // has to come back.
+  rememberLocation({ view: 'session', projectId: null, preview: { agent: 'dsh', id: 'dsh-session-1' } })
+  const restored = { view: 'session', projectId: null, preview: { agent: 'dsh', id: 'dsh-session-1' } }
+  assert.deepEqual(restoreLocation(snapshot), restored)
+  assert.deepEqual(restoreLocation({ ...snapshot, project: 2 }), restored)
+  // A session of a project is still only restored while the workspace is
+  // on that project.
+  rememberLocation({ view: 'session', projectId: 1, preview: { agent: 'dsh', id: 'dsh-session-1' } })
+  assert.equal(restoreLocation({ ...snapshot, project: 2 }).view, 'project')
+  // A hint without a project is a hint about a session of no project.
+  rememberLocation({ view: 'session', preview: { agent: 'dsh', id: 'dsh-session-1' } })
+  assert.deepEqual(restoreLocation(snapshot), restored)
+  // A Codex conversation is restored from the database, not from a hint.
+  rememberLocation({ view: 'session', projectId: null, preview: { agent: 'codex', id: 'codex-session-1' } })
+  assert.equal(restoreLocation(snapshot).view, 'project')
+})
+
 const { Desktop } = await loadDesktopModule('/src/Desktop.tsx')
 let root, renderer, directory, project, selected, edits, hold, preview, hostOps
+let filing = null
 function snapshot() {
   return structuredClone({
-    projects, project, session: selected, sessionDirectory: directory, resources: [],
+    projects: projects.map(item => filing && item.id === 1 ? { ...item, ...filing.row } : item),
+    project, session: selected, sessionDirectory: directory, resources: [],
     sessions: directory.filter(s => s.projectId === project && !s.archived),
     turns: selected ? [{ id: selected, prompt: '消息-' + selected, state: 'completed', reply: '回复-' + selected }] : [],
   })
@@ -92,6 +115,12 @@ globalThis.__TAURI_INTERNALS__ = {
         if (waiting) await waiting.promise
         selected = edit.session
         project = edit.project
+      } else if (edit.kind === 'projectArchive') {
+        if (edit.id !== project || edit.expectedRevision !== filing.row.archiveRevision) throw Error('stale')
+        filing.row.archived = edit.archived
+        filing.row.archiveRevision++
+        if (filing.gate) await filing.gate.promise
+        if (filing.drop) throw Error('lost after commit')
       } else if (edit.kind === 'renameSession') {
         const original = directory.find(row => row.id === edit.id)
         if (edit.expected.revision !== original.lifecycleRevision || edit.expected.projectId !== original.projectId ||
@@ -117,6 +146,13 @@ globalThis.__TAURI_INTERNALS__ = {
     if (cmd === 'native_preview_request') {
       const op = args.request
       hostOps.push(op)
+      if (op.op === 'renameLocalSession') {
+        const item = preview.sessions.find(row => row.agent === op.agent && row.id === op.edit.id)
+        if (item.lifecycleRevision !== op.edit.expectedRevision || item.title !== op.edit.expectedTitle ||
+            item.projectId !== op.edit.expectedProjectId || item.history.length !== op.edit.expectedTurns) throw Error('stale')
+        item.title = op.edit.name
+        item.lifecycleRevision++
+      }
       if (op.op === 'sessionLifecycle') {
         const item = preview.sessions.find(row => row.agent === op.agent && row.id === op.id)
         item.lifecycleRevision++
@@ -131,12 +167,13 @@ globalThis.__TAURI_INTERNALS__ = {
 
 after(closeComponentServer)
 afterEach(async () => {
+  filing = null
   storage.clear()
   if (renderer) await act(async () => renderer.unmount())
   renderer = null
 })
 
-async function mount(reset = true) {
+async function mount(reset = true, localTitleSupported = false) {
   if (reset) {
     directory = fixture()
     project = selected = hold = null
@@ -144,7 +181,7 @@ async function mount(reset = true) {
     hostOps = []
     preview = { schema: 1, mode: 'persistent-preview', noProviderMode: true, autoStartDone: true, agents: {
       dsh: { connected: false, label: 'DeepSeek Harness', install: { available: false }, quota: { status: 'unknown', buckets: [] } }
-    }, sessions: [{ id: '1', title: '原生历史', agent: 'dsh', nativeSessionId: 'native', history: [], projectId: null,
+    }, sessions: [{ localTitleSupported, id: '1', title: '原生历史', agent: 'dsh', nativeSessionId: 'native', history: [], projectId: null,
       locked: false, open: false, archived: false, lifecycleRevision: 0, lifecycleBlocked: false }] }
   }
   await act(async () => {
@@ -181,6 +218,64 @@ test('project selection queues in order, a late receipt never paints or sends in
   await click('个人草稿')
   assert.equal(input().value, '未发草稿')
   assert.equal(hostOps.some(op => op.op === 'send'), false)
+})
+
+test('project filing needs confirmation and readback, survives restart and never reparents a conversation', async () => {
+  filing = { row: { archived: false, archiveRevision: 0 }, drop: true }
+  await mount()
+  const before = structuredClone(directory)
+  await click('周报 · 1')
+  await click('归档项目')
+  assert.match(textOf(root), /保留会话、文件夹和授权/)
+  await click('取消')
+  assert.deepEqual(edits.map(edit => edit.kind), ['select'])
+  await click('归档项目')
+  const confirm = buttonByText(root, '确认归档项目').props.onClick
+  await act(async () => { confirm(); confirm() })
+  assert.deepEqual(edits.slice(1), [{ kind: 'projectArchive', id: 1, expectedName: '周报',
+    expectedRevision: 0, archived: true }])
+  assert.equal(project, 1)
+  assert.match(textOf(root), /项目已归档/)
+  assert.match(textOf(root), /已归档项目/)
+  assert.ok(byLabel('管理会话 讨论 · Codex'))
+  assert.deepEqual(directory, before)
+  await click('周报 · 2')
+  await act(async () => renderer.unmount())
+  await mount(false)
+  assert.equal(project, 2)
+  assert.equal(byLabel('展开周报 · 1'), undefined)
+  const group = root.findByProps({ className: 'project-archive-group' })
+  const toggle = group.findByType('button')
+  assert.equal(toggle.props['aria-expanded'], false)
+  await act(async () => { toggle.props.onClick() })
+  assert.ok(byLabel('展开周报 · 1'))
+  await click('周报 · 1')
+  filing.drop = false
+  await click('恢复项目')
+  assert.deepEqual(edits.at(-1), { kind: 'projectArchive', id: 1, expectedName: '周报',
+    expectedRevision: 1, archived: false })
+  assert.doesNotMatch(textOf(root), /已归档项目/)
+  assert.deepEqual(directory, before)
+  assert.equal(hostOps.some(op => ['connect', 'send', 'sessionLifecycle'].includes(op.op)), false)
+})
+
+test('a late project archive receipt cannot redirect a selection or replace a draft', async () => {
+  const gate = Promise.withResolvers()
+  filing = { row: { archived: false, archiveRevision: 0 }, gate }
+  await mount()
+  await click('个人草稿')
+  await act(async () => input().onChange({ target: { value: '保留本地草稿' } }))
+  await click('周报 · 1')
+  await click('归档项目')
+  await click('确认归档项目')
+  assert.equal(edits.at(-1).kind, 'projectArchive')
+  await click('个人草稿')
+  await act(async () => { gate.resolve(); await gate.promise })
+  assert.equal(selected, 1)
+  assert.equal(project, null)
+  assert.equal(input().value, '保留本地草稿')
+  assert.match(textOf(root), /已归档项目/)
+  assert.equal(edits.filter(edit => edit.kind === 'projectArchive').length, 1)
 })
 
 test('only the exact idle Codex snapshot can be renamed and a receipt must confirm the new title', () => {
@@ -289,6 +384,42 @@ test('actual search opens the correct collapsed project, archive hides it, resto
   assert.match(textOf(root), /回复-2/)
 })
 
+test('local rename targets exact preview owner without affecting a Codex draft of the same ID', async () => {
+  await mount(true, true)
+  await click('个人草稿')
+  await act(async () => input().onChange({ target: { value: '不发送' } }))
+  const afterStartup = hostOps.length
+  await press('管理会话 原生历史 · DeepSeek Harness')
+  await click('重命名')
+  const dialog = () => root.findByType('dialog')
+  assert.match(textOf(dialog()), /仅修改本机显示名称/)
+  await act(async () => dialog().findByType('input').props.onChange({ target: { value: '  资料核对  ' } }))
+  const save = buttonByText(dialog(), '保存名称').props.onClick
+  await act(async () => { save(); save() })
+  assert.deepEqual(hostOps.slice(afterStartup), [{
+    op: 'renameLocalSession', agent: 'dsh', edit: { id: '1', name: '资料核对', expectedTitle: '原生历史',
+      expectedProjectId: null, expectedRevision: 0, expectedTurns: 0 },
+  }])
+  assert.ok(byLabel('管理会话 资料核对 · DeepSeek Harness'))
+  assert.equal(directory[0].name, '个人草稿')
+  assert.equal(selected, 1)
+  assert.equal(input().value, '不发送')
+  assert.deepEqual(edits.map(e => e.kind), ['select'])
+  await act(async () => renderer.unmount())
+  await mount(false)
+  assert.ok(byLabel('管理会话 资料核对 · DeepSeek Harness'))
+  assert.equal(preview.sessions[0].nativeSessionId, 'native')
+})
+
+test('a stale or misrouted preview title can never request an implicit rename', () => {
+  const entry = { ...session, key: 'cursor-agent:1', agentId: 'grok-build', localTitleSupported: true }
+  assert.equal(prepareChange(entry, entry, { rename: '新名称' }, 2).action, 'rename')
+  for (const patch of [{ localTitleSupported: false }, { key: 'dsh:1' }, { title: 'changed' },
+    { lifecycle: { ...entry.lifecycle, turns: 3 } }]) {
+    assert.equal(prepareChange({ ...entry, ...patch }, entry, { rename: '新名称' }, 2), null)
+  }
+})
+
 test('Preview navigation and local moves keep the exact owner even when Codex shares a source id', async () => {
   await mount()
   await click('原生历史')
@@ -318,8 +449,11 @@ const crossHostCases = ['dsh', 'codex', 'home'].flatMap(latest =>
 for (const first of ['dsh', 'codex']) crossHostCases.push({ latest: 'dsh', first, previewProject: 1 })
 crossHostCases.push({ latest: 'existing', first: 'codex', previewProject: 1 })
 function handoffFor(agentId, modelId, text) {
+  const route = agentId === 'codex'
+    ? { runtimeId: 'fixture', catalogEpoch: 1, effort: 'high' }
+    : { runtimeId: 'rt-dsh', catalogEpoch: null, effort: 'high' }
   return {
-    projectId: 1, destination: { agentId, modelId, text },
+    projectId: 1, destination: { agentId, modelId, text, route },
     items: [{ id: 'record', version: 2 }], ticket: 'synthetic-confirmation',
     preview: '【Libravion · 项目交接 v1】\n已确认：保留中文标题\n' + text,
   }
@@ -336,7 +470,7 @@ for (const { latest, first, previewProject, transfer } of crossHostCases) {
     const api = globalThis.__TAURI_INTERNALS__
     const original = api.invoke
     const gates = { dsh: Promise.withResolvers(), codex: Promise.withResolvers() }
-    const sent = [], focused = [], writes = [], redemptions = []
+    const sent = [], focused = [], writes = [], redemptions = [], codexTurns = []
     const packet = transfer ? handoffFor('deepseek-harness', 'ds', 'B') : undefined
     directory = fixture()
     project = previewProject
@@ -368,11 +502,14 @@ for (const { latest, first, previewProject, transfer } of crossHostCases) {
       ] }
       if (cmd === 'workspace' && args.edit?.kind === 'session') {
         await gates.codex.promise
-        directory.push(row(5, 1, 'Fresh Codex'))
+        directory.push(row(5, 1, 'Fresh Codex', 0))
         project = args.edit.project
         selected = 5
         writes.push('codex')
-        return snapshot()
+        return { ...snapshot(), turns: [] }
+      }
+      if (cmd === 'workspace' && !args.edit && selected === 5) {
+        return { ...snapshot(), turns: structuredClone(codexTurns) }
       }
       if (cmd === 'workspace' && args.edit?.kind === 'select') writes.push('select')
       if (cmd === 'project_context_request') {
@@ -382,6 +519,9 @@ for (const { latest, first, previewProject, transfer } of crossHostCases) {
       }
       if (cmd === 'send_text') {
         sent.push(['codex', args.session, args.prompt])
+        directory.find(item => item.id === args.session).turnCount++
+        codexTurns.push({ id: 5, prompt: args.prompt, reply: 'OK', requestId: args.requestId, state: 'completed',
+          runtimeId: args.runtimeId, model: args.model, threadId: 'thread-5', turnId: 'turn-5' })
         return null
       }
       if (cmd === 'native_preview_request') {
@@ -466,7 +606,7 @@ for (const { latest, first, previewProject, transfer } of crossHostCases) {
   })
 }
 
-for (const outcome of ['stream', 'login', 'lost', 'handoff', 'retyped', 'handoff-rejected', 'handoff-navigated']) {
+for (const outcome of ['stream', 'login', 'lost', 'handoff', 'retyped', 'handoff-rejected', 'handoff-navigated', 'foreign-ack']) {
   test('B1 first message keeps the correct receipt and draft: ' + outcome, async () => {
     const api = globalThis.__TAURI_INTERNALS__
     const original = api.invoke
@@ -507,7 +647,7 @@ for (const outcome of ['stream', 'login', 'lost', 'handoff', 'retyped', 'handoff
         if (args.edit?.kind === 'session') {
           selected = 5
           creations.push(args.edit)
-          directory.push(row(5, parent, args.edit.name))
+          directory.push(row(5, parent, args.edit.name, 0))
         }
         return { ...snapshot(), turns: structuredClone(turns) }
       }
@@ -528,7 +668,9 @@ for (const outcome of ['stream', 'login', 'lost', 'handoff', 'retyped', 'handoff
       emit(1, 'turn.started')
       emit(2, 'text.delta', { itemId: 'a', text: '流式' })
       await gate.promise
-      turns.push({ id: 1, prompt: args.prompt, reply: '流式回复', requestId: args.requestId, state: 'completed' })
+      directory.find(item => item.id === args.session).turnCount++
+      turns.push({ id: 1, prompt: args.prompt, reply: '流式回复', requestId: args.requestId, state: 'completed',
+        runtimeId: args.runtimeId, model: args.model, threadId: 'thread', turnId: outcome === 'foreign-ack' ? 'other-turn' : 'turn' })
       emit(3, 'turn.completed')
     }
     try {
@@ -555,6 +697,7 @@ for (const outcome of ['stream', 'login', 'lost', 'handoff', 'retyped', 'handoff
       }
       assert.equal(calls.length, 1)
       assert.equal(calls[0].prompt, message)
+      if (outcome === 'foreign-ack') await act(async () => gate.resolve())
       if (outcome === 'stream' || outcome === 'handoff' || outcome === 'retyped') {
         const live = shell().codexView
         assert.equal(live.draft, '')
@@ -573,7 +716,10 @@ for (const outcome of ['stream', 'login', 'lost', 'handoff', 'retyped', 'handoff
         assert.equal(shell().codexView.draft, prompt)
         assert.match(shell().codexView.notice, outcome === 'login' ? /未发送.*官方账号登录/ : /未收到发送确认/)
         assert.equal(shell().execution.stage, outcome === 'login' ? 'notSent' : 'unknown')
-        if (outcome === 'lost') assert.equal(shell().codexView.canSend, false)
+        if (outcome === 'lost' || outcome === 'foreign-ack') assert.equal(shell().codexView.canSend, false)
+        if (outcome === 'foreign-ack') {
+          assert.equal(shell().codexView.messages.some(message => message.text === '流式回复'), false)
+        }
       }
       assert.equal(calls.length, 1)
     } finally {

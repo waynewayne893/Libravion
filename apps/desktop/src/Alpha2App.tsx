@@ -6,12 +6,13 @@ import type { ContextUsage } from './providers/contextUsage'
 // settings) lives here; the Codex runtime, the multi-agent host and the
 // workspace store stay in Desktop.tsx.
 
-import { useLayoutEffect, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useLayoutEffect, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { pageScrollProps, useScrollSurface } from './useOverflowFocus'
 import { invoke } from '@tauri-apps/api/core'
-import { nativeMac, type Appearance } from './appearance'
+import { imagePreview, nativeMac, type Appearance } from './appearance'
 import { WorkbenchEntry, IdentityPage, EmptyInbox } from './WorkbenchEntry'
 import { useProjectContext } from './ProjectContext'
-import { discardApproval, type ProjectHandoff } from './projectContextModel'
+import { discardApproval, type ContextRoute, type ProjectHandoff } from './projectContextModel'
 import { LocalResources } from './LocalResources'
 import { Inbox, X } from 'lucide-react'
 import { SessionSearchDialog } from './SessionSearchDialog'
@@ -26,6 +27,7 @@ import { Alpha2Topbar } from './Alpha2Topbar'
 import { EngineeringWorkbench } from './EngineeringWorkbench'
 import { GlobalActivityDrawer, type PendingDecision } from './GlobalActivityDrawer'
 import { HomeComposer } from './HomeComposer'
+import { trapOverlayFocus } from './overlayFocus'
 import { CodexContextControls } from './CodexContextControls'
 import { SettingsView, type SettingsTab } from './SettingsView'
 import { UnifiedSessionView } from './UnifiedSessionView'
@@ -59,6 +61,7 @@ export type CodexSessionViewModel = {
   thinking: string
   canSend: boolean
   sendHint: string
+  quotaRestricted?: boolean
   streamingText: string | null
   /** True while the Agent is producing an answer. */
   streaming: boolean
@@ -82,6 +85,7 @@ export type PreviewSessionViewModel = {
   thinking: string
   canSend: boolean
   sendHint: string
+  quotaRestricted?: boolean
   streamingText: string | null
   /** True while the Agent is producing an answer. */
   streaming: boolean
@@ -103,7 +107,8 @@ export type Alpha2AppProps = {
   light: boolean
   onToggleTheme: () => void
   manifests: readonly AgentCapabilityManifest[]
-  composerBlock?: (agent: AgentId) => string
+  composerBlock?: (agent: AgentId, model?: string) => string
+  contextRoute?: (agent: AgentId, effort: string) => ContextRoute | null
   googleIdentity?: GoogleIdentityControls
   macConnectionPrompt?: ReactNode
   codexAccountRequired?: boolean
@@ -118,11 +123,13 @@ export type Alpha2AppProps = {
   destination?: WorkspaceLocation | undefined
   switching?: boolean
   navigationError?: string
+  partialWorkspace?: boolean
+  partialHistory?: boolean
   archivedSessions?: readonly UnifiedSession[]
   onChangeSession?: ChangeSession
   onNewConversation?: () => void
   onSelectSession: (session: UnifiedSession) => void
-  projects: readonly { id: number; name: string }[]
+  projects: readonly import('./sessionSearch').SearchProject[]
   activeProjectId: number | null
   onSelectProject: (projectId: number | null) => void
   onCreateProject: () => void
@@ -191,6 +198,11 @@ export function Alpha2App(props: Alpha2AppProps) {
   const projects = useMemo(() => projectLabels(props.projects), [props.projects])
   const [manage, setManage] = useState<UnifiedSession | 'archive' | null>(null)
   const content = useRef<HTMLElement>(null)
+  // The workspace page is a scroll surface of its own. While it fits, it is
+  // no tab stop; once it scrolls, the keyboard has to reach it, because the
+  // panels it holds are buttons, and the engine the app ships with does not
+  // put a button in the Tab order.
+  const workspaceScrolls = useScrollSurface(content, view !== 'session')
   const focusConversation = useRef(false)
   const newConversation = useRef(props.onNewConversation)
   newConversation.current = props.onNewConversation
@@ -229,12 +241,14 @@ export function Alpha2App(props: Alpha2AppProps) {
   }
   const [preferredComposerAgent, setPreferredComposerAgent] = useState<AgentId | null>(null)
   const [composerFailure, setComposerFailure] = useState<{ agentId: AgentId; scope: string } | null>(null)
-  const availableAgents = props.manifests.filter(manifest =>
-    props.noProviderMode !== true && !composerUnavailable(manifest, props.codexAccountRequired))
+  const availableAgents = useMemo(() => props.manifests.filter(manifest =>
+    props.noProviderMode !== true && !composerUnavailable(manifest, props.codexAccountRequired)),
+  [props.manifests, props.noProviderMode, props.codexAccountRequired])
   // Never silently move a draft or a chosen connection to a different provider.
-  const choices = preferredComposerAgent ? availableAgents :
-    availableAgents.filter(m => !props.composerBlock?.(m.agentId))
-  const candidates = choices.length ? choices : availableAgents
+  const choices = useMemo(() => preferredComposerAgent ? availableAgents :
+    availableAgents.filter(m => !props.composerBlock?.(m.agentId)),
+  [preferredComposerAgent, availableAgents, props.composerBlock])
+  const candidates = useMemo(() => choices.length ? choices : availableAgents, [choices, availableAgents])
   const preferredReady = candidates.find(m => m.agentId === (preferredComposerAgent ?? 'deepseek-harness'))
   const composerAgentId = preferredReady?.agentId ?? (preferredComposerAgent ? null : candidates[0]?.agentId ?? null)
   const [composerModelId, setComposerModelId] = useState('')
@@ -265,12 +279,14 @@ export function Alpha2App(props: Alpha2AppProps) {
     target.focus?.({ preventScroll: true })
   }, [props.activeSessionKey, props.switching, props.navigationError, props.codexView, props.previewView, view, searchOpen, inboxOpen, manage])
 
-  function openSession(session: UnifiedSession) {
+  // The sidebar keeps a long session list. A stable opener keeps the rows
+  // memoized instead of rebuilding them on every clock tick.
+  const openSession = useCallback((session: UnifiedSession) => {
     overlayReturnFocusRef.current = null
     focusConversation.current = true
     props.onSelectSession(session)
     setView('session')
-  }
+  }, [props.onSelectSession])
 
   function openHome() {
     newConversation.current?.()
@@ -280,6 +296,16 @@ export function Alpha2App(props: Alpha2AppProps) {
     setPreferredComposerAgent(null)
     setSearchOpen(false)
     setInboxOpen(false)
+  }
+
+  function openProject(projectId: number | null) {
+    if (projectId === null) {
+      openHome()
+      return
+    }
+    setRequestedProjectId(projectId)
+    props.onSelectProject(projectId)
+    setView('project')
   }
 
   const [sending, setSending] = useState<ReadonlySet<AgentId>>(() => new Set())
@@ -305,14 +331,17 @@ export function Alpha2App(props: Alpha2AppProps) {
   const codexContextSession = props.sessions.find(session => session.key === props.activeSessionKey && session.agentId === 'codex')
   const codexContextProject = projects.find(project => project.id === codexContextSession?.projectId)
 
-  const taskFor = (item: UnifiedSession) => props.workbench?.bySession.get(item.key)
-  const isActive = (item: UnifiedSession) => {
+  const taskFor = useCallback(
+    (item: UnifiedSession) => props.workbench?.bySession.get(item.key),
+    [props.workbench],
+  )
+  const isActive = useCallback((item: UnifiedSession) => {
     const state = taskFor(item)?.status
     if (state === undefined) return item.status === 'running'
     return state === 'RUNNING' || state === 'WAITING' || state === 'STOPPING' ||
       item.activity?.stage === 'submitting'
-  }
-  const runningSessions = props.sessions.filter(isActive)
+  }, [taskFor])
+  const runningSessions = useMemo(() => props.sessions.filter(isActive), [props.sessions, isActive])
   const activeSession = props.sessions.find(item => item.key === props.activeSessionKey)
   const stopReady = !!activeSession && props.workbench?.canStop(activeSession) === true
 
@@ -323,9 +352,14 @@ export function Alpha2App(props: Alpha2AppProps) {
       props.onStopPreview(session.agentId, session.sourceId, session.stopToken)
     }
   }
-  const pendingKeys = new Set(props.pendingDecisions.map(item => item.id))
-  const recentSessions = props.sessions.filter(item => !isActive(item) && !pendingKeys.has(item.key) &&
-    (taskFor(item) || item.activity || item.status === 'error'))
+  const pendingKeys = useMemo(
+    () => new Set(props.pendingDecisions.map(item => item.id)),
+    [props.pendingDecisions],
+  )
+  const recentSessions = useMemo(() => props.sessions.filter(item => !isActive(item) && !pendingKeys.has(item.key) &&
+    (taskFor(item) || item.activity || item.status === 'error')),
+  [props.sessions, isActive, pendingKeys, taskFor])
+
 
   const composerManifest = composerAgentId ? findComposerManifest(props.manifests, composerAgentId) : undefined
 
@@ -339,20 +373,27 @@ export function Alpha2App(props: Alpha2AppProps) {
     if (nativeShell) navigate('agents')
     else { setSettingsTab('agents'); navigate('settings') }
   }
-  function openPreferences() {
+  // The identity of this handler reaches the bottom dock, which keeps its
+  // window listeners on it. A new function on every render would take the
+  // listeners down and set them up again on every render.
+  const openPreferences = useCallback(() => {
     if (manage) return
     setPreferencesFailure(false)
     if (!nativeShell) {
       setSettingsTab('general')
-      navigate('settings')
+      setSearchOpen(false)
+      setInboxOpen(false)
+      setView('settings')
       return
     }
     void invoke('open_preferences').catch(() => {
       setPreferencesFailure(true)
       setSettingsTab('general')
-      navigate('settings')
+      setSearchOpen(false)
+      setInboxOpen(false)
+      setView('settings')
     })
-  }
+  }, [manage, nativeShell])
   function openNav(next: 'agents' | 'resources' | 'quota') {
     if (next === 'quota') window.dispatchEvent(new Event('libravion:open-quota'))
     else if (next === 'agents') openAgents()
@@ -447,17 +488,53 @@ export function Alpha2App(props: Alpha2AppProps) {
   }, [composerDraft, composerScope, view])
   const projectTargetValid = projectSelectionMatches && (targetProjectId === null ? !projectComposer :
     Number.isSafeInteger(targetProjectId) && targetProjectId > 0 && props.projects.some(project => project.id === targetProjectId))
-  const blockedReason = composerAgentId && props.composerBlock?.(composerAgentId)
+  const blockedReason = composerAgentId && props.composerBlock?.(composerAgentId, composerModelId)
   // An existing conversation may collect facts but never silently inherit
   // a selection, a draft or a one-shot handoff intended for a new session.
   const sessionProject = view === 'session' && !props.switching && !props.navigationError &&
     activeSession?.projectId != null && activeSession.projectId === props.activeProjectId &&
     projects.some(project => project.id === activeSession.projectId) ? activeSession.projectId : null
+  // Only offer a new draft. No text, pending turn, tool result, account
+  // choice or one-shot context ticket can change recipients here.
+  const origin = props.codexView ?? previewView
+  const settledQuota = view === 'session' && origin?.quotaRestricted && activeSession &&
+    activeSession.agentId === origin.manifest.agentId &&
+    (props.codexView ? !props.codexView.processExit : activeSession.sourceId === previewView?.id &&
+      !previewView.needsReconcile && !previewView.lockedNotice && !previewView.cancelPending) &&
+    !props.switching && !props.navigationError && !origin.streaming && !origin.unknownOutcome &&
+    !activeSession.lifecycle?.blocked && !activeSession.lifecycle?.archived && !isActive(activeSession) &&
+    !pendingKeys.has(activeSession.key) && activeSession.status !== 'needs_human' && !sending.size &&
+    (sessionProject !== null || (activeSession.projectId === null && props.activeProjectId === null))
+  const alternatives = settledQuota ? availableAgents.filter(m => m.agentId !== activeSession.agentId &&
+    !props.composerBlock?.(m.agentId)) : []
+  let liveQuotaChoice = false
+  useLayoutEffect(() => {
+    liveQuotaChoice = true
+    return () => { liveQuotaChoice = false }
+  })
+  const quotaChoice = alternatives.length > 0 ? <details className="alpha2-quota-choice">
+    <summary>改用其他 Agent 新建会话</summary>
+    <small>{sessionProject === null ? '新会话不属于项目。' : '保留当前项目。需要交接时，请在新会话里选择项目记录并预览。'}
+      原会话和草稿保留，不会复制内容或自动发送。</small>
+    <div>{alternatives.map(m => <button tabIndex={0} className="control-chip" type="button" key={m.agentId}
+      onClick={() => {
+        if (!liveQuotaChoice || sendingRef.current.size || props.composerBlock?.(m.agentId)) return
+        liveQuotaChoice = false
+        if (sessionProject === null) openHome()
+        else {
+          setRequestedProjectId(sessionProject)
+          props.onSelectProject(sessionProject)
+          setView('project')
+        }
+        pickAgent(m.agentId)
+      }}>{m.displayName} · 新会话</button>)}</div>
+  </details> : null
   const context = useProjectContext(sessionProject !== null ? {
-    projectId: sessionProject, scope: 'session:' + props.activeSessionKey, agentId: null, modelId: '', text: '',
+    projectId: sessionProject, scope: 'session:' + props.activeSessionKey, agentId: null, modelId: '', text: '', route: null,
   } : {
     projectId: projectTargetValid && (projectComposer || view === 'home') ? targetProjectId : null,
     agentId: composerAgentId, modelId: composerAgentId ? composerModelId : '', scope: composerScope, text: composerText,
+    route: composerAgentId ? props.contextRoute?.(composerAgentId, composerThinking) ?? null : null,
   }, sessionProject === null ? undefined : () => {
     setRequestedProjectId(sessionProject)
     props.onSelectProject(sessionProject)
@@ -593,15 +670,7 @@ export function Alpha2App(props: Alpha2AppProps) {
         inboxCount={props.pendingDecisions.length}
         projects={projects}
         activeProjectId={props.activeProjectId}
-        onSelectProject={projectId => {
-          if (projectId === null) {
-            openHome()
-            return
-          }
-          setRequestedProjectId(projectId)
-          props.onSelectProject(projectId)
-          setView('project')
-        }}
+        onSelectProject={openProject}
         onCreateProject={props.onCreateProject}
       />
 
@@ -637,7 +706,7 @@ export function Alpha2App(props: Alpha2AppProps) {
                 props.activeProjectId === codexContextSession.projectId ? {
                   session: Number(codexContextSession.sourceId), project: codexContextSession.projectId,
                   model: props.codexView.modelId, effort: props.codexView.thinking, name: props.codexView.title,
-                  ready: !props.codexView.streaming && !props.codexView.unknownOutcome && !props.codexView.processExit,
+                  ready: !props.partialHistory && !props.codexView.streaming && !props.codexView.unknownOutcome && !props.codexView.processExit,
                 } : null} />
             {view === 'session' ? (
               <span className="control-chip is-static" title="纯文本对话；不会修改本地文件或自动执行任务">
@@ -651,8 +720,14 @@ export function Alpha2App(props: Alpha2AppProps) {
           onToggleActivity={() => setActivityOpen(value => !value)}
         />
 
+        {imagePreview() && <div className="alpha2-image-preview" role="status">
+          <strong>离线预览</strong>不会打开个人工作区。退出后不保留本次内容。
+        </div>}
+        {props.partialWorkspace && <div className="workspace-notice" role="status">
+          有些本地记录无法核对，已保留原数据。其他记录仍可使用，请先检查备份。
+        </div>}
         <div className="alpha2-body">
-          <main className="alpha2-content" ref={content} tabIndex={-1}>
+          <main className="alpha2-content" ref={content} {...pageScrollProps(workspaceScrolls, '工作区内容')}>
             {props.navigationError && <p className="workspace-notice" role="alert">{props.navigationError}</p>}
             {(view === 'home' || (projectComposer && projectTargetValid)) && !composerAgentId && (
               <WorkbenchEntry project={projectComposer} light={props.light}
@@ -700,7 +775,7 @@ export function Alpha2App(props: Alpha2AppProps) {
             {(view === 'home' || view === 'project') && previewView?.needsConfigRecheck &&
               previewView.agentId === composerAgentId && (
                 <div className="alpha2-project">
-                  <button type="button" className="control-chip" onClick={() => setView('session')}>
+                  <button tabIndex={0} type="button" className="control-chip" onClick={() => setView('session')}>
                     打开会话核对设置
                   </button>
                 </div>
@@ -708,7 +783,9 @@ export function Alpha2App(props: Alpha2AppProps) {
             {view === 'session' && props.codexView && (
               <UnifiedSessionView
                 projectRecords={context.control}
+                actions={quotaChoice}
                 key={props.activeSessionKey}
+                sessionKey={props.activeSessionKey ?? ''}
                 manifest={props.codexView.manifest}
                 title={props.codexView.title}
                 messages={props.codexView.messages}
@@ -757,6 +834,7 @@ export function Alpha2App(props: Alpha2AppProps) {
               <UnifiedSessionView
                 projectRecords={context.control}
                 key={previewView.editorKey}
+                sessionKey={previewView.editorKey}
                 manifest={previewView.manifest}
                 title={previewView.title}
                 messages={previewView.messages}
@@ -790,8 +868,9 @@ export function Alpha2App(props: Alpha2AppProps) {
                 selectionDisabled={!previewView.controls?.select}
                 actions={
                   <>
+                    {quotaChoice}
                     {!previewView.connected && (
-                      <button
+                      <button tabIndex={0}
                         type="button"
                         className="control-chip"
                         disabled={!previewView.controls?.connect}
@@ -801,7 +880,7 @@ export function Alpha2App(props: Alpha2AppProps) {
                       </button>
                     )}
                     {previewView.connected && (
-                      <button
+                      <button tabIndex={0}
                         type="button"
                         className="control-chip"
                         disabled={!previewView.controls?.disconnect}
@@ -811,7 +890,7 @@ export function Alpha2App(props: Alpha2AppProps) {
                       </button>
                     )}
                     {previewView.needsConfigRecheck && previewView.connected && !previewView.needsReconcile && (
-                      <button
+                      <button tabIndex={0}
                         type="button"
                         className="control-chip"
                         disabled={!previewView.controls?.recheck}
@@ -821,7 +900,7 @@ export function Alpha2App(props: Alpha2AppProps) {
                       </button>
                     )}
                     {previewView.needsResume && !previewView.needsConfigRecheck && (
-                      <button
+                      <button tabIndex={0}
                         type="button"
                         className="control-chip"
                         disabled={!previewView.controls?.resume}
@@ -831,7 +910,7 @@ export function Alpha2App(props: Alpha2AppProps) {
                       </button>
                     )}
                     {previewView.needsReconcile && (
-                      <button
+                      <button tabIndex={0}
                         type="button"
                         className="control-chip"
                         disabled={!previewView.controls?.reconcile}
@@ -845,7 +924,7 @@ export function Alpha2App(props: Alpha2AppProps) {
               />
             )}
             {view === 'session' && !props.navigationError && !props.codexView && !previewView && (
-              <p className="alpha2-session-placeholder">正在打开会话…</p>
+              <p className="alpha2-session-placeholder" role="status">正在打开会话…</p>
             )}
             {view === 'project' && !props.navigationError && <div className="alpha2-project">{projectSelectionMatches ? props.projectPanel : <p>正在切换项目…</p>}</div>}
             {view === 'agents' && <section className="workbench-page workbench-agents">{props.agentAccountPanel}</section>}
@@ -853,7 +932,7 @@ export function Alpha2App(props: Alpha2AppProps) {
             {view === 'updates' && <section className="workbench-page software-update-settings-card">{props.updatePanel}</section>}
             {view === 'identity' && <IdentityPage controls={props.googleIdentity} offline={props.noProviderMode !== false} />}
             {view === 'diagnostics' && <section className="workbench-page">
-              <div className="diagnostic-commands"><button type="button" className="control-chip" onClick={props.onCopyDiagnosticBundle}>复制诊断摘要</button>
+              <div className="diagnostic-commands"><button tabIndex={0} type="button" className="control-chip" onClick={props.onCopyDiagnosticBundle}>复制诊断摘要</button>
                 <span role="status">{props.diagnosticCopyState}</span></div>
               {props.diagnosticsPanel}
             </section>}
@@ -907,7 +986,7 @@ export function Alpha2App(props: Alpha2AppProps) {
 
       {searchOpen && (
         <SessionSearchDialog sessions={props.sessions} projects={projects}
-          onSelectSession={openSession} onClose={closeSearchOverlay} />
+          onSelectSession={openSession} onSelectProject={openProject} onClose={closeSearchOverlay} />
       )}
       {manage && (
         <SessionOrganization target={manage} archived={props.archivedSessions ?? []} projects={projects}
@@ -920,14 +999,19 @@ export function Alpha2App(props: Alpha2AppProps) {
           role="dialog"
           aria-modal="true"
           aria-label="收件箱"
+          tabIndex={-1}
           onClick={event => { if (event.target === event.currentTarget) closeInboxOverlay() }}
-          onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); closeInboxOverlay() } }}
+          onKeyDown={event => {
+            if (event.key === 'Escape') { event.stopPropagation(); closeInboxOverlay(); return }
+            // The overlay claims to be modal, so the keyboard stays inside it.
+            trapOverlayFocus(event.currentTarget, event)
+          }}
         >
           <div className="alpha2-palette">
             <div className="alpha2-palette-head">
               <Inbox size={15} />
               <strong>收件箱</strong>
-              <button
+              <button tabIndex={0}
                 type="button"
                 className="icon"
                 aria-label="关闭收件箱"
@@ -954,7 +1038,7 @@ export function Alpha2App(props: Alpha2AppProps) {
                     <small>{item.source}</small>
                     {targetSession && (
                       <div className="alpha2-activity-card-foot">
-                        <button
+                        <button tabIndex={0}
                           type="button"
                           className="control-link"
                           onClick={() => {

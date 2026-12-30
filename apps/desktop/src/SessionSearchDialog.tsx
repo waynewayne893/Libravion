@@ -1,5 +1,6 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
-import { CornerDownLeft, Search, X } from 'lucide-react'
+import { CornerDownLeft, Folder, Search, X } from 'lucide-react'
+import { createProjectSearch } from './projectSearch'
 import { createSessionSearch, type SearchProject } from './sessionSearch'
 import type { UnifiedSession } from './unifiedSession'
 import './sessionSearch.css'
@@ -8,23 +9,29 @@ export type SessionSearchDialogProps = {
   sessions: readonly UnifiedSession[]
   projects: readonly SearchProject[]
   onSelectSession: (session: UnifiedSession) => void
+  onSelectProject?: (projectId: number) => void
   onClose: () => void
 }
 
 const BATCH = 40
 
-/** Mount while search is open. Only the host decides how to navigate to a session. */
-export function SessionSearchDialog({ sessions, projects, onSelectSession, onClose }: SessionSearchDialogProps) {
+/** Mount while search is open. The host owns navigation to the selected project or session. */
+export function SessionSearchDialog({ sessions, projects, onSelectSession, onSelectProject, onClose }: SessionSearchDialogProps) {
   const dialog = useRef<HTMLDialogElement>(null)
   const input = useRef<HTMLInputElement>(null)
   const selectedRow = useRef<HTMLDivElement>(null)
   const composing = useRef(false)
   const listId = useId()
   const [query, setQuery] = useState('')
+  const [byProject, setByProject] = useState(false)
+  const projectMode = byProject && !!onSelectProject
+  const label = projectMode ? '搜索项目' : '搜索会话'
   const [activeKey, setActiveKey] = useState<string>()
   const [limit, setLimit] = useState(BATCH)
-  const search = useMemo(() => createSessionSearch(sessions, projects), [sessions, projects])
+  const search = useMemo(() => projectMode ? createProjectSearch(projects) : createSessionSearch(sessions, projects),
+    [projectMode, sessions, projects])
   const hits = useMemo(() => search(query), [search, query])
+  const total = useMemo(() => projectMode ? search('').length : sessions.length, [projectMode, search, sessions])
   const currentKey = activeKey ?? hits[0]?.key
   const activeIndex = hits.findIndex(hit => hit.key === currentKey)
   const active = hits[activeIndex]
@@ -47,10 +54,26 @@ export function SessionSearchDialog({ sessions, projects, onSelectSession, onClo
     selectedRow.current?.scrollIntoView({ block: 'nearest' })
   }, [activeKey, currentKey, activeIndex, query])
 
+  function switchMode(project: boolean) {
+    if (composing.current || project === projectMode) return
+    setByProject(project)
+    setActiveKey(undefined)
+    setLimit(BATCH)
+    input.current?.focus()
+  }
+
   function select(key: string) {
-    const session = sessions.find(item => item.key === key)
-    if (!session || composing.current) return
-    onSelectSession(session)
+    if (composing.current) return
+    const hit = hits.find(item => item.key === key)
+    if (!hit) return
+    if ('projectId' in hit) {
+      if (!onSelectProject) return
+      onSelectProject(hit.projectId)
+    } else {
+      const session = sessions.find(item => item.key === key)
+      if (!session) return
+      onSelectSession(session)
+    }
     onClose()
   }
 
@@ -75,7 +98,7 @@ export function SessionSearchDialog({ sessions, projects, onSelectSession, onClo
     <dialog
       ref={dialog}
       className="session-search"
-      aria-label="搜索会话"
+      aria-label={label}
       aria-modal="true"
       onCancel={event => {
         event.preventDefault()
@@ -89,7 +112,7 @@ export function SessionSearchDialog({ sessions, projects, onSelectSession, onClo
         <input
           ref={input}
           role="combobox"
-          aria-label="搜索会话"
+          aria-label={label}
           aria-autocomplete="list"
           aria-expanded="true"
           aria-controls={listId}
@@ -97,7 +120,7 @@ export function SessionSearchDialog({ sessions, projects, onSelectSession, onClo
           aria-describedby={listId + '-summary'}
           autoComplete="off"
           spellCheck={false}
-          placeholder="标题、项目或 Agent"
+          placeholder={projectMode ? '项目名称，含已归档项目' : '标题、项目或 Agent'}
           value={query}
           onCompositionStart={() => { composing.current = true }}
           onCompositionEnd={() => { composing.current = false }}
@@ -108,22 +131,26 @@ export function SessionSearchDialog({ sessions, projects, onSelectSession, onClo
           }}
           onKeyDown={navigate}
         />
-        <button type="button" className="icon" aria-label="关闭搜索" onClick={onClose}>
+        <button tabIndex={0} type="button" className="icon" aria-label="关闭搜索" onClick={onClose}>
           <X aria-hidden="true" />
         </button>
       </div>
+      {onSelectProject && <div className="session-search-scope" role="group" aria-label="查找范围">
+        <button tabIndex={0} type="button" aria-pressed={!projectMode} onClick={() => switchMode(false)}>会话</button>
+        <button tabIndex={0} type="button" aria-pressed={projectMode} onClick={() => switchMode(true)}>项目</button>
+      </div>}
       <div id={listId + '-summary'} className="session-search-summary" role="status">
         <span>
-          {hits.length > 0 && !active ? '列表已更新，请重新选择' : '已加载的会话'}
+          {hits.length > 0 && !active ? '列表已更新，请重新选择' : projectMode ? '项目，含已归档' : '已加载的会话'}
           {active && !query && ' · 空格分隔关键词'}
         </span>
-        <span>{query.trim() ? hits.length + ' / ' : ''}{sessions.length} 条</span>
+        <span>{query.trim() ? hits.length + ' / ' : ''}{total} 条</span>
       </div>
       <div
         id={listId}
         className="session-search-list"
         role="listbox"
-        aria-label="会话搜索结果"
+        aria-label={projectMode ? '项目搜索结果' : '会话搜索结果'}
         onScroll={({ currentTarget: list }) => {
           if (visible < hits.length && list.scrollHeight - list.scrollTop - list.clientHeight < 80) {
             setLimit(visible + BATCH)
@@ -143,13 +170,17 @@ export function SessionSearchDialog({ sessions, projects, onSelectSession, onClo
             onMouseDown={event => event.preventDefault()}
             onClick={() => select(hit.key)}
           >
-            <span className="agent-badge agent-badge-lg" aria-hidden="true">{hit.badge}</span>
+            <span className="agent-badge agent-badge-lg" aria-hidden="true">
+              {'projectId' in hit ? <Folder size={16} /> : hit.badge}
+            </span>
             <span className="session-search-copy">
               <span>
                 <bdi title={hit.title}>{hit.title}</bdi>
-                {hit.duplicateNumber && <span>同名 {hit.duplicateNumber}</span>}
+                {'duplicateNumber' in hit && hit.duplicateNumber && <span>同名 {hit.duplicateNumber}</span>}
               </span>
-              <span><bdi title={hit.project}>{hit.project}</bdi><span>{hit.agent}</span></span>
+              {'projectId' in hit
+                ? <span>{hit.archived ? '已归档项目' : '项目'}</span>
+                : <span><bdi title={hit.project}>{hit.project}</bdi><span>{hit.agent}</span></span>}
             </span>
             {index === activeIndex && <CornerDownLeft aria-hidden="true" />}
           </div>
@@ -157,7 +188,9 @@ export function SessionSearchDialog({ sessions, projects, onSelectSession, onClo
       </div>
       {hits.length === 0 && (
         <p className="session-search-empty">
-          {sessions.length ? '没有匹配的会话。试试更短的关键词。' : '没有已加载的会话。新建会话后，可按标题、项目或 Agent 查找。'}
+          {projectMode
+            ? projects.length ? '没有匹配的项目。试试更短的关键词。' : '没有已加载的项目。'
+            : sessions.length ? '没有匹配的会话。试试更短的关键词。' : '没有已加载的会话。新建会话后，可按标题、项目或 Agent 查找。'}
         </p>
       )}
       <div className="session-search-keys">

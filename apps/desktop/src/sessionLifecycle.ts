@@ -1,3 +1,4 @@
+import { productByHost } from './productAgents.ts'
 import { activityStageIsActive, type UnifiedSession } from './unifiedSession.ts'
 
 export type LifecycleAction = 'archive' | 'restore' | 'move'
@@ -9,8 +10,17 @@ export type LifecycleChange = {
   expectedTurns: number
 }
 
-// A title belongs to the local SQLite session. Never extend the ACP lifecycle
-// request with a title or infer which session to edit from the current pane.
+// Titles belong to local history. Never send an ACP frame or infer a target from
+// the current pane. Older preview hosts only support move/archive/restore.
+export function canRenameSession(session: UnifiedSession) {
+  const id = session.sourceId
+  if (session.agentId === 'codex') {
+    return session.key === 'codex:' + id && Number.isSafeInteger(Number(id)) && Number(id) > 0 && String(Number(id)) === id
+  }
+  return session.localTitleSupported === true && !!id.trim() && Object.entries(productByHost)
+    .some(([host, agent]) => agent === session.agentId && session.key === host + ':' + id)
+}
+
 export type SessionOperation = LifecycleAction | { rename: string }
 type RenameChange = Omit<LifecycleChange, 'action'> & { action: 'rename'; name: string }
 export type ChangeSession = (target: UnifiedSession, action: SessionOperation, project: number | null) => Promise<boolean>
@@ -54,8 +64,7 @@ export function prepareChange(current: UnifiedSession | undefined, target: Unifi
     expectedRevision: stamp.revision, expectedTurns: stamp.turns,
   }
   if (typeof action === 'object') {
-    const id = Number(target.sourceId)
-    if (target.agentId !== 'codex' || !Number.isSafeInteger(id) || id < 1 || String(id) !== target.sourceId ||
+    if (!canRenameSession(current) || !canRenameSession(target) ||
         current.title !== target.title || titleIssue(action.rename) || action.rename.trim() === target.title) return null
     return { ...guard, action: 'rename', name: action.rename.trim() }
   }
