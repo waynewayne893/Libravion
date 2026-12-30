@@ -5,10 +5,11 @@
 // interface, and it never claims a real run, a quota or an account.
 
 import type { PlanetStatus, RouteStatus, Space } from '../model.ts'
-import type { UniverseAdapter, UniverseProjection } from './workflow.ts'
+import { routeStatusFromPlanetStatus, type UniverseAdapter, type UniverseProjection } from './workflow.ts'
 
-// The states a fixture may report. They are deliberately modest: nothing runs.
-const FIXTURE_STATES: PlanetStatus[] = ['unlinked', 'waiting', 'running', 'done']
+// The states a fixture may report. They are deliberately modest: the sample
+// never claims a quota, an account or a real run.
+const FIXTURE_STATES: PlanetStatus[] = ['unlinked', 'done', 'running', 'waiting']
 
 export function fixtureProjection(space: Space): UniverseProjection {
   const planets: Record<string, PlanetStatus> = {}
@@ -18,8 +19,10 @@ export function fixtureProjection(space: Space): UniverseProjection {
       : 'unlinked'
   })
   const routes: Record<string, RouteStatus> = {}
-  space.routes.forEach((route, index) => {
-    routes[route.id] = index % 3 === 0 ? 'active' : 'planned'
+  space.routes.forEach((route) => {
+    // A route follows the instance it delivers to, exactly as the live
+    // adapter does, so the sample shows the same relation as the product.
+    routes[route.id] = routeStatusFromPlanetStatus(planets[route.targetPlanetId])
   })
   return {
     mode: 'fixture',

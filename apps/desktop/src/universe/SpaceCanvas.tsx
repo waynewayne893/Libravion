@@ -4,7 +4,7 @@
 // and connecting. The space stays the only source of truth, so every change
 // on the canvas is written back into the document.
 
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useRef, type RefObject } from 'react'
 import {
   Background,
   Controls,
@@ -13,18 +13,31 @@ import {
   useEdgesState,
   useNodesState,
   useReactFlow,
+  useViewport,
   type Connection,
   type EdgeChangeset,
   type NodeChangeset,
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import { UniversePlanetNode, planetNodeData, type UniverseFlowNode } from './Planet'
-import { UniverseRouteEdge, routeEdgeData, type UniverseFlowEdge } from './Route'
+import { UniverseRouteEdge, UniverseRouteMarkers, routeEdgeData, type UniverseFlowEdge } from './Route'
 import { PLANET_SIZE } from './layout'
 import type { PlanetStatus, RouteKind, RouteStatus, Space, Viewport } from './model.ts'
 
 const nodeTypes = { universePlanet: UniversePlanetNode }
 const edgeTypes = { universeRoute: UniverseRouteEdge }
+
+// Semantic zoom: the canvas tells the stylesheet how close it is read, so the
+// detail can come and go without a re-render of every instance.
+function ZoomLevel({ target }: { target: RefObject<HTMLDivElement | null> }) {
+  const { zoom } = useViewport()
+  useEffect(() => {
+    const node = target.current
+    if (!node) return
+    node.dataset.zoom = zoom < 0.55 ? 'far' : zoom < 1 ? 'mid' : 'near'
+  }, [zoom, target])
+  return null
+}
 
 export type SpaceCanvasProps = {
   space: Space
@@ -51,6 +64,7 @@ function CanvasInner({
   routeStatuses,
   selectedPlanetId,
   selectedRouteId,
+  reducedMotion,
   focusRequest,
   onGestureStart,
   onSelectPlanet,
@@ -65,6 +79,7 @@ function CanvasInner({
   const [edges, setEdges, onEdgesChange] = useEdgesState<UniverseFlowEdge>([])
   const flow = useReactFlow()
   const focusSeen = useRef(0)
+  const canvasRef = useRef<HTMLDivElement>(null)
 
   // The nodes follow the space. An instance keeps its identity while the
   // space is rebuilt, so a running session stays attached to its instance.
@@ -165,32 +180,19 @@ function CanvasInner({
     if (!node) return
     void flow.setCenter(node.position.x + PLANET_SIZE / 2, node.position.y + PLANET_SIZE / 2, {
       zoom: 1,
-      duration: 320,
+      duration: reducedMotion ? 0 : 320,
     })
-  }, [focusRequest, flow])
-
-  const markers = useMemo(
-    () => (
-      <svg className="uni-markers" aria-hidden="true" focusable="false">
-        <defs>
-          <marker id="uni-arrow-dependency" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-            <path d="M 0 1 L 9 5 L 0 9 z" fill="var(--lr-status-running-fg)" />
-          </marker>
-          <marker id="uni-arrow-handoff" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-            <path d="M 0 1 L 9 5 L 0 9 z" fill="var(--lr-color-brand-violet)" />
-          </marker>
-          <marker id="uni-arrow-reference" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-            <path d="M 0 1 L 9 5 L 0 9 z" fill="var(--lr-border-strong)" />
-          </marker>
-        </defs>
-      </svg>
-    ),
-    [],
-  )
+  }, [focusRequest, flow, reducedMotion])
 
   return (
-    <div className="uni-canvas" role="region" aria-label="协作空间画布">
-      {markers}
+    <div
+      className={'uni-canvas' + (reducedMotion ? ' is-reduced-motion' : '')}
+      ref={canvasRef}
+      role="region"
+      aria-label="协作空间画布"
+    >
+      <ZoomLevel target={canvasRef} />
+      <UniverseRouteMarkers />
       <ReactFlow
         nodes={nodes}
         edges={edges}

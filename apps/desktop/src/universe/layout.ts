@@ -7,7 +7,7 @@
 import * as dagre from '@dagrejs/dagre'
 import type { Space } from './model.ts'
 
-export const PLANET_SIZE = 176
+export const PLANET_SIZE = 190
 
 export type Placement = { id: string; x: number; y: number }
 

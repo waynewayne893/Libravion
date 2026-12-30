@@ -186,6 +186,7 @@ declare module '@xyflow/react' {
     flowToScreenPosition: (position: { x: number; y: number }) => { x: number; y: number }
   }
   export function useReactFlow(): ReactFlowInstance
+  export function useViewport(): Viewport
 
   export type BackgroundProps = {
     gap?: number | undefined

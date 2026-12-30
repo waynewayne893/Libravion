@@ -1,14 +1,15 @@
 // One instance on the canvas.
 //
-// The instance is a sphere with the identity of its agent in the middle, a
-// state ring and a readable label. It never claims a state of its own: the
-// state comes from the host projection.
+// The instance is a lit body: the identity of its agent sits in the middle,
+// the projected state colours the ring around it and the name stays readable
+// under it. It never claims a state of its own: the state comes from the
+// host projection.
 
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react'
 import { AgentLogo } from '../AgentLogo'
 import { AGENT_DISPLAY_NAMES } from '../agentCapability'
 import { roleNames } from '../workflow/contract.ts'
-import type { Planet, PlanetStatus } from './model.ts'
+import { planetStatusLabels, type Planet, type PlanetStatus } from './model.ts'
 
 export type UniversePlanetData = {
   planet: Planet
@@ -38,10 +39,24 @@ export function UniversePlanetNode({ data, selected }: NodeProps<UniverseFlowNod
       data-planet={planet.id}
     >
       <span className="uni-planet-orb">
-        <span className="uni-planet-ring" aria-hidden="true" />
+        {/* The light comes from the upper left: the highlight on the sphere,
+            the terminator on the lower right and the shadow on the ground. */}
+        <span className="uni-planet-shadow" aria-hidden="true" />
+        <svg className="uni-planet-orbit" viewBox="0 0 128 128" aria-hidden="true" focusable="false">
+          <g transform="rotate(-14 64 64)">
+            <ellipse className="uni-planet-orbit-track" cx="64" cy="64" rx="58" ry="21" />
+            <ellipse className="uni-planet-orbit-run" cx="64" cy="64" rx="58" ry="21" />
+          </g>
+        </svg>
         <span className="uni-planet-body">
+          <span className="uni-planet-gloss" aria-hidden="true" />
           <AgentLogo id={planet.agent} />
         </span>
+        <span className="uni-planet-atmosphere" aria-hidden="true" />
+        {/* The handles sit inside the orb, so a route leaves the body itself
+            and not the label below it. */}
+        <Handle type="target" position={Position.Left} className="uni-handle" />
+        <Handle type="source" position={Position.Right} className="uni-handle" />
       </span>
       <span className="uni-planet-label">
         <strong>{planet.name}</strong>
@@ -49,9 +64,9 @@ export function UniversePlanetNode({ data, selected }: NodeProps<UniverseFlowNod
           {agentLabel}
           {roleLabel ? ' · ' + roleLabel : ''}
         </small>
+        <span className="uni-planet-status">{planetStatusLabels[status]}</span>
+        <span className="uni-planet-goal">{planet.goal ?? ''}</span>
       </span>
-      <Handle type="target" position={Position.Left} className="uni-handle" />
-      <Handle type="source" position={Position.Right} className="uni-handle" />
     </div>
   )
 }

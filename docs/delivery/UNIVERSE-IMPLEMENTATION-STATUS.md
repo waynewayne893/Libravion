@@ -21,7 +21,7 @@
 | 0 | 基线、worktree、复用登记、状态文档 | 完成 | 本文件 |
 | 1 | model / validation / store + 数据结构测试 | 完成 | `universe-model.test.mjs` 12/12；`tsc --noEmit` 通过 |
 | 2 | 自由画布（React Flow）+ Planet/Route 交互 | 完成 | `universe-layout.test.mjs` + `universe-store.test.mjs` 11/11；内置浏览器实测 |
-| 3 | 2.5D 视觉层（CSS/SVG 球体、曲线路由、主题） | 进行中 | 球体、曲线路由与主题变量已就位，待做视觉打磨与浅色主题核验 |
+| 3 | 2.5D 视觉层（CSS/SVG 球体、曲线路由、主题） | 完成 | 内置浏览器实测：暗/亮主题、语义缩放、减少动态效果、路线类型区分；Universe 定向测试 24/24 通过 |
 | 4 | Space 管理与带版本本地持久化 | 未开始 | |
 | 5 | Agent 详情与 Command Center | 未开始 | |
 | 6 | 真实工作流 / 会话 / fixture 适配层 | 部分 | 适配层契约与演示适配器已就绪，真实工作流读取待接线 |
@@ -46,12 +46,30 @@
 - `src/universe/Universe.tsx`：模块组合根，负责 store、适配层投影与画布接线。
 - `src/universe/SpaceManager.tsx` / `Inspector.tsx`：空间列表与选中详情。
 - `src/universe/universe.css`：延续 Meridian 设计变量的空间样式。
-- `src/types/xyflow-react.d.ts`：按需扩展 React Flow 类型适配层（新增 Changeset、useNodesState/useEdgesState、路径与边组件），保持严格类型检查，未使用 `skipLibCheck`。
+- `src/types/xyflow-react.d.ts`：按需扩展 React Flow 类型适配层（新增 Changeset、useNodesState/useEdgesState、路径与边组件、useViewport），保持严格类型检查，未使用 `skipLibCheck`。
+
+### Step 3 · 2.5D 视觉层
+
+- `src/universe/Planet.tsx`：实例由受光球体、晨昏线、高光、大气辉光、地面投影与倾斜轨道环组成；轨道环颜色取自宿主投影的状态，运行态有一道沿轨移动的光弧；实例下方是状态胶囊（未连接/等待/运行中/等待确认/已完成/失败/已停止/状态未知），胶囊与目标行属于语义缩放的可读层级。
+- `src/universe/Route.tsx`：连线是「形状＝类型、颜色＝状态」——依赖为实线加实心箭头、交接为虚线加折角箭头、引用为点线加圆点；颜色取自宿主投影的连线状态（计划中/等待上游/传递中/已完成/已阻塞/状态未知），活跃连线带辉光与流动虚线；18 个箭头标记按类型与状态组合生成，箭头永远与线同色同形。
+- `src/universe/SpaceCanvas.tsx`：`useViewport` 读取缩放并写入画布的 `data-zoom`，语义缩放只切换样式、不触发实例重绘；`reducedMotion` 由真实运行时开关驱动，关闭轨道与连线的位移动画并让聚焦瞬时到位。
+- `src/universe/universe.css`：延续 Meridian 设计变量，追加深度层（暗色渐晕、浅色纸面渐晕）、球体与轨道样式、路线类型与状态样式、语义缩放规则与减少动态效果规则。
+- 演示数据（`adapters/fixture.ts`）现在与真实适配器同义：连线状态由它所送达的实例状态推导，样例依次呈现未连接、已完成、运行中、计划中四种状态与三种连线类型。
+
+### Step 4 · 待开始
+
 
 ## 验证记录
 
 - 内置浏览器（`http://127.0.0.1:5201/harness/universe.html`，合成数据、无宿主、无账户）：渲染 4 实例 3 连线；选中实例后详情面板显示 Agent、角色、状态与会话绑定；自动布局后依赖链按左右排列；拖动实例位置持久化；从把手连线后连线数 3 → 4；删除实例后实例 4 → 3 且相关连线一并清理；控制台无错误。
 - 界面表现为演示模式时，顶部明确标注“演示数据：状态来自本地样例，不代表真实运行”。
+- Step 3 视觉核验（后台内置浏览器，`http://127.0.0.1:5201/harness/universe.html`，合成数据、无宿主、无账户）：暗色主题下渲染 4 实例 3 连线，球体受光、大气辉光、地面投影与倾斜轨道环均可见；运行态实例轨道出现移动光弧，已完成实例轨道转为绿色；依赖线为实线实心箭头（已完成、绿色），交接线为虚线折角箭头（传递中、蓝色并带流动虚线），引用线为点线圆点箭头（计划中、灰色）；三种连线标签落在各自连线上。
+- 浅色主题（`:root[data-theme='light']`）实测：纸面画布、球体阴影转为纸面投影、大气辉光减弱，状态胶囊与轨道颜色保持可读。
+- 语义缩放实测：缩放 0.85 时状态胶囊与副标题可见、目标行隐藏；缩放 < 0.55（far）时副标题、状态胶囊与连线标签隐藏，仅保留实例名与轨道；缩放 ≥ 1（near）时目标行出现。
+- 减少动态效果实测：画布带 `is-reduced-motion` 时轨道光弧与流动连线的 `animation-name` 由 `uni-orbit`/`uni-flow-12` 变为 `none`，状态颜色与文案不变；`prefers-reduced-motion: reduce` 媒体查询同样生效。
+- 控制台无错误、无警告；`tsc --noEmit` 通过；桌面全量 node 测试 856/856 通过。
+- 已修复的缺陷：连线标签缺少绝对定位，三条标签叠在画布左上角（已在浏览器截图中发现并修正）。
+
 
 ## 边界
 

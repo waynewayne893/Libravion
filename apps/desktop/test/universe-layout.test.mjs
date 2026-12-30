@@ -75,6 +75,21 @@ test('the state of a route follows the instance it delivers to', () => {
   assert.equal(routeStatusFromPlanetStatus(undefined), 'planned')
 })
 
+test('a sample route follows the instance it delivers to', async () => {
+  const adapter = createFixtureAdapter()
+  const base = createSpace({ id: 'space-1', name: '空间' })
+  const planets = [
+    createPlanet({ id: 'planet-1', agent: 'codex', name: '一' }),
+    createPlanet({ id: 'planet-2', agent: 'codex', name: '二', sessionId: 'demo-session-2' }),
+  ]
+  const routes = [
+    createRoute({ id: 'route-1', sourcePlanetId: 'planet-1', targetPlanetId: 'planet-2', kind: 'handoff' }),
+  ]
+  const projection = await adapter.project({ ...base, planets, routes }, 1)
+  assert.equal(projection.planets['planet-2'], 'done')
+  assert.equal(projection.routes['route-1'], 'done')
+});
+
 test('the demonstration adapter marks itself and never claims a real run', async () => {
   const adapter = createFixtureAdapter()
   const projection = await adapter.project(space(3), 1)
