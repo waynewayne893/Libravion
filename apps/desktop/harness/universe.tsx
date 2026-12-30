@@ -107,6 +107,10 @@ function Harness() {
             const node = document.getElementById('notice')
             if (node) node.textContent = message
           }}
+          onOpenSession={(sessionId) => {
+            const node = document.getElementById('notice')
+            if (node) node.textContent = '打开会话：' + sessionId
+          }}
         />
       </div>
     </div>

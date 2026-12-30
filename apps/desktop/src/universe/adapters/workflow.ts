@@ -6,6 +6,7 @@
 // and with the human.
 
 import type { PlanetStatus, RouteStatus, Space } from '../model.ts'
+import type { SharedContextProjection } from '../sharedContext.ts'
 
 export type UniverseProjection = {
   // live means the state comes from the host, fixture means demonstration data.
@@ -13,6 +14,9 @@ export type UniverseProjection = {
   planets: Record<string, PlanetStatus>
   routes: Record<string, RouteStatus>
   note: string | null
+  // The shared context of the project, as the host reports it. Null when the
+  // host has not reported any context at all.
+  context?: SharedContextProjection | null
 }
 
 export type UniverseAdapter = {

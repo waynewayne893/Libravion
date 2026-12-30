@@ -11,6 +11,7 @@ import { AGENT_DISPLAY_NAMES } from '../agentCapability.ts'
 import { SpaceCanvas } from './SpaceCanvas'
 import { SpaceManager } from './SpaceManager'
 import { Inspector } from './Inspector'
+import { CommandCenter } from './CommandCenter'
 import { autoLayout } from './layout.ts'
 import { activeSpace, createUniverseStore, type UniverseStore } from './store.ts'
 import type { PlanetStatus, RouteKind, RouteStatus, UniverseDocument } from './model.ts'
@@ -22,6 +23,7 @@ import {
   type UniverseLoadResult,
   type UniverseStorage,
 } from './persistence.ts'
+import type { SharedContextProjection } from './sharedContext.ts'
 import './universe.css'
 
 export type UniverseViewProps = {
@@ -85,6 +87,8 @@ export function UniverseView({
   const space = activeSpace(runtime)
   const [statuses, setStatuses] = useState<Record<string, PlanetStatus>>({})
   const [routeStatuses, setRouteStatuses] = useState<Record<string, RouteStatus>>({})
+  const [context, setContext] = useState<SharedContextProjection | null>(null)
+  const [panel, setPanel] = useState<'inspector' | 'command'>('inspector')
   const [mode, setMode] = useState<'live' | 'fixture'>('live')
   const [note, setNote] = useState<string | null>(null)
   const [connectKind, setConnectKind] = useState<RouteKind>('handoff')
@@ -136,6 +140,7 @@ export function UniverseView({
     if (!space) {
       setStatuses({})
       setRouteStatuses({})
+      setContext(null)
       return
     }
     void reader.project(space, projectId).then((projection) => {
@@ -144,6 +149,7 @@ export function UniverseView({
       setRouteStatuses(projection.routes)
       setMode(projection.mode)
       setNote(projection.note)
+      setContext(projection.context ?? null)
     })
     return () => {
       stale = true
@@ -225,6 +231,16 @@ export function UniverseView({
     if (!runtime.selectedPlanetId) return
     setFocusRequest((current) => ({ id: runtime.selectedPlanetId!, nonce: (current?.nonce ?? 0) + 1 }))
   }, [runtime.selectedPlanetId])
+
+  // The command center points at an instance: it selects it and brings the
+  // canvas to it.
+  const focusPlanet = useCallback(
+    (planetId: string) => {
+      dispatch({ type: 'select/planet', id: planetId })
+      setFocusRequest((current) => ({ id: planetId, nonce: (current?.nonce ?? 0) + 1 }))
+    },
+    [dispatch],
+  )
 
   if (!space) {
     return (
@@ -333,6 +349,25 @@ export function UniverseView({
                     : '尚未保存'}
             </span>
           )}
+          <span className="universe-sep" />
+          <button
+            tabIndex={0}
+            type="button"
+            className="uni-button is-toggle"
+            aria-pressed={panel === 'inspector'}
+            onClick={() => setPanel('inspector')}
+          >
+            详情
+          </button>
+          <button
+            tabIndex={0}
+            type="button"
+            className="uni-button is-toggle"
+            aria-pressed={panel === 'command'}
+            onClick={() => setPanel('command')}
+          >
+            指挥中心
+          </button>
         </div>
       </header>
       {notice && (
@@ -377,18 +412,28 @@ export function UniverseView({
           onRemoveRoutes={onRemoveRoutes}
           onViewportChange={onViewportChange}
         />
-        <Inspector
-          runtime={runtime}
-          space={space}
-          statuses={statuses}
-          routeStatuses={routeStatuses}
-          onOpenSession={onOpenSession}
-          onRenamePlanet={(id, name) => dispatch({ type: 'planet/update', id, patch: { name } })}
-          onSetRole={(id, role) => dispatch({ type: 'planet/update', id, patch: { role } })}
-          onSetGoal={(id, goal) => dispatch({ type: 'planet/update', id, patch: { goal } })}
-          onRemovePlanet={(id) => dispatch({ type: 'planet/remove', id })}
-          onRemoveRoute={(id) => dispatch({ type: 'route/remove', id })}
-        />
+        {panel === 'command' ? (
+          <CommandCenter
+            space={space}
+            statuses={statuses}
+            context={context}
+            onOpenSession={onOpenSession}
+            onFocus={focusPlanet}
+          />
+        ) : (
+          <Inspector
+            runtime={runtime}
+            space={space}
+            statuses={statuses}
+            routeStatuses={routeStatuses}
+            onOpenSession={onOpenSession}
+            onRenamePlanet={(id, name) => dispatch({ type: 'planet/update', id, patch: { name } })}
+            onSetRole={(id, role) => dispatch({ type: 'planet/update', id, patch: { role } })}
+            onSetGoal={(id, goal) => dispatch({ type: 'planet/update', id, patch: { goal } })}
+            onRemovePlanet={(id) => dispatch({ type: 'planet/remove', id })}
+            onRemoveRoute={(id) => dispatch({ type: 'route/remove', id })}
+          />
+        )}
       </div>
       <footer className="universe-foot">
         <span>{projectName ?? '未绑定项目'}</span>

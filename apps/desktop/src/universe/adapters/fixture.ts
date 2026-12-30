@@ -29,6 +29,32 @@ export function fixtureProjection(space: Space): UniverseProjection {
     planets,
     routes,
     note: '演示数据：状态来自本地样例，不代表真实运行。',
+    context: {
+      entries: [
+        {
+          id: 'context-1',
+          category: 'goal',
+          label: '目标与背景',
+          body: '把协作空间做成可观察、可恢复的 2.5D 视图。',
+          updatedAt: null,
+        },
+        {
+          id: 'context-2',
+          category: 'decision',
+          label: '已确认决策',
+          body: '运行状态只做投影，绝不写入空间；空间只保存布局。',
+          updatedAt: null,
+        },
+        {
+          id: 'context-3',
+          category: 'next',
+          label: '下一步',
+          body: '接通真实工作流的只读投影，再做跨空间模板。',
+          updatedAt: null,
+        },
+      ],
+      note: '演示数据：共享上下文来自本地样例。',
+    },
   }
 }
 

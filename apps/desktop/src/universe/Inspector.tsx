@@ -88,6 +88,20 @@ export function Inspector({
                 <span className="uni-detail-muted">未连接</span>
               )}
             </dd>
+            {planet.nodeId && (
+              <>
+                <dt>工作流节点</dt>
+                <dd>{planet.nodeId}</dd>
+              </>
+            )}
+            {space.workflow && (
+              <>
+                <dt>工作流</dt>
+                <dd>
+                  项目 {space.workflow.projectId} · 流程 {space.workflow.flowId}
+                </dd>
+              </>
+            )}
           </dl>
           <label className="uni-field">
             名称
