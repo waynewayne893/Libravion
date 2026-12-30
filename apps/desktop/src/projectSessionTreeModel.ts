@@ -31,6 +31,6 @@ export function sessionBranches(projects: readonly SearchProject[], sessions: re
   const roots: { id: number | null; name: string; archived?: boolean }[] = [{ id: null, name: '独立会话' }, ...projects]
   // A partial project snapshot must not turn an orphan into a personal chat.
   const known = new Set(roots.map(row => row.id))
-  for (const id of branches.keys()) if (!known.has(id)) roots.push({ id, name: '项目暂不可用' })
+  for (const id of branches.keys()) if (!known.has(id)) roots.push({ id, name: '未知项目' })
   return roots.map(root => ({ ...root, available: known.has(root.id), rows: branches.get(root.id) ?? [] }))
 }

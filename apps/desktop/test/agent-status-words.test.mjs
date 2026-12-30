@@ -64,7 +64,7 @@ test('no surface reintroduces a second word for the same fact', () => {
   const legacy = [
     '已断开', '状态待核对', '连接待核对', '授权待核验', '对话未启用', '本机已授权 · 可连接',
     '未确认连接', '连接中', '连接待确认', '待核验', '连接未开放', '已握手', '未确认独立连接',
-    '检查中', '尚未登录', '连接受限',
+    '检查中', '尚未登录', '连接受限', '项目暂不可用',
   ]
   const dir = fileURLToPath(new URL('../src/', import.meta.url))
   const offenders = []
