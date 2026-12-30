@@ -1,0 +1,197 @@
+{
+  "schema_version": 1,
+  "task_id": "waynewayne893/Libravion#49",
+  "stage": "macOS delivery",
+  "attempt": 2,
+  "input_commit_sha": "efaf2e1cfc79b86dc90578401bba05f5823ff3c2",
+  "candidate_commit_sha": "0e844a20d688ccc15554d9b51e0cad4a2e2c6375",
+  "candidate_tree": "ade71ba4c47339f69e97cad995712957071fe241",
+  "run_inputs": {
+    "task": "LIBRAVION-MACOS-PERSONAL-DELIVERY-001",
+    "branch": "kody1126/Libravion:collab/macos-personal-delivery-001",
+    "windows_ref": "v0.2.0-preview.4",
+    "windows_sha": "154531891f9315f202c07b4da9b678766adb4a6d",
+    "platform": "macOS arm64",
+    "build": "release",
+    "version": "0.2.0-preview.4",
+    "bundle_version": 285,
+    "app_identifier": "com.libravion.desktop.personal",
+    "locked_deps": true,
+    "release_tests_no_provider": true,
+    "first_use_fixture": "Temporary private profile with no opt-in, additional veto at 1024. Any provider or login start aborts the test.",
+    "live_model_requests": 0,
+    "account_login": false,
+    "other_agents_started": false,
+    "live_github_mcp_tests": false,
+    "gatekeeper": "assessments enabled",
+    "public_release": false,
+    "hosted_ci": false,
+    "previous_local_application_preserved": true,
+    "unauthorized_gates_unchanged": [
+      "B2",
+      "PTY",
+      "Stage 03–05",
+      "AUTH-B3 REJECTED",
+      "AUTH-B4-T1A HOLD"
+    ],
+    "provider_launches": 0,
+    "previous_delivery_sha": "9ece1bed07cbdfa4dc74e3cefe8189972a2472b5"
+  },
+  "executor": "Kody · local Apple Silicon / Codex",
+  "authorization": {
+    "level": "R2",
+    "scope": "本机 Mac 增量整改、独立工作树、验证、已有个人 Fork 分支快进、#49 回执及保留旧版的可逆安装。未复用历史 Provider 探针许可。未授权登录、发送、解除门禁、合并或发布。",
+    "ref": "https://github.com/waynewayne893/Libravion/issues/49#issuecomment-8113021370"
+  },
+  "criteria_ref": "https://github.com/waynewayne893/Libravion/issues/49#issuecomment-8111344403",
+  "runs": [],
+  "run_note": "Local commands have no hosted run ID. The issue receipt pins the evidence commit. Download individual raw files for SHA-256 comparisons.",
+  "artifacts": [
+    {
+      "url": "https://github.com/kody1126/Libravion/blob/collab/macos-personal-delivery-001/docs/delivery/macos-personal-002/BUILD-RECEIPT.md",
+      "sha256": "8afe3c24a1917b3d52c30a328823e22adc88dc7252d730496975c447cf0c5f56"
+    },
+    {
+      "url": "https://github.com/kody1126/Libravion/blob/collab/macos-personal-delivery-001/docs/delivery/macos-personal-002/KNOWN-LIMITATIONS.md",
+      "sha256": "af387ad160fe9578a965c6f9448feb11361021fdb5248b49c3a75cf21f1b03a7"
+    },
+    {
+      "url": "https://github.com/kody1126/Libravion/blob/collab/macos-personal-delivery-001/docs/delivery/macos-personal-002/RELEASE-NOTES.md",
+      "sha256": "6c552b89235e2a9e6143c655c2b3bef97af66138db2f49a32e1272b4fe6851bd"
+    },
+    {
+      "url": "https://github.com/kody1126/Libravion/blob/collab/macos-personal-delivery-001/docs/delivery/macos-personal-002/SHA256SUMS.txt",
+      "sha256": "2889c40a559a0728879a3794bf4b44c270e96440ec548d9a63fe85071331e25e"
+    },
+    {
+      "url": "https://github.com/kody1126/Libravion/blob/collab/macos-personal-delivery-001/docs/delivery/macos-personal-002/WINDOWS-MACOS-FEATURE-PARITY.md",
+      "sha256": "779b675c2f333d3ab2ad3f2d22debe31888a0582b4a40303cd9b370daddcef13"
+    },
+    {
+      "url": "https://github.com/kody1126/Libravion/blob/collab/macos-personal-delivery-001/docs/delivery/macos-personal-002/changes.tsv",
+      "sha256": "d257075be638f84b3b3143ecb0009aec8efcb043bfbe8b25f31a00c0a0f6cdd1"
+    },
+    {
+      "url": "https://github.com/kody1126/Libravion/blob/collab/macos-personal-delivery-001/docs/delivery/macos-personal-002/checks.log",
+      "sha256": "8b8c0c3309442a6856ea51d65d8d6c2be6ea4f4b4889875974eccb5b5fb1b889"
+    }
+  ],
+  "local_artifacts": [
+    {
+      "name": "Libravion-macOS-arm64.dmg",
+      "bytes": 184101893,
+      "sha256": "9a235834550ae66c6999d185f7ec1568237b8a9262d145d6224c3c6f2e6f9153"
+    },
+    {
+      "name": "Libravion-Codex-0.179.0-arm64.pkg",
+      "bytes": 175898793,
+      "sha256": "40b3be8fc6856af6c636d97a39ace43fcb347af22d5551205156d69e34152fe9"
+    },
+    {
+      "name": "Libravion.app/Contents/MacOS/Libravion",
+      "bytes": 18377984,
+      "sha256": "2be7e3106628d74d56045c2605fc9170b1488fef895db5b016bbb8b5142fcf64"
+    }
+  ],
+  "evidence": {
+    "checks": "checks.log",
+    "scope": "WINDOWS-MACOS-FEATURE-PARITY.md",
+    "commands": "BUILD-RECEIPT.md",
+    "file_list": "changes.tsv",
+    "public_artifact_note": "No binaries, private inventory, screenshots, credentials, databases or raw logs uploaded. The receipt pins the file set by commit.",
+    "process": {
+      "authorized_probe_count": 0,
+      "provider_starts": 0,
+      "login_attempts": 0,
+      "turns_sent": 0,
+      "package_check": "native verified, static signature and SHA-256 checked",
+      "prior_evidence": "https://github.com/kody1126/Libravion/blob/9ece1bed07cbdfa4dc74e3cefe8189972a2472b5/docs/delivery/macos-personal/BUILD-RECEIPT.md"
+    },
+    "tests": {
+      "rust": {
+        "passed": 625,
+        "failed": 0,
+        "ignored": 6
+      },
+      "rust_pinned_recheck": 3,
+      "separately_run_ignored_on_candidate": [
+        "mac_environment::tests::mac_local_inventory_read_only",
+        "project_folder::tests::macos_explicit_local_git_project_reopens_in_scratch_workspace"
+      ],
+      "frontend": {
+        "passed": 410,
+        "failed": 0
+      },
+      "desktop_config": {
+        "passed": 3,
+        "failed": 0
+      },
+      "first_connection_simulations_included": 8,
+      "instrumented_native_rounds": 3,
+      "first_use_guarded_runs": 3,
+      "viewports": [
+        [
+          800,
+          560
+        ],
+        [
+          1024,
+          720
+        ],
+        [
+          1280,
+          720
+        ]
+      ],
+      "installed_release_launches_scratch": 2,
+      "staging_release_launches_scratch": 2,
+      "windows": "x86_64-pc-windows-gnullvm cargo check only"
+    },
+    "exit_codes": {
+      "candidate-node": 0,
+      "native-regression": 0,
+      "win-cross1": 0,
+      "release-0e844a20d6": 0,
+      "verify-dmg-0e844a20d6": 0,
+      "scratch-0e844a20d6": 0,
+      "offline-0e844a20d6": 0,
+      "panel-0e844a20d6": 0,
+      "inventory-0e844a20d6": 0,
+      "inventory-native-0e844a20d6": 0,
+      "codex-sign-0e844a20d6": 0,
+      "preinstall-0e844a20d6": 0,
+      "install-0e844a20d6": 0,
+      "installed-launch-0e844a20d6": 0,
+      "installed-check-0e844a20d6": 0,
+      "pinned-node-0e844a20d6": 0,
+      "pinned-rust-0e844a20d6": 0,
+      "project-0e844a20d6": 0
+    },
+    "precommit_failures": {
+      "initial-node2": 1,
+      "ux-build2": 2,
+      "build6": 2,
+      "firstconn1": 1,
+      "node-regression1": 1,
+      "node-regression3": 1,
+      "ui-panel1": 1,
+      "ui-panel2": 1
+    },
+    "environment_difference": "Sandbox inventory returned rejected despite exit 0. Native inventory, signed CLI file checks and guarded settings window confirmed the fixed package. See BUILD-RECEIPT.md."
+  },
+  "status": {
+    "execution": "blocked",
+    "review": "pending",
+    "acceptance": "pending"
+  },
+  "goal_status": "BLOCKED",
+  "review_ref": null,
+  "acceptance_ref": null,
+  "failure": {
+    "reason": "Windows ACP candidates lack admitted macOS process control, authentication and account evidence. No trusted Darwin update release, Google desktop client or notarized distribution. Real interaction acceptance remains with Human.",
+    "evidence_url": "https://github.com/kody1126/Libravion/blob/collab/macos-personal-delivery-001/docs/delivery/macos-personal-002/KNOWN-LIMITATIONS.md",
+    "last_known_state": "Local ARM64 build 285 installed. Prior application retained. Reopened twice from Applications with fresh scratch data and NO_PROVIDER. No real requests, account access or user database changes.",
+    "takeover_owner": "Kody for engineering after prerequisites, Asuka for independent review, Human for account consent and live acceptance."
+  },
+  "input_tree": "df8f8714aabac31949948941a7f386d9871e896b"
+}

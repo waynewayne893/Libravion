@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "task_id": "waynewayne893/Libravion#36",
+  "stage": "cloud-closure",
+  "attempt": 2,
+  "task": "LIBRAVION-STAGE01-CODEX-CLOSURE-001",
+  "scope": "F-02 startup recovery only",
+  "input_commit_sha": "eb95a70fb836c3f370689fd4563a44165c87eb83",
+  "candidate_commit_sha": null,
+  "candidate_binding": "The single commit introducing this receipt on codex/stage01-final-closure-001. Full commit SHA and tree are recorded externally in the #36 handoff to avoid a self-reference.",
+  "source_blob": "b15b71cf708200b470eeffeaa2031e379665dee8",
+  "executor": "Codex / macOS 27.3.1 / ARM64",
+  "data_class": "synthetic fixtures",
+  "authorization": {
+    "level": "R2",
+    "scope": "Human-directed F-02 continuation on the existing task branch, offline validation and #36 handoff to Asuka only",
+    "ref": "https://github.com/waynewayne893/Libravion/issues/36#issuecomment-8090978258"
+  },
+  "criteria_ref": "https://github.com/waynewayne893/Libravion/issues/36#issuecomment-8090660034",
+  "runs": [],
+  "local_results": {
+    "control": "test result: FAILED. 1 passed; 10 failed; 0 ignored; 0 measured; 575 filtered out; finished in 0.89s",
+    "targeted": "test result: ok. 43 passed; 0 failed; 0 ignored; 0 measured; 543 filtered out; finished in 2.61s",
+    "parallel": "test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 575 filtered out; finished in 0.96s",
+    "rust": "test result: FAILED. 547 passed; 36 failed; 3 ignored; 0 measured; 0 filtered out; finished in 582.57s",
+    "synthetic": "test result: ok. 36 passed; 0 failed; 0 ignored; 0 measured; 550 filtered out; finished in 1.84s"
+  },
+  "notes": [
+    "Control includes only the test module and first_open seam on the input. Control failures are expected.",
+    "The GUI-only veto blocked synthetic tests during the first full Rust run. The 36 exact failures passed in an isolated sandbox without the GUI override. 583 distinct passes across configurations, not a single green run. 3 ignored.",
+    "Automatic review rejected an unrestricted full-suite retry outside the sandbox due to possible real provider or authentication activity. It did not execute.",
+    "Native sysctl tests used temporary fixtures with a synthetic prior boot. No actual reboot or real provider launch."
+  ],
+  "artifacts": [
+    {
+      "path": "apps/desktop/src-tauri/src/updates.rs",
+      "sha256": "f187569123058c60233529c8901ebd64dbf1d58806154a91985e624b22efae7a"
+    },
+    {
+      "path": "docs/delivery/evidence/stage01-codex-closure-001/f02-mac/gates.txt",
+      "sha256": "1a890cb2bcb856991bb4f2378aac845922b35059d652887045f600694fa83780"
+    }
+  ],
+  "status": {
+    "execution": "succeeded",
+    "review": "pending",
+    "acceptance": "pending"
+  },
+  "review_ref": null,
+  "acceptance_ref": null,
+  "failure": null,
+  "limits": [
+    "Point-in-time checks, no continuous lock across recovery",
+    "No actual reboot, Windows qualification, G1/G2, WebView or package validation",
+    "AUTH-B3 REJECTED",
+    "AUTH-B4-T1A HOLD",
+    "Mac package HOLD"
+  ]
+}

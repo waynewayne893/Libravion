@@ -1,0 +1,92 @@
+name: Track A isolated Windows Setup upgrade
+on:
+  push:
+    branches: [dot/track-a-unified-review-ci]
+    paths:
+      - '.github/workflows/track-a-isolated-setup-upgrade.yml'
+permissions:
+  actions: read
+  contents: read
+jobs:
+  upgrade:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Install exact Preview.1 and upgrade to Preview.3 in the same directory
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:GITHUB_REPOSITORY -cne 'waynewayne893/Libravion' -or $env:GITHUB_REF -cne 'refs/heads/dot/track-a-unified-review-ci' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted') { throw 'Disposable hosted Windows runner only' }
+          $root = Join-Path $env:RUNNER_TEMP ('lv-cover-' + [guid]::NewGuid().ToString('N'))
+          $dest = Join-Path $root 'program'
+          if ($dest -match '\s') { throw 'Setup destination must have no spaces for NSIS /D' }
+          New-Item -ItemType Directory -Path $root | Out-Null
+          $env:LIBRAVION_GUI_NO_PROVIDER = '1'
+          $env:LIBRAVION_DATA_ROOT = Join-Path $root 'app-data'
+          $db = Join-Path $env:LIBRAVION_DATA_ROOT 'workspace-v1/workspace.sqlite3'
+          $exe = Join-Path $dest 'Libravion.exe'
+          $seed = Join-Path $root 'fixture.py'
+          @'
+          import sqlite3, sys
+          from pathlib import Path
+          mode, db = sys.argv[1:]
+          assert Path(db).is_file(), "application did not create database"
+          with sqlite3.connect(db, timeout=5) as con:
+              assert con.execute("PRAGMA quick_check").fetchone() == ("ok",)
+              assert con.execute("PRAGMA user_version").fetchone()[0] > 0
+              if mode == "seed":
+                  con.execute("INSERT INTO projects(id,name) VALUES (7001,'Overlay fixture project')")
+                  con.executemany("INSERT INTO sessions(id,project,name) VALUES (?,7001,?)", [(7002,'Overlay fixture A'),(7003,'Overlay fixture B')])
+              expected = [(7002, 'Overlay fixture project', 'Overlay fixture A'),(7003, 'Overlay fixture project', 'Overlay fixture B')]
+              actual = con.execute("SELECT s.id,p.name,s.name FROM sessions s JOIN projects p ON p.id=s.project WHERE p.id=7001 ORDER BY s.id").fetchall()
+              assert actual == expected, actual
+          print("SQLite checked: 1 synthetic project, 2 synthetic sessions;", mode)
+          '@ | Set-Content -LiteralPath $seed -Encoding utf8
+          function Get-Setup($run, $version, $sha) {
+            $out = Join-Path $root $version
+            gh run download $run -R $env:GITHUB_REPOSITORY --name libravion-preview-offline-signing-input --dir $out | Out-Host
+            if ($LASTEXITCODE) { throw "Artifact download failed for $version" }
+            $file = Join-Path $out "Libravion_${version}_x64-setup.exe"
+            if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne $sha) { throw "Setup checksum mismatch for $version" }
+            return $file
+          }
+          function Install-Setup($file, $version) {
+            $process = Start-Process -FilePath $file -ArgumentList @('/S',"/D=$dest") -Wait -WindowStyle Hidden -PassThru
+            if ($process.ExitCode -ne 0) { throw "NSIS failed: $($process.ExitCode)" }
+            if (!(Test-Path -LiteralPath $exe -PathType Leaf)) { throw 'Setup did not use the isolated installation path' }
+            $actual = (Get-Item -LiteralPath $exe).VersionInfo.ProductVersion
+            if ($actual -cne $version) { throw "Expected $version at same path; found $actual" }
+            "Install at same isolated path: $actual"
+          }
+          function Start-Verify-Close($mode) {
+            $p = Start-Process -FilePath $exe -WorkingDirectory $dest -WindowStyle Hidden -PassThru
+            try {
+              $limit = [DateTime]::UtcNow.AddSeconds(45)
+              do {
+                Start-Sleep -Milliseconds 400
+                $p.Refresh()
+                if ($p.HasExited) { throw "Libravion exited before verification: $($p.ExitCode)" }
+              } until (((Test-Path -LiteralPath $db) -and $p.MainWindowHandle -ne [IntPtr]::Zero) -or [DateTime]::UtcNow -ge $limit)
+              if ($p.MainWindowHandle -eq [IntPtr]::Zero) {
+                # Hosted runners can launch a usable native backend without exposing a main-window handle.
+                if (!(Test-Path -LiteralPath $db)) { throw 'Installed application did not initialize its isolated database' }
+              }
+            } finally {
+              if (!$p.HasExited -and (!$p.CloseMainWindow() -or !$p.WaitForExit(15000))) {
+                throw 'Isolated app did not exit cleanly; not opening database'
+              }
+            }
+            if ($p.ExitCode -ne 0) { throw "App exited with $($p.ExitCode)" }
+            # The live app owns an exclusive SQLite connection. Inspect only after clean exit.
+            & python $seed $mode $db
+            if ($LASTEXITCODE) { throw "Persistence check failed: $mode" }
+          }
+          $one = Get-Setup 50635091265 '0.2.0-preview.1' '8bf735fc9d97780e7024a0647a31b5ddc89d78059efede08d4a939864b0625ab'
+          $three = Get-Setup 50643287377 '0.2.0-preview.3' 'e484396f5dd0a87a8dd630930006c8953cc054228f5209258ea32c0127b6bdaf'
+          Install-Setup $one '0.2.0-preview.1'
+          Start-Verify-Close 'seed'
+          Install-Setup $three '0.2.0-preview.3'
+          Start-Verify-Close 'after'
+          'PASS: exact NSIS installers, same application path, original project and two sessions readable after launching Preview.3.'

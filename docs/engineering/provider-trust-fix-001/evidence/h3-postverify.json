@@ -1,0 +1,95 @@
+{
+  "allGatesPassed": true,
+  "approval": {
+    "approvedAt": 1798113075,
+    "approver": "h3-human:LIBRAVION-H3-PROVIDER-ADMISSION-001",
+    "approverIsHuman": true,
+    "count": 1,
+    "pinIsPolicy3": true,
+    "pinSha256": "<CURRENT_POLICY3_PIN_SHA256_REDACTED>",
+    "rows": [
+      [
+        1,
+        "<CURRENT_POLICY3_PIN_SHA256_REDACTED>",
+        1798113075,
+        "h3-human:LIBRAVION-H3-PROVIDER-ADMISSION-001"
+      ]
+    ]
+  },
+  "archivedHistoricalApproval": {
+    "approvedAt": 1798079086,
+    "approver": "h2-auth-diagnostic",
+    "fileMode": "0o600",
+    "matchesPolicy2": true,
+    "pinSha256": "<STORED_POLICY2_PIN_SHA256_REDACTED>"
+  },
+  "gates": {
+    "P10_approval_is_policy3": true,
+    "P11_approval_is_human_authorised": true,
+    "P12_historical_approval_archived": true,
+    "P13_recovery_history_preserved": true,
+    "P14_no_request_recorded": true,
+    "P15_no_provider_process": true,
+    "P16_no_state_lock": true,
+    "P1_ledger_matches_post_run": true,
+    "P2_ledger_unchanged_by_check": true,
+    "P3_integrity_ok": true,
+    "P4_generation1_history_preserved": true,
+    "P5_generation1_pin_untouched": true,
+    "P6_generation2_is_policy3": true,
+    "P7_generation2_quarantined": true,
+    "P8_generation2_descendants_unknown": true,
+    "P9_scope_unchanged": true
+  },
+  "generation1": {
+    "descendants": "UNKNOWN",
+    "generation": 1,
+    "grp": "EMPTY_OBSERVED",
+    "historyPreserved": true,
+    "lease": "RECOVERED_BY_VERIFIED_REBOOT",
+    "pinSha256": "<STORED_POLICY2_PIN_SHA256_REDACTED>",
+    "pinUnchangedPolicy2": true,
+    "pipes": 1,
+    "reason": "HELPER_SCOPE_UNCONFIRMED",
+    "root": "WAIT:0"
+  },
+  "generation2": {
+    "descendants": "UNKNOWN",
+    "descendantsUnknown": true,
+    "generation": 2,
+    "grp": "EMPTY_OBSERVED",
+    "lease": "QUARANTINED",
+    "pinIsPolicy3": true,
+    "pinSha256": "<CURRENT_POLICY3_PIN_SHA256_REDACTED>",
+    "pipes": 1,
+    "quarantined": true,
+    "reason": "HELPER_SCOPE_UNCONFIRMED",
+    "root": "WAIT:0",
+    "scopeSha256": "<SCOPE_SHA256_REDACTED>",
+    "scopeUnchanged": true
+  },
+  "ledger": {
+    "integrity": "ok",
+    "matchesPostRun": true,
+    "requestCount": 0,
+    "requestCountPerGeneration": [],
+    "sha256": "<POST_SESSION_LEDGER_SHA256_REDACTED>",
+    "sha256After": "<POST_SESSION_LEDGER_SHA256_REDACTED>",
+    "unchanged": true
+  },
+  "phase": "H3-postverify",
+  "process": {
+    "lsofStateDirEmpty": true,
+    "providerProcesses": []
+  },
+  "readOnly": true,
+  "recovery": {
+    "count": 1,
+    "rows": [
+      [
+        1,
+        "<BOOT_UUID_REDACTED>"
+      ]
+    ]
+  }
+}

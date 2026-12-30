@@ -1,0 +1,5 @@
+072baacf359c77509ed3c280884df96fa215ee483e7a71ead57e9406b542f48a  STAGE01-ACCEPTANCE-FIX-001-REPORT.md
+a8b2365f7a98b31883e0566cae6be00e707f15e8345c005603141218af8fae03  evidence/stage01-acceptance-fix-001/f01-f05-verification.txt
+0ca3a5dfad3e975b6b347ebc152067de07e9c080f8762d425f31d62dc0144a4a  evidence/stage01-acceptance-fix-001/gates-and-regression.txt
+cf9f5104557dabf864abda8a18e57d19ad9fc41ddec0f4b40aac7442bc7072ed  evidence/stage01-acceptance-fix-001/native-and-c1-verification.txt
+69f50457a396a499f69df0e6850f16e5ec62742d74613892788c6b691b4a37bd  evidence/stage01-acceptance-fix-001/delivery-package-audit.txt

@@ -1,0 +1,221 @@
+//! Inspect only the local ACP book. Never issue a status, login, reconnect
+//! or agent operation while previewing or reconciling a workflow.
+use super::*;
+use crate::{
+    provider_driver::Provider,
+    workflow::{hash, Admission, Receipt, Send, Target, CHANGED, UNAVAILABLE},
+};
+
+pub(super) fn session<'a>(
+    inner: &'a Inner,
+    project: i64,
+    agent: Provider,
+    id: &str,
+) -> Option<&'a SessionRecord> {
+    if inner.closed || inner.store_error.is_some() {
+        return None;
+    }
+    let key = agent.acp().ok()?.key();
+    let mut records = inner.book.sessions.iter().filter(|s| s.id == id);
+    let row = records.next()?;
+    (records.next().is_none() && row.agent == key && row.project_id == Some(project)).then_some(row)
+}
+
+fn stamp(inner: &Inner, project: i64, agent: Provider, id: &str) -> crate::Result<String> {
+    let row = session(inner, project, agent, id).ok_or(UNAVAILABLE)?;
+    if row.lifecycle().archived || row.selection_drift.is_some() || session_locked(row) {
+        return Err(UNAVAILABLE.into());
+    }
+    let connection = inner.connections.get(&row.agent).ok_or(UNAVAILABLE)?;
+    let native = row.native_session_id.as_ref().ok_or(UNAVAILABLE)?;
+    if connection.blocked || !connection.open.contains(native) {
+        return Err(UNAVAILABLE.into());
+    }
+    super::workflow_barrier::fingerprint(&inner.book, connection.client.runtime_id())
+}
+
+pub(super) fn admit(
+    inner: &Inner,
+    admission: &mut Admission,
+    agent: PreviewAgent,
+    id: &str,
+    request: &str,
+    prompt: &str,
+) -> Result<(), String> {
+    let agent = match agent {
+        PreviewAgent::Dsh => Provider::DeepSeekHarness,
+        PreviewAgent::Antigravity => Provider::Antigravity,
+        PreviewAgent::MiniMaxCode => Provider::MiniMaxCode,
+        PreviewAgent::CursorAgent => return Err(UNAVAILABLE.into()),
+    };
+    let stamp = stamp(inner, admission.project(), agent, id).map_err(|_| UNAVAILABLE)?;
+    admission
+        .admit(Send {
+            agent,
+            session: id,
+            request,
+            prompt,
+            stamp: &stamp,
+        })
+        .map_err(|_| CHANGED.to_owned())
+}
+
+pub(super) fn bound_outcome<'a>(
+    row: &SessionRecord,
+    turn: &'a TurnRecord,
+) -> Option<&'a AcpPromptOutcome> {
+    let outcome = turn.outcome.as_ref()?;
+    let number = turn
+        .request
+        .strip_prefix(&outcome.runtime_id)?
+        .strip_prefix('-')?;
+    (turn.state == "completed"
+        && !outcome.session_id.trim().is_empty()
+        && Some(&outcome.session_id) == row.native_session_id.as_ref()
+        && outcome.request_id == turn.request
+        && !outcome.runtime_id.trim().is_empty()
+        && number
+            .parse::<usize>()
+            .is_ok_and(|n| n > 0 && n.to_string() == number))
+    .then_some(outcome)
+}
+
+pub(super) fn complete_text(turn: &TurnRecord, outcome: &AcpPromptOutcome) -> bool {
+    outcome.business_result == AcpBusinessResult::Text
+        && !turn.cancel_registered
+        && !outcome.permission_requested
+        && !outcome.stop_confirmed
+        && outcome.stop_reason == "end_turn"
+        && !outcome.text.trim().is_empty()
+}
+
+pub(super) fn receipt(inner: &Inner, target: Target<'_>) -> crate::Result<Receipt> {
+    let Some(row) = session(inner, target.project, target.agent, target.session) else {
+        return Ok(Receipt::Unknown);
+    };
+    let mut turns = row
+        .turns
+        .iter()
+        .filter(|turn| turn.request == target.request);
+    let Some(turn) = turns.next() else {
+        return Ok(Receipt::Absent);
+    };
+    if turns.next().is_some() || hash(&turn.prompt)? != target.proof {
+        return Ok(Receipt::Unknown);
+    }
+    if turn.state == "notSent" && turn.outcome.is_none() && !turn.reconciled {
+        return Ok(Receipt::Failed("宿主确认该请求未发出，请核对会话"));
+    }
+    let Some(outcome) = bound_outcome(row, turn) else {
+        return Ok(Receipt::Unknown);
+    };
+    Ok(match outcome.business_result {
+        AcpBusinessResult::Text if turn.cancel_registered || outcome.stop_confirmed => {
+            Receipt::Unknown
+        }
+        AcpBusinessResult::Text if outcome.permission_requested => {
+            Receipt::Failed("工具权限未获批准，请在关联会话中核对并调整目标")
+        }
+        AcpBusinessResult::Text if complete_text(turn, outcome) => {
+            Receipt::Completed(outcome.text.clone())
+        }
+        AcpBusinessResult::Cancelled if !outcome.stop_confirmed => Receipt::Unknown,
+        AcpBusinessResult::Cancelled => Receipt::Failed("关联会话已确认取消"),
+        AcpBusinessResult::Truncated => Receipt::Failed("回复未完成，请核对轮次和额度"),
+        AcpBusinessResult::Refused => Receipt::Failed("请求被拒绝，请核对任务范围"),
+        AcpBusinessResult::Empty => Receipt::Failed("本轮无有效回复，请核对会话"),
+        _ => Receipt::Unknown,
+    })
+}
+
+impl Host {
+    pub(crate) fn request_workflow_stop(
+        &self,
+        provider: Provider,
+        session: &str,
+        request: &str,
+    ) -> bool {
+        let Ok(agent) = provider.acp() else {
+            return false;
+        };
+        let Ok(mut slot) = self.active.lock() else {
+            return false;
+        };
+        let Some(current) = slot.as_mut() else {
+            return false;
+        };
+        if !current.workflow
+            || current.agent != agent.key()
+            || current.id != session
+            || current.request != request
+            || current.cancel
+        {
+            return false;
+        }
+        current.cancel = true;
+        true
+    }
+    pub(crate) fn workflow_stamp(
+        &self,
+        project: i64,
+        agent: Provider,
+        id: &str,
+        target: &crate::workflow::Destination,
+        fresh: bool,
+    ) -> crate::Result<String> {
+        let inner = self.inner.try_lock().map_err(|_| UNAVAILABLE)?;
+        if !self.book_current() {
+            return Err(UNAVAILABLE.into());
+        }
+        let row = session(&inner, project, agent, id).ok_or(UNAVAILABLE)?;
+        if (fresh || row.lifecycle().revision > 0) && !row.turns.is_empty() {
+            return Err("复核或独立复算须使用本项目中全新的会话。".into());
+        }
+        if target.catalog_epoch.is_some()
+            || row.model.as_deref() != Some(target.model.as_str())
+            || row.effort != target.effort
+            || target.model.trim().is_empty()
+            || !inner
+                .connections
+                .get(&row.agent)
+                .is_some_and(|c| c.client.runtime_id() == target.runtime_id)
+        {
+            return Err(CHANGED.into());
+        }
+        stamp(&inner, project, agent, id)
+    }
+    pub(crate) fn workflow_source(&self, target: Target<'_>) -> crate::Result<Receipt> {
+        let inner = self.inner.try_lock().map_err(|_| UNAVAILABLE)?;
+        if !self.book_current() {
+            return Err(UNAVAILABLE.into());
+        }
+        let row =
+            session(&inner, target.project, target.agent, target.session).ok_or(UNAVAILABLE)?;
+        let (_, saved) = super::workflow_barrier::durable(&self.book_path).ok_or(UNAVAILABLE)?;
+        if saved != inner.book || row.lifecycle().archived || row.selection_drift.is_some() {
+            return Err(UNAVAILABLE.into());
+        }
+        receipt(&inner, target)
+    }
+
+    pub(crate) fn workflow_receipt(
+        &self,
+        target: Target<'_>,
+        stamp: &str,
+    ) -> crate::Result<Receipt> {
+        let Ok(mut inner) = self.inner.try_lock() else {
+            return Ok(Receipt::Unknown);
+        };
+        super::workflow_barrier::reconcile(self, &mut inner, target, stamp)
+    }
+}
+
+pub(super) fn ordinary(core: &crate::Core, agent: PreviewAgent, id: &str) -> Result<(), String> {
+    let key = if agent == PreviewAgent::Dsh {
+        "deepseek-harness"
+    } else {
+        agent.key()
+    };
+    crate::workflow::session_clear(&core.db()?.0, key, id)
+        .map_err(|_| "这段会话有未结清的工作流请求，请先到工作流中核对。".into())
+}

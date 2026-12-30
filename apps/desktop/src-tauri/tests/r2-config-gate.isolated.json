@@ -1,0 +1,26 @@
+{
+  "path": "D:\\HuaweiMoveData\\Users\\86191\\Desktop\\Libravion\\.agents\\worktrees\\m5-agent-adapter-core\\apps\\desktop\\src-tauri\\target\\m5-b-r2-chat\\evidence\\effective-config.isolated.utf8.yml",
+  "row_count": 106,
+  "missing_required_rows": [],
+  "required_disabled_ok": 32,
+  "required_disabled_total": 32,
+  "active_tool_provider_rows": [],
+  "active_mcp_rows": [],
+  "acp_config": "deepseek-account",
+  "acp_model": "deepseek-flash",
+  "session_log_enabled": false,
+  "telemetry_disabled": true,
+  "llm_retry_disabled": true,
+  "compaction_disabled": true,
+  "approval_policy": "never",
+  "sandbox_mode": "read-only",
+  "sandbox_workspaceRoot": "D:/HuaweiMoveData/Users/86191/Desktop/Libravion/.agents/worktrees/m5-agent-adapter-core/apps/desktop/src-tauri/target/m5-b-r2-chat/workspace",
+  "permission_defaultPreset": "chat-only",
+  "permission_chat_only": {
+    "sandbox": "read-only",
+    "approval": "never"
+  },
+  "session_root": "D:/HuaweiMoveData/Users/86191/Desktop/Libravion/.agents/worktrees/m5-agent-adapter-core/apps/desktop/src-tauri/target/m5-b-r2-chat/sessions",
+  "errors": [],
+  "gate_pass": true
+}

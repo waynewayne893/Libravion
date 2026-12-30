@@ -1,0 +1,72 @@
+--- a/apps/desktop/src/HumanTerminal.tsx
++++ b/apps/desktop/src/HumanTerminal.tsx
+@@ -7,7 +7,7 @@
+ import './humanTerminal.css'
+ 
+ const label = {
+-  ready: '可打开', running: '运行中', stopping: '正在停止', unknown: '进程待核对',
++  ready: '可打开', running: '运行中', stopping: '正在停止', unknown: '待确认',
+   offline: '离线工作区', restricted: '尚未开放', unbound: '未绑定目录', elsewhere: '其他项目有未决终端',
+ } as const
+ 
+@@ -15,13 +15,13 @@
+   const { exitCode, signal, groupEmpty } = view.observed
+   return <div className="human-terminal-facts" role="status">
+     {view.stale && <p>项目目录身份已变化，已停止接收输入。</p>}
+-    <p>{exitCode !== null ? `系统 shell 已退出，退出码 ${exitCode}。` :
+-      signal !== null ? `系统 shell 收到信号 ${signal} 后退出。` : '尚未确认系统 shell 是否已退出。'}
+-      {groupEmpty === false ? '原进程组中仍有进程。' :
+-        groupEmpty === true ? '原进程组已清空，其他后代进程状态未知。' : '后代进程状态未知。'}</p>
+-    {view.residualSeen ? <p>检查时仍有子进程存在。请先保存工作。</p> :
+-      view.forkSeen && <p>本次运行期间曾检测到 shell 创建子进程。</p>}
+-    <p>{view.canRecover ? '已检测到系统重启。核对后可解除互锁，请另行检查之前的文件改动。' :
++    <p>{exitCode !== null ? `终端已退出，退出码 ${exitCode}。` :
++      signal !== null ? `终端被信号 ${signal} 后退出。` : '还没确认终端是否已退出。'}
++      {groupEmpty === false ? '还有程序在运行。' :
++        groupEmpty === true ? '这次运行的程序都结束了，但有些后台程序的状态还不确定。' : '后台程序的状态还不确定。'}</p>
++    {view.residualSeen ? <p>还有程序没结束。请先保存你的工作。</p> :
++      view.forkSeen && <p>这次运行里还启动过额外的后台程序。</p>}
++    <p>{view.canRecover ? '检测到 Mac 重启过。核对后可以解除限制；之前改过的文件请再确认一遍。' :
+       '旧记录会阻止再次打开终端、更换此项目目录和安装更新。保存工作并重启 Mac 后，回到这里核对。'}</p>
+   </div>
+ }
+@@ -163,7 +163,7 @@
+ 
+   return <section className="alpha2-card human-terminal" aria-label="本地终端">
+     <div className="alpha2-card-row">
+-      <button className="human-terminal-toggle" aria-expanded={expanded} onClick={() => {
++      <button type="button" className="human-terminal-toggle" aria-expanded={expanded} onClick={() => {
+         setExpanded(!expanded)
+         if (!expanded && !busy) void status(true)
+       }}><Terminal size={16} /> 本地终端 <small>{view ? label[view.phase] : '核对状态'}</small></button>
+@@ -222,7 +222,7 @@
+           <button disabled={!canInput} onClick={() => send({ kind: 'key', key: 'eof' })}>Ctrl+D</button>
+           <button disabled={!canInput} onClick={() => send({ kind: 'key', key: 'backspace' })}>退格</button>
+           <button disabled={!canInput} onClick={() => send({ kind: 'key', key: 'clearLine' })}>Ctrl+U</button>
+-          <button disabled={!canInput} onClick={fit}>适配面板</button>
++          <button disabled={!canInput} onClick={fit}>适应面板大小</button>
+           <small>{run.cols} × {run.rows}</small>
+         </div>
+         <small>按键直接送往前台程序。只显示最近的纯文本行，未换行的输出可能延后显示。收起面板不会停止终端。</small>
+--- a/apps/desktop/test/human-terminal.test.mjs
++++ b/apps/desktop/test/human-terminal.test.mjs
+@@ -140,8 +140,8 @@
+   await act(async () => { finish() })
+   assert.deepEqual(actions(calls).map(a => a.op), ['input', 'stop'])
+   assert.match(textOf(renderer.root), /退出码 0/)
+-  assert.match(textOf(renderer.root), /后代进程状态未知/)
+-  assert.match(textOf(renderer.root), /创建子进程/)
++  assert.match(textOf(renderer.root), /后台程序的状态还不确定/)
++  assert.match(textOf(renderer.root), /还启动过额外的后台程序/)
+   assert.doesNotMatch(textOf(renderer.root), /打开本地终端|核对系统重启/)
+ })
+ 
+@@ -152,7 +152,7 @@
+     return { project, phase: 'unknown', request: id, observed, canRecover: true }
+   })
+   await toggle()
+-  assert.match(textOf(renderer.root), /尚未确认系统 shell/)
++  assert.match(textOf(renderer.root), /还没确认终端是否已退出/)
+   assert.deepEqual(actions(calls), [])
+   assert.equal(renderer.root.findAllByType('input').length, 0)
+   await click('核对系统重启')

@@ -2,7 +2,7 @@
 
 [English README](../README.md) · [下载预览版](https://github.com/waynewayne893/Libravion/releases) · [研发进度](https://github.com/waynewayne893/Libravion/issues/49)
 
-> 当前为 Alpha / Preview，尚无 Stable 正式稳定版本。五 Agent 日用闭环仍在验收，不代表五个均可真实对话或执行工程任务。
+> **v0.2.0 Stable（Build 561）已发布。** 首个正式个人工作台版本 [v0.2.0](https://github.com/waynewayne893/Libravion/releases/tag/v0.2.0)（Build 561，commit `50ddda0d`）已发布，`main` 分支已收敛 0.2.0 正式源码与 Apache-2.0 治理材料。高级自主编排、递归委派、无人值守大型工程、跨设备调度及 `AUTH-B3` / `AUTH-B4-T1A` / 交互式 PTY 继续保持 HOLD。
 
 ## 产品定位
 

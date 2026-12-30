@@ -1,0 +1,422 @@
+{
+  "schema_version": 1,
+  "task_id": "waynewayne893/Libravion#38",
+  "stage": "WP-029 / verify",
+  "attempt": 2,
+  "input_commit_sha": "8ae6c3433dce643f282cd8650707f000cc1a183e",
+  "candidate_commit_sha": "765797c76cd2561e32154011f60e6d886085e4f2",
+  "candidate_tree": "6c270f9c8b008d7c0122307de5d7d419283ff774",
+  "run_inputs": {
+    "scope": "Stage 02 final correction run, #45 A1-A4, #46 C1-C2, #47 dependency and #48 WP-029 only",
+    "target": "integration/stable-stage02",
+    "fork": "kody1126/Libravion",
+    "branch": "collab/stage02-wp029-candidate-001",
+    "mode": "synthetic local data, native smoke with LIBRAVION_GUI_NO_PROVIDER=1",
+    "product_version": "0.2.0-preview.4",
+    "host": "macOS 27.3.1 arm64",
+    "toolchain": "Node 24.18.0, npm 11.16.0, rustc / Cargo 1.101.0, Python 3.9.6, Git 2.50.1",
+    "environment": "Isolated CARGO_HOME, RUSTUP_HOME, HOME and target. CARGO_BUILD_JOBS=4, CARGO_INCREMENTAL=0, CARGO_PROFILE_DEV_DEBUG=0, CARGO_PROFILE_TEST_DEBUG=0. LLVM_MINGW_BIN is the bin directory of LLVM-MinGW 20261215 UCRT (macOS universal). Dependencies and release targets are unchanged.",
+    "previous_head": "951b2b26281b577bfdecc393a2a981932371a52d"
+  },
+  "executor": "kody1126 / Codex local terminal",
+  "authorization": {
+    "level": "R2",
+    "scope": "Personal Fork on collab/stage02-wp* only, Draft PRs targeting integration/stable-stage02 and issue #38. No upstream merge, live provider, real account, signing or release.",
+    "ref": "https://github.com/waynewayne893/Libravion/issues/38#issuecomment-8091769409",
+    "handover": "https://github.com/waynewayne893/Libravion/issues/38#issuecomment-8090361331"
+  },
+  "criteria_ref": "https://github.com/waynewayne893/Libravion/issues/38#issuecomment-8090861728",
+  "runs": [],
+  "run_note": "No hosted workflow was dispatched. Local test execution is recorded separately.",
+  "artifacts": [
+    {
+      "url": "https://github.com/kody1126/Libravion/blob/8ff28b668607dc2430c9002a7c4bebd035a886f0/docs/delivery/STAGE02-A-WORKBENCH.md",
+      "sha256": "19d7b2f27ec7de5f4eb9067a5443a0f9712191a4e70412589d0eda30ca6f90dc"
+    },
+    {
+      "url": "https://github.com/kody1126/Libravion/blob/349a6f4b0b55395c065173bcd4ee83699cda5685/docs/delivery/STAGE02-B-CONVERSATION.md",
+      "sha256": "e7632e6eb76e6e7daed7dee545ef4074e494614d4ecf941e5a47663a79df1e8b"
+    },
+    {
+      "url": "https://github.com/kody1126/Libravion/blob/ddea570aa07b98ca3898bcf62bc838b222783fc1/docs/delivery/STAGE02-WP025-026.md",
+      "sha256": "71d0102c444e93c8f18ae5c44790cfefb1bbe64b240923e9ab1901b55a8e4191"
+    }
+  ],
+  "artifact_note": "SHA-256 of the original UTF-8 evidence at each PR Head. Git blobs at the aggregate candidate match each component. The debug binaries remain local.",
+  "status": {
+    "execution": "succeeded",
+    "review": "pending",
+    "acceptance": "pending"
+  },
+  "review_ref": null,
+  "acceptance_ref": null,
+  "failure": null,
+  "previous_review": {
+    "initial_fix_required": "https://github.com/waynewayne893/Libravion/issues/38#issuecomment-8090861728",
+    "a4_only_pass": "https://github.com/waynewayne893/Libravion/issues/38#issuecomment-8091254750",
+    "repair_record": "https://github.com/waynewayne893/Libravion/issues/38#issuecomment-8091430991",
+    "build_correction": "https://github.com/waynewayne893/Libravion/issues/38#issuecomment-8091504721",
+    "reviewer": "Asuka",
+    "note": "Historical review only. No final approval or merge recommendation inferred.",
+    "c1_c2_only_pass": "https://github.com/waynewayne893/Libravion/issues/38#issuecomment-8091514376",
+    "attempt_1_delivery": "https://github.com/waynewayne893/Libravion/issues/38#issuecomment-8091687230",
+    "additional_reproduction": "https://github.com/waynewayne893/Libravion/issues/38#issuecomment-8091789225"
+  },
+  "inputs": [
+    {
+      "batch": "A",
+      "pr": "https://github.com/waynewayne893/Libravion/pull/45",
+      "branch": "collab/stage02-wp021-workbench-001",
+      "code": "a3aadf3c0682d870bc7b2e6b598c3ab90da2b0ad",
+      "base": "8ae6c3433dce643f282cd8650707f000cc1a183e",
+      "head": "8ff28b668607dc2430c9002a7c4bebd035a886f0",
+      "tree": "4e08ad4bae3082d3122e1072b91c89f67e6bf872",
+      "delta": "31 files changed, 3041 insertions(+), 400 deletions(-)"
+    },
+    {
+      "batch": "B",
+      "pr": "https://github.com/waynewayne893/Libravion/pull/47",
+      "branch": "collab/stage02-wp023-conversation-001",
+      "code": "f03dcae8d46c79dcee1ac09fbff3b1954d628029",
+      "base": "8ff28b668607dc2430c9002a7c4bebd035a886f0",
+      "head": "349a6f4b0b55395c065173bcd4ee83699cda5685",
+      "tree": "a3579db99bd32dbdaa9b6615ca2fc9c9e29a2151",
+      "delta": "22 files changed, 1088 insertions(+), 211 deletions(-)"
+    },
+    {
+      "batch": "C",
+      "pr": "https://github.com/waynewayne893/Libravion/pull/46",
+      "branch": "collab/stage02-wp025-accounts-001",
+      "code": "20738f9720706c1150a6310fbc97630b56d3381e",
+      "base": "8ae6c3433dce643f282cd8650707f000cc1a183e",
+      "head": "ddea570aa07b98ca3898bcf62bc838b222783fc1",
+      "tree": "5895a29258d07ea4f45d0d68195828ad6e8a41c7",
+      "delta": "16 files changed, 1335 insertions(+), 270 deletions(-)"
+    }
+  ],
+  "code_delta": "69 files changed, 6630 insertions(+), 954 deletions(-)",
+  "code_paths": [
+    "M\tHANDOFF.md",
+    "A\tapps/desktop/scripts/stage02-macos-smoke.py",
+    "A\tapps/desktop/scripts/stage02-macos-ui.js",
+    "M\tapps/desktop/src-tauri/src/agent_adapter/governance_tests.rs",
+    "M\tapps/desktop/src-tauri/src/continuity/tests.rs",
+    "M\tapps/desktop/src-tauri/src/github_mcp.rs",
+    "M\tapps/desktop/src-tauri/src/main.rs",
+    "M\tapps/desktop/src-tauri/src/native_preview/mod.rs",
+    "A\tapps/desktop/src-tauri/src/native_preview/session_lifecycle.rs",
+    "A\tapps/desktop/src-tauri/src/native_preview/session_lifecycle_tests.rs",
+    "M\tapps/desktop/src-tauri/src/native_preview/tests.rs",
+    "M\tapps/desktop/src-tauri/src/project_folder.rs",
+    "A\tapps/desktop/src-tauri/src/session_lifecycle.rs",
+    "A\tapps/desktop/src-tauri/src/session_lifecycle_v10.sql",
+    "M\tapps/desktop/src-tauri/src/store.rs",
+    "M\tapps/desktop/src-tauri/src/updates.rs",
+    "M\tapps/desktop/src/AgentAccountCenter.tsx",
+    "M\tapps/desktop/src/AgentBottomDock.tsx",
+    "M\tapps/desktop/src/AgentPicker.tsx",
+    "M\tapps/desktop/src/Alpha2App.tsx",
+    "M\tapps/desktop/src/Alpha2Sidebar.tsx",
+    "M\tapps/desktop/src/ComposerShortcutHint.tsx",
+    "M\tapps/desktop/src/Desktop.tsx",
+    "M\tapps/desktop/src/ExecutionVisibilityPanel.tsx",
+    "M\tapps/desktop/src/GlobalActivityDrawer.tsx",
+    "A\tapps/desktop/src/GoogleAccount.tsx",
+    "M\tapps/desktop/src/HomeComposer.tsx",
+    "A\tapps/desktop/src/ProjectSessionTree.tsx",
+    "A\tapps/desktop/src/SessionOrganization.tsx",
+    "M\tapps/desktop/src/SettingsView.tsx",
+    "M\tapps/desktop/src/UnifiedSessionView.tsx",
+    "A\tapps/desktop/src/accountConnection.ts",
+    "A\tapps/desktop/src/accountReconnect.ts",
+    "M\tapps/desktop/src/agentAccount.css",
+    "M\tapps/desktop/src/agentAccountModel.ts",
+    "M\tapps/desktop/src/agentCapability.ts",
+    "A\tapps/desktop/src/composer.css",
+    "M\tapps/desktop/src/composerShortcutModel.ts",
+    "A\tapps/desktop/src/conversationText.ts",
+    "M\tapps/desktop/src/executionVisibility.css",
+    "M\tapps/desktop/src/executionVisibilityModel.ts",
+    "M\tapps/desktop/src/nativePreviewModel.ts",
+    "M\tapps/desktop/src/previewHost.ts",
+    "A\tapps/desktop/src/projectSessionTree.css",
+    "A\tapps/desktop/src/projectSessionTreeModel.ts",
+    "M\tapps/desktop/src/quickStatusModel.ts",
+    "A\tapps/desktop/src/sessionLifecycle.ts",
+    "M\tapps/desktop/src/unifiedSession.ts",
+    "M\tapps/desktop/src/useMessageInput.ts",
+    "A\tapps/desktop/src/workbenchActivity.ts",
+    "A\tapps/desktop/src/workspaceNavigation.ts",
+    "M\tapps/desktop/test/agent-account-center.test.mjs",
+    "M\tapps/desktop/test/agent-bottom-dock.test.mjs",
+    "M\tapps/desktop/test/alpha2-unified-workspace.test.mjs",
+    "M\tapps/desktop/test/componentHarness.mjs",
+    "M\tapps/desktop/test/desktop-connection.test.mjs",
+    "M\tapps/desktop/test/desktop-no-provider.test.mjs",
+    "M\tapps/desktop/test/quick-status.test.mjs",
+    "M\tapps/desktop/test/release-policy.test.mjs",
+    "M\tapps/desktop/test/stable-s01-ws03b-design-shell.test.mjs",
+    "A\tapps/desktop/test/stage02-accounts.test.mjs",
+    "A\tapps/desktop/test/stage02-composer-wiring.test.mjs",
+    "A\tapps/desktop/test/stage02-project-session-tree.test.mjs",
+    "A\tapps/desktop/test/stage02-workbench-activity.test.mjs",
+    "A\tdocs/delivery/LIBRAVION-STAGE02-FINAL-DELIVERY.md",
+    "A\tdocs/delivery/STAGE02-A-WORKBENCH.md",
+    "A\tdocs/delivery/STAGE02-B-CONVERSATION.md",
+    "A\tdocs/delivery/STAGE02-WP025-026.md",
+    "A\tdocs/delivery/evidence/STAGE02-DAILY-WORKBENCH.json"
+  ],
+  "reuse": {
+    "source": "951b2b26281b577bfdecc393a2a981932371a52d",
+    "notes": "Existing locked dependencies and toolchains. A4 and C1/C2 independent results apply only to the already reviewed scopes. No independent pass inferred for the new candidate. All D checks below ran on the exact new code.",
+    "B_relative_diff_sha256": "87af252640cc7d610fdbd507602778183bc9eb634e126b2aca566a8eadc9d6b5",
+    "comparison": "git diff --binary c53fca89b838962198c165883b01520d48e645fa b16284a35c6acd8b828418c85339805c861872d0 | shasum -a 256 and git diff --binary 8ff28b668607dc2430c9002a7c4bebd035a886f0 f03dcae8d46c79dcee1ac09fbff3b1954d628029 | shasum -a 256"
+  },
+  "local_runs": [
+    {
+      "batch": "A",
+      "id": "A-typecheck",
+      "source_sha": "a3aadf3c0682d870bc7b2e6b598c3ab90da2b0ad",
+      "cwd": ".",
+      "command": "npm run typecheck",
+      "exit_code": 0,
+      "result": "TypeScript passed."
+    },
+    {
+      "batch": "A",
+      "id": "A-build",
+      "source_sha": "a3aadf3c0682d870bc7b2e6b598c3ab90da2b0ad",
+      "cwd": ".",
+      "command": "npm run build",
+      "exit_code": 0,
+      "result": "Vite built 1753 modules."
+    },
+    {
+      "batch": "A",
+      "id": "A-scope",
+      "source_sha": "a3aadf3c0682d870bc7b2e6b598c3ab90da2b0ad",
+      "cwd": ".",
+      "command": "node --test --test-concurrency=1 apps/desktop/test/{stage02-project-session-tree,desktop-connection,desktop-no-provider,stage02-session-search,release-policy,stable-s01-ws03b-design-shell}.test.mjs",
+      "exit_code": 0,
+      "result": "53 passed, 0 failed, 0 skipped. Includes the 15 project/session tests and 9 paired creation/navigation interleavings. Vite HMR listen EPERM is confined to the standalone component fixture."
+    },
+    {
+      "batch": "A",
+      "id": "A-rust",
+      "source_sha": "a3aadf3c0682d870bc7b2e6b598c3ab90da2b0ad",
+      "cwd": "apps/desktop/src-tauri",
+      "command": "cargo test --offline --locked -- updates::tests:: session_lifecycle:: store::tests:: --test-threads=1",
+      "exit_code": 0,
+      "LIBRAVION_BUILD_SHA": "a3aadf3c0682d870bc7b2e6b598c3ab90da2b0ad",
+      "result": "57 passed, 0 failed, 316 filtered. Includes 8 recovery and backup tests targeting A2/A3."
+    },
+    {
+      "batch": "A",
+      "id": "A-bin",
+      "source_sha": "a3aadf3c0682d870bc7b2e6b598c3ab90da2b0ad",
+      "cwd": "apps/desktop/src-tauri",
+      "command": "cargo build --locked --offline --bin Libravion",
+      "exit_code": 0,
+      "LIBRAVION_BUILD_SHA": "a3aadf3c0682d870bc7b2e6b598c3ab90da2b0ad",
+      "result": "Mach-O arm64 debug binary with the fixed A code SHA. 21 warnings."
+    },
+    {
+      "batch": "B",
+      "id": "B-typecheck",
+      "source_sha": "f03dcae8d46c79dcee1ac09fbff3b1954d628029",
+      "cwd": ".",
+      "command": "npm run typecheck",
+      "exit_code": 0,
+      "result": "TypeScript passed."
+    },
+    {
+      "batch": "B",
+      "id": "B-build",
+      "source_sha": "f03dcae8d46c79dcee1ac09fbff3b1954d628029",
+      "cwd": ".",
+      "command": "npm run build",
+      "exit_code": 0,
+      "result": "Vite built 1762 modules."
+    },
+    {
+      "batch": "B",
+      "id": "B-scope",
+      "source_sha": "f03dcae8d46c79dcee1ac09fbff3b1954d628029",
+      "cwd": ".",
+      "command": "node --test --test-concurrency=1 apps/desktop/test/{stage02-workbench-activity,stage02-composer-wiring,stage02-project-session-tree,desktop-connection,desktop-no-provider,stage02-session-search,release-policy,stable-s01-ws03b-design-shell}.test.mjs",
+      "exit_code": 0,
+      "result": "62 passed, 0 failed, 0 skipped. Vite HMR listen EPERM in standalone fixture, no assertion failures."
+    },
+    {
+      "batch": "D",
+      "id": "D-typecheck",
+      "source_sha": "765797c76cd2561e32154011f60e6d886085e4f2",
+      "cwd": ".",
+      "command": "npm run typecheck",
+      "exit_code": 0,
+      "result": "TypeScript passed."
+    },
+    {
+      "batch": "D",
+      "id": "D-build",
+      "source_sha": "765797c76cd2561e32154011f60e6d886085e4f2",
+      "cwd": ".",
+      "command": "npm run build",
+      "exit_code": 0,
+      "result": "Vite built 1765 modules."
+    },
+    {
+      "batch": "D",
+      "id": "D-frontend",
+      "source_sha": "765797c76cd2561e32154011f60e6d886085e4f2",
+      "cwd": ".",
+      "command": "npm test",
+      "exit_code": 0,
+      "result": "365 passed, 0 failed, 0 skipped, 0 cancelled."
+    },
+    {
+      "batch": "D",
+      "id": "D-ipc",
+      "source_sha": "765797c76cd2561e32154011f60e6d886085e4f2",
+      "cwd": ".",
+      "command": "node --test apps/desktop/test/desktop-connection.test.mjs apps/desktop/test/desktop-no-provider.test.mjs apps/desktop/test/stage02-project-session-tree.test.mjs apps/desktop/test/stage02-accounts.test.mjs apps/desktop/test/stage02-workbench-activity.test.mjs",
+      "exit_code": 0,
+      "result": "59 passed, 0 failed, 0 skipped. Subset of the full 365. Includes 17 account tests, 15 project/session tests and the Desktop synthetic two-channel IPC flow."
+    },
+    {
+      "batch": "D",
+      "id": "D-rust",
+      "source_sha": "765797c76cd2561e32154011f60e6d886085e4f2",
+      "cwd": "apps/desktop/src-tauri",
+      "command": "cargo test --offline --locked -- updates::tests:: store::tests:: session_lifecycle:: project_folder::tests:: native_preview::tests::ws03a_ native_preview::tests::project_preview_creation_records_exact_owner_without_changing_provider_workspace binding_persists_and_a_v8 v3_copy_preserves migration_from_v4_preserves v5_late_exhaustion rollback_schema_gate rollback_persistence_gate ws03a_rollback_schema native::runtime_tests:: state_contract::tests:: harness::tests:: dsh_live::tests:: process_host::tests:: agent_account::tests:: provider_stats::tests:: no_provider_ guard_no_provider online_gate_ offline_and_unconfigured native_preview::tests::cursor_grok_build agy_usage_parser agy_probe_fails_closed agy_status_parser minimax_provider_parser update_interlock_blocks_new_login embedded_entry_is_allowed no_server_external_page_or_file the_origin_of_the_other_platform the_macos_custom_protocol_entry an_explicit_port_is_handled continuity::tests::ipc_cannot_supply_stop_or_authority governance_tests::review_preserves_authority_and_ipc_has_no_grants --test-threads=1",
+      "exit_code": 0,
+      "LIBRAVION_BUILD_SHA": "765797c76cd2561e32154011f60e6d886085e4f2",
+      "result": "122 selected tests passed, 0 failed, 0 ignored, 251 filtered. Synthetic fixtures only."
+    },
+    {
+      "batch": "D",
+      "id": "D-mac",
+      "source_sha": "765797c76cd2561e32154011f60e6d886085e4f2",
+      "cwd": "apps/desktop/src-tauri",
+      "command": "cargo build --locked --offline --bin Libravion",
+      "exit_code": 0,
+      "LIBRAVION_BUILD_SHA": "765797c76cd2561e32154011f60e6d886085e4f2",
+      "result": "Mach-O arm64, 21 warnings."
+    },
+    {
+      "batch": "D",
+      "id": "D-smoke-ui",
+      "source_sha": "765797c76cd2561e32154011f60e6d886085e4f2",
+      "cwd": "apps/desktop/src-tauri",
+      "command": "python3 ../scripts/stage02-macos-smoke.py",
+      "exit_code": 0,
+      "result": "Hidden Tauri process using an isolated ephemeral host and synthetic SQLite data. Three successful cold launches, three SQLite checks and seven zero start counters each time. Launched with native desktop access after the initial sandbox timeout."
+    },
+    {
+      "batch": "D",
+      "id": "D-win-gnu",
+      "source_sha": "765797c76cd2561e32154011f60e6d886085e4f2",
+      "cwd": "apps/desktop/src-tauri",
+      "command": "env PATH=\"$LLVM_MINGW_BIN:$PATH\" CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc CC_x86_64_pc_windows_gnu=x86_64-w64-mingw32-gcc AR_x86_64_pc_windows_gnu=x86_64-w64-mingw32-ar cargo check --offline --locked --target x86_64-pc-windows-gnu --tests",
+      "exit_code": 0,
+      "LIBRAVION_BUILD_SHA": "765797c76cd2561e32154011f60e6d886085e4f2",
+      "result": "Windows GNU x64 test target compiled, 1 warning. No Windows execution."
+    },
+    {
+      "batch": "D",
+      "id": "D-win-llvm",
+      "source_sha": "765797c76cd2561e32154011f60e6d886085e4f2",
+      "cwd": "apps/desktop/src-tauri",
+      "command": "env PATH=\"$LLVM_MINGW_BIN:$PATH\" CARGO_TARGET_X86_64_PC_WINDOWS_GNULLVM_LINKER=x86_64-w64-mingw32-clang CC_x86_64_pc_windows_gnullvm=x86_64-w64-mingw32-clang AR_x86_64_pc_windows_gnullvm=x86_64-w64-mingw32-ar cargo build --locked --offline --target x86_64-pc-windows-gnullvm --bin Libravion",
+      "exit_code": 0,
+      "LIBRAVION_BUILD_SHA": "765797c76cd2561e32154011f60e6d886085e4f2",
+      "result": "LLVM-MinGW UCRT PE32+ x86-64 debug binary linked, 4 warnings. No Windows execution."
+    },
+    {
+      "batch": "D",
+      "id": "D-integrity",
+      "source_sha": "765797c76cd2561e32154011f60e6d886085e4f2",
+      "cwd": ".",
+      "command": "git diff --check 8ae6c3433dce643f282cd8650707f000cc1a183e 765797c76cd2561e32154011f60e6d886085e4f2 && git diff --quiet 8ff28b668607dc2430c9002a7c4bebd035a886f0 765797c76cd2561e32154011f60e6d886085e4f2 -- apps/desktop/src-tauri && git diff --quiet 951b2b26281b577bfdecc393a2a981932371a52d 765797c76cd2561e32154011f60e6d886085e4f2 -- apps/desktop/src apps/desktop/scripts package.json package-lock.json && git diff --quiet ddea570aa07b98ca3898bcf62bc838b222783fc1 765797c76cd2561e32154011f60e6d886085e4f2 -- $(git diff --name-only 8ae6c3433dce643f282cd8650707f000cc1a183e ddea570aa07b98ca3898bcf62bc838b222783fc1 | grep -v '^apps/desktop/src/Desktop.tsx$') && git merge-base --is-ancestor 8ff28b668607dc2430c9002a7c4bebd035a886f0 349a6f4b0b55395c065173bcd4ee83699cda5685 && git merge-base --is-ancestor 349a6f4b0b55395c065173bcd4ee83699cda5685 765797c76cd2561e32154011f60e6d886085e4f2 && git merge-base --is-ancestor ddea570aa07b98ca3898bcf62bc838b222783fc1 765797c76cd2561e32154011f60e6d886085e4f2",
+      "exit_code": 0,
+      "result": "Base diff whitespace, ancestry A to B to D and C to D, unchanged D frontend and scripts, identical Rust tree to A, and identical C paths except shared Desktop.tsx."
+    }
+  ],
+  "native_smoke": {
+    "driver": "apps/desktop/scripts/stage02-macos-ui.js",
+    "instrumentation": "Temporary host copy with synthetic SQLite fixture, invisible nonactivating incognito WKWebView, built UI, real Tauri IPC and fresh data directory. No product startup changes. Synthetic keyboard events.",
+    "rounds": [
+      "round 1 exit 0 S02_RESULT=OK-desktop,selection,private,history,offline,offlineDraft,trigger,openSearch,searchFocus,cancelSearch,search,dialog,filter,ime,jump,isolated,activity,locate,draft,close,manage,owner,move,moved,again,archive,confirm,archived providerStarts [{'agyUsage': 0, 'antigravity': 0, 'authFlow': 0, 'codex': 0, 'cursorAgent': 0, 'dsh': 0, 'minimaxCode': 0}]",
+      "round 2 exit 0 S02_RESULT=OK-desktop,narrow,archives,restore,restored,noSavedDraft,dark,narrowActivity,pane,threePanes,escape,theme,light,dock,settings,accounts,cards,separate,noRun,fit providerStarts [{'agyUsage': 0, 'antigravity': 0, 'authFlow': 0, 'codex': 0, 'cursorAgent': 0, 'dsh': 0, 'minimaxCode': 0}]",
+      "round 3 exit 0 S02_RESULT=OK-desktop,reopened,selected,clean,wide providerStarts [{'agyUsage': 0, 'antigravity': 0, 'authFlow': 0, 'codex': 0, 'cursorAgent': 0, 'dsh': 0, 'minimaxCode': 0}]"
+    ],
+    "sqlite_checks": "3/3. Project, original thread, request, native turn, text and state, archive/revision, restored selection, integrity_check and foreign_key_check.",
+    "scope": "1280x800 / 800x560. Hidden process only, not a signed installed application or physical IME."
+  },
+  "local_outputs": {
+    "macos": {
+      "bytes": 51852208,
+      "sha256": "62e98c1ff0ebe66800fa52ca93517eb427eee688faa38e4e739b13d3013daa7c",
+      "format": "Mach-O 64-bit executable arm64"
+    },
+    "windows": {
+      "bytes": 47621632,
+      "sha256": "7bbf7ea919e8423fcd52e32f6ee4313536a4d818f6babb6b31dd1a185463b689",
+      "format": "PE32+ executable (console) x86-64, for MS Windows"
+    },
+    "js": {
+      "bytes": 1573533,
+      "sha256": "dfc182b77d8677e07b08bbde5827ffcba6304dd4c221c618679cf5fc16de8df3",
+      "name": "index-DKeRXgUG.js"
+    }
+  },
+  "output_note": "Both debug images contain the fixed code SHA. Cargo dependencies record the same JS asset. The byte digests are local evidence only.",
+  "prior_diagnostics": [
+    {
+      "batch": "A",
+      "id": "A-orphan-red",
+      "source_sha": "c53fca89b838962198c165883b01520d48e645fa",
+      "cwd": "apps/desktop/src-tauri",
+      "command": "cargo test --offline --locked -- updates::tests::v9_recovery_missing_update_state --test-threads=1",
+      "exit_code": 101,
+      "result": "Failing test added to previous #45 product code before fix. Reproduced a new empty DB after AfterArchiveBeforeSwap plus missing updater state. A and D now pass the regression. Synthetic data only.",
+      "evidence_url": "https://github.com/waynewayne893/Libravion/issues/38#issuecomment-8091789225"
+    },
+    {
+      "batch": "D",
+      "id": "D-smoke",
+      "source_sha": "765797c76cd2561e32154011f60e6d886085e4f2",
+      "cwd": "apps/desktop/src-tauri",
+      "command": "python3 ../scripts/stage02-macos-smoke.py",
+      "exit_code": 1,
+      "result": "First run under the default sandbox built the instrumented test host, then timed out after 75 seconds before the first result. No success inferred. Same script passed in the approved native test context."
+    }
+  ],
+  "limitations": [
+    "No real Provider, approval, credentials, OAuth, paid API, billing or account data.",
+    "Cursor/Grok Build identity is unbound at runtime. View discovery only, no inferred authorization, quota or model selection.",
+    "No physical IME input, real Windows desktop, MSVC build, installer, signing, power-loss test or actual user DB.",
+    "No Stage 01 candidate import. Startup interlock and release eligibility await coordination. AUTH-B3 REJECTED. AUTH-B4-T1A HOLD."
+  ],
+  "wp029_ref": "https://github.com/waynewayne893/Libravion/issues/38#issuecomment-8090931969",
+  "plan_ref": "https://github.com/waynewayne893/Libravion/blob/3741ee8cccd3ef680b5fca32dd9b692409d94b54/docs/planning/LIBRAVION-STABLE-TRANSITION-PLAN.md#L73-L87",
+  "closure_paths": [
+    "M\tapps/desktop/src-tauri/src/updates.rs",
+    "M\tapps/desktop/test/stage02-project-session-tree.test.mjs",
+    "M\tdocs/delivery/STAGE02-A-WORKBENCH.md",
+    "M\tdocs/delivery/STAGE02-B-CONVERSATION.md"
+  ],
+  "closure_delta": "4 files changed, 349 insertions(+), 22 deletions(-) vs the preceding WP-029 PR Head. Includes the new A and B receipts, one Rust file and one frontend test file.",
+  "previous_evidence": {
+    "url": "https://github.com/kody1126/Libravion/blob/1029989b7c9df69f24445e15dd1cfe34b59b9976/docs/delivery/evidence/STAGE02-DAILY-WORKBENCH.json",
+    "sha256": "aee520947c59f8b41f2ea9d64eea5d9944df5cd0bb23682eeb59df4d6610e41b"
+  },
+  "coverage": {
+    "A1": "Cross-host colliding local IDs, two same-project completion orders plus newer sidebar choice while Preview selection is in flight. Assert writes, request targets, focus and reload.",
+    "A2": "Original six interruptions and four evidence conflicts, repeated interruption of a single migrated image, update state missing, unreadable or empty at two boundaries. Archive identity, outcome, version, old receipt and missing DB conflicts. Later notes survive post-settlement cleanup with both old and new state formats.",
+    "A3": "Backup parent sync failure with and without pending install. No migration or automatic restore on backup failure.",
+    "A4": "Release-policy and shell tests retained including dialog, IME and pending status. Prior scoped independent pass reused.",
+    "C1": "Matching and conflicting Cursor/Grok probes, stale and offline display, model and billing restrictions; Codex epoch mismatch and resource freshness.",
+    "C2": "Explicit disconnect, fresh connection identity, manual confirmation, timeout, late reply, rejection and repeated-click lock with synthetic Desktop IPC."
+  }
+}

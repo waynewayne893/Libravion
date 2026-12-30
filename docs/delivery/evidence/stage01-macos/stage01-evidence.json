@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "task_id": "waynewayne893/Libravion#36",
+  "stage": "verify",
+  "attempt": 1,
+  "input_commit_sha": "0b3921cd94787d9fb70647e4f31efe06e8a96868",
+  "frozen_reference_inputs": {
+    "t5_r2": "99c63579eb62e89c60892caf2ef4d11925821f43",
+    "t6_r2": "6b0932e9ed6d716ab7ee3c1856b12747b2c78124"
+  },
+  "candidate_commit_sha": null,
+  "run_inputs": {
+    "platform": "macOS arm64",
+    "webview": "WKWebView 22626",
+    "tauri": "2.13.1",
+    "wry": "0.58.2",
+    "rustc": "1.100.1",
+    "node": "v24.24.0",
+    "provider_mode": "LIBRAVION_GUI_NO_PROVIDER=1",
+    "data_root": "private per-run LIBRAVION_DATA_ROOT",
+    "provider_children_observed": 0,
+    "real_ledger_touched": false
+  },
+  "executor": "MiniMax Code (MiniMax M3.1-Flash)",
+  "authorization": {
+    "level": "R2",
+    "scope": "independent branch and worktree, minimal navigation repair, evidence submission, GitHub receipt",
+    "ref": "https://github.com/waynewayne893/Libravion/issues/36#issuecomment-8064228899"
+  },
+  "criteria_ref": "https://github.com/waynewayne893/Libravion/issues/36#issuecomment-8064228899",
+  "runs": [
+    { "provider": "local", "id": "macwk001-legacy", "url": null, "note": "unmodified navigation predicate: IS_ENTRY_CHECK allowed=false, on_page_load never fired" },
+    { "provider": "local", "id": "macwk002-1440", "url": null, "note": "candidate predicate, native WKWebView 1440x820" },
+    { "provider": "local", "id": "macwk002-1280", "url": null, "note": "candidate predicate, native WKWebView 1280x800" },
+    { "provider": "local", "id": "macwk002-1024", "url": null, "note": "candidate predicate, native WKWebView 1024x768" },
+    { "provider": "local", "id": "macwk002-800", "url": null, "note": "candidate predicate, native WKWebView 800x560" },
+    { "provider": "local", "id": "cargo-test", "url": null, "note": "333 passed / 0 failed / 3 ignored" },
+    { "provider": "local", "id": "frontend-test", "url": null, "note": "262 passed / 0 failed" },
+    { "provider": "local", "id": "perf-rt-001", "url": null, "note": "9100 unique frames, O(n^2) scaling proven" }
+  ],
+  "artifacts": [
+    { "url": "docs/delivery/evidence/stage01-macos/perf-rt-001.json", "sha256": "1af1cc94807f490be84eb945a6f3de632f3947a3e0eeb3188db86644e8e0e1bf" },
+    { "url": "docs/delivery/evidence/stage01-macos/macwk-native-measurements.json", "sha256": "a84c5b5ea8680f833b54fe3b8e415cd790d6448b235072e153f1242f8a2cc533" },
+    { "url": "apps/desktop/perf/perf-rt-001.mjs", "sha256": "746c89a1c86eaf2461537fce46f6b3571339cdd85285e93efecd3acf04b947f0" },
+    { "url": "docs/delivery/STAGE01-MACOS-CONVERGENCE.md", "sha256": null }
+  ],
+  "status": { "execution": "succeeded", "review": "pending", "acceptance": "pending" },
+  "review_ref": null,
+  "acceptance_ref": null,
+  "failure": null
+}

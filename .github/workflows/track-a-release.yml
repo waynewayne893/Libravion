@@ -1,0 +1,162 @@
+name: track-a-release
+
+# Manual only. This workflow creates/reuses a DRAFT GitHub Release and stops.
+# It never publishes a release, changes a channel pointer or mutates main.
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: "Release channel (seed contract; Preview ends with -preview.N)"
+        required: true
+        type: choice
+        default: preview
+        options:
+          - preview
+          - stable
+      version:
+        description: "SemVer without v prefix, matching Cargo.toml and tauri.conf.json"
+        required: true
+        type: string
+      notes:
+        description: "UTF-8 Markdown changelog shown in the in-app update card"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: track-a-release-${{ inputs.channel }}
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    name: Release preflight (fail closed)
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Validate version, channel, signing policy and secrets
+        shell: pwsh
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          LIBRAVION_UPDATER_PUBKEY: ${{ vars.LIBRAVION_UPDATER_PUBKEY }}
+        run: |
+          node apps/desktop/scripts/release-check.mjs --channel "${{ inputs.channel }}" --version "${{ inputs.version }}"
+      - name: Refuse to replace a published historical release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: v${{ inputs.version }}
+        run: |
+          @'
+          const [owner, repo] = process.env.GITHUB_REPOSITORY.split('/')
+          const tag = process.env.INPUT_TAG
+          const r = await fetch(`https://api.github.com/repos/${owner}/${repo}/releases/tags/${tag}`, {
+            headers: { Authorization: `Bearer ${process.env.GH_TOKEN}`, Accept: 'application/vnd.github+json', 'User-Agent': 'Libravion-release-preflight' }
+          })
+          if (r.status === 404) { console.log(`No existing release for ${tag} (ok)`); process.exit(0) }
+          if (!r.ok) { console.error(`GitHub API ${r.status}: cannot prove the release slot is safe`); process.exit(1) }
+          const release = await r.json()
+          if (!release.draft) { console.error(`Release ${tag} is already published; historical releases are immutable. Bump the version instead.`); process.exit(1) }
+          console.log(`Existing draft ${tag} will be reused by the build job.`)
+          '@ | node --input-type=module -
+
+  build:
+    name: Signed Windows draft build
+    needs: preflight
+    runs-on: windows-latest
+    timeout-minutes: 90
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - name: Install locked frontend dependencies
+        run: npm ci
+      - name: Build the frontend for host tests and embedding
+        run: npm run build
+      - name: Run desktop regression tests
+        run: npm test
+      - name: Run host regression tests
+        run: cargo test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml
+      - name: Build and verify the signed NSIS draft
+        uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          LIBRAVION_UPDATER_PUBKEY: ${{ vars.LIBRAVION_UPDATER_PUBKEY }}
+          LIBRAVION_BUILD_SHA: ${{ github.sha }}
+        with:
+          projectPath: apps/desktop
+          tagName: v${{ inputs.version }}
+          releaseName: Libravion v${{ inputs.version }}
+          releaseBody: ${{ inputs.notes }}
+          releaseDraft: true
+          prerelease: ${{ inputs.channel == 'preview' }}
+          releaseCommitish: ${{ github.sha }}
+          args: --bundles nsis
+          uploadUpdaterJson: false
+          retryAttempts: 0
+      - name: Generate static updater manifest and SHA-256 checksums
+        shell: pwsh
+        env:
+          RELEASE_NOTES: ${{ inputs.notes }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $notesFile = Join-Path $env:RUNNER_TEMP 'track-a-release-notes.md'
+          [IO.File]::WriteAllText($notesFile, $env:RELEASE_NOTES, [Text.UTF8Encoding]::new($false))
+          $bundleDir = 'apps/desktop/src-tauri/target/release/bundle/nsis'
+          $expected = "Libravion_${{ inputs.version }}_x64-setup.exe"
+          $installer = (Get-ChildItem $bundleDir -Filter $expected -File | Select-Object -First 1).FullName
+          if (-not $installer) { throw "NSIS installer missing: $bundleDir/$expected" }
+          $signature = "$installer.sig"
+          if (-not (Test-Path $signature)) { throw "Updater signature missing: $signature" }
+          $stage = Join-Path $env:RUNNER_TEMP 'track-a-release'
+          New-Item -ItemType Directory -Force $stage | Out-Null
+          Copy-Item $installer $stage
+          Copy-Item $signature $stage
+          $manifest = Join-Path $stage 'latest.json'
+          node apps/desktop/scripts/generate-latest-json.mjs `
+            --channel "${{ inputs.channel }}" `
+            --version "${{ inputs.version }}" `
+            --commit "${{ github.sha }}" `
+            --notes-file $notesFile `
+            --installer $installer `
+            --signature $signature `
+            --output $manifest
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to generate latest.json' }
+          $files = Get-ChildItem $stage -File | Sort-Object Name
+          $checksumLines = foreach ($file in $files) {
+            $hash = (Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $($file.Name)"
+          }
+          $checksumLines | Set-Content -Encoding ascii (Join-Path $stage 'SHA256SUMS.txt')
+          Get-Content (Join-Path $stage 'SHA256SUMS.txt')
+      - name: Attach manifest and checksums to the DRAFT release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: v${{ inputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $stage = Join-Path $env:RUNNER_TEMP 'track-a-release'
+          foreach ($file in Get-ChildItem $stage -File) {
+            gh release upload $env:INPUT_TAG $file.FullName --repo "${{ github.repository }}" --clobber
+            if ($LASTEXITCODE -ne 0) { throw "Upload failed: $($file.Name)" }
+          }
+          Write-Output "DRAFT ONLY: v${{ inputs.version }} was not published. Human review and explicit publication are required."

@@ -30,7 +30,7 @@
   <a href="docs/architecture/master-blueprint.md">Architecture</a>
 </p>
 
-> **Alpha / Preview.** Public desktop previews are available. The full five-agent daily-use experience is still under development. No Stable release has been published.
+> **v0.2.0 Stable (Build 561) Released.** Libravion [v0.2.0](https://github.com/waynewayne893/Libravion/releases/tag/v0.2.0) (Build 561, commit `50ddda0d`) is now published for personal daily use; `main` carries the converged 0.2.0 source and Apache-2.0 governance materials. Held capabilities (autonomous orchestration, recursive delegation, unattended large-project execution, cross-device scheduling, `AUTH-B3`, `AUTH-B4-T1A`, interactive PTY) remain HOLD.
 
 ## What is Libravion?
 

@@ -1,0 +1,315 @@
+{
+  "schema_version": 1,
+  "task_id": "waynewayne893/Libravion#49",
+  "stage": "macOS delivery",
+  "attempt": 3,
+  "input_commit_sha": "fb2e2cd2563d39fdaa26692adbf4ef0553791c2a",
+  "input_tree": "044b2ddad95caf4554faac24e944dbe53dc8136a",
+  "candidate_commit_sha": "b536fcddececc6b2851413a70b8c8aeaad7766b1",
+  "candidate_tree": "35166d6b224314a5a2ddd0b6a499af97482597fd",
+  "run_inputs": {
+    "task": "Libravion macOS Personal Workbench Complete Product Goal",
+    "branch": "kody1126/Libravion:collab/macos-personal-delivery-001",
+    "integration_input": "efaf2e1cfc79b86dc90578401bba05f5823ff3c2",
+    "previous_source": "0e844a20d688ccc15554d9b51e0cad4a2e2c6375",
+    "implementation_commit": "8db8b3ca061e7f8ead2f36d3ab21e09e2c0bc78a",
+    "windows_ref": "v0.2.0-preview.4",
+    "windows_sha": "154531891f9315f202c07b4da9b678766adb4a6d",
+    "platform": "macOS 27.3.1 arm64",
+    "build": "release",
+    "version": "0.2.0-preview.4",
+    "bundle_version": 288,
+    "app_identifier": "com.libravion.desktop.personal",
+    "signing": "local ad hoc, not notarized",
+    "gatekeeper": "assessments enabled",
+    "locked_deps": true,
+    "mode": "offline only, synthetic workspaces",
+    "release_tests_no_provider": true,
+    "first_use_fixture": "Temporary home. No opt-in. Provider and authentication launch aborts. Additional operator veto for width 1024.",
+    "provider_launches": 0,
+    "account_login": false,
+    "live_model_requests": 0,
+    "live_github_mcp_tests": false,
+    "formal_database_accessed": false,
+    "hosted_ci": false,
+    "public_release": false,
+    "previous_local_application_preserved": true,
+    "unchanged_gates": [
+      "B2",
+      "PTY",
+      "Stage 03–05",
+      "AUTH-B3 REJECTED",
+      "AUTH-B4-T1A HOLD"
+    ]
+  },
+  "executor": "Kody · local Apple Silicon / Codex",
+  "authorization": {
+    "level": "R2",
+    "scope": "本机可逆开发和换装、离线测试、现有个人分支快进及 #49 证据回传。无真实账户、Provider 启动、计费、解除门禁、主仓合并或发布授权。",
+    "ref": "https://github.com/waynewayne893/Libravion/issues/49#issuecomment-8114567987"
+  },
+  "criteria_ref": "https://github.com/waynewayne893/Libravion/issues/49#issuecomment-8114567987",
+  "prior_review_ref": "https://github.com/waynewayne893/Libravion/issues/49#issuecomment-8114375599",
+  "runs": [],
+  "run_note": "Local tests only. No hosted run ID. The #49 receipt pins the evidence commit. Replace the branch in artifact links with that commit for immutable retrieval. Original binaries and full logs remain restricted to the target Mac.",
+  "artifacts": [
+    {
+      "url": "https://github.com/kody1126/Libravion/blob/collab/macos-personal-delivery-001/docs/delivery/macos-workbench/BUILD-RECEIPT.md",
+      "sha256": "0b094b3037c5863b924d64d2a48ed3fbb371e09db4422256154d8061250a4a0e"
+    },
+    {
+      "url": "https://github.com/kody1126/Libravion/blob/collab/macos-personal-delivery-001/docs/delivery/macos-workbench/RELEASE-NOTES.md",
+      "sha256": "1f2c227beda05b89f21247616b128686bcd797bae2c603b64a03f71b89736657"
+    },
+    {
+      "url": "https://github.com/kody1126/Libravion/blob/collab/macos-personal-delivery-001/docs/delivery/macos-workbench/KNOWN-LIMITATIONS.md",
+      "sha256": "d26408842d0ada7ef47c64800ff6853eab67ad3adb4dec79a62595715da8ccce"
+    },
+    {
+      "url": "https://github.com/kody1126/Libravion/blob/collab/macos-personal-delivery-001/docs/delivery/macos-workbench/WINDOWS-MACOS-FEATURE-PARITY.md",
+      "sha256": "cc79390ffadde92c699440fe425dadeddf220e530c4c8b0cbc5d48aafd4b848c"
+    },
+    {
+      "url": "https://github.com/kody1126/Libravion/blob/collab/macos-personal-delivery-001/docs/delivery/macos-workbench/MACOS-28-REVIEW.md",
+      "sha256": "5583370d4e8fd9d47ffa19427be2d29ef992d682d55e25c059248070a103d36e"
+    },
+    {
+      "url": "https://github.com/kody1126/Libravion/blob/collab/macos-personal-delivery-001/docs/delivery/macos-workbench/AGENTS-AND-QUOTA.md",
+      "sha256": "d8dc786899e985d3158ce752e8071eb367029035f77d7ed78934fc26d04f7d51"
+    },
+    {
+      "url": "https://github.com/kody1126/Libravion/blob/collab/macos-personal-delivery-001/docs/delivery/macos-workbench/SHA256SUMS.txt",
+      "sha256": "8d36a8556e5656150d906a353b1e9f003165a7cf3fde60aaf106181d971d7939"
+    },
+    {
+      "url": "https://github.com/kody1126/Libravion/blob/collab/macos-personal-delivery-001/docs/delivery/macos-workbench/changes.tsv",
+      "sha256": "499b04920b69daabf941225148db084cb2ec411d623b777d5dd52f0228aac23c"
+    },
+    {
+      "url": "https://github.com/kody1126/Libravion/blob/collab/macos-personal-delivery-001/docs/delivery/macos-workbench/checks.log",
+      "sha256": "ee32af570da138e2d3a77177cbca6bcf4de7f3291bf93edb41c1c1309b4b82ce"
+    }
+  ],
+  "local_artifacts": [
+    {
+      "name": "Libravion-macOS-arm64.dmg",
+      "bytes": 184393781,
+      "sha256": "c8264bced50ad4d5be25f15e2383f4c920c433510ad03a2e773166af6bc5ce42"
+    },
+    {
+      "name": "Libravion-Codex-0.179.0-arm64.pkg",
+      "bytes": 175898793,
+      "sha256": "40b3be8fc6856af6c636d97a39ace43fcb347af22d5551205156d69e34152fe9"
+    },
+    {
+      "name": "Libravion.app/Contents/MacOS/Libravion",
+      "bytes": 19072336,
+      "sha256": "26b313c32118256b754fcec951d0f6b1e5ac0e9abc63ae15c53d4a59b520eb9f"
+    }
+  ],
+  "evidence": {
+    "subject": "Build 288 offline implementation",
+    "status": "offline_checks_passed",
+    "local_directory": "outputs/Libravion-macOS-Workbench",
+    "installed_app": "/Applications/Libravion.app",
+    "remote_verified": {
+      "source_commit": true,
+      "parent_chain": true,
+      "tree": true,
+      "git_fsck": true,
+      "github_compare_numstat_match": true,
+      "files": 91,
+      "insertions": 10620,
+      "deletions": 766
+    },
+    "tests": {
+      "frontend": {
+        "passed": 472,
+        "failed": 0
+      },
+      "desktop": {
+        "passed": 3,
+        "failed": 0
+      },
+      "rust": {
+        "passed": 660,
+        "failed": 0,
+        "ignored": 6,
+        "ignored_offline_cases_run_separately": 2
+      },
+      "windows_cross_check_target": "x86_64-pc-windows-gnullvm",
+      "windows_native": false,
+      "workbench_rounds": 3,
+      "windows_per_layout": 2,
+      "widths": [
+        800,
+        1024,
+        1280
+      ],
+      "offline_synthetic_handoff": [
+        "codex -> dsh",
+        "dsh -> codex"
+      ],
+      "live_handoff": false,
+      "live_quota": false,
+      "engineering_execution": false,
+      "real_pty": false
+    },
+    "migration": {
+      "origin_build": 285,
+      "origin_schema": 10,
+      "candidate_schema": 11,
+      "data": "synthetic",
+      "stable_file_identity": true,
+      "backup_verified": true,
+      "pending_recovered_as": "unknown",
+      "context_revisions": 2,
+      "approval_restored": false,
+      "normal_relaunch": true,
+      "crash_fixture": "Rust transactional rollback",
+      "installed_scratch_launches": 2
+    },
+    "successful_local_checks": [
+      {
+        "name": "release",
+        "exit_code": 0,
+        "raw_log_sha256": "11f778a184d1e9e453ee2f154268b271e71ef7e4321a084350b8c8b453fb91e6"
+      },
+      {
+        "name": "source-check",
+        "exit_code": 0,
+        "raw_log_sha256": "017c1df78cce731c098c51af7bacfe2c5087d6081166de9f4901231e54c3f99a"
+      },
+      {
+        "name": "swift-compile",
+        "exit_code": 0,
+        "raw_log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "verify-dmg",
+        "exit_code": 0,
+        "raw_log_sha256": "7650c59e221467770c97636c56f24d5ad4079a3b401e39e62a1cf4e68411ca99"
+      },
+      {
+        "name": "web",
+        "exit_code": 0,
+        "raw_log_sha256": "802916c5f9dad3cfb29cd8b866e853fd584d85ae76e1af189e21b937ca7e78fd"
+      },
+      {
+        "name": "desktop",
+        "exit_code": 0,
+        "raw_log_sha256": "db981208e5b53c8394872526a5679e8ca4c053efdf6322495301deb4a8ebf901"
+      },
+      {
+        "name": "rust",
+        "exit_code": 0,
+        "raw_log_sha256": "7214adc6710f39d16bbaf8a21ea17a163c1189383f834b69da132d6a2ed941fb"
+      },
+      {
+        "name": "inventory",
+        "exit_code": 0,
+        "raw_log_sha256": "ec6ddfa98ec69808d95a9a8e91088a5b45c593bb88546dd850f2f793b94b91e5"
+      },
+      {
+        "name": "codex-static-os",
+        "exit_code": 0,
+        "raw_log_sha256": "33067b90ae9cbdb77e090de02946cb18cf071feea28c6944ba7f50efda1015cc"
+      },
+      {
+        "name": "win-check",
+        "exit_code": 0,
+        "raw_log_sha256": "3023b9f36cb8d5002d7e060718ebc45f6965c232ec8ac5a46f342b7514a361ec"
+      },
+      {
+        "name": "folder",
+        "exit_code": 0,
+        "raw_log_sha256": "9193c68d8a1ab2ea86b1eecbd80b09c24d83ead8786f9fbf4bd8040f623aa8de"
+      },
+      {
+        "name": "smoke",
+        "exit_code": 0,
+        "raw_log_sha256": "c3b5112914f1237c866b70a21db6fcd0dd1db470532195b39a5ba5af5ea72eec"
+      },
+      {
+        "name": "settings",
+        "exit_code": 0,
+        "raw_log_sha256": "5ac682f52f513fa273e3f46e9a1bc1c2d03ffc5171ad66c2e33a4640f0cde3e3"
+      },
+      {
+        "name": "upgrade-285",
+        "exit_code": 0,
+        "raw_log_sha256": "8eb074b7ce1f712624aa9540e10202d0ccbf704feeb69843c945e7627daceaa4"
+      },
+      {
+        "name": "migration",
+        "exit_code": 0,
+        "raw_log_sha256": "5251f7f8c1f812411638658b304aec1687e4fafde4948382fa68603c873b87bc"
+      },
+      {
+        "name": "scratch",
+        "exit_code": 0,
+        "raw_log_sha256": "0c0ff73cd71ecd5f726b53c0df1f2ad4fdc611216aca92fe9123ba616d7e1790"
+      },
+      {
+        "name": "fixture-guard",
+        "exit_code": 0,
+        "raw_log_sha256": "b5087a9ef835ba5eeb56a26a0aedeb3e1f3f4eef1cb2c43979677cfb69a4477d"
+      },
+      {
+        "name": "manifest-reviewed",
+        "exit_code": 0,
+        "raw_log_sha256": "662888cec32903d6d54307d8dd41bf73274fdff01687beb90d00e32b70356a1c"
+      },
+      {
+        "name": "pre-install",
+        "exit_code": 0,
+        "raw_log_sha256": "b4d1d285d580769b857a1d814e3169eadee1bb364e544412d2c9253d68bde111"
+      },
+      {
+        "name": "exchange",
+        "exit_code": 0,
+        "raw_log_sha256": "49a2e9d40f99aa8d8f7de9fdd221439a358116e65eaaa3a686bddd0877301163"
+      },
+      {
+        "name": "installed",
+        "exit_code": 0,
+        "raw_log_sha256": "0c0ff73cd71ecd5f726b53c0df1f2ad4fdc611216aca92fe9123ba616d7e1790"
+      },
+      {
+        "name": "installed-upgrade",
+        "exit_code": 0,
+        "raw_log_sha256": "8eb074b7ce1f712624aa9540e10202d0ccbf704feeb69843c945e7627daceaa4"
+      },
+      {
+        "name": "seal-check",
+        "exit_code": 0,
+        "raw_log_sha256": "6371120bd66f2ac96305b476cc596fa900274275fc15af9acf580f8ba9214c59"
+      },
+      {
+        "name": "screen-D800",
+        "exit_code": 0,
+        "raw_log_sha256": "56ceeae303ffdd5143a10d010955a51c09255770f1b048b0b34e1b515377f8be"
+      },
+      {
+        "name": "screen-D1280",
+        "exit_code": 0,
+        "raw_log_sha256": "c988f20185f194ad2087705d8685795c20ebefddf49de9bf8805ae592f95b9dc"
+      }
+    ],
+    "exceptions": "See BUILD-RECEIPT.md for the preserved early failures and check-only tool corrections. No unqualified CI or live-provider pass."
+  },
+  "status": {
+    "execution": "blocked",
+    "review": "pending",
+    "acceptance": "pending"
+  },
+  "goal_status": "BLOCKED",
+  "review_ref": null,
+  "acceptance_ref": null,
+  "failure": {
+    "reason": "Human requested offline testing only. No real authorization, quota, message, engineering task or two-provider continuation. Five non-Codex Mac runtimes, B2, PTY, Windows native checks, trusted updates and distribution prerequisites remain unresolved.",
+    "evidence_url": "https://github.com/kody1126/Libravion/blob/collab/macos-personal-delivery-001/docs/delivery/macos-workbench/KNOWN-LIMITATIONS.md",
+    "last_known_state": "Build 288 delivered to the fork, installed locally with Build 285 retained. Isolated LaunchServices upgrade and restart passed. The formal workspace was not opened.",
+    "takeover_owner": "Kody for engineering within admission, an independent reviewer for the exact build, Human for authorization and final acceptance."
+  }
+}

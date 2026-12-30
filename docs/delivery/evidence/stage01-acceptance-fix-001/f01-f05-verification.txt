@@ -1,0 +1,56 @@
+# F-01..F-05 Defect Fix & Verification Matrix (LIBRAVION-STAGE01-ACCEPTANCE-FIX-001)
+Branch: agy/stage01-acceptance-fix-001
+Code SHA: d0dc473c75b3ab38700836b17b16a69198c82e88
+Base Input: agy/wp-s01-int-01 @ c2e4f74d6509aab2085a9c10991861afe8c1b0c7
+
+[F-01: Trusted Recovery Security Contract]
+- File: apps/desktop/src-tauri/src/tier1a_ipc.rs
+- Implementation:
+  - Enforces exclusive flock (lock contention fails closed).
+  - Enforces full SQLite integrity (user_version=1, integrity_check=ok, foreign_key_check, valid boot/pin/config/verdict/residual_count/recovery rows).
+  - Enforces real kern.bootsessionuuid change (enforce_live_boot_uuid=true in live IPC).
+  - Enforces historical + current pin_sha256 and config_sha256 match.
+  - Runtime loader verifies <domain_root>/verified-pin.json (0600, uid match, no symlink, deny_unknown_fields) and <domain_root>/codex-home/config.toml SHA-256 parity.
+- Test: tier1a_ipc::tests::f01_recovery_enforces_pin_config_boot_evidence_and_lock -> PASS
+  - Covers: HOST_LOST read-only projection, missing evidence file, same boot, pin drift, config drift, empty digest, flock contention, tampered config.toml vs verified-pin.json, drifted historical config.toml, and positive verified-reboot recovery.
+
+[F-02: Update Interlock]
+- Files: apps/desktop/src-tauri/src/tier1a_ipc.rs, updates.rs, main.rs
+- Implementation:
+  - Read-only check_update_interlock(data_root) checks symlink chain, 0700/uid, orphan sidecars, non-blocking flock, SQLite integrity, non-idle runtime rows (STARTING, HELD, QUARANTINED, TIER1A_KNOWN_RESIDUAL_DETECTED, unknown strings), and RUNNING requests.
+  - Wired into Service::{check_preflight, acquire_update_hold, rollback_candidate, create_snapshot_with, mark_pending, finalize_startup (when pending is Some)}, Core.data_root, collect_active_tasks, and download_and_launch pre-replace.
+  - Normal read-only startup without pending update remains usable so operator sees HOST_LOST banner.
+- Tests:
+  - tier1a_ipc::tests::f02_update_interlock_blocks_quarantined_residual_unknown_corrupt_symlink_and_lock -> PASS
+  - updates::tests::tier1a_interlock_blocks_update_service_when_quarantined_or_unknown -> PASS
+
+[F-03: Disclosure & Authorization Separation + Real Content/Identity Digest]
+- Files: apps/desktop/src-tauri/src/tier1a_disclosure_canonical.txt, tier1a_ipc.rs, apps/desktop/src/tier1aHostClient.ts, Tier1aHostSurface.tsx
+- Canonical disclosure SHA-256 (verified identical in both TS and Rust):
+  35571fa73ff9b2ffae7c2481e5e0f87ec6f6fd288607d46e97e98854af833724 (4563 UTF-8 bytes, 10 SG + 6 RR + 6 TD)
+- Implementation:
+  - Offline UI ack saved exclusively to <data_root>/providers/codex/tier1a-ui-ack-v1/acknowledgement.json (0700/0600, O_NOFOLLOW, atomic rename+fsync, kind="offline_ui_acknowledgement_only").
+  - Never creates or mutates tier1a-v1/ or lease.sqlite3.
+  - Requires exact contentSha256 match and binds hostIdentitySha256 (pkg version, build_commit, euid, verified bound directory identity). Content/version/identity drift invalidates ack.
+  - UI copy explicitly states "离线确认不替代正式授权" / "不替代正式 AUTH-B4 授权".
+- Tests:
+  - tier1a_ipc::tests::f03_offline_ui_ack_never_touches_formal_ledger_and_detects_content_or_identity_drift -> PASS (includes byte-for-byte formal ledger invariance check)
+  - frontend: F-03 computeTier1aDisclosureContentSha256 parity + payload boundary -> PASS
+
+[F-04: Project Async State Guards]
+- File: apps/desktop/src/Tier1aHostSurface.tsx
+- Implementation:
+  - Unified mountedRef + epochRef + activeProjectRef + activePortRef guard across initial status load, refresh, handleAccept, and handleRecoverReboot (success, error, and busy reset).
+  - Resets snapshot/modal/busy/message/error immediately on project/port change.
+  - snapshotMatchesProject rejects mismatched boundProjectId responses fail-closed.
+- Tests (apps/desktop/test/stage01-tier1a-integration.test.mjs):
+  - F-04 delayed refresh from old project -> PASS
+  - F-04 delayed accept and recover (success & error) from old project -> PASS
+  - F-04 rapid P1 -> P2 -> P1 switch + mismatched boundProjectId -> PASS
+
+[F-05: Platform Restriction]
+- File: apps/desktop/src-tauri/src/tier1a_ipc.rs
+- Implementation:
+  - Explicit assert_macos_tier1a_platform(bool) gate; all disk/SQLite/disclosure/recovery/interlock logic strictly behind #[cfg(target_os = "macos")].
+  - Non-macOS IPC commands fail closed without touching disk; interlock helpers are no-ops outside macOS so Windows keeps existing protections.
+- Test: tier1a_ipc::tests::f05_non_macos_platform_gate_fails_closed -> PASS

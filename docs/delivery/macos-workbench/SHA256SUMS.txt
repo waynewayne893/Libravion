@@ -1,0 +1,2 @@
+c8264bced50ad4d5be25f15e2383f4c920c433510ad03a2e773166af6bc5ce42  Libravion-macOS-arm64.dmg
+40b3be8fc6856af6c636d97a39ace43fcb347af22d5551205156d69e34152fe9  Libravion-Codex-0.179.0-arm64.pkg

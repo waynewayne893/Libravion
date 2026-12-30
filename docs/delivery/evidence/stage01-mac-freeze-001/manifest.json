@@ -1,0 +1,99 @@
+{
+  "schema_version": 1,
+  "task": "Stage 01 Mac Foundation Freeze Integration Candidate",
+  "authorizations": {
+    "issue_36": 8069816346,
+    "issue_31": 8069815783,
+    "zcode_handoff_issue_36": 8069863378
+  },
+  "branch": "agy/macos-foundation-freeze-001",
+  "authorized_manifest": "f6964edbd7ec3d866f5cc661defd590d4408a334",
+  "grok_audit_receipt": {
+    "comment_id": 8069354566,
+    "evidence_sha": "13c4eeba3e3e2d2db5445f8645a9608e1ac842be",
+    "local_combo_sha": "a0a040c3124860f9d6f6bece1543fef79b9094ad",
+    "release_sha256": "97b94bb9b2c364c75c3425997d954f90741306c4b77a912d63e2aadc6b2f1562"
+  },
+  "base_ws02": "0b3921cd94787d9fb70647e4f31efe06e8a96868",
+  "ordered_merges": [
+    { "order": 1, "merge_short": "1c50a41", "head": "d9ba3d90a0b9961bbc20da5a45cc9c2355a5a62c", "item": "ws03a-persistence-r3", "conflict": "none" },
+    { "order": 2, "merge_short": "6014485", "head": "9d95fb78d9553d3a587f04504dd214521bac1429", "item": "ws03b-design-shell-r3", "conflict": "none" },
+    { "order": 3, "merge_short": "9bbb9cf", "head": "4ccf743b51b36ea0857e3aabfd8b6d01327fd2db", "item": "mac-wk-002-chip-sizing", "conflict": "none" },
+    { "order": 4, "merge_short": "7cb2aa2", "head": "7ecb13188661182faa5a93702bd8496d386dfd67", "item": "perf-evidence-002", "conflict": "none" },
+    { "order": 5, "merge_short": "2a6be29", "head": "865a43f60959aeabf1ce823b42145aa57cf8db3e", "item": "nav-platform-allowlist-001", "conflict": "none" },
+    { "order": 6, "merge_short": "98ecafa", "head": "8c8b4fa659a8e3536a787ba610506b3ce1c94bef", "item": "persist-wording-001", "conflict": "auto-merged (main.rs disjoint regions)" },
+    { "order": 7, "merge_short": "1653fb4", "head": "48f2bee98717e4b9bf4d486548480afd05fd37be", "item": "win-qa-isolation-002", "conflict": "none" }
+  ],
+  "integration_code_sha": "1653fb409a996f6d5384fbbd1e619ba156789164",
+  "integration_code_tree_sha": "e4442725380ade87ea29c4d36c0e13961ee5150a",
+  "required_ancestors_verified": 14,
+  "excluded_provider_shas": [
+    "45f8146412e7fe9530387ae5ce80db77e69b9323",
+    "dcb601a58b6261f0df55eeb7c58b15e3e314b5b5",
+    "e9fb3841a87d173d2f02b5063d583fbbc8f60492",
+    "7afb7f6e43cafcd74902b0cf73d37a69696cfbfb",
+    "22b8b43e4d1df266ddaca3f061268a43f419e17e",
+    "2bf7e48508e543b1346dbbae30a6673ba3017406",
+    "c8e25680b65ed0f30497d8f004ea2e1c73129f50"
+  ],
+  "native_chat_absent": true,
+  "regression": {
+    "typecheck_exit": 0,
+    "node_tests": { "tests": 278, "pass": 278, "fail": 0, "skipped": 0 },
+    "fe_build_exit": 0,
+    "perf_canonical": {
+      "repeats": 3,
+      "frozenReduceMsMedian": 5435.412,
+      "optimizedReduceMsMedian": 37.996,
+      "speedupMedian": 151.9,
+      "frozenHeapTransientMbMedian": 50.745,
+      "frozenHeapRetainedMbMedian": 0.682,
+      "optimizedHeapTransientMbMedian": 22.888,
+      "optimizedHeapRetainedMbMedian": 1.166,
+      "allStatesIdentical": true,
+      "failures": []
+    },
+    "windows_static_audit": { "checks": 54, "failures": 0, "native_windows_verified": false },
+    "rust_tests": { "running": 354, "passed": 351, "failed": 0, "ignored": 3, "exec_seconds": 10.48 }
+  },
+  "artifacts": {
+    "release_binary": {
+      "file": "Mach-O 64-bit executable arm64",
+      "bytes": 17033280,
+      "sha256": "97b94bb9b2c364c75c3425997d954f90741306c4b77a912d63e2aadc6b2f1562",
+      "matches_grok_13c4eeba": true
+    },
+    "dist": {
+      "index.html": { "bytes": 558, "sha256": "5238d6ebbef4fbb94fa03cb34a9da4daf92fea5c8ee2ae84166f9a41f04593e9" },
+      "assets/index-COcHQO-g.js": { "bytes": 1469260, "sha256": "d9c637abfcbf048b6a9b116ee0fe8140d13e8b7a233a40e1e55380559b6fcdf0" },
+      "assets/index-D_aJLeoY.css": { "bytes": 100454, "sha256": "1ba4858bec48a961ad12bb18a647dcccd3e18551a914e10c29d32c82885dcd74" },
+      "assets/libravion-mark-dark-Fo34u6vZ.svg": { "bytes": 956, "sha256": "7f63ab2bdb83c9de57c7d4dede59666d67e4f7d1d27008a5d3b7a476d2ab189f" }
+    }
+  },
+  "release_boundary_scan": {
+    "tokens_scanned": 24,
+    "total_violations": 0,
+    "hits": []
+  },
+  "native_mac_smoke": {
+    "no_provider_env": "LIBRAVION_GUI_NO_PROVIDER=1",
+    "isolated_data_root": true,
+    "alive_after_5s": true,
+    "rss_kb": 95056,
+    "candidate_children": 0,
+    "onscreen_window": { "name": "Libravion", "bounds": "1512x895@0,33" },
+    "matched_windows_for_pid": 6,
+    "stderr_bytes": 0,
+    "sigterm_exit_rc": -15,
+    "post_exit_esrch": true,
+    "wkwebview_internal_screenshot": "not captured"
+  },
+  "blockers_and_status": {
+    "mac_foundation_freeze_candidate": "READY_FOR_ZCODE_INDEPENDENT_VERIFICATION",
+    "windows_release": "BLOCKED (native Windows unverified; post-check TOCTOU in windows-qa-isolation.ps1)",
+    "provider_personal_mvp_admission": "STAGE_01_BLOCKER (Issue #32; AUTH-B3 rejected; AUTH-B4 not authorized)",
+    "human_acceptance": "PENDING",
+    "merged_to_main": false,
+    "stage_02_entered": false
+  }
+}

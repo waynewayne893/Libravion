@@ -1,0 +1,9 @@
+{
+  "sha256_before": "<LEDGER_SHA_PREFIX_REDACTED>1efc81598191df77b5f3a749546e2007c37e9d0cbdbe94e672914fec",
+  "sha256_after": "<LEDGER_SHA_PREFIX_REDACTED>1efc81598191df77b5f3a749546e2007c37e9d0cbdbe94e672914fec",
+  "pin_sha256": "<STORED_PIN_SHA_PREFIX_REDACTED>7eb0a925b0f4c8d167149b71e4e055b12b4990c95106feb223644763",
+  "policy": 2,
+  "rows": 51,
+  "strict_shape_problems": [],
+  "strict_shape_ok": true
+}

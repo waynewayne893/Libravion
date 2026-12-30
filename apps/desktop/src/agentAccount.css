@@ -1,0 +1,325 @@
+/* Agent & Account Center: per-Agent account, billing source and quota.
+   Colours come from the existing theme variables only. */
+
+.agent-account {
+  gap: 12px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.agent-main-account {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  color: var(--ink);
+  font-size: var(--lr-type-13);
+  overflow-wrap: anywhere;
+}
+
+.agent-main-account small {
+  font-size: var(--lr-type-12);
+  color: var(--sub);
+}
+
+.agent-account-card .alpha2-card-row {
+  flex-wrap: wrap;
+}
+
+.agent-connection-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 108px), 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--inset);
+}
+
+.agent-connection-facts dt {
+  color: var(--sub);
+  font-size: var(--lr-type-11);
+}
+
+.agent-connection-facts dd {
+  margin: 3px 0 0;
+  color: var(--ink);
+  font-size: var(--lr-type-13);
+}
+
+.agent-account h3 {
+  margin: 0 0 4px;
+  font-size: var(--lr-type-14);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.agent-account-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+.agent-account-card .alpha2-agent-card-head strong {
+  font-size: var(--lr-type-14);
+}
+
+.agent-account-badge {
+  width: 24px;
+  height: 18px;
+  font-size: var(--lr-type-9);
+  color: var(--ink);
+  background: var(--inset);
+  border-color: var(--border);
+}
+
+.agent-account-facts {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  gap: 8px 12px;
+  margin: 0;
+}
+
+.agent-account-facts dt {
+  padding-top: 6px;
+  font-size: var(--lr-type-11);
+  color: var(--muted);
+}
+
+.agent-account-facts dd {
+  display: flex;
+  flex: 1 1 260px;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  min-width: 0;
+  margin: 0;
+}
+
+.agent-account-detail {
+  flex: 1 1 260px;
+  font-size: var(--lr-type-12);
+  line-height: 1.7;
+  color: var(--sub);
+  overflow-wrap: anywhere;
+}
+
+.agent-account-lines {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  padding: 10px 12px;
+  list-style: none;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: var(--inset);
+  font-size: var(--lr-type-12);
+  line-height: 1.7;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.agent-account-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+}
+
+.agent-account-summary {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.agent-account-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  min-width: 0;
+}
+
+.agent-account-meta {
+  margin: 0;
+  color: var(--sub);
+  font-size: var(--lr-type-12);
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+
+.agent-account-actions .control-link {
+  min-height: 28px;
+}
+
+.agent-account-more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  align-items: center;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--inset);
+}
+
+.agent-account-diagnostics {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.agent-account-diagnostic {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  background: var(--inset);
+  min-width: 0;
+}
+
+.agent-account-diagnostic summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.agent-account-diagnostic .alpha2-settings-note {
+  overflow-wrap: anywhere;
+}
+
+.mac-connection-prompt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+}
+
+@media (max-height: 650px) {
+  .alpha2-home:has(.mac-connection-prompt) {
+    padding-block: 16px;
+  }
+  .alpha2 .alpha2-home-inner:has(.mac-connection-prompt) {
+    gap: 14px;
+  }
+}
+
+.mac-connection-prompt p {
+  flex: 1 1 260px;
+  min-width: 0;
+  color: var(--sub);
+  font-size: var(--lr-type-13);
+  line-height: 1.55;
+}
+
+.mac-environment > .primary {
+  justify-self: start;
+}
+
+.mac-environment {
+  display: grid;
+  gap: 8px;
+  font-size: var(--lr-type-13);
+  color: var(--ink);
+}
+
+.mac-environment p {
+  margin: 0;
+  line-height: 1.6;
+  color: var(--sub);
+  overflow-wrap: anywhere;
+}
+
+.mac-environment summary {
+  cursor: pointer;
+  font-size: var(--lr-type-12);
+}
+
+.mac-environment details[open] > p {
+  margin-top: 6px;
+  font-size: var(--lr-type-12);
+}
+
+.mac-agent-account .agent-account-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-width: 0;
+  gap: 8px 16px;
+}
+
+.mac-agent-account .agent-account-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+  gap: 8px 16px;
+}
+
+.mac-agent-account .agent-account-state {
+  color: var(--sub);
+  font-weight: 500;
+  font-size: var(--lr-type-12);
+}
+
+.mac-agent-account .agent-account-state.ready {
+  color: var(--ready);
+}
+
+.mac-agent-account .agent-account-list {
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 274px), 1fr));
+}
+
+.mac-agent-account .mac-agent-card {
+  align-content: start;
+  gap: 8px;
+  min-width: 0;
+  font-size: var(--lr-type-13);
+  overflow-wrap: anywhere;
+}
+
+.mac-agent-account .mac-agent-card:first-child {
+  grid-column: 1 / -1;
+}
+
+.mac-agent-account .agent-account-actions button,
+.mac-agent-account .agent-account-more button {
+  min-height: 30px;
+  max-width: 100%;
+  height: auto;
+  line-height: 1.45;
+  white-space: normal;
+}
+
+.mac-agent-account .agent-account-more:empty {
+  display: none;
+}
+
+.mac-package-guide summary {
+  cursor: pointer;
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.mac-package-guide p {
+  margin: 0;
+  margin-top: 6px;
+  font-size: var(--lr-type-12);
+  line-height: 1.6;
+  color: var(--sub);
+}
+
+.mac-agent-account .agent-account-notice {
+  overflow-wrap: anywhere;
+  max-height: 12rem;
+  overflow-y: auto;
+  margin: 0;
+  font-size: var(--lr-type-12);
+  line-height: 1.6;
+  color: var(--ink);
+}

@@ -1,0 +1,225 @@
+{
+  "allPassed": true,
+  "chatOnlyContents": [
+    "lease.sqlite3"
+  ],
+  "checks": [
+    {
+      "check": "C1 正式恢复命令退出码 = 0",
+      "detail": "0",
+      "pass": true
+    },
+    {
+      "check": "C1b 执行时现场取数的账本摘要与前置门禁一致",
+      "detail": "<LEDGER_SHA_PREFIX_REDACTED>e5ddfbee",
+      "pass": true
+    },
+    {
+      "check": "C2 正式恢复收据文件存在",
+      "detail": "<HOME>/Desktop/Libravion/macos-development/PROVIDER-TRUST-FIX-001/restricted/h3r-recovery-receipt.json",
+      "pass": true
+    },
+    {
+      "check": "C2b 收据权限 0600 / 非链接 / nlink=1",
+      "detail": "0o600",
+      "pass": true
+    },
+    {
+      "check": "C2c 收据字段完整",
+      "detail": "全部存在",
+      "pass": true
+    },
+    {
+      "check": "C2d outcome=recovered / recovered_now=true / already_recovered=false",
+      "detail": "recovered/True/False",
+      "pass": true
+    },
+    {
+      "check": "C2e 目标 generation = 2",
+      "detail": "2",
+      "pass": true
+    },
+    {
+      "check": "C2f lease_before=QUARANTINED -> lease_after=RECOVERED_BY_VERIFIED_REBOOT",
+      "detail": "QUARANTINED -> RECOVERED_BY_VERIFIED_REBOOT",
+      "pass": true
+    },
+    {
+      "check": "C3 信任关系 = identical（v3→v3 精确等值）",
+      "detail": "identical",
+      "pass": true
+    },
+    {
+      "check": "C3b historical_volume_uuid_verified = true",
+      "detail": "True",
+      "pass": true
+    },
+    {
+      "check": "C3c 未走 legacy 设备重编号兼容分支",
+      "detail": "None",
+      "pass": true
+    },
+    {
+      "check": "C3d 现场核验 Pin 与账本 Pin 一致",
+      "detail": "<CURRENT_PIN_SHA_PREFIX_REDACTED>9ac4eeab / <CURRENT_PIN_SHA_PREFIX_REDACTED>9ac4eeab",
+      "pass": true
+    },
+    {
+      "check": "C4 收据 verified_boot = 当前系统代次",
+      "detail": "<BOOT_UUID_POST_REBOOT_REDACTED>",
+      "pass": true
+    },
+    {
+      "check": "C4b 收据 recovery_new_boot = 当前系统代次",
+      "detail": "<BOOT_UUID_POST_REBOOT_REDACTED>",
+      "pass": true
+    },
+    {
+      "check": "C4c original_boot 保持重启前代次（历史字段未被改写）",
+      "detail": "<BOOT_UUID_PRE_REBOOT_REDACTED>",
+      "pass": true
+    },
+    {
+      "check": "C4d 已核验到新的系统代次（新旧不同）",
+      "detail": "",
+      "pass": true
+    },
+    {
+      "check": "C5 收据记录的恢复前账本摘要与执行时一致",
+      "detail": "<LEDGER_SHA_PREFIX_REDACTED>e5ddfbee",
+      "pass": true
+    },
+    {
+      "check": "C5b 收据记录的恢复后账本摘要已变化",
+      "detail": "<LEDGER_SHA_PREFIX_REDACTED>e5ddfbee -> <LEDGER_SHA_PREFIX_REDACTED>1920af7f",
+      "pass": true
+    },
+    {
+      "check": "C5c 收据记录的 scope 摘要与重启前后一致",
+      "detail": "<SCOPE_SHA256_REDACTED>",
+      "pass": true
+    },
+    {
+      "check": "C5d 收据 request_count=0 / request_unknown=0",
+      "detail": "0/0",
+      "pass": true
+    },
+    {
+      "check": "C5e 未伪造辅助进程树退出事实（descendants 仍为 UNKNOWN）",
+      "detail": "UNKNOWN",
+      "pass": true
+    },
+    {
+      "check": "C6 SQLite integrity_check = ok",
+      "detail": "ok",
+      "pass": true
+    },
+    {
+      "check": "C7 runtime 行数 = 2（未新建世代）",
+      "detail": "2",
+      "pass": true
+    },
+    {
+      "check": "C8 generation 2 lease = RECOVERED_BY_VERIFIED_REBOOT",
+      "detail": "RECOVERED_BY_VERIFIED_REBOOT",
+      "pass": true
+    },
+    {
+      "check": "C8b generation 2 历史事实未被改写",
+      "detail": "('HELPER_SCOPE_UNCONFIRMED', 'WAIT:0', 'EMPTY_OBSERVED', 'UNKNOWN', 1)",
+      "pass": true
+    },
+    {
+      "check": "C8c generation 2 boot 仍为重启前代次",
+      "detail": "<BOOT_UUID_PRE_REBOOT_REDACTED>",
+      "pass": true
+    },
+    {
+      "check": "C9 generation 2 Pin 仍为当前 policy-3",
+      "detail": "<CURRENT_POLICY3_PIN_SHA256_REDACTED>",
+      "pass": true
+    },
+    {
+      "check": "C9b generation 2 scope 未漂移",
+      "detail": "<SCOPE_SHA256_REDACTED>",
+      "pass": true
+    },
+    {
+      "check": "C10 generation 1 未被触碰（lease/Pin/事实）",
+      "detail": "RECOVERED_BY_VERIFIED_REBOOT / <STORED_PIN_SHA_PREFIX_REDACTED>7eb0a925",
+      "pass": true
+    },
+    {
+      "check": "C10b approval 行数仍为 1 且未改写",
+      "detail": "<CURRENT_PIN_SHA_PREFIX_REDACTED>9ac4eeab / h3-human:LIBRAVION-H3-PROVIDER-ADMISSION-001",
+      "pass": true
+    },
+    {
+      "check": "C11 recovery 记录由 1 变为 2",
+      "detail": "[(1, '<BOOT_UUID_PRE_REBOOT_REDACTED>'), (2, '<BOOT_UUID_POST_REBOOT_REDACTED>')]",
+      "pass": true
+    },
+    {
+      "check": "C11b generation 1 恢复记录仍指向旧代次",
+      "detail": "<BOOT_UUID_PRE_REBOOT_REDACTED>",
+      "pass": true
+    },
+    {
+      "check": "C11c generation 2 恢复记录指向新代次",
+      "detail": "<BOOT_UUID_POST_REBOOT_REDACTED>",
+      "pass": true
+    },
+    {
+      "check": "C11d generation 2 恢复记录与该世代 boot 不同（真实重启已核验）",
+      "detail": "<BOOT_UUID_POST_REBOOT_REDACTED> != <BOOT_UUID_PRE_REBOOT_REDACTED>",
+      "pass": true
+    },
+    {
+      "check": "C12 request 行数仍为 0",
+      "detail": "0",
+      "pass": true
+    },
+    {
+      "check": "C13 认证域条目未变化",
+      "detail": "['auth.json.lock', 'auth.lock', 'config.toml', 'installation_id', 'log', 'models_cache.json', 'sqlite', 'tmp']",
+      "pass": true
+    },
+    {
+      "check": "C13b config.toml 摘要未变化",
+      "detail": "<CONFIG_SHA256_REDACTED>",
+      "pass": true
+    },
+    {
+      "check": "C13c 认证域内不存在 auth.json（凭据仅存于 Keychain）",
+      "detail": "['auth.json.lock', 'auth.lock', 'config.toml', 'installation_id', 'log', 'models_cache.json', 'sqlite', 'tmp']",
+      "pass": true
+    },
+    {
+      "check": "C14 未启动真实 Provider / 无模型请求",
+      "detail": "provider=0 codex=0",
+      "pass": true
+    },
+    {
+      "check": "C15 状态目录无残留句柄",
+      "detail": "",
+      "pass": true
+    }
+  ],
+  "currentBoot": "<BOOT_UUID_POST_REBOOT_REDACTED>",
+  "historicalVolumeUuidVerified": true,
+  "ledgerSha256After": "<POST_H3R_RECOVERY_LEDGER_SHA256_REDACTED>",
+  "phase": "H3-R-C",
+  "pinMatch": "identical",
+  "preRebootBoot": "<BOOT_UUID_PRE_REBOOT_REDACTED>",
+  "readOnly": true,
+  "recoveryRows": [
+    [
+      1,
+      "<BOOT_UUID_PRE_REBOOT_REDACTED>"
+    ],
+    [
+      2,
+      "<BOOT_UUID_POST_REBOOT_REDACTED>"
+    ]
+  ]
+}

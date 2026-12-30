@@ -1,0 +1,2295 @@
+/* Alpha.2 Unified Workspace — Meridian Atelier (A scheme) semantic token aliases
+ * and layout. All colors are pure aliases of design-tokens.css; Layer 3
+ * component tokens live in component-tokens.css.
+ * A scheme · warm charcoal ink and parchment white, cobalt for the primary
+ * action, brass for governance, system font stack, 1px hairline surfaces.
+ * No glow, no heavy gradient, no 3D. */
+
+@import './component-tokens.css';
+
+:root {
+  /* Brand core — semantic aliases */
+  --brand-cobalt: var(--lr-color-brand-blue);
+  --brand-indigo: var(--lr-color-brand-violet);
+  --brand-primary: var(--lr-color-brand-blue);
+  --brand-primary-hover: var(--lr-color-brand-blue-hover);
+  --brand-accent-soft: var(--lr-color-brand-blue-soft);
+  --brand-border-focus: var(--lr-color-brand-blue-soft-border);
+  --logo-l: var(--lr-color-brand-blue);
+  --logo-r: var(--lr-color-brand-violet);
+
+  /* Surfaces and borders — dark (Brand Kit dark tile) */
+  --bg: var(--lr-surface-canvas);
+  --bar: var(--lr-surface-titlebar);
+  --side: var(--lr-surface-sidebar);
+  --panel: var(--lr-surface-panel);
+  --inset: var(--lr-surface-inset);
+  --line: var(--lr-border-subtle);
+  --border: var(--lr-border-default);
+  --hover: var(--lr-surface-row-hover);
+  --selected: var(--lr-surface-row-selected);
+
+  /* Text */
+  --ink: var(--lr-text-primary);
+  --sub: var(--lr-text-secondary);
+  --muted: var(--lr-text-muted);
+
+  /* Semantic status */
+  /* Governance: approvals, permission and policy. Never the primary action. */
+  --brass: var(--lr-color-brass);
+  --brass-bg: var(--lr-color-brass-soft);
+  --brass-line: var(--lr-color-brass-soft-border);
+
+  --ready: var(--lr-status-success-fg);
+  --ready-bg: var(--lr-status-success-bg);
+  --running: var(--lr-status-running-fg);
+  --running-bg: var(--lr-status-running-bg);
+  --warning: var(--lr-status-warning-fg);
+  --warning-bg: var(--lr-status-warning-bg);
+  --danger: var(--lr-status-danger-fg);
+  --danger-bg: var(--lr-status-danger-bg);
+  /* Blocked rows are shown as neutral, the way this shell already shows them. */
+  --blocked: var(--lr-status-neutral-fg);
+  --blocked-bg: var(--lr-status-neutral-bg);
+
+  --font-sans: var(--lr-font-sans);
+  --alpha2-rail: 260px;
+  --alpha2-drawer: 320px;
+  --alpha2-topbar: 48px;
+  --alpha2-dock: 54px;
+  --alpha2-agent-chip: 38px;
+  --alpha2-read: 760px;
+  /* Legacy radius names map to the nearest token step that keeps the current
+     pixel value: sm stays 6px, md 10px -> 8px, lg 14px -> 12px. */
+  --radius-sm: var(--lr-radius-md);
+  --radius-md: var(--lr-radius-lg);
+  --radius-lg: var(--lr-radius-xl);
+}
+
+/* Light theme: no alias block is needed. Every alias above resolves through
+   the design tokens, which switch on :root[data-theme='light']. */
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ---------------------------------------------------------------- shell */
+
+.alpha2 {
+  /* The desktop owns the viewport; long content scrolls in the dedicated
+     rail, workspace and conversation panes, not on the document. Anchor
+     out-of-flow descendants here so WKWebView cannot grow a second window
+     scrollbar when a long project tree or workflow is mounted. */
+  position: relative;
+  overflow: clip;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: var(--alpha2-rail) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) var(--alpha2-dock);
+  height: 100dvh;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+}
+
+.alpha2.is-collapsed {
+  --alpha2-rail: 0px;
+}
+
+.alpha2-main {
+  grid-column: 2;
+  grid-row: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.alpha2-image-preview {
+  flex: none;
+  padding: 6px 16px;
+  background: var(--brand-accent-soft);
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+  font-size: var(--lr-type-12);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.alpha2-image-preview strong { margin-inline-end: 10px; }
+
+.alpha2-topbar {
+  height: var(--alpha2-topbar);
+  flex: 0 0 var(--alpha2-topbar);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 16px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+}
+
+.alpha2-topbar-left,
+.alpha2-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* Hierarchy: the display face belongs to the page title and nothing else. */
+.alpha2-topbar-title {
+  font-family: var(--lr-font-display);
+  font-size: var(--lr-type-13-5);
+  font-weight: 600;
+  letter-spacing: -0.012em;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.alpha2-body {
+  /* The narrow activity overlay must stay above the separate bottom dock. */
+  position: relative;
+  flex: 1;
+  display: flex;
+  min-height: 0;
+  min-width: 0;
+}
+
+.alpha2-content {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+}
+
+/* A scroll container that takes focus fills its pane edge to edge, so its
+   focus ring is drawn inside where the pane cannot clip it. */
+.alpha2 .alpha2-content:focus-visible { outline-offset: -2px; }
+
+/* -------------------------------------------------------------- sidebar */
+
+.alpha2-sidebar {
+  grid-column: 1;
+  grid-row: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--side);
+  border-right: 1px solid var(--line);
+}
+
+.alpha2-brand {
+  height: var(--alpha2-topbar);
+  flex: 0 0 var(--alpha2-topbar);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 0 10px 0 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.alpha2-brand-button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: var(--lr-type-15);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.alpha2-brand-button img {
+  width: 22px;
+  height: 22px;
+}
+
+.alpha2-side-actions {
+  padding: 10px;
+  display: grid;
+  gap: 6px;
+}
+
+.alpha2-new-session {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 8px;
+  min-height: 34px;
+}
+
+.alpha2-new-session kbd {
+  margin-left: auto;
+  opacity: 0.75;
+}
+
+.alpha2-side-actions-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.alpha2-side-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 4px 8px 12px;
+  display: grid;
+  gap: 14px;
+  align-content: start;
+}
+
+.alpha2-side-section {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.alpha2-side-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0;
+  padding: 6px 6px 2px;
+  font-size: var(--lr-type-11);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.alpha2-side-label.is-sub {
+  padding-top: 8px;
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 500;
+}
+
+.alpha2-session-group {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.alpha2-session-row {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  color: var(--sub);
+}
+
+.alpha2-session-row:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+/* The active session reads as one object, not as a tinted row. */
+.alpha2-session-row.is-active {
+  background: var(--selected);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: inset 2px 0 0 var(--brand-primary);
+}
+
+.alpha2-session-title {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--lr-type-12-5);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.alpha2-project-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: var(--radius-sm);
+  font-size: var(--lr-type-12-5);
+  color: var(--sub);
+}
+
+.alpha2-project-row:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.alpha2-project-row.is-active {
+  background: var(--selected);
+  color: var(--ink);
+}
+
+.alpha2-side-hint,
+.alpha2-side-empty {
+  margin: 4px 6px;
+  font-size: var(--lr-type-11-5);
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.alpha2-agent-dock {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  min-width: 0;
+  z-index: var(--lr-z-overlay-drawer);
+  background: var(--side);
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 12px;
+  border-top: 1px solid var(--line);
+}
+
+.alpha2-agent-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.alpha2-dock-profile {
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+.alpha2-dock-profile-trigger,
+.alpha2-dock-profile-settings {
+  display: inline-flex;
+  align-items: center;
+  min-height: 38px;
+  gap: 8px;
+  padding: 0 8px;
+  border-radius: var(--radius-md);
+  color: var(--ink);
+  font-size: var(--lr-type-12-5);
+}
+
+.alpha2-dock-profile-trigger:hover,
+.alpha2-dock-profile-trigger[aria-expanded="true"],
+.alpha2-dock-profile-settings:hover {
+  background: var(--hover);
+}
+
+.alpha2-dock-profile-avatar {
+  box-sizing: content-box;
+  padding: 4px;
+  border-radius: 50%;
+  background: var(--selected);
+  color: var(--brand-primary-hover);
+}
+
+.alpha2-dock-profile-chevron,
+.alpha2-dock-profile-panel small {
+  color: var(--muted);
+}
+
+.alpha2-dock-profile-panel .alpha2-dock-profile-settings {
+  width: 100%;
+  justify-content: flex-start;
+}
+
+.alpha2-dock-profile-settings kbd {
+  color: var(--muted);
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.alpha2-dock-profile-summary {
+  display: grid;
+  gap: 2px;
+  padding: 4px 8px;
+}
+
+.alpha2-dock-profile-account {
+  display: grid;
+  gap: 6px;
+  padding: 4px 8px;
+  grid-template-columns: minmax(0, 1fr);
+  font-size: var(--lr-type-13);
+  line-height: 1.55;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+@media (max-width: 300px) {
+  .alpha2-dock-profile-trigger span,
+  .alpha2-dock-profile-chevron {
+    display: none;
+  }
+}
+
+.alpha2-agent-chip {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  /* The chip keeps a fixed base size, so its min-content contribution has to
+     match it. Otherwise WebKit sizes the flex strip by the icon width only
+     (17px per chip instead of 38px) and the non-shrinkable chips overflow the
+     dock by a constant amount on every viewport width. */
+  flex: 0 0 var(--alpha2-agent-chip);
+  min-width: var(--alpha2-agent-chip);
+  height: var(--alpha2-agent-chip);
+  padding: 0;
+  color: var(--sub);
+  border-radius: var(--radius-md);
+  border: 1px solid transparent;
+}
+
+.alpha2-agent-chip .status-dot {
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  width: 6px;
+  height: 6px;
+}
+
+.alpha2-agent-chip:focus-visible,
+.alpha2-dock-profile-trigger:focus-visible,
+.alpha2-dock-profile-settings:focus-visible {
+  outline: 2px solid var(--lr-border-focus);
+  outline-offset: -2px;
+}
+
+.alpha2-agent-chip:hover {
+  background: var(--hover);
+}
+
+.alpha2-agent-chip.is-open {
+  background: var(--panel);
+  border-color: var(--border);
+}
+
+.alpha2-rail-collapsed {
+  display: grid;
+  gap: 4px;
+  padding: 10px 6px;
+}
+
+.alpha2-inbox-badge {
+  margin-left: auto;
+  padding: 1px 6px;
+  border-radius: var(--lr-radius-pill);
+  font-size: var(--lr-type-10-5);
+  font-weight: 600;
+  color: var(--warning);
+  background: var(--warning-bg);
+}
+
+/* ---------------------------------------------------------- agent badge */
+
+.agent-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border-radius: var(--lr-radius-sm);
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  border: 1px solid transparent;
+}
+
+.agent-badge-sm {
+  width: 20px;
+  height: 20px;
+  font-size: var(--lr-type-9-5);
+}
+
+.agent-badge-lg {
+  width: 28px;
+  height: 28px;
+  font-size: var(--lr-type-11);
+}
+
+/* Brand text on a brand fill stays under 4.5:1, so the badge text uses the
+   link token and the hue lives in the fill and the border. */
+.agent-badge-codex {
+  color: var(--lr-text-link);
+  background: var(--lr-color-brand-blue-soft);
+  border-color: var(--lr-color-brand-blue-soft-border);
+}
+
+.agent-badge-deepseek-harness {
+  color: var(--lr-text-link);
+  background: var(--lr-color-brand-violet-soft);
+  border-color: var(--lr-color-brand-violet-soft-border);
+}
+
+.agent-badge-antigravity,
+.agent-badge.is-blocked {
+  color: var(--blocked);
+  background: var(--blocked-bg);
+  border-color: var(--line);
+}
+
+/* ------------------------------------------------------------ status dot */
+
+.status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: var(--lr-radius-pill);
+  flex-shrink: 0;
+  background: var(--muted);
+}
+
+.status-dot.is-ready { background: var(--ready); }
+.status-dot.is-running { background: var(--running); animation: alpha2-pulse 1.6s ease-in-out infinite; }
+.status-dot.is-warning { background: var(--warning); }
+.status-dot.is-danger { background: var(--danger); }
+.status-dot.is-blocked { background: var(--blocked); opacity: 0.6; }
+.status-dot.is-idle { background: var(--muted); opacity: 0.35; }
+
+@keyframes alpha2-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.82); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .status-dot.is-running { animation: none; }
+}
+
+/* --------------------------------------------------------- control chips */
+
+.control-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 3px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: var(--inset);
+  color: var(--sub);
+  font-size: var(--lr-type-12-5);
+  white-space: nowrap;
+}
+
+.control-chip:hover {
+  background: var(--hover);
+  color: var(--ink);
+  border-color: var(--border);
+}
+
+.control-chip.is-static {
+  cursor: default;
+  color: var(--muted);
+}
+
+.control-chip.is-static:hover {
+  background: var(--inset);
+  color: var(--muted);
+}
+
+.control-chip.is-ready { color: var(--ready); background: var(--ready-bg); border-color: transparent; }
+.control-chip.is-blocked { color: var(--blocked); background: var(--blocked-bg); border-color: transparent; }
+.control-chip.is-idle { color: var(--muted); }
+.control-chip.is-disabled { opacity: 0.55; cursor: default; }
+
+.control-link {
+  /* A link that carries an action keeps a 24px target, like every other
+     control in the shell. */
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  color: var(--lr-text-link);
+  font-size: var(--lr-type-11-5);
+  font-weight: 500;
+}
+
+.control-link:hover {
+  color: var(--lr-text-link-hover);
+}
+
+.control-select select {
+  min-height: 30px;
+  padding: 3px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: var(--inset);
+  color: var(--sub);
+  font-size: var(--lr-type-12-5);
+  max-width: 220px;
+}
+
+/* ------------------------------------------------------------ agent picker */
+
+.agent-picker {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  position: relative;
+}
+
+.agent-picker-trigger {
+  position: relative;
+}
+
+.agent-picker-pop {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 8px);
+  z-index: var(--lr-z-dropdown);
+  width: 310px;
+  max-width: calc(100vw - 24px);
+  max-height: calc(100dvh - 24px);
+  box-sizing: border-box;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--lr-comp-popover-border);
+  background: var(--lr-comp-popover-bg);
+  box-shadow: var(--lr-comp-popover-shadow);
+}
+
+.agent-picker-group {
+  margin: 4px 6px;
+  font-size: var(--lr-type-10-5);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.agent-picker-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 8px;
+  border-radius: var(--radius-sm);
+  text-align: left;
+}
+
+.agent-picker-item:hover {
+  background: var(--hover);
+}
+
+.agent-picker-item.is-selected {
+  background: var(--selected);
+}
+
+.agent-picker-item.is-locked {
+  background: var(--lr-comp-locked-bg);
+  border: 1px solid var(--lr-comp-locked-border);
+  color: var(--lr-comp-locked-fg);
+  cursor: default;
+}
+
+.agent-picker-item.is-locked .agent-picker-item-text strong,
+.agent-picker-item.is-locked .agent-picker-item-text small {
+  color: var(--lr-comp-locked-fg);
+}
+
+.agent-picker-item-text {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+}
+
+.agent-picker-item-text strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--lr-type-12-5);
+  color: var(--ink);
+}
+
+.agent-picker-item-text small {
+  font-size: var(--lr-type-11);
+  color: var(--muted);
+}
+
+.control-thinking {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: var(--inset);
+  color: var(--muted);
+  font-size: var(--lr-type-11-5);
+}
+
+.control-thinking-option {
+  padding: 2px 8px;
+  border-radius: var(--lr-radius-sm);
+  font-size: var(--lr-type-11-5);
+  color: var(--muted);
+}
+
+.control-thinking-option:hover {
+  color: var(--ink);
+}
+
+.control-thinking-option.is-selected {
+  background: var(--panel);
+  color: var(--ink);
+  font-weight: 600;
+}
+/* --------------------------------------------------------------- home */
+
+.alpha2-home {
+  min-height: 100%;
+  display: flex;
+  justify-content: center;
+  padding: 40px 24px 56px;
+}
+
+.alpha2-home-project {
+  min-height: 0;
+  padding: 16px 24px 4px;
+}
+
+.alpha2-home-project .alpha2-home-mark,
+.alpha2-home-project .alpha2-home-head p {
+  display: none;
+}
+
+.alpha2-home-inner {
+  width: 100%;
+  max-width: var(--alpha2-read);
+  display: grid;
+  gap: 22px;
+}
+
+.alpha2-home-head {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  text-align: center;
+}
+
+/* The home mark keeps the macOS squircle proportion, on the radius scale. */
+.alpha2-home-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin-bottom: 4px;
+  border-radius: var(--radius-lg);
+  background: var(--side);
+  border: 1px solid var(--line);
+}
+
+.alpha2-home-head h1 {
+  margin: 0;
+  font-family: var(--lr-font-display);
+  font-size: var(--lr-type-24);
+  font-weight: 600;
+  letter-spacing: -0.012em;
+  color: var(--ink);
+}
+
+.alpha2-home-head p {
+  margin: 0;
+  font-size: var(--lr-type-13);
+  color: var(--sub);
+}
+
+/* Composer: one surface, one border, one focus ring. */
+.alpha2-composer {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--line);
+  background: var(--panel);
+  transition: border-color var(--lr-duration-fast) var(--lr-ease-standard),
+    box-shadow var(--lr-duration-fast) var(--lr-ease-standard);
+}
+
+.alpha2-composer:focus-within {
+  border-color: var(--lr-border-focus);
+  box-shadow: 0 0 0 3px var(--lr-color-brand-blue-soft);
+}
+
+.alpha2-composer-input {
+  width: 100%;
+  min-height: 96px;
+  max-height: 220px;
+  resize: vertical;
+  outline: none;
+  font-size: var(--lr-type-14);
+  line-height: 1.6;
+  color: var(--ink);
+}
+
+.alpha2-controlbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.alpha2-controlbar > * {
+  min-width: 0;
+}
+
+.alpha2-controlbar-spacer {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.alpha2-controlbar-tail {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex: 0 0 auto;
+  margin-left: auto;
+  min-width: 0;
+}
+
+/* The send button is the only filled control in the composer. */
+.alpha2-send {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 3px 14px;
+  border-radius: var(--radius-sm);
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.alpha2-compose-hint {
+  margin: 0;
+  font-size: var(--lr-type-11-5);
+  color: var(--muted);
+}
+
+.alpha2-compose-hint.is-warning {
+  color: var(--warning);
+}
+
+.alpha2-session-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.alpha2-quota-choice {
+  flex: 1 1 210px;
+  min-width: 0;
+  font-size: var(--lr-type-13);
+  overflow-wrap: anywhere;
+}
+.alpha2-quota-choice summary { cursor: pointer; color: var(--lr-text-link); }
+.alpha2-quota-choice small { display: block; line-height: 1.5; color: var(--sub); margin: 6px 0; }
+.alpha2-quota-choice > div { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.alpha2-session-placeholder {
+  padding: 40px 24px;
+  font-size: var(--lr-type-13);
+  color: var(--muted);
+  text-align: center;
+}
+
+.alpha2-quick {
+  display: grid;
+  gap: 8px;
+}
+
+.alpha2-quick-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 2px;
+  font-size: var(--lr-type-11-5);
+  color: var(--muted);
+}
+
+.alpha2-quick-head small {
+  font-size: var(--lr-type-11);
+  color: var(--muted);
+}
+
+.alpha2-quick-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.alpha2-quick-card {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+  padding: 13px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--line);
+  background: var(--panel);
+  text-align: left;
+}
+
+.alpha2-quick-card strong {
+  font-size: var(--lr-type-12-5);
+  color: var(--ink);
+}
+
+.alpha2-quick-card small {
+  font-size: var(--lr-type-11-5);
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+/* ------------------------------------------------------------- session */
+
+.alpha2-session {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+.alpha2-stream {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 24px 24px 8px;
+  /* A focused link keeps its whole focus ring inside the scrolling stream,
+     the way the rail and the activity drawer keep theirs. */
+  scroll-padding-block: 4px;
+}
+
+.alpha2-stream-inner {
+  width: 100%;
+  max-width: var(--alpha2-read);
+  margin: 0 auto;
+  display: grid;
+  gap: 18px;
+}
+
+.alpha2-stream-empty {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--lr-type-13);
+}
+
+.alpha2-message {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.alpha2-message.is-user {
+  justify-items: end;
+}
+
+.alpha2-bubble {
+  max-width: 82%;
+  padding: 12px 14px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--line);
+  background: var(--inset);
+  font-size: var(--lr-type-13-5);
+  line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.alpha2-message-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--lr-type-12);
+  color: var(--ink);
+}
+
+/* The copy of an answer sits at the far end of the message head, so
+   the name and the state keep the place a reader looks first. */
+.alpha2-message-copy { margin-left: auto; }
+
+.alpha2-message-tag {
+  padding: 1px 6px;
+  border-radius: var(--lr-radius-pill);
+  font-size: var(--lr-type-10-5);
+  color: var(--muted);
+  background: var(--inset);
+  border: 1px solid var(--line);
+}
+
+.alpha2-message-body {
+  font-size: var(--lr-type-13-5);
+  line-height: 1.75;
+  color: var(--ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* A rendered answer manages its own spacing. */
+.alpha2-message-body.is-markdown {
+  white-space: normal;
+  line-height: var(--lr-line-height-body);
+}
+
+.alpha2-message.is-not-sent .alpha2-bubble {
+  opacity: 0.72;
+}
+
+.alpha2-running-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--lr-type-11-5);
+  color: var(--running);
+}
+
+.alpha2-inline {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 13px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid transparent;
+}
+
+.alpha2-inline > div {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.alpha2-inline strong {
+  font-size: var(--lr-type-13);
+}
+
+.alpha2-inline p {
+  margin: 0;
+  font-size: var(--lr-type-12-5);
+  line-height: 1.65;
+  color: var(--sub);
+}
+
+.alpha2-inline small {
+  font-size: var(--lr-type-11-5);
+  color: var(--muted);
+}
+
+.alpha2-inline-warn {
+  background: var(--warning-bg);
+  border-color: var(--warning);
+  color: var(--warning);
+}
+
+.alpha2-inline-error {
+  background: var(--danger-bg);
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.alpha2-inline-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.alpha2-session-compose {
+  padding: 8px 24px 16px;
+  border-top: 1px solid var(--line);
+}
+
+.alpha2-session-compose .alpha2-composer {
+  max-width: var(--alpha2-read);
+  margin: 0 auto;
+}
+
+.alpha2-stop {
+  flex: 0 0 auto;
+  border-color: var(--line);
+  white-space: nowrap;
+}
+
+/* -------------------------------------------------------------- drawer */
+
+.alpha2-drawer {
+  flex: 0 0 var(--alpha2-drawer);
+  width: var(--alpha2-drawer);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--side);
+  border-left: 1px solid var(--line);
+}
+
+.alpha2-drawer-head {
+  height: 44px;
+  flex: 0 0 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 10px 0 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.alpha2-drawer-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--lr-type-13);
+}
+
+.alpha2-drawer-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px;
+  display: grid;
+  gap: 16px;
+  align-content: start;
+}
+
+.alpha2-drawer-label {
+  margin: 0 0 8px;
+  font-size: var(--lr-type-11);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.alpha2-drawer-empty {
+  margin: 0;
+  font-size: var(--lr-type-12);
+  color: var(--muted);
+}
+
+.alpha2-activity-card {
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+  margin-bottom: 8px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.alpha2-activity-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.alpha2-activity-title {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--lr-type-12-5);
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.alpha2-activity-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: var(--lr-type-11);
+  color: var(--muted);
+}
+
+.alpha2-activity-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.alpha2-risk-badge {
+  padding: 1px 6px;
+  border-radius: var(--lr-radius-pill);
+  font-size: var(--lr-type-10-5);
+  font-weight: 600;
+  color: var(--brass);
+  background: var(--brass-bg);
+  border: 1px solid var(--brass-line);
+}
+
+.alpha2-activity-risk {
+  margin-left: auto;
+  font-size: var(--lr-type-10-5);
+  color: var(--muted);
+}
+
+.alpha2-recent-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 4px;
+  border-radius: var(--radius-sm);
+}
+
+.alpha2-recent-row:hover {
+  background: var(--hover);
+}
+
+.alpha2-drawer-foot {
+  margin: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px 14px;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+  font-size: var(--lr-type-11-5);
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.alpha2-drawer-foot svg {
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+
+/* ------------------------------------------------------------ settings */
+
+/* The rail and activity drawer can each change size without a window resize.
+   Base the settings layout on the space left between them. */
+.alpha2-settings {
+  container: settings / inline-size;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 16px 24px;
+  max-width: 1120px;
+  margin-inline: auto;
+  padding: 20px clamp(12px, 3%, 24px) 36px;
+  overflow-wrap: anywhere;
+}
+
+.alpha2-settings-nav {
+  flex: 0 0 176px;
+  display: grid;
+  gap: 2px;
+  position: sticky;
+  top: 0;
+  z-index: var(--lr-z-sticky-header);
+  background: var(--bg);
+}
+
+.alpha2-settings-nav button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  font-size: var(--lr-type-13);
+  color: var(--sub);
+}
+
+.alpha2-settings-nav button:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+/* The settings rail marks the current section the same way. */
+.alpha2-settings-nav button.is-active {
+  background: var(--selected);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: inset 2px 0 0 var(--brand-primary);
+}
+
+.alpha2-settings-body {
+  flex: 1 1 min(100%, 496px);
+  min-width: 0;
+}
+
+.alpha2-settings-section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+
+.alpha2-settings-section h2 {
+  margin: 0;
+  font-size: var(--lr-type-16);
+  font-weight: 600;
+}
+
+.alpha2-settings-section > p {
+  margin: 0;
+  font-size: var(--lr-type-12-5);
+  line-height: 1.7;
+  color: var(--sub);
+}
+
+.alpha2-settings-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.alpha2-settings-head p {
+  margin: 4px 0 0;
+  font-size: var(--lr-type-12-5);
+  color: var(--sub);
+}
+
+.alpha2-settings-note {
+  margin: 0;
+  font-size: var(--lr-type-11-5);
+  color: var(--muted);
+}
+
+/* Track A in-place updater card (Settings → 通用 → 软件更新). */
+.software-update-settings-card {
+  padding: 0;
+  background: transparent;
+  border: 0;
+}
+
+.software-update {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.software-update-card {
+  padding: 4px 16px;
+}
+
+/* The diagnostics column can be narrower than the viewport when both
+   side panes are open. Keep the build and channel labels readable. */
+.software-update-card > .alpha2-card-row { flex-wrap: wrap; }
+.software-update-card > .alpha2-card-row > div { flex: 1 1 14rem; }
+.software-update-card .control-chip.is-static {
+  flex: 0 1 auto;
+  max-width: 100%;
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.software-update-row,
+.software-update-release-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-width: 0;
+}
+
+.software-update-install-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  min-width: 0;
+}
+
+.software-update-rollback {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  min-width: 0;
+  padding: 12px 0 0;
+  border-top: 1px solid var(--line);
+}
+
+.software-update-confirm {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 14px;
+  min-width: 0;
+  font-size: var(--lr-type-12);
+  color: var(--ink);
+}
+
+.software-update-row {
+  padding: 13px 0;
+  border-top: 1px solid var(--line);
+}
+
+.software-update-row small,
+.software-update-rollback small {
+  display: block;
+  margin-top: 4px;
+  color: var(--sub);
+  font-size: var(--lr-type-11-5);
+  line-height: 1.55;
+}
+
+.software-update-channels {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.software-update-channels .control-chip.is-active {
+  color: var(--lr-text-link);
+  border-color: var(--lr-color-brand-blue-soft-border);
+  background: var(--lr-color-brand-blue-soft);
+}
+
+.software-update-eyebrow {
+  color: var(--lr-text-link);
+  background: var(--lr-color-brand-blue-soft);
+  display: inline-flex;
+  padding: 2px 7px;
+  border: 1px solid transparent;
+  border-radius: var(--lr-radius-pill);
+  font-size: var(--lr-type-10-5);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.software-update-sha {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: var(--lr-type-11) !important;
+  color: var(--sub);
+}
+
+.software-update-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.software-update-hint {
+  color: var(--muted);
+  font-size: var(--lr-type-11-5);
+  line-height: 1.55;
+}
+
+.software-update-banner {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--inset);
+  color: var(--sub);
+  font-size: var(--lr-type-12);
+  line-height: 1.65;
+}
+
+.software-update-banner strong {
+  margin-right: 6px;
+  color: var(--ink);
+}
+
+.software-update-banner.is-warning {
+  border-color: var(--lr-comp-status-warn-border);
+  background: var(--lr-comp-status-warn-bg);
+  color: var(--ink);
+}
+
+.software-update-banner.is-error {
+  border-color: var(--lr-comp-status-danger-border);
+  background: var(--lr-comp-status-danger-bg);
+  color: var(--ink);
+}
+
+.software-update-release {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+}
+
+.software-update-release-head h3 {
+  margin: 3px 0 0;
+  color: var(--ink);
+  font-size: var(--lr-type-21);
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+.software-update-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  color: var(--muted);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: var(--lr-type-10-5);
+}
+
+.software-update-notes {
+  max-height: 220px;
+  overflow: auto;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--inset);
+  color: var(--sub);
+  font-size: var(--lr-type-12-5);
+  line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.software-update-progress {
+  display: grid;
+  gap: 7px;
+  padding: 10px 12px;
+  border: 1px solid var(--brand-border-focus);
+  border-radius: var(--radius-sm);
+  background: var(--brand-accent-soft);
+  color: var(--ink);
+  font-size: var(--lr-type-12);
+}
+
+.software-update-progress-track {
+  height: 4px;
+  overflow: hidden;
+  border-radius: var(--lr-radius-pill);
+  background: var(--line);
+}
+
+.software-update-progress-track > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--brand-primary);
+  transition: width 160ms ease;
+}
+
+@media (max-width: 900px) {
+  .software-update-row,
+  .software-update-release-head,
+  .software-update-install-row,
+  .software-update-rollback {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+
+.alpha2-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.alpha2-card-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+/* A card row that holds a long text has to be able to shrink: a flex item
+   keeps its widest line otherwise, and the row grows out of the card. The
+   native engine measures a few pixels wider than the browser, which is
+   where the overflow showed up. */
+.alpha2-card-row > * { min-width: 0; }
+.alpha2-card-row :is(strong, small, p) { overflow-wrap: anywhere; }
+
+.alpha2-card-row + .alpha2-card-row {
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.alpha2-card-row strong {
+  display: block;
+  font-size: var(--lr-type-13);
+  color: var(--ink);
+}
+
+.alpha2-card-row small {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--lr-type-12);
+  color: var(--muted);
+}
+
+.alpha2-github-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.alpha2-github-form label {
+  flex: 1 1 100%;
+  font-size: var(--lr-type-12);
+  color: var(--sub);
+}
+
+.alpha2-github-form input {
+  flex: 1 1 220px;
+  min-width: 160px;
+  min-height: 32px;
+  padding: 5px 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--ink);
+  font-size: var(--lr-type-12-5);
+}
+
+.alpha2-github-form input:focus {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 1px;
+}
+
+.alpha2-github-hint {
+  display: block;
+  margin: 0;
+  font-size: var(--lr-type-11-5);
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.alpha2-github-error {
+  margin: 0;
+  color: var(--blocked);
+  font-size: var(--lr-type-12);
+  line-height: 1.6;
+}
+
+.alpha2-github-issues {
+  display: grid;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.alpha2-github-issues ol {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding-left: 20px;
+}
+
+.alpha2-github-issues li {
+  color: var(--ink);
+  font-size: var(--lr-type-12-5);
+  line-height: 1.6;
+}
+
+.alpha2-github-issues li strong {
+  display: block;
+  font-weight: 600;
+}
+
+.alpha2-github-issues li small {
+  display: block;
+  color: var(--muted);
+  font-size: var(--lr-type-11);
+}
+
+.alpha2-agent-cards {
+  display: grid;
+  gap: 12px;
+}
+
+.alpha2-agent-card.is-blocked {
+  opacity: 0.9;
+}
+
+.alpha2-agent-card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.alpha2-agent-card-head strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--lr-type-14);
+}
+
+.alpha2-block-reason {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: var(--inset);
+  font-size: var(--lr-type-12);
+  line-height: 1.7;
+  color: var(--sub);
+}
+
+.alpha2-agent-facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.alpha2-agent-facts small {
+  display: block;
+  font-size: var(--lr-type-11);
+  color: var(--muted);
+}
+
+.alpha2-agent-facts span {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--lr-type-12-5);
+  color: var(--ink);
+}
+
+.alpha2-admission-list {
+  display: grid;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--line);
+  background: var(--panel);
+  overflow: hidden;
+}
+
+.alpha2-admission-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px;
+}
+
+.alpha2-admission-row + .alpha2-admission-row {
+  border-top: 1px solid var(--line);
+}
+
+.alpha2-admission-row strong {
+  display: block;
+  font-size: var(--lr-type-13);
+}
+
+.alpha2-admission-row small {
+  display: block;
+  margin-top: 3px;
+  font-size: var(--lr-type-12);
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.alpha2-diagnostics,
+.alpha2-diag-section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+
+.alpha2-diagnostics {
+  gap: 20px;
+}
+
+.alpha2-diag-section {
+  gap: 10px;
+}
+
+.alpha2-diag-section > h3 {
+  font-size: var(--lr-type-14);
+  font-weight: 600;
+}
+
+.alpha2-diag-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 10px;
+  min-width: 0;
+}
+
+.alpha2-diag-box {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 4px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  font-size: var(--lr-type-12-5);
+  line-height: 1.55;
+}
+
+.alpha2-diag-box small {
+  color: var(--sub);
+  font-size: var(--lr-type-12);
+}
+
+/* The diagnostic panels also run inside a full-page desktop view. Here
+   neither the heading nor the dispatch warning has a whole window to use. */
+.alpha2-diagnostics .control {
+  min-width: 0;
+  padding: 0;
+}
+
+.alpha2-diagnostics :is(.between, .tags, .alert, .agent-line, .activity-controls) {
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.alpha2-diagnostics :is(.badge, .alert strong, .alert button) {
+  max-width: 100%;
+  white-space: normal;
+}
+
+.alpha2-diagnostics .metrics {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+}
+
+.alpha2-diagnostics .control-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+}
+
+.alpha2-diagnostics .control-grid .panel {
+  overflow: auto;
+}
+
+@container settings (max-width: 696px) {
+  .alpha2-settings-nav {
+    flex-basis: 100%;
+    grid-template-columns: repeat(4, max-content);
+    padding-block: 4px;
+    border-bottom: 1px solid var(--line);
+  }
+  .alpha2-settings-body :focus {
+    scroll-margin-top: 52px;
+  }
+}
+
+@container settings (max-width: 500px) {
+  .alpha2-settings-nav {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .alpha2-settings-nav button {
+    gap: 6px;
+    padding-inline: 6px;
+  }
+  .alpha2-settings-body :focus {
+    scroll-margin-top: 94px;
+  }
+  .alpha2-admission-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) max-content;
+    gap: 10px;
+  }
+  .alpha2-card-row,
+  .software-update-row,
+  .software-update-release-head,
+  .software-update-install-row,
+  .software-update-rollback {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .alpha2-settings-head {
+    gap: 10px;
+  }
+  .alpha2-settings-body :is(.control-chip, .agent-account-actions .primary) {
+    max-width: 100%;
+    white-space: normal;
+  }
+}
+
+/* --------------------------------------------------- agent status popover */
+
+.alpha2-agent-popover {
+  position: absolute;
+  max-height: calc(100dvh - var(--alpha2-dock) - 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  grid-template-columns: minmax(0, 1fr);
+  left: 12px;
+  width: min(296px, calc(100% - 24px));
+  max-width: calc(100vw - 16px);
+  box-sizing: border-box;
+  bottom: calc(100% + 8px);
+  z-index: var(--lr-z-dropdown);
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--lr-comp-popover-border);
+  background: var(--lr-comp-popover-bg);
+  box-shadow: var(--lr-comp-popover-shadow);
+}
+
+.alpha2-agent-quick-detail {
+  margin: 0;
+  color: var(--sub);
+  font-size: var(--lr-type-11-5);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.alpha2-agent-quick-lines {
+  margin: 0;
+  padding-left: 16px;
+  display: grid;
+  gap: 4px;
+  max-height: 120px;
+  overflow: auto;
+  color: var(--sub);
+  font-size: var(--lr-type-11-5);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.alpha2-agent-popover-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.alpha2-agent-popover-head strong {
+  display: block;
+  font-size: var(--lr-type-13);
+}
+
+.alpha2-agent-popover-head small {
+  display: block;
+  font-size: var(--lr-type-11-5);
+  color: var(--muted);
+}
+
+.alpha2-agent-popover-reason {
+  margin: 0;
+  padding: 9px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--inset);
+  font-size: var(--lr-type-11-5);
+  line-height: 1.65;
+  color: var(--sub);
+}
+
+.alpha2-agent-popover-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.alpha2-agent-popover-grid > div {
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--inset);
+}
+
+.alpha2-agent-popover-grid small {
+  display: block;
+  font-size: var(--lr-type-10-5);
+  color: var(--muted);
+}
+
+.alpha2-agent-popover-grid span {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--lr-type-12-5);
+  color: var(--ink);
+}
+
+.alpha2-agent-popover-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+/* ----------------------------------------------------------- responsive */
+
+@media (max-width: 1279px) {
+  .alpha2 { --alpha2-rail: 236px; }
+  .alpha2-drawer { --alpha2-drawer: 300px; width: 300px; }
+  .alpha2-stream-inner { max-width: 720px; }
+}
+
+@media (max-width: 1023px) {
+  .alpha2 { --alpha2-rail: 0px; }
+  .alpha2-sidebar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: var(--alpha2-dock);
+    width: 260px;
+    z-index: var(--lr-z-overlay-drawer);
+    border-right: 1px solid var(--border);
+  }
+  .alpha2.is-collapsed .alpha2-sidebar { display: none; }
+  .alpha2-drawer { position: absolute; right: 0; top: 0; bottom: 0; z-index: var(--lr-z-sidebar); }
+}
+/* Search and inbox share a viewport overlay; list content scrolls, not the page. */
+.alpha2-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: var(--lr-z-command-palette);
+  display: grid;
+  place-items: start center;
+  box-sizing: border-box;
+  padding: clamp(12px, 10vh, 72px) 16px 12px;
+  background: var(--lr-comp-scrim-bg);
+}
+
+.alpha2-palette {
+  display: flex;
+  flex-direction: column;
+  inline-size: min(100%, 560px);
+  max-block-size: 100%;
+  min-block-size: 0;
+  overflow: hidden;
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+}
+
+.alpha2-palette-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.alpha2-palette-head :is(input, strong) {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.alpha2-palette-head input {
+  color: inherit;
+  background: var(--inset);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 6px 8px;
+}
+
+.alpha2-palette-list {
+  min-block-size: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px;
+}
+
+/* File text is staged locally; it shares the existing Composer draft only after confirmation. */
+.alpha2-context-control {
+  min-inline-size: 0;
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  padding: 8px 12px;
+}
+.alpha2-context-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.alpha2-context-file { cursor: pointer; position: relative; }
+.alpha2-context-file:focus-visible { outline: 2px solid var(--lr-border-focus); }
+.alpha2-context-control:disabled .alpha2-context-file { cursor: default; opacity: .6; }
+.alpha2-context-preview {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+.alpha2-context-preview small { color: var(--sub); }
+.alpha2-context-preview pre {
+  margin: 0;
+  padding: 8px;
+  max-height: 120px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--inset);
+}
+
+.alpha2-dock-profile-email {
+  overflow-wrap: anywhere;
+}
+
+.software-update-startup {
+  position: fixed;
+  inset: 56px 16px auto auto;
+  z-index: var(--lr-z-overlay-drawer);
+  max-width: min(375px, calc(100vw - 32px));
+  box-shadow: var(--lr-comp-toast-shadow);
+}
+.software-update-startup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+/* =============================================================================
+   Meridian Atelier · A scheme refinements (LIBRAVION-VISUAL-001)
+
+   One motion, one focus and one hierarchy pass over the existing shell.
+   Every value resolves through the --lr-* tokens, so the light and the dark
+   theme stay in step and no page hardcodes a colour.
+   ========================================================================== */
+
+/* Motion: one duration and one easing for every interactive surface. */
+.alpha2 :is(button, .control-chip, .control-select select, .alpha2-session-row,
+  .alpha2-project-row, .alpha2-quick-card, .alpha2-recent-row,
+  .alpha2-settings-nav button, .agent-picker-item, .alpha2-recover-row) {
+  transition: background-color var(--lr-duration-fast) var(--lr-ease-standard),
+    border-color var(--lr-duration-fast) var(--lr-ease-standard),
+    color var(--lr-duration-fast) var(--lr-ease-standard);
+}
+
+/* The English subtitle stays a subtitle: quiet, tracked out, one step down. */
+.alpha2-home-subtitle {
+  margin: 0;
+  font-size: var(--lr-type-11-5);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.alpha2-session-row.is-active .alpha2-session-title {
+  font-weight: 600;
+}
+
+/* Quick start reads as a set of suggestions, not as a card wall. */
+.alpha2-quick-card:hover {
+  border-color: var(--lr-color-brand-blue-soft-border);
+  background: var(--panel);
+}
+
+.alpha2-quick-card:hover strong {
+  color: var(--lr-text-link);
+}
+
+/* Recovery: an unconfirmed turn is surfaced, never resent. */
+.alpha2-recover {
+  display: grid;
+  gap: 8px;
+}
+
+.alpha2-recover-head {
+  display: grid;
+  gap: 2px;
+}
+
+.alpha2-recover-head strong {
+  font-size: var(--lr-type-13);
+  color: var(--ink);
+}
+
+.alpha2-recover-head small {
+  font-size: var(--lr-type-11-5);
+  color: var(--muted);
+}
+
+.alpha2-recover-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.alpha2-recover-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--line);
+  background: var(--panel);
+  text-align: left;
+}
+
+.alpha2-recover-row:hover {
+  background: var(--hover);
+  border-color: var(--border);
+}
+
+.alpha2-recover-title {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--lr-type-12-5);
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.alpha2-recover-state {
+  flex: 0 0 auto;
+  font-size: var(--lr-type-11);
+  color: var(--warning);
+  white-space: nowrap;
+}
+
+/* The dock chip is a fixed 38px target: a visible Agent name is wider than
+   the chip and collided with the next one. The name stays in the tooltip and
+   in the accessible name, so the chip keeps its label without the overlap. */
+.alpha2-agent-chip .dock-agent-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Hit area: every control in the shell keeps at least a 24 x 24 target.
+   A component that needs a different box says so in its own rule. */
+.alpha2 button {
+  min-height: 24px;
+}
+
+/* Focus stays visible on every control the pointer can reach. */
+.alpha2 :is(button, select, input, [role="option"]):focus-visible {
+  outline: 2px solid var(--lr-border-focus);
+  outline-offset: 2px;
+}
+
+/* A fixed-size chip draws its ring inside, so the strip never cuts it. */
+.alpha2 .alpha2-agent-chip:focus-visible {
+  outline: 2px solid var(--lr-border-focus);
+  outline-offset: -2px;
+}
+
+/* The copy of an answer sits right against the edge of the transcript,
+   which cuts what it clips, so its ring is drawn inside as well. */
+.alpha2 .alpha2-message-copy:focus-visible {
+  outline: 2px solid var(--lr-border-focus);
+  outline-offset: -2px;
+}

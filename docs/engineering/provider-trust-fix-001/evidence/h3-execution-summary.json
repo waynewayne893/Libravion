@@ -1,0 +1,497 @@
+{
+  "account": {
+    "accountIdMasked": "<ACCOUNT_ID_MASKED_REDACTED>",
+    "accountIsNull": false,
+    "backendOrigin": "https://chatgpt.com",
+    "emailMasked": "<EMAIL_MASKED_REDACTED>",
+    "oauthUsed": false,
+    "persistedAuthenticationReusable": true,
+    "planType": "plus",
+    "requiresOpenaiAuth": true,
+    "secondReadStable": true,
+    "type": "chatgpt",
+    "userIdMasked": "<USER_ID_MASKED_REDACTED>"
+  },
+  "authorization": {
+    "authorizationId": "LIBRAVION-H3-PROVIDER-ADMISSION-001",
+    "budgets": {
+      "appServerStart": 1,
+      "modelRequest": 0,
+      "newGeneration": 1,
+      "oauth": 0
+    },
+    "grantedBy": "<HUMAN_APPROVER_REDACTED>",
+    "verifiedAt": 1798113075
+  },
+  "billing": {
+    "buckets": [
+      {
+        "credits": {
+          "balance": "0",
+          "hasCredits": false,
+          "unlimited": false
+        },
+        "limitId": "codex",
+        "limitReached": null,
+        "planType": "plus",
+        "primary": {
+          "resetsAt": 1798131109,
+          "usedPercent": 0,
+          "windowDurationMins": 300
+        },
+        "secondary": {
+          "resetsAt": 1798343836,
+          "usedPercent": 97,
+          "windowDurationMins": 10080
+        },
+        "spendControlReached": false
+      }
+    ],
+    "creditsRedeemed": false,
+    "gateFresh": true,
+    "gatePassed": true,
+    "ordinaryUsageAllowed": true,
+    "ordinaryUsageAllowedIsBooleanTrue": true,
+    "reserveEnabled": false,
+    "resetCreditsAvailable": 0,
+    "topLevelSpendControlReached": null
+  },
+  "models": {
+    "includingHidden": {
+      "entryCount": 13,
+      "hasNextCursor": false,
+      "keysPresent": [
+        "additionalSpeedTiers",
+        "availabilityNux",
+        "availableAccessPrograms",
+        "defaultReasoningEffort",
+        "defaultServiceTier",
+        "description",
+        "displayName",
+        "hidden",
+        "id",
+        "inputModalities",
+        "isDefault",
+        "model",
+        "modelSpecialty",
+        "multiAgentVersion",
+        "serviceTiers",
+        "supportedReasoningEfforts",
+        "supportsPersonality",
+        "upgrade",
+        "upgradeInfo"
+      ],
+      "models": [
+        {
+          "defaultReasoningEffort": "low",
+          "displayName": "GPT-6.3-Astra",
+          "hidden": false,
+          "id": "gpt-6.3-astra",
+          "isDefault": true,
+          "supportedReasoningEfforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max",
+            "ultra",
+            "persistent"
+          ]
+        },
+        {
+          "defaultReasoningEffort": "low",
+          "displayName": "GPT-6.2-Astra",
+          "hidden": false,
+          "id": "gpt-6.2-astra",
+          "isDefault": false,
+          "supportedReasoningEfforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max",
+            "ultra"
+          ]
+        },
+        {
+          "defaultReasoningEffort": "low",
+          "displayName": "GPT-6.2-Sol",
+          "hidden": false,
+          "id": "gpt-6.2-sol",
+          "isDefault": false,
+          "supportedReasoningEfforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max",
+            "ultra"
+          ]
+        },
+        {
+          "defaultReasoningEffort": "medium",
+          "displayName": "GPT-Reserve",
+          "hidden": true,
+          "id": "gpt-reserve",
+          "isDefault": false,
+          "supportedReasoningEfforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ]
+        },
+        {
+          "defaultReasoningEffort": "low",
+          "displayName": "GPT-6.1 Terra",
+          "hidden": false,
+          "id": "gpt-6.1-terra",
+          "isDefault": false,
+          "supportedReasoningEfforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max",
+            "ultra"
+          ]
+        },
+        {
+          "defaultReasoningEffort": "low",
+          "displayName": "GPT-6.1-Sol",
+          "hidden": false,
+          "id": "gpt-6.1-sol",
+          "isDefault": false,
+          "supportedReasoningEfforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max",
+            "ultra"
+          ]
+        },
+        {
+          "defaultReasoningEffort": "low",
+          "displayName": "GPT-6-Astra",
+          "hidden": false,
+          "id": "gpt-6-astra",
+          "isDefault": false,
+          "supportedReasoningEfforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max",
+            "ultra"
+          ]
+        },
+        {
+          "defaultReasoningEffort": "medium",
+          "displayName": "GPT-6-Sol",
+          "hidden": false,
+          "id": "gpt-6-sol",
+          "isDefault": false,
+          "supportedReasoningEfforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max",
+            "ultra"
+          ]
+        },
+        {
+          "defaultReasoningEffort": "medium",
+          "displayName": "GPT-6-Luna",
+          "hidden": false,
+          "id": "gpt-6-luna",
+          "isDefault": false,
+          "supportedReasoningEfforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ]
+        },
+        {
+          "defaultReasoningEffort": "low",
+          "displayName": "GPT-5.6-Sol",
+          "hidden": true,
+          "id": "gpt-5.6-sol",
+          "isDefault": false,
+          "supportedReasoningEfforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max",
+            "ultra"
+          ]
+        },
+        {
+          "defaultReasoningEffort": "medium",
+          "displayName": "GPT-5.6-Terra",
+          "hidden": true,
+          "id": "gpt-5.6-terra",
+          "isDefault": false,
+          "supportedReasoningEfforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max",
+            "ultra"
+          ]
+        },
+        {
+          "defaultReasoningEffort": "medium",
+          "displayName": "GPT-5.6-Luna",
+          "hidden": false,
+          "id": "gpt-5.6-luna",
+          "isDefault": false,
+          "supportedReasoningEfforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ]
+        },
+        {
+          "defaultReasoningEffort": "medium",
+          "displayName": "Codex Auto Review",
+          "hidden": true,
+          "id": "codex-auto-review",
+          "isDefault": false,
+          "supportedReasoningEfforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ]
+        }
+      ],
+      "pagesFetched": 1,
+      "requestIncludeHidden": true,
+      "truncatedAtPageLimit": false
+    },
+    "visible": {
+      "entryCount": 9,
+      "hasNextCursor": false,
+      "keysPresent": [
+        "additionalSpeedTiers",
+        "availabilityNux",
+        "availableAccessPrograms",
+        "defaultReasoningEffort",
+        "defaultServiceTier",
+        "description",
+        "displayName",
+        "hidden",
+        "id",
+        "inputModalities",
+        "isDefault",
+        "model",
+        "modelSpecialty",
+        "multiAgentVersion",
+        "serviceTiers",
+        "supportedReasoningEfforts",
+        "supportsPersonality",
+        "upgrade",
+        "upgradeInfo"
+      ],
+      "models": [
+        {
+          "defaultReasoningEffort": "low",
+          "displayName": "GPT-6.3-Astra",
+          "hidden": false,
+          "id": "gpt-6.3-astra",
+          "isDefault": true,
+          "supportedReasoningEfforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max",
+            "ultra",
+            "persistent"
+          ]
+        },
+        {
+          "defaultReasoningEffort": "low",
+          "displayName": "GPT-6.2-Astra",
+          "hidden": false,
+          "id": "gpt-6.2-astra",
+          "isDefault": false,
+          "supportedReasoningEfforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max",
+            "ultra"
+          ]
+        },
+        {
+          "defaultReasoningEffort": "low",
+          "displayName": "GPT-6.2-Sol",
+          "hidden": false,
+          "id": "gpt-6.2-sol",
+          "isDefault": false,
+          "supportedReasoningEfforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max",
+            "ultra"
+          ]
+        },
+        {
+          "defaultReasoningEffort": "low",
+          "displayName": "GPT-6.1 Terra",
+          "hidden": false,
+          "id": "gpt-6.1-terra",
+          "isDefault": false,
+          "supportedReasoningEfforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max",
+            "ultra"
+          ]
+        },
+        {
+          "defaultReasoningEffort": "low",
+          "displayName": "GPT-6.1-Sol",
+          "hidden": false,
+          "id": "gpt-6.1-sol",
+          "isDefault": false,
+          "supportedReasoningEfforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max",
+            "ultra"
+          ]
+        },
+        {
+          "defaultReasoningEffort": "low",
+          "displayName": "GPT-6-Astra",
+          "hidden": false,
+          "id": "gpt-6-astra",
+          "isDefault": false,
+          "supportedReasoningEfforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max",
+            "ultra"
+          ]
+        },
+        {
+          "defaultReasoningEffort": "medium",
+          "displayName": "GPT-6-Sol",
+          "hidden": false,
+          "id": "gpt-6-sol",
+          "isDefault": false,
+          "supportedReasoningEfforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max",
+            "ultra"
+          ]
+        },
+        {
+          "defaultReasoningEffort": "medium",
+          "displayName": "GPT-6-Luna",
+          "hidden": false,
+          "id": "gpt-6-luna",
+          "isDefault": false,
+          "supportedReasoningEfforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ]
+        },
+        {
+          "defaultReasoningEffort": "medium",
+          "displayName": "GPT-5.6-Luna",
+          "hidden": false,
+          "id": "gpt-5.6-luna",
+          "isDefault": false,
+          "supportedReasoningEfforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ]
+        }
+      ],
+      "pagesFetched": 1,
+      "requestIncludeHidden": false,
+      "truncatedAtPageLimit": false
+    }
+  },
+  "observedNotificationMethods": [
+    "remoteControl/status/changed",
+    "account/updated"
+  ],
+  "postVerificationAllPassed": true,
+  "postVerificationGates": {
+    "P10_approval_is_policy3": true,
+    "P11_approval_is_human_authorised": true,
+    "P12_historical_approval_archived": true,
+    "P13_recovery_history_preserved": true,
+    "P14_no_request_recorded": true,
+    "P15_no_provider_process": true,
+    "P16_no_state_lock": true,
+    "P1_ledger_matches_post_run": true,
+    "P2_ledger_unchanged_by_check": true,
+    "P3_integrity_ok": true,
+    "P4_generation1_history_preserved": true,
+    "P5_generation1_pin_untouched": true,
+    "P6_generation2_is_policy3": true,
+    "P7_generation2_quarantined": true,
+    "P8_generation2_descendants_unknown": true,
+    "P9_scope_unchanged": true
+  },
+  "runtime": {
+    "configSha256": "<CONFIG_SHA256_REDACTED>",
+    "installVersion": "0.179.0",
+    "ledgerSha256AfterApproval": "<POST_APPROVAL_LEDGER_SHA256_REDACTED>",
+    "ledgerSha256AfterSession": "<POST_SESSION_LEDGER_SHA256_REDACTED>",
+    "ledgerSha256BeforeApproval": "<PRE_APPROVAL_LEDGER_SHA256_REDACTED>",
+    "pinPolicy": 3,
+    "scopeSha256": "<SCOPE_SHA256_REDACTED>"
+  },
+  "schema": "h3-execution-summary-v1",
+  "sessionOk": true,
+  "shutdown": {
+    "anomaly": false,
+    "descendants": "UNKNOWN",
+    "forcedKill": false,
+    "generation": 2,
+    "generationBefore": 1,
+    "grp": "EMPTY_OBSERVED",
+    "ledgerLease": "QUARANTINED",
+    "ledgerReason": "HELPER_SCOPE_UNCONFIRMED",
+    "pipesDrained": true,
+    "recheckAfterClose": true,
+    "recheckBeforeClose": true,
+    "requestCount": 0,
+    "root": "WAIT:0"
+  },
+  "task": "PROVIDER-H3-ACCOUNT-BILLING-002"
+}

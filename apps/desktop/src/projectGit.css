@@ -1,0 +1,165 @@
+.project-git {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  font-size: var(--lr-type-13);
+  line-height: 1.5;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.project-git .pg-row, .project-git .pg-current, .project-git .pg-tabs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.project-git .pg-new {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+  padding-block: 8px;
+}
+.project-git .pg-current, .project-git .pg-tree { flex: 1 1 136px; min-width: 0; }
+.project-git .pg-current code { font-weight: 400; font-size: var(--lr-type-12); color: var(--sub); }
+.project-git :is(p, ul, pre) { margin: 0; }
+.project-git p { color: var(--sub); }
+.project-git [role="status"] { border-radius: var(--radius-md); padding: 8px; color: var(--ink); background: var(--selected); }
+.project-git button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border: 1px solid var(--border);
+  color: var(--ink);
+  background: var(--panel);
+  border-radius: var(--radius-md);
+  min-height: 30px;
+  padding: 5px 9px;
+  font: inherit;
+  font-size: var(--lr-type-12);
+}
+.project-git button:not(:disabled):hover { background: var(--hover); }
+.project-git button:disabled { opacity: .58; cursor: default; }
+.project-git button[aria-pressed="true"], .project-git button[aria-expanded="true"] {
+  border-color: var(--brand-border-focus);
+  color: var(--lr-text-link);
+  background: var(--selected);
+}
+.project-git .pg-tabs button { flex: 1 0 auto; }
+.project-git .pg-list { list-style: none; padding: 0; min-width: 0; }
+.project-git .pg-list li + li { border-top: 1px solid var(--line); }
+.project-git li.pg-row { padding: 8px 0; }
+.project-git .pg-file {
+  width: 100%;
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  text-align: start;
+  border-color: transparent;
+  font-size: var(--lr-type-13);
+  background: transparent;
+}
+.project-git .pg-file bdi { flex: 1 1 130px; min-width: 0; }
+.project-git .pg-file span { color: var(--sub); font-size: var(--lr-type-12); }
+
+.project-git .pg-new label { display: grid; flex: 1 1 180px; gap: 5px; min-width: 0; }
+.project-git small { display: block; color: var(--sub); font-size: var(--lr-type-12); line-height: 1.55; }
+.project-git .pg-new input {
+  display: block; font: inherit; width: 100%; min-width: 0; height: 32px;
+  border: 1px solid var(--border); border-radius: var(--radius-md);
+  background: var(--inset); color: var(--ink); padding: 5px 8px; box-sizing: border-box;
+}
+.project-git .pg-recovery { display: grid; gap: 8px; min-width: 0; }
+.project-git .pg-recovery dl { display: grid; margin: 0; min-width: 0; }
+.project-git .pg-recovery dl > div { min-width: 0; padding: 6px 0; border-top: 1px solid var(--line); }
+.project-git .pg-recovery dt { font-weight: 500; }
+.project-git .pg-recovery dd { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; color: var(--sub); }
+.project-git .pg-recovery dd bdi { flex: 1 1 160px; min-width: 0; }
+.project-git .pg-recovery code { user-select: text; font-size: var(--lr-type-12, .75rem); overflow-wrap: anywhere; white-space: pre-wrap; }
+.project-git .pg-recovery [data-state="verified"] { color: var(--ready); }
+.project-git .pg-recovery [data-state="changed"] { color: var(--danger); }
+.project-git .pg-diff { padding-block: 6px 12px; }
+.project-git .pg-diff pre {
+  max-height: min(40dvh, 390px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  background: var(--inset);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  font: var(--lr-type-12)/1.6 ui-monospace, Menlo, monospace;
+  tab-size: 4;
+  padding: 10px;
+  margin-top: 6px;
+}
+.project-git .pg-diff [data-kind="add"] { color: var(--ready); }
+.project-git .pg-diff [data-kind="remove"] { color: var(--danger); }
+.project-git .pg-diff [data-kind="hunk"] { color: var(--lr-text-link); }
+.project-git :focus-visible { outline: 2px solid var(--brand-border-focus); outline-offset: 2px; }
+.project-git .pg-source summary { cursor: pointer; padding-block: 7px; color: var(--lr-text-link); }
+.project-git .pg-source pre {
+  font: var(--lr-type-12)/1.6 ui-monospace, Menlo, monospace;
+  background: var(--inset);
+  border-radius: var(--radius-md);
+  padding: 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  tab-size: 4;
+}
+.project-git .pg-source pre span[aria-hidden] { color: var(--sub); }
+.project-git .pg-source [data-match="true"] { background: var(--selected); font-weight: 600; }
+.project-git .pg-diff-structured { display: grid; gap: 6px; margin-top: 6px; }
+.project-git .pg-diff-toolbar { display: flex; gap: 6px; align-items: center; }
+.project-git .pg-diff-scroll {
+  max-height: min(44dvh, 420px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--inset);
+  user-select: text;
+}
+.project-git .pg-diff-filename {
+  padding: 5px 10px;
+  font: 600 var(--lr-type-12)/1.4 ui-monospace, Menlo, monospace;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+.project-git .pg-diff-hunk-head {
+  padding: 3px 10px;
+  font: var(--lr-type-12)/1.5 ui-monospace, Menlo, monospace;
+  color: var(--lr-text-link);
+  background: var(--selected);
+}
+.project-git .pg-diff-table {
+  width: 100%;
+  border-collapse: collapse;
+  font: var(--lr-type-12)/1.55 ui-monospace, Menlo, monospace;
+}
+.project-git .pg-diff-table tr[data-kind="add"],
+.project-git .pg-diff-table td[data-kind="add"] { color: var(--lr-status-success-fg); background: var(--lr-status-success-bg); }
+.project-git .pg-diff-table tr[data-kind="remove"],
+.project-git .pg-diff-table td[data-kind="remove"] { color: var(--lr-status-danger-fg); background: var(--lr-status-danger-bg); }
+.project-git .pg-diff-num {
+  width: 38px;
+  min-width: 34px;
+  padding: 0 6px;
+  text-align: right;
+  color: var(--sub);
+  user-select: none;
+  vertical-align: top;
+}
+.project-git .pg-diff-code { padding: 0 8px; white-space: pre-wrap; overflow-wrap: anywhere; vertical-align: top; }
+.project-git .pg-diff-split .pg-diff-code { width: 50%; }
+.project-git .pg-excerpt { margin-top: 6px; }

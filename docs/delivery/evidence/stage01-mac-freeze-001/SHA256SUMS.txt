@@ -1,0 +1,3 @@
+0f049dafea23297aa9aa0fbdfaee3ad78058d5ebc69fe3f8c0691d15088a4c01  ../../STAGE01-MAC-FOUNDATION-FREEZE-001.md
+75068c4649b90a5993bee5adb6e1305a5fba335c962ae9839e121dd6bbd9e8c4  manifest.json
+62a3895a22a0b138f7653d7beebb7c9a88683c80ac4245bfea162fb1f5bd6cd3  release-gates-and-smoke.txt

@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Libravion style cascade probe (dev only)</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <!-- Dev-only probe: a static fixture that carries the real class names so
+         the computed-style snapshot compares the shipped cascade, not a mock.
+         Not part of the shipped desktop bundle. -->
+    <script type="module" src="./style-probe.tsx"></script>
+  </body>
+</html>

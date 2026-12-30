@@ -1,0 +1,155 @@
+{
+  "generatedAt": "2026-12-27T15:58:33.838Z",
+  "engine": "Chromium headless over CDP (NOT the native macOS WKWebView)",
+  "browser": "Chrome/159.0.8154.113",
+  "platform": "darwin",
+  "sizes": [
+    [
+      1440,
+      900
+    ],
+    [
+      1280,
+      800
+    ],
+    [
+      900,
+      700
+    ]
+  ],
+  "shots": [
+    {
+      "file": "1440x900_dark.png",
+      "width": 1440,
+      "height": 900,
+      "theme": "dark",
+      "probe": {
+        "theme": "dark",
+        "overflowX": false,
+        "overflowY": false,
+        "scrollW": 1440,
+        "clientW": 1440,
+        "shellOverflowX": false,
+        "dockOverlaps": 0,
+        "dockPaintedLabels": 0,
+        "dockLabelWidth": 0,
+        "leakedTerms": [],
+        "headline": null,
+        "entryTitle": "从一个项目开始",
+        "composer": false
+      },
+      "sha256": "0f04a1ef8de6f7c18273b927d99fafff41657ea66ab6cc0d357f2f4532602c7a"
+    },
+    {
+      "file": "1440x900_light.png",
+      "width": 1440,
+      "height": 900,
+      "theme": "light",
+      "probe": {
+        "theme": "light",
+        "overflowX": false,
+        "overflowY": false,
+        "scrollW": 1440,
+        "clientW": 1440,
+        "shellOverflowX": false,
+        "dockOverlaps": 0,
+        "dockPaintedLabels": 0,
+        "dockLabelWidth": 0,
+        "leakedTerms": [],
+        "headline": null,
+        "entryTitle": "从一个项目开始",
+        "composer": false
+      },
+      "sha256": "9ec5b5b49d980318c4bd291ee945b26affd94a026bd15bad096f13192c3d945d"
+    },
+    {
+      "file": "1280x800_dark.png",
+      "width": 1280,
+      "height": 800,
+      "theme": "dark",
+      "probe": {
+        "theme": "dark",
+        "overflowX": false,
+        "overflowY": false,
+        "scrollW": 1280,
+        "clientW": 1280,
+        "shellOverflowX": false,
+        "dockOverlaps": 0,
+        "dockPaintedLabels": 0,
+        "dockLabelWidth": 0,
+        "leakedTerms": [],
+        "headline": null,
+        "entryTitle": "从一个项目开始",
+        "composer": false
+      },
+      "sha256": "f06acadc36b93820318c182abbdccde366e7c2d7d3f025148f990489d78262ea"
+    },
+    {
+      "file": "1280x800_light.png",
+      "width": 1280,
+      "height": 800,
+      "theme": "light",
+      "probe": {
+        "theme": "light",
+        "overflowX": false,
+        "overflowY": false,
+        "scrollW": 1280,
+        "clientW": 1280,
+        "shellOverflowX": false,
+        "dockOverlaps": 0,
+        "dockPaintedLabels": 0,
+        "dockLabelWidth": 0,
+        "leakedTerms": [],
+        "headline": null,
+        "entryTitle": "从一个项目开始",
+        "composer": false
+      },
+      "sha256": "a7b16641274af66ce32cb9ce59a0ec084439433b5622b8984bef97992a51ca16"
+    },
+    {
+      "file": "900x700_dark.png",
+      "width": 900,
+      "height": 700,
+      "theme": "dark",
+      "probe": {
+        "theme": "dark",
+        "overflowX": false,
+        "overflowY": false,
+        "scrollW": 900,
+        "clientW": 900,
+        "shellOverflowX": false,
+        "dockOverlaps": 0,
+        "dockPaintedLabels": 0,
+        "dockLabelWidth": 0,
+        "leakedTerms": [],
+        "headline": null,
+        "entryTitle": "从一个项目开始",
+        "composer": false
+      },
+      "sha256": "46dcdd172ccc3ce67e555e2aae3f8f2271eaae8d26ed8f07f59a436a6dfcce5b"
+    },
+    {
+      "file": "900x700_light.png",
+      "width": 900,
+      "height": 700,
+      "theme": "light",
+      "probe": {
+        "theme": "light",
+        "overflowX": false,
+        "overflowY": false,
+        "scrollW": 900,
+        "clientW": 900,
+        "shellOverflowX": false,
+        "dockOverlaps": 0,
+        "dockPaintedLabels": 0,
+        "dockLabelWidth": 0,
+        "leakedTerms": [],
+        "headline": null,
+        "entryTitle": "从一个项目开始",
+        "composer": false
+      },
+      "sha256": "2d2cd2d08f5756c005081d8c6c008f0dcb516a74b167057b3d4880a995248b5e"
+    }
+  ],
+  "consoleErrors": []
+}

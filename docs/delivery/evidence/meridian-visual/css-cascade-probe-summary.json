@@ -1,0 +1,2567 @@
+{
+  "generatedAt": "2026-12-27T18:06:46.537Z",
+  "engine": "Chromium headless over CDP (NOT the native macOS WKWebView)",
+  "browser": "Chrome/159.0.8154.113",
+  "what": "computed style of every probe element, before and after the duplicate-selector consolidation",
+  "states": [
+    "base",
+    "hover (pointer moved onto the quick card)",
+    "focus-within (the composer input holds the focus)"
+  ],
+  "themes": [
+    "dark",
+    "light"
+  ],
+  "sizes": [
+    "1440x900"
+  ],
+  "nodesCompared": 636,
+  "differences": 0,
+  "differenceDetail": [],
+  "digests": {
+    "1440x900|dark|base|.activity[0]": {
+      "before": "ad01b208cc488a047447e74d77ef2584840f2c05ba099fd55e9bdb690318e97f",
+      "after": "ba2ba3cef8bcfdde3b12bed284a79db5d5e490b0df828636fb1abd830a710592"
+    },
+    "1440x900|dark|base|.agent-account-head[0]": {
+      "before": "55e9be1a6d6990169221ed82affaeb63f01f4ca9b937872193c5bb26e9a272cf",
+      "after": "acf37ec79b6d14e9635a0131b5114a53fa36db23da415e386be0827f32f3d22c"
+    },
+    "1440x900|dark|base|.agent-account-toolbar[0]": {
+      "before": "1ec9b5338ff528774d6fa6dbdeca7a8d604813c1f08d4f33b2fd9a5981fad9db",
+      "after": "90cc75c9bb25295fa455492cfc76c1e4c50154b93dba094e0df6fdd0546808f4"
+    },
+    "1440x900|dark|base|.agent-line[0]": {
+      "before": "ad01b208cc488a047447e74d77ef2584840f2c05ba099fd55e9bdb690318e97f",
+      "after": "ba2ba3cef8bcfdde3b12bed284a79db5d5e490b0df828636fb1abd830a710592"
+    },
+    "1440x900|dark|base|.alpha2-activity-risk[0]": {
+      "before": "df11dd01666f77509a1ccbd172bece364681b51c5a6f9c6f6422546165881ae5",
+      "after": "f8e942c322c7fd6c33c8b19636a49975832002d6ada5c0b271826ed3750b91f2"
+    },
+    "1440x900|dark|base|.alpha2-composer-input[0]": {
+      "before": "10576d4b11bf24fe3d72ddb0796949e11ceb32d02bc18d79e1efe9da5aebfecf",
+      "after": "f4b9af69c4e3aa7bf839889d844580709b601a6a7d6ec80f47540e8226c2d89b"
+    },
+    "1440x900|dark|base|.alpha2-composer[0]": {
+      "before": "43e6252e0b1505a1c7ebf5df2532fa17a3dd9fb9aa8553756ce33c02c6ceea4d",
+      "after": "3593e0d1bc5748794c59b209083bc1142068edbab845cdef358ba50c3ddab4c1"
+    },
+    "1440x900|dark|base|.alpha2-context-preview pre[0]": {
+      "before": "e332d724ab5694ffcec7f5af399e3f33118d800f4778e59b5671b76c5acaefe3",
+      "after": "52d0e0452f26c180a10432e47c65d666ce7a60061db65718f2d55faac49be331"
+    },
+    "1440x900|dark|base|.alpha2-context-preview[0]": {
+      "before": "ff52c017f12996e2b6176fbb990f64d59102dd5a9f8caa599906b8aa50e550bc",
+      "after": "8a251de10b20133a3777de86da06a9b950f34d2c569c0e4df3b066f0d720ff86"
+    },
+    "1440x900|dark|base|.alpha2-diag-box[0]": {
+      "before": "726fa3107c817a36877015d103c2a6d98d423da1a842c13ab755682467dafffe",
+      "after": "a9d880f9466f3d400ad3b4019474d3516f7eab8237e2a925b81406346591fd74"
+    },
+    "1440x900|dark|base|.alpha2-diag-grid[0]": {
+      "before": "774b8a4fadb8d67e1aab4b5779279b277c9d1c8a58775c233b81313ccbf22872",
+      "after": "bec7a04e7a791938416b00756c4a2ffeb32396916937c3d1ea74391abc029877"
+    },
+    "1440x900|dark|base|.alpha2-diag-section[0]": {
+      "before": "b664793519cd02eb1f54cc4793b7b0c6bd30df5f4fa02461f2cfad1377f15d59",
+      "after": "516caace8dc2e653064ad717eac3623194eafe3bb6444eaa378acb1395a17ddb"
+    },
+    "1440x900|dark|base|.alpha2-diagnostics[0]": {
+      "before": "29757788928bb39ee0841cf80c78d5d106c98905a8fbbf3024988679cae461f6",
+      "after": "fdb0141d419e8ad6b4a0b4ac49c6ed0f9367ad4bbc6c6ffa1341298e59f79c5b"
+    },
+    "1440x900|dark|base|.alpha2-dock-profile-account[0]": {
+      "before": "b1f66f6bcc7b1c5ea7e764964bcb2728d0a41cd0876907b32939820785fae4f1",
+      "after": "f84458b4c595dc8fefff2c5d306a98c377e9855db092b14f3870acc4361df6c5"
+    },
+    "1440x900|dark|base|.alpha2-dock-profile-email[0]": {
+      "before": "380601f467e390ad0a69ec6107915e696c0790b3fb3f38a51659d55286a2a9f9",
+      "after": "7fcd5a5d52527cf207f0657305b4826cbf6bc10b5d25aacbcb8ad5785458b3e5"
+    },
+    "1440x900|dark|base|.alpha2-dock-profile-panel[0]": {
+      "before": "5ac3c5a32b2080e4cb07a24bf15bf3de60e06ec6de1b4338533db3be29ba3529",
+      "after": "fe00d000379152ad382adc88be88565beb002194e38b9eb3692efb3c55946ef9"
+    },
+    "1440x900|dark|base|.alpha2-dock-profile-settings kbd[0]": {
+      "before": "e66e066bc1e4e04b4361230c3478de878307901e8199ed4c7ba1dd48bf4deec8",
+      "after": "bb9f74435d8da1db2a86e5b10a0821ceeca7c54f575fb61a5a996e39b354f7cb"
+    },
+    "1440x900|dark|base|.alpha2-dock-profile-settings[0]": {
+      "before": "e532aa712a6501c1c7c12c79230eeee6b4ca51a0672ca14ffd113fd955464f0d",
+      "after": "fc575dd2f4667ea0713a3bbcd27368131dc586346a5f02bcbe42b0542a66b488"
+    },
+    "1440x900|dark|base|.alpha2-drawer .control-link[0]": {
+      "before": "192ff1ce2bd2cf9845b4247bb4d943b1366d40744161cb6a5dc220d8911f9364",
+      "after": "47e992f69706909f1ab3bbaf799f5187df84d8fc0f251ba147b2ff913b6c7679"
+    },
+    "1440x900|dark|base|.alpha2-drawer-body[0]": {
+      "before": "f8d6d3be10b678fedf00283d81071d38575ff18258c9fc7dcdcfd7f62d1f6349",
+      "after": "f01a580391d5178e62abb737ee28ca1ec72b3c9d2ffb7325885142d5d0591959"
+    },
+    "1440x900|dark|base|.alpha2-drawer[0]": {
+      "before": "d76fb796aad60530ca8acb2ae022db049f3240307808f3052b57f36fc07cdcf1",
+      "after": "84eb5525b698e2a742f99149aac67527f7c0028c8daa02456350f9d34a7986e6"
+    },
+    "1440x900|dark|base|.alpha2-home-head h1[0]": {
+      "before": "002b086bd10c2339d12c048b2f0df720d6c212ccb16356809b6f3ad679983d69",
+      "after": "84c48534cf682bc2a315d00339d821eec763145d62b15ea268800ddccbf4d348"
+    },
+    "1440x900|dark|base|.alpha2-home-head[0]": {
+      "before": "6523fc9d9ef427074d69a0be497c1ab64e79dc1c18ef945fcac4dfa8551cd063",
+      "after": "fd6168a77e374644e0b4b86b5c4783226763abc231f75cb9e05397719924a62d"
+    },
+    "1440x900|dark|base|.alpha2-home-inner[0]": {
+      "before": "2df87245bf4a7b07529635418f964962a51dd82596c8fa9cb86cde209d4ed10f",
+      "after": "f11d98bdb9377d0979f925f1fa7c3045b5eca74d01c5e3c95ff03e18ba9b11d6"
+    },
+    "1440x900|dark|base|.alpha2-home-mark[0]": {
+      "before": "10205a0dfa5fe12011a6404cae24ede8a907367d52ad5ba5fd4afecf2b4d2190",
+      "after": "00e569936c98383cf6b8f8c943829437c69513ec1c5d11dadb39fb2fa61315fd"
+    },
+    "1440x900|dark|base|.alpha2-home[0]": {
+      "before": "cb42b2253a955521ab0213b55399e1a43976f3495be1b188ba4b7f47d6d7dcd6",
+      "after": "a3effb73387323c76320346e8904aa558b3d1eeb3acefe297c8a81eec058957b"
+    },
+    "1440x900|dark|base|.alpha2-message-body[0]": {
+      "before": "cd07907dbab56c73951ad9f4e57483df83ecdb06d26936e1fcdee79797b43bdb",
+      "after": "bbbafcc71aaa3fbe6c3d0f194a961852af264944c646af10170a0e0f5a39261b"
+    },
+    "1440x900|dark|base|.alpha2-project-row.is-active[0]": {
+      "before": "40bcc37ab1e4dc8ab83a382aa491c65fb181f23c319dda1c6298693f4aa82c96",
+      "after": "ba12993b92d15f11e7095dd4e254b455b3254092086d08d9126b1cbd6cf8b2c9"
+    },
+    "1440x900|dark|base|.alpha2-quick-card strong[0]": {
+      "before": "b678bede650d17c5264144f179a74facef98754a582826e075a0811964dbaabc",
+      "after": "1bf2810288f59c602c1eeb36de44672ec898c46488672fe81756d7493742a7d3"
+    },
+    "1440x900|dark|base|.alpha2-quick-card[0]": {
+      "before": "07d9a194b12368ff1d44ecaa90334fb3de1140e6a48e42c272636ec1072b078f",
+      "after": "d11f0bb354d03e89b18996f1fd176441163afcd5177f9502ba05f4d8e6e4477d"
+    },
+    "1440x900|dark|base|.alpha2-quick-grid[0]": {
+      "before": "2d7fd668010aed6d7b735e764b0ee329d0806926bb483a22685acd3b6a38a403",
+      "after": "63e686064fab12a53432fbafad38e4b6d09051bb656d3ee9b574e92e6f873774"
+    },
+    "1440x900|dark|base|.alpha2-send[0]": {
+      "before": "d34aeb662075d6758bd5f734e4711303f6f1c26735175c619f0717b249338719",
+      "after": "d7f39a6d7b25ae03292935337ddc6e830d112c7b25eeb762bfa7faa76882a994"
+    },
+    "1440x900|dark|base|.alpha2-session-row.is-active[0]": {
+      "before": "e2b52bac51d08ed123a5f79a218a994aca97ae41f1eda2cbe502b4573b402823",
+      "after": "30529ea15de44740e969a0aa30009e5f28f35556999eaecc31f49c06969706bd"
+    },
+    "1440x900|dark|base|.alpha2-session-title[0]": {
+      "before": "111d2f73fab30b1e9e0b405bd8747cdd51ae45dd29061ed367e94b2026ffee72",
+      "after": "42fa80b5c8a88de4cda05b47c2337078df4d2ddb3a97a1b123dac124565f3e8d"
+    },
+    "1440x900|dark|base|.alpha2-settings-nav button.is-active[0]": {
+      "before": "b929960fd8f9fe12fae934c308586ad412199309550626210eba9ee2a49bd290",
+      "after": "3d41bdd4c3a05501f354f8aab6f74987894028384d4f53db1050ff394b593869"
+    },
+    "1440x900|dark|base|.alpha2-settings-nav[0]": {
+      "before": "28366018b6692d6ee7b0a379c666f3777cc6ceac4615775493d3affa3ac0908d",
+      "after": "5a8ce5a2e32a7a7d139fee627a6236db2c0a0f083fd36fdddb5ad9c07107181d"
+    },
+    "1440x900|dark|base|.alpha2-settings[0]": {
+      "before": "83651975f126311d7d027cb36d4eb58b285eadb58265ffd648ffa50792ff73ef",
+      "after": "38b84f9e955931279614cb6b06949f69baaebd45fddf606e51ce2bd9cd76cbae"
+    },
+    "1440x900|dark|base|.alpha2-side-actions-row[0]": {
+      "before": "854670946f08ac6e24bbc42483730cc5fe8e76c2195f72380062cb32129bdfc0",
+      "after": "c78c47d07bc54d360e76b8694e448d0a508a40495087ba09fab52991fb8ece2e"
+    },
+    "1440x900|dark|base|.alpha2-side-scroll[0]": {
+      "before": "6dc8e7975653407063d8606a8ffd05f936b295eefc21b19ad0b483e78c13e1a6",
+      "after": "fbb5281be07eeec47debd53d8d219e04f28ceac2ac5f2e5110b632785739216c"
+    },
+    "1440x900|dark|base|.alpha2-sidebar[0]": {
+      "before": "a658f0b3ce14b4c43584006865431a3f30290e26539af396effe572a9b574bdf",
+      "after": "4f9f61cceef2d3ba47b8f965bf949f63ac2ccb23ace405f8867ac2e5c5afd6d3"
+    },
+    "1440x900|dark|base|.alpha2-topbar-left[0]": {
+      "before": "6262426bae23c26b244e892edf07bbc7753d04120fe76d8073bf7f06ebc9e4d3",
+      "after": "1ba4909c9ed28fb33cce5c1b46c9d1216563d89b97abd348df3dd4141470cae9"
+    },
+    "1440x900|dark|base|.alpha2-topbar-right[0]": {
+      "before": "737964c546fbb8ebed95ca6b3931fd8b191855a396094d5b22c51ecb2585006c",
+      "after": "94f3e1cd45306076ef83065bd005a2becb2f7c55582fab496dc9b0992d52a128"
+    },
+    "1440x900|dark|base|.alpha2-topbar-title[0]": {
+      "before": "d3d5e1672437b6e4d65cc0f15fde5a8ead56a478cacd47f644309f47e2814d9f",
+      "after": "9d786d45c77240186fede1f2c4d1e83e086be8713c259599a5ae7c990d285db9"
+    },
+    "1440x900|dark|base|.alpha2-topbar[0]": {
+      "before": "ab04ff0cea7d8c8847f68b96a96af7a647b649afbf0bf1733b2f1e4b95600d21",
+      "after": "9ba1057b31bced8747de79151f89c3a9e211e99e5df8853caab214d29c40f128"
+    },
+    "1440x900|dark|base|.alpha2[0]": {
+      "before": "676ba6e9ad0b6bb0288cd87b38f0a09eddca3ca47f1e5bb6d670da6601d2e274",
+      "after": "66ad7ea75a7576ab2145e9df622d366eca6473bf21d0b144c85f661891e3a0b7"
+    },
+    "1440x900|dark|base|.badge[0]": {
+      "before": "f65e6695a54a2a0d439655baee68f0c8ba4b941abbcfc2099fe8419544ae6ebe",
+      "after": "fb21fd4ea6762009d88a08f6d0aa67eb3309d8e989e2646ba789b381f1b592c3"
+    },
+    "1440x900|dark|base|.control-chip[0]": {
+      "before": "8c924d4a8f090cad89f065cdc452692f33bb3e0b44257fcfac5c874c0a1bdf51",
+      "after": "c1556bcba3ae2e8e207239dbedba1263045217e6253d8eb279da29f36429e5b0"
+    },
+    "1440x900|dark|base|.eng-approval[0]": {
+      "before": "c0b42a5e736682c320ccde5800d8af8bc9d3cfafe9ffcc7125d46526c1ccb6bb",
+      "after": "84b45b2d985768cff2a8d75dbeadc1b810a4a98c0072d304568f74f6430aff9b"
+    },
+    "1440x900|dark|base|.eng-panel[0]": {
+      "before": "5848f839987ba9d177964345aadf0ffc279fa837a676b258b7440be6bbf2b936",
+      "after": "28c4f5dca08bb1384feb91960d37b7f85868a30cf6f64f3d0c9b631b44a278a9"
+    },
+    "1440x900|dark|base|.eng-tool[0]": {
+      "before": "3ea5cf1feab3d4226b4a3957563d38a5654b53bbf6e4fa9adbb078c333974e1c",
+      "after": "4f281a48e8e451d73bcc6187c148dba356f8e16086642d00e6805ab76c6c9f1c"
+    },
+    "1440x900|dark|base|.execution-visibility dd[0]": {
+      "before": "7bf109a34c7885cc725743580170e2ab6710481d4187f346cfb4fda0cc9ae140",
+      "after": "7beba58bcf2ef016b10187e1fdaead2ff8e97328140931f56c4f7c1f3a111eed"
+    },
+    "1440x900|dark|base|.execution-visibility dl > div[0]": {
+      "before": "71d8f5daa2ea18bdcdf979202c480852dd9d7a63e33767c0db55f71a009ae9eb",
+      "after": "6bfdb4cccf0430b3394e5bd231710e1a65e05d42bf7562ac66fe47701974eeb6"
+    },
+    "1440x900|dark|base|.execution-visibility[0]": {
+      "before": "212ad5f43c212fae903e55451dfa31981988739f0d45052038981d818917d3e8",
+      "after": "9ec5b9d3eb6fcaa34510774f53c41ff6ca293fc5debdc3cd2d5c9118c8508fd8"
+    },
+    "1440x900|dark|base|.execution-visibility__heading[0]": {
+      "before": "702ef11687e4e18fa4386c354795c727d4b61eea601ecb3b38a83d1360d3dcd5",
+      "after": "2a7357cb533b3c74ae9b79af58f0be210cd05eb604337da801a2a8fa61dd0cc9"
+    },
+    "1440x900|dark|base|.execution-visibility__seq[0]": {
+      "before": "02491dc5038e24cc4fda33cbaca9243b9c451189964c8bc2b6f7539ac6207827",
+      "after": "828f17717aa96d3fbc1d069750669f4aa2d1fe4f43f9eaf8bfb340181d0dbcb6"
+    },
+    "1440x900|dark|base|.legacy > button[0]": {
+      "before": "f7c2ce2ec19618c26ef3b414e5c96a442463c8ecf31199428264fc740f759074",
+      "after": "c9d03e1f3e7f52465e6d78bf182cf60d46af9665fef69b29af0604f9550e0f28"
+    },
+    "1440x900|dark|base|.legacy h3[0]": {
+      "before": "79b49c0a28ecffb1bf282b3a56f5ae9970994c75f7315a07a3f616f54ebb38ef",
+      "after": "430feb433455777442a345fffde82dadaa7d8e1228a79aab3b5d38133df73daa"
+    },
+    "1440x900|dark|base|.library[0]": {
+      "before": "ef16fe064658b2730c2669cf99a99d1c4818b0d5671baca91f637c78d4716237",
+      "after": "7b134709e1b94a550c23844d11f61a25abe3db0d34ba5ae553c8f7bf60b85fea"
+    },
+    "1440x900|dark|base|.local-mcp-preview[0]": {
+      "before": "af0e91cf6482391e30f82670a0eda1e1c4a65ca3e80f5c03b8f646a14db4cab7",
+      "after": "388a6c1a390becee468df7ef979be058438ff44dbd4ad9c8de818c119ab4d017"
+    },
+    "1440x900|dark|base|.local-project-choices[0]": {
+      "before": "af0e91cf6482391e30f82670a0eda1e1c4a65ca3e80f5c03b8f646a14db4cab7",
+      "after": "388a6c1a390becee468df7ef979be058438ff44dbd4ad9c8de818c119ab4d017"
+    },
+    "1440x900|dark|base|.local-public-preview[0]": {
+      "before": "a0f4cbf84f160672921bacde2655d61b568940270a9e0db3e537204a7c892b09",
+      "after": "7358ab9c36255dc1b903020b963037d986ad1cb5924a49a97230d6bf3c83c87d"
+    },
+    "1440x900|dark|base|.local-resource-details[0]": {
+      "before": "2a60314ca8fb7958e8a2d817ed5b3c4712d11ded9797943e026e6221f48e9652",
+      "after": "754acc48c6cf757bef5250e6fe2df8fc5ad4c7f7d0ac8eb01fc7c6b8389143d0"
+    },
+    "1440x900|dark|base|.local-resource-filters button[0]": {
+      "before": "c5ae461b956fd1e97e88e5b47769dc34693466a5fa6eac73e7126fab9915ec01",
+      "after": "c0767b2d035c97ff834f4c880e0b6729b834fb021c64725f87ccbc154804b308"
+    },
+    "1440x900|dark|base|.local-resource-filters[0]": {
+      "before": "d1e544311846713bbdfecd15775a20264fbd0cbd3a001ac29f81d12a97499adf",
+      "after": "6a0b878b1f86347ff2637ddf0eb05a314e43978bb678fe5768f383cbeea85ce7"
+    },
+    "1440x900|dark|base|.local-resource-header[0]": {
+      "before": "bda5b24e058ba9b8e76ada327a6bf6b0e70ad0769855319c5962312ee1d5de98",
+      "after": "6391b55ec4822234d77455cd7108653c1246a3ca78066a5af5d988d753cca10e"
+    },
+    "1440x900|dark|base|.local-resource-list .local-mark[0]": {
+      "before": "a7f4d205c19f3ce3dbc48b53671e9ea0d9a2fd0fd39d80911a04c98db6524d97",
+      "after": "fe4da8e69ab34139621766ba2ac81bb40ef860e4bffd7a66153c9092e973e900"
+    },
+    "1440x900|dark|base|.local-resource-list li[0]": {
+      "before": "d35d908aed3fc2037d8005e8fb0ea7a3bbefae3b53a6a37e58ff91da26044660",
+      "after": "d6c2780cc5f989b3d9c270e741e07620479fae371543bc9aa104f679ebbe6a1d"
+    },
+    "1440x900|dark|base|.local-resource-list summary[0]": {
+      "before": "9b1505d912fa4105c335597366b645c272eee9525335ecf20040d32a28c7051e",
+      "after": "25a1538f3aed5ffaa0869c0d150a375a009d51b42565b1a632413f9013c82b77"
+    },
+    "1440x900|dark|base|.local-resource-list[0]": {
+      "before": "d330c91bcd9564986a614d724da9162dafaa221ea78c834e4962853fe93ea099",
+      "after": "7618a576dcdc4c8ee3978e7a9c9bc419cc2cb54cbe0216aafd0c9dca7ae0ba0f"
+    },
+    "1440x900|dark|base|.local-resource-project[0]": {
+      "before": "89b6daff1d611bbdb71b3d10cf0054584765588922fb76840874de355d78fa6d",
+      "after": "5f27b3d5e15979f1f4773806c53fab8368c5c8dc516c94a8fb862fdbde304c46"
+    },
+    "1440x900|dark|base|.local-resource-scope p[0]": {
+      "before": "9d2c5909aed1f27eb6cc3c204cf8b94310be581edbb7daf55c44c223fd226974",
+      "after": "849fe5d4d0abb127606e57af3af42e363ed4c985826582204c838b757a840b99"
+    },
+    "1440x900|dark|base|.local-resource-scope summary[0]": {
+      "before": "45873d57fd7a6ef5186e13feb3bf8952e8b3f5568953616bd45a750b8a5c72d5",
+      "after": "b79114d80d81cc2d6f903c22ab2cdd81db3332eeefcd172e63757a0fabb9238e"
+    },
+    "1440x900|dark|base|.local-resource-scope[0]": {
+      "before": "f40238db5dcd18413730873564d6850d68da8822b723e944e2fe4d92dd216f93",
+      "after": "0c70ff13c29b4e25c59613ce006bc20b797783def9e4c79d05ad5c4ea17f8241"
+    },
+    "1440x900|dark|base|.local-resource-search[0]": {
+      "before": "0d53620761db4792864ae7e13b8eb61ea02373d989a0c59c2c8800204f027225",
+      "after": "d25e4f487b8a955e3c9588ef2c8b43b669c65387cba3f253c5e5c9eb4d1f1537"
+    },
+    "1440x900|dark|base|.local-resources[0]": {
+      "before": "07748543fb58ee85b3e7e6477bc1dd59a8d88faf015e9481e98cb05dc3da1351",
+      "after": "01bfa44c391d2481cf66732c8eb0d7c61010a179ad70e4a5f0aad39034eaa7ed"
+    },
+    "1440x900|dark|base|.mac-agent-account .agent-account-notice[0]": {
+      "before": "ff4d254a10a76ce2d86fb295c3e0d56685f73f10a633475bb716420f5b5b3d20",
+      "after": "3b2677829a851e1d453d40dc6ab37aac4e92f152be437cc9a0e321a23164a471"
+    },
+    "1440x900|dark|base|.mac-agent-account[0]": {
+      "before": "eb02b4af63ff11ac0548a716600791716ecccae2cd1172ced9cad3ae6829a657",
+      "after": "802603dbacf54555ce7a9cce3d8968c71554674d6e1325f7b5d261aa00d1f85e"
+    },
+    "1440x900|dark|base|.mac-package-guide p[0]": {
+      "before": "4b28dba1c59da09c4cd8cfdacbd7e807967c726d86b41e5ed503e40698322494",
+      "after": "3ae8eadfd9ac9f1e97aa85cd06595eb8901c007ad93728debe98008b1ca0d5fa"
+    },
+    "1440x900|dark|base|.mac-package-guide summary[0]": {
+      "before": "b46d975eddc3d5095a307001e2c67451adb5317ea9088ba4780ac97aed644aa6",
+      "after": "9f32a4a18d69bf3013a62c6261dd8f3abf8a2c182e4a688d22cd0d8a0663cae8"
+    },
+    "1440x900|dark|base|.mac-package-guide[0]": {
+      "before": "44285fc6cf6660fdd6557ef2d148a2d565779e449389e81394e2d90de5514204",
+      "after": "f14e4d4e52006d9f5186bcedcf9330b88ea7353ecd4b025103b1dc4e13b2f17d"
+    },
+    "1440x900|dark|base|.mark[0]": {
+      "before": "3afe995ebb96f1e46fbcd7c3535148b2279042dd6391c4d3cb10f5c7d05eeff7",
+      "after": "640c915a9db8d9c1469e04ff8304e898b5a25db4c2e7a88351d2f5418839b154"
+    },
+    "1440x900|dark|base|.metrics button[0]": {
+      "before": "74a6cba9c972b8edd27b2b2bcc261f8edbd947a3c2700c91f093b5641cb2eb32",
+      "after": "e91a07ce5186b954d12fe87c3e3f0965bcf228ec2de0463e02ee9392ba5f18ef"
+    },
+    "1440x900|dark|base|.metrics[0]": {
+      "before": "67ffeda5501b71bb88b842aad185dbe845e015bf89045b621f261fcd1f6d91b8",
+      "after": "9647feae3e255e5329abd831a5c2e4d30d734c7837facc7183a1074669271796"
+    },
+    "1440x900|dark|base|.native .crumb[0]": {
+      "before": "bf1647922f7a89825d710c3c2a79b644acd4e840c8fc5180d8085e4e4176316f",
+      "after": "d68afb015266174527071bc2b51b8b4b9ae3d7a93108f5af9532478c3bb78848"
+    },
+    "1440x900|dark|base|.native[0]": {
+      "before": "1f2e84a000968cb0ab76983ffdbcfe2c6d9efe35be9838afdfa9d1438720b32e",
+      "after": "0ba56fae7feb3a5e1af6804873bd106cffade982c95ba1c2a330adefa53c649c"
+    },
+    "1440x900|dark|base|.pc-detach[0]": {
+      "before": "15580e120f193192f5466e975d8fe4145a5f748515bcc5f26778913b8c92c04f",
+      "after": "869ab4a71433632c84fa205a7d3a8b56c5f3125142ef5239a797bf27d2483b38"
+    },
+    "1440x900|dark|base|.pc-dialog[0]": {
+      "before": "4875675c6d7bdeb251270138e5ecaa79de74482898117b9a8e108ab60dc9b593",
+      "after": "fc940552b4bfcf3173b324d6534cbcbca83718b92692cc176c311c6cf9ceb80d"
+    },
+    "1440x900|dark|base|.pc-head[0]": {
+      "before": "ae99af30401a2e525699a0d7602a0c4e9de7b2ffa20cbba1f06e2b4975dee0ba",
+      "after": "02f80d2d3c9ee51072feafb53b5cc91a966f9d9fd7f1aff317c4b541b690d9ed"
+    },
+    "1440x900|dark|base|.pc-open[0]": {
+      "before": "fdbab5135441b00e05bdf351c421ddddbce84c052e6b92dc028193aaad6c5920",
+      "after": "096c7e95c4c245dd98f4760c1c912a384adb3c3580c8b45090e07ff31c3978ae"
+    },
+    "1440x900|dark|base|.pc-row-tools[0]": {
+      "before": "1f2e84a000968cb0ab76983ffdbcfe2c6d9efe35be9838afdfa9d1438720b32e",
+      "after": "0ba56fae7feb3a5e1af6804873bd106cffade982c95ba1c2a330adefa53c649c"
+    },
+    "1440x900|dark|base|.pg-new[0]": {
+      "before": "1f2e84a000968cb0ab76983ffdbcfe2c6d9efe35be9838afdfa9d1438720b32e",
+      "after": "0ba56fae7feb3a5e1af6804873bd106cffade982c95ba1c2a330adefa53c649c"
+    },
+    "1440x900|dark|base|.pg-row[0]": {
+      "before": "1f2e84a000968cb0ab76983ffdbcfe2c6d9efe35be9838afdfa9d1438720b32e",
+      "after": "0ba56fae7feb3a5e1af6804873bd106cffade982c95ba1c2a330adefa53c649c"
+    },
+    "1440x900|dark|base|.picker[0]": {
+      "before": "3d30b25f4b0b99ba918dfbe22acca1101d1fbcd62b4502418c65d2beadfbdaea",
+      "after": "cc0cb258f63207d759301d52ec9e5ad8a30b2b6ccec23b9d932e250087684e3f"
+    },
+    "1440x900|dark|base|.project-git[0]": {
+      "before": "ae99af30401a2e525699a0d7602a0c4e9de7b2ffa20cbba1f06e2b4975dee0ba",
+      "after": "02f80d2d3c9ee51072feafb53b5cc91a966f9d9fd7f1aff317c4b541b690d9ed"
+    },
+    "1440x900|dark|base|.projects button[0]": {
+      "before": "baf93ebb633442bad85d9301b166692a631cff1839f0f0e3a646689c584cd287",
+      "after": "e44f819735b883a67df7444214c73bc99ca13ab03d065c308d5cd4f2a6b95871"
+    },
+    "1440x900|dark|base|.projects[0]": {
+      "before": "345f2c9788d7d8d0adfb732c0b69f6426f0440b6038adc3514dd6939947eafd1",
+      "after": "8c885ae4dcac291a57c9b5c84e2eb6078ffd5e061d53da5e14729ebb174b91c7"
+    },
+    "1440x900|dark|base|.software-update-confirm[0]": {
+      "before": "b9adf3e0fd2f5f75d0e5fd07fceb416e4faa9e13c7d8881c5697a45916b249ce",
+      "after": "7f39078a5590f0f5f570d28a157c9b1df23681f38608451938b1a5f21dfc3b4f"
+    },
+    "1440x900|dark|base|.software-update-eyebrow[0]": {
+      "before": "d11a8a68206e1d7c7e06e9ce20269f2470c2e3edd716e5942145c1eaa98cc403",
+      "after": "45990e9c14fb261a7baf4ba427d956473ea2f7b9ab89fc5ddb02544e3bf9ba3d"
+    },
+    "1440x900|dark|base|.software-update-install-row[0]": {
+      "before": "46621b6ab74b3b1bbcfe461cfca5d3d01fb673f6075bf5678cd59efd8bacd3e1",
+      "after": "4f3b4c74389181edaaf609d7c4c7738629fd39ca0232638e326c43ccb0f8b2f0"
+    },
+    "1440x900|dark|base|.software-update-release-head[0]": {
+      "before": "f8d4e85a2681c23073d70cd022fcdf9cf4973545a61c56a35892a217ff53ce51",
+      "after": "3c617aae36e5b504cd4b4632a21acee13ed9030d55e17e95b4ff95df7f831c6d"
+    },
+    "1440x900|dark|base|.software-update-rollback[0]": {
+      "before": "9866dce4b7ca36ee87425b6406a480724e992cac8fab6c331e7fa4f7b73e0728",
+      "after": "f93f1ad6ba839dac51b4cfcd31ba67341e6125a87dd04177f20fe0d2881ead5f"
+    },
+    "1440x900|dark|base|.software-update-row[0]": {
+      "before": "4918c607bb201a49312da0e6a4dd3551f06df98660f32a63e06ae18d38a747f2",
+      "after": "ae5a3a3710e7d90472a8451090d1c67439f69fdf73f74d2ef5c1cd4d14a9399a"
+    },
+    "1440x900|dark|base|.software-update[0]": {
+      "before": "3f74e876a1bbbc55da99a6e1d2ea24d87cb1401d26c8c9b9448bcb95dd69de2c",
+      "after": "1ca2e41ffd5aa9d2a1d89eb46041dfa8c4deb78581fe61338eaab443d7c4aa45"
+    },
+    "1440x900|dark|base|.tabs .active[0]": {
+      "before": "10ac24e640852cb965aa4121c1f8d9d5fb1fc4fb530c848fd6aa4be99cad3ccc",
+      "after": "61ced2a5d223cfb0de271a0acbc4170ce419da862728d74b39b1a3651b43cbaf"
+    },
+    "1440x900|dark|base|body": {
+      "before": "08709e26ad775e45a7dab00144f1e058cffc73b4fc8bb3853b7fa2445a529391",
+      "after": "68513386deaba6fac08ad995709d7e8ffa13b5cf5d96d630a39141c29281a06d"
+    },
+    "1440x900|dark|base|root": {
+      "before": "7211915c5b538b7edc0f58455ce1afc213a990849fcb897caaea3ab95b8b473d",
+      "after": "01781feb15c5e506fa7579b833ad2fccdd7f16c8becddb2977206e1962504bd7"
+    },
+    "1440x900|dark|focus|.activity[0]": {
+      "before": "ad01b208cc488a047447e74d77ef2584840f2c05ba099fd55e9bdb690318e97f",
+      "after": "ba2ba3cef8bcfdde3b12bed284a79db5d5e490b0df828636fb1abd830a710592"
+    },
+    "1440x900|dark|focus|.agent-account-head[0]": {
+      "before": "55e9be1a6d6990169221ed82affaeb63f01f4ca9b937872193c5bb26e9a272cf",
+      "after": "acf37ec79b6d14e9635a0131b5114a53fa36db23da415e386be0827f32f3d22c"
+    },
+    "1440x900|dark|focus|.agent-account-toolbar[0]": {
+      "before": "1ec9b5338ff528774d6fa6dbdeca7a8d604813c1f08d4f33b2fd9a5981fad9db",
+      "after": "90cc75c9bb25295fa455492cfc76c1e4c50154b93dba094e0df6fdd0546808f4"
+    },
+    "1440x900|dark|focus|.agent-line[0]": {
+      "before": "ad01b208cc488a047447e74d77ef2584840f2c05ba099fd55e9bdb690318e97f",
+      "after": "ba2ba3cef8bcfdde3b12bed284a79db5d5e490b0df828636fb1abd830a710592"
+    },
+    "1440x900|dark|focus|.alpha2-activity-risk[0]": {
+      "before": "df11dd01666f77509a1ccbd172bece364681b51c5a6f9c6f6422546165881ae5",
+      "after": "f8e942c322c7fd6c33c8b19636a49975832002d6ada5c0b271826ed3750b91f2"
+    },
+    "1440x900|dark|focus|.alpha2-composer-input[0]": {
+      "before": "0c34c281e28364ec4a7bb0083abc38de26b26ec5b270cb604927f5f8cfe3f859",
+      "after": "a6c03b85fc51a5f4c1e51273e29b4bab95959d0e6a40924c3729201dd94ca0e5"
+    },
+    "1440x900|dark|focus|.alpha2-composer[0]": {
+      "before": "c0e11ac2193ac31825bcb6e10ebe6ac0f20702b7fe14a4db719a6963332dea31",
+      "after": "70d2ef2d9d0e76bcee5e857c3bc55dc4ed1e560f396c0f499cdb52303e0e0667"
+    },
+    "1440x900|dark|focus|.alpha2-context-preview pre[0]": {
+      "before": "e332d724ab5694ffcec7f5af399e3f33118d800f4778e59b5671b76c5acaefe3",
+      "after": "52d0e0452f26c180a10432e47c65d666ce7a60061db65718f2d55faac49be331"
+    },
+    "1440x900|dark|focus|.alpha2-context-preview[0]": {
+      "before": "ff52c017f12996e2b6176fbb990f64d59102dd5a9f8caa599906b8aa50e550bc",
+      "after": "8a251de10b20133a3777de86da06a9b950f34d2c569c0e4df3b066f0d720ff86"
+    },
+    "1440x900|dark|focus|.alpha2-diag-box[0]": {
+      "before": "726fa3107c817a36877015d103c2a6d98d423da1a842c13ab755682467dafffe",
+      "after": "a9d880f9466f3d400ad3b4019474d3516f7eab8237e2a925b81406346591fd74"
+    },
+    "1440x900|dark|focus|.alpha2-diag-grid[0]": {
+      "before": "774b8a4fadb8d67e1aab4b5779279b277c9d1c8a58775c233b81313ccbf22872",
+      "after": "bec7a04e7a791938416b00756c4a2ffeb32396916937c3d1ea74391abc029877"
+    },
+    "1440x900|dark|focus|.alpha2-diag-section[0]": {
+      "before": "b664793519cd02eb1f54cc4793b7b0c6bd30df5f4fa02461f2cfad1377f15d59",
+      "after": "516caace8dc2e653064ad717eac3623194eafe3bb6444eaa378acb1395a17ddb"
+    },
+    "1440x900|dark|focus|.alpha2-diagnostics[0]": {
+      "before": "29757788928bb39ee0841cf80c78d5d106c98905a8fbbf3024988679cae461f6",
+      "after": "fdb0141d419e8ad6b4a0b4ac49c6ed0f9367ad4bbc6c6ffa1341298e59f79c5b"
+    },
+    "1440x900|dark|focus|.alpha2-dock-profile-account[0]": {
+      "before": "b1f66f6bcc7b1c5ea7e764964bcb2728d0a41cd0876907b32939820785fae4f1",
+      "after": "f84458b4c595dc8fefff2c5d306a98c377e9855db092b14f3870acc4361df6c5"
+    },
+    "1440x900|dark|focus|.alpha2-dock-profile-email[0]": {
+      "before": "380601f467e390ad0a69ec6107915e696c0790b3fb3f38a51659d55286a2a9f9",
+      "after": "7fcd5a5d52527cf207f0657305b4826cbf6bc10b5d25aacbcb8ad5785458b3e5"
+    },
+    "1440x900|dark|focus|.alpha2-dock-profile-panel[0]": {
+      "before": "5ac3c5a32b2080e4cb07a24bf15bf3de60e06ec6de1b4338533db3be29ba3529",
+      "after": "fe00d000379152ad382adc88be88565beb002194e38b9eb3692efb3c55946ef9"
+    },
+    "1440x900|dark|focus|.alpha2-dock-profile-settings kbd[0]": {
+      "before": "e66e066bc1e4e04b4361230c3478de878307901e8199ed4c7ba1dd48bf4deec8",
+      "after": "bb9f74435d8da1db2a86e5b10a0821ceeca7c54f575fb61a5a996e39b354f7cb"
+    },
+    "1440x900|dark|focus|.alpha2-dock-profile-settings[0]": {
+      "before": "e532aa712a6501c1c7c12c79230eeee6b4ca51a0672ca14ffd113fd955464f0d",
+      "after": "fc575dd2f4667ea0713a3bbcd27368131dc586346a5f02bcbe42b0542a66b488"
+    },
+    "1440x900|dark|focus|.alpha2-drawer .control-link[0]": {
+      "before": "192ff1ce2bd2cf9845b4247bb4d943b1366d40744161cb6a5dc220d8911f9364",
+      "after": "47e992f69706909f1ab3bbaf799f5187df84d8fc0f251ba147b2ff913b6c7679"
+    },
+    "1440x900|dark|focus|.alpha2-drawer-body[0]": {
+      "before": "f8d6d3be10b678fedf00283d81071d38575ff18258c9fc7dcdcfd7f62d1f6349",
+      "after": "f01a580391d5178e62abb737ee28ca1ec72b3c9d2ffb7325885142d5d0591959"
+    },
+    "1440x900|dark|focus|.alpha2-drawer[0]": {
+      "before": "d76fb796aad60530ca8acb2ae022db049f3240307808f3052b57f36fc07cdcf1",
+      "after": "84eb5525b698e2a742f99149aac67527f7c0028c8daa02456350f9d34a7986e6"
+    },
+    "1440x900|dark|focus|.alpha2-home-head h1[0]": {
+      "before": "002b086bd10c2339d12c048b2f0df720d6c212ccb16356809b6f3ad679983d69",
+      "after": "84c48534cf682bc2a315d00339d821eec763145d62b15ea268800ddccbf4d348"
+    },
+    "1440x900|dark|focus|.alpha2-home-head[0]": {
+      "before": "6523fc9d9ef427074d69a0be497c1ab64e79dc1c18ef945fcac4dfa8551cd063",
+      "after": "fd6168a77e374644e0b4b86b5c4783226763abc231f75cb9e05397719924a62d"
+    },
+    "1440x900|dark|focus|.alpha2-home-inner[0]": {
+      "before": "2df87245bf4a7b07529635418f964962a51dd82596c8fa9cb86cde209d4ed10f",
+      "after": "f11d98bdb9377d0979f925f1fa7c3045b5eca74d01c5e3c95ff03e18ba9b11d6"
+    },
+    "1440x900|dark|focus|.alpha2-home-mark[0]": {
+      "before": "10205a0dfa5fe12011a6404cae24ede8a907367d52ad5ba5fd4afecf2b4d2190",
+      "after": "00e569936c98383cf6b8f8c943829437c69513ec1c5d11dadb39fb2fa61315fd"
+    },
+    "1440x900|dark|focus|.alpha2-home[0]": {
+      "before": "cb42b2253a955521ab0213b55399e1a43976f3495be1b188ba4b7f47d6d7dcd6",
+      "after": "a3effb73387323c76320346e8904aa558b3d1eeb3acefe297c8a81eec058957b"
+    },
+    "1440x900|dark|focus|.alpha2-message-body[0]": {
+      "before": "cd07907dbab56c73951ad9f4e57483df83ecdb06d26936e1fcdee79797b43bdb",
+      "after": "bbbafcc71aaa3fbe6c3d0f194a961852af264944c646af10170a0e0f5a39261b"
+    },
+    "1440x900|dark|focus|.alpha2-project-row.is-active[0]": {
+      "before": "40bcc37ab1e4dc8ab83a382aa491c65fb181f23c319dda1c6298693f4aa82c96",
+      "after": "ba12993b92d15f11e7095dd4e254b455b3254092086d08d9126b1cbd6cf8b2c9"
+    },
+    "1440x900|dark|focus|.alpha2-quick-card strong[0]": {
+      "before": "f830c51e5b6e673649c3586045ed56e5233fb29eb78bdbc2d544f4f2a58ad41e",
+      "after": "6c60e417a550ed9e80a31cc2400c4eb3704dfd3486ef6e14c05add25a29bf245"
+    },
+    "1440x900|dark|focus|.alpha2-quick-card[0]": {
+      "before": "2585dfcf0b0c57b5a809a2163934f3924aee2fb00dbdf75eced1561ba3c0bc25",
+      "after": "3d0f157fcf93c25a722ff0b766142fa0b50ad94aa13428940261ba7d12e9afad"
+    },
+    "1440x900|dark|focus|.alpha2-quick-grid[0]": {
+      "before": "2d7fd668010aed6d7b735e764b0ee329d0806926bb483a22685acd3b6a38a403",
+      "after": "63e686064fab12a53432fbafad38e4b6d09051bb656d3ee9b574e92e6f873774"
+    },
+    "1440x900|dark|focus|.alpha2-send[0]": {
+      "before": "d34aeb662075d6758bd5f734e4711303f6f1c26735175c619f0717b249338719",
+      "after": "d7f39a6d7b25ae03292935337ddc6e830d112c7b25eeb762bfa7faa76882a994"
+    },
+    "1440x900|dark|focus|.alpha2-session-row.is-active[0]": {
+      "before": "e2b52bac51d08ed123a5f79a218a994aca97ae41f1eda2cbe502b4573b402823",
+      "after": "30529ea15de44740e969a0aa30009e5f28f35556999eaecc31f49c06969706bd"
+    },
+    "1440x900|dark|focus|.alpha2-session-title[0]": {
+      "before": "111d2f73fab30b1e9e0b405bd8747cdd51ae45dd29061ed367e94b2026ffee72",
+      "after": "42fa80b5c8a88de4cda05b47c2337078df4d2ddb3a97a1b123dac124565f3e8d"
+    },
+    "1440x900|dark|focus|.alpha2-settings-nav button.is-active[0]": {
+      "before": "b929960fd8f9fe12fae934c308586ad412199309550626210eba9ee2a49bd290",
+      "after": "3d41bdd4c3a05501f354f8aab6f74987894028384d4f53db1050ff394b593869"
+    },
+    "1440x900|dark|focus|.alpha2-settings-nav[0]": {
+      "before": "28366018b6692d6ee7b0a379c666f3777cc6ceac4615775493d3affa3ac0908d",
+      "after": "5a8ce5a2e32a7a7d139fee627a6236db2c0a0f083fd36fdddb5ad9c07107181d"
+    },
+    "1440x900|dark|focus|.alpha2-settings[0]": {
+      "before": "83651975f126311d7d027cb36d4eb58b285eadb58265ffd648ffa50792ff73ef",
+      "after": "38b84f9e955931279614cb6b06949f69baaebd45fddf606e51ce2bd9cd76cbae"
+    },
+    "1440x900|dark|focus|.alpha2-side-actions-row[0]": {
+      "before": "854670946f08ac6e24bbc42483730cc5fe8e76c2195f72380062cb32129bdfc0",
+      "after": "c78c47d07bc54d360e76b8694e448d0a508a40495087ba09fab52991fb8ece2e"
+    },
+    "1440x900|dark|focus|.alpha2-side-scroll[0]": {
+      "before": "6dc8e7975653407063d8606a8ffd05f936b295eefc21b19ad0b483e78c13e1a6",
+      "after": "fbb5281be07eeec47debd53d8d219e04f28ceac2ac5f2e5110b632785739216c"
+    },
+    "1440x900|dark|focus|.alpha2-sidebar[0]": {
+      "before": "a658f0b3ce14b4c43584006865431a3f30290e26539af396effe572a9b574bdf",
+      "after": "4f9f61cceef2d3ba47b8f965bf949f63ac2ccb23ace405f8867ac2e5c5afd6d3"
+    },
+    "1440x900|dark|focus|.alpha2-topbar-left[0]": {
+      "before": "6262426bae23c26b244e892edf07bbc7753d04120fe76d8073bf7f06ebc9e4d3",
+      "after": "1ba4909c9ed28fb33cce5c1b46c9d1216563d89b97abd348df3dd4141470cae9"
+    },
+    "1440x900|dark|focus|.alpha2-topbar-right[0]": {
+      "before": "737964c546fbb8ebed95ca6b3931fd8b191855a396094d5b22c51ecb2585006c",
+      "after": "94f3e1cd45306076ef83065bd005a2becb2f7c55582fab496dc9b0992d52a128"
+    },
+    "1440x900|dark|focus|.alpha2-topbar-title[0]": {
+      "before": "d3d5e1672437b6e4d65cc0f15fde5a8ead56a478cacd47f644309f47e2814d9f",
+      "after": "9d786d45c77240186fede1f2c4d1e83e086be8713c259599a5ae7c990d285db9"
+    },
+    "1440x900|dark|focus|.alpha2-topbar[0]": {
+      "before": "ab04ff0cea7d8c8847f68b96a96af7a647b649afbf0bf1733b2f1e4b95600d21",
+      "after": "9ba1057b31bced8747de79151f89c3a9e211e99e5df8853caab214d29c40f128"
+    },
+    "1440x900|dark|focus|.alpha2[0]": {
+      "before": "676ba6e9ad0b6bb0288cd87b38f0a09eddca3ca47f1e5bb6d670da6601d2e274",
+      "after": "66ad7ea75a7576ab2145e9df622d366eca6473bf21d0b144c85f661891e3a0b7"
+    },
+    "1440x900|dark|focus|.badge[0]": {
+      "before": "f65e6695a54a2a0d439655baee68f0c8ba4b941abbcfc2099fe8419544ae6ebe",
+      "after": "fb21fd4ea6762009d88a08f6d0aa67eb3309d8e989e2646ba789b381f1b592c3"
+    },
+    "1440x900|dark|focus|.control-chip[0]": {
+      "before": "8c924d4a8f090cad89f065cdc452692f33bb3e0b44257fcfac5c874c0a1bdf51",
+      "after": "c1556bcba3ae2e8e207239dbedba1263045217e6253d8eb279da29f36429e5b0"
+    },
+    "1440x900|dark|focus|.eng-approval[0]": {
+      "before": "c0b42a5e736682c320ccde5800d8af8bc9d3cfafe9ffcc7125d46526c1ccb6bb",
+      "after": "84b45b2d985768cff2a8d75dbeadc1b810a4a98c0072d304568f74f6430aff9b"
+    },
+    "1440x900|dark|focus|.eng-panel[0]": {
+      "before": "5848f839987ba9d177964345aadf0ffc279fa837a676b258b7440be6bbf2b936",
+      "after": "28c4f5dca08bb1384feb91960d37b7f85868a30cf6f64f3d0c9b631b44a278a9"
+    },
+    "1440x900|dark|focus|.eng-tool[0]": {
+      "before": "3ea5cf1feab3d4226b4a3957563d38a5654b53bbf6e4fa9adbb078c333974e1c",
+      "after": "4f281a48e8e451d73bcc6187c148dba356f8e16086642d00e6805ab76c6c9f1c"
+    },
+    "1440x900|dark|focus|.execution-visibility dd[0]": {
+      "before": "7bf109a34c7885cc725743580170e2ab6710481d4187f346cfb4fda0cc9ae140",
+      "after": "7beba58bcf2ef016b10187e1fdaead2ff8e97328140931f56c4f7c1f3a111eed"
+    },
+    "1440x900|dark|focus|.execution-visibility dl > div[0]": {
+      "before": "71d8f5daa2ea18bdcdf979202c480852dd9d7a63e33767c0db55f71a009ae9eb",
+      "after": "6bfdb4cccf0430b3394e5bd231710e1a65e05d42bf7562ac66fe47701974eeb6"
+    },
+    "1440x900|dark|focus|.execution-visibility[0]": {
+      "before": "212ad5f43c212fae903e55451dfa31981988739f0d45052038981d818917d3e8",
+      "after": "9ec5b9d3eb6fcaa34510774f53c41ff6ca293fc5debdc3cd2d5c9118c8508fd8"
+    },
+    "1440x900|dark|focus|.execution-visibility__heading[0]": {
+      "before": "702ef11687e4e18fa4386c354795c727d4b61eea601ecb3b38a83d1360d3dcd5",
+      "after": "2a7357cb533b3c74ae9b79af58f0be210cd05eb604337da801a2a8fa61dd0cc9"
+    },
+    "1440x900|dark|focus|.execution-visibility__seq[0]": {
+      "before": "02491dc5038e24cc4fda33cbaca9243b9c451189964c8bc2b6f7539ac6207827",
+      "after": "828f17717aa96d3fbc1d069750669f4aa2d1fe4f43f9eaf8bfb340181d0dbcb6"
+    },
+    "1440x900|dark|focus|.legacy > button[0]": {
+      "before": "f7c2ce2ec19618c26ef3b414e5c96a442463c8ecf31199428264fc740f759074",
+      "after": "c9d03e1f3e7f52465e6d78bf182cf60d46af9665fef69b29af0604f9550e0f28"
+    },
+    "1440x900|dark|focus|.legacy h3[0]": {
+      "before": "79b49c0a28ecffb1bf282b3a56f5ae9970994c75f7315a07a3f616f54ebb38ef",
+      "after": "430feb433455777442a345fffde82dadaa7d8e1228a79aab3b5d38133df73daa"
+    },
+    "1440x900|dark|focus|.library[0]": {
+      "before": "ef16fe064658b2730c2669cf99a99d1c4818b0d5671baca91f637c78d4716237",
+      "after": "7b134709e1b94a550c23844d11f61a25abe3db0d34ba5ae553c8f7bf60b85fea"
+    },
+    "1440x900|dark|focus|.local-mcp-preview[0]": {
+      "before": "af0e91cf6482391e30f82670a0eda1e1c4a65ca3e80f5c03b8f646a14db4cab7",
+      "after": "388a6c1a390becee468df7ef979be058438ff44dbd4ad9c8de818c119ab4d017"
+    },
+    "1440x900|dark|focus|.local-project-choices[0]": {
+      "before": "af0e91cf6482391e30f82670a0eda1e1c4a65ca3e80f5c03b8f646a14db4cab7",
+      "after": "388a6c1a390becee468df7ef979be058438ff44dbd4ad9c8de818c119ab4d017"
+    },
+    "1440x900|dark|focus|.local-public-preview[0]": {
+      "before": "a0f4cbf84f160672921bacde2655d61b568940270a9e0db3e537204a7c892b09",
+      "after": "7358ab9c36255dc1b903020b963037d986ad1cb5924a49a97230d6bf3c83c87d"
+    },
+    "1440x900|dark|focus|.local-resource-details[0]": {
+      "before": "2a60314ca8fb7958e8a2d817ed5b3c4712d11ded9797943e026e6221f48e9652",
+      "after": "754acc48c6cf757bef5250e6fe2df8fc5ad4c7f7d0ac8eb01fc7c6b8389143d0"
+    },
+    "1440x900|dark|focus|.local-resource-filters button[0]": {
+      "before": "c5ae461b956fd1e97e88e5b47769dc34693466a5fa6eac73e7126fab9915ec01",
+      "after": "c0767b2d035c97ff834f4c880e0b6729b834fb021c64725f87ccbc154804b308"
+    },
+    "1440x900|dark|focus|.local-resource-filters[0]": {
+      "before": "d1e544311846713bbdfecd15775a20264fbd0cbd3a001ac29f81d12a97499adf",
+      "after": "6a0b878b1f86347ff2637ddf0eb05a314e43978bb678fe5768f383cbeea85ce7"
+    },
+    "1440x900|dark|focus|.local-resource-header[0]": {
+      "before": "bda5b24e058ba9b8e76ada327a6bf6b0e70ad0769855319c5962312ee1d5de98",
+      "after": "6391b55ec4822234d77455cd7108653c1246a3ca78066a5af5d988d753cca10e"
+    },
+    "1440x900|dark|focus|.local-resource-list .local-mark[0]": {
+      "before": "a7f4d205c19f3ce3dbc48b53671e9ea0d9a2fd0fd39d80911a04c98db6524d97",
+      "after": "fe4da8e69ab34139621766ba2ac81bb40ef860e4bffd7a66153c9092e973e900"
+    },
+    "1440x900|dark|focus|.local-resource-list li[0]": {
+      "before": "d35d908aed3fc2037d8005e8fb0ea7a3bbefae3b53a6a37e58ff91da26044660",
+      "after": "d6c2780cc5f989b3d9c270e741e07620479fae371543bc9aa104f679ebbe6a1d"
+    },
+    "1440x900|dark|focus|.local-resource-list summary[0]": {
+      "before": "9b1505d912fa4105c335597366b645c272eee9525335ecf20040d32a28c7051e",
+      "after": "25a1538f3aed5ffaa0869c0d150a375a009d51b42565b1a632413f9013c82b77"
+    },
+    "1440x900|dark|focus|.local-resource-list[0]": {
+      "before": "d330c91bcd9564986a614d724da9162dafaa221ea78c834e4962853fe93ea099",
+      "after": "7618a576dcdc4c8ee3978e7a9c9bc419cc2cb54cbe0216aafd0c9dca7ae0ba0f"
+    },
+    "1440x900|dark|focus|.local-resource-project[0]": {
+      "before": "89b6daff1d611bbdb71b3d10cf0054584765588922fb76840874de355d78fa6d",
+      "after": "5f27b3d5e15979f1f4773806c53fab8368c5c8dc516c94a8fb862fdbde304c46"
+    },
+    "1440x900|dark|focus|.local-resource-scope p[0]": {
+      "before": "9d2c5909aed1f27eb6cc3c204cf8b94310be581edbb7daf55c44c223fd226974",
+      "after": "849fe5d4d0abb127606e57af3af42e363ed4c985826582204c838b757a840b99"
+    },
+    "1440x900|dark|focus|.local-resource-scope summary[0]": {
+      "before": "45873d57fd7a6ef5186e13feb3bf8952e8b3f5568953616bd45a750b8a5c72d5",
+      "after": "b79114d80d81cc2d6f903c22ab2cdd81db3332eeefcd172e63757a0fabb9238e"
+    },
+    "1440x900|dark|focus|.local-resource-scope[0]": {
+      "before": "f40238db5dcd18413730873564d6850d68da8822b723e944e2fe4d92dd216f93",
+      "after": "0c70ff13c29b4e25c59613ce006bc20b797783def9e4c79d05ad5c4ea17f8241"
+    },
+    "1440x900|dark|focus|.local-resource-search[0]": {
+      "before": "0d53620761db4792864ae7e13b8eb61ea02373d989a0c59c2c8800204f027225",
+      "after": "d25e4f487b8a955e3c9588ef2c8b43b669c65387cba3f253c5e5c9eb4d1f1537"
+    },
+    "1440x900|dark|focus|.local-resources[0]": {
+      "before": "07748543fb58ee85b3e7e6477bc1dd59a8d88faf015e9481e98cb05dc3da1351",
+      "after": "01bfa44c391d2481cf66732c8eb0d7c61010a179ad70e4a5f0aad39034eaa7ed"
+    },
+    "1440x900|dark|focus|.mac-agent-account .agent-account-notice[0]": {
+      "before": "ff4d254a10a76ce2d86fb295c3e0d56685f73f10a633475bb716420f5b5b3d20",
+      "after": "3b2677829a851e1d453d40dc6ab37aac4e92f152be437cc9a0e321a23164a471"
+    },
+    "1440x900|dark|focus|.mac-agent-account[0]": {
+      "before": "eb02b4af63ff11ac0548a716600791716ecccae2cd1172ced9cad3ae6829a657",
+      "after": "802603dbacf54555ce7a9cce3d8968c71554674d6e1325f7b5d261aa00d1f85e"
+    },
+    "1440x900|dark|focus|.mac-package-guide p[0]": {
+      "before": "4b28dba1c59da09c4cd8cfdacbd7e807967c726d86b41e5ed503e40698322494",
+      "after": "3ae8eadfd9ac9f1e97aa85cd06595eb8901c007ad93728debe98008b1ca0d5fa"
+    },
+    "1440x900|dark|focus|.mac-package-guide summary[0]": {
+      "before": "b46d975eddc3d5095a307001e2c67451adb5317ea9088ba4780ac97aed644aa6",
+      "after": "9f32a4a18d69bf3013a62c6261dd8f3abf8a2c182e4a688d22cd0d8a0663cae8"
+    },
+    "1440x900|dark|focus|.mac-package-guide[0]": {
+      "before": "44285fc6cf6660fdd6557ef2d148a2d565779e449389e81394e2d90de5514204",
+      "after": "f14e4d4e52006d9f5186bcedcf9330b88ea7353ecd4b025103b1dc4e13b2f17d"
+    },
+    "1440x900|dark|focus|.mark[0]": {
+      "before": "3afe995ebb96f1e46fbcd7c3535148b2279042dd6391c4d3cb10f5c7d05eeff7",
+      "after": "640c915a9db8d9c1469e04ff8304e898b5a25db4c2e7a88351d2f5418839b154"
+    },
+    "1440x900|dark|focus|.metrics button[0]": {
+      "before": "74a6cba9c972b8edd27b2b2bcc261f8edbd947a3c2700c91f093b5641cb2eb32",
+      "after": "e91a07ce5186b954d12fe87c3e3f0965bcf228ec2de0463e02ee9392ba5f18ef"
+    },
+    "1440x900|dark|focus|.metrics[0]": {
+      "before": "67ffeda5501b71bb88b842aad185dbe845e015bf89045b621f261fcd1f6d91b8",
+      "after": "9647feae3e255e5329abd831a5c2e4d30d734c7837facc7183a1074669271796"
+    },
+    "1440x900|dark|focus|.native .crumb[0]": {
+      "before": "bf1647922f7a89825d710c3c2a79b644acd4e840c8fc5180d8085e4e4176316f",
+      "after": "d68afb015266174527071bc2b51b8b4b9ae3d7a93108f5af9532478c3bb78848"
+    },
+    "1440x900|dark|focus|.native[0]": {
+      "before": "1f2e84a000968cb0ab76983ffdbcfe2c6d9efe35be9838afdfa9d1438720b32e",
+      "after": "0ba56fae7feb3a5e1af6804873bd106cffade982c95ba1c2a330adefa53c649c"
+    },
+    "1440x900|dark|focus|.pc-detach[0]": {
+      "before": "15580e120f193192f5466e975d8fe4145a5f748515bcc5f26778913b8c92c04f",
+      "after": "869ab4a71433632c84fa205a7d3a8b56c5f3125142ef5239a797bf27d2483b38"
+    },
+    "1440x900|dark|focus|.pc-dialog[0]": {
+      "before": "4875675c6d7bdeb251270138e5ecaa79de74482898117b9a8e108ab60dc9b593",
+      "after": "fc940552b4bfcf3173b324d6534cbcbca83718b92692cc176c311c6cf9ceb80d"
+    },
+    "1440x900|dark|focus|.pc-head[0]": {
+      "before": "ae99af30401a2e525699a0d7602a0c4e9de7b2ffa20cbba1f06e2b4975dee0ba",
+      "after": "02f80d2d3c9ee51072feafb53b5cc91a966f9d9fd7f1aff317c4b541b690d9ed"
+    },
+    "1440x900|dark|focus|.pc-open[0]": {
+      "before": "fdbab5135441b00e05bdf351c421ddddbce84c052e6b92dc028193aaad6c5920",
+      "after": "096c7e95c4c245dd98f4760c1c912a384adb3c3580c8b45090e07ff31c3978ae"
+    },
+    "1440x900|dark|focus|.pc-row-tools[0]": {
+      "before": "1f2e84a000968cb0ab76983ffdbcfe2c6d9efe35be9838afdfa9d1438720b32e",
+      "after": "0ba56fae7feb3a5e1af6804873bd106cffade982c95ba1c2a330adefa53c649c"
+    },
+    "1440x900|dark|focus|.pg-new[0]": {
+      "before": "1f2e84a000968cb0ab76983ffdbcfe2c6d9efe35be9838afdfa9d1438720b32e",
+      "after": "0ba56fae7feb3a5e1af6804873bd106cffade982c95ba1c2a330adefa53c649c"
+    },
+    "1440x900|dark|focus|.pg-row[0]": {
+      "before": "1f2e84a000968cb0ab76983ffdbcfe2c6d9efe35be9838afdfa9d1438720b32e",
+      "after": "0ba56fae7feb3a5e1af6804873bd106cffade982c95ba1c2a330adefa53c649c"
+    },
+    "1440x900|dark|focus|.picker[0]": {
+      "before": "3d30b25f4b0b99ba918dfbe22acca1101d1fbcd62b4502418c65d2beadfbdaea",
+      "after": "cc0cb258f63207d759301d52ec9e5ad8a30b2b6ccec23b9d932e250087684e3f"
+    },
+    "1440x900|dark|focus|.project-git[0]": {
+      "before": "ae99af30401a2e525699a0d7602a0c4e9de7b2ffa20cbba1f06e2b4975dee0ba",
+      "after": "02f80d2d3c9ee51072feafb53b5cc91a966f9d9fd7f1aff317c4b541b690d9ed"
+    },
+    "1440x900|dark|focus|.projects button[0]": {
+      "before": "baf93ebb633442bad85d9301b166692a631cff1839f0f0e3a646689c584cd287",
+      "after": "e44f819735b883a67df7444214c73bc99ca13ab03d065c308d5cd4f2a6b95871"
+    },
+    "1440x900|dark|focus|.projects[0]": {
+      "before": "345f2c9788d7d8d0adfb732c0b69f6426f0440b6038adc3514dd6939947eafd1",
+      "after": "8c885ae4dcac291a57c9b5c84e2eb6078ffd5e061d53da5e14729ebb174b91c7"
+    },
+    "1440x900|dark|focus|.software-update-confirm[0]": {
+      "before": "b9adf3e0fd2f5f75d0e5fd07fceb416e4faa9e13c7d8881c5697a45916b249ce",
+      "after": "7f39078a5590f0f5f570d28a157c9b1df23681f38608451938b1a5f21dfc3b4f"
+    },
+    "1440x900|dark|focus|.software-update-eyebrow[0]": {
+      "before": "d11a8a68206e1d7c7e06e9ce20269f2470c2e3edd716e5942145c1eaa98cc403",
+      "after": "45990e9c14fb261a7baf4ba427d956473ea2f7b9ab89fc5ddb02544e3bf9ba3d"
+    },
+    "1440x900|dark|focus|.software-update-install-row[0]": {
+      "before": "46621b6ab74b3b1bbcfe461cfca5d3d01fb673f6075bf5678cd59efd8bacd3e1",
+      "after": "4f3b4c74389181edaaf609d7c4c7738629fd39ca0232638e326c43ccb0f8b2f0"
+    },
+    "1440x900|dark|focus|.software-update-release-head[0]": {
+      "before": "f8d4e85a2681c23073d70cd022fcdf9cf4973545a61c56a35892a217ff53ce51",
+      "after": "3c617aae36e5b504cd4b4632a21acee13ed9030d55e17e95b4ff95df7f831c6d"
+    },
+    "1440x900|dark|focus|.software-update-rollback[0]": {
+      "before": "9866dce4b7ca36ee87425b6406a480724e992cac8fab6c331e7fa4f7b73e0728",
+      "after": "f93f1ad6ba839dac51b4cfcd31ba67341e6125a87dd04177f20fe0d2881ead5f"
+    },
+    "1440x900|dark|focus|.software-update-row[0]": {
+      "before": "4918c607bb201a49312da0e6a4dd3551f06df98660f32a63e06ae18d38a747f2",
+      "after": "ae5a3a3710e7d90472a8451090d1c67439f69fdf73f74d2ef5c1cd4d14a9399a"
+    },
+    "1440x900|dark|focus|.software-update[0]": {
+      "before": "3f74e876a1bbbc55da99a6e1d2ea24d87cb1401d26c8c9b9448bcb95dd69de2c",
+      "after": "1ca2e41ffd5aa9d2a1d89eb46041dfa8c4deb78581fe61338eaab443d7c4aa45"
+    },
+    "1440x900|dark|focus|.tabs .active[0]": {
+      "before": "10ac24e640852cb965aa4121c1f8d9d5fb1fc4fb530c848fd6aa4be99cad3ccc",
+      "after": "61ced2a5d223cfb0de271a0acbc4170ce419da862728d74b39b1a3651b43cbaf"
+    },
+    "1440x900|dark|focus|body": {
+      "before": "08709e26ad775e45a7dab00144f1e058cffc73b4fc8bb3853b7fa2445a529391",
+      "after": "68513386deaba6fac08ad995709d7e8ffa13b5cf5d96d630a39141c29281a06d"
+    },
+    "1440x900|dark|focus|root": {
+      "before": "7211915c5b538b7edc0f58455ce1afc213a990849fcb897caaea3ab95b8b473d",
+      "after": "01781feb15c5e506fa7579b833ad2fccdd7f16c8becddb2977206e1962504bd7"
+    },
+    "1440x900|dark|hover|.activity[0]": {
+      "before": "ad01b208cc488a047447e74d77ef2584840f2c05ba099fd55e9bdb690318e97f",
+      "after": "ba2ba3cef8bcfdde3b12bed284a79db5d5e490b0df828636fb1abd830a710592"
+    },
+    "1440x900|dark|hover|.agent-account-head[0]": {
+      "before": "55e9be1a6d6990169221ed82affaeb63f01f4ca9b937872193c5bb26e9a272cf",
+      "after": "acf37ec79b6d14e9635a0131b5114a53fa36db23da415e386be0827f32f3d22c"
+    },
+    "1440x900|dark|hover|.agent-account-toolbar[0]": {
+      "before": "1ec9b5338ff528774d6fa6dbdeca7a8d604813c1f08d4f33b2fd9a5981fad9db",
+      "after": "90cc75c9bb25295fa455492cfc76c1e4c50154b93dba094e0df6fdd0546808f4"
+    },
+    "1440x900|dark|hover|.agent-line[0]": {
+      "before": "ad01b208cc488a047447e74d77ef2584840f2c05ba099fd55e9bdb690318e97f",
+      "after": "ba2ba3cef8bcfdde3b12bed284a79db5d5e490b0df828636fb1abd830a710592"
+    },
+    "1440x900|dark|hover|.alpha2-activity-risk[0]": {
+      "before": "df11dd01666f77509a1ccbd172bece364681b51c5a6f9c6f6422546165881ae5",
+      "after": "f8e942c322c7fd6c33c8b19636a49975832002d6ada5c0b271826ed3750b91f2"
+    },
+    "1440x900|dark|hover|.alpha2-composer-input[0]": {
+      "before": "10576d4b11bf24fe3d72ddb0796949e11ceb32d02bc18d79e1efe9da5aebfecf",
+      "after": "f4b9af69c4e3aa7bf839889d844580709b601a6a7d6ec80f47540e8226c2d89b"
+    },
+    "1440x900|dark|hover|.alpha2-composer[0]": {
+      "before": "43e6252e0b1505a1c7ebf5df2532fa17a3dd9fb9aa8553756ce33c02c6ceea4d",
+      "after": "3593e0d1bc5748794c59b209083bc1142068edbab845cdef358ba50c3ddab4c1"
+    },
+    "1440x900|dark|hover|.alpha2-context-preview pre[0]": {
+      "before": "e332d724ab5694ffcec7f5af399e3f33118d800f4778e59b5671b76c5acaefe3",
+      "after": "52d0e0452f26c180a10432e47c65d666ce7a60061db65718f2d55faac49be331"
+    },
+    "1440x900|dark|hover|.alpha2-context-preview[0]": {
+      "before": "ff52c017f12996e2b6176fbb990f64d59102dd5a9f8caa599906b8aa50e550bc",
+      "after": "8a251de10b20133a3777de86da06a9b950f34d2c569c0e4df3b066f0d720ff86"
+    },
+    "1440x900|dark|hover|.alpha2-diag-box[0]": {
+      "before": "726fa3107c817a36877015d103c2a6d98d423da1a842c13ab755682467dafffe",
+      "after": "a9d880f9466f3d400ad3b4019474d3516f7eab8237e2a925b81406346591fd74"
+    },
+    "1440x900|dark|hover|.alpha2-diag-grid[0]": {
+      "before": "774b8a4fadb8d67e1aab4b5779279b277c9d1c8a58775c233b81313ccbf22872",
+      "after": "bec7a04e7a791938416b00756c4a2ffeb32396916937c3d1ea74391abc029877"
+    },
+    "1440x900|dark|hover|.alpha2-diag-section[0]": {
+      "before": "b664793519cd02eb1f54cc4793b7b0c6bd30df5f4fa02461f2cfad1377f15d59",
+      "after": "516caace8dc2e653064ad717eac3623194eafe3bb6444eaa378acb1395a17ddb"
+    },
+    "1440x900|dark|hover|.alpha2-diagnostics[0]": {
+      "before": "29757788928bb39ee0841cf80c78d5d106c98905a8fbbf3024988679cae461f6",
+      "after": "fdb0141d419e8ad6b4a0b4ac49c6ed0f9367ad4bbc6c6ffa1341298e59f79c5b"
+    },
+    "1440x900|dark|hover|.alpha2-dock-profile-account[0]": {
+      "before": "b1f66f6bcc7b1c5ea7e764964bcb2728d0a41cd0876907b32939820785fae4f1",
+      "after": "f84458b4c595dc8fefff2c5d306a98c377e9855db092b14f3870acc4361df6c5"
+    },
+    "1440x900|dark|hover|.alpha2-dock-profile-email[0]": {
+      "before": "380601f467e390ad0a69ec6107915e696c0790b3fb3f38a51659d55286a2a9f9",
+      "after": "7fcd5a5d52527cf207f0657305b4826cbf6bc10b5d25aacbcb8ad5785458b3e5"
+    },
+    "1440x900|dark|hover|.alpha2-dock-profile-panel[0]": {
+      "before": "5ac3c5a32b2080e4cb07a24bf15bf3de60e06ec6de1b4338533db3be29ba3529",
+      "after": "fe00d000379152ad382adc88be88565beb002194e38b9eb3692efb3c55946ef9"
+    },
+    "1440x900|dark|hover|.alpha2-dock-profile-settings kbd[0]": {
+      "before": "e66e066bc1e4e04b4361230c3478de878307901e8199ed4c7ba1dd48bf4deec8",
+      "after": "bb9f74435d8da1db2a86e5b10a0821ceeca7c54f575fb61a5a996e39b354f7cb"
+    },
+    "1440x900|dark|hover|.alpha2-dock-profile-settings[0]": {
+      "before": "e532aa712a6501c1c7c12c79230eeee6b4ca51a0672ca14ffd113fd955464f0d",
+      "after": "fc575dd2f4667ea0713a3bbcd27368131dc586346a5f02bcbe42b0542a66b488"
+    },
+    "1440x900|dark|hover|.alpha2-drawer .control-link[0]": {
+      "before": "192ff1ce2bd2cf9845b4247bb4d943b1366d40744161cb6a5dc220d8911f9364",
+      "after": "47e992f69706909f1ab3bbaf799f5187df84d8fc0f251ba147b2ff913b6c7679"
+    },
+    "1440x900|dark|hover|.alpha2-drawer-body[0]": {
+      "before": "f8d6d3be10b678fedf00283d81071d38575ff18258c9fc7dcdcfd7f62d1f6349",
+      "after": "f01a580391d5178e62abb737ee28ca1ec72b3c9d2ffb7325885142d5d0591959"
+    },
+    "1440x900|dark|hover|.alpha2-drawer[0]": {
+      "before": "d76fb796aad60530ca8acb2ae022db049f3240307808f3052b57f36fc07cdcf1",
+      "after": "84eb5525b698e2a742f99149aac67527f7c0028c8daa02456350f9d34a7986e6"
+    },
+    "1440x900|dark|hover|.alpha2-home-head h1[0]": {
+      "before": "002b086bd10c2339d12c048b2f0df720d6c212ccb16356809b6f3ad679983d69",
+      "after": "84c48534cf682bc2a315d00339d821eec763145d62b15ea268800ddccbf4d348"
+    },
+    "1440x900|dark|hover|.alpha2-home-head[0]": {
+      "before": "6523fc9d9ef427074d69a0be497c1ab64e79dc1c18ef945fcac4dfa8551cd063",
+      "after": "fd6168a77e374644e0b4b86b5c4783226763abc231f75cb9e05397719924a62d"
+    },
+    "1440x900|dark|hover|.alpha2-home-inner[0]": {
+      "before": "2df87245bf4a7b07529635418f964962a51dd82596c8fa9cb86cde209d4ed10f",
+      "after": "f11d98bdb9377d0979f925f1fa7c3045b5eca74d01c5e3c95ff03e18ba9b11d6"
+    },
+    "1440x900|dark|hover|.alpha2-home-mark[0]": {
+      "before": "10205a0dfa5fe12011a6404cae24ede8a907367d52ad5ba5fd4afecf2b4d2190",
+      "after": "00e569936c98383cf6b8f8c943829437c69513ec1c5d11dadb39fb2fa61315fd"
+    },
+    "1440x900|dark|hover|.alpha2-home[0]": {
+      "before": "cb42b2253a955521ab0213b55399e1a43976f3495be1b188ba4b7f47d6d7dcd6",
+      "after": "a3effb73387323c76320346e8904aa558b3d1eeb3acefe297c8a81eec058957b"
+    },
+    "1440x900|dark|hover|.alpha2-message-body[0]": {
+      "before": "cd07907dbab56c73951ad9f4e57483df83ecdb06d26936e1fcdee79797b43bdb",
+      "after": "bbbafcc71aaa3fbe6c3d0f194a961852af264944c646af10170a0e0f5a39261b"
+    },
+    "1440x900|dark|hover|.alpha2-project-row.is-active[0]": {
+      "before": "40bcc37ab1e4dc8ab83a382aa491c65fb181f23c319dda1c6298693f4aa82c96",
+      "after": "ba12993b92d15f11e7095dd4e254b455b3254092086d08d9126b1cbd6cf8b2c9"
+    },
+    "1440x900|dark|hover|.alpha2-quick-card strong[0]": {
+      "before": "f830c51e5b6e673649c3586045ed56e5233fb29eb78bdbc2d544f4f2a58ad41e",
+      "after": "6c60e417a550ed9e80a31cc2400c4eb3704dfd3486ef6e14c05add25a29bf245"
+    },
+    "1440x900|dark|hover|.alpha2-quick-card[0]": {
+      "before": "2585dfcf0b0c57b5a809a2163934f3924aee2fb00dbdf75eced1561ba3c0bc25",
+      "after": "3d0f157fcf93c25a722ff0b766142fa0b50ad94aa13428940261ba7d12e9afad"
+    },
+    "1440x900|dark|hover|.alpha2-quick-grid[0]": {
+      "before": "2d7fd668010aed6d7b735e764b0ee329d0806926bb483a22685acd3b6a38a403",
+      "after": "63e686064fab12a53432fbafad38e4b6d09051bb656d3ee9b574e92e6f873774"
+    },
+    "1440x900|dark|hover|.alpha2-send[0]": {
+      "before": "d34aeb662075d6758bd5f734e4711303f6f1c26735175c619f0717b249338719",
+      "after": "d7f39a6d7b25ae03292935337ddc6e830d112c7b25eeb762bfa7faa76882a994"
+    },
+    "1440x900|dark|hover|.alpha2-session-row.is-active[0]": {
+      "before": "e2b52bac51d08ed123a5f79a218a994aca97ae41f1eda2cbe502b4573b402823",
+      "after": "30529ea15de44740e969a0aa30009e5f28f35556999eaecc31f49c06969706bd"
+    },
+    "1440x900|dark|hover|.alpha2-session-title[0]": {
+      "before": "111d2f73fab30b1e9e0b405bd8747cdd51ae45dd29061ed367e94b2026ffee72",
+      "after": "42fa80b5c8a88de4cda05b47c2337078df4d2ddb3a97a1b123dac124565f3e8d"
+    },
+    "1440x900|dark|hover|.alpha2-settings-nav button.is-active[0]": {
+      "before": "b929960fd8f9fe12fae934c308586ad412199309550626210eba9ee2a49bd290",
+      "after": "3d41bdd4c3a05501f354f8aab6f74987894028384d4f53db1050ff394b593869"
+    },
+    "1440x900|dark|hover|.alpha2-settings-nav[0]": {
+      "before": "28366018b6692d6ee7b0a379c666f3777cc6ceac4615775493d3affa3ac0908d",
+      "after": "5a8ce5a2e32a7a7d139fee627a6236db2c0a0f083fd36fdddb5ad9c07107181d"
+    },
+    "1440x900|dark|hover|.alpha2-settings[0]": {
+      "before": "83651975f126311d7d027cb36d4eb58b285eadb58265ffd648ffa50792ff73ef",
+      "after": "38b84f9e955931279614cb6b06949f69baaebd45fddf606e51ce2bd9cd76cbae"
+    },
+    "1440x900|dark|hover|.alpha2-side-actions-row[0]": {
+      "before": "854670946f08ac6e24bbc42483730cc5fe8e76c2195f72380062cb32129bdfc0",
+      "after": "c78c47d07bc54d360e76b8694e448d0a508a40495087ba09fab52991fb8ece2e"
+    },
+    "1440x900|dark|hover|.alpha2-side-scroll[0]": {
+      "before": "6dc8e7975653407063d8606a8ffd05f936b295eefc21b19ad0b483e78c13e1a6",
+      "after": "fbb5281be07eeec47debd53d8d219e04f28ceac2ac5f2e5110b632785739216c"
+    },
+    "1440x900|dark|hover|.alpha2-sidebar[0]": {
+      "before": "a658f0b3ce14b4c43584006865431a3f30290e26539af396effe572a9b574bdf",
+      "after": "4f9f61cceef2d3ba47b8f965bf949f63ac2ccb23ace405f8867ac2e5c5afd6d3"
+    },
+    "1440x900|dark|hover|.alpha2-topbar-left[0]": {
+      "before": "6262426bae23c26b244e892edf07bbc7753d04120fe76d8073bf7f06ebc9e4d3",
+      "after": "1ba4909c9ed28fb33cce5c1b46c9d1216563d89b97abd348df3dd4141470cae9"
+    },
+    "1440x900|dark|hover|.alpha2-topbar-right[0]": {
+      "before": "737964c546fbb8ebed95ca6b3931fd8b191855a396094d5b22c51ecb2585006c",
+      "after": "94f3e1cd45306076ef83065bd005a2becb2f7c55582fab496dc9b0992d52a128"
+    },
+    "1440x900|dark|hover|.alpha2-topbar-title[0]": {
+      "before": "d3d5e1672437b6e4d65cc0f15fde5a8ead56a478cacd47f644309f47e2814d9f",
+      "after": "9d786d45c77240186fede1f2c4d1e83e086be8713c259599a5ae7c990d285db9"
+    },
+    "1440x900|dark|hover|.alpha2-topbar[0]": {
+      "before": "ab04ff0cea7d8c8847f68b96a96af7a647b649afbf0bf1733b2f1e4b95600d21",
+      "after": "9ba1057b31bced8747de79151f89c3a9e211e99e5df8853caab214d29c40f128"
+    },
+    "1440x900|dark|hover|.alpha2[0]": {
+      "before": "676ba6e9ad0b6bb0288cd87b38f0a09eddca3ca47f1e5bb6d670da6601d2e274",
+      "after": "66ad7ea75a7576ab2145e9df622d366eca6473bf21d0b144c85f661891e3a0b7"
+    },
+    "1440x900|dark|hover|.badge[0]": {
+      "before": "f65e6695a54a2a0d439655baee68f0c8ba4b941abbcfc2099fe8419544ae6ebe",
+      "after": "fb21fd4ea6762009d88a08f6d0aa67eb3309d8e989e2646ba789b381f1b592c3"
+    },
+    "1440x900|dark|hover|.control-chip[0]": {
+      "before": "8c924d4a8f090cad89f065cdc452692f33bb3e0b44257fcfac5c874c0a1bdf51",
+      "after": "c1556bcba3ae2e8e207239dbedba1263045217e6253d8eb279da29f36429e5b0"
+    },
+    "1440x900|dark|hover|.eng-approval[0]": {
+      "before": "c0b42a5e736682c320ccde5800d8af8bc9d3cfafe9ffcc7125d46526c1ccb6bb",
+      "after": "84b45b2d985768cff2a8d75dbeadc1b810a4a98c0072d304568f74f6430aff9b"
+    },
+    "1440x900|dark|hover|.eng-panel[0]": {
+      "before": "5848f839987ba9d177964345aadf0ffc279fa837a676b258b7440be6bbf2b936",
+      "after": "28c4f5dca08bb1384feb91960d37b7f85868a30cf6f64f3d0c9b631b44a278a9"
+    },
+    "1440x900|dark|hover|.eng-tool[0]": {
+      "before": "3ea5cf1feab3d4226b4a3957563d38a5654b53bbf6e4fa9adbb078c333974e1c",
+      "after": "4f281a48e8e451d73bcc6187c148dba356f8e16086642d00e6805ab76c6c9f1c"
+    },
+    "1440x900|dark|hover|.execution-visibility dd[0]": {
+      "before": "7bf109a34c7885cc725743580170e2ab6710481d4187f346cfb4fda0cc9ae140",
+      "after": "7beba58bcf2ef016b10187e1fdaead2ff8e97328140931f56c4f7c1f3a111eed"
+    },
+    "1440x900|dark|hover|.execution-visibility dl > div[0]": {
+      "before": "71d8f5daa2ea18bdcdf979202c480852dd9d7a63e33767c0db55f71a009ae9eb",
+      "after": "6bfdb4cccf0430b3394e5bd231710e1a65e05d42bf7562ac66fe47701974eeb6"
+    },
+    "1440x900|dark|hover|.execution-visibility[0]": {
+      "before": "212ad5f43c212fae903e55451dfa31981988739f0d45052038981d818917d3e8",
+      "after": "9ec5b9d3eb6fcaa34510774f53c41ff6ca293fc5debdc3cd2d5c9118c8508fd8"
+    },
+    "1440x900|dark|hover|.execution-visibility__heading[0]": {
+      "before": "702ef11687e4e18fa4386c354795c727d4b61eea601ecb3b38a83d1360d3dcd5",
+      "after": "2a7357cb533b3c74ae9b79af58f0be210cd05eb604337da801a2a8fa61dd0cc9"
+    },
+    "1440x900|dark|hover|.execution-visibility__seq[0]": {
+      "before": "02491dc5038e24cc4fda33cbaca9243b9c451189964c8bc2b6f7539ac6207827",
+      "after": "828f17717aa96d3fbc1d069750669f4aa2d1fe4f43f9eaf8bfb340181d0dbcb6"
+    },
+    "1440x900|dark|hover|.legacy > button[0]": {
+      "before": "f7c2ce2ec19618c26ef3b414e5c96a442463c8ecf31199428264fc740f759074",
+      "after": "c9d03e1f3e7f52465e6d78bf182cf60d46af9665fef69b29af0604f9550e0f28"
+    },
+    "1440x900|dark|hover|.legacy h3[0]": {
+      "before": "79b49c0a28ecffb1bf282b3a56f5ae9970994c75f7315a07a3f616f54ebb38ef",
+      "after": "430feb433455777442a345fffde82dadaa7d8e1228a79aab3b5d38133df73daa"
+    },
+    "1440x900|dark|hover|.library[0]": {
+      "before": "ef16fe064658b2730c2669cf99a99d1c4818b0d5671baca91f637c78d4716237",
+      "after": "7b134709e1b94a550c23844d11f61a25abe3db0d34ba5ae553c8f7bf60b85fea"
+    },
+    "1440x900|dark|hover|.local-mcp-preview[0]": {
+      "before": "af0e91cf6482391e30f82670a0eda1e1c4a65ca3e80f5c03b8f646a14db4cab7",
+      "after": "388a6c1a390becee468df7ef979be058438ff44dbd4ad9c8de818c119ab4d017"
+    },
+    "1440x900|dark|hover|.local-project-choices[0]": {
+      "before": "af0e91cf6482391e30f82670a0eda1e1c4a65ca3e80f5c03b8f646a14db4cab7",
+      "after": "388a6c1a390becee468df7ef979be058438ff44dbd4ad9c8de818c119ab4d017"
+    },
+    "1440x900|dark|hover|.local-public-preview[0]": {
+      "before": "a0f4cbf84f160672921bacde2655d61b568940270a9e0db3e537204a7c892b09",
+      "after": "7358ab9c36255dc1b903020b963037d986ad1cb5924a49a97230d6bf3c83c87d"
+    },
+    "1440x900|dark|hover|.local-resource-details[0]": {
+      "before": "2a60314ca8fb7958e8a2d817ed5b3c4712d11ded9797943e026e6221f48e9652",
+      "after": "754acc48c6cf757bef5250e6fe2df8fc5ad4c7f7d0ac8eb01fc7c6b8389143d0"
+    },
+    "1440x900|dark|hover|.local-resource-filters button[0]": {
+      "before": "c5ae461b956fd1e97e88e5b47769dc34693466a5fa6eac73e7126fab9915ec01",
+      "after": "c0767b2d035c97ff834f4c880e0b6729b834fb021c64725f87ccbc154804b308"
+    },
+    "1440x900|dark|hover|.local-resource-filters[0]": {
+      "before": "d1e544311846713bbdfecd15775a20264fbd0cbd3a001ac29f81d12a97499adf",
+      "after": "6a0b878b1f86347ff2637ddf0eb05a314e43978bb678fe5768f383cbeea85ce7"
+    },
+    "1440x900|dark|hover|.local-resource-header[0]": {
+      "before": "bda5b24e058ba9b8e76ada327a6bf6b0e70ad0769855319c5962312ee1d5de98",
+      "after": "6391b55ec4822234d77455cd7108653c1246a3ca78066a5af5d988d753cca10e"
+    },
+    "1440x900|dark|hover|.local-resource-list .local-mark[0]": {
+      "before": "a7f4d205c19f3ce3dbc48b53671e9ea0d9a2fd0fd39d80911a04c98db6524d97",
+      "after": "fe4da8e69ab34139621766ba2ac81bb40ef860e4bffd7a66153c9092e973e900"
+    },
+    "1440x900|dark|hover|.local-resource-list li[0]": {
+      "before": "d35d908aed3fc2037d8005e8fb0ea7a3bbefae3b53a6a37e58ff91da26044660",
+      "after": "d6c2780cc5f989b3d9c270e741e07620479fae371543bc9aa104f679ebbe6a1d"
+    },
+    "1440x900|dark|hover|.local-resource-list summary[0]": {
+      "before": "9b1505d912fa4105c335597366b645c272eee9525335ecf20040d32a28c7051e",
+      "after": "25a1538f3aed5ffaa0869c0d150a375a009d51b42565b1a632413f9013c82b77"
+    },
+    "1440x900|dark|hover|.local-resource-list[0]": {
+      "before": "d330c91bcd9564986a614d724da9162dafaa221ea78c834e4962853fe93ea099",
+      "after": "7618a576dcdc4c8ee3978e7a9c9bc419cc2cb54cbe0216aafd0c9dca7ae0ba0f"
+    },
+    "1440x900|dark|hover|.local-resource-project[0]": {
+      "before": "89b6daff1d611bbdb71b3d10cf0054584765588922fb76840874de355d78fa6d",
+      "after": "5f27b3d5e15979f1f4773806c53fab8368c5c8dc516c94a8fb862fdbde304c46"
+    },
+    "1440x900|dark|hover|.local-resource-scope p[0]": {
+      "before": "9d2c5909aed1f27eb6cc3c204cf8b94310be581edbb7daf55c44c223fd226974",
+      "after": "849fe5d4d0abb127606e57af3af42e363ed4c985826582204c838b757a840b99"
+    },
+    "1440x900|dark|hover|.local-resource-scope summary[0]": {
+      "before": "45873d57fd7a6ef5186e13feb3bf8952e8b3f5568953616bd45a750b8a5c72d5",
+      "after": "b79114d80d81cc2d6f903c22ab2cdd81db3332eeefcd172e63757a0fabb9238e"
+    },
+    "1440x900|dark|hover|.local-resource-scope[0]": {
+      "before": "f40238db5dcd18413730873564d6850d68da8822b723e944e2fe4d92dd216f93",
+      "after": "0c70ff13c29b4e25c59613ce006bc20b797783def9e4c79d05ad5c4ea17f8241"
+    },
+    "1440x900|dark|hover|.local-resource-search[0]": {
+      "before": "0d53620761db4792864ae7e13b8eb61ea02373d989a0c59c2c8800204f027225",
+      "after": "d25e4f487b8a955e3c9588ef2c8b43b669c65387cba3f253c5e5c9eb4d1f1537"
+    },
+    "1440x900|dark|hover|.local-resources[0]": {
+      "before": "07748543fb58ee85b3e7e6477bc1dd59a8d88faf015e9481e98cb05dc3da1351",
+      "after": "01bfa44c391d2481cf66732c8eb0d7c61010a179ad70e4a5f0aad39034eaa7ed"
+    },
+    "1440x900|dark|hover|.mac-agent-account .agent-account-notice[0]": {
+      "before": "ff4d254a10a76ce2d86fb295c3e0d56685f73f10a633475bb716420f5b5b3d20",
+      "after": "3b2677829a851e1d453d40dc6ab37aac4e92f152be437cc9a0e321a23164a471"
+    },
+    "1440x900|dark|hover|.mac-agent-account[0]": {
+      "before": "eb02b4af63ff11ac0548a716600791716ecccae2cd1172ced9cad3ae6829a657",
+      "after": "802603dbacf54555ce7a9cce3d8968c71554674d6e1325f7b5d261aa00d1f85e"
+    },
+    "1440x900|dark|hover|.mac-package-guide p[0]": {
+      "before": "4b28dba1c59da09c4cd8cfdacbd7e807967c726d86b41e5ed503e40698322494",
+      "after": "3ae8eadfd9ac9f1e97aa85cd06595eb8901c007ad93728debe98008b1ca0d5fa"
+    },
+    "1440x900|dark|hover|.mac-package-guide summary[0]": {
+      "before": "b46d975eddc3d5095a307001e2c67451adb5317ea9088ba4780ac97aed644aa6",
+      "after": "9f32a4a18d69bf3013a62c6261dd8f3abf8a2c182e4a688d22cd0d8a0663cae8"
+    },
+    "1440x900|dark|hover|.mac-package-guide[0]": {
+      "before": "44285fc6cf6660fdd6557ef2d148a2d565779e449389e81394e2d90de5514204",
+      "after": "f14e4d4e52006d9f5186bcedcf9330b88ea7353ecd4b025103b1dc4e13b2f17d"
+    },
+    "1440x900|dark|hover|.mark[0]": {
+      "before": "3afe995ebb96f1e46fbcd7c3535148b2279042dd6391c4d3cb10f5c7d05eeff7",
+      "after": "640c915a9db8d9c1469e04ff8304e898b5a25db4c2e7a88351d2f5418839b154"
+    },
+    "1440x900|dark|hover|.metrics button[0]": {
+      "before": "74a6cba9c972b8edd27b2b2bcc261f8edbd947a3c2700c91f093b5641cb2eb32",
+      "after": "e91a07ce5186b954d12fe87c3e3f0965bcf228ec2de0463e02ee9392ba5f18ef"
+    },
+    "1440x900|dark|hover|.metrics[0]": {
+      "before": "67ffeda5501b71bb88b842aad185dbe845e015bf89045b621f261fcd1f6d91b8",
+      "after": "9647feae3e255e5329abd831a5c2e4d30d734c7837facc7183a1074669271796"
+    },
+    "1440x900|dark|hover|.native .crumb[0]": {
+      "before": "bf1647922f7a89825d710c3c2a79b644acd4e840c8fc5180d8085e4e4176316f",
+      "after": "d68afb015266174527071bc2b51b8b4b9ae3d7a93108f5af9532478c3bb78848"
+    },
+    "1440x900|dark|hover|.native[0]": {
+      "before": "1f2e84a000968cb0ab76983ffdbcfe2c6d9efe35be9838afdfa9d1438720b32e",
+      "after": "0ba56fae7feb3a5e1af6804873bd106cffade982c95ba1c2a330adefa53c649c"
+    },
+    "1440x900|dark|hover|.pc-detach[0]": {
+      "before": "15580e120f193192f5466e975d8fe4145a5f748515bcc5f26778913b8c92c04f",
+      "after": "869ab4a71433632c84fa205a7d3a8b56c5f3125142ef5239a797bf27d2483b38"
+    },
+    "1440x900|dark|hover|.pc-dialog[0]": {
+      "before": "4875675c6d7bdeb251270138e5ecaa79de74482898117b9a8e108ab60dc9b593",
+      "after": "fc940552b4bfcf3173b324d6534cbcbca83718b92692cc176c311c6cf9ceb80d"
+    },
+    "1440x900|dark|hover|.pc-head[0]": {
+      "before": "ae99af30401a2e525699a0d7602a0c4e9de7b2ffa20cbba1f06e2b4975dee0ba",
+      "after": "02f80d2d3c9ee51072feafb53b5cc91a966f9d9fd7f1aff317c4b541b690d9ed"
+    },
+    "1440x900|dark|hover|.pc-open[0]": {
+      "before": "fdbab5135441b00e05bdf351c421ddddbce84c052e6b92dc028193aaad6c5920",
+      "after": "096c7e95c4c245dd98f4760c1c912a384adb3c3580c8b45090e07ff31c3978ae"
+    },
+    "1440x900|dark|hover|.pc-row-tools[0]": {
+      "before": "1f2e84a000968cb0ab76983ffdbcfe2c6d9efe35be9838afdfa9d1438720b32e",
+      "after": "0ba56fae7feb3a5e1af6804873bd106cffade982c95ba1c2a330adefa53c649c"
+    },
+    "1440x900|dark|hover|.pg-new[0]": {
+      "before": "1f2e84a000968cb0ab76983ffdbcfe2c6d9efe35be9838afdfa9d1438720b32e",
+      "after": "0ba56fae7feb3a5e1af6804873bd106cffade982c95ba1c2a330adefa53c649c"
+    },
+    "1440x900|dark|hover|.pg-row[0]": {
+      "before": "1f2e84a000968cb0ab76983ffdbcfe2c6d9efe35be9838afdfa9d1438720b32e",
+      "after": "0ba56fae7feb3a5e1af6804873bd106cffade982c95ba1c2a330adefa53c649c"
+    },
+    "1440x900|dark|hover|.picker[0]": {
+      "before": "3d30b25f4b0b99ba918dfbe22acca1101d1fbcd62b4502418c65d2beadfbdaea",
+      "after": "cc0cb258f63207d759301d52ec9e5ad8a30b2b6ccec23b9d932e250087684e3f"
+    },
+    "1440x900|dark|hover|.project-git[0]": {
+      "before": "ae99af30401a2e525699a0d7602a0c4e9de7b2ffa20cbba1f06e2b4975dee0ba",
+      "after": "02f80d2d3c9ee51072feafb53b5cc91a966f9d9fd7f1aff317c4b541b690d9ed"
+    },
+    "1440x900|dark|hover|.projects button[0]": {
+      "before": "baf93ebb633442bad85d9301b166692a631cff1839f0f0e3a646689c584cd287",
+      "after": "e44f819735b883a67df7444214c73bc99ca13ab03d065c308d5cd4f2a6b95871"
+    },
+    "1440x900|dark|hover|.projects[0]": {
+      "before": "345f2c9788d7d8d0adfb732c0b69f6426f0440b6038adc3514dd6939947eafd1",
+      "after": "8c885ae4dcac291a57c9b5c84e2eb6078ffd5e061d53da5e14729ebb174b91c7"
+    },
+    "1440x900|dark|hover|.software-update-confirm[0]": {
+      "before": "b9adf3e0fd2f5f75d0e5fd07fceb416e4faa9e13c7d8881c5697a45916b249ce",
+      "after": "7f39078a5590f0f5f570d28a157c9b1df23681f38608451938b1a5f21dfc3b4f"
+    },
+    "1440x900|dark|hover|.software-update-eyebrow[0]": {
+      "before": "d11a8a68206e1d7c7e06e9ce20269f2470c2e3edd716e5942145c1eaa98cc403",
+      "after": "45990e9c14fb261a7baf4ba427d956473ea2f7b9ab89fc5ddb02544e3bf9ba3d"
+    },
+    "1440x900|dark|hover|.software-update-install-row[0]": {
+      "before": "46621b6ab74b3b1bbcfe461cfca5d3d01fb673f6075bf5678cd59efd8bacd3e1",
+      "after": "4f3b4c74389181edaaf609d7c4c7738629fd39ca0232638e326c43ccb0f8b2f0"
+    },
+    "1440x900|dark|hover|.software-update-release-head[0]": {
+      "before": "f8d4e85a2681c23073d70cd022fcdf9cf4973545a61c56a35892a217ff53ce51",
+      "after": "3c617aae36e5b504cd4b4632a21acee13ed9030d55e17e95b4ff95df7f831c6d"
+    },
+    "1440x900|dark|hover|.software-update-rollback[0]": {
+      "before": "9866dce4b7ca36ee87425b6406a480724e992cac8fab6c331e7fa4f7b73e0728",
+      "after": "f93f1ad6ba839dac51b4cfcd31ba67341e6125a87dd04177f20fe0d2881ead5f"
+    },
+    "1440x900|dark|hover|.software-update-row[0]": {
+      "before": "4918c607bb201a49312da0e6a4dd3551f06df98660f32a63e06ae18d38a747f2",
+      "after": "ae5a3a3710e7d90472a8451090d1c67439f69fdf73f74d2ef5c1cd4d14a9399a"
+    },
+    "1440x900|dark|hover|.software-update[0]": {
+      "before": "3f74e876a1bbbc55da99a6e1d2ea24d87cb1401d26c8c9b9448bcb95dd69de2c",
+      "after": "1ca2e41ffd5aa9d2a1d89eb46041dfa8c4deb78581fe61338eaab443d7c4aa45"
+    },
+    "1440x900|dark|hover|.tabs .active[0]": {
+      "before": "10ac24e640852cb965aa4121c1f8d9d5fb1fc4fb530c848fd6aa4be99cad3ccc",
+      "after": "61ced2a5d223cfb0de271a0acbc4170ce419da862728d74b39b1a3651b43cbaf"
+    },
+    "1440x900|dark|hover|body": {
+      "before": "08709e26ad775e45a7dab00144f1e058cffc73b4fc8bb3853b7fa2445a529391",
+      "after": "68513386deaba6fac08ad995709d7e8ffa13b5cf5d96d630a39141c29281a06d"
+    },
+    "1440x900|dark|hover|root": {
+      "before": "7211915c5b538b7edc0f58455ce1afc213a990849fcb897caaea3ab95b8b473d",
+      "after": "01781feb15c5e506fa7579b833ad2fccdd7f16c8becddb2977206e1962504bd7"
+    },
+    "1440x900|light|base|.activity[0]": {
+      "before": "559742ae4b8625de7f242ae1e03736fb606f650feb4715cc37c51d21e3349c00",
+      "after": "85653cd19bf2dde4f5b848a817af9441e99fc540808669cd81c6a0fe36cdccb3"
+    },
+    "1440x900|light|base|.agent-account-head[0]": {
+      "before": "1744498500179a17abccbfebcbc5b4af958bd0be2d312b451e76d89b1bdfe586",
+      "after": "5af793264ad606a0f7a160bdd9584680d3e41911a5013dffc7f688a0e2b07914"
+    },
+    "1440x900|light|base|.agent-account-toolbar[0]": {
+      "before": "8d35e86374622adc36e6eef1f23359d5b9d3dbfe9583578efe5cd24fd1839754",
+      "after": "e7de576622166ee7075913165c9bc9a0f71579f5aa5f323f37ca7331bbc3d901"
+    },
+    "1440x900|light|base|.agent-line[0]": {
+      "before": "559742ae4b8625de7f242ae1e03736fb606f650feb4715cc37c51d21e3349c00",
+      "after": "85653cd19bf2dde4f5b848a817af9441e99fc540808669cd81c6a0fe36cdccb3"
+    },
+    "1440x900|light|base|.alpha2-activity-risk[0]": {
+      "before": "61458221028bfcc9b077835dccf700fcc40d461d9d01f88ca92434b1069856bf",
+      "after": "8de9758aeddc9065f2a250f3329b3709917d89d7d21ec837bbda9af2360a49c6"
+    },
+    "1440x900|light|base|.alpha2-composer-input[0]": {
+      "before": "c615750da6c020e2f500a637db0e3319bba6d7fb9a506231d85d767d1fd408c1",
+      "after": "2034e5697475d39923687ff084b0cbbc2d435c755bd9c4b55fbc257570de3675"
+    },
+    "1440x900|light|base|.alpha2-composer[0]": {
+      "before": "aea9e182e358eb3052da145fb3d6a5ffec9c66bd6e3adf3e4a2047ac2eee1b60",
+      "after": "eef8a24e92b0a8a3fff9a50c23ab1de8fab510ca740d9a45a514c3cdc1072167"
+    },
+    "1440x900|light|base|.alpha2-context-preview pre[0]": {
+      "before": "79e56be2cba63c2474d3aacb9a91ca004b8be9e7ab08ed3b7f9ede98ff5f0c6c",
+      "after": "b547c5de9441162d68acb11c3bacf2c3d523144637227af1f562e8fd96e1fb6a"
+    },
+    "1440x900|light|base|.alpha2-context-preview[0]": {
+      "before": "77cf8bf80d807d4502e86289686741686e5c82ad53f11968904cfff453158c8c",
+      "after": "3c91e28c138e72db397256cc3ec625c38b709f2c0a9657c13ec6bf689a857c01"
+    },
+    "1440x900|light|base|.alpha2-diag-box[0]": {
+      "before": "d769ccedbf5d8f4220699c0c7c1f8bcd6e806ecd0ec917bbc307c7d60cafc23b",
+      "after": "34ab0d19e86fac93d671a4c08230ef3e3b8d87e9f73895cc04cb0f39e41684b4"
+    },
+    "1440x900|light|base|.alpha2-diag-grid[0]": {
+      "before": "017060eac96e6b4bb71a77067d71f385748e2eec792bf29b40c8a5a969ef0d06",
+      "after": "d7b889614ba679b07ed8d29d550d206386af70e1bb800f87425861a88c2f31da"
+    },
+    "1440x900|light|base|.alpha2-diag-section[0]": {
+      "before": "af2aec3143d95334be0139f6863240808f65cb2cbf4537e50b05fa0fb70d1420",
+      "after": "263101fbc5f036261d706ccfe40a3cff09a1f2521a4ef00bda21792343713c3b"
+    },
+    "1440x900|light|base|.alpha2-diagnostics[0]": {
+      "before": "fca442209fcf28cde20f4c9094a9915bdcbccc4aa30d27709a7fa4a4a9546be8",
+      "after": "9fc4011ef6b0e47326ac27ce7e0e8175ee1b5b9b8e5fae7602849bb30589804a"
+    },
+    "1440x900|light|base|.alpha2-dock-profile-account[0]": {
+      "before": "eb75ffbda42b424ff1b9fd9aee463deb91f4da50594f829ca2de1bbc42c724ac",
+      "after": "baa5b36be349eed9a0b022c57a00a4e1fd61393d1646021752fa00d80546314f"
+    },
+    "1440x900|light|base|.alpha2-dock-profile-email[0]": {
+      "before": "1d8d889e27fc5dcb1bc24fb99444f5ba3d95be1efa1d92169edc85c239904da3",
+      "after": "490f518bc57247a3d7f62bc1dfe20ed6249ac422c11253d7b7aa923776b9f79f"
+    },
+    "1440x900|light|base|.alpha2-dock-profile-panel[0]": {
+      "before": "a0dac7a321905bfc59f2a296add2f7da3ed8a7cffecc5a0dc1bc99a159284817",
+      "after": "3d4dff71c2d7cb34c8091b33d984ddb1607f63b031d083695ac5afbd3bdccafb"
+    },
+    "1440x900|light|base|.alpha2-dock-profile-settings kbd[0]": {
+      "before": "b322ed3ae7470d2a6255634cb22c18d72056c13ff4837bd5d3f4cbb9836a5d02",
+      "after": "e894eaaf6f73b9edb9ed113af8774cdaf1ec8bd088dd616cc2da6ffe1b2f828f"
+    },
+    "1440x900|light|base|.alpha2-dock-profile-settings[0]": {
+      "before": "da54fac14333f17caac055c668863d811b10d6b0ea2db6adac9ad604b7bac1f1",
+      "after": "43086b84d2a688ad5e558de301b85ba2498379765ef23aa61c63ef88e5b06714"
+    },
+    "1440x900|light|base|.alpha2-drawer .control-link[0]": {
+      "before": "37451fdeb8946dfb56473e3b6b01787a01d4309073370dceca7fc9111f9f3250",
+      "after": "66844c3202e9409129962ca005a3ffe6a853ce12625675d1a74ce4f2d03393af"
+    },
+    "1440x900|light|base|.alpha2-drawer-body[0]": {
+      "before": "1c56a5fa235c723941460c6ce4e0140478c71766ad371a2008233f337a75d5f2",
+      "after": "82d6e806c02153c4d0b9144a5dcf722c44bf8bead681e0589c3c50963a84b9e7"
+    },
+    "1440x900|light|base|.alpha2-drawer[0]": {
+      "before": "5d32edc4c636f684a2d9c49c400a5a24e5be9817c26f3337b03de34f75fc59fd",
+      "after": "078962b92a1c075540db74a3d90ab1199290e805c413bb9227cf3eff48b7c85d"
+    },
+    "1440x900|light|base|.alpha2-home-head h1[0]": {
+      "before": "63ca79561155fe879c7722d383446a2a84b63ffdfa42782f3efb9d33ddc5233d",
+      "after": "0e062c85442435d4600aeb1d2273f1d26d17ccd7037784a449e3f99b0f05b099"
+    },
+    "1440x900|light|base|.alpha2-home-head[0]": {
+      "before": "5b53556b84cb2f48b92bdcaf086d25e6277ef0ab6e5086f8b945b88fa59c1756",
+      "after": "8dcd3282038e9c917f8d2a7cae5cc339c589ef22781263e9759093456b6a233e"
+    },
+    "1440x900|light|base|.alpha2-home-inner[0]": {
+      "before": "e00b898c4175890aee72f3487ae502c981b3b8148f07bba1eed5bb2b7b3fcf1e",
+      "after": "c881fafaef4170c87ce9dc5e90e109dc1db41945e0d42d783c935166a6bdb864"
+    },
+    "1440x900|light|base|.alpha2-home-mark[0]": {
+      "before": "1783be52ff0f73f4f18a3e823193af8b5ba89e15722c7d8dcb35597009f65cee",
+      "after": "bdfc23e31014d7502a960b4da41f98823f5dd801c631a5d78738a5e3e7a12ef4"
+    },
+    "1440x900|light|base|.alpha2-home[0]": {
+      "before": "43226135b8a3218d8be66142d26ee552bd8163baaeeeea0e137ebdd72e192f9d",
+      "after": "4db4a559cde70110187494d81deaf59909335e77e3dc58f38e8ec608bc0821ae"
+    },
+    "1440x900|light|base|.alpha2-message-body[0]": {
+      "before": "e42fa1004303163f720260660fea88f7ab69069d89affd632e54303ad48d1573",
+      "after": "7a8dbc82ae92617d4d15b215eb732048baabc1ba59d704f96b21aa4a2d4d66a2"
+    },
+    "1440x900|light|base|.alpha2-project-row.is-active[0]": {
+      "before": "57722abae494314ff157a5607bfe8896e2f013f4909263b67b1116df34cc02d7",
+      "after": "8030a8c828ba4a4e6b357197f83a43fbe4e923cb04db20cfd9012b3749b03410"
+    },
+    "1440x900|light|base|.alpha2-quick-card strong[0]": {
+      "before": "7a851cf118d6855241f0007f8000ae22a7042796075e6d5ae09901195d32aad7",
+      "after": "24ba08b8f46a76b1c64e28a8ddfc3a7d72e4c325ec3c18cca4d129bb4419e58e"
+    },
+    "1440x900|light|base|.alpha2-quick-card[0]": {
+      "before": "a5c3dad8f621ad864b891ee173aa91369e5ac36041f73c455bfe7c12bed9b935",
+      "after": "cfaef7d0f133b3ccb1d671c4872e8933578491856b97294124bb744022bba446"
+    },
+    "1440x900|light|base|.alpha2-quick-grid[0]": {
+      "before": "398c1b7abc96be38ceed66ca8b24698566b0c60fbea1b19550d69f8d67efe93d",
+      "after": "69fb421d40f76fa8999b519f9e1856d54d9923e4435db46513cac0f6c40319f5"
+    },
+    "1440x900|light|base|.alpha2-send[0]": {
+      "before": "0dc95bd22ec73007d48d8b7d42d47fd67cc2a0587c78e41402d1855743a2bba4",
+      "after": "2385368ec03901f22e337f7ee51d614f540a93e3897bab21781e677d159b6747"
+    },
+    "1440x900|light|base|.alpha2-session-row.is-active[0]": {
+      "before": "a3f6858132448c1ecaf987402f3b588885ca4d63802a4b3e2d2ac57254cb148f",
+      "after": "04db7f221a9e770814a6668dc699c0156ed400441ffbe96e5af659b33f0a29fb"
+    },
+    "1440x900|light|base|.alpha2-session-title[0]": {
+      "before": "c1fbbfa1e3df950d67d689dce7d5a56e2588877385cf8fa2297e815076ef0815",
+      "after": "7fd050bb127a332cf58ff2f44b3415b33c8b97aa34d060acb41e05b1d2c40d55"
+    },
+    "1440x900|light|base|.alpha2-settings-nav button.is-active[0]": {
+      "before": "4f5e5e44263fd7e7f2769116d9b8709fee414c1f07070249775813297448bdd9",
+      "after": "9ecd3f08831f5f7bb29751ac57684b72d6cf917b635d237b6757bc288121470a"
+    },
+    "1440x900|light|base|.alpha2-settings-nav[0]": {
+      "before": "1564df28e57b3dd41e2273bb4180d317c83e10a146769fa8e9c366fa45cc2bd3",
+      "after": "f662e24d6aa7a86aef53dce5b617e32ef3a553568345ddb39397cc1c329a7ca0"
+    },
+    "1440x900|light|base|.alpha2-settings[0]": {
+      "before": "68012be087eb94a85ee45056fac96dd612a7a267512a4464b532226585cfdd65",
+      "after": "e13cad750c2c4baadd3636978723eb7e368a32ec96e6bc6469745fcb3ea5775e"
+    },
+    "1440x900|light|base|.alpha2-side-actions-row[0]": {
+      "before": "f8246c34f7170f86cb32e1637b3873800b2fcb3213afa5b5b45fcd783ce7aed9",
+      "after": "a18429e189eeb71f3822d089ba960a7047055ab69de62f298e922ed08090b65f"
+    },
+    "1440x900|light|base|.alpha2-side-scroll[0]": {
+      "before": "9a820153a0a46e582fc0c17ccde5149bb17d49a00ab7c8e87e2ef5d501b3012b",
+      "after": "d9763ce7dd3f572c1c9252bb94a2e30c72b1415d5b1df5c93e766f40fa7abe4b"
+    },
+    "1440x900|light|base|.alpha2-sidebar[0]": {
+      "before": "46c7f4f47b6cc1acb7c12c8855d8f4c0d60f352f82bb0be7ed0f2ffb8a8ecd81",
+      "after": "73f7aa7a996e6c79c57db8d86c41e6180dba6253724c81a46c2c0d58bf23f13f"
+    },
+    "1440x900|light|base|.alpha2-topbar-left[0]": {
+      "before": "700f80259ae165003556d7af8949a105bb6cc08dabf0843ab767ac72159f3b8c",
+      "after": "0f04231725be06565edab17e6388349e4c3a564099c4c21fafc3e5d483964ee4"
+    },
+    "1440x900|light|base|.alpha2-topbar-right[0]": {
+      "before": "29dbcf8a39230a0e95d8f037cbd53a50213c27baca479aa16567ff2e9849cc76",
+      "after": "38bf6ba82080308d24bf18b500756cc519292af298530e8e88791753077c4a19"
+    },
+    "1440x900|light|base|.alpha2-topbar-title[0]": {
+      "before": "57e8fd4d27137c7f51dcdb8106e8d88893f6e3df31cd9aec19baf4e5e07b4fbc",
+      "after": "52dbcd34edfd381446f25a168b7e9eecc428e512838e2764c94ce239f0594738"
+    },
+    "1440x900|light|base|.alpha2-topbar[0]": {
+      "before": "577bf6b54d30db8bcc2cd0cb059d6fc40ce0d29972d2a6777a2ce00e88327429",
+      "after": "92478567d1a095befcb8350863294f499a33b246ca9acc87469565ca7cce71c5"
+    },
+    "1440x900|light|base|.alpha2[0]": {
+      "before": "7a62bd9691951434b448adac49293232ead82eb6016da84e64c99291131938a4",
+      "after": "24e220d0c51a807f769aa5ee6335844d42f43b32fd635e1c13384a6588b3e5da"
+    },
+    "1440x900|light|base|.badge[0]": {
+      "before": "1281e00a0f905cc4d898f670fa746e1dac2aac18983dda46009118dd836323f7",
+      "after": "c1166cd43ad2829e9d8236d752c8047ec53444167ae21dfd90443c3bbf94ee0d"
+    },
+    "1440x900|light|base|.control-chip[0]": {
+      "before": "e89f7501bc2b22023f13cf0424ea648deb85b984069a871eb804855963d39413",
+      "after": "392ec14425ff8f5180ef41bd9b3576c8a46f2dfd10609f983a3ff9b2bca82aa6"
+    },
+    "1440x900|light|base|.eng-approval[0]": {
+      "before": "03bf46a458fd5c1ec60f131ac46f27543d8cfcc70721f21c020fe06c7e84cb7d",
+      "after": "80e63acd2febe08a626da0dad1c65ec411c309eeaf0ad8a45f73e7f19426460b"
+    },
+    "1440x900|light|base|.eng-panel[0]": {
+      "before": "27a26950988ca69dfe59f824745600935d99cda7bafd86603e6653e138fc8f89",
+      "after": "fb21f50299199b9b1bbf8a1d1cab8e8fad6b7847892a40b4df559c454c9e327c"
+    },
+    "1440x900|light|base|.eng-tool[0]": {
+      "before": "abfd89a0e31b85d9fa4cdbeba0662c36dafdbf1d82fe76191cbe9621d9ef3aae",
+      "after": "17108aab3e668e4c426c1b486e5a10f52ca9d803494765ee5b115f2bb75bd464"
+    },
+    "1440x900|light|base|.execution-visibility dd[0]": {
+      "before": "368a5471e53c2ae22531aa7abae226c3a32ca55a40653fbdb616b0c6c08be958",
+      "after": "fdc3907ffff107f2059c51c48560cc7555a2d9ee4ab0811d3cf6a23533afd46b"
+    },
+    "1440x900|light|base|.execution-visibility dl > div[0]": {
+      "before": "d0e0cc0e9889bca2222af613efe5a4fc0ad9031ad6f9039aa354c8da8832d18e",
+      "after": "2677cb5d3ef0db7a922ff0c5285d758ed0d9b69aad47c68b5933c24e963e1e96"
+    },
+    "1440x900|light|base|.execution-visibility[0]": {
+      "before": "848f35eabe815a0de08bf6a76eb2bc42b631dba4740160c59dba9eb558c7b36c",
+      "after": "1716e705dffb0f77c1cf4ecc82e457b34ac7039f513334510326cd17823d26fe"
+    },
+    "1440x900|light|base|.execution-visibility__heading[0]": {
+      "before": "03a444d34168bafcbf5f9ea9b81c86d503357baba006cbfa9278b50f80fa7384",
+      "after": "3148f955a41f7d49b182d73805135205d047220085e81dc6c044b2abafaadedd"
+    },
+    "1440x900|light|base|.execution-visibility__seq[0]": {
+      "before": "fa2842e19a53ad9083755ca7629e39edf7120df8bc3b194c45d97c90dfc8f7cb",
+      "after": "1aea3b64efb7011c1f828c446686bad4f300dd0dd2922357068fa7be91e39082"
+    },
+    "1440x900|light|base|.legacy > button[0]": {
+      "before": "3f1918a06387ef8a4262b188cba554009e4f2940a91907cff5b58e7c8fb4d73f",
+      "after": "ebca5614181947592f5d1e7a4b1f28417f6bee962bd0a48eae1af4ad8bb18ab7"
+    },
+    "1440x900|light|base|.legacy h3[0]": {
+      "before": "9feef66a277f7d31f613692eb78ced4d2461626d37b5b04653891cddacd73b90",
+      "after": "d9912b9f8597df1a0727e6d8941db11246dbb7a0b6e907562420163adaa5a1fd"
+    },
+    "1440x900|light|base|.library[0]": {
+      "before": "cba7033729547ea8f40c1ade0ca8525410aa556cd0a30f98f9d103cb6463b9f8",
+      "after": "248da01d2af8922465c0c7693b12c93f6f740c42b03dd324b04adeb31972eb68"
+    },
+    "1440x900|light|base|.local-mcp-preview[0]": {
+      "before": "aab602f75402c578dabe9cce8b8fcc023e5a350d11087ecab3953ba0368a65fe",
+      "after": "054e5216b1c20d8886c033dc800ede8ae7a43f9b5cb85d0cd4de94b99ae8fb34"
+    },
+    "1440x900|light|base|.local-project-choices[0]": {
+      "before": "aab602f75402c578dabe9cce8b8fcc023e5a350d11087ecab3953ba0368a65fe",
+      "after": "054e5216b1c20d8886c033dc800ede8ae7a43f9b5cb85d0cd4de94b99ae8fb34"
+    },
+    "1440x900|light|base|.local-public-preview[0]": {
+      "before": "58641974ffc4f896e696138a975e9d6bd08bddfdb96257dac857b777dafb989d",
+      "after": "de3b5ec605936ec6bac05b8280079d60101ea0e0de0b793a8130e0392f61ca61"
+    },
+    "1440x900|light|base|.local-resource-details[0]": {
+      "before": "4095629a687a47aa5e8efc76f22fb30ad78a81b4ac0ff26f4fb4046cbbd68600",
+      "after": "26b4d6bd5afa833852f5ad2417c5b8cc57a23cfa1ad60dc3383099d4d0c12189"
+    },
+    "1440x900|light|base|.local-resource-filters button[0]": {
+      "before": "f744dcb70a8586d7f468681bd93190417e2d8f3d8c41e1b6f8130ec1b91dc534",
+      "after": "620a5de349256a63d881805396998583ae9c91a90efb291a5bc5956e6ce6bb2c"
+    },
+    "1440x900|light|base|.local-resource-filters[0]": {
+      "before": "fafbd1c94b9c41a32cf7a579a8edd02d6bdebcca3aaef4bb3b3d9b266e8ec44f",
+      "after": "e85ffc66c1e25d0c8752be7ab3548c47231bb23af1c0e9e04393101dd3cb6073"
+    },
+    "1440x900|light|base|.local-resource-header[0]": {
+      "before": "e1076fb716128940b18500e9f061f100ef3822e44c3193f868a8d8ac43e16137",
+      "after": "464d326a4eec0830704e96153c7a40279ef61952f3cb4e604e96af70c8970feb"
+    },
+    "1440x900|light|base|.local-resource-list .local-mark[0]": {
+      "before": "44c0942807d079aafb29878c75ceda1734c32a77e5e5164d1b8793296257b46a",
+      "after": "d986feff08cebe591fe6ba117edf4001274a4113969b974bda72640ef153f03e"
+    },
+    "1440x900|light|base|.local-resource-list li[0]": {
+      "before": "9ca11c7c716487df19e8d9bb509cfa7008e9b87c52e1006ea56a58f02130f80d",
+      "after": "d302f5a0c8e2fe5bd28e7a594b46fae897e39769c1c0ce2e07b366f0c31ff160"
+    },
+    "1440x900|light|base|.local-resource-list summary[0]": {
+      "before": "a9ee68e5481bc5c7be66085b498eb7fee63e0b7e8a11835d2e21d78175b38d07",
+      "after": "9355072d8b962555a74c7567b32b9cfc966696663c0a3fb2e1aeb602ef423c91"
+    },
+    "1440x900|light|base|.local-resource-list[0]": {
+      "before": "10788dd032221be2b6527113cec0c60e094db78d6415868cc007082acbffbd56",
+      "after": "c253b8e97c95b4e14329cdfa432cb46956ecd4d6c2d9172d1dfdba68a61643db"
+    },
+    "1440x900|light|base|.local-resource-project[0]": {
+      "before": "19bfbed55e8155e5c5d0a55b4c6a134affb726b454cb95874cc825c5166c00be",
+      "after": "6200c54bde62a3e3515b248895bdfb3ba8311e9288ff3786b47ba3d42dabdd0c"
+    },
+    "1440x900|light|base|.local-resource-scope p[0]": {
+      "before": "d2939ff588166184712993fe97b61bcdd938dde30979282424e039bb2916cc5f",
+      "after": "41594678018b3e5705067cee9ef60d841d28d811d7af7dfbb3a1d8608065decc"
+    },
+    "1440x900|light|base|.local-resource-scope summary[0]": {
+      "before": "cf396f0b08e88e4a1b0f8fcde1a98af67df3bf7de2d29ea8895cef17beca3836",
+      "after": "721fd53bdd262a7b0235fe70b42464dc7700d926a5ed82038dcbba02dd68bf71"
+    },
+    "1440x900|light|base|.local-resource-scope[0]": {
+      "before": "2bd97cc47d589162953b394de5ef985eff182e480c75ccca97a31b3dfb99093f",
+      "after": "4cbc1bc3969b77a0cd93df161c4952fd94efaa75ee4959d1197dbaafb2a38ff0"
+    },
+    "1440x900|light|base|.local-resource-search[0]": {
+      "before": "9890ff9aa0d636c1f248b2fbfe5abf4975fe7b5361772a385da84e4abaf06f0f",
+      "after": "e9dd8b4bc7fc0cad3364747a570aaecc60f1d4081acb34b832d5d67f9ba3ace9"
+    },
+    "1440x900|light|base|.local-resources[0]": {
+      "before": "a5682d7193c3b8510bf51e442e80220a713b6f3108d7e8a5b3d0ae7d74ef7c7f",
+      "after": "7e9babb6c2abb4be82b53f272c8a0f72f7e1407b5c85451e43abebbcf596a059"
+    },
+    "1440x900|light|base|.mac-agent-account .agent-account-notice[0]": {
+      "before": "084eaa5a6ddf5a3822855f501e18fa8e884b380a96cb6c01075768989600bf46",
+      "after": "67166e6f1a2590936078d343d74f351e7692a39016effd12374b9f212dddf43e"
+    },
+    "1440x900|light|base|.mac-agent-account[0]": {
+      "before": "c707b74e4ffef18e06ff003aa554c52a7b2fdfe27f33ccc52209a80f3b917a2f",
+      "after": "c2e6421b2a64b256572e9e2a5285bba4a5b83fd7721ef6bee67a4f6e51a1dfb4"
+    },
+    "1440x900|light|base|.mac-package-guide p[0]": {
+      "before": "f7b0e7a6f741b164e946bf4379a1cb7be9a54de709f2c4792900e7958b4990bd",
+      "after": "790efde91edf22044d3998834f571ca2f3fe9493f62c005de5212e33d42b8024"
+    },
+    "1440x900|light|base|.mac-package-guide summary[0]": {
+      "before": "87d80fc074e0807fb0c611d266e1bacab872fda7ec08cf797a51a01f1bac38a4",
+      "after": "5fa5818b4f24811206c2975fde8444bf08a381f9d87878c18ecabbe78a180c85"
+    },
+    "1440x900|light|base|.mac-package-guide[0]": {
+      "before": "5968796aef6c3aaabc0c53ab2ebf259488a7eefee8a643f9d50a36810dbb526f",
+      "after": "ec59422f0422ba85523d7efbe385a030d778df9e02b4e1a4a8726102e99a58d9"
+    },
+    "1440x900|light|base|.mark[0]": {
+      "before": "be842767e94eed0a9c465ad58690144255d19a793ae82ec49dbda432fc214a66",
+      "after": "61fb5540d8df9ce06d77c03b51e38de675e0f4b0d11f3d8ba73f7d718bdcab75"
+    },
+    "1440x900|light|base|.metrics button[0]": {
+      "before": "96d18aaa186f101f3ec6be03589a9b99b45426450ddce7be10554bbbf5e65730",
+      "after": "b4ab2748c53d3e10374be19c5172748320673baa4691817f53013c36ebca91ea"
+    },
+    "1440x900|light|base|.metrics[0]": {
+      "before": "295a6615e545c35630c2fb30a54e7623b37154b1263c3a77236334b21564c222",
+      "after": "b13656e94e46cc00d267e7e6b362062942c82f3bac1bcf241574eff9857821c9"
+    },
+    "1440x900|light|base|.native .crumb[0]": {
+      "before": "2f1b00843a758c3feb4942a872e5fcf8fd4757296614a8d0fb8286a4b3e6b1b0",
+      "after": "4a828be89986807b02c025ac312364e2b23200c2615d8158213f5fced6e5351e"
+    },
+    "1440x900|light|base|.native[0]": {
+      "before": "8ba30b537ba9b4575add3147dba88d181ff763e887b8d065d2d8f28c3aea8eb1",
+      "after": "183d236c8c0e68a166592f0d2c3ac9cd7d9b85f2290549e71c6aaabb8e17e300"
+    },
+    "1440x900|light|base|.pc-detach[0]": {
+      "before": "bec6e5170edd3fa30504e5f7d830c768d7fa0b99f1240223f6d0e3ee74df3392",
+      "after": "4b6c27a786f47fbd4eeb9cb5dfd814e8d5f6ab8993f301945f5de38bbf08d38e"
+    },
+    "1440x900|light|base|.pc-dialog[0]": {
+      "before": "28be84876a329d8228422893986b32dda3fe3a46b443472cdcea44856ec09041",
+      "after": "5a0d371ef1d0e3ac5f8b73401863c21a8c0e932e6e8eacf3c3adc213daf1f536"
+    },
+    "1440x900|light|base|.pc-head[0]": {
+      "before": "fe6c46d7ae732506fd71c01b7c24f166b3660cefd0cba55fb5882ccb53eca8e5",
+      "after": "3b7f331a54c5353f355169716e4705a99c5e2e87c201b8aaabb0fa63550fc3a7"
+    },
+    "1440x900|light|base|.pc-open[0]": {
+      "before": "d9f98394e142c300f06718490ef6b2ab3fd0cc9815b9418ffbb05244e0268e33",
+      "after": "3a0f0e3e2c5c85f963d2c6d677b2f142d5954132017f1bb34c36ca0e278cf194"
+    },
+    "1440x900|light|base|.pc-row-tools[0]": {
+      "before": "8ba30b537ba9b4575add3147dba88d181ff763e887b8d065d2d8f28c3aea8eb1",
+      "after": "183d236c8c0e68a166592f0d2c3ac9cd7d9b85f2290549e71c6aaabb8e17e300"
+    },
+    "1440x900|light|base|.pg-new[0]": {
+      "before": "8ba30b537ba9b4575add3147dba88d181ff763e887b8d065d2d8f28c3aea8eb1",
+      "after": "183d236c8c0e68a166592f0d2c3ac9cd7d9b85f2290549e71c6aaabb8e17e300"
+    },
+    "1440x900|light|base|.pg-row[0]": {
+      "before": "8ba30b537ba9b4575add3147dba88d181ff763e887b8d065d2d8f28c3aea8eb1",
+      "after": "183d236c8c0e68a166592f0d2c3ac9cd7d9b85f2290549e71c6aaabb8e17e300"
+    },
+    "1440x900|light|base|.picker[0]": {
+      "before": "11bcfd742bea7d892c62607517acc70de2745b4d43aaa07ccf21f4627815176f",
+      "after": "b32fb668500b66eb21859d91918ebcf185b013f4293f02a2aa068ca5fa971b5f"
+    },
+    "1440x900|light|base|.project-git[0]": {
+      "before": "fe6c46d7ae732506fd71c01b7c24f166b3660cefd0cba55fb5882ccb53eca8e5",
+      "after": "3b7f331a54c5353f355169716e4705a99c5e2e87c201b8aaabb0fa63550fc3a7"
+    },
+    "1440x900|light|base|.projects button[0]": {
+      "before": "476dbbf3db37e12f91015c14c651269073774a3ec0eed36002b8830d13f55fe9",
+      "after": "3033f5356afa76840db398366819ba93ee103b0082d2fe83eabe97b1765bfc72"
+    },
+    "1440x900|light|base|.projects[0]": {
+      "before": "c393977da7f9c4c117b107e3d6e55541d699fb0c0e4040158f7128434dcc50f3",
+      "after": "167c2c5f173ba9870585f3870d0e375347e694c0b2f9ad7656af042b2dbb5df7"
+    },
+    "1440x900|light|base|.software-update-confirm[0]": {
+      "before": "c926627983f785d23809d9db9df7667fb8ff6ba48af208585190a87d6d087155",
+      "after": "d23919688fca70d900bfda1ac223e756bef55d863140764bef8d05c21ae30982"
+    },
+    "1440x900|light|base|.software-update-eyebrow[0]": {
+      "before": "1820b304b6ee17f8ce8e2db2d37ea39b04fe235c5ac668ad48cfce4942c52de2",
+      "after": "7197507f958367ef0973dd2322a94bd2c0b26b73bf31f2dc98e4fa692797d5b3"
+    },
+    "1440x900|light|base|.software-update-install-row[0]": {
+      "before": "c358bb855cec4113a703dd0ef83bd3604afec2501eb3ea4a6233a813ed6f8762",
+      "after": "478821169d633420dddda279e17e716fb681bf4d5b5776dd80db56ace1075c82"
+    },
+    "1440x900|light|base|.software-update-release-head[0]": {
+      "before": "2d38dc497299d997ac2687e250c6b5b4e36fc7eb55916625a7118db3d31c2c8b",
+      "after": "89a43d4446ce3a3c30130f2d8e461f5ec48b8a88301d0496ac7bd20cf9da848f"
+    },
+    "1440x900|light|base|.software-update-rollback[0]": {
+      "before": "b76b0b56d5d523fcd2c7fbd32041f044c65d7b89ae86163cb4587ee492e7a279",
+      "after": "1048b409b075ea48c32813969f3024ff5011a7a4b35147a385cd3d55b28eb275"
+    },
+    "1440x900|light|base|.software-update-row[0]": {
+      "before": "15fa0ad6e52f7a94cf977e70cbb4290e3d73343d008e44b3bc3009085f209bf1",
+      "after": "e9e772e856391995db708841b69c5b334e1ac34f6b0805b7958b670557b977df"
+    },
+    "1440x900|light|base|.software-update[0]": {
+      "before": "0ae41d27fe903dfb16251ebb951be91d00601097a44ec9a45bce07d1a51e5ea2",
+      "after": "0cf9807e367bedeabe0153a9e66efda105aa05b375ed284de3377a4d36b81188"
+    },
+    "1440x900|light|base|.tabs .active[0]": {
+      "before": "d6d4a0b878aab5189a0d9f62088a255deb5523d6d6cf859750c12c454339d55e",
+      "after": "ad2b3b73fa7866f735a42b6a24a5f9677459936f60628d5d5cc308b066557962"
+    },
+    "1440x900|light|base|body": {
+      "before": "86d641a5aaa8ca35175746cd677980b67a24385816f4f8102676a9523d830e81",
+      "after": "910d6fec94dbd270401b4ffa6a4207785e915a8937b360e4a04a253d36a53d4b"
+    },
+    "1440x900|light|base|root": {
+      "before": "c4911851e300343b69149b4d9f1be51104981d691237530def2557fcce050d93",
+      "after": "575c618044eb4b1d0091263b530206f91fed0082454c201d9d8297200acbfcb5"
+    },
+    "1440x900|light|focus|.activity[0]": {
+      "before": "559742ae4b8625de7f242ae1e03736fb606f650feb4715cc37c51d21e3349c00",
+      "after": "85653cd19bf2dde4f5b848a817af9441e99fc540808669cd81c6a0fe36cdccb3"
+    },
+    "1440x900|light|focus|.agent-account-head[0]": {
+      "before": "1744498500179a17abccbfebcbc5b4af958bd0be2d312b451e76d89b1bdfe586",
+      "after": "5af793264ad606a0f7a160bdd9584680d3e41911a5013dffc7f688a0e2b07914"
+    },
+    "1440x900|light|focus|.agent-account-toolbar[0]": {
+      "before": "8d35e86374622adc36e6eef1f23359d5b9d3dbfe9583578efe5cd24fd1839754",
+      "after": "e7de576622166ee7075913165c9bc9a0f71579f5aa5f323f37ca7331bbc3d901"
+    },
+    "1440x900|light|focus|.agent-line[0]": {
+      "before": "559742ae4b8625de7f242ae1e03736fb606f650feb4715cc37c51d21e3349c00",
+      "after": "85653cd19bf2dde4f5b848a817af9441e99fc540808669cd81c6a0fe36cdccb3"
+    },
+    "1440x900|light|focus|.alpha2-activity-risk[0]": {
+      "before": "61458221028bfcc9b077835dccf700fcc40d461d9d01f88ca92434b1069856bf",
+      "after": "8de9758aeddc9065f2a250f3329b3709917d89d7d21ec837bbda9af2360a49c6"
+    },
+    "1440x900|light|focus|.alpha2-composer-input[0]": {
+      "before": "102854f37bce8b024f0c6be3a810d10e001f0f4aff92e545fabc6c739ef689d4",
+      "after": "9ee2e4c053510b68f5002424d78cc0d834ee7b43df64d2b57bb56be34a591f1d"
+    },
+    "1440x900|light|focus|.alpha2-composer[0]": {
+      "before": "b8e3a02d065753b40f42b778c88038645c89ae53777dea8e886d69c0a094dab8",
+      "after": "1eef1703b752b904bfbf3906afacedb90b1d9b988881bdc5089386d8b95ce0e2"
+    },
+    "1440x900|light|focus|.alpha2-context-preview pre[0]": {
+      "before": "79e56be2cba63c2474d3aacb9a91ca004b8be9e7ab08ed3b7f9ede98ff5f0c6c",
+      "after": "b547c5de9441162d68acb11c3bacf2c3d523144637227af1f562e8fd96e1fb6a"
+    },
+    "1440x900|light|focus|.alpha2-context-preview[0]": {
+      "before": "77cf8bf80d807d4502e86289686741686e5c82ad53f11968904cfff453158c8c",
+      "after": "3c91e28c138e72db397256cc3ec625c38b709f2c0a9657c13ec6bf689a857c01"
+    },
+    "1440x900|light|focus|.alpha2-diag-box[0]": {
+      "before": "d769ccedbf5d8f4220699c0c7c1f8bcd6e806ecd0ec917bbc307c7d60cafc23b",
+      "after": "34ab0d19e86fac93d671a4c08230ef3e3b8d87e9f73895cc04cb0f39e41684b4"
+    },
+    "1440x900|light|focus|.alpha2-diag-grid[0]": {
+      "before": "017060eac96e6b4bb71a77067d71f385748e2eec792bf29b40c8a5a969ef0d06",
+      "after": "d7b889614ba679b07ed8d29d550d206386af70e1bb800f87425861a88c2f31da"
+    },
+    "1440x900|light|focus|.alpha2-diag-section[0]": {
+      "before": "af2aec3143d95334be0139f6863240808f65cb2cbf4537e50b05fa0fb70d1420",
+      "after": "263101fbc5f036261d706ccfe40a3cff09a1f2521a4ef00bda21792343713c3b"
+    },
+    "1440x900|light|focus|.alpha2-diagnostics[0]": {
+      "before": "fca442209fcf28cde20f4c9094a9915bdcbccc4aa30d27709a7fa4a4a9546be8",
+      "after": "9fc4011ef6b0e47326ac27ce7e0e8175ee1b5b9b8e5fae7602849bb30589804a"
+    },
+    "1440x900|light|focus|.alpha2-dock-profile-account[0]": {
+      "before": "eb75ffbda42b424ff1b9fd9aee463deb91f4da50594f829ca2de1bbc42c724ac",
+      "after": "baa5b36be349eed9a0b022c57a00a4e1fd61393d1646021752fa00d80546314f"
+    },
+    "1440x900|light|focus|.alpha2-dock-profile-email[0]": {
+      "before": "1d8d889e27fc5dcb1bc24fb99444f5ba3d95be1efa1d92169edc85c239904da3",
+      "after": "490f518bc57247a3d7f62bc1dfe20ed6249ac422c11253d7b7aa923776b9f79f"
+    },
+    "1440x900|light|focus|.alpha2-dock-profile-panel[0]": {
+      "before": "a0dac7a321905bfc59f2a296add2f7da3ed8a7cffecc5a0dc1bc99a159284817",
+      "after": "3d4dff71c2d7cb34c8091b33d984ddb1607f63b031d083695ac5afbd3bdccafb"
+    },
+    "1440x900|light|focus|.alpha2-dock-profile-settings kbd[0]": {
+      "before": "b322ed3ae7470d2a6255634cb22c18d72056c13ff4837bd5d3f4cbb9836a5d02",
+      "after": "e894eaaf6f73b9edb9ed113af8774cdaf1ec8bd088dd616cc2da6ffe1b2f828f"
+    },
+    "1440x900|light|focus|.alpha2-dock-profile-settings[0]": {
+      "before": "da54fac14333f17caac055c668863d811b10d6b0ea2db6adac9ad604b7bac1f1",
+      "after": "43086b84d2a688ad5e558de301b85ba2498379765ef23aa61c63ef88e5b06714"
+    },
+    "1440x900|light|focus|.alpha2-drawer .control-link[0]": {
+      "before": "37451fdeb8946dfb56473e3b6b01787a01d4309073370dceca7fc9111f9f3250",
+      "after": "66844c3202e9409129962ca005a3ffe6a853ce12625675d1a74ce4f2d03393af"
+    },
+    "1440x900|light|focus|.alpha2-drawer-body[0]": {
+      "before": "1c56a5fa235c723941460c6ce4e0140478c71766ad371a2008233f337a75d5f2",
+      "after": "82d6e806c02153c4d0b9144a5dcf722c44bf8bead681e0589c3c50963a84b9e7"
+    },
+    "1440x900|light|focus|.alpha2-drawer[0]": {
+      "before": "5d32edc4c636f684a2d9c49c400a5a24e5be9817c26f3337b03de34f75fc59fd",
+      "after": "078962b92a1c075540db74a3d90ab1199290e805c413bb9227cf3eff48b7c85d"
+    },
+    "1440x900|light|focus|.alpha2-home-head h1[0]": {
+      "before": "63ca79561155fe879c7722d383446a2a84b63ffdfa42782f3efb9d33ddc5233d",
+      "after": "0e062c85442435d4600aeb1d2273f1d26d17ccd7037784a449e3f99b0f05b099"
+    },
+    "1440x900|light|focus|.alpha2-home-head[0]": {
+      "before": "5b53556b84cb2f48b92bdcaf086d25e6277ef0ab6e5086f8b945b88fa59c1756",
+      "after": "8dcd3282038e9c917f8d2a7cae5cc339c589ef22781263e9759093456b6a233e"
+    },
+    "1440x900|light|focus|.alpha2-home-inner[0]": {
+      "before": "e00b898c4175890aee72f3487ae502c981b3b8148f07bba1eed5bb2b7b3fcf1e",
+      "after": "c881fafaef4170c87ce9dc5e90e109dc1db41945e0d42d783c935166a6bdb864"
+    },
+    "1440x900|light|focus|.alpha2-home-mark[0]": {
+      "before": "1783be52ff0f73f4f18a3e823193af8b5ba89e15722c7d8dcb35597009f65cee",
+      "after": "bdfc23e31014d7502a960b4da41f98823f5dd801c631a5d78738a5e3e7a12ef4"
+    },
+    "1440x900|light|focus|.alpha2-home[0]": {
+      "before": "43226135b8a3218d8be66142d26ee552bd8163baaeeeea0e137ebdd72e192f9d",
+      "after": "4db4a559cde70110187494d81deaf59909335e77e3dc58f38e8ec608bc0821ae"
+    },
+    "1440x900|light|focus|.alpha2-message-body[0]": {
+      "before": "e42fa1004303163f720260660fea88f7ab69069d89affd632e54303ad48d1573",
+      "after": "7a8dbc82ae92617d4d15b215eb732048baabc1ba59d704f96b21aa4a2d4d66a2"
+    },
+    "1440x900|light|focus|.alpha2-project-row.is-active[0]": {
+      "before": "57722abae494314ff157a5607bfe8896e2f013f4909263b67b1116df34cc02d7",
+      "after": "8030a8c828ba4a4e6b357197f83a43fbe4e923cb04db20cfd9012b3749b03410"
+    },
+    "1440x900|light|focus|.alpha2-quick-card strong[0]": {
+      "before": "552605165f4b57290893ac8826587d40df3b45339101e0b790d9f9b9cd6ab6a8",
+      "after": "9952c4de59fcc4e494b07f56fc60eab59fad682bd047bdf325884606f8ab61cf"
+    },
+    "1440x900|light|focus|.alpha2-quick-card[0]": {
+      "before": "b765f74f569d180c601f8a57d42c36ca63ac8cdb46e053ab0bc27c1ec5cd58ab",
+      "after": "d67c630244da47f386c893f6c276471473fa62cbcde43b8aa8fd1195f5718f82"
+    },
+    "1440x900|light|focus|.alpha2-quick-grid[0]": {
+      "before": "398c1b7abc96be38ceed66ca8b24698566b0c60fbea1b19550d69f8d67efe93d",
+      "after": "69fb421d40f76fa8999b519f9e1856d54d9923e4435db46513cac0f6c40319f5"
+    },
+    "1440x900|light|focus|.alpha2-send[0]": {
+      "before": "0dc95bd22ec73007d48d8b7d42d47fd67cc2a0587c78e41402d1855743a2bba4",
+      "after": "2385368ec03901f22e337f7ee51d614f540a93e3897bab21781e677d159b6747"
+    },
+    "1440x900|light|focus|.alpha2-session-row.is-active[0]": {
+      "before": "a3f6858132448c1ecaf987402f3b588885ca4d63802a4b3e2d2ac57254cb148f",
+      "after": "04db7f221a9e770814a6668dc699c0156ed400441ffbe96e5af659b33f0a29fb"
+    },
+    "1440x900|light|focus|.alpha2-session-title[0]": {
+      "before": "c1fbbfa1e3df950d67d689dce7d5a56e2588877385cf8fa2297e815076ef0815",
+      "after": "7fd050bb127a332cf58ff2f44b3415b33c8b97aa34d060acb41e05b1d2c40d55"
+    },
+    "1440x900|light|focus|.alpha2-settings-nav button.is-active[0]": {
+      "before": "4f5e5e44263fd7e7f2769116d9b8709fee414c1f07070249775813297448bdd9",
+      "after": "9ecd3f08831f5f7bb29751ac57684b72d6cf917b635d237b6757bc288121470a"
+    },
+    "1440x900|light|focus|.alpha2-settings-nav[0]": {
+      "before": "1564df28e57b3dd41e2273bb4180d317c83e10a146769fa8e9c366fa45cc2bd3",
+      "after": "f662e24d6aa7a86aef53dce5b617e32ef3a553568345ddb39397cc1c329a7ca0"
+    },
+    "1440x900|light|focus|.alpha2-settings[0]": {
+      "before": "68012be087eb94a85ee45056fac96dd612a7a267512a4464b532226585cfdd65",
+      "after": "e13cad750c2c4baadd3636978723eb7e368a32ec96e6bc6469745fcb3ea5775e"
+    },
+    "1440x900|light|focus|.alpha2-side-actions-row[0]": {
+      "before": "f8246c34f7170f86cb32e1637b3873800b2fcb3213afa5b5b45fcd783ce7aed9",
+      "after": "a18429e189eeb71f3822d089ba960a7047055ab69de62f298e922ed08090b65f"
+    },
+    "1440x900|light|focus|.alpha2-side-scroll[0]": {
+      "before": "9a820153a0a46e582fc0c17ccde5149bb17d49a00ab7c8e87e2ef5d501b3012b",
+      "after": "d9763ce7dd3f572c1c9252bb94a2e30c72b1415d5b1df5c93e766f40fa7abe4b"
+    },
+    "1440x900|light|focus|.alpha2-sidebar[0]": {
+      "before": "46c7f4f47b6cc1acb7c12c8855d8f4c0d60f352f82bb0be7ed0f2ffb8a8ecd81",
+      "after": "73f7aa7a996e6c79c57db8d86c41e6180dba6253724c81a46c2c0d58bf23f13f"
+    },
+    "1440x900|light|focus|.alpha2-topbar-left[0]": {
+      "before": "700f80259ae165003556d7af8949a105bb6cc08dabf0843ab767ac72159f3b8c",
+      "after": "0f04231725be06565edab17e6388349e4c3a564099c4c21fafc3e5d483964ee4"
+    },
+    "1440x900|light|focus|.alpha2-topbar-right[0]": {
+      "before": "29dbcf8a39230a0e95d8f037cbd53a50213c27baca479aa16567ff2e9849cc76",
+      "after": "38bf6ba82080308d24bf18b500756cc519292af298530e8e88791753077c4a19"
+    },
+    "1440x900|light|focus|.alpha2-topbar-title[0]": {
+      "before": "57e8fd4d27137c7f51dcdb8106e8d88893f6e3df31cd9aec19baf4e5e07b4fbc",
+      "after": "52dbcd34edfd381446f25a168b7e9eecc428e512838e2764c94ce239f0594738"
+    },
+    "1440x900|light|focus|.alpha2-topbar[0]": {
+      "before": "577bf6b54d30db8bcc2cd0cb059d6fc40ce0d29972d2a6777a2ce00e88327429",
+      "after": "92478567d1a095befcb8350863294f499a33b246ca9acc87469565ca7cce71c5"
+    },
+    "1440x900|light|focus|.alpha2[0]": {
+      "before": "7a62bd9691951434b448adac49293232ead82eb6016da84e64c99291131938a4",
+      "after": "24e220d0c51a807f769aa5ee6335844d42f43b32fd635e1c13384a6588b3e5da"
+    },
+    "1440x900|light|focus|.badge[0]": {
+      "before": "1281e00a0f905cc4d898f670fa746e1dac2aac18983dda46009118dd836323f7",
+      "after": "c1166cd43ad2829e9d8236d752c8047ec53444167ae21dfd90443c3bbf94ee0d"
+    },
+    "1440x900|light|focus|.control-chip[0]": {
+      "before": "e89f7501bc2b22023f13cf0424ea648deb85b984069a871eb804855963d39413",
+      "after": "392ec14425ff8f5180ef41bd9b3576c8a46f2dfd10609f983a3ff9b2bca82aa6"
+    },
+    "1440x900|light|focus|.eng-approval[0]": {
+      "before": "03bf46a458fd5c1ec60f131ac46f27543d8cfcc70721f21c020fe06c7e84cb7d",
+      "after": "80e63acd2febe08a626da0dad1c65ec411c309eeaf0ad8a45f73e7f19426460b"
+    },
+    "1440x900|light|focus|.eng-panel[0]": {
+      "before": "27a26950988ca69dfe59f824745600935d99cda7bafd86603e6653e138fc8f89",
+      "after": "fb21f50299199b9b1bbf8a1d1cab8e8fad6b7847892a40b4df559c454c9e327c"
+    },
+    "1440x900|light|focus|.eng-tool[0]": {
+      "before": "abfd89a0e31b85d9fa4cdbeba0662c36dafdbf1d82fe76191cbe9621d9ef3aae",
+      "after": "17108aab3e668e4c426c1b486e5a10f52ca9d803494765ee5b115f2bb75bd464"
+    },
+    "1440x900|light|focus|.execution-visibility dd[0]": {
+      "before": "368a5471e53c2ae22531aa7abae226c3a32ca55a40653fbdb616b0c6c08be958",
+      "after": "fdc3907ffff107f2059c51c48560cc7555a2d9ee4ab0811d3cf6a23533afd46b"
+    },
+    "1440x900|light|focus|.execution-visibility dl > div[0]": {
+      "before": "d0e0cc0e9889bca2222af613efe5a4fc0ad9031ad6f9039aa354c8da8832d18e",
+      "after": "2677cb5d3ef0db7a922ff0c5285d758ed0d9b69aad47c68b5933c24e963e1e96"
+    },
+    "1440x900|light|focus|.execution-visibility[0]": {
+      "before": "848f35eabe815a0de08bf6a76eb2bc42b631dba4740160c59dba9eb558c7b36c",
+      "after": "1716e705dffb0f77c1cf4ecc82e457b34ac7039f513334510326cd17823d26fe"
+    },
+    "1440x900|light|focus|.execution-visibility__heading[0]": {
+      "before": "03a444d34168bafcbf5f9ea9b81c86d503357baba006cbfa9278b50f80fa7384",
+      "after": "3148f955a41f7d49b182d73805135205d047220085e81dc6c044b2abafaadedd"
+    },
+    "1440x900|light|focus|.execution-visibility__seq[0]": {
+      "before": "fa2842e19a53ad9083755ca7629e39edf7120df8bc3b194c45d97c90dfc8f7cb",
+      "after": "1aea3b64efb7011c1f828c446686bad4f300dd0dd2922357068fa7be91e39082"
+    },
+    "1440x900|light|focus|.legacy > button[0]": {
+      "before": "3f1918a06387ef8a4262b188cba554009e4f2940a91907cff5b58e7c8fb4d73f",
+      "after": "ebca5614181947592f5d1e7a4b1f28417f6bee962bd0a48eae1af4ad8bb18ab7"
+    },
+    "1440x900|light|focus|.legacy h3[0]": {
+      "before": "9feef66a277f7d31f613692eb78ced4d2461626d37b5b04653891cddacd73b90",
+      "after": "d9912b9f8597df1a0727e6d8941db11246dbb7a0b6e907562420163adaa5a1fd"
+    },
+    "1440x900|light|focus|.library[0]": {
+      "before": "cba7033729547ea8f40c1ade0ca8525410aa556cd0a30f98f9d103cb6463b9f8",
+      "after": "248da01d2af8922465c0c7693b12c93f6f740c42b03dd324b04adeb31972eb68"
+    },
+    "1440x900|light|focus|.local-mcp-preview[0]": {
+      "before": "aab602f75402c578dabe9cce8b8fcc023e5a350d11087ecab3953ba0368a65fe",
+      "after": "054e5216b1c20d8886c033dc800ede8ae7a43f9b5cb85d0cd4de94b99ae8fb34"
+    },
+    "1440x900|light|focus|.local-project-choices[0]": {
+      "before": "aab602f75402c578dabe9cce8b8fcc023e5a350d11087ecab3953ba0368a65fe",
+      "after": "054e5216b1c20d8886c033dc800ede8ae7a43f9b5cb85d0cd4de94b99ae8fb34"
+    },
+    "1440x900|light|focus|.local-public-preview[0]": {
+      "before": "58641974ffc4f896e696138a975e9d6bd08bddfdb96257dac857b777dafb989d",
+      "after": "de3b5ec605936ec6bac05b8280079d60101ea0e0de0b793a8130e0392f61ca61"
+    },
+    "1440x900|light|focus|.local-resource-details[0]": {
+      "before": "4095629a687a47aa5e8efc76f22fb30ad78a81b4ac0ff26f4fb4046cbbd68600",
+      "after": "26b4d6bd5afa833852f5ad2417c5b8cc57a23cfa1ad60dc3383099d4d0c12189"
+    },
+    "1440x900|light|focus|.local-resource-filters button[0]": {
+      "before": "f744dcb70a8586d7f468681bd93190417e2d8f3d8c41e1b6f8130ec1b91dc534",
+      "after": "620a5de349256a63d881805396998583ae9c91a90efb291a5bc5956e6ce6bb2c"
+    },
+    "1440x900|light|focus|.local-resource-filters[0]": {
+      "before": "fafbd1c94b9c41a32cf7a579a8edd02d6bdebcca3aaef4bb3b3d9b266e8ec44f",
+      "after": "e85ffc66c1e25d0c8752be7ab3548c47231bb23af1c0e9e04393101dd3cb6073"
+    },
+    "1440x900|light|focus|.local-resource-header[0]": {
+      "before": "e1076fb716128940b18500e9f061f100ef3822e44c3193f868a8d8ac43e16137",
+      "after": "464d326a4eec0830704e96153c7a40279ef61952f3cb4e604e96af70c8970feb"
+    },
+    "1440x900|light|focus|.local-resource-list .local-mark[0]": {
+      "before": "44c0942807d079aafb29878c75ceda1734c32a77e5e5164d1b8793296257b46a",
+      "after": "d986feff08cebe591fe6ba117edf4001274a4113969b974bda72640ef153f03e"
+    },
+    "1440x900|light|focus|.local-resource-list li[0]": {
+      "before": "9ca11c7c716487df19e8d9bb509cfa7008e9b87c52e1006ea56a58f02130f80d",
+      "after": "d302f5a0c8e2fe5bd28e7a594b46fae897e39769c1c0ce2e07b366f0c31ff160"
+    },
+    "1440x900|light|focus|.local-resource-list summary[0]": {
+      "before": "a9ee68e5481bc5c7be66085b498eb7fee63e0b7e8a11835d2e21d78175b38d07",
+      "after": "9355072d8b962555a74c7567b32b9cfc966696663c0a3fb2e1aeb602ef423c91"
+    },
+    "1440x900|light|focus|.local-resource-list[0]": {
+      "before": "10788dd032221be2b6527113cec0c60e094db78d6415868cc007082acbffbd56",
+      "after": "c253b8e97c95b4e14329cdfa432cb46956ecd4d6c2d9172d1dfdba68a61643db"
+    },
+    "1440x900|light|focus|.local-resource-project[0]": {
+      "before": "19bfbed55e8155e5c5d0a55b4c6a134affb726b454cb95874cc825c5166c00be",
+      "after": "6200c54bde62a3e3515b248895bdfb3ba8311e9288ff3786b47ba3d42dabdd0c"
+    },
+    "1440x900|light|focus|.local-resource-scope p[0]": {
+      "before": "d2939ff588166184712993fe97b61bcdd938dde30979282424e039bb2916cc5f",
+      "after": "41594678018b3e5705067cee9ef60d841d28d811d7af7dfbb3a1d8608065decc"
+    },
+    "1440x900|light|focus|.local-resource-scope summary[0]": {
+      "before": "cf396f0b08e88e4a1b0f8fcde1a98af67df3bf7de2d29ea8895cef17beca3836",
+      "after": "721fd53bdd262a7b0235fe70b42464dc7700d926a5ed82038dcbba02dd68bf71"
+    },
+    "1440x900|light|focus|.local-resource-scope[0]": {
+      "before": "2bd97cc47d589162953b394de5ef985eff182e480c75ccca97a31b3dfb99093f",
+      "after": "4cbc1bc3969b77a0cd93df161c4952fd94efaa75ee4959d1197dbaafb2a38ff0"
+    },
+    "1440x900|light|focus|.local-resource-search[0]": {
+      "before": "9890ff9aa0d636c1f248b2fbfe5abf4975fe7b5361772a385da84e4abaf06f0f",
+      "after": "e9dd8b4bc7fc0cad3364747a570aaecc60f1d4081acb34b832d5d67f9ba3ace9"
+    },
+    "1440x900|light|focus|.local-resources[0]": {
+      "before": "a5682d7193c3b8510bf51e442e80220a713b6f3108d7e8a5b3d0ae7d74ef7c7f",
+      "after": "7e9babb6c2abb4be82b53f272c8a0f72f7e1407b5c85451e43abebbcf596a059"
+    },
+    "1440x900|light|focus|.mac-agent-account .agent-account-notice[0]": {
+      "before": "084eaa5a6ddf5a3822855f501e18fa8e884b380a96cb6c01075768989600bf46",
+      "after": "67166e6f1a2590936078d343d74f351e7692a39016effd12374b9f212dddf43e"
+    },
+    "1440x900|light|focus|.mac-agent-account[0]": {
+      "before": "c707b74e4ffef18e06ff003aa554c52a7b2fdfe27f33ccc52209a80f3b917a2f",
+      "after": "c2e6421b2a64b256572e9e2a5285bba4a5b83fd7721ef6bee67a4f6e51a1dfb4"
+    },
+    "1440x900|light|focus|.mac-package-guide p[0]": {
+      "before": "f7b0e7a6f741b164e946bf4379a1cb7be9a54de709f2c4792900e7958b4990bd",
+      "after": "790efde91edf22044d3998834f571ca2f3fe9493f62c005de5212e33d42b8024"
+    },
+    "1440x900|light|focus|.mac-package-guide summary[0]": {
+      "before": "87d80fc074e0807fb0c611d266e1bacab872fda7ec08cf797a51a01f1bac38a4",
+      "after": "5fa5818b4f24811206c2975fde8444bf08a381f9d87878c18ecabbe78a180c85"
+    },
+    "1440x900|light|focus|.mac-package-guide[0]": {
+      "before": "5968796aef6c3aaabc0c53ab2ebf259488a7eefee8a643f9d50a36810dbb526f",
+      "after": "ec59422f0422ba85523d7efbe385a030d778df9e02b4e1a4a8726102e99a58d9"
+    },
+    "1440x900|light|focus|.mark[0]": {
+      "before": "be842767e94eed0a9c465ad58690144255d19a793ae82ec49dbda432fc214a66",
+      "after": "61fb5540d8df9ce06d77c03b51e38de675e0f4b0d11f3d8ba73f7d718bdcab75"
+    },
+    "1440x900|light|focus|.metrics button[0]": {
+      "before": "96d18aaa186f101f3ec6be03589a9b99b45426450ddce7be10554bbbf5e65730",
+      "after": "b4ab2748c53d3e10374be19c5172748320673baa4691817f53013c36ebca91ea"
+    },
+    "1440x900|light|focus|.metrics[0]": {
+      "before": "295a6615e545c35630c2fb30a54e7623b37154b1263c3a77236334b21564c222",
+      "after": "b13656e94e46cc00d267e7e6b362062942c82f3bac1bcf241574eff9857821c9"
+    },
+    "1440x900|light|focus|.native .crumb[0]": {
+      "before": "2f1b00843a758c3feb4942a872e5fcf8fd4757296614a8d0fb8286a4b3e6b1b0",
+      "after": "4a828be89986807b02c025ac312364e2b23200c2615d8158213f5fced6e5351e"
+    },
+    "1440x900|light|focus|.native[0]": {
+      "before": "8ba30b537ba9b4575add3147dba88d181ff763e887b8d065d2d8f28c3aea8eb1",
+      "after": "183d236c8c0e68a166592f0d2c3ac9cd7d9b85f2290549e71c6aaabb8e17e300"
+    },
+    "1440x900|light|focus|.pc-detach[0]": {
+      "before": "bec6e5170edd3fa30504e5f7d830c768d7fa0b99f1240223f6d0e3ee74df3392",
+      "after": "4b6c27a786f47fbd4eeb9cb5dfd814e8d5f6ab8993f301945f5de38bbf08d38e"
+    },
+    "1440x900|light|focus|.pc-dialog[0]": {
+      "before": "28be84876a329d8228422893986b32dda3fe3a46b443472cdcea44856ec09041",
+      "after": "5a0d371ef1d0e3ac5f8b73401863c21a8c0e932e6e8eacf3c3adc213daf1f536"
+    },
+    "1440x900|light|focus|.pc-head[0]": {
+      "before": "fe6c46d7ae732506fd71c01b7c24f166b3660cefd0cba55fb5882ccb53eca8e5",
+      "after": "3b7f331a54c5353f355169716e4705a99c5e2e87c201b8aaabb0fa63550fc3a7"
+    },
+    "1440x900|light|focus|.pc-open[0]": {
+      "before": "d9f98394e142c300f06718490ef6b2ab3fd0cc9815b9418ffbb05244e0268e33",
+      "after": "3a0f0e3e2c5c85f963d2c6d677b2f142d5954132017f1bb34c36ca0e278cf194"
+    },
+    "1440x900|light|focus|.pc-row-tools[0]": {
+      "before": "8ba30b537ba9b4575add3147dba88d181ff763e887b8d065d2d8f28c3aea8eb1",
+      "after": "183d236c8c0e68a166592f0d2c3ac9cd7d9b85f2290549e71c6aaabb8e17e300"
+    },
+    "1440x900|light|focus|.pg-new[0]": {
+      "before": "8ba30b537ba9b4575add3147dba88d181ff763e887b8d065d2d8f28c3aea8eb1",
+      "after": "183d236c8c0e68a166592f0d2c3ac9cd7d9b85f2290549e71c6aaabb8e17e300"
+    },
+    "1440x900|light|focus|.pg-row[0]": {
+      "before": "8ba30b537ba9b4575add3147dba88d181ff763e887b8d065d2d8f28c3aea8eb1",
+      "after": "183d236c8c0e68a166592f0d2c3ac9cd7d9b85f2290549e71c6aaabb8e17e300"
+    },
+    "1440x900|light|focus|.picker[0]": {
+      "before": "11bcfd742bea7d892c62607517acc70de2745b4d43aaa07ccf21f4627815176f",
+      "after": "b32fb668500b66eb21859d91918ebcf185b013f4293f02a2aa068ca5fa971b5f"
+    },
+    "1440x900|light|focus|.project-git[0]": {
+      "before": "fe6c46d7ae732506fd71c01b7c24f166b3660cefd0cba55fb5882ccb53eca8e5",
+      "after": "3b7f331a54c5353f355169716e4705a99c5e2e87c201b8aaabb0fa63550fc3a7"
+    },
+    "1440x900|light|focus|.projects button[0]": {
+      "before": "476dbbf3db37e12f91015c14c651269073774a3ec0eed36002b8830d13f55fe9",
+      "after": "3033f5356afa76840db398366819ba93ee103b0082d2fe83eabe97b1765bfc72"
+    },
+    "1440x900|light|focus|.projects[0]": {
+      "before": "c393977da7f9c4c117b107e3d6e55541d699fb0c0e4040158f7128434dcc50f3",
+      "after": "167c2c5f173ba9870585f3870d0e375347e694c0b2f9ad7656af042b2dbb5df7"
+    },
+    "1440x900|light|focus|.software-update-confirm[0]": {
+      "before": "c926627983f785d23809d9db9df7667fb8ff6ba48af208585190a87d6d087155",
+      "after": "d23919688fca70d900bfda1ac223e756bef55d863140764bef8d05c21ae30982"
+    },
+    "1440x900|light|focus|.software-update-eyebrow[0]": {
+      "before": "1820b304b6ee17f8ce8e2db2d37ea39b04fe235c5ac668ad48cfce4942c52de2",
+      "after": "7197507f958367ef0973dd2322a94bd2c0b26b73bf31f2dc98e4fa692797d5b3"
+    },
+    "1440x900|light|focus|.software-update-install-row[0]": {
+      "before": "c358bb855cec4113a703dd0ef83bd3604afec2501eb3ea4a6233a813ed6f8762",
+      "after": "478821169d633420dddda279e17e716fb681bf4d5b5776dd80db56ace1075c82"
+    },
+    "1440x900|light|focus|.software-update-release-head[0]": {
+      "before": "2d38dc497299d997ac2687e250c6b5b4e36fc7eb55916625a7118db3d31c2c8b",
+      "after": "89a43d4446ce3a3c30130f2d8e461f5ec48b8a88301d0496ac7bd20cf9da848f"
+    },
+    "1440x900|light|focus|.software-update-rollback[0]": {
+      "before": "b76b0b56d5d523fcd2c7fbd32041f044c65d7b89ae86163cb4587ee492e7a279",
+      "after": "1048b409b075ea48c32813969f3024ff5011a7a4b35147a385cd3d55b28eb275"
+    },
+    "1440x900|light|focus|.software-update-row[0]": {
+      "before": "15fa0ad6e52f7a94cf977e70cbb4290e3d73343d008e44b3bc3009085f209bf1",
+      "after": "e9e772e856391995db708841b69c5b334e1ac34f6b0805b7958b670557b977df"
+    },
+    "1440x900|light|focus|.software-update[0]": {
+      "before": "0ae41d27fe903dfb16251ebb951be91d00601097a44ec9a45bce07d1a51e5ea2",
+      "after": "0cf9807e367bedeabe0153a9e66efda105aa05b375ed284de3377a4d36b81188"
+    },
+    "1440x900|light|focus|.tabs .active[0]": {
+      "before": "d6d4a0b878aab5189a0d9f62088a255deb5523d6d6cf859750c12c454339d55e",
+      "after": "ad2b3b73fa7866f735a42b6a24a5f9677459936f60628d5d5cc308b066557962"
+    },
+    "1440x900|light|focus|body": {
+      "before": "86d641a5aaa8ca35175746cd677980b67a24385816f4f8102676a9523d830e81",
+      "after": "910d6fec94dbd270401b4ffa6a4207785e915a8937b360e4a04a253d36a53d4b"
+    },
+    "1440x900|light|focus|root": {
+      "before": "c4911851e300343b69149b4d9f1be51104981d691237530def2557fcce050d93",
+      "after": "575c618044eb4b1d0091263b530206f91fed0082454c201d9d8297200acbfcb5"
+    },
+    "1440x900|light|hover|.activity[0]": {
+      "before": "559742ae4b8625de7f242ae1e03736fb606f650feb4715cc37c51d21e3349c00",
+      "after": "85653cd19bf2dde4f5b848a817af9441e99fc540808669cd81c6a0fe36cdccb3"
+    },
+    "1440x900|light|hover|.agent-account-head[0]": {
+      "before": "1744498500179a17abccbfebcbc5b4af958bd0be2d312b451e76d89b1bdfe586",
+      "after": "5af793264ad606a0f7a160bdd9584680d3e41911a5013dffc7f688a0e2b07914"
+    },
+    "1440x900|light|hover|.agent-account-toolbar[0]": {
+      "before": "8d35e86374622adc36e6eef1f23359d5b9d3dbfe9583578efe5cd24fd1839754",
+      "after": "e7de576622166ee7075913165c9bc9a0f71579f5aa5f323f37ca7331bbc3d901"
+    },
+    "1440x900|light|hover|.agent-line[0]": {
+      "before": "559742ae4b8625de7f242ae1e03736fb606f650feb4715cc37c51d21e3349c00",
+      "after": "85653cd19bf2dde4f5b848a817af9441e99fc540808669cd81c6a0fe36cdccb3"
+    },
+    "1440x900|light|hover|.alpha2-activity-risk[0]": {
+      "before": "61458221028bfcc9b077835dccf700fcc40d461d9d01f88ca92434b1069856bf",
+      "after": "8de9758aeddc9065f2a250f3329b3709917d89d7d21ec837bbda9af2360a49c6"
+    },
+    "1440x900|light|hover|.alpha2-composer-input[0]": {
+      "before": "c615750da6c020e2f500a637db0e3319bba6d7fb9a506231d85d767d1fd408c1",
+      "after": "2034e5697475d39923687ff084b0cbbc2d435c755bd9c4b55fbc257570de3675"
+    },
+    "1440x900|light|hover|.alpha2-composer[0]": {
+      "before": "aea9e182e358eb3052da145fb3d6a5ffec9c66bd6e3adf3e4a2047ac2eee1b60",
+      "after": "eef8a24e92b0a8a3fff9a50c23ab1de8fab510ca740d9a45a514c3cdc1072167"
+    },
+    "1440x900|light|hover|.alpha2-context-preview pre[0]": {
+      "before": "79e56be2cba63c2474d3aacb9a91ca004b8be9e7ab08ed3b7f9ede98ff5f0c6c",
+      "after": "b547c5de9441162d68acb11c3bacf2c3d523144637227af1f562e8fd96e1fb6a"
+    },
+    "1440x900|light|hover|.alpha2-context-preview[0]": {
+      "before": "77cf8bf80d807d4502e86289686741686e5c82ad53f11968904cfff453158c8c",
+      "after": "3c91e28c138e72db397256cc3ec625c38b709f2c0a9657c13ec6bf689a857c01"
+    },
+    "1440x900|light|hover|.alpha2-diag-box[0]": {
+      "before": "d769ccedbf5d8f4220699c0c7c1f8bcd6e806ecd0ec917bbc307c7d60cafc23b",
+      "after": "34ab0d19e86fac93d671a4c08230ef3e3b8d87e9f73895cc04cb0f39e41684b4"
+    },
+    "1440x900|light|hover|.alpha2-diag-grid[0]": {
+      "before": "017060eac96e6b4bb71a77067d71f385748e2eec792bf29b40c8a5a969ef0d06",
+      "after": "d7b889614ba679b07ed8d29d550d206386af70e1bb800f87425861a88c2f31da"
+    },
+    "1440x900|light|hover|.alpha2-diag-section[0]": {
+      "before": "af2aec3143d95334be0139f6863240808f65cb2cbf4537e50b05fa0fb70d1420",
+      "after": "263101fbc5f036261d706ccfe40a3cff09a1f2521a4ef00bda21792343713c3b"
+    },
+    "1440x900|light|hover|.alpha2-diagnostics[0]": {
+      "before": "fca442209fcf28cde20f4c9094a9915bdcbccc4aa30d27709a7fa4a4a9546be8",
+      "after": "9fc4011ef6b0e47326ac27ce7e0e8175ee1b5b9b8e5fae7602849bb30589804a"
+    },
+    "1440x900|light|hover|.alpha2-dock-profile-account[0]": {
+      "before": "eb75ffbda42b424ff1b9fd9aee463deb91f4da50594f829ca2de1bbc42c724ac",
+      "after": "baa5b36be349eed9a0b022c57a00a4e1fd61393d1646021752fa00d80546314f"
+    },
+    "1440x900|light|hover|.alpha2-dock-profile-email[0]": {
+      "before": "1d8d889e27fc5dcb1bc24fb99444f5ba3d95be1efa1d92169edc85c239904da3",
+      "after": "490f518bc57247a3d7f62bc1dfe20ed6249ac422c11253d7b7aa923776b9f79f"
+    },
+    "1440x900|light|hover|.alpha2-dock-profile-panel[0]": {
+      "before": "a0dac7a321905bfc59f2a296add2f7da3ed8a7cffecc5a0dc1bc99a159284817",
+      "after": "3d4dff71c2d7cb34c8091b33d984ddb1607f63b031d083695ac5afbd3bdccafb"
+    },
+    "1440x900|light|hover|.alpha2-dock-profile-settings kbd[0]": {
+      "before": "b322ed3ae7470d2a6255634cb22c18d72056c13ff4837bd5d3f4cbb9836a5d02",
+      "after": "e894eaaf6f73b9edb9ed113af8774cdaf1ec8bd088dd616cc2da6ffe1b2f828f"
+    },
+    "1440x900|light|hover|.alpha2-dock-profile-settings[0]": {
+      "before": "da54fac14333f17caac055c668863d811b10d6b0ea2db6adac9ad604b7bac1f1",
+      "after": "43086b84d2a688ad5e558de301b85ba2498379765ef23aa61c63ef88e5b06714"
+    },
+    "1440x900|light|hover|.alpha2-drawer .control-link[0]": {
+      "before": "37451fdeb8946dfb56473e3b6b01787a01d4309073370dceca7fc9111f9f3250",
+      "after": "66844c3202e9409129962ca005a3ffe6a853ce12625675d1a74ce4f2d03393af"
+    },
+    "1440x900|light|hover|.alpha2-drawer-body[0]": {
+      "before": "1c56a5fa235c723941460c6ce4e0140478c71766ad371a2008233f337a75d5f2",
+      "after": "82d6e806c02153c4d0b9144a5dcf722c44bf8bead681e0589c3c50963a84b9e7"
+    },
+    "1440x900|light|hover|.alpha2-drawer[0]": {
+      "before": "5d32edc4c636f684a2d9c49c400a5a24e5be9817c26f3337b03de34f75fc59fd",
+      "after": "078962b92a1c075540db74a3d90ab1199290e805c413bb9227cf3eff48b7c85d"
+    },
+    "1440x900|light|hover|.alpha2-home-head h1[0]": {
+      "before": "63ca79561155fe879c7722d383446a2a84b63ffdfa42782f3efb9d33ddc5233d",
+      "after": "0e062c85442435d4600aeb1d2273f1d26d17ccd7037784a449e3f99b0f05b099"
+    },
+    "1440x900|light|hover|.alpha2-home-head[0]": {
+      "before": "5b53556b84cb2f48b92bdcaf086d25e6277ef0ab6e5086f8b945b88fa59c1756",
+      "after": "8dcd3282038e9c917f8d2a7cae5cc339c589ef22781263e9759093456b6a233e"
+    },
+    "1440x900|light|hover|.alpha2-home-inner[0]": {
+      "before": "e00b898c4175890aee72f3487ae502c981b3b8148f07bba1eed5bb2b7b3fcf1e",
+      "after": "c881fafaef4170c87ce9dc5e90e109dc1db41945e0d42d783c935166a6bdb864"
+    },
+    "1440x900|light|hover|.alpha2-home-mark[0]": {
+      "before": "1783be52ff0f73f4f18a3e823193af8b5ba89e15722c7d8dcb35597009f65cee",
+      "after": "bdfc23e31014d7502a960b4da41f98823f5dd801c631a5d78738a5e3e7a12ef4"
+    },
+    "1440x900|light|hover|.alpha2-home[0]": {
+      "before": "43226135b8a3218d8be66142d26ee552bd8163baaeeeea0e137ebdd72e192f9d",
+      "after": "4db4a559cde70110187494d81deaf59909335e77e3dc58f38e8ec608bc0821ae"
+    },
+    "1440x900|light|hover|.alpha2-message-body[0]": {
+      "before": "e42fa1004303163f720260660fea88f7ab69069d89affd632e54303ad48d1573",
+      "after": "7a8dbc82ae92617d4d15b215eb732048baabc1ba59d704f96b21aa4a2d4d66a2"
+    },
+    "1440x900|light|hover|.alpha2-project-row.is-active[0]": {
+      "before": "57722abae494314ff157a5607bfe8896e2f013f4909263b67b1116df34cc02d7",
+      "after": "8030a8c828ba4a4e6b357197f83a43fbe4e923cb04db20cfd9012b3749b03410"
+    },
+    "1440x900|light|hover|.alpha2-quick-card strong[0]": {
+      "before": "552605165f4b57290893ac8826587d40df3b45339101e0b790d9f9b9cd6ab6a8",
+      "after": "9952c4de59fcc4e494b07f56fc60eab59fad682bd047bdf325884606f8ab61cf"
+    },
+    "1440x900|light|hover|.alpha2-quick-card[0]": {
+      "before": "b765f74f569d180c601f8a57d42c36ca63ac8cdb46e053ab0bc27c1ec5cd58ab",
+      "after": "d67c630244da47f386c893f6c276471473fa62cbcde43b8aa8fd1195f5718f82"
+    },
+    "1440x900|light|hover|.alpha2-quick-grid[0]": {
+      "before": "398c1b7abc96be38ceed66ca8b24698566b0c60fbea1b19550d69f8d67efe93d",
+      "after": "69fb421d40f76fa8999b519f9e1856d54d9923e4435db46513cac0f6c40319f5"
+    },
+    "1440x900|light|hover|.alpha2-send[0]": {
+      "before": "0dc95bd22ec73007d48d8b7d42d47fd67cc2a0587c78e41402d1855743a2bba4",
+      "after": "2385368ec03901f22e337f7ee51d614f540a93e3897bab21781e677d159b6747"
+    },
+    "1440x900|light|hover|.alpha2-session-row.is-active[0]": {
+      "before": "a3f6858132448c1ecaf987402f3b588885ca4d63802a4b3e2d2ac57254cb148f",
+      "after": "04db7f221a9e770814a6668dc699c0156ed400441ffbe96e5af659b33f0a29fb"
+    },
+    "1440x900|light|hover|.alpha2-session-title[0]": {
+      "before": "c1fbbfa1e3df950d67d689dce7d5a56e2588877385cf8fa2297e815076ef0815",
+      "after": "7fd050bb127a332cf58ff2f44b3415b33c8b97aa34d060acb41e05b1d2c40d55"
+    },
+    "1440x900|light|hover|.alpha2-settings-nav button.is-active[0]": {
+      "before": "4f5e5e44263fd7e7f2769116d9b8709fee414c1f07070249775813297448bdd9",
+      "after": "9ecd3f08831f5f7bb29751ac57684b72d6cf917b635d237b6757bc288121470a"
+    },
+    "1440x900|light|hover|.alpha2-settings-nav[0]": {
+      "before": "1564df28e57b3dd41e2273bb4180d317c83e10a146769fa8e9c366fa45cc2bd3",
+      "after": "f662e24d6aa7a86aef53dce5b617e32ef3a553568345ddb39397cc1c329a7ca0"
+    },
+    "1440x900|light|hover|.alpha2-settings[0]": {
+      "before": "68012be087eb94a85ee45056fac96dd612a7a267512a4464b532226585cfdd65",
+      "after": "e13cad750c2c4baadd3636978723eb7e368a32ec96e6bc6469745fcb3ea5775e"
+    },
+    "1440x900|light|hover|.alpha2-side-actions-row[0]": {
+      "before": "f8246c34f7170f86cb32e1637b3873800b2fcb3213afa5b5b45fcd783ce7aed9",
+      "after": "a18429e189eeb71f3822d089ba960a7047055ab69de62f298e922ed08090b65f"
+    },
+    "1440x900|light|hover|.alpha2-side-scroll[0]": {
+      "before": "9a820153a0a46e582fc0c17ccde5149bb17d49a00ab7c8e87e2ef5d501b3012b",
+      "after": "d9763ce7dd3f572c1c9252bb94a2e30c72b1415d5b1df5c93e766f40fa7abe4b"
+    },
+    "1440x900|light|hover|.alpha2-sidebar[0]": {
+      "before": "46c7f4f47b6cc1acb7c12c8855d8f4c0d60f352f82bb0be7ed0f2ffb8a8ecd81",
+      "after": "73f7aa7a996e6c79c57db8d86c41e6180dba6253724c81a46c2c0d58bf23f13f"
+    },
+    "1440x900|light|hover|.alpha2-topbar-left[0]": {
+      "before": "700f80259ae165003556d7af8949a105bb6cc08dabf0843ab767ac72159f3b8c",
+      "after": "0f04231725be06565edab17e6388349e4c3a564099c4c21fafc3e5d483964ee4"
+    },
+    "1440x900|light|hover|.alpha2-topbar-right[0]": {
+      "before": "29dbcf8a39230a0e95d8f037cbd53a50213c27baca479aa16567ff2e9849cc76",
+      "after": "38bf6ba82080308d24bf18b500756cc519292af298530e8e88791753077c4a19"
+    },
+    "1440x900|light|hover|.alpha2-topbar-title[0]": {
+      "before": "57e8fd4d27137c7f51dcdb8106e8d88893f6e3df31cd9aec19baf4e5e07b4fbc",
+      "after": "52dbcd34edfd381446f25a168b7e9eecc428e512838e2764c94ce239f0594738"
+    },
+    "1440x900|light|hover|.alpha2-topbar[0]": {
+      "before": "577bf6b54d30db8bcc2cd0cb059d6fc40ce0d29972d2a6777a2ce00e88327429",
+      "after": "92478567d1a095befcb8350863294f499a33b246ca9acc87469565ca7cce71c5"
+    },
+    "1440x900|light|hover|.alpha2[0]": {
+      "before": "7a62bd9691951434b448adac49293232ead82eb6016da84e64c99291131938a4",
+      "after": "24e220d0c51a807f769aa5ee6335844d42f43b32fd635e1c13384a6588b3e5da"
+    },
+    "1440x900|light|hover|.badge[0]": {
+      "before": "1281e00a0f905cc4d898f670fa746e1dac2aac18983dda46009118dd836323f7",
+      "after": "c1166cd43ad2829e9d8236d752c8047ec53444167ae21dfd90443c3bbf94ee0d"
+    },
+    "1440x900|light|hover|.control-chip[0]": {
+      "before": "e89f7501bc2b22023f13cf0424ea648deb85b984069a871eb804855963d39413",
+      "after": "392ec14425ff8f5180ef41bd9b3576c8a46f2dfd10609f983a3ff9b2bca82aa6"
+    },
+    "1440x900|light|hover|.eng-approval[0]": {
+      "before": "03bf46a458fd5c1ec60f131ac46f27543d8cfcc70721f21c020fe06c7e84cb7d",
+      "after": "80e63acd2febe08a626da0dad1c65ec411c309eeaf0ad8a45f73e7f19426460b"
+    },
+    "1440x900|light|hover|.eng-panel[0]": {
+      "before": "27a26950988ca69dfe59f824745600935d99cda7bafd86603e6653e138fc8f89",
+      "after": "fb21f50299199b9b1bbf8a1d1cab8e8fad6b7847892a40b4df559c454c9e327c"
+    },
+    "1440x900|light|hover|.eng-tool[0]": {
+      "before": "abfd89a0e31b85d9fa4cdbeba0662c36dafdbf1d82fe76191cbe9621d9ef3aae",
+      "after": "17108aab3e668e4c426c1b486e5a10f52ca9d803494765ee5b115f2bb75bd464"
+    },
+    "1440x900|light|hover|.execution-visibility dd[0]": {
+      "before": "368a5471e53c2ae22531aa7abae226c3a32ca55a40653fbdb616b0c6c08be958",
+      "after": "fdc3907ffff107f2059c51c48560cc7555a2d9ee4ab0811d3cf6a23533afd46b"
+    },
+    "1440x900|light|hover|.execution-visibility dl > div[0]": {
+      "before": "d0e0cc0e9889bca2222af613efe5a4fc0ad9031ad6f9039aa354c8da8832d18e",
+      "after": "2677cb5d3ef0db7a922ff0c5285d758ed0d9b69aad47c68b5933c24e963e1e96"
+    },
+    "1440x900|light|hover|.execution-visibility[0]": {
+      "before": "848f35eabe815a0de08bf6a76eb2bc42b631dba4740160c59dba9eb558c7b36c",
+      "after": "1716e705dffb0f77c1cf4ecc82e457b34ac7039f513334510326cd17823d26fe"
+    },
+    "1440x900|light|hover|.execution-visibility__heading[0]": {
+      "before": "03a444d34168bafcbf5f9ea9b81c86d503357baba006cbfa9278b50f80fa7384",
+      "after": "3148f955a41f7d49b182d73805135205d047220085e81dc6c044b2abafaadedd"
+    },
+    "1440x900|light|hover|.execution-visibility__seq[0]": {
+      "before": "fa2842e19a53ad9083755ca7629e39edf7120df8bc3b194c45d97c90dfc8f7cb",
+      "after": "1aea3b64efb7011c1f828c446686bad4f300dd0dd2922357068fa7be91e39082"
+    },
+    "1440x900|light|hover|.legacy > button[0]": {
+      "before": "3f1918a06387ef8a4262b188cba554009e4f2940a91907cff5b58e7c8fb4d73f",
+      "after": "ebca5614181947592f5d1e7a4b1f28417f6bee962bd0a48eae1af4ad8bb18ab7"
+    },
+    "1440x900|light|hover|.legacy h3[0]": {
+      "before": "9feef66a277f7d31f613692eb78ced4d2461626d37b5b04653891cddacd73b90",
+      "after": "d9912b9f8597df1a0727e6d8941db11246dbb7a0b6e907562420163adaa5a1fd"
+    },
+    "1440x900|light|hover|.library[0]": {
+      "before": "cba7033729547ea8f40c1ade0ca8525410aa556cd0a30f98f9d103cb6463b9f8",
+      "after": "248da01d2af8922465c0c7693b12c93f6f740c42b03dd324b04adeb31972eb68"
+    },
+    "1440x900|light|hover|.local-mcp-preview[0]": {
+      "before": "aab602f75402c578dabe9cce8b8fcc023e5a350d11087ecab3953ba0368a65fe",
+      "after": "054e5216b1c20d8886c033dc800ede8ae7a43f9b5cb85d0cd4de94b99ae8fb34"
+    },
+    "1440x900|light|hover|.local-project-choices[0]": {
+      "before": "aab602f75402c578dabe9cce8b8fcc023e5a350d11087ecab3953ba0368a65fe",
+      "after": "054e5216b1c20d8886c033dc800ede8ae7a43f9b5cb85d0cd4de94b99ae8fb34"
+    },
+    "1440x900|light|hover|.local-public-preview[0]": {
+      "before": "58641974ffc4f896e696138a975e9d6bd08bddfdb96257dac857b777dafb989d",
+      "after": "de3b5ec605936ec6bac05b8280079d60101ea0e0de0b793a8130e0392f61ca61"
+    },
+    "1440x900|light|hover|.local-resource-details[0]": {
+      "before": "4095629a687a47aa5e8efc76f22fb30ad78a81b4ac0ff26f4fb4046cbbd68600",
+      "after": "26b4d6bd5afa833852f5ad2417c5b8cc57a23cfa1ad60dc3383099d4d0c12189"
+    },
+    "1440x900|light|hover|.local-resource-filters button[0]": {
+      "before": "f744dcb70a8586d7f468681bd93190417e2d8f3d8c41e1b6f8130ec1b91dc534",
+      "after": "620a5de349256a63d881805396998583ae9c91a90efb291a5bc5956e6ce6bb2c"
+    },
+    "1440x900|light|hover|.local-resource-filters[0]": {
+      "before": "fafbd1c94b9c41a32cf7a579a8edd02d6bdebcca3aaef4bb3b3d9b266e8ec44f",
+      "after": "e85ffc66c1e25d0c8752be7ab3548c47231bb23af1c0e9e04393101dd3cb6073"
+    },
+    "1440x900|light|hover|.local-resource-header[0]": {
+      "before": "e1076fb716128940b18500e9f061f100ef3822e44c3193f868a8d8ac43e16137",
+      "after": "464d326a4eec0830704e96153c7a40279ef61952f3cb4e604e96af70c8970feb"
+    },
+    "1440x900|light|hover|.local-resource-list .local-mark[0]": {
+      "before": "44c0942807d079aafb29878c75ceda1734c32a77e5e5164d1b8793296257b46a",
+      "after": "d986feff08cebe591fe6ba117edf4001274a4113969b974bda72640ef153f03e"
+    },
+    "1440x900|light|hover|.local-resource-list li[0]": {
+      "before": "9ca11c7c716487df19e8d9bb509cfa7008e9b87c52e1006ea56a58f02130f80d",
+      "after": "d302f5a0c8e2fe5bd28e7a594b46fae897e39769c1c0ce2e07b366f0c31ff160"
+    },
+    "1440x900|light|hover|.local-resource-list summary[0]": {
+      "before": "a9ee68e5481bc5c7be66085b498eb7fee63e0b7e8a11835d2e21d78175b38d07",
+      "after": "9355072d8b962555a74c7567b32b9cfc966696663c0a3fb2e1aeb602ef423c91"
+    },
+    "1440x900|light|hover|.local-resource-list[0]": {
+      "before": "10788dd032221be2b6527113cec0c60e094db78d6415868cc007082acbffbd56",
+      "after": "c253b8e97c95b4e14329cdfa432cb46956ecd4d6c2d9172d1dfdba68a61643db"
+    },
+    "1440x900|light|hover|.local-resource-project[0]": {
+      "before": "19bfbed55e8155e5c5d0a55b4c6a134affb726b454cb95874cc825c5166c00be",
+      "after": "6200c54bde62a3e3515b248895bdfb3ba8311e9288ff3786b47ba3d42dabdd0c"
+    },
+    "1440x900|light|hover|.local-resource-scope p[0]": {
+      "before": "d2939ff588166184712993fe97b61bcdd938dde30979282424e039bb2916cc5f",
+      "after": "41594678018b3e5705067cee9ef60d841d28d811d7af7dfbb3a1d8608065decc"
+    },
+    "1440x900|light|hover|.local-resource-scope summary[0]": {
+      "before": "cf396f0b08e88e4a1b0f8fcde1a98af67df3bf7de2d29ea8895cef17beca3836",
+      "after": "721fd53bdd262a7b0235fe70b42464dc7700d926a5ed82038dcbba02dd68bf71"
+    },
+    "1440x900|light|hover|.local-resource-scope[0]": {
+      "before": "2bd97cc47d589162953b394de5ef985eff182e480c75ccca97a31b3dfb99093f",
+      "after": "4cbc1bc3969b77a0cd93df161c4952fd94efaa75ee4959d1197dbaafb2a38ff0"
+    },
+    "1440x900|light|hover|.local-resource-search[0]": {
+      "before": "9890ff9aa0d636c1f248b2fbfe5abf4975fe7b5361772a385da84e4abaf06f0f",
+      "after": "e9dd8b4bc7fc0cad3364747a570aaecc60f1d4081acb34b832d5d67f9ba3ace9"
+    },
+    "1440x900|light|hover|.local-resources[0]": {
+      "before": "a5682d7193c3b8510bf51e442e80220a713b6f3108d7e8a5b3d0ae7d74ef7c7f",
+      "after": "7e9babb6c2abb4be82b53f272c8a0f72f7e1407b5c85451e43abebbcf596a059"
+    },
+    "1440x900|light|hover|.mac-agent-account .agent-account-notice[0]": {
+      "before": "084eaa5a6ddf5a3822855f501e18fa8e884b380a96cb6c01075768989600bf46",
+      "after": "67166e6f1a2590936078d343d74f351e7692a39016effd12374b9f212dddf43e"
+    },
+    "1440x900|light|hover|.mac-agent-account[0]": {
+      "before": "c707b74e4ffef18e06ff003aa554c52a7b2fdfe27f33ccc52209a80f3b917a2f",
+      "after": "c2e6421b2a64b256572e9e2a5285bba4a5b83fd7721ef6bee67a4f6e51a1dfb4"
+    },
+    "1440x900|light|hover|.mac-package-guide p[0]": {
+      "before": "f7b0e7a6f741b164e946bf4379a1cb7be9a54de709f2c4792900e7958b4990bd",
+      "after": "790efde91edf22044d3998834f571ca2f3fe9493f62c005de5212e33d42b8024"
+    },
+    "1440x900|light|hover|.mac-package-guide summary[0]": {
+      "before": "87d80fc074e0807fb0c611d266e1bacab872fda7ec08cf797a51a01f1bac38a4",
+      "after": "5fa5818b4f24811206c2975fde8444bf08a381f9d87878c18ecabbe78a180c85"
+    },
+    "1440x900|light|hover|.mac-package-guide[0]": {
+      "before": "5968796aef6c3aaabc0c53ab2ebf259488a7eefee8a643f9d50a36810dbb526f",
+      "after": "ec59422f0422ba85523d7efbe385a030d778df9e02b4e1a4a8726102e99a58d9"
+    },
+    "1440x900|light|hover|.mark[0]": {
+      "before": "be842767e94eed0a9c465ad58690144255d19a793ae82ec49dbda432fc214a66",
+      "after": "61fb5540d8df9ce06d77c03b51e38de675e0f4b0d11f3d8ba73f7d718bdcab75"
+    },
+    "1440x900|light|hover|.metrics button[0]": {
+      "before": "96d18aaa186f101f3ec6be03589a9b99b45426450ddce7be10554bbbf5e65730",
+      "after": "b4ab2748c53d3e10374be19c5172748320673baa4691817f53013c36ebca91ea"
+    },
+    "1440x900|light|hover|.metrics[0]": {
+      "before": "295a6615e545c35630c2fb30a54e7623b37154b1263c3a77236334b21564c222",
+      "after": "b13656e94e46cc00d267e7e6b362062942c82f3bac1bcf241574eff9857821c9"
+    },
+    "1440x900|light|hover|.native .crumb[0]": {
+      "before": "2f1b00843a758c3feb4942a872e5fcf8fd4757296614a8d0fb8286a4b3e6b1b0",
+      "after": "4a828be89986807b02c025ac312364e2b23200c2615d8158213f5fced6e5351e"
+    },
+    "1440x900|light|hover|.native[0]": {
+      "before": "8ba30b537ba9b4575add3147dba88d181ff763e887b8d065d2d8f28c3aea8eb1",
+      "after": "183d236c8c0e68a166592f0d2c3ac9cd7d9b85f2290549e71c6aaabb8e17e300"
+    },
+    "1440x900|light|hover|.pc-detach[0]": {
+      "before": "bec6e5170edd3fa30504e5f7d830c768d7fa0b99f1240223f6d0e3ee74df3392",
+      "after": "4b6c27a786f47fbd4eeb9cb5dfd814e8d5f6ab8993f301945f5de38bbf08d38e"
+    },
+    "1440x900|light|hover|.pc-dialog[0]": {
+      "before": "28be84876a329d8228422893986b32dda3fe3a46b443472cdcea44856ec09041",
+      "after": "5a0d371ef1d0e3ac5f8b73401863c21a8c0e932e6e8eacf3c3adc213daf1f536"
+    },
+    "1440x900|light|hover|.pc-head[0]": {
+      "before": "fe6c46d7ae732506fd71c01b7c24f166b3660cefd0cba55fb5882ccb53eca8e5",
+      "after": "3b7f331a54c5353f355169716e4705a99c5e2e87c201b8aaabb0fa63550fc3a7"
+    },
+    "1440x900|light|hover|.pc-open[0]": {
+      "before": "d9f98394e142c300f06718490ef6b2ab3fd0cc9815b9418ffbb05244e0268e33",
+      "after": "3a0f0e3e2c5c85f963d2c6d677b2f142d5954132017f1bb34c36ca0e278cf194"
+    },
+    "1440x900|light|hover|.pc-row-tools[0]": {
+      "before": "8ba30b537ba9b4575add3147dba88d181ff763e887b8d065d2d8f28c3aea8eb1",
+      "after": "183d236c8c0e68a166592f0d2c3ac9cd7d9b85f2290549e71c6aaabb8e17e300"
+    },
+    "1440x900|light|hover|.pg-new[0]": {
+      "before": "8ba30b537ba9b4575add3147dba88d181ff763e887b8d065d2d8f28c3aea8eb1",
+      "after": "183d236c8c0e68a166592f0d2c3ac9cd7d9b85f2290549e71c6aaabb8e17e300"
+    },
+    "1440x900|light|hover|.pg-row[0]": {
+      "before": "8ba30b537ba9b4575add3147dba88d181ff763e887b8d065d2d8f28c3aea8eb1",
+      "after": "183d236c8c0e68a166592f0d2c3ac9cd7d9b85f2290549e71c6aaabb8e17e300"
+    },
+    "1440x900|light|hover|.picker[0]": {
+      "before": "11bcfd742bea7d892c62607517acc70de2745b4d43aaa07ccf21f4627815176f",
+      "after": "b32fb668500b66eb21859d91918ebcf185b013f4293f02a2aa068ca5fa971b5f"
+    },
+    "1440x900|light|hover|.project-git[0]": {
+      "before": "fe6c46d7ae732506fd71c01b7c24f166b3660cefd0cba55fb5882ccb53eca8e5",
+      "after": "3b7f331a54c5353f355169716e4705a99c5e2e87c201b8aaabb0fa63550fc3a7"
+    },
+    "1440x900|light|hover|.projects button[0]": {
+      "before": "476dbbf3db37e12f91015c14c651269073774a3ec0eed36002b8830d13f55fe9",
+      "after": "3033f5356afa76840db398366819ba93ee103b0082d2fe83eabe97b1765bfc72"
+    },
+    "1440x900|light|hover|.projects[0]": {
+      "before": "c393977da7f9c4c117b107e3d6e55541d699fb0c0e4040158f7128434dcc50f3",
+      "after": "167c2c5f173ba9870585f3870d0e375347e694c0b2f9ad7656af042b2dbb5df7"
+    },
+    "1440x900|light|hover|.software-update-confirm[0]": {
+      "before": "c926627983f785d23809d9db9df7667fb8ff6ba48af208585190a87d6d087155",
+      "after": "d23919688fca70d900bfda1ac223e756bef55d863140764bef8d05c21ae30982"
+    },
+    "1440x900|light|hover|.software-update-eyebrow[0]": {
+      "before": "1820b304b6ee17f8ce8e2db2d37ea39b04fe235c5ac668ad48cfce4942c52de2",
+      "after": "7197507f958367ef0973dd2322a94bd2c0b26b73bf31f2dc98e4fa692797d5b3"
+    },
+    "1440x900|light|hover|.software-update-install-row[0]": {
+      "before": "c358bb855cec4113a703dd0ef83bd3604afec2501eb3ea4a6233a813ed6f8762",
+      "after": "478821169d633420dddda279e17e716fb681bf4d5b5776dd80db56ace1075c82"
+    },
+    "1440x900|light|hover|.software-update-release-head[0]": {
+      "before": "2d38dc497299d997ac2687e250c6b5b4e36fc7eb55916625a7118db3d31c2c8b",
+      "after": "89a43d4446ce3a3c30130f2d8e461f5ec48b8a88301d0496ac7bd20cf9da848f"
+    },
+    "1440x900|light|hover|.software-update-rollback[0]": {
+      "before": "b76b0b56d5d523fcd2c7fbd32041f044c65d7b89ae86163cb4587ee492e7a279",
+      "after": "1048b409b075ea48c32813969f3024ff5011a7a4b35147a385cd3d55b28eb275"
+    },
+    "1440x900|light|hover|.software-update-row[0]": {
+      "before": "15fa0ad6e52f7a94cf977e70cbb4290e3d73343d008e44b3bc3009085f209bf1",
+      "after": "e9e772e856391995db708841b69c5b334e1ac34f6b0805b7958b670557b977df"
+    },
+    "1440x900|light|hover|.software-update[0]": {
+      "before": "0ae41d27fe903dfb16251ebb951be91d00601097a44ec9a45bce07d1a51e5ea2",
+      "after": "0cf9807e367bedeabe0153a9e66efda105aa05b375ed284de3377a4d36b81188"
+    },
+    "1440x900|light|hover|.tabs .active[0]": {
+      "before": "d6d4a0b878aab5189a0d9f62088a255deb5523d6d6cf859750c12c454339d55e",
+      "after": "ad2b3b73fa7866f735a42b6a24a5f9677459936f60628d5d5cc308b066557962"
+    },
+    "1440x900|light|hover|body": {
+      "before": "86d641a5aaa8ca35175746cd677980b67a24385816f4f8102676a9523d830e81",
+      "after": "910d6fec94dbd270401b4ffa6a4207785e915a8937b360e4a04a253d36a53d4b"
+    },
+    "1440x900|light|hover|root": {
+      "before": "c4911851e300343b69149b4d9f1be51104981d691237530def2557fcce050d93",
+      "after": "575c618044eb4b1d0091263b530206f91fed0082454c201d9d8297200acbfcb5"
+    }
+  }
+}

@@ -1,0 +1,42 @@
+# DSH C1 Real macOS NSOpenPanel Verification (WP-S01-INT-01)
+# Environment: macOS 27.3.1 arm64 / Darwin 27.3.0 arm64 / rustc 1.100.1
+# Source under test: apps/desktop/src-tauri/src/project_folder.rs (unmodified 616940e1)
+# Persistence schema: apps/desktop/src-tauri/src/project_folders_v8.sql (unmodified)
+# Mode: standalone macOS main-thread runner invoking project_folder::pick_folder(0),
+#       project_folder::validated_folder, and project_folder::darwin_directory_identity
+#       against live AppKit NSOpenPanel::runModal (with programmatic stopModalWithCode).
+
+[Main Thread & Live Panel]
+DSH_C1_MAIN_THREAD=1
+DSH_C1_PANEL_CLASS=NSOpenPanel
+
+[Case 1: Open & Select Directory]
+DSH_C1_FIRE mode=1 flags=0b001 stopModalWithCode=1
+DSH_C1_CASE1_SELECT=PASS flags=0b001 returned_dir=true
+DSH_C1_CASE1_IDENTITY=PASS volume_uuid_len=36 inode_gt_0=true
+# Verified flags: canChooseDirectories=1, canChooseFiles=0, allowsMultipleSelection=0.
+
+[Case 2: Open & Cancel]
+DSH_C1_FIRE mode=2 flags=0b001 stopModalWithCode=0
+DSH_C1_CASE2_CANCEL=PASS result=Ok(None)
+
+[Case 3: SQLite Persistence & Reopen]
+DSH_C1_CASE3_PERSIST_REOPEN=PASS unchanged_after_cancel=true
+# Row persisted via project_folders_v8.sql before cancel was byte-for-byte unchanged
+# (canonical_path, volume_id, directory_id, bound_at_ms) after reopen and cancel.
+
+[Case 4: Replaced Directory Identity Rejection]
+DSH_C1_CASE4_REPLACED_DIR_REJECTED=PASS
+# Isolated temp directory renamed & recreated at the same path yielded a different inode
+# and DarwinDirectoryIdentity mismatch.
+
+[Exit Code]
+exit_code=0
+
+[Notes & Remaining Scope]
+- Sandbox note: macOS XPC service `com.apple.view-bridge` required running the compiled
+  runner outside the tool sandbox.
+- Modal dismissal used programmatic `stopModalWithCode:1` / `stopModalWithCode:0`;
+  physical Human click confirmation remains in Personal Stable 01 §3.6.
+- DSH C2 (Windows native x86_64-pc-windows-msvc regression): not measured (cross-platform gate).
+- DSH C3 (engineering admission guard): enforced; engineering::admit() remains Windows + Medium only.

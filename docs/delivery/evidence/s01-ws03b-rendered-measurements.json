@@ -1,0 +1,142 @@
+{
+  "generatedAt": "2026-12-25T11:05:06.234Z",
+  "engine": "Chromium headless (CDP over offline synthetic IPC; NOT WKWebView, NOT WebView2)",
+  "browser": "Chrome/159.0.8154.113",
+  "node": "v24.24.0",
+  "platform": "darwin",
+  "screenshots": [
+    "01-home-dark-1695.png",
+    "02-home-dark-1440.png",
+    "03-home-dark-800.png",
+    "04-agent-picker-dark-1440.png",
+    "05-settings-general-dark-1440.png"
+  ],
+  "checks": {
+    "homeDark1695": {
+      "theme": "dark",
+      "overflowX": false,
+      "scrollW": 1695,
+      "clientW": 1695,
+      "sendRightDiff": 0,
+      "leakedTerms": [],
+      "staleCobalt": false
+    },
+    "homeDark1440": {
+      "theme": "dark",
+      "overflowX": false,
+      "scrollW": 1440,
+      "clientW": 1440,
+      "sendRightDiff": 0,
+      "leakedTerms": [],
+      "staleCobalt": false
+    },
+    "homeDark800": {
+      "theme": "dark",
+      "overflowX": false,
+      "scrollW": 800,
+      "clientW": 800,
+      "sendRightDiff": 0,
+      "leakedTerms": [],
+      "staleCobalt": false
+    },
+    "agentPickerContrastDark": {
+      "found": true,
+      "itemOpacity": "1",
+      "strongContrast": 9.46,
+      "hasClickRole": false
+    },
+    "agentPickerContrastLight": {
+      "found": true,
+      "itemOpacity": "1",
+      "strongContrast": 8.59,
+      "hasClickRole": false
+    },
+    "agentPickerKeyboard": {
+      "before": {
+        "listId": "_r_0_",
+        "optionsInsideRoot": 0,
+        "portalOptions": [
+          "CXCodex已连接",
+          "DSDeepSeek Harness已连接"
+        ],
+        "lockedCount": 3,
+        "triggerText": "DSDeepSeek Harness"
+      },
+      "steps": {
+        "afterArrowDown1": {
+          "id": "",
+          "tag": "BUTTON",
+          "role": "option",
+          "isLocked": false,
+          "text": "CXCodex已连接"
+        },
+        "afterArrowDown2": {
+          "id": "",
+          "tag": "BUTTON",
+          "role": "option",
+          "isLocked": false,
+          "text": "DSDeepSeek Harness已连接"
+        },
+        "afterArrowUp": {
+          "id": "",
+          "tag": "BUTTON",
+          "role": "option",
+          "isLocked": false,
+          "text": "CXCodex已连接"
+        },
+        "afterEnd": {
+          "id": "",
+          "tag": "BUTTON",
+          "role": "option",
+          "isLocked": false,
+          "text": "DSDeepSeek Harness已连接"
+        },
+        "afterHome": {
+          "id": "",
+          "tag": "BUTTON",
+          "role": "option",
+          "isLocked": false,
+          "text": "CXCodex已连接"
+        },
+        "afterOutsideArrowDown": {
+          "id": "",
+          "tag": "TEXTAREA",
+          "role": null,
+          "isLocked": false,
+          "text": ""
+        },
+        "afterEscape": {
+          "id": "home-agent",
+          "tag": "BUTTON",
+          "role": null,
+          "isLocked": false,
+          "text": "DSDeepSeek Harness"
+        },
+        "listboxStillOpen": false,
+        "afterEnter": {
+          "active": {
+            "id": "home-agent",
+            "tag": "BUTTON",
+            "role": null,
+            "isLocked": false,
+            "text": "DSDeepSeek Harness"
+          },
+          "triggerText": "DSDeepSeek Harness",
+          "listboxStillOpen": false,
+          "selectedOptionText": "DSDeepSeek Harness已连接"
+        }
+      },
+      "pass": true
+    },
+    "settingsGeneralDark": {
+      "theme": "dark",
+      "overflowX": false,
+      "scrollW": 1440,
+      "clientW": 1440,
+      "sendRightDiff": null,
+      "leakedTerms": [],
+      "staleCobalt": false
+    }
+  },
+  "consoleErrors": []
+}

@@ -1,0 +1,267 @@
+{
+  "schema_version": 1,
+  "task_id": "waynewayne893/Libravion#38",
+  "stage": "WP-029 / verify",
+  "attempt": 3,
+  "input_commit_sha": "8ae6c3433dce643f282cd8650707f000cc1a183e",
+  "candidate_commit_sha": "1c156cddae1cb76d64dbeb5e49641c56ae0e75e4",
+  "candidate_tree": "ca79e534c5a01a25d3cf7f29a2427654de1d6ea9",
+  "run_inputs": {
+    "scope": "LIBRAVION-STAGE02-FINAL-CLOSURE-002, A2 archive identity only. #45 -> #47 -> #48. #46 unchanged.",
+    "target": "integration/stable-stage02",
+    "fork": "kody1126/Libravion",
+    "branch": "collab/stage02-wp029-candidate-001",
+    "mode": "synthetic local data, native smoke with LIBRAVION_GUI_NO_PROVIDER=1",
+    "product_version": "0.2.0-preview.4",
+    "host": "macOS 27.3.1 arm64",
+    "toolchain": "Node 24.18.0, npm 11.16.0, rustc / Cargo 1.101.0, Python 3.9.6, Git 2.50.1",
+    "environment": "Isolated CARGO_HOME, RUSTUP_HOME, HOME and CARGO_TARGET_DIR. CARGO_BUILD_JOBS=4, CARGO_INCREMENTAL=0, CARGO_PROFILE_DEV_DEBUG=0, CARGO_PROFILE_TEST_DEBUG=0. Set LIBRAVION_BUILD_SHA to the tested source SHA. Use the locked dependency cache. No user database.",
+    "previous_head": "5b5a48ee310b65816f7d2449be5a820880518948"
+  },
+  "executor": "kody1126 / Codex local terminal",
+  "authorization": {
+    "level": "R2",
+    "scope": "Personal fork only, original Draft PRs #45, #47 and #48, issue #38. No merge upstream, no Stage 01, real providers, accounts or release.",
+    "ref": "https://github.com/waynewayne893/Libravion/issues/38#issuecomment-8093094807"
+  },
+  "criteria_ref": "https://github.com/waynewayne893/Libravion/issues/38#issuecomment-8092609935",
+  "runs": [],
+  "run_note": "No hosted workflow was dispatched. Local test execution is recorded separately.",
+  "artifacts": [
+    {
+      "url": "https://github.com/kody1126/Libravion/blob/1c156cddae1cb76d64dbeb5e49641c56ae0e75e4/apps/desktop/src-tauri/src/updates.rs",
+      "sha256": "b946f56ca264d3e8b164a7f68595be0ee5132dccfb37f3afd79b739bb14114db"
+    },
+    {
+      "url": "https://github.com/kody1126/Libravion/blob/4e4c2234e1074bbdc07450bf697f3b307ec36f5e/docs/delivery/evidence/STAGE02-WP029-CLOSURE.json",
+      "sha256": "125f2eb4525a0eaabe1667420f23dd9f75dda6c55d48e1e9c47fa1e1793047f5"
+    }
+  ],
+  "artifact_note": "SHA-256 of file contents. Previous evidence is unchanged. Final delivery adds only this record, HANDOFF.md and the final report. See issue #38 for the delivery commit.",
+  "status": {
+    "execution": "succeeded",
+    "review": "pending",
+    "acceptance": "pending"
+  },
+  "review_ref": null,
+  "acceptance_ref": null,
+  "failure": null,
+  "inputs": {
+    "A": {
+      "pr": 45,
+      "previous": "8ff28b668607dc2430c9002a7c4bebd035a886f0",
+      "current": "b2c2891eae9329ba09c37a5b16022964a3f52398"
+    },
+    "B": {
+      "pr": 47,
+      "previous": "349a6f4b0b55395c065173bcd4ee83699cda5685",
+      "current": "bbbc362e3db2a1ebd19b9da238d7586247e52099"
+    },
+    "C": {
+      "pr": 46,
+      "previous": "ddea570aa07b98ca3898bcf62bc838b222783fc1",
+      "current": "ddea570aa07b98ca3898bcf62bc838b222783fc1"
+    },
+    "D": {
+      "pr": 48,
+      "previous": "5b5a48ee310b65816f7d2449be5a820880518948",
+      "current": "1c156cddae1cb76d64dbeb5e49641c56ae0e75e4"
+    }
+  },
+  "code_paths": [
+    "apps/desktop/src-tauri/src/updates.rs"
+  ],
+  "scope_checks": {
+    "base_and_previous_diff_check_exit": 0,
+    "prior_to_current_patch_each_of_A_B_D": {
+      "command": "git diff --binary <previous> <current> | shasum -a 256",
+      "sha256": "c72f293e9e82cee57becb24d42f583374c43e310f40f0fdf479010f3dd1f27be",
+      "file": "apps/desktop/src-tauri/src/updates.rs",
+      "added": 150,
+      "deleted": 33,
+      "blob": "ad1b94481a2fa4b4f91b742cea55029e418a3813"
+    },
+    "unchanged_B_delta_over_A": {
+      "command": "git diff --binary <A> <B> | shasum -a 256",
+      "sha256": "e71f0103bd222a02e1fb9312776d024b3a63ebfbfd60b104b3b506f422b90ab6",
+      "range": "Both pairs of full A and B heads, including historical docs."
+    },
+    "unchanged_D_delta_over_B_C": {
+      "command": "git diff --binary $(git merge-tree --write-tree <B> <C>) <D> | shasum -a 256",
+      "old_B_C_tree": "eb139960845ae44e7bd0228021c28e3d75713430",
+      "new_B_C_tree": "d1597c484dc0f2fcbd7370f1ba034c3c2d1cc6dd",
+      "sha256": "2c3851ea0437f74f194f40c4423d638f1cbf0a2c09c5568290c6d241784dce6f",
+      "files": 14
+    },
+    "ancestry": "git merge-base --is-ancestor returned 0 for A -> B, B -> D and C -> D. Three new commits from previous D to code D, including both dependency sync commits.",
+    "apps_tree": "344ebd9b97ce8be3d886a80a9dbd7dc845309518",
+    "rust_tree_in_A_and_D": "d3b235b5b877bac77c2625714645870892770cb0",
+    "unchanged_objects_in_D": {
+      "apps/desktop/src": "cb535d56d3cf638ee0ad9742dadbc98a34ea20e2",
+      "apps/desktop/test": "ea1cf67caf2e34ca9317c3df8a383152455cd3ca",
+      "apps/desktop/scripts": "0dd2bf8e0115179cd4dee87483459d7d18e3a2f4",
+      "package-lock.json": "e7ffc56d8eed83ba44f18d55627f19bbfca71ac4"
+    }
+  },
+  "prior_diagnostics": [
+    {
+      "batch": "A",
+      "id": "identity-red",
+      "source_sha": "8ff28b668607dc2430c9002a7c4bebd035a886f0",
+      "cwd": "apps/desktop/src-tauri",
+      "command": "cargo test --offline --locked -- updates::tests::v9_recovery_only_archives_a_confirmed_settlement_and_keeps_later_writes --test-threads=1",
+      "exit_code": 101,
+      "source_note": "Old #45 production code, with the new missing-identity same-second assertion applied locally before the fix. Not a clean old-head run.",
+      "result": "0 passed, 1 failed at `missing identity at same second`. After fixing the condition this test passes in A and D."
+    }
+  ],
+  "coverage": {
+    "rejection": "Same second and later without identity, empty or differing identity, wrong outcome/version, older receipt and missing DB. Check state, marker, DB or its absence, source snapshot, complete archived files and absence of history. An additional pending recovery test compares pending state, marker, failed DB and changed file.",
+    "success": "Matching new archive at the same second preserves later writes. Synthetic pre-v10 shape with SQLite 9 and no migration or identity rejects stale time, accepts a valid receipt and upgrades. Missing identity at version 10 fails even with the old marker."
+  },
+  "local_runs": [
+    {
+      "batch": "A",
+      "id": "recovery",
+      "source_sha": "b2c2891eae9329ba09c37a5b16022964a3f52398",
+      "cwd": "apps/desktop/src-tauri",
+      "command": "cargo test --offline --locked -- updates::tests:: session_lifecycle:: store::tests:: --test-threads=1",
+      "exit_code": 0,
+      "result": "58 passed, 0 failed, 0 ignored, 316 filtered out"
+    },
+    {
+      "batch": "A",
+      "id": "macbin",
+      "source_sha": "b2c2891eae9329ba09c37a5b16022964a3f52398",
+      "cwd": "apps/desktop/src-tauri",
+      "command": "cargo build --locked --offline --bin Libravion",
+      "exit_code": 0,
+      "result": "macOS arm64 dev binary, 21 warnings"
+    },
+    {
+      "batch": "D",
+      "id": "typecheck",
+      "source_sha": "1c156cddae1cb76d64dbeb5e49641c56ae0e75e4",
+      "cwd": ".",
+      "command": "npm run typecheck",
+      "exit_code": 0,
+      "result": "TypeScript passed"
+    },
+    {
+      "batch": "D",
+      "id": "build",
+      "source_sha": "1c156cddae1cb76d64dbeb5e49641c56ae0e75e4",
+      "cwd": ".",
+      "command": "npm run build",
+      "exit_code": 0,
+      "result": "Vite built 1765 modules"
+    },
+    {
+      "batch": "D",
+      "id": "frontend",
+      "source_sha": "1c156cddae1cb76d64dbeb5e49641c56ae0e75e4",
+      "cwd": ".",
+      "command": "node --test --test-concurrency=1 apps/desktop/test/release-policy.test.mjs apps/desktop/test/desktop-no-provider.test.mjs apps/desktop/test/stable-s01-ws03b-design-shell.test.mjs",
+      "exit_code": 0,
+      "result": "21 passed, 0 failed, 0 skipped"
+    },
+    {
+      "batch": "D",
+      "id": "rust",
+      "source_sha": "1c156cddae1cb76d64dbeb5e49641c56ae0e75e4",
+      "cwd": "apps/desktop/src-tauri",
+      "command": "cargo test --offline --locked -- updates::tests:: session_lifecycle:: store::tests:: --test-threads=1",
+      "exit_code": 0,
+      "result": "58 passed, 0 failed, 0 ignored, 316 filtered out"
+    },
+    {
+      "batch": "D",
+      "id": "identity",
+      "source_sha": "1c156cddae1cb76d64dbeb5e49641c56ae0e75e4",
+      "cwd": "apps/desktop/src-tauri",
+      "command": "cargo test --offline --locked -- updates::tests::v9_recovery_only_archives updates::tests::only_a_pre_v10_settlement updates::tests::legacy_swapped_marker updates::tests::v9_recovery_rejects_changed --test-threads=1",
+      "exit_code": 0,
+      "result": "4 passed, 0 failed, 0 ignored, 370 filtered out. Subset of D rust."
+    },
+    {
+      "batch": "D",
+      "id": "macbin",
+      "source_sha": "1c156cddae1cb76d64dbeb5e49641c56ae0e75e4",
+      "cwd": "apps/desktop/src-tauri",
+      "command": "cargo build --locked --offline --bin Libravion",
+      "exit_code": 0,
+      "result": "macOS arm64 dev binary, 21 warnings"
+    },
+    {
+      "batch": "D",
+      "id": "macfile",
+      "source_sha": "1c156cddae1cb76d64dbeb5e49641c56ae0e75e4",
+      "cwd": "apps/desktop/src-tauri",
+      "command": "file \"$CARGO_TARGET_DIR/debug/Libravion\" && LC_ALL=C grep -aFq \"$LIBRAVION_BUILD_SHA\" \"$CARGO_TARGET_DIR/debug/Libravion\"",
+      "exit_code": 0,
+      "result": "Mach-O 64-bit executable arm64, embedded source SHA matched"
+    },
+    {
+      "batch": "D",
+      "id": "smoke",
+      "source_sha": "1c156cddae1cb76d64dbeb5e49641c56ae0e75e4",
+      "cwd": "apps/desktop/src-tauri",
+      "command": "python3 ../scripts/stage02-macos-smoke.py",
+      "exit_code": 0,
+      "result": "3 isolated hidden Tauri launches, selection and SQLite checks passed in every round, no provider or authorization start"
+    }
+  ],
+  "native_smoke": [
+    {
+      "round": 1,
+      "exit_code": 0,
+      "checks": "OK-desktop,selection,private,history,offline,offlineDraft,trigger,openSearch,searchFocus,cancelSearch,search,dialog,filter,ime,jump,isolated,activity,locate,draft,close,manage,owner,move,moved,again,archive,confirm,archived",
+      "starts": {
+        "agyUsage": 0,
+        "antigravity": 0,
+        "authFlow": 0,
+        "codex": 0,
+        "cursorAgent": 0,
+        "dsh": 0,
+        "minimaxCode": 0
+      }
+    },
+    {
+      "round": 2,
+      "exit_code": 0,
+      "checks": "OK-desktop,narrow,archives,restore,restored,noSavedDraft,dark,narrowActivity,pane,threePanes,escape,theme,light,dock,settings,accounts,cards,separate,noRun,fit",
+      "starts": {
+        "agyUsage": 0,
+        "antigravity": 0,
+        "authFlow": 0,
+        "codex": 0,
+        "cursorAgent": 0,
+        "dsh": 0,
+        "minimaxCode": 0
+      }
+    },
+    {
+      "round": 3,
+      "exit_code": 0,
+      "checks": "OK-desktop,reopened,selected,clean,wide",
+      "starts": {
+        "agyUsage": 0,
+        "antigravity": 0,
+        "authFlow": 0,
+        "codex": 0,
+        "cursorAgent": 0,
+        "dsh": 0,
+        "minimaxCode": 0
+      }
+    }
+  ],
+  "reuse": {
+    "ref": "https://github.com/waynewayne893/Libravion/issues/38#issuecomment-8092609935",
+    "scope": "Previous #48 Linux frontend 365/365, zero skipped. Unchanged frontend and fixtures. No new independent result claimed."
+  },
+  "limitations": [
+    "Implementation verification only. Asuka and Human decisions pending.",
+    "Instrumented test crate in an isolated hidden WebView. No normal user window, real account, provider, installer, physical power loss or Windows rerun.",
+    "AUTH-B3 REJECTED, AUTH-B4-T1A HOLD. Cross-stage work is separate."
+  ]
+}

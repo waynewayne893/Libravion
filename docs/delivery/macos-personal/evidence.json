@@ -1,0 +1,180 @@
+{
+  "schema_version": 1,
+  "task_id": "waynewayne893/Libravion#49",
+  "stage": "macOS delivery",
+  "attempt": 1,
+  "input_commit_sha": "b33f7540ec3ff43b2e1acf175319c10b58fbd375",
+  "candidate_commit_sha": "5aad609520b8f08adbe77d71a8f864b40ffe62be",
+  "candidate_tree": "b295a8c69926e48a7116211c123f85d26cd16415",
+  "run_inputs": {
+    "task": "LIBRAVION-MACOS-PERSONAL-DELIVERY-001",
+    "branch": "kody1126/Libravion:collab/macos-personal-delivery-001",
+    "windows_ref": "v0.2.0-preview.4",
+    "windows_sha": "154531891f9315f202c07b4da9b678766adb4a6d",
+    "platform": "macOS arm64",
+    "build": "release",
+    "version": "0.2.0-preview.4",
+    "bundle_version": 282,
+    "app_identifier": "com.libravion.desktop.personal",
+    "locked_deps": true,
+    "release_tests_no_provider": true,
+    "first_use_fixture": "fresh private profile, B1 explicitly vetoed, abort on provider start",
+    "live_model_requests": 0,
+    "account_login": false,
+    "other_agents_started": false,
+    "live_github_mcp_tests": false,
+    "gatekeeper": "assessments enabled",
+    "public_release": false,
+    "hosted_ci": false,
+    "previous_local_application_preserved": true,
+    "unauthorized_gates_unchanged": [
+      "B2",
+      "PTY",
+      "Stage 03–05",
+      "AUTH-B3 REJECTED",
+      "AUTH-B4-T1A HOLD"
+    ]
+  },
+  "executor": "Kody · local Apple Silicon / Codex",
+  "authorization": {
+    "level": "R2",
+    "scope": "本任务的独立工作树、个人 Fork 分支、#49 回执、可逆本机安装与离线验证。Human 另行确认无脚本依赖安装器与一次全新隔离目录的固定 Codex 只读探针。未授权真实发送、其他登录、系统安全豁免、合并或发布。",
+    "ref": "https://github.com/waynewayne893/Libravion/issues/49#issuecomment-8099938454"
+  },
+  "criteria_ref": "https://github.com/waynewayne893/Libravion/issues/49#issuecomment-8099938454",
+  "runs": [
+    {
+      "provider": "local-macos-arm64",
+      "id": null,
+      "url": "https://github.com/kody1126/Libravion/blob/collab/macos-personal-delivery-001/docs/delivery/macos-personal/checks.log"
+    }
+  ],
+  "run_note": "Local commands have no hosted run ID. The issue receipt pins the evidence commit. Download individual raw files for SHA-256 comparisons.",
+  "artifacts": [
+    {
+      "url": "https://github.com/kody1126/Libravion/blob/collab/macos-personal-delivery-001/docs/delivery/macos-personal/BUILD-RECEIPT.md",
+      "sha256": "15284e76d5d7bc50249fa5f569e07ee4b9948450a66ad6d751774ac62ff7f074"
+    },
+    {
+      "url": "https://github.com/kody1126/Libravion/blob/collab/macos-personal-delivery-001/docs/delivery/macos-personal/KNOWN-LIMITATIONS.md",
+      "sha256": "4ab1f2e06ac0be56dcf60f5984092d3b3f3b3d2132abadb3691136dd48488c06"
+    },
+    {
+      "url": "https://github.com/kody1126/Libravion/blob/collab/macos-personal-delivery-001/docs/delivery/macos-personal/RELEASE-NOTES.md",
+      "sha256": "9f38fe55cb2c915c95b00fad53506ec4a519a70fe5fc09270d1dd5fd2ecf0ba3"
+    },
+    {
+      "url": "https://github.com/kody1126/Libravion/blob/collab/macos-personal-delivery-001/docs/delivery/macos-personal/SHA256SUMS.txt",
+      "sha256": "0d9d52da5cf7675ec31b973f3e19bc9736fd1cf11f5030813ae89a10e7d87c12"
+    },
+    {
+      "url": "https://github.com/kody1126/Libravion/blob/collab/macos-personal-delivery-001/docs/delivery/macos-personal/WINDOWS-MACOS-FEATURE-PARITY.md",
+      "sha256": "7de4554669c87fee8cbd14879ffa8e8048d7b1b3824234f1ca31d1f4c78b3d38"
+    },
+    {
+      "url": "https://github.com/kody1126/Libravion/blob/collab/macos-personal-delivery-001/docs/delivery/macos-personal/changes.tsv",
+      "sha256": "3383974776cc0a95c5cfe013e069fcc25139266f65b0dd5683085255f38cd4e0"
+    },
+    {
+      "url": "https://github.com/kody1126/Libravion/blob/collab/macos-personal-delivery-001/docs/delivery/macos-personal/checks.log",
+      "sha256": "cf8a1df81e0df75907e562732856cb9db9b1fe17b252fce06637a6e96dc3f981"
+    }
+  ],
+  "local_artifacts": [
+    {
+      "name": "Libravion-macOS-arm64.dmg",
+      "bytes": 184079852,
+      "sha256": "f9598a414d981321b02fca7fbccdc896707f64c96781d5b50c60b89c5b68c766"
+    },
+    {
+      "name": "Libravion-Codex-0.179.0-arm64.pkg",
+      "bytes": 175898793,
+      "sha256": "40b3be8fc6856af6c636d97a39ace43fcb347af22d5551205156d69e34152fe9"
+    },
+    {
+      "name": "Libravion.app/Contents/MacOS/Libravion",
+      "bytes": 18312224,
+      "sha256": "1c910dc3cd786927dc649ff04295638d02de09ab3c8eb5947943a0857ac93507"
+    }
+  ],
+  "evidence": {
+    "checks": "checks.log",
+    "scope": "WINDOWS-MACOS-FEATURE-PARITY.md",
+    "commands": "BUILD-RECEIPT.md",
+    "file_list": "changes.tsv",
+    "public_artifact_note": "No binaries, raw private inventory, or user databases on GitHub.",
+    "process": {
+      "authorized_probe_count": 1,
+      "probe_source_record": "9135729a965540304316e5995cc30b3626acb5d0",
+      "probe_when": "uncommitted working tree before first candidate commit",
+      "repeated_on_final": false,
+      "version": "0.179.0",
+      "models_reported": 12,
+      "account_in_fresh_directory": "signed_out",
+      "initialized": true,
+      "turns_sent": 0,
+      "tree_confirmed": false,
+      "process_group": "EMPTY_OBSERVED",
+      "residuals": "unknown"
+    },
+    "tests": {
+      "rust": {
+        "passed": 624,
+        "failed": 0,
+        "ignored": 6
+      },
+      "separately_run_ignored_on_candidate": [
+        "mac_environment::tests::mac_local_inventory_read_only",
+        "project_folder::tests::macos_explicit_local_git_project_reopens_in_scratch_workspace"
+      ],
+      "frontend": {
+        "passed": 402,
+        "failed": 0
+      },
+      "desktop_config": {
+        "passed": 3,
+        "failed": 0
+      },
+      "instrumented_native_rounds": 3,
+      "first_use_guarded_runs": 1,
+      "installed_release_launches_scratch": 2,
+      "personal_first_install_sha": "e8400f9c81435c833546de700498aaebc2aa69d6",
+      "windows": "x86_64-pc-windows-gnullvm cargo check only"
+    },
+    "exit_codes": {
+      "codex-package-native": 0,
+      "b1-pinned-probe": 0,
+      "install-e8400f9c": 0,
+      "installed-e8400f9c": 0,
+      "release-5aad609520": 1,
+      "release-native-5aad609520": 0,
+      "frontend-5aad609520": 0,
+      "rust-5aad609520": 0,
+      "inventory-5aad609520": 0,
+      "project-5aad609520": 0,
+      "win-cross-5aad609520": 0,
+      "ui-offline-5aad609520": 0,
+      "account-panel-5aad609520": 0,
+      "verify-dmg-5aad609520": 0,
+      "scratch-5aad609520": 0,
+      "idle-5aad609520": 0,
+      "exchange-5aad609520": 0,
+      "installed-5aad609520": 0
+    },
+    "initial_failure": "Sandbox rejected official package signature check, no release artifact. Host verification succeeded with identical trust checks and inputs in a new directory."
+  },
+  "status": {
+    "execution": "blocked",
+    "review": "pending",
+    "acceptance": "pending"
+  },
+  "goal_status": "BLOCKED",
+  "review_ref": null,
+  "acceptance_ref": null,
+  "failure": {
+    "reason": "Windows ACP candidates lack admitted macOS process control, authentication and account evidence. No trusted Darwin update release, Google desktop client or notarized distribution. Real interaction acceptance remains with Human.",
+    "evidence_url": "https://github.com/kody1126/Libravion/blob/collab/macos-personal-delivery-001/docs/delivery/macos-personal/KNOWN-LIMITATIONS.md",
+    "last_known_state": "ARM64 release installed, verified under NO_PROVIDER with fresh temporary data. No live model requests or changes to pre-existing user data. No application or provider test still running.",
+    "takeover_owner": "Kody for engineering after prerequisites, Asuka for independent review, Human for account consent and live acceptance."
+  }
+}

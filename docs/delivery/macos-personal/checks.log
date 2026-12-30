@@ -1,0 +1,164 @@
+# Local verification excerpts, UTC 2026-12-26. Local output only, no hosted CI.
+# Input b33f7540ec3ff43b2e1acf175319c10b58fbd375
+# Release 5aad609520b8f08adbe77d71a8f864b40ffe62be tree b295a8c69926e48a7116211c123f85d26cd16415
+# Earlier entries: dependency preparation, single authorized read-only probe on pre-9135729 commit workspace,
+# and original first-install e8400f9c. New installation verified in a clean temporary workspace.
+# The test runner starts nested processes. Only the final top-level Rust result is counted.
+
+[codex-package-native] exit=0
+Verified arm64, version, package, signer and leaf 0.179.0 1ed1b8653bf4d8e79bdc49d8596ae20e0c99a89fb62b70ed70c5240c99c34225
+Verified arm64, version, package, signer and leaf 0.179.0 1ed1b8653bf4d8e79bdc49d8596ae20e0c99a89fb62b70ed70c5240c99c34225
+Local installer only, not notarized 40b3be8fc6856af6c636d97a39ace43fcb347af22d5551205156d69e34152fe9
+
+[b1-pinned-probe] exit=0
+warning: `libravion` (bin "Libravion" test) generated 36 warnings (run `cargo fix --bin "Libravion" -p libravion --tests` to apply 1 suggestion)
+    Finished `test` profile [unoptimized] target(s) in 0.33s
+test native::tests::mac_live_b1_official_0179_strict_chat_probe ... legacy_runtime=NotFound isolated_cwd=verified fresh_account=signed_out
+exclusive_codex_home_isolated=true
+models_count=12
+audit_chat_config=passed
+close_exit=treeConfirmed:false,pgrpState:EMPTY_OBSERVED,residuals:unknown
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 622 filtered out; finished in 4.30s
+
+[install-e8400f9c] exit=0
+assessments enabled
+DMG_READ_ONLY=true ARM64=true APP_SEAL=true PKG_PIN=true COMMIT=e8400f9c81435c833546de700498aaebc2aa69d6
+INSTALLED /Applications/Libravion.app ALL_FILES_MATCH=true
+
+[installed-e8400f9c] exit=0
+launch=1 mode=first-install ready=true normal_exit=true stable_database=true schema=10 quick_check=ok provider_directory=absent
+launch=2 mode=first-install ready=true normal_exit=true stable_database=true schema=10 quick_check=ok provider_directory=absent
+
+[release-5aad609520] exit=1
+Sandbox verification stopped at the pinned dependency code signature. No package created.
+Retried outside the sandbox using the same trust requirement and a new empty output path.
+
+[release-native-5aad609520] exit=0
+CLEAN_SOURCE=5aad609520b8f08adbe77d71a8f864b40ffe62be
+Verified arm64, version, package, signer and leaf 0.179.0 1ed1b8653bf4d8e79bdc49d8596ae20e0c99a89fb62b70ed70c5240c99c34225
+✓ 1771 modules transformed.
+✓ built in 1.15s
+warning: `libravion` (bin "Libravion") generated 83 warnings (run `cargo fix --bin "Libravion" -p libravion` to apply 3 suggestions)
+    Finished `release` profile [optimized] target(s) in 24.05s
+ARCH=arm64 SYSTEM_LINKS=17
+VERSION=0.2.0-preview.4 COMMIT=5aad609520b8f08adbe77d71a8f864b40ffe62be EXECUTABLE_SHA256=1c910dc3cd786927dc649ff04295638d02de09ab3c8eb5947943a0857ac93507
+DMG_SHA256=f9598a414d981321b02fca7fbccdc896707f64c96781d5b50c60b89c5b68c766
+
+[frontend-5aad609520] exit=0
+✔ the offline fixture is long, unbroken and carries nothing from a real machine (0.695708ms)
+✔ macOS worktree declarations preserve POSIX paths without granting file access (0.337916ms)
+✔ only the exact idle Codex snapshot can be renamed and a receipt must confirm the new title (0.40925ms)
+✔ renaming a different session preserves selected draft and prevents IME submission and duplicate clicks (70.225333ms)
+✔ a stale rename reads back once and cannot overwrite another session or retry on its own (18.713083ms)
+✔ B1 first message keeps the correct receipt and draft: stream (22.907375ms)
+✔ B1 first message keeps the correct receipt and draft: login (14.681167ms)
+✔ B1 first message keeps the correct receipt and draft: lost (12.05075ms)
+ℹ tests 402
+ℹ pass 402
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 8049.511458
+ℹ tests 3
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 59.587292
+
+[rust-5aad609520] exit=0
+warning: `libravion` (bin "Libravion" test) generated 36 warnings (run `cargo fix --bin "Libravion" -p libravion --tests` to apply 1 suggestion)
+    Finished `test` profile [unoptimized] target(s) in 16.98s
+test agent_adapter::dsh_acp::tests::actual_windows_install_probe_uses_read_only_asar ... ignored, requires the local installed DeepSeek Harness; run explicitly for F01 evidence
+test github_mcp::tests::binding_defaults_to_disabled_and_manual_enable_is_reversible ... ok
+test github_mcp::tests::binding_persists_and_a_v8_workspace_migrates_to_v9_disabled ... ok
+test github_mcp::tests::live_github_mcp_list_issues_reads_bound_repository ... ignored, requires a local gh auth login and network access to the official GitHub MCP endpoint
+test github_mcp::tests::live_github_mcp_reads_repository_pull_requests_branches_and_commits ... ignored, requires a local gh auth login and network access to the official GitHub MCP endpoint
+test github_mcp::tests::new_readonly_tools_reject_out_of_scope_arguments_and_repository_mismatch ... ok
+test mac_desktop::tests::finder_requires_private_consent_and_defers_to_operator_veto ... ok
+test mac_desktop::tests::mac_profile_lock_consent_reopen_and_redirect_guards ... ok
+test mac_environment::tests::mac_inventory_display_only_no_scripts_no_content_no_paths ... ok
+test mac_environment::tests::mac_local_inventory_read_only ... ignored, requires local installation metadata, never launches any agent
+test native::chat::tests::mac_b1_checked_send_uses_isolated_cwd_and_preserves_receipts ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 629 filtered out; finished in 1.79s
+test native::chat::tests::mac_b1_empty_observed_releases_registry ... ok
+test native::chat::tests::mac_b1_initialization_failure_retains_residual_and_unknown ... ok
+test native::chat::tests::mac_b1_residual_and_unknown_survive_close_and_maintenance ... ok
+test native::tests::mac_b1_chat_shutdown_emits_honest_non_tree_exit_and_stop_unknown ... ok
+test native::tests::mac_b1_discover_rejects_env_and_non_pinned_paths ... ok
+test native::tests::mac_b1_gate_keeps_default_offline_b2_closed_and_honors_no_provider ... ok
+test native::tests::mac_live_b1_official_0179_strict_chat_probe ... ignored, uses real local pinned codex-cli 0.179.0 package
+test native_preview::tests::mac_inventory_does_not_admit_preview_processes ... ok
+test project_folder::tests::macos_binding_persists_volume_uuid_and_inode_across_reopen ... ok
+test project_folder::tests::macos_explicit_local_git_project_reopens_in_scratch_workspace ... ignored, reads metadata for an explicitly selected local Git project
+test project_folder::tests::macos_identity_uses_volume_uuid_and_inode ... ok
+test project_folder::tests::macos_verify_directory_rejects_symlink_and_replaced_directory ... ok
+test project_folder_git::mac::tests::mac_git_pins_branch_and_rejects_detours ... ok
+test session_lifecycle::tests::both_rename_formats_refuse_locked_sessions ... ok
+test session_lifecycle::tests::rename_preserves_selection_history_and_owner_and_rejects_stale_edits ... ok
+test updates::tests::mac_update_never_uses_windows_or_unbound_digest ... ok
+test result: ok. 624 passed; 0 failed; 6 ignored; 0 measured; 0 filtered out; finished in 354.18s
+
+[inventory-5aad609520] exit=0
+warning: `libravion` (bin "Libravion" test) generated 36 warnings (run `cargo fix --bin "Libravion" -p libravion --tests` to apply 1 suggestion)
+    Finished `test` profile [unoptimized] target(s) in 9.01s
+test mac_environment::tests::mac_local_inventory_read_only ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 629 filtered out; finished in 1.49s
+
+[project-5aad609520] exit=0
+warning: `libravion` (bin "Libravion" test) generated 36 warnings (run `cargo fix --bin "Libravion" -p libravion --tests` to apply 1 suggestion)
+    Finished `test` profile [unoptimized] target(s) in 0.19s
+test project_folder::tests::macos_explicit_local_git_project_reopens_in_scratch_workspace ... bound_project_reopened=true git_head_matched=true
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 629 filtered out; finished in 0.01s
+
+[win-cross-5aad609520] exit=0
+warning: `libravion` (bin "Libravion") generated 23 warnings (run `cargo fix --bin "Libravion" -p libravion` to apply 2 suggestions)
+    Finished `dev` profile [unoptimized] target(s) in 4.66s
+
+[ui-offline-5aad609520] exit=0
+warning: `libravion` (bin "Stage02OfflineSmoke") generated 83 warnings (run `cargo fix --bin "Stage02OfflineSmoke" -p libravion` to apply 3 suggestions)
+    Finished `dev` profile [unoptimized] target(s) in 6.84s
+round 1 exit 0 S02_RESULT=OK-desktop,selection,private,history,offline,offlineDraft,trigger,openSearch,searchFocus,cancelSearch,search,dialog,filter,ime,jump,isolated,activity,locate,draft,close,manage,owner,move,moved,again,archive,confirm,archived providerStarts [{'agyUsage': 0, 'antigravity': 0, 'authFlow': 0, 'codex': 0, 'cursorAgent': 0, 'dsh': 0, 'minimaxCode': 0}]
+ledger, selection and integrity checks passed
+round 2 exit 0 S02_RESULT=OK-desktop,narrow,archives,restore,restored,noSavedDraft,edit,rename,title,imeTitle,renamed,dark,narrowActivity,pane,threePanes,escape,theme,light,dock,settings,accounts,cards,separate,noRun,fit providerStarts [{'agyUsage': 0, 'antigravity': 0, 'authFlow': 0, 'codex': 0, 'cursorAgent': 0, 'dsh': 0, 'minimaxCode': 0}]
+ledger, selection and integrity checks passed
+round 3 exit 0 S02_RESULT=OK-desktop,reopened,selected,clean,wide providerStarts [{'agyUsage': 0, 'antigravity': 0, 'authFlow': 0, 'codex': 0, 'cursorAgent': 0, 'dsh': 0, 'minimaxCode': 0}]
+ledger, selection and integrity checks passed
+
+[account-panel-5aad609520] exit=0
+warning: `libravion` (bin "Stage02OfflineSmoke") generated 88 warnings (run `cargo fix --bin "Stage02OfflineSmoke" -p libravion` to apply 4 suggestions)
+    Finished `dev` profile [unoptimized] target(s) in 6.41s
+exit 0 S02_RESULT=OK-desktop,accounts,verified,consent,cards,noRun,fit,inspect,repeat providerStarts [{'agyUsage': 0, 'antigravity': 0, 'authFlow': 0, 'codex': 0, 'cursorAgent': 0, 'dsh': 0, 'minimaxCode': 0}]
+fresh profile, no consent and no provider directory confirmed
+
+[verify-dmg-5aad609520] exit=0
+assessments enabled
+DMG_READ_ONLY=true ARM64=true APP_SEAL=true PKG_PIN=true COMMIT=5aad609520b8f08adbe77d71a8f864b40ffe62be
+
+[scratch-5aad609520] exit=0
+launch=1 mode=scratch ready=true normal_exit=true stable_database=true schema=10 quick_check=ok provider_directory=absent
+launch=2 mode=scratch ready=true normal_exit=true stable_database=true schema=10 quick_check=ok provider_directory=absent
+
+[idle-5aad609520] exit=0
+launch_services_idle=true
+prior_pinned=true incoming_pinned=true
+
+[exchange-5aad609520] exit=0
+launch_services_idle=true
+launch_services_idle=true
+APPLICATIONS_EXCHANGE=verified COMMIT=5aad609520b8f08adbe77d71a8f864b40ffe62be PREVIOUS_RETAINED=e8400f9c81435c833546de700498aaebc2aa69d6
+PROFILE_IDLE_LOCK=true ALL_FILES_MATCH=true DATABASE_ACCESSED=false
+
+[installed-5aad609520] exit=0
+launch=1 mode=scratch ready=true normal_exit=true stable_database=true schema=10 quick_check=ok provider_directory=absent
+launch=2 mode=scratch ready=true normal_exit=true stable_database=true schema=10 quick_check=ok provider_directory=absent
+
+[remote] git push and ls-remote, exit=0
+5aad609520b8f08adbe77d71a8f864b40ffe62be	refs/heads/collab/macos-personal-delivery-001
+GitHub compare: 4 ahead, 0 behind, 46 files, +2683 -119. All names, statuses and counts match.
+[official-refs] ls-remote exit=0
+b33f7540ec3ff43b2e1acf175319c10b58fbd375	refs/heads/integration/personal-mvp-s01-s02
+264eb751261572f1065780100e576ccc5cc116b0	refs/heads/main
+154531891f9315f202c07b4da9b678766adb4a6d	refs/tags/v0.2.0-preview.4

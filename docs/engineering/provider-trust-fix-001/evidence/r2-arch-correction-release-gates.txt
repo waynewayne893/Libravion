@@ -1,0 +1,71 @@
+# r2-arch-correction-release-gates.txt (sanitized)
+# Task: LIBRAVION-ENG-MAC-001 / PROVIDER-R2-LIFECYCLE-001 / Issue #32 (8068591149)
+# Branch: agy/macos-provider-r2-arch-correction-001
+# Code SHA: 12f6a074e0c0c5436d910559a1ee355c8527a6eb
+# Preserved Base: 22b8b43e4d1df266ddaca3f061268a43f419e17e (Grok audit 3ddf45c676d69181736e81c3a319f530e7928488)
+# Host: aarch64-apple-darwin, offline cargo (--offline --locked)
+
+[TARGETED r2_arch_]
+cmd: cargo test --offline --locked r2_arch_ -- --quiet
+result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 483 filtered out; finished in 0.60s
+
+[TARGETED r2_c1_]
+cmd: cargo test --offline --locked r2_c1_ -- --quiet
+result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 479 filtered out; finished in 0.80s
+
+[MUTATION M-A1]
+change: disable approval check in HostToolBroker::execute (RunApprovedShell)
+cmd: cargo test --offline --locked r2_arch_prototype_p2a_ -- --quiet
+rc: 101
+result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 490 filtered out; finished in 0.27s
+killed: native::chat::arch_eval::r2_arch_prototype_p2a_control_execution_split_isolates_home_and_allows_approved_tool
+
+[MUTATION M-A2]
+change: return complete_tree_proven: true for non-VM macOS tiers in evaluate_mac_stop_verdict
+cmd: cargo test --offline --locked r2_arch_honest_stop_verdict_ -- --quiet
+rc: 101
+result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 490 filtered out; finished in 0.00s
+killed: native::chat::arch_eval::r2_arch_honest_stop_verdict_and_crash_recovery_contract_for_engineering_personal_mode
+
+[RESTORED r2_arch_]
+cmd: cargo test --offline --locked r2_arch_ -- --quiet
+rc: 0
+result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 483 filtered out; finished in 0.54s
+
+[FULL RUST REGRESSION]
+cmd: cargo test --offline --locked -- --quiet
+rc: 0
+time_total: 100.15s
+running: 491 tests
+result: ok. 488 passed; 0 failed; 3 ignored; 0 measured; 0 filtered out; finished in 99.75s
+
+[G-1 DEFAULT RELEASE BUILD]
+cmd: cargo build --release --offline --locked --bin Libravion
+rc: 0 (35.10s)
+file: Mach-O 64-bit executable arm64
+bytes: 11610320
+sha256: 20086afe5049eec6103e2e4b0de2c5f5921be857ed4a7f6e6758b91aca525196
+
+[G-2 BYTE-LEVEL RELEASE SCAN]
+scanned_tokens: 34 (13 diagnostic + 8 B-1 lifecycle + 7 C-1 containment + 6 A-1 arch_eval)
+diag_tokens: --h1-probe, --h2-auth, --h3-approve, --h3-account, --recover, --codex-state, H1_PROBE_DONE, H2_AUTH_DONE, H3_APPROVE_DONE, H3_ACCOUNT_DONE, RECOVERY_PROBE_DONE, h3-human:, h3-approval-archive-v1
+b1_tokens: ObservationKind, CompletenessEstablished, lifecycle_probe, b1_ui_fixture, LIBRAVION_B1_SANDBOX, r2_b1_, r2_b2_, r2_b3_
+c1_tokens: ZeroForkSessionLock, ObserveOnlySessionLock, ContainedChild, containment_to_close_evidence, r2_c1_, zombie_pgrp_members, post_launch_exec_observed
+a1_tokens: arch_eval, HostToolBroker, ExecutionTier, PgrpConfirmedResidualsUnknown, evaluate_mac_stop_verdict, r2_arch_
+result: G2_SCANNED=34 TOTAL_VIOLATIONS=0 HITS=[]
+
+[G-3 RELEASE + --cfg h1_handshake_probe]
+cmd: RUSTFLAGS='--cfg h1_handshake_probe' cargo build --release --offline --locked --bin Libravion
+rc: 101 (29.64s)
+result: error: could not compile `libravion` (bin "Libravion") due to 1 previous error; 4 warnings emitted
+
+[G-4 DEBUG + --cfg h1_handshake_probe (BUILD ONLY, NEVER EXECUTED)]
+cmd: RUSTFLAGS='--cfg h1_handshake_probe' cargo build --offline --locked --bin Libravion
+rc: 0 (21.20s)
+bytes: 7963352
+sha256: 4197af4fbb56032abd7d96aca36027c8e689004041701edc69675c06bbc17ecd
+
+[UNVERIFIED]
+real_codex_0179_runtime_compat: "not measured"
+auth_b3_containment_compat: NOT authorized / NOT executed (recommended REJECT)
+auth_b4_engineering_compat: proposal only / NOT authorized / NOT executed

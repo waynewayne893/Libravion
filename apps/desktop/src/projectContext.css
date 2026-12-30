@@ -1,0 +1,223 @@
+.pc-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+.pc-control .pc-open, .pc-dialog button {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 9px;
+  min-height: 30px;
+  line-height: 1.35;
+  font-size: var(--lr-type-12);
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  white-space: nowrap;
+}
+
+.pc-control .pc-detach {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  justify-content: center;
+  min-height: 30px;
+  line-height: 1.35;
+  font-size: var(--lr-type-12);
+  color: var(--ink);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  white-space: nowrap;
+  border-color: transparent;
+  padding: 4px 6px;
+  background: transparent;
+}
+.pc-control .pc-open { flex-shrink: 0; }
+
+.pc-control :is(.pc-open, .pc-detach, button):not(:disabled):hover { background: var(--hover); }
+.pc-dialog button:disabled { cursor: default; opacity: .58; }
+.pc-dialog button.primary:not(:disabled) {
+  background: var(--brand-primary);
+  color: var(--lr-text-on-brand);
+  border-color: var(--brand-primary);
+}
+.pc-dialog button.primary:not(:disabled):hover { background: var(--brand-primary-hover); }
+.pc-dialog button.pc-danger { color: var(--danger); }
+.pc-dialog {
+  padding: 0;
+  margin: auto;
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  width: min(640px, calc(100vw - 36px));
+  max-width: none;
+  white-space: normal;
+  text-align: start;
+  font: var(--lr-type-13)/1.6 var(--font-sans);
+  overflow: hidden;
+}
+.pc-dialog::backdrop { background: var(--lr-surface-scrim); }
+.pc-dialog .pc-shell {
+  display: flex;
+  flex-direction: column;
+  max-height: min(760px, calc(100dvh - 52px));
+}
+.pc-dialog .pc-head, .pc-dialog .pc-foot, .pc-actions, .pc-metadata {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pc-dialog .pc-head, .pc-dialog .pc-foot {
+  padding: 12px 16px;
+  flex: 0 0 auto;
+}
+.pc-dialog .pc-head { border-bottom: 1px solid var(--line); }
+.pc-dialog .pc-foot {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  border-top: 1px solid var(--line);
+}
+.pc-dialog .pc-head bdi {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--sub);
+}
+.pc-dialog h2 { margin: 0; font-size: var(--lr-type-15); font-weight: 600; }
+.pc-dialog p { margin: 0; color: var(--sub); }
+.pc-pane {
+  padding: 16px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  min-height: 0;
+}
+.pc-pane > * + * { margin-top: 12px; }
+.pc-actions, .pc-metadata, .pc-row-tools { flex-wrap: wrap; }
+.pc-field, .pc-empty, .pc-removed { display: grid; gap: 6px; }
+.pc-empty {
+  padding: 26px 20px;
+  text-align: center;
+  border-radius: var(--radius-lg);
+  background: var(--inset);
+}
+.pc-empty span, .pc-dialog small, .pc-metadata { font-size: var(--lr-type-12); color: var(--sub); }
+.pc-dialog .pc-foot small { flex: 1 1 156px; }
+.pc-dialog .pc-actions input[type="number"],
+.pc-dialog .pc-field :is(select, textarea), .pc-dialog .pc-actions select {
+  padding: 8px 10px;
+  color: var(--ink);
+  border-radius: var(--radius-md);
+  background: var(--inset);
+  border: 1px solid var(--border);
+  font: inherit;
+  max-width: 100%;
+  min-width: 0;
+  resize: none;
+  box-sizing: border-box;
+}
+.pc-dialog .pc-field :is(select, textarea) { width: 100%; }
+.pc-dialog .pc-actions select { width: auto; }
+.pc-dialog .pc-actions input[type="number"] { width: 8em; user-select: text; }
+.pc-dialog .pc-file-lines { max-height: 14em; overflow: auto; }
+.pc-dialog textarea { user-select: text; }
+.pc-row, .pc-preview {
+  border: 1px solid var(--border);
+  background: var(--inset);
+  border-radius: var(--radius-md);
+  padding: 12px;
+}
+.pc-checked { background: var(--selected); border-color: var(--brand-border-focus); }
+.pc-select { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
+.pc-select input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 15px;
+  margin: 3px 0 0;
+  padding: 0;
+  accent-color: var(--brand-primary);
+}
+.pc-entry { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pc-metadata strong { font-size: var(--lr-type-13); color: var(--ink); }
+.pc-metadata time { margin-inline-start: auto; }
+.pc-row-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  justify-content: flex-end;
+  margin-top: 4px;
+}
+.pc-body, .pc-dialog .pc-preview {
+  color: var(--ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+  user-select: text;
+}
+.pc-body { margin: 6px 0; }
+.pc-dialog .pc-preview { margin-bottom: 0; }
+.pc-files {
+  display: grid;
+  gap: 6px;
+  padding-block: 10px;
+  border-block: 1px solid var(--line);
+}
+.pc-files small, .pc-location, .pc-notice {
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.pc-dialog .pc-notice {
+  color: var(--ink);
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  background: var(--selected);
+}
+.pc-original summary {
+  color: var(--sub);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.pc-pane > strong { display: block; }
+.pc-dialog .pc-preview { tab-size: 4; }
+.pc-error {
+  padding: 10px 16px;
+  color: var(--danger);
+  background: var(--danger-bg);
+  overflow-wrap: anywhere;
+  max-height: 20dvh;
+  overflow-y: auto;
+}
+
+.pc-dialog .pc-session-resources {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
+  margin-block: 10px;
+  font-size: var(--lr-type-12);
+  overflow-wrap: anywhere;
+}
+.pc-dialog .pc-session-resources .pc-entry {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+}
+.pc-dialog .pc-session-resources label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: 100%;
+}
+.pc-dialog .pc-session-resources select {
+  max-width: 100%;
+}
+.pc-dialog .pc-session-resources :focus-visible {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 2px;
+}

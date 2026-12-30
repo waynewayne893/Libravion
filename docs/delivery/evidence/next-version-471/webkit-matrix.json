@@ -1,0 +1,1476 @@
+{
+  "label": "ring",
+  "engine": "WKWebView (WebKit) — the engine the macOS app renders in",
+  "generatedAt": "2026-12-30T03:28:25.874Z",
+  "node": "v24.24.0",
+  "platform": "darwin",
+  "sizes": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 1024,
+      "height": 700
+    },
+    {
+      "width": 800,
+      "height": 560
+    }
+  ],
+  "states": [
+    {
+      "name": "1440x900_home_sb-expanded_dw-open_dark",
+      "file": "1440x900_home_sb-expanded_dw-open_dark.png",
+      "lagComparable": true,
+      "requestedTheme": "dark",
+      "afterResult": "",
+      "bodyFontFamily": "-apple-system, BlinkMacSystemFont, SF Pro Text, Helvetica Neue, PingFang SC, Hiragino Sans GB, Microsoft YaHei UI, Noto Sans CJK SC, system-ui, sans-serif",
+      "clientHeight": 900,
+      "clientWidth": 1440,
+      "devicePixelRatio": 2,
+      "domNodes": 1035,
+      "drag": [],
+      "dragRegions": 0,
+      "errors": [],
+      "frozenAnimations": false,
+      "harnessError": null,
+      "harnessReady": "1",
+      "hasFocus": false,
+      "innerWidth": 1440,
+      "intervalFires": {
+        "1000": 3
+      },
+      "intervals": {
+        "1000": 1,
+        "30000": 1
+      },
+      "keyboardPanes": {
+        "activity": {
+          "label": "活动记录",
+          "role": "group",
+          "scrollable": true,
+          "tabIndex": 0,
+          "tabIndexAttr": "0",
+          "takesFocus": true
+        },
+        "conversation": null,
+        "rail": {
+          "label": "会话与项目列表",
+          "role": "group",
+          "scrollable": true,
+          "tabIndex": 0,
+          "tabIndexAttr": "0",
+          "takesFocus": true
+        }
+      },
+      "lag": {},
+      "overflow": [],
+      "overflowCount": 0,
+      "scriptResult": "",
+      "scrollbarWidth": 0,
+      "scrollHeight": 900,
+      "scrollWidth": 1440,
+      "shellPresent": true,
+      "surface": {
+        "expected": "",
+        "mounted": true
+      },
+      "theme": "dark",
+      "themePreference": "dark",
+      "title": "Libravion narrow-window layout check (dev only, offline fixture)",
+      "visibilityAtSample": "hidden",
+      "visibilityState": "hidden",
+      "watch": {},
+      "attempts": 1
+    },
+    {
+      "name": "1440x900_home_sb-expanded_dw-open_light",
+      "file": "1440x900_home_sb-expanded_dw-open_light.png",
+      "lagComparable": true,
+      "requestedTheme": "light",
+      "afterResult": "",
+      "bodyFontFamily": "-apple-system, BlinkMacSystemFont, SF Pro Text, Helvetica Neue, PingFang SC, Hiragino Sans GB, Microsoft YaHei UI, Noto Sans CJK SC, system-ui, sans-serif",
+      "clientHeight": 900,
+      "clientWidth": 1440,
+      "devicePixelRatio": 2,
+      "domNodes": 1027,
+      "drag": [],
+      "dragRegions": 0,
+      "errors": [],
+      "frozenAnimations": false,
+      "harnessError": null,
+      "harnessReady": "1",
+      "hasFocus": false,
+      "innerWidth": 1440,
+      "intervalFires": {
+        "1000": 3
+      },
+      "intervals": {
+        "1000": 1,
+        "30000": 1
+      },
+      "keyboardPanes": {
+        "activity": {
+          "label": "活动记录",
+          "role": "group",
+          "scrollable": true,
+          "tabIndex": 0,
+          "tabIndexAttr": "0",
+          "takesFocus": true
+        },
+        "conversation": null,
+        "rail": {
+          "label": "会话与项目列表",
+          "role": "group",
+          "scrollable": true,
+          "tabIndex": 0,
+          "tabIndexAttr": "0",
+          "takesFocus": true
+        }
+      },
+      "lag": {},
+      "overflow": [],
+      "overflowCount": 0,
+      "scriptResult": "",
+      "scrollbarWidth": 0,
+      "scrollHeight": 900,
+      "scrollWidth": 1440,
+      "shellPresent": true,
+      "surface": {
+        "expected": "",
+        "mounted": true
+      },
+      "theme": "light",
+      "themePreference": "light",
+      "title": "Libravion narrow-window layout check (dev only, offline fixture)",
+      "visibilityAtSample": "hidden",
+      "visibilityState": "hidden",
+      "watch": {},
+      "attempts": 1
+    },
+    {
+      "name": "1440x900_session_sb-expanded_dw-open_dark",
+      "file": "1440x900_session_sb-expanded_dw-open_dark.png",
+      "lagComparable": true,
+      "requestedTheme": "dark",
+      "afterResult": "",
+      "bodyFontFamily": "-apple-system, BlinkMacSystemFont, SF Pro Text, Helvetica Neue, PingFang SC, Hiragino Sans GB, Microsoft YaHei UI, Noto Sans CJK SC, system-ui, sans-serif",
+      "clientHeight": 900,
+      "clientWidth": 1440,
+      "devicePixelRatio": 2,
+      "domNodes": 1149,
+      "drag": [],
+      "dragRegions": 0,
+      "errors": [],
+      "frozenAnimations": false,
+      "harnessError": null,
+      "harnessReady": "1",
+      "hasFocus": false,
+      "innerWidth": 1440,
+      "intervalFires": {},
+      "intervals": {
+        "1000": 1,
+        "30000": 1
+      },
+      "keyboardPanes": {
+        "activity": {
+          "label": "活动记录",
+          "role": "group",
+          "scrollable": true,
+          "tabIndex": 0,
+          "tabIndexAttr": "0",
+          "takesFocus": true
+        },
+        "conversation": {
+          "label": "会话记录",
+          "role": "region",
+          "scrollable": true,
+          "tabIndex": 0,
+          "tabIndexAttr": "0",
+          "takesFocus": true
+        },
+        "rail": {
+          "label": "会话与项目列表",
+          "role": "group",
+          "scrollable": true,
+          "tabIndex": 0,
+          "tabIndexAttr": "0",
+          "takesFocus": true
+        }
+      },
+      "lag": {},
+      "overflow": [],
+      "overflowCount": 0,
+      "scriptResult": "",
+      "scrollbarWidth": 0,
+      "scrollHeight": 900,
+      "scrollWidth": 1440,
+      "shellPresent": true,
+      "surface": {
+        "expected": "",
+        "mounted": true
+      },
+      "theme": "dark",
+      "themePreference": "dark",
+      "title": "Libravion narrow-window layout check (dev only, offline fixture)",
+      "visibilityAtSample": "visible",
+      "visibilityState": "visible",
+      "watch": {},
+      "attempts": 1
+    },
+    {
+      "name": "1440x900_session_sb-expanded_dw-open_light",
+      "file": "1440x900_session_sb-expanded_dw-open_light.png",
+      "lagComparable": true,
+      "requestedTheme": "light",
+      "afterResult": "",
+      "bodyFontFamily": "-apple-system, BlinkMacSystemFont, SF Pro Text, Helvetica Neue, PingFang SC, Hiragino Sans GB, Microsoft YaHei UI, Noto Sans CJK SC, system-ui, sans-serif",
+      "clientHeight": 900,
+      "clientWidth": 1440,
+      "devicePixelRatio": 2,
+      "domNodes": 1141,
+      "drag": [],
+      "dragRegions": 0,
+      "errors": [],
+      "frozenAnimations": false,
+      "harnessError": null,
+      "harnessReady": "1",
+      "hasFocus": false,
+      "innerWidth": 1440,
+      "intervalFires": {},
+      "intervals": {
+        "1000": 1,
+        "30000": 1
+      },
+      "keyboardPanes": {
+        "activity": {
+          "label": "活动记录",
+          "role": "group",
+          "scrollable": true,
+          "tabIndex": 0,
+          "tabIndexAttr": "0",
+          "takesFocus": true
+        },
+        "conversation": {
+          "label": "会话记录",
+          "role": "region",
+          "scrollable": true,
+          "tabIndex": 0,
+          "tabIndexAttr": "0",
+          "takesFocus": true
+        },
+        "rail": {
+          "label": "会话与项目列表",
+          "role": "group",
+          "scrollable": true,
+          "tabIndex": 0,
+          "tabIndexAttr": "0",
+          "takesFocus": true
+        }
+      },
+      "lag": {},
+      "overflow": [],
+      "overflowCount": 0,
+      "scriptResult": "",
+      "scrollbarWidth": 0,
+      "scrollHeight": 900,
+      "scrollWidth": 1440,
+      "shellPresent": true,
+      "surface": {
+        "expected": "",
+        "mounted": true
+      },
+      "theme": "light",
+      "themePreference": "light",
+      "title": "Libravion narrow-window layout check (dev only, offline fixture)",
+      "visibilityAtSample": "visible",
+      "visibilityState": "visible",
+      "watch": {},
+      "attempts": 1
+    },
+    {
+      "name": "1024x700_home_sb-expanded_dw-open_dark",
+      "file": "1024x700_home_sb-expanded_dw-open_dark.png",
+      "lagComparable": true,
+      "requestedTheme": "dark",
+      "afterResult": "",
+      "bodyFontFamily": "-apple-system, BlinkMacSystemFont, SF Pro Text, Helvetica Neue, PingFang SC, Hiragino Sans GB, Microsoft YaHei UI, Noto Sans CJK SC, system-ui, sans-serif",
+      "clientHeight": 700,
+      "clientWidth": 1024,
+      "devicePixelRatio": 2,
+      "domNodes": 1035,
+      "drag": [],
+      "dragRegions": 0,
+      "errors": [],
+      "frozenAnimations": false,
+      "harnessError": null,
+      "harnessReady": "1",
+      "hasFocus": false,
+      "innerWidth": 1024,
+      "intervalFires": {},
+      "intervals": {
+        "1000": 1,
+        "30000": 1
+      },
+      "keyboardPanes": {
+        "activity": {
+          "label": "活动记录",
+          "role": "group",
+          "scrollable": true,
+          "tabIndex": 0,
+          "tabIndexAttr": "0",
+          "takesFocus": true
+        },
+        "conversation": null,
+        "rail": {
+          "label": "会话与项目列表",
+          "role": "group",
+          "scrollable": true,
+          "tabIndex": 0,
+          "tabIndexAttr": "0",
+          "takesFocus": true
+        }
+      },
+      "lag": {},
+      "overflow": [],
+      "overflowCount": 0,
+      "scriptResult": "",
+      "scrollbarWidth": 0,
+      "scrollHeight": 700,
+      "scrollWidth": 1024,
+      "shellPresent": true,
+      "surface": {
+        "expected": "",
+        "mounted": true
+      },
+      "theme": "dark",
+      "themePreference": "dark",
+      "title": "Libravion narrow-window layout check (dev only, offline fixture)",
+      "visibilityAtSample": "visible",
+      "visibilityState": "visible",
+      "watch": {},
+      "attempts": 1
+    },
+    {
+      "name": "1024x700_home_sb-expanded_dw-open_light",
+      "file": "1024x700_home_sb-expanded_dw-open_light.png",
+      "lagComparable": true,
+      "requestedTheme": "light",
+      "afterResult": "",
+      "bodyFontFamily": "-apple-system, BlinkMacSystemFont, SF Pro Text, Helvetica Neue, PingFang SC, Hiragino Sans GB, Microsoft YaHei UI, Noto Sans CJK SC, system-ui, sans-serif",
+      "clientHeight": 700,
+      "clientWidth": 1024,
+      "devicePixelRatio": 2,
+      "domNodes": 1027,
+      "drag": [],
+      "dragRegions": 0,
+      "errors": [],
+      "frozenAnimations": false,
+      "harnessError": null,
+      "harnessReady": "1",
+      "hasFocus": false,
+      "innerWidth": 1024,
+      "intervalFires": {},
+      "intervals": {
+        "1000": 1,
+        "30000": 1
+      },
+      "keyboardPanes": {
+        "activity": {
+          "label": "活动记录",
+          "role": "group",
+          "scrollable": true,
+          "tabIndex": 0,
+          "tabIndexAttr": "0",
+          "takesFocus": true
+        },
+        "conversation": null,
+        "rail": {
+          "label": "会话与项目列表",
+          "role": "group",
+          "scrollable": true,
+          "tabIndex": 0,
+          "tabIndexAttr": "0",
+          "takesFocus": true
+        }
+      },
+      "lag": {},
+      "overflow": [],
+      "overflowCount": 0,
+      "scriptResult": "",
+      "scrollbarWidth": 0,
+      "scrollHeight": 700,
+      "scrollWidth": 1024,
+      "shellPresent": true,
+      "surface": {
+        "expected": "",
+        "mounted": true
+      },
+      "theme": "light",
+      "themePreference": "light",
+      "title": "Libravion narrow-window layout check (dev only, offline fixture)",
+      "visibilityAtSample": "visible",
+      "visibilityState": "visible",
+      "watch": {},
+      "attempts": 1
+    },
+    {
+      "name": "1024x700_session_sb-expanded_dw-open_dark",
+      "file": "1024x700_session_sb-expanded_dw-open_dark.png",
+      "lagComparable": true,
+      "requestedTheme": "dark",
+      "afterResult": "",
+      "bodyFontFamily": "-apple-system, BlinkMacSystemFont, SF Pro Text, Helvetica Neue, PingFang SC, Hiragino Sans GB, Microsoft YaHei UI, Noto Sans CJK SC, system-ui, sans-serif",
+      "clientHeight": 700,
+      "clientWidth": 1024,
+      "devicePixelRatio": 2,
+      "domNodes": 1149,
+      "drag": [],
+      "dragRegions": 0,
+      "errors": [],
+      "frozenAnimations": false,
+      "harnessError": null,
+      "harnessReady": "1",
+      "hasFocus": false,
+      "innerWidth": 1024,
+      "intervalFires": {},
+      "intervals": {
+        "1000": 1,
+        "30000": 1
+      },
+      "keyboardPanes": {
+        "activity": {
+          "label": "活动记录",
+          "role": "group",
+          "scrollable": true,
+          "tabIndex": 0,
+          "tabIndexAttr": "0",
+          "takesFocus": true
+        },
+        "conversation": {
+          "label": "会话记录",
+          "role": "region",
+          "scrollable": true,
+          "tabIndex": 0,
+          "tabIndexAttr": "0",
+          "takesFocus": true
+        },
+        "rail": {
+          "label": "会话与项目列表",
+          "role": "group",
+          "scrollable": true,
+          "tabIndex": 0,
+          "tabIndexAttr": "0",
+          "takesFocus": true
+        }
+      },
+      "lag": {},
+      "overflow": [],
+      "overflowCount": 0,
+      "scriptResult": "",
+      "scrollbarWidth": 0,
+      "scrollHeight": 700,
+      "scrollWidth": 1024,
+      "shellPresent": true,
+      "surface": {
+        "expected": "",
+        "mounted": true
+      },
+      "theme": "dark",
+      "themePreference": "dark",
+      "title": "Libravion narrow-window layout check (dev only, offline fixture)",
+      "visibilityAtSample": "visible",
+      "visibilityState": "visible",
+      "watch": {},
+      "attempts": 1
+    },
+    {
+      "name": "1024x700_session_sb-expanded_dw-open_light",
+      "file": "1024x700_session_sb-expanded_dw-open_light.png",
+      "lagComparable": true,
+      "requestedTheme": "light",
+      "afterResult": "",
+      "bodyFontFamily": "-apple-system, BlinkMacSystemFont, SF Pro Text, Helvetica Neue, PingFang SC, Hiragino Sans GB, Microsoft YaHei UI, Noto Sans CJK SC, system-ui, sans-serif",
+      "clientHeight": 700,
+      "clientWidth": 1024,
+      "devicePixelRatio": 2,
+      "domNodes": 1141,
+      "drag": [],
+      "dragRegions": 0,
+      "errors": [],
+      "frozenAnimations": false,
+      "harnessError": null,
+      "harnessReady": "1",
+      "hasFocus": false,
+      "innerWidth": 1024,
+      "intervalFires": {},
+      "intervals": {
+        "1000": 1,
+        "30000": 1
+      },
+      "keyboardPanes": {
+        "activity": {
+          "label": "活动记录",
+          "role": "group",
+          "scrollable": true,
+          "tabIndex": 0,
+          "tabIndexAttr": "0",
+          "takesFocus": true
+        },
+        "conversation": {
+          "label": "会话记录",
+          "role": "region",
+          "scrollable": true,
+          "tabIndex": 0,
+          "tabIndexAttr": "0",
+          "takesFocus": true
+        },
+        "rail": {
+          "label": "会话与项目列表",
+          "role": "group",
+          "scrollable": true,
+          "tabIndex": 0,
+          "tabIndexAttr": "0",
+          "takesFocus": true
+        }
+      },
+      "lag": {},
+      "overflow": [],
+      "overflowCount": 0,
+      "scriptResult": "",
+      "scrollbarWidth": 0,
+      "scrollHeight": 700,
+      "scrollWidth": 1024,
+      "shellPresent": true,
+      "surface": {
+        "expected": "",
+        "mounted": true
+      },
+      "theme": "light",
+      "themePreference": "light",
+      "title": "Libravion narrow-window layout check (dev only, offline fixture)",
+      "visibilityAtSample": "visible",
+      "visibilityState": "visible",
+      "watch": {},
+      "attempts": 1
+    },
+    {
+      "name": "800x560_home_sb-expanded_dw-open_dark",
+      "file": "800x560_home_sb-expanded_dw-open_dark.png",
+      "lagComparable": true,
+      "requestedTheme": "dark",
+      "afterResult": "",
+      "bodyFontFamily": "-apple-system, BlinkMacSystemFont, SF Pro Text, Helvetica Neue, PingFang SC, Hiragino Sans GB, Microsoft YaHei UI, Noto Sans CJK SC, system-ui, sans-serif",
+      "clientHeight": 560,
+      "clientWidth": 800,
+      "devicePixelRatio": 2,
+      "domNodes": 1035,
+      "drag": [],
+      "dragRegions": 0,
+      "errors": [],
+      "frozenAnimations": false,
+      "harnessError": null,
+      "harnessReady": "1",
+      "hasFocus": false,
+      "innerWidth": 800,
+      "intervalFires": {},
+      "intervals": {
+        "1000": 1,
+        "30000": 1
+      },
+      "keyboardPanes": {
+        "activity": {
+          "label": "活动记录",
+          "role": "group",
+          "scrollable": true,
+          "tabIndex": 0,
+          "tabIndexAttr": "0",
+          "takesFocus": true
+        },
+        "conversation": null,
+        "rail": {
+          "label": "会话与项目列表",
+          "role": "group",
+          "scrollable": true,
+          "tabIndex": 0,
+          "tabIndexAttr": "0",
+          "takesFocus": true
+        }
+      },
+      "lag": {},
+      "overflow": [],
+      "overflowCount": 0,
+      "scriptResult": "",
+      "scrollbarWidth": 0,
+      "scrollHeight": 560,
+      "scrollWidth": 800,
+      "shellPresent": true,
+      "surface": {
+        "expected": "",
+        "mounted": true
+      },
+      "theme": "dark",
+      "themePreference": "dark",
+      "title": "Libravion narrow-window layout check (dev only, offline fixture)",
+      "visibilityAtSample": "visible",
+      "visibilityState": "visible",
+      "watch": {},
+      "attempts": 1
+    },
+    {
+      "name": "800x560_home_sb-expanded_dw-open_light",
+      "file": "800x560_home_sb-expanded_dw-open_light.png",
+      "lagComparable": true,
+      "requestedTheme": "light",
+      "afterResult": "",
+      "bodyFontFamily": "-apple-system, BlinkMacSystemFont, SF Pro Text, Helvetica Neue, PingFang SC, Hiragino Sans GB, Microsoft YaHei UI, Noto Sans CJK SC, system-ui, sans-serif",
+      "clientHeight": 560,
+      "clientWidth": 800,
+      "devicePixelRatio": 2,
+      "domNodes": 1027,
+      "drag": [],
+      "dragRegions": 0,
+      "errors": [],
+      "frozenAnimations": false,
+      "harnessError": null,
+      "harnessReady": "1",
+      "hasFocus": false,
+      "innerWidth": 800,
+      "intervalFires": {},
+      "intervals": {
+        "1000": 1,
+        "30000": 1
+      },
+      "keyboardPanes": {
+        "activity": {
+          "label": "活动记录",
+          "role": "group",
+          "scrollable": true,
+          "tabIndex": 0,
+          "tabIndexAttr": "0",
+          "takesFocus": true
+        },
+        "conversation": null,
+        "rail": {
+          "label": "会话与项目列表",
+          "role": "group",
+          "scrollable": true,
+          "tabIndex": 0,
+          "tabIndexAttr": "0",
+          "takesFocus": true
+        }
+      },
+      "lag": {},
+      "overflow": [],
+      "overflowCount": 0,
+      "scriptResult": "",
+      "scrollbarWidth": 0,
+      "scrollHeight": 560,
+      "scrollWidth": 800,
+      "shellPresent": true,
+      "surface": {
+        "expected": "",
+        "mounted": true
+      },
+      "theme": "light",
+      "themePreference": "light",
+      "title": "Libravion narrow-window layout check (dev only, offline fixture)",
+      "visibilityAtSample": "visible",
+      "visibilityState": "visible",
+      "watch": {},
+      "attempts": 1
+    },
+    {
+      "name": "800x560_session_sb-expanded_dw-open_dark",
+      "file": "800x560_session_sb-expanded_dw-open_dark.png",
+      "lagComparable": true,
+      "requestedTheme": "dark",
+      "afterResult": "",
+      "bodyFontFamily": "-apple-system, BlinkMacSystemFont, SF Pro Text, Helvetica Neue, PingFang SC, Hiragino Sans GB, Microsoft YaHei UI, Noto Sans CJK SC, system-ui, sans-serif",
+      "clientHeight": 560,
+      "clientWidth": 800,
+      "devicePixelRatio": 2,
+      "domNodes": 1149,
+      "drag": [],
+      "dragRegions": 0,
+      "errors": [],
+      "frozenAnimations": false,
+      "harnessError": null,
+      "harnessReady": "1",
+      "hasFocus": false,
+      "innerWidth": 800,
+      "intervalFires": {},
+      "intervals": {
+        "1000": 1,
+        "30000": 1
+      },
+      "keyboardPanes": {
+        "activity": {
+          "label": "活动记录",
+          "role": "group",
+          "scrollable": true,
+          "tabIndex": 0,
+          "tabIndexAttr": "0",
+          "takesFocus": true
+        },
+        "conversation": {
+          "label": "会话记录",
+          "role": "region",
+          "scrollable": true,
+          "tabIndex": 0,
+          "tabIndexAttr": "0",
+          "takesFocus": true
+        },
+        "rail": {
+          "label": "会话与项目列表",
+          "role": "group",
+          "scrollable": true,
+          "tabIndex": 0,
+          "tabIndexAttr": "0",
+          "takesFocus": true
+        }
+      },
+      "lag": {},
+      "overflow": [],
+      "overflowCount": 0,
+      "scriptResult": "",
+      "scrollbarWidth": 0,
+      "scrollHeight": 560,
+      "scrollWidth": 800,
+      "shellPresent": true,
+      "surface": {
+        "expected": "",
+        "mounted": true
+      },
+      "theme": "dark",
+      "themePreference": "dark",
+      "title": "Libravion narrow-window layout check (dev only, offline fixture)",
+      "visibilityAtSample": "visible",
+      "visibilityState": "visible",
+      "watch": {},
+      "attempts": 1
+    },
+    {
+      "name": "800x560_session_sb-expanded_dw-open_light",
+      "file": "800x560_session_sb-expanded_dw-open_light.png",
+      "lagComparable": true,
+      "requestedTheme": "light",
+      "afterResult": "",
+      "bodyFontFamily": "-apple-system, BlinkMacSystemFont, SF Pro Text, Helvetica Neue, PingFang SC, Hiragino Sans GB, Microsoft YaHei UI, Noto Sans CJK SC, system-ui, sans-serif",
+      "clientHeight": 560,
+      "clientWidth": 800,
+      "devicePixelRatio": 2,
+      "domNodes": 1141,
+      "drag": [],
+      "dragRegions": 0,
+      "errors": [],
+      "frozenAnimations": false,
+      "harnessError": null,
+      "harnessReady": "1",
+      "hasFocus": false,
+      "innerWidth": 800,
+      "intervalFires": {},
+      "intervals": {
+        "1000": 1,
+        "30000": 1
+      },
+      "keyboardPanes": {
+        "activity": {
+          "label": "活动记录",
+          "role": "group",
+          "scrollable": true,
+          "tabIndex": 0,
+          "tabIndexAttr": "0",
+          "takesFocus": true
+        },
+        "conversation": {
+          "label": "会话记录",
+          "role": "region",
+          "scrollable": true,
+          "tabIndex": 0,
+          "tabIndexAttr": "0",
+          "takesFocus": true
+        },
+        "rail": {
+          "label": "会话与项目列表",
+          "role": "group",
+          "scrollable": true,
+          "tabIndex": 0,
+          "tabIndexAttr": "0",
+          "takesFocus": true
+        }
+      },
+      "lag": {},
+      "overflow": [],
+      "overflowCount": 0,
+      "scriptResult": "",
+      "scrollbarWidth": 0,
+      "scrollHeight": 560,
+      "scrollWidth": 800,
+      "shellPresent": true,
+      "surface": {
+        "expected": "",
+        "mounted": true
+      },
+      "theme": "light",
+      "themePreference": "light",
+      "title": "Libravion narrow-window layout check (dev only, offline fixture)",
+      "visibilityAtSample": "visible",
+      "visibilityState": "visible",
+      "watch": {},
+      "attempts": 1
+    },
+    {
+      "name": "1440x900_session_sb-expanded_dw-closed_dark_pending",
+      "file": "1440x900_session_sb-expanded_dw-closed_dark_pending.png",
+      "lagComparable": true,
+      "requestedTheme": "dark",
+      "afterResult": "",
+      "bodyFontFamily": "-apple-system, BlinkMacSystemFont, SF Pro Text, Helvetica Neue, PingFang SC, Hiragino Sans GB, Microsoft YaHei UI, Noto Sans CJK SC, system-ui, sans-serif",
+      "clientHeight": 900,
+      "clientWidth": 1440,
+      "devicePixelRatio": 2,
+      "domNodes": 1053,
+      "drag": [],
+      "dragRegions": 0,
+      "errors": [],
+      "frozenAnimations": false,
+      "harnessError": null,
+      "harnessReady": "1",
+      "hasFocus": false,
+      "innerWidth": 1440,
+      "intervalFires": {},
+      "intervals": {
+        "30000": 1
+      },
+      "keyboardPanes": {
+        "activity": null,
+        "conversation": {
+          "label": "会话记录",
+          "role": "region",
+          "scrollable": true,
+          "tabIndex": 0,
+          "tabIndexAttr": "0",
+          "takesFocus": true
+        },
+        "rail": {
+          "label": "会话与项目列表",
+          "role": "group",
+          "scrollable": true,
+          "tabIndex": 0,
+          "tabIndexAttr": "0",
+          "takesFocus": true
+        }
+      },
+      "lag": {},
+      "overflow": [],
+      "overflowCount": 0,
+      "scriptResult": "",
+      "scrollbarWidth": 0,
+      "scrollHeight": 900,
+      "scrollWidth": 1440,
+      "shellPresent": true,
+      "surface": {
+        "expected": "",
+        "mounted": true
+      },
+      "theme": "dark",
+      "themePreference": "dark",
+      "title": "Libravion narrow-window layout check (dev only, offline fixture)",
+      "visibilityAtSample": "visible",
+      "visibilityState": "visible",
+      "watch": {},
+      "attempts": 1
+    },
+    {
+      "name": "1440x900_session_sb-expanded_dw-closed_dark_failed",
+      "file": "1440x900_session_sb-expanded_dw-closed_dark_failed.png",
+      "lagComparable": true,
+      "requestedTheme": "dark",
+      "afterResult": "",
+      "bodyFontFamily": "-apple-system, BlinkMacSystemFont, SF Pro Text, Helvetica Neue, PingFang SC, Hiragino Sans GB, Microsoft YaHei UI, Noto Sans CJK SC, system-ui, sans-serif",
+      "clientHeight": 900,
+      "clientWidth": 1440,
+      "devicePixelRatio": 2,
+      "domNodes": 1064,
+      "drag": [],
+      "dragRegions": 0,
+      "errors": [],
+      "frozenAnimations": false,
+      "harnessError": null,
+      "harnessReady": "1",
+      "hasFocus": false,
+      "innerWidth": 1440,
+      "intervalFires": {},
+      "intervals": {
+        "30000": 1
+      },
+      "keyboardPanes": {
+        "activity": null,
+        "conversation": {
+          "label": "会话记录",
+          "role": "region",
+          "scrollable": true,
+          "tabIndex": 0,
+          "tabIndexAttr": "0",
+          "takesFocus": true
+        },
+        "rail": {
+          "label": "会话与项目列表",
+          "role": "group",
+          "scrollable": true,
+          "tabIndex": 0,
+          "tabIndexAttr": "0",
+          "takesFocus": true
+        }
+      },
+      "lag": {},
+      "overflow": [],
+      "overflowCount": 0,
+      "scriptResult": "",
+      "scrollbarWidth": 0,
+      "scrollHeight": 900,
+      "scrollWidth": 1440,
+      "shellPresent": true,
+      "surface": {
+        "expected": "",
+        "mounted": true
+      },
+      "theme": "dark",
+      "themePreference": "dark",
+      "title": "Libravion narrow-window layout check (dev only, offline fixture)",
+      "visibilityAtSample": "visible",
+      "visibilityState": "visible",
+      "watch": {},
+      "attempts": 1
+    },
+    {
+      "name": "1440x900_session_sb-expanded_dw-closed_dark_disconnected",
+      "file": "1440x900_session_sb-expanded_dw-closed_dark_disconnected.png",
+      "lagComparable": true,
+      "requestedTheme": "dark",
+      "afterResult": "",
+      "bodyFontFamily": "-apple-system, BlinkMacSystemFont, SF Pro Text, Helvetica Neue, PingFang SC, Hiragino Sans GB, Microsoft YaHei UI, Noto Sans CJK SC, system-ui, sans-serif",
+      "clientHeight": 900,
+      "clientWidth": 1440,
+      "devicePixelRatio": 2,
+      "domNodes": 1046,
+      "drag": [],
+      "dragRegions": 0,
+      "errors": [],
+      "frozenAnimations": false,
+      "harnessError": null,
+      "harnessReady": "1",
+      "hasFocus": false,
+      "innerWidth": 1440,
+      "intervalFires": {},
+      "intervals": {
+        "30000": 1
+      },
+      "keyboardPanes": {
+        "activity": null,
+        "conversation": {
+          "label": "会话记录",
+          "role": "region",
+          "scrollable": true,
+          "tabIndex": 0,
+          "tabIndexAttr": "0",
+          "takesFocus": true
+        },
+        "rail": {
+          "label": "会话与项目列表",
+          "role": "group",
+          "scrollable": true,
+          "tabIndex": 0,
+          "tabIndexAttr": "0",
+          "takesFocus": true
+        }
+      },
+      "lag": {},
+      "overflow": [],
+      "overflowCount": 0,
+      "scriptResult": "",
+      "scrollbarWidth": 0,
+      "scrollHeight": 900,
+      "scrollWidth": 1440,
+      "shellPresent": true,
+      "surface": {
+        "expected": "",
+        "mounted": true
+      },
+      "theme": "dark",
+      "themePreference": "dark",
+      "title": "Libravion narrow-window layout check (dev only, offline fixture)",
+      "visibilityAtSample": "visible",
+      "visibilityState": "visible",
+      "watch": {},
+      "attempts": 1
+    },
+    {
+      "name": "1440x900_session_sb-expanded_dw-closed_dark_loading",
+      "file": "1440x900_session_sb-expanded_dw-closed_dark_loading.png",
+      "lagComparable": true,
+      "requestedTheme": "dark",
+      "afterResult": "",
+      "bodyFontFamily": "-apple-system, BlinkMacSystemFont, SF Pro Text, Helvetica Neue, PingFang SC, Hiragino Sans GB, Microsoft YaHei UI, Noto Sans CJK SC, system-ui, sans-serif",
+      "clientHeight": 900,
+      "clientWidth": 1440,
+      "devicePixelRatio": 2,
+      "domNodes": 874,
+      "drag": [],
+      "dragRegions": 0,
+      "errors": [],
+      "frozenAnimations": false,
+      "harnessError": null,
+      "harnessReady": "1",
+      "hasFocus": false,
+      "innerWidth": 1440,
+      "intervalFires": {},
+      "intervals": {
+        "30000": 1
+      },
+      "keyboardPanes": {
+        "activity": null,
+        "conversation": null,
+        "rail": {
+          "label": "会话与项目列表",
+          "role": "group",
+          "scrollable": true,
+          "tabIndex": 0,
+          "tabIndexAttr": "0",
+          "takesFocus": true
+        }
+      },
+      "lag": {},
+      "overflow": [],
+      "overflowCount": 0,
+      "scriptResult": "",
+      "scrollbarWidth": 0,
+      "scrollHeight": 900,
+      "scrollWidth": 1440,
+      "shellPresent": true,
+      "surface": {
+        "expected": "",
+        "mounted": true
+      },
+      "theme": "dark",
+      "themePreference": "dark",
+      "title": "Libravion narrow-window layout check (dev only, offline fixture)",
+      "visibilityAtSample": "visible",
+      "visibilityState": "visible",
+      "watch": {},
+      "attempts": 1
+    },
+    {
+      "name": "1440x900_session_sb-expanded_dw-closed_light_empty-messages",
+      "file": "1440x900_session_sb-expanded_dw-closed_light_empty-messages.png",
+      "lagComparable": true,
+      "requestedTheme": "light",
+      "afterResult": "",
+      "bodyFontFamily": "-apple-system, BlinkMacSystemFont, SF Pro Text, Helvetica Neue, PingFang SC, Hiragino Sans GB, Microsoft YaHei UI, Noto Sans CJK SC, system-ui, sans-serif",
+      "clientHeight": 900,
+      "clientWidth": 1440,
+      "devicePixelRatio": 2,
+      "domNodes": 904,
+      "drag": [],
+      "dragRegions": 0,
+      "errors": [],
+      "frozenAnimations": false,
+      "harnessError": null,
+      "harnessReady": "1",
+      "hasFocus": false,
+      "innerWidth": 1440,
+      "intervalFires": {},
+      "intervals": {
+        "30000": 1
+      },
+      "keyboardPanes": {
+        "activity": null,
+        "conversation": {
+          "label": "会话记录",
+          "role": "region",
+          "scrollable": false,
+          "tabIndex": 0,
+          "tabIndexAttr": "0",
+          "takesFocus": true
+        },
+        "rail": {
+          "label": "会话与项目列表",
+          "role": "group",
+          "scrollable": true,
+          "tabIndex": 0,
+          "tabIndexAttr": "0",
+          "takesFocus": true
+        }
+      },
+      "lag": {},
+      "overflow": [],
+      "overflowCount": 0,
+      "scriptResult": "",
+      "scrollbarWidth": 0,
+      "scrollHeight": 900,
+      "scrollWidth": 1440,
+      "shellPresent": true,
+      "surface": {
+        "expected": "",
+        "mounted": true
+      },
+      "theme": "light",
+      "themePreference": "light",
+      "title": "Libravion narrow-window layout check (dev only, offline fixture)",
+      "visibilityAtSample": "visible",
+      "visibilityState": "visible",
+      "watch": {},
+      "attempts": 1
+    },
+    {
+      "name": "1440x900_entry-1440x900-dark",
+      "file": "1440x900_entry-1440x900-dark.png",
+      "lagComparable": true,
+      "requestedTheme": "dark",
+      "afterResult": "",
+      "bodyFontFamily": "-apple-system, BlinkMacSystemFont, SF Pro Text, Helvetica Neue, PingFang SC, Hiragino Sans GB, Microsoft YaHei UI, Noto Sans CJK SC, system-ui, sans-serif",
+      "clientHeight": 900,
+      "clientWidth": 1440,
+      "devicePixelRatio": 2,
+      "domNodes": 273,
+      "drag": [],
+      "dragRegions": 0,
+      "errors": [],
+      "frozenAnimations": false,
+      "harnessError": null,
+      "harnessReady": null,
+      "hasFocus": false,
+      "innerWidth": 1440,
+      "intervalFires": {
+        "3000": 4
+      },
+      "intervals": {
+        "3000": 1,
+        "30000": 1
+      },
+      "keyboardPanes": {
+        "activity": null,
+        "conversation": null,
+        "rail": {
+          "label": "会话与项目列表",
+          "role": "group",
+          "scrollable": false,
+          "tabIndex": 0,
+          "tabIndexAttr": "0",
+          "takesFocus": true
+        }
+      },
+      "lag": {},
+      "overflow": [],
+      "overflowCount": 0,
+      "scriptResult": "",
+      "scrollbarWidth": 0,
+      "scrollHeight": 900,
+      "scrollWidth": 1440,
+      "shellPresent": true,
+      "surface": {
+        "expected": ".workbench-entry",
+        "mounted": true
+      },
+      "theme": "dark",
+      "themePreference": "dark",
+      "title": "Libravion Alpha.2 UI Harness (dev only)",
+      "visibilityAtSample": "visible",
+      "visibilityState": "visible",
+      "watch": {},
+      "attempts": 1
+    },
+    {
+      "name": "1440x900_entry-1440x900-light",
+      "file": "1440x900_entry-1440x900-light.png",
+      "lagComparable": true,
+      "requestedTheme": "light",
+      "afterResult": "",
+      "bodyFontFamily": "-apple-system, BlinkMacSystemFont, SF Pro Text, Helvetica Neue, PingFang SC, Hiragino Sans GB, Microsoft YaHei UI, Noto Sans CJK SC, system-ui, sans-serif",
+      "clientHeight": 900,
+      "clientWidth": 1440,
+      "devicePixelRatio": 2,
+      "domNodes": 281,
+      "drag": [],
+      "dragRegions": 0,
+      "errors": [],
+      "frozenAnimations": false,
+      "harnessError": null,
+      "harnessReady": null,
+      "hasFocus": false,
+      "innerWidth": 1440,
+      "intervalFires": {
+        "3000": 4
+      },
+      "intervals": {
+        "3000": 1,
+        "30000": 1
+      },
+      "keyboardPanes": {
+        "activity": null,
+        "conversation": null,
+        "rail": {
+          "label": "会话与项目列表",
+          "role": "group",
+          "scrollable": false,
+          "tabIndex": 0,
+          "tabIndexAttr": "0",
+          "takesFocus": true
+        }
+      },
+      "lag": {},
+      "overflow": [],
+      "overflowCount": 0,
+      "scriptResult": "",
+      "scrollbarWidth": 0,
+      "scrollHeight": 900,
+      "scrollWidth": 1440,
+      "shellPresent": true,
+      "surface": {
+        "expected": ".workbench-entry",
+        "mounted": true
+      },
+      "theme": "light",
+      "themePreference": "light",
+      "title": "Libravion Alpha.2 UI Harness (dev only)",
+      "visibilityAtSample": "visible",
+      "visibilityState": "visible",
+      "watch": {},
+      "attempts": 1
+    },
+    {
+      "name": "1024x700_entry-1024x700-dark",
+      "file": "1024x700_entry-1024x700-dark.png",
+      "lagComparable": true,
+      "requestedTheme": "dark",
+      "afterResult": "",
+      "bodyFontFamily": "-apple-system, BlinkMacSystemFont, SF Pro Text, Helvetica Neue, PingFang SC, Hiragino Sans GB, Microsoft YaHei UI, Noto Sans CJK SC, system-ui, sans-serif",
+      "clientHeight": 700,
+      "clientWidth": 1024,
+      "devicePixelRatio": 2,
+      "domNodes": 273,
+      "drag": [],
+      "dragRegions": 0,
+      "errors": [],
+      "frozenAnimations": false,
+      "harnessError": null,
+      "harnessReady": null,
+      "hasFocus": false,
+      "innerWidth": 1024,
+      "intervalFires": {
+        "3000": 4
+      },
+      "intervals": {
+        "3000": 1,
+        "30000": 1
+      },
+      "keyboardPanes": {
+        "activity": null,
+        "conversation": null,
+        "rail": {
+          "label": "会话与项目列表",
+          "role": "group",
+          "scrollable": false,
+          "tabIndex": 0,
+          "tabIndexAttr": "0",
+          "takesFocus": true
+        }
+      },
+      "lag": {},
+      "overflow": [],
+      "overflowCount": 0,
+      "scriptResult": "",
+      "scrollbarWidth": 0,
+      "scrollHeight": 700,
+      "scrollWidth": 1024,
+      "shellPresent": true,
+      "surface": {
+        "expected": ".workbench-entry",
+        "mounted": true
+      },
+      "theme": "dark",
+      "themePreference": "dark",
+      "title": "Libravion Alpha.2 UI Harness (dev only)",
+      "visibilityAtSample": "visible",
+      "visibilityState": "visible",
+      "watch": {},
+      "attempts": 1
+    },
+    {
+      "name": "1024x700_entry-1024x700-light",
+      "file": "1024x700_entry-1024x700-light.png",
+      "lagComparable": true,
+      "requestedTheme": "light",
+      "afterResult": "",
+      "bodyFontFamily": "-apple-system, BlinkMacSystemFont, SF Pro Text, Helvetica Neue, PingFang SC, Hiragino Sans GB, Microsoft YaHei UI, Noto Sans CJK SC, system-ui, sans-serif",
+      "clientHeight": 700,
+      "clientWidth": 1024,
+      "devicePixelRatio": 2,
+      "domNodes": 281,
+      "drag": [],
+      "dragRegions": 0,
+      "errors": [],
+      "frozenAnimations": false,
+      "harnessError": null,
+      "harnessReady": null,
+      "hasFocus": false,
+      "innerWidth": 1024,
+      "intervalFires": {
+        "3000": 4
+      },
+      "intervals": {
+        "3000": 1,
+        "30000": 1
+      },
+      "keyboardPanes": {
+        "activity": null,
+        "conversation": null,
+        "rail": {
+          "label": "会话与项目列表",
+          "role": "group",
+          "scrollable": false,
+          "tabIndex": 0,
+          "tabIndexAttr": "0",
+          "takesFocus": true
+        }
+      },
+      "lag": {},
+      "overflow": [],
+      "overflowCount": 0,
+      "scriptResult": "",
+      "scrollbarWidth": 0,
+      "scrollHeight": 700,
+      "scrollWidth": 1024,
+      "shellPresent": true,
+      "surface": {
+        "expected": ".workbench-entry",
+        "mounted": true
+      },
+      "theme": "light",
+      "themePreference": "light",
+      "title": "Libravion Alpha.2 UI Harness (dev only)",
+      "visibilityAtSample": "visible",
+      "visibilityState": "visible",
+      "watch": {},
+      "attempts": 1
+    },
+    {
+      "name": "800x560_entry-800x560-dark",
+      "file": "800x560_entry-800x560-dark.png",
+      "lagComparable": true,
+      "requestedTheme": "dark",
+      "afterResult": "",
+      "bodyFontFamily": "-apple-system, BlinkMacSystemFont, SF Pro Text, Helvetica Neue, PingFang SC, Hiragino Sans GB, Microsoft YaHei UI, Noto Sans CJK SC, system-ui, sans-serif",
+      "clientHeight": 560,
+      "clientWidth": 800,
+      "devicePixelRatio": 2,
+      "domNodes": 273,
+      "drag": [],
+      "dragRegions": 0,
+      "errors": [],
+      "frozenAnimations": false,
+      "harnessError": null,
+      "harnessReady": null,
+      "hasFocus": false,
+      "innerWidth": 800,
+      "intervalFires": {
+        "3000": 5
+      },
+      "intervals": {
+        "3000": 1,
+        "30000": 1
+      },
+      "keyboardPanes": {
+        "activity": null,
+        "conversation": null,
+        "rail": {
+          "label": "会话与项目列表",
+          "role": "group",
+          "scrollable": true,
+          "tabIndex": 0,
+          "tabIndexAttr": "0",
+          "takesFocus": true
+        }
+      },
+      "lag": {},
+      "overflow": [],
+      "overflowCount": 0,
+      "scriptResult": "",
+      "scrollbarWidth": 0,
+      "scrollHeight": 560,
+      "scrollWidth": 800,
+      "shellPresent": true,
+      "surface": {
+        "expected": ".workbench-entry",
+        "mounted": true
+      },
+      "theme": "dark",
+      "themePreference": "dark",
+      "title": "Libravion Alpha.2 UI Harness (dev only)",
+      "visibilityAtSample": "hidden",
+      "visibilityState": "hidden",
+      "watch": {},
+      "attempts": 1
+    },
+    {
+      "name": "800x560_entry-800x560-light",
+      "file": "800x560_entry-800x560-light.png",
+      "lagComparable": true,
+      "requestedTheme": "light",
+      "afterResult": "",
+      "bodyFontFamily": "-apple-system, BlinkMacSystemFont, SF Pro Text, Helvetica Neue, PingFang SC, Hiragino Sans GB, Microsoft YaHei UI, Noto Sans CJK SC, system-ui, sans-serif",
+      "clientHeight": 560,
+      "clientWidth": 800,
+      "devicePixelRatio": 2,
+      "domNodes": 281,
+      "drag": [],
+      "dragRegions": 0,
+      "errors": [],
+      "frozenAnimations": false,
+      "harnessError": null,
+      "harnessReady": null,
+      "hasFocus": false,
+      "innerWidth": 800,
+      "intervalFires": {
+        "3000": 4
+      },
+      "intervals": {
+        "3000": 1,
+        "30000": 1
+      },
+      "keyboardPanes": {
+        "activity": null,
+        "conversation": null,
+        "rail": {
+          "label": "会话与项目列表",
+          "role": "group",
+          "scrollable": true,
+          "tabIndex": 0,
+          "tabIndexAttr": "0",
+          "takesFocus": true
+        }
+      },
+      "lag": {},
+      "overflow": [],
+      "overflowCount": 0,
+      "scriptResult": "",
+      "scrollbarWidth": 0,
+      "scrollHeight": 560,
+      "scrollWidth": 800,
+      "shellPresent": true,
+      "surface": {
+        "expected": ".workbench-entry",
+        "mounted": true
+      },
+      "theme": "light",
+      "themePreference": "light",
+      "title": "Libravion Alpha.2 UI Harness (dev only)",
+      "visibilityAtSample": "visible",
+      "visibilityState": "visible",
+      "watch": {},
+      "attempts": 1
+    }
+  ]
+}

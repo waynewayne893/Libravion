@@ -1,0 +1,116 @@
+Libravion #49 / macOS delivery / attempt 2 / local arm64
+Input efaf2e1cfc79b86dc90578401bba05f5823ff3c2
+Candidate 0e844a20d688ccc15554d9b51e0cad4a2e2c6375
+Tree ade71ba4c47339f69e97cad995712957071fe241
+Windows source 154531891f9315f202c07b4da9b678766adb4a6d
+Use BUILD-RECEIPT.md for commands, ordering and limitations.
+Selected command output only. No CI, account login, provider launch or model request.
+The first three checks used the candidate worktree before commit.
+Metadata lines are reduced to the package verdict. Exit zero for inventory only means collection succeeded.
+First inventory: restricted environment. Second inventory: native Mac context, matched by static verification.
+Installer swap helper and scratch launches were local, with the previous application retained.
+
+[candidate-node] exit=0
+✓ 1772 modules transformed.
+ℹ tests 410
+ℹ pass 410
+ℹ fail 0
+ℹ skipped 0
+ℹ tests 3
+ℹ pass 3
+ℹ fail 0
+ℹ skipped 0
+
+[native-regression] exit=0
+test result: ok. 625 passed; 0 failed; 6 ignored; 0 measured; 0 filtered out; finished in 350.57s
+
+[win-cross1] exit=0
+Finished `dev` profile [unoptimized] target(s) in 21.00s
+
+[release-0e844a20d6] exit=0
+CLEAN_SOURCE=0e844a20d688ccc15554d9b51e0cad4a2e2c6375
+✓ 1772 modules transformed.
+ARCH=arm64 SYSTEM_LINKS=17
+VERSION=0.2.0-preview.4 COMMIT=0e844a20d688ccc15554d9b51e0cad4a2e2c6375 EXECUTABLE_SHA256=2be7e3106628d74d56045c2605fc9170b1488fef895db5b016bbb8b5142fcf64
+DMG_SHA256=9a235834550ae66c6999d185f7ec1568237b8a9262d145d6224c3c6f2e6f9153
+
+[verify-dmg-0e844a20d6] exit=0
+DMG_READ_ONLY=true ARM64=true APP_SEAL=true PKG_PIN=true COMMIT=0e844a20d688ccc15554d9b51e0cad4a2e2c6375
+
+[scratch-0e844a20d6] exit=0
+launch=1 mode=scratch ready=true normal_exit=true stable_database=true schema=10 quick_check=ok provider_directory=absent
+launch=2 mode=scratch ready=true normal_exit=true stable_database=true schema=10 quick_check=ok provider_directory=absent
+
+[offline-0e844a20d6] exit=0
+round 1 exit 0 S02_RESULT=OK-desktop,selection,private,history,offline,offlineDraft,trigger,openSearch,searchFocus,cancelSearch,search,dialog,filter,ime,jump,isolated,activity,locate,draft,close,manage,owner,move,moved,again,archive,confirm,archived providerStarts [{'agyUsage': 0, 'antigravity': 0, 'authFlow': 0, 'codex': 0, 'cursorAgent': 0, 'dsh': 0, 'minimaxCode': 0}]
+ledger, selection and integrity checks passed
+round 2 exit 0 S02_RESULT=OK-desktop,narrow,archives,restore,restored,noSavedDraft,edit,rename,title,imeTitle,renamed,dark,narrowActivity,pane,threePanes,escape,theme,light,dock,settings,accounts,cards,separate,noRun,fit providerStarts [{'agyUsage': 0, 'antigravity': 0, 'authFlow': 0, 'codex': 0, 'cursorAgent': 0, 'dsh': 0, 'minimaxCode': 0}]
+ledger, selection and integrity checks passed
+round 3 exit 0 S02_RESULT=OK-desktop,reopened,selected,clean,wide providerStarts [{'agyUsage': 0, 'antigravity': 0, 'authFlow': 0, 'codex': 0, 'cursorAgent': 0, 'dsh': 0, 'minimaxCode': 0}]
+ledger, selection and integrity checks passed
+
+[panel-0e844a20d6] exit=0
+width 800 exit 0 S02_RESULT=OK-800-startup-settings4-agents5-picker-profile-search-inbox-drawer-switch-refresh providerStarts [{'agyUsage': 0, 'antigravity': 0, 'authFlow': 0, 'codex': 0, 'cursorAgent': 0, 'dsh': 0, 'minimaxCode': 0}]
+isolated profile, no consent and no provider directory confirmed
+width 1024 exit 0 S02_RESULT=OK-1024-startup-settings4-agents5-picker-profile-search-inbox-drawer-switch-refresh providerStarts [{'agyUsage': 0, 'antigravity': 0, 'authFlow': 0, 'codex': 0, 'cursorAgent': 0, 'dsh': 0, 'minimaxCode': 0}]
+isolated profile, no consent and no provider directory confirmed
+width 1280 exit 0 S02_RESULT=OK-1280-startup-settings4-agents5-picker-profile-search-inbox-drawer-switch-refresh providerStarts [{'agyUsage': 0, 'antigravity': 0, 'authFlow': 0, 'codex': 0, 'cursorAgent': 0, 'dsh': 0, 'minimaxCode': 0}]
+isolated profile, no consent and no provider directory confirmed
+
+[inventory-0e844a20d6] exit=0
+[redacted metadata] package=rejected
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 630 filtered out; finished in 1.48s
+
+[inventory-native-0e844a20d6] exit=0
+[redacted metadata] package=verified
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 630 filtered out; finished in 1.75s
+
+[codex-sign-0e844a20d6] exit=0
+static signature and digest OK
+
+[preinstall-0e844a20d6] exit=0
+launch_services_idle=true
+prior_pinned=true incoming_pinned=true
+
+[install-0e844a20d6] exit=0
+launch_services_idle=true
+launch_services_idle=true
+APPLICATIONS_EXCHANGE=verified COMMIT=0e844a20d688ccc15554d9b51e0cad4a2e2c6375 PREVIOUS_RETAINED=5aad609520b8f08adbe77d71a8f864b40ffe62be
+PROFILE_IDLE_LOCK=true ALL_FILES_MATCH=true DATABASE_ACCESSED=false
+
+[installed-launch-0e844a20d6] exit=0
+launch=1 mode=scratch ready=true normal_exit=true stable_database=true schema=10 quick_check=ok provider_directory=absent
+launch=2 mode=scratch ready=true normal_exit=true stable_database=true schema=10 quick_check=ok provider_directory=absent
+
+[installed-check-0e844a20d6] exit=0
+arm64
+2be7e3106628d74d56045c2605fc9170b1488fef895db5b016bbb8b5142fcf64  /Applications/Libravion.app/Contents/MacOS/Libravion
+assessments enabled
+
+[pinned-node-0e844a20d6] exit=0
+✔ fresh Finder entry shares one inspection and only connects after the native confirmation (255.983083ms)
+✔ cancel, rejection or an unexpected acknowledgement cannot trigger a connection (115.503333ms)
+✔ a newly blocked adapter cannot be overridden by a positive native reply (26.555708ms)
+✔ a reply delivered after a preference change is stale even when reinspection looks identical (41.783125ms)
+✔ a disabled chat profile explains why authorization is unavailable (9.167792ms)
+✔ missing package gives installer instructions, only reinspection is available (14.808583ms)
+✔ offline startup suppresses both discovery and connection (4.6225ms)
+✔ only a verified, unrestricted personal installation can request opt-in (0.24725ms)
+ℹ tests 410
+ℹ pass 410
+ℹ fail 0
+ℹ skipped 0
+ℹ tests 3
+ℹ pass 3
+ℹ fail 0
+ℹ skipped 0
+
+[pinned-rust-0e844a20d6] exit=0
+test mac_desktop::tests::finder_requires_private_consent_and_defers_to_operator_veto ... ok
+test mac_desktop::tests::mac_profile_lock_consent_reopen_and_redirect_guards ... ok
+test mac_desktop::tests::native_consent_requires_live_permissions_an_unchanged_package_and_an_intact_profile ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 628 filtered out; finished in 0.04s
+
+[project-0e844a20d6] exit=0
+test project_folder::tests::macos_explicit_local_git_project_reopens_in_scratch_workspace ... bound_project_reopened=true git_head_matched=true
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 630 filtered out; finished in 0.02s

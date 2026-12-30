@@ -1,0 +1,258 @@
+Libravion #49 / macOS personal workbench / attempt 3 / local Apple Silicon
+Input fb2e2cd2563d39fdaa26692adbf4ef0553791c2a
+Candidate b536fcddececc6b2851413a70b8c8aeaad7766b1
+Tree 35166d6b224314a5a2ddd0b6a499af97482597fd
+Signed locally, ad hoc only. Gatekeeper remains enabled. No publication.
+Offline execution only. No real agents, authentication, account reads, paid requests or live MCP tests.
+See BUILD-RECEIPT.md for command mapping and boundaries. Selected output only.
+raw_sha256 identifies the complete local command log, not this excerpt. Local logs stay on the target machine.
+Screens are a separate instrumented local capture. They are not screenshots of a real account.
+
+[release] exit=0 raw_sha256=11f778a184d1e9e453ee2f154268b271e71ef7e4321a084350b8c8b453fb91e6
+CLEAN_SOURCE=b536fcddececc6b2851413a70b8c8aeaad7766b1
+Verified arm64, version, package, signer and leaf 0.179.0 1ed1b8653bf4d8e79bdc49d8596ae20e0c99a89fb62b70ed70c5240c99c34225
+> typecheck
+> typecheck
+> tsc --noEmit
+> build
+> build
+> tsc --noEmit && node --require ./scripts/viteWindowsGuard.cjs ../../node_modules/vite/bin/vite.js build --configLoader native
+✓ 1787 modules transformed.
+✓ built in 1.15s
+warning: `libravion` (bin "Libravion") generated 82 warnings (run `cargo fix --bin "Libravion" -p libravion` to apply 2 suggestions)
+ARCH=arm64 SYSTEM_LINKS=17
+VERSION=0.2.0-preview.4 COMMIT=b536fcddececc6b2851413a70b8c8aeaad7766b1 EXECUTABLE_SHA256=26b313c32118256b754fcec951d0f6b1e5ac0e9abc63ae15c53d4a59b520eb9f
+DMG_SHA256=c8264bced50ad4d5be25f15e2383f4c920c433510ad03a2e773166af6bc5ce42
+
+[source-check] exit=0 raw_sha256=017c1df78cce731c098c51af7bacfe2c5087d6081166de9f4901231e54c3f99a
+b536fcddececc6b2851413a70b8c8aeaad7766b1 35166d6b224314a5a2ddd0b6a499af97482597fd 8db8b3ca061e7f8ead2f36d3ab21e09e2c0bc78a
+288
+27.3.1
+arm64
+v24.18.0
+11.16.0
+rustc 1.101.0 (4fe83d837 2026-12-22)
+cargo 1.101.0 (6b5fa4792 2026-12-16)
+Apple clang version 21.0.0 (clang-2100.1.1.101)
+outside_desktop=0
+Info.plist OK
+
+[swift-compile] exit=0 raw_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+
+[verify-dmg] exit=0 raw_sha256=7650c59e221467770c97636c56f24d5ad4079a3b401e39e62a1cf4e68411ca99
+DMG_READ_ONLY=true ARM64=true APP_SEAL=true PKG_PIN=true COMMIT=b536fcddececc6b2851413a70b8c8aeaad7766b1
+
+[web] exit=0 raw_sha256=802916c5f9dad3cfb29cd8b866e853fd584d85ae76e1af189e21b937ca7e78fd
+✔ Antigravity: quota stays behind the isolation gate, verified catalog reuses Google auth, and billing stays unknown (0.477375ms)
+✔ Enter does not send while an IME composition is active and never sends twice (27.04625ms)
+✔ an unverified account cannot own a quick start, menu selection or standalone draft (16.995208ms)
+✔ macOS worktree declarations preserve POSIX paths without granting file access (0.490625ms)
+✔ preferences follow the OS until overridden, synchronize only known themes and reuse shortcuts safely (45.896042ms)
+✔ Google setup accepts only the public Desktop identifier and never starts OAuth or a Provider on save (140.039416ms)
+✔ one-shot handoff resolves exact bytes once for a verified new chat, without default history (13.493417ms)
+✔ actual composer manual Agent switch drops attachment, keeps scoped drafts and routes only the chosen handoff (158.377625ms)
+✔ failed read can display only a labelled cache from the same native revision, never a matching masked address (0.295875ms)
+✔ B1 first message keeps the correct receipt and draft: handoff (13.426292ms)
+✔ B1 first message keeps the correct receipt and draft: handoff-rejected (7.807875ms)
+✔ B1 first message keeps the correct receipt and draft: handoff-navigated (11.475208ms)
+ℹ tests 472
+ℹ suites 0
+ℹ pass 472
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 9383.533625
+
+[desktop] exit=0 raw_sha256=db981208e5b53c8394872526a5679e8ca4c053efdf6322495301deb4a8ebf901
+✔ only the production frontend is embedded, without a dev server (1.9425ms)
+✔ the only declared capability grants no plugin permissions (0.117667ms)
+✔ the Windows application icon contains the standard DPI sizes (0.269417ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 40.480791
+
+[rust] exit=0 raw_sha256=7214adc6710f39d16bbaf8a21ea17a163c1189383f834b69da132d6a2ed941fb
+warning: `libravion` (bin "Libravion" test) generated 36 warnings (run `cargo fix --bin "Libravion" -p libravion --tests` to apply 1 suggestion)
+test agent_account::tests::api_key_login_never_requests_quota_or_usage ... ok
+test agent_account::tests::chatgpt_login_is_masked_subscription_with_both_windows ... ok
+test agent_account::tests::email_masking_keeps_a_hint_and_the_domain_only ... ok
+test agent_account::tests::empty_projection_is_distinct_from_zero_remaining ... ok
+test agent_account::tests::idle_views_never_infer_a_value ... ok
+test agent_account::tests::legacy_single_bucket_and_empty_limits_are_both_honest ... ok
+test agent_account::tests::malformed_metrics_and_caps_are_not_silent_successes ... ok
+test agent_account::tests::mismatched_or_swapped_accounts_never_publish_amounts ... ok
+test agent_account::tests::missing_account_does_not_mean_signed_out ... ok
+test agent_account::tests::provider_failures_keep_only_kind_and_code ... ok
+test agent_account::tests::read_errors_are_classified_from_the_fixed_host_copy_only ... ok
+test agent_account::tests::registry_without_a_live_connection_reports_not_connected ... ok
+test agent_account::tests::signed_out_account_is_not_asked_for_quota_or_usage ... ok
+test agent_account::tests::token_usage_read_is_optional ... ok
+test agent_account::tests::unresolved_turn_sends_nothing ... ok
+test agent_account::tests::untrusted_or_unbound_accounts_stop_before_metadata_requests ... ok
+test agent_account::tests::window_projection_clamps_remaining_and_drops_non_numbers ... ok
+test agent_adapter::dsh_acp::tests::actual_windows_install_probe_uses_read_only_asar ... ignored, requires the local installed DeepSeek Harness; run explicitly for F01 evidence
+test github_mcp::tests::live_github_mcp_list_issues_reads_bound_repository ... ignored, requires a local gh auth login and network access to the official GitHub MCP endpoint
+test github_mcp::tests::live_github_mcp_reads_repository_pull_requests_branches_and_commits ... ignored, requires a local gh auth login and network access to the official GitHub MCP endpoint
+test local_resources::tests::finder_selection_is_fixed_metadata_only_and_rechecks_replacements ... ok
+test local_resources::tests::linked_roots_children_and_files_do_not_leak_metadata ... ok
+test local_resources::tests::metadata_works_without_content_read_access_or_an_agent_process ... ok
+test local_resources::tests::resource_budget_reports_incomplete_instead_of_overclaiming_a_count ... ok
+test local_resources::tests::sensitive_ambiguous_and_unbounded_labels_are_omitted ... ok
+test mac_desktop::tests::mac_profile_lock_consent_reopen_and_redirect_guards ... ok
+test mac_environment::tests::candidate_versions_require_matching_formula_and_numeric_metadata ... ok
+test mac_environment::tests::installer_selection_rejects_links_wrong_volume_drift_and_unpinned_bytes ... ok
+test mac_environment::tests::mac_agents_do_not_alias_another_product_or_an_unqualified_agent ... ok
+test mac_environment::tests::mac_inventory_display_only_no_scripts_no_content_no_paths ... ok
+test mac_environment::tests::mac_local_inventory_read_only ... ignored, requires local installation metadata, never launches any agent
+test mac_environment::tests::manual_choice_checks_canonical_identity_and_reuses_only_the_verified_package ... ok
+test mac_settings::tests::settings_navigation_accepts_only_explicit_view_transitions ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 665 filtered out; finished in 1.79s
+test native::darwin_pty_offline::mac_pty_resize_is_bounded_and_two_pairs_never_share_input ... ok
+test native::darwin_pty_offline::mac_pty_stop_discards_pending_input_and_hangup_is_not_exit_proof ... ok
+test native::darwin_pty_offline::mac_pty_transport_preserves_split_utf8_and_exact_owner ... ok
+test native::tests::mac_b1_gate_keeps_default_offline_b2_closed_and_honors_no_provider ... ok
+test native::tests::mac_live_b1_official_0179_strict_chat_probe ... ignored, uses real local pinned codex-cli 0.179.0 package
+test native::tests::mac_quota_catalog_rejects_an_account_notification_before_or_during_a_read ... ok
+test project_context::tests::accidental_secret_hidden_control_oversize_or_duplicate_is_not_exported ... ok
+test project_context::tests::approvals_burn_on_wrong_session_model_raw_text_or_replay ... ok
+test project_context::tests::codex_excerpt_is_exact_scoped_settled_and_rechecked_after_move_or_archive ... ok
+test project_context::tests::codex_guard_closes_post_resolution_races_without_affecting_ordinary_messages ... ok
+test project_context::tests::drafts_and_approvals_do_not_survive_restart_or_enter_a_snapshot ... ok
+test project_context::tests::failed_v10_upgrade_stays_at_v10_with_data_untouched ... ok
+test project_context::tests::interrupted_transaction_keeps_confirmed_context_and_drops_transient_authority ... [child fixture] ok
+test project_context::tests::preview_guard_rechecks_native_identity_after_resolution ... ok
+test project_context::tests::summary_is_local_only_until_confirmed_and_rejects_tamper_or_stale_sources ... ok
+test project_context::tests::synthetic_codex_to_preview_passes_only_confirmed_selection_once ... ok
+test project_context::tests::synthetic_preview_to_codex_validates_origin_and_actual_reservation ... ok
+test project_context::tests::v10_upgrade_backs_up_and_preserves_chats_and_recovery ... ok
+test project_context::tests::version_history_tombstone_and_isolation_survive_restart ... ok
+test project_folder::tests::macos_explicit_local_git_project_reopens_in_scratch_workspace ... ignored, reads metadata for an explicitly selected local Git project
+test project_folder_git::mac::tests::mac_git_pins_branch_and_rejects_detours ... ok
+test project_folder_git::mac::tests::worktree_registrations_are_bounded_and_do_not_follow_external_locations ... ok
+test updates::tests::disabled_live_unknown_vetoes_shared_operations_and_recovery ... ok
+test updates::tests::injected_recovery_failures_are_reentrant_and_never_create_an_empty_workspace ... ok
+test result: ok. 660 passed; 0 failed; 6 ignored; 0 measured; 0 filtered out; finished in 347.27s
+
+[inventory] exit=0 raw_sha256=ec6ddfa98ec69808d95a9a8e91088a5b45c593bb88546dd850f2f793b94b91e5
+package=verified independent_agent_slots=6 (inventory details withheld)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 665 filtered out; finished in 1.30s
+
+[codex-static-os] exit=0 raw_sha256=33067b90ae9cbdb77e090de02946cb18cf071feea28c6944ba7f50efda1015cc
+dff4bebb18d09865a49a8175b4872cbeebeef752e60cdce0d061fa94ad5ab7bf  /Library/Application Support/Libravion/providers/codex/0.179.0/bin/codex
+Identifier=codex
+Format=Mach-O thin (arm64)
+Authority=Developer ID Application: OpenAI OpCo, LLC (2DC432GLL2)
+Authority=Developer ID Certification Authority
+Authority=Apple Root CA
+TeamIdentifier=2DC432GLL2
+STATIC_ONLY_OK
+
+[win-check] exit=0 raw_sha256=3023b9f36cb8d5002d7e060718ebc45f6965c232ec8ac5a46f342b7514a361ec
+warning: `libravion` (bin "Libravion") generated 23 warnings (run `cargo fix --bin "Libravion" -p libravion` to apply 2 suggestions)
+    Finished `dev` profile [unoptimized] target(s) in 3.60s
+
+[folder] exit=0 raw_sha256=9193c68d8a1ab2ea86b1eecbd80b09c24d83ead8786f9fbf4bd8040f623aa8de
+test project_folder::tests::macos_explicit_local_git_project_reopens_in_scratch_workspace ... bound_project_reopened=true git_head_matched=true
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 665 filtered out; finished in 0.01s
+git_metadata_content_unchanged=true
+
+[smoke] exit=0 raw_sha256=c3b5112914f1237c866b70a21db6fcd0dd1db470532195b39a5ba5af5ea72eec
+round 1 exit 0 S02_RESULT=OK-desktop,selection,private,history,offline,offlineDraft,trigger,openSearch,searchFocus,cancelSearch,search,dialog,filter,ime,jump,isolated,activity,locate,draft,close,manage,owner,move,moved,again,archive,confirm,archived providerStarts [{'agyUsage': 0, 'antigravity': 0, 'authFlow': 0, 'codex': 0, 'cursorAgent': 0, 'dsh': 0, 'minimaxCode': 0}]
+ledger, selection and integrity checks passed
+round 2 exit 0 S02_RESULT=OK-desktop,narrow,archives,restore,restored,noSavedDraft,edit,rename,title,imeTitle,renamed,themeChoice,dark,textarea,expand,shrink,narrowActivity,pane,threePanes,escape,light,follow,accounts,cards,separate,noRun,fit,dock,identity,isolatedLogin,project,context,add,save,revise,save2,excerpt,source,read,original,safe,confirmExcerpt,pair,optIn,summary,preview,accept,saved,finish,resume,session providerStarts [{'agyUsage': 0, 'antigravity': 0, 'authFlow': 0, 'codex': 0, 'cursorAgent': 0, 'dsh': 0, 'minimaxCode': 0}]
+ledger, selection and integrity checks passed
+round 3 exit 0 S02_RESULT=OK-desktop,reopened,selected,clean,wide,sessionContext,persisted,history,versions,back,selectOne,newInProject,reopenContext,freshChoice,noTransfer,finish,resume,session providerStarts [{'agyUsage': 0, 'antigravity': 0, 'authFlow': 0, 'codex': 0, 'cursorAgent': 0, 'dsh': 0, 'minimaxCode': 0}]
+ledger, selection and integrity checks passed
+
+[settings] exit=0 raw_sha256=5ac682f52f513fa273e3f46e9a1bc1c2d03ffc5171ad66c2e33a4640f0cde3e3
+width 800 exit 0 S02_RESULT=OK-800-settings4-window2-deniedIPC-theme-accounts6-quota6-identity-resources-shortcuts-popups-project providerStarts [{'agyUsage': 0, 'antigravity': 0, 'authFlow': 0, 'codex': 0, 'cursorAgent': 0, 'dsh': 0, 'minimaxCode': 0}]
+isolated profile, one local project, zero messages, no consent or provider directory
+width 1024 exit 0 S02_RESULT=OK-1024-settings4-window2-deniedIPC-theme-accounts6-quota6-identity-resources-shortcuts-popups-project providerStarts [{'agyUsage': 0, 'antigravity': 0, 'authFlow': 0, 'codex': 0, 'cursorAgent': 0, 'dsh': 0, 'minimaxCode': 0}]
+isolated profile, one local project, zero messages, no consent or provider directory
+width 1280 exit 0 S02_RESULT=OK-1280-settings4-window2-deniedIPC-theme-accounts6-quota6-identity-resources-shortcuts-popups-project providerStarts [{'agyUsage': 0, 'antigravity': 0, 'authFlow': 0, 'codex': 0, 'cursorAgent': 0, 'dsh': 0, 'minimaxCode': 0}]
+isolated profile, one local project, zero messages, no consent or provider directory
+
+[upgrade-285] exit=0 raw_sha256=8eb074b7ce1f712624aa9540e10202d0ccbf704feeb69843c945e7627daceaa4
+prior=285 source_and_executable_pinned=true
+launch=1 mode=migration ready=true normal_exit=true stable_database=true schema=10 quick_check=ok provider_directory=absent
+seed=v10 synthetic=true pending=1 completed=1 archived=1 engineering_record=1
+launch=2 mode=migration ready=true normal_exit=true stable_database=true schema=11 quick_check=ok provider_directory=absent
+migration=2 v10_backup=intact recovered=unknown turns=2 revisions=2 client_setting=1 approvals=0
+launch=3 mode=migration ready=true normal_exit=true stable_database=true schema=11 quick_check=ok provider_directory=absent
+migration=3 v10_backup=intact recovered=unknown turns=2 revisions=2 client_setting=1 approvals=0
+
+[migration] exit=0 raw_sha256=5251f7f8c1f812411638658b304aec1687e4fafde4948382fa68603c873b87bc
+launch=1 mode=migration ready=true normal_exit=true stable_database=true schema=11 quick_check=ok provider_directory=absent
+seed=v10 synthetic=true pending=1 completed=1 archived=1 engineering_record=1
+launch=2 mode=migration ready=true normal_exit=true stable_database=true schema=11 quick_check=ok provider_directory=absent
+migration=2 v10_backup=intact recovered=unknown turns=2 revisions=2 client_setting=1 approvals=0
+launch=3 mode=migration ready=true normal_exit=true stable_database=true schema=11 quick_check=ok provider_directory=absent
+migration=3 v10_backup=intact recovered=unknown turns=2 revisions=2 client_setting=1 approvals=0
+
+[scratch] exit=0 raw_sha256=0c0ff73cd71ecd5f726b53c0df1f2ad4fdc611216aca92fe9123ba616d7e1790
+launch=1 mode=scratch ready=true normal_exit=true stable_database=true schema=11 quick_check=ok provider_directory=absent
+launch=2 mode=scratch ready=true normal_exit=true stable_database=true schema=11 quick_check=ok provider_directory=absent
+
+[fixture-guard] exit=0 raw_sha256=b5087a9ef835ba5eeb56a26a0aedeb3e1f3f4eef1cb2c43979677cfb69a4477d
+guard=pass no_id=denied outside_migration=denied hard_link=denied sibling=denied changed_inode=denied file_link=denied parent_link=denied exact_file=ok
+
+[manifest-reviewed] exit=0 raw_sha256=662888cec32903d6d54307d8dd41bf73274fdff01687beb90d00e32b70356a1c
+reviewed synthetic rejection test header only, no key data
+scope=apps/desktop only, files=91, types=[('css', 5), ('js', 3), ('mjs', 19), ('py', 3), ('rs', 20), ('sql', 2), ('swift', 1), ('toml', 1), ('ts', 11), ('tsx', 26)]
+UTF-8, text-only, no unexpected symlinks, no flagged added secret/personal paths
+ 91 files changed, 10620 insertions(+), 766 deletions(-)
+
+[pre-install] exit=0 raw_sha256=b4d1d285d580769b857a1d814e3169eadee1bb364e544412d2c9253d68bde111
+launch_services_idle=true
+prior_pinned=true incoming_pinned=true gatekeeper=enabled all_evidence_present=true
+
+[exchange] exit=0 raw_sha256=49a2e9d40f99aa8d8f7de9fdd221439a358116e65eaaa3a686bddd0877301163
+launch_services_idle=true
+launch_services_idle=true
+APPLICATIONS_EXCHANGE=verified COMMIT=b536fcddececc6b2851413a70b8c8aeaad7766b1 PREVIOUS_RETAINED=0e844a20d688ccc15554d9b51e0cad4a2e2c6375
+PROFILE_IDLE_LOCK=true ALL_FILES_MATCH=true DATABASE_ACCESSED=false
+
+[installed] exit=0 raw_sha256=0c0ff73cd71ecd5f726b53c0df1f2ad4fdc611216aca92fe9123ba616d7e1790
+launch=1 mode=scratch ready=true normal_exit=true stable_database=true schema=11 quick_check=ok provider_directory=absent
+launch=2 mode=scratch ready=true normal_exit=true stable_database=true schema=11 quick_check=ok provider_directory=absent
+
+[installed-upgrade] exit=0 raw_sha256=8eb074b7ce1f712624aa9540e10202d0ccbf704feeb69843c945e7627daceaa4
+prior=285 source_and_executable_pinned=true
+launch=1 mode=migration ready=true normal_exit=true stable_database=true schema=10 quick_check=ok provider_directory=absent
+seed=v10 synthetic=true pending=1 completed=1 archived=1 engineering_record=1
+launch=2 mode=migration ready=true normal_exit=true stable_database=true schema=11 quick_check=ok provider_directory=absent
+migration=2 v10_backup=intact recovered=unknown turns=2 revisions=2 client_setting=1 approvals=0
+launch=3 mode=migration ready=true normal_exit=true stable_database=true schema=11 quick_check=ok provider_directory=absent
+migration=3 v10_backup=intact recovered=unknown turns=2 revisions=2 client_setting=1 approvals=0
+
+[seal-check] exit=0 raw_sha256=6371120bd66f2ac96305b476cc596fa900274275fc15af9acf580f8ba9214c59
+assessments enabled
+/Applications/Libravion.app: valid on disk
+/Applications/Libravion.app: satisfies its Designated Requirement
+Identifier=com.libravion.desktop.personal
+Format=app bundle with Mach-O thin (arm64)
+Signature=adhoc
+TeamIdentifier=not set
+b536fcddececc6b2851413a70b8c8aeaad7766b1
+288
+Libravion-macOS-arm64.dmg: OK
+Libravion-Codex-0.179.0-arm64.pkg: OK
+installed files=4 all_equal=true arm64=true executable_sha256=26b313c32118256b754fcec951d0f6b1e5ac0e9abc63ae15c53d4a59b520eb9f
+prior files=4 all_equal=true arm64=true executable_sha256=2be7e3106628d74d56045c2605fc9170b1488fef895db5b016bbb8b5142fcf64
+verification_complete=true
+
+[screen-D800] exit=0 raw_sha256=56ceeae303ffdd5143a10d010955a51c09255770f1b048b0b34e1b515377f8be
+measured_states=25 horizontal_overflow_flags=0 (selected controls only)
+exit 0 S02_RESULT=OK-layout providerStarts [{'agyUsage': 0, 'antigravity': 0, 'authFlow': 0, 'codex': 0, 'cursorAgent': 0, 'dsh': 0, 'minimaxCode': 0}]
+fresh profile, no consent and no provider directory confirmed
+
+[screen-D1280] exit=0 raw_sha256=c988f20185f194ad2087705d8685795c20ebefddf49de9bf8805ae592f95b9dc
+measured_states=25 horizontal_overflow_flags=0 (selected controls only)
+exit 0 S02_RESULT=OK-layout providerStarts [{'agyUsage': 0, 'antigravity': 0, 'authFlow': 0, 'codex': 0, 'cursorAgent': 0, 'dsh': 0, 'minimaxCode': 0}]
+fresh profile, no consent and no provider directory confirmed

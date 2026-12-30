@@ -1,0 +1,35 @@
+diff --git a/apps/desktop/harness/native-scroll-audit.mjs b/apps/desktop/harness/native-scroll-audit.mjs
+index ffb5607..fd8c435 100644
+--- a/apps/desktop/harness/native-scroll-audit.mjs
++++ b/apps/desktop/harness/native-scroll-audit.mjs
+@@ -40,6 +40,8 @@ const only = argument('only', '')
+ const MANY = 'perf=60'
+ const clickChip = "(() => { const b = [...document.querySelectorAll('button.control-chip')].find(n => n.textContent.includes('工程')); if (!b) return false; b.click(); return true })()"
+ const clickPill = "(() => { const b = document.querySelector('button.alpha2-activity-pill'); if (!b) return false; b.click(); return true })()"
++// The workflow library of a project: open the project, then open the panel.
++const openProjectWorkflow = "(() => { const rows = [...document.querySelectorAll('.alpha2-project-row')]; const row = rows.find(r => (r.textContent || '').includes('Libravion')) || rows[rows.length - 1]; if (!row) return false; row.click(); const timer = setInterval(() => { const toggle = document.querySelector('.wf-toggle'); if (toggle) { clearInterval(timer); toggle.click(); } }, 60); return true })()"
+ 
+ const STATES = [
+   { name: 'shell-home', path: '/harness/index.html?' + MANY, expect: '.alpha2' },
+@@ -56,6 +58,8 @@ const STATES = [
+   { name: 'shell-activity', path: '/harness/index.html?view=session&turns=40&' + MANY, script: clickPill, expect: 'aside.alpha2-drawer' },
+   { name: 'fixture-session', path: '/harness/narrow-window.html?view=session&drawer=open', expect: '.alpha2-stream' },
+   { name: 'fixture-project', path: '/harness/narrow-window.html?view=project&drawer=open', expect: '.alpha2-project' },
++  { name: 'project-workflow', path: '/harness/index.html?view=session&turns=40&' + MANY, script: openProjectWorkflow, expect: '.workflow-panel .wf-stack' },
++  { name: 'project-workflow-run', path: '/harness/index.html?view=session&turns=40&' + MANY, script: "(() => { const rows = [...document.querySelectorAll('.alpha2-project-row')]; const row = rows.find(r => (r.textContent || '').includes('Libravion')) || rows[rows.length - 1]; if (!row) return false; row.click(); const timer = setInterval(() => { const toggle = document.querySelector('.wf-toggle'); if (!toggle) return; clearInterval(timer); toggle.click(); const next = setInterval(() => { const item = document.querySelector('.lr-row'); if (item) { clearInterval(next); item.click(); } }, 60); }, 60); return true })()", expect: 'section[aria-label="事件记录"]' },
+ ].filter(state => !only || state.name === only)
+ 
+ if (!existsSync(binary)) {
+diff --git a/apps/desktop/harness/scroll-container-audit.mjs b/apps/desktop/harness/scroll-container-audit.mjs
+index 0d55bcc..149796f 100644
+--- a/apps/desktop/harness/scroll-container-audit.mjs
++++ b/apps/desktop/harness/scroll-container-audit.mjs
+@@ -79,6 +79,8 @@ const STATES = [
+   { name: 'shell-session-wide', path: '/harness/index.html?view=session&code=1', expect: '.lr-md-pre' },
+   { name: 'fixture-session', path: '/harness/narrow-window.html?view=session&drawer=open', expect: '.alpha2-stream' },
+   { name: 'fixture-project', path: '/harness/narrow-window.html?view=project&drawer=open', expect: '.alpha2-project' },
++  { name: 'project-workflow', path: '/harness/index.html?view=session&turns=40', prepare: "(() => { const rows = [...document.querySelectorAll('.alpha2-project-row')]; const row = rows.find(r => (r.textContent || '').includes('Libravion')) || rows[rows.length - 1]; if (!row) return false; row.click(); const timer = setInterval(() => { const toggle = document.querySelector('.wf-toggle'); if (toggle) { clearInterval(timer); toggle.click(); } }, 60); return true })()", expect: '.workflow-panel .wf-stack' },
++  { name: 'project-workflow-run', path: '/harness/index.html?view=session&turns=40', prepare: "(() => { const rows = [...document.querySelectorAll('.alpha2-project-row')]; const row = rows.find(r => (r.textContent || '').includes('Libravion')) || rows[rows.length - 1]; if (!row) return false; row.click(); const timer = setInterval(() => { const toggle = document.querySelector('.wf-toggle'); if (!toggle) return; clearInterval(timer); toggle.click(); const next = setInterval(() => { const item = document.querySelector('.lr-row'); if (item) { clearInterval(next); item.click(); } }, 60); }, 60); return true })()", expect: 'section[aria-label="事件记录"]' },
+   {
+     name: 'shell-resources',
+     path: '/harness/index.html?' + MANY,

@@ -1,0 +1,34 @@
+Linux x86_64
+v24.22.3
+Python 3.12.14
+✔ canonical TS bytes match embedded Rust text (2.05008ms)
+✔ mocked IPC forwards only UI acknowledgement fields and project (2.659707ms)
+✔ the host snapshot contract mirrors the Rust serde camelCase field set (0.549372ms)
+✔ the current disclosure version matches the Rust constant (0.281092ms)
+✔ an unknown admission status is reported as unknown instead of being guessed (0.257105ms)
+✔ the disclosure is requested again when the version changes or the acceptance is missing (0.199525ms)
+✔ the acceptance payload records the disclosure version and the accepting identity (0.545525ms)
+✔ the disclosure carries every approved safeguard, risk and debt item (0.612829ms)
+✔ the non-containment statement stays free of containment claims (0.220831ms)
+✔ the forbidden claim guard catches a containment claim (0.359629ms)
+✔ the forbidden claim guard does not fire on the honest copy (1.278332ms)
+✔ each lease state is described without overstating the outcome (0.32728ms)
+✔ F-03: computeTier1aDisclosureContentSha256 matches Rust canonical disclosure digest (17.73434ms)
+✔ parseTier1aHostSnapshot validates exact 11 fields and rejects drift (0.567223ms)
+ℹ tests 14
+ℹ suites 0
+ℹ pass 14
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 39.381499
+fixture: no DB, competing directory lock blocked
+fixture: 3 dangling sidecars invisible to exists()
+source checks {'lock before absent DB return': True, 'sidecars examined without following links': True, 'read only': True}
+STAGE01-ACCEPTANCE-FIX-001-REPORT.md: OK
+evidence/stage01-acceptance-fix-001/f01-f05-verification.txt: OK
+evidence/stage01-acceptance-fix-001/gates-and-regression.txt: OK
+evidence/stage01-acceptance-fix-001/native-and-c1-verification.txt: OK
+evidence/stage01-acceptance-fix-001/delivery-package-audit.txt: OK
+968952866c0db765fe1cc116e77e7b22650025aa01f591931cbb6911f6a6e9d6  apps/desktop/src-tauri/src/tier1a_ipc.rs

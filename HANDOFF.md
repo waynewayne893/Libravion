@@ -1,85 +1,50 @@
-# 当前交接
+# Personal Stable 01 接续
 
-## 公开展示候选
+## #49 下一版个人工作台 · Kody 的 Draft #71
 
-- [√] [PR #6](https://github.com/waynewayne893/Libravion/pull/6) 已合并，公开展示以 `b60006dcf2a1707c163c937dda942a0a7a0be1b2` 为输入。
-- [√] [首页](README.md) 使用品牌母版 v1.0 的明暗标识和 v0.2 Workspace 会话区局部预览。界面使用模拟数据，厂商名称仅作示例。
-- [ ] 等待独立复核与人工验收。分享封面另行审查，产品实现与部署仍需单独授权。
+[固定源码、公开缺陷核销、五个 Agent 和九个日用场景](docs/delivery/NEXT-PERSONAL-WORKBENCH.md) 对照 #69 的 530 与 #71 的产品源码 536。最新候选的完整 SHA、树、双平台结果和本机映像摘要以 [#71](https://github.com/waynewayne893/Libravion/pull/71) 和 [#49](https://github.com/waynewayne893/Libravion/issues/49) 的同一固定回执为准。请 AGY Neon 定向复验，Asuka 评估净增量并保留当前版本的签发保护。当前未授权合并、发布、真实账号或正式数据操作。
 
-以下保留此前的交接快照，状态以各自记录形成时为准。
+## #49 个人工作台 · Kody 的 Draft #65
 
-## Libravion v0.2 研发基线候选
+从 [Preview.14 验收矩阵与恢复说明](docs/delivery/ULTIMATE-WORKBENCH-49.md) 接手。独立输入为 #64 Build 440 `ab6aa0d5`。本线使用 `kody1126:collab/ultimate-workbench-49`，评审目标为 `waynewayne893:integration/personal-mvp-s01-s02`。请从 [#65](https://github.com/waynewayne893/Libravion/pull/65) 和 [#49](https://github.com/waynewayne893/Libravion/issues/49) 回读同一候选的 SHA、CI 与产物摘要。
 
-- [√] 核验输入为 GitHub `main` 的 `ed637c00109c206803b13dba512c190bf22c820f`。
-- [√] 索引 Human 归档的 [v0.2 Complete 设计候选](docs/design/README.md)，保留 v0.1 专业 Control Center 和原始原型。
-- [√] 建立 [Master Blueprint](docs/architecture/master-blueprint.md) 候选索引，沿用 [DB-01 / DB-02 工程治理](AGENTS.md)。
-- [ ] Human 复核候选分支及公开范围，并决定后续蓝图任务的授权和顺序。
+按 [#49 战略范围](https://github.com/waynewayne893/Libravion/issues/49#issuecomment-8181888411) 和 [#65 复验要求](https://github.com/waynewayne893/Libravion/pull/65#issuecomment-8181878708)，先验个人日常工作台。复杂自主执行继续 HOLD，日常路径的可靠性必须复验。470、471 已暂停交付。固定产品源码 `5edca3df2c6353c698b2f0f12286e8d4e209dedd`，隔离测试输入 `7dfc137cc2297fd4b48b6b02dad0647a4ad4c391`。七组公开反例、回归入口与未公开材料缺口见[个人工作台可靠性复验](docs/delivery/ULTIMATE-WORKBENCH-49.md#个人工作台可靠性复验)。请 Asuka 按固定提交增量验收。
 
-[WF5-CORE-G0-001](https://github.com/waynewayne893/Libravion/issues/3) 已关闭，[PR #4](https://github.com/waynewayne893/Libravion/pull/4) 已合并至输入基线。其他研究见 [WF5 研究与历史](docs/README.md#wf5-研究与历史)。旧路线、旧仓库名与证据链接按记录形成时的语境保留。
+440 的真实 Antigravity 连接未确认退出。保留旧进程、应用和数据。停止重复连接，等待明确授权的现场处理。当前增量仅有离线与隔离窗口证据。签名、真实登录和聊天、安装、合并与发布均需各自授权。#66 的 Preview.13 独立保留。
 
-以下为输入基线所载的历史交接快照，其阶段状态以记录形成时为准。历史文中的 DB-00-R01 选型证据可从[冻结内容所在的基线 README](https://github.com/waynewayne893/Libravion/blob/ed637c00109c206803b13dba512c190bf22c820f/README.md#r01-证据索引)查阅。
+## 既有候选记录
 
-## V5.0 G0.3 候选交接
+Asuka 独立实机交付候选 `asuka/personal-434-delivery`（继承 #63 Build 434 `de16e46b`）：[核验证据与剩余门槛](docs/delivery/ASUKA-434-UNIFIED-DELIVERY.md)。Preview.12 仅签名候选，尚未发布或进行真实应用内升级；其他任务分支保持原样。
 
-[WF5-CORE-G0-001](https://github.com/waynewayne893/ai-workflow/issues/3) 的正式输入为 `e137c9d17b0e1b6c1bf545aaf96758f7bbc8579c`，Sandbox 对照为 `bdd1dad076a6da610882965d87b9dd14e9e2cab2`。原候选 `b998865892bb257568cc058472cb30c7a3ec03ae` 获 REQUEST CHANGES。FIX01 固定候选 `3f9eed2f382907ff2aa5a5561b101f66a40c83f6` 的八项限定文档整改通过，联合复审发现跨 Stage 排他冲突。FIX02 沿用 `docs/wf5-g0-bootstrap`，待 ChatGPT 独立复审及 Human 验收。 [Draft PR #4](https://github.com/waynewayne893/ai-workflow/pull/4)
+　　当前任务分支为 `codex/personal-engineering-49`（Draft [PR #63](https://github.com/waynewayne893/Libravion/pull/63) → `integration/personal-mvp-s01-s02`），从 #62 的 Build 429 `6da0dc18d746017f81e204cd9ddd737d3c139118` 接续，正在收口 `0.2.0-preview.11` 唯一签名候选工件。复核本分支的 PR 和[最新矩阵](docs/delivery/PRODUCT-READINESS.md)。下列 Kody 和 AGY 记录只用于追溯，保留原分支。
 
-- [V4.0 阶段归档](docs/history/v4/archive.md)：整体 PARTIAL / SUPERSEDED 归档候选，保留各阶段限定验收、失败、证据和遗留风险。DB-00-R01 保持冻结。
-- [WF5-Core 架构](docs/v5/architecture.md)及[决策登记](docs/v5/decisions.md)：D01–D07、DEC-002，确定性控制层及多项目协作。
-- [双轨协作](docs/v5/tracks.md)及[共享契约](docs/v5/shared-contract.md)保留 `0.3.0-draft` 候选。FIX02 统一任务级全局排他、本地投影、[协议不变量登记](docs/v5/shared-contract.md#协议不变量登记)及 B2 候选用例。联合 G0 进行中，接口和宿主待审。 [FIX01 裁决](https://github.com/waynewayne893/ai-workflow/pull/4#issuecomment-7416392759) · [FIX02 裁决](https://github.com/waynewayne893/ai-workflow/pull/4#issuecomment-7417298661)
-- [风险登记](docs/v5/risks.md)及[联合路线](docs/v5/roadmap.md)保留 P1-DSH-APPROVAL 与 WF5-BR-R09 `OPEN`，DSH Engineering Write 与 E05-D `BLOCKED`，E04-C `DEFERRED`。原 E06-A 仅准备，B2 Mock 仅登记计划并须另行授权。
+执行入口为 [#49](https://github.com/waynewayne893/Libravion/issues/49)。阅读[目标](docs/GOAL.md)、[架构](docs/architecture/personal-stable.md)与[协作边界](AGENTS.md)。Kody 负责候选开发。以最新 PR 的 head 和实际检查结果为准。
 
-以下为 V4.0 原交接快照，保留原证据和历史状态。
+## 工作分支
 
-## 基线与既有结论
+- Fork 为 `kody1126:collab/macos-personal-delivery-001`，目标为 `waynewayne893:integration/personal-mvp-s01-s02`。
+- [#52](https://github.com/waynewayne893/Libravion/pull/52) 的 `540dc55c93e97a6433e84b9193b9c453b3ba6cc7` 已合入。后续修复从[集成回执](https://github.com/waynewayne893/Libravion/issues/49#issuecomment-8124066205)的 `a96aa91b6ac25ba6c38860958d84385b6aa65582` 开始，保留原历史。
+- [#55](https://github.com/waynewayne893/Libravion/pull/55) 已包含 [Asuka 复核的三项 P1](https://github.com/waynewayne893/Libravion/issues/49#issuecomment-8126378742)，按 Human 授权继续提交个人工作台增量。参见[需求与验收矩阵](docs/delivery/PRODUCT-READINESS.md)。保持视觉候选独立。推送前核对远端 head 和工作区，只做快进。
 
-正式仓库为 `waynewayne893/ai-workflow`，本次状态同步依据的正式 main 为 `7e408e244b567d3a819252f8bf730ea6e8aee48e`，实验仓库 main 为 `bdd1dad076a6da610882965d87b9dd14e9e2cab2`。R05 历史验收基线 `ed7c043c275b8990a4e9a31b9cd562ff6669aa73` 保留。本次状态同步不改变 README 中 DB-00-R01 冻结决策。
+## 当前决策
 
-下表验收结论来自战略层在 FIX01 的交接。仓库链接供复核相关工程事实，验收决定以该交接为来源。
+- Mac 只读映像提供一次性离线预览，不采用个人数据或保存的授权。软件更新页标明由固定源码提交计数得到的 Build。验证方法见[本机查看与安装](docs/delivery/PRODUCT-READINESS.md#mac-本机查看与安装)。
+- Mac 安装版沿用个人数据根。SQLite v12 增加受信 CLI 绑定和项目资源选择，v13 增加工作流和终端记录，v14 增加全局派发限制和接续记录。升级先确认、校验备份再迁移，旧应用不能降级读取新库。
+- 桌面经 ProviderDriver 调用 App Server 和 ACP。Codex 只接受已审核发行配置。支持本机独立版选择，使用应用专属登录。账户变化使额度和发送许可失效。
+- ACP 状态轮询只观察退出。单次重连由宿主选定目标并单独申请更新准入。Codex 发送前核对订阅账户、工作区及所有返回的消费上限。
+- 工作树创建中断后，打开项目文件夹卡片中的“查看改动与工作树”。核对锁、分支、目录和登记，按系统确认框补全缺失步骤或仅清理应用记录。若现场改变，先在 Git 客户端只读核对，勿直接重试或删除。
+- 活动面板可暂停所有项目工作流的派发。先核对关联会话，再解除全局限制，并逐个手动继续。切换备用服务或接收任务建议不会自动发送。
+- 本地 Markdown、Git 工作树和资源选择按项目生效。Mac Human 终端已有独立 PTY 宿主，真实启动关闭。旧诊断宿主留在测试目标。保留 Windows Job Object。
 
-| 记录 | 状态 | 验收范围与证据 |
-| --- | --- | --- |
-| DB-00-R01 | PASS | 限定静态技术选型。原生能力与七个候选的关键源码见 [README 的选型与证据索引](https://github.com/waynewayne893/Libravion/blob/ed637c00109c206803b13dba512c190bf22c820f/README.md#r01-证据索引)。账户权益、认证调用和端到端调度待实测。 |
-| DB-00-R02 | PASS | 限定历史资产迁移预检。依据战略层交接，未取得独立远端验收记录，也未对全部历史资产完成安全审计。 |
-| DB-00-R03 | PASS | 限定 GitHub 最小基线迁移。战略层独立核验了远端五个文件、合计 7,978 字节、初始 Commit SHA 和历史指南哈希。可从 [验收基线](https://github.com/waynewayne893/ai-workflow/tree/ed7c043c275b8990a4e9a31b9cd562ff6669aa73) 复核版本与文件树。 |
-| DB-00-R04 | PASS | 限定 Codex Cloud 工程上下文恢复与基础执行。Cloud 读回指定提交和四份文档，四份哈希与战略层独立读取一致。Git、Python、Node 基础执行及 Docker 客户端和服务端查询可用。 |
-| DB-00-R05 | PARTIAL | 战略层已静态通过核心架构、DB-01 职责与风险分级、DB-02 协议和首个 PoC 场景。[被审查提交](https://github.com/waynewayne893/ai-workflow/commit/63b05848ce978f3b9c2740dc372d88eabc0eff94) 为 FIX01 的整改起点，综合状态原记录为 PARTIAL；[PR #1](https://github.com/waynewayne893/ai-workflow/pull/1) 已合并至上述正式 main，但不据此推断全部独立验收已完成。 |
+## 剩余验证与阻塞
 
-[V3 用户指南](docs/history/v3/PERSONAL-WORKFLOW-USER-GUIDE.md) SHA-256 为 `036524dca36be56c6fa0151ef8bd3905f02940f24cc499678aa7ad246677e25e`。V3 的受监督本地非生产能力、一次经授权的测试仓库写入试验和未开通自动接单的状态属于历史记录。先继承任务约束、证据校验和接管习惯，其余协议或脚本按实际需求和授权评估。
+- 本轮采用离线验证。真实账号、计费和聊天由 Human 执行。先核实登录、模型和额度，再测多轮、停止、重连与账号变化。
+- Antigravity 已有 Mac 静态绑定和协议路径，尚缺完整的可信安装、认证、会话和退出验证。须由两个可用 Provider 完成项目交接并在重启后核对历史。
+- 真实工程执行、Human PTY、外部 MCP、Skill 投递、正式数据切换与安装须遵守相应授权。AUTH-B3 REJECTED，AUTH-B4-T1A HOLD。
+- 以 PR 内原生 Windows 检查和目标 Mac 实际使用为准。未完成真实闭环前保持 BLOCKED。合并、Tag、Release 由 Human 决定。
 
-## 阶段路线
+[上一版完整交接](https://github.com/waynewayne893/Libravion/blob/a96aa91b6ac25ba6c38860958d84385b6aa65582/HANDOFF.md) · [历史资料](docs/README.md)
 
-设计通过、工程执行、独立复核和用户验收分别记录。DB-03-03 首次 normal 运行已通过限定范围验收；DB-04 核心 PoC 已关闭；当前主线为 DB-05。
+## Mac 个人运行时与签名更新
 
-| 阶段 | 目标 | 设计与运行状态 |
-| --- | --- | --- |
-| DB-01 | 双大脑职责设计 | 职责与风险分级已通过静态审查，并用于 DB-03/04 及 GB-R02 受监督协作；自动权限执行尚未全验。 |
-| DB-02 | 最小共享协作协议 | 最小协议已通过静态审查并用于实际任务、证据交付及人工接管；自动认领与跨平台原子幂等待验。 |
-| DB-03 | Codex 工程大脑自主执行验证 | DB-03-03 首次 normal 运行限定范围验收通过：[用户验收](https://github.com/waynewayne893/ai-workflow-sandbox/issues/1#issuecomment-7320603658)，首次 normal run 46711680717。 |
-| DB-04 | 跨厂商最小协作闭环 | 核心 PoC CLOSED：[DB-04-01 Antigravity 限定验收](https://github.com/waynewayne893/ai-workflow-sandbox/issues/1#issuecomment-7321196083)；[DB-04-02 与最终用户验收](https://github.com/waynewayne893/ai-workflow-sandbox/issues/1#issuecomment-7321428251)，正常、预期故障、人工接管恢复通过。非无人值守自动接管。 |
-| DB-05 | Grok Build、Antigravity、DSH 等原生集成 | ACTIVE。Grok Build → GitHub → Codex 受监督交付与本地复现已获限定验收；DSH Headless Mock 有成功运行证据。真实事件自动接单、本地 DSH 协作与跨节点幂等待验。 |
-| DB-06 | 跨模型接管与故障恢复 | 继承 DB-04 人工接管基础；真实跨模型接管和恢复待验。 |
-| DB-07 | 资源效率与稳定性评估 | 已有部分 Run 耗时和尝试记录；实际 Token、Credits、费用与稳定性系统评估待完成。缺失数据记 UNKNOWN。 |
-| DB-08 | 阶段验收与归档 | 待汇集各阶段运行证据、独立复核结果和人工验收决定。 |
-
-## 网络与 Cursor 迁移
-
-R05 确认当前 Codex Cloud 的受限网络策略生效，GitHub Git 只读路径可用。R01 测得从该云端环境直连 `api.github.com`、OpenAI、Cursor、Gemini 和 DeepSeek API 的代理返回 `CONNECT 403`。这些直连路径保留为 **BLOCKED（R01 实测）**。GitHub Git / raw 源码和另一路读取的官方文档已核验。未来从 Actions 或厂商运行环境分别核验网络和账户权限。
-
-2026-11-30 厂商公告将 Cursor 品牌并入 Grok Build，部分文档已迁移。公告要求自 2026-12-07 起改用 `@Build`。首次接入前，核验现有套餐与配额、GitHub App 安装及仓库范围、事件来源和权限、API 端点及密钥类型、真实 Agent ID / run ID 和取消方式。验证自动创建分支或 PR 的行为符合授权，再启用原生事件。 [迁移公告](https://forum.cursor.com/t/cursor-is-now-grok-build/179623) · [Cloud Agents API](https://docs.grok.com/build/agents-window/cloud-agent/api/endpoints)
-
-## DB-05 证据索引与限定验收
-
-- DB-04-01 固定 [Antigravity 证据提交](https://github.com/waynewayne893/ai-workflow-sandbox/tree/423b91223dcb0d35d8562a7a88484d26bb8a29c9)：14/14 文本哈希一致，用户已接受限定范围；Google 平台原始运行日志、ZIP 二进制独立核验及官方 OCI 镜像复现有历史限制。
-- DB-04-02 三次有序运行：[normal](https://github.com/waynewayne893/ai-workflow-sandbox/actions/runs/46711680717)、[预期 failure](https://github.com/waynewayne893/ai-workflow-sandbox/actions/runs/46716765360)、[恢复 normal](https://github.com/waynewayne893/ai-workflow-sandbox/actions/runs/46717260612)。原始 ZIP 已经用户授权归档至 [Sandbox 固定证据提交](https://github.com/waynewayne893/ai-workflow-sandbox/tree/8c4223fd21baeb1086ba77ba30d9bfa4d6b86e52/evidence/db-03-db-04-actions)，三份原始字节 SHA-256 与历史平台摘要一致、CRC 通过、远端读回复算一致。无需重跑历史任务。
-- DSH：[R03-C 组件探测 BLOCKED 报告](https://github.com/waynewayne893/ai-workflow-sandbox/tree/cb657cd4ffb36b1c72e93ef9f57d5698a44a7f9b)、[R03-D2-A Gateway Probe](https://github.com/waynewayne893/ai-workflow-sandbox/actions/runs/46852951560)、[R03-D2-B Headless Mock Integration](https://github.com/waynewayne893/ai-workflow-sandbox/actions/runs/47020423324)；后两次 GitHub run 为 completed/success。R03-D2-B 共 6 次独立 workflow run（5 次未成功、最终 1 次成功，各 run_attempt=1），完整记录见 [Sandbox Actions 历史](https://github.com/waynewayne893/ai-workflow-sandbox/actions?query=branch%3Aexperiment%2Fdb-05-05-r03-d2-b)。继承已关闭的 R03 Mock 范围，不将 Mock 成功视为真实 Provider API、Windows 本地协作或自动调度验收。
-- GB-R01/R02：[Grok Build 固定证据提交](https://github.com/waynewayne893/ai-workflow/tree/e1a20caf1be21087436d0382fb51e469435f0c46/evidence/grok-build/gb-r02)，21 个新增文件限于证据目录，清单 20/20 SHA-256 独立一致；[Codex 独立工程报告](https://github.com/waynewayne893/ai-workflow/blob/350684e259a75569ce82c5b4eab05c8969508b05/CODEX_R04_B2_INDEPENDENT_REVIEW.md)；[Codex 原始复现证据](https://github.com/waynewayne893/ai-workflow/tree/4a76b6bdd6b4f0300696b81768b6c9d5d419366b/evidence/codex/r04-b2-independent-review)，清单 3/3 SHA-256 一致，18/18 测试结果及汇总与 Grok 原始日志一致，19 条状态记录无预算不变量违反。此为本地 workerd 实验，不代表真实 Cloudflare、真实模型消费或跨 Agent 自动调度。
-- 据 [用户限定验收批准记录（PR #2 原文转录）](https://github.com/waynewayne893/ai-workflow/pull/2#issuecomment-7371606932)，GB-R01/R02 研究成果限定范围 acceptance=accepted；该记录为经授权的战略层转录，非独立工程验收。工程结论以 [Codex 固定报告](https://github.com/waynewayne893/ai-workflow/blob/350684e259a75569ce82c5b4eab05c8969508b05/CODEX_R04_B2_INDEPENDENT_REVIEW.md) 为准：完整验收 BLOCKED、建议 CONDITIONAL。GB-R01 原始证据 PARTIAL，GB-R02 本地复现限定 PASS，完整工程/生产验收仍 BLOCKED。缺失 GB-R01 原始 Python/终端记录、历史官方文档快照、Codex 独立版本输出；新增动态反例未执行。Codex 静态报告的 1 P0、4 P1、3 P2 保留，尤其真实 Provider 消费绕过、UNKNOWN 释放及权限隔离。R04-B2 研究支线挂起归档（SUSPENDED / ARCHIVED），Cloudflare CONDITIONAL / NOT ADOPTED；DB-00-R01 保持冻结。
-- 预算研究不作为 DB-05 主线强制前置。除非真实需求和证据证明原生能力不足，不引入额外数据库、Cloudflare 部署或自研 Orchestrator。采用已有人工授权、原生额度、确定性检查和受控接管；人工认领及 Actions concurrency 不提供跨平台原子保证。
-
-## 下一阶段与未验证项
-
-- 不重复已验收的 DB-03-03 首次 normal 及 DB-04 核心 PoC 或已关闭的 R03 Mock Integration。下一项实施建议为 Grok Build 原生事件闭环和 DSH 本地在线接入；仅在单独任务授权后执行。
-- 四核心节点的完整互操作、真实 GitHub 事件消费、重复投递、跨平台失败接管和厂商运行证据尚待实测。Codex Action 的独立 API 认证、DeepSeek API 真实调用、DSH 本地 Harness 与会话日志配置、配额和费用分别验收。
-- 用户新增混合执行要求：Cloud-first 不等于 Cloud-only。Codex Cloud、Cursor/Grok Build、Antigravity 为云端节点；DSH 作为 Windows 在线时的本地节点，不要求关机后运行；ZCode、AutoClaw 为后续扩展。DSH 仍须验收任务读取、独立工作区、受控分支、证据回传、离线恢复和并发防护。所有节点沿用 AGENTS.md 的任务、授权、SHA 和验收协议。
-- Token Efficiency：双脑负责战略与关键工程决策、验收；普通工程按已核验能力分流；确定性检查优先脚本与 Actions；使用 Task ID、固定 SHA、证据链接及最小上下文。不得假定共享额度等于共享上下文，不宣称未测量的节省比例。记录可取得的用量、耗时、重试和人工干预。
-- Google Drive 备份、灾难恢复和需要 Windows 的历史组件按独立任务验证。
+　　从 Build 418 接续的独立任务见[实机范围与恢复说明](docs/delivery/MAC-PERSONAL-RUNTIME.md)。Build 429 已完成本机双 Provider 原生工作流接续验证（Codex `gpt-6.3-astra` → Antigravity `gemini-4-neon`，脱敏结果见[最新矩阵](docs/delivery/PRODUCT-READINESS.md)），尚未完成完整 GUI 工作流、真实工程写入与正式发行候选验收。构建、跨版本安装和人工验收以 #49 最新回执为准。

@@ -1,0 +1,92 @@
+STAGE01-PROVIDER-CLOSURE-001 · AGY Fresh Verification & Release Gates Summary
+Status: READY_FOR_INDEPENDENT_REVIEW
+AUTH-B3: REJECTED | AUTH-B4-T1A: HOLD | Product Admission: DisabledPendingAuthB4
+Scheduling Policy: LIBRAVION-STRATEGIC-SCHEDULING-005 (#31 8085458377 / #32 8085459166)
+
+[Commit Ancestry]
+Branch: agy/stage01-provider-closure-001
+Code SHA (HEAD before docs commit): 3d88216042ff8d90de8a0e191250a28205f49232
+Code Tree: c1f2d3affff4e4edd80b7e051efaf25b9c4f0e65
+Parent (Codex D1-D3 + Job digest): 534921fc95f45c578486ae91eb0773ca1f54358f
+Grandparent (MiniMax matrix input): 2fa71d05ffeaa27c4f462bee7320abf6aa669297
+Great-grandparent (AGY Tier 1A impl): 300301c4dec4d52494e2e1546c1c83fc59973563
+Frozen baseline (G-4 reference): 5ca946c046f84c60e8dea4d47e65453391d9304e
+Foundation read-only review (preserved): c191bea44265433313ee2bbe2c133a92e620b4c1 (ZCode a366bcfd36022c6a82ba294841961146aab3af19)
+
+[Toolchain (sanitized)]
+os: macOS 27.3.1 arm64
+kernel: Darwin 27.3.0 RELEASE_ARM64_T8152 arm64
+rustc: rustc 1.100.1 (20ddd0171 2026-11-25)
+cargo: cargo 1.100.1 (3acc79c0c 2026-11-05)
+node: v24.24.0
+npm: 11.21.3
+
+[AGY Fresh Verification — Isolated Clone, Synthetic/Offline Only]
+1. Frontend (npm ci --offline --ignore-scripts --no-audit --no-fund && npm run build && npm test)
+   - exit=0 | 1744 modules transformed | built in 957ms
+   - node --test: 255 pass / 0 fail / 0 cancelled / 0 skipped / 0 todo (2717.332ms)
+   - dist SHA-256:
+     - index.html: bd0d33c99de5930ad2415b53aad0b2403fb20c9ad5614a8f5b9e9f46535e5aba
+     - assets/index-BcS_t5aa.js: f4742c8a10399b6642ce4fb66dc314399e9ea3c0bea43dfa6b5de5c9f4e4c675
+     - assets/index-DEZuOEfH.css: 0f51348951c7325c4d3cff0e6049322cd749619a425012173730b462bd0ecccd
+     - assets/libravion-mark-dark-Fo34u6vZ.svg: 7f63ab2bdb83c9de57c7d4dede59666d67e4f7d1d27008a5d3b7a476d2ab189f
+   - Note: existing warnings (Vite test WebSocket port 24678 already in use; react-test-renderer deprecated).
+
+2. Debug B4 Probe (--cfg b4_tier1a_probe)
+   - build exit=0 | bytes=5781240 | sha256=3905148f6ac6fc9a12fe329fc05bea3f3c24fc55b61939785daf0531506f6a38
+   - no-args exit=1 | B4_PROBE_ERROR present=true
+   - stage01-closure-001-cli.py (18 negative cases, synthetic HOME): exit=0 | 18/18 rejected rc=1 with B4_PROBE_ERROR, empty stdout, zero HOME leak, zero mutation
+   - scoped test build exit=0 | filter: b4_ tier1a_ --test-threads=12
+   - scoped tests exit=0 | test result: ok. 33 passed; 0 failed; 0 ignored; 0 measured; 499 filtered out; finished in 0.91s
+
+3. Full Default Rust Regression (cargo test --locked --offline)
+   - exit=0 | test result: ok. 529 passed; 0 failed; 3 ignored; 0 measured; 0 filtered out; finished in 96.94s
+   - ignored (3, unchanged baseline):
+     - agent_adapter::dsh_acp::tests::actual_windows_install_probe_uses_read_only_asar
+     - github_mcp::tests::live_github_mcp_list_issues_reads_bound_repository
+     - github_mcp::tests::live_github_mcp_reads_repository_pull_requests_branches_and_commits
+
+4. Release Gates (with actual built dist/)
+   - G-1 Release build: exit=0 | bytes=11610320 | sha256=d9b5d763de33b7e1bda2fe5b99627ec41d6de930afabf3d9dae69b1502c0ccbb
+     - Raw $HOME literal occurrences: 346 (retained packaging debt; binary not uploaded)
+     - Bit-for-bit identical to Codex and MiniMax local Release builds per inherited record.
+   - G-2 Forbidden token scan (52 unique tokens = Grok 45 + 7 supplemental):
+     - raw bytes + nm (nm exit=0, 333 lines): TOTAL_VIOLATIONS=0
+     - Debug positive control: 13 tokens matched (includes B4_PROBE_ERROR)
+   - G-3a Release + --cfg h1_handshake_probe: exit=101 | "H1 handshake diagnostic probe is forbidden"
+   - G-3b Release + --cfg b4_tier1a_probe: exit=101 | "B4 Tier 1A diagnostic probe is forbidden"
+   - G-3c Debug + --cfg h1_handshake_probe --cfg b4_tier1a_probe: exit=101 | "are mutually exclusive"
+   - G-4 15 frozen Git objects vs 5ca946c046f84c60e8dea4d47e65453391d9304e: 15/15 EXACT MATCH (0 mismatches)
+     - apps/desktop/src-tauri/src/native/chat/policy.rs: 90b17bc702ca5b66fcd8075cf98f2fc192248e78
+     - apps/desktop/src-tauri/src/native/chat/ledger.rs: acc1faa8bb88c42e8e0f9f04ad234c4b0d3b3b5b
+     - apps/desktop/src-tauri/src/native/chat/decision.rs: f6de91c74508a5fb0862578a39f79f413aae2309
+     - apps/desktop/src-tauri/src/native/chat/home.rs: b77ec0797da673360fde3bfc0978d3b03a1cc068
+     - apps/desktop/src-tauri/src/native/chat/trust.rs: 352c9efa472c77d50c26eb9477428a1a83fb3ca8
+     - apps/desktop/src-tauri/src/native/chat/recovery.rs: 02c7ca7d79f87d60fe30321eda635fa5e49a14f8
+     - apps/desktop/src-tauri/src/native/chat/provider_storage.rs: ddb5ffa8375264edc113d4e4d0527b20eb0ed0cc
+     - apps/desktop/src-tauri/src/native/chat/arch_eval.rs: 4a90cfbf16bd3a1cf77f0bbab5b111b6e1a74575
+     - apps/desktop/src-tauri/src/mac_chat.rs: 86594e3fc3672df9431bd8fa316a92ffa3e300c8
+     - apps/desktop/src-tauri/src/engineering: d7165281661f3ecfb34aa66fba0aecd420fdfa62
+     - apps/desktop/src-tauri/src/project_folder.rs: 30b918332d44a8a4f8d373bd0c366ae10bbda144
+     - apps/desktop/src-tauri/tests/stdio-fixture.mjs: 23724ce30c2f1972bf778631ac742a1961561914
+     - apps/desktop/src: dcc8db3f4b97512b5d8f1f3aca90fb74577c46f6
+     - apps/desktop/src-tauri/Cargo.toml: f0217e4595382bcf0c477d494ec2848deff946df
+     - apps/desktop/src-tauri/Cargo.lock: ee158f7f9acb826f8d6590bebb90960c52e803e7
+     - Protected diff (2fa71d05..3d882160) on mod.rs/lifecycle.rs/containment.rs/darwin_session.rs/main.rs: 0 bytes
+     - Static invariants: Self::Official => false (chat/mod.rs), enum CompletenessEstablished {} (chat/lifecycle.rs), DisabledPendingAuthB4 (tier1a_runtime.rs:584,590)
+
+[Inherited Codex Evidence (not re-looped per LIBRAVION-STRATEGIC-SCHEDULING-005)]
+- fork lock probe (lock.log):
+  - flock parent dropped, child retained, acquired = False after child exit = True
+  - lockf parent dropped, child retained, acquired = True after child exit = True
+- pre-fix red repro (red.exit=101): 0 passed; 1 failed (WouldBlock)
+- 3-mutation kill test on disposable copy (mutation.exit=101): 0 passed; 3 failed (529 filtered out; 0.53s)
+  - b4_probe_restart_requires_success_and_final_config_invariance (Abort06ChatOnlyMutated)
+  - b4_cli_requires_pinned_disjoint_canonical_evidence_before_launch
+  - tier1a_inherited_flock_and_process_crash (WouldBlock)
+- 5x scoped cfg b4_tier1a_probe on 534921fc (scoped-1..5): each exit=0, 33 passed; 0 failed; 0 ignored
+- full-1..3 on 534921fc: full-1 exit=0 (529/0/3), full-2 exit=101 (528/1/3, recovery_new_boot_succeeds_and_preserves_unknown_history WouldBlock — fixed in 3d882160), full-3 exit=0 (529/0/3)
+- 2x final-full on 3d882160 (final-full-1..2): each exit=0, 529 passed; 0 failed; 3 ignored (151.93s / 100.87s)
+
+[Not Measured]
+- Real Provider launch / model request / OAuth / real ledger / Keychain / real OS reboot / Windows native verification

@@ -1,0 +1,856 @@
+{
+  "schema_version": 1,
+  "task": "MAC-WK-001 / MAC-WK-002",
+  "platform": "macOS arm64, WKWebView 22626, Tauri 2.13.1 / wry 0.58.2",
+  "isolation": {
+    "LIBRAVION_DATA_ROOT": "private per-run directory under logs/stage01",
+    "LIBRAVION_GUI_NO_PROVIDER": "1",
+    "providerChildren": 0,
+    "realLedgerTouched": false
+  },
+  "notes": [
+    "The diagnostic build only logs and measures; it never changes a navigation decision.",
+    "The legacy policy is the byte-identical baseline predicate from main.rs:699-704.",
+    "The candidate policy is the proposed fix under review.",
+    "inMemoryFixProbe applies min-width to the chips at runtime only; no source file was edited."
+  ],
+  "runs": [
+    {
+      "run": "macwk001-legacy",
+      "policy": "legacy",
+      "note": "unmodified candidate navigation predicate",
+      "log": "native-macwk001-legacy.log",
+      "isEntryCheck": [
+        "IS_ENTRY_CHECK url=tauri://localhost/ allowed=false policy=legacy"
+      ],
+      "pageLoad": [],
+      "documentProbes": 0
+    },
+    {
+      "run": "macwk002-1440",
+      "policy": "candidate",
+      "note": "candidate predicate, 1440x820",
+      "log": "native-macwk002-1440.log",
+      "isEntryCheck": [
+        "IS_ENTRY_CHECK url=tauri://localhost/ allowed=true policy=candidate"
+      ],
+      "pageLoad": [
+        "PAGE_LOAD event=Started url=tauri://localhost/",
+        "PAGE_LOAD event=Finished url=tauri://localhost/"
+      ],
+      "documentProbes": 8,
+      "document": {
+        "href": "tauri://localhost/",
+        "title": "Libravion · Workspace",
+        "innerW": 1440,
+        "innerH": 788,
+        "dpr": 2,
+        "clientW": 1440,
+        "scrollW": 1440,
+        "overflowX": 0,
+        "docNodes": 151,
+        "bodyTextLen": 228,
+        "rootChildren": 1
+      },
+      "worstOffenders": [],
+      "inMemoryFixProbe": {
+        "chipCount": 5,
+        "chipMinWidth": "38px",
+        "stripWidthAfter": 214,
+        "stripScrollWidthAfter": 214,
+        "clientWAfter": 1440,
+        "scrollWAfter": 1440,
+        "overflowXAfter": 0
+      },
+      "dockGeometry": {
+        "dock": {
+          "left": 0,
+          "right": 1440,
+          "width": 1440,
+          "clientWidth": 1440,
+          "scrollWidth": 1440,
+          "cssWidth": "1440px",
+          "paddingLeft": "12px",
+          "paddingRight": "12px",
+          "boxSizing": "border-box",
+          "justifyContent": "space-between",
+          "gap": "10px"
+        },
+        "children": [
+          {
+            "tag": "div",
+            "cls": "alpha2-dock-profile",
+            "left": 12,
+            "right": 144.5,
+            "width": 132.5,
+            "clientWidth": 133,
+            "scrollWidth": 133,
+            "cssWidth": "132.5px",
+            "flex": "0 0 auto",
+            "flexShrink": "0",
+            "position": "static"
+          },
+          {
+            "tag": "div",
+            "cls": "alpha2-agent-strip",
+            "left": 1214,
+            "right": 1428,
+            "width": 214,
+            "clientWidth": 214,
+            "scrollWidth": 214,
+            "cssWidth": "214px",
+            "flex": "0 1 auto",
+            "flexShrink": "1",
+            "position": "static"
+          }
+        ],
+        "strip": {
+          "left": 1214,
+          "right": 1428,
+          "width": 214,
+          "clientWidth": 214,
+          "scrollWidth": 214,
+          "cssWidth": "214px",
+          "flex": "0 1 auto",
+          "flexShrink": "1",
+          "gap": "6px"
+        },
+        "stripChildren": [
+          {
+            "id": "agent-dock-codex",
+            "left": 1214,
+            "right": 1252,
+            "width": 38,
+            "cssWidth": "38px",
+            "flex": "0 0 38px",
+            "flexShrink": "0"
+          },
+          {
+            "id": "agent-dock-deepseek-harness",
+            "left": 1258,
+            "right": 1296,
+            "width": 38,
+            "cssWidth": "38px",
+            "flex": "0 0 38px",
+            "flexShrink": "0"
+          },
+          {
+            "id": "agent-dock-antigravity",
+            "left": 1302,
+            "right": 1340,
+            "width": 38,
+            "cssWidth": "38px",
+            "flex": "0 0 38px",
+            "flexShrink": "0"
+          },
+          {
+            "id": "agent-dock-minimax-code",
+            "left": 1346,
+            "right": 1384,
+            "width": 38,
+            "cssWidth": "38px",
+            "flex": "0 0 38px",
+            "flexShrink": "0"
+          },
+          {
+            "id": "agent-dock-cursor-agent",
+            "left": 1390,
+            "right": 1428,
+            "width": 38,
+            "cssWidth": "38px",
+            "flex": "0 0 38px",
+            "flexShrink": "0"
+          }
+        ]
+      }
+    },
+    {
+      "run": "macwk002-1280",
+      "policy": "candidate",
+      "note": "candidate predicate, 1280x800",
+      "log": "native-macwk002-1280.log",
+      "isEntryCheck": [
+        "IS_ENTRY_CHECK url=tauri://localhost/ allowed=true policy=candidate"
+      ],
+      "pageLoad": [
+        "PAGE_LOAD event=Started url=tauri://localhost/",
+        "PAGE_LOAD event=Finished url=tauri://localhost/"
+      ],
+      "documentProbes": 9,
+      "document": {
+        "href": "tauri://localhost/",
+        "title": "Libravion · Workspace",
+        "innerW": 1280,
+        "innerH": 768,
+        "dpr": 2,
+        "clientW": 1280,
+        "scrollW": 1373,
+        "overflowX": 93,
+        "docNodes": 151,
+        "bodyTextLen": 228,
+        "rootChildren": 1
+      },
+      "worstOffenders": [
+        {
+          "id": "agent-dock-cursor-agent",
+          "class": "alpha2-agent-chip",
+          "left": 1335,
+          "right": 1373,
+          "width": 38,
+          "flex": "0 0 38px",
+          "ancestorChain": [
+            "button.alpha2-agent-chip",
+            "div.alpha2-agent-strip",
+            "footer.alpha2-agent-dock",
+            "div.alpha2",
+            "div",
+            "body",
+            "html"
+          ]
+        },
+        {
+          "id": "",
+          "class": "status-dot is-blocked",
+          "left": 1361,
+          "right": 1367,
+          "width": 6,
+          "flex": "0 0 auto",
+          "ancestorChain": [
+            "span.status-dot.is-blocked",
+            "button.alpha2-agent-chip",
+            "div.alpha2-agent-strip",
+            "footer.alpha2-agent-dock",
+            "div.alpha2",
+            "div",
+            "body",
+            "html"
+          ]
+        },
+        {
+          "id": "",
+          "class": "lucide lucide-code-xml",
+          "left": 1346.5,
+          "right": 1361.5,
+          "width": 15,
+          "flex": "0 0 auto",
+          "ancestorChain": [
+            "svg.lucide.lucide-code-xml",
+            "button.alpha2-agent-chip",
+            "div.alpha2-agent-strip",
+            "footer.alpha2-agent-dock",
+            "div.alpha2",
+            "div",
+            "body",
+            "html"
+          ]
+        },
+        {
+          "id": "",
+          "class": "",
+          "left": 1357.75,
+          "right": 1360.25,
+          "width": 2.5,
+          "flex": "0 1 auto",
+          "ancestorChain": [
+            "path",
+            "svg.lucide.lucide-code-xml",
+            "button.alpha2-agent-chip",
+            "div.alpha2-agent-strip",
+            "footer.alpha2-agent-dock",
+            "div.alpha2",
+            "div",
+            "body",
+            "html"
+          ]
+        },
+        {
+          "id": "",
+          "class": "",
+          "left": 1352.44,
+          "right": 1355.56,
+          "width": 3.13,
+          "flex": "0 1 auto",
+          "ancestorChain": [
+            "path",
+            "svg.lucide.lucide-code-xml",
+            "button.alpha2-agent-chip",
+            "div.alpha2-agent-strip",
+            "footer.alpha2-agent-dock",
+            "div.alpha2",
+            "div",
+            "body",
+            "html"
+          ]
+        },
+        {
+          "id": "",
+          "class": "",
+          "left": 1347.75,
+          "right": 1350.25,
+          "width": 2.5,
+          "flex": "0 1 auto",
+          "ancestorChain": [
+            "path",
+            "svg.lucide.lucide-code-xml",
+            "button.alpha2-agent-chip",
+            "div.alpha2-agent-strip",
+            "footer.alpha2-agent-dock",
+            "div.alpha2",
+            "div",
+            "body",
+            "html"
+          ]
+        },
+        {
+          "id": "agent-dock-minimax-code",
+          "class": "alpha2-agent-chip",
+          "left": 1291,
+          "right": 1329,
+          "width": 38,
+          "flex": "0 0 38px",
+          "ancestorChain": [
+            "button.alpha2-agent-chip",
+            "div.alpha2-agent-strip",
+            "footer.alpha2-agent-dock",
+            "div.alpha2",
+            "div",
+            "body",
+            "html"
+          ]
+        },
+        {
+          "id": "",
+          "class": "status-dot is-blocked",
+          "left": 1317,
+          "right": 1323,
+          "width": 6,
+          "flex": "0 0 auto",
+          "ancestorChain": [
+            "span.status-dot.is-blocked",
+            "button.alpha2-agent-chip",
+            "div.alpha2-agent-strip",
+            "footer.alpha2-agent-dock",
+            "div.alpha2",
+            "div",
+            "body",
+            "html"
+          ]
+        }
+      ],
+      "dockGeometry": {
+        "dock": {
+          "left": 0,
+          "right": 1280,
+          "width": 1280,
+          "clientWidth": 1280,
+          "scrollWidth": 1373,
+          "cssWidth": "1280px",
+          "paddingLeft": "12px",
+          "paddingRight": "12px",
+          "boxSizing": "border-box",
+          "justifyContent": "space-between",
+          "gap": "10px"
+        },
+        "children": [
+          {
+            "tag": "div",
+            "cls": "alpha2-dock-profile",
+            "left": 12,
+            "right": 144.5,
+            "width": 132.5,
+            "clientWidth": 133,
+            "scrollWidth": 133,
+            "cssWidth": "132.5px",
+            "flex": "0 0 auto",
+            "flexShrink": "0",
+            "position": "static"
+          },
+          {
+            "tag": "div",
+            "cls": "alpha2-agent-strip",
+            "left": 1159,
+            "right": 1268,
+            "width": 109,
+            "clientWidth": 109,
+            "scrollWidth": 214,
+            "cssWidth": "109px",
+            "flex": "0 1 auto",
+            "flexShrink": "1",
+            "position": "static"
+          }
+        ],
+        "strip": {
+          "left": 1159,
+          "right": 1268,
+          "width": 109,
+          "clientWidth": 109,
+          "scrollWidth": 214,
+          "cssWidth": "109px",
+          "flex": "0 1 auto",
+          "flexShrink": "1",
+          "gap": "6px"
+        },
+        "stripChildren": [
+          {
+            "id": "agent-dock-codex",
+            "left": 1159,
+            "right": 1197,
+            "width": 38,
+            "cssWidth": "38px",
+            "flex": "0 0 38px",
+            "flexShrink": "0"
+          },
+          {
+            "id": "agent-dock-deepseek-harness",
+            "left": 1203,
+            "right": 1241,
+            "width": 38,
+            "cssWidth": "38px",
+            "flex": "0 0 38px",
+            "flexShrink": "0"
+          },
+          {
+            "id": "agent-dock-antigravity",
+            "left": 1247,
+            "right": 1285,
+            "width": 38,
+            "cssWidth": "38px",
+            "flex": "0 0 38px",
+            "flexShrink": "0"
+          },
+          {
+            "id": "agent-dock-minimax-code",
+            "left": 1291,
+            "right": 1329,
+            "width": 38,
+            "cssWidth": "38px",
+            "flex": "0 0 38px",
+            "flexShrink": "0"
+          },
+          {
+            "id": "agent-dock-cursor-agent",
+            "left": 1335,
+            "right": 1373,
+            "width": 38,
+            "cssWidth": "38px",
+            "flex": "0 0 38px",
+            "flexShrink": "0"
+          }
+        ]
+      }
+    },
+    {
+      "run": "macwk002-1024",
+      "policy": "candidate",
+      "note": "candidate predicate, 1024x768",
+      "log": "native-macwk002-1024.log",
+      "isEntryCheck": [
+        "IS_ENTRY_CHECK url=tauri://localhost/ allowed=true policy=candidate"
+      ],
+      "pageLoad": [
+        "PAGE_LOAD event=Started url=tauri://localhost/",
+        "PAGE_LOAD event=Finished url=tauri://localhost/"
+      ],
+      "documentProbes": 9,
+      "document": {
+        "href": "tauri://localhost/",
+        "title": "Libravion · Workspace",
+        "innerW": 1024,
+        "innerH": 736,
+        "dpr": 2,
+        "clientW": 1024,
+        "scrollW": 1117,
+        "overflowX": 93,
+        "docNodes": 151,
+        "bodyTextLen": 228,
+        "rootChildren": 1
+      },
+      "worstOffenders": [
+        {
+          "id": "agent-dock-cursor-agent",
+          "class": "alpha2-agent-chip",
+          "left": 1079,
+          "right": 1117,
+          "width": 38,
+          "flex": "0 0 38px",
+          "ancestorChain": [
+            "button.alpha2-agent-chip",
+            "div.alpha2-agent-strip",
+            "footer.alpha2-agent-dock",
+            "div.alpha2",
+            "div",
+            "body",
+            "html"
+          ]
+        },
+        {
+          "id": "",
+          "class": "status-dot is-blocked",
+          "left": 1105,
+          "right": 1111,
+          "width": 6,
+          "flex": "0 0 auto",
+          "ancestorChain": [
+            "span.status-dot.is-blocked",
+            "button.alpha2-agent-chip",
+            "div.alpha2-agent-strip",
+            "footer.alpha2-agent-dock",
+            "div.alpha2",
+            "div",
+            "body",
+            "html"
+          ]
+        },
+        {
+          "id": "",
+          "class": "lucide lucide-code-xml",
+          "left": 1090.5,
+          "right": 1105.5,
+          "width": 15,
+          "flex": "0 0 auto",
+          "ancestorChain": [
+            "svg.lucide.lucide-code-xml",
+            "button.alpha2-agent-chip",
+            "div.alpha2-agent-strip",
+            "footer.alpha2-agent-dock",
+            "div.alpha2",
+            "div",
+            "body",
+            "html"
+          ]
+        },
+        {
+          "id": "",
+          "class": "",
+          "left": 1101.75,
+          "right": 1104.25,
+          "width": 2.5,
+          "flex": "0 1 auto",
+          "ancestorChain": [
+            "path",
+            "svg.lucide.lucide-code-xml",
+            "button.alpha2-agent-chip",
+            "div.alpha2-agent-strip",
+            "footer.alpha2-agent-dock",
+            "div.alpha2",
+            "div",
+            "body",
+            "html"
+          ]
+        },
+        {
+          "id": "",
+          "class": "",
+          "left": 1096.44,
+          "right": 1099.56,
+          "width": 3.13,
+          "flex": "0 1 auto",
+          "ancestorChain": [
+            "path",
+            "svg.lucide.lucide-code-xml",
+            "button.alpha2-agent-chip",
+            "div.alpha2-agent-strip",
+            "footer.alpha2-agent-dock",
+            "div.alpha2",
+            "div",
+            "body",
+            "html"
+          ]
+        },
+        {
+          "id": "",
+          "class": "",
+          "left": 1091.75,
+          "right": 1094.25,
+          "width": 2.5,
+          "flex": "0 1 auto",
+          "ancestorChain": [
+            "path",
+            "svg.lucide.lucide-code-xml",
+            "button.alpha2-agent-chip",
+            "div.alpha2-agent-strip",
+            "footer.alpha2-agent-dock",
+            "div.alpha2",
+            "div",
+            "body",
+            "html"
+          ]
+        },
+        {
+          "id": "agent-dock-minimax-code",
+          "class": "alpha2-agent-chip",
+          "left": 1035,
+          "right": 1073,
+          "width": 38,
+          "flex": "0 0 38px",
+          "ancestorChain": [
+            "button.alpha2-agent-chip",
+            "div.alpha2-agent-strip",
+            "footer.alpha2-agent-dock",
+            "div.alpha2",
+            "div",
+            "body",
+            "html"
+          ]
+        },
+        {
+          "id": "",
+          "class": "status-dot is-blocked",
+          "left": 1061,
+          "right": 1067,
+          "width": 6,
+          "flex": "0 0 auto",
+          "ancestorChain": [
+            "span.status-dot.is-blocked",
+            "button.alpha2-agent-chip",
+            "div.alpha2-agent-strip",
+            "footer.alpha2-agent-dock",
+            "div.alpha2",
+            "div",
+            "body",
+            "html"
+          ]
+        }
+      ],
+      "dockGeometry": {
+        "dock": {
+          "left": 0,
+          "right": 1024,
+          "width": 1024,
+          "clientWidth": 1024,
+          "scrollWidth": 1117,
+          "cssWidth": "1024px",
+          "paddingLeft": "12px",
+          "paddingRight": "12px",
+          "boxSizing": "border-box",
+          "justifyContent": "space-between",
+          "gap": "10px"
+        },
+        "children": [
+          {
+            "tag": "div",
+            "cls": "alpha2-dock-profile",
+            "left": 12,
+            "right": 144.5,
+            "width": 132.5,
+            "clientWidth": 133,
+            "scrollWidth": 133,
+            "cssWidth": "132.5px",
+            "flex": "0 0 auto",
+            "flexShrink": "0",
+            "position": "static"
+          },
+          {
+            "tag": "div",
+            "cls": "alpha2-agent-strip",
+            "left": 903,
+            "right": 1012,
+            "width": 109,
+            "clientWidth": 109,
+            "scrollWidth": 214,
+            "cssWidth": "109px",
+            "flex": "0 1 auto",
+            "flexShrink": "1",
+            "position": "static"
+          }
+        ],
+        "strip": {
+          "left": 903,
+          "right": 1012,
+          "width": 109,
+          "clientWidth": 109,
+          "scrollWidth": 214,
+          "cssWidth": "109px",
+          "flex": "0 1 auto",
+          "flexShrink": "1",
+          "gap": "6px"
+        },
+        "stripChildren": [
+          {
+            "id": "agent-dock-codex",
+            "left": 903,
+            "right": 941,
+            "width": 38,
+            "cssWidth": "38px",
+            "flex": "0 0 38px",
+            "flexShrink": "0"
+          },
+          {
+            "id": "agent-dock-deepseek-harness",
+            "left": 947,
+            "right": 985,
+            "width": 38,
+            "cssWidth": "38px",
+            "flex": "0 0 38px",
+            "flexShrink": "0"
+          },
+          {
+            "id": "agent-dock-antigravity",
+            "left": 991,
+            "right": 1029,
+            "width": 38,
+            "cssWidth": "38px",
+            "flex": "0 0 38px",
+            "flexShrink": "0"
+          },
+          {
+            "id": "agent-dock-minimax-code",
+            "left": 1035,
+            "right": 1073,
+            "width": 38,
+            "cssWidth": "38px",
+            "flex": "0 0 38px",
+            "flexShrink": "0"
+          },
+          {
+            "id": "agent-dock-cursor-agent",
+            "left": 1079,
+            "right": 1117,
+            "width": 38,
+            "cssWidth": "38px",
+            "flex": "0 0 38px",
+            "flexShrink": "0"
+          }
+        ]
+      }
+    },
+    {
+      "run": "macwk002-800",
+      "policy": "candidate",
+      "note": "candidate predicate, 800x560",
+      "log": "native-macwk002-800.log",
+      "isEntryCheck": [
+        "IS_ENTRY_CHECK url=tauri://localhost/ allowed=true policy=candidate"
+      ],
+      "pageLoad": [
+        "PAGE_LOAD event=Started url=tauri://localhost/",
+        "PAGE_LOAD event=Finished url=tauri://localhost/"
+      ],
+      "documentProbes": 9,
+      "document": {
+        "href": "tauri://localhost/",
+        "title": "Libravion · Workspace",
+        "innerW": 800,
+        "innerH": 528,
+        "dpr": 2,
+        "clientW": 800,
+        "scrollW": 800,
+        "overflowX": 0,
+        "docNodes": 151,
+        "bodyTextLen": 228,
+        "rootChildren": 1
+      },
+      "worstOffenders": [],
+      "inMemoryFixProbe": {
+        "chipCount": 5,
+        "chipMinWidth": "38px",
+        "stripWidthAfter": 214,
+        "stripScrollWidthAfter": 214,
+        "clientWAfter": 800,
+        "scrollWAfter": 800,
+        "overflowXAfter": 0
+      },
+      "dockGeometry": {
+        "dock": {
+          "left": 0,
+          "right": 800,
+          "width": 800,
+          "clientWidth": 800,
+          "scrollWidth": 800,
+          "cssWidth": "800px",
+          "paddingLeft": "12px",
+          "paddingRight": "12px",
+          "boxSizing": "border-box",
+          "justifyContent": "space-between",
+          "gap": "10px"
+        },
+        "children": [
+          {
+            "tag": "div",
+            "cls": "alpha2-dock-profile",
+            "left": 12,
+            "right": 144.5,
+            "width": 132.5,
+            "clientWidth": 133,
+            "scrollWidth": 133,
+            "cssWidth": "132.5px",
+            "flex": "0 0 auto",
+            "flexShrink": "0",
+            "position": "static"
+          },
+          {
+            "tag": "div",
+            "cls": "alpha2-agent-strip",
+            "left": 574,
+            "right": 788,
+            "width": 214,
+            "clientWidth": 214,
+            "scrollWidth": 214,
+            "cssWidth": "214px",
+            "flex": "0 1 auto",
+            "flexShrink": "1",
+            "position": "static"
+          }
+        ],
+        "strip": {
+          "left": 574,
+          "right": 788,
+          "width": 214,
+          "clientWidth": 214,
+          "scrollWidth": 214,
+          "cssWidth": "214px",
+          "flex": "0 1 auto",
+          "flexShrink": "1",
+          "gap": "6px"
+        },
+        "stripChildren": [
+          {
+            "id": "agent-dock-codex",
+            "left": 574,
+            "right": 612,
+            "width": 38,
+            "cssWidth": "38px",
+            "flex": "0 0 38px",
+            "flexShrink": "0"
+          },
+          {
+            "id": "agent-dock-deepseek-harness",
+            "left": 618,
+            "right": 656,
+            "width": 38,
+            "cssWidth": "38px",
+            "flex": "0 0 38px",
+            "flexShrink": "0"
+          },
+          {
+            "id": "agent-dock-antigravity",
+            "left": 662,
+            "right": 700,
+            "width": 38,
+            "cssWidth": "38px",
+            "flex": "0 0 38px",
+            "flexShrink": "0"
+          },
+          {
+            "id": "agent-dock-minimax-code",
+            "left": 706,
+            "right": 744,
+            "width": 38,
+            "cssWidth": "38px",
+            "flex": "0 0 38px",
+            "flexShrink": "0"
+          },
+          {
+            "id": "agent-dock-cursor-agent",
+            "left": 750,
+            "right": 788,
+            "width": 38,
+            "cssWidth": "38px",
+            "flex": "0 0 38px",
+            "flexShrink": "0"
+          }
+        ]
+      }
+    }
+  ]
+}
