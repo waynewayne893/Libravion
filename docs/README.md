@@ -41,7 +41,7 @@ Alpha 优先保障真实日用与基础可靠性：账户、项目、历史、�
 
 默认分支是公开文档基线，产品源码需检出固定发布 Tag 或经确认的研发分支。参见 [English README · Build from source](../README.md#build-from-source)。项目使用 Tauri 2、Rust、React/TypeScript、Vite 与 SQLite。按平台配置原生工具链，使用锁定依赖并保留回归证据。
 
-通过 [Issues](https://github.com/waynewayne893/Libravion/issues) 提交问题或建议，说明平台、版本、复现及脱敏证据；遵循[工程规范](../AGENTS.md)和[任务模板](../.github/ISSUE_TEMPLATE/engineering-task.md)。安全问题先私下联系维护者。仓库公开可见，但尚未指定项目整体许可证；第三方组件适用各自许可，不得推定再分发授权。
+通过 [Issues](https://github.com/waynewayne893/Libravion/issues) 提交问题或建议，说明平台、版本、复现及脱敏证据；遵循[工程规范](../AGENTS.md)和[任务模板](../.github/ISSUE_TEMPLATE/engineering-task.md)。安全漏洞请通过[安全政策](../SECURITY.md)所述私密渠道报告。本项目采用 **[Apache License, Version 2.0](../LICENSE)**（版权署名：`Brant Wayne (waynewayne893) and Libravion Contributors`，见 [NOTICE](../NOTICE)）；历史贡献书面留痕在 [Issue #75](https://github.com/waynewayne893/Libravion/issues/75) 并行推进。第三方组件适用各自原始许可，详见[第三方声明](../THIRD_PARTY_NOTICES.md)与[致谢](../ACKNOWLEDGEMENTS.md)。
 
 | 文档 | 内容 |
 | --- | --- |

@@ -19,6 +19,13 @@
 <p align="center">
   <a href="https://github.com/waynewayne893/Libravion/releases">Downloads</a> ·
   <a href="docs/README.md">简体中文</a> ·
+  <a href="docs/BUILD-AND-INSTALL.md">Build &amp; Install</a> ·
+  <a href="CONTRIBUTING.md">Contributing</a> ·
+  <a href="SECURITY.md">Security</a> ·
+  <a href="GOVERNANCE.md">Governance</a> ·
+  <a href="CHANGELOG.md">Changelog</a> ·
+  <a href="THIRD_PARTY_NOTICES.md">Third-Party Notices</a> ·
+  <a href="LICENSE">License</a> ·
   <a href="https://github.com/waynewayne893/Libravion/issues/49">Development status</a> ·
   <a href="docs/architecture/master-blueprint.md">Architecture</a>
 </p>
@@ -122,9 +129,9 @@ The implementation uses Tauri 2, Rust, React 19, TypeScript, Vite, SQLite/rusqli
 
 ### Engineering status (2026-12-29)
 
-The default branch is the public documentation baseline. The latest public Mac build (440) came from [PR #64](https://github.com/waynewayne893/Libravion/pull/64); [native macOS and Windows CI](https://github.com/waynewayne893/Libravion/actions/runs/52454349251) and [signed build](https://github.com/waynewayne893/Libravion/actions/runs/52454312125) passed. [Preview.13 / Build 458](https://github.com/waynewayne893/Libravion/pull/66) is an unpublished candidate.
+The default branch is the public documentation baseline. The latest public previews remain macOS ARM64 `0.2.0-preview.12` (Build 440, [PR #64](https://github.com/waynewayne893/Libravion/pull/64), [native CI](https://github.com/waynewayne893/Libravion/actions/runs/52454349251), [signed build](https://github.com/waynewayne893/Libravion/actions/runs/52454312125)) and Windows x64 `0.2.0-preview.4`.
 
-Active engineering is in [PR #65](https://github.com/waynewayne893/Libravion/pull/65). The current snapshot is [Build 487 / Preview.14](https://github.com/kody1126/Libravion/commit/d8f3e97739aed6a9f29bdf98ada973b628f67e59), an unmerged and unpublished candidate. Builds 470 and 471 remain withdrawn from delivery. [Native macOS and Windows CI](https://github.com/waynewayne893/Libravion/actions/runs/52519388612) and [54 distinct targeted native checks](https://github.com/waynewayne893/Libravion/pull/65#issuecomment-8185579367) passed; they do not establish full product acceptance. [Independent review](https://github.com/waynewayne893/Libravion/pull/65#issuecomment-8187133641) still holds delivery for a workflow result-acceptance defect, trusted signing and Human live acceptance; combined visual validation has since passed in an isolated temporary integration check. [PR #68](https://github.com/waynewayne893/Libravion/pull/68) contributes visual test improvements; the isolated combination of the two fixed candidates passed an independent visual recheck (729 frontend tests, 87 Chromium narrow-window states and 23 native WKWebView states). These are temporary integration checks, not an accepted installation or merged product. Build 487 is not a download recommendation. Follow [Issue #49](https://github.com/waynewayne893/Libravion/issues/49) for current scope and status. CI and synthetic tests do not establish live provider or daily-use acceptance.
+Current `0.2.0` release candidate integration is in draft [PR #74](https://github.com/waynewayne893/Libravion/pull/74) (`integration/final-personal-release`, HEAD `94a86ce7`, based on Build 558 / `1f31bcb0`), which consolidates the personal workbench reliability, five-Agent, UI/UX, and verified open-source integration tracks. Earlier [PR #65](https://github.com/waynewayne893/Libravion/pull/65) (Build 487 / Preview.14) is **closed and superseded**; [Preview.13 / Build 458](https://github.com/waynewayne893/Libravion/pull/66) and Builds 470 and 471 remain unpublished or withdrawn. On PR #74 (`94a86ce7`), `Native desktop on windows-2025` CI passed ([job 163056773460](https://github.com/waynewayne893/Libravion/actions/runs/52687722056/job/163056773460)) and `Native desktop on macos-26` CI is in progress ([job 163056773231](https://github.com/waynewayne893/Libravion/actions/runs/52687722056/job/163056773231)). **PR #74 (`0.2.0`) is unmerged and unpublished** — it has not been merged to `main`, published as a Release, or recommended for general download yet, pending CI completion, independent acceptance, and maintainer release approval. Open-source governance preparation is tracked separately in draft [PR #76](https://github.com/waynewayne893/Libravion/pull/76). Follow [Issue #49](https://github.com/waynewayne893/Libravion/issues/49) for current scope and status. CI and synthetic tests do not establish live provider or daily-use acceptance.
 
 <details>
 <summary>Historical v0.2 design concept</summary>
@@ -158,10 +165,12 @@ Use Node.js 24/npm and Rust, with the native platform toolchain: Apple Silicon a
 
 ## Contributing & license
 
+- Read [CONTRIBUTING.md](CONTRIBUTING.md), [GOVERNANCE.md](GOVERNANCE.md), [CHANGELOG.md](CHANGELOG.md), and [docs/BUILD-AND-INSTALL.md](docs/BUILD-AND-INSTALL.md) before opening a Pull Request.
 - Discuss proposals or reproducible issues in [Issues](https://github.com/waynewayne893/Libravion/issues) first; include OS, build/commit, expected and actual behavior, and sanitized evidence.
-- Follow [engineering rules](AGENTS.md) and the [task template](.github/ISSUE_TEMPLATE/engineering-task.md). Use a focused branch and PR with regression evidence. Do not expose credentials, private histories or personal data.
-- Report security concerns privately to the maintainer before public disclosure; do not post exploit details in general issues.
-- The repository is publicly visible, but **no repository-wide license has been specified**. Public visibility does not grant open-source redistribution rights. Third-party components retain their respective licenses. See [third-party notices](THIRD_PARTY_NOTICES.md).
+- Follow [engineering rules](AGENTS.md) and the appropriate [issue template](https://github.com/waynewayne893/Libravion/issues/new/choose) (including the internal [task template](.github/ISSUE_TEMPLATE/engineering-task.md)). Use a focused branch and PR with regression evidence. Do not expose credentials, private histories or personal data.
+- Report security concerns privately following [SECURITY.md](SECURITY.md) before public disclosure; do not post exploit details in general issues.
+- Libravion is licensed under the **[Apache License, Version 2.0](LICENSE)** (`Copyright 2026 Brant Wayne (waynewayne893) and Libravion Contributors`; see [NOTICE](NOTICE)). Written confirmation of historical contributions is tracked in parallel in [Issue #75](https://github.com/waynewayne893/Libravion/issues/75).
+- Original Libravion icons and brand marks are maintainer-confirmed original assets; trademark and brand use are outside Apache-2.0 (Section 6). Third-party components retain their respective original licenses; see [third-party notices](THIRD_PARTY_NOTICES.md) and [Acknowledgements](ACKNOWLEDGEMENTS.md).
 
 ## Acknowledgements
 

@@ -1,0 +1,48 @@
+name: Bug Report
+description: Report a reproducible bug in Libravion (never include secrets or private tokens)
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting an issue. For security vulnerabilities, **do not** open a public issue — see `SECURITY.md`.
+  - type: input
+    id: version
+    attributes:
+      label: Version / Build / Commit SHA
+      placeholder: "e.g., 0.2.0-preview.12 (Build 440) or local commit SHA"
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating System
+      options:
+        - macOS (Apple Silicon)
+        - macOS (Intel)
+        - Windows 11 / 10 (x64)
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to Reproduce
+      description: Minimal steps to trigger the issue.
+      placeholder: |
+        1. ...
+        2. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected_actual
+    attributes:
+      label: Expected vs. Actual Behavior
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Redacted Logs or Screenshots
+      description: Remove all API keys, OAuth tokens, and personal file paths before pasting.
