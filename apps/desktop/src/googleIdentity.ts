@@ -7,7 +7,7 @@ export type GoogleIdentityView =
   | { status: 'signed_in'; email: string; name?: string | null }
   | { status: 'failed'; reason: Failure }
 
-type ClientChange = { op: 'set'; clientId: string } | { op: 'remove' }
+type ClientChange = { op: 'set'; clientId: string } | { op: 'remove' } | { op: 'importDesktop' }
 type ClientReceipt = { editable: boolean; changed: boolean; view: GoogleIdentityView }
 
 export type GoogleIdentityControls = {
@@ -15,6 +15,7 @@ export type GoogleIdentityControls = {
   view: GoogleIdentityView | null
   busy: boolean
   note: string
+  retryStatus?: () => void
   start: () => void
   clear: () => void
   configure?: (request: ClientChange) => Promise<boolean>
@@ -32,6 +33,7 @@ export const GOOGLE_IDENTITY_FAILURE_COPY: Record<Failure, string> = {
 export function useGoogleIdentity(): GoogleIdentityControls {
   const [view, setView] = useState<GoogleIdentityView | null>(null)
   const [busy, setBusy] = useState(false)
+  const [retry, setRetry] = useState(0)
   const [note, setNote] = useState('')
   const generation = useRef(0)
   const working = useRef(false)
@@ -60,7 +62,7 @@ export function useGoogleIdentity(): GoogleIdentityControls {
     if (view?.status === 'waiting') next = setTimeout(check, 650)
     else void check()
     return () => { closed = true; clearTimeout(next) }
-  }, [view])
+  }, [view, retry])
 
   const change = async (command: 'google_identity_start' | 'google_identity_clear') => {
     if (working.current) return
@@ -81,7 +83,7 @@ export function useGoogleIdentity(): GoogleIdentityControls {
   // response that arrives after the user changed the desktop client.
   const configure = async (request: ClientChange) => {
     if (working.current || !view ||
-        (request.op === 'set' ? view.status !== 'not_configured' : !['ready', 'failed'].includes(view.status))) return false
+        (request.op !== 'remove' ? view.status !== 'not_configured' : !['ready', 'failed'].includes(view.status))) return false
     working.current = true
     const seq = ++generation.current
     setBusy(true)
@@ -95,16 +97,18 @@ export function useGoogleIdentity(): GoogleIdentityControls {
         setNote('已取消，本机配置未更改。')
         return false
       }
-      if (reply.view.status !== (request.op === 'set' ? 'ready' : 'not_configured')) throw Error()
-      setNote(request.op === 'set' ? '已保存。需要登录时，请选择「使用 Google 登录」。' : '已移除本机客户端配置。')
+      if (reply.view.status !== (request.op !== 'remove' ? 'ready' : 'not_configured')) throw Error()
+      setNote(request.op !== 'remove' ? '已保存。需要登录时，请选择「使用 Google 登录」。' : '已移除本机客户端配置。')
       return true
     } catch {
-      if (seq === generation.current) setNote('未能确认客户端配置，请核对账户状态后重试。')
+      if (seq === generation.current) setNote(request.op === 'importDesktop'
+        ? '无法导入。请选择 Google Cloud 的桌面应用 JSON，或手动填写公开 ID。'
+        : '未能确认客户端配置，请核对账户状态后重试。')
       return false
     } finally {
       if (seq === generation.current) { working.current = false; setBusy(false) }
     }
   }
-  return { view, busy, note, configure, start: () => { void change('google_identity_start') },
+  return { view, busy, note, configure, retryStatus: () => setRetry(n => n + 1), start: () => { void change('google_identity_start') },
     clear: () => { void change('google_identity_clear') } }
 }

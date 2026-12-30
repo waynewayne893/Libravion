@@ -111,14 +111,24 @@ impl Host {
                 "ACP 版本核验失败，产品或版本与已授权的 Antigravity 程序不一致。".into(),
             ));
         }
-        if matches!(agent, PreviewAgent::Dsh | PreviewAgent::MiniMaxCode) && !hello.session_resume {
+        if matches!(agent, PreviewAgent::Dsh | PreviewAgent::MiniMaxCode) && !(hello.session_resume || hello.load_session) {
             return Err(fail_mac(
                 client,
                 marker,
-                "该 Agent 未声明 session/resume 能力；Preview 未建立".into(),
+                "该 Agent 未声明 session/resume 或 session/load 能力。".into(),
             ));
         }
-        let (present, needs_login) = if hello.session_list {
+        // Honor the negotiated account signal before looking at private session
+        // metadata or probing a model. Authentication alone never proves billing.
+        let auth = match client.auth_status(wait) {
+            Ok(status) => status,
+            Err(error) => return Err(fail_mac(
+                client, marker, format!("读取原生登录状态失败：{}", protocol(error)),
+            )),
+        };
+        let (present, needs_login) = if auth == AcpAuthStatus::Unauthenticated {
+            (BTreeSet::new(), true)
+        } else if hello.session_list {
             match list_native_optional(&mut client, &cwd) {
                 Ok(pair) => pair,
                 Err(error) => {
@@ -287,6 +297,9 @@ impl Host {
             return None;
         };
         view["authorized"] = json!(authorized);
+        if let Some(grant) = opt.filter(|_| authorized) {
+            view["profile"] = json!(grant.mode);
+        }
         if let Some(reason) = failure {
             view["failure"] = json!(reason);
         }
@@ -336,7 +349,7 @@ impl Host {
             if let Some(c) = inner.connections.get(agent.key()).filter(|_| connected) {
                 row["runtimeId"] = json!(c.runtime_id);
                 row["version"] = json!(c.hello.agent_version);
-                row["supportsResume"] = json!(c.hello.session_resume);
+                row["supportsResume"] = json!(c.hello.session_list && (c.hello.session_resume || c.hello.load_session));
                 row["supportsClose"] = json!(c.hello.session_close);
             }
         }
@@ -419,6 +432,22 @@ mod tests {
         let snap = host.handle(Request::Status {}, |_| {}).unwrap();
         assert_ne!(snap["reconnectPending"], true);
         snap["agents"][AGENT.key()].clone()
+    }
+
+    #[test]
+    fn negotiated_signed_out_connection_skips_history_and_catalog() {
+        let (_data, host) = isolated();
+        let script = GOOD.replace(
+            r#""version":"1.6.4"}}"#,
+            r#""version":"1.6.4"},"agentCapabilities":{"auth":{"status":{}},"sessionCapabilities":{"list":{},"close":{}}}}"#,
+        ).replace("read eof", r#"read status
+            case "$status" in *auth/status*) ;; *) exit 2 ;; esac
+            printf '%s\n' '{"jsonrpc":"2.0","id":2,"result":{"state":"unauthenticated"}}'
+            read eof"#);
+        let mut conn = synthetic(&host, &script, Duration::from_secs(2)).unwrap();
+        assert_eq!(conn.auth_state, PreviewAuthState::NeedsLogin);
+        assert!(conn.catalog.is_none() && conn.present.is_empty());
+        assert!(host.stop_connection(AGENT.key(), &mut conn));
     }
 
     #[test]
