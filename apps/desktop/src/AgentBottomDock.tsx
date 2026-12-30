@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { ChevronUp, Orbit, Rocket, Settings, Sparkles, SquareTerminal, UserRound, Waves } from 'lucide-react'
+import { ChevronUp, Settings, SquareTerminal, UserRound } from 'lucide-react'
+import { AgentLogo } from './AgentLogo'
 import { GoogleAccount } from './GoogleAccount'
 import type { GoogleIdentityControls } from './googleIdentity'
 import { nativeMac } from './appearance'
@@ -15,13 +16,16 @@ import type { PendingDecision } from './GlobalActivityDrawer'
 
 export const AccountRuntimeContext = createContext<NonNullable<QuickStatusInput['accountHost']>>({ noProviderMode: null })
 
-// Product shortcuts use locally bundled, neutral glyphs.
+// The chip carries one graphic per Agent. The name inside the chip is read
+// by assistive technology only, so the graphic is the only visible
+// identifier — it has to be the same mark the picker and the account centre
+// use, not a different symbol for the same Agent.
 const primary = [
-  { id: 'codex', Icon: SquareTerminal },
-  { id: 'deepseek-harness', Icon: Waves },
-  { id: 'antigravity', Icon: Rocket },
-  { id: 'minimax-code', Icon: Sparkles },
-  { id: 'grok-build', Icon: Orbit },
+  { id: 'codex' },
+  { id: 'deepseek-harness' },
+  { id: 'antigravity' },
+  { id: 'minimax-code' },
+  { id: 'grok-build' },
 ] as const
 
 export function AgentBottomDock({
@@ -164,7 +168,7 @@ export function AgentBottomDock({
         )}
       </div>
       <div className="alpha2-agent-strip">
-        {primary.map(({ id, Icon }) => {
+        {primary.map(({ id }) => {
           const agent = manifests.find(item => item.agentId === id)
           if (!agent) return null
           const state = presentAgentStatus(agent)
@@ -189,7 +193,7 @@ export function AgentBottomDock({
                   setAnchor(event?.currentTarget ?? null)
                 }
               }}>
-              <Icon size={19} aria-hidden="true" />
+              <AgentLogo id={id} />
               <span className="dock-agent-label">{agent.displayName}</span>
               {(summary?.connectionTone ?? state.tone) === 'is-ready' &&
                 <span className="status-dot is-ready" aria-hidden="true" />}
@@ -212,7 +216,7 @@ export function AgentBottomDock({
         {manifest && status && current && quick && (
           <>
             <div className="alpha2-agent-popover-head">
-              <current.Icon size={22} aria-hidden="true" />
+              <AgentLogo id={manifest.agentId} />
               <strong>{manifest.displayName}</strong>
             </div>
             {quick.connectionReason && <p className="alpha2-agent-popover-reason">{quick.connectionReason}</p>}
