@@ -146,7 +146,7 @@ jobs:
           ref: ${{ inputs.source_sha }}
           persist-credentials: false
           fetch-depth: 0
-      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
         with:
           name: draft-input-${{ inputs.source_sha }}
           path: ${{ runner.temp }}/verify-input
@@ -217,7 +217,7 @@ jobs:
           command -v cargo
           command -v rustc
           npm ci --prefix apps/desktop/scripts/signing --ignore-scripts --no-audit --no-fund
-      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
         with:
           name: verified-mac-archive-${{ env.SOURCE }}
           path: ${{ runner.temp }}/mac
