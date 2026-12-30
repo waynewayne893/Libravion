@@ -109,6 +109,7 @@ export type PreviewAgentState = {
   transport: string | null
   hello: PreviewHello | null
   catalog?: PreviewCatalog | null
+  loginAtConnect?: boolean | null
   authState?: PreviewAuthState
   jobActive: number | null
   connecting: boolean

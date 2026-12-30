@@ -516,6 +516,13 @@ export function Alpha2App(props: Alpha2AppProps) {
   // Only offer a new draft. No text, pending turn, tool result, account
   // choice or one-shot context ticket can change recipients here.
   const origin = props.codexView ?? previewView
+  const browserScope = props.switching || props.navigationError ? undefined
+    : view === 'session' && activeSession && origin && activeSession.agentId === origin.manifest.agentId &&
+      (props.codexView || activeSession.sourceId === previewView?.id) ? 'session:' + activeSession.key
+    : view === 'home' || projectComposer ? composerScope : undefined
+  const latestMessage = origin?.messages.at(-1)
+  const browserReply = view === 'session' && browserScope && !origin?.streaming && !origin?.unknownOutcome &&
+    latestMessage?.role === 'assistant' && latestMessage.state === 'normal' ? latestMessage.text : undefined
   const settledQuota = view === 'session' && origin?.quotaRestricted && activeSession &&
     activeSession.agentId === origin.manifest.agentId &&
     (props.codexView ? !props.codexView.processExit : activeSession.sourceId === previewView?.id &&
@@ -787,7 +794,7 @@ export function Alpha2App(props: Alpha2AppProps) {
         </div>}
         {nativeShell && typeof document !== 'undefined' && typeof document.createElement === 'function' &&
           (imagePreview() || props.noProviderMode === false) && <Suspense fallback={null}>
-          <Studio previewOnly={imagePreview()} project={props.activeProjectId} projectName={projects.find(p => p.id === props.activeProjectId)?.name}
+          <Studio browserScope={browserScope} browserReply={browserReply} previewOnly={imagePreview()} project={props.activeProjectId} projectName={projects.find(p => p.id === props.activeProjectId)?.name}
             resources={() => openNav('resources')}
             workflow={() => {
               if (!props.activeProjectId) return

@@ -30,6 +30,8 @@ let serial = 0
 type Props = {
   previewOnly?: boolean
   project: number | null
+  browserScope?: string | undefined
+  browserReply?: string | undefined
   projectName: string | undefined
   append: (text: string) => boolean
   workflow: () => void
@@ -39,6 +41,8 @@ export default function Studio({
   previewOnly = false,
   project,
   projectName,
+  browserScope,
+  browserReply,
   append,
   workflow,
   resources,
@@ -700,7 +704,7 @@ export default function Studio({
                   {p.kind === 'terminal' ? (
                     <ConsoleView panel={p} reference={reference} onLive={track} />
                   ) : p.kind === 'web' ? (
-                    <Browser panel={p} reference={reference} />
+                    <Browser panel={p} reference={reference} scope={browserScope} reply={browserReply} />
                   ) : p.kind === 'file' ? (
                     <Documents panel={p} reference={reference} dirty={markDirty} />
                   ) : (

@@ -694,3 +694,48 @@ fn live_readonly_github_receipt_and_restart_query() {
     assert_eq!(rows[0].native_task_id.as_deref(), Some(first_run_id.as_str()));
     assert_eq!(approval.count(), 0, "read-only live test must never invoke approval gate");
 }
+
+#[test]
+fn dispatch_never_guesses_a_new_run_from_latest_history() {
+    for (stdout, expected) in [
+        ("https://github.com/demo/repo/actions/runs/81\n", Some("81")),
+        ("https://github.com/demo/other/actions/runs/81", None),
+        ("https://github.com/demo/repo/actions/runs/81/jobs/2", None),
+        ("https://github.com/demo/repo/actions/runs/9\nhttps://github.com/demo/repo/actions/runs/81", None),
+        ("", None),
+    ] {
+        let mut store = ReceiptStore::open_in_memory().unwrap();
+        let runner = MockRunner::new(move |args| {
+            assert_eq!(args[0], "workflow", "must never guess from a historic dispatch");
+            ok_out(stdout)
+        });
+        let approval = MockApproval::new(true);
+        let mut service = CloudService::new(&mut store, &runner, &approval, Some("/fake/gh".into()), None);
+        let submit = |key: &str| CloudAction::SubmitWorkflow {
+            project_id: None,
+            repository: "demo/repo".into(),
+            environment: "ci".into(),
+            workflow: "ci.yml".into(),
+            branch: "main".into(),
+            idempotency_key: key.into(),
+            authorization_confirmed: true,
+        };
+        let response = service.handle(submit("dispatch-original")).unwrap();
+        let row: CloudReceipt = serde_json::from_value(response.payload).unwrap();
+        assert_eq!(row.native_task_id.as_deref(), expected);
+        assert_eq!(row.resubmit_blocked, expected.is_none());
+        if expected.is_none() {
+            assert_eq!(service.handle(submit("dispatch-retry")).unwrap_err().kind, CloudErrorKind::ResubmitBlocked);
+        }
+        for (repository, run) in [("demo/repo", "80"), ("other/repo", "81")] {
+            let error = service.handle(CloudAction::QueryRunStatus {
+                receipt_id: Some(row.receipt_id.clone()),
+                repository: repository.into(),
+                native_task_id: run.into(),
+            }).unwrap_err();
+            assert_eq!(error.kind, CloudErrorKind::InvalidInput);
+        }
+        assert_eq!(runner.recorded_calls().len(), 1);
+        assert_eq!(store.get_receipt(&row.receipt_id).unwrap().unwrap(), row);
+    }
+}

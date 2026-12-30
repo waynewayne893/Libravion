@@ -295,6 +295,20 @@ pub fn codespace_list_args(repo: Option<&str>) -> Vec<String> {
     args
 }
 
+/// A dispatch can finish before indexing, or race another user. Only
+/// associate an unambiguous URL returned by this invocation of gh.
+pub fn dispatch_run_id(repo: &str, stdout: &str) -> Option<String> {
+    let prefix = format!("https://github.com/{repo}/actions/runs/");
+    let raw = stdout.trim();
+    let raw = raw.strip_suffix('/').unwrap_or(raw);
+    if !raw.get(..prefix.len())?.eq_ignore_ascii_case(&prefix) {
+        return None;
+    }
+    let id = &raw[prefix.len()..];
+    let number = id.parse::<u64>().ok()?;
+    (number != 0 && number.to_string() == id).then(|| id.to_owned())
+}
+
 pub fn workflow_run_args(repo: &str, workflow: &str, branch: &str) -> Vec<String> {
     vec![
         "workflow".into(),
