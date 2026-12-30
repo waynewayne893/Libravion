@@ -45,6 +45,8 @@
 | `@lezer/highlight` | https://code.haverbeke.berlin/lezer/highlight (镜像: https://github.com/lezer-parser/highlight) | Marijn Haverbeke & contributors | `1.2.5` | `MIT` | `CodeEditorView.tsx` 令牌高亮表 | `Copyright (C) 2018 by Marijn Haverbeke <marijn@haverbeke.berlin> and others` |
 | `@xyflow/react` | https://github.com/xyflow/xyflow | webkid GmbH (`xyflow`) | `13.1.0` | `MIT` | `src/workflow/TopologyGraph.tsx`、`Run.tsx` 只读 DAG 拓扑投影 | `Copyright (c) 2019-2025 webkid GmbH` |
 | `@dagrejs/dagre` | https://github.com/dagrejs/dagre | Chris Pettitt / dagrejs | `3.1.5` | `MIT` | `src/workflow/TopologyGraph.tsx` 确定性 `LR` 有向无环图布局 | `Copyright (c) 2012-2014 Chris Pettitt` |
+| `@xyflow/react`（协作空间模块复用同一版本） | https://github.com/xyflow/xyflow | webkid GmbH (`xyflow`) | `13.1.0` | `MIT` | `apps/desktop/src/universe/` 协作空间的自由画布（拖拽、平移、缩放、选中、连线） | `Copyright (c) 2019-2025 webkid GmbH` |
+| `@dagrejs/dagre`（协作空间模块复用同一版本） | https://github.com/dagrejs/dagre | Chris Pettitt / dagrejs | `3.1.5` | `MIT` | `apps/desktop/src/universe/layout.ts` 按前置依赖给空间排布 | `Copyright (c) 2012-2014 Chris Pettitt` |
 | `minisearch` | https://github.com/lucaong/minisearch | Luca Ongaro | `7.3.0` | `MIT` | `src/sessionSearch.ts` 只读会话 BM25 + 中文双字分词检索 | `Copyright 2022 Luca Ongaro` |
 
 ### A2. 前端构建与测试开发依赖（npm devDependencies — 6 项，不直接打入运行时产物）
