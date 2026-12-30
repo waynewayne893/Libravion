@@ -66,7 +66,7 @@
 | 类型检查 | `npm run typecheck` | 通过（库类型仍受检查，未加 `skipLibCheck`） |
 | 前端完整回归 | `npm test` | 792/792 通过 |
 | 生产构建 | `npm run build` | 通过，3.2MB；产物哈希与移植前逐字节一致（`index-BMcEWtQx.js`、`index-Bxq7hNbk.css`），正式包里没有拓扑代码 |
-| Chromium 视觉与交互矩阵 | `harness/ws03b-visual-audit.mjs` | 40 张截图；22 个界面 × 深浅 44 组对比度读数全部 ≥ 4.5:1；窄窗浮层 6 处；阅读位置、公式、搜索快捷键、AGY 拓扑各一条判据 |
+| Chromium 视觉与交互矩阵 | `harness/ws03b-visual-audit.mjs` | 41 张截图；22 个界面 × 深浅 44 组对比度读数全部 ≥ 4.5:1；窄窗浮层 6 处；阅读位置、公式、搜索快捷键、回答复制、AGY 拓扑各一条判据 |
 | 窄窗布局矩阵 | `harness/narrow-window-check.mjs` | 87/87 状态通过 |
 | macOS 原生矩阵 | `harness/webkit-matrix.mjs` | 23/23 状态通过（dpr=2，溢出 0，滚动条占位 0） |
 | 视觉矩阵 | `harness/visual-matrix.mjs` | 0 问题 |
