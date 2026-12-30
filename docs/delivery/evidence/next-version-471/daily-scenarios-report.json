@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-30T16:17:38.150Z",
+  "generatedAt": "2026-12-30T16:30:11.710Z",
   "engine": "Chromium headless (CDP); NOT WKWebView, NOT WebView2",
   "browser": "Chrome/159.0.8154.113",
   "node": "v24.24.0",
@@ -255,6 +255,46 @@
         "present": true,
         "text": "离线验证模式：仅展示更新界面布局，不连接网络或安装更新。\n此构建未配置更新签名公钥，已停用下载与安装。请使用带正式公钥的已签名发布版本。\n当前版本\n更新不会更换软件入口；版本由应用包与发布标签共同标识。\nv0.2.0-preview.4\nCommit SHA\noffline-harness\nStable 通道\n更新通道\nStable 只接收 X.Y.Z；Preview 接收 X.Y.Z-preview.N。切换通道不会自动降级。\nStable 稳定版\nPreview 预览版\n检查更新"
       }
+    },
+    "longNames": {
+      "named": {
+        "page": {
+          "scrollWidth": 800,
+          "clientWidth": 800
+        },
+        "topbar": {
+          "text": "把 Alpha.2 统一工作台的边界、门禁与交付口径逐条核对并留下可复核的证据",
+          "title": "把 Alpha.2 统一工作台的边界、门禁与交付口径逐条核对并留下可复核的证据",
+          "truncated": true
+        },
+        "project": {
+          "text": "2026 年度个人研究：跨供应商对话协议、证据链与可复现的交付口径（第二稿）",
+          "title": "2026 年度个人研究：跨供应商对话协议、证据链与可复现的交付口径（第二稿）",
+          "truncated": false
+        },
+        "projectText": {
+          "text": "2026 年度个人研究：跨供应商对话协议、证据链与可复现的交付口径（第二稿）",
+          "title": null,
+          "truncated": true
+        },
+        "session": {
+          "text": "CXCodex 把 Alpha.2 统一工作台的边界、门禁与交付口径逐条核对并留下可复核的证据（空闲）",
+          "title": "把 Alpha.2 统一工作台的边界、门禁与交付口径逐条核对并留下可复核的证据",
+          "truncated": false
+        },
+        "sessionText": {
+          "text": "把 Alpha.2 统一工作台的边界、门禁与交付口径逐条核对并留下可复核的证据",
+          "title": null,
+          "truncated": true
+        }
+      },
+      "fileName": {
+        "text": "cross-vendor-evidence-index-2026-q4.md共享目录 · Skill",
+        "title": "cross-vendor-evidence-index-2026-q4.md",
+        "clipped": false,
+        "scrollWidth": 800,
+        "clientWidth": 800
+      }
     }
   },
   "screenshots": [
@@ -268,6 +308,8 @@
     "08-task-relay.png",
     "09-file-and-path.png",
     "10-agent-accounts.png",
-    "11-software-update.png"
+    "11-software-update.png",
+    "12-long-names-800.png",
+    "13-long-file-name-800.png"
   ]
 }

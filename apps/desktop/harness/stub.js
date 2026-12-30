@@ -54,6 +54,15 @@ const PERF = (() => {
 // conversation, which needs the session directory the host always reports.
 const VIEW = new URLSearchParams(window.location.search).get('view') === 'session' ? 'session' : 'home'
 
+// Dev-only: names that are too long for their row. A long title has to be
+// truncated on screen, and the reader still has to be able to read all of
+// it. Opt-in and inert by default, so the delivered visual matrix stays
+// reproducible.
+const LONG_NAMES = new URLSearchParams(window.location.search).get('long') === '1'
+const LONG_PROJECT_NAME = '2026 年度个人研究：跨供应商对话协议、证据链与可复现的交付口径（第二稿）'
+const LONG_SESSION_NAME = '把 Alpha.2 统一工作台的边界、门禁与交付口径逐条核对并留下可复核的证据'
+const LONG_FILE_NAME = 'cross-vendor-evidence-index-2026-q4.md'
+
 // The provider transport delivers { provider, event } frames. The older
 // command names deliver the event itself.
 function providerChannel(channel, provider) {
@@ -235,13 +244,13 @@ const rememberedProject = (() => {
 const workspace = {
   project: rememberedProject,
   projects: [
-    { id: 1, name: 'Libravion' },
+    { id: 1, name: LONG_NAMES ? LONG_PROJECT_NAME : 'Libravion' },
     { id: 2, name: 'Q1 个人研究笔记' },
   ],
   session: 11,
   sessions: [
-    { id: 11, name: '梳理 Alpha.2 统一工作台边界' },
-    { id: 12, name: '审阅接口契约设计' },
+    { id: 11, name: LONG_NAMES ? LONG_SESSION_NAME : '梳理 Alpha.2 统一工作台边界' },
+    { id: 12, name: LONG_NAMES ? '审阅接口契约设计：跨供应商协议差异与回退口径的第二稿复核' : '审阅接口契约设计' },
   ],
   resources: [{ id: 5, name: '设计规范', text: 'LIBRAVION-UX-001 交付规范' }],
   turns: [
@@ -567,6 +576,7 @@ const resourceSkill = {
   id: '1'.repeat(64), revision: '2'.repeat(64), name: 'docs', kind: 'skill',
   source: 'shared', bytes: 100, modifiedAt: 1800000000,
 }
+resourceSkill.name = LONG_NAMES ? LONG_FILE_NAME : resourceSkill.name
 const resourceMcp = {
   ...resourceSkill, id: '3'.repeat(64), name: 'mcp.json', source: 'cursor', kind: 'mcp',
   bytes: 240, modifiedAt: 1800003600,

@@ -175,7 +175,7 @@ function ResourceCatalog({ result, projects, project, activeProjectId, onProject
             <details>
               <summary>
                 <Icon size={16} aria-hidden="true" />
-                <span className="local-resource-name">{item.name}
+                <span className="local-resource-name" title={item.name}>{item.name}
                   <small>{sources[item.source]} · {skill ? 'Skill' : item.source === 'codex' ? 'MCP 待核对' : 'MCP 配置'}
                     {!!count && (skill ? ' · 本项目已选' : ' · 本项目已选 ' + count + ' 个服务器')}</small>
                 </span>

@@ -944,6 +944,78 @@ try {
   assert.ok((updateDiagnostics.text || '').includes('离线验证模式'), 'the harness says it is offline')
   assert.ok((updateDiagnostics.text || '').includes('未配置更新签名公钥'), 'the signing key is named')
 
+  // ---- 10. Names too long for their row --------------------------------
+  // A title that does not fit is cut on screen. The reader still has to be
+  // able to read all of it, and the window must not be pushed sideways.
+  await send('Emulation.setDeviceMetricsOverride', { width: 800, height: 560, deviceScaleFactor: 1, mobile: false })
+  await send('Page.navigate', { url: origin + '/harness/index.html?long=1&resources=1&host=mac&view=session&project=1' })
+  await waitForSelector('.alpha2-stream', 'a session')
+  await sleep(1600)
+  const NAMED_PROBE = [
+    '(() => {',
+    '  const measure = el => el ? {',
+    '    text: (el.textContent || "").trim(),',
+    '    title: el.getAttribute("title"),',
+    '    truncated: el.scrollWidth > el.clientWidth + 1,',
+    '  } : null;',
+    '  const rows = [...document.querySelectorAll(".alpha2-project-row")];',
+    '  const project = rows.find(b => (b.getAttribute("title") || "").includes("跨供应商"));',
+    '  const sessions = [...document.querySelectorAll(".alpha2-session-row")];',
+    '  const session = sessions.find(b => (b.getAttribute("title") || "").includes("Alpha.2"));',
+    '  return {',
+    '    page: {',
+    '      scrollWidth: document.documentElement.scrollWidth,',
+    '      clientWidth: document.documentElement.clientWidth,',
+    '    },',
+    '    topbar: measure(document.querySelector(".alpha2-topbar-title")),',
+    '    project: measure(project),',
+    '    projectText: measure(project ? project.querySelector(".alpha2-session-title") : null),',
+    '    session: measure(session),',
+    '    sessionText: measure(session ? session.querySelector(".alpha2-session-title") : null),',
+    '  };',
+    '})()',
+  ].join('\n')
+  const named = await evalJson(NAMED_PROBE)
+  await snap('12-long-names-800')
+
+  await evalJson([
+    '(() => {',
+    '  const b = [...document.querySelectorAll("nav.workbench-links button")].find(x => x.getAttribute("aria-label") === "本机资源");',
+    '  if (b) b.click();',
+    '  return !!b;',
+    '})()',
+  ].join('\n'))
+  await waitForSelector('.local-resources', 'the resource library')
+  await sleep(1400)
+  const fileName = await evalJson([
+    '(() => {',
+    '  const name = document.querySelector(".local-resource-name");',
+    '  return {',
+    '    text: name ? (name.textContent || "").trim().split("\\n")[0] : null,',
+    '    title: name ? name.getAttribute("title") : null,',
+    '    clipped: name ? name.scrollHeight > name.clientHeight + 1 : null,',
+    '    scrollWidth: document.documentElement.scrollWidth,',
+    '    clientWidth: document.documentElement.clientWidth,',
+    '  };',
+    '})()',
+  ].join('\n'))
+  await snap('13-long-file-name-800')
+  await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false })
+
+  report.checks.longNames = { named, fileName }
+  console.log('long names', JSON.stringify(report.checks.longNames))
+
+  assert.equal(named.topbar.truncated, true, 'the long title is cut on screen')
+  assert.equal(named.topbar.title, named.topbar.text, 'the whole title is still readable')
+  assert.equal(named.projectText.truncated, true, 'the long project name is cut on screen')
+  assert.equal(named.project.title, named.projectText.text, 'the whole project name is still readable')
+  assert.equal(named.sessionText.truncated, true, 'the long session name is cut on screen')
+  assert.equal(named.session.title, named.sessionText.text, 'the whole session name is still readable')
+  assert.ok(named.page.scrollWidth <= named.page.clientWidth, 'the narrow window is not pushed sideways')
+  assert.equal(fileName.clipped, false, 'the long file name is not cut off')
+  assert.ok((fileName.title || '').includes('cross-vendor-evidence-index'), 'the whole file name is still readable')
+  assert.ok(fileName.scrollWidth <= fileName.clientWidth, 'the long file name does not push the window sideways')
+
   writeFileSync(path.join(outDir, 'daily-scenarios-report.json'), JSON.stringify(report, null, 2))
   console.log('daily scenarios: ' + report.screenshots.length + ' screenshots, every check passed')
 } catch (error) {
