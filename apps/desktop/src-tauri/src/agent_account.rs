@@ -455,6 +455,42 @@ pub fn now_secs() -> u64 {
         .as_secs()
 }
 
+/// Display-only identity of the host-reverified Codex package/binding. A
+/// missing, changed or invalid release returns `None` rather than an assumed
+/// version. This never grants a connection or a send.
+#[cfg(target_os = "macos")]
+fn codex_runtime_identity(
+    core: &crate::Core,
+) -> Option<crate::native::quota::evidence::RuntimeIdentity> {
+    let db = core.db().ok()?;
+    let selection = crate::native::chat::Selection::restore(&db.0);
+    let (version, fingerprint) = selection.identity_evidence()?;
+    Some(crate::native::quota::evidence::RuntimeIdentity::verified(
+        "codex",
+        Some(version),
+        fingerprint,
+        "native/chat/package-binding",
+    ))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn codex_runtime_identity(
+    _core: &crate::Core,
+) -> Option<crate::native::quota::evidence::RuntimeIdentity> {
+    None
+}
+
+/// Add the optional evidence object without touching any existing field.
+fn attach_evidence(
+    mut view: Value,
+    identity: Option<crate::native::quota::evidence::RuntimeIdentity>,
+    now: u64,
+) -> Value {
+    crate::native::quota::evidence::observe_codex(identity, &view);
+    view["evidence"] = crate::native::quota::evidence::view_agent("codex", now);
+    view
+}
+
 /// Entry point of the Tauri command. It never waits for the runtime: a busy
 /// registry (a running turn or another operation) answers "busy" at once, and
 /// the unified no-provider switch answers before any provider is touched.
@@ -463,13 +499,17 @@ pub fn read(core: &crate::Core) -> Value {
     if crate::provider_stats::no_provider_mode() {
         return idle_view("noProvider", read_at);
     }
+    let identity = codex_runtime_identity(core);
     match core.registry.try_lock() {
         Ok(mut registry) => {
             let mut view = registry.read_account_at(read_at);
             if view["connection"] == "connected" {
                 view["readAt"] = json!(now_secs());
             }
-            view
+            // Optional evidence is additive: every existing account/quota/
+            // usage field above is unchanged, and this observation never
+            // authorizes a connection, a retry or a send.
+            attach_evidence(view, identity, now_secs())
         },
         Err(_) => idle_view("busy", read_at),
     }
@@ -514,6 +554,38 @@ mod tests {
         assert_eq!(mask_email("no-at-sign"), None);
         assert_eq!(mask_email(""), None);
         assert_eq!(mask_email("bad\u{7}@x.io"), None);
+    }
+
+    #[test]
+    fn evidence_is_optional_and_keeps_the_existing_codex_projection_intact() {
+        let before = read("chatgpt");
+        let mut expected = before.clone();
+        expected["readAt"] = json!(1_700_000_010);
+        let identity = crate::native::quota::evidence::RuntimeIdentity::verified(
+            "codex",
+            Some("0.179.0".into()),
+            Some("a".repeat(64)),
+            "test/binding",
+        );
+        let after = attach_evidence(expected.clone(), Some(identity), 1_700_000_010);
+        for key in [
+            "schema", "readAt", "connection", "accountRevision", "catalogEpoch", "account",
+            "quota", "usage",
+        ] {
+            assert_eq!(after[key], expected[key], "{key} must stay unchanged");
+        }
+        let evidence = &after["evidence"];
+        assert_eq!(evidence["runtime"]["version"], "0.179.0");
+        assert_eq!(evidence["runtime"]["evidence"], "hostBinding");
+        assert_eq!(evidence["account"]["status"], "signedIn");
+        assert_eq!(evidence["account"]["evidence"], "measured");
+        assert_eq!(evidence["quota"]["evidence"], "measured");
+        assert_eq!(evidence["quota"]["windows"].as_array().unwrap().len(), 2);
+        assert_eq!(evidence["reset"]["evidence"], "measured");
+        assert_eq!(evidence["reset"]["resetCredits"], 2);
+        assert_eq!(evidence["updatedAt"]["sampledAt"], 1_700_000_010);
+        assert_eq!(evidence["updatedAt"]["fresh"], true);
+        assert_eq!(evidence["updatedAt"]["source"], "codex/account/read");
     }
 
     #[test]

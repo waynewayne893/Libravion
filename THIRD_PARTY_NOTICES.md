@@ -93,7 +93,8 @@ The Rust lock also contains 458 other registry package/version entries, not indi
 | Codex runtime (user-local only; **NOT bundled**) | Libravion `0.2.0` release packaging (`apps/desktop/scripts/package-alpha-app-only.py`, `apps/desktop/scripts/package-windows-portable.ps1`, `VENDOR_PACKAGE=false`, empty `LIBRAVION_CODEX_PKG_SHA256`) **does NOT bundle, embed, or redistribute** OpenAI Codex official binaries, helpers (`codex-code-mode-host`, `codex-exec-server`, `codex-path/rg`, `codex-voice-host`), or `Libravion-Codex-0.179.0-arm64.pkg`. Libravion discovers and invokes only the user's own locally installed Codex CLI runtime (`apps/desktop/src-tauri/src/mac_environment.rs`, `apps/desktop/src-tauri/src/native/chat/trust/release.rs`). Legacy local-only helper scripts (`prepare-macos-codex.py`, `build-macos-release.py`) are excluded from `0.2.0` release artifacts. [Official Codex source license](https://github.com/openai/codex/blob/rust-v0.179.0/LICENSE) is Apache-2.0, which does not authorize redistributing proprietary vendor binaries, helpers, trademarks, or service terms. |
 | Other native Agent executables | Antigravity 1.6.2 is listed as proprietary by the [official ACP registry entry](https://github.com/agentclientprotocol/registry/blob/main/antigravity-acp/agent.json). [DeepSeek Harness historical source](https://github.com/deepseek-ai/deepseek-harness/blob/9c2670d3bce5275e0d1610272958121af87787bb/LICENSE) and [MiniMax Code v0.8.5 source](https://github.com/MiniMax-AI/minimax-code/blob/v0.8.5/LICENSE) declare MIT; these are source reference versions, not clearance of the actual installed vendor executables, accounts or commercial/service terms. Cursor and Grok Build distribution terms are unchecked. No vendor CLI is a declared npm or Cargo runtime dependency. |
 | Git / GitHub | Git is invoked as a local tool; GitHub MCP is an external service using a limited own client, not a vendored server. [Fixed GitHub MCP Server reference license](https://github.com/github/github-mcp-server/blob/abadc771cdadacb4de16dc59dd8faf748ee82ab6/LICENSE): MIT, GitHub copyright. No Git or MCP server binary redistribution is established. |
-| Orca-derived reference | [Orca v1.4.308 source](https://github.com/waynewayne893/Libravion/blob/da1391efde98fd44105bcb7fba97370a28dc6e5d/docs/research/orca/ORCA-LICENSE-DEPENDENCY-REVIEW.md) is MIT. The Rust `parse_agy_usage` function adapts the response structure of the independently maintained TypeScript parser. Its comments explicitly name Orca; product does not call it. Preserve the original MIT notice below as a conservative attribution. No whole Orca package, app, UI assets or copied unchanged module was found in reviewed manifests/tree. This is not a proof that every line is independently authored. |
+| Orca-derived reference | [Orca v1.4.308 source](https://github.com/stablyai/orca/tree/793dd75aa78902f328be633ec0dff17550b74cb3) is MIT (`Copyright (c) 2026 Lovecast Inc.`). The Rust `parse_agy_usage` function in `apps/desktop/src-tauri/src/native_preview/mod.rs` adapts the response structure of the independently maintained TypeScript parser and stays test-only. `apps/desktop/src-tauri/src/native/quota/agy_usage.rs` independently adapts Orca's Antigravity usage-reply discovery rules (`antigravity-usage-response.ts`, `antigravity-usage-command.ts`): scan stdout log noise for a JSON envelope, require a `usage` command, reject replies that spent a model turn, keep unknown windows named and treat agy's zero reset as no reset scheduled. Libravion's host binding remains the only launch authority and the admission parser is unchanged. Preserve the original MIT notice below as attribution. No whole Orca package, app, UI assets, credential store, PATH discovery or copied unchanged module is imported. |
+| CodexBar-derived reference | [CodexBar v0.88.3 source](https://github.com/steipete/CodexBar/tree/d96dcb15f2c1e7cd74e508ab29ea0f316af3bf68) is MIT (`Copyright (c) 2026 Peter Steinberger`). `apps/desktop/src-tauri/src/native/quota/agy_usage.rs` independently adapts only the Antigravity quota-summary parsing/discovery rules from `Sources/CodexBarCore/Providers/Antigravity/AntigravityQuotaSummaryParser.swift` and `AntigravityStatusProbe.swift`: discover the payload under `command.data`, `response`, `summary` or the root object; accept `displayName`/`name`, `bucketId`/`id` and `remaining.remainingFraction` aliases; parse ISO-8601/numeric reset values and treat epoch zero as unknown. No CodexBar app, credentials/auth reader, local session/database discovery, PATH lookup, UI or unchanged source module is imported. Full MIT notice below. |
 | Codex-derived source data | [native/chat/tests.rs](https://github.com/waynewayne893/Libravion/blob/4a24eaae6e218459596a4a4d55e158e845df6218/apps/desktop/src-tauri/src/native/chat/tests.rs#L4463) explicitly retains the sorted feature-key literals from [Codex 0.179.0 feature table](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/features/src/lib.rs), test-only, and [provider_storage.rs](https://github.com/waynewayne893/Libravion/blob/4a24eaae6e218459596a4a4d55e158e845df6218/apps/desktop/src-tauri/src/native/chat/provider_storage.rs#L312) mirrors the keyring account derivation in own Rust. Credit upstream Apache-2.0, retain its license/source notices and distinguish extracted data/behavior adaptation from a full copied source module. |
 | Brand and design assets | Historic marks and design preview PNGs in [docs/assets](https://github.com/waynewayne893/Libravion/tree/4a24eaae6e218459596a4a4d55e158e845df6218/docs/assets), Windows application icons in [icons](https://github.com/waynewayne893/Libravion/tree/4a24eaae6e218459596a4a4d55e158e845df6218/apps/desktop/src-tauri/icons), historic evidence images, and proposed #54 macOS icon variants: [project design index](docs/design/README.md) records project design packages. No external asset license or independent ownership proof was found for each graphic; preserve original project attribution and ascertain rights before redistribution. Preview images are mock concepts, not current product screenshots. |
 | Fonts | Source CSS names local/system/fallback fonts, including the design branch's SF Pro, PingFang SC, Noto Sans CJK SC, JetBrains Mono and other fallbacks. No font binary (.ttf/.otf/.woff) was present in the inspected candidate or visual trees. Names do not imply bundled fonts, rights, or a font dependency. |
@@ -101,7 +102,7 @@ The Rust lock also contains 458 other registry package/version entries, not indi
 
 ## Preserved upstream notices
 
-These original texts are included for attribution to the referenced/adapted Orca implementation and distributed UI icon dependency. They do not designate a Libravion license.
+These original texts are included for attribution to the referenced/adapted Orca and CodexBar implementations and distributed UI icon dependency. They do not designate a Libravion license.
 
 ### Orca (MIT) — [fixed upstream LICENSE](https://github.com/stablyai/orca/blob/793dd75aa78902f328be633ec0dff17550b74cb3/LICENSE)
 
@@ -109,6 +110,32 @@ These original texts are included for attribution to the referenced/adapted Orca
 MIT License
 
 Copyright (c) 2026 Lovecast Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+### CodexBar (MIT) — [fixed upstream LICENSE](https://github.com/steipete/CodexBar/blob/d96dcb15f2c1e7cd74e508ab29ea0f316af3bf68/LICENSE)
+
+```text
+MIT License
+
+Copyright (c) 2026 Peter Steinberger
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
