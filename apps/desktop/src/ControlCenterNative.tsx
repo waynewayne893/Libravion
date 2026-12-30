@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import type { GoalSummary, TaskInspect } from './continuityModel'
 import { PROCESS_UNKNOWN_DETAIL } from './userCopy'
+import { AGENT_STATUS_WORDS } from './agentStatusWords.ts'
 import { isCompleteKnown, observationStatusLabel, type Observation } from './observation'
 import type { ControlCenterObservationBook } from './observationModel'
 import { isLiveChatAdmitted, type ExecutionProfileId, type HarnessCapabilityState, profileLabel } from './harness'
@@ -528,7 +529,7 @@ export function ControlCenterNative({
               <div>
                 <strong>Codex Native（本地 M3 通道）</strong>
                 <small>
-                  执行位置：local · 模型：{currentModelName || '未连接'} · {codexLive.detail}
+                  执行位置：local · 模型：{currentModelName || AGENT_STATUS_WORDS.unknown} · {codexLive.detail}
                 </small>
               </div>
               <span className={`badge ${codexLive.tone}`}>{codexLive.label}</span>

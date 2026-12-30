@@ -42,6 +42,8 @@ export const AGENT_STATUS_WORDS = {
   needsRepair: '需要修复',
   /** The vendor account has to be signed in. */
   needsLogin: '需要登录',
+  /** Nothing was reported, so nothing can be claimed. */
+  unknown: '未知',
 } as const
 
 export type AgentStatusWord = (typeof AGENT_STATUS_WORDS)[keyof typeof AGENT_STATUS_WORDS]

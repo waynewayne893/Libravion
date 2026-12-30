@@ -77,3 +77,21 @@ test('no surface reintroduces a second word for the same fact', () => {
   }
   assert.deepEqual(offenders, [], 'a second word for a fact is back')
 })
+test('a model and a thinking effort are never described as connected', () => {
+  // The words for a connection belong to a connection. A model or a thinking
+  // effort is unknown, and saying it is "not connected" is a different claim.
+  const dir = fileURLToPath(new URL('../src/', import.meta.url))
+  const pattern = /(model|effort|模型|思考强度)[\s\S]{0,160}'(未连接|已连接|正在连接|仅已握手)'/gi
+  const offenders = []
+  for (const name of readdirSync(dir)) {
+    if (name === 'agentStatusWords.ts') continue
+    if (!name.endsWith('.ts') && !name.endsWith('.tsx')) continue
+    const text = readFileSync(dir + '/' + name, 'utf8')
+    for (const match of text.matchAll(pattern)) {
+      offenders.push(name + ' → ' + match[0].replace(/\s+/g, ' ').slice(0, 60))
+    }
+  }
+  assert.deepEqual(offenders, [], 'a model is not connected')
+})
+
+
