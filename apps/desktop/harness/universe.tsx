@@ -15,6 +15,7 @@ import {
   saveUniverse,
   UNIVERSE_STORAGE_KEY,
 } from '../src/universe/persistence'
+import { CONSTELLATION_KEY } from '../src/universe/templates'
 import type { UniverseDocument } from '../src/universe/model'
 
 const counters = { space: 0, planet: 0, route: 0 }
@@ -60,6 +61,7 @@ const storage = browserStorage()
 if (sessionStorage.getItem('harness:reset') === '1') {
   sessionStorage.removeItem('harness:reset')
   clearUniverse(storage)
+  storage?.removeItem(CONSTELLATION_KEY)
 }
 if (storage && !storage.getItem(UNIVERSE_STORAGE_KEY)) saveUniverse(storage, seed)
 
@@ -90,6 +92,7 @@ function Harness() {
           onClick={() => {
             sessionStorage.setItem('harness:reset', '1')
             clearUniverse(storage)
+            storage?.removeItem(CONSTELLATION_KEY)
             window.location.reload()
           }}
         >

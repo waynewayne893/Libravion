@@ -12,6 +12,7 @@ import { SpaceCanvas } from './SpaceCanvas'
 import { SpaceManager } from './SpaceManager'
 import { Inspector } from './Inspector'
 import { CommandCenter } from './CommandCenter'
+import { Constellation } from './Constellation'
 import { autoLayout } from './layout.ts'
 import { activeSpace, createUniverseStore, type UniverseStore } from './store.ts'
 import type { PlanetStatus, RouteKind, RouteStatus, UniverseDocument } from './model.ts'
@@ -25,6 +26,14 @@ import {
   type UniverseStorage,
 } from './persistence.ts'
 import type { SharedContextProjection } from './sharedContext.ts'
+import {
+  constellationFromSpace,
+  loadConstellations,
+  parseConstellation,
+  saveConstellations,
+  serializeConstellation,
+  type ConstellationTemplate,
+} from './templates.ts'
 import './universe.css'
 
 export type UniverseViewProps = {
@@ -91,7 +100,8 @@ export function UniverseView({
   const [context, setContext] = useState<SharedContextProjection | null>(null)
   const [nodes, setNodes] = useState<Record<string, WorkflowNodeProjection>>({})
   const [flows, setFlows] = useState<WorkflowSummary[]>([])
-  const [panel, setPanel] = useState<'inspector' | 'command'>('inspector')
+  const [templates, setTemplates] = useState<ConstellationTemplate[]>([])
+  const [panel, setPanel] = useState<'inspector' | 'command' | 'constellation'>('inspector')
   const [mode, setMode] = useState<'live' | 'fixture'>('live')
   const [note, setNote] = useState<string | null>(null)
   const [connectKind, setConnectKind] = useState<RouteKind>('handoff')
@@ -100,6 +110,14 @@ export function UniverseView({
   const [nonce, setNonce] = useState(0)
 
   const reader = useMemo(() => adapter ?? createFixtureAdapter(), [adapter])
+
+  // The templates of the local store. They are shapes, never a run.
+  useEffect(() => {
+    if (!storage || providedStore) return
+    const loaded = loadConstellations(storage)
+    setTemplates(loaded.templates)
+    if (loaded.issues.length > 0) report(loaded.issues[0]!)
+  }, [storage, providedStore, nonce])
 
   // The workflows of the project a space may be bound to. The list is read
   // from the host; a list that cannot be read is an empty list.
@@ -248,6 +266,90 @@ export function UniverseView({
     report('已按依赖关系重新排列，手动调整会在下次布局前保留。')
   }, [dispatch, report, space])
 
+  // The templates are saved next to the layout, under their own key and
+  // their own format version.
+  const writeTemplates = useCallback(
+    (next: ConstellationTemplate[]) => {
+      setTemplates(next)
+      if (!storage || providedStore) return
+      const result = saveConstellations(storage, next)
+      if (!result.ok) report(result.error ?? '模板保存失败。')
+    },
+    [storage, providedStore, report],
+  )
+
+  const saveTemplate = useCallback(
+    (name: string, description: string) => {
+      if (!space) return
+      const label = name.trim() || space.name
+      const template = constellationFromSpace(
+        space,
+        'constellation-' + Date.now(),
+        description.trim(),
+      )
+      template.name = label
+      writeTemplates(templates.concat(template))
+      report('已把「' + label + '」保存为模板。')
+    },
+    [space, templates, writeTemplates, report],
+  )
+
+  const deleteTemplate = useCallback(
+    (id: string) => {
+      writeTemplates(templates.filter((template) => template.id !== id))
+      report('模板已删除。')
+    },
+    [templates, writeTemplates, report],
+  )
+
+  const createFromTemplate = useCallback(
+    (template: ConstellationTemplate) => {
+      dispatch({ type: 'space/fromTemplate', template, projectId })
+      report('已用「' + template.name + '」新建空间。')
+    },
+    [dispatch, projectId, report],
+  )
+
+  const replaceWithTemplate = useCallback(
+    (template: ConstellationTemplate) => {
+      dispatch({ type: 'space/replaceTemplate', template })
+      report('已用「' + template.name + '」替换当前空间。')
+    },
+    [dispatch, report],
+  )
+
+  const importTemplate = useCallback(
+    (text: string) => {
+      let raw: unknown = null
+      try {
+        raw = JSON.parse(text)
+      } catch {
+        report('模板内容不是有效的 JSON，未导入。')
+        return
+      }
+      const parsed = parseConstellation(raw)
+      if (!parsed.template) {
+        report(parsed.issues[0] ?? '模板无法导入。')
+        return
+      }
+      writeTemplates(templates.concat(parsed.template))
+      report(
+        parsed.issues.length > 0
+          ? '模板已导入，' + parsed.issues.length + ' 处已修复：' + parsed.issues[0]
+          : '模板「' + parsed.template.name + '」已导入。',
+      )
+    },
+    [templates, writeTemplates, report],
+  )
+
+  const exportTemplate = useCallback(
+    (template: ConstellationTemplate) => {
+      report('已把「' + template.name + '」导出到下方文本框，可直接复制。')
+      return serializeConstellation(template)
+    },
+    [report],
+  )
+
   const focusSelected = useCallback(() => {
     if (!runtime.selectedPlanetId) return
     setFocusRequest((current) => ({ id: runtime.selectedPlanetId!, nonce: (current?.nonce ?? 0) + 1 }))
@@ -389,6 +491,15 @@ export function UniverseView({
           >
             指挥中心
           </button>
+          <button
+            tabIndex={0}
+            type="button"
+            className="uni-button is-toggle"
+            aria-pressed={panel === 'constellation'}
+            onClick={() => setPanel('constellation')}
+          >
+            星座
+          </button>
         </div>
       </header>
       {notice && (
@@ -433,7 +544,18 @@ export function UniverseView({
           onRemoveRoutes={onRemoveRoutes}
           onViewportChange={onViewportChange}
         />
-        {panel === 'command' ? (
+        {panel === 'constellation' ? (
+          <Constellation
+            space={space}
+            templates={templates}
+            onSaveTemplate={saveTemplate}
+            onDeleteTemplate={deleteTemplate}
+            onCreateFromTemplate={createFromTemplate}
+            onReplaceWithTemplate={replaceWithTemplate}
+            onImport={importTemplate}
+            onExport={exportTemplate}
+          />
+        ) : panel === 'command' ? (
           <CommandCenter
             space={space}
             statuses={statuses}

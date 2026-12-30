@@ -21,6 +21,7 @@ import {
   type SpaceWorkflowBinding,
 } from './model.ts'
 import { validateRoute, wouldCreateCycle } from './validation.ts'
+import { constellationToSpace, type ConstellationTemplate } from './templates.ts'
 
 export type UniverseAction =
   | { type: 'space/create'; name?: string; projectId?: number | null }
@@ -31,6 +32,8 @@ export type UniverseAction =
   | { type: 'space/activate'; id: SpaceId }
   | { type: 'space/setViewport'; id: SpaceId; viewport: Viewport }
   | { type: 'space/bindWorkflow'; id: SpaceId; workflow: SpaceWorkflowBinding | null }
+  | { type: 'space/fromTemplate'; template: ConstellationTemplate; projectId?: number | null }
+  | { type: 'space/replaceTemplate'; template: ConstellationTemplate }
   | {
       type: 'planet/add'
       agent: Planet['agent']
@@ -200,6 +203,34 @@ export function reduce(runtime: UniverseRuntime, action: UniverseAction): Reduce
         return { runtime, error: '绑定的工作流不属于当前项目' }
       const next = replaceSpace(document, touch({ ...space, workflow: action.workflow }, now))
       return { runtime: withDocument(runtime, next), error: null }
+    }
+    case 'space/fromTemplate': {
+      const counters = { ...document.counters }
+      const space = createSpace({
+        id: nextId(counters, 'space'),
+        name: action.template.name,
+        projectId: action.projectId ?? null,
+        now,
+      })
+      const parts = constellationToSpace(action.template, counters)
+      const next: UniverseDocument = {
+        ...document,
+        counters,
+        spaces: document.spaces.concat({ ...space, ...parts }),
+        activeSpaceId: space.id,
+      }
+      return { runtime: withDocument(runtime, next, { planetId: null, routeId: null }), error: null }
+    }
+    case 'space/replaceTemplate': {
+      const space = findSpace(document, document.activeSpaceId)
+      if (!space) return { runtime, error: '没有可用的空间' }
+      const counters = { ...document.counters }
+      const parts = constellationToSpace(action.template, counters)
+      const next = replaceSpace(document, touch({ ...space, ...parts }, now))
+      return {
+        runtime: withDocument(runtime, { ...next, counters }, { planetId: null, routeId: null }),
+        error: null,
+      }
     }
     case 'space/copy': {
       const source = findSpace(document, action.id)
