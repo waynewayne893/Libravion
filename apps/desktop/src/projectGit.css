@@ -30,7 +30,7 @@
 .project-git .pg-current code { font-weight: 400; font-size: var(--lr-type-12); color: var(--sub); }
 .project-git :is(p, ul, pre) { margin: 0; }
 .project-git p { color: var(--sub); }
-.project-git [role="status"] { border-radius: var(--radius-md); padding: 8px; color: var(--ink); background: var(--selected); }
+.project-git [role="status"] { border-radius: var(--lr-radius-lg); padding: 8px; color: var(--ink); background: var(--selected); }
 .project-git button {
   display: inline-flex;
   align-items: center;
@@ -39,7 +39,7 @@
   border: 1px solid var(--border);
   color: var(--ink);
   background: var(--panel);
-  border-radius: var(--radius-md);
+  border-radius: var(--lr-radius-lg);
   min-height: 30px;
   padding: 5px 9px;
   font: inherit;
@@ -48,7 +48,7 @@
 .project-git button:not(:disabled):hover { background: var(--hover); }
 .project-git button:disabled { opacity: .58; cursor: default; }
 .project-git button[aria-pressed="true"], .project-git button[aria-expanded="true"] {
-  border-color: var(--brand-border-focus);
+  border-color: var(--lr-color-brand-blue-soft-border);
   color: var(--lr-text-link);
   background: var(--selected);
 }
@@ -74,7 +74,7 @@
 .project-git small { display: block; color: var(--sub); font-size: var(--lr-type-12); line-height: 1.55; }
 .project-git .pg-new input {
   display: block; font: inherit; width: 100%; min-width: 0; height: 32px;
-  border: 1px solid var(--border); border-radius: var(--radius-md);
+  border: 1px solid var(--border); border-radius: var(--lr-radius-lg);
   background: var(--inset); color: var(--ink); padding: 5px 8px; box-sizing: border-box;
 }
 .project-git .pg-recovery { display: grid; gap: 8px; min-width: 0; }
@@ -96,7 +96,7 @@
   user-select: text;
   background: var(--inset);
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: var(--lr-radius-lg);
   font: var(--lr-type-12)/1.6 ui-monospace, Menlo, monospace;
   tab-size: 4;
   padding: 10px;
@@ -105,12 +105,12 @@
 .project-git .pg-diff [data-kind="add"] { color: var(--ready); }
 .project-git .pg-diff [data-kind="remove"] { color: var(--danger); }
 .project-git .pg-diff [data-kind="hunk"] { color: var(--lr-text-link); }
-.project-git :focus-visible { outline: 2px solid var(--brand-border-focus); outline-offset: 2px; }
+.project-git :focus-visible { outline: 2px solid var(--lr-color-brand-blue-soft-border); outline-offset: 2px; }
 .project-git .pg-source summary { cursor: pointer; padding-block: 7px; color: var(--lr-text-link); }
 .project-git .pg-source pre {
   font: var(--lr-type-12)/1.6 ui-monospace, Menlo, monospace;
   background: var(--inset);
-  border-radius: var(--radius-md);
+  border-radius: var(--lr-radius-lg);
   padding: 8px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -126,7 +126,7 @@
   overflow: auto;
   overscroll-behavior: contain;
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: var(--lr-radius-lg);
   background: var(--inset);
   user-select: text;
 }

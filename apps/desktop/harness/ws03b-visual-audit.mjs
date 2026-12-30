@@ -521,18 +521,22 @@ try {
   report.checks.formula = await evalJson(`(() => {
     const stream = document.querySelector('.alpha2-stream');
     const text = stream ? stream.innerText : '';
+    const math = stream ? [...stream.querySelectorAll('.katex')].map(k => k.innerText || '') : [];
     return {
       katex: stream ? stream.querySelectorAll('.katex').length : 0,
       display: stream ? stream.querySelectorAll('.katex-display').length : 0,
       sourceLeft: text.includes('\\hat{\\beta}'),
       dollarsLeft: (text.match(/\\$/g) || []).length,
+      mathDollars: math.reduce((sum, value) => sum + value.split('$').length - 1, 0),
+      moneyVisible: text.includes('$12,000-$15,000') && text.includes('$250'),
     };
   })()`)
   await snap('10-formula-dark-1440')
   assert.ok(report.checks.formula.katex > 0, 'a formula is typeset')
   assert.ok(report.checks.formula.display >= 1, 'a display formula is a block of its own')
   assert.equal(report.checks.formula.sourceLeft, false, 'the TeX source does not reach the reader')
-  assert.equal(report.checks.formula.dollarsLeft, 0, 'no dollar sign is left in the answer')
+  assert.equal(report.checks.formula.mathDollars, 0, 'no dollar sign is left in the typeset formulas')
+  assert.equal(report.checks.formula.moneyVisible, true, 'the amounts keep their dollar signs')
 
   // The reading position: read up into a long conversation, leave it, and
   // come back. You have to be where you left off, not at the newest

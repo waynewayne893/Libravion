@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react'
 import Papa from 'papaparse'
 import { unzipSync, strFromU8 } from 'fflate'
 import type { Launch, Panel, Reference } from './model'
+import { ATTACHMENT_EXCERPT } from '../referenceFormat.ts'
 
 type Preview = { text: string; rows?: string[][]; image?: string; note?: string }
 // One reference stays inside the draft budget of the conversation.
-export const REFERENCE_LIMIT = 7000
+export const REFERENCE_LIMIT = ATTACHMENT_EXCERPT
 const xml = (data: Uint8Array) => {
   const doc = new DOMParser().parseFromString(strFromU8(data), 'application/xml')
   if (doc.querySelector('parsererror') || doc.doctype) throw Error('无法解析文档')
@@ -117,10 +118,13 @@ export function Attachments({
   panel,
   reference,
   launch,
+  onReferenced,
 }: {
   panel: Panel
   reference: Reference
   launch?: (label: string, options: Launch) => void
+  /** Reports a file whose content reached the draft. */
+  onReferenced?: (name: string) => void
 }) {
   const files = panel.files ?? []
   const [index, setIndex] = useState(0)
@@ -204,7 +208,10 @@ export function Attachments({
               <button
                 tabIndex={0}
                 disabled={!view.text.trim()}
-                onClick={() => reference(name(file), view.text.slice(0, REFERENCE_LIMIT))}
+                onClick={() => {
+                  reference(name(file), view.text.slice(0, REFERENCE_LIMIT))
+                  onReferenced?.(name(file))
+                }}
                 title={`最多引用 ${REFERENCE_LIMIT} 字，剩余内容请分段引用`}
               >
                 引用{view.text.length > REFERENCE_LIMIT ? `前 ${REFERENCE_LIMIT.toLocaleString('zh-CN')} 字` : '正文'}

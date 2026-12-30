@@ -1209,7 +1209,12 @@ test('the window bottom dock has a left profile entry and graphic shortcuts for 
     assert.match(names[index + 1], /已连接/)
   }
   for (const button of dock.findAllByType('button').slice(1, 5)) {
-    assert.equal(button.findAllByType('svg').length, 1)
+    // One graphic per chip, and it is the Agent's own mark: the name inside
+    // the chip is read by assistive technology only.
+    assert.equal(button.findAllByType('img').length, 1)
+    const mark = button.findByType('img')
+    assert.ok(String(mark.props.className || '').includes('agent-logo'),
+      'the chip carries the same mark the picker uses')
     const label = button.findByProps({ className: 'dock-agent-label' })
     assert.ok(button.props['aria-label'].startsWith(textOf(label)))
     assert.equal(button.findAll(node => String(node.props.className).startsWith('status-dot') && node.props.className !== 'status-dot is-ready').length, 0)

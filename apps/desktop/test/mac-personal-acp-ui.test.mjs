@@ -99,7 +99,7 @@ test('MacAgentCard exposes enable -> connect -> disconnect/disable and refreshes
       baseProps(makePreview({ safeToStart: true, blocked: false, install: { available: true } }), onAfterAuthProbe),
     ))
   })
-  assert.match(textOf(screen.root), /已授权 · 可连接/)
+  assert.match(textOf(screen.root), /可连接/)
   const connectBtn = screen.root.findByProps({ id: 'agent-account-connectPreview-antigravity' })
   await act(async () => { connectBtn.props.onClick() })
   assert.ok(calls.some(([, op, agent]) => op === 'connect' && agent === 'antigravity'))
@@ -408,7 +408,7 @@ test('a missing, stale or billing-blocked snapshot cannot present an enabled cha
   delete snapshot.agents.antigravity
   await mount(snapshot)
   assert.equal(button('enableRuntime'), undefined)
-  assert.match(textOf(card()), /状态待核对/)
+  assert.match(textOf(card()), /待核对/)
   await mount(makePreview({ reason: '无法确认 ACP 进程已退出，保留所有权并暂停重连与更新。' }))
   assert.equal(button('enableRuntime'), undefined)
   assert.ok(button('refreshExit'))

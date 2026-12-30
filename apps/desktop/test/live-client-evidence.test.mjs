@@ -150,7 +150,7 @@ test('a permitted program and a connected legacy client do not imply a paid logi
     if (product === 'grok-build') {
       delete state.install.verifiedProduct
       const stale = Object.fromEntries(macClientFacts(product, status, { ...host, previewSnapshot }, false, '已发现'))
-      assert.equal(stale['连接'], '未确认连接')
+      assert.equal(stale['连接'], '待核对')
     }
   }
 })

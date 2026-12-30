@@ -297,7 +297,7 @@ test('previewQuota surfaces opted-in live AGY quota and verified handshake witho
     },
     manifests: [{ agentId: 'grok-build', availability: 'ready', models: [] }],
   }, null, nowMs)
-  assert.equal(cursorVerified.connection, '已握手')
+  assert.equal(cursorVerified.connection, '仅已握手')
   assert.equal(cursorVerified.status, '不支持查询')
 
   const cursorLegacy = previewQuota('grok-build', {
@@ -315,7 +315,7 @@ test('previewQuota surfaces opted-in live AGY quota and verified handshake witho
     },
     manifests: [],
   }, null, nowMs)
-  assert.equal(cursorLegacy.connection, '未确认独立连接')
+  assert.equal(cursorLegacy.connection, '待核对')
 })
 test('a zero, disabled or stale model group is local to its runtime, window and exact model family', () => {
   const bucket = { group: 'Claude and GPT models', bucketId: 'weekly', window: 'weekly',

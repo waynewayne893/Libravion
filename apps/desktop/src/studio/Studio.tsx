@@ -1,5 +1,5 @@
 import Split from 'split.js'
-import { useLayoutEffect, useCallback, useEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { invoke } from '@tauri-apps/api/core'
 import {
@@ -15,20 +15,21 @@ import {
 } from 'lucide-react'
 import { AgentLogo } from '../AgentLogo'
 import { productAgentIds } from '../productAgents'
-import { AGENT_DISPLAY_NAMES } from '../agentCapability'
+import { AGENT_DISPLAY_NAMES, presentAgentStatus, type AgentCapabilityManifest } from '../agentCapability'
+import { AGENT_STATUS_WORDS } from '../agentStatusWords.ts'
 import { ConsoleView, LAYOUT_EVENT } from './ConsoleView'
 import { Documents } from './Documents'
 import { Attachments } from './Attachments'
 import { Browser } from './Browser'
 import { CloudPanel } from './cloud'
-import { layout, movePanel, type Mode, type Launch, type Panel, type Tool } from './model'
+import { closeGuard, layout, movePanel, restorePanels, storePanels, unreferencedFiles, type Mode, type Launch, type Panel, type Tool } from './model'
 import { clampReference, clampWidth } from './interactions'
 import './studio.css'
 
-let serial = 0
-
 type Props = {
   previewOnly?: boolean
+  /** The same manifests the composer reads, so both surfaces tell one story. */
+  manifests?: readonly AgentCapabilityManifest[] | undefined
   project: number | null
   browserScope?: string | undefined
   browserReply?: string | undefined
@@ -37,8 +38,50 @@ type Props = {
   workflow: () => void
   resources: () => void
 }
+/**
+ * A tab that came back from a previous run. The tab list is remembered so the
+ * person sees what they were working on, but nothing inside a tab survives:
+ * a terminal needs the host to bring the session back and an attachment is a
+ * file the user picked. Each restored tab says which of the two it is.
+ */
+function RestoredPanel({ panel, onRestart, onClose }: {
+  panel: Panel
+  onRestart: () => void
+  onClose: () => void
+}) {
+  if (panel.kind === 'attachment') {
+    const names = panel.fileNames ?? []
+    return (
+      <div className="studio-page">
+        <h3>附件不会跨启动保留</h3>
+        <p>
+          这个标签上次退出前有 {names.length} 个文件
+          {names.length ? '：' + names.join('、') : ''}。文件本身没有被保存，请重新拖入或选择。
+        </p>
+        <button tabIndex={0} onClick={onClose}>关闭这个标签</button>
+      </div>
+    )
+  }
+  const copy = panel.kind === 'terminal'
+    ? '这个终端在上次退出时还在运行。恢复旧会话要由原生侧按会话编号重开；现在可以重新启动一个同配置的新终端。'
+    : panel.kind === 'web'
+      ? '这个网页标签来自上次退出。重新打开会回到同一个地址。'
+      : '这个文件标签来自上次退出。重新打开会回到项目目录，文件本身没有被保存。'
+  const label = panel.kind === 'terminal' ? '重新启动终端'
+    : panel.kind === 'web' ? '重新打开网页' : '重新打开项目目录'
+  return (
+    <div className="studio-page">
+      <h3>待重开</h3>
+      <p>{copy}</p>
+      <button tabIndex={0} onClick={onRestart}>{label}</button>
+      <button tabIndex={0} onClick={onClose}>关闭这个标签</button>
+    </div>
+  )
+}
+
 export default function Studio({
   previewOnly = false,
+  manifests,
   project,
   projectName,
   browserScope,
@@ -50,12 +93,18 @@ export default function Studio({
   const [prefs, setPrefs] = useState(() => (previewOnly ? { ...layout(), mode: 'chat' as const } : layout()))
   const { mode, width, vertical } = prefs
   const [full, setFull] = useState(false)
-  const [panels, setPanels] = useState<Panel[]>([])
-  const [active, setActive] = useState(0)
+  // The tab list survives an application restart; what is inside a tab does not.
+  const restored = useMemo<Panel[]>(() => (previewOnly ? [] : restorePanels()), [previewOnly])
+  const [panels, setPanels] = useState<Panel[]>(restored)
+  const [active, setActive] = useState(restored[0]?.id ?? 0)
+  // A restored tab already owns an id, so a new tab must not take it.
+  const serial = useRef(restored.reduce((max, panel) => Math.max(max, panel.id), 0))
   const [second, setSecond] = useState(0)
   const [notice, setNotice] = useState('')
   const [live, setLive] = useState<Set<number>>(new Set())
   const [dirty, setDirty] = useState<Set<number>>(new Set())
+  // Files that an attachment tab still holds but that never reached the draft.
+  const [referenced, setReferenced] = useState<Map<number, Set<string>>>(new Map())
   const [drag, setDrag] = useState(0)
   const [dropAt, setDropAt] = useState(0)
   const [closing, setClosing] = useState<Panel | null>(null)
@@ -158,6 +207,18 @@ export default function Studio({
       return next
     })
   }, [])
+  const markReferenced = useCallback((id: number, name: string) => {
+    setReferenced((prev) => {
+      const next = new Map(prev)
+      const files = new Set(next.get(id) ?? [])
+      files.add(name)
+      next.set(id, files)
+      return next
+    })
+  }, [])
+  // An attachment that was never quoted into the draft is work the tab holds
+  // and nobody else can see. Closing the tab would drop it without a word.
+  const unreferenced = (p: Panel) => unreferencedFiles(p, referenced.get(p.id)).length
   const markDirty = useCallback((id: number, active: boolean) => {
     setDirty((prev) => {
       if (prev.has(id) === active) return prev
@@ -173,6 +234,10 @@ export default function Studio({
       localStorage.setItem('libravion.studio', JSON.stringify(prefs))
     } catch {}
   }, [prefs, previewOnly])
+  useEffect(() => {
+    if (previewOnly) return
+    storePanels(panels)
+  }, [panels, previewOnly])
   // A narrow window must not leave a workspace that is wider than the window.
   useEffect(() => {
     const onResize = () => {
@@ -203,7 +268,7 @@ export default function Studio({
     setMemory((m) => ({ ...m, [mode]: id }))
   }
   const open = (panel: Omit<Panel, 'id'>) => {
-    const id = ++serial
+    const id = ++serial.current
     setPanels((prev) => [...prev, { ...panel, id }])
     setNotice('')
     if (mode === 'chat' || panel.kind !== 'terminal') switchView('split', id)
@@ -249,7 +314,7 @@ export default function Studio({
       }
       const panel: Panel = {
         kind: 'attachment',
-        id: ++serial,
+        id: ++serial.current,
         title: files.length === 1 ? files[0]!.name : files.length + ' 个附件',
         project: bound,
         files,
@@ -308,11 +373,16 @@ export default function Studio({
     switchView('split')
   }
   function close(p: Panel) {
-    if (live.has(p.id)) {
+    const guard = closeGuard(p, {
+      live: live.has(p.id),
+      dirty: dirty.has(p.id),
+      referenced: referenced.get(p.id),
+    })
+    if (guard === 'live') {
       setNotice(p.kind === 'terminal' ? '请先停止终端，待退出后再关闭' : '请先保存文件或完成当前操作')
       return
     }
-    if (dirty.has(p.id)) {
+    if (guard === 'dirty' || guard === 'unreferenced') {
       // Unsaved work is only dropped after an explicit answer.
       setClosing(p)
       return
@@ -320,6 +390,12 @@ export default function Studio({
     if (p.kind === 'web')
       void invoke('browser_control', { id: p.id, action: 'close' }).catch((e) => setNotice(String(e)))
     setPanels((prev) => prev.filter((x) => x !== p))
+    setReferenced((prev) => {
+      if (!prev.has(p.id)) return prev
+      const next = new Map(prev)
+      next.delete(p.id)
+      return next
+    })
     if (second === p.id) setSecond(0)
     if (active === p.id) setActive(0)
   }
@@ -359,6 +435,7 @@ export default function Studio({
         <>
           <h3>原生终端</h3>
           <p>使用各客户端已有的本机身份和权限。请在原生界面核对账户、模型和计费，确认后再提交。</p>
+          <p>这里启动的是各客户端的本机命令行；输入框旁的 Agent 选择器决定的是跟谁说话，是两件事。</p>
           {project ? (
             <label>
               <input type="checkbox" checked={useProject} onChange={(e) => setProject(e.target.checked)} />
@@ -368,13 +445,25 @@ export default function Studio({
             <p>独立会话使用临时目录，退出后清除。需要保留文件时请先打开项目。</p>
           )}
           <div className="studio-agents">
-            {productAgentIds.map((id) => (
-              <button tabIndex={0} key={id} onClick={() => run(AGENT_DISPLAY_NAMES[id], id)}>
-                <AgentLogo id={id} />
-                {AGENT_DISPLAY_NAMES[id]}
-                <small>{id === 'grok-build' ? 'Cursor 运行时' : 'CLI'}</small>
-              </button>
-            ))}
+            {productAgentIds.map((id) => {
+              const manifest = manifests?.find(item => item.agentId === id)
+              const status = manifest ? presentAgentStatus(manifest) : null
+              // A gate the host closed keeps the command line closed too.
+              const blocked = status?.tone === 'is-blocked'
+              const runtime = id === 'grok-build' ? 'Cursor 运行时' : 'CLI'
+              const note = status && status.label !== AGENT_STATUS_WORDS.chatReady
+                ? runtime + ' · ' + status.label
+                : runtime
+              return (
+                <button tabIndex={0} key={id} disabled={blocked}
+                  title={blocked ? status?.reason ?? undefined : undefined}
+                  onClick={() => run(AGENT_DISPLAY_NAMES[id], id)}>
+                  <AgentLogo id={id} />
+                  {AGENT_DISPLAY_NAMES[id]}
+                  <small>{note}</small>
+                </button>
+              )
+            })}
             <button tabIndex={0} onClick={() => run('Shell', 'shell')}>
               <SquareTerminal size={18} />
               系统终端
@@ -605,6 +694,7 @@ export default function Studio({
                   <button
                     tabIndex={0}
                     aria-pressed={p.id === active}
+                    title={p.restored ? '待重开 · ' + p.title : p.title}
                     onClick={() => {
                       select(p.id)
                       if (second === p.id)
@@ -620,6 +710,8 @@ export default function Studio({
                   >
                     {live.has(p.id) ? '• ' : ''}
                     {dirty.has(p.id) ? '✎ ' : ''}
+                    {unreferenced(p) > 0 ? '⇡ ' : ''}
+                    {p.restored ? '↻ ' : ''}
                     {p.title}
                   </button>
                   <button tabIndex={0} aria-label={'关闭 ' + p.title} onClick={() => close(p)}>
@@ -660,13 +752,23 @@ export default function Studio({
             )}
             {closing && (
               <div className="studio-confirm" role="alertdialog" aria-label="确认关闭标签">
-                <span>「{closing.title}」有未保存的修改，关闭会丢失这些修改。</span>
+                <span>
+                  {closing.kind === 'attachment' && unreferenced(closing) > 0
+                    ? `「${closing.title}」里还有 ${unreferenced(closing)} 个附件没有加入对话，关闭会丢失它们。`
+                    : `「${closing.title}」有未保存的修改，关闭会丢失这些修改。`}
+                </span>
                 <button
                   tabIndex={0}
                   onClick={() => {
                     const target = closing
                     setClosing(null)
                     setPanels((prev) => prev.filter((x) => x !== target))
+                    setReferenced((prev) => {
+                      if (!prev.has(target.id)) return prev
+                      const next = new Map(prev)
+                      next.delete(target.id)
+                      return next
+                    })
                     if (second === target.id) setSecond(0)
                     if (active === target.id) setActive(0)
                   }}
@@ -674,7 +776,7 @@ export default function Studio({
                   放弃并关闭
                 </button>
                 <button tabIndex={0} onClick={() => setClosing(null)}>
-                  继续编辑
+                  {closing.kind === 'attachment' ? '继续查看' : '继续编辑'}
                 </button>
               </div>
             )}
@@ -701,14 +803,21 @@ export default function Studio({
                   key={p.id}
                   hidden={p.id !== primary && !(showSecond && p.id === second)}
                 >
-                  {p.kind === 'terminal' ? (
+                  {p.restored ? (
+                    <RestoredPanel panel={p}
+                      onRestart={() => setPanels((prev) =>
+                        prev.map((item) => item.id === p.id ? { ...item, restored: false } : item))}
+                      onClose={() => close(p)} />
+                  ) : p.kind === 'terminal' ? (
                     <ConsoleView panel={p} reference={reference} onLive={track} />
                   ) : p.kind === 'web' ? (
                     <Browser panel={p} reference={reference} scope={browserScope} reply={browserReply} />
                   ) : p.kind === 'file' ? (
                     <Documents panel={p} reference={reference} dirty={markDirty} />
                   ) : (
-                    <Attachments panel={p} reference={reference} {...(previewOnly ? {} : { launch })} />
+                    <Attachments panel={p} reference={reference}
+                      onReferenced={(name) => markReferenced(p.id, name)}
+                      {...(previewOnly ? {} : { launch })} />
                   )}
                 </section>
               ))}

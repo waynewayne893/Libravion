@@ -50,8 +50,8 @@
 }
 .alpha2 :is(.studio-nav, .studio) button:hover:not(:disabled),
 .alpha2 :is(.studio-nav, .studio) button[aria-pressed='true'] {
-  background: var(--brand-accent-soft);
-  color: var(--brand-primary);
+  background: var(--lr-color-brand-blue-soft);
+  color: var(--lr-color-brand-blue);
 }
 .alpha2 .studio {
   position: relative;
@@ -74,7 +74,7 @@
 }
 .studio-grab:hover,
 .studio-grab:focus-visible {
-  background: var(--brand-accent-soft);
+  background: var(--lr-color-brand-blue-soft);
 }
 .alpha2 .studio.wide {
   position: absolute;
@@ -195,7 +195,7 @@
 }
 .studio .studio-notice {
   white-space: normal !important;
-  background: var(--brand-accent-soft) !important;
+  background: var(--lr-color-brand-blue-soft) !important;
 }
 .alpha2 .studio-files > button {
   display: flex;
@@ -258,7 +258,7 @@
   touch-action: none;
 }
 .studio-divider:is(:hover, :focus-visible) {
-  background: var(--brand-primary);
+  background: var(--lr-color-brand-blue);
 }
 .studio-divider.horizontal {
   cursor: col-resize;
@@ -283,12 +283,12 @@
   inset: 4px -1px 4px auto;
   width: 2px;
   border-radius: 2px;
-  background: var(--brand-primary);
+  background: var(--lr-color-brand-blue);
 }
 .studio-tabs button:focus-visible,
 .studio-divider:focus-visible,
 .studio-grab:focus-visible {
-  outline: 2px solid var(--brand-primary);
+  outline: 2px solid var(--lr-color-brand-blue);
   outline-offset: 1px;
 }
 .studio-divider {
@@ -306,9 +306,9 @@
   gap: 6px;
   margin: 6px 10px;
   padding: 7px 10px;
-  border: 1px solid var(--brand-primary);
+  border: 1px solid var(--lr-color-brand-blue);
   border-radius: 10px;
-  background: var(--brand-accent-soft);
+  background: var(--lr-color-brand-blue-soft);
   font-size: 12px;
   line-height: 1.5;
 }

@@ -1,6 +1,7 @@
 import { AgentLogo } from './AgentLogo'
 import { grokRuntimeVerified } from './productAgents.ts'
 import { macClientFacts, previewKeyFor, type ProjectHistory } from './macClientFacts'
+import { AGENT_STATUS_WORDS as STATUS, isReadyStatusWord } from './agentStatusWords'
 import { macRecovery } from './macRuntimeRecovery'
 // Agent & Account Center: one compact card per Agent inside the existing
 // "Agent 与账户" settings tab. Opening the tab never contacts a vendor or
@@ -8,6 +9,8 @@ import { macRecovery } from './macRuntimeRecovery'
 // cancel and reconnect happens only on an explicit user click.
 
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { peekAgentFocus, subscribeAgentFocus } from './agentFocusStore'
+import { productAgentIds } from './productAgents.ts'
 import { invoke } from '@tauri-apps/api/core'
 import { provider } from './providers/driver'
 import { copyToClipboard } from './clipboard'
@@ -186,43 +189,45 @@ function MacAgentCard({ row, status, host, local, admitted, offline, task, waiti
     : active === 'autoBind' ? '核验已有程序中'
     : active === 'select' ? '选择文件中'
     : active === 'installer' ? '校验安装包中'
-    : active === 'inspectClient' ? '正在核对'
+    : active === 'inspectClient' ? STATUS.checking
     : active === 'enableRuntime' ? '授权中'
-    : active === 'connectPreview' ? '正在连接'
+    : active === 'connectPreview' ? STATUS.connecting
     : active === 'reconnect' && !codex ? '正在核对登录'
     : active === 'disconnectPreview' ? '正在断开'
-    : active === 'refreshExit' || active === 'reconcileExit' ? '正在核对'
+    : active === 'refreshExit' || active === 'reconcileExit' ? STATUS.checking
     : active === 'disableRuntime' ? '正在停用'
     : recovery ? recovery.label
     : failed ? '连接失败'
-    : previewKey && report?.personal && !previewState ? '状态待核对'
-    : !codex ? checking ? '检查中' : report === null ? '连接异常'
-      : macPreviewConnected && previewState?.authState === 'needsLogin' ? '需要登录'
+    : previewKey && report?.personal && !previewState ? STATUS.pending
+    : !codex ? checking ? STATUS.checking : report === null ? '连接异常'
+      : macPreviewConnected && previewState?.authState === 'needsLogin' ? STATUS.needsLogin
       : macPreviewConnected && row.id !== 'grok-build' && previewState?.loginAtConnect === true &&
-        previewState.sendBlockedReason ? '已登录 · 发送受限'
-      : macPreviewConnected ? row.id === 'grok-build' || previewState?.sendBlockedReason ? '仅已握手' : '已连接'
-      : macPreviewEnabled ? '本机已授权 · 可连接'
-      : lifecycle?.authorized ? '授权待核验' : '对话未启用'
+        previewState.sendBlockedReason ? '已登录 · ' + STATUS.sendingLimited
+      : macPreviewConnected ? row.id === 'grok-build' || previewState?.sendBlockedReason
+        ? STATUS.handshakeOnly
+        : previewState?.authState === 'verified' ? STATUS.chatReady : STATUS.connected
+      : macPreviewEnabled ? STATUS.connectable
+      : lifecycle?.authorized ? STATUS.connectedPending : STATUS.unavailable
     : row.loginWaiting ? '等待登录'
     : active === 'disconnect' ? '正在断开'
     : active === 'read' ? '正在读取'
-    : active === 'reconnect' || activation?.pending ? '正在连接'
-    : checking ? '检查中'
+    : active === 'reconnect' || activation?.pending ? STATUS.connecting
+    : checking ? STATUS.checking
     : report === null ? '检查失败'
-    : !report?.permitted ? '连接受限'
-    : report.package === 'missing' && report.standalone ? '待核验'
-    : report.package === 'missing' ? '需要安装'
-    : report.package === 'rejected' ? '需要修复'
-    : !admitted ? activation?.available && !activation.disabled ? '可连接' : '未连接'
-    : !connected ? '已断开'
+    : !report?.permitted ? STATUS.unavailable
+    : report.package === 'missing' && report.standalone ? STATUS.pending
+    : report.package === 'missing' ? STATUS.needsInstall
+    : report.package === 'rejected' ? STATUS.needsRepair
+    : !admitted ? activation?.available && !activation.disabled ? STATUS.connectable : STATUS.disconnected
+    : !connected ? STATUS.disconnected
     : userBusy ? '使用中'
-    : changed ? '连接待核对'
-    : exhausted ? '额度受限'
-    : verified && status.run === '可运行' ? '可对话'
+    : changed ? STATUS.connectedPending
+    : exhausted ? STATUS.quotaLimited
+    : verified && status.run === '可运行' ? STATUS.chatReady
     : wrongType ? '需要 ChatGPT 账号'
-    : needsLogin ? '尚未登录'
+    : needsLogin ? STATUS.needsLogin
     : verified ? '已授权'
-    : '已连接 · 待核对'
+    : STATUS.connectedPending
   const message = offline || report?.offline ? ''
     : recovery ? recovery.detail
     : failed ? macPreviewEnabled ? '退出已核对。再次连接需要你手动操作。' : '请核对运行授权和程序版本。'
@@ -299,7 +304,7 @@ function MacAgentCard({ row, status, host, local, admitted, offline, task, waiti
     : wrongType ? change(true)
     : exhausted || (verified && status.run === '可运行') ? (
       <button tabIndex={0} type="button" className="primary"
-        onClick={() => window.dispatchEvent(new Event('libravion:open-quota'))}>查看额度</button>
+        onClick={() => window.dispatchEvent(new CustomEvent('libravion:open-quota', { detail: row.id }))}>查看额度</button>
     ) : action('read', active === 'read' ? '正在读取…' : READ_CODEX_LABEL, !canUse || status.lockRead, true)
 
   return (
@@ -309,7 +314,7 @@ function MacAgentCard({ row, status, host, local, admitted, offline, task, waiti
           <span className="agent-badge agent-badge-sm agent-account-badge" aria-hidden="true"><AgentLogo id={row.id} /></span>
           <strong>{row.displayName}</strong>
         </div>
-        <span className={'agent-account-state' + (state === '可对话' || state === '可连接' || state === '已连接' || state === '本机已授权 · 可连接' ? ' ready' : '')}>{state}</span>
+        <span className={'agent-account-state' + (isReadyStatusWord(state) ? ' ready' : '')}>{state}</span>
       </div>
       {!codex && !offline && !checking && <p className="agent-account-meta">安装 · {localStatus}</p>}
       {!offline && (failed || recovery) && lifecycle?.failure &&
@@ -409,6 +414,14 @@ export function AgentAccountCenter(props: AgentAccountCenterProps) {
   const [notice, setNotice] = useState('')
   const [macTask, setMacTask] = useState<MacTask | null>(null)
   const [noticeAgent, setNoticeAgent] = useState<AccountAgentId>('codex')
+  // "查看原因" is pressed on one agent; the note belongs to that agent.
+  const focus = useSyncExternalStore(subscribeAgentFocus, peekAgentFocus)
+  useEffect(() => {
+    const id = focus?.agentId
+    if (id && (productAgentIds as readonly string[]).includes(id)) {
+      setNoticeAgent(id as AccountAgentId)
+    }
+  }, [focus?.nonce])
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
 
   const offline = hostUnavailable(props, authSnapshot) || props.macEnvironment?.report?.offline === true

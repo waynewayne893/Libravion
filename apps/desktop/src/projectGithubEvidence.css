@@ -41,7 +41,7 @@
   width: 100%;
   padding: 5px 9px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
+  border-radius: var(--lr-radius-md);
   background: var(--bg);
   color: var(--ink);
   font: inherit;
@@ -60,7 +60,7 @@
 }
 
 .alpha2-github-card .github-evidence :focus-visible {
-  outline: 2px solid var(--brand-primary);
+  outline: 2px solid var(--lr-color-brand-blue);
   outline-offset: 1px;
 }
 
