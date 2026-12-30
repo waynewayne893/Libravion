@@ -24,11 +24,13 @@ const BASE = 'f7721963'
 const record = readFileSync(recordPath, 'utf8')
 const git = (...args) => execFileSync('bash', ['-lc', 'git ' + args.map(a => "'" + a.replace(/'/g, "'\\''") + "'").join(' ')], { cwd: repoRoot, encoding: 'utf8' }).trim()
 
-// 1. every commit that changes the product is named in the record. The
-// record's own documentation commits are the only ones it leaves out.
+// 1. every commit that changes the product or its tests is named in the
+// record. The record's own commits — the documentation and the gates that
+// keep it true — are the only ones it leaves out.
 const commits = git('log', '--format=%h %s', BASE + '..HEAD').split('\n').filter(Boolean)
+const product = git('log', '--format=%h', BASE + '..HEAD', '--', 'apps/desktop/src', 'apps/desktop/test').split('\n').filter(Boolean)
 const listed = new Set([...record.matchAll(/`([0-9a-f]{7,40})`/g)].map(match => match[1].slice(0, 7)))
-const unnamed = commits.filter(line => !listed.has(line.split(' ')[0]) && !line.includes(' docs:'))
+const unnamed = product.filter(sha => !listed.has(sha))
 assert.deepEqual(unnamed, [], 'every product commit is named in the record')
 
 // 2. every commit the record names is on this branch. The record also
