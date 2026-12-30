@@ -336,6 +336,8 @@ class MacSigningChainTests(unittest.TestCase):
         self.assertNotEqual(v_corrupt.returncode, 0)
 
         # 10. Manifest generation + check-manifest
+        preview_notes = self.dir / "notes-preview.md"
+        preview_notes.write_text(f"Libravion {VERSION} preview verification notes\n", encoding="utf-8")
         manifest = self.dir / "latest.json"
         subprocess.run(
             [
@@ -346,7 +348,7 @@ class MacSigningChainTests(unittest.TestCase):
                 "--mac-build", BUILD,
                 "--installer", str(archive),
                 "--signature", str(sig_file),
-                "--notes-file", str(REPO / ".github/mac-preview-request.md"),
+                "--notes-file", str(preview_notes),
                 "--output", str(manifest),
             ],
             check=True,
@@ -472,14 +474,12 @@ class MacSigningChainTests(unittest.TestCase):
             env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, check=True,
         )
         sig_file = Path(f"{archive}.sig")
-        notes = self.dir / "notes-stable.md"
-        notes.write_text(f"Libravion {stable_ver} final personal workbench\n", encoding="utf-8")
         manifest = self.dir / "latest-stable.json"
         subprocess.run(
             [
                 "node", str(GEN_MANIFEST), "--channel", "stable", "--version", stable_ver,
                 "--commit", COMMIT, "--mac-build", BUILD, "--installer", str(archive),
-                "--signature", str(sig_file), "--notes-file", str(notes), "--output", str(manifest),
+                "--signature", str(sig_file), "--notes-file", str(REPO / ".github/mac-preview-request.md"), "--output", str(manifest),
             ],
             check=True, stdout=subprocess.DEVNULL,
         )

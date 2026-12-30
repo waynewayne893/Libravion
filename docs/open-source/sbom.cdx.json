@@ -8,7 +8,7 @@
       "type": "application",
       "bom-ref": "libravion-desktop",
       "name": "Libravion",
-      "version": "0.2.0-preview.14",
+      "version": "0.2.0",
       "description": "Desktop-first personal AI workbench (deterministic lockfile SBOM)"
     },
     "properties": [
@@ -18,7 +18,7 @@
       },
       {
         "name": "libravion:cargo-lock-sha256",
-        "value": "4449b23e4d1e2705e991c247c2680dd61daf080145a496801ff968124d5ab80d"
+        "value": "f5fa479aa68051cfb59536cbd52f63f45240e1bf82b21e7385e84d56dbafe3e6"
       },
       {
         "name": "libravion:npm-component-count",
