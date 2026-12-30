@@ -8,7 +8,7 @@
 | 用途 | Commit | Git tree |
 | --- | --- | --- |
 | 工程基线（Kody 下一版候选，Build 539） | `f772196353ff0be7cd2d77b36183d63671ed4c27` | `22e79c05a64f507a676cb20f3d099f0893d405d3` |
-| 本线实现（本文档所在提交之前） | `38e3b8000175a40ff01e1f878c0bee086652219b` | `1bbacf26fc20bcca16636bd1a4626aabb80d7b67` |
+| 本线实现（本文档所在提交之前） | `22cc1f2f6e552ec36b9110a75fb68ec2aa849ea7` | `1e68e353e08bda5227af7287403dd395932dfca1` |
 
 本线三笔实现：
 
@@ -32,6 +32,7 @@
 | `e295f59` | 界面用语：工程标识不进人打开的设置（§3.10） |
 | `13d4d74` | 会话改名、归档与恢复：夹具带上会话生命周期，流程因此可验（§3.11） |
 | `38e3b80` | GitHub 卡片：绑定、默认关闭、失败出声，不拿空列表冒充没有 Issue（§3.12） |
+| `22cc1f2` | 错误卡走进视野的前后对比截图（§3.5、§15 要求的那一对） |
 
 分支：`minimax/next-personal-workbench-ux-49`（基于 `f7721963`）。
 基线来源：Kody `kody1126:collab/next-personal-workbench-49`，即 [PR #71](https://github.com/waynewayne893/Libravion/pull/71) 的当前头。
@@ -137,6 +138,8 @@
 证据：浏览器里，读者停在长对话的中段（scrollTop 10912，不在底部），本地进程退出 → 错误卡「本地 Agent 进程已意外退出（退出码 1）」落在可视区内（525–598，面板 48–602），带「重新连接」「查看诊断」两个动作（截图 `25-process-exit-in-view-1440.png`）。
 
 **这条是被门禁逼出来的**：窄窗矩阵曾随机红过 4 个状态，根因是**上一个状态记住的阅读位置漏给了下一个状态**（同一来源、同一会话 id），下一个状态因此开在会话中间，错误卡被推到屏幕外。现在每个状态都从已知的位置开始（矩阵在状态之间清掉阅读位置），并且错误卡自己走进视野。注入故障自证：去掉这一句，错误卡落在 y=22420，门禁当场变红。
+
+**前后对比（§十五 要的那一对）**：同一个情形、同一处阅读位置（scrollTop 11493），只去掉「走进视野」这一句 —— 修好：错误卡在 392–466，落在可视区（48–470）里；修前：错误卡在 23450，**屏幕上根本没有它**，读者只看见一段旧回答和一个输入框。截图 `37-error-card-before-1024.png`（前）与 `38-error-card-after-1024.png`（后），读数在 `error-card-before-after.json`。生成脚本 `harness/before-after-error-card.mjs` 会临时注入那一行、拍两张、并在 finally 里逐字节还原源码（跑完 git diff 为空）。
 
 ### 3.8 长标题与长文件名：截断可以，整句要读得到（新增）
 
@@ -250,6 +253,8 @@
 最差一项 4.79:1。范围说明：扫的是阅读面；列表行内与禁用态的弱化文字不在其中，由拥有该表面的检查负责。
 
 截图（实际运行界面，已入库）：`docs/delivery/evidence/next-version-471/` ——
+
+**前后对比**：错误卡走进视野的前与后（`37-error-card-before-1024.png` / `38-error-card-after-1024.png`），见 §3.5。
 `12-oss-topology-dark-1440.png`、`12-oss-topology-light-1440.png`、`13-oss-topology-narrow-800.png`、`11-reading-position-800.png`、`14-answer-copy-1440.png`、`15-long-formula-800.png`、`16-everyday-path-1440.png`，以及完整读数 `ws03b-audit-report.json`。
 
 ## 6. AGY 开源组件：评估与集成建议
