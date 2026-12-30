@@ -310,6 +310,35 @@ try {
 
   await openStudio()
 
+  // ---- the five agents share one state with the rest of the workbench ----
+  await evalJson([
+    '(() => {',
+    '  const split = [...document.querySelectorAll("button")].find(b => (b.innerText || "").trim() === "分屏");',
+    '  if (split) split.click();',
+    '  return { switched: Boolean(split) };',
+    '})()',
+  ].join('\n'))
+  await sleep(500)
+  const launcher = await evalJson([
+    '(() => {',
+    '  const buttons = [...document.querySelectorAll(".studio-agents button")];',
+    '  return buttons.map(b => ({',
+    '    text: (b.innerText || "").trim(),',
+    '    disabled: b.disabled,',
+    '    title: b.getAttribute("title"),',
+    '  }));',
+    '})()',
+  ].join('\n'))
+  report.checks['launcher.agents'] = launcher
+  assert.equal(launcher.length, 6, 'the launcher offers the five agents and the system terminal')
+  const codexButton = launcher.find(button => button.text.includes('Codex'))
+  const grokButton = launcher.find(button => button.text.includes('Grok'))
+  assert.ok(codexButton && !codexButton.disabled, 'an agent the host allows can be started')
+  assert.ok(grokButton && grokButton.disabled, 'an agent the host gated cannot be started')
+  assert.ok(grokButton && grokButton.title && grokButton.title.includes('暂不可用'),
+    'the closed one says why it is closed')
+  await snap('launcher-shared-agent-state')
+
   // ---- 1. every file type the workspace claims to open --------------------
   const previews = {}
   for (const fixture of fixtures) {

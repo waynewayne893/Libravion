@@ -7,6 +7,30 @@ import '../src/alpha2-narrow-window.css'
 import '../src/workbench.css'
 import '../src/patterns.css'
 import Studio from '../src/studio/Studio'
+import type { AgentCapabilityManifest } from '../src/agentCapability'
+
+// The studio reads the same manifests the composer does, so the harness hands
+// it the same shape: four agents that can be driven and one the host keeps
+// closed.
+const capability = {
+  plainTextChat: true,
+  attachments: false,
+  workspaceWriteAdmitted: false,
+  cloudRelayAdmitted: false,
+  autoDispatchAdmitted: false,
+  quotaReporting: 'unknown' as const,
+}
+const manifests: AgentCapabilityManifest[] = [
+  { agentId: 'codex', displayName: 'Codex', badgeCode: 'CX', availability: 'ready', executionScope: 'local', models: [], capabilities: capability },
+  { agentId: 'deepseek-harness', displayName: 'DeepSeek Harness', badgeCode: 'DS', availability: 'ready', executionScope: 'local', models: [], capabilities: capability },
+  { agentId: 'antigravity', displayName: 'Antigravity', badgeCode: 'AG', availability: 'ready', executionScope: 'local', models: [], capabilities: capability },
+  { agentId: 'minimax-code', displayName: 'MiniMax Code', badgeCode: 'MM', availability: 'ready', executionScope: 'local', models: [], capabilities: capability },
+  {
+    agentId: 'grok-build', displayName: 'Grok Build', badgeCode: 'GB', availability: 'blocked_by_gate',
+    blockReasonUserCopy: '本机连接与安全隔离尚未验证，暂不可用。',
+    executionScope: 'local', models: [], capabilities: capability,
+  },
+]
 
 const field = () => document.getElementById('draft') as HTMLTextAreaElement | null
 
@@ -26,5 +50,5 @@ document.getElementById('external')?.addEventListener('click', () => {
 })
 
 createRoot(document.getElementById('root')!).render(
-  <Studio project={1} projectName="临时项目" append={append} workflow={() => {}} resources={() => {}} />,
+  <Studio project={1} projectName="临时项目" manifests={manifests} append={append} workflow={() => {}} resources={() => {}} />,
 )
