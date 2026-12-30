@@ -31,5 +31,6 @@
 | `studio-preview-png.png` | 图片预览 | 本地图片被画出来 |
 | `studio-guard-unquoted-attachment.png` | 关闭标签前先问 | 没人引用的附件不会被静默丢掉 |
 | `studio-tabs-after-restart.png` | 重启后的标签 | 标签清单回来了，标签里的东西照实说「待重开」 |
+| `studio-launcher-agent-state.png` | Studio 的五个 Agent 按钮 | 与工作台别处共用同一份状态，被门禁关掉的那个点不了并说明原因 |
 
-`studio-workspace-report.json` —— 这道门禁的每一项读数（十项：六种文件的预览、一种读不了的文件、标签标记、关闭前的询问、重启后的标签）。
+`studio-workspace-report.json` —— 这道门禁的每一项读数（十一项：六种文件的预览、一种读不了的文件、标签标记、关闭前的询问、重启后的标签、五个 Agent 共用同一份状态）。

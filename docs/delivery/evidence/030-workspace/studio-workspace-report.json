@@ -1,10 +1,42 @@
 {
-  "generatedAt": "2026-12-30T21:31:36.940Z",
+  "generatedAt": "2026-12-30T21:34:07.695Z",
   "engine": "Chromium headless (CDP); NOT WKWebView, NOT WebView2",
   "browser": "Chrome/159.0.8154.113",
   "node": "v24.24.0",
   "platform": "darwin",
   "checks": {
+    "launcher.agents": [
+      {
+        "text": "Codex\nCLI",
+        "disabled": false,
+        "title": null
+      },
+      {
+        "text": "DeepSeek Harness\nCLI",
+        "disabled": false,
+        "title": null
+      },
+      {
+        "text": "Antigravity\nCLI",
+        "disabled": false,
+        "title": null
+      },
+      {
+        "text": "MiniMax Code\nCLI",
+        "disabled": false,
+        "title": null
+      },
+      {
+        "text": "Grok Build\nCursor 运行时 · 暂不可用",
+        "disabled": true,
+        "title": "本机连接与安全隔离尚未验证，暂不可用。"
+      },
+      {
+        "text": "系统终端",
+        "disabled": false,
+        "title": null
+      }
+    ],
     "preview.notes.ts": {
       "found": true,
       "image": false,
@@ -111,6 +143,7 @@
     }
   },
   "screenshots": [
+    "launcher-shared-agent-state.png",
     "preview-notes-ts.png",
     "preview-table-csv.png",
     "preview-report-pdf.png",
