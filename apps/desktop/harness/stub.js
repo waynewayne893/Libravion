@@ -498,6 +498,11 @@ if (WIDE_CONTENT) {
 // by default, so the delivered visual matrix stays reproducible.
 const MATH_CONTENT = new URLSearchParams(window.location.search).get('math') === '1'
 
+// Dev-only: a turn that stays running, so the stop control and the cancel
+// path are on screen. Opt-in and inert by default, so the delivered visual
+// matrix stays reproducible.
+const RUNNING_TURN = new URLSearchParams(window.location.search).get('running') === '1'
+
 if (MATH_CONTENT) {
   workspace.turns.push({
     id: 190001,
@@ -628,7 +633,7 @@ function applyEdit(edit) {
   }
 }
 
-function runtimeEvent(kind, data, sessionId, requestId) {
+function runtimeEvent(kind, data, sessionId, requestId, turnId) {
   seq += 1
   return {
     version: 1,
@@ -638,7 +643,10 @@ function runtimeEvent(kind, data, sessionId, requestId) {
     sessionId: sessionId ?? null,
     requestId: requestId ?? null,
     threadId: 'thread-harness-1',
-    turnId: 'turn-harness-' + seq,
+    // The events of one turn carry one turn id. A turn that is bound to
+    // something else cannot be stopped: the binding and the running turn
+    // would name two different turns.
+    turnId: turnId ?? ('turn-harness-' + seq),
     data: data ?? null,
   }
 }
@@ -734,6 +742,22 @@ window.__TAURI_INTERNALS__ = {
     if (cmd === 'cancel_turn') return null
     if (cmd === 'reconcile') return null
     if (cmd === 'send_text') {
+      // Dev-only: ?running=1 leaves the turn running. The reply never settles,
+      // so the stop control is on screen and the cancel path can be read the
+      // way a person reads it. Opt-in and inert by default, so the delivered
+      // visual matrix stays reproducible.
+      //
+      // The runtime pushes its events on the connected channel, not on the
+      // command that asked for the turn: that is how the shell learns that a
+      // turn is running at all. The events of one turn carry one turn id, or
+      // the binding and the running turn would name two different turns.
+      if (RUNNING_TURN) {
+        const channel = options.events || lastChannel
+        const runningTurnId = 'turn-harness-running'
+        deliver(channel, runtimeEvent('turn.started', { text: '原生轮次已开始' }, options.session, options.requestId, runningTurnId))
+        deliver(channel, runtimeEvent('text.delta', { text: '这是 Alpha.2 统一工作台返回的示例回复。' }, options.session, options.requestId, runningTurnId))
+        return new Promise(() => {})
+      }
       deliver(options.events, runtimeEvent('turn.started', { text: '原生轮次已开始' }, options.session, options.requestId))
       deliver(options.events, runtimeEvent('text.delta', { text: '这是 Alpha.2 统一工作台返回的示例回复。' }, options.session, options.requestId))
       deliver(options.events, runtimeEvent('turn.terminated', { text: '原生轮次已终结' }, options.session, options.requestId))
