@@ -613,13 +613,31 @@
   stroke-width: 2;
 }
 
+.uni-route.is-delegation {
+  stroke-width: 1.8;
+}
+
 .uni-route.is-handoff {
   stroke-dasharray: 7 5;
 }
 
-.uni-route.is-reference {
+.uni-route.is-delivery {
+  stroke-width: 1.8;
+}
+
+.uni-route.is-parallel {
   stroke-dasharray: 1.5 5;
   stroke-width: 1.2;
+}
+
+.uni-route.is-branch {
+  stroke-dasharray: 11 4 2 4;
+  stroke-width: 1.4;
+}
+
+.uni-route.is-gate {
+  stroke-dasharray: 3 3;
+  stroke-width: 1.8;
 }
 
 .uni-route.is-planned {
@@ -647,11 +665,14 @@
   color: var(--lr-status-unknown-fg);
 }
 
-.uni-route.is-handoff.is-active {
+.uni-route.is-handoff.is-active,
+.uni-route.is-delivery.is-active,
+.uni-route.is-delegation.is-active {
   animation: uni-flow-12 1.1s linear infinite;
 }
 
-.uni-route.is-reference.is-active {
+.uni-route.is-parallel.is-active,
+.uni-route.is-branch.is-active {
   animation: uni-flow-65 1.4s linear infinite;
 }
 
@@ -712,6 +733,137 @@
 
 .uni-detail-muted {
   color: var(--lr-text-muted);
+}
+
+/* The shortcut menu of an instance. */
+.uni-context {
+  position: absolute;
+  z-index: 12;
+  display: flex;
+  flex-direction: column;
+  min-width: 116px;
+  padding: var(--lr-space-1);
+  border: 1px solid var(--lr-border-default);
+  border-radius: var(--lr-radius-md);
+  background: var(--lr-surface-elevated);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.28);
+}
+
+.uni-context button {
+  font: inherit;
+  text-align: left;
+  color: var(--lr-text-primary);
+  background: transparent;
+  border: 0;
+  border-radius: var(--lr-radius-sm);
+  padding: 5px 8px;
+  cursor: pointer;
+}
+
+.uni-context button:hover,
+.uni-context button:focus-visible {
+  background: var(--lr-surface-row-hover, var(--lr-surface-panel));
+}
+
+.universe-runbar {
+  margin: 0;
+  padding: var(--lr-space-2) var(--lr-space-4);
+  border-bottom: 1px solid var(--lr-border-subtle);
+  background: var(--lr-surface-panel);
+  color: var(--lr-text-secondary);
+  font-size: var(--lr-font-size-caption);
+}
+
+.uni-space-search {
+  width: 100%;
+  font: inherit;
+  color: var(--lr-text-primary);
+  background: var(--lr-surface-canvas);
+  border: 1px solid var(--lr-border-default);
+  border-radius: var(--lr-radius-sm);
+  padding: 3px 6px;
+  margin-bottom: var(--lr-space-2);
+}
+
+/* A space that is not on screen stops its animations: the cost of the view
+   follows the view. */
+.uni-canvas.is-background .uni-planet-orbit-run,
+.uni-canvas.is-background .uni-route.is-active {
+  animation: none;
+}
+
+.uni-proposal {
+  margin-top: var(--lr-space-2);
+  padding: var(--lr-space-2);
+  border: 1px solid var(--lr-border-subtle);
+  border-radius: var(--lr-radius-md);
+  background: var(--lr-surface-elevated);
+}
+
+.uni-proposal h5 {
+  margin: var(--lr-space-2) 0 var(--lr-space-1);
+  font-size: var(--lr-font-size-caption);
+  color: var(--lr-text-secondary);
+}
+
+.uni-proposal-list {
+  list-style: none;
+  margin: 0 0 var(--lr-space-2);
+  padding: 0;
+  font-size: var(--lr-font-size-caption);
+}
+
+.uni-proposal-list li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lr-space-1);
+  margin-bottom: var(--lr-space-1);
+}
+
+.uni-proposal-list input,
+.uni-proposal-list select {
+  font: inherit;
+  color: var(--lr-text-primary);
+  background: var(--lr-surface-canvas);
+  border: 1px solid var(--lr-border-default);
+  border-radius: var(--lr-radius-sm);
+  padding: 2px 4px;
+  min-width: 0;
+}
+
+.uni-proposal-list input {
+  flex: 1 1 120px;
+}
+
+.uni-detail-block {
+  margin-bottom: var(--lr-space-3);
+  padding-top: var(--lr-space-2);
+  border-top: 1px solid var(--lr-border-subtle);
+}
+
+.uni-detail h4 {
+  margin: var(--lr-space-3) 0 var(--lr-space-1);
+  font-size: var(--lr-font-size-caption);
+  font-weight: 600;
+  color: var(--lr-text-secondary);
+}
+
+.uni-detail-list {
+  margin: 0 0 var(--lr-space-2);
+  padding-left: var(--lr-space-4);
+  font-size: var(--lr-font-size-caption);
+  color: var(--lr-text-primary);
+  overflow-wrap: anywhere;
+}
+
+.uni-detail-list li {
+  margin-bottom: 2px;
+}
+
+.uni-detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lr-space-1);
 }
 
 .uni-detail-session {
@@ -964,14 +1116,20 @@
     opacity: 1;
   }
   .uni-route.is-handoff.is-active,
-  .uni-route.is-reference.is-active {
+  .uni-route.is-delivery.is-active,
+  .uni-route.is-delegation.is-active,
+  .uni-route.is-parallel.is-active,
+  .uni-route.is-branch.is-active {
     animation: none;
   }
 }
 
 .uni-canvas.is-reduced-motion .uni-planet.is-running .uni-planet-orbit-run,
 .uni-canvas.is-reduced-motion .uni-route.is-handoff.is-active,
-.uni-canvas.is-reduced-motion .uni-route.is-reference.is-active {
+.uni-canvas.is-reduced-motion .uni-route.is-delivery.is-active,
+.uni-canvas.is-reduced-motion .uni-route.is-delegation.is-active,
+.uni-canvas.is-reduced-motion .uni-route.is-parallel.is-active,
+.uni-canvas.is-reduced-motion .uni-route.is-branch.is-active {
   animation: none;
 }
 

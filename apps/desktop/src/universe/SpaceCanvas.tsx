@@ -4,7 +4,7 @@
 // and connecting. The space stays the only source of truth, so every change
 // on the canvas is written back into the document.
 
-import { useCallback, useEffect, useRef, type RefObject } from 'react'
+import { useCallback, useEffect, useRef, useState, type MouseEvent, type RefObject } from 'react'
 import {
   Background,
   Controls,
@@ -47,6 +47,11 @@ export type SpaceCanvasProps = {
   selectedRouteId: string | null
   connectKind: RouteKind
   reducedMotion: boolean
+  // The run view observes the space: the instances stay where they are and
+  // no new relation can be drawn.
+  editable: boolean
+  // A space that is not on screen stops its animations.
+  backgrounded: boolean
   focusRequest: { id: string; nonce: number } | null
   onGestureStart: () => void
   onSelectPlanet: (id: string | null) => void
@@ -55,6 +60,8 @@ export type SpaceCanvasProps = {
   onConnect: (source: string, target: string) => void
   onRemovePlanets: (ids: string[]) => void
   onRemoveRoutes: (ids: string[]) => void
+  onCopyPlanet: (id: string) => void
+  onFocusPlanet: (id: string) => void
   onViewportChange: (viewport: Viewport) => void
 }
 
@@ -65,6 +72,8 @@ function CanvasInner({
   selectedPlanetId,
   selectedRouteId,
   reducedMotion,
+  editable,
+  backgrounded,
   focusRequest,
   onGestureStart,
   onSelectPlanet,
@@ -73,6 +82,8 @@ function CanvasInner({
   onConnect,
   onRemovePlanets,
   onRemoveRoutes,
+  onCopyPlanet,
+  onFocusPlanet,
   onViewportChange,
 }: SpaceCanvasProps) {
   const [nodes, setNodes, onNodesChange] = useNodesState<UniverseFlowNode>([])
@@ -80,6 +91,8 @@ function CanvasInner({
   const flow = useReactFlow()
   const focusSeen = useRef(0)
   const canvasRef = useRef<HTMLDivElement>(null)
+  // The shortcut menu of an instance: it opens where the pointer is.
+  const [menu, setMenu] = useState<{ x: number; y: number; planetId: string } | null>(null)
 
   // The nodes follow the space. An instance keeps its identity while the
   // space is rebuilt, so a running session stays attached to its instance.
@@ -91,13 +104,16 @@ function CanvasInner({
         const selected = planet.id === selectedPlanetId
         const existing = byId.get(planet.id)
         if (existing) {
-          const sameData = existing.data.planet === planet && existing.data.status === status
+          const sameData =
+            existing.data.planet === planet &&
+            existing.data.status === status &&
+            existing.data.editable === editable
           const samePlace = existing.position.x === planet.x && existing.position.y === planet.y
           if (sameData && samePlace && existing.selected === selected) return existing
           return {
             ...existing,
             position: { x: planet.x, y: planet.y },
-            data: sameData ? existing.data : planetNodeData(planet, status),
+            data: sameData ? existing.data : planetNodeData(planet, status, editable),
             selected,
           }
         }
@@ -105,12 +121,12 @@ function CanvasInner({
           id: planet.id,
           type: 'universePlanet' as const,
           position: { x: planet.x, y: planet.y },
-          data: planetNodeData(planet, status),
+          data: planetNodeData(planet, status, editable),
           selected,
         }
       })
     })
-  }, [space.planets, statuses, selectedPlanetId])
+  }, [space.planets, statuses, selectedPlanetId, editable])
 
   useEffect(() => {
     setEdges((current) => {
@@ -172,6 +188,26 @@ function CanvasInner({
     [onConnect],
   )
 
+  // The shortcut menu opens on the instance under the pointer. The canvas
+  // carries the identifier of the instance, so the menu needs no extra
+  // bookkeeping.
+  const handleContextMenu = useCallback((event: MouseEvent<HTMLDivElement>) => {
+    event.preventDefault()
+    const target = event.target as HTMLElement | null
+    const holder = target?.closest?.('[data-planet]') as HTMLElement | null
+    const planetId = holder?.dataset.planet ?? null
+    if (!planetId) {
+      setMenu(null)
+      return
+    }
+    const bounds = canvasRef.current?.getBoundingClientRect()
+    setMenu({
+      x: event.clientX - (bounds?.left ?? 0),
+      y: event.clientY - (bounds?.top ?? 0),
+      planetId,
+    })
+  }, [])
+
   // A focus request centres one instance without changing the layout.
   useEffect(() => {
     if (!focusRequest || focusRequest.nonce === focusSeen.current) return
@@ -186,10 +222,15 @@ function CanvasInner({
 
   return (
     <div
-      className={'uni-canvas' + (reducedMotion ? ' is-reduced-motion' : '')}
+      className={
+        'uni-canvas' +
+        (reducedMotion ? ' is-reduced-motion' : '') +
+        (backgrounded ? ' is-background' : '')
+      }
       ref={canvasRef}
       role="region"
       aria-label="协作空间画布"
+      onContextMenu={handleContextMenu}
     >
       <ZoomLevel target={canvasRef} />
       <UniverseRouteMarkers />
@@ -204,6 +245,7 @@ function CanvasInner({
         onNodeClick={(_, node) => onSelectPlanet(node.id)}
         onEdgeClick={(_, edge) => onSelectRoute(edge.id)}
         onPaneClick={() => {
+          setMenu(null)
           onSelectPlanet(null)
           onSelectRoute(null)
         }}
@@ -212,16 +254,55 @@ function CanvasInner({
         defaultViewport={space.viewport}
         minZoom={0.25}
         maxZoom={2.2}
-        nodesDraggable
-        nodesConnectable
+        nodesDraggable={editable}
+        nodesConnectable={editable}
         elementsSelectable
-        deleteKeyCode={['Backspace', 'Delete']}
+        // The delete key is handled by the surface, so the space reacts
+        // the same way whether the canvas or the panel has the focus.
+        deleteKeyCode={null}
         nodeDragThreshold={2}
         proOptions={{ hideAttribution: true }}
       >
         <Background gap={28} size={1} color="var(--lr-border-subtle)" />
         <Controls showInteractive={false} />
       </ReactFlow>
+      {menu && (
+        <div className="uni-context" role="menu" style={{ left: menu.x, top: menu.y }}>
+          <button
+            tabIndex={0}
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              onFocusPlanet(menu.planetId)
+              setMenu(null)
+            }}
+          >
+            聚焦
+          </button>
+          <button
+            tabIndex={0}
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              onCopyPlanet(menu.planetId)
+              setMenu(null)
+            }}
+          >
+            复制实例
+          </button>
+          <button
+            tabIndex={0}
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              onRemovePlanets([menu.planetId])
+              setMenu(null)
+            }}
+          >
+            删除实例
+          </button>
+        </div>
+      )}
     </div>
   )
 }

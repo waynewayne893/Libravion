@@ -7,7 +7,7 @@
 // an execution.
 
 import { BaseEdge, EdgeLabelRenderer, getBezierPath, type Edge, type EdgeProps } from '@xyflow/react'
-import type { RouteKind, RouteStatus, UniverseRoute } from './model.ts'
+import { ROUTE_KINDS, type RouteKind, type RouteStatus, type UniverseRoute } from './model.ts'
 
 export type UniverseEdgeData = {
   route: UniverseRoute
@@ -31,10 +31,14 @@ const statusColors: Record<RouteStatus, string> = {
   unknown: 'var(--lr-status-unknown-fg)',
 }
 
-const kinds: RouteKind[] = ['dependency', 'handoff', 'reference']
+const kinds: RouteKind[] = [...ROUTE_KINDS]
 const statuses: RouteStatus[] = ['planned', 'waiting', 'active', 'done', 'blocked', 'unknown']
 
-// The arrow tells the types apart without relying on colour.
+// The arrow tells the types apart without relying on colour. Every kind has
+// its own head: a filled triangle for a dependency, a double chevron for a
+// delegation, a single chevron for a handover, a filled diamond for a
+// delivered result, an open square for a parallel run, an open circle for a
+// branch and a filled square for a gate that waits for a human.
 function ArrowHead({ kind, color }: { kind: RouteKind; color: string }) {
   if (kind === 'handoff') {
     return (
@@ -48,7 +52,36 @@ function ArrowHead({ kind, color }: { kind: RouteKind; color: string }) {
       />
     )
   }
-  if (kind === 'reference') return <circle cx="4.5" cy="5" r="2.1" fill={color} />
+  if (kind === 'delegation') {
+    return (
+      <path
+        d="M 0 1 L 3.4 5 L 0 9 M 4 1 L 7.4 5 L 4 9"
+        fill="none"
+        stroke={color}
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    )
+  }
+  if (kind === 'delivery') return <path d="M 4.5 0.8 L 8.6 5 L 4.5 9.2 L 0.4 5 z" fill={color} />
+  if (kind === 'parallel')
+    return (
+      <rect
+        x="1.4"
+        y="1.4"
+        width="6.2"
+        height="7.2"
+        rx="1"
+        fill="none"
+        stroke={color}
+        strokeWidth="1.6"
+        strokeLinejoin="round"
+      />
+    )
+  if (kind === 'branch')
+    return <circle cx="4.5" cy="5" r="2.7" fill="none" stroke={color} strokeWidth="1.6" />
+  if (kind === 'gate') return <rect x="1.2" y="1.4" width="6.6" height="7.2" rx="1" fill={color} />
   return <path d="M 0 1 L 9 5 L 0 9 z" fill={color} />
 }
 

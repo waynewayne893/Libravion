@@ -10,6 +10,7 @@ import {
   createPlanet,
   createRoute,
   nextId,
+  ROUTE_KINDS,
   type Counters,
   type Planet,
   type RouteKind,
@@ -28,6 +29,8 @@ export type ConstellationPlanet = {
   agent: Agent
   name: string
   role: Role | null
+  // The model the instance runs on. A template may replace it.
+  model: string
   goal: string
   x: number
   y: number
@@ -48,6 +51,9 @@ export type ConstellationTemplate = {
   version: number
   planets: ConstellationPlanet[]
   routes: ConstellationRoute[]
+  // Why this shape was proposed. It comes from the agent that suggested the
+  // constellation and stays with the template as a note.
+  rationale: string
   // A template that came with the product is not stored and not editable.
   builtin: boolean
 }
@@ -58,8 +64,6 @@ export type ConstellationStorage = {
   removeItem: (key: string) => void
 }
 
-const ROUTE_KINDS: readonly RouteKind[] = ['dependency', 'handoff', 'reference']
-
 // The templates that come with the product. They are shapes only.
 export function builtinConstellations(): ConstellationTemplate[] {
   return [
@@ -69,14 +73,15 @@ export function builtinConstellations(): ConstellationTemplate[] {
       description: '规划、实现、复核、整合：一条带依赖的交付链。',
       version: CONSTELLATION_VERSION,
       builtin: true,
+      rationale: '内置形状：按该场景的常见分工预置，可以替换其中的实例与角色。',
       planets: [
-        { key: 'p1', agent: 'codex', name: '架构规划', role: 'planner', goal: '产出接口与数据结构方案', x: 40, y: 160 },
-        { key: 'p2', agent: 'codex', name: '实现执行', role: 'executor', goal: '按方案实现并通过测试', x: 320, y: 40 },
-        { key: 'p3', agent: 'antigravity', name: '设计复核', role: 'auditor', goal: '复核一致性并给出修订意见', x: 320, y: 280 },
-        { key: 'p4', agent: 'minimax-code', name: '文档整合', role: 'integrator', goal: '汇总为交付说明', x: 600, y: 160 },
+        { key: 'p1', agent: 'codex', name: '架构规划', role: 'planner', model: '', goal: '产出接口与数据结构方案', x: 40, y: 160 },
+        { key: 'p2', agent: 'codex', name: '实现执行', role: 'executor', model: '', goal: '按方案实现并通过测试', x: 320, y: 40 },
+        { key: 'p3', agent: 'antigravity', name: '设计复核', role: 'auditor', model: '', goal: '复核一致性并给出修订意见', x: 320, y: 280 },
+        { key: 'p4', agent: 'minimax-code', name: '文档整合', role: 'integrator', model: '', goal: '汇总为交付说明', x: 600, y: 160 },
       ],
       routes: [
-        { key: 'r1', sourceKey: 'p1', targetKey: 'p2', kind: 'dependency', label: '任务依赖' },
+        { key: 'r1', sourceKey: 'p1', targetKey: 'p2', kind: 'delegation', label: '任务委派' },
         { key: 'r2', sourceKey: 'p2', targetKey: 'p3', kind: 'dependency', label: '任务依赖' },
         { key: 'r3', sourceKey: 'p3', targetKey: 'p4', kind: 'handoff', label: '上下文交接' },
       ],
@@ -87,9 +92,10 @@ export function builtinConstellations(): ConstellationTemplate[] {
       description: '一位执行者与一位复核者：一条依赖加一条交接。',
       version: CONSTELLATION_VERSION,
       builtin: true,
+      rationale: '内置形状：按该场景的常见分工预置，可以替换其中的实例与角色。',
       planets: [
-        { key: 'p1', agent: 'codex', name: '实现执行', role: 'executor', goal: '完成实现并自测', x: 80, y: 120 },
-        { key: 'p2', agent: 'antigravity', name: '设计复核', role: 'auditor', goal: '复核并给出修订意见', x: 400, y: 120 },
+        { key: 'p1', agent: 'codex', name: '实现执行', role: 'executor', model: '', goal: '完成实现并自测', x: 80, y: 120 },
+        { key: 'p2', agent: 'antigravity', name: '设计复核', role: 'auditor', model: '', goal: '复核并给出修订意见', x: 400, y: 120 },
       ],
       routes: [
         { key: 'r1', sourceKey: 'p1', targetKey: 'p2', kind: 'dependency', label: '任务依赖' },
@@ -101,14 +107,93 @@ export function builtinConstellations(): ConstellationTemplate[] {
       description: '调研、推演与落地：依赖加成果引用。',
       version: CONSTELLATION_VERSION,
       builtin: true,
+      rationale: '内置形状：按该场景的常见分工预置，可以替换其中的实例与角色。',
       planets: [
-        { key: 'p1', agent: 'codex', name: '方案推演', role: 'planner', goal: '比较方案并给出结论', x: 60, y: 60 },
-        { key: 'p2', agent: 'deepseek-harness', name: '调研取证', role: 'coordinator', goal: '收集证据与出处', x: 60, y: 280 },
-        { key: 'p3', agent: 'codex', name: '落地实现', role: 'executor', goal: '把结论变成代码', x: 400, y: 160 },
+        { key: 'p1', agent: 'codex', name: '方案推演', role: 'planner', model: '', goal: '比较方案并给出结论', x: 60, y: 60 },
+        { key: 'p2', agent: 'deepseek-harness', name: '调研取证', role: 'coordinator', model: '', goal: '收集证据与出处', x: 60, y: 280 },
+        { key: 'p3', agent: 'codex', name: '落地实现', role: 'executor', model: '', goal: '把结论变成代码', x: 400, y: 160 },
       ],
       routes: [
         { key: 'r1', sourceKey: 'p1', targetKey: 'p3', kind: 'dependency', label: '任务依赖' },
-        { key: 'r2', sourceKey: 'p2', targetKey: 'p3', kind: 'reference', label: '成果引用' },
+        { key: 'r2', sourceKey: 'p2', targetKey: 'p3', kind: 'delivery', label: '成果传递' },
+      ],
+    },
+    {
+      id: 'constellation-finance',
+      name: '金融研究',
+      description: '数据采集、财务建模、风险复核与结论：一条带复核的链路。',
+      version: CONSTELLATION_VERSION,
+      builtin: true,
+      rationale: '内置形状：按该场景的常见分工预置，可以替换其中的实例与角色。',
+      planets: [
+        { key: 'p1', agent: 'codex', name: '数据采集', role: 'coordinator', model: '', goal: '整理口径一致的市场与财务数据', x: 40, y: 120 },
+        { key: 'p2', agent: 'codex', name: '财务建模', role: 'executor', model: '', goal: '搭建估值模型并跑出敏感度', x: 320, y: 40 },
+        { key: 'p3', agent: 'antigravity', name: '风险复核', role: 'auditor', model: '', goal: '复核假设、敏感度与口径', x: 320, y: 280 },
+        { key: 'p4', agent: 'minimax-code', name: '结论报告', role: 'integrator', model: '', goal: '汇总为可复核的研究结论', x: 600, y: 160 },
+      ],
+      routes: [
+        { key: 'r1', sourceKey: 'p1', targetKey: 'p2', kind: 'dependency', label: '任务依赖' },
+        { key: 'r2', sourceKey: 'p2', targetKey: 'p3', kind: 'delivery', label: '成果传递' },
+        { key: 'r3', sourceKey: 'p3', targetKey: 'p4', kind: 'handoff', label: '上下文交接' },
+      ],
+    },
+    {
+      id: 'constellation-math',
+      name: '数学研究',
+      description: '形式化、证明、反例与复核：一条带并行验证的推导链。',
+      version: CONSTELLATION_VERSION,
+      builtin: true,
+      rationale: '内置形状：按该场景的常见分工预置，可以替换其中的实例与角色。',
+      planets: [
+        { key: 'p1', agent: 'codex', name: '命题形式化', role: 'planner', model: '', goal: '把问题写成可证伪的命题', x: 40, y: 120 },
+        { key: 'p2', agent: 'codex', name: '证明尝试', role: 'executor', model: '', goal: '给出完整推导与每一步依据', x: 320, y: 40 },
+        { key: 'p3', agent: 'deepseek-harness', name: '反例搜索', role: 'auditor', model: '', goal: '寻找反例与边界情形', x: 320, y: 260 },
+        { key: 'p4', agent: 'antigravity', name: '结论复核', role: 'auditor', model: '', goal: '独立复核推导是否成立', x: 600, y: 150 },
+      ],
+      routes: [
+        { key: 'r1', sourceKey: 'p1', targetKey: 'p2', kind: 'dependency', label: '任务依赖' },
+        { key: 'r2', sourceKey: 'p2', targetKey: 'p3', kind: 'parallel', label: '并行执行' },
+        { key: 'r3', sourceKey: 'p3', targetKey: 'p4', kind: 'branch', label: '条件分支' },
+      ],
+    },
+    {
+      id: 'constellation-academic',
+      name: '学术研究',
+      description: '文献综述、研究设计、数据分析与写作：一条带人工确认的链路。',
+      version: CONSTELLATION_VERSION,
+      builtin: true,
+      rationale: '内置形状：按该场景的常见分工预置，可以替换其中的实例与角色。',
+      planets: [
+        { key: 'p1', agent: 'deepseek-harness', name: '文献综述', role: 'coordinator', model: '', goal: '整理已有工作与争议点', x: 40, y: 120 },
+        { key: 'p2', agent: 'codex', name: '研究设计', role: 'planner', model: '', goal: '确定方法、变量与检验方式', x: 320, y: 40 },
+        { key: 'p3', agent: 'codex', name: '数据分析', role: 'executor', model: '', goal: '按设计跑出可复现的结果', x: 320, y: 260 },
+        { key: 'p4', agent: 'minimax-code', name: '论文写作', role: 'integrator', model: '', goal: '写成可投稿的稿件', x: 600, y: 150 },
+      ],
+      routes: [
+        { key: 'r1', sourceKey: 'p1', targetKey: 'p2', kind: 'dependency', label: '任务依赖' },
+        { key: 'r2', sourceKey: 'p2', targetKey: 'p3', kind: 'handoff', label: '上下文交接' },
+        { key: 'r3', sourceKey: 'p3', targetKey: 'p4', kind: 'gate', label: '等待人工确认' },
+      ],
+    },
+    {
+      id: 'constellation-content',
+      name: '内容创作',
+      description: '选题、素材、撰写与校对：素材与校对并行，成稿前等一次确认。',
+      version: CONSTELLATION_VERSION,
+      builtin: true,
+      rationale: '内置形状：按该场景的常见分工预置，可以替换其中的实例与角色。',
+      planets: [
+        { key: 'p1', agent: 'codex', name: '选题策划', role: 'planner', model: '', goal: '定下角度、读者与结构', x: 40, y: 120 },
+        { key: 'p2', agent: 'deepseek-harness', name: '素材准备', role: 'coordinator', model: '', goal: '收集事实、案例与出处', x: 320, y: 20 },
+        { key: 'p3', agent: 'antigravity', name: '事实校对', role: 'auditor', model: '', goal: '核对事实、引用与一致性', x: 320, y: 260 },
+        { key: 'p4', agent: 'minimax-code', name: '撰写发布', role: 'executor', model: '', goal: '成稿并整理发布清单', x: 600, y: 140 },
+      ],
+      routes: [
+        { key: 'r1', sourceKey: 'p1', targetKey: 'p2', kind: 'dependency', label: '任务依赖' },
+        { key: 'r2', sourceKey: 'p1', targetKey: 'p3', kind: 'parallel', label: '并行执行' },
+        { key: 'r3', sourceKey: 'p2', targetKey: 'p4', kind: 'delivery', label: '成果传递' },
+        { key: 'r4', sourceKey: 'p3', targetKey: 'p4', kind: 'gate', label: '等待人工确认' },
+        { key: 'r5', sourceKey: 'p2', targetKey: 'p3', kind: 'branch', label: '条件分支' },
       ],
     },
   ]
@@ -130,6 +215,7 @@ export function constellationFromSpace(
       agent: planet.agent,
       name: planet.name,
       role: planet.role ?? null,
+      model: planet.model ?? '',
       goal: planet.goal ?? '',
       x: planet.x,
       y: planet.y,
@@ -151,6 +237,7 @@ export function constellationFromSpace(
     version: CONSTELLATION_VERSION,
     planets,
     routes,
+    rationale: '',
     builtin: false,
   }
 }
@@ -170,6 +257,7 @@ export function constellationToSpace(
       agent: shape.agent,
       name: shape.name,
       role: shape.role,
+      model: shape.model,
       goal: shape.goal,
       x: shape.x,
       y: shape.y,
@@ -227,6 +315,7 @@ export function parseConstellation(raw: unknown): {
       agent: item.agent as Agent,
       name: typeof item.name === 'string' && item.name.trim() ? item.name : (item.agent as Agent),
       role: (item.role ?? null) as Role | null,
+      model: typeof item.model === 'string' ? item.model : '',
       goal: typeof item.goal === 'string' ? item.goal : '',
       x: typeof item.x === 'number' && Number.isFinite(item.x) ? item.x : 0,
       y: typeof item.y === 'number' && Number.isFinite(item.y) ? item.y : 0,
@@ -274,9 +363,75 @@ export function parseConstellation(raw: unknown): {
       version: CONSTELLATION_VERSION,
       planets,
       routes,
+      rationale: typeof source.rationale === 'string' ? source.rationale : '',
       builtin: false,
     },
     issues,
+  }
+}
+
+// A proposal is what an agent suggests: a plan the human still has to accept.
+// It is never applied directly. The human reads it, edits it and confirms it,
+// and only then does it become a template like any other.
+export type ConstellationProposal = {
+  name: string
+  description: string
+  // Why the agent proposes this arrangement.
+  rationale: string
+  planets: ConstellationPlanet[]
+  routes: ConstellationRoute[]
+}
+
+// Reads a proposal. The shape is checked with the same rules as a template,
+// so a broken proposal is repaired where it can be and reported where it
+// cannot.
+export function parseConstellationProposal(raw: unknown): {
+  proposal: ConstellationProposal | null
+  issues: string[]
+} {
+  if (!raw || typeof raw !== 'object') {
+    return { proposal: null, issues: ['方案内容不是对象，无法读取。'] }
+  }
+  const source = raw as Partial<ConstellationProposal> & { goal?: unknown }
+  const goal = typeof source.goal === 'string' ? source.goal.trim() : ''
+  const name =
+    typeof source.name === 'string' && source.name.trim()
+      ? source.name.trim()
+      : goal
+        ? '针对「' + goal + '」的方案'
+        : ''
+  if (!name) {
+    return { proposal: null, issues: ['方案缺少名称与目标，无法读取。'] }
+  }
+  const parsed = parseConstellation({ ...source, name })
+  if (!parsed.template) return { proposal: null, issues: parsed.issues }
+  return {
+    proposal: {
+      name: parsed.template.name,
+      description: parsed.template.description,
+      rationale: typeof source.rationale === 'string' ? source.rationale : '',
+      planets: parsed.template.planets,
+      routes: parsed.template.routes,
+    },
+    issues: parsed.issues,
+  }
+}
+
+// The confirmed proposal becomes an ordinary template. It is a shape like
+// any other: no state, no session, no account.
+export function proposalToTemplate(
+  proposal: ConstellationProposal,
+  id: string,
+): ConstellationTemplate {
+  return {
+    id,
+    name: proposal.name.trim() || '未命名方案',
+    description: proposal.description.trim(),
+    version: CONSTELLATION_VERSION,
+    planets: proposal.planets,
+    routes: proposal.routes,
+    rationale: proposal.rationale.trim(),
+    builtin: false,
   }
 }
 
@@ -288,6 +443,7 @@ export function serializeConstellation(template: ConstellationTemplate): string 
       id: template.id,
       name: template.name,
       description: template.description,
+      rationale: template.rationale,
       planets: template.planets,
       routes: template.routes,
     },

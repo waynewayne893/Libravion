@@ -7,6 +7,8 @@
 
 import {
   DEFAULT_VIEWPORT,
+  LEGACY_ROUTE_KINDS,
+  ROUTE_KINDS,
   UNIVERSE_VERSION,
   type Planet,
   type RouteKind,
@@ -19,8 +21,6 @@ export type ValidationIssue = {
   path: string
   message: string
 }
-
-const ROUTE_KINDS: readonly RouteKind[] = ['dependency', 'handoff', 'reference']
 
 export function validatePlanet(planet: Planet, index: number, path: string): ValidationIssue[] {
   const issues: ValidationIssue[] = []
@@ -167,6 +167,8 @@ function planetsOf(value: unknown, issues: ValidationIssue[], path: string): Pla
     }
     if (typeof item.goal === 'string' && item.goal.trim()) planet.goal = item.goal
     if (typeof item.nodeId === 'string') planet.nodeId = item.nodeId
+    if (typeof item.model === 'string') planet.model = item.model
+    if (typeof item.workingDirectory === 'string') planet.workingDirectory = item.workingDirectory
     planets.push(planet)
   })
   return planets
@@ -216,7 +218,11 @@ export function recoverDocument(raw: unknown): {
         issues.push({ path, message: '连线记录损坏，已忽略' })
         return
       }
-      if (!ROUTE_KINDS.includes(route.kind as RouteKind)) {
+      // A kind written by an earlier version is read as the kind it was.
+      const kind = ROUTE_KINDS.includes(route.kind as RouteKind)
+        ? (route.kind as RouteKind)
+        : LEGACY_ROUTE_KINDS[route.kind as string]
+      if (!kind) {
         issues.push({ path: path + '.kind', message: '未知的连线类型，已忽略' })
         return
       }
@@ -237,7 +243,7 @@ export function recoverDocument(raw: unknown): {
         id: route.id,
         sourcePlanetId: route.sourcePlanetId,
         targetPlanetId: route.targetPlanetId,
-        kind: route.kind as RouteKind,
+        kind,
       }
       if (typeof route.label === 'string' && route.label.trim()) restored.label = route.label
       routes.push(restored)

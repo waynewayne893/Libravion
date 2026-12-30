@@ -5,10 +5,16 @@
 // without a node is not connected, and an instance whose node the host did
 // not report stays unknown.
 
-import type { Flow, NodeState } from '../../workflow/contract.ts'
+import type { Flow, NodeRun, NodeSpec, NodeState, WorkflowEvent } from '../../workflow/contract.ts'
 import type { PlanetStatus, RouteStatus, Space } from '../model.ts'
 import type { SharedContextEntry } from '../sharedContext.ts'
-import { planetStatusFromNodeState, routeStatusFromPlanetStatus } from './workflow.ts'
+import {
+  planetStatusFromNodeState,
+  routeStatusFromPlanetStatus,
+  type PlanetArtifact,
+  type PlanetDetails,
+  type PlanetMaterial,
+} from './workflow.ts'
 
 export type WorkflowNodeProjection = {
   id: string
@@ -24,14 +30,71 @@ export type FlowProjection = {
   planets: Record<string, PlanetStatus>
   routes: Record<string, RouteStatus>
   nodes: Record<string, WorkflowNodeProjection>
+  details: Record<string, PlanetDetails>
+  controls: string[]
+}
+
+// The number of events one instance keeps in the panel.
+const EVENT_LIMIT = 8
+
+// The details of one instance, read from the node the host reported.
+function detailsOf(
+  spec: NodeSpec | undefined,
+  run: NodeRun | undefined,
+  events: readonly WorkflowEvent[],
+  nodeId: string,
+): PlanetDetails {
+  const inputs: PlanetMaterial[] = []
+  for (const note of spec?.projectNotes ?? []) {
+    inputs.push({
+      id: 'note-' + note.id,
+      label: note.mode === 'full' ? '笔记 ' + note.stamp : '笔记摘录 ' + note.stamp,
+      kind: 'note',
+    })
+  }
+  for (const link of spec?.links ?? []) {
+    inputs.push({ id: 'link-' + inputs.length, label: link, kind: 'link' })
+  }
+  const outputs: PlanetArtifact[] = []
+  if (run?.result && run.result.trim()) {
+    outputs.push({ id: 'result', label: run.result, kind: 'result' })
+  }
+  for (const evidence of run?.evidence ?? []) {
+    outputs.push({ id: 'evidence-' + outputs.length, label: evidence, kind: 'evidence' })
+  }
+  const own = events
+    .filter((event) => event.nodeId === nodeId)
+    .slice(-EVENT_LIMIT)
+    .reverse()
+    .map((event) => ({
+      id: 'event-' + event.seq,
+      at: event.time,
+      label: event.label,
+      state: event.state,
+      agent: event.agent,
+    }))
+  return {
+    inputs,
+    outputs,
+    events: own,
+    // The host decides which actions a node accepts. An empty list is a
+    // closed door, not an open one.
+    allowed: [...(run?.allowed ?? [])],
+    // The workflow contract does not report the tools of an instance yet.
+    tools: null,
+    // The workflow contract does not report a quota yet.
+    quota: null,
+  }
 }
 
 export function projectFlow(flow: Flow | null, space: Space): FlowProjection {
   const planets: Record<string, PlanetStatus> = {}
   const routes: Record<string, RouteStatus> = {}
   const nodes: Record<string, WorkflowNodeProjection> = {}
+  const details: Record<string, PlanetDetails> = {}
   const runs = new Map((flow?.nodes ?? []).map((node) => [node.id, node]))
   const specs = new Map((flow?.definition?.nodes ?? []).map((node) => [node.id, node]))
+  const events = flow?.events ?? []
 
   for (const planet of space.planets) {
     const nodeId = planet.nodeId ?? null
@@ -56,12 +119,19 @@ export function projectFlow(flow: Flow | null, space: Space): FlowProjection {
       detail: run.detail,
       sessionId: run.sessionId,
     }
+    details[planet.id] = detailsOf(spec, run, events, nodeId)
   }
 
   for (const route of space.routes) {
-    routes[route.id] = routeStatusFromPlanetStatus(planets[route.targetPlanetId])
+    const status = routeStatusFromPlanetStatus(planets[route.targetPlanetId])
+    // A gate waits for a human: while the other side runs or waits, the
+    // continuation is blocked. An unreported instance stays unreported.
+    routes[route.id] =
+      route.kind === 'gate' && (status === 'waiting' || status === 'active' || status === 'blocked')
+        ? 'blocked'
+        : status
   }
-  return { planets, routes, nodes }
+  return { planets, routes, nodes, details, controls: [...(flow?.controls ?? [])] }
 }
 
 // The shape of one entry of the shared context, as the host reports it.

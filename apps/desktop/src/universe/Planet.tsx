@@ -16,21 +16,29 @@ export type UniversePlanetData = {
   status: PlanetStatus
   agentLabel: string
   roleLabel: string | null
+  // The run view shows the same instance without the handles that draw a
+  // new relation.
+  editable: boolean
 }
 
 export type UniverseFlowNode = Node<UniversePlanetData, 'universePlanet'>
 
-export function planetNodeData(planet: Planet, status: PlanetStatus): UniversePlanetData {
+export function planetNodeData(
+  planet: Planet,
+  status: PlanetStatus,
+  editable = true,
+): UniversePlanetData {
   return {
     planet,
     status,
     agentLabel: AGENT_DISPLAY_NAMES[planet.agent],
     roleLabel: planet.role ? roleNames[planet.role] : null,
+    editable,
   }
 }
 
 export function UniversePlanetNode({ data, selected }: NodeProps<UniverseFlowNode>) {
-  const { planet, status, agentLabel, roleLabel } = data
+  const { planet, status, agentLabel, roleLabel, editable } = data
   return (
     <div
       className={'uni-planet is-' + status + (selected ? ' is-selected' : '')}
@@ -57,8 +65,12 @@ export function UniversePlanetNode({ data, selected }: NodeProps<UniverseFlowNod
         <span className="uni-planet-atmosphere" aria-hidden="true" />
         {/* The handles sit inside the orb, so a route leaves the body itself
             and not the label below it. */}
-        <Handle type="target" position={Position.Left} className="uni-handle" />
-        <Handle type="source" position={Position.Right} className="uni-handle" />
+{editable && (
+          <>
+            <Handle type="target" position={Position.Left} className="uni-handle" />
+            <Handle type="source" position={Position.Right} className="uni-handle" />
+          </>
+        )}
       </span>
       <span className="uni-planet-label">
         <strong>{planet.name}</strong>

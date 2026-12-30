@@ -44,6 +44,37 @@ export function fixtureProjection(space: Space): UniverseProjection {
           },
         ]),
     ),
+    // The details are a sample too: they show the shape of the panel without
+    // claiming a quota, a tool list or a real run.
+    details: Object.fromEntries(
+      space.planets
+        .filter((planet) => planet.nodeId)
+        .map((planet) => [
+          planet.id,
+          {
+            inputs: [
+              { id: 'note-1', label: '笔记摘录 项目目标', kind: 'note' as const },
+              { id: 'link-1', label: 'https://example.invalid/issue/1', kind: 'link' as const },
+            ],
+            outputs: [
+              { id: 'result', label: '演示结果：这一步产出了一份小结。', kind: 'result' as const },
+            ],
+            events: [
+              {
+                id: 'event-2',
+                at: 0,
+                label: '演示事件：节点完成',
+                state: 'done',
+                agent: planet.agent,
+              },
+            ],
+            allowed: ['accept'],
+            tools: null,
+            quota: null,
+          },
+        ]),
+    ),
+    controls: ['pause', 'resume', 'stop'],
     context: {
       entries: [
         {

@@ -48,6 +48,7 @@ export type UniverseAction =
   | { type: 'planet/update'; id: string; patch: Partial<Omit<Planet, 'id'>> }
   | { type: 'planet/move'; id: string; x: number; y: number; transient?: boolean }
   | { type: 'planet/remove'; id: string }
+  | { type: 'planet/copy'; id: string }
   | { type: 'route/add'; source: string; target: string; kind: RouteKind; label?: string }
   | { type: 'route/remove'; id: string }
   | { type: 'select/planet'; id: string | null }
@@ -301,6 +302,8 @@ export function reduce(runtime: UniverseRuntime, action: UniverseAction): Reduce
       }
       if (patch.goal !== undefined) updated.goal = patch.goal
       if (patch.nodeId !== undefined) updated.nodeId = patch.nodeId
+      if (patch.model !== undefined) updated.model = patch.model
+      if (patch.workingDirectory !== undefined) updated.workingDirectory = patch.workingDirectory
       const planets = space.planets.slice()
       planets[index] = updated
       const next = replaceSpace(document, touch({ ...space, planets }, now))
@@ -340,6 +343,33 @@ export function reduce(runtime: UniverseRuntime, action: UniverseAction): Reduce
           past: runtime.past.concat(document),
           future: [],
         },
+        error: null,
+      }
+    }
+    case 'planet/copy': {
+      const space = findSpace(document, document.activeSpaceId)
+      if (!space) return { runtime, error: '没有可用的空间' }
+      const index = space.planets.findIndex((planet) => planet.id === action.id)
+      if (index < 0) return { runtime, error: '实例不存在' }
+      const counters = { ...document.counters }
+      const current = space.planets[index]!
+      // The copy is a new instance: it starts without a session.
+      const copy = createPlanet({
+        id: nextId(counters, 'planet'),
+        agent: current.agent,
+        name: current.name + ' · 副本',
+        role: current.role,
+        model: current.model,
+        sessionId: null,
+        goal: current.goal,
+        x: current.x + 48,
+        y: current.y + 48,
+      })
+      const planets = space.planets.slice()
+      planets.splice(index + 1, 0, copy)
+      const next = replaceSpace(document, touch({ ...space, planets }, now))
+      return {
+        runtime: withDocument(runtime, { ...next, counters }, { planetId: copy.id, routeId: null }),
         error: null,
       }
     }

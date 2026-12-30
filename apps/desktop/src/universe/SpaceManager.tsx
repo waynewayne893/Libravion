@@ -5,13 +5,16 @@
 // switching back restores the arrangement. An archived space is kept, but it
 // steps out of the way until it is asked for.
 
-import { useState } from 'react'
+import { useState, type RefObject } from 'react'
 import type { UniverseRuntime } from './store.ts'
 import type { Space, SpaceId } from './model.ts'
 
 export type SpaceManagerProps = {
   runtime: UniverseRuntime
   projectId: number | null
+  // The search field. The parent keeps the reference, so the keyboard can
+  // send the focus here.
+  searchRef?: RefObject<HTMLInputElement | null> | undefined
   onActivate: (id: SpaceId) => void
   onCreate: (name: string) => void
   onRename: (id: SpaceId, name: string) => void
@@ -116,6 +119,7 @@ function SpaceItem({
 
 export function SpaceManager({
   runtime,
+  searchRef,
   onActivate,
   onCreate,
   onRename,
@@ -126,9 +130,14 @@ export function SpaceManager({
   const [editing, setEditing] = useState<SpaceId | null>(null)
   const [draft, setDraft] = useState('')
   const [showArchived, setShowArchived] = useState(false)
+  const [query, setQuery] = useState('')
   const spaces = runtime.document.spaces
-  const live = spaces.filter((space) => !space.archived)
-  const archived = spaces.filter((space) => space.archived)
+  // The search looks at the name of a space, never at its content.
+  const needle = query.trim().toLowerCase()
+  const matches = (space: Space) => !needle || space.name.toLowerCase().includes(needle)
+  const live = spaces.filter((space) => !space.archived && matches(space))
+  const archived = spaces.filter((space) => space.archived && matches(space))
+  const hidden = spaces.length - live.length - archived.length
 
   const startEdit = (id: SpaceId | null) => {
     if (id === null) {
@@ -164,7 +173,21 @@ export function SpaceManager({
 
   return (
     <nav className="universe-spaces" aria-label="协作空间">
+      <input
+        ref={searchRef}
+        className="uni-space-search"
+        type="search"
+        aria-label="搜索空间"
+        placeholder="搜索空间"
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+      />
       {live.map(renderSpace)}
+      {hidden > 0 && (
+        <p className="uni-cc-muted">
+          {hidden} 个空间不匹配「{query.trim()}」。
+        </p>
+      )}
       {archived.length > 0 && (
         <button
           tabIndex={0}

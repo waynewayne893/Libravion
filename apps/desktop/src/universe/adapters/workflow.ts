@@ -9,6 +9,36 @@ import type { PlanetStatus, RouteStatus, Space } from '../model.ts'
 import type { SharedContextProjection } from '../sharedContext.ts'
 import type { WorkflowNodeProjection } from './workflowProjection.ts'
 
+// The material a node was given. It comes from the host: a note the human
+// picked or a reference the node carries.
+export type PlanetMaterial = { id: string; label: string; kind: 'note' | 'link' }
+
+// What a node produced: its result and the evidence it collected.
+export type PlanetArtifact = { id: string; label: string; kind: 'result' | 'evidence' }
+
+// One entry of the run history of a node.
+export type PlanetEvent = {
+  id: string
+  at: number
+  label: string
+  state: string
+  agent: string | null
+}
+
+// Everything the host knows about one instance besides its state.
+export type PlanetDetails = {
+  inputs: PlanetMaterial[]
+  outputs: PlanetArtifact[]
+  events: PlanetEvent[]
+  // The actions the host permits on this node right now. An empty list means
+  // the host offers none, never that the human may do anything.
+  allowed: string[]
+  // The tools the instance may use. Null means the host did not report it.
+  tools: string[] | null
+  // The quota of the instance. Null means the host did not report it.
+  quota: { label: string; state: string } | null
+}
+
 export type UniverseProjection = {
   // live means the state comes from the host, fixture means demonstration data.
   mode: 'live' | 'fixture'
@@ -21,6 +51,11 @@ export type UniverseProjection = {
   // The workflow nodes the host reported, keyed by the instance they stand
   // for. An instance without an entry was not reported.
   nodes?: Record<string, WorkflowNodeProjection>
+  // The details the host reported, keyed by the instance. An instance
+  // without an entry has no details.
+  details?: Record<string, PlanetDetails>
+  // The controls the host offers for the whole run. Empty means none.
+  controls?: string[]
 }
 
 // One workflow of a project a space may be bound to.
@@ -45,6 +80,32 @@ export const emptyProjection: UniverseProjection = {
   planets: {},
   routes: {},
   note: null,
+}
+
+// The actions a human may take on a node, as the host names them. The space
+// only offers what the host allows, so these are the labels of the buttons.
+export const nodeActionLabels: Record<string, string> = {
+  complete: '标记完成',
+  accept: '接受结果',
+  approve: '批准',
+  revoke: '撤销批准',
+  reject: '驳回',
+  retry: '重试',
+  rework: '返工',
+  assign: '指派',
+  correct: '纠正',
+  stop: '停止',
+  dispatch: '派发',
+  reconcile: '对账',
+}
+
+// The controls of the whole run, as the host names them.
+export const flowControlLabels: Record<string, string> = {
+  start: '开始',
+  pause: '暂停',
+  resume: '继续',
+  stop: '停止',
+  delete: '删除',
 }
 
 // The run state of the workflow contract, expressed as the state of an

@@ -3,6 +3,7 @@
 // an account. Not referenced by index.html.
 import { useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import { productAgentIds } from '../src/productAgents'
 import '../src/design-tokens.css'
 import '../src/styles.css'
 import '../src/alpha2-narrow-window.css'
@@ -37,7 +38,7 @@ const seed: UniverseDocument = {
       routes: [
         { id: 'route-1', sourcePlanetId: 'planet-1', targetPlanetId: 'planet-2', kind: 'dependency', label: '任务依赖' },
         { id: 'route-2', sourcePlanetId: 'planet-2', targetPlanetId: 'planet-3', kind: 'handoff', label: '上下文交接' },
-        { id: 'route-3', sourcePlanetId: 'planet-3', targetPlanetId: 'planet-4', kind: 'reference', label: '成果引用' },
+        { id: 'route-3', sourcePlanetId: 'planet-3', targetPlanetId: 'planet-4', kind: 'delivery', label: '成果引用' },
       ],
       viewport: { x: 0, y: 0, zoom: 0.85 },
       workflow: null,
@@ -51,6 +52,56 @@ const seed: UniverseDocument = {
   counters,
 }
 
+// A larger space, so the canvas can be read at 5, 20 and 50 instances.
+function scaledDocument(count: number): UniverseDocument {
+  const planets = []
+  const routes = []
+  const columns = Math.ceil(Math.sqrt(count) * 1.6)
+  for (let index = 0; index < count; index += 1) {
+    const column = index % columns
+    const row = Math.floor(index / columns)
+    planets.push({
+      id: 'planet-' + (index + 1),
+      agent: productAgentIds[index % productAgentIds.length],
+      name: '实例 ' + (index + 1),
+      role: null,
+      sessionId: index % 3 === 0 ? 'demo-session-' + (index + 1) : null,
+      goal: '验证第 ' + (index + 1) + ' 个实例的排布与投影',
+      x: 40 + column * 240,
+      y: 40 + row * 240,
+    })
+  }
+  for (let index = 1; index < count; index += 1) {
+    routes.push({
+      id: 'route-' + index,
+      sourcePlanetId: 'planet-' + index,
+      targetPlanetId: 'planet-' + (index + 1),
+      kind: index % 3 === 1 ? 'handoff' : index % 3 === 2 ? 'delivery' : 'dependency',
+      label: '连线 ' + index,
+    })
+  }
+  return {
+    version: 1,
+    spaces: [
+      {
+        id: 'space-1',
+        projectId: 1,
+        name: '规模验证 ' + count,
+        planets,
+        routes,
+        viewport: { x: 0, y: 0, zoom: 0.6 },
+        workflow: null,
+        version: 1,
+        createdAt: 0,
+        updatedAt: 0,
+        archived: false,
+      },
+    ],
+    activeSpaceId: 'space-1',
+    counters: { space: 1, planet: count, route: routes.length },
+  }
+}
+
 // The local layout store of the harness: the first visit seeds it, every
 // later visit restores it, exactly like the desktop surface does.
 //
@@ -58,6 +109,11 @@ const seed: UniverseDocument = {
 // so the request is carried over and the record is cleared again after the
 // new page has taken over.
 const storage = browserStorage()
+// The size of the space comes from the address, so the page can be opened at
+// 5, 20 or 50 instances. The seed is written before the surface mounts,
+// after the previous page has finished its own write on unload.
+const scale = Number(new URLSearchParams(window.location.search).get('scale') || 0)
+if (scale > 0) saveUniverse(storage, scaledDocument(scale))
 if (sessionStorage.getItem('harness:reset') === '1') {
   sessionStorage.removeItem('harness:reset')
   clearUniverse(storage)
@@ -68,9 +124,26 @@ if (storage && !storage.getItem(UNIVERSE_STORAGE_KEY)) saveUniverse(storage, see
 function Harness() {
   const [reduced, setReduced] = useState(false)
   const [narrow, setNarrow] = useState(false)
+  const [scale, setScale] = useState(5)
+  // The theme is written the same way the desktop shell writes it.
+  const [theme, setTheme] = useState<'dark' | 'light'>('dark')
   return (
     <div className="harness">
       <div className="harness-tools">
+        <label>
+          主题
+          <select
+            value={theme}
+            onChange={(event) => {
+              const next = event.target.value as 'dark' | 'light'
+              setTheme(next)
+              document.documentElement.dataset.theme = next
+            }}
+          >
+            <option value="dark">深色</option>
+            <option value="light">浅色</option>
+          </select>
+        </label>
         <label>
           <input
             type="checkbox"
@@ -87,13 +160,27 @@ function Harness() {
           />
           窄窗
         </label>
+        <label>
+          规模
+          <select
+            value={scale}
+            onChange={(event) => {
+              setScale(Number(event.target.value))
+              window.location.href = window.location.pathname + '?scale=' + event.target.value
+            }}
+          >
+            <option value={5}>5 实例</option>
+            <option value={20}>20 实例</option>
+            <option value={50}>50 实例</option>
+          </select>
+        </label>
         <button
           type="button"
           onClick={() => {
             sessionStorage.setItem('harness:reset', '1')
             clearUniverse(storage)
             storage?.removeItem(CONSTELLATION_KEY)
-            window.location.reload()
+            window.location.href = window.location.pathname
           }}
         >
           重置演示数据

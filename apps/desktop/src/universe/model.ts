@@ -24,6 +24,12 @@ export type Planet = {
   role: Role | null
   // The bound host session, null while the instance is not connected.
   sessionId: string | null
+  // The model the instance runs on, when the host named one. It is a note
+  // for the reader: the host owns the real choice.
+  model?: string | null
+  // The directory the instance works in. It is a note for the reader: the
+  // host decides where a run really happens.
+  workingDirectory?: string | null
   // Canvas position in flow coordinates.
   x: number
   y: number
@@ -33,10 +39,54 @@ export type Planet = {
   nodeId?: string | null
 }
 
-// A Route is a planned or observed relation between two instances. Only a
-// dependency that satisfies the workflow contract may become a task
+// A Route is a planned or observed relation between two instances. The
+// kind says what the relation means, the state says what was observed. Only
+// a dependency that satisfies the workflow contract may become a task
 // dependency; every other kind stays a visualisation.
-export type RouteKind = 'dependency' | 'handoff' | 'reference'
+export type RouteKind =
+  // A task cannot start before the other one is done.
+  | 'dependency'
+  // Work is delegated to the other instance.
+  | 'delegation'
+  // Context is handed over to the other instance.
+  | 'handoff'
+  // A result is passed on to the other instance.
+  | 'delivery'
+  // Both instances run at the same time.
+  | 'parallel'
+  // The continuation depends on a condition.
+  | 'branch'
+  // The continuation waits for a confirmation by a human.
+  | 'gate'
+
+// Every kind the module understands, in the order they are read.
+export const ROUTE_KINDS: readonly RouteKind[] = [
+  'dependency',
+  'delegation',
+  'handoff',
+  'delivery',
+  'parallel',
+  'branch',
+  'gate',
+]
+
+// The name of every kind, in one place: the toolbar, the inspector and the
+// templates all read the same wording.
+export const routeKindLabels: Record<RouteKind, string> = {
+  dependency: '前置依赖',
+  delegation: '任务委派',
+  handoff: '上下文交接',
+  delivery: '成果传递',
+  parallel: '并行执行',
+  branch: '条件分支',
+  gate: '等待人工确认',
+}
+
+// A record written by an earlier version called the result relation
+// "reference". It is read as the result relation it always was.
+export const LEGACY_ROUTE_KINDS: Readonly<Record<string, RouteKind>> = {
+  reference: 'delivery',
+}
 
 export type UniverseRoute = {
   id: RouteId
@@ -96,6 +146,48 @@ export const routeStatusLabels: Record<RouteStatus, string> = {
   unknown: '状态未知',
 }
 
+// The state of a space as a whole. It is never the state of one
+// instance: a space is only as settled as its instances allow.
+export type SpaceStatus =
+  | 'running'
+  | 'awaiting'
+  | 'failed'
+  | 'waiting'
+  | 'done'
+  | 'unlinked'
+  | 'mixed'
+  | 'unknown'
+
+export const spaceStatusLabels: Record<SpaceStatus, string> = {
+  running: '运行中',
+  awaiting: '等待确认',
+  failed: '有失败',
+  waiting: '等待中',
+  done: '已完成',
+  unlinked: '未连接',
+  mixed: '状态不一',
+  unknown: '状态未知',
+}
+
+// The state of a space, read from the states of its instances. A space
+// without an instance is not connected; a space whose instances disagree
+// says so instead of picking one of them.
+export function spaceStatusFromPlanets(
+  statuses: Readonly<Record<string, PlanetStatus>>,
+  planetIds: readonly string[],
+): SpaceStatus {
+  if (planetIds.length === 0) return 'unlinked'
+  const states = planetIds.map((id) => statuses[id] ?? 'unknown')
+  if (states.some((status) => status === 'failed')) return 'failed'
+  if (states.some((status) => status === 'awaiting')) return 'awaiting'
+  if (states.some((status) => status === 'running')) return 'running'
+  if (states.some((status) => status === 'unknown')) return 'unknown'
+  if (states.some((status) => status === 'waiting')) return 'waiting'
+  if (states.every((status) => status === 'done')) return 'done'
+  if (states.every((status) => status === 'unlinked')) return 'unlinked'
+  return 'mixed'
+}
+
 export type Space = {
   id: SpaceId
   projectId: number | null
@@ -153,6 +245,8 @@ export type PlanetInput = {
   agent: Agent
   name?: string | undefined
   role?: Role | null | undefined
+  model?: string | null | undefined
+  workingDirectory?: string | null | undefined
   sessionId?: string | null | undefined
   x?: number | undefined
   y?: number | undefined
@@ -172,6 +266,8 @@ export function createPlanet(input: PlanetInput): Planet {
   }
   if (input.goal !== undefined && input.goal.trim()) planet.goal = input.goal.trim()
   if (input.nodeId !== undefined) planet.nodeId = input.nodeId
+  if (input.model !== undefined) planet.model = input.model
+  if (input.workingDirectory !== undefined) planet.workingDirectory = input.workingDirectory
   return planet
 }
 

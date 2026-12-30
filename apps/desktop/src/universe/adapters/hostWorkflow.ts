@@ -27,6 +27,8 @@ export function createHostWorkflowAdapter(): UniverseAdapter {
           planets: {},
           routes: {},
           nodes: {},
+          details: {},
+          controls: [],
           context: null,
           note: NO_BINDING,
         }
@@ -66,6 +68,8 @@ export function createHostWorkflowAdapter(): UniverseAdapter {
         planets: projection.planets,
         routes: projection.routes,
         nodes: projection.nodes,
+        details: projection.details,
+        controls: projection.controls,
         context,
         note,
       }
