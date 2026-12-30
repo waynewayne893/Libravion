@@ -4,6 +4,11 @@ Bundled from locked node_modules packages shipped in apps/desktop/dist.
 KaTeX (MIT) and KaTeX bundled math fonts (SIL OFL 1.1) are provided separately in
 KATEX-MIT-LICENSE.txt and KATEX-FONTS-SIL-OFL-1.1.txt.
 
+The two @xyflow/react and @dagrejs/dagre entries below are evaluation-only: the
+workflow topology that uses them lives in the dev-only harness area and is not
+shipped in apps/desktop/dist. They are recorded here because the isolated
+integration verification runs against the locked versions.
+
 ========================================================================
 Package: react@19.3.1 (MIT)
 Source:  node_modules/react/LICENSE
