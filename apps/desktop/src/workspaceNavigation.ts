@@ -41,6 +41,9 @@ export function restoreLocation(snapshot: {
       // project to cross. A session of a project is restored only while
       // the workspace is still on that project.
       const withinProject = hintProject === null || hintProject === projectId
+      // The hosts a preview can run under. Codex is deliberately not here:
+      // a Codex conversation belongs to the database and is restored from
+      // there, not from a hint.
       if (withinProject && ['dsh', 'antigravity', 'minimax-code', 'cursor-agent'].includes(agent) &&
           typeof id === 'string' && id.trim() && id.length <= 256) {
         return { view: 'session', projectId: hintProject, preview: { agent, id } }

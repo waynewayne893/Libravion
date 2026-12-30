@@ -217,8 +217,23 @@ const workflowFlowFixture = (projectId, id) => {
   }
 }
 
+// Dev-only: the host keeps the project it is on, as the database does.
+// Without it a reload puts the workspace back on the first project and the
+// shell cannot resolve a session of no project.
+const HOST_PROJECT_KEY = 'libravion.harness.project'
+const rememberedProject = (() => {
+  const raw = new URLSearchParams(window.location.search).get('project')
+  if (raw !== null) return Number(raw) || null
+  try {
+    const stored = localStorage.getItem(HOST_PROJECT_KEY)
+    return stored === null ? 1 : Number(stored) || null
+  } catch (error) {
+    return 1
+  }
+})()
+
 const workspace = {
-  project: 1,
+  project: rememberedProject,
   projects: [
     { id: 1, name: 'Libravion' },
     { id: 2, name: 'Q1 个人研究笔记' },
@@ -517,6 +532,10 @@ if (MATH_CONTENT) {
 // (src-tauri/src/session_lifecycle.rs), and the shell reads it to decide
 // which surface to open. Without it the harness never reaches a conversation.
 if (VIEW === 'session') {
+  // Dev-only: ?free=1 makes the host report no current session. The shell
+  // then has to restore the conversation from its own hint, which is the
+  // path a preview session takes.
+  if (new URLSearchParams(window.location.search).get('free') === '1') workspace.session = null
   workspace.sessionDirectory = workspace.sessions.map(row => ({
     id: row.id,
     name: row.name,
@@ -581,6 +600,7 @@ function applyEdit(edit) {
     workspace.project = edit.project ?? null
     workspace.session = edit.session ?? null
     workspace.sessions = workspace.sessions.filter(item => item.id !== 999)
+    try { localStorage.setItem(HOST_PROJECT_KEY, String(workspace.project ?? '')) } catch (error) { /* the host keeps it in memory */ }
   }
   if (edit.kind === 'session') {
     turnId += 1
@@ -588,6 +608,7 @@ function applyEdit(edit) {
     workspace.sessions.unshift({ id, name: edit.name })
     workspace.project = edit.project ?? null
     workspace.session = id
+    try { localStorage.setItem(HOST_PROJECT_KEY, String(workspace.project ?? '')) } catch (error) { /* the host keeps it in memory */ }
   }
   if (edit.kind === 'note') {
     turnId += 1

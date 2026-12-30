@@ -754,6 +754,28 @@ try {
   assert.ok(beforeRestart, 'a session is open')
   assert.equal(afterRestart, beforeRestart, 'the same session is open again after a restart')
 
+  // A preview conversation comes back after a restart too. The host reports
+  // no current session (?free=1), so the shell has to restore it from its
+  // own hint — the path a session of no project takes.
+  await send('Page.navigate', { url: origin + '/harness/index.html?view=session&free=1' })
+  await waitForSelector('#home-agent', 'home')
+  await sleep(700)
+  await evalJson(`(() => {
+    const b = [...document.querySelectorAll('.session-leaf button, .alpha2-session-row')].find(x => (x.textContent || '').includes('DeepSeek Harness'));
+    if (b) b.click();
+    return !!b;
+  })()`)
+  await waitForSelector('.alpha2-stream', 'preview session')
+  await sleep(1200)
+  const previewBefore = await evalJson(`(document.querySelector('.alpha2-topbar-title')?.textContent || '').trim()`)
+  await send('Page.reload', {})
+  await waitForSelector('.alpha2-stream', 'preview session again')
+  await sleep(1600)
+  const previewAfter = await evalJson(`(document.querySelector('.alpha2-topbar-title')?.textContent || '').trim()`)
+  report.checks.restoredPreview = { previewBefore, previewAfter }
+  assert.ok(previewBefore, 'a preview conversation is open')
+  assert.equal(previewAfter, previewBefore, 'the preview conversation comes back after a restart')
+
   // 3. Settings general check
   await setTheme('dark')
   await evalJson(`document.querySelector('#agent-dock-profile')?.click()`)

@@ -82,6 +82,12 @@ test('a session of no project is restored whatever the workspace is on', () => {
   // on that project.
   rememberLocation({ view: 'session', projectId: 1, preview: { agent: 'dsh', id: 'dsh-session-1' } })
   assert.equal(restoreLocation({ ...snapshot, project: 2 }).view, 'project')
+  // A hint without a project is a hint about a session of no project.
+  rememberLocation({ view: 'session', preview: { agent: 'dsh', id: 'dsh-session-1' } })
+  assert.deepEqual(restoreLocation(snapshot), restored)
+  // A Codex conversation is restored from the database, not from a hint.
+  rememberLocation({ view: 'session', projectId: null, preview: { agent: 'codex', id: 'codex-session-1' } })
+  assert.equal(restoreLocation(snapshot).view, 'project')
 })
 
 const { Desktop } = await loadDesktopModule('/src/Desktop.tsx')

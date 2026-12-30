@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-30T03:30:35.915Z",
+  "generatedAt": "2026-12-30T06:34:27.446Z",
   "engine": "Chromium headless (CDP over offline synthetic IPC; NOT WKWebView, NOT WebView2)",
   "browser": "Chrome/159.0.8154.113",
   "node": "v24.24.0",
@@ -431,6 +431,14 @@
         "sent": []
       }
     },
+    "restoredAfterRestart": {
+      "beforeRestart": "梳理 Alpha.2 统一工作台边界",
+      "afterRestart": "梳理 Alpha.2 统一工作台边界"
+    },
+    "restoredPreview": {
+      "previewBefore": "DeepSeek Harness 跨厂商对话协议对比",
+      "previewAfter": "DeepSeek Harness 跨厂商对话协议对比"
+    },
     "settingsGeneralDark": {
       "theme": "dark",
       "overflowX": false,
@@ -682,7 +690,7 @@
     "contrastHomeDark": {
       "scope": ".alpha2-home",
       "found": true,
-      "total": 13,
+      "total": 16,
       "below": 0,
       "worst": [
         {
@@ -693,9 +701,23 @@
           "color": "rgb(143, 138, 128)"
         },
         {
+          "selector": "small",
+          "text": "直接用 DeepSeek Harness 开展通用规划与思考。",
+          "ratio": 4.94,
+          "size": "11.5px",
+          "color": "rgb(143, 138, 128)"
+        },
+        {
           "selector": "span.agent-badge.agent-badge-sm.agent-badge-codex",
           "text": "CX",
           "ratio": 5.05,
+          "size": "9.5px",
+          "color": "rgb(116, 143, 252)"
+        },
+        {
+          "selector": "span.agent-badge.agent-badge-sm.agent-badge-deepseek-harness",
+          "text": "DS",
+          "ratio": 5.17,
           "size": "9.5px",
           "color": "rgb(116, 143, 252)"
         },
@@ -754,20 +776,6 @@
           "ratio": 9.32,
           "size": "12.5px",
           "color": "rgb(184, 178, 166)"
-        },
-        {
-          "selector": "span",
-          "text": "额度",
-          "ratio": 9.32,
-          "size": "12.5px",
-          "color": "rgb(184, 178, 166)"
-        },
-        {
-          "selector": "strong",
-          "text": "审阅技术方案与契约",
-          "ratio": 14.92,
-          "size": "12.5px",
-          "color": "rgb(243, 240, 234)"
         }
       ],
       "placeholder": {
@@ -781,7 +789,7 @@
     "contrastHomeLight": {
       "scope": ".alpha2-home",
       "found": true,
-      "total": 13,
+      "total": 16,
       "below": 0,
       "worst": [
         {
@@ -806,9 +814,23 @@
           "color": "rgb(110, 103, 89)"
         },
         {
+          "selector": "small",
+          "text": "直接用 DeepSeek Harness 开展通用规划与思考。",
+          "ratio": 5.47,
+          "size": "11.5px",
+          "color": "rgb(110, 103, 89)"
+        },
+        {
           "selector": "span.agent-badge.agent-badge-sm.agent-badge-codex",
           "text": "CX",
           "ratio": 7.23,
+          "size": "9.5px",
+          "color": "rgb(37, 65, 178)"
+        },
+        {
+          "selector": "span.agent-badge.agent-badge-sm.agent-badge-deepseek-harness",
+          "text": "DS",
+          "ratio": 7.35,
           "size": "9.5px",
           "color": "rgb(37, 65, 178)"
         },
@@ -853,20 +875,6 @@
           "ratio": 9.41,
           "size": "11.5px",
           "color": "rgb(74, 68, 58)"
-        },
-        {
-          "selector": "kbd",
-          "text": "Shift+Enter",
-          "ratio": 9.41,
-          "size": "11.5px",
-          "color": "rgb(74, 68, 58)"
-        },
-        {
-          "selector": "h1",
-          "text": "你的下一个创造，从这里开始",
-          "ratio": 16.19,
-          "size": "24px",
-          "color": "rgb(30, 27, 22)"
         }
       ],
       "placeholder": {
@@ -1808,7 +1816,7 @@
         },
         {
           "selector": "small",
-          "text": "Libravion",
+          "text": "普通会话",
           "ratio": 8.71,
           "size": "13px",
           "color": "rgb(74, 68, 58)"
@@ -1837,7 +1845,7 @@
       "worst": [
         {
           "selector": "bdi",
-          "text": "Libravion",
+          "text": "独立会话",
           "ratio": 7.14,
           "size": "13px",
           "color": "rgb(184, 178, 166)"
@@ -1872,7 +1880,7 @@
         },
         {
           "selector": "bdi",
-          "text": "Libravion",
+          "text": "独立会话",
           "ratio": 8.05,
           "size": "13px",
           "color": "rgb(184, 178, 166)"
@@ -1957,7 +1965,7 @@
         },
         {
           "selector": "bdi",
-          "text": "Libravion",
+          "text": "独立会话",
           "ratio": 8.29,
           "size": "13px",
           "color": "rgb(74, 68, 58)"
@@ -1992,7 +2000,7 @@
         },
         {
           "selector": "bdi",
-          "text": "Libravion",
+          "text": "独立会话",
           "ratio": 9.41,
           "size": "13px",
           "color": "rgb(74, 68, 58)"
@@ -2030,26 +2038,47 @@
     "contrastOrganizationDark": {
       "scope": ".session-organization",
       "found": true,
-      "total": 4,
+      "total": 7,
       "below": 0,
       "worst": [
         {
           "selector": "small",
-          "text": "DeepSeek Harness · 独立会话",
+          "text": "Codex · 独立会话",
           "ratio": 8.05,
           "size": "13px",
           "color": "rgb(184, 178, 166)"
         },
         {
-          "selector": "p",
-          "text": "请先核对任务结果，再管理这段会话。",
+          "selector": "small",
+          "text": "只更改会话归属。不会迁移文件、更改运行目录或授予权限。",
           "ratio": 8.05,
           "size": "13px",
+          "color": "rgb(184, 178, 166)"
+        },
+        {
+          "selector": "button.control-chip",
+          "text": "重命名",
+          "ratio": 9.32,
+          "size": "12.5px",
+          "color": "rgb(184, 178, 166)"
+        },
+        {
+          "selector": "button.control-chip",
+          "text": "归档",
+          "ratio": 9.32,
+          "size": "12.5px",
           "color": "rgb(184, 178, 166)"
         },
         {
           "selector": "bdi",
-          "text": "DeepSeek Harness 跨厂商对话协议对比",
+          "text": "梳理 Alpha.2 统一工作台边界",
+          "ratio": 14.92,
+          "size": "13.5px",
+          "color": "rgb(243, 240, 234)"
+        },
+        {
+          "selector": "label",
+          "text": "移动到",
           "ratio": 14.92,
           "size": "13.5px",
           "color": "rgb(243, 240, 234)"
@@ -2073,19 +2102,33 @@
     "contrastOrganizationLight": {
       "scope": ".session-organization",
       "found": true,
-      "total": 4,
+      "total": 7,
       "below": 0,
       "worst": [
         {
+          "selector": "button.control-chip",
+          "text": "重命名",
+          "ratio": 8.24,
+          "size": "12.5px",
+          "color": "rgb(74, 68, 58)"
+        },
+        {
+          "selector": "button.control-chip",
+          "text": "归档",
+          "ratio": 8.24,
+          "size": "12.5px",
+          "color": "rgb(74, 68, 58)"
+        },
+        {
           "selector": "small",
-          "text": "DeepSeek Harness · 独立会话",
+          "text": "Codex · 独立会话",
           "ratio": 9.41,
           "size": "13px",
           "color": "rgb(74, 68, 58)"
         },
         {
-          "selector": "p",
-          "text": "请先核对任务结果，再管理这段会话。",
+          "selector": "small",
+          "text": "只更改会话归属。不会迁移文件、更改运行目录或授予权限。",
           "ratio": 9.41,
           "size": "13px",
           "color": "rgb(74, 68, 58)"
@@ -2099,7 +2142,14 @@
         },
         {
           "selector": "bdi",
-          "text": "DeepSeek Harness 跨厂商对话协议对比",
+          "text": "梳理 Alpha.2 统一工作台边界",
+          "ratio": 16.76,
+          "size": "13.5px",
+          "color": "rgb(30, 27, 22)"
+        },
+        {
+          "selector": "label",
+          "text": "移动到",
           "ratio": 16.76,
           "size": "13.5px",
           "color": "rgb(30, 27, 22)"
