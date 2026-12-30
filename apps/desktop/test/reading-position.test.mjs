@@ -16,6 +16,16 @@ test('without a session identity nothing is remembered', () => {
   assert.equal(readingPosition(''), undefined)
 })
 
+test('the position is a distance, so older history loaded above moves the reader', () => {
+  // Pinned on purpose. The position is a distance, not an anchor: when older
+  // messages arrive above, the reader ends up that much further down. An
+  // anchor by message id is the fix, and it needs the message rows to carry
+  // a stable id, which they do not carry today.
+  const remembered = { top: 400, atBottom: false }
+  assert.equal(restoredScrollTop(remembered, 1000), 400)
+  assert.equal(restoredScrollTop(remembered, 1400), 400)
+})
+
 test('a remembered place comes back, within what the content allows', () => {
   assert.equal(restoredScrollTop(undefined, 1000), null)
   assert.equal(restoredScrollTop({ top: 400, atBottom: true }, 1000), null,
