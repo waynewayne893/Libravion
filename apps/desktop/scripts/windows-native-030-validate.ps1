@@ -1,4 +1,4 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
   Isolated Windows validation for the 0.3.0 native runtime track.
@@ -47,7 +47,9 @@ foreach ($root in $protected) {
 
 New-Item -ItemType Directory -Force -Path $DataRoot | Out-Null
 $env:LIBRAVION_DATA_ROOT = $DataRoot
-$env:LIBRAVION_GUI_NO_PROVIDER = '1'
+# Do not force LIBRAVION_GUI_NO_PROVIDER globally here: the suite mixes
+# synthetic Node peer tests with offline_mode_refuses_connect_without_creating_provider_state,
+# which explicitly spawns an isolated child process with LIBRAVION_GUI_NO_PROVIDER=1.
 
 Push-Location (Join-Path $repo 'apps\desktop\src-tauri')
 try {
@@ -55,7 +57,6 @@ try {
   if ($LASTEXITCODE) { throw 'Windows native validation tests failed' }
 } finally {
   Pop-Location
-  Remove-Item Env:LIBRAVION_GUI_NO_PROVIDER -ErrorAction SilentlyContinue
 }
 
 Write-Output "WINDOWS_NATIVE_030_VALIDATE_OK=$DataRoot"
