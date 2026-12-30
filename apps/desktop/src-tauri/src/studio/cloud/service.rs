@@ -4,7 +4,7 @@ use super::github;
 use super::model::{
     ArtifactReference, CloudAction, CloudError, CloudErrorKind, CloudProvider, CloudReceipt,
     CloudResponse, EvidenceSource, LocalRepoDiscovery, NativeLaunchPlan, ReceiptFilter,
-    ReceiptStatus, ReconcileResolution, RecoverSessionResult, RepoOverview, WorkflowRunDetail,
+    ReceiptStatus, ReconcileResolution, RecoverSessionResult, RepoOverview,
 };
 use super::providers;
 use super::receipt::ReceiptStore;
@@ -507,8 +507,25 @@ impl<'a, R: CommandRunner, A: ApprovalGate> CloudService<'a, R, A> {
     ) -> Result<CloudResponse, CloudError> {
         let repo = github::validate_repo(repository)?;
         let run_id = github::validate_run_id(native_task_id)?;
+        let mismatch = || CloudError::new(
+            CloudErrorKind::InvalidInput,
+            "仓库、运行编号与回执不一致。请核对远端任务后再刷新。",
+        );
+        if let Some(id) = receipt_id.map(str::trim).filter(|s| !s.is_empty()) {
+            let saved = self.store.get_receipt(id)?.ok_or_else(mismatch)?;
+            if saved.provider != CloudProvider::GithubActions
+                || !saved.repository.eq_ignore_ascii_case(&repo)
+                || saved.native_task_id.as_deref() != Some(&run_id)
+                || saved.resubmit_blocked
+            {
+                return Err(mismatch());
+            }
+        }
         let (raw, src) = self.run_gh(github::run_view_args(&repo, &run_id), READ_TIMEOUT, false)?;
         let mut detail = github::parse_run_view(&raw)?;
+        if detail.database_id.to_string() != run_id {
+            return Err(mismatch());
+        }
 
         if let Ok((art_raw, _)) =
             self.run_gh(github::run_artifacts_args(&repo, &run_id), READ_TIMEOUT, false)
@@ -527,7 +544,7 @@ impl<'a, R: CommandRunner, A: ApprovalGate> CloudService<'a, R, A> {
         );
 
         if let Some(id) = receipt_id.map(str::trim).filter(|s| !s.is_empty()) {
-            let _ = self.store.update_after_submission(
+            self.store.update_after_submission(
                 id,
                 mapped_status,
                 &status_detail,
@@ -537,7 +554,7 @@ impl<'a, R: CommandRunner, A: ApprovalGate> CloudService<'a, R, A> {
                 src,
                 false,
                 now,
-            );
+            )?;
         } else {
             let auto_receipt = CloudReceipt {
                 receipt_id: make_receipt_id(
@@ -570,7 +587,7 @@ impl<'a, R: CommandRunner, A: ApprovalGate> CloudService<'a, R, A> {
                 updated_at_ms: now,
                 last_queried_at_ms: Some(now),
             };
-            let _ = self.store.upsert_receipt(&auto_receipt);
+            self.store.upsert_receipt(&auto_receipt)?;
         }
 
         CloudResponse::new(
@@ -733,22 +750,12 @@ impl<'a, R: CommandRunner, A: ApprovalGate> CloudService<'a, R, A> {
         self.store.begin_submission(&pending)?;
 
         match self.run_gh(github::workflow_run_args(&repo, &wf, &br), SUBMIT_TIMEOUT, true) {
-            Ok((_stdout, src)) => {
-                // Best-effort read-only lookup to capture the newly created native run ID.
-                let matched = self.try_find_latest_run(&repo, &br, &wf);
-                let (native_id, web_url, commit_sha, detail) = match matched {
-                    Some(run) => (
-                        Some(run.database_id.to_string()),
-                        run.url,
-                        run.head_sha,
-                        format!("工作流已提交，已匹配运行编号 #{}。", run.database_id),
-                    ),
-                    None => (
-                        None,
-                        None,
-                        None,
-                        "工作流命令返回成功，但远端尚未索引出新运行编号。请稍后刷新查询，切勿盲目重发。".into(),
-                    ),
+            Ok((stdout, src)) => {
+                let native_id = github::dispatch_run_id(&repo, &stdout);
+                let web_url = native_id.as_ref().map(|id| format!("https://github.com/{repo}/actions/runs/{id}"));
+                let detail = match &native_id {
+                    Some(id) => format!("工作流已提交，GitHub CLI 返回运行编号 #{id}。"),
+                    None => "提交命令已成功，未返回可核对的运行编号。请查看远端运行列表并手动核对回执，核对前已锁定重发。".to_owned(),
                 };
                 let saved = self.store.update_after_submission(
                     &receipt_id,
@@ -756,9 +763,9 @@ impl<'a, R: CommandRunner, A: ApprovalGate> CloudService<'a, R, A> {
                     &detail,
                     native_id.as_deref(),
                     web_url.as_deref(),
-                    commit_sha.as_deref(),
+                    None,
                     src,
-                    false,
+                    native_id.is_none(),
                     now_ms(),
                 )?;
                 CloudResponse::new(src, detail, saved)
@@ -787,29 +794,6 @@ impl<'a, R: CommandRunner, A: ApprovalGate> CloudService<'a, R, A> {
                 Err(err.with_receipt(receipt_id, blocked))
             }
         }
-    }
-
-    fn try_find_latest_run(
-        &self,
-        repo: &str,
-        branch: &str,
-        workflow: &str,
-    ) -> Option<WorkflowRunDetail> {
-        let (raw, _) = self
-            .run_gh(github::run_list_args(repo, Some(branch), 5), READ_TIMEOUT, false)
-            .ok()?;
-        let runs = github::parse_run_list(&raw).ok()?;
-        let wf_stem = workflow
-            .trim_end_matches(".yml")
-            .trim_end_matches(".yaml")
-            .to_ascii_lowercase();
-        runs.into_iter().find(|r| {
-            r.event.as_deref() == Some("workflow_dispatch")
-                && (r.name.to_ascii_lowercase().contains(&wf_stem)
-                    || r.workflow_name
-                        .as_deref()
-                        .is_some_and(|w| w.to_ascii_lowercase().contains(&wf_stem)))
-        })
     }
 
     #[allow(clippy::too_many_arguments)]

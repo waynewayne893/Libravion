@@ -1,5 +1,6 @@
 // Keep untrusted pages out of the primary WebviewWindow. Adding child webviews
 // to "main" breaks Tauri's WebviewWindow IPC extraction and close handling.
+#[allow(dead_code)]
 mod playwright;
 mod policy;
 mod session;
@@ -20,7 +21,7 @@ use std::{
     time::Duration,
 };
 use tauri::{webview::NewWindowResponse, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
-use tools::{dispatch, AllowConfirm, Confirmer};
+use tools::{dispatch, Confirmer};
 use types::BrowserToolName as ToolName;
 
 fn allowed(u: &Url) -> bool {
@@ -38,10 +39,13 @@ fn lock_host() -> Ipc<std::sync::MutexGuard<'static, BrowserHost>> {
 
 struct NativeConfirm<'a> {
     window: &'a WebviewWindow,
+    view: &'a WebviewWindow,
 }
 impl Confirmer for NativeConfirm<'_> {
     fn confirm(&mut self, _title: &str, body: &str) -> bool {
-        crate::human_terminal::confirm(self.window, "确认浏览器操作", body.to_owned(), "确认执行")
+        let Some(page) = self.view.url().ok().filter(allowed) else { return false; };
+        let body = format!("当前网站 · {}\n{body}", page.origin().ascii_serialization());
+        crate::human_terminal::confirm(self.window, "确认浏览器操作", body, "确认执行")
             .is_ok()
     }
 }
@@ -65,6 +69,7 @@ fn set_control_flag(id: u32, value: u8) {
 
 fn control_flag_code(id: u32, tool: ToolName) -> Option<&'static str> {
     match control_flag(id).load(std::sync::atomic::Ordering::SeqCst) {
+        3 => Some("page_closed"),
         1 if !matches!(tool, ToolName::Pause | ToolName::Resume) => Some("paused"),
         2 if matches!(tool, ToolName::Click | ToolName::Input | ToolName::Navigate) => {
             Some("human_control")
@@ -97,6 +102,11 @@ pub(crate) async fn browser_control(
     let existing = window.get_webview_window(&key);
     let error = |_: tauri::Error| "无法操作浏览器窗口".to_owned();
 
+    if let Some(binding) = lock_host()?.get(id) {
+        if action != "close" && session.as_deref() != Some(&binding.session_id) {
+            return Err("请回到打开此标签的会话，或关闭后重新打开".into());
+        }
+    }
     if action == "status" {
         let mut host = lock_host()?;
         let binding = host
@@ -123,7 +133,8 @@ pub(crate) async fn browser_control(
         return Ok(serde_json::to_string(&binding).map_err(|_| "无法恢复浏览器")?);
     }
     if action == "tool" {
-        return run_tool(
+        // eval_with_callback and native confirmation must not block IPC dispatch.
+        return tauri::async_runtime::spawn_blocking(move || run_tool(
             &window,
             id,
             session,
@@ -134,7 +145,7 @@ pub(crate) async fn browser_control(
             selector,
             text,
             url,
-        );
+        )).await.map_err(|_| "操作结果未知，请在浏览器中核对")?;
     }
 
     let page_view = if action == "open" {
@@ -156,7 +167,13 @@ pub(crate) async fn browser_control(
                 .incognito(true)
                 .devtools(false)
                 .disable_drag_drop_handler()
-                .on_navigation(allowed)
+                .on_navigation(move |target| {
+                    if !allowed(target) { return false; }
+                    if let Ok(mut host) = host().lock() {
+                        host.rotate_page(id);
+                        true
+                    } else { false }
+                })
                 .on_new_window(|_, _| NewWindowResponse::Deny)
                 .on_download(|_, _| false)
                 .build()
@@ -165,6 +182,7 @@ pub(crate) async fn browser_control(
     } else if let Some(view) = existing {
         view
     } else if action == "close" {
+        set_control_flag(id, 3);
         lock_host()?.close(id);
         return Ok(String::new());
     } else {
@@ -176,6 +194,7 @@ pub(crate) async fn browser_control(
         "refresh" => page_view.reload().map_err(error)?,
         "close" => {
             page_view.destroy().map_err(error)?;
+            set_control_flag(id, 3);
             lock_host()?.close(id);
             return Ok(String::new());
         }
@@ -190,6 +209,7 @@ pub(crate) async fn browser_control(
         }
         "open" => {
             let mut host = lock_host()?;
+            if host.get(id).is_none() { set_control_flag(id, 0); }
             host.bind(id, session.as_deref());
             host.rotate_page(id);
         }
@@ -221,24 +241,28 @@ fn run_tool(
     url: Option<String>,
 ) -> Ipc<String> {
     let tool = parse_tool(tool.as_deref().unwrap_or(""))?;
-    let probe = playwright::probe();
-    let driver_name = probe.selected;
-    let request = {
-        let mut host = lock_host()?;
-        let binding = host
-            .get(id)
-            .unwrap_or_else(|| host.bind(id, session.as_deref()));
-        BrowserToolRequest {
-            session_id: session.unwrap_or(binding.session_id),
-            panel_id: id,
-            page_id: page.unwrap_or(binding.page_id),
-            generation: generation.unwrap_or(binding.generation),
-            epoch: epoch.unwrap_or(binding.epoch),
-            tool,
-            selector,
-            text,
-            url,
+    // The selected driver is the one actually executing the request.
+    let driver_name = "isolated-webview";
+    if matches!(tool, ToolName::Pause | ToolName::Resume) {
+        return Err("请使用工作台的暂停和恢复按钮".into());
+    }
+    let request = BrowserToolRequest {
+        session_id: session.ok_or("缺少浏览器会话")?,
+        panel_id: id,
+        page_id: page.ok_or("缺少页面标识")?,
+        generation: generation.ok_or("缺少页面版本")?,
+        epoch: epoch.ok_or("缺少操作版本")?,
+        tool,
+        selector,
+        text,
+        url,
+    };
+    let mut ticket = {
+        let host = lock_host()?;
+        if !host.accepts(&request) {
+            return Err("页面或会话已变化，请重新读取。".into());
         }
+        host.clone()
     };
     let view = window
         .get_webview_window(&format!("reading-{id}"))
@@ -250,49 +274,32 @@ fn run_tool(
         return Ok(serde_json::to_string(&failed_result(binding, tool, code, driver_name))
             .map_err(|_| "无法返回浏览器结果")?);
     }
-    if tool.needs_confirm() {
-        let mut confirmer = NativeConfirm { window };
-        let detail = request
-            .url
-            .clone()
-            .or(request.selector.clone())
-            .unwrap_or_default();
-        if !confirmer.confirm(
-            "确认浏览器操作",
-            &policy::confirm_prompt(tool, &detail),
-        ) {
-            let binding = lock_host()?
-                .get(id)
-                .unwrap_or_else(|| request_binding(&request));
-            return Ok(
-                serde_json::to_string(&failed_result(binding, tool, "confirm_cancelled", driver_name))
-                    .map_err(|_| "无法返回浏览器结果")?,
-            );
+    if tool == ToolName::Navigate && !request.url.as_deref().is_some_and(policy::production_url_allowed) {
+        return Err("请检查目标网址".into());
+    }
+    let mut confirmer = NativeConfirm { window, view: &view };
+    // UI callbacks can navigate, pause or close while a confirmation or
+    // evaluation is pending. Never wait on WebKit holding the shared lock.
+    let mut result = dispatch(
+        &mut ticket, &request, &mut confirmer, driver_name, |tool, req| {
+            if let Some(code) = control_flag_code(id, tool) { return Err(code.to_owned()); }
+            if !host().lock().is_ok_and(|host| host.accepts(req)) {
+                return Err("stale_page".into());
+            }
+            execute_webview(&view, tool, req)
+        },
+    );
+    if tool != ToolName::Read { result.snapshot = None; }
+    if result.ok {
+        let mut host = lock_host()?;
+        if !host.accepts(&request) || control_flag_code(id, tool).is_some() {
+            return Err("页面或控制权已变更，请先核对操作结果。".into());
         }
-        if let Some(code) = control_flag_code(id, tool) {
-            let binding = lock_host()?
-                .get(id)
-                .unwrap_or_else(|| request_binding(&request));
-            return Ok(serde_json::to_string(&failed_result(binding, tool, code, driver_name))
-                .map_err(|_| "无法返回浏览器结果")?);
+        // A successful mutation consumes its token even without URL changes.
+        if tool != ToolName::Read {
+            result.binding = host.rotate_page(id).ok_or("页面已关闭")?;
         }
     }
-    let mut confirmer = AllowConfirm;
-    let result = {
-        let mut host = lock_host()?;
-        dispatch(
-            &mut host,
-            &request,
-            &mut confirmer,
-            driver_name,
-            |tool, req| {
-                if let Some(code) = control_flag_code(id, tool) {
-                    return Err(code.to_string());
-                }
-                execute_webview(&view, tool, req)
-            },
-        )
-    };
     serde_json::to_string(&result).map_err(|_| "无法返回浏览器结果".into())
 }
 
@@ -355,10 +362,10 @@ fn execute_webview(
             eval_json(
                 view,
                 &format!(
-                    "(() => {{ const el = document.querySelector({selector:?}); if (!el) return {{ error: 'selector_missing' }}; el.click(); return {{ ok: true }}; }})()"
+                    "(() => {{ const el = document.getElementById({selector:?}.slice(1)); if (!el) return {{ error: 'selector_missing' }}; el.click(); return {{ ok: true }}; }})()"
                 ),
             )?;
-            snapshot_view(view)
+            Ok(empty_result())
         }
         ToolName::Input => {
             let selector = req.selector.as_deref().unwrap_or("");
@@ -367,10 +374,10 @@ fn execute_webview(
             eval_json(
                 view,
                 &format!(
-                    "(() => {{ const el = document.querySelector({selector:?}); if (!el) return {{ error: 'selector_missing' }}; el.focus(); el.value = {value}; el.dispatchEvent(new Event('input', {{ bubbles: true }})); return {{ ok: true }}; }})()"
+                    "(() => {{ const el = document.getElementById({selector:?}.slice(1)); if (!el) return {{ error: 'selector_missing' }}; if (!el.matches('input[type=text],input:not([type]),input[type=search],textarea') || el.readOnly || el.disabled || el.autocomplete && el.autocomplete !== 'off') return {{ error:'invalid_input' }}; el.focus(); el.value = {value}; el.dispatchEvent(new Event('input', {{ bubbles: true }})); return {{ ok: true }}; }})()"
                 ),
             )?;
-            snapshot_view(view)
+            Ok(empty_result())
         }
         ToolName::Navigate => {
             let raw = req.url.as_deref().unwrap_or("");
@@ -380,9 +387,20 @@ fn execute_webview(
                 .ok_or_else(|| "navigation_blocked".to_string())?;
             view.navigate(parsed)
                 .map_err(|_| "无法操作浏览器窗口".to_string())?;
-            snapshot_view(view)
+            Ok(empty_result())
         }
         ToolName::Pause | ToolName::Resume => snapshot_view(view),
+    }
+}
+
+// dispatch also serves the synthetic driver, which returns a snapshot for
+// every action. Live mutations require a fresh, separately bound read.
+fn empty_result() -> BrowserSnapshot {
+    BrowserSnapshot {
+        url: String::new(),
+        title: String::new(),
+        text: String::new(),
+        elements: Vec::new(),
     }
 }
 
@@ -392,20 +410,31 @@ fn snapshot_view(view: &WebviewWindow) -> Result<BrowserSnapshot, String> {
         r#"(() => {
           const nodes = [...document.querySelectorAll('a,button,input,textarea,select,[id]')].slice(0, 80);
           return {
-            url: location.href,
-            title: document.title,
+            url: location.origin + location.pathname,
+            title: String(document.title).slice(0, 256),
             text: ((document.body && document.body.innerText) || '').slice(0, 8000),
             elements: nodes.map((el) => ({
-              id: el.id || '',
+              id: String(el.id || '').slice(0, 80),
               tag: el.tagName.toLowerCase(),
               text: String(el.innerText || '').slice(0, 200),
-              value: 'value' in el ? String(el.value || '') : null,
-              href: el.href || null
+              value: null,
+              href: null
             }))
           };
         })()"#,
     )?;
-    serde_json::from_str(&raw).map_err(|_| "页面尚未就绪".into())
+    let mut snapshot: BrowserSnapshot = serde_json::from_str(&raw).map_err(|_| "页面尚未就绪")?;
+    let mut current = view.url().map_err(|_| "页面已关闭")?;
+    if !allowed(&current) { return Err("页面尚未就绪".into()); }
+    current.set_query(None);
+    current.set_fragment(None);
+    snapshot.url = current.into();
+    snapshot.elements.truncate(80);
+    for item in &mut snapshot.elements {
+        item.value = None;
+        item.href = None;
+    }
+    Ok(snapshot)
 }
 
 fn eval_json(view: &WebviewWindow, js: &str) -> Result<String, String> {
@@ -417,18 +446,21 @@ fn eval_json(view: &WebviewWindow, js: &str) -> Result<String, String> {
     let raw = rx
         .recv_timeout(Duration::from_secs(3))
         .map_err(|_| "页面尚未就绪".to_string())?;
-    if let Ok(value) = serde_json::from_str::<serde_json::Value>(&raw) {
-        if let Some(error) = value.get("error").and_then(|v| v.as_str()) {
-            return Err(error.to_owned());
-        }
-        if value.get("url").is_some() {
-            return Ok(raw);
-        }
-        if let Some(inner) = value.as_str() {
-            return Ok(inner.to_owned());
-        }
+    let value = serde_json::from_str::<serde_json::Value>(&raw)
+        .map_err(|_| "页面未返回操作结果")?;
+    let value = if let Some(inner) = value.as_str() {
+        serde_json::from_str(inner).map_err(|_| "页面未返回操作结果")?
+    } else {
+        value
+    };
+    if value.get("url").is_some() || value.get("ok").is_some_and(|v| v == true) {
+        return Ok(value.to_string());
     }
-    Ok(raw)
+    Err(match value.get("error").and_then(|v| v.as_str()) {
+        Some("selector_missing") => "selector_missing",
+        Some("invalid_input") => "invalid_input",
+        _ => "请核对网页中的操作结果",
+    }.into())
 }
 
 #[cfg(test)]
@@ -684,6 +716,23 @@ mod tests {
             "synthetic",
         );
         assert!(read.ok);
+    }
+
+    #[test]
+    fn page_authority_is_lost_during_native_confirmation() {
+        let (mut live, _, binding) = setup();
+        let ticket = live.clone();
+        let click = request(&binding, BrowserToolName::Click, Some("#go"), None, None);
+        assert!(ticket.accepts(&click));
+        live.rotate_page(7);
+        assert!(!live.accepts(&click));
+        let mut old = ticket.clone();
+        old.takeover(7);
+        old.resume(7).unwrap();
+        assert!(!old.accepts(&click));
+        live.close(7);
+        live.bind(7, Some("session-a"));
+        assert!(!live.accepts(&click));
     }
 
     #[test]

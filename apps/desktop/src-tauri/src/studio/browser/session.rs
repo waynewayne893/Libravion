@@ -12,7 +12,7 @@ pub struct PanelSession {
     pub control: BrowserControl,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct BrowserHost {
     panels: HashMap<u32, PanelSession>,
     next_token: u64,
@@ -86,6 +86,11 @@ impl BrowserHost {
         panel.control = BrowserControl::Agent;
         panel.epoch = panel.epoch.saturating_add(1);
         Ok(panel.binding(panel_id))
+    }
+
+    pub fn accepts(&self, req: &super::types::BrowserToolRequest) -> bool {
+        self.matches(req.panel_id, &req.session_id, &req.page_id, req.generation, req.epoch)
+            .is_ok_and(|b| super::policy::deny_code(b.control, req.tool).is_none())
     }
 
     pub fn matches(

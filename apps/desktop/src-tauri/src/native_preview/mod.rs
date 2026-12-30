@@ -1357,6 +1357,8 @@ struct Connection {
     hello: AcpInitialize,
     catalog: Option<AcpConfigCatalog>,
     auth_state: PreviewAuthState,
+    // Display-only auth/status from this process. Never grant send or billing permissions.
+    login_at_connect: Option<bool>,
     runtime_id: String,
     cwd: String,
     present: BTreeSet<String>,
@@ -2568,7 +2570,7 @@ impl Host {
             let mut hello = hello;
             hello.auth_methods.retain(|id| id == "oauth-personal");
             return Ok(Connection {
-                client, job, agy_lock, hello, runtime_id, cwd, auth_state, catalog: None,
+                client, job, agy_lock, hello, runtime_id, cwd, auth_state, login_at_connect: None, catalog: None,
                 present: BTreeSet::new(), open: BTreeSet::new(), minimax_proofs: BTreeMap::new(),
                 blocked: false, block_reason: None,
             });
@@ -2619,6 +2621,7 @@ impl Host {
             hello,
             catalog,
             auth_state,
+            login_at_connect: None,
             runtime_id,
             cwd,
             present,
@@ -4404,6 +4407,7 @@ impl Host {
             "transport": conn.map(|c| c.client.transport().stream_id().to_owned()),
             "hello": conn.map(|c| c.hello.clone()),
             "catalog": conn.and_then(|c| c.catalog.as_ref()),
+            "loginAtConnect": conn.filter(|_| !blocked).and_then(|c| c.login_at_connect),
             "authState": conn.map(|c| c.auth_state).unwrap_or(PreviewAuthState::Unknown),
             "jobActive": conn.and_then(|c| c.active().ok()),
             "connecting": inner.connecting.contains(key),

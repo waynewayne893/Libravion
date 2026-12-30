@@ -165,6 +165,11 @@ impl Host {
             hello,
             catalog,
             auth_state,
+            login_at_connect: match auth {
+                AcpAuthStatus::Authenticated if !needs_login && auth_state != PreviewAuthState::NeedsLogin => Some(true),
+                AcpAuthStatus::Unauthenticated => Some(false),
+                _ => None,
+            },
             runtime_id,
             cwd,
             present,
@@ -446,6 +451,24 @@ mod tests {
             read eof"#);
         let mut conn = synthetic(&host, &script, Duration::from_secs(2)).unwrap();
         assert_eq!(conn.auth_state, PreviewAuthState::NeedsLogin);
+        assert_eq!(conn.login_at_connect, Some(false));
+        assert!(conn.catalog.is_none() && conn.present.is_empty());
+        assert!(host.stop_connection(AGENT.key(), &mut conn));
+    }
+
+    #[test]
+    fn signed_in_without_close_reports_login_but_does_not_create_a_probe_session() {
+        let (_data, host) = isolated();
+        let script = GOOD.replace(
+            r#""version":"1.6.4"}}"#,
+            r#""version":"1.6.4"},"agentCapabilities":{"auth":{"status":{}},"sessionCapabilities":{}}}"#,
+        ).replace("read eof", r#"read status
+            case "$status" in *auth/status*) ;; *) exit 2 ;; esac
+            printf '%s\n' '{"jsonrpc":"2.0","id":2,"result":{"state":"authenticated","account":{"email":"private@example.invalid"}}}'
+            read eof"#);
+        let mut conn = synthetic(&host, &script, Duration::from_secs(2)).unwrap();
+        assert_eq!(conn.auth_state, PreviewAuthState::Unknown);
+        assert_eq!(conn.login_at_connect, Some(true));
         assert!(conn.catalog.is_none() && conn.present.is_empty());
         assert!(host.stop_connection(AGENT.key(), &mut conn));
     }

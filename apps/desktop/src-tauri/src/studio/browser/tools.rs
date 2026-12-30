@@ -11,7 +11,9 @@ pub trait Confirmer {
     fn confirm(&mut self, title: &str, body: &str) -> bool;
 }
 
+#[cfg(test)]
 pub struct AllowConfirm;
+#[cfg(test)]
 impl Confirmer for AllowConfirm {
     fn confirm(&mut self, _title: &str, _body: &str) -> bool {
         true
@@ -99,7 +101,7 @@ where
                 request.selector.clone().unwrap_or_default(),
                 request.text.clone().unwrap_or_default()
             ),
-            _ => request.selector.clone().unwrap_or_default(),
+            _ => format!("点击 {}", request.selector.as_deref().unwrap_or_default()),
         };
         if !confirmer.confirm("确认浏览器操作", &confirm_prompt(request.tool, &detail)) {
             return fail(binding, permission, "confirm_cancelled", driver_name);

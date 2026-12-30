@@ -78,7 +78,7 @@ test('Browser keeps panel binding and exposes pause, takeover and explicit resum
   await tick()
   assert.equal(calls.some(([, args]) => args.action === 'pause' && args.session === 'panel-3'), true)
   assert.equal(calls.some(([, args]) => args.action === 'resume' && args.id === 3), true)
-  tree.unmount()
+  await act(async () => tree.unmount())
 })
 
 function listen(server) {
@@ -185,4 +185,59 @@ test('local synthetic pages support read, click, input and navigate', async (t) 
     t.diagnostic(String(error))
     throw error
   }
+})
+
+test('read and draft require user actions, and a reply cannot bypass takeover or choose a different binding', async () => {
+  const calls = []
+  const drafts = []
+  const binding = { sessionId: 'panel-4', panelId: 4, pageId: 'page-9', generation: 2, epoch: 5, control: 'agent' }
+  const snapshot = { url: 'https://example.org/', title: 'Example', text: 'Synthetic content',
+    elements: [{ id: 'go', tag: 'button', text: 'Next', value: null, href: null }] }
+  globalThis.__TAURI_INTERNALS__ = {
+    async invoke(_, args) {
+      calls.push(args)
+      if (args.action === 'status') { binding.sessionId = args.session; return JSON.stringify(binding) }
+      if (args.action === 'tool') return JSON.stringify({ ok: true, binding, snapshot })
+      if (args.action === 'focus') Object.assign(binding, { control: 'human', epoch: 6 })
+      return ''
+    },
+  }
+  let tree
+  const show = reply => React.createElement(Browser, {
+    panel: { id: 4, title: '浏览器', kind: 'web', project: null },
+    reference: (...args) => drafts.push(args), scope: 'session:sample', reply,
+  })
+  await act(async () => { tree = TestRenderer.create(show()) })
+  const root = tree.root
+  const click = async label => {
+    await act(async () => { buttonByText(root, label).props.onClick() })
+    await tick()
+  }
+  await act(async () => { root.findByType('form').props.onSubmit({ preventDefault() {} }) })
+  await tick()
+  await click('读取网页')
+  assert.equal(drafts.length, 0)
+  await click('引用正文并请求下一步')
+  assert.match(drafts[0][1], /Synthetic content/)
+  assert.match(drafts[0][1], /#go/)
+  const step = { page: 'page-9:2:5', tool: 'click', selector: '#go' }
+  for (const patch of [{ page: 'page-9:2:4' }, { selector: 'button' }, { sessionId: 'other' }, { tool: 'resume' }]) {
+    await act(async () => tree.update(show(JSON.stringify({ ...step, ...patch }))))
+    assert.doesNotMatch(textOf(root), /核对这一步/)
+  }
+  await act(async () => tree.update(show(JSON.stringify(step))))
+  assert.match(textOf(root), /核对这一步/)
+  assert.deepEqual(calls.filter(c => c.action === 'tool').map(c => c.tool), ['read'])
+  await click('核对这一步')
+  const clickRequest = calls.at(-1)
+  assert.equal(clickRequest.tool, 'click')
+  assert.equal(clickRequest.page, binding.pageId)
+  assert.equal(clickRequest.epoch, 5)
+  assert.match(clickRequest.session, /^web-/)
+  await click('接管窗口')
+  await click('读取网页')
+  assert.doesNotMatch(textOf(root), /核对这一步/)
+  await act(async () => tree.update(React.cloneElement(show(), { scope: 'different' })))
+  assert.doesNotMatch(textOf(root), /Synthetic content/)
+  await act(async () => tree.unmount())
 })
