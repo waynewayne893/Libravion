@@ -1,0 +1,366 @@
+// Daily situations, run end to end in a real browser.
+//
+// Two of the ten situations in the delivery goal can be run against the
+// fixture, and this script runs them:
+//
+//   1. Reading a formula and taking it away. The formula has to be laid
+//      out on the screen, the TeX source must not reach the reader, and
+//      what is copied has to be the source of the formula — the glyphs of
+//      a laid out formula cannot be pasted into anything.
+//   2. Working in more than one project. The workspace follows the
+//      project that is opened, and the place a reader stopped at stays
+//      with its session: it is neither lost nor handed to another one.
+//
+//   node harness/daily-scenarios.mjs --out ../../reports/daily-scenarios
+//
+// Every check is a number or a string read from the rendered page, never
+// an opinion.
+
+import { createRequire } from 'node:module'
+import { spawn } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import assert from 'node:assert/strict'
+
+const require = createRequire(import.meta.url)
+require('../scripts/viteWindowsGuard.cjs')
+const { createServer } = await import('vite')
+
+const desktopRoot = fileURLToPath(new URL('../', import.meta.url))
+const args = process.argv.slice(2)
+const outFlag = args.indexOf('--out')
+const outDir = outFlag >= 0 && args[outFlag + 1]
+  ? path.resolve(args[outFlag + 1])
+  : mkdtempSync(path.join(tmpdir(), 'libravion-daily-scenarios-'))
+
+function findBrowser() {
+  if (process.env.LIBRAVION_CHECK_BROWSER && existsSync(process.env.LIBRAVION_CHECK_BROWSER)) {
+    return process.env.LIBRAVION_CHECK_BROWSER
+  }
+  const candidates = [
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    '/Applications/Chromium.app/Contents/MacOS/Chromium',
+    '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+    'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+    'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+    '/usr/bin/google-chrome',
+    '/usr/bin/chromium',
+  ]
+  const found = candidates.find(p => existsSync(p))
+  if (!found) throw new Error('No Chromium/Chrome/Edge browser found; set LIBRAVION_CHECK_BROWSER')
+  return found
+}
+
+const sleep = ms => new Promise(r => setTimeout(r, ms))
+
+class Cdp {
+  constructor(ws) {
+    this.ws = ws
+    this.next = 1
+    this.pending = new Map()
+    ws.onmessage = ev => {
+      const msg = JSON.parse(String(ev.data))
+      if (msg.id && this.pending.has(msg.id)) {
+        const { resolve, reject } = this.pending.get(msg.id)
+        this.pending.delete(msg.id)
+        if (msg.error) reject(new Error(msg.error.message))
+        else resolve(msg.result)
+      }
+    }
+  }
+  static async connect(url) {
+    const ws = new WebSocket(url)
+    await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject })
+    return new Cdp(ws)
+  }
+  send(method, params = {}, sessionId) {
+    const id = this.next++
+    const payload = { id, method, params }
+    if (sessionId) payload.sessionId = sessionId
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, { resolve, reject })
+      this.ws.send(JSON.stringify(payload))
+    })
+  }
+}
+
+async function launchBrowser() {
+  const browserPath = findBrowser()
+  const profile = mkdtempSync(path.join(tmpdir(), 'libravion-daily-scenarios-'))
+  const child = spawn(browserPath, [
+    '--headless=new', '--remote-debugging-port=0', '--user-data-dir=' + profile,
+    '--no-first-run', '--no-default-browser-check', '--disable-extensions',
+    '--disable-background-networking', '--force-device-scale-factor=1',
+    '--window-size=1440,900', 'about:blank',
+  ], { stdio: 'ignore' })
+  const portFile = path.join(profile, 'DevToolsActivePort')
+  for (let i = 0; i < 150 && !existsSync(portFile); i++) await sleep(100)
+  if (!existsSync(portFile)) throw new Error('Browser did not open DevTools port')
+  let lines = []
+  for (let i = 0; i < 50; i++) {
+    lines = readFileSync(portFile, 'utf8').split(/\r?\n/)
+    if (lines.length >= 2 && lines[1]) break
+    await sleep(100)
+  }
+  const client = await Cdp.connect('ws://127.0.0.1:' + lines[0] + lines[1])
+  const stop = () => {
+    try { client.ws.close() } catch {}
+    child.kill()
+    for (let i = 0; i < 50 && existsSync(profile); i++) {
+      try { rmSync(profile, { recursive: true, force: true, maxRetries: 3 }) } catch {}
+    }
+  }
+  return { client, stop }
+}
+
+// The probes run in the page. They are written as lines and joined, so that
+// they stay readable and stay valid JavaScript.
+const FORMULA_PROBE = [
+  '(() => {',
+  '  const body = [...document.querySelectorAll(".alpha2-message-body")].find(b => b.querySelector(".katex"));',
+  '  if (!body) return { found: false };',
+  '  const text = body.innerText || "";',
+  '  const annotation = body.querySelector(".katex-mathml annotation");',
+  '  const mathText = [...body.querySelectorAll(".katex")].map(k => k.innerText || "").join("");',
+  '  const glyphs = new Set();',
+  '  for (const ch of mathText) { const code = ch.codePointAt(0); if (code > 0x2000) glyphs.add(code); }',
+  '  return {',
+  '    found: true,',
+  '    laidOut: body.querySelectorAll(".katex").length,',
+  '    dollars: (text.match(/\\$/g) || []).length,',
+  '    sourceLeft: text.includes("\\\\hat{\\\\beta}"),',
+  '    sourceWords: ["hat", "top", "frac", "sum"].filter(word => text.includes(word)),',
+  '    mathmlSource: annotation ? annotation.textContent : null,',
+  '    glyphs: [...glyphs],',
+  '    text: text.slice(0, 120),',
+  '  };',
+  '})()',
+].join('\n')
+
+const FOCUS_PROBE = [
+  '(() => {',
+  '  const body = [...document.querySelectorAll(".alpha2-message-body")].find(b => b.querySelector(".katex"));',
+  '  const message = body ? body.closest(".alpha2-message") : null;',
+  '  const button = message ? message.querySelector(".alpha2-message-copy") : null;',
+  '  if (button) button.focus();',
+  '  return { button: !!button, focused: !!button && document.activeElement === button };',
+  '})()',
+].join('\n')
+
+const COPY_LABEL_PROBE = [
+  '(() => {',
+  '  const body = [...document.querySelectorAll(".alpha2-message-body")].find(b => b.querySelector(".katex"));',
+  '  const message = body ? body.closest(".alpha2-message") : null;',
+  '  const button = message ? message.querySelector(".alpha2-message-copy") : null;',
+  '  return { label: button ? button.getAttribute("aria-label") : null };',
+  '})()',
+].join('\n')
+
+const READ_SURFACE_PROBE = [
+  '(() => {',
+  '  const pane = document.querySelector(".alpha2-stream");',
+  '  if (!pane) return { found: false };',
+  '  const base = pane.getBoundingClientRect().top - pane.scrollTop;',
+  '  const rows = [...pane.querySelectorAll("[data-message-id]")]',
+  '    .map(el => ({ id: el.getAttribute("data-message-id") || "", top: el.getBoundingClientRect().top - base }))',
+  '    .filter(row => row.id);',
+  '  let chosen = null;',
+  '  for (const row of rows) { if (row.top <= pane.scrollTop) chosen = row; else break; }',
+  '  if (!chosen && rows.length) chosen = rows[0];',
+  '  let stored = null;',
+  '  try {',
+  '    const raw = localStorage.getItem("libravion.reading.position.v1");',
+  '    const parsed = raw ? JSON.parse(raw) : {};',
+  '    const keys = Object.keys(parsed);',
+  '    stored = keys.length ? parsed[keys[0]] : null;',
+  '  } catch (error) { stored = null; }',
+  '  return {',
+  '    found: true,',
+  '    top: Math.round(pane.scrollTop),',
+  '    atBottom: pane.scrollHeight - pane.scrollTop - pane.clientHeight < 64,',
+  '    anchorId: chosen ? chosen.id : null,',
+  '    offset: chosen ? Math.round(pane.scrollTop - chosen.top) : null,',
+  '    stored,',
+  '  };',
+  '})()',
+].join('\n')
+
+mkdirSync(outDir, { recursive: true })
+const server = await createServer({
+  root: desktopRoot,
+  configLoader: 'native',
+  logLevel: 'error',
+  server: { host: '127.0.0.1', port: 0, strictPort: false, hmr: false, watch: null },
+})
+await server.listen()
+const origin = 'http://127.0.0.1:' + server.httpServer.address().port
+const { client, stop } = await launchBrowser()
+const report = {
+  generatedAt: new Date().toISOString(),
+  engine: 'Chromium headless (CDP); NOT WKWebView, NOT WebView2',
+  browser: (await client.send('Browser.getVersion')).product,
+  node: process.version,
+  platform: process.platform,
+  checks: {},
+  screenshots: [],
+}
+
+try {
+  const { targetId } = await client.send('Target.createTarget', { url: 'about:blank' })
+  const { sessionId } = await client.send('Target.attachToTarget', { targetId, flatten: true })
+  const send = (m, p) => client.send(m, p, sessionId)
+  await send('Page.enable')
+  await send('Runtime.enable')
+  await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false })
+  // The clipboard is read back, so the browser has to hand it over.
+  await client.send('Browser.grantPermissions', {
+    origin,
+    permissions: ['clipboardReadWrite', 'clipboardSanitizedWrite'],
+  })
+
+  const evalJson = async expr => {
+    const res = await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true })
+    if (res.exceptionDetails) throw new Error('Eval failed: ' + JSON.stringify(res.exceptionDetails))
+    return res.result.value
+  }
+  const waitForSelector = async (selector, label) => {
+    for (let i = 0; i < 80; i++) {
+      try {
+        if (await evalJson('Boolean(document.querySelector(' + JSON.stringify(selector) + '))')) return true
+      } catch (err) {
+        if (!String(err).includes('navigated or closed')) throw err
+      }
+      await sleep(150)
+    }
+    throw new Error('the surface never appeared: ' + label)
+  }
+  const snap = async name => {
+    const { data } = await send('Page.captureScreenshot', { format: 'png' })
+    writeFileSync(path.join(outDir, name + '.png'), Buffer.from(data, 'base64'))
+    report.screenshots.push(name + '.png')
+  }
+  const pressEnter = async () => {
+    const base = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13, modifiers: 0 }
+    await send('Input.dispatchKeyEvent', { type: 'keyDown', ...base, text: '\r' })
+    await send('Input.dispatchKeyEvent', { type: 'keyUp', ...base })
+    await sleep(200)
+  }
+  const clickRow = (selector, text) => evalJson([
+    '(() => {',
+    '  const row = [...document.querySelectorAll(' + JSON.stringify(selector) + ')].find(x => (x.textContent || "").includes(' + JSON.stringify(text) + '));',
+    '  if (row) row.click();',
+    '  return !!row;',
+    '})()',
+  ].join('\n'))
+
+  // ---- 1. Reading a formula and taking it away ---------------------------
+  await send('Page.navigate', { url: origin + '/harness/index.html?math=1&view=session' })
+  await waitForSelector('.alpha2-message-body .katex', 'a formula')
+  await sleep(900)
+
+  const formula = await evalJson(FORMULA_PROBE)
+  await snap('01-formula-on-screen')
+
+  // The copy button of the answer that carries the formula. The clipboard
+  // wants a real gesture, so the button is focused and Enter is pressed —
+  // a synthetic click would be refused and the check would prove nothing.
+  const focused = await evalJson(FOCUS_PROBE)
+  await pressEnter()
+  await sleep(700)
+  const copied = await evalJson(COPY_LABEL_PROBE)
+  const clipboard = await evalJson('(async () => { try { return { ok: true, text: await navigator.clipboard.readText() }; } catch (error) { return { ok: false, error: String(error) }; } })()')
+  await snap('02-formula-copied')
+
+  report.checks.formula = {
+    formula,
+    focused,
+    copied,
+    clipboard: { ok: clipboard.ok, length: clipboard.text ? clipboard.text.length : 0, text: clipboard.text ? clipboard.text.slice(0, 200) : null },
+  }
+  console.log('formula', JSON.stringify(report.checks.formula))
+
+  assert.equal(formula.found, true, 'an answer with a formula is there')
+  assert.ok(formula.laidOut > 0, 'the formula is laid out')
+  assert.equal(formula.dollars, 0, 'no dollar sign reaches the reader')
+  assert.equal(formula.sourceLeft, false, 'the TeX source does not reach the reader')
+  assert.deepEqual(formula.sourceWords, [], 'no TeX command reaches the reader')
+  assert.ok(formula.mathmlSource && formula.mathmlSource.includes('hat'),
+    'the document keeps the source of the formula behind the glyphs')
+  assert.equal(focused.focused, true, 'the copy button of that answer takes the keyboard')
+  assert.equal(copied.label, '已复制这条回复', 'copying says so')
+  assert.equal(clipboard.ok, true, 'the clipboard can be read back')
+  assert.ok(clipboard.text.includes('\\hat{\\beta} = (X^\\top X)^{-1} X^\\top y'),
+    'what is taken away is the source of the formula')
+  assert.ok(clipboard.text.includes('\\sum_{i=1}^{n} (y_i - \\hat{y}_i)^2'),
+    'the second formula is taken away as its source too')
+  const glyphs = new Set((formula.glyphs || []).map(code => String.fromCodePoint(code)))
+  for (const glyph of glyphs) {
+    assert.ok(!clipboard.text.includes(glyph),
+      'the glyphs of the laid out formula are not what is taken away')
+  }
+
+  // ---- 2. More than one project, and the place that belongs to a session
+  await send('Page.navigate', { url: origin + '/harness/index.html?view=session&turns=40' })
+  await waitForSelector('.alpha2-stream', 'a long conversation')
+  await sleep(1500)
+  await evalJson([
+    '(() => {',
+    '  const pane = document.querySelector(".alpha2-stream");',
+    '  if (!pane) return false;',
+    '  const room = Math.max(0, pane.scrollHeight - pane.clientHeight);',
+    '  pane.scrollTop = Math.floor(room / 2);',
+    '  return true;',
+    '})()',
+  ].join('\n'))
+  // A scroll event is delivered with a painted frame.
+  await send('Page.captureScreenshot', { format: 'png' })
+  await sleep(500)
+  const reading = await evalJson(READ_SURFACE_PROBE)
+
+  // The other project. The workspace follows it.
+  const opened = await clickRow('.alpha2-project-row', 'Q1')
+  await sleep(1400)
+  const otherProject = JSON.parse(await evalJson([
+    'JSON.stringify({',
+    '  hostProject: localStorage.getItem("libravion.harness.project"),',
+    '  conversationOpen: !!document.querySelector(".alpha2-stream"),',
+    '  projectRows: [...document.querySelectorAll(".alpha2-project-row")].map(x => (x.textContent || "").trim()),',
+    '})',
+  ].join('\n')))
+
+  // Back to the first project, and to the same conversation.
+  await clickRow('.alpha2-project-row', 'Libravion')
+  await sleep(1400)
+  await clickRow('.session-leaf button, .alpha2-session-row', '梳理 Alpha.2')
+  await waitForSelector('.alpha2-stream', 'the conversation again')
+  await sleep(1600)
+  const back = await evalJson(READ_SURFACE_PROBE)
+  await snap('03-project-and-reading-place')
+
+  report.checks.projects = { reading, opened, otherProject, back }
+  console.log('projects', JSON.stringify(report.checks.projects))
+
+  assert.equal(opened, true, 'the other project is on screen')
+  assert.equal(otherProject.hostProject, '2', 'the workspace is on the other project')
+  assert.equal(otherProject.conversationOpen, false, 'the conversation is not open there')
+  assert.equal(back.found, true, 'the conversation came back')
+  assert.equal(back.anchorId, reading.anchorId,
+    'the place of the reader is still the same message (' + back.anchorId + ' vs ' + reading.anchorId + ')')
+  assert.ok(Math.abs(back.offset - reading.offset) <= 2, 'the reader is at the same depth into it')
+  assert.equal(back.atBottom, false, 'it did not jump to the newest message')
+  assert.ok(back.stored && back.stored.anchorId === reading.anchorId,
+    'the place that is written down is the same message')
+
+  writeFileSync(path.join(outDir, 'daily-scenarios-report.json'), JSON.stringify(report, null, 2))
+  console.log('daily scenarios: ' + report.screenshots.length + ' screenshots, every check passed')
+} catch (error) {
+  writeFileSync(path.join(outDir, 'daily-scenarios-report.json'),
+    JSON.stringify(Object.assign({}, report, { error: String(error) }), null, 2))
+  console.error('daily scenarios: ' + String(error))
+  process.exitCode = 1
+} finally {
+  stop()
+  await server.close()
+}

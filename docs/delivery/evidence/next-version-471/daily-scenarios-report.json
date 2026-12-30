@@ -1,0 +1,92 @@
+{
+  "generatedAt": "2026-12-30T13:46:17.749Z",
+  "engine": "Chromium headless (CDP); NOT WKWebView, NOT WebView2",
+  "browser": "Chrome/159.0.8154.113",
+  "node": "v24.24.0",
+  "platform": "darwin",
+  "checks": {
+    "formula": {
+      "formula": {
+        "found": true,
+        "laidOut": 5,
+        "dollars": 0,
+        "sourceLeft": false,
+        "sourceWords": [],
+        "mathmlSource": "\\hat{\\beta} = (X^\\top X)^{-1} X^\\top y",
+        "glyphs": [
+          120573,
+          119883,
+          8868,
+          8722,
+          119910,
+          8203,
+          8721,
+          119894,
+          119899,
+          120582,
+          119868,
+          119895,
+          119898,
+          120574,
+          119911
+        ],
+        "text": "最小二乘的闭式解是 \n𝛽\n^\n=\n(\n𝑋\n⊤\n𝑋\n)\n−\n1\n𝑋\n⊤\n𝑦\nβ\n^\n\t​\n\n=(X\n⊤\nX)\n−1\nX\n⊤\ny，其中 \n𝑋\nX 是设计矩阵。\n\n𝛽\n^\n=\n(\n𝑋\n⊤\n𝑋\n)\n−\n1\n𝑋\n⊤\n𝑦\nβ\n^\n"
+      },
+      "focused": {
+        "button": true,
+        "focused": true
+      },
+      "copied": {
+        "label": "已复制这条回复"
+      },
+      "clipboard": {
+        "ok": true,
+        "length": 345,
+        "text": "最小二乘的闭式解是 $\\hat{\\beta} = (X^\\top X)^{-1} X^\\top y$，其中 $X$ 是设计矩阵。$\\hat{\\beta} = (X^\\top X)^{-1} X^\\top y$残差平方和记作 $\\sum_{i=1}^{n} (y_i - \\hat{y}_i)^2$。一条很长的公式，用来量它在窄窗口里会不会把会话记录撑破：$\\hat{\\beta} = \\left( X"
+      }
+    },
+    "projects": {
+      "reading": {
+        "found": true,
+        "top": 16369,
+        "atBottom": false,
+        "anchorId": "codex-assistant-200019",
+        "offset": 446,
+        "stored": {
+          "anchorId": "codex-assistant-200019",
+          "offset": 445.65625,
+          "top": 16369,
+          "atBottom": false
+        }
+      },
+      "opened": true,
+      "otherProject": {
+        "hostProject": "2",
+        "conversationOpen": false,
+        "projectRows": [
+          "独立会话",
+          "Libravion",
+          "Q1 个人研究笔记"
+        ]
+      },
+      "back": {
+        "found": true,
+        "top": 16369,
+        "atBottom": false,
+        "anchorId": "codex-assistant-200019",
+        "offset": 446,
+        "stored": {
+          "anchorId": "codex-assistant-200019",
+          "offset": 445.65625,
+          "top": 16369,
+          "atBottom": false
+        }
+      }
+    }
+  },
+  "screenshots": [
+    "01-formula-on-screen.png",
+    "02-formula-copied.png",
+    "03-project-and-reading-place.png"
+  ]
+}
