@@ -1,4 +1,4 @@
-# 0.3.0 收口的关键界面截图（head `e673479`）
+# 0.3.0 收口的关键界面截图
 
 全部来自实际运行界面的门禁，不是设计图。生成命令见 PR #85 正文。
 
@@ -11,7 +11,7 @@
 | `formula-dark-1440.png` | 公式排版 | ws03b 视觉矩阵 |
 | `workbench-home-dark-800.png` | 800×560 窄窗 | ws03b 视觉矩阵 |
 | `settings-general-light-1440.png` | 设置（浅色） | ws03b 视觉矩阵 |
-| `file-and-path-reference.png` | 放进对话的文件与路径：同一种引用形状 | 日用场景第 9 项 |
+| `file-and-path-reference.png` | 放进对话的文件与路径：同一种引用标题 | 日用场景第 9 项 |
 | `project-and-reading-place.png` | 多项目并行与阅读位置归属 | 日用场景第 3 项 |
 | `process-exit-in-view.png` | 进程退出时错误卡自己走进视野 | 日用场景第 6 项 |
 | `session-rename-archive.png` | 会话改名与归档恢复 | 日用场景第 16 项 |
