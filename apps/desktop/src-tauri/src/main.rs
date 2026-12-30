@@ -420,7 +420,16 @@ async fn desktop_environment(window: tauri::WebviewWindow) -> Ipc<Value> {
             .await
             .map_err(|_| "本机检查未完成".into())
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(windows)]
+    {
+        tauri::async_runtime::spawn_blocking(move || {
+            let roots = windows_runtime::IsolatedRoots::from_env()?;
+            Ok(windows_runtime::snapshot(&roots))
+        })
+        .await
+        .map_err(|_| "本机检查未完成".into())?
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
     { Ok(Value::Null) }
 }
 
@@ -902,6 +911,8 @@ fn main() {
             studio::browser_control,
             #[cfg(target_os = "macos")]
             studio::document_request,
+            #[cfg(target_os = "macos")]
+            studio::cloud_request,
             #[cfg(target_os = "macos")]
             mac_settings::open_preferences,
             #[cfg(target_os = "macos")]

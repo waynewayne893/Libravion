@@ -1,6 +1,7 @@
 //! Interactive workspaces are human initiated. No API for model-generated
 //! shell commands, arbitrary executable paths, environment or permission flags.
 mod browser;
+pub(crate) mod cloud;
 mod documents;
 use crate::{
     human_terminal::{
@@ -12,6 +13,7 @@ use crate::{
     Core, Ipc,
 };
 pub(crate) use browser::*;
+pub(crate) use cloud::*;
 pub(crate) use documents::*;
 use portable_pty::{CommandBuilder, MasterPty, PtySize};
 use serde::Deserialize;
@@ -222,7 +224,10 @@ fn program(tool: Tool, home: &Path) -> Ipc<(PathBuf, Vec<String>)> {
             };
             let (digest, p) = acp::verify_runtime(agent).map_err(|e| e.to_string())?;
             if tool == Remote
-                && mac_environment::antigravity::version_for_digest(&digest) != Some("1.6.5")
+                && !matches!(
+                    mac_environment::antigravity::version_for_digest(&digest),
+                    Some("1.6.5" | "1.6.6")
+                )
             {
                 return Err("当前版本未核验远程参数".into());
             }

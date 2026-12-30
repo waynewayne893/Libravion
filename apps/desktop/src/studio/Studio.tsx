@@ -20,6 +20,7 @@ import { ConsoleView, LAYOUT_EVENT } from './ConsoleView'
 import { Documents } from './Documents'
 import { Attachments } from './Attachments'
 import { Browser } from './Browser'
+import { CloudPanel } from './cloud'
 import { layout, movePanel, type Mode, type Launch, type Panel, type Tool } from './model'
 import { clampReference, clampWidth } from './interactions'
 import './studio.css'
@@ -58,24 +59,6 @@ export default function Studio({
   // never moves the running tab of another view.
   const [memory, setMemory] = useState<Record<Mode, number>>({ chat: 0, split: 0, terminal: 0 })
   const [cloud, setCloud] = useState(false)
-  const [repo, setRepo] = useState(() => {
-    try {
-      return localStorage.getItem('libravion.github.lastRepo') ?? ''
-    } catch {
-      return ''
-    }
-  })
-  useEffect(() => {
-    if (/^[\w.-]+\/[\w.-]+$/.test(repo))
-      try {
-        localStorage.setItem('libravion.github.lastRepo', repo)
-      } catch {}
-  }, [repo])
-  const [branch, setBranch] = useState('main')
-  const [task, setTask] = useState('')
-  const [space, setSpace] = useState('')
-  const [remote, setRemote] = useState('')
-  const [env, setEnv] = useState('')
   const [dsh, setDsh] = useState('')
   const [ssh, setSsh] = useState('')
   const [useProject, setProject] = useState(true)
@@ -465,108 +448,7 @@ export default function Studio({
           </div>
         </>
       ) : (
-        <>
-          <h3>云端会话</h3>
-          <p>通过官方 CLI 选择工作环境并提交。后台执行和恢复取决于供应商回执。此处不会自动重发。</p>
-          <div className="studio-row">
-            <input
-              value={env}
-              onChange={(e) => setEnv(e.target.value)}
-              placeholder="已保存的环境 ID（可选）"
-              aria-label="Codex Cloud 环境"
-            />
-            <button
-              tabIndex={0}
-              onClick={() => run('Codex Cloud', 'codex-cloud', { target: env, project: null })}
-            >
-              Codex Cloud
-            </button>
-          </div>
-          <div className="studio-row">
-            <input
-              value={remote}
-              onChange={(e) => setRemote(e.target.value)}
-              placeholder="远程项目 ID（可选）"
-              aria-label="Antigravity 项目"
-            />
-            <button
-              tabIndex={0}
-              onClick={() => run('Antigravity Remote', 'remote', { target: remote, project: null })}
-            >
-              Antigravity Remote
-            </button>
-          </div>
-          <div className="studio-row">
-            <input
-              placeholder="已有 Codespace 名称"
-              aria-label="Codespace 名称"
-              value={space}
-              onChange={(e) => setSpace(e.target.value)}
-            />
-            <button
-              tabIndex={0}
-              disabled={!space}
-              onClick={() => run('Codespaces', 'codespace', { target: space, project: null })}
-            >
-              连接 Codespace…
-            </button>
-          </div>
-          <p>连接可能唤醒已停止的实例并消耗额度，请先确认费用。</p>
-          <h3>GitHub</h3>
-          <div className="studio-row">
-            <input
-              placeholder="owner/repository"
-              aria-label="GitHub 仓库"
-              value={repo}
-              onChange={(e) => setRepo(e.target.value)}
-            />
-            <button
-              tabIndex={0}
-              disabled={!/^[\w.-]+\/[\w.-]+$/.test(repo)}
-              onClick={() => browse('https://github.com/' + repo)}
-            >
-              前往仓库
-            </button>
-          </div>
-          <div className="studio-row">
-            {buttons(
-              [
-                ['pr', 'PR'],
-                ['issues', 'Issue'],
-                ['runs', '后台任务与 CI'],
-              ],
-              { repo, project: null },
-            )}
-          </div>
-          <div className="studio-row">
-            <input aria-label="GitHub 分支" value={branch} onChange={(e) => setBranch(e.target.value)} />
-            <input
-              placeholder="工作流文件或运行编号"
-              aria-label="工作流或编号"
-              value={task}
-              onChange={(e) => setTask(e.target.value)}
-            />
-          </div>
-          <div className="studio-row">
-            <button
-              tabIndex={0}
-              disabled={!repo || (!task.endsWith('.yml') && !task.endsWith('.yaml'))}
-              onClick={() => run('提交 Actions', 'workflow', { repo, branch, target: task, project: null })}
-            >
-              提交工作流…
-            </button>
-            <button
-              tabIndex={0}
-              disabled={!repo || !/^\d+$/.test(task)}
-              onClick={() => run('运行日志', 'log', { repo, target: task, project: null })}
-            >
-              查看日志
-            </button>
-          </div>
-          <p>
-            仅提交已有的手动工作流，可能消耗 GitHub 额度。重新打开后可用仓库名查询任务，再按运行编号读取日志。
-          </p>
-        </>
+        <CloudPanel project={bound} launch={launch} reference={reference} />
       )}
     </div>
   )
