@@ -168,10 +168,12 @@ export default function Studio({
   useEffect(() => {
     if (previewOnly) return
     function requestLogin(e: Event) {
-      const agent = (e as CustomEvent).detail
+      const value = (e as CustomEvent).detail
+      const isolatedLogin = value?.isolatedLogin === true && value?.agent === 'minimax-code'
+      const agent = isolatedLogin ? value.agent : value
       if (!productAgentIds.includes(agent) || agent === 'deepseek-harness') return
       const title = AGENT_DISPLAY_NAMES[agent as keyof typeof AGENT_DISPLAY_NAMES]
-      launch(title + ' · 登录', { tool: agent, login: true, project: null })
+      launch(title + (isolatedLogin ? ' · 隔离登录' : ' · 登录'), { tool: agent, login: true, isolatedLogin, project: null })
       switchView('split')
     }
     window.addEventListener('libravion:login-cli', requestLogin)
