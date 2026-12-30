@@ -60,8 +60,12 @@ class Cdp {
     this.ws = ws
     this.next = 1
     this.pending = new Map()
+    this.listeners = new Map()
     ws.onmessage = ev => {
       const msg = JSON.parse(String(ev.data))
+      if (msg.method && this.listeners.has(msg.method)) {
+        for (const listener of this.listeners.get(msg.method)) listener(msg.params)
+      }
       if (msg.id && this.pending.has(msg.id)) {
         const { resolve, reject } = this.pending.get(msg.id)
         this.pending.delete(msg.id)
@@ -83,6 +87,10 @@ class Cdp {
       this.pending.set(id, { resolve, reject })
       this.ws.send(JSON.stringify(payload))
     })
+  }
+  on(method, listener) {
+    if (!this.listeners.has(method)) this.listeners.set(method, [])
+    this.listeners.get(method).push(listener)
   }
 }
 
@@ -696,6 +704,138 @@ try {
   assert.equal(confirmed, true, 'the person can confirm')
   assert.ok(stored.buttons.some(b => b.includes('申请领取')), 'the stored card offers its next step')
   assert.ok(stored.buttons.some(b => b.includes('查看传递文本')), 'the transfer text can be read')
+
+  // ---- 7. A file and a path, attached by hand ---------------------------
+  // Data analysis needs the file, and the project needs the path. Neither
+  // may reach the agent behind the person's back: the text is only sent
+  // when the message is sent, and a path is only a path.
+  await send('Page.navigate', { url: origin + '/harness/index.html?view=session&project=1' })
+  await waitForSelector('.alpha2-stream', 'a session')
+  await sleep(1500)
+  // The picker itself cannot open in a headless browser, so the wiring is
+  // checked: the control has to drive the file input, and that input has to
+  // be the one that takes text files.
+  const fileButton = await evalJson([
+    '(() => {',
+    '  const button = document.querySelector(".alpha2-context-file");',
+    '  const input = document.querySelector("input[type=file]");',
+    '  if (!button || !input) return { present: false };',
+    '  const original = HTMLInputElement.prototype.click;',
+    '  let driven = null;',
+    '  HTMLInputElement.prototype.click = function () { driven = this.getAttribute("type"); };',
+    '  button.click();',
+    '  HTMLInputElement.prototype.click = original;',
+    '  return { present: true, disabled: button.disabled, drives: driven, accept: input.getAttribute("accept") };',
+    '})()',
+  ].join('\n'))
+  await sleep(500)
+  const chose = await evalJson([
+    '(() => {',
+    '  const input = document.querySelector("input[type=file]");',
+    '  if (!input) return { chosen: false };',
+    '  const transfer = new DataTransfer();',
+    '  transfer.items.add(new File(["季度汇总,收入,1200\\n季度汇总,成本,800"], "summary.csv", { type: "text/csv" }));',
+    '  input.files = transfer.files;',
+    '  input.dispatchEvent(new Event("change", { bubbles: true }));',
+    '  return { chosen: true };',
+    '})()',
+  ].join('\n'))
+  await sleep(900)
+  const filePreview = await evalJson([
+    '(() => {',
+    '  const preview = document.querySelector(".alpha2-context-preview");',
+    '  if (!preview) return { present: false };',
+    '  return { present: true, text: (preview.innerText || "").trim() };',
+    '})()',
+  ].join('\n'))
+  const addedText = await evalJson([
+    '(() => {',
+    '  const b = [...document.querySelectorAll(".alpha2-context-actions button")].find(x => (x.textContent || "").includes("加入草稿"));',
+    '  if (!b) return false;',
+    '  b.click();',
+    '  return true;',
+    '})()',
+  ].join('\n'))
+  await sleep(600)
+  const draftAfterText = await evalJson('(() => { const f = document.querySelector("textarea.alpha2-composer-input"); return f ? f.value : "" })()')
+
+  const pathButton = await evalJson([
+    '(() => {',
+    '  const b = [...document.querySelectorAll(".alpha2-context-actions button")].find(x => (x.textContent || "").includes("引用项目路径"));',
+    '  if (b) b.click();',
+    '  return !!b;',
+    '})()',
+  ].join('\n'))
+  await sleep(500)
+  const pathNote = await evalJson([
+    '(() => {',
+    '  const preview = document.querySelector(".alpha2-context-preview");',
+    '  const field = document.querySelector("input[aria-label=\\"项目相对路径\\"]");',
+    '  if (!field) return { present: false };',
+    '  const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;',
+    '  setter.call(field, "docs/summary.csv");',
+    '  field.dispatchEvent(new Event("input", { bubbles: true }));',
+    '  return { present: true, note: preview ? (preview.innerText || "").trim() : null };',
+    '})()',
+  ].join('\n'))
+  const addedPath = await evalJson([
+    '(() => {',
+    '  const b = [...document.querySelectorAll(".alpha2-context-actions button")].find(x => (x.textContent || "").includes("加入草稿"));',
+    '  if (!b) return false;',
+    '  b.click();',
+    '  return true;',
+    '})()',
+  ].join('\n'))
+  await sleep(600)
+  const draftAfterPath = await evalJson('(() => { const f = document.querySelector("textarea.alpha2-composer-input"); return f ? f.value : "" })()')
+  await snap('09-file-and-path')
+
+  // A file that carries a credential is refused, and the page says why.
+  const refused = await evalJson([
+    '(() => {',
+    '  const input = document.querySelector("input[type=file]");',
+    '  if (!input) return null;',
+    '  const transfer = new DataTransfer();',
+    '  transfer.items.add(new File(["api_key = sk-not-a-real-key"], "notes.md", { type: "text/markdown" }));',
+    '  input.files = transfer.files;',
+    '  input.dispatchEvent(new Event("change", { bubbles: true }));',
+    '  return true;',
+    '})()',
+  ].join('\n'))
+  await sleep(900)
+  const refusal = await evalJson([
+    '(() => {',
+    '  const alert = document.querySelector(".alpha2-compose-hint.is-warning");',
+    '  return alert ? (alert.textContent || "").trim() : null;',
+    '})()',
+  ].join('\n'))
+
+  report.checks.attachment = {
+    fileButton, chose, filePreview, addedText, draftAfterText,
+    pathButton, pathNote, addedPath, draftAfterPath, refused, refusal,
+  }
+  console.log('attachment', JSON.stringify(report.checks.attachment))
+
+  assert.equal(fileButton.present, true, 'the file control is on screen')
+  assert.equal(fileButton.disabled, false, 'the file control can be used')
+  assert.equal(fileButton.drives, 'file', 'the control opens the file picker')
+  assert.ok((fileButton.accept || '').includes('.md'), 'the picker takes text files')
+  assert.equal(chose.chosen, true, 'a file is chosen')
+  assert.equal(filePreview.present, true, 'the file is previewed')
+  assert.ok((filePreview.text || '').includes('summary.csv'), 'the preview names the file')
+  assert.ok((filePreview.text || '').includes('加入草稿不会发送'), 'the preview says the text waits for the message')
+  assert.equal(addedText, true, 'the file can be added to the draft')
+  assert.ok(draftAfterText.includes('文件文本：summary.csv'), 'the draft carries the file text')
+  assert.ok(draftAfterText.includes('季度汇总,收入,1200'), 'the draft carries what the file said')
+  assert.equal(pathButton, true, 'the project path control is on screen')
+  assert.equal(pathNote.present, true, 'the path field is on screen')
+  assert.ok((pathNote.note || '').includes('只加入相对路径，不会打开或发送文件内容'),
+    'the page says a path is only a path')
+  assert.equal(addedPath, true, 'the path can be added to the draft')
+  assert.ok(draftAfterPath.includes('项目文件路径（未附内容）：docs/summary.csv'),
+    'the draft carries the relative path and nothing else')
+  assert.equal(refused, true, 'a file can be offered')
+  assert.ok((refusal || '').includes('凭据'), 'a file that carries a credential is refused')
 
   writeFileSync(path.join(outDir, 'daily-scenarios-report.json'), JSON.stringify(report, null, 2))
   console.log('daily scenarios: ' + report.screenshots.length + ' screenshots, every check passed')

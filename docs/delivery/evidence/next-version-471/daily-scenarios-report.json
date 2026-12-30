@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-30T15:51:09.964Z",
+  "generatedAt": "2026-12-30T16:03:26.730Z",
   "engine": "Chromium headless (CDP); NOT WKWebView, NOT WebView2",
   "browser": "Chrome/159.0.8154.113",
   "node": "v24.24.0",
@@ -188,6 +188,32 @@
         ],
         "text": "核对布局 · 待领取\n任务编号 cccccccccccccccccccccccccccccccc · 创建于 2023年11月14日 14:13:20\nhttps://github.com/example/demo/issues/42 · 版本 1 · 第 1 次 · 截止 2023年11月14日 15:13:20\n\n发起人 @alice · 当前接收人 @bob · 本地记录身份 @bob\n\n固定输入 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n\n目标 检查菜单\n\n验收 提供证据\n\n边界 离线\n\n最初下一步 核对宽度\n\n内容摘要 eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\n重新核对本地状态\n申请领取\n查看传递文本"
       }
+    },
+    "attachment": {
+      "fileButton": {
+        "present": true,
+        "disabled": false,
+        "drives": "file",
+        "accept": ".txt,.md,.csv,.json,.yaml,.yml,.log"
+      },
+      "chose": {
+        "chosen": true
+      },
+      "filePreview": {
+        "present": true,
+        "text": "接收方：Codex · 梳理 Alpha.2 统一工作台边界\nsummary.csv · 加入草稿不会发送；点击发送后，文本将随消息发送并保存在对话记录。\n季度汇总,收入,1200\n季度汇总,成本,800\n加入草稿\n取消"
+      },
+      "addedText": true,
+      "draftAfterText": "文件文本：summary.csv\n季度汇总,收入,1200\n季度汇总,成本,800",
+      "pathButton": true,
+      "pathNote": {
+        "present": true,
+        "note": "接收方：Codex · 梳理 Alpha.2 统一工作台边界\nLibravion · 只加入相对路径，不会打开或发送文件内容。\n加入草稿\n取消"
+      },
+      "addedPath": true,
+      "draftAfterPath": "文件文本：summary.csv\n季度汇总,收入,1200\n季度汇总,成本,800\n\n项目文件路径（未附内容）：docs/summary.csv",
+      "refused": true,
+      "refusal": "文件疑似包含凭据或内部指令，请移除后再添加。"
     }
   },
   "screenshots": [
@@ -198,6 +224,7 @@
     "05-stop-cancelled.png",
     "06-process-exit-in-view.png",
     "07-resource-library.png",
-    "08-task-relay.png"
+    "08-task-relay.png",
+    "09-file-and-path.png"
   ]
 }
