@@ -339,6 +339,48 @@ try {
     'the closed one says why it is closed')
   await snap('launcher-shared-agent-state')
 
+  // ---- the cloud receipts each say their own state ----------------------
+  const opened = await evalJson([
+    '(() => {',
+    '  const cloud = [...document.querySelectorAll("button")].find(b => (b.innerText || "").trim() === "云端");',
+    '  if (!cloud) return { opened: false };',
+    '  cloud.click();',
+    '  return { opened: true };',
+    '})()',
+  ].join('\n'))
+  await sleep(1500)
+  const receipts = await evalJson([
+    '(() => {',
+    '  const items = [...document.querySelectorAll(".studio-cloud-item")];',
+    '  return items.map(item => {',
+    '    const badge = item.querySelector(".studio-cloud-badge[data-status]");',
+    '    const source = item.querySelector(".studio-cloud-source");',
+    '    return {',
+    '      status: badge ? badge.getAttribute("data-status") : null,',
+    '      label: badge ? (badge.textContent || "").trim() : null,',
+    '      source: source ? source.getAttribute("data-source") : null,',
+    '      locked: item.classList.contains("locked"),',
+    '      text: (item.innerText || "").slice(0, 120),',
+    '    };',
+    '  });',
+    '})()',
+  ].join('\n'))
+  report.checks['cloud.receipts'] = { opened: opened.opened, receipts }
+  assert.equal(opened.opened, true, 'the cloud view opens')
+  assert.equal(receipts.length, 6, 'every receipt is on screen')
+  const byStatus = Object.fromEntries(receipts.map(receipt => [receipt.status, receipt]))
+  assert.equal(byStatus.accepted.label, '已受理', 'an accepted receipt says so')
+  assert.equal(byStatus.running.label, '运行中', 'a running receipt says so')
+  assert.equal(byStatus.succeeded.label, '已完成', 'a finished receipt says so')
+  assert.equal(byStatus.submission_outcome_unknown.label, '提交结果未知（防重发已锁定）',
+    'an unknown outcome is not a finished run')
+  assert.equal(byStatus.failed.label, '失败', 'a failed receipt says so')
+  assert.equal(byStatus.permission_denied.label, '权限不足', 'a denied receipt says so')
+  assert.equal(byStatus.submission_outcome_unknown.locked, true, 'the unknown one cannot be sent again')
+  assert.ok(receipts.every(receipt => receipt.source === 'local_receipt_store'),
+    'every receipt says where it came from')
+  await snap('cloud-receipt-states')
+
   // ---- 1. every file type the workspace claims to open --------------------
   const previews = {}
   for (const fixture of fixtures) {

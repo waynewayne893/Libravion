@@ -67,6 +67,49 @@ window.__TAURI_INTERNALS__ = {
   async invoke(cmd, args) {
     const options = args || {}
     calls.push({ cmd, args: JSON.parse(JSON.stringify(options)) })
+    if (cmd === 'cloud_request') {
+      const action = options.action || {}
+      const receipt = (id, status, extra) => ({
+        receiptId: id,
+        idempotencyKey: 'key-' + id,
+        provider: 'github-actions',
+        projectId: 1,
+        repository: 'example/demo',
+        environment: 'github-actions',
+        nativeTaskId: 'run-' + id,
+        workflowOrTarget: '发布',
+        branch: 'main',
+        commitSha: null,
+        prNumber: null,
+        status,
+        statusDetail: '合成回执 · ' + status,
+        evidenceSource: 'local_receipt_store',
+        webUrl: null,
+        billableAuthorized: false,
+        resubmitBlocked: false,
+        recoveredAfterExit: false,
+        createdAtMs: 1700000000000,
+        updatedAtMs: 1700000000000,
+        lastQueriedAtMs: null,
+        ...(extra || {}),
+      })
+      const receipts = [
+        receipt('r-accepted', 'accepted'),
+        receipt('r-running', 'running'),
+        receipt('r-succeeded', 'succeeded'),
+        receipt('r-unknown', 'submission_outcome_unknown', { resubmitBlocked: true }),
+        receipt('r-failed', 'failed'),
+        receipt('r-denied', 'permission_denied'),
+      ]
+      if (action.op === 'recoverSession') {
+        return {
+          payload: { recoveredCount: 1, blockedReceipts: [receipts[3]], receipts },
+          notice: '重启后恢复了一条回执。',
+          evidenceSource: 'local_receipt_store',
+        }
+      }
+      return { payload: receipts, notice: '', evidenceSource: 'local_receipt_store' }
+    }
     if (cmd === 'launch_console') {
       nextSession += 1
       const id = 'S' + nextSession
