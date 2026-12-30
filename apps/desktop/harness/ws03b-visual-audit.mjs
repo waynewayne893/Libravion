@@ -739,6 +739,21 @@ try {
     (report.checks.everydayPath.after.lastText || '').includes('这是 Alpha.2 统一工作台返回的示例回复。'),
     'the answer on screen is the answer that was sent')
 
+  // The interface comes back after a restart: the session that was open is
+  // the session that opens again.
+  await setSize(1440, 900)
+  await send('Page.navigate', { url: origin + '/harness/index.html?view=session' })
+  await waitForSelector('.alpha2-stream', 'session')
+  await sleep(1200)
+  const beforeRestart = await evalJson(`(document.querySelector('.alpha2-topbar-title')?.textContent || '').trim()`)
+  await send('Page.reload', {})
+  await waitForSelector('.alpha2-stream', 'session again')
+  await sleep(1500)
+  const afterRestart = await evalJson(`(document.querySelector('.alpha2-topbar-title')?.textContent || '').trim()`)
+  report.checks.restoredAfterRestart = { beforeRestart, afterRestart }
+  assert.ok(beforeRestart, 'a session is open')
+  assert.equal(afterRestart, beforeRestart, 'the same session is open again after a restart')
+
   // 3. Settings general check
   await setTheme('dark')
   await evalJson(`document.querySelector('#agent-dock-profile')?.click()`)

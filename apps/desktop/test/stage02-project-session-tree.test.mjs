@@ -69,6 +69,21 @@ test('reload accepts only the selected project and local identity, never replays
   assert.equal(restoreLocation(state).view, 'project')
 })
 
+test('a session of no project is restored whatever the workspace is on', () => {
+  const snapshot = { project: 1, session: null, projects: [{ id: 1 }, { id: 2 }], sessions: [] }
+  // A session outside every project can be read while the workspace sits on
+  // another project. Restoring it is not crossing a project boundary, so it
+  // has to come back.
+  rememberLocation({ view: 'session', projectId: null, preview: { agent: 'dsh', id: 'dsh-session-1' } })
+  const restored = { view: 'session', projectId: null, preview: { agent: 'dsh', id: 'dsh-session-1' } }
+  assert.deepEqual(restoreLocation(snapshot), restored)
+  assert.deepEqual(restoreLocation({ ...snapshot, project: 2 }), restored)
+  // A session of a project is still only restored while the workspace is
+  // on that project.
+  rememberLocation({ view: 'session', projectId: 1, preview: { agent: 'dsh', id: 'dsh-session-1' } })
+  assert.equal(restoreLocation({ ...snapshot, project: 2 }).view, 'project')
+})
+
 const { Desktop } = await loadDesktopModule('/src/Desktop.tsx')
 let root, renderer, directory, project, selected, edits, hold, preview, hostOps
 let filing = null
