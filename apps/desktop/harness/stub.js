@@ -546,6 +546,8 @@ if (MATH_CONTENT) {
 // moved, restored. The real host owns this state and reports it; the
 // fixture answers with the same fields so the shell can be exercised.
 const sessionLife = new Map()
+// Dev-only: the GitHub read-only binding per project.
+const githubBindings = new Map()
 function lifeOf(id) {
   if (!sessionLife.has(id)) sessionLife.set(id, { archived: false, revision: 1, projectId: workspace.project })
   return sessionLife.get(id)
@@ -861,6 +863,35 @@ window.__TAURI_INTERNALS__ = {
       throw '暂时无法读取工作流，请刷新列表。'
     }
     if (cmd === 'adapter') return adapter
+    // Dev-only: the GitHub read-only binding of a project. The real host
+    // keeps it and reads through the machine's GitHub CLI; the harness keeps
+    // the binding and has neither the CLI nor the network, so a read has to
+    // fail honestly instead of inventing a list.
+    if (cmd === 'read_project_github_mcp') {
+      const binding = githubBindings.get(Number(options.projectId))
+      return binding ? { ...binding } : null
+    }
+    if (cmd === 'set_project_github_repository') {
+      const projectId = Number(options.projectId)
+      const repository = String(options.repository || '').trim().toLowerCase()
+      const binding = { projectId, repository, readOnlyEnabled: false, updatedAtMs: 1700000000000 }
+      githubBindings.set(projectId, binding)
+      return { ...binding }
+    }
+    if (cmd === 'set_project_github_mcp_enabled') {
+      const projectId = Number(options.projectId)
+      const current = githubBindings.get(projectId)
+      if (!current) throw 'not_bound'
+      const binding = {
+        ...current, readOnlyEnabled: options.enabled === true, updatedAtMs: current.updatedAtMs + 1,
+      }
+      githubBindings.set(projectId, binding)
+      return { ...binding }
+    }
+    if (cmd === 'github_mcp_call') {
+      // No GitHub CLI and no network here. The card has to say so.
+      throw 'github_auth_unavailable'
+    }
     if (cmd === 'local_resources_snapshot') {
       if (!RESOURCE_INVENTORY) throw '本机扫描尚未完成。'
       return JSON.parse(JSON.stringify(resourceInventory))

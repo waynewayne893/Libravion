@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-30T17:02:49.928Z",
+  "generatedAt": "2026-12-30T17:16:07.769Z",
   "engine": "Chromium headless (CDP); NOT WKWebView, NOT WebView2",
   "browser": "Chrome/159.0.8154.113",
   "node": "v24.24.0",
@@ -432,6 +432,42 @@
         ],
         "hasNew": true
       }
+    },
+    "github": {
+      "unbound": {
+        "present": true,
+        "text": "GitHub MCP · 官方只读入口\n官方 GitHub MCP 的只读工具集；手动绑定并开启，默认关闭。仅开放仓库、Issue、PR、分支、提交读取。\n绑定仓库不等于 GitHub 授权。宿主在每次调用前核对项目、绑定仓库、工具白名单与参数范围。\n尚未绑定 GitHub 仓库。\nGitHub 仓库（owner/repo）\n保存仓库\n输入 owner/repo，或 github.com 仓库地址。更换仓库会关闭之前的只读开关。\n手动开启只读\n关闭时不会发出任何 GitHub MCP 调用。已保存的绑定：未绑定\n开启只读\n读取时宿主使用本机 GitHub CLI 登录（gh auth login）访问官方 GitHub MCP 远程只读端点；凭据仅在宿主内存中使用，不进入前端或日志，不写入 GitHub。\n按需实时读取\n先核对当前端点提供的工具，再调用一次选中的只读工具。不会自动轮询。\n查看仓库信息\n查看 Issue 列表\n查看 Pull Request\n查看分支\n查看提交",
+        "error": null,
+        "hasIssueSection": false,
+        "saysNoIssues": false
+      },
+      "typedRepo": {
+        "typed": true
+      },
+      "savedRepo": true,
+      "bound": {
+        "present": true,
+        "text": "GitHub MCP · 官方只读入口\n官方 GitHub MCP 的只读工具集；手动绑定并开启，默认关闭。仅开放仓库、Issue、PR、分支、提交读取。\n绑定仓库不等于 GitHub 授权。宿主在每次调用前核对项目、绑定仓库、工具白名单与参数范围。\n已绑定 example/demo · 尚未开启（默认关闭）\n只读未开启\nGitHub 仓库（owner/repo）\n保存仓库\n输入 owner/repo，或 github.com 仓库地址。更换仓库会关闭之前的只读开关。\n手动开启只读\n关闭时不会发出任何 GitHub MCP 调用。已保存的绑定：example/demo\n开启只读\n读取时宿主使用本机 GitHub CLI 登录（gh auth login）访问官方 GitHub MCP 远程只读端点；凭据仅在宿主内存中使用，不进入前端或日志，不写入 GitHub。\n按需实时读取\n先核对当前端点提供的工具，再调用一次选中的只读工具。不会自动轮询。\n查看仓库信息\n查看 Issue 列表\n查看 Pull Request\n查看分支\n查看提交\n将 Issue 关联到项目记录",
+        "error": null,
+        "hasIssueSection": false,
+        "saysNoIssues": false
+      },
+      "toggled": true,
+      "enabled": {
+        "present": true,
+        "text": "GitHub MCP · 官方只读入口\n官方 GitHub MCP 的只读工具集；手动绑定并开启，默认关闭。仅开放仓库、Issue、PR、分支、提交读取。\n绑定仓库不等于 GitHub 授权。宿主在每次调用前核对项目、绑定仓库、工具白名单与参数范围。\n已绑定 example/demo · 已开启只读（仅官方只读工具）\n只读已开启\nGitHub 仓库（owner/repo）\n保存仓库\n输入 owner/repo，或 github.com 仓库地址。更换仓库会关闭之前的只读开关。\n手动开启只读\n关闭时不会发出任何 GitHub MCP 调用。已保存的绑定：example/demo\n关闭只读\n读取时宿主使用本机 GitHub CLI 登录（gh auth login）访问官方 GitHub MCP 远程只读端点；凭据仅在宿主内存中使用，不进入前端或日志，不写入 GitHub。\n按需实时读取\n先核对当前端点提供的工具，再调用一次选中的只读工具。不会自动轮询。\n查看仓库信息\n查看 Issue 列表\n查看 Pull Request\n查看分支\n查看提交\n将 Issue 关联到项目记录\n核对同库证据",
+        "error": null,
+        "hasIssueSection": false,
+        "saysNoIssues": false
+      },
+      "readIssues": true,
+      "failed": {
+        "present": true,
+        "text": "GitHub MCP · 官方只读入口\n官方 GitHub MCP 的只读工具集；手动绑定并开启，默认关闭。仅开放仓库、Issue、PR、分支、提交读取。\n绑定仓库不等于 GitHub 授权。宿主在每次调用前核对项目、绑定仓库、工具白名单与参数范围。\n已绑定 example/demo · 已开启只读（仅官方只读工具）\n只读已开启\nGitHub 仓库（owner/repo）\n保存仓库\n输入 owner/repo，或 github.com 仓库地址。更换仓库会关闭之前的只读开关。\n手动开启只读\n关闭时不会发出任何 GitHub MCP 调用。已保存的绑定：example/demo\n关闭只读\n读取时宿主使用本机 GitHub CLI 登录（gh auth login）访问官方 GitHub MCP 远程只读端点；凭据仅在宿主内存中使用，不进入前端或日志，不写入 GitHub。\n按需实时读取\n先核对当前端点提供的工具，再调用一次选中的只读工具。不会自动轮询。\n查看仓库信息\n查看 Issue 列表\n查看 Pull Request\n查看分支\n查看提交\n将 Issue 关联到项目记录\n核对同库证据\n\n未能确认 GitHub CLI 登录。请先在本机完成 GitHub 官方登录。",
+        "error": "未能确认 GitHub CLI 登录。请先在本机完成 GitHub 官方登录。",
+        "hasIssueSection": false,
+        "saysNoIssues": false
+      }
     }
   },
   "screenshots": [
@@ -450,6 +486,7 @@
     "13-long-file-name-800.png",
     "14-workflow-run.png",
     "15-settings-wording.png",
-    "16-session-rename-archive.png"
+    "16-session-rename-archive.png",
+    "17-github-card.png"
   ]
 }

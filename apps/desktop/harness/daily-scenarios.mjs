@@ -1346,6 +1346,106 @@ try {
   assert.equal(restored, true, 'it can be restored')
   assert.equal(afterRestore.hasNew, true, 'it is back in the tree with its name')
 
+  // ---- 14. GitHub: bind it, open the read, and fail honestly ----------
+  // The host reads GitHub through the machine's GitHub CLI. The harness has
+  // neither the CLI nor the network, so a read has to fail out loud — and it
+  // must not look like a repository with no issues.
+  const CARD = [
+    'const card = [...document.querySelectorAll("section")].find(s => (s.getAttribute("aria-label") || "").includes("GitHub MCP"));',
+    'const field = [...document.querySelectorAll("input")].find(i => (i.getAttribute("aria-label") || "").includes("owner/repo"));',
+  ].join('\n')
+  await send('Page.navigate', { url: origin + '/harness/index.html' })
+  await waitForSelector('#home-agent', 'home')
+  await sleep(900)
+  await evalJson([
+    '(() => {',
+    '  const project = [...document.querySelectorAll(".alpha2-project-row")].find(x => {',
+    '    const t = x.getAttribute("title");',
+    '    return t && t !== "独立会话";',
+    '  });',
+    '  if (project) project.click();',
+    '  return !!project;',
+    '})()',
+  ].join('\n'))
+  await waitForSelector('.alpha2-github-card', 'the GitHub card')
+  await sleep(1200)
+  const cardProbe = [
+    '(() => {',
+    CARD,
+    '  if (!card) return { present: false };',
+    '  const error = card.querySelector(".alpha2-github-error");',
+    '  const sections = [...card.querySelectorAll("section")].map(s => s.getAttribute("aria-label") || "");',
+    '  return {',
+    '    present: true,',
+    '    text: (card.innerText || "").trim(),',
+    '    error: error ? (error.textContent || "").trim() : null,',
+    '    hasIssueSection: sections.some(label => label.includes("Issue 列表")),',
+    '    saysNoIssues: (card.innerText || "").includes("该仓库没有返回 Issue"),',
+    '  };',
+    '})()',
+  ].join('\n')
+  const unbound = await evalJson(cardProbe)
+  const typedRepo = await evalJson([
+    '(() => {',
+    CARD,
+    '  if (!field) return { typed: false };',
+    '  const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;',
+    '  setter.call(field, "example/demo");',
+    '  field.dispatchEvent(new Event("input", { bubbles: true }));',
+    '  return { typed: true };',
+    '})()',
+  ].join('\n'))
+  const savedRepo = await evalJson([
+    '(() => {',
+    CARD,
+    '  const b = card ? [...card.querySelectorAll("button")].find(x => (x.textContent || "").trim() === "保存仓库") : null;',
+    '  if (!b || b.disabled) return false;',
+    '  b.click();',
+    '  return true;',
+    '})()',
+  ].join('\n'))
+  await sleep(1200)
+  const bound = await evalJson(cardProbe)
+  const toggled = await evalJson([
+    '(() => {',
+    CARD,
+    '  const b = card ? [...card.querySelectorAll("button")].find(x => (x.textContent || "").trim() === "开启只读") : null;',
+    '  if (!b || b.disabled) return false;',
+    '  b.click();',
+    '  return true;',
+    '})()',
+  ].join('\n'))
+  await sleep(1200)
+  const enabled = await evalJson(cardProbe)
+  const readIssues = await evalJson([
+    '(() => {',
+    CARD,
+    '  const b = card ? [...card.querySelectorAll("button")].find(x => (x.textContent || "").trim() === "查看 Issue 列表") : null;',
+    '  if (!b || b.disabled) return false;',
+    '  b.click();',
+    '  return true;',
+    '})()',
+  ].join('\n'))
+  await sleep(1600)
+  const failed = await evalJson(cardProbe)
+  await snap('17-github-card')
+
+  report.checks.github = { unbound, typedRepo, savedRepo, bound, toggled, enabled, readIssues, failed }
+  console.log('github', JSON.stringify(report.checks.github))
+
+  assert.equal(unbound.present, true, 'the GitHub card is on the project')
+  assert.ok((unbound.text || '').includes('尚未绑定 GitHub 仓库'), 'the card says nothing is bound yet')
+  assert.equal(typedRepo.typed, true, 'a repository can be written')
+  assert.equal(savedRepo, true, 'the repository can be saved')
+  assert.ok((bound.text || '').includes('已绑定 example/demo'), 'the binding is shown')
+  assert.ok((bound.text || '').includes('尚未开启'), 'the read-only switch is off by default')
+  assert.equal(toggled, true, 'the read-only switch can be turned on')
+  assert.ok((enabled.text || '').includes('已开启只读'), 'the switch is on')
+  assert.equal(readIssues, true, 'a read can be asked for')
+  assert.ok((failed.error || '').includes('GitHub CLI'), 'the failure names the missing login')
+  assert.equal(failed.hasIssueSection, false, 'no Issue list is shown after a failed read')
+  assert.equal(failed.saysNoIssues, false, 'a failed read does not look like a repository with no issues')
+
   writeFileSync(path.join(outDir, 'daily-scenarios-report.json'), JSON.stringify(report, null, 2))
   console.log('daily scenarios: ' + report.screenshots.length + ' screenshots, every check passed')
 } catch (error) {
