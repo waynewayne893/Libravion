@@ -8,7 +8,7 @@
 | 用途 | Commit | Git tree |
 | --- | --- | --- |
 | 工程基线（Kody 下一版候选，Build 539） | `f772196353ff0be7cd2d77b36183d63671ed4c27` | `22e79c05a64f507a676cb20f3d099f0893d405d3` |
-| 本线实现（本文档所在提交之前） | `51a0f54f5493aaa413be474c56aaf2517246cff7` | `7ff4d3f4304e9455782606115c450f6b689dc0f0` |
+| 本线实现（本文档所在提交之前） | `6f7de1cb7e35f3525c0a46e033f2d3b4c6d88514` | `52033a4287156df0b2899b9dc3da1ab2cf477dda` |
 
 本线三笔实现：
 
@@ -21,6 +21,7 @@
 | `7b66f02` | 一条回答可以被带走（复制这条回复） |
 | `ee51d2b` | 日常路径与长公式的门禁 |
 | `51a0f54` | 阅读位置改成按消息 id 锚定，并跨启动保留（§3.1） |
+| `6f7de1c` | 日用场景门禁：公式的排版与带走、多项目并行与阅读位置的归属（§7） |
 
 分支：`minimax/next-personal-workbench-ux-49`（基于 `f7721963`）。
 基线来源：Kody `kody1126:collab/next-personal-workbench-49`，即 [PR #71](https://github.com/waynewayne893/Libravion/pull/71) 的当前头。
@@ -97,6 +98,7 @@
 | 生产构建 | `npm run build` | 通过，3.2MB（`index-YvMcNc_y.js`、`index-BN5Xq4Vz.css`）；正式包里没有拓扑代码（`grep -c 'xyflow\|dagre\|wf-topo' dist/assets/*.js` = 0） |
 | Chromium 视觉与交互矩阵 | `harness/ws03b-visual-audit.mjs` | 43 张截图；22 个界面 × 深浅 44 组对比度读数全部 ≥ 4.5:1；窄窗浮层 6 处；阅读位置、公式、搜索快捷键、回答复制、长公式、日常路径、跨启动恢复（库内会话与预览会话两条）、AGY 拓扑各一条判据 |
 | 阅读位置门禁 | `harness/reading-position-check.mjs` | 同一条消息在「离开 → 回来 → 刷新页面（重开应用）」之后都还在视口顶部，深度一致（3 张截图，`reading-position-report.json`） |
+| 日用场景门禁 | `harness/daily-scenarios.mjs` | 两个场景端到端跑通：公式的排版与「带走的是源码」（剪贴板从浏览器读回）、多项目并行与阅读位置的归属（3 张截图，`daily-scenarios-report.json`） |
 | 窄窗布局矩阵 | `harness/narrow-window-check.mjs` | 87/87 状态通过 |
 | macOS 原生矩阵 | `harness/webkit-matrix.mjs` | 23/23 状态通过（dpr=2，溢出 0，滚动条占位 0） |
 | 视觉矩阵 | `harness/visual-matrix.mjs` | 0 问题 |
@@ -148,18 +150,18 @@
 - **类型门禁的精确证据**（本轮把移植件单独放进类型检查范围复现）：7 条报错全部落在 `@xyflow/react/dist/index.d.ts` 自己的声明里，同一个原因 —— 库的 `NodeBase.origin` 是可选属性，`exactOptionalPropertyTypes` 下 `NodeType["origin"]` 是 `NodeOrigin | undefined`，不能赋给约束里要求的 `origin: NodeOrigin`。**不是我们的代码造成的，也不是我们的代码能修的**；npm 上 `@xyflow/react` 最新就是 13.1.0，没有更高版本可换。
 - **产品这一侧已经有工作流 DAG，所以这道门禁不在下一版的必经之路上**：#71 的 `src/workflow/` 带着完整一套（`Editor`、`Governance`、`Handoff`、`NodeDetail`、`Parts`、`Queue`、`Relay`、`Run`、`Safety`、`StopReview`，加上 `src/WorkflowPanel.tsx` 与 `panel.css`），节点模型里本来就有 `dependsOn` 与拓扑分层 `layers()`。#八要的「节点与依赖关系展示」产品自己已经能画。结论：**React Flow 保持在隔离区，不接进运行视图**；正式集成与否留给 Kody/AGY/Human 判断，但下一版不依赖它。
 
-## 7. 日用场景的覆盖映射与已知限制（这是覆盖映射，不是端到端验证）
+## 7. 日用场景：可运行的验收，以及仍然只是覆盖映射的部分
 
-**这一节要直说：目标里的十项日用场景，本轮只把其中两项做成了可运行的验收（日常路径、跨启动恢复），其余八项仍然是覆盖映射，没有端到端跑过。** 真实 Provider 能力不足的那些项（学术往返、跨 Agent 真实交接、Skill 与 MCP 实际使用、GitHub 实际查询、退出与更新）都需要真机与授权。
+**这一节要直说：目标里的十项日用场景，本轮把其中四项做成了可运行的验收（日常路径、跨启动恢复、公式的排版与带走、多项目并行时的阅读位置归属），其余六项仍然是覆盖映射，没有端到端跑过。** 真实 Provider 能力不足的那些项（学术往返、跨 Agent 真实交接、Skill 与 MCP 实际使用、GitHub 实际查询、退出与更新）都需要真机与授权。
 
 | 场景 | 本轮覆盖到的界面与判据 | 仍未验证 |
 | --- | --- | --- |
-| 学术研究与论文写作 | 公式排版与金额区分的判据、Markdown/代码/表格、长对话阅读位置 | 真实 Provider 的往返未验 |
-| 数学建模与公式阅读 | 行内与行间公式、行内公式被排版、源码不外露；**长公式在 800×560 下不撑破会话记录**（最宽 536px） | 真实 Provider 的公式往返未验 |
+| 学术研究与论文写作 | 公式排版与金额区分的判据、Markdown/代码/表格、长对话阅读位置；**公式的排版与带走已是端到端门禁**（剪贴板从浏览器读回：带走的是源码，排版后的字形一个都不在里面） | 真实 Provider 的往返未验 |
+| 数学建模与公式阅读 | 行内与行间公式、行内公式被排版、源码不外露；**长公式在 800×560 下不撑破会话记录**（最宽 536px）；**带走时剪贴板里是 LaTeX 源码已是端到端门禁**（读回验证：`\hat{\beta} = (X^\top X)^{-1} X^\top y` 与 `\sum_{i=1}^{n} (y_i - \hat{y}_i)^2` 都在，15 个排版字形一个都不在） | 真实 Provider 的公式往返未验 |
 | 数据分析与文件引用 | 项目面（本地文件夹、项目资源）、项目与工程状态 | 原生选择器交互与真实远端查询未验 |
 | 商业研究与独立审阅 | 停止确认、任务接续卡、工作流面板 | 真实审阅流程未验 |
 | 内容创作与长对话修改 | 14 轮长对话 72 段文字、阅读位置记忆；**日常路径（写 → 发送 → 读到 → 带走）已是门禁**；停止与取消的两个状态由组件测试锁住；**跨启动回到同一段会话已是门禁**；**阅读位置按消息锚定、跨重启保留已是门禁**（§3.1） | **向上补历史本身仍没有路径**（锚定已做，见 §3.1），所以浏览器里跑不出补历史这一步；运行中的停止控件没有夹具能触发 |
-| 多项目并行管理 | 项目/会话树、会话搜索、会话整理 | 真实多项目数据未验 |
+| 多项目并行管理 | 项目/会话树、会话搜索、会话整理；**切换项目时工作区跟着走、读到的地方不丢也不串台已是端到端门禁**（换到「Q1 个人研究笔记」→ 工作区在项目 2、对话不在这儿 → 换回来 → 同一条消息、同一深度） | 真实多项目数据未验（夹具里两个项目共用同一批会话） |
 | 跨 Agent 人工接续 | 任务接续卡、停止确认 | 真实交接未验（未触碰 Provider） |
 | Skill 与 MCP 使用 | 本机资源页读到了「扫描未完成」的诚实状态 | 清单本身读不到（夹具无原生扫描） |
 | GitHub 工程协作 | GitHub 卡片、项目与工程状态 | 真实远端查询未验 |
@@ -202,6 +204,10 @@ cd apps/desktop && npm run typecheck && npm test && npm run build
 # 阅读位置门禁（需要 headless Chromium）
 LIBRAVION_CHECK_BROWSER="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
   node harness/reading-position-check.mjs --out ../../reports/reading-position
+
+# 日用场景门禁（公式的排版与带走、多项目并行）
+LIBRAVION_CHECK_BROWSER="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
+  node harness/daily-scenarios.mjs --out ../../reports/daily-scenarios
 ```
 
 门禁的读法：它比较的是**视口顶部那条消息的 id 与深度**，不是像素距离。
