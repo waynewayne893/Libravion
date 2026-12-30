@@ -785,6 +785,7 @@ export function Alpha2App(props: Alpha2AppProps) {
                 projectRecords={context.control}
                 actions={quotaChoice}
                 key={props.activeSessionKey}
+                sessionKey={props.activeSessionKey ?? ''}
                 manifest={props.codexView.manifest}
                 title={props.codexView.title}
                 messages={props.codexView.messages}
@@ -833,6 +834,7 @@ export function Alpha2App(props: Alpha2AppProps) {
               <UnifiedSessionView
                 projectRecords={context.control}
                 key={previewView.editorKey}
+                sessionKey={previewView.editorKey}
                 manifest={previewView.manifest}
                 title={previewView.title}
                 messages={previewView.messages}

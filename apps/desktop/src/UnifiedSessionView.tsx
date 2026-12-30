@@ -15,7 +15,7 @@ import { ExecutionVisibilityPanel } from './ExecutionVisibilityPanel'
 import { conversationText } from './conversationText'
 import type { ConversationExecution } from './workbenchActivity'
 import './composer.css'
-import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { AlertTriangle, ArrowUp, Square, XOctagon } from 'lucide-react'
 import { AgentBadge, AgentBadgeMark, AgentPicker } from './AgentPicker'
 import { Markdown } from './Markdown'
@@ -57,6 +57,9 @@ export type UnifiedSessionViewProps = {
   disabled?: boolean
   selectionDisabled?: boolean
   lockedNotice?: string
+  /** Stable identity of the session being read, so the reading position can
+      be remembered for it. Only an identity: never a title or a message. */
+  sessionKey?: string
   /** A blocked host operation, in fixed user copy. */
   notice?: string
 }
@@ -183,6 +186,28 @@ export function scrollPaneWithKeyboard(event: {
   pane.scrollTop = Math.max(0, Math.min(next, limit))
 }
 
+// 读到哪里，下次回来还在那里。只记位置，不记内容：会话本身在本地库里，
+// 这里只有一段距离和「当时是否在底部」。
+export type ReadingPosition = { top: number; atBottom: boolean }
+
+const readingPositions = new Map<string, ReadingPosition>()
+
+export function rememberReadingPosition(key: string, top: number, atBottom: boolean) {
+  if (!key) return
+  readingPositions.set(key, { top, atBottom })
+}
+
+export function readingPosition(key: string): ReadingPosition | undefined {
+  return key ? readingPositions.get(key) : undefined
+}
+
+// 记住的那一处还在，就回到那里；当时就在底部，就留在底部 —— 正在接的对话
+// 应当看见最新的那条。
+export function restoredScrollTop(remembered: ReadingPosition | undefined, limit: number): number | null {
+  if (!remembered || remembered.atBottom) return null
+  return Math.max(0, Math.min(remembered.top, limit))
+}
+
 export function UnifiedSessionView({
   manifest,
   title,
@@ -216,6 +241,7 @@ export function UnifiedSessionView({
   selectionDisabled = false,
   lockedNotice,
   notice,
+  sessionKey = '',
 }: UnifiedSessionViewProps) {
   const { field, submit, shortcutHint, canSubmit } = useMessageInput(
     draft, onDraftChange, canSend && !streaming, onSend, disabled,
@@ -229,6 +255,8 @@ export function UnifiedSessionView({
     blocked: manifest.availability === 'blocked_by_gate',
   }), [manifest.agentId, manifest.badgeCode, manifest.displayName, manifest.availability])
   const end = useRef<HTMLDivElement>(null)
+  const stream = useRef<HTMLDivElement>(null)
+  const restored = useRef(false)
   const [liveStatus, setLiveStatus] = useState('')
   const streamingRef = useRef<{ previousId: string | undefined } | null>(null)
   const lastMessage = messages.at(-1)
@@ -248,6 +276,20 @@ export function UnifiedSessionView({
   }, [streaming, lastMessage, stage, unknownOutcome, processExit, cancelPending])
 
   const follow = useRef(true)
+  // 历史到位之后，把读到的位置放回去。这个效果必须排在下面的「滚到最新」
+  // 之前，否则它会先把视图推到底部。
+  useLayoutEffect(() => {
+    const pane = stream.current
+    if (!pane || restored.current) return
+    if (!messages.length) return
+    restored.current = true
+    const limit = Math.max(0, pane.scrollHeight - pane.clientHeight)
+    const top = restoredScrollTop(readingPosition(sessionKey), limit)
+    if (top !== null) {
+      pane.scrollTop = top
+      follow.current = false
+    }
+  }, [sessionKey, messages.length])
   const match = useRef<HTMLElement>(null)
   const find = useConversationFind(messages, () => {
     follow.current = true
@@ -277,12 +319,15 @@ export function UnifiedSessionView({
           the transcript and scroll it, in every engine. It is not a live
           region: an answer is never read out. */}
       <div
+        ref={stream}
         className="alpha2-stream"
         tabIndex={0}
         role="region"
         aria-label="会话记录"
         onScroll={({ currentTarget }) => {
-          follow.current = currentTarget.scrollHeight - currentTarget.scrollTop - currentTarget.clientHeight < 64
+          const atBottom = currentTarget.scrollHeight - currentTarget.scrollTop - currentTarget.clientHeight < 64
+          follow.current = atBottom
+          rememberReadingPosition(sessionKey, currentTarget.scrollTop, atBottom)
         }}
         onKeyDown={scrollPaneWithKeyboard}
       >

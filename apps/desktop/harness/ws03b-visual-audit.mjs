@@ -534,6 +534,64 @@ try {
   assert.equal(report.checks.formula.sourceLeft, false, 'the TeX source does not reach the reader')
   assert.equal(report.checks.formula.dollarsLeft, 0, 'no dollar sign is left in the answer')
 
+  // The reading position: read up into a long conversation, leave it, and
+  // come back. You have to be where you left off, not at the newest
+  // message, and not at the top either.
+  await setSize(800, 560)
+  await send('Page.navigate', { url: origin + '/harness/index.html?turns=40' })
+  await waitForSelector('#home-agent', 'home')
+  await evalJson(`(() => {
+    const b = [...document.querySelectorAll('.session-leaf button, .alpha2-session-row')].find(x => (x.textContent || '').includes('梳理 Alpha.2'));
+    if (b) b.click();
+    return !!b;
+  })()`)
+  await waitForSelector('.alpha2-stream', 'long session')
+  await sleep(1200)
+  const read = () => evalJson(`(() => {
+    const pane = document.querySelector('.alpha2-stream');
+    if (!pane) return { found: false };
+    const limit = Math.max(0, pane.scrollHeight - pane.clientHeight);
+    return {
+      found: true, top: Math.round(pane.scrollTop), limit: Math.round(limit), atBottom: limit - pane.scrollTop < 64,
+      title: (document.querySelector('.alpha2-topbar-title')?.textContent || '').trim(),
+      turns: pane.querySelectorAll('.alpha2-msg').length,
+    };
+  })()`)
+  const left = await evalJson(`(() => {
+    const pane = document.querySelector('.alpha2-stream');
+    if (!pane) return { found: false };
+    const limit = Math.max(0, pane.scrollHeight - pane.clientHeight);
+    pane.scrollTop = Math.floor(limit / 2);
+    return { found: true, limit: Math.round(limit) };
+  })()`)
+  // A scroll event is delivered with a painted frame. A headless page that
+  // paints none would never tell the app where the reader is, and the
+  // position would silently be lost. Ask for a frame before reading.
+  await send('Page.captureScreenshot', { format: 'png' })
+  await sleep(400)
+  const reading = await read()
+  await evalJson(`(() => {
+    const b = [...document.querySelectorAll('.alpha2-side-actions-row button, nav.workbench-links button')].find(x => (x.textContent || '').includes('新建会话'));
+    if (b) b.click();
+    return !!b;
+  })()`)
+  await sleep(800)
+  await evalJson(`(() => {
+    const b = [...document.querySelectorAll('.session-leaf button, .alpha2-session-row')].find(x => (x.textContent || '').includes('梳理 Alpha.2'));
+    if (b) b.click();
+    return !!b;
+  })()`)
+  await sleep(1400)
+  const back = await read()
+  report.checks.readingPosition = { left, reading, back }
+  console.log('  reading position', JSON.stringify({ left, reading, back }))
+  assert.equal(left.found, true, 'the conversation pane is there')
+  assert.ok(left.limit > 200, 'the conversation is long enough to scroll')
+  assert.equal(back.found, true, 'the conversation came back')
+  assert.ok(Math.abs(back.top - reading.top) <= 2, `the reading position is restored (${back.top} vs ${reading.top})`)
+  assert.equal(back.atBottom, false, 'it does not jump back to the newest message')
+  await snap('11-reading-position-800')
+
   // 3. Settings general check
   await setTheme('dark')
   await evalJson(`document.querySelector('#agent-dock-profile')?.click()`)
