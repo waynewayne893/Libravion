@@ -8,7 +8,7 @@
 | 用途 | Commit | Git tree |
 | --- | --- | --- |
 | 工程基线（Kody 下一版候选，Build 539） | `f772196353ff0be7cd2d77b36183d63671ed4c27` | `22e79c05a64f507a676cb20f3d099f0893d405d3` |
-| 本线实现（本文档所在提交之前） | `b72ad9e825a9a4c9220a4ff2ef72f2eb2cebe52b` | `307fc5307ae1124ee914bce65ef122e8c636d7c8` |
+| 本线实现（本文档所在提交之前） | `e295f591c135acec5c3daa25c08adc8f88c87aad` | `c006181c94d7fa3af3ab5b73dcd3227340c659b1` |
 
 本线三笔实现：
 
@@ -29,6 +29,7 @@
 | `0fd4719` | 五个 Agent 与四个状态、软件更新失败关闭，都成了门禁（§3.5、§3.6） |
 | `e0c6571` | 长标题与长文件名：截断可以，整句要读得到（§3.8） |
 | `b72ad9e` | 工作流运行视图：依赖、状态、证据与人工审批的入口（§3.9） |
+| `e295f59` | 界面用语：工程标识不进人打开的设置（§3.10） |
 
 分支：`minimax/next-personal-workbench-ux-49`（基于 `f7721963`）。
 基线来源：Kody `kody1126:collab/next-personal-workbench-49`，即 [PR #71](https://github.com/waynewayne893/Libravion/pull/71) 的当前头。
@@ -165,6 +166,15 @@
 
 真实的工作流引擎在原生侧，夹具只提供记录；这一条验的是**界面怎么讲**，不是引擎会不会跑。
 
+### 3.10 界面用语：工程标识不进人的设置（新增）
+
+§三 说「减少……内部术语」，§十一 说「减少普通用户不需要理解的工程术语」。此前这是约定，没有检查；现在是检查：
+
+- 设置里**人打开的三个分区**（通用 / Agent 与账户 / 安全与权限）的可见文字里，出现以下任何一项都算失败：`runtimeId`、`requestId`、`threadId`、`turnId`、`catalogEpoch`、`sourceId`、`sessionKey`、`editorKey`、`stopToken`、`activityState`、`eventCursor`、`nativePreview`，以及 `undefined` / `NaN` / `[object Object]` / `null` 这类泄漏。
+- **工程师自己的那一面**（诊断（开发者））不受这条约束 —— 那里本来就该有工程细节。
+
+本轮读到的结果：人打开的设置里一处也没有；诊断页照常有它的内容。截图 `34-settings-wording-1440.png`。
+
 ### 4. 验收矩阵（最终树）
 
 | 项目 | 命令 | 结果 |
@@ -174,7 +184,7 @@
 | 生产构建 | `npm run build` | 通过，3.2MB（`index-CDeDhCsB.js`、`index-BN5Xq4Vz.css`）；正式包里没有拓扑代码（`grep -c 'xyflow\|dagre\|wf-topo' dist/assets/*.js` = 0） |
 | Chromium 视觉与交互矩阵 | `harness/ws03b-visual-audit.mjs` | 43 张截图；22 个界面 × 深浅 44 组对比度读数全部 ≥ 4.5:1；窄窗浮层 6 处；阅读位置、公式、搜索快捷键、回答复制、长公式、日常路径、跨启动恢复（库内会话与预览会话两条）、AGY 拓扑各一条判据 |
 | 阅读位置门禁 | `harness/reading-position-check.mjs` | 同一条消息在「离开 → 回来 → 刷新页面（重开应用）」之后都还在视口顶部，深度一致（3 张截图，`reading-position-report.json`） |
-| 日用场景门禁 | `harness/daily-scenarios.mjs` | 十一个场景端到端跑通：公式的排版与「带走的是源码」（剪贴板从浏览器读回）、多项目并行与阅读位置的归属、停止生成的两个状态、进程退出时错误卡走进视野、本机资源库的 Skill 与 MCP、接续卡的人工传递与确认、文件与项目路径的引用（含凭据文件被拒）、五个 Agent 与四个状态、软件更新失败关闭、长标题与长文件名、工作流运行视图（14 张截图，`daily-scenarios-report.json`） |
+| 日用场景门禁 | `harness/daily-scenarios.mjs` | 十二个场景与检查端到端跑通：公式的排版与「带走的是源码」（剪贴板从浏览器读回）、多项目并行与阅读位置的归属、停止生成的两个状态、进程退出时错误卡走进视野、本机资源库的 Skill 与 MCP、接续卡的人工传递与确认、文件与项目路径的引用（含凭据文件被拒）、五个 Agent 与四个状态、软件更新失败关闭、长标题与长文件名、工作流运行视图、设置用语（15 张截图，`daily-scenarios-report.json`） |
 | 窄窗布局矩阵 | `harness/narrow-window-check.mjs` | 87/87 状态通过 |
 | macOS 原生矩阵 | `harness/webkit-matrix.mjs` | 23/23 状态通过（dpr=2，溢出 0，滚动条占位 0） |
 | 视觉矩阵 | `harness/visual-matrix.mjs` | 0 问题 |
