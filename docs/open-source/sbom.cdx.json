@@ -8,33 +8,249 @@
       "type": "application",
       "bom-ref": "libravion-desktop",
       "name": "Libravion",
-      "version": "0.2.0",
+      "version": "0.3.0",
       "description": "Desktop-first personal AI workbench (deterministic lockfile SBOM)"
     },
     "properties": [
       {
         "name": "libravion:package-lock-sha256",
-        "value": "9659af3093c8b8403f23e9743138ada7fb10cd0788fc1bb6a8267ea8605c3e26"
+        "value": "7cc2e9ad2d3ec61d43060ab1e6b26c59e73e3e7dc0ef191ec85f847e3d8f3908"
       },
       {
         "name": "libravion:cargo-lock-sha256",
-        "value": "f5fa479aa68051cfb59536cbd52f63f45240e1bf82b21e7385e84d56dbafe3e6"
+        "value": "cb48528de01f9ea8b0fd04eeb85cf76bf2bf15a9a6c589f5133d4085a78b3556"
       },
       {
         "name": "libravion:npm-component-count",
-        "value": "113"
+        "value": "150"
       },
       {
         "name": "libravion:cargo-component-count",
-        "value": "540"
+        "value": "549"
       },
       {
         "name": "libravion:desktop-runtime-deps",
-        "value": "11"
+        "value": "21"
       }
     ]
   },
   "components": [
+    {
+      "type": "library",
+      "bom-ref": "npm:@codemirror/autocomplete@6.20.4",
+      "name": "@codemirror/autocomplete",
+      "version": "6.20.4",
+      "purl": "pkg:npm/%40codemirror/autocomplete@6.20.4",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "libravion:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "libravion:relation",
+          "value": "transitive"
+        },
+        {
+          "name": "libravion:npm-integrity",
+          "value": "sha512-yF8RhOf2SXlg00+qtupzLhrglcas61boqaONiNcbPIebHCpJocpqTBA6dyrtUrQO47hqyTdeob/3XnYilT7TaQ=="
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "npm:@codemirror/commands@6.11.2",
+      "name": "@codemirror/commands",
+      "version": "6.11.2",
+      "purl": "pkg:npm/%40codemirror/commands@6.11.2",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "libravion:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "libravion:relation",
+          "value": "direct-runtime"
+        },
+        {
+          "name": "libravion:npm-integrity",
+          "value": "sha512-NbH6Q9lmcXvf9s5/mMJIwL2Hjl2NEdsN/dDlezGnaFOQgNZ59dT7ndKUf21/PIjJacD/Ti2Ifi4TsBkO6WHvsg=="
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "npm:@codemirror/lang-javascript@6.2.5",
+      "name": "@codemirror/lang-javascript",
+      "version": "6.2.5",
+      "purl": "pkg:npm/%40codemirror/lang-javascript@6.2.5",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "libravion:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "libravion:relation",
+          "value": "direct-runtime"
+        },
+        {
+          "name": "libravion:npm-integrity",
+          "value": "sha512-zD4e5mS+50htS7F+TYjBPsiIFGanfVqg4HyUz6WNFikgOPf2BgKlx+TQedI1w6n/IqRBVBbBWmGFdLB/7uxO4A=="
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "npm:@codemirror/language@6.13.1",
+      "name": "@codemirror/language",
+      "version": "6.13.1",
+      "purl": "pkg:npm/%40codemirror/language@6.13.1",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "libravion:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "libravion:relation",
+          "value": "transitive"
+        },
+        {
+          "name": "libravion:npm-integrity",
+          "value": "sha512-zfvU2r3TyylQLMj/te+5CnQ0rSqZi8B1oTCBbQkagcLW4Xc6imab6qN+pEJhsuNOLaJqiRyBXp9UhWA1DhVvDw=="
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "npm:@codemirror/lint@6.9.8",
+      "name": "@codemirror/lint",
+      "version": "6.9.8",
+      "purl": "pkg:npm/%40codemirror/lint@6.9.8",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "libravion:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "libravion:relation",
+          "value": "transitive"
+        },
+        {
+          "name": "libravion:npm-integrity",
+          "value": "sha512-qNvtcE73xUto/D1RvtgSRI4A1Hg8ekxlvtZpjHpdpisLBnhyu82EUEJMEgaxkjuQCA8vqnrylENWKOsEDCOHcw=="
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "npm:@codemirror/state@6.7.6",
+      "name": "@codemirror/state",
+      "version": "6.7.6",
+      "purl": "pkg:npm/%40codemirror/state@6.7.6",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "libravion:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "libravion:relation",
+          "value": "direct-runtime"
+        },
+        {
+          "name": "libravion:npm-integrity",
+          "value": "sha512-kAz+AncRtKuIknedxT1bq4XwXv4UowhbkHU1myPrtVb/jZtImWuV5BXzv5vK6i3kYACsdiZiQKFQQ5Mq7elW8w=="
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "npm:@codemirror/streamparser@6.0.0",
+      "name": "@codemirror/streamparser",
+      "version": "6.0.0",
+      "purl": "pkg:npm/%40codemirror/streamparser@6.0.0",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "libravion:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "libravion:relation",
+          "value": "transitive"
+        },
+        {
+          "name": "libravion:npm-integrity",
+          "value": "sha512-JTFPF6xrfjt0mnfGPgzcLiMwYmvIyNaoizp8BYzv8FE8KrT6GBGDZ190rtt+O7Wke3gG/MFHyiY9YGNeimof4w=="
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "npm:@codemirror/view@6.44.5",
+      "name": "@codemirror/view",
+      "version": "6.44.5",
+      "purl": "pkg:npm/%40codemirror/view@6.44.5",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "libravion:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "libravion:relation",
+          "value": "direct-runtime"
+        },
+        {
+          "name": "libravion:npm-integrity",
+          "value": "sha512-mFVeR1A4126S6l/N6kaCLENrbXu3JhLRC1ClR62l1vG8YtS8ACL5YM3WGvIM7SBezmFcrNvBVB+rnThHNM5iJQ=="
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ]
+    },
     {
       "type": "library",
       "bom-ref": "npm:@dagrejs/dagre@3.1.5",
@@ -783,6 +999,492 @@
         {
           "name": "libravion:npm-integrity",
           "value": "sha512-5ebpxr3nWMzrL/rnUI755Jkuee0bHL/Gq0WTF9lvcpv73wAp5eu8MfBUgWK9bhWvZjj7yX8etf/8tI8Ney695g=="
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "npm:@lezer/common@1.5.7",
+      "name": "@lezer/common",
+      "version": "1.5.7",
+      "purl": "pkg:npm/%40lezer/common@1.5.7",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "libravion:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "libravion:relation",
+          "value": "transitive"
+        },
+        {
+          "name": "libravion:npm-integrity",
+          "value": "sha512-3+3PN+M/3xSjrlQz8/wBPOl+JYGJ+G37ZszHfnhphFwj41qPUPxsz4WEic3ZyVpL23rX1qefaGqz0lA7jGUqwg=="
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "npm:@lezer/highlight@1.2.5",
+      "name": "@lezer/highlight",
+      "version": "1.2.5",
+      "purl": "pkg:npm/%40lezer/highlight@1.2.5",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "libravion:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "libravion:relation",
+          "value": "transitive"
+        },
+        {
+          "name": "libravion:npm-integrity",
+          "value": "sha512-O1GMVKgtf5YspFaRzpmqkVgMtIk2HG9uMAbH6wdAIdNh3TVzCsch/+cRi+6l2//UGDKe6NB9BW3cvuR5ezMQ0w=="
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "npm:@lezer/javascript@1.5.8",
+      "name": "@lezer/javascript",
+      "version": "1.5.8",
+      "purl": "pkg:npm/%40lezer/javascript@1.5.8",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "libravion:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "libravion:relation",
+          "value": "transitive"
+        },
+        {
+          "name": "libravion:npm-integrity",
+          "value": "sha512-iUlrcmNPQNI4oK+a4dQsuswiLrXcUqXH2lWuVSxaRsLyWkQC/sla2qKwQQeiEL/lMDTwGNinQUQwRCvEjkiO8A=="
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "npm:@lezer/lr@1.4.14",
+      "name": "@lezer/lr",
+      "version": "1.4.14",
+      "purl": "pkg:npm/%40lezer/lr@1.4.14",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "libravion:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "libravion:relation",
+          "value": "transitive"
+        },
+        {
+          "name": "libravion:npm-integrity",
+          "value": "sha512-f1RBJ41YrcpBXZZyQ29T47mF0QiMlkyPzmAfjejqBIl4pbtsF2lXMVcxI6KR4JjDvT4Jn3Jl2KlQECP74L8r3Q=="
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "npm:@lobehub/icons-static-svg@1.107.0",
+      "name": "@lobehub/icons-static-svg",
+      "version": "1.107.0",
+      "purl": "pkg:npm/%40lobehub/icons-static-svg@1.107.0",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "libravion:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "libravion:relation",
+          "value": "direct-runtime"
+        },
+        {
+          "name": "libravion:npm-integrity",
+          "value": "sha512-eCcev8PGmtOMm67S/bzLHM/XH9XOMbdv5PW8h2gfpT7O81DbD+dz+91+I5P9YPS1HdLXViXFsHZH/jUBBvJNcA=="
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "npm:@marijn/find-cluster-break@1.0.4",
+      "name": "@marijn/find-cluster-break",
+      "version": "1.0.4",
+      "purl": "pkg:npm/%40marijn/find-cluster-break@1.0.4",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "libravion:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "libravion:relation",
+          "value": "transitive"
+        },
+        {
+          "name": "libravion:npm-integrity",
+          "value": "sha512-Wy0V7+SGUjnF9/TkiM1hKVDPj7jKXduPNboMVtHTA8dySMURWqfg/JZ9E2Sq8JgSJmkl7k7Qe9FLeMSrSraWmQ=="
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "npm:@napi-rs/canvas-android-arm64@1.2.1",
+      "name": "@napi-rs/canvas-android-arm64",
+      "version": "1.2.1",
+      "purl": "pkg:npm/%40napi-rs/canvas-android-arm64@1.2.1",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "libravion:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "libravion:relation",
+          "value": "transitive"
+        },
+        {
+          "name": "libravion:npm-integrity",
+          "value": "sha512-CtM+0Xieqc8jMyIm6sPLbnvDut4/BmSAP+HQnbbwPcw3ZG+bY1NhwndtpOzAPcNbIPyWuiShSF99/Ja7vYeXbw=="
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "npm:@napi-rs/canvas-darwin-arm64@1.2.1",
+      "name": "@napi-rs/canvas-darwin-arm64",
+      "version": "1.2.1",
+      "purl": "pkg:npm/%40napi-rs/canvas-darwin-arm64@1.2.1",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "libravion:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "libravion:relation",
+          "value": "transitive"
+        },
+        {
+          "name": "libravion:npm-integrity",
+          "value": "sha512-DazlaWwTa1xIdROpA8e95ttU4yNedl6brXbqBm+upoQ/1WIpmDu4zwanYp6ftGIbrjMld/OjJK15kFrDPWLoEQ=="
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "npm:@napi-rs/canvas-darwin-x64@1.2.1",
+      "name": "@napi-rs/canvas-darwin-x64",
+      "version": "1.2.1",
+      "purl": "pkg:npm/%40napi-rs/canvas-darwin-x64@1.2.1",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "libravion:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "libravion:relation",
+          "value": "transitive"
+        },
+        {
+          "name": "libravion:npm-integrity",
+          "value": "sha512-XU9zFjeRusfeP49/Dk4CNqvMzxOiBtrl6Qoyndp2Wxk0LhJxgiUhhSMGLIripipZZKfKJOo1h/k8FswMVk0PuA=="
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "npm:@napi-rs/canvas-linux-arm-gnueabihf@1.2.1",
+      "name": "@napi-rs/canvas-linux-arm-gnueabihf",
+      "version": "1.2.1",
+      "purl": "pkg:npm/%40napi-rs/canvas-linux-arm-gnueabihf@1.2.1",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "libravion:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "libravion:relation",
+          "value": "transitive"
+        },
+        {
+          "name": "libravion:npm-integrity",
+          "value": "sha512-24R1MI8ZcWSrqU5rD+hRelWsoExMc4Bo8vRbIIge4f5X97P4pvrPMIMV0e5szSyU9y5aF8gA+CCXwWWRwFthYg=="
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "npm:@napi-rs/canvas-linux-arm64-gnu@1.2.1",
+      "name": "@napi-rs/canvas-linux-arm64-gnu",
+      "version": "1.2.1",
+      "purl": "pkg:npm/%40napi-rs/canvas-linux-arm64-gnu@1.2.1",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "libravion:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "libravion:relation",
+          "value": "transitive"
+        },
+        {
+          "name": "libravion:npm-integrity",
+          "value": "sha512-2pxxAlQ3wTYxqZnuqXhQbE4sTvLC1/dYkuPpudggCgvQXRb6KYm6K01UAL2kWqpkTqFmy6kHfIjLJ/86vQhOnQ=="
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "npm:@napi-rs/canvas-linux-arm64-musl@1.2.1",
+      "name": "@napi-rs/canvas-linux-arm64-musl",
+      "version": "1.2.1",
+      "purl": "pkg:npm/%40napi-rs/canvas-linux-arm64-musl@1.2.1",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "libravion:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "libravion:relation",
+          "value": "transitive"
+        },
+        {
+          "name": "libravion:npm-integrity",
+          "value": "sha512-+Ksk8ilbmbA4oMu+BfOL/WZMeDY0Z40TblthqS8Ssr6K7MFXh9707O1H3uJcVx3H7plXWsDuycGai20FBRO0sg=="
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "npm:@napi-rs/canvas-linux-riscv64-gnu@1.2.1",
+      "name": "@napi-rs/canvas-linux-riscv64-gnu",
+      "version": "1.2.1",
+      "purl": "pkg:npm/%40napi-rs/canvas-linux-riscv64-gnu@1.2.1",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "libravion:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "libravion:relation",
+          "value": "transitive"
+        },
+        {
+          "name": "libravion:npm-integrity",
+          "value": "sha512-B7Y0cljUn/kTmDiSJ7q94axEvQMJLoJZX8FDf8+JdvAkQiUR2tHnDomGIxtHsvXGmzf3UE736YdtvNLEfCDjdg=="
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "npm:@napi-rs/canvas-linux-x64-gnu@1.2.1",
+      "name": "@napi-rs/canvas-linux-x64-gnu",
+      "version": "1.2.1",
+      "purl": "pkg:npm/%40napi-rs/canvas-linux-x64-gnu@1.2.1",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "libravion:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "libravion:relation",
+          "value": "transitive"
+        },
+        {
+          "name": "libravion:npm-integrity",
+          "value": "sha512-1/7y8Yx589PcQE8Xuvc0ZLRwEsjA1FonfV+ZWUS4s+pwI6Aa5i+VHUhAv+pR1692A+mIjuaH5FpH89+CFK0Nng=="
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "npm:@napi-rs/canvas-linux-x64-musl@1.2.1",
+      "name": "@napi-rs/canvas-linux-x64-musl",
+      "version": "1.2.1",
+      "purl": "pkg:npm/%40napi-rs/canvas-linux-x64-musl@1.2.1",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "libravion:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "libravion:relation",
+          "value": "transitive"
+        },
+        {
+          "name": "libravion:npm-integrity",
+          "value": "sha512-fiO90vFdt9Kq3v+sPHSczzbpRi2CTMx6NQdfD31zfJFeouXVR8EeiGyHpXuV5wwE6ui7IQLmVTHq7Uz3V0xq/w=="
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "npm:@napi-rs/canvas-win32-arm64-msvc@1.2.1",
+      "name": "@napi-rs/canvas-win32-arm64-msvc",
+      "version": "1.2.1",
+      "purl": "pkg:npm/%40napi-rs/canvas-win32-arm64-msvc@1.2.1",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "libravion:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "libravion:relation",
+          "value": "transitive"
+        },
+        {
+          "name": "libravion:npm-integrity",
+          "value": "sha512-COZrzxhGGpWwP+3xMtppDz3J7ycLKsIZfClKxAmJRZFR5sVmiujy+ShnMyzmQtzTzpFInxkzQ35maAxYjR88kA=="
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "npm:@napi-rs/canvas-win32-x64-msvc@1.2.1",
+      "name": "@napi-rs/canvas-win32-x64-msvc",
+      "version": "1.2.1",
+      "purl": "pkg:npm/%40napi-rs/canvas-win32-x64-msvc@1.2.1",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "libravion:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "libravion:relation",
+          "value": "transitive"
+        },
+        {
+          "name": "libravion:npm-integrity",
+          "value": "sha512-oPzPLrFlox/NAcqVVT8mHaXF0FsQ2XXX3nWy/l5yV/NksxBf9V/nnCes+O5fz+xzzwDNVjL5EOk7+siz5HmfCA=="
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "npm:@napi-rs/canvas@1.2.1",
+      "name": "@napi-rs/canvas",
+      "version": "1.2.1",
+      "purl": "pkg:npm/%40napi-rs/canvas@1.2.1",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "libravion:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "libravion:relation",
+          "value": "transitive"
+        },
+        {
+          "name": "libravion:npm-integrity",
+          "value": "sha512-dTFJYKi4eE9Yr9FlLi7hN/Q+15VVmpnA1HrKkTzGQuWiVw5MWBL2reLXAaXUMENmzKxtlqYCtCp1NIeQqx+uEA=="
         }
       ],
       "licenses": [
@@ -1765,6 +2467,60 @@
     },
     {
       "type": "library",
+      "bom-ref": "npm:@types/node@26.6.12",
+      "name": "@types/node",
+      "version": "26.6.12",
+      "purl": "pkg:npm/%40types/node@26.6.12",
+      "scope": "excluded",
+      "properties": [
+        {
+          "name": "libravion:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "libravion:relation",
+          "value": "transitive"
+        },
+        {
+          "name": "libravion:npm-integrity",
+          "value": "sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg=="
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "npm:@types/papaparse@5.5.3",
+      "name": "@types/papaparse",
+      "version": "5.5.3",
+      "purl": "pkg:npm/%40types/papaparse@5.5.3",
+      "scope": "excluded",
+      "properties": [
+        {
+          "name": "libravion:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "libravion:relation",
+          "value": "direct-dev"
+        },
+        {
+          "name": "libravion:npm-integrity",
+          "value": "sha512-sIPjMQNgLRk4ZaZHRDv89N9h3017DEVqSLqwjbkvh5Jdv+hgotdaT2U/wRSDbNCqWKOFm8pPWYPBJe3UaxV2mQ=="
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "bom-ref": "npm:@types/react-dom@19.3.0",
       "name": "@types/react-dom",
       "version": "19.3.0",
@@ -1836,6 +2592,60 @@
         {
           "name": "libravion:npm-integrity",
           "value": "sha512-ko/gIFJRv177XgZsZcBwnqJN5x/Gien8qNOn0D5bQU/zAzVf9Zt3BlcUiLqhV9y4ARk0GbT3tnUiPNgnTXzc/Q=="
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "npm:@xterm/addon-fit@0.11.0",
+      "name": "@xterm/addon-fit",
+      "version": "0.11.0",
+      "purl": "pkg:npm/%40xterm/addon-fit@0.11.0",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "libravion:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "libravion:relation",
+          "value": "direct-runtime"
+        },
+        {
+          "name": "libravion:npm-integrity",
+          "value": "sha512-jYcgT6xtVYhnhgxh3QgYDnnNMYTcf8ElbxxFzX0IZo+vabQqSPAjC3c1wJrKB5E19VwQei89QCiZZP86DCPF7g=="
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "npm:@xterm/xterm@6.0.0",
+      "name": "@xterm/xterm",
+      "version": "6.0.0",
+      "purl": "pkg:npm/%40xterm/xterm@6.0.0",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "libravion:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "libravion:relation",
+          "value": "direct-runtime"
+        },
+        {
+          "name": "libravion:npm-integrity",
+          "value": "sha512-TQwDdQGtwwDt+2cgKDLn0IRaSxYu1tSUjgKarSDkUM0ZNiSRXFpjxEsvc/Zgc5kq5omJ+V0a8/kIM2WD3sMOYg=="
         }
       ],
       "licenses": [
@@ -1971,6 +2781,33 @@
         {
           "name": "libravion:npm-integrity",
           "value": "sha512-cgnQ88TRrWcC7pVq46RzJVRMktu3W2RcbnoidnfBsl1bmDCBwJS/udcIZpKoCrbAYYaCqsz1yZCVIgbIaU3ddQ=="
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "npm:crelt@1.0.7",
+      "name": "crelt",
+      "version": "1.0.7",
+      "purl": "pkg:npm/crelt@1.0.7",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "libravion:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "libravion:relation",
+          "value": "transitive"
+        },
+        {
+          "name": "libravion:npm-integrity",
+          "value": "sha512-aK6BbWfhf4U/wCcLHKPJl/xa6VkVstRaPywWtMKGwuOLc/wZTyQYuoxgvZnNsBvv7Kg3YTBQYYBCggcviQczuA=="
         }
       ],
       "licenses": [
@@ -2413,6 +3250,33 @@
     },
     {
       "type": "library",
+      "bom-ref": "npm:fflate@0.8.4",
+      "name": "fflate",
+      "version": "0.8.4",
+      "purl": "pkg:npm/fflate@0.8.4",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "libravion:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "libravion:relation",
+          "value": "direct-runtime"
+        },
+        {
+          "name": "libravion:npm-integrity",
+          "value": "sha512-31zLjOeUJqsPvFbeH42HtJbWsD1yuoqmx8qkBr34rC7FbWbN8R8wdFydoXLcT2zM+LjOdXZxUQ6e7lcub5vuoQ=="
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "bom-ref": "npm:fsevents@2.3.3",
       "name": "fsevents",
       "version": "2.3.3",
@@ -2678,6 +3542,60 @@
       "licenses": [
         {
           "expression": "MIT"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "npm:papaparse@5.7.2",
+      "name": "papaparse",
+      "version": "5.7.2",
+      "purl": "pkg:npm/papaparse@5.7.2",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "libravion:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "libravion:relation",
+          "value": "direct-runtime"
+        },
+        {
+          "name": "libravion:npm-integrity",
+          "value": "sha512-yRPSoKeuvndaxIyK7YYBQ0ZA9OvF7DkDIH4PYB5Ro7lUi3nB8hQhqELHlJ1DwyrTa25jORyhyiG0OsN1RbBdhA=="
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "npm:pdfjs-dist@6.5.438",
+      "name": "pdfjs-dist",
+      "version": "6.5.438",
+      "purl": "pkg:npm/pdfjs-dist@6.5.438",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "libravion:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "libravion:relation",
+          "value": "direct-runtime"
+        },
+        {
+          "name": "libravion:npm-integrity",
+          "value": "sha512-vg8Pw1x+AFKy4AMDvhuWl5cOYV8d698UoEANoFFhc79hqXDnZQqnOXoxw3HG907WHOg1JYOvLhP756boddFxpA=="
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "Apache-2.0"
         }
       ]
     },
@@ -2980,6 +3898,33 @@
     },
     {
       "type": "library",
+      "bom-ref": "npm:style-mod@4.1.5",
+      "name": "style-mod",
+      "version": "4.1.5",
+      "purl": "pkg:npm/style-mod@4.1.5",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "libravion:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "libravion:relation",
+          "value": "transitive"
+        },
+        {
+          "name": "libravion:npm-integrity",
+          "value": "sha512-WQ2llCZa9sZSkJA+aOwpg5DkfbAXFKGh//t3MRTBeruFiSBC+GXUmbBzrw3bXyboCWAbtCW9InDfBsXrRD/rAg=="
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "bom-ref": "npm:tinyglobby@0.2.17",
       "name": "tinyglobby",
       "version": "0.2.17",
@@ -3034,6 +3979,33 @@
     },
     {
       "type": "library",
+      "bom-ref": "npm:undici-types@8.9.0",
+      "name": "undici-types",
+      "version": "8.9.0",
+      "purl": "pkg:npm/undici-types@8.9.0",
+      "scope": "excluded",
+      "properties": [
+        {
+          "name": "libravion:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "libravion:relation",
+          "value": "transitive"
+        },
+        {
+          "name": "libravion:npm-integrity",
+          "value": "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "bom-ref": "npm:vite@7.3.8",
       "name": "vite",
       "version": "7.3.8",
@@ -3051,6 +4023,33 @@
         {
           "name": "libravion:npm-integrity",
           "value": "sha512-3tTi78MAKhVk9h+YZVXMQ8POmneJuE97QUPAWtJghHzhH7BAyiqQOC2KZh1DWOsu/USB2cRXhznPByaabvYXfw=="
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "npm:w3c-keyname@2.2.8",
+      "name": "w3c-keyname",
+      "version": "2.2.8",
+      "purl": "pkg:npm/w3c-keyname@2.2.8",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "libravion:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "libravion:relation",
+          "value": "transitive"
+        },
+        {
+          "name": "libravion:npm-integrity",
+          "value": "sha512-dpojBhNsCNN7T82Tm7k26A6G9ML3NkhDsnw9n/eoxSRlVBB4CEtIQ/KTCLI2Fwf3ataSXRhYFkQi3SlnFwPvPQ=="
         }
       ],
       "licenses": [
@@ -4243,6 +5242,35 @@
         {
           "type": "vcs",
           "url": "https://github.com/rust-lang/cfg-if"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "cargo:cfg_aliases@0.1.1",
+      "name": "cfg_aliases",
+      "version": "0.1.1",
+      "purl": "pkg:cargo/cfg_aliases@0.1.1",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "libravion:ecosystem",
+          "value": "cargo"
+        },
+        {
+          "name": "libravion:relation",
+          "value": "transitive"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/katharostech/cfg_aliases"
         }
       ]
     },
@@ -5553,6 +6581,35 @@
     },
     {
       "type": "library",
+      "bom-ref": "cargo:downcast-rs@1.2.1",
+      "name": "downcast-rs",
+      "version": "1.2.1",
+      "purl": "pkg:cargo/downcast-rs@1.2.1",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "libravion:ecosystem",
+          "value": "cargo"
+        },
+        {
+          "name": "libravion:relation",
+          "value": "transitive"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "MIT/Apache-2.0"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/marcianx/downcast-rs"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "bom-ref": "cargo:dpi@0.1.2",
       "name": "dpi",
       "version": "0.1.2",
@@ -6331,6 +7388,35 @@
         {
           "type": "vcs",
           "url": "https://github.com/Diggsey/rust-field-offset"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "cargo:filedescriptor@0.8.3",
+      "name": "filedescriptor",
+      "version": "0.8.3",
+      "purl": "pkg:cargo/filedescriptor@0.8.3",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "libravion:ecosystem",
+          "value": "cargo"
+        },
+        {
+          "name": "libravion:relation",
+          "value": "transitive"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/wezterm/wezterm"
         }
       ]
     },
@@ -10674,6 +11760,35 @@
     },
     {
       "type": "library",
+      "bom-ref": "cargo:nix@0.28.0",
+      "name": "nix",
+      "version": "0.28.0",
+      "purl": "pkg:cargo/nix@0.28.0",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "libravion:ecosystem",
+          "value": "cargo"
+        },
+        {
+          "name": "libravion:relation",
+          "value": "transitive"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/nix-rust/nix"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "bom-ref": "cargo:num-bigint-dig@0.8.6",
       "name": "num-bigint-dig",
       "version": "0.8.6",
@@ -12380,6 +13495,35 @@
         {
           "type": "vcs",
           "url": "https://github.com/taiki-e/portable-atomic"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "cargo:portable-pty@0.9.0",
+      "name": "portable-pty",
+      "version": "0.9.0",
+      "purl": "pkg:cargo/portable-pty@0.9.0",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "libravion:ecosystem",
+          "value": "cargo"
+        },
+        {
+          "name": "libravion:relation",
+          "value": "direct-runtime"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/wezterm/wezterm"
         }
       ]
     },
@@ -14125,6 +15269,35 @@
     },
     {
       "type": "library",
+      "bom-ref": "cargo:serial2@0.2.41",
+      "name": "serial2",
+      "version": "0.2.41",
+      "purl": "pkg:cargo/serial2@0.2.41",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "libravion:ecosystem",
+          "value": "cargo"
+        },
+        {
+          "name": "libravion:relation",
+          "value": "transitive"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "BSD-2-Clause OR Apache-2.0"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/de-vri-es/serial2-rs"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "bom-ref": "cargo:serialize-to-javascript-impl@0.1.2",
       "name": "serialize-to-javascript-impl",
       "version": "0.1.2",
@@ -14294,6 +15467,64 @@
         {
           "type": "vcs",
           "url": "https://github.com/RustCrypto/hashes"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "cargo:shared_library@0.1.9",
+      "name": "shared_library",
+      "version": "0.1.9",
+      "purl": "pkg:cargo/shared_library@0.1.9",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "libravion:ecosystem",
+          "value": "cargo"
+        },
+        {
+          "name": "libravion:relation",
+          "value": "transitive"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "Apache-2.0/MIT"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/tomaka/shared_library/"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "cargo:shell-words@1.1.1",
+      "name": "shell-words",
+      "version": "1.1.1",
+      "purl": "pkg:cargo/shell-words@1.1.1",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "libravion:ecosystem",
+          "value": "cargo"
+        },
+        {
+          "name": "libravion:relation",
+          "value": "transitive"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "MIT/Apache-2.0"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/tmiasko/shell-words"
         }
       ]
     },
@@ -18180,6 +19411,35 @@
         {
           "type": "vcs",
           "url": "https://github.com/winnow-rs/winnow"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "cargo:winreg@0.10.1",
+      "name": "winreg",
+      "version": "0.10.1",
+      "purl": "pkg:cargo/winreg@0.10.1",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "libravion:ecosystem",
+          "value": "cargo"
+        },
+        {
+          "name": "libravion:relation",
+          "value": "transitive"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/gentoo90/winreg-rs"
         }
       ]
     },

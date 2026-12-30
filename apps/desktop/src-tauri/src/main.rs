@@ -17,6 +17,8 @@ mod local_resources;
 mod mac_directory;
 #[cfg(target_os = "macos")]
 mod human_terminal;
+#[cfg(target_os = "macos")]
+mod studio;
 mod project_context;
 #[cfg(target_os = "macos")]
 mod mac_environment;
@@ -889,6 +891,14 @@ fn main() {
         .manage(auth_host)
         .invoke_handler(guarded_handler(tauri::generate_handler![
             #[cfg(target_os = "macos")]
+            studio::launch_console,
+            #[cfg(target_os = "macos")]
+            studio::console_control,
+            #[cfg(target_os = "macos")]
+            studio::browser_control,
+            #[cfg(target_os = "macos")]
+            studio::document_request,
+            #[cfg(target_os = "macos")]
             mac_settings::open_preferences,
             #[cfg(target_os = "macos")]
             mac_settings::preferences_action,
@@ -989,6 +999,8 @@ fn main() {
             app.manage(Mutex::new(agent_adapter::governance::Planner::default()));
             app.manage(engineering::Workbench::default());
             #[cfg(target_os = "macos")]
+            app.manage(studio::Consoles::default());
+            #[cfg(target_os = "macos")]
             app.manage(human_terminal::Host::default());
             #[cfg(target_os = "macos")]
             app.manage(local_resources::mcp_inspect::Host::default());
@@ -1060,6 +1072,10 @@ fn main() {
                     #[cfg(target_os = "macos")]
                     mac_desktop::close_refused();
                 } else {
+                    #[cfg(target_os = "macos")]
+                    for (key, browser) in window.webview_windows() {
+                        if key.starts_with("reading-") { let _ = browser.destroy(); }
+                    }
                     #[cfg(target_os = "macos")]
                     if let Some(prefs) = window.get_webview_window(mac_settings::LABEL) {
                         let _ = prefs.destroy();

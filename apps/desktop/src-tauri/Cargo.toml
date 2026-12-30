@@ -1,6 +1,6 @@
 [package]
 name = "libravion"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 license = "Apache-2.0"
 publish = false
@@ -26,8 +26,7 @@ reqwest = { version = "0.13.5", default-features = false, features = ["blocking"
 semver = "1"
 tauri-plugin-updater = { version = "=2.14.1", default-features = false, features = ["native-tls", "system-proxy"] }
 url = "2"
-# Verified read-only open-source building blocks (permissive licenses only;
-# portable-pty excluded while REVIEWED_HUMAN_PTY remains false).
+# Project search and metadata.
 grep-searcher = "=0.1.18"
 grep-regex = "=0.1.15"
 grep-matcher = "=0.1.10"
@@ -55,6 +54,7 @@ objc2-app-kit = { version = "0.3", default-features = false, features = ["std", 
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSURL"] }
 plist = "1.10"
 toml = "=1.2.3"
+portable-pty = "=0.9.0"
 security-framework = "3.7"
 system-configuration = "0.8"
 

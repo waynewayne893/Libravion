@@ -1,3 +1,4 @@
+import { AgentLogo } from './AgentLogo'
 // Global cross-vendor Agent activity drawer (LIBRAVION-UX-001 §4.2 #5).
 //
 // The Alpha.1 right panel was a single-vendor process monitor. It is replaced
@@ -8,7 +9,7 @@
 import { WorkflowSafety } from './workflow/Safety'
 import { Activity, Info, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { AGENT_BADGE_CODES, AGENT_DISPLAY_NAMES, type AgentId } from './agentCapability'
+import { AGENT_DISPLAY_NAMES, type AgentId } from './agentCapability'
 import { activityStageIsActive } from './stateContract'
 import type { ActivityStage, UnifiedSession } from './unifiedSession'
 import type { ActivityTask } from './globalActivityModel'
@@ -115,7 +116,7 @@ export function GlobalActivityDrawer({
                   className={`agent-badge agent-badge-sm agent-badge-${session.agentId}`}
                   aria-hidden="true"
                 >
-                  {AGENT_BADGE_CODES[session.agentId]}
+                  <AgentLogo id={session.agentId} />
                 </span>
                 <span className="alpha2-activity-title">{session.title}</span>
                 <span className="status-dot is-running" aria-hidden="true" />
@@ -192,7 +193,7 @@ export function GlobalActivityDrawer({
                 className={`agent-badge agent-badge-sm agent-badge-${session.agentId}`}
                 aria-hidden="true"
               >
-                {AGENT_BADGE_CODES[session.agentId]}
+                <AgentLogo id={session.agentId} />
               </span>
               <span className="alpha2-activity-title">
                 {session.title} · {AGENT_DISPLAY_NAMES[session.agentId]} · {describe(session)}

@@ -268,7 +268,7 @@ fn minimax_root(home: &Path) -> PathBuf {
         .join("lib/node_modules/@minimax-ai/code")
 }
 
-fn cursor_root(home: &Path) -> PathBuf {
+pub(crate) fn cursor_root(home: &Path) -> PathBuf {
     home.join(".local/share/cursor-agent/versions").join(CURSOR_RELEASE)
 }
 
@@ -280,7 +280,7 @@ pub(crate) fn verify_runtime(agent: PreviewAgent) -> Result<(String, String)> {
             let exe = home.join(".local/bin/agy");
             let hex = sha256_file_hex(&exe)?;
             if mac_environment::antigravity::version_for_digest(&hex).is_none() {
-                return Err("Antigravity 程序摘要未匹配已核验版本（1.6.2–1.6.4）".into());
+                return Err("Antigravity 程序摘要未匹配已核验版本（1.6.2–1.6.5）".into());
             }
             let ok = Command::new("/usr/bin/codesign")
                 .env_clear()

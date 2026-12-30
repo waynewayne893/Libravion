@@ -48,7 +48,7 @@ pub(super) fn require(core: &Core) -> Ipc<()> {
     }
 }
 
-fn ordinary_identity() -> bool {
+pub(crate) fn ordinary_identity() -> bool {
     // SAFETY: these queries take no arguments or pointers.
     unsafe {
         libc::geteuid() != 0
@@ -67,7 +67,7 @@ fn local(file: &File, flags: u32) -> bool {
     }
 }
 
-pub(super) fn verify_shell() -> Result<(u64, u64)> {
+pub(crate) fn verify_shell() -> Result<(u64, u64)> {
     let path = Path::new(SHELL);
     let shell = OpenOptions::new()
         .read(true)
@@ -93,7 +93,7 @@ pub(super) fn verify_shell() -> Result<(u64, u64)> {
     Ok((meta.dev(), meta.ino()))
 }
 
-pub(super) struct Directory {
+pub(crate) struct Directory {
     pub file: File,
     pub path: PathBuf,
     pub project: i64,

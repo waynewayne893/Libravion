@@ -193,7 +193,7 @@ The following permissive-licensed direct dependencies were integrated into the f
 | Cargo | `tracing` | `0.1.44` | MIT | Sanitized structured diagnostics (`src/diagnostics.rs`; `Copyright (c) 2019 Tokio Contributors`, full `LICENSE` in `licenses/PLATFORM-BINDINGS-LICENSES.txt`) |
 | Cargo | `flate2` | `1` | MIT OR Apache-2.0 | macOS update archive gzip reader (already locked with `tauri-plugin-updater`) |
 
-Excluded from this release by security/scope policy: `portable-pty`, `@xterm/xterm`, `@xterm/addon-fit` (`REVIEWED_HUMAN_PTY: false`), `@codemirror/*` / `@lezer/highlight` (no unreviewed file write path), and `unified` / `remark-parse` / `remark-gfm` (preserving PR #71's stricter math/currency parser).
+Excluded from 0.2.0: `portable-pty`, `@xterm/xterm`, `@xterm/addon-fit` (`REVIEWED_HUMAN_PTY: false`), `@codemirror/*` / `@lezer/highlight` (no unreviewed file write path), and `unified` / `remark-parse` / `remark-gfm` (preserving PR #71's stricter math/currency parser).
 
 ## Open items before distribution
 
@@ -204,3 +204,17 @@ Excluded from this release by security/scope policy: `portable-pty`, `@xterm/xte
 5. **Bounded derivation scope note:** Current review covers source trees, manifests, explicit source comments, historical records, and locked dependencies; it is not a whole-history line-by-line similarity scan across external projects. Keep notices synchronized when lockfiles, upstream assets, or dependencies change. Do not remove original licenses or claim endorsement.
 
 See [Acknowledgements](ACKNOWLEDGEMENTS.md) and the [technology provenance register](docs/architecture/technology-provenance.md).
+
+## Unified Workspace 0.3.0
+
+| Component | Version | License | Integration |
+|---|---|---|---|
+| `portable-pty` | 0.9.0 | MIT | macOS interactive PTY, explicit user launch |
+| `@xterm/xterm`, `@xterm/addon-fit` | 6.0.0, 0.11.0 | MIT | Terminal output, input and resize |
+| `@codemirror/view`, `@codemirror/state`, `@codemirror/commands`, `@codemirror/lang-javascript` | 6.44.5, 6.7.6, 6.11.2, 6.2.5 | MIT | Project text editor |
+| `@lobehub/icons-static-svg` | 1.107.0 | MIT | Five brand marks from Lobe Icons. Trademarks belong to their owners |
+| `papaparse` | 5.7.2 | MIT | CSV preview |
+| `fflate` | 0.8.4 | MIT | Selected Office XML parts |
+| `pdfjs-dist` | 6.5.438 | Apache-2.0 | PDF.js text layer and local worker |
+
+Upstream packages are unmodified. The lockfiles and CycloneDX inventory identify package sources. Frontend licenses accompany the application. Native clients, GitHub CLI and OpenSSH are invoked from the user's installation.

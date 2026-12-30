@@ -1,0 +1,229 @@
+.alpha2 .studio-nav,
+.alpha2 .studio-row,
+.studio-tabs,
+.studio-tabs > div {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+}
+.alpha2 .studio-nav,
+.studio-tabs {
+  padding: 6px 14px;
+  border-bottom: 1px solid var(--line);
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.studio-nav > i {
+  height: 17px;
+  border-left: 1px solid var(--line);
+  margin-inline: 5px;
+}
+.alpha2 :is(.studio-nav, .studio) button,
+.alpha2 .studio :is(input:not([type='checkbox']), select) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid transparent;
+  white-space: nowrap;
+  min-height: 29px;
+  padding: 4px 9px;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--ink);
+  background: transparent;
+  cursor: pointer;
+}
+.alpha2 .studio :is(input:not([type='checkbox']), select) {
+  border-color: var(--line);
+  min-width: 100px;
+  flex: 1;
+  max-width: 100%;
+  cursor: text;
+  background: var(--bg);
+}
+.alpha2 :is(.studio-nav, .studio) button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.alpha2 :is(.studio-nav, .studio) button:hover:not(:disabled),
+.alpha2 :is(.studio-nav, .studio) button[aria-pressed='true'] {
+  background: var(--brand-accent-soft);
+  color: var(--brand-accent);
+}
+.alpha2 .studio {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  max-width: 65%;
+  border-left: 1px solid var(--line);
+  background: var(--bg);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.studio-grab {
+  position: absolute;
+  inset: 0 auto 0 -4px;
+  width: 8px;
+  cursor: col-resize;
+  z-index: 3;
+  touch-action: none;
+}
+.studio-grab:hover,
+.studio-grab:focus-visible {
+  background: var(--brand-accent-soft);
+}
+.alpha2 .studio.wide {
+  position: absolute;
+  inset: 0;
+  max-width: none;
+  width: 100% !important;
+  z-index: 5;
+}
+.studio.wide .studio-grab,
+.alpha2 .studio[hidden],
+.alpha2 .studio [hidden] {
+  display: none !important;
+}
+.alpha2 .studio-row {
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+  margin: 8px 0;
+}
+.studio-tabs > div {
+  gap: 0;
+}
+.alpha2 .studio-tabs button {
+  max-width: 185px;
+  overflow: hidden;
+  justify-content: flex-start;
+}
+.studio-panes {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+  gap: 3px;
+}
+.studio-panes.vertical {
+  flex-direction: column;
+}
+.studio-pane,
+.studio-page,
+.studio-console {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+}
+.studio-page {
+  display: block;
+  padding: 10px 18px 24px;
+  overflow-wrap: anywhere;
+}
+.studio-page h3 {
+  font-size: 15px;
+  margin: 18px 0 6px;
+}
+.studio-page p {
+  font-size: 12px;
+  margin: 7px 0;
+  opacity: 0.85;
+}
+.studio-page table {
+  border-collapse: collapse;
+}
+.studio-page td {
+  padding: 4px 8px;
+  min-width: 70px;
+  border: 1px solid var(--line);
+}
+.studio-page pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+.studio-picture {
+  max-width: 100%;
+  display: block;
+  max-height: 50vh;
+  object-fit: contain;
+}
+.studio-agents {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(185px, 100%), 1fr));
+  gap: 7px;
+  margin: 13px 0;
+}
+.alpha2 .studio-page button {
+  border-color: var(--line);
+}
+.alpha2 .studio-agents button {
+  padding: 12px;
+  justify-content: flex-start;
+}
+.studio-agents small {
+  margin-left: auto;
+  opacity: 0.72;
+}
+.studio-console {
+  background: var(--studio-shell);
+  padding: 6px 10px;
+  color: var(--studio-text);
+}
+.studio-console .studio-row {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.alpha2 .studio-console button {
+  color: var(--studio-text);
+  border-color: var(--studio-border);
+}
+.studio-screen {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.studio .studio-options {
+  justify-content: flex-end;
+  margin: 0;
+  padding: 3px 10px;
+}
+.studio .studio-notice {
+  white-space: normal !important;
+  background: var(--brand-accent-soft) !important;
+}
+.alpha2 .studio-files > button {
+  display: flex;
+  justify-content: flex-start;
+  border: none;
+  white-space: normal;
+}
+.studio-files fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+}
+.studio-editor .cm-editor {
+  min-height: 48vh;
+  max-height: 68vh;
+  color: var(--studio-type);
+  background: var(--studio-paper);
+  font-size: 13px;
+}
+.studio-editor .cm-scroller {
+  overflow: auto;
+}
+@media (max-width: 940px) {
+  .alpha2 .studio:not(.wide) {
+    max-width: 52%;
+  }
+  .alpha2-body:has(.studio:not([hidden])) .alpha2-controlbar {
+    flex-wrap: wrap;
+  }
+}

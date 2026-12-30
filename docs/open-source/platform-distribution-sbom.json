@@ -1,26 +1,66 @@
 {
   "schemaVersion": 1,
   "product": "Libravion",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "lockfiles": {
-    "packageLockSha256": "9659af3093c8b8403f23e9743138ada7fb10cd0788fc1bb6a8267ea8605c3e26",
-    "cargoLockSha256": "f5fa479aa68051cfb59536cbd52f63f45240e1bf82b21e7385e84d56dbafe3e6",
+    "packageLockSha256": "7cc2e9ad2d3ec61d43060ab1e6b26c59e73e3e7dc0ef191ec85f847e3d8f3908",
+    "cargoLockSha256": "cb48528de01f9ea8b0fd04eeb85cf76bf2bf15a9a6c589f5133d4085a78b3556",
     "cycloneDxSbomPath": "docs/open-source/sbom.cdx.json",
-    "cycloneDxSbomSha256": "913125b23feaec3fcbb515fd67dccd35f38287f98d76b81171cfae75aa63cb38"
+    "cycloneDxSbomSha256": "000a268d0dee9f8da39ed5b6bf5f1438162879e534b32dbd74fefed1f574dab7"
   },
   "bundledNoticesSha256": {
     "LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
     "NOTICE": "618ff0031fdc88d138c54baef6cdd6f60db112f0af89965519cc1c944f07c4d4",
-    "THIRD_PARTY_NOTICES.md": "d43abf08e835228f07d0dae43ba7e969e1843bf173dd2e1b2fb3948a1fc45cda",
+    "THIRD_PARTY_NOTICES.md": "b90be31df2f16836d0f5c20cf0f9fd6083ac5fca7d40db8808c88ebca28eb0e7",
     "ACKNOWLEDGEMENTS.md": "043b0421202ee71579cec9dcf755e29491f04308ab3ca5056950bbea190d142b",
     "licenses/KATEX-MIT-LICENSE.txt": "766ccc1f306c885aa45542a9846bbd0a505b27a0374f146778171c2254ce18e3",
     "licenses/KATEX-FONTS-SIL-OFL-1.1.txt": "bfd558b8a867d12b6ba09ac3b28c60f4a65d1c344357d21ef70033c2aa9c365f",
-    "licenses/RUNTIME-FRONTEND-LICENSES.txt": "d6db8f1ffb488546695a2a8095b9faeed8b2832b85247302d896403ab61cf944",
-    "licenses/PLATFORM-BINDINGS-LICENSES.txt": "1dda1b9809026194224565bfc3c1a149571eee5820e33719ed03960c96b8d5d1"
+    "licenses/RUNTIME-FRONTEND-LICENSES.txt": "b54ef138bba9e09e9b8e585e94c701067c08c7b9352b46841dedaf532744a7b2",
+    "licenses/PLATFORM-BINDINGS-LICENSES.txt": "260ed96925f207b99ac084012e2d9bef508ba15b99efb98571bb7c66c86bbf0a"
   },
   "frontendRuntime": {
-    "packageCount": 43,
+    "packageCount": 77,
     "packages": [
+      {
+        "name": "@codemirror/autocomplete",
+        "version": "6.20.4",
+        "license": "MIT"
+      },
+      {
+        "name": "@codemirror/commands",
+        "version": "6.11.2",
+        "license": "MIT"
+      },
+      {
+        "name": "@codemirror/lang-javascript",
+        "version": "6.2.5",
+        "license": "MIT"
+      },
+      {
+        "name": "@codemirror/language",
+        "version": "6.13.1",
+        "license": "MIT"
+      },
+      {
+        "name": "@codemirror/lint",
+        "version": "6.9.8",
+        "license": "MIT"
+      },
+      {
+        "name": "@codemirror/state",
+        "version": "6.7.6",
+        "license": "MIT"
+      },
+      {
+        "name": "@codemirror/streamparser",
+        "version": "6.0.0",
+        "license": "MIT"
+      },
+      {
+        "name": "@codemirror/view",
+        "version": "6.44.5",
+        "license": "MIT"
+      },
       {
         "name": "@dagrejs/dagre",
         "version": "3.1.5",
@@ -29,6 +69,96 @@
       {
         "name": "@dagrejs/graphlib",
         "version": "4.1.0",
+        "license": "MIT"
+      },
+      {
+        "name": "@lezer/common",
+        "version": "1.5.7",
+        "license": "MIT"
+      },
+      {
+        "name": "@lezer/highlight",
+        "version": "1.2.5",
+        "license": "MIT"
+      },
+      {
+        "name": "@lezer/javascript",
+        "version": "1.5.8",
+        "license": "MIT"
+      },
+      {
+        "name": "@lezer/lr",
+        "version": "1.4.14",
+        "license": "MIT"
+      },
+      {
+        "name": "@lobehub/icons-static-svg",
+        "version": "1.107.0",
+        "license": "MIT"
+      },
+      {
+        "name": "@marijn/find-cluster-break",
+        "version": "1.0.4",
+        "license": "MIT"
+      },
+      {
+        "name": "@napi-rs/canvas-android-arm64",
+        "version": "1.2.1",
+        "license": "MIT"
+      },
+      {
+        "name": "@napi-rs/canvas-darwin-arm64",
+        "version": "1.2.1",
+        "license": "MIT"
+      },
+      {
+        "name": "@napi-rs/canvas-darwin-x64",
+        "version": "1.2.1",
+        "license": "MIT"
+      },
+      {
+        "name": "@napi-rs/canvas-linux-arm-gnueabihf",
+        "version": "1.2.1",
+        "license": "MIT"
+      },
+      {
+        "name": "@napi-rs/canvas-linux-arm64-gnu",
+        "version": "1.2.1",
+        "license": "MIT"
+      },
+      {
+        "name": "@napi-rs/canvas-linux-arm64-musl",
+        "version": "1.2.1",
+        "license": "MIT"
+      },
+      {
+        "name": "@napi-rs/canvas-linux-riscv64-gnu",
+        "version": "1.2.1",
+        "license": "MIT"
+      },
+      {
+        "name": "@napi-rs/canvas-linux-x64-gnu",
+        "version": "1.2.1",
+        "license": "MIT"
+      },
+      {
+        "name": "@napi-rs/canvas-linux-x64-musl",
+        "version": "1.2.1",
+        "license": "MIT"
+      },
+      {
+        "name": "@napi-rs/canvas-win32-arm64-msvc",
+        "version": "1.2.1",
+        "license": "MIT"
+      },
+      {
+        "name": "@napi-rs/canvas-win32-x64-msvc",
+        "version": "1.2.1",
+        "license": "MIT"
+      },
+      {
+        "name": "@napi-rs/canvas",
+        "version": "1.2.1",
         "license": "MIT"
       },
       {
@@ -82,6 +212,16 @@
         "license": "MIT"
       },
       {
+        "name": "@xterm/addon-fit",
+        "version": "0.11.0",
+        "license": "MIT"
+      },
+      {
+        "name": "@xterm/xterm",
+        "version": "6.0.0",
+        "license": "MIT"
+      },
+      {
         "name": "@xyflow/react",
         "version": "13.1.0",
         "license": "MIT"
@@ -104,6 +244,11 @@
       {
         "name": "commander",
         "version": "15.1.0",
+        "license": "MIT"
+      },
+      {
+        "name": "crelt",
+        "version": "1.0.7",
         "license": "MIT"
       },
       {
@@ -172,6 +317,11 @@
         "license": "BSD-3-Clause"
       },
       {
+        "name": "fflate",
+        "version": "0.8.4",
+        "license": "MIT"
+      },
+      {
         "name": "highlight.js",
         "version": "11.11.2",
         "license": "BSD-3-Clause"
@@ -212,6 +362,16 @@
         "license": "MIT"
       },
       {
+        "name": "papaparse",
+        "version": "5.7.2",
+        "license": "MIT"
+      },
+      {
+        "name": "pdfjs-dist",
+        "version": "6.5.438",
+        "license": "Apache-2.0"
+      },
+      {
         "name": "react-compiler-runtime",
         "version": "1.0.0",
         "license": "MIT"
@@ -232,6 +392,16 @@
         "license": "MIT"
       },
       {
+        "name": "style-mod",
+        "version": "4.1.5",
+        "license": "MIT"
+      },
+      {
+        "name": "w3c-keyname",
+        "version": "2.2.8",
+        "license": "MIT"
+      },
+      {
         "name": "zustand",
         "version": "5.1.1",
         "license": "MIT"
@@ -249,7 +419,7 @@
   "targets": {
     "macos-arm64": {
       "targetTriple": "aarch64-apple-darwin",
-      "cargoRuntimePackageCount": 393,
+      "cargoRuntimePackageCount": 400,
       "cargoRuntimePackages": [
         {
           "name": "adler2",
@@ -405,6 +575,11 @@
           "name": "cfg-if",
           "version": "1.0.5",
           "license": "MIT OR Apache-2.0"
+        },
+        {
+          "name": "cfg_aliases",
+          "version": "0.1.1",
+          "license": "MIT"
         },
         {
           "name": "chrono",
@@ -597,6 +772,11 @@
           "license": "MIT"
         },
         {
+          "name": "downcast-rs",
+          "version": "1.2.1",
+          "license": "MIT/Apache-2.0"
+        },
+        {
           "name": "dpi",
           "version": "0.1.2",
           "license": "Apache-2.0 AND MIT"
@@ -710,6 +890,11 @@
           "name": "ff",
           "version": "0.13.1",
           "license": "MIT/Apache-2.0"
+        },
+        {
+          "name": "filedescriptor",
+          "version": "0.8.3",
+          "license": "MIT"
         },
         {
           "name": "filetime",
@@ -1247,6 +1432,11 @@
           "license": "MIT"
         },
         {
+          "name": "nix",
+          "version": "0.28.0",
+          "license": "MIT"
+        },
+        {
           "name": "num-bigint-dig",
           "version": "0.8.6",
           "license": "MIT/Apache-2.0"
@@ -1450,6 +1640,11 @@
           "name": "png",
           "version": "0.18.1",
           "license": "MIT OR Apache-2.0"
+        },
+        {
+          "name": "portable-pty",
+          "version": "0.9.0",
+          "license": "MIT"
         },
         {
           "name": "potential_utf",
@@ -1717,6 +1912,11 @@
           "license": "MIT"
         },
         {
+          "name": "serial2",
+          "version": "0.2.41",
+          "license": "BSD-2-Clause OR Apache-2.0"
+        },
+        {
           "name": "serialize-to-javascript-impl",
           "version": "0.1.2",
           "license": "MIT OR Apache-2.0"
@@ -1745,6 +1945,11 @@
           "name": "sha2",
           "version": "0.11.3",
           "license": "MIT OR Apache-2.0"
+        },
+        {
+          "name": "shell-words",
+          "version": "1.1.1",
+          "license": "MIT/Apache-2.0"
         },
         {
           "name": "shlex",

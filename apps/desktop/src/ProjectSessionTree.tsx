@@ -1,6 +1,7 @@
+import { AgentLogo } from './AgentLogo'
 import { memo, useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react'
 import { ChevronDown, ChevronRight, Ellipsis, Folder, MessageSquare, Plus } from 'lucide-react'
-import { AGENT_BADGE_CODES, AGENT_DISPLAY_NAMES } from './agentCapability'
+import { AGENT_DISPLAY_NAMES } from './agentCapability'
 import { canRenameSession } from './sessionLifecycle'
 import { sessionBranches } from './projectSessionTreeModel'
 import { SESSION_STATUS_LABELS, type UnifiedSession } from './unifiedSession'
@@ -43,7 +44,7 @@ const SessionLeaf = memo(function SessionLeaf({
         aria-current={isActive} disabled={!available}
         onClick={() => onSelect(session)} title={label}>
         <span className={'agent-badge agent-badge-sm agent-badge-' + session.agentId} aria-hidden="true">
-          {AGENT_BADGE_CODES[session.agentId]}
+          <AgentLogo id={session.agentId} />
         </span>
         <span className="sr-only">{AGENT_DISPLAY_NAMES[session.agentId]} </span>
         <bdi className="alpha2-session-title">{label}</bdi>

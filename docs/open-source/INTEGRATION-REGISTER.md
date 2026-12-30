@@ -1,5 +1,21 @@
 # Libravion Open-Source Integration Register (`INTEGRATION-REGISTER.md`)
 
+## Unified Workspace 0.3.0
+
+| Component | Version | License | Integration |
+|---|---|---|---|
+| `portable-pty` | 0.9.0 | MIT | macOS interactive PTY, explicit user launch |
+| `@xterm/xterm`, `@xterm/addon-fit` | 6.0.0, 0.11.0 | MIT | Terminal output, input and resize |
+| `@codemirror/view`, `@codemirror/state`, `@codemirror/commands`, `@codemirror/lang-javascript` | 6.44.5, 6.7.6, 6.11.2, 6.2.5 | MIT | Project text editor |
+| `@lobehub/icons-static-svg` | 1.107.0 | MIT | Five brand marks from Lobe Icons. Trademarks belong to their owners |
+| `papaparse` | 5.7.2 | MIT | CSV preview |
+| `fflate` | 0.8.4 | MIT | Selected Office XML parts |
+| `pdfjs-dist` | 6.5.438 | Apache-2.0 | PDF.js text layer and local worker |
+
+Upstream packages are unmodified. The lockfiles and CycloneDX inventory identify package sources. Frontend licenses accompany the application. Native clients, GitHub CLI and OpenSSH are invoked from the user's installation.
+
+## Historical inventory
+
 > **0.2.0 Release Scope Note**: This register retains the PR #72 audit inventory. Libravion 0.2.0 ships only the verified read-only subset (`@xyflow/react@13.1.0`, `@dagrejs/dagre@3.1.5`, `lowlight@3.3.0`, `highlight.js@11.13.0`, `diff2html@3.8.34`, `minisearch@7.3.0`, `grep-searcher`, `grep-regex`, `grep-matcher`, `serde_yaml_ng`, `gix-discover`, `tracing`). `portable-pty`, `@xterm/*`, `@codemirror/*`, and `unified`/`remark-*` are excluded from 0.2.0. The authoritative shipped inventory is [sbom.cdx.json](sbom.cdx.json).
 
 Complete 10-field register of every open-source project **directly integrated**, **adapted/wrapped**, **bridged via protocol/CLI**, or **retained as a source/architecture reference** in `feat/oss-asset-integration-49` (base `e3fee04fbad67ad8e272814745d1c64b5c2ea7ec`).

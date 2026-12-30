@@ -1,6 +1,6 @@
 {
   "productName": "Libravion",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "identifier": "com.libravion.desktop",
   "build": {
     "frontendDist": "../dist"
@@ -19,7 +19,7 @@
           "permissions": []
         }
       ],
-      "csp": "default-src 'none'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src ipc: https://ipc.localhost; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'"
+      "csp": "default-src 'none'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; style-src-elem 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src ipc: https://ipc.localhost; worker-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'"
     }
   },
   "bundle": {

@@ -390,3 +390,13 @@
     scroll-behavior: auto !important;
   }
 }
+
+:root {
+  --studio-logo: #fafafa;
+  --studio-shell: #191b20;
+  --studio-text: #edeee9;
+  --studio-cursor: #98bcff;
+  --studio-border: #434550;
+  --studio-paper: #faf9f6;
+  --studio-type: #292d38;
+}

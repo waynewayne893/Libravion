@@ -6,7 +6,7 @@ import type { ContextUsage } from './providers/contextUsage'
 // settings) lives here; the Codex runtime, the multi-agent host and the
 // workspace store stay in Desktop.tsx.
 
-import { useCallback, useLayoutEffect, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useCallback, useLayoutEffect, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { pageScrollProps, useScrollSurface } from './useOverflowFocus'
 import { invoke } from '@tauri-apps/api/core'
 import { imagePreview, nativeMac, type Appearance } from './appearance'
@@ -188,6 +188,16 @@ function canStart(pending: ReadonlySet<AgentId>, agent: AgentId) {
     (isPreviewHostAgent(agent) && active === 'codex')
 }
 
+const Studio = lazy(() => import('./studio/Studio'))
+const lastComposer = 'libravion.composer.last'
+function previousChoice() {
+  try {
+    const value = JSON.parse(localStorage.getItem(lastComposer) ?? 'null')
+    if (typeof value?.agent === 'string' && typeof value.model === 'string' && typeof value.effort === 'string') return value as { agent: string; model: string; effort: string }
+  } catch { /* Preferences are optional. */ }
+  return null
+}
+
 export function Alpha2App(props: Alpha2AppProps) {
   const [view, setView] = useState<View>('home')
   const [preferencesFailure, setPreferencesFailure] = useState(false)
@@ -249,7 +259,8 @@ export function Alpha2App(props: Alpha2AppProps) {
     availableAgents.filter(m => !props.composerBlock?.(m.agentId)),
   [preferredComposerAgent, availableAgents, props.composerBlock])
   const candidates = useMemo(() => choices.length ? choices : availableAgents, [choices, availableAgents])
-  const preferredReady = candidates.find(m => m.agentId === (preferredComposerAgent ?? 'deepseek-harness'))
+  const last = useRef(previousChoice())
+  const preferredReady = candidates.find(m => m.agentId === (preferredComposerAgent ?? last.current?.agent ?? 'deepseek-harness'))
   const composerAgentId = preferredReady?.agentId ?? (preferredComposerAgent ? null : candidates[0]?.agentId ?? null)
   const [composerModelId, setComposerModelId] = useState('')
   const [composerThinking, setComposerThinking] = useState('')
@@ -284,11 +295,13 @@ export function Alpha2App(props: Alpha2AppProps) {
   const openSession = useCallback((session: UnifiedSession) => {
     overlayReturnFocusRef.current = null
     focusConversation.current = true
+    if (nativeMac()) window.dispatchEvent(new Event('libravion:show-chat'))
     props.onSelectSession(session)
     setView('session')
   }, [props.onSelectSession])
 
   function openHome() {
+    if (nativeShell) window.dispatchEvent(new Event('libravion:show-chat'))
     newConversation.current?.()
     setView('home')
     setComposerProjectId(null)
@@ -442,7 +455,8 @@ export function Alpha2App(props: Alpha2AppProps) {
   // Agent: the model list only exists once the adapter reports it.
   useEffect(() => {
     const manifest = props.manifests.find(item => item.agentId === composerAgentId)
-    const next = reconcileCapabilitySelection(manifest, composerModelId, composerThinking)
+    const saved = last.current?.agent === composerAgentId && !composerModelId ? last.current : null
+    const next = reconcileCapabilitySelection(manifest, saved?.model ?? composerModelId, saved?.effort ?? composerThinking)
     if (next.modelId !== composerModelId) setComposerModelId(next.modelId)
     if (next.thinking !== composerThinking) setComposerThinking(next.thinking)
   }, [props.manifests, composerAgentId, composerModelId, composerThinking])
@@ -564,6 +578,8 @@ export function Alpha2App(props: Alpha2AppProps) {
       })
     }
     const created = () => {
+      last.current = { agent: composerAgentId, model: composerModelId, effort: composerThinking }
+      try { localStorage.setItem(lastComposer, JSON.stringify(last.current)) } catch { /* local preference */ }
       // The newly bound editor owns this revision, even on a failed send.
       consumeDraft()
       if (submission === latestSubmission.current && activeDraft.current === composerDraft &&
@@ -726,6 +742,29 @@ export function Alpha2App(props: Alpha2AppProps) {
         {props.partialWorkspace && <div className="workspace-notice" role="status">
           有些本地记录无法核对，已保留原数据。其他记录仍可使用，请先检查备份。
         </div>}
+        {nativeShell && !imagePreview() && props.noProviderMode === false && <Suspense fallback={null}>
+          <Studio project={props.activeProjectId} projectName={projects.find(p => p.id === props.activeProjectId)?.name}
+            resources={() => openNav('resources')}
+            workflow={() => {
+              if (!props.activeProjectId) return
+              openProject(props.activeProjectId)
+              requestAnimationFrame(() => content.current?.querySelector('.workflow-panel')?.scrollIntoView({ block: 'start' }))
+            }}
+            append={text => {
+              if (props.switching || props.navigationError) return false
+              const inSession = view === 'session'
+              const editor = props.codexView ?? previewView
+              if (inSession ? !editor || editor.streaming : (!composerAgentId || !(view === 'home' || projectComposer))) return false
+              const next = [inSession ? editor?.draft : composerText, text].filter(Boolean).join('\n\n')
+              if (next.length > 10000) return false
+              if (inSession) (props.codexView ? props.onCodexDraftChange : props.onPreviewDraftChange)(next)
+              else {
+                setPreferredComposerAgent(composerAgentId)
+                setComposerDrafts(current => ({ ...current, [composerScope]: { text: next } }))
+              }
+              return true
+            }}/>
+        </Suspense>}
         <div className="alpha2-body">
           <main className="alpha2-content" ref={content} {...pageScrollProps(workspaceScrolls, '工作区内容')}>
             {props.navigationError && <p className="workspace-notice" role="alert">{props.navigationError}</p>}

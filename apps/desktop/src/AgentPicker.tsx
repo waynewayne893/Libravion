@@ -1,3 +1,4 @@
+import { AgentLogo } from './AgentLogo'
 import { QuotaButton } from './QuotaCenter'
 // Capability-driven Agent / model / thinking controls (LIBRAVION-UX-001 §4.2 #3).
 //
@@ -24,7 +25,6 @@ import {
 // shell rebuilds on every render.
 export function AgentBadgeMark({
   agentId,
-  badgeCode,
   blocked,
   size = 'sm',
 }: {
@@ -39,7 +39,7 @@ export function AgentBadgeMark({
       data-agent={agentId}
       aria-hidden="true"
     >
-      {badgeCode}
+      <AgentLogo id={agentId} />
     </span>
   )
 }

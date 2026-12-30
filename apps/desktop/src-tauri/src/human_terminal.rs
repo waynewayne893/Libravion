@@ -3,7 +3,7 @@
 //! environment or working directory at launch. No session auto-restarts.
 mod display;
 mod ledger;
-mod policy;
+pub(crate) mod policy;
 mod process;
 mod run;
 
@@ -82,7 +82,7 @@ pub(crate) struct Host {
     closing: AtomicBool,
 }
 
-fn confirm(
+pub(crate) fn confirm(
     window: &WebviewWindow,
     title: &'static str,
     body: String,

@@ -2293,3 +2293,7 @@
   outline: 2px solid var(--lr-border-focus);
   outline-offset: -2px;
 }
+
+.alpha2 .agent-logo { display:inline-block; object-fit:contain; flex:none; vertical-align:middle; max-width:100%; max-height:100%; background:var(--studio-logo); border-radius:5px; padding:1px; }
+.alpha2 .agent-badge:has(.agent-logo) { background:transparent; border:0; }
+.alpha2 .agent-badge-lg .agent-logo { width:26px; height:26px; }

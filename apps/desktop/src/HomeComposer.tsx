@@ -1,3 +1,4 @@
+import { AgentLogo } from './AgentLogo'
 // Alpha.2 default home + unified Composer (LIBRAVION-UX-001 §4.2 #1).
 //
 // Cold start lands here with the input already focused. The control bar is
@@ -13,7 +14,7 @@ import './composer.css'
 import darkMark from '../../../docs/assets/brand/libravion-mark-dark.svg'
 import lightMark from '../../../docs/assets/brand/libravion-mark-light.svg'
 import { AgentPicker } from './AgentPicker'
-import { AGENT_BADGE_CODES, composerUnavailable, type AgentCapabilityManifest, type AgentId } from './agentCapability'
+import { composerUnavailable, type AgentCapabilityManifest, type AgentId } from './agentCapability'
 
 export type QuickStart = {
   agentId: AgentId
@@ -200,7 +201,7 @@ export function HomeComposer({
                   }}
                 >
                   <span className={`agent-badge agent-badge-sm agent-badge-${card.agentId}`} aria-hidden="true">
-                    {AGENT_BADGE_CODES[card.agentId]}
+                    <AgentLogo id={card.agentId} />
                   </span>
                   <strong>{card.title}</strong>
                   <small>{card.detail}</small>
