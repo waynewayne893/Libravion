@@ -22,6 +22,14 @@ import { AgentBadge, AgentBadgeMark, AgentPicker } from './AgentPicker'
 import { Markdown } from './Markdown'
 import type { AgentCapabilityManifest, AgentId } from './agentCapability'
 import type { UnifiedMessage } from './unifiedSession'
+import {
+  flushReadingPosition,
+  readingAnchor,
+  readingPosition,
+  rememberReadingPosition,
+  scrollTopForAnchor,
+  type MessageRow,
+} from './readingPosition'
 
 export type UnifiedSessionViewProps = {
   manifest: AgentCapabilityManifest
@@ -165,7 +173,8 @@ const Message = memo(function Message({
   if (!text.trim()) return null
   const className = 'alpha2-message is-' + message.role + (message.state === 'not_sent' ? ' is-not-sent' : '')
   return (
-    <article className={className} ref={match} aria-current={match ? 'true' : undefined}>
+    <article className={className} ref={match} aria-current={match ? 'true' : undefined}
+      data-message-id={message.id}>
       {message.role === 'user' ? (
         <>
           <div className="alpha2-bubble">{message.text}</div>
@@ -255,26 +264,21 @@ export function scrollPaneWithKeyboard(event: {
   pane.scrollTop = Math.max(0, Math.min(next, limit))
 }
 
-// 读到哪里，下次回来还在那里。只记位置，不记内容：会话本身在本地库里，
-// 这里只有一段距离和「当时是否在底部」。
-export type ReadingPosition = { top: number; atBottom: boolean }
+// 读到哪里，下次回来还在那里。位置记的是一条消息，不是一段距离：更早的
+// 历史从上面加载进来时，距离会把读者推走，锚在消息上的位置不会。消息 id
+// 来自本地库的回合账本，重启之后还是同一条，所以这个位置也能跨启动留下。
+export type { ReadingPosition } from './readingPosition'
 
-const readingPositions = new Map<string, ReadingPosition>()
-
-export function rememberReadingPosition(key: string, top: number, atBottom: boolean) {
-  if (!key) return
-  readingPositions.set(key, { top, atBottom })
-}
-
-export function readingPosition(key: string): ReadingPosition | undefined {
-  return key ? readingPositions.get(key) : undefined
-}
-
-// 记住的那一处还在，就回到那里；当时就在底部，就留在底部 —— 正在接的对话
-// 应当看见最新的那条。
-export function restoredScrollTop(remembered: ReadingPosition | undefined, limit: number): number | null {
-  if (!remembered || remembered.atBottom) return null
-  return Math.max(0, Math.min(remembered.top, limit))
+// 阅读面里的消息行，和它们相对内容的偏移。与滚动无关，所以读到的位置
+// 在滚动前后是同一个数。
+function messageRows(pane: HTMLElement): MessageRow[] {
+  const origin = pane.getBoundingClientRect().top - pane.scrollTop
+  return Array.from(pane.querySelectorAll<HTMLElement>('[data-message-id]'))
+    .map(element => ({
+      id: element.getAttribute('data-message-id') ?? '',
+      top: element.getBoundingClientRect().top - origin,
+    }))
+    .filter(row => row.id !== '')
 }
 
 export function UnifiedSessionView({
@@ -325,7 +329,8 @@ export function UnifiedSessionView({
   }), [manifest.agentId, manifest.badgeCode, manifest.displayName, manifest.availability])
   const end = useRef<HTMLDivElement>(null)
   const stream = useRef<HTMLDivElement>(null)
-  const restored = useRef(false)
+  const restoredKey = useRef('')
+  const firstMessageId = useRef<string | undefined>(undefined)
   const [liveStatus, setLiveStatus] = useState('')
   const streamingRef = useRef<{ previousId: string | undefined } | null>(null)
   const lastMessage = messages.at(-1)
@@ -345,20 +350,57 @@ export function UnifiedSessionView({
   }, [streaming, lastMessage, stage, unknownOutcome, processExit, cancelPending])
 
   const follow = useRef(true)
-  // 历史到位之后，把读到的位置放回去。这个效果必须排在下面的「滚到最新」
+  // 历史到位之后，把读到的那条消息放回去。这个效果必须排在下面的「滚到最新」
   // 之前，否则它会先把视图推到底部。
   useLayoutEffect(() => {
     const pane = stream.current
-    if (!pane || restored.current) return
+    if (!pane) return
     if (!messages.length) return
-    restored.current = true
+    // 一个会话只放回一次。流式回复会让消息一条条进来，每一次都放回旧
+    // 位置的话，读者会被钉在原地，看不到正在发生的事。
+    if (restoredKey.current === sessionKey) return
+    restoredKey.current = sessionKey
+    const position = readingPosition(sessionKey)
+    if (!position) return
     const limit = Math.max(0, pane.scrollHeight - pane.clientHeight)
-    const top = restoredScrollTop(readingPosition(sessionKey), limit)
-    if (top !== null) {
-      pane.scrollTop = top
-      follow.current = false
-    }
+    const top = scrollTopForAnchor(position, messageRows(pane), limit)
+    if (top === null) return
+    pane.scrollTop = top
+    follow.current = false
+    // 字体、代码高亮和图片都会让上面的内容变高。位置锚在消息上，消息还在，
+    // 所以再放一次，读者仍在同一条消息上。
+    const applied = top
+    requestAnimationFrame(() => {
+      const current = stream.current
+      if (!current) return
+      // 读者自己滚过了，就不再替他摆位置。
+      if (Math.abs(current.scrollTop - applied) > 1) return
+      const room = Math.max(0, current.scrollHeight - current.clientHeight)
+      const again = scrollTopForAnchor(position, messageRows(current), room)
+      if (again !== null) current.scrollTop = again
+    })
   }, [sessionKey, messages.length])
+
+  // 更早的历史从上面加载进来时，第一条消息变了。读者不在底部，就把他放回
+  // 原来那条消息：位置是锚在消息上的，距离会被推走，锚点不会。
+  useLayoutEffect(() => {
+    const pane = stream.current
+    if (!pane) return
+    const currentFirst = messages[0]?.id
+    const previousFirst = firstMessageId.current
+    firstMessageId.current = currentFirst
+    if (previousFirst === undefined || previousFirst === currentFirst) return
+    if (follow.current) return
+    const position = readingPosition(sessionKey)
+    if (!position) return
+    const room = Math.max(0, pane.scrollHeight - pane.clientHeight)
+    const top = scrollTopForAnchor(position, messageRows(pane), room)
+    if (top === null) return
+    pane.scrollTop = top
+  }, [messages, sessionKey])
+  // 关掉应用之前，把读到的地方写下来。滚动本身有节流，这里补上最后一次，
+  // 免得读者刚停下来就被关掉，那一段就白读了。
+  useEffect(() => () => { flushReadingPosition(sessionKey) }, [sessionKey])
   const match = useRef<HTMLElement>(null)
   const find = useConversationFind(messages, () => {
     follow.current = true
@@ -396,7 +438,14 @@ export function UnifiedSessionView({
         onScroll={({ currentTarget }) => {
           const atBottom = currentTarget.scrollHeight - currentTarget.scrollTop - currentTarget.clientHeight < 64
           follow.current = atBottom
-          rememberReadingPosition(sessionKey, currentTarget.scrollTop, atBottom)
+          const anchor = readingAnchor(messageRows(currentTarget), currentTarget.scrollTop)
+          if (!anchor) return
+          rememberReadingPosition(sessionKey, {
+            anchorId: anchor.anchorId,
+            offset: anchor.offset,
+            top: currentTarget.scrollTop,
+            atBottom,
+          })
         }}
         onKeyDown={scrollPaneWithKeyboard}
       >
