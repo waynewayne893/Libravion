@@ -64,6 +64,7 @@ jobs:
       - name: Check OSS compliance and Mac signing chain on macOS
         if: runner.os == 'macOS' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'integration/final-personal-release'
         run: |
+          cargo fetch --locked --manifest-path apps/desktop/src-tauri/Cargo.toml
           npm ci --prefix apps/desktop/scripts/signing --ignore-scripts --no-audit --no-fund
           python3 -B apps/desktop/scripts/oss-compliance-check.py
           python3 -B apps/desktop/scripts/test-oss-compliance.py
