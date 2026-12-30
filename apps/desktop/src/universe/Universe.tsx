@@ -16,7 +16,8 @@ import { autoLayout } from './layout.ts'
 import { activeSpace, createUniverseStore, type UniverseStore } from './store.ts'
 import type { PlanetStatus, RouteKind, RouteStatus, UniverseDocument } from './model.ts'
 import { createFixtureAdapter } from './adapters/fixture.ts'
-import type { UniverseAdapter } from './adapters/workflow.ts'
+import type { UniverseAdapter, WorkflowSummary } from './adapters/workflow.ts'
+import type { WorkflowNodeProjection } from './adapters/workflowProjection.ts'
 import {
   loadUniverse,
   saveUniverse,
@@ -88,6 +89,8 @@ export function UniverseView({
   const [statuses, setStatuses] = useState<Record<string, PlanetStatus>>({})
   const [routeStatuses, setRouteStatuses] = useState<Record<string, RouteStatus>>({})
   const [context, setContext] = useState<SharedContextProjection | null>(null)
+  const [nodes, setNodes] = useState<Record<string, WorkflowNodeProjection>>({})
+  const [flows, setFlows] = useState<WorkflowSummary[]>([])
   const [panel, setPanel] = useState<'inspector' | 'command'>('inspector')
   const [mode, setMode] = useState<'live' | 'fixture'>('live')
   const [note, setNote] = useState<string | null>(null)
@@ -97,6 +100,22 @@ export function UniverseView({
   const [nonce, setNonce] = useState(0)
 
   const reader = useMemo(() => adapter ?? createFixtureAdapter(), [adapter])
+
+  // The workflows of the project a space may be bound to. The list is read
+  // from the host; a list that cannot be read is an empty list.
+  useEffect(() => {
+    let stale = false
+    if (!reader.flows || projectId === null) {
+      setFlows([])
+      return
+    }
+    void reader.flows(projectId).then((list) => {
+      if (!stale) setFlows(list)
+    })
+    return () => {
+      stale = true
+    }
+  }, [reader, projectId, nonce])
 
   // The layout is written back with a version number. Only the layout is
   // stored: a run state never reaches the disk, it is always projected.
@@ -141,6 +160,7 @@ export function UniverseView({
       setStatuses({})
       setRouteStatuses({})
       setContext(null)
+      setNodes({})
       return
     }
     void reader.project(space, projectId).then((projection) => {
@@ -150,6 +170,7 @@ export function UniverseView({
       setMode(projection.mode)
       setNote(projection.note)
       setContext(projection.context ?? null)
+      setNodes(projection.nodes ?? {})
     })
     return () => {
       stale = true
@@ -416,6 +437,7 @@ export function UniverseView({
           <CommandCenter
             space={space}
             statuses={statuses}
+            nodes={nodes}
             context={context}
             onOpenSession={onOpenSession}
             onFocus={focusPlanet}
@@ -424,9 +446,15 @@ export function UniverseView({
           <Inspector
             runtime={runtime}
             space={space}
+            projectId={projectId}
             statuses={statuses}
             routeStatuses={routeStatuses}
+            nodes={nodes}
+            flows={flows}
             onOpenSession={onOpenSession}
+            onBindWorkflow={(workflow) =>
+              dispatch({ type: 'space/bindWorkflow', id: space.id, workflow })
+            }
             onRenamePlanet={(id, name) => dispatch({ type: 'planet/update', id, patch: { name } })}
             onSetRole={(id, role) => dispatch({ type: 'planet/update', id, patch: { role } })}
             onSetGoal={(id, goal) => dispatch({ type: 'planet/update', id, patch: { goal } })}

@@ -29,6 +29,21 @@ export function fixtureProjection(space: Space): UniverseProjection {
     planets,
     routes,
     note: '演示数据：状态来自本地样例，不代表真实运行。',
+    nodes: Object.fromEntries(
+      space.planets
+        .filter((planet) => planet.nodeId)
+        .map((planet) => [
+          planet.id,
+          {
+            id: planet.nodeId!,
+            title: planet.name,
+            kind: 'agent',
+            state: planets[planet.id] === 'running' ? 'running' : 'done',
+            detail: '演示数据：节点状态来自本地样例。',
+            sessionId: planet.sessionId,
+          },
+        ]),
+    ),
     context: {
       entries: [
         {
@@ -62,6 +77,12 @@ export function createFixtureAdapter(): UniverseAdapter {
   return {
     async project(space) {
       return fixtureProjection(space)
+    },
+    async flows() {
+      // A sample list. The note of the space says where the data comes from.
+      return [
+        { id: 101, name: '演示工作流（样例）', state: 'active', revision: 3, unavailable: false },
+      ]
     },
   }
 }

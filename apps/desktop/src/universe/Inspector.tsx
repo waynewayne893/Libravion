@@ -5,19 +5,27 @@
 
 import { AGENT_DISPLAY_NAMES } from '../agentCapability.ts'
 import { roleNames, type Role } from '../workflow/contract.ts'
-import type { Space } from './model.ts'
+import type { Space, SpaceWorkflowBinding } from './model.ts'
 import type { UniverseRuntime } from './store.ts'
 import type { PlanetStatus, RouteStatus } from './model.ts'
 import { planetStatusLabels, routeStatusLabels } from './model.ts'
+import type { WorkflowSummary } from './adapters/workflow.ts'
+import type { WorkflowNodeProjection } from './adapters/workflowProjection.ts'
 
 const ROLES = Object.keys(roleNames) as Role[]
 
 export type InspectorProps = {
   runtime: UniverseRuntime
   space: Space
+  projectId: number | null
   statuses: Record<string, PlanetStatus>
   routeStatuses: Record<string, RouteStatus>
+  // The workflow nodes the host reported, keyed by the instance.
+  nodes: Record<string, WorkflowNodeProjection>
+  // The workflows of the project a space may be bound to.
+  flows: WorkflowSummary[]
   onOpenSession?: ((sessionId: string) => void) | undefined
+  onBindWorkflow: (workflow: SpaceWorkflowBinding | null) => void
   onRenamePlanet: (id: string, name: string) => void
   onSetRole: (id: string, role: Role | null) => void
   onSetGoal: (id: string, goal: string) => void
@@ -28,9 +36,13 @@ export type InspectorProps = {
 export function Inspector({
   runtime,
   space,
+  projectId,
   statuses,
   routeStatuses,
+  nodes,
+  flows,
   onOpenSession,
+  onBindWorkflow,
   onRenamePlanet,
   onSetRole,
   onSetGoal,
@@ -39,13 +51,51 @@ export function Inspector({
 }: InspectorProps) {
   const planet = space.planets.find((item) => item.id === runtime.selectedPlanetId)
   const route = space.routes.find((item) => item.id === runtime.selectedRouteId)
+  const node = planet ? nodes[planet.id] : undefined
   if (!planet && !route) {
     return (
-      <aside className="universe-inspector is-empty" aria-label="详情">
-        <p>选择一个实例或连线查看详情。</p>
+      <aside className="universe-inspector" aria-label="详情">
+        <section className="uni-detail">
+          <h3>{space.name}</h3>
+          <dl>
+            <dt>工作流</dt>
+            <dd>
+              <select
+                aria-label="绑定工作流"
+                value={space.workflow ? String(space.workflow.flowId) : ''}
+                onChange={(event) => {
+                  const id = Number(event.target.value)
+                  if (!id) {
+                    onBindWorkflow(null)
+                    return
+                  }
+                  const owner = space.projectId ?? projectId
+                  if (owner === null) return
+                  onBindWorkflow({ projectId: owner, flowId: id })
+                }}
+              >
+                <option value="">不绑定</option>
+                {flows.map((flow) => (
+                  <option key={flow.id} value={flow.id}>
+                    {flow.name}（{flow.state}）
+                  </option>
+                ))}
+              </select>
+            </dd>
+            <dt>实例</dt>
+            <dd>{space.planets.length}</dd>
+            <dt>连线</dt>
+            <dd>{space.routes.length}</dd>
+          </dl>
+          {flows.length === 0 && (
+            <p className="uni-detail-muted">宿主没有报告可绑定的工作流。</p>
+          )}
+          <p className="uni-detail-muted">选择一个实例或连线查看详情。</p>
+        </section>
       </aside>
     )
   }
+  const session = node?.sessionId ?? planet?.sessionId ?? null
   return (
     <aside className="universe-inspector" aria-label="详情">
       {planet && (
@@ -75,11 +125,11 @@ export function Inspector({
             <dd>{planetStatusLabels[statuses[planet.id] ?? 'unknown']}</dd>
             <dt>会话</dt>
             <dd>
-              {planet.sessionId ? (
+              {session ? (
                 <span className="uni-detail-session">
-                  <code>{planet.sessionId}</code>
+                  <code>{session}</code>
                   {onOpenSession && (
-                    <button tabIndex={0} type="button" onClick={() => onOpenSession(planet.sessionId!)}>
+                    <button tabIndex={0} type="button" onClick={() => onOpenSession(session)}>
                       打开会话
                     </button>
                   )}
@@ -88,17 +138,22 @@ export function Inspector({
                 <span className="uni-detail-muted">未连接</span>
               )}
             </dd>
-            {planet.nodeId && (
+            {node && (
               <>
                 <dt>工作流节点</dt>
-                <dd>{planet.nodeId}</dd>
+                <dd>
+                  {node.title}
+                  <span className="uni-detail-muted"> · {node.state}</span>
+                  {node.detail && <div className="uni-detail-muted">{node.detail}</div>}
+                </dd>
               </>
             )}
-            {space.workflow && (
+            {!node && planet.nodeId && (
               <>
-                <dt>工作流</dt>
+                <dt>工作流节点</dt>
                 <dd>
-                  项目 {space.workflow.projectId} · 流程 {space.workflow.flowId}
+                  {planet.nodeId}
+                  <div className="uni-detail-muted">宿主没有报告这个节点。</div>
                 </dd>
               </>
             )}

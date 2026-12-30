@@ -14,10 +14,13 @@ import {
 import { SharedContext } from './SharedContext.tsx'
 import type { PlanetStatus, Space } from './model.ts'
 import type { SharedContextProjection } from './sharedContext.ts'
+import type { WorkflowNodeProjection } from './adapters/workflowProjection.ts'
 
 export type CommandCenterProps = {
   space: Space
   statuses: Record<string, PlanetStatus>
+  // The workflow nodes the host reported, keyed by the instance.
+  nodes: Record<string, WorkflowNodeProjection>
   context: SharedContextProjection | null
   onOpenSession?: ((sessionId: string) => void) | undefined
   onFocus?: ((planetId: string) => void) | undefined
@@ -25,13 +28,18 @@ export type CommandCenterProps = {
 
 function Item({
   item,
+  node,
   onOpenSession,
   onFocus,
 }: {
   item: CommandCenterItem
+  node: WorkflowNodeProjection | undefined
   onOpenSession?: ((sessionId: string) => void) | undefined
   onFocus?: ((planetId: string) => void) | undefined
 }) {
+  // The session the host bound to the node comes first; the session the
+  // space was laid out with is the fallback.
+  const session = node?.sessionId ?? item.sessionId
   return (
     <li className="uni-cc-item" data-status={item.status}>
       <div className="uni-cc-item-head">
@@ -41,18 +49,18 @@ function Item({
       <small>
         {item.agentLabel}
         {item.roleLabel ? ' · ' + item.roleLabel : ''}
-        {item.nodeId ? ' · 节点 ' + item.nodeId : ''}
+        {node ? ' · 节点 ' + node.title : item.nodeId ? ' · 节点 ' + item.nodeId : ''}
       </small>
       <div className="uni-cc-actions">
-        {item.sessionId ? (
+        {session ? (
           <>
-            <code className="uni-cc-session">{item.sessionId}</code>
+            <code className="uni-cc-session">{session}</code>
             {onOpenSession && (
               <button
                 tabIndex={0}
                 type="button"
                 className="uni-button"
-                onClick={() => onOpenSession(item.sessionId!)}
+                onClick={() => onOpenSession(session)}
               >
                 打开会话
               </button>
@@ -76,7 +84,14 @@ function Item({
   )
 }
 
-export function CommandCenter({ space, statuses, context, onOpenSession, onFocus }: CommandCenterProps) {
+export function CommandCenter({
+  space,
+  statuses,
+  nodes,
+  context,
+  onOpenSession,
+  onFocus,
+}: CommandCenterProps) {
   const items = buildCommandCenterItems(space, statuses)
   const groups = groupCommandCenterItems(items)
   const sections = [
@@ -110,7 +125,13 @@ export function CommandCenter({ space, statuses, context, onOpenSession, onFocus
             </h4>
             <ul>
               {section.list.map((item) => (
-                <Item key={item.planetId} item={item} onOpenSession={onOpenSession} onFocus={onFocus} />
+                <Item
+                  key={item.planetId}
+                  item={item}
+                  node={nodes[item.planetId]}
+                  onOpenSession={onOpenSession}
+                  onFocus={onFocus}
+                />
               ))}
             </ul>
           </section>
