@@ -1971,7 +1971,11 @@ impl Host {
         let OwnedProcess::MacObserved { consent, .. } = &conn.job else {
             return Err("当前连接不支持个人额度。".into());
         };
-        mac_personal_acp::read_agy_quota_json(consent, || self.personal_quota_allowed(conn))
+        let result = mac_personal_acp::read_agy_quota_json(consent, || self.personal_quota_allowed(conn));
+        if result.is_err() {
+            crate::native::quota::evidence::fail("antigravity", "error");
+        }
+        result
     }
 
     fn guard_antigravity(&self, agent: PreviewAgent) -> bool {
@@ -2454,6 +2458,7 @@ impl Host {
                 #[cfg(target_os = "macos")]
                 if let Some(mut sample) = initial_quota.filter(|_| self.personal_quota_allowed(&conn)) {
                     sample["runtimeId"] = json!(conn.runtime_id);
+                    crate::native::quota::evidence::observe_antigravity(None, &sample);
                     inner.quota.insert(key.clone(), sample);
                 }
                 inner.connections.insert(key.clone(), conn);
@@ -3779,6 +3784,7 @@ impl Host {
             let mut view = mac_personal_acp::parse_agy_quota_view(&usage).map_err(|e| e.to_string())?;
             self.check_mac_consent(agent, conn)?;
             view["runtimeId"] = json!(conn.runtime_id);
+            crate::native::quota::evidence::observe_antigravity(None, &view);
             inner.quota.insert(key.clone(), view);
             mac_personal_acp::check_agy_quota_value(&usage, &selection.model).map_err(|e| e.to_string())?;
         }
@@ -4087,6 +4093,7 @@ impl Host {
                         }));
                     self.check_mac_consent(agent, conn)?;
                     view["runtimeId"] = json!(conn.runtime_id);
+                    crate::native::quota::evidence::observe_antigravity(None, &view);
                     inner.quota.insert("antigravity".into(), view);
                     return Ok(());
                 }
