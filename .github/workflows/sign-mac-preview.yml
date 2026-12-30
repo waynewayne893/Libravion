@@ -43,13 +43,15 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  verify-input:
+  # Isolated draft-download job: GitHub requires contents:write on GITHUB_TOKEN
+  # to GET an unpublished draft release. This job checks out NO code, attaches
+  # NO environment, and accesses NO signing secrets.
+  fetch-draft:
     if: >-
       github.repository == 'waynewayne893/Libravion' &&
-      github.ref == 'refs/heads/integration/final-personal-release' &&
-      github.sha == inputs.source_sha
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/integration/final-personal-release')
     permissions:
-      contents: read
+      contents: write
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
@@ -61,14 +63,8 @@ jobs:
       ASSET_ID: ${{ inputs.asset_id }}
       ARCHIVE_SHA256: ${{ inputs.archive_sha256 }}
       EXECUTABLE_SHA256: ${{ inputs.executable_sha256 }}
-      LIBRAVION_UPDATER_PUBKEY: ${{ vars.LIBRAVION_UPDATER_PUBKEY }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-          fetch-depth: 0
-      - name: Fetch draft release provenance and fixed archive
+      - name: Fetch fixed draft release provenance and archive (no checkout, no secrets)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -87,7 +83,7 @@ jobs:
           [[ "$ASSET_ID" =~ ^[0-9]+$ ]]
           [[ "$ARCHIVE_SHA256" =~ ^[0-9a-f]{64}$ ]]
           [[ "$EXECUTABLE_SHA256" =~ ^[0-9a-f]{64}$ ]]
-          workdir="$RUNNER_TEMP/verify-input"
+          workdir="$RUNNER_TEMP/draft-input"
           mkdir -p "$workdir"
           chmod 0700 "$workdir"
           curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
@@ -116,10 +112,50 @@ jobs:
             -H "Authorization: Bearer $GH_TOKEN" \
             "https://api.github.com/repos/waynewayne893/Libravion/releases/assets/$ASSET_ID" \
             -o "$workdir/Libravion.app.tar.gz"
-          chmod 0444 "$workdir/Libravion.app.tar.gz"
+          printf '%s  %s\n' "$ARCHIVE_SHA256" "$workdir/Libravion.app.tar.gz" | sha256sum -c -
+          chmod 0444 "$workdir/Libravion.app.tar.gz" "$workdir/SHA256SUMS.txt" "$workdir/release.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: draft-input-${{ inputs.source_sha }}
+          path: ${{ runner.temp }}/draft-input/
+          if-no-files-found: error
+          retention-days: 1
+
+  verify-input:
+    needs: fetch-draft
+    if: >-
+      github.repository == 'waynewayne893/Libravion' &&
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/integration/final-personal-release')
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      SOURCE: ${{ inputs.source_sha }}
+      SOURCE_TREE: ${{ inputs.source_tree }}
+      VERSION: ${{ inputs.version }}
+      MAC_BUILD: ${{ inputs.mac_build }}
+      RELEASE_ID: ${{ inputs.release_id }}
+      ASSET_ID: ${{ inputs.asset_id }}
+      ARCHIVE_SHA256: ${{ inputs.archive_sha256 }}
+      EXECUTABLE_SHA256: ${{ inputs.executable_sha256 }}
+      LIBRAVION_UPDATER_PUBKEY: ${{ vars.LIBRAVION_UPDATER_PUBKEY }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ inputs.source_sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce
+        with:
+          name: draft-input-${{ inputs.source_sha }}
+          path: ${{ runner.temp }}/verify-input
       - name: Verify draft release provenance and internal bundle identity
         run: |
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          test "$(git rev-parse HEAD^{tree})" = "$SOURCE_TREE"
           workdir="$RUNNER_TEMP/verify-input"
+          chmod 0444 "$workdir/Libravion.app.tar.gz"
           python3 -B apps/desktop/scripts/verify-mac-signing-input.py check-draft-provenance \
             --release-json "$workdir/release.json" \
             --sums-file "$workdir/SHA256SUMS.txt" \
@@ -150,8 +186,7 @@ jobs:
     needs: verify-input
     if: >-
       github.repository == 'waynewayne893/Libravion' &&
-      github.ref == 'refs/heads/integration/final-personal-release' &&
-      github.sha == inputs.source_sha
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/integration/final-personal-release')
     environment: mac-preview-signing
     permissions:
       contents: read
@@ -168,7 +203,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ inputs.source_sha }}
           persist-credentials: false
           fetch-depth: 0
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
@@ -177,6 +212,8 @@ jobs:
           package-manager-cache: false
       - name: Check toolchain and install pinned Tauri signer CLI
         run: |
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          test "$(git rev-parse HEAD^{tree})" = "$SOURCE_TREE"
           command -v cargo
           command -v rustc
           npm ci --prefix apps/desktop/scripts/signing --ignore-scripts --no-audit --no-fund
