@@ -80,19 +80,21 @@ export type PreviewQuotaBucket = {
   usedPercent: number | null
   resetTime?: string | null
 }
-export type PreviewQuota = { status: string; runtimeId?: string; detail?: string | null; sampledAt?: number | null; buckets: PreviewQuotaBucket[] }
+export type PreviewQuota = { status: string; runtimeId?: string; detail?: string | null; sampledAt?: number | null; buckets: PreviewQuotaBucket[]; evidence?: Record<string, unknown> }
 export type PreviewHello = {
   protocolVersion: number
   agentName: string
   agentVersion: string
   sessionList: boolean
   sessionResume: boolean
+  loadSession?: boolean
   sessionClose: boolean
 }
 export type MacLifecycle = {
   phase: 'idle' | 'connecting' | 'connected' | 'failed' | 'owned' | 'unconfirmed' | 'settled'
     | 'orphan' | 'unknown' | 'witness' | 'reboot' | 'ready'
   authorized: boolean
+  profile?: 'personal' | 'isolated'
   failure?: string
   ticket?: string
 }

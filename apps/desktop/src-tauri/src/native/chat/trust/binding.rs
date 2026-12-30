@@ -118,6 +118,27 @@ impl Selection {
     pub(crate) fn is_default(&self) -> bool {
         matches!(self, Self::Bundled)
     }
+
+    /// Display-only runtime identity for quota evidence. Re-verifies the
+    /// pinned release/binding before returning a version or fingerprint; a
+    /// missing, changed or invalid release returns `None` instead of inventing
+    /// one. This never grants a launch or a send.
+    pub(crate) fn identity_evidence(&self) -> Option<(String, Option<String>)> {
+        match self {
+            Self::Bundled => {
+                let (_, pin) = self.inspect().ok()?;
+                Some((
+                    EXPECTED_VERSION.to_owned(),
+                    Some(hex(&Sha256::digest(pin.as_bytes()))),
+                ))
+            }
+            Self::Bound { version, fingerprint, .. } => {
+                self.inspect().ok()?;
+                Some((version.clone(), Some(fingerprint.clone())))
+            }
+            Self::Invalid => None,
+        }
+    }
 }
 
 #[cfg(test)]

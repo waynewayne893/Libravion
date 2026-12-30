@@ -139,6 +139,8 @@ function GoogleClientSetup({ controls }: { controls: GoogleIdentityControls }) {
     if (controls.busy || !valid) return
     void controls.configure?.({ op: 'set', clientId: id })
   }}>
+    <button tabIndex={0} type="button" className="control-chip" disabled={controls.busy}
+      onClick={() => void controls.configure?.({ op: 'importDesktop' })}>从 Google 桌面应用 JSON 导入公开 ID…</button>
     <label htmlFor="google-public-id">配置 Google 桌面客户端 ID</label>
     <p id="google-id-help">仅填写你信任的桌面应用的公开客户端 ID。不要输入密码、客户端密钥或令牌。</p>
     <input id="google-public-id" autoComplete="off" autoCapitalize="none" spellCheck={false}

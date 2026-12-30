@@ -16,14 +16,17 @@ import {
 import { AgentLogo } from '../AgentLogo'
 import { productAgentIds } from '../productAgents'
 import { AGENT_DISPLAY_NAMES } from '../agentCapability'
-import { ConsoleView } from './ConsoleView'
+import { ConsoleView, LAYOUT_EVENT } from './ConsoleView'
 import { Documents } from './Documents'
 import { Attachments } from './Attachments'
 import { Browser } from './Browser'
-import { layout, movePanel, quote, type Mode, type Launch, type Panel, type Tool } from './model'
+import { CloudPanel } from './cloud'
+import { layout, movePanel, type Mode, type Launch, type Panel, type Tool } from './model'
+import { clampReference, clampWidth } from './interactions'
 import './studio.css'
 
 let serial = 0
+
 type Props = {
   previewOnly?: boolean
   project: number | null
@@ -48,35 +51,45 @@ export default function Studio({
   const [second, setSecond] = useState(0)
   const [notice, setNotice] = useState('')
   const [live, setLive] = useState<Set<number>>(new Set())
+  const [dirty, setDirty] = useState<Set<number>>(new Set())
+  const [drag, setDrag] = useState(0)
+  const [dropAt, setDropAt] = useState(0)
+  const [closing, setClosing] = useState<Panel | null>(null)
+  // Each view remembers its own selection, so switching a view back and forth
+  // never moves the running tab of another view.
+  const [memory, setMemory] = useState<Record<Mode, number>>({ chat: 0, split: 0, terminal: 0 })
   const [cloud, setCloud] = useState(false)
-  const [repo, setRepo] = useState(() => {
-    try {
-      return localStorage.getItem('libravion.github.lastRepo') ?? ''
-    } catch {
-      return ''
-    }
-  })
-  useEffect(() => {
-    if (/^[\w.-]+\/[\w.-]+$/.test(repo))
-      try {
-        localStorage.setItem('libravion.github.lastRepo', repo)
-      } catch {}
-  }, [repo])
-  const [branch, setBranch] = useState('main')
-  const [task, setTask] = useState('')
-  const [space, setSpace] = useState('')
-  const [remote, setRemote] = useState('')
-  const [env, setEnv] = useState('')
   const [dsh, setDsh] = useState('')
   const [ssh, setSsh] = useState('')
   const [useProject, setProject] = useState(true)
   const picker = useRef<HTMLInputElement>(null)
   const directory = useRef<HTMLInputElement>(null)
-  const drag = useRef(0)
   const bound = useProject ? project : null
   const panes = useRef<HTMLDivElement>(null)
+
+  const announceLayout = useCallback(() => {
+    const send = () => window.dispatchEvent(new Event(LAYOUT_EVENT))
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(send)
+    else send()
+  }, [])
+
+  const activePanel = panels.find((p) => p.id === active)
+  // The terminal view falls back to a terminal tab without moving the
+  // selection of the other views.
+  const primary =
+    mode === 'terminal' && activePanel?.kind !== 'terminal'
+      ? (panels.find((p) => p.kind === 'terminal')?.id ?? active)
+      : active
+  const showSecond = !!second && second !== primary && panels.find((p) => p.id === primary)?.kind === 'terminal'
+  // The order of the visible panes in the document decides which one the
+  // divider sizes. The split is rebuilt when that order changes.
+  const visiblePanes = panels
+    .filter((p) => p.id === primary || (showSecond && p.id === second))
+    .map((p) => p.id)
+    .join(',')
+
   useLayoutEffect(() => {
-    if (mode === 'chat' || !active || !second || !panes.current) return
+    if (mode === 'chat' || !primary || !showSecond || !panes.current) return
     const pair = Array.from(panes.current.querySelectorAll<HTMLElement>('.studio-pane:not([hidden])'))
     if (pair.length !== 2) return
     const key = vertical ? 'libravion.term.vertical' : 'libravion.term.horizontal'
@@ -95,6 +108,7 @@ export default function Studio({
         try {
           localStorage.setItem(key, String(sizes[0]))
         } catch {}
+        announceLayout()
       },
       gutter: (_, direction) => {
         const el = document.createElement('div')
@@ -114,64 +128,104 @@ export default function Studio({
           try {
             localStorage.setItem(key, String(value))
           } catch {}
+          announceLayout()
+        })
+        el.addEventListener('dblclick', () => {
+          split.setSizes([50, 50])
+          try {
+            localStorage.setItem(key, '50')
+          } catch {}
+          announceLayout()
         })
         return el
       },
     })
+    announceLayout()
     return () => split.destroy()
-  }, [mode, active, second, panels, vertical, full])
+  }, [mode, primary, second, vertical, full, visiblePanes, announceLayout])
+
   const host = document.querySelector('.alpha2-body')
-  const track = useCallback(
-    (id: number, running: boolean) =>
-      setLive((prev) => {
-        if (prev.has(id) === running) return prev
-        const next = new Set(prev)
-        if (running) next.add(id)
-        else next.delete(id)
-        return next
-      }),
-    [],
-  )
+  const track = useCallback((id: number, running: boolean) => {
+    setLive((prev) => {
+      if (prev.has(id) === running) return prev
+      const next = new Set(prev)
+      if (running) next.add(id)
+      else next.delete(id)
+      return next
+    })
+  }, [])
+  const markDirty = useCallback((id: number, active: boolean) => {
+    setDirty((prev) => {
+      if (prev.has(id) === active) return prev
+      const next = new Set(prev)
+      if (active) next.add(id)
+      else next.delete(id)
+      return next
+    })
+  }, [])
   useEffect(() => {
     if (previewOnly) return
     try {
       localStorage.setItem('libravion.studio', JSON.stringify(prefs))
     } catch {}
   }, [prefs, previewOnly])
-  const switchView = (value: Mode) => {
+  // A narrow window must not leave a workspace that is wider than the window.
+  useEffect(() => {
+    const onResize = () => {
+      setPrefs((p) => ({ ...p, width: clampWidth(p.width, window.innerWidth) }))
+      announceLayout()
+    }
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [announceLayout])
+  const switchView = (value: Mode, target?: number) => {
     setFull(false)
     setPrefs((p) => ({ ...p, mode: value }))
-    if (value === 'terminal' && panels.find((x) => x.id === active)?.kind !== 'terminal') {
-      setActive(panels.find((x) => x.kind === 'terminal')?.id ?? 0)
-      setCloud(false)
+    const next = { ...memory, [mode]: active }
+    let id = target ?? next[value]
+    if (value === 'terminal') {
+      const candidate = panels.find((x) => x.id === id)
+      if (!candidate || candidate.kind !== 'terminal') {
+        const first = panels.find((x) => x.kind === 'terminal')
+        if (first) id = first.id
+      }
     }
+    next[value] = id
+    setMemory(next)
+    if (id) setActive(id)
+  }
+  const select = (id: number) => {
+    setActive(id)
+    setMemory((m) => ({ ...m, [mode]: id }))
   }
   const open = (panel: Omit<Panel, 'id'>) => {
     const id = ++serial
-    if (panel.kind === 'terminal') track(id, true)
     setPanels((prev) => [...prev, { ...panel, id }])
-    setActive(id)
     setNotice('')
-    if (mode === 'chat' || panel.kind !== 'terminal') switchView('split')
+    if (mode === 'chat' || panel.kind !== 'terminal') switchView('split', id)
+    else select(id)
   }
   const launch = (title: string, options: Launch) =>
     open({ title, kind: 'terminal', project: options.project, launch: options })
   const run = (title: string, tool: Tool, extra: Partial<Launch> = {}) =>
     launch(title, { tool, project: bound, ...extra })
   const home = (remote = false) => {
-    setActive(0)
     setNotice('')
     setSecond(0)
     setCloud(remote)
-    if (mode === 'chat') switchView('split')
+    setMemory((m) => ({ ...m, [mode]: 0, split: 0 }))
+    setActive(0)
+    setPrefs((p) => (p.mode === 'chat' ? { ...p, mode: 'split' } : p))
   }
   useEffect(() => {
     if (previewOnly) return
     function requestLogin(e: Event) {
-      const agent = (e as CustomEvent).detail
+      const value = (e as CustomEvent).detail
+      const isolatedLogin = value?.isolatedLogin === true && value?.agent === 'minimax-code'
+      const agent = isolatedLogin ? value.agent : value
       if (!productAgentIds.includes(agent) || agent === 'deepseek-harness') return
       const title = AGENT_DISPLAY_NAMES[agent as keyof typeof AGENT_DISPLAY_NAMES]
-      launch(title + ' · 登录', { tool: agent, login: true, project: null })
+      launch(title + (isolatedLogin ? ' · 隔离登录' : ' · 登录'), { tool: agent, login: true, isolatedLogin, project: null })
       switchView('split')
     }
     window.addEventListener('libravion:login-cli', requestLogin)
@@ -197,10 +251,12 @@ export default function Studio({
         files,
       }
       setPanels((prev) => [...prev, panel])
-      setActive(panel.id)
+      setNotice('')
       setSecond(0)
       setFull(false)
       setPrefs((p) => ({ ...p, mode: 'split' }))
+      setMemory((m) => ({ ...m, split: panel.id }))
+      setActive(panel.id)
     },
     [bound, previewOnly],
   )
@@ -235,16 +291,26 @@ export default function Studio({
     }
   }, [attach])
   const reference = (title: string, text: string) => {
-    if (!append(quote(title, text))) {
+    const prepared = clampReference(title, text)
+    if (!append(prepared.text)) {
       setNotice('请先打开可输入的会话，并确保引用与草稿合计不超过 10,000 字。')
       return
     }
-    setNotice('已加入草稿，请检查后发送')
+    setNotice(
+      prepared.dropped
+        ? '已加入草稿（已截断 ' + prepared.dropped.toLocaleString('zh-CN') + ' 字），请检查后发送'
+        : '已加入草稿，请检查后发送',
+    )
     switchView('split')
   }
   function close(p: Panel) {
     if (live.has(p.id)) {
       setNotice(p.kind === 'terminal' ? '请先停止终端，待退出后再关闭' : '请先保存文件或完成当前操作')
+      return
+    }
+    if (dirty.has(p.id)) {
+      // Unsaved work is only dropped after an explicit answer.
+      setClosing(p)
       return
     }
     if (p.kind === 'web')
@@ -382,108 +448,7 @@ export default function Studio({
           </div>
         </>
       ) : (
-        <>
-          <h3>云端会话</h3>
-          <p>通过官方 CLI 选择工作环境并提交。后台执行和恢复取决于供应商回执。此处不会自动重发。</p>
-          <div className="studio-row">
-            <input
-              value={env}
-              onChange={(e) => setEnv(e.target.value)}
-              placeholder="已保存的环境 ID（可选）"
-              aria-label="Codex Cloud 环境"
-            />
-            <button
-              tabIndex={0}
-              onClick={() => run('Codex Cloud', 'codex-cloud', { target: env, project: null })}
-            >
-              Codex Cloud
-            </button>
-          </div>
-          <div className="studio-row">
-            <input
-              value={remote}
-              onChange={(e) => setRemote(e.target.value)}
-              placeholder="远程项目 ID（可选）"
-              aria-label="Antigravity 项目"
-            />
-            <button
-              tabIndex={0}
-              onClick={() => run('Antigravity Remote', 'remote', { target: remote, project: null })}
-            >
-              Antigravity Remote
-            </button>
-          </div>
-          <div className="studio-row">
-            <input
-              placeholder="已有 Codespace 名称"
-              aria-label="Codespace 名称"
-              value={space}
-              onChange={(e) => setSpace(e.target.value)}
-            />
-            <button
-              tabIndex={0}
-              disabled={!space}
-              onClick={() => run('Codespaces', 'codespace', { target: space, project: null })}
-            >
-              连接 Codespace…
-            </button>
-          </div>
-          <p>连接可能唤醒已停止的实例并消耗额度，请先确认费用。</p>
-          <h3>GitHub</h3>
-          <div className="studio-row">
-            <input
-              placeholder="owner/repository"
-              aria-label="GitHub 仓库"
-              value={repo}
-              onChange={(e) => setRepo(e.target.value)}
-            />
-            <button
-              tabIndex={0}
-              disabled={!/^[\w.-]+\/[\w.-]+$/.test(repo)}
-              onClick={() => browse('https://github.com/' + repo)}
-            >
-              前往仓库
-            </button>
-          </div>
-          <div className="studio-row">
-            {buttons(
-              [
-                ['pr', 'PR'],
-                ['issues', 'Issue'],
-                ['runs', '后台任务与 CI'],
-              ],
-              { repo, project: null },
-            )}
-          </div>
-          <div className="studio-row">
-            <input aria-label="GitHub 分支" value={branch} onChange={(e) => setBranch(e.target.value)} />
-            <input
-              placeholder="工作流文件或运行编号"
-              aria-label="工作流或编号"
-              value={task}
-              onChange={(e) => setTask(e.target.value)}
-            />
-          </div>
-          <div className="studio-row">
-            <button
-              tabIndex={0}
-              disabled={!repo || (!task.endsWith('.yml') && !task.endsWith('.yaml'))}
-              onClick={() => run('提交 Actions', 'workflow', { repo, branch, target: task, project: null })}
-            >
-              提交工作流…
-            </button>
-            <button
-              tabIndex={0}
-              disabled={!repo || !/^\d+$/.test(task)}
-              onClick={() => run('运行日志', 'log', { repo, target: task, project: null })}
-            >
-              查看日志
-            </button>
-          </div>
-          <p>
-            仅提交已有的手动工作流，可能消耗 GitHub 额度。重新打开后可用仓库名查询任务，再按运行编号读取日志。
-          </p>
-        </>
+        <CloudPanel project={bound} launch={launch} reference={reference} />
       )}
     </div>
   )
@@ -579,7 +544,7 @@ export default function Studio({
                 if (['ArrowLeft', 'ArrowRight'].includes(e.key))
                   setPrefs((s) => ({
                     ...s,
-                    width: Math.min(1400, Math.max(320, s.width + (e.key === 'ArrowLeft' ? 24 : -24))),
+                    width: clampWidth(s.width + (e.key === 'ArrowLeft' ? 24 : -24), window.innerWidth),
                   }))
               }}
               onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
@@ -588,7 +553,7 @@ export default function Studio({
                   const right = host.getBoundingClientRect().right
                   setPrefs((s) => ({
                     ...s,
-                    width: Math.max(320, Math.min(1400, Math.round(right - e.clientX))),
+                    width: clampWidth(right - e.clientX, window.innerWidth),
                   }))
                 }
               }}
@@ -601,30 +566,56 @@ export default function Studio({
               {panels.map((p) => (
                 <div
                   key={p.id}
+                  className={
+                    'studio-tab' +
+                    (drag === p.id ? ' dragging' : '') +
+                    (dropAt === p.id && drag && drag !== p.id ? ' drop' : '')
+                  }
                   draggable
+                  title="拖动调整顺序，或按 Alt + 左右方向键移动"
                   onDragStart={(e) => {
-                    drag.current = p.id
+                    setDrag(p.id)
                     e.dataTransfer.setData('text/plain', String(p.id))
+                    e.dataTransfer.effectAllowed = 'move'
                   }}
                   onDragEnd={() => {
-                    drag.current = 0
+                    setDrag(0)
+                    setDropAt(0)
                   }}
-                  onDragOver={(e) => e.preventDefault()}
-                  onDrop={() => {
-                    const from = drag.current
+                  onDragOver={(e) => {
+                    e.preventDefault()
+                    if (dropAt !== p.id) setDropAt(p.id)
+                  }}
+                  onDragLeave={() => {
+                    if (dropAt === p.id) setDropAt(0)
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault()
+                    const raw = e.dataTransfer.getData('text/plain')
+                    const from = raw ? Number(raw) : drag
                     setPanels((prev) => movePanel(prev, from, p.id))
+                    setDrag(0)
+                    setDropAt(0)
                   }}
                 >
                   <button
                     tabIndex={0}
                     aria-pressed={p.id === active}
                     onClick={() => {
-                      setActive(p.id)
+                      select(p.id)
                       if (second === p.id)
                         setSecond(panels.find((t) => t.id === active)?.kind === 'terminal' ? active : 0)
                     }}
+                    onKeyDown={(e) => {
+                      if (!e.altKey || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return
+                      e.preventDefault()
+                      const index = panels.findIndex((x) => x.id === p.id)
+                      const neighbour = panels[index + (e.key === 'ArrowLeft' ? -1 : 1)]
+                      if (neighbour) setPanels((prev) => movePanel(prev, p.id, neighbour.id))
+                    }}
                   >
                     {live.has(p.id) ? '• ' : ''}
+                    {dirty.has(p.id) ? '✎ ' : ''}
                     {p.title}
                   </button>
                   <button tabIndex={0} aria-label={'关闭 ' + p.title} onClick={() => close(p)}>
@@ -663,8 +654,28 @@ export default function Studio({
                 {notice}
               </button>
             )}
+            {closing && (
+              <div className="studio-confirm" role="alertdialog" aria-label="确认关闭标签">
+                <span>「{closing.title}」有未保存的修改，关闭会丢失这些修改。</span>
+                <button
+                  tabIndex={0}
+                  onClick={() => {
+                    const target = closing
+                    setClosing(null)
+                    setPanels((prev) => prev.filter((x) => x !== target))
+                    if (second === target.id) setSecond(0)
+                    if (active === target.id) setActive(0)
+                  }}
+                >
+                  放弃并关闭
+                </button>
+                <button tabIndex={0} onClick={() => setClosing(null)}>
+                  继续编辑
+                </button>
+              </div>
+            )}
             <div ref={panes} className={'studio-panes' + (vertical ? ' vertical' : '')}>
-              {!active &&
+              {!primary &&
                 (previewOnly ? (
                   <div className="studio-page">
                     <h3>本地附件预览</h3>
@@ -684,17 +695,14 @@ export default function Studio({
                 <section
                   className="studio-pane"
                   key={p.id}
-                  hidden={
-                    p.id !== active &&
-                    !(p.id === second && panels.find((t) => t.id === active)?.kind === 'terminal')
-                  }
+                  hidden={p.id !== primary && !(showSecond && p.id === second)}
                 >
                   {p.kind === 'terminal' ? (
                     <ConsoleView panel={p} reference={reference} onLive={track} />
                   ) : p.kind === 'web' ? (
                     <Browser panel={p} reference={reference} />
                   ) : p.kind === 'file' ? (
-                    <Documents panel={p} reference={reference} dirty={track} />
+                    <Documents panel={p} reference={reference} dirty={markDirty} />
                   ) : (
                     <Attachments panel={p} reference={reference} {...(previewOnly ? {} : { launch })} />
                   )}

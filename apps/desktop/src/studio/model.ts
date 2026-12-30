@@ -26,6 +26,7 @@ export type Launch = {
   repo?: string
   resume?: boolean
   login?: boolean
+  isolatedLogin?: boolean
   image?: string
 }
 export type Panel = {

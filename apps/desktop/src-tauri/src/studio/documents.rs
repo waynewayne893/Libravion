@@ -23,6 +23,11 @@ fn resolve(root: &Path, relative: &str) -> Ipc<PathBuf> {
     }
     Ok(p)
 }
+// A file that no longer carries the digest the editor read is reported
+// instead of being overwritten.
+fn conflict(expected: Option<&str>, current: &str) -> bool {
+    expected != Some(current)
+}
 fn open_file(p: &Path, write: bool) -> Ipc<(File, String, String)> {
     let mut f = OpenOptions::new()
         .read(true)
@@ -114,6 +119,12 @@ fn document(
         if bound.is_none() || text.len() > 1_048_576 || text.contains('\0') {
             return Err("请检查文件与大小".into());
         }
+        // The digest is compared before the confirmation, so the user is
+        // never asked to approve an overwrite that cannot happen.
+        let (_, _, seen) = open_file(&p, false)?;
+        if conflict(original.as_deref(), &seen) {
+            return Ok(json!({"conflict":true,"digest":seen,"bound":root.bound}));
+        }
         confirm(
             &window,
             "保存项目文件？",
@@ -128,8 +139,8 @@ fn document(
                 .map_err(|_| "目录已变更")?;
         }
         let (file, before, hash) = open_file(&p, true)?;
-        if original.as_ref() != Some(&hash) {
-            return Err("磁盘文件已变化，请重新打开后再编辑".into());
+        if hash != seen {
+            return Ok(json!({"conflict":true,"digest":hash,"bound":root.bound}));
         }
         let mut backup = tempfile::Builder::new()
             .prefix("editor-backup-")
@@ -161,8 +172,21 @@ fn document(
             json!({"digest":Sha256::digest(text.as_bytes()).iter().map(|b|format!("{b:02x}")).collect::<String>(),"backup":saved,"bound":root.bound}),
         );
     }
-    let (_, text, hash) = open_file(&p, false)?;
-    Ok(json!({"text":text,"digest":hash,"bound":root.bound}))
+    let (file, text, hash) = open_file(&p, false)?;
+    let meta = file.metadata().ok();
+    Ok(json!({
+        "text": text,
+        "digest": hash,
+        "bound": root.bound,
+        "size": meta.as_ref().map(|m| m.len()).unwrap_or(0),
+        "modified": meta.as_ref().map(|m| m.mtime()).unwrap_or(0),
+    }))
+}
+#[test]
+fn a_changed_file_is_reported_instead_of_overwritten() {
+    assert!(conflict(None, "abc"));
+    assert!(conflict(Some("abc"), "def"));
+    assert!(!conflict(Some("abc"), "abc"));
 }
 #[test]
 fn documents_stay_in_selected_directory() {

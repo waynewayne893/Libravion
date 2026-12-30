@@ -317,6 +317,23 @@ fn antigravity_resume_accepts_ack_without_config_by_rebinding_persisted_catalog(
 }
 
 #[test]
+fn load_only_restores_listed_history_without_duplicating_a_turn() {
+    let root = temp_root("load-only");
+    let host = host_at(&root, "load-only");
+    ok(&host, json!({"op":"connect","agent":"dsh"}));
+    let started = ok(&host, json!({"op":"new","agent":"dsh"}));
+    let id = &started["sessions"][0]["id"];
+    let request = &started["agents"]["dsh"]["next"];
+    let saved = ok(&host, json!({"op":"send","agent":"dsh","id":id,"request":request,"text":"test"}));
+    ok(&host, json!({"op":"disconnect","agent":"dsh"}));
+    ok(&host, json!({"op":"connect","agent":"dsh"}));
+    let restored = ok(&host, json!({"op":"resume","agent":"dsh","id":id}));
+    assert_eq!(restored["sessions"][0]["open"], true);
+    assert_eq!(restored["sessions"][0]["history"], saved["sessions"][0]["history"]);
+    assert!(!restored.to_string().contains("REPLAY_PRIVATE"));
+}
+
+#[test]
 fn sessions_are_independent_and_restart_requires_explicit_resume() {
     let root = temp_root("sessions");
     let h = host_at(&root, "normal");
@@ -909,6 +926,7 @@ fn agy_isolation_proof_is_bound_to_the_traced_argv_and_the_verified_cli_identity
         agent_version: "1.5.32".into(),
         session_list: true,
         session_resume: true,
+        load_session: false,
         session_close: true,
         auth_methods: vec!["oauth-personal".into()],
     };
