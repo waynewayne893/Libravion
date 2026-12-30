@@ -4,12 +4,16 @@ on:
   pull_request:
     branches:
       - integration/personal-mvp-s01-s02
+      - feat/unified-workspace-030
+  push:
+    branches:
+      - integration/unified-workspace-030
 
 permissions:
   contents: read
 
 concurrency:
-  group: personal-desktop-${{ github.event.pull_request.number }}
+  group: personal-desktop-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -61,6 +65,22 @@ jobs:
         run: cargo build --locked --release --bin Libravion
       - name: Check source identity and test-only entry points
         run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} apps/desktop/scripts/check-release-boundary.py
+      - name: Verify 030 Studio Cloud tests and OSS compliance on macOS
+        if: runner.os == 'macOS' && (github.base_ref == 'feat/unified-workspace-030' || github.ref_name == 'integration/unified-workspace-030')
+        run: |
+          cargo test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml --test studio_cloud
+          python3 -B apps/desktop/scripts/oss-compliance-check.py
+          python3 -B apps/desktop/scripts/test-oss-compliance.py
+      - name: Verify 030 Windows MSVC locked build and isolated PowerShell checks
+        if: runner.os == 'Windows' && (github.base_ref == 'feat/unified-workspace-030' || github.ref_name == 'integration/unified-workspace-030')
+        env:
+          PYTHONUTF8: '1'
+        shell: pwsh
+        run: |
+          ./apps/desktop/scripts/build-windows-locked.ps1 -SkipFrontend -SkipTests
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./apps/desktop/scripts/windows-native-030-validate.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Check OSS compliance and Mac signing chain on macOS
         if: runner.os == 'macOS' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'integration/final-personal-release'
         run: |
