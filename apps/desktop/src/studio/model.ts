@@ -51,6 +51,32 @@ export function layout() {
     return { mode: 'chat' as Mode, width: 510, vertical: false }
   }
 }
+/** Files an attachment tab holds that never reached the draft. */
+export function unreferencedFiles(panel: Panel, referenced?: Set<string>): string[] {
+  if (panel.kind !== 'attachment') return []
+  return (panel.files ?? [])
+    .map((file) => file.webkitRelativePath || file.name)
+    .filter((name) => !referenced?.has(name))
+}
+
+/**
+ * What has to be asked before a tab may be closed.
+ * - `live`       a terminal is still running.
+ * - `dirty`      a document has edits that were not saved.
+ * - `unreferenced` an attachment never reached the draft.
+ */
+export type CloseGuard = 'live' | 'dirty' | 'unreferenced' | null
+
+export function closeGuard(
+  panel: Panel,
+  state: { live: boolean; dirty: boolean; referenced?: Set<string> | undefined },
+): CloseGuard {
+  if (state.live) return 'live'
+  if (state.dirty) return 'dirty'
+  if (unreferencedFiles(panel, state.referenced).length > 0) return 'unreferenced'
+  return null
+}
+
 export function movePanel<T extends { id: number }>(items: T[], from: number, to: number) {
   const item = items.find((x) => x.id === from)
   const target = items.findIndex((x) => x.id === to)

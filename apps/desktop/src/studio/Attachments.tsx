@@ -117,10 +117,13 @@ export function Attachments({
   panel,
   reference,
   launch,
+  onReferenced,
 }: {
   panel: Panel
   reference: Reference
   launch?: (label: string, options: Launch) => void
+  /** Reports a file whose content reached the draft. */
+  onReferenced?: (name: string) => void
 }) {
   const files = panel.files ?? []
   const [index, setIndex] = useState(0)
@@ -204,7 +207,10 @@ export function Attachments({
               <button
                 tabIndex={0}
                 disabled={!view.text.trim()}
-                onClick={() => reference(name(file), view.text.slice(0, REFERENCE_LIMIT))}
+                onClick={() => {
+                  reference(name(file), view.text.slice(0, REFERENCE_LIMIT))
+                  onReferenced?.(name(file))
+                }}
                 title={`最多引用 ${REFERENCE_LIMIT} 字，剩余内容请分段引用`}
               >
                 引用{view.text.length > REFERENCE_LIMIT ? `前 ${REFERENCE_LIMIT.toLocaleString('zh-CN')} 字` : '正文'}

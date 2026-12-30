@@ -21,7 +21,7 @@ import { Documents } from './Documents'
 import { Attachments } from './Attachments'
 import { Browser } from './Browser'
 import { CloudPanel } from './cloud'
-import { layout, movePanel, type Mode, type Launch, type Panel, type Tool } from './model'
+import { closeGuard, layout, movePanel, unreferencedFiles, type Mode, type Launch, type Panel, type Tool } from './model'
 import { clampReference, clampWidth } from './interactions'
 import './studio.css'
 
@@ -56,6 +56,8 @@ export default function Studio({
   const [notice, setNotice] = useState('')
   const [live, setLive] = useState<Set<number>>(new Set())
   const [dirty, setDirty] = useState<Set<number>>(new Set())
+  // Files that an attachment tab still holds but that never reached the draft.
+  const [referenced, setReferenced] = useState<Map<number, Set<string>>>(new Map())
   const [drag, setDrag] = useState(0)
   const [dropAt, setDropAt] = useState(0)
   const [closing, setClosing] = useState<Panel | null>(null)
@@ -158,6 +160,18 @@ export default function Studio({
       return next
     })
   }, [])
+  const markReferenced = useCallback((id: number, name: string) => {
+    setReferenced((prev) => {
+      const next = new Map(prev)
+      const files = new Set(next.get(id) ?? [])
+      files.add(name)
+      next.set(id, files)
+      return next
+    })
+  }, [])
+  // An attachment that was never quoted into the draft is work the tab holds
+  // and nobody else can see. Closing the tab would drop it without a word.
+  const unreferenced = (p: Panel) => unreferencedFiles(p, referenced.get(p.id)).length
   const markDirty = useCallback((id: number, active: boolean) => {
     setDirty((prev) => {
       if (prev.has(id) === active) return prev
@@ -308,11 +322,16 @@ export default function Studio({
     switchView('split')
   }
   function close(p: Panel) {
-    if (live.has(p.id)) {
+    const guard = closeGuard(p, {
+      live: live.has(p.id),
+      dirty: dirty.has(p.id),
+      referenced: referenced.get(p.id),
+    })
+    if (guard === 'live') {
       setNotice(p.kind === 'terminal' ? '请先停止终端，待退出后再关闭' : '请先保存文件或完成当前操作')
       return
     }
-    if (dirty.has(p.id)) {
+    if (guard === 'dirty' || guard === 'unreferenced') {
       // Unsaved work is only dropped after an explicit answer.
       setClosing(p)
       return
@@ -320,6 +339,12 @@ export default function Studio({
     if (p.kind === 'web')
       void invoke('browser_control', { id: p.id, action: 'close' }).catch((e) => setNotice(String(e)))
     setPanels((prev) => prev.filter((x) => x !== p))
+    setReferenced((prev) => {
+      if (!prev.has(p.id)) return prev
+      const next = new Map(prev)
+      next.delete(p.id)
+      return next
+    })
     if (second === p.id) setSecond(0)
     if (active === p.id) setActive(0)
   }
@@ -620,6 +645,7 @@ export default function Studio({
                   >
                     {live.has(p.id) ? '• ' : ''}
                     {dirty.has(p.id) ? '✎ ' : ''}
+                    {unreferenced(p) > 0 ? '⇡ ' : ''}
                     {p.title}
                   </button>
                   <button tabIndex={0} aria-label={'关闭 ' + p.title} onClick={() => close(p)}>
@@ -660,13 +686,23 @@ export default function Studio({
             )}
             {closing && (
               <div className="studio-confirm" role="alertdialog" aria-label="确认关闭标签">
-                <span>「{closing.title}」有未保存的修改，关闭会丢失这些修改。</span>
+                <span>
+                  {closing.kind === 'attachment' && unreferenced(closing) > 0
+                    ? `「${closing.title}」里还有 ${unreferenced(closing)} 个附件没有加入对话，关闭会丢失它们。`
+                    : `「${closing.title}」有未保存的修改，关闭会丢失这些修改。`}
+                </span>
                 <button
                   tabIndex={0}
                   onClick={() => {
                     const target = closing
                     setClosing(null)
                     setPanels((prev) => prev.filter((x) => x !== target))
+                    setReferenced((prev) => {
+                      if (!prev.has(target.id)) return prev
+                      const next = new Map(prev)
+                      next.delete(target.id)
+                      return next
+                    })
                     if (second === target.id) setSecond(0)
                     if (active === target.id) setActive(0)
                   }}
@@ -674,7 +710,7 @@ export default function Studio({
                   放弃并关闭
                 </button>
                 <button tabIndex={0} onClick={() => setClosing(null)}>
-                  继续编辑
+                  {closing.kind === 'attachment' ? '继续查看' : '继续编辑'}
                 </button>
               </div>
             )}
@@ -708,7 +744,9 @@ export default function Studio({
                   ) : p.kind === 'file' ? (
                     <Documents panel={p} reference={reference} dirty={markDirty} />
                   ) : (
-                    <Attachments panel={p} reference={reference} {...(previewOnly ? {} : { launch })} />
+                    <Attachments panel={p} reference={reference}
+                      onReferenced={(name) => markReferenced(p.id, name)}
+                      {...(previewOnly ? {} : { launch })} />
                   )}
                 </section>
               ))}
