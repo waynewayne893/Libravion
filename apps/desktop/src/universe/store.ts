@@ -18,7 +18,7 @@ import {
   type UniverseDocument,
   type UniverseRoute,
   type Viewport,
-  type WorkflowBinding,
+  type SpaceWorkflowBinding,
 } from './model.ts'
 import { validateRoute, wouldCreateCycle } from './validation.ts'
 
@@ -30,7 +30,7 @@ export type UniverseAction =
   | { type: 'space/remove'; id: SpaceId }
   | { type: 'space/activate'; id: SpaceId }
   | { type: 'space/setViewport'; id: SpaceId; viewport: Viewport }
-  | { type: 'space/bindWorkflow'; id: SpaceId; workflow: WorkflowBinding | null }
+  | { type: 'space/bindWorkflow'; id: SpaceId; workflow: SpaceWorkflowBinding | null }
   | {
       type: 'planet/add'
       agent: Planet['agent']
@@ -43,12 +43,14 @@ export type UniverseAction =
       nodeId?: string | null
     }
   | { type: 'planet/update'; id: string; patch: Partial<Omit<Planet, 'id'>> }
-  | { type: 'planet/move'; id: string; x: number; y: number }
+  | { type: 'planet/move'; id: string; x: number; y: number; transient?: boolean }
   | { type: 'planet/remove'; id: string }
   | { type: 'route/add'; source: string; target: string; kind: RouteKind; label?: string }
   | { type: 'route/remove'; id: string }
   | { type: 'select/planet'; id: string | null }
   | { type: 'select/route'; id: string | null }
+  | { type: 'planet/layout'; positions: { id: string; x: number; y: number }[] }
+  | { type: 'history/checkpoint' }
   | { type: 'undo' }
   | { type: 'redo' }
 
@@ -282,7 +284,33 @@ export function reduce(runtime: UniverseRuntime, action: UniverseAction): Reduce
       const current = planets[index]!
       planets[index] = { ...current, x: action.x, y: action.y }
       const next = replaceSpace(document, touch({ ...space, planets }, now))
+      // A drag reports every frame. Only the start of the drag becomes one
+      // undo step, so the history stays readable.
+      if (action.transient) return { runtime: { ...runtime, document: next }, error: null }
       return { runtime: withDocument(runtime, next), error: null }
+    }
+    case 'planet/layout': {
+      const space = findSpace(document, document.activeSpaceId)
+      if (!space) return { runtime, error: '没有可用的空间' }
+      const positions = new Map(action.positions.map((item) => [item.id, item]))
+      const planets = space.planets.map((planet) => {
+        const position = positions.get(planet.id)
+        return position ? { ...planet, x: position.x, y: position.y } : planet
+      })
+      const next = replaceSpace(document, touch({ ...space, planets }, now))
+      return { runtime: withDocument(runtime, next), error: null }
+    }
+    case 'history/checkpoint': {
+      // Remember the state before a gesture, so one undo reverses the whole
+      // gesture instead of a single frame.
+      return {
+        runtime: {
+          ...runtime,
+          past: runtime.past.concat(document),
+          future: [],
+        },
+        error: null,
+      }
     }
     case 'planet/remove': {
       const space = findSpace(document, document.activeSpaceId)

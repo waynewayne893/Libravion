@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Libravion Universe 2.5D 验证页（仅开发用）</title>
+    <style>
+      html, body { margin: 0; height: 100%; }
+      #root { height: 100vh; }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <!-- Dev-only harness: mounts the Universe surface on local fixtures.
+         Not part of the shipped desktop bundle. -->
+    <script type="module">
+      import('./universe.tsx')
+    </script>
+  </body>
+</html>

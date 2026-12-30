@@ -52,10 +52,48 @@ export type Viewport = {
   zoom: number
 }
 
-// The optional link to a real workflow of the current project.
-export type WorkflowBinding = {
+// The optional link to a real workflow of the current project. The name is
+// distinct from the workflow contract's own WorkflowBinding, which binds a
+// destination to a session.
+export type SpaceWorkflowBinding = {
   projectId: number
   flowId: number
+}
+
+// The state of one instance, projected from the host. It is never stored in a
+// space: without host evidence an instance stays unlinked or unknown.
+export type PlanetStatus =
+  | 'unlinked'
+  | 'waiting'
+  | 'running'
+  | 'awaiting'
+  | 'done'
+  | 'failed'
+  | 'stopped'
+  | 'unknown'
+
+export const planetStatusLabels: Record<PlanetStatus, string> = {
+  unlinked: '未连接',
+  waiting: '等待',
+  running: '运行中',
+  awaiting: '等待确认',
+  done: '已完成',
+  failed: '失败',
+  stopped: '已停止',
+  unknown: '状态未知',
+}
+
+// The state of one route. A route that is not bound to a workflow stays
+// planned: it describes a relation, not an execution.
+export type RouteStatus = 'planned' | 'waiting' | 'active' | 'done' | 'blocked' | 'unknown'
+
+export const routeStatusLabels: Record<RouteStatus, string> = {
+  planned: '计划中',
+  waiting: '等待上游',
+  active: '传递中',
+  done: '已完成',
+  blocked: '已阻塞',
+  unknown: '状态未知',
 }
 
 export type Space = {
@@ -65,7 +103,7 @@ export type Space = {
   planets: Planet[]
   routes: UniverseRoute[]
   viewport: Viewport
-  workflow: WorkflowBinding | null
+  workflow: SpaceWorkflowBinding | null
   // The data structure version of this space.
   version: number
   createdAt: number
