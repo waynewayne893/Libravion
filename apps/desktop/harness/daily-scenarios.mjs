@@ -1016,6 +1016,114 @@ try {
   assert.ok((fileName.title || '').includes('cross-vendor-evidence-index'), 'the whole file name is still readable')
   assert.ok(fileName.scrollWidth <= fileName.clientWidth, 'the long file name does not push the window sideways')
 
+  // ---- 11. The workflow run view ----------------------------------------
+  // The nodes, their dependencies, what state each one is in, the evidence a
+  // finished node left, and the entry where a person decides.
+  await send('Page.navigate', { url: origin + '/harness/index.html' })
+  await waitForSelector('#home-agent', 'home')
+  await sleep(900)
+  await evalJson([
+    '(() => {',
+    '  const project = [...document.querySelectorAll(".alpha2-project-row")].find(x => {',
+    '    const t = x.getAttribute("title");',
+    '    return t && t !== "独立会话";',
+    '  });',
+    '  if (project) project.click();',
+    '  return !!project;',
+    '})()',
+  ].join('\n'))
+  await waitForSelector('.workflow-panel', 'the workflow panel')
+  await sleep(900)
+  await evalJson([
+    '(() => {',
+    '  const toggle = document.querySelector(".workflow-panel .wf-toggle");',
+    '  if (toggle && toggle.getAttribute("aria-expanded") !== "true") toggle.click();',
+    '  return !!toggle;',
+    '})()',
+  ].join('\n'))
+  await sleep(900)
+  const runOpened = await evalJson([
+    '(() => {',
+    '  const row = [...document.querySelectorAll(".workflow-panel .lr-row")].find(x => ((x.querySelector("strong") || {}).textContent || "").includes("通用交付"));',
+    '  if (row) row.click();',
+    '  return !!row;',
+    '})()',
+  ].join('\n'))
+  await sleep(1500)
+  const runView = await evalJson([
+    '(() => {',
+    '  const panel = document.querySelector(".workflow-panel");',
+    '  if (!panel) return { present: false };',
+    '  const picker = panel.querySelector("nav[aria-label=节点与依赖]");',
+    '  return {',
+    '    present: true,',
+    '    text: (panel.innerText || "").trim(),',
+    '    layers: picker ? [...picker.querySelectorAll(".wf-group > small")].map(s => (s.textContent || "").trim()) : [],',
+    '    nodes: picker ? [...picker.querySelectorAll("button")].map(b => (b.innerText || "").trim()) : [],',
+    '  };',
+    '})()',
+  ].join('\n'))
+  // The finished node: its result and the evidence it left.
+  await evalJson([
+    '(() => {',
+    '  const picker = document.querySelector("nav[aria-label=节点与依赖]");',
+    '  const row = picker ? [...picker.querySelectorAll("button")].find(b => (b.innerText || "").includes("整理交付物")) : null;',
+    '  if (row) row.click();',
+    '  return !!row;',
+    '})()',
+  ].join('\n'))
+  await sleep(900)
+  const finishedNode = await evalJson([
+    '(() => {',
+    '  const panel = document.querySelector(".workflow-panel");',
+    '  const evidence = panel ? [...panel.querySelectorAll(".wf-evidence")].map(e => (e.innerText || "").trim()) : [];',
+    '  return { text: panel ? (panel.innerText || "").trim() : "", evidence };',
+    '})()',
+  ].join('\n'))
+  // The node that waits for a person.
+  await evalJson([
+    '(() => {',
+    '  const picker = document.querySelector("nav[aria-label=节点与依赖]");',
+    '  const row = picker ? [...picker.querySelectorAll("button")].find(b => (b.innerText || "").includes("独立复核")) : null;',
+    '  if (row) row.click();',
+    '  return !!row;',
+    '})()',
+  ].join('\n'))
+  await sleep(900)
+  const approvalNode = await evalJson([
+    '(() => {',
+    '  const panel = document.querySelector(".workflow-panel");',
+    '  if (!panel) return { present: false };',
+    '  const buttons = [...panel.querySelectorAll("button")].map(b => ({ text: (b.textContent || "").trim(), disabled: b.disabled }));',
+    '  return { present: true, text: (panel.innerText || "").trim(), buttons };',
+    '})()',
+  ].join('\n'))
+  await snap('14-workflow-run')
+
+  report.checks.workflow = { runOpened, runView, finishedNode, approvalNode }
+  console.log('workflow', JSON.stringify(report.checks.workflow))
+
+  assert.equal(runOpened, true, 'the saved workflow opens')
+  assert.ok((runView.text || '').includes('通用交付'), 'the run names the workflow')
+  assert.ok((runView.text || '').includes('已完成 1 / 3 个节点'), 'the run says how much is done')
+  assert.equal(runView.layers.length, 3, 'the nodes are shown as three layers of dependency')
+  assert.ok(runView.layers[0].includes('第 1 层'), 'the layers are named')
+  assert.ok(runView.nodes.some(node => node.includes('整理交付物') && node.includes('已完成')),
+    'the finished node says it is done')
+  assert.ok(runView.nodes.some(node => node.includes('独立复核') && node.includes('待批准')),
+    'the approval node says a person is awaited')
+  assert.ok(runView.nodes.some(node => node.includes('验收交付物') && node.includes('未开始')),
+    'the node that has not started says so')
+  assert.ok(runView.nodes.some(node => node.includes('依赖 1')), 'the dependency is named')
+  assert.ok((finishedNode.text || '').includes('已交付 3 个文件'), 'the finished node shows its result')
+  assert.ok(finishedNode.evidence.some(item => item.includes('产物清单')), 'the evidence of the finished node is there')
+  assert.ok((approvalNode.text || '').includes('审批意见'), 'the approval entry is there')
+  const approve = (approvalNode.buttons || []).find(b => b.text === '批准')
+  const reject = (approvalNode.buttons || []).find(b => b.text.includes('拒绝'))
+  assert.ok(approve, 'there is an approve action')
+  assert.ok(reject, 'there is a reject action with a reason')
+  assert.equal(approve.disabled, true, 'approving is not offered before the runtime allows it')
+
   writeFileSync(path.join(outDir, 'daily-scenarios-report.json'), JSON.stringify(report, null, 2))
   console.log('daily scenarios: ' + report.screenshots.length + ' screenshots, every check passed')
 } catch (error) {
