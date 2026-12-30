@@ -30,9 +30,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: ${{ contains(fromJSON('["integration/alpha-unified-candidate","integration/mac-local-agent-candidate","integration/personal-alpha-consolidation-49"]'), github.head_ref) && '0' || '1' }}
+          fetch-depth: ${{ contains(fromJSON('["integration/alpha-unified-candidate","integration/mac-local-agent-candidate","integration/personal-alpha-consolidation-49","integration/final-personal-release"]'), github.head_ref) && '0' || '1' }}
       - name: Bind consolidation binaries to the reviewed head after checking the merge tree
-        if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'integration/personal-alpha-consolidation-49'
+        if: github.event.pull_request.head.repo.full_name == github.repository && contains(fromJSON('["integration/personal-alpha-consolidation-49","integration/final-personal-release"]'), github.head_ref)
         shell: bash
         env:
           CANDIDATE: ${{ github.event.pull_request.head.sha }}
@@ -61,14 +61,20 @@ jobs:
         run: cargo build --locked --release --bin Libravion
       - name: Check source identity and test-only entry points
         run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} apps/desktop/scripts/check-release-boundary.py
+      - name: Check OSS compliance and Mac signing chain on macOS
+        if: runner.os == 'macOS' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'integration/final-personal-release'
+        run: |
+          python3 -B apps/desktop/scripts/oss-compliance-check.py
+          python3 -B apps/desktop/scripts/test-oss-compliance.py
+          python3 -B apps/desktop/scripts/test-mac-signing-chain.py
       - name: Verify Windows x64 portable candidate
-        if: runner.os == 'Windows' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'integration/personal-alpha-consolidation-49'
+        if: runner.os == 'Windows' && github.event.pull_request.head.repo.full_name == github.repository && contains(fromJSON('["integration/personal-alpha-consolidation-49","integration/final-personal-release"]'), github.head_ref)
         shell: pwsh
         run: |
           $version = (Get-Content -Raw apps/desktop/src-tauri/tauri.conf.json | ConvertFrom-Json).version
           ./apps/desktop/scripts/package-windows-portable.ps1 -HostExe apps/desktop/src-tauri/target/release/Libravion.exe -OutputDir "$env:RUNNER_TEMP/portable" -ReleaseVersion $version -SourceCommit $env:LIBRAVION_BUILD_SHA
       - name: Retain unsigned Windows preview for independent review
-        if: runner.os == 'Windows' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'integration/personal-alpha-consolidation-49'
+        if: runner.os == 'Windows' && github.event.pull_request.head.repo.full_name == github.repository && contains(fromJSON('["integration/personal-alpha-consolidation-49","integration/final-personal-release"]'), github.head_ref)
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: libravion-windows-x64-${{ github.event.pull_request.head.sha }}

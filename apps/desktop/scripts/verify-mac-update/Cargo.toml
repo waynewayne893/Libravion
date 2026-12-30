@@ -1,0 +1,12 @@
+[package]
+name = "verify-mac-update"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "verify-mac-update"
+path = "../verify-mac-update.rs"
+
+[dependencies]
+minisign-verify = "=0.3.2"
