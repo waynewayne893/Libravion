@@ -1027,6 +1027,10 @@
   color: var(--ink);
 }
 
+/* The copy of an answer sits at the far end of the message head, so
+   the name and the state keep the place a reader looks first. */
+.alpha2-message-copy { margin-left: auto; }
+
 .alpha2-message-tag {
   padding: 1px 6px;
   border-radius: var(--lr-radius-pill);
@@ -2279,6 +2283,13 @@
 
 /* A fixed-size chip draws its ring inside, so the strip never cuts it. */
 .alpha2 .alpha2-agent-chip:focus-visible {
+  outline: 2px solid var(--lr-border-focus);
+  outline-offset: -2px;
+}
+
+/* The copy of an answer sits right against the edge of the transcript,
+   which cuts what it clips, so its ring is drawn inside as well. */
+.alpha2 .alpha2-message-copy:focus-visible {
   outline: 2px solid var(--lr-border-focus);
   outline-offset: -2px;
 }

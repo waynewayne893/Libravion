@@ -16,7 +16,8 @@ import { conversationText } from './conversationText'
 import type { ConversationExecution } from './workbenchActivity'
 import './composer.css'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { AlertTriangle, ArrowUp, Square, XOctagon } from 'lucide-react'
+import { AlertTriangle, ArrowUp, Check, Copy, Square, XOctagon } from 'lucide-react'
+import { copyToClipboard } from './clipboard'
 import { AgentBadge, AgentBadgeMark, AgentPicker } from './AgentPicker'
 import { Markdown } from './Markdown'
 import type { AgentCapabilityManifest, AgentId } from './agentCapability'
@@ -103,6 +104,50 @@ function turnAnnouncement(
 // A message only changes when its own text changes. Keeping it out of the
 // thread render means a streamed answer no longer re-renders every earlier
 // message of the conversation.
+// What a reader takes away: the prose as it reads, and a formula as its
+// source. LaTeX is laid out as one span per glyph, so reading the laid out
+// text gives a line per symbol — not something anybody can paste.
+export type AnswerSegment =
+  | { kind: 'text'; value: string }
+  | { kind: 'formula'; tex: string; display: boolean }
+
+export function answerSegments(node: Node): AnswerSegment[] {
+  const out: AnswerSegment[] = []
+  const walk = (current: Node) => {
+    if (current.nodeType === 3) {
+      const value = current.textContent || ''
+      if (value) out.push({ kind: 'text', value })
+      return
+    }
+    if (!(current instanceof Element)) return
+    if (current.classList.contains('katex')) {
+      const source = current.querySelector('annotation[encoding="application/x-tex"]')
+      out.push({
+        kind: 'formula',
+        tex: (source?.textContent || '').trim(),
+        display: current.classList.contains('katex-display'),
+      })
+      return
+    }
+    for (const child of Array.from(current.childNodes)) walk(child)
+  }
+  for (const child of Array.from(node.childNodes)) walk(child)
+  return out
+}
+
+export function answerText(segments: AnswerSegment[]): string {
+  return segments
+    .map(segment => {
+      if (segment.kind === 'text') return segment.value
+      const tex = segment.tex ? '$' + segment.tex + '$' : ''
+      // A formula that stood on its own line keeps its own lines.
+      return segment.display ? '\n\n' + tex + '\n\n' : tex
+    })
+    .join('')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}
+
 const Message = memo(function Message({
   message,
   badge,
@@ -113,6 +158,10 @@ const Message = memo(function Message({
   badge: MessageBadge
 }) {
   const text = message.role === 'user' ? message.text : conversationText(message.text)
+  const body = useRef<HTMLDivElement>(null)
+  const [copied, setCopied] = useState(false)
+  const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(() => () => { if (copiedTimer.current) clearTimeout(copiedTimer.current) }, [])
   if (!text.trim()) return null
   const className = 'alpha2-message is-' + message.role + (message.state === 'not_sent' ? ' is-not-sent' : '')
   return (
@@ -135,8 +184,28 @@ const Message = memo(function Message({
             {message.state === 'not_sent' && (
               <span className="alpha2-message-tag">未发送</span>
             )}
+            {/* An answer is worth keeping: the reader takes it to their notes,
+                their paper or their next message. The prose is copied as it
+                reads; a formula is copied as its source, because the laid out
+                glyphs cannot be pasted into anything. */}
+            <button
+              tabIndex={0}
+              type="button"
+              className="lr-md-copy alpha2-message-copy"
+              aria-label={copied ? '已复制这条回复' : '复制这条回复'}
+              onClick={async () => {
+                const seen = body.current ? answerText(answerSegments(body.current)) : text
+                const ok = await copyToClipboard(seen)
+                if (!ok) return
+                setCopied(true)
+                if (copiedTimer.current) clearTimeout(copiedTimer.current)
+                copiedTimer.current = setTimeout(() => setCopied(false), 1600)
+              }}
+            >
+              {copied ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
+            </button>
           </div>
-          <div className="alpha2-message-body is-markdown"><Markdown value={text} /></div>
+          <div ref={body} className="alpha2-message-body is-markdown"><Markdown value={text} /></div>
           {message.contextUsage && <ContextMeter usage={message.contextUsage} />}
         </>
       )}

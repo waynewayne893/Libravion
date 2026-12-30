@@ -626,6 +626,47 @@ try {
   await waitForSelector('#home-agent', 'home')
   await sleep(600)
 
+  // An answer has to be takeable away: the prose as it reads, a formula as
+  // its source. The laid out glyphs of a formula cannot be pasted into
+  // anything, so the copy has to hand back the source instead.
+  await send('Page.navigate', { url: origin + '/harness/index.html?math=1&turns=3' })
+  await waitForSelector('#home-agent', 'home')
+  await evalJson(`(() => {
+    const b = [...document.querySelectorAll('.session-leaf button, .alpha2-session-row')].find(x => (x.textContent || '').includes('梳理 Alpha.2'));
+    if (b) b.click();
+    return !!b;
+  })()`)
+  await waitForSelector('.alpha2-message', 'answer')
+  await sleep(1400)
+  report.checks.answerCopy = await evalJson(`(() => {
+    const bodies = [...document.querySelectorAll('.alpha2-message-body')];
+    const withMath = bodies.find(b => b.querySelector('.katex'));
+    const buttons = [...document.querySelectorAll('.alpha2-message-copy')];
+    return {
+      found: !!withMath,
+      copyButtons: buttons.length,
+      label: buttons[0] ? buttons[0].getAttribute('aria-label') : null,
+      formulaCount: withMath ? withMath.querySelectorAll('.katex').length : 0,
+    };
+  })()`)
+  // Clicking it has to say so. The clipboard wants a real gesture, so the
+  // button is focused and Enter is pressed — a synthetic click would be
+  // refused by the clipboard and the check would prove nothing.
+  await evalJson(`(() => {
+    const b = document.querySelector('.alpha2-message-copy');
+    if (b) b.focus();
+    return !!b;
+  })()`)
+  await pressKey('Enter', 'Enter', 13, 0, '\r')
+  await sleep(600)
+  report.checks.answerCopy.copied = await evalJson(`(document.querySelector('.alpha2-message-copy')?.getAttribute('aria-label') || null)`)
+  await snap('14-answer-copy-1440')
+  assert.equal(report.checks.answerCopy.found, true, 'the answer with a formula is there')
+  assert.ok(report.checks.answerCopy.copyButtons > 0, 'an answer offers a copy')
+  assert.ok(report.checks.answerCopy.formulaCount > 0, 'the answer carries a formula')
+  assert.equal(report.checks.answerCopy.label, '复制这条回复')
+  assert.equal(report.checks.answerCopy.copied, '已复制这条回复', 'copying says so')
+
   // 3. Settings general check
   await setTheme('dark')
   await evalJson(`document.querySelector('#agent-dock-profile')?.click()`)
