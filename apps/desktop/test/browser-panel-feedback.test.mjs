@@ -37,8 +37,50 @@ test('every browser action says what happened', async () => {
   const root = tree.root
   await act(async () => { root.findByType('form').props.onSubmit({ preventDefault() {} }) })
   await tick()
-  assert.match(textOf(root), /已打开页面 page-1/, 'opening a page reports the page it opened')
+  assert.match(textOf(root), /已打开网页/, 'opening a page says so')
   await act(async () => { await tree.unmount() })
+})
+
+test('the page is only offered once a page is really open', async () => {
+  const calls = []
+  const binding = {
+    sessionId: 'panel-3', panelId: 3, pageId: 'page-1', generation: 1, epoch: 1, control: 'agent',
+  }
+  const tree = mountWith(binding, calls)
+  await tick()
+  const root = tree.root
+  // The host hands out a page id as soon as a panel is bound. That is not a
+  // page, so reading it has to stay out of reach.
+  assert.equal(buttonByText(root, '读取网页').props.disabled, true, 'there is no page yet')
+  await act(async () => { root.findByType('form').props.onSubmit({ preventDefault() {} }) })
+  await tick()
+  assert.equal(buttonByText(root, '读取网页').props.disabled, false, 'a page is open now')
+  await act(async () => { await tree.unmount() })
+})
+
+test('a host failure is shown in words, not as the host code', async () => {
+  const calls = []
+  const binding = {
+    sessionId: 'panel-3', panelId: 3, pageId: 'page-1', generation: 1, epoch: 1, control: 'agent',
+  }
+  globalThis.__TAURI_INTERNALS__ = {
+    async invoke(command, args) {
+      calls.push([command, args])
+      if (args.action === 'status') return JSON.stringify(binding)
+      if (args.action === 'pause') throw 'not_paused'
+      return ''
+    },
+  }
+  const tree = TestRenderer.create(React.createElement(Browser, {
+    panel: { id: 3, title: '浏览器', kind: 'web', project: null, url: 'https://example.com/' },
+    reference() {},
+  }))
+  await tick()
+  await act(async () => { buttonByText(tree.root, '立即暂停').props.onClick() })
+  await tick()
+  assert.match(textOf(tree.root), /当前没有需要恢复的暂停/, 'the reason is in words')
+  assert.doesNotMatch(textOf(tree.root), /not_paused/, 'the host code does not reach the person')
+  await act(async () => { tree.unmount() })
 })
 
 test('the panel only offers what the current control allows', async () => {
