@@ -592,6 +592,40 @@ try {
   assert.equal(back.atBottom, false, 'it does not jump back to the newest message')
   await snap('11-reading-position-800')
 
+  // The ported AGY topology, on its own page. It has to be readable in
+  // both themes, its keyboard path has to work, and a narrow window must
+  // not break it.
+  for (const theme of ['dark', 'light']) {
+    await send('Page.navigate', { url: origin + '/harness/oss-topology.html?theme=' + theme })
+    await waitForSelector('.wf-topo-node', 'oss topology')
+    await sleep(1400)
+    report.checks['ossTopology' + theme] = await measureContrast('.wf-topo-wrap')
+    await snap('12-oss-topology-' + theme + '-1440')
+  }
+  // The keyboard path: a chip takes the focus and Enter selects the node.
+  const chipBefore = await evalJson(`(document.querySelector('.wf-topo-chip[aria-pressed="true"]')?.textContent || '').trim().slice(0, 24)`)
+  await evalJson(`(() => {
+    const chips = [...document.querySelectorAll('.wf-topo-chip')];
+    const next = chips.find(chip => chip.getAttribute('aria-pressed') !== 'true');
+    if (next) next.focus();
+    return !!next;
+  })()`)
+  await pressKey('Enter', 'Enter', 13, 0, '\r')
+  await sleep(500)
+  const chipAfter = await evalJson(`(document.querySelector('.wf-topo-chip[aria-pressed="true"]')?.textContent || '').trim().slice(0, 24)`)
+  report.checks.ossTopologyKeyboard = { chipBefore, chipAfter }
+  assert.notEqual(chipAfter, chipBefore, 'the keyboard path selects a node')
+  // A narrow window: the graph and its chips have to stay inside.
+  await setSize(800, 560)
+  await sleep(700)
+  report.checks.ossTopologyNarrow = await evalJson(layoutProbeCode)
+  await snap('13-oss-topology-narrow-800')
+  // Back to the shell: the steps that follow work on the app, not on the
+  // preview page.
+  await send('Page.navigate', { url: origin + '/harness/index.html' })
+  await waitForSelector('#home-agent', 'home')
+  await sleep(600)
+
   // 3. Settings general check
   await setTheme('dark')
   await evalJson(`document.querySelector('#agent-dock-profile')?.click()`)
@@ -880,6 +914,13 @@ try {
     assert.equal(report.checks[key].opened, true, key + ': the surface did not open in a narrow window')
     assert.equal(report.checks[key].overflowX, false, key + ': the window overflows sideways')
   }
+  for (const key of ['ossTopologydark', 'ossTopologylight']) {
+    const reading = report.checks[key]
+    assert.equal(reading.found, true, key + ': the topology did not render')
+    assert.equal(reading.below, 0, key + ': text below 4.5:1 -> ' +
+      JSON.stringify(reading.worst.filter(row => row.ratio < 4.5)))
+  }
+  assert.equal(report.checks.ossTopologyNarrow.overflowX, false, 'the topology overflows a narrow window sideways')
   for (const key of contrastKeys) {
     const reading = report.checks[key]
     assert.equal(reading.found, true, key + ': the reading surface was not on the page')

@@ -1,0 +1,80 @@
+# 下一版 · AGY 开源组件的评估与隔离验证
+
+对象：[AGY PR #72](https://github.com/waynewayne893/Libravion/pull/72)（`feat/oss-asset-integration-49` @ `32cb8081`），
+基础是 Kody 的下一版候选 `kody1126:collab/next-personal-workbench-49` @ `f7721963`（Build 539）。
+本文件只写 MiniMax（UI/UX）这一侧读到的结论与证据，产品决定仍由 Kody、AGY、Asuka 与 Human 各按职责拍板。
+
+## 1. 结论先说
+
+- **AGY 的三个组件可以逐个评估，但 PR #72 整体不能并入。** 该分支基于 `509`，与 `#71` 的产品增量在 `markdownParser.ts`（610 行）、`unifiedSession.ts`、`sessionSearch.ts`、`workflow/*` 上重叠。#72 自己也写了 `PR71-PR72-CONFLICT-AND-INTEGRATION-PLAN.md`。
+- **本轮只验证了 React Flow 工作流拓扑**，因为它是三者中唯一同时满足「只读」「不碰终端与文件写权限」「正是下一版要的东西」（#八 的节点与依赖关系展示）的那一个。
+- **xterm.js 终端与 CodeMirror 编辑器本轮不接。** 终端要 PTY，`REVIEWED_HUMAN_PTY` 仍是 `false`；编辑器要文件写入路径。这两项都属于授权边界内的另外两条线，不能为了视觉效果打开。
+- **正式集成前有一个必须先解决的条件：类型门禁。** `@xyflow/react@13.1.0` 的发布类型与本仓库的 `exactOptionalPropertyTypes: true` 不兼容，import 就在 `node_modules/@xyflow/react/dist/index.d.ts` 里报错。#72 的解法是给 `apps/desktop/tsconfig.json` 加 `skipLibCheck: true` —— 那会停掉**全仓库**的库类型检查。本轮没有采用它。
+
+## 2. 组件接口（供正式集成使用）
+
+```ts
+// apps/desktop/harness/oss/TopologyGraph.tsx（自 AGY PR #72 移植，改了导入路径）
+export type TopologyGraphProps = {
+  nodes: readonly NodeSpec[]     // 来自 src/workflow/contract.ts
+  runs?: readonly NodeRun[]      // 来自 src/workflow/contract.ts
+  selected: string               // 当前选中的节点 id
+  choose: (id: string) => void   // 只切换选中
+}
+export function buildWorkflowTopology(
+  specs: readonly NodeSpec[],
+  runs: readonly NodeRun[] | undefined,
+  selectedId: string,
+): TopologyGraphLayout          // 纯函数：节点坐标 + 依赖边，可用 node --test 直接测
+```
+
+- 布局由 `@dagrejs/dagre` 计算，左到右、确定性；缺失的运行记录与孤儿依赖都被容错处理。
+- 节点状态复用产品自己的 `lr-status` 语义（`is-ready` / `is-danger` / `is-governance` / `is-running` / `is-unknown` / `is-neutral`），不另造一套状态色。
+- 只读：`nodesDraggable={false}`、`nodesConnectable={false}`，点击节点只调用 `choose`；不派发、不审批、不改状态。
+- 键盘路径独立存在：画布之外有一排 `.wf-topo-chip` 按钮（`aria-pressed` 标出选中），不依赖画布也能选节点。
+
+## 3. 依赖关系
+
+| 包 | 版本 | 许可 | 用在哪 |
+| --- | --- | --- | --- |
+| `@xyflow/react` | 13.1.0 | MIT | 拓扑画布 |
+| `@dagrejs/dagre` | 3.1.5 | MIT | 依赖布局 |
+
+两者都已登记进 `licenses/RUNTIME-FRONTEND-LICENSES.txt`。
+
+与 #71 的接口兼容性已核对：`workflow/contract.ts` 只多了一个可选字段 `Proposal.parallelItems`，
+`workflow/model.ts` 的 `agentName` 与 `executor` 两边一致 —— 移植组件不需要带入 #72 对这两个文件的改动
+（#72 在 `model.ts` 里删掉了 `indirectInputs`，那是产品逻辑，不属于组件）。
+
+## 4. Meridian Atelier 视觉适配
+
+移植时把 React Flow 自身的外壳（背景点、缩放控件、连线、attribution）也收进设计体系 —— 它默认的样子在深浅两套主题里都是一块外来物：
+
+- 画布：`--lr-surface-inset` 底、`--lr-border-subtle` 边、`--lr-radius-lg` 圆角。
+- 缩放控件：`--lr-surface-panel` 底、`--lr-border-subtle` 分隔、`--lr-text-secondary` 图标，聚焦时 `--lr-border-focus` 描边。
+- 连线：`--lr-border-default`，悬停或选中时 `--lr-border-focus`。
+- 节点卡：沿用 AGY 的写法，已经在产品令牌里（`--lr-surface-panel` / `--lr-text-primary` / `--lr-border-default`），选中态用 `--lr-border-focus` 加 `--lr-color-brand-blue-soft-border` 的外圈。
+
+**适配抓到一处真实对比度问题**：芯片下方的小字状态沿用了 muted 令牌，在这块底色上只有 **4.38:1**，
+低于 4.5。改为 `--lr-text-secondary` 后，深色 7.14:1、浅色 8.29:1。
+
+## 5. 隔离验证与证据
+
+组件与预览页放在不参与产品打包的地方（`apps/desktop/harness/oss/` 与 `apps/desktop/harness/oss-topology.html`），
+**没有接进任何产品界面**，也没有动 #71 的任何产品文件。
+
+门禁在 `harness/ws03b-visual-audit.mjs` 里：
+
+| 检查 | 结果 |
+| --- | --- |
+| 拓扑渲染（深/浅） | 各 14 段文字，低于 4.5 的 0 处 |
+| 键盘路径 | 芯片可聚焦，Enter 后选中项改变 |
+| 窄窗 800×560 | 无横向溢出 |
+| 截图 | `12-oss-topology-dark-1440`、`12-oss-topology-light-1440`、`13-oss-topology-narrow-800` |
+
+## 6. 正式集成前要解决的事
+
+1. **类型门禁**：要么给 `@xyflow/react` 的类型打补丁，要么就 `skipLibCheck` 的取舍达成一致。MiniMax 的意见是不要用全局 `skipLibCheck` 换一块画布 —— 这一轮的隔离验证正是靠「把移植件放在类型检查范围之外」才没有削弱这道门禁。
+2. **接线位置**：#71 的 `workflow/Run.tsx` 里节点是列表，AGY 的做法是在运行视图里加一个「拓扑 / 列表」切换。接线时应当保留列表为默认，拓扑是可选视图 —— 列表在窄窗与读屏下都更稳。
+3. **不要带入 #72 的其他改动**：`markdownParser.ts`、`unifiedSession.ts`、`sessionSearch.ts` 与 #71 的产品增量重叠，#71 的公式解析（金额与公式的区分）比 #72 的更严，按 #71 为准。
+4. **终端与编辑器**：维持 HOLD，不因本次组件评估而改变 `REVIEWED_HUMAN_PTY=false` 与文件写入边界。
