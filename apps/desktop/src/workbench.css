@@ -121,7 +121,7 @@
   font: inherit; font-weight: 500; border-radius: var(--lr-radius-lg); border: 1px solid transparent;
 }
 .appearance-options button:hover { color: var(--ink); }
-.appearance-options button[aria-pressed=true] { color: var(--ink); background: var(--selected); border-color: var(--brand-border-focus); }
+.appearance-options button[aria-pressed=true] { color: var(--ink); background: var(--selected); border-color: var(--lr-color-brand-blue-soft-border); }
 .mac-preferences {
   display: grid; height: 100dvh; grid-template-columns: 175px minmax(0, 1fr); min-height: 0;
   color: var(--ink); background: var(--bg); font: var(--lr-type-13)/1.55 var(--font-sans);

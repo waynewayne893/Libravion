@@ -83,7 +83,7 @@
   min-height: 30px;
   padding: 3px 10px;
   border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
+  border-radius: var(--lr-radius-md);
   background: var(--inset);
   color: var(--sub);
   font-size: var(--lr-type-12-5);
@@ -97,7 +97,7 @@
 }
 
 .alpha2 .alpha2-topbar .alpha2-activity-pill.is-open {
-  border-color: var(--brand-border-focus);
+  border-color: var(--lr-color-brand-blue-soft-border);
   color: var(--ink);
 }
 
@@ -117,7 +117,7 @@
 /* The current session and the current project carry the same accent edge. */
 .alpha2 .alpha2-session-row.is-active,
 .alpha2 .alpha2-project-row.is-active {
-  box-shadow: inset 2px 0 0 var(--brand-primary);
+  box-shadow: inset 2px 0 0 var(--lr-color-brand-blue);
 }
 
 .alpha2 .alpha2-side-actions-row {
@@ -294,7 +294,7 @@
 /* The brand button is the way home: as tall as the icon buttons beside it. */
 .alpha2 .alpha2-brand-button {
   min-height: 30px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--lr-radius-md);
 }
 
 /* The pending count is read at a glance; 11px is the floor of the shell. */
@@ -303,7 +303,7 @@
 /* One corner radius for the controls of the shell: the small radius of the
    scale, which the chips, the rows and Send already use. */
 .alpha2 :is(.icon, .primary, .control-link):not(.alpha2-agent-dock *, .alpha2-composer *) {
-  border-radius: var(--radius-sm);
+  border-radius: var(--lr-radius-md);
 }
 
 /* ------------------------------------------------------------ state text

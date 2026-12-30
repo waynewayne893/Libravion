@@ -16,7 +16,7 @@
   color: var(--ink);
   background: var(--panel);
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: var(--lr-radius-lg);
   white-space: nowrap;
 }
 
@@ -30,7 +30,7 @@
   font-size: var(--lr-type-12);
   color: var(--ink);
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: var(--lr-radius-lg);
   white-space: nowrap;
   border-color: transparent;
   padding: 4px 6px;
@@ -41,11 +41,11 @@
 .pc-control :is(.pc-open, .pc-detach, button):not(:disabled):hover { background: var(--hover); }
 .pc-dialog button:disabled { cursor: default; opacity: .58; }
 .pc-dialog button.primary:not(:disabled) {
-  background: var(--brand-primary);
+  background: var(--lr-color-brand-blue);
   color: var(--lr-text-on-brand);
-  border-color: var(--brand-primary);
+  border-color: var(--lr-color-brand-blue);
 }
-.pc-dialog button.primary:not(:disabled):hover { background: var(--brand-primary-hover); }
+.pc-dialog button.primary:not(:disabled):hover { background: var(--lr-color-brand-blue-hover); }
 .pc-dialog button.pc-danger { color: var(--danger); }
 .pc-dialog {
   padding: 0;
@@ -53,7 +53,7 @@
   color: var(--ink);
   background: var(--panel);
   border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
+  border-radius: var(--lr-radius-xl);
   width: min(640px, calc(100vw - 36px));
   max-width: none;
   white-space: normal;
@@ -104,7 +104,7 @@
 .pc-empty {
   padding: 26px 20px;
   text-align: center;
-  border-radius: var(--radius-lg);
+  border-radius: var(--lr-radius-xl);
   background: var(--inset);
 }
 .pc-empty span, .pc-dialog small, .pc-metadata { font-size: var(--lr-type-12); color: var(--sub); }
@@ -113,7 +113,7 @@
 .pc-dialog .pc-field :is(select, textarea), .pc-dialog .pc-actions select {
   padding: 8px 10px;
   color: var(--ink);
-  border-radius: var(--radius-md);
+  border-radius: var(--lr-radius-lg);
   background: var(--inset);
   border: 1px solid var(--border);
   font: inherit;
@@ -130,10 +130,10 @@
 .pc-row, .pc-preview {
   border: 1px solid var(--border);
   background: var(--inset);
-  border-radius: var(--radius-md);
+  border-radius: var(--lr-radius-lg);
   padding: 12px;
 }
-.pc-checked { background: var(--selected); border-color: var(--brand-border-focus); }
+.pc-checked { background: var(--selected); border-color: var(--lr-color-brand-blue-soft-border); }
 .pc-select { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
 .pc-select input[type="checkbox"] {
   width: 15px;
@@ -141,7 +141,7 @@
   flex: 0 0 15px;
   margin: 3px 0 0;
   padding: 0;
-  accent-color: var(--brand-primary);
+  accent-color: var(--lr-color-brand-blue);
 }
 .pc-entry { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .pc-metadata strong { font-size: var(--lr-type-13); color: var(--ink); }
@@ -175,7 +175,7 @@
 .pc-dialog .pc-notice {
   color: var(--ink);
   padding: 8px 12px;
-  border-radius: var(--radius-md);
+  border-radius: var(--lr-radius-lg);
   background: var(--selected);
 }
 .pc-original summary {
@@ -218,6 +218,6 @@
   max-width: 100%;
 }
 .pc-dialog .pc-session-resources :focus-visible {
-  outline: 2px solid var(--brand-primary);
+  outline: 2px solid var(--lr-color-brand-blue);
   outline-offset: 2px;
 }
