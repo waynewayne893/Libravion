@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import type { Panel, Reference } from './model'
 import { browserPause, browserResume, browserStatus, browserTool, panelSession } from './Browser/tools'
@@ -7,6 +7,45 @@ import type { BrowserBinding, BrowserSnapshot, BrowserToolRequest } from './Brow
 
 export type { BrowserBinding, BrowserToolRequest, BrowserToolResult } from './Browser/types'
 export { browserPause, browserResume, browserStatus, browserTool, panelSession } from './Browser/tools'
+
+/**
+ * What the panel can say after an action. The host reports the state, so the
+ * panel repeats what it can prove and says so when it cannot.
+ */
+function actionOutcome(action: string, binding: BrowserBinding): string {
+  switch (action) {
+    case 'focus':
+      return binding.control === 'human'
+        ? 'Human 已接管。旧的自动操作已停止，恢复后才会继续。'
+        : '接管没有生效，请核对当前状态。'
+    case 'pause':
+      return binding.control === 'paused' ? '已立即暂停。' : '暂停没有生效，请核对当前状态。'
+    case 'resume':
+      return binding.control === 'agent' ? '已显式恢复。' : '恢复没有生效，请核对当前状态。'
+    case 'open':
+      return '已打开页面 ' + binding.pageId + '。'
+    case 'back':
+      return '已后退。'
+    case 'forward':
+      return '已前进。'
+    case 'refresh':
+      return '已重新加载。'
+    case 'link':
+      return '已把当前网址加入草稿。'
+    default:
+      return ''
+  }
+}
+
+/** Why an action cannot be taken right now, or null when it can. */
+function actionBlocked(action: string, binding: BrowserBinding | null): string | null {
+  const control = binding?.control
+  if (!control) return null
+  if (action === 'pause' && control !== 'agent') return '当前不由 Agent 驱动，无需暂停。'
+  if (action === 'resume' && control === 'agent') return '当前已由 Agent 驱动，无需恢复。'
+  if (action === 'focus' && control === 'human') return '已经由人接管。'
+  return null
+}
 
 export function Browser({ panel, reference, scope, reply }: {
   scope?: string | undefined
@@ -27,6 +66,17 @@ export function Browser({ panel, reference, scope, reply }: {
     setSnapshot(null)
     return () => { revision.current++ }
   }, [scope])
+  // The panel says who is driving the page from the start, not only after the
+  // first action. A host that has not reported a page yet is not an error:
+  // the panel simply has no control state to show.
+  useEffect(() => {
+    let stale = false
+    void browserStatus(panel.id, session).then(
+      (next) => { if (!stale) setBinding(next) },
+      () => { /* No page yet. */ },
+    )
+    return () => { stale = true }
+  }, [panel.id, session, scope])
 
   if (owner !== scope) return <p>请返回打开此标签的会话，或关闭标签后重新打开。</p>
   const conversation = scope?.startsWith('session:')
@@ -76,15 +126,7 @@ export function Browser({ panel, reference, scope, reply }: {
       }
       if (ticket !== revision.current) return
       setBinding(next)
-      setStatus(
-        action === 'focus'
-          ? 'Human 已接管。旧的自动操作已停止，恢复后才会继续。'
-          : action === 'pause'
-            ? '已立即暂停。'
-            : action === 'resume'
-              ? '已显式恢复。'
-              : '',
-      )
+      setStatus(actionOutcome(action, next))
     } catch (e) {
       if (ticket === revision.current) setStatus(String(e))
     }
@@ -117,11 +159,16 @@ export function Browser({ panel, reference, scope, reply }: {
           link: '引用当前网址',
           pause: '立即暂停',
           resume: '显式恢复',
-        }).map(([action, label]) => (
-          <button tabIndex={0} key={action} onClick={() => void run(action)}>
-            {label}
-          </button>
-        ))}
+        }).map(([action, label]) => {
+          const blocked = actionBlocked(action, binding)
+          return (
+            <button tabIndex={0} key={action} disabled={busy || Boolean(blocked)}
+              title={blocked ?? undefined}
+              onClick={() => void run(action)}>
+              {label}
+            </button>
+          )
+        })}
       </div>
       <p>引用会去掉网址的查询参数和片段。读取后可预览正文，在会话中可请求 Agent 建议下一步。</p>
       <p>
