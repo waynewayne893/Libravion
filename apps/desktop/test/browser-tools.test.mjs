@@ -155,7 +155,23 @@ async function withChrome(origin, run) {
     ws.close()
   } finally {
     child.kill('SIGKILL')
-    await rm(dir, { recursive: true, force: true })
+    // Chrome keeps writing to its profile for a moment after the kill
+    // signal. Removing the directory while it does is what made this test
+    // fail on its teardown rather than on what it actually checks.
+    await new Promise((resolve) => {
+      if (child.exitCode !== null || child.signalCode !== null) return resolve()
+      const timer = setTimeout(resolve, 3000)
+      child.once('exit', () => { clearTimeout(timer); resolve() })
+    })
+    for (let attempt = 0; attempt < 5; attempt++) {
+      try {
+        await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+        break
+      } catch {
+        await new Promise((resolve) => setTimeout(resolve, 200))
+      }
+    }
+    // A directory left in the system temp folder is not a test failure.
   }
 }
 

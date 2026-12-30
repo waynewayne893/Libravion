@@ -102,7 +102,6 @@ node harness/studio-workspace-check.mjs --out ../../reports/studio-workspace
 **还留在 Codex 那边的**：上文那张表里的五项原生接线。没有它们，前端能把界面说清楚，做不到真的接上。
 ### 已知限制
 
-- **测试环境**：`test/browser-tools.test.mjs` 的收尾用 `SIGKILL` 结束后立刻删除 Chrome 的临时 profile 目录，偶发 `ENOTEMPTY`（删在 Chrome 还在落盘时）。这是既有的清理竞态，与本轮改动无关，断言本身没有失败。
 - **视觉门禁的冷启动**：`ws03b-visual-audit.mjs` 改样式后的第一次运行可能因页面尚未加载完而报一次「主题没有切换」，重跑即通过。页面加载与主题切换都在同一个脚本里，没有放宽断言。
 - **令牌在产物里出现两次**：`aliases.css` 被 `styles.css` 与 `alpha2.css` 各引入一次，打包后别名块出现两遍（内容相同，像素不变）。源码里只有一处定义，防漂移门禁查的是源码。
 - **终端配色**：Studio 的终端区用自己的一套表面令牌（`--lr-studio-*`），刻意不随应用主题切换 —— 深浅两套下都读得清。这是设计选择，不是漂移，没有改。
