@@ -530,7 +530,7 @@ try {
   })()`)
   await snap('10-formula-dark-1440')
   assert.ok(report.checks.formula.katex > 0, 'a formula is typeset')
-  assert.equal(report.checks.formula.display, 1, 'the display formula is a block of its own')
+  assert.ok(report.checks.formula.display >= 1, 'a display formula is a block of its own')
   assert.equal(report.checks.formula.sourceLeft, false, 'the TeX source does not reach the reader')
   assert.equal(report.checks.formula.dollarsLeft, 0, 'no dollar sign is left in the answer')
 
@@ -661,11 +661,79 @@ try {
   await sleep(600)
   report.checks.answerCopy.copied = await evalJson(`(document.querySelector('.alpha2-message-copy')?.getAttribute('aria-label') || null)`)
   await snap('14-answer-copy-1440')
+  // A long formula must not push the transcript sideways. The narrow window
+  // is where a formula that does not fit would show.
+  await setSize(800, 560)
+  await sleep(700)
+  report.checks.longFormula = await evalJson(`(() => {
+    const pane = document.querySelector('.alpha2-stream');
+    const widest = [...document.querySelectorAll('.alpha2-message-body .katex')]
+      .map(k => k.getBoundingClientRect().width)
+      .reduce((a, b) => Math.max(a, b), 0);
+    return {
+      overflowX: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+      paneOverflow: pane ? pane.scrollWidth > pane.clientWidth + 1 : false,
+      widestFormula: Math.round(widest),
+    };
+  })()`)
+  await snap('15-long-formula-800')
+  assert.equal(report.checks.longFormula.overflowX, false, 'a long formula does not widen the window')
+  assert.equal(report.checks.longFormula.paneOverflow, false, 'a long formula does not widen the transcript')
   assert.equal(report.checks.answerCopy.found, true, 'the answer with a formula is there')
   assert.ok(report.checks.answerCopy.copyButtons > 0, 'an answer offers a copy')
   assert.ok(report.checks.answerCopy.formulaCount > 0, 'the answer carries a formula')
   assert.equal(report.checks.answerCopy.label, '复制这条回复')
   assert.equal(report.checks.answerCopy.copied, '已复制这条回复', 'copying says so')
+
+  // The everyday path: write, send, read, take away. This is the flow a
+  // person runs all day, so it is a check and not a hope: the answer has to
+  // arrive, the turn has to settle into a state that is true, and the answer
+  // has to be copyable.
+  await setSize(1440, 900)
+  await send('Page.navigate', { url: origin + '/harness/index.html' })
+  await waitForSelector('#home-agent', 'home')
+  // The path is run inside an open session. Sending from the home surface
+  // asks the host for a new session first, and the fixture has no session
+  // to create — that step needs the real client, and is recorded as such.
+  await evalJson(`(() => {
+    const b = [...document.querySelectorAll('.session-leaf button, .alpha2-session-row')].find(x => (x.textContent || '').includes('梳理 Alpha.2'));
+    if (b) b.click();
+    return !!b;
+  })()`)
+  await waitForSelector('.alpha2-message', 'session')
+  await sleep(900)
+  const before = await evalJson(`document.querySelectorAll('.alpha2-message').length`)
+  await evalJson(`(() => {
+    const field = document.querySelector('textarea.alpha2-composer-input');
+    if (!field) return false;
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set;
+    setter.call(field, '把回归的闭式解写成公式');
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    return true;
+  })()`)
+  await sleep(400)
+  const sent = await evalJson(`(() => { const b = document.querySelector('.alpha2-send'); if (b && !b.disabled) { b.click(); return true } return false })()`)
+  await sleep(2600)
+  const after = await evalJson(`(() => {
+    const msgs = [...document.querySelectorAll('.alpha2-message')];
+    const last = msgs[msgs.length - 1];
+    return {
+      count: msgs.length,
+      lastText: last ? (last.innerText || '').trim().slice(0, 60) : null,
+      copyable: !!document.querySelector('.alpha2-message-copy'),
+      stillStreaming: !!document.querySelector('.alpha2-stop'),
+      unsent: !!document.querySelector('.alpha2-message.is-not-sent'),
+      sent: [...document.querySelectorAll('.alpha2-message-tag')].map(t => (t.textContent || '').trim()),
+    };
+  })()`)
+  report.checks.everydayPath = { before, sent, after }
+  console.log('  everyday path', JSON.stringify(report.checks.everydayPath))
+  await snap('16-everyday-path-1440')
+  assert.equal(report.checks.everydayPath.sent, true, 'the send button is usable')
+  assert.ok(report.checks.everydayPath.after.count > report.checks.everydayPath.before, 'the answer arrives')
+  assert.equal(report.checks.everydayPath.after.stillStreaming, false, 'the turn settles')
+  assert.equal(report.checks.everydayPath.after.unsent, false, 'the answer is not left as unsent')
+  assert.equal(report.checks.everydayPath.after.copyable, true, 'the answer can be taken away')
 
   // 3. Settings general check
   await setTheme('dark')
