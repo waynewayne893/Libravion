@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-30T16:50:49.532Z",
+  "generatedAt": "2026-12-30T17:02:49.928Z",
   "engine": "Chromium headless (CDP); NOT WKWebView, NOT WebView2",
   "browser": "Chrome/159.0.8154.113",
   "node": "v24.24.0",
@@ -377,6 +377,61 @@
     "wording": {
       "findings": [],
       "diagnosticsLength": 4365
+    },
+    "sessionLife": {
+      "openedManage": true,
+      "enteredRename": true,
+      "typedName": {
+        "typed": true
+      },
+      "savedName": true,
+      "afterRename": {
+        "rows": [
+          "DS\nDeepSeek Harness\nDeepSeek Harness 跨厂商对话协议对比\n（需要你处理）",
+          "CX\nCodex\n把 Alpha.2 的边界与证据链核到第二稿\n（空闲）",
+          "CX\nCodex\n审阅接口契约设计\n（空闲）"
+        ],
+        "hasNew": true,
+        "hasOld": false
+      },
+      "enteredArchive": true,
+      "archiveNote": {
+        "text": "管理会话\n把 Alpha.2 的边界与证据链核到第二稿\nCodex · Libravion\n\n归档后会话将从侧栏隐藏。消息和项目归属都会保留，随时可在「已归档」中恢复。\n\n取消\n确认归档",
+        "hasConfirm": true
+      },
+      "confirmedArchive": true,
+      "afterArchive": {
+        "rows": [
+          "DS\nDeepSeek Harness\nDeepSeek Harness 跨厂商对话协议对比\n（需要你处理）",
+          "CX\nCodex\n审阅接口契约设计\n（空闲）"
+        ],
+        "hasNew": false
+      },
+      "openedArchive": true,
+      "archived": {
+        "rows": [
+          "把 Alpha.2 的边界与证据链核到第二稿\nLibravion · Codex\n恢复并打开"
+        ],
+        "hasNew": true
+      },
+      "searched": {
+        "searched": true
+      },
+      "found": {
+        "rows": [
+          "把 Alpha.2 的边界与证据链核到第二稿\nLibravion · Codex\n恢复并打开"
+        ],
+        "hasNew": true
+      },
+      "restored": true,
+      "afterRestore": {
+        "rows": [
+          "DS\nDeepSeek Harness\nDeepSeek Harness 跨厂商对话协议对比\n（需要你处理）",
+          "CX\nCodex\n把 Alpha.2 的边界与证据链核到第二稿\n（空闲）",
+          "CX\nCodex\n审阅接口契约设计\n（空闲）"
+        ],
+        "hasNew": true
+      }
     }
   },
   "screenshots": [
@@ -394,6 +449,7 @@
     "12-long-names-800.png",
     "13-long-file-name-800.png",
     "14-workflow-run.png",
-    "15-settings-wording.png"
+    "15-settings-wording.png",
+    "16-session-rename-archive.png"
   ]
 }

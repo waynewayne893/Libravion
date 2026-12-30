@@ -1167,6 +1167,185 @@ try {
   assert.deepEqual(findings, [], 'the settings a person opens carry no engineering identifiers')
   assert.ok((diagnosticsText || '').length > 0, 'the engineer surface still says something')
 
+  // ---- 13. Rename a session, archive it, bring it back -------------------
+  // A session belongs to local history: it can be renamed, put away and
+  // taken out again, without losing its messages or its place in a project.
+  await send('Page.navigate', { url: origin + '/harness/index.html?view=session&project=1' })
+  await waitForSelector('.alpha2-stream', 'a session')
+  await sleep(1600)
+  const NEW_NAME = '把 Alpha.2 的边界与证据链核到第二稿'
+  const openedManage = await evalJson([
+    '(() => {',
+    '  const b = [...document.querySelectorAll("button[aria-label]")].find(x => {',
+    '    const label = x.getAttribute("aria-label") || "";',
+    '    return label.startsWith("管理会话") && label.includes("· Codex");',
+    '  });',
+    '  if (b) b.click();',
+    '  return !!b;',
+    '})()',
+  ].join('\n'))
+  await waitForSelector('dialog[aria-label=管理会话]', 'the session dialog')
+  await sleep(700)
+  const enteredRename = await evalJson([
+    '(() => {',
+    '  const dialog = document.querySelector("dialog[aria-label=管理会话]");',
+    '  const b = dialog ? [...dialog.querySelectorAll("button")].find(x => (x.textContent || "").trim() === "重命名") : null;',
+    '  if (b) b.click();',
+    '  return !!b;',
+    '})()',
+  ].join('\n'))
+  await sleep(500)
+  const typedName = await evalJson([
+    '(() => {',
+    '  const dialog = document.querySelector("dialog[aria-label=管理会话]");',
+    '  const field = dialog ? dialog.querySelector("input:not([type=search])") : null;',
+    '  if (!field) return { typed: false };',
+    '  const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;',
+    '  setter.call(field, ' + JSON.stringify(NEW_NAME) + ');',
+    '  field.dispatchEvent(new Event("input", { bubbles: true }));',
+    '  return { typed: true };',
+    '})()',
+  ].join('\n'))
+  const savedName = await evalJson([
+    '(() => {',
+    '  const dialog = document.querySelector("dialog[aria-label=管理会话]");',
+    '  const b = dialog ? [...dialog.querySelectorAll("button")].find(x => (x.textContent || "").trim() === "保存名称") : null;',
+    '  if (!b || b.disabled) return false;',
+    '  b.click();',
+    '  return true;',
+    '})()',
+  ].join('\n'))
+  await sleep(1400)
+  const afterRename = await evalJson([
+    '(() => {',
+    '  const rows = [...document.querySelectorAll(".alpha2-session-row")].map(r => (r.innerText || "").trim());',
+    '  return { rows, hasNew: rows.some(r => r.includes(' + JSON.stringify(NEW_NAME) + ')), hasOld: rows.some(r => r.includes("梳理 Alpha.2")) };',
+    '})()',
+  ].join('\n'))
+  // Archive it.
+  await evalJson([
+    '(() => {',
+    '  const b = [...document.querySelectorAll("button[aria-label]")].find(x => {',
+    '    const label = x.getAttribute("aria-label") || "";',
+    '    return label.startsWith("管理会话") && label.includes("· Codex");',
+    '  });',
+    '  if (b) b.click();',
+    '  return !!b;',
+    '})()',
+  ].join('\n'))
+  await waitForSelector('dialog[aria-label=管理会话]', 'the session dialog again')
+  await sleep(600)
+  const enteredArchive = await evalJson([
+    '(() => {',
+    '  const dialog = document.querySelector("dialog[aria-label=管理会话]");',
+    '  const b = dialog ? [...dialog.querySelectorAll("button")].find(x => (x.textContent || "").trim() === "归档") : null;',
+    '  if (b) b.click();',
+    '  return !!b;',
+    '})()',
+  ].join('\n'))
+  await sleep(400)
+  const archiveNote = await evalJson([
+    '(() => {',
+    '  const dialog = document.querySelector("dialog[aria-label=管理会话]");',
+    '  const text = dialog ? (dialog.innerText || "") : "";',
+    '  const b = dialog ? [...dialog.querySelectorAll("button")].find(x => (x.textContent || "").trim() === "确认归档") : null;',
+    '  return { text, hasConfirm: !!b };',
+    '})()',
+  ].join('\n'))
+  const confirmedArchive = await evalJson([
+    '(() => {',
+    '  const dialog = document.querySelector("dialog[aria-label=管理会话]");',
+    '  const b = dialog ? [...dialog.querySelectorAll("button")].find(x => (x.textContent || "").trim() === "确认归档") : null;',
+    '  if (!b || b.disabled) return false;',
+    '  b.click();',
+    '  return true;',
+    '})()',
+  ].join('\n'))
+  await sleep(1500)
+  const afterArchive = await evalJson([
+    '(() => {',
+    '  const rows = [...document.querySelectorAll(".alpha2-session-row")].map(r => (r.innerText || "").trim());',
+    '  return { rows, hasNew: rows.some(r => r.includes(' + JSON.stringify(NEW_NAME) + ')) };',
+    '})()',
+  ].join('\n'))
+  // The archive holds it, and the search finds it.
+  const openedArchive = await evalJson([
+    '(() => {',
+    '  const b = [...document.querySelectorAll("button")].find(x => (x.textContent || "").trim() === "已归档");',
+    '  if (b) b.click();',
+    '  return !!b;',
+    '})()',
+  ].join('\n'))
+  await waitForSelector('dialog[aria-label=已归档]', 'the archive')
+  await sleep(700)
+  const archived = await evalJson([
+    '(() => {',
+    '  const dialog = document.querySelector("dialog[aria-label=已归档]");',
+    '  const rows = dialog ? [...dialog.querySelectorAll(".session-archive-row")].map(r => (r.innerText || "").trim()) : [];',
+    '  return { rows, hasNew: rows.some(r => r.includes(' + JSON.stringify(NEW_NAME) + ')) };',
+    '})()',
+  ].join('\n'))
+  const searched = await evalJson([
+    '(() => {',
+    '  const field = document.querySelector("input[aria-label=查找已归档会话]");',
+    '  if (!field) return { searched: false };',
+    '  const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;',
+    '  setter.call(field, "第二稿");',
+    '  field.dispatchEvent(new Event("input", { bubbles: true }));',
+    '  return { searched: true };',
+    '})()',
+  ].join('\n'))
+  await sleep(600)
+  const found = await evalJson([
+    '(() => {',
+    '  const dialog = document.querySelector("dialog[aria-label=已归档]");',
+    '  const rows = dialog ? [...dialog.querySelectorAll(".session-archive-row")].map(r => (r.innerText || "").trim()) : [];',
+    '  return { rows, hasNew: rows.some(r => r.includes(' + JSON.stringify(NEW_NAME) + ')) };',
+    '})()',
+  ].join('\n'))
+  const restored = await evalJson([
+    '(() => {',
+    '  const dialog = document.querySelector("dialog[aria-label=已归档]");',
+    '  const b = dialog ? [...dialog.querySelectorAll("button")].find(x => (x.getAttribute("aria-label") || "").startsWith("恢复并打开")) : null;',
+    '  if (!b || b.disabled) return false;',
+    '  b.click();',
+    '  return true;',
+    '})()',
+  ].join('\n'))
+  await sleep(1600)
+  const afterRestore = await evalJson([
+    '(() => {',
+    '  const rows = [...document.querySelectorAll(".alpha2-session-row")].map(r => (r.innerText || "").trim());',
+    '  return { rows, hasNew: rows.some(r => r.includes(' + JSON.stringify(NEW_NAME) + ')) };',
+    '})()',
+  ].join('\n'))
+  await snap('16-session-rename-archive')
+
+  report.checks.sessionLife = {
+    openedManage, enteredRename, typedName, savedName, afterRename,
+    enteredArchive, archiveNote, confirmedArchive, afterArchive,
+    openedArchive, archived, searched, found, restored, afterRestore,
+  }
+  console.log('session life', JSON.stringify(report.checks.sessionLife))
+
+  assert.equal(openedManage, true, 'the session can be managed')
+  assert.equal(enteredRename, true, 'it can be renamed')
+  assert.equal(typedName.typed, true, 'the new name can be written')
+  assert.equal(savedName, true, 'the new name can be saved')
+  assert.equal(afterRename.hasNew, true, 'the sidebar shows the new name')
+  assert.equal(afterRename.hasOld, false, 'the old name is gone')
+  assert.equal(enteredArchive, true, 'it can be archived')
+  assert.ok((archiveNote.text || '').includes('消息和项目归属都会保留'),
+    'the archive says what is kept')
+  assert.equal(confirmedArchive, true, 'the archive can be confirmed')
+  assert.equal(afterArchive.hasNew, false, 'the archived session leaves the tree')
+  assert.equal(openedArchive, true, 'the archive can be opened')
+  assert.equal(archived.hasNew, true, 'the archived session is in the archive')
+  assert.equal(searched.searched, true, 'the archive can be searched')
+  assert.equal(found.hasNew, true, 'the search finds it')
+  assert.equal(restored, true, 'it can be restored')
+  assert.equal(afterRestore.hasNew, true, 'it is back in the tree with its name')
+
   writeFileSync(path.join(outDir, 'daily-scenarios-report.json'), JSON.stringify(report, null, 2))
   console.log('daily scenarios: ' + report.screenshots.length + ' screenshots, every check passed')
 } catch (error) {

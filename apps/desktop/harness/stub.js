@@ -542,6 +542,30 @@ if (MATH_CONTENT) {
   })
 }
 
+// Dev-only: the lifecycle of a session in the harness — renamed, archived,
+// moved, restored. The real host owns this state and reports it; the
+// fixture answers with the same fields so the shell can be exercised.
+const sessionLife = new Map()
+function lifeOf(id) {
+  if (!sessionLife.has(id)) sessionLife.set(id, { archived: false, revision: 1, projectId: workspace.project })
+  return sessionLife.get(id)
+}
+function refreshSessionDirectory() {
+  workspace.sessionDirectory = workspace.sessions.map(row => {
+    const life = lifeOf(row.id)
+    return {
+      id: row.id,
+      name: row.name,
+      projectId: life.projectId ?? workspace.project,
+      archived: life.archived,
+      lifecycleRevision: life.revision,
+      turnCount: row.id === workspace.session ? workspace.turns.length : 0,
+      needsReview: false,
+      lifecycleBlocked: false,
+    }
+  })
+}
+
 // The host always reports the session directory
 // (src-tauri/src/session_lifecycle.rs), and the shell reads it to decide
 // which surface to open. Without it the harness never reaches a conversation.
@@ -550,16 +574,7 @@ if (VIEW === 'session') {
   // then has to restore the conversation from its own hint, which is the
   // path a preview session takes.
   if (new URLSearchParams(window.location.search).get('free') === '1') workspace.session = null
-  workspace.sessionDirectory = workspace.sessions.map(row => ({
-    id: row.id,
-    name: row.name,
-    projectId: workspace.project,
-    archived: false,
-    lifecycleRevision: 1,
-    turnCount: row.id === workspace.session ? workspace.turns.length : 0,
-    needsReview: false,
-    lifecycleBlocked: false,
-  }))
+  refreshSessionDirectory()
 }
 
 // Dev-only: the inventory of the local resource library. The real list comes
@@ -693,6 +708,33 @@ function applyEdit(edit) {
     workspace.project = edit.project ?? null
     workspace.session = id
     try { localStorage.setItem(HOST_PROJECT_KEY, String(workspace.project ?? '')) } catch (error) { /* the host keeps it in memory */ }
+  }
+  if (edit.kind === 'renameSession') {
+    const id = Number(edit.id)
+    const row = workspace.sessions.find(item => item.id === id)
+    if (!row) throw '未找到该会话。'
+    const life = lifeOf(id)
+    const expected = edit.expected || {}
+    if (typeof expected.revision === 'number' && life.revision !== expected.revision) {
+      throw '会话已变化，请重新打开后再试。'
+    }
+    row.name = edit.name
+    life.revision += 1
+    refreshSessionDirectory()
+  }
+  if (edit.kind === 'sessionLifecycle') {
+    const id = Number(edit.id)
+    const row = workspace.sessions.find(item => item.id === id)
+    if (!row) throw '未找到该会话。'
+    const life = lifeOf(id)
+    if (typeof edit.expectedRevision === 'number' && life.revision !== edit.expectedRevision) {
+      throw '会话已变化，请重新打开后再试。'
+    }
+    if (edit.action === 'archive') life.archived = true
+    else if (edit.action === 'restore') life.archived = false
+    else if (edit.action === 'move') life.projectId = edit.projectId ?? null
+    life.revision += 1
+    refreshSessionDirectory()
   }
   if (edit.kind === 'note') {
     turnId += 1
