@@ -87,12 +87,14 @@ export type PreviewHello = {
   agentVersion: string
   sessionList: boolean
   sessionResume: boolean
+  loadSession?: boolean
   sessionClose: boolean
 }
 export type MacLifecycle = {
   phase: 'idle' | 'connecting' | 'connected' | 'failed' | 'owned' | 'unconfirmed' | 'settled'
     | 'orphan' | 'unknown' | 'witness' | 'reboot' | 'ready'
   authorized: boolean
+  profile?: 'personal' | 'isolated'
   failure?: string
   ticket?: string
 }

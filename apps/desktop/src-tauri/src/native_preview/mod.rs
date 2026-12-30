@@ -2576,7 +2576,7 @@ impl Host {
         let caps_ok = if agent == PreviewAgent::CursorAgent {
             hello.protocol_version == 1 && hello.session_list
         } else {
-            hello.protocol_version == 1 && hello.session_list && hello.session_resume
+            hello.protocol_version == 1 && hello.session_list && (hello.session_resume || hello.load_session)
         };
         if !caps_ok {
             client.shutdown();
@@ -3135,8 +3135,8 @@ impl Host {
             if conn.blocked {
                 return Err("连接已锁定，请断开并重新连接".into());
             }
-            if !conn.hello.session_resume {
-                return Err("该 Agent 未声明 session/resume 能力，无法恢复历史会话；请新建会话。".into());
+            if !conn.hello.session_list || !(conn.hello.session_resume || conn.hello.load_session) {
+                return Err("该 Agent 未声明原生会话列表及恢复能力，请新建会话。".into());
             }
             if conn.open.contains(&sid) {
                 return Err("会话已经打开".into());

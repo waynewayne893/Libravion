@@ -44,7 +44,7 @@ function localHistory(project: ProjectHistory | undefined, agent: PreviewAgent |
   const pending = local.length - settled.length
   const parts = [`${local.length} 条本地会话`]
   if (pending) parts.push(`${pending} 条待核对`)
-  if (canResume && live?.hello?.sessionResume && live.hello.sessionList) {
+  if (canResume && live?.hello?.sessionList && (live.hello.sessionResume || live.hello.loadSession)) {
     const listed = settled.filter(s => s.present && !s.open && s.nativeSessionId?.trim() &&
       (agent !== 'minimax-code' || s.model?.trim())).length
     if (listed) parts.push(`${listed} 条可申请恢复`)

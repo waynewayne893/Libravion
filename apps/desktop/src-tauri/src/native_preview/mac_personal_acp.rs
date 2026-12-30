@@ -387,6 +387,24 @@ pub(super) fn read_agy_quota_json(
     serde_json::from_slice(&raw).map_err(|_| "无法核对 Antigravity 额度结果。".into())
 }
 
+pub(crate) const MINIMAX_ISOLATED_ARGS: [&str; 2] = ["--profile", "libravion-iso"];
+
+pub(crate) fn check_minimax_login(data_root: &Path, isolated: bool) -> crate::Ipc<()> {
+    if let Some(consent) = opted_in_entry(data_root, PreviewAgent::MiniMaxCode) {
+        if !verify_runtime(PreviewAgent::MiniMaxCode)
+            .is_ok_and(|(digest, _)| digest == consent.pinned_fingerprint)
+        {
+            return Err("程序版本已变化，请先在账户页重新核验 MiniMax Code。".into());
+        }
+        if isolated != (consent.mode == "isolated") {
+            return Err("MiniMax Code 配置已变化，请从账户页重新选择登录方式。".into());
+        }
+    } else if isolated {
+        return Err("请先在账户页启用隔离连接。".into());
+    }
+    Ok(())
+}
+
 pub(super) fn spawn_agent(
     agent: PreviewAgent,
     mode: &str,
@@ -456,8 +474,7 @@ pub(super) fn spawn_agent(
             if mode != "personal" {
                 // `--profile libravion-iso` isolates state in `~/.minimax-libravion-iso`
                 // and never touches or migrates `~/.minimax`.
-                a.push("--profile".into());
-                a.push("libravion-iso".into());
+                a.extend(MINIMAX_ISOLATED_ARGS.map(String::from));
             }
             a.push("acp".into());
             (node, a)
