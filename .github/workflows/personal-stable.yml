@@ -13,7 +13,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: personal-desktop-${{ github.event.pull_request.number || github.ref }}
+  group: personal-desktop-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
@@ -79,7 +79,8 @@ jobs:
         run: |
           ./apps/desktop/scripts/build-windows-locked.ps1 -SkipFrontend -SkipTests
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          ./apps/desktop/scripts/windows-native-030-validate.ps1
+          $isoRoot = Join-Path $env:RUNNER_TEMP ('Libravion 隔离 数据 030 ' + [guid]::NewGuid().ToString('N'))
+          ./apps/desktop/scripts/windows-native-030-validate.ps1 -DataRoot $isoRoot
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Check OSS compliance and Mac signing chain on macOS
         if: runner.os == 'macOS' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'integration/final-personal-release'
