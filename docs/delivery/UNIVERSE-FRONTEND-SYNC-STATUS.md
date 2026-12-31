@@ -35,7 +35,7 @@
 - `apps/desktop/harness/universe.tsx` 的 `?multiagent=1` 合成场景覆盖本阶段全部视觉与交互态；新增 `?unreported=1`：宿主没有报告这个节点，实例停在「状态未知」。
 - `apps/desktop/test/universe-wave4.test.mjs` 新增一项判别：运行中但无执行观测 → 「在途 · 未观测」；宿主没报告节点 → 「状态未知」；节点不在运行 → 「状态未知」；有执行观测 → 执行观测先说。
 - `apps/desktop/harness/universe-wave4-check.mjs` 第 6 步：在 `?multiagent=1&unreported=1` 下断言画布胶囊与驾驶舱头部同为「状态未知」，留 `05-wave4-unreported-node-dark-1280x800.png` 作证。
-- `apps/desktop/test/universe-contract-alignment.test.mjs`（6 项）：读取核心线已提交的 `workflowProjection.ts`、`adapters/workflow.ts` 与 `workflow/contract.ts`，钉住视图依赖的字段名、动作名、状态名与执行阶段名。核心线一改名即报错，前端不用等截图才发现界面空了。
+- `apps/desktop/test/universe-contract-alignment.test.mjs`（7 项）：读取核心线已提交的 `workflowProjection.ts`、`adapters/workflow.ts` 与 `workflow/contract.ts`，钉住视图依赖的字段名、动作名、状态名与执行阶段名，另含节点绑定候选的四个名字（`NodeChoice` 是 Pick，名字带引号，用成员名断言而不是字段名断言）。核心线一改名即报错，前端不用等截图才发现界面空了。
 - `apps/desktop/test/universe-wave4.test.mjs` 增一项「节点绑定下拉说清节点类型」：`human`／`approval`／`agent`／`checkpoint` 四个 kind 的中文、契约没命名的 kind 原样保留、缺失写「宿主未报告」。
 - `apps/desktop/harness/universe-wave4-check.mjs` 第 7 步：演示页提供真实的绑定候选，展开「节点配置」后断言下拉写「标题 · 节点类型 · ID」、三种 kind 都出现、当前绑定的节点在列且不是禁用项，留 `06-wave4-node-kind-dark-1280x800.png` 作证。
 

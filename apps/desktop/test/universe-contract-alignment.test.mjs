@@ -97,6 +97,13 @@ test('the details of an instance still carry the fields the cockpit reads', () =
   ])
 })
 
+test('the binding dropdown still has the four fields it reads', () => {
+  // NodeChoice is a Pick of the host's node spec, so the names are quoted
+  // members and not fields: the dropdown reads id, title, agent and kind.
+  const source = read('universe/adapters/workflowProjection.ts')
+  assertValues(source, 'NodeChoice', ['id', 'title', 'agent', 'kind'])
+})
+
 test('the buttons still speak the actions the host names', () => {
   const source = read('universe/adapters/workflow.ts')
   assertKeys(map(source, 'nodeActionLabels'), 'nodeActionLabels', [
