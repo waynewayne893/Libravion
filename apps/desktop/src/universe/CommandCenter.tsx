@@ -9,8 +9,11 @@ import { routeStatusLabels } from './model.ts'
 import { EnergyCard } from './EnergyCard.tsx'
 import {
   POD_STATUS_LABELS,
+  budgetSummary,
+  budgetWarning,
   hasEnergyEvidence,
   readEnergyEvidence,
+  type BudgetInfo,
   type PodStatus,
 } from './podView.ts'
 import { AGENT_DISPLAY_NAMES } from '../agentCapability.ts'
@@ -124,6 +127,15 @@ export function CommandCenter({
   // The goal was handed over. The panel says so for a moment, without a
   // banner under the bar.
   const [sent, setSent] = useState(false)
+  // The budget of the project, when the host reported one.
+  const budgetEntry = Object.entries(nodes).find(([, node]) =>
+    Boolean((node as { budget?: BudgetInfo | null }).budget),
+  )
+  const budget = budgetEntry
+    ? ((budgetEntry[1] as { budget?: BudgetInfo | null }).budget ?? null)
+    : null
+  const budgetLine = budgetSummary(budget)
+  const budgetNote = budgetWarning(budget)
   // The energy evidence of the space, when the host reported any of it.
   const energyEntry = Object.entries(nodes).find(([, node]) =>
     hasEnergyEvidence(readEnergyEvidence(node)),
@@ -148,6 +160,12 @@ export function CommandCenter({
           {space.name} · {items.length} 个实例
           {attention > 0 ? ' · ' + attention + ' 个需要你处理' : ''}
         </p>
+        {budgetLine && (
+          <div className="uni-cc-budget">
+            <span className="uni-cc-budget-line">{budgetLine}</span>
+            {budgetNote && <p className="uni-cc-note">{budgetNote}</p>}
+          </div>
+        )}
         {energy && (
           <EnergyCard
             agent={energyAgent}

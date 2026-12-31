@@ -2349,6 +2349,26 @@
   margin-bottom: 2px;
 }
 
+/* The budget of the rounds of a project. */
+.uni-cc-budget {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: var(--lr-space-2);
+}
+
+.uni-cc-budget-line {
+  align-self: flex-start;
+  padding: 1px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--lr-border-subtle);
+  background: var(--lr-surface-inset);
+  font-size: var(--lr-type-10);
+  line-height: 16px;
+  color: var(--lr-text-secondary);
+  white-space: nowrap;
+}
+
 /* The excerpt of an accepted result and the chips that trace it. */
 .uni-excerpt .uni-review-excerpt {
   border-color: var(--lr-color-brand-blue-soft-border);

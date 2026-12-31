@@ -519,6 +519,61 @@ export function isStructuralRoute(kind: RouteKind): boolean {
   return kind === 'parallel' || kind === 'branch'
 }
 
+// ---- the budget of the rounds of a project (5a) --------------------------
+
+// The budget of a project, as the host reports it. Every part is optional:
+// a project without a budget is not a project without rounds.
+export type BudgetInfo = {
+  limits?: { maxAgentTurns?: number | null; parallel?: number | null } | null
+  usedAgentTurns?: number | null
+  outstanding?: number | null
+  unknown?: number | null
+  blocked?: string | null
+}
+
+/**
+ * The one line the budget says.
+ *
+ * A budget that the host did not report says nothing at all: there is no
+ * capsule without a number behind it.
+ */
+export function budgetSummary(budget: BudgetInfo | null | undefined): string {
+  if (!budget) return ''
+  const limits = budget.limits ?? null
+  const rounds = typeof limits?.maxAgentTurns === 'number' ? limits.maxAgentTurns : null
+  const parallel = typeof limits?.parallel === 'number' ? limits.parallel : null
+  const used = typeof budget.usedAgentTurns === 'number' ? budget.usedAgentTurns : null
+  const parts: string[] = []
+  parts.push(rounds !== null ? '轮次 ' + (used !== null ? used + '/' + rounds : String(rounds)) : '轮次未报告')
+  parts.push(parallel !== null ? '并发 ' + parallel : '并发未报告')
+  return parts.join(' · ')
+}
+
+/**
+ * What the panel says when the limit is reached.
+ *
+ * Reaching the limit stops a new dispatch; it never stops an acceptance, a
+ * saved excerpt or a stop.
+ */
+export function budgetWarning(budget: BudgetInfo | null | undefined): string {
+  if (!budget) return ''
+  if (budget.blocked) {
+    return '已达项目预算或并发上限：新派发暂停，仍可验收成果、保存摘录与停止。'
+  }
+  const limits = budget.limits ?? null
+  const rounds = typeof limits?.maxAgentTurns === 'number' ? limits.maxAgentTurns : null
+  const used = typeof budget.usedAgentTurns === 'number' ? budget.usedAgentTurns : null
+  const parallel = typeof limits?.parallel === 'number' ? limits.parallel : null
+  const outstanding = typeof budget.outstanding === 'number' ? budget.outstanding : null
+  if (rounds !== null && used !== null && used >= rounds) {
+    return '已达项目预算上限：新派发暂停，仍可验收成果、保存摘录与停止。'
+  }
+  if (parallel !== null && outstanding !== null && outstanding >= parallel) {
+    return '已达并发上限：新派发暂停，仍可验收成果、保存摘录与停止。'
+  }
+  return ''
+}
+
 // ---- the routes -----------------------------------------------------------
 
 

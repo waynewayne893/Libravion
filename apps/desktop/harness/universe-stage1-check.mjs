@@ -364,7 +364,9 @@ try {
     "  const block = document.querySelector('.uni-context-excerpts');",
     "  const chips = block ? [...block.querySelectorAll('.uni-chip')].map(n => (n.innerText || '').replace(/\\s+/g, ' ').trim()) : [];",
     "  const boundary = block ? (block.querySelector('.uni-context-boundary') || {}).innerText || '' : '';",
-    "  return { block: Boolean(block), chips, boundary: boundary.replace(/\\s+/g, ' ').trim() };",
+    "  const budget = document.querySelector('.uni-cc-budget-line');",
+    "  const budgetNote = document.querySelector('.uni-cc-budget .uni-cc-note');",
+    "  return { block: Boolean(block), chips, boundary: boundary.replace(/\\s+/g, ' ').trim(), budget: budget ? (budget.innerText || '').trim() : '', budgetNote: budgetNote ? (budgetNote.innerText || '').replace(/\\s+/g, ' ').trim() : '' };",
     "})()",
   ].join('\n'))
   report.checks.shared = shared
@@ -372,6 +374,10 @@ try {
   assert.ok(shared.chips.some((chip) => chip.includes('条目 excerpt-1')), 'the entry of the excerpt is traced')
   assert.ok(shared.chips.some((chip) => chip.includes('版本 v3')), 'the version of the excerpt is traced')
   assert.match(shared.boundary, /私有会话/, 'the boundary of a shared excerpt is written down')
+  assert.match(shared.budget, /轮次 2\/2/, 'the budget of the project is written down')
+  assert.match(shared.budget, /并发 1/, 'the concurrency of the project is written down')
+  assert.match(shared.budgetNote, /新派发暂停/, 'a reached limit says what it stops')
+  assert.match(shared.budgetNote, /仍可验收成果、保存摘录与停止/, 'a reached limit keeps the rest alive')
   await snap('04-stage1-shared-excerpts-and-light-800x560')
 
   await evalJson([

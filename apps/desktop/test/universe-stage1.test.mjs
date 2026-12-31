@@ -9,6 +9,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   branchOptions,
+  budgetSummary,
+  budgetWarning,
   isStructuralRoute,
   parallelState,
   excerptSources,
@@ -98,6 +100,35 @@ test('a fork says where it stands', () => {
   assert.equal(isStructuralRoute('branch'), true)
   assert.equal(isStructuralRoute('dependency'), false, 'a dependency is not a shape of the plan')
   assert.equal(isStructuralRoute('handoff'), false)
+})
+
+test('the budget of the project is written down', () => {
+  assert.equal(budgetSummary(null), '', 'a project without a budget has no capsule')
+  const summary = budgetSummary({
+    limits: { maxAgentTurns: 2, parallel: 1 },
+    usedAgentTurns: 1,
+    outstanding: 1,
+  })
+  assert.match(summary, /轮次 1\/2/)
+  assert.match(summary, /并发 1/)
+  const unknown = budgetSummary({ usedAgentTurns: 1 })
+  assert.match(unknown, /轮次未报告/)
+  assert.match(unknown, /并发未报告/)
+})
+
+test('a reached limit stops a dispatch, not an acceptance', () => {
+  const reached = budgetWarning({
+    limits: { maxAgentTurns: 2, parallel: 1 },
+    usedAgentTurns: 2,
+  })
+  assert.match(reached, /新派发暂停/)
+  assert.match(reached, /仍可验收成果、保存摘录与停止/)
+  assert.equal(budgetWarning(null), '')
+  assert.equal(
+    budgetWarning({ limits: { maxAgentTurns: 4, parallel: 2 }, usedAgentTurns: 1 }),
+    '',
+    'a project under its limit says nothing',
+  )
 })
 
 test('a pending follow-up says what it waits for', () => {

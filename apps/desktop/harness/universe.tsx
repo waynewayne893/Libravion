@@ -186,6 +186,13 @@ const MULTIAGENT_NODES: Record<string, Record<string, unknown>> = {
   'planet-2': {
     attempt: 1,
     requestId: 'req-9c11',
+    budget: {
+      limits: { maxAgentTurns: 2, parallel: 1 },
+      usedAgentTurns: 2,
+      outstanding: 1,
+      unknown: 0,
+      blocked: '已达并发上限',
+    },
     execution: {
       instanceId: 'inst-2',
       runtimeId: 'fixture-acp',
