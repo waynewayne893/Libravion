@@ -13,6 +13,9 @@ const text = (value: unknown) => typeof value === 'string'
 const texts = (value: unknown) => Array.isArray(value) && value.every(text)
 const agent = (value: Agent | null) => value === null || agents.includes(value) || isLegacyGrok(value)
 const runStates = ['draft', 'active', 'paused', 'stopping', 'stopped', 'done', 'failed', 'unknown']
+const known = (values: string[], choices: string[]) => texts(values) && new Set(values).size === values.length &&
+  values.every(value => choices.includes(value))
+const actions = ['complete', 'accept', 'approve', 'revoke', 'reject', 'retry', 'rework', 'assign', 'correct', 'dispatch', 'reconcile', 'stop']
 const nodeStates = ['pending', 'running', 'submitted', 'waiting', 'done', 'failed', 'blocked', 'unknown', 'stopped']
 
 function check(condition: unknown): asserts condition {
@@ -50,13 +53,13 @@ function checked(flow: Flow, projectId: number, id?: number): Flow {
   checkDefinition(flow.definition)
   check(Array.isArray(flow.nodes) && flow.nodes.length === flow.definition.nodes.length &&
     int(flow.usedAgentTurns) && (flow.expiresAt === null || int(flow.expiresAt)) &&
-    texts(flow.controls) && Array.isArray(flow.events))
+    known(flow.controls, ['start', 'pause', 'resume', 'stop', 'delete']) && Array.isArray(flow.events))
   const remaining = new Set(flow.definition.nodes.map(node => node.id))
   for (const node of flow.nodes) {
     check(node && remaining.delete(node.id) && nodeStates.includes(node.state) &&
       text(node.detail) && int(node.attempt) && text(node.result) && texts(node.evidence) &&
       (node.requestId === null || text(node.requestId)) && (node.sessionId === null || text(node.sessionId)) &&
-      texts(node.allowed) && (node.isolated === undefined || (node.state === 'unknown' && typeof node.isolated === 'boolean')))
+      known(node.allowed, actions) && (node.isolated === undefined || (node.state === 'unknown' && typeof node.isolated === 'boolean')))
     if (node.execution !== undefined) {
       const x = node.execution
       const owner = flow.definition.nodes.find(n => n.id === node.id)

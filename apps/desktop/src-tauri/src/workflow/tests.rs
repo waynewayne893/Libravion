@@ -894,7 +894,9 @@ mod project_notes;
 #[cfg(target_os = "macos")]
 mod review;
 #[cfg(target_os = "macos")]
-pub(crate) use review::isolated_review;
+pub(crate) use review::{isolated_review, isolated_space};
+#[cfg(target_os = "macos")]
+mod space;
 
 #[cfg(target_os = "macos")]
 #[test]

@@ -33,7 +33,7 @@ const ROLES = Object.keys(roleNames) as Role[]
 
 // The controls that change the run in a way that cannot be undone. They
 // ask before they act.
-const HIGH_IMPACT_CONTROLS = new Set(['stop', 'delete'])
+const HIGH_IMPACT_CONTROLS = new Set(['start', 'resume', 'stop', 'delete'])
 
 export type InspectorProps = {
   runtime: UniverseRuntime
@@ -56,6 +56,7 @@ export type InspectorProps = {
   readOnly?: boolean | undefined
   // The host decides which action a node accepts. The space only forwards
   // the request; it never performs the action itself.
+  actionVersion?: string
   onRequestAction?: ((planetId: string, action: string) => void) | undefined
   // The same for the controls of the whole run.
   onRequestControl?: ((control: string) => void) | undefined
@@ -83,6 +84,7 @@ export function Inspector({
   readOnly = false,
   sessionAction,
   onRequestAction,
+  actionVersion,
   onRequestControl,
   onBindWorkflow,
   onRenamePlanet,
@@ -161,7 +163,7 @@ export function Inspector({
                       }
                       return (
                         <ConfirmAction
-                          key={control}
+                          key={actionVersion + '/' + control}
                           label={label}
                           question={'确认' + label + '？'}
                           disabled={!onRequestControl}
@@ -189,8 +191,8 @@ export function Inspector({
   const detail = planet ? details[planet.id] : undefined
   // A route shows what it carries and what happened around it: the results
   // of the side it comes from and the events of both sides.
-  const routeOutputs = route ? (details[route.sourcePlanetId]?.outputs ?? []) : []
-  const routeEvents = route
+  const routeOutputs = route && routeStatuses[route.id] !== 'planned' ? (details[route.sourcePlanetId]?.outputs ?? []) : []
+  const routeEvents = route && routeStatuses[route.id] !== 'planned'
     ? [
         ...(details[route.sourcePlanetId]?.events ?? []),
         ...(details[route.targetPlanetId]?.events ?? []),
@@ -198,7 +200,7 @@ export function Inspector({
     : []
   const status = statuses[planet?.id ?? ''] ?? 'unknown'
   const roleLabel = planet?.role ? roleNames[planet.role] : '未设定角色'
-  const modelLabel = planet?.model ?? '宿主未报告模型'
+  const modelLabel = node?.execution?.model ?? (planet?.model ? '备注 ' + planet.model : '宿主未报告模型')
   return (
     <aside className="universe-inspector" aria-label="详情">
       {planet && (
@@ -214,7 +216,8 @@ export function Inspector({
               </small>
             </span>
             <span className="uni-cockpit-status" data-status={status}>
-              {planetStatusLabels[status]}
+              {node?.execution?.phase === 'dispatched' ? '已派发' :
+                node?.execution?.phase === 'accepted' ? '已验收' : planetStatusLabels[status]}
             </span>
           </header>
           <div className="uni-cockpit-actions">
@@ -234,6 +237,11 @@ export function Inspector({
             >
               打开会话
             </button>
+            {node?.execution && <span className="uni-cockpit-meta">
+              {node.execution.phase === 'dispatched' ? '已派发 · 等待宿主进度' :
+                node.execution.phase === 'accepted' ? '已验收' : node.execution.protocol}
+              {' · 实例 ' + node.execution.instanceId.slice(0, 10) + ' · 第 ' + node.attempt + ' 次'}
+            </span>}
             {session && (
               <code className="uni-cockpit-session">{session}</code>
             )}
@@ -254,9 +262,10 @@ export function Inspector({
                     const label = nodeActionLabels[action] ?? action
                     return (
                       <ConfirmAction
-                        key={action}
+                        key={actionVersion + '/' + planet.id + '/' + node?.id + '/' + action}
                         label={label}
-                        question={'确认「' + label + '」？'}
+                        question={'打开「' + label + '」任务面板？'}
+                        done="正在核对任务"
                         disabled={!onRequestAction}
                         disabledReason="宿主没有提供这个操作的接口。"
                         onConfirm={() => onRequestAction?.(planet.id, action)}

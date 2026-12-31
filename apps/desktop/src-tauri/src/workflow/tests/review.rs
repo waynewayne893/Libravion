@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 
 enum Review {
     Fixture,
+    Browser,
     Subscription,
 }
 
@@ -75,6 +76,14 @@ pub(super) fn subscription() -> Result<()> {
 }
 
 pub(crate) fn isolated_review(registry: Registry, root: &Path) -> Result<()> {
+    fixture_peers(registry, root, Review::Fixture)
+}
+
+pub(crate) fn isolated_space(registry: Registry, root: &Path) -> Result<()> {
+    fixture_peers(registry, root, Review::Browser)
+}
+
+fn fixture_peers(registry: Registry, root: &Path, mode: Review) -> Result<()> {
     let node = std::env::split_paths(&std::env::var_os("PATH").ok_or("PATH")?)
         .map(|p| p.join("node"))
         .find(|p| p.is_file())
@@ -85,7 +94,7 @@ pub(crate) fn isolated_review(registry: Registry, root: &Path) -> Result<()> {
         "review-stream",
     );
     let target = json!({"model":"a","effort":"high","catalogEpoch":0,"runtimeId":"test"});
-    exercise(root, registry, host, target, Review::Fixture)
+    exercise(root, registry, host, target, mode)
 }
 
 fn exercise(
@@ -189,6 +198,8 @@ fn run(core: &Core, host: &Host, target: Value, mode: Review) -> Result<Value> {
     }
     if matches!(mode, Review::Subscription) {
         host.check_relay_subscription(gemini)?;
+    } else if matches!(mode, Review::Browser) {
+        return super::space::serve(core, host, target, s, a);
     }
     let proposal =
         cmd(json!({"op":"proposeReview","goal":"只用给定数值核对 17 与 24 的和。禁止调用工具。"}))?;
@@ -240,7 +251,7 @@ fn run(core: &Core, host: &Host, target: Value, mode: Review) -> Result<Value> {
     let first = &f["nodes"][0];
     let result = first["result"].as_str().ok_or("Missing first result")?;
     let expected = match mode {
-        Review::Fixture => "41。未获准转交",
+        Review::Fixture | Review::Browser => "41。未获准转交",
         Review::Subscription => "41",
     };
     if first["state"] != "submitted"

@@ -776,6 +776,11 @@ pub(crate) fn check_codex_dispatch(
     recheck_resources(resources.as_deref())
 }
 
+#[cfg(all(test, target_os = "macos"))]
+pub(crate) fn fixture_entries(db: &mut Store, host: &Host, project: i64) -> Result<Value> {
+    request(db, host, project, Request::List)
+}
+
 fn request(db: &mut Store, host: &Host, project: i64, request: Request) -> Result<Value> {
     use Request::*;
     if !(1..=MAX_SAFE).contains(&project) {

@@ -61,7 +61,7 @@ test('a route follows the instance it delivers to', () => {
     flow([
       { id: 'n1', state: 'done', detail: '', sessionId: null },
       { id: 'n2', state: 'running', detail: '', sessionId: 's-2' },
-    ]),
+    ], [{ id: 'n1', kind: 'agent', dependsOn: [] }, { id: 'n2', kind: 'agent', dependsOn: ['n1'] }]),
     spaceWith(planets, routes),
   )
   assert.equal(projection.routes['route-1'], 'active')

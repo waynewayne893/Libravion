@@ -22,6 +22,10 @@
 
 　　回读失败、版本落后、项目变化、歧义映射、错配的 Agent 或失效会话应关闭对应动作。保留刷新、定位和查看事件。远端结果未知时不得重发。仅在两端映射到同一工作流且真实 DAG 存在对应依赖时展示运行路线。
 
+　　Wave 3B 的 `DesktopUniverse` 复用桌面 `workflowHost: WorkflowPanelProps`。`UniverseView` 在上述回调后附 `WorkflowScope`，规划还可指定 `review`。`onOpenWorkflow(scope, handoffFrom?)` 只打开经复核的账本或唯一待交接人工节点。“按任务新建空间”仅从已指派的任务建图。审批、交接和未指派任务始终在任务面板可见。布局操作不修改任务。
+
+　　`observed {id,projectId,revision,state,watch}` 由只读 adapter 提供。会话导航重读并检查同项目、同执行者、同尝试和请求，拒绝归档与歧义。两端之间唯一明确的人工中继可显示为 gate。静态自绘线仅为 planned。`handoffNodeId` 仅代表唯一已就绪的直接人工交接节点，实际写入仍需在详情页选取原文。活动视图每 3 秒串行读一次绑定账本，后台、关闭或弹出完整运行页时暂停画布轮询。
+
 ## 状态与身份
 
 | 数据 | 值与含义 |

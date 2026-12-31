@@ -1,0 +1,263 @@
+// macOS, run from apps/desktop. The test binary has no real credentials,
+// only an empty project and two local scripted peers. A pipe replaces the
+// WebView invoke transport. All workflow commands and receipts are native.
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { createInterface } from 'node:readline'
+import { setTimeout as delay } from 'node:timers/promises'
+import { fileURLToPath } from 'node:url'
+import { browser } from './isolated-browser.mjs'
+
+if (process.platform !== 'darwin') throw new Error('This synthetic App Server fixture requires macOS')
+const root = fileURLToPath(new URL('../', import.meta.url))
+createRequire(import.meta.url)('../scripts/viteWindowsGuard.cjs')
+const { createServer } = await import('vite')
+const output = mkdtempSync(join(tmpdir(), 'lv-space-evidence-'))
+console.log('Evidence', output)
+const test = 'native::chat::tests::mac_b1_universe_with_two_isolated_peers'
+const runner = spawn('cargo', ['test', '--offline', '--locked', '--bin', 'Libravion', test,
+  '--', '--exact', '--ignored', '--nocapture', '--test-threads=1'], {
+  cwd: join(root, 'src-tauri'), stdio: ['pipe', 'pipe', 'pipe'],
+  env: { ...process.env, CARGO_PROFILE_TEST_DEBUG: '0', LIBRAVION_SYNTHETIC_SPACE: '1' },
+})
+const done = once(runner, 'exit')
+let errors = ''
+runner.stderr.on('data', part => { errors = (errors + part).slice(-2500) })
+let web, server, peers
+const signals = new Map()
+const evidence = { run: 'isolated SQLite and two stdio peers, WebView invoke replaced by pipe',
+  sizes: [], requests: [], errors: [], images: [] }
+const lines = createInterface({ input: runner.stdout })
+lines.on('line', line => {
+  if (!line.startsWith('SPACE_TEST ')) {
+    if (line.includes('cold reopen verified')) evidence.reopened = true
+    return
+  }
+  const data = JSON.parse(line.slice(11))
+  if (data.ready) { peers = data.ready; return }
+  const request = signals.get(data.seq)
+  signals.delete(data.seq)
+  if (!request) throw new Error('Out of order response')
+  evidence.requests.push({ op: request.request?.op ?? request.op, id: data.value?.id,
+    revision: data.value?.revision, state: data.value?.state, failed: !!data.error,
+    milliseconds: Math.round(performance.now() - request.start) })
+  void web.call('Runtime.evaluate', { expression: 'spaceReply(' + JSON.stringify(data) + ')' })
+})
+
+async function waitFor(check, label, timeout = 6000) {
+  const start = performance.now()
+  while (performance.now() - start < timeout) {
+    if (runner.exitCode != null) throw new Error('Native fixture exited ' + errors)
+    const result = await check()
+    if (result) return result
+    await delay(40)
+  }
+  throw new Error('Timed out waiting for ' + label)
+}
+
+const js = async expression => {
+  const value = await web.call('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true })
+  if (value.exceptionDetails) throw new Error(value.exceptionDetails.exception?.description ?? expression)
+  return value.result.value
+}
+const q = JSON.stringify
+const find = (selector, label = '') => '[...document.querySelectorAll(' + q(selector) + ')]' +
+  '.find(e => e.getClientRects().length && !e.disabled && (!' + q(label) + ' || e.textContent.trim()===' + q(label) + '))'
+const exists = (selector, label) => js('!!' + find(selector, label))
+const until = (selector, label) => waitFor(() => exists(selector, label), label || selector)
+async function click(label, selector = 'button') {
+  await until(selector, label)
+  const point = await js('(async () => {const e=' + find(selector, label) +
+    ';e.scrollIntoView({block:"center",inline:"center",behavior:"instant"});' +
+    'await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));const r=e.getBoundingClientRect();' +
+    'const x=r.x+r.width/2,y=r.y+r.height/2;const hit=document.elementFromPoint(x,y);' +
+    'if(!e.contains(hit))throw Error("Obstructed "+e.textContent+" by "+hit?.outerHTML.slice(0,150));return {x,y}})()')
+  for (const type of ['mousePressed', 'mouseReleased'])
+    await web.call('Input.dispatchMouseEvent', { ...point, type, button: 'left', clickCount: 1 })
+  await delay(90)
+}
+async function fill(selector, value) {
+  await until(selector)
+  await js('(() => {const el=' + find(selector) +
+    '; Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el),"value").set.call(el,' + q(value) +
+    ');el.dispatchEvent(new Event(el.tagName==="SELECT"?"change":"input",{bubbles:true}))})()')
+  await delay(50)
+}
+async function size(width, height) {
+  await web.call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
+  evidence.sizes.push([width, height])
+  await delay(200)
+}
+async function capture(name) {
+  const file = name + '.png'
+  const { data } = await web.call('Page.captureScreenshot', { format: 'png' })
+  writeFileSync(join(output, file), Buffer.from(data, 'base64'), { flag: 'wx' })
+  evidence.images.push(file)
+}
+const labelSelect = (label, value) => js('(() => {const el=[...document.querySelectorAll("dialog label")].find(l=>l.textContent.trim().startsWith(' +
+  q(label) + '))?.querySelector("select"); if(!el||el.disabled) return false;el.value=' + q(value) +
+  ';el.dispatchEvent(new Event("change",{bubbles:true}));return el.value===' + q(value) + '})()')
+const node = index => click('', 'dialog nav[aria-label="节点与依赖"] .wf-group:nth-child(' + index + ') button')
+const visibleText = text => waitFor(() => js('document.body.innerText.includes(' + q(text) + ')'), text)
+const assertFit = async () => {
+  const info = await js('[...document.querySelectorAll("dialog[open],.universe,.universe-inspector")].filter(e=>e.clientWidth>0).map(e=>[e.className,e.scrollWidth-e.clientWidth])')
+  for (const [name, overflow] of info) assert.ok(overflow <= 2, name + ' overflows by ' + overflow)
+  assert.ok(await js('[...document.querySelectorAll("dialog[open] input[type=checkbox]")].every(e=>e.offsetWidth<30)'))
+}
+async function deliver(index) {
+  const choice = peers[index]
+  await waitFor(() => labelSelect('交接到本项目会话', choice.id), 'pick ' + choice.agent)
+  await click('预览交接内容')
+  await until('dialog pre')
+  const prompt = await js('document.querySelector("dialog pre").innerText')
+  assert.match(prompt, /17.*24/)
+  assert.doesNotMatch(prompt, /未获准转交|PRIVATE/)
+  if (index === 1) assert.match(prompt, /"结果": "41"/)
+  const selector = 'dialog .wf-note .wf-check input[type=checkbox]'
+  assert.equal(await js('document.querySelectorAll(' + q(selector) + ').length'), index + 1)
+  for (let i = 0; i <= index; i++) {
+    assert.equal(await exists('dialog button', '确认发送一轮'), false)
+    await click('', selector + ':not(:checked)')
+  }
+  await click('确认发送一轮')
+  await until('dialog button', '验收通过并解锁后续任务')
+  await visibleText(index === 0 ? '41。未获准转交' : '17+24=41')
+  await click('验收通过并解锁后续任务')
+  await visibleText('已验收')
+}
+async function exercise() {
+  await click('新建空间')
+  await click('指挥中心')
+  await fill('.uni-cc textarea', '只用给定数值核对 17 与 24 的和。禁止调用工具。')
+  await click('', '.uni-cc input[type=checkbox]')
+  await click('审阅本地方案')
+  await until('dialog[open]')
+  assert.match(await js('document.querySelector(\'dialog input[aria-label="工作流名称"]\').value'), /双 Agent.*交接与复核/)
+  await node(3)
+  assert.ok(await labelSelect('执行 Agent', 'antigravity'))
+  await assertFit()
+  await capture('01-review')
+  await click('保存草稿')
+  await click('按任务新建空间')
+  await until('[data-planet][data-agent=codex]')
+  await click('开始', '.universe-inspector button')
+  await click('确认', '.universe-inspector button')
+  await click('暂停', '.universe-inspector button')
+  await click('继续', '.universe-inspector button')
+  await click('确认', '.universe-inspector button')
+  await until('[data-agent=codex][data-status=awaiting]')
+  await click('', '[data-agent=codex] .uni-pod-summary')
+  await click('派发', '.universe-inspector button')
+  await click('确认', '.universe-inspector button')
+  await until('dialog[open]')
+  assert.equal(evidence.requests.filter(r=>r.op==='submit').length, 0)
+  await deliver(0)
+  await click('返回空间')
+  await click('交接成果', '.uni-pod-actions button')
+  await until('dialog[open]')
+  await fill('dialog textarea[aria-label="交接摘录"]', '41')
+  await click('确认交接摘录')
+  await until('dialog button', '返回空间')
+  await click('返回空间')
+  await until('[data-agent=codex][data-status=done]')
+  await until('[data-agent=antigravity][data-status=awaiting]')
+  await click('打开会话', '.universe-inspector button')
+  await visibleText('codex:1')
+  await assertFit()
+  await capture('02-handoff')
+  await delay(350)
+  await click('切换项目')
+  await until('button', '新建空间')
+  assert.equal(await exists('[data-planet]'), false)
+  await click('切换项目')
+  await until('[data-agent=antigravity][data-status=awaiting]')
+  await click('切换工作台')
+  await click('', '.wf-toggle')
+  await visibleText('双 Agent')
+  await click('回到空间')
+  await size(800, 560)
+  await until('[data-agent=antigravity][data-status=awaiting]')
+  await click('任务与验收')
+  await node(3)
+  await assertFit()
+  await deliver(1)
+  await node(4)
+  await fill('dialog textarea[aria-label^="审批意见"]', '核对原始值、交接范围与复核算式。')
+  await click('批准', 'dialog button')
+  await visibleText('已完成 4 / 4')
+  await assertFit()
+  await capture('03-approved')
+  await click('返回空间')
+  await until('[data-agent=antigravity][data-status=done]')
+  await assertFit()
+  await delay(450)
+  const framed = await js('[...document.querySelectorAll("[data-planet]")].map(p=>{const r=p.getBoundingClientRect();return r.x>=0&&r.y>=0&&r.bottom<=innerHeight&&r.right<=innerWidth})')
+  assert.deepEqual(framed, [true, true])
+  await capture('04-compact')
+  // Start a permissionless copy only after explicitly restoring its budget.
+  // Leave it running past one bounded poll, then stop with zero sends.
+  await click('任务与验收')
+  await click('复制为草稿')
+  await until('dialog input[type=number]')
+  assert.equal(await js('document.querySelector("dialog input[type=number]").value'), '0')
+  await fill('dialog input[type=number]', '2')
+  await click('保存草稿')
+  await click('按任务新建空间')
+  await click('开始', '.universe-inspector button')
+  await click('确认', '.universe-inspector button')
+  await until('.universe-inspector button','暂停')
+  const before = evidence.requests.length
+  await waitFor(() => evidence.requests.slice(before).some(r=>r.id===2 && r.op==='read' && r.state==='active'), 'active ledger poll')
+  assert.ok(evidence.requests.slice(before).every(r=>r.op==='read'))
+  await click('停止', '.universe-inspector button')
+  await click('确认', '.universe-inspector button')
+  await waitFor(() => evidence.requests.some(r=>r.id===2 && r.op==='control' && r.state==='stopped'), 'stop')
+  assert.equal(evidence.requests.filter(r=>r.op==='submit').length, 2)
+  assert.equal(evidence.requests.filter(r=>r.failed && r.op!=='list').length, 0)
+  assert.deepEqual(evidence.errors, [])
+}
+try {
+  await waitFor(() => peers, 'two isolated peers', 120000)
+  server = await createServer({ root, configLoader: 'native', logLevel: 'error',
+    server: { host: '127.0.0.1', port: 0, strictPort: false, hmr: false, watch: null } })
+  await server.listen()
+  web = await browser()
+  web.on('Runtime.exceptionThrown', e => evidence.errors.push(e.exceptionDetails.exception?.description || e.exceptionDetails.text))
+  web.on('Runtime.bindingCalled', ({ name, payload }) => {
+    if (name !== 'fixturePipe') return
+    const msg = JSON.parse(payload)
+    signals.set(msg.seq, { ...msg, start: performance.now() })
+    runner.stdin.write(payload + '\n')
+  })
+  await web.call('Runtime.addBinding', { name: 'fixturePipe' })
+  await web.call('Page.addScriptToEvaluateOnNewDocument', { source:
+    'window.spacePeers=' + q(peers) + ';let serial=0; const pending=new Map();' +
+    'window.spaceRequest=msg=>new Promise((resolve,reject)=>{ const seq=++serial;pending.set(seq,{resolve,reject});fixturePipe(JSON.stringify({...msg,seq})) });' +
+    'window.spaceReply=({seq,value,error})=>{const p=pending.get(seq);pending.delete(seq);if(p)error?p.reject(error):p.resolve(value)}' })
+  await size(1280, 800)
+  await web.call('Page.navigate', { url: 'http://127.0.0.1:' + server.httpServer.address().port + '/harness/universe-native.html' })
+  await exercise()
+  runner.stdin.end('{"op":"finish"}\n')
+  const [code] = await done
+  assert.equal(code, 0, errors)
+  assert.equal(evidence.reopened, true)
+  console.log('PASS', evidence.requests.length, 'calls including two submissions, approved and reopened')
+} catch (error) {
+  if (web) {
+    await capture('failure').catch(() => {})
+    console.error((await js('document.body.innerText').catch(() => '')).slice(-950))
+  }
+  console.error(evidence.requests.slice(-5), evidence.errors.slice(0,2), errors.slice(-540))
+  throw error
+} finally {
+  writeFileSync(join(output, 'report.json'), JSON.stringify(evidence, null, 2), { flag: 'wx' })
+  if (!runner.stdin.destroyed) runner.stdin.end()
+  if (web) await web.stop()
+  if (server) await server.close()
+  await done
+}

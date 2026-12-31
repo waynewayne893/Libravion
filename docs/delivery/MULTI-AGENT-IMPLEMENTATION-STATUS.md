@@ -5,7 +5,8 @@
 - [√] 1 · 核对 686 源码、ADR、复用登记、工作流与空间边界。基线 `npm ci --ignore-scripts --no-audit --no-fund`、`npm run build` 通过。在 apps/desktop/src-tauri 运行 `cargo test --offline --locked --bin Libravion workflow:: -- --test-threads=1`，70 通过，1 项真实订阅联测忽略。
 - [√] 2 · 两个原生驱动、独立实例、受控交接与证据。`cargo test --offline --locked --bin Libravion workflow -- --test-threads=1` 通过 86 项，忽略单独授权的联测。`npm run typecheck` 和 `node --test test/workflow*.test.mjs` 通过 60 项前端测试。
   - 合成数据验证覆盖 App Server 和 ACP 独立子进程。A 的未选后缀未进入 B 的提示，流式进度可观测，原文验收和最终审批后冷开数据库，节点和事件一致且完整性检查通过。另测重放、来源变化、同厂商不同实例和 DeepSeek 目录冲突。
-- [ ] 3 · Universe Wave 3B。
+- [√] 3 · Universe Wave 3B 与传统工作台共用 React 编辑、派发、验收和 Rust 账本。类型检查及 `node --test test/universe*.test.mjs test/workflow*.test.mjs` 共 192 项通过。
+  - 在 Mac 的 `apps/desktop` 运行 `node harness/universe-native-check.mjs`。1280 × 800 和 800 × 560 下，Chromium 经私有进程管道调用隔离 Rust 测试宿主，使用临时 SQLite 与两个合成 stdio 对端。已核对目标、方案与两次派发、交接、状态与事件、项目切换、重开、会话定位、审批、复制归零、轮询、停止和数据库冷开。未验证 WKWebView/WebView2 的实际 IPC、真实订阅与人工验收。
 - [ ] 4 · 项目资料复用与持久化恢复。
 - [ ] 5 · Energy 观测、建议与预算。
 - [ ] 6 · 可执行星座、联合回归与交接。

@@ -13,7 +13,8 @@ import { useRun, type RunProps } from './useRun'
 type Edit = { onEdit: (draft: Draft) => void }
 type Control = Flow['controls'][number]
 
-function Controls({ flow, disabled, change, onEdit }: Edit & {
+function Controls({ flow, disabled, change, onEdit, allowDelete }: Edit & {
+  allowDelete: boolean
   flow: Flow
   disabled: boolean
   change: (request: Mutation) => void
@@ -45,7 +46,7 @@ function Controls({ flow, disabled, change, onEdit }: Edit & {
       {['active', 'paused', 'failed', 'stopping', 'unknown'].includes(state) &&
         <button tabIndex={0} type="button" className="wf-danger" disabled={!can('stop')} onClick={() => setConfirm('stop')}>停止工作流</button>}
       <button tabIndex={0} type="button" disabled={disabled || state === 'unknown'} onClick={copy}>复制为草稿</button>
-      {draft && <button tabIndex={0} type="button" className="wf-danger" disabled={!can('delete')} onClick={() => setConfirm('delete')}>删除草稿</button>}
+      {draft && allowDelete && <button tabIndex={0} type="button" className="wf-danger" disabled={!can('delete')} onClick={() => setConfirm('delete')}>删除草稿</button>}
     </div>
     {draft && <small>{!enough ? 'Agent 轮次少于节点数，请编辑草稿并调整预算。' :
       '启动后保留预算和依赖。满足条件的本地快照会自动生成，Agent 任务需逐次确认。'}</small>}
@@ -112,7 +113,7 @@ function initialSelection(flow: Flow) {
     flow.nodes.find(n => n.state === 'submitted' || n.state === 'waiting' || n.state === 'running') ?? flow.nodes[0]!
 }
 
-export function Run(props: RunProps & Edit & { selectedNode?: string | undefined }) {
+export function Run(props: RunProps & Edit & { selectedNode?: string | undefined; onMap?: (flow: Flow) => void }) {
   const { flow, reading, writing, readError, error, awaiting, pending, refresh, change, dispatch, disabled } = useRun(props)
   const [selection, choose] = useState(props.selectedNode ?? '')
   const [viewMode, setViewMode] = useState<'list' | 'topology'>('list')
@@ -122,7 +123,9 @@ export function Run(props: RunProps & Edit & { selectedNode?: string | undefined
 
   return <div className="wf-stack">
     <div className="wf-line">
-      <button tabIndex={0} type="button" disabled={writing} onClick={props.onBack}>返回列表</button>
+      <button tabIndex={0} type="button" disabled={writing} onClick={props.onBack}>{props.onMap ? '返回空间' : '返回列表'}</button>
+      {props.onMap && flow && <button type="button" disabled={disabled} onClick={() => props.onMap?.(flow)}
+        title="保留原布局，按已指派的 Agent 与真实依赖建立新空间">按任务新建空间</button>}
       <button tabIndex={0} type="button" disabled={reading} onClick={refresh}>刷新状态</button>
     </div>
     {readError && <p className="wf-error" role="alert">{readError}{flow && ' 下方为上次读取的记录。'}</p>}
@@ -144,7 +147,7 @@ export function Run(props: RunProps & Edit & { selectedNode?: string | undefined
         <small>Agent 并发上限 {policy.parallel} · 每节点重试上限 {policy.maxRetries} · 最多 {policy.maxDepth} 层
           {' · '}{flow.expiresAt === null ? '时限 ' + policy.ttlMinutes + ' 分钟' : <>截止 <Stamp time={flow.expiresAt} /></>}</small>
         {flow.suspended && <p className="wf-note" role="status">已暂停所有项目的工作流派发。请从「活动」核对在途请求，再解除全局暂停。</p>}
-        <Controls key={flow.revision} flow={flow} disabled={disabled} change={change} onEdit={props.onEdit} />
+        <Controls key={flow.revision} allowDelete={!props.onMap} flow={flow} disabled={disabled} change={change} onEdit={props.onEdit} />
       </div>
       <div className="wf-line" role="group" aria-label="节点视图切换">
         <button tabIndex={0} type="button" aria-pressed={viewMode === 'list'} onClick={() => setViewMode('list')}>列表视图</button>
