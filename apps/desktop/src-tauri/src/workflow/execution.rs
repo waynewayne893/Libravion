@@ -113,7 +113,7 @@ impl Flow {
         {
             return Ok(observations);
         }
-        let mut statement = db.prepare(
+        let mut statement = db.prepare_cached(
             "SELECT x.runtime,x.model,x.effort,x.epoch,a.started,a.settled,
                     CASE WHEN a.agent='codex' THEN t.native_id IS NOT NULL ELSE x.progress END,
                     x.flow=a.flow AND x.node=a.node AND x.attempt=a.attempt

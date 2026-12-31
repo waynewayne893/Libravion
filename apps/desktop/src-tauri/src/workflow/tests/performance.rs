@@ -25,6 +25,61 @@ fn settled(st: &Store, serial: usize) -> Result<()> {
     Ok(())
 }
 
+#[test]
+fn repeated_projections_rebind_ownership_and_never_reuse_an_old_acceptance() -> Result<()> {
+    let st = fixture()?;
+    settled(&st, 1)?;
+    let first = read(&st, &json!({"id":1}))?;
+    let next = start(&st, vec![spec("task", "agent", &[])])?;
+    let counts = |x: &Value| -> Value {
+        x["nodes"][0]["routes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["agent"] == "codex")
+            .unwrap()["accepted"]
+            .clone()
+    };
+    for _ in 0..3 {
+        assert_eq!(counts(&read(&st, &next)?), 1);
+        assert_eq!(
+            read(&st, &first)?["nodes"][0]["execution"]["phase"],
+            "accepted"
+        );
+        assert!(Flow::load(&st.0, 2, 1).is_err());
+        assert_eq!(ledger::list(&st.0, 2)?, json!([]));
+    }
+    act(&st, &first, "task", "revoke", "合成撤销")?;
+    assert_eq!(counts(&read(&st, &next)?), 0);
+    let changed = read(&st, &first)?;
+    assert_ne!(changed["nodes"][0]["state"], "done");
+    assert!(changed["revision"].as_i64() > first["revision"].as_i64());
+
+    // Warm the same statements, then change an unsettled attempt behind
+    // the snapshot. The bad row must become unavailable, not disappear.
+    dispatch_first(&st, &next)?;
+    assert_eq!(
+        read(&st, &next)?["nodes"][0]["execution"]["phase"],
+        "dispatched"
+    );
+    st.0.execute(
+        "UPDATE workflow_attempts SET session='shifted' WHERE request=?",
+        [REQUEST],
+    )?;
+    assert!(read(&st, &next).is_err());
+    let listed = ledger::list(&st.0, 1)?;
+    let rows = listed.as_array().unwrap();
+    assert_eq!(rows.len(), 2);
+    assert!(rows
+        .iter()
+        .any(|r| r["id"] == next["id"] && r["unavailable"] == true));
+    assert!(rows
+        .iter()
+        .any(|r| r["id"] == first["id"] && r["unavailable"].is_null()));
+    assert!(ledger::session_clear(&st.0, "codex", "shifted").is_err());
+    Ok(())
+}
+
 // Include request decoding and response encoding. Check every response
 // against its initial observation outside the measured interval.
 fn measure(st: &Store, label: &str, command: Value) -> Result<Value> {

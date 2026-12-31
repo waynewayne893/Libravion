@@ -108,6 +108,8 @@ const examples = [
 
 　　可选 `executionUnavailable?: true` 表示同一工作流的执行观测无法核对。此时不返回任何 `execution`，不允许 `dispatch`，也不推荐接棒。保留在途请求、停止、对账与已用轮次。`publicationsUnavailable?: true` 时省略整组 `publicationCount`，界面保留已验收结果并隐藏新增摘录入口。旧记录缺少观测时只显示在途，不能凭登记推断已开始执行。队列仅在有证据的在途 Agent 项返回 `executionPhase?: 'dispatched' | 'running'`，不含会话和运行时详情。进度更新本身不需要改变工作流版本。
 
+　　列表和详情每次读取都重查本项目的持久记录。客户端不得缓存验收结果作为授权，路由统计只随具有 `assign` 的节点返回。列表中 `unavailable: true` 必须显示为待核对，不能视为不存在。
+
 ## 验收条件
 
 - 同项目切换工作台与空间、关闭重开空间，核对相同 revision、attempt、requestId、事件和成果。缩放与拖动不触发派发。

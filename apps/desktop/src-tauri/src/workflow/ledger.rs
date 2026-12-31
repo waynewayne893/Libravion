@@ -57,27 +57,29 @@ pub(super) fn list(db: &Connection, project: i64) -> Result<Value> {
 
 impl Flow {
     pub(super) fn load(db: &Connection, project: i64, id: i64) -> Result<Self> {
-        let (name,revision,updated,state,snapshot):(String,i64,i64,String,String)=db.query_row(
-            "SELECT name,revision,updated,state,snapshot FROM workflows WHERE project=? AND id=?",
-            params![project,id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?)))
+        // Reuse only compiled SQL on this connection. Each list/read must
+        // bind the current owner and recheck all ledger rows in its transaction.
+        let (name, revision, updated, state, snapshot): (String,i64,i64,String,String) = db
+            .prepare_cached("SELECT name,revision,updated,state,snapshot FROM workflows WHERE project=? AND id=?")?
+            .query_row(params![project, id], |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?)))
             .optional()?.ok_or(STALE)?;
         let state: Status = serde_json::from_value(Value::String(state))?;
         let data: Snapshot = serde_json::from_str(&snapshot)?;
         structure(&data.definition)?;
+        let (attempts, outstanding): (i64, i64) = db
+            .prepare_cached("SELECT count(*),count(*) FILTER(WHERE settled IS NULL) FROM workflow_attempts WHERE flow=?")?
+            .query_row([id], |r| Ok((r.get(0)?, r.get(1)?)))?;
         if !(0..=9_007_199_254_740_991).contains(&updated)
             || revision >= 9_007_199_254_740_991
-            || data.expires_at.is_some_and(|at| !(0..=9_007_199_254_740_991).contains(&at))
+            || data
+                .expires_at
+                .is_some_and(|at| !(0..=9_007_199_254_740_991).contains(&at))
             || name != data.definition.name
             || data.definition.nodes.len() != data.nodes.len()
             || (state == Status::Draft) != data.expires_at.is_none()
             || data.stop_requested != matches!(state, Status::Stopped | Status::Stopping)
             || data.used_agent_turns > data.definition.policy.max_agent_turns
-            || i64::from(data.used_agent_turns)
-                != db.query_row(
-                    "SELECT count(*) FROM workflow_attempts WHERE flow=?",
-                    [id],
-                    |r| r.get::<_, i64>(0),
-                )?
+            || i64::from(data.used_agent_turns) != attempts
         {
             return Err(INVALID.into());
         }
@@ -95,23 +97,17 @@ impl Flow {
             links(&node.evidence)?;
             if node.state.unsettled() {
                 unsettled += 1;
-                if spec.kind!=Kind::Agent || spec.agent.is_none() || !db.query_row(
+                if spec.kind != Kind::Agent || spec.agent.is_none() || !db.prepare_cached(
                     "SELECT EXISTS(SELECT 1 FROM workflow_attempts WHERE flow=? AND project=? AND node=? AND attempt=?
-                     AND request=? AND session=? AND agent=? AND outcome=? AND settled IS NULL)",
-                    params![id,project,node.id,node.attempt,node.request_id,node.session_id,
+                     AND request=? AND session=? AND agent=? AND outcome=? AND settled IS NULL)")?
+                    .query_row(params![id,project,node.id,node.attempt,node.request_id,node.session_id,
                         serde_json::to_value(spec.agent)?.as_str(),serde_json::to_value(node.state)?.as_str()],
                     |r|r.get::<_,bool>(0))? {
                     return Err(INVALID.into())
                 }
             }
         }
-        if unsettled
-            != db.query_row(
-                "SELECT count(*) FROM workflow_attempts WHERE flow=? AND settled IS NULL",
-                [id],
-                |r| r.get::<_, i64>(0),
-            )?
-        {
+        if unsettled != outstanding {
             return Err(INVALID.into());
         }
         let mut flow = Self {
@@ -231,7 +227,9 @@ impl Flow {
             fields.insert("executionUnavailable".into(), json!(true));
         }
         let history = super::routing::history(db, self.id)?;
-        let catalog = super::routing::catalog(db, self.project)?;
+        // Route statistics require project-wide history. Only build them
+        // for views that offer assignment and only once per view.
+        let mut catalog = None;
         for (i, n) in out["nodes"]
             .as_array_mut()
             .ok_or(INVALID)?
@@ -246,7 +244,11 @@ impl Flow {
                 allowed.retain(|a| !matches!(a, Action::Dispatch));
             }
             if allowed.contains(&Action::Assign) {
-                n["routes"] = json!(self.candidates(i, &history, &catalog));
+                let routes = match &catalog {
+                    Some(rows) => rows,
+                    None => catalog.insert(super::routing::catalog(db, self.project)?),
+                };
+                n["routes"] = json!(self.candidates(i, &history, routes));
             }
             if allowed.contains(&Action::Rework) {
                 n["rework"] = json!(self.rework_options(i));
@@ -288,7 +290,7 @@ impl Flow {
 }
 
 pub(super) fn events(db: &Connection, id: i64, before: Option<i64>) -> Result<Value> {
-    let mut query = db.prepare(
+    let mut query = db.prepare_cached(
         "SELECT seq,event FROM workflow_events WHERE flow=? AND seq<? ORDER BY seq DESC LIMIT 128",
     )?;
     let rows = query.query_map(params![id, before.unwrap_or(i64::MAX)], |r| {
