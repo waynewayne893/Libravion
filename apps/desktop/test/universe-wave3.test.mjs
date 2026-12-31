@@ -35,12 +35,13 @@ test('an instance without a goal says that it is bound to nothing', () => {
 })
 
 test('an instance that runs shows the last thing that happened to it', () => {
+  // The host hands the events newest first.
   const summary = podSummary({
     status: 'running',
     goal: '复核一致性',
     events: [
-      { label: '演示事件：开始复核', state: 'running' },
       { label: '演示事件：正在复核，一致性检查进行中', state: 'running' },
+      { label: '演示事件：开始复核', state: 'running' },
     ],
   })
   assert.equal(summary, '演示事件：正在复核，一致性检查进行中')

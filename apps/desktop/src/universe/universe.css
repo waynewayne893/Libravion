@@ -782,6 +782,13 @@
   animation: uni-pod-thread 2.4s ease-in-out infinite;
 }
 
+/* A run the host only registered is not a run that executes: its light
+   does not travel and its dot does not breathe. */
+.uni-planet[data-phase='dispatched'] .uni-pod-rim::after {
+  animation: none;
+  opacity: 0;
+}
+
 /* The head of the pod: the mark of the agent, the name of the node and the
    state it is in. */
 .uni-pod-head {
@@ -937,6 +944,11 @@
 .uni-pod-status[data-status='running'] .uni-pod-dot,
 .uni-pod-status[data-status='awaiting'] .uni-pod-dot {
   animation: uni-pulse 1.8s ease-in-out infinite;
+}
+
+/* A run the host only registered does not breathe yet. */
+.uni-pod-status[data-phase='dispatched'] .uni-pod-dot {
+  animation: none;
 }
 
 /* The one line that says what this pod is doing. */
@@ -1193,7 +1205,7 @@
   color: var(--lr-status-neutral-fg);
 }
 
-.uni-route.is-active {
+.uni-route.is-active.is-runtime {
   color: var(--lr-status-running-fg);
   filter: drop-shadow(0 0 6px currentColor);
 }
@@ -1211,16 +1223,16 @@
 }
 
 /* A relation that is alive carries a light that travels along it. */
-.uni-route.is-active.is-dependency,
-.uni-route.is-active.is-delegation,
-.uni-route.is-active.is-handoff,
-.uni-route.is-active.is-delivery {
+.uni-route.is-active.is-runtime.is-dependency,
+.uni-route.is-active.is-runtime.is-delegation,
+.uni-route.is-active.is-runtime.is-handoff,
+.uni-route.is-active.is-runtime.is-delivery {
   stroke-dasharray: 12 8;
   animation: uni-flow-20 1.25s linear infinite;
 }
 
-.uni-route.is-active.is-parallel,
-.uni-route.is-active.is-branch {
+.uni-route.is-active.is-runtime.is-parallel,
+.uni-route.is-active.is-runtime.is-branch {
   stroke-dasharray: 3 6;
   animation: uni-flow-9 1.25s linear infinite;
 }
@@ -1237,6 +1249,10 @@
   stroke-dasharray: 2 6;
   stroke-width: 1.4;
   opacity: 0.5;
+  /* A layout line never carries the run: no light travels along it, even
+     when the instance it points at happens to be running. */
+  animation: none;
+  filter: none;
 }
 
 .uni-route.is-layout.is-selected {
@@ -1985,12 +2001,12 @@
   .uni-pod-status[data-status='awaiting'] .uni-pod-dot {
     animation: none;
   }
-  .uni-route.is-active.is-dependency,
-  .uni-route.is-active.is-delegation,
-  .uni-route.is-active.is-handoff,
-  .uni-route.is-active.is-delivery,
-  .uni-route.is-active.is-parallel,
-  .uni-route.is-active.is-branch {
+  .uni-route.is-active.is-runtime.is-dependency,
+  .uni-route.is-active.is-runtime.is-delegation,
+  .uni-route.is-active.is-runtime.is-handoff,
+  .uni-route.is-active.is-runtime.is-delivery,
+  .uni-route.is-active.is-runtime.is-parallel,
+  .uni-route.is-active.is-runtime.is-branch {
     animation: none;
   }
 }
@@ -2003,12 +2019,12 @@
 
 .uni-canvas.is-reduced-motion .uni-pod-status[data-status='running'] .uni-pod-dot,
 .uni-canvas.is-reduced-motion .uni-pod-status[data-status='awaiting'] .uni-pod-dot,
-.uni-canvas.is-reduced-motion .uni-route.is-active.is-dependency,
-.uni-canvas.is-reduced-motion .uni-route.is-active.is-delegation,
-.uni-canvas.is-reduced-motion .uni-route.is-active.is-handoff,
-.uni-canvas.is-reduced-motion .uni-route.is-active.is-delivery,
-.uni-canvas.is-reduced-motion .uni-route.is-active.is-parallel,
-.uni-canvas.is-reduced-motion .uni-route.is-active.is-branch {
+.uni-canvas.is-reduced-motion .uni-route.is-active.is-runtime.is-dependency,
+.uni-canvas.is-reduced-motion .uni-route.is-active.is-runtime.is-delegation,
+.uni-canvas.is-reduced-motion .uni-route.is-active.is-runtime.is-handoff,
+.uni-canvas.is-reduced-motion .uni-route.is-active.is-runtime.is-delivery,
+.uni-canvas.is-reduced-motion .uni-route.is-active.is-runtime.is-parallel,
+.uni-canvas.is-reduced-motion .uni-route.is-active.is-runtime.is-branch {
   animation: none;
 }
 

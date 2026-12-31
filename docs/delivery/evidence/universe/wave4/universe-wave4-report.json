@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-31T19:42:56.759Z",
+  "generatedAt": "2026-12-31T19:50:19.515Z",
   "engine": "Chromium headless (CDP); NOT WKWebView, NOT WebView2",
   "browser": "Chrome/159.0.8154.113",
   "node": "v24.24.0",
@@ -14,6 +14,20 @@
       "unknownCapsule": "状态未知",
       "runtimeRoutes": 1,
       "layoutRoutes": 2,
+      "layoutAnimations": [
+        "none",
+        "none"
+      ],
+      "layoutFilters": [
+        "none",
+        "none"
+      ],
+      "layoutActive": 1,
+      "dispatched": {
+        "thread": "none",
+        "threadOpacity": "0",
+        "dot": "none"
+      },
       "layoutHint": "仅布局示意，非执行依赖"
     },
     "spill": {
@@ -65,7 +79,7 @@
         "额度来源 native/quota 观测",
         "观测时间 01:20:00",
         "重置时间 00:00:00",
-        "轮次预算 12 轮 · 已用 4",
+        "轮次预算 12 轮 · 已用 4 轮",
         "历史耗时 1 分钟",
         "验收统计 待验收 1 · 已验收 3"
       ],

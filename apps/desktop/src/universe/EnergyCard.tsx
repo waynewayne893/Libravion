@@ -92,6 +92,15 @@ export function EnergyCard({
   const quotaSource = quota?.source?.trim() ? quota.source.trim() : UNKNOWN
   const quotaSeen = quota?.observedAt ? moment(quota.observedAt) : UNKNOWN
   const quotaReset = quota?.resetAt ? moment(quota.resetAt) : UNKNOWN
+  // A number the host did not report is never counted as zero.
+  const budgetParts: string[] = []
+  if (typeof budget?.rounds === 'number') budgetParts.push(budget.rounds + ' 轮')
+  if (typeof budget?.used === 'number') budgetParts.push('已用 ' + budget.used + ' 轮')
+  const budgetText = budgetParts.length > 0 ? budgetParts.join(' · ') : UNKNOWN
+  const statsParts: string[] = []
+  if (typeof stats?.submitted === 'number') statsParts.push('待验收 ' + stats.submitted)
+  if (typeof stats?.accepted === 'number') statsParts.push('已验收 ' + stats.accepted)
+  const statsText = statsParts.length > 0 ? statsParts.join(' · ') : UNKNOWN
   return (
     <section className="uni-energy" aria-label="算力与额度证据">
       <header className="uni-energy-head">
@@ -109,30 +118,9 @@ export function EnergyCard({
         <Row label="重置时间" value={quotaReset} />
         {!compact && (
           <>
-            <Row
-              label="轮次预算"
-              value={
-                typeof budget?.rounds === 'number'
-                  ? budget.rounds + ' 轮' +
-                    (typeof budget.used === 'number' ? ' · 已用 ' + budget.used : '')
-                  : UNKNOWN
-              }
-            />
-            <Row
-              label="历史耗时"
-              value={stats ? duration(stats.elapsedMs) : UNKNOWN}
-            />
-            <Row
-              label="验收统计"
-              value={
-                stats
-                  ? '待验收 ' +
-                    (stats.submitted ?? 0) +
-                    ' · 已验收 ' +
-                    (stats.accepted ?? 0)
-                  : UNKNOWN
-              }
-            />
+            <Row label="轮次预算" value={budgetText} />
+            <Row label="历史耗时" value={stats ? duration(stats.elapsedMs) : UNKNOWN} />
+            <Row label="验收统计" value={statsText} />
           </>
         )}
       </div>

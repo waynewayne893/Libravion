@@ -238,6 +238,21 @@ try {
     "    unknownCapsule: unknown ? capsule(unknown) : '',",
     "    runtimeRoutes: document.querySelectorAll('.uni-route.is-runtime').length,",
     "    layoutRoutes: document.querySelectorAll('.uni-route.is-layout').length,",
+    "    layoutAnimations: [...document.querySelectorAll('.uni-route.is-layout')].map(n => getComputedStyle(n).animationName),",
+    "    layoutFilters: [...document.querySelectorAll('.uni-route.is-layout')].map(n => getComputedStyle(n).filter),",
+    "    layoutActive: [...document.querySelectorAll('.uni-route.is-layout')].filter(n => n.classList.contains('is-active')).length,",
+    "    dispatched: (() => {",
+    "      const pod = document.querySelector('.uni-planet[data-phase=dispatched]');",
+    "      if (!pod) return null;",
+    "      const rim = pod.querySelector('.uni-pod-rim');",
+    "      const dot = pod.querySelector('.uni-pod-dot');",
+    "      const thread = rim ? getComputedStyle(rim, '::after') : null;",
+    "      return {",
+    "        thread: thread ? thread.animationName : '',",
+    "        threadOpacity: thread ? thread.opacity : '',",
+    "        dot: dot ? getComputedStyle(dot).animationName : '',",
+    "      };",
+    "    })(),",
     "    layoutHint: (() => {",
     "      for (const group of document.querySelectorAll('.react-flow__edge')) {",
     "        if (!group.querySelector('.uni-route.is-layout')) continue;",
@@ -259,6 +274,18 @@ try {
   assert.equal(space.runtimeRoutes, 1, 'the real dependency carries the run')
   assert.equal(space.layoutRoutes, 2, 'the other lines are layout lines')
   assert.equal(space.layoutHint, '仅布局示意，非执行依赖', 'a layout line says what it is')
+  assert.ok(space.layoutActive > 0, 'a layout line is active without carrying a run')
+  assert.ok(
+    space.layoutAnimations.every((name) => name === 'none'),
+    'a layout line never travels',
+  )
+  assert.ok(
+    space.layoutFilters.every((filter) => filter === 'none'),
+    'a layout line never glows',
+  )
+  assert.ok(space.dispatched, 'the run the host only registered is on the canvas')
+  assert.equal(space.dispatched.thread, 'none', 'a registered run does not travel yet')
+  assert.equal(space.dispatched.dot, 'none', 'a registered run does not breathe yet')
 
   // ---- the light of a running pod stays inside its band ------------------
   const spill = await evalJson([

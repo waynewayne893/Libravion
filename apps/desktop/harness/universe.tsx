@@ -277,7 +277,7 @@ const multiagentDocument: UniverseDocument = {
       planets: multiagentPlanets.map((planet) => ({ ...planet })),
       routes: [
         { id: 'route-1', sourcePlanetId: 'planet-1', targetPlanetId: 'planet-2', kind: 'dependency', label: '任务依赖' },
-        { id: 'route-2', sourcePlanetId: 'planet-2', targetPlanetId: 'planet-3', kind: 'handoff', label: '上下文交接' },
+        { id: 'route-2', sourcePlanetId: 'planet-4', targetPlanetId: 'planet-2', kind: 'handoff', label: '上下文交接' },
         { id: 'route-3', sourcePlanetId: 'planet-3', targetPlanetId: 'planet-4', kind: 'delivery', label: '成果引用' },
       ],
       viewport: { x: 0, y: 0, zoom: 1 },

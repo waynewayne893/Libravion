@@ -27,6 +27,7 @@ import {
   hasEnergyEvidence,
   isRuntimeRoute,
   podStatusLabel,
+  podSummary,
   readEnergyEvidence,
   roleMark,
   sortTraceEvents,
@@ -72,6 +73,19 @@ test('without an observation the view says only that the run is in flight', () =
   assert.equal(executionLabel({ status: 'running', phase: null }), '在途')
   assert.equal(executionLabel({ status: 'done' }), null)
   assert.equal(executionLabel({ status: 'submitted' }), null)
+})
+
+test('the card shows the newest event of its own instance', () => {
+  const summary = podSummary({
+    status: 'running',
+    goal: '复核一致性',
+    events: [
+      { label: '较早', state: 'running', seq: 11 },
+      { label: '最新', state: 'running', seq: 13 },
+      { label: '中间', state: 'running', seq: 12 },
+    ],
+  })
+  assert.equal(summary, '最新')
 })
 
 test('the trace says that the host did not report a field', () => {
@@ -198,6 +212,19 @@ test('the roles that lead still wear their mark', () => {
 })
 
 // ---- the light that travels along the rim ---------------------------------
+
+test('a layout line never carries the light of a run', () => {
+  const css = readFileSync(new URL('../src/universe/universe.css', import.meta.url), 'utf8')
+  const layout = css.match(/\n\.uni-route\.is-layout\s*\{[^}]*\}/)
+  assert.ok(layout, 'the layout line has a rule')
+  assert.match(layout[0], /animation:\s*none/, 'the layout line does not travel')
+  assert.match(layout[0], /filter:\s*none/, 'the layout line does not glow')
+  assert.doesNotMatch(
+    css,
+    /\n\.uni-route\.is-active\s*\{/,
+    'the light of an active route belongs to the real routes only',
+  )
+})
 
 test('the light of a running pod is cut to its band', () => {
   const css = readFileSync(new URL('../src/universe/universe.css', import.meta.url), 'utf8')

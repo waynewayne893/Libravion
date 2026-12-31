@@ -85,6 +85,7 @@ export function UniversePlanetNode({ data, selected }: NodeProps<UniverseFlowNod
       data-status={status}
       data-agent={planet.agent}
       data-planet={planet.id}
+      data-phase={phase ?? undefined}
     >
       <span className="uni-pod-rim" aria-hidden="true" />
       {mark && (
@@ -103,7 +104,7 @@ export function UniversePlanetNode({ data, selected }: NodeProps<UniverseFlowNod
             {roleLabel ? ' · ' + roleLabel : ''}
           </small>
         </span>
-        <span className="uni-pod-status" data-status={status}>
+        <span className="uni-pod-status" data-status={status} data-phase={phase ?? undefined}>
           <span className="uni-pod-dot" aria-hidden="true" />
           <span className="uni-pod-status-text">
             {podStatusLabel({ status: status as PodStatus, phase })}

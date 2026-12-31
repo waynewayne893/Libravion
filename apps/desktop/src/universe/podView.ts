@@ -11,7 +11,7 @@
 
 import { planetStatusLabels, type PlanetStatus, type RouteKind } from './model.ts'
 
-export type PodEvent = { label: string; state?: string | undefined }
+export type PodEvent = { label: string; state?: string | undefined; seq?: number | undefined }
 
 // What an instance that is bound to nothing says.
 export const UNBOUND_SUMMARY = '未绑定工作流节点'
@@ -209,10 +209,11 @@ export function podSummary(input: {
 }): string {
   const goal = input.goal?.trim() ?? ''
   if (input.status === 'unlinked') return goal || UNBOUND_SUMMARY
-  const events = input.events ?? []
-  const last = events.length > 0 ? events[events.length - 1] : undefined
-  if (last && last.label.trim() && !contradicts(input.status, last.state)) {
-    return last.label.trim()
+  // The host hands the events newest first; the sequence settles it.
+  const events = sortTraceEvents(input.events ?? [])
+  const latest = events.length > 0 ? events[0] : undefined
+  if (latest && latest.label && latest.label.trim() && !contradicts(input.status, latest.state)) {
+    return latest.label.trim()
   }
   return goal || UNBOUND_SUMMARY
 }
