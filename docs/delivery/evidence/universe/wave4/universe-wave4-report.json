@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-31T20:36:59.478Z",
+  "generatedAt": "2026-12-31T20:44:53.454Z",
   "engine": "Chromium headless (CDP); NOT WKWebView, NOT WebView2",
   "browser": "Chrome/159.0.8154.113",
   "node": "v24.24.0",
@@ -13,19 +13,25 @@
       "runningCapsule": "已派发等待响应",
       "unknownCapsule": "状态未知",
       "runtimeRoutes": 1,
-      "layoutRoutes": 2,
+      "layoutRoutes": 4,
       "layoutAnimations": [
+        "none",
+        "none",
         "none",
         "none"
       ],
       "layoutFilters": [
+        "none",
+        "none",
         "none",
         "none"
       ],
       "layoutActive": 0,
       "layoutMarkers": [
         "url(#uni-arrow-handoff-planned)",
-        "url(#uni-arrow-delivery-planned)"
+        "url(#uni-arrow-delivery-planned)",
+        "url(#uni-arrow-parallel-planned)",
+        "url(#uni-arrow-branch-planned)"
       ],
       "dispatched": {
         "thread": "none",

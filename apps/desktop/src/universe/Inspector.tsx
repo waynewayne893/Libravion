@@ -32,8 +32,10 @@ import {
   canReconcileResult,
   excerptSources,
   followUpLabel,
+  isStructuralRoute,
   lockLabel,
   lockedBranch,
+  parallelState,
   podStatusLabel,
   sortTraceEvents,
   traceFields,
@@ -549,6 +551,25 @@ export function Inspector({
             )}
             {followUp && (
               <p className="uni-detail-muted">补查待办：{followUpLabel(followUp)}</p>
+            )}
+            {route && isStructuralRoute(route.kind) && (
+              <section className="uni-detail-block uni-fork">
+                <h4>{route.kind === 'parallel' ? '并行分叉' : '人工分支'}</h4>
+                <p className="uni-detail-muted">
+                  {parallelState({
+                    sourceStatus: (statuses[route.sourcePlanetId] ?? 'unknown') as PodStatus,
+                    targetStatus: (statuses[route.targetPlanetId] ?? 'unknown') as PodStatus,
+                  }).text}
+                </p>
+                {parallelState({
+                  sourceStatus: (statuses[route.sourcePlanetId] ?? 'unknown') as PodStatus,
+                  targetStatus: (statuses[route.targetPlanetId] ?? 'unknown') as PodStatus,
+                }).held && (
+                  <p className="uni-detail-muted">
+                    其中一端仍持锁：不能当成空闲，也不能自动重发。
+                  </p>
+                )}
+              </section>
             )}
             {(status as PodStatus) === 'unknown' && canReconcile && (
               <section className="uni-detail-block uni-reconcile">

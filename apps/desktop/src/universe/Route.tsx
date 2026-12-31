@@ -8,7 +8,7 @@
 
 import { BaseEdge, EdgeLabelRenderer, getBezierPath, type Edge, type EdgeProps } from '@xyflow/react'
 import { ROUTE_KINDS, type RouteKind, type RouteStatus, type UniverseRoute } from './model.ts'
-import { LAYOUT_ROUTE_HINT } from './podView.ts'
+import { isStructuralRoute, LAYOUT_ROUTE_HINT } from './podView.ts'
 
 export type UniverseEdgeData = {
   route: UniverseRoute
@@ -145,6 +145,8 @@ export function UniverseRouteEdge(props: EdgeProps<UniverseFlowEdge>) {
   // A layout line says only where an instance stands: it stays quiet, and
   // it says so when the pointer rests on it.
   const runtime = props.data?.runtime ?? false
+  // A fork or a branch is a shape of the plan: it never carries a run.
+  const structural = kind === 'reference' ? false : isStructuralRoute(kind)
   // The head of a layout line is the head of a planned relation: it never
   // wears the colour of a running one.
   const markerStatus = runtime ? status : 'planned'
@@ -161,6 +163,7 @@ export function UniverseRouteEdge(props: EdgeProps<UniverseFlowEdge>) {
           className={
             'uni-route is-' + kind + ' is-' + status +
             (runtime ? ' is-runtime' : ' is-layout') +
+            (structural ? ' is-structural' : '') +
             (props.selected ? ' is-selected' : '') +
             (props.data?.dimmed ? ' is-dimmed' : '')
           }

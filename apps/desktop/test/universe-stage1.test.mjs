@@ -9,6 +9,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   branchOptions,
+  isStructuralRoute,
+  parallelState,
   excerptSources,
   followUpLabel,
   lockLabel,
@@ -77,6 +79,25 @@ test('a lock names the request and the attempt it holds', () => {
   assert.match(unknown, /请求未知/)
   assert.match(unknown, /尝试次数未知/)
   assert.equal(lockLabel(null), '')
+})
+
+test('a fork says where it stands', () => {
+  assert.deepEqual(
+    parallelState({ sourceStatus: 'done', targetStatus: 'done' }),
+    { text: '分叉已汇合', held: false, joined: true },
+  )
+  assert.deepEqual(
+    parallelState({ sourceStatus: 'running', targetStatus: 'running' }),
+    { text: '分叉进行中', held: false, joined: false },
+  )
+  assert.deepEqual(
+    parallelState({ sourceStatus: 'unknown', targetStatus: 'running' }),
+    { text: '分叉未汇合，其中一端仍持锁', held: true, joined: false },
+  )
+  assert.equal(isStructuralRoute('parallel'), true)
+  assert.equal(isStructuralRoute('branch'), true)
+  assert.equal(isStructuralRoute('dependency'), false, 'a dependency is not a shape of the plan')
+  assert.equal(isStructuralRoute('handoff'), false)
 })
 
 test('a pending follow-up says what it waits for', () => {

@@ -494,6 +494,31 @@ export function followUpLabel(followUp: FollowUpInfo | null | undefined): string
   return auditors ? question + ' · ' + auditors : question
 }
 
+/**
+ * The state of a parallel relation.
+ *
+ * A fork is a shape of the plan, not a run: it says where the work may
+ * split, never that it did. An end that nobody can read is still held.
+ */
+export function parallelState(input: {
+  sourceStatus: PodStatus
+  targetStatus: PodStatus
+}): { text: string; held: boolean; joined: boolean } {
+  const held = input.sourceStatus === 'unknown' || input.targetStatus === 'unknown'
+  const joined = input.sourceStatus === 'done' && input.targetStatus === 'done'
+  const text = joined
+    ? '分叉已汇合'
+    : held
+      ? '分叉未汇合，其中一端仍持锁'
+      : '分叉进行中'
+  return { text, held, joined }
+}
+
+/** Whether a relation is a shape of the plan rather than a dependency. */
+export function isStructuralRoute(kind: RouteKind): boolean {
+  return kind === 'parallel' || kind === 'branch'
+}
+
 // ---- the routes -----------------------------------------------------------
 
 
@@ -504,8 +529,13 @@ export function followUpLabel(followUp: FollowUpInfo | null | undefined): string
  * projected as planned, and only a relation that really is a dependency of
  * the bound workflow gets a state of its own. The view never invents a run.
  */
-export function isRuntimeRoute(status: RouteStatus): boolean {
-  return status !== 'planned'
+export function isRuntimeRoute(status: RouteStatus, kind?: RouteKind): boolean {
+  if (status === 'planned') return false
+  // Only a dependency and a gate can carry a run: the core draws them from
+  // the real dependencies of the bound workflow. A transfer, a fork or a
+  // branch never does, whatever the state of its far end.
+  if (kind === undefined) return true
+  return kind === 'dependency' || kind === 'gate'
 }
 
 // What a line that is only a layout says when the pointer rests on it.

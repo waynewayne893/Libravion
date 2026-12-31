@@ -14,6 +14,9 @@
 | `743113d` | 审批前的一次受限人工或独立复核 | Stage 1：补查待办文案、`followUp` 读取 |
 | `5d85f57` | 项目轮次与并发上限（Phase 5a） | 待 Stage 2 |
 | `f7ca39c` | Energy 分配证据与人工接棒建议（Phase 5b） | 待 Stage 2；Stage 1 已把 EnergyCard 的字段形状对齐到可选读取 |
+| `8167e0d` | 捕获已核验的协作结构、打开未指派草稿（Phase 6a） | 待 Stage 3：可执行星座卡片与导入核验 |
+| `654d683` | 跨项目共享脱敏方法与撤销（Phase 6b） | 待 Stage 3 |
+| `fc5a1bf` | 前端回归修复 32 个新控件的 WKWebView 键盘顺序（Phase 6d） | 核心线已自行补齐，前端不再代劳 |
 
 ## 已完成的阶段
 
@@ -26,6 +29,10 @@
 - `apps/desktop/harness/universe-stage1-check.mjs`：摘录区与来源芯片、撤销必须写原因、人工分支与锁定标记、持锁对账的三个入口、共享摘录与边界文案、`1280×800` 与 `800×560` 双窗口、控制台零报错零警告。
 - `apps/desktop/harness/universe.tsx` 的 `?multiagent=1` 合成场景覆盖本阶段全部视觉与交互态。
 
+## 硬约定：字段名不是可选的
+
+　　前端读的这几个字段是**宽 cast**（`TracedNode` / `DetailedPlanet`）：核心线改了名字或结构，前端不会编译报错，只会在界面上安静地变成「宿主未报告」。因此下面这张表里的字段名是硬约定，改名要同时改前端。
+
 ## 待核心线接线（前端已留好位置）
 
 | 前端读取的字段 | 位置 | 核心线需要投影什么 |
@@ -35,15 +42,16 @@
 | `NodeRun.publicationCount` | `Inspector` 成果摘录区 | 已在 `f7ca39c` 投影 ✓ |
 | `NodeRun.followUp`（sourceId/auditors/question） | `Inspector` 补查待办 | 已在 `f7ca39c` 的契约里，前端按可选字段读 |
 | 摘录发布（entryId/version/source/excerpt） | `Inspector` 摘录区、`SharedContext` 共享摘录 | 节点投影需要带出已发布摘录的条目、版本与来源 |
-| 人工分支（options/lockedId） | `Inspector` 人工分支区 | 节点投影需要带出可选项与当前锁定项 |
+| 人工分支（options/lockedId） | `Inspector` 人工分支区 | 节点投影需要带出可选项与当前锁定项。**选路本身只能在任务面板里由人完成**：前端展示选项与锁定项，只转发 `allowed` 里的回调 |
 | 持锁（requestId/attempt/since/reason） | `Inspector` 持锁对账区 | 节点投影需要带出仍占用的原请求 |
 | 项目预算与并发上限 | 顶栏 / `CommandCenter` | Stage 2：`Flow.projectBudget`（limits/usedAgentTurns/outstanding/unknown/blocked） |
+| 并行分叉与汇合 | `Route` / `Inspector` | Stage 1 已按两端状态显示分叉进度；核心线投影的 `relation()` 决定一条线是不是真实依赖 |
 | Energy 额度窗口与接棒排序 | `EnergyCard` / `CommandCenter` | Stage 2：五个产品的额度证据、主备排序、未知额度提示 |
 
 ## 给核心线的两条发现
 
 1. **焦点顺序**：核心线新提交里的 `src/workflow/ProjectBudget.tsx`、`Governance.tsx`、`NodeDetail.tsx`、`EnergyPanel.tsx`、`Run.tsx` 一共 12 个 `<button>` 没有声明 `tabIndex={0}`，`node --test test/keyboard-reach.test.mjs` 因此报「547 !== 561」。在 WKWebView 里这些按钮不在顺序焦点里。核心线可以用 `node scripts/ensure-focus-order.mjs`（仓库自带）一次性补齐——前端不越界修改 `src/workflow/`。
-2. **本分支不携带核心线的提交**：把 `f7ca39c` 合进来会让上面那条缺陷直接落到本分支（`src/workflow/` 属前端禁改区）。因此前端按「可选字段读取」对齐契约，等核心线补齐焦点声明后再合入，那时是一次无冲突的合并。
+2. **本分支不携带核心线的提交**：合入核心线会把 `src/workflow/` 与 `src-tauri/` 一并带进来（两者都属前端禁改区）。因此前端按「可选字段读取」对齐契约，并在视图层留了一层兜底：只有依赖与门禁能承载运行，其余连线（交接、传递、并行、分支）即使状态是 active 也不流光、不发光。核心线的 `relation()` 规则落地后，这一层兜底与它一致。
 
 ## 合入方式
 

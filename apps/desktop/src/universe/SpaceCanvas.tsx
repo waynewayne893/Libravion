@@ -210,7 +210,7 @@ function CanvasInner({
         const targetHandle = anchors ? anchors.target + '-target' : null
         // The core decides which relation carries the run: a line that only
         // shows where an instance stands is projected as planned.
-        const runtime = isRuntimeRoute(status)
+        const runtime = isRuntimeRoute(status, route.kind)
         const existing = byId.get(route.id)
         if (existing) {
           const sameData =

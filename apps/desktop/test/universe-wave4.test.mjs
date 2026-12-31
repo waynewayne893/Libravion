@@ -152,6 +152,13 @@ test('only a relation the core reports as running carries the run', () => {
   assert.equal(isRuntimeRoute('active'), true)
   assert.equal(isRuntimeRoute('done'), true)
   assert.equal(isRuntimeRoute('planned'), false, 'a planned relation carries no run')
+  // Only a dependency and a gate can carry a run.
+  assert.equal(isRuntimeRoute('active', 'dependency'), true)
+  assert.equal(isRuntimeRoute('active', 'gate'), true)
+  assert.equal(isRuntimeRoute('active', 'handoff'), false, 'a transfer is not a dependency')
+  assert.equal(isRuntimeRoute('active', 'delivery'), false)
+  assert.equal(isRuntimeRoute('active', 'parallel'), false, 'a fork never carries a run')
+  assert.equal(isRuntimeRoute('active', 'branch'), false)
   assert.equal(LAYOUT_ROUTE_HINT, '仅布局示意，非执行依赖')
 })
 

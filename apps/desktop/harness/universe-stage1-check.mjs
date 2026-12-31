@@ -326,6 +326,28 @@ try {
   assert.ok(lock.buttons.includes('手动继续'), 'the attempt can be continued by hand')
   await snap('03-stage1-locked-reconcile-dark-1280x800')
 
+  // ---- 4b. the fork and the branch of the plan ------------------------
+  const routes = await evalJson([
+    "(() => {",
+    "  const lines = [...document.querySelectorAll('.uni-route')];",
+    "  const kind = (name) => lines.filter(line => line.classList.contains('is-' + name));",
+    "  return {",
+    "    parallel: kind('parallel').filter(line => line.classList.contains('is-structural')).length,",
+    "    branch: kind('branch').filter(line => line.classList.contains('is-structural')).length,",
+    "    structuralRuntime: lines.filter(line => line.classList.contains('is-structural') && line.classList.contains('is-runtime')).length,",
+    "    structuralAnimations: lines.filter(line => line.classList.contains('is-structural')).map(line => getComputedStyle(line).animationName),",
+    "  };",
+    "})()",
+  ].join('\n'))
+  report.checks.routes = routes
+  assert.equal(routes.parallel, 1, 'the fork of the plan is drawn as a shape')
+  assert.equal(routes.branch, 1, 'the branch of the plan is drawn as a shape')
+  assert.equal(routes.structuralRuntime, 0, 'a shape of the plan never carries a run')
+  assert.ok(
+    routes.structuralAnimations.every((name) => name === 'none'),
+    'a shape of the plan never travels',
+  )
+
   // ---- 5. the shared excerpts of the project ----------------------------
   const command = await evalJson([
     "(() => {",
@@ -355,6 +377,15 @@ try {
   await evalJson([
     "(() => { document.documentElement.dataset.theme = 'light'; return true; })()",
   ].join('\n'))
+  await sleep(900)
+  const lightWide = await evalJson([
+    "(() => {",
+    "  const canvas = document.querySelector('.uni-canvas');",
+    "  return { canvas: canvas ? getComputedStyle(canvas).backgroundColor : '' };",
+    "})()",
+  ].join('\n'))
+  report.checks.lightWide = lightWide
+  assert.equal(lightWide.canvas, 'rgb(245, 247, 251)', 'the light theme is a clean drawing board at 1280x800')
   await setSize(800, 560)
   await sleep(1400)
   const compact = await evalJson([

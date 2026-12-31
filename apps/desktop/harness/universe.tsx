@@ -330,6 +330,8 @@ const multiagentDocument: UniverseDocument = {
         { id: 'route-1', sourcePlanetId: 'planet-1', targetPlanetId: 'planet-2', kind: 'dependency', label: '任务依赖' },
         { id: 'route-2', sourcePlanetId: 'planet-4', targetPlanetId: 'planet-2', kind: 'handoff', label: '上下文交接' },
         { id: 'route-3', sourcePlanetId: 'planet-3', targetPlanetId: 'planet-4', kind: 'delivery', label: '成果引用' },
+        { id: 'route-4', sourcePlanetId: 'planet-1', targetPlanetId: 'planet-3', kind: 'parallel', label: '并行分叉' },
+        { id: 'route-5', sourcePlanetId: 'planet-2', targetPlanetId: 'planet-3', kind: 'branch', label: '人工分支' },
       ],
       viewport: { x: 0, y: 0, zoom: 1 },
       workflow: { projectId: 1, flowId: 101 },
@@ -340,7 +342,7 @@ const multiagentDocument: UniverseDocument = {
     },
   ],
   activeSpaceId: 'space-1',
-  counters: { space: 0, planet: 4, route: 3 },
+  counters: { space: 0, planet: 4, route: 5 },
 }
 
 // A larger space, so the canvas can be read at 5, 20 and 50 instances.

@@ -2338,6 +2338,17 @@
   color: var(--lr-text-muted);
 }
 
+/* A fork or a branch: the shape of the plan, never a run. */
+.uni-route.is-structural {
+  stroke-dasharray: 8 4 2 4;
+  stroke-width: 1.6;
+  opacity: 0.62;
+}
+
+.uni-fork .uni-detail-muted {
+  margin-bottom: 2px;
+}
+
 /* The excerpt of an accepted result and the chips that trace it. */
 .uni-excerpt .uni-review-excerpt {
   border-color: var(--lr-color-brand-blue-soft-border);
