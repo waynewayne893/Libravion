@@ -156,7 +156,13 @@ const MULTIAGENT_DETAILS: Record<string, Record<string, unknown>> = {
         observedAt: 1767000000000,
         resetAt: 1767600000000,
       },
-      budget: { rounds: 12, used: 4 },
+      budget: {
+        limits: { maxAgentTurns: 2, parallel: 1 },
+        usedAgentTurns: 2,
+        outstanding: 1,
+        unknown: 0,
+        stalePreview: true,
+      },
       stats: { elapsedMs: 84200, accepted: 3, submitted: 1 },
       suggestion: {
         agent: 'codex',

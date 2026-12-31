@@ -406,6 +406,7 @@ try {
     "  const card = document.querySelector('.uni-energy');",
     "  const rows = card ? [...card.querySelectorAll('.uni-energy-row')].map(n => (n.innerText || '').replace(/\\s+/g, ' ').trim()) : [];",
     "  const suggest = document.querySelector('.uni-energy-suggest');",
+    "  const hint = document.querySelector('.uni-energy-hint');",
     "  const slots = card ? [...card.querySelectorAll('.uni-energy-slot')].map(n => (n.innerText || '').replace(/\\s+/g, ' ').trim()) : [];",
     "  const windows = card ? [...card.querySelectorAll('.uni-energy-windows .uni-chip')].map(n => (n.innerText || '').replace(/\\s+/g, ' ').trim()) : [];",
     "  const reconcile = document.querySelector('.uni-reconcile');",
@@ -413,6 +414,7 @@ try {
     "    card: Boolean(card),",
     "    rows,",
     "    suggest: suggest ? (suggest.innerText || '').replace(/\\s+/g, ' ').trim() : '',",
+    "    hint: hint ? (hint.innerText || '').replace(/\\s+/g, ' ').trim() : '',",
     "    slots,",
     "    windows,",
     "    reconcile: reconcile ? (reconcile.innerText || '').replace(/\\s+/g, ' ').trim() : '',",
@@ -425,6 +427,7 @@ try {
   assert.ok(energy.rows.some((row) => row.includes('额度原文')), 'the wording of the provider is there')
   assert.ok(energy.rows.some((row) => row.includes('重置时间')), 'the reset of the quota is there')
   assert.match(energy.suggest, /不会自动切换/, 'the suggestion says that nothing happens by itself')
+  assert.match(energy.hint, /需要重新预览/, 'a moved budget says the preview has to be made again')
   assert.equal(energy.slots.length, 5, 'the five products of the project are listed')
   assert.ok(energy.slots.some((slot) => slot.includes('已连接')), 'a product says whether it is connected')
   assert.ok(energy.slots.some((slot) => slot.includes('未就绪')), 'a product that is not ready says so')

@@ -329,6 +329,9 @@ export type EnergyQuota = {
 export type EnergyBudget = {
   rounds?: number | null | undefined
   used?: number | null | undefined
+  // Whether the budget moved since the last preview. A moved budget ends
+  // the old preview, even when the revision of the run did not change.
+  stalePreview?: boolean | null | undefined
 }
 
 // What the rounds of a project cost and how they were accepted.
@@ -591,6 +594,9 @@ export type BudgetInfo = {
   outstanding?: number | null
   unknown?: number | null
   blocked?: string | null
+  // Whether the budget moved since the last preview. A moved budget ends
+  // the old preview, even when the revision of the run did not change.
+  stalePreview?: boolean | null | undefined
 }
 
 /**
@@ -609,6 +615,17 @@ export function budgetSummary(budget: BudgetInfo | null | undefined): string {
   parts.push(rounds !== null ? '轮次 ' + (used !== null ? used + '/' + rounds : String(rounds)) : '轮次未报告')
   parts.push(parallel !== null ? '并发 ' + parallel : '并发未报告')
   return parts.join(' · ')
+}
+
+/**
+ * What the panel says when the budget moved and the old preview ended.
+ *
+ * The hint is gentle: the reader is not told that something is broken,
+ * only that the preview has to be made again.
+ */
+export function budgetPreviewHint(budget: BudgetInfo | null | undefined): string {
+  if (!budget || budget.stalePreview !== true) return ''
+  return '预算已变动：旧的预览作废，需要重新预览后再发送。'
 }
 
 /**

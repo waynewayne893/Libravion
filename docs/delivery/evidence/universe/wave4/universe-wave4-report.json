@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-31T21:23:44.812Z",
+  "generatedAt": "2026-12-31T21:32:10.695Z",
   "engine": "Chromium headless (CDP); NOT WKWebView, NOT WebView2",
   "browser": "Chrome/159.0.8154.113",
   "node": "v24.24.0",
@@ -91,11 +91,12 @@
         "额度来源 native/quota 观测",
         "观测时间 01:20:00",
         "重置时间 00:00:00",
-        "轮次预算 12 轮 · 已用 4 轮",
+        "轮次预算 轮次 2/2 · 并发 1",
         "历史耗时 1 分钟",
         "验收统计 待验收 1 · 已验收 3"
       ],
       "suggest": "建议接棒 Codex 当前 Provider 额度偏紧，建议改由 Codex 接棒复核。 这只是一条建议：不会自动切换，也不会发起计费调用。",
+      "hint": "预算已变动：旧的预览作废，需要重新预览后再发送。",
       "slots": [
         "Codex 已连接 · 模型 1 个 · 可取消 1 · 恢复 线程 Codex 订阅 · 剩余 62% · 重置 00:00:00",
         "Antigravity 已连接 · 模型 1 个 · 可取消 0 · 恢复 ACP Gemini Models · 剩余未知 · 重置未知",

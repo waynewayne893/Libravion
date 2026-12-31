@@ -9,6 +9,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   branchOptions,
+  budgetPreviewHint,
   budgetSummary,
   budgetWarning,
   isStructuralRoute,
@@ -165,6 +166,18 @@ test('the quota windows are listed one by one and never added up', () => {
   assert.match(unknown[0], /剩余未知/)
   assert.match(unknown[0], /重置未知/)
   assert.deepEqual(slotWindows(null), [])
+})
+
+test('a moved budget ends the old preview, gently', () => {
+  assert.equal(budgetPreviewHint(null), '')
+  assert.equal(budgetPreviewHint({ limits: { maxAgentTurns: 2, parallel: 1 } }), '')
+  const hint = budgetPreviewHint({
+    limits: { maxAgentTurns: 2, parallel: 1 },
+    usedAgentTurns: 2,
+    stalePreview: true,
+  })
+  assert.match(hint, /需要重新预览/)
+  assert.match(hint, /旧的预览作废/)
 })
 
 test('a shape that carries a session or a credential is refused', () => {

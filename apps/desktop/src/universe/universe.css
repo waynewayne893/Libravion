@@ -2313,6 +2313,14 @@
   margin-top: 3px;
 }
 
+/* A budget that moved: the old preview ended and has to be made again. */
+.uni-energy-hint {
+  margin: 2px 0 0;
+  font-size: var(--lr-type-10);
+  line-height: 15px;
+  color: var(--lr-status-warning-fg);
+}
+
 /* The suggestion to hand the work over. It is a note, never an action. */
 .uni-energy-suggest {
   padding: var(--lr-space-2);

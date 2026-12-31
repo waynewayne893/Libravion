@@ -9,11 +9,13 @@
 import { AGENT_DISPLAY_NAMES } from '../agentCapability.ts'
 import type { Agent } from '../workflow/contract.ts'
 import {
+  budgetPreviewHint,
+  budgetSummary,
   slotSummary,
   slotWindows,
   UNKNOWN,
   type EnergySlot,
-  type EnergyBudget,
+  type BudgetInfo,
   type EnergyEvidence,
   type EnergyQuota,
   type EnergyStats,
@@ -21,7 +23,6 @@ import {
 } from './podView.ts'
 
 export type {
-  EnergyBudget,
   EnergyEvidence,
   EnergyQuota,
   EnergyStats,
@@ -44,7 +45,7 @@ export type EnergyCardProps = {
   // The capability, when it is not the one the agent has by default.
   capability?: string | null | undefined
   quota?: EnergyQuota | null | undefined
-  budget?: EnergyBudget | null | undefined
+  budget?: BudgetInfo | null | undefined
   stats?: EnergyStats | null | undefined
   // A suggestion to hand the work over. It is a note, never an action.
   suggestion?: EnergySuggestion | null | undefined
@@ -99,10 +100,6 @@ export function EnergyCard({
   const quotaSeen = quota?.observedAt ? moment(quota.observedAt) : UNKNOWN
   const quotaReset = quota?.resetAt ? moment(quota.resetAt) : UNKNOWN
   // A number the host did not report is never counted as zero.
-  const budgetParts: string[] = []
-  if (typeof budget?.rounds === 'number') budgetParts.push(budget.rounds + ' 轮')
-  if (typeof budget?.used === 'number') budgetParts.push('已用 ' + budget.used + ' 轮')
-  const budgetText = budgetParts.length > 0 ? budgetParts.join(' · ') : UNKNOWN
   const statsParts: string[] = []
   if (typeof stats?.submitted === 'number') statsParts.push('待验收 ' + stats.submitted)
   if (typeof stats?.accepted === 'number') statsParts.push('已验收 ' + stats.accepted)
@@ -124,7 +121,10 @@ export function EnergyCard({
         <Row label="重置时间" value={quotaReset} />
         {!compact && (
           <>
-            <Row label="轮次预算" value={budgetText} />
+            <Row label="轮次预算" value={budgetSummary(budget)} />
+            {budgetPreviewHint(budget) && (
+              <p className="uni-energy-hint">{budgetPreviewHint(budget)}</p>
+            )}
             <Row label="历史耗时" value={stats ? duration(stats.elapsedMs) : UNKNOWN} />
             <Row label="验收统计" value={statsText} />
           </>

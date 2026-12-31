@@ -8,12 +8,13 @@ import { useState } from 'react'
 import { routeStatusLabels } from './model.ts'
 import { EnergyCard } from './EnergyCard.tsx'
 import {
+  budgetPreviewHint,
   budgetSummary,
   budgetWarning,
   hasEnergyEvidence,
   podStatusLabel,
   readEnergyEvidence,
-  type BudgetInfo,
+
   type PodStatus,
 } from './podView.ts'
 import { AGENT_DISPLAY_NAMES } from '../agentCapability.ts'
@@ -129,15 +130,6 @@ export function CommandCenter({
   // The goal was handed over. The panel says so for a moment, without a
   // banner under the bar.
   const [sent, setSent] = useState(false)
-  // The budget of the project, when the host reported one.
-  const budgetEntry = Object.entries(nodes).find(([, node]) =>
-    Boolean((node as { budget?: BudgetInfo | null }).budget),
-  )
-  const budget = budgetEntry
-    ? ((budgetEntry[1] as { budget?: BudgetInfo | null }).budget ?? null)
-    : null
-  const budgetLine = budgetSummary(budget)
-  const budgetNote = budgetWarning(budget)
   // The energy evidence of the space, when the host reported any of it.
   const energyEntry = Object.entries(nodes).find(([, node]) =>
     hasEnergyEvidence(readEnergyEvidence(node)),
@@ -146,6 +138,10 @@ export function CommandCenter({
   const energyAgent = energyEntry
     ? space.planets.find((planet) => planet.id === energyEntry[0])?.agent ?? null
     : null
+  // The budget of the project, when the host reported one.
+  const budget = energy?.budget ?? null
+  const budgetLine = budgetSummary(budget)
+  const budgetNote = budgetWarning(budget)
   const groups = groupCommandCenterItems(items)
   const sections = [
     { key: 'attention' as const, list: groups.attention },
@@ -166,6 +162,9 @@ export function CommandCenter({
           <div className="uni-cc-budget">
             <span className="uni-cc-budget-line">{budgetLine}</span>
             {budgetNote && <p className="uni-cc-note">{budgetNote}</p>}
+            {budgetPreviewHint(budget) && (
+              <p className="uni-energy-hint">{budgetPreviewHint(budget)}</p>
+            )}
           </div>
         )}
         {energy && (
