@@ -19,6 +19,7 @@
 | `4707b78` | 交接需要完整目的地才可建议或预览 | 前端只展示，不发起交接 |
 | `fc5a1bf` | 前端回归修复 32 个新控件的 WKWebView 键盘顺序（Phase 6d） | 核心线已自行补齐，前端不再代劳 |
 | `a03661f` | 运行中但没有执行观测的实例投影为 unknown：登记一个请求不等于模型已启动 | 本轮：视图据此区分「在途 · 未观测」与「状态未知」，画布、驾驶舱、指挥中心三处措辞一致 |
+| `2fa191f`–`08eee80` | Energy 反例回归（6e）、桌面与性能基准（6f–6h）、回执与登记一致性（6i）、异常退出与并发（6j）、目的地校验（6k）、隔离验收（6l–6m） | Stage 2 的能量槽位已按 `workflow/energy.ts` 的 `EnergySlot` / `Sample` 形状对齐；核心线尚未把这些字段挂到 Universe 投影上，见下方 A 类 |
 
 ## 已完成的阶段
 
@@ -34,6 +35,7 @@
 - `apps/desktop/harness/universe.tsx` 的 `?multiagent=1` 合成场景覆盖本阶段全部视觉与交互态；新增 `?unreported=1`：宿主没有报告这个节点，实例停在「状态未知」。
 - `apps/desktop/test/universe-wave4.test.mjs` 新增一项判别：运行中但无执行观测 → 「在途 · 未观测」；宿主没报告节点 → 「状态未知」；节点不在运行 → 「状态未知」；有执行观测 → 执行观测先说。
 - `apps/desktop/harness/universe-wave4-check.mjs` 第 6 步：在 `?multiagent=1&unreported=1` 下断言画布胶囊与驾驶舱头部同为「状态未知」，留 `05-wave4-unreported-node-dark-1280x800.png` 作证。
+- `apps/desktop/test/universe-contract-alignment.test.mjs`（6 项）：读取核心线已提交的 `workflowProjection.ts`、`adapters/workflow.ts` 与 `workflow/contract.ts`，钉住视图依赖的字段名、动作名、状态名与执行阶段名。核心线一改名即报错，前端不用等截图才发现界面空了。
 
 ## 逐项对齐（Stage 4 审计，核心线 `3c3a3b2`）
 
@@ -59,20 +61,42 @@
 
 　　「未观测」需要正面证据：宿主必须确实没有报告执行观测（`execution` 缺席），视图不会只凭「阶段不认识」就断言未观测。这样这条保证落在视图自己的代码里，不依赖核心线的投影规则替它兜底。
 
-## 待核心线接线（前端已留好位置）
+　　这些约定现在由 `apps/desktop/test/universe-contract-alignment.test.mjs` 守住：它读取核心线已提交的类型，字段一改名就报错，而不是等截图才发现界面空了。
 
-| 前端读取的字段 | 位置 | 核心线需要投影什么 |
+## 待核心线接线（逐字段，核自核心线 `08eee80` 的已提交类型）
+
+　　下面三张表按「核心线已经有什么」分层。**A 类是接线就能通的**：契约已经写好，核心线只差把字段挂到投影上，前端零改动。**B 类要核心线先定契约**，前端已按可选字段留好位置，缺字段时写「宿主未报告」。**C 类前端已经就绪**，只等真实数据。
+
+### A · 契约已有，投影未带（核心线加字段即可）
+
+| 前端读取的位置 | 前端读法 | 核心线已有的契约 | 投影现状（`08eee80`） |
+| --- | --- | --- | --- |
+| `Inspector` 成果摘录区 | `node.publicationCount` | `NodeRun.publicationCount?: number` | `WorkflowNodeProjection` 未带 |
+| `Inspector` 补查待办 | `node.followUp` | `NodeRun.followUp?: { sourceId, auditors }` | `WorkflowNodeProjection` 未带（`question` 契约里还没有，前端按可选读） |
+| `EnergyCard` 算力证据 | `details[planetId].energy` | `workflow/energy.ts` 的 `EnergyFrame` / `EnergySlot` / `Sample` | `PlanetDetails` 没有 energy 位 |
+| `CommandCenter` 预算胶囊 | `node.budget` | `Flow.projectBudget`（`limits` / `usedAgentTurns` / `outstanding` / `unknown` / `blocked`） | `UniverseProjection` 没有预算位；`hostWorkflow.ts` 的 `view()` 也没返回 |
+| Universe 顶栏提示 | `projection.note` | `Flow.budgetUnavailable`、`Flow.requirementsUnavailable` | `hostWorkflow.ts` 的 note 链只覆盖 `executionUnavailable` 与 `publicationsUnavailable` |
+
+　　读法一栏是前端实际的取法（宽 cast）：核心线把字段挂到节点投影或详情上，界面立刻有真实数据；不挂，界面写「宿主未报告」，不会空、也不会编。
+
+### B · 契约尚无，核心线需先定形状
+
+| 前端读取的位置 | 前端期望的形状 | 备注 |
 | --- | --- | --- |
-| `NodeRun.execution`（instanceId/runtimeId/model/protocol/phase/registeredAt/settledAt） | `Inspector` 追溯行、`Planet` 胶囊 | 已在 `f7ca39c` 投影 ✓ |
-| `NodeRun.attempt` / `requestId` | `Inspector` 追溯行 | 已在 `f7ca39c` 投影 ✓ |
-| `NodeRun.publicationCount` | `Inspector` 成果摘录区 | 已在 `f7ca39c` 投影 ✓ |
-| `NodeRun.followUp`（sourceId/auditors/question） | `Inspector` 补查待办 | 已在 `f7ca39c` 的契约里，前端按可选字段读 |
-| 摘录发布（entryId/version/source/excerpt） | `Inspector` 摘录区、`SharedContext` 共享摘录 | 节点投影需要带出已发布摘录的条目、版本与来源 |
-| 人工分支（options/lockedId） | `Inspector` 人工分支区 | 节点投影需要带出可选项与当前锁定项。**选路本身只能在任务面板里由人完成**：前端展示选项与锁定项，只转发 `allowed` 里的回调 |
-| 持锁（requestId/attempt/since/reason） | `Inspector` 持锁对账区 | 节点投影需要带出仍占用的原请求 |
-| 项目预算与并发上限 | 顶栏 / `CommandCenter` | Stage 2：`Flow.projectBudget`（limits/usedAgentTurns/outstanding/unknown/blocked） |
-| 并行分叉与汇合 | `Route` / `Inspector` | Stage 1 已按两端状态显示分叉进度；核心线投影的 `relation()` 决定一条线是不是真实依赖 |
-| Energy 额度窗口与接棒排序 | `EnergyCard` / `CommandCenter` | Stage 2：五个产品的额度证据、主备排序、未知额度提示 |
+| `Inspector` 摘录区、`SharedContext` 共享摘录 | `publication { count, entryId, version, stamp, source, excerpt }` | 条目字段与核心线 `NoteOption { id, version, stamp, category, source, body, extract }` 对齐即可 |
+| `Inspector` 人工分支区 | `branch { routeId, options[{ id, label, locked }], lockedId }` | **选路本身只能在任务面板里由人完成**：前端只展示选项与锁定项，只转发 `allowed` 里的回调 |
+| `Inspector` 持锁对账区 | `lock { requestId, attempt, since, reason }` | 崩溃或重启后仍占用的原请求 |
+| `EnergyCard` 预算预览失效提示 | `budget.stalePreview` | 也可由核心线用 `ProjectBudget.revision` 让视图自行判断新旧 |
+
+### C · 前端已就绪，只等真实数据
+
+| 能力 | 前端做法 | 核心线现状 |
+| --- | --- | --- |
+| 执行身份与追溯 | `execution` / `attempt` / `requestId` / `sessionId` | 已投影 ✓ |
+| 真实路线与布局线 | `relation()` 决定一条线是不是真实依赖，视图再按类型兜底 | 已投影 ✓ |
+| 并行分叉与汇合 | 按两端状态显示分叉进度与「一端仍持锁」 | 已投影 ✓ |
+| 在途但未观测 | 节点态 `running` 且宿主没有报告执行观测 → 「在途 · 未观测」 | `a03661f` 的投影规则 ✓ |
+| 能量槽位与额度窗口 | 五个产品逐条列出，绝不相加，未测量写「剩余未知」 | `workflow/energy.ts` 有形状，Universe 视图还没接到（A 类） |
 
 ## 给核心线的两条发现
 

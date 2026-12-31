@@ -1,0 +1,155 @@
+// The alignment between the Universe views and the host projection.
+//
+// The views read the host through wide casts: when the host renames a
+// field, nothing breaks — the interface quietly turns into "the host did
+// not report it", and only a screenshot shows the loss. These checks read
+// the committed host types and fail loudly when a name the view depends on
+// has moved, so the fix lands in the view instead of in a silent diff.
+//
+// The host owns these files. This test only reads them.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import path from 'node:path'
+
+const src = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src')
+
+function read(relative) {
+  try {
+    return readFileSync(path.join(src, relative), 'utf8')
+  } catch {
+    assert.fail('the host file ' + relative + ' is gone: the view contract has to follow it')
+  }
+}
+
+// The declaration of one exported type: a block type up to its closing
+// brace, a union type up to the end of its line.
+function declaration(source, name) {
+  const marker = 'export type ' + name + ' ='
+  const start = source.indexOf(marker)
+  if (start < 0) return null
+  const lineEnd = source.indexOf('\n', start)
+  const line = source.slice(start, lineEnd < 0 ? source.length : lineEnd)
+  if (!line.includes('{')) return line
+  const end = source.indexOf('\n}', start)
+  return end < 0 ? null : source.slice(start, end)
+}
+
+// The declaration of one exported map.
+function map(source, name) {
+  const start = source.indexOf('export const ' + name)
+  if (start < 0) return null
+  const end = source.indexOf('\n}', start)
+  return end < 0 ? null : source.slice(start, end)
+}
+
+function assertFields(source, name, fields) {
+  const body = declaration(source, name)
+  assert.ok(body, 'the host type ' + name + ' is gone')
+  for (const field of fields) {
+    assert.match(
+      body,
+      new RegExp('(^|[\\s{;])' + field + '\\??\\s*:'),
+      'the host type ' + name + ' no longer carries the field "' + field + '" the view reads',
+    )
+  }
+}
+
+function assertKeys(body, name, keys) {
+  assert.ok(body, 'the host map ' + name + ' is gone')
+  for (const key of keys) {
+    assert.match(
+      body,
+      new RegExp('(^|[\\s{;])' + key + '\\s*:'),
+      'the host map ' + name + ' no longer carries the key "' + key + '" the view reads',
+    )
+  }
+}
+
+function assertValues(source, name, values) {
+  const body = declaration(source, name)
+  assert.ok(body, 'the host type ' + name + ' is gone')
+  for (const value of values) {
+    assert.ok(
+      body.includes("'" + value + "'"),
+      'the host type ' + name + ' no longer names "' + value + '"',
+    )
+  }
+}
+
+test('the node projection still carries the fields the card and the cockpit read', () => {
+  const source = read('universe/adapters/workflowProjection.ts')
+  assertFields(source, 'WorkflowNodeProjection', [
+    'agent', 'id', 'title', 'kind', 'state', 'detail',
+    'sessionId', 'handoffNodeId', 'attempt', 'requestId', 'execution',
+  ])
+})
+
+test('the details of an instance still carry the fields the cockpit reads', () => {
+  const source = read('universe/adapters/workflow.ts')
+  assertFields(source, 'PlanetDetails', [
+    'inputs', 'outputs', 'events', 'allowed', 'tools', 'quota',
+  ])
+  assertFields(source, 'UniverseProjection', [
+    'mode', 'observed', 'planets', 'routes', 'note',
+    'context', 'choices', 'nodes', 'details', 'controls',
+  ])
+})
+
+test('the buttons still speak the actions the host names', () => {
+  const source = read('universe/adapters/workflow.ts')
+  assertKeys(map(source, 'nodeActionLabels'), 'nodeActionLabels', [
+    'complete', 'accept', 'approve', 'revoke', 'reject', 'retry',
+    'rework', 'assign', 'correct', 'stop', 'dispatch', 'reconcile',
+  ])
+  assertKeys(map(source, 'flowControlLabels'), 'flowControlLabels', [
+    'start', 'pause', 'resume', 'stop', 'delete',
+  ])
+})
+
+test('the workflow contract still names the states the view reads', () => {
+  const source = read('workflow/contract.ts')
+  assertValues(source, 'NodeState', [
+    'pending', 'running', 'submitted', 'waiting', 'done', 'failed', 'blocked', 'unknown', 'stopped',
+  ])
+  assertValues(source, 'NodeKind', ['human', 'approval', 'agent', 'checkpoint'])
+  assertValues(source, 'RunState', [
+    'draft', 'active', 'paused', 'stopping', 'stopped', 'done', 'failed', 'unknown',
+  ])
+  assertValues(source, 'Action', [
+    'complete', 'accept', 'approve', 'revoke', 'reject', 'retry',
+    'rework', 'assign', 'correct', 'dispatch', 'reconcile', 'stop',
+  ])
+})
+
+test('the run the host reports still carries the fields the view reads', () => {
+  const source = read('workflow/contract.ts')
+  assertFields(source, 'NodeRun', [
+    'followUp', 'publicationCount', 'execution', 'id', 'state', 'detail',
+    'attempt', 'result', 'evidence', 'sessionId', 'requestId', 'allowed',
+  ])
+  assertFields(source, 'Flow', [
+    'projectBudget', 'budgetUnavailable', 'requirementsUnavailable',
+    'executionUnavailable', 'publicationsUnavailable',
+    'definition', 'nodes', 'events', 'usedAgentTurns', 'expiresAt', 'controls',
+  ])
+  assertFields(source, 'ProjectBudget', [
+    'projectId', 'revision', 'updatedAt', 'stamp', 'limits',
+    'usedAgentTurns', 'outstanding', 'unknown', 'blocked',
+  ])
+  assertFields(source, 'ProjectLimits', ['maxAgentTurns', 'parallel'])
+  assertFields(source, 'Destination', ['runtimeId', 'model', 'effort', 'catalogEpoch'])
+})
+
+test('the execution the host reports still names its phases', () => {
+  const source = read('workflow/contract.ts')
+  const body = declaration(source, 'Execution')
+  assert.ok(body, 'the host type Execution is gone')
+  for (const phase of ['dispatched', 'running', 'submitted', 'accepted', 'failed', 'unknown', 'stopped']) {
+    assert.ok(
+      body.includes("'" + phase + "'"),
+      'the host no longer names the execution phase "' + phase + '"',
+    )
+  }
+})
