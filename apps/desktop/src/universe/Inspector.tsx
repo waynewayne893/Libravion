@@ -411,7 +411,9 @@ export function Inspector({
                 <p className="uni-detail-muted">
                   {awaitingReview
                     ? '这个成果的动作在下面的验收区。'
-                    : '宿主没有开放这个节点的操作。'}
+                    : !detail
+                      ? '宿主没有报告这个节点，所以没有可做的动作。'
+                      : '宿主没有开放这个节点的操作。'}
                 </p>
               )}
             </section>

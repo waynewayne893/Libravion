@@ -181,6 +181,25 @@ const withSession = {
   },
 }
 
+test('a node the host never reported does not say the host closed it', async () => {
+  const root = await renderInspector({ statuses: { 'planet-1': 'running' }, details: {} })
+  assert.match(
+    textOf(root),
+    /宿主没有报告这个节点/,
+    'the panel says the node was not reported, not that it was closed',
+  )
+})
+
+test('a node the host reported without actions says the host allowed none', async () => {
+  const root = await renderInspector({
+    statuses: { 'planet-1': 'running' },
+    details: {
+      'planet-1': { inputs: [], outputs: [], events: [], allowed: [] },
+    },
+  })
+  assert.match(textOf(root), /宿主没有开放这个节点的操作/)
+})
+
 test('a session with no entry point says there is no entry point', async () => {
   const root = await renderInspector({ nodes: withSession })
   const button = buttonByText(root, '打开会话')
