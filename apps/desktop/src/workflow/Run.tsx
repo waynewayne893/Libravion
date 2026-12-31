@@ -7,6 +7,7 @@ import type { Mutation } from './host'
 import { agentName, limits, reference } from './model'
 import { Evidence, NodeDetail } from './NodeDetail'
 import { NodePicker, Stamp, Status } from './Parts'
+import { BudgetPanel } from './ProjectBudget'
 import { TopologyGraph } from './TopologyGraph'
 import { useRun, type RunProps } from './useRun'
 
@@ -147,6 +148,9 @@ export function Run(props: RunProps & Edit & { selectedNode?: string | undefined
         <small>Agent 并发上限 {policy.parallel} · 每节点重试上限 {policy.maxRetries} · 最多 {policy.maxDepth} 层
           {' · '}{flow.expiresAt === null ? '时限 ' + policy.ttlMinutes + ' 分钟' : <>截止 <Stamp time={flow.expiresAt} /></>}</small>
         {flow.suspended && <p className="wf-note" role="status">已暂停所有项目的工作流派发。请从「活动」核对在途请求，再解除全局暂停。</p>}
+        {flow.budgetUnavailable && <p className="wf-error" role="alert">项目预算无法核对，已阻止派发。仍可停止和核对请求。</p>}
+        <BudgetPanel key={'budget-' + flow.projectId} projectId={flow.projectId} disabled={disabled}
+          snapshot={flow.projectBudget} onChange={() => { void refresh() }} />
         <Controls key={flow.revision} allowDelete={!props.onMap} flow={flow} disabled={disabled} change={change} onEdit={props.onEdit} />
       </div>
       <div className="wf-line" role="group" aria-label="节点视图切换">

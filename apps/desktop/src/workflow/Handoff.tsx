@@ -45,6 +45,7 @@ function Review({ flow, node, session, send }: Pick<Props, 'flow' | 'node' | 'se
     try {
       setReviewed(false)
       const next = await preview(flow.projectId, reference(flow), node.id, session.id, session.agent, session.target)
+      if (next.projectBudget?.stamp !== flow.projectBudget?.stamp) throw new Error('Project budget changed')
       if (!!next.reviewInputs !== needsReview || !!next.sharedAgentInput !== sharedAgentInput(flow.definition.nodes, node)) throw new Error('Mismatched source review')
       setResult(next)
     } catch (e) {
@@ -72,6 +73,8 @@ function Review({ flow, node, session, send }: Pick<Props, 'flow' | 'node' | 'se
   return <div className="wf-note wf-stack">
     <strong>发送全文 · {agentName(result.agent)} · {session.title}（{result.sessionId}）</strong>
     {session.target && <span>模型 · {session.target.model}{session.target.effort && ' · ' + session.target.effort}</span>}
+    {result.projectBudget?.limits && <small>本轮将占用项目第 {result.projectBudget.usedAgentTurns + 1} / {result.projectBudget.limits.maxAgentTurns} 轮。
+      登记后即计入用量，失败和未知不返还。</small>}
     <pre className="wf-text" dir="auto">{result.prompt}</pre>
     <small>请在 5 分钟内确认。目标会话可能已有历史记录，本轮可能消耗账户额度。</small>
     {result.sharedAgentInput && <p>该复算与另一方共用上游 Agent 的资料。共同结论不能算两份独立证据。</p>}
@@ -119,7 +122,7 @@ export function Handoff({ flow, node, sessions, send, disabled }: Props) {
     </label>
     {hint && <small>{hint}</small>}
     {target?.available && !disabled && !exhausted
-      ? <Review key={JSON.stringify([flow.revision, node.id, target.agent, target.id, target.title, target.target])}
+      ? <Review key={JSON.stringify([flow.revision, flow.projectBudget?.stamp, node.id, target.agent, target.id, target.title, target.target])}
           flow={flow} node={node} session={target} send={send} />
       : <button tabIndex={0} type="button" disabled>预览交接内容</button>}
   </div>

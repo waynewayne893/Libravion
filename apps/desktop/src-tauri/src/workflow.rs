@@ -1,5 +1,6 @@
 //! Project-scoped workflows. Only an explicit send through provider_driver
 //! may consume a one-use preview. No timer or restore path sends messages.
+mod budget;
 mod dependencies;
 mod dispatch;
 mod editing;
@@ -55,6 +56,8 @@ fn execute(
     let value = match command {
         List {} => ledger::list(&tx, project)?,
         Queue {} => queue::read(&tx, project, now)?,
+        ProjectBudget {} => serde_json::to_value(budget::read(&tx, project)?)?,
+        SetBudget { stamp, change } => budget::change(&tx, project, &stamp, change, now)?,
         ReadNote { item } => {
             let (rendered, links) = crate::project_context::node_inputs::inputs(
                 store,

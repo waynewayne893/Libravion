@@ -203,6 +203,7 @@ impl Flow {
         stamp: &str,
         now: i64,
     ) -> Result<Value> {
+        let budget = super::budget::read(db, self.project)?;
         let node = &self.data.nodes[index].id;
         if db.query_row("SELECT EXISTS(SELECT 1 FROM workflow_attempts WHERE agent=? AND session=? AND settled IS NULL)",
           params![json!(agent).as_str(),session],|r|r.get::<_,bool>(0))? {return Err(UNAVAILABLE.into())}
@@ -216,11 +217,15 @@ impl Flow {
             agent,
             prompt,
             stamp,
+            budget.preview_scope()?,
         ))?;
         let digest = hash((&nonce, &proof))?;
         db.execute("INSERT OR REPLACE INTO workflow_previews(flow,node,digest,issued,stamp) VALUES (?,?,?,?,?)",
             params![self.id,node,digest,now,proof])?;
         let mut view = json!({"prompt":prompt,"digest":digest,"agent":agent,"sessionId":session});
+        if budget.configured() {
+            view["projectBudget"] = serde_json::to_value(&budget)?;
+        }
         if self.requires_review(index) {
             view["reviewInputs"] = json!(true);
         }
@@ -239,6 +244,7 @@ pub(crate) struct Ticket {
     pub request: String,
     acp_reserved: Option<String>,
     reviewed_until: i64,
+    budget_policy: String,
     spec: String,
 }
 
@@ -249,6 +255,7 @@ impl Ticket {
     pub(super) fn active(&self, db: &Store, now: i64) -> Result<Flow> {
         super::interlock::open(&db.0)?;
         ledger::selected(&db.0, self.project)?;
+        super::budget::read(&db.0, self.project)?.check_registered(&self.budget_policy)?;
         let f = Flow::load(&db.0, self.project, self.flow)?;
         let n = f.data.nodes.get(self.index).ok_or(CHANGED)?;
         let spec = &f.data.definition.nodes[self.index];
@@ -288,6 +295,7 @@ pub(super) fn reserve(
     super::interlock::open(&tx)?;
     let project = binding.project_id;
     ledger::selected(&tx, project)?;
+    let budget = super::budget::read(&tx, project)?;
     let mut flow = Flow::current(&tx, project, binding.flow, now)?;
     flow.expire(now);
     let i = flow.index(&binding.node_id)?;
@@ -324,6 +332,7 @@ pub(super) fn reserve(
         agent,
         &prompt,
         &stamp,
+        budget.preview_scope()?,
     ))?;
     let issued: i64 = tx.query_row("DELETE FROM workflow_previews
         WHERE flow=? AND node=? AND digest=? AND stamp=? AND issued>? AND issued<=? RETURNING issued",
@@ -379,8 +388,10 @@ pub(super) fn reserve(
     flow.advance(&tx)?;
     flow.save(&tx, now)?;
     let spec = hash(&flow.data.definition.nodes[i])?;
+    let budget_policy = budget.policy_scope()?;
     tx.commit()?;
     Ok(Ticket {
+        budget_policy,
         project,
         flow: flow.id,
         index: i,

@@ -97,6 +97,9 @@ pub(super) fn serve(
                 assert_eq!(flow["nodes"][0]["execution"]["protocol"], "app-server");
                 assert_eq!(flow["nodes"][2]["execution"]["protocol"], "acp");
                 assert_eq!(flow["nodes"][2]["publicationCount"], 1);
+                assert_eq!(flow["projectBudget"]["usedAgentTurns"], 2);
+                assert_eq!(flow["projectBudget"]["outstanding"], 0);
+                assert_eq!(flow["projectBudget"]["limits"]["maxAgentTurns"], 2);
                 let notes = read(json!({"op":"projectNotes","query":"","offset":0}))?;
                 assert_eq!(notes["items"].as_array().unwrap().len(), 1);
                 assert_eq!(notes["items"][0]["source"], "已验收工作流摘录");
@@ -126,6 +129,8 @@ pub(super) fn serve(
                             | "handoff"
                             | "publish"
                             | "followUp"
+                            | "projectBudget"
+                            | "setBudget"
                             | "projectNotes"
                             | "readNote"
                     )

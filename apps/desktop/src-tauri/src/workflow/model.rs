@@ -225,6 +225,11 @@ pub(crate) struct Binding {
 pub(crate) enum Command {
     List {},
     Queue {},
+    ProjectBudget {},
+    SetBudget {
+        stamp: String,
+        change: super::budget::Change,
+    },
     ReadNote {
         item: crate::project_context::node_inputs::Pick,
     },

@@ -115,6 +115,7 @@ async function deliver(index) {
   await waitFor(() => labelSelect('交接到本项目会话', choice.id), 'pick ' + choice.agent)
   await click('预览交接内容')
   await until('dialog pre')
+  await visibleText('本轮将占用项目第 ' + (index + 1) + ' / 2 轮')
   const prompt = await js('document.querySelector("dialog pre").innerText')
   assert.match(prompt, /17.*24/)
   assert.doesNotMatch(prompt, /未获准转交|PRIVATE/)
@@ -144,6 +145,17 @@ async function exercise() {
   await assertFit()
   await capture('01-review')
   await click('保存草稿')
+  assert.equal(await js('document.querySelectorAll(\'dialog button[aria-expanded]\').length > 0 && ' +
+    '[...document.querySelectorAll("dialog button")].filter(b => b.textContent.trim() === "项目工作流预算").length'), 1)
+  await click('项目工作流预算', 'dialog button')
+  await fill('dialog input[aria-label="项目累计轮次上限"]', '2')
+  await click('核对新上限')
+  await visibleText('累计最多 2 轮')
+  await click('确认项目预算')
+  await visibleText('项目预算已更新')
+  await assertFit()
+  await capture('01b-project-budget')
+  await click('收起项目预算')
   await click('按任务新建空间')
   await until('[data-planet][data-agent=codex]')
   await click('开始', '.universe-inspector button')
@@ -205,6 +217,7 @@ async function exercise() {
     assert.equal(await exists('dialog button', '需要补查'), false)
   }
   await fill('dialog textarea[aria-label^="审批意见"]', '核对原始值、交接范围与复核算式。')
+  await visibleText('项目累计轮次已达上限')
   await click('批准', 'dialog button')
   await visibleText(followUp ? '已完成 6 / 6' : '已完成 4 / 4')
   await assertFit()
@@ -239,6 +252,11 @@ async function exercise() {
   const before = evidence.requests.length
   await waitFor(() => evidence.requests.slice(before).some(r=>r.id===2 && r.op==='read' && r.state==='active'), 'active ledger poll')
   assert.ok(evidence.requests.slice(before).every(r=>r.op==='read'))
+  await click('任务与验收')
+  await visibleText('项目累计轮次已达上限')
+  await node(1)
+  assert.equal(await exists('dialog button', '预览交接内容'), false)
+  await click('返回空间')
   await click('停止', '.universe-inspector button')
   await click('确认', '.universe-inspector button')
   await waitFor(() => evidence.requests.some(r=>r.id===2 && r.op==='control' && r.state==='stopped'), 'stop')
@@ -253,6 +271,9 @@ try {
   await server.listen()
   web = await browser()
   web.on('Runtime.exceptionThrown', e => evidence.errors.push(e.exceptionDetails.exception?.description || e.exceptionDetails.text))
+  web.on('Runtime.consoleAPICalled', e => {
+    if (e.type === 'error') evidence.errors.push(e.args.map(a => a.value || a.description).join(' ').slice(0, 240))
+  })
   web.on('Runtime.bindingCalled', ({ name, payload }) => {
     if (name !== 'fixturePipe') return
     const msg = JSON.parse(payload)

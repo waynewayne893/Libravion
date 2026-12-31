@@ -75,7 +75,15 @@ export type Summary = {
   unavailable?: true
   id: number; projectId: number; revision: number; name: string; state: RunState; updatedAt: number
 }
+export type ProjectLimits = { maxAgentTurns: number; parallel: number }
+export type BudgetChange = ({ kind: 'limit' } & ProjectLimits) | { kind: 'remove' }
+export type ProjectBudget = {
+  projectId: number; revision: number; updatedAt: number | null; stamp: string
+  limits: ProjectLimits | null; usedAgentTurns: number; outstanding: number; unknown: number; blocked: string | null
+}
 export type Flow = Summary & {
+  projectBudget?: ProjectBudget
+  budgetUnavailable?: true
   definition: Definition
   nodes: NodeRun[]
   events: WorkflowEvent[]
@@ -89,9 +97,11 @@ export type Proposal = { definition: Definition; reasons: string[]; parallelItem
 export type Destination = { runtimeId: string; model: string; effort: string | null; catalogEpoch: number | null }
 export type WorkflowBinding = { projectId: number; flow: Ref; nodeId: string; digest: string; reviewedInputs?: string }
 export type SessionChoice = { id: string; agent: Agent; title: string; available: boolean; reason: string; target?: Destination }
-export type DispatchPreview = { reviewInputs?: boolean; sharedAgentInput?: boolean; prompt: string; digest: string; agent: Agent; sessionId: string; target?: Destination }
+export type DispatchPreview = { projectBudget?: ProjectBudget; reviewInputs?: boolean; sharedAgentInput?: boolean; prompt: string; digest: string; agent: Agent; sessionId: string; target?: Destination }
 export type Command =
   | { op: 'list' }
+  | { op: 'projectBudget' }
+  | { op: 'setBudget'; stamp: string; change: BudgetChange }
   | { op: 'readNote'; item: NotePick }
   | { op: 'projectNotes'; query: string; offset: number }
   | { op: 'read'; id: number }

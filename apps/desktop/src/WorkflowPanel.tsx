@@ -5,6 +5,7 @@ import { Editor, type Draft } from './workflow/Editor'
 import { layers, lengthOf, limits } from './workflow/model'
 import { Stamp, Status, TextField } from './workflow/Parts'
 import { Run } from './workflow/Run'
+import { BudgetPanel } from './workflow/ProjectBudget'
 import { Queue } from './workflow/Queue'
 import { Relay } from './workflow/Relay'
 import { blank, templates } from './workflow/templates'
@@ -89,6 +90,7 @@ function Library({ projectId, visible, navigate }: {
       </button>
       <button tabIndex={0} type="button" disabled={planning} onClick={() => navigate({ view: 'relay' })}>任务接续卡</button>
     </div>
+    <BudgetPanel key={projectId} projectId={projectId} disabled={planning} />
     {queue && <Queue projectId={projectId} open={(id, node) => navigate({ view: 'run', id, node })} />}
     <details>
       <summary>从模板创建 · {templates.length}</summary>

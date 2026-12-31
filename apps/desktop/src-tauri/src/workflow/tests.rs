@@ -912,6 +912,7 @@ mod relay;
 mod project_notes;
 mod publications;
 mod follow_up;
+mod budget;
 
 #[cfg(target_os = "macos")]
 mod review;

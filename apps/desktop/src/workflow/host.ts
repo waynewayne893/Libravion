@@ -2,7 +2,7 @@ import { isLegacyGrok } from '../productAgents.ts'
 import { invoke } from '@tauri-apps/api/core'
 import { conversationText } from '../conversationText.ts'
 import { agents, roleNames, type Agent, type Command, type Destination, type Definition, type DispatchPreview, type Flow,
-  type Proposal, type Ref, type Summary, type NotePage, type NotePick } from './contract.ts'
+  type BudgetChange, type ProjectBudget, type Proposal, type Ref, type Summary, type NotePage, type NotePick } from './contract.ts'
 import { kinds, layers, limits, policyFields, routable, validNotes } from './model.ts'
 
 export type Mutation = Extract<Command, { op: 'control' | 'node' | 'delegate' | 'isolate' | 'handoff' | 'publish' | 'followUp' }>
@@ -28,6 +28,32 @@ function checkSummary(row: Summary, projectId: number) {
     (row.unavailable === undefined || (row.unavailable === true && row.state === 'unknown')))
 }
 
+function checkedBudget(b: ProjectBudget, projectId: number): ProjectBudget {
+  check(b && b.projectId === projectId && int(b.revision) &&
+    (b.revision === 0 ? b.updatedAt === null && b.limits === null : b.updatedAt !== null && int(b.updatedAt) && b.updatedAt > 0) &&
+    text(b.stamp) && /^[0-9a-f]{64}$/.test(b.stamp) && [b.usedAgentTurns, b.outstanding, b.unknown].every(int) &&
+    b.outstanding <= b.usedAgentTurns && b.unknown <= b.outstanding)
+  const l = b.limits
+  check(l === null || l && int(l.maxAgentTurns) && l.maxAgentTurns <= 4294967295 && int(l.parallel) &&
+    l.parallel >= 1 && l.parallel <= 4)
+  const blocked = l && (b.usedAgentTurns >= l.maxAgentTurns || b.outstanding >= l.parallel)
+  check(blocked ? text(b.blocked) && !!b.blocked.trim() && conversationText(b.blocked) === b.blocked : b.blocked === null)
+  return b
+}
+
+export async function projectBudget(projectId: number) {
+  return checkedBudget(await ask<ProjectBudget>(projectId, { op: 'projectBudget' }), projectId)
+}
+
+export async function setBudget(projectId: number, prior: ProjectBudget, change: BudgetChange) {
+  checkedBudget(prior, projectId)
+  const b = checkedBudget(await ask<ProjectBudget>(projectId, { op: 'setBudget', stamp: prior.stamp, change }), projectId)
+  check(b.revision === prior.revision + 1 && b.stamp !== prior.stamp &&
+    (change.kind === 'remove' ? b.limits === null :
+      b.limits?.maxAgentTurns === change.maxAgentTurns && b.limits.parallel === change.parallel))
+  return b
+}
+
 function checkDefinition(def: Definition) {
   check(def && text(def.name) && text(def.goal) && def.policy &&
     policyFields.every(([key]) => int(def.policy[key])) && Array.isArray(def.nodes) &&
@@ -51,6 +77,8 @@ function checked(flow: Flow, projectId: number, id?: number): Flow {
   check(!flow.unavailable)
   check(id === undefined || flow.id === id)
   checkDefinition(flow.definition)
+  check(flow.budgetUnavailable === undefined || flow.budgetUnavailable === true && flow.projectBudget === undefined)
+  if (flow.projectBudget !== undefined) check(checkedBudget(flow.projectBudget, projectId).limits)
   check(Array.isArray(flow.nodes) && flow.nodes.length === flow.definition.nodes.length &&
     int(flow.usedAgentTurns) && (flow.expiresAt === null || int(flow.expiresAt)) &&
     known(flow.controls, ['start', 'pause', 'resume', 'stop', 'delete']) && Array.isArray(flow.events))
@@ -60,6 +88,7 @@ function checked(flow: Flow, projectId: number, id?: number): Flow {
       text(node.detail) && int(node.attempt) && text(node.result) && texts(node.evidence) &&
       (node.requestId === null || text(node.requestId)) && (node.sessionId === null || text(node.sessionId)) &&
       known(node.allowed, actions) && (node.isolated === undefined || (node.state === 'unknown' && typeof node.isolated === 'boolean')))
+    if (flow.budgetUnavailable || flow.projectBudget?.blocked) check(!node.allowed.includes('dispatch'))
     if (node.followUp !== undefined) {
       const opt = node.followUp
       const gate = flow.definition.nodes.find(n => n.id === node.id)
@@ -185,6 +214,7 @@ export async function preview(projectId: number, flow: Ref, nodeId: string, sess
     (result.reviewInputs === undefined || result.reviewInputs === true) &&
     (result.sharedAgentInput === undefined || (result.reviewInputs === true && typeof result.sharedAgentInput === 'boolean')) &&
     conversationText(result.prompt) === result.prompt)
+  if (result.projectBudget !== undefined) check(checkedBudget(result.projectBudget, projectId).limits && !result.projectBudget.blocked)
   return target ? { ...result, target } : result
 }
 

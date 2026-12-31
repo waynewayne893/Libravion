@@ -1156,6 +1156,71 @@ test('unrelated and malformed project records never render or become workflow in
   assert.doesNotMatch(ui.text(),/仅限离线|引用首句摘录/)
 })
 
+test('budget changes require two deliberate steps and a fresh project snapshot, including removal', async t => {
+  let value = { projectId: 7, revision: 0, updatedAt: null, stamp: 'a'.repeat(64), limits: null,
+    usedAgentTurns: 3, outstanding: 1, unknown: 1, blocked: null }
+  const edits = []
+  const ui = await mount(t, req => {
+    if (req.op === 'list') return []
+    if (req.op === 'projectBudget') return value
+    if (req.op === 'setBudget') {
+      edits.push(req)
+      assert.equal(req.stamp, value.stamp)
+      const remove = req.change.kind === 'remove'
+      value = { ...value, revision: value.revision + 1, updatedAt: time,
+        limits: remove ? null : { maxAgentTurns: 3, parallel: 2 },
+        stamp: remove ? 'c'.repeat(64) : 'b'.repeat(64), blocked: remove ? null : '项目累计轮次已达上限。' }
+      return value
+    }
+    assert.fail(req.op)
+  })
+  await ui.click(/^工作流/)
+  await ui.click('项目工作流预算')
+  assert.match(ui.text(), /项目累计 3 轮/)
+  assert.match(ui.text(), /含待核对 1/)
+  assert.ok(ui.button('核对新上限').props.disabled)
+  await ui.input('项目累计轮次上限', '-1')
+  assert.ok(ui.button('核对新上限').props.disabled)
+  await ui.input('项目累计轮次上限', '3')
+  await ui.input('项目并发上限', '2')
+  await ui.click('核对新上限')
+  assert.match(ui.text(), /剩余 0 轮/)
+  assert.equal(edits.length, 0)
+  await ui.click('确认项目预算')
+  assert.deepEqual(edits[0].change, { kind: 'limit', maxAgentTurns: 3, parallel: 2 })
+  assert.match(ui.text(), /项目累计轮次已达上限/)
+  await ui.click('移除项目上限')
+  await ui.click('返回修改')
+  assert.equal(edits.length, 1)
+  await ui.click('移除项目上限')
+  await ui.click('确认移除项目上限')
+  assert.deepEqual(edits[1].change, { kind: 'remove' })
+  assert.match(ui.text(), /当前仅按各工作流限制/)
+})
+
+test('a change in project limits invalidates the displayed dispatch even when the flow revision is unchanged', async t => {
+  const b = { projectId: 7, revision: 1, updatedAt: time, stamp: 'a'.repeat(64),
+    limits: { maxAgentTurns: 3, parallel: 2 }, usedAgentTurns: 1, outstanding: 0, unknown: 0, blocked: null }
+  let f = single({}, { projectBudget: b })
+  const ui = await mount(t, req => {
+    if (req.op === 'list') return [f]
+    if (req.op === 'read') return f
+    if (req.op === 'preview') return { ...handoff, projectBudget: b }
+    assert.fail(req.op)
+  }, { sessions: [session] })
+  await ui.open()
+  await ui.input(sessionSelect(ui), session.id)
+  await ui.click('预览交接内容')
+  await ui.input(confirmCheck(ui), true)
+  assert.match(ui.text(), /本轮将占用项目第 2/)
+  assert.ok(!ui.button('确认发送一轮').props.disabled)
+  f = { ...f, projectBudget: { ...b, stamp: 'b'.repeat(64), usedAgentTurns: 2 } }
+  await ui.click('刷新状态')
+  assert.doesNotMatch(ui.text(), /确认发送一轮/)
+  await ui.click('预览交接内容')
+  assert.match(ui.text(), /无法安全展示/)
+})
+
 test('approval offers scoped follow-up only on a host-supplied choice, without selecting or sending a provider', async t => {
   const base = single()
   const task = base.definition.nodes[0]
