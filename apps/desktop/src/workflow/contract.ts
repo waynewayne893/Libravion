@@ -13,9 +13,20 @@ export type NodeState = 'pending' | 'running' | 'submitted' | 'waiting' | 'done'
 export type RunState = 'draft' | 'active' | 'paused' | 'stopping' | 'stopped' | 'done' | 'failed' | 'unknown'
 export type NotePick = { id: string; version: number; stamp: string; mode: 'full' | 'extract' }
 export type NoteOption = Omit<NotePick, 'mode'> & {
-  category: string; source: string; updatedAt: number; body: string; extract: string
+  category: string; source: string; updatedAt?: number; body: string; extract: string
 }
 export type NotePage = { projectId: number; offset: number; items: NoteOption[]; more: boolean }
+export const methodTopics = ['evidence','scope','handoff','audit','blind','parallel','approval'] as const
+export type Topic = typeof methodTopics[number]
+export type MethodPreview = {projectId:number; flow:Ref; stamp:string; items:Array<{id:Topic; text:string}>}
+export type OwnedMethod = {id:string; flow:Ref; body:string; stamp:string; active:boolean}
+export type MethodPage = {projectId:number; offset:number; more:boolean; items:OwnedMethod[]}
+type MethodAction =
+  | { kind:'prepare'; flow:Ref }
+  | { kind:'share'; flow:Ref; stamp:string; selected:Topic[] }
+  | { kind:'owned'; offset:number }
+  | { kind:'withdraw'; id:string; stamp:string }
+  | { kind:'browse'; offset:number; query:string }
 export type Requirement = {
   complexity: 'routine' | 'standard' | 'complex'
   preference: 'balanced' | 'planning' | 'economy'
@@ -107,6 +118,7 @@ export type SessionChoice = { id: string; agent: Agent; title: string; available
 export type DispatchPreview = { projectBudget?: ProjectBudget; reviewInputs?: boolean; sharedAgentInput?: boolean; prompt: string; digest: string; agent: Agent; sessionId: string; target?: Destination }
 export type Command =
   | { op: 'list' }
+  | { op: 'methods'; action: MethodAction }
   | { op: 'projectBudget' }
   | { op: 'setBudget'; stamp: string; change: BudgetChange }
   | { op: 'readNote'; item: NotePick }

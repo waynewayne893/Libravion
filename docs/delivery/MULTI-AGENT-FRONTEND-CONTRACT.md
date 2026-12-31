@@ -90,6 +90,14 @@ const examples = [
 - 外层 `{format:1,version:2,collaboration:{steps,policy}}`。`dependsOn` 与 `blindPeer` 均为从零开始的结构序号。任务类型、角色、文本或全新会话能力、人工输入用途为封闭枚举，由宿主生成目标、交付和验收标准。拒绝未知字段。无项目内容、授权、产品指派、会话、实例或原编号。
 - `workflow/collaboration.ts` 的 `reviewTemplate()` 是四节点合成示例。`policy` 保留 1 至 4 的并发上限，固定 0 轮、0 重试、120 分钟，关闭委派、工具与额外计费。结构有效不代表已执行，导入者仍需自行审阅。已复制到外部的匿名结构无法远程撤回。
 
+## 项目间的脱敏方法
+
+　　`workflow_request` 的 `op` 为 `methods`，`action.kind` 决定操作。仅限同一台设备的本地数据库。共享者查看原项目，接收方只读经确认的通用步骤。
+
+- `prepare {flow}` 返回 `{projectId,flow,stamp,items:[{id,text}]}`。`share {flow,stamp,selected}` 只接受该次清单中按原序勾选的主题，重新验证原流程与回执。每个流程最多一份有效授权。
+- `owned {offset}` 返回本项目的共享状态，`withdraw {id,stamp}` 由来源项目确认。`browse {query,offset}` 仅从其他项目列出可用项，按 12 条分页。接收项限定 `id,version,stamp,category,source,body,extract`，不含来源项目、任务编号、日期、目标、厂商或原始成果。
+- 在「项目资料」选材处主动查找，按 `projectNotes` 绑定当前接收项目、版本与摘要，只允许全文。预览、登记和发送前重复校验。撤回后旧引用不可继续派发，已发送文字不能追回。星座公共导出不包含方法引用。
+
 ## 验收条件
 
 - 同项目切换工作台与空间、关闭重开空间，核对相同 revision、attempt、requestId、事件和成果。缩放与拖动不触发派发。

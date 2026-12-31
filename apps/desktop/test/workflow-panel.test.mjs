@@ -1140,6 +1140,84 @@ test('an edit after confirming a handoff invalidates the acknowledgment and cann
   assert.equal(ui.calls.filter(c=>c.request.request?.op==='change').length,0)
 })
 
+test('an approved flow shares only deliberately selected actions and allows owner withdrawal after confirmation', async t => {
+  const flow = fixture({...templates[1],name:'单节点计划'},{state:'done',controls:[]})
+  flow.nodes.forEach(n=>Object.assign(n,{state:'done',result:'PRIVATE',allowed:[]}))
+  const ref={id:9,revision:1}, stamp='c'.repeat(64), id='a'.repeat(32)
+  const steps=[{id:'evidence',text:'逐项核对证据。'},{id:'approval',text:'核对最终审批。'}]
+  let shared=false
+  const ui=await mount(t,req=>{
+    if (req.op==='list') return [flow]
+    if (req.op==='read') return flow
+    assert.equal(req.op,'methods')
+    switch(req.action.kind) {
+      case 'prepare':return {projectId:7,flow:ref,stamp,items:steps}
+      case 'share':
+        assert.deepEqual(req.action,{kind:'share',flow:ref,stamp,selected:['evidence']})
+        shared=true
+        return {projectId:7,flow:ref,id,selected:['evidence']}
+      case 'owned':return {projectId:7,offset:0,more:false,items:shared?[{id,flow:ref,stamp,active:true,body:steps[0].text}]:[]}
+      case 'withdraw':
+        assert.deepEqual(req.action,{kind:'withdraw',id,stamp})
+        shared=false
+        return {projectId:7,withdrawn:id}
+      default:assert.fail('unexpected action')
+    }
+  })
+  await ui.open()
+  assert.equal(ui.calls.length,2)
+  await ui.click('选择可复用方法')
+  assert.equal(ui.button('确认共享所选步骤').props.disabled,true)
+  await ui.input(ui.all('input').find(n=>n.props.type==='checkbox'),true)
+  assert.equal(shared,false)
+  await ui.click('确认共享所选步骤')
+  assert.equal(shared,true)
+  assert.doesNotMatch(JSON.stringify(ui.calls),/PRIVATE/)
+  await ui.click('返回列表')
+  await ui.click('管理已共享方法')
+  assert.match(ui.text(),/逐项核对证据/)
+  assert.doesNotMatch(ui.text(),/核对最终审批/)
+  await ui.click('撤回共享')
+  await ui.click('保留共享')
+  assert.equal(shared,true)
+  await ui.click('撤回共享')
+  await ui.click('确认撤回共享')
+  assert.equal(shared,false)
+  assert.match(ui.text(),/已撤回/)
+})
+
+test('only an explicit method lookup returns an anonymous full-scope reference, with no foreign source metadata', async t=>{
+  let saved
+  const id='a'.repeat(32), stamp='c'.repeat(64), body='只复用核对方法。'
+  const item={id,stamp,version:1,body,extract:body,category:'协作方法',source:'本机其他项目 · 已脱敏'}
+  let page={projectId:7,offset:0,more:false,items:[{...item,flowId:123}]}
+  const ui=await mount(t,req=>{
+    if (req.op==='list') return []
+    if (req.op==='methods' && req.action.kind==='browse') return page
+    if (req.op==='readNote') return {projectId:7,item:req.item,text:body}
+    if (req.op==='save') return (saved=fixture(req.definition))
+    if (req.op==='read') return saved
+    assert.fail('no hidden cross-project request')
+  })
+  await ui.click(/^工作流/)
+  await ui.click(/^研究核查 · 4/)
+  await ui.click(/^2. 整理支持材料/)
+  await ui.click('引用项目资料')
+  assert.equal(ui.calls.length,1)
+  await ui.click('查找脱敏方法')
+  assert.doesNotMatch(ui.text(),/只复用核对方法/)
+  page={...page,items:[item]}
+  await ui.click('查找脱敏方法')
+  assert.doesNotMatch(ui.text(),/引用首句摘录/)
+  await ui.click('引用脱敏方法')
+  await ui.click('收起资料选择')
+  await ui.click('核对资料')
+  assert.match(ui.text(),/只复用核对方法/)
+  await ui.click('保存草稿')
+  assert.deepEqual(saved.definition.nodes[1].projectNotes,[{id,version:1,stamp,mode:'full'}])
+  assert.doesNotMatch(JSON.stringify(saved.definition),/只复用核对方法|flowId/)
+})
+
 function projectNote() {
   return { id:'c'.repeat(32), version:4, stamp:'e'.repeat(64), updatedAt:time,
     category:'已确认决策', source:'人工记录', extract:'仅限离线。…', body:'仅限离线。第二句不应进入摘录' }

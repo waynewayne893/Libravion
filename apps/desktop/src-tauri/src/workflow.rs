@@ -11,6 +11,7 @@ mod execution;
 mod follow_up;
 pub(crate) mod interlock;
 mod ledger;
+pub(crate) mod methods;
 mod model;
 mod planner;
 mod queue;
@@ -58,6 +59,7 @@ fn execute(
     let value = match command {
         List {} => ledger::list(&tx, project)?,
         Queue {} => queue::read(&tx, project, now)?,
+        Methods { action } => methods::execute(store, host, project, action, now)?,
         ProjectBudget {} => serde_json::to_value(budget::read(&tx, project)?)?,
         SetBudget { stamp, change } => budget::change(&tx, project, &stamp, change, now)?,
         ReadNote { item } => {

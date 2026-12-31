@@ -131,6 +131,7 @@ pub(super) fn serve(
                             | "handoff"
                             | "publish"
                             | "followUp"
+                            | "methods"
                             | "projectBudget"
                             | "setBudget"
                             | "projectNotes"

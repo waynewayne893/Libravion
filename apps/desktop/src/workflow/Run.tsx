@@ -7,6 +7,7 @@ import type { Mutation } from './host'
 import { agentName, limits, reference } from './model'
 import { Evidence, NodeDetail } from './NodeDetail'
 import { NodePicker, Stamp, Status } from './Parts'
+import { ShareMethod } from './SharedMethods'
 import { EnergyPanel } from './EnergyPanel'
 import { BudgetPanel } from './ProjectBudget'
 import { TopologyGraph } from './TopologyGraph'
@@ -154,6 +155,7 @@ export function Run(props: RunProps & Edit & { selectedNode?: string | undefined
         <EnergyPanel energy={props.energy} projectId={flow.projectId} />
         <BudgetPanel key={'budget-' + flow.projectId} projectId={flow.projectId} disabled={disabled}
           snapshot={flow.projectBudget} onChange={() => { void refresh() }} />
+        <ShareMethod key={'method-' + flow.revision} flow={flow} disabled={disabled || !props.visible} />
         <Controls key={flow.revision} allowDelete={!props.onMap} flow={flow} disabled={disabled} change={change} onEdit={props.onEdit} />
       </div>
       <div className="wf-line" role="group" aria-label="节点视图切换">

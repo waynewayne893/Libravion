@@ -301,6 +301,16 @@ async function exercise() {
   await fill('dialog textarea[aria-label="项目成果摘录"]', '17+24=41')
   await click('确认存入项目资料')
   await visibleText('本项目已保存 1 条摘录')
+  if (followUp) {
+    await click('选择可复用方法')
+    await visibleText('仅向本机其他项目共享所选步骤')
+    assert.equal(await exists('dialog button','确认共享所选步骤'),false)
+    await click('', 'dialog fieldset .wf-check input[type=checkbox]')
+    await assertFit()
+    await capture('03b-method')
+    await click('确认共享所选步骤')
+    await visibleText('已向本机其他项目共享所选步骤')
+  }
   await assertFit()
   await click('返回空间')
   await until('[data-agent=antigravity][data-status=done]')
@@ -334,6 +344,16 @@ async function exercise() {
   await click('停止', '.universe-inspector button')
   await click('确认', '.universe-inspector button')
   await waitFor(() => evidence.requests.some(r=>r.id===copyId && r.op==='control' && r.state==='stopped'), 'stop')
+  if (followUp) {
+    await click('切换工作台')
+    await click('', '.wf-toggle')
+    await click('管理已共享方法')
+    await visibleText('每项交付列出依据')
+    await click('撤回共享')
+    await click('确认撤回共享')
+    await visibleText('已撤回，引用此方法的旧预览已失效。')
+    await visibleText('本项目还没有共享方法。')
+  }
   assert.equal(evidence.requests.filter(r=>r.op==='submit').length, 2)
   assert.equal(evidence.requests.filter(r=>r.failed && r.op!=='list').length, 0)
   assert.deepEqual(evidence.errors, [])

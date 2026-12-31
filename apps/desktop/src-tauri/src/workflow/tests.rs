@@ -916,6 +916,8 @@ mod budget;
 mod energy;
 #[path = "tests/constellation.rs"]
 mod template_tests;
+#[path = "tests/methods.rs"]
+mod method_tests;
 
 #[cfg(target_os = "macos")]
 mod review;

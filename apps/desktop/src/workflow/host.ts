@@ -1,6 +1,7 @@
 import { isLegacyGrok } from '../productAgents.ts'
 import { invoke } from '@tauri-apps/api/core'
 import { conversationText } from '../conversationText.ts'
+import { methodTopics, type Topic, type MethodPreview, type OwnedMethod, type MethodPage } from './contract.ts'
 import { agents, roleNames, type Agent, type Command, type Destination, type Definition, type DispatchPreview, type Flow,
   type BudgetChange, type ProjectBudget, type Proposal, type Ref, type Summary, type NotePage, type NotePick } from './contract.ts'
 import { emptyDraft, isCollaboration, matchesShape, type CollaborationTemplate } from './collaboration.ts'
@@ -234,12 +235,51 @@ export async function readNotes(projectId: number, item: NotePick) {
   return result.text
 }
 
-export async function projectNotes(projectId: number, query: string, offset: number) {
-  const page = await ask<NotePage>(projectId, { op: 'projectNotes', query, offset })
+const fingerprint = (s:string) => typeof s === 'string' && /^[0-9a-f]{64}$/.test(s)
+const publicMethod = (s:string) => typeof s === 'string' && !!s.trim() && s.length <= 2048 && conversationText(s) === s
+const sameRef = (a:Ref,b:Ref) => a?.id === b.id && a.revision === b.revision
+
+export async function methodPreview(projectId:number, flow:Ref) {
+  const p = await ask<MethodPreview>(projectId,{op:'methods',action:{kind:'prepare',flow}})
+  check(p?.projectId === projectId && sameRef(p.flow,flow) && fingerprint(p.stamp) &&
+    Array.isArray(p.items) && p.items.length && known(p.items.map(v=>v.id),[...methodTopics]) &&
+    p.items.every(v=>publicMethod(v.text)))
+  return p
+}
+
+export async function shareMethod(projectId:number, p:MethodPreview, selected:Topic[]) {
+  check(p.projectId === projectId && selected.length && known(selected,p.items.map(v=>v.id)))
+  const result = await ask<{projectId:number;flow:Ref;id:string;selected:Topic[]}>(projectId,
+    {op:'methods',action:{kind:'share',flow:p.flow,stamp:p.stamp,selected}})
+  check(result?.projectId === projectId && sameRef(result.flow,p.flow) && /^[a-f0-9]{32}$/.test(result.id) &&
+    JSON.stringify(result.selected) === JSON.stringify(selected))
+}
+
+export async function ownedMethods(projectId:number, offset:number) {
+  const p=await ask<MethodPage>(projectId,{op:'methods',action:{kind:'owned',offset}})
+  check(p?.projectId === projectId && p.offset === offset && typeof p.more === 'boolean' &&
+    Array.isArray(p.items) && p.items.length <= 12 && (!p.more || p.items.length === 12) &&
+    p.items.every(v=>v && /^[0-9a-f]{32}$/.test(v.id) && fingerprint(v.stamp) &&
+      int(v.flow?.id) && v.flow.id>0 && int(v.flow.revision) && v.flow.revision>0 &&
+      typeof v.active === 'boolean' && publicMethod(v.body)) && new Set(p.items.map(v=>v.id)).size === p.items.length)
+  return p
+}
+
+export async function withdrawMethod(projectId:number, item:OwnedMethod) {
+  const p=await ask<{projectId:number;withdrawn:string}>(projectId,
+    {op:'methods',action:{kind:'withdraw',id:item.id,stamp:item.stamp}})
+  check(p?.projectId === projectId && p.withdrawn === item.id)
+}
+
+export async function projectNotes(projectId: number, query: string, offset: number, methods = false) {
+  const page = await ask<NotePage>(projectId, methods ? {op:'methods', action:{kind:'browse',query,offset}} :
+    { op: 'projectNotes', query, offset })
   check(page && page.projectId === projectId && page.offset === offset && typeof page.more === 'boolean' &&
     Array.isArray(page.items) && page.items.length <= 12 && (!page.more || page.items.length === 12))
   for (const item of page.items) {
-    check(item && int(item.updatedAt) && validNotes([{ id: item.id, version: item.version, stamp: item.stamp, mode: 'full' }]) &&
+    check(item && (methods ? item.updatedAt === undefined && item.category === '协作方法' &&
+      item.source === '本机其他项目 · 已脱敏' && item.version === 1 && item.body === item.extract &&
+      Object.keys(item).length === 7 : item.updatedAt !== undefined && int(item.updatedAt)) && validNotes([{ id: item.id, version: item.version, stamp: item.stamp, mode: 'full' }]) &&
       [item.category, item.source, item.body, item.extract].every(value =>
         typeof value === 'string' && value.trim().length && value.length <= 8192 && conversationText(value) === value))
   }

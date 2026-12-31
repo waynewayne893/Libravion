@@ -195,6 +195,13 @@ pub(crate) fn inputs(
     let mut links = vec![];
     let mut result = vec![];
     for p in picks {
+        // A published checklist is reference-only. No foreign project text
+        // is read here, even just before crossing a provider boundary.
+        if let Some(method) = crate::workflow::methods::input(&store.0, project,
+            &p.id, p.version, &p.stamp, p.mode == Mode::Full)? {
+            result.push(method);
+            continue;
+        }
         let row = current(
             &store.0,
             project,

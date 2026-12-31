@@ -225,6 +225,9 @@ pub(crate) struct Binding {
 pub(crate) enum Command {
     List {},
     Queue {},
+    Methods {
+        action: super::methods::Action,
+    },
     ProjectBudget {},
     SetBudget {
         stamp: String,
