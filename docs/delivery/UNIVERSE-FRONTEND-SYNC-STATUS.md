@@ -145,13 +145,13 @@
 
 　　**建议的合入顺序：先 Track B（核心线），再 Track C（本分支）**。先合核心线时，本分支是它的后代，git 的三方合并以 `08eee80` 为共同祖先，前端带来的增量只有 54 个文件（23 个自有 + 31 个证据），全部是核心线此后没有再动过的文件——零冲突。
 
-　　两点补充，免得集成时看错：这个 151 是**四条线共用的 base 带来的**，不是本分支的毛病——Track B 的 #91、Track D 的 #92 与 #94、Track A 的 #93 用的是同一个 base，所以每个 PR 都会带上自己那部分。再者，本分支既然带着核心线的提交，**只合本 PR 也不会把核心线的成果丢掉**，那 104 个文件会跟着进来；顺序只影响来源与可读性，不影响成果的完整性。
+　　两点补充，免得集成时看错：这个 152 是**四条线共用的 base 带来的**，不是本分支的毛病——Track B 的 #91、Track D 的 #92 与 #94、Track A 的 #93 用的是同一个 base，所以每个 PR 都会带上自己那部分。再者，本分支既然带着核心线的提交，**只合本 PR 也不会把核心线的成果丢掉**，那 104 个文件会跟着进来；顺序只影响来源与可读性，不影响成果的完整性。
 
 　　换 base 并不合适：兄弟线的 PR 都用 `integration/mac-personal-030-acceptance`，改成本分支独有的 base 会让这条线脱离约定。
 
 ### 合入边界可复核
 
-　　本分支相对核心线 `08eee80` 的差异共 53 个文件：22 个源码与登记文档（11 个视图文件、5 个 harness、4 个测试、两份文档）加 31 个证据文件。核心线归属的文件（`universe/adapters/`、`src/workflow/`、`universe/DesktopUniverse.tsx`、`universe/desktopBinding.ts`、`universe/persistence.ts`、`universe/sharedContext.ts`、`universe/model.ts`）与共享边界文件（`universe/Universe.tsx`、`Desktop.tsx`、`Alpha2App.tsx`、`universe/templates.ts`、`universe/workflowScope.ts`、`universe/workflowLayout.ts`）**逐字节一致**；禁止触碰的路径（`src-tauri/`、`src/workflow/`、`WorkflowPanel.tsx`、`Desktop.tsx`、`Alpha2App.tsx`、`universe/DesktopUniverse.tsx`、`universe/adapters/`、`universe/desktopBinding.ts`、`universe/persistence.ts`、`src/types/`）一行未动。
+　　本分支相对核心线 `08eee80` 的差异共 54 个文件：23 个自有（11 个视图文件、5 个 harness、5 个测试、两份文档）加 31 个证据文件。核心线归属的文件（`universe/adapters/`、`src/workflow/`、`universe/DesktopUniverse.tsx`、`universe/desktopBinding.ts`、`universe/persistence.ts`、`universe/sharedContext.ts`、`universe/model.ts`）与共享边界文件（`universe/Universe.tsx`、`Desktop.tsx`、`Alpha2App.tsx`、`universe/templates.ts`、`universe/workflowScope.ts`、`universe/workflowLayout.ts`）**逐字节一致**；禁止触碰的路径（`src-tauri/`、`src/workflow/`、`WorkflowPanel.tsx`、`Desktop.tsx`、`Alpha2App.tsx`、`universe/DesktopUniverse.tsx`、`universe/adapters/`、`universe/desktopBinding.ts`、`universe/persistence.ts`、`src/types/`）一行未动。
 
 　　复核命令（在合入方的仓库里，把 `08eee80` 换成核心线的实际检查点）：
 
