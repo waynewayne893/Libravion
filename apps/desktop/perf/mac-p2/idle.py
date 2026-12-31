@@ -23,30 +23,31 @@ def scenario():
 """ + source[end:]
 
 
-def prepare(source, dest):
+def prepare(source, dest, script_text):
     script = Path("Contents/Resources/Scenario.js")
     verify.signed_program(source)
     assert (source/script).read_bytes() == (HARNESS/"Scenario.js").read_bytes()
     shutil.copytree(source, dest, ignore=shutil.ignore_patterns("Scenario.js"))
     with (dest/script).open("x") as f:
-        f.write(scenario())
+        f.write(script_text)
     subprocess.run(["codesign", "--force", "--sign", "-", "--options", "runtime",
                     "--timestamp=none", dest], check=True)
     assert verify.signed_program(source)[1] == verify.signed_program(dest)[1]
 
 
-def measure(folder, count, resume=False):
-    output = folder/"idle-captures"
+def capture(folder, count, key, script, resume=False):
+    assert key in ("idle","rich") and count > 0
+    output = folder/(key+"-captures")
     output.mkdir(exist_ok=resume)
     ledger = run.ledger()
     bundles = {}
     for v in ("before", "after"):
         source = folder/v/"Libravion.app"
-        dest = folder/"idle-apps"/v/"Libravion.app"
+        dest = folder/(key+"-apps")/v/"Libravion.app"
         if not resume or not dest.exists():
-            prepare(source, dest)
+            prepare(source, dest, script)
         assert verify.signed_program(source)[1] == verify.signed_program(dest)[1]
-        assert (dest/"Contents/Resources/Scenario.js").read_text() == scenario()
+        assert (dest/"Contents/Resources/Scenario.js").read_text() == script
         bundles[v] = dest
     for n in range(1, count+1):
         for v in (("before","after") if n%2 else ("after","before")):
@@ -58,7 +59,11 @@ def measure(folder, count, resume=False):
                 assert previous["ledgerSHA256"] == hashlib.sha256(ledger).hexdigest()
             else:
                 run.visible_run(bundles[v], ledger, output, v, n)
-        print("valid idle pair", n, flush=True)
+        print("valid", key, "pair", n, flush=True)
+
+
+def measure(folder, count, resume=False):
+    capture(folder, count, "idle", scenario(), resume)
     result = summarize(folder, count)
     with (folder/"idle-mac-686.json").open("x") as f:
         json.dump(result, f, indent=2, allow_nan=False)

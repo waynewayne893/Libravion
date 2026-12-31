@@ -19,6 +19,10 @@
    instead of widening the conversation column. */
 .lr-md > * { min-width: 0; }
 
+/* The body is itself a grid item. Keep the overflow on the focusable
+   code or table surface, even with a single very long unbroken line. */
+.alpha2-message-body.is-markdown { min-width: 0; }
+
 /* A streaming reply is one growing column. Avoid sizing an implicit grid
    track for every paragraph and list on each appended fragment. */
 .alpha2-message.is-streaming .lr-md {
