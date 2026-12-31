@@ -249,6 +249,13 @@ pub(crate) enum Command {
     ProposeReview {
         goal: String,
     },
+    CaptureTemplate {
+        flow: Ref,
+    },
+    ProposeTemplate {
+        template: super::constellation::Template,
+        goal: String,
+    },
     FollowUp {
         flow: Ref,
         node_id: String,

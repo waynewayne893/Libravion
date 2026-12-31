@@ -7,7 +7,7 @@ use super::{
 use crate::Result;
 use serde_json::{json, Value};
 
-fn task(id: &str, title: &str, kind: Kind, goal: &str, acceptance: &str, parents: &[&str]) -> Spec {
+pub(super) fn task(id: &str, title: &str, kind: Kind, goal: &str, acceptance: &str, parents: &[&str]) -> Spec {
     Spec {
         id: id.into(),
         title: title.into(),

@@ -22,7 +22,7 @@ fn submit(
     let msg = &payload["prompt"];
     let mut gate = Admission::new(core, binding).with_sources(host);
     match stage.as_str() {
-        "produce" => {
+        "produce" | "step1" => {
             let req = serde_json::from_value(json!({
                 "runtimeId":"test", "catalogEpoch":0, "model":"a", "effort":"high",
                 "requestId":REQUEST, "session":1, "prompt":msg
@@ -36,7 +36,7 @@ fn submit(
                 return Err("Fixture submit not confirmed".into());
             }
         }
-        "review" => {
+        "review" | "step3" => {
             let op: Op = serde_json::from_value(json!({"op":"send","agent":"antigravity",
                 "id":session["id"], "text":msg, "request":agent["next"],
                 "selection":{"model":session["model"],"effort":session["effort"]}}))?;
@@ -126,6 +126,8 @@ pub(super) fn serve(
                             | "node"
                             | "propose"
                             | "proposeReview"
+                            | "captureTemplate"
+                            | "proposeTemplate"
                             | "handoff"
                             | "publish"
                             | "followUp"

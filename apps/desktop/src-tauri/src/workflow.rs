@@ -1,6 +1,7 @@
 //! Project-scoped workflows. Only an explicit send through provider_driver
 //! may consume a one-use preview. No timer or restore path sends messages.
 mod budget;
+mod constellation;
 mod dependencies;
 mod dispatch;
 mod editing;
@@ -83,6 +84,8 @@ fn execute(
         Relay { request } => relay::execute(&tx, project, now, request)?,
         Propose { goal } => planner::propose(goal)?,
         ProposeReview { goal } => planner::review(goal)?,
+        CaptureTemplate { flow } => constellation::capture(store, host, project, flow, now)?,
+        ProposeTemplate { template, goal } => template.propose(project, goal)?,
         FollowUp { flow, node_id, source_id, mode, question, excerpt } => {
             interlock::open(&tx)?;
             let mut f = Flow::current(&tx, project, flow, now)?;

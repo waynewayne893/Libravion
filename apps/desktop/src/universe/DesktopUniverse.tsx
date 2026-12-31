@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import * as host from '../workflow/host'
+import type { CollaborationTemplate } from '../workflow/collaboration'
 import { type Agent, type Flow, type WorkflowPanelProps } from '../workflow/contract'
 import { Editor, type Draft } from '../workflow/Editor'
 import { Run } from '../workflow/Run'
@@ -149,6 +150,23 @@ export default function DesktopUniverse({ projectId, projectName, sessions, open
         setPage({ view: 'edit', scope, draft: { ...suggestFirst(proposal, agent), prior: null } })
     })
   }
+  async function onCaptureTemplate(scope: WorkflowScope) {
+    let result:CollaborationTemplate | undefined
+    await perform(scope, async (project,current) => {
+      const { flow }=await inspect(scope,project,{kind:'open'},host.read)
+      if (!current() || flow.state !== 'done') throw new Error(expired)
+      const doc=await host.captureTemplate(project,flow)
+      if (current()) result=doc
+    })
+    return result
+  }
+  function onProposeTemplate(template: CollaborationTemplate, goal:string, scope:WorkflowScope) {
+    void perform(scope, async (project,current) => {
+      const draft=await host.proposeTemplate(project,template,goal)
+      if (current() && latest.current.panel?.projectId === project)
+        setPage({view:'edit',scope,draft:{...draft,prior:null}})
+    })
+  }
   function map(flow: Flow) {
     if (!page || page.view !== 'run') return
     const scope = page.scope
@@ -164,7 +182,7 @@ export default function DesktopUniverse({ projectId, projectName, sessions, open
       {notice && !page && <span className="universe-workflow-notice" role="status">{notice}</span>}
       <UniverseView projectId={projectId} projectName={projectName} storage={storage}
         adapter={reader} narrow={narrow} covered={!!page && !!panel}
-        {...(panel ? { onRequestAction, onRequestControl, onOpenWorkflow, onProposeGoal } : {})}
+        {...(panel ? { onRequestAction, onRequestControl, onOpenWorkflow, onProposeGoal, onCaptureTemplate, onProposeTemplate } : {})}
         sessionAction={(node, scope) => {
           const id = scope.space.planets.find(planet => planet.nodeId === node.id)?.id
           if (!id || !workflowSession(sessions, projectId, node.agent, node.sessionId)) return

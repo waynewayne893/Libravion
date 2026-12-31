@@ -18,6 +18,7 @@ const root = fileURLToPath(new URL('../', import.meta.url))
 createRequire(import.meta.url)('../scripts/viteWindowsGuard.cjs')
 const { createServer } = await import('vite')
 const followUp = process.argv.includes('--follow-up')
+const fromTemplate = process.argv.includes('--template')
 const output = mkdtempSync(join(tmpdir(), 'lv-space-evidence-'))
 console.log('Evidence', output)
 const test = 'native::chat::tests::mac_b1_universe_with_two_isolated_peers'
@@ -32,7 +33,7 @@ runner.stderr.on('data', part => { errors = (errors + part).slice(-2500) })
 let web, server, peers
 const signals = new Map()
 const evidence = { run: 'isolated SQLite and two stdio peers, WebView invoke replaced by pipe',
-  followUp, sizes: [], requests: [], errors: [], images: [] }
+  followUp, fromTemplate, sizes: [], requests: [], errors: [], images: [] }
 const lines = createInterface({ input: runner.stdout })
 lines.on('line', line => {
   if (!line.startsWith('SPACE_TEST ')) {
@@ -132,14 +133,70 @@ async function deliver(index) {
   await click('验收通过并解锁后续任务')
   await visibleText('已验收')
 }
+async function reuseTemplate() {
+  const before = evidence.requests.length
+  await click('星座', '.universe-bar-right button')
+  await click('提取已验收结构')
+  await visibleText('仅保留以下协作结构')
+  await assertFit()
+  await capture('05-capture')
+  await click('确认保存协作星座')
+  await click('已保存 1 · 协作星座 · 6 步', '.uni-collaboration summary')
+  await click('导出结构', '.uni-collaboration details[open] button')
+  const output = 'textarea[aria-label="导出的模板"]'
+  await until(output)
+  const wire = await js(find(output) + '.value')
+  const doc = JSON.parse(wire)
+  assert.equal(doc.version, 2)
+  assert.equal(doc.collaboration.policy.maxAgentTurns, 0)
+  assert.equal(doc.collaboration.steps.length, 6)
+  assert.doesNotMatch(wire, /17|24|41|反算|未获准|PRIVATE|codex|antigravity|project|session|model|result|runtime|requestId/i)
+  await fill('textarea[aria-label="导入模板"]', wire)
+  await click('导入', '.uni-tpl-actions button')
+  await click('已保存 2 · 协作星座 · 6 步', '.uni-collaboration summary')
+  assert.equal(await exists('.uni-collaboration details[open] button','审阅协作草稿'),false)
+  assert.ok(evidence.requests.slice(before).every(r=>['captureTemplate','read','list'].includes(r.op)))
+  assert.equal(evidence.requests.slice(before).filter(r=>r.op==='captureTemplate').length,2)
+  await fill('textarea[aria-label="星座协作目标"]','核对接收项目新提交的合成说明。')
+  await click('审阅协作草稿', '.uni-collaboration details:last-child button')
+  await until('dialog[open]')
+  await visibleText('零轮次可保存草稿')
+  await visibleText('2 项待指派')
+  assert.equal(await js('document.querySelector("dialog input[type=number]").value'), '0')
+  assert.doesNotMatch(await js('document.querySelector("dialog").innerText'),/17 与 24|未获准|反算 41/)
+  await assertFit()
+  await capture('06-zero-budget')
+  await click('保存草稿')
+  await visibleText('星座协作')
+  await until('dialog button','编辑草稿')
+  assert.equal(await exists('dialog button','启动工作流'),false)
+  assert.equal(evidence.requests.slice(before).filter(r=>r.op==='save').length,1)
+  assert.ok(evidence.requests.slice(before).every(r=>['captureTemplate','read','list','proposeTemplate','save'].includes(r.op)))
+  await click('返回空间')
+  await until('[data-agent=antigravity][data-status=done]')
+  await click('详情', '.universe-bar-right button')
+}
 async function exercise() {
   await click('新建空间')
-  await click('指挥中心')
-  await fill('.uni-cc textarea', '只用给定数值核对 17 与 24 的和。禁止调用工具。')
-  await click('', '.uni-cc input[type=checkbox]')
-  await click('审阅本地方案')
-  await until('dialog[open]')
-  assert.match(await js('document.querySelector(\'dialog input[aria-label="工作流名称"]\').value'), /双 Agent.*交接与复核/)
+  const goal = '只用给定数值核对 17 与 24 的和。禁止调用工具。'
+  if (fromTemplate) {
+    await click('星座', '.universe-bar-right button')
+    await click('内置 · 双 Agent · 交接与复核','.uni-collaboration summary')
+    await fill('textarea[aria-label="星座协作目标"]', goal)
+    await click('审阅协作草稿')
+    await until('dialog[open]')
+    await visibleText('零轮次可保存草稿')
+    assert.equal(await js('document.querySelector("dialog input[type=number]").value'), '0')
+    assert.ok(await labelSelect('执行 Agent','codex'))
+    await fill('dialog input[type=number]', '2')
+  } else {
+    await click('指挥中心')
+    await fill('.uni-cc textarea', goal)
+    await click('', '.uni-cc input[type=checkbox]')
+    await click('审阅本地方案')
+    await until('dialog[open]')
+    assert.match(await js('document.querySelector(\'dialog input[aria-label="工作流名称"]\').value'), /双 Agent.*交接与复核/)
+  }
   if (followUp) {
     await click('分配偏好 · 未设置', 'dialog summary')
     assert.ok(await labelSelect('任务复杂度','routine'))
@@ -206,7 +263,7 @@ async function exercise() {
   await until('[data-agent=antigravity][data-status=awaiting]')
   await click('切换工作台')
   await click('', '.wf-toggle')
-  await visibleText('双 Agent')
+  await visibleText(fromTemplate ? '星座协作' : '双 Agent')
   await click('回到空间')
   await size(800, 560)
   await until('[data-agent=antigravity][data-status=awaiting]')
@@ -217,7 +274,7 @@ async function exercise() {
   await node(4)
   if (followUp) {
     await click('需要补查')
-    await visibleText('补查后再审批 · 独立复核交接内容')
+    await visibleText(fromTemplate ? '补查后再审批 · 3 · 独立复核' : '补查后再审批 · 独立复核交接内容')
     await fill('dialog textarea[aria-label="补查摘录"]', '17+24=41')
     await fill('dialog textarea[aria-label="补查问题"]', '请人工补充反算依据。')
     await assertFit()
@@ -252,6 +309,8 @@ async function exercise() {
   const framed = await js('[...document.querySelectorAll("[data-planet]")].map(p=>{const r=p.getBoundingClientRect();return r.x>=0&&r.y>=0&&r.bottom<=innerHeight&&r.right<=innerWidth})')
   assert.deepEqual(framed, [true, true])
   await capture('04-compact')
+  if (followUp) await reuseTemplate()
+  const copyId = followUp ? 3 : 2
   // Start a permissionless copy only after explicitly restoring its budget.
   // Leave it running past one bounded poll, then stop with zero sends.
   await click('任务与验收')
@@ -265,7 +324,7 @@ async function exercise() {
   await click('确认', '.universe-inspector button')
   await until('.universe-inspector button','暂停')
   const before = evidence.requests.length
-  await waitFor(() => evidence.requests.slice(before).some(r=>r.id===2 && r.op==='read' && r.state==='active'), 'active ledger poll')
+  await waitFor(() => evidence.requests.slice(before).some(r=>r.id===copyId && r.op==='read' && r.state==='active'), 'active ledger poll')
   assert.ok(evidence.requests.slice(before).every(r=>r.op==='read'))
   await click('任务与验收')
   await visibleText('项目累计轮次已达上限')
@@ -274,7 +333,7 @@ async function exercise() {
   await click('返回空间')
   await click('停止', '.universe-inspector button')
   await click('确认', '.universe-inspector button')
-  await waitFor(() => evidence.requests.some(r=>r.id===2 && r.op==='control' && r.state==='stopped'), 'stop')
+  await waitFor(() => evidence.requests.some(r=>r.id===copyId && r.op==='control' && r.state==='stopped'), 'stop')
   assert.equal(evidence.requests.filter(r=>r.op==='submit').length, 2)
   assert.equal(evidence.requests.filter(r=>r.failed && r.op!=='list').length, 0)
   assert.deepEqual(evidence.errors, [])

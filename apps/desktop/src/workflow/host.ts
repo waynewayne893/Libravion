@@ -3,6 +3,7 @@ import { invoke } from '@tauri-apps/api/core'
 import { conversationText } from '../conversationText.ts'
 import { agents, roleNames, type Agent, type Command, type Destination, type Definition, type DispatchPreview, type Flow,
   type BudgetChange, type ProjectBudget, type Proposal, type Ref, type Summary, type NotePage, type NotePick } from './contract.ts'
+import { emptyDraft, isCollaboration, matchesShape, type CollaborationTemplate } from './collaboration.ts'
 import { kinds, layers, limits, policyFields, routable, validNotes } from './model.ts'
 
 export type Mutation = Extract<Command, { op: 'control' | 'node' | 'delegate' | 'isolate' | 'handoff' | 'publish' | 'followUp' }>
@@ -178,6 +179,24 @@ export async function propose(projectId: number, goal: string, review = false) {
         (i === 0 || node.dependsOn.includes(items[i - 1]!))))
   }
   return proposal
+}
+
+export async function captureTemplate(projectId: number, flow: Flow) {
+  check(flow.projectId === projectId && flow.state === 'done')
+  const ref = { id:flow.id, revision:flow.revision }
+  const packet = await ask<{projectId:number; flow:Ref; template:unknown}>(projectId, { op:'captureTemplate', flow:ref })
+  check(packet?.projectId === projectId && packet.flow?.id === ref.id && packet.flow.revision === ref.revision &&
+    isCollaboration(packet.template) && matchesShape(packet.template,flow.definition))
+  return packet.template
+}
+
+export async function proposeTemplate(projectId: number, template: CollaborationTemplate, goal:string): Promise<Proposal> {
+  check(isCollaboration(template) && goal.trim() && Array.from(goal).length <= limits.goal)
+  const p = await ask<Proposal & {projectId:number}>(projectId, { op:'proposeTemplate',template,goal })
+  check(p?.projectId === projectId && texts(p.reasons))
+  checkDefinition(p.definition)
+  check(emptyDraft(template,goal,p.definition))
+  return { definition:p.definition, reasons:p.reasons }
 }
 
 export async function save(projectId: number, prior: Ref | null, definition: Definition) {

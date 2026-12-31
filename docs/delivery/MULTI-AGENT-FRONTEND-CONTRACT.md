@@ -81,6 +81,15 @@ const examples = [
 
 　　`recommend` 先核对范围、独立性、负载、预算、时限和可选会话。新会话复核必须有空记录。匹配的有效额度优先，再看人工标定的模型，最后沿用 Rust 的主备及历史排序。额度未知会明确提示。已受限、到期、跨运行时或冲突的候选不获相应额度推荐。只填写 Agent，实际改派、模型核对、预览和派发均独立确认。支持的来源为 Codex 常规订阅与 Antigravity 对应模型组。窗口不相加，最晚 60 秒或遇到更早的重置时间即失效。
 
+## 星座布局与协作模板
+
+　　`Constellation` 的 v1 布局保留本机显示文字。跨项目导出和导入重新编号，只保留已知产品、角色、有限坐标及关系类型。用布局替换空间会解除工作流绑定。v2 通过 `CollaborationCards` 独立预览，只能进入编辑器。两者继续使用按项目分隔的模板存储和手动 JSON 交换。
+
+- `onCaptureTemplate(scope)` 只出现在当前已完成的流程。提取及确认保存各核对一次空间、版本和回执。`captureTemplate {flow}` 返回 `{projectId,flow,template}`，仅 `template` 可导出。源流程须有覆盖所有任务的人工最终审批。
+- `onProposeTemplate(template,goal,scope)` 调用 `proposeTemplate {template,goal}`。新目标来自本次输入。返回 `{projectId,definition,reasons}`，核对依赖、初始轮次、指派和输入后显示草稿。未点保存时不建流程。保存后仍无法启动，需亲自核对权限与预算。
+- 外层 `{format:1,version:2,collaboration:{steps,policy}}`。`dependsOn` 与 `blindPeer` 均为从零开始的结构序号。任务类型、角色、文本或全新会话能力、人工输入用途为封闭枚举，由宿主生成目标、交付和验收标准。拒绝未知字段。无项目内容、授权、产品指派、会话、实例或原编号。
+- `workflow/collaboration.ts` 的 `reviewTemplate()` 是四节点合成示例。`policy` 保留 1 至 4 的并发上限，固定 0 轮、0 重试、120 分钟，关闭委派、工具与额外计费。结构有效不代表已执行，导入者仍需自行审阅。已复制到外部的匿名结构无法远程撤回。
+
 ## 验收条件
 
 - 同项目切换工作台与空间、关闭重开空间，核对相同 revision、attempt、requestId、事件和成果。缩放与拖动不触发派发。

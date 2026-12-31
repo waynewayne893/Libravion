@@ -225,6 +225,8 @@ export function reduce(runtime: UniverseRuntime, action: UniverseAction): Reduce
       return { runtime: withDocument(runtime, next, { planetId: null, routeId: null }), error: null }
     }
     case 'space/fromTemplate': {
+      if (action.template.version !== 1 || action.template.collaboration)
+        return { runtime, error:'协作结构需要先审阅草稿，不能用来替换布局。' }
       const counters = { ...document.counters }
       const space = createSpace({
         id: nextId(counters, 'space'),
@@ -242,11 +244,13 @@ export function reduce(runtime: UniverseRuntime, action: UniverseAction): Reduce
       return { runtime: withDocument(runtime, next, { planetId: null, routeId: null }), error: null }
     }
     case 'space/replaceTemplate': {
+      if (action.template.version !== 1 || action.template.collaboration)
+        return { runtime, error:'协作结构需要先审阅草稿，不能用来替换布局。' }
       const space = findSpace(document, document.activeSpaceId)
       if (!space) return { runtime, error: '没有可用的空间' }
       const counters = { ...document.counters }
       const parts = constellationToSpace(action.template, counters)
-      const next = replaceSpace(document, touch({ ...space, ...parts }, now))
+      const next = replaceSpace(document, touch({ ...space, ...parts, workflow:null }, now))
       return {
         runtime: withDocument(runtime, { ...next, counters }, { planetId: null, routeId: null }),
         error: null,

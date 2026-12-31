@@ -113,6 +113,8 @@ export type Command =
   | { op: 'projectNotes'; query: string; offset: number }
   | { op: 'read'; id: number }
   | { op: 'propose' | 'proposeReview'; goal: string }
+  | { op: 'captureTemplate'; flow: Ref }
+  | { op: 'proposeTemplate'; template: import('./collaboration').CollaborationTemplate; goal: string }
   | { op: 'followUp'; flow: Ref; nodeId: string; sourceId: string; mode: 'human' | 'auditor'; question: string; excerpt: string }
   | { op: 'publish'; flow: Ref; nodeId: string; excerpt: string }
   | { op: 'handoff'; flow: Ref; nodeId: string; sourceId: string; excerpt: string; evidence: string[] }

@@ -7,6 +7,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { productAgentIds } from '../productAgents.ts'
+import type { CollaborationTemplate } from '../workflow/collaboration.ts'
 import type { WorkflowScope } from './workflowScope.ts'
 import type { Agent } from '../workflow/contract.ts'
 import { AGENT_DISPLAY_NAMES } from '../agentCapability.ts'
@@ -41,6 +42,8 @@ import {
 import {
   constellationFromSpace,
   loadConstellations,
+  localTemplateId,
+  MAX_TEMPLATE_TEXT,
   parseConstellation,
   saveConstellations,
   serializeConstellation,
@@ -73,6 +76,8 @@ export type UniverseViewProps = {
   covered?: boolean
   // The host decides whether a goal becomes a task. Without it the goal
   // stays a sentence in the panel.
+  onCaptureTemplate?: (scope: WorkflowScope) => Promise<CollaborationTemplate | undefined>
+  onProposeTemplate?: (template: CollaborationTemplate, goal:string, scope: WorkflowScope) => void
   onProposeGoal?: (agent: Agent, goal: string, scope: WorkflowScope, review: boolean) => void
 }
 
@@ -104,6 +109,8 @@ export function UniverseView({
   onRequestAction,
   onRequestControl,
   onProposeGoal,
+  onCaptureTemplate,
+  onProposeTemplate,
   onOpenWorkflow,
   covered = false,
 }: UniverseViewProps) {
@@ -385,10 +392,15 @@ export function UniverseView({
   // their own format version.
   const writeTemplates = useCallback(
     (next: ConstellationTemplate[]) => {
+      if (storage && !providedStore) {
+        const result = saveConstellations(storage, next)
+        if (!result.ok) {
+          report(result.error ?? '模板保存失败。')
+          return false
+        }
+      }
       setTemplates(next)
-      if (!storage || providedStore) return
-      const result = saveConstellations(storage, next)
-      if (!result.ok) report(result.error ?? '模板保存失败。')
+      return true
     },
     [storage, providedStore, report],
   )
@@ -399,11 +411,11 @@ export function UniverseView({
       const label = name.trim() || space.name
       const template = constellationFromSpace(
         space,
-        'constellation-' + Date.now(),
+        localTemplateId(),
         description.trim(),
       )
       template.name = label
-      writeTemplates(templates.concat(template))
+      if (!writeTemplates(templates.concat(template))) return
       report('已把「' + label + '」保存为模板。')
     },
     [space, templates, writeTemplates, report],
@@ -417,7 +429,7 @@ export function UniverseView({
       const next = templates.some((item) => item.id === template.id)
         ? templates.map((item) => (item.id === template.id ? template : item))
         : templates.concat(template)
-      writeTemplates(next)
+      if (!writeTemplates(next)) return
       report('已把方案「' + template.name + '」保存为模板。')
     },
     [templates, writeTemplates, report],
@@ -428,11 +440,11 @@ export function UniverseView({
     (template: ConstellationTemplate) => {
       const copy: ConstellationTemplate = {
         ...template,
-        id: 'constellation-' + Date.now(),
+        id: localTemplateId(),
         name: template.name + ' · 副本',
         builtin: false,
       }
-      writeTemplates(templates.concat(copy))
+      if (!writeTemplates(templates.concat(copy))) return
       report('已复制模板「' + template.name + '」。')
     },
     [templates, writeTemplates, report],
@@ -440,7 +452,7 @@ export function UniverseView({
 
   const deleteTemplate = useCallback(
     (id: string) => {
-      writeTemplates(templates.filter((template) => template.id !== id))
+      if (!writeTemplates(templates.filter((template) => template.id !== id))) return
       report('模板已删除。')
     },
     [templates, writeTemplates, report],
@@ -464,6 +476,10 @@ export function UniverseView({
 
   const importTemplate = useCallback(
     (text: string) => {
+      if (text.length > MAX_TEMPLATE_TEXT) {
+        report('模板过大，未导入。')
+        return
+      }
       let raw: unknown = null
       try {
         raw = JSON.parse(text)
@@ -476,7 +492,7 @@ export function UniverseView({
         report(parsed.issues[0] ?? '模板无法导入。')
         return
       }
-      writeTemplates(templates.concat(parsed.template))
+      if (!writeTemplates(templates.concat(parsed.template))) return
       report(
         parsed.issues.length > 0
           ? '模板已导入，' + parsed.issues.length + ' 处已修复：' + parsed.issues[0]
@@ -488,8 +504,15 @@ export function UniverseView({
 
   const exportTemplate = useCallback(
     (template: ConstellationTemplate) => {
-      report('已把「' + template.name + '」导出到下方文本框，可直接复制。')
-      return serializeConstellation(template)
+      try {
+        const output = serializeConstellation(template)
+        if (output.length > MAX_TEMPLATE_TEXT) throw new Error()
+        report('已生成脱敏结构，请核对下方文本后再复制。')
+        return output
+      } catch {
+        report('模板过大或无法核对，未导出。')
+        return ''
+      }
     },
     [report],
   )
@@ -1068,7 +1091,13 @@ export function UniverseView({
           </div>
         {panel === 'constellation' ? (
           <Constellation
+            key={space.id}
             space={space}
+            captureKey={space.id + '/' + projection.observed?.id + '/' + projection.observed?.revision}
+            onCapture={bound && projection.observed?.state === 'done' && onCaptureTemplate ?
+              () => onCaptureTemplate(bound) : undefined}
+            onDraft={scope && onProposeTemplate ?
+              (doc, goal) => onProposeTemplate(doc, goal, scope) : undefined}
             templates={templates}
             onSaveTemplate={saveTemplate}
             onDeleteTemplate={deleteTemplate}
