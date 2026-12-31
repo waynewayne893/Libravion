@@ -1,0 +1,15 @@
+# Track D · 本地 Agent 接入与稳定性
+
+- 工作树为 `Desktop/Libravion/native-local-onboarding`，分支为 `feat/native-local-onboarding`。登记时 HEAD 与冻结基线同为 Build 686 / PR #90 / `175eaa65962408956ac41db9e66d91c719ac8e9a`，目标分支为 `integration/mac-personal-030-acceptance`。后续 HEAD 以本分支 Git 引用和 Draft PR 为准。
+- 目标为普通用户可发现、核验、授权、连接和恢复五家本地客户端。Mac Personal 先行，Windows Beta 在干净用户环境通过验收后再定支持范围。
+- Rust 负责 `mac_environment.rs` 及子目录、`windows_runtime.rs`、`agent_auth.rs` 及子目录、`agent_account.rs`、`provider_driver.rs` 及子目录、`native/chat/` 的连接与信任、`native/quota/`。复用现有预览宿主，新增逻辑和测试隔离在独立子模块及已有测试中。
+- 前端负责 `AgentAccountCenter.tsx`、`agentAccountModel.ts`、`agentAccountStore.ts`、`accountConnection.ts`、`accountReconnect.ts`、`macRuntimeRecovery.ts`、`QuotaCenter.tsx` 与配套测试。
+- 不写工作流、项目上下文、Universe、签发和安装链，不修改共享入口、清单、锁文件、数据库和发行配置。复用官方原生登录、现有授权记录和校验、App Server、ACP、额度回执、进程退出与未知结果互锁。
+- 已核对 #91 `fc5a1bf` 至 `0cdc9b2`。按 Track B 契约提供五产品的当前连接证据，不新增路由。保留其 `agentAccountModel.ts` 中 Codex 额度完整性标记，避开其 `native/chat/tests.rs`、`native_preview/{mod,mac_personal_acp}.rs` 及工作流。既有目录、计费和恢复字段不放宽。若 Windows 测试依赖缺失，由集成人继承 #91 的 tempfile 开发依赖，D 不改 Cargo 清单。
+- 本树独享 node_modules、src-tauri/target、临时库、合成对端和日志。真实账户使用前要求独占及本人确认，不占用其他线的进程、正式配置、签发或安装资源。
+
+## 进度与验收
+
+- [√] 只读证实程序从授权的 1.6.4 变为通过签名和摘要核验的 1.6.6。旧授权在握手前失效。
+- [ ] 收口重新授权、安装与发现、登录刷新及会话可恢复操作。验证 20 轮、半小时异常恢复、全量测试、发行边界、许可证与双端 CI。
+- [ ] 按 [验收记录](../NATIVE-CONNECTIVITY-ACCEPTANCE.md) 分列实机证据。等待本人在原生窗口确认新指纹、受控真实联测及 Windows 节点。未证明计费的客户端继续禁止发送。

@@ -724,6 +724,53 @@ fn pending_recovery_cannot_override_disconnect_or_shutdown() {
     }
 }
 
+// One host, fresh synthetic ACP peer per cycle. Never discover a real client.
+fn exercise_native_connections(minimum: Duration) {
+    let root = temp_root("连接 循环");
+    let h = host_at(&root, "normal");
+    let started = std::time::Instant::now();
+    let mut cycles = 0;
+    let mut losses = 0;
+    while cycles < 20 || started.elapsed() < minimum {
+        let s = ok(&h, json!({"op":"connect","agent":"dsh"}));
+        assert_eq!(s["agents"]["dsh"]["connected"], true);
+        let runtime = s["agents"]["dsh"]["runtime"].as_str().unwrap();
+        let idle = minimum.saturating_sub(started.elapsed()).min(Duration::from_secs(15));
+        std::thread::sleep(idle);
+        let state = ok(&h, json!({"op":"status"}));
+        assert_eq!(state["agents"]["dsh"]["connected"], true);
+        assert_eq!(state["agents"]["dsh"]["runtime"], runtime);
+        cycles += 1;
+        if cycles % 5 == 0 {
+            h.inner.lock().unwrap().connections["dsh"].job.terminate().unwrap();
+            wait_until_disconnected(&h, "dsh");
+            let s = ok(&h, json!({"op":"connect","agent":"dsh"}));
+            assert_eq!(s["agents"]["dsh"]["connected"], true);
+            assert_ne!(s["agents"]["dsh"]["runtime"], runtime);
+            losses += 1;
+        }
+        ok(&h, json!({"op":"disconnect","agent":"dsh"}));
+        let s = wait_until_disconnected(&h, "dsh");
+        assert_eq!(s["agents"]["dsh"]["connected"], false);
+        assert!(h.inner.lock().unwrap().connections.is_empty());
+        println!("elapsed={:?} cycles={cycles} recovered={losses}", started.elapsed());
+    }
+    drop(h);
+    assert!(root.canonicalize().unwrap().starts_with(std::env::temp_dir().canonicalize().unwrap()));
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn native_onboarding_twenty_cycles() {
+    exercise_native_connections(Duration::ZERO);
+}
+
+#[test]
+#[ignore = "explicit isolated 30-minute synthetic stability run"]
+fn native_onboarding_soak() {
+    exercise_native_connections(Duration::from_secs(1800));
+}
+
 #[test]
 fn confirmed_idle_exit_gets_one_limited_reconnect_and_no_resend() {
     let root = temp_root("auto-reconnect");
