@@ -115,20 +115,35 @@
 ## 合入方式
 
 - 本分支只改 `apps/desktop/src/universe/` 下的视图文件与其测试、harness，以及 `docs/delivery/` 的证据。
-- 与核心线同时改动的视图文件只有 `universe/Planet.tsx`、`universe/Inspector.tsx`、`universe/CommandCenter.tsx`、`universe/SpaceCanvas.tsx`；手工调和时这几处的取舍是：保留核心线的接线（`PodActions.live`/`review`、`actionVersion`、`onProposeGoal(agent, goal, review)`、`projectFlow` 的路线判定），保留前端的契约措辞与证据态（`已派发等待响应`/`执行中`/`在途`/`在途 · 未观测`/`状态未知`、布局线不带运行色、驳回原因随请求上行）。
-- **本分支已把核心线 `08eee80` 合进自己的历史**：集成方若先把核心线合进基线、再合本分支，git 的三方合并以 `08eee80` 为共同祖先，剩下要处理的只有前端视图的改动，其余文件在 git 层面没有冲突。上面那四个文件是两条线都碰过的视图文件，需要逐处取舍的也只是它们。
+- 两条线相对共同基线都改过的视图文件有 **6 个**：`universe/Planet.tsx`、`universe/Inspector.tsx`、`universe/CommandCenter.tsx`、`universe/SpaceCanvas.tsx`、`universe/Constellation.tsx`、`universe/universe.css`；手工调和时这几处的取舍是：保留核心线的接线（`PodActions.live`/`review`、`actionVersion`、`onProposeGoal(agent, goal, review)`、`projectFlow` 的路线判定），保留前端的契约措辞与证据态（`已派发等待响应`/`执行中`/`在途`/`在途 · 未观测`/`状态未知`、布局线不带运行色、驳回原因随请求上行）。
+- **本分支已把核心线 `08eee80` 合进自己的历史**：集成方若先把核心线合进基线、再合本分支，git 的三方合并以 `08eee80` 为共同祖先，剩下要处理的只有前端视图的改动，其余文件在 git 层面没有冲突。
+
+### 这个 PR 在 GitHub 上会显示 151 个文件
+
+　　PR 的 base 仍是 Build 686 的基线 `175eaa6`，它**不含**核心线的提交，所以 GitHub 上的差异是 151 个文件，而不是前端自有的那些：
+
+| 构成 | 数量 | 说明 |
+| --- | --- | --- |
+| 核心线继承的 | 104 | 核心线 `08eee80` 相对基线的全部改动，本分支原样带着 |
+| 前端自有的 | 47 | 33 个文档与证据、5 个 harness、5 个视图文件、4 个测试 |
+| 两条线都改过 | 6 | 上面那六个视图文件，是手工调和时唯一要逐处取舍的地方 |
+
+　　**建议的合入顺序：先 Track B（核心线），再 Track C（本分支）**。先合核心线时，本分支是它的后代，git 的三方合并以 `08eee80` 为共同祖先，前端带来的增量只有 53 个文件（22 个源码与文档 + 31 个证据），全部是核心线此后没有再动过的文件——零冲突。顺序反过来也能合上，但核心线那 104 个文件会挂在 Track C 的 PR 名下，来源就乱了。
 
 ### 合入边界可复核
 
-　　本分支相对核心线 `08eee80` 的差异，除证据外共 22 个文件：11 个前端归属的视图文件（都在 `src/universe/`）、5 个 harness 文件、4 个测试文件与两份登记文档。核心线归属的文件（`universe/adapters/`、`src/workflow/`、`universe/DesktopUniverse.tsx`、`universe/desktopBinding.ts`、`universe/persistence.ts`、`universe/sharedContext.ts`、`universe/model.ts`）与共享边界文件（`universe/Universe.tsx`、`Desktop.tsx`、`Alpha2App.tsx`、`universe/templates.ts`、`universe/workflowScope.ts`、`universe/workflowLayout.ts`）**逐字节一致**；禁止触碰的路径（`src-tauri/`、`src/workflow/`、`WorkflowPanel.tsx`、`Desktop.tsx`、`Alpha2App.tsx`、`universe/DesktopUniverse.tsx`、`universe/adapters/`、`universe/desktopBinding.ts`、`universe/persistence.ts`、`src/types/`）一行未动。
+　　本分支相对核心线 `08eee80` 的差异共 53 个文件：22 个源码与登记文档（11 个视图文件、5 个 harness、4 个测试、两份文档）加 31 个证据文件。核心线归属的文件（`universe/adapters/`、`src/workflow/`、`universe/DesktopUniverse.tsx`、`universe/desktopBinding.ts`、`universe/persistence.ts`、`universe/sharedContext.ts`、`universe/model.ts`）与共享边界文件（`universe/Universe.tsx`、`Desktop.tsx`、`Alpha2App.tsx`、`universe/templates.ts`、`universe/workflowScope.ts`、`universe/workflowLayout.ts`）**逐字节一致**；禁止触碰的路径（`src-tauri/`、`src/workflow/`、`WorkflowPanel.tsx`、`Desktop.tsx`、`Alpha2App.tsx`、`universe/DesktopUniverse.tsx`、`universe/adapters/`、`universe/desktopBinding.ts`、`universe/persistence.ts`、`src/types/`）一行未动。
 
 　　复核命令（在合入方的仓库里，把 `08eee80` 换成核心线的实际检查点）：
 
 ```sh
-# 差异总数（应为 22）：11 个视图文件、5 个 harness 文件、4 个测试文件、两份登记文档
-git diff --name-only 08eee80 HEAD -- \
-  apps/desktop/src apps/desktop/harness apps/desktop/test \
-  docs/delivery/UNIVERSE-FRONTEND-SYNC-STATUS.md docs/delivery/parallel/TRACK-C.md | wc -l
+# 前端相对核心线的增量（应为 53）：22 个源码与文档 + 31 个证据
+git diff --name-only 08eee80 HEAD | wc -l
+
+# 两条线都改过的文件（应列出 6 个视图文件，那是手工调和的唯一要点）
+comm -12 \
+  <(git diff --name-only 08eee80 HEAD | sort) \
+  <(git diff --name-only 175eaa6 08eee80 | sort)
 
 # 逐字节一致的那批（输出为空即一致）
 git diff --stat 08eee80 HEAD -- \
