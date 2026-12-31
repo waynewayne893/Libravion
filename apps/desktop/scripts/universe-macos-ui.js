@@ -32,6 +32,13 @@
     el.dispatchEvent(new Event('change', { bubbles: true }))
     await sleep(180)
   }
+  async function linkCodex() {
+    await click('planets', () => button('+ 添加星球'))
+    await click('add', () => [...document.querySelectorAll('.uni-dock-pop [role=menuitem]')]
+      .find(b => b.textContent.trim() === 'Codex'))
+    await click('config', () => one('.uni-cockpit-config-toggle'))
+    await choose('link', '关联工作流节点', 'review')
+  }
   async function run() {
     const space = () => one('.workbench-links button[aria-label="协作空间"]')
     const back = () => button('返回工作台')
@@ -45,9 +52,9 @@
       await click('birch', () => one('.alpha2-project-row[title=Birch]'))
       await click('space', space)
       await click('create', create)
+      await click('details', () => button('详情'))
       await choose('bind', '绑定工作流', '1')
-      await click('add', () => one('button[title="添加 Codex 实例"]'))
-      await choose('link', '关联工作流节点', 'review')
+      await linkCodex()
       await wait('noJump', () => button('打开会话')?.disabled)
       await click('run', () => button('运行视图'))
       await wait('inert', () => one('.uni-cc') && button('打开会话')?.disabled &&
@@ -60,14 +67,15 @@
     }
     await click('enter', space)
     await click('independent', create)
+    await click('details', () => button('详情'))
     await wait('offline', () => one('select[aria-label="绑定工作流"]')?.disabled)
     await click('back', back)
     await click('project', () => one('.alpha2-project-row[title=Birch]'))
     await click('workspace', space)
     await click('isolated', create)
+    await click('details', () => button('详情'))
     await choose('host', '绑定工作流', '1')
-    await click('add', () => one('button[title="添加 Codex 实例"]'))
-    await choose('link', '关联工作流节点', 'review')
+    await linkCodex()
     await wait('canvas', () => one('.react-flow__node')?.getBoundingClientRect().width > 0)
     await click('session', () => button('打开会话'))
     await wait('resolved', second)

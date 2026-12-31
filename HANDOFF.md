@@ -1,5 +1,9 @@
 # Personal Stable 01 接续
 
+## 0.3.0 · Build 686 联合候选
+
+　　[集成范围与验收清单](docs/delivery/UNIFIED-WORKSPACE-030.md)接续 #87、#89 和本地 Personal。以同一提交随附的本机摘要和只读预览回执为准。正式切换保留 Human 专项审批。
+
 ## Mac Personal First · 当前接续
 
 　　[操作、演练及待审批事项](docs/delivery/MAC-PERSONAL-FIRST.md)接续 PR #87 的 669。670 → 671 本机签名升级、671 → 670 回滚、故障恢复和 561 合成工作区引导均通过。671 为离线测试包。下一步由 Human 确认个人签发来源和首次切换窗口，实际操作按专项授权执行。Windows 保留公开 Beta 路径。

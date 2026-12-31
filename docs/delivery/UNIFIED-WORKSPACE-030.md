@@ -1,5 +1,15 @@
 # Libravion 0.3.0 · Mac ARM64 集成候选
 
+## Build 686 · Mac Personal 联合候选
+
+　　独立分支 `integration/mac-personal-030-acceptance`。从 #87 / 669 `56c1f56` 分出的两条线均保留原提交。Universe 依次包含 Wave 1 `876a99d`、Wave 2 `4249349`、3A `04c8393`、裁切修复 `866a72e` 和 #89 交付记录 `9bd2c01`。Personal 接至 `9e2b082`。AGY 长期签发和系统准入待确认。Windows 公开 Beta 沿用原路径。
+
+- [√] `npm run typecheck`、生产构建、前端 988 项、桌面 IPC 3 项通过。Chrome 验证三轮空间舱与传统工作台。合成宿主验证适配契约，真实 Provider 使用另计。
+- [√] `apps/desktop/scripts/universe-macos-smoke.py` 在临时个人目录用 WKWebView 和原生 IPC 验证两种窗口。按详情、添加星球、节点配置进入工作流，核对会话往返、跨项目隔离、失效跳转、工作流账本与零 Provider 启动。
+- [√] Run 52899941794 首例 B4 合成对端在审批断言前返回 Abort04。原日志缺少底层原因。在独立副本延迟首次 Python 启动 5.25 秒可复现 initialize 超时。测试先用 EOF 启动一次合成脚本，保留 5 秒 RPC 限时和审批断言，补充场景、阶段及错误详情。生产审批路径无变动。
+- [ ] 按同一提交的本机交接记录核对 Rust 串行结果、DMG、只读启动及合成恢复。Human 仅从挂载的只读 DMG 直接打开应用，切换传统工作台与协作空间，退出后弹出。遇系统拦截立即停止。
+- [ ] 正式安装另需长期 Personal 签发、系统准入、独立备份还原及 Human 专项授权。保留 Build 561 与个人目录，更新归档仅供隔离测试。
+
 ## Mac 个人更新与恢复
 
 　　[操作、演练及待审批事项](MAC-PERSONAL-FIRST.md)接续 PR #87 的 669。670 → 671 本机签名升级、671 → 670 回滚、故障恢复和 561 合成工作区引导均通过。671 为离线测试包。下一步由 Human 确认个人签发来源和首次切换窗口，实际操作按专项授权执行。Windows 保留公开 Beta 路径。
