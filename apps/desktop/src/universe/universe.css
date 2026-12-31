@@ -1424,6 +1424,16 @@
     border-top: 1px solid var(--lr-border-subtle);
     max-height: 42vh;
   }
+  /* The drawer moves under the canvas as well, so it never covers the
+     island that floats over it. */
+  .universe-drawer {
+    flex: 0 0 auto;
+    width: 100%;
+    max-width: none;
+    max-height: 38vh;
+    border-left: 0;
+    border-top: 1px solid var(--lr-border-subtle);
+  }
   .universe-tools {
     width: 100%;
   }
@@ -1440,6 +1450,17 @@
   border-left: 0;
   border-top: 1px solid var(--lr-border-subtle);
   max-height: 42vh;
+}
+
+/* The drawer moves under the canvas as well, so it never covers the island
+   that floats over it. */
+.universe.is-narrow .universe-drawer {
+  flex: 0 0 auto;
+  width: 100%;
+  max-width: none;
+  max-height: 38vh;
+  border-left: 0;
+  border-top: 1px solid var(--lr-border-subtle);
 }
 
 .universe.is-narrow .universe-tools {
