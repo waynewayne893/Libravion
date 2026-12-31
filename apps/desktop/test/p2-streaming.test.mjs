@@ -44,6 +44,24 @@ test('token-only updates leave the editor in place, while changes to actions and
   assert.equal(stop().disabled, true)
 })
 
+test('a live reply without saved rows can scroll without traversing its growing markup', async t => {
+  let root, reads=0
+  const show = messages => React.createElement(UnifiedSessionView,{...base, messages, streamingText:'draft'})
+  await act(async()=>{root=TestRenderer.create(show([]))})
+  t.after(()=>act(async()=>root.unmount()))
+  const currentTarget = {
+    scrollHeight:1200, scrollTop:950, clientHeight:250,
+    getBoundingClientRect() { return {top:0} },
+    querySelectorAll() { reads++; return [] },
+  }
+  const scroll = () => root.root.findByProps({'aria-label':'会话记录'}).props.onScroll({currentTarget})
+  await act(async()=>scroll())
+  assert.equal(reads,0)
+  await act(async()=>root.update(show([{ id:'prior', role:'user', text:'previous', state:'normal' }])))
+  await act(async()=>scroll())
+  assert.equal(reads,1)
+})
+
 test('late highlighter applies to the newest source and keeps the copy control available', async t => {
   let root
   const display = value => React.createElement(StreamingMarkdown,{value:'~~~ts\n'+value+'\n~~~'})

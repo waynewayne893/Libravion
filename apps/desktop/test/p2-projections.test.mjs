@@ -6,7 +6,7 @@ import { resolvePoll } from '../src/previewPolling.ts'
 import { act, React, TestRenderer, closeComponentServer, loadDesktopModule } from './componentHarness.mjs'
 
 after(closeComponentServer)
-const { useDerivedSessions } = await loadDesktopModule('/src/sessionDerivation.ts')
+const { deriveSessions, useDerivedSessions } = await loadDesktopModule('/src/sessionDerivation.ts')
 const { reconcileMessages } = await loadDesktopModule('/src/messageDerivation.ts')
 const { createActivityState } = await loadDesktopModule('/src/runtime.ts')
 const turn = i => ({
@@ -41,6 +41,32 @@ test('first compact poll preserves an unchanged paged snapshot even when the wir
   assert.equal(resolvePoll(base, snapshot({ ...ref, locked: true })), null)
   assert.equal(resolvePoll(base, snapshot({ ...ref, historyTag: 'f'.repeat(64) })), null)
   assert.notEqual(resolvePoll(base, snapshot({ ...session, history: [turn(31)] })), base)
+})
+
+test('compact status reuses only unchanged records across reordering and unrelated updates', () => {
+  const other = { ...session, id:'other', historyTag:'b'.repeat(64) }
+  const wire = { ...ref, id:other.id, historyTag:other.historyTag }
+  const base = { ...snapshot(session), sessions:[session, other] }
+  const poll = (...sessions) => resolvePoll(base,{ ...base, sessions })
+  const reordered = poll(wire, ref)
+  assert.equal(reordered.sessions[0],other)
+  assert.equal(reordered.sessions[1],session)
+  const updated = poll(ref, { ...wire, present:false })
+  assert.equal(updated.sessions[0],session)
+  assert.notEqual(updated.sessions[1],other)
+  assert.equal(updated.sessions[1].present,false)
+  const { model, ...rest } = ref
+  const newField = poll({ ...rest, futureField:model }, wire)
+  assert.equal(Object.hasOwn(newField.sessions[0],'model'),false)
+  assert.equal(newField.sessions[0].futureField,null)
+  assert.equal(poll(ref,ref),null)
+  assert.equal(poll({ ...ref, history:[] },wire),null)
+  assert.equal(poll({ ...ref, projectId:7 },wire),null)
+})
+
+test('ambiguous previous rows cannot be reused even if the last copy matches', () => {
+  const base = { ...snapshot(session), sessions:[{ ...session, title:'older' }, session] }
+  assert.equal(resolvePoll(base,snapshot(ref)),null)
 })
 
 test('sidebar labels and literal matches do not build the fallback search index', t => {
@@ -82,10 +108,12 @@ test('paging does not rebuild the sidebar, changes to a session, activity or lif
   await render(session)
   t.after(() => act(async () => root.unmount()))
   const original = view.unifiedSessions
+  const initialGroups = view.sessionGroups
   const {historyOffset, ...full} = session
   full.history = Array.from({length:historyOffset+1},(_,i)=>turn(i))
   await render(full)
   assert.equal(view.unifiedSessions, original)
+  assert.ok(view.sessionGroups === initialGroups, 'paging rebuilt the sidebar groups')
   assert.equal(view.unifiedSessions[0].lifecycle.turns, 33)
   await render({...full, lifecycleRevision:2})
   assert.equal(view.unifiedSessions[0].lifecycle.revision, 2)
@@ -96,4 +124,16 @@ test('paging does not rebuild the sidebar, changes to a session, activity or lif
   await render({...full, archived:true})
   assert.equal(view.archivedSessions.length,1)
   assert.equal(view.unifiedSessions.length,0)
+})
+
+test('reusing unchanged rows still moves a session into the correct day group at midnight', () => {
+  const midnight = new Date(2026, 1, 12).getTime()
+  const data = { codexSessions:[], codexTurns:[], selectedSessionId:null, activityState:createActivityState(),
+    codexBusy:false, submittingSessionId:null, projectId:4, previewStream:null, previewTimings:[],
+    activityOrigin:null, codexIssues:{},
+    previewSnapshot:snapshot({ ...session, createdAt:Math.floor((midnight - 10000) / 1000) }) }
+  const yesterday = deriveSessions(data,midnight-1000)
+  const today = deriveSessions(data,midnight+1000,yesterday)
+  assert.equal(yesterday.sessionGroups[0].label,'今天')
+  assert.equal(today.sessionGroups[0].label,'昨天')
 })

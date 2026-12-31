@@ -99,7 +99,11 @@ export function deriveSessions(input: SessionDerivationInput, nowMs: number, pre
   const unchanged = previous && allSessions === previous.allSessions
   const unifiedSessions = unchanged ? previous.unifiedSessions : allSessions.filter(item => !item.lifecycle?.archived)
   const archivedSessions = unchanged ? previous.archivedSessions : allSessions.filter(item => item.lifecycle?.archived)
-  const sessionGroups = groupUnifiedSessions(unifiedSessions, nowMs)
+  // Re-evaluate the local day even for identical records. Only keep the
+  // previous groups when the labels, item order and records still match.
+  const grouped = groupUnifiedSessions(unifiedSessions, nowMs)
+  const sessionGroups = unchanged && sameProjection(previous.sessionGroups, grouped)
+    ? previous.sessionGroups : grouped
   return { codexSessions, allSessions, unifiedSessions, archivedSessions, sessionGroups }
 }
 

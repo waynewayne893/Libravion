@@ -7,7 +7,7 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type React
 import { Check, Copy } from 'lucide-react'
 import { copyToClipboard } from './clipboard'
 import type { HighlightToken } from './markdownHighlight'
-import { extendMarkdown, inlineText, parseMarkdown, type Block, type Inline, type MarkdownCache } from './markdownParser'
+import { inlineText, markdownTail, parseMarkdown, type Block, type Inline, type MarkdownCursor } from './markdownParser'
 import { scrollSurfaceProps, useOverflowFocus } from './useOverflowFocus'
 import './markdown.css'
 
@@ -220,15 +220,15 @@ function renderBlock(block: Block, key: string): ReactNode {
   }
 }
 
-// A single committed revision per mounted stream. Reuse element identities
-// as well as the parse tree so React can skip unchanged lists and tables.
+// Retain the rendered prefix once, without a second parse tree for it.
+// Only the most recently committed cursor can seed a new revision.
 export const StreamingMarkdown = memo(function StreamingMarkdown({ value }: { value: string }) {
-  const last = useRef<{ cache: MarkdownCache; nodes: ReactNode[] } | null>(null)
+  const last = useRef<{ cursor: MarkdownCursor; nodes: ReactNode[] } | null>(null)
   const next = useMemo(() => {
-    const cache = extendMarkdown(value, last.current?.cache)
-    const nodes = last.current?.nodes.slice(0, cache.reused) ?? []
-    for (let i = cache.reused; i < cache.blocks.length; i++) nodes.push(renderBlock(cache.blocks[i]!, 'b' + i))
-    return { cache, nodes }
+    const { cursor, reused, suffix } = markdownTail(value, last.current?.cursor)
+    const nodes = last.current?.nodes.slice(0, reused) ?? []
+    for (const block of suffix) nodes.push(renderBlock(block, 'b' + nodes.length))
+    return { cursor, nodes }
   }, [value])
   useLayoutEffect(() => { last.current = next }, [next])
   return <div className="lr-md">{next.nodes}</div>

@@ -358,7 +358,7 @@ const SessionSurface = memo(function SessionSurface({
     if (restoredKey.current === sessionKey || history.restoring) return
     restoredKey.current = sessionKey
     const position = readingPosition(sessionKey)
-    if (!position) return
+    if (!position || position.atBottom) return
     const limit = Math.max(0, pane.scrollHeight - pane.clientHeight)
     const top = scrollTopForAnchor(position, messageRows(pane), limit)
     if (top === null) return
@@ -389,7 +389,7 @@ const SessionSurface = memo(function SessionSurface({
     if (previousFirst === undefined || previousFirst === currentFirst) return
     if (follow.current) return
     const position = readingPosition(sessionKey)
-    if (!position) return
+    if (!position || position.atBottom) return
     const room = Math.max(0, pane.scrollHeight - pane.clientHeight)
     const top = scrollTopForAnchor(position, messageRows(pane), room)
     if (top === null) return
@@ -481,6 +481,9 @@ const SessionSurface = memo(function SessionSurface({
           view.track(atBottom)
           if (currentTarget.scrollTop < 96 && remaining > 96) history.previous(true)
           else if (remaining < 96 && currentTarget.scrollTop > 96) view.move(1, true)
+          // Live output has no saved message id. Still track manual scrolls,
+          // but don't walk a growing reply looking for a nonexistent anchor.
+          if (!view.rows.length) return
           const anchor = readingAnchor(messageRows(currentTarget), currentTarget.scrollTop)
           if (!anchor) return
           rememberReadingPosition(sessionKey, {
