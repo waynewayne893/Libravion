@@ -15,9 +15,62 @@ import path from 'node:path'
 
 const src = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src')
 
+// The text of a host file. The probes replace this one function.
+function source(relative) {
+  return readFileSync(path.join(src, relative), 'utf8')
+}
+
+// The source of a host file without its comments. A comment may carry a
+// brace or a quoted name, and the guard reads the shape of a declaration,
+// not the prose around it: the line structure is kept, so a declaration
+// that runs over several lines still reads as one.
+function stripComments(text) {
+  let out = ''
+  let index = 0
+  while (index < text.length) {
+    const char = text[index]
+    const next = text[index + 1]
+    if (char === "'" || char === '"' || char === '`') {
+      // A string keeps its text: a comment marker inside it is not a
+      // comment.
+      const quote = char
+      out += char
+      index += 1
+      while (index < text.length) {
+        const inner = text[index]
+        out += inner
+        index += 1
+        if (inner === '\\') {
+          if (index < text.length) {
+            out += text[index]
+            index += 1
+          }
+          continue
+        }
+        if (inner === quote) break
+      }
+      continue
+    }
+    if (char === '/' && next === '/') {
+      while (index < text.length && text[index] !== '\n') index += 1
+      continue
+    }
+    if (char === '/' && next === '*') {
+      const close = text.indexOf('*/', index + 2)
+      const body = text.slice(index, close < 0 ? text.length : close + 2)
+      index = close < 0 ? text.length : close + 2
+      out += body.replace(/[^\n]/g, ' ')
+      continue
+    }
+    out += char
+    index += 1
+  }
+  return out
+}
+
 function read(relative) {
   try {
-    return readFileSync(path.join(src, relative), 'utf8')
+    return stripComments(source(relative))
   } catch {
     assert.fail('the host file ' + relative + ' is gone: the view contract has to follow it')
   }
@@ -53,9 +106,9 @@ function declaration(source, name) {
     const close = blockEnd(source, start + open)
     return close < 0 ? null : source.slice(start, close)
   }
-  // A union may run over several lines. It ends where the next line stops
-  // continuing it: a line that starts with a bar, or a line that carries
-  // on the bar the previous one left open.
+  // A union may run over several lines. Its members are the lines that
+  // carry a name; an empty line does not end it, and a new declaration
+  // does.
   let end = lineEnd < 0 ? source.length : lineEnd
   let text = line
   for (;;) {
@@ -64,13 +117,17 @@ function declaration(source, name) {
     const nextEnd = source.indexOf('\n', nextStart)
     const nextLine = source.slice(nextStart, nextEnd < 0 ? source.length : nextEnd)
     const trimmed = nextLine.trim()
-    // A new declaration ends the union.
     if (trimmed.startsWith('export ')) break
-    const continues =
+    if (trimmed === '') {
+      text += '\n'
+      end = nextEnd < 0 ? source.length : nextEnd
+      continue
+    }
+    const isMember =
       trimmed.startsWith('|') || // the bar leads the member
       trimmed.endsWith('|') || // the bar trails the member
-      text.trimEnd().endsWith('|') // the bar is still open
-    if (!continues) break
+      /'[^']*'/.test(trimmed) // the member names itself
+    if (!isMember) break
     text += '\n' + nextLine
     end = nextEnd < 0 ? source.length : nextEnd
   }
