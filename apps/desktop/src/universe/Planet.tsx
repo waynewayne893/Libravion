@@ -52,7 +52,7 @@ export function planetNodeData(
   bound = false,
   model?: string,
   phase?: string,
-  executionObserved = false,
+  executionObserved = true,
   nodeState?: string,
 ): UniversePlanetData {
   const mark = roleMark(planet.role)
