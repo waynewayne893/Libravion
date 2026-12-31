@@ -71,6 +71,9 @@ function Actions({ flow, node, run, disabled, pending, sessions, send, change }:
   const evidence = lines(proof.split('\n'))
   const invalid = linkProblem(evidence)
   const invalidNote = !!invalid || lengthOf(note) > limits.result
+  const direct = node.dependsOn.length === 1 && flow.definition.nodes.find(n => n.id === node.dependsOn[0])
+  const source = direct && direct.kind === 'agent' && flow.nodes.find(n => n.id === direct.id && n.state === 'done')
+  const [original, setOriginal] = useState(true)
   function act(action: Exclude<Action, 'dispatch'>, text = '', refs: string[] = [], agent: Agent | null = null) {
     if (disabled || !allowed(action) || (unknown && action !== 'reconcile')) return
     change({ op: 'node', flow: reference(flow), nodeId: node.id, action, text, evidence: refs, agent })
@@ -116,11 +119,30 @@ function Actions({ flow, node, run, disabled, pending, sessions, send, change }:
         onClick={() => act('assign', '', [], agent)}>{node.agent ? '确认改派' : '指派 Agent'}</button>
     </div>}
     {allowed('complete') && node.kind === 'human' && <>
-      <TextField label="交付结果" rows={4} value={note} onChange={setNote} disabled={disabled} limit={limits.result} />
+      {source && <label className="wf-check">
+        <input type="checkbox" checked={original} disabled={disabled}
+          onChange={e => { setOriginal(e.target.checked); setNote('') }} />
+        从已验收成果选取连续原文（取消勾选可手动整理）
+      </label>}
+      {source && original && <>
+        <small>选择需要转交的部分，核对后再提交。下游只收到摘录、所附证据和明确指定的输入。</small>
+        <textarea readOnly aria-label="上游原文，选中要交接的部分" rows={4} value={source.result}
+          disabled={disabled} onSelect={e => {
+            const el = e.currentTarget
+            setNote(el.value.slice(el.selectionStart, el.selectionEnd).trim())
+          }} />
+      </>}
+      <TextField label={source && original ? '交接摘录' : '交付结果'} rows={4} value={note}
+        onChange={setNote} disabled={disabled} limit={limits.result} />
       <TextField label="交付证据（可选）" rows={2} value={proof} onChange={setProof} disabled={disabled} hint={linkHint} />
       {invalid && <small className="wf-error">{invalid}</small>}
-      <button tabIndex={0} type="button" className="wf-primary" disabled={disabled || !note.trim() || invalidNote}
-        onClick={() => act('complete', note.trim(), evidence)}>提交交付结果</button>
+      {source && original
+        ? <button tabIndex={0} type="button" className="wf-primary"
+            disabled={disabled || flow.suspended || !note.trim() || invalidNote || !source.result.includes(note.trim())}
+            onClick={() => change({ op: 'handoff', flow: reference(flow), nodeId: node.id,
+              sourceId: source.id, excerpt: note.trim(), evidence })}>确认交接摘录</button>
+        : <button tabIndex={0} type="button" className="wf-primary" disabled={disabled || !note.trim() || invalidNote}
+            onClick={() => act('complete', note.trim(), evidence)}>提交交付结果</button>}
     </>}
     {node.kind === 'approval' && (run.state === 'waiting' || allowed('approve') || allowed('reject')) && <>
       <TextField label="审批意见（拒绝时必填）" rows={3} value={note} limit={limits.result} onChange={setNote} disabled={disabled} />
@@ -172,7 +194,7 @@ export function NodeDetail(props: Args) {
   return <section className="lr-detail wf-stack" aria-label="节点详情">
     <div className="wf-line">
       <strong>{node.title}</strong>
-      <Status state={run.state} approval={node.kind === 'approval'} />
+      <Status state={run.state} execution={run.execution} approval={node.kind === 'approval'} />
     </div>
     <small>{node.id} · {executor(node)} · 优先级 {node.priority} · 尝试 {run.attempt} 次</small>
     {node.kind === 'agent' && <small>{roleNames[node.role ?? 'executor']}{node.fallback && ' · 备用 ' + agentName(node.fallback)}
@@ -216,12 +238,19 @@ export function NodeDetail(props: Args) {
       {run.result && <p className="wf-text">{conversationText(run.result)}</p>}
       {run.evidence.length > 0 && <Evidence items={run.evidence} />}
     </div>}
+    {run.execution && <div className="wf-stack">
+      <small>执行实例 <code>{run.execution.instanceId.slice(0, 12)}</code> · {run.execution.protocol} · {run.execution.model}
+        {run.execution.effort && ' · ' + run.execution.effort}</small>
+      <small>运行时 <code>{run.execution.runtimeId}</code>
+        {run.execution.catalogEpoch !== null && ' · 模型目录版本 ' + run.execution.catalogEpoch}</small>
+    </div>}
     {run.requestId && <small>请求 <code>{run.requestId}</code></small>}
     {run.sessionId && <div className="wf-line">
       <small>{linked ? agentName(linked.agent) + ' · ' + linked.title : '本项目中未找到关联会话'}（{run.sessionId}）</small>
       <button tabIndex={0} type="button" disabled={!linked} onClick={() => linked && onOpenSession(linked.agent, linked.id)}>打开会话</button>
     </div>}
     <Replanning {...props} key={flow.revision + ':' + node.id} />
-    <Actions {...props} key={JSON.stringify([flow.id, node.id, node.agent, run.state, run.attempt, node.kind === 'approval' || run.state === 'submitted' ? flow.revision : null])} />
+    <Actions {...props} key={JSON.stringify([flow.id, node.id, node.agent, run.state, run.attempt, node.kind === 'approval' || run.state === 'submitted' ? flow.revision :
+      node.kind === 'human' ? node.dependsOn.map(id => flow.nodes.find(n => n.id === id)?.requestId) : null])} />
   </section>
 }

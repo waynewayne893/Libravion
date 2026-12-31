@@ -5,7 +5,7 @@ import { agents, roleNames, type Agent, type Command, type Destination, type Def
   type Proposal, type Ref, type Summary, type NotePage, type NotePick } from './contract.ts'
 import { kinds, layers, limits, policyFields, validNotes } from './model.ts'
 
-export type Mutation = Extract<Command, { op: 'control' | 'node' | 'delegate' | 'isolate' }>
+export type Mutation = Extract<Command, { op: 'control' | 'node' | 'delegate' | 'isolate' | 'handoff' }>
 
 const ask = <T>(projectId: number, request: Command) => invoke<T>('workflow_request', { projectId, request })
 const int = (n: number) => Number.isSafeInteger(n) && n >= 0
@@ -57,6 +57,20 @@ function checked(flow: Flow, projectId: number, id?: number): Flow {
       text(node.detail) && int(node.attempt) && text(node.result) && texts(node.evidence) &&
       (node.requestId === null || text(node.requestId)) && (node.sessionId === null || text(node.sessionId)) &&
       texts(node.allowed) && (node.isolated === undefined || (node.state === 'unknown' && typeof node.isolated === 'boolean')))
+    if (node.execution !== undefined) {
+      const x = node.execution
+      const owner = flow.definition.nodes.find(n => n.id === node.id)
+      check(x && owner?.kind === 'agent' && owner.agent && node.requestId && node.sessionId &&
+        x.protocol === (owner.agent === 'codex' ? 'app-server' : 'acp') &&
+        (owner.agent === 'codex' ? x.catalogEpoch !== null && int(x.catalogEpoch) : x.catalogEpoch === null) &&
+        typeof x.instanceId === 'string' && /^[0-9a-f]{64}$/.test(x.instanceId) &&
+        [x.runtimeId, x.model, ...(x.effort === null ? [] : [x.effort])].every(v =>
+          typeof v === 'string' && !!v.trim() && v.length <= 1024 && conversationText(v) === v) &&
+        int(x.registeredAt) && (x.settledAt === null || int(x.settledAt)) &&
+        (node.state === 'running' ? ['dispatched', 'running'].includes(x.phase) :
+          node.state === 'done' ? x.phase === 'accepted' :
+            ['submitted','unknown','stopped','failed'].includes(x.phase) && x.phase === node.state))
+    }
     if (node.routes !== undefined) {
       check(Array.isArray(node.routes) && node.routes.length <= agents.length &&
         new Set(node.routes.map(r => r.agent)).size === node.routes.length)
@@ -93,8 +107,8 @@ export async function read(projectId: number, id: number) {
   return checked(await ask<Flow>(projectId, { op: 'read', id }), projectId, id)
 }
 
-export async function propose(projectId: number, goal: string) {
-  const proposal = await ask<Proposal>(projectId, { op: 'propose', goal })
+export async function propose(projectId: number, goal: string, review = false) {
+  const proposal = await ask<Proposal>(projectId, { op: review ? 'proposeReview' : 'propose', goal })
   checkDefinition(proposal.definition)
   check(texts(proposal.reasons))
   if (proposal.parallelItems !== undefined) {

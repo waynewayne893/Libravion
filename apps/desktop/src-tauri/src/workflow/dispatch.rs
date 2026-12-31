@@ -160,6 +160,7 @@ impl Flow {
         super::interlock::open(db)?;
         self.verify_inputs(store, index, Sources::Inspect(host))?;
         let (agent, prompt) = self.message(store, index)?;
+        target.validate(agent)?;
         let fresh = self.needs_new_session(index);
         let stamp = if agent == Provider::Codex {
             let changed: bool = db.query_row(
@@ -273,6 +274,7 @@ pub(crate) struct Send<'a> {
     pub request: &'a str,
     pub prompt: &'a str,
     pub stamp: &'a str,
+    pub destination: Destination,
 }
 
 pub(super) fn reserve(
@@ -359,6 +361,7 @@ pub(super) fn reserve(
     tx.execute("INSERT INTO workflow_attempts(flow,project,node,attempt,agent,session,request,proof,stamp,started,outcome)
         VALUES (?,?,?,?,?,?,?,?,?,?,'running')",params![flow.id,project,n.id,n.attempt,json!(agent).as_str(),
         turn.session,turn.request,proof,acp_reserved.as_ref().unwrap_or(&stamp),now])?;
+    super::execution::register(&tx, &turn)?;
     flow.record(
         Some(i),
         if paired {
@@ -460,6 +463,15 @@ impl<'a> Admission<'a> {
         tx.commit()?;
         self.acp_armed.set(armed).map_err(|_| CHANGED)?;
         Ok(())
+    }
+
+    pub(crate) fn observe_acp_progress(&self) -> Result<()> {
+        let ticket = self.ticket.as_ref().ok_or(CHANGED)?;
+        if self.acp_armed.get().is_none() {
+            return Err(CHANGED.into());
+        }
+        let db = self.core.db()?;
+        super::execution::progress(&db.0, ticket)
     }
 
     // The transport rejected the write before taking ownership AND the host

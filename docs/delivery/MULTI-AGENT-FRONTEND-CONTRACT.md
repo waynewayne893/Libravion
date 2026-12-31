@@ -42,6 +42,7 @@ const flow = { id: 23, revision: 6 }
 const examples = [
   { op: 'list' }, { op: 'read', id: 23 },
   { op: 'propose', goal: '整理两段材料，分别列出来源' },
+  { op: 'proposeReview', goal: '独立核对测量结果' },
   { op: 'control', flow, action: 'pause' },
   { op: 'node', flow, nodeId: 'produce', action: 'accept',
     text: '核对后为 41', evidence: [], agent: null },
@@ -52,6 +53,8 @@ const examples = [
 ]
 ```
 
+- `proposeReview` 返回可编辑的执行、人工交接、异厂商复核、最终批准四节点定义。默认无指派、两轮、串行、120 分钟、无重试和委派。`handoff` 仅接受唯一上游已验收成果中的连续原文，另附人工选择的证据。改写摘要走人工 `complete`。复核必须使用新会话。
+- `NodeRun.execution` 含 instanceId、runtimeId、model、effort、catalogEpoch、protocol、phase、registeredAt、settledAt。App Server 用原生轮次 ID，ACP 用首次进展区分 running 与 dispatched，结束后区分 submitted、accepted、failed、stopped 和 unknown。实例标识不可用于寻址或授权。
 - `save {prior: Ref | null, definition: Definition}` 只保存草稿。`control {flow, action}` 在传统工作台另支持删除草稿。
 - `node {flow,nodeId,action,text,evidence,agent}` 支持 complete、accept、approve、revoke、reject、retry、rework、assign、correct、reconcile、stop。验收提交原文，驳回与撤销须记录原因。`dispatch` 只打开交接面板，不能传给 node 充当发送。
 - `preview` 返回 `DispatchPreview`。核对 agent、sessionId、完整 prompt、digest、model 和 runtimeId。reviewInputs 为真时独立确认并绑定 reviewedInputs = digest。预览 5 分钟内一次有效，工作流变更、重启或同节点重新预览后作废。

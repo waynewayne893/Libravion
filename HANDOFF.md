@@ -2,6 +2,8 @@
 
 　　从 [#90 的 Build 686](https://github.com/waynewayne893/Libravion/pull/90) 接续至 `feat/native-multi-agent-core`。按[实施状态](docs/delivery/MULTI-AGENT-IMPLEMENTATION-STATUS.md)第一项未完成工作继续，先读[复用矩阵](docs/delivery/MULTI-AGENT-ROADMAP.md)与[MiniMax 契约](docs/delivery/MULTI-AGENT-FRONTEND-CONTRACT.md)。本线只使用独立工作树和合成工程。真实订阅验证需要专项许可，保留现有原生安全门禁。历史验收线独立，以下记录只供追溯。
 
+　　[Draft PR #91](https://github.com/waynewayne893/Libravion/pull/91) 只审阅相对 #90 的增量。工作台已有“双 Agent 交接与复核”，运行 `workflow` 过滤的 Rust 用例可复验隔离工程。真实联测入口默认忽略，不可批量启用。本轮专项检查在连接前停止，未发送。新版本授权须走原生交互，后续接手者不得继承一次性许可。空间写回须复用同一个工作流宿主。
+
 # Personal Stable 01 接续
 
 ## 0.3.0 · Build 686 联合候选

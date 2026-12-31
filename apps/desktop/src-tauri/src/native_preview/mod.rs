@@ -3885,6 +3885,7 @@ impl Host {
         let mut submitted = false;
         let mut bytes = 0usize;
         let mut usages = 0usize;
+        let mut observed = false;
         let mut last_plan = None;
         let mut denial_reported = false;
         let mut cancel_registered = false;
@@ -3911,6 +3912,13 @@ impl Host {
                 },
                 &mut submitted,
                 |progress: &AcpPromptProgress| {
+                    if !observed && (!progress.text.is_empty() || progress.plan.is_some()
+                        || progress.permission_requested || !progress.usage_updates.is_empty()) {
+                        // This is display evidence only. Losing a progress observation
+                        // must not interrupt or retry a prompt already submitted.
+                        if let Some(gate) = admission { let _ = gate.observe_acp_progress(); }
+                        observed = true;
+                    }
                     if progress.plan != last_plan {
                         last_plan = progress.plan;
                         // Retain WS02 sequencing, without representing a plan

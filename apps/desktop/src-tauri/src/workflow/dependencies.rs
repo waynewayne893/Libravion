@@ -146,6 +146,25 @@ impl Flow {
         Ok(())
     }
 
+    // Record only the exact selection. An ordinary human summary remains
+    // available via Complete and never receives the source-excerpt label.
+    pub(super) fn handoff(&mut self, i: usize, source: &str, excerpt: String, evidence: Vec<String>) -> Result<()> {
+        let spec = &self.data.definition.nodes[i];
+        let j = self.index(source)?;
+        let parent = &self.data.nodes[j];
+        if spec.kind != Kind::Human || spec.depends_on.len() != 1 || spec.depends_on[0] != source
+            || self.data.definition.nodes[j].kind != Kind::Agent || parent.state != State::Done
+            || !parent.result.contains(&excerpt) || excerpt.trim() != excerpt
+        {
+            return Err("请选择唯一上游已验收成果中的连续原文。".into());
+        }
+        let label = format!("人工确认交接摘录 · {source} · 第 {} 次", parent.attempt);
+        self.act(i, Action::Complete, excerpt, evidence, None)?;
+        self.data.nodes[i].detail = label.clone();
+        self.changes.last_mut().ok_or(INVALID)?.label = label;
+        Ok(())
+    }
+
     fn completed_attempt(&self, db: &Connection, i: usize) -> Result<(String, i64)> {
         let n = &self.data.nodes[i];
         let agent = self.data.definition.nodes[i].agent.ok_or(INVALID)?;

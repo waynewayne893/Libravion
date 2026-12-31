@@ -140,6 +140,45 @@ test('collapsed card stays idle, draft editing prevents cycles and only saves a 
   assert.match(ui.text(), /未能确认保存结果/)
 })
 
+test('two-agent plan only opens an editable proposal and never spends a turn', async t => {
+  const ui = await mount(t, req => {
+    if (req.op === 'list') return []
+    assert.equal(req.op, 'proposeReview')
+    return { definition: templates[0], reasons: ['选择不同服务'] }
+  })
+  await ui.click(/^工作流/)
+  await ui.input('想完成什么？', '核对样本')
+  await ui.click('双 Agent 交接与复核')
+  assert.deepEqual(ui.calls[1].request, { op: 'proposeReview', goal: '核对样本' })
+  assert.equal(ui.calls.length, 2)
+  assert.match(ui.text(), /选择不同服务/)
+  assert.ok(ui.button('保存草稿'))
+})
+
+test('a human picks only the approved excerpt and explicit references', async t => {
+  const plan = single().definition
+  const node = plan.nodes[0]
+  const human = { ...node, kind: 'human', agent: null, id: 'share', dependsOn: [node.id], title: '摘录' }
+  const flow = fixture({ ...plan, nodes: [node, human] }, { state: 'active' })
+  Object.assign(flow.nodes[0], { state: 'done', attempt: 1, result: '核对后为 41。私人附录',
+    sessionId: '1', requestId: 'first', execution: { ...destinationForTest(), phase:'accepted' } })
+  function destinationForTest() {
+    return { instanceId: 'a'.repeat(64), protocol: 'app-server', registeredAt: time, settledAt: time,
+      runtimeId: 'local', model:'offline', effort:null, catalogEpoch: 1 }
+  }
+  Object.assign(flow.nodes[1], { state: 'waiting', allowed: ['complete'] })
+  const ui = await mount(t, req => req.op === 'list' ? [flow] : flow)
+  await ui.open()
+  await ui.input('交接摘录', '已更改')
+  assert.ok(ui.button('确认交接摘录').props.disabled)
+  await ui.input('交接摘录', '41')
+  await ui.input('交付证据（可选）', issueUrl)
+  await ui.click('确认交接摘录')
+  assert.deepEqual(ui.calls.at(-1).request, { op:'handoff', flow:{id:9, revision:1}, nodeId:'share',
+    sourceId:node.id, excerpt:'41', evidence:[issueUrl] })
+  assert.doesNotMatch(JSON.stringify(ui.calls), /私人附录/)
+})
+
 test('goal planning comes from the host and starting an underfunded graph remains disabled', async t => {
   let stored
   const ui = await mount(t, req => {

@@ -42,7 +42,15 @@ export type Policy = {
 }
 export type Definition = { name: string; goal: string; nodes: NodeSpec[]; policy: Policy }
 export type Action = 'complete' | 'accept' | 'approve' | 'revoke' | 'reject' | 'retry' | 'rework' | 'assign' | 'correct' | 'dispatch' | 'reconcile' | 'stop'
+export type Execution = Destination & {
+  instanceId: string
+  protocol: 'app-server' | 'acp'
+  phase: 'dispatched' | 'running' | 'submitted' | 'accepted' | 'failed' | 'unknown' | 'stopped'
+  registeredAt: number
+  settledAt: number | null
+}
 export type NodeRun = {
+  execution?: Execution
   id: string
   state: NodeState
   detail: string
@@ -85,7 +93,8 @@ export type Command =
   | { op: 'readNote'; item: NotePick }
   | { op: 'projectNotes'; query: string; offset: number }
   | { op: 'read'; id: number }
-  | { op: 'propose'; goal: string }
+  | { op: 'propose' | 'proposeReview'; goal: string }
+  | { op: 'handoff'; flow: Ref; nodeId: string; sourceId: string; excerpt: string; evidence: string[] }
   | { op: 'save'; prior: Ref | null; definition: Definition }
   | { op: 'control'; flow: Ref; action: 'start' | 'pause' | 'resume' | 'stop' | 'delete' }
   | { op: 'node'; flow: Ref; nodeId: string; action: Exclude<Action,'dispatch'>; text: string; evidence: string[]; agent: Agent | null }

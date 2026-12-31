@@ -5679,6 +5679,11 @@ fn mac_b1_workflow_across_two_synthetic_transports() -> Result<()> {
 }
 
 #[test]
+fn mac_b1_workflow_review_with_two_isolated_peers() -> Result<()> {
+    isolated_pair("mac_b1_workflow_review_with_two_isolated_peers", "review-stream", crate::workflow::tests::isolated_review)
+}
+
+#[test]
 fn mac_b1_resources_across_two_synthetic_transports() -> Result<()> {
     isolated_pair("mac_b1_resources_across_two_synthetic_transports", "resource-stream", crate::project_context::exercise_resource_transports)
 }

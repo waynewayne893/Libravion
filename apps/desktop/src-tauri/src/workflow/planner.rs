@@ -26,6 +26,33 @@ fn task(id: &str, title: &str, kind: Kind, goal: &str, acceptance: &str, parents
     }
 }
 
+/// A minimum-disclosure review. Only the human-selected text, the
+/// project goal and explicit inputs reach the reviewer. No provider grant.
+pub(super) fn review(goal: String) -> Result<Value> {
+    text(&goal, 2000, false)?;
+    let mut produce = task("produce", "提交成果", Kind::Agent,
+        "依据总目标给出可复查的结果，说明证据和限制。", "结果有依据，未验证的部分已注明。", &[]);
+    produce.role = Some(Role::Executor);
+    let share = task("share", "核对交接范围", Kind::Human,
+        "只选取复核所需的成果原文，或手动整理摘要和证据。", "仅包含可交接的内容，无私人记录或授权。", &["produce"]);
+    let mut reviewer = task("review", "独立复核交接内容", Kind::Agent,
+        "按总目标核对已选内容，指出差错和独立依据。材料不足时列出缺口。", "复核结论可追溯，不代替人工验收。", &["share"]);
+    reviewer.role = Some(Role::Auditor);
+    let accept = task("accept", "人工最终验收", Kind::Approval,
+        "对照原始成果、交接摘录和复核意见决定是否通过。", "记录结论、遗留限制和证据。", &["produce","share","review"]);
+    let def = Definition {
+        name: "双 Agent · 人工交接与复核".into(), goal,
+        nodes: vec![produce,share,reviewer,accept],
+        policy: Policy { parallel: 1, max_agent_turns: 2, max_retries: 0, ttl_minutes: 120,
+            max_depth: 4, delegation: false },
+    };
+    validate(&def)?;
+    Ok(json!({"definition":def,"reasons":[
+        "选择两个不同服务。复核者需新会话，只收到总目标、直接交接内容和明确提供的资料。",
+        "两轮逐次审批，不自动重试。需要盲算时请改用独立复算分支。"
+    ]}))
+}
+
 // Split only explicit, bounded lists. Normal punctuation in a single
 // instruction is not a safe boundary between independently delegated jobs.
 fn step(line: &str) -> Option<&str> {
