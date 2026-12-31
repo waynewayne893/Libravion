@@ -1,6 +1,6 @@
 //! In-place updates for installed Windows and macOS applications.
 //!
-//! Distribution uses only GitHub Releases. Stable and Preview are selected by
+//! Public channels use GitHub Releases. Mac Personal uses a local inbox. Stable and Preview are selected by
 //! the SemVer tag and GitHub's prerelease flag; the actual manifest and
 //! installer are handled by Tauri's official updater plugin, which verifies
 //! the Minisign signature and the signed version before install. This module
@@ -8,6 +8,8 @@
 //! admission/update gate, pre-update data snapshots, rollback eligibility,
 //! startup recovery and bounded cleanup.
 
+#[cfg(target_os = "macos")]
+mod personal;
 mod closing;
 mod ownership;
 mod snapshot_files;
@@ -81,10 +83,27 @@ pub fn build_commit() -> String {
 /// Public key is injected at build time, never fetched with the manifest.
 /// An empty value leaves updates fail-closed instead of trusting unsigned data.
 pub fn configured_pubkey() -> String {
+    #[cfg(target_os = "macos")]
+    if let Some(key) = option_env!("LIBRAVION_PERSONAL_PUBKEY") {
+        return key.trim().to_owned();
+    }
     option_env!("LIBRAVION_UPDATER_PUBKEY")
         .unwrap_or("")
         .trim()
         .to_owned()
+}
+
+#[cfg(target_os = "macos")]
+pub fn personal_build() -> bool {
+    option_env!("LIBRAVION_PERSONAL_PUBKEY").is_some()
+}
+
+pub fn running_version() -> &'static str {
+    #[cfg(target_os = "macos")]
+    if personal_build() {
+        return env!("LIBRAVION_PERSONAL_VERSION");
+    }
+    env!("CARGO_PKG_VERSION")
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -93,6 +112,8 @@ pub enum Channel {
     #[default]
     Stable,
     Preview,
+    #[cfg(target_os = "macos")]
+    Personal,
 }
 
 impl Channel {
@@ -100,6 +121,8 @@ impl Channel {
         match value.trim().to_ascii_lowercase().as_str() {
             "stable" => Ok(Self::Stable),
             "preview" => Ok(Self::Preview),
+            #[cfg(target_os = "macos")]
+            "personal" if personal_build() => Ok(Self::Personal),
             _ => Err("未知更新通道".into()),
         }
     }
@@ -108,6 +131,8 @@ impl Channel {
         match self {
             Self::Stable => "stable",
             Self::Preview => "preview",
+            #[cfg(target_os = "macos")]
+            Self::Personal => "personal",
         }
     }
 }
@@ -125,6 +150,8 @@ pub fn version_allowed_for_channel(version: &Version, channel: Channel) -> bool 
         return false;
     }
     match channel {
+        #[cfg(target_os = "macos")]
+        Channel::Personal => personal::valid(version),
         Channel::Stable => version.pre.is_empty(),
         Channel::Preview => {
             let mut parts = version.pre.as_str().split('.');
@@ -143,6 +170,8 @@ pub fn validate_channel_version(raw: &str, channel: Channel) -> Result<Version, 
     if !version_allowed_for_channel(&version, channel) {
         return Err(match channel {
             Channel::Stable => "Stable 版本必须是无预发布后缀的 X.Y.Z".into(),
+            #[cfg(target_os = "macos")]
+            Channel::Personal => "Personal 需使用 X.Y.Z-personal.N".into(),
             Channel::Preview => "Preview 版本必须是 X.Y.Z-preview.N".into(),
         });
     }
@@ -910,6 +939,13 @@ impl Service {
             Channel::Stable
         };
         let (settings, warning_a) = load_settings(&settings_path(&updater_dir), initial_channel);
+        // Preserve the existing public track preference on disk.
+        #[cfg(target_os = "macos")]
+        let settings = if personal_build() {
+            Settings { channel: Channel::Personal, ..settings }
+        } else {
+            Settings { channel: if settings.channel == Channel::Personal { initial_channel } else { settings.channel }, ..settings }
+        };
         let (state, warning_b) = load_state(&state_path(&updater_dir));
         Ok(Arc::new(Self {
             #[cfg(not(windows))]
@@ -954,6 +990,8 @@ impl Service {
         let target = inner.state.previous_good_version.clone()
             .filter(|v| !pending_restart && current_version_recorded == Some(true)
                 && v != &self.current_label && Version::parse(v).is_ok());
+        #[cfg(target_os = "macos")]
+        let target = target.filter(|v| !personal_build() || Version::parse(v).is_ok_and(|v| personal::valid(&v)));
         StatusView {
             schema_version: STATE_SCHEMA,
             current_version: self.current_label.clone(),
@@ -973,6 +1011,10 @@ impl Service {
     }
 
     pub fn set_channel(&self, channel: Channel) -> Result<StatusView, String> {
+        #[cfg(target_os = "macos")]
+        if personal_build() || channel == Channel::Personal {
+            return Err("个人更新来源已由本机构建锁定。".into());
+        }
         self.set_channel_with(channel, |path, settings| write_json_phase(path, settings))
     }
 
@@ -1096,6 +1138,10 @@ impl Service {
             Ok(epoch) => epoch,
             Err(message) => return self.check_result(channel, "blocked", None, None, Some(message)),
         };
+        #[cfg(target_os = "macos")]
+        if personal_build() {
+            return self.check_personal(app, epoch).await;
+        }
         let fetched = tauri::async_runtime::spawn_blocking(move || fetch_releases(RELEASE_REPO)).await;
         let releases = match fetched {
             Ok(Ok(releases)) => releases,
@@ -1231,12 +1277,20 @@ impl Service {
     }
 
     pub async fn rollback_candidate(
-        &self,
+        self: &Arc<Self>,
         app: &AppHandle,
         target: &str,
     ) -> Result<(Update, UpdateInfo), String> {
         self.check_workspace()?;
         self.check_tier1a_interlock()?;
+        #[cfg(target_os = "macos")]
+        if personal_build() {
+            let service = self.clone();
+            let handle = app.clone();
+            let prior = target.to_owned();
+            return tauri::async_runtime::spawn_blocking(move || service.previous_personal(&handle, &prior))
+                .await.map_err(|_| "读取个人回滚包中断".to_owned())?;
+        }
         let target_version =
             Version::parse(target).map_err(|_| "回滚目标版本无效".to_owned())?;
         let fetched = tauri::async_runtime::spawn_blocking(move || fetch_releases(RELEASE_REPO)).await;

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { RefreshCw, RotateCcw, ShieldCheck } from 'lucide-react'
 
-export type UpdateChannel = 'stable' | 'preview'
+export type UpdateChannel = 'stable' | 'preview' | 'personal'
 
 export type UpdateInfo = {
   version: string
@@ -286,7 +286,7 @@ export function SoftwareUpdatePanel({ api, mode = 'diagnostics', macHost = false
           ? `正在下载更新包（已下载 ${formatMegabytes(progress.downloaded)}）…`
           : `正在下载更新包 ${progressPercent}%（${formatMegabytes(progress.downloaded)} / ${formatMegabytes(progress.total ?? undefined)}）…`
       case 'verifying':
-        return '下载完成，正在验证更新签名与 SHA-256 完整性…'
+        return status?.channel === 'personal' ? '正在复核本机更新包签名和摘要…' : '下载完成，正在验证更新签名与 SHA-256 完整性…'
       case 'installing':
         return '签名与完整性校验通过，正在启动安装程序并重启 Libravion…'
       case 'restarting':
@@ -294,8 +294,9 @@ export function SoftwareUpdatePanel({ api, mode = 'diagnostics', macHost = false
       default:
         return progress.message || ''
     }
-  }, [progress, progressPercent])
+  }, [progress, progressPercent, status?.channel])
 
+  const personal = status?.channel === 'personal'
   const installBlocked = updating || activeTasks.length > 0 || !signedReady
 
   const build = status?.currentBuild
@@ -318,7 +319,7 @@ export function SoftwareUpdatePanel({ api, mode = 'diagnostics', macHost = false
           <div className="alpha2-card-row">
             <div>
               <strong>当前版本</strong>
-              {macHost && <small>Apple 芯片 · {status?.channel === 'stable' ? '稳定通道' : status?.channel === 'preview' ? '预览通道' : '正在检查本机信息'}</small>}
+              {macHost && <small>Apple 芯片 · {personal ? 'Personal 本机投递' : status?.channel === 'stable' ? '稳定通道' : status?.channel === 'preview' ? '预览通道' : '正在检查本机信息'}</small>}
             </div>
             <span className="control-chip is-static">{versionLabel}</span>
           </div>
@@ -428,16 +429,17 @@ export function SoftwareUpdatePanel({ api, mode = 'diagnostics', macHost = false
             </small>
           </div>
           <span className="control-chip is-static">
-            {status?.channel === 'preview' ? 'Preview 通道' : 'Stable 通道'}
+            {personal ? 'Personal 通道' : status?.channel === 'preview' ? 'Preview 通道' : 'Stable 通道'}
           </span>
         </div>
 
         <div className="software-update-row">
           <div>
             <strong>更新通道</strong>
-            <small>Stable 只接收 X.Y.Z；Preview 接收 X.Y.Z-preview.N。切换通道不会自动降级。</small>
+            {personal ? <small>本机目录 · ~/Library/Application Support/com.libravion.desktop.personal/updater/personal</small> :
+              <small>Stable 只接收 X.Y.Z；Preview 接收 X.Y.Z-preview.N。切换通道不会自动降级。</small>}
           </div>
-          <div className="software-update-channels" role="group" aria-label="更新通道">
+          {!personal && <div className="software-update-channels" role="group" aria-label="更新通道">
             {(['stable', 'preview'] as const).map(channel => (
               <button tabIndex={0}
                 key={channel}
@@ -450,7 +452,7 @@ export function SoftwareUpdatePanel({ api, mode = 'diagnostics', macHost = false
                 {channel === 'stable' ? 'Stable 稳定版' : 'Preview 预览版'}
               </button>
             ))}
-          </div>
+          </div>}
         </div>
       </div>
 
@@ -474,7 +476,8 @@ export function SoftwareUpdatePanel({ api, mode = 'diagnostics', macHost = false
           <RefreshCw size={13} />
           {busy === 'checking' ? '正在检查…' : '检查更新'}
         </button>}
-        {signedReady && <span className="software-update-hint">应用启动时检查更新。确认后才会下载并安装。</span>}
+        {personal && <span className="software-update-hint">投递后点「检查更新」，核对版本和提交后确认安装。</span>}
+        {signedReady && !personal && <span className="software-update-hint">应用启动时检查更新。确认后才会下载并安装。</span>}
       </div>
 
       {message && <div className="software-update-banner is-error" role="alert">{message}</div>}
@@ -492,7 +495,7 @@ export function SoftwareUpdatePanel({ api, mode = 'diagnostics', macHost = false
         <section className="software-update-release" aria-label="可用更新">
           <div className="software-update-release-head">
             <div>
-              <span className="software-update-eyebrow">可用更新 · {check.channel === 'preview' ? 'Preview' : 'Stable'}</span>
+              <span className="software-update-eyebrow">可用更新 · {personal ? 'Personal' : check.channel === 'preview' ? 'Preview' : 'Stable'}</span>
               <h3>v{check.update.version}</h3>
             </div>
             {check.update.publishedAt && (

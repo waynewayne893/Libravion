@@ -24,7 +24,7 @@ verify = runpy.run_path(str(SCRIPTS / 'verify-macos-dmg.py'))
 require, sha = build['require'], build['sha']
 
 
-def package(destination, *, update_only=False, with_archive=False):
+def package(destination, *, update_only=False, with_archive=False, personal_pin=None):
     require((platform.system(), platform.machine()) == ('Darwin', 'arm64'), 'Apple Silicon required')
     require(os.getuid() != 0, 'Normal user required')
     require(build['REPO'] not in (destination.resolve(), *destination.resolve().parents), 'Choose a new folder outside the checkout')
@@ -32,20 +32,34 @@ def package(destination, *, update_only=False, with_archive=False):
     require(build['output']('git', 'rev-parse', '--is-shallow-repository') == 'false', 'Full history needed')
     number = build['output']('git', 'rev-list', '--count', commit)
     require(re.fullmatch(r'[1-9][0-9]{0,9}', number), 'Invalid build number')
+    personal = None
+    if personal_pin is not None:
+        import base64
+        key = os.environ.get('LIBRAVION_PERSONAL_PUBKEY', '').strip()
+        public = base64.b64decode(key, validate=True).decode('ascii').splitlines()
+        require(len(public) == 2 and public[0].startswith('untrusted comment: ')
+                and len(base64.b64decode(public[1], validate=True)) == 42
+                and hashlib.sha256(key.encode()).hexdigest() == personal_pin
+                and personal_pin != '30f25f24992516dcdd8e6ba9f488820b811a9a9467bd91263547f41ccd59bd90'
+                and not os.environ.get('LIBRAVION_UPDATER_PUBKEY'), 'Require a separate pinned Personal public key')
+        conf = build['json'].loads((build['HOST'] / 'tauri.conf.json').read_text())
+        require(re.fullmatch(r'[0-9]+[.][0-9]+[.][0-9]+', conf['version']), 'Use a stable numeric base')
+        personal = dict(public=key, version=conf['version'] + '-personal.' + number)
+        with_archive = True
     destination.mkdir(parents=True, exist_ok=False)
     with tempfile.TemporaryDirectory(prefix='libravion-alpha-', dir='/private/tmp') as temp:
         scratch = Path(temp)
         volume = scratch / 'volume'
         volume.mkdir()
         # Empty installer digest means the existing runtime installer verifier has no pin.
-        exe = build['build_binary'](commit, '', number)
-        build['bundle'](volume, scratch, exe, commit, number)
+        exe = build['build_binary'](commit, '', number, personal=personal)
+        build['bundle'](volume, scratch, exe, commit, number, personal=personal)
         app = volume / 'Libravion.app'
         binary = app / 'Contents/MacOS/Libravion'
         digest = sha(binary)
         if update_only or with_archive:
-            key = os.environ.get('LIBRAVION_UPDATER_PUBKEY', '').strip().encode('ascii')
-            require(hashlib.sha256(key).hexdigest() == '30f25f24992516dcdd8e6ba9f488820b811a9a9467bd91263547f41ccd59bd90'
+            key = (personal['public'] if personal else os.environ.get('LIBRAVION_UPDATER_PUBKEY', '')).strip().encode('ascii')
+            require(hashlib.sha256(key).hexdigest() == (personal_pin or '30f25f24992516dcdd8e6ba9f488820b811a9a9467bd91263547f41ccd59bd90')
                     and key in binary.read_bytes(), 'Missing trusted updater key')
             def normalize(entry):
                 require(entry.isfile() or entry.isdir(), 'Unexpected archive entry')
@@ -57,6 +71,10 @@ def package(destination, *, update_only=False, with_archive=False):
             with tarfile.open(archive, 'x:gz', format=tarfile.USTAR_FORMAT) as out:
                 out.add(app, arcname=app.name, filter=normalize)
             print(f'ARCHIVE_SHA256={sha(archive)} BUILD={number} COMMIT={commit}', flush=True)
+            if personal:
+                for name, value in [('commit', commit), ('sha256', sha(archive)), ('version', personal['version']),
+                                    ('build', number), ('public.sha256', personal_pin)]:
+                    (destination / name).write_text(value + '\n', encoding='ascii')
             if update_only:
                 return
         (volume / 'Applications').symlink_to('/Applications', target_is_directory=True)
@@ -130,5 +148,6 @@ if __name__ == '__main__':
     parser.add_argument('destination', type=Path)
     parser.add_argument('--update-only', action='store_true')
     parser.add_argument('--both', action='store_true')
+    parser.add_argument('--personal-key-sha256', help='Mac Personal only. Pin the independent base64 public key.')
     args = parser.parse_args()
-    package(args.destination.absolute(), update_only=args.update_only, with_archive=args.both)
+    package(args.destination.absolute(), update_only=args.update_only, with_archive=args.both, personal_pin=args.personal_key_sha256)

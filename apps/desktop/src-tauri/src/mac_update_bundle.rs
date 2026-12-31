@@ -268,6 +268,15 @@ impl Identity<'_> {
         let Ok(Value::Dictionary(info)) = Value::from_reader(Cursor::new(data)) else {
             return false;
         };
+        if self.version.contains("-personal.") {
+            let schema = info.get("LibravionWorkspaceSchema").and_then(Value::as_unsigned_integer);
+            let format = info.get("LibravionPersistenceFormat").and_then(Value::as_unsigned_integer);
+            if schema != Some(14) || format != Some(2)
+                || info.get("LibravionChannel").and_then(Value::as_string) != Some("personal")
+                || !self.version.ends_with(&format!("-personal.{}", self.build)) {
+                return false;
+            }
+        }
         [
             ("CFBundleIdentifier", "com.libravion.desktop.personal"),
             ("CFBundleExecutable", "Libravion"),
