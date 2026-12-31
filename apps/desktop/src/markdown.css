@@ -8,6 +8,7 @@
 
 .lr-md {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--lr-space-3);
   min-width: 0;
   overflow-wrap: anywhere;
@@ -17,6 +18,13 @@
    allowed to shrink, so a long code line scrolls inside its own block
    instead of widening the conversation column. */
 .lr-md > * { min-width: 0; }
+
+/* A streaming reply is one growing column. Avoid sizing an implicit grid
+   track for every paragraph and list on each appended fragment. */
+.alpha2-message.is-streaming .lr-md {
+  display: flex;
+  flex-direction: column;
+}
 
 .lr-md-paragraph {
   margin: 0;

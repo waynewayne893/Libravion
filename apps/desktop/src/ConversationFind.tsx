@@ -83,14 +83,15 @@ export function useConversationFind(messages: readonly UnifiedMessage[], latest:
     }
   }
 
+  const available = messages.length > 0 || open
+  const button = useMemo(() => available && (
+    <button tabIndex={0} type="button" className="control-chip" ref={trigger} aria-label="在当前会话查找"
+      aria-expanded={open} title="查找已加载的消息" onClick={() => open ? close() : setOpen(true)}>
+      <Search size={14} />
+    </button>
+  ), [available, open])
   return {
-    selected, open, keyDown,
-    button: (messages.length > 0 || open) && (
-      <button tabIndex={0} type="button" className="control-chip" ref={trigger} aria-label="在当前会话查找"
-        aria-expanded={open} title="查找已加载的消息" onClick={() => open ? close() : setOpen(true)}>
-        <Search size={14} />
-      </button>
-    ),
+    selected, open, keyDown, button,
     bar: open && (
       <div role="search" className="conversation-find" aria-label="在当前会话查找">
         <input type="search" aria-label="查找已加载的消息" placeholder="查找已加载的消息" maxLength={256}

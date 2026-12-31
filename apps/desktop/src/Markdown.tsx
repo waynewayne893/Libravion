@@ -4,10 +4,9 @@
 // component owns, and KaTeX escapes the source it is given.
 
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import katex from 'katex'
 import { Check, Copy } from 'lucide-react'
 import { copyToClipboard } from './clipboard'
-import { highlightCode } from './markdownHighlight'
+import type { HighlightToken } from './markdownHighlight'
 import { extendMarkdown, inlineText, parseMarkdown, type Block, type Inline, type MarkdownCache } from './markdownParser'
 import { scrollSurfaceProps, useOverflowFocus } from './useOverflowFocus'
 import './markdown.css'
@@ -15,12 +14,17 @@ import './markdown.css'
 // A formula is typeset by KaTeX into the node this component owns. With the
 // default trust setting KaTeX emits no links or images from the source, and
 // a source it cannot read stays readable as text.
-function MathFormula({ value, display }: { value: string; display: boolean }) {
+const MathFormula = memo(function MathFormula({ value, display }: { value: string; display: boolean }) {
   const ref = useRef<HTMLElement>(null)
-  useEffect(() => {
+  useLayoutEffect(() => {
     const node = ref.current
     if (!node) return
-    try {
+    let current = true
+    // Keep the source readable and copyable until the local typesetter loads.
+    const tex = '$' + value + '$'
+    node.textContent = display ? '\n\n' + tex + '\n\n' : tex
+    void import('katex').then(({ default: katex }) => {
+      if (!current) return
       katex.render(value, node, {
         displayMode: display,
         throwOnError: false,
@@ -32,14 +36,15 @@ function MathFormula({ value, display }: { value: string; display: boolean }) {
       if (!(node.textContent || '').trim()) {
         node.textContent = value
       }
-    } catch {
-      node.textContent = value
-    }
+    }).catch(() => {
+      if (current) node.textContent = value
+    })
+    return () => { current = false }
   }, [value, display])
   return display
     ? <div className="lr-md-math lr-md-math-display" ref={ref as React.RefObject<HTMLDivElement>} />
     : <span className="lr-md-math" ref={ref as React.RefObject<HTMLSpanElement>} />
-}
+})
 
 function renderInline(items: Inline[], keyPrefix: string): ReactNode[] {
   return items.map((item, index) => {
@@ -63,10 +68,26 @@ function renderInline(items: Inline[], keyPrefix: string): ReactNode[] {
   })
 }
 
+// Only cache the module here. Always tokenize the current props, even when
+// a fence changes language or is edited while the chunk is loading.
+let loadedSyntax: typeof import('./markdownHighlight') | undefined
+
 function CodeBlock({ lang, value }: { lang: string; value: string }) {
   const [copied, setCopied] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const tokens = useMemo(() => highlightCode(lang, value), [lang, value])
+  const [syntax, setSyntax] = useState(() => loadedSyntax)
+  const needsSyntax = !!lang && !!value
+  useEffect(() => {
+    if (syntax || !needsSyntax) return
+    let current = true
+    void import('./markdownHighlight').then(module => {
+      loadedSyntax = module
+      if (current) setSyntax(module)
+    }).catch(() => { /* Plain code remains readable if the local chunk fails. */ })
+    return () => { current = false }
+  }, [syntax, needsSyntax])
+  const tokens = useMemo<HighlightToken[]>(() =>
+    syntax ? syntax.highlightCode(lang, value) : [{ text: value }], [syntax, lang, value])
   // A code block that is wider than its box has to be readable with the
   // keyboard, and it has to say what it is.
   const preRef = useRef<HTMLPreElement>(null)

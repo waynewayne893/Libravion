@@ -299,41 +299,19 @@ const SessionSurface = memo(function SessionSurface({
   manifest,
   title,
   messages,
-  modelId,
-  thinking,
-  onModelChange,
-  onThinkingChange,
-  agentId,
-  draft,
-  onDraftChange,
-  onSend,
-  canSend,
-  sendHint,
   answer,
   contextUsage,
   execution,
   streaming = false,
-  stopReady = true,
   cancelPending = false,
-  onStop,
-  actions,
-  composerContext,
-  projectRecords,
-  unknownOutcome,
+  unknownOutcome = null,
   onCheckStatus,
   processExit,
   onReconnect,
   onOpenDiagnostics,
-  disabled = false,
-  selectionDisabled = false,
-  lockedNotice,
-  notice,
   sessionKey = '',
-  ...pages
+  ...controls
 }: Omit<UnifiedSessionViewProps, 'streamingText'> & { answer: string }) {
-  const { field, submit, shortcutHint, canSubmit } = useMessageInput(
-    draft, onDraftChange, canSend && !streaming, onSend, disabled,
-  )
   // The badge reads only the manifest fields it actually shows. A rebuilt
   // manifest must not invalidate the memoized message rows.
   const badge = useMemo<MessageBadge>(() => ({
@@ -368,7 +346,7 @@ const SessionSurface = memo(function SessionSurface({
   const follow = useRef(true)
   const find = useConversationFind(messages, () => history.edge(true))
   const view = useTranscriptWindow(messages, sessionKey, find.selected, stream, follow)
-  const history = useHistoryPages(sessionKey, messages, find.open, pages, view)
+  const history = useHistoryPages(sessionKey, messages, find.open, controls, view)
   // 历史到位之后，把读到的那条消息放回去。这个效果必须排在下面的「滚到最新」
   // 之前，否则它会先把视图推到底部。
   useLayoutEffect(() => {
@@ -606,64 +584,87 @@ const SessionSurface = memo(function SessionSurface({
         </div>
       </div>
 
-      <div className="alpha2-session-compose">
-        <div className="alpha2-composer">
-          <textarea
-            className="alpha2-composer-input"
-            aria-label="消息"
-            {...field}
-            placeholder={'继续向 ' + manifest.displayName + ' 提问…'}
+      <SessionComposer {...controls} manifest={manifest} streaming={streaming} cancelPending={cancelPending}
+        unknownOutcome={unknownOutcome} findButton={find.button} />
+    </div>
+  )
+})
+
+// The editor has its own IME, shortcut and send state. A new token doesn't
+// change any of them. Always compare the action callbacks and stop state.
+type ComposerProps = Pick<UnifiedSessionViewProps,
+  'manifest' | 'modelId' | 'thinking' | 'onModelChange' | 'onThinkingChange' | 'agentId' |
+  'draft' | 'onDraftChange' | 'onSend' | 'canSend' | 'sendHint' | 'streaming' | 'stopReady' |
+  'cancelPending' | 'onStop' | 'actions' | 'composerContext' | 'projectRecords' | 'unknownOutcome' |
+  'disabled' | 'selectionDisabled' | 'lockedNotice' | 'notice'> & { findButton: ReactNode }
+
+const SessionComposer = memo(function SessionComposer({
+  manifest, modelId, thinking, onModelChange, onThinkingChange, agentId, draft, onDraftChange,
+  onSend, canSend, sendHint, streaming, stopReady = true, cancelPending, onStop, actions,
+  composerContext, projectRecords, unknownOutcome, disabled = false, selectionDisabled = false,
+  lockedNotice, notice, findButton,
+}: ComposerProps) {
+  const { field, submit, shortcutHint, canSubmit } = useMessageInput(
+    draft, onDraftChange, canSend && !streaming, onSend, disabled,
+  )
+  return (
+    <div className="alpha2-session-compose">
+      <div className="alpha2-composer">
+        <textarea
+          className="alpha2-composer-input"
+          aria-label="消息"
+          {...field}
+          placeholder={'继续向 ' + manifest.displayName + ' 提问…'}
+        />
+        <div className="alpha2-controlbar">
+          <AgentPicker
+            manifests={[manifest]}
+            agentId={agentId}
+            modelId={modelId}
+            thinking={thinking}
+            onAgentChange={() => {}}
+            onModelChange={onModelChange}
+            onThinkingChange={onThinkingChange}
+            disabled={disabled || selectionDisabled || streaming || !!unknownOutcome || !!lockedNotice}
+            idPrefix="session"
+            lockAgent
           />
-          <div className="alpha2-controlbar">
-            <AgentPicker
-              manifests={[manifest]}
-              agentId={agentId}
-              modelId={modelId}
-              thinking={thinking}
-              onAgentChange={() => {}}
-              onModelChange={onModelChange}
-              onThinkingChange={onThinkingChange}
-              disabled={disabled || selectionDisabled || streaming || !!unknownOutcome || !!lockedNotice}
-              idPrefix="session"
-              lockAgent
-            />
-            {projectRecords}
-            {find.button}
-            <span className="alpha2-controlbar-spacer" />
-            <div className="alpha2-controlbar-tail">
-              {streaming && onStop ? (
-                <button tabIndex={0}
-                  type="button"
-                  className="control-chip alpha2-stop"
-                  disabled={!stopReady || cancelPending}
-                  onClick={onStop}
-                >
-                  <Square size={12} />
-                  {cancelPending ? '取消已登记，等待原生终态' : '停止'}
-                </button>
-              ) : (
-                <button tabIndex={0}
-                  type="button"
-                  className="primary alpha2-send"
-                  disabled={!canSubmit}
-                  onClick={submit}
-                >
-                  发送
-                  <ArrowUp size={14} />
-                </button>
-              )}
-            </div>
+          {projectRecords}
+          {findButton}
+          <span className="alpha2-controlbar-spacer" />
+          <div className="alpha2-controlbar-tail">
+            {streaming && onStop ? (
+              <button tabIndex={0}
+                type="button"
+                className="control-chip alpha2-stop"
+                disabled={!stopReady || cancelPending}
+                onClick={onStop}
+              >
+                <Square size={12} />
+                {cancelPending ? '取消已登记，等待原生终态' : '停止'}
+              </button>
+            ) : (
+              <button tabIndex={0}
+                type="button"
+                className="primary alpha2-send"
+                disabled={!canSubmit}
+                onClick={submit}
+              >
+                发送
+                <ArrowUp size={14} />
+              </button>
+            )}
           </div>
-          <ComposerShortcutHint {...shortcutHint} notice={lockedNotice ? '' : sendHint} />
-          {composerContext}
-          {lockedNotice && <p className="alpha2-compose-hint is-warning">{lockedNotice}</p>}
-          {notice && <p role="status" className="alpha2-compose-hint is-warning">{notice}</p>}
-          {actions && (
-            <div className="alpha2-session-actions" role="group" aria-label="会话状态操作">
-              {actions}
-            </div>
-          )}
         </div>
+        <ComposerShortcutHint {...shortcutHint} notice={lockedNotice ? '' : sendHint} />
+        {composerContext}
+        {lockedNotice && <p className="alpha2-compose-hint is-warning">{lockedNotice}</p>}
+        {notice && <p role="status" className="alpha2-compose-hint is-warning">{notice}</p>}
+        {actions && (
+          <div className="alpha2-session-actions" role="group" aria-label="会话状态操作">
+            {actions}
+          </div>
+        )}
       </div>
     </div>
   )
