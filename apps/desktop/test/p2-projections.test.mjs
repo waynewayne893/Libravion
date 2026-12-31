@@ -137,3 +137,35 @@ test('reusing unchanged rows still moves a session into the correct day group at
   assert.equal(yesterday.sessionGroups[0].label,'今天')
   assert.equal(today.sessionGroups[0].label,'昨天')
 })
+
+test('loading a page only projects changed host records and never masks activity changes', async t => {
+  let root, view, reads=0
+  const other={...session,id:'other',get history(){reads++;return session.history}}
+  const data={codexSessions:[], codexTurns:[], selectedSessionId:null, activityState:createActivityState(),
+    codexBusy:false, submittingSessionId:null, projectId:4, previewStream:null, previewTimings:[],
+    activityOrigin:null, codexIssues:{}}
+  function Probe({sessions,extra}) {
+    view=useDerivedSessions({...data,...extra,previewSnapshot:{...snapshot(session),sessions}})
+    return null
+  }
+  const show=(sessions, extra={})=>act(async()=>{
+    const node=React.createElement(Probe,{sessions,extra})
+    if(root)root.update(node)
+    else root=TestRenderer.create(node)
+  })
+  await show([session,other])
+  t.after(()=>act(async()=>root.unmount()))
+  assert.ok(reads>0)
+  reads=0
+  const page={...session,historyOffset:16,history:Array.from({length:17},(_,i)=>turn(16+i))}
+  await show([page,other])
+  assert.equal(reads,0,'read unrelated history during pagination')
+  await show([page,other],{previewTimings:[{agent:'dsh',id:'other',request:'r32',startedAt:17,finishedAt:22}]})
+  assert.equal(view.allSessions[1].activity.startedAt,17)
+  await show([page,other],{previewStream:{id:'other',agent:'dsh',request:'live',observedStage:'replying'}})
+  assert.equal(view.allSessions[1].activity.requestId,'live')
+  await show([page,other])
+  assert.equal(view.allSessions[1].activity.requestId,'r32')
+  await show([other,page])
+  assert.deepEqual(view.allSessions.map(s=>s.key),['dsh:other','dsh:s'])
+})

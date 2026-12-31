@@ -29,6 +29,12 @@
   contain: inline-size layout;
 }
 
+/* The list has a single column. Avoid measuring its minimum-content
+   width again as later paragraphs arrive in the same reply. */
+.alpha2-message.is-streaming .lr-md-list {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .lr-md-paragraph {
   margin: 0;
   white-space: pre-wrap;

@@ -53,6 +53,32 @@ export type DerivedSessions = {
  * a mutable store.
  */
 export function deriveSessions(input: SessionDerivationInput, nowMs: number, previous?: DerivedSessions): DerivedSessions {
+  return combineSessions(input, nowMs, projectHost(input), previous)
+}
+
+type HostRows = {
+  sessions: PreviewSnapshot['sessions']
+  timings: SessionDerivationInput['previewTimings']
+  rows: UnifiedSession[]
+}
+
+// Loading a page replaces exactly one immutable host record. Re-project
+// changed and reordered records, and always recompute on any stream or
+// timing change. Only a completed render can provide the previous inputs.
+function projectHost(input: SessionDerivationInput, last?: HostRows): UnifiedSession[] {
+  const { previewSnapshot: snapshot, previewStream: stream, previewTimings: timings } = input
+  if (!last || !snapshot || stream || last.timings !== timings) {
+    return previewSessionsToUnified(snapshot, stream, timings)
+  }
+  const changed = snapshot.sessions.filter((s, i) => s !== last.sessions[i])
+  if (!changed.length && snapshot.sessions.length === last.sessions.length) return last.rows
+  const updates = previewSessionsToUnified({ ...snapshot, sessions: changed }, null, timings)
+  let index = 0
+  return snapshot.sessions.map((s, i) => s === last.sessions[i] ? last.rows[i]! : updates[index++]!)
+}
+
+function combineSessions(input: SessionDerivationInput, nowMs: number, unifiedHost: UnifiedSession[],
+  previous?: DerivedSessions): DerivedSessions {
   const unifiedCodex = codexSessionsToUnified({
     sessions: input.codexSessions,
     turns: input.codexTurns,
@@ -62,9 +88,6 @@ export function deriveSessions(input: SessionDerivationInput, nowMs: number, pre
     submittingSessionId: input.submittingSessionId,
     projectId: input.projectId,
   })
-  const unifiedHost = previewSessionsToUnified(
-    input.previewSnapshot, input.previewStream, input.previewTimings,
-  )
   // Older workspace snapshots only list the currently selected project.
   // Keep the last locally launched Codex turn visible by its captured origin,
   // using the same runtime events and exact cancellation binding as the sidebar.
@@ -131,8 +154,13 @@ export function dayKey(nowMs: number): string {
  */
 export function useDerivedSessions(input: SessionDerivationInput): DerivedSessions {
   const day = dayKey(Date.now())
-  const committed = useRef<DerivedSessions | undefined>(undefined)
-  const result = useMemo(() => deriveSessions(input, Date.now(), committed.current), [
+  const committed = useRef<{ derived: DerivedSessions; host?: HostRows } | undefined>(undefined)
+  const result = useMemo(() => {
+    const rows = projectHost(input, committed.current?.host)
+    const derived = combineSessions(input, Date.now(), rows, committed.current?.derived)
+    if (input.previewStream || !input.previewSnapshot) return { derived }
+    return { derived, host: { rows, sessions: input.previewSnapshot.sessions, timings: input.previewTimings } }
+  }, [
     input.codexSessions,
     input.codexTurns,
     input.selectedSessionId,
@@ -148,5 +176,5 @@ export function useDerivedSessions(input: SessionDerivationInput): DerivedSessio
     day,
   ])
   useLayoutEffect(() => { committed.current = result }, [result])
-  return result
+  return result.derived
 }
