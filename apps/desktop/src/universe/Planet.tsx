@@ -21,6 +21,8 @@ export type UniversePlanetData = {
   status: PlanetStatus
   model: string | undefined
   phase: string | undefined
+  // Whether the host reported an execution for this run.
+  executionObserved: boolean
   // The state of the workflow node behind this instance.
   nodeState: string | undefined
   agentLabel: string
@@ -50,6 +52,7 @@ export function planetNodeData(
   bound = false,
   model?: string,
   phase?: string,
+  executionObserved = false,
   nodeState?: string,
 ): UniversePlanetData {
   const mark = roleMark(planet.role)
@@ -57,6 +60,7 @@ export function planetNodeData(
     planet,
     model,
     phase,
+    executionObserved,
     nodeState,
     status,
     agentLabel: AGENT_DISPLAY_NAMES[planet.agent],
@@ -71,7 +75,7 @@ export function planetNodeData(
 }
 
 export function UniversePlanetNode({ data, selected }: NodeProps<UniverseFlowNode>) {
-  const { planet, status, agentLabel, roleLabel, summary, bound, phase, nodeState, mark, lead, editable, dimmed } = data
+  const { planet, status, agentLabel, roleLabel, summary, bound, phase, executionObserved, nodeState, mark, lead, editable, dimmed } = data
   const actions = usePodActions()
   const [choosing, setChoosing] = useState(false)
   const session = actions ? actions.session(planet.id) : null
@@ -114,7 +118,7 @@ export function UniversePlanetNode({ data, selected }: NodeProps<UniverseFlowNod
         <span className="uni-pod-status" data-status={status} data-phase={phase ?? undefined}>
           <span className="uni-pod-dot" aria-hidden="true" />
           <span className="uni-pod-status-text">
-            {podStatusLabel({ status: status as PodStatus, phase, nodeState })}
+            {podStatusLabel({ status: status as PodStatus, phase, executionObserved, nodeState })}
           </span>
         </span>
       </span>

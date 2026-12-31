@@ -63,7 +63,12 @@ function Item({
       <div className="uni-cc-item-head">
         <strong>{item.name}</strong>
         <span className="uni-cc-state">
-          {podStatusLabel({ status: item.status as PodStatus, phase: node?.execution?.phase, nodeState: node?.state })}
+          {podStatusLabel({
+            status: item.status as PodStatus,
+            phase: node?.execution?.phase,
+            executionObserved: !!node?.execution,
+            nodeState: node?.state,
+          })}
         </span>
       </div>
       <small>

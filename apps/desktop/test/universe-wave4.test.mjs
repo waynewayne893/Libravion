@@ -53,17 +53,28 @@ test('a result that waits for a human is not a finished result', () => {
 })
 
 test('a run the host did not confirm is in flight, an instance it never reported is unknown', () => {
-  // The host says the node runs but reports no execution: the run is in
+  // The host says the node runs and reports no execution: the run is in
   // flight, and nothing more is claimed.
-  assert.equal(podStatusLabel({ status: 'unknown', nodeState: 'running' }), '在途 · 未观测')
+  assert.equal(
+    podStatusLabel({ status: 'unknown', nodeState: 'running', executionObserved: false }),
+    '在途 · 未观测',
+  )
   // The host reported no node at all: the state is unknown.
   assert.equal(podStatusLabel({ status: 'unknown' }), '状态未知')
   assert.equal(podStatusLabel({ status: 'unknown', nodeState: undefined }), '状态未知')
   // A node that is not running says nothing about a run in flight.
-  assert.equal(podStatusLabel({ status: 'unknown', nodeState: 'done' }), '状态未知')
-  // An execution observation speaks first.
   assert.equal(
-    podStatusLabel({ status: 'unknown', nodeState: 'running', phase: 'dispatched' }),
+    podStatusLabel({ status: 'unknown', nodeState: 'done', executionObserved: false }),
+    '状态未知',
+  )
+  // The view calls a run unobserved only when the host reported no
+  // execution at all: an execution it cannot read is still an execution.
+  assert.equal(
+    podStatusLabel({ status: 'unknown', nodeState: 'running', executionObserved: true }),
+    '状态未知',
+  )
+  assert.equal(
+    podStatusLabel({ status: 'unknown', nodeState: 'running', executionObserved: true, phase: 'dispatched' }),
     '已派发等待响应',
   )
 })

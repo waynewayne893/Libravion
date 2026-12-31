@@ -156,6 +156,8 @@ function CanvasInner({
         // The state of the node behind the instance: the projection says an
         // unobserved run is unknown, the view says it is in flight.
         const nodeState = observed?.state
+        // The host reported an execution for this run, or it did not.
+        const executionObserved = !!observed?.execution
         const existing = byId.get(planet.id)
         if (existing) {
           const sameData =
@@ -166,6 +168,7 @@ function CanvasInner({
             existing.data.summary === summary &&
             existing.data.bound === bound &&
             existing.data.phase === phase &&
+            existing.data.executionObserved === executionObserved &&
             existing.data.nodeState === nodeState &&
             existing.data.model === model
           const samePlace = existing.position.x === planet.x && existing.position.y === planet.y
@@ -173,7 +176,7 @@ function CanvasInner({
           return {
             ...existing,
             position: { x: planet.x, y: planet.y },
-            data: sameData ? existing.data : planetNodeData(planet, status, editable, dimmed, summary, bound, model, phase, nodeState),
+            data: sameData ? existing.data : planetNodeData(planet, status, editable, dimmed, summary, bound, model, phase, executionObserved, nodeState),
             selected,
           }
         }
@@ -182,7 +185,7 @@ function CanvasInner({
           type: 'universePlanet' as const,
           position: { x: planet.x, y: planet.y },
           style: { width: POD_WIDTH, height: POD_HEIGHT },
-          data: planetNodeData(planet, status, editable, dimmed, summary, bound, model, phase, nodeState),
+          data: planetNodeData(planet, status, editable, dimmed, summary, bound, model, phase, executionObserved, nodeState),
           selected,
         }
       })

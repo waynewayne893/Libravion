@@ -103,14 +103,23 @@ export function executionLabel(input: {
 export function podStatusLabel(input: {
   status: PodStatus
   phase?: string | null | undefined
+  // Whether the host reported an execution for this run. The view calls a
+  // run unobserved only when the host positively reported none: a phase
+  // the view does not know is still an observation.
+  executionObserved?: boolean | null | undefined
   nodeState?: string | null | undefined
 }): string {
   const execution = executionLabel(input)
   if (execution) return execution
   // A run the host has not confirmed is in flight, not unknown. The
   // projection says so by keeping the instance unknown while the node
-  // still runs: the view reports what it saw and nothing more.
-  if (input.status === 'unknown' && input.nodeState === 'running') {
+  // still runs: the view reports what it saw and nothing more. The host
+  // has to have reported no execution at all, or it did observe one.
+  if (
+    input.status === 'unknown' &&
+    input.nodeState === 'running' &&
+    input.executionObserved === false
+  ) {
     return '在途 · 未观测'
   }
   return POD_STATUS_LABELS[input.status] ?? '状态未知'
