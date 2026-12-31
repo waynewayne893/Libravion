@@ -353,6 +353,8 @@ export function UnifiedSessionView({
   }, [streaming, lastMessage, stage, unknownOutcome, processExit, cancelPending])
 
   const follow = useRef(true)
+  const [expanded, setExpanded] = useState(false)
+  const saved = useMemo(() => readingPosition(sessionKey), [sessionKey])
   // 历史到位之后，把读到的那条消息放回去。这个效果必须排在下面的「滚到最新」
   // 之前，否则它会先把视图推到底部。
   useLayoutEffect(() => {
@@ -422,8 +424,11 @@ export function UnifiedSessionView({
   const match = useRef<HTMLElement>(null)
   const find = useConversationFind(messages, () => {
     follow.current = true
+    setExpanded(false)
     end.current?.scrollIntoView?.({ block: 'end' })
   })
+  const start = expanded || find.open || (saved && !saved.atBottom)
+    ? 0 : Math.max(0, messages.length - 16)
   useEffect(() => {
     if (find.selected === undefined) return
     follow.current = false
@@ -449,7 +454,7 @@ export function UnifiedSessionView({
       watchFrames()
     }
   }, [streaming, hasText, request, sessionKey])
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (find.open || !follow.current) return
     const anchor = end.current as { scrollIntoView?: (arg: unknown) => void } | null
     if (anchor && typeof anchor.scrollIntoView === 'function') {
@@ -490,10 +495,12 @@ export function UnifiedSessionView({
           {messages.length === 0 && !streaming && !execution && (
             <p className="alpha2-stream-empty">这段会话还没有消息。</p>
           )}
-          {messages.map((message, index) => {
+          {start > 0 && <button type="button" className="control-chip" aria-label="查看更早消息"
+            onClick={() => setExpanded(true)}>查看更早消息</button>}
+          {messages.slice(start).map((message, index) => {
             if (message.role === 'system') return null
             return <Message key={message.id} message={message} badge={badge}
-              match={index === find.selected ? match : null} />
+              match={start + index === find.selected ? match : null} />
           })}
 
           {execution && <ExecutionVisibilityPanel key={execution.request} input={execution.input} conversation={execution} />}
