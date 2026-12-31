@@ -100,6 +100,10 @@ const examples = [
 - `owned {offset}` 返回本项目的共享状态，`withdraw {id,stamp}` 由来源项目确认。`browse {query,offset}` 仅从其他项目列出可用项，按 12 条分页。接收项限定 `id,version,stamp,category,source,body,extract`，不含来源项目、任务编号、日期、目标、厂商或原始成果。
 - 在「项目资料」选材处主动查找，按 `projectNotes` 绑定当前接收项目、版本与摘要，只允许全文。预览、登记和发送前重复校验。撤回后旧引用不可继续派发，已发送文字不能追回。星座公共导出不包含方法引用。
 
+## 并行集成
+
+　　[Track B 登记](parallel/TRACK-B.md)列出文件归属和已有接线。C 从 `fc5a1bf` 继承 Universe 状态及回调并负责后续视觉。B 维护本契约和工作流 IPC。D 维护账户及运行时契约，需保留 `0cdc9b2` 引入的可选 `incompleteQuotaEvidence` 或等价信号。后续跨界变更由相应维护方确认。不得用演示状态覆盖真实回执。
+
 ## 验收条件
 
 - 同项目切换工作台与空间、关闭重开空间，核对相同 revision、attempt、requestId、事件和成果。缩放与拖动不触发派发。

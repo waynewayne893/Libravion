@@ -16,6 +16,7 @@
 - [√] 6c · Windows 跨平台测试依赖。Mac 上 `cargo check --locked --offline --target x86_64-pc-windows-gnu --bin Libravion --tests` 最初在 `studio_cloud` 缺少仅列于 Mac 的 `tempfile`。复用锁定的 3.27.0 作为开发依赖后通过。Mac 的 `studio_cloud` 13 通过，真实 GitHub 探针 1 项忽略。SBOM 一致，开源合规与打包配置各 2 项通过，锁文件未变化。尚未验证 Windows 执行。
 - [√] 6d · 全套前端回归修复 32 个新控件遗漏的 WKWebView 键盘顺序。`ensure-focus-order.mjs --check`、`npm run build`、`npm test` 1,014 项及 `node --test apps/desktop/src-tauri/tests/desktop.test.mjs` 3 项通过。合成网页使用临时空配置的无头浏览器。
 - [√] 6e · Energy 反例回归。修复未知隔离后仍推荐、目录重复或已撤下模型被推荐、损坏或跨厂商额度回执被识别为可用的问题。`workflow*`、`universe*`、`quota*` 与 `agent-account-model` 的前端测试共 250 通过，类型检查通过。原生派发门禁不变。
+- [√] [Track B 独立登记](parallel/TRACK-B.md)已核对协调参考、冻结输入、现有接线、冲突点及其维护方。协调参考的 Mac ARM64 与 Windows GNU x64 优化构建通过提交号和测试入口检查。
 - [ ] 6f · 原生桌面联合回归、构建、性能与交接。
 - [ ] 独立验证 · 本分支真实订阅联测在连接前被原生指纹门禁阻止。已保留原授权，未发出任一任务。需在账户中心由本人核验新版本后才能继续。不得自动重发。
 
