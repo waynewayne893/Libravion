@@ -21,6 +21,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 mod book_store;
+mod history;
 #[cfg(test)]
 use book_store::{persist_book, persist_book_with};
 mod project_context_access;
@@ -115,6 +116,12 @@ const AGY_APP_DATA_DIR: &str = "antigravity-acp";
 #[serde(tag = "op", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Request {
     Status {},
+    #[serde(skip)]
+    Poll { known: BTreeSet<String>, recent: bool },
+    #[serde(skip)]
+    HistoryPage { tag: String, before: usize },
+    #[serde(skip)]
+    RecentStart {},
     AutoStart {},
     Connect { agent: PreviewAgent },
     Disconnect { agent: PreviewAgent },
@@ -187,7 +194,7 @@ struct SessionRecord {
     config: Option<AcpConfigCatalog>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     selection_drift: Option<ExpectedSelection>,
-    turns: Vec<TurnRecord>,
+    turns: history::History,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -309,7 +316,7 @@ fn validate_book(mut book: Book) -> Result<Book, String> {
             return Err("preview state has an empty or duplicate session id".into());
         }
         let mut seen_requests = BTreeSet::new();
-        for turn in &mut session.turns {
+        for turn in session.turns.iter_mut() {
             if turn.request.trim().is_empty() || !seen_requests.insert(turn.request.clone()) {
                 return Err("preview state has an empty or duplicate turn request id".into());
             }
@@ -2252,16 +2259,34 @@ impl Host {
                 self.connect_agent(agent, ConnectReason::Manual)?;
                 self.snapshot_current()
             }
-            Request::AutoStart {} => {
+            Request::AutoStart {} | Request::RecentStart {} => {
                 self.auto_start();
-                self.snapshot_current()
+                let inner = self.inner.lock().map_err(|_| "Native Preview 状态已锁定".to_string())?;
+                Ok(self.snapshot_for(&inner, None, matches!(request, Request::RecentStart {})))
+            }
+            Request::HistoryPage { tag, before } => {
+                let inner = self.inner.lock().map_err(|_| "Native Preview 状态已锁定".to_string())?;
+                if inner.closed || inner.store_error.is_some() || !self.book_current() {
+                    return Err(book_store::CHANGED.into());
+                }
+                let s = inner.book.sessions.iter()
+                    .find(|s| s.history_tag().as_ref() == Some(&tag))
+                    .filter(|s| before > 0 && before <= s.turns.len() && !session_locked(s) && s.can_page())
+                    .ok_or(book_store::CHANGED)?;
+                let start = before.saturating_sub(32);
+                let mut result = json!({"id":s.id, "historyTag":tag, "historyOffset":start});
+                result["history"] = s.history_rows(start..before);
+                Ok(result)
             }
             // Bookkeeping for proven exits only. Status has no launch path,
             // even when the updater is idle. Never spend a retry on a poll.
-            Request::Status {} => {
+            Request::Status {} | Request::Poll { .. } => {
                 let mut inner = self.inner.lock().map_err(|_| "Native Preview 状态已锁定".to_string())?;
                 self.detect_lost_connections(&mut inner);
-                Ok(self.snapshot(&inner))
+                Ok(match request {
+                    Request::Poll { known, recent } => self.snapshot_for(&inner, Some(&known), recent),
+                    _ => self.snapshot(&inner),
+                })
             }
             lifecycle @ (Request::SessionLifecycle { .. } | Request::RenameLocalSession { .. }) => {
                 self.change_session(lifecycle, core)
@@ -2345,7 +2370,8 @@ impl Host {
                     }
                     Request::RenameLocalSession { .. } | Request::SessionLifecycle { .. }
                     | Request::Cancel { .. } | Request::Connect { .. }
-                    | Request::AutoStart {} | Request::Status {} => unreachable!(),
+                    | Request::HistoryPage { .. } | Request::RecentStart {}
+                    | Request::AutoStart {} | Request::Status {} | Request::Poll { .. } => unreachable!(),
                 }
                 Ok(self.snapshot(&inner))
             }
@@ -3060,7 +3086,7 @@ impl Host {
             effort: open.config.current_effort.clone(),
             config: Some(open.config),
             selection_drift: None,
-            turns: Vec::new(),
+            turns: Vec::new().into(),
         };
         let mut next = inner.book.clone();
         next.sessions.push(record);
@@ -4305,15 +4331,19 @@ impl Host {
     }
 
     fn snapshot(&self, inner: &Inner) -> Value {
+        self.snapshot_for(inner, None, false)
+    }
+
+    fn snapshot_for(&self, inner: &Inner, known: Option<&BTreeSet<String>>, recent: bool) -> Value {
         let agents = self.preview_agents(inner);
         let store_error = inner.store_error.as_deref()
             .or_else(|| (!self.book_current()).then_some(book_store::CHANGED));
         let sessions: Vec<Value> = inner.book.sessions.iter().map(|s| {
-            let mut view = self.session_view(inner, s);
+            let mut view = self.session_status(inner, s, known, store_error.is_none(), recent);
             if store_error.is_some() { view["lifecycleBlocked"] = json!(true); }
             view
         }).collect();
-        json!({
+        let mut result = json!({
             "schema": PREVIEW_SCHEMA,
             "mode": "persistent-preview",
             "autoStartDone": inner.auto_start_done,
@@ -4327,9 +4357,11 @@ impl Host {
             "strongIsolation": false,
             "stopConfirmed": false,
             "storeError": store_error,
-            "agents": agents,
-            "sessions": sessions,
-        })
+        });
+        // Move the already materialized subtrees, especially on an explicit full read.
+        result["agents"] = agents;
+        result["sessions"] = Value::Array(sessions);
+        result
     }
 
     fn agent_view(&self, inner: &Inner, agent: PreviewAgent, install: Value) -> Value {
@@ -4422,7 +4454,13 @@ impl Host {
         })
     }
 
+    #[cfg(test)]
     fn session_view(&self, inner: &Inner, session: &SessionRecord) -> Value {
+        self.session_status(inner, session, None, true, false)
+    }
+
+    fn session_status(&self, inner: &Inner, session: &SessionRecord,
+        known: Option<&BTreeSet<String>>, trusted: bool, recent: bool) -> Value {
         let conn = inner.connections.get(&session.agent);
         let sid = session.native_session_id.as_deref();
         let open = match (conn, sid) {
@@ -4433,27 +4471,8 @@ impl Host {
             (Some(c), Some(sid)) => c.present.contains(sid),
             _ => false,
         };
-        // An unknown record may retain a foreign receipt for recovery on
-        // disk. Never serialize it (including its text and usage) to the UI.
-        #[derive(Serialize)]
-        #[serde(rename_all = "camelCase")]
-        struct HistoryRow<'a> {
-            request: &'a str,
-            prompt: &'a str,
-            state: &'a str,
-            outcome: Option<&'a AcpPromptOutcome>,
-            cancel_registered: bool,
-            reconciled: bool,
-        }
-        let history: Vec<_> = session.turns.iter().map(|turn| HistoryRow {
-            request: &turn.request,
-            prompt: &turn.prompt,
-            state: &turn.state,
-            outcome: turn.visible_outcome(sid),
-            cancel_registered: turn.cancel_registered,
-            reconciled: turn.reconciled,
-        }).collect();
-        json!({
+        let locked = session_locked(session);
+        let mut view = json!({
             "id": session.id,
             "agent": session.agent,
             "title": session.title,
@@ -4471,9 +4490,60 @@ impl Host {
             "config": session.config,
             "open": open,
             "present": present,
-            "locked": session_locked(session),
-            "history": history,
-        })
+            "locked": locked,
+        });
+        // Always re-evaluate gates, runtime metadata, and store integrity.
+        if trusted && !locked && !session.turns.is_empty() {
+            if let Some(tag) = session.history_tag() {
+                let hit = known.is_some_and(|tags| tags.contains(&tag));
+                view["historyTag"] = Value::String(tag);
+                if hit {
+                    view["historyUnchanged"] = Value::Bool(true);
+                    return view;
+                }
+            }
+        }
+        let start = if recent && view.get("historyTag").is_some() && session.can_page() {
+            session.turns.len().saturating_sub(8)
+        } else { 0 };
+        if start > 0 { view["historyOffset"] = json!(start); }
+        view["history"] = session.history_rows(start..session.turns.len());
+        view
+    }
+}
+
+impl SessionRecord {
+    // Never hide incomplete evidence or change whether a successful account
+    // text turn exists. A normal status/mutation still returns every row.
+    fn can_page(&self) -> bool {
+        let sid = self.native_session_id.as_deref();
+        self.turns.len() > 8 && self.turns.iter().all(|turn|
+            turn.visible_outcome(sid).is_some_and(|o| matches!(o.business_result, AcpBusinessResult::Text)))
+    }
+
+    fn history_rows(&self, range: std::ops::Range<usize>) -> Value {
+        // Unknown records may retain foreign receipts on disk. Always use
+        // the same projection for full, recent and paginated reads.
+        #[derive(Serialize)]
+        #[serde(rename_all = "camelCase")]
+        struct HistoryRow<'a> {
+            request: &'a str,
+            prompt: &'a str,
+            state: &'a str,
+            outcome: Option<&'a AcpPromptOutcome>,
+            cancel_registered: bool,
+            reconciled: bool,
+        }
+        let sid = self.native_session_id.as_deref();
+        let history: Vec<_> = self.turns[range].iter().map(|turn| HistoryRow {
+            request: &turn.request,
+            prompt: &turn.prompt,
+            state: &turn.state,
+            outcome: turn.visible_outcome(sid),
+            cancel_registered: turn.cancel_registered,
+            reconciled: turn.reconciled,
+        }).collect();
+        json!(history)
     }
 }
 

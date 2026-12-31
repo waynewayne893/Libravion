@@ -87,9 +87,10 @@ enum Operation {
     ReadAccount {
         request: agent_account::Request,
     },
-    Status {},
+    Status { known_history: Option<Vec<String>>, #[serde(default)] recent: bool },
+    HistoryPage { tag: String, before: usize },
     ReconnectLost {},
-    AutoStart {},
+    AutoStart { #[serde(default)] recent: bool },
     Connect {},
     Disconnect {
         runtime_id: Option<String>,
@@ -235,9 +236,25 @@ impl Request {
                         },
                 },
             ) => Route::Codex(Native::Reconcile(runtime_id, session)),
-            (None, Op::Status {}) => Route::Acp(None, Acp::Status {}),
+            (None, Op::Status { known_history: None, recent: false }) => Route::Acp(None, Acp::Status {}),
+            (None, Op::Status { known_history, recent }) => {
+                let tags = known_history.unwrap_or_default();
+                // A hint about already displayed rows, never a session or dispatch grant.
+                if tags.len() > 2048 || tags.iter().any(|tag|
+                    tag.len() != 64 || !tag.bytes().all(|b| b.is_ascii_hexdigit())) {
+                    return Err(INVALID.into());
+                }
+                Route::Acp(None, Acp::Poll { known: tags.into_iter().collect(), recent })
+            }
+            (None, Op::HistoryPage { tag, before }) => {
+                if before == 0 || tag.len() != 64 || !tag.bytes().all(|b| b.is_ascii_hexdigit()) {
+                    return Err(INVALID.into());
+                }
+                Route::Acp(None, Acp::HistoryPage { tag, before })
+            }
             (None, Op::ReconnectLost {}) => Route::ReconnectLost,
-            (None, Op::AutoStart {}) => Route::Acp(None, Acp::AutoStart {}),
+            (None, Op::AutoStart { recent }) =>
+                Route::Acp(None, if recent { Acp::RecentStart {} } else { Acp::AutoStart {} }),
             (Some(DeepSeekHarness), Op::WindowsDsh { request }) => Route::WindowsDsh(request),
             (Some(id), op) => {
                 let agent = if id == GrokBuild {

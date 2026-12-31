@@ -433,7 +433,7 @@ fn unrecognized_persisted_turn_state_is_locked_fail_closed() {
         effort: None,
         config: None,
         selection_drift: None,
-        turns: vec![turn("garbled", false)],
+        turns: vec![turn("garbled", false)].into(),
     };
     assert!(session_locked(&session), "unrecognized state must lock");
     session.turns[0].reconciled = true;
@@ -2488,7 +2488,7 @@ fn ws03a_valid_completed_and_notsent_turns_survive_atomic_roundtrip() {
                     cancel_registered: false,
                     reconciled: false,
                 },
-            ],
+            ].into(),
         }],
     };
     persist_book(&path, &book).unwrap();
@@ -2598,7 +2598,7 @@ fn ws03a_persist_book_orders_file_sync_rename_dir_sync_and_handles_faults() {
             effort: None,
             config: None,
             selection_drift: None,
-            turns: vec![],
+            turns: vec![].into(),
         }],
     };
     let before_distinct = std::fs::read(&path).unwrap();

@@ -13,13 +13,17 @@ import { useMessageInput } from './useMessageInput'
 import { ComposerShortcutHint } from './ComposerShortcutHint'
 import { ExecutionVisibilityPanel } from './ExecutionVisibilityPanel'
 import { conversationText } from './conversationText'
+import { useStreamDisplay } from './useStreamDisplay'
+import { useTranscriptWindow } from './useTranscriptWindow'
+import { useHistoryPages, type HistoryPages } from './useHistoryPages'
+import { measureLocal, sessionMounted, watchFrames } from './performanceMetrics'
 import type { ConversationExecution } from './workbenchActivity'
 import './composer.css'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { AlertTriangle, ArrowUp, Check, Copy, Square, XOctagon } from 'lucide-react'
 import { copyToClipboard } from './clipboard'
 import { AgentBadge, AgentBadgeMark, AgentPicker } from './AgentPicker'
-import { Markdown } from './Markdown'
+import { Markdown, StreamingMarkdown } from './Markdown'
 import type { AgentCapabilityManifest, AgentId } from './agentCapability'
 import type { UnifiedMessage } from './unifiedSession'
 import {
@@ -31,7 +35,7 @@ import {
   type MessageRow,
 } from './readingPosition'
 
-export type UnifiedSessionViewProps = {
+export type UnifiedSessionViewProps = HistoryPages & {
   manifest: AgentCapabilityManifest
   title: string
   messages: readonly UnifiedMessage[]
@@ -281,7 +285,17 @@ function messageRows(pane: HTMLElement): MessageRow[] {
     .filter(row => row.id !== '')
 }
 
-export function UnifiedSessionView({
+// Coalesce the display before walking the row list and composer. A correction,
+// change of identity, cancellation or terminal state still publishes immediately.
+export function UnifiedSessionView({ streamingText, ...props }: UnifiedSessionViewProps) {
+  const stage = props.execution?.stage
+  const visible = streamingText ? conversationText(streamingText, !!props.streaming) : ''
+  const answer = useStreamDisplay(visible, !!props.streaming && !props.cancelPending &&
+    (!stage || stage === 'replying' || stage === 'registered'), props.sessionKey ?? '', props.execution?.request ?? null)
+  return <SessionSurface {...props} answer={answer} />
+}
+
+const SessionSurface = memo(function SessionSurface({
   manifest,
   title,
   messages,
@@ -295,7 +309,7 @@ export function UnifiedSessionView({
   onSend,
   canSend,
   sendHint,
-  streamingText,
+  answer,
   contextUsage,
   execution,
   streaming = false,
@@ -315,7 +329,8 @@ export function UnifiedSessionView({
   lockedNotice,
   notice,
   sessionKey = '',
-}: UnifiedSessionViewProps) {
+  ...pages
+}: Omit<UnifiedSessionViewProps, 'streamingText'> & { answer: string }) {
   const { field, submit, shortcutHint, canSubmit } = useMessageInput(
     draft, onDraftChange, canSend && !streaming, onSend, disabled,
   )
@@ -351,6 +366,9 @@ export function UnifiedSessionView({
   }, [streaming, lastMessage, stage, unknownOutcome, processExit, cancelPending])
 
   const follow = useRef(true)
+  const find = useConversationFind(messages, () => history.edge(true))
+  const view = useTranscriptWindow(messages, sessionKey, find.selected, stream, follow)
+  const history = useHistoryPages(sessionKey, messages, find.open, pages, view)
   // 历史到位之后，把读到的那条消息放回去。这个效果必须排在下面的「滚到最新」
   // 之前，否则它会先把视图推到底部。
   useLayoutEffect(() => {
@@ -359,7 +377,7 @@ export function UnifiedSessionView({
     if (!messages.length) return
     // 一个会话只放回一次。流式回复会让消息一条条进来，每一次都放回旧
     // 位置的话，读者会被钉在原地，看不到正在发生的事。
-    if (restoredKey.current === sessionKey) return
+    if (restoredKey.current === sessionKey || history.restoring) return
     restoredKey.current = sessionKey
     const position = readingPosition(sessionKey)
     if (!position) return
@@ -380,7 +398,7 @@ export function UnifiedSessionView({
       const again = scrollTopForAnchor(position, messageRows(current), room)
       if (again !== null) current.scrollTop = again
     })
-  }, [sessionKey, messages.length])
+  }, [sessionKey, messages.length, history.restoring])
 
   // 更早的历史从上面加载进来时，第一条消息变了。读者不在底部，就把他放回
   // 原来那条消息：位置是锚在消息上的，距离会被推走，锚点不会。
@@ -418,28 +436,53 @@ export function UnifiedSessionView({
     exitNotice.current?.scrollIntoView?.({ block: 'nearest' })
   }, [processExit])
   const match = useRef<HTMLElement>(null)
-  const find = useConversationFind(messages, () => {
-    follow.current = true
-    end.current?.scrollIntoView?.({ block: 'end' })
-  })
   useEffect(() => {
     if (find.selected === undefined) return
     follow.current = false
     match.current?.scrollIntoView?.({ block: 'start' })
   }, [find.selected])
-  const answer = streamingText ? conversationText(streamingText, streaming) : ''
-  useEffect(() => {
-    if (find.open || !follow.current) return
+  const request = execution?.request ?? null
+  useLayoutEffect(() => { sessionMounted(sessionKey) }, [sessionKey])
+  const observed = useRef<{ sessionKey: string; request: string | null; start: number | null } | null>(null)
+  const hasText = !!answer.trim()
+  useLayoutEffect(() => {
+    // Only time turns observed before their first displayable text. Reopening
+    // a session mid-answer must not create a zero-latency sample.
+    const turn = observed.current
+    if (!streaming) observed.current = null
+    else if (!turn || turn.sessionKey !== sessionKey || turn.request !== request) {
+      observed.current = { sessionKey, request, start: hasText ? null : performance.now() }
+    } else if (hasText && turn.start !== null) {
+      measureLocal('firstText', turn.start)
+      turn.start = null
+      watchFrames()
+    }
+  }, [streaming, hasText, request, sessionKey])
+  useLayoutEffect(() => {
+    if (find.open || history.restoring || !follow.current) return
+    // Multiple streams can commit in one frame. Read layout once the frame
+    // is ready, and scroll only this pane. Keep entry/terminal positioning
+    // synchronous, and don't override an intervening manual scroll.
+    if (streaming && answer && stream.current && typeof requestAnimationFrame === 'function') {
+      const frame = requestAnimationFrame(() => {
+        const node = stream.current
+        if (node && follow.current) node.scrollTop = node.scrollHeight
+      })
+      return () => cancelAnimationFrame(frame)
+    }
     const anchor = end.current as { scrollIntoView?: (arg: unknown) => void } | null
     if (anchor && typeof anchor.scrollIntoView === 'function') {
       anchor.scrollIntoView({ block: 'end' })
     }
-  }, [find.open, lastMessage?.id, lastMessage?.text, streamingText, execution?.request, execution?.stage])
+  }, [find.open, history.restoring, lastMessage?.id, lastMessage?.text, answer, streaming, execution?.request, execution?.stage])
 
   return (
     <div className="alpha2-session" aria-label={title} onKeyDown={find.keyDown}>
       <p className="sr-only" role="status" aria-live="polite">{liveStatus}</p>
       {find.bar}
+      {history.failed && <button tabIndex={0} type="button" className="control-chip" aria-label="重试加载历史"
+        onClick={history.retry}>历史消息加载失败，点击重试</button>}
+      {history.loading && <span role="status">正在加载更早的消息…</span>}
       {/* The conversation is the reading surface, and it is a scroll
           container of its own. Whether such a container can take the focus is
           an engine decision, so it is decided here: the keyboard can reach
@@ -452,8 +495,13 @@ export function UnifiedSessionView({
         role="region"
         aria-label="会话记录"
         onScroll={({ currentTarget }) => {
-          const atBottom = currentTarget.scrollHeight - currentTarget.scrollTop - currentTarget.clientHeight < 64
+          if (history.restoring) return
+          const remaining = currentTarget.scrollHeight - currentTarget.scrollTop - currentTarget.clientHeight
+          const atBottom = !view.later && remaining < 64
           follow.current = atBottom
+          view.track(atBottom)
+          if (currentTarget.scrollTop < 96 && remaining > 96) history.previous(true)
+          else if (remaining < 96 && currentTarget.scrollTop > 96) view.move(1, true)
           const anchor = readingAnchor(messageRows(currentTarget), currentTarget.scrollTop)
           if (!anchor) return
           rememberReadingPosition(sessionKey, {
@@ -463,17 +511,31 @@ export function UnifiedSessionView({
             atBottom,
           })
         }}
-        onKeyDown={scrollPaneWithKeyboard}
+        onKeyDown={event => {
+          const jump = (event.key === 'Home' && (view.earlier || history.more)) ||
+            (event.key === 'End' && (view.later || history.restoring))
+          if (event.target === event.currentTarget && jump) {
+            event.preventDefault()
+            history.edge(event.key === 'End')
+          } else scrollPaneWithKeyboard(event)
+        }}
       >
         <div className="alpha2-stream-inner">
           {messages.length === 0 && !streaming && !execution && (
             <p className="alpha2-stream-empty">这段会话还没有消息。</p>
           )}
-          {messages.map((message, index) => {
+          {(view.earlier || history.more) && <button tabIndex={0} type="button" className="control-chip" aria-label="查看更早消息"
+            onClick={() => history.previous()}>查看更早消息</button>}
+          {view.rows.map((message, index) => {
             if (message.role === 'system') return null
             return <Message key={message.id} message={message} badge={badge}
-              match={index === find.selected ? match : null} />
+              match={view.start + index === find.selected ? match : null} />
           })}
+          {view.later && <div>
+            <button tabIndex={0} type="button" className="control-chip" aria-label="查看更新消息"
+              onClick={() => view.move(1)}>查看更新消息</button>
+            <button tabIndex={0} type="button" className="control-chip" onClick={() => history.edge(true)}>跳至最新消息</button>
+          </div>}
 
           {execution && <ExecutionVisibilityPanel key={execution.request} input={execution.input} conversation={execution} />}
 
@@ -532,7 +594,9 @@ export function UnifiedSessionView({
                   {streaming ? '正在回复…' : '已接收的片段 · 请核对结果'}
                 </span>
               </div>
-              <div className="alpha2-message-body is-markdown"><Markdown value={answer} /></div>
+              <div className="alpha2-message-body is-markdown">
+                <StreamingMarkdown key={JSON.stringify([sessionKey, request])} value={answer} />
+              </div>
             </article>
           )}
 
@@ -602,4 +666,4 @@ export function UnifiedSessionView({
       </div>
     </div>
   )
-}
+})

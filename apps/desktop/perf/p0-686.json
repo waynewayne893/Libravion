@@ -1,0 +1,110 @@
+{
+  "classification": "synthetic, local, no provider",
+  "input": "175eaa65962408956ac41db9e66d91c719ac8e9a",
+  "nativeBaselineWithFixture": "41d1040b96097b9baaa26a7d5eea843c1ed6f3cb",
+  "candidate": "04f829bfa97e09889116b6afe8317011890a0d9b",
+  "platform": "macOS 27.3.1 arm64",
+  "node": "24.24.0",
+  "rustc": "1.100.1",
+  "native": {"samples": [
+    {"pair": 1, "version": "before", "metrics": [
+    {"known": 0, "operation": "full", "p50us": 257.41700000000003, "p95us": 334.0, "q1us": 255.209, "q3us": 286.958, "requestBytes": 15, "responseBytes": 125940, "samples": 31, "sessions": 10, "turns": 5},
+    {"known": 0, "operation": "poll", "p50us": 261.25, "p95us": 301.25, "q1us": 256.958, "q3us": 288.291, "requestBytes": 15, "responseBytes": 125940, "samples": 31, "sessions": 10, "turns": 5},
+    {"known": 0, "operation": "full", "p50us": 7837.375000000001, "p95us": 10289.875, "q1us": 7621.0419999999995, "q3us": 8222.292000000001, "requestBytes": 15, "responseBytes": 4786620, "samples": 31, "sessions": 100, "turns": 20},
+    {"known": 0, "operation": "poll", "p50us": 7557.334, "p95us": 9067.292, "q1us": 7427.625, "q3us": 7776.459000000001, "requestBytes": 15, "responseBytes": 4786620, "samples": 31, "sessions": 100, "turns": 20}
+  ], "peakRSSBytes": 363659264},
+    {"pair": 1, "version": "after", "metrics": [
+    {"known": 0, "operation": "full", "p50us": 250.667, "p95us": 373.834, "q1us": 238.958, "q3us": 257.0, "requestBytes": 15, "responseBytes": 126740, "samples": 31, "sessions": 10, "turns": 5},
+    {"known": 10, "operation": "poll", "p50us": 160.0, "p95us": 184.958, "q1us": 150.709, "q3us": 163.791, "requestBytes": 702, "responseBytes": 8360, "samples": 31, "sessions": 10, "turns": 5},
+    {"known": 0, "operation": "full", "p50us": 5296.5419999999995, "p95us": 5693.125, "q1us": 5154.875, "q3us": 5497.625, "requestBytes": 15, "responseBytes": 4794620, "samples": 31, "sessions": 100, "turns": 20},
+    {"known": 100, "operation": "poll", "p50us": 1836.625, "p95us": 2123.209, "q1us": 1761.833, "q3us": 1919.459, "requestBytes": 6732, "responseBytes": 47420, "samples": 31, "sessions": 100, "turns": 20}
+  ], "peakRSSBytes": 210894848},
+    {"pair": 2, "version": "after", "metrics": [
+    {"known": 0, "operation": "full", "p50us": 205.667, "p95us": 283.25, "q1us": 203.5, "q3us": 231.041, "requestBytes": 15, "responseBytes": 126740, "samples": 31, "sessions": 10, "turns": 5},
+    {"known": 10, "operation": "poll", "p50us": 131.666, "p95us": 170.083, "q1us": 129.416, "q3us": 135.083, "requestBytes": 702, "responseBytes": 8360, "samples": 31, "sessions": 10, "turns": 5},
+    {"known": 0, "operation": "full", "p50us": 5292.334, "p95us": 6325.375, "q1us": 5172.459, "q3us": 5519.625, "requestBytes": 15, "responseBytes": 4794620, "samples": 31, "sessions": 100, "turns": 20},
+    {"known": 100, "operation": "poll", "p50us": 1858.125, "p95us": 2145.334, "q1us": 1775.0, "q3us": 1977.959, "requestBytes": 6732, "responseBytes": 47420, "samples": 31, "sessions": 100, "turns": 20}
+  ], "peakRSSBytes": 208748544},
+    {"pair": 2, "version": "before", "metrics": [
+    {"known": 0, "operation": "full", "p50us": 283.16700000000003, "p95us": 360.25, "q1us": 272.33299999999997, "q3us": 325.5, "requestBytes": 15, "responseBytes": 125940, "samples": 31, "sessions": 10, "turns": 5},
+    {"known": 0, "operation": "poll", "p50us": 294.792, "p95us": 395.125, "q1us": 267.875, "q3us": 338.209, "requestBytes": 15, "responseBytes": 125940, "samples": 31, "sessions": 10, "turns": 5},
+    {"known": 0, "operation": "full", "p50us": 7495.459000000001, "p95us": 10066.0, "q1us": 7320.041, "q3us": 7759.417, "requestBytes": 15, "responseBytes": 4786620, "samples": 31, "sessions": 100, "turns": 20},
+    {"known": 0, "operation": "poll", "p50us": 7681.0, "p95us": 8945.75, "q1us": 7487.084, "q3us": 8313.792000000001, "requestBytes": 15, "responseBytes": 4786620, "samples": 31, "sessions": 100, "turns": 20}
+  ], "peakRSSBytes": 363610112},
+    {"pair": 3, "version": "before", "metrics": [
+    {"known": 0, "operation": "full", "p50us": 283.667, "p95us": 328.125, "q1us": 256.958, "q3us": 292.375, "requestBytes": 15, "responseBytes": 125940, "samples": 31, "sessions": 10, "turns": 5},
+    {"known": 0, "operation": "poll", "p50us": 283.292, "p95us": 327.541, "q1us": 260.45799999999997, "q3us": 290.416, "requestBytes": 15, "responseBytes": 125940, "samples": 31, "sessions": 10, "turns": 5},
+    {"known": 0, "operation": "full", "p50us": 7549.958, "p95us": 11266.792, "q1us": 7215.625, "q3us": 8298.042, "requestBytes": 15, "responseBytes": 4786620, "samples": 31, "sessions": 100, "turns": 20},
+    {"known": 0, "operation": "poll", "p50us": 7732.875, "p95us": 9456.0, "q1us": 7268.417, "q3us": 8068.2919999999995, "requestBytes": 15, "responseBytes": 4786620, "samples": 31, "sessions": 100, "turns": 20}
+  ], "peakRSSBytes": 363593728},
+    {"pair": 3, "version": "after", "metrics": [
+    {"known": 0, "operation": "full", "p50us": 241.458, "p95us": 346.209, "q1us": 220.5, "q3us": 276.042, "requestBytes": 15, "responseBytes": 126740, "samples": 31, "sessions": 10, "turns": 5},
+    {"known": 10, "operation": "poll", "p50us": 150.708, "p95us": 235.333, "q1us": 135.959, "q3us": 176.41600000000003, "requestBytes": 702, "responseBytes": 8360, "samples": 31, "sessions": 10, "turns": 5},
+    {"known": 0, "operation": "full", "p50us": 5476.666, "p95us": 5957.6669999999995, "q1us": 5321.375, "q3us": 5625.583, "requestBytes": 15, "responseBytes": 4794620, "samples": 31, "sessions": 100, "turns": 20},
+    {"known": 100, "operation": "poll", "p50us": 1864.375, "p95us": 2081.75, "q1us": 1791.375, "q3us": 1920.9579999999999, "requestBytes": 6732, "responseBytes": 47420, "samples": 31, "sessions": 100, "turns": 20}
+  ], "peakRSSBytes": 208764928},
+    {"pair": 4, "version": "after", "metrics": [
+    {"known": 0, "operation": "full", "p50us": 205.833, "p95us": 281.292, "q1us": 203.0, "q3us": 220.58399999999997, "requestBytes": 15, "responseBytes": 126740, "samples": 31, "sessions": 10, "turns": 5},
+    {"known": 10, "operation": "poll", "p50us": 131.708, "p95us": 180.75, "q1us": 129.583, "q3us": 136.167, "requestBytes": 702, "responseBytes": 8360, "samples": 31, "sessions": 10, "turns": 5},
+    {"known": 0, "operation": "full", "p50us": 5187.291, "p95us": 5462.583, "q1us": 5107.25, "q3us": 5283.292, "requestBytes": 15, "responseBytes": 4794620, "samples": 31, "sessions": 100, "turns": 20},
+    {"known": 100, "operation": "poll", "p50us": 1828.25, "p95us": 2246.125, "q1us": 1755.208, "q3us": 1948.792, "requestBytes": 6732, "responseBytes": 47420, "samples": 31, "sessions": 100, "turns": 20}
+  ], "peakRSSBytes": 208748544},
+    {"pair": 4, "version": "before", "metrics": [
+    {"known": 0, "operation": "full", "p50us": 264.95799999999997, "p95us": 308.084, "q1us": 257.666, "q3us": 277.875, "requestBytes": 15, "responseBytes": 125940, "samples": 31, "sessions": 10, "turns": 5},
+    {"known": 0, "operation": "poll", "p50us": 261.541, "p95us": 326.458, "q1us": 259.41700000000003, "q3us": 278.166, "requestBytes": 15, "responseBytes": 125940, "samples": 31, "sessions": 10, "turns": 5},
+    {"known": 0, "operation": "full", "p50us": 8545.792, "p95us": 14323.292, "q1us": 7226.5, "q3us": 9772.833, "requestBytes": 15, "responseBytes": 4786620, "samples": 31, "sessions": 100, "turns": 20},
+    {"known": 0, "operation": "poll", "p50us": 8184.250000000001, "p95us": 13116.0, "q1us": 7193.0, "q3us": 9538.042, "requestBytes": 15, "responseBytes": 4786620, "samples": 31, "sessions": 100, "turns": 20}
+  ], "peakRSSBytes": 365821952},
+    {"pair": 5, "version": "before", "metrics": [
+    {"known": 0, "operation": "full", "p50us": 332.16700000000003, "p95us": 453.20799999999997, "q1us": 315.833, "q3us": 349.834, "requestBytes": 15, "responseBytes": 125940, "samples": 31, "sessions": 10, "turns": 5},
+    {"known": 0, "operation": "poll", "p50us": 334.916, "p95us": 396.791, "q1us": 313.375, "q3us": 370.75, "requestBytes": 15, "responseBytes": 125940, "samples": 31, "sessions": 10, "turns": 5},
+    {"known": 0, "operation": "full", "p50us": 8522.333, "p95us": 10385.625, "q1us": 7974.500000000001, "q3us": 9011.125, "requestBytes": 15, "responseBytes": 4786620, "samples": 31, "sessions": 100, "turns": 20},
+    {"known": 0, "operation": "poll", "p50us": 8366.791, "p95us": 9503.457999999999, "q1us": 7941.290999999999, "q3us": 8725.333, "requestBytes": 15, "responseBytes": 4786620, "samples": 31, "sessions": 100, "turns": 20}
+  ], "peakRSSBytes": 363708416},
+    {"pair": 5, "version": "after", "metrics": [
+    {"known": 0, "operation": "full", "p50us": 218.416, "p95us": 232.833, "q1us": 207.459, "q3us": 223.208, "requestBytes": 15, "responseBytes": 126740, "samples": 31, "sessions": 10, "turns": 5},
+    {"known": 10, "operation": "poll", "p50us": 135.458, "p95us": 149.833, "q1us": 132.5, "q3us": 139.833, "requestBytes": 702, "responseBytes": 8360, "samples": 31, "sessions": 10, "turns": 5},
+    {"known": 0, "operation": "full", "p50us": 5334.0, "p95us": 5608.417, "q1us": 5223.958, "q3us": 5465.542, "requestBytes": 15, "responseBytes": 4794620, "samples": 31, "sessions": 100, "turns": 20},
+    {"known": 100, "operation": "poll", "p50us": 1827.0420000000001, "p95us": 2007.792, "q1us": 1762.041, "q3us": 1901.4579999999999, "requestBytes": 6732, "responseBytes": 47420, "samples": 31, "sessions": 100, "turns": 20}
+  ], "peakRSSBytes": 208797696}
+  ], "summary": [
+    {"sessions": 10, "turns": 5, "operation": "full", "before": {"p50us": 283.167, "p95us": 334.0, "requestBytes": 15, "responseBytes": 125940}, "after": {"p50us": 218.416, "p95us": 283.25, "requestBytes": 15, "responseBytes": 126740}, "speed": 1.296, "savedPct": 22.87, "pairSpeed": [1.027, 1.377, 1.175, 1.287, 1.521], "jsonSizeSavedPct": -0.635},
+    {"sessions": 10, "turns": 5, "operation": "poll", "before": {"p50us": 283.292, "p95us": 327.541, "requestBytes": 15, "responseBytes": 125940}, "after": {"p50us": 135.458, "p95us": 180.75, "requestBytes": 702, "responseBytes": 8360}, "speed": 2.091, "savedPct": 52.18, "pairSpeed": [1.633, 2.239, 1.88, 1.986, 2.472], "jsonSizeSavedPct": 92.805},
+    {"sessions": 100, "turns": 20, "operation": "full", "before": {"p50us": 7837.375, "p95us": 10385.625, "requestBytes": 15, "responseBytes": 4786620}, "after": {"p50us": 5296.542, "p95us": 5693.125, "requestBytes": 15, "responseBytes": 4794620}, "speed": 1.48, "savedPct": 32.42, "pairSpeed": [1.48, 1.416, 1.379, 1.647, 1.598], "jsonSizeSavedPct": -0.167},
+    {"sessions": 100, "turns": 20, "operation": "poll", "before": {"p50us": 7732.875, "p95us": 9456.0, "requestBytes": 15, "responseBytes": 4786620}, "after": {"p50us": 1836.625, "p95us": 2123.209, "requestBytes": 6732, "responseBytes": 47420}, "speed": 4.21, "savedPct": 76.25, "pairSpeed": [4.115, 4.134, 4.148, 4.477, 4.579], "jsonSizeSavedPct": 98.869}
+  ]},
+  "webKit": {"burst": {"before": {"p50": {"elapsedMs": 1085, "mutations": 510, "firstMs": 0}, "chunks": 512, "step": 64, "intervalMs": 0, "samples": [
+    {"firstMs": 1, "elapsedMs": 1079, "mutations": 510, "maxGapMs": 11, "maxLateMs": 0, "finalLength": 142375, "htmlDigest": "29bf594e635c240f9e212729ab9971210c6e4d0902a81c4858b0e8b9b613d843"},
+    {"firstMs": 0, "elapsedMs": 1117, "mutations": 510, "maxGapMs": 10, "maxLateMs": 0, "finalLength": 142375, "htmlDigest": "29bf594e635c240f9e212729ab9971210c6e4d0902a81c4858b0e8b9b613d843"},
+    {"firstMs": 1, "elapsedMs": 1085, "mutations": 510, "maxGapMs": 2, "maxLateMs": 0, "finalLength": 142375, "htmlDigest": "29bf594e635c240f9e212729ab9971210c6e4d0902a81c4858b0e8b9b613d843"},
+    {"firstMs": 0, "elapsedMs": 1097, "mutations": 510, "maxGapMs": 3, "maxLateMs": 0, "finalLength": 142375, "htmlDigest": "29bf594e635c240f9e212729ab9971210c6e4d0902a81c4858b0e8b9b613d843"},
+    {"firstMs": 0, "elapsedMs": 1072, "mutations": 510, "maxGapMs": 14, "maxLateMs": 0, "finalLength": 142375, "htmlDigest": "29bf594e635c240f9e212729ab9971210c6e4d0902a81c4858b0e8b9b613d843"},
+    {"firstMs": 0, "elapsedMs": 1094, "mutations": 510, "maxGapMs": 9, "maxLateMs": 0, "finalLength": 142375, "htmlDigest": "29bf594e635c240f9e212729ab9971210c6e4d0902a81c4858b0e8b9b613d843"},
+    {"firstMs": 1, "elapsedMs": 1085, "mutations": 510, "maxGapMs": 11, "maxLateMs": 0, "finalLength": 142375, "htmlDigest": "29bf594e635c240f9e212729ab9971210c6e4d0902a81c4858b0e8b9b613d843"}
+  ]}, "after": {"p50": {"elapsedMs": 72, "mutations": 8, "firstMs": 1}, "chunks": 512, "step": 64, "intervalMs": 0, "samples": [
+    {"firstMs": 1, "elapsedMs": 76, "mutations": 8, "maxGapMs": 1, "maxLateMs": 0, "finalLength": 142375, "htmlDigest": "29bf594e635c240f9e212729ab9971210c6e4d0902a81c4858b0e8b9b613d843"},
+    {"firstMs": 1, "elapsedMs": 74, "mutations": 8, "maxGapMs": 2, "maxLateMs": 0, "finalLength": 142375, "htmlDigest": "29bf594e635c240f9e212729ab9971210c6e4d0902a81c4858b0e8b9b613d843"},
+    {"firstMs": 1, "elapsedMs": 86, "mutations": 9, "maxGapMs": 3, "maxLateMs": 0, "finalLength": 142375, "htmlDigest": "29bf594e635c240f9e212729ab9971210c6e4d0902a81c4858b0e8b9b613d843"},
+    {"firstMs": 1, "elapsedMs": 72, "mutations": 8, "maxGapMs": 2, "maxLateMs": 0, "finalLength": 142375, "htmlDigest": "29bf594e635c240f9e212729ab9971210c6e4d0902a81c4858b0e8b9b613d843"},
+    {"firstMs": 1, "elapsedMs": 71, "mutations": 8, "maxGapMs": 2, "maxLateMs": 0, "finalLength": 142375, "htmlDigest": "29bf594e635c240f9e212729ab9971210c6e4d0902a81c4858b0e8b9b613d843"},
+    {"firstMs": 0, "elapsedMs": 69, "mutations": 8, "maxGapMs": 2, "maxLateMs": 0, "finalLength": 142375, "htmlDigest": "29bf594e635c240f9e212729ab9971210c6e4d0902a81c4858b0e8b9b613d843"},
+    {"firstMs": 0, "elapsedMs": 72, "mutations": 8, "maxGapMs": 2, "maxLateMs": 0, "finalLength": 142375, "htmlDigest": "29bf594e635c240f9e212729ab9971210c6e4d0902a81c4858b0e8b9b613d843"}
+  ]}, "speed": 15.069, "mutationBatchesSavedPct": 98.43}, "paced": {"before": {"p50": {"elapsedMs": 1904, "mutations": 94, "firstMs": 0}, "chunks": 96, "step": 16, "intervalMs": 20, "samples": [
+    {"firstMs": 1, "elapsedMs": 1904, "mutations": 94, "maxGapMs": 21, "maxLateMs": 3, "finalLength": 6749, "htmlDigest": "098dee22c2cb74920382586589ace1d2516d25099aef9cd5e9109041897bb879"},
+    {"firstMs": 1, "elapsedMs": 1906, "mutations": 94, "maxGapMs": 24, "maxLateMs": 5, "finalLength": 6749, "htmlDigest": "098dee22c2cb74920382586589ace1d2516d25099aef9cd5e9109041897bb879"},
+    {"firstMs": 0, "elapsedMs": 1905, "mutations": 94, "maxGapMs": 23, "maxLateMs": 5, "finalLength": 6749, "htmlDigest": "098dee22c2cb74920382586589ace1d2516d25099aef9cd5e9109041897bb879"},
+    {"firstMs": 0, "elapsedMs": 1904, "mutations": 94, "maxGapMs": 22, "maxLateMs": 3, "finalLength": 6749, "htmlDigest": "098dee22c2cb74920382586589ace1d2516d25099aef9cd5e9109041897bb879"},
+    {"firstMs": 0, "elapsedMs": 1906, "mutations": 94, "maxGapMs": 25, "maxLateMs": 5, "finalLength": 6749, "htmlDigest": "098dee22c2cb74920382586589ace1d2516d25099aef9cd5e9109041897bb879"},
+    {"firstMs": 0, "elapsedMs": 1904, "mutations": 94, "maxGapMs": 22, "maxLateMs": 4, "finalLength": 6749, "htmlDigest": "098dee22c2cb74920382586589ace1d2516d25099aef9cd5e9109041897bb879"},
+    {"firstMs": 0, "elapsedMs": 1904, "mutations": 94, "maxGapMs": 22, "maxLateMs": 4, "finalLength": 6749, "htmlDigest": "098dee22c2cb74920382586589ace1d2516d25099aef9cd5e9109041897bb879"}
+  ]}, "after": {"p50": {"elapsedMs": 1904, "mutations": 67, "firstMs": 0}, "chunks": 96, "step": 16, "intervalMs": 20, "samples": [
+    {"firstMs": 0, "elapsedMs": 1903, "mutations": 67, "maxGapMs": 21, "maxLateMs": 3, "finalLength": 6749, "htmlDigest": "098dee22c2cb74920382586589ace1d2516d25099aef9cd5e9109041897bb879"},
+    {"firstMs": 0, "elapsedMs": 1904, "mutations": 67, "maxGapMs": 21, "maxLateMs": 3, "finalLength": 6749, "htmlDigest": "098dee22c2cb74920382586589ace1d2516d25099aef9cd5e9109041897bb879"},
+    {"firstMs": 0, "elapsedMs": 1903, "mutations": 67, "maxGapMs": 22, "maxLateMs": 3, "finalLength": 6749, "htmlDigest": "098dee22c2cb74920382586589ace1d2516d25099aef9cd5e9109041897bb879"},
+    {"firstMs": 0, "elapsedMs": 1904, "mutations": 67, "maxGapMs": 22, "maxLateMs": 4, "finalLength": 6749, "htmlDigest": "098dee22c2cb74920382586589ace1d2516d25099aef9cd5e9109041897bb879"},
+    {"firstMs": 1, "elapsedMs": 1905, "mutations": 67, "maxGapMs": 22, "maxLateMs": 5, "finalLength": 6749, "htmlDigest": "098dee22c2cb74920382586589ace1d2516d25099aef9cd5e9109041897bb879"},
+    {"firstMs": 1, "elapsedMs": 1904, "mutations": 67, "maxGapMs": 23, "maxLateMs": 5, "finalLength": 6749, "htmlDigest": "098dee22c2cb74920382586589ace1d2516d25099aef9cd5e9109041897bb879"},
+    {"firstMs": 0, "elapsedMs": 1904, "mutations": 67, "maxGapMs": 22, "maxLateMs": 4, "finalLength": 6749, "htmlDigest": "098dee22c2cb74920382586589ace1d2516d25099aef9cd5e9109041897bb879"}
+  ]}, "speed": 1.0, "mutationBatchesSavedPct": 28.72}},
+  "binarySHA256": {"before-native": "94be00707d55f5da9e2476cbef410edcfb8cb830962e9d2aa3825a945f12e795", "after-native": "878d382f2b45b70a30596f66c0469ba5b68e7c7dc2729ef54b1d0878defb55fb", "replay5": "f70a2b26def86d3e3e57524f83f2fbde78bf9b0936fd49961f035a11df8301bd"}
+}

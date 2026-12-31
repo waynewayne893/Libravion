@@ -3,12 +3,12 @@
 // exception, and it stays inside its own node: KaTeX fills an element this
 // component owns, and KaTeX escapes the source it is given.
 
-import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import katex from 'katex'
 import { Check, Copy } from 'lucide-react'
 import { copyToClipboard } from './clipboard'
 import { highlightCode } from './markdownHighlight'
-import { inlineText, parseMarkdown, type Block, type Inline } from './markdownParser'
+import { extendMarkdown, inlineText, parseMarkdown, type Block, type Inline, type MarkdownCache } from './markdownParser'
 import { scrollSurfaceProps, useOverflowFocus } from './useOverflowFocus'
 import './markdown.css'
 
@@ -186,16 +186,23 @@ function renderBlock(block: Block, key: string): ReactNode {
   }
 }
 
-// The parse is the expensive part of an answer, and a long conversation
-// re-renders on every streamed chunk. The result is kept per value, and an
-// answer that did not change is not rendered again at all.
+// A single committed revision per mounted stream. Reuse element identities
+// as well as the parse tree so React can skip unchanged lists and tables.
+export const StreamingMarkdown = memo(function StreamingMarkdown({ value }: { value: string }) {
+  const last = useRef<{ cache: MarkdownCache; nodes: ReactNode[] } | null>(null)
+  const next = useMemo(() => {
+    const cache = extendMarkdown(value, last.current?.cache)
+    const nodes = last.current?.nodes.slice(0, cache.reused) ?? []
+    for (let i = cache.reused; i < cache.blocks.length; i++) nodes.push(renderBlock(cache.blocks[i]!, 'b' + i))
+    return { cache, nodes }
+  }, [value])
+  useLayoutEffect(() => { last.current = next }, [next])
+  return <div className="lr-md">{next.nodes}</div>
+})
+
 export const Markdown = memo(function Markdown({ value }: { value: string }) {
   const blocks = useMemo(() => parseMarkdown(value), [value])
-  return (
-    <div className="lr-md">
-      {blocks.map((block, index) => renderBlock(block, 'b' + index))}
-    </div>
-  )
+  return <div className="lr-md">{blocks.map((block, index) => renderBlock(block, 'b' + index))}</div>
 })
 
 export { inlineText }

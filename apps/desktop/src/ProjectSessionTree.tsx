@@ -1,4 +1,5 @@
 import { AgentLogo } from './AgentLogo'
+import { selectSession } from './performanceMetrics'
 import { memo, useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react'
 import { ChevronDown, ChevronRight, Ellipsis, Folder, MessageSquare, Plus } from 'lucide-react'
 import { AGENT_DISPLAY_NAMES } from './agentCapability'
@@ -42,7 +43,10 @@ const SessionLeaf = memo(function SessionLeaf({
       <button tabIndex={0} type="button" ref={isActive ? selectedRef : undefined}
         className={'alpha2-session-row' + (isActive ? ' is-active' : '')}
         aria-current={isActive} disabled={!available}
-        onClick={() => onSelect(session)} title={label}>
+        onClick={() => {
+          if (!isActive) selectSession(session.key)
+          onSelect(session)
+        }} title={label}>
         <span className={'agent-badge agent-badge-sm agent-badge-' + session.agentId} aria-hidden="true">
           <AgentLogo id={session.agentId} />
         </span>

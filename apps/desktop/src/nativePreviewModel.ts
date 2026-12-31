@@ -69,6 +69,10 @@ export type PreviewSession = {
   present: boolean
   locked: boolean
   history: PreviewTurn[]
+  /** Number of older settled turns still held by this exact native revision. */
+  historyOffset?: number
+  /** Optional in-memory hint for the next idle poll, never an authority. */
+  historyTag?: string
 }
 export type PreviewQuotaBucket = {
   group: string
@@ -210,11 +214,19 @@ export function lastPermissionDenied(session: PreviewSession | null | undefined)
     turn.outcome.sessionId === session.nativeSessionId
 }
 
-/**
- * True only for a real workspace snapshot. The cancel arm of the host answers
- * with a receipt (`queued`, `stopConfirmed`); committing that receipt would
- * empty the workspace, so it is never allowed to replace a snapshot.
- */
+export function validHistoryTail(s: PreviewSession): boolean {
+  if (s.historyOffset === undefined) return true
+  return Number.isSafeInteger(s.historyOffset + s.history.length) && s.historyOffset > 0 &&
+    s.locked === false && !!s.historyTag && /^[a-f0-9]{64}$/.test(s.historyTag) &&
+    !!s.nativeSessionId && s.history.length > 0 && s.history.every(turn =>
+      turn?.state === 'completed' && typeof turn.request === 'string' && !!turn.request.trim() &&
+      typeof turn.prompt === 'string' && turn.outcome?.businessResult === 'text' &&
+      typeof turn.outcome.text === 'string' && typeof turn.outcome.runtimeId === 'string' &&
+      !!turn.outcome.runtimeId.trim() && turn.outcome.requestId === turn.request &&
+      turn.outcome.sessionId === s.nativeSessionId)
+}
+
+/** A cancellation receipt or history page can never replace the workspace. */
 export function isPreviewSnapshot(value: unknown): value is PreviewSnapshot {
   return (
     typeof value === 'object' &&
@@ -222,7 +234,7 @@ export function isPreviewSnapshot(value: unknown): value is PreviewSnapshot {
     'agents' in value &&
     value.agents !== null && typeof value.agents === 'object' &&
     'sessions' in value && Array.isArray(value.sessions) &&
-    value.sessions.every(s => s && typeof s.id === 'string' && Array.isArray(s.history))
+    value.sessions.every(s => s && typeof s.id === 'string' && Array.isArray(s.history) && validHistoryTail(s))
   )
 }
 
