@@ -44,9 +44,15 @@ function map(source, name) {
   return end < 0 ? null : source.slice(start, end)
 }
 
-function assertFields(source, name, fields) {
-  const body = declaration(source, name)
-  assert.ok(body, 'the host type ' + name + ' is gone')
+const EXECUTION_PHASES = [
+  'dispatched', 'running', 'submitted', 'accepted', 'failed', 'unknown', 'stopped',
+]
+
+// Every check works on the text of a declaration, so a copy of that text
+// can be changed and checked again. The text is never taken apart with
+// literal source lines: a host that reformats its own types must not make
+// this guard cry wolf.
+function assertFieldsIn(body, name, fields) {
   for (const field of fields) {
     assert.match(
       body,
@@ -56,8 +62,28 @@ function assertFields(source, name, fields) {
   }
 }
 
-function assertKeys(body, name, keys) {
-  assert.ok(body, 'the host map ' + name + ' is gone')
+function assertFields(source, name, fields) {
+  const body = declaration(source, name)
+  assert.ok(body, 'the host type ' + name + ' is gone')
+  assertFieldsIn(body, name, fields)
+}
+
+function assertValuesIn(body, name, values) {
+  for (const value of values) {
+    assert.ok(
+      body.includes("'" + value + "'"),
+      'the host type ' + name + ' no longer names "' + value + '"',
+    )
+  }
+}
+
+function assertValues(source, name, values) {
+  const body = declaration(source, name)
+  assert.ok(body, 'the host type ' + name + ' is gone')
+  assertValuesIn(body, name, values)
+}
+
+function assertKeysIn(body, name, keys) {
   for (const key of keys) {
     assert.match(
       body,
@@ -67,13 +93,16 @@ function assertKeys(body, name, keys) {
   }
 }
 
-function assertValues(source, name, values) {
-  const body = declaration(source, name)
-  assert.ok(body, 'the host type ' + name + ' is gone')
-  for (const value of values) {
+function assertKeys(body, name, keys) {
+  assert.ok(body, 'the host map ' + name + ' is gone')
+  assertKeysIn(body, name, keys)
+}
+
+function assertPhasesIn(body) {
+  for (const phase of EXECUTION_PHASES) {
     assert.ok(
-      body.includes("'" + value + "'"),
-      'the host type ' + name + ' no longer names "' + value + '"',
+      body.includes("'" + phase + "'"),
+      'the host no longer names the execution phase "' + phase + '"',
     )
   }
 }
@@ -153,65 +182,60 @@ test('the execution the host reports still names its phases', () => {
   const source = read('workflow/contract.ts')
   const body = declaration(source, 'Execution')
   assert.ok(body, 'the host type Execution is gone')
-  for (const phase of ['dispatched', 'running', 'submitted', 'accepted', 'failed', 'unknown', 'stopped']) {
-    assert.ok(
-      body.includes("'" + phase + "'"),
-      'the host no longer names the execution phase "' + phase + '"',
-    )
-  }
+  assertPhasesIn(body)
 })
 
 // A check that can never fail is worse than no check at all: it would
 // promise the view is aligned while the host has already moved. Every kind
-// of check is proved here by renaming it in a copy of the host source and
-// watching the check fail. The host files themselves are never touched.
+// of check is proved here by changing a copy of the declaration the host
+// actually wrote and watching the check fail.
+//
+// The copies are derived from the real declaration text with a pattern,
+// never from literal source lines: a host that reformats its own types
+// must not make this guard cry wolf.
 test('the guard tells a renamed name from a kept one', () => {
   const projection = read('universe/adapters/workflowProjection.ts')
   const workflow = read('universe/adapters/workflow.ts')
   const contract = read('workflow/contract.ts')
 
   // A field the view reads is renamed.
-  const renamed = projection.replace('  state: NodeState', '  nodeState: NodeState')
-  assert.notEqual(renamed, projection, 'the sample rename did not happen')
-  assertFields(projection, 'WorkflowNodeProjection', ['state'])
-  assert.throws(() => assertFields(renamed, 'WorkflowNodeProjection', ['state']))
+  const nodeBlock = declaration(projection, 'WorkflowNodeProjection')
+  const renamed = nodeBlock.replace(/(^|[\s{;])state(\??\s*:)/, '$1nodeState$2')
+  assert.notEqual(renamed, nodeBlock, 'the sample rename did not happen')
+  assertFieldsIn(nodeBlock, 'WorkflowNodeProjection', ['state'])
+  assert.throws(() => assertFieldsIn(renamed, 'WorkflowNodeProjection', ['state']))
 
   // A member of the binding choices is taken out of the Pick.
-  const withoutKind = projection.replace(
-    "export type NodeChoice = Pick<NodeSpec, 'id' | 'title' | 'agent' | 'kind'>",
-    "export type NodeChoice = Pick<NodeSpec, 'id' | 'title' | 'agent'>",
-  )
-  assert.notEqual(withoutKind, projection, 'the sample Pick did not happen')
-  assertValues(projection, 'NodeChoice', ['id', 'title', 'agent', 'kind'])
-  assert.throws(() => assertValues(withoutKind, 'NodeChoice', ['id', 'title', 'agent', 'kind']))
+  const pickBlock = declaration(projection, 'NodeChoice')
+  const withoutKind = pickBlock
+    .replace(/\s*\|\s*'kind'/, '')
+    .replace(/'kind'\s*\|\s*/, '')
+  assert.notEqual(withoutKind, pickBlock, 'the sample Pick did not happen')
+  assertValuesIn(pickBlock, 'NodeChoice', ['id', 'title', 'agent', 'kind'])
+  assert.throws(() => assertValuesIn(withoutKind, 'NodeChoice', ['id', 'title', 'agent', 'kind']))
 
   // A state of the contract is dropped.
-  const withoutStopped = contract.replace(" | 'stopped'", '')
-  assert.notEqual(withoutStopped, contract, 'the sample state did not happen')
-  assertValues(contract, 'NodeState', ['stopped'])
-  assert.throws(() => assertValues(withoutStopped, 'NodeState', ['stopped']))
+  const stateBlock = declaration(contract, 'NodeState')
+  const withoutStopped = stateBlock
+    .replace(/\s*\|\s*'stopped'/, '')
+    .replace(/'stopped'\s*\|\s*/, '')
+  assert.notEqual(withoutStopped, stateBlock, 'the sample state did not happen')
+  assertValuesIn(stateBlock, 'NodeState', ['stopped'])
+  assert.throws(() => assertValuesIn(withoutStopped, 'NodeState', ['stopped']))
 
   // An action of the host loses its label.
-  const withoutReconcile = workflow.replace("  reconcile: '对账',\n", '')
-  assert.notEqual(withoutReconcile, workflow, 'the sample label did not happen')
-  assertKeys(map(workflow, 'nodeActionLabels'), 'nodeActionLabels', ['reconcile'])
-  assert.throws(() =>
-    assertKeys(map(withoutReconcile, 'nodeActionLabels'), 'nodeActionLabels', ['reconcile']),
-  )
+  const labelBlock = map(workflow, 'nodeActionLabels')
+  const withoutReconcile = labelBlock.replace(/(^|[\s{;,])reconcile:[^\n,]*,\s*/, '$1')
+  assert.notEqual(withoutReconcile, labelBlock, 'the sample label did not happen')
+  assertKeysIn(labelBlock, 'nodeActionLabels', ['reconcile'])
+  assert.throws(() => assertKeysIn(withoutReconcile, 'nodeActionLabels', ['reconcile']))
 
   // An execution phase is dropped.
-  const withoutAccepted = contract.replace(" | 'accepted'", '')
-  assert.notEqual(withoutAccepted, contract, 'the sample phase did not happen')
-  const phases = (source) => {
-    const body = declaration(source, 'Execution')
-    assert.ok(body, 'the host type Execution is gone')
-    for (const phase of ['dispatched', 'running', 'submitted', 'accepted', 'failed', 'unknown', 'stopped']) {
-      assert.ok(
-        body.includes("'" + phase + "'"),
-        'the host no longer names the execution phase "' + phase + '"',
-      )
-    }
-  }
-  phases(contract)
-  assert.throws(() => phases(withoutAccepted))
+  const executionBlock = declaration(contract, 'Execution')
+  const withoutAccepted = executionBlock
+    .replace(/\s*\|\s*'accepted'/, '')
+    .replace(/'accepted'\s*\|\s*/, '')
+  assert.notEqual(withoutAccepted, executionBlock, 'the sample phase did not happen')
+  assertPhasesIn(executionBlock)
+  assert.throws(() => assertPhasesIn(withoutAccepted))
 })
