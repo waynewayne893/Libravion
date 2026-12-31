@@ -2,9 +2,9 @@
 //
 // The instance is a spatial pod: a card of frosted glass that floats over
 // the space. The rim at its top carries the colour of the agent, the badge
-// carries the mark, and the state comes from the host projection. A selected
-// pod carries a small bar of actions at its foot; the handover opens there
-// and nowhere else.
+// carries the mark, and the state comes from the host projection. The foot
+// of the card carries the small facts of the instance, and a selected pod
+// swaps them for the bar of its actions: the session and the handover.
 
 import { useState } from 'react'
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react'
@@ -13,6 +13,7 @@ import { AGENT_DISPLAY_NAMES } from '../agentCapability'
 import { roleNames } from '../workflow/contract.ts'
 import { productAgentIds } from '../productAgents.ts'
 import { planetStatusLabels, type Planet, type PlanetStatus } from './model.ts'
+import { roleMark } from './podView.ts'
 import { usePodActions } from './podActions.tsx'
 
 export type UniversePlanetData = {
@@ -22,6 +23,9 @@ export type UniversePlanetData = {
   roleLabel: string | null
   // The one line that says what this instance is doing.
   summary: string
+  // The mark of a leading role, and whether the card leads.
+  mark: string | null
+  lead: boolean
   // The run view observes the space: the instances stay where they are and
   // no new relation can be drawn.
   editable: boolean
@@ -38,19 +42,22 @@ export function planetNodeData(
   dimmed = false,
   summary = '',
 ): UniversePlanetData {
+  const mark = roleMark(planet.role)
   return {
     planet,
     status,
     agentLabel: AGENT_DISPLAY_NAMES[planet.agent],
     roleLabel: planet.role ? roleNames[planet.role] : null,
     summary,
+    mark: mark ? mark.mark : null,
+    lead: Boolean(mark && mark.lead),
     editable,
     dimmed,
   }
 }
 
 export function UniversePlanetNode({ data, selected }: NodeProps<UniverseFlowNode>) {
-  const { planet, status, agentLabel, roleLabel, summary, editable, dimmed } = data
+  const { planet, status, agentLabel, roleLabel, summary, mark, lead, editable, dimmed } = data
   const actions = usePodActions()
   const [choosing, setChoosing] = useState(false)
   const session = actions ? actions.session(planet.id) : null
@@ -64,13 +71,19 @@ export function UniversePlanetNode({ data, selected }: NodeProps<UniverseFlowNod
         'uni-planet is-' + status +
         (selected ? ' is-selected' : '') +
         (dimmed ? ' is-dimmed' : '') +
-        (editable ? '' : ' is-observe')
+        (editable ? '' : ' is-observe') +
+        (lead ? ' is-lead' : '')
       }
       data-status={status}
       data-agent={planet.agent}
       data-planet={planet.id}
     >
       <span className="uni-pod-rim" aria-hidden="true" />
+      {mark && (
+        <span className="uni-pod-mark" title={roleLabel ?? undefined}>
+          {mark}
+        </span>
+      )}
       <span className="uni-pod-head">
         <span className="uni-pod-badge">
           <AgentLogo id={planet.agent} />
@@ -90,58 +103,76 @@ export function UniversePlanetNode({ data, selected }: NodeProps<UniverseFlowNod
       <span className="uni-pod-body">
         <span className="uni-pod-summary">{summary}</span>
       </span>
-      <span className={'uni-pod-actions' + (open ? ' is-open' : '')}>
-        {open && session && (
-          <button
-            tabIndex={0}
-            type="button"
-            className="uni-pod-action nodrag"
-            disabled={!session.open}
-            title={session.open ? undefined : '当前项目中没有可唯一匹配的会话。'}
-            onClick={(event) => {
-              event.stopPropagation()
-              session.open && session.open()
-            }}
-          >
-            进会话
-          </button>
-        )}
-        {open && canHandoff && (
-          <button
-            tabIndex={0}
-            type="button"
-            className="uni-pod-action nodrag"
-            aria-expanded={choosing}
-            onClick={(event) => {
-              event.stopPropagation()
-              setChoosing((value) => !value)
-            }}
-          >
-            交接下一棒
-          </button>
-        )}
-        {open && canHandoff && choosing && (
-          <span className="uni-pod-agents nodrag" role="menu" aria-label="选择下一棒">
-            {productAgentIds.map((agent) => (
+      {/* The foot of the card: the small facts of the instance, or the bar
+          of its actions when it is selected. */}
+      <span className="uni-pod-foot">
+        {open ? (
+          <span className="uni-pod-actions nodrag">
+            {session && (
               <button
-                key={agent}
                 tabIndex={0}
                 type="button"
-                role="menuitem"
-                className="uni-pod-agent nodrag"
+                className="uni-pod-action nodrag"
+                disabled={!session.open}
+                title={session.open ? undefined : '当前项目中没有可唯一匹配的会话。'}
                 onClick={(event) => {
-                  // The click belongs to the menu, not to the pod: the pod
-                  // must not take the selection back while it hands over.
                   event.stopPropagation()
-                  setChoosing(false)
-                  actions && actions.handoff(planet.id, agent)
+                  session.open && session.open()
                 }}
               >
-                <AgentLogo id={agent} />
-                {AGENT_DISPLAY_NAMES[agent]}
+                进会话
               </button>
-            ))}
+            )}
+            {canHandoff && (
+              <button
+                tabIndex={0}
+                type="button"
+                className="uni-pod-action nodrag"
+                aria-expanded={choosing}
+                onClick={(event) => {
+                  event.stopPropagation()
+                  setChoosing((value) => !value)
+                }}
+              >
+                交接下一棒
+              </button>
+            )}
+            {canHandoff && choosing && (
+              <span className="uni-pod-agents nodrag" role="menu" aria-label="选择下一棒">
+                {productAgentIds.map((agent) => (
+                  <button
+                    key={agent}
+                    tabIndex={0}
+                    type="button"
+                    role="menuitem"
+                    className="uni-pod-agent nodrag"
+                    onClick={(event) => {
+                      // The click belongs to the menu, not to the pod: the
+                      // pod must not take the selection back while it
+                      // hands over.
+                      event.stopPropagation()
+                      setChoosing(false)
+                      actions && actions.handoff(planet.id, agent)
+                    }}
+                  >
+                    <AgentLogo id={agent} />
+                    {AGENT_DISPLAY_NAMES[agent]}
+                  </button>
+                ))}
+              </span>
+            )}
           </span>
+        ) : (
+          <>
+            <span className="uni-pod-model">{planet.model || '默认模型'}</span>
+            <span
+              className="uni-pod-bound"
+              data-bound={planet.sessionId ? 'yes' : 'no'}
+            >
+              <span className="uni-pod-bound-dot" aria-hidden="true" />
+              {planet.sessionId ? '已连会话' : '未连会话'}
+            </span>
+          </>
         )}
       </span>
       {/* The four anchors sit on the middle of the four edges of the card,

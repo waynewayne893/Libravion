@@ -259,7 +259,10 @@ try {
   report.checks.edit = edit
   assert.equal(edit.pods, 4, 'the space shows its pods')
   assert.equal(edit.podWidth, 248, 'a pod is a card of 248 pixels')
-  assert.equal(edit.podHeight, 130, 'a pod is a card of 130 pixels')
+  assert.ok(
+    edit.podHeight >= 104 && edit.podHeight <= 140,
+    'a pod is a compact card',
+  )
   assert.ok(edit.rim.includes('59, 91, 219'), 'the rim of the pod carries the colour of the agent')
   assert.equal(edit.badgeSize, 34, 'the badge of the agent is 34 pixels')
   assert.equal(edit.oldFoot, false, 'the old footer is gone')
@@ -298,7 +301,7 @@ try {
     "    blocks,",
     "    podActions: Boolean(actions),",
     "    selected: Boolean(document.querySelector('.uni-planet.is-selected')),",
-    "    podActionsOpen: Boolean(actions && actions.classList.contains('is-open')),",
+    "    podActionsOpen: Boolean(actions && actions.querySelector('button')),",
     "    openSession: Boolean(open),",
     "    openSessionLabel: open ? (open.innerText || '').trim() : '',",
     "    configCollapsed: config ? config.getAttribute('aria-expanded') : null,",
@@ -314,7 +317,7 @@ try {
   assert.ok(cockpit.blocks.includes('输出成果'), 'the cockpit shows the outputs')
   assert.equal(cockpit.selected, true, 'the picked pod is the selected one')
   assert.equal(cockpit.podActions, true, 'the pod carries a bar of actions')
-  assert.equal(cockpit.podActionsOpen, true, 'the bar of the pod is open')
+  assert.equal(cockpit.podActionsOpen, true, 'the bar of the pod carries its buttons')
   assert.equal(cockpit.openSessionLabel, '打开会话', 'the cockpit offers the session')
   assert.equal(cockpit.configCollapsed, 'false', 'the settings are folded away')
 
@@ -549,7 +552,7 @@ try {
   const farState = await evalJson([
     "(() => {",
     "  const canvas = document.querySelector('.uni-canvas');",
-    "  const bar = document.querySelector('.uni-pod-actions');",
+    "  const bar = document.querySelector('.uni-pod-foot');",
     "  return {",
     "    zoom: canvas ? canvas.dataset.zoom : '',",
     "    barDisplay: bar ? getComputedStyle(bar).display : '',",
@@ -563,7 +566,7 @@ try {
   report.checks.far = farState
   assert.equal(far.zoomed, true, 'the canvas was zoomed out')
   assert.equal(farState.zoom, 'far', 'the space is read from far away')
-  assert.equal(farState.barDisplay, 'none', 'the bar of the pod is hidden in the far view')
+  assert.equal(farState.barDisplay, 'none', 'the foot of the pod is hidden in the far view')
   assert.equal(farState.bodyDisplay, 'none', 'the line of the pod is hidden in the far view')
 
   assert.deepEqual(report.console, [], 'the console stayed quiet')

@@ -10,7 +10,7 @@ import type { RouteKind } from './model.ts'
 
 // The card of an instance. The width is the one the stylesheet draws.
 export const POD_WIDTH = 248
-export const POD_HEIGHT = 130
+export const POD_HEIGHT = 112
 // The room two cards keep between them.
 export const POD_GAP = 32
 
@@ -185,5 +185,75 @@ export function ghostDrawing(proposal: GhostProposal): GhostDrawing {
     ),
     width: spanX,
     height: spanY,
+  }
+}
+export type GhostStagePod = {
+  key: string
+  agent: string
+  name: string
+  role: string | null
+  // The centre of the card on the stage.
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+export type GhostStage = {
+  width: number
+  height: number
+  pods: GhostStagePod[]
+  links: GhostLink[]
+}
+
+/**
+ * The stage the ghost is drawn on.
+ *
+ * The margin is measured from the centre of a card, so a card that stands
+ * at the very edge of the drawing still keeps its own room and is never
+ * cut in half by the edge of the picture.
+ */
+export function ghostStage(
+  drawing: GhostDrawing,
+  options: {
+    width?: number
+    height?: number
+    podWidth?: number
+    podHeight?: number
+    margin?: number
+  } = {},
+): GhostStage {
+  const width = options.width ?? 560
+  const height = options.height ?? 280
+  const podWidth = options.podWidth ?? 118
+  const podHeight = options.podHeight ?? 42
+  const margin = options.margin ?? 18
+  const padX = podWidth / 2 + margin
+  const padY = podHeight / 2 + margin
+  const innerWidth = Math.max(1, width - padX * 2)
+  const innerHeight = Math.max(1, height - padY * 2)
+  const places = new Map(drawing.pods.map((pod) => [pod.key, pod]))
+  const at = (key: string) => {
+    const pod = places.get(key)
+    if (!pod) return null
+    return { x: padX + pod.x * innerWidth, y: padY + pod.y * innerHeight }
+  }
+  return {
+    width,
+    height,
+    pods: drawing.pods.map((pod) => {
+      const place = at(pod.key)
+      return {
+        key: pod.key,
+        agent: pod.agent,
+        name: pod.name,
+        role: pod.role,
+        x: place ? place.x : padX,
+        y: place ? place.y : padY,
+        width: podWidth,
+        height: podHeight,
+      }
+    }),
+    links: drawing.links,
   }
 }

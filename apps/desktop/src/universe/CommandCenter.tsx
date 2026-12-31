@@ -112,6 +112,9 @@ export function CommandCenter({
   }
   const [mainAgent, setMainAgent] = useState<Agent>(agents[0] ?? 'codex')
   const [goal, setGoal] = useState('')
+  // The goal was handed over. The panel says so for a moment, without a
+  // banner under the bar.
+  const [sent, setSent] = useState(false)
   const groups = groupCommandCenterItems(items)
   const sections = [
     { key: 'attention' as const, list: groups.attention },
@@ -201,11 +204,18 @@ export function CommandCenter({
               if (!goal.trim()) return
               onProposeGoal?.(mainAgent, goal.trim())
               setGoal('')
+              setSent(true)
+              window.setTimeout(() => setSent(false), 1800)
             }}
           >
             提交给宿主
           </button>
         </div>
+        {sent && (
+          <span className="uni-confirm-done" role="status">
+            已转交给宿主
+          </span>
+        )}
         {!onProposeGoal && (
           <p className="uni-cc-muted">
             宿主没有提供提交目标的接口，这句话不会被发送，也不会派发任何任务。

@@ -5,35 +5,31 @@
 // dashed outline. It is a picture and nothing else: it never enters the
 // space, it never reaches the disk and it cannot be dragged.
 
-import { linkDash, podAccent, type GhostDrawing } from './spatial.ts'
+import { roleNames, type Role } from '../workflow/contract.ts'
+import { ghostStage, linkDash, podAccent, type GhostDrawing } from './spatial.ts'
 
-// The stage the ghost is drawn on.
-const STAGE_WIDTH = 560
-const STAGE_HEIGHT = 280
-const PAD = 26
-const POD_WIDTH = 118
-const POD_HEIGHT = 42
+// The name of an instance is cut so it stays inside its own card.
+function shortName(name: string): string {
+  return name.length > 9 ? name.slice(0, 8) + '…' : name
+}
 
 export function GhostPreview({ drawing }: { drawing: GhostDrawing }) {
-  const places = new Map(drawing.pods.map((pod) => [pod.key, pod]))
-  const innerWidth = STAGE_WIDTH - PAD * 2
-  const innerHeight = STAGE_HEIGHT - PAD * 2
-  const at = (key: string) => {
-    const pod = places.get(key)
-    if (!pod) return null
-    return { x: PAD + pod.x * innerWidth, y: PAD + pod.y * innerHeight }
-  }
+  // The stage keeps every card whole: the margin is measured from the
+  // centre of a card, so a card at the edge of the drawing is not cut.
+  const stage = ghostStage(drawing)
+  const places = new Map(stage.pods.map((pod) => [pod.key, pod]))
+  const at = (key: string) => places.get(key) ?? null
   return (
     <div className="uni-ghost-layer">
       <svg
         className="uni-ghost is-ghost"
-        viewBox={'0 0 ' + STAGE_WIDTH + ' ' + STAGE_HEIGHT}
-        width={STAGE_WIDTH}
-        height={STAGE_HEIGHT}
+        viewBox={'0 0 ' + stage.width + ' ' + stage.height}
+        width={stage.width}
+        height={stage.height}
         role="img"
         aria-label="方案虚影预览"
       >
-        {drawing.links.map((link, index) => {
+        {stage.links.map((link, index) => {
           const from = at(link.from)
           const to = at(link.to)
           if (!from || !to) return null
@@ -49,22 +45,33 @@ export function GhostPreview({ drawing }: { drawing: GhostDrawing }) {
             />
           )
         })}
-        {drawing.pods.map((pod) => {
-          const place = at(pod.key)
-          if (!place) return null
+        {stage.pods.map((pod) => {
+          const left = pod.x - pod.width / 2
+          const top = pod.y - pod.height / 2
+          const role = pod.role ? roleNames[pod.role as Role] : null
           return (
             <g key={pod.key}>
               <rect
                 className="uni-ghost-pod"
-                x={place.x - POD_WIDTH / 2}
-                y={place.y - POD_HEIGHT / 2}
-                width={POD_WIDTH}
-                height={POD_HEIGHT}
+                x={left}
+                y={top}
+                width={pod.width}
+                height={pod.height}
                 rx={12}
                 style={{ stroke: podAccent(pod.agent) }}
               />
-              <text className="uni-ghost-label" x={place.x} y={place.y + 4}>
-                {pod.name}
+              <circle
+                className="uni-ghost-dot"
+                cx={left + 16}
+                cy={pod.y - 6}
+                r={4}
+                fill={podAccent(pod.agent)}
+              />
+              <text className="uni-ghost-label" x={left + 26} y={pod.y - 2}>
+                {shortName(pod.name)}
+              </text>
+              <text className="uni-ghost-role" x={left + 26} y={pod.y + 12}>
+                {role ?? '未设定角色'}
               </text>
             </g>
           )

@@ -26,9 +26,14 @@ import {
   type WorkflowSummary,
 } from './adapters/workflow.ts'
 import { productForDisplay } from '../productAgents.ts'
+import { ConfirmAction } from './ConfirmAction.tsx'
 import type { NodeChoice, WorkflowNodeProjection } from './adapters/workflowProjection.ts'
 
 const ROLES = Object.keys(roleNames) as Role[]
+
+// The controls that change the run in a way that cannot be undone. They
+// ask before they act.
+const HIGH_IMPACT_CONTROLS = new Set(['stop', 'delete'])
 
 export type InspectorProps = {
   runtime: UniverseRuntime
@@ -137,19 +142,34 @@ export function Inspector({
                 <dt>运行控制</dt>
                 <dd>
                   <span className="uni-detail-actions">
-                    {controls.map((control) => (
-                      <button
-                        key={control}
-                        tabIndex={0}
-                        type="button"
-                        className="uni-button"
-                        disabled={!onRequestControl}
-                        title={onRequestControl ? undefined : '宿主没有提供这个操作的接口。'}
-                        onClick={() => onRequestControl?.(control)}
-                      >
-                        {flowControlLabels[control] ?? control}
-                      </button>
-                    ))}
+                    {controls.map((control) => {
+                      const label = flowControlLabels[control] ?? control
+                      if (!HIGH_IMPACT_CONTROLS.has(control)) {
+                        return (
+                          <button
+                            key={control}
+                            tabIndex={0}
+                            type="button"
+                            className="uni-button"
+                            disabled={!onRequestControl}
+                            title={onRequestControl ? undefined : '宿主没有提供这个操作的接口。'}
+                            onClick={() => onRequestControl?.(control)}
+                          >
+                            {label}
+                          </button>
+                        )
+                      }
+                      return (
+                        <ConfirmAction
+                          key={control}
+                          label={label}
+                          question={'确认' + label + '？'}
+                          disabled={!onRequestControl}
+                          disabledReason="宿主没有提供这个操作的接口。"
+                          onConfirm={() => onRequestControl?.(control)}
+                        />
+                      )
+                    })}
                   </span>
                 </dd>
               </>
@@ -230,19 +250,19 @@ export function Inspector({
               <h4>人工干预动作</h4>
               {detail && detail.allowed.length > 0 ? (
                 <span className="uni-detail-actions">
-                  {detail.allowed.map((action) => (
-                    <button
-                      key={action}
-                      tabIndex={0}
-                      type="button"
-                      className="uni-button"
-                      disabled={!onRequestAction}
-                      title={onRequestAction ? undefined : '宿主没有提供这个操作的接口。'}
-                      onClick={() => onRequestAction?.(planet.id, action)}
-                    >
-                      {nodeActionLabels[action] ?? action}
-                    </button>
-                  ))}
+                  {detail.allowed.map((action) => {
+                    const label = nodeActionLabels[action] ?? action
+                    return (
+                      <ConfirmAction
+                        key={action}
+                        label={label}
+                        question={'确认「' + label + '」？'}
+                        disabled={!onRequestAction}
+                        disabledReason="宿主没有提供这个操作的接口。"
+                        onConfirm={() => onRequestAction?.(planet.id, action)}
+                      />
+                    )
+                  })}
                 </span>
               ) : (
                 <p className="uni-detail-muted">宿主没有开放这个节点的操作。</p>
@@ -386,14 +406,12 @@ export function Inspector({
                   </p>
                 )}
                 {!readOnly && (
-                  <button
-                    tabIndex={0}
-                    type="button"
-                    className="uni-button"
-                    onClick={() => onRemovePlanet(planet.id)}
-                  >
-                    删除实例
-                  </button>
+                  <ConfirmAction
+                    label="删除实例"
+                    question="删除这个实例？它与它的连线都会离开这个空间。"
+                    done="已删除"
+                    onConfirm={() => onRemovePlanet(planet.id)}
+                  />
                 )}
               </div>
             )}
@@ -449,14 +467,12 @@ export function Inspector({
             </dd>
           </dl>
           {!readOnly && (
-            <button
-              tabIndex={0}
-              type="button"
-              className="uni-button"
-              onClick={() => onRemoveRoute(route.id)}
-            >
-              删除连线
-            </button>
+            <ConfirmAction
+              label="删除连线"
+              question="删除这条连线？"
+              done="已删除"
+              onConfirm={() => onRemoveRoute(route.id)}
+            />
           )}
         </section>
       )}

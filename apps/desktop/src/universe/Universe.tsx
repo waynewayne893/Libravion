@@ -18,6 +18,7 @@ import { Constellation } from './Constellation'
 import { PodActionsProvider, type PodActions } from './podActions.tsx'
 import { autoLayout } from './layout.ts'
 import { ghostDrawing, handoffPlacement, type GhostDrawing } from './spatial.ts'
+import { attentionSummary, attentionTargets } from './podView.ts'
 import { activeSpace, createUniverseStore, type UniverseStore } from './store.ts'
 import {
   planetStatusLabels,
@@ -154,6 +155,14 @@ export function UniverseView({
     ? observation.value : emptyProjection
   const { planets: statuses, routes: routeStatuses, mode, note, nodes = {}, choices = [],
     details = {}, controls = [], context = null } = projection
+
+  // The instances that wait for a human, or that failed. They are the ones
+  // the canvas points at, in both views.
+  const attention = useMemo(
+    () => attentionTargets(space?.planets ?? [], statuses),
+    [space?.planets, statuses],
+  )
+  const attentionLine = useMemo(() => attentionSummary(attention), [attention])
 
   // The templates of the local store. They are shapes, never a run.
   useEffect(() => {
@@ -550,6 +559,18 @@ export function UniverseView({
     setGhost(proposal ? ghostDrawing(proposal) : null)
   }, [])
 
+  // The pill of attention brings the reader to the instance that needs a
+  // decision and opens its cockpit, in the run view as well.
+  const focusAttention = useCallback(
+    (planetId: string) => {
+      dispatch({ type: 'select/planet', id: planetId })
+      setPanel('inspector')
+      setDrawerPinned(true)
+      setFocusRequest((current) => ({ id: planetId, nonce: (current?.nonce ?? 0) + 1 }))
+    },
+    [dispatch],
+  )
+
   // A space that leaves the screen stops its animations: the cost of the
   // view follows the view.
   useEffect(() => {
@@ -806,6 +827,18 @@ export function UniverseView({
       )}
       <div className="universe-main">
         <div className="universe-stage">
+        {attention.length > 0 && attentionLine.text && (
+          <button
+            tabIndex={0}
+            type="button"
+            className="uni-attention"
+            data-tone={attentionLine.tone}
+            onClick={() => focusAttention(attention[0]!.planetId)}
+          >
+            <span className="uni-attention-dot" aria-hidden="true" />
+            {attentionLine.text}
+          </button>
+        )}
         {note && mode === 'fixture' && (
           <span className="uni-demo-chip" title={note}>
             样例数据

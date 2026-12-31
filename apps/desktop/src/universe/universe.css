@@ -513,6 +513,50 @@
   background: var(--lr-color-brass);
 }
 
+/* The pill of attention: the instances that wait for a human, or that
+   failed. It floats in the middle of the top edge of the canvas. */
+.uni-attention {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 14;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font: inherit;
+  font-size: var(--lr-type-11);
+  line-height: 18px;
+  color: var(--lr-status-warning-fg);
+  background: color-mix(in srgb, var(--lr-status-warning-bg) 74%, transparent);
+  backdrop-filter: blur(10px) saturate(1.1);
+  -webkit-backdrop-filter: blur(10px) saturate(1.1);
+  border: 1px solid var(--lr-status-warning-border);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.28);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.uni-attention:hover {
+  color: var(--lr-status-warning-fg);
+  border-color: var(--lr-status-warning-fg);
+}
+
+.uni-attention[data-tone='failed'] {
+  color: var(--lr-status-danger-fg);
+  background: color-mix(in srgb, var(--lr-status-danger-bg) 74%, transparent);
+  border-color: var(--lr-status-danger-border);
+}
+
+.uni-attention-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
 .universe-main {
   display: flex;
   flex: 1;
@@ -571,8 +615,8 @@
   height: 100%;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 12px 14px;
+  gap: 7px;
+  padding: 11px 14px 0;
   border-radius: 16px;
   border: 1px solid rgba(148, 163, 184, 0.16);
   background:
@@ -670,19 +714,48 @@
   pointer-events: none;
 }
 
-/* A running pod lets the light travel along its rim. */
-.uni-planet.is-running .uni-pod-rim {
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    var(--uni-agent-a) 36%,
-    rgba(255, 255, 255, 0.92) 50%,
-    var(--uni-agent-a) 64%,
-    transparent 100%
-  );
-  background-size: 220% 100%;
+/* A card that leads the collaboration wears a stronger rim. */
+.uni-planet.is-lead .uni-pod-rim {
   opacity: 1;
-  animation: uni-pod-scan 1.9s linear infinite;
+  box-shadow: 0 0 10px var(--uni-agent-glow);
+}
+
+/* The mark of a leading role sits in the corner of the card. */
+.uni-pod-mark {
+  position: absolute;
+  top: -7px;
+  right: 12px;
+  z-index: 3;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: var(--lr-type-10);
+  line-height: 1;
+  color: var(--lr-text-on-brand);
+  background: var(--uni-agent-a);
+  border: 1px solid rgba(9, 12, 20, 0.55);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.34);
+  pointer-events: none;
+}
+
+/* A running pod lets a thread of light travel along its rim. */
+.uni-pod-rim::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -40%;
+  width: 36%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.92), transparent);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.uni-planet.is-running .uni-pod-rim::after {
+  opacity: 1;
+  animation: uni-pod-thread 2.4s ease-in-out infinite;
 }
 
 /* The head of the pod: the mark of the agent, the name of the node and the
@@ -837,29 +910,73 @@
   white-space: nowrap;
 }
 
+/* The foot of the card: the small facts of the instance. A hairline
+   keeps it apart from the line that says what the instance is doing. */
+.uni-pod-foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--lr-space-2);
+  min-height: 24px;
+  margin: 0 -14px;
+  padding: 0 14px;
+  border-top: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+.uni-pod-model {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--lr-type-10);
+  line-height: 15px;
+  color: var(--lr-text-muted);
+}
+
+/* Whether the instance is bound to a session. */
+.uni-pod-bound {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--lr-type-10);
+  line-height: 15px;
+  color: var(--lr-text-muted);
+}
+
+.uni-pod-bound-dot {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--lr-border-strong);
+}
+
+.uni-pod-bound[data-bound='yes'] {
+  color: var(--lr-status-success-fg);
+}
+
+.uni-pod-bound[data-bound='yes'] .uni-pod-bound-dot {
+  background: currentColor;
+}
+
 /* The bar of the pod: the session and the handover. It sits inside the
    card, so it never covers the anchor at the lower edge. */
 .uni-pod-actions {
   position: relative;
-  flex: none;
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 6px;
-  min-height: 24px;
   border-radius: 10px;
 }
 
 .uni-pod-actions.is-open {
-  width: fit-content;
-  max-width: 100%;
-  padding: 3px 4px;
-  background: rgba(8, 12, 24, 0.5);
-  border: 1px solid rgba(148, 163, 184, 0.16);
-}
-
-:root[data-theme='light'] .uni-pod-actions.is-open {
-  background: rgba(15, 23, 42, 0.035);
-  border-color: rgba(15, 23, 42, 0.08);
+  width: 100%;
+  padding: 0;
+  background: transparent;
+  border: 0;
 }
 
 .uni-pod-action {
@@ -964,7 +1081,8 @@
 /* Semantic zoom: the space shows less the further away it is read. */
 .uni-canvas[data-zoom='far'] .uni-pod-sub,
 .uni-canvas[data-zoom='far'] .uni-pod-body,
-.uni-canvas[data-zoom='far'] .uni-pod-actions {
+.uni-canvas[data-zoom='far'] .uni-pod-actions,
+.uni-canvas[data-zoom='far'] .uni-pod-foot {
   display: none;
 }
 
@@ -1329,7 +1447,7 @@
 
 /* A space that is not on screen stops its animations: the cost of the view
    follows the view. */
-.uni-canvas.is-background .uni-planet.is-running .uni-pod-rim,
+.uni-canvas.is-background .uni-planet.is-running .uni-pod-rim::after,
 .uni-canvas.is-background .uni-route.is-active {
   animation: none;
 }
@@ -1408,6 +1526,26 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--lr-space-1);
+}
+
+/* The question that stands between a click and an action. */
+.uni-confirm {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--lr-space-1);
+  flex-wrap: wrap;
+}
+
+.uni-confirm-text {
+  font-size: var(--lr-font-size-caption);
+  color: var(--lr-text-secondary);
+}
+
+.uni-confirm-done {
+  display: inline-flex;
+  align-items: center;
+  font-size: var(--lr-font-size-caption);
+  color: var(--lr-status-success-fg);
 }
 
 .uni-detail-session {
@@ -1551,6 +1689,14 @@
   text-anchor: middle;
 }
 
+/* The ghost of a proposal stands over the space: the real pods and
+   their relations step back, so the shape of the plan can be read. */
+.uni-canvas.is-ghosting .uni-planet,
+.uni-canvas.is-ghosting .uni-route {
+  opacity: 0.38;
+  transition: opacity 220ms ease;
+}
+
 /* The ghost of a proposal: the shape of a plan, drawn over the canvas
    without ever touching the space or the disk. */
 .uni-ghost-layer {
@@ -1564,6 +1710,9 @@
 
 .uni-ghost {
   pointer-events: none;
+  overflow: visible;
+  max-width: 100%;
+  height: auto;
 }
 
 .uni-ghost-pod {
@@ -1581,9 +1730,15 @@
 }
 
 .uni-ghost-label {
+  fill: var(--lr-text-primary);
+  font-size: 11px;
+  text-anchor: start;
+}
+
+.uni-ghost-role {
   fill: var(--lr-text-muted);
-  font-size: 10px;
-  text-anchor: middle;
+  font-size: 9px;
+  text-anchor: start;
 }
 
 /* The command center ------------------------------------------------ */
@@ -1730,12 +1885,12 @@
   width: 100%;
 }
 
-@keyframes uni-pod-scan {
+@keyframes uni-pod-thread {
   from {
-    background-position: 130% 0;
+    transform: translateX(0);
   }
   to {
-    background-position: -30% 0;
+    transform: translateX(420%);
   }
 }
 
@@ -1766,8 +1921,10 @@
 /* Reduced motion: the light of the rim keeps its place and the relation
    keeps its dash, but neither travels any more. The state stays readable. */
 @media (prefers-reduced-motion: reduce) {
-  .uni-planet.is-running .uni-pod-rim {
+  .uni-planet.is-running .uni-pod-rim::after {
     animation: none;
+    left: 32%;
+    opacity: 0.8;
   }
   .uni-pod-status[data-status='running'] .uni-pod-dot,
   .uni-pod-status[data-status='awaiting'] .uni-pod-dot {
@@ -1783,7 +1940,7 @@
   }
 }
 
-.uni-canvas.is-reduced-motion .uni-planet.is-running .uni-pod-rim,
+.uni-canvas.is-reduced-motion .uni-planet.is-running .uni-pod-rim::after,
 .uni-canvas.is-reduced-motion .uni-pod-status[data-status='running'] .uni-pod-dot,
 .uni-canvas.is-reduced-motion .uni-pod-status[data-status='awaiting'] .uni-pod-dot,
 .uni-canvas.is-reduced-motion .uni-route.is-active.is-dependency,
@@ -1846,6 +2003,10 @@
 
 .universe.is-narrow .universe-tools {
   width: 100%;
+}
+
+:root[data-theme='light'] .uni-pod-foot {
+  border-top-color: rgba(15, 23, 42, 0.08);
 }
 
 /* The paper theme keeps the pod light: the glass is white, the edge is a

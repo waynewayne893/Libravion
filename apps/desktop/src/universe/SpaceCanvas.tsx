@@ -26,8 +26,9 @@ import { GhostPreview } from './GhostPreview'
 import { PLANET_HEIGHT, PLANET_WIDTH } from './layout'
 import { hasSelection, relatedIds, routeAnchors } from './routing'
 import { POD_HEIGHT, POD_WIDTH, type GhostDrawing } from './spatial.ts'
+import { podSummary } from './podView.ts'
 import type { PlanetDetails } from './adapters/workflow.ts'
-import type { PlanetStatus, RouteKind, RouteStatus, Space, Viewport } from './model.ts'
+import type { Planet, PlanetStatus, RouteKind, RouteStatus, Space, Viewport } from './model.ts'
 
 const nodeTypes = { universePlanet: UniversePlanetNode }
 const edgeTypes = { universeRoute: UniverseRouteEdge }
@@ -117,15 +118,16 @@ function CanvasInner({
   const programmaticTimer = useRef<number | null>(null)
   const fitted = useRef(false)
 
-  // The one line of the card: the last thing that happened, or the goal of
-  // the instance when nothing happened yet.
+  // The one line of the card: the last thing that happened to this
+  // instance, or its goal when nothing happened yet. An event of another
+  // instance never lands on this card.
   const summaryOf = useCallback(
-    (planetId: string, goal: string | undefined) => {
-      const events = details[planetId]?.events ?? []
-      const last = events.length > 0 ? events[events.length - 1] : undefined
-      if (last) return last.label
-      return goal ?? ''
-    },
+    (planet: Planet, status: PlanetStatus) =>
+      podSummary({
+        status,
+        goal: planet.goal,
+        events: details[planet.id]?.events ?? [],
+      }),
     [details],
   )
 
@@ -138,7 +140,7 @@ function CanvasInner({
         const status = statuses[planet.id] ?? 'unlinked'
         const selected = planet.id === selectedPlanetId
         const dimmed = dimming && !related.has(planet.id)
-        const summary = summaryOf(planet.id, planet.goal)
+        const summary = summaryOf(planet, status)
         const existing = byId.get(planet.id)
         if (existing) {
           const sameData =
@@ -331,7 +333,10 @@ function CanvasInner({
       className={
         'uni-canvas' +
         (reducedMotion ? ' is-reduced-motion' : '') +
-        (backgrounded ? ' is-background' : '')
+        (backgrounded ? ' is-background' : '') +
+        // The ghost of a proposal stands over the space: the real pods
+        // step back so the shape of the plan can be read.
+        (ghost ? ' is-ghosting' : '')
       }
       ref={canvasRef}
       role="region"
