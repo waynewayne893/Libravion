@@ -32,6 +32,22 @@
 - `apps/desktop/harness/universe-stage1-check.mjs`：摘录区与来源芯片、撤销必须写原因、人工分支与锁定标记、持锁对账的三个入口、共享摘录与边界文案、`1280×800` 与 `800×560` 双窗口、控制台零报错零警告。
 - `apps/desktop/harness/universe.tsx` 的 `?multiagent=1` 合成场景覆盖本阶段全部视觉与交互态。
 
+## 逐项对齐（Stage 4 审计，核心线 `3c3a3b2`）
+
+| 视图 | 核心线传入 | 前端声明 | 结论 |
+| --- | --- | --- | --- |
+| `Inspector` | `onRequestAction(planetId, action)` → 宿主 `(planetId, action, scope)` | `(planetId, action, scope?, reason?)` | 对齐：原因走**第 4 位**，scope 仍占第 3 位；核心线的转发目前只带 3 个参数，原因要等核心线带上第 4 位才到宿主 |
+| `Inspector` | `actionVersion` | `actionVersion?: string` | 对齐 |
+| `Inspector` | `sessionAction(node)` → 宿主 `(node, scope)` | `(node) => (() => void) | undefined` | 对齐（宿主多出的 scope 由核心线闭包补上） |
+| `CommandCenter` | `onProposeGoal(agent, goal, review)` | `(agent, goal, review?)` | 对齐 |
+| `CommandCenter` | `onRequestControl(control)` → 宿主 `(control, scope)` | `(control) => void` | 对齐 |
+| `Planet` / `podActions` | `PodActions.live`、`PodActions.review` | `live: boolean`、`review(planetId)` | 对齐 |
+| `SpaceCanvas` | `statuses`、`nodes`、`details`、`workflowNodes`、`ghost` | 同名 | 对齐 |
+| `Route` | `UniverseEdgeData.runtime`（视图自算 + 核心线状态双保险） | `runtime: boolean` | 对齐：核心线 `relation()` 决定连线状态，视图再按类型兜底 |
+| `EnergyCard` | 可选 `energy`（model/capability/quota/budget/stats/suggestion/slots） | 同名，全部可选 | 对齐：缺失一律「宿主未报告 / 未知」 |
+
+　　审计发现的唯一真实冲突：`onRequestAction` 的第 3 个参数在核心线是 **scope**，前端曾把它当**原因**用；现已把原因移到第 4 位，类型不再说谎。
+
 ## 硬约定：字段名不是可选的（并已合并核心线）
 
 　　前端读的这几个字段是**宽 cast**（`TracedNode` / `DetailedPlanet`）：核心线改了名字或结构，前端不会编译报错，只会在界面上安静地变成「宿主未报告」。因此下面这张表里的字段名是硬约定，改名要同时改前端。

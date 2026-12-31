@@ -99,11 +99,12 @@ export type InspectorProps = {
   // The run view shows the same details without the fields to change them.
   readOnly?: boolean | undefined
   // The host decides which action a node accepts. The space only forwards
-  // the request; it never performs the action itself. A reason travels with
-  // the request when the contract asks for one.
+  // the request; it never performs the action itself.
   // The version of the action: a new one asks again.
   actionVersion?: string | undefined
-  onRequestAction?: ((planetId: string, action: string, reason?: string) => void) | undefined
+  // A reason travels with the request when the contract asks for one. It is
+  // the last argument, so the scope the host passes keeps its place.
+  onRequestAction?: ((planetId: string, action: string, scope?: unknown, reason?: string) => void) | undefined
   // The same for the controls of the whole run.
   onRequestControl?: ((control: string) => void) | undefined
   onBindWorkflow: (workflow: SpaceWorkflowBinding | null) => void
@@ -448,7 +449,7 @@ export function Inspector({
                           }
                           disabled={!onRequestAction}
                           disabledReason="宿主没有提供这个操作的接口。"
-                          onConfirm={(reason) => onRequestAction?.(planet.id, action, reason)}
+                          onConfirm={(reason) => onRequestAction?.(planet.id, action, undefined, reason)}
                         />
                       )
                     })}
