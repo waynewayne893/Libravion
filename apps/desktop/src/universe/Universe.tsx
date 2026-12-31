@@ -15,7 +15,9 @@ import { SpaceManager } from './SpaceManager'
 import { Inspector } from './Inspector'
 import { CommandCenter } from './CommandCenter'
 import { Constellation } from './Constellation'
+import { PodActionsProvider, type PodActions } from './podActions.tsx'
 import { autoLayout } from './layout.ts'
+import { ghostDrawing, handoffPlacement, type GhostDrawing } from './spatial.ts'
 import { activeSpace, createUniverseStore, type UniverseStore } from './store.ts'
 import {
   planetStatusLabels,
@@ -40,6 +42,7 @@ import {
   parseConstellation,
   saveConstellations,
   serializeConstellation,
+  type ConstellationProposal,
   type ConstellationTemplate,
 } from './templates.ts'
 import './universe.css'
@@ -142,6 +145,9 @@ export function UniverseView({
   const [focusRequest, setFocusRequest] = useState<{ id: string; nonce: number } | null>(null)
   const [notice, setNotice] = useState('')
   const [nonce, setNonce] = useState(0)
+  // The shape of a proposal, drawn over the canvas as a ghost. It is never
+  // written into the space and never reaches the disk.
+  const [ghost, setGhost] = useState<GhostDrawing | null>(null)
 
   const reader = adapter
   const projection = observation && observation.space === space && observation.refresh === nonce
@@ -470,6 +476,80 @@ export function UniverseView({
     [dispatch],
   )
 
+  // The next instance that waits for a human. The run view is a reading,
+  // and this is the shortest way into the part that needs a decision.
+  const focusNextAttention = useCallback(() => {
+    const order: PlanetStatus[] = ['awaiting', 'failed', 'unknown', 'running']
+    for (const status of order) {
+      const planet = (space?.planets ?? []).find(
+        (item) => (statuses[item.id] ?? 'unknown') === status,
+      )
+      if (planet) {
+        focusPlanet(planet.id)
+        return
+      }
+    }
+    report('这个空间里没有需要处理的实例。')
+  }, [space, statuses, focusPlanet, report])
+
+  // The handover: the next instance of the chain stands beside the one that
+  // hands the work over, and the two are joined by a handover line. Both
+  // facts go into the space through the actions it already owns.
+  const handoff = useCallback(
+    (planetId: string, agent: Agent) => {
+      const current = activeSpace(store.getState())
+      if (!current) return
+      const source = current.planets.find((planet) => planet.id === planetId)
+      if (!source) return
+      const spot = handoffPlacement(current.planets, planetId)
+      dispatch({
+        type: 'planet/add',
+        agent,
+        name: AGENT_DISPLAY_NAMES[agent],
+        role: null,
+        x: spot.x,
+        y: spot.y,
+        goal: '接续「' + source.name + '」的上下文。',
+      })
+      const created = store.getState().selectedPlanetId
+      if (!created) return
+      const linked = dispatch({
+        type: 'route/add',
+        source: planetId,
+        target: created,
+        kind: 'handoff',
+        label: '上下文交接',
+      })
+      if (linked.error) {
+        dispatch({ type: 'planet/remove', id: created })
+        return
+      }
+      dispatch({ type: 'select/planet', id: created })
+      setFocusRequest((current) => ({ id: created, nonce: (current?.nonce ?? 0) + 1 }))
+    },
+    [dispatch, store],
+  )
+
+  // The actions a pod offers on the canvas: the session the host owns and
+  // the handover the space owns.
+  const podActions = useMemo<PodActions>(
+    () => ({
+      session: (planetId: string) => {
+        const node = nodes[planetId]
+        if (!node || !node.sessionId) return null
+        return { id: node.sessionId, open: sessionAction?.(node) }
+      },
+      handoff,
+    }),
+    [nodes, sessionAction, handoff],
+  )
+
+  // The proposal that is read in the constellation panel is previewed over
+  // the canvas. It leaves the canvas the moment the panel is left.
+  const onProposalChange = useCallback((proposal: ConstellationProposal | null) => {
+    setGhost(proposal ? ghostDrawing(proposal) : null)
+  }, [])
+
   // A space that leaves the screen stops its animations: the cost of the
   // view follows the view.
   useEffect(() => {
@@ -603,6 +683,7 @@ export function UniverseView({
         <SpaceManager
           runtime={runtime}
           projectId={projectId}
+          projectName={projectName}
           searchRef={searchRef}
           open={spaceMenuOpen}
           onToggle={() => setSpaceMenuOpen((value) => !value)}
@@ -650,9 +731,6 @@ export function UniverseView({
             title="重新读取宿主状态"
           >
             刷新状态
-          </button>
-          <button tabIndex={0} type="button" className="uni-button" onClick={focusSelected} disabled={!runtime.selectedPlanetId}>
-            聚焦
           </button>
           {storage && !providedStore && (
             <span className="universe-save" data-state={saveState}>
@@ -709,7 +787,7 @@ export function UniverseView({
           {notice}
         </p>
       )}
-      {note && (
+      {note && mode !== 'fixture' && (
         <p className="universe-note" role="note">
           {note}
         </p>
@@ -728,6 +806,12 @@ export function UniverseView({
       )}
       <div className="universe-main">
         <div className="universe-stage">
+        {note && mode === 'fixture' && (
+          <span className="uni-demo-chip" title={note}>
+            样例数据
+          </span>
+        )}
+        <PodActionsProvider value={podActions}>
         <SpaceCanvas
           key={space.id}
           space={space}
@@ -750,7 +834,10 @@ export function UniverseView({
           onCopyPlanet={onCopyPlanet}
           onFocusPlanet={focusPlanet}
           onViewportChange={onViewportChange}
+          details={details}
+          ghost={ghost}
         />
+        </PodActionsProvider>
         {/* The floating island under the canvas. In the edit view it holds
             the canvas actions; in the run view it becomes the control of
             the space. */}
@@ -852,7 +939,6 @@ export function UniverseView({
             </>
           ) : (
             <>
-              <span className="uni-status-capsule">{runSummary}</span>
               <button
                 tabIndex={0}
                 type="button"
@@ -865,9 +951,9 @@ export function UniverseView({
                 tabIndex={0}
                 type="button"
                 className="uni-button"
-                onClick={() => setNonce((value) => value + 1)}
+                onClick={focusNextAttention}
               >
-                刷新状态
+                定位下一个需处理节点
               </button>
             </>
           )}
@@ -901,6 +987,7 @@ export function UniverseView({
             onExport={exportTemplate}
             onSaveProposal={saveProposal}
             onCopyTemplate={copyTemplate}
+            onProposalChange={onProposalChange}
           />
         ) : panel === 'command' ? (
           <CommandCenter
@@ -946,10 +1033,6 @@ export function UniverseView({
         </aside>
         )}
       </div>
-      <footer className="universe-foot">
-        <span>{projectName ?? '未绑定项目'}</span>
-        <span>实例 {space.planets.length} · 连线 {space.routes.length}</span>
-      </footer>
     </div>
   )
 }

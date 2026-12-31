@@ -124,7 +124,6 @@ export function CommandCenter({
   return (
     <aside className="universe-inspector uni-cc" aria-label="指挥中心">
       <header className="uni-cc-head">
-        <h3>指挥中心</h3>
         <p className="uni-cc-muted">
           {space.name} · {items.length} 个实例
           {attention > 0 ? ' · ' + attention + ' 个需要你处理' : ''}

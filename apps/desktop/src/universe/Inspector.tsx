@@ -1,9 +1,13 @@
 // The detail panel of the selection.
 //
 // It shows what the host knows about the selected instance or route. A field
-// without host evidence stays empty instead of being guessed.
+// without host evidence stays empty instead of being guessed. The panel is
+// read as a cockpit: the state of the instance is in the head, the live
+// facts are on the first screen, and the settings that rarely change are
+// folded away at the bottom.
 
-import { AGENT_DISPLAY_NAMES } from '../agentCapability.ts'
+import { useState } from 'react'
+import { AgentLogo } from '../AgentLogo'
 import { roleNames, type Role } from '../workflow/contract.ts'
 import type { Space, SpaceWorkflowBinding } from './model.ts'
 import type { UniverseRuntime } from './store.ts'
@@ -83,6 +87,9 @@ export function Inspector({
   onRemovePlanet,
   onRemoveRoute,
 }: InspectorProps) {
+  // The settings that rarely change are folded away, so the live facts of
+  // the instance stay on the first screen.
+  const [configOpen, setConfigOpen] = useState(false)
   const planet = space.planets.find((item) => item.id === runtime.selectedPlanetId)
   const route = space.routes.find((item) => item.id === runtime.selectedRouteId)
   const node = planet ? nodes[planet.id] : undefined
@@ -169,209 +176,228 @@ export function Inspector({
         ...(details[route.targetPlanetId]?.events ?? []),
       ].slice(0, 6)
     : []
+  const status = statuses[planet?.id ?? ''] ?? 'unknown'
+  const roleLabel = planet?.role ? roleNames[planet.role] : '未设定角色'
+  const modelLabel = planet?.model ?? '宿主未报告模型'
   return (
     <aside className="universe-inspector" aria-label="详情">
       {planet && (
-        <section className="uni-detail">
-          <h3>{planet.name}</h3>
-          <dl>
-            <dt>Agent</dt>
-            <dd>{AGENT_DISPLAY_NAMES[planet.agent]}</dd>
-            <dt>角色</dt>
-            <dd>
-              <select
-                aria-label="角色"
-                disabled={readOnly}
-                value={planet.role ?? ''}
-                onChange={(event) =>
-                  onSetRole(planet.id, event.target.value ? (event.target.value as Role) : null)
-                }
-              >
-                <option value="">未设定</option>
-                {ROLES.map((role) => (
-                  <option key={role} value={role}>
-                    {roleNames[role]}
-                  </option>
-                ))}
-              </select>
-            </dd>
-            <dt>模型</dt>
-            <dd>
-              {planet.model ? (
-                planet.model
-              ) : (
-                <span className="uni-detail-muted">宿主未报告模型。</span>
-              )}
-            </dd>
-            <dt>状态</dt>
-            <dd>{planetStatusLabels[statuses[planet.id] ?? 'unknown']}</dd>
-            {space.workflow && !readOnly && <>
-              <dt>关联节点</dt>
-              <dd>
-                <select aria-label="关联工作流节点" value={planet.nodeId ?? ''}
-                  disabled={!planet.nodeId && compatible.length === 0}
-                  onChange={event => onBindNode(planet.id, event.target.value || null)}>
-                  <option value="">未关联</option>
-                  {planet.nodeId && !compatible.some(item => item.id === planet.nodeId) &&
-                    <option value={planet.nodeId} disabled>节点不可用</option>}
-                  {compatible.map(item => <option key={item.id} value={item.id}>
-                    {item.title} · {item.id}
-                  </option>)}
-                </select>
-              </dd>
-            </>}
-            <dt>会话</dt>
-            <dd>
-              {session ? (
-                <span className="uni-detail-session">
-                  <code>{session}</code>
-                  {sessionAction && (
-                    <button tabIndex={0} type="button" disabled={!open} title={open ? undefined : '当前项目中没有可唯一匹配的会话。'} onClick={open}>
-                      打开会话
-                    </button>
-                  )}
-                </span>
-              ) : (
-                <span className="uni-detail-muted">未连接</span>
-              )}
-            </dd>
-            {node && (
-              <>
-                <dt>工作流节点</dt>
-                <dd>
-                  {node.title}
-                  <span className="uni-detail-muted"> · {node.state}</span>
-                  {node.detail && <div className="uni-detail-muted">{node.detail}</div>}
-                </dd>
-              </>
-            )}
-            {!node && planet.nodeId && (
-              <>
-                <dt>工作流节点</dt>
-                <dd>
-                  {planet.nodeId}
-                  <div className="uni-detail-muted">宿主没有报告这个节点。</div>
-                </dd>
-              </>
-            )}
-          </dl>
-          <div className="uni-detail-block">
-            <h4>额度与工具</h4>
-            <dl>
-              <dt>额度</dt>
-              <dd>
-                {detail?.quota ? (
-                  detail.quota.label + ' · ' + detail.quota.state
-                ) : (
-                  <span className="uni-detail-muted">宿主未报告额度信息。</span>
-                )}
-              </dd>
-              <dt>可用工具</dt>
-              <dd>
-                {detail && detail.tools && detail.tools.length > 0 ? (
-                  detail.tools.join('、')
-                ) : (
-                  <span className="uni-detail-muted">宿主未报告可用工具。</span>
-                )}
-              </dd>
-            </dl>
-            <h4>输入资料</h4>
-            {detail && detail.inputs.length > 0 ? (
-              <ul className="uni-detail-list">
-                {detail.inputs.map((input) => (
-                  <li key={input.id}>
-                    {input.label}
-                    <span className="uni-detail-muted">
-                      {' · '}
-                      {input.kind === 'note' ? '笔记' : '引用'}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="uni-detail-muted">宿主未报告输入资料。</p>
-            )}
-            <h4>输出成果</h4>
-            {detail && detail.outputs.length > 0 ? (
-              <ul className="uni-detail-list">
-                {detail.outputs.map((output) => (
-                  <li key={output.id}>{output.label}</li>
-                ))}
-              </ul>
-            ) : (
-              <p className="uni-detail-muted">宿主未报告输出成果。</p>
-            )}
-            <h4>最近运行事件</h4>
-            {detail && detail.events.length > 0 ? (
-              <ol className="uni-detail-list">
-                {detail.events.map((event) => (
-                  <li key={event.id}>
-                    {event.label}
-                    <span className="uni-detail-muted"> · {event.state}</span>
-                  </li>
-                ))}
-              </ol>
-            ) : (
-              <p className="uni-detail-muted">宿主未报告运行事件。</p>
-            )}
-            <h4>人工干预</h4>
-            {detail && detail.allowed.length > 0 ? (
-              <span className="uni-detail-actions">
-                {detail.allowed.map((action) => (
-                  <button
-                    key={action}
-                    tabIndex={0}
-                    type="button"
-                    className="uni-button"
-                    disabled={!onRequestAction}
-                    title={onRequestAction ? undefined : '宿主没有提供这个操作的接口。'}
-                    onClick={() => onRequestAction?.(planet.id, action)}
-                  >
-                    {nodeActionLabels[action] ?? action}
-                  </button>
-                ))}
-              </span>
-            ) : (
-              <p className="uni-detail-muted">宿主没有开放这个节点的操作。</p>
-            )}
-          </div>
-          <label className="uni-field">
-            名称
-            <input
-              readOnly={readOnly}
-              value={planet.name}
-              onChange={(event) => onRenamePlanet(planet.id, event.target.value)}
-            />
-          </label>
-          <label className="uni-field">
-            任务目标
-            <textarea
-              rows={3}
-              readOnly={readOnly}
-              value={planet.goal ?? ''}
-              placeholder="这个实例要产出什么"
-              onChange={(event) => onSetGoal(planet.id, event.target.value)}
-            />
-          </label>
-          <label className="uni-field">
-            工作目录
-            <input
-              readOnly={readOnly}
-              value={planet.workingDirectory ?? ''}
-              placeholder="宿主未报告工作目录"
-              onChange={(event) => onSetWorkingDirectory(planet.id, event.target.value)}
-            />
-          </label>
-          {!readOnly && (
+        <section className="uni-detail uni-cockpit">
+          <header className="uni-cockpit-head">
+            <span className="uni-cockpit-badge">
+              <AgentLogo id={planet.agent} />
+            </span>
+            <span className="uni-cockpit-ident">
+              <strong>{planet.name}</strong>
+              <small>
+                {roleLabel} · {modelLabel}
+              </small>
+            </span>
+            <span className="uni-cockpit-status" data-status={status}>
+              {planetStatusLabels[status]}
+            </span>
+          </header>
+          <div className="uni-cockpit-actions">
             <button
               tabIndex={0}
               type="button"
-              className="uni-button"
-              onClick={() => onRemovePlanet(planet.id)}
+              className="uni-button is-primary"
+              disabled={!open}
+              title={
+                open
+                  ? undefined
+                  : session
+                    ? '当前项目中没有可唯一匹配的会话。'
+                    : '这个实例还没有连接会话。'
+              }
+              onClick={() => open && open()}
             >
-              删除实例
+              打开会话
             </button>
-          )}
+            {session && (
+              <code className="uni-cockpit-session">{session}</code>
+            )}
+            {detail && (detail.quota || (detail.tools && detail.tools.length > 0)) && (
+              <span className="uni-cockpit-meta">
+                {detail.quota ? detail.quota.label + ' · ' + detail.quota.state : ''}
+                {detail.quota && detail.tools && detail.tools.length > 0 ? ' · ' : ''}
+                {detail.tools && detail.tools.length > 0 ? detail.tools.join('、') : ''}
+              </span>
+            )}
+          </div>
+          <div className="uni-cockpit-blocks">
+            <section className="uni-detail-block">
+              <h4>人工干预动作</h4>
+              {detail && detail.allowed.length > 0 ? (
+                <span className="uni-detail-actions">
+                  {detail.allowed.map((action) => (
+                    <button
+                      key={action}
+                      tabIndex={0}
+                      type="button"
+                      className="uni-button"
+                      disabled={!onRequestAction}
+                      title={onRequestAction ? undefined : '宿主没有提供这个操作的接口。'}
+                      onClick={() => onRequestAction?.(planet.id, action)}
+                    >
+                      {nodeActionLabels[action] ?? action}
+                    </button>
+                  ))}
+                </span>
+              ) : (
+                <p className="uni-detail-muted">宿主没有开放这个节点的操作。</p>
+              )}
+            </section>
+            <section className="uni-detail-block">
+              <h4>最近运行事件</h4>
+              {detail && detail.events.length > 0 ? (
+                <ol className="uni-detail-list">
+                  {detail.events.map((event) => (
+                    <li key={event.id}>
+                      {event.label}
+                      <span className="uni-detail-muted"> · {event.state}</span>
+                    </li>
+                  ))}
+                </ol>
+              ) : (
+                <p className="uni-detail-muted">宿主未报告运行事件。</p>
+              )}
+            </section>
+            <section className="uni-detail-block">
+              <h4>输入资料</h4>
+              {detail && detail.inputs.length > 0 ? (
+                <ul className="uni-detail-list">
+                  {detail.inputs.map((input) => (
+                    <li key={input.id}>
+                      {input.label}
+                      <span className="uni-detail-muted">
+                        {' · '}
+                        {input.kind === 'note' ? '笔记' : '引用'}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="uni-detail-muted">宿主未报告输入资料。</p>
+              )}
+            </section>
+            <section className="uni-detail-block">
+              <h4>输出成果</h4>
+              {detail && detail.outputs.length > 0 ? (
+                <ul className="uni-detail-list">
+                  {detail.outputs.map((output) => (
+                    <li key={output.id}>{output.label}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="uni-detail-muted">宿主未报告输出成果。</p>
+              )}
+            </section>
+          </div>
+          <section className="uni-cockpit-config">
+            <button
+              tabIndex={0}
+              type="button"
+              className="uni-cockpit-config-toggle"
+              aria-expanded={configOpen}
+              onClick={() => setConfigOpen((value) => !value)}
+            >
+              节点配置
+              <span className="uni-cockpit-config-caret">{configOpen ? '▴' : '▾'}</span>
+            </button>
+            {configOpen && (
+              <div className="uni-cockpit-config-body">
+                <label className="uni-field">
+                  名称
+                  <input
+                    readOnly={readOnly}
+                    value={planet.name}
+                    onChange={(event) => onRenamePlanet(planet.id, event.target.value)}
+                  />
+                </label>
+                <label className="uni-field">
+                  角色
+                  <select
+                    aria-label="角色"
+                    disabled={readOnly}
+                    value={planet.role ?? ''}
+                    onChange={(event) =>
+                      onSetRole(planet.id, event.target.value ? (event.target.value as Role) : null)
+                    }
+                  >
+                    <option value="">未设定</option>
+                    {ROLES.map((role) => (
+                      <option key={role} value={role}>
+                        {roleNames[role]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="uni-field">
+                  任务目标
+                  <textarea
+                    rows={3}
+                    readOnly={readOnly}
+                    value={planet.goal ?? ''}
+                    placeholder="这个实例要产出什么"
+                    onChange={(event) => onSetGoal(planet.id, event.target.value)}
+                  />
+                </label>
+                <label className="uni-field">
+                  工作目录
+                  <input
+                    readOnly={readOnly}
+                    value={planet.workingDirectory ?? ''}
+                    placeholder="宿主未报告工作目录"
+                    onChange={(event) => onSetWorkingDirectory(planet.id, event.target.value)}
+                  />
+                </label>
+                {space.workflow && !readOnly && (
+                  <label className="uni-field">
+                    关联工作流节点
+                    <select
+                      aria-label="关联工作流节点"
+                      value={planet.nodeId ?? ''}
+                      disabled={!planet.nodeId && compatible.length === 0}
+                      onChange={(event) => onBindNode(planet.id, event.target.value || null)}
+                    >
+                      <option value="">未关联</option>
+                      {planet.nodeId &&
+                        !compatible.some((item) => item.id === planet.nodeId) && (
+                          <option value={planet.nodeId} disabled>节点不可用</option>
+                        )}
+                      {compatible.map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {item.title} · {item.id}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                {node && (
+                  <p className="uni-detail-muted">
+                    工作流节点：{node.title} · {node.state}
+                    {node.detail ? ' · ' + node.detail : ''}
+                  </p>
+                )}
+                {!node && planet.nodeId && (
+                  <p className="uni-detail-muted">
+                    工作流节点：{planet.nodeId} · 宿主没有报告这个节点。
+                  </p>
+                )}
+                {!readOnly && (
+                  <button
+                    tabIndex={0}
+                    type="button"
+                    className="uni-button"
+                    onClick={() => onRemovePlanet(planet.id)}
+                  >
+                    删除实例
+                  </button>
+                )}
+              </div>
+            )}
+          </section>
         </section>
       )}
       {route && (

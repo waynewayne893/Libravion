@@ -1,15 +1,15 @@
 // Where a relation leaves an instance and where it enters the next one.
 //
-// An instance has four anchors: top, left and right sit on the rim of the
-// orb, the bottom one hangs under the name and the status, so a relation that
-// runs downwards never crosses the text. The pair is chosen from the relative
-// position of the two instances, so a relation takes the short way instead of
-// circling back through a label.
+// An instance is a spatial pod: a card with four anchors on the middle of
+// its edges. The pair is chosen from the relative position of the two
+// instances, so a relation takes the short way instead of circling back
+// through a label.
 //
 // The helpers are pure: the canvas reads them, the tests pin them, and
 // nothing is written into the space.
 
 import type { Space } from './model.ts'
+import { POD_HEIGHT, POD_WIDTH } from './spatial.ts'
 
 export type Anchor = 'top' | 'left' | 'right' | 'bottom'
 
@@ -17,18 +17,17 @@ export type AnchorPoint = { x: number; y: number }
 
 export const ANCHOR_IDS: readonly Anchor[] = ['top', 'left', 'right', 'bottom']
 
-// The footprint of an instance on the canvas: the orb plus the name and the
-// status below it. The routing compares the gaps between two instances, not
-// their centres, so two instances that stand next to each other are read as
-// standing next to each other.
-export const INSTANCE_WIDTH = 176
-export const INSTANCE_HEIGHT = 196
+// The footprint of an instance on the canvas: the card itself. The routing
+// compares the gaps between two instances, not their centres, so two cards
+// that stand next to each other are read as standing next to each other.
+export const INSTANCE_WIDTH = POD_WIDTH
+export const INSTANCE_HEIGHT = POD_HEIGHT
 
 /**
  * The anchor a relation leaves from and the anchor it enters through.
  *
  * A relation that is mostly vertical leaves through the bottom or the top
- * and enters through the opposite side, so it never crosses the name of an
+ * and enters through the opposite side, so it never crosses the card of an
  * instance. A relation that is mostly horizontal leaves through the side.
  */
 export function routeAnchors(

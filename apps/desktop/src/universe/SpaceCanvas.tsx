@@ -2,7 +2,8 @@
 //
 // React Flow provides the interaction: dragging, panning, zooming, selecting
 // and connecting. The space stays the only source of truth, so every change
-// on the canvas is written back into the document.
+// on the canvas is written back into the document. The ghost of a proposal
+// is a picture on top of the canvas and never reaches the document.
 
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type RefObject } from 'react'
 import {
@@ -21,8 +22,11 @@ import {
 import '@xyflow/react/dist/style.css'
 import { UniversePlanetNode, planetNodeData, type UniverseFlowNode } from './Planet'
 import { UniverseRouteEdge, UniverseRouteMarkers, routeEdgeData, type UniverseFlowEdge } from './Route'
-import { PLANET_SIZE } from './layout'
+import { GhostPreview } from './GhostPreview'
+import { PLANET_HEIGHT, PLANET_WIDTH } from './layout'
 import { hasSelection, relatedIds, routeAnchors } from './routing'
+import { POD_HEIGHT, POD_WIDTH, type GhostDrawing } from './spatial.ts'
+import type { PlanetDetails } from './adapters/workflow.ts'
 import type { PlanetStatus, RouteKind, RouteStatus, Space, Viewport } from './model.ts'
 
 const nodeTypes = { universePlanet: UniversePlanetNode }
@@ -54,6 +58,10 @@ export type SpaceCanvasProps = {
   // A space that is not on screen stops its animations.
   backgrounded: boolean
   focusRequest: { id: string; nonce: number } | null
+  // What the host reported about every instance.
+  details: Record<string, PlanetDetails>
+  // The shape of a proposal, drawn over the canvas as a ghost.
+  ghost: GhostDrawing | null
   onGestureStart: () => void
   onSelectPlanet: (id: string | null) => void
   onSelectRoute: (id: string | null) => void
@@ -76,6 +84,8 @@ function CanvasInner({
   editable,
   backgrounded,
   focusRequest,
+  details,
+  ghost,
   onGestureStart,
   onSelectPlanet,
   onSelectRoute,
@@ -101,6 +111,23 @@ function CanvasInner({
   const canvasRef = useRef<HTMLDivElement>(null)
   // The shortcut menu of an instance: it opens where the pointer is.
   const [menu, setMenu] = useState<{ x: number; y: number; planetId: string } | null>(null)
+  // A move the canvas made on its own is not a view the reader chose, so it
+  // is never written back as one.
+  const programmaticMove = useRef(false)
+  const programmaticTimer = useRef<number | null>(null)
+  const fitted = useRef(false)
+
+  // The one line of the card: the last thing that happened, or the goal of
+  // the instance when nothing happened yet.
+  const summaryOf = useCallback(
+    (planetId: string, goal: string | undefined) => {
+      const events = details[planetId]?.events ?? []
+      const last = events.length > 0 ? events[events.length - 1] : undefined
+      if (last) return last.label
+      return goal ?? ''
+    },
+    [details],
+  )
 
   // The nodes follow the space. An instance keeps its identity while the
   // space is rebuilt, so a running session stays attached to its instance.
@@ -111,19 +138,21 @@ function CanvasInner({
         const status = statuses[planet.id] ?? 'unlinked'
         const selected = planet.id === selectedPlanetId
         const dimmed = dimming && !related.has(planet.id)
+        const summary = summaryOf(planet.id, planet.goal)
         const existing = byId.get(planet.id)
         if (existing) {
           const sameData =
             existing.data.planet === planet &&
             existing.data.status === status &&
             existing.data.editable === editable &&
-            existing.data.dimmed === dimmed
+            existing.data.dimmed === dimmed &&
+            existing.data.summary === summary
           const samePlace = existing.position.x === planet.x && existing.position.y === planet.y
           if (sameData && samePlace && existing.selected === selected) return existing
           return {
             ...existing,
             position: { x: planet.x, y: planet.y },
-            data: sameData ? existing.data : planetNodeData(planet, status, editable, dimmed),
+            data: sameData ? existing.data : planetNodeData(planet, status, editable, dimmed, summary),
             selected,
           }
         }
@@ -131,12 +160,13 @@ function CanvasInner({
           id: planet.id,
           type: 'universePlanet' as const,
           position: { x: planet.x, y: planet.y },
-          data: planetNodeData(planet, status, editable, dimmed),
+          style: { width: POD_WIDTH, height: POD_HEIGHT },
+          data: planetNodeData(planet, status, editable, dimmed, summary),
           selected,
         }
       })
     })
-  }, [space.planets, statuses, selectedPlanetId, editable, dimming, related])
+  }, [space.planets, statuses, selectedPlanetId, editable, dimming, related, summaryOf])
 
   useEffect(() => {
     setEdges((current) => {
@@ -148,7 +178,7 @@ function CanvasInner({
         const dimmed = dimming && !related.has(route.id)
         // The relation takes the short way between the two instances: it
         // leaves through the side that faces the other one, so it never
-        // crosses the name of an instance.
+        // crosses the card of an instance.
         const source = space.planets.find(planet => planet.id === route.sourcePlanetId)
         const target = space.planets.find(planet => planet.id === route.targetPlanetId)
         const anchors = source && target ? routeAnchors(source, target) : null
@@ -238,17 +268,63 @@ function CanvasInner({
     })
   }, [])
 
-  // A focus request centres one instance without changing the layout.
+  // The first look at a space is framed by the canvas itself: the reader
+  // never has to hunt for the instances in a corner of the board. A view
+  // the reader chose is never overwritten.
+  useEffect(() => {
+    if (fitted.current) return
+    if (nodes.length === 0) return
+    const viewport = space.viewport
+    const untouched = viewport.x === 0 && viewport.y === 0 && viewport.zoom === 1
+    if (!untouched) {
+      fitted.current = true
+      return
+    }
+    fitted.current = true
+    programmaticMove.current = true
+    if (programmaticTimer.current !== null) window.clearTimeout(programmaticTimer.current)
+    programmaticTimer.current = window.setTimeout(() => {
+      programmaticMove.current = false
+    }, 800)
+    const frame = window.requestAnimationFrame(() => {
+      void flow.fitView({
+        padding: 0.18,
+        maxZoom: 1.05,
+        duration: reducedMotion ? 0 : 320,
+      })
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [nodes.length, flow, reducedMotion, space.viewport])
+
+  // A focus request centres one instance without changing the layout. The
+  // instance may not be on the canvas yet, so the request waits for it.
   useEffect(() => {
     if (!focusRequest || focusRequest.nonce === focusSeen.current) return
-    focusSeen.current = focusRequest.nonce
     const node = flow.getNode(focusRequest.id)
     if (!node) return
-    void flow.setCenter(node.position.x + PLANET_SIZE / 2, node.position.y + PLANET_SIZE / 2, {
-      zoom: 1,
-      duration: reducedMotion ? 0 : 320,
-    })
-  }, [focusRequest, flow, reducedMotion])
+    focusSeen.current = focusRequest.nonce
+    void flow.setCenter(
+      node.position.x + PLANET_WIDTH / 2,
+      node.position.y + PLANET_HEIGHT / 2,
+      { zoom: 1, duration: reducedMotion ? 0 : 320 },
+    )
+  }, [focusRequest, flow, reducedMotion, nodes])
+
+  // A move the canvas made on its own is not a view the reader chose.
+  const handleMoveEnd = useCallback(
+    (_event: unknown, viewport: Viewport) => {
+      if (programmaticMove.current) {
+        programmaticMove.current = false
+        if (programmaticTimer.current !== null) {
+          window.clearTimeout(programmaticTimer.current)
+          programmaticTimer.current = null
+        }
+        return
+      }
+      onViewportChange(viewport)
+    },
+    [onViewportChange],
+  )
 
   return (
     <div
@@ -280,7 +356,8 @@ function CanvasInner({
           onSelectRoute(null)
         }}
         onNodeDragStart={onGestureStart}
-        onMoveEnd={(_, viewport) => onViewportChange(viewport)}
+        onNodeDragStop={(_, node) => onSelectPlanet(node.id)}
+        onMoveEnd={handleMoveEnd}
         defaultViewport={space.viewport}
         minZoom={0.25}
         maxZoom={2.2}
@@ -293,9 +370,10 @@ function CanvasInner({
         nodeDragThreshold={2}
         proOptions={{ hideAttribution: true }}
       >
-        <Background gap={28} size={1} color="var(--lr-border-subtle)" />
+        <Background gap={32} size={1} color="var(--uni-dot)" />
         <Controls showInteractive={false} />
       </ReactFlow>
+      {ghost && <GhostPreview drawing={ghost} />}
       {menu && (
         <div className="uni-context" role="menu" style={{ left: menu.x, top: menu.y }}>
           <button

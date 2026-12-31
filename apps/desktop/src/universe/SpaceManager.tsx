@@ -15,6 +15,9 @@ import type { Space, SpaceId } from './model.ts'
 export type SpaceManagerProps = {
   runtime: UniverseRuntime
   projectId: number | null
+  // The project the space belongs to. It is a hint of the switcher, not a
+  // title of its own.
+  projectName?: string | null | undefined
   // The search field. The parent keeps the reference, so the keyboard can
   // send the focus here.
   searchRef?: RefObject<HTMLInputElement | null> | undefined
@@ -126,6 +129,7 @@ function SpaceItem({
 
 export function SpaceManager({
   runtime,
+  projectName,
   searchRef,
   open,
   onToggle,
@@ -190,9 +194,15 @@ export function SpaceManager({
         className="uni-space-trigger"
         aria-expanded={open}
         aria-haspopup="true"
+        title={projectName ? '项目：' + projectName : undefined}
         onClick={onToggle}
       >
-        <span className="uni-space-current">{current?.name ?? '选择空间'}</span>
+        <span className="uni-space-row">
+          <span className="uni-space-current">{current?.name ?? '选择空间'}</span>
+          <span className="uni-space-caret" aria-hidden="true">
+            ▾
+          </span>
+        </span>
         <small>
           {current
             ? current.planets.length + ' 实例 · ' + current.routes.length + ' 连线'
