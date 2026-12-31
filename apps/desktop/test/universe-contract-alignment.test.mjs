@@ -49,9 +49,32 @@ function declaration(source, name) {
   const lineEnd = source.indexOf('\n', start)
   const line = source.slice(start, lineEnd < 0 ? source.length : lineEnd)
   const open = line.indexOf('{')
-  if (open < 0) return line
-  const close = blockEnd(source, start + open)
-  return close < 0 ? null : source.slice(start, close)
+  if (open >= 0) {
+    const close = blockEnd(source, start + open)
+    return close < 0 ? null : source.slice(start, close)
+  }
+  // A union may run over several lines. It ends where the next line stops
+  // continuing it: a line that starts with a bar, or a line that carries
+  // on the bar the previous one left open.
+  let end = lineEnd < 0 ? source.length : lineEnd
+  let text = line
+  for (;;) {
+    const nextStart = end + 1
+    if (nextStart >= source.length) break
+    const nextEnd = source.indexOf('\n', nextStart)
+    const nextLine = source.slice(nextStart, nextEnd < 0 ? source.length : nextEnd)
+    const trimmed = nextLine.trim()
+    // A new declaration ends the union.
+    if (trimmed.startsWith('export ')) break
+    const continues =
+      trimmed.startsWith('|') || // the bar leads the member
+      trimmed.endsWith('|') || // the bar trails the member
+      text.trimEnd().endsWith('|') // the bar is still open
+    if (!continues) break
+    text += '\n' + nextLine
+    end = nextEnd < 0 ? source.length : nextEnd
+  }
+  return text
 }
 
 // The declaration of one exported map.
