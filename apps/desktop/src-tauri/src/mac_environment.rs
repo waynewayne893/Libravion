@@ -616,6 +616,8 @@ pub(crate) fn snapshot(core: Option<&crate::Core>) -> Value {
         data["systemProxy"] = json!(system_proxy());
     }
     json!({"offline":false,"personal":personal,"package":package,
+        "runtimeQuota":crate::native::quota::evidence::snapshot(
+            crate::native::quota::evidence::now_secs()),
         "antigravity":antigravity::report(core),
         "agyCandidate":known_cli(LocalAgent::Antigravity).is_some_and(|p| p.is_file()),
         "installerBound":personal && installer_pin().is_some(),

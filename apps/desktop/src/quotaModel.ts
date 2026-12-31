@@ -7,10 +7,11 @@ import { grokRuntimeVerified, isLegacyGrok } from './productAgents.ts'
 // manifest describes a model catalog only; it cannot establish a balance.
 import type { AgentCapabilityManifest } from './agentCapability'
 import { hostUnavailable, type AccountHost } from './accountConnection.ts'
+import { AGENT_STATUS_WORDS as STATUS } from './agentStatusWords.ts'
 import {
   agentReadiness, codexBillingSource, codexFailureDetail, codexOrdinaryQuota,
-  codexSpendCapped, codexWindowExpired, dshBillingView, formatPercent, isStale,
-  type AgentAuthSnapshot, type CodexAccountSnapshot, type QuotaBucket, type QuotaWindow,
+  codexSpendCapped, codexWindowExpired, dshBillingView, formatPercent, isStale, parseQuotaEvidence,
+  type AgentAuthSnapshot, type CodexAccountSnapshot, type QuotaBucket, type QuotaWindow, type RuntimeQuotaEvidence,
 } from './agentAccountModel.ts'
 
 export const QUOTA_AGENTS = [
@@ -44,6 +45,7 @@ export type QuotaView = {
   usage: Snapshot['usage'] | null
   allowed: boolean | null
   readBlock: string | null
+  evidence?: RuntimeQuotaEvidence
 }
 
 export function quotaAgent(id: unknown) {
@@ -122,7 +124,7 @@ export function quotaWindows(bucket: QuotaBucket): QuotaWindow[] {
 
 function viewBase(id: QuotaAgent): QuotaView {
   return {
-    id, state: 'unsupported', connection: '连接待确认', status: '不支持查询',
+    id, state: 'unsupported', connection: STATUS.pending, status: '不支持查询',
     title: '当前连接不支持额度查询', hint: '', account: '未确认', billing: '未确认',
     models: [], source: '', receipt: null, usage: null, allowed: null, readBlock: null,
   }
@@ -146,9 +148,9 @@ export function previewQuota(id: Exclude<QuotaAgent, 'codex'>, host: QuotaHost, 
     const verifiedProduct = grokRuntimeVerified(state) && !preview?.closed && !preview?.storeError && !state?.connecting
     view.source = 'Grok Build · 旧版 cursor-agent 账户用量页'
     view.hint = '当前连接不能确认账户或剩余额度，请在对应账户的用量页核对。'
-    view.connection = pending ? '连接待确认' : offline ? '离线'
-      : verifiedProduct && state?.connected === true && state.blocked === false ? '已握手'
-      : '未确认独立连接'
+    view.connection = pending ? STATUS.pending : offline ? '离线'
+      : verifiedProduct && state?.connected === true && state.blocked === false ? STATUS.handshakeOnly
+      : STATUS.pending
     return view
   }
 
@@ -160,8 +162,9 @@ export function previewQuota(id: Exclude<QuotaAgent, 'codex'>, host: QuotaHost, 
     !state.connecting && state.blocked === false && state.safeToStart === true && manifest?.availability === 'ready'
   const entry = auth?.agents[id]
   const verified = connected && agentReadiness(id, undefined, null, auth, preview, nowMs, host.activeProjectId).auth === 'authorized'
-  view.connection = pending ? '连接待确认' : offline ? '离线' : connected ? '已连接' : state?.connecting ? '连接中'
-    : state?.connected === false ? '未连接' : '连接待确认'
+  view.connection = pending ? STATUS.pending : offline ? '离线' : connected ? STATUS.connected
+    : state?.connecting ? STATUS.connecting
+    : state?.connected === false ? STATUS.disconnected : STATUS.pending
   if (verified || (id === 'deepseek-harness' && connected)) {
     const options = currentPreviewCatalog(preview, key, host.activeProjectId)?.models ?? []
     const offered = new Set(options.map(option => option.value))
@@ -176,6 +179,8 @@ export function previewQuota(id: Exclude<QuotaAgent, 'codex'>, host: QuotaHost, 
       typeof state.runtime === 'string' && !!state.runtime.trim()
     view.readBlock = allowed ? null : '请先连接已授权的个人运行时。'
     const readings = allowed ? antigravityWindows(state) : null
+    const agyEvidence = parseQuotaEvidence(state?.quota?.evidence)
+    if (agyEvidence) view.evidence = agyEvidence
     if (readings && state) {
       const sample = (state.quota.sampledAt ?? 0) * 1000
       const resets = readings.flatMap(bucket => bucket.reset === null ? [] :
@@ -242,14 +247,16 @@ export function codexQuota(input: QuotaInput): QuotaView {
   const runtime = host.codexRuntime
   const offline = host.noProviderMode != null && hostUnavailable(host, auth)
   view.source = 'Codex 官方账户与额度接口'
-  view.connection = host.noProviderMode == null ? '连接待确认' : offline ? '离线' : runtime?.connected === false ? '未连接'
-    : runtime?.connected === true && !runtime.blocked ? '已连接' : '连接待确认'
+  view.connection = host.noProviderMode == null ? STATUS.pending : offline ? '离线'
+    : runtime?.connected === false ? STATUS.disconnected
+    : runtime?.connected === true && !runtime.blocked ? STATUS.connected : STATUS.pending
   view.readBlock = readBlock(host, auth)
   const active = currentAccount(host, auth, snapshot, nowMs)
+  if (active?.evidence) view.evidence = active.evidence
   if (view.readBlock && (!active || host.codexBusy !== true)) {
     view.state = host.noProviderMode == null ? 'unavailable' : offline ? 'offline' :
       runtime?.connected === false ? 'disconnected' : 'unavailable'
-    view.status = offline ? '离线' : view.state === 'disconnected' ? '未连接' : '读取受限'
+    view.status = offline ? '离线' : view.state === 'disconnected' ? STATUS.disconnected : '读取受限'
     view.title = offline ? '离线时无法读取额度' :
       view.state === 'disconnected' ? '连接 Codex 后查看额度' : '额度读取已暂停'
     view.hint = view.readBlock

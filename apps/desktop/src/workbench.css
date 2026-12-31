@@ -18,6 +18,9 @@
   color: var(--sub); padding: 0 9px; font-size: var(--lr-type-12); font-weight: 500;
 }
 .alpha2 .alpha2-agent-chip svg { width: 16px; height: 16px; }
+/* The brand mark replaces the generic glyph: the chip's name is only read by
+   assistive technology, so the mark is the only visible identifier. */
+.alpha2 .alpha2-agent-chip .agent-logo { width: 18px; height: 18px; padding: 0; border-radius: 4px; }
 .alpha2 .alpha2-agent-chip .status-dot { position: static; background: var(--ready); }
 .alpha2 .alpha2-agent-chip:is(:hover,.is-open) { color: var(--ink); background: var(--hover); }
 .alpha2 .alpha2-dock-profile-panel .alpha2-dock-profile-settings { gap: 10px; min-height: 36px; }
@@ -29,6 +32,7 @@
 @media (max-width: 990px) {
   .alpha2 .alpha2-agent-strip .alpha2-agent-chip { padding-inline: 6px; gap: 4px; font-size: var(--lr-type-11-5); }
   .alpha2 .alpha2-agent-chip svg { width: 14px; height: 14px; }
+  .alpha2 .alpha2-agent-chip .agent-logo { width: 16px; height: 16px; }
 }
 @media (max-width: 930px) {
   .mac-shell .alpha2-brand-button img { display: none; }
@@ -121,7 +125,7 @@
   font: inherit; font-weight: 500; border-radius: var(--lr-radius-lg); border: 1px solid transparent;
 }
 .appearance-options button:hover { color: var(--ink); }
-.appearance-options button[aria-pressed=true] { color: var(--ink); background: var(--selected); border-color: var(--brand-border-focus); }
+.appearance-options button[aria-pressed=true] { color: var(--ink); background: var(--selected); border-color: var(--lr-color-brand-blue-soft-border); }
 .mac-preferences {
   display: grid; height: 100dvh; grid-template-columns: 175px minmax(0, 1fr); min-height: 0;
   color: var(--ink); background: var(--bg); font: var(--lr-type-13)/1.55 var(--font-sans);

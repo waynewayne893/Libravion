@@ -86,7 +86,7 @@ export function SessionOrganization({ target, archived, projects, onChange, onCl
         <div>
           <bdi>{target.title}</bdi>
           <small>{AGENT_DISPLAY_NAMES[target.agentId]} · {target.projectId === null ? '独立会话' :
-            projects.find(p => p.id === target.projectId)?.name ?? '项目暂不可用'}</small>
+            projects.find(p => p.id === target.projectId)?.name ?? '未知项目'}</small>
         </div>
         {block ? <p role="status">{block}</p> : rename !== null ? <>
           <label>会话名称

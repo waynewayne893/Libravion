@@ -18,6 +18,7 @@ import {
 import darkMark from '../../../docs/assets/brand/libravion-mark-dark.svg'
 import lightMark from '../../../docs/assets/brand/libravion-mark-light.svg'
 import { WorkspaceNavigation } from './WorkbenchEntry'
+import { composerPlatform } from './composerShortcutModel'
 import type { UnifiedSession, UnifiedSessionGroup } from './unifiedSession'
 
 export type Alpha2SidebarProps = {
@@ -38,7 +39,7 @@ export type Alpha2SidebarProps = {
   onManage: (session: UnifiedSession) => void
   onArchiveList: () => void
   activeView?: string | undefined
-  onWorkbench?: (view: 'agents' | 'resources' | 'quota') => void
+  onWorkbench?: (view: 'agents' | 'resources' | 'quota' | 'universe') => void
 }
 
 export function Alpha2Sidebar({
@@ -64,6 +65,10 @@ export function Alpha2Sidebar({
   // The groups are memoized by the shell. Flattening them once keeps the
   // session list out of the clock's path as well.
   const listedSessions = useMemo(() => groups.flatMap(group => group.items), [groups])
+  // The shortcut the rail advertises has to be the one that works: on macOS
+  // only the command key opens a new session, so claiming the control key
+  // there would be a promise the app does not keep.
+  const macShortcuts = composerPlatform(globalThis.navigator?.platform) === 'macos'
   return (
     <aside
       className={`alpha2-sidebar${collapsed ? ' is-collapsed' : ''}`}
@@ -93,11 +98,11 @@ export function Alpha2Sidebar({
       {collapsed ? (
         <div className="alpha2-rail-collapsed">
           <button tabIndex={0} type="button" className="icon" aria-label="新建会话"
-            aria-keyshortcuts="Meta+N Control+N" onClick={onNewSession}>
+            aria-keyshortcuts={macShortcuts ? 'Meta+N' : 'Control+N'} onClick={onNewSession}>
             <Plus />
           </button>
           <button tabIndex={0} type="button" className="icon" aria-label="搜索"
-            aria-keyshortcuts="Meta+K Control+K" onClick={onOpenSearch}>
+            aria-keyshortcuts={macShortcuts ? 'Meta+K' : 'Control+K'} onClick={onOpenSearch}>
             <Search />
           </button>
           <button tabIndex={0}
@@ -114,13 +119,13 @@ export function Alpha2Sidebar({
         <>
           <div className="alpha2-side-actions">
             <button tabIndex={0} type="button" className="primary alpha2-new-session" aria-current={activeView === 'home' ? 'page' : undefined}
-              aria-keyshortcuts="Meta+N Control+N" onClick={onNewSession}>
+              aria-keyshortcuts={macShortcuts ? 'Meta+N' : 'Control+N'} onClick={onNewSession}>
               <Plus />
               <span>新建会话</span>
-              <kbd>{typeof navigator !== 'undefined' && /Mac/.test(navigator.platform) ? '⌘N' : 'Ctrl N'}</kbd>
+              <kbd>{macShortcuts ? '⌘N' : 'Ctrl N'}</kbd>
             </button>
             <div className="alpha2-side-actions-row">
-              <button tabIndex={0} type="button" className="control-chip" aria-keyshortcuts="Meta+K Control+K"
+              <button tabIndex={0} type="button" className="control-chip" aria-keyshortcuts={macShortcuts ? 'Meta+K' : 'Control+K'}
                 title="搜索会话（⌘K / Ctrl K）" onClick={onOpenSearch}>
                 <Search size={13} />
                 <span>搜索</span>

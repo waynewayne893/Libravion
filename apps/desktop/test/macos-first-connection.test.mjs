@@ -158,7 +158,7 @@ test('fresh Finder entry shares one inspection and only connects after the nativ
   assert.equal(count('agent_auth_request'), 0)
   assert.equal(count('desktop_environment'), 2)
   await click(byId('agent-account-read-codex'))
-  assert.match(textOf(root()), /尚未登录/)
+  assert.match(textOf(root()), /需要登录/)
   await click(byId('agent-account-login-codex'))
   assert.equal(count('agent_auth_request'), 1)
   assert.equal(count('connect'), 1, 'login alone cannot replay the connection')

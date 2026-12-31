@@ -116,6 +116,24 @@ export function QuotaDetails({ view, nowMs, reading }: { view: QuotaView; nowMs:
           : '尚未确认'}</dd>
         {usage && <Usage usage={usage} />}
         <dt>API 余额</dt><dd>未查询按量付费账户</dd>
+        {view.evidence && (
+          <>
+            <dt>核验证据</dt>
+            <dd>
+              {[
+                view.evidence.runtime.version
+                  ? `运行时 ${view.evidence.runtime.version}（${view.evidence.runtime.evidence}）`
+                  : `运行时 ${view.evidence.runtime.evidence}`,
+                `账户 ${view.evidence.account.evidence}`,
+                `额度 ${view.evidence.quota.evidence}`,
+                `重置 ${view.evidence.reset.evidence}`,
+                view.evidence.updatedAt.fresh === null
+                  ? `更新 ${view.evidence.updatedAt.evidence}`
+                  : view.evidence.updatedAt.fresh ? '新鲜' : '已陈旧',
+              ].join(' · ')}
+            </dd>
+          </>
+        )}
         <dt>{view.id === 'codex' ? '数据来源' : '官方核对'}</dt><dd>{view.source}</dd>
       </dl>
       {receipt && (

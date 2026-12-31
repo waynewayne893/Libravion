@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Activity, X } from 'lucide-react'
 import { PROCESS_IDENTITY_LABEL, PROCESS_UNKNOWN_RECHECK, PROCESS_UNKNOWN_TITLE } from './userCopy'
+import { AGENT_STATUS_WORDS } from './agentStatusWords.ts'
 import {
   profileLabel,
   type ExecutionProfileId,
@@ -148,7 +149,7 @@ export function ActivityPanel({
       : effortPlaceholder(currentModel)
     : savedLatest?.requestedEffort
       ? `上次请求 ${savedLatest.requestedEffort}${savedLatest.effectiveEffort ? ` / 生效 ${savedLatest.effectiveEffort}` : ''}`
-      : '未连接'
+      : AGENT_STATUS_WORDS.unknown
 
   const nativeApprovalEnabled =
     capabilityState.status === 'ready' && capabilityState.capabilities.nativeApproval
@@ -216,7 +217,7 @@ export function ActivityPanel({
         <div>
           <small>当前模型</small>
           <span title={model || savedLatest?.model || undefined}>
-            {model || (savedLatest?.model ? `上次 ${savedLatest.model}` : '未连接')}
+            {model || (savedLatest?.model ? `上次 ${savedLatest.model}` : AGENT_STATUS_WORDS.unknown)}
           </span>
         </div>
         <div>

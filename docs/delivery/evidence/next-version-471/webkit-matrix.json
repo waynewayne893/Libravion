@@ -1,7 +1,7 @@
 {
-  "label": "ring",
+  "label": "final2",
   "engine": "WKWebView (WebKit) — the engine the macOS app renders in",
-  "generatedAt": "2026-12-30T03:28:25.874Z",
+  "generatedAt": "2026-12-30T06:38:55.932Z",
   "node": "v24.24.0",
   "platform": "darwin",
   "sizes": [
@@ -38,9 +38,7 @@
       "harnessReady": "1",
       "hasFocus": false,
       "innerWidth": 1440,
-      "intervalFires": {
-        "1000": 3
-      },
+      "intervalFires": {},
       "intervals": {
         "1000": 1,
         "30000": 1
@@ -79,8 +77,8 @@
       "theme": "dark",
       "themePreference": "dark",
       "title": "Libravion narrow-window layout check (dev only, offline fixture)",
-      "visibilityAtSample": "hidden",
-      "visibilityState": "hidden",
+      "visibilityAtSample": "visible",
+      "visibilityState": "visible",
       "watch": {},
       "attempts": 1
     },
@@ -103,9 +101,7 @@
       "harnessReady": "1",
       "hasFocus": false,
       "innerWidth": 1440,
-      "intervalFires": {
-        "1000": 3
-      },
+      "intervalFires": {},
       "intervals": {
         "1000": 1,
         "30000": 1
@@ -144,8 +140,8 @@
       "theme": "light",
       "themePreference": "light",
       "title": "Libravion narrow-window layout check (dev only, offline fixture)",
-      "visibilityAtSample": "hidden",
-      "visibilityState": "hidden",
+      "visibilityAtSample": "visible",
+      "visibilityState": "visible",
       "watch": {},
       "attempts": 1
     },
@@ -1376,7 +1372,7 @@
       "hasFocus": false,
       "innerWidth": 800,
       "intervalFires": {
-        "3000": 5
+        "3000": 4
       },
       "intervals": {
         "3000": 1,
@@ -1409,8 +1405,8 @@
       "theme": "dark",
       "themePreference": "dark",
       "title": "Libravion Alpha.2 UI Harness (dev only)",
-      "visibilityAtSample": "hidden",
-      "visibilityState": "hidden",
+      "visibilityAtSample": "visible",
+      "visibilityState": "visible",
       "watch": {},
       "attempts": 1
     },

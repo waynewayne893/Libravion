@@ -1,0 +1,71 @@
+/* The compatibility alias layer.
+ *
+ * Every sheet used to declare these short names on its own, so the same token
+ * could be declared twice and drift apart. They live here instead, and each
+ * sheet that needs them imports this file. Every alias resolves through a
+ * design token, so the light theme follows without an alias block of its own.
+ */
+
+:root {
+  /* Surfaces */
+  --bg: var(--lr-surface-canvas);
+  --bar: var(--lr-surface-titlebar);
+  --side: var(--lr-surface-sidebar);
+  --panel: var(--lr-surface-panel);
+  --inset: var(--lr-surface-inset);
+
+  /* Borders */
+  --line: var(--lr-border-subtle);
+  --border: var(--lr-border-default);
+  --focus: var(--lr-border-focus);
+
+  /* Rows */
+  --hover: var(--lr-surface-row-hover);
+  --selected: var(--lr-surface-row-selected);
+
+  /* Text */
+  --ink: var(--lr-text-primary);
+  --sub: var(--lr-text-secondary);
+  --muted: var(--lr-text-muted);
+
+  /* Brand and type */
+  --accent: var(--lr-color-brand-blue);
+  --mono: var(--lr-font-mono);
+
+  /* Status */
+  --green: var(--lr-status-verified-fg);
+  --green-bg: var(--lr-status-verified-bg);
+  --green-edge: var(--lr-status-verified-border);
+  --amber: var(--lr-status-warning-fg);
+  --amber-bg: var(--lr-status-warning-bg);
+  --amber-edge: var(--lr-status-warning-border);
+  --ready: var(--lr-status-success-fg);
+  --ready-bg: var(--lr-status-success-bg);
+  --running: var(--lr-status-running-fg);
+  --running-bg: var(--lr-status-running-bg);
+  --warning: var(--lr-status-warning-fg);
+  --warning-bg: var(--lr-status-warning-bg);
+  --danger: var(--lr-status-danger-fg);
+  --danger-bg: var(--lr-status-danger-bg);
+  /* Blocked rows are shown as neutral, the way this shell already shows them. */
+  --blocked: var(--lr-status-neutral-fg);
+  --blocked-bg: var(--lr-status-neutral-bg);
+  /* Governance: approvals, permission and policy. Never the primary action. */
+  --brass: var(--lr-color-brass);
+  --brass-bg: var(--lr-color-brass-soft);
+  --brass-line: var(--lr-color-brass-soft-border);
+
+  /* Where a request runs */
+  --cloud: var(--lr-env-cloud-fg);
+  --cloud-bg: var(--lr-env-cloud-bg);
+  --cloud-edge: var(--lr-env-cloud-border);
+  --local: var(--lr-env-local-fg);
+  --local-bg: var(--lr-env-local-bg);
+  --local-edge: var(--lr-env-local-border);
+  --purple: var(--lr-env-remote-fg);
+  --purple-bg: var(--lr-env-remote-bg);
+  --purple-edge: var(--lr-env-remote-border);
+  --gray: var(--lr-env-external-fg);
+  --gray-bg: var(--lr-env-external-bg);
+  --gray-edge: var(--lr-env-external-border);
+}

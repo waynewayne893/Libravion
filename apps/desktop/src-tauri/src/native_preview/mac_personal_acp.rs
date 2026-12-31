@@ -280,7 +280,7 @@ pub(crate) fn verify_runtime(agent: PreviewAgent) -> Result<(String, String)> {
             let exe = home.join(".local/bin/agy");
             let hex = sha256_file_hex(&exe)?;
             if mac_environment::antigravity::version_for_digest(&hex).is_none() {
-                return Err("Antigravity 程序摘要未匹配已核验版本（1.6.2–1.6.5）".into());
+                return Err("Antigravity 程序摘要未匹配已核验版本（1.6.2–1.6.6）".into());
             }
             let ok = Command::new("/usr/bin/codesign")
                 .env_clear()
@@ -362,6 +362,18 @@ pub(super) fn read_agy_quota_json(
     if !quota_identity(consent, &digest) || Path::new(&path) != exe || !consent_current() {
         return Err(QUOTA_IDENTITY.into());
     }
+    // Display-only evidence for the host snapshot; never grants a connection
+    // or a send. Recording it before the query means a timeout still leaves
+    // the independently verified runtime identity visible.
+    crate::native::quota::evidence::remember_runtime(
+        "antigravity",
+        crate::native::quota::evidence::RuntimeIdentity::verified(
+            "antigravity",
+            pinned_release(PreviewAgent::Antigravity, &digest).map(str::to_owned),
+            Some(digest.clone()),
+            "native_preview/verify_runtime",
+        ),
+    );
     let dir = tempfile::Builder::new()
         .prefix("lv-agy-quota-")
         .tempdir_in("/private/tmp")?;
@@ -373,6 +385,24 @@ pub(super) fn read_agy_quota_json(
         return Err(QUOTA_IDENTITY.into());
     }
     serde_json::from_slice(&raw).map_err(|_| "无法核对 Antigravity 额度结果。".into())
+}
+
+pub(crate) const MINIMAX_ISOLATED_ARGS: [&str; 2] = ["--profile", "libravion-iso"];
+
+pub(crate) fn check_minimax_login(data_root: &Path, isolated: bool) -> crate::Ipc<()> {
+    if let Some(consent) = opted_in_entry(data_root, PreviewAgent::MiniMaxCode) {
+        if !verify_runtime(PreviewAgent::MiniMaxCode)
+            .is_ok_and(|(digest, _)| digest == consent.pinned_fingerprint)
+        {
+            return Err("程序版本已变化，请先在账户页重新核验 MiniMax Code。".into());
+        }
+        if isolated != (consent.mode == "isolated") {
+            return Err("MiniMax Code 配置已变化，请从账户页重新选择登录方式。".into());
+        }
+    } else if isolated {
+        return Err("请先在账户页启用隔离连接。".into());
+    }
+    Ok(())
 }
 
 pub(super) fn spawn_agent(
@@ -444,8 +474,7 @@ pub(super) fn spawn_agent(
             if mode != "personal" {
                 // `--profile libravion-iso` isolates state in `~/.minimax-libravion-iso`
                 // and never touches or migrates `~/.minimax`.
-                a.push("--profile".into());
-                a.push("libravion-iso".into());
+                a.extend(MINIMAX_ISOLATED_ARGS.map(String::from));
             }
             a.push("acp".into());
             (node, a)

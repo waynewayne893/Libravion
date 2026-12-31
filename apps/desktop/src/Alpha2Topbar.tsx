@@ -85,7 +85,7 @@ export function Alpha2Topbar({
             <PanelLeftOpen />
           </button>
         )}
-        <span className="alpha2-topbar-title">{title}</span>
+        <span className="alpha2-topbar-title" title={title}>{title}</span>
         {chips}
       </div>
       <div className="alpha2-topbar-right">

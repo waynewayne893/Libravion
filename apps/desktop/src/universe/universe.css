@@ -1,0 +1,1213 @@
+/* Universe 2.5D — the collaboration space.
+ *
+ * The visual language continues the Meridian Atelier system: the same tokens,
+ * the same surfaces and the same restraint. The depth comes from light, not
+ * from decoration: a sphere is a lit sphere, a route is a curve.
+ */
+
+.universe {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  color: var(--lr-text-primary);
+  font-size: var(--lr-font-size-body);
+  background: var(--lr-surface-canvas);
+}
+
+.universe.is-demo {
+  --uni-demo-tint: var(--lr-color-brass);
+}
+
+.universe-bar {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--lr-space-4);
+  flex-wrap: wrap;
+  padding: var(--lr-space-3) var(--lr-space-4);
+  border-bottom: 1px solid var(--lr-border-subtle);
+  background: var(--lr-surface-panel);
+}
+
+.universe-spaces {
+  display: flex;
+  align-items: center;
+  gap: var(--lr-space-2);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.uni-space {
+  display: flex;
+  align-items: center;
+  gap: var(--lr-space-1);
+  padding: var(--lr-space-1) var(--lr-space-2);
+  border: 1px solid var(--lr-border-subtle);
+  border-radius: var(--lr-radius-md);
+  background: var(--lr-surface-elevated);
+}
+
+.uni-space.is-active {
+  border-color: var(--lr-color-brand-blue-soft-border);
+  background: var(--lr-color-brand-blue-soft);
+}
+
+.uni-space.is-archived {
+  opacity: 0.6;
+}
+
+.uni-space-name {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  padding: 0 var(--lr-space-1);
+  cursor: pointer;
+  text-align: left;
+}
+
+.uni-space-name small {
+  color: var(--lr-text-muted);
+  font-size: var(--lr-font-size-caption);
+}
+
+.uni-space-input {
+  width: 10em;
+  font: inherit;
+  color: var(--lr-text-primary);
+  background: var(--lr-surface-canvas);
+  border: 1px solid var(--lr-border-default);
+  border-radius: var(--lr-radius-sm);
+  padding: 2px 4px;
+}
+
+.uni-space-actions {
+  display: flex;
+  gap: 2px;
+}
+
+.uni-space-actions button {
+  border: 0;
+  background: transparent;
+  color: var(--lr-text-muted);
+  font: inherit;
+  font-size: var(--lr-font-size-caption);
+  cursor: pointer;
+  padding: 2px 4px;
+  border-radius: var(--lr-radius-xs);
+}
+
+.uni-space-actions button:hover {
+  color: var(--lr-text-primary);
+  background: var(--lr-surface-row-hover, var(--lr-surface-elevated));
+}
+
+.universe-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--lr-space-1);
+  flex-wrap: wrap;
+  flex: 1;
+  min-width: 0;
+}
+
+.universe-label {
+  color: var(--lr-text-muted);
+  font-size: var(--lr-font-size-caption);
+}
+
+/* The save state of the local layout store. */
+.universe-save {
+  padding: 0 var(--lr-space-2);
+  color: var(--lr-text-muted);
+  font-size: var(--lr-font-size-caption);
+  white-space: nowrap;
+}
+
+.universe-save[data-state='saved'] {
+  color: var(--lr-status-success-fg);
+}
+
+.universe-save[data-state='failed'] {
+  color: var(--lr-status-danger-fg);
+}
+
+.universe-sep {
+  width: 1px;
+  height: 18px;
+  background: var(--lr-border-subtle);
+  margin: 0 var(--lr-space-2);
+}
+
+.uni-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid var(--lr-border-subtle);
+  border-radius: var(--lr-radius-md);
+  background: var(--lr-surface-elevated);
+  color: var(--lr-text-secondary);
+  font: inherit;
+  font-size: var(--lr-font-size-caption);
+  min-height: 26px;
+  padding: 2px 8px;
+  cursor: pointer;
+}
+
+.uni-button:hover:not(:disabled) {
+  color: var(--lr-text-primary);
+  border-color: var(--lr-border-default);
+}
+
+.uni-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.uni-button.is-primary {
+  color: var(--lr-text-on-brand);
+  background: var(--lr-color-brand-blue);
+  border-color: var(--lr-color-brand-blue);
+}
+
+.uni-button.is-toggle[aria-pressed='true'] {
+  color: var(--lr-color-brand-blue);
+  background: var(--lr-color-brand-blue-soft);
+  border-color: var(--lr-color-brand-blue-soft-border);
+}
+
+.universe-notice,
+.universe-note {
+  margin: 0;
+  padding: var(--lr-space-2) var(--lr-space-4);
+  font-size: var(--lr-font-size-caption);
+  color: var(--lr-text-secondary);
+  background: var(--lr-color-brand-blue-soft);
+  border-bottom: 1px solid var(--lr-border-subtle);
+}
+
+.universe-note {
+  color: var(--lr-text-brass);
+  background: var(--lr-color-brass-soft);
+}
+
+.universe-main {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.universe-foot {
+  display: flex;
+  gap: var(--lr-space-4);
+  padding: var(--lr-space-2) var(--lr-space-4);
+  border-top: 1px solid var(--lr-border-subtle);
+  color: var(--lr-text-muted);
+  font-size: var(--lr-font-size-caption);
+  background: var(--lr-surface-panel);
+}
+
+.universe-empty {
+  align-items: center;
+  justify-content: center;
+  gap: var(--lr-space-3);
+}
+
+/* The canvas ------------------------------------------------------- */
+
+.uni-canvas {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  background:
+    radial-gradient(920px 520px at 16% -10%, rgba(59, 91, 219, 0.13), transparent 62%),
+    radial-gradient(760px 460px at 84% 108%, rgba(116, 96, 245, 0.12), transparent 60%),
+    radial-gradient(1200px 720px at 50% 46%, transparent 42%, rgba(0, 0, 0, 0.26) 100%),
+    var(--lr-surface-canvas);
+}
+
+.uni-canvas::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.5;
+  background-image:
+    radial-gradient(1px 1px at 18% 24%, rgba(255, 255, 255, 0.5), transparent),
+    radial-gradient(1px 1px at 62% 12%, rgba(255, 255, 255, 0.38), transparent),
+    radial-gradient(1px 1px at 84% 46%, rgba(255, 255, 255, 0.3), transparent),
+    radial-gradient(1px 1px at 34% 72%, rgba(255, 255, 255, 0.26), transparent),
+    radial-gradient(1px 1px at 72% 82%, rgba(255, 255, 255, 0.34), transparent);
+}
+
+:root[data-theme='light'] .uni-canvas::before {
+  opacity: 0.35;
+  background-image:
+    radial-gradient(1px 1px at 18% 24%, rgba(30, 27, 22, 0.22), transparent),
+    radial-gradient(1px 1px at 62% 12%, rgba(30, 27, 22, 0.16), transparent),
+    radial-gradient(1px 1px at 84% 46%, rgba(30, 27, 22, 0.12), transparent);
+}
+
+/* The parchment theme needs its own depth: a lighter vignette, so the
+   spheres keep their body against the paper. */
+:root[data-theme='light'] .uni-canvas {
+  background:
+    radial-gradient(920px 520px at 16% -10%, rgba(37, 65, 178, 0.1), transparent 62%),
+    radial-gradient(760px 460px at 84% 108%, rgba(95, 76, 230, 0.08), transparent 60%),
+    radial-gradient(1200px 720px at 50% 46%, transparent 46%, rgba(58, 46, 28, 0.1) 100%),
+    var(--lr-surface-canvas);
+}
+
+.uni-canvas .react-flow__attribution {
+  display: none;
+}
+
+.uni-markers {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+
+/* An instance ------------------------------------------------------- */
+
+.uni-planet {
+  --uni-agent-a: #3B5BDB;
+  --uni-agent-b: #1B2547;
+  --uni-agent-glow: rgba(59, 91, 219, 0.5);
+  position: relative;
+  width: 176px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--lr-space-2);
+  padding-top: 10px;
+  cursor: grab;
+}
+
+.uni-planet[data-agent='antigravity'] {
+  --uni-agent-a: #7460F5;
+  --uni-agent-b: #241F4A;
+  --uni-agent-glow: rgba(116, 96, 245, 0.5);
+}
+
+.uni-planet[data-agent='minimax-code'] {
+  --uni-agent-a: #C9A227;
+  --uni-agent-b: #2A2413;
+  --uni-agent-glow: rgba(201, 162, 39, 0.45);
+}
+
+.uni-planet[data-agent='deepseek-harness'] {
+  --uni-agent-a: #2F9E9B;
+  --uni-agent-b: #12302F;
+  --uni-agent-glow: rgba(47, 158, 155, 0.45);
+}
+
+.uni-planet[data-agent='grok-build'] {
+  --uni-agent-a: #6A645B;
+  --uni-agent-b: #242221;
+  --uni-agent-glow: rgba(106, 100, 91, 0.4);
+}
+
+/* The orb is the body: the sphere, its atmosphere, its ground shadow and
+   the tilted orbit around it. */
+.uni-planet-orb {
+  position: relative;
+  width: 92px;
+  height: 92px;
+  display: grid;
+  place-items: center;
+  isolation: isolate;
+}
+
+.uni-planet-body {
+  position: relative;
+  z-index: 2;
+  width: 92px;
+  height: 92px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background:
+    radial-gradient(circle at 31% 26%, rgba(255, 255, 255, 0.52), rgba(255, 255, 255, 0) 42%),
+    radial-gradient(circle at 72% 78%, rgba(0, 0, 0, 0.48), rgba(0, 0, 0, 0) 58%),
+    linear-gradient(158deg, var(--uni-agent-a), var(--uni-agent-b));
+  box-shadow:
+    inset -12px -14px 28px rgba(0, 0, 0, 0.45),
+    inset 6px 7px 14px rgba(255, 255, 255, 0.12),
+    0 14px 30px rgba(0, 0, 0, 0.34);
+}
+
+.uni-planet-gloss {
+  position: absolute;
+  left: 15px;
+  top: 11px;
+  width: 32px;
+  height: 18px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0) 72%);
+  filter: blur(1px);
+  pointer-events: none;
+}
+
+/* The atmosphere is the light the body throws into the space around it. */
+.uni-planet-atmosphere {
+  position: absolute;
+  inset: -6px;
+  z-index: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 28%, var(--uni-agent-glow), rgba(0, 0, 0, 0) 64%);
+  filter: blur(7px);
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+/* The shadow falls away from the light. */
+.uni-planet-shadow {
+  position: absolute;
+  left: calc(50% + 5px);
+  bottom: -4px;
+  z-index: 0;
+  width: 76px;
+  height: 15px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.42), rgba(0, 0, 0, 0) 72%);
+  filter: blur(2px);
+  pointer-events: none;
+}
+
+/* The mark of an agent sits on a soft plate, so a dark mark stays
+   readable on a dark body in both themes. */
+.uni-planet-emblem {
+  position: relative;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(
+    circle at 50% 50%,
+    rgba(255, 255, 255, 0.88) 0%,
+    rgba(255, 255, 255, 0.74) 58%,
+    rgba(255, 255, 255, 0) 78%
+  );
+}
+
+.uni-planet-body .agent-logo {
+  width: 30px;
+  height: 30px;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.45));
+}
+
+/* The orbit is a tilted ring: the cue that says this is a body in a space
+   and not a flat badge. */
+.uni-planet-orbit {
+  position: absolute;
+  inset: -12px;
+  z-index: 3;
+  width: 116px;
+  height: 116px;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.uni-planet-orbit-track {
+  fill: none;
+  stroke: var(--lr-border-subtle);
+  stroke-width: 1;
+}
+
+.uni-planet-orbit-run {
+  fill: none;
+  stroke: var(--lr-status-running-fg);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-dasharray: 14 46;
+  opacity: 0;
+}
+
+.uni-planet[data-status='done'] .uni-planet-orbit-track {
+  stroke: var(--lr-status-success-fg);
+}
+
+.uni-planet[data-status='failed'] .uni-planet-orbit-track {
+  stroke: var(--lr-status-danger-fg);
+}
+
+.uni-planet[data-status='awaiting'] .uni-planet-orbit-track {
+  stroke: var(--lr-status-warning-fg);
+  stroke-dasharray: 4 4;
+}
+
+.uni-planet[data-status='waiting'] .uni-planet-orbit-track {
+  stroke: var(--lr-status-neutral-fg);
+}
+
+.uni-planet[data-status='stopped'] .uni-planet-orbit-track {
+  stroke: var(--lr-border-strong);
+  stroke-dasharray: 1 5;
+}
+
+.uni-planet.is-running .uni-planet-orbit-run {
+  opacity: 1;
+  animation: uni-orbit 3s linear infinite;
+}
+
+.uni-planet.is-unlinked .uni-planet-body {
+  filter: saturate(0.22) brightness(0.74);
+}
+
+.uni-planet.is-unlinked .uni-planet-atmosphere {
+  opacity: 0.25;
+}
+
+.uni-planet.is-selected .uni-planet-orbit-track {
+  stroke: var(--lr-color-brand-blue);
+  stroke-width: 1.4;
+}
+
+.uni-planet.is-selected .uni-planet-body {
+  box-shadow:
+    inset -12px -14px 28px rgba(0, 0, 0, 0.45),
+    inset 6px 7px 14px rgba(255, 255, 255, 0.12),
+    0 0 0 3px var(--lr-color-brand-blue-soft),
+    0 16px 34px rgba(0, 0, 0, 0.38);
+}
+
+.uni-planet-label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  text-align: center;
+  max-width: 176px;
+}
+
+.uni-planet-label strong {
+  font-size: var(--lr-font-size-body);
+  color: var(--lr-text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.uni-planet-label small {
+  font-size: var(--lr-font-size-caption);
+  color: var(--lr-text-muted);
+}
+
+/* The chip repeats what the projection said. It never invents a state. */
+.uni-planet-status {
+  padding: 0 8px;
+  border-radius: var(--lr-radius-pill);
+  font-size: var(--lr-type-10);
+  line-height: 16px;
+  color: var(--lr-text-secondary);
+  background: var(--lr-surface-elevated);
+  border: 1px solid var(--lr-border-subtle);
+}
+
+.uni-planet.is-running .uni-planet-status {
+  color: var(--lr-status-running-fg);
+  background: var(--lr-status-running-bg);
+  border-color: var(--lr-status-running-border);
+}
+
+.uni-planet.is-done .uni-planet-status {
+  color: var(--lr-status-success-fg);
+  background: var(--lr-status-success-bg);
+  border-color: var(--lr-status-success-border);
+}
+
+.uni-planet.is-failed .uni-planet-status {
+  color: var(--lr-status-danger-fg);
+  background: var(--lr-status-danger-bg);
+  border-color: var(--lr-status-danger-border);
+}
+
+.uni-planet.is-awaiting .uni-planet-status {
+  color: var(--lr-status-warning-fg);
+  background: var(--lr-status-warning-bg);
+  border-color: var(--lr-status-warning-border);
+}
+
+.uni-planet.is-waiting .uni-planet-status {
+  color: var(--lr-status-neutral-fg);
+  background: var(--lr-status-neutral-bg);
+  border-color: var(--lr-status-neutral-border);
+}
+
+.uni-planet.is-stopped .uni-planet-status {
+  color: var(--lr-text-muted);
+}
+
+.uni-planet.is-unlinked .uni-planet-status,
+.uni-planet.is-unknown .uni-planet-status {
+  color: var(--lr-text-muted);
+  border-style: dashed;
+}
+
+/* The goal is the detail that only appears when the space is read closely.
+   The row keeps its height in every zoom, so nothing moves when it does. */
+.uni-planet-goal {
+  min-height: 14px;
+  max-width: 176px;
+  padding: 0 4px;
+  border-radius: var(--lr-radius-xs);
+  font-size: var(--lr-type-10);
+  line-height: 14px;
+  color: var(--lr-text-muted);
+  background: var(--lr-surface-canvas);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  visibility: hidden;
+}
+
+/* Semantic zoom: the space shows less the further away it is read. */
+.uni-canvas[data-zoom='far'] .uni-planet-label small,
+.uni-canvas[data-zoom='far'] .uni-planet-status {
+  visibility: hidden;
+}
+
+.uni-canvas[data-zoom='near'] .uni-planet-goal {
+  visibility: visible;
+}
+
+.uni-canvas[data-zoom='far'] .uni-route-label {
+  display: none;
+}
+
+.uni-handle {
+  opacity: 0;
+  z-index: 4;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1px solid var(--lr-border-default);
+  background: var(--lr-surface-elevated);
+}
+
+.uni-planet:hover .uni-handle,
+.uni-planet.is-selected .uni-handle {
+  opacity: 1;
+}
+
+/* A route ----------------------------------------------------------- */
+
+/* The type is the shape of the line and of its arrow, the state is the
+   colour: a relation never looks like an execution. */
+.uni-route {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+
+.uni-route.is-dependency {
+  stroke-width: 2;
+}
+
+.uni-route.is-delegation {
+  stroke-width: 1.8;
+}
+
+.uni-route.is-handoff {
+  stroke-dasharray: 7 5;
+}
+
+.uni-route.is-delivery {
+  stroke-width: 1.8;
+}
+
+.uni-route.is-parallel {
+  stroke-dasharray: 1.5 5;
+  stroke-width: 1.2;
+}
+
+.uni-route.is-branch {
+  stroke-dasharray: 11 4 2 4;
+  stroke-width: 1.4;
+}
+
+.uni-route.is-gate {
+  stroke-dasharray: 3 3;
+  stroke-width: 1.8;
+}
+
+.uni-route.is-planned {
+  color: var(--lr-border-strong);
+}
+
+.uni-route.is-waiting {
+  color: var(--lr-status-neutral-fg);
+}
+
+.uni-route.is-active {
+  color: var(--lr-status-running-fg);
+  filter: drop-shadow(0 0 5px currentColor);
+}
+
+.uni-route.is-done {
+  color: var(--lr-status-success-fg);
+}
+
+.uni-route.is-blocked {
+  color: var(--lr-status-danger-fg);
+}
+
+.uni-route.is-unknown {
+  color: var(--lr-status-unknown-fg);
+}
+
+.uni-route.is-handoff.is-active,
+.uni-route.is-delivery.is-active,
+.uni-route.is-delegation.is-active {
+  animation: uni-flow-12 1.1s linear infinite;
+}
+
+.uni-route.is-parallel.is-active,
+.uni-route.is-branch.is-active {
+  animation: uni-flow-65 1.4s linear infinite;
+}
+
+.uni-route.is-selected {
+  stroke-width: 2.6;
+}
+
+.uni-route-label {
+  position: absolute;
+  padding: 1px 6px;
+  border-radius: var(--lr-radius-pill);
+  font-size: var(--lr-font-size-caption);
+  color: var(--lr-text-secondary);
+  background: var(--lr-surface-panel);
+  border: 1px solid var(--lr-border-subtle);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+/* The detail panel -------------------------------------------------- */
+
+.universe-inspector {
+  width: 320px;
+  flex: none;
+  overflow: auto;
+  padding: var(--lr-space-4);
+  border-left: 1px solid var(--lr-border-subtle);
+  background: var(--lr-surface-panel);
+}
+
+.universe-inspector.is-empty {
+  color: var(--lr-text-muted);
+  font-size: var(--lr-font-size-caption);
+}
+
+.uni-detail h3 {
+  margin: 0 0 var(--lr-space-3);
+  font-size: var(--lr-font-size-section-title);
+}
+
+.uni-detail dl {
+  display: grid;
+  grid-template-columns: 72px 1fr;
+  gap: var(--lr-space-1) var(--lr-space-2);
+  margin: 0 0 var(--lr-space-3);
+  font-size: var(--lr-font-size-caption);
+}
+
+.uni-detail dt {
+  color: var(--lr-text-muted);
+}
+
+.uni-detail dd {
+  margin: 0;
+  color: var(--lr-text-primary);
+  overflow-wrap: anywhere;
+}
+
+.uni-detail-muted {
+  color: var(--lr-text-muted);
+}
+
+/* The shortcut menu of an instance. */
+.uni-context {
+  position: absolute;
+  z-index: 12;
+  display: flex;
+  flex-direction: column;
+  min-width: 116px;
+  padding: var(--lr-space-1);
+  border: 1px solid var(--lr-border-default);
+  border-radius: var(--lr-radius-md);
+  background: var(--lr-surface-elevated);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.28);
+}
+
+.uni-context button {
+  font: inherit;
+  text-align: left;
+  color: var(--lr-text-primary);
+  background: transparent;
+  border: 0;
+  border-radius: var(--lr-radius-sm);
+  padding: 5px 8px;
+  cursor: pointer;
+}
+
+.uni-context button:hover,
+.uni-context button:focus-visible {
+  background: var(--lr-surface-row-hover, var(--lr-surface-panel));
+}
+
+.universe-runbar {
+  margin: 0;
+  padding: var(--lr-space-2) var(--lr-space-4);
+  border-bottom: 1px solid var(--lr-border-subtle);
+  background: var(--lr-surface-panel);
+  color: var(--lr-text-secondary);
+  font-size: var(--lr-font-size-caption);
+}
+
+.uni-space-search {
+  width: 100%;
+  font: inherit;
+  color: var(--lr-text-primary);
+  background: var(--lr-surface-canvas);
+  border: 1px solid var(--lr-border-default);
+  border-radius: var(--lr-radius-sm);
+  padding: 3px 6px;
+  margin-bottom: var(--lr-space-2);
+}
+
+/* A space that is not on screen stops its animations: the cost of the view
+   follows the view. */
+.uni-canvas.is-background .uni-planet-orbit-run,
+.uni-canvas.is-background .uni-route.is-active {
+  animation: none;
+}
+
+.uni-proposal {
+  margin-top: var(--lr-space-2);
+  padding: var(--lr-space-2);
+  border: 1px solid var(--lr-border-subtle);
+  border-radius: var(--lr-radius-md);
+  background: var(--lr-surface-elevated);
+}
+
+.uni-proposal h5 {
+  margin: var(--lr-space-2) 0 var(--lr-space-1);
+  font-size: var(--lr-font-size-caption);
+  color: var(--lr-text-secondary);
+}
+
+.uni-proposal-list {
+  list-style: none;
+  margin: 0 0 var(--lr-space-2);
+  padding: 0;
+  font-size: var(--lr-font-size-caption);
+}
+
+.uni-proposal-list li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lr-space-1);
+  margin-bottom: var(--lr-space-1);
+}
+
+.uni-proposal-list input,
+.uni-proposal-list select {
+  font: inherit;
+  color: var(--lr-text-primary);
+  background: var(--lr-surface-canvas);
+  border: 1px solid var(--lr-border-default);
+  border-radius: var(--lr-radius-sm);
+  padding: 2px 4px;
+  min-width: 0;
+}
+
+.uni-proposal-list input {
+  flex: 1 1 120px;
+}
+
+.uni-detail-block {
+  margin-bottom: var(--lr-space-3);
+  padding-top: var(--lr-space-2);
+  border-top: 1px solid var(--lr-border-subtle);
+}
+
+.uni-detail h4 {
+  margin: var(--lr-space-3) 0 var(--lr-space-1);
+  font-size: var(--lr-font-size-caption);
+  font-weight: 600;
+  color: var(--lr-text-secondary);
+}
+
+.uni-detail-list {
+  margin: 0 0 var(--lr-space-2);
+  padding-left: var(--lr-space-4);
+  font-size: var(--lr-font-size-caption);
+  color: var(--lr-text-primary);
+  overflow-wrap: anywhere;
+}
+
+.uni-detail-list li {
+  margin-bottom: 2px;
+}
+
+.uni-detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lr-space-1);
+}
+
+.uni-detail-session {
+  display: flex;
+  align-items: center;
+  gap: var(--lr-space-2);
+  flex-wrap: wrap;
+}
+
+.uni-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lr-space-1);
+  margin-bottom: var(--lr-space-3);
+  font-size: var(--lr-font-size-caption);
+  color: var(--lr-text-muted);
+}
+
+/* The constellations ------------------------------------------------- */
+
+.uni-tpl {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lr-space-3);
+}
+
+.uni-tpl-group h4 {
+  margin: 0 0 var(--lr-space-2);
+  font-size: var(--lr-font-size-caption);
+  color: var(--lr-text-muted);
+  font-weight: var(--lr-weight-medium);
+}
+
+.uni-tpl-item {
+  padding: var(--lr-space-2);
+  margin-bottom: var(--lr-space-2);
+  border: 1px solid var(--lr-border-subtle);
+  border-radius: var(--lr-radius-md);
+  background: var(--lr-surface-elevated);
+}
+
+.uni-tpl-item h5 {
+  margin: 0 0 2px;
+  font-size: var(--lr-font-size-body);
+  color: var(--lr-text-primary);
+}
+
+.uni-tpl-item p {
+  margin: 0;
+  font-size: var(--lr-font-size-caption);
+  color: var(--lr-text-muted);
+}
+
+.uni-tpl-actions {
+  display: flex;
+  gap: var(--lr-space-1);
+  flex-wrap: wrap;
+  margin-top: var(--lr-space-2);
+}
+
+.uni-tpl-text {
+  width: 100%;
+  min-height: 84px;
+  font-family: var(--lr-font-mono);
+  font-size: var(--lr-type-10);
+  color: var(--lr-text-primary);
+  background: var(--lr-surface-canvas);
+  border: 1px solid var(--lr-border-default);
+  border-radius: var(--lr-radius-sm);
+  padding: var(--lr-space-2);
+  resize: vertical;
+}
+
+.uni-tpl-text.is-error {
+  border-color: var(--lr-status-danger-border);
+}
+
+/* The command center ------------------------------------------------ */
+
+.uni-cc {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lr-space-3);
+}
+
+.uni-cc-head h3 {
+  margin: 0 0 var(--lr-space-1);
+  font-size: var(--lr-font-size-section-title);
+}
+
+.uni-cc-head p {
+  margin: 0;
+}
+
+.uni-cc-muted {
+  color: var(--lr-text-muted);
+  font-size: var(--lr-font-size-caption);
+}
+
+.uni-cc-note {
+  margin: var(--lr-space-2) 0 0;
+  padding: var(--lr-space-2);
+  border-radius: var(--lr-radius-sm);
+  color: var(--lr-text-secondary);
+  background: var(--lr-color-brass-soft);
+  border: 1px solid var(--lr-color-brass-soft-border);
+  font-size: var(--lr-font-size-caption);
+}
+
+.uni-cc-group h4 {
+  display: flex;
+  align-items: center;
+  gap: var(--lr-space-2);
+  margin: 0 0 var(--lr-space-2);
+  font-size: var(--lr-font-size-caption);
+  color: var(--lr-text-muted);
+  font-weight: var(--lr-weight-medium);
+}
+
+.uni-cc-group h4 small {
+  color: var(--lr-text-disabled);
+}
+
+.uni-cc-group ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--lr-space-2);
+}
+
+.uni-cc-item {
+  padding: var(--lr-space-2);
+  border: 1px solid var(--lr-border-subtle);
+  border-radius: var(--lr-radius-md);
+  background: var(--lr-surface-elevated);
+}
+
+.uni-cc-item-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--lr-space-2);
+}
+
+.uni-cc-item-head strong {
+  font-size: var(--lr-font-size-body);
+  color: var(--lr-text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.uni-cc-item small {
+  display: block;
+  margin-top: 2px;
+  color: var(--lr-text-muted);
+  font-size: var(--lr-font-size-caption);
+}
+
+.uni-cc-state {
+  flex: none;
+  font-size: var(--lr-type-10);
+  color: var(--lr-text-secondary);
+}
+
+.uni-cc-item[data-status='running'] .uni-cc-state {
+  color: var(--lr-status-running-fg);
+}
+
+.uni-cc-item[data-status='awaiting'] .uni-cc-state,
+.uni-cc-item[data-status='failed'] .uni-cc-state,
+.uni-cc-item[data-status='unknown'] .uni-cc-state {
+  color: var(--lr-status-warning-fg);
+}
+
+.uni-cc-item[data-status='done'] .uni-cc-state {
+  color: var(--lr-status-success-fg);
+}
+
+.uni-cc-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--lr-space-2);
+  flex-wrap: wrap;
+  margin-top: var(--lr-space-2);
+}
+
+.uni-cc-session {
+  font-family: var(--lr-font-mono);
+  font-size: var(--lr-type-10);
+  color: var(--lr-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.uni-context-group h5 {
+  margin: var(--lr-space-2) 0 var(--lr-space-1);
+  font-size: var(--lr-type-10);
+  color: var(--lr-text-muted);
+  font-weight: var(--lr-weight-medium);
+}
+
+.uni-context-entry {
+  margin: 0 0 var(--lr-space-1);
+  padding-left: var(--lr-space-2);
+  border-left: 2px solid var(--lr-border-default);
+  color: var(--lr-text-secondary);
+  font-size: var(--lr-font-size-caption);
+  overflow-wrap: anywhere;
+}
+
+.uni-field input,
+.uni-field textarea,
+.uni-detail select {
+  font: inherit;
+  color: var(--lr-text-primary);
+  background: var(--lr-surface-canvas);
+  border: 1px solid var(--lr-border-default);
+  border-radius: var(--lr-radius-sm);
+  padding: 4px 6px;
+  width: 100%;
+}
+
+@keyframes uni-orbit {
+  to {
+    stroke-dashoffset: -60;
+  }
+}
+
+@keyframes uni-flow-12 {
+  to {
+    stroke-dashoffset: -12;
+  }
+}
+
+@keyframes uni-flow-65 {
+  to {
+    stroke-dashoffset: -6.5;
+  }
+}
+
+/* Reduced motion: the orbit keeps its arc and the route keeps its dash, but
+   neither travels any more. The state stays readable. */
+@media (prefers-reduced-motion: reduce) {
+  .uni-planet.is-running .uni-planet-orbit-run {
+    animation: none;
+    opacity: 1;
+  }
+  .uni-route.is-handoff.is-active,
+  .uni-route.is-delivery.is-active,
+  .uni-route.is-delegation.is-active,
+  .uni-route.is-parallel.is-active,
+  .uni-route.is-branch.is-active {
+    animation: none;
+  }
+}
+
+.uni-canvas.is-reduced-motion .uni-planet.is-running .uni-planet-orbit-run,
+.uni-canvas.is-reduced-motion .uni-route.is-handoff.is-active,
+.uni-canvas.is-reduced-motion .uni-route.is-delivery.is-active,
+.uni-canvas.is-reduced-motion .uni-route.is-delegation.is-active,
+.uni-canvas.is-reduced-motion .uni-route.is-parallel.is-active,
+.uni-canvas.is-reduced-motion .uni-route.is-branch.is-active {
+  animation: none;
+}
+
+.uni-canvas.is-reduced-motion .uni-planet.is-running .uni-planet-orbit-run {
+  opacity: 1;
+}
+
+@media (max-width: 900px) {
+  .universe-main {
+    flex-direction: column;
+  }
+  .universe-inspector {
+    width: 100%;
+    border-left: 0;
+    border-top: 1px solid var(--lr-border-subtle);
+    max-height: 42vh;
+  }
+  .universe-tools {
+    width: 100%;
+  }
+}
+
+/* A host may place the space in a narrow pane while the window stays wide.
+   The same rules apply, so the detail panel moves under the canvas. */
+.universe.is-narrow .universe-main {
+  flex-direction: column;
+}
+
+.universe.is-narrow .universe-inspector {
+  width: 100%;
+  border-left: 0;
+  border-top: 1px solid var(--lr-border-subtle);
+  max-height: 42vh;
+}
+
+.universe.is-narrow .universe-tools {
+  width: 100%;
+}
+
+/* The parchment theme keeps the body of the sphere: the light is softer and
+   the shadow falls on paper, not on ink. */
+:root[data-theme='light'] .uni-planet-body {
+  box-shadow:
+    inset -12px -14px 28px rgba(30, 27, 22, 0.26),
+    inset 6px 7px 14px rgba(255, 255, 255, 0.55),
+    0 16px 30px rgba(58, 46, 28, 0.18);
+}
+
+:root[data-theme='light'] .uni-planet.is-selected .uni-planet-body {
+  box-shadow:
+    inset -12px -14px 28px rgba(30, 27, 22, 0.26),
+    inset 6px 7px 14px rgba(255, 255, 255, 0.55),
+    0 0 0 3px var(--lr-color-brand-blue-soft),
+    0 16px 32px rgba(58, 46, 28, 0.22);
+}
+
+:root[data-theme='light'] .uni-planet-shadow {
+  background: radial-gradient(ellipse at center, rgba(58, 46, 28, 0.26), rgba(58, 46, 28, 0) 72%);
+}
+
+:root[data-theme='light'] .uni-planet-atmosphere {
+  opacity: 0.42;
+}
+
+:root[data-theme='light'] .uni-planet-orbit-track {
+  opacity: 0.9;
+}
+
+/* Keep a usable canvas inside the desktop rail, activity drawer and split panes. */
+.workbench-universe {
+  height: 100%;
+  min-height: 440px;
+  display: flex;
+  flex-direction: column;
+}
+.workbench-universe .universe { flex: 1; height: auto; }
+.workbench-universe .universe-bar { max-height: 36%; overflow: auto; }
+.workbench-universe .universe-main { min-height: 220px; }
+.workbench-universe .is-narrow .universe-main { min-height: 390px; }
+.workbench-universe .is-narrow .universe-inspector { max-height: 185px; }
+.workbench-universe .uni-detail select { max-width: 100%; }
