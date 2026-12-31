@@ -2,6 +2,14 @@
 
 　　Mac ARM64 个人体验、日常开发和真实使用可以独立前进。Windows 是本阶段唯一公开 Beta 平台，继续使用现有发布配置。Mac 个人包只做本地交接，每次投递后可从应用内检查更新。本轮结论为隔离演练通过，正式个人引导、长期签发及 Human 实机验收待批。
 
+## 系统准入与审批
+
+　　671 个人更新归档换入临时目录后，应用内 12 个普通文件逐一匹配原归档。codesign --verify --deep --strict 通过，签名为 adhoc，TeamIdentifier 为空。spctl --status 为 assessments enabled。沙箱内首次评估出现 Code Signing 子系统错误，在系统原生环境对同一副本执行 spctl --assess --type execute --verbose=3，结果 rejected，退出码 3。保持当前系统保护。映像预览、更新包的独立签名、应用本体通过 Gatekeeper 这三项分别验收。
+
+　　建议 Human 批准两步方案。首先确定长期 Personal 公钥保管者，并确认是否已有可授权的 Apple Developer ID Application 身份与公证路径。若已有，另行批准针对固定提交的签发和 Apple 公证上传，先对最终封装执行 codesign、spctl、首次启动和签名包的隔离升级回滚。若采用仅限原机的受控本地构建，先由 Human 在同一台机器和拟用安装路径完成系统准入与重启验收，遇到系统拦截就停止。正式验收保留首包和后续包的签名策略一致性。再由 Human 针对具体版本、提交和摘要确认应用替换、已有数据冷备及恢复范围。真实使用前还需核对仓库的个人使用授权与原有账户运行边界。
+
+　　Apple 说明可参阅 [Developer ID](https://developer.apple.com/developer-id/) 和 [macOS 软件公证](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)。运行时包检查依赖锁定的 [Tauri updater 2.14.1](https://docs.rs/tauri-plugin-updater/2.14.1/tauri_plugin_updater/struct.Updater.html) 与仓库内的 mac_update_bundle.rs。
+
 ## 版本与信任边界
 
 | 身份 | 版本与构建 | 数据及更新来源 |
@@ -43,7 +51,7 @@ python3 -B apps/desktop/scripts/stage-personal-mac.py "$BOOTSTRAP" "$INBOX" --pi
 python3 -B apps/desktop/scripts/stage-personal-mac.py "$NEXT" "$INBOX" --pin "$PIN"
 ```
 
-　　以上两条命令会写入指定的工作区，真实投递须获专项授权。首条保留已安装引导包，后续只执行第二条。投递脚本先在同目录暂存，核对公钥、包签名、签名文件名、版本、摘要及运行时包解析，成功后以构建号归档并原子更新 latest。机器只读数字指针。正常升级要求版本和构建号同时增长。Git 计数可能在分叉分支重号，出现冲突时保留旧包并重新固定源码。已投递的目录不得覆盖。日常投递只需维护者执行，不需要 Human 启动下载服务。
+　　以上两条命令会写入指定的工作区，真实投递须获专项授权。首条保留已安装引导包，后续只执行第二条。投递脚本先在同目录暂存，核对公钥、包签名、签名文件名、版本、摘要及运行时包解析，成功后以构建号归档并原子更新 latest。机器只读数字指针。正常升级要求版本和构建号同时增长。回滚后 latest 仍指向较高构建，故障版本须暂停投递。Git 计数可能在分叉分支重号，出现冲突时保留旧包并重新固定源码。已投递的目录不得覆盖。日常投递只需维护者执行，不需要 Human 启动下载服务。
 
 ## 恢复边界与处理
 
