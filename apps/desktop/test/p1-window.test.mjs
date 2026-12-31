@@ -98,3 +98,18 @@ test('a search result outside the mounted tail is rendered and latest restores t
   await act(async () => root.findAllByType('button').find(b => b.children.includes('回到最新')).props.onClick())
   assert.equal(rows(root).at(-1), 'r255')
 })
+test('a new turn does not evict the top row while reading above the bottom', async t=>{
+  let host
+  await act(async()=>{host=TestRenderer.create(React.createElement(UnifiedSessionView,props))})
+  t.after(()=>act(async()=>host.unmount()))
+  const scroller = host.root.findByProps({className:'alpha2-stream'})
+  const pane = { scrollTop:180, clientHeight:240, scrollHeight:1200,
+    getBoundingClientRect:()=>({top:0}), querySelectorAll:()=>[] }
+  await act(async()=>scroller.props.onScroll({currentTarget:pane}))
+  const prev = rows(host.root)
+  await act(async()=>host.update(React.createElement(UnifiedSessionView,{...props,
+    messages:[...props.messages,{...props.messages[0],id:'r256'}]})))
+  assert.deepEqual(rows(host.root),prev)
+  await click(host.root,'查看更新消息')
+  assert.equal(rows(host.root).at(-1),'r256')
+})

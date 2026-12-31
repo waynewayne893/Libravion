@@ -285,7 +285,17 @@ function messageRows(pane: HTMLElement): MessageRow[] {
     .filter(row => row.id !== '')
 }
 
-export function UnifiedSessionView({
+// Coalesce the display before walking the row list and composer. A correction,
+// change of identity, cancellation or terminal state still publishes immediately.
+export function UnifiedSessionView({ streamingText, ...props }: UnifiedSessionViewProps) {
+  const stage = props.execution?.stage
+  const visible = streamingText ? conversationText(streamingText, !!props.streaming) : ''
+  const answer = useStreamDisplay(visible, !!props.streaming && !props.cancelPending &&
+    (!stage || stage === 'replying' || stage === 'registered'), props.sessionKey ?? '', props.execution?.request ?? null)
+  return <SessionSurface {...props} answer={answer} />
+}
+
+const SessionSurface = memo(function SessionSurface({
   manifest,
   title,
   messages,
@@ -299,7 +309,7 @@ export function UnifiedSessionView({
   onSend,
   canSend,
   sendHint,
-  streamingText,
+  answer,
   contextUsage,
   execution,
   streaming = false,
@@ -320,7 +330,7 @@ export function UnifiedSessionView({
   notice,
   sessionKey = '',
   ...pages
-}: UnifiedSessionViewProps) {
+}: Omit<UnifiedSessionViewProps, 'streamingText'> & { answer: string }) {
   const { field, submit, shortcutHint, canSubmit } = useMessageInput(
     draft, onDraftChange, canSend && !streaming, onSend, disabled,
   )
@@ -431,10 +441,7 @@ export function UnifiedSessionView({
     follow.current = false
     match.current?.scrollIntoView?.({ block: 'start' })
   }, [find.selected])
-  const visible = streamingText ? conversationText(streamingText, streaming) : ''
   const request = execution?.request ?? null
-  const answer = useStreamDisplay(visible, streaming && !cancelPending &&
-    (!stage || stage === 'replying' || stage === 'registered'), sessionKey, request)
   useLayoutEffect(() => { sessionMounted(sessionKey) }, [sessionKey])
   const observed = useRef<{ sessionKey: string; request: string | null; start: number | null } | null>(null)
   const hasText = !!answer.trim()
@@ -453,11 +460,21 @@ export function UnifiedSessionView({
   }, [streaming, hasText, request, sessionKey])
   useLayoutEffect(() => {
     if (find.open || history.restoring || !follow.current) return
+    // Multiple streams can commit in one frame. Read layout once the frame
+    // is ready, and scroll only this pane. Keep entry/terminal positioning
+    // synchronous, and don't override an intervening manual scroll.
+    if (streaming && answer && stream.current && typeof requestAnimationFrame === 'function') {
+      const frame = requestAnimationFrame(() => {
+        const node = stream.current
+        if (node && follow.current) node.scrollTop = node.scrollHeight
+      })
+      return () => cancelAnimationFrame(frame)
+    }
     const anchor = end.current as { scrollIntoView?: (arg: unknown) => void } | null
     if (anchor && typeof anchor.scrollIntoView === 'function') {
       anchor.scrollIntoView({ block: 'end' })
     }
-  }, [find.open, history.restoring, lastMessage?.id, lastMessage?.text, answer, execution?.request, execution?.stage])
+  }, [find.open, history.restoring, lastMessage?.id, lastMessage?.text, answer, streaming, execution?.request, execution?.stage])
 
   return (
     <div className="alpha2-session" aria-label={title} onKeyDown={find.keyDown}>
@@ -482,6 +499,7 @@ export function UnifiedSessionView({
           const remaining = currentTarget.scrollHeight - currentTarget.scrollTop - currentTarget.clientHeight
           const atBottom = !view.later && remaining < 64
           follow.current = atBottom
+          view.track(atBottom)
           if (currentTarget.scrollTop < 96 && remaining > 96) history.previous(true)
           else if (remaining < 96 && currentTarget.scrollTop > 96) view.move(1, true)
           const anchor = readingAnchor(messageRows(currentTarget), currentTarget.scrollTop)
@@ -648,4 +666,4 @@ export function UnifiedSessionView({
       </div>
     </div>
   )
-}
+})

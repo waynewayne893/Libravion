@@ -66,5 +66,11 @@ export function useTranscriptWindow(messages: readonly UnifiedMessage[], session
       save(last ? tail : 0)
     } else if (pane.current) pane.current.scrollTop = last ? pane.current.scrollHeight : 0
   }
-  return { start, earlier, later, rows: messages.slice(start, start + size), move, edge }
+  function track(atBottom: boolean) {
+    // While reading the last window, an append must not move its first
+    // row. Release the pin when the reader deliberately follows the tail.
+    if (atBottom && first != null) setFirst(null)
+    else if (!atBottom && first === null && messages.length >= size) setFirst(messages[start]?.id)
+  }
+  return { start, earlier, later, rows: messages.slice(start, start + size), move, edge, track }
 }
