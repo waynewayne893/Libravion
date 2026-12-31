@@ -14,7 +14,7 @@ import { ComposerShortcutHint } from './ComposerShortcutHint'
 import { ExecutionVisibilityPanel } from './ExecutionVisibilityPanel'
 import { conversationText } from './conversationText'
 import { useStreamDisplay } from './useStreamDisplay'
-import { useTranscriptWindow } from './useTranscriptWindow'
+import { followOnFrame, useTranscriptWindow } from './useTranscriptWindow'
 import { useHistoryPages, type HistoryPages } from './useHistoryPages'
 import { measureLocal, sessionMounted, watchFrames } from './performanceMetrics'
 import type { ConversationExecution } from './workbenchActivity'
@@ -275,14 +275,20 @@ export type { ReadingPosition } from './readingPosition'
 
 // 阅读面里的消息行，和它们相对内容的偏移。与滚动无关，所以读到的位置
 // 在滚动前后是同一个数。
-function messageRows(pane: HTMLElement): MessageRow[] {
-  const origin = pane.getBoundingClientRect().top - pane.scrollTop
-  return Array.from(pane.querySelectorAll<HTMLElement>('[data-message-id]'))
-    .map(element => ({
-      id: element.getAttribute('data-message-id') ?? '',
-      top: element.getBoundingClientRect().top - origin,
-    }))
-    .filter(row => row.id !== '')
+function messageRows(pane: HTMLElement, anchorId?: string): MessageRow[] {
+  const scroll = pane.scrollTop
+  const origin = pane.getBoundingClientRect().top - scroll
+  const rows: MessageRow[] = []
+  for (const element of pane.querySelectorAll<HTMLElement>('[data-message-id]')) {
+    const id = element.getAttribute('data-message-id')
+    if (!id || (anchorId !== undefined && id !== anchorId)) continue
+    const top = element.getBoundingClientRect().top - origin
+    rows.push({ id, top })
+    // A restore needs only the matching row. readingAnchor stops at
+    // the first row below the viewport's top, even if it is the first.
+    if (anchorId !== undefined || top > scroll) break
+  }
+  return rows
 }
 
 // Coalesce the display before walking the row list and composer. A correction,
@@ -360,7 +366,7 @@ const SessionSurface = memo(function SessionSurface({
     const position = readingPosition(sessionKey)
     if (!position || position.atBottom) return
     const limit = Math.max(0, pane.scrollHeight - pane.clientHeight)
-    const top = scrollTopForAnchor(position, messageRows(pane), limit)
+    const top = scrollTopForAnchor(position, messageRows(pane, position.anchorId), limit)
     if (top === null) return
     pane.scrollTop = top
     follow.current = false
@@ -373,7 +379,7 @@ const SessionSurface = memo(function SessionSurface({
       // 读者自己滚过了，就不再替他摆位置。
       if (Math.abs(current.scrollTop - applied) > 1) return
       const room = Math.max(0, current.scrollHeight - current.clientHeight)
-      const again = scrollTopForAnchor(position, messageRows(current), room)
+      const again = scrollTopForAnchor(position, messageRows(current, position.anchorId), room)
       if (again !== null) current.scrollTop = again
     })
   }, [sessionKey, messages.length, history.restoring])
@@ -391,7 +397,7 @@ const SessionSurface = memo(function SessionSurface({
     const position = readingPosition(sessionKey)
     if (!position || position.atBottom) return
     const room = Math.max(0, pane.scrollHeight - pane.clientHeight)
-    const top = scrollTopForAnchor(position, messageRows(pane), room)
+    const top = scrollTopForAnchor(position, messageRows(pane, position.anchorId), room)
     if (top === null) return
     pane.scrollTop = top
   }, [messages, sessionKey])
@@ -443,11 +449,7 @@ const SessionSurface = memo(function SessionSurface({
     // is ready, and scroll only this pane. Keep entry/terminal positioning
     // synchronous, and don't override an intervening manual scroll.
     if (streaming && answer && stream.current && typeof requestAnimationFrame === 'function') {
-      const frame = requestAnimationFrame(() => {
-        const node = stream.current
-        if (node && follow.current) node.scrollTop = node.scrollHeight
-      })
-      return () => cancelAnimationFrame(frame)
+      return followOnFrame(stream, follow)
     }
     const anchor = end.current as { scrollIntoView?: (arg: unknown) => void } | null
     if (anchor && typeof anchor.scrollIntoView === 'function') {

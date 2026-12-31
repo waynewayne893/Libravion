@@ -30,6 +30,27 @@ def gates(folder, version, n, digests):
                 idleCpuPct=cpu("idle"), pacedCpuPct=cpu("paced")), verified
 
 
+def idle_segments(folder, runs):
+    # Split the long control at its first sample at or after 6.2 s.
+    # The primary 6.2 s measurement always uses its own exact markers.
+    phases = {}
+    for version in VERSIONS:
+        first, rest, counts = [], [], []
+        for n in range(1, runs + 1):
+            raw = json.loads((folder/"idle-captures"/f"{version}-{n}.json").read_text())["loaded"]
+            events = {e["stage"]:e for e in raw["events"]}
+            points = raw["samples"][events["idleBegin"]["idx"]:events["idleEnd"]["idx"]+1]
+            def cpu(start, end):
+                (a, s), (b, t) = start, end
+                return 100*sum(t[r][0]-s[r][0] for r in ROLES)/(b-a)
+            split = next(p for p in points if p[0]-points[0][0] >= idle.CONTROL_MS)
+            first.append(cpu(points[0], split))
+            rest.append(cpu(split, points[-1]))
+            counts.append(len(events["idleEnd"]["polls"]))
+        phases[version] = dict(first=median(first), rest=median(rest), reads=counts)
+    return phases
+
+
 def validate(folder, candidate):
     def read(name):
         return json.loads((folder/(name+"-mac-686.json")).read_text())
@@ -54,13 +75,16 @@ def validate(folder, candidate):
         for v in VERSIONS:
             report["stats"][k][v] = median(t[v][k] for t in report["trials"])
     report["early"] = read("early")["stats"]
-    for kind, calculate, count in (("idle",idle.summarize,3), ("rich",rich.summarize,3),
+    for kind, calculate, count in (("idle",idle.summarize,3),
+                                   ("control",lambda path,n: idle.summarize(path,n,control=True),3),
+                                   ("rich",rich.summarize,3),
                                    ("history",history.summarize,8)):
         extra = read(kind)
         assert extra == calculate(folder, count)
         for t in extra["trials"]:
             assert t["source"] == report["ids"][t["version"]+"Source"]
         report[kind] = extra
+    report["segments"] = idle_segments(folder, report["idle"]["pairs"])
     return report
 
 

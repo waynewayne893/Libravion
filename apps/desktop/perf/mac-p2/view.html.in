@@ -28,7 +28,8 @@ section,details,.grid>*{min-width:0}.legend span{white-space:nowrap}
 <section class="card"><h2>独立补测　<small>不随上方组别变化，不计入六项验收</small></h2>
 <div class="scroll"><table><thead><tr><th>项目</th><th>配对数</th><th>P1</th><th>P2</th><th>相对变化</th></tr></thead><tbody id="extra"></tbody></table></div>
 <p>提前打开在工作台就绪约 300 毫秒后触发。历史操作每组使用四个长会话，先上滚加载一页，再按 Home 到首轮、End 回末轮，随后再按一次 Home。<span id="drift"></span></p>
-<p>持续空闲使用 36.2 秒窗口。富文本先在四个视图中同时加载公式、代码和表格，再把各自的代码由 150 行追加至 300 行，逐次核验 16 个版本。各有三组，仅用于观察趋势。</p></section>
+<p>另起进程对照空工作区与 100 个会话。两种工作区都在就绪 300 毫秒后计时 6.2 秒。持续空闲另测 36.2 秒。以上补测各三组，均保留原有轮询。<span id="segments"></span></p>
+<p>富文本测试也有三组。先在四个视图中同时加载公式、代码和表格，再把各自的代码由 150 行追加至 300 行，逐次核验 16 个版本。</p></section>
 <details class="card"><summary>展开全部八组主场景原始对照值</summary>
 <div class="scroll"><table><thead><tr><th>组别</th><th>主峰 (MiB)</th><th>空闲 CPU (%)</th><th>定速 CPU (%)</th><th>首开 (ms)</th><th>查到首轮 (ms)</th></tr></thead><tbody id="raw"></tbody></table></div></details>
 <footer>
@@ -102,6 +103,8 @@ el('extra').innerHTML=[
   ['Home 到首轮',d.history.pairs,d.history.stats.homeMs,'ms'],
   ['End 返回末轮',d.history.pairs,d.history.stats.endMs,'ms'],
   ['再次按 Home',d.history.pairs,d.history.stats.repeatMs,'ms'],
+  ['空工作区空闲 CPU（6.2 秒）',d.control.pairs,d.control.medians.empty,'%'],
+  ['带历史空闲 CPU（6.2 秒）',d.control.pairs,d.control.medians.loaded,'%'],
   ['持续空闲 CPU',d.idle.pairs,d.idle.medians,'%'],
   ['四路富文本首次出现',d.rich.pairs,d.rich.stats.plainMs,'ms'],
   ['四路公式与高亮就绪',d.rich.pairs,d.rich.stats.styledMs,'ms'],
@@ -110,6 +113,10 @@ el('extra').innerHTML=[
 ].map(([label,n,{before:a,after:b},u])=>row([label,n,fmt(a,u),fmt(b,u),delta(a,b)])).join('')
 el('drift').textContent='上滚后原有消息的最大偏移为 '+
   versions.map(v=>d.history.maxDriftPx[v].toFixed(3)).join(' → ')+' CSS 像素。'
+const segment=k=>versions.map(v=>fmt(d.segments[v][k],'%')).join(' → ')
+el('segments').textContent='持续空闲的前约 6.2 秒为 '+segment('first')+
+  '，随后约 30 秒为 '+segment('rest')+'。两版各次状态读取次数为 '+
+  versions.map(v=>d.segments[v].reads.join('、')).join(' → ')+'。'
 el('raw').innerHTML=d.trials.map(t=>row([t.pair,...['peakFootprintMiB','idleCpuPct','pacedCpuPct','openMs','oldestMs']
   .map(k=>values(t.pair,k).map(v=>v.toFixed(k.endsWith('Pct')?3:2)).join(' → '))])).join('')
 el('identities').textContent='P1 基线 '+d.ids.beforeSource.slice(0,12)+'　P2 候选 '+d.ids.afterSource.slice(0,12)

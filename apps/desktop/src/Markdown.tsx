@@ -220,18 +220,28 @@ function renderBlock(block: Block, key: string): ReactNode {
   }
 }
 
-// Retain the rendered prefix once, without a second parse tree for it.
-// Only the most recently committed cursor can seed a new revision.
+// React treats nested child arrays as fragments. Keep the same array for
+// each sealed group so an append doesn't reconcile every old block again.
+// Groups always start at the same block index, including the partial tail.
+// Crossing a boundary never remounts a code tool or adds a DOM wrapper.
+const groupSize = 16
 export const StreamingMarkdown = memo(function StreamingMarkdown({ value }: { value: string }) {
-  const last = useRef<{ cursor: MarkdownCursor; nodes: ReactNode[] } | null>(null)
+  const last = useRef<{ cursor: MarkdownCursor; groups: ReactNode[][] } | null>(null)
   const next = useMemo(() => {
     const { cursor, reused, suffix } = markdownTail(value, last.current?.cursor)
-    const nodes = last.current?.nodes.slice(0, reused) ?? []
-    for (const block of suffix) nodes.push(renderBlock(block, 'b' + nodes.length))
-    return { cursor, nodes }
+    const full = Math.floor(reused / groupSize)
+    const groups = last.current?.groups.slice(0, full) ?? []
+    const partial = reused % groupSize
+    if (partial) groups.push(last.current!.groups[full]!.slice(0, partial))
+    let index = reused
+    for (const block of suffix) {
+      if (index % groupSize === 0) groups.push([])
+      groups[groups.length - 1]!.push(renderBlock(block, 'b' + index++))
+    }
+    return { cursor, groups }
   }, [value])
   useLayoutEffect(() => { last.current = next }, [next])
-  return <div className="lr-md">{next.nodes}</div>
+  return <div className="lr-md">{next.groups}</div>
 })
 
 export const Markdown = memo(function Markdown({ value }: { value: string }) {

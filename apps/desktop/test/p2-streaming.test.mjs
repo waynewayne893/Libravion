@@ -93,3 +93,87 @@ test('appending to a long fence reuses unchanged spans while correcting earlier 
   assert.equal(first().children,'let')
   assert.equal(textOf(root.root.findByType('code')),corrected)
 })
+
+test('a growing Markdown reply keeps sealed groups and code controls mounted across appends', async t => {
+  const code = '~~~\noriginal\n~~~\n\n'
+  const paragraphs = count => Array.from({length:count}, (_,i) => 'para ' + i + '\n\n').join('')
+  const el = value => React.createElement(StreamingMarkdown, {value})
+  let root
+  await act(async()=>{ root=TestRenderer.create(el(code)) })
+  t.after(()=>act(async()=>root.unmount()))
+  const copy = () => root.root.findByProps({'aria-label':'复制代码'})
+  const originalButton = copy()
+  const body = () => root.root.findByProps({className:'lr-md'})
+  await act(async()=>root.update(el(code+paragraphs(99))))
+  const groups = body().props.children
+  assert.ok(groups.length<=10, 'every block was passed separately to the reconciler')
+  assert.equal(copy(),originalButton)
+  await act(async()=>root.update(el(code+paragraphs(150))))
+  assert.ok(body().props.children[0]===groups[0], 'recreated an immutable prefix')
+  assert.equal(copy(),originalButton)
+  assert.equal(body().findAllByType('p').length,150)
+  await act(async()=>root.update(el('replacement\n\n**only**')))
+  assert.equal(body().findAllByType('p').length,2)
+  assert.equal(body().findAllByType('code').length,0)
+  assert.equal(textOf(body()),'replacementonly')
+})
+
+test('four streams measure together before scrolling and respect manual scroll and unmount', async t => {
+  let id = 0
+  const frames = new Map(), records = []
+  globalThis.requestAnimationFrame = fn => { frames.set(++id, fn); return id }
+  globalThis.cancelAnimationFrame = key => { frames.delete(key) }
+  t.after(()=>{delete globalThis.requestAnimationFrame;delete globalThis.cancelAnimationFrame})
+  const roots = [], panes = []
+  for (let i=0; i<4; i++) {
+    let top=0
+    const pane = {
+      get scrollHeight(){ records.push('read '+i); return 1000+i },
+      get scrollTop(){ return top },
+      set scrollTop(x){ records.push('write '+i+' '+x); top=x },
+      clientHeight:200,
+    }
+    panes.push(pane)
+    await act(async()=>{
+      roots.push(TestRenderer.create(React.createElement(UnifiedSessionView,
+        {...base,sessionKey:'test-'+i,streamingText:'text '+i}), {
+        createNodeMock: e=>e.props['aria-label']==='会话记录' ? pane : null,
+      }))
+    })
+  }
+  t.after(()=>act(async()=>{for(const r of roots) r.unmount()}))
+  await act(async()=>roots[2].root.findByProps({'aria-label':'会话记录'}).props.onScroll({currentTarget:panes[2]}))
+  await act(async()=>roots.pop().unmount())
+  records.length = 0
+  assert.equal(frames.size,1,'each stream scheduled an independent layout read')
+  const [key,run] = frames.entries().next().value
+  frames.delete(key)
+  run()
+  assert.deepEqual(records,['read 0','read 1','write 0 1000','write 1 1001'])
+  await act(async()=>roots[0].update(React.createElement(UnifiedSessionView,
+    {...base,sessionKey:'test-0',streamingText:'next'})))
+  assert.equal(frames.size,1)
+  await act(async()=>roots.shift().unmount())
+  assert.equal(frames.size,0)
+})
+
+test('recording the top visible message stops measuring as soon as the next row is below the top', async t => {
+  const id='scroll-reads'
+  const messages = Array.from({length:16},(_,i)=>({ id:'row'+i,role:'user',text:String(i),state:'normal' }))
+  let root, reads=0
+  await act(async()=>{ root=TestRenderer.create(React.createElement(UnifiedSessionView,
+    {...base,sessionKey:id,messages,streaming:false})) })
+  t.after(()=>act(async()=>root.unmount()))
+  const currentTarget = {
+    scrollHeight:1600, clientHeight:300, scrollTop:110,
+    getBoundingClientRect:()=>({top:30}),
+    querySelectorAll:()=>messages.map((m,i)=>({
+      getAttribute:()=>m.id,
+      getBoundingClientRect(){ reads++; return {top:30+i*100-110} },
+    })),
+  }
+  await act(async()=>root.root.findByProps({'aria-label':'会话记录'}).props.onScroll({currentTarget}))
+  const { readingPosition } = await loadDesktopModule('/src/readingPosition.ts')
+  assert.deepEqual(readingPosition(id),{anchorId:'row1',offset:10,top:110,atBottom:false})
+  assert.ok(reads<=3, 'measured rows outside the anchor')
+})
