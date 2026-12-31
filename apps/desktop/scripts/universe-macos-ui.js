@@ -39,6 +39,25 @@
     await click('config', () => one('.uni-cockpit-config-toggle'))
     await choose('link', '关联工作流节点', 'review')
   }
+  async function collaboration(create) {
+    await click('cedarCreate', create)
+    await click('templates', () => button('星座'))
+    await click('builtIn', () => one('.uni-collaboration summary'))
+    const field = await wait('goal', () => one('textarea[aria-label="星座协作目标"]'))
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(field, '核对合成说明')
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+    await click('propose', () => button('审阅协作草稿'))
+    const editor = await wait('zeroBudget', () => {
+      const dialog = one('dialog[open]')
+      return dialog?.innerText.includes('零轮次可保存草稿') && dialog.innerText.includes('2 项待指派') && dialog
+    })
+    await wait('focusOrder', () => editor.contains(document.activeElement) &&
+      [...editor.querySelectorAll('button')].every(b => b.getAttribute('tabindex') === '0'))
+    await click('saveDraft', () => button('保存草稿'))
+    await wait('blocked', () => button('启动工作流')?.disabled && button('编辑草稿') && !button('确认发送一轮'))
+    await click('returnSpace', () => button('返回空间'))
+    await wait('closed', () => !one('dialog[open]'))
+  }
   async function run() {
     const space = () => one('.workbench-links button[aria-label="协作空间"]')
     const back = () => button('返回工作台')
@@ -63,6 +82,18 @@
         one('.alpha2-content').scrollWidth <= one('.alpha2-content').clientWidth + 1)
       await click('toggle', space)
       await wait('traditional', () => !one('.workbench-universe'))
+      if (multiAgentSmoke) {
+        await click('cedar', () => one('.alpha2-project-row[title=Cedar]'))
+        await click('reopen', space)
+        await click('freshSpace', create)
+        await click('rebind', () => button('详情'))
+        await choose('readDraft', '绑定工作流', '2')
+        await click('inspect', () => button('任务与验收'))
+        await wait('recovered', () => button('启动工作流')?.disabled &&
+          one('dialog[open]')?.innerText.includes('星座协作') && !button('确认发送一轮'))
+        await wait('compact', () => one('dialog[open]').getBoundingClientRect().width <= innerWidth &&
+          one('dialog[open]').getBoundingClientRect().height <= innerHeight)
+      }
       return 'OK-' + passed.join(',')
     }
     await click('enter', space)
@@ -91,6 +122,7 @@
     await click('different', () => one('.alpha2-project-row[title=Cedar]'))
     await click('newScope', space)
     await wait('empty', create)
+    if (multiAgentSmoke) await collaboration(create)
     return 'OK-' + passed.join(',')
   }
   window.addEventListener('DOMContentLoaded', async () => {

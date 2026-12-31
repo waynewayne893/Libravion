@@ -19,6 +19,7 @@ createRequire(import.meta.url)('../scripts/viteWindowsGuard.cjs')
 const { createServer } = await import('vite')
 const followUp = process.argv.includes('--follow-up')
 const fromTemplate = process.argv.includes('--template')
+const profile = process.argv.includes('--profile')
 const output = mkdtempSync(join(tmpdir(), 'lv-space-evidence-'))
 console.log('Evidence', output)
 const test = 'native::chat::tests::mac_b1_universe_with_two_isolated_peers'
@@ -33,7 +34,7 @@ runner.stderr.on('data', part => { errors = (errors + part).slice(-2500) })
 let web, server, peers
 const signals = new Map()
 const evidence = { run: 'isolated SQLite and two stdio peers, WebView invoke replaced by pipe',
-  followUp, fromTemplate, sizes: [], requests: [], errors: [], images: [] }
+  followUp, fromTemplate, profile, sizes: [], requests: [], errors: [], images: [] }
 const lines = createInterface({ input: runner.stdout })
 lines.on('line', line => {
   if (!line.startsWith('SPACE_TEST ')) {
@@ -47,7 +48,7 @@ lines.on('line', line => {
   if (!request) throw new Error('Out of order response')
   evidence.requests.push({ op: request.request?.op ?? request.op, id: data.value?.id,
     revision: data.value?.revision, state: data.value?.state, failed: !!data.error,
-    milliseconds: Math.round(performance.now() - request.start) })
+    milliseconds: Math.round((performance.now() - request.start) * 1000) / 1000 })
   void web.call('Runtime.evaluate', { expression: 'spaceReply(' + JSON.stringify(data) + ')' })
 })
 
@@ -176,6 +177,42 @@ async function reuseTemplate() {
   await until('[data-agent=antigravity][data-status=done]')
   await click('详情', '.universe-bar-right button')
 }
+function distribution(millis) {
+  assert.ok(millis.length && millis.every(n => Number.isFinite(n) && n >= 0))
+  const sorted = [...millis].sort((a,b)=>a-b)
+  const rank = p => Number(sorted[Math.ceil(sorted.length * p) - 1].toFixed(3))
+  return { samples: millis.length, unit: 'ms', p50: rank(.5), p95: rank(.95), max: rank(1) }
+}
+
+// Private test bridge only. Run after a normal poll so the injected reads
+// cannot satisfy the poll assertion. Never issue a write or a provider call.
+async function sampleReads(id) {
+  const start = evidence.requests.length
+  const times = await js('(async () => {' +
+    'const samples = [], read = () => spaceRequest({op:"workflow_request",projectId:1,request:{op:"read",id:' + q(id) + '}});' +
+    'const first = await read(); if (first.id!==' + q(id) + ' || first.state!=="active" || first.usedAgentTurns!==0) throw Error("Wrong profile target");' +
+    'const baseline = JSON.stringify(first);' +
+    'for (let i=0;i<50;i++) {const t=performance.now();const response=await read();' +
+    'samples.push(performance.now()-t);if (JSON.stringify(response)!==baseline) throw Error("Projection changed during sampling")}' +
+    'return samples})()')
+  const batch = evidence.requests.slice(start)
+  assert.ok(batch.length >= 51 && batch.every(r=>r.id===id && r.op==='read' && !r.failed))
+  evidence.bridgeRead = distribution(times)
+  console.log('Browser to pipe and back', JSON.stringify(evidence.bridgeRead))
+}
+
+// Record event-to-visible-state separately from command timing. The driver
+// sleeps between actions, so observe inside the page from the actual click.
+async function watchRender(name, condition) {
+  if (!profile) return
+  const key = q(name)
+  await js('(() => { window.renderTimes ??= {};window.addEventListener("click",()=>{' +
+    'const t=performance.now();function observe(){if(' + condition + '){' +
+    'requestAnimationFrame(()=>{window.renderTimes[' + key + ']=Math.round((performance.now()-t)*10)/10})}' +
+    'else if(performance.now()-t<6000)requestAnimationFrame(observe)}requestAnimationFrame(observe)' +
+    '},{capture:true,once:true})})()')
+}
+
 async function exercise() {
   await click('新建空间')
   const goal = '只用给定数值核对 17 与 24 的和。禁止调用工具。'
@@ -208,6 +245,7 @@ async function exercise() {
   assert.ok(await labelSelect('执行 Agent', 'antigravity'))
   await assertFit()
   await capture('01-review')
+  await watchRender('draftSavedMs',find('dialog button','项目工作流预算'))
   await click('保存草稿')
   assert.equal(await js('document.querySelectorAll(\'dialog button[aria-expanded]\').length > 0 && ' +
     '[...document.querySelectorAll("dialog button")].filter(b => b.textContent.trim() === "项目工作流预算").length'), 1)
@@ -220,6 +258,7 @@ async function exercise() {
   await assertFit()
   await capture('01b-project-budget')
   await click('收起项目预算')
+  await watchRender('spaceMappedMs',find('[data-planet][data-agent=codex]'))
   await click('按任务新建空间')
   await until('[data-planet][data-agent=codex]')
   await click('开始', '.universe-inspector button')
@@ -290,6 +329,7 @@ async function exercise() {
   }
   await fill('dialog textarea[aria-label^="审批意见"]', '核对原始值、交接范围与复核算式。')
   await visibleText('项目累计轮次已达上限')
+  await watchRender('approvedMs','document.body.innerText.includes(' + q(followUp ? '已完成 6 / 6' : '已完成 4 / 4') + ')')
   await click('批准', 'dialog button')
   await visibleText(followUp ? '已完成 6 / 6' : '已完成 4 / 4')
   await assertFit()
@@ -336,6 +376,12 @@ async function exercise() {
   const before = evidence.requests.length
   await waitFor(() => evidence.requests.slice(before).some(r=>r.id===copyId && r.op==='read' && r.state==='active'), 'active ledger poll')
   assert.ok(evidence.requests.slice(before).every(r=>r.op==='read'))
+  if (profile) {
+    await sampleReads(copyId)
+    evidence.renderTimes = await js('window.renderTimes')
+    assert.deepEqual(Object.keys(evidence.renderTimes).sort(), ['approvedMs', 'draftSavedMs', 'spaceMappedMs'])
+    console.log('UI click to observed frame', JSON.stringify(evidence.renderTimes))
+  }
   await click('任务与验收')
   await visibleText('项目累计轮次已达上限')
   await node(1)
@@ -386,6 +432,8 @@ try {
   const [code] = await done
   assert.equal(code, 0, errors)
   assert.equal(evidence.reopened, true)
+  evidence.pipeByOp = Object.fromEntries([...new Set(evidence.requests.map(r=>r.op))].map(op =>
+    [op, distribution(evidence.requests.filter(r=>r.op === op).map(r=>r.milliseconds))]))
   console.log('PASS', evidence.requests.length, 'calls including two submissions, approved and reopened')
 } catch (error) {
   if (web) {

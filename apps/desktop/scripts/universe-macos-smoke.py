@@ -1,4 +1,5 @@
 """Exercise the shipping UI and real IPC in a disposable installed-personal profile."""
+import argparse
 import json
 import os
 from pathlib import Path
@@ -27,7 +28,37 @@ seed = r'''
 '''
 
 
-def run():
+def check_ledger(conn, multi_agent):
+    expected = [(1, 2, 1, "failed")]
+    if multi_agent:
+        expected.append((2, 1, 1, "draft"))
+    actual = conn.execute("SELECT id,project,revision,state FROM workflows ORDER BY id").fetchall()
+    if (actual != expected
+            or conn.execute("SELECT count(*) FROM workflow_events").fetchone() != (int(multi_agent),)
+            or conn.execute("SELECT flow,request FROM workflow_attempts").fetchall() != [(1, "synthetic")]
+            or conn.execute("SELECT count(*) FROM workflow_previews").fetchone() != (0,)
+            or conn.execute("PRAGMA foreign_key_check").fetchall()
+            or conn.execute("PRAGMA integrity_check").fetchone() != ("ok",)):
+        raise RuntimeError("Unexpected workflow mutation or database damage")
+    if not multi_agent:
+        return
+    data = json.loads(conn.execute("SELECT snapshot FROM workflows WHERE id=2").fetchone()[0])
+    event = conn.execute("SELECT flow,seq,revision,json_extract(event,'$.label') FROM workflow_events").fetchone()
+    draft = data["definition"]
+    policy = draft["policy"]
+    if (event != (2, 1, 1, "保存草稿") or data["usedAgentTurns"] != 0
+            or draft["goal"] != "核对合成说明" or draft["name"] != "星座协作"
+            or policy["maxAgentTurns"] != 0 or policy["maxRetries"] != 0 or policy.get("delegation")
+            or [n["kind"] for n in draft["nodes"]] != ["agent", "human", "agent", "approval"]
+            or [n["id"] for n in draft["nodes"]] != ["step1", "step2", "step3", "step4"]
+            # The approval covers producer, selected handoff and independent review.
+            or [n["dependsOn"] for n in draft["nodes"]] != [[], ["step1"], ["step2"], ["step1", "step2", "step3"]]
+            or any(n.get("agent") or n.get("fallback") or n.get("projectNotes") for n in draft["nodes"])
+            or any(n["attempt"] or n.get("sessionId") or n.get("requestId") for n in data["nodes"])):
+        raise RuntimeError("Template changed task ownership, permissions or dependencies")
+
+
+def run(multi_agent=False):
     if (platform.system(), platform.machine()) != ("Darwin", "arm64"):
         raise RuntimeError("Requires macOS ARM64 and a built desktop dist")
     with tempfile.TemporaryDirectory(dir="/private/tmp", prefix="universe-") as temp:
@@ -37,7 +68,9 @@ def run():
         code = base["replace_once"](main.read_text(), 'join("offline-data")', f'join("{profile}")')
         registry = '            let registry = std::sync::Arc::new(Mutex::new(Registry::discover()));'
         main.write_text(base["replace_once"](code, registry, seed + registry))
-        shutil.copyfile(Path(__file__).with_name("universe-macos-ui.js"), crate / "src/stage02-macos-ui.js")
+        driver = Path(__file__).with_name("universe-macos-ui.js").read_text(encoding="utf-8")
+        (crate / "src/stage02-macos-ui.js").write_text(
+            f"const multiAgentSmoke = {json.dumps(multi_agent)};\n" + driver, encoding="utf-8")
         build = Path(os.environ.get("CARGO_TARGET_DIR", root / "target")).resolve()
         subprocess.run(["cargo", "build", "--locked", "--offline", "--release", "--bin",
                         "Stage02OfflineSmoke", "--target-dir", str(build)], cwd=crate, check=True)
@@ -51,25 +84,26 @@ def run():
                "LANG": "en_US.UTF-8", "S02_ROUND": "1"}
         for number in (1, 2):
             env["S02_ROUND"] = str(number)
-            result = subprocess.run([exe], cwd=root, env=env, timeout=100, capture_output=True, text=True)
+            # Hidden WebKit windows can throttle timers. Use the same ceiling as Stage 02.
+            print("Starting isolated WebKit round", number, flush=True)
+            result = subprocess.run([exe], cwd=root, env=env, timeout=150, capture_output=True, text=True)
             lines = result.stdout.splitlines()
             starts = [json.loads(s.split("=", 1)[1]) for s in lines if s.startswith("S02_STARTS=")]
             reports = [s for s in lines if s.startswith("S02_RESULT=")]
             print("exit", result.returncode, *reports, "providerStarts", starts, flush=True)
-            if result.returncode or not reports or not reports[0].startswith("S02_RESULT=OK-") or len(starts) != 1 or any(starts[0].values()):
+            if (result.returncode or len(reports) != 1 or not reports[0].startswith("S02_RESULT=OK-")
+                    or len(starts) != 1 or len(starts[0]) < 7 or any(starts[0].values())):
                 print(result.stderr[-1000:])
                 raise RuntimeError("Native personal navigation was not confirmed")
             if not (root / profile / ".libravion-personal").is_file():
                 raise RuntimeError("Personal profile marker missing")
             db = root / profile / "workspace-v1/workspace.sqlite3"
             with sqlite3.connect(db.as_uri() + "?mode=ro", uri=True) as conn:
-                if (conn.execute("SELECT id,project,revision,state FROM workflows").fetchall() != [(1, 2, 1, "failed")]
-                        or conn.execute("SELECT count(*) FROM workflow_events").fetchone() != (0,)
-                        or conn.execute("SELECT count(*) FROM workflow_attempts").fetchone() != (1,)
-                        or conn.execute("PRAGMA integrity_check").fetchone() != ("ok",)):
-                    raise RuntimeError("Unexpected workflow mutation or database damage")
+                check_ledger(conn, multi_agent)
             print("Isolated personal profile and workflow ledger verified")
 
 
 if __name__ == "__main__":
-    run()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--multi-agent", action="store_true", help="Save one unassigned zero-turn draft and verify again after restart")
+    run(parser.parse_args().multi_agent)

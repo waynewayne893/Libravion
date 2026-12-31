@@ -914,6 +914,7 @@ mod publications;
 mod follow_up;
 mod budget;
 mod energy;
+mod performance;
 #[path = "tests/constellation.rs"]
 mod template_tests;
 #[path = "tests/methods.rs"]

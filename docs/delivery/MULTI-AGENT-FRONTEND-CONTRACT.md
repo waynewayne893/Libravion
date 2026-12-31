@@ -104,6 +104,8 @@ const examples = [
 
 　　[Track B 登记](parallel/TRACK-B.md)列出文件归属和已有接线。C 从 `fc5a1bf` 继承 Universe 状态及回调并负责后续视觉。B 维护本契约和工作流 IPC。D 维护账户及运行时契约，需保留 `0cdc9b2` 引入的可选 `incompleteQuotaEvidence` 或等价信号。后续跨界变更由相应维护方确认。不得用演示状态覆盖真实回执。
 
+　　离线验证分为两组。`universe-macos-smoke.py --multi-agent` 用临时个人配置和真实 IPC，禁止全部厂商启动。`universe-native-check.mjs --template --follow-up --profile` 用 Chromium、隔离管道和合成双端，计时只读取同一流程。两者的回执不得互换，测试入口不得进入生产宿主或打包资源。
+
 ## 验收条件
 
 - 同项目切换工作台与空间、关闭重开空间，核对相同 revision、attempt、requestId、事件和成果。缩放与拖动不触发派发。

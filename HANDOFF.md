@@ -14,6 +14,8 @@
 
 　　四线并行时本工作树为 [Track B](docs/delivery/parallel/TRACK-B.md)。先核对登记的输入、共享入口与未决事项。C 接管 Universe 视觉，D 接管原生账户，A 接管 Personal 交付。核心契约由 B 维护。新增跨界写入须先协调。
 
+　　`--profile` 可附在上述双端脚本，记录管道读取和点击到界面变化的样本。真实 WKWebView 仅在合成库中用 `python3 -B apps/desktop/scripts/universe-macos-smoke.py --multi-agent`，先构建本工作树前端并指定独立 `CARGO_TARGET_DIR`。双启动不得出现厂商进程或新增任务派发。
+
 # Personal Stable 01 接续
 
 ## 0.3.0 · Build 686 联合候选
