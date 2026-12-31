@@ -23,11 +23,10 @@
    code or table surface, even with a single very long unbroken line. */
 .alpha2-message-body.is-markdown { min-width: 0; }
 
-/* A streaming reply is one growing column. Avoid sizing an implicit grid
-   track for every paragraph and list on each appended fragment. */
-.alpha2-message.is-streaming .lr-md {
-  display: flex;
-  flex-direction: column;
+/* The pane fixes the width of each reply. Contain its layout and intrinsic
+   width, but leave its real block height available to scroll anchoring. */
+.alpha2-message-body.is-markdown > .lr-md {
+  contain: inline-size layout;
 }
 
 .lr-md-paragraph {

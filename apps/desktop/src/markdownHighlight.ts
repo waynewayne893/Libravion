@@ -27,6 +27,10 @@ export type HighlightToken = {
 
 const MAX_HIGHLIGHT_CHARS = 65_536
 const MAX_CACHE_ENTRIES = 64
+// A few long, growing fences can otherwise occupy all entries with
+// successive revisions. Bound both short dense tokens and huge comments.
+const MAX_CACHED_UNITS = 256 * 1024
+const MAX_CACHED_TOKENS = 16 * 1024
 
 const LANGUAGE_ALIASES: Record<string, string> = {
   ts: 'typescript',
@@ -91,6 +95,23 @@ const highlighter = createLowlight({
 })
 
 const cache = new Map<string, HighlightToken[]>()
+let cachedUnits = 0
+let cachedTokens = 0
+
+function remember(key: string, tokens: HighlightToken[]) {
+  if (tokens.length > MAX_CACHED_TOKENS || key.length > MAX_CACHED_UNITS) return
+  while (cache.size >= MAX_CACHE_ENTRIES || cachedUnits + key.length > MAX_CACHED_UNITS ||
+    cachedTokens + tokens.length > MAX_CACHED_TOKENS) {
+    const oldest = cache.entries().next().value
+    if (!oldest) return
+    cache.delete(oldest[0])
+    cachedUnits -= oldest[0].length
+    cachedTokens -= oldest[1].length
+  }
+  cache.set(key, tokens)
+  cachedUnits += key.length
+  cachedTokens += tokens.length
+}
 
 type HastNode =
   | { type: 'text'; value: string }
@@ -203,11 +224,7 @@ export function highlightCode(lang: string, value: string): HighlightToken[] {
     const tokens: HighlightToken[] = []
     flatten(tree, undefined, tokens)
     const result = tokens.length ? tokens : [{ text: value }]
-    if (cache.size >= MAX_CACHE_ENTRIES) {
-      const oldest = cache.keys().next().value
-      if (oldest !== undefined) cache.delete(oldest)
-    }
-    cache.set(cacheKey, result)
+    remember(cacheKey, result)
     return result
   } catch {
     return [{ text: value }]
