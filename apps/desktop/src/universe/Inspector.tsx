@@ -339,7 +339,7 @@ export function Inspector({
                   : !session
                     ? '这个实例还没有连接会话。'
                     : !sessionAction
-                      ? '宿主没有提供打开会话的接口。'
+                      ? '宿主还没有提供打开这个会话的入口。'
                       : '当前项目中没有可唯一匹配的会话。'
               }
               onClick={() => open && open()}

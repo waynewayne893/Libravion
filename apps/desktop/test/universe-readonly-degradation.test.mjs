@@ -181,14 +181,14 @@ const withSession = {
   },
 }
 
-test('a session the host gave no interface for says the host gave none', async () => {
+test('a session with no entry point says there is no entry point', async () => {
   const root = await renderInspector({ nodes: withSession })
   const button = buttonByText(root, '打开会话')
   assert.equal(button.props.disabled, true, 'the session cannot be opened')
   assert.equal(
     button.props.title,
-    '宿主没有提供打开会话的接口。',
-    'the reason names the host, not a missing session',
+    '宿主还没有提供打开这个会话的入口。',
+    'the reason does not blame the session for a missing entry point',
   )
 })
 
