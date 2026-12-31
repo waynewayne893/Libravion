@@ -118,7 +118,7 @@ async function deliver(index) {
   await visibleText('本轮将占用项目第 ' + (index + 1) + ' / 2 轮')
   const prompt = await js('document.querySelector("dialog pre").innerText')
   assert.match(prompt, /17.*24/)
-  assert.doesNotMatch(prompt, /未获准转交|PRIVATE/)
+  assert.doesNotMatch(prompt, /未获准转交|PRIVATE|complexity|economy|低成本执行/)
   if (index === 1) assert.match(prompt, /"结果": "41"/)
   const selector = 'dialog .wf-note .wf-check input[type=checkbox]'
   assert.equal(await js('document.querySelectorAll(' + q(selector) + ').length'), index + 1)
@@ -140,6 +140,13 @@ async function exercise() {
   await click('审阅本地方案')
   await until('dialog[open]')
   assert.match(await js('document.querySelector(\'dialog input[aria-label="工作流名称"]\').value'), /双 Agent.*交接与复核/)
+  if (followUp) {
+    await click('分配偏好 · 未设置', 'dialog summary')
+    assert.ok(await labelSelect('任务复杂度','routine'))
+    assert.ok(await labelSelect('模型偏好','economy'))
+    assert.ok(await labelSelect('优先模型','0'))
+    await assertFit()
+  }
   await node(3)
   assert.ok(await labelSelect('执行 Agent', 'antigravity'))
   await assertFit()
@@ -169,6 +176,14 @@ async function exercise() {
   await click('确认', '.universe-inspector button')
   await until('dialog[open]')
   assert.equal(evidence.requests.filter(r=>r.op==='submit').length, 0)
+  if (followUp) {
+    await visibleText('低成本执行 · Codex / a')
+    await click('候选建议 · Codex','dialog summary')
+    await visibleText('符合手动标定的模型')
+    await visibleText('额度未知，发送前须核对套餐')
+    await assertFit()
+    await capture('01c-energy')
+  }
   await deliver(0)
   await click('返回空间')
   await click('交接成果', '.uni-pod-actions button')

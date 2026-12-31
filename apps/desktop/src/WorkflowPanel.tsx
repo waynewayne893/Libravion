@@ -5,6 +5,7 @@ import { Editor, type Draft } from './workflow/Editor'
 import { layers, lengthOf, limits } from './workflow/model'
 import { Stamp, Status, TextField } from './workflow/Parts'
 import { Run } from './workflow/Run'
+import { EnergyPanel } from './workflow/EnergyPanel'
 import { BudgetPanel } from './workflow/ProjectBudget'
 import { Queue } from './workflow/Queue'
 import { Relay } from './workflow/Relay'
@@ -16,7 +17,7 @@ export type { WorkflowPanelProps } from './workflow/contract'
 
 type Page = { view: 'list' } | { view: 'relay' } | { view: 'edit'; draft: Draft } | { view: 'run'; id: number; initial?: Flow; node?: string }
 
-function Library({ projectId, visible, navigate }: {
+function Library({ projectId, visible, navigate, energy }: Pick<WorkflowPanelProps, 'energy'> & {
   projectId: number
   visible: boolean
   navigate: (page: Page) => void
@@ -90,6 +91,7 @@ function Library({ projectId, visible, navigate }: {
       </button>
       <button tabIndex={0} type="button" disabled={planning} onClick={() => navigate({ view: 'relay' })}>任务接续卡</button>
     </div>
+    <EnergyPanel energy={energy} projectId={projectId} />
     <BudgetPanel key={projectId} projectId={projectId} disabled={planning} />
     {queue && <Queue projectId={projectId} open={(id, node) => navigate({ view: 'run', id, node })} />}
     <details>
@@ -141,9 +143,9 @@ function ProjectWorkflows(props: WorkflowPanelProps) {
       {open ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
     </button>
     <div id={id} className="lr-page" hidden={!open}>
-      {page.view === 'list' && <Library projectId={props.projectId} visible={open} navigate={setPage} />}
+      {page.view === 'list' && <Library energy={props.energy} projectId={props.projectId} visible={open} navigate={setPage} />}
       {open && page.view === 'relay' && <Relay projectId={props.projectId} back={home} />}
-      {page.view === 'edit' && <Editor projectId={props.projectId} draft={page.draft}
+      {page.view === 'edit' && <Editor energy={props.energy} projectId={props.projectId} draft={page.draft}
         onSaved={flow => setPage({ view: 'run', id: flow.id, initial: flow })}
         onCancel={() => page.draft.prior ? setPage({ view: 'run', id: page.draft.prior.id }) : home()} />}
       {page.view === 'run' && <Run {...props} visible={open} id={page.id} selectedNode={page.node} initial={page.initial}

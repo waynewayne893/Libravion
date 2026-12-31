@@ -4,14 +4,15 @@ import { useState } from 'react'
 import { conversationText } from '../conversationText'
 import type { Action, Agent, Flow, NodeRun, NodeSpec, SendSelection, WorkflowPanelProps } from './contract'
 import { roleNames } from './contract'
-import { FollowUp, Replanning, RouteOptions } from './Governance'
+import { FollowUp, Replanning } from './Governance'
+import { RequirementLine, RouteOptions } from './EnergyPanel'
 import { SelectionList } from './ProjectNotes'
 import { Handoff } from './Handoff'
 import type { Mutation } from './host'
 import { sharedAgentInput, agentName, executor, lengthOf, limits, lines, linkHint, linkProblem, reference } from './model'
 import { AgentSelect, InputScope, Status, TextField } from './Parts'
 
-type Args = Pick<WorkflowPanelProps, 'onOpenSession' | 'sessions'> & {
+type Args = Pick<WorkflowPanelProps, 'onOpenSession' | 'sessions' | 'energy'> & {
   flow: Flow
   node: NodeSpec
   run: NodeRun
@@ -81,7 +82,7 @@ function PublishResult({ flow, run, disabled, change }: Pick<Args, 'flow' | 'run
   </div>
 }
 
-function Actions({ flow, node, run, disabled, pending, sessions, send, change }: Args) {
+function Actions({ flow, node, run, energy, disabled, pending, sessions, send, change }: Args) {
   const [note, setNote] = useState('')
   const [proof, setProof] = useState('')
   const [draft, setFeedback] = useState<string | null>(null)
@@ -142,7 +143,7 @@ function Actions({ flow, node, run, disabled, pending, sessions, send, change }:
       </div>
       {flow.state === 'paused' && <small>请先继续工作流，再验收成果。</small>}
     </div>}
-    {allowed('assign') && <RouteOptions run={run} sessions={sessions} select={setAgent} disabled={disabled} />}
+    {allowed('assign') && <RouteOptions energy={energy} flow={flow} node={node} run={run} sessions={sessions} select={setAgent} disabled={disabled} />}
     {allowed('assign') && node.kind === 'agent' && <div className="wf-fields">
       <AgentSelect value={agent} onChange={setAgent} disabled={disabled} blocked={blocked} />
       <button tabIndex={0} type="button" disabled={disabled || !agent || blocked.includes(agent) || agent === node.agent}
@@ -233,6 +234,7 @@ export function NodeDetail(props: Args) {
       {(node.blindPeer || flow.definition.nodes.some(n => n.blindPeer === node.id))
         ? ' · 复算两侧使用相同资料，须选择不同服务的新会话。'
         : node.role === 'auditor' ? ' · 请使用新会话，核对提供的结果。服务不同不能证明人员独立。' : ''}</small>}
+    {node.energy && <RequirementLine value={node.energy} />}
     {run.detail && <p className="wf-note">{conversationText(run.detail)}</p>}
     <div>
       <strong>目标</strong>

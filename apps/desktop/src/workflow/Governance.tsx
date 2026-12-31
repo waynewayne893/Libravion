@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { Agent, Flow, NodeRun, NodeSpec, SessionChoice } from './contract'
+import type { Flow, NodeRun, NodeSpec, SessionChoice } from './contract'
 import type { Mutation } from './host'
 import { agentName, lengthOf, limits, reference } from './model'
 import { TextField } from './Parts'
@@ -11,34 +11,6 @@ type Props = {
   run: NodeRun
   disabled: boolean
   change: (request: Mutation) => void
-}
-
-export function RouteOptions({ run, sessions, disabled, select }: Pick<Props, 'run' | 'disabled'> & {
-  sessions: readonly SessionChoice[]
-  select: (agent: Agent) => void
-}) {
-  if (!run.routes?.length) return null
-  const options = run.routes.map(candidate => {
-    const matches = sessions.filter(s => s.agent === candidate.agent && s.available && s.target)
-    return { ...candidate, models: [...new Set(matches.map(s => s.target!.model))] }
-  })
-  const suggestion = options.find(r => !r.blocked && !r.active && !r.unknown && r.models.length)
-  return <details>
-    <summary>{suggestion ? '候选建议 · ' + agentName(suggestion.agent) : '查看 Agent 条件 · 暂无就绪建议'}</summary>
-    <div className="wf-stack">
-      <small>仅建议已通过当前会话检查的服务。优先考虑空闲、已有选择、备用和本项目最近 32 次已核对请求。回复数不代表工程验收通过。</small>
-      {options.map(o => <div key={o.agent} className="lr-card wf-stack">
-        <div className="wf-line">
-          <strong>{agentName(o.agent)}</strong>
-          <button tabIndex={0} type="button" disabled={!!o.blocked || disabled} onClick={() => select(o.agent)}>填入选择</button>
-        </div>
-        <small>{o.protocol === 'app-server' ? 'App Server' : 'ACP'} · 本地 · 仅文本 · 已回复 {o.replies} · 未通过 {o.failures}
-          {' · '}在途 {o.active} · 待核对 {o.unknown}{o.meanMs !== null && ' · 平均用时 ' + Math.ceil(o.meanMs / 1000) + ' 秒'}</small>
-        <small>{o.blocked ? conversationText(o.blocked) : o.models.length ? '已选模型 · ' + o.models.join('、') : '暂无可用会话，请核对连接、模型或额度。'}</small>
-      </div>)}
-      <small>未获得的上下文容量、费用和剩余额度保持未知。建议不授权调用、额外付费、工具或文件写入。</small>
-    </div>
-  </details>
 }
 
 export function FollowUp({ flow, run, disabled, change, sessions, back }: Omit<Props, 'node'> & {

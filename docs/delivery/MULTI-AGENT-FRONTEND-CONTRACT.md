@@ -59,7 +59,7 @@ const examples = [
 
 - `proposeReview` 返回可编辑的执行、人工交接、异厂商复核、最终批准四节点定义。默认无指派、两轮、串行、120 分钟、无重试和委派。`handoff` 仅接受唯一上游已验收成果中的连续原文，另附人工选择的证据。改写摘要走人工 `complete`。复核必须使用新会话。
 - `NodeRun.execution` 含 instanceId、runtimeId、model、effort、catalogEpoch、protocol、phase、registeredAt、settledAt。App Server 用原生轮次 ID，ACP 用首次进展区分 running 与 dispatched，结束后区分 submitted、accepted、failed、stopped 和 unknown。实例标识不可用于寻址或授权。
-- `save {prior: Ref | null, definition: Definition}` 只保存草稿。`control {flow, action}` 在传统工作台另支持删除草稿。
+- `save {prior: Ref | null, definition: Definition, requirements?: Requirement[]}` 只保存草稿。`control {flow, action}` 在传统工作台另支持删除草稿。
 - `node {flow,nodeId,action,text,evidence,agent}` 支持 complete、accept、approve、revoke、reject、retry、rework、assign、correct、reconcile、stop。验收提交原文，驳回与撤销须记录原因。`dispatch` 只打开交接面板，不能传给 node 充当发送。
 - `preview` 返回 `DispatchPreview`。核对 agent、sessionId、完整 prompt、digest、model 和 runtimeId。reviewInputs 为真时独立确认并绑定 reviewedInputs = digest。预览 5 分钟内一次有效，工作流变更、重启或同节点重新预览后作废。
 - `Handoff → useRun → Desktop.dispatchWorkflow → resolveDispatch → ProviderDriver` 复核当前目标，传 `WorkflowBinding {projectId, flow, nodeId, digest, reviewedInputs?}`。正常完成先为 submitted，验收由人记录。流式末帧、关闭窗口或成功返回均不能代替验收。
@@ -70,6 +70,16 @@ const examples = [
 - 包含项目资料的根节点也须核对 `reviewInputs` 并绑定本次预览摘要。旧界面缺少确认时应停止，不能把预览降级成普通聊天。
 - `projectNotes / readNote` 使用 id、version、stamp 和 full/extract。共享区读 `project_context_request`。只发送明确选择的资料，复算分支使用相同输入，禁止在同伴完成前传播单侧答案。普通复核可读已批准的交接内容。
 - `isolate` 仅记录未知请求及原因，保持锁与占用。`delegate` 只能确认已有建议摘要，受预算、深度及独立性限制。
+
+## Energy 分配建议
+
+　　`WorkflowPanelProps.energy?` 由 Desktop 的已有快照生成，仅在当前项目使用。`slots[]` 按五个产品 ID 展示连接、目录、恢复能力、可定位取消凭据的会话数和窗口证据。界面不得写入账号、授权、私有会话和运行时标识。不得为渲染主动连接、刷新厂商或派发。
+
+　　`save` 的 `requirements` 每项含 `nodeId`、`complexity`（routine、standard、complex）、`preference`（balanced、planning、economy），可选 `candidate {agent,model}`。`host.save` 从 `NodeSpec.energy` 拆出该数组，省略或空数组表示无偏好。读取时按节点回填。`requirementsUnavailable` 表示旧偏好失效。偏好仅代表人工意愿，无价格保证，不进入提示和权限。
+
+　　`NodeRun.routes[]` 增加 `accepted`、`reviewed`。验收率分母仅包含同一请求上有明确人工决定的回复，取最后一次，撤销计未通过。平均用时按登记到回复回执计算，可能包含离线中断。统计范围为项目内各服务最近 32 次结算。无有效分母显示未知。
+
+　　`recommend` 先核对范围、独立性、负载、预算、时限和可选会话。新会话复核必须有空记录。匹配的有效额度优先，再看人工标定的模型，最后沿用 Rust 的主备及历史排序。额度未知会明确提示。已受限、到期、跨运行时或冲突的候选不获相应额度推荐。只填写 Agent，实际改派、模型核对、预览和派发均独立确认。支持的来源为 Codex 常规订阅与 Antigravity 对应模型组。窗口不相加，最晚 60 秒或遇到更早的重置时间即失效。
 
 ## 验收条件
 

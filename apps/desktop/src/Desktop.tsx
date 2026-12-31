@@ -54,6 +54,7 @@ import {
 import { WorkspaceIdentityCard } from './HarnessPanels'
 import { WorkflowPanel, type WorkflowPanelProps } from './WorkflowPanel'
 import { destinations, historyOnly, resolveDispatch } from './workflow/destination'
+import { energyFrame } from './workflow/energy'
 import type { SendSelection, WorkflowBinding } from './workflow/contract'
 import { ProjectFolderCard } from './ProjectFolderCard'
 import { HumanTerminal } from './HumanTerminal'
@@ -2581,6 +2582,9 @@ export function Desktop() {
 
   const workflowHost: WorkflowPanelProps | undefined = project ? {
     projectId: project.id,
+    energy: energyFrame({ ...accountHost, previewSnapshot: preview.snapshot, manifests,
+      codexBusy: Boolean(busy || unresolved || activityState.phase === 'process_unknown') },
+      agentAuth, codexAccount, runtime.current, unifiedSessions, Date.now()),
     sessions: [...workflowDestinations(project.id), ...historyOnly(project.id, unifiedSessions)],
     onOpenSession: (agent, id) => {
       const matches = unifiedSessions.filter(s => s.agentId === agent && s.sourceId === id && s.projectId === project.id)

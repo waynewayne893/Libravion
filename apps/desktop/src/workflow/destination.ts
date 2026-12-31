@@ -71,7 +71,8 @@ export function destinations(scope: Scope): SessionChoice[] {
         if (!unavailable) target = { runtimeId: active.runtime, catalogEpoch: null, model: session.model, effort: session.effort }
       }
     }
-    choices.push(target ? { id, agent, title, available: true, reason: '', target }
+    const empty = row.lifecycle?.turns === 0 && row.lifecycle.revision === 0
+    choices.push(target ? { id, agent, title, available: true, reason: '', target, empty }
       : { id, agent, title, available: false, reason: unavailable || '请在该会话中确认模型并恢复连接。' })
   }
   return choices

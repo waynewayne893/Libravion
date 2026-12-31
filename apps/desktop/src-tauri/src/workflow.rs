@@ -4,6 +4,7 @@ mod budget;
 mod dependencies;
 mod dispatch;
 mod editing;
+mod energy;
 mod engine;
 mod execution;
 mod follow_up;
@@ -122,7 +123,7 @@ fn execute(
             f.save(&tx, now)?;
             f.view(&tx)?
         }
-        Save { prior, definition } => {
+        Save { prior, definition, requirements } => {
             let mut draft = Flow::draft(project, definition)?;
             draft.check_notes(store, host)?;
             if let Some(key) = prior {
@@ -134,6 +135,7 @@ fn execute(
                 draft.revision = old.revision;
             }
             draft.save(&tx, now)?;
+            energy::replace(&tx, &draft, requirements)?;
             draft.view(&tx)?
         }
         Control {

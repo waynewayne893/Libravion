@@ -272,6 +272,8 @@ pub(crate) enum Command {
     Save {
         prior: Option<Ref>,
         definition: Definition,
+        #[serde(default)]
+        requirements: Vec<super::energy::Requirement>,
     },
     Control {
         flow: Ref,

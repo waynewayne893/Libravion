@@ -805,6 +805,60 @@ test('recommendations exclude unknown load, wait for a ready session and require
   assert.equal(ui.calls.at(-1).request.agent,'antigravity')
 })
 
+test('the draft stores task preferences apart from the definition and can explicitly clear them', async t => {
+  const energy = {projectId:7,slots:[{agent:'codex',ready:true,models:['fixture'],samples:[],stoppable:0,resume:'thread'}]}
+  let stored = single({allowed:[],state:'pending'},{state:'draft',controls:['start','delete']})
+  const ui = await mount(t, request => {
+    if (request.op === 'list') return [stored]
+    if (request.op === 'read') return stored
+    assert.equal(request.op,'save')
+    const def = structuredClone(request.definition)
+    assert.equal('energy' in def.nodes[0],false)
+    if (request.requirements) {
+      const [{nodeId,...rest}] = request.requirements
+      assert.equal(nodeId,def.nodes[0].id)
+      def.nodes[0].energy=rest
+    }
+    return (stored=fixture(def,{revision:request.prior.revision+1}))
+  }, {energy})
+  await ui.open()
+  await ui.click('编辑草稿')
+  await ui.input('任务复杂度','complex')
+  await ui.input('模型偏好','planning')
+  await ui.input('优先模型','0')
+  await ui.click('保存草稿')
+  assert.deepEqual(stored.definition.nodes[0].energy,{complexity:'complex',preference:'planning',candidate:{agent:'codex',model:'fixture'}})
+  assert.match(ui.text(),/旗舰规划/)
+  await ui.click('编辑草稿')
+  await ui.click('清除分配偏好')
+  await ui.click('保存草稿')
+  assert.equal(stored.definition.nodes[0].energy,undefined)
+  assert.ok(ui.calls.every(c=>['read','list','save'].includes(c.request.op)))
+})
+
+test('a routing display withdraws a suggestion on expiry with no read, selection or dispatch', async t => {
+  const now=Date.now()
+  t.mock.timers.enable({ apis:['Date','setTimeout'], now })
+  const flow=single({routes:[{agent:'codex',protocol:'app-server',preferred:true,blocked:null,active:0,unknown:0,
+    replies:6, failures:1, accepted:3,reviewed:4,meanMs:1450}]})
+  const energy = {projectId:7,slots:[{agent:'codex',ready:true,models:['fixture'],stoppable:0,resume:'thread',
+    runtimeId:'fixture-cx',catalogEpoch:1,samples:[{group:'Codex 订阅',sampledAt:now,expires:now+350,allowed:true,windows:[]}]}]}
+  const ui=await mount(t, request => {
+    if (request.op==='list') return [flow]
+    assert.equal(request.op,'read')
+    return flow
+  },{energy,sessions:[{...session,target:{model:'fixture',runtimeId:'fixture-cx',effort:null,catalogEpoch:1}}]})
+  await ui.open()
+  assert.match(ui.text(),/候选建议 · Codex/)
+  assert.match(ui.text(),/人工验收通过 3 \/ 4 · 75%/)
+  await act(async()=>t.mock.timers.tick(351))
+  assert.match(ui.text(),/读数过期/)
+  assert.doesNotMatch(ui.text(),/候选建议 · Codex/)
+  assert.equal(ui.calls.length,2)
+  await ui.update({energy:{...energy, projectId:8}})
+  assert.doesNotMatch(ui.text(),/Codex 订阅/)
+})
+
 test('rework asks for confirmation and submits only the selected ancestor against the current revision', async t => {
   const flow=fixture(templates[0],{state:'failed',controls:['stop']})
   Object.assign(flow.nodes[0],{state:'done',result:'first'})

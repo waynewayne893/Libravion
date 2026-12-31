@@ -46,7 +46,7 @@ function WorkflowDialog({ page, panel, close, edit, saved, map }: {
     onCancel={e => { e.preventDefault(); if (page.view === 'run') close() }}>
     <div className="lr-page">
       {page.view === 'edit' ?
-        <Editor projectId={panel.projectId} draft={page.draft} onSaved={saved} onCancel={close} /> :
+        <Editor energy={panel.energy} projectId={panel.projectId} draft={page.draft} onSaved={saved} onCancel={close} /> :
         <>
           {page.action && <p className="wf-note" role="status">
             已定位“{nodeActionLabels[page.action]}”对应的任务。请核对当前状态后操作。

@@ -283,7 +283,7 @@ impl Flow {
                 node.detail = "批准已撤销，原决定已留档".into();
                 node.result = value;
                 node.evidence.clear();
-                self.record(Some(i), "人工撤销批准");
+                self.record(Some(i), super::dependencies::REVOKED);
                 self.halt("已撤销批准，停止新任务。在途请求仍需逐一核对");
                 return Ok(());
             }
@@ -299,7 +299,7 @@ impl Flow {
                 node.result.clear();
                 node.detail = value;
                 node.state = State::Failed;
-                "人工驳回 Agent 成果"
+                super::dependencies::DECLINED
             }
             Complete | Approve | Reject => {
                 if action == Reject {

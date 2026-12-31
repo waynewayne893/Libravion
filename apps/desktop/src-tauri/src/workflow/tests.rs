@@ -913,6 +913,7 @@ mod project_notes;
 mod publications;
 mod follow_up;
 mod budget;
+mod energy;
 
 #[cfg(target_os = "macos")]
 mod review;

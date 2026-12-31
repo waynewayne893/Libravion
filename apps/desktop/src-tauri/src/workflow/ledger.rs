@@ -261,6 +261,10 @@ impl Flow {
             }
             n["allowed"] = json!(allowed);
         }
+        if super::energy::annotate(db, self, &mut out).is_err() {
+            // Never turn a corrupt preference into an execution lock or a recommendation.
+            out["requirementsUnavailable"] = json!(true);
+        }
         self.executions(db, &mut out)?;
         crate::project_context::publications::annotate(db, self.project, self.id, &mut out["nodes"])?;
         out["events"] = events(db, self.id, None)?;

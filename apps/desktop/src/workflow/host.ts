@@ -60,6 +60,14 @@ function checkDefinition(def: Definition) {
     def.nodes.length && def.nodes.length <= limits.nodes)
   check(def.policy.delegation === undefined || typeof def.policy.delegation === 'boolean')
   for (const node of def.nodes) {
+    if (node?.energy !== undefined) {
+      const x = node.energy
+      const m = x?.candidate
+      check(node.kind === 'agent' && x && ['routine','standard','complex'].includes(x.complexity) &&
+        ['balanced','planning','economy'].includes(x.preference) && (m === undefined ||
+          m && routable(m.agent) && typeof m.model === 'string' && m.model.trim() && m.model.length <= 1024 &&
+          !/[\r\n]/.test(m.model) && conversationText(m.model) === m.model))
+    }
     check(node && text(node.id) && /^[A-Za-z][A-Za-z0-9_-]{0,39}$/.test(node.id) &&
       Object.hasOwn(kinds, node.kind) && agent(node.agent) && texts(node.dependsOn) &&
       text(node.title) && text(node.goal) && text(node.context) && text(node.acceptance) &&
@@ -77,6 +85,8 @@ function checked(flow: Flow, projectId: number, id?: number): Flow {
   check(!flow.unavailable)
   check(id === undefined || flow.id === id)
   checkDefinition(flow.definition)
+  check(flow.requirementsUnavailable === undefined ||
+    flow.requirementsUnavailable === true && !flow.definition.nodes.some(n => n.energy))
   check(flow.budgetUnavailable === undefined || flow.budgetUnavailable === true && flow.projectBudget === undefined)
   if (flow.projectBudget !== undefined) check(checkedBudget(flow.projectBudget, projectId).limits)
   check(Array.isArray(flow.nodes) && flow.nodes.length === flow.definition.nodes.length &&
@@ -122,6 +132,8 @@ function checked(flow: Flow, projectId: number, id?: number): Flow {
         new Set(node.routes.map(r => r.agent)).size === node.routes.length)
       for (const r of node.routes) check(r && agents.includes(r.agent) && ['acp','app-server'].includes(r.protocol) &&
         [r.active, r.unknown, r.replies, r.failures].every(int) && r.replies + r.failures <= 32 &&
+        ((r.accepted === undefined && r.reviewed === undefined) || (r.accepted !== undefined && r.reviewed !== undefined &&
+          int(r.accepted) && int(r.reviewed) && r.accepted <= r.reviewed && r.reviewed <= r.replies)) &&
         (r.meanMs === null || int(r.meanMs)) && typeof r.preferred === 'boolean' && (r.blocked === null || text(r.blocked)))
     }
     if (node.rework !== undefined) check(Array.isArray(node.rework) && node.rework.every(r => text(r.source) &&
@@ -169,7 +181,16 @@ export async function propose(projectId: number, goal: string, review = false) {
 }
 
 export async function save(projectId: number, prior: Ref | null, definition: Definition) {
-  const flow = checked(await ask<Flow>(projectId, { op: 'save', prior, definition }), projectId, prior?.id)
+  const requirements = definition.nodes.flatMap(n => n.energy ? [{ nodeId: n.id, ...n.energy }] : [])
+  const nodes = definition.nodes.map(({ energy: _, ...n }) => n)
+  const flow = checked(await ask<Flow>(projectId, { op: 'save', prior, definition: { ...definition, nodes },
+    ...(requirements.length ? { requirements } : {}) }), projectId, prior?.id)
+  check(!flow.requirementsUnavailable && flow.definition.nodes.filter(n => n.energy).length === requirements.length &&
+    requirements.every(req => {
+      const row = flow.definition.nodes.find(n => n.id === req.nodeId)?.energy
+      return row?.complexity === req.complexity && row.preference === req.preference &&
+        row.candidate?.agent === req.candidate?.agent && row.candidate?.model === req.candidate?.model
+    }))
   check(flow.state === 'draft' && (!prior || flow.revision > prior.revision))
   return flow
 }

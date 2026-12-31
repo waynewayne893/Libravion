@@ -30,6 +30,10 @@ function Exercise() {
   const sessions = projectId === 1 ? test.spacePeers : []
   const panel: WorkflowPanelProps = {
     sessions, projectId,
+    energy: { projectId, slots: sessions.flatMap(s => s.target ? [{
+      agent: s.agent, ready: true, samples: [], models: [s.target.model], resume: null,
+      runtimeId: s.target.runtimeId, catalogEpoch: s.target.catalogEpoch, stoppable: 0,
+    }] : []) },
     onOpenSession: (agent, id) => setOpened(agent + '/' + id),
     onDispatch: async input => {
       const { binding } = resolveDispatch(projectId, input, sessions)

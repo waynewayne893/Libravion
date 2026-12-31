@@ -7,6 +7,8 @@ use std::collections::HashSet;
 use rusqlite::{params, Connection, OptionalExtension};
 
 pub(super) const ACCEPTED: &str = "人工验收 Agent 成果";
+pub(super) const DECLINED: &str = "人工驳回 Agent 成果";
+pub(super) const REVOKED: &str = "人工撤销批准";
 const INVALID: &str = "前置结果与原始记录不一致。请保留记录，核对来源后重新安排。";
 
 impl Flow {
