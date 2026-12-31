@@ -19,14 +19,276 @@
   --uni-demo-tint: var(--lr-color-brass);
 }
 
+/* The bar is one row: the space switcher on the left, the view switch
+   and the state of the space in the middle, the state of the surface and the
+   drawer on the right. */
 .universe-bar {
   display: flex;
-  align-items: flex-start;
-  gap: var(--lr-space-4);
-  flex-wrap: wrap;
-  padding: var(--lr-space-3) var(--lr-space-4);
+  align-items: center;
+  gap: var(--lr-space-3);
+  flex-wrap: nowrap;
+  height: 44px;
+  padding: 0 var(--lr-space-3);
   border-bottom: 1px solid var(--lr-border-subtle);
   background: var(--lr-surface-panel);
+}
+
+.universe-bar-center,
+.universe-bar-right {
+  display: flex;
+  align-items: center;
+  gap: var(--lr-space-2);
+  min-width: 0;
+}
+
+.universe-bar-center {
+  flex: 1;
+  justify-content: center;
+}
+
+.universe-bar-right {
+  justify-content: flex-end;
+}
+
+/* The switch between the two views. */
+.uni-segmented {
+  display: inline-flex;
+  padding: 2px;
+  gap: 2px;
+  border-radius: var(--lr-radius-md);
+  border: 1px solid var(--lr-border-subtle);
+  background: var(--lr-surface-inset);
+}
+
+.uni-segmented button {
+  padding: 2px 10px;
+  border-radius: var(--lr-radius-sm);
+  font-size: var(--lr-font-size-caption);
+  color: var(--lr-text-secondary);
+  white-space: nowrap;
+}
+
+.uni-segmented button[aria-pressed='true'] {
+  color: var(--lr-text-on-brand);
+  background: var(--lr-color-brand-blue);
+}
+
+/* The state of the space, in one short capsule. */
+.uni-status-capsule {
+  max-width: 340px;
+  padding: 2px var(--lr-space-3);
+  border-radius: 999px;
+  border: 1px solid var(--lr-border-subtle);
+  background: var(--lr-surface-inset);
+  color: var(--lr-text-secondary);
+  font-size: var(--lr-font-size-caption);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The space switcher and the list under it. */
+.uni-space-switcher {
+  position: relative;
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+.uni-space-trigger {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+  max-width: 220px;
+  padding: 2px var(--lr-space-2);
+  border-radius: var(--lr-radius-sm);
+  color: var(--lr-text-primary);
+  line-height: 1.25;
+}
+
+.uni-space-trigger:hover,
+.uni-space-trigger[aria-expanded='true'] {
+  background: var(--lr-surface-row-hover, var(--lr-surface-elevated));
+}
+
+.uni-space-current {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.uni-space-trigger small {
+  color: var(--lr-text-muted);
+  font-size: var(--lr-font-size-caption);
+  white-space: nowrap;
+}
+
+.uni-space-pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 40;
+  width: 320px;
+  max-height: 60vh;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--lr-space-1);
+  padding: var(--lr-space-2);
+  border-radius: var(--lr-radius-md);
+  border: 1px solid var(--lr-border-default);
+  background: var(--lr-surface-elevated, var(--lr-surface-panel));
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.34);
+}
+
+.uni-space-pop .uni-space-search {
+  width: 100%;
+  font: inherit;
+  color: var(--lr-text-primary);
+  padding: var(--lr-space-1) var(--lr-space-2);
+  border-radius: var(--lr-radius-sm);
+  border: 1px solid var(--lr-border-subtle);
+  background: var(--lr-surface-inset);
+  margin-bottom: var(--lr-space-1);
+}
+
+/* The canvas with the floating island under it. */
+.universe-stage {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+}
+
+/* The floating island. */
+.uni-dock {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: var(--lr-space-1);
+  padding: var(--lr-space-1);
+  border-radius: 999px;
+  border: 1px solid var(--lr-border-default);
+  background: color-mix(in srgb, var(--lr-surface-elevated, var(--lr-surface-panel)) 82%, transparent);
+  backdrop-filter: blur(14px) saturate(1.2);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.3);
+}
+
+.uni-dock .uni-button {
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.uni-dock-menu {
+  position: relative;
+}
+
+.uni-dock-pop {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 30;
+  min-width: 168px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--lr-space-1);
+  border-radius: var(--lr-radius-md);
+  border: 1px solid var(--lr-border-default);
+  background: var(--lr-surface-elevated, var(--lr-surface-panel));
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.34);
+}
+
+.uni-dock-pop.is-wide {
+  min-width: 260px;
+}
+
+.uni-dock-pop button {
+  display: flex;
+  align-items: center;
+  gap: var(--lr-space-2);
+  padding: var(--lr-space-1) var(--lr-space-2);
+  border-radius: var(--lr-radius-sm);
+  color: var(--lr-text-primary);
+  text-align: left;
+}
+
+.uni-dock-pop button:hover,
+.uni-dock-pop button:focus-visible {
+  background: var(--lr-surface-row-hover, var(--lr-surface-panel));
+}
+
+.uni-dock-pop button[aria-pressed='true'] {
+  background: var(--lr-color-brand-blue-soft);
+  color: var(--lr-color-brand-blue);
+}
+
+.uni-dock-pop strong {
+  font-weight: 600;
+}
+
+.uni-dock-pop small {
+  color: var(--lr-text-muted);
+  font-size: var(--lr-font-size-caption);
+  white-space: normal;
+}
+
+.uni-dock-pop.is-wide button {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+}
+
+/* The right side of the canvas is a drawer. */
+.universe-drawer {
+  position: relative;
+  flex: 0 0 360px;
+  max-width: 42vw;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+  border-left: 1px solid var(--lr-border-subtle);
+  background: var(--lr-surface-panel);
+}
+
+.universe-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--lr-space-2);
+  padding: var(--lr-space-2) var(--lr-space-3);
+  border-bottom: 1px solid var(--lr-border-subtle);
+  color: var(--lr-text-secondary);
+  font-size: var(--lr-font-size-caption);
+}
+
+/* What is not part of the selection steps back. */
+.uni-planet.is-dimmed,
+.uni-route.is-dimmed {
+  opacity: 0.32;
+  transition: opacity 180ms ease;
+}
+
+.universe.is-reduced-motion .uni-planet.is-dimmed,
+.universe.is-reduced-motion .uni-route.is-dimmed {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .uni-planet.is-dimmed,
+  .uni-route.is-dimmed {
+    transition: none;
+  }
 }
 
 .universe-spaces {
@@ -593,9 +855,24 @@
   background: var(--lr-surface-elevated);
 }
 
-.uni-planet:hover .uni-handle,
-.uni-planet.is-selected .uni-handle {
+.uni-planet:hover .uni-handle:not(.uni-handle-target),
+.uni-planet.is-selected .uni-handle:not(.uni-handle-target) {
   opacity: 1;
+}
+
+/* The target side of an anchor is there for the drop, not for the eye: it
+   only shows while a relation is being drawn. */
+.uni-handle-target {
+  opacity: 0;
+}
+
+.react-flow__handle.connectingto.uni-handle-target {
+  opacity: 1;
+}
+
+/* The run view observes the space: no anchor is shown there. */
+.uni-planet.is-observe .uni-handle {
+  opacity: 0;
 }
 
 /* A route ----------------------------------------------------------- */

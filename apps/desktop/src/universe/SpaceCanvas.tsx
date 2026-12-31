@@ -4,7 +4,7 @@
 // and connecting. The space stays the only source of truth, so every change
 // on the canvas is written back into the document.
 
-import { useCallback, useEffect, useRef, useState, type MouseEvent, type RefObject } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type RefObject } from 'react'
 import {
   Background,
   Controls,
@@ -22,6 +22,7 @@ import '@xyflow/react/dist/style.css'
 import { UniversePlanetNode, planetNodeData, type UniverseFlowNode } from './Planet'
 import { UniverseRouteEdge, UniverseRouteMarkers, routeEdgeData, type UniverseFlowEdge } from './Route'
 import { PLANET_SIZE } from './layout'
+import { hasSelection, relatedIds, routeAnchors } from './routing'
 import type { PlanetStatus, RouteKind, RouteStatus, Space, Viewport } from './model.ts'
 
 const nodeTypes = { universePlanet: UniversePlanetNode }
@@ -88,6 +89,13 @@ function CanvasInner({
 }: SpaceCanvasProps) {
   const [nodes, setNodes, onNodesChange] = useNodesState<UniverseFlowNode>([])
   const [edges, setEdges, onEdgesChange] = useEdgesState<UniverseFlowEdge>([])
+  // What the selection keeps lit. The set is a view calculation: it never
+  // reaches the space or the local store.
+  const dimming = hasSelection(selectedPlanetId, selectedRouteId)
+  const related = useMemo(
+    () => relatedIds(space, selectedPlanetId, selectedRouteId),
+    [space, selectedPlanetId, selectedRouteId],
+  )
   const flow = useReactFlow()
   const focusSeen = useRef(0)
   const canvasRef = useRef<HTMLDivElement>(null)
@@ -102,18 +110,20 @@ function CanvasInner({
       return space.planets.map((planet) => {
         const status = statuses[planet.id] ?? 'unlinked'
         const selected = planet.id === selectedPlanetId
+        const dimmed = dimming && !related.has(planet.id)
         const existing = byId.get(planet.id)
         if (existing) {
           const sameData =
             existing.data.planet === planet &&
             existing.data.status === status &&
-            existing.data.editable === editable
+            existing.data.editable === editable &&
+            existing.data.dimmed === dimmed
           const samePlace = existing.position.x === planet.x && existing.position.y === planet.y
           if (sameData && samePlace && existing.selected === selected) return existing
           return {
             ...existing,
             position: { x: planet.x, y: planet.y },
-            data: sameData ? existing.data : planetNodeData(planet, status, editable),
+            data: sameData ? existing.data : planetNodeData(planet, status, editable, dimmed),
             selected,
           }
         }
@@ -121,12 +131,12 @@ function CanvasInner({
           id: planet.id,
           type: 'universePlanet' as const,
           position: { x: planet.x, y: planet.y },
-          data: planetNodeData(planet, status, editable),
+          data: planetNodeData(planet, status, editable, dimmed),
           selected,
         }
       })
     })
-  }, [space.planets, statuses, selectedPlanetId, editable])
+  }, [space.planets, statuses, selectedPlanetId, editable, dimming, related])
 
   useEffect(() => {
     setEdges((current) => {
@@ -135,14 +145,32 @@ function CanvasInner({
         const status = routeStatuses[route.id] ?? 'planned'
         const label = route.label ?? ''
         const selected = route.id === selectedRouteId
+        const dimmed = dimming && !related.has(route.id)
+        // The relation takes the short way between the two instances: it
+        // leaves through the side that faces the other one, so it never
+        // crosses the name of an instance.
+        const source = space.planets.find(planet => planet.id === route.sourcePlanetId)
+        const target = space.planets.find(planet => planet.id === route.targetPlanetId)
+        const anchors = source && target ? routeAnchors(source, target) : null
+        // Every anchor carries both roles, so the edge names the side it
+        // leaves from and the side it enters through.
+        const sourceHandle = anchors ? anchors.source + '-source' : null
+        const targetHandle = anchors ? anchors.target + '-target' : null
         const existing = byId.get(route.id)
         if (existing) {
-          const sameData = existing.data?.route === route && existing.data?.status === status
-          if (sameData && existing.selected === selected) return existing
+          const sameData =
+            existing.data?.route === route &&
+            existing.data?.status === status &&
+            existing.data?.dimmed === dimmed
+          const sameHandles =
+            existing.sourceHandle === sourceHandle && existing.targetHandle === targetHandle
+          if (sameData && sameHandles && existing.selected === selected) return existing
           return {
             ...existing,
+            sourceHandle,
+            targetHandle,
             selected,
-            data: sameData ? existing.data : routeEdgeData(route, status, label),
+            data: sameData ? existing.data : routeEdgeData(route, status, label, dimmed),
           }
         }
         return {
@@ -150,12 +178,14 @@ function CanvasInner({
           type: 'universeRoute' as const,
           source: route.sourcePlanetId,
           target: route.targetPlanetId,
+          sourceHandle,
+          targetHandle,
           selected,
-          data: routeEdgeData(route, status, label),
+          data: routeEdgeData(route, status, label, dimmed),
         }
       })
     })
-  }, [space.routes, routeStatuses, selectedRouteId])
+  }, [space.routes, routeStatuses, selectedRouteId, dimming, related])
 
   const handleNodesChange = useCallback(
     (changes: NodeChangeset<UniverseFlowNode>) => {

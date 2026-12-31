@@ -19,6 +19,8 @@ export type UniversePlanetData = {
   // The run view shows the same instance without the handles that draw a
   // new relation.
   editable: boolean
+  // The instance is not part of the selection and steps back.
+  dimmed: boolean
 }
 
 export type UniverseFlowNode = Node<UniversePlanetData, 'universePlanet'>
@@ -27,6 +29,7 @@ export function planetNodeData(
   planet: Planet,
   status: PlanetStatus,
   editable = true,
+  dimmed = false,
 ): UniversePlanetData {
   return {
     planet,
@@ -34,14 +37,20 @@ export function planetNodeData(
     agentLabel: AGENT_DISPLAY_NAMES[planet.agent],
     roleLabel: planet.role ? roleNames[planet.role] : null,
     editable,
+    dimmed,
   }
 }
 
 export function UniversePlanetNode({ data, selected }: NodeProps<UniverseFlowNode>) {
-  const { planet, status, agentLabel, roleLabel, editable } = data
+  const { planet, status, agentLabel, roleLabel, editable, dimmed } = data
   return (
     <div
-      className={'uni-planet is-' + status + (selected ? ' is-selected' : '')}
+      className={
+        'uni-planet is-' + status +
+        (selected ? ' is-selected' : '') +
+        (dimmed ? ' is-dimmed' : '') +
+        (editable ? '' : ' is-observe')
+      }
       data-status={status}
       data-agent={planet.agent}
       data-planet={planet.id}
@@ -63,14 +72,46 @@ export function UniversePlanetNode({ data, selected }: NodeProps<UniverseFlowNod
           </span>
         </span>
         <span className="uni-planet-atmosphere" aria-hidden="true" />
-        {/* The handles sit inside the orb, so a route leaves the body itself
-            and not the label below it. */}
-{editable && (
-          <>
-            <Handle type="target" position={Position.Left} className="uni-handle" />
-            <Handle type="source" position={Position.Right} className="uni-handle" />
-          </>
-        )}
+        {/* Three anchors sit on the rim of the orb, so a relation leaves the
+            body itself and not the name below it. All four stay mounted in
+            the run view: only their appearance is hidden, so the ends of a
+            relation do not jump when the view changes. */}
+        <Handle
+          type="source"
+          position={Position.Top}
+          id="top-source"
+          className="uni-handle"
+        />
+        <Handle
+          type="target"
+          position={Position.Top}
+          id="top-target"
+          className="uni-handle uni-handle-target"
+        />
+        <Handle
+          type="source"
+          position={Position.Left}
+          id="left-source"
+          className="uni-handle"
+        />
+        <Handle
+          type="target"
+          position={Position.Left}
+          id="left-target"
+          className="uni-handle uni-handle-target"
+        />
+        <Handle
+          type="source"
+          position={Position.Right}
+          id="right-source"
+          className="uni-handle"
+        />
+        <Handle
+          type="target"
+          position={Position.Right}
+          id="right-target"
+          className="uni-handle uni-handle-target"
+        />
       </span>
       <span className="uni-planet-label">
         <strong>{planet.name}</strong>
@@ -81,6 +122,20 @@ export function UniversePlanetNode({ data, selected }: NodeProps<UniverseFlowNod
         <span className="uni-planet-status">{planetStatusLabels[status]}</span>
         <span className="uni-planet-goal">{planet.goal ?? ''}</span>
       </span>
+      {/* The fourth anchor belongs to the outer container, so it sits under
+          the name and the status instead of crossing them. */}
+      <Handle
+        type="source"
+        position={Position.Bottom}
+        id="bottom-source"
+        className="uni-handle"
+      />
+      <Handle
+        type="target"
+        position={Position.Bottom}
+        id="bottom-target"
+        className="uni-handle uni-handle-target"
+      />
     </div>
   )
 }
