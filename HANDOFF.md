@@ -1,5 +1,9 @@
 # Personal Stable 01 接续
 
+## Mac Personal First · 当前接续
+
+　　[操作、演练及待审批事项](docs/delivery/MAC-PERSONAL-FIRST.md)接续 PR #87 的 669。670 → 671 本机签名升级、671 → 670 回滚、故障恢复和 561 合成工作区引导均通过。671 为离线测试包。下一步由 Human 确认个人签发来源和首次切换窗口，实际操作按专项授权执行。Windows 保留公开 Beta 路径。
+
 ## PR #87 · 个人工作台与协作空间
 
 　　从 `c43393a` 接续的[桌面入口和联合回归](docs/delivery/UNIVERSE-IMPLEMENTATION-STATUS.md)已在独立工作树完成。只读映像内离线试用，保留稳定安装。下列历史授权不沿用。本轮无真实 Provider、远端写入或正式发布。

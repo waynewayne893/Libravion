@@ -417,6 +417,7 @@ test('Mac Personal names the offline source and provides no public channel switc
     const view = await mount(api, mode, mode === 'simple')
     assert.match(textOf(view.root), /Personal/)
     assert.doesNotMatch(textOf(view.root), /Stable|Preview/)
+    assert.equal((textOf(view.root).match(/检查更新/g) ?? []).length, 2) // One action and one hint per panel.
     await click(button(view.root, '检查更新'))
     assert.equal(calls.check.at(-1), 'personal')
     assert.deepEqual(calls.setChannel, [])

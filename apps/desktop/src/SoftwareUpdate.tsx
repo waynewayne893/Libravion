@@ -336,7 +336,6 @@ export function SoftwareUpdatePanel({ api, mode = 'diagnostics', macHost = false
           </button>
         </div>
         {personal && <small>将签名包投递至本机后，点击「检查更新」。</small>}
-        {personal && <small>请将签名包投递到本机后点击「检查更新」。</small>}
         {!signedReady && status && (
           <div className="software-update-banner is-warning" role="status">{macHost
             ? '此本机版本未配置受信任的更新来源，检查和安装已停用。更新时请先核对新安装映像的来源与校验值。'
@@ -408,8 +407,7 @@ export function SoftwareUpdatePanel({ api, mode = 'diagnostics', macHost = false
       {status?.warning && (
         <div className="software-update-banner is-warning" role="status">{status.warning}</div>
       )}
-      {personal && <small>请将签名包投递到本机后点击「检查更新」。</small>}
-        {!signedReady && status && (
+      {!signedReady && status && (
         <div className="software-update-banner is-warning" role="alert">
           此构建未配置更新签名公钥，已停用下载与安装。请使用带正式公钥的已签名发布版本。
         </div>
@@ -439,7 +437,7 @@ export function SoftwareUpdatePanel({ api, mode = 'diagnostics', macHost = false
         <div className="software-update-row">
           <div>
             <strong>更新通道</strong>
-            {personal ? <small>本机目录 · ~/Library/Application Support/com.libravion.desktop.personal/updater/personal</small> :
+            {personal ? <small>本机签名包目录 · ~/Library/Application Support/com.libravion.desktop.personal/updater/personal</small> :
               <small>Stable 只接收 X.Y.Z；Preview 接收 X.Y.Z-preview.N。切换通道不会自动降级。</small>}
           </div>
           {!personal && <div className="software-update-channels" role="group" aria-label="更新通道">
