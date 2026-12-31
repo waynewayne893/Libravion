@@ -17,88 +17,77 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/waynewayne893/Libravion/releases">Downloads</a> ·
+  <a href="#downloads">Downloads</a> ·
   <a href="docs/README.md">简体中文</a> ·
   <a href="docs/BUILD-AND-INSTALL.md">Build &amp; Install</a> ·
   <a href="CONTRIBUTING.md">Contributing</a> ·
   <a href="SECURITY.md">Security</a> ·
   <a href="GOVERNANCE.md">Governance</a> ·
   <a href="CHANGELOG.md">Changelog</a> ·
+  <a href="ACKNOWLEDGEMENTS.md">Acknowledgements</a> ·
   <a href="THIRD_PARTY_NOTICES.md">Third-Party Notices</a> ·
   <a href="LICENSE">License</a> ·
   <a href="https://github.com/waynewayne893/Libravion/issues/49">Development status</a> ·
   <a href="docs/architecture/master-blueprint.md">Architecture</a>
 </p>
 
-> **v0.2.0 Stable (Build 561) Released.** Libravion [v0.2.0](https://github.com/waynewayne893/Libravion/releases/tag/v0.2.0) (Build 561, commit `50ddda0d`) is now published for personal daily use; `main` carries the converged 0.2.0 source and Apache-2.0 governance materials. Held capabilities (autonomous orchestration, recursive delegation, unattended large-project execution, cross-device scheduling, `AUTH-B3`, `AUTH-B4-T1A`, interactive PTY) remain HOLD.
+> **Current Stable — v0.2.0 (Build 561), released 30 December 2026.** The official release is [v0.2.0](https://github.com/waynewayne893/Libravion/releases/tag/v0.2.0), built from source commit [`50ddda0d`](https://github.com/waynewayne893/Libravion/commit/50ddda0ddee72a77efccccec7395ec73d34000ba) and merged into `main` by [`928535b3`](https://github.com/waynewayne893/Libravion/commit/928535b31c3e4f9cf2ee58b48b807e19af81d012). Download the **macOS ARM64 DMG** or **Windows x64 portable ZIP** below. `main` now contains the 0.2.0 desktop source and the Apache-2.0 governance materials.
 
 ## What is Libravion?
 
-Libravion is a provider-independent desktop workbench for personal AI-assisted work. Instead of switching between separate agent applications, keep conversations, projects, selected context, local resources and reviews in one workspace while using each provider's supported native interfaces.
+Libravion is a desktop workbench for personal AI-assisted work across providers. It keeps conversations, projects, selected context, local resources and review records in one workspace while using each provider's supported native interfaces.
 
-It is designed for research and writing, learning, economic and financial modelling, data analysis, business exploration, creative work and software development. A simple question should need only a single conversation. A larger task can bring in another agent to continue or independently review the work, with the user choosing what context to share and when to approve the result.
+It is intended for research and writing, learning, economic and financial modelling, data analysis, business exploration, creative work and software development. A simple question can stay in a single conversation; provider accounts, model availability, billing and permissions remain with the respective provider.
 
-Libravion is not a model, a subscription reseller or an unrestricted autonomous agent platform. It is an independent client; provider accounts, model availability and billing remain with their respective providers.
+Libravion is not a model, a subscription reseller or an unrestricted autonomous agent platform. Stable 0.2.0 establishes the personal-workbench foundation. The advanced capabilities listed under [Stable scope and maturity](#stable-scope-and-maturity) are explicitly outside this release unless stated otherwise.
 
 ## Downloads
 
-| Platform | Latest public preview | Distribution |
+**Current Stable:** [Libravion v0.2.0 · Build 561](https://github.com/waynewayne893/Libravion/releases/tag/v0.2.0).
+
+| Platform | Official Stable artifact | Distribution and caveats |
 | --- | --- | --- |
-| macOS (Apple Silicon / ARM64) | [0.2.0-preview.12 · Build 440](https://github.com/waynewayne893/Libravion/releases/tag/v0.2.0-preview.12) | Signed [in-app update archive](https://github.com/waynewayne893/Libravion/releases/download/v0.2.0-preview.12/Libravion.app.tar.gz) for existing trusted Mac previews |
-| Windows (x64) | [0.2.0-preview.4](https://github.com/waynewayne893/Libravion/releases/tag/v0.2.0-preview.4) | [Download Windows installer](https://github.com/waynewayne893/Libravion/releases/download/v0.2.0-preview.4/Libravion_0.2.0-preview.4_x64-setup.exe) (NSIS; WebView2 required) |
+| macOS Apple Silicon (ARM64) | [Libravion-macOS-arm64.dmg](https://github.com/waynewayne893/Libravion/releases/download/v0.2.0/Libravion-macOS-arm64.dmg) | First-install disk image. **Ad-hoc signed only; not Apple Developer ID signed or notarized.** Keep Gatekeeper and SIP enabled. |
+| Windows x64 | [Libravion-0.2.0-windows-x64-portable.zip](https://github.com/waynewayne893/Libravion/releases/download/v0.2.0/Libravion-0.2.0-windows-x64-portable.zip) | Portable ZIP; extract it to a new writable folder and run `Libravion.exe`. WebView2 Evergreen Runtime is required. **No Authenticode signature is provided.** |
 
-**Windows:** run the setup executable and open Libravion. The signed updater uses the Preview channel; Windows Authenticode signing is not provided by this preview.
+The release also carries `Libravion.app.tar.gz`, `Libravion.app.tar.gz.sig` and `latest.json` for existing trusted macOS installations on the **Stable** update path. Those updater files are not a first-install DMG. New macOS installations should use the DMG above. Intel Mac and Linux are not published desktop targets for this release.
 
-**macOS:** existing trusted installations can use Settings → Software Update → Check for updates → Update and restart. An actual update from Preview.10 to Preview.12 has been [verified](https://github.com/waynewayne893/Libravion/issues/49#issuecomment-8178266440). Preview.12 distributes an updater archive, **not a public first-install DMG**. A first-time installer and Developer ID notarization remain outstanding. Do not bypass Gatekeeper or manually replace an active installation. Intel Mac and Linux are not currently published desktop targets.
+Verify each downloaded file against [SHA256SUMS.txt](https://github.com/waynewayne893/Libravion/releases/download/v0.2.0/SHA256SUMS.txt) before opening it; the [Build & Install guide](docs/BUILD-AND-INSTALL.md) gives the exact commands and explains the manifest's internal `EXECUTABLE_SHA256` entry. Do not disable Gatekeeper, SIP, SmartScreen or other system protections to work around a signature warning. Do not use third-party mirrors.
 
-See the release pages for checksums, signatures and version-specific constraints. Updaters are designed to verify the package and protect active work; unresolved runtime state can block an update. Recovery and preservation of nonempty histories still need broader live verification. The two platforms do not yet have feature or release parity.
+Some published packages retain legacy wording such as “Portable Preview” or “local preview” in bundled notes. Their canonical release identity is the `v0.2.0` tag, Build 561, and this Release's assets and checksums; those legacy labels do not define a new Stable channel or artifact type.
 
-## Workbench preview
+## Release identity and public evidence
 
-The Meridian Atelier interface brings together a conversation composer, projects, activity, accounts and review tools.
-
-<p align="center">
-  <img src="https://raw.githubusercontent.com/waynewayne893/Libravion/ab6aa0d5ef16d78880b8f60f3798a8ebc6aa1e5c/docs/delivery/evidence/meridian-visual/alpha-final-native-home-1440x900-dark.png" alt="Libravion's rendered home and conversation composer in the macOS WebKit visual test host" width="100%">
-</p>
-
-*Product UI captured from the combined Alpha's WKWebView visual test host with synthetic data. These are screenshots of implemented interface components, not design mockups, live agent executions or screenshots of the installed Build 440.*
-
-<details>
-<summary>Project workspace and workflow interface</summary>
-
-<img src="https://raw.githubusercontent.com/waynewayne893/Libravion/ab6aa0d5ef16d78880b8f60f3798a8ebc6aa1e5c/docs/delivery/evidence/meridian-visual/alpha-final-workflow-library-1440x900.png" alt="Project workspace and workflow library rendered in the macOS WebKit test host" width="100%">
-
-*Visual test fixture, not a completed live workflow. [Screenshot provenance](https://github.com/waynewayne893/Libravion/blob/ab6aa0d5ef16d78880b8f60f3798a8ebc6aa1e5c/docs/delivery/evidence/meridian-visual/alpha-integration.json). Installed-app screenshots will be added after a privacy-reviewed product capture.*
-
-</details>
-
-## Agent integrations
-
-There are five product entries in the public Mac preview. Their capabilities differ by provider, platform, login and verified permissions; an installed CLI or visible model catalog is not proof that a conversation can be sent.
-
-| Agent | Current Mac preview evidence |
+| Check | Verified record |
 | --- | --- |
-| Codex | Native App Server; account and quota read, model selection and one actual GUI conversation validated in Build 440. Broader multi-turn, reconnect and recovery validation continues. |
-| Antigravity | ACP, official CLI discovery and usage reporting exercised. A controlled native Codex → Antigravity test completed; the installed-app connection attempt failed and left an unresolved runtime state; safe recovery and real GUI handoff remain on hold. |
-| DeepSeek Harness | Adapter and account/runtime routes exist. Mac live chat and billing verification remain pending. |
-| MiniMax Code | Adapter and local runtime discovery; Mac live chat, account/billing admission and recovery remain pending. |
-| Grok Build | One unified product entry backed by the verified legacy `cursor-agent` runtime where supported. Actual authentication remains with that backend; no separate Cursor product entry or independently verified Grok subscription is claimed. Live sending remains gated. |
+| Stable release | [v0.2.0](https://github.com/waynewayne893/Libravion/releases/tag/v0.2.0), published 30 December 2026; not a draft or pre-release |
+| Tag and source | `v0.2.0` resolves to commit [`50ddda0ddee72a77efccccec7395ec73d34000ba`](https://github.com/waynewayne893/Libravion/commit/50ddda0ddee72a77efccccec7395ec73d34000ba), tree `4988c757b8d816c31db967efb3522af67cc32731` |
+| Build | **561**; matches the release metadata, the macOS bundle's `CFBundleVersion`, and the history count of the release commit |
+| Integration | The release commit is merged into `main` by [`928535b31c3e4f9cf2ee58b48b807e19af81d012`](https://github.com/waynewayne893/Libravion/commit/928535b31c3e4f9cf2ee58b48b807e19af81d012) |
+| CI | [Personal desktop run 52703196792](https://github.com/waynewayne893/Libravion/actions/runs/52703196792) completed successfully on both `macos-26` and `windows-2025` |
+| License and notices | [Apache License 2.0](LICENSE) and [NOTICE](NOTICE) are attached to the Release and included in the macOS DMG and Windows portable ZIP with the third-party notices |
+| Artifact identity | The DMG contains Libravion `0.2.0` (Build 561), ARM64, ad-hoc signed. The Windows ZIP contains `BUILD-MANIFEST.json` with release version `0.2.0`, `sourceCommit` `50ddda0…`, and `distribution: portable` |
 
-See the [actual GUI acceptance record](https://github.com/waynewayne893/Libravion/issues/49#issuecomment-8179789045) and [product readiness matrix](https://github.com/waynewayne893/Libravion/blob/ab6aa0d5ef16d78880b8f60f3798a8ebc6aa1e5c/docs/delivery/PRODUCT-READINESS.md) for scope and evidence. Earlier provider-specific records reflect their own build and platform. No separate Cursor entry is intended in the current product.
+The release tag and its published assets are the source of truth for Stable. Later documentation or development commits on `main` do not silently change what was published as `v0.2.0`.
 
-## Capabilities and maturity
+## Stable scope and maturity
 
-| Area | What exists, and what is still being validated |
-| --- | --- |
-| Conversations & projects | Preview workbench with independent and project sessions, history, search, local persistence and folder binding. Full history restoration and cross-platform parity remain under validation. |
-| Agent & account center | Unified provider selection, native discovery, model/effort, account and quota reporting where supported. Native login and entitlement are provider-specific. Unknown values are not treated as available. |
-| Activity & execution | Streaming response and execution-event projections, background activity, cancellation and recovery controls. Live reliability across providers is still an acceptance priority. |
-| Project resources | Selected project context, local Skill discovery and MCP declarations; scoped Git/GitHub references. Live Skill invocation and arbitrary MCP tool execution are not generally available or validated. |
-| Human-led collaboration | Workflow planning, task ownership, explicit context handoff, approvals and evidence views are implemented in the Alpha line. A native two-provider test is evidence for the integration path, not a full GUI acceptance. |
-| Engineering tools | Git status/diff, worktree and controlled engineering infrastructure exist in development. General file writes, command execution and Human terminal (PTY) remain restricted; opening a folder is not permission to modify it. |
-| Installation & recovery | Public previews with signed updater packages for both platforms, a real Mac in-app update and tested migration/recovery paths. First-install macOS distribution and broader real-device recovery are still pending. |
+Stable 0.2.0 is a personal workbench release, not a claim that every surface, provider or future workflow is generally available. Its published scope includes:
 
-Libravion aims to keep ordinary conversations straightforward while making consequential operations explicit. It does not imply that every visible control can perform a live action yet.
+- **Personal workspace:** conversations and projects, local persistence, session search and Markdown/KaTeX reading surfaces, together with selected project context and read-only evidence views.
+- **Provider account surface:** locally observed provider installation, sign-in, model, plan and quota information, with actions limited by the permissions actually verified for that provider and platform. No provider CLI, account or credential is bundled.
+- **Reviewable output:** code and diff presentation, explicit handoff and review records, and artifact/SBOM transparency for the release itself. A visible review surface is not proof that an action or external connection is enabled.
+- **Source and licensing:** the desktop source tree, locked dependencies, reproducible verification commands, Apache-2.0 licensing and bundled third-party notices are public.
+
+**Not part of this Stable release:**
+
+- Advanced autonomous orchestration, recursive delegation, unattended large-project execution and cross-device scheduling remain **HOLD**.
+- `AUTH-B3` remains **REJECTED**, `AUTH-B4-T1A` remains **HOLD**, `REVIEWED_HUMAN_PTY` is `false`, and the declared capability permissions remain empty.
+- **Universe 2.5D** is a separate development line and is not an implemented or accepted feature of v0.2.0.
+- No **Mac Personal** update channel is part of Stable; the macOS download and update path documented here is Stable only.
+- Unaccepted **Multi-Agent** capabilities, workflow prototypes and later development-line improvements are not advertised as current Stable functionality.
+
+Provider availability remains conditional on the installed native client, platform, account, entitlement and verified permissions. An advertised product entry is not a promise of a live connection. The Windows portable ZIP's bundled README names Codex, DeepSeek Harness and Antigravity as eligible local clients for that package and states that MiniMax Code and Cursor/Grok Build are not included or production-enabled by that ZIP. Historical Alpha acceptance results do not override this Stable boundary.
 
 ## Architecture
 
@@ -113,6 +102,8 @@ flowchart TD
     G --> H
 ```
 
+The diagram describes the product's design direction, not the delivery status of every component.
+
 - **Desktop-first:** one native workspace, with local or cloud execution chosen to fit the task. No dedicated Libravion server is required for the initial product.
 - **Provider-independent:** use native interfaces and preserve actual capability, account and billing differences rather than introduce a model gateway.
 - **Human-led:** share selected context, approve consequential actions, and review outcomes. Unknown results require reconciliation rather than automatic replay.
@@ -120,56 +111,43 @@ flowchart TD
 
 The implementation uses Tauri 2, Rust, React 19, TypeScript, Vite, SQLite/rusqlite and Lucide icons. Native provider protocols include Codex App Server and Agent Client Protocol (ACP); Model Context Protocol (MCP) is used for scoped integration work. Read the [architecture blueprint](docs/architecture/master-blueprint.md), [technology provenance](docs/architecture/technology-provenance.md) and [third-party notices](THIRD_PARTY_NOTICES.md).
 
-## Roadmap
-
-- **Alpha (current):** make the five-entry personal workbench reliable for daily use: native connections, conversations, projects, selected resources, human-led handoff and review, persistence, cancellation, recovery and signed updates. Fix shared reliability issues before expanding scope.
-- **Beta (planned):** broaden supported providers and improve the daily-use collaboration and resource experience based on real use.
-- **Longer term:** explore richer autonomous coordination, task delegation and distributed execution. These are not current release requirements; the separate [Agent System research](https://github.com/waynewayne893/Libravion/pull/56) is not integrated into the product.
-- **Stable:** sustained real-device use, trustworthy installation/update and recovery, and explicit product acceptance. No release date is promised.
-
-### Engineering status (2026-12-29)
-
-The default branch is the public documentation baseline. The latest public previews remain macOS ARM64 `0.2.0-preview.12` (Build 440, [PR #64](https://github.com/waynewayne893/Libravion/pull/64), [native CI](https://github.com/waynewayne893/Libravion/actions/runs/52454349251), [signed build](https://github.com/waynewayne893/Libravion/actions/runs/52454312125)) and Windows x64 `0.2.0-preview.4`.
-
-Current `0.2.0` release candidate integration is in draft [PR #74](https://github.com/waynewayne893/Libravion/pull/74) (`integration/final-personal-release`, HEAD `94a86ce7`, based on Build 558 / `1f31bcb0`), which consolidates the personal workbench reliability, five-Agent, UI/UX, and verified open-source integration tracks. Earlier [PR #65](https://github.com/waynewayne893/Libravion/pull/65) (Build 487 / Preview.14) is **closed and superseded**; [Preview.13 / Build 458](https://github.com/waynewayne893/Libravion/pull/66) and Builds 470 and 471 remain unpublished or withdrawn. On PR #74 (`94a86ce7`), `Native desktop on windows-2025` CI passed ([job 163056773460](https://github.com/waynewayne893/Libravion/actions/runs/52687722056/job/163056773460)) and `Native desktop on macos-26` CI is in progress ([job 163056773231](https://github.com/waynewayne893/Libravion/actions/runs/52687722056/job/163056773231)). **PR #74 (`0.2.0`) is unmerged and unpublished** — it has not been merged to `main`, published as a Release, or recommended for general download yet, pending CI completion, independent acceptance, and maintainer release approval. Open-source governance preparation is tracked separately in draft [PR #76](https://github.com/waynewayne893/Libravion/pull/76). Follow [Issue #49](https://github.com/waynewayne893/Libravion/issues/49) for current scope and status. CI and synthetic tests do not establish live provider or daily-use acceptance.
-
-<details>
-<summary>Historical v0.2 design concept</summary>
-
-These are early mockups, kept for design history rather than used as screenshots of the product.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/preview/workspace-dark.png">
-  <img src="docs/assets/preview/workspace-light.png" alt="Historical v0.2 workspace concept (mock data)">
-</picture>
-
-[Light concept](docs/assets/preview/workspace-light.png) · [Dark concept](docs/assets/preview/workspace-dark.png)
-
-</details>
-
 ## Build from source
 
-The public default branch contains documentation, not the desktop source checkout. To reproduce the published Mac preview, check out its exact release tag:
+Both the `v0.2.0` tag and the current `main` branch contain the desktop source. To reproduce the Stable source exactly, check out the release tag:
 
 ```sh
-git clone --branch v0.2.0-preview.12 https://github.com/waynewayne893/Libravion.git
+git clone --branch v0.2.0 https://github.com/waynewayne893/Libravion.git
 cd Libravion
 npm ci --ignore-scripts --no-audit --no-fund
 npm run typecheck
-npm test
 npm run build
-cargo build --release --locked --manifest-path apps/desktop/src-tauri/Cargo.toml
+npm test
+cargo build --locked --release --bin Libravion --manifest-path apps/desktop/src-tauri/Cargo.toml
 ```
 
-Use Node.js 24/npm and Rust, with the native platform toolchain: Apple Silicon and Xcode command-line tools on Mac; MSVC x64, Windows SDK and WebView2 on Windows. For the currently published Windows installer source, check out `v0.2.0-preview.4` instead. See the fixed [desktop build notes](https://github.com/waynewayne893/Libravion/blob/ab6aa0d5ef16d78880b8f60f3798a8ebc6aa1e5c/apps/desktop/README.md) and [native host notes](https://github.com/waynewayne893/Libravion/blob/ab6aa0d5ef16d78880b8f60f3798a8ebc6aa1e5c/apps/desktop/src-tauri/README.md) (the latter includes historical Windows-specific details). Local builds are not signed public updates. Prefer CI's version-specific packaging workflow for distributable artifacts.
+Use Node.js 24.x/npm, a stable Rust toolchain and the native platform toolchain: Apple Silicon with Xcode Command Line Tools on macOS, or MSVC x64, Windows SDK and WebView2 on Windows. Local builds are not signed public distributions. See [docs/BUILD-AND-INSTALL.md](docs/BUILD-AND-INSTALL.md) for the full Rust test, compliance, checksum and installation procedure.
+
+## Visual evidence and screenshot provenance
+
+This page no longer presents the earlier Alpha-line WKWebView fixture captures as Stable screenshots. Those files came from a synthetic visual-test host associated with the [Alpha integration evidence](docs/delivery/evidence/meridian-visual/alpha-integration.json) (label `libravion-alpha-final-visual-001`, Build 332, not Build 561), even though later web pages referenced copies of those files at commit `ab6aa0d`. They contain synthetic fixtures and historical implementation states, not a capture of the installed Stable package or proof of live provider execution.
+
+The historical files remain in the repository for provenance review, including the [home fixture](docs/delivery/evidence/meridian-visual/alpha-final-native-home-1440x900-dark.png) and [workflow fixture](docs/delivery/evidence/meridian-visual/alpha-final-workflow-library-1440x900.png). The v0.2 design records under `docs/assets/preview/workspace-*.png` are mockups, not product screenshots. No packaged-app screenshot is claimed here until a privacy-reviewed Stable capture is available.
 
 ## Contributing & license
 
-- Read [CONTRIBUTING.md](CONTRIBUTING.md), [GOVERNANCE.md](GOVERNANCE.md), [CHANGELOG.md](CHANGELOG.md), and [docs/BUILD-AND-INSTALL.md](docs/BUILD-AND-INSTALL.md) before opening a Pull Request.
+- Read [CONTRIBUTING.md](CONTRIBUTING.md), [GOVERNANCE.md](GOVERNANCE.md), [CHANGELOG.md](CHANGELOG.md), and [docs/BUILD-AND-INSTALL.md](docs/BUILD-AND-INSTALL.md) before opening a Pull Request. Branch from `main`; do not base new work on the retired preview or release-candidate instructions.
 - Discuss proposals or reproducible issues in [Issues](https://github.com/waynewayne893/Libravion/issues) first; include OS, build/commit, expected and actual behavior, and sanitized evidence.
 - Follow [engineering rules](AGENTS.md) and the appropriate [issue template](https://github.com/waynewayne893/Libravion/issues/new/choose) (including the internal [task template](.github/ISSUE_TEMPLATE/engineering-task.md)). Use a focused branch and PR with regression evidence. Do not expose credentials, private histories or personal data.
 - Report security concerns privately following [SECURITY.md](SECURITY.md) before public disclosure; do not post exploit details in general issues.
-- Libravion is licensed under the **[Apache License, Version 2.0](LICENSE)** (`Copyright 2026 Brant Wayne (waynewayne893) and Libravion Contributors`; see [NOTICE](NOTICE)). Written confirmation of historical contributions is tracked in parallel in [Issue #75](https://github.com/waynewayne893/Libravion/issues/75).
+- Libravion is licensed under the **[Apache License, Version 2.0](LICENSE)** (`Copyright 2026 Brant Wayne (waynewayne893) and Libravion Contributors`; see [NOTICE](NOTICE)).
+
+**Historical contribution records (written and public in [Issue #75](https://github.com/waynewayne893/Libravion/issues/75)):**
+
+- [`@kody1126`'s own confirmation](https://github.com/waynewayne893/Libravion/issues/75#issuecomment-8223549802), posted from their authenticated GitHub account on 30 December 2026, authorizes their contributions to Libravion — for which they have the necessary rights — to be licensed and distributed under Apache-2.0.
+- [The maintainer's attribution record](https://github.com/waynewayne893/Libravion/issues/75#issuecomment-8216024639), also dated 30 December 2026, confirms that the four generic `Libravion Contributor` commits [`f3b0ebc`](https://github.com/waynewayne893/Libravion/commit/f3b0ebc2f941434b42ab4c01d8a7e4e998cfd990), [`14c1a29`](https://github.com/waynewayne893/Libravion/commit/14c1a298dda995436fd87c9bf46012ad1caf5cfd), [`b9df179`](https://github.com/waynewayne893/Libravion/commit/b9df17984244661440ef192404bb9733f16d0f37) and [`3b072d4`](https://github.com/waynewayne893/Libravion/commit/3b072d4062d9a00b3b5494138dd8b208f64146e2) were generated by his locally run AI-assisted coding agent under his authorization, pushed through his maintainer account, involve no third-party human contributor, and are licensed under Apache-2.0.
+
+The opening post of Issue #75 is an earlier status snapshot; the links above are the later completed records. See [Acknowledgements](ACKNOWLEDGEMENTS.md) for contributor attribution and [Governance](GOVERNANCE.md) for how these records are handled.
+
 - Original Libravion icons and brand marks are maintainer-confirmed original assets; trademark and brand use are outside Apache-2.0 (Section 6). Third-party components retain their respective original licenses; see [third-party notices](THIRD_PARTY_NOTICES.md) and [Acknowledgements](ACKNOWLEDGEMENTS.md).
 
 ## Acknowledgements
@@ -178,4 +156,4 @@ Libravion gratefully acknowledges [Orca](https://github.com/stablyai/orca), deve
 
 Thanks to the project contributors, including [@kody1126](https://github.com/kody1126), and the Tauri, Rust, React, SQLite, Lucide/Feather, Codex, ACP and MCP communities. Attribution does not imply vendor endorsement or license clearance.
 
-[中文文档与历史索引](docs/README.md) · [Design archive](docs/design/README.md) · [Engineering handoff](HANDOFF.md) · [Technology provenance](docs/architecture/technology-provenance.md)
+[中文文档与历史索引](docs/README.md) · [Design archive](docs/design/README.md) · [Technology provenance](docs/architecture/technology-provenance.md) · [Changelog](CHANGELOG.md)
