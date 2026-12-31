@@ -1,0 +1,387 @@
+{
+  "groups": 12,
+  "trials": [
+    {
+      "version": "P0",
+      "source": "eec682757e2f03bd8db85f23a1c63a4a7988f270",
+      "group": 1,
+      "order": 1,
+      "openMs": 138,
+      "findMs": 35,
+      "activeMs": 173,
+      "findCpuMs": 41.691
+    },
+    {
+      "version": "P0",
+      "source": "eec682757e2f03bd8db85f23a1c63a4a7988f270",
+      "group": 2,
+      "order": 1,
+      "openMs": 142,
+      "findMs": 38,
+      "activeMs": 180,
+      "findCpuMs": 43.788
+    },
+    {
+      "version": "P0",
+      "source": "eec682757e2f03bd8db85f23a1c63a4a7988f270",
+      "group": 3,
+      "order": 2,
+      "openMs": 144,
+      "findMs": 37,
+      "activeMs": 181,
+      "findCpuMs": 43.918
+    },
+    {
+      "version": "P0",
+      "source": "eec682757e2f03bd8db85f23a1c63a4a7988f270",
+      "group": 4,
+      "order": 3,
+      "openMs": 144,
+      "findMs": 38,
+      "activeMs": 182,
+      "findCpuMs": 43.171
+    },
+    {
+      "version": "P0",
+      "source": "eec682757e2f03bd8db85f23a1c63a4a7988f270",
+      "group": 5,
+      "order": 2,
+      "openMs": 137,
+      "findMs": 37,
+      "activeMs": 174,
+      "findCpuMs": 44.928
+    },
+    {
+      "version": "P0",
+      "source": "eec682757e2f03bd8db85f23a1c63a4a7988f270",
+      "group": 6,
+      "order": 3,
+      "openMs": 133,
+      "findMs": 37,
+      "activeMs": 170,
+      "findCpuMs": 43.176
+    },
+    {
+      "version": "P0",
+      "source": "eec682757e2f03bd8db85f23a1c63a4a7988f270",
+      "group": 7,
+      "order": 3,
+      "openMs": 144,
+      "findMs": 36,
+      "activeMs": 180,
+      "findCpuMs": 43.428
+    },
+    {
+      "version": "P0",
+      "source": "eec682757e2f03bd8db85f23a1c63a4a7988f270",
+      "group": 8,
+      "order": 2,
+      "openMs": 131,
+      "findMs": 33,
+      "activeMs": 164,
+      "findCpuMs": 39.801
+    },
+    {
+      "version": "P0",
+      "source": "eec682757e2f03bd8db85f23a1c63a4a7988f270",
+      "group": 9,
+      "order": 3,
+      "openMs": 132,
+      "findMs": 38,
+      "activeMs": 170,
+      "findCpuMs": 44.387
+    },
+    {
+      "version": "P0",
+      "source": "eec682757e2f03bd8db85f23a1c63a4a7988f270",
+      "group": 10,
+      "order": 2,
+      "openMs": 125,
+      "findMs": 37,
+      "activeMs": 162,
+      "findCpuMs": 44.468
+    },
+    {
+      "version": "P0",
+      "source": "eec682757e2f03bd8db85f23a1c63a4a7988f270",
+      "group": 11,
+      "order": 1,
+      "openMs": 131,
+      "findMs": 43,
+      "activeMs": 174,
+      "findCpuMs": 52.17
+    },
+    {
+      "version": "P0",
+      "source": "eec682757e2f03bd8db85f23a1c63a4a7988f270",
+      "group": 12,
+      "order": 1,
+      "openMs": 140,
+      "findMs": 37,
+      "activeMs": 177,
+      "findCpuMs": 42.594
+    },
+    {
+      "version": "P1",
+      "source": "bdeb4406759ca678257cbe13e1aa1ecc02c24e2a",
+      "group": 1,
+      "order": 2,
+      "openMs": 47,
+      "findMs": 54,
+      "activeMs": 101,
+      "findCpuMs": 109.328
+    },
+    {
+      "version": "P1",
+      "source": "bdeb4406759ca678257cbe13e1aa1ecc02c24e2a",
+      "group": 2,
+      "order": 3,
+      "openMs": 64,
+      "findMs": 57,
+      "activeMs": 121,
+      "findCpuMs": 106.324
+    },
+    {
+      "version": "P1",
+      "source": "bdeb4406759ca678257cbe13e1aa1ecc02c24e2a",
+      "group": 3,
+      "order": 1,
+      "openMs": 40,
+      "findMs": 60,
+      "activeMs": 100,
+      "findCpuMs": 99.982
+    },
+    {
+      "version": "P1",
+      "source": "bdeb4406759ca678257cbe13e1aa1ecc02c24e2a",
+      "group": 4,
+      "order": 1,
+      "openMs": 64,
+      "findMs": 58,
+      "activeMs": 122,
+      "findCpuMs": 111.787
+    },
+    {
+      "version": "P1",
+      "source": "bdeb4406759ca678257cbe13e1aa1ecc02c24e2a",
+      "group": 5,
+      "order": 3,
+      "openMs": 63,
+      "findMs": 61,
+      "activeMs": 124,
+      "findCpuMs": 107.998
+    },
+    {
+      "version": "P1",
+      "source": "bdeb4406759ca678257cbe13e1aa1ecc02c24e2a",
+      "group": 6,
+      "order": 2,
+      "openMs": 38,
+      "findMs": 42,
+      "activeMs": 80,
+      "findCpuMs": 85.414
+    },
+    {
+      "version": "P1",
+      "source": "bdeb4406759ca678257cbe13e1aa1ecc02c24e2a",
+      "group": 7,
+      "order": 2,
+      "openMs": 63,
+      "findMs": 61,
+      "activeMs": 124,
+      "findCpuMs": 107.829
+    },
+    {
+      "version": "P1",
+      "source": "bdeb4406759ca678257cbe13e1aa1ecc02c24e2a",
+      "group": 8,
+      "order": 3,
+      "openMs": 65,
+      "findMs": 57,
+      "activeMs": 122,
+      "findCpuMs": 84.502
+    },
+    {
+      "version": "P1",
+      "source": "bdeb4406759ca678257cbe13e1aa1ecc02c24e2a",
+      "group": 9,
+      "order": 1,
+      "openMs": 41,
+      "findMs": 54,
+      "activeMs": 95,
+      "findCpuMs": 94.857
+    },
+    {
+      "version": "P1",
+      "source": "bdeb4406759ca678257cbe13e1aa1ecc02c24e2a",
+      "group": 10,
+      "order": 1,
+      "openMs": 46,
+      "findMs": 53,
+      "activeMs": 99,
+      "findCpuMs": 101.244
+    },
+    {
+      "version": "P1",
+      "source": "bdeb4406759ca678257cbe13e1aa1ecc02c24e2a",
+      "group": 11,
+      "order": 3,
+      "openMs": 45,
+      "findMs": 90,
+      "activeMs": 135,
+      "findCpuMs": 148.877
+    },
+    {
+      "version": "P1",
+      "source": "bdeb4406759ca678257cbe13e1aa1ecc02c24e2a",
+      "group": 12,
+      "order": 2,
+      "openMs": 49,
+      "findMs": 60,
+      "activeMs": 109,
+      "findCpuMs": 92.249
+    },
+    {
+      "version": "P2",
+      "source": "6febcb3a7dfdb79bfa02986d543c14b6f67bbe8c",
+      "group": 1,
+      "order": 3,
+      "openMs": 52,
+      "findMs": 47,
+      "activeMs": 99,
+      "findCpuMs": 73.764
+    },
+    {
+      "version": "P2",
+      "source": "6febcb3a7dfdb79bfa02986d543c14b6f67bbe8c",
+      "group": 2,
+      "order": 2,
+      "openMs": 62,
+      "findMs": 53,
+      "activeMs": 115,
+      "findCpuMs": 71.075
+    },
+    {
+      "version": "P2",
+      "source": "6febcb3a7dfdb79bfa02986d543c14b6f67bbe8c",
+      "group": 3,
+      "order": 3,
+      "openMs": 63,
+      "findMs": 44,
+      "activeMs": 107,
+      "findCpuMs": 71.4
+    },
+    {
+      "version": "P2",
+      "source": "6febcb3a7dfdb79bfa02986d543c14b6f67bbe8c",
+      "group": 4,
+      "order": 2,
+      "openMs": 61,
+      "findMs": 43,
+      "activeMs": 104,
+      "findCpuMs": 74.197
+    },
+    {
+      "version": "P2",
+      "source": "6febcb3a7dfdb79bfa02986d543c14b6f67bbe8c",
+      "group": 5,
+      "order": 1,
+      "openMs": 62,
+      "findMs": 46,
+      "activeMs": 108,
+      "findCpuMs": 76.625
+    },
+    {
+      "version": "P2",
+      "source": "6febcb3a7dfdb79bfa02986d543c14b6f67bbe8c",
+      "group": 6,
+      "order": 1,
+      "openMs": 49,
+      "findMs": 47,
+      "activeMs": 96,
+      "findCpuMs": 55.461
+    },
+    {
+      "version": "P2",
+      "source": "6febcb3a7dfdb79bfa02986d543c14b6f67bbe8c",
+      "group": 7,
+      "order": 1,
+      "openMs": 62,
+      "findMs": 46,
+      "activeMs": 108,
+      "findCpuMs": 70.308
+    },
+    {
+      "version": "P2",
+      "source": "6febcb3a7dfdb79bfa02986d543c14b6f67bbe8c",
+      "group": 8,
+      "order": 1,
+      "openMs": 37,
+      "findMs": 37,
+      "activeMs": 74,
+      "findCpuMs": 54.425
+    },
+    {
+      "version": "P2",
+      "source": "6febcb3a7dfdb79bfa02986d543c14b6f67bbe8c",
+      "group": 9,
+      "order": 2,
+      "openMs": 62,
+      "findMs": 52,
+      "activeMs": 114,
+      "findCpuMs": 73.501
+    },
+    {
+      "version": "P2",
+      "source": "6febcb3a7dfdb79bfa02986d543c14b6f67bbe8c",
+      "group": 10,
+      "order": 3,
+      "openMs": 62,
+      "findMs": 52,
+      "activeMs": 114,
+      "findCpuMs": 79.198
+    },
+    {
+      "version": "P2",
+      "source": "6febcb3a7dfdb79bfa02986d543c14b6f67bbe8c",
+      "group": 11,
+      "order": 2,
+      "openMs": 49,
+      "findMs": 46,
+      "activeMs": 95,
+      "findCpuMs": 78.851
+    },
+    {
+      "version": "P2",
+      "source": "6febcb3a7dfdb79bfa02986d543c14b6f67bbe8c",
+      "group": 12,
+      "order": 3,
+      "openMs": 41,
+      "findMs": 51,
+      "activeMs": 92,
+      "findCpuMs": 61.504
+    }
+  ],
+  "stats": {
+    "openMs": {
+      "P0": 137.5,
+      "P1": 48.0,
+      "P2": 61.5
+    },
+    "findMs": {
+      "P0": 37.0,
+      "P1": 57.5,
+      "P2": 46.5
+    },
+    "activeMs": {
+      "P0": 174.0,
+      "P1": 115.0,
+      "P2": 105.5
+    },
+    "findCpuMs": {
+      "P0": 43.608,
+      "P1": 103.78399999999999,
+      "P2": 72.4505
+    }
+  }
+}

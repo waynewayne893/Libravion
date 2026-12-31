@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import type { UnifiedMessage } from './unifiedSession'
 import { readingPosition } from './readingPosition'
 
@@ -15,12 +15,13 @@ export function useHistoryPages(sessionKey: string, messages: readonly UnifiedMe
   const [place] = useState(() => readingPosition(sessionKey))
   const [intent, setIntent] = useState<Intent | null>(() => place && !place.atBottom ? 'restore' : null)
   const [failed, setFailed] = useState(false)
-  const [loading, setLoading] = useState(false)
-  const flight = useRef(false)
+  const [resume, setResume] = useState(0)
+  const flight = useRef<{ before: number; queued: boolean } | null>(null)
   const more = !!loadEarlier && historyOffset > 0
   const restoring = intent === 'restore' && more && !messages.some(m => m.id === place?.anchorId)
   const previous = intent === 'previous' || intent === 'scroll'
   const demand = search || restoring || intent === 'home' || (previous && !view.earlier)
+  const loading = more && demand && !failed && !historyBusy
   useLayoutEffect(() => {
     if (intent === 'restore' && !restoring) setIntent(null)
     if (previous && (view.earlier || !more)) {
@@ -31,16 +32,24 @@ export function useHistoryPages(sessionKey: string, messages: readonly UnifiedMe
       view.edge(false)
     }
   }, [intent, restoring, more, previous, view])
-  useEffect(() => {
-    if (!more || !loadEarlier || !demand || failed || historyBusy || flight.current) return
-    flight.current = true
-    setLoading(true)
+  useLayoutEffect(() => {
+    if (!loading || !loadEarlier) return
+    if (flight.current) {
+      flight.current.queued = flight.current.before !== historyOffset
+      return
+    }
+    // Start the next page on commit. Keep one loading indicator across
+    // contiguous reads, without extra hide/show renders between pages.
+    const read = { before: historyOffset, queued: false }
+    flight.current = read
     void loadEarlier().catch(() => false).then(ok => {
-      flight.current = false
-      setLoading(false)
-      setFailed(!ok)
+      flight.current = null
+      if (!ok) setFailed(true)
+      // Usually the host commits after this promise resolves. If it
+      // committed synchronously, revisit the queued offset now.
+      else if (read.queued) setResume(n => n + 1)
     })
-  }, [historyOffset, more, demand, failed, historyBusy, loadEarlier, loading])
+  }, [historyOffset, loadEarlier, loading, resume])
   return {
     more, loading, restoring, failed: failed && more, retry: () => setFailed(false),
     previous(auto = false) {

@@ -41,7 +41,8 @@ def summarize(root, count):
             assert ev["switchEnd"]["at"]-ev["ready"]["at"] < 2500
             turns=ev["switchEnd"]["turns"]
             assert [t["index"] for t in turns]==[1,2,3,0,1] and all(t["visible"] for t in turns)
-            assert all(t["answers"]==(128 if version=="before" else 8) for t in turns+[ev["openEnd"]])
+            answers = 128 if r["build"] == "eec682757e2f03bd8db85f23a1c63a4a7988f270" else 8
+            assert all(t["answers"]==answers for t in turns+[ev["openEnd"]])
             trial[version]={
                 "openMs":ev["openEnd"]["frameMs"],
                 "openDomMs":ev["openEnd"]["domMs"],

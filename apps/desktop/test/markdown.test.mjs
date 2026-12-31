@@ -130,9 +130,10 @@ test('the answer text can never inject markup', () => {
   assert.match(textOf(renderer.root), /<script>alert\(1\)<\/script>/)
 })
 
-test('a code block offers a copy action that copies the code', async () => {
+test('a code block offers a copy action that copies the code', async t => {
   copied = null
   const renderer = render('\`\`\`\nline one\nline two\n\`\`\`')
+  t.after(() => act(async () => renderer.unmount()))
   const button = renderer.root.findAll(node => node.type === 'button')[0]
   assert.ok(button)
   await act(async () => { await button.props.onClick() })

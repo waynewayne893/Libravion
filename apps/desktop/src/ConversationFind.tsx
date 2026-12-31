@@ -9,15 +9,30 @@ const fold = (text: string) => text.normalize('NFKC').trim().replace(/\s+/gu, ' 
 /** Search only the loaded questions and displayable answer source in this
  * session. No system frames, live chunks, raw receipts or saved query. */
 export function transcriptMatches(messages: readonly UnifiedMessage[], query: string) {
+  return createMatcher(query)(messages)
+}
+
+// A query may cross several history pages. Cache only a boolean, scoped to
+// this query and immutable message identity. No index of the conversation
+// survives closing find, and a correction creates a new message object.
+function createMatcher(query: string) {
   const term = fold(query)
-  const hits: number[] = []
-  if (!term) return hits
-  messages.forEach((message, index) => {
-    if (message.role === 'system') return
-    const visible = message.role === 'assistant' ? conversationText(message.text) : message.text
-    if (fold(visible).includes(term)) hits.push(index)
-  })
-  return hits
+  const matched = new WeakMap<UnifiedMessage, boolean>()
+  return (messages: readonly UnifiedMessage[]) => {
+    const hits: number[] = []
+    if (!term) return hits
+    messages.forEach((message, index) => {
+      if (message.role === 'system') return
+      let hit = matched.get(message)
+      if (hit === undefined) {
+        const visible = message.role === 'assistant' ? conversationText(message.text) : message.text
+        hit = fold(visible).includes(term)
+        matched.set(message, hit)
+      }
+      if (hit) hits.push(index)
+    })
+    return hits
+  }
 }
 
 export function useConversationFind(messages: readonly UnifiedMessage[], latest: () => void) {
@@ -28,7 +43,8 @@ export function useConversationFind(messages: readonly UnifiedMessage[], latest:
   const [query, setQuery] = useState('')
   const [term, setTerm] = useState('')
   const [cursor, setCursor] = useState(0)
-  const hits = useMemo(() => transcriptMatches(messages, term), [messages, term])
+  const match = useMemo(() => createMatcher(term), [term])
+  const hits = useMemo(() => match(messages), [messages, match])
   const current = Math.min(cursor, Math.max(0, hits.length - 1))
   const selected = hits[current]
 
@@ -67,14 +83,15 @@ export function useConversationFind(messages: readonly UnifiedMessage[], latest:
     }
   }
 
+  const available = messages.length > 0 || open
+  const button = useMemo(() => available && (
+    <button tabIndex={0} type="button" className="control-chip" ref={trigger} aria-label="在当前会话查找"
+      aria-expanded={open} title="查找已加载的消息" onClick={() => open ? close() : setOpen(true)}>
+      <Search size={14} />
+    </button>
+  ), [available, open])
   return {
-    selected, open, keyDown,
-    button: (messages.length > 0 || open) && (
-      <button tabIndex={0} type="button" className="control-chip" ref={trigger} aria-label="在当前会话查找"
-        aria-expanded={open} title="查找已加载的消息" onClick={() => open ? close() : setOpen(true)}>
-        <Search size={14} />
-      </button>
-    ),
+    selected, open, keyDown, button,
     bar: open && (
       <div role="search" className="conversation-find" aria-label="在当前会话查找">
         <input type="search" aria-label="查找已加载的消息" placeholder="查找已加载的消息" maxLength={256}

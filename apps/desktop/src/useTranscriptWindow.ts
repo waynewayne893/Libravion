@@ -5,6 +5,38 @@ import { readingPosition } from './readingPosition'
 const size = 16
 const step = size / 2
 
+type Tail = { pane: RefObject<HTMLDivElement | null>; follow: RefObject<boolean> }
+const tails = new Set<Tail>()
+let nextFrame: number | undefined
+
+// Separate layout reads from scroll writes even when several roots commit
+// independently. Never take the reader back to a tail they have left.
+export function followOnFrame(pane: Tail['pane'], follow: Tail['follow']) {
+  const task = { pane, follow }
+  tails.add(task)
+  nextFrame ??= requestAnimationFrame(() => {
+    nextFrame = undefined
+    const pending = Array.from(tails)
+    tails.clear()
+    const positions = pending.map(({ pane, follow }) => {
+      const node = pane.current
+      return node && follow.current ? { node, top: node.scrollHeight } : null
+    })
+    positions.forEach((target, index) => {
+      const view = pending[index]!
+      if (target && view.pane.current === target.node && view.follow.current) {
+        target.node.scrollTop = target.top
+      }
+    })
+  })
+  return () => {
+    if (tails.delete(task) && !tails.size && nextFrame !== undefined) {
+      cancelAnimationFrame(nextFrame)
+      nextFrame = undefined
+    }
+  }
+}
+
 type Move = { id: string; top: number } | 'first' | 'last' | 'previous' | 'next'
 
 // A variable-height sliding window. Neighbouring windows overlap by half.
@@ -22,13 +54,15 @@ export function useTranscriptWindow(messages: readonly UnifiedMessage[], session
   const id = saved && !saved.atBottom ? saved.anchorId : first
   const index = id ? messages.findIndex(m => m.id === id) : -1
   const normal = index < 0 ? tail : Math.min(tail, Math.max(0, index - (first === undefined ? 4 : 0)))
-  const previousHit = useRef<number | undefined>(undefined)
-  const jump = selected !== undefined && previousHit.current !== selected
+  // Prepending a page can replace the first match without changing its index.
+  const hitId = selected === undefined ? undefined : messages[selected]?.id
+  const previousHit = useRef<{ index: number; id: string | undefined } | null>(null)
+  const jump = selected !== undefined && (previousHit.current?.index !== selected || previousHit.current.id !== hitId)
   const start = jump ? Math.min(tail, Math.max(0, selected - 4)) : normal
   const earlier = start > 0, later = start < tail
   const save = (i: number) => setFirst(i >= tail ? null : messages[i]?.id)
   useLayoutEffect(() => {
-    previousHit.current = selected
+    previousHit.current = selected === undefined ? null : { index: selected, id: hitId }
     if (jump || (first === undefined && messages.length && (!saved || saved.atBottom || index >= 0))) save(start)
     const node = pane.current
     const target = pending.current
@@ -43,7 +77,7 @@ export function useTranscriptWindow(messages: readonly UnifiedMessage[], session
         .find(el => el.dataset.messageId === target.id)
       if (row) node.scrollTop += row.getBoundingClientRect().top - target.top
     }
-  }, [start, selected, messages, first])
+  }, [start, selected, hitId, messages, first])
 
   function move(direction: -1 | 1, auto = false) {
     if (direction === -1 ? !earlier : !later) return

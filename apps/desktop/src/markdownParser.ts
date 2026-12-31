@@ -100,6 +100,9 @@ function findClose(text: string, marker: string, from: number): number {
 }
 
 export function parseInline(text: string): Inline[] {
+  // Copy contiguous prose once. A per-call matcher keeps nested emphasis
+  // and link labels independent from their parent's position.
+  const marker = /[\\$`\[*_~]/g
   const items: Inline[] = []
   let buffer = ''
   let index = 0
@@ -212,8 +215,10 @@ export function parseInline(text: string): Inline[] {
         }
       }
     }
-    buffer += char
-    index += 1
+    marker.lastIndex = index + 1
+    const end = marker.exec(text)?.index ?? text.length
+    buffer += text.slice(index, end)
+    index = end
   }
   flush()
   return items
@@ -252,18 +257,17 @@ export function parseMarkdown(source: string): Block[] {
 }
 
 type Checkpoint = { line: number; count: number }
-export type MarkdownCache = {
+export type MarkdownCursor = {
   source: string
-  blocks: Block[]
   sealed: number
   offset: number
-  reused: number
 }
+export type MarkdownCache = MarkdownCursor & { blocks: Block[]; reused: number }
 
 // Keep only the last committed parse for one live answer. The parser itself
 // certifies a boundary. A blank line consumed inside a code fence never
 // reaches the outer loop, and a trailing newline alone is still ambiguous.
-export function extendMarkdown(input: string, previous?: MarkdownCache): MarkdownCache {
+export function markdownTail(input: string, previous?: MarkdownCursor) {
   const source = input.replace(/\r\n?/g, '\n')
   const prior = previous && source.startsWith(previous.source) ? previous : undefined
   const reused = prior?.sealed ?? 0
@@ -271,8 +275,15 @@ export function extendMarkdown(input: string, previous?: MarkdownCache): Markdow
   const cut = { line: 0, count: 0 }
   const suffix = parseBlocks(source.slice(offset), 0, cut)
   for (let i = 0; i < cut.line; i++) offset = source.indexOf('\n', offset) + 1
-  const blocks = prior && reused ? prior.blocks.slice(0, reused).concat(suffix) : suffix
-  return { source, blocks, sealed: reused + cut.count, offset, reused }
+  return { cursor: { source, sealed: reused + cut.count, offset }, reused, suffix }
+}
+
+// Non-visual callers can retain the parsed blocks. A view that has already
+// created its React nodes needs just the cursor and the next suffix.
+export function extendMarkdown(input: string, previous?: MarkdownCache): MarkdownCache {
+  const { cursor, reused, suffix } = markdownTail(input, previous)
+  const blocks = previous && reused ? previous.blocks.slice(0, reused).concat(suffix) : suffix
+  return { ...cursor, blocks, reused }
 }
 
 // A quote nests the block parser inside itself. An answer that quotes itself

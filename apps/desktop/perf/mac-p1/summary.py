@@ -53,7 +53,8 @@ def reduce_run(record):
         return ms, 100*ms/elapsed
     turns = ev["switchEnd"]["turns"]
     assert [x["index"] for x in turns]==[1,2,3,0,1]
-    answers = 128 if record["version"]=="before" else 8
+    # Only P0 mounted every turn. Either side of a later pair can use P1.
+    answers = 128 if record["build"] == "eec682757e2f03bd8db85f23a1c63a4a7988f270" else 8
     assert all(x["answers"]==answers and x["visible"] for x in [ev["openEnd"]]+turns)
     sweep = ev["historyCheck"]["stats"]
     assert sorted(x["index"] for x in sweep)==[0,1,2,3]

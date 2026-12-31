@@ -14,7 +14,7 @@ import { ComposerShortcutHint } from './ComposerShortcutHint'
 import { ExecutionVisibilityPanel } from './ExecutionVisibilityPanel'
 import { conversationText } from './conversationText'
 import { useStreamDisplay } from './useStreamDisplay'
-import { useTranscriptWindow } from './useTranscriptWindow'
+import { followOnFrame, useTranscriptWindow } from './useTranscriptWindow'
 import { useHistoryPages, type HistoryPages } from './useHistoryPages'
 import { measureLocal, sessionMounted, watchFrames } from './performanceMetrics'
 import type { ConversationExecution } from './workbenchActivity'
@@ -275,14 +275,20 @@ export type { ReadingPosition } from './readingPosition'
 
 // 阅读面里的消息行，和它们相对内容的偏移。与滚动无关，所以读到的位置
 // 在滚动前后是同一个数。
-function messageRows(pane: HTMLElement): MessageRow[] {
-  const origin = pane.getBoundingClientRect().top - pane.scrollTop
-  return Array.from(pane.querySelectorAll<HTMLElement>('[data-message-id]'))
-    .map(element => ({
-      id: element.getAttribute('data-message-id') ?? '',
-      top: element.getBoundingClientRect().top - origin,
-    }))
-    .filter(row => row.id !== '')
+function messageRows(pane: HTMLElement, anchorId?: string): MessageRow[] {
+  const scroll = pane.scrollTop
+  const origin = pane.getBoundingClientRect().top - scroll
+  const rows: MessageRow[] = []
+  for (const element of pane.querySelectorAll<HTMLElement>('[data-message-id]')) {
+    const id = element.getAttribute('data-message-id')
+    if (!id || (anchorId !== undefined && id !== anchorId)) continue
+    const top = element.getBoundingClientRect().top - origin
+    rows.push({ id, top })
+    // A restore needs only the matching row. readingAnchor stops at
+    // the first row below the viewport's top, even if it is the first.
+    if (anchorId !== undefined || top > scroll) break
+  }
+  return rows
 }
 
 // Coalesce the display before walking the row list and composer. A correction,
@@ -299,41 +305,19 @@ const SessionSurface = memo(function SessionSurface({
   manifest,
   title,
   messages,
-  modelId,
-  thinking,
-  onModelChange,
-  onThinkingChange,
-  agentId,
-  draft,
-  onDraftChange,
-  onSend,
-  canSend,
-  sendHint,
   answer,
   contextUsage,
   execution,
   streaming = false,
-  stopReady = true,
   cancelPending = false,
-  onStop,
-  actions,
-  composerContext,
-  projectRecords,
-  unknownOutcome,
+  unknownOutcome = null,
   onCheckStatus,
   processExit,
   onReconnect,
   onOpenDiagnostics,
-  disabled = false,
-  selectionDisabled = false,
-  lockedNotice,
-  notice,
   sessionKey = '',
-  ...pages
+  ...controls
 }: Omit<UnifiedSessionViewProps, 'streamingText'> & { answer: string }) {
-  const { field, submit, shortcutHint, canSubmit } = useMessageInput(
-    draft, onDraftChange, canSend && !streaming, onSend, disabled,
-  )
   // The badge reads only the manifest fields it actually shows. A rebuilt
   // manifest must not invalidate the memoized message rows.
   const badge = useMemo<MessageBadge>(() => ({
@@ -368,7 +352,7 @@ const SessionSurface = memo(function SessionSurface({
   const follow = useRef(true)
   const find = useConversationFind(messages, () => history.edge(true))
   const view = useTranscriptWindow(messages, sessionKey, find.selected, stream, follow)
-  const history = useHistoryPages(sessionKey, messages, find.open, pages, view)
+  const history = useHistoryPages(sessionKey, messages, find.open, controls, view)
   // 历史到位之后，把读到的那条消息放回去。这个效果必须排在下面的「滚到最新」
   // 之前，否则它会先把视图推到底部。
   useLayoutEffect(() => {
@@ -380,9 +364,9 @@ const SessionSurface = memo(function SessionSurface({
     if (restoredKey.current === sessionKey || history.restoring) return
     restoredKey.current = sessionKey
     const position = readingPosition(sessionKey)
-    if (!position) return
+    if (!position || position.atBottom) return
     const limit = Math.max(0, pane.scrollHeight - pane.clientHeight)
-    const top = scrollTopForAnchor(position, messageRows(pane), limit)
+    const top = scrollTopForAnchor(position, messageRows(pane, position.anchorId), limit)
     if (top === null) return
     pane.scrollTop = top
     follow.current = false
@@ -395,7 +379,7 @@ const SessionSurface = memo(function SessionSurface({
       // 读者自己滚过了，就不再替他摆位置。
       if (Math.abs(current.scrollTop - applied) > 1) return
       const room = Math.max(0, current.scrollHeight - current.clientHeight)
-      const again = scrollTopForAnchor(position, messageRows(current), room)
+      const again = scrollTopForAnchor(position, messageRows(current, position.anchorId), room)
       if (again !== null) current.scrollTop = again
     })
   }, [sessionKey, messages.length, history.restoring])
@@ -411,9 +395,9 @@ const SessionSurface = memo(function SessionSurface({
     if (previousFirst === undefined || previousFirst === currentFirst) return
     if (follow.current) return
     const position = readingPosition(sessionKey)
-    if (!position) return
+    if (!position || position.atBottom) return
     const room = Math.max(0, pane.scrollHeight - pane.clientHeight)
-    const top = scrollTopForAnchor(position, messageRows(pane), room)
+    const top = scrollTopForAnchor(position, messageRows(pane, position.anchorId), room)
     if (top === null) return
     pane.scrollTop = top
   }, [messages, sessionKey])
@@ -436,11 +420,12 @@ const SessionSurface = memo(function SessionSurface({
     exitNotice.current?.scrollIntoView?.({ block: 'nearest' })
   }, [processExit])
   const match = useRef<HTMLElement>(null)
-  useEffect(() => {
+  const matchId = find.selected === undefined ? undefined : messages[find.selected]?.id
+  useLayoutEffect(() => {
     if (find.selected === undefined) return
     follow.current = false
     match.current?.scrollIntoView?.({ block: 'start' })
-  }, [find.selected])
+  }, [find.selected, matchId])
   const request = execution?.request ?? null
   useLayoutEffect(() => { sessionMounted(sessionKey) }, [sessionKey])
   const observed = useRef<{ sessionKey: string; request: string | null; start: number | null } | null>(null)
@@ -464,11 +449,7 @@ const SessionSurface = memo(function SessionSurface({
     // is ready, and scroll only this pane. Keep entry/terminal positioning
     // synchronous, and don't override an intervening manual scroll.
     if (streaming && answer && stream.current && typeof requestAnimationFrame === 'function') {
-      const frame = requestAnimationFrame(() => {
-        const node = stream.current
-        if (node && follow.current) node.scrollTop = node.scrollHeight
-      })
-      return () => cancelAnimationFrame(frame)
+      return followOnFrame(stream, follow)
     }
     const anchor = end.current as { scrollIntoView?: (arg: unknown) => void } | null
     if (anchor && typeof anchor.scrollIntoView === 'function') {
@@ -502,6 +483,9 @@ const SessionSurface = memo(function SessionSurface({
           view.track(atBottom)
           if (currentTarget.scrollTop < 96 && remaining > 96) history.previous(true)
           else if (remaining < 96 && currentTarget.scrollTop > 96) view.move(1, true)
+          // Live output has no saved message id. Still track manual scrolls,
+          // but don't walk a growing reply looking for a nonexistent anchor.
+          if (!view.rows.length) return
           const anchor = readingAnchor(messageRows(currentTarget), currentTarget.scrollTop)
           if (!anchor) return
           rememberReadingPosition(sessionKey, {
@@ -605,64 +589,87 @@ const SessionSurface = memo(function SessionSurface({
         </div>
       </div>
 
-      <div className="alpha2-session-compose">
-        <div className="alpha2-composer">
-          <textarea
-            className="alpha2-composer-input"
-            aria-label="消息"
-            {...field}
-            placeholder={'继续向 ' + manifest.displayName + ' 提问…'}
+      <SessionComposer {...controls} manifest={manifest} streaming={streaming} cancelPending={cancelPending}
+        unknownOutcome={unknownOutcome} findButton={find.button} />
+    </div>
+  )
+})
+
+// The editor has its own IME, shortcut and send state. A new token doesn't
+// change any of them. Always compare the action callbacks and stop state.
+type ComposerProps = Pick<UnifiedSessionViewProps,
+  'manifest' | 'modelId' | 'thinking' | 'onModelChange' | 'onThinkingChange' | 'agentId' |
+  'draft' | 'onDraftChange' | 'onSend' | 'canSend' | 'sendHint' | 'streaming' | 'stopReady' |
+  'cancelPending' | 'onStop' | 'actions' | 'composerContext' | 'projectRecords' | 'unknownOutcome' |
+  'disabled' | 'selectionDisabled' | 'lockedNotice' | 'notice'> & { findButton: ReactNode }
+
+const SessionComposer = memo(function SessionComposer({
+  manifest, modelId, thinking, onModelChange, onThinkingChange, agentId, draft, onDraftChange,
+  onSend, canSend, sendHint, streaming, stopReady = true, cancelPending, onStop, actions,
+  composerContext, projectRecords, unknownOutcome, disabled = false, selectionDisabled = false,
+  lockedNotice, notice, findButton,
+}: ComposerProps) {
+  const { field, submit, shortcutHint, canSubmit } = useMessageInput(
+    draft, onDraftChange, canSend && !streaming, onSend, disabled,
+  )
+  return (
+    <div className="alpha2-session-compose">
+      <div className="alpha2-composer">
+        <textarea
+          className="alpha2-composer-input"
+          aria-label="消息"
+          {...field}
+          placeholder={'继续向 ' + manifest.displayName + ' 提问…'}
+        />
+        <div className="alpha2-controlbar">
+          <AgentPicker
+            manifests={[manifest]}
+            agentId={agentId}
+            modelId={modelId}
+            thinking={thinking}
+            onAgentChange={() => {}}
+            onModelChange={onModelChange}
+            onThinkingChange={onThinkingChange}
+            disabled={disabled || selectionDisabled || streaming || !!unknownOutcome || !!lockedNotice}
+            idPrefix="session"
+            lockAgent
           />
-          <div className="alpha2-controlbar">
-            <AgentPicker
-              manifests={[manifest]}
-              agentId={agentId}
-              modelId={modelId}
-              thinking={thinking}
-              onAgentChange={() => {}}
-              onModelChange={onModelChange}
-              onThinkingChange={onThinkingChange}
-              disabled={disabled || selectionDisabled || streaming || !!unknownOutcome || !!lockedNotice}
-              idPrefix="session"
-              lockAgent
-            />
-            {projectRecords}
-            {find.button}
-            <span className="alpha2-controlbar-spacer" />
-            <div className="alpha2-controlbar-tail">
-              {streaming && onStop ? (
-                <button tabIndex={0}
-                  type="button"
-                  className="control-chip alpha2-stop"
-                  disabled={!stopReady || cancelPending}
-                  onClick={onStop}
-                >
-                  <Square size={12} />
-                  {cancelPending ? '取消已登记，等待原生终态' : '停止'}
-                </button>
-              ) : (
-                <button tabIndex={0}
-                  type="button"
-                  className="primary alpha2-send"
-                  disabled={!canSubmit}
-                  onClick={submit}
-                >
-                  发送
-                  <ArrowUp size={14} />
-                </button>
-              )}
-            </div>
+          {projectRecords}
+          {findButton}
+          <span className="alpha2-controlbar-spacer" />
+          <div className="alpha2-controlbar-tail">
+            {streaming && onStop ? (
+              <button tabIndex={0}
+                type="button"
+                className="control-chip alpha2-stop"
+                disabled={!stopReady || cancelPending}
+                onClick={onStop}
+              >
+                <Square size={12} />
+                {cancelPending ? '取消已登记，等待原生终态' : '停止'}
+              </button>
+            ) : (
+              <button tabIndex={0}
+                type="button"
+                className="primary alpha2-send"
+                disabled={!canSubmit}
+                onClick={submit}
+              >
+                发送
+                <ArrowUp size={14} />
+              </button>
+            )}
           </div>
-          <ComposerShortcutHint {...shortcutHint} notice={lockedNotice ? '' : sendHint} />
-          {composerContext}
-          {lockedNotice && <p className="alpha2-compose-hint is-warning">{lockedNotice}</p>}
-          {notice && <p role="status" className="alpha2-compose-hint is-warning">{notice}</p>}
-          {actions && (
-            <div className="alpha2-session-actions" role="group" aria-label="会话状态操作">
-              {actions}
-            </div>
-          )}
         </div>
+        <ComposerShortcutHint {...shortcutHint} notice={lockedNotice ? '' : sendHint} />
+        {composerContext}
+        {lockedNotice && <p className="alpha2-compose-hint is-warning">{lockedNotice}</p>}
+        {notice && <p role="status" className="alpha2-compose-hint is-warning">{notice}</p>}
+        {actions && (
+          <div className="alpha2-session-actions" role="group" aria-label="会话状态操作">
+            {actions}
+          </div>
+        )}
       </div>
     </div>
   )
