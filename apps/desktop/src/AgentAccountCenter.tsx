@@ -1,3 +1,4 @@
+import { NativeInstallGuide } from './NativeInstallGuide'
 import { AgentLogo } from './AgentLogo'
 import { grokRuntimeVerified } from './productAgents.ts'
 import { macClientFacts, previewKeyFor, type ProjectHistory } from './macClientFacts'
@@ -494,7 +495,15 @@ export function AgentAccountCenter(props: AgentAccountCenterProps) {
             return
           }
           commitAgentAuth(parsed)
-          if (peekAgentAuth() !== parsed) return
+          if (peekAgentAuth() !== parsed || parsed.noProviderMode) return
+          const completed = pending.some(([id, entry]) => id !== 'codex' &&
+            entry.flow.state === 'waiting' && parsed.agents[id]?.flow.state === 'succeeded')
+          if (completed) {
+            // Refresh display evidence only. Closing a previous runtime or
+            // starting an account-bound catalog still takes an explicit action.
+            await refreshAfterProbe.current?.().catch(() => {})
+            if (stopped || peekAgentAuth() !== parsed) return
+          }
           for (const [id] of pending) {
             const state = parsed.agents[id]?.flow.state
             if (state === 'waiting' || state === 'cancelling') continue
@@ -567,7 +576,7 @@ export function AgentAccountCenter(props: AgentAccountCenterProps) {
     setNotice('')
     try {
       const answer: unknown = await provider.authenticate(agentId, op)
-      if (generation !== permissionGeneration.current && mac) return
+      if (generation !== permissionGeneration.current) return
       const parsed = parseAgentAuthSnapshot(answer)
       if (!parsed || !parsed.agents[key]) {
         setNotice('未能核对该 Agent 的授权状态。')
@@ -587,6 +596,10 @@ export function AgentAccountCenter(props: AgentAccountCenterProps) {
           : state === 'succeeded' ? codexLoginResult(parsed) : codexLoginFailure(parsed))
       } else if (op === 'startLogin') {
         const state = parsed.agents[key]?.flow.state
+        if (state === 'succeeded') {
+          await refreshAfterProbe.current?.().catch(() => {})
+          if (generation !== permissionGeneration.current || peekAgentAuth() !== parsed) return
+        }
         setNotice(state === 'waiting' ? `请在系统浏览器中完成 ${displayName} 授权。`
           : state === 'succeeded' ? '登录流程已结束，请核对授权状态后再连接。'
           : '当前未确认登录成功，请核对下方状态。')
@@ -623,7 +636,7 @@ export function AgentAccountCenter(props: AgentAccountCenterProps) {
       const result = await onReconnectAgent(agent, attempt.signal)
       if (attempt.signal.aborted) return
       if (result === 'disconnectUnknown') setNotice('无法确认原连接已断开，已停止重连。请先核对运行状态。')
-      else if (result === 'busy') setNotice('已有连接操作正在进行，请稍后再试。')
+      else if (result === 'busy') setNotice('请先结束该 Agent 的活动会话或等待当前连接操作完成。')
       else if (result !== 'connected') setNotice('未能确认新连接，请核对运行状态。')
       else if (mac && b1 && agent === 'codex') {
         // Only this expressly labelled user action includes an account read.
@@ -847,10 +860,19 @@ export function AgentAccountCenter(props: AgentAccountCenterProps) {
     nowMs,
   })
 
+  const installation = !offline && (mac ? local.report?.personal !== false : !unsupportedHost) &&
+    <NativeInstallGuide mac={mac}
+      busy={!!macTask || anyWaiting || busyAuth !== null || reading || !!reconnecting ||
+        !!props.previewBusy || !!props.codexBusy || !!props.macActivation?.pending}
+      onDetected={async () => {
+        if (mac) local.refresh()
+        await onAfterAuthProbe?.()
+      }} />
   if (mac) {
     return (
       <section className="alpha2-settings-section agent-account mac-agent-account" aria-label="Agent 连接管理">
         {!offline && <MacEnvironment {...local} activation={props.macActivation} busy={!!macTask} />}
+        {installation}
         {offline && <p className="alpha2-settings-note" role="status">
           {props.noProviderMode === null ? '正在确认本机权限，连接与登录暂不可用。' : NO_PROVIDER_REASON}
         </p>}
@@ -873,6 +895,7 @@ export function AgentAccountCenter(props: AgentAccountCenterProps) {
   return (
     <section className="alpha2-settings-section agent-account" aria-label="账号、计费来源与额度">
       {googleIdentity?.view?.status !== 'not_configured' && mainAccount}
+      {installation}
       <div>
         <h3>Agent 连接与资源</h3>
         <p className="alpha2-settings-note">{ACCOUNT_CENTER_NOTICE}</p>

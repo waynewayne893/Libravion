@@ -25,6 +25,7 @@ const { QuotaCenter, QuotaButton } = await loadDesktopModule('/src/QuotaCenter.t
 const { AgentPicker } = await loadDesktopModule('/src/AgentPicker.tsx')
 const { commitCodexSnapshot, commitAgentAuth, peekCodexSnapshot, invalidateCodexQuota, peekAgentAuth } = await loadDesktopModule('/src/agentAccountStore.ts')
 const { parseCodexSnapshot } = await loadDesktopModule('/src/agentAccountModel.ts')
+const { focusAgent } = await loadDesktopModule('/src/agentFocusStore.ts')
 const { AUTO_REFRESH_MS } = await loadDesktopModule('/src/quotaModel.ts')
 const h = React.createElement
 const realNow = Date.now
@@ -143,9 +144,10 @@ test('plain event opens one native dialog and exposes five separate sources with
     assert.equal(refresh(), undefined)
   }
   let destination
-  window.addEventListener('libravion:open-agent-settings', event => { destination = event.detail }, { once: true })
+  window.addEventListener('libravion:open-agent-settings', event => { destination = event.detail; focusAgent(event.detail) }, { once: true })
   await click(button('管理 Agent'))
   assert.equal(destination, 'grok-build')
+  assert.equal(root().findAllByType('dialog').length, 0, 'account focus must never re-open quota')
   assert.equal(closed, 1)
   await open()
   await act(async () => { dialog().props.onCancel({ preventDefault() {} }) })

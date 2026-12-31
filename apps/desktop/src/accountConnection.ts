@@ -69,6 +69,8 @@ export function describeConnection(row: AccountRow, host: AccountHost, auth: Age
   const entry = auth?.agents[authAgentKeyFor(row.id)]
   const isolation = install?.isolation as { safe?: boolean } | undefined
   const verified = !offline && readiness.auth === 'authorized' && row.login.state === 'signed_in'
+  const activeSession = !codex && connected === true && preview?.sessions.some(session =>
+    session.agent === previewKey && session.open)
   const pending = preview?.sessions.some(session => session.agent === previewKey &&
     (session.locked || session.history.some(turn => turn.state === 'pending' || turn.state === 'unknown')))
   const busy = codex ? host.codexBusy : host.previewBusy || state?.connecting || pending
@@ -104,6 +106,7 @@ export function describeConnection(row: AccountRow, host: AccountHost, auth: Age
     : missing ? '入口尚未确认，请重新核对。'
     : pending ? '有未结束或结果未知的会话，请先核对结果。'
     : busy ? '正在处理任务，请稍后再操作。'
+    : activeSession && verifyLogin ? '当前连接仍有打开的会话，请先结束会话再核对新登录。'
     : verifyLogin ? '登录流程已结束。请手动重新连接，核对授权和可用模型。'
     : manifest?.blockReasonUserCopy ?? (state?.lastError && !connected ? '上次连接未成功，请重新核对登录和连接状态。'
       : readiness.quota === 'exhausted' ? '当前普通额度已用尽。'
@@ -137,6 +140,6 @@ export function describeConnection(row: AccountRow, host: AccountHost, auth: Age
     lockProbe,
     lockRead: Boolean(busy || row.loginWaiting || hostBlocked || runtime?.connected === false),
     lockAuth: locked || verifyLogin,
-    lockConnection: locked || (restricted && !verifyLogin) || (codex && connected !== false),
+    lockConnection: locked || !!activeSession || (restricted && !verifyLogin) || (codex && connected !== false),
   }
 }

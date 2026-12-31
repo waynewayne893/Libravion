@@ -1,4 +1,4 @@
-import { isPreviewSnapshot, type PreviewAgent, type PreviewSnapshot } from './nativePreviewModel.ts'
+import { isPreviewSnapshot, type PreviewAgent, type PreviewAgentState, type PreviewSnapshot } from './nativePreviewModel.ts'
 
 export type ReconnectResult = 'connected' | 'busy' | 'disconnectUnknown' | 'connectUnknown'
 type Run = (operation: { op: 'disconnect' | 'connect'; agent: PreviewAgent }) => Promise<PreviewSnapshot | null>
@@ -11,8 +11,20 @@ function observedAgent(snapshot: PreviewSnapshot | null, agent: PreviewAgent) {
   if (!state || state.connecting !== false || state.blocked !== false || state.safeToStart !== true ||
       state.install?.available !== true) return null
   if (agent === 'antigravity' && (state.install.isolation as { safe?: boolean } | undefined)?.safe !== true) return null
+  if (state.macLifecycle && (state.macLifecycle.authorized !== true ||
+      (state.connected ? state.macLifecycle.phase !== 'connected' : !['idle', 'failed'].includes(state.macLifecycle.phase)))) return null
   if (agent === 'cursor-agent') return null
   return state
+}
+
+// Never transfer an in-flight reconnect to a different account profile or
+// release. These hints can veto a retry, never grant runtime permission.
+function sameBinding(before: PreviewAgentState, after: PreviewAgentState) {
+  return before.install.cliKind === after.install.cliKind &&
+    before.install.verifiedCliVersion === after.install.verifiedCliVersion &&
+    Boolean(before.macLifecycle) === Boolean(after.macLifecycle) &&
+    before.macLifecycle?.profile === after.macLifecycle?.profile &&
+    before.macLifecycle?.approvedVersion === after.macLifecycle?.approvedVersion
 }
 
 // An initial disconnected snapshot needs no stop request. After an explicit
@@ -22,12 +34,13 @@ export async function reconnectPreviewAccount(agent: PreviewAgent, initial: Prev
   run: Run, signal: AbortSignal): Promise<ReconnectResult> {
   const before = observedAgent(initial, agent)
   if (!before || signal.aborted) return 'disconnectUnknown'
+  if (before.connected && initial?.sessions.some(s => s.agent === agent && s.open)) return 'busy'
   let stopped = before
   if (before.connected === true) {
     if (!before.runtime || !before.transport) return 'disconnectUnknown'
     const result = await run({ op: 'disconnect', agent }).catch(() => null)
     const next = observedAgent(result, agent)
-    if (!next || next.manualDisconnect !== true || next.install.cliKind !== before.install.cliKind) {
+    if (!next || next.manualDisconnect !== true || !sameBinding(before, next)) {
       return 'disconnectUnknown'
     }
     stopped = next
@@ -37,6 +50,6 @@ export async function reconnectPreviewAccount(agent: PreviewAgent, initial: Prev
   const connected = observedAgent(await run({ op: 'connect', agent }).catch(() => null), agent)
   if (signal.aborted || connected?.connected !== true || !connected.runtime || !connected.transport ||
       connected.runtime === before.runtime || connected.transport === before.transport ||
-      connected.manualDisconnect !== false || connected.install.cliKind !== before.install.cliKind) return 'connectUnknown'
+      connected.manualDisconnect !== false || !sameBinding(before, connected)) return 'connectUnknown'
   return 'connected'
 }

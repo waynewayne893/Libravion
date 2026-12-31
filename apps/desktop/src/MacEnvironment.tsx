@@ -8,6 +8,7 @@ type Installation = {
   version: string | null
   cli: boolean
   cliVersion?: string | null
+  candidateCount?: number
   embedded: boolean
 }
 type LocalTools = {
@@ -58,6 +59,8 @@ function validReport(value: Inspection) {
     tools.agents.every(item => item && ids.delete(item.id) &&
       [item.app, item.cli, item.embedded].every(b => typeof b === 'boolean') &&
       (item.version === null || (item.app && numericVersion(item.version))) &&
+      (item.candidateCount === undefined || (Number.isSafeInteger(item.candidateCount) &&
+        item.candidateCount >= 0 && (item.candidateCount > 0) === item.cli)) &&
       (item.cliVersion == null || (item.cli && numericVersion(item.cliVersion))) &&
       (!item.embedded || item.id === 'codex')) &&
     (value.antigravity !== 'bound' || (value.personal && tools.agents.some(item => item.id === 'antigravity' && item.cli))) &&
@@ -107,6 +110,7 @@ export function installationLabel(report: Inspection | null | undefined, id: Acc
   }
   const item = report.tools?.agents.find(a => a.id === id)
   if (!item) return '未知'
+  if (item.candidateCount && item.candidateCount > 1) return '发现多个命令行程序，请核对要使用的版本'
   if (item.embedded && !item.cli) return '仅发现内嵌工具'
   if (item.cli && item.cliVersion) return `发现 CLI ${item.cliVersion}`
   if (item.app && item.cli) return '应用与 CLI'

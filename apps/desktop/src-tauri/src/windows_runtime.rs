@@ -6,10 +6,8 @@
 //! never starts a provider, never reads credentials, and never writes the
 //! update trust chain.
 //!
-//! Mainline wiring (shared `main.rs`, Windows only):
-//! `desktop_environment` currently returns `Null` off macOS. Replace that
-//! arm with `windows_runtime::snapshot(&windows_runtime::IsolatedRoots::from_env()?)`.
-//! Do not change `native_preview/mod.rs` for this inventory.
+//! The Windows desktop_environment command returns this snapshot. Only the
+//! provider driver may refresh an idle registry before an explicit connect.
 
 #![allow(dead_code)]
 
