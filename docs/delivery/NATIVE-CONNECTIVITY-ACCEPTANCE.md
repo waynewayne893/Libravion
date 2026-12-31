@@ -6,12 +6,13 @@
 
 - [√] 前缀加 `native_preview::tests::native_onboarding_twenty_cycles -- --exact --nocapture`。20 轮正常断开，另有 4 次强制退出后重连。
 - [√] 引导回归通过 TypeScript、38 个账户界面用例与 4 个原生 Antigravity 绑定用例。
-- [ ] 前缀加 `native_preview::tests::native_onboarding_soak -- --exact --ignored --nocapture --test-threads=1`，同一 Host 至少运行 1800 秒。
+- [√] 前缀加 `native_preview::tests::native_onboarding_soak -- --exact --ignored --nocapture --test-threads=1`。同一 Host 实际运行 1800.01 秒，119 轮连接与退出，23 次主动终止后重连。此轮在接入目录过滤前启动，覆盖进程恢复，不证明真实模型可用。
 - [√] `npm run typecheck`、`npm run build` 与 `cd apps/desktop && node --test --test-concurrency=3 "test/*.test.mjs"` 通过。前端 996 项通过。宿主资源测试 `node --test apps/desktop/src-tauri/tests/desktop.test.mjs` 通过 3 项。
 - [√] 运行 `apps/desktop/scripts/` 下的 `oss-compliance-check.py` 和 `test-oss-compliance.py`，许可证清单检查及两项回归通过。
 - [√] 原生合成目录测试覆盖账户组、原生选择值、同名冲突、非 Flash、API、重复项、选项与发送前复核。未提交真实消息。
-- [ ] Rust 全量、发布边界。
-- [ ] GitHub Actions 的 Mac 和 Windows 结果独立登记。
+- [√] 第一轮 `cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --locked --offline -- --test-threads=1`，主程序 1057 项通过、13 项跳过，云端 13 项通过、1 项跳过。此轮编译早于最终目录校验，后续 36 项及 25 项定向回归通过。最终代码的复跑数据按 SHA 登记在 [PR #92](https://github.com/waynewayne893/Libravion/pull/92)。
+- [√] Mac ARM64 在源码 `f8e284985a47db38661cd6f8c4a8675ebc183017` 导出 `LIBRAVION_BUILD_SHA` 为对应 SHA，执行 `cargo build --manifest-path apps/desktop/src-tauri/Cargo.toml --locked --offline --release --bin Libravion` 和 `python3 -B apps/desktop/scripts/check-release-boundary.py` 均通过。检查对象为本机二进制，未安装或签发。
+- [ ] 双平台结果见 [对应提交的 GitHub Actions](https://github.com/waynewayne893/Libravion/pull/92/checks)。早期检查点 `4f76a74` 的 Windows 通过，单列记录，不沿用到后续版本。
 
 ## 隔离系统 WebView
 
