@@ -14,6 +14,8 @@
 
 　　四线并行时本工作树为 [Track B](docs/delivery/parallel/TRACK-B.md)。先核对登记的输入、共享入口与未决事项。C 接管 Universe 视觉，D 接管原生账户，A 接管 Personal 交付。核心契约由 B 维护。新增跨界写入须先协调。
 
+　　离线验收代码为 `b06ee3b9a6062ad5951debf8a918f3931e93984f`，后续只更新本线交接文档。Mac 本机的 `results/track-b-b06ee3b9/INDEX.md` 提供复验命令、来源、截图和校验清单。原生、浏览器和 Windows 交叉构建分列。真实联测按最新指令暂停，两端均未发送。未完成事项见 [B 线登记](docs/delivery/parallel/TRACK-B.md#可验收状态)。
+
 　　若某会话可以查看但不能预览，请检查 `SessionChoice.target` 与原生目录。仅设置 `available` 无法恢复发送。缺少可核实的运行时、模型或目录信息时应由接入线恢复当前会话，不能用旧预览或演示目标补全。
 
 　　`workflow::tests::durability` 只在空临时库中运行。退出码 73 由父测试核验，代表合成子进程在未提交事务中主动退出。恢复时核对在途与未知数、预览清除、原请求标识和人工继续，不要重发。

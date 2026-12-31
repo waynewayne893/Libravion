@@ -2,6 +2,8 @@
 
 　　基线为 [Build 686](https://github.com/waynewayne893/Libravion/pull/90) 的 Spatial Pod。接入进度见[实施状态](MULTI-AGENT-IMPLEMENTATION-STATUS.md)。以下标识为合成示例。编译以 `apps/desktop/src/workflow/contract.ts` 为准，运行以 Rust 校验过的响应为准。
 
+　　[本次核验的前端](https://github.com/waynewayne893/Libravion/tree/b06ee3b9a6062ad5951debf8a918f3931e93984f/apps/desktop/src)沿用 `fc5a1bf` 的视觉接线。集成时请同时保留后续的额度异常标记、观测失效降级和 `4707b78` 的预览目标约束。8 个示例按严格 TypeScript 配置编译通过，22 个操作名与原生定义静态一致。具体可执行性须逐项读取宿主回包。
+
 ## 文件边界
 
 | 负责人 | 相对 apps/desktop/src 的范围 | 内容 |
