@@ -150,7 +150,7 @@ The opening post of Issue #75 is an earlier status snapshot; the links above are
 
 - Original Libravion icons and brand marks are maintainer-confirmed original assets; trademark and brand use are outside Apache-2.0 (Section 6). Third-party components retain their respective original licenses; see [third-party notices](THIRD_PARTY_NOTICES.md) and [Acknowledgements](ACKNOWLEDGEMENTS.md).
 
-## Acknowledgements
+## Acknowledgements / 开源致谢
 
 Libravion gratefully acknowledges [Orca](https://github.com/stablyai/orca), developed by Lovecast Inc. and its open-source contributors, for valuable technical references. Original attribution and the bounded Orca-derived parser attribution are recorded in [Acknowledgements](ACKNOWLEDGEMENTS.md) and [Third-party notices](THIRD_PARTY_NOTICES.md).
 
