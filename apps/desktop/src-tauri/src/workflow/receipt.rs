@@ -103,7 +103,11 @@ impl Flow {
             request,
             proof: &proof,
         };
-        let receipt = if agent == Provider::Codex {
+        let receipt = if target.check_registration(db).is_err() {
+            // Keep the reservation intact so that an inconsistent native
+            // identity cannot release the session or authorize a result.
+            Receipt::Unknown
+        } else if agent == Provider::Codex {
             target.codex(db)?
         } else if let Some(host) = host {
             host.workflow_receipt(target, &stamp)?

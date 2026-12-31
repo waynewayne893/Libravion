@@ -1,5 +1,5 @@
 import { productForDisplay } from '../productAgents.ts'
-import { agents, type Agent, type NodeRun, type NodeSpec, type NodeState, type RunState } from './contract'
+import { agents, type Agent, type Execution, type NodeRun, type NodeSpec, type NodeState, type RunState } from './contract'
 import { agentName, executor, indirectInputs, layers, lengthOf, routable } from './model'
 
 const states: Record<RunState | NodeState, [string, string]> = {
@@ -13,12 +13,21 @@ const states: Record<RunState | NodeState, [string, string]> = {
 
 // The host uses blocked for unmet dependencies, waiting for a ready
 // human/approval/agent task. Only an actual approval uses governance styling.
+export function statusPresentation(state: RunState | NodeState, approval: boolean,
+  phase?: Execution['phase'], compact = false): [string, string] {
+  if (state === 'waiting' && approval) return ['待批准', 'governance']
+  if (state === 'running') {
+    if (phase === 'dispatched') return [compact ? '已派发' : '已派发 · 等待宿主进度', 'waiting']
+    if (phase !== 'running') return [compact ? '在途' : '在途 · 进度未核对', 'neutral']
+  }
+  if (state === 'done' && phase === 'accepted') return ['已验收', 'ready']
+  return states[state]
+}
+
 export function Status({ state, approval = false, execution }: {
-  state: RunState | NodeState; approval?: boolean; execution?: NodeRun['execution'] | undefined
+  state: RunState | NodeState; approval?: boolean; execution?: Pick<Execution, 'phase'> | undefined
 }) {
-  const [label, tone] = state === 'waiting' && approval ? ['待批准', 'governance'] :
-    state === 'running' && execution?.phase === 'dispatched' ? ['已派发 · 等待宿主进度', 'waiting'] :
-    state === 'done' && execution?.phase === 'accepted' ? ['已验收', 'ready'] : states[state]
+  const [label, tone] = statusPresentation(state, approval, execution?.phase)
   return <span className={'lr-status is-' + tone}>{label}</span>
 }
 

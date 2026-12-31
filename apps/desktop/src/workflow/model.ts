@@ -1,10 +1,32 @@
 import { githubKind } from './evidence.ts'
+import { conversationText } from '../conversationText.ts'
 import { productForDisplay } from '../productAgents.ts'
 import { ACCOUNT_AGENT_FACTS } from '../agentAccountModel.ts'
-import type { Agent, Definition, Flow, NodeKind, NodeSpec, NotePick, Policy, Ref } from './contract.ts'
+import type { Agent, Definition, Destination, Flow, NodeKind, NodeSpec, NotePick, Policy, Ref } from './contract.ts'
 
 export const routable = (agent: Agent): agent is Exclude<Agent, 'grok-build'> =>
   ['codex', 'deepseek-harness', 'antigravity', 'minimax-code'].includes(agent)
+
+export const flashModel = '["deepseek-account","deepseek-flash"]'
+
+function destinationText(value: unknown, limit: number): value is string {
+  return typeof value === 'string' && value.length <= limit * 2 && !!value.trim() &&
+    [...value].length <= limit && conversationText(value) === value
+}
+
+// Match the native Destination shape before offering a session. The host
+// still checks the real runtime, catalog and permission for each preview.
+export function validDestination(agent: Agent, target?: Destination | null): target is Destination {
+  if (!target || !routable(agent) || !destinationText(target.runtimeId, 256) ||
+      !destinationText(target.model, 512) || (target.effort !== null && !destinationText(target.effort, 128))) return false
+  if (agent === 'codex') return target.catalogEpoch !== null && Number.isSafeInteger(target.catalogEpoch) &&
+    target.catalogEpoch >= 0 && (target.effort === null || target.effort.trim() === target.effort)
+  return target.catalogEpoch === null && (agent !== 'deepseek-harness' || target.model === flashModel)
+}
+
+export function sameDestination(a: Destination, b: Destination) {
+  return a.runtimeId === b.runtimeId && a.catalogEpoch === b.catalogEpoch && a.model === b.model && a.effort === b.effort
+}
 
 export const kinds: Record<NodeKind, string> = {
   human: '人工交付', approval: '人工审批', agent: 'Agent 任务', checkpoint: '本地快照',

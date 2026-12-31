@@ -66,7 +66,8 @@ function view(space: Space, { flow, note, context }: Snapshot): UniverseProjecti
     details: projection.details,
     controls: projection.controls.filter(action => action !== 'delete'),
     context,
-    note,
+    note: note ?? (flow?.executionUnavailable ? '执行身份无法核对，已阻止新派发。请在任务与验收中核对在途请求。' :
+      flow?.publicationsUnavailable ? '项目摘录记录无法核对，暂时无法保存新摘录。' : null),
   }
 }
 

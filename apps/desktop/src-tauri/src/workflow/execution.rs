@@ -1,6 +1,6 @@
 //! Local observations of native identities. These rows cannot authorize a send.
 //! Existing v14 attempts without an observation keep their identity unknown.
-use super::{hash, model::*, validation, Send, CHANGED};
+use super::{hash, model::*, validation, Send, Target, CHANGED};
 use crate::{provider_driver::Provider, Result};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Value};
@@ -20,11 +20,27 @@ const INIT: &str = "CREATE TABLE IF NOT EXISTS workflow_execution_v1(
 ) STRICT, WITHOUT ROWID";
 
 impl Destination {
+    // The registration event and the in-process ticket refer to the same
+    // destination. Neither replaces the native preview or permission checks.
+    pub(super) fn scope(&self, attempt: &Target<'_>) -> Result<String> {
+        hash((
+            "destination/v1",
+            attempt,
+            &self.runtime_id,
+            self.catalog_epoch,
+            &self.model,
+            &self.effort,
+        ))
+    }
+
     pub(super) fn validate(&self, agent: Provider) -> Result<()> {
         validation::text(&self.runtime_id, 256, false)?;
         validation::text(&self.model, 512, false)?;
         if let Some(effort) = &self.effort {
             validation::text(effort, 128, false)?;
+            if agent == Provider::Codex && effort.trim() != effort {
+                return Err(CHANGED.into());
+            }
         }
         if (agent == Provider::Codex) != self.catalog_epoch.is_some()
             || self
@@ -83,37 +99,59 @@ pub(super) fn progress(db: &Connection, ticket: &super::dispatch::Ticket) -> Res
     Ok(())
 }
 
-impl Flow {
-    pub(super) fn executions(&self, db: &Connection, out: &mut Value) -> Result<()> {
-        if !db.table_exists(None, TABLE)? {
-            return Ok(());
-        }
-        let mut statement = db.prepare(
-            "SELECT x.runtime,x.model,x.effort,x.epoch,a.started,a.settled,
-                    CASE WHEN a.agent='codex' THEN t.native_id IS NOT NULL ELSE x.progress END
-             FROM workflow_attempts a JOIN workflow_execution_v1 x ON x.request=a.request
-                    AND x.flow=a.flow AND x.node=a.node AND x.attempt=a.attempt
-             LEFT JOIN turns t ON t.id=a.turn_id AND t.request_id=a.request
-             WHERE a.flow=? AND a.project=? AND a.node=? AND a.attempt=?
+pub(super) struct Observation {
+    pub index: usize,
+    pub phase: &'static str,
+    pub scope: String,
+    pub value: Value,
+}
+
+struct Registration {
+    target: Destination,
+    scope: String,
+    settled: Option<i64>,
+    progress: bool,
+}
+
+impl Target<'_> {
+    // Legacy attempts have no destination decision. They still need their
+    // original native proof. A new attempt must never fall back to that path
+    // because its observation disappeared or changed after a restart.
+    fn registration(&self, db: &Connection) -> Result<Option<Registration>> {
+        let expected = db
+            .prepare_cached(
+                "SELECT json_extract(event,'$.decisionScope') FROM workflow_events
+             WHERE flow=? AND json_extract(event,'$.requestId')=?
+             AND json_extract(event,'$.state')='running' ORDER BY seq LIMIT 1",
+            )?
+            .query_row(params![self.flow, self.request], |r| {
+                r.get::<_, Option<String>>(0)
+            })
+            .optional()?
+            .flatten();
+        let row = if db.table_exists(None, TABLE)? {
+            let mut query = db.prepare_cached(
+                "SELECT x.runtime,x.model,x.effort,x.epoch,a.settled,
+                 CASE WHEN a.agent='codex' THEN length(trim(coalesce(t.native_id,'')))>0 ELSE x.progress END,
+                 x.flow=a.flow AND x.node=a.node AND x.attempt=a.attempt
+                 AND (a.turn_id IS NULL OR (a.agent='codex'
+                   AND cast(t.session AS TEXT)=a.session AND t.runtime_id IS x.runtime
+                   AND t.model IS x.model AND t.requested_effort IS x.effort))
+                 FROM workflow_execution_v1 x JOIN workflow_attempts a ON a.request=x.request
+                 LEFT JOIN turns t ON t.id=a.turn_id AND t.request_id=a.request
+                 WHERE a.flow=? AND a.project=? AND a.node=? AND a.attempt=?
                    AND a.request=? AND a.session=? AND a.agent=?",
-        )?;
-        for (i, n) in self.data.nodes.iter().enumerate() {
-            let spec = &self.data.definition.nodes[i];
-            let (Some(request), Some(session), Some(agent)) =
-                (&n.request_id, &n.session_id, spec.agent)
-            else {
-                continue;
-            };
-            let row = statement
+            )?;
+            query
                 .query_row(
                     params![
-                        self.id,
+                        self.flow,
                         self.project,
-                        n.id,
-                        n.attempt,
-                        request,
-                        session,
-                        json!(agent).as_str()
+                        self.node,
+                        self.attempt,
+                        self.request,
+                        self.session,
+                        json!(self.agent).as_str()
                     ],
                     |r| {
                         Ok((
@@ -123,17 +161,98 @@ impl Flow {
                                 effort: r.get(2)?,
                                 catalog_epoch: r.get(3)?,
                             },
-                            r.get::<_, i64>(4)?,
-                            r.get::<_, Option<i64>>(5)?,
+                            r.get::<_, Option<i64>>(4)?,
+                            r.get::<_, bool>(5)?,
                             r.get::<_, bool>(6)?,
                         ))
                     },
                 )
-                .optional()?;
-            let Some((target, started, settled, progress)) = row else {
+                .optional()?
+        } else {
+            None
+        };
+        let Some((target, settled, progress, bound)) = row else {
+            if expected.is_some() {
+                return Err(CHANGED.into());
+            }
+            return Ok(None);
+        };
+        target.validate(self.agent)?;
+        let scope = target.scope(self)?;
+        if !bound
+            || expected.is_some_and(|v| v != scope)
+            || !(0..=9_007_199_254_740_991).contains(&self.started)
+            || settled.is_some_and(|at| !(self.started..=9_007_199_254_740_991).contains(&at))
+            || (self.agent != Provider::Codex
+                && self.request.rsplit_once('-').map(|(r, _)| r)
+                    != Some(target.runtime_id.as_str()))
+        {
+            return Err(CHANGED.into());
+        }
+        Ok(Some(Registration {
+            target,
+            scope,
+            settled,
+            progress,
+        }))
+    }
+
+    pub(super) fn check_registration(&self, db: &Connection) -> Result<()> {
+        self.registration(db).map(|_| ())
+    }
+}
+
+impl Flow {
+    // Collect before projecting. A single unreadable row must not leave a
+    // partly trusted set of identities in a response.
+    pub(super) fn executions(&self, db: &Connection) -> Result<Vec<Observation>> {
+        let mut observations = Vec::new();
+        if !self.data.nodes.iter().any(|n| n.request_id.is_some()) {
+            return Ok(observations);
+        }
+        let mut attempts = db.prepare_cached(
+            "SELECT started,proof FROM workflow_attempts WHERE request=? AND flow=? AND project=?
+             AND node=? AND attempt=? AND session=? AND agent=?",
+        )?;
+        for (i, n) in self.data.nodes.iter().enumerate() {
+            let spec = &self.data.definition.nodes[i];
+            let (Some(request), Some(session), Some(agent)) =
+                (&n.request_id, &n.session_id, spec.agent)
+            else {
                 continue;
             };
-            target.validate(agent)?;
+            let (started, proof): (i64, String) = attempts.query_row(
+                params![
+                    request,
+                    self.id,
+                    self.project,
+                    n.id,
+                    n.attempt,
+                    session,
+                    json!(agent).as_str()
+                ],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )?;
+            let attempt = Target {
+                flow: self.id,
+                project: self.project,
+                node: &n.id,
+                attempt: n.attempt,
+                session,
+                request,
+                agent,
+                started,
+                proof: &proof,
+            };
+            let Some(Registration {
+                target,
+                scope,
+                settled,
+                progress,
+            }) = attempt.registration(db)?
+            else {
+                continue;
+            };
             let phase = match n.state {
                 State::Running if progress => "running",
                 State::Running => "dispatched",
@@ -151,13 +270,19 @@ impl Flow {
                 &target.runtime_id,
                 session,
             ))?;
-            out["nodes"][i]["execution"] = json!({
+            let value = json!({
                 "instanceId":instance, "runtimeId":target.runtime_id, "model":target.model,
                 "effort":target.effort, "catalogEpoch":target.catalog_epoch,
                 "protocol":if agent == Provider::Codex { "app-server" } else { "acp" },
                 "phase":phase,"registeredAt":started,"settledAt":settled
             });
+            observations.push(Observation {
+                index: i,
+                phase,
+                scope,
+                value,
+            });
         }
-        Ok(())
+        Ok(observations)
     }
 }

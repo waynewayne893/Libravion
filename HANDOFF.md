@@ -14,6 +14,20 @@
 
 　　四线并行时本工作树为 [Track B](docs/delivery/parallel/TRACK-B.md)。先核对登记的输入、共享入口与未决事项。C 接管 Universe 视觉，D 接管原生账户，A 接管 Personal 交付。核心契约由 B 维护。新增跨界写入须先协调。
 
+　　离线验收代码为 `b06ee3b9a6062ad5951debf8a918f3931e93984f`，后续只更新本线交接文档。Mac 本机的 `results/track-b-b06ee3b9/INDEX.md` 提供复验命令、来源、截图和校验清单。原生、浏览器和 Windows 交叉构建分列。真实联测按最新指令暂停，两端均未发送。未完成事项见 [B 线登记](docs/delivery/parallel/TRACK-B.md#可验收状态)。
+
+　　若某会话可以查看但不能预览，请检查 `SessionChoice.target` 与原生目录。仅设置 `available` 无法恢复发送。缺少可核实的运行时、模型或目录信息时应由接入线恢复当前会话，不能用旧预览或演示目标补全。
+
+　　`workflow::tests::durability` 只在空临时库中运行。退出码 73 由父测试核验，代表合成子进程在未提交事务中主动退出。恢复时核对在途与未知数、预览清除、原请求标识和人工继续，不要重发。
+
+　　运行时、模型或推理选项与原生回执不符时，不得交接、验收或再发。核对后按原流程手动对账。新登记的范围摘要复用既有事件字段，不能作为权限凭据。
+
+　　性能复验用 `cargo test --release --locked --offline --bin Libravion workflow::tests::performance::synthetic_projection_is_stable_and_read_only -- --exact --nocapture --test-threads=1`，记录优化测试程序的哈希及同机多轮样本。预算、队列、图形界面和厂商时延分开看。
+
+　　看到“执行身份无法核对”时保留原请求，停止或核对后再处理，不补写执行记录。进度以 `execution.phase` 为准。可选摘录计数损坏不会遮盖原始验收结果。
+
+　　`--profile` 可附在上述双端脚本，记录管道读取和点击到界面变化的样本。真实 WKWebView 仅在合成库中用 `python3 -B apps/desktop/scripts/universe-macos-smoke.py --multi-agent`，先构建本工作树前端并指定独立 `CARGO_TARGET_DIR`。双启动不得出现厂商进程或新增任务派发。 超时先看 `Last observed step` 和合成库检查，核实前一个项目、节点或工作流选择是否已生效。该流程只验证隔离工程，厂商启动计数必须保持为零。
+
 # Personal Stable 01 接续
 
 ## 0.3.0 · Build 686 联合候选

@@ -38,7 +38,7 @@ pub(super) const ROUTES: [(Provider, &str, &str); 4] = [
 
 pub(super) type History = Vec<(String, Provider)>;
 pub(super) fn history(db: &Connection, flow: i64) -> Result<History> {
-    let mut stmt = db.prepare("SELECT DISTINCT node,agent FROM workflow_attempts WHERE flow=?")?;
+    let mut stmt = db.prepare_cached("SELECT DISTINCT node,agent FROM workflow_attempts WHERE flow=?")?;
     let mut rows = stmt.query([flow])?;
     let mut h = vec![];
     while let Some(r) = rows.next()? {
@@ -179,7 +179,7 @@ pub(super) fn catalog(db: &Connection, project: i64) -> Result<Vec<Candidate>> {
     // Use the last explicit human decision for the same settled request.
     // Declines and revocations count in the denominator. Ongoing reviews,
     // transport errors and older records without a matched decision do not.
-    let mut outcomes = db.prepare(
+    let mut outcomes = db.prepare_cached(
         "WITH recent AS MATERIALIZED (
             SELECT flow,node,attempt,request,agent,session,outcome,started,settled
             FROM workflow_attempts WHERE project=?1 AND agent=?2 AND settled IS NOT NULL
@@ -206,7 +206,7 @@ pub(super) fn catalog(db: &Connection, project: i64) -> Result<Vec<Candidate>> {
            count(*) FILTER(WHERE accepted=1),count(accepted)
          FROM decisions",
     )?;
-    let mut load = db.prepare(
+    let mut load = db.prepare_cached(
         "SELECT count(*) FILTER (WHERE outcome='running'),count(*) FILTER (WHERE outcome='unknown')
         FROM workflow_attempts WHERE project=? AND agent=? AND settled IS NULL",
     )?;

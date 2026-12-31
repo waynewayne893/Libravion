@@ -7,7 +7,7 @@ import { codexOrdinaryQuota, parseQuotaEvidence, windowLabel, type AgentAuthSnap
   type CodexAccountSnapshot } from '../agentAccountModel.ts'
 import { conversationText } from '../conversationText.ts'
 import { agents, type Agent, type Destination, type Flow, type NodeRun, type NodeSpec, type SessionChoice } from './contract.ts'
-import { routable } from './model.ts'
+import { flashModel, routable, validDestination } from './model.ts'
 import type { UnifiedSession } from '../unifiedSession'
 
 type Reading = { name: string; remaining: number | null; reset: number | null }
@@ -83,7 +83,6 @@ function agySamples(host: QuotaHost, auth: AgentAuthSnapshot | null): Sample[] {
   return samples
 }
 
-const flash = '["deepseek-account","deepseek-flash"]'
 
 export function energyFrame(host: QuotaHost, auth: AgentAuthSnapshot | null, snapshot: CodexAccountSnapshot | null,
   runtime: string, sessions: readonly UnifiedSession[], now: number): EnergyFrame | undefined {
@@ -120,7 +119,7 @@ export function energyFrame(host: QuotaHost, auth: AgentAuthSnapshot | null, sna
     for (const id of catalog) counts.set(id, (counts.get(id) ?? 0) + 1)
     const models = catalog.filter(m => counts.get(m) === 1 && m && m.trim() === m &&
       m.length <= 512 && !/[\r\n]/.test(m) && conversationText(m) === m &&
-      (agent !== 'deepseek-harness' || m === flash))
+      (agent !== 'deepseek-harness' || m === flashModel))
     const ready = connected && models.length > 0
     const hello = state?.hello
     const resume = !ready ? null : codex ? 'thread' : hello?.protocolVersion === 1 && hello.sessionList &&
@@ -154,7 +153,7 @@ export function recommend(flow: Flow, node: NodeSpec, run: NodeRun, sessions: re
   const handover = run.state === 'failed' && flow.state === 'failed' && run.allowed.includes('retry')
   const global = !Number.isFinite(now) || (frame && frame.projectId !== flow.projectId) || !run.allowed.includes('assign') ||
     (!handover && (flow.state !== 'active' || run.state !== 'waiting')) || flow.suspended ||
-    flow.budgetUnavailable || !!flow.projectBudget?.blocked || flow.usedAgentTurns >= policy.maxAgentTurns ||
+    flow.executionUnavailable || flow.budgetUnavailable || !!flow.projectBudget?.blocked || flow.usedAgentTurns >= policy.maxAgentTurns ||
     (flow.expiresAt !== null && flow.expiresAt <= now) ||
     flow.nodes.filter(n => n.state === 'running' || n.state === 'unknown').length >= policy.parallel
   const fresh = node.role === 'auditor' || flow.definition.nodes.some(n => n.blindPeer === node.id)
@@ -169,10 +168,9 @@ export function recommend(flow: Flow, node: NodeSpec, run: NodeRun, sessions: re
     const models = new Map<string, ReturnType<typeof status>>()
     for (const choice of sessions) {
       const t = choice.target
-      if (!choice.available || !t || choice.agent !== route.agent || (fresh && choice.empty !== true) ||
+      if (!choice.available || choice.agent !== route.agent || !validDestination(choice.agent, t) || (fresh && choice.empty !== true) ||
           (frame && (!slot?.ready || !slot.models.includes(t.model) || t.runtimeId !== slot.runtimeId || t.catalogEpoch !== slot.catalogEpoch)) ||
-          !t.model || t.model !== conversationText(t.model) || counts.get(choice.agent + ':' + choice.id) !== 1 ||
-          (route.agent === 'deepseek-harness' && t.model !== flash) || !routable(route.agent)) continue
+          counts.get(choice.agent + ':' + choice.id) !== 1) continue
       models.set(t.model, status(matching(slot, t), now))
     }
     const possible = [...models].filter(([, s]) => s === 'available' || s === 'unknown')

@@ -73,6 +73,7 @@ impl Flow {
         if !self.allowed(i).contains(&Action::Dispatch) {
             return Err(CHANGED.into());
         }
+        self.executions(&store.0)?;
         super::routing::independent(
             &self.data.definition,
             &super::routing::history(&store.0, self.id)?,
@@ -245,6 +246,7 @@ pub(crate) struct Ticket {
     acp_reserved: Option<String>,
     reviewed_until: i64,
     budget_policy: String,
+    destination_scope: String,
     spec: String,
 }
 
@@ -268,6 +270,13 @@ impl Ticket {
             || f.updated > now
             || now >= self.reviewed_until
             || f.data.expires_at.is_none_or(|deadline| deadline <= now)
+        {
+            return Err(CHANGED.into());
+        }
+        if !f
+            .executions(&db.0)?
+            .iter()
+            .any(|row| row.index == self.index && row.scope == self.destination_scope)
         {
             return Err(CHANGED.into());
         }
@@ -351,21 +360,20 @@ pub(super) fn reserve(
     // No second reservation of an unsettled session or a used request ID,
     // even across projects, workflows or a rapid double-click.
     let proof = hash(&prompt)?;
+    let attempt = super::Target {
+        project,
+        flow: flow.id,
+        node: &n.id,
+        attempt: n.attempt,
+        started: now,
+        agent,
+        session: turn.session,
+        request: turn.request,
+        proof: &proof,
+    };
+    let destination_scope = turn.destination.scope(&attempt)?;
     let acp_reserved = if agent != Provider::Codex {
-        Some(
-            super::Target {
-                project,
-                flow: flow.id,
-                node: &n.id,
-                attempt: n.attempt,
-                started: now,
-                agent,
-                session: turn.session,
-                request: turn.request,
-                proof: &proof,
-            }
-            .reserved(&stamp)?,
-        )
+        Some(attempt.reserved(&stamp)?)
     } else {
         None
     };
@@ -385,6 +393,7 @@ pub(super) fn reserve(
             "登记本轮请求"
         },
     );
+    flow.changes.last_mut().ok_or(CHANGED)?.decision_scope = Some(destination_scope.clone());
     flow.advance(&tx)?;
     flow.save(&tx, now)?;
     let spec = hash(&flow.data.definition.nodes[i])?;
@@ -392,6 +401,7 @@ pub(super) fn reserve(
     tx.commit()?;
     Ok(Ticket {
         budget_policy,
+        destination_scope,
         project,
         flow: flow.id,
         index: i,

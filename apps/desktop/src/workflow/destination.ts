@@ -1,6 +1,6 @@
 import { antigravityRestriction } from '../antigravityQuota.ts'
 import { productForDisplay } from '../productAgents.ts'
-import { routable } from './model.ts'
+import { flashModel, routable, sameDestination, validDestination } from './model.ts'
 import type { AgentCapabilityManifest } from '../agentCapability'
 import type { UnifiedSession } from '../unifiedSession'
 import type { PreviewAgent, PreviewSnapshot } from '../nativePreviewModel'
@@ -64,7 +64,7 @@ export function destinations(scope: Scope): SessionChoice[] {
         if (agent === 'antigravity') unavailable = antigravityRestriction(active, session.model, Date.now())
         if (agent === 'deepseek-harness') {
           const options = session.config.models?.filter(m => m.value === session.model)
-          if (session.model !== '["deepseek-account","deepseek-flash"]' || options?.length !== 1 ||
+          if (session.model !== flashModel || options?.length !== 1 ||
             options[0]?.group !== 'deepseek-account' || options[0].name !== 'DeepSeek-V4.1-Flash')
             unavailable = '请在 DeepSeek Account 会话中选择已核实的 V4.1 Flash。'
         }
@@ -72,7 +72,7 @@ export function destinations(scope: Scope): SessionChoice[] {
       }
     }
     const empty = row.lifecycle?.turns === 0 && row.lifecycle.revision === 0
-    choices.push(target ? { id, agent, title, available: true, reason: '', target, empty }
+    choices.push(validDestination(agent, target) ? { id, agent, title, available: true, reason: '', target, empty }
       : { id, agent, title, available: false, reason: unavailable || '请在该会话中确认模型并恢复连接。' })
   }
   return choices
@@ -85,9 +85,8 @@ export function resolveDispatch(projectId: number, selection: SendSelection, cho
   const selected = matches.length === 1 ? matches[0] : null
   const current = selected?.target
   const prior = preview.target
-  if (!selected?.available || !prior || !current || prior.model !== current.model ||
-      prior.effort !== current.effort || prior.runtimeId !== current.runtimeId ||
-      prior.catalogEpoch !== current.catalogEpoch) throw new Error('请重新预览当前会话和模型。')
+  if (!selected?.available || !prior || !validDestination(preview.agent, current) ||
+      !sameDestination(prior, current)) throw new Error('请重新预览当前会话和模型。')
   const binding: WorkflowBinding = { projectId, flow, nodeId, digest: preview.digest }
   if (preview.reviewInputs) {
     if (!preview.digest || selection.reviewedInputs !== preview.digest) throw new Error('请核对本次预览的前置交付和共用资料。')

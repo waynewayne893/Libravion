@@ -260,7 +260,7 @@ export function NodeDetail(props: Args) {
         const status = flow.nodes.find(n => n.id === id)!
         return <div key={id} className="wf-upstream">
           <button tabIndex={0} type="button" className="lr-row" onClick={() => choose(id)}>
-            <span>{dep.title} · {executor(dep)}</span><Status state={status.state} approval={dep.kind === 'approval'} />
+            <span>{dep.title} · {executor(dep)}</span><Status state={status.state} execution={status.execution} approval={dep.kind === 'approval'} />
           </button>
           {status.state === 'done' && status.result && <p className="wf-text">{conversationText(status.result)}</p>}
           {status.evidence.length > 0 && <Evidence items={status.evidence} />}
@@ -272,7 +272,7 @@ export function NodeDetail(props: Args) {
       {run.result && <p className="wf-text">{conversationText(run.result)}</p>}
       {run.evidence.length > 0 && <Evidence items={run.evidence} />}
     </div>}
-    {flow.state === 'done' && node.kind === 'agent' && run.state === 'done' && run.result &&
+    {!flow.executionUnavailable && !flow.publicationsUnavailable && flow.state === 'done' && node.kind === 'agent' && run.state === 'done' && run.result &&
       <PublishResult key={JSON.stringify([flow.id, flow.revision, run.id])} {...props} />}
     {run.execution && <div className="wf-stack">
       <small>执行实例 <code>{run.execution.instanceId.slice(0, 12)}</code> · {run.execution.protocol} · {run.execution.model}

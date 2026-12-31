@@ -9,6 +9,7 @@ import { Status, Stamp } from './Parts'
 
 type Item = {
   flowId: number; revision: number; flow: string; flowState: RunState; nodeId: string; title: string
+  executionPhase?: 'dispatched' | 'running'
   state: NodeState; attempt: number; kind: NodeKind; priority: number; agent: Agent | null; remaining: number; expiresAt: number
 }
 type Snapshot = { projectId: number; at: number; paused: boolean; unavailable?: number; items: Item[] }
@@ -26,6 +27,8 @@ async function read(projectId: number) {
       (item.agent !== null && !agents.includes(item.agent) && !isLegacyGrok(item.agent)) || !/^[a-zA-Z][a-zA-Z0-9_-]{0,39}$/.test(item.nodeId) ||
       !['active','paused','unknown','failed','stopping'].includes(item.flowState) ||
       !['pending','submitted', 'waiting','running','unknown','failed','blocked'].includes(item.state) ||
+      (item.executionPhase !== undefined && (item.kind !== 'agent' || !item.agent || !item.attempt ||
+        item.state !== 'running' || !['dispatched', 'running'].includes(item.executionPhase))) ||
       ![item.title, item.flow].every(s => typeof s === 'string' && !!s.trim() && conversationText(s) === s)) throw Error()
     seen.add(id)
   }
@@ -68,7 +71,7 @@ export function Queue({ projectId, open }: Props) {
           <small>{i.flow} · #{i.flowId} · 优先级 {i.priority} · {i.agent ? agentName(i.agent) : kinds[i.kind]}</small>
           <small>{i.remaining ? '等待 ' + i.remaining + ' 个上游 · ' : ''}截止 <Stamp time={i.expiresAt} /></small>
         </span>
-        <span className="wf-field"><Status state={i.state} approval={i.kind === 'approval'} />
+        <span className="wf-field"><Status state={i.state} execution={i.executionPhase && { phase: i.executionPhase }} approval={i.kind === 'approval'} />
           {i.flowState !== 'active' && i.flowState !== i.state && <small>流程 <Status state={i.flowState} /></small>}</span>
       </button>)}
     </>}

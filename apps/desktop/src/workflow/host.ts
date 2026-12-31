@@ -5,7 +5,7 @@ import { methodTopics, type Topic, type MethodPreview, type OwnedMethod, type Me
 import { agents, roleNames, type Agent, type Command, type Destination, type Definition, type DispatchPreview, type Flow,
   type BudgetChange, type ProjectBudget, type Proposal, type Ref, type Summary, type NotePage, type NotePick } from './contract.ts'
 import { emptyDraft, isCollaboration, matchesShape, type CollaborationTemplate } from './collaboration.ts'
-import { kinds, layers, limits, policyFields, routable, validNotes } from './model.ts'
+import { kinds, layers, limits, policyFields, routable, sameDestination, validDestination, validNotes } from './model.ts'
 
 export type Mutation = Extract<Command, { op: 'control' | 'node' | 'delegate' | 'isolate' | 'handoff' | 'publish' | 'followUp' }>
 
@@ -90,6 +90,8 @@ function checked(flow: Flow, projectId: number, id?: number): Flow {
   check(flow.requirementsUnavailable === undefined ||
     flow.requirementsUnavailable === true && !flow.definition.nodes.some(n => n.energy))
   check(flow.budgetUnavailable === undefined || flow.budgetUnavailable === true && flow.projectBudget === undefined)
+  check(flow.executionUnavailable === undefined || flow.executionUnavailable === true)
+  check(flow.publicationsUnavailable === undefined || flow.publicationsUnavailable === true)
   if (flow.projectBudget !== undefined) check(checkedBudget(flow.projectBudget, projectId).limits)
   check(Array.isArray(flow.nodes) && flow.nodes.length === flow.definition.nodes.length &&
     int(flow.usedAgentTurns) && (flow.expiresAt === null || int(flow.expiresAt)) &&
@@ -100,7 +102,9 @@ function checked(flow: Flow, projectId: number, id?: number): Flow {
       text(node.detail) && int(node.attempt) && text(node.result) && texts(node.evidence) &&
       (node.requestId === null || text(node.requestId)) && (node.sessionId === null || text(node.sessionId)) &&
       known(node.allowed, actions) && (node.isolated === undefined || (node.state === 'unknown' && typeof node.isolated === 'boolean')))
-    if (flow.budgetUnavailable || flow.projectBudget?.blocked) check(!node.allowed.includes('dispatch'))
+    if (flow.budgetUnavailable || flow.executionUnavailable || flow.projectBudget?.blocked) check(!node.allowed.includes('dispatch'))
+    if (flow.executionUnavailable) check(node.execution === undefined && !node.allowed.includes('accept'))
+    if (flow.publicationsUnavailable) check(node.publicationCount === undefined)
     if (node.followUp !== undefined) {
       const opt = node.followUp
       const gate = flow.definition.nodes.find(n => n.id === node.id)
@@ -288,14 +292,18 @@ export async function projectNotes(projectId: number, query: string, offset: num
 }
 
 export async function preview(projectId: number, flow: Ref, nodeId: string, sessionId: string, agent: Agent, target?: Destination) {
-  const result = await ask<DispatchPreview>(projectId, { op: 'preview', flow, nodeId, sessionId, ...(target && { target }) })
+  check(validDestination(agent, target))
+  const { runtimeId, model, effort, catalogEpoch } = target
+  const destination = { runtimeId, model, effort, catalogEpoch }
+  const result = await ask<DispatchPreview>(projectId, { op: 'preview', flow, nodeId, sessionId, target: destination })
   check(result && result.sessionId === sessionId && result.agent === agent &&
+    (result.target === undefined || (result.target && sameDestination(result.target, destination))) &&
     text(result.digest) && /^[0-9a-f]{64}$/.test(result.digest) && text(result.prompt) && result.prompt.trim() &&
     (result.reviewInputs === undefined || result.reviewInputs === true) &&
     (result.sharedAgentInput === undefined || (result.reviewInputs === true && typeof result.sharedAgentInput === 'boolean')) &&
     conversationText(result.prompt) === result.prompt)
   if (result.projectBudget !== undefined) check(checkedBudget(result.projectBudget, projectId).limits && !result.projectBudget.blocked)
-  return target ? { ...result, target } : result
+  return { ...result, target: destination }
 }
 
 // Only the host's short public messages may be shown. Transport errors may

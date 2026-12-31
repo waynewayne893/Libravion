@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Agent, DispatchPreview, Flow, NodeSpec, SendSelection, SessionChoice } from './contract'
 import { preview, problem } from './host'
-import { agentName, reference, routable, sharedAgentInput } from './model'
+import { agentName, reference, routable, sharedAgentInput, validDestination } from './model'
 
 type Props = {
   flow: Flow
@@ -101,6 +101,7 @@ export function Handoff({ flow, node, sessions, send, disabled }: Props) {
   const matches = agent && routable(agent) ? sessions.filter(session => session.agent === agent) : []
   const selected = matches.filter(session => session.id === choice)
   const target = selected.length === 1 ? selected[0] : undefined
+  const ready = target?.available && validDestination(target.agent, target.target)
   const exhausted = flow.usedAgentTurns >= flow.definition.policy.maxAgentTurns
   const hint = !agent ? '请先指派执行 Agent。'
     : !routable(agent) ? '旧版会话仅可查看历史记录，请选择可派发的执行者。'
@@ -108,7 +109,8 @@ export function Handoff({ flow, node, sessions, send, disabled }: Props) {
     : !matches.length ? '请先在本项目创建对应 Agent 的会话。'
     : !choice ? '选择已有会话后可预览实际发送内容。'
     : !target ? '目标会话已变化，请重新选择。'
-    : !target.available ? target.reason || '此会话暂时不可用，请检查连接与额度。' : ''
+    : !target.available ? target.reason || '此会话暂时不可用，请检查连接与额度。'
+    : !ready ? '请在该会话中重新核对运行时和模型。' : ''
 
   return <div className="wf-stack">
     <label>交接到本项目会话
@@ -121,7 +123,7 @@ export function Handoff({ flow, node, sessions, send, disabled }: Props) {
       </select>
     </label>
     {hint && <small>{hint}</small>}
-    {target?.available && !disabled && !exhausted
+    {ready && !disabled && !exhausted
       ? <Review key={JSON.stringify([flow.revision, flow.projectBudget?.stamp, node.id, target.agent, target.id, target.title, target.target])}
           flow={flow} node={node} session={target} send={send} />
       : <button tabIndex={0} type="button" disabled>预览交接内容</button>}

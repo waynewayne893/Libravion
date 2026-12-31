@@ -323,8 +323,8 @@ fn inject_at(
         [session],
     )?;
     st.0.execute(
-        "INSERT INTO turns(session,prompt,reply,runtime_id,request_id,state,native_id)
-        VALUES (?,?,?,'run',?,?,?)",
+        "INSERT INTO turns(session,prompt,reply,runtime_id,request_id,state,native_id,model)
+        VALUES (?,?,?,'run',?,?,?,'offline')",
         params![
             session,
             prompt,
@@ -914,6 +914,8 @@ mod publications;
 mod follow_up;
 mod budget;
 mod energy;
+mod performance;
+mod durability;
 #[path = "tests/constellation.rs"]
 mod template_tests;
 #[path = "tests/methods.rs"]

@@ -102,6 +102,8 @@ export type Flow = Summary & {
   projectBudget?: ProjectBudget
   budgetUnavailable?: true
   requirementsUnavailable?: true
+  executionUnavailable?: true
+  publicationsUnavailable?: true
   definition: Definition
   nodes: NodeRun[]
   events: WorkflowEvent[]
@@ -135,7 +137,7 @@ export type Command =
   | { op: 'node'; flow: Ref; nodeId: string; action: Exclude<Action,'dispatch'>; text: string; evidence: string[]; agent: Agent | null }
   | { op: 'isolate'; flow: Ref; nodeId: string; requestId: string; reason: string; evidence: string[] }
   | { op: 'delegate'; flow: Ref; parent: string; before: string; digest: string }
-  | { op: 'preview'; flow: Ref; nodeId: string; sessionId: string; target?: Destination }
+  | { op: 'preview'; flow: Ref; nodeId: string; sessionId: string; target: Destination }
 export type SendSelection = {
   flow: Ref; nodeId: string; preview: DispatchPreview; reviewedInputs?: string
 }

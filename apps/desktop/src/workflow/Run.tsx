@@ -151,6 +151,8 @@ export function Run(props: RunProps & Edit & { selectedNode?: string | undefined
           {' · '}{flow.expiresAt === null ? '时限 ' + policy.ttlMinutes + ' 分钟' : <>截止 <Stamp time={flow.expiresAt} /></>}</small>
         {flow.suspended && <p className="wf-note" role="status">已暂停所有项目的工作流派发。请从「活动」核对在途请求，再解除全局暂停。</p>}
         {flow.budgetUnavailable && <p className="wf-error" role="alert">项目预算无法核对，已阻止派发。仍可停止和核对请求。</p>}
+        {flow.executionUnavailable && <p className="wf-error" role="alert">执行身份无法核对，已暂停新派发和成果验收。原请求仍可停止和核对。</p>}
+        {flow.publicationsUnavailable && <p className="wf-note" role="status">项目摘录记录无法核对，暂时无法保存新摘录。</p>}
         {flow.requirementsUnavailable && <p className="wf-note">分配偏好不能核对，本次忽略偏好。重新保存草稿将替换原偏好。</p>}
         <EnergyPanel energy={props.energy} projectId={flow.projectId} />
         <BudgetPanel key={'budget-' + flow.projectId} projectId={flow.projectId} disabled={disabled}
