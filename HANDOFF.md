@@ -1,3 +1,7 @@
+# 原生多 Agent 开发线
+
+　　从 [#90 的 Build 686](https://github.com/waynewayne893/Libravion/pull/90) 接续至 `feat/native-multi-agent-core`。按[实施状态](docs/delivery/MULTI-AGENT-IMPLEMENTATION-STATUS.md)第一项未完成工作继续，先读[复用矩阵](docs/delivery/MULTI-AGENT-ROADMAP.md)与[MiniMax 契约](docs/delivery/MULTI-AGENT-FRONTEND-CONTRACT.md)。本线只使用独立工作树和合成工程。真实订阅验证需要专项许可，保留现有原生安全门禁。历史验收线独立，以下记录只供追溯。
+
 # Personal Stable 01 接续
 
 ## 0.3.0 · Build 686 联合候选
