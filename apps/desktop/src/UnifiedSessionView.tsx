@@ -15,6 +15,7 @@ import { ExecutionVisibilityPanel } from './ExecutionVisibilityPanel'
 import { conversationText } from './conversationText'
 import { useStreamDisplay } from './useStreamDisplay'
 import { useTranscriptWindow } from './useTranscriptWindow'
+import { useHistoryPages, type HistoryPages } from './useHistoryPages'
 import { measureLocal, sessionMounted, watchFrames } from './performanceMetrics'
 import type { ConversationExecution } from './workbenchActivity'
 import './composer.css'
@@ -34,7 +35,7 @@ import {
   type MessageRow,
 } from './readingPosition'
 
-export type UnifiedSessionViewProps = {
+export type UnifiedSessionViewProps = HistoryPages & {
   manifest: AgentCapabilityManifest
   title: string
   messages: readonly UnifiedMessage[]
@@ -318,6 +319,7 @@ export function UnifiedSessionView({
   lockedNotice,
   notice,
   sessionKey = '',
+  ...pages
 }: UnifiedSessionViewProps) {
   const { field, submit, shortcutHint, canSubmit } = useMessageInput(
     draft, onDraftChange, canSend && !streaming, onSend, disabled,
@@ -354,8 +356,9 @@ export function UnifiedSessionView({
   }, [streaming, lastMessage, stage, unknownOutcome, processExit, cancelPending])
 
   const follow = useRef(true)
-  const find = useConversationFind(messages, () => view.edge(true))
+  const find = useConversationFind(messages, () => history.edge(true))
   const view = useTranscriptWindow(messages, sessionKey, find.selected, stream, follow)
+  const history = useHistoryPages(sessionKey, messages, find.open, pages, view)
   // 历史到位之后，把读到的那条消息放回去。这个效果必须排在下面的「滚到最新」
   // 之前，否则它会先把视图推到底部。
   useLayoutEffect(() => {
@@ -364,7 +367,7 @@ export function UnifiedSessionView({
     if (!messages.length) return
     // 一个会话只放回一次。流式回复会让消息一条条进来，每一次都放回旧
     // 位置的话，读者会被钉在原地，看不到正在发生的事。
-    if (restoredKey.current === sessionKey) return
+    if (restoredKey.current === sessionKey || history.restoring) return
     restoredKey.current = sessionKey
     const position = readingPosition(sessionKey)
     if (!position) return
@@ -385,7 +388,7 @@ export function UnifiedSessionView({
       const again = scrollTopForAnchor(position, messageRows(current), room)
       if (again !== null) current.scrollTop = again
     })
-  }, [sessionKey, messages.length])
+  }, [sessionKey, messages.length, history.restoring])
 
   // 更早的历史从上面加载进来时，第一条消息变了。读者不在底部，就把他放回
   // 原来那条消息：位置是锚在消息上的，距离会被推走，锚点不会。
@@ -449,17 +452,20 @@ export function UnifiedSessionView({
     }
   }, [streaming, hasText, request, sessionKey])
   useLayoutEffect(() => {
-    if (find.open || !follow.current) return
+    if (find.open || history.restoring || !follow.current) return
     const anchor = end.current as { scrollIntoView?: (arg: unknown) => void } | null
     if (anchor && typeof anchor.scrollIntoView === 'function') {
       anchor.scrollIntoView({ block: 'end' })
     }
-  }, [find.open, lastMessage?.id, lastMessage?.text, answer, execution?.request, execution?.stage])
+  }, [find.open, history.restoring, lastMessage?.id, lastMessage?.text, answer, execution?.request, execution?.stage])
 
   return (
     <div className="alpha2-session" aria-label={title} onKeyDown={find.keyDown}>
       <p className="sr-only" role="status" aria-live="polite">{liveStatus}</p>
       {find.bar}
+      {history.failed && <button type="button" className="control-chip" aria-label="重试加载历史"
+        onClick={history.retry}>历史消息加载失败，点击重试</button>}
+      {history.loading && <span role="status">正在加载更早的消息…</span>}
       {/* The conversation is the reading surface, and it is a scroll
           container of its own. Whether such a container can take the focus is
           an engine decision, so it is decided here: the keyboard can reach
@@ -472,10 +478,11 @@ export function UnifiedSessionView({
         role="region"
         aria-label="会话记录"
         onScroll={({ currentTarget }) => {
+          if (history.restoring) return
           const remaining = currentTarget.scrollHeight - currentTarget.scrollTop - currentTarget.clientHeight
           const atBottom = !view.later && remaining < 64
           follow.current = atBottom
-          if (currentTarget.scrollTop < 96 && remaining > 96) view.move(-1, true)
+          if (currentTarget.scrollTop < 96 && remaining > 96) history.previous(true)
           else if (remaining < 96 && currentTarget.scrollTop > 96) view.move(1, true)
           const anchor = readingAnchor(messageRows(currentTarget), currentTarget.scrollTop)
           if (!anchor) return
@@ -489,7 +496,7 @@ export function UnifiedSessionView({
         onKeyDown={event => {
           if (event.target === event.currentTarget && (event.key === 'Home' || event.key === 'End')) {
             event.preventDefault()
-            view.edge(event.key === 'End')
+            history.edge(event.key === 'End')
           } else scrollPaneWithKeyboard(event)
         }}
       >
@@ -497,8 +504,8 @@ export function UnifiedSessionView({
           {messages.length === 0 && !streaming && !execution && (
             <p className="alpha2-stream-empty">这段会话还没有消息。</p>
           )}
-          {view.earlier && <button type="button" className="control-chip" aria-label="查看更早消息"
-            onClick={() => view.move(-1)}>查看更早消息</button>}
+          {(view.earlier || history.more) && <button type="button" className="control-chip" aria-label="查看更早消息"
+            onClick={() => history.previous()}>查看更早消息</button>}
           {view.rows.map((message, index) => {
             if (message.role === 'system') return null
             return <Message key={message.id} message={message} badge={badge}

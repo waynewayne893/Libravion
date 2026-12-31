@@ -114,6 +114,45 @@ fn measure_status() {
 }
 
 #[test]
+fn recent_status_pages_are_bounded_read_only_and_match_the_full_projection() {
+    let (dir, h) = fixture(2, 76);
+    let full = status(&h, &json!({"op":"status"}));
+    let tail = status(&h, &json!({"op":"status","recent":true}));
+    let row = &tail["sessions"][0];
+    let all = full["sessions"][0]["history"].as_array().unwrap();
+    assert_eq!(row["historyOffset"], 68);
+    assert_eq!(row["history"].as_array().unwrap(), &all[68..]);
+    assert_eq!(row["historyTag"], full["sessions"][0]["historyTag"]);
+    assert_eq!(status(&h, &poll(&tail))["sessions"][0]["historyUnchanged"], true);
+    let action = |before| json!({"op":"historyPage","tag":row["historyTag"],"before":before});
+    for (before, start) in [(68,36),(36,4),(4,0)] {
+        let page = status(&h, &action(before));
+        assert_eq!(page["id"], row["id"]);
+        assert_eq!(page["historyTag"], row["historyTag"]);
+        assert_eq!(page["historyOffset"], start);
+        assert_eq!(page["history"].as_array().unwrap(), &all[start..before]);
+    }
+    let denied = |a: Value| {
+        let Some(Route::Acp(None, cmd)) = route(json!({"action":a})) else { return };
+        assert!(h.handle_ipc(cmd, |_| panic!("unexpected stream")).is_err());
+    };
+    denied(action(0));
+    denied(action(77));
+    denied(json!({"op":"historyPage","tag": "0".repeat(64),"before":68}));
+    assert!(route(json!({"provider":"codex","action":action(68)})).is_none());
+    let path = dir.path().join("preview.json");
+    let mut book: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    book["sessions"][0]["turns"][0]["state"] = json!("unknown");
+    std::fs::write(&path, serde_json::to_vec(&book).unwrap()).unwrap();
+    denied(action(68));
+    let reopened = native_preview::Host::new(dir.path().to_owned()).with_mac_opt_in_root(dir.path().to_owned());
+    let locked = status(&reopened, &json!({"op":"status","recent":true}));
+    assert_eq!(locked["sessions"][0]["history"].as_array().unwrap().len(), 76);
+    assert!(locked["sessions"][0]["history"][0]["outcome"].is_null());
+    assert!(locked["sessions"][0].get("historyOffset").is_none());
+}
+
+#[test]
 fn cached_status_omits_only_matching_histories_and_never_trusts_a_changed_book() {
     let (dir, h) = fixture(2, 2);
     let full = status(&h, &json!({"op":"status"}));

@@ -1,4 +1,4 @@
-import { isPreviewSnapshot, type PreviewSession, type PreviewSnapshot } from './nativePreviewModel.ts'
+import { isPreviewSnapshot, validHistoryTail, type PreviewSession, type PreviewSnapshot } from './nativePreviewModel.ts'
 
 // History references exist only on idle status reads. Never cache a projected
 // UNKNOWN, a locked session, a partial snapshot or state from a failed store.
@@ -32,13 +32,14 @@ export function resolvePoll(base: PreviewSnapshot, input: unknown): PreviewSnaps
       continue
     }
     const previous = old.get(row.id)
-    if (row.historyUnchanged !== true || 'history' in row || !previous || base.storeError ||
+    if (row.historyUnchanged !== true || 'history' in row || 'historyOffset' in row || !previous || base.storeError ||
         ('storeError' in input && input.storeError) || row.locked !== false || previous.locked !== false ||
         !previous.historyTag || row.historyTag !== previous.historyTag ||
         row.agent !== previous.agent || row.nativeSessionId !== previous.nativeSessionId ||
         row.projectId !== previous.projectId || row.lifecycleRevision !== previous.lifecycleRevision) return null
     const { historyUnchanged: _, ...fresh } = row
-    sessions.push({ ...fresh, history: previous.history })
+    sessions.push({ ...fresh, history: previous.history,
+      ...(previous.historyOffset && { historyOffset: previous.historyOffset }) })
   }
   const result = { ...input, sessions }
   if (!isPreviewSnapshot(result)) return null
@@ -53,4 +54,18 @@ export function resolvePoll(base: PreviewSnapshot, input: unknown): PreviewSnaps
     if (meta(base) === meta(result)) return base
   }
   return result
+}
+
+export function prependPage(current: PreviewSession, input: unknown): PreviewSession | null {
+  const before = current.historyOffset
+  if (!before || !current.historyTag || !input || typeof input !== 'object') return null
+  const page = input as Partial<PreviewSession>
+  if (page.id !== current.id || page.historyTag !== current.historyTag ||
+      page.historyOffset !== Math.max(0, before - 32) || !Array.isArray(page.history) ||
+      page.history.length !== Math.min(32, before)) return null
+  const { historyOffset: _, ...rest } = current
+  const history = [...page.history, ...current.history]
+  if (!validHistoryTail({ ...current, history }) ||
+      new Set(history.map(turn => turn.request)).size !== history.length) return null
+  return { ...rest, history, ...(page.historyOffset && { historyOffset: page.historyOffset }) }
 }

@@ -72,6 +72,9 @@ export type CodexSessionViewModel = {
 }
 
 export type PreviewSessionViewModel = {
+  historyOffset?: number
+  loadEarlier?: () => Promise<boolean>
+  historyBusy?: boolean
   contextUsage?: ContextUsage | null
   controls: Record<'connect' | 'disconnect' | 'resume' | 'recheck' | 'reconcile' | 'select', boolean>
   /** The agent that owns this session. */
@@ -962,6 +965,8 @@ export function Alpha2App(props: Alpha2AppProps) {
                 manifest={previewView.manifest}
                 title={previewView.title}
                 messages={previewView.messages}
+                {...(previewView.loadEarlier && { loadEarlier: previewView.loadEarlier,
+                  historyOffset: previewView.historyOffset ?? 0, historyBusy: !!previewView.historyBusy })}
                 modelId={previewView.modelId}
                 thinking={previewView.thinking}
                 onModelChange={model =>

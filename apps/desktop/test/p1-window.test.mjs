@@ -34,6 +34,32 @@ test('small conversations still render in full', async t => {
   const root = await render(t, {messages:props.messages.slice(0,8)})
   assert.deepEqual(rows(root), props.messages.slice(0,8).map(r => r.id))
 })
+test('load only on demand, retry errors and fetch until search has a complete transcript', async t=>{
+  let calls = 0
+  const loadEarlier = async()=>{ calls++; return false }
+  const root=await render(t,{messages:props.messages.slice(-16),historyOffset:120,loadEarlier})
+  assert.equal(calls,0)
+  await click(root,'查看更早消息')
+  assert.equal(calls,1)
+  await click(root,'重试加载历史')
+  assert.equal(calls,2)
+  assert.equal(rows(root).at(-1),'r255')
+})
+test('find fetches the missing history and selects the actual earlier answer', async t=>{
+  let count=0, instance
+  function Host(){
+    const [offset,set]=React.useState(64)
+    return React.createElement(UnifiedSessionView,{...props,messages:props.messages.slice(offset*2),
+      historyOffset:offset,loadEarlier:async()=>{count++;set(n=>n-32);return true}})
+  }
+  await act(async()=>{instance=TestRenderer.create(React.createElement(Host))})
+  t.after(()=>act(async()=>instance.unmount()))
+  assert.equal(count,0)
+  await click(instance.root,'在当前会话查找')
+  assert.equal(count,2)
+  await act(async()=>instance.root.findByProps({type:'search'}).props.onChange({target:{value:'Answer 3!'}}))
+  assert.equal(instance.root.findByProps({'aria-current':'true'}).props['data-message-id'],'r3')
+})
 test('the moving window visits every message both ways with bounded rows', async t => {
   const root = await render(t)
   for (const label of ['查看更早消息','查看更新消息']) {

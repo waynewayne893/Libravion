@@ -18,7 +18,7 @@ import {
 } from './stateContract.ts'
 import type { PreviewExpectedSelection } from './previewPolicy'
 import { provider } from './providers/driver'
-import { knownHistory, resolvePoll } from './previewPolling'
+import { knownHistory, prependPage, resolvePoll } from './previewPolling'
 import { measureLocal } from './performanceMetrics'
 import type { WorkflowBinding } from './workflow/contract'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -36,8 +36,9 @@ import {
 } from './nativePreviewModel'
 
 export type PreviewOperation =
-  | { op: 'status'; knownHistory?: string[] }
-  | { op: 'autoStart' }
+  | { op: 'status'; knownHistory?: string[]; recent?: boolean }
+  | { op: 'autoStart'; recent?: boolean }
+  | { op: 'historyPage'; tag: string; before: number }
   | { op: 'connect'; agent: PreviewAgent }
   | { op: 'disconnect'; agent: PreviewAgent }
   | { op: 'reconcileExit'; agent: PreviewAgent; ticket: string }
@@ -83,6 +84,7 @@ export type PreviewHost = {
   canCancel: () => boolean
   timings: readonly PreviewActivityTiming[]
   refresh: () => Promise<void>
+  loadEarlier: (session: PreviewSession) => Promise<boolean>
   run: (operation: PreviewOperation) => Promise<PreviewSnapshot | null>
   cancel: (agent: PreviewAgent, id: string, request: string) => Promise<boolean>
   /** The last host error, readable synchronously by the caller. */
@@ -117,6 +119,7 @@ function evidence(next: PreviewSnapshot, pending: Pending) {
 
 export function usePreviewHost(
   onRecovered?: (session: PreviewSession, request: string) => void,
+  recent = false,
 ): PreviewHost {
   const [snapshot, setSnapshot] = useState<PreviewSnapshot | null>(null)
   const [loading, setLoading] = useState(true)
@@ -162,6 +165,24 @@ export function usePreviewHost(
     snapshotRef.current = next
     setSnapshot(next)
   }, [onRecovered])
+
+  // A page has no authority to replace agent or lifecycle state. Discard
+  // late replies on any intervening host change, even after a switch back.
+  const loadEarlier = useCallback(async (session: PreviewSession) => {
+    const base = snapshotRef.current
+    if (busyRef.current || pending.current.size || !base || base.closed || base.storeError ||
+        !session.historyOffset || !session.historyTag || !base.sessions.includes(session)) return false
+    const token = generation.current
+    try {
+      const page = await previewIpc<unknown>({ op: 'historyPage', tag: session.historyTag, before: session.historyOffset })
+      if (token !== generation.current || snapshotRef.current !== base || busyRef.current) return false
+      const merged = prependPage(session, page)
+      if (!merged) return false
+      generation.current++
+      commit({ ...base, sessions: base.sessions.map(s => s === session ? merged : s) })
+      return true
+    } catch { return false }
+  }, [commit])
 
   const refresh = useCallback(async () => {
     if (busyRef.current) return
@@ -379,10 +400,10 @@ export function usePreviewHost(
     const boot = async () => {
       try {
         const token = generation.current
-        const initial = await previewIpc({ op: 'status' })
+        const initial = await previewIpc({ op: 'status', ...(recent && { recent }) })
         if (cancelled || token !== generation.current) return
         commit(initial)
-        const started = await previewIpc({ op: 'autoStart' })
+        const started = await previewIpc({ op: 'autoStart', ...(recent && { recent }) })
         if (cancelled || token !== generation.current) return
         commit(started)
       } catch (e) {
@@ -396,7 +417,7 @@ export function usePreviewHost(
       cancelled = true
       generation.current += 1
     }
-  }, [commit])
+  }, [commit, recent])
 
   // Observation is available during updates. A separate request can only
   // recover host-confirmed idle exits, never resume a session or replay a turn.
@@ -438,6 +459,6 @@ export function usePreviewHost(
   }, [loading, commit])
 
   return { snapshot, loading, busy, error, stream, canCancel: () => cancelAvailable.current,
-    timings, refresh, run, cancel, notSentRef, lastErrorRef,
+    timings, refresh, loadEarlier, run, cancel, notSentRef, lastErrorRef,
     pendingRequest: id => pending.current.get(id)?.request }
 }

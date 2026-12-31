@@ -359,7 +359,7 @@ export function Desktop() {
     const key = previewDraftKey(target)
     setDshDrafts(prev => prev[key]?.request === request ? { ...prev, [key]: { text: '' } } : prev)
   }, [])
-  const preview = usePreviewHost(clearRecoveredDraft)
+  const preview = usePreviewHost(clearRecoveredDraft, true)
   const previewStreamRef = useRef(preview.stream)
   previewStreamRef.current = preview.stream
   const activePreviewRef = useRef(activePreview)
@@ -1579,6 +1579,11 @@ export function Desktop() {
         title: activePreviewSession.title,
         draft: previewDraft,
         messages: previewMessages,
+        ...(activePreviewSession.historyOffset && {
+          historyOffset: activePreviewSession.historyOffset,
+          loadEarlier: () => preview.loadEarlier(activePreviewSession),
+          historyBusy: preview.loading || preview.busy,
+        }),
         contextUsage: streamingContextUsage(activePreviewSession, preview.stream),
         modelId: unboundProduct ? '' :
           previewManifest.models.find(item => item.id === activePreviewSession.model)?.id ??

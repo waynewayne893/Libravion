@@ -5,7 +5,7 @@ pub(super) struct Acp;
 pub(super) struct WindowsDsh;
 
 pub(super) fn needs_admission(command: &Command) -> bool {
-    !matches!(command, Command::Status {} | Command::Poll { .. } | Command::Cancel { .. })
+    !matches!(command, Command::Status {} | Command::Poll { .. } | Command::HistoryPage { .. } | Command::Cancel { .. })
 }
 
 // Preserve the original short update hold across the entire native call,
