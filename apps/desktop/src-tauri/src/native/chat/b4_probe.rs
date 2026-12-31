@@ -1358,6 +1358,22 @@ for line in sys.stdin:
         let mut perms = fs::metadata(&path).unwrap().permissions();
         perms.set_mode(0o755);
         fs::set_permissions(&path, perms).unwrap();
+
+        // The first system Python launch on a fresh Mac runner can exhaust
+        // initialize's five seconds before the peer has even read the request.
+        // Exercise this disposable fixture once with EOF outside the timed RPCs.
+        // No initialize, authorization, approval, or turn runs in this step.
+        static PEER_READY: std::sync::Once = std::sync::Once::new();
+        PEER_READY.call_once(|| {
+            let status = std::process::Command::new(&path)
+                .current_dir(dir)
+                .env_clear()
+                .env("PATH", "/usr/bin:/bin:/usr/sbin:/sbin")
+                .stdin(std::process::Stdio::null())
+                .status()
+                .expect("start offline Python fixture");
+            assert!(status.success(), "offline Python fixture failed before RPC: {status}");
+        });
         path
     }
 
@@ -1463,7 +1479,12 @@ mod tests {
     fn b4_probe_rejects_unbound_turn_and_extended_command() {
         for scenario in ["wrong_turn", "extra_command"] {
             let (report, root, _) = run_scenario(scenario);
-            assert_eq!(report.abort_code, Some(B4AbortCode::Abort02ApprovalBypass));
+            assert_eq!(
+                report.abort_code, Some(B4AbortCode::Abort02ApprovalBypass),
+                "scenario={scenario} detail={:?}", report.abort_detail,
+            );
+            assert!(report.stage0_auth_ok, "approval case failed before authentication: {scenario}");
+            assert_eq!(report.stage1_declined_sentinel_absent, scenario == "extra_command");
             assert!(!report.ok && report.chat_only_immutable);
             fs::remove_dir_all(root).unwrap();
         }
