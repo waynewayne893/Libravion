@@ -22,13 +22,15 @@ export function useTranscriptWindow(messages: readonly UnifiedMessage[], session
   const id = saved && !saved.atBottom ? saved.anchorId : first
   const index = id ? messages.findIndex(m => m.id === id) : -1
   const normal = index < 0 ? tail : Math.min(tail, Math.max(0, index - (first === undefined ? 4 : 0)))
-  const previousHit = useRef<number | undefined>(undefined)
-  const jump = selected !== undefined && previousHit.current !== selected
+  // Prepending a page can replace the first match without changing its index.
+  const hitId = selected === undefined ? undefined : messages[selected]?.id
+  const previousHit = useRef<{ index: number; id: string | undefined } | null>(null)
+  const jump = selected !== undefined && (previousHit.current?.index !== selected || previousHit.current.id !== hitId)
   const start = jump ? Math.min(tail, Math.max(0, selected - 4)) : normal
   const earlier = start > 0, later = start < tail
   const save = (i: number) => setFirst(i >= tail ? null : messages[i]?.id)
   useLayoutEffect(() => {
-    previousHit.current = selected
+    previousHit.current = selected === undefined ? null : { index: selected, id: hitId }
     if (jump || (first === undefined && messages.length && (!saved || saved.atBottom || index >= 0))) save(start)
     const node = pane.current
     const target = pending.current
@@ -43,7 +45,7 @@ export function useTranscriptWindow(messages: readonly UnifiedMessage[], session
         .find(el => el.dataset.messageId === target.id)
       if (row) node.scrollTop += row.getBoundingClientRect().top - target.top
     }
-  }, [start, selected, messages, first])
+  }, [start, selected, hitId, messages, first])
 
   function move(direction: -1 | 1, auto = false) {
     if (direction === -1 ? !earlier : !later) return

@@ -100,6 +100,9 @@ function findClose(text: string, marker: string, from: number): number {
 }
 
 export function parseInline(text: string): Inline[] {
+  // Copy contiguous prose once. A per-call matcher keeps nested emphasis
+  // and link labels independent from their parent's position.
+  const marker = /[\\$`\[*_~]/g
   const items: Inline[] = []
   let buffer = ''
   let index = 0
@@ -212,8 +215,10 @@ export function parseInline(text: string): Inline[] {
         }
       }
     }
-    buffer += char
-    index += 1
+    marker.lastIndex = index + 1
+    const end = marker.exec(text)?.index ?? text.length
+    buffer += text.slice(index, end)
+    index = end
   }
   flush()
   return items

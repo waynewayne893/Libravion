@@ -436,11 +436,12 @@ const SessionSurface = memo(function SessionSurface({
     exitNotice.current?.scrollIntoView?.({ block: 'nearest' })
   }, [processExit])
   const match = useRef<HTMLElement>(null)
-  useEffect(() => {
+  const matchId = find.selected === undefined ? undefined : messages[find.selected]?.id
+  useLayoutEffect(() => {
     if (find.selected === undefined) return
     follow.current = false
     match.current?.scrollIntoView?.({ block: 'start' })
-  }, [find.selected])
+  }, [find.selected, matchId])
   const request = execution?.request ?? null
   useLayoutEffect(() => { sessionMounted(sessionKey) }, [sessionKey])
   const observed = useRef<{ sessionKey: string; request: string | null; start: number | null } | null>(null)
