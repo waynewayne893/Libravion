@@ -375,6 +375,7 @@ export function Inspector({
                   budget={energy?.budget ?? null}
                   stats={energy?.stats ?? null}
                   suggestion={energy?.suggestion ?? null}
+                  slots={energy?.slots ?? null}
                 />
               </div>
             )}

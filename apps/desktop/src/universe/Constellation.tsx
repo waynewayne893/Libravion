@@ -238,7 +238,20 @@ function TemplateCard({
         <span className={'uni-tpl-tag' + (structure.gates > 0 ? ' is-gate' : '')}>
           {structure.gates} 人工门禁
         </span>
+        <span className="uni-tpl-tag">版本 v{template.version}</span>
       </div>
+      <ul className="uni-tpl-planets">
+        {template.planets.map((planet) => (
+          <li key={planet.key}>
+            <span className="uni-tpl-planet-name">{planet.name}</span>
+            <span className="uni-tpl-planet-role">
+              {planet.role ? ROLE_LABELS[planet.role] ?? planet.role : '未设定角色'}
+              {planet.model ? ' · ' + planet.model : ''}
+            </span>
+            {planet.goal && <span className="uni-tpl-planet-goal">{planet.goal}</span>}
+          </li>
+        ))}
+      </ul>
       <div className="uni-tpl-roles">
         {structure.roles.length > 0 ? (
           structure.roles.map((role) => (

@@ -162,6 +162,29 @@ const MULTIAGENT_DETAILS: Record<string, Record<string, unknown>> = {
         agent: 'codex',
         reason: '当前 Provider 额度偏紧，建议改由 Codex 接棒复核。',
       },
+      slots: [
+        {
+          agent: 'codex',
+          ready: true,
+          models: ['gpt-6.3-astra'],
+          stoppable: 1,
+          resume: 'thread',
+          samples: [
+            { group: 'Codex 订阅', remaining: 62, reset: 1767600000000, sampledAt: 1767000000000, allowed: true },
+          ],
+        },
+        {
+          agent: 'antigravity',
+          ready: true,
+          models: ['gemini-4-neon'],
+          stoppable: 0,
+          resume: 'acp',
+          samples: [{ group: 'Gemini Models', remaining: null, reset: null, allowed: null }],
+        },
+        { agent: 'deepseek-harness', ready: false, models: [], stoppable: null, resume: null },
+        { agent: 'grok-build', ready: true, models: ['cursor-agent'], stoppable: 2, resume: 'acp' },
+        { agent: 'minimax-code', ready: false },
+      ],
     },
     events: [
       {

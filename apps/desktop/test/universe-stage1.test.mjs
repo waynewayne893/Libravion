@@ -17,6 +17,8 @@ import {
   followUpLabel,
   lockLabel,
   lockedBranch,
+  slotSummary,
+  slotWindows,
   UNKNOWN,
 } from '../src/universe/podView.ts'
 
@@ -129,6 +131,38 @@ test('a reached limit stops a dispatch, not an acceptance', () => {
     '',
     'a project under its limit says nothing',
   )
+})
+
+test('a product slot says what it can and what it cannot', () => {
+  const line = slotSummary({
+    ready: true,
+    models: ['a', 'b'],
+    stoppable: 1,
+    resume: 'thread',
+  })
+  assert.match(line, /已连接/)
+  assert.match(line, /模型 2 个/)
+  assert.match(line, /可取消 1/)
+  assert.match(line, /恢复 线程/)
+  const unknown = slotSummary({})
+  assert.match(unknown, /连接未报告/)
+  assert.match(unknown, /模型 未报告/)
+  assert.match(unknown, /可取消 未报告/)
+  assert.equal(slotSummary(null), UNKNOWN)
+})
+
+test('the quota windows are listed one by one and never added up', () => {
+  const windows = slotWindows({
+    samples: [{ group: 'Codex 订阅', remaining: 62, reset: 1767600000000 }],
+  })
+  assert.equal(windows.length, 1)
+  assert.match(windows[0], /Codex 订阅/)
+  assert.match(windows[0], /剩余 62%/)
+  assert.match(windows[0], /重置 \d{2}:\d{2}:\d{2}/)
+  const unknown = slotWindows({ samples: [{ group: '未知组' }] })
+  assert.match(unknown[0], /剩余未知/)
+  assert.match(unknown[0], /重置未知/)
+  assert.deepEqual(slotWindows(null), [])
 })
 
 test('a pending follow-up says what it waits for', () => {

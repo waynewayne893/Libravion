@@ -9,7 +9,10 @@
 import { AGENT_DISPLAY_NAMES } from '../agentCapability.ts'
 import type { Agent } from '../workflow/contract.ts'
 import {
+  slotSummary,
+  slotWindows,
   UNKNOWN,
+  type EnergySlot,
   type EnergyBudget,
   type EnergyEvidence,
   type EnergyQuota,
@@ -47,6 +50,8 @@ export type EnergyCardProps = {
   suggestion?: EnergySuggestion | null | undefined
   // The compact form drops the notes that are not the quota evidence.
   compact?: boolean | undefined
+  // The products of the project, as the host reports them.
+  slots?: readonly EnergySlot[] | null | undefined
 }
 
 // The moment a reading was taken, as a short time of the day.
@@ -85,6 +90,7 @@ export function EnergyCard({
   stats,
   suggestion,
   compact,
+  slots,
 }: EnergyCardProps) {
   const capabilityText = capability ?? (agent ? AGENT_CAPABILITIES[agent] : null)
   const quotaLabel = quota?.label?.trim() ? quota.label.trim() : '未知'
@@ -124,6 +130,31 @@ export function EnergyCard({
           </>
         )}
       </div>
+      {slots && slots.length > 0 && (
+        <div className="uni-energy-slots">
+          {slots.map((slot, index) => {
+            const agent = slot.agent as Agent | undefined
+            const windows = slotWindows(slot)
+            return (
+              <div className="uni-energy-slot" key={agent ?? index}>
+                <div className="uni-energy-slot-head">
+                  <strong>{agent ? AGENT_DISPLAY_NAMES[agent] : UNKNOWN}</strong>
+                  <span>{slotSummary(slot)}</span>
+                </div>
+                {windows.length > 0 && (
+                  <div className="uni-energy-windows">
+                    {windows.map((line) => (
+                      <span className="uni-chip" key={line}>
+                        {line}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )
+          })}
+        </div>
+      )}
       {suggestion && (
         <div className="uni-energy-suggest">
           <div className="uni-energy-suggest-head">

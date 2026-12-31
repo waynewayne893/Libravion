@@ -2273,6 +2273,46 @@
   overflow-wrap: anywhere;
 }
 
+/* The products of the project and the quota windows they reported. */
+.uni-energy-slots {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.uni-energy-slot {
+  padding: 4px 6px;
+  border-radius: var(--lr-radius-sm);
+  border: 1px solid var(--lr-border-subtle);
+  background: var(--lr-surface-canvas);
+}
+
+.uni-energy-slot-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--lr-space-2);
+  font-size: var(--lr-type-10);
+  line-height: 15px;
+}
+
+.uni-energy-slot-head strong {
+  color: var(--lr-text-primary);
+  font-weight: 600;
+}
+
+.uni-energy-slot-head span {
+  color: var(--lr-text-muted);
+  text-align: right;
+}
+
+.uni-energy-windows {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 3px;
+}
+
 /* The suggestion to hand the work over. It is a note, never an action. */
 .uni-energy-suggest {
   padding: var(--lr-space-2);
@@ -2336,6 +2376,40 @@
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
+}
+
+/* What every instance of a constellation needs. */
+.uni-tpl-planets {
+  list-style: none;
+  margin: 0 0 var(--lr-space-2);
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.uni-tpl-planets li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px;
+  font-size: var(--lr-type-10);
+  line-height: 15px;
+}
+
+.uni-tpl-planet-name {
+  color: var(--lr-text-primary);
+  font-weight: 600;
+}
+
+.uni-tpl-planet-role {
+  color: var(--lr-text-muted);
+}
+
+.uni-tpl-planet-goal {
+  flex: 1 1 100%;
+  color: var(--lr-text-muted);
+  overflow-wrap: anywhere;
 }
 
 /* The boundary of a shape: it is a structure, never a permission. */

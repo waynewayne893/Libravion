@@ -177,6 +177,7 @@ export function CommandCenter({
             budget={energy.budget ?? null}
             stats={energy.stats ?? null}
             suggestion={energy.suggestion ?? null}
+            slots={energy.slots ?? null}
             compact
           />
         )}

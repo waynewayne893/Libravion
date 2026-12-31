@@ -344,6 +344,29 @@ export type EnergySuggestion = {
   reason?: string | null | undefined
 }
 
+// One quota window of a provider: the group it belongs to, how much is
+// left and when it resets. The windows are never added together.
+export type EnergySample = {
+  group?: string | null | undefined
+  remaining?: number | null | undefined
+  reset?: number | null | undefined
+  sampledAt?: number | null | undefined
+  expires?: number | null | undefined
+  allowed?: boolean | null | undefined
+}
+
+// One product in the project: whether it is connected, what it can run, how
+// many sessions can still be cancelled and the quota windows it reported.
+// The runtime identity is deliberately absent: it belongs to the host.
+export type EnergySlot = {
+  agent?: string | null | undefined
+  ready?: boolean | null | undefined
+  models?: readonly string[] | null | undefined
+  stoppable?: number | null | undefined
+  resume?: 'thread' | 'acp' | null | undefined
+  samples?: readonly EnergySample[] | null | undefined
+}
+
 // The energy evidence a host may attach to an instance.
 export type EnergyEvidence = {
   model?: string | null | undefined
@@ -352,6 +375,44 @@ export type EnergyEvidence = {
   budget?: EnergyBudget | null | undefined
   stats?: EnergyStats | null | undefined
   suggestion?: EnergySuggestion | null | undefined
+  slots?: readonly EnergySlot[] | null | undefined
+}
+
+/** The moment of a reading, as a short time of the day. */
+export function readingTime(at: number | null | undefined): string {
+  if (typeof at !== 'number' || !Number.isFinite(at)) return UNKNOWN
+  const date = new Date(at)
+  const pad = (value: number) => String(value).padStart(2, '0')
+  return pad(date.getHours()) + ':' + pad(date.getMinutes()) + ':' + pad(date.getSeconds())
+}
+
+/** The one line a product slot says. */
+export function slotSummary(slot: EnergySlot | null | undefined): string {
+  if (!slot) return UNKNOWN
+  const parts: string[] = []
+  parts.push(slot.ready === true ? '已连接' : slot.ready === false ? '未就绪' : '连接未报告')
+  parts.push('模型 ' + (slot.models?.length ? slot.models.length + ' 个' : '未报告'))
+  parts.push('可取消 ' + (typeof slot.stoppable === 'number' ? String(slot.stoppable) : '未报告'))
+  parts.push(
+    '恢复 ' +
+      (slot.resume === 'thread' ? '线程' : slot.resume === 'acp' ? 'ACP' : '未报告'),
+  )
+  return parts.join(' · ')
+}
+
+/** The quota windows of a product slot, one line each. */
+export function slotWindows(slot: EnergySlot | null | undefined): string[] {
+  if (!slot?.samples?.length) return []
+  const out: string[] = []
+  for (const sample of slot.samples) {
+    const group = sample.group ?? '额度组'
+    const remaining =
+      typeof sample.remaining === 'number' ? '剩余 ' + sample.remaining + '%' : '剩余未知'
+    const reset =
+      typeof sample.reset === 'number' ? '重置 ' + readingTime(sample.reset) : '重置未知'
+    out.push(group + ' · ' + remaining + ' · ' + reset)
+  }
+  return out
 }
 
 /**
@@ -376,7 +437,8 @@ export function hasEnergyEvidence(energy: EnergyEvidence | null | undefined): bo
         energy.quota ||
         energy.budget ||
         energy.stats ||
-        energy.suggestion),
+        energy.suggestion ||
+        (energy.slots && energy.slots.length > 0)),
   )
 }
 

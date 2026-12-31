@@ -406,11 +406,15 @@ try {
     "  const card = document.querySelector('.uni-energy');",
     "  const rows = card ? [...card.querySelectorAll('.uni-energy-row')].map(n => (n.innerText || '').replace(/\\s+/g, ' ').trim()) : [];",
     "  const suggest = document.querySelector('.uni-energy-suggest');",
+    "  const slots = card ? [...card.querySelectorAll('.uni-energy-slot')].map(n => (n.innerText || '').replace(/\\s+/g, ' ').trim()) : [];",
+    "  const windows = card ? [...card.querySelectorAll('.uni-energy-windows .uni-chip')].map(n => (n.innerText || '').replace(/\\s+/g, ' ').trim()) : [];",
     "  const reconcile = document.querySelector('.uni-reconcile');",
     "  return {",
     "    card: Boolean(card),",
     "    rows,",
     "    suggest: suggest ? (suggest.innerText || '').replace(/\\s+/g, ' ').trim() : '',",
+    "    slots,",
+    "    windows,",
     "    reconcile: reconcile ? (reconcile.innerText || '').replace(/\\s+/g, ' ').trim() : '',",
     "  };",
     "})()",
@@ -421,6 +425,11 @@ try {
   assert.ok(energy.rows.some((row) => row.includes('额度原文')), 'the wording of the provider is there')
   assert.ok(energy.rows.some((row) => row.includes('重置时间')), 'the reset of the quota is there')
   assert.match(energy.suggest, /不会自动切换/, 'the suggestion says that nothing happens by itself')
+  assert.equal(energy.slots.length, 5, 'the five products of the project are listed')
+  assert.ok(energy.slots.some((slot) => slot.includes('已连接')), 'a product says whether it is connected')
+  assert.ok(energy.slots.some((slot) => slot.includes('未就绪')), 'a product that is not ready says so')
+  assert.ok(energy.windows.some((line) => line.includes('剩余 62%')), 'a quota window shows what is left')
+  assert.ok(energy.windows.some((line) => line.includes('剩余未知')), 'a window the host did not measure says so')
   assert.match(energy.reconcile, /未知结果不会被自动重发/, 'an unknown result is not sent again')
   assert.match(energy.reconcile, /核实对账/, 'an unknown result can be reconciled')
   await snap('02-wave4-energy-and-trace-dark-1280x800')
@@ -441,8 +450,9 @@ try {
     "  const card = document.querySelector('.uni-tpl-card');",
     "  const tags = card ? [...card.querySelectorAll('.uni-tpl-tag')].map(n => (n.innerText || '').trim()) : [];",
     "  const roles = card ? [...card.querySelectorAll('.uni-tpl-roles .uni-chip')].map(n => (n.innerText || '').trim()) : [];",
+    "  const plans = card ? [...card.querySelectorAll('.uni-tpl-planets li')].map(n => (n.innerText || '').replace(/\\s+/g, ' ').trim()) : [];",
     "  const boundary = [...document.querySelectorAll('.uni-tpl-boundary')].map(n => (n.innerText || '').replace(/\\s+/g, ' ').trim());",
-    "  return { tags, roles, boundary };",
+    "  return { tags, roles, plans, boundary };",
     "})()",
   ].join('\n'))
   report.checks.constellation = constellation
@@ -450,6 +460,15 @@ try {
   assert.ok(constellation.tags.some((tag) => tag.includes('连线')), 'the card says how many relations')
   assert.ok(constellation.tags.some((tag) => tag.includes('人工门禁')), 'the card says how many gates')
   assert.ok(constellation.roles.length > 0, 'the card says which roles it needs')
+  assert.ok(
+    constellation.tags.some((tag) => tag.includes('版本 v')),
+    'the card says which version of the shape it is',
+  )
+  assert.ok(constellation.plans.length > 0, 'the card says what every instance needs')
+  assert.ok(
+    constellation.plans.some((plan) => plan.includes('规划者')),
+    'the card names the role of every instance',
+  )
   assert.ok(
     constellation.boundary.some((line) => line.includes('导入不授予执行权限')),
     'the boundary of a shape is written down',
