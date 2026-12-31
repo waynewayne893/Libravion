@@ -11,6 +11,7 @@ import { createPlanet, createSpace } from '../src/universe/model.ts'
 import {
   attentionSummary,
   attentionTargets,
+  podSessionBound,
   podSummary,
   roleMark,
   UNBOUND_SUMMARY,
@@ -76,6 +77,24 @@ test('every instance of the sample speaks in its own voice', () => {
   assert.ok(summaryOf('antigravity').includes('复核'), 'the running instance shows its own event')
   const lines = new Set(planets.map((planet) => summaryOf(planet.id)))
   assert.equal(lines.size, 3, 'no two instances share the same line')
+})
+
+// ---- the session of the card ----------------------------------------------
+
+test('the card follows the session the host observed', () => {
+  // The host knows a session the space never stored.
+  assert.equal(
+    podSessionBound({ sessionId: null }, { sessionId: 'demo-session-9' }),
+    true,
+  )
+  // The space remembers a binding the host does not report any more.
+  assert.equal(
+    podSessionBound({ sessionId: 'demo-session-2' }, { sessionId: null }),
+    true,
+  )
+  // Neither knows a session.
+  assert.equal(podSessionBound({ sessionId: null }, { sessionId: null }), false)
+  assert.equal(podSessionBound({ sessionId: null }, undefined), false)
 })
 
 // ---- the pill of attention ------------------------------------------------

@@ -972,13 +972,6 @@
   border-radius: 10px;
 }
 
-.uni-pod-actions.is-open {
-  width: 100%;
-  padding: 0;
-  background: transparent;
-  border: 0;
-}
-
 .uni-pod-action {
   font: inherit;
   font-size: var(--lr-type-10);
@@ -1940,7 +1933,12 @@
   }
 }
 
-.uni-canvas.is-reduced-motion .uni-planet.is-running .uni-pod-rim::after,
+.uni-canvas.is-reduced-motion .uni-planet.is-running .uni-pod-rim::after {
+  animation: none;
+  left: 32%;
+  opacity: 0.8;
+}
+
 .uni-canvas.is-reduced-motion .uni-pod-status[data-status='running'] .uni-pod-dot,
 .uni-canvas.is-reduced-motion .uni-pod-status[data-status='awaiting'] .uni-pod-dot,
 .uni-canvas.is-reduced-motion .uni-route.is-active.is-dependency,

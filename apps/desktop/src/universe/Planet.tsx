@@ -23,6 +23,8 @@ export type UniversePlanetData = {
   roleLabel: string | null
   // The one line that says what this instance is doing.
   summary: string
+  // Whether a session is bound to this instance, as the host reports it.
+  bound: boolean
   // The mark of a leading role, and whether the card leads.
   mark: string | null
   lead: boolean
@@ -41,6 +43,7 @@ export function planetNodeData(
   editable = true,
   dimmed = false,
   summary = '',
+  bound = false,
 ): UniversePlanetData {
   const mark = roleMark(planet.role)
   return {
@@ -49,6 +52,7 @@ export function planetNodeData(
     agentLabel: AGENT_DISPLAY_NAMES[planet.agent],
     roleLabel: planet.role ? roleNames[planet.role] : null,
     summary,
+    bound,
     mark: mark ? mark.mark : null,
     lead: Boolean(mark && mark.lead),
     editable,
@@ -57,7 +61,7 @@ export function planetNodeData(
 }
 
 export function UniversePlanetNode({ data, selected }: NodeProps<UniverseFlowNode>) {
-  const { planet, status, agentLabel, roleLabel, summary, mark, lead, editable, dimmed } = data
+  const { planet, status, agentLabel, roleLabel, summary, bound, mark, lead, editable, dimmed } = data
   const actions = usePodActions()
   const [choosing, setChoosing] = useState(false)
   const session = actions ? actions.session(planet.id) : null
@@ -165,12 +169,9 @@ export function UniversePlanetNode({ data, selected }: NodeProps<UniverseFlowNod
         ) : (
           <>
             <span className="uni-pod-model">{planet.model || '默认模型'}</span>
-            <span
-              className="uni-pod-bound"
-              data-bound={planet.sessionId ? 'yes' : 'no'}
-            >
+            <span className="uni-pod-bound" data-bound={bound ? 'yes' : 'no'}>
               <span className="uni-pod-bound-dot" aria-hidden="true" />
-              {planet.sessionId ? '已连会话' : '未连会话'}
+              {bound ? '已连会话' : '未连会话'}
             </span>
           </>
         )}

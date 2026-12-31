@@ -26,8 +26,9 @@ import { GhostPreview } from './GhostPreview'
 import { PLANET_HEIGHT, PLANET_WIDTH } from './layout'
 import { hasSelection, relatedIds, routeAnchors } from './routing'
 import { POD_HEIGHT, POD_WIDTH, type GhostDrawing } from './spatial.ts'
-import { podSummary } from './podView.ts'
+import { podSessionBound, podSummary } from './podView.ts'
 import type { PlanetDetails } from './adapters/workflow.ts'
+import type { WorkflowNodeProjection } from './adapters/workflowProjection.ts'
 import type { Planet, PlanetStatus, RouteKind, RouteStatus, Space, Viewport } from './model.ts'
 
 const nodeTypes = { universePlanet: UniversePlanetNode }
@@ -61,6 +62,8 @@ export type SpaceCanvasProps = {
   focusRequest: { id: string; nonce: number } | null
   // What the host reported about every instance.
   details: Record<string, PlanetDetails>
+  // The workflow nodes the host reported, keyed by the instance.
+  workflowNodes: Record<string, WorkflowNodeProjection>
   // The shape of a proposal, drawn over the canvas as a ghost.
   ghost: GhostDrawing | null
   onGestureStart: () => void
@@ -86,6 +89,7 @@ function CanvasInner({
   backgrounded,
   focusRequest,
   details,
+  workflowNodes,
   ghost,
   onGestureStart,
   onSelectPlanet,
@@ -141,6 +145,9 @@ function CanvasInner({
         const selected = planet.id === selectedPlanetId
         const dimmed = dimming && !related.has(planet.id)
         const summary = summaryOf(planet, status)
+        // The session the host observed is the truth: the space may still
+        // remember a binding that the host does not report any more.
+        const bound = podSessionBound(planet, workflowNodes[planet.id])
         const existing = byId.get(planet.id)
         if (existing) {
           const sameData =
@@ -148,13 +155,14 @@ function CanvasInner({
             existing.data.status === status &&
             existing.data.editable === editable &&
             existing.data.dimmed === dimmed &&
-            existing.data.summary === summary
+            existing.data.summary === summary &&
+            existing.data.bound === bound
           const samePlace = existing.position.x === planet.x && existing.position.y === planet.y
           if (sameData && samePlace && existing.selected === selected) return existing
           return {
             ...existing,
             position: { x: planet.x, y: planet.y },
-            data: sameData ? existing.data : planetNodeData(planet, status, editable, dimmed, summary),
+            data: sameData ? existing.data : planetNodeData(planet, status, editable, dimmed, summary, bound),
             selected,
           }
         }
@@ -163,12 +171,12 @@ function CanvasInner({
           type: 'universePlanet' as const,
           position: { x: planet.x, y: planet.y },
           style: { width: POD_WIDTH, height: POD_HEIGHT },
-          data: planetNodeData(planet, status, editable, dimmed, summary),
+          data: planetNodeData(planet, status, editable, dimmed, summary, bound),
           selected,
         }
       })
     })
-  }, [space.planets, statuses, selectedPlanetId, editable, dimming, related, summaryOf])
+  }, [space.planets, statuses, selectedPlanetId, editable, dimming, related, summaryOf, workflowNodes])
 
   useEffect(() => {
     setEdges((current) => {

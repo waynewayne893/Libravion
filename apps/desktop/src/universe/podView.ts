@@ -48,6 +48,20 @@ export function podSummary(input: {
   return goal || UNBOUND_SUMMARY
 }
 
+/**
+ * Whether a session is bound to an instance.
+ *
+ * The session the host observed is the truth. The space may still remember
+ * a binding that the host does not report any more, and the host may know
+ * a session the space never stored.
+ */
+export function podSessionBound(
+  planet: { sessionId?: string | null | undefined },
+  node: { sessionId?: string | null | undefined } | undefined,
+): boolean {
+  return Boolean(node?.sessionId ?? planet.sessionId)
+}
+
 export type AttentionTone = 'awaiting' | 'failed'
 
 export type Attention = {

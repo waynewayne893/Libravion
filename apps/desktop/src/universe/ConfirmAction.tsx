@@ -11,8 +11,9 @@ export type ConfirmActionProps = {
   label: string
   // The question that is asked before the request is handed over.
   question?: string
-  // What the panel says after the request was handed over.
-  done?: string
+  // What the panel says after the request was handed over. Null means
+  // there is nothing left to say: the panel changes with the action.
+  done?: string | null
   // A disabled action says why it is disabled.
   disabled?: boolean | undefined
   disabledReason?: string | undefined
@@ -39,6 +40,7 @@ export function ConfirmAction({
     [],
   )
   if (sent) {
+    if (done === null) return null
     return (
       <span className="uni-confirm-done" role="status">
         {done}

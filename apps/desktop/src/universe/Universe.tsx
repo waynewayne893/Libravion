@@ -868,6 +868,7 @@ export function UniverseView({
           onFocusPlanet={focusPlanet}
           onViewportChange={onViewportChange}
           details={details}
+          workflowNodes={nodes}
           ghost={ghost}
         />
         </PodActionsProvider>

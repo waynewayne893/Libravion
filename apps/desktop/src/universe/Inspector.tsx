@@ -409,7 +409,7 @@ export function Inspector({
                   <ConfirmAction
                     label="删除实例"
                     question="删除这个实例？它与它的连线都会离开这个空间。"
-                    done="已删除"
+                    done={null}
                     onConfirm={() => onRemovePlanet(planet.id)}
                   />
                 )}
@@ -470,7 +470,7 @@ export function Inspector({
             <ConfirmAction
               label="删除连线"
               question="删除这条连线？"
-              done="已删除"
+              done={null}
               onConfirm={() => onRemoveRoute(route.id)}
             />
           )}
