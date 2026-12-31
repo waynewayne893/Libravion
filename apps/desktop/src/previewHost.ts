@@ -18,6 +18,8 @@ import {
 } from './stateContract.ts'
 import type { PreviewExpectedSelection } from './previewPolicy'
 import { provider } from './providers/driver'
+import { knownHistory, resolvePoll } from './previewPolling'
+import { measureLocal } from './performanceMetrics'
 import type { WorkflowBinding } from './workflow/contract'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
@@ -34,7 +36,7 @@ import {
 } from './nativePreviewModel'
 
 export type PreviewOperation =
-  | { op: 'status' }
+  | { op: 'status'; knownHistory?: string[] }
   | { op: 'autoStart' }
   | { op: 'connect'; agent: PreviewAgent }
   | { op: 'disconnect'; agent: PreviewAgent }
@@ -406,10 +408,17 @@ export function usePreviewHost(
       if (disposed || busyRef.current || recovering) return
       const token = ++generation.current
       const current = () => !disposed && !busyRef.current && token === generation.current
-      void previewIpc({ op: 'status' })
-        .then(async next => {
+      const started = performance.now()
+      const base = snapshotRef.current
+      const tags = pending.current.size ? [] : knownHistory(base)
+      void previewIpc<unknown>(tags.length ? { op: 'status', knownHistory: tags } : { op: 'status' })
+        .then(async response => {
+          if (!current()) return
+          const partial = base && tags.length ? resolvePoll(base, response) : response
+          const next = partial === null && tags.length ? await previewIpc({ op: 'status' }) : partial
           if (!current() || !isPreviewSnapshot(next)) return
-          commit(next)
+          if (next !== base) commit(next)
+          measureLocal('status', started)
           if (next.reconnectPending !== true || next.closed || next.noProviderMode ||
               next.storeError || pending.current.size || !current()) return
           recovering = true

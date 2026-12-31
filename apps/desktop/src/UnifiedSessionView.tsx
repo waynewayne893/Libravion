@@ -13,6 +13,8 @@ import { useMessageInput } from './useMessageInput'
 import { ComposerShortcutHint } from './ComposerShortcutHint'
 import { ExecutionVisibilityPanel } from './ExecutionVisibilityPanel'
 import { conversationText } from './conversationText'
+import { useStreamDisplay } from './useStreamDisplay'
+import { measureLocal, sessionMounted, watchFrames } from './performanceMetrics'
 import type { ConversationExecution } from './workbenchActivity'
 import './composer.css'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -427,14 +429,33 @@ export function UnifiedSessionView({
     follow.current = false
     match.current?.scrollIntoView?.({ block: 'start' })
   }, [find.selected])
-  const answer = streamingText ? conversationText(streamingText, streaming) : ''
+  const visible = streamingText ? conversationText(streamingText, streaming) : ''
+  const request = execution?.request ?? null
+  const answer = useStreamDisplay(visible, streaming && !cancelPending &&
+    (!stage || stage === 'replying' || stage === 'registered'), sessionKey, request)
+  useLayoutEffect(() => { sessionMounted(sessionKey) }, [sessionKey])
+  const observed = useRef<{ sessionKey: string; request: string | null; start: number | null } | null>(null)
+  const hasText = !!answer.trim()
+  useLayoutEffect(() => {
+    // Only time turns observed before their first displayable text. Reopening
+    // a session mid-answer must not create a zero-latency sample.
+    const turn = observed.current
+    if (!streaming) observed.current = null
+    else if (!turn || turn.sessionKey !== sessionKey || turn.request !== request) {
+      observed.current = { sessionKey, request, start: hasText ? null : performance.now() }
+    } else if (hasText && turn.start !== null) {
+      measureLocal('firstText', turn.start)
+      turn.start = null
+      watchFrames()
+    }
+  }, [streaming, hasText, request, sessionKey])
   useEffect(() => {
     if (find.open || !follow.current) return
     const anchor = end.current as { scrollIntoView?: (arg: unknown) => void } | null
     if (anchor && typeof anchor.scrollIntoView === 'function') {
       anchor.scrollIntoView({ block: 'end' })
     }
-  }, [find.open, lastMessage?.id, lastMessage?.text, streamingText, execution?.request, execution?.stage])
+  }, [find.open, lastMessage?.id, lastMessage?.text, answer, execution?.request, execution?.stage])
 
   return (
     <div className="alpha2-session" aria-label={title} onKeyDown={find.keyDown}>

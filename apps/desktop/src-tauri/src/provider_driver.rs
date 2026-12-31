@@ -87,7 +87,7 @@ enum Operation {
     ReadAccount {
         request: agent_account::Request,
     },
-    Status {},
+    Status { known_history: Option<Vec<String>> },
     ReconnectLost {},
     AutoStart {},
     Connect {},
@@ -235,7 +235,15 @@ impl Request {
                         },
                 },
             ) => Route::Codex(Native::Reconcile(runtime_id, session)),
-            (None, Op::Status {}) => Route::Acp(None, Acp::Status {}),
+            (None, Op::Status { known_history: None }) => Route::Acp(None, Acp::Status {}),
+            (None, Op::Status { known_history: Some(tags) }) => {
+                // A hint about already displayed rows, never a session or dispatch grant.
+                if tags.len() > 2048 || tags.iter().any(|tag|
+                    tag.len() != 64 || !tag.bytes().all(|b| b.is_ascii_hexdigit())) {
+                    return Err(INVALID.into());
+                }
+                Route::Acp(None, Acp::Poll { known: tags.into_iter().collect() })
+            }
             (None, Op::ReconnectLost {}) => Route::ReconnectLost,
             (None, Op::AutoStart {}) => Route::Acp(None, Acp::AutoStart {}),
             (Some(DeepSeekHarness), Op::WindowsDsh { request }) => Route::WindowsDsh(request),

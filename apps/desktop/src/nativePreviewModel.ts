@@ -69,6 +69,8 @@ export type PreviewSession = {
   present: boolean
   locked: boolean
   history: PreviewTurn[]
+  /** Optional in-memory hint for the next idle poll, never an authority. */
+  historyTag?: string
 }
 export type PreviewQuotaBucket = {
   group: string
