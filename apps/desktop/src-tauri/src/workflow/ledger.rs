@@ -240,6 +240,7 @@ impl Flow {
             n["allowed"] = json!(allowed);
         }
         self.executions(db, &mut out)?;
+        crate::project_context::publications::annotate(db, self.project, self.id, &mut out["nodes"])?;
         out["events"] = events(db, self.id, None)?;
         Ok(out)
     }

@@ -1,6 +1,6 @@
 //! Explicit, revision-bound material for a single workflow node.
-//! No session lookup while a provider holds its transport lock. A saved
-//! conversation excerpt still needs the original interactive handoff path.
+//! Resolve provenance separately so transport locks are never acquired twice.
+//! Ordinary chat excerpts remain ineligible as unattended workflow inputs.
 use super::*;
 
 const PAGE: usize = 12;
@@ -50,6 +50,7 @@ struct Material {
     label: &'static str,
     origin: &'static str,
     extract: String,
+    links: Vec<publications::Link>,
 }
 
 fn material(store: &Store, project: i64, row: &Entry, source: bool) -> Result<Material> {
@@ -66,7 +67,15 @@ fn material(store: &Store, project: i64, row: &Entry, source: bool) -> Result<Ma
         return Err(CHANGED.into());
     }
     let mut ancestry = vec![];
+    let mut links = Vec::new();
+    let published = publications::link(&store.0, project, row)?;
     let origin = match &row.origin {
+        Origin::Excerpt { .. } => {
+            let link = published.ok_or(CHANGED)?;
+            ancestry.push(link.seal.clone());
+            links.push(link);
+            "已验收工作流摘录"
+        }
         Origin::Manual => "人工记录",
         Origin::Edited => "人工修订",
         Origin::Markdown { binding, .. } | Origin::Git { binding } => {
@@ -90,7 +99,9 @@ fn material(store: &Store, project: i64, row: &Entry, source: bool) -> Result<Ma
                     return Err(CHANGED.into());
                 }
                 let entry = current(&store.0, project, r)?;
-                ancestry.push(material(store, project, &entry, true)?.stamp);
+                let parent = material(store, project, &entry, true)?;
+                ancestry.push(parent.stamp);
+                links.extend(parent.links);
                 rows.push(entry);
             }
             if summary_text(&rows)? != row.body {
@@ -98,9 +109,7 @@ fn material(store: &Store, project: i64, row: &Entry, source: bool) -> Result<Ma
             }
             "项目摘要"
         }
-        Origin::Excerpt { .. } | Origin::Summary { .. } | Origin::Deleted => {
-            return Err(CHANGED.into())
-        }
+        Origin::Summary { .. } | Origin::Deleted => return Err(CHANGED.into()),
     };
     let stamp = fingerprint(&("project-material/v1", project, row, ancestry))?
         .iter()
@@ -112,12 +121,19 @@ fn material(store: &Store, project: i64, row: &Entry, source: bool) -> Result<Ma
         label: category_title(&row.category)?,
         origin,
         extract,
+        links,
     })
 }
 
 // Results are requested only by an explicit user search. Do not expose raw
 // origin metadata (folder binding, path, conversation or credential data).
-pub(crate) fn search(store: &Store, project: i64, query: String, offset: usize) -> Result<Value> {
+pub(crate) fn search(
+    store: &Store,
+    host: Option<&Host>,
+    project: i64,
+    query: String,
+    offset: usize,
+) -> Result<Value> {
     let query = query.trim();
     if offset % PAGE != 0
         || query.chars().count() > 80
@@ -147,6 +163,9 @@ pub(crate) fn search(store: &Store, project: i64, query: String, offset: usize) 
         let Ok(m) = material(store, project, &row, false) else {
             continue;
         };
+        if crate::workflow::verify_publications(store, host, project, m.links).is_err() {
+            continue;
+        }
         if skip > 0 {
             skip -= 1;
             continue;
@@ -164,7 +183,16 @@ pub(crate) fn search(store: &Store, project: i64, query: String, offset: usize) 
 }
 
 pub(crate) fn render(store: &Store, project: i64, picks: &[Pick]) -> Result<Vec<Value>> {
+    Ok(inputs(store, project, picks)?.0)
+}
+
+pub(crate) fn inputs(
+    store: &Store,
+    project: i64,
+    picks: &[Pick],
+) -> Result<(Vec<Value>, Vec<publications::Link>)> {
     validate(picks)?;
+    let mut links = vec![];
     let mut result = vec![];
     for p in picks {
         let row = current(
@@ -180,6 +208,7 @@ pub(crate) fn render(store: &Store, project: i64, picks: &[Pick]) -> Result<Vec<
         if m.stamp != p.stamp {
             return Err(CHANGED.into());
         }
+        links.extend(m.links);
         let (mode, body) = match p.mode {
             Mode::Full => ("全文", row.body),
             Mode::Extract => ("本地首句摘录", m.extract),
@@ -189,5 +218,5 @@ pub(crate) fn render(store: &Store, project: i64, picks: &[Pick]) -> Result<Vec<
     if serde_json::to_string_pretty(&result)?.len() > 24576 {
         return Err("项目资料超过 24 KiB，请选择首句摘录或减少引用。".into());
     }
-    Ok(result)
+    Ok((result, links))
 }

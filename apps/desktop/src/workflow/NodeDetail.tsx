@@ -56,6 +56,31 @@ function Isolation({ flow, run, disabled, change }: Pick<Args, 'flow' | 'run' | 
   </div>
 }
 
+function PublishResult({ flow, run, disabled, change }: Pick<Args, 'flow' | 'run' | 'disabled' | 'change'>) {
+  const [selection, setSelection] = useState('')
+  const excerpt = selection.trim()
+  const blocked = disabled || flow.suspended || conversationText(run.result) !== run.result
+  const valid = excerpt && lengthOf(excerpt) <= limits.result && run.result.includes(excerpt)
+  return <div className="wf-stack">
+    {run.publicationCount && <small>本项目已保存 {run.publicationCount} 条摘录，使用时会重新核对来源。</small>}
+    <details>
+      <summary>存入项目资料</summary>
+      <div className="wf-stack">
+        <small>只保存选中的连续原文，供本项目其他任务按需引用。不会发送给 Agent。修订或删除资料后，已引用的版本失效。</small>
+        <textarea readOnly aria-label="已验收原文，选中要保存的部分" rows={4} value={conversationText(run.result)}
+          disabled={blocked} onSelect={e => {
+            const el = e.currentTarget
+            setSelection(el.value.slice(el.selectionStart, el.selectionEnd).trim())
+          }} />
+        <TextField label="项目成果摘录" rows={3} value={selection} onChange={setSelection} disabled={blocked} limit={limits.result} />
+        {excerpt && !valid && <small className="wf-error">请选取已验收成果中的连续原文。</small>}
+        <button type="button" disabled={blocked || !valid}
+          onClick={() => change({ op: 'publish', flow: reference(flow), nodeId: run.id, excerpt })}>确认存入项目资料</button>
+      </div>
+    </details>
+  </div>
+}
+
 function Actions({ flow, node, run, disabled, pending, sessions, send, change }: Args) {
   const [note, setNote] = useState('')
   const [proof, setProof] = useState('')
@@ -238,6 +263,8 @@ export function NodeDetail(props: Args) {
       {run.result && <p className="wf-text">{conversationText(run.result)}</p>}
       {run.evidence.length > 0 && <Evidence items={run.evidence} />}
     </div>}
+    {flow.state === 'done' && node.kind === 'agent' && run.state === 'done' && run.result &&
+      <PublishResult key={JSON.stringify([flow.id, flow.revision, run.id])} {...props} />}
     {run.execution && <div className="wf-stack">
       <small>执行实例 <code>{run.execution.instanceId.slice(0, 12)}</code> · {run.execution.protocol} · {run.execution.model}
         {run.execution.effort && ' · ' + run.execution.effort}</small>

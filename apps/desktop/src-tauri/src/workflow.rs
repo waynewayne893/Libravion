@@ -18,6 +18,7 @@ pub(crate) mod tests;
 mod validation;
 
 use crate::{native_preview::Host, Core, Ipc, Result, Store};
+pub(crate) use dependencies::verify_publications;
 pub(crate) use dispatch::{hash, Admission, Send, CHANGED, HEADER, UNAVAILABLE, UNCONFIRMED};
 pub(crate) use ledger::{attach_codex, session_clear};
 use model::{Action, Command, Flow, Status};
@@ -54,11 +55,12 @@ fn execute(
         List {} => ledger::list(&tx, project)?,
         Queue {} => queue::read(&tx, project, now)?,
         ReadNote { item } => {
-            let rendered = crate::project_context::node_inputs::render(
+            let (rendered, links) = crate::project_context::node_inputs::inputs(
                 store,
                 project,
                 std::slice::from_ref(&item),
             )?;
+            verify_publications(store, host, project, links)?;
             let row = rendered.first().ok_or(ledger::STALE)?;
             let field = |name: &str| row[name].as_str().ok_or(ledger::STALE);
             let text = format!(
@@ -71,11 +73,19 @@ fn execute(
             serde_json::json!({"projectId":project, "item":item, "text":text})
         }
         ProjectNotes { query, offset } => {
-            crate::project_context::node_inputs::search(store, project, query, offset)?
+            crate::project_context::node_inputs::search(store, host, project, query, offset)?
         }
         Relay { request } => relay::execute(&tx, project, now, request)?,
         Propose { goal } => planner::propose(goal)?,
         ProposeReview { goal } => planner::review(goal)?,
+        Publish { flow, node_id, excerpt } => {
+            interlock::open(&tx)?;
+            let mut f = Flow::current(&tx, project, flow, now)?;
+            let i = f.index(&node_id)?;
+            f.publish(store, host.ok_or(UNAVAILABLE)?, i, &excerpt)?;
+            f.save(&tx, now)?;
+            f.view(&tx)?
+        }
         Handoff { flow, node_id, source_id, excerpt, evidence } => {
             interlock::open(&tx)?;
             let mut f = Flow::current(&tx, project, flow, now)?;
@@ -97,7 +107,7 @@ fn execute(
         }
         Save { prior, definition } => {
             let mut draft = Flow::draft(project, definition)?;
-            draft.check_notes(store)?;
+            draft.check_notes(store, host)?;
             if let Some(key) = prior {
                 let old = Flow::current(&tx, project, key, now)?;
                 if old.state != Status::Draft {
@@ -133,7 +143,7 @@ fn execute(
                     routing::independent(&f.data.definition, &routing::history(&tx, f.id)?)?;
                 }
                 if matches!(action, model::Control::Start) {
-                    f.check_notes(store)?;
+                    f.check_notes(store, host)?;
                 }
                 f.control(action, now)?;
                 f.advance(&tx)?;

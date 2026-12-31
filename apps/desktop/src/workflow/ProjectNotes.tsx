@@ -62,7 +62,7 @@ function Search({ projectId, items, change }: Required<Picks>) {
   }
   return <fieldset className="wf-stack" disabled={busy}>
     <legend>选取本项目的资料</legend>
-    <small>只引用当前版本。首句摘录在本机生成，最多 120 字。会话摘录请用项目交接单独确认。资料变更后请重新选择。</small>
+    <small>只引用当前版本。首句摘录在本机生成，最多 120 字。仅人工存入的已验收工作流摘录可直接引用。普通会话摘录请用项目交接单独确认。资料变更后请重新选择。</small>
     <TextField label="搜索正文或类别" value={query} limit={80} hint="留空查看最近的记录"
       onChange={value => { save(null); fail(''); setQuery(value) }} />
     <div className="wf-line">

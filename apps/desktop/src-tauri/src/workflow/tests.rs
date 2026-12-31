@@ -573,13 +573,22 @@ pub(crate) fn exercise_transports(registry: crate::native::Registry, root: &Path
         prompt: plan["prompt"].as_str().unwrap().into(),
     };
     assert_eq!(core.send_checked(req("a")).unwrap_err()["notSent"], true);
-    let mut stale = Admission::new(&core, binding(&f, "task", &plan)?);
+    assert_eq!(plan["reviewInputs"], true);
+    let mut unchecked = Admission::new(&core, binding(&f, "task", &plan)?);
+    assert_eq!(core.send_admitted(req("a"), Some(&mut unchecked)).unwrap_err()["notSent"], true);
+    unchecked.finish(None, true)?;
+    let confirmed = || -> Result<Binding> {
+        let mut b = binding(&f, "task", &plan)?;
+        b.reviewed_inputs = Some(b.digest.clone());
+        Ok(b)
+    };
+    let mut stale = Admission::new(&core, confirmed()?);
     assert_eq!(
         core.send_admitted(req("b"), Some(&mut stale)).unwrap_err()["notSent"],
         true
     );
     stale.finish(None, true)?;
-    let mut gate = Admission::new(&core, binding(&f, "task", &plan)?);
+    let mut gate = Admission::new(&core, confirmed()?);
     core.send_admitted(req("a"), Some(&mut gate)).unwrap();
     gate.finish(None, false)?;
     let f = cmd(json!({"op":"read","id":d["id"]}))?;
@@ -890,6 +899,7 @@ pub(crate) fn offline_acp_command(st: &Store, host: &Host, request: Value) -> Re
 mod relay;
 
 mod project_notes;
+mod publications;
 
 #[cfg(target_os = "macos")]
 mod review;

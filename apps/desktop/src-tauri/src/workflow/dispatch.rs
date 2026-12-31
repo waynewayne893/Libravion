@@ -53,17 +53,21 @@ impl Flow {
         spec.role == Some(Role::Auditor) || super::routing::paired(&self.data.definition, &spec.id)
     }
 
-    pub(super) fn check_notes(&self, store: &Store) -> Result<()> {
+    pub(super) fn check_notes(&self, store: &Store, host: Option<&Host>) -> Result<()> {
+        let mut links = Vec::new();
         for spec in &self.data.definition.nodes {
             if !spec.project_notes.is_empty() {
-                crate::project_context::node_inputs::render(
-                    store,
-                    self.project,
-                    &spec.project_notes,
-                )?;
+                links.extend(
+                    crate::project_context::node_inputs::inputs(
+                        store,
+                        self.project,
+                        &spec.project_notes,
+                    )?
+                    .1,
+                );
             }
         }
-        Ok(())
+        super::verify_publications(store, host, self.project, links)
     }
     pub(super) fn message(&self, store: &Store, i: usize) -> Result<(Provider, String)> {
         if !self.allowed(i).contains(&Action::Dispatch) {
@@ -261,9 +265,6 @@ impl Ticket {
             return Err(CHANGED.into());
         }
         f.verify_inputs(db, self.index, Sources::CheckedBook)?;
-        if !spec.project_notes.is_empty() {
-            crate::project_context::node_inputs::render(db, self.project, &spec.project_notes)?;
-        }
         Ok(f)
     }
 }
@@ -330,6 +331,7 @@ pub(super) fn reserve(
         |r| r.get(0)).optional()?.ok_or(CHANGED)?;
     let reviewed_until = issued.checked_add(300_000).ok_or(CHANGED)?;
     let reviewed = flow.requires_review(i);
+    let has_notes = !flow.data.definition.nodes[i].project_notes.is_empty();
     let n = &mut flow.data.nodes[i];
     n.attempt += 1;
     n.request_id = Some(turn.request.to_owned());
@@ -366,6 +368,8 @@ pub(super) fn reserve(
         Some(i),
         if paired {
             "登记本轮请求，已确认核查独立复算的共用资料"
+        } else if has_notes {
+            "登记本轮请求，已确认核对项目资料与前置交付"
         } else if reviewed {
             "登记本轮请求，已确认核对前置交付"
         } else {

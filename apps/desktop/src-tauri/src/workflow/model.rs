@@ -237,6 +237,11 @@ pub(crate) enum Command {
     ProposeReview {
         goal: String,
     },
+    Publish {
+        flow: Ref,
+        node_id: String,
+        excerpt: String,
+    },
     Handoff {
         flow: Ref,
         node_id: String,

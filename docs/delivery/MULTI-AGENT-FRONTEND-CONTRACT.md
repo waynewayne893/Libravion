@@ -63,6 +63,8 @@ const examples = [
 - `node {flow,nodeId,action,text,evidence,agent}` 支持 complete、accept、approve、revoke、reject、retry、rework、assign、correct、reconcile、stop。验收提交原文，驳回与撤销须记录原因。`dispatch` 只打开交接面板，不能传给 node 充当发送。
 - `preview` 返回 `DispatchPreview`。核对 agent、sessionId、完整 prompt、digest、model 和 runtimeId。reviewInputs 为真时独立确认并绑定 reviewedInputs = digest。预览 5 分钟内一次有效，工作流变更、重启或同节点重新预览后作废。
 - `Handoff → useRun → Desktop.dispatchWorkflow → resolveDispatch → ProviderDriver` 复核当前目标，传 `WorkflowBinding {projectId, flow, nodeId, digest, reviewedInputs?}`。正常完成先为 submitted，验收由人记录。流式末帧、关闭窗口或成功返回均不能代替验收。
+- `publish {flow,nodeId,excerpt}` 仅限已完成流程的已验收 Agent 成果。截取连续原文并人工确认，存入本项目的版本化资料。`NodeRun.publicationCount?` 是未修订摘录的数量，使用前仍须校验。项目历史可显示 `publication? {flow,node,attempt}`，仅供追溯。
+- 包含项目资料的根节点也须核对 `reviewInputs` 并绑定本次预览摘要。旧界面缺少确认时应停止，不能把预览降级成普通聊天。
 - `projectNotes / readNote` 使用 id、version、stamp 和 full/extract。共享区读 `project_context_request`。只发送明确选择的资料，复算分支使用相同输入，禁止在同伴完成前传播单侧答案。普通复核可读已批准的交接内容。
 - `isolate` 仅记录未知请求及原因，保持锁与占用。`delegate` 只能确认已有建议摘要，受预算、深度及独立性限制。
 

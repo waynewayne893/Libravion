@@ -2,7 +2,8 @@
 //! settled attempt must exist. Re-read source material before reuse, without
 //! requiring an old Agent or account to reconnect just to open history.
 use super::{model::*, routing, validation::deliverable, Receipt, Target};
-use crate::{native_preview::Host, provider_driver::Provider, Result, Store};
+use crate::{native_preview::Host, project_context::{node_inputs, publications::{self, Link}}, provider_driver::Provider, Result, Store};
+use std::collections::HashSet;
 use rusqlite::{params, Connection, OptionalExtension};
 
 pub(super) const ACCEPTED: &str = "人工验收 Agent 成果";
@@ -29,7 +30,7 @@ impl Flow {
 
     pub(super) fn requires_review(&self, i: usize) -> bool {
         let spec = &self.data.definition.nodes[i];
-        !spec.depends_on.is_empty() || routing::paired(&self.data.definition, &spec.id)
+        !spec.project_notes.is_empty() || !spec.depends_on.is_empty() || routing::paired(&self.data.definition, &spec.id)
     }
 
     pub(super) fn verify_history(&mut self, db: &Connection) -> Result<()> {
@@ -188,11 +189,57 @@ impl Flow {
         .ok_or_else(|| INVALID.into())
     }
 
+    pub(super) fn publish(
+        &mut self,
+        store: &Store,
+        host: &Host,
+        i: usize,
+        excerpt: &str,
+    ) -> Result<()> {
+        let spec = &self.data.definition.nodes[i];
+        let node = &self.data.nodes[i];
+        deliverable(excerpt, 4000)?;
+        if self.state != Status::Done
+            || spec.kind != Kind::Agent
+            || node.state != State::Done
+            || !node.result.contains(excerpt)
+            || excerpt.trim() != excerpt
+        {
+            return Err("请在流程完成后，选取已验收 Agent 成果中的连续原文。".into());
+        }
+        self.verify_inputs(store, i, Sources::Inspect(Some(host)))?;
+        let label = publications::publish(
+            &store.0,
+            host,
+            self.project,
+            publications::Accepted {
+                flow: self.id,
+                node: &node.id,
+                attempt: node.attempt,
+                agent: spec.agent.ok_or(INVALID)?,
+                session: node.session_id.as_deref().ok_or(INVALID)?,
+                request: node.request_id.as_deref().ok_or(INVALID)?,
+                excerpt,
+            },
+        )?;
+        // Do not put a second copy of the entire result in a publication event.
+        self.record(None, &label);
+        Ok(())
+    }
+
     pub(super) fn verify_inputs(&self, store: &Store, i: usize, source: Sources<'_>) -> Result<()> {
+        let links = self.verify_local(store, i, source)?;
+        verify_link_set(store, self.project, source, links)
+    }
+
+    fn verify_local(&self, store: &Store, i: usize, source: Sources<'_>) -> Result<Vec<Link>> {
+        let mut links = Vec::new();
         let d = &self.data.definition;
         let mut upstream = routing::upstream(d, &d.nodes[i].id);
         if matches!(self.data.nodes[i].state, State::Submitted | State::Done) {
             upstream.insert(&d.nodes[i].id);
+        } else if !d.nodes[i].project_notes.is_empty() {
+            links.extend(node_inputs::inputs(store, self.project, &d.nodes[i].project_notes)?.1);
         }
         for (j, spec) in d
             .nodes
@@ -205,11 +252,7 @@ impl Flow {
                 return Err(INVALID.into());
             }
             if !spec.project_notes.is_empty() {
-                crate::project_context::node_inputs::render(
-                    store,
-                    self.project,
-                    &spec.project_notes,
-                )?;
+                links.extend(node_inputs::inputs(store, self.project, &spec.project_notes)?.1);
             }
             if spec.kind != Kind::Agent {
                 continue;
@@ -244,10 +287,73 @@ impl Flow {
                 return Err(INVALID.into());
             }
         }
-        Ok(())
+        Ok(links)
     }
 }
 
+pub(crate) fn verify_publications(
+    store: &Store,
+    host: Option<&Host>,
+    project: i64,
+    links: Vec<Link>,
+) -> Result<()> {
+    verify_link_set(store, project, Sources::Inspect(host), links)
+}
+
+// Published results can span many old workflows. Walk the graph iteratively,
+// once per publication. Inputs must predate the derived result, even if a
+// damaged ledger points to the same workflow through a generated summary.
+fn verify_link_set(
+    store: &Store,
+    project: i64,
+    source: Sources<'_>,
+    mut pending: Vec<Link>,
+) -> Result<()> {
+    let mut seen = HashSet::new();
+    while let Some(link) = pending.pop() {
+        if !seen.insert(link.serial) {
+            continue;
+        }
+        let flow = Flow::load(&store.0, project, link.flow)?;
+        if flow.state != Status::Done || !flow.changes.is_empty() {
+            return Err(INVALID.into());
+        }
+        let i = flow.index(&link.node)?;
+        let spec = &flow.data.definition.nodes[i];
+        let node = &flow.data.nodes[i];
+        let agent = spec.agent.ok_or(INVALID)?;
+        let session = node.session_id.as_deref().ok_or(INVALID)?;
+        if spec.kind != Kind::Agent
+            || node.state != State::Done
+            || node.attempt != link.attempt
+            || node.request_id.as_ref() != Some(&link.request)
+            || session != link.source.session_id
+            || !node.result.contains(&link.excerpt)
+        {
+            return Err(INVALID.into());
+        }
+        match source {
+            Sources::Inspect(host) => {
+                link.verify_origin(&store.0, host, project, agent, session)?
+            }
+            Sources::CheckedBook if agent == Provider::Codex => {
+                link.verify_origin(&store.0, None, project, agent, session)?
+            }
+            Sources::CheckedBook => {} // ACP book bound at preview and checked by transport.
+        }
+        let parents = flow.verify_local(store, i, source)?;
+        if parents
+            .iter()
+            .any(|p| p.serial >= link.serial || p.flow == flow.id)
+        {
+            return Err(INVALID.into());
+        }
+        pending.extend(parents);
+    }
+    Ok(())
+}
+
+#[derive(Clone, Copy)]
 pub(super) enum Sources<'a> {
     Inspect(Option<&'a Host>),
     // At ACP reservation the host already holds its book lock. The one-use

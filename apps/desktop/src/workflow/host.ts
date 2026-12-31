@@ -5,7 +5,7 @@ import { agents, roleNames, type Agent, type Command, type Destination, type Def
   type Proposal, type Ref, type Summary, type NotePage, type NotePick } from './contract.ts'
 import { kinds, layers, limits, policyFields, validNotes } from './model.ts'
 
-export type Mutation = Extract<Command, { op: 'control' | 'node' | 'delegate' | 'isolate' | 'handoff' }>
+export type Mutation = Extract<Command, { op: 'control' | 'node' | 'delegate' | 'isolate' | 'handoff' | 'publish' }>
 
 const ask = <T>(projectId: number, request: Command) => invoke<T>('workflow_request', { projectId, request })
 const int = (n: number) => Number.isSafeInteger(n) && n >= 0
@@ -60,6 +60,10 @@ function checked(flow: Flow, projectId: number, id?: number): Flow {
       text(node.detail) && int(node.attempt) && text(node.result) && texts(node.evidence) &&
       (node.requestId === null || text(node.requestId)) && (node.sessionId === null || text(node.sessionId)) &&
       known(node.allowed, actions) && (node.isolated === undefined || (node.state === 'unknown' && typeof node.isolated === 'boolean')))
+    if (node.publicationCount !== undefined) {
+      check(int(node.publicationCount) && node.publicationCount > 0 &&
+        flow.definition.nodes.find(n => n.id === node.id)?.kind === 'agent')
+    }
     if (node.execution !== undefined) {
       const x = node.execution
       const owner = flow.definition.nodes.find(n => n.id === node.id)

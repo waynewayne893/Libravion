@@ -96,6 +96,11 @@ pub(super) fn serve(
                 }
                 assert_eq!(flow["nodes"][0]["execution"]["protocol"], "app-server");
                 assert_eq!(flow["nodes"][2]["execution"]["protocol"], "acp");
+                assert_eq!(flow["nodes"][2]["publicationCount"], 1);
+                let notes = read(json!({"op":"projectNotes","query":"","offset":0}))?;
+                assert_eq!(notes["items"].as_array().unwrap().len(), 1);
+                assert_eq!(notes["items"][0]["source"], "已验收工作流摘录");
+                assert_eq!(notes["items"][0]["body"], "17+24=41");
                 host.handle_checked(
                     core,
                     Op::Disconnect {
@@ -119,6 +124,7 @@ pub(super) fn serve(
                             | "propose"
                             | "proposeReview"
                             | "handoff"
+                            | "publish"
                             | "projectNotes"
                             | "readNote"
                     )

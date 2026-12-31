@@ -16,7 +16,7 @@ function Review({ flow, node, session, send }: Pick<Props, 'flow' | 'node' | 'se
   const [confirmed, setConfirmed] = useState(false)
   const [reviewed, setReviewed] = useState(false)
   const paired = !!node.blindPeer || flow.definition.nodes.some(n => n.blindPeer === node.id)
-  const needsReview = paired || node.dependsOn.length > 0
+  const needsReview = paired || node.dependsOn.length > 0 || !!node.projectNotes?.length
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const lock = useRef(false)
@@ -78,7 +78,8 @@ function Review({ flow, node, session, send }: Pick<Props, 'flow' | 'node' | 'se
     {needsReview && <label className="wf-check">
       <input type="checkbox" checked={reviewed} onChange={e => setReviewed(e.target.checked)} />
       {paired ? '我已核对共用资料、前置结果和外部文件，未发现另一方的答案。软件无法替我检查外部文件。'
-        : '我已检查前置结果及证据，确认可以交给本次任务使用。'}
+        : node.projectNotes?.length ? '我已核对项目资料、前置结果和证据，确认可以发送给本次任务。'
+          : '我已检查前置结果及证据，确认可以交给本次任务使用。'}
     </label>}
     <label className="wf-check">
       <input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />

@@ -1156,6 +1156,30 @@ test('unrelated and malformed project records never render or become workflow in
   assert.doesNotMatch(ui.text(),/仅限离线|引用首句摘录/)
 })
 
+test('a root task sharing project notes also needs the explicit digest-bound input review', async t => {
+  const flow = single()
+  flow.definition.nodes[0].projectNotes = [{ id: '4'.repeat(32), version: 1, stamp: 'b'.repeat(64), mode: 'full' }]
+  const sent = []
+  let preview = handoff
+  const ui = await mount(t, req => {
+    if (req.op === 'list') return [flow]
+    if (req.op === 'read') return flow
+    if (req.op === 'preview') return preview
+  }, { sessions: [session], onDispatch: async selection => sent.push(selection) })
+  await ui.open()
+  await ui.input(sessionSelect(ui), session.id)
+  await ui.click('预览交接内容')
+  assert.match(ui.text(), /无法安全展示/)
+  preview = { ...handoff, reviewInputs: true }
+  await ui.click('预览交接内容')
+  await ui.input(confirmCheck(ui), true)
+  assert.equal(ui.button('确认发送一轮').props.disabled, true)
+  await ui.input(ui.all('input').find(n => n.props.type === 'checkbox' && textOf(n.parent).includes('核对项目资料')), true)
+  await ui.click('确认发送一轮')
+  assert.equal(sent.length, 1)
+  assert.equal(sent[0].reviewedInputs, preview.digest)
+})
+
 test('both peers need explicit review of common inputs for this preview and destination', async t => {
   const base = single()
   const [first] = base.definition.nodes
