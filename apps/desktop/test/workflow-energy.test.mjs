@@ -108,6 +108,53 @@ test('Antigravity groups are independent, opt-in and runtime-bound, including ex
   assert.equal(read(host(),choice('antigravity','mystery','agy-1')),undefined)
 })
 
+test('a supplied receipt cannot fall back to legacy quota when malformed, stale or from another source', () => {
+  const evidence = source => ({
+    revision: 3, observed: true, refreshing: false,
+    runtime: { verified: true }, account: {}, quota: { source, status: 'ok', evidence: 'measured' }, reset: {},
+    updatedAt: { fresh: true, sampledAt: at, evidence: 'measured' },
+  })
+  const quota = raw => {
+    const h = host()
+    h.previewSnapshot.agents.antigravity.quota.evidence = raw
+    return matching(slot(view(h), 'antigravity'), agy.target)
+  }
+  assert.equal(status(quota(evidence('agy/usage')), now), 'available')
+  for (const bad of [{}, null, { observed: true }, evidence('codex/account/read'),
+    { ...evidence('agy/usage'), account: { status: 'signedOut' } },
+    { ...evidence('agy/usage'), quota: { source: 'agy/usage', status: 'stale', evidence: 'measured' } },
+    { ...evidence('agy/usage'), revision: 0 }, { ...evidence('agy/usage'), refreshing: true },
+    { ...evidence('agy/usage'), updatedAt: { fresh: true, sampledAt: at, evidence: 'stale' } }]) {
+    assert.equal(quota(bad), undefined)
+  }
+  const s = sample()
+  const masked = parseCodexSnapshot({ ...s, evidence: { malformed: 'private-detail' } })
+  assert.equal(matching(slot(view(host(), masked), 'codex'), cx.target), undefined)
+  assert.doesNotMatch(JSON.stringify(masked), /private-detail/)
+  const incomplete = parseCodexSnapshot({ ...s, quota: { ...s.quota,
+    buckets: [{ limitId: 'codex', primary: { remainingPercent: 80, usedPercent: 50 } }] } })
+  assert.equal(matching(slot(view(host(), incomplete), 'codex'), cx.target), undefined)
+  s.evidence = evidence('agy/usage')
+  assert.equal(matching(slot(view(host(), s), 'codex'), cx.target), undefined)
+  s.evidence = evidence('codex/account/read')
+  assert.equal(status(matching(slot(view(host(), s), 'codex'), cx.target), now), 'available')
+})
+
+test('an isolated unknown still occupies a slot and a stale or ambiguous model is never recommended', () => {
+  const { flow, suggest } = setup()
+  flow.nodes.push({ state: 'unknown', isolated: true })
+  assert.equal(suggest(), undefined)
+  flow.nodes.pop()
+  assert.equal(suggest(view(), [choice('antigravity', 'gemini-removed', 'agy-1')]), undefined)
+  const h = host()
+  const manifest = h.manifests.find(m => m.agentId === 'codex')
+  manifest.models.push({ id: 'cx-planner' })
+  assert.equal(suggest(view(h), [cx]), undefined)
+  assert.equal(slot(view(h), 'codex').ready, false)
+  assert.equal(suggest(view(h), [agy]).agent, 'antigravity')
+  assert.equal(suggest(view(), [mm], NaN), undefined)
+})
+
 test('recommendation follows human model choice within fresh evidence and native order, then hands over with no dispatch', () => {
   const {node,flow,suggest}=setup()
   assert.equal(suggest().agent,'codex')

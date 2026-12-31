@@ -4,7 +4,7 @@ import { previewHostFor } from '../agentCapability.ts'
 import { antigravityWindows } from '../antigravityQuota.ts'
 import { currentAccount, LIVE_MS, measured, type QuotaHost } from '../quotaModel.ts'
 import { codexOrdinaryQuota, parseQuotaEvidence, windowLabel, type AgentAuthSnapshot,
-  type CodexAccountSnapshot, type RuntimeQuotaEvidence } from '../agentAccountModel.ts'
+  type CodexAccountSnapshot } from '../agentAccountModel.ts'
 import { conversationText } from '../conversationText.ts'
 import { agents, type Agent, type Destination, type Flow, type NodeRun, type NodeSpec, type SessionChoice } from './contract.ts'
 import { routable } from './model.ts'
@@ -21,16 +21,22 @@ export type EnergySlot = {
 }
 export type EnergyFrame = { projectId: number; slots: EnergySlot[] }
 
-function observed(e: RuntimeQuotaEvidence | undefined, time: number) {
-  return !e || (e.observed && e.runtime.verified && !e.refreshing && e.quota.evidence === 'measured' &&
-    e.updatedAt.fresh === true && e.updatedAt.sampledAt === time)
+function observed(raw: unknown, time: number, source: 'codex/account/read' | 'agy/usage') {
+  // Older hosts provide the scoped snapshot alone. If a receipt was
+  // supplied, malformed or contradictory data must never look like absence.
+  if (raw === undefined) return true
+  const e = parseQuotaEvidence(raw)
+  return !!e && e.revision > 0 && e.observed && e.runtime.verified && !e.refreshing &&
+    e.quota.source === source && e.quota.status === 'ok' && e.quota.evidence === 'measured' &&
+    e.account.status !== 'signedOut' && e.account.status !== 'blocked' &&
+    e.updatedAt.fresh === true && e.updatedAt.evidence === 'measured' && e.updatedAt.sampledAt === time
 }
 
 function codexSamples(host: QuotaHost, auth: AgentAuthSnapshot | null, previous: CodexAccountSnapshot | null, now: number): Sample[] {
   const s = currentAccount(host, auth, previous, now)
-  if (!measured(s) || !s.readAt || !s.accountRevision || !Number.isSafeInteger(s.accountRevision) ||
+  if (!measured(s) || s.incompleteQuotaEvidence || !s.readAt || !s.accountRevision || !Number.isSafeInteger(s.accountRevision) ||
       s.accountRevision < 1 || s.account.status !== 'signedIn' || s.account.failure || s.quota.accountMatched !== true ||
-      !observed(s.evidence, s.readAt)) return []
+      !observed(s.evidence, s.readAt, 'codex/account/read')) return []
   const main = s.quota.buckets.filter(b => b.limitId === 'codex')
   if (main.length > 1) return []
   const windows: Reading[] = []
@@ -63,7 +69,7 @@ function agySamples(host: QuotaHost, auth: AgentAuthSnapshot | null): Sample[] {
   if (!state?.safeToStart || isolation?.quotaAllowed !== true || !time || time < 1 || !Number.isSafeInteger(time * 1000) ||
       record?.auth.status === 'blocked' || record?.auth.status === 'signedOut' ||
       (record?.flow.finishedAt ?? 0) > time || ['waiting','cancelling'].includes(record?.flow.state ?? '') ||
-      !observed(parseQuotaEvidence(state.quota.evidence), time)) return []
+      !observed(state.quota.evidence, time, 'agy/usage')) return []
   const readings = antigravityWindows(state)
   if (!readings) return []
   const samples: Sample[] = []
@@ -107,11 +113,15 @@ export function energyFrame(host: QuotaHost, auth: AgentAuthSnapshot | null, sna
       (codex ? host.codexBusy || snapshot?.account.type === 'apiKey' || snapshot?.quota.accountMatched === false ||
         (snapshot && !currentAccount(host, auth, snapshot, now))
         : state?.sendBlockedReason || entry?.auth.status === 'signedOut')
-    const ready = !!(online && active && runtimeId && routable(agent) && manifest?.executionScope === 'local' &&
+    const connected = !!(online && active && runtimeId && routable(agent) && manifest?.executionScope === 'local' &&
       manifest.availability === 'ready' && manifest.capabilities.plainTextChat && !conflict)
-    const models = ready ? [...new Set(manifest!.models.map(m => m.id).filter(m =>
-      m && m.trim() === m && m.length <= 512 && !/[\r\n]/.test(m) && conversationText(m) === m &&
-      (agent !== 'deepseek-harness' || m === flash)))] : []
+    const catalog = connected ? manifest!.models.map(m => m.id) : []
+    const counts = new Map<string, number>()
+    for (const id of catalog) counts.set(id, (counts.get(id) ?? 0) + 1)
+    const models = catalog.filter(m => counts.get(m) === 1 && m && m.trim() === m &&
+      m.length <= 512 && !/[\r\n]/.test(m) && conversationText(m) === m &&
+      (agent !== 'deepseek-harness' || m === flash))
+    const ready = connected && models.length > 0
     const hello = state?.hello
     const resume = !ready ? null : codex ? 'thread' : hello?.protocolVersion === 1 && hello.sessionList &&
       (hello.sessionResume || hello.loadSession) ? 'acp' : null
@@ -131,7 +141,7 @@ export function status(sample: Sample | undefined, now: number) {
 }
 
 export function matching(slot: EnergySlot | undefined, target: Destination) {
-  if (!slot?.ready || slot.runtimeId !== target.runtimeId || slot.catalogEpoch !== target.catalogEpoch) return undefined
+  if (!slot?.ready || !slot.models.includes(target.model) || slot.runtimeId !== target.runtimeId || slot.catalogEpoch !== target.catalogEpoch) return undefined
   const group = slot.agent === 'codex' ? 'Codex 订阅' : slot.agent !== 'antigravity' ? null :
     target.model.startsWith('gemini-') ? 'Gemini Models' :
       target.model.startsWith('gpt-') || target.model.startsWith('claude-') ? 'Claude and GPT models' : null
@@ -142,11 +152,11 @@ export function recommend(flow: Flow, node: NodeSpec, run: NodeRun, sessions: re
   frame: EnergyFrame | undefined, now: number) {
   const { policy } = flow.definition
   const handover = run.state === 'failed' && flow.state === 'failed' && run.allowed.includes('retry')
-  const global = (frame && frame.projectId !== flow.projectId) || !run.allowed.includes('assign') ||
+  const global = !Number.isFinite(now) || (frame && frame.projectId !== flow.projectId) || !run.allowed.includes('assign') ||
     (!handover && (flow.state !== 'active' || run.state !== 'waiting')) || flow.suspended ||
     flow.budgetUnavailable || !!flow.projectBudget?.blocked || flow.usedAgentTurns >= policy.maxAgentTurns ||
     (flow.expiresAt !== null && flow.expiresAt <= now) ||
-    flow.nodes.filter(n => n.state === 'running' || n.state === 'unknown' && !n.isolated).length >= policy.parallel
+    flow.nodes.filter(n => n.state === 'running' || n.state === 'unknown').length >= policy.parallel
   const fresh = node.role === 'auditor' || flow.definition.nodes.some(n => n.blindPeer === node.id)
   const chosen = !flow.requirementsUnavailable ? node.energy?.candidate : undefined
   const counts = new Map<string, number>()
@@ -160,7 +170,7 @@ export function recommend(flow: Flow, node: NodeSpec, run: NodeRun, sessions: re
     for (const choice of sessions) {
       const t = choice.target
       if (!choice.available || !t || choice.agent !== route.agent || (fresh && choice.empty !== true) ||
-          (frame && (!slot?.ready || t.runtimeId !== slot.runtimeId || t.catalogEpoch !== slot.catalogEpoch)) ||
+          (frame && (!slot?.ready || !slot.models.includes(t.model) || t.runtimeId !== slot.runtimeId || t.catalogEpoch !== slot.catalogEpoch)) ||
           !t.model || t.model !== conversationText(t.model) || counts.get(choice.agent + ':' + choice.id) !== 1 ||
           (route.agent === 'deepseek-harness' && t.model !== flash) || !routable(route.agent)) continue
       models.set(t.model, status(matching(slot, t), now))
