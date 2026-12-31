@@ -1,0 +1,65 @@
+{
+  "generatedAt": "2026-12-31T20:33:46.407Z",
+  "engine": "Chromium headless (CDP); NOT WKWebView, NOT WebView2",
+  "browser": "Chrome/159.0.8154.113",
+  "node": "v24.24.0",
+  "platform": "darwin",
+  "checks": {
+    "excerpt": {
+      "block": true,
+      "chips": [
+        "条目 note-7",
+        "版本 v3",
+        "来源 资料取证"
+      ],
+      "buttons": [
+        "发布摘录",
+        "逐级撤销"
+      ],
+      "text": "成果摘录 演示结果：这一步产出了一份小结。 条目 note-7 版本 v3 来源 资料取证 已发布摘录 2 份 发布摘录 逐级撤销"
+    },
+    "reason": {
+      "input": true,
+      "confirmDisabled": true
+    },
+    "branch": {
+      "block": true,
+      "chips": [
+        "快线复核",
+        "慢线复核 · 已锁定"
+      ],
+      "text": "人工分支 当前锁定：慢线复核 快线复核 慢线复核 · 已锁定"
+    },
+    "lock": {
+      "block": true,
+      "buttons": [
+        "核实原请求",
+        "补查",
+        "手动继续"
+      ],
+      "text": "持锁对账 请求 req-0b44 · 第 2 次尝试 · 回包未到达 原请求仍在占用：这里不是空闲，也不能自动重发。 核实原请求 补查 手动继续"
+    },
+    "shared": {
+      "block": true,
+      "chips": [
+        "条目 excerpt-1",
+        "版本 v3",
+        "来源 资料取证"
+      ],
+      "boundary": "共享摘录只带走被明确选中的原文：私有会话、账户凭据与未选中的内容不会进入这里。"
+    },
+    "compact": {
+      "canvas": "rgb(245, 247, 251)",
+      "barHeight": 44,
+      "scrolls": true,
+      "sideways": false
+    }
+  },
+  "screenshots": [
+    "01-stage1-excerpt-and-revoke-dark-1280x800.png",
+    "02-stage1-human-branch-dark-1280x800.png",
+    "03-stage1-locked-reconcile-dark-1280x800.png",
+    "04-stage1-shared-excerpts-and-light-800x560.png"
+  ],
+  "console": []
+}

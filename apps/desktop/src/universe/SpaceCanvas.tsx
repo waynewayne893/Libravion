@@ -208,14 +208,9 @@ function CanvasInner({
         // leaves from and the side it enters through.
         const sourceHandle = anchors ? anchors.source + '-source' : null
         const targetHandle = anchors ? anchors.target + '-target' : null
-        // A line only carries the run when it is a real dependency of the
-        // workflow both of its ends belong to.
-        const runtime = isRuntimeRoute({
-          kind: route.kind,
-          sourceBound: Boolean(source?.nodeId),
-          targetBound: Boolean(target?.nodeId),
-          workflowBound: Boolean(space.workflow),
-        })
+        // The core decides which relation carries the run: a line that only
+        // shows where an instance stands is projected as planned.
+        const runtime = isRuntimeRoute(status)
         const existing = byId.get(route.id)
         if (existing) {
           const sameData =

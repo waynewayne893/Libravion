@@ -275,7 +275,7 @@ try {
   assert.equal(space.runtimeRoutes, 1, 'the real dependency carries the run')
   assert.equal(space.layoutRoutes, 2, 'the other lines are layout lines')
   assert.equal(space.layoutHint, '仅布局示意，非执行依赖', 'a layout line says what it is')
-  assert.ok(space.layoutActive > 0, 'a layout line is active without carrying a run')
+  assert.equal(space.layoutActive, 0, 'a layout line carries no run of its own')
   assert.ok(
     space.layoutAnimations.every((name) => name === 'none'),
     'a layout line never travels',

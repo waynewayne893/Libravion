@@ -1,0 +1,92 @@
+// Stage 1 of the Universe frontend companion.
+//
+// The views of Astra's Phase 4a and 4b read four optional shapes: the
+// publication of an excerpt, the options of a human branch, the lock of an
+// attempt nobody can read and the follow-up a human may still add. Every
+// rule here is pure and pinned by a test: a field the host did not report
+// says so, and nothing is invented.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  branchOptions,
+  excerptSources,
+  followUpLabel,
+  lockLabel,
+  lockedBranch,
+  UNKNOWN,
+} from '../src/universe/podView.ts'
+
+test('an excerpt traces its entry, its version and its source', () => {
+  const sources = excerptSources({
+    entryId: 'note-7',
+    version: 3,
+    source: '资料取证',
+  })
+  const byKey = new Map(sources.map((source) => [source.key, source.value]))
+  assert.equal(byKey.get('entry'), 'note-7')
+  assert.equal(byKey.get('version'), 'v3')
+  assert.equal(byKey.get('source'), '资料取证')
+})
+
+test('an excerpt without a source is never presented as traceable', () => {
+  const sources = excerptSources(null)
+  assert.equal(sources.length, 3)
+  assert.ok(sources.every((source) => source.value === UNKNOWN))
+  const partial = excerptSources({ entryId: 'note-7' })
+  const byKey = new Map(partial.map((source) => [source.key, source.value]))
+  assert.equal(byKey.get('entry'), 'note-7')
+  assert.equal(byKey.get('version'), UNKNOWN)
+  assert.equal(byKey.get('source'), UNKNOWN)
+})
+
+test('a branch without options is not a branch', () => {
+  assert.deepEqual(branchOptions(null), [])
+  assert.deepEqual(branchOptions({}), [])
+  assert.deepEqual(branchOptions({ options: [] }), [])
+  const options = branchOptions({
+    options: [
+      { id: 'fast', label: '快线复核' },
+      { id: 'slow', label: '慢线复核', locked: true },
+    ],
+  })
+  assert.equal(options.length, 2)
+  assert.equal(options[0].label, '快线复核')
+})
+
+test('the locked branch is the one the host locked', () => {
+  const branch = {
+    options: [
+      { id: 'fast', label: '快线复核' },
+      { id: 'slow', label: '慢线复核', locked: true },
+    ],
+    lockedId: 'slow',
+  }
+  const locked = lockedBranch(branch)
+  assert.ok(locked)
+  assert.equal(locked.label, '慢线复核')
+  assert.equal(lockedBranch({ options: branch.options }), null, 'a branch without a lock is not locked')
+  assert.equal(lockedBranch(null), null)
+})
+
+test('a lock names the request and the attempt it holds', () => {
+  const label = lockLabel({ requestId: 'req-0b44', attempt: 2, reason: '回包未到达' })
+  assert.match(label, /req-0b44/)
+  assert.match(label, /第 2 次尝试/)
+  assert.match(label, /回包未到达/)
+  const unknown = lockLabel({})
+  assert.match(unknown, /请求未知/)
+  assert.match(unknown, /尝试次数未知/)
+  assert.equal(lockLabel(null), '')
+})
+
+test('a pending follow-up says what it waits for', () => {
+  const label = followUpLabel({
+    sourceId: 'produce',
+    auditors: ['antigravity'],
+    question: '原文是否只含已验收部分？',
+  })
+  assert.match(label, /原文是否只含已验收部分/)
+  assert.match(label, /antigravity/)
+  assert.match(followUpLabel({}), /宿主未报告补查问题/)
+  assert.equal(followUpLabel(null), '')
+})

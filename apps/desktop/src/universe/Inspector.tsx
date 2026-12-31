@@ -28,11 +28,20 @@ import { productForDisplay } from '../productAgents.ts'
 import { ConfirmAction } from './ConfirmAction.tsx'
 import { EnergyCard, type EnergyEvidence } from './EnergyCard.tsx'
 import {
+  branchOptions,
   canReconcileResult,
+  excerptSources,
+  followUpLabel,
+  lockLabel,
+  lockedBranch,
   podStatusLabel,
   sortTraceEvents,
   traceFields,
   traceTime,
+  type BranchInfo,
+  type ExcerptPublication,
+  type FollowUpInfo,
+  type LockInfo,
   type ExecutionIdentity,
   type PodStatus,
   type TracedEvent,
@@ -52,15 +61,21 @@ const ACCEPT_ACTIONS = new Set(['accept', 'approve'])
 // The actions that turn a result down. The contract asks them to say why.
 const REASON_ACTIONS = new Set(['reject', 'revoke', 'rework'])
 
-// A node that is bound to a run and may carry the fields the contract
-// names. The projection of today reports fewer of them.
+type DetailedPlanet = PlanetDetails & { energy?: EnergyEvidence | null }
+
+// The optional shapes a host may attach to a node: the identity of the run,
+// the publication of an excerpt, the options of a human branch, the lock of
+// an attempt nobody can read and the follow-up a human may still add.
 type TracedNode = WorkflowNodeProjection & {
+  publicationCount?: number | null
   attempt?: number | null
   requestId?: string | null
   execution?: ExecutionIdentity | null
+  publication?: ExcerptPublication | null
+  branch?: BranchInfo | null
+  lock?: LockInfo | null
+  followUp?: FollowUpInfo | null
 }
-
-type DetailedPlanet = PlanetDetails & { energy?: EnergyEvidence | null }
 
 export type InspectorProps = {
   runtime: UniverseRuntime
@@ -227,15 +242,24 @@ export function Inspector({
   const status = statuses[planet?.id ?? ''] ?? 'unknown'
   const roleLabel = planet?.role ? roleNames[planet.role] : '未设定角色'
   const modelLabel = planet?.model ?? '宿主未报告模型'
+  // The optional shapes the host may report. Every one of them is read as it
+  // comes: a field that is missing says so and offers nothing.
+  const extended = (node ?? {}) as TracedNode
+  const publication = extended.publication ?? null
+  const branch = extended.branch ?? null
+  const lock = extended.lock ?? null
+  const followUp = extended.followUp ?? null
+  const sources = excerptSources(publication)
+  const locked = lockedBranch(branch)
+  const branchChoices = branchOptions(branch)
   // The identity of the run, as far as the host reported it.
-  const traced = (node ?? {}) as TracedNode
-  const execution = traced.execution ?? null
+  const execution = extended.execution ?? null
   const phase = execution && typeof execution.phase === 'string' ? execution.phase : null
   const trace = traceFields({
-    attempt: traced.attempt ?? null,
-    requestId: traced.requestId ?? null,
+    attempt: extended.attempt ?? null,
+    requestId: extended.requestId ?? null,
     runtimeId: execution?.runtimeId ?? null,
-    sessionId: traced.sessionId ?? null,
+    sessionId: extended.sessionId ?? null,
   })
   const events = sortTraceEvents(((detail as DetailedPlanet | undefined)?.events ?? []) as TracedEvent[])
   // The energy evidence, when the host reported any.
@@ -253,6 +277,8 @@ export function Inspector({
   const awaitingReview =
     (status as PodStatus) === 'submitted' || (status as PodStatus) === 'awaiting'
   const allowed = detail?.allowed ?? []
+  const canPublish = allowed.includes('publish')
+  const canRevoke = allowed.includes('revoke')
   const reviewActions = allowed.filter(
     (action) => ACCEPT_ACTIONS.has(action) || REASON_ACTIONS.has(action),
   )
@@ -418,6 +444,111 @@ export function Inspector({
                   <p className="uni-detail-muted">宿主没有开放这个成果的验收动作。</p>
                 )}
               </section>
+            )}
+            {((status as PodStatus) === 'done' || extended.publicationCount !== undefined) && (
+              <section className="uni-detail-block uni-excerpt">
+                <h4>成果摘录</h4>
+                <div className="uni-review-excerpt">
+                  {excerpt.length > 0 ? (
+                    excerpt.map((output) => <p key={output.id}>{output.label}</p>)
+                  ) : (
+                    <p className="uni-detail-muted">宿主未报告成果原文。</p>
+                  )}
+                </div>
+                <div className="uni-review-evidence">
+                  {sources.map((source) => (
+                    <span className="uni-chip" key={source.key}>
+                      {source.label} {source.value}
+                    </span>
+                  ))}
+                </div>
+                {typeof extended.publicationCount === 'number' && (
+                  <p className="uni-detail-muted">已发布摘录 {extended.publicationCount} 份</p>
+                )}
+                {(canPublish || canRevoke) && (
+                  <span className="uni-detail-actions">
+                    {canPublish && (
+                      <ConfirmAction
+                        label="发布摘录"
+                        question="把这段成果发布为项目共享摘录？"
+                        done="已转交发布"
+                        disabled={!onRequestAction}
+                        disabledReason="宿主没有提供这个操作的接口。"
+                        onConfirm={() => onRequestAction?.(planet.id, 'publish')}
+                      />
+                    )}
+                    {canRevoke && (
+                      <ConfirmAction
+                        label="逐级撤销"
+                        question="撤销这段摘录？原因会随请求交给宿主。"
+                        reason={{ label: '原因', placeholder: '写下这次撤销的原因' }}
+                        done={null}
+                        disabled={!onRequestAction}
+                        disabledReason="宿主没有提供这个操作的接口。"
+                        onConfirm={(reason) => onRequestAction?.(planet.id, 'revoke', reason)}
+                      />
+                    )}
+                  </span>
+                )}
+              </section>
+            )}
+            {branchChoices.length > 0 && (
+              <section className="uni-detail-block uni-branch">
+                <h4>人工分支</h4>
+                <p className="uni-detail-muted">
+                  {locked
+                    ? '当前锁定：' + locked.label
+                    : '尚未选路：由人在任务面板里决定走哪一条。'}
+                </p>
+                <div className="uni-review-evidence">
+                  {branchChoices.map((option) => (
+                    <span
+                      className={'uni-chip' + (option.locked ? ' is-locked' : '')}
+                      key={option.id}
+                    >
+                      {option.label}
+                      {option.locked ? ' · 已锁定' : ''}
+                    </span>
+                  ))}
+                </div>
+              </section>
+            )}
+            {lock && (
+              <section className="uni-detail-block uni-lock">
+                <h4>持锁对账</h4>
+                <p className="uni-lock-line">{lockLabel(lock)}</p>
+                <p className="uni-detail-muted">
+                  原请求仍在占用：这里不是空闲，也不能自动重发。
+                </p>
+                {allowed.length > 0 && (
+                  <span className="uni-detail-actions">
+                    {allowed.includes('reconcile') && (
+                      <ConfirmAction
+                        label="核实原请求"
+                        question="核实这条原请求？它仍在占用。"
+                        onConfirm={() => onRequestAction?.(planet.id, 'reconcile')}
+                      />
+                    )}
+                    {allowed.includes('correct') && (
+                      <ConfirmAction
+                        label="补查"
+                        question="补查这条原请求的结果？"
+                        onConfirm={() => onRequestAction?.(planet.id, 'correct')}
+                      />
+                    )}
+                    {allowed.includes('complete') && (
+                      <ConfirmAction
+                        label="手动继续"
+                        question="手动把这条请求记为完成？"
+                        onConfirm={() => onRequestAction?.(planet.id, 'complete')}
+                      />
+                    )}
+                  </span>
+                )}
+              </section>
+            )}
+            {followUp && (
+              <p className="uni-detail-muted">补查待办：{followUpLabel(followUp)}</p>
             )}
             {(status as PodStatus) === 'unknown' && canReconcile && (
               <section className="uni-detail-block uni-reconcile">

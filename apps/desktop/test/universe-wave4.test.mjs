@@ -146,12 +146,12 @@ test('a space without a decision has no pill', () => {
 
 // ---- the routes ----------------------------------------------------------
 
-test('only a real dependency of the workflow carries the run', () => {
-  const real = { kind: 'dependency', sourceBound: true, targetBound: true, workflowBound: true }
-  assert.equal(isRuntimeRoute(real), true)
-  assert.equal(isRuntimeRoute({ ...real, kind: 'handoff' }), false, 'a handover is a transfer')
-  assert.equal(isRuntimeRoute({ ...real, sourceBound: false }), false, 'an unbound end is not a dependency')
-  assert.equal(isRuntimeRoute({ ...real, workflowBound: false }), false, 'without a workflow there is no run')
+test('only a relation the core reports as running carries the run', () => {
+  // The core decides: a line that only shows where an instance stands is
+  // projected as planned.
+  assert.equal(isRuntimeRoute('active'), true)
+  assert.equal(isRuntimeRoute('done'), true)
+  assert.equal(isRuntimeRoute('planned'), false, 'a planned relation carries no run')
   assert.equal(LAYOUT_ROUTE_HINT, '仅布局示意，非执行依赖')
 })
 

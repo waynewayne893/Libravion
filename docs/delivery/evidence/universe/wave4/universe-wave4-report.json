@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-31T19:54:46.466Z",
+  "generatedAt": "2026-12-31T20:36:59.478Z",
   "engine": "Chromium headless (CDP); NOT WKWebView, NOT WebView2",
   "browser": "Chrome/159.0.8154.113",
   "node": "v24.24.0",
@@ -22,7 +22,7 @@
         "none",
         "none"
       ],
-      "layoutActive": 1,
+      "layoutActive": 0,
       "layoutMarkers": [
         "url(#uni-arrow-handoff-planned)",
         "url(#uni-arrow-delivery-planned)"
@@ -53,7 +53,9 @@
       "excerpt": "取证明细已整理：3 份来源、1 处口径冲突待裁决。",
       "chips": [
         "worktree:sample",
-        "https://example.invalid/issue/7"
+        "https://example.invalid/issue/7",
+        "快线复核",
+        "慢线复核 · 已锁定"
       ],
       "trace": [
         "尝试 #1",

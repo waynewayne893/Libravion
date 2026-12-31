@@ -1,0 +1,51 @@
+# Universe 前端 · 核心线同步状态
+
+　　前端分支 `feat/universe-multi-agent-ui`（worktree `/Users/brantwayne/Desktop/Libravion/universe-multi-agent-ui`）。
+　　只读追踪源：Astra 核心线 `feat/native-multi-agent-core`。本分支不修改核心线的任何文件。
+
+## 已对齐的核心线提交
+
+| 核心线提交 | 内容 | 前端对齐 |
+| --- | --- | --- |
+| `ebab1e7` | 契约 v1（Wave 3B 边界、状态与身份、Energy 分配建议） | Wave 4：`submitted`/`stopping`/`pending`/`blocked` 视觉态、`dispatched` 与 `running` 的区分、执行追溯行、成果验收与驳回原因、待对账入口、EnergyCard、真实路线与布局线、星座结构标签 |
+| `8a27a17` | 运行观测绑定、异厂商复核以已验收摘录为前提 | 追溯行读 `execution`/`attempt`/`requestId`；未接线的字段写「宿主未报告」 |
+| `4ff9510` | 空间接上已复核任务与控制 | 沿用其 `PodActions`/接线形状，未改核心线文件 |
+| `82303c6` | 已验收摘录的可撤销绑定 | Stage 1：成果摘录发布区、来源版本追溯芯片、逐级撤销（带原因）、共享摘录与私有会话边界 |
+| `743113d` | 审批前的一次受限人工或独立复核 | Stage 1：补查待办文案、`followUp` 读取 |
+| `5d85f57` | 项目轮次与并发上限（Phase 5a） | 待 Stage 2 |
+| `f7ca39c` | Energy 分配证据与人工接棒建议（Phase 5b） | 待 Stage 2；Stage 1 已把 EnergyCard 的字段形状对齐到可选读取 |
+
+## 已完成的阶段
+
+- **Wave 1–4**：空间舱驾驶舱、四向锚点、驾驶舱 Inspector、舱内微操作条与一键交接、星座可视化画廊与提案虚影、契约 v1 视图对齐。证据在 `docs/delivery/evidence/universe/wave1..wave4/`。
+- **Stage 1（Phase 4a + 4b）**：已验收成果的摘录发布与来源追溯、逐级撤销（带原因）、项目共享摘录与私有会话边界、人工分支的可选分支与当前锁定分支、持锁对账的锁标识与「核实原请求 / 补查 / 手动继续」。证据在 `docs/delivery/evidence/universe/stage1/`。
+
+## 新增的测试与门禁
+
+- `apps/desktop/test/universe-stage1.test.mjs`（6 项）：摘录的来源芯片、缺失即「宿主未报告」、没有选项就不是分支、锁定的分支是宿主锁定的那一条、锁的文案、补查的文案。
+- `apps/desktop/harness/universe-stage1-check.mjs`：摘录区与来源芯片、撤销必须写原因、人工分支与锁定标记、持锁对账的三个入口、共享摘录与边界文案、`1280×800` 与 `800×560` 双窗口、控制台零报错零警告。
+- `apps/desktop/harness/universe.tsx` 的 `?multiagent=1` 合成场景覆盖本阶段全部视觉与交互态。
+
+## 待核心线接线（前端已留好位置）
+
+| 前端读取的字段 | 位置 | 核心线需要投影什么 |
+| --- | --- | --- |
+| `NodeRun.execution`（instanceId/runtimeId/model/protocol/phase/registeredAt/settledAt） | `Inspector` 追溯行、`Planet` 胶囊 | 已在 `f7ca39c` 投影 ✓ |
+| `NodeRun.attempt` / `requestId` | `Inspector` 追溯行 | 已在 `f7ca39c` 投影 ✓ |
+| `NodeRun.publicationCount` | `Inspector` 成果摘录区 | 已在 `f7ca39c` 投影 ✓ |
+| `NodeRun.followUp`（sourceId/auditors/question） | `Inspector` 补查待办 | 已在 `f7ca39c` 的契约里，前端按可选字段读 |
+| 摘录发布（entryId/version/source/excerpt） | `Inspector` 摘录区、`SharedContext` 共享摘录 | 节点投影需要带出已发布摘录的条目、版本与来源 |
+| 人工分支（options/lockedId） | `Inspector` 人工分支区 | 节点投影需要带出可选项与当前锁定项 |
+| 持锁（requestId/attempt/since/reason） | `Inspector` 持锁对账区 | 节点投影需要带出仍占用的原请求 |
+| 项目预算与并发上限 | 顶栏 / `CommandCenter` | Stage 2：`Flow.projectBudget`（limits/usedAgentTurns/outstanding/unknown/blocked） |
+| Energy 额度窗口与接棒排序 | `EnergyCard` / `CommandCenter` | Stage 2：五个产品的额度证据、主备排序、未知额度提示 |
+
+## 给核心线的两条发现
+
+1. **焦点顺序**：核心线新提交里的 `src/workflow/ProjectBudget.tsx`、`Governance.tsx`、`NodeDetail.tsx`、`EnergyPanel.tsx`、`Run.tsx` 一共 12 个 `<button>` 没有声明 `tabIndex={0}`，`node --test test/keyboard-reach.test.mjs` 因此报「547 !== 561」。在 WKWebView 里这些按钮不在顺序焦点里。核心线可以用 `node scripts/ensure-focus-order.mjs`（仓库自带）一次性补齐——前端不越界修改 `src/workflow/`。
+2. **本分支不携带核心线的提交**：把 `f7ca39c` 合进来会让上面那条缺陷直接落到本分支（`src/workflow/` 属前端禁改区）。因此前端按「可选字段读取」对齐契约，等核心线补齐焦点声明后再合入，那时是一次无冲突的合并。
+
+## 合入方式
+
+- 本分支只改 `apps/desktop/src/universe/` 下的视图文件与其测试、harness，以及 `docs/delivery/` 的证据。
+- 与核心线同时改动的文件只有 `universe/Planet.tsx`、`universe/Inspector.tsx`、`universe/CommandCenter.tsx`、`universe/SpaceCanvas.tsx`、`universe/Universe.tsx`、`universe/podActions.tsx`；合入时这几处的取舍是：保留核心线的接线（`PodActions.live`/`review`、`actionVersion`、`onProposeGoal(agent, goal, review)`、`projectFlow` 的路线判定），保留前端的契约措辞与证据态（`已派发等待响应`/`执行中`/`在途`、布局线不带运行色、驳回原因随请求上行）。

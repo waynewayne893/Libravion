@@ -9,7 +9,12 @@
 // projection of today does not carry yet. The view is ready for them: a
 // field that the host did not report says so, and nothing is invented.
 
-import { planetStatusLabels, type PlanetStatus, type RouteKind } from './model.ts'
+import {
+  planetStatusLabels,
+  type PlanetStatus,
+  type RouteKind,
+  type RouteStatus,
+} from './model.ts'
 
 export type PodEvent = { label: string; state?: string | undefined; seq?: number | undefined }
 
@@ -84,6 +89,7 @@ export function executionLabel(input: {
   const phase = input.phase ?? null
   if (phase === 'dispatched') return '已派发等待响应'
   if (phase === 'running') return '执行中'
+  if (phase === 'accepted') return '已验收'
   if (input.status === 'running') return '在途'
   return null
 }
@@ -387,28 +393,119 @@ export function canReconcileResult(input: {
   return input.status === 'unknown' && input.allowed.includes('reconcile')
 }
 
+// ---- the excerpts of an accepted result (4a) ----------------------------
+
+// The publication of an excerpt of an accepted result. The host owns the
+// versioning; the view shows what it reports and says so about the rest.
+export type ExcerptPublication = {
+  count?: number | null | undefined
+  entryId?: string | null | undefined
+  version?: number | null | undefined
+  stamp?: string | null | undefined
+  source?: string | null | undefined
+  excerpt?: string | null | undefined
+}
+
+export type ExcerptSource = { key: string; label: string; value: string }
+
+/**
+ * The source of an excerpt: the entry, its version and where it came from.
+ *
+ * Every part is optional and every missing part says that the host did not
+ * report it. An excerpt without a source is never presented as traceable.
+ */
+export function excerptSources(
+  excerpt: ExcerptPublication | null | undefined,
+): ExcerptSource[] {
+  return [
+    { key: 'entry', label: '条目', value: excerpt?.entryId || UNKNOWN },
+    {
+      key: 'version',
+      label: '版本',
+      value: typeof excerpt?.version === 'number' ? 'v' + excerpt.version : UNKNOWN,
+    },
+    { key: 'source', label: '来源', value: excerpt?.source || UNKNOWN },
+  ]
+}
+
+// ---- the human branch and the lock (4b) ----------------------------------
+
+// One option of a human branch. The host owns the options and the lock.
+export type BranchChoice = {
+  id: string
+  label: string
+  locked?: boolean | undefined
+}
+
+export type BranchInfo = {
+  routeId?: string | null | undefined
+  options?: readonly BranchChoice[] | null | undefined
+  lockedId?: string | null | undefined
+}
+
+/**
+ * The options of a human branch.
+ *
+ * A branch with no options is not a branch: the view says that the host did
+ * not report any, and it offers nothing.
+ */
+export function branchOptions(branch: BranchInfo | null | undefined): BranchChoice[] {
+  return branch?.options ? branch.options.slice() : []
+}
+
+/** The branch that is locked right now, if any. */
+export function lockedBranch(
+  branch: BranchInfo | null | undefined,
+): BranchChoice | null {
+  if (!branch?.lockedId) return null
+  return branchOptions(branch).find((option) => option.id === branch.lockedId) ?? null
+}
+
+// The lock of an attempt that nobody can read: after a crash or a restart
+// the ledger still holds the request, and the space must say so.
+export type LockInfo = {
+  requestId?: string | null | undefined
+  attempt?: number | null | undefined
+  since?: number | null | undefined
+  reason?: string | null | undefined
+}
+
+/** What the panel says about a lock that is still held. */
+export function lockLabel(lock: LockInfo | null | undefined): string {
+  if (!lock) return ''
+  const request = lock.requestId ? '请求 ' + lock.requestId : '请求未知'
+  const attempt =
+    typeof lock.attempt === 'number' ? '第 ' + lock.attempt + ' 次尝试' : '尝试次数未知'
+  return request + ' · ' + attempt + (lock.reason ? ' · ' + lock.reason : '')
+}
+
+// The follow-up a human may still add at an approval point.
+export type FollowUpInfo = {
+  sourceId?: string | null | undefined
+  auditors?: readonly string[] | null | undefined
+  question?: string | null | undefined
+}
+
+/** What the panel says about a pending follow-up. */
+export function followUpLabel(followUp: FollowUpInfo | null | undefined): string {
+  if (!followUp) return ''
+  const auditors = followUp.auditors?.length ? followUp.auditors.join('、') : ''
+  const question = followUp.question ? followUp.question : '宿主未报告补查问题'
+  return auditors ? question + ' · ' + auditors : question
+}
+
 // ---- the routes -----------------------------------------------------------
 
 
 /**
- * Whether a relation is a real dependency of the running workflow.
+ * Whether a relation carries a run.
  *
- * A line that only says where an instance stands is a layout line: it
- * never carries the run, so it stays a quiet dashed line and it never
- * shows the light of an active route.
+ * The core decides: a line that only shows where an instance stands is
+ * projected as planned, and only a relation that really is a dependency of
+ * the bound workflow gets a state of its own. The view never invents a run.
  */
-export function isRuntimeRoute(input: {
-  kind: RouteKind
-  sourceBound: boolean
-  targetBound: boolean
-  workflowBound: boolean
-}): boolean {
-  return (
-    input.kind === 'dependency' &&
-    input.sourceBound &&
-    input.targetBound &&
-    input.workflowBound
-  )
+export function isRuntimeRoute(status: RouteStatus): boolean {
+  return status !== 'planned'
 }
 
 // What a line that is only a layout says when the pointer rests on it.

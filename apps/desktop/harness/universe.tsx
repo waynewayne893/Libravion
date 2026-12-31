@@ -151,10 +151,11 @@ const MULTIAGENT_DETAILS: Record<string, Record<string, unknown>> = {
         agent: 'deepseek-harness',
       },
     ],
-    allowed: ['reconcile'],
+    allowed: ['reconcile', 'correct', 'complete'],
   },
   'planet-4': {
     energy: { model: 'cursor-agent 兼容入口' },
+    allowed: ['publish', 'revoke'],
     events: [
       {
         id: 'event-6',
@@ -165,13 +166,23 @@ const MULTIAGENT_DETAILS: Record<string, Record<string, unknown>> = {
         agent: 'grok-build',
       },
     ],
-    allowed: [],
   },
 }
 
 // The identity of the run of every instance.
 const MULTIAGENT_NODES: Record<string, Record<string, unknown>> = {
-  'planet-1': { attempt: 1, requestId: 'req-7f2a' },
+  'planet-1': {
+    attempt: 1,
+    requestId: 'req-7f2a',
+    branch: {
+      routeId: 'route-1',
+      options: [
+        { id: 'fast', label: '快线复核' },
+        { id: 'slow', label: '慢线复核', locked: true },
+      ],
+      lockedId: 'slow',
+    },
+  },
   'planet-2': {
     attempt: 1,
     requestId: 'req-9c11',
@@ -187,8 +198,23 @@ const MULTIAGENT_NODES: Record<string, Record<string, unknown>> = {
       settledAt: null,
     },
   },
-  'planet-3': { attempt: 2, requestId: 'req-0b44' },
-  'planet-4': { attempt: 1, requestId: 'req-33ce' },
+  'planet-3': {
+    attempt: 2,
+    requestId: 'req-0b44',
+    lock: { requestId: 'req-0b44', attempt: 2, since: 1767000012000, reason: '回包未到达' },
+  },
+  'planet-4': {
+    attempt: 1,
+    requestId: 'req-33ce',
+    publication: {
+      count: 2,
+      entryId: 'note-7',
+      version: 3,
+      source: '资料取证',
+      excerpt: '3 份来源已核对，口径冲突待裁决。',
+    },
+    publicationCount: 2,
+  },
 }
 
 const multiagentAdapter: UniverseAdapter = {
@@ -219,9 +245,34 @@ const multiagentAdapter: UniverseAdapter = {
     }
     const routes = { ...projection.routes }
     for (const route of space.routes) {
-      routes[route.id] = routeStatusFromPlanetStatus(planets[route.targetPlanetId])
+      // The core projects a line that is not a real dependency of the
+      // workflow as planned: it carries no run.
+      routes[route.id] =
+        route.kind === 'dependency'
+          ? routeStatusFromPlanetStatus(planets[route.targetPlanetId])
+          : 'planned'
     }
-    return { ...projection, planets, routes, details, nodes }
+    // The shared excerpt of the project, with the version it was
+    // published in and where it came from.
+    const context = projection.context
+      ? ({
+          ...projection.context,
+          entries: [
+            ...projection.context.entries,
+            {
+              id: 'excerpt-1',
+              category: 'excerpt',
+              label: '共享摘录',
+              body: '3 份来源已核对，口径冲突待裁决。',
+              updatedAt: 1767000010000,
+              version: 3,
+              source: '资料取证',
+              excerpt: '3 份来源已核对，口径冲突待裁决。',
+            },
+          ],
+        } as typeof projection.context)
+      : projection.context
+    return { ...projection, planets, routes, details, nodes, context }
   },
 }
 
