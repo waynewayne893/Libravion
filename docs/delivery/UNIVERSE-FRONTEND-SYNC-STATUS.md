@@ -116,7 +116,7 @@
 
 - 本分支只改 `apps/desktop/src/universe/` 下的视图文件与其测试、harness，以及 `docs/delivery/` 的证据。
 - 两条线相对共同基线都改过的视图文件有 **6 个**：`universe/Planet.tsx`、`universe/Inspector.tsx`、`universe/CommandCenter.tsx`、`universe/SpaceCanvas.tsx`、`universe/Constellation.tsx`、`universe/universe.css`；手工调和时这几处的取舍是：保留核心线的接线（`PodActions.live`/`review`、`actionVersion`、`onProposeGoal(agent, goal, review)`、`projectFlow` 的路线判定），保留前端的契约措辞与证据态（`已派发等待响应`/`执行中`/`在途`/`在途 · 未观测`/`状态未知`、布局线不带运行色、驳回原因随请求上行）。
-- **本分支已把核心线 `08eee80` 合进自己的历史**：集成方若先把核心线合进基线、再合本分支，git 的三方合并以 `08eee80` 为共同祖先，剩下要处理的只有前端视图的改动，其余文件在 git 层面没有冲突。
+- **本分支已把核心线 `08eee80` 合进自己的历史**（`git merge-base --is-ancestor 08eee80 HEAD` 为真）：集成方若先把核心线合进基线、再合本分支，git 的三方合并以 `08eee80` 为共同祖先，剩下要处理的只有前端视图的改动，其余文件在 git 层面没有冲突。**这个结论的前提是「Track B 的顶端仍是 `08eee80`」**——已核过远端 `origin/feat/native-multi-agent-core` 的顶端此刻正是 `08eee80`；若它又落地新提交，两条线都改过的那 6 个视图文件就是和解点。
 
 ### 这个 PR 在 GitHub 上会显示 151 个文件
 
@@ -137,6 +137,18 @@
 　　复核命令（在合入方的仓库里，把 `08eee80` 换成核心线的实际检查点）：
 
 ```sh
+# 这个 PR 在 GitHub 上会显示的文件数（应为 151）
+git diff --name-only 175eaa6 HEAD | wc -l
+# 其中核心线继承的（应为 104）
+git diff --name-only 175eaa6 08eee80 | wc -l
+# 其中前端自有的（应为 47）
+comm -23 <(git diff --name-only 175eaa6 HEAD | sort) \
+         <(git diff --name-only 175eaa6 08eee80 | sort) | wc -l
+
+# 「零冲突」的两个前提
+git rev-parse --short origin/feat/native-multi-agent-core   # 此刻应为 08eee80
+git merge-base --is-ancestor 08eee80 HEAD && echo 是本分支的祖先
+
 # 前端相对核心线的增量（应为 53）：22 个源码与文档 + 31 个证据
 git diff --name-only 08eee80 HEAD | wc -l
 
