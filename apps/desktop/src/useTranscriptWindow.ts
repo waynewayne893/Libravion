@@ -1,0 +1,70 @@
+import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import type { UnifiedMessage } from './unifiedSession'
+import { readingPosition } from './readingPosition'
+
+const size = 16
+const step = size / 2
+
+type Move = { id: string; top: number } | 'first' | 'last' | 'previous' | 'next'
+
+// A variable-height sliding window. Neighbouring windows overlap by half.
+// Align the shared article itself, including WebKit's grid gap and wrapping.
+// This avoids making up heights for unmeasured code and formula blocks.
+export function useTranscriptWindow(messages: readonly UnifiedMessage[], sessionKey: string,
+  selected: number | undefined, pane: RefObject<HTMLDivElement | null>, follow: RefObject<boolean>) {
+  const [first, setFirst] = useState<string | null | undefined>(() => {
+    const pos = readingPosition(sessionKey)
+    return pos && !pos.atBottom ? undefined : null
+  })
+  const pending = useRef<Move | null>(null)
+  const tail = Math.max(0, messages.length - size)
+  const saved = first === undefined ? readingPosition(sessionKey) : undefined
+  const id = saved && !saved.atBottom ? saved.anchorId : first
+  const index = id ? messages.findIndex(m => m.id === id) : -1
+  const normal = index < 0 ? tail : Math.min(tail, Math.max(0, index - (first === undefined ? 4 : 0)))
+  const previousHit = useRef<number | undefined>(undefined)
+  const jump = selected !== undefined && previousHit.current !== selected
+  const start = jump ? Math.min(tail, Math.max(0, selected - 4)) : normal
+  const earlier = start > 0, later = start < tail
+  const save = (i: number) => setFirst(i >= tail ? null : messages[i]?.id)
+  useLayoutEffect(() => {
+    previousHit.current = selected
+    if (jump || (first === undefined && messages.length && (!saved || saved.atBottom || index >= 0))) save(start)
+    const node = pane.current
+    const target = pending.current
+    pending.current = null
+    if (!node || !target) return
+    if (target === 'last') node.scrollTop = node.scrollHeight
+    else if (target === 'first') node.scrollTop = 0
+    else if (target === 'previous') node.scrollTop = Math.max(0, node.scrollHeight - node.clientHeight * 1.8)
+    else if (target === 'next') node.scrollTop = node.clientHeight * 0.8
+    else {
+      const row = Array.from(node.querySelectorAll<HTMLElement>('[data-message-id]'))
+        .find(el => el.dataset.messageId === target.id)
+      if (row) node.scrollTop += row.getBoundingClientRect().top - target.top
+    }
+  }, [start, selected, messages, first])
+
+  function move(direction: -1 | 1, auto = false) {
+    if (direction === -1 ? !earlier : !later) return
+    const next = Math.min(tail, Math.max(0, start + direction * step))
+    const node = pane.current
+    const shared = new Set(messages.slice(Math.max(next, start), Math.min(next, start) + size).map(m => m.id))
+    const anchor = node && Array.from(node.querySelectorAll<HTMLElement>('[data-message-id]'))
+      .find(el => shared.has(el.dataset.messageId ?? ''))
+    if (anchor) {
+      pending.current = { id: anchor.dataset.messageId!, top: anchor.getBoundingClientRect().top -
+        (auto ? 0 : direction * node!.clientHeight * 0.8) }
+    } else pending.current = direction < 0 ? 'previous' : 'next'
+    follow.current = false
+    save(next)
+  }
+  function edge(last: boolean) {
+    follow.current = last
+    if (last ? later : earlier) {
+      pending.current = last ? 'last' : 'first'
+      save(last ? tail : 0)
+    } else if (pane.current) pane.current.scrollTop = last ? pane.current.scrollHeight : 0
+  }
+  return { start, earlier, later, rows: messages.slice(start, start + size), move, edge }
+}

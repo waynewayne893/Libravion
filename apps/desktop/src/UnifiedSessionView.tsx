@@ -14,6 +14,7 @@ import { ComposerShortcutHint } from './ComposerShortcutHint'
 import { ExecutionVisibilityPanel } from './ExecutionVisibilityPanel'
 import { conversationText } from './conversationText'
 import { useStreamDisplay } from './useStreamDisplay'
+import { useTranscriptWindow } from './useTranscriptWindow'
 import { measureLocal, sessionMounted, watchFrames } from './performanceMetrics'
 import type { ConversationExecution } from './workbenchActivity'
 import './composer.css'
@@ -353,8 +354,8 @@ export function UnifiedSessionView({
   }, [streaming, lastMessage, stage, unknownOutcome, processExit, cancelPending])
 
   const follow = useRef(true)
-  const [expanded, setExpanded] = useState(false)
-  const saved = useMemo(() => readingPosition(sessionKey), [sessionKey])
+  const find = useConversationFind(messages, () => view.edge(true))
+  const view = useTranscriptWindow(messages, sessionKey, find.selected, stream, follow)
   // 历史到位之后，把读到的那条消息放回去。这个效果必须排在下面的「滚到最新」
   // 之前，否则它会先把视图推到底部。
   useLayoutEffect(() => {
@@ -422,13 +423,6 @@ export function UnifiedSessionView({
     exitNotice.current?.scrollIntoView?.({ block: 'nearest' })
   }, [processExit])
   const match = useRef<HTMLElement>(null)
-  const find = useConversationFind(messages, () => {
-    follow.current = true
-    setExpanded(false)
-    end.current?.scrollIntoView?.({ block: 'end' })
-  })
-  const start = expanded || find.open || (saved && !saved.atBottom)
-    ? 0 : Math.max(0, messages.length - 16)
   useEffect(() => {
     if (find.selected === undefined) return
     follow.current = false
@@ -478,8 +472,11 @@ export function UnifiedSessionView({
         role="region"
         aria-label="会话记录"
         onScroll={({ currentTarget }) => {
-          const atBottom = currentTarget.scrollHeight - currentTarget.scrollTop - currentTarget.clientHeight < 64
+          const remaining = currentTarget.scrollHeight - currentTarget.scrollTop - currentTarget.clientHeight
+          const atBottom = !view.later && remaining < 64
           follow.current = atBottom
+          if (currentTarget.scrollTop < 96 && remaining > 96) view.move(-1, true)
+          else if (remaining < 96 && currentTarget.scrollTop > 96) view.move(1, true)
           const anchor = readingAnchor(messageRows(currentTarget), currentTarget.scrollTop)
           if (!anchor) return
           rememberReadingPosition(sessionKey, {
@@ -489,19 +486,29 @@ export function UnifiedSessionView({
             atBottom,
           })
         }}
-        onKeyDown={scrollPaneWithKeyboard}
+        onKeyDown={event => {
+          if (event.target === event.currentTarget && (event.key === 'Home' || event.key === 'End')) {
+            event.preventDefault()
+            view.edge(event.key === 'End')
+          } else scrollPaneWithKeyboard(event)
+        }}
       >
         <div className="alpha2-stream-inner">
           {messages.length === 0 && !streaming && !execution && (
             <p className="alpha2-stream-empty">这段会话还没有消息。</p>
           )}
-          {start > 0 && <button type="button" className="control-chip" aria-label="查看更早消息"
-            onClick={() => setExpanded(true)}>查看更早消息</button>}
-          {messages.slice(start).map((message, index) => {
+          {view.earlier && <button type="button" className="control-chip" aria-label="查看更早消息"
+            onClick={() => view.move(-1)}>查看更早消息</button>}
+          {view.rows.map((message, index) => {
             if (message.role === 'system') return null
             return <Message key={message.id} message={message} badge={badge}
-              match={start + index === find.selected ? match : null} />
+              match={view.start + index === find.selected ? match : null} />
           })}
+          {view.later && <div>
+            <button type="button" className="control-chip" aria-label="查看更新消息"
+              onClick={() => view.move(1)}>查看更新消息</button>
+            <button type="button" className="control-chip" onClick={() => view.edge(true)}>跳至最新消息</button>
+          </div>}
 
           {execution && <ExecutionVisibilityPanel key={execution.request} input={execution.input} conversation={execution} />}
 
