@@ -187,18 +187,20 @@ fn dsh_preview_dynamic_config_streams_and_persists_public_text_only() {
     let config = &s["sessions"][0]["config"];
     assert_eq!(config["modelConfigId"], "model");
     assert_eq!(config["effortConfigId"], "reasoning_effort");
-    assert_eq!(config["models"].as_array().unwrap().len(), 4);
-    let alt_model = config["models"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|m| m["value"] != config["currentModel"])
-        .unwrap()["value"]
-        .as_str()
-        .unwrap()
-        .to_string();
-    let s = ok(&h, json!({"op":"select","agent":"dsh","id":id,"key":"model","value":alt_model}));
-    assert_eq!(s["sessions"][0]["model"], alt_model);
+    assert_eq!(config["models"].as_array().unwrap().len(), 1);
+    assert_eq!(config["models"][0]["name"], "DeepSeek-V4.1-Flash");
+    assert_eq!(config["models"][0]["group"], "deepseek-account");
+    assert_eq!(s["sessions"][0]["flashSelected"], true);
+    // The full vendor fixture includes API and Pro models. Neither can be
+    // supplied through a forged selection, even if the UI omits them.
+    for alternative in [r#"["deepseek-official","deepseek-flash"]"#,
+                        r#"["deepseek-account","deepseek-v4-pro"]"#] {
+        let bad = parse(json!({"op":"select","agent":"dsh","id":id,"key":"model","value":alternative}));
+        assert_eq!(h.handle(bad, |_| {}).unwrap_err(), crate::provider_driver::dsh_catalog::UNAVAILABLE);
+    }
+    let same = ok(&h, json!({"op":"status"}));
+    assert_eq!(same["sessions"][0]["model"], config["currentModel"]);
+    assert_eq!(same["agents"]["dsh"]["next"], s["agents"]["dsh"]["next"]);
     let current_effort = s["sessions"][0]["config"]["currentEffort"].as_str().unwrap().to_string();
     let alt_effort = s["sessions"][0]["config"]["efforts"]
         .as_array()
@@ -1912,8 +1914,14 @@ fn dsh_model_change_can_refresh_effort_and_restore_native_default_without_prompt
     let initial = ok(&h, json!({"op":"new","agent":"dsh"}));
     let session = &initial["sessions"][0];
     let config = &session["config"];
+    assert_eq!(session["flashSelected"], false);
+    assert!(config["currentModel"].is_null());
+    let refused = h.handle_ipc(parse_for(&h, json!({"op":"send","agent":"dsh","id":session["id"],
+        "request":initial["agents"]["dsh"]["next"],"text":"not dispatched"})), |_| {}).unwrap();
+    assert_eq!(refused["reason"], crate::provider_driver::dsh_catalog::UNAVAILABLE);
+    assert_eq!(refused["notSent"]["id"], session["id"]);
     let alternative = config["models"].as_array().unwrap().iter()
-        .find(|m| m["group"]=="deepseek-account" && m["value"]!=config["currentModel"]).unwrap();
+        .find(|m| m["group"]=="deepseek-account" && m["name"]=="DeepSeek-V4.1-Flash").unwrap();
     let selected = ok(&h, json!({"op":"select","agent":"dsh","id":session["id"],"key":"model","value":alternative["value"]}));
     assert_eq!(selected["sessions"][0]["effort"], "high");
     let reset = ok(&h, json!({"op":"select","agent":"dsh","id":session["id"],"key":"reasoning_effort","value":""}));

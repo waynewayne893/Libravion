@@ -11,6 +11,8 @@ use tauri::{ipc::Channel, AppHandle, Manager, WebviewWindow};
 
 mod acp;
 mod codex;
+mod installation;
+pub(crate) mod dsh_catalog;
 #[cfg(test)]
 mod tests;
 
@@ -80,6 +82,7 @@ enum Operation {
     Access {},
     Discover {},
     AuthStatus {},
+    OpenInstallGuide {},
     Probe {},
     StartLogin {},
     CancelLogin {},
@@ -178,6 +181,7 @@ enum Route {
     Access,
     ReconnectLost,
     Auth(agent_auth::Request),
+    InstallGuide(installation::Guide),
     Codex(codex::Command),
     Acp(Option<Provider>, native_preview::Request),
     WorkflowAcp(Provider, native_preview::Request, crate::workflow::Binding),
@@ -193,6 +197,7 @@ impl Request {
         use Provider::*;
         let route = match (self.provider, self.action) {
             (None, Op::Access {}) => Route::Access,
+            (Some(id), Op::OpenInstallGuide {}) => Route::InstallGuide(installation::guide(id).ok_or(INVALID)?),
             (None, Op::AuthStatus {}) => Route::Auth(Auth::Status {}),
             (Some(id), Op::Probe {}) => Route::Auth(Auth::Probe { agent: id.auth()? }),
             (Some(id), Op::StartLogin {}) => Route::Auth(Auth::StartLogin { agent: id.auth()? }),
@@ -378,6 +383,7 @@ impl Route {
         let app = window.app_handle().clone();
         match self {
             Self::Access => Ok(json!({"noProvider":provider_stats::no_provider_mode()})),
+            Self::InstallGuide(guide) => installation::open(app, guide).await,
             Self::Auth(request) => agent_auth::dispatch(window, app.state(), app.state(), request)
                 .await
                 .map_err(Value::String),

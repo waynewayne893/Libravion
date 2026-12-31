@@ -12,5 +12,7 @@
 
 - [√] 只读证实程序从授权的 1.6.4 变为通过签名和摘要核验的 1.6.6。旧授权在握手前失效。
 - [√] 第一个检查点 `7f58f8c`。兼容扩展 `desktop_environment.agyVerifiedVersion` 和 `macLifecycle.approvedVersion`，仅显示版本，不授权。对应展示类型在 MacEnvironment 和 nativePreviewModel。专用 CI 只在本线 PR 检查源码，不签发、不更新共享工作流。
-- [ ] 收口安装与发现、登录刷新及会话可恢复操作。验证 20 轮、半小时异常恢复、全量测试、发行边界、许可证与双端 CI。
+- [√] Human 已将 `native_preview/mod.rs` 的 DeepSeek 目录、选模及发送校验接线和 `native_preview/mac_personal_acp.rs` 原生确认版本文案局部交给 D。独立规则在 `provider_driver/dsh_catalog.rs`。由集成人合并，保留 #91 的 relay 和工作流。
+- [√] 五产品官方引导、候选程序检查、安装后重新发现及退出恢复已接到现有面板。官方安装器外部运行，安装进度及取消以厂商窗口为准。
+- [ ] 收口登录刷新及会话可恢复操作。验证 20 轮、半小时异常恢复、全量测试、发行边界、许可证与双端 CI。
 - [ ] 按 [验收记录](../NATIVE-CONNECTIVITY-ACCEPTANCE.md) 分列实机证据。等待本人在原生窗口确认新指纹、受控真实联测及 Windows 节点。未证明计费的客户端继续禁止发送。

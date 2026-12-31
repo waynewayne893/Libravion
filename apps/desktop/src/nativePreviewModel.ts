@@ -56,6 +56,7 @@ export type PreviewSession = {
   lifecycleBlocked?: boolean
   localTitleSupported?: boolean
   configRecheckNeeded?: boolean
+  flashSelected?: boolean
   id: string
   agent: PreviewAgent
   title: string
@@ -377,6 +378,7 @@ export function previewSendGuard(snapshot: PreviewSnapshot, agent: PreviewAgent,
   if (session.locked) return '会话存在 UNKNOWN 轮次；请只读核对结果（不会重发）'
   if (!session.open) return '会话尚未打开；请恢复原会话或新建会话'
   if (!session.config) return '会话没有已验证的模型/强度选项'
+  if (agent === 'dsh' && session.flashSelected === false) return '请在账户目录中选择已核验的 DeepSeek V4.1 Flash'
   if (!draft.trim()) return '请输入文本'
   if (new TextEncoder().encode(draft).length > 32768) return '文本超过 32768 字节上限'
   return null

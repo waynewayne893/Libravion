@@ -54,14 +54,16 @@ impl IsolatedRoots {
             .map(PathBuf::from)
             .unwrap_or_else(|| local.join(crate::app_data::DATA_DIR_NAME));
         let path_dirs = std::env::var_os("PATH")
-            .map(|paths| std::env::split_paths(&paths).collect())
+            .map(|paths| std::env::split_paths(&paths).filter(|path| path.is_absolute()).take(128).collect())
             .unwrap_or_default();
         Ok(Self {
             local_app_data: local,
             user_profile: profile,
             data_root,
             path_dirs,
-            explicit_codex: std::env::var_os("LIBRAVION_CODEX_EXE").map(PathBuf::from),
+            explicit_codex: std::env::var_os("LIBRAVION_CODEX_EXE").map(PathBuf::from)
+                .or_else(|| std::env::var_os("CODEX_APP_RUNTIME_CLI_PATH").map(PathBuf::from)
+                    .filter(|p| p.is_absolute() && p.is_file() && p.file_name().is_some_and(|s| s == "codex.exe"))),
             dsh_root: std::env::var_os("LIBRAVION_DSH_ROOT").map(PathBuf::from),
         })
     }
@@ -100,38 +102,52 @@ fn display(path: &Path) -> String {
     path.to_string_lossy().into_owned()
 }
 
-/// Same admission rule as `Registry::discover` on Windows: absolute, present,
-/// named `codex.exe`. Multiple leftover desktop installs stay undiscovered.
-pub(crate) fn discover_codex(roots: &IsolatedRoots) -> Option<PathBuf> {
-    if let Some(explicit) = &roots.explicit_codex {
-        return (explicit.is_absolute()
-            && usable_file(explicit)
-            && explicit.file_name().is_some_and(|name| name == "codex.exe"))
-        .then(|| explicit.clone());
+// Match the launcher's source order, but never silently select a PATH
+// fallback when an update has left multiple versions at a higher priority.
+fn codex_choices(roots: &IsolatedRoots) -> Vec<PathBuf> {
+    let usable = |p: &Path| p.is_absolute() && p.file_name().is_some_and(|s| s == "codex.exe")
+        && usable_file(p) && !p.ancestors().skip(1).any(is_reparse);
+    if let Some(path) = &roots.explicit_codex {
+        return usable(path).then(|| path.clone()).into_iter().collect();
     }
-    desktop_codex(&roots.local_app_data).or_else(|| {
-        roots
-            .path_dirs
-            .iter()
-            .filter(|dir| dir.is_absolute())
-            .map(|dir| dir.join(NPM_CODEX))
-            .find(|path| usable_file(path) && path.file_name().is_some_and(|name| name == "codex.exe"))
-    })
+    let root = roots.local_app_data.join("OpenAI").join("Codex").join("bin");
+    if root.is_absolute() && !is_reparse(&root) {
+        let versions: Vec<_> = fs::read_dir(root).into_iter().flatten().flatten()
+            .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
+            .map(|entry| entry.path().join("codex.exe"))
+            .filter(|path| usable(path)).take(2).collect();
+        if !versions.is_empty() { return versions; }
+    }
+    let mut paths = Vec::new();
+    for dir in roots.path_dirs.iter().filter(|p| p.is_absolute()) {
+        let path = dir.join(NPM_CODEX);
+        if !paths.contains(&path) && usable(&path) {
+            paths.push(path);
+            if paths.len() == 2 { break; }
+        }
+    }
+    paths
 }
 
-fn desktop_codex(local_app_data: &Path) -> Option<PathBuf> {
-    let root = local_app_data.join("OpenAI").join("Codex").join("bin");
-    if !root.is_absolute() {
-        return None;
+pub(crate) fn discover_codex(roots: &IsolatedRoots) -> Option<PathBuf> {
+    let mut candidates = codex_choices(roots);
+    if candidates.len() == 1 { candidates.pop() } else { None }
+}
+
+/// Called before discovery/explicit connect only. The Registry retains its
+/// epoch, in-flight work and the active account across inventory refreshes.
+pub(crate) fn refresh_idle(registry: &mut crate::native::Registry) -> Result<(), String> {
+    if registry.connection.is_some() || crate::provider_stats::no_provider_mode() {
+        return Ok(());
     }
-    let mut choices = fs::read_dir(root)
-        .ok()?
-        .flatten()
-        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
-        .map(|entry| entry.path().join("codex.exe"))
-        .filter(|path| usable_file(path));
-    let exe = choices.next()?;
-    choices.next().is_none().then_some(exe)
+    let roots = IsolatedRoots::from_env()?;
+    let checked = discover_codex(&roots);
+    let launcher = crate::native::Registry::discover().codex;
+    if checked != launcher || (registry.codex.is_some() && registry.codex != checked) {
+        return Err("Codex 安装位置已变化或存在多个候选版本。请核对安装并重新打开应用。".into());
+    }
+    registry.codex = checked;
+    Ok(())
 }
 
 fn dsh_probe(roots: &IsolatedRoots) -> DshInstallProbe {
@@ -183,10 +199,14 @@ fn agent_view(available: bool, path: Option<String>, reason: Option<String>) -> 
 
 /// Read-only Windows inventory. Discovery never launches a CLI.
 pub(crate) fn snapshot(roots: &IsolatedRoots) -> Value {
-    let (codex_path, codex_reason) = match discover_codex(roots) {
-        Some(path) => (Some(display(&path)), None),
-        None => (None, Some("未找到唯一可用的 Windows Codex 运行时".into())),
+    let choices = codex_choices(roots);
+    let (codex_path, codex_reason) = match choices.as_slice() {
+        [path] => (Some(display(path)), None),
+        [] => (None, Some("未找到可用的 Windows Codex 运行时".into())),
+        _ => (None, Some("发现多个 Codex 版本，请核对需要保留的安装。".into())),
     };
+    let mut codex = agent_view(codex_path.is_some(), codex_path, codex_reason);
+    codex["ambiguous"] = json!(choices.len() > 1);
     let dsh = dsh_probe(roots);
     let dsh_ready = dsh.installed
         && dsh
@@ -210,7 +230,7 @@ pub(crate) fn snapshot(roots: &IsolatedRoots) -> Value {
         "offline": crate::provider_stats::no_provider_mode(),
         "dataRoot": display(&roots.data_root),
         "previewRoot": display(&roots.data_root.join("native-preview")),
-        "codex": agent_view(codex_path.is_some(), codex_path, codex_reason),
+        "codex": codex,
         "dsh": agent_view(
             dsh_ready,
             dsh.executable_path.clone(),
@@ -405,6 +425,13 @@ mod tests {
             "second-codex",
         );
         assert!(discover_codex(&roots).is_none(), "two desktop Codex installs must stay undiscovered");
+        assert_eq!(snapshot(&roots)["codex"]["ambiguous"], true);
+        write(&roots.path_dirs[0].join(NPM_CODEX), "also-installed");
+        assert!(discover_codex(&roots).is_none(), "ambiguous desktop versions cannot select npm");
+        roots.explicit_codex = Some(first.clone());
+        assert_eq!(discover_codex(&roots), Some(first));
+        roots.explicit_codex = Some(PathBuf::from("codex.exe"));
+        assert!(discover_codex(&roots).is_none(), "invalid explicit path cannot select npm");
 
         write(&roots.local_app_data.join("agy/bin/agy.exe"), "");
         assert!(agy_command_path_in(&roots.local_app_data).is_none());
