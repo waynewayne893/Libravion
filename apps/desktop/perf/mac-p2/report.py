@@ -5,6 +5,7 @@ from statistics import median
 import sys
 
 import detail
+import history
 import idle
 import rich
 from pair import HERE, HARNESS, verify_pair, verify
@@ -53,9 +54,10 @@ def validate(folder, candidate):
         for v in VERSIONS:
             report["stats"][k][v] = median(t[v][k] for t in report["trials"])
     report["early"] = read("early")["stats"]
-    for kind, calculate in (("idle",idle.summarize), ("rich",rich.summarize)):
+    for kind, calculate, count in (("idle",idle.summarize,3), ("rich",rich.summarize,3),
+                                   ("history",history.summarize,8)):
         extra = read(kind)
-        assert extra == calculate(folder, 3)
+        assert extra == calculate(folder, count)
         for t in extra["trials"]:
             assert t["source"] == report["ids"][t["version"]+"Source"]
         report[kind] = extra
@@ -78,4 +80,4 @@ if __name__ == "__main__":
     else:
         with output.open("x") as f:
             f.write(body)
-    print("Derived metrics, code identity, early, sustained idle, rich text and HTML verified.")
+    print("Metrics, code identity, early, idle, history navigation, rich text and HTML verified.")
