@@ -1,4 +1,5 @@
 import { isPreviewSnapshot, validHistoryTail, type PreviewSession, type PreviewSnapshot } from './nativePreviewModel.ts'
+import { sameProjection } from './sameProjection.ts'
 
 // History references exist only on idle status reads. Never cache a projected
 // UNKNOWN, a locked session, a partial snapshot or state from a failed store.
@@ -43,16 +44,12 @@ export function resolvePoll(base: PreviewSnapshot, input: unknown): PreviewSnaps
   }
   const result = { ...input, sessions }
   if (!isPreviewSnapshot(result)) return null
-  // Keep React's snapshot identity only when *all* other state also agrees.
-  // These are JSON wire objects. Only inspect metadata, never stringify histories.
+  // Offset is appended locally, so its key order may differ from the first
+  // snapshot. Only compare metadata after verifying shared or empty histories.
   if (result.sessions.length === base.sessions.length &&
       result.sessions.every((s, i) => s.history === base.sessions[i]?.history ||
-        (!s.history.length && base.sessions[i]?.history.length === 0))) {
-    const meta = (s: PreviewSnapshot) => JSON.stringify({
-      ...s, sessions: s.sessions.map(({ history: _, ...fields }) => fields),
-    })
-    if (meta(base) === meta(result)) return base
-  }
+        (!s.history.length && base.sessions[i]?.history.length === 0)) &&
+      sameProjection(base, result)) return base
   return result
 }
 

@@ -1,4 +1,5 @@
-import { useMemo } from 'react'
+import { useLayoutEffect, useMemo, useRef } from 'react'
+import { sameProjection } from './sameProjection'
 import {
   codexSessionsToUnified,
   groupUnifiedSessions,
@@ -51,7 +52,7 @@ export type DerivedSessions = {
  * is the same list the shell renders; nothing here reads a clock, a host or
  * a mutable store.
  */
-export function deriveSessions(input: SessionDerivationInput, nowMs: number): DerivedSessions {
+export function deriveSessions(input: SessionDerivationInput, nowMs: number, previous?: DerivedSessions): DerivedSessions {
   const unifiedCodex = codexSessionsToUnified({
     sessions: input.codexSessions,
     turns: input.codexTurns,
@@ -92,11 +93,25 @@ export function deriveSessions(input: SessionDerivationInput, nowMs: number): De
     return { ...item, status: 'needs_human',
       activity: { stage: 'unknown', requestId, startedAt: null, finishedAt: null } }
   })
-  const allSessions = [...codexSessions, ...unifiedHost]
-  const unifiedSessions = allSessions.filter(item => !item.lifecycle?.archived)
-  const archivedSessions = allSessions.filter(item => item.lifecycle?.archived)
+  // Loading older turns changes the evidence, often without changing any
+  // sidebar fields. Compare the complete projection after deriving it.
+  const allSessions = stableRows([...codexSessions, ...unifiedHost], previous?.allSessions)
+  const unchanged = previous && allSessions === previous.allSessions
+  const unifiedSessions = unchanged ? previous.unifiedSessions : allSessions.filter(item => !item.lifecycle?.archived)
+  const archivedSessions = unchanged ? previous.archivedSessions : allSessions.filter(item => item.lifecycle?.archived)
   const sessionGroups = groupUnifiedSessions(unifiedSessions, nowMs)
   return { codexSessions, allSessions, unifiedSessions, archivedSessions, sessionGroups }
+}
+
+function stableRows(next: UnifiedSession[], previous?: UnifiedSession[]): UnifiedSession[] {
+  if (!previous) return next
+  let changed = next.length !== previous.length
+  for (let i = 0; i < next.length; i++) {
+    const old = previous[i]
+    if (old && sameProjection(old, next[i])) next[i] = old
+    else changed = true
+  }
+  return changed ? next : previous
 }
 
 /** The local calendar day. The session groups are day buckets. */
@@ -112,7 +127,8 @@ export function dayKey(nowMs: number): string {
  */
 export function useDerivedSessions(input: SessionDerivationInput): DerivedSessions {
   const day = dayKey(Date.now())
-  return useMemo(() => deriveSessions(input, Date.now()), [
+  const committed = useRef<DerivedSessions | undefined>(undefined)
+  const result = useMemo(() => deriveSessions(input, Date.now(), committed.current), [
     input.codexSessions,
     input.codexTurns,
     input.selectedSessionId,
@@ -127,4 +143,6 @@ export function useDerivedSessions(input: SessionDerivationInput): DerivedSessio
     input.codexIssues,
     day,
   ])
+  useLayoutEffect(() => { committed.current = result }, [result])
+  return result
 }
