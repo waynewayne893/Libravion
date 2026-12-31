@@ -3,7 +3,7 @@
 // an account. Not referenced by index.html.
 import { useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { productAgentIds } from '../src/productAgents'
+import { productAgentIds, productForDisplay } from '../src/productAgents'
 import '../src/design-tokens.css'
 import '../src/styles.css'
 import '../src/alpha2-narrow-window.css'
@@ -21,9 +21,30 @@ import {
   UNIVERSE_STORAGE_KEY,
 } from '../src/universe/persistence'
 import { CONSTELLATION_KEY } from '../src/universe/templates'
-import type { UniverseDocument } from '../src/universe/model'
+import type { Space, UniverseDocument } from '../src/universe/model'
+import type { Agent } from '../src/workflow/contract'
+import type { NodeChoice } from '../src/universe/adapters/workflowProjection'
 
 const baseAdapter = createFixtureAdapter()
+
+// The workflow nodes an instance may be bound to. The host offers them in
+// the real adapter; the sample offers the same shape, so the binding
+// dropdown reads the way it reads in the product: one agent node per
+// instance, plus a human node and an approval that every instance may be
+// bound to, because they name no agent.
+function demoChoices(space: Space): NodeChoice[] {
+  const choices: NodeChoice[] = space.planets
+    .filter((planet) => planet.nodeId)
+    .map((planet) => ({
+      id: planet.nodeId!,
+      title: planet.name,
+      agent: productForDisplay(planet.agent) as Agent,
+      kind: 'agent' as const,
+    }))
+  choices.push({ id: 'node-human-1', title: '人工复核', agent: null, kind: 'human' })
+  choices.push({ id: 'node-approval-1', title: '成果验收', agent: null, kind: 'approval' })
+  return choices
+}
 
 // The sample pages report a synthetic observation, so the host callbacks are
 // wired exactly as they are in the product: an action opens the task panel,
@@ -42,7 +63,7 @@ function withObservation(adapter: UniverseAdapter): UniverseAdapter {
             watch: true,
           }
         : undefined
-      return { ...projection, mode: 'live' as const, note: null, observed }
+      return { ...projection, mode: 'live' as const, note: null, observed, choices: demoChoices(space) }
     },
   }
 }

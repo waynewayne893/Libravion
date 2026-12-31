@@ -37,6 +37,7 @@
 - `apps/desktop/harness/universe-wave4-check.mjs` 第 6 步：在 `?multiagent=1&unreported=1` 下断言画布胶囊与驾驶舱头部同为「状态未知」，留 `05-wave4-unreported-node-dark-1280x800.png` 作证。
 - `apps/desktop/test/universe-contract-alignment.test.mjs`（6 项）：读取核心线已提交的 `workflowProjection.ts`、`adapters/workflow.ts` 与 `workflow/contract.ts`，钉住视图依赖的字段名、动作名、状态名与执行阶段名。核心线一改名即报错，前端不用等截图才发现界面空了。
 - `apps/desktop/test/universe-wave4.test.mjs` 增一项「节点绑定下拉说清节点类型」：`human`／`approval`／`agent`／`checkpoint` 四个 kind 的中文、契约没命名的 kind 原样保留、缺失写「宿主未报告」。
+- `apps/desktop/harness/universe-wave4-check.mjs` 第 7 步：演示页提供真实的绑定候选，展开「节点配置」后断言下拉写「标题 · 节点类型 · ID」、三种 kind 都出现、当前绑定的节点在列且不是禁用项，留 `06-wave4-node-kind-dark-1280x800.png` 作证。
 
 ## 逐项对齐（Stage 4 审计，核心线 `3c3a3b2`）
 
@@ -78,7 +79,7 @@
 | `CommandCenter` 预算胶囊 | `node.budget` | `Flow.projectBudget`（`limits` / `usedAgentTurns` / `outstanding` / `unknown` / `blocked`） | `UniverseProjection` 没有预算位；`hostWorkflow.ts` 的 `view()` 也没返回 |
 | Universe 顶栏提示 | `projection.note` | `Flow.budgetUnavailable`、`Flow.requirementsUnavailable` | `hostWorkflow.ts` 的 note 链只覆盖 `executionUnavailable` 与 `publicationsUnavailable` |
 | `Constellation` 可执行星座卡 | 暂无：星座卡现在读的是本地模板，宿主那一版还没有取法 | `NodeSpec` 的 `role`／`fallback`／`acceptance`／`goal`／`energy`（`Requirement`：complexity／preference／candidate） | 核心线的 `NodeChoice = Pick<NodeSpec, 'id'｜'title'｜'agent'｜'kind'>` 只投影四个字段，验收标准、角色、备用 Agent 与分配偏好都没有真实来源 |
-| `Inspector` 节点绑定下拉 | `choices[].kind` | `NodeSpec.kind: NodeKind`（`human`／`approval`／`agent`／`checkpoint`） | 已投影 ✓，本轮已用上：选项写「标题 · 节点类型 · ID」，绑定前就能分清人工门禁与 Agent 节点 |
+| `Inspector` 节点绑定下拉 | `choices[].kind` | `NodeSpec.kind: NodeKind`（`human`／`approval`／`agent`／`checkpoint`） | 已投影 ✓，本轮已用上：选项写「标题 · 节点类型 · ID」，绑定前就能分清人工门禁与 Agent 节点。演示页已提供同形状的候选（每个实例一个 Agent 节点，加一个人工节点与一个审批），门禁第 7 步在真实浏览器里断言 |
 
 　　读法一栏是前端实际的取法（宽 cast）：核心线把字段挂到节点投影或详情上，界面立刻有真实数据；不挂，界面写「宿主未报告」，不会空、也不会编。
 

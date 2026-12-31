@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-31T21:53:15.696Z",
+  "generatedAt": "2026-12-31T22:20:00.193Z",
   "engine": "Chromium headless (CDP); NOT WKWebView, NOT WebView2",
   "browser": "Chrome/159.0.8154.113",
   "node": "v24.24.0",
@@ -159,6 +159,37 @@
     },
     "unreportedCockpit": {
       "text": "状态未知"
+    },
+    "binding": {
+      "found": true,
+      "options": [
+        {
+          "text": "未关联",
+          "disabled": false,
+          "selected": false
+        },
+        {
+          "text": "资料取证 · Agent 节点 · node-1",
+          "disabled": false,
+          "selected": true
+        },
+        {
+          "text": "人工复核 · 人工节点 · node-human-1",
+          "disabled": false,
+          "selected": false
+        },
+        {
+          "text": "成果验收 · 审批节点 · node-approval-1",
+          "disabled": false,
+          "selected": false
+        }
+      ]
+    },
+    "bindingFrame": {
+      "moved": true,
+      "top": 700,
+      "left": 938,
+      "winY": 0
     }
   },
   "screenshots": [
@@ -166,7 +197,8 @@
     "02-wave4-energy-and-trace-dark-1280x800.png",
     "03-wave4-constellation-executable-dark-1280x800.png",
     "04-wave4-light-and-800x560-compact.png",
-    "05-wave4-unreported-node-dark-1280x800.png"
+    "05-wave4-unreported-node-dark-1280x800.png",
+    "06-wave4-node-kind-dark-1280x800.png"
   ],
   "console": []
 }

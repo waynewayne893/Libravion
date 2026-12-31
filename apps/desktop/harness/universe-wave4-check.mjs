@@ -583,6 +583,86 @@ try {
   assert.equal(cockpit.text, '状态未知', 'the cockpit says what the canvas says')
   await snap('05-wave4-unreported-node-dark-1280x800')
 
+  // ---- 7. the binding dropdown says what kind of node it is -------------
+  await setSize(1280, 800)
+  await send('Page.navigate', { url: origin + '/harness/universe.html?multiagent=1' })
+  await waitFor('.uni-planet', 'the space')
+  await evalJson(PAGE_HELPERS)
+  await sleep(1800)
+  const kindPicked = await evalJson([
+    "(() => {",
+    "  const pod = document.querySelector('.uni-planet[data-agent=codex]');",
+    "  if (!pod) return { picked: false };",
+    "  window.__lr.click(pod);",
+    "  return { picked: true };",
+    "})()",
+  ].join('\n'))
+  assert.equal(kindPicked.picked, true, 'the instance was picked')
+  await sleep(1200)
+  const configOpened = await evalJson([
+    "(() => {",
+    "  const target = document.querySelector('.uni-cockpit-config-toggle');",
+    "  if (!target) return { opened: false };",
+    "  const opts = { bubbles: true, cancelable: true, clientX: 0, clientY: 0, button: 0, pointerId: 1, isPrimary: true };",
+    "  target.dispatchEvent(new PointerEvent('pointerdown', opts));",
+    "  target.dispatchEvent(new MouseEvent('mousedown', opts));",
+    "  target.dispatchEvent(new PointerEvent('pointerup', opts));",
+    "  target.dispatchEvent(new MouseEvent('mouseup', opts));",
+    "  target.dispatchEvent(new MouseEvent('click', opts));",
+    "  return { opened: true };",
+    "})()",
+  ].join('\n'))
+  assert.equal(configOpened.opened, true, 'the node configuration was opened')
+  await sleep(600)
+  const binding = await evalJson([
+    "(() => {",
+    "  const select = document.querySelector('select[aria-label=\"关联工作流节点\"]');",
+    "  if (!select) return { found: false, options: [] };",
+    "  const options = [...select.options].map((option) => ({",
+    "    text: (option.textContent || '').replace(/\\s+/g, ' ').trim(),",
+    "    disabled: option.disabled,",
+    "    selected: option.selected,",
+    "  }));",
+    "  return { found: true, options };",
+    "})()",
+  ].join('\n'))
+  report.checks.binding = binding
+  assert.equal(binding.found, true, 'the binding dropdown is there')
+  const bound = binding.options.find((option) => option.selected)
+  assert.ok(bound, 'the bound node is in the list')
+  assert.equal(bound.disabled, false, 'the bound node is not the unusable one')
+  const texts = binding.options.map((option) => option.text)
+  assert.ok(
+    texts.some((text) => / · Agent 节点 · /.test(text)),
+    'an agent node says what it is',
+  )
+  assert.ok(
+    texts.some((text) => / · 人工节点 · /.test(text)),
+    'a human node says what it is',
+  )
+  assert.ok(
+    texts.some((text) => / · 审批节点 · /.test(text)),
+    'an approval says what it is',
+  )
+  // The dropdown has to be in the picture: the panel scrolls, the window
+  // does not, so the panel itself is moved.
+  const framed = await evalJson([
+    "(() => {",
+    "  const select = document.querySelector('select[aria-label=\"关联工作流节点\"]');",
+    "  if (!select) return { moved: false };",
+    "  const winY = window.scrollY;",
+    "  select.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });",
+    "  window.scrollTo(0, winY);",
+    "  const box = select.getBoundingClientRect();",
+    "  return { moved: true, top: Math.round(box.top), left: Math.round(box.left), winY: window.scrollY };",
+    "})()",
+  ].join('\n'))
+  report.checks.bindingFrame = framed
+  assert.equal(framed.moved, true, 'the dropdown was brought into the picture')
+  assert.ok(framed.top >= 0 && framed.top < 800, 'the dropdown is on the screen, not below it')
+  await sleep(600)
+  await snap('06-wave4-node-kind-dark-1280x800')
+
   assert.deepEqual(report.console, [], 'the console stayed quiet')
   writeFileSync(path.join(outDir, 'universe-wave4-report.json'), JSON.stringify(report, null, 2))
   console.log('universe wave4: ' + report.screenshots.length + ' screenshots, every check passed')
